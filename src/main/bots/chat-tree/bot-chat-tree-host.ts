@@ -155,6 +155,7 @@ export async function readBotChatTree(
  *  omitted from `tree.chats` because it lists only as a worker row, and each session's chat. */
 export type BotChatTreeParts = {
   tree: BotChatHostTree
+  records?: ReadonlyMap<string, OrchestrationSessionWorker>
   unreadWorkerIds?: ReadonlySet<string>
   /** Chats of finished automation runs that had nothing to report; a page read has none. */
   quietRunChatIds?: ReadonlySet<string>
@@ -267,10 +268,11 @@ export async function readBotChatTreeParts(
     )
     extras.push(...handedAgentsToExtras(handedAgents, placedPanes, resolveOrigin, handedWorker))
   }
+  const records = new Map(workers.map((w) => [w.dispatchId, w]))
   const built = buildBotChatTree({
     chats: shownChats,
     placed,
-    workers: new Map(workers.map((w): [string, OrchestrationSessionWorker] => [w.dispatchId, w])),
+    workers: records,
     workspacePlaced: everyPlaced,
     extras,
     homeWorkspaceIds: [...handedWorkspaces],
@@ -309,6 +311,7 @@ export async function readBotChatTreeParts(
         : {}),
       ...(chatsUnread ? { chatsUnread } : {})
     },
+    records,
     quietRunChatIds: folded?.quietRunChatIds,
     placed,
     workerChats,

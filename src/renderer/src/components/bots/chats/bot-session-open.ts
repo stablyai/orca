@@ -6,7 +6,11 @@ import { targetBotChatLatest } from '@/lib/agent-session/open/bot-link-item-targ
 import { botTarget, callBotRpc, type BotOnHost, type BotRef } from '@/lib/bot-hosts'
 import { readHostBots } from '@/lib/bot-catalog-snapshot'
 import { activateAndRevealFolderWorkspaceWithOutcome } from '@/lib/workspace/activation/worktree-activation'
-import { isFromOwnerRouting, routeBotOpen } from '@/lib/workspace/ownership/route-bot-open'
+import {
+  isBotHomeTabOwnedLocally,
+  isFromOwnerRouting,
+  routeBotChatToOwner
+} from '@/lib/workspace/ownership/route-bot-open'
 import { showChatOpenUnavailable } from '@/lib/agent-session/open/chat-open-failure-toast'
 import { translate } from '@/i18n/i18n'
 import {
@@ -21,10 +25,13 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import { selectFocusedChatTab } from '@/lib/focused-chat-workers'
 import { selectWorkspaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
+import { revealWorkerPane } from '@/lib/open-orchestration-worker'
+import { revealAgentPaneUntilShown } from '@/lib/workspace/activation/reveal-agent-pane'
 import { revealTerminalPane } from '@/lib/workspace/activation/reveal-terminal-pane'
 import {
   isTabOwnedByThisWindow,
-  splitWindowsElsewhere
+  splitWindowsElsewhere,
+  workspaceRefForRenderer
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
@@ -37,7 +44,15 @@ import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { toWebTerminalSurfaceTabId } from '#shared/workspace-layout/terminal-surface-id'
 import { useAppStore } from '@/store'
 import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
-import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+import {
+  chatPaneKeySessionId,
+  structuredAgentSessionPaneLeaf,
+  structuredAgentSessionTabId
+} from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+import {
+  isStructuredAgentSessionHostTabId,
+  structuredAgentSessionHostTabId
+} from '#shared/agent-session/view/structured-agent-session-host-tab-id'
 import type { BotRpcResults } from '#shared/rpc-contract/bots-rpc-results'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotChatTreeChat } from '../../../../../shared/bots/chat-tree/bot-chat-tree'
@@ -114,13 +129,14 @@ export async function openBotChatTab(
   bot: BotHome,
   chat: BotChat,
   intent: ChatOpenIntent = clickBotOpen(),
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  requireChat = false
 ): Promise<boolean> {
   const { sessionId, tabGroupId, bestEffort } =
     typeof chat === 'string' ? { sessionId: chat } : chat
   const retry = (): Promise<boolean> =>
     openBotChatTab(bot, tabGroupId ? { sessionId, tabGroupId, bestEffort: true } : sessionId)
-  if (signal?.aborted) {
+  if (signal?.aborted || intent.moved()) {
     intent.stop()
     return false
   }
@@ -131,15 +147,20 @@ export async function openBotChatTab(
         : readHostBots(bot.hostId).find(
             (entry) => entry.folderWorkspaceId === bot.folderWorkspaceId
           )?.id
-    if (
+    const delivery =
       botId &&
-      routeBotOpen(
+      routeBotChatToOwner(
         { id: botId, hostId: bot.hostId, folderWorkspaceId: bot.folderWorkspaceId },
-        { kind: 'chat', sessionId }
+        sessionId,
+        { requireChat, signal }
       )
-    ) {
-      intent.stop()
-      return true
+    if (delivery) {
+      try {
+        const opened = await delivery
+        return opened && !signal?.aborted && !intent.moved()
+      } finally {
+        intent.stop()
+      }
     }
     if (
       !intent.moved() &&
@@ -157,7 +178,7 @@ export async function openBotChatTab(
     }
     return activateAiVaultStructuredSession(
       { structuredSession: { sessionId, workspaceId: folderWorkspaceKey(bot.folderWorkspaceId) } },
-      { retry, deps: sessionOpenDeps(signal) },
+      { retry, deps: sessionOpenDeps(signal, undefined, requireChat) },
       botTarget(bot)
     )
   }
@@ -191,7 +212,7 @@ export async function openBotChatTab(
     : undefined
   return activateAiVaultStructuredSession(
     { structuredSession: { sessionId, workspaceId } },
-    { retry, deps: sessionOpenDeps(signal, placement) },
+    { retry, deps: sessionOpenDeps(signal, placement, requireChat) },
     target
   )
 }
@@ -199,9 +220,10 @@ export async function openBotChatTab(
 export async function openReviewedBotChat(
   bot: Bot,
   sessionId: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  requireChat = false
 ): Promise<boolean> {
-  const opened = await openBotChatTab(bot, sessionId, undefined, signal)
+  const opened = await openBotChatTab(bot, sessionId, undefined, signal, requireChat)
   if (opened && !signal?.aborted) {
     void markSeen(bot, [sessionId])
   }
@@ -213,11 +235,17 @@ export async function openReviewedBotChat(
 export function startAndOpenBotChat(
   bot: BotHome,
   start: () => Promise<BotChat>,
-  onError: (error: unknown) => void
+  onError: (error: unknown) => void,
+  onOpened?: () => void
 ): void {
   const intent = clickBotOpen()
   void start()
-    .then((chat) => openBotChatTab(bot, chat, intent))
+    .then((chat) => openBotChatTab(bot, chat, intent, undefined, !!onOpened))
+    .then((opened) => {
+      if (opened) {
+        onOpened?.()
+      }
+    })
     .catch(onError)
     .finally(intent.stop)
 }
@@ -252,6 +280,15 @@ export function openBotSession(
   sessionId: string,
   workspaceId?: string
 ): void {
+  void showBotSession(bot, sessionId, workspaceId)
+}
+
+async function showBotSession(
+  bot: Bot | (BotHome & BotRef),
+  sessionId: string,
+  workspaceId?: string,
+  options?: { requireChat: boolean }
+): Promise<boolean> {
   // Only a viewed teammate's workspace resolves elsewhere; any other open is the agent's own Home.
   const resolved = workspaceId && 'name' in bot ? resolveWorkspaceAction(bot, workspaceId) : null
   const teammate = resolved?.isOwnWorkspace === false ? resolved : null
@@ -264,36 +301,96 @@ export function openBotSession(
     cancelPendingChatOpen()
     targetBotChatLatest(sessionId)
     requestNativeChatComposerFocus(shown.id, { revealDraft: true })
-    return
+    return true
   }
   if (!teammate) {
     const agent = resolved?.agent ?? bot
-    void openBotChatTab(agent, sessionId).then((opened) =>
-      opened ? markSeen(agent, [sessionId]) : undefined
+    // 需要确认的跨窗打开由接收方标记已读，普通跳转沿用原路径。
+    const markHere =
+      !options?.requireChat ||
+      isBotGroupMemberSession(sessionId) ||
+      isBotHomeTabOwnedLocally({ ...agent, chatSessionId: sessionId })
+    const opened = await openBotChatTab(
+      agent,
+      sessionId,
+      undefined,
+      undefined,
+      options?.requireChat
     )
-    return
+    if (opened && markHere) {
+      void markSeen(agent, [sessionId])
+    }
+    return opened
   }
   if (!teammate.target) {
-    return
+    return false
   }
-  void activateAiVaultStructuredSession(
+  return activateAiVaultStructuredSession(
     { structuredSession: { sessionId, workspaceId: teammate.workspaceId } },
     undefined,
     teammate.activationTarget
   )
 }
 
-async function openTerminalRun(bot: Bot, run: NonNullable<BotChatTreeChat['run']>): Promise<void> {
+function watchRunOpen() {
+  const intent = watchChatOpenIntent()
+  const stop = () => {
+    window.removeEventListener('keydown', stop, true)
+    window.removeEventListener('pointerdown', stop, true)
+    intent.stop()
+  }
+  window.addEventListener('keydown', stop, true)
+  window.addEventListener('pointerdown', stop, true)
+  return { moved: intent.moved, stop }
+}
+
+async function openTerminalRun(
+  bot: Bot,
+  run: NonNullable<BotChatTreeChat['run']>
+): Promise<boolean> {
   cancelPendingBotThreadOpen()
   cancelPendingChatOpen()
-  const details = () => openBotAutomation(bot.hostId, run.automationId, run.runId)
+  const details = () => {
+    openBotAutomation(bot.hostId, run.automationId, run.runId)
+    return true
+  }
   const { worktreeId } = run
   const pane = parsePaneKey(run.paneKey ?? '')
   if (!pane || !worktreeId) {
     return details()
   }
+  return openAgentTarget(worktreeId, pane, bot.hostId, details)
+}
+
+export function openTaskWorkerPane(
+  worktreeId: string,
+  paneKey: string | null,
+  hostId?: `runtime:${string}`
+): boolean | Promise<boolean> {
+  // 聊天地址跟随会话，只有终端使用镜像标签和分屏布局。
+  const sessionId = paneKey && chatPaneKeySessionId(paneKey)
+  const pane = sessionId
+    ? {
+        tabId: structuredAgentSessionHostTabId(sessionId),
+        leafId: structuredAgentSessionPaneLeaf(sessionId)
+      }
+    : paneKey && parsePaneKey(paneKey)
+  if (!pane) {
+    return revealWorkerPane(worktreeId, paneKey, hostId)
+  }
+  cancelPendingBotThreadOpen()
+  cancelPendingChatOpen()
+  return openAgentTarget(worktreeId, pane, hostId ?? LOCAL_EXECUTION_HOST_ID)
+}
+
+async function openAgentTarget(
+  worktreeId: string,
+  pane: { tabId: string; leafId: string },
+  hostId: BotOnHost['hostId'],
+  details?: () => boolean
+): Promise<boolean> {
   const state = useAppStore.getState()
-  const host = parseExecutionHostId(bot.hostId)
+  const host = parseExecutionHostId(hostId)
   const executionHostId = host?.kind === 'runtime' ? host.id : null
   const ownerHostId = executionHostId ?? findKnownWorktreeById(state, worktreeId)?.hostId
   const environmentId =
@@ -308,16 +405,38 @@ async function openTerminalRun(bot: Bot, run: NonNullable<BotChatTreeChat['run']
         )
   const tabs = state.tabsByWorktree[worktreeId]
   const hasTab = (id: string) => tabs?.some((tab) => tab.id === id)
-  const mirror = toWebTerminalSurfaceTabId(pane.tabId)
+  const chat = isStructuredAgentSessionHostTabId(pane.tabId)
+  const mirror = chat ? pane.tabId : toWebTerminalSurfaceTabId(pane.tabId)
   const tabId =
+    !chat &&
     environmentId &&
     (isServerFrameDrawnWorkspace(environmentId, worktreeId) ||
       hasTab(mirror) ||
       splitWindowsElsewhere(worktreeId, ownerHostId).some(({ tabIds }) => tabIds.includes(mirror)))
       ? mirror
       : pane.tabId
-  const target = { worktreeId, tabId, leafId: pane.leafId, executionHostId }
+  const target = { worktreeId, tabId, leafId: chat ? null : pane.leafId, executionHostId }
   const ownedHere = isTabOwnedByThisWindow(worktreeId, tabId, ownerHostId)
+  if (!ownedHere && typeof window !== 'undefined' && window.api?.ownership?.select) {
+    const intent = watchRunOpen()
+    try {
+      const ref = workspaceRefForRenderer(worktreeId, ownerHostId)
+      const result = await window.api.ownership.select(ref, {
+        focus: true,
+        tabId,
+        terminalLeafId: pane.leafId
+      })
+      return result.ok && !intent.moved()
+    } catch (error: unknown) {
+      console.warn('[bots] Failed to select the agent pane in its owner window:', error)
+      return false
+    } finally {
+      intent.stop()
+    }
+  }
+  if (!details) {
+    return ownedHere && revealAgentPaneUntilShown(target)
+  }
   if (!environmentId && ownedHere) {
     const root = state.terminalLayoutsByTabId[tabId]?.root
     if (!hasTab(tabId) || (root && !terminalLayoutContainsLeaf(root, pane.leafId))) {
@@ -328,17 +447,10 @@ async function openTerminalRun(bot: Bot, run: NonNullable<BotChatTreeChat['run']
     return details()
   }
   if (!environmentId || !ownedHere) {
-    return
+    return true
   }
   // Only a tab_not_found reply can open the run record, and never after further input.
-  const intent = watchChatOpenIntent()
-  const stop = () => {
-    window.removeEventListener('keydown', stop, true)
-    window.removeEventListener('pointerdown', stop, true)
-    intent.stop()
-  }
-  window.addEventListener('keydown', stop, true)
-  window.addEventListener('pointerdown', stop, true)
+  const intent = watchRunOpen()
   try {
     const before = useAppStore.getState()
     const { activeTabId, pendingAutomationRunNavigation } = before
@@ -359,19 +471,24 @@ async function openTerminalRun(bot: Bot, run: NonNullable<BotChatTreeChat['run']
       activeTabId === after.activeTabId &&
       pendingAutomationRunNavigation === after.pendingAutomationRunNavigation
     ) {
-      details()
+      return details()
     }
+    return outcome === 'applied' && !intent.moved()
   } finally {
-    stop()
+    intent.stop()
   }
 }
 
 /** Opens a chat row from the Chats panel inside `workspaceId` (defaulting to the agent's Home). */
-export function openWorkspaceChatRow(bot: Bot, chat: BotChatTreeChat, workspaceId?: string): void {
+export async function openWorkspaceChatRow(
+  bot: Bot,
+  chat: BotChatTreeChat,
+  workspaceId?: string,
+  options?: { requireChat: boolean }
+): Promise<boolean> {
   const { run } = chat
   if (run) {
-    void openTerminalRun(bot, run)
-    return
+    return openTerminalRun(bot, run)
   }
   const resolved = resolveWorkspaceAction(bot, workspaceId)
   if (chat.closed) {
@@ -381,9 +498,10 @@ export function openWorkspaceChatRow(bot: Bot, chat: BotChatTreeChat, workspaceI
       initialQuery: '',
       alongside: true
     })
-  } else if (chat.origin === 'home') {
-    void openWorkspaceHomeChatRow(resolved.agent, chat.chatId, resolved.workspaceId)
-  } else {
-    openBotSession(resolved.agent, chat.chatId, resolved.workspaceId)
+    return true
   }
+  if (chat.origin === 'home') {
+    return openWorkspaceHomeChatRow(resolved.agent, chat.chatId, resolved.workspaceId)
+  }
+  return showBotSession(resolved.agent, chat.chatId, resolved.workspaceId, options)
 }

@@ -1,8 +1,5 @@
-import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import type { BotOpenTarget } from '#shared/window-ownership/bot-open-request'
-import { routeBotOpen, type RoutableBotHome } from './route-bot-open'
-
-const channelName = (id: string) => `orca.bot-review.${id}`
+import { botOpenChannel, routeBotOpenWithResult, type RoutableBotHome } from './route-bot-open'
 
 // A buffered request must hear back from its live sender before it can navigate.
 export async function deliver(
@@ -12,49 +9,14 @@ export async function deliver(
   local: () => Promise<boolean>
 ): Promise<boolean> {
   signal.throwIfAborted()
-  const id = createNonSecureContextUuid()
-  const result = Promise.withResolvers<boolean>()
-  if (
-    !routeBotOpen(
-      owner,
-      target,
-      (ok) => {
-        if (!ok) {
-          result.resolve(false)
-        }
-      },
-      id
-    )
-  ) {
-    return local()
-  }
-  const channel = new BroadcastChannel(channelName(id))
-  const cancel = () => result.resolve(false)
-  const timeout = setTimeout(cancel, 30_000)
-  signal.addEventListener('abort', cancel)
-  channel.onmessage = ({ data }) => {
-    if (data === 'ready' && !signal.aborted) {
-      channel.postMessage('open')
-    }
-    if (typeof data === 'boolean') {
-      result.resolve(data)
-    }
-  }
-  try {
-    return await result.promise
-  } finally {
-    clearTimeout(timeout)
-    signal.removeEventListener('abort', cancel)
-    channel.postMessage('cancel')
-    channel.close()
-  }
+  return routeBotOpenWithResult(owner, target, signal) ?? local()
 }
 
 export async function receiveReviewOpen(
   id: string,
   open: (signal: AbortSignal) => Promise<boolean>
 ): Promise<void> {
-  const channel = new BroadcastChannel(channelName(id))
+  const channel = new BroadcastChannel(botOpenChannel(id))
   const controller = new AbortController()
   const { signal } = controller
   const cancel = () => controller.abort()

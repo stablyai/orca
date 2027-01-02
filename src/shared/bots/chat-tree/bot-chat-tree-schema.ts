@@ -71,6 +71,8 @@ const workerSchema = lazyZodSchema(() =>
     note: salvagedOptional('note', z.enum(WORKER_NOTES)),
     waitsOnBackground: salvagedOptional('waitsOnBackground', z.literal(true)),
     idle: salvagedOptional('idle', z.literal(true)),
+    completedSuccessfully: salvagedOptional('completedSuccessfully', z.literal(true)),
+    chatSessionId: salvagedOptional('chatSessionId', z.string()),
     dispatchId: salvagedOptional('dispatchId', z.string()),
     hostId: salvagedOptional('hostId', z.string()),
     agent: salvagedOptional('agent', z.string()),
@@ -81,6 +83,10 @@ const workerSchema = lazyZodSchema(() =>
 
 const chatSchema = lazyZodSchema(() =>
   z.looseObject({
+    delegations: salvagedOptional(
+      'delegations',
+      z.array(z.object({ target: z.string(), at: z.number() }))
+    ),
     chatId: z.string(),
     title: z.string(),
     // A newer origin draws as a side chat.
@@ -137,7 +143,9 @@ export const BotChatTreeReadSchema: z.ZodType<BotChatTreeRead, unknown> = z.loos
       z.looseObject({ title: z.string(), latest: salvagedOptional('latest', z.string()) })
     )
   ),
-  chatsUnread: salvagedOptional('chatsUnread', z.boolean())
+  chatsUnread: salvagedOptional('chatsUnread', z.boolean()),
+  workerDetailsUnavailable: salvagedOptional('workerDetailsUnavailable', z.literal(true)),
+  delegationsUnavailable: salvagedOptional('delegationsUnavailable', z.literal(true))
 })
 
 /** `bots.chats.search`'s answer; a newer host's chat shape drops a row, not the answer. */

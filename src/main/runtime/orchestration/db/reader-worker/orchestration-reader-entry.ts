@@ -165,6 +165,12 @@ function runRead(
     }
     case 'inboxReply':
       return readInboxReply(connection, request.args)
+    case 'chatDelegations':
+      return connection.db
+        .prepare(
+          'SELECT source, target, last_at AS at FROM worker_dock_delegations WHERE source IN (SELECT value FROM json_each(?))'
+        )
+        .all(JSON.stringify(request.args))
     case 'workerHandoffs':
       return readWorkerHandoffs(connection, request.args)
     case 'remoteWorkPending':

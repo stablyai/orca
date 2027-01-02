@@ -104,6 +104,9 @@ const IN_PLACE: {
   },
   inboxReply: readInboxReply,
   // Why: importing this query here would load it on main; only the thread runs it.
+  chatDelegations: () => {
+    throw new Error('chatDelegations needs an orchestration database file')
+  },
   workerHandoffs: () => {
     throw new Error('workerHandoffs needs an orchestration database file')
   },

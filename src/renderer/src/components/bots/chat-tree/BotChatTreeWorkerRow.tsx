@@ -126,14 +126,18 @@ export function botChatTreeWorkerRunning(worker: BotChatTreeWorker): boolean {
  *  workspace it left behind opens. */
 export function botChatTreeWorkerOpen(
   bot: Bot,
-  worker: BotChatTreeWorker
-): (() => void) | undefined {
+  worker: BotChatTreeWorker,
+  taskPane?: typeof revealWorkerPane
+): (() => boolean | Promise<boolean>) | undefined {
   const { run, dispatchId, worktreeId } = worker
   if (!botOpensAgentAt(bot)) {
     return undefined
   }
   if (run) {
-    return () => openBotAutomation(bot.hostId, run.automationId, run.runId)
+    return () => {
+      openBotAutomation(bot.hostId, run.automationId, run.runId)
+      return true
+    }
   }
   if (dispatchId && !worker.neverStarted) {
     const workerHost = parseExecutionHostId(worker.hostId)
@@ -145,6 +149,7 @@ export function botChatTreeWorkerOpen(
           worktreeId: worktreeId ?? null,
           chatSessionId: null,
           host: worker.host,
+          requireChatShown: !!taskPane,
           ...(worker.host === 'remote' && workerHost?.kind === 'runtime'
             ? { hostEnvironmentId: workerHost.environmentId }
             : {})
@@ -155,7 +160,7 @@ export function botChatTreeWorkerOpen(
   if (worktreeId) {
     const parsedHost = parseExecutionHostId(worker.hostId)
     const hostId = parsedHost?.kind === 'runtime' ? parsedHost.id : undefined
-    return () => revealWorkerPane(worktreeId, worker.paneKey ?? null, hostId)
+    return () => (taskPane ?? revealWorkerPane)(worktreeId, worker.paneKey ?? null, hostId)
   }
   return undefined
 }

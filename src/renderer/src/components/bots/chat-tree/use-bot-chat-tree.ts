@@ -84,7 +84,7 @@ const chatTreeRead = createBotHostRead(
 
 export type BotChatTree = BotChatTreeRead & {
   /** Reads the chat's next 8 finished workers onto its list. */
-  loadMore: (chatId: string) => void
+  loadMore: (chatId: string, onRead?: (ok: boolean) => void) => void
   /** Whether the chats have been read. */
   state: BotHostReadState
   /** The chats are the last good read after a refresh failed, or only what the host knows without its saved ones. */
@@ -97,7 +97,57 @@ export type BotChatTree = BotChatTreeRead & {
 }
 
 /** Finished workers shown past the host's newest, by chat; kept per surface, so each steps on its own. */
-type LoadedPages = { botKey: string; byChat: Record<string, BotChatTreeWorker[]> }
+type Chat = BotChatTreeRead['chats'][number]
+type LoadedPage = { rows: BotChatTreeWorker[]; total?: number; limit?: number }
+type LoadedPages = { botKey: string; byChat: Record<string, LoadedPage> }
+
+// Reuse a continuous prefix only if the overlap accounts for every new completion.
+// Otherwise restart at the host's first page, never after a gap in the history.
+function continuousPage(chat: Chat, loaded?: LoadedPage) {
+  if (!loaded || loaded.total === undefined) {
+    return loaded
+  }
+  const added = chat.finishedTotal - loaded.total
+  const overlap = chat.finished.slice(added)
+  if (
+    added < 0 ||
+    !overlap.length ||
+    !overlap.every(
+      (row, i) => row.key === loaded.rows[i]?.key && row.settledAt === loaded.rows[i]?.settledAt
+    )
+  ) {
+    return undefined
+  }
+  if (!added) {
+    return loaded
+  }
+  const limit = loaded.limit ?? loaded.rows.length
+  const rows = [...chat.finished.slice(0, added), ...loaded.rows.slice(0, limit - added)]
+  return { rows, total: chat.finishedTotal, limit }
+}
+
+// Keep overlapping pages in step with the latest read before rendering any rows.
+function reconcilePages(stored: LoadedPages['byChat'], read?: BotChatTreeRead | null) {
+  if (!read || read.workerDetailsUnavailable || read.chatsUnread || !Object.keys(stored).length) {
+    return stored
+  }
+  let next = stored
+  for (const chat of read.chats) {
+    const old = stored[chat.chatId]
+    const updated = continuousPage(chat, old)
+    if (updated !== old) {
+      if (next === stored) {
+        next = { ...stored }
+      }
+      if (updated) {
+        next[chat.chatId] = updated
+      } else {
+        delete next[chat.chatId]
+      }
+    }
+  }
+  return next
+}
 
 const NO_WORKSPACES: Record<string, string> = {}
 const NO_PAGES: LoadedPages['byChat'] = {}
@@ -146,7 +196,11 @@ export function useBotChatTree(bot: Bot | null): BotChatTree {
   )
   const botKey = bot ? botRefKey(bot) : ''
   const [pages, setPages] = useState<LoadedPages>({ botKey, byChat: {} })
-  const byChat = pages.botKey === botKey ? pages.byChat : NO_PAGES
+  const stored = pages.botKey === botKey ? pages.byChat : NO_PAGES
+  const byChat = useMemo(() => reconcilePages(stored, read), [stored, read])
+  if (byChat !== stored) {
+    setPages({ botKey, byChat })
+  }
 
   const chats = useMemo(() => {
     const ackOf = new Map(turnPanes.map((paneKey, index) => [paneKey, acks[index] ?? 0]))
@@ -169,7 +223,7 @@ export function useBotChatTree(bot: Bot | null): BotChatTree {
             isNew || (turnDone ? (ackOf.get(turnDone.paneKey) ?? 0) < turnDone.at : chat.unread),
           ...(loaded
             ? {
-                finished: mergeShownFinished(chat.finished, loaded, runningKeys)
+                finished: mergeShownFinished(chat.finished, loaded.rows, runningKeys)
               }
             : {})
         }
@@ -181,32 +235,51 @@ export function useBotChatTree(bot: Bot | null): BotChatTree {
   const hostId = bot?.hostId ?? null
   const botId = bot?.id ?? null
   const loadMore = useCallback(
-    (chatId: string) => {
+    (chatId: string, onRead?: (ok: boolean) => void) => {
       if (!hostId || !botId || loading.current.has(chatId)) {
+        onRead?.(false)
         return
       }
       const shown = chats.find((chat) => chat.chatId === chatId)?.finished ?? []
+      const first = read?.chats.find((chat) => chat.chatId === chatId)
+      const total = onRead ? first?.finishedTotal : undefined
       const last = shown.at(-1)
       loading.current.add(chatId)
+      let advanced = false
       void callBotRpc({ hostId }, 'bots.chatTree', {
         botId,
         chatId,
         ...(last ? { finishedAfter: botChatTreeCursor(last) } : {})
       })
-        .then(({ chats: [page] }) => {
-          if (!page) {
+        .then(({ chats: [page], workerDetailsUnavailable, chatsUnread }) => {
+          // Keep the previous cursor for retry instead of caching fallback rows as complete.
+          if (onRead && (workerDetailsUnavailable || chatsUnread)) {
             return
           }
+          if (total !== undefined && page && page.finishedTotal !== total) {
+            retry()
+            return
+          }
+          if (!page || !page.finished.some((w) => !shown.some((row) => row.key === w.key))) {
+            return
+          }
+          advanced = true
           setPages((current) => {
             const base = current.botKey === botKey ? current.byChat : {}
-            // What was on screen stays, so a worker finishing between pages never drops one.
-            return { botKey, byChat: { ...base, [chatId]: [...shown, ...page.finished] } }
+            const rows = [...shown, ...page.finished]
+            const limit = Math.max(rows.length, shown.length + CHAT_TREE_CAPS.step)
+            return { botKey, byChat: { ...base, [chatId]: { rows, total, limit } } }
           })
         })
-        .catch((error: unknown) => console.error('Failed to read more of a bot chat:', error))
-        .finally(() => loading.current.delete(chatId))
+        .catch((error: unknown) => {
+          console.error('Failed to read more of a bot chat:', error)
+        })
+        .finally(() => {
+          loading.current.delete(chatId)
+          onRead?.(advanced)
+        })
     },
-    [hostId, botId, botKey, chats]
+    [hostId, botId, botKey, chats, read, retry]
   )
 
   return {
@@ -217,6 +290,8 @@ export function useBotChatTree(bot: Bot | null): BotChatTree {
     loadMore,
     state,
     refreshFailed: refreshFailed || read?.chatsUnread === true,
+    ...(read?.workerDetailsUnavailable ? { workerDetailsUnavailable: true as const } : {}),
+    ...(read?.delegationsUnavailable ? { delegationsUnavailable: true as const } : {}),
     landed,
     changes,
     retry

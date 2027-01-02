@@ -1,3 +1,4 @@
+import { TaskContext, TaskNavigation, useTaskNavigation } from './TaskNavigation'
 import React, { useEffect, useMemo, useState } from 'react'
 import { ChevronDown, GitBranch } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -141,7 +142,8 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
       toggleCollapsedGroup(groupKey)
     }
   }, [activeLineId, groupKey, listedOnlyHere, toggleCollapsedGroup, windowMarkerKey])
-  return (
+  const tasks = useTaskNavigation()
+  const entry = (
     <BotSidebarDragFrame id={entryKey} dragIndex={dragIndex} offline={offline} rowRef={rowRef}>
       <BotRow
         bot={bot}
@@ -201,6 +203,30 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
       )}
     </BotSidebarDragFrame>
   )
+  if (
+    !tasks ||
+    bot.paused ||
+    offline ||
+    windowMarkerKey ||
+    bot.hostId !== 'local' ||
+    bot.shareViewer ||
+    alwaysExpanded
+  ) {
+    return entry
+  }
+  return (
+    <TaskNavigation
+      bot={bot}
+      onOpen={onOpen}
+      expand={() => {
+        if (useAppStore.getState().collapsedGroups.has(groupKey)) {
+          toggleCollapsedGroup(groupKey)
+        }
+      }}
+    >
+      {entry}
+    </TaskNavigation>
+  )
 })
 
 /** An unfolded bot's chats with their workspaces; with no chats read, its workspaces flat.
@@ -232,7 +258,9 @@ export function BotSidebarList({
   onShortcutWorkersChange?: BotWindowEntryWorkersHandler
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const chatTree = useBotOwnChatTree(bot)
+  const navigation = React.useContext(TaskContext)
+  const nativeTree = useBotOwnChatTree(navigation ? null : bot)
+  const chatTree = navigation?.tree ?? nativeTree
   const ownChats = useBotOwnChats(bot)
   const entryKey = botSidebarEntryKey(bot)
   const loading = chatTree.state === 'loading'

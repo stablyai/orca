@@ -32195,6 +32195,19 @@
     "openDiff": "打开差异"
   },
   "bots": {
+    "navigation": {
+      "on": "开启任务导航",
+      "off": "关闭任务导航",
+      "needsYou": "待确认",
+      "running": "进行中",
+      "completed": "已完成",
+      "failed": "失败",
+      "unread": "未读",
+      "idle": "空闲",
+      "new": "新建聊天",
+      "source": "打开 {{name}} 的来源聊天",
+      "worker": "工作会话"
+    },
     "workIntro": {
       "eyebrow": "Bots 新功能",
       "title": "Bots 现在可以不使用工作者智能体",

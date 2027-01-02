@@ -1,3 +1,4 @@
+import { TaskContext } from './TaskNavigation'
 import React, { useEffect } from 'react'
 import { Server } from 'lucide-react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
@@ -137,8 +138,13 @@ export function BotRow({
   useEffect(() => () => setBotPurpose(purposeKey, null), [purposeKey])
 
   // Opening never unfolds; only the chevron folds. A double-click's second click renames, a held key repeats.
+  const navigation = React.useContext(TaskContext)
   const open = (event: { detail: number; repeat?: boolean }): void => {
     if (event.detail > 1 || event.repeat) {
+      return
+    }
+    if (navigation) {
+      navigation.open()
       return
     }
     openBotFromSidebar(bot, onOpen)
@@ -148,7 +154,22 @@ export function BotRow({
     <>
       <BotSidebarRow
         entryKey={purposeKey}
-        avatar={<BotAvatar bot={bot} className="size-8 rounded-md text-sm" />}
+        avatar={
+          navigation ? (
+            <button
+              type="button"
+              aria-label={t('bots.chats.home', 'Home Chat')}
+              onClick={(event) => {
+                event.stopPropagation()
+                navigation.home()
+              }}
+            >
+              <BotAvatar bot={bot} className="size-8 rounded-md text-sm" />
+            </button>
+          ) : (
+            <BotAvatar bot={bot} className="size-8 rounded-md text-sm" />
+          )
+        }
         name={bot.name}
         nameMark={shareLine ? <BotShareMark line={shareLine} /> : null}
         windowBadge={

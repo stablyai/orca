@@ -124,6 +124,10 @@ export type OrchestrationReads = {
     args: InboxReplyArgs
     value: InboxReplyPage
   }
+  chatDelegations: {
+    args: string[]
+    value: { source: string; target: string; at: number }[]
+  }
   workerHandoffs: {
     args: Parameters<typeof readWorkerHandoffs>[1]
     value: ReturnType<typeof readWorkerHandoffs>

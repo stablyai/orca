@@ -32261,6 +32261,19 @@
     }
   },
   "bots": {
+    "navigation": {
+      "on": "Turn on task navigation",
+      "off": "Turn off task navigation",
+      "needsYou": "Needs you",
+      "running": "Running",
+      "completed": "Completed",
+      "failed": "Failed",
+      "unread": "Unread",
+      "idle": "Idle",
+      "new": "New chat",
+      "source": "Open source chat in {{name}}",
+      "worker": "Worker"
+    },
     "workIntro": {
       "eyebrow": "New in Bots",
       "title": "Bots’ worker agents are now optional",

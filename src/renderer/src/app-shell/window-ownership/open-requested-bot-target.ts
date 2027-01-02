@@ -44,7 +44,9 @@ export async function openRequestedBotTarget(
     return false
   }
   if (target.kind === 'chat') {
-    return runFromOwnerRouting(() => openReviewedBotChat(bot, target.sessionId, signal))
+    return runFromOwnerRouting(() =>
+      openReviewedBotChat(bot, target.sessionId, signal, !!request.reviewId)
+    )
   }
   if (target.kind !== 'needsYou' && target.kind !== 'item') {
     return false

@@ -1,3 +1,4 @@
+import { orchestrationReader } from '../../../../orchestration/db/reader-worker/orchestration-reader-client'
 import { BOTS_CHAT_TREE_CONNECTOR_ORIGINS_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import type { BotChatOrigin, BotChatTreeChat } from '#shared/bots/chat-tree/bot-chat-tree'
 import { SHARE_BY_BOT, SHARE_SCOPED } from '#shared/bots/sharing/bot-share-rpc-methods'
@@ -141,6 +142,45 @@ export const BOT_CHAT_TREE_METHODS = [
           : { ...params, chatId: hostChatId(params.chatId, viewer.person) }
       const parts = await readSharedBotChatTreeParts(runtime, read, botShareMemberOf(context))
       const view = botChatTreeForViewer(parts.tree, viewer, { page: params.chatId !== undefined })
+      // Only enrich the owner's response. Builds are shared with search and teammate reads.
+      if (!botShareScopeOf(context) && context.caller?.kind === 'desktop' && parts.records) {
+        if (parts.unreadWorkerIds?.size) {
+          view.workerDetailsUnavailable = true
+        }
+        const enrich = (worker: BotChatTreeChat['running'][number]) => {
+          const record = worker.dispatchId && parts.records?.get(worker.dispatchId)
+          return record
+            ? {
+                ...worker,
+                ...(record.chatSessionId ? { chatSessionId: record.chatSessionId } : {}),
+                ...(record.state === 'completed' ? { completedSuccessfully: true as const } : {})
+              }
+            : worker
+        }
+        const links = new Map<string, NonNullable<BotChatTreeChat['delegations']>>()
+        const ids = view.chats.filter((c) => c.chatId && !c.closed).map((c) => c.chatId)
+        if (params.chatId === undefined && ids.length) {
+          const db = runtime.parts.orchestration.getOrchestrationDb()
+          const rows = await orchestrationReader()
+            .read(db, 'chatDelegations', ids)
+            .catch((error: unknown) => {
+              view.delegationsUnavailable = true
+              console.warn('[bots] Could not load chat delegations', error)
+              return []
+            })
+          for (const { source, target, at } of rows) {
+            const list = links.get(source) ?? []
+            list.push({ target, at })
+            links.set(source, list)
+          }
+        }
+        view.chats = view.chats.map((chat) => ({
+          ...chat,
+          delegations: links.get(chat.chatId),
+          running: chat.running.map(enrich),
+          finished: chat.finished.map(enrich)
+        }))
+      }
       const tree = withBotChatPeople(runtime, bot, view, viewer.person, hostWorkOf(parts))
       // Not in a look at somebody else's list, whose marks are theirs.
       const member = botShareScopeOf(context)?.viewedBy ? undefined : botShareMemberOf(context)

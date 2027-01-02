@@ -13,14 +13,16 @@ export function sessionOpenDeps(
     sessionId: string
     worktreeId: string
     tabPlacement: RevealTabPlacement
-  }
+  },
+  requireChatShown?: boolean
 ): (StructuredSessionOpenAdapterDeps & typeof structuredSessionOpenFeedback) | undefined {
-  if (!signal && !placement) {
+  if (!signal && !placement && !requireChatShown) {
     return undefined
   }
   return {
     ...defaultDeps,
     ...structuredSessionOpenFeedback,
+    requireChatShown,
     signal,
     current: signal ? () => !signal.aborted : undefined,
     reveal: (target) =>

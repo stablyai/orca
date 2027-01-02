@@ -10,7 +10,10 @@ import { useAppStore } from '@/store'
 import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
 import { cancelPendingBotThreadOpen } from './agent-session/open/bot-thread-open-lifecycle'
 import { cancelPendingChatOpen, watchChatOpenIntent } from './agent-session/open/chat-open-intent'
-import { watchChatOpenPickFence } from './agent-session/open/chat-open-still-wanted'
+import {
+  readChatOpenView,
+  watchChatOpenPickFence
+} from './agent-session/open/chat-open-still-wanted'
 import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import {
   dialSharedBotHostNow,
@@ -30,6 +33,8 @@ import {
   type BotHomeOpenOptions
 } from './shared-bot-pending-open'
 import { isSharedBotPlaceholder } from './shared-bot-placeholder'
+import { waitForShownTerminalPane } from './workspace/activation/shown-terminal-pane'
+import { selectWorkspaceShown } from './workspace/creation/worktree-creation-surface'
 import { activateAndRevealFolderWorkspaceWithOutcome } from './workspace/activation/worktree-activation'
 import type { WorkspaceActivationOutcome } from './workspace/activation/worktree-activation-outcome'
 import {
@@ -175,6 +180,29 @@ export async function openBotWorkspace(
   )
 }
 
+async function activateMissingHomeTab(
+  worktreeId: string,
+  sessionId: string,
+  requireChat?: boolean
+): Promise<boolean> {
+  await activateStructuredAgentSessionTabOnOwner(worktreeId, sessionId)
+  if (!requireChat) {
+    return true
+  }
+  // 宿主确认接收时，当前窗口可能还没有显示主聊天。
+  const shown = await waitForShownTerminalPane({
+    worktreeId,
+    tabId: structuredAgentSessionTabId(sessionId),
+    leafId: null
+  })
+  const state = useAppStore.getState()
+  return (
+    shown &&
+    selectWorkspaceShown(state, worktreeId) &&
+    readChatOpenView(state).focusedSessionId === sessionId
+  )
+}
+
 /**
  * The bot's page on its Home tab, whatever tab was last open there. False when its home can't open yet.
  * `draft` is added to Home's unsent message, never sent, and its composer takes focus.
@@ -188,20 +216,28 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
     )
   }
   cancelPendingBotThreadOpen()
+  let activatedSessionId: string | null = null
   const readChatSessionId = (): Promise<string | null> =>
     openBotChat(bot, options?.rpc).catch((error: unknown) => {
-      if (options?.rpc) {
+      if (options?.rpc || (options?.requireChat && !activatedSessionId)) {
         throw error
       }
       console.error('Failed to open the bot chat:', error)
       return null
     })
   if (!isBotHomeTabOwnedLocally(bot)) {
-    const routed = await routeBotHomeTabToOwner(bot, readChatSessionId, options?.current, {
-      draft: options?.draft
-    })
-    if (routed !== null) {
-      return routed
+    const pending = options?.requireChat ? watchChatOpenIntent() : undefined
+    const current = () => !pending?.moved() && options?.current?.() !== false
+    try {
+      const routed = await routeBotHomeTabToOwner(bot, readChatSessionId, current, {
+        requireChat: options?.requireChat,
+        draft: options?.draft
+      })
+      if (routed !== null) {
+        return routed && (!pending || current())
+      }
+    } finally {
+      pending?.stop()
     }
   }
   const intent = watchChatOpenIntent()
@@ -230,7 +266,6 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
   // Switch to the bot's page and known Home tab right away when its home is already in the catalog,
   // so a slow or offline paired host never stalls the click or flashes a stale thread tab.
   let homeOpened = false
-  let activatedSessionId: string | null = null
   if (callerCurrent() && useAppStore.getState().getKnownWorktreeById(worktreeId, bot.hostId)) {
     homeOpened = openHomeNow()
     if (pathBlocked) {
@@ -312,8 +347,8 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
         )
       ) {
         pickFence.resetBaseline()
-        await activateStructuredAgentSessionTabOnOwner(worktreeId, chatSessionId)
-        if (!stillWanted(chatSessionId)) {
+        const shown = await activateMissingHomeTab(worktreeId, chatSessionId, options?.requireChat)
+        if (!shown || !stillWanted(chatSessionId)) {
           return stopQuietly()
         }
       }

@@ -1,3 +1,4 @@
+import { TaskNavigationMenu } from './TaskNavigation'
 import { botSidebarEntryKey } from '../../hosts/bot-sidebar-entry-keys'
 import { MoveToBotFolder } from '../../folders/BotFolderMenu'
 import React from 'react'
@@ -121,6 +122,7 @@ export function BotRowMenuItems({
   }
   return (
     <>
+      {bot.hostId === 'local' && !bot.shareViewer && !offline && <TaskNavigationMenu />}
       <ContextMenuItem onSelect={() => openBotSettings(bot)}>
         <Settings className="size-3.5" />
         {t('bots.row.settings', 'Bot settings…')}

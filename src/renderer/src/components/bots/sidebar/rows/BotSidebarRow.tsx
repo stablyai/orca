@@ -1,3 +1,4 @@
+import { TaskContext } from './TaskNavigation'
 import React, { useId, useState } from 'react'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { HoverCardContent } from '@/components/ui/hover-card'
@@ -153,6 +154,7 @@ export function BotSidebarRow({
 }: BotSidebarRowProps): React.JSX.Element {
   const [renameRequested, setRenameRequested] = useState(false)
   const [renaming, setRenaming] = useState(false)
+  const navigation = React.useContext(TaskContext)
   const [hoverOpen, setHoverOpen] = useState(false)
   const detailsMounted = useOpenThroughExit(hoverOpen && !renaming)
   const v2ActivePaint = useAppStoreFields(
@@ -258,7 +260,8 @@ export function BotSidebarRow({
                 onBlur={() => setKeyboardFocus(false)}
               >
                 <BotRowText
-                  secondLine={line}
+                  controlsEnd={navigation?.create}
+                  secondLine={navigation?.summary ?? line}
                   secondLineEnd={lineEnd}
                   {...(renaming
                     ? null
@@ -277,7 +280,7 @@ export function BotSidebarRow({
                 >
                   <WorktreeTitleInlineRename
                     displayName={name}
-                    showUnreadEmphasis={isUnread}
+                    showUnreadEmphasis={!navigation && isUnread}
                     dimReadTitle={!isWindowMarker}
                     className="text-[13px] leading-5"
                     editingClassName="flex-1"

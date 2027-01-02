@@ -1,3 +1,4 @@
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { BotOpenTarget } from '../../../../../shared/window-ownership/bot-open-request'
@@ -176,7 +177,7 @@ export async function routeBotHomeTabToOwner(
   bot: RoutableBotHome & { readonly chatSessionId?: string | null },
   resolveSessionId: () => Promise<string | null>,
   isCurrent?: () => boolean,
-  options?: { readonly draft?: string; readonly itemId?: string }
+  options?: { readonly draft?: string; readonly itemId?: string; readonly requireChat?: boolean }
 ): Promise<boolean | null> {
   if (isBotHomeTabOwnedLocally(bot)) {
     return null
@@ -186,18 +187,104 @@ export async function routeBotHomeTabToOwner(
   if (isCurrent?.() === false) {
     return false
   }
-  const draft = options?.draft && options.draft.length > 0 ? options.draft : undefined
-  const itemId = options?.itemId && options.itemId.length > 0 ? options.itemId : undefined
-  if (
-    chatSessionId &&
-    routeBotOpen(bot, {
-      kind: 'chat',
-      sessionId: chatSessionId,
-      ...(draft ? { draft } : {}),
-      ...(itemId ? { itemId } : {})
-    })
-  ) {
-    return true
+  const delivery = chatSessionId && routeBotChatToOwner(bot, chatSessionId, options)
+  if (delivery) {
+    return options?.requireChat ? delivery : true
   }
-  return routeWorkspaceSelectionToOwner(homeWorkspaceKey, bot.hostId)
+  const selected = routeWorkspaceSelectionToOwner(homeWorkspaceKey, bot.hostId)
+  return selected && !options?.requireChat
+}
+
+export const botOpenChannel = (id: string) => `orca.bot-review.${id}`
+
+export function routeBotChatToOwner(
+  bot: RoutableBotHome,
+  sessionId: string,
+  options?: {
+    readonly draft?: string
+    readonly itemId?: string
+    readonly requireChat?: boolean
+    readonly signal?: AbortSignal
+  }
+): Promise<boolean> | null {
+  if (!options?.requireChat || options.draft || options.itemId) {
+    const { promise, resolve } = Promise.withResolvers<boolean>()
+    const target = {
+      kind: 'chat' as const,
+      sessionId,
+      ...(options?.draft ? { draft: options.draft } : {}),
+      ...(options?.itemId ? { itemId: options.itemId } : {})
+    }
+    return routeBotOpen(bot, target, resolve) ? promise : null
+  }
+  const { signal } = options
+  if (isBotHomeTabOwnedLocally({ ...bot, chatSessionId: sessionId })) {
+    return null
+  }
+  const controller = new AbortController()
+  const cancel = () => controller.abort()
+  const opened = routeBotOpenWithResult(bot, { kind: 'chat', sessionId }, controller.signal, () => {
+    routeWorkspaceSelectionToOwner(folderWorkspaceKey(bot.folderWorkspaceId), bot.hostId)
+  })
+  if (!opened) {
+    return null
+  }
+  signal?.addEventListener('abort', cancel)
+  window.addEventListener('keydown', cancel, true)
+  window.addEventListener('pointerdown', cancel, true)
+  return opened.finally(() => {
+    signal?.removeEventListener('abort', cancel)
+    window.removeEventListener('keydown', cancel, true)
+    window.removeEventListener('pointerdown', cancel, true)
+  })
+}
+
+/** 当前窗口负责时返回 null。跨窗口请求须等接收方确认已打开。 */
+export function routeBotOpenWithResult(
+  owner: RoutableBotHome,
+  target: BotOpenTarget,
+  signal: AbortSignal,
+  onRejected?: () => void
+): Promise<boolean> | null {
+  const id = createNonSecureContextUuid()
+  const result = Promise.withResolvers<boolean>()
+  const routed = routeBotOpen(
+    owner,
+    target,
+    (ok) => {
+      if (!ok && !signal.aborted) {
+        result.resolve(false)
+        onRejected?.()
+      }
+    },
+    id
+  )
+  return routed ? waitForBotOpen(id, result, signal) : null
+}
+
+async function waitForBotOpen(
+  id: string,
+  result: PromiseWithResolvers<boolean>,
+  signal: AbortSignal
+): Promise<boolean> {
+  const channel = new BroadcastChannel(botOpenChannel(id))
+  const cancel = () => result.resolve(false)
+  const timeout = setTimeout(cancel, 30_000)
+  signal.addEventListener('abort', cancel)
+  channel.onmessage = ({ data }) => {
+    if (data === 'ready' && !signal.aborted) {
+      channel.postMessage('open')
+    }
+    if (typeof data === 'boolean') {
+      result.resolve(data)
+    }
+  }
+  try {
+    return await result.promise
+  } finally {
+    clearTimeout(timeout)
+    signal.removeEventListener('abort', cancel)
+    channel.postMessage('cancel')
+    channel.close()
+  }
 }

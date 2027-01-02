@@ -29,6 +29,9 @@ export type BotChatTreeWorker = {
    *  that id for the fold when two hosts already share it; nothing shows it as the row's workspace. */
   placedWorktreeId?: string
   paneKey?: string
+  /** Stable across dispatches continued in the same chat. */
+  chatSessionId?: string
+  completedSuccessfully?: true
   note?: 'handed-over' | 'from-closed-chat' | 'automation-terminal'
   /** Running, but its turn is over and it waits on background tasks it started. Absent from older hosts. */
   waitsOnBackground?: true
@@ -60,6 +63,7 @@ export type BotChatWhose = 'owner' | BotChatPerson
 export type BotChatSharedWith = { everyone?: true; people: BotChatPerson[] }
 
 export type BotChatTreeChat = {
+  delegations?: { target: string; at: number }[]
   chatId: string
   title: string
   origin: BotChatOrigin
@@ -123,6 +127,10 @@ export type BotChatTreeRead = {
   workspaceTasks?: Record<string, BotWorkspaceTask>
   /** The host could not open its saved chats, so `chats` holds only what is known without them; absent from older hosts. */
   chatsUnread?: boolean
+  /** The chat list is usable but its handoff links could not be read. */
+  delegationsUnavailable?: true
+  /** The dispatch list is usable, but worker identities and results may be missing. */
+  workerDetailsUnavailable?: true
 }
 
 export type BotWorkspaceTask = {
