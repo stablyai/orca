@@ -14,6 +14,7 @@ import { getGitLabHostedReviewRepoSelector } from './hosted-review-gitlab-action
 import { translate } from '@/i18n/i18n'
 import { getHostedReviewStateChangeCopy } from './hosted-review-state-change-copy'
 import { buildGitHubPRStackMergeConfirmation } from './github-pr-stack-confirmation'
+import { confirmMerge } from './unpushed-commits-merge-confirmation'
 import { useReadyHostedReviewAction } from './use-ready-hosted-review-action'
 import type { HostedReviewActionState } from './use-hosted-review-action-state'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
@@ -52,6 +53,7 @@ export function useHostedReviewActions({
   reviewLabel,
   defaultMergeMethod,
   autoMergeAction,
+  unpushedCount,
   actionState,
   onRefreshReview
 }: {
@@ -63,6 +65,7 @@ export function useHostedReviewActions({
   reviewLabel: string
   defaultMergeMethod: GitHubPRMergeMethod
   autoMergeAction: GitHubPRAutoMergeAction | null
+  unpushedCount: number
   actionState: HostedReviewActionState
   onRefreshReview: () => Promise<boolean | void>
 }): {
@@ -101,25 +104,25 @@ export function useHostedReviewActions({
     actionState
   })
 
+  const reviewRef = `${shortLabel} ${isGitLab ? '!' : '#'}${review.number}`
+
   const handleMerge = useCallback(
     async (method: GitHubPRMergeMethod = defaultMergeMethod) => {
       if (writeLock.isHeld()) {
         return
       }
-      if (!isGitLab && githubPR?.stack) {
-        const usesMergeQueue =
-          review.mergeQueueRequired === true || githubPR.mergeQueueRequired === true
-        const confirmed = await confirm(
-          buildGitHubPRStackMergeConfirmation({
-            stack: githubPR.stack,
-            currentPRNumber: review.number,
-            method,
-            usesMergeQueue
-          })
-        )
-        if (!confirmed) {
-          return
-        }
+      const stackConfirmation =
+        !isGitLab && githubPR?.stack
+          ? buildGitHubPRStackMergeConfirmation({
+              stack: githubPR.stack,
+              currentPRNumber: review.number,
+              method,
+              usesMergeQueue:
+                review.mergeQueueRequired === true || githubPR.mergeQueueRequired === true
+            })
+          : null
+      if (!(await confirmMerge(confirm, { stackConfirmation, unpushedCount, reviewRef }))) {
+        return
       }
       if (!writeLock.take()) {
         return
@@ -171,17 +174,26 @@ export function useHostedReviewActions({
       review.headSha,
       review.mergeQueueRequired,
       review.number,
+      reviewRef,
       setActionError,
       setMerging,
+      unpushedCount,
       writeLock
     ]
   )
 
   const handleAutoMerge = useCallback(async () => {
-    if (isGitLab || !autoMergeAction || !writeLock.take()) {
+    if (isGitLab || !autoMergeAction || writeLock.isHeld()) {
       return
     }
     const enabled = autoMergeAction.kind === 'enable'
+    const confirmLabel = autoMergeAction.label
+    if (enabled && !(await confirmMerge(confirm, { unpushedCount, reviewRef, confirmLabel }))) {
+      return
+    }
+    if (!writeLock.take()) {
+      return
+    }
     setMerging(true)
     setActionError(null)
     try {
@@ -205,6 +217,7 @@ export function useHostedReviewActions({
       writeLock.release()
     }
   }, [
+    confirm,
     githubPR?.prRepo,
     isGitLab,
     autoMergeAction,
@@ -213,8 +226,10 @@ export function useHostedReviewActions({
     repo,
     review.githubRepository,
     review.number,
+    reviewRef,
     setActionError,
     setMerging,
+    unpushedCount,
     writeLock
   ])
 
@@ -224,7 +239,6 @@ export function useHostedReviewActions({
         return
       }
       const isClosing = nextState === 'closed'
-      const reviewRef = `${shortLabel} ${isGitLab ? '!' : '#'}${review.number}`
       const copy = getHostedReviewStateChangeCopy(isClosing, reviewRef, reviewLabel)
       const confirmed = await confirm({
         title: copy.title,
@@ -276,6 +290,7 @@ export function useHostedReviewActions({
       repo,
       review,
       reviewLabel,
+      reviewRef,
       setActionError,
       setStateUpdating,
       shortLabel,

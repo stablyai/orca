@@ -53,6 +53,7 @@ export function useHostedReviewActionModel({
   githubPR,
   repo,
   worktree,
+  unpushedCount,
   actionState,
   onRefreshReview
 }: {
@@ -60,6 +61,7 @@ export function useHostedReviewActionModel({
   githubPR?: PRInfo | null
   repo: Repo
   worktree: Worktree
+  unpushedCount: number
   actionState: HostedReviewActionState
   onRefreshReview: () => Promise<boolean | void>
 }) {
@@ -177,6 +179,7 @@ export function useHostedReviewActionModel({
     reviewLabel,
     defaultMergeMethod: selectedMergeMethod,
     autoMergeAction: mergePresentation.autoMergeAction,
+    unpushedCount,
     actionState,
     onRefreshReview
   })
@@ -213,6 +216,7 @@ export default function HostedReviewActions(props: {
   githubPR?: PRInfo | null
   repo: Repo
   worktree: Worktree
+  unpushedCount: number
   actionState: HostedReviewActionState
   onRefreshReview: () => Promise<boolean | void>
 }): React.JSX.Element | null {

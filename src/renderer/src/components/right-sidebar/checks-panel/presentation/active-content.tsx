@@ -98,7 +98,7 @@ export function ChecksPanelActiveContent({
     pr,
     setChecksPanelContentRef
   } = review
-  const { sourceControlAiActionsVisible } = eligibility
+  const { sourceControlAiActionsVisible, unpushedCount } = eligibility
   const { stateRequestKey } = activeRead
   const { getGitLabProjectRef, handleLoadCheckDetails } = reviewData
   const { handleRefresh, manualRefreshError } = manualRefresh
@@ -238,6 +238,7 @@ export function ChecksPanelActiveContent({
             githubPR={pr}
             repo={repo}
             worktree={activeWorktree}
+            unpushedCount={unpushedCount}
             actionState={hostedReviewActionState}
             onRefreshReview={refreshHostedReviewAfterMutation}
           />

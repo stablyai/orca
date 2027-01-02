@@ -53,6 +53,8 @@ export type HostedReviewInfo = {
   confirmedContainedHeadOid?: string
   /** Target branch name for review-created worktree compare-base repair. */
   baseRefName?: string
+  /** Review branch name; absent on older runtimes and providers that do not report it. */
+  headRefName?: string
   conflictSummary?: PRConflictSummary
 }
 

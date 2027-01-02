@@ -77,6 +77,7 @@ type GitLabMRRaw = {
   /** Deprecated since GitLab 15.6, but the only merge signal older instances return. */
   merge_status?: string
   description?: string | null
+  source_branch?: string
   target_branch?: string
   author?: { username?: string | null; avatar_url?: string | null } | null
   head_pipeline?: { status?: string } | null
@@ -96,6 +97,7 @@ export function mapMRInfo(data: GitLabMRRaw, pipelineStatus: CheckStatus): MRInf
     mergeable,
     ...(mergeStateStatus ? { mergeStateStatus } : {}),
     headSha: data.sha,
+    headRefName: data.source_branch,
     baseRefName: data.target_branch,
     // Preserve unknown list bodies as absent, distinct from known empty descriptions.
     ...(typeof data.description === 'string' ? { description: data.description } : {}),
