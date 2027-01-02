@@ -211,7 +211,11 @@ export function typedBrowsePath(
       path = joinHostBrowsePath(path, segment, pathFlavor)
     }
   }
-  // A paired server trims the path, so a bare trailing space would open another folder.
+  return withTrailingSpaceKept(path)
+}
+
+/** Later trims drop a folder name's own trailing space unless a separator follows it. */
+export function withTrailingSpaceKept(path: string): string {
   return /\s$/.test(path) ? `${path}/` : path
 }
 
