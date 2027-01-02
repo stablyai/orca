@@ -36,6 +36,10 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
+import type {
+  BotWindowClaim,
+  WorkspaceWindowClaim
+} from '#shared/window-ownership/window-claim-types'
 import type { Worktree } from '#shared/worktree/types'
 import { rekeyActiveSelectionForMigratedLocalWorktrees } from './rekey-migrated-local-selection'
 
@@ -75,6 +79,131 @@ function pickOwnedWorktree(
   return best ? { id: best.id, hostId: best.hostId ?? null } : null
 }
 
+const botClaimKey = (claim: BotWindowClaim): string => `${claim.hostId}|${claim.botId}`
+
+/** Main cannot verify remote or shared bots at restore; only their host's finished read proves one gone. */
+function isBotGoneFromItsHost(claim: BotWindowClaim): boolean {
+  if (claim.hostId === LOCAL_EXECUTION_HOST_ID) {
+    return false
+  }
+  const hostGroups = readBotGroupsOnHost(claim.hostId)
+  return (
+    readBotHostState(claim.hostId) === 'live' &&
+    readBotHostListed(claim.hostId) &&
+    readBotGroupHostListed(claim.hostId) &&
+    hostGroups !== undefined &&
+    !readHostBots(claim.hostId).some((entry) => entry.id === claim.botId) &&
+    !hostGroups.some((entry) => entry.id === claim.botId)
+  )
+}
+
+function releaseGoneBot(claim: BotWindowClaim, releasedBotKeys: Set<string>): void {
+  const claimKey = botClaimKey(claim)
+  if (releasedBotKeys.has(claimKey)) {
+    return
+  }
+  releasedBotKeys.add(claimKey)
+  // Nobody asked for this move.
+  void releaseWindowItem(currentWindowKey(), claim, { select: false }).then(
+    (ok) => {
+      if (!ok) {
+        releasedBotKeys.delete(claimKey)
+      }
+    },
+    (error: unknown) => {
+      releasedBotKeys.delete(claimKey)
+      console.warn('[ownership] Release missing remote bot claim failed:', error)
+    }
+  )
+}
+
+/** Asks a reachable host for its workspaces once, so a later pass can find the bot's home. */
+function requestBotHome(
+  state: AppState,
+  claim: BotWindowClaim,
+  requestedHomeFetchKeys: Set<string>
+): void {
+  const fetchKey = `${claim.hostId}|${claim.homeWorkspaceKey}`
+  if (
+    claim.hostId === LOCAL_EXECUTION_HOST_ID ||
+    isBotHostDown(claim.hostId) ||
+    requestedHomeFetchKeys.has(fetchKey)
+  ) {
+    return
+  }
+  requestedHomeFetchKeys.add(fetchKey)
+  void state
+    .fetchFolderWorkspaces({
+      runtimeEnvironmentId: runtimeTargetEnvironmentId(botHostTarget(claim.hostId))
+    })
+    .catch(() => {
+      requestedHomeFetchKeys.delete(fetchKey)
+    })
+}
+
+const mayShowClaimedWorkspace = (workspaceKey: string, hostId: ExecutionHostId): boolean =>
+  !isWorkspacePausedForMove(workspaceKey) && isWorkspaceOwnedByThisWindow(workspaceKey, hostId)
+
+/** Opens the first claimed bot's home that is known here. Homes still unknown are requested on the way. */
+function openClaimedBotHome(
+  state: AppState,
+  botClaims: readonly BotWindowClaim[],
+  releasedBotKeys: ReadonlySet<string>,
+  requestedHomeFetchKeys: Set<string>
+): boolean {
+  for (const claim of botClaims) {
+    if (
+      releasedBotKeys.has(botClaimKey(claim)) ||
+      !mayShowClaimedWorkspace(claim.homeWorkspaceKey, claim.hostId)
+    ) {
+      continue
+    }
+    if (state.getKnownWorktreeById(claim.homeWorkspaceKey, claim.hostId)) {
+      activateAndRevealWorkspace(claim.homeWorkspaceKey, {
+        executionHostId: claim.hostId,
+        revealInSidebar: false,
+        // Home Chat is opened by BotHomeChat; never seed a bare terminal in a bot's home.
+        providesInitialSurface: true
+      })
+      return true
+    }
+    requestBotHome(state, claim, requestedHomeFetchKeys)
+  }
+  return false
+}
+
+function openClaimedWorkspace(
+  state: AppState,
+  workspaceClaims: readonly WorkspaceWindowClaim[]
+): boolean {
+  const claim = workspaceClaims.find(
+    ({ workspaceKey, hostId }) =>
+      mayShowClaimedWorkspace(workspaceKey, hostId) &&
+      state.getKnownWorktreeById(workspaceKey, hostId)
+  )
+  if (!claim) {
+    return false
+  }
+  activateAndRevealWorkspace(claim.workspaceKey, {
+    executionHostId: claim.hostId,
+    revealInSidebar: false,
+    fromOwnerRouting: true
+  })
+  return true
+}
+
+function openOwnedSuccessor(state: AppState): void {
+  const successor = pickOwnedWorktree(state, state.activeWorktreeId)
+  if (successor) {
+    activateAndRevealWorkspace(successor.id, {
+      ...(successor.hostId ? { executionHostId: successor.hostId } : {}),
+      revealInSidebar: false
+    })
+  } else if (state.activeWorktreeId !== null) {
+    state.setActiveWorktree(null)
+  }
+}
+
 /**
  * Keep a set window (project, bot, or lineage-rooted workspace) pointed at a workspace it owns on boot or when
  * the active workspace moves out / is deleted. Bot windows default to the bot's home; workspace windows default to
@@ -87,8 +216,45 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
     return
   }
   let syncing = false
-  const releasedMissingBotKeys = new Set<string>()
+  const releasedBotKeys = new Set<string>()
   const requestedHomeFetchKeys = new Set<string>()
+
+  const selectOwnedWorkspace = (): void => {
+    rekeyActiveSelectionForMigratedLocalWorktrees()
+    const state = useAppStore.getState()
+    if (!state.workspaceSessionReady) {
+      return
+    }
+    const botClaims = secondarySidebar ? currentWindowBotClaims() : []
+    const workspaceClaims = secondarySidebar ? currentWindowWorkspaceClaims() : []
+    const onlyClaim = botClaims.length + workspaceClaims.length === 1
+    for (const claim of botClaims) {
+      if (isBotGoneFromItsHost(claim)) {
+        releaseGoneBot(claim, releasedBotKeys)
+        if (onlyClaim) {
+          // Releasing a window's last claim closes the window.
+          return
+        }
+      }
+    }
+
+    const activeId = state.activeWorktreeId
+    if (
+      activeId !== null &&
+      isWorkspaceOwnedByThisWindow(activeId, state.activeWorkspaceExecutionHostId)
+    ) {
+      return
+    }
+    if (openClaimedBotHome(state, botClaims, releasedBotKeys, requestedHomeFetchKeys)) {
+      return
+    }
+    if (workspaceClaims.length > 0 && botClaims.length === 0 && state.activeView !== 'terminal') {
+      state.setActiveView('terminal')
+    }
+    if (!openClaimedWorkspace(state, workspaceClaims)) {
+      openOwnedSuccessor(state)
+    }
+  }
 
   const reconcileSelection = (): void => {
     if (syncing) {
@@ -96,125 +262,7 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
     }
     syncing = true
     try {
-      rekeyActiveSelectionForMigratedLocalWorktrees()
-      const state = useAppStore.getState()
-      if (!state.workspaceSessionReady) {
-        return
-      }
-      const botClaims = secondarySidebar ? currentWindowBotClaims() : []
-      const workspaceClaims = secondarySidebar ? currentWindowWorkspaceClaims() : []
-      if (botClaims.length > 0) {
-        // Remote/shared bots cannot be verified by main at restore; release only the missing claim once its host read lands.
-        let closingOnLastBot = false
-        for (const claim of botClaims) {
-          if (claim.hostId === LOCAL_EXECUTION_HOST_ID) {
-            continue
-          }
-          const claimIdentity = `${claim.hostId}|${claim.botId}`
-          const hostGroups = readBotGroupsOnHost(claim.hostId)
-          if (
-            readBotHostState(claim.hostId) === 'live' &&
-            readBotHostListed(claim.hostId) &&
-            readBotGroupHostListed(claim.hostId) &&
-            hostGroups !== undefined &&
-            !readHostBots(claim.hostId).some((entry) => entry.id === claim.botId) &&
-            !hostGroups.some((entry) => entry.id === claim.botId)
-          ) {
-            if (!releasedMissingBotKeys.has(claimIdentity)) {
-              releasedMissingBotKeys.add(claimIdentity)
-              // Nobody asked for this move.
-              void releaseWindowItem(currentWindowKey(), claim, { select: false }).then(
-                (ok) => {
-                  if (!ok) {
-                    releasedMissingBotKeys.delete(claimIdentity)
-                  }
-                },
-                (error: unknown) => {
-                  releasedMissingBotKeys.delete(claimIdentity)
-                  console.warn('[ownership] Release missing remote bot claim failed:', error)
-                }
-              )
-            }
-            if (botClaims.length === 1 && workspaceClaims.length === 0) {
-              closingOnLastBot = true
-            }
-          }
-        }
-        if (closingOnLastBot) {
-          return
-        }
-      }
-
-      const activeId = state.activeWorktreeId
-      const activeOwned =
-        activeId !== null &&
-        isWorkspaceOwnedByThisWindow(activeId, state.activeWorkspaceExecutionHostId)
-      if (activeOwned) {
-        return
-      }
-
-      for (const claim of botClaims) {
-        if (
-          releasedMissingBotKeys.has(`${claim.hostId}|${claim.botId}`) ||
-          isWorkspacePausedForMove(claim.homeWorkspaceKey) ||
-          !isWorkspaceOwnedByThisWindow(claim.homeWorkspaceKey, claim.hostId)
-        ) {
-          continue
-        }
-        const homeKnown = state.getKnownWorktreeById(claim.homeWorkspaceKey, claim.hostId)
-        if (homeKnown) {
-          activateAndRevealWorkspace(claim.homeWorkspaceKey, {
-            executionHostId: claim.hostId,
-            revealInSidebar: false,
-            // Home Chat is opened by BotHomeChat; never seed a bare terminal in a bot's home.
-            providesInitialSurface: true
-          })
-          return
-        }
-        if (claim.hostId !== LOCAL_EXECUTION_HOST_ID && !isBotHostDown(claim.hostId)) {
-          const fetchKey = `${claim.hostId}|${claim.homeWorkspaceKey}`
-          if (!requestedHomeFetchKeys.has(fetchKey)) {
-            requestedHomeFetchKeys.add(fetchKey)
-            void state
-              .fetchFolderWorkspaces({
-                runtimeEnvironmentId: runtimeTargetEnvironmentId(botHostTarget(claim.hostId))
-              })
-              .catch(() => {
-                requestedHomeFetchKeys.delete(fetchKey)
-              })
-          }
-        }
-      }
-
-      if (workspaceClaims.length > 0) {
-        if (botClaims.length === 0 && state.activeView !== 'terminal') {
-          state.setActiveView('terminal')
-        }
-        for (const rootClaim of workspaceClaims) {
-          if (
-            !isWorkspacePausedForMove(rootClaim.workspaceKey) &&
-            isWorkspaceOwnedByThisWindow(rootClaim.workspaceKey, rootClaim.hostId) &&
-            state.getKnownWorktreeById(rootClaim.workspaceKey, rootClaim.hostId)
-          ) {
-            activateAndRevealWorkspace(rootClaim.workspaceKey, {
-              executionHostId: rootClaim.hostId,
-              revealInSidebar: false,
-              fromOwnerRouting: true
-            })
-            return
-          }
-        }
-      }
-
-      const successor = pickOwnedWorktree(state, activeId)
-      if (successor) {
-        activateAndRevealWorkspace(successor.id, {
-          ...(successor.hostId ? { executionHostId: successor.hostId } : {}),
-          revealInSidebar: false
-        })
-      } else if (activeId !== null) {
-        state.setActiveWorktree(null)
-      }
+      selectOwnedWorkspace()
     } finally {
       syncing = false
     }

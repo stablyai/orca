@@ -42,7 +42,10 @@ const RIGHT_TITLEBAR_SPACER_STYLE: React.CSSProperties & { WebkitAppRegion: stri
   WebkitAppRegion: 'no-drag'
 }
 
-function NotchSpacer({ width }: { width: number }): React.JSX.Element {
+function NotchSpacer({ width }: { width: number }): React.JSX.Element | null {
+  if (width <= 0) {
+    return null
+  }
   return (
     <div
       data-notch-spacer=""
@@ -71,37 +74,48 @@ function TabGroupStripNotchLayout({
   if (notchPlan.mode === 'covered') {
     return <NotchSpacer width={notchPlan.gapWidth} />
   }
-  if (notchPlan.mode === 'split-left-tabs') {
-    return (
-      <>
+  const isSplit = notchPlan.mode === 'split-left-tabs'
+  const leadingSpacerWidth = notchPlan.mode === 'leading' ? notchPlan.leadingWidth : 0
+  const middleSpacerWidth = isSplit ? notchPlan.gapWidth : 0
+  const trailingSpacerWidth = notchPlan.mode === 'trailing' ? notchPlan.trailingWidth : 0
+  // Keep child positions identical across notch modes so stateful controls/dialogs never remount.
+  return (
+    <>
+      <NotchSpacer width={leadingSpacerWidth} />
+      {/* Why: the tab-strip container excludes reserved spacers, so width rules see only shared room. */}
+      <div
+        className={
+          isSplit
+            ? 'contents'
+            : '@container/tab-strip group/tab-strip-row flex h-pill min-w-0 flex-1 items-stretch self-center overflow-hidden'
+        }
+      >
         <div
-          className="@container/tab-strip group/tab-strip-row flex h-pill shrink-0 items-stretch self-center overflow-hidden"
-          style={{ width: notchPlan.leftWidth }}
+          className={
+            isSplit
+              ? '@container/tab-strip group/tab-strip-row flex h-pill shrink-0 items-stretch self-center overflow-hidden'
+              : 'contents'
+          }
+          style={isSplit ? { width: notchPlan.leftWidth } : undefined}
         >
           {tabsContent}
           {chips}
+          {isSplit ? null : dragHandle}
         </div>
-        <NotchSpacer width={notchPlan.gapWidth} />
-        <div className="flex min-w-0 flex-1 items-center justify-end overflow-hidden">
+        <NotchSpacer width={middleSpacerWidth} />
+        <div
+          className={
+            isSplit
+              ? '@container/tab-strip group/tab-strip-row flex h-pill min-w-0 flex-1 items-center justify-end self-center overflow-hidden'
+              : 'contents'
+          }
+        >
           {actions}
-          {rightSpacer}
         </div>
-      </>
-    )
-  }
-  return (
-    <>
-      {notchPlan.mode === 'leading' ? <NotchSpacer width={notchPlan.leadingWidth} /> : null}
-      {/* Why: the tab-strip container excludes reserved spacers, so width rules see only shared room. */}
-      <div className="@container/tab-strip group/tab-strip-row flex h-pill min-w-0 flex-1 items-stretch self-center overflow-hidden">
-        {tabsContent}
-        {chips}
-        {dragHandle}
-        {actions}
       </div>
       {/* Why: this no-drag spacer keeps right-sidebar or host window controls clickable. */}
       {rightSpacer}
-      {notchPlan.mode === 'trailing' ? <NotchSpacer width={notchPlan.trailingWidth} /> : null}
+      <NotchSpacer width={trailingSpacerWidth} />
     </>
   )
 }

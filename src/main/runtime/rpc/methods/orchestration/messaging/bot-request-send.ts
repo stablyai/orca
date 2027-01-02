@@ -22,7 +22,7 @@ import { requestAskedBy, requestAskersOf } from '../../../../../bots/access/bot-
 import type { BotRequestAdmission } from '../../../../orchestration/db/bot-requests/bot-request-store'
 import {
   BOT_REQUEST_TYPE_REFUSAL,
-  botNotFound,
+  botNotHere,
   botRequestRefusal,
   isBotRequestPurpose
 } from '../../../../../bots/requests/bot-request-policy'
@@ -80,10 +80,13 @@ export async function sendToBot(
     return null
   }
   const { id, name } = found.bot
-  if (runtime.parts.bots.records.departures.leaving().has(id)) {
+  const { departures } = runtime.parts.bots.records
+  if (departures.leaving().has(id)) {
     throw new OrchestrationError(
       'runtime_unavailable',
-      `${name} is moving to another computer. Nothing was sent. Send it again in a minute.`
+      departures.moving().has(id)
+        ? `${name} is moving to another computer. Nothing was sent. Send it again in a minute.`
+        : `${name} is unavailable. Nothing was sent. Try again later.`
     )
   }
   const receiving = mail.newChat ? { ...found, newChat: true } : found
@@ -149,7 +152,7 @@ async function admitBotRequestMail(
           fromWorker: acting.worker !== undefined,
           inGroup
         })
-      : botNotFound(receiving.bot.name, runtime.parts.bots.records.list())
+      : botNotHere(receiving.bot.name, runtime.parts.bots.records)
     if (refusal || !bot || !isBotRequestPurpose(params.type)) {
       return refuse(refusal ?? BOT_REQUEST_TYPE_REFUSAL)
     }

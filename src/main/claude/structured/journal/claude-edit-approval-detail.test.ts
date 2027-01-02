@@ -1,11 +1,23 @@
 import { describe, expect, it } from 'vitest'
+import { ownApprovalRecord } from '#shared/agent-session/requests/prompts/agent-session-approval-record'
+import { structuredAgentSessionAwaitedPrompt } from '#shared/agent-session/view/structured-agent-session-awaited-prompt'
+import { workerApprovalRecord } from '#shared/orchestration/approvals/worker-approval-record'
+import { workerApprovalPayload } from '../../../runtime/orchestration/workers/approvals/worker-approval'
+import type { NativeChatApprovalJournalSay } from '#shared/native-chat/input/approvals/native-chat-approval-journal-copy'
+import { chatApprovalFromJournal } from '#shared/native-chat/input/native-chat-interactive-prompt'
 import {
   readNativeChatApprovalChange,
   repeatsApprovalChangeFile
 } from '#shared/native-chat/input/native-chat-approval-change'
+import { acpPermissionPresentation } from '../../../acp/requests/acp-timeline-requests'
+import { CODEX_COMMAND_APPROVAL_METHOD } from '../../../codex/structured/prompts/codex-prompt-registry'
+import { codexApprovalItem } from '../../../codex/structured/prompts/codex-structured-prompt-items'
 import { claudeEditApprovalDetail } from './claude-edit-approval-detail'
 
 const EDIT = { file_path: '/w/a.ts', old_string: 'b\n@@ -9 +9 @@', new_string: 'c\n@@ -9 +9 @@' }
+const DIFF_COMMAND = "echo '\n@@ -1 +1 @@\n-a\n+b'"
+const translatedSay: NativeChatApprovalJournalSay = (id, values) =>
+  values ? `[es:${id}:${values.value0}]` : `[es:${id}]`
 
 // People allow an edit on this card alone, so what it cannot show whole must not be previewed.
 describe('an edit approval', () => {
@@ -84,5 +96,76 @@ describe('an edit approval', () => {
     ['text between the lines', 'update a\n\n@@ -1 +1 @@\n-x\nalso runs a script\n+y']
   ])('does not preview %s', (_name, detail) => {
     expect(readNativeChatApprovalChange(detail)).toBeNull()
+  })
+
+  it('keeps untagged command text out of edit previews across title translation', () => {
+    const body = codexApprovalItem({
+      method: CODEX_COMMAND_APPROVAL_METHOD,
+      params: { command: DIFF_COMMAND },
+      detail: null
+    })
+    for (const say of [undefined, translatedSay]) {
+      const approval = chatApprovalFromJournal(body, say)
+      expect(approval.isCommand).toBe(true)
+      expect(approval.detail).toBe(DIFF_COMMAND)
+      expect(readNativeChatApprovalChange(DIFF_COMMAND, approval)).toBeNull()
+    }
+  })
+
+  it('keeps ShellExec command text out of edit previews', () => {
+    expect(readNativeChatApprovalChange(DIFF_COMMAND, { toolName: 'ShellExec' })).toBeNull()
+  })
+
+  it.each(['src/checkout.ts', 'bash', 'Shell', 'Run a command?'])('keeps ACP edit %s', (path) => {
+    const { body } = acpPermissionPresentation({
+      sessionId: 's',
+      toolCall: {
+        toolCallId: 'c',
+        kind: 'edit',
+        title: path,
+        content: [{ type: 'diff', path, oldText: 'a\n', newText: 'b\n' }]
+      },
+      options: [{ optionId: 'once', kind: 'allow_once', name: 'Allow once' }]
+    })
+    if (body.kind !== 'approval') {
+      throw new Error('Expected an edit approval')
+    }
+    const pending = structuredAgentSessionAwaitedPrompt([
+      { itemId: 'i', revision: 1, sequence: 1, observedAt: 1, body }
+    ])
+    const worker = workerApprovalPayload({
+      approvalId: 'i',
+      item: body,
+      worker: { handle: 'worker', dispatchId: 'd', taskId: 't' },
+      outcome: { by: 'person', decision: 'allow', reason: null, reasonDelivered: false }
+    })
+    const record = ownApprovalRecord(
+      {
+        ...body,
+        resolution: {
+          state: 'resolved',
+          selectedOptionId: 'once',
+          resolvedBy: 'person',
+          resolvedAt: 2
+        }
+      },
+      translatedSay
+    )
+    expect([pending.awaitsApproval?.tool, record.tool, workerApprovalRecord(worker).tool]).toEqual([
+      path,
+      path,
+      path
+    ])
+    expect(worker.summary.isCommand).toBe(false)
+    expect(record.sentence).toBe('youAllowed')
+    const approval = chatApprovalFromJournal(body, translatedSay)
+    expect(approval.title).toBe(path)
+    expect(approval.isCommand).toBe(false)
+    expect(readNativeChatApprovalChange(approval.detail ?? '', approval)).toMatchObject({
+      lines: [
+        { kind: 'del', text: 'a' },
+        { kind: 'add', text: 'b' }
+      ]
+    })
   })
 })

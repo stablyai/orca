@@ -1,5 +1,6 @@
 import type { ClipboardEvent, HTMLAttributes, ReactNode, Ref } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
+import { isMacPlatform } from '@/lib/keyboard/native-chat-shortcut'
 import { copyNativeChatSelection } from '../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 import { NativeChatJumpToLatest } from './viewport/scroll/NativeChatJumpToLatest'
 import {
@@ -26,7 +27,6 @@ export function NativeChatTranscriptViewport({
   forwardedGesture,
   showJump,
   onJump,
-  besideJump,
   overlays,
   label,
   memoryKey,
@@ -40,7 +40,6 @@ export function NativeChatTranscriptViewport({
   forwardedGesture: (gesture: ReaderGesture) => void
   showJump: boolean
   onJump: () => void
-  besideJump?: ReactNode
   /** Drawn over the scroller, beside Jump to latest. */
   overlays?: ReactNode
   /** The scroller's accessible name; the conversation by default. */
@@ -76,8 +75,9 @@ export function NativeChatTranscriptViewport({
               {children}
             </NativeChatTranscriptScrollContext.Provider>
           </div>
+          {isMacPlatform() && <div data-native-chat-end-fade aria-hidden="true" />}
           {overlays}
-          <NativeChatJumpToLatest visible={showJump} onJump={onJump} beside={besideJump} />
+          <NativeChatJumpToLatest visible={showJump} onJump={onJump} />
         </div>
       </NativeChatForwardedGestureContext.Provider>
     </NativeChatDisclosureContext.Provider>

@@ -13,6 +13,7 @@ import type {
   SourceControlActionRecipe,
   SourceControlLaunchActionId
 } from '#shared/source-control/ai/recipes/source-control-ai-actions'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { RunSourceControlAgentActionStartArgs } from './source-control-agent-action-start-args'
 import type { LaunchSource } from '#shared/telemetry/schemas/telemetry-property-schemas'
@@ -39,6 +40,8 @@ export type SourceControlAgentActionDialogProps = {
   initialCwd?: string
   connectionId?: string | null
   repoId?: string | null
+  /** The repo's host when no workspace names it; the same id can exist on two hosts. */
+  ownerHostId?: ExecutionHostId
   promptDelivery?: 'auto-submit' | 'draft' | 'submit-after-ready'
   launchPlatform?: NodeJS.Platform
   launchSource: LaunchSource

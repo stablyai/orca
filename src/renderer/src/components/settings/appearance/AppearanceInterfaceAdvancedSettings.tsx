@@ -24,13 +24,13 @@ export function AppearanceInterfaceAdvancedSettings({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const searchQuery = useAppStoreKey('settingsSearchQuery')
-  const titlebarEntry = getTitlebarEntries()[0]
-  const reduceVisualEffectsEntry = getReduceVisualEffectsEntries()[0]
+  const titlebarEntry = getTitlebarEntries(t)[0]
+  const reduceVisualEffectsEntry = getReduceVisualEffectsEntries(t)[0]
   const menuBarIconEntry = getMenuBarIconEntries({ showMenuBarIcon: true })[0]
   const notchFullScreenEntry = getNotchFullScreenEntries({ showNotchFullScreen: true })[0]
   const advancedEntries = [
-    ...getTitlebarEntries(),
-    ...getReduceVisualEffectsEntries(),
+    ...getTitlebarEntries(t),
+    ...getReduceVisualEffectsEntries(t),
     ...getMenuBarIconEntries({ showMenuBarIcon: isDesktopMac }),
     ...getNotchFullScreenEntries({ showNotchFullScreen: isDesktopMac })
   ]

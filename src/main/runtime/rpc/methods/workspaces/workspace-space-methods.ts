@@ -12,10 +12,10 @@ import type {
   WorkspaceSpaceAnalysisPageResponse,
   WorkspaceSpaceAnalyzeResult,
   WorkspaceSpaceAnalyzeStreamFrame,
-  WorkspaceSpaceScanProgress,
-  WorkspaceSpaceWorktreeMeasurement
+  WorkspaceSpaceScanProgress
 } from '#shared/workspace-disk-space/workspace-space-types'
 import { readHostOwnedWorkspaceSpaceAnalysisSnapshot } from '../../../../workspaces/space-analysis/workspace-space-analysis-snapshot'
+import { WorkspaceSpaceProgressThrottle } from '../../../../workspaces/space-analysis/workspace-space-progress-throttle'
 import { WorkspaceSpaceScanCancelledError } from '../../../../workspaces/space-analysis/workspace-space-scan-control'
 import { bindStructuredAgentSessionStream } from '../structured-sessions/subscriptions/structured-agent-session-status-stream'
 import { defineMethod, defineStreamingMethod, type RpcContext } from '../../core'
@@ -24,8 +24,6 @@ import {
   storePagedWorkspaceSpaceAnalysis
 } from './workspace-space-paged-store'
 import { runSharedHostWorkspaceSpaceScan } from './workspace-space-shared-scan'
-
-const PROGRESS_EMIT_INTERVAL_MS = 100
 
 type ActiveScanEntry = {
   connectionId: string | undefined
@@ -117,8 +115,7 @@ const WORKSPACE_SPACE_ANALYZE_STREAM_METHOD = defineStreamingMethod({
       dispose()
       return
     }
-    let lastProgressSentAt = 0
-    let pendingMeasurements: WorkspaceSpaceWorktreeMeasurement[] = []
+    const throttle = new WorkspaceSpaceProgressThrottle()
     const sendProgress = (
       progress: WorkspaceSpaceScanProgress,
       options?: { immediate?: boolean }
@@ -126,33 +123,12 @@ const WORKSPACE_SPACE_ANALYZE_STREAM_METHOD = defineStreamingMethod({
       if (stream.isClosed() || controller.signal.aborted) {
         return
       }
-      if (progress.completedMeasurements?.length) {
-        pendingMeasurements.push(...progress.completedMeasurements)
-      }
-      const now = Date.now()
-      const isFirstProgress = lastProgressSentAt === 0
-      const isTerminalProgress =
-        options?.immediate === true ||
-        progress.state !== 'running' ||
-        (progress.totalWorktreeCount > 0 &&
-          progress.scannedWorktreeCount >= progress.totalWorktreeCount)
-      if (
-        !isFirstProgress &&
-        !isTerminalProgress &&
-        now - lastProgressSentAt < PROGRESS_EMIT_INTERVAL_MS
-      ) {
+      if (!throttle.accept(progress, options)) {
         return
       }
-      lastProgressSentAt = now
-      const completedMeasurements = pendingMeasurements
-      pendingMeasurements = []
       const payload: WorkspaceSpaceAnalyzeStreamFrame = {
         kind: 'progress',
-        progress: {
-          ...progress,
-          scanId,
-          ...(completedMeasurements.length > 0 ? { completedMeasurements } : {})
-        }
+        progress: throttle.take({ ...progress, scanId })
       }
       emit(payload)
     }

@@ -4,6 +4,7 @@ import {
   DEFAULT_BROWSER_PAGE_ZOOM_LEVEL,
   normalizeBrowserPageZoomLevel
 } from '../../../../../shared/browser/site-settings/browser-page-zoom'
+import { isDismissibleUpdateError } from '#shared/updater/dismissible-update-error'
 import { normalizeKagiSessionLink } from '../../../../../shared/browser/navigation/browser-url'
 import { DEFAULT_BROWSER_DEVTOOLS_DOCK_LAYOUT } from '../../../../../shared/browser/devtools/browser-devtools-dock'
 import {
@@ -16,12 +17,7 @@ export function createUiUpdateActions(set: AppStoreSet, get: AppStoreGet): Parti
     updateStatus: { state: 'idle' },
     retainedUpdateTarget: null,
     setUpdateStatus: (status) => {
-      const {
-        updateStatus: previousStatus,
-        retainedUpdateTarget,
-        updateUserInitiatedCycle,
-        updateSettingsRun
-      } = get()
+      const { updateStatus: previousStatus, retainedUpdateTarget, updateUserInitiatedCycle } = get()
       const update: Partial<
         Pick<
           UISlice,
@@ -30,7 +26,6 @@ export function createUiUpdateActions(set: AppStoreSet, get: AppStoreGet): Parti
           | 'updateChangelog'
           | 'updateCardCollapsed'
           | 'updateUserInitiatedCycle'
-          | 'updateSettingsRun'
         >
       > = {
         updateStatus: status,
@@ -40,20 +35,6 @@ export function createUiUpdateActions(set: AppStoreSet, get: AppStoreGet): Parti
         update.updateUserInitiatedCycle = status.userInitiated === true
       } else if (status.state === 'idle') {
         update.updateUserInitiatedCycle = false
-      }
-      const startsRun =
-        (status.state === 'checking' && previousStatus.state !== 'checking') ||
-        (status.state === 'downloading' &&
-          !status.automaticDownload &&
-          previousStatus.state !== 'downloading') ||
-        (status.state === 'downloaded' &&
-          status.installing === true &&
-          !(previousStatus.state === 'downloaded' && previousStatus.installing))
-      // The first status after a Settings action belongs to it; a later run start came from elsewhere.
-      if (updateSettingsRun === 'requested') {
-        update.updateSettingsRun = 'running'
-      } else if (startsRun) {
-        update.updateSettingsRun = null
       }
       if (status.state === 'available') {
         // Why: always overwrite (even with null) so a prior version's changelog can't leak into a later simple-mode update.
@@ -96,9 +77,6 @@ export function createUiUpdateActions(set: AppStoreSet, get: AppStoreGet): Parti
     },
     updateChangelog: null,
     updateUserInitiatedCycle: false,
-    updateSettingsRun: null,
-    setUpdateStartedInSettings: (startedInSettings) =>
-      set({ updateSettingsRun: startedInSettings ? 'requested' : null }),
     dismissedUpdateVersion: null,
     dismissedUnexpectedSignoutVersion: null,
     unexpectedSignoutDismissedVersions: [],
@@ -120,7 +98,14 @@ export function createUiUpdateActions(set: AppStoreSet, get: AppStoreGet): Parti
       void window.api.ui.set({ releaseChannelOverride: channel }).catch(console.error)
       set({ releaseChannelOverride: channel })
     },
-    dismissUpdate: (versionOverride?: string) =>
+    dismissUpdate: (versionOverride?: string) => {
+      const { updateStatus, setUpdateStatus } = get()
+      if (isDismissibleUpdateError(updateStatus)) {
+        // An error is not an offer, so neither a version nor a nudge counts as dismissed.
+        setUpdateStatus({ state: 'idle' })
+        void window.api.updater.dismissAvailableUpdate().catch(console.error)
+        return
+      }
       set((s) => {
         // Why: the 'error' variant has no version field, so the card passes it via versionOverride.
         const dismissedUpdateVersion =
@@ -136,7 +121,8 @@ export function createUiUpdateActions(set: AppStoreSet, get: AppStoreGet): Parti
           void window.api.updater.dismissNudge().catch(console.error)
         }
         return { dismissedUpdateVersion, updateUserInitiatedCycle: false }
-      }),
+      })
+    },
     updateCardCollapsed: false,
     setUpdateCardCollapsed: (collapsed) => set({ updateCardCollapsed: collapsed }),
     updateReassuranceSeen: false,

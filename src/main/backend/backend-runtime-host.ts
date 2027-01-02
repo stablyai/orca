@@ -1,4 +1,5 @@
 import { adoptDesktopBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
+import { configureRemoteRuntimeE2EEV2HostLatch } from '#shared/remote-runtime/e2ee/node/remote-runtime-e2ee-v2-host-latch'
 import { createHostedBrowserSockets } from './backend-hosted-browser'
 import { createDesktopPairing } from './backend-desktop-pairing'
 import type { BackendRpcDispatch } from '#shared/backend/backend-port-rpc-limits'
@@ -38,6 +39,8 @@ import { acquireProfileStateRuntimeAdmission } from '../persistence/profile-stat
 import type { Store } from '../persistence/loading-store/store'
 import { BackendCoreProfileShutdown } from './core-profile-shutdown'
 import type { BackendExposedCoreServices } from './core-runtime'
+import { acceptForwardedPacedFramesEntry } from '../runtime/rpc/mobile/e2ee/mobile-paced-frames-rollout'
+import { BACKEND_PACED_FRAMES_NOTIFY_CHANNEL } from '#shared/backend/backend-control-lane'
 import { installBackendPowerSignals } from './backend-power-signals'
 import { activateBackendRuntime } from './core-runtime-activation'
 import { createBackendCoreIpcHost } from './backend-core-ipc-host'
@@ -111,6 +114,7 @@ export async function startDesktopBackendRuntimeHost(args: {
   if (config.browserHostClientId) {
     adoptDesktopBrowserClientHostId(config.browserHostClientId)
   }
+  configureRemoteRuntimeE2EEV2HostLatch(config.paths.userData)
   await configureBackendWslHostsGate(config)
   if (config.orcaRootTrace) {
     adoptOrcaRootTraceAtEntry(config.orcaRootTrace)
@@ -147,7 +151,8 @@ export async function startDesktopBackendRuntimeHost(args: {
       config,
       progress,
       callHost,
-      (reason) => void notifyHost({ op: 'restartToFinishMove', reason })
+      (reason, recoveryCreatedAt) =>
+        void notifyHost({ op: 'restartToFinishMove', reason, recoveryCreatedAt })
     )
   )
   const hostSend = (
@@ -236,6 +241,9 @@ export async function startDesktopBackendRuntimeHost(args: {
   )
   registerCleanup(() => setManagedBrowserProfileDeleter(null))
   let httpClient: ReturnType<typeof installBackendHttpClient> | undefined
+  coreIpcHost.registrar.on(BACKEND_PACED_FRAMES_NOTIFY_CHANNEL, (_event, entry: unknown) =>
+    acceptForwardedPacedFramesEntry(entry)
+  )
   registerCleanup(installBackendPowerSignals({ registrar: coreIpcHost.registrar, callHost }))
   await activateBackendRuntime(
     {
@@ -293,6 +301,7 @@ export async function startDesktopBackendRuntimeHost(args: {
           config.desktopLaunchId
         )
         return startBackendSsh({
+          installBridge: hostedBrowser.installBridge,
           placementHost,
           pages: documentLifecycle,
           userDataPath: config.paths.userData,

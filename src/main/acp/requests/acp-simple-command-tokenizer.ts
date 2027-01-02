@@ -4,7 +4,7 @@ const MAX_COMMAND_CHARS = 32_768
 const PLAIN_WORD_POSIX = /^[A-Za-z0-9._/:=@,+-]+$/
 const PLAIN_WORD_WIN32_ARG = /^[A-Za-z0-9._/:=@+-]+$/
 const PLAIN_WORD_WIN32_LAUNCHER = /^[A-Za-z0-9._/\\:=@+-]+$/
-const LONG_FLAG_ASSIGNMENT = /^(--[a-z0-9-]+)=([\s\S]*)$/
+const LONG_FLAG_ASSIGNMENT = /^--[a-z0-9-]+=$/
 // PowerShell treats Unicode dashes and curly quotes (U+2013..U+201E) as dashes and quotes.
 const WINDOWS_CURLY_QUOTE_OR_DASH = /[\u2013-\u201E]/
 // oxlint-disable-next-line no-control-regex -- reject NUL, CR, LF, and invisible control bytes
@@ -79,6 +79,27 @@ function isTokenBoundary(command: string, index: number): boolean {
   return index >= command.length || command[index] === ' ' || command[index] === '\t'
 }
 
+function isQuote(ch: string | undefined): boolean {
+  return ch === "'" || ch === '"'
+}
+
+/** An unquoted word that every shell passes on unchanged. */
+function isPlainWord(word: string, platform: NodeJS.Platform, isLauncher: boolean): boolean {
+  if (word.startsWith('=') || word.startsWith('@')) {
+    return false
+  }
+  if (platform !== 'win32') {
+    return PLAIN_WORD_POSIX.test(word)
+  }
+  // PowerShell splits `-x...` and `--x:...` into parameters, and arguments at `,`.
+  if (word.startsWith('--') ? word.includes(':') : word.startsWith('-')) {
+    return false
+  }
+  return isLauncher
+    ? PLAIN_WORD_WIN32_LAUNCHER.test(word) && !word.endsWith('\\')
+    : PLAIN_WORD_WIN32_ARG.test(word)
+}
+
 /** Splits a single simple command into argv words; returns null on any shell metacharacter or hazard. */
 export function tokenizeSimpleCommand(command: string, platform: NodeJS.Platform): string[] | null {
   if (
@@ -92,76 +113,37 @@ export function tokenizeSimpleCommand(command: string, platform: NodeJS.Platform
   const tokens: string[] = []
   let index = 0
   while (index < command.length) {
-    while (index < command.length && (command[index] === ' ' || command[index] === '\t')) {
+    while (index < command.length && isTokenBoundary(command, index)) {
       index += 1
     }
     if (index >= command.length) {
       break
     }
-    const ch = command[index]!
-    if (ch === "'" || ch === '"') {
-      const parsed =
-        ch === "'"
+    const start = index
+    while (!isTokenBoundary(command, index) && !isQuote(command[index])) {
+      index += 1
+    }
+    const word = command.slice(start, index)
+    if (isQuote(command[index])) {
+      // Support `--flag="value"` and `--flag='value'` without permitting general mixed quoting.
+      if (word !== '' && !LONG_FLAG_ASSIGNMENT.test(word)) {
+        return null
+      }
+      const quoted =
+        command[index] === "'"
           ? parseSingleQuoted(command, index, platform)
           : parseDoubleQuoted(command, index, platform)
-      if (!parsed || !isTokenBoundary(command, parsed.nextIndex)) {
+      if (!quoted || !isTokenBoundary(command, quoted.nextIndex)) {
         return null
       }
-      tokens.push(parsed.text)
-      index = parsed.nextIndex
+      tokens.push(word + quoted.text)
+      index = quoted.nextIndex
       continue
     }
-    let end = index
-    while (
-      end < command.length &&
-      command[end] !== ' ' &&
-      command[end] !== '\t' &&
-      command[end] !== "'" &&
-      command[end] !== '"'
-    ) {
-      end += 1
-    }
-    const prefix = command.slice(index, end)
-    // Support `--flag="value"` and `--flag='value'` without permitting general mixed quoting.
-    if (end < command.length && (command[end] === "'" || command[end] === '"')) {
-      const assignment = LONG_FLAG_ASSIGNMENT.exec(prefix)
-      if (!assignment || assignment[2] !== '') {
-        return null
-      }
-      const parsed =
-        command[end] === "'"
-          ? parseSingleQuoted(command, end, platform)
-          : parseDoubleQuoted(command, end, platform)
-      if (!parsed || !isTokenBoundary(command, parsed.nextIndex)) {
-        return null
-      }
-      tokens.push(`${assignment[1]}=${parsed.text}`)
-      index = parsed.nextIndex
-      continue
-    }
-    // On win32: reject `,` (PS array split), single `-` or `--...:` (PS parameter split), and `\` outside token 0.
-    const allowWinBackslash = platform === 'win32' && tokens.length === 0
-    const plainWord =
-      platform === 'win32'
-        ? allowWinBackslash
-          ? PLAIN_WORD_WIN32_LAUNCHER
-          : PLAIN_WORD_WIN32_ARG
-        : PLAIN_WORD_POSIX
-    const unsafeWinParam =
-      platform === 'win32' &&
-      ((prefix.startsWith('-') && !prefix.startsWith('--')) ||
-        (prefix.startsWith('--') && prefix.includes(':')))
-    if (
-      !plainWord.test(prefix) ||
-      prefix.startsWith('=') ||
-      prefix.startsWith('@') ||
-      unsafeWinParam ||
-      (allowWinBackslash && prefix.endsWith('\\'))
-    ) {
+    if (!isPlainWord(word, platform, tokens.length === 0)) {
       return null
     }
-    tokens.push(prefix)
-    index = end
+    tokens.push(word)
   }
   return tokens.length > 0 ? tokens : null
 }

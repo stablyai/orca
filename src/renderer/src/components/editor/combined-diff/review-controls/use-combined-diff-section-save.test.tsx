@@ -39,6 +39,15 @@ import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/ru
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 import { stubGuardedDisk } from '../../save/queue/editor-save-guarded-disk-fixture'
 import { useCombinedDiffSectionSave } from './use-combined-diff-section-save'
+import {
+  claimCombinedDiffView,
+  clearCombinedDiffViewMemory,
+  rememberCombinedDiffView
+} from '../remember-view/combined-diff-view-cache'
+import {
+  hasUnsavedViewAllText,
+  viewAllTextPlaces
+} from '@/app-shell/window-ownership/typed-diff-text'
 
 const provenance: EditorFileOperationProvenance = {
   generation: captureWorktreeOperationGenerationSnapshot({
@@ -539,6 +548,74 @@ it('does not repeat an auto save that ended after its view closed', async () => 
     expect(disk.files.get('/repo/edited.ts')).toBe('on disk\n')
     expect(result.current.sections).toMatchObject([{ dirty: true, saveConflict: true }])
   } finally {
+    turnOffAutoSave()
+  }
+})
+
+// Data loss: a save still writing marked the old text as typed, and the next auto save put it over the typed text.
+it.each([
+  { move: 'goes on', backAfter: null, next: undefined, conflict: undefined },
+  { move: 'is refused during the write', backAfter: 'start', next: undefined, conflict: undefined },
+  { move: 'is refused after the write', backAfter: 'end', next: undefined, conflict: undefined },
+  { move: 'is refused, then typed in', backAfter: 'end', next: 'typed more\n', conflict: true }
+])('keeps text handed to another tab while its save writes: the move $move', async (row) => {
+  let finishWrite = (): void => {}
+  const writing = new Promise<void>((resolve) => (finishWrite = resolve))
+  const turnOffAutoSave = turnOnAutoSave()
+  const disk = stubGuardedDisk({ '/repo/edited.ts': 'on disk\n' }, () => writing)
+  const lease = claimCombinedDiffView('view', file.worktreeId, {
+    contentKey: 'all',
+    scopeId: 'tab-all',
+    isScopeOpen: () => true
+  })
+  try {
+    const { result } = renderSectionSave(() => {})
+    const { setSections } = result.current
+    lease.setSections = setSections
+    const remember = (): void =>
+      rememberCombinedDiffView(lease, {
+        view: {
+          entrySignature: '',
+          gitStatusSignature: '',
+          sectionHeights: {},
+          loadedIndices: [],
+          sections: result.current.sections
+        }
+      })
+    remember()
+    await act(() => vi.advanceTimersByTimeAsync(500))
+    expect(disk.writeFile).toHaveBeenCalledOnce()
+
+    const typed = viewAllTextPlaces(file, 'tab-all')[0]?.read()
+    act(() => typed?.clear())
+    if (row.backAfter === 'start') {
+      act(() => void typed?.giveBack())
+    }
+    await act(async () => {
+      finishWrite()
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    remember()
+    expect(hasUnsavedViewAllText('tab-all')).toBe(false)
+    if (row.backAfter === 'end') {
+      act(() => void typed?.giveBack())
+    }
+    const { next } = row
+    if (next) {
+      act(() => setSections((prev) => prev.map((s) => ({ ...s, modifiedContent: next }))))
+    }
+    await act(() => vi.advanceTimersByTimeAsync(5000))
+
+    expect(disk.files.get('/repo/edited.ts')).toBe('typed, not saved\n')
+    expect(result.current.sections).toMatchObject([
+      {
+        modifiedContent: next ?? (row.backAfter ? 'typed, not saved\n' : 'on disk\n'),
+        dirty: row.conflict === true,
+        saveConflict: row.conflict
+      }
+    ])
+  } finally {
+    clearCombinedDiffViewMemory()
     turnOffAutoSave()
   }
 })

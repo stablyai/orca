@@ -24,7 +24,7 @@ export function workerDockReadyUnverified(
     (!live ||
       live.state === 'unavailable' ||
       live.state === 'unexpected' ||
-      live.exitedAt !== undefined)
+      live.idleSince !== undefined)
   )
 }
 

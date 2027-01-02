@@ -7,6 +7,7 @@ import { basename, extname, posix, win32 } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { isHtmlFilePath } from '#shared/file-links/html-file-url'
 import { escapeLiteralPercent } from '#shared/file-links/file-uri-path'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
 import type {
   ShellOpenExternalEditorRequest,
   ShellOpenExternalEditorResult,
@@ -203,7 +204,7 @@ export function registerShellHandlers(
       return
     }
 
-    return shell.openExternal(parsed.toString())
+    return shell.openExternal(redactKagiSessionToken(parsed.toString()))
   })
 
   ipc.handle('shell:openMailto', (_event, rawUrl: string) => {

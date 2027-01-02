@@ -24,8 +24,12 @@ import type {
   PersistedBrowserPage,
   WorkspaceSessionState
 } from '#shared/workspace-session/workspace-session-state-types'
+import { startOfLocalDay } from '#shared/automations/scheduling/automation-cron-occurrence'
+import type { BrowserHistoryEdit } from '#shared/workspace-session/browser-history-edit'
+import { normalizeBrowserHistoryEntries } from '#shared/workspace-session/workspace-session-browser-history'
 import { wt } from '#shared/window-ownership/window-ownership.test-fixture'
 import { createRendererShutdownCheckpointService } from '../../core-desktop/renderer-shutdown-checkpoint-service'
+import { setFullWindowBroadcaster } from '../../host/full-window-broadcast-port'
 import { registerSessionHandlers } from '../../ipc/session'
 import { setActiveSink } from '../../observability/tracer'
 import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
@@ -216,7 +220,9 @@ describe('runtime partition ownership move-back rehydration barrier (item 769)',
   })
 
   afterEach(async () => {
+    vi.useRealTimers()
     setActiveSink(null)
+    setFullWindowBroadcaster(null)
     resetAppWindowRegistryForTests()
     await closeTestStores()
     rmSync(tempDir, { recursive: true, force: true })
@@ -496,6 +502,223 @@ describe('runtime partition ownership move-back rehydration barrier (item 769)',
       homeTab,
       newTab
     ])
+  })
+
+  async function createHistoryHandoffHarness(
+    initial: Parameters<Store['parts']['sessionSnapshots']['patchWorkspaceSession']>[0]
+  ) {
+    store = createStore()
+    store.parts.sessionSnapshots.patchWorkspaceSession(initial)
+    const liveWindows = new Set<string>([MAIN_WINDOW_KEY])
+    const ports = createNoopWindowOwnershipPorts()
+    const ownership = new WindowOwnershipService({
+      ...ports,
+      windows: {
+        ...ports.windows,
+        isLive: (key) => liveWindows.has(key),
+        isReady: (key) => liveWindows.has(key),
+        openWindow: ({ windowKey }) => Boolean(liveWindows.add(windowKey)),
+        waitUntilReady: async () => true,
+        requestRelease: async (_key, req) => ({ transferId: req.transferId, heldInput: {} })
+      },
+      catalog: {
+        ...ports.catalog,
+        // The history is saved on this computer only, also for a workspace on another host.
+        getMembershipInput: () => ({
+          rows: [wt(SHARED_BOT_FOLDER, 'folder-group:bots', { hostId: SHARED_BOT_HOST })]
+        })
+      }
+    })
+    const runtime = {
+      parts: {
+        window: { windowOwnership: ownership },
+        layout: { remoteServerLayouts: new RemoteServerLayoutManager(() => ({ kind: 'all' })) }
+      }
+    }
+    registerSessionHandlers(
+      store,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double supplies only the OrcaRuntimeService fields the session handlers read.
+      runtime as unknown as OrcaRuntimeService,
+      ipcMain,
+      resolveTestSender
+    )
+    const edits: BrowserHistoryEdit[] = []
+    setFullWindowBroadcaster((_fallback, _channel, edit) => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the session handlers only broadcast history edits.
+      edits.push(edit as BrowserHistoryEdit)
+      return 1
+    })
+    const main = registerWindow('main', MAIN_WINDOW_KEY, 501)
+    const claimed = await ownership.claim(
+      { kind: 'workspace', hostId: SHARED_BOT_HOST, workspaceKey: SHARED_BOT_FOLDER },
+      'new-window',
+      { cause: 'user' }
+    )
+    if (!claimed.ok) {
+      throw new Error('expected the workspace to open in a new window')
+    }
+    const other = registerWindow('workspace', claimed.windowKey, 502)
+    return { ownership, edits, main, other, secondWindowKey: claimed.windowKey }
+  }
+
+  const makeVisit = (name: string, lastVisitedAt: number) => {
+    const url = `https://docs.test/${name}`
+    return { url, normalizedUrl: url, title: name, lastVisitedAt, visitCount: 1 }
+  }
+  const makeDoc = (filePath: string, lastVisitedAt: number) => ({
+    docLocation: { kind: 'workspace-doc' as const, worktreeId: SHARED_BOT_FOLDER, filePath },
+    title: filePath,
+    lastVisitedAt,
+    visitCount: 1
+  })
+
+  it("hands a closed window's browsing history to main before main alone saves over it", async () => {
+    const readme = makeDoc('README.md', 40)
+    const own = makeVisit('own', 10)
+    const { ownership, edits, main, other, secondWindowKey } = await createHistoryHandoffHarness({
+      browserUrlHistory: [own]
+    })
+    await invokeIpc('session:patch', other, {
+      browserUrlHistory: [makeVisit('removed', 30), makeVisit('kept', 20), own],
+      workspaceDocHistory: [readme]
+    })
+    const removed = { id: 'one', at: 50, normalizedUrl: 'https://docs.test/removed' }
+    await invokeIpc('session:edit-browser-history', main, { removed })
+
+    edits.length = 0
+    expect(await ownership.handleWindowClosing(secondWindowKey, null)).toBe(true)
+    await invokeIpc('session:get', main, SHARED_BOT_HOST)
+    // Main merges what it was handed, then saves its whole list as the only window.
+    const handed = edits.flatMap((edit) => ('restored' in edit ? [edit.restored] : []))
+    await invokeIpc('session:patch', main, {
+      browserUrlHistory: normalizeBrowserHistoryEntries([
+        makeVisit('later', 60),
+        own,
+        ...handed.flatMap((rows) => rows.browserUrlHistory)
+      ]),
+      workspaceDocHistory: handed.flatMap((rows) => rows.workspaceDocHistory)
+    })
+
+    const saved = store.getWorkspaceSession()
+    expect(saved.browserUrlHistory?.map(({ title }) => title)).toEqual(['later', 'kept', 'own'])
+    expect(saved.workspaceDocHistory).toEqual([readme])
+  })
+
+  it('does not bring back future-dated cleared history when the clock is set back and the last second window closes', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const tTodayStart = startOfLocalDay(Date.UTC(2027, 0, 2, 14, 0, 0))
+    const tNow = tTodayStart + 14 * 60 * 60 * 1000
+    const tAhead = tNow + 30 * 60 * 1000
+    const tSmallSkewAhead = tNow + 10_000
+    const tPostClear = tNow + 15_000
+
+    // Record visits while the clock is ahead (10s NTP skew and 30m ahead), then set it back.
+    vi.setSystemTime(tAhead)
+    const futureUrl = makeVisit('future-url', tAhead)
+    const skewUrl = makeVisit('skew-url', tSmallSkewAhead)
+    const singleUrl = makeVisit('single-url', tAhead)
+    const importedFutureUrl = makeVisit('imported-future', tAhead)
+    const futureDoc = makeDoc('FUTURE.md', tAhead)
+    const skewDoc = makeDoc('SKEW.md', tSmallSkewAhead)
+    const singleDoc = makeDoc('SINGLE.md', tAhead)
+    const { ownership, edits, main, other, secondWindowKey } = await createHistoryHandoffHarness({
+      browserUrlHistory: [
+        futureUrl,
+        singleUrl,
+        skewUrl,
+        makeVisit('before-hour', tNow - 90 * 60 * 1000),
+        makeVisit('yesterday', tTodayStart - 4 * 60 * 60 * 1000)
+      ],
+      workspaceDocHistory: [
+        futureDoc,
+        singleDoc,
+        skewDoc,
+        makeDoc('EARLIER.md', tNow - 90 * 60 * 1000),
+        makeDoc('YESTERDAY.md', tTodayStart - 4 * 60 * 60 * 1000)
+      ]
+    })
+    await invokeIpc('session:get', main, SHARED_BOT_HOST)
+    await invokeIpc('session:get', other, SHARED_BOT_HOST)
+    const edit = (sender: unknown, payload: unknown) =>
+      invokeIpc('session:edit-browser-history', sender, payload)
+    await edit(main, {
+      removed: { id: 'seed-recent', normalizedUrl: 'https://docs.test/seed', at: tAhead - 1000 }
+    })
+    await edit(other, {
+      imported: [[importedFutureUrl.normalizedUrl, importedFutureUrl.lastVisitedAt]]
+    })
+    await invokeIpc('session:patch', other, { browserUrlHistory: [importedFutureUrl] })
+
+    vi.setSystemTime(tNow)
+    const saved = () => {
+      const s = store.getWorkspaceSession()
+      return {
+        urls: s.browserUrlHistory?.map(({ title }) => title),
+        docs: s.workspaceDocHistory?.map(({ title }) => title)
+      }
+    }
+    const allKept = {
+      urls: ['future-url', 'imported-future', 'skew-url', 'before-hour', 'yesterday'],
+      docs: ['FUTURE.md', 'SKEW.md', 'EARLIER.md', 'YESTERDAY.md']
+    }
+
+    // Single-row deletes drop future-dated URL and workspace doc entries even on a peer's late save.
+    await edit(main, {
+      removed: { id: 'del-url', at: tNow, normalizedUrl: singleUrl.normalizedUrl }
+    })
+    await edit(main, { removed: { id: 'del-doc', at: tNow, docLocation: singleDoc.docLocation } })
+    await invokeIpc('session:patch', other, {
+      browserUrlHistory: [singleUrl],
+      workspaceDocHistory: [singleDoc]
+    })
+    expect(saved()).toEqual(allKept)
+
+    // Clear "Last hour" drops future-dated rows; Undo restores them.
+    await edit(main, { removed: { id: 'clear-hour', at: tNow, since: tNow - 60 * 60 * 1000 } })
+    expect(saved()).toEqual({
+      urls: ['before-hour', 'yesterday'],
+      docs: ['EARLIER.md', 'YESTERDAY.md']
+    })
+    await edit(main, {
+      restored: {
+        removalId: 'clear-hour',
+        browserUrlHistory: [futureUrl, skewUrl],
+        workspaceDocHistory: [futureDoc, skewDoc]
+      }
+    })
+    expect(saved()).toEqual(allKept)
+
+    // Clear "Today" keeps yesterday's rows; Clear "All time" replaces Undo and empties everything.
+    await edit(main, { removed: { id: 'clear-today', at: tNow, since: tTodayStart } })
+    expect(saved()).toEqual({ urls: ['yesterday'], docs: ['YESTERDAY.md'] })
+    await edit(main, { removed: { id: 'clear-all', at: tNow, since: 0 } })
+    expect(saved()).toEqual({ urls: [], docs: [] })
+
+    // Pending future-dated import from an awaiting peer still belongs to the Clear.
+    const lateImported = makeVisit('late-imported-future', tAhead)
+    await edit(other, { imported: [[lateImported.normalizedUrl, lateImported.lastVisitedAt]] })
+
+    // After the clock catches up past tSmallSkewAhead (+15s > +10s), peer's late save must still
+    // drop both future-dated and caught-up dropped rows while keeping genuine post-clear visits.
+    vi.setSystemTime(tPostClear)
+    await invokeIpc('session:patch', other, {
+      browserUrlHistory: [
+        futureUrl,
+        skewUrl,
+        importedFutureUrl,
+        lateImported,
+        makeVisit('post-clear', tPostClear)
+      ],
+      workspaceDocHistory: [futureDoc, skewDoc, makeDoc('POST_CLEAR.md', tPostClear)]
+    })
+
+    // Closing the last secondary window hands only post-clear visits to main.
+    edits.length = 0
+    expect(await ownership.handleWindowClosing(secondWindowKey, null)).toBe(true)
+    const handed = edits.flatMap((e) => ('restored' in e ? [e.restored] : []))
+    expect(handed).toHaveLength(1)
+    expect(handed[0]?.browserUrlHistory.map(({ title }) => title)).toEqual(['post-clear'])
+    expect(handed[0]?.workspaceDocHistory.map(({ title }) => title)).toEqual(['POST_CLEAR.md'])
   })
 
   it('persists popped-out browser tab window pages through shutdown checkpoints without main wiping them', async () => {

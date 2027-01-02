@@ -12,7 +12,7 @@ import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { connectorStateFolder } from '../bots/core/profile-state-root'
 import { LarkAppFiles } from './lark-app-files'
 
-const LarkAppCredentialSchema = lazyZodSchema(() =>
+export const LarkAppCredentialSchema = lazyZodSchema(() =>
   z.object({
     appId: z.string().min(1),
     appSecret: z.string().min(1),
@@ -85,29 +85,42 @@ export class LarkCredentialStore {
   }
 
   saveApp(input: LarkAppCredentialInput): Promise<LarkAppCredential> {
+    return this.file.serialized(async () => this.write(input, await this.file.read()))
+  }
+
+  /** Null, and nothing saved, while another bot has the app. */
+  saveAppUnlessTaken(input: LarkAppCredentialInput): Promise<LarkAppCredential | null> {
     return this.file.serialized(async () => {
       const map = await this.file.read()
-      const current = map[input.appId]
-      const preservedSend =
-        input.canSendReplies === undefined &&
-        current?.botId === input.botId &&
-        current.region === input.region &&
-        current.canSendReplies !== undefined
-          ? { canSendReplies: current.canSendReplies }
-          : {}
-      const saved: LarkAppCredential = LarkAppCredentialSchema.parse({
-        ...preservedSend,
-        ...input,
-        installationId:
-          input.installationId && current?.installationId === input.installationId
-            ? input.installationId
-            : randomUUID(),
-        updatedAt: input.updatedAt ?? new Date().toISOString()
-      })
-      map[saved.appId] = saved
-      await this.file.write(map, [saved.appId])
-      return saved
+      const owner = map[input.appId]?.botId ?? input.botId
+      return owner === input.botId ? this.write(input, map) : null
     })
+  }
+
+  private async write(
+    input: LarkAppCredentialInput,
+    map: Record<string, LarkAppCredential>
+  ): Promise<LarkAppCredential> {
+    const current = map[input.appId]
+    const preservedSend =
+      input.canSendReplies === undefined &&
+      current?.botId === input.botId &&
+      current.region === input.region &&
+      current.canSendReplies !== undefined
+        ? { canSendReplies: current.canSendReplies }
+        : {}
+    const saved: LarkAppCredential = LarkAppCredentialSchema.parse({
+      ...preservedSend,
+      ...input,
+      installationId:
+        input.installationId && current?.installationId === input.installationId
+          ? input.installationId
+          : randomUUID(),
+      updatedAt: input.updatedAt ?? new Date().toISOString()
+    })
+    map[saved.appId] = saved
+    await this.file.write(map, [saved.appId])
+    return saved
   }
 
   /** Atomically overwrites an unreadable store with a single validated app entry. */

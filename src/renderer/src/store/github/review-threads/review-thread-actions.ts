@@ -14,6 +14,11 @@ import {
   getGitHubWorkItemRequestContext
 } from '../work-items/work-item-routing'
 import {
+  inflightCommentsRequests,
+  pendingReviewThreadResolutions,
+  type PendingReviewThreadResolution
+} from '../requests/request-coordination'
+import {
   reviewThreadInFlightKey,
   withReviewThreadInFlight
 } from './review-thread-resolution-in-flight'
@@ -71,6 +76,12 @@ export const createReviewThreadActions = (
           })
         }
 
+        const pendingResolution: PendingReviewThreadResolution = {
+          cacheKey,
+          threadId,
+          resolved: resolve
+        }
+        pendingReviewThreadResolutions.add(pendingResolution)
         let ok = false
         try {
           const requestContext = getGitHubWorkItemRequestContext(
@@ -105,8 +116,15 @@ export const createReviewThreadActions = (
         } catch (err) {
           console.error('Failed to update review thread:', err)
           ok = false
+        } finally {
+          pendingReviewThreadResolutions.delete(pendingResolution)
         }
-        if (!ok && previousThreadComments.length > 0) {
+        if (ok) {
+          inflightCommentsRequests
+            .get(cacheKey)
+            ?.patches.push((comments) => markPRCommentThreadResolved(comments, threadId, resolve))
+        } else {
+          const { readResolved } = pendingResolution
           set((s) => {
             const entry = s.commentsCache[cacheKey]
             if (!entry?.data) {
@@ -117,7 +135,10 @@ export const createReviewThreadActions = (
                 ...s.commentsCache,
                 [cacheKey]: {
                   ...entry,
-                  data: restorePRCommentThreadSnapshot(entry.data, previousThreadComments)
+                  data:
+                    readResolved === undefined
+                      ? restorePRCommentThreadSnapshot(entry.data, previousThreadComments)
+                      : markPRCommentThreadResolved(entry.data, threadId, readResolved)
                 }
               }
             }

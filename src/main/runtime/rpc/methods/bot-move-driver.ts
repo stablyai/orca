@@ -3,6 +3,7 @@
 // did on disk and ends the move by the cloud's word, so this may stop anywhere.
 import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
+import type { BotMoveIdentity } from '#shared/bots/move/bot-move'
 import { BotMoveStepReply, type BotMoveStep } from '#shared/rpc-contract/bot-move-step'
 import type { BotMoveProgress, BotMoveStart } from '#shared/rpc-contract/bot-move-start'
 import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
@@ -13,21 +14,16 @@ import {
   releaseChatMoveInstall
 } from '../../../updater/lifecycle/chat-move-install-hold'
 import type { RpcContext } from '../core'
+import { endHandOver, expectHandOver, type LocalStep } from './bot-move-hand-over'
 import { hideBotMove, showBotMove } from './bot-move-runs'
 import { moveBotChats, type Local as LocalChat } from './chat-move-driver'
-import { readMove, withRemoteHost } from './chat-move-remote'
+import { readMove, withOwnerOffer, withRemoteHost } from './chat-move-remote'
 import { sendBotFolder, transferStep } from './chat-move-transfer'
 
 type Result = Extract<BotMoveProgress, { result: string }>
 /** Nobody here knows who has the bot. `hear` asks both computers once more: one may never answer again. */
 type Unknown = { hear: () => Promise<Result | null> }
 type Reason = Extract<Result, { result: 'stayed' }>['reason']
-type LocalStep = (
-  ctx: RpcContext,
-  step: BotMoveStep,
-  signal: AbortSignal
-) => Promise<BotMoveStepReply>
-
 /** "Nothing changed" is good this long: then the bot is compared again before it is given away. */
 const UNCHANGED_MS = 5_000
 const ASK_AGAIN_MS = 1_000
@@ -75,6 +71,10 @@ async function inTime<T>(work: Promise<T>, signal: AbortSignal): Promise<T | Lat
   return Promise.race([work, late.promise]).finally(() => signal.removeEventListener('abort', stop))
 }
 
+/** The offer is over, and the old computer ends the move by itself. */
+const isOfferOver = (reply: object | null): boolean =>
+  reply !== null && 'reason' in reply && reply.reason === 'cancelled'
+
 const refusal = (reply: BotMoveStepReply, at: 'source' | 'target' = 'source') =>
   'reason' in reply
     ? new Stopped(reply.reason, reply.reason === 'disk' ? at : undefined)
@@ -90,6 +90,32 @@ function endedWith(reply: BotMoveStepReply, leftOut: string[]) {
     : ('here' as const)
 }
 
+function newMove(
+  { botId, from, offer, sourceLabel }: BotMoveStart,
+  ids: { here: string; remote: string; account: string; taker?: string }
+): BotMoveIdentity {
+  const { here, remote, account, taker } = ids
+  return {
+    moveId: randomUUID(),
+    botId,
+    installationId: from ? remote : here,
+    targetInstallationId: from ? here : remote,
+    account,
+    ...(offer && taker
+      ? {
+          taker: {
+            account: taker,
+            offerId: offer.id,
+            orgId: offer.orgId,
+            orgName: offer.orgName,
+            ownerName: offer.ownerName,
+            computer: sourceLabel
+          }
+        }
+      : {})
+  }
+}
+
 async function driveBotMove(
   ctx: RpcContext,
   params: BotMoveStart,
@@ -98,7 +124,8 @@ async function driveBotMove(
   signal: AbortSignal,
   local: { step: LocalStep; chat: LocalChat }
 ): Promise<Result | Unknown> {
-  const { botId, from, to } = params
+  const { botId, from, to, offer } = params
+  let taker: string | undefined
   const here = await loadOrCreateHostInstallationId(getRuntimeEnvironmentRegistryRoot())
   // Counted over all tries: the new computer takes no older copy, and is sent only what changed since.
   const copies: { last: number; there?: number } = { last: 0 }
@@ -131,13 +158,16 @@ async function driveBotMove(
       call(to, { action: 'account', installationId: from ? here : remote }, active)
     ])
     if (!('account' in its) || !('account' in there)) {
-      const { reason } = refusal('account' in its ? there : its)
-      return reason === 'offline' ? null : { result: 'stayed', reason }
+      const { reason, detail } = refusal('account' in its ? there : its)
+      return reason === 'offline' ? null : { result: 'stayed', reason, detail }
     }
     if (!its.account || !there.account) {
       return { result: 'stayed', reason: 'signed-out', detail: its.account ? 'target' : 'source' }
     }
-    return its.account === there.account ? its.account : { result: 'stayed', reason: 'account' }
+    taker = offer && there.account
+    return its.account === (offer?.ownerId ?? there.account)
+      ? its.account
+      : { result: 'stayed', reason: 'account' }
   }
 
   /** Null: something came in between, and it begins again. */
@@ -147,13 +177,7 @@ async function driveBotMove(
     connected: AbortSignal,
     tries: number
   ): Promise<Result | Unknown | null> => {
-    const move = {
-      moveId: randomUUID(),
-      botId,
-      installationId: from ? remote : here,
-      targetInstallationId: from ? here : remote,
-      account
-    }
+    const move = newMove(params, { here, remote, account, taker })
     const tooLong = new AbortController()
     const active = AbortSignal.any([connected, tooLong.signal])
     let rests: NodeJS.Timeout | undefined
@@ -189,12 +213,15 @@ async function driveBotMove(
         // Which copy is there is no longer sure.
         copies.there = undefined
         const path = 'path' in sent ? sent.path : undefined
-        throw new Stopped(sent.reason, path ?? (sent.reason === 'disk' ? 'target' : undefined))
+        // Only the new computer names what it is too old for. Without a name, the paired one is.
+        const isThere = sent.reason === 'needs-update' ? path : sent.reason === 'disk' && !path
+        throw new Stopped(sent.reason, isThere ? 'target' : path)
       }
       leftOut = sent.leftOut
       copies.there = copy
     }
     let mayBeLocked = false
+    let offerEnded = false
     let sessionIds: string[] = []
     let release: (() => void) | undefined
     /** Waits without a limit until the bot rests, and locks it. */
@@ -207,7 +234,12 @@ async function driveBotMove(
           let close: (() => void) | undefined
           // From here to the end of the try: an update in between would leave the bot locked.
           const locked = await holdChatMoveInstall(botId, () =>
-            call(from, { action: 'lock', move }, active, (stop) => (close = stop))
+            call(
+              from,
+              { action: 'lock', move, label: params.targetLabel },
+              active,
+              (stop) => (close = stop)
+            )
           )
           if ('state' in locked) {
             release = close
@@ -228,8 +260,13 @@ async function driveBotMove(
         await delay(ASK_AGAIN_MS, undefined, { signal: active })
       }
     }
+    /** It is the new owner's now, who reads nothing on the old computer any more. That one asks the cloud. */
+    let isTheirs = false
     /** From here on either computer may have it. */
     const give = async () => {
+      if (!offer) {
+        await expectHandOver(ctx, { move, from, to, at: Date.now() })
+      }
       const opened = await call(from, { action: 'open', move }, active)
       if (!('state' in opened) || opened.state !== 'open') {
         throw 'state' in opened ? new Stopped('changed') : refusal(opened)
@@ -250,6 +287,7 @@ async function driveBotMove(
         }
         const taken = await call(to, { action: 'take', move }, active)
         if ('answer' in taken && taken.answer !== 'absent') {
+          isTheirs = offer !== undefined && taken.answer === 'arrived'
           return
         }
         const isNo = 'reason' in taken && taken.reason !== 'offline'
@@ -263,6 +301,14 @@ async function driveBotMove(
         await delay(ASK_AGAIN_MS, undefined, { signal: active })
       }
     }
+
+    // The chats' own move knows no reason but its own.
+    let refused: unknown
+    const quietOrWhy = () =>
+      quiet().catch((error: unknown) => {
+        refused = error
+        throw error
+      })
 
     let why = new Stopped('changed')
     try {
@@ -283,10 +329,13 @@ async function driveBotMove(
           { local: here, remote },
           active,
           local.chat,
-          quiet
+          quietOrWhy
         ),
         active
       )
+      if (refused) {
+        throw refused
+      }
       if ('reason' in chats) {
         throw new Stopped(chats.reason)
       }
@@ -313,19 +362,33 @@ async function driveBotMove(
       return reply && 'answer' in reply ? reply.answer : null
     }
     try {
+      if (isTheirs) {
+        return { result: 'moved', leftOut }
+      }
       // Whoever was first at the cloud: a bot that was taken in time has moved, whatever failed here.
       if (mayBeLocked) {
         say('ending')
         const callOff = async (active: AbortSignal) => {
           // A fault there says as little as silence.
           const ended = await call(from, { action: 'call-off', move }, active).catch(() => null)
+          offerEnded = offer !== undefined && isOfferOver(ended)
+          if (!offer && ended && 'state' in ended) {
+            await endHandOver(ctx, move.moveId, ended.state === 'gone', local.step)
+          }
           return ended && endedWith(ended, leftOut)
         }
         let ended = await callOff(ending)
-        while (!ended && !ending.aborted) {
+        while (!ended && !offerEnded && !ending.aborted) {
           // The connection may come back.
           await delay(ASK_AGAIN_MS, undefined, { signal: ending }).catch(() => {})
           ended = await callOff(ending)
+        }
+        if (offerEnded) {
+          const there = await giveUp(ending)
+          if (there === 'arrived') {
+            return { result: 'moved', leftOut, left: null }
+          }
+          ended = there === 'cancelled' ? 'here' : null
         }
         if (!ended) {
           say('unknown')
@@ -336,10 +399,13 @@ async function driveBotMove(
               if (its && its !== 'here') {
                 return its
               }
+              if (!offer && !its && (there === 'arrived' || there === 'cancelled')) {
+                await endHandOver(ctx, move.moveId, there === 'arrived', local.step)
+              }
               if (there === 'arrived') {
                 return { result: 'moved', leftOut, left: null }
               }
-              const reason = signal.aborted ? 'cancelled' : 'offline'
+              const reason = signal.aborted || offerEnded ? 'cancelled' : 'offline'
               return its || there === 'cancelled' ? { result: 'stayed', reason } : null
             }
           }
@@ -352,10 +418,12 @@ async function driveBotMove(
       release?.()
       releaseChatMoveInstall(botId)
     }
+    // Before the lock only the offer's end is said so. After it a message can be why, and then it begins again.
+    const isOver = offerEnded || (offer && !mayBeLocked && why.reason === 'cancelled')
     const next = AGAIN[why.reason === 'invalid' ? (why.detail ?? '') : why.reason]
-    if (signal.aborted || next === undefined) {
+    if (signal.aborted || isOver || next === undefined) {
       await giveUp(ending)
-      const reason = signal.aborted ? 'cancelled' : why.reason
+      const reason = signal.aborted || isOver ? 'cancelled' : why.reason
       return { result: 'stayed', reason, ...(why.detail ? { detail: why.detail } : {}) }
     }
     waits = why.reason === 'mail' && isPaused ? 'paused' : next
@@ -428,8 +496,8 @@ export async function startBotMove(
   tell: (progress: BotMoveProgress) => void,
   local: { step: LocalStep; chat: LocalChat }
 ): Promise<Result> {
-  const { botId, from, to } = params
-  if (!isOwnWindow(ctx) || !!from === !!to) {
+  const { botId, from, to, offer } = params
+  if (!isOwnWindow(ctx) || !!from === !!to || (offer && !from)) {
     return { result: 'stayed', reason: 'unsupported' }
   }
   if (running.has(botId)) {
@@ -451,11 +519,21 @@ export async function startBotMove(
   try {
     // Without the window's connection: what a step holds on to would end with it.
     const own = { ...ctx, signal: undefined, connectionId: undefined }
-    let last = await driveBotMove(own, params, say, cancel.signal, local)
-    while ('hear' in last) {
-      await delay(TRY_AGAIN_MS)
-      last = (await last.hear()) ?? last
+    const drive = async () => {
+      let last = await driveBotMove(own, params, say, cancel.signal, local)
+      while ('hear' in last) {
+        await delay(TRY_AGAIN_MS)
+        last = (await last.hear()) ?? last
+      }
+      return last
     }
+    const last = await (from && offer
+      ? withOwnerOffer(
+          from,
+          { botId, offerId: offer.id, installationId: params.installationId },
+          drive
+        )
+      : drive())
     return end(last)
   } catch (error) {
     console.warn('[bots] could not move a bot', error)

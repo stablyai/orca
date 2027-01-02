@@ -1,4 +1,4 @@
-// Korean phrase fixes from high-visibility UI audit round 5.
+// Korean phrase fixes.
 export const KO_PHRASE_FIXES_ROUND5 = [
   { pattern: /검토 필요/g, replacement: '리뷰 필요', whenEnIncludes: 'Needs review' },
   { pattern: /검토 중/g, replacement: '리뷰 중', whenEnIncludes: 'In review' },

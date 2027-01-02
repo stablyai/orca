@@ -1,10 +1,17 @@
+import { teamSharingOn } from '../../../bots/team-share/team-sharing-switch'
 import { agentSessionAttachmentStoreRoot } from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { join } from 'node:path'
 import { deleteAutomationsOfBot } from '../../../bots/automations/bot-automations-removal'
 import { syncBotAutomationAgents } from '../../../bots/automations/bot-automation-agent-sync'
 import { BotController, type BotControllerDependencies } from '../../../bots/core/bot-controller'
-import { botsRootFolder, localBotHomeFilesystem } from '../../../bots/workspaces/bot-home'
+import { holdBotTools } from '../../../bots/tools/bot-tools-file'
+import {
+  botHomeFolder,
+  botsRootFolder,
+  localBotHomeFilesystem
+} from '../../../bots/workspaces/bot-home'
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
+import { resolveOrcaServerSignIn } from '../../../orca-profiles/orca-server-sign-in-slot'
 import { profileAccountUserId } from '../../../orca-profiles/profile-account-user-id'
 import { outsideActiveRpcCall } from '../../rpc/callers/active-call'
 import type { RuntimeBotsDeps } from '../runtime-bots-contract'
@@ -14,7 +21,7 @@ export function createBotRecords(
   { host, projects, commands }: RuntimeBotsDeps,
   parts: {
     written: BotControllerDependencies['notifyBotsWritten']
-    leaveGroups: (botId: string) => Promise<void>
+    leaveGroups: (botId: string, isGone?: () => boolean) => Promise<void>
     forget: (botId: string) => Promise<void>
     forgetLogins: (botId: string) => Promise<void>
     servedProfileId: () => string | null
@@ -22,7 +29,7 @@ export function createBotRecords(
   }
 ): BotController {
   const listAutomations = () => host.store?.listAutomations() ?? []
-  return new BotController({
+  const records = new BotController({
     getStore: () => host.store,
     notifyBotsWritten: parts.written,
     createFolderWorkspace: async (input) =>
@@ -64,6 +71,20 @@ export function createBotRecords(
         .then(({ releaseHeldBotMail }) => releaseHeldBotMail(host.service, { id }))
         .catch((error: unknown) => console.warn('[bots] could not resume a bot that stays', error)),
     connectorCloud: () => host.service.parts.bots.getConnectorCloud(),
+    sharingOn: teamSharingOn,
+    selectTeam: async (orgId) => {
+      const signIn = await resolveOrcaServerSignIn()
+      if (signIn && signIn.status().orgId !== orgId) {
+        await signIn.selectOrg(orgId)
+      }
+    },
+    closeOldOwner: async (botId, old) => {
+      await records.ownerOffers.forget(botId)
+      await parts.forgetLogins(botId)
+      const { closeForOldOwner } = await import('../../../bots/move/bot-old-owner-close')
+      const { removeWebhookCallFiles } = await import('../../../webhooks/webhook-call-file')
+      await closeForOldOwner(host.service, botId, old, removeWebhookCallFiles)
+    },
     openMovedCards: async (botId) => {
       const { openMovedCards } = await import('../../../bots/move/bot-move-records')
       await openMovedCards(host.service.parts.bots.botItems, botId)
@@ -80,13 +101,26 @@ export function createBotRecords(
       const { changedInMovingBot } = await import('../../rpc/methods/bot-move-copy')
       return changedInMovingBot({ runtime: host.service }, move)
     },
-    endDepartedChats: async ({ moveId, botId }) => {
-      await parts.leaveGroups(botId)
+    endDepartedChats: async ({ moveId, botId, taker }) => {
+      const departed = () => {
+        const row = host.store?.parts.bots.getBotOfferRow('botDeparture', botId)
+        return row?.move.moveId === moveId ? row : undefined
+      }
+      await parts.leaveGroups(botId, () => departed() !== undefined)
       const { endBotChats } = await import('../../rpc/methods/chat-move')
       await endBotChats({ runtime: host.service }, moveId, 'arrived')
+      await (departed() && records.ownerOffers.end(botId))
+      const bot = taker && departed()?.bot
+      if (bot) {
+        // First, as it waits for the plugins that hold some of the logins.
+        const { closeAccounts } = await import('../../../bots/move/bot-old-owner-close')
+        await closeAccounts(host.service, bot)
+        // One that came back meanwhile may have new ones.
+        await (departed() && parts.forgetLogins(botId))
+      }
     },
     forgetLogins: parts.forgetLogins,
-    leaveBotGroups: parts.leaveGroups,
+    leaveBotGroups: (botId) => parts.leaveGroups(botId),
     botsRoot: () => botsRootFolder(),
     slackIconsRoot: () => join(getProfileUserDataPath(), 'bot-slack-icons'),
     shareRolesFile: () => join(getProfileUserDataPath(), 'bot-share-roles.json'),
@@ -98,4 +132,8 @@ export function createBotRecords(
     },
     forgetBot: parts.forget
   })
+  holdBotTools((folder) =>
+    records.list().some((bot) => records.oldOwners.of(bot.id) && botHomeFolder(bot) === folder)
+  )
+  return records
 }

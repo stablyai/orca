@@ -279,6 +279,8 @@ export type BrowserSlice = {
   browserSessionProfiles: BrowserSessionProfile[]
   pendingBrowserProfileLists: Partial<Record<ExecutionHostId, true>>
   browserSessionProfilesByHostId: Partial<Record<ExecutionHostId, BrowserSessionProfile[]>>
+  /** Hosts whose cached profile list came from a complete, successfully read listing. */
+  browserSessionProfilesCompleteByHostId: Partial<Record<ExecutionHostId, true>>
   browserSessionHostIdOverride: ExecutionHostId | null
   setBrowserSessionHostId: (hostId: ExecutionHostId) => Promise<void>
   browserSessionImportState: {
@@ -304,7 +306,7 @@ export type BrowserSlice = {
     label: string,
     hostId?: ExecutionHostId
   ) => Promise<BrowserSessionProfile | null>
-  deleteBrowserSessionProfile: (profileId: string) => Promise<boolean>
+  deleteBrowserSessionProfile: (profileId: string, hostId?: ExecutionHostId) => Promise<boolean>
   /** A repo's or workspace's own local profile, at once; a placeholder until main first creates it. */
   ensureManagedBrowserSessionProfile: (
     owner: ManagedBrowserProfileOwner,

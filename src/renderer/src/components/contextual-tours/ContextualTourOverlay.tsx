@@ -7,19 +7,11 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { runActiveNativeChatSplit } from '@/components/native-chat/pane/routing/native-chat-layout-actions'
 import {
   getContextualTour,
-  type ContextualTourId,
   type ContextualTourStepAction
 } from '#shared/feature-education/contextual-tours/contextual-tours'
-import type { ContextualTourOutcome } from '#shared/feature-education/feature-education-telemetry'
-import {
-  trackContextualTourOutcome,
-  trackContextualTourShown
-} from '@/diagnostics/telemetry/feature-education-telemetry'
 import { isContextualTourAllowedForModal } from '@/lib/contextual-tours/contextual-tour-gate'
 import {
   areContextualTourRenderStatesEqual,
-  getContextualTourCleanupOutcome,
-  hasContextualTourTargetMoved,
   measureContextualTourOverlayRenderState,
   type MeasuredContextualTourTarget
 } from './contextual-tour-overlay-measurement'
@@ -28,10 +20,15 @@ import {
   handleContextualTourOverlayKeyDown,
   type ActiveTourRenderState
 } from './ContextualTourOverlaySurface'
-import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { requestActiveTerminalPaneSplit } from '@/components/tab-bar/pane-actions/request-active-terminal-pane-split'
 import { performContextualTourStepAction } from './contextual-tour-step-actions'
 import { useContextualTourFocus } from './use-contextual-tour-focus'
+import { useContextualTourMeasureTriggers } from './use-contextual-tour-measure-triggers'
+import {
+  newContextualTourRun,
+  useContextualTourExposure,
+  useContextualTourRun
+} from './use-contextual-tour-telemetry'
 import { openWorkspaceCreationComposerWithTourHandoff } from './workspace-creation-tour-handoff'
 import { useTourHeldByStartPage } from './start-page-tour-gate'
 import { BROWSER_CLIENT_HOSTED_REMOTE_SETTINGS_TARGET_ID } from '@/components/settings/navigation/settings-navigation-types'
@@ -79,45 +76,12 @@ export function ContextualTourOverlay(): JSX.Element | null {
   const measuredTargetRef = useRef<MeasuredContextualTourTarget | null>(null)
   const markedTourIdRef = useRef<string | null>(null)
   const renderedStepIndexRef = useRef<number | null>(null)
-  const telemetryTourIdRef = useRef<ContextualTourId | null>(null)
-  const telemetryOutcomeSentRef = useRef(false)
-  const telemetryStepsSeenRef = useRef<Set<number>>(new Set())
-  const telemetryTotalStepsRef = useRef(1)
-  const telemetryFurthestStepIndexRef = useRef(0)
-  const telemetryDefinedStepCountRef = useRef(1)
 
   const activeTour = useMemo(
     () => (activeTourId ? getContextualTour(activeTourId) : null),
     [activeTourId]
   )
-
-  const emitContextualTourOutcome = useCallback(
-    (outcome: ContextualTourOutcome): void => {
-      if (
-        !activeTourId ||
-        telemetryOutcomeSentRef.current ||
-        telemetryTourIdRef.current !== activeTourId
-      ) {
-        return
-      }
-      telemetryOutcomeSentRef.current = true
-      const furthestStepIndex = telemetryFurthestStepIndexRef.current
-      trackContextualTourOutcome({
-        tourId: activeTourId,
-        source: activeTourSource,
-        outcome,
-        stepsSeen: telemetryStepsSeenRef.current.size,
-        totalSteps: telemetryTotalStepsRef.current,
-        ...(furthestStepIndex > 0
-          ? {
-              furthestStepIndex,
-              definedStepCount: telemetryDefinedStepCountRef.current
-            }
-          : {})
-      })
-    },
-    [activeTourId, activeTourSource]
-  )
+  const { runRef, emitOutcome } = useContextualTourRun(activeTourId, activeTourSource)
 
   useLayoutEffect(() => {
     if (!activeTourId) {
@@ -126,14 +90,9 @@ export function ContextualTourOverlay(): JSX.Element | null {
     }
     // Reset before layout measurement; a later passive reset could hide the freshly measured tour.
     markedTourIdRef.current = null
-    telemetryTourIdRef.current = null
-    telemetryOutcomeSentRef.current = false
-    telemetryStepsSeenRef.current = new Set()
-    telemetryTotalStepsRef.current = 1
-    telemetryFurthestStepIndexRef.current = 0
-    telemetryDefinedStepCountRef.current = activeTour?.steps.length ?? 1
+    runRef.current = newContextualTourRun(activeTour?.steps.length ?? 1)
     setRenderState(null)
-  }, [activeTour?.steps.length, activeTourId])
+  }, [activeTour?.steps.length, activeTourId, runRef])
 
   useEffect(() => {
     if (!activeTour || !activeTourId) {
@@ -146,7 +105,7 @@ export function ContextualTourOverlay(): JSX.Element | null {
       heldByStartPage ||
       !isContextualTourAllowedForModal(activeTour, activeModal)
     ) {
-      emitContextualTourOutcome('cancelled')
+      emitOutcome('cancelled')
       cancelContextualTour(activeTourId)
     }
   }, [
@@ -156,7 +115,7 @@ export function ContextualTourOverlay(): JSX.Element | null {
     activeTourId,
     blockingSurfaceVisible,
     cancelContextualTour,
-    emitContextualTourOutcome,
+    emitOutcome,
     heldByStartPage,
     onboardingVisible
   ])
@@ -168,16 +127,16 @@ export function ContextualTourOverlay(): JSX.Element | null {
       return
     }
 
-    telemetryDefinedStepCountRef.current = activeTour.steps.length
+    runRef.current.definedStepCount = activeTour.steps.length
     const measurement = measureContextualTourOverlayRenderState({
       tour: activeTour,
       activeStepIndex,
       sidebarOpen,
       keybindings,
-      previousTelemetryTotalSteps: telemetryTotalStepsRef.current
+      previousTelemetryTotalSteps: runRef.current.totalSteps
     })
-    telemetryTotalStepsRef.current = Math.max(
-      telemetryTotalStepsRef.current,
+    runRef.current.totalSteps = Math.max(
+      runRef.current.totalSteps,
       measurement.kind === 'render' ? measurement.telemetryTotalSteps : 0
     )
 
@@ -198,7 +157,7 @@ export function ContextualTourOverlay(): JSX.Element | null {
       return
     }
     if (measurement.kind === 'cancel') {
-      emitContextualTourOutcome('cancelled')
+      emitOutcome('cancelled')
       cancelContextualTour(activeTourId)
       return
     }
@@ -219,51 +178,14 @@ export function ContextualTourOverlay(): JSX.Element | null {
     activeTourId,
     advanceContextualTour,
     cancelContextualTour,
-    emitContextualTourOutcome,
+    emitOutcome,
     keybindings,
     regressContextualTour,
+    runRef,
     sidebarOpen
   ])
 
-  useEffect(() => {
-    if (!activeTourId) {
-      return
-    }
-    // Coalesce triggers per frame; scroll probes only the target rect, while 500ms scans detect appearing/disappearing steps.
-    let frame: number | null = null
-    let fullPassQueued = false
-    const scheduleMeasure = (fullPass: boolean): void => {
-      fullPassQueued = fullPassQueued || fullPass
-      if (frame !== null) {
-        return
-      }
-      frame = window.requestAnimationFrame(() => {
-        frame = null
-        const runFullPass = fullPassQueued
-        fullPassQueued = false
-        if (runFullPass || hasContextualTourTargetMoved(measuredTargetRef.current)) {
-          measureTourOverlay()
-        }
-      })
-    }
-    const scheduleTargetMeasure = (): void => scheduleMeasure(false)
-    const scheduleFullMeasure = (): void => scheduleMeasure(true)
-    window.addEventListener('resize', scheduleFullMeasure)
-    window.addEventListener('scroll', scheduleTargetMeasure, true)
-    // Hidden windows cannot run queued rAF; resume full measurement when visible instead of polling idle.
-    const stopFullPassInterval = installWindowVisibilityInterval({
-      run: scheduleFullMeasure,
-      intervalMs: 500
-    })
-    return () => {
-      if (frame !== null) {
-        window.cancelAnimationFrame(frame)
-      }
-      window.removeEventListener('resize', scheduleFullMeasure)
-      window.removeEventListener('scroll', scheduleTargetMeasure, true)
-      stopFullPassInterval()
-    }
-  }, [activeTourId, measureTourOverlay])
+  useContextualTourMeasureTriggers(activeTourId, measuredTargetRef, measureTourOverlay)
 
   useLayoutEffect(() => {
     measureTourOverlay()
@@ -292,50 +214,15 @@ export function ContextualTourOverlay(): JSX.Element | null {
     renderState
   ])
 
-  useEffect(() => {
-    if (!activeTourId || !renderState || telemetryTourIdRef.current === activeTourId) {
-      return
-    }
-    telemetryTourIdRef.current = activeTourId
-    telemetryStepsSeenRef.current.add(activeStepIndex)
-    telemetryFurthestStepIndexRef.current = Math.max(
-      telemetryFurthestStepIndexRef.current,
-      activeStepIndex + 1
-    )
-    trackContextualTourShown({
-      tourId: activeTourId,
-      source: activeTourSource,
-      wasFeaturePreviouslyInteracted
-    })
-  }, [activeStepIndex, activeTourId, activeTourSource, renderState, wasFeaturePreviouslyInteracted])
-
-  useEffect(() => {
-    if (!activeTourId || !renderState) {
-      return
-    }
-    telemetryStepsSeenRef.current.add(activeStepIndex)
-    telemetryFurthestStepIndexRef.current = Math.max(
-      telemetryFurthestStepIndexRef.current,
-      activeStepIndex + 1
-    )
-  }, [activeStepIndex, activeTourId, renderState])
-
-  useEffect(() => {
-    if (!activeTourId) {
-      return
-    }
-
-    const emitPendingCancellation = (): void => {
-      emitContextualTourOutcome(getContextualTourCleanupOutcome(activeTourId))
-    }
-
-    window.addEventListener('beforeunload', emitPendingCancellation)
-    return () => {
-      window.removeEventListener('beforeunload', emitPendingCancellation)
-      // Record an outcome for shown tours even if the renderer exits before Skip/Done.
-      emitPendingCancellation()
-    }
-  }, [activeTourId, emitContextualTourOutcome])
+  useContextualTourExposure({
+    runRef,
+    emitOutcome,
+    activeTourId,
+    activeTourSource,
+    activeStepIndex,
+    renderState,
+    wasFeaturePreviouslyInteracted
+  })
 
   useContextualTourFocus({
     activeTourId,
@@ -349,7 +236,7 @@ export function ContextualTourOverlay(): JSX.Element | null {
   }
 
   const finishTour = (): void => {
-    emitContextualTourOutcome('completed')
+    emitOutcome('completed')
     completeContextualTour(activeTourId)
   }
 
@@ -410,7 +297,7 @@ export function ContextualTourOverlay(): JSX.Element | null {
       panelHost={renderState.panelHost}
       onSkip={(id) => {
         extensionsBanner.trackStep('close')
-        emitContextualTourOutcome('skipped')
+        emitOutcome('skipped')
         dismissContextualTour(id)
       }}
       onBack={regressContextualTour}

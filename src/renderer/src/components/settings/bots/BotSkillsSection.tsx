@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useContext, useMemo, useState } from 'react'
 import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import { Folder, Info, Plus, Server } from 'lucide-react'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -16,6 +16,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { namesLine } from '@/components/bots/settings-view/bot-settings-row-states'
+import { SettingsControlsOffContext } from '@/components/bots/settings-view/BotSettingsRows'
 import { botAgentLabel } from '@/components/bots/core/bot-presentation'
 import { recomputeOn } from '@/lib/recompute-on'
 import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
@@ -240,6 +241,7 @@ function LinkProjectRow(props: {
   onChange: (next: string[]) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const controlsOff = useContext(SettingsControlsOffContext)
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const views = useBotSkillProjects(
@@ -249,6 +251,9 @@ function LinkProjectRow(props: {
   )
   const shown = useMemo(() => searchRepos(props.repos, query), [props.repos, query])
   const toggle = (repoId: string): void => {
+    if (controlsOff) {
+      return
+    }
     props.onChange(
       props.linked.includes(repoId)
         ? props.linked.filter((id) => id !== repoId)

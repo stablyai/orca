@@ -94,6 +94,7 @@ type MobileWorkspacePlanOptions = {
   groupMode: WorkspaceGroupBy
   pinnedIds: Set<string>
   projectCatalog?: ProjectSectionCatalog
+  includeEmptyProjects?: boolean
   workspaceStatuses?: readonly WorkspaceStatusDefinition[]
   showPinnedInGroups?: boolean
   repoHostIdByRepoId?: ReadonlyMap<string, ExecutionHostId>
@@ -110,6 +111,7 @@ export function buildMobileWorkspacePlan({
   groupMode,
   pinnedIds,
   projectCatalog = NO_PROJECT_SECTION_CATALOG,
+  includeEmptyProjects = true,
   workspaceStatuses = DEFAULT_WORKSPACE_STATUSES,
   showPinnedInGroups = false,
   repoHostIdByRepoId = new Map(),
@@ -193,11 +195,12 @@ export function buildMobileWorkspacePlan({
           projectCatalog.projectGroups,
           (w) => displayRootByIdentity.get(getWorktreeRowIdentity(w)) ?? w,
           childrenByParentIdentity,
-          hiddenRows.isHidden
+          hiddenRows.isHidden,
+          repoMap
         )
         const representedRepoIds = new Set(worktrees.map((w) => w.repoId))
         const placeholderRepoIds = withoutUnlistedHostPlaceholders(
-          projectCatalog.repos.filter(
+          (includeEmptyProjects ? projectCatalog.repos : []).filter(
             (repo) =>
               !representedRepoIds.has(repo.id) &&
               !isRepoHidden(repo) &&
@@ -223,6 +226,17 @@ export function buildMobileWorkspacePlan({
           projectOrderBy: projectCatalog.projectOrderBy,
           activityOnlyItems
         })
+        const listedProjectSections = includeEmptyProjects ? projectSections : []
+        const groupActivityItems = includeEmptyProjects ? activityOnlyItems : [...activityOnlyItems]
+        if (!includeEmptyProjects) {
+          for (const entry of projectSections) {
+            if (entry[1].items.some((w) => !folderLane.bound.has(w))) {
+              listedProjectSections.push(entry)
+            } else {
+              groupActivityItems.push(...(entry[1].activityItems ?? entry[1].items))
+            }
+          }
+        }
         const projectSection = ([
           key,
           { label, items, repo }
@@ -234,12 +248,12 @@ export function buildMobileWorkspacePlan({
           }
         }
         const tree = planProjectGroupTree({
-          entries: projectSections,
+          entries: listedProjectSections,
           catalog: projectCatalog,
           folderRowsByGroupId: folderLane.folderRowsByGroupId,
-          activityOnlyItems,
+          activityOnlyItems: groupActivityItems,
           repoMap,
-          narrowed: query.length > 0 || listedFilterIds.length > 0,
+          narrowed: !includeEmptyProjects || query.length > 0 || listedFilterIds.length > 0,
           projectSection,
           groupSection: (key, title, rows) =>
             makeSection(key, title, withFolderWorkspacesLast(rows))

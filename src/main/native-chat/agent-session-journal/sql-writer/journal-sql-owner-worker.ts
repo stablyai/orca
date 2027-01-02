@@ -270,6 +270,7 @@ export function settleJournalSqlResponse(
     writeVolume: JournalSqlWriteVolumeReport | undefined
     onTiming: ((roundTripMs: number, timing: JournalSqlTiming | undefined) => void) | undefined
     onComplete: (command: JournalSqlRequest['command'], response: JournalSqlResponse) => void
+    onFailed?: (command: JournalSqlRequest['command']) => void
     onFail: (error: Error, unanswered?: JournalSqlRequest['command']) => void
     onIdle: () => void
   }
@@ -286,6 +287,9 @@ export function settleJournalSqlResponse(
   }
   if (response.type === 'failed') {
     const cause = restoreJournalSqlFailure(response.error)
+    if (pending) {
+      deps.onFailed?.(pending.command)
+    }
     pending?.reject(
       response.outcome === 'indeterminate'
         ? new JournalIndeterminateWriteError('journal commit outcome is unknown', { cause })

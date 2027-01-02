@@ -1,5 +1,5 @@
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
-import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
+import { CHATS_ASIDE_ADDRESS_COUNT, PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { START_TIME_TOLERANCE_MS } from '../../endpoint/identity/daemon-process-start-time'
 import { randomUUID } from 'node:crypto'
 import { lstat, readFile } from 'node:fs/promises'
@@ -17,6 +17,7 @@ import { sendDaemonHello } from '../../transport/client/daemon-client-hello-hand
 import { getDaemonPidPath } from '../../launch/daemon-spawner'
 import { removeBunDaemonRun } from '../../launch/bun-daemon-run-record'
 import { waitForTargetProcessExit } from '../../launch/daemon-process-exit-probe'
+import { MAC_PRIMARY_SLOTS } from './macos-daemon-job-label'
 import { releaseMacDaemonJob } from './macos-daemon-job-state'
 import { readMacDaemonRecoveryJob, type RetiredMacDaemonJob } from './macos-retired-daemon-jobs'
 import { readDetachedTerminalHostPids } from '../../../pty/rust-pty-host/rust-pty-host-pid-files'
@@ -200,15 +201,26 @@ export type MacRecoveryApproval = {
 }
 
 /** It gave its address to a successor but still hosts chats, so it may lose its slot and never its life. */
-async function hostsChatsAside(runtimeDir: string, job: RetiredMacDaemonJob): Promise<boolean> {
-  try {
-    const path = getDaemonPidPath(runtimeDir, job.protocolVersion - 1)
-    const aside = parseDaemonPidFile(await readFile(path, 'utf8'))
-    // A record that cannot be read may name this very daemon.
-    return !aside || aside.launchNonce === job.launchNonce
-  } catch (error) {
-    return !isFileMissing(error)
+export async function hostsChatsAside(
+  runtimeDir: string,
+  protocolVersion: number,
+  launchNonce: string
+): Promise<boolean> {
+  const mayBeAt = async (aside: number): Promise<boolean> => {
+    try {
+      const record = parseDaemonPidFile(await readFile(getDaemonPidPath(runtimeDir, aside), 'utf8'))
+      // A record that cannot be read may name this very daemon.
+      return !record || record.launchNonce === launchNonce
+    } catch (error) {
+      return !isFileMissing(error)
+    }
   }
+  const answers = await Promise.all(
+    Array.from({ length: CHATS_ASIDE_ADDRESS_COUNT }, (_, index) =>
+      mayBeAt(protocolVersion - 1 - index)
+    )
+  )
+  return answers.includes(true)
 }
 
 async function recoverJob(
@@ -223,7 +235,7 @@ async function recoverJob(
     owner.launchNonce !== job.launchNonce ||
     !Number.isFinite(owner.startedAtMs) ||
     owner.startedAtMs <= 0 ||
-    (await hostsChatsAside(runtimeDir, job)) ||
+    (await hostsChatsAside(runtimeDir, job.protocolVersion, job.launchNonce)) ||
     !(await isRetiredMacDaemonEndpointRetired(job))
   ) {
     return false
@@ -310,20 +322,24 @@ export async function recoverRetiredMacDaemonJob(
   return job ? recoverJob(job, userDataPath, runtimeDir, approval) : false
 }
 
+export function canInspectMacPrimaries(): boolean {
+  return (
+    process.platform === 'darwin' &&
+    (process.type === 'browser' || process.type === 'utility') &&
+    getAppEnvironment().isPackaged()
+  )
+}
+
 /** The authenticated current owner may have retired during the shutdown RPC. */
 export async function recoverRetiredMacDaemonOwner(
   runtimeDir: string,
   approval: MacRecoveryApproval
 ): Promise<void> {
-  if (
-    process.platform !== 'darwin' ||
-    process.type !== 'browser' ||
-    !getAppEnvironment().isPackaged()
-  ) {
+  if (!canInspectMacPrimaries()) {
     return
   }
   const userDataPath = getAppEnvironment().getPath('userData')
-  for (const suffix of [undefined, 'primary-ho']) {
+  for (const suffix of MAC_PRIMARY_SLOTS) {
     if (
       await recoverRetiredMacDaemonJob(userDataPath, runtimeDir, PROTOCOL_VERSION, suffix, approval)
     ) {

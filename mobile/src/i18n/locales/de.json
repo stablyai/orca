@@ -3659,7 +3659,8 @@
       "useAppHostList": "Entferne diesen Host über die Host-Liste in der Orca-App."
     },
     "routeNotice": {
-      "worktreeMissing": "Dieser Arbeitsbereich existiert auf diesem Host nicht mehr."
+      "worktreeMissing": "Dieser Arbeitsbereich existiert auf diesem Host nicht mehr.",
+      "botMoved": "Dieser Bot ist jetzt auf einem anderen Computer."
     }
   },
   "hostScreen": {
@@ -3836,6 +3837,7 @@
     },
     "worktreeDelete": {
       "trustArchiveScriptFailed": "Archivierungsskript konnte nicht als vertrauenswürdig eingestuft werden.",
+      "archiveTimeoutKept": "Das Zeitlimit für das Archivierungsskript wurde überschritten. Orca konnte nicht bestätigen, dass das Skript beendet wurde. Der Arbeitsbereich wurde daher beibehalten. Prüfe die laufenden Prozesse und versuche es erneut.",
       "archiveUnreadable": "Archivierungsskript nicht ausgeführt: orca.yaml kann nicht gelesen werden. Der Arbeitsbereich wurde behalten. Korrigiere die Datei oder lösche erneut, um ohne das Skript zu löschen.",
       "keptUnconfirmed": "Die Prüfung mit Git war nicht möglich, daher hat Orca den Arbeitsbereich behalten.",
       "keptListed": "Git listet an diesem Pfad einen Checkout auf, daher hat Orca den Arbeitsbereich behalten.",
@@ -4544,6 +4546,7 @@
       "forkOriginalLatestOnlyNamed": "{{agent}} kann in „{{detail}}“ nur die neueste Antwort abzweigen. Diesen Chat öffnen und nach Abschluss die neueste Antwort abzweigen.",
       "accountSwitchInProgress": "{{agent}}: Die Einrichtung auf diesem Host wird geändert. Nach Abschluss erneut versuchen.",
       "agentCommandNotRunnable": "Der Befehl für {{agent}} unter Einstellungen → Agenten muss mit dem Namen oder Pfad eines Programms beginnen, das Orca finden kann. Variablen, Pipes und andere Shell-Syntax werden nicht unterstützt; verwende für Variablen die Einstellung „Umgebung“. Den Befehl ändern oder zurücksetzen.",
+      "agentCommandNotPlain": "Der Befehl für {{agent}} unter Einstellungen → Agenten muss ein einfaches Programm sein, ohne Pipes oder Variablen. Variablen gehören unter „Umgebung“.",
       "agentCommandFailed": "Der Befehl für {{agent}} unter Einstellungen → Agenten hat {{agent}} nicht gestartet: {{detail}}. Den Befehl ändern oder zurücksetzen.",
       "antigravityAccountTypeUnsupported": "Antigravity unterstützt den ausgewählten Kontotyp nicht. Antigravity aktualisieren oder den Kontotyp in den Einstellungen ändern.",
       "antigravityCloudProjectMissing": "Google Agent Platform benötigt ein Google Cloud-Projekt. `gcloud config set project <id>` ausführen oder ein Projekt in den Einstellungen eingeben.",
@@ -4658,6 +4661,7 @@
       "providerRetrying": "{{agent}} ist auf ein vorübergehendes Problem gestoßen und versucht es erneut.",
       "providerRetryingQuoted": "{{agent}} versucht es erneut: {{detail}}.",
       "providerStartFailed": "{{agent}} wurde beendet, bevor der Start abgeschlossen war.",
+      "providerStoppedWhileStarting": "{{agent}} wurde beim Starten beendet.",
       "savedConversationMissing": "{{agent}} konnte den gespeicherten Verlauf dieses Chats nicht finden.",
       "claudeBackgroundSessionOwned": "Claude arbeitet bereits in einer Hintergrundsitzung an dieser Unterhaltung; um hier fortzufahren, suche die Sitzung mit `claude agents` und beende sie, wodurch ihre Arbeit unterbrochen wird.",
       "queueFull": "Zu viele Nachrichten warteten auf den Agenten, daher wurde diese Nachricht nicht gesendet.",
@@ -4750,6 +4754,8 @@
       "terminalLayout": "Terminal-Layout",
       "sourceControl": "Quellcodeverwaltung",
       "itemsNeedYou": "Einträge, {{count}} brauchen dich",
+      "itemsNeedYou_one": "Einträge, {{count}} braucht dich",
+      "itemsNeedYou_other": "Einträge, {{count}} brauchen dich",
       "quickCommands": "Schnellbefehle",
       "items": "Einträge",
       "tabsAndFiles": "Tabs und Dateien",
@@ -7643,7 +7649,8 @@
           "antigravityCliTooOld": "Für die Antigravity-Nutzung ist agy {{minVersion}} oder neuer erforderlich (gefunden: {{detectedVersion}}). Aktualisiere die agy CLI, um das Kontingent in der Statusleiste anzuzeigen.",
           "antigravityCliVersionUnreadable": "Antigravity-Nutzung ist nicht verfügbar, weil die Version der agy CLI nicht gelesen werden konnte. Aktualisiere agy auf {{minVersion}} oder neuer.",
           "antigravityUnifiedSessionCliTooOld": "Für die Antigravity-Nutzung der aktiven einheitlichen Sitzung ist agy {{minVersion}} oder neuer erforderlich (gefunden: {{detectedVersion}}). Führe `agy update` aus, um das genaue Kontingent anzuzeigen.",
-          "zcodeAccountChanged": "Das ZCode Coding Plan-Konto wurde während der Aktualisierung gewechselt"
+          "zcodeAccountChanged": "Das ZCode Coding Plan-Konto wurde während der Aktualisierung gewechselt",
+          "zcodeUnsupportedRules": "Benutzerdefinierte Regeln in ZCode verhindern, dass Orca deinen Tarif lesen kann. Unten den API-Schlüssel des Tarifs speichern."
         }
       },
       "codex": {
@@ -7837,7 +7844,6 @@
       "nameTaken": "Ein anderer Bot hat bereits diesen Namen.",
       "deleteFailed": "Etwas ist schiefgelaufen. Versuche es erneut.",
       "deleteTitle": "{{name}} löschen?",
-      "deleteDetail": "Sein Ordner bleibt unter {{path}}, mit Seele und Gedächtnis.",
       "deleteConfirm": "Bot löschen",
       "useWorkers": "Worker-Agenten verwenden",
       "trackTasks": "Aufgaben und Fragen nachverfolgen",
@@ -7893,7 +7899,6 @@
       "computerFoot": "Seine Konnektoren, Werkzeuge und Dateien liegen auf {{host}}.",
       "computerDetail": "Führt die Chats, Werkzeuge und Automatisierungen dieses Bots aus",
       "copyFailed": "Kopieren fehlgeschlagen",
-      "deleteDetailNoPath": "Sein Ordner bleibt auf {{host}}, mit Seele und Gedächtnis.",
       "backToAgent": "Zurück zu „Agent und Modell“",
       "useChatDefaults": "Chat-Standardeinstellungen verwenden",
       "tidyEveryDayLine": "Jeden Tag nach {{time}}",
@@ -8599,16 +8604,21 @@
       },
       "tab": "Einträge",
       "field": {
-        "doneMeansLower": "Abschlusskriterium",
-        "description": "Beschreibung",
-        "title": "Titel",
         "status": "Status",
         "chat": "Chat",
         "doneMeans": "Abschlusskriterium",
         "snoozed": "Zurückgestellt"
       },
       "activity": {
-        "changed": "· Geändert: {{field}}",
+        "edited": "· Eintrag bearbeitet",
+        "titleChanged": "· Titel geändert",
+        "renamed": "· Umbenannt in {{value}}",
+        "descriptionSet": "· Beschreibung festgelegt: {{value}}",
+        "descriptionChanged": "· Beschreibung geändert",
+        "descriptionRemoved": "· Beschreibung entfernt",
+        "doneMeansSet": "· Abschlusskriterium festgelegt: {{value}}",
+        "doneMeansChanged": "· Abschlusskriterium geändert",
+        "doneMeansRemoved": "· Abschlusskriterium entfernt",
         "closed": "· Als erledigt markiert",
         "canceled": "· Abgebrochen",
         "reopened": "· Wieder geöffnet",
@@ -9125,41 +9135,20 @@
       "generic": "Etwas ist schiefgelaufen. Versuche es erneut."
     },
     "firstScreen": {
-      "settingUp": "{{name}} wird eingerichtet",
-      "fewMoments": "Das dauert einen Moment.",
-      "stepCreate": "Bot erstellen",
-      "stepReply": "Erste Nachricht",
       "retryFailed": "Erneuter Versuch nicht möglich. Versuche es gleich noch einmal.",
-      "failed": "Einrichtung konnte nicht abgeschlossen werden",
+      "starting": "{{agent}} wird gestartet…",
+      "importing": "Import wird vorbereitet…",
+      "failed": "Einrichtung nicht abgeschlossen",
       "tryAgain": "Erneut versuchen",
-      "reading": "Dein Bot lernt deine Arbeitsumgebung kennen…",
-      "read": "Arbeitsumgebung",
-      "namesMore": "{{names}} und {{count}} weitere",
-      "projectsReading": "Projekte: Ich sehe mir an, was du in Orca hast…",
-      "projectsDone": "Deine Projekte angesehen",
-      "projectsNone": "Noch keine Projekte in Orca",
-      "projectsOne": "1 Projekt gefunden: {{names}}",
-      "projectsMany": "{{count}} Projekte gefunden: {{names}}",
-      "githubReading": "GitHub: deine offenen PRs werden gelesen…",
-      "githubDone": "GitHub: deine Arbeit angesehen",
-      "githubOne": "GitHub: 1 offener PR von dir",
-      "githubMany": "GitHub: {{count}} offene PRs von dir",
-      "linearReading": "Linear: deine offenen Issues werden gelesen…",
-      "linearDone": "Linear: deine Issues angesehen",
-      "linearMore": "Linear: {{count}}+ offene Issues, die dir zugewiesen sind",
-      "linearOne": "Linear: 1 offenes Issue, das dir zugewiesen ist",
-      "linearMany": "Linear: {{count}} offene Issues, die dir zugewiesen sind",
-      "workspacesReading": "Arbeitsbereiche: Ich sehe mir an, was deine Agenten tun…",
-      "workspacesDone": "Deine Arbeitsbereiche angesehen",
-      "workspacesNone": "Keine Arbeitsbereiche mit offenem Agenten",
-      "workspacesOne": "Arbeitsbereiche: 1 mit offenem Agenten",
-      "workspacesMany": "Arbeitsbereiche: {{count}} mit offenem Agenten",
-      "toolsReading": "Deine Werkzeuge: MCP-Server…",
-      "toolsDone": "Deine MCP-Server angesehen",
-      "toolsNone": "Noch keine MCP-Server",
-      "toolsOne": "1 MCP-Server: {{names}}",
-      "toolsMany": "{{count}} MCP-Server: {{names}}",
-      "startAgent": "{{agent}} starten"
+      "namesMore": "{{names}} und {{count}} weitere"
+    },
+    "move": {
+      "row": {
+        "moving": "Wird nach {{computer}} verschoben…"
+      },
+      "phone": {
+        "moving": "{{name}} wird nach {{computer}} verschoben. Du kannst dem Bot dort gleich schreiben."
+      }
     },
     "accessRequest": {
       "review": "Prüfen"
@@ -9524,6 +9513,8 @@
       "needYou_other": "{{count}} brauchen dich",
       "working": "{{count}} aktiv",
       "itemsNeedYou": "Einträge, {{count}} brauchen dich",
+      "itemsNeedYou_one": "Einträge, {{count}} braucht dich",
+      "itemsNeedYou_other": "Einträge, {{count}} brauchen dich",
       "chats": "Chats",
       "files": "Dateien",
       "backTo": "Zurück zu {{name}}"
@@ -10633,7 +10624,8 @@
       "changed": "Etwas hat sich geändert. {{name}} wurde noch nicht gelöscht.",
       "agentCopies_one": "{{agents}} behält eine eigene Kopie der Chats.",
       "agentCopies_other": "{{agents}} behalten eigene Kopien der Chats.",
-      "copiesLeft": "Einige Chats sind möglicherweise noch in {{agents}}."
+      "copiesLeft": "Einige Chats sind möglicherweise noch in {{agents}}.",
+      "botOnly": "{{name}} wird endgültig gelöscht. Chats und Dateien bleiben."
     },
     "people": {
       "title": "Personen",
@@ -10644,6 +10636,10 @@
       "invited": "Eingeladen"
     },
     "member": {
+      "sharedBotsNotice": "Geteilte Bots haben jetzt Berechtigungen. Du siehst jetzt nur noch deine eigenen Chats. Der Eigentümer des Bots kann dir mehr Zugriff geben.",
+      "otherChat": "Du kannst diesen Chat nicht öffnen",
+      "otherChatAsk": "Als Mitglied siehst du nur deine eigenen Chats mit {{bot}}. Wenn du etwas aus diesem brauchst, frag {{owner}}.",
+      "itsOwner": "den Eigentümer",
       "askAdmin": "Das kann nur ein Admin. Frag {{names}}.",
       "adminOnly": "Das kann nur ein Admin."
     }

@@ -17,7 +17,7 @@ import {
   mediaVolumePreference,
   setWithLRU
 } from '@/lib/editor/view-state/editor-view-state-cache'
-import { readVideoTabNotes, saveVideoTabNotes } from './video-tab-notes'
+import { readVideoTabNotes, saveVideoTabNotes } from '@/lib/editor/view-state/video-tab-notes'
 
 const VideoNotesViewer = lazy(async () => ({
   default: (await import('@/components/native-chat/media/notes/NativeChatMediaViewer'))

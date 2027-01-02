@@ -221,6 +221,7 @@ function HomeBotFolderRowComponent(
         onPress={() => props.onFoldChange(props.id, !folded)}
         accessibilityRole="button"
         accessibilityState={{ expanded: !folded }}
+        aria-expanded={!folded}
         accessibilityLabel={[props.name, line, unread && t('bots.chats.unread', 'Unread')]
           .concat(pinPlaceLabel(props.place, t) ?? [])
           .filter(Boolean)

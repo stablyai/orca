@@ -303,7 +303,8 @@ function noteSingleDeliveryQueued(name: EventName, now: number, store: Store): v
     cached && cached.day === today ? cached.count : readSavedSingleCount(telemetry, name, today)
   const nextCount = baseCount + 1
   singleDeliveryRunCache.set(name, { day: today, count: nextCount })
-  if (!telemetry) {
+  // Profile saving is already failing or frozen; keep the cap in memory without re-entering store writes.
+  if (!telemetry || name === 'profile_save_stuck') {
     return
   }
   const nextCounts: Record<string, { day: number; count: number }> = {

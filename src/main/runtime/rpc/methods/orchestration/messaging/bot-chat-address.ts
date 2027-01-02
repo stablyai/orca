@@ -13,7 +13,7 @@ import {
   type OrcaSessionAddress
 } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
-import { botNotFound, isBotRequestPurpose } from '../../../../../bots/requests/bot-request-policy'
+import { botNotHere, isBotRequestPurpose } from '../../../../../bots/requests/bot-request-policy'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { Bot } from '../../../../../../shared/bot-types'
@@ -180,8 +180,8 @@ function addressedBot(runtime: OrcaRuntimeService, to: string, flag: string, ite
       `${flag} names one of a bot's ${flag === '--chat' ? 'chats' : 'items'}, so send it with --to bot:<name>.`
     )
   }
-  const bots = runtime.parts.bots.records.list()
-  return botOfAddress(bots, name) ?? refuse(botNotFound(name, bots))
+  const { records } = runtime.parts.bots
+  return botOfAddress(records.list(), name) ?? refuse(botNotHere(name, records))
 }
 
 /** `--to bot:<name> --chat <id>`: the address of that chat, refused unless it is one of that bot's. */

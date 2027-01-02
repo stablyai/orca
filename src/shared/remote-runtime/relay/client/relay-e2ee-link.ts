@@ -6,6 +6,7 @@ import {
   RelayPhoneHelloSchema,
   type RelayPhoneHello
 } from '../mobile-relay-phone-protocol'
+import type { PacedLane } from '../../e2ee/paired-e2ee-paced-frame'
 import { relayHostCloseReasonFrom, type RelayHostCloseReason } from '../relay-host-close-reason'
 import {
   PairedE2EEV2PhysicalChannel,
@@ -48,6 +49,7 @@ export type RelayE2eeLinkOptions = {
   desktopPublicKeyB64: string
   onReadyAccepted?: () => void
   onAuthenticated: () => void
+  onPart?: (lane: PacedLane) => void
   onText: (plaintext: string) => void
   onBinary: (plaintext: Uint8Array) => void
   onHello?: (hello: Extract<RelayPhoneHello, { ok: true }>) => void
@@ -110,7 +112,8 @@ export class RelayE2eeLink {
           }),
         onClose: (code, reason) => wired(() => this.handleClose(code, reason))
       },
-      upgradeHeaders
+      upgradeHeaders,
+      options.expectedCredentialKind
     )
     // Overlap Curve25519 ECDH with the OS TCP/TLS handshake so acceptReady() only runs HKDF.
     queueMicrotask(() => {
@@ -130,6 +133,7 @@ export class RelayE2eeLink {
         platform.latchHostToE2EEV2?.(options.desktopPublicKeyB64)
         options.onAuthenticated()
       },
+      onPart: options.onPart,
       onText: options.onText,
       onBinary: options.onBinary,
       onError: (error) => this.fail(error)
