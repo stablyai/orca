@@ -482,6 +482,7 @@ orca linear issue ENG-123 --comments --children --relations --activity --json
 orca linear search "auth bug" --workspace all --json
 orca linear list --filter assigned --limit 10 --json
 orca linear list-issues --team ENG --state started --assignee me --json
+orca linear list-issues --project "Launch" --relations --json
 orca linear list-issues --query auth --updated-at -P7D --cursor <cursor> --workspace <id> --json
 orca linear team list --json
 orca linear team states --team ENG --json
@@ -494,6 +495,8 @@ orca linear view projects <view-id|url> --json
 ```
 
 `--full` expands comments, children, attachments, relations, and activity. Section flags (`--comments`, `--children`, `--attachments`, `--relations`, `--activity`) work individually.
+
+`orca linear list-issues --relations` includes up to eight outgoing and eight incoming links per issue. In JSON, each issue has a `relations` array. If `relationsMeta.hasMore` is true, use `orca linear issue <id> --relations --workspace <workspace-id>` to read up to 100 links for that issue. The list's `meta.hasMore` still refers to additional issues.
 
 `orca linear view` reads Linear custom views. `view show`, `view issues`, and `view projects` take a view UUID, slug, or `https://linear.app/<org>/view/...` URL; `view issues` needs an issue view and `view projects` a project view.
 

@@ -25,9 +25,7 @@ export async function readIssueRelations(
       return raw.data?.issue?.relations ?? null
     })
   })
-  const outbound = response.nodes
-    .slice(0, LINEAR_RELATIONS_CAP)
-    .map((node) => mapRelation(node, 'outbound', node.relatedIssue))
+  const outbound = response.nodes.slice(0, LINEAR_RELATIONS_CAP)
   const remaining = LINEAR_RELATIONS_CAP - outbound.length
   // Probe inverse relations even at capacity so omitted inbound rows cannot look complete.
   const inverseReadLimit = Math.max(1, remaining)
@@ -40,10 +38,7 @@ export async function readIssueRelations(
       return raw.data?.issue?.inverseRelations ?? null
     })
   })
-  const inbound = inverse.nodes
-    .slice(0, remaining)
-    .map((node) => mapRelation(node, 'inbound', node.issue))
-  const items = [...outbound, ...inbound]
+  const items = mapIssueRelations(outbound, inverse.nodes.slice(0, remaining))
   const inverseOverflow = inverse.nodes.length > remaining
   return {
     items,
@@ -53,6 +48,16 @@ export async function readIssueRelations(
       response.hasMore || inverse.hasMore || inverseOverflow
     )
   }
+}
+
+export function mapIssueRelations(
+  outbound: RawRelationNode[],
+  inbound: RawRelationNode[]
+): LinearIssueRelation[] {
+  return [
+    ...outbound.map((node) => mapRelation(node, 'outbound', node.relatedIssue)),
+    ...inbound.map((node) => mapRelation(node, 'inbound', node.issue))
+  ]
 }
 
 function mapRelation(

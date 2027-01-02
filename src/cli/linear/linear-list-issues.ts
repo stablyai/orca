@@ -32,6 +32,7 @@ export const runLinearListIssues: CommandHandler = async ({ flags, client, json 
     createdAt: getOptionalStringFlag(flags, 'created-at'),
     updatedAt: getOptionalStringFlag(flags, 'updated-at'),
     includeArchived: flags.get('include-archived') === true,
+    ...(flags.get('relations') === true ? { relations: true } : {}),
     workspaceId: getOptionalStringFlag(flags, 'workspace')
   }
   const response = await client.call('linear.mcpListIssues', request)

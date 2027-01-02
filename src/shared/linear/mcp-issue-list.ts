@@ -1,5 +1,9 @@
 import type { LinearErrorCode } from './agent-access'
-import type { LinearIssueSummary, LinearWorkspaceCandidate } from './agent-result-types'
+import type {
+  LinearIssueRelation,
+  LinearIssueSummary,
+  LinearWorkspaceCandidate
+} from './agent-result-types'
 
 export type LinearMcpIssueListRequest = {
   team?: string
@@ -19,11 +23,16 @@ export type LinearMcpIssueListRequest = {
   createdAt?: string
   updatedAt?: string
   includeArchived?: boolean
+  relations?: boolean
   workspaceId?: (string & {}) | 'all'
 }
 
 export type LinearMcpIssueListResult = {
-  issues: (LinearIssueSummary & { workspace: LinearWorkspaceCandidate })[]
+  issues: (LinearIssueSummary & {
+    workspace: LinearWorkspaceCandidate
+    relations?: LinearIssueRelation[]
+    relationsMeta?: { hasMore: boolean }
+  })[]
   // Older hosts omit truncated; fall back to metadata rather than assume completeness.
   truncated?: boolean
   meta: {
