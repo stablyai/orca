@@ -97,7 +97,7 @@ export function botStructuredSessionWiring(
     recentChats?: BotTurnNotes['recentChats']
     /** The every-fifth-turn note on questions an owner chat left unanswered; null on other turns. */
     unansweredQuestionNote?: BotTurnNoteRead
-    writerLines?: BotWriterLines
+    writerLines?: Pick<BotWriterLines, 'line' | 'forget'>
     /** A bot's chats on this host, each with whether it takes mail, as `sessionId` asks. */
     botChats?: (bot: Bot, sessionId: string) => Promise<readonly BotChatRow[]>
     /** The bots on these paired servers as last read, without waiting on the network. */
