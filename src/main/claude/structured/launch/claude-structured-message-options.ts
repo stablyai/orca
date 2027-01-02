@@ -300,18 +300,20 @@ export async function dispatchClaudeMessage(
       if (messageOptions && !readSkill) {
         await applyClaudeModelOptions(session, messageOptions, timeoutMs, input.signal)
       }
-      await (messageOptions !== undefined
+      const applyPendingMode = async () => {
+        await waitForPromiseWithSignal(applyKeptClaudeModeOwed(session, timeoutMs), input.signal)
+        await applyClaudeFullAccessFallback(session, timeoutMs, input.signal)
+      }
+      await (messageOptions
         ? applyClaudeMessageMode(session, messageOptions, timeoutMs, input.signal)
-        : // A steer too: no input goes out in a looser mode than the one picked.
-          waitForPromiseWithSignal(applyKeptClaudeModeOwed(session, timeoutMs), input.signal).then(
-            () => applyClaudeFullAccessFallback(session, timeoutMs, input.signal)
-          ))
+        : applyPendingMode())
       if (readSkill) {
         await readSkill(target)
         if (messageOptions) {
           await applyClaudeModelOptions(session, messageOptions, timeoutMs, input.signal)
-          await applyClaudeFullAccessFallback(session, timeoutMs, input.signal)
         }
+        // A live switch to Ask can fail while the skill is loading.
+        await applyPendingMode()
       }
       if (freshTurn) {
         await syncClaudeTurnBackgroundCompaction({
