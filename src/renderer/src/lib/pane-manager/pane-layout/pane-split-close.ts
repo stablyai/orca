@@ -34,7 +34,7 @@ import { releaseTerminalScrollIntentKey } from '../terminal-scroll/terminal-scro
 type MovedPaneSplitState = {
   pane: ManagedPaneInternal
   scrollState: ReturnType<typeof captureScrollState>
-  hadWebgl: boolean
+  reattachWebgl: boolean
 }
 
 type SplitManagedPaneArgs = {
@@ -80,14 +80,21 @@ export function splitManagedPane(args: SplitManagedPaneArgs): ManagedPane | null
   const isVertical = args.direction === 'vertical'
   const divider = args.createDivider(isVertical)
 
-  const movedPaneStates = prepareMovedPanesForSplit(existingContainer, existing, args.panes)
+  const atomicMove = existingContainer.isConnected && typeof parent.moveBefore === 'function'
+  const movedPaneStates = prepareMovedPanesForSplit(
+    existingContainer,
+    existing,
+    args.panes,
+    atomicMove
+  )
   const activate = args.opts?.activate !== false
   const focusedBefore = activate ? null : document.activeElement
 
   const wrapExisting = (): void => {
     wrapInSplit(existingContainer, newPane.container, isVertical, divider, {
       ratio: args.opts?.ratio,
-      newPaneFirst: args.newPaneFirst
+      newPaneFirst: args.newPaneFirst,
+      atomicMove
     })
     const split = newPane.container.parentElement
     if (args.opts?.equalize && split) {
@@ -113,7 +120,7 @@ export function splitManagedPane(args: SplitManagedPaneArgs): ManagedPane | null
       movedPaneState.pane.id,
       movedPaneState.scrollState,
       args.isDestroyed,
-      movedPaneState.hadWebgl ? reattachWebglIfNeeded : undefined
+      movedPaneState.reattachWebgl ? reattachWebglIfNeeded : undefined
     )
   }
 
@@ -134,7 +141,8 @@ function restoreFocusDroppedByMove(focusedBefore: Element | null): void {
 function prepareMovedPanesForSplit(
   sourceContainer: HTMLElement,
   fallbackPane: ManagedPaneInternal,
-  panes: Map<number, ManagedPaneInternal>
+  panes: Map<number, ManagedPaneInternal>,
+  atomicMove: boolean
 ): MovedPaneSplitState[] {
   const movedPanes = findManagedPanesInContainer(sourceContainer, panes)
   if (movedPanes.length === 0) {
@@ -148,10 +156,12 @@ function prepareMovedPanesForSplit(
     // The split scroll lock owns async settling; ordinary fits must not restore concurrently.
     pane.pendingSplitScrollState = scrollState
 
-    // Reparenting can silently invalidate WebGL; dispose before moving and reattach after settle.
-    const hadWebgl = !!pane.webglAddon
-    disposeWebgl(pane)
-    return { pane, scrollState, hadWebgl }
+    // Disconnecting a live canvas can invalidate WebGL. Atomic moves leave it connected.
+    const reattachWebgl = !atomicMove && !!pane.webglAddon
+    if (!atomicMove) {
+      disposeWebgl(pane)
+    }
+    return { pane, scrollState, reattachWebgl }
   })
 }
 

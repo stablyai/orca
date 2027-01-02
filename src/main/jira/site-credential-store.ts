@@ -1,6 +1,7 @@
 import {
   inCredentialFileOrder,
   credentialFileExists,
+  credentialFileIsAbsent,
   replaceCredentialMetadataFile
 } from '../credentials/credential-file-io'
 import { mkdir, readFile, unlink } from 'node:fs/promises'
@@ -120,11 +121,13 @@ function normalizeSite(input: unknown): JiraSite | null {
 
 async function readSiteFileFromDisk(): Promise<JiraSiteFile> {
   const path = getSiteFilePath()
-  if (!(await credentialFileExists(path))) {
+  if (await credentialFileIsAbsent(path)) {
     return emptySiteFile()
   }
+  // Outside the try: a failed read taken for an empty list is cached, and the next save keeps it.
+  const raw = await readFile(path, { encoding: 'utf-8' })
   try {
-    const parsed: Partial<JiraSiteFile> = JSON.parse(await readFile(path, { encoding: 'utf-8' }))
+    const parsed: Partial<JiraSiteFile> = JSON.parse(raw)
     const sites = Array.isArray(parsed.sites)
       ? parsed.sites
           .map((site) => normalizeSite(site))

@@ -31,7 +31,8 @@ function splitScene(width: number, height: number) {
             tabId="fixture-chat"
             worktreeId="fixture-workspace"
             groupId="fixture-group"
-            nativeChat={{ sessionId: 'fixture-session', agent: undefined }}
+            sessionId="fixture-session"
+            agent={undefined}
             focused
             colorScheme={undefined}
           />
@@ -47,8 +48,25 @@ function splitScene(width: number, height: number) {
 export const splitShortcut = splitScene(420, 240)
 export const splitShortcutTall = splitScene(320, 440)
 
+export const overflow = defineFixture({
+  ...splitShortcut,
+  interact: (frame) => {
+    frame
+      .querySelector<HTMLButtonElement>('button[aria-label="More actions"]')
+      ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  }
+})
+
 export const settings = defineFixture({
   ...splitShortcut,
+  setup: () => {
+    const { settings } = useAppStore.getState()
+    if (settings) {
+      useAppStore.setState({
+        settings: { ...settings, paneHeaderPinnedButtons: ['chat_settings', 'split'] }
+      })
+    }
+  },
   interact: (frame) => {
     frame
       .querySelector<HTMLButtonElement>('button[aria-label="Chat settings"]')
@@ -56,13 +74,13 @@ export const settings = defineFixture({
   }
 })
 
-function headerButtons(hidden: HideablePaneHeaderButton[]) {
+function headerButtons(pinned?: HideablePaneHeaderButton[]) {
   return defineFixture({
     width: 468,
     setup: () => {
       const { settings } = useAppStore.getState()
       if (settings) {
-        useAppStore.setState({ settings: { ...settings, paneHeaderHiddenButtons: hidden } })
+        useAppStore.setState({ settings: { ...settings, paneHeaderPinnedButtons: pinned } })
       }
     },
     render: () => (
@@ -76,10 +94,11 @@ function headerButtons(hidden: HideablePaneHeaderButton[]) {
             tabId="fixture-chat"
             worktreeId="fixture-workspace"
             groupId="fixture-group"
-            nativeChat={{ sessionId: 'fixture-session', agent: 'claude' }}
+            sessionId="fixture-session"
+            agent="claude"
             focused
             colorScheme={undefined}
-            handOff={{ open: noop, disabled: false }}
+            onHandOff={noop}
           />
         </div>
       </div>
@@ -94,8 +113,33 @@ function headerButtons(hidden: HideablePaneHeaderButton[]) {
   })
 }
 
-export const buttonsMenu = headerButtons([])
-export const buttonsMenuHandOffHidden = headerButtons(['hand_off'])
+export const settingsSubmenu = defineFixture({
+  ...headerButtons(),
+  interact: async (frame) => {
+    await overflow.interact?.(frame)
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+    const trigger = document.querySelector<HTMLElement>('[data-slot="dropdown-menu-sub-trigger"]')!
+    const { left, top } = trigger.getBoundingClientRect()
+    trigger.dispatchEvent(
+      new PointerEvent('pointermove', {
+        bubbles: true,
+        pointerType: 'mouse',
+        clientX: left + 12,
+        clientY: top + 12
+      })
+    )
+    const deadline = performance.now() + 2000
+    while (!document.querySelector('[data-slot="dropdown-menu-sub-content"]')) {
+      if (performance.now() > deadline) {
+        throw new Error('Chat settings did not open on hover')
+      }
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+    }
+  }
+})
+
+export const buttonsMenu = headerButtons(['hand_off', 'split'])
+export const buttonsMenuHandOffHidden = headerButtons()
 
 const PAIRED_HOST: ExecutionHostId = 'runtime:fixture-server'
 const HOME = 'folder:fixture-atlas'
@@ -256,7 +300,8 @@ function botChatScene(
             tabId={tab.id}
             worktreeId={HOME}
             groupId={tab.groupId}
-            nativeChat={{ sessionId: tab.entityId, agent: 'claude' }}
+            sessionId={tab.entityId}
+            agent="claude"
             focused
             colorScheme={undefined}
           />
