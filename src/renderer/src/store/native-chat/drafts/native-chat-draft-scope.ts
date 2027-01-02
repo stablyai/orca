@@ -153,17 +153,13 @@ const BOT_ITEM_QUESTION_DRAFT_SCOPE_PREFIXES = [
   'bot-item-skipped:'
 ]
 
-function botItemQuestionDraftScopePrefix(scopeKey: string): string | null {
-  if (!scopeKey.startsWith('bot-item-')) {
-    return null
-  }
-  return BOT_ITEM_QUESTION_DRAFT_SCOPE_PREFIXES.find((p) => scopeKey.startsWith(p)) ?? null
-}
-
 /** Maps a legacy bot-scoped item question key (`<prefix><hostId>\0<botId>:<uid>:<askId>`) to its
  *  host-scoped key (`<prefix><hostId>:<uid>:<askId>`), or null otherwise. */
 export function canonicalLegacyBotItemQuestionDraftScope(scopeKey: string): string | null {
-  const prefix = botItemQuestionDraftScopePrefix(scopeKey)
+  if (!scopeKey.startsWith('bot-item-')) {
+    return null
+  }
+  const prefix = BOT_ITEM_QUESTION_DRAFT_SCOPE_PREFIXES.find((p) => scopeKey.startsWith(p))
   if (!prefix) {
     return null
   }
@@ -181,23 +177,4 @@ export function canonicalLegacyBotItemQuestionDraftScope(scopeKey: string): stri
     return null
   }
   return `${prefix}${rest.slice(0, nul)}${rest.slice(afterBot)}`
-}
-
-/** True for a host-scoped item question key, excluding sentinels and empty asks. */
-export function isCanonicalBotItemQuestionDraftScope(scopeKey: string): boolean {
-  const prefix = botItemQuestionDraftScopePrefix(scopeKey)
-  if (!prefix) {
-    return false
-  }
-  const rest = scopeKey.slice(prefix.length)
-  if (rest.includes('\u0000')) {
-    return false
-  }
-  const scheme = rest.startsWith('runtime:') || rest.startsWith('ssh:') ? rest.indexOf(':') : -1
-  const hostEnd = scheme === -1 ? rest.indexOf(':') : rest.indexOf(':', scheme + 1)
-  if (hostEnd <= scheme + 1) {
-    return false
-  }
-  const askColon = rest.lastIndexOf(':')
-  return askColon > hostEnd + 1 && askColon < rest.length - 1
 }

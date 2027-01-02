@@ -31,10 +31,7 @@ import {
   type DraftSubmission,
   type NativeChatDraftPosition
 } from './native-chat-composer-draft-memory'
-import {
-  canonicalLegacyBotItemQuestionDraftScope,
-  isCanonicalBotItemQuestionDraftScope
-} from './native-chat-draft-scope'
+import { canonicalLegacyBotItemQuestionDraftScope } from './native-chat-draft-scope'
 
 import { currentDraftScope, retainLaunchDraftSource } from './native-chat-launch-draft-source'
 
@@ -147,7 +144,7 @@ function clearDraftScope(
   for (const legacyScope of retired) {
     scopeListeners.get(legacyScope)?.forEach((listener) => listener())
   }
-  if (!load.hydrated && isCanonicalBotItemQuestionDraftScope(scopeKey)) {
+  if (!load.hydrated && scopeKey.startsWith('bot-item-') && !scopeKey.includes('\u0000')) {
     deleteLoadingNativeChatComposerDraftsWhere(
       (key) => canonicalLegacyBotItemQuestionDraftScope(key) === scopeKey
     )

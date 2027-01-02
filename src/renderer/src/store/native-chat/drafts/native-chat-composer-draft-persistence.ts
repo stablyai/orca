@@ -133,7 +133,7 @@ function confirm(
   broadcastDraft(scopeKey, settledReceipts)
   const retired = change.draft ? legacyBotItemQuestionDraftScopes(scopeKey) : undefined
   if (retired?.size) {
-    for (const legacyScope of [...retired]) {
+    for (const legacyScope of retired) {
       installNativeChatDraftRecord(legacyScope)
       scopeListeners.get(legacyScope)?.forEach((listener) => listener())
       dirtyScopes.add(legacyScope)
