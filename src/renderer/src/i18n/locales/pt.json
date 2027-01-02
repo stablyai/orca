@@ -31929,7 +31929,6 @@
         "hostUpdate": "o host precisa ser atualizado primeiro",
         "attemptsExhausted": "ela não foi concluída após várias tentativas"
       },
-      "openAtLastTry": "Na última tentativa, estes terminais estavam abertos nas pastas dos projetos: {{names}}. Feche os que ainda estiverem abertos e tente novamente.",
       "pausedStep": {
         "exportIncomplete": "Para ver por que os projetos continuam aqui, abra Configurações e escolha “Mover projetos desta distro…” no menu do host {{distro}}.",
         "manifestTooLarge": "Feche as abas de que não precisa ou, para mover menos projetos por vez, escolha “Mover projetos desta distro…” no menu do host {{distro}} em Configurações."
