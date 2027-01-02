@@ -40,6 +40,8 @@
     "refreshingDetails": "チェックの詳細を更新中…"
   },
   "settings": {
+    "defaultUncommittedHint": "ワークスペースの切り替え時にコミット済みのファイルを隠します。ソース管理の「すべての変更」で確認できます。",
+    "defaultUncommitted": "既定で未コミットの変更のみ表示",
     "sidebarSections": {
       "title": "サイドバーのセクション",
       "hide": "このセクションを非表示",

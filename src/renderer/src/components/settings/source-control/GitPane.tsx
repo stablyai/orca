@@ -21,12 +21,17 @@ import {
   getBranchPrefixSearchEntry,
   getJiraIssueKeyCasingSearchEntry,
   getKeepLocalMainUpToDateSearchEntry,
+  getDefaultUncommittedSearchEntry,
   getSourceControlGroupOrderSearchEntry
 } from './git-search'
 import { KeepLocalMainUpToDateSetting } from './KeepLocalMainUpToDateSetting'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
+import {
+  SettingsRow,
+  SettingsSegmentedControl,
+  SettingsSwitchRow
+} from '../form-controls/SettingsFormControls'
 
 function shouldShowAutoRenameBranchSetting(
   searchQuery: string,
@@ -119,6 +124,7 @@ export function GitPane({
   const storeSearchQuery = useAppStoreKey('settingsSearchQuery')
   const searchQuery = settingsSearchQuery ?? storeSearchQuery
 
+  const defaultUncommitted = getDefaultUncommittedSearchEntry()
   const visibleSections = [
     matchesSettingsSearch(searchQuery, getBranchPrefixSearchEntry()) ? (
       <BranchPrefixSetting
@@ -144,6 +150,16 @@ export function GitPane({
         settings={settings}
         updateSettings={updateSettings}
       />
+    ) : null,
+    matchesSettingsSearch(searchQuery, defaultUncommitted) ? (
+      <SearchableSetting key="default-uncommitted" {...defaultUncommitted}>
+        <SettingsSwitchRow
+          label={defaultUncommitted.title}
+          description={defaultUncommitted.description}
+          checked={settings.sourceControlDefaultUncommitted === true}
+          onChange={(checked) => void updateSettings({ sourceControlDefaultUncommitted: checked })}
+        />
+      </SearchableSetting>
     ) : null,
     matchesSettingsSearch(searchQuery, getSourceControlGroupOrderSearchEntry()) ? (
       <SourceControlGroupOrderSetting

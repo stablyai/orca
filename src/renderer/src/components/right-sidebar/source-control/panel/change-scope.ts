@@ -40,24 +40,26 @@ function rememberedScopeKey(worktreeId: string, owner: string): string {
 
 export function readRememberedChangeScope(
   worktreeId: string | null,
-  owner: string
+  owner: string,
+  defaultScope: SourceControlChangeScope = ALL_CHANGES_SCOPE
 ): SourceControlChangeScope {
   return (
     (worktreeId ? rememberedScopes.get(rememberedScopeKey(worktreeId, owner)) : undefined) ??
-    ALL_CHANGES_SCOPE
+    defaultScope
   )
 }
 
 export function rememberChangeScope(
   worktreeId: string | null,
   scope: SourceControlChangeScope,
-  owner: string
+  owner: string,
+  defaultScope: SourceControlChangeScope = ALL_CHANGES_SCOPE
 ): void {
   if (!worktreeId) {
     return
   }
   const key = rememberedScopeKey(worktreeId, owner)
-  if (scope.kind === 'all') {
+  if (scope.kind === defaultScope.kind) {
     rememberedScopes.delete(key)
   } else {
     rememberedScopes.set(key, scope)

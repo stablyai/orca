@@ -2451,6 +2451,8 @@
     }
   },
   "settings": {
+    "defaultUncommittedHint": "Oculta arquivos com commit ao alternar entre espaços de trabalho. Selecione Todas as alterações no controle do código-fonte para vê-los.",
+    "defaultUncommitted": "Mostrar apenas alterações sem commit por padrão",
     "pages": {
       "groups": {
         "agents": "Agentes",

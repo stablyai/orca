@@ -1366,6 +1366,8 @@
     "refreshingDetails": "Kontrol ayrıntıları yenileniyor…"
   },
   "settings": {
+    "defaultUncommittedHint": "Çalışma alanı değiştiğinde commit edilmiş dosyaları gizler. Görmek için Kaynak Denetimi’nde Tüm değişiklikler’i seçin.",
+    "defaultUncommitted": "Varsayılan olarak yalnızca commit edilmemiş değişiklikleri göster",
     "pages": {
       "groups": {
         "agents": "Ajanlar",

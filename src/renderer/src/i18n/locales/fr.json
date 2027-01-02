@@ -824,6 +824,8 @@
     "refreshingDetails": "Actualisation des détails de la vérification…"
   },
   "settings": {
+    "defaultUncommittedHint": "Masquez les fichiers validés en changeant d’espace de travail. Choisissez Toutes les modifications dans le contrôle de code source pour les voir.",
+    "defaultUncommitted": "Afficher uniquement les modifications non validées par défaut",
     "sidebarSections": {
       "title": "Sections de la barre latérale",
       "hide": "Masquer cette section",

@@ -18,6 +18,8 @@ import {
   type SourceControlCommitScopeFiles
 } from './change-scope'
 
+const UNCOMMITTED_SCOPE: SourceControlChangeScope = { kind: 'uncommitted' }
+
 function createDefaultCollapsedSections(): Set<string> {
   return new Set()
 }
@@ -84,8 +86,10 @@ export function useSourceControlPanelViewState({
   )
   const [baseRefDialogOpen, setBaseRefDialogOpen] = useState(false)
   const [filterQuery, setFilterQuery] = useState('')
+  const defaultScope =
+    settings?.sourceControlDefaultUncommitted === true ? UNCOMMITTED_SCOPE : ALL_CHANGES_SCOPE
   const [changeScope, setChangeScopeState] = useState<SourceControlChangeScope>(() =>
-    readRememberedChangeScope(activeWorktreeId, owner)
+    readRememberedChangeScope(activeWorktreeId, owner, defaultScope)
   )
   const [commitScopeFiles, setCommitScopeFiles] = useState<SourceControlCommitScopeFiles | null>(
     null
@@ -93,11 +97,20 @@ export function useSourceControlPanelViewState({
   const [changeScopeMenuOpen, setChangeScopeMenuOpen] = useState(false)
   const setChangeScope = useCallback(
     (scope: SourceControlChangeScope) => {
-      rememberChangeScope(activeWorktreeId, scope, owner)
+      rememberChangeScope(activeWorktreeId, scope, owner, defaultScope)
       setChangeScopeState(scope)
     },
-    [activeWorktreeId, owner]
+    [activeWorktreeId, owner, defaultScope]
   )
+
+  // A live preference change leaves a picked commit and the current file filter intact.
+  const [previousDefault, setPreviousDefault] = useState(defaultScope)
+  if (previousDefault !== defaultScope) {
+    setPreviousDefault(defaultScope)
+    if (changeScope.kind !== 'commit') {
+      setChangeScope(defaultScope)
+    }
+  }
 
   const handleToggleSourceControlViewMode = useCallback(() => {
     const current = useAppStore.getState().settings
@@ -122,8 +135,7 @@ export function useSourceControlPanelViewState({
     setBaseRefDialogOpen(false)
     // Preserve repo-scoped defaultBaseRef and per-worktree in-flight commits so switches cannot clobber defaults or enable duplicate commits.
     setFilterQuery('')
-    rememberChangeScope(activeWorktreeId, ALL_CHANGES_SCOPE, owner)
-    setChangeScopeState(ALL_CHANGES_SCOPE)
+    setChangeScope(defaultScope)
     setCommitScopeFiles(null)
     setChangeScopeMenuOpen(false)
     // Why: don't reset commit-in-flight state — it's per-worktree; resetting would re-enable Commit for an incoming worktree mid-commit.
