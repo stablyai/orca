@@ -6,6 +6,7 @@ import {
   RelayPhoneHelloSchema,
   type RelayPhoneHello
 } from '../mobile-relay-phone-protocol'
+import type { PacedLane } from '../../e2ee/paired-e2ee-paced-frame'
 import { relayHostCloseReasonFrom, type RelayHostCloseReason } from '../relay-host-close-reason'
 import {
   PairedE2EEV2PhysicalChannel,
@@ -48,7 +49,7 @@ export type RelayE2eeLinkOptions = {
   desktopPublicKeyB64: string
   onReadyAccepted?: () => void
   onAuthenticated: () => void
-  onPart?: () => void
+  onPart?: (lane: PacedLane) => void
   onText: (plaintext: string) => void
   onBinary: (plaintext: Uint8Array) => void
   onHello?: (hello: Extract<RelayPhoneHello, { ok: true }>) => void

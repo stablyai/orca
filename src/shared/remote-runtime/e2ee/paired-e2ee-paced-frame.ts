@@ -15,6 +15,8 @@ const PART_KIND = 0x76
 const RECEIPT_KIND = 0x77
 const PART_HEADER_BYTES = 6
 const RECEIPT_BYTES = 5
+// A full frame in the host's smallest parts is half this. Each part held costs hundreds of bytes however small.
+const MAX_PARTS_PER_FRAME = 8_192
 const FLAG_FINAL = 1
 const FLAG_TEXT = 2
 const FLAG_BULK = 4
@@ -59,6 +61,7 @@ export function readPacedReceipt(frame: Uint8Array): number | null {
 
 type PacedPart = {
   receipt: number
+  lane: PacedLane
   /** The whole frame, once its final part is here. */
   complete: { kind: PayloadKind; bytes: Uint8Array } | null
 }
@@ -82,6 +85,9 @@ export class PacedFrameAssembler {
     }
     pending.parts.push(bytes)
     pending.byteLength += bytes.byteLength
+    if (pending.parts.length > MAX_PARTS_PER_FRAME) {
+      throw new Error('Paced frame has too many parts')
+    }
     if (pending.byteLength > REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_FRAME_BYTES) {
       throw new Error('Paced frame exceeds the host frame limit')
     }
@@ -91,11 +97,12 @@ export class PacedFrameAssembler {
     )
     if (!(flags & FLAG_FINAL)) {
       this.open.set(lane, pending)
-      return { receipt, complete: null }
+      return { receipt, lane, complete: null }
     }
     this.open.delete(lane)
     return {
       receipt,
+      lane,
       complete: { kind: flags & FLAG_TEXT ? 'text' : 'binary', bytes: joinParts(pending) }
     }
   }

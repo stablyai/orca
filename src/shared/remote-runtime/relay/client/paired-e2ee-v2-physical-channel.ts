@@ -9,7 +9,11 @@ import {
   type PairedE2EEClientHandshake,
   type PairedE2EEDeviceKeyCredential
 } from '../../e2ee/paired-e2ee-client-handshake'
-import { encodePacedReceipt, PacedFrameAssembler } from '../../e2ee/paired-e2ee-paced-frame'
+import {
+  encodePacedReceipt,
+  PacedFrameAssembler,
+  type PacedLane
+} from '../../e2ee/paired-e2ee-paced-frame'
 import type { InflatedFrame } from '../../e2ee/paired-e2ee-compressed-frame'
 import type { RelayClientSocket } from './relay-client-platform'
 import { toError } from '../../../errors/to-error'
@@ -68,7 +72,7 @@ export class PairedE2EEV2PhysicalChannel {
       onReadyAccepted?: () => void
       onAuthenticated: () => void
       /** Part of a larger frame arrived: the link is alive though nothing is readable yet. */
-      onPart?: () => void
+      onPart?: (lane: PacedLane) => void
       onText: (plaintext: string) => void
       onBinary: (plaintext: Uint8Array) => void
       onError: (error: Error) => void
@@ -215,7 +219,7 @@ export class PairedE2EEV2PhysicalChannel {
         { priority: 'high' }
       )
       if (!part.complete) {
-        this.args.onPart?.()
+        this.args.onPart?.(part.lane)
         return
       }
       if (part.complete.kind === 'text') {

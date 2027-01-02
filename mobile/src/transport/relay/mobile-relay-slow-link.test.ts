@@ -339,6 +339,17 @@ it('answers probes and ordinary replies within 2 s while a download fills a 5 KB
   expect(Math.max(...(await Promise.all(waits)))).toBeLessThan(2_000)
 })
 
+it('reports bundle parts apart from other replies, which can come from a host that sends no bundle', async () => {
+  const link = await connect({ bytesPerSecond: 20_000, roundTripMs: 200 })
+  const listed = link.session.sendRequest('worktree.ps', { bytes: 90_000 }, NO_TIMEOUT)
+  await vi.advanceTimersByTimeAsync(20_000)
+  await listed
+  expect(link.session.getLastBulkPartAt?.()).toBeNull()
+  readWindows(link, 4).catch(() => {})
+  await vi.advanceTimersByTimeAsync(4_000)
+  expect(link.session.getLastBulkPartAt?.()).toBeGreaterThan(Date.now() - 2_000)
+})
+
 it('streams a bundle over a 20 KB/s link without holding up replies or screen frames', async () => {
   const link = await connect({ bytesPerSecond: 20_000, roundTripMs: 500 })
   const received = await streamPack(link, 10)

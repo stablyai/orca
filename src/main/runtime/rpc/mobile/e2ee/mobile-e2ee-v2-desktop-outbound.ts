@@ -116,6 +116,8 @@ export function createDesktopMobileE2EEV2OutboundQueue(args: {
   socketMemory: MobileE2EEOutboundSocketMemory
   /** Null while the phone can't read parts or answer with receipts. */
   deliveryWindow: () => MobileE2EEDeliveryWindow | null
+  /** False once pacing was turned off: frames go whole, and a started one ends with its rest. */
+  splitsFrames: () => boolean
 }): WsOutboundBackpressureQueue<DesktopMobileE2EEV2OutboundItem> {
   const lane = laneSocketOf(args.ws)
   return createWsOutboundBackpressureQueue<QueuedItem>({
@@ -147,9 +149,10 @@ export function createDesktopMobileE2EEV2OutboundQueue(args: {
       const window = args.deliveryWindow()
       return (
         window && {
-          opensInMs: () => window.opensInMs(),
+          opensInMs: () => (args.splitsFrames() ? window.opensInMs() : 0),
           partBytes: () => window.partBytes(),
-          takePart: (item, lane) => takePacedPart(item, lane, window)
+          takePart: (item, lane) =>
+            args.splitsFrames() ? takePacedPart(item, lane, window) : { part: item, rest: null }
         }
       )
     },

@@ -7,7 +7,7 @@ const SLOW_WINDOW_LIMIT_MS = 90_000
 
 /** When to look again for a window due since `quietSince`, or null once the fetch counts as stalled. */
 export function nextStallCheck(
-  client: RpcClient,
+  client: Pick<RpcClient, 'getLastBulkPartAt'>,
   quietSince: number,
   lastWindowAt: number
 ): { delayMs: number; quietSince: number } | null {
@@ -20,8 +20,8 @@ export function nextStallCheck(
   if (remainingMs(lastWindowAt) > 0) {
     return { delayMs: remainingMs(lastWindowAt), quietSince: now }
   }
-  // Bytes heard meanwhile show the link still moves, but not that this host will ever answer.
-  const heardMs = remainingMs(client.getLastInboundAt?.() ?? 0)
+  // Only bundle parts count: health checks and other replies arrive from a host that never sends the bundle.
+  const heardMs = remainingMs(client.getLastBulkPartAt?.() ?? 0)
   const allowedMs = SLOW_WINDOW_LIMIT_MS - (now - quietSince)
   return heardMs > 0 && allowedMs > 0 ? { delayMs: Math.min(heardMs, allowedMs), quietSince } : null
 }

@@ -61,6 +61,7 @@ export function connectMobileRelayRpcSession(args: {
   const inboundListeners = new Set<() => void>()
   let state: ConnectionState = 'connecting'
   let lastConnectedAt: number | null = null
+  let lastBulkPartAt: number | null = null
   let attachDeadlineAt: number | null = null
   let resumeExpiresAt: number | null = null
   let failure: Error | null = null
@@ -122,7 +123,10 @@ export function connectMobileRelayRpcSession(args: {
         publishState('connected')
       })
     },
-    onPart: noteInbound,
+    onPart: (lane) => {
+      noteInbound()
+      lastBulkPartAt = lane === 'bulk' ? Date.now() : lastBulkPartAt
+    },
     onText: (plaintext) => {
       noteInbound()
       handleText(plaintext)
@@ -178,6 +182,7 @@ export function connectMobileRelayRpcSession(args: {
     getReconnectAttempt: () => 0,
     getLastConnectedAt: () => lastConnectedAt,
     getLastInboundAt: () => livenessWatchdog.getLastInboundAt() || null,
+    getLastBulkPartAt: () => lastBulkPartAt,
     getTranscriptHashB64: () => link.getTranscriptHashB64(),
     isDeviceKeyAuthenticated: () => link.isDeviceKeyAuthenticated(),
     getAuthenticatedDeviceKeyId: () =>

@@ -82,6 +82,7 @@ export class MobileE2EEDesktopOutboundOwner {
   private v2Queue: WsOutboundBackpressureQueue<DesktopMobileE2EEV2OutboundItem> | null = null
   private deliveryWindow: MobileE2EEDeliveryWindow | null = null
   private paced: boolean | null = null
+  private splitting = true
   // Bytes each phone request's replies queued since the backlog was last empty; names an overflow's cause.
   private readonly backlogBytes = new Map<string, number>()
 
@@ -144,7 +145,8 @@ export class MobileE2EEDesktopOutboundOwner {
     this.v2Queue?.flush()
   }
 
-  // Relay only: a direct link has no hop hiding its backlog. Decided once, so a started frame can finish.
+  // Relay only: a direct link has no hop hiding its backlog. Once on, the window and lanes stay for the
+  // connection, so a flag turned off can't reorder a download.
   private pacedWindow(): MobileE2EEDeliveryWindow | null {
     if (
       this.paced === null &&
@@ -155,6 +157,12 @@ export class MobileE2EEDesktopOutboundOwner {
       this.deliveryWindow = this.paced ? new MobileE2EEDeliveryWindow() : null
     }
     return this.deliveryWindow
+  }
+
+  /** False for good once the flag goes off, so a live session stops splitting too. */
+  private splitsFrames(): boolean {
+    this.splitting &&= pacedFramesEnabled() !== false
+    return this.splitting
   }
 
   enqueueV2(
@@ -178,6 +186,7 @@ export class MobileE2EEDesktopOutboundOwner {
       memoryBudget: this.memoryBudget,
       socketMemory: this.socketMemory,
       deliveryWindow: () => this.pacedWindow(),
+      splitsFrames: () => this.splitsFrames(),
       onOverflow: (evidence) => this.overflow(evidence.cap)
     })
     // Other binary frames (terminal output, screencast, channels) stay on the normal lane.
