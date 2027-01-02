@@ -4,7 +4,7 @@ on:
   push:
     branches: [nwparker/scratch-bun-linux-pages]
     paths: [lab/app.json]
-permissions: { contents: read }
+permissions: { contents: read, actions: read }
 env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1', GH_TOKEN: '${{ github.token }}' }
 jobs:
   plan:
@@ -21,7 +21,7 @@ jobs:
     name: ${{ matrix.job.what }} ${{ matrix.job.kind }} ${{ matrix.job.arch }} ${{ matrix.job.round }}
     runs-on: ${{ matrix.job.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 300
-    env: { ARCH: '${{ matrix.job.arch }}', KIND: '${{ matrix.job.kind }}', WHAT: '${{ matrix.job.what }}', ORDER: '${{ matrix.job.order }}', TRIAL: '${{ fromJSON(needs.plan.outputs.j).trial }}', V: '${{ fromJSON(needs.plan.outputs.j).version }}', OLDV: '${{ fromJSON(needs.plan.outputs.j).old }}' }
+    env: { ARCH: '${{ matrix.job.arch }}', KIND: '${{ matrix.job.kind }}', WHAT: '${{ matrix.job.what }}', ORDER: '${{ matrix.job.order }}', TRIAL: '${{ fromJSON(needs.plan.outputs.j).trial }}', V: '${{ fromJSON(needs.plan.outputs.j).version }}', BUILD: '${{ fromJSON(needs.plan.outputs.j).build }}', OLDV: '${{ fromJSON(needs.plan.outputs.j).old }}' }
     steps:
       - uses: actions/checkout@v6
         with: { sparse-checkout: lab, persist-credentials: false }
@@ -29,9 +29,11 @@ jobs:
         run: |
           set -euo pipefail
           D=$([ $ARCH = arm64 ] && echo arm64 || echo amd64); I=$([ $ARCH = arm64 ] && echo orca-linux-arm64.AppImage || echo orca-linux.AppImage); mkdir -p ~/out ~/pkg/old ~/keep
-          gh release download v$V -R stablyai/orca-hourly -p "orca-ide_${V}_$D.deb" -D ~/pkg
+          # The hourly's own build output when BUILD is set: the same files, before its release is public.
+          if [ -n "$BUILD" ]; then gh run download $BUILD -R stablyai/orca -n dev-channel-linux-$ARCH-v$V -D ~/art; find ~/art -name "orca-ide_${V}_$D.deb" -exec mv {} ~/pkg/ \; ; find ~/art -name $I -exec mv {} ~/pkg/ \; ; rm -rf ~/art
+          else gh release download v$V -R stablyai/orca-hourly -p "orca-ide_${V}_$D.deb" -p $I -D ~/pkg; fi; ls -l ~/pkg
           sudo apt-get update -qq; sudo apt-get install -y -qq xvfb openbox fuse3 ~/pkg/orca-ide_${V}_$D.deb > ~/out/apt.log 2>&1
-          if [ $KIND = appimage ]; then sudo apt-get remove -y -qq orca-ide >> ~/out/apt.log 2>&1; gh release download v$V -R stablyai/orca-hourly -p $I -D ~/pkg; cp ~/pkg/$I ~/keep/Orca.AppImage; chmod +x ~/pkg/$I ~/keep/Orca.AppImage; fi
+          if [ $KIND = appimage ]; then sudo apt-get remove -y -qq orca-ide >> ~/out/apt.log 2>&1; cp ~/pkg/$I ~/keep/Orca.AppImage; chmod +x ~/pkg/$I ~/keep/Orca.AppImage; fi
           if [ $WHAT = user ]; then gh release download v$OLDV -R stablyai/orca -p $I -D ~/pkg/old; chmod +x ~/pkg/old/$I; echo "OLD=$HOME/pkg/old/$I" >> $GITHUB_ENV; echo "NEW=$HOME/pkg/$I" >> $GITHUB_ENV; fi
           [ $KIND = appimage ] && echo "APPFILE=$HOME/keep/Orca.AppImage" >> $GITHUB_ENV
           { sha256sum $(find ~/pkg -type f); lscpu; free -m; uname -r; df -h /; } | tee ~/out/host.txt
