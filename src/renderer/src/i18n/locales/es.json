@@ -30241,7 +30241,6 @@
         "uncommittedPlusShort": "{{count}}+ sin confirmar"
       },
       "unsavedSuffix": "(sin guardar)",
-      "onHost": "En {{host}}",
       "forceDeletingEllipsis": "Forzando la eliminación…",
       "deletingEllipsis": "Eliminando…",
       "forceDelete": "Forzar eliminación",

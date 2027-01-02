@@ -167,7 +167,7 @@ export function BotBatchDeleteText({
         )}
         {soFar ? <p>{deletedSoFarText(t, soFar)}</p> : null}
         {byHost.size > 1 ? (
-          <div className="grid grid-cols-[auto_1fr] gap-x-1.5">
+          <div className="grid grid-cols-[fit-content(50%)_1fr] gap-x-1.5">
             {[...byHost].map(([hostId, bots]) => (
               <BotDeleteComputerRow key={hostId} hostId={hostId} names={namesOf(bots)} />
             ))}

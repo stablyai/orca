@@ -1,7 +1,8 @@
-import type { ComponentProps } from 'react'
-import { Laptop, Server } from 'lucide-react'
+import type { ComponentProps, ComponentType } from 'react'
+import { Server } from 'lucide-react'
 import type { Translate } from '@/i18n/use-translate'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import { Badge } from '../../ui/badge'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '../../ui/hover-card'
 
@@ -10,20 +11,24 @@ export function settingsHostSentenceName(hostName: string | null, t: Translate):
   return hostName?.trim() || t('components.settings.hostScope.aRemoteServer', 'a remote server')
 }
 
-/** A computer's icon and name in a pill. `here`: it is this computer. */
+/** A computer's icon and name in a pill. `whole`: a long name wraps instead of being cut. */
 export function HostNameBadge({
   name,
-  here = false,
+  icon: Icon = Server,
+  whole = false,
   ...props
-}: { name: string; here?: boolean } & Omit<
+}: { name: string; icon?: ComponentType<{ className?: string }>; whole?: boolean } & Omit<
   ComponentProps<typeof Badge>,
   'variant' | 'className' | 'children'
 >): React.JSX.Element {
-  const Icon = here ? Laptop : Server
   return (
-    <Badge {...props} variant="hostContext" className="min-w-0 max-w-48 shrink">
-      <Icon className="shrink-0" />
-      <span className="truncate">{name}</span>
+    <Badge
+      {...props}
+      variant="hostContext"
+      className={cn('min-w-0 shrink', whole ? 'max-w-full items-start' : 'max-w-48')}
+    >
+      <Icon className={cn('shrink-0', whole && 'mt-px')} />
+      <span className={whole ? 'whitespace-normal wrap-anywhere' : 'truncate'}>{name}</span>
     </Badge>
   )
 }

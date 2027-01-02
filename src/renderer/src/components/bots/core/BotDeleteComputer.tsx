@@ -1,5 +1,6 @@
 // Which computer a Delete question is about.
 import type React from 'react'
+import { Laptop } from 'lucide-react'
 import { HostNameBadge } from '@/components/settings/host-scope/SettingsHostBadge'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -23,7 +24,7 @@ export function botDeleteComputerLine(
     hostId && others.length === 0 ? selectBotComputerLabel(useAppStore.getState(), hostId) : null
   return name ? (
     <span className={cn('flex pt-1', className)}>
-      <HostNameBadge name={name} title={name} />
+      <HostNameBadge name={name} whole />
     </span>
   ) : undefined
 }
@@ -44,8 +45,8 @@ export function BotDeleteComputerRow({
   const name = elsewhere ?? own
   return (
     <>
-      <span className="flex h-[1lh] min-w-0 items-center">
-        <HostNameBadge name={name} here={elsewhere === null} title={name} />
+      <span className="flex min-w-0 items-start py-[calc((1lh-1rem)/2)]">
+        <HostNameBadge name={name} icon={elsewhere ? undefined : Laptop} whole />
       </span>
       <span className="min-w-0">{names}</span>
     </>

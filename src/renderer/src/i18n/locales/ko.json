@@ -29558,7 +29558,6 @@
         "uncommittedPlusShort": "미커밋 {{count}}+"
       },
       "unsavedSuffix": "(저장 안 됨)",
-      "onHost": "{{host}}에 있음",
       "forceDeletingEllipsis": "강제 삭제 중…",
       "deletingEllipsis": "삭제 중…",
       "forceDelete": "강제 삭제",

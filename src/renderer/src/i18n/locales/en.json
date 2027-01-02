@@ -29686,7 +29686,6 @@
         "uncommittedPlusShort": "{{count}}+ uncommitted"
       },
       "unsavedSuffix": "(unsaved)",
-      "onHost": "On {{host}}",
       "forceDeletingEllipsis": "Force deleting…",
       "deletingEllipsis": "Deleting…",
       "forceDelete": "Force delete",

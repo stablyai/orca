@@ -3207,7 +3207,6 @@
     "worktree.delete.notCheckedShort",
     "worktree.delete.notDeletedChildrenChanged",
     "worktree.delete.notDeletedChildrenUpdateFailed",
-    "worktree.delete.onHost",
     "worktree.delete.reason.submodulesNoForce",
     "worktree.delete.reason.uncheckedNoForce",
     "worktree.delete.showDetails",

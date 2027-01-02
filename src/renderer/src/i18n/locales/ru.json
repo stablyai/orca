@@ -30731,7 +30731,6 @@
         "uncommittedPlusShort": "Без коммита: {{count}}+"
       },
       "unsavedSuffix": "(не сохранено)",
-      "onHost": "На {{host}}",
       "forceDeletingEllipsis": "Принудительное удаление…",
       "deletingEllipsis": "Удаление…",
       "forceDelete": "Удалить принудительно",
