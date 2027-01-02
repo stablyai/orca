@@ -8,6 +8,7 @@ import { assertUploadFilesExist } from '../../../browser/cdp/input/browser-uploa
 import {
   agentBrowserEvalCommand,
   ExternalChromiumBrowserSession,
+  type AgentBrowserTab,
   type ExternalChromiumLaunch
 } from './external-chromium-browser-session'
 import { normalizeBrowserNavigationUrl } from '#shared/browser/navigation/browser-url'
@@ -173,11 +174,7 @@ export class ExternalChromiumBrowserProcess {
     }
 
     const page = await this.tabs.resolveTargetPage(host, params)
-    const { switched, tab: selectedTab } = await this.tabs.selectPage(page.agentPageId)
-    if (switched) {
-      this.childFrameScopedPages.clear()
-    }
-    const { url: beforeUrl, targetId } = selectedTab ?? {}
+    const { url: beforeUrl, targetId } = (await this.selectPage(page)) ?? {}
     if (typeof params.expectUrl !== 'string') {
       return this.runOnPage(this.session, page, method, params, {
         beforeUrl,
@@ -190,6 +187,14 @@ export class ExternalChromiumBrowserProcess {
     return guard.withReceipt(
       await this.runOnPage(rechecking, page, method, params, { verifyExpectedUrl, beforeUrl })
     )
+  }
+
+  private async selectPage(page: PageRecord): Promise<AgentBrowserTab | undefined> {
+    const { switched, tab } = await this.tabs.selectPage(page.agentPageId)
+    if (switched) {
+      this.childFrameScopedPages.clear()
+    }
+    return tab
   }
 
   private expectedUrlVerifier(
@@ -258,7 +263,11 @@ export class ExternalChromiumBrowserProcess {
       const options = externalChromiumWaitOptions(params)
       const waits = splitAgentBrowserWait(options)
       const deadline = performance.now() + (options.timeout ?? BROWSER_WAIT_DEFAULT_TIMEOUT_MS)
-      for (const wait of waits) {
+      for (const [index, wait] of waits.entries()) {
+        if (index > 0) {
+          // A popup opened during the previous wait becomes agent-browser's active tab.
+          await this.selectPage(page)
+        }
         const timeout = Math.max(1, Math.ceil(deadline - performance.now()))
         const { args, processTimeoutMs } = agentBrowserWaitArguments(
           waits.length > 1 ? { ...wait, timeout } : wait

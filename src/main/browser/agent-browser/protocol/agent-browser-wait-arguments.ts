@@ -11,6 +11,7 @@ import { AGENT_BROWSER_EXEC_TIMEOUT_MS } from '../helper-process/agent-browser-e
 const WAIT_PROCESS_TIMEOUT_GRACE_MS = 5_000
 
 const LOAD_STATES = ['load', 'domcontentloaded', 'networkidle']
+const ELEMENT_STATES = ['visible', 'hidden', 'attached', 'detached']
 
 // agent-browser takes any function or promise as truthy, so call a function written in the
 // condition and wait for a promise to settle. A plain promise without a value, such as a delay,
@@ -43,18 +44,39 @@ export type AgentBrowserWaitOptions = {
   state?: string
 }
 
-/** agent-browser checks one condition per wait and ignores the rest, so each needs its own wait. */
+/**
+ * agent-browser checks one condition per wait and ignores the rest, so each needs its own wait.
+ * Refuses bad values here, before the first wait runs.
+ */
 export function splitAgentBrowserWait(options: AgentBrowserWaitOptions): AgentBrowserWaitOptions[] {
   const { url, load, selector, state, text, fn } = options
   const conditions: AgentBrowserWaitOptions[] = [{ url }, { load }, { selector }, { text }, { fn }]
   const waits = conditions.filter((condition) => !isBrowserWaitPause(condition))
-  if (waits.length < 2) {
+  if (waits.length === 0) {
     return [options]
+  }
+  assertAgentBrowserOperands('Wait conditions', [selector, text, url, load, fn, state])
+  // agent-browser waits for `load` when it does not know the state.
+  if (load && !LOAD_STATES.includes(load.toLowerCase())) {
+    throw new BrowserError(
+      'invalid_argument',
+      `Unknown load state "${load}". Use ${LOAD_STATES.join(', ')}.`
+    )
+  }
+  if (waits.length === 1) {
+    return [options]
+  }
+  if (state && !ELEMENT_STATES.includes(state)) {
+    throw new BrowserError(
+      'invalid_argument',
+      `Unknown element state "${state}". Use ${ELEMENT_STATES.join(', ')}.`
+    )
   }
   // Without a selector, agent-browser itself refuses the state.
   return waits.map((wait) => (wait.selector || !selector ? { ...wait, state } : wait))
 }
 
+/** Takes a wait from `splitAgentBrowserWait`, which checks its values. */
 export function agentBrowserWaitArguments(options: AgentBrowserWaitOptions): {
   args: string[]
   conditionTimeoutMs?: number
@@ -73,16 +95,6 @@ export function agentBrowserWaitArguments(options: AgentBrowserWaitOptions): {
       )
     }
   }
-  const { selector, text, url, fn, state } = options
-  const load = options.load?.toLowerCase()
-  assertAgentBrowserOperands('Wait conditions', [selector, text, url, load, fn, state])
-  // agent-browser waits for `load` when it does not know the state.
-  if (load && !LOAD_STATES.includes(load)) {
-    throw new BrowserError(
-      'invalid_argument',
-      `Unknown load state "${options.load}". Use ${LOAD_STATES.join(', ')}.`
-    )
-  }
   const args = ['wait']
   if (options.selector) {
     args.push(options.selector)
@@ -90,7 +102,7 @@ export function agentBrowserWaitArguments(options: AgentBrowserWaitOptions): {
   for (const [value, flag] of [
     [options.text, '--text'],
     [options.url, '--url'],
-    [load, '--load'],
+    [options.load?.toLowerCase(), '--load'],
     [options.fn && waitCondition(options.fn), '--fn'],
     [options.state === 'visible' ? undefined : options.state, '--state']
   ] as const) {

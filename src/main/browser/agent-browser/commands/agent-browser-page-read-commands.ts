@@ -188,10 +188,9 @@ export class AgentBrowserPageReadCommands {
   ): Promise<BrowserWaitResult> {
     const waits = splitAgentBrowserWait(options ?? {})
     const duration = options?.timeout ?? BROWSER_WAIT_DEFAULT_TIMEOUT_MS
-    const deadline =
-      waits.length > 1 || (options?.selector && duration > BROWSER_WAIT_DEFAULT_TIMEOUT_MS)
-        ? performance.now() + duration
-        : undefined
+    const isLongSelectorWait =
+      Boolean(options?.selector) && duration > BROWSER_WAIT_DEFAULT_TIMEOUT_MS
+    let deadline = isLongSelectorWait ? performance.now() + duration : undefined
     const timeoutError = new BrowserError(
       'browser_timeout',
       `Timed out waiting for browser condition after ${duration}ms.`
@@ -203,48 +202,60 @@ export class AgentBrowserPageReadCommands {
         pageId,
         async (sessionName, target) => {
           pageId = target.browserPageId
-          const remaining =
-            deadline === undefined ? undefined : Math.ceil(deadline - performance.now())
-          if (remaining !== undefined && remaining <= 0) {
-            throw timeoutError
+          if (waits.length > 1) {
+            deadline ??= performance.now() + duration
           }
-          const { args, conditionTimeoutMs, processTimeoutMs } = agentBrowserWaitArguments(
-            remaining === undefined
-              ? waits[0]
-              : {
-                  ...waits[0],
-                  timeout: waits[0].selector
-                    ? Math.min(remaining, LONG_SELECTOR_WAIT_SLICE_MS)
-                    : remaining
-                }
-          )
-          try {
-            return await this.executor.execAgentBrowser<BrowserWaitResult>(sessionName, args, {
-              timeoutMs: processTimeoutMs,
-              timeoutError: conditionTimeoutMs === undefined ? undefined : timeoutError
-            })
-          } catch (error) {
-            if (
-              remaining === undefined ||
-              !(error instanceof BrowserError) ||
-              error.code !== 'browser_error' ||
-              error.message !== `Wait timed out after ${conditionTimeoutMs}ms`
-            ) {
-              throw error
-            }
-            if (remaining <= LONG_SELECTOR_WAIT_SLICE_MS) {
+          for (;;) {
+            const [wait] = waits
+            const remaining =
+              deadline === undefined ? undefined : Math.ceil(deadline - performance.now())
+            if (remaining !== undefined && remaining <= 0) {
               throw timeoutError
             }
-            return null
+            const { args, conditionTimeoutMs, processTimeoutMs } = agentBrowserWaitArguments(
+              remaining === undefined
+                ? wait
+                : {
+                    ...wait,
+                    timeout:
+                      isLongSelectorWait && wait.selector
+                        ? Math.min(remaining, LONG_SELECTOR_WAIT_SLICE_MS)
+                        : remaining
+                  }
+            )
+            try {
+              const result = await this.executor.execAgentBrowser<BrowserWaitResult>(
+                sessionName,
+                args,
+                {
+                  timeoutMs: processTimeoutMs,
+                  timeoutError: conditionTimeoutMs === undefined ? undefined : timeoutError
+                }
+              )
+              waits.shift()
+              if (waits.length === 0) {
+                return result
+              }
+            } catch (error) {
+              if (
+                remaining === undefined ||
+                !(error instanceof BrowserError) ||
+                error.code !== 'browser_error' ||
+                error.message !== `Wait timed out after ${conditionTimeoutMs}ms`
+              ) {
+                throw error
+              }
+              if (conditionTimeoutMs === remaining) {
+                throw timeoutError
+              }
+              return null
+            }
           }
         },
         { elements: [options?.selector] }
       )
       if (result !== null) {
-        waits.shift()
-        if (waits.length === 0) {
-          return result
-        }
+        return result
       }
     }
   }
