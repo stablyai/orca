@@ -19,7 +19,11 @@ import type { WorkspaceCleanupCandidate } from '#shared/workspace-cleanup/worksp
 import { getWorkspaceCleanupCandidateIdentity } from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
 import { getWorkspaceCleanupCandidateAccessibleName } from '../candidate-list/workspace-cleanup-host-label'
 import { findWorkspaceCleanupFocusFallback } from '../dialog/workspace-cleanup-confirm-opener-focus'
-import { isWorkspaceCleanupRemovalBusy } from './workspace-cleanup-removal-candidates'
+import { useLostCloudVms } from '../../sidebar/workspace-actions/deletion/use-lost-cloud-vms'
+import {
+  isWorkspaceCleanupRemovalBusy,
+  toCloudVmDeleteTarget
+} from './workspace-cleanup-removal-candidates'
 
 export function WorkspaceCleanupRetryButton({
   candidate,
@@ -34,6 +38,9 @@ export function WorkspaceCleanupRetryButton({
   const submitted = React.useRef(false)
   const parentScope = React.useContext(OverlayFocusScope)
   const title = t('components.workspace.cleanup.browse.deleteAnyway', 'Delete anyway')
+  const name = getWorkspaceCleanupCandidateAccessibleName(candidate, t)
+  const targets = React.useMemo(() => [toCloudVmDeleteTarget(candidate)], [candidate])
+  const losesCloudVm = useLostCloudVms(targets, open).size > 0
   const busy = useAppStoreKey('deleteStateByWorktreeId', (deleteStateByWorktreeId) =>
     isWorkspaceCleanupRemovalBusy(candidate, deleteStateByWorktreeId)
   )
@@ -90,11 +97,17 @@ export function WorkspaceCleanupRetryButton({
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
-            {t(
-              'components.workspace.cleanup.confirm.retryDescription',
-              'This permanently deletes {{name}} and its local files.',
-              { name: getWorkspaceCleanupCandidateAccessibleName(candidate, t) }
-            )}
+            {losesCloudVm
+              ? t(
+                  'components.workspace.cleanup.confirm.retryCloudVmDescription',
+                  'This permanently deletes {{name}}, its local files and its cloud VM. Anything you haven’t pushed will be lost.',
+                  { name }
+                )
+              : t(
+                  'components.workspace.cleanup.confirm.retryDescription',
+                  'This permanently deletes {{name}} and its local files.',
+                  { name }
+                )}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>

@@ -6,6 +6,7 @@ import {
   updateEphemeralVmRuntimeStatus
 } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
 import {
+  destroysVm,
   findEphemeralVmWorkspaceOwner,
   isProvisionedRootRuntime
 } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-workspace-owner'
@@ -68,14 +69,6 @@ export function ownsRecipeWorkspaceRemoval(
   return params.destroyHost === true && findRecipeRemovalOwner(userDataPath, params) !== undefined
 }
 
-function recipeDestroys(runtime: EphemeralVmRuntimeRecord): boolean {
-  if (runtime.cleanupDisabled === true || runtime.recipe?.destroyDisabled === true) {
-    return false
-  }
-  // Older records carry no recipe snapshot; the destroy then reads orca.yaml, so assume it has one.
-  return runtime.recipe ? Boolean(runtime.recipe.destroy) : true
-}
-
 /** Pure projection of recipe environments for one host from cached runtime records. */
 export function describeRecipeWorkspaceEnvironmentsFromRuntimes(
   runtimes: readonly EphemeralVmRuntimeRecord[],
@@ -98,7 +91,7 @@ export function describeRecipeWorkspaceEnvironmentsFromRuntimes(
     }
     described.set(workspaceId, {
       name: runtime.workspaceName ?? runtime.recipe?.name ?? runtime.recipeId,
-      destroys: recipeDestroys(runtime)
+      destroys: destroysVm(runtime)
     })
   }
   for (const [workspaceId, description] of described) {

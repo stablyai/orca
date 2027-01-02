@@ -8581,6 +8581,7 @@
           "linkedWorkspaceWarning_many": "También se eliminarán de Orca {{count}} espacios de trabajo de este proyecto.",
           "openTerminalWarning_one": "Se cerrará {{count}} terminal abierto en este proyecto.",
           "openTerminalWarning_other": "Se cerrarán {{count}} terminales abiertos en este proyecto.",
+          "removeDescriptionCloudVm": "Esto elimina {{name}} de Orca y borra su VM en la nube. Se perderá todo lo que no hayas subido con push.",
           "openTerminalWarning_many": "Se cerrarán {{count}} terminales abiertos en este proyecto."
         },
         "SetupScriptCodeBlock": {
@@ -25248,7 +25249,9 @@
           "back": "Atrás",
           "deletePermanently": "Eliminar permanentemente",
           "retryDescription": "Esto eliminará permanentemente {{name}} y sus archivos locales.",
-          "showMore": "Mostrar {{count}} más"
+          "showMore": "Mostrar {{count}} más",
+          "cloudVmSection": "Se perderán la VM en la nube y el trabajo sin subir",
+          "retryCloudVmDescription": "Esto eliminará permanentemente {{name}}, sus archivos locales y su VM en la nube. Se perderá todo lo que no hayas subido con push."
         },
         "review": {
           "scannedJustNow": "Escaneado ahora mismo",
@@ -30285,7 +30288,20 @@
       "taskBatchDescription": "Elimina estos espacios de trabajo de Orca y borra sus worktrees de Git, incluidos los archivos ignorados. Se conservan los repositorios originales y las carpetas vinculadas.",
       "taskDescription": "Borra del disco todos los worktrees de este espacio de trabajo, incluidos los archivos ignorados. Se conservan los repositorios originales y las carpetas vinculadas.",
       "taskChanges": "Haz commit o stash de los cambios en cada repositorio antes de eliminar.",
-      "taskUnavailable": "Orca no pudo comprobar todos los repositorios. Restaura los checkouts que faltan en sus rutas originales e inténtalo de nuevo."
+      "taskUnavailable": "Orca no pudo comprobar todos los repositorios. Restaura los checkouts que faltan en sus rutas originales e inténtalo de nuevo.",
+      "cloudVmsToo_one": "También se elimina una VM en la nube. Se perderá todo lo que no hayas subido desde ella.",
+      "cloudVmsToo_other": "También se eliminan {{count}} VM en la nube. Se perderá todo lo que no hayas subido desde ellas.",
+      "cloudVmsToo_many": "También se eliminan {{count}} VM en la nube. Se perderá todo lo que no hayas subido desde ellas.",
+      "cloudVmBatch_one": "Elimina estos espacios de trabajo y su VM en la nube. Se perderá todo lo que no hayas subido con push.",
+      "cloudVmBatch_other": "Elimina estos espacios de trabajo y sus VM en la nube. Se perderá todo lo que no hayas subido con push.",
+      "cloudVmMixed_one": "Elimina {{count}} worktree y una VM en la nube, con todo lo que no hayas subido desde ella. Las demás ramas no fusionadas se conservan.",
+      "cloudVmMixed_other": "Elimina {{count}} worktrees y una VM en la nube, con todo lo que no hayas subido desde ella. Las demás ramas no fusionadas se conservan.",
+      "cloudVmMixed_many": "Elimina {{count}} worktrees y una VM en la nube, con todo lo que no hayas subido desde ella. Las demás ramas no fusionadas se conservan.",
+      "cloudVmBatch_many": "Elimina estos espacios de trabajo y sus VM en la nube. Se perderá todo lo que no hayas subido con push.",
+      "cloudVmSingle": "Elimina este espacio de trabajo y su VM en la nube. Se perderá todo lo que no hayas subido con push.",
+      "cloudVmChildren_one": "También elimina {{count}} espacio de trabajo secundario y su VM en la nube. Se perderá todo lo que no hayas subido con push.",
+      "cloudVmChildren_other": "También elimina {{count}} espacios de trabajo secundarios y su VM en la nube. Se perderá todo lo que no hayas subido con push.",
+      "cloudVmChildren_many": "También elimina {{count}} espacios de trabajo secundarios y su VM en la nube. Se perderá todo lo que no hayas subido con push."
     },
     "archiveTrust": {
       "changedKept": "El script de archivado no se ejecutó: orca.yaml cambió después de que lo aprobaras. El espacio de trabajo se conservó. Elimínalo de nuevo para revisar el nuevo script.",

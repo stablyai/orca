@@ -3623,11 +3623,11 @@
       "archiveHookOnlyInCheckout": "归档脚本不会运行：它仅存在于此检出目录的 orca.yaml 中，但项目根目录没有 orca.yaml",
       "ignoredUnchecked": "无法完整检查 Git 忽略的文件",
       "removeTitle": "移除工作区",
-      "removeFolderMessage": "要从 Orca 中移除“{{name}}”吗？磁盘上的文件夹会保留"
+      "removeFolderMessage": "要从 Orca 中移除“{{name}}”吗？磁盘上的文件夹会保留",
+      "cloudVmLost": "这也会删除其云虚拟机。所有未推送的内容都将丢失。"
     },
     "hostScreenOverlays": {
       "deleteConfirmMessage": "要删除“{{name}}”（{{branch}}）吗？",
-      "deleteDestroysEnvironment": "这也会销毁 Orca 为其创建的环境“{{environment}}”，包括其中未提交的更改和正在运行的终端",
       "deleteKeepsEnvironment": "Orca 为其创建的环境“{{environment}}”会继续运行：其配方没有销毁步骤",
       "pin": "置顶",
       "removeHost": "移除主机",

@@ -3786,11 +3786,11 @@
       "ignoredUnchecked": "Não foi possível verificar completamente os arquivos ignorados",
       "removeTitle": "Remover Espaço de Trabalho",
       "removeFolderMessage": "Remover \"{{name}}\" do Orca? A pasta no disco será mantida.",
+      "cloudVmLost": "Isto também exclui a VM na nuvem dele. Tudo o que você não enviou com push será perdido.",
       "archiveHookOnlyInCheckout": "O script de arquivamento não será executado: ele está no orca.yaml do checkout, mas a raiz do projeto não tem orca.yaml."
     },
     "hostScreenOverlays": {
       "deleteConfirmMessage": "Excluir \"{{name}}\" ({{branch}})?",
-      "deleteDestroysEnvironment": "Isto também destrói o ambiente \"{{environment}}\" que o Orca criou para ele, com as alterações não commitadas e os terminais em execução nele.",
       "deleteKeepsEnvironment": "O ambiente \"{{environment}}\" que o Orca criou para ele continua em execução: a receita não tem um passo de destruição.",
       "pin": "Fixar",
       "removeHost": "Remover host",

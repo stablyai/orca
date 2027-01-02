@@ -8372,6 +8372,7 @@
           "removeDescriptionVmRecipe": "これにより、{{name}} が Orca から削除されます。その VM レシピによって、環境とそのファイルが完全に削除されるかどうかが決まります。",
           "linkedWorkspaceWarning_other": "このプロジェクトの {{count}} 個のワークスペースも Orca から削除されます。",
           "openTerminalWarning_other": "このプロジェクトで開いている {{count}} 個のターミナルが閉じられます。",
+          "removeDescriptionCloudVm": "これにより、{{name}} が Orca から削除され、そのクラウド VM も削除されます。プッシュしていないものはすべて失われます。",
           "linkedWorkspaceWarning_one": "このプロジェクト内の {{count}} 件のワークスペースも Orca から削除されます。",
           "openTerminalWarning_one": "このプロジェクト内で開いている {{count}} 個のターミナルが閉じられます。"
         },
@@ -24960,6 +24961,8 @@
           "deletePermanently": "完全に削除",
           "retryDescription": "{{name}} とそのローカルファイルは完全に削除されます。",
           "showMore": "さらに {{count}} 件を表示",
+          "cloudVmSection": "クラウド VM と未プッシュの作業は失われます",
+          "retryCloudVmDescription": "{{name}} とそのローカルファイル、クラウド VM は完全に削除されます。プッシュしていないものはすべて失われます。",
           "title_one": "{{count}} 件のワークスペースを削除しますか？"
         },
         "review": {
@@ -29588,7 +29591,16 @@
       "taskBatchDescription": "これらのワークスペースを Orca から削除し、無視されたファイルを含む Git ワークツリーを削除します。元のリポジトリとリンクされたフォルダーは保持されます。",
       "taskDescription": "このワークスペース内のすべてのワークツリーを、無視されたファイルを含めてディスクから削除します。元のリポジトリとリンクされたフォルダーは保持されます。",
       "taskChanges": "削除する前に各リポジトリの変更をコミットまたはスタッシュしてください。",
-      "taskUnavailable": "Orca はすべてのリポジトリを確認できませんでした。不足しているチェックアウトを元のパスに復元してから再試行してください。"
+      "taskUnavailable": "Orca はすべてのリポジトリを確認できませんでした。不足しているチェックアウトを元のパスに復元してから再試行してください。",
+      "cloudVmsToo_one": "クラウド VM も 1 台削除されます。その VM でプッシュしていないものはすべて失われます。",
+      "cloudVmsToo_other": "クラウド VM も {{count}} 台削除されます。それらの VM でプッシュしていないものはすべて失われます。",
+      "cloudVmBatch_one": "これらのワークスペースとそのクラウド VM を削除します。プッシュしていないものはすべて失われます。",
+      "cloudVmBatch_other": "これらのワークスペースとそのクラウド VM を削除します。プッシュしていないものはすべて失われます。",
+      "cloudVmMixed_one": "{{count}} 個のワークツリーとクラウド VM 1 台を、その VM でプッシュしていないものも含めて削除します。その他の未マージのブランチは保持されます。",
+      "cloudVmMixed_other": "{{count}} 個のワークツリーとクラウド VM 1 台を、その VM でプッシュしていないものも含めて削除します。その他の未マージのブランチは保持されます。",
+      "cloudVmSingle": "このワークスペースとそのクラウド VM を削除します。プッシュしていないものはすべて失われます。",
+      "cloudVmChildren_one": "{{count}} 個の子ワークスペースとそのクラウド VM も削除します。プッシュしていないものはすべて失われます。",
+      "cloudVmChildren_other": "{{count}} 個の子ワークスペースとそのクラウド VM も削除します。プッシュしていないものはすべて失われます。"
     },
     "archiveTrust": {
       "changedKept": "アーカイブスクリプトは実行されませんでした。承認後に orca.yaml が変更されました。ワークスペースは保持されています。新しいスクリプトを確認するには、もう一度削除してください。",

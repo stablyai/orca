@@ -9380,6 +9380,7 @@
           "linkedWorkspaceWarning_many": "{{count}} espaces de travail de ce projet seront aussi retirés d'Orca.",
           "openTerminalWarning_one": "{{count}} terminal ouvert dans ce projet sera fermé.",
           "openTerminalWarning_other": "{{count}} terminaux ouverts dans ce projet seront fermés.",
+          "removeDescriptionCloudVm": "Ceci retire {{name}} d’Orca et supprime sa VM cloud. Tout ce que vous n’avez pas poussé sera perdu.",
           "openTerminalWarning_many": "{{count}} terminaux ouverts dans ce projet seront fermés."
         },
         "SetupScriptCodeBlock": {
@@ -26032,7 +26033,9 @@
           "back": "Retour",
           "deletePermanently": "Supprimer définitivement",
           "retryDescription": "Cette action supprime définitivement {{name}} et ses fichiers locaux.",
-          "showMore": "Afficher {{count}} de plus"
+          "showMore": "Afficher {{count}} de plus",
+          "cloudVmSection": "La VM cloud et le travail non poussé seront perdus",
+          "retryCloudVmDescription": "Cette action supprime définitivement {{name}}, ses fichiers locaux et sa VM cloud. Tout ce que vous n’avez pas poussé sera perdu."
         },
         "review": {
           "scannedJustNow": "Analyse à l’instant",
@@ -30285,7 +30288,20 @@
       "taskBatchDescription": "Supprime ces espaces de travail d’Orca et efface leurs worktrees Git, y compris les fichiers ignorés. Les dépôts d’origine et les dossiers liés sont conservés.",
       "taskDescription": "Supprime du disque tous les worktrees de cet espace de travail, y compris les fichiers ignorés. Les dépôts d’origine et les dossiers liés sont conservés.",
       "taskChanges": "Commitez ou remisez les modifications dans chaque dépôt avant de supprimer.",
-      "taskUnavailable": "Orca n’a pas pu vérifier chaque dépôt. Restaurez les checkouts manquants à leur emplacement d’origine et réessayez."
+      "taskUnavailable": "Orca n’a pas pu vérifier chaque dépôt. Restaurez les checkouts manquants à leur emplacement d’origine et réessayez.",
+      "cloudVmsToo_one": "Une VM cloud est aussi supprimée. Tout ce que vous n’y avez pas poussé sera perdu.",
+      "cloudVmsToo_other": "{{count}} VM cloud sont aussi supprimées. Tout ce que vous n’y avez pas poussé sera perdu.",
+      "cloudVmsToo_many": "{{count}} VM cloud sont aussi supprimées. Tout ce que vous n’y avez pas poussé sera perdu.",
+      "cloudVmBatch_one": "Supprime ces espaces de travail et leur VM cloud. Tout ce que vous n’avez pas poussé sera perdu.",
+      "cloudVmBatch_other": "Supprime ces espaces de travail et leurs VM cloud. Tout ce que vous n’avez pas poussé sera perdu.",
+      "cloudVmMixed_one": "Supprime {{count}} worktree et une VM cloud, avec tout ce que vous n’y avez pas poussé. Les autres branches non fusionnées sont conservées.",
+      "cloudVmMixed_other": "Supprime {{count}} worktrees et une VM cloud, avec tout ce que vous n’y avez pas poussé. Les autres branches non fusionnées sont conservées.",
+      "cloudVmMixed_many": "Supprime {{count}} worktrees et une VM cloud, avec tout ce que vous n’y avez pas poussé. Les autres branches non fusionnées sont conservées.",
+      "cloudVmBatch_many": "Supprime ces espaces de travail et leurs VM cloud. Tout ce que vous n’avez pas poussé sera perdu.",
+      "cloudVmSingle": "Supprime cet espace de travail et sa VM cloud. Tout ce que vous n’avez pas poussé sera perdu.",
+      "cloudVmChildren_one": "Supprime aussi {{count}} espace de travail enfant et sa VM cloud. Tout ce que vous n’avez pas poussé sera perdu.",
+      "cloudVmChildren_other": "Supprime aussi {{count}} espaces de travail enfants et leur VM cloud. Tout ce que vous n’avez pas poussé sera perdu.",
+      "cloudVmChildren_many": "Supprime aussi {{count}} espaces de travail enfants et leur VM cloud. Tout ce que vous n’avez pas poussé sera perdu."
     },
     "archiveTrust": {
       "changedKept": "Le script d'archivage n'a pas été exécuté : orca.yaml a changé après votre approbation. L'espace de travail a été conservé. Supprimez-le à nouveau pour examiner le nouveau script.",

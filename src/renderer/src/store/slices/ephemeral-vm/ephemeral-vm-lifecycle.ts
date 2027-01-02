@@ -1,6 +1,7 @@
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
 import type { EphemeralVmRuntimeRecord } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
+import { destroysVm } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-workspace-owner'
 import type { EphemeralVmHostLifecycle } from '#shared/execution-host/execution-host-health'
 import type { EphemeralVmFailure } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
 
@@ -16,6 +17,8 @@ export type EphemeralVmWorkspaceRuntime = Pick<
   failure?: EphemeralVmFailure
   /** False when the recipe snapshot has no suspend step, so Suspend VM would do nothing. */
   canSuspend: boolean
+  /** False when deleting its last workspace leaves the VM running. */
+  destroys: boolean
 }
 
 export type EphemeralVmLifecycleSlice = {
@@ -75,7 +78,8 @@ function projectEphemeralVmWorkspaceRuntimes(
       ...(failure ? { failure } : {}),
       // Records without a snapshot resolve the recipe from the repo at suspend time.
       // Main only suspends a VM whose repo it can resolve (findWorkspaceEphemeralVmRuntime).
-      canSuspend: Boolean(record.repoId) && (!record.recipe || Boolean(record.recipe.suspend))
+      canSuspend: Boolean(record.repoId) && (!record.recipe || Boolean(record.recipe.suspend)),
+      destroys: destroysVm(record)
     }
   }
   return byWorkspaceId
@@ -99,6 +103,7 @@ function sameRuntimes(
       left.sourceRepoId === right.sourceRepoId &&
       left.runtimeEnvironmentId === right.runtimeEnvironmentId &&
       left.canSuspend === right.canSuspend &&
+      left.destroys === right.destroys &&
       left.failure?.error === right.failure?.error &&
       left.failure?.errorCode === right.failure?.errorCode &&
       JSON.stringify(left.failure?.errorParams) === JSON.stringify(right.failure?.errorParams)

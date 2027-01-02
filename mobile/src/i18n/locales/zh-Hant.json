@@ -3623,11 +3623,11 @@
       "archiveHookOnlyInCheckout": "封存指令碼不會執行：它寫在此簽出目錄的 orca.yaml 裡，但專案根目錄沒有 orca.yaml。",
       "ignoredUnchecked": "無法完整檢查 Git 忽略的檔案",
       "removeTitle": "移除工作區",
-      "removeFolderMessage": "要從 Orca 移除「{{name}}」嗎？磁碟上的資料夾會保留。"
+      "removeFolderMessage": "要從 Orca 移除「{{name}}」嗎？磁碟上的資料夾會保留。",
+      "cloudVmLost": "這也會刪除其雲端虛擬機器。所有未推送的內容都將遺失。"
     },
     "hostScreenOverlays": {
       "deleteConfirmMessage": "要刪除「{{name}}」（{{branch}}）嗎？",
-      "deleteDestroysEnvironment": "這也會銷毀 Orca 為其建立的環境「{{environment}}」，包括其中未提交的變更和正在執行的終端機。",
       "deleteKeepsEnvironment": "Orca 為其建立的環境「{{environment}}」會繼續執行：其範本沒有銷毀步驟。",
       "pin": "固定",
       "removeHost": "移除主機",

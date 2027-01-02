@@ -9,7 +9,13 @@ import {
   needsWorkspaceCleanupRemovalApproval,
   type WorkspaceCleanupCandidate
 } from '#shared/workspace-cleanup/workspace-cleanup'
-import { getWorkspaceCleanupCandidateIdentity } from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  getWorkspaceCleanupCandidateHostId,
+  getWorkspaceCleanupCandidateIdentity
+} from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
+import { useLostCloudVms } from '../../sidebar/workspace-actions/deletion/use-lost-cloud-vms'
+import { toCloudVmDeleteTarget } from './workspace-cleanup-removal-candidates'
 import { WorkspaceCleanupDialogHeader } from '../dialog/workspace-cleanup-dialog-header'
 import { WorkspaceCleanupRunRowLabel } from './run/workspace-cleanup-run-row-label'
 import { formatWorkspaceCleanupRelativeTime } from '../candidate-list/workspace-cleanup-relative-time'
@@ -18,16 +24,26 @@ const COLLAPSED_ROW_COUNT = 5
 // A section only collapses when it is long enough that "Show more" hides a meaningful stretch.
 const COLLAPSE_THRESHOLD = 8
 
-function splitWorkspaceCleanupConfirmSections(candidates: readonly WorkspaceCleanupCandidate[]): {
+function splitWorkspaceCleanupConfirmSections(
+  candidates: readonly WorkspaceCleanupCandidate[],
+  lostVmHosts: ReadonlySet<ExecutionHostId>
+): {
+  cloudVm: WorkspaceCleanupCandidate[]
   localFiles: WorkspaceCleanupCandidate[]
   nothingLocal: WorkspaceCleanupCandidate[]
 } {
+  const cloudVm: WorkspaceCleanupCandidate[] = []
   const localFiles: WorkspaceCleanupCandidate[] = []
   const nothingLocal: WorkspaceCleanupCandidate[] = []
   for (const candidate of candidates) {
-    ;(needsWorkspaceCleanupRemovalApproval(candidate) ? localFiles : nothingLocal).push(candidate)
+    const section = lostVmHosts.has(getWorkspaceCleanupCandidateHostId(candidate))
+      ? cloudVm
+      : needsWorkspaceCleanupRemovalApproval(candidate)
+        ? localFiles
+        : nothingLocal
+    section.push(candidate)
   }
-  return { localFiles, nothingLocal }
+  return { cloudVm, localFiles, nothingLocal }
 }
 
 export function WorkspaceCleanupConfirmStep({
@@ -46,7 +62,12 @@ export function WorkspaceCleanupConfirmStep({
 }): React.JSX.Element {
   const t = useTranslate()
   const backButton = useRef<HTMLButtonElement>(null)
-  const sections = useMemo(() => splitWorkspaceCleanupConfirmSections(candidates), [candidates])
+  const targets = useMemo(() => candidates.map(toCloudVmDeleteTarget), [candidates])
+  const lostVmHosts = useLostCloudVms(targets, true)
+  const sections = useMemo(
+    () => splitWorkspaceCleanupConfirmSections(candidates, lostVmHosts),
+    [candidates, lostVmHosts]
+  )
   useLayoutEffect(() => backButton.current?.focus(), [])
   return (
     <>
@@ -58,6 +79,17 @@ export function WorkspaceCleanupConfirmStep({
         onClose={onClose}
       />
       <ScrollArea className="min-h-0 flex-1">
+        {sections.cloudVm.length > 0 ? (
+          <ConfirmSection
+            title={t(
+              'components.workspace.cleanup.confirm.cloudVmSection',
+              'Cloud VM and unpushed work will be lost'
+            )}
+            warning
+            rows={sections.cloudVm}
+            now={now}
+          />
+        ) : null}
         {sections.localFiles.length > 0 ? (
           <ConfirmSection
             title={t(

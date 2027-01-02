@@ -177,7 +177,8 @@ function vmMenuFixture(status: 'running' | 'suspended' | 'resume_failed', waking
           workspaceId: worktree.id,
           status,
           runtimeEnvironmentId: 'vm',
-          canSuspend: true
+          canSuspend: true,
+          destroys: true
         }
       },
       wakingEphemeralVmWorkspaceIds: waking ? { [worktree.id]: true } : {}

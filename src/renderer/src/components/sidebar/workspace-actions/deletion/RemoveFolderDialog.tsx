@@ -15,7 +15,8 @@ import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import {
   getRepoExecutionHostId,
   isRuntimeOwnedSshTargetId,
-  normalizeExecutionHostId
+  normalizeExecutionHostId,
+  toRuntimeExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { countOpenChatTabs, countOpenTerminalTabs } from '@/store/repos/repo-worktree-ids'
 import { worktreeBelongsToHost } from '@/store/repos/repo-host-identity'
@@ -91,6 +92,22 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
       (selectWorktreesByRepo(s)[repoId] ?? []).some(
         (worktree) =>
           worktree.hostId === hostId && worktree.ephemeralVmCheckoutMode === 'provisioned-root'
+      )
+  )
+
+  // Only a VM reached over SSH is destroyed with its project, and only when its recipe has a destroy step.
+  const destroysCloudVm = useAppStore(
+    (s) =>
+      (getRecipeVmSshTargetForHost(s.runtimeEnvironments, hostId) !== null ||
+        isRuntimeOwnedSshTargetId(sshConnectionId)) &&
+      Object.values(s.ephemeralVmRuntimesByWorkspaceId).some(
+        (vm) =>
+          vm.destroys &&
+          (vm.runtimeEnvironmentId
+            ? toRuntimeExecutionHostId(vm.runtimeEnvironmentId) === hostId
+            : (selectWorktreesByRepo(s)[repoId] ?? []).some(
+                (worktree) => worktree.id === vm.workspaceId && worktree.hostId === hostId
+              ))
       )
   )
 
@@ -180,23 +197,29 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
           'This only removes {{name}} from Orca on this computer. Its files stay where they are, and its group’s Archive script doesn’t run.',
           { name: NAME_TOKEN }
         )
-      : onRecipeVmServer || isRuntimeOwnedSshTargetId(sshConnectionId)
+      : destroysCloudVm
         ? t(
-            'auto.components.sidebar.RemoveFolderDialog.removeDescriptionVmRecipe',
-            'This removes {{name}} from Orca. Its VM recipe determines whether the environment and its files are permanently deleted.',
+            'auto.components.sidebar.RemoveFolderDialog.removeDescriptionCloudVm',
+            'This removes {{name}} from Orca and deletes its cloud VM. Anything you haven’t pushed will be lost.',
             { name: NAME_TOKEN }
           )
-        : sshHostLabel
+        : onRecipeVmServer || isRuntimeOwnedSshTargetId(sshConnectionId)
           ? t(
-              'auto.components.sidebar.RemoveFolderDialog.removeDescriptionSsh',
-              'This only removes {{name}} from Orca. Its files stay on {{host}} — re-add that SSH host to recover it.',
-              { name: NAME_TOKEN, host: sshHostLabel }
-            )
-          : t(
-              'auto.components.sidebar.RemoveFolderDialog.removeDescriptionLocal',
-              'This only removes {{name}} from Orca. It is still on your disk.',
+              'auto.components.sidebar.RemoveFolderDialog.removeDescriptionVmRecipe',
+              'This removes {{name}} from Orca. Its VM recipe determines whether the environment and its files are permanently deleted.',
               { name: NAME_TOKEN }
             )
+          : sshHostLabel
+            ? t(
+                'auto.components.sidebar.RemoveFolderDialog.removeDescriptionSsh',
+                'This only removes {{name}} from Orca. Its files stay on {{host}} — re-add that SSH host to recover it.',
+                { name: NAME_TOKEN, host: sshHostLabel }
+              )
+            : t(
+                'auto.components.sidebar.RemoveFolderDialog.removeDescriptionLocal',
+                'This only removes {{name}} from Orca. It is still on your disk.',
+                { name: NAME_TOKEN }
+              )
   const [descriptionBeforeName, descriptionAfterName] = description.split(NAME_TOKEN)
 
   const handleConfirm = useCallback(() => {

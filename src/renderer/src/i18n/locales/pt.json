@@ -16716,6 +16716,7 @@
           "linkedWorkspaceWarning_many": "{{count}} espaços de trabalho deste projeto também serão removidos do Orca.",
           "openTerminalWarning_one": "{{count}} terminal aberto neste projeto será fechado.",
           "openTerminalWarning_other": "{{count}} terminais abertos neste projeto serão fechados.",
+          "removeDescriptionCloudVm": "Isso remove {{name}} do Orca e exclui a VM na nuvem dele. Tudo o que você não enviou com push será perdido.",
           "openTerminalWarning_many": "{{count}} terminais abertos neste projeto serão fechados."
         },
         "WorktreeCardMetadataStatusBadges": {
@@ -27659,7 +27660,9 @@
           "back": "Voltar",
           "deletePermanently": "Excluir permanentemente",
           "retryDescription": "Isso exclui permanentemente {{name}} e seus arquivos locais.",
-          "showMore": "Mostrar mais {{count}}"
+          "showMore": "Mostrar mais {{count}}",
+          "cloudVmSection": "A VM na nuvem e o trabalho não enviado serão perdidos",
+          "retryCloudVmDescription": "Isso exclui permanentemente {{name}}, seus arquivos locais e sua VM na nuvem. Tudo o que você não enviou com push será perdido."
         },
         "review": {
           "scannedJustNow": "Verificação concluída agora",
@@ -30230,7 +30233,20 @@
       "taskBatchDescription": "Remove estes espaços de trabalho do Orca e exclui suas worktrees Git, incluindo arquivos ignorados. Os repositórios originais e as pastas vinculadas são mantidos.",
       "taskDescription": "Exclui do disco todas as worktrees deste espaço de trabalho, incluindo arquivos ignorados. Os repositórios originais e as pastas vinculadas são mantidos.",
       "taskChanges": "Faça commit ou stash das alterações em cada repositório antes de excluir.",
-      "taskUnavailable": "O Orca não conseguiu verificar todos os repositórios. Restaure os checkouts ausentes em seus caminhos originais e tente novamente."
+      "taskUnavailable": "O Orca não conseguiu verificar todos os repositórios. Restaure os checkouts ausentes em seus caminhos originais e tente novamente.",
+      "cloudVmsToo_one": "Uma VM na nuvem também é excluída. Tudo o que você não enviou a partir dela será perdido.",
+      "cloudVmsToo_other": "{{count}} VMs na nuvem também são excluídas. Tudo o que você não enviou a partir delas será perdido.",
+      "cloudVmsToo_many": "{{count}} VMs na nuvem também são excluídas. Tudo o que você não enviou a partir delas será perdido.",
+      "cloudVmBatch_one": "Exclui estes espaços de trabalho e a VM na nuvem deles. Tudo o que você não enviou com push será perdido.",
+      "cloudVmBatch_other": "Exclui estes espaços de trabalho e as VMs na nuvem deles. Tudo o que você não enviou com push será perdido.",
+      "cloudVmMixed_one": "Exclui {{count}} worktree e uma VM na nuvem, com tudo o que você não enviou a partir dela. As outras branches não mescladas são mantidas.",
+      "cloudVmMixed_other": "Exclui {{count}} worktrees e uma VM na nuvem, com tudo o que você não enviou a partir dela. As outras branches não mescladas são mantidas.",
+      "cloudVmMixed_many": "Exclui {{count}} worktrees e uma VM na nuvem, com tudo o que você não enviou a partir dela. As outras branches não mescladas são mantidas.",
+      "cloudVmBatch_many": "Exclui estes espaços de trabalho e as VMs na nuvem deles. Tudo o que você não enviou com push será perdido.",
+      "cloudVmSingle": "Exclui este espaço de trabalho e a VM na nuvem dele. Tudo o que você não enviou com push será perdido.",
+      "cloudVmChildren_one": "Também exclui {{count}} espaço de trabalho filho e a VM na nuvem dele. Tudo o que você não enviou com push será perdido.",
+      "cloudVmChildren_other": "Também exclui {{count}} espaços de trabalho filhos e a VM na nuvem deles. Tudo o que você não enviou com push será perdido.",
+      "cloudVmChildren_many": "Também exclui {{count}} espaços de trabalho filhos e a VM na nuvem deles. Tudo o que você não enviou com push será perdido."
     },
     "archiveTrust": {
       "changedKept": "O script de arquivamento não foi executado: orca.yaml mudou depois da sua aprovação. O espaço de trabalho foi mantido. Exclua-o novamente para revisar o novo script.",

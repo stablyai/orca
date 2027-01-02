@@ -10,6 +10,7 @@ import {
   useWorkspaceDeleteLoss,
   type WorkspaceDeleteLoss
 } from './workspace-delete-loss'
+import { useDeletesCloudVm } from './workspace-cloud-vm-loss'
 import { spacing, type, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { shortBranchName } from '../../worktree/row-presentation/worktree-display-name'
@@ -85,6 +86,7 @@ export function WorkspaceDeleteConfirmSheet(props: {
   const { row, onCancel, onDelete } = props
   const t = useMobileTranslation()
   const loss = useWorkspaceDeleteLoss(props)
+  const deletesCloudVm = useDeletesCloudVm(props)
   const name = row.displayName || row.repo
   const isFolder = isFolderWorkspaceRemoval(row)
   const line = lossLine(loss, t)
@@ -116,11 +118,12 @@ export function WorkspaceDeleteConfirmSheet(props: {
                 'The environment "{{environment}}" that Orca created for it keeps running: its recipe has no destroy step.',
                 { environment: row.recipeEnvironment.name }
               )
-            : t(
-                'hostScreen.hostScreenOverlays.deleteDestroysEnvironment',
-                'This also destroys the environment "{{environment}}" that Orca created for it, with any uncommitted work and running terminals on it.',
-                { environment: row.recipeEnvironment.name }
-              )
+            : deletesCloudVm
+              ? t(
+                  'hostScreen.deleteConfirm.cloudVmLost',
+                  'This also deletes its cloud VM. Anything you haven’t pushed will be lost.'
+                )
+              : ''
           : ''
       ]}
       details={

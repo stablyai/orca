@@ -9755,7 +9755,8 @@
           "linkedWorkspaceWarning_one": "{{count}} Arbeitsbereich in diesem Projekt wird ebenfalls aus Orca entfernt.",
           "linkedWorkspaceWarning_other": "{{count}} Arbeitsbereiche in diesem Projekt werden ebenfalls aus Orca entfernt.",
           "openTerminalWarning_one": "{{count}} offenes Terminal in diesem Projekt wird geschlossen.",
-          "openTerminalWarning_other": "{{count}} offene Terminals in diesem Projekt werden geschlossen."
+          "openTerminalWarning_other": "{{count}} offene Terminals in diesem Projekt werden geschlossen.",
+          "removeDescriptionCloudVm": "Dies entfernt {{name}} aus Orca und löscht die zugehörige Cloud-VM. Alles, was du nicht gepusht hast, geht verloren."
         },
         "SetupScriptCodeBlock": {
           "showLess": "Weniger anzeigen",
@@ -26305,7 +26306,9 @@
           "back": "Zurück",
           "deletePermanently": "Endgültig löschen",
           "retryDescription": "Dadurch werden {{name}} und die zugehörigen lokalen Dateien dauerhaft gelöscht.",
-          "showMore": "{{count}} weitere anzeigen"
+          "showMore": "{{count}} weitere anzeigen",
+          "cloudVmSection": "Cloud-VM und nicht Gepushtes gehen verloren",
+          "retryCloudVmDescription": "Dadurch werden {{name}}, die zugehörigen lokalen Dateien und die Cloud-VM dauerhaft gelöscht. Alles, was du nicht gepusht hast, geht verloren."
         },
         "review": {
           "scannedJustNow": "Gerade gescannt",
@@ -29659,7 +29662,16 @@
       "taskBatchDescription": "Entfernt diese Arbeitsbereiche aus Orca und löscht ihre Git-Worktrees einschließlich ignorierter Dateien. Ursprüngliche Repositorys und verknüpfte Ordner bleiben erhalten.",
       "taskDescription": "Löscht alle Worktrees in diesem Arbeitsbereich von der Festplatte, einschließlich ignorierter Dateien. Ursprüngliche Repositorys und verknüpfte Ordner bleiben erhalten.",
       "taskChanges": "Committe oder stashe Änderungen in jedem Repository vor dem Löschen.",
-      "taskUnavailable": "Orca konnte nicht jedes Repository prüfen. Stelle fehlende Checkouts an ihren ursprünglichen Pfaden wieder her und versuche es erneut."
+      "taskUnavailable": "Orca konnte nicht jedes Repository prüfen. Stelle fehlende Checkouts an ihren ursprünglichen Pfaden wieder her und versuche es erneut.",
+      "cloudVmsToo_one": "Eine Cloud-VM wird ebenfalls gelöscht. Alles, was du dort nicht gepusht hast, geht verloren.",
+      "cloudVmsToo_other": "{{count}} Cloud-VMs werden ebenfalls gelöscht. Alles, was du dort nicht gepusht hast, geht verloren.",
+      "cloudVmBatch_one": "Löscht diese Arbeitsbereiche und ihre Cloud-VM. Alles, was du nicht gepusht hast, geht verloren.",
+      "cloudVmBatch_other": "Löscht diese Arbeitsbereiche und ihre Cloud-VMs. Alles, was du nicht gepusht hast, geht verloren.",
+      "cloudVmMixed_one": "Löscht {{count}} Worktree und eine Cloud-VM samt allem, was du dort nicht gepusht hast. Andere nicht gemergte Branches bleiben erhalten.",
+      "cloudVmMixed_other": "Löscht {{count}} Worktrees und eine Cloud-VM samt allem, was du dort nicht gepusht hast. Andere nicht gemergte Branches bleiben erhalten.",
+      "cloudVmSingle": "Löscht diesen Arbeitsbereich und seine Cloud-VM. Alles, was du nicht gepusht hast, geht verloren.",
+      "cloudVmChildren_one": "Löscht auch {{count}} untergeordneten Arbeitsbereich und seine Cloud-VM. Alles, was du nicht gepusht hast, geht verloren.",
+      "cloudVmChildren_other": "Löscht auch {{count}} untergeordnete Arbeitsbereiche und ihre Cloud-VM. Alles, was du nicht gepusht hast, geht verloren."
     },
     "archiveTrust": {
       "changedKept": "Archivierungsskript nicht ausgeführt: orca.yaml wurde nach deiner Genehmigung geändert. Der Arbeitsbereich wurde behalten. Lösche ihn erneut, um das neue Skript zu prüfen.",

@@ -22,6 +22,7 @@ import { translate } from '@/i18n/i18n'
 import {
   captureWorkspaceVmOwners,
   cleanupEphemeralVmRuntimesForDeleted,
+  wasVmDestroyed,
   type PairedWorkspaceVmCleanup
 } from '@/runtime/ephemeral-vm/ephemeral-vm-runtime-cleanup'
 import { purgeOrphanedRuntimeSshProjects } from './purge/orphaned-runtime-ssh-project-purge'
@@ -231,7 +232,7 @@ export async function completeRemovalBranch(args: {
 }): Promise<RendererRemoveWorktreeResult['preservedBranch']> {
   const { get, worktreeId, hostId, removalRoute, target, worktreeBeforeRemoval } = args
   const saved = args.removalResult?.preservedBranch
-  if (!saved) {
+  if (!saved || wasVmDestroyed(hostId)) {
     return undefined
   }
   const cleanup = rememberPreservedBranchCleanup(
