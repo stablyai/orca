@@ -36,8 +36,13 @@ function AgentLists({ short = false }: { short?: boolean }): React.JSX.Element {
     opensAs:
       agent === moving
         ? cliMissing
-          ? { value: 'cli' as const, cliMissing: true, onChange: () => {} }
-          : { value: 'chat' as const, cliMissing: false, onChange: () => {} }
+          ? { value: 'cli' as const, cliMissing: true, disabled: !firstEnabled, onChange: () => {} }
+          : {
+              value: 'chat' as const,
+              cliMissing: false,
+              disabled: !firstEnabled,
+              onChange: () => {}
+            }
         : undefined,
     permissionChoice:
       agent === moving

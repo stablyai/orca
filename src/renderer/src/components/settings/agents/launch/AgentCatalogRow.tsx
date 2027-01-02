@@ -247,8 +247,8 @@ export function AgentCatalogRow({
 
         <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-3">
           {opensAs ? (
-            <div className={cn(!isEnabled && 'opacity-40')}>
-              <AgentOpensAsControl label={label} opensAs={opensAs} disabled={!isEnabled} />
+            <div className={cn(opensAs.disabled && 'opacity-40')}>
+              <AgentOpensAsControl label={label} opensAs={opensAs} disabled={opensAs.disabled} />
             </div>
           ) : (
             reserveOpensAsSlot && (
