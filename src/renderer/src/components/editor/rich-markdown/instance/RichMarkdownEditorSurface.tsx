@@ -2,6 +2,7 @@ import type { DiffCommentOwner } from '@/store/slices/diff-comments/diff-comment
 import type React from 'react'
 import 'katex/dist/katex.min.css'
 import '@/assets/rich-markdown-editor.css'
+import { RichMarkdownTaskMenu } from '../lists/RichMarkdownTaskMenu'
 import { EditorContent } from '@tiptap/react'
 import type { Editor } from '@tiptap/react'
 import { RichMarkdownTableOfContentsCollapse } from '../viewport/RichMarkdownTableOfContentsCollapse'
@@ -261,6 +262,7 @@ export function RichMarkdownEditorSurface({
           >
             <EditorContent className="h-full rich-markdown-editor-content" editor={editor} />
             {pageStartersSlot}
+            <RichMarkdownTaskMenu editor={editor} />
             <RichMarkdownTableControls editor={editor} scrollContainerRef={scrollContainerRef} />
             {reviewRailVisible && notePositions.length > 0 ? (
               <RichMarkdownReviewNoteLayer

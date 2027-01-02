@@ -68,10 +68,10 @@ function isEmailAutolink(source: string): boolean {
 }
 
 // Tiptap splits mixed lists by reading `raw`, and takes a checkbox with no text on its line for a task.
-const BARE_CHECKBOX_BULLET = /^\s*[-+*]\s+(?=\[[ xX]\][\r\n])/
+const BARE_CHECKBOX_BULLET = /^\s*[-+*]\s+(?=\[[ xX/-]\][\r\n])/
 
 // Tiptap forgets whether a blank line followed a task's first line, so RichMarkdownTaskItem reads the key added here.
-const WRAPPED_TASK_LINE = /^[^\S\n]*[-+*][^\S\n]+\[[ xX]\][^\S\n]+\S.*(?=\n.*\S)/
+const WRAPPED_TASK_LINE = /^[^\S\n]*[-+*][^\S\n]+\[[ xX/-]\][^\S\n]+\S.*(?=\n.*\S)/
 
 // A paragraph ends at a blank line, or becomes a heading at an underline.
 const PARAGRAPH_END = /\n(?:[ \t]*\n| {0,3}(=+|-+) *(?:\n+|$))/
@@ -151,6 +151,8 @@ class RichMarkdownTokenizer extends Tokenizer {
       item.raw = item.raw
         .replace(BARE_CHECKBOX_BULLET, '')
         .replace(WRAPPED_TASK_LINE, `$&${this.transportKey}`)
+        // Tiptap's mixed-list splitter accepts only GFM checkboxes in raw text.
+        .replace(/^(\s*[-+*][ \t]+)\[([/-])\][ \t]+/, `$1[ ] ${this.transportKey}$2`)
     }
     if (token || !TIPTAP_LIST_ITEM.test(source)) {
       return token

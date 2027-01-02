@@ -5,6 +5,7 @@ import {
   type MarkdownToken
 } from '@tiptap/core'
 import { Fragment, type Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { taskAttributes, taskSymbol } from './rich-markdown-task-state'
 import { AllSelection, type Transaction } from '@tiptap/pm/state'
 
 export type OrderedTaskListAttrs = {
@@ -13,9 +14,9 @@ export type OrderedTaskListAttrs = {
   delimiter: '.' | ')'
 }
 
-// GFM task marker at the start of an item: `[ ]`, `[x]` or `[X]`, then whitespace, which can be the
+// Task marker at the start of an item, followed by whitespace, which can be the
 // line break before the text. A bare marker also counts, so an empty task added in the editor is still a task when the file is reopened.
-const taskMarker = /^\[([ xX])\](?:[ \t\n]+|$)/
+const taskMarker = /^\[([ xX/-])\](?:[ \t\n]+|$)/
 const numberedMarker = /^\s*\d+([.)])/
 export const LIST_NODE_NAMES = new Set(['bulletList', 'orderedList', 'taskList'])
 
@@ -77,11 +78,11 @@ export function joinListsAt(tr: Transaction, pos: number): void {
 /** Tiptap rebuilds nested items without attributes when it converts a list, but reuses their paragraphs. */
 export function keepTicks({ state, tr, dispatch }: CommandProps, convert: () => boolean): boolean {
   const list = findParentNode((node) => LIST_NODE_NAMES.has(node.type.name))(state.selection)
-  const tickedTexts = new Set<ProseMirrorNode | null>()
+  const tickedTexts = new Map<ProseMirrorNode | null, string>()
   const root = list?.node ?? tr.doc
   root.descendants((node) => {
-    if (node.type.name === 'taskItem' && node.attrs.checked) {
-      tickedTexts.add(node.firstChild)
+    if (node.type.name === 'taskItem' && (node.attrs.checked || node.attrs.taskMarker)) {
+      tickedTexts.set(node.firstChild, taskSymbol(node.attrs))
     }
   })
   if (!convert()) {
@@ -89,12 +90,9 @@ export function keepTicks({ state, tr, dispatch }: CommandProps, convert: () => 
   }
   if (dispatch && tickedTexts.size > 0) {
     tr.doc.descendants((node, pos) => {
-      if (
-        node.type.name === 'taskItem' &&
-        !node.attrs.checked &&
-        tickedTexts.has(node.firstChild)
-      ) {
-        tr.setNodeAttribute(pos, 'checked', true)
+      const symbol = tickedTexts.get(node.firstChild)
+      if (node.type.name === 'taskItem' && symbol && taskSymbol(node.attrs) !== symbol) {
+        tr.setNodeMarkup(pos, undefined, { ...node.attrs, ...taskAttributes(symbol) })
       }
     })
   }
@@ -118,8 +116,13 @@ export function keepNumberedTaskMarkers(
       return
     }
     // A new empty task holds nothing to keep.
-    if (node.attrs.checked || node.childCount > 1 || text.content.size > 0) {
-      markers.set(text, node.attrs.checked ? '[x] ' : '[ ] ')
+    if (
+      node.attrs.checked ||
+      node.attrs.taskMarker ||
+      node.childCount > 1 ||
+      text.content.size > 0
+    ) {
+      markers.set(text, `[${taskSymbol(node.attrs)}] `)
     }
   })
   if (!convert()) {
@@ -157,7 +160,7 @@ function orderedTaskItemToken(
   return {
     type: 'taskItem',
     raw: item.raw ?? '',
-    checked: marker[1] !== ' ',
+    ...taskAttributes(marker[1]),
     text: main,
     tokens: lexer.inlineTokens(main),
     // Under a bullet or in a lazy quote, Marked reads an item's paragraphs as text blocks.
@@ -207,8 +210,8 @@ export function orderedTaskListToken(
   }
 }
 
-function withMarkerText(text: ProseMirrorNode, checked: boolean, from = 0): ProseMirrorNode {
-  const marker = text.type.schema.text(checked ? '[x] ' : '[ ] ')
+function withMarkerText(text: ProseMirrorNode, symbol: string, from = 0): ProseMirrorNode {
+  const marker = text.type.schema.text(`[${symbol}] `)
   return text.copy(Fragment.from([marker, ...text.content.cut(from).content]))
 }
 
@@ -226,7 +229,7 @@ function withSavedMarker(item: ProseMirrorNode): ProseMirrorNode {
     return item
   }
   const end = typed.text.length - trimmed.length + marker[0].length
-  return item.copy(item.content.replaceChild(0, withMarkerText(text, marker[1] !== ' ', end)))
+  return item.copy(item.content.replaceChild(0, withMarkerText(text, marker[1].toLowerCase(), end)))
 }
 
 /**
@@ -247,7 +250,7 @@ export function withNumberedTasksAsText(node: ProseMirrorNode): ProseMirrorNode 
         listItem.create(
           null,
           task.firstChild
-            ? task.content.replaceChild(0, withMarkerText(task.firstChild, task.attrs.checked))
+            ? task.content.replaceChild(0, withMarkerText(task.firstChild, taskSymbol(task.attrs)))
             : null
         )
       )

@@ -64,7 +64,7 @@ function dropsParagraphStart(before: boolean[], now: boolean[]): boolean {
 }
 
 const QUOTE_PREFIX = /^(?:[ \t]*> ?)*/
-const TASK = /^\s*[-+*] +\[[ xX]\] /
+const TASK = /^\s*[-+*] +\[[ xX/-]\] /
 const LIST_ITEM = /^\s*(?:[-+*]|\d{1,9}[.)])(?:\s|$)/
 // marked ends a list item at any such line, also at `#12` and `<https://…>`, which open no block on GitHub.
 const ENDS_ITEM = /^\s*(?:#|<[a-z].*>)/i
