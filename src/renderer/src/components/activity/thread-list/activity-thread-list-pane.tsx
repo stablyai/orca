@@ -23,6 +23,7 @@ import {
   getActivityHeaderItemIndexes,
   getActivityVirtualItemKey
 } from './activity-thread-virtual-items'
+import { isActivitySearchQueryTooLarge } from './activity-thread-grouping'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import { useActivityThreadSelection } from './use-activity-thread-selection'
@@ -371,10 +372,15 @@ export function ActivityThreadListPane({
           </div>
           {visibleThreadCount === 0 ? (
             <div className="px-3 py-8 text-center text-xs text-muted-foreground">
-              {t(
-                'auto.components.activity.ActivityPrototypePage.7cd632006b',
-                'No agent activity matches these filters.'
-              )}
+              {isActivitySearchQueryTooLarge(query)
+                ? t(
+                    'auto.components.github.PRFilterPickers.searchTextTooLarge',
+                    'Search text is too large.'
+                  )
+                : t(
+                    'auto.components.activity.ActivityPrototypePage.7cd632006b',
+                    'No agent activity matches these filters.'
+                  )}
             </div>
           ) : null}
         </div>
