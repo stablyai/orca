@@ -2470,7 +2470,11 @@
         "antigravityPlan": "Bir görevi yürütmeden önce dikkatlice planla",
         "antigravitySchedule": "Bir talimatı yinelenen bir zamanlamayla veya tek seferlik zamanlayıcı olarak çalıştır",
         "antigravityTeamwork": "Büyük projeleri otonom olarak üstlenmek için bir ajan ekibi çağır",
-        "antigravityUsage": "Oturum token kullanımını ve hesap kotasını göster"
+        "antigravityUsage": "Oturum token kullanımını ve hesap kotasını göster",
+        "antigravityCustomizations": "Antigravity özelleştirme sistemi için kapsamlı rehber: yükleme önceliği, keşif mekanizmaları ve beceri, kural, eklenti, hook ile MCP sunucusu oluşturma",
+        "antigravityGuide": "Google Antigravity (AGY, `agy` CLI, uygulama, IDE, uzantılar, Python SDK) rehberi ve canlı belge akışı: özellikler, modeller, oturum açma, planlar, faturalandırma, kotalar, sürümler ve özelleştirmeler",
+        "antigravityRunWorkflow": "`run_workflow` aracıyla dinamik iş akışı Python betiği yaz ve çalıştır: paralel veya aşamalı görevler için `agent`, `parallel`, `pipeline` ve `phase` ile birden fazla ajanı orkestre et",
+        "antigravitySwarm": "(Önizleme ve yüksek kota kullanımı) Sürü çalıştır: birden fazla ajan kendi konuşmalarında aynı görev üzerinde paralel çalışır ve ortak mesaj panosu üzerinden iş birliği yapar"
       },
       "composer": {
         "clearDescription": "Konuşma bağlamını temizle",

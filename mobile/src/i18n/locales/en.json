@@ -2285,7 +2285,11 @@
         "antigravityPlan": "Plan carefully before executing a task.",
         "antigravitySchedule": "Run an instruction on a recurring schedule or as a one-time timer.",
         "antigravityTeamwork": "Invoke a team of agents to autonomously tackle large projects.",
-        "antigravityUsage": "Show session token usage and account quota"
+        "antigravityUsage": "Show session token usage and account quota",
+        "antigravityCustomizations": "Comprehensive guide and reference for the Antigravity Customization System. Use to explain how customizations work, their loading priority, discovery mechanisms, and to guide the creation of skills, rules, plugins, hooks, and MCP servers.",
+        "antigravityGuide": "Guide and live docs workflow for Google Antigravity (AGY, `agy` CLI, App, IDE, extensions, Python SDK). Activate for questions on Antigravity features, models, sign-in, plans, Google Workspace, Gemini for business (Team Standard and Team Premium), pay-as-you-go (PAYG), pricing, billing, quotas, AI credits, upgrades, releases, or customizations—including short names (\"Neon\", \"Helium\", \"Carbon\", \"Hydrogen\", \"Argon\", \"Orchestrator\") when asking about models or plans, not unrelated products like Neon Postgres.",
+        "antigravityRunWorkflow": "How to write and run a dynamic workflow script with the `run_workflow` tool: a Python script that orchestrates many agents with `agent`, `parallel`, `pipeline`, and `phase`. Use when a task splits into many independent or staged pieces of agent work (fan out over files, modules, bugs, or review angles, then aggregate), or when the user asks for a workflow. Don't use for a single delegated task (use a subagent) or for legacy workflow files (see migrate-workflows).",
+        "antigravitySwarm": "(Preview & Quota Heavy) Run a swarm: several agents working in parallel on one task, each in its own conversation, collaborating through a shared message board. Use when the work splits into pieces that can be done at the same time, or when a second pair of eyes should check the first pair's work."
       },
       "steer": {
         "notAnswered": "Not answered",

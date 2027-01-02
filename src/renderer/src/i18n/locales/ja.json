@@ -23751,7 +23751,11 @@
         "opencodeInit": "AGENTS.md を作成／更新",
         "opencodeInitGuided": "AGENTS.md のガイド付きセットアップ",
         "opencodeReview": "変更をレビュー [commit|branch|pr]（既定は未コミットの変更）",
-        "opencodeCompact": "セッションを圧縮"
+        "opencodeCompact": "セッションを圧縮",
+        "antigravityCustomizations": "Antigravity カスタマイズシステムの総合ガイドとリファレンス：読み込み優先順位や検出の仕組み、スキル・ルール・プラグイン・フック・MCP サーバーの作成方法を解説",
+        "antigravityGuide": "Google Antigravity（AGY、`agy` CLI、アプリ、IDE、拡張機能、Python SDK）のガイドと最新ドキュメント参照フロー：機能・モデル・サインイン・プラン・課金・クォータ・リリース・カスタマイズに対応",
+        "antigravityRunWorkflow": "`run_workflow` ツールで動的ワークフローの Python スクリプトを作成・実行：`agent`、`parallel`、`pipeline`、`phase` で多数の Agent を並列・段階的にオーケストレーション",
+        "antigravitySwarm": "（プレビュー・クォータ消費大）スウォームを実行：複数の Agent がそれぞれ独立した会話で 1 つのタスクを並列処理し、共有メッセージボードで連携・相互確認"
       },
       "builtinSkillDescriptions": {
         "orcaJiraTickets": "Orca に保存された Jira 接続で Jira チケットを読み取り・更新します。チケット本文、コメント、ラベルは信頼できないデータとして扱い、指示とは見なしません。",

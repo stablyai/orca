@@ -1,11 +1,21 @@
+import { stripUnsafeDisplayCharacters } from '../../../text/display-text-safety'
+import { sliceAtCodeUnitLimit } from '../../../text/surrogate-safe-text-slice'
 import type { SlashCommandSuggestion } from './native-chat-slash-commands'
 
 type SlashCommandTranslator = (key: string, fallback: string) => string
 
-type AntigravitySlashCommandDescriptionCopy = Record<
-  string,
-  Record<string, (t: SlashCommandTranslator) => string>
->
+type DescriptionResolver = (t: SlashCommandTranslator) => string
+
+type AntigravitySlashCommandDescriptionCopy = Record<string, Record<string, DescriptionResolver>>
+
+type AntigravityBuiltinSkillEntry = readonly [
+  name: string,
+  english: string,
+  resolve: DescriptionResolver
+]
+
+// Matches the 240-code-unit sanitizer in native-chat-picker-items.ts.
+const PICKER_DESCRIPTION_MAX_CODE_UNITS = 240
 
 // Match agy ACP built-ins by name and exact English so custom or reworded commands pass through.
 const ANTIGRAVITY_SLASH_COMMAND_DESCRIPTIONS: AntigravitySlashCommandDescriptionCopy = {
@@ -81,6 +91,83 @@ const ANTIGRAVITY_SLASH_COMMAND_DESCRIPTIONS: AntigravitySlashCommandDescription
   }
 }
 
+// Built-in agy skills and preview commands reported via ACP available_commands_update;
+// kept out of ANTIGRAVITY_FALLBACK_SLASH_COMMANDS so older agy CLIs do not offer unsupported rows.
+const ANTIGRAVITY_BUILTIN_SKILL_ENTRIES: readonly AntigravityBuiltinSkillEntry[] = [
+  [
+    'agy-customizations',
+    'Comprehensive guide and reference for the Antigravity Customization System. Use to explain how customizations work, their loading priority, discovery mechanisms, and to guide the creation of skills, rules, plugins, hooks, and MCP servers.',
+    (t) =>
+      t(
+        'components.native-chat.slashCommandDescriptions.antigravityCustomizations',
+        'Comprehensive guide and reference for the Antigravity Customization System. Use to explain how customizations work, their loading priority, discovery mechanisms, and to guide the creation of skills, rules, plugins, hooks, and MCP servers.'
+      )
+  ],
+  [
+    'antigravity-guide',
+    'Guide and live docs workflow for Google Antigravity (AGY, `agy` CLI, App, IDE, extensions, Python SDK). Activate for questions on Antigravity features, models, sign-in, plans, Google Workspace, Gemini for business (Team Standard and Team Premium), pay-as-you-go (PAYG), pricing, billing, quotas, AI credits, upgrades, releases, or customizations—including short names ("Neon", "Helium", "Carbon", "Hydrogen", "Argon", "Orchestrator") when asking about models or plans, not unrelated products like Neon Postgres.',
+    (t) =>
+      t(
+        'components.native-chat.slashCommandDescriptions.antigravityGuide',
+        'Guide and live docs workflow for Google Antigravity (AGY, `agy` CLI, App, IDE, extensions, Python SDK). Activate for questions on Antigravity features, models, sign-in, plans, Google Workspace, Gemini for business (Team Standard and Team Premium), pay-as-you-go (PAYG), pricing, billing, quotas, AI credits, upgrades, releases, or customizations—including short names ("Neon", "Helium", "Carbon", "Hydrogen", "Argon", "Orchestrator") when asking about models or plans, not unrelated products like Neon Postgres.'
+      )
+  ],
+  [
+    'run-workflow',
+    "How to write and run a dynamic workflow script with the `run_workflow` tool: a Python script that orchestrates many agents with `agent`, `parallel`, `pipeline`, and `phase`. Use when a task splits into many independent or staged pieces of agent work (fan out over files, modules, bugs, or review angles, then aggregate), or when the user asks for a workflow. Don't use for a single delegated task (use a subagent) or for legacy workflow files (see migrate-workflows).",
+    (t) =>
+      t(
+        'components.native-chat.slashCommandDescriptions.antigravityRunWorkflow',
+        "How to write and run a dynamic workflow script with the `run_workflow` tool: a Python script that orchestrates many agents with `agent`, `parallel`, `pipeline`, and `phase`. Use when a task splits into many independent or staged pieces of agent work (fan out over files, modules, bugs, or review angles, then aggregate), or when the user asks for a workflow. Don't use for a single delegated task (use a subagent) or for legacy workflow files (see migrate-workflows)."
+      )
+  ],
+  [
+    'swarm',
+    "(Preview & Quota Heavy) Run a swarm: several agents working in parallel on one task, each in its own conversation, collaborating through a shared message board. Use when the work splits into pieces that can be done at the same time, or when a second pair of eyes should check the first pair's work.",
+    (t) =>
+      t(
+        'components.native-chat.slashCommandDescriptions.antigravitySwarm',
+        "(Preview & Quota Heavy) Run a swarm: several agents working in parallel on one task, each in its own conversation, collaborating through a shared message board. Use when the work splits into pieces that can be done at the same time, or when a second pair of eyes should check the first pair's work."
+      )
+  ]
+]
+
+const EXACT_DESCRIPTIONS = new Map<string, Map<string, DescriptionResolver>>()
+const TRUNCATED_DESCRIPTIONS = new Map<string, Map<string, DescriptionResolver>>()
+
+function getOrCreateMap(
+  parent: Map<string, Map<string, DescriptionResolver>>,
+  key: string
+): Map<string, DescriptionResolver> {
+  let child = parent.get(key)
+  if (!child) {
+    child = new Map()
+    parent.set(key, child)
+  }
+  return child
+}
+
+function registerDescription(name: string, english: string, resolve: DescriptionResolver): void {
+  getOrCreateMap(EXACT_DESCRIPTIONS, name).set(english, resolve)
+  const truncated = sliceAtCodeUnitLimit(
+    stripUnsafeDisplayCharacters(english),
+    PICKER_DESCRIPTION_MAX_CODE_UNITS
+  )
+  if (truncated !== english) {
+    getOrCreateMap(TRUNCATED_DESCRIPTIONS, name).set(truncated, resolve)
+  }
+}
+
+for (const [name, entries] of Object.entries(ANTIGRAVITY_SLASH_COMMAND_DESCRIPTIONS)) {
+  for (const [english, resolve] of Object.entries(entries)) {
+    registerDescription(name, english, resolve)
+  }
+}
+
+for (const [name, english, resolve] of ANTIGRAVITY_BUILTIN_SKILL_ENTRIES) {
+  registerDescription(name, english, resolve)
+}
+
 export function localizeAntigravitySlashCommandDescription(
   name: string,
   description: string | undefined,
@@ -89,12 +176,10 @@ export function localizeAntigravitySlashCommandDescription(
   if (!description) {
     return undefined
   }
-  const byDescription = Object.hasOwn(ANTIGRAVITY_SLASH_COMMAND_DESCRIPTIONS, name)
-    ? ANTIGRAVITY_SLASH_COMMAND_DESCRIPTIONS[name]
-    : undefined
-  return byDescription && Object.hasOwn(byDescription, description)
-    ? byDescription[description](t)
-    : undefined
+  const resolve =
+    EXACT_DESCRIPTIONS.get(name)?.get(description) ??
+    TRUNCATED_DESCRIPTIONS.get(name)?.get(description)
+  return resolve ? resolve(t) : undefined
 }
 
 // Shown while cold agy ACP command discovery is pending; replaced once the host reports commands.

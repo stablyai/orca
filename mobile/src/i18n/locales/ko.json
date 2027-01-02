@@ -2554,7 +2554,11 @@
         "antigravityPlan": "작업을 실행하기 전에 신중하게 계획 수립",
         "antigravitySchedule": "반복 일정 또는 일회성 타이머로 지시 실행",
         "antigravityTeamwork": "에이전트 팀을 호출해 대규모 프로젝트를 자율적으로 처리",
-        "antigravityUsage": "세션 토큰 사용량과 계정 할당량 표시"
+        "antigravityUsage": "세션 토큰 사용량과 계정 할당량 표시",
+        "antigravityCustomizations": "Antigravity 사용자 지정 시스템 종합 가이드 및 레퍼런스: 로딩 우선순위, 탐색 방식과 스킬·규칙·플러그인·훅·MCP 서버 작성 안내",
+        "antigravityGuide": "Google Antigravity(AGY, `agy` CLI, 앱, IDE, 확장 프로그램, Python SDK) 가이드 및 실시간 문서 워크플로: 기능·모델·로그인·플랜·결제·할당량·릴리스·사용자 지정 안내",
+        "antigravityRunWorkflow": "`run_workflow` 도구로 동적 워크플로 Python 스크립트를 작성·실행: `agent`, `parallel`, `pipeline`, `phase`로 여러 에이전트를 병렬 또는 단계별로 오케스트레이션",
+        "antigravitySwarm": "(미리 보기 · 할당량 소모 큼) 스웜 실행: 여러 에이전트가 각자 독립된 대화에서 하나의 작업을 병렬로 처리하고 공유 메시지 보드로 협업·교차 검토"
       },
       "turnDiff": {
         "changed_one": "변경된 파일 {{count}}개",

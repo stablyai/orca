@@ -2490,7 +2490,11 @@
         "antigravityPlan": "执行任务前先仔细规划",
         "antigravitySchedule": "按定期计划或一次性计时器执行指令",
         "antigravityTeamwork": "调用多智能体团队自主处理大型项目",
-        "antigravityUsage": "显示会话 Token 用量与账户配额"
+        "antigravityUsage": "显示会话 Token 用量与账户配额",
+        "antigravityCustomizations": "Antigravity 自定义系统的完整指南与参考：说明自定义项的工作方式、加载优先级与发现机制，并指导创建技能、规则、插件、钩子和 MCP 服务器",
+        "antigravityGuide": "Google Antigravity（AGY、`agy` CLI、应用、IDE、扩展与 Python SDK）指南与实时文档工作流，解答功能、模型、登录、套餐、计费、配额、版本与自定义问题",
+        "antigravityRunWorkflow": "使用 `run_workflow` 工具编写并运行动态工作流 Python 脚本，通过 `agent`、`parallel`、`pipeline` 和 `phase` 编排多个智能体处理可拆分或分阶段任务",
+        "antigravitySwarm": "（预览功能，配额消耗较高）运行蜂群协作：多个智能体在各自独立对话中并行处理同一任务，并通过共享消息板协同或交叉核验"
       },
       "turnDiff": {
         "partial": "部分差异",

@@ -23737,7 +23737,11 @@
         "opencodeInit": "AGENTS.md 만들기/업데이트",
         "opencodeInitGuided": "AGENTS.md 안내 설정",
         "opencodeReview": "변경 사항 검토(커밋, 브랜치 또는 PR 지정 가능), 기본값은 커밋하지 않은 변경 사항",
-        "opencodeCompact": "세션 압축"
+        "opencodeCompact": "세션 압축",
+        "antigravityCustomizations": "Antigravity 사용자 지정 시스템 종합 가이드 및 레퍼런스: 로딩 우선순위, 탐색 방식과 스킬·규칙·플러그인·훅·MCP 서버 작성 안내",
+        "antigravityGuide": "Google Antigravity(AGY, `agy` CLI, 앱, IDE, 확장 프로그램, Python SDK) 가이드 및 실시간 문서 워크플로: 기능·모델·로그인·플랜·결제·할당량·릴리스·사용자 지정 안내",
+        "antigravityRunWorkflow": "`run_workflow` 도구로 동적 워크플로 Python 스크립트를 작성·실행: `agent`, `parallel`, `pipeline`, `phase`로 여러 에이전트를 병렬 또는 단계별로 오케스트레이션",
+        "antigravitySwarm": "(미리 보기 · 할당량 소모 큼) 스웜 실행: 여러 에이전트가 각자 독립된 대화에서 하나의 작업을 병렬로 처리하고 공유 메시지 보드로 협업·교차 검토"
       },
       "builtinSkillDescriptions": {
         "orcaJiraTickets": "Orca에 저장된 Jira 연결로 Jira 티켓을 읽고 업데이트합니다. 티켓 본문, 댓글, 레이블은 지시가 아닌 신뢰할 수 없는 데이터로 취급합니다.",

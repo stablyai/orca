@@ -2633,7 +2633,11 @@
         "antigravityPlan": "Planifier soigneusement avant d’exécuter une tâche",
         "antigravitySchedule": "Exécuter une instruction selon une planification récurrente ou un minuteur unique",
         "antigravityTeamwork": "Invoquer une équipe d’agents pour traiter de grands projets de façon autonome",
-        "antigravityUsage": "Afficher l’utilisation des tokens de la session et le quota du compte"
+        "antigravityUsage": "Afficher l’utilisation des tokens de la session et le quota du compte",
+        "antigravityCustomizations": "Guide complet du système de personnalisation Antigravity : fonctionnement, priorité de chargement, détection et création de skills, règles, plugins, hooks et serveurs MCP",
+        "antigravityGuide": "Guide et documentation en direct pour Google Antigravity (AGY, `agy` CLI, App, IDE, extensions, Python SDK) : fonctionnalités, modèles, connexion, forfaits, facturation, quotas, versions et personnalisations",
+        "antigravityRunWorkflow": "Écrire et exécuter un script Python de workflow dynamique avec `run_workflow` : orchestrer plusieurs agents avec `agent`, `parallel`, `pipeline` et `phase` pour des tâches parallèles ou par étapes",
+        "antigravitySwarm": "(Aperçu et forte consommation de quota) Lancer un essaim : plusieurs agents travaillent en parallèle dans leurs propres conversations et collaborent via un tableau de messages partagé"
       },
       "turnDiff": {
         "changed_many": "{{count}} fichiers modifiés",

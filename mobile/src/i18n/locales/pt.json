@@ -2607,7 +2607,11 @@
         "antigravityPlan": "Planejar com cuidado antes de executar uma tarefa",
         "antigravitySchedule": "Executar uma instrução em um agendamento recorrente ou como temporizador único",
         "antigravityTeamwork": "Acionar uma equipe de agentes para conduzir projetos grandes com autonomia",
-        "antigravityUsage": "Mostrar o uso de tokens da sessão e a cota da conta"
+        "antigravityUsage": "Mostrar o uso de tokens da sessão e a cota da conta",
+        "antigravityCustomizations": "Guia completo do sistema de personalização do Antigravity: funcionamento, prioridade de carregamento, descoberta e criação de skills, regras, plugins, hooks e servidores MCP",
+        "antigravityGuide": "Guia e fluxo de documentação ao vivo do Google Antigravity (AGY, `agy` CLI, App, IDE, extensões, Python SDK) para recursos, modelos, login, planos, cobrança, cotas, versões e personalizações",
+        "antigravityRunWorkflow": "Escrever e executar um script Python de fluxo dinâmico com `run_workflow`: orquestrar vários agentes com `agent`, `parallel`, `pipeline` e `phase` em tarefas paralelas ou em etapas",
+        "antigravitySwarm": "(Prévia e alto consumo de cota) Executar um enxame: vários agentes trabalham em paralelo na mesma tarefa em conversas próprias, colaborando por um mural compartilhado"
       },
       "composer": {
         "clearDescription": "Limpar contexto da conversa",
