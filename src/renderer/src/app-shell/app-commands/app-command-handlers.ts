@@ -22,6 +22,11 @@ import {
 } from '@/components/sidebar/workspace-card/identity/child-workspaces-toggle-target'
 import { requestTerminalTabRename } from '@/lib/workspace/tabs/terminal-tab-rename-request'
 import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
+import { selectWorkspaceByHostTarget } from '@/store/workspaces/selection/workspace-host-target'
+import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
+import { selectWorkspaceShowsUnread } from '@/components/sidebar/workspace-card/slots/worktree-card-slot-rollup'
 import {
   leaveRailPageForWorkspaces,
   showWorkspaceListThen
@@ -56,6 +61,29 @@ export type AppShortcutState = {
   setFloatingTerminalOpen: (open: boolean) => void
   terminalShortcutPolicy: NonNullable<AppStoreState['settings']>['terminalShortcutPolicy']
   workspaceChromeActive: boolean
+}
+
+function resolveWorkspaceUnreadToggle(worktreeId: string): (() => void) | null {
+  const store = useAppStore.getState()
+  // A restored id can name copies on multiple hosts. Never fall back to the first row.
+  const hostId =
+    store.activeWorkspaceExecutionHostId ?? getResolvedExecutionHostIdForWorktree(store, worktreeId)
+  if (!hostId) {
+    return null
+  }
+  const worktree = selectWorkspaceByHostTarget(
+    store,
+    hostWorktreeTarget({ id: worktreeId, hostId })
+  )
+  if (!worktree || worktree.isArchived) {
+    return null
+  }
+  return () =>
+    appStoreActions.setWorkspaceUnreadByUser(
+      worktree.id,
+      !selectWorkspaceShowsUnread(store, worktree),
+      worktree.hostId ?? hostId
+    )
 }
 
 export function createAppCommandHandlers(
@@ -235,6 +263,22 @@ export function createAppCommandHandlers(
           useAppStore.getState().setSidebarOpen(true)
           requestScrollToCurrentWorkspaceRevealAndRename()
         })
+      }
+    ],
+    [
+      'workspace.toggleUnread',
+      () => {
+        if (
+          input?.workspaceReplayBlocked ||
+          !workspaceChromeActive ||
+          floatingWorkspaceFocused ||
+          !activeWorktreeId ||
+          hasVisibleOverlay({ ignoreDismissed: true })
+        ) {
+          return false
+        }
+        const toggle = resolveWorkspaceUnreadToggle(activeWorktreeId)
+        return toggle ? claim('workspace.toggleUnread', toggle) : false
       }
     ],
     [

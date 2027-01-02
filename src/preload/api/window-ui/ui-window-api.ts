@@ -79,6 +79,7 @@ export type UiWindowApi = {
   markPlainTextContextMenuTarget: () => void
   setTerminalInputFocused: (focused: boolean) => void
   setFloatingFocus: (state: { panelFocused: boolean; terminalFocused: boolean }) => void
+  setWorkspaceShortcutGeneration: (generation: string | null) => void
   setAgentShortcutContext: (context: AgentShortcutContext | null) => void
   setShortcutRecorderFocused: (focused: boolean) => void
   setSandboxedFrameFocused: (focused: boolean) => void
