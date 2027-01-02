@@ -1,5 +1,6 @@
 // Every end of a member's work is saved at its own place in the room, once, and the other members
 // read the room in that order.
+import { SWITCHED_ON_RECORDS } from '../move/no-moving-bots.test-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -135,7 +136,7 @@ function room(threadId?: string) {
     rmSync(directory, { recursive: true, force: true })
   })
   const dbs = { getOrchestrationDb: () => db, getExistingOrchestrationDbForReceipts: () => db }
-  const records = { assertEnabled: () => {}, enabled: () => true, list: () => BOTS }
+  const records = { ...SWITCHED_ON_RECORDS, list: () => BOTS }
   const window = { windowOwnership: { isFrozenForQuit: () => false } }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settling and room reads use only these runtime ports.
   const runtime = {

@@ -58,6 +58,11 @@ export type WorkStores = {
   >
 }
 
+const clocksOf = (automations: readonly Automation[]) =>
+  Object.fromEntries(
+    automations.map(({ id, nextRunAt }) => [id, new Date(nextRunAt).getTimezoneOffset()])
+  )
+
 /** `chats`: the root of each chat that goes along. A conversation whose chat doesn't starts a new one. */
 export function movingWork(
   { store, actsFor }: WorkStores,
@@ -75,9 +80,7 @@ export function movingWork(
     runs: store
       .getAutomationRunsSnapshot()
       .filter((run) => ids.has(run.automationId)) as AutomationRun[],
-    clocks: Object.fromEntries(
-      automations.map(({ id, nextRunAt }) => [id, new Date(nextRunAt).getTimezoneOffset()])
-    ),
+    clocks: clocksOf(automations),
     links: linksOf(home?.externalConversations).filter(({ sessionId }) => known.has(sessionId)),
     actsFor: Object.fromEntries(actsFor.listBotConversationActsFor(Object.values(chats)))
   }
@@ -106,7 +109,7 @@ export function takesWork(
 }
 
 /** Every text that is one of `ids`, wherever it stands, so also in a field that is added later. */
-function renamed<T>(value: T, ids: ReadonlyMap<string, string>): T {
+export function renamed<T>(value: T, ids: ReadonlyMap<string, string>): T {
   const walk = (each: unknown): unknown => {
     if (typeof each === 'string') {
       return ids.get(each) ?? each
@@ -124,31 +127,43 @@ function renamed<T>(value: T, ids: ReadonlyMap<string, string>): T {
   return walk(value) as T
 }
 
-/** Notes whom the chats act for. What it returns writes the rest, which must not be here without the bot:
+/** What is called otherwise here. `chats`: each chat's id here by its old one, and by its root there. */
+export const idsHere = (
+  chats: readonly (readonly [string, string])[],
+  workspaces: { old: string; here: string }
+): ReadonlyMap<string, string> =>
+  new Map([
+    ...chats,
+    ...chats.map(([old, here]) => [chatPaneKey(old), chatPaneKey(here)] as const),
+    [folderWorkspaceKey(workspaces.old), folderWorkspaceKey(workspaces.here)] as const
+  ])
+
+/** `work` with the ids of here. Notes whom the chats act for. What it returns writes the rest, which must not be here without the bot:
  *  a due automation would be skipped, a message of a conversation refused. Both are safe to repeat. That
  *  returns how to take them out again when the bot could not be saved. */
 export function workHere(
   { store, actsFor }: WorkStores,
-  sent: MovedWork,
-  /** Each chat's id here by its old one, and by its root there. */
-  chats: readonly (readonly [string, string])[],
+  botId: string,
+  work: MovedWork,
   workspace: string
 ): () => () => void {
-  const ids = new Map([
-    ...chats,
-    ...chats.map(([old, here]) => [chatPaneKey(old), chatPaneKey(here)] as const),
-    [folderWorkspaceKey(sent.workspace), folderWorkspaceKey(workspace)] as const
-  ])
-  const work = renamed(sent, ids)
   for (const [root, record] of Object.entries(work.actsFor)) {
     actsFor.recordBotConversationActsFor(root, record)
   }
   return () => {
+    // What it left when it went away from here.
+    const old = store.listAutomations().filter(({ bot }) => bot?.botId === botId)
+    const oldRuns = store
+      .getAutomationRunsSnapshot()
+      .filter((run) => old.some(({ id }) => id === run.automationId))
+    old.forEach(({ id }) => store.deleteAutomation(id))
     store.updateFolderWorkspace(workspace, { externalConversations: work.links })
-    store.parts.automations.putMovedAutomations(work.automations, work.runs, sent.clocks)
+    store.parts.automations.putMovedAutomations(work.automations, work.runs, work.clocks)
     return () => {
       store.updateFolderWorkspace(workspace, { externalConversations: [] })
       work.automations.forEach(({ id }) => store.deleteAutomation(id))
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the store's own rows, put back
+      store.parts.automations.putMovedAutomations(old, oldRuns as AutomationRun[], clocksOf(old))
     }
   }
 }

@@ -12,7 +12,7 @@ import {
   beginRegisteredProviderRelayQuit,
   closeRegisteredBotToolRelay,
   registeredProviderRelayDetachesSettled,
-  settleRegisteredConnectorTurnEvents,
+  settleRegisteredConnectorFiles,
   settleRegisteredGoogleSetupRuns,
   stopRegisteredStructuredAgentSessionRuntime
 } from '../shutdown-hooks/core-shutdown-hooks'
@@ -177,7 +177,7 @@ export function beginDesktopCoreShutdown(
       : Promise.resolve()
   const statsFlush = core.stats?.flushAsync() ?? Promise.resolve()
   // The connector is fenced; previously queued turn ends and memory history rows land now.
-  const connectorTurnEndsFlush = settleRegisteredConnectorTurnEvents()
+  const connectorTurnEndsFlush = settleRegisteredConnectorFiles()
   const botMemoryHistoryFlush =
     runtime?.parts.bots.records.memory.historySettled() ?? Promise.resolve()
   // Which Slack drawing each bot shows, unsaved after a failed write: one bounded last try.
