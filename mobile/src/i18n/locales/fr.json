@@ -7347,7 +7347,25 @@
       "agentVerificationNeedsNewerOrca": "La vérification des agents de ce projet nécessite une version plus récente.",
       "once": "Une fois",
       "automationGone": "Cette automatisation n’existe plus",
-      "runsWhenBack": "Les exécutions s’afficheront au retour de {{host}}"
+      "runsWhenBack": "Les exécutions s’afficheront au retour de {{host}}",
+      "runSession": {
+        "never": "Jamais",
+        "idleTimer": "Inactive {{elapsed}} / {{limit}}",
+        "waitingTimer": "Vous attend {{elapsed}} / {{limit}}",
+        "idleElapsed": "Inactive {{elapsed}}",
+        "waitingElapsed": "Vous attend {{elapsed}}",
+        "interactive": "Reste ouverte : vous y avez écrit",
+        "closedNextRun": "Session fermée au début de l’exécution suivante",
+        "closedWaiting": "Session fermée après vous avoir attendu",
+        "closedIdle": "Session fermée après inactivité",
+        "closed": "Session fermée",
+        "settingsDefault": "Valeur par défaut des réglages",
+        "idlePolicy": "Inactive : {{value}}",
+        "waitingPolicy": "Vous attend : {{value}}",
+        "keepsPrevious": "garde le terminal ou le chat de l’exécution précédente",
+        "row": "Session",
+        "policyRow": "Fermer la session d’exécution"
+      }
     },
     "orphanIssues": {
       "hostReselection": "Modifiez cette automatisation et sélectionnez à nouveau son hôte avant de l’exécuter.",

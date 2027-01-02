@@ -1,6 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { awakeNow } from '../../power/awake-clock'
-import { createAutomationOutputSnapshotBuffer } from '../launch/automation-launch'
+import { readTail, snapshotOf } from './run-terminal-snapshot'
 import type {
   AutomationRunCompletionObservation,
   AutomationRunTerminalObserver
@@ -24,8 +24,6 @@ import {
   type IdleRunVerdict
 } from './automation-run-agent-evidence'
 import { readProvenTerminalExit } from '../../runtime/terminal/wait/terminal-wait-results'
-
-const TERMINAL_SNAPSHOT_LIMIT = 2_000
 
 const AGENT_EVIDENCE_POLL_INTERVAL_MS = 1_000
 const AGENT_START_POLL_INTERVAL_MS = 250
@@ -57,21 +55,6 @@ export type AutomationRunTerminalHost = {
       canOpenRunTerminals(): boolean
     }
   }
-}
-
-async function readTail(runtime: AutomationRunTerminalHost, handle: string): Promise<string[]> {
-  try {
-    return (await runtime.parts.queries.readTerminal(handle, { limit: TERMINAL_SNAPSHOT_LIMIT }))
-      .tail
-  } catch {
-    return []
-  }
-}
-
-function snapshotOf(tail: readonly string[]): AutomationRunOutputSnapshot | null {
-  const snapshotBuffer = createAutomationOutputSnapshotBuffer()
-  snapshotBuffer.append(tail.join('\n'))
-  return snapshotBuffer.snapshot()
 }
 
 /** A finished run keeps what the agent answered; the screen is the fallback for agents without hooks. */

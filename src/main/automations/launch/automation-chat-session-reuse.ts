@@ -23,6 +23,37 @@ import {
   publishChatTabInBackground,
   type ChatTabPublishing
 } from '../../runtime/session-tabs/chat/background-chat-tab-publication'
+import type { AgentSessionRecordStore } from '../../runtime/agent-session/records/agent-session-record-store'
+
+/** How reuse treats an earlier run's chat: passes over it, fails on it or its move, or sends to it. */
+export function reusableChatRecord(
+  store: AgentSessionRecordStore,
+  id: string,
+  automation: Pick<Automation, 'agentId' | 'workspaceId'>
+) {
+  const selected = store.selectWritableRecord(id)
+  const move = selected.kind === 'unreadable' ? store.chatMove(id) : undefined
+  if (move?.state === 'locked') {
+    return 'locked' as const
+  }
+  if ((selected.kind === 'missing' || move?.state === 'moved') && !store.readOnly) {
+    return 'skip' as const
+  }
+  const current =
+    selected.kind === 'writable' && !store.isSessionUnreadable(id)
+      ? store.getConversation(id)
+      : null
+  if (!current) {
+    return 'unavailable' as const
+  }
+  // Either drive-separator spelling names the same workspace.
+  return current.provider !== automation.agentId ||
+    !automation.workspaceId ||
+    windowsDriveSeparatorKey(current.location.workspaceId) !==
+      windowsDriveSeparatorKey(automation.workspaceId)
+    ? ('skip' as const)
+    : current
+}
 
 export async function reuseAutomationChat(
   runtime: OrcaRuntimeService,
@@ -63,29 +94,15 @@ export async function reuseAutomationChat(
       if (!store) {
         throw preparationError?.error
       }
-      const selected = store.selectWritableRecord(id)
-      const move = selected.kind === 'unreadable' ? store.chatMove(id) : undefined
-      if (move?.state === 'locked') {
+      const current = reusableChatRecord(store, id, automation)
+      if (current === 'locked') {
         throw new AutomationRunLaunchError(automationRunFailure('chatMoveInProgress'))
       }
-      if ((selected.kind === 'missing' || move?.state === 'moved') && !store.readOnly) {
+      if (current === 'skip') {
         continue
       }
-      if (selected.kind !== 'writable' || store.isSessionUnreadable(id)) {
+      if (current === 'unavailable') {
         throw new Error('Chat record is unavailable')
-      }
-      const current = store.getConversation(id)
-      if (!current) {
-        throw new Error('Chat record is unavailable')
-      }
-      if (
-        current.provider !== automation.agentId ||
-        // Either drive-separator spelling names the same workspace.
-        !automation.workspaceId ||
-        windowsDriveSeparatorKey(current.location.workspaceId) !==
-          windowsDriveSeparatorKey(automation.workspaceId)
-      ) {
-        continue
       }
       if (preparationError || !host) {
         throw preparationError?.error ?? new Error('Chat host is unavailable')

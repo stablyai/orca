@@ -29,7 +29,13 @@ export function pruneAutomationRuns(
     }
     const protectedIds = new Set<string>()
     for (const run of automationRuns) {
-      if (!isFinalAutomationRunStatus(run.status)) {
+      // A run chat on its timers needs its run to be closed by the sweep.
+      const chatOnTimers =
+        run.sessionKind === 'chat' &&
+        run.session !== undefined &&
+        run.session.phase !== 'interactive' &&
+        run.session.phase !== 'closed'
+      if (!isFinalAutomationRunStatus(run.status) || chatOnTimers) {
         protectedIds.add(run.id)
       }
     }

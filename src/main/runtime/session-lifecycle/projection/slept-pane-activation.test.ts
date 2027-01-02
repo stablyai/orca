@@ -180,6 +180,20 @@ describe('opening a pane while its server is putting it to sleep', () => {
   })
 })
 
+describe('a sleep that is no longer wanted', () => {
+  // A viewer can attach while the resume records are captured, after the first check.
+  it('stops nothing when it turns unwanted during the resume capture', async () => {
+    const server = await headlessServerWithOnePane()
+    let asks = 0
+    const result = await server.runtime.parts.stops.sleepTerminalsForWorktree(`id:${WORKTREE_ID}`, {
+      soleLivePtyId: 'pty-1',
+      stillWanted: () => ++asks === 1
+    })
+    expect(server.stops.requested).toBe(0)
+    expect(result.stoppedPtyIds).toEqual([])
+  })
+})
+
 describe('a start its account refuses', () => {
   const agentEnv = { ORCA_DATA_ACCOUNT_ID: 'aaaaaaaa-0000-4000-8000-000000000001' }
   const providerSession = { key: 'session_id' as const, id: 'ses_refused' }
