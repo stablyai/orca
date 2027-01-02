@@ -9270,11 +9270,10 @@
         "invitedYou": "{{owner}} invited you",
         "view": "View invite",
         "sharedWithYou": "{{owner}} shared it with you",
-        "ownChats": "You get your own chats on {{owner}}’s computer, using {{owner}}’s accounts.",
-        "ownWorkspace": "You get your own chats, terminals and browser tabs on {{owner}}’s computer, using {{owner}}’s accounts.",
+        "ownChats": "You get your own chats with {{name}}, using {{owner}}’s accounts.",
         "everyoneSeesChats": "Everyone with access sees all of {{name}}’s chats.",
         "membersSeeOwnChats": "People who can change {{name}} see all of its chats. Others see only their own.",
-        "pausesThere": "It pauses while that computer is off.",
+        "pausesThere": "It pauses while {{owner}}’s computer is off.",
         "uses": "Uses"
       },
       "sameLinkShort": "Copies already made stay as they are."

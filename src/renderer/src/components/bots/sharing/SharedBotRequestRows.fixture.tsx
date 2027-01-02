@@ -67,11 +67,20 @@ export const dialog = defineFixture({
   interact: (frame) => rows(frame)[0]?.click()
 })
 
-/** The same through the team, whose Members get chats alone. */
-export const teamDialog = defineFixture({
+/** The same for a bot with Members, who see their own chats alone. */
+export const memberDialog = defineFixture({
   width: 340,
   render: () => (
-    <Sidebar requests={[{ ...BUILDER, shareId: 'team-builder', ownerName: 'Maya Torres' }]} />
+    <Sidebar
+      requests={[
+        {
+          ...BUILDER,
+          botName: 'Scout',
+          ownerName: 'Maya Torres',
+          agentCard: { ...BUILDER.agentCard, membersSeeOwnChats: true }
+        }
+      ]}
+    />
   ),
   interact: (frame) => rows(frame)[0]?.click()
 })

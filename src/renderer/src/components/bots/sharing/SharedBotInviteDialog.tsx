@@ -13,7 +13,6 @@ import {
 } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
 import type { SharedBotRequestView } from '../../../../../shared/bots/shared-with-me/shared-bot-hosts'
 import type { AgentCardService } from '../../../../../shared/bots/sharing/agent-card-contract'
 import {
@@ -111,18 +110,15 @@ export function SharedBotInviteDialog({
         ) : null}
         <ul className="rounded-lg border border-border py-1 text-sm dark:bg-foreground/[0.02]">
           <Fact icon={Laptop}>
-            {/* A team's Members get chats alone, and no role is known yet. */}
-            {isTeamShareId(request.shareId)
-              ? t(
-                  'bots.share.invite.ownChats',
-                  'You get your own chats on {{owner}}’s computer, using {{owner}}’s accounts.',
-                  { owner }
-                )
-              : t(
-                  'bots.share.invite.ownWorkspace',
-                  'You get your own chats, terminals and browser tabs on {{owner}}’s computer, using {{owner}}’s accounts.',
-                  { owner }
-                )}
+            {/* Nobody's level is known before they accept, so it says what a Member gets. */}
+            {t(
+              'bots.share.invite.ownChats',
+              'You get your own chats with {{name}}, using {{owner}}’s accounts.',
+              {
+                name: request.botName,
+                owner
+              }
+            )}
           </Fact>
           <Fact icon={Eye}>
             {request.agentCard?.membersSeeOwnChats
@@ -138,7 +134,9 @@ export function SharedBotInviteDialog({
                 )}
           </Fact>
           <Fact icon={Moon}>
-            {t('bots.share.invite.pausesThere', 'It pauses while that computer is off.')}
+            {t('bots.share.invite.pausesThere', 'It pauses while {{owner}}’s computer is off.', {
+              owner
+            })}
           </Fact>
         </ul>
         {services.length > 0 ? (
