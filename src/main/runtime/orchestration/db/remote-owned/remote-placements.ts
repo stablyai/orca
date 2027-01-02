@@ -108,6 +108,7 @@ export function reserveRemotePlacement(
            conversation_id = excluded.conversation_id, state = 'reserved',
            request_key = excluded.request_key, prior_task_status = excluded.prior_task_status,
            dispatch_id = excluded.dispatch_id, never_sent_at = NULL, send_attempt = 1,
+           created_at = datetime('now'),
            creator_orca_session_id = excluded.creator_orca_session_id,
            creator_pane_key = excluded.creator_pane_key, creator_handle = excluded.creator_handle,
            creator_turn_source = excluded.creator_turn_source, asker_unproven = 0`

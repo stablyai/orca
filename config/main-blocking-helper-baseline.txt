@@ -1168,7 +1168,7 @@
 12 src/main/runtime/orchestration/federation/remote-owned/remote-owed-actions.ts
 2 src/main/runtime/orchestration/federation/remote-owned/remote-owned-calls.ts
 2 src/main/runtime/orchestration/federation/remote-owned/remote-owned-item-mail.ts
-3 src/main/runtime/orchestration/federation/remote-owned/remote-owned-reads.ts
+5 src/main/runtime/orchestration/federation/remote-owned/remote-owned-reads.ts # +2: withRemoteWorkerRows lists reserved remote starts with countReservedRemoteStarts/listReservedRemoteStarts, the same synchronous local read as the Dispatch rows already charged here
 26 src/main/runtime/orchestration/federation/remote-owned/remote-owned-route.ts
 9 src/main/runtime/orchestration/federation/remote-owned/remote-owned-start.ts
 6 src/main/runtime/orchestration/federation/remote-owned/remote-owned-stop.ts
