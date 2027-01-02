@@ -51,7 +51,7 @@ function showPlainDeleteWorktreeFailureToast(options: DeleteWorktreeFailureToast
     description: copy.description,
     action: plainToastAction(options),
     duration:
-      options.canForceDelete || options.canWaiveArchiveHook
+      options.staysOpen || options.canForceDelete || options.canWaiveArchiveHook
         ? Infinity
         : DELETE_WORKTREE_FAILURE_TOAST_MS
   })
