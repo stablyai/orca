@@ -1,4 +1,4 @@
-// What a change to who has a team's bot reads as in that team's audit log: ids, levels and counts alone.
+// What a change to a team's bot reads as in that team's audit log: ids, levels and counts alone.
 import { randomUUID } from 'node:crypto'
 import * as z from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
@@ -65,18 +65,32 @@ export const TeamBotEventSchema = lazyZodSchema(() =>
       'app_removed',
       'settings_changed',
       'deleted',
+      'soul_changed',
+      'memory_changed',
+      'request_approved',
+      'request_declined',
+      'automation_created',
+      'automation_changed',
+      'automation_deleted',
       'entries_lost'
     ]),
     /** The account that did it; absent where only Orca did. */
     actor: personId().optional(),
     /** An agent, or a command in a terminal: whose word it was is not known. */
     byAgent: z.literal(true).optional(),
+    /** The bot itself. */
+    byBot: z.literal(true).optional(),
+    /** Whom it is about. Of the bot's own doing and of its requests: who asked. */
     person: personId().optional(),
     byEmail: z.literal(true).optional(),
     level: z.enum(BOT_SHARE_LEVELS).optional(),
     count: z.number().int().nonnegative().max(MAX_COUNT).optional(),
     app: z.enum(TEAM_BOT_APPS).optional(),
-    settings: z.array(z.enum(TEAM_BOT_SETTINGS)).min(1).optional()
+    settings: z.array(z.enum(TEAM_BOT_SETTINGS)).min(1).optional(),
+    file: z.enum(['soul', 'memory']).optional(),
+    /** Lines. */
+    added: z.number().int().nonnegative().max(MAX_COUNT).optional(),
+    removed: z.number().int().nonnegative().max(MAX_COUNT).optional()
   })
 )
 type TeamBotEvent = z.infer<typeof TeamBotEventSchema>

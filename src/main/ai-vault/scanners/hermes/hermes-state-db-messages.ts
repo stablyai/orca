@@ -63,7 +63,7 @@ const SUMMARY_END =
   '\n\n--- END OF CONTEXT SUMMARY — respond to the message below, not the summary above ---'
 const PRIOR_START = '[PRIOR CONTEXT — for reference only; not a new message]\n'
 const PRIOR_END = '\n\n[END OF PRIOR CONTEXT — COMPACTION SUMMARY BELOW]\n\n[CONTEXT '
-const REPLAY =
+export const REPLAY =
   '[STILL IN PROGRESS — this is the active request, restated after the compaction boundary because it was not finished yet. Continue it; do not start over.]\n'
 const CONTINUE =
   'Continue from the compressed conversation context above. This marker exists because no human user turn was available.'
@@ -80,6 +80,13 @@ function summaryText(source: string): string {
 }
 
 const SUMMARY_TEXT = summaryText('m.content')
+
+/** Plain text without the handoff Hermes flagged in the row. Cut it only after this. */
+export function visibleTextSql(schema: HermesSchema): string {
+  return schema.messages.has('_compressed_summary')
+    ? `CASE WHEN m._compressed_summary = 1 THEN ${SUMMARY_TEXT} ELSE m.content END`
+    : 'm.content'
+}
 
 function visibleSummaryClause(schema: HermesSchema): string {
   if (!schema.messages.has('_compressed_summary')) {
@@ -255,9 +262,7 @@ function bodyColumns(
   const reasoning = ['reasoning_content', 'reasoning'].filter(has).map((column) => `m.${column}`)
   const reasoningColumn =
     reasoning.length > 1 ? `COALESCE(${reasoning.join(', ')})` : (reasoning[0] ?? 'NULL')
-  const text = has('_compressed_summary')
-    ? `CASE WHEN m._compressed_summary = 1 THEN ${SUMMARY_TEXT} ELSE m.content END`
-    : 'm.content'
+  const text = visibleTextSql(schema)
   const limited = (source: string) =>
     !full
       ? `CAST(substr(CAST(${source} AS BLOB), 1, ${PREVIEW_CONTENT_BYTES}) AS TEXT)`
