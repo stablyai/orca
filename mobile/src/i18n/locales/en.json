@@ -119,6 +119,11 @@
       "resetDone": "Text settings reset",
       "sample": "The test failed because it read the reply **too early**. It waits now.\n\n- All 42 tests pass\n- Check it with `pnpm test resume`"
     },
+    "nativeChatCommands": {
+      "heading": "Commands",
+      "collapseByDefault": "Collapse all commands by default",
+      "collapseByDefaultDescription": "Show each group of commands and steps as one summary. Tap a summary to open it."
+    },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "Could not load delivery settings. Reopen this screen to retry.",
       "saveFailed": "Could not save delivery settings. Try again.",

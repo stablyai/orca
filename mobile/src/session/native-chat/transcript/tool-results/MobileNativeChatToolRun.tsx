@@ -38,6 +38,12 @@ import type {
   MobileNativeChatToolRunAsides,
   MobileNativeChatToolRunProps
 } from './mobile-native-chat-tool-run-props'
+import {
+  mobileNativeChatToolRunFlat,
+  mobileNativeChatToolRunHeaderText,
+  mobileNativeChatToolRunInitialOpen
+} from './mobile-native-chat-tool-run-disclosure'
+import { useNativeChatCollapseCommands } from '../../preferences/native-chat-collapse-commands-preference'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 
 export const ToolRun = memo(function ToolRun({
@@ -68,8 +74,12 @@ export const ToolRun = memo(function ToolRun({
     [activeTurnIsWorking, awaitingAnswer, blocks, trailing]
   )
   const { live, latestCallLabel, iconName: headerIcon } = header
+  const collapseByDefault = useNativeChatCollapseCommands()
   // A run with a failure opens, so the failed step and its last output line show without a tap.
-  const [open, setOpen] = useMobileNativeChatDisclosure(runKey, header.failedCallCount > 0)
+  const [open, setOpen] = useMobileNativeChatDisclosure(
+    runKey,
+    mobileNativeChatToolRunInitialOpen(header.failedCallCount, collapseByDefault)
+  )
   const leaveTail = useContext(MobileNativeChatLeaveTailContext)
   const words = nativeChatToolRunWords(t, locale)
   const calls = header.work.filter(isToolCallBlock)
@@ -91,6 +101,13 @@ export const ToolRun = memo(function ToolRun({
       ? nativeChatToolActivityCopy(t, { value0: header.interruptedCallCount }).interruptedCount
       : null
   ].filter((mark) => mark !== null)
+  const headerText = mobileNativeChatToolRunHeaderText({
+    live,
+    latestWords,
+    sentence,
+    fallbackLabel,
+    collapseByDefault
+  })
   const type = toolType(fontScale)
   const iconSize = TOOL_GLYPH_SIZE * fontScale
   const members = (
@@ -103,7 +120,10 @@ export const ToolRun = memo(function ToolRun({
       fontScale={fontScale}
     />
   )
-  if (flat && (calls.length < 2 || !calls.some(isShellActivityToolCall))) {
+  if (
+    mobileNativeChatToolRunFlat(flat, collapseByDefault) &&
+    (calls.length < 2 || !calls.some(isShellActivityToolCall))
+  ) {
     const interruptedCopy =
       header.interruptedCallCount > 0
         ? nativeChatToolActivityCopy(t, { value0: header.interruptedCallCount })
@@ -149,17 +169,17 @@ export const ToolRun = memo(function ToolRun({
             />
           </MobileNativeChatBreathing>
         ) : null}
-        {/* While it runs, the run says the step it is on; settled, what it did. */}
+        {/* While it runs, the run says the step it is on, or keeps its count summary when collapse-by-default is on; settled, what it did. */}
         <MobileNativeChatBreathing active={live} style={HEADER_WORDS}>
           <Text
             style={[
               type.row,
               styles.headerSentence,
-              live && latestWords && styles.headerSentenceLive
+              headerText.liveStep && styles.headerSentenceLive
             ]}
             numberOfLines={1}
           >
-            {(live ? latestWords : null) ?? sentence ?? fallbackLabel}
+            {headerText.text}
           </Text>
         </MobileNativeChatBreathing>
         {marks.length > 0 ? (
