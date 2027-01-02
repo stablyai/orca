@@ -63,7 +63,6 @@
 1 src/renderer/src/components/cmd-j/PaletteFilterFieldOptions.tsx
 1 src/renderer/src/components/cmd-j/PaletteFilterMenu.tsx
 1 src/renderer/src/components/comment-markdown/chat-markdown-math-rendering.ts
-2 src/renderer/src/components/comment-markdown/comment-markdown-block-pipeline.tsx
 1 src/renderer/src/components/crash-report/CrashReportDialog.tsx
 1 src/renderer/src/components/crash-report/CrashReportDialogSurface.tsx
 3 src/renderer/src/components/crash-report/use-crash-report-copy.ts
@@ -116,7 +115,6 @@
 1 src/renderer/src/components/emulator-pane/session/use-emulator-pane-shutdown.ts
 1 src/renderer/src/components/emulator-pane/streaming/emulator-screen-stream-content.tsx
 1 src/renderer/src/components/emulator-pane/streaming/use-emulator-video-stream.ts
-1 src/renderer/src/components/feature-tips/FeatureTipsModal.tsx
 1 src/renderer/src/components/feature-wall/FeatureWallTourSurface.tsx
 1 src/renderer/src/components/feature-wall/agents-orchestration/OrchestrationPage.tsx
 2 src/renderer/src/components/feature-wall/agents-orchestration/UsageAccountsCard.tsx
@@ -150,15 +148,12 @@
 1 src/renderer/src/components/github/CommentReactions.tsx
 2 src/renderer/src/components/github/GitHubMarkdownComposer.tsx
 2 src/renderer/src/components/github/github-duplicate-issue-candidates.ts
-1 src/renderer/src/components/github/github-rate-limit-display.tsx
 2 src/renderer/src/components/github/use-github-image-uploads.ts
 2 src/renderer/src/components/github/use-github-textarea-images.ts
 2 src/renderer/src/components/gitlab-item-dialog/use-gitlab-details-editing.ts
 3 src/renderer/src/components/gitlab-item-dialog/use-gitlab-pipeline-actions.ts
-3 src/renderer/src/components/gitlab-item-dialog/use-gitlab-primary-actions.ts
+1 src/renderer/src/components/gitlab-item-dialog/use-gitlab-primary-actions.ts
 3 src/renderer/src/components/gitlab-item-dialog/use-gitlab-review-actions.ts
-1 src/renderer/src/components/gitlab/gitlab-rate-limit-display.tsx
-1 src/renderer/src/components/integrations/source-control/bitbucket-credentials-dialog.tsx
 1 src/renderer/src/components/integrations/source-control/bitbucket-integration-card.tsx
 1 src/renderer/src/components/macos-permissions/useMacTccAttributionSeveredNotice.ts
 1 src/renderer/src/components/maintenance/terminal-daemon/SeveredTerminalDaemonBanner.tsx
@@ -215,7 +210,6 @@
 3 src/renderer/src/components/onboarding/OnboardingFlow.tsx
 1 src/renderer/src/components/onboarding/ThemeLookCarousel.tsx
 1 src/renderer/src/components/onboarding/ThemeLookGallery.tsx
-1 src/renderer/src/components/onboarding/ThemeStep.tsx
 2 src/renderer/src/components/onboarding/YoloPermissionsControl.tsx
 2 src/renderer/src/components/onboarding/telemetry/FirstLaunchBanner.tsx
 2 src/renderer/src/components/onboarding/use-onboarding-flow-actions.ts
@@ -250,7 +244,6 @@
 2 src/renderer/src/components/right-sidebar/ai-vault/session-actions/ai-vault-session-delete-action.ts
 1 src/renderer/src/components/right-sidebar/ai-vault/session-actions/ai-vault-session-launch-actions.ts
 1 src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultSessionVirtualList.tsx
-1 src/renderer/src/components/right-sidebar/checks-panel/comments/comment-row.tsx
 2 src/renderer/src/components/right-sidebar/checks-panel/comments/use-checks-panel-comment-resolution.tsx
 3 src/renderer/src/components/right-sidebar/checks-panel/panel/use-checks-panel-controller-state.tsx
 1 src/renderer/src/components/right-sidebar/checks-panel/presentation/check-run-time.tsx
@@ -356,7 +349,6 @@
 1 src/renderer/src/components/settings/updates/ReleaseBuildPicker.tsx
 1 src/renderer/src/components/settings/updates/ReleaseChannelSection.tsx
 1 src/renderer/src/components/settings/virtual-machines/recipes/EphemeralVmRecipesSection.tsx
-4 src/renderer/src/components/settings/virtual-machines/runtimes/EphemeralVmRuntimesSection.tsx
 1 src/renderer/src/components/settings/voice/VoiceMicrophoneSetting.tsx
 2 src/renderer/src/components/settings/voice/VoicePane.tsx
 1 src/renderer/src/components/settings/wsl/hosts/WslHostsSection.tsx
@@ -394,13 +386,11 @@
 3 src/renderer/src/components/sidebar/worktree-list/viewport/use-row-measurement.ts
 1 src/renderer/src/components/sidebar/worktree-list/viewport/use-scroll-to-top.ts
 1 src/renderer/src/components/sidebar/worktree-list/viewport/use-virtualizer.ts
-1 src/renderer/src/components/skills/SkillsPage.tsx
 1 src/renderer/src/components/skills/deletion/use-skill-delete-flow.ts
 1 src/renderer/src/components/skills/freshness/use-reviewed-skill-plan.ts
 1 src/renderer/src/components/skills/installation/SkillBundleInstallFlow.tsx
 2 src/renderer/src/components/skills/installation/SkillInstallDialog.tsx
 4 src/renderer/src/components/skills/installation/SkillInstallManagementDialog.tsx
-1 src/renderer/src/components/skills/sharing/SkillShareDialog.tsx
 1 src/renderer/src/components/skills/sharing/SkillSharedLinkRow.tsx
 2 src/renderer/src/components/skills/sharing/use-owned-skill-shares.ts
 1 src/renderer/src/components/sparse/SparseCheckoutPresetSelect.tsx
@@ -446,7 +436,7 @@
 1 src/renderer/src/components/task-page/linear/issue-workspace/linear-issue-workspace-detail-state.ts
 1 src/renderer/src/components/task-page/linear/issues/use-task-page-linear-board.ts
 1 src/renderer/src/components/task-page/linear/item-drawer/LinearItemDrawer.tsx
-1 src/renderer/src/components/task-page/linear/item-drawer/linear-item-drawer-comment-footer.tsx
+1 src/renderer/src/components/task-page/linear/item-drawer/use-linear-issue-comment-draft.ts
 3 src/renderer/src/components/task-page/use-task-page-detail-routing.ts
 1 src/renderer/src/components/task-page/use-task-page-store-bindings.ts
 2 src/renderer/src/components/terminal-pane/chat/use-covered-terminal-focus-handoff.ts

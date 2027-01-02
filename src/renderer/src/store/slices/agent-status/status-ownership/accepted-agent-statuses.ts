@@ -6,6 +6,10 @@ import {
   AcceptedAgentStatusSessionTabIndex,
   collectSessionRevisionChanges
 } from './accepted-agent-status-session-tab-index'
+import {
+  AcceptedAgentStatusOrchestrationIndex,
+  collectOrchestrationRevisionChanges
+} from './accepted-agent-status-orchestration-index'
 
 type AgentStatusReplacement = readonly [string, AgentStatusEntry | null]
 
@@ -23,7 +27,9 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
   sessionRevision = 0
   /** Holds still while writes move only delivery clocks, so views that never show those can skip them. */
   contentRevision = 0
+  private embeddedOrchestrationRevision: number
   private sessionTabCursor: number
+  private worktreeAttributionCursor: number
   private pending: Map<string, AgentStatusEntry | null> | null = null
   private operations: AgentStatusReplacement[] = []
   private moved = new Set<string>()
@@ -36,10 +42,13 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
   constructor(
     private readonly rows = new Map<string, AgentStatusEntry>(),
     readonly projection = new AgentStatusProjection(),
-    private readonly sessionTabIndex = new AcceptedAgentStatusSessionTabIndex()
+    private readonly sessionTabIndex = new AcceptedAgentStatusSessionTabIndex(),
+    private readonly orchestrationIndex = new AcceptedAgentStatusOrchestrationIndex()
   ) {
     this.count = rows.size
+    this.embeddedOrchestrationRevision = orchestrationIndex.embeddedRevision
     this.sessionTabCursor = sessionTabIndex.journal.cursor()
+    this.worktreeAttributionCursor = orchestrationIndex.worktreeJournal.cursor()
   }
 
   subscribe(key: string, listener: () => void): () => void {
@@ -64,15 +73,30 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
     return this.get(key) !== undefined
   }
 
-  replace(replacements: Iterable<AgentStatusReplacement>): AcceptedAgentStatuses {
+  private draftHandle(): {
+    draft: AcceptedAgentStatuses
+    pending: Map<string, AgentStatusEntry | null>
+  } {
     const draft = this.pending
       ? this
-      : new AcceptedAgentStatuses(this.rows, this.projection, this.sessionTabIndex)
+      : new AcceptedAgentStatuses(
+          this.rows,
+          this.projection,
+          this.sessionTabIndex,
+          this.orchestrationIndex
+        )
     draft.titleRevision = this.titleRevision
     draft.sessionRevision = this.sessionRevision
     draft.contentRevision = this.contentRevision
+    draft.embeddedOrchestrationRevision = this.embeddedOrchestrationRevision
     draft.sessionTabCursor = this.sessionTabCursor
-    draft.pending ??= new Map()
+    draft.worktreeAttributionCursor = this.worktreeAttributionCursor
+    const pending = (draft.pending ??= new Map())
+    return { draft, pending }
+  }
+
+  replace(replacements: Iterable<AgentStatusReplacement>): AcceptedAgentStatuses {
+    const { draft, pending } = this.draftHandle()
     for (const [key, value] of replacements) {
       const prior = draft.get(key)
       if (prior === (value ?? undefined)) {
@@ -82,26 +106,19 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
         draft.count--
       } else if (value !== null && !prior) {
         draft.count++
-        if (draft.rows.has(key) && draft.pending.has(key)) {
+        if (draft.rows.has(key) && pending.has(key)) {
           draft.moved.add(key)
         }
-        draft.pending.delete(key)
+        pending.delete(key)
       }
-      draft.pending.set(key, value)
+      pending.set(key, value)
       draft.operations.push([key, value])
     }
     return draft.operations.length ? draft : this
   }
 
   refresh(keys: readonly string[]): AcceptedAgentStatuses {
-    const draft = this.pending
-      ? this
-      : new AcceptedAgentStatuses(this.rows, this.projection, this.sessionTabIndex)
-    draft.titleRevision = this.titleRevision
-    draft.sessionRevision = this.sessionRevision
-    draft.contentRevision = this.contentRevision
-    draft.sessionTabCursor = this.sessionTabCursor
-    draft.pending ??= new Map()
+    const { draft } = this.draftHandle()
     draft.refreshes = keys
     return draft
   }
@@ -134,6 +151,43 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
       return EMPTY_TAB_CHANGES
     }
     return this.sessionTabIndex.journal.since(previous.sessionTabCursor)
+  }
+
+  /** True when both committed handles share the current embedded-orchestration view. */
+  sameEmbeddedOrchestration(other: AcceptedAgentStatuses): boolean {
+    const current = this.orchestrationIndex.embeddedRevision
+    return (
+      this.sharesOwner(other) &&
+      this.pending === null &&
+      other.pending === null &&
+      this.embeddedOrchestrationRevision === current &&
+      other.embeddedOrchestrationRevision === current
+    )
+  }
+
+  embeddedOrchestrationEntries(): Iterable<AgentStatusEntry> {
+    if (this.pending && this.pending.size > 0) {
+      return this.draftEmbeddedOrchestrationEntries()
+    }
+    return this.orchestrationIndex.embedded(this.rows)
+  }
+
+  /** Pane keys whose live worktreeId changed since `previous`; null means resync. */
+  worktreeAttributionChangesSince(previous: AcceptedAgentStatuses): ReadonlySet<string> | null {
+    const currentCursor = this.orchestrationIndex.worktreeJournal.cursor()
+    if (
+      !this.sharesOwner(previous) ||
+      this.pending !== null ||
+      previous.pending !== null ||
+      this.worktreeAttributionCursor !== currentCursor ||
+      previous.worktreeAttributionCursor > currentCursor
+    ) {
+      return null
+    }
+    if (previous.worktreeAttributionCursor === currentCursor) {
+      return EMPTY_TAB_CHANGES
+    }
+    return this.orchestrationIndex.worktreeJournal.since(previous.worktreeAttributionCursor)
   }
 
   *keysForTab(tabId: string): IterableIterator<string> {
@@ -208,9 +262,14 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
       changes.length > 0
         ? collectSessionRevisionChanges(changes, this.moved)
         : { titleChanged: false, sessionChanged: false, changedTabs: null }
+    const orchestrationDelta =
+      changes.length > 0
+        ? collectOrchestrationRevisionChanges(changes, this.moved)
+        : { embeddedChanged: false, changedWorktreeKeys: null }
     const titleRevision = this.titleRevision + Number(revisionDelta.titleChanged)
     const sessionRevision = this.sessionRevision + Number(revisionDelta.sessionChanged)
     const changedSessionTabs = revisionDelta.changedTabs
+    const changedWorktreeKeys = orchestrationDelta.changedWorktreeKeys
     const now = Date.now()
     const contentChanged =
       this.moved.size > 0 ||
@@ -221,8 +280,14 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
       this.contentRevision = contentRevision
       this.titleRevision = titleRevision
       this.sessionRevision = sessionRevision
+      if (orchestrationDelta.embeddedChanged) {
+        this.orchestrationIndex.embeddedRevision += 1
+      }
+      this.embeddedOrchestrationRevision = this.orchestrationIndex.embeddedRevision
       for (const [key, value] of this.operations) {
+        const existedInRows = this.rows.has(key)
         this.sessionTabIndex.applyOperation(key, value)
+        this.orchestrationIndex.applyOperation(key, value, existedInRows)
         if (value === null) {
           this.rows.delete(key)
         } else {
@@ -233,6 +298,10 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
         this.sessionTabIndex.journal.publish(changedSessionTabs)
       }
       this.sessionTabCursor = this.sessionTabIndex.journal.cursor()
+      if (changedWorktreeKeys && changedWorktreeKeys.size > 0) {
+        this.orchestrationIndex.worktreeJournal.publish(changedWorktreeKeys)
+      }
+      this.worktreeAttributionCursor = this.orchestrationIndex.worktreeJournal.cursor()
       this.pending = null
       if (this.operations.length > 0) {
         this.operations = []
@@ -289,6 +358,13 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
   private *draftValues(): MapIterator<AgentStatusEntry> {
     for (const [, value] of this) {
       yield value
+    }
+  }
+  private *draftEmbeddedOrchestrationEntries(): IterableIterator<AgentStatusEntry> {
+    for (const entry of this.values()) {
+      if (entry.orchestration?.parentPaneKey) {
+        yield entry
+      }
     }
   }
   [Symbol.iterator](): MapIterator<[string, AgentStatusEntry]> {

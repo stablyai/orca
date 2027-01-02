@@ -141,6 +141,8 @@ const unifiedDialogSizeClass: Record<UnifiedDialogSize, string> = {
   confirm: 'sm:max-w-[420px]',
   form: 'sm:max-w-[480px]',
   list: 'sm:max-w-[520px]',
+  // One step at a time under a brand mark, with room around it.
+  'sign-in': 'gap-7 rounded-xl px-8 pt-9 pb-6 sm:max-w-[420px]',
   // The review keeps its final bounds while the panes fill and the dialog fades in.
   review:
     'flex h-[min(28rem,calc(100dvh-3rem))] flex-col sm:max-w-[680px] data-[state=open]:[--tw-enter-scale:1]! data-[state=closed]:[--tw-exit-scale:1]!'
@@ -189,8 +191,8 @@ function DialogContent({
   const unified = isUnifiedDialogSize(size)
   const hasCloseButton = showCloseButton ?? !unified
   const layout = React.useMemo<DialogLayout>(
-    () => ({ unified, busy, hasCloseButton }),
-    [unified, busy, hasCloseButton]
+    () => ({ unified, centered: size === 'sign-in', busy, hasCloseButton }),
+    [unified, size, busy, hasCloseButton]
   )
   const { onOpenAutoFocus, onPointerDownOutside, onInteractOutside } = props
   return (
@@ -279,14 +281,15 @@ function DialogContent({
 }
 
 function DialogHeader({ className, ...props }: React.ComponentProps<'div'>) {
-  const { unified, hasCloseButton } = useDialogLayout()
+  const { unified, centered, hasCloseButton } = useDialogLayout()
   return (
     <div
       data-slot="dialog-header"
       className={cn(
         'flex flex-col gap-2 text-center sm:text-left',
         unified && 'gap-0.5 text-left',
-        hasCloseButton && '[&>[data-slot=dialog-title]]:pr-8',
+        centered && 'items-center gap-2 text-center sm:text-center',
+        hasCloseButton && !centered && '[&>[data-slot=dialog-title]]:pr-8',
         className
       )}
       {...props}
@@ -387,7 +390,7 @@ function DialogTitle({
    *  confirmation's title. */
   size?: 'default' | 'display' | 'compact' | 'step'
 }) {
-  const { unified } = useDialogLayout()
+  const { unified, centered } = useDialogLayout()
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
@@ -395,6 +398,7 @@ function DialogTitle({
       className={cn(
         'text-lg leading-snug font-semibold break-words data-[size=compact]:text-sm data-[size=display]:text-2xl data-[size=display]:leading-tight data-[size=display]:tracking-tight md:data-[size=display]:text-[1.75rem]',
         unified && 'text-[15px] data-[size=compact]:text-[15px]',
+        centered && 'text-lg',
         size === 'step' && 'leading-5.5 outline-none',
         className
       )}
@@ -412,7 +416,7 @@ function DialogDescription({
    *  the 12px meta line under the title. */
   size?: 'default' | 'compact' | 'step'
 }) {
-  const { unified } = useDialogLayout()
+  const { unified, centered } = useDialogLayout()
   return (
     <DialogPrimitive.Description
       data-slot="dialog-description"
@@ -420,6 +424,7 @@ function DialogDescription({
       className={cn(
         'text-sm text-muted-foreground data-[size=compact]:text-xs',
         unified && 'text-[13px] leading-normal',
+        centered && 'text-sm leading-normal text-balance',
         size === 'step' && 'leading-4.5',
         className
       )}

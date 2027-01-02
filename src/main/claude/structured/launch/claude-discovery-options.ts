@@ -24,6 +24,8 @@ export function claudeDiscoveryOptions(input: {
    *  chat's own scratch folder, for its launch only, which holds the chat's output, not skills. */
   visuals?: { pluginDir: string | null; scratchDirectory?: string } | null
   linkedRoot?: NativeChatSkillRoot | null
+  /** Override setting sources (e.g. `['user']` for resting `/` probes so untrusted repo settings never run). */
+  settingSources?: readonly (typeof CLAUDE_DEFAULT_SETTING_SOURCES)[number][]
 }): ClaudeDiscoveryOptions {
   const configured = claudeStructuredLaunchArgs(input.configuredArgs, input.homePath)
   return {
@@ -37,7 +39,7 @@ export function claudeDiscoveryOptions(input: {
     ...(input.visuals?.pluginDir
       ? { plugins: [{ type: 'local' as const, path: input.visuals.pluginDir }] }
       : {}),
-    settingSources: [...CLAUDE_DEFAULT_SETTING_SOURCES],
+    settingSources: [...(input.settingSources ?? CLAUDE_DEFAULT_SETTING_SOURCES)],
     extraArgs: configured.extraArgs
   }
 }

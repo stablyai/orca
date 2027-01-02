@@ -58,4 +58,40 @@ describe('settings checkout machine counts', () => {
       '9 checkouts: devbox, server (2), vm-a, vm-b, vm-c, +3 more'
     )
   })
+
+  it('sorts numbered machine labels in numeric order', () => {
+    const build10 = {
+      ...server,
+      id: 'build-10',
+      path: '/srv/build-10',
+      executionHostId: 'runtime:build-10' as const
+    }
+    const build2 = {
+      ...server,
+      id: 'build-2',
+      path: '/srv/build-2',
+      executionHostId: 'runtime:build-2' as const
+    }
+    const groups = groupSettingsCheckoutsByHost(
+      projectHostSetupProjectionFromRepos([local, build10, build2]).setups
+    )
+    const labels = groups.map((group) =>
+      group[0].hostId === 'local'
+        ? 'This computer'
+        : group[0].hostId === 'runtime:build-10'
+          ? 'Build 10'
+          : 'Build 2'
+    )
+
+    const counts = countSettingsCheckoutMachines(groups, labels)
+
+    expect(counts.map(({ kind, count }) => [kind, count])).toEqual([
+      ['local', 1],
+      ['remote', 2]
+    ])
+    expect(counts[1].machines).toEqual([
+      { label: 'Build 2', count: 1 },
+      { label: 'Build 10', count: 1 }
+    ])
+  })
 })

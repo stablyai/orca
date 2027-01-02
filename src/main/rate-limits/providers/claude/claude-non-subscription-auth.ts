@@ -4,6 +4,7 @@ import {
   CLAUDE_NON_SUBSCRIPTION_ENV,
   isNonSubscriptionEnvInUse
 } from '../../../claude/structured/lifecycle/claude-structured-acquisition-message'
+import { isCustomAnthropicBaseUrl } from '../../../claude/structured/startup/claude-external-auth'
 import { readClaudeGlobalConfig } from '../../../claude/configuration/claude-global-config'
 import { claudeManagedSettingsFile } from '../../../claude/configuration/claude-managed-settings-file'
 import { withoutRejectedClaudeApiKey } from '../../../claude/configuration/claude-rejected-api-key'
@@ -13,7 +14,10 @@ import { hostShellEnvironment } from '../../../runtime/agent-session/environment
 import { readClaudeSettingsFile } from './claude-settings-proxy'
 
 // An OAuth token is a subscription login, which the fetch handles before this check.
-const BILLING_ENV = CLAUDE_NON_SUBSCRIPTION_ENV.filter((name) => name !== 'CLAUDE_CODE_OAUTH_TOKEN')
+// A Bedrock token bills only with CLAUDE_CODE_USE_BEDROCK, which is listed itself.
+const BILLING_ENV = CLAUDE_NON_SUBSCRIPTION_ENV.filter(
+  (name) => name !== 'CLAUDE_CODE_OAUTH_TOKEN' && name !== 'AWS_BEARER_TOKEN_BEDROCK'
+)
 
 export async function readClaudeAuthSources(
   configDir?: string,
@@ -68,6 +72,9 @@ export async function claudeUsesNonSubscriptionAuth(
   return false
 
   async function inUse(name: string, value: string): Promise<boolean> {
+    if (name === 'ANTHROPIC_BASE_URL') {
+      return isCustomAnthropicBaseUrl(value)
+    }
     if (name !== 'ANTHROPIC_API_KEY') {
       return isNonSubscriptionEnvInUse(name, value)
     }

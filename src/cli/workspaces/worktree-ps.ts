@@ -49,7 +49,12 @@ export const runWorktreePs: CommandHandler = async ({ flags, client, json }) => 
     { ...result, result: { ...listed, worktrees, ...(otherBots.length ? { otherBots } : {}) } },
     json,
     () =>
-      formatWorktreePs({ ...listed, worktrees: annotate(listed.worktrees) }, Date.now(), otherBots)
+      formatWorktreePs(
+        { ...listed, worktrees: annotate(listed.worktrees) },
+        Date.now(),
+        otherBots,
+        since === undefined ? undefined : result.result.worktrees
+      )
   )
 }
 

@@ -24,6 +24,10 @@ import {
 } from './mobile-markdown-mentions'
 import { showSlackBold, showSlackCodeEscapes } from '#shared/connectors/slack-message-markup'
 import { showSlackMentionTokens, type ChatPeople } from '#shared/connectors/slack-mention-tokens'
+import {
+  showNativeChatInvocations,
+  type NativeChatInvocations
+} from '#shared/native-chat/input/commands/native-chat-invocation-tokens'
 import { replaceMdastEmojiShortcodes } from '#shared/markdown/chat-emoji-shortcodes'
 
 const NO_DIRECTIVES: NativeChatVisualDirective[] = []
@@ -35,7 +39,7 @@ const storeSettledTree = settledTreeCache.storeLinked
 
 /** Chat links drawn into the tree: host-confirmed file paths and `#123` refs; with
  *  `slackMentions`, a Slack message's mentions, code and bold; with `slackPeople`, Slack's mention
- *  tokens. */
+ *  tokens; with `invocations`, the commands and skills a person's message invokes. */
 type MobileMarkdownTreeLinks = {
   fileLinkExists: FileLinkExists | undefined
   /** The folder name relative paths resolve from. */
@@ -43,6 +47,7 @@ type MobileMarkdownTreeLinks = {
   githubRepo: MobileMarkdownLinks['githubRepo'] | undefined
   slackMentions?: boolean
   slackPeople?: ChatPeople | null
+  invocations?: NativeChatInvocations | null
   emojiShortcodes?: boolean
 }
 
@@ -52,6 +57,10 @@ function isStarredEmphasis(node: { type: string; data?: EmphasisData }): boolean
 
 function mentionNode(value: string): { type: string; value: string } {
   return { type: 'mention', value }
+}
+
+function invocationNode(value: string): { type: string; value: string; invocation: true } {
+  return { type: 'mention', value, invocation: true }
 }
 
 /** The tree MobileMarkdown draws; with `visuals`, directive lines become placeholders. With
@@ -67,6 +76,7 @@ export function useMobileMarkdownTree(
     githubRepo,
     slackMentions = false,
     slackPeople = null,
+    invocations = null,
     emojiShortcodes = false
   }: MobileMarkdownTreeLinks,
   documentImages = false
@@ -90,6 +100,9 @@ export function useMobileMarkdownTree(
       } else if (slackPeople) {
         showSlackMentionTokens(tree, slackPeople, mentionNode)
       }
+      if (invocations) {
+        showNativeChatInvocations(tree, invocations, invocationNode)
+      }
       // Same order as desktop: file links first, so a path's `#` never becomes an issue link.
       if (exists) {
         linkNativeChatFilePaths(tree, exists, false, fileLinkRootName)
@@ -101,7 +114,7 @@ export function useMobileMarkdownTree(
         replaceMdastEmojiShortcodes(tree)
       }
     },
-    [emojiShortcodes, fileLinkRootName, githubRepo, slackMentions, slackPeople]
+    [emojiShortcodes, fileLinkRootName, githubRepo, invocations, slackMentions, slackPeople]
   )
   const link = useMemo(
     () => (tree: Root) => applyLink(tree, fileLinkExists),
@@ -115,6 +128,7 @@ export function useMobileMarkdownTree(
         documentImages,
         slackMentions,
         slackPeople,
+        invocations,
         hasFileLinkExists,
         fileLinkRootName,
         githubRepo,
@@ -125,6 +139,7 @@ export function useMobileMarkdownTree(
       documentImages,
       slackMentions,
       slackPeople,
+      invocations,
       hasFileLinkExists,
       fileLinkRootName,
       githubRepo,

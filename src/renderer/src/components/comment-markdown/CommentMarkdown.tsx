@@ -219,8 +219,10 @@ const CommentMarkdown = React.memo(
           : rehypePlugins,
       [extension, trackCodeFences]
     )
-    const baseRemarkPlugins = React.useMemo<RemarkPlugins>(() => {
-      const basePlugins = singleTildeStrikethrough
+    // The file and reference links change only the parsed tree, so a new answer about which files
+    // exist keeps the parser and every block it has read.
+    const grammar = React.useMemo<Record<'start' | 'end' | 'last' | 'all', RemarkPlugins>>(() => {
+      const start: RemarkPlugins = singleTildeStrikethrough
         ? remarkPlugins
         : [
             ...remarkPlugins,
@@ -229,37 +231,38 @@ const CommentMarkdown = React.memo(
             remarkWindowsPaths,
             remarkLiteralPathUnderscores
           ]
-      const plugins = fileLinkExists
-        ? [
-            ...basePlugins,
-            remarkNativeChatFileLinks(fileLinkExists, fileLinkWindowsHost, fileLinkRootName)
-          ]
-        : basePlugins
-      const withMath: RemarkPlugins = math ? [...plugins, remarkChatMath] : plugins
-      const withFences = trackCodeFences ? [...withMath, remarkMarkdownClosingFence] : withMath
-      const withExtension = extension ? [...withFences, ...extension.remarkPlugins] : withFences
-      const withReferences =
-        githubRepo || linkQualifiedGitHubReferences
-          ? [...withExtension, remarkGitHubReferences(githubRepo ?? null)]
-          : withExtension
-      if (extension?.remarkPlugins.length && !extension.extraFlowSyntaxMarkers) {
-        return withReferences
-      }
-      return [
-        ...withReferences,
-        [remarkPlainParagraph, { markers: extension?.extraFlowSyntaxMarkers }]
+      const end: RemarkPlugins = [
+        ...(math ? [remarkChatMath] : []),
+        ...(trackCodeFences ? [remarkMarkdownClosingFence] : []),
+        ...(extension?.remarkPlugins ?? [])
       ]
-    }, [
-      extension,
-      fileLinkExists,
-      fileLinkRootName,
-      fileLinkWindowsHost,
-      githubRepo,
-      linkQualifiedGitHubReferences,
-      math,
-      trackCodeFences,
-      singleTildeStrikethrough
-    ])
+      const last: RemarkPlugins =
+        extension?.remarkPlugins.length && !extension.extraFlowSyntaxMarkers
+          ? []
+          : [[remarkPlainParagraph, { markers: extension?.extraFlowSyntaxMarkers }]]
+      return { start, end, last, all: [...start, ...end, ...last] }
+    }, [extension, math, trackCodeFences, singleTildeStrikethrough])
+    const baseRemarkPlugins = React.useMemo<RemarkPlugins>(
+      () => [
+        ...grammar.start,
+        ...(fileLinkExists
+          ? [remarkNativeChatFileLinks(fileLinkExists, fileLinkWindowsHost, fileLinkRootName)]
+          : []),
+        ...grammar.end,
+        ...(githubRepo || linkQualifiedGitHubReferences
+          ? [remarkGitHubReferences(githubRepo ?? null)]
+          : []),
+        ...grammar.last
+      ],
+      [
+        grammar,
+        fileLinkExists,
+        fileLinkRootName,
+        fileLinkWindowsHost,
+        githubRepo,
+        linkQualifiedGitHubReferences
+      ]
+    )
     const activeRemarkPlugins = React.useMemo(
       () => (htmlAsText ? [remarkUnsupportedHtml, ...baseRemarkPlugins] : baseRemarkPlugins),
       [baseRemarkPlugins, htmlAsText]
@@ -274,7 +277,7 @@ const CommentMarkdown = React.memo(
       plainText ? '' : content,
       growing,
       math,
-      activeRemarkPlugins,
+      grammar.all,
       extension,
       htmlAsText ? unknownHtmlRendersAsText : undefined
     )

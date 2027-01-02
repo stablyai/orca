@@ -159,7 +159,9 @@ function parkedLine(
             { distro, reason: wslMovePausedReason(state.reason, t) }
           ),
           ...wslMovePausedNextStep(state.reason, distro, t),
-          ...(state.openTerminals?.length ? [wslMoveOpenAtLastTry(state.openTerminals, t)] : [])
+          ...(state.openTerminals?.length
+            ? [wslMoveOpenAtLastTry(state.openTerminals, state.openTerminalsMore, t)]
+            : [])
         ].join(' ')
       }
     case 'path-conflict':

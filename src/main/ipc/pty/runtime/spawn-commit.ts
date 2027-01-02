@@ -10,6 +10,8 @@ import { commitPtySpawn } from '../spawn/spawn-commit-assembly'
 import type { PtySpawnPaneBinding } from '../spawn/spawn-commit-binding'
 import { spawnCommitBindingOrigin } from '../../../persistence/loading-store/terminal-bindings/pty-binding-span'
 import { commitPtyWithOpenCodePromptIntent } from '../../../opencode/startup-prompts/opencode-startup-prompt-owner'
+import { admitRendererAgentLaunchAuthority } from '../pane/launch-authority'
+import { resumeSpawnRefusal } from '../../../pty/host-env/saved-resume-admission'
 
 export async function commitRuntimePtySpawn(ctx: RuntimePtySpawnState) {
   return commitPtyWithOpenCodePromptIntent(ctx, () => {
@@ -18,8 +20,8 @@ export async function commitRuntimePtySpawn(ctx: RuntimePtySpawnState) {
     // Fallback may follow an access error; only proven absence authorizes changing the saved folder.
     const correctStartupCwd = startupCwdFallback ? ctx.correctStartupCwd : undefined
     const ensure = ctx.result.agentSessionEnsure
+    const isFreshSpawn = ctx.result.isReattach !== true && ensure?.disposition !== 'adopted'
     if (!args.connectionId) {
-      const isFreshSpawn = ctx.result.isReattach !== true && ensure?.disposition !== 'adopted'
       recordPtyEffectiveShell(
         ctx.result.id,
         ctx.result.wslDistro ? 'wsl.exe' : isFreshSpawn ? ctx.daemonShellOverride : undefined
@@ -40,9 +42,19 @@ export async function commitRuntimePtySpawn(ctx: RuntimePtySpawnState) {
         store: ctx.hostSessionBinding?.store ?? ctx.deps.store,
         worktreeId: args.worktreeId,
         shellOverride: ctx.daemonShellOverride,
-        rendererLaunchAuthority: null,
+        rendererLaunchAuthority: resumeSpawnRefusal(ctx.resumeAdmission)
+          ? null
+          : admitRendererAgentLaunchAuthority({
+              launchToken: args.launchToken,
+              spawnEnv: ctx.spawnOptions.env,
+              launchAgent: args.launchAgent,
+              launchConfig: args.launchConfig,
+              isReattach: !isFreshSpawn,
+              hasStablePaneOwner: ctx.stablePaneOwner !== null,
+              incarnationId: ctx.result.incarnationId
+            }),
         launchedAgent: null,
-        // The runtime's own create records its launch once the spawn commits.
+        // Keep freshSpawn false: runtime splits and shells still record their own launch facts after spawn.
         freshSpawn: false
       },
       preAllocatedHandle: args.preAllocatedHandle,

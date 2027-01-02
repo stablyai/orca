@@ -1,11 +1,12 @@
 import {
   selectVisibleAgentOrchestration,
-  representedOrchestrationWorktrees,
   type VisibleOrchestrationState
 } from '@/runtime/agent-orchestration/visible-agent-orchestration'
+import { AcceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import type { AppState } from '@/store/types'
 import type { AgentStatusOrchestrationContext } from '#shared/agent-status/contracts/agent-status-types'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { rowIdentities, type RowIdentities } from './orchestration-row-identities'
 
 type OrchestrationIndexState = Pick<
   AppState,
@@ -18,6 +19,7 @@ type RuntimeOrchestrationRecord = Record<string, AgentStatusOrchestrationContext
 type RuntimeEntriesCache = {
   source: OrchestrationIndexState['runtimeAgentOrchestrationByPaneKey']
   entries: [string, AgentStatusOrchestrationContext][]
+  indexByPaneKey: Map<string, number>
 }
 
 type TabMembershipCache = {
@@ -28,7 +30,7 @@ type TabMembershipCache = {
 type PaneWorktreeProjectionCache = {
   runtimeSource: OrchestrationIndexState['runtimeAgentOrchestrationByPaneKey']
   liveSource: OrchestrationIndexState['agentStatusByPaneKey']
-  representedSource: OrchestrationIndexState['unifiedTabsByWorktree']
+  representedRows: RowIdentities | null
   paneWorktreeIds: readonly (string | undefined)[]
 }
 
@@ -47,6 +49,7 @@ const EMPTY_SOURCE = {}
 const EMPTY_WORKTREE_AGENT_ORCHESTRATION: RuntimeOrchestrationRecord = Object.freeze({})
 const EMPTY_WORKTREE_AGENT_ORCHESTRATION_INDEX: ReadonlyMap<string, RuntimeOrchestrationRecord> =
   new Map()
+const EMPTY_REPRESENTED_WORKTREES: ReadonlyMap<string, string> = new Map()
 
 // Why null-prototype: a pane key of `__proto__` is a plain data key here. On a
 // normal object the first write silently vanishes into the prototype setter,
@@ -60,25 +63,88 @@ let tabMembershipCache: TabMembershipCache | null = null
 let paneWorktreeProjectionCache: PaneWorktreeProjectionCache | null = null
 let orchestrationIndexCache: OrchestrationIndexCache | null = null
 
+function patchPaneWorktreeIds(
+  previous: readonly (string | undefined)[],
+  changedPaneKeys: ReadonlySet<string>,
+  indexByPaneKey: ReadonlyMap<string, number>,
+  agentStatusByPaneKey: OrchestrationIndexState['agentStatusByPaneKey']
+): readonly (string | undefined)[] {
+  if (changedPaneKeys.size === 0) {
+    return previous
+  }
+  let next: (string | undefined)[] | null = null
+  for (const paneKey of changedPaneKeys) {
+    const entryIndex = indexByPaneKey.get(paneKey)
+    if (entryIndex === undefined) {
+      continue
+    }
+    const slot = entryIndex * 3
+    const nextWorktreeId = agentStatusByPaneKey.get(paneKey)?.worktreeId
+    if ((next ?? previous)[slot] !== nextWorktreeId) {
+      next ??= previous.slice()
+      next[slot] = nextWorktreeId
+    }
+  }
+  return next ?? previous
+}
+
+function reusePaneWorktreeIds(
+  cached: PaneWorktreeProjectionCache | null,
+  runtimeSource: OrchestrationIndexState['runtimeAgentOrchestrationByPaneKey'],
+  representedRows: RowIdentities | null,
+  indexByPaneKey: ReadonlyMap<string, number>,
+  agentStatusByPaneKey: OrchestrationIndexState['agentStatusByPaneKey']
+): readonly (string | undefined)[] | null {
+  if (
+    !cached ||
+    cached.runtimeSource !== runtimeSource ||
+    cached.representedRows !== representedRows
+  ) {
+    return null
+  }
+  if (
+    agentStatusByPaneKey instanceof AcceptedAgentStatuses &&
+    cached.liveSource instanceof AcceptedAgentStatuses
+  ) {
+    const changedPaneKeys = agentStatusByPaneKey.worktreeAttributionChangesSince(cached.liveSource)
+    if (changedPaneKeys === null) {
+      return null
+    }
+    const paneWorktreeIds = patchPaneWorktreeIds(
+      cached.paneWorktreeIds,
+      changedPaneKeys,
+      indexByPaneKey,
+      agentStatusByPaneKey
+    )
+    cached.liveSource = agentStatusByPaneKey
+    cached.paneWorktreeIds = paneWorktreeIds
+    return paneWorktreeIds
+  }
+  return cached.liveSource === agentStatusByPaneKey ? cached.paneWorktreeIds : null
+}
+
 /** Key on live attribution for exact runtime pane keys, preserving early SSH rows and ignoring stale entry.paneKey fields. */
 function projectPaneWorktreeIds(
   runtimeSource: OrchestrationIndexState['runtimeAgentOrchestrationByPaneKey'],
   runtimeEntries: readonly [string, AgentStatusOrchestrationContext][],
+  indexByPaneKey: ReadonlyMap<string, number>,
   agentStatusByPaneKey: OrchestrationIndexState['agentStatusByPaneKey'],
   state: OrchestrationIndexState
 ): readonly (string | undefined)[] {
-  // Cache by map identity so all cards share one attribution scan per publication.
-  if (
-    paneWorktreeProjectionCache?.runtimeSource === runtimeSource &&
-    paneWorktreeProjectionCache.liveSource === agentStatusByPaneKey &&
-    paneWorktreeProjectionCache.representedSource === state.unifiedTabsByWorktree
-  ) {
-    return paneWorktreeProjectionCache.paneWorktreeIds
+  // Key on the RowIdentities wrapper (not its mutated worktrees Map) plus worktreeId journal deltas.
+  const representedRows = state.unifiedTabsByWorktree ? rowIdentities(state) : null
+  const reused = reusePaneWorktreeIds(
+    paneWorktreeProjectionCache,
+    runtimeSource,
+    representedRows,
+    indexByPaneKey,
+    agentStatusByPaneKey
+  )
+  if (reused) {
+    return reused
   }
   const paneWorktreeIds: (string | undefined)[] = []
-  const represented = state.unifiedTabsByWorktree
-    ? representedOrchestrationWorktrees(state)
-    : new Map<string, string>()
+  const represented = representedRows?.worktrees ?? EMPTY_REPRESENTED_WORKTREES
   for (const [paneKey, context] of runtimeEntries) {
     paneWorktreeIds.push(
       agentStatusByPaneKey.get(paneKey)?.worktreeId,
@@ -91,7 +157,7 @@ function projectPaneWorktreeIds(
   paneWorktreeProjectionCache = {
     runtimeSource,
     liveSource: agentStatusByPaneKey,
-    representedSource: state.unifiedTabsByWorktree,
+    representedRows,
     paneWorktreeIds
   }
   return paneWorktreeIds
@@ -228,10 +294,14 @@ export function selectWorktreeAgentOrchestrationIndex(
   const runtimeAgentOrchestrationByPaneKey = selectVisibleAgentOrchestration(state)
   // Cache context entries separately so unrelated live churn cannot force enumeration.
   if (runtimeEntriesCache?.source !== runtimeAgentOrchestrationByPaneKey) {
-    runtimeEntriesCache = {
-      source: runtimeAgentOrchestrationByPaneKey,
-      entries: Object.entries(runtimeAgentOrchestrationByPaneKey)
+    const entries = Object.entries(runtimeAgentOrchestrationByPaneKey)
+    const indexByPaneKey = new Map<string, number>()
+    let index = 0
+    for (const [paneKey] of entries) {
+      indexByPaneKey.set(paneKey, index)
+      index += 1
     }
+    runtimeEntriesCache = { source: runtimeAgentOrchestrationByPaneKey, entries, indexByPaneKey }
   }
   const runtimeEntries = runtimeEntriesCache.entries
   // With no contexts, leave unrelated slices unread.
@@ -247,6 +317,7 @@ export function selectWorktreeAgentOrchestrationIndex(
   const paneWorktreeIds = projectPaneWorktreeIds(
     runtimeAgentOrchestrationByPaneKey,
     runtimeEntries,
+    runtimeEntriesCache.indexByPaneKey,
     state.agentStatusByPaneKey ?? EMPTY_SOURCE,
     state
   )

@@ -9,7 +9,7 @@ import {
   onLastBridgedTerminalExit,
   retryMoveAfterLastBridgedExit
 } from '../../ssh/legacy-relay/bridge/legacy-relay-move-retry'
-import { awaitSshStartupReady } from './ssh-startup-ready'
+import { awaitSshStartupReady } from '../../ssh/application/ssh-startup-ready'
 import { appendFile } from 'node:fs/promises'
 import {
   sshManagedServerIsDown,

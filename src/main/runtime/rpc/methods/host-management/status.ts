@@ -9,6 +9,10 @@ import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import type { HostStatusReply } from '#shared/rpc-contract/host-management/status-rpc-results'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import {
+  BOTS_HOME_PIN_SESSION_TABS_SIDE_CHATS_RUNTIME_CAPABILITY,
+  BOTS_HOME_PIN_SIDE_CHATS_RUNTIME_CAPABILITY
+} from '#shared/bot-runtime-capabilities'
 import { NOTIFICATIONS_DESKTOP_PRESENCE_RUNTIME_CAPABILITY } from '#shared/app-lifecycle/presence/desktop-client-presence'
 import { readHostMachineWithin } from '../../../hosts/platform-probe/runtime-host-machine'
 import { MACHINE_NAME_PUBLISH_WAIT_MS } from '../../../hosts/platform-probe/runtime-machine-name'
@@ -32,7 +36,14 @@ export function receiptStatus(context: RpcContext) {
     : {}
 }
 
-/** The host's status without what a share can't use: a teammate being at a desk says nothing about the owner. */
+/** A teammate being at a desk says nothing about the owner, and only the owner pins side chats. */
+const NOT_FOR_SHARES: ReadonlySet<string> = new Set([
+  NOTIFICATIONS_DESKTOP_PRESENCE_RUNTIME_CAPABILITY,
+  BOTS_HOME_PIN_SIDE_CHATS_RUNTIME_CAPABILITY,
+  BOTS_HOME_PIN_SESSION_TABS_SIDE_CHATS_RUNTIME_CAPABILITY
+])
+
+/** The host's status without what a share can't use. */
 function hostStatusFor({
   runtime,
   callerScope
@@ -41,9 +52,7 @@ function hostStatusFor({
   return callerScope?.kind === 'bot-share'
     ? {
         ...status,
-        capabilities: status.capabilities?.filter(
-          (capability) => capability !== NOTIFICATIONS_DESKTOP_PRESENCE_RUNTIME_CAPABILITY
-        )
+        capabilities: status.capabilities?.filter((capability) => !NOT_FOR_SHARES.has(capability))
       }
     : status
 }

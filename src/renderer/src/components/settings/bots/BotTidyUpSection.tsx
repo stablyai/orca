@@ -1,5 +1,5 @@
 import { botCodedText } from '../../../../../shared/bots/core/bot-failure-copy'
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import { BotTidyUpReview, tidyUpRunMeta } from '@/components/bots/soul-memory/BotTidyUpReview'
 import { useBotTidyUp } from '@/components/bots/soul-memory/use-bot-tidy-up'
 import { Button } from '@/components/ui/button'
@@ -26,6 +26,7 @@ import {
   type TidyUpEvery
 } from '../../../../../shared/bots/soul-memory/bot-tidy-up'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
+import { SettingsControlsOffContext } from '@/components/bots/settings-view/BotSettingsRows'
 import { Switch } from '@/components/ui/switch'
 import { SettingsRow, SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'
 
@@ -45,6 +46,7 @@ export function BotTidyUpSection({
   update: (updates: BotUpdateParams['updates']) => Promise<Bot | null>
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const controlsOff = useContext(SettingsControlsOffContext)
   const setting = botTidyUp(bot)
   const supportsTime = useBotHostHas(bot.hostId, BOTS_TIDY_UP_TIME_RUNTIME_CAPABILITY)
   const { view, tidyNow, undo } = useBotTidyUp(bot)
@@ -102,9 +104,10 @@ export function BotTidyUpSection({
             control={
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 <Select
+                  disabled={controlsOff}
                   value={setting.every}
                   onValueChange={(value) => {
-                    if (isEvery(value)) {
+                    if (!controlsOff && isEvery(value)) {
                       change({ every: value })
                     }
                   }}
@@ -129,9 +132,9 @@ export function BotTidyUpSection({
                 </span>
                 <Select
                   value={setting.at}
-                  disabled={!supportsTime}
+                  disabled={controlsOff || !supportsTime}
                   onValueChange={(value) => {
-                    if (TIDY_UP_TIME_PATTERN.test(value)) {
+                    if (!controlsOff && TIDY_UP_TIME_PATTERN.test(value)) {
                       change({ at: value })
                     }
                   }}

@@ -115,6 +115,8 @@ export type StructuredAgentSessionProviderChild = StructuredAgentSessionProvider
   phase: Provider.StructuredAgentSessionProviderChildPhase
   /** Models the live agent's CLI is too old for, as their refusals name them. */
   refusedModels?: readonly string[]
+  /** The version those saved before a reattach name. */
+  refusedCliVersion?: string
   /** MCP servers handed to the agent whose session open has not answered yet, memory-only. */
   startingMcpServers?: readonly string[]
   /** Immutable, memory-only opening send ID; distinguishes its restart from another start. */
@@ -285,7 +287,11 @@ export type StructuredAgentSessionHostDeps = {
     typedBy: AgentJournalTypedBy | undefined
   ) => void
   /** The chat is a paused bot's own: it starts no turn, and its queue waits. `founding`: not saved yet. */
-  chatPaused?: (sessionId: string, founding?: AgentSessionConversationView) => boolean
+  /** 'leaving': its bot is being moved to another computer. 'unavailable': it waits for its new owner. */
+  chatPaused?: (
+    sessionId: string,
+    founding?: AgentSessionConversationView
+  ) => boolean | 'leaving' | 'unavailable'
   /** Settles once this start has carried on what the last run cut; groups go on from there. */
   restartContinued?: () => Promise<unknown>
   startupLimits?: Partial<StructuredAgentSessionStartupLimits>
@@ -416,6 +422,8 @@ export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverC
   acquireAborts?: Pick<StructuredAgentSessionAcquireAborts, 'begin'>
   deliveryOrder?: StructuredAgentSessionDeliveryOrder
   workChanged?: () => void
+  /** Tells only the clients waiting for this send's hand-over. */
+  handoverBegan?: () => void
   /** Quit has stopped delivery. */
   quitting?: () => boolean
   holdClosedInput?: (id: string, fence: number, cause: UnsentSendHold['cause']) => Promise<void>

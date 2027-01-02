@@ -1,6 +1,13 @@
 import { create } from 'zustand'
 
-type Expansion = { worktreeId: string; groupId: string; visibleTabId: string; restore: () => void }
+type Expansion = {
+  worktreeId: string
+  groupId: string
+  visibleTabId: string
+  restore: () => void
+  /** Stops watching for a reason to restore, so another pane can take over. */
+  release: () => void
+}
 
 /** The split pane that fills its workspace, hiding the panes beside it. */
 export const usePaneExpansion = create<Expansion | null>(() => null)
