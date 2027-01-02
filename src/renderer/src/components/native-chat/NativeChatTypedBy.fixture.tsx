@@ -7,14 +7,22 @@ import {
   NativeChatSlackMirrorContext,
   type NativeChatSlackMirror
 } from './slack-mirror/native-chat-slack-mirror'
-import { ChatPastOwnersContext } from './NativeChatTypedByTag'
+import { fixtureCos } from '@/component-fixtures/fixture-bot-panel'
+import { chatTakingSends } from '../bots/connectors/orca-sign-in.test-fixture'
+import { NativeChatBotKickoffContext } from './native-chat-bot-kickoff-view'
 import { NativeChatUserMessageRow } from './messages/rows/NativeChatUserMessageRow'
 import { NativeChatQueuedMessageCard } from './queue/NativeChatQueuedMessageCard'
 
 // The fixture window has no Orca sign-in, so the host's comparison (`own: false`) decides.
 const SAM = { name: 'Sam Lee', accountId: 'sam', own: false, computer: "Sam's MacBook Pro" }
 const MIRRORED = 'm-mirrored'
-const PAST_OWNERS = [{ accountId: 'maya', name: 'Maya Lind', until: 1_763_400_000_000 }]
+const NEW_OWNERS = {
+  ...chatTakingSends(async () => true),
+  bot: {
+    ...fixtureCos,
+    pastOwners: [{ accountId: 'maya', name: 'Maya Lind', until: 1_763_400_000_000 }]
+  }
+}
 
 const link: ExternalConversationLink = {
   source: 'slack',
@@ -146,7 +154,7 @@ export const transcript = defineFixture({
 export const newOwner = defineFixture({
   width: 720,
   render: () => (
-    <ChatPastOwnersContext.Provider value={PAST_OWNERS}>
+    <NativeChatBotKickoffContext.Provider value={NEW_OWNERS}>
       <Frame>
         <Row
           value={message('n-1', 'Send the weekly numbers to #finance every Monday.', {
@@ -161,6 +169,6 @@ export const newOwner = defineFixture({
           })}
         />
       </Frame>
-    </ChatPastOwnersContext.Provider>
+    </NativeChatBotKickoffContext.Provider>
   )
 })

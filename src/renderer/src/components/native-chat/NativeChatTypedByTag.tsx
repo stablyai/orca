@@ -1,9 +1,9 @@
-import { createContext, useContext } from 'react'
+import { useContext } from 'react'
 import { PersonAvatar } from '@/components/PersonAvatar'
 import { Badge } from '@/components/ui/badge'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { Bot } from '#shared/bot-types'
+import { NativeChatBotKickoffContext } from './native-chat-bot-kickoff-view'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { isBotChatSharingReleased } from '#shared/bots/sharing/bot-chat-sharing-release'
 import {
@@ -21,15 +21,12 @@ export function useOtherPersonTypist(typist: PersonTypist | undefined): PersonTy
   return typistOtherThanViewer(typist, viewer)
 }
 
-/** Who had the chat's bot before, on the same computer. */
-export const ChatPastOwnersContext = createContext<Bot['pastOwners']>(undefined)
-
 /** As above, for a message in the transcript. One typed at the computer itself names nobody, so until the bot
  *  got a new owner it was the old one's. */
 export function useMessageTypist(message: NativeChatMessage): PersonTypist | undefined {
   const t = useTranslate()
   const { typist, typedAtHost, timestamp } = message
-  const past = useContext(ChatPastOwnersContext)?.find(
+  const past = useContext(NativeChatBotKickoffContext)?.bot?.pastOwners?.find(
     ({ until }) => typedAtHost && timestamp !== null && timestamp <= until
   )
   return useOtherPersonTypist(
