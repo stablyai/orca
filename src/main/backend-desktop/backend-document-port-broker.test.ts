@@ -3,9 +3,9 @@ import { setupDriverWriteHarness } from '../ipc/pty/delivery/pty-window-holder-t
 import { serverSubscriptionControls } from '../ipc/runtime-environments/subscriptions/runtime-environment-binary-payload'
 import {
   isDocumentRuntimeMethod,
-  isDocumentRuntimeStream,
   isRenewableDocumentStream
 } from '#shared/rpc-contract/document-runtime-methods'
+import { BACKEND_RUNTIME_SUBSCRIBE_METHOD } from '#shared/backend/backend-document-ipc'
 import { STREAMING_RPC_METHODS } from '../runtime/rpc/callers/declared-rpc-callers.generated'
 import { createMockPortPair, openDocument } from './backend-document-port-test-harness'
 import { EventEmitter } from 'node:events'
@@ -731,7 +731,7 @@ const NOT_FOLLOWED_BY_WINDOW = new Set([
 it('classifies every streaming RPC method as window-followed or explicitly excluded', () => {
   const serverStreams = new Set(STREAMING_RPC_METHODS)
   for (const method of STREAMING_RPC_METHODS) {
-    const listed = isDocumentRuntimeStream(method)
+    const listed = isDocumentRuntimeMethod(BACKEND_RUNTIME_SUBSCRIBE_METHOD, method)
     const excluded = NOT_FOLLOWED_BY_WINDOW.has(method)
     expect(listed !== excluded, `${method}: listed=${listed}, excluded=${excluded}`).toBe(true)
     expect(isRenewableDocumentStream(method)).toBe(listed && method !== 'agentSession.subscribe')

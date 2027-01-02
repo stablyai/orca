@@ -55,8 +55,7 @@ class WorkerDockFeed {
   private retry: ReturnType<typeof setTimeout> | undefined
   private aging: ReturnType<typeof setTimeout> | undefined
   private generation = 0
-  private streamEpoch = 0
-  private snapshotEpoch = 0
+  private lostRevision = false
   private active = false
   private clockOffsetMs = 0
   get unused(): boolean {
@@ -99,14 +98,14 @@ class WorkerDockFeed {
   ): void {
     if (
       snapshot &&
+      !this.lostRevision &&
       this.state.snapshot &&
-      this.snapshotEpoch === this.streamEpoch &&
       snapshot.revision < this.state.snapshot.revision
     ) {
       return
     }
-    if (snapshot) {
-      this.snapshotEpoch = this.streamEpoch
+    if (snapshot && snapshot !== this.state.snapshot) {
+      this.lostRevision = false
     }
     // Hosts predating currentOnly still include settled entries in the same snapshot.
     if (snapshot && !snapshot.currentOnly) {
@@ -157,7 +156,7 @@ class WorkerDockFeed {
         }
       }
     }
-    this.live = this.active && (snapshot !== null || available)
+    this.live = this.active && !this.lostRevision
     this.state = {
       snapshot: snapshot ?? this.state.snapshot,
       available,
@@ -177,14 +176,13 @@ class WorkerDockFeed {
     this.retry = undefined
     this.active = true
     this.live = false
-    const generation = ++this.generation
+    let generation = ++this.generation
     const live = () => generation === this.generation && this.listeners.size > 0
     const lose = (error?: unknown) => {
       if (!live()) {
         return
       }
       ++this.generation
-      ++this.streamEpoch
       this.active = false
       this.live = false
       this.stop?.()
@@ -221,7 +219,8 @@ class WorkerDockFeed {
           if (!live()) {
             return
           }
-          ++this.streamEpoch
+          generation = ++this.generation
+          this.lostRevision = true
           this.publish(null, false)
         },
         onError: lose,
@@ -239,7 +238,6 @@ class WorkerDockFeed {
     const detailed = this.details.size > 0
     if (detailed !== this.detailed) {
       ++this.generation
-      ++this.streamEpoch
       this.active = false
       this.stop?.()
       this.stop = undefined
@@ -292,7 +290,6 @@ class WorkerDockFeed {
   }
   private async readWindow(anchor: string): Promise<void> {
     const generation = this.generation
-    const streamEpoch = this.streamEpoch
     const revision = this.state.snapshot?.revision
     try {
       const result = await callRuntimeRpc(this.target, 'orchestration.workerDockRead', {
@@ -301,19 +298,11 @@ class WorkerDockFeed {
         anchor,
         currentOnly: true
       })
-      if (
-        generation === this.generation &&
-        streamEpoch === this.streamEpoch &&
-        this.listeners.size
-      ) {
+      if (generation === this.generation && this.listeners.size) {
         this.publish(this.onClientClock(WorkerDockSnapshot.parse(result)), true)
       }
     } catch {
-      if (
-        generation === this.generation &&
-        streamEpoch === this.streamEpoch &&
-        this.state.snapshot?.revision === revision
-      ) {
+      if (generation === this.generation && this.state.snapshot?.revision === revision) {
         this.publish(null, false)
       }
     }

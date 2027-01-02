@@ -210,8 +210,6 @@ export function subscribeRuntimeLayout(
           if (streamGeneration !== generation) {
             return
           }
-          epoch = undefined
-          lastSeq = undefined
           setStatus({ state: 'lost' })
           if (streamGeneration === generation) {
             setStatus({ state: 'connecting' })

@@ -14,33 +14,18 @@ import {
 } from '../usage/backend-port-client'
 import type { RuntimeEnvironmentSubscriptionHandle } from './runtime-environment-subscriptions'
 
-type ActiveRenewal = {
-  onPortOpen(generation: number): void
-  onDisconnect(): void
-}
-
 let portOpen = false
-let portGeneration = 0
-const activeRenewals = new Set<ActiveRenewal>()
+const waiting = new Set<() => void>()
+
+backendUsageTransport.onConnectionChanged((connected) => {
+  portOpen &&= connected
+})
 
 onPortOpen(() => {
   portOpen = true
-  const generation = ++portGeneration
-  for (const entry of Array.from(activeRenewals)) {
-    entry.onPortOpen(generation)
-  }
-})
-
-backendUsageTransport.onConnectionChanged((connected, meta) => {
-  if (!connected) {
-    portOpen = false
-    for (const entry of Array.from(activeRenewals)) {
-      entry.onDisconnect()
-    }
-  } else if (meta?.initial) {
-    portOpen = true
-    portGeneration += 1
-  }
+  const starts = Array.from(waiting)
+  waiting.clear()
+  starts.forEach((start) => start())
 })
 
 function unavailable(id: string) {
@@ -62,18 +47,8 @@ export function subscribeRuntime(
   callback: (response: RuntimeRpcResponse<unknown>) => void,
   onLost?: () => void
 ): RuntimeEnvironmentSubscriptionHandle {
-  const renewable = isRenewableDocumentStream(args.method)
-  let disposed = false
-  let controller = new AbortController()
-  let waitingForPort = false
-  let notifiedLost = false
-  let attemptPort = 0
-  let attemptDisconnected = false
-
+  const controller = new AbortController()
   const remove = onStream(subscriptionId, (payload) => {
-    if (disposed) {
-      return
-    }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the backend stream dispatcher emits this subscription's frames.
     const response = payload as RuntimeRpcResponse<unknown>
     if (!response.ok) {
@@ -81,95 +56,35 @@ export function subscribeRuntime(
     }
     callback(response)
   })
-
   function unsubscribe(): void {
-    if (disposed) {
-      return
-    }
-    disposed = true
-    waitingForPort = false
-    activeRenewals.delete(renewal)
+    waiting.delete(start)
     remove()
     controller.abort()
   }
-
-  function ended(attempt: AbortController): void {
-    if (disposed || attempt !== controller) {
-      return
-    }
-    unsubscribe()
-    callback(unavailable(subscriptionId))
-  }
-
-  function rejected(attempt: AbortController): void {
-    if (disposed || attempt !== controller) {
-      return
-    }
-    const lost =
-      renewable &&
-      (!portOpen || attemptDisconnected || (attemptPort !== 0 && attemptPort !== portGeneration))
-    if (!lost) {
-      ended(attempt)
-      return
-    }
-    if (!notifiedLost) {
-      notifiedLost = true
-      onLost?.()
-      if (disposed) {
-        return
-      }
-    }
-    if (portOpen) {
-      start()
-    } else {
-      waitingForPort = true
+  function ended(): void {
+    if (!controller.signal.aborted) {
+      unsubscribe()
+      callback(unavailable(subscriptionId))
     }
   }
-
   function start(): void {
-    if (disposed) {
+    if (controller.signal.aborted) {
       return
     }
-    waitingForPort = false
-    notifiedLost = false
-    const attempt = new AbortController()
-    controller = attempt
-    attemptDisconnected = false
-    attemptPort = portOpen ? portGeneration : 0
     void callDocument(
       BACKEND_RUNTIME_SUBSCRIBE_METHOD,
       { ...args, subscriptionId },
-      attempt.signal
-    ).then(
-      () => ended(attempt),
-      () => rejected(attempt)
-    )
-  }
-
-  const renewal: ActiveRenewal = {
-    onPortOpen(generation: number): void {
-      if (disposed) {
+      controller.signal
+    ).then(ended, () => {
+      if (controller.signal.aborted || portOpen || !isRenewableDocumentStream(args.method)) {
+        ended()
         return
       }
-      if (waitingForPort) {
-        start()
-      } else if (attemptPort === 0) {
-        attemptPort = generation
-      }
-    },
-    onDisconnect(): void {
-      if (disposed) {
-        return
-      }
-      attemptDisconnected = true
-    }
-  }
-
-  if (renewable) {
-    activeRenewals.add(renewal)
+      waiting.add(start)
+      onLost?.()
+    })
   }
   start()
-
   return {
     unsubscribe,
     sendBinary() {
