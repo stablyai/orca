@@ -1,5 +1,5 @@
 /**
- * The move driver: one "move projects to the WSL host" run, end to end (mover design, 3.3 and 4.4).
+ * The move driver: one "move projects to the WSL host" run, end to end.
  *
  * Plan and gate, then Sleep the scope, export the slept state and journal it (`prepared`), fence
  * and prove every terminal exited (`quiesced`, with the restore hints), re-export to prove nothing

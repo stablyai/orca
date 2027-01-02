@@ -5,11 +5,11 @@ import type { Store } from '../../persistence/loading-store/store'
 import type {
   WorkspaceSpaceAnalysis,
   WorkspaceSpaceAnalyzeResult,
-  WorkspaceSpaceScanProgress,
-  WorkspaceSpaceWorktreeMeasurement
+  WorkspaceSpaceScanProgress
 } from '#shared/workspace-disk-space/workspace-space-types'
 import { analyzeWorkspaceSpace } from '../../workspaces/space-analysis/workspace-space-analysis'
 import { retryHeavyWorkers } from '../../utility-worker-host/heavy-worker-spawn'
+import { WorkspaceSpaceProgressThrottle } from '../../workspaces/space-analysis/workspace-space-progress-throttle'
 import { WorkspaceSpaceScanCancelledError } from '../../workspaces/space-analysis/workspace-space-scan-control'
 import {
   beginWorkspaceSpaceSnapshotScan,
@@ -17,8 +17,6 @@ import {
   persistWorkspaceSpaceAnalysisSnapshot,
   readWorkspaceSpaceAnalysisSnapshot
 } from '../../workspaces/space-analysis/workspace-space-analysis-snapshot'
-
-const PROGRESS_EMIT_INTERVAL_MS = 100
 
 type WorkspaceSpaceIpcRegistrar = IpcHandleRegistrar & {
   removeHandler?: (channel: string) => void
@@ -59,27 +57,11 @@ export function registerWorkspaceSpaceHandlers(
         currentRepoDisplayName: null,
         currentWorktreeDisplayName: null
       }
-      let lastProgressSentAt = 0
-      let pendingMeasurements: WorkspaceSpaceWorktreeMeasurement[] = []
+      const throttle = new WorkspaceSpaceProgressThrottle()
       const sendProgress = (progress: WorkspaceSpaceScanProgress): void => {
-        if (progress.completedMeasurements?.length) {
-          pendingMeasurements.push(...progress.completedMeasurements)
-        }
-        // Throttle per-worktree progress to avoid repainting the full Space page for every row.
-        const now = Date.now()
-        const isFirstProgress = lastProgressSentAt === 0
-        const isTerminalProgress =
-          progress.state !== 'running' ||
-          (progress.totalWorktreeCount > 0 &&
-            progress.scannedWorktreeCount >= progress.totalWorktreeCount)
-        if (
-          !isFirstProgress &&
-          !isTerminalProgress &&
-          now - lastProgressSentAt < PROGRESS_EMIT_INTERVAL_MS
-        ) {
+        if (!throttle.accept(progress)) {
           return
         }
-        lastProgressSentAt = now
         for (const [id, sender] of scan.subscribers) {
           if (sender.isDestroyed()) {
             scan.subscribers.delete(id)
@@ -88,12 +70,7 @@ export function registerWorkspaceSpaceHandlers(
         if (scan.subscribers.size === 0) {
           return
         }
-        const completedMeasurements = pendingMeasurements
-        pendingMeasurements = []
-        const payload = {
-          ...progress,
-          ...(completedMeasurements.length > 0 ? { completedMeasurements } : {})
-        }
+        const payload = throttle.take(progress)
         for (const sender of scan.subscribers.values()) {
           sender.send('workspaceSpace:progress', payload)
         }

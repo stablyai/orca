@@ -229,6 +229,8 @@ const CODEX_SERVICE_TIER: CatalogOption = {
 export const CODEX_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
   supportsWorkerLaunchPreferences: true,
   hostListingNamesConfiguredModel: true,
+  // Models accept 'none' (reasoning off) without listing it.
+  launchOnlyEfforts: ['none'],
   // Auth scopes Codex access; keep a short seed and admit unknown persisted IDs.
   models: [
     {

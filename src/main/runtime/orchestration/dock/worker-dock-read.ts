@@ -168,7 +168,7 @@ function readWorkerDockOnce(
         const ready = !paired && row.lifecycleState === 'ready'
         const live = ready ? activity?.get(identity.dispatchId) : undefined
         if (current) {
-          // An exited worker's dispatch is still open, so it ages out like an unverifiable one.
+          // An exited or long-idle worker's dispatch is still open, so it ages out like an unverifiable one.
           const unverified = ready && workerDockReadyUnverified(activity, live)
           const unknown =
             row.lifecycleState === 'start_unknown' || row.lifecycleState === 'stop_unknown'
@@ -183,7 +183,7 @@ function readWorkerDockOnce(
             const since =
               paired && !unknown
                 ? Math.max(identity.changedAt ?? 0, epoch(row.progressAt) ?? 0)
-                : (live?.exitedAt ?? identity.changedAt ?? 0)
+                : (live?.idleSince ?? identity.changedAt ?? 0)
             const expires = since + window
             if (expires <= now) {
               hasUnverifiedWorkers ||= unverified

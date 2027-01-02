@@ -212,7 +212,6 @@ function FileExplorerFiles({ owner }: { owner: FileExplorerOperationOwner }): Re
       inlineInputState.inlineInput?.existingPath ?? inlineInputState.inlineInput?.parentPath
     )
   const visibleRowCount = rowProjection.getVisibleCount()
-  const manualRefresh = useFileExplorerManualRefresh(tree.refreshTree, refreshSearch)
   const canCollapseAll = !searchActive && expanded.size > 0
   const handleCollapseAll = useCallback(() => {
     if (!activeWorktreeId || searchActive) {
@@ -261,6 +260,12 @@ function FileExplorerFiles({ owner }: { owner: FileExplorerOperationOwner }): Re
     visibleRowCount,
     pathOwner: openInOwner
   })
+  const { refreshInnerRepos } = paneState
+  const refreshShown = useCallback(() => {
+    refreshSearch()
+    refreshInnerRepos()
+  }, [refreshInnerRepos, refreshSearch])
+  const manualRefresh = useFileExplorerManualRefresh(tree.refreshTree, refreshShown)
   const { setExplorerShellRef } = paneState.rowScrolling
   const {
     bgMenuOpen,

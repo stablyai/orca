@@ -16,7 +16,7 @@ import type { RemoteRuntimeTransportSubscription } from '#shared/remote-runtime/
 import { withRuntimeUnreachableHint } from './runtime-environment-unreachable-hint'
 import { decodeRuntimeEnvironmentSubscriptionEvents } from '../subscriptions/runtime-environment-subscription-events'
 import { runtimeCallQueuePool } from './runtime-environment-call-queue'
-import { isTimedPRRead } from '#shared/remote-runtime/rpc/runtime-rpc-call-queue'
+import { isQueuedSubscriptionRead } from '#shared/remote-runtime/rpc/runtime-rpc-call-queue'
 import { enqueueRuntimeSubscription } from '#shared/remote-runtime/rpc/runtime-rpc-subscription-queue'
 import { CLAIM_LEGACY_JOURNAL_RETIREMENT } from '#shared/remote-runtime/protocol/legacy-journal-retirement-relay'
 import { isTelemetryEnabled } from '../../../telemetry/client'
@@ -220,7 +220,7 @@ export async function subscribeRuntimeEnvironment(
       throw error
     }
   }
-  if (!isTimedPRRead(method, rawParams)) {
+  if (!isQueuedSubscriptionRead(method, rawParams)) {
     const subscription = await connect().catch((error: unknown) => {
       retirement?.close()
       throw error
@@ -245,7 +245,8 @@ export async function subscribeRuntimeEnvironment(
       return connect()
     },
     (handle) => handle.close(),
-    signal
+    signal,
+    callbacksWithMarkUsed.onError
   )
   return { ...subscription, close: () => completeTimed() }
 }
