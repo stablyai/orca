@@ -59,12 +59,11 @@ export function useScopedMemberNow(
   const { chats, retry: chatRetry } = chatTree
   const scoped = Boolean(chatIds && chatIds.length > 0)
   const chatReady = !scoped || chatTree.state === 'ready'
-  const chatFailed =
-    scoped && (chatTree.state === 'failed' || (chatTree.refreshFailed && !chatTree.landed))
+  const chatFailed = scoped && (chatTree.state === 'failed' || chatTree.refreshFailed)
   const itemsState: BotHostReadState =
     chatIds !== null && chatIds.length === 0
       ? 'ready'
-      : shownRead.refreshFailed && !shownRead.landed
+      : shownRead.refreshFailed
         ? 'failed'
         : shownRead.state
   const itemsFailed = itemsState === 'failed'
