@@ -84,7 +84,7 @@ function CommitFilesBody({
   onOpenFile
 }: {
   state: GitHistoryCommitFilesState
-  scrollElement: HTMLDivElement | null
+  scrollElement: HTMLElement | null
   onOpenFile: (entry: GitBranchChangeEntry, event: SourceControlRowOpenEvent) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -139,7 +139,7 @@ export function GitHistoryCommitFiles({
   state: GitHistoryCommitFilesState
   author?: string
   timestamp?: number
-  scrollElement: HTMLDivElement | null
+  scrollElement: HTMLElement | null
   onOpenFile: (entry: GitBranchChangeEntry, event: SourceControlRowOpenEvent) => void
 }): React.JSX.Element {
   const intlLocale = useIntlLocale()

@@ -23,7 +23,7 @@ export function GitGraphDetails({
   item: GitHistoryItem
   commitActions?: ReactNode
   actions: ReturnType<typeof useGitHistoryCommitActions>
-  scrollElement: HTMLDivElement | null
+  scrollElement: HTMLElement | null
   onParent: (id: string) => void
 }) {
   const t = useTranslate()
