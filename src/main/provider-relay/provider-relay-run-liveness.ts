@@ -245,7 +245,8 @@ async function decide(
               },
           placement,
           waitMs,
-          requireTreeCloseProof
+          requireTreeCloseProof,
+          ask !== null && local ? route.recoverOrphanedRelays : undefined
         )
   if (
     proven !== 'unproven' &&

@@ -1,6 +1,8 @@
 import { lstat, mkdir, readdir, unlink } from 'node:fs/promises'
 import { basename, join } from 'node:path'
+import { errorMessage } from '#shared/errors/error-message'
 import { supportsPosixFileModes } from '../endpoint/publication/daemon-private-file-modes'
+import { relayRuntimeDirFor } from '../endpoint/publication/daemon-runtime-dir'
 import type { spawnManagedProviderProcess } from '../../provider-process/managed-provider-process'
 import type { createClaudeChildTreeReaper } from '../../claude/child-process/claude-agent-sdk-exit-proof'
 
@@ -12,12 +14,85 @@ export type ProviderRelayDirectory = {
   reaper: typeof createClaudeChildTreeReaper
 }
 
+export function providerRelayOwnershipJournalDir(runtimeDir: string): string {
+  return join(runtimeDir, 'chat-relay', 'provider-processes')
+}
+
+async function hasOwnershipJournalEntries(journalDir: string): Promise<boolean> {
+  const names = await readdir(journalDir).catch(() => [])
+  return names.some((name) => name.endsWith('.json'))
+}
+
+/** Reaps dead-daemon provider orphans after readiness without loading spawn code when empty. */
+export async function recoverOrphanedProviderRelaysOnStartup(
+  runtimeDir: string,
+  bootId: string | null,
+  log?: (event: string, details?: Record<string, unknown>) => void
+): Promise<boolean> {
+  if (process.platform === 'win32' || !bootId) {
+    return false
+  }
+  const journalDir = providerRelayOwnershipJournalDir(runtimeDir)
+  if (!(await hasOwnershipJournalEntries(journalDir))) {
+    return false
+  }
+  try {
+    const { sweepOrphanedProviderOwnership } =
+      await import('../../provider-process/provider-ownership-journal')
+    const swept = await sweepOrphanedProviderOwnership(journalDir, bootId)
+    if (swept) {
+      log?.('relay-orphans-recovered', { journalDir })
+    }
+    return swept
+  } catch (error) {
+    log?.('relay-orphan-recovery-failed', { error: errorMessage(error) })
+    return false
+  }
+}
+
+/** Sweeps primary and lazy-relay ownership journals for a profile after daemon death. */
+export async function recoverOrphanedProviderRelaysForRuntimeDir(
+  primaryRuntimeDir: string | null
+): Promise<boolean> {
+  if (process.platform === 'win32' || !primaryRuntimeDir) {
+    return false
+  }
+  const candidates = [
+    providerRelayOwnershipJournalDir(primaryRuntimeDir),
+    providerRelayOwnershipJournalDir(relayRuntimeDirFor(primaryRuntimeDir))
+  ]
+  const present = await Promise.all(candidates.map(hasOwnershipJournalEntries))
+  const nonEmpty = candidates.filter((_, index) => present[index])
+  if (nonEmpty.length === 0) {
+    return false
+  }
+  const [{ readSystemBootId }, { sweepOrphanedProviderOwnership }] = await Promise.all([
+    import('../../system/system-boot'),
+    import('../../provider-process/provider-ownership-journal')
+  ])
+  const bootId = await readSystemBootId()
+  if (!bootId) {
+    return false
+  }
+  let swept = false
+  for (const journalDir of nonEmpty) {
+    try {
+      if (await sweepOrphanedProviderOwnership(journalDir, bootId)) {
+        swept = true
+      }
+    } catch {
+      // Keep sweeping sibling relay directories if one fails privacy or I/O verification.
+    }
+  }
+  return swept
+}
+
 /** Spawn code loads on the first chat only, so a daemon that never relays starts as fast as before. */
 export async function prepareProviderRelayDirectory(
   runtimeDir: string
 ): Promise<ProviderRelayDirectory> {
   const directory = join(runtimeDir, 'chat-relay')
-  const journal = join(directory, 'provider-processes')
+  const journal = providerRelayOwnershipJournalDir(runtimeDir)
   await mkdir(journal, { recursive: true, mode: 0o700 })
   // Windows has no mode bits; the app makes this folder owner-only before it relays there.
   const modes = supportsPosixFileModes()

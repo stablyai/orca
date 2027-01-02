@@ -26,6 +26,8 @@ export type ProviderRelayRoute = {
   idleStopMs: () => number | null
   /** The daemon start is a newer Orca's that this app couldn't connect to (it only relays chats). */
   heldByNewerOrca?: (daemonInstance: string) => boolean
+  /** Sweeps dead-daemon ownership journals so orphaned POSIX relays do not wedge liveness probes. */
+  recoverOrphanedRelays?: () => Promise<boolean>
   /** Host compositions opt in when they install their route. */
   admitSpawn?: () => Promise<() => void>
 }

@@ -17,6 +17,7 @@ import {
 import { PROVIDER_GROUP_REAP_TIMEOUT_MS } from './provider-process-supervisor'
 import { terminateProviderFaultDescendants } from './provider-fault-ownership'
 import { openDirectory } from '#shared/open-directory'
+import { isFileMissing } from '#shared/errors/errno-code'
 import { isRecord } from '#shared/validation/record'
 
 type ProcessRowRecord = {
@@ -106,6 +107,8 @@ function parseProviderOwnershipRecord(value: unknown): ProviderOwnershipRecord |
   return { version: 1, nonce, hostname: host, statePath, bootId, owner, leader, watcher, pgid }
 }
 const startups = new Map<string, Promise<void>>()
+const inFlight = new Map<string, { createIfMissing: boolean; promise: Promise<boolean> }>()
+const BOOT_ID_PATTERN = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i
 const MAX_RECORD_BYTES = 16_384
 const availableDirectories = new Map<string, string | null>()
 
@@ -130,7 +133,7 @@ export function providerOwnershipBootId(): string | null {
   let available: string | null = null
   try {
     const bootId = profileStateAccessBootIdentity()
-    if (bootId && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(bootId)) {
+    if (bootId && BOOT_ID_PATTERN.test(bootId)) {
       mkdirSync(directory, { recursive: true, mode: 0o700 })
       const info = lstatSync(directory)
       accessSync(directory, constants.R_OK | constants.W_OK | constants.X_OK)
@@ -204,21 +207,7 @@ export async function waitForProviderOwnershipReap(
   }
 }
 
-export function recoverProviderOwnership(directory: string, bootId: string): Promise<void> {
-  const path = resolve(directory)
-  let startup = startups.get(path)
-  if (!startup) {
-    startup = scanOwnership(path, bootId).catch((error) => {
-      startups.delete(path)
-      throw error
-    })
-    startups.set(path, startup)
-  }
-  return startup
-}
-
-async function scanOwnership(directory: string, bootId: string): Promise<void> {
-  await mkdir(directory, { recursive: true, mode: 0o700 })
+async function assertPrivateOwnershipDir(directory: string): Promise<void> {
   const info = await lstat(directory)
   if (
     !info.isDirectory() ||
@@ -227,9 +216,92 @@ async function scanOwnership(directory: string, bootId: string): Promise<void> {
   ) {
     throw new Error('Provider ownership directory is not private')
   }
+}
+
+async function ensurePrivateOwnershipDir(directory: string): Promise<void> {
+  await mkdir(directory, { recursive: true, mode: 0o700 })
+  await assertPrivateOwnershipDir(directory)
+}
+
+async function runOwnershipScan(
+  path: string,
+  bootId: string,
+  createIfMissing: boolean
+): Promise<boolean> {
+  const existing = inFlight.get(path)
+  if (existing) {
+    if (!createIfMissing || existing.createIfMissing) {
+      return existing.promise
+    }
+    // Propagate non-ENOENT failures from the in-flight sweep, then ensure the private dir exists.
+    await existing.promise
+    await ensurePrivateOwnershipDir(path)
+    return false
+  }
+  const promise = scanOwnership(path, bootId, createIfMissing).finally(() => {
+    if (inFlight.get(path)?.promise === promise) {
+      inFlight.delete(path)
+    }
+  })
+  inFlight.set(path, { createIfMissing, promise })
+  return promise
+}
+
+export function recoverProviderOwnership(directory: string, bootId: string): Promise<void> {
+  const path = resolve(directory)
+  let startup = startups.get(path)
+  if (!startup) {
+    startup = runOwnershipScan(path, bootId, true)
+      .then(() => undefined)
+      .catch((error) => {
+        startups.delete(path)
+        throw error
+      })
+    startups.set(path, startup)
+  }
+  return startup
+}
+
+/** Re-scans a private ownership journal without creating missing folders or memoizing completion. */
+export function sweepOrphanedProviderOwnership(
+  directory: string,
+  bootId: string
+): Promise<boolean> {
+  if (!BOOT_ID_PATTERN.test(bootId)) {
+    return Promise.resolve(false)
+  }
+  return runOwnershipScan(resolve(directory), bootId, false)
+}
+
+async function scanOwnership(
+  directory: string,
+  bootId: string,
+  createIfMissing = true
+): Promise<boolean> {
+  if (createIfMissing) {
+    await ensurePrivateOwnershipDir(directory)
+  } else {
+    try {
+      await assertPrivateOwnershipDir(directory)
+    } catch (error) {
+      if (isFileMissing(error)) {
+        return false
+      }
+      throw error
+    }
+  }
+  let dir: Awaited<ReturnType<typeof openDirectory>>
+  try {
+    dir = await openDirectory(directory)
+  } catch (error) {
+    if (!createIfMissing && isFileMissing(error)) {
+      return false
+    }
+    throw error
+  }
   const owners = new Map<string, ReturnType<typeof readPosixProcessRow>>()
   const localHostname = hostname()
-  const dir = await openDirectory(directory)
+  let sweptCount = 0
   for await (const entry of dir) {
     if (!entry.isFile() || !entry.name.endsWith('.json')) {
       continue
@@ -287,8 +359,12 @@ async function scanOwnership(directory: string, bootId: string): Promise<void> {
       (originalLeaderGone || descendants === 'exited')
     ) {
       await unlink(path).catch(() => {})
+      if (swept === 'killed') {
+        sweptCount += 1
+      }
     }
   }
+  return sweptCount > 0
 }
 
 async function readRecord(path: string): Promise<ProviderOwnershipRecord | null> {

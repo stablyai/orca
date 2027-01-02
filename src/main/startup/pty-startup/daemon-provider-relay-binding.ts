@@ -20,6 +20,7 @@ import {
   currentLazyRelayClient,
   ensureLazyRelayClient
 } from '../../daemon/provider-relay/lazy-relay-daemon-host'
+import { recoverOrphanedProviderRelaysForRuntimeDir } from '../../daemon/provider-relay/provider-relay-directory'
 import {
   ensureDaemonPtyProviderInitialized,
   getCurrentDaemonLastAuthenticatedIdentity,
@@ -204,7 +205,8 @@ export function installDesktopDaemonProviderRoutes(options: {
     appVersion: options.appVersion,
     ...(options.admitSpawn ? { admitSpawn: options.admitSpawn } : {}),
     idleStopMs: () => nativeChatIdleStopMs(options.store()?.getSettings()),
-    heldByNewerOrca: (instance) => newerDaemonUnreachable(instance)
+    heldByNewerOrca: (instance) => newerDaemonUnreachable(instance),
+    recoverOrphanedRelays: () => recoverOrphanedProviderRelaysForRuntimeDir(readRelayRuntimeDir())
   })
   // Bots' tool grants kept by the daemon for agents that outlive the app; deleted bots' are dropped.
   configureKeptToolGrants({ bots: () => options.store()?.getBots() ?? null })

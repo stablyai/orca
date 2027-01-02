@@ -71,6 +71,22 @@ export function installHostDaemonProviderRelayRoute(
     idleStopMs: () => nativeChatIdleStopMs(host.settings()),
     // Asked only about a daemon start `all` listed, so the modules are loaded by then.
     heldByNewerOrca: (instance) => loaded?.newerUnreachable(instance) ?? false,
+    recoverOrphanedRelays: async () => {
+      const [state, paths, directory] = await Promise.all([
+        import('../daemon/providers/lifecycle/daemon-provider-state'),
+        import('../daemon/launch/daemon-launch-paths'),
+        import('../daemon/provider-relay/provider-relay-directory')
+      ])
+      let runtimeDir = state.getDaemonEndpointFacts()?.runtimeDir ?? null
+      if (!runtimeDir) {
+        try {
+          runtimeDir = paths.getDaemonRuntimeDirPath()
+        } catch {
+          return false
+        }
+      }
+      return directory.recoverOrphanedProviderRelaysForRuntimeDir(runtimeDir)
+    },
     ...(host.admitSpawn ? { admitSpawn: host.admitSpawn } : {})
   })
   configureKeptToolGrants({ bots: host.bots })
