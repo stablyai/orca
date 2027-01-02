@@ -322,3 +322,51 @@ it('never arms a picker that was cancelled during its workspace lookup', async (
     main.close()
   }
 })
+
+it('forgets a server released between bootstrap and the first lease attach', async () => {
+  const { createHostedBrowserAdapters, hostedBrowserServers } =
+    await import('../backend-desktop/backend-hosted-browser')
+  const { createHostedBrowserSockets } = await import('./backend-hosted-browser')
+  const { port1, port2 } = new MessageChannel()
+  const desktop = new BackendPortRpc(wrap(port1), 'desktop', async () => null)
+  const core: BackendPortRpc = new BackendPortRpc(
+    wrap(port2),
+    'core',
+    async (method, params, signal) => (method === 'barrier' ? null : sockets.invoke(params, signal))
+  )
+  let state: {
+    connected: boolean
+    unavailable: boolean
+    phase: 'starting' | 'ready'
+    incarnation: string | null
+  } = {
+    connected: false,
+    unavailable: false,
+    phase: 'starting',
+    incarnation: null
+  }
+  const listeners = new Set<(next: typeof state) => void>()
+  const adapters = createHostedBrowserAdapters({
+    callRuntimeControl: (method, params, signal) => desktop.call(method, params, signal),
+    getConnectionState: () => state,
+    onConnectionStateChanged: (listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    }
+  })
+  const release = adapters.registerHostedServer('server')
+  const held = hostedBrowserServers()
+  const sockets = createHostedBrowserSockets('', core, async () => false, held)
+  try {
+    expect([...sockets.heldBrowserEnvironments()]).toEqual(['server'])
+    release()
+    state = { connected: true, unavailable: false, phase: 'ready', incarnation: 'inc-1' }
+    listeners.forEach((listener) => listener(state))
+    await desktop.call('barrier')
+    expect([...sockets.heldBrowserEnvironments()]).toEqual([])
+  } finally {
+    desktop.close()
+    core.close()
+    await sockets.dispose()
+  }
+})
