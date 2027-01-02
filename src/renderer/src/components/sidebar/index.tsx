@@ -120,6 +120,12 @@ function Sidebar({
     solidifyWorkspaceBoardFromDrag,
     cancelWorkspaceBoardDragPreview
   } = useWorkspaceBoardPanel()
+  // Going from a page that keeps the list to one that hides it stays in one view, so nothing else closes the board.
+  useEffect(() => {
+    if (hiddenByRailPage) {
+      closeWorkspaceBoard()
+    }
+  }, [closeWorkspaceBoard, hiddenByRailPage])
 
   useWorktreeRefreshOnRepoCountChange()
 

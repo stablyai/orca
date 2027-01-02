@@ -660,6 +660,18 @@
             "sidebar",
             "page"
           ]
+        },
+        "workspaceList": {
+          "description": "What a page does with the workspace list while it is open. `hide` (default) gives the page the full width, as Orca's own pages have; `keep` leaves the list beside the page as the person has it, open or collapsed. Has no effect on a `sidebar` panel, or while the app rail is off, where the list stays beside every page.",
+          "x-orca-since": "1.4.331",
+          "examples": [
+            "keep"
+          ],
+          "type": "string",
+          "enum": [
+            "hide",
+            "keep"
+          ]
         }
       },
       "required": [

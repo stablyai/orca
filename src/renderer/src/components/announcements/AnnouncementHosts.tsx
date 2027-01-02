@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { selectWorkspaceListShown } from '@/components/app-rail/app-rail-layout'
+import { RAIL_PAGE_FIELDS, selectWorkspaceListShown } from '@/components/app-rail/app-rail-layout'
 import { sidebarPreviewActive } from '#shared/settings/sidebar-sections-intro'
 import { useUnifiedIntroShowing } from '@/components/sidebar/unified-intro/launcher-intro'
 import { useSetupScriptPromptShowing } from '@/components/sidebar/setup-script-prompts/setup-script-prompt-visibility'
@@ -91,14 +91,7 @@ function SidebarAnnouncement({
   const introShowing = useUnifiedIntroShowing()
   const setupPromptShowing = useSetupScriptPromptShowing()
   const shown = useAppStoreFields(
-    [
-      'sidebarOpen',
-      'settings',
-      'appRailIntroStage',
-      'activeView',
-      'activeContextualTourId',
-      'activeModal'
-    ],
+    [...RAIL_PAGE_FIELDS, 'sidebarOpen', 'activeContextualTourId', 'activeModal'],
     (state) =>
       selectWorkspaceListShown(state) &&
       state.activeContextualTourId === null &&

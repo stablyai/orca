@@ -132,6 +132,16 @@ function watchLivePluginPages(): void {
   }
   watchingLivePages = true
   const sync = ({ plugins, fetchStatus }: ReturnType<typeof usePluginPanelsStore.getState>) => {
+    if (plugins.length > 0 || fetchStatus === 'ready') {
+      // Running or not, so the workspace list stays beside an open page whose plugin just stopped.
+      const besideList = plugins
+        .flatMap((plugin) => plugin.panels)
+        .filter((panel) => panel.keepsWorkspaceList)
+        .map((panel) => panel.tabKey)
+      if (besideList.join(',') !== useAppStore.getState().pluginPagesBesideList.join(',')) {
+        useAppStore.setState({ pluginPagesBesideList: besideList })
+      }
+    }
     // A list still loading, or that failed to load, leaves the last answer.
     if (fetchStatus !== 'ready') {
       return

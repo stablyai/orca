@@ -22,6 +22,8 @@ export type PluginHostPanel = {
   retainWhenHidden?: true
   /** A full-width page instead of a right-sidebar tab. Absent for tabs, and on older hosts. */
   placement?: 'page'
+  /** The page's manifest set `workspaceList: "keep"`. Absent when it did not, and on older hosts. */
+  keepsWorkspaceList?: true
 }
 
 /** pending awaits consent; idle defers worker startup; errored exhausted retries or failed startup. */

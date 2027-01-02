@@ -3,7 +3,10 @@ import { useAppStore } from '@/store/index'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import { selectProactiveSurfaceBusy } from '@/store/onboarding/onboarding-settled-gate'
-import { selectRailPageHidesWorkspaceList } from '@/components/app-rail/app-rail-layout'
+import {
+  RAIL_PAGE_FIELDS,
+  selectRailPageHidesWorkspaceList
+} from '@/components/app-rail/app-rail-layout'
 
 // Keeps the full card for the launch that pitched it, after its seen mark lands.
 let pitchedThisLaunch = false
@@ -14,10 +17,7 @@ let pitchedThisLaunch = false
  */
 export function useSidebarBotsCardPitch(): boolean {
   const persistedUIReady = useAppStoreKey('persistedUIReady')
-  const hiddenByRailPage = useAppStoreFields(
-    ['settings', 'activeView', 'appRailIntroStage'],
-    selectRailPageHidesWorkspaceList
-  )
+  const hiddenByRailPage = useAppStoreFields(RAIL_PAGE_FIELDS, selectRailPageHidesWorkspaceList)
   const proactiveSurfaceBusy = useAppStoreFields(
     ['activeContextualTourId', 'activeModal', 'contextualToursOnboardingVisible'],
     selectProactiveSurfaceBusy

@@ -3,7 +3,10 @@ import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/Re
 import { LoadingMarker, SidebarLoadingBoundary, SidebarLoadingStatus } from './SidebarLoadingStatus'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
-import { selectRailPageHidesWorkspaceList } from '@/components/app-rail/app-rail-layout'
+import {
+  RAIL_PAGE_FIELDS,
+  selectRailPageHidesWorkspaceList
+} from '@/components/app-rail/app-rail-layout'
 import type { SidebarAgentsListProps } from '../activity/sidebar/SidebarAgentsList'
 
 // Load the shared Activity badge/list pipeline after the sidebar shell.
@@ -22,10 +25,7 @@ export function SidebarActivityBody({
   /** The header's slot after its Activity title, for the inbox's row count. */
   countTarget?: HTMLElement | null
 }): React.JSX.Element | null {
-  const hiddenByRailPage = useAppStoreFields(
-    ['activeView', 'settings', 'appRailIntroStage'],
-    selectRailPageHidesWorkspaceList
-  )
+  const hiddenByRailPage = useAppStoreFields(RAIL_PAGE_FIELDS, selectRailPageHidesWorkspaceList)
   const visible = props.active && !hiddenByRailPage
   if (!inbox) {
     return !hiddenByRailPage || SidebarAgentsList.isLoaded() ? (

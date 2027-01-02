@@ -14,7 +14,10 @@ import {
   selectOnboardingSettled,
   selectProactiveSurfaceBusy
 } from '@/store/onboarding/onboarding-settled-gate'
-import { selectRailPageHidesWorkspaceList } from '@/components/app-rail/app-rail-layout'
+import {
+  RAIL_PAGE_FIELDS,
+  selectRailPageHidesWorkspaceList
+} from '@/components/app-rail/app-rail-layout'
 import type { WorktreeCardsIntroChoice } from '@/store/slices/ui/ui-slice-contract-contextual'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { trackWorktreeCardsIntroAction } from './worktree-card-style-telemetry'
@@ -61,10 +64,7 @@ export function useWorktreeCardsIntroNotice(): WorktreeCardsIntroNoticeState | n
     ['persistedUIReady', 'onboardingSettled'],
     selectOnboardingSettled
   )
-  const hiddenByRailPage = useAppStoreFields(
-    ['settings', 'activeView', 'appRailIntroStage'],
-    selectRailPageHidesWorkspaceList
-  )
+  const hiddenByRailPage = useAppStoreFields(RAIL_PAGE_FIELDS, selectRailPageHidesWorkspaceList)
   const railIntroOpen = useAppStoreKey('appRailIntroStage', (stage) => stage != null)
   const proactiveSurfaceBusy = useAppStoreFields(
     ['activeContextualTourId', 'activeModal', 'contextualToursOnboardingVisible'],

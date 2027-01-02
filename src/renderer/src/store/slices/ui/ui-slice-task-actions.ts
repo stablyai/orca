@@ -60,6 +60,7 @@ function prefetchLinearIssueList(state: AppState, sourceContext: TaskSourceConte
 export function createUiTaskActions(set: AppStoreSet, get: AppStoreGet): Partial<UISlice> {
   return {
     activeView: 'terminal',
+    pluginPagesBesideList: [],
     previousViewBeforeTasks: 'terminal',
     previousViewBeforeSettings: 'terminal',
     previousViewBeforeActivity: 'terminal',

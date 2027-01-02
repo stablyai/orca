@@ -3,7 +3,7 @@ import { toast } from 'sonner'
 import { create } from 'zustand'
 import { translate } from '@/i18n/i18n'
 import type { WslHostAddProgress } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
-import { selectWorkspaceListShown } from '@/components/app-rail/app-rail-layout'
+import { RAIL_PAGE_FIELDS, selectWorkspaceListShown } from '@/components/app-rail/app-rail-layout'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { wslHostAddProgressMessage } from '@/runtime/hosts/wsl/add-wsl-host-progress-text'
 
@@ -134,7 +134,7 @@ export function useWslBridgeCardHostSetup(distro: string): {
   progress: string | null
 } {
   const listShown = useAppStoreFields(
-    ['activeView', 'sidebarOpen', 'settings', 'appRailIntroStage'],
+    [...RAIL_PAGE_FIELDS, 'sidebarOpen'],
     selectWorkspaceListShown
   )
   return useWslBridgeHostSetup(distro, listShown)
