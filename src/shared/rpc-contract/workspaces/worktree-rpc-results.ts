@@ -88,6 +88,7 @@ export type WorktreeRpcResults = {
   'worktree.detectedList': DetectedWorktreeListResult & { removalReceipt?: WorktreeRemovalReceipt }
   'worktree.forceDeleteBranch': ForceDeleteWorktreeBranchResult
   'worktree.lineageList': LineageListResponse
+  'worktree.linkHistory': { worktree: WorktreeWithLineage }
   'worktree.list': RuntimeWorktreeListResult
   'worktree.previewNestedRemoval': GitWorktreeInfo[]
   'worktree.resolveCallerParent': CallerParent | { reason: string }

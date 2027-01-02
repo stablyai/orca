@@ -2,15 +2,25 @@ import { sessionHistoryPathKey } from '#shared/ai-vault/scanning/ai-vault-prior-
 import { buildFolderHostGroupIndex } from '#shared/folder-workspaces/folder-host-group-index'
 import { resolveQualifiedFolderWorkspaceResult } from '#shared/folder-workspaces/folder-workspace-execution-host'
 import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
-import type { SessionSearchScopeCatalog } from './session-search-scope-catalog'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { CatalogGroups } from '#shared/folder-workspaces/folder-host-group-index'
+import type {
+  FolderHostCatalog,
+  FolderHostRepo
+} from '#shared/folder-workspaces/folder-workspace-execution-host'
 
 /** A path can be re-registered by a different repo or folder after a link was saved. */
-export function registeredSessionRoots(
-  catalog: Pick<
-    SessionSearchScopeCatalog,
-    'executionHostId' | 'repos' | 'projectHostSetups' | 'worktreeMeta' | 'readFolderHostState'
-  >
-): Set<string> {
+export function registeredSessionRoots(catalog: {
+  executionHostId: ExecutionHostId
+  repos: readonly { path: string }[]
+  projectHostSetups: readonly { path: string }[]
+  worktreeMeta: Readonly<Record<string, { taskFolderRoot?: string }>>
+  readFolderHostState(): {
+    folderWorkspaces: FolderHostCatalog['folderWorkspaces']
+    projectGroups: CatalogGroups
+    repos: readonly FolderHostRepo[]
+  }
+}): Set<string> {
   const roots = new Set<string>()
   for (const repo of catalog.repos) {
     roots.add(sessionHistoryPathKey(repo.path))

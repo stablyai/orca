@@ -98,8 +98,7 @@ export function buildRuntimeWorktreePsSummaries(args: {
         ? recordedCrossStoreParent
         : undefined
     const priorWorktreeIds = meta?.priorWorktreeIds ?? worktree.priorWorktreeIds
-    const linkedSessionPaths = meta ? meta.linkedSessionPaths : worktree.linkedSessionPaths
-    const taskFolderRoot = meta?.taskFolderRoot ?? worktree.taskFolderRoot
+    const { linkedSessionPaths, taskFolderRoot } = meta ?? worktree
     const hostId = meta?.hostId ?? worktree.hostId
     setPsSummary(summaries, {
       workspaceKind: 'git',

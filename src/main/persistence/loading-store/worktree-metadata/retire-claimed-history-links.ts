@@ -5,7 +5,7 @@ import {
   normalizeExecutionHostId
 } from '#shared/execution-host/execution-host'
 import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
-import { registeredSessionRoots } from '../../../ai-vault-search/scope/session-history-claimed-paths'
+import { registeredSessionRoots } from './session-history-claimed-paths'
 import { getAllWorktreeMetaForHost } from './worktree-host-meta-projection'
 
 /** Retire only explicit links in the same save as a new owner, before that owner can disappear. */

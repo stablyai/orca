@@ -1,4 +1,4 @@
-import { WorktreeLinkHistory } from '../../../../../shared/rpc-contract/workspaces/worktree-params'
+import { WorktreeLinkHistory } from '#shared/rpc-contract/workspaces/worktree-params'
 import { linkManagedWorktreeHistory } from '../../../workspaces/metadata/worktree-history-path'
 import { notShared, defineMethod } from '../../core'
 

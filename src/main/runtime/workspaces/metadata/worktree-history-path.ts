@@ -14,7 +14,7 @@ import {
   historyPathClaimed,
   sessionHistoryPathKey
 } from '#shared/ai-vault/scanning/ai-vault-prior-worktree-paths'
-import { registeredSessionRoots } from '../../../ai-vault-search/scope/session-history-claimed-paths'
+import { registeredSessionRoots } from '../../../persistence/loading-store/worktree-metadata/session-history-claimed-paths'
 import { readAllWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import { isWslBackedPath } from '../../../wsl/filesystem/wsl-mapped-drive-last-known'
 import type { RuntimeParts } from '../../parts/runtime-part-list'

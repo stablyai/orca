@@ -9,7 +9,7 @@ import { resolveConfiguredWorktreeBasePaths } from '#shared/worktree/paths/confi
 import { buildKnownOrcaWorkspaceLayouts } from '#shared/worktree/visibility/ownership'
 import type { SessionSearchScopeCatalog } from './session-search-scope-catalog'
 import { historyPathClaimed } from '#shared/ai-vault/scanning/ai-vault-prior-worktree-paths'
-import { registeredSessionRoots } from './session-history-claimed-paths'
+import { registeredSessionRoots } from '../../persistence/loading-store/worktree-metadata/session-history-claimed-paths'
 
 type ScopeRepo = SessionSearchScopeCatalog['repos'][number]
 
