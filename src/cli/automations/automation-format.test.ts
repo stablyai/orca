@@ -112,6 +112,7 @@ describe('automation schedule visibility', () => {
         }),
         run({ id: 'manual', trigger: 'manual', startedAt: OCCURRENCE + 90_000 }),
         run({ id: 'missed', status: 'skipped_missed', startedAt: OCCURRENCE + 120_000 }),
+        run({ id: 'unavailable', status: 'skipped_unavailable', startedAt: OCCURRENCE + 45_000 }),
         run({ id: 'pending', status: 'pending', startedAt: null })
       ]
     })
@@ -152,5 +153,32 @@ describe('automation schedule visibility', () => {
 
     expect(failed).not.toContain('startLag:')
     expect(prechecked).toContain('startLag: 30s after scheduled time')
+  })
+
+  it('keeps start lag for a run refused only after its precheck ran', () => {
+    const output = formatAutomationRuns({
+      runs: [
+        run({
+          id: 'refused-after-precheck',
+          status: 'skipped_unavailable',
+          startedAt: OCCURRENCE + 20_000,
+          precheckResult: {
+            command: 'true',
+            exitCode: 0,
+            timedOut: false,
+            durationMs: 10,
+            stdout: '',
+            stderr: '',
+            stdoutTruncated: false,
+            stderrTruncated: false,
+            error: null,
+            startedAt: OCCURRENCE + 1_000,
+            completedAt: OCCURRENCE + 1_010
+          }
+        })
+      ]
+    })
+
+    expect(output).toContain('startLag: 20s after scheduled time')
   })
 })

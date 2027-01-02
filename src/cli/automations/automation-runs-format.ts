@@ -31,7 +31,7 @@ function formatAutomationRunStartLag(run: AutomationRun): string | null {
       run.launchedAt === undefined) ||
     run.status === 'pending' ||
     run.status === 'skipped_missed' ||
-    run.status === 'skipped_unavailable' ||
+    (run.status === 'skipped_unavailable' && run.precheckResult == null) ||
     run.status === 'skipped_needs_interactive_auth'
   ) {
     return null
