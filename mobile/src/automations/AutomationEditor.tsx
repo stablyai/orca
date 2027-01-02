@@ -192,7 +192,7 @@ export function AutomationEditor(props: {
   // What was typed stays; the notice under it says when Save would replace another text.
   const { listed } = props
   useEffect(() => {
-    if (settled && targets && listed && current && listed.updatedAt > current.updatedAt) {
+    if (settled && listed && current && listed.updatedAt > current.updatedAt) {
       setFresh(listed)
       form.rebase(untouchedAutomationForm(listed, targets))
     }

@@ -83,6 +83,7 @@ export function makeRow(
       rrule: '0 9 * * 1-5',
       dtstart: 1,
       nextRunAt: 2,
+      updatedAt: 1,
       baseBranch: null,
       reuseSession: false,
       precheck: null,

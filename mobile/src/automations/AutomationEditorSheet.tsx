@@ -57,7 +57,7 @@ export function AutomationEditorSheet(props: {
   const { present, host: sheets } = useAutomationSheet()
   const { request, catalog } = props
   const id = request?.row?.automation.id
-  const listed = id ? catalog.rows.find((row) => row.automation.id === id)?.automation : undefined
+  const listed = catalog.rows.find((row) => row.automation.id === id)?.automation
   return (
     <BottomDrawerModalHost>
       {request?.row?.automation.bot ? (
