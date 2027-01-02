@@ -101,7 +101,7 @@ export async function fetchIssueWorkItem(
 async function fetchRestLatestReviews(
   number: number,
   ownerRepo: GitHubApiRepository,
-  pullRequest: MainWorkItem,
+  pullRequest: Record<string, unknown>,
   ghOptions: GhExecOptions
 ): Promise<Pick<MainWorkItem, 'latestReviews'>> {
   try {
@@ -111,7 +111,7 @@ async function fetchRestLatestReviews(
         '--paginate',
         `repos/${ownerRepo.owner}/${ownerRepo.repo}/pulls/${number}/reviews?per_page=100`,
         '--jq',
-        '.[] | {user: (.user | {login, avatar_url}), state}'
+        '.[] | {user: (.user | {id, login, avatar_url}), state}'
       ],
       ghOptions
     )
@@ -215,8 +215,9 @@ export async function fetchPullRequestWorkItem(
         `repos/${ownerRepo.owner}/${ownerRepo.repo}/pulls/${number}`,
         ghOptions
       )
+      const pullRequest: Record<string, unknown> = JSON.parse(stdout)
       const mapped = await withCompletePRChecks(
-        mapPullRequestWorkItem(JSON.parse(stdout) as Record<string, unknown>, ownerRepo),
+        mapPullRequestWorkItem(pullRequest, ownerRepo),
         ownerRepo,
         number,
         ghOptions,
@@ -224,7 +225,7 @@ export async function fetchPullRequestWorkItem(
       )
       return {
         ...mapped,
-        ...(await fetchRestLatestReviews(number, ownerRepo, mapped, ghOptions))
+        ...(await fetchRestLatestReviews(number, ownerRepo, pullRequest, ghOptions))
       }
     }
   }

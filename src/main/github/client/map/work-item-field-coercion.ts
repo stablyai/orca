@@ -175,27 +175,36 @@ export function latestReviewsFromUnknown(
   return reviews
 }
 
+function accountId(user: unknown): number | undefined {
+  return typeof user === 'object' && user !== null && 'id' in user
+    ? numberFromUnknown(user.id)
+    : undefined
+}
+
 /** REST lists every review, oldest first, one per line here; a later comment leaves a verdict standing. */
 export function latestReviewsFromRest(
   history: string,
-  { author: prAuthor, reviewRequests = [] }: Pick<GitHubWorkItem, 'author' | 'reviewRequests'>
+  pullRequest: Record<string, unknown>
 ): NonNullable<GitHubWorkItem['latestReviews']> {
   const reviews = new Map<string, NonNullable<GitHubWorkItem['latestReviews']>[number]>()
-  // REST ends an app's login with [bot]; gh does not.
-  const loginOf = (login: string): string => login.replace(/\[bot\]$/, '')
-  // As in GitHub's own list: not the author's replies, nor anyone asked to review again.
-  const unlisted = new Set(
-    [prAuthor ?? '', ...reviewRequests.map((user) => user.login)].map(loginOf)
-  )
+  const { user: opener, requested_reviewers: asked } = pullRequest
+  // As in GitHub's list: neither the author nor anyone asked again, by id as an app can have two names.
+  const unlisted = new Set([opener, ...(Array.isArray(asked) ? asked : [])].map(accountId))
   for (const line of history.split('\n').filter(Boolean)) {
     const { user, state }: Record<string, unknown> = JSON.parse(line)
     const author = userFromUnknown(user)
-    const login = author && loginOf(author.login)
-    if (!login || typeof state !== 'string' || state === 'PENDING' || unlisted.has(login)) {
+    // REST ends an app's login with [bot]; gh does not.
+    const login = author?.login.replace(/\[bot\]$/, '')
+    if (
+      !login ||
+      typeof state !== 'string' ||
+      state === 'PENDING' ||
+      unlisted.has(accountId(user))
+    ) {
       continue
     }
     if (state !== 'COMMENTED' || !reviews.has(login)) {
-      reviews.set(login, { login, state, avatarUrl: author.avatarUrl })
+      reviews.set(login, { login, state, avatarUrl: author?.avatarUrl })
     }
   }
   return [...reviews.values()]
