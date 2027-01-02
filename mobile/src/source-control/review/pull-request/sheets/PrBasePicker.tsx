@@ -43,10 +43,8 @@ export function PrBasePicker({
       return
     }
     let stale = false
-    // A retry keeps the failure on screen, so the sheet doesn't jump or show the current base as an answer.
-    if (!isRetry) {
-      setFailed(null)
-    }
+    // The failure stays until an answer, so the sheet doesn't jump or show the current base as one.
+    setFailed((failure) => failure && { ...failure, retrying: true })
     const run = () => {
       void searchMobilePrBaseRefs(client, worktreeId, trimmed)
         .then((refs) => {
@@ -100,10 +98,7 @@ export function PrBasePicker({
             action={{
               label: t('common.retry', 'Retry'),
               disabled: failed.retrying,
-              onPress: () => {
-                setFailed({ ...failed, retrying: true })
-                setAttempt((count) => count + 1)
-              }
+              onPress: () => setAttempt((count) => count + 1)
             }}
           />
         ) : !options ? null : options.length === 0 ? (
