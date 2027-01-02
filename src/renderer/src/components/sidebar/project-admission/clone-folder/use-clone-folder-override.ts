@@ -1,10 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type {
-  CloneTargetArgs,
-  CloneTargetCheck
-} from '../../../../../../shared/git/clone/clone-target-check'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { CloneTargetArgs, CloneTargetCheck } from '#shared/git/clone/clone-target-check'
 
 /** Shown only after the default clone folder turned out to be taken. */
 export type CloneFolderOverride = {
@@ -18,8 +15,7 @@ async function checkCloneTargetOn(
 ): Promise<CloneTargetCheck | null> {
   try {
     return target.kind === 'environment'
-      ? (await callRuntimeRpc<{ target: CloneTargetCheck }>(target, 'repo.checkCloneTarget', args))
-          .target
+      ? (await callRuntimeRpc(target, 'repo.checkCloneTarget', args)).target
       : await window.api.repos.checkCloneTarget(args)
   } catch {
     // Older hosts lack this check; the clone itself still refuses a taken folder.

@@ -1,21 +1,21 @@
-import type { MobileSessionBulkCloseModel } from './tabs/use-mobile-session-bulk-close'
+import type { MobileSessionGroups } from './mobile-session-groups'
 
-type SessionCommandDockVisibilityState = Pick<
-  MobileSessionBulkCloseModel,
-  'activeHandle' | 'activeSessionTab' | 'showNativeChat'
+export type SessionCommandDockVisibilityState = Pick<
+  MobileSessionGroups,
+  'tabState' | 'selection' | 'nativeChat'
 >
 
 // Only an active terminal surface gets the dock and its keys; loading, empty, offline, pending and non-terminal views do not.
 export function sessionCommandDockShown(state: SessionCommandDockVisibilityState): boolean {
-  if (!state.activeHandle || state.showNativeChat) {
+  if (!state.tabState.activeHandle || state.nativeChat.showNativeChat) {
     return false
   }
-  if (state.activeSessionTab === null) {
+  if (state.selection.activeSessionTab === null) {
     return true
   }
   return (
-    state.activeSessionTab.type === 'terminal' &&
-    typeof state.activeSessionTab.terminal === 'string' &&
-    state.activeSessionTab.terminal.length > 0
+    state.selection.activeSessionTab.type === 'terminal' &&
+    typeof state.selection.activeSessionTab.terminal === 'string' &&
+    state.selection.activeSessionTab.terminal.length > 0
   )
 }

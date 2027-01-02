@@ -44,6 +44,11 @@ export type AgentSessionBackgroundTaskState = {
   supportsStopAll?: boolean
   /** Host child views derive live/settled task rows; only background-task-child-views.v1 clients may receive settled-only rosters. */
   children?: AgentChildWorkView[]
+  /** Finished agents, kept until the next accepted send, and ended workflow runs, kept past it.
+   *  Never running work: no Stop, no activity. */
+  finishedRuns?: AgentChildWorkView[]
+  /** Host time of the latest accepted send: a run that ended before it is no longer news. */
+  lastSendAt?: number
   /** Unlisted/refused/dropped child work remains live; absence proves no end. Clear missing evidence on admission, its own end or session end. */
   incomplete?: true
   /** Desktop chat readers only: listed command children whose exact command the host can return.

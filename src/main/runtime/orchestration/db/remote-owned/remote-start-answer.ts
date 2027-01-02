@@ -59,10 +59,10 @@ export function settleRemoteStartAnswer(
   // The queue's Task half, for a Task still dispatched to this attempt: one settled or blocked
   // here, or since started again, keeps that. Marked answered, so the queue's copy of this result
   // cannot settle it again over a later edit here.
-  if (record.task_settled_here || db.getTask(params.taskId)?.status !== 'dispatched') {
+  if (record.task_settled_here || db.tasks.getTask(params.taskId)?.status !== 'dispatched') {
     return record
   }
-  const settled = db.settleRemoteAttemptResult({
+  const settled = db.workerReports.settleRemoteAttemptResult({
     taskId: params.taskId,
     dispatchId: record.dispatch_id,
     outcome: 'failed',

@@ -1,8 +1,8 @@
 import {
   agentJournalItemKey,
   parseAgentJournalItemKey
-} from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { JournalSqlScope } from '../../native-chat/agent-session-journal/journal-sql-scope'
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { JournalSqlScope } from '../../native-chat/agent-session-journal/chat-reads/journal-sql-scope'
 
 export type ClaudeHistoryHead = { turns: number; newest?: string }
 

@@ -1,30 +1,101 @@
-// A teammate's New chat on a shared bot: their own chat on the agent they picked (else the bot's),
-// acting for them, with no tab on the host: its tab is on their computer. An empty chat is reused
-// only when it is already theirs, never the owner's or another teammate's.
+// The owner opens a host tab. A teammate gets a chat in their own list, on their own computer.
+import { randomUUID } from 'node:crypto'
+import { AgentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import { isFinalAgentSessionReadRefusal } from '#shared/agent-session/failures/structured-agent-session-read-refusal'
+import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { Bot } from '../../../shared/bot-types'
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { startBotSession } from '../bot-chat-session'
-import { openEmptyBotChat, runtimeBotChatTreeHost } from '../bot-chat-tree-host'
+import { requireStructuredHost, startBotSession } from '../chats/bot-chat-session'
+import { showBotSessionTab } from '../chats/bot-session-tab-show'
+import { openEmptyBotChat, runtimeBotChatTreeHost } from '../chat-tree/bot-chat-tree-host'
+import { botChatRecordEmpty } from '../../runtime/rpc/methods/bots/chats/chat-list'
+import { clearedInto } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { botShareAsker, emptyChatReusableBy } from './bot-share-chats'
 import { openBotShareNewChat } from './bot-share-new-chats'
-import { OWNER_ACTS_FOR } from '../../../shared/bots/bot-acts-for'
+import { OWNER_ACTS_FOR } from '../../../shared/bots/access/bot-acts-for'
 import { teammateTabListKey } from './teammate-rules'
 
-export async function startBotShareSession(
+type ChatStart = { newChatId?: string; tabGroupId?: string }
+
+function isMissingOrUnreadableChatError(error: unknown): boolean {
+  if (!(error instanceof AgentSessionRefusalError)) {
+    return false
+  }
+  return (
+    isFinalAgentSessionReadRefusal(error.refusal) ||
+    (error.refusal.code === 'agent_session_identity_required' &&
+      error.refusal.details?.reason === 'recordMissing')
+  )
+}
+
+async function isEmptyReservedChat(
   runtime: OrcaRuntimeService,
   bot: Bot,
-  scope: BotShareCallerScope,
-  /** Their device's id for this new chat: one chat per id, whether it comes live or held. */
-  newChatId?: string
-): Promise<string> {
-  if (!newChatId) {
-    return await startNewBotShareSession(runtime, bot, scope)
+  sessionId: string,
+  tabGroupId?: string
+): Promise<boolean> {
+  const host = await requireStructuredHost(runtime)
+  const { store } = host.deps
+  if (store.deletedChats?.hasSession(sessionId)) {
+    return false
   }
-  const viewer = scope.viewedBy
+  const record = store.getConversation(sessionId)
+  if (
+    !record ||
+    record.provider !== bot.agent ||
+    record.stagedTargetSelection !== undefined ||
+    !botChatRecordEmpty(record) ||
+    record.neverStarted === false ||
+    clearedInto(record) !== null ||
+    record.providerContextBoundary !== undefined ||
+    record.rewind !== undefined ||
+    record.chatMove !== undefined
+  ) {
+    return false
+  }
+  // A message just sent or queued on the computer may sit in the journal before `lastTurn` is written.
+  if (typeof host.conversation === 'function') {
+    try {
+      const session = await host.conversation(sessionId)
+      const [content, queued] = await Promise.all([
+        session.journal.reads.savedContent(),
+        session.journal.queuedMessages.list()
+      ])
+      if (content !== 'empty' || queued.length > 0) {
+        return false
+      }
+    } catch (error) {
+      if (isMissingOrUnreadableChatError(error)) {
+        return false
+      }
+      throw error
+    }
+  }
+  if (store.isSessionTabVisible?.(sessionId) === false) {
+    await showBotSessionTab(runtime.parts.chats, bot, sessionId, {
+      placement: tabGroupId ? { groupId: tabGroupId } : undefined
+    }).catch((error: unknown) => console.error('[bots] reused chat tab was not opened:', error))
+  }
+  return true
+}
+
+export async function startBotSessionForCaller(
+  runtime: OrcaRuntimeService,
+  bot: Bot,
+  scope: BotShareCallerScope | null,
+  options: ChatStart
+): Promise<string> {
+  const { newChatId } = options
+  const start = (reuse: boolean, excludedSessionId?: string) =>
+    startNewBotSession(runtime, bot, scope, options, reuse, excludedSessionId)
+  if (!newChatId) {
+    return await start(true)
+  }
+  const viewer = scope?.viewedBy
   return await openBotShareNewChat(
-    runtime.getOrchestrationDb(),
-    viewer
+    runtime.parts.orchestration.getOrchestrationDb(),
+    scope && viewer
       ? {
           botId: bot.id,
           accountId: viewer === 'owner' ? 'owner' : viewer.accountId,
@@ -33,28 +104,34 @@ export async function startBotShareSession(
         }
       : {
           botId: bot.id,
-          accountId: scope.accountId,
+          accountId: scope?.accountId ?? null,
           newChatId,
           // In the owner's workspace the same id opens a chat apart from their own list's.
-          ...(scope.viewsOwnerList ? { list: 'owner' } : {})
+          ...(scope?.viewsOwnerList ? { list: 'owner' } : {})
         },
-    () => startNewBotShareSession(runtime, bot, scope)
+    start,
+    !scope
+      ? (sessionId) => isEmptyReservedChat(runtime, bot, sessionId, options.tabGroupId)
+      : undefined
   )
 }
 
-async function startNewBotShareSession(
+async function startNewBotSession(
   runtime: OrcaRuntimeService,
   bot: Bot,
-  scope: BotShareCallerScope
+  scope: BotShareCallerScope | null,
+  { newChatId, tabGroupId }: ChatStart,
+  reuse: boolean,
+  excludedSessionId?: string
 ): Promise<string> {
-  if (scope.viewsOwnerList) {
+  if (scope?.viewsOwnerList) {
     // Their chat beside the owner's: theirs, listed with his; no one's empty chat is reused.
     return await startBotSession(runtime, bot, {
       actsFor: { actsFor: [botShareAsker(bot, scope)], listHolder: 'owner' }
     })
   }
-  const viewer = scope.viewedBy
-  if (viewer) {
+  const viewer = scope?.viewedBy
+  if (scope && viewer) {
     // The viewer's chat beside theirs: the viewer's, listed with theirs; no one's empty chat is reused.
     return await startBotSession(runtime, bot, {
       actsFor: {
@@ -64,16 +141,52 @@ async function startNewBotShareSession(
       }
     })
   }
-  const empty = await openEmptyBotChat(
-    runtimeBotChatTreeHost(runtime),
-    bot,
-    emptyChatReusableBy(runtime, scope)
-  ).catch((error: unknown) => {
-    console.error('[bots] failed to look for a teammate’s empty chat to reuse:', error)
-    return null
-  })
-  return (
-    empty ??
-    (await startBotSession(runtime, bot, { actsFor: { actsFor: [botShareAsker(bot, scope)] } }))
-  )
+  if (reuse) {
+    const baseReusable = emptyChatReusableBy(runtime, scope)
+    const empty = await openEmptyBotChat(
+      runtimeBotChatTreeHost(runtime),
+      bot,
+      excludedSessionId
+        ? (chatId, id) => chatId !== excludedSessionId && baseReusable(chatId, id)
+        : baseReusable,
+      { tabGroupId, newChatId }
+    ).catch((error: unknown) => {
+      if (newChatId) {
+        throw error
+      }
+      console.error('[bots] failed to look for an empty chat to reuse:', error)
+      return null
+    })
+    if (empty !== null) {
+      if (!scope && newChatId) {
+        if (await isEmptyReservedChat(runtime, bot, empty, tabGroupId)) {
+          return empty
+        }
+      } else {
+        if (!scope) {
+          await showBotSessionTab(runtime.parts.chats, bot, empty, {
+            placement: tabGroupId ? { groupId: tabGroupId } : undefined
+          }).catch((error: unknown) =>
+            console.error('[bots] reused chat tab was not opened:', error)
+          )
+        }
+        return empty
+      }
+    }
+  }
+  const actsFor = scope ? [botShareAsker(bot, scope)] : [...OWNER_ACTS_FOR]
+  const sessionId = newChatId ? randomUUID() : undefined
+  try {
+    return await startBotSession(runtime, bot, {
+      sessionId,
+      actsFor: { actsFor, newChatId },
+      tabGroupId
+    })
+  } catch (error) {
+    // The final cursor or hydration read can fail after this chat was committed.
+    if (sessionId && getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)) {
+      return sessionId
+    }
+    throw error
+  }
 }

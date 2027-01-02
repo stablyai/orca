@@ -1,4 +1,9 @@
 import { afterEach, expect, it } from 'vitest'
+import { ANTIGRAVITY_ACP_DIALECT } from '../../../../acp/acp-dialects/antigravity-dialect'
+import { AcpToolBackgroundHandoff } from '../../../../acp/timeline/acp-tool-background-handoff'
+import { retainedStructuredAgentSessionWork } from '../../delivery/structured-agent-session-outgrown-retirement'
+import { createAgentModelCatalogService } from '../../../agent-model-catalog/agent-model-catalog-service'
+import { AgentModelCatalogStore } from '../../../agent-model-catalog/agent-model-catalog-store'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   createQueuedMessageTestRig,
@@ -7,11 +12,11 @@ import {
 import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION,
-  HOST_TEST_THREAD as THREAD,
-  hostTestAttachParams
+  HOST_TEST_THREAD as THREAD
 } from './structured-agent-session-host-test-data.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import { releaseIdleChatsOnOtherAccount } from '../structured-agent-session-account-switch'
+import { moveChatsToSelectedAccount } from '../structured-agent-session-saved-account-switch'
 
 let rig: QueuedMessageTestRig | undefined
 afterEach(async () => rig?.dispose())
@@ -49,71 +54,7 @@ async function idleSavedAccountChat() {
   }
 }
 
-it('retires a busy saved-account child once its running turn settles, unless selection switched back', async () => {
-  const chat = await idleSavedAccountChat()
-  const running = chat.child()!
-  const journal = chat.rig.host.collaboratorsForTests().sessions.get(SESSION)!.journal
-  chat.rig
-    .providerEvents()
-    .appendItem(
-      { provider: 'claude', sessionId: THREAD, uuid: 'busy-turn' },
-      { kind: 'turn', turnId: 'busy-turn', state: 'running' },
-      { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-    )
-  await chat.rig.host.flushStreamedEvents(SESSION)
-
-  chat.select('account-b')
-  await chat.moveChats()
-  expect(chat.child()).toBe(running)
-
-  await journal.appendItem(
-    { provider: 'claude', sessionId: THREAD, uuid: 'busy-turn' },
-    {
-      kind: 'turn',
-      turnId: 'busy-turn',
-      state: 'completed',
-      outcome: 'success',
-      completedAt: NOW + 1
-    },
-    { fence: running.fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-  )
-  await eventually(() => expect(chat.child()).toBeNull())
-
-  // Control: switching back to the child's account before the turn finishes keeps it alive.
-  await chat.sendAfterStop('start on b')
-  const onB = chat.child()!
-  expect(onB.accountKey).toBe('account-b')
-  chat.rig
-    .providerEvents()
-    .appendItem(
-      { provider: 'claude', sessionId: THREAD, uuid: 'switch-back-turn' },
-      { kind: 'turn', turnId: 'switch-back-turn', state: 'running' },
-      { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-    )
-  await chat.rig.host.flushStreamedEvents(SESSION)
-  chat.select('account-a')
-  await chat.moveChats()
-  chat.select('account-b')
-  await chat.moveChats()
-  await journal.appendItem(
-    { provider: 'claude', sessionId: THREAD, uuid: 'switch-back-turn' },
-    {
-      kind: 'turn',
-      turnId: 'switch-back-turn',
-      state: 'completed',
-      outcome: 'success',
-      completedAt: NOW + 2
-    },
-    { fence: onB.fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-  )
-  await chat.rig.host.serialize(SESSION, async () => {})
-  expect(chat.child()).toBe(onB)
-})
-
-it('does not lose a turn-completion edge that lands while the initial switch check reads work', async () => {
-  const chat = await idleSavedAccountChat()
-  const running = chat.child()!
-  const journal = chat.rig.host.collaboratorsForTests().sessions.get(SESSION)!.journal
+async function startAgentTurn(chat: Awaited<ReturnType<typeof idleSavedAccountChat>>) {
   chat.rig
     .providerEvents()
     .appendItem(
@@ -122,6 +63,13 @@ it('does not lose a turn-completion edge that lands while the initial switch che
       { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
     )
   await chat.rig.host.flushStreamedEvents(SESSION)
+}
+
+it('does not lose a turn-completion edge that lands while the initial switch check reads work', async () => {
+  const chat = await idleSavedAccountChat()
+  const running = chat.child()!
+  const journal = chat.rig.host.collaboratorsForTests().sessions.get(SESSION)!.journal
+  await startAgentTurn(chat)
 
   // Complete the turn during the initial switch's currentWorkOnce read so that read sees the move and defers.
   let racedOnce = false
@@ -150,101 +98,146 @@ it('does not lose a turn-completion edge that lands while the initial switch che
   await eventually(() => expect(chat.child()).toBeNull())
 })
 
-it('retires a child that was still starting when an account switch arrived once it becomes ready', async () => {
-  await rig?.dispose()
-  let selected = 'account-a'
-  const openGate = Promise.withResolvers<void>()
-  const openReached = Promise.withResolvers<void>()
-  let holdFirstOpen = true
-  const current = await createQueuedMessageTestRig({
-    agent: 'claude',
-    restartable: true,
-    accountKey: () => selected,
-    wrapAdapter: (adapter) => ({
-      ...adapter,
-      open: async (input) => {
-        if (holdFirstOpen) {
-          holdFirstOpen = false
-          openReached.resolve()
-          await openGate.promise
-        }
-        return adapter.open(input)
-      }
-    })
-  })
-  rig = current
-  const child = () => current.host.collaboratorsForTests().sessions.get(SESSION)?.child
-
-  await openReached.promise
-  try {
-    expect(child()?.phase).toBe('starting')
-    expect(child()?.accountKey).toBe('account-a')
-
-    selected = 'account-b'
-    await releaseIdleChatsOnOtherAccount(current.host, 'claude', () => true)
-    expect(child()?.phase).toBe('starting')
-
-    openGate.resolve()
-    await eventually(() => expect(child()).toBeNull())
-  } finally {
-    openGate.resolve()
+async function switchNotices(chat: Awaited<ReturnType<typeof idleSavedAccountChat>>) {
+  const { host } = chat.rig
+  const child = chat.child()!
+  chat.select('account-b')
+  const selection = { target: () => 'account-b', email: (key: string) => key }
+  await moveChatsToSelectedAccount(host, 'claude', selection, () => true)
+  expect(chat.child()).toBe(child)
+  const history = await host.history({ sessionId: SESSION, direction: 'tail' })
+  if (!history.ok) {
+    throw new Error('Missing history')
   }
+  return history.page.items.filter(
+    ({ body }) => body.kind === 'status' && body.providerFrame?.kind === 'notice:account-switch'
+  )
+}
+
+it('shows the account notice during a turn the agent started itself', async () => {
+  const chat = await idleSavedAccountChat()
+  await startAgentTurn(chat)
+  expect(await switchNotices(chat)).toHaveLength(1)
 })
 
-it('retires a child whose acquire was in flight when an account switch arrived once it becomes ready', async () => {
-  await rig?.dispose()
-  let selected = 'account-a'
-  const acquireGate = Promise.withResolvers<void>()
-  const acquireReached = Promise.withResolvers<void>()
-  let holdSecondAcquire = false
-  const current = await createQueuedMessageTestRig({
-    agent: 'claude',
-    restartable: true,
-    accountKey: () => selected,
-    wrapAdapter: (adapter) => ({
-      ...adapter,
-      acquire: async (input) => {
-        const captured = selected
-        if (holdSecondAcquire) {
-          holdSecondAcquire = false
-          acquireReached.resolve()
-          await acquireGate.promise
-        }
-        const acquired = await adapter.acquire(input)
-        return { ...acquired, accountKey: captured }
-      }
-    })
+it.each(['command', 'schedule'])('keeps an idle %s silently until the next send', async (kind) => {
+  const chat = await idleSavedAccountChat()
+  chat.rig.host.deps.adapter.usageLimitWork = () => ({
+    command: kind === 'command',
+    schedule: kind === 'schedule'
   })
-  rig = current
-  const child = () => current.host.collaboratorsForTests().sessions.get(SESSION)?.child
-  await eventually(() => expect(child()?.phase).toBe('ready'))
+  expect(await switchNotices(chat)).toEqual([])
+  await chat.sendAfterStop()
+  expect(chat.child()?.accountKey).toBe('account-b')
+})
 
-  await current.host.close(SESSION, 'evict')
-  expect(child()).toBeUndefined()
-  holdSecondAcquire = true
-  const fence = current.store.getConversation(SESSION)!.currentFence
-  const attach = current.host.attach(
-    { callerKey: 'test-caller' },
-    hostTestAttachParams(fence, {
-      provider: 'claude',
-      agent: 'claude',
-      accountHome: current.store.getRecord(SESSION)!.accountHome,
-      providerHandle: undefined
-    })
-  )
-  await acquireReached.promise
+it.each([
+  [true, 'running'],
+  [true, 'unverifiable'],
+  [false, 'running'],
+  [false, 'unverifiable']
+] as const)(
+  'holds work through its report with automatic switching %s and stored state %s',
+  async (automatic, state) => {
+    const { host } = (await idleSavedAccountChat()).rig
+    const { deps, sessions, clientDelivery } = host.collaboratorsForTests()
+    deps.usageLimitAutoContinue = {
+      isAutomaticAccountSwitchingOn: () => automatic,
+      isEnabled: () => false,
+      isWorkspaceAsleep: () => false,
+      subscribe: () => () => {}
+    }
+    const work = retainedStructuredAgentSessionWork(
+      {
+        deps,
+        sessions,
+        childWorkOpen: clientDelivery.childWorkOpen,
+        readChildWork: clientDelivery.readChildWork
+      },
+      SESSION
+    )
+    const deadline = NOW + 15 * 60_000
+    for (const [at, until, scheduleHeld] of [
+      [NOW - 1, undefined, true],
+      [deadline - 1, deadline, true],
+      [deadline, deadline, false],
+      [deadline + 1, deadline, false]
+    ] as const) {
+      for (const name of ['schedule', 'run_workflow', 'run_command']) {
+        const tasks = new AcpToolBackgroundHandoff()
+        const input = name === 'run_command' ? { command: 'pnpm test' } : {}
+        tasks.handoff('task', { kind: 'tool-call', name, input, state: 'running' }, input, {
+          unverifiable: state === 'unverifiable',
+          at: NOW - 2
+        })
+        deps.adapter.usageLimitWork = () =>
+          tasks.usageLimitWork(at, ANTIGRAVITY_ACP_DIALECT.canOutliveFailedTurn, until)
+        const held = () => [
+          work.holdsAccountSwitch?.(),
+          work.nonAgentChildWorkOpen?.(until !== undefined)
+        ]
+        const scheduled = name !== 'run_command' && scheduleHeld
+        const expected = [name === 'run_command' || scheduled, scheduled && until !== undefined]
+        expect.soft(held(), name).toEqual(expected)
+        tasks.update(
+          { toolCallId: 'task', status: 'completed' },
+          ANTIGRAVITY_ACP_DIALECT,
+          at,
+          () => 'done'
+        )
+        expect.soft(held(), name).toEqual(expected)
+        tasks.endTurn()
+        expect(held()).toEqual([false, false])
+      }
+    }
+  }
+)
+
+it('reacquires the selected account after a switch interrupts a chat model listing', async () => {
+  const store = new AgentModelCatalogStore()
+  const started = Promise.withResolvers<void>()
+  const late = Promise.withResolvers<void>()
+  let selected = '/a'
+  const account = async () => ({ variable: 'CODEX_HOME', path: selected })
+  const modelCatalog = createAgentModelCatalogService({
+    store,
+    getConversation: (id) => rig?.store.getConversation(id) ?? undefined,
+    getRecord: (id) => rig?.store.getRecord(id) ?? undefined,
+    drivesRecord: () => true,
+    resolveAccountHome: account,
+    probes: {
+      codex: async (home) => {
+        const id = 'path' in home ? home.path : 'unexpected'
+        if (id === '/a') {
+          started.resolve()
+          await late.promise
+        }
+        return {
+          origin: 'probe',
+          complete: true,
+          models: [{ id, label: id, efforts: [], isDefault: true }]
+        }
+      }
+    }
+  })
   try {
-    expect(child()).toBeNull()
-    expect(current.host.loadedSessionIds()).toEqual([])
-    expect(current.host.startingSessionIds()).toEqual([SESSION])
-
-    selected = 'account-b'
-    const moving = releaseIdleChatsOnOtherAccount(current.host, 'claude', () => true)
-    acquireGate.resolve()
-    const [attached] = await Promise.all([attach, moving])
-    expect(attached).toMatchObject({ ok: true })
-    await eventually(() => expect(child()).toBeNull())
+    rig = await createQueuedMessageTestRig({
+      hostDeps: { modelCatalog, launchAccountHome: account }
+    })
+    const request = { agent: 'codex', sessionId: SESSION, waitForListing: true }
+    const first = rig.host.reads.readModelCatalog(request)
+    await started.promise
+    selected = '/b'
+    store.expireScopes('codex')
+    late.resolve()
+    expect(await first).toEqual({ origin: 'unknown', listingInProgress: true })
+    expect(store.hasEntryForAgent('codex')).toBe(false)
+    expect(await rig.host.reads.readModelCatalog(request)).toMatchObject({
+      origin: 'probe',
+      models: [{ id: '/b' }]
+    })
   } finally {
-    acquireGate.resolve()
+    late.resolve()
+    await modelCatalog.stop()
   }
 })

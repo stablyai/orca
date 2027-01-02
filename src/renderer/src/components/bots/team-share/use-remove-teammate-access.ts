@@ -2,17 +2,17 @@
 // Settings list asks in the app's confirm; the Share dialog draws the same confirm in place.
 import { useCallback, useMemo } from 'react'
 import { toast } from 'sonner'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
-import { persistConfirmationSkipPreference } from '@/components/dismiss/confirmation/confirmation-skip-preference'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
+import { persistConfirmationSkipPreference } from '@/lib/confirmation/confirmation-skip-preference'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
-import { BOTS_SETTINGS_SECTION_ID } from '../../settings/bots/bot-settings-section-ids'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { removeBotTeamShare } from './bot-team-share-rpc'
 
 export type RemovableTeammate = { shareId: string; name: string }
 
-export type RemoveAccessCopy = { title: string; description: string; confirmLabel: string }
+type RemoveAccessCopy = { title: string; description: string; confirmLabel: string }
 
 export type TeammateAccessRemoval = {
   copy: (person: RemovableTeammate) => RemoveAccessCopy
@@ -24,20 +24,12 @@ export type TeammateAccessRemoval = {
   confirmAndRemove: (person: RemovableTeammate) => Promise<boolean>
 }
 
-function skipRemoveAccessConfirm(): void {
-  const { updateSettings, openSettingsPage, openSettingsTarget } = useAppStore.getState()
-  persistConfirmationSkipPreference({
-    updates: { skipRemoveAccessConfirm: true },
-    settingsSectionId: BOTS_SETTINGS_SECTION_ID,
-    updateSettings,
-    openSettingsPage,
-    // The switch to ask again lives in Settings › Bots, not General.
-    openSettingsTarget: () => openSettingsTarget({ pane: 'bots', repoId: null })
-  })
-}
-
 export function useRemoveTeammateAccess(
-  bot: Pick<Bot, 'id' | 'hostId' | 'name'>
+  bot: Pick<Bot, 'id' | 'hostId' | 'name'>,
+  /** The shares of those in the team that has the agent: it offers it to them again. */
+  teamHasToo?: readonly string[],
+  /** An Admin removes them: whose computer it is, by name. */
+  owner?: string
 ): TeammateAccessRemoval {
   const t = useTranslate()
   const confirm = useConfirmationDialog()
@@ -48,25 +40,42 @@ export function useRemoveTeammateAccess(
         title: t('bots.teamShare.removeAccess.title', 'Remove {{name}}’s access?', {
           name: person.name
         }),
-        description: t(
-          'bots.teamShare.removeAccess.body',
-          '{{firstName}} loses access to {{agent}} and their devices are disconnected from it. Their workspace on your computer closes, including its terminals, and automations made for them are paused. Their chats stay.',
-          { firstName, agent: bot.name }
-        ),
+        description: [
+          owner
+            ? t(
+                'bots.teamShare.removeAccess.bodyOf',
+                '{{firstName}} loses access to {{agent}} and their devices are disconnected from it. Their workspace on {{owner}}’s computer closes, including its terminals, and automations made for them are paused. Their chats stay.',
+                { firstName, agent: bot.name, owner }
+              )
+            : t(
+                'bots.teamShare.removeAccess.body',
+                '{{firstName}} loses access to {{agent}} and their devices are disconnected from it. Their workspace on your computer closes, including its terminals, and automations made for them are paused. Their chats stay.',
+                { firstName, agent: bot.name }
+              ),
+          teamHasToo?.includes(person.shareId)
+            ? t(
+                'bots.teamShare.removeAccess.stillTeam',
+                '{{firstName}} can get {{agent}} again through the team.',
+                { firstName, agent: bot.name }
+              )
+            : ''
+        ]
+          .join(' ')
+          .trim(),
         confirmLabel: t('bots.teamShare.removeAccess.confirm', 'Remove access')
       }
     },
-    [bot.name, t]
+    [bot.name, owner, t, teamHasToo]
   )
   const remove = useCallback(
     (person: RemovableTeammate, dontAskAgain = false): Promise<boolean> => {
       if (dontAskAgain) {
-        skipRemoveAccessConfirm()
+        persistConfirmationSkipPreference('skipRemoveAccessConfirm')
       }
       return removeBotTeamShare(bot, person.shareId).then(
         () => true,
         (error: unknown) => {
-          toast.error(error instanceof Error ? error.message : String(error))
+          toast.error(errorMessage(error))
           return false
         }
       )

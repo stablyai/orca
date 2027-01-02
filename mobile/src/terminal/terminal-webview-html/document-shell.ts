@@ -34,5 +34,3 @@ ${terminalDocumentMarkup(labels)}
 <script>
 `
 }
-
-export const TERMINAL_HTML_DOCUMENT_SHELL = terminalHtmlDocumentShell()

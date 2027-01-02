@@ -2,20 +2,22 @@ import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { MobilePane } from './MobilePane'
+import { MobileViewsBanner } from './MobileViewsBanner'
 import { RemoteMobilePairingPane } from './pairing/RemoteMobilePairingPane'
 import { SettingsHostScopeUnavailableNotice } from '../host-scope/SettingsHostScopePicker'
 import {
   LOCAL_SETTINGS_HOST_SCOPE,
   type SettingsHostScope
-} from '../host-scope/settings-host-scope'
+} from '@/runtime/hosts/selection/settings-host-scope'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import {
   getMobileOverviewSearchEntry,
-  getMobileSidebarShortcutSearchEntry
+  getMobileSidebarShortcutSearchEntry,
+  getMobileViewsSearchEntry
 } from './mobile-settings-search'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { MobileRelayBetaNotice } from '../../mobile/pairing/MobileRelayBetaNotice'
+import { usePhoneSignInEmail } from '../../mobile/use-phone-sign-in-email'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { appStoreActions } from '@/store/actions'
 
@@ -38,8 +40,15 @@ export function MobileSettingsPane({
       ? hostScope.target.environmentId
       : null
 
+  const accountEmail = usePhoneSignInEmail()
+  const signInEmail = remoteEnvironmentId === null ? accountEmail : null
+
   return (
     <div className="space-y-10">
+      <SearchableSetting {...getMobileViewsSearchEntry(t)} className="py-0!">
+        <MobileViewsBanner />
+      </SearchableSetting>
+
       <SettingsGroup>
         <SearchableSetting
           title={t('auto.components.settings.MobileSettingsPane.e7a3ae8c4e', 'Mobile')}
@@ -51,7 +60,7 @@ export function MobileSettingsPane({
           className="py-3"
         >
           <div className="space-y-2 text-xs text-muted-foreground">
-            <p>
+            <p className="wrap-anywhere">
               {t(
                 'auto.components.settings.MobileSettingsPane.installIntro',
                 'Install Orca Mobile from the'
@@ -72,9 +81,17 @@ export function MobileSettingsPane({
               >
                 {t('auto.components.settings.MobileSettingsPane.androidApkLabel', 'Android APK')}
               </button>
-              {t('auto.components.settings.MobileSettingsPane.installOutro', ', then pair below.')}
+              {signInEmail
+                ? t(
+                    'auto.components.settings.MobileSettingsPane.signInAsOutro',
+                    ', then sign in as {{email}} or pair below.',
+                    { email: signInEmail }
+                  )
+                : t(
+                    'auto.components.settings.MobileSettingsPane.installOutro',
+                    ', then pair below.'
+                  )}
             </p>
-            <MobileRelayBetaNotice />
           </div>
         </SearchableSetting>
 

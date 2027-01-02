@@ -1,5 +1,5 @@
 /** Map currently connected runtime IDs to WSL distros for desktop account shims; connection manager removes entries on close. */
-import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 
 const distrosByEnvironment = new Map<string, string>()
 /** The capabilities the connected orcad last reported; dropped on every (re)connect. */
@@ -11,7 +11,7 @@ export function registerWslOrcadHostEnvironment(environmentId: string, distro: s
   capabilitiesByEnvironment.delete(environmentId)
 }
 
-export function unregisterWslOrcadHostEnvironment(environmentId: string, distro: string): void {
+function unregisterWslOrcadHostEnvironment(environmentId: string, distro: string): void {
   if (distrosByEnvironment.get(environmentId) === distro) {
     distrosByEnvironment.delete(environmentId)
     capabilitiesByEnvironment.delete(environmentId)
@@ -54,7 +54,7 @@ const AUTOMATION_MUTATIONS = new Set([
 ])
 const automationMutationListeners = new Set<(environmentId: string) => void>()
 
-/** E9: this desktop changed a WSL host's automations; the wake schedule re-reads them. */
+/** This desktop changed a WSL host's automations; the wake schedule re-reads them. */
 export function onWslOrcadHostAutomationsChanged(
   listener: (environmentId: string) => void
 ): () => void {

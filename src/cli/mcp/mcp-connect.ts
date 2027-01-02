@@ -2,11 +2,12 @@
 // MCP file. It asks the Orca its entry pins (ORCA_USER_DATA_PATH) which server that is for this
 // session and bridges the agent's stdio to it. It never opens Orca, and never writes to stdout
 // anything but the protocol: a failure is one line on stderr.
-import type { McpServerConnection } from '../../shared/mcp-servers/mcp-servers'
+import type { McpServerConnection } from '#shared/mcp-servers/mcp-servers'
 import {
   readInjectedAgentSessionId,
   readInjectedBotToken
-} from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+} from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { errorMessage } from '#shared/errors/error-message'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { getPresentNonBlankStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { RuntimeClient } from '../runtime/client'
@@ -51,7 +52,7 @@ async function readConnection(
       // A server may be off in one of the workspaces: offer none rather than guess.
       return { on: false }
     }
-    const response = await client.call<McpServerConnection>('mcpServers.connect', {
+    const response = await client.call('mcpServers.connect', {
       id: params.id,
       agent: params.agent,
       workspaceId,
@@ -94,7 +95,7 @@ const connect: CommandHandler = async ({ flags, client, cwd }) => {
     )
   } catch (error) {
     // Orca isn't running (or can't be reached): the agent shows this server as failed to start.
-    const reason = error instanceof Error ? error.message : String(error)
+    const reason = errorMessage(error)
     process.stderr.write(`orca mcp connect: ${reason}\n`)
     process.exitCode = 1
   }

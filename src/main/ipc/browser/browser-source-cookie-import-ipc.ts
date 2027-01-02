@@ -1,17 +1,18 @@
+import { isRegisteredSshTarget } from '../../browser/routing/local-host-partitions/local-ssh-browser-targets'
 import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { retainLocalGoogleCookieClearTarget } from '../../browser/cookies/browser-google-cookie-clear-target'
-import { browserCookieImportFailure } from '../../../shared/browser/cookies/browser-cookie-import-failure-copy'
-import { parseCookieImportSites } from '../../../shared/browser/cookies/cookie-import-sites'
-import type { BrowserCookieImportResult } from '../../../shared/browser/workspaces/browser-workspace-types'
+import { browserCookieImportFailure } from '#shared/browser/cookies/browser-cookie-import-failure-copy'
+import { parseCookieImportSites } from '#shared/browser/cookies/cookie-import-sites'
+import type { BrowserCookieImportResult } from '#shared/browser/workspaces/browser-workspace-types'
 import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
 import { browserCookieImportSource } from '../../browser/cookies/route-partition/browser-route-partition-cookie-import'
 import { importCookiesIntoSshRoutePartition } from '../../browser/cookies/route-partition/browser-ssh-route-cookie-import'
-import type { BrowserCookieSourceSitesResult } from '../../../shared/browser/cookies/browser-cookie-source-sites'
+import type { BrowserCookieSourceSitesResult } from '#shared/browser/cookies/browser-cookie-source-sites'
 import type {
   BrowserCookieRefreshSource,
   BrowserCookieRefreshTarget
-} from '../../../shared/browser/cookies/browser-cookie-refresh'
+} from '#shared/browser/cookies/browser-cookie-refresh'
 import { isTeamBrowserCookieImportBlocked } from '../../browser/browser-team-policy'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 
@@ -43,11 +44,6 @@ function refreshTarget(args: unknown): BrowserCookieRefreshTarget | null {
     ...(browserPageId ? { browserPageId } : {}),
     ...(raw.profile ? { profile: raw.profile } : {})
   }
-}
-
-async function isRegisteredSshTarget(targetId: string): Promise<boolean> {
-  const { getSshConnectionStore } = await import('../ssh/ssh')
-  return getSshConnectionStore()?.getTarget(targetId) !== undefined
 }
 
 /** A page routed through an SSH host names its host, so the import lands in that host's jar. */

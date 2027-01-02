@@ -1,12 +1,12 @@
-import { entryWithRuntimeOrchestration } from '../../sidebar/workspace-card/activity/worktree-agent-row-orchestration'
+import { entryWithRuntimeOrchestration } from '@/store/slices/agent-status/projection/worktree-agent-row-orchestration'
 import type {
   AgentStatusEntry,
   AgentStatusOrchestrationContext,
   AgentType
-} from '../../../../../shared/agent-status/contracts/agent-status-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
+} from '#shared/agent-status/contracts/agent-status-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import type { Worktree } from '#shared/worktree/types'
 import type {
   ActivityEvent,
   ActivityLiveAgentSnapshot,
@@ -15,13 +15,15 @@ import type {
 import { buildPaneActivityEvents } from './activity-pane-events'
 import {
   buildActivityTabContext,
-  buildActivityTabHostIndex,
   keepsActivityTabIdentities,
   patchActivityTabIndexes,
   type ActivityTabContext,
-  type ActivityTabHostIndex,
   type TabBucketChange
 } from './activity-event-builder-context'
+import {
+  buildActivityTabHostIndex,
+  type ActivityTabHostIndex
+} from '@/lib/workspace/activity/activity-tab-hosts'
 import type { ActivityOwnerCache } from './activity-event-owner-cache'
 import type {
   CachedActivityEventsResult,
@@ -29,22 +31,22 @@ import type {
   LivePaneCacheSlot
 } from './activity-live-pane-slot-cache'
 import { readTabMapChanges } from '@/store/record-transitions/keyed-record-change-reads'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { BuildActivityEventsArgs } from './activity-event-builder'
-import { KeyedDeadlines } from '../../../../../shared/collections/keyed-deadlines'
+import { KeyedDeadlines } from '#shared/collections/keyed-deadlines'
 
 type ActivityTabInputs = Pick<
   BuildActivityEventsArgs,
   'tabsByWorktree' | 'unifiedTabsByWorktree' | 'chatNames'
 >
 
-export type ActivityTabIndexes = ActivityTabInputs & {
+type ActivityTabIndexes = ActivityTabInputs & {
   context: Map<string, ActivityTabContext>
   hosts: ActivityTabHostIndex
   hostsVersion: number
 }
 
-export type ResolvedActivityTabIndexes = {
+type ResolvedActivityTabIndexes = {
   indexes: ActivityTabIndexes
   /** Tabs whose `context` entry changed since the prior cached build; null means any tab may have changed. */
   changedTabIds: ReadonlySet<string> | null
@@ -215,7 +217,7 @@ export function resolveActivityTabIndexes(
   return { indexes, changedTabIds: null }
 }
 
-export type PaneBuildRequest = {
+type PaneBuildRequest = {
   cacheKey: string
   source: unknown
   entry: AgentStatusEntry

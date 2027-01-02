@@ -26,3 +26,13 @@ export function agentStateRulesTag(engineVersion, channel) {
   }
   return tag
 }
+
+/** The remote WSL hosts policy, one release per channel, updated in place. */
+export const WSL_HOSTS_POLICY_TAGS = {
+  next: 'wsl-hosts-policy-next',
+  stable: 'wsl-hosts-policy-stable'
+}
+
+export function isWslHostsPolicyTag(tag) {
+  return Object.values(WSL_HOSTS_POLICY_TAGS).includes(tag)
+}

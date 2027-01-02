@@ -37,13 +37,9 @@ export function searchWindowsPathDirectories(pathValue: string, env: NodeJS.Proc
   return dirs
 }
 
-const stalledDirectories = new Map<string, Promise<boolean>>()
+const stalledDirectories = new Set<string>()
 const activeDirectoryProbes = new Map<string, Promise<void>>()
-
-export function clearStalledWindowsPathDirectories(): void {
-  stalledDirectories.clear()
-  activeDirectoryProbes.clear()
-}
+const slotWaiters: (() => void)[] = []
 
 export async function defaultIsFileAsync(filePath: string): Promise<boolean> {
   try {
@@ -81,11 +77,18 @@ export async function probeCandidateAsync(
       return 'timeout'
     }
     if (activeDirectoryProbes.size + stalledDirectories.size >= MAX_STALLED_DIRECTORY_PROBES) {
-      const anyActive = activeDirectoryProbes.values().next().value
-      if (anyActive) {
-        await anyActive
-        continue
+      await new Promise<void>((resolve) => {
+        slotWaiters.push(resolve)
+      })
+      // Pass the slot on if this directory became busy or stalled while we waited.
+      if (
+        activeDirectoryProbes.has(dirKey) ||
+        stalledDirectories.has(dirKey) ||
+        stalledDirectories.size >= MAX_STALLED_DIRECTORY_PROBES
+      ) {
+        slotWaiters.shift()?.()
       }
+      continue
     }
     break
   }
@@ -114,11 +117,10 @@ export async function probeCandidateAsync(
         resolve(outcome)
       }
       timer = setTimeout(() => {
-        stalledDirectories.set(dirKey, probePromise)
+        stalledDirectories.add(dirKey)
         const clearStalled = (): void => {
-          if (stalledDirectories.get(dirKey) === probePromise) {
-            stalledDirectories.delete(dirKey)
-          }
+          stalledDirectories.delete(dirKey)
+          slotWaiters.shift()?.()
         }
         void probePromise.then(clearStalled, clearStalled)
         finish('timeout')
@@ -131,9 +133,8 @@ export async function probeCandidateAsync(
     })
   } finally {
     clearTimeout(timer)
-    if (activeDirectoryProbes.get(dirKey) === gate) {
-      activeDirectoryProbes.delete(dirKey)
-    }
+    activeDirectoryProbes.delete(dirKey)
     releaseGate()
+    slotWaiters.shift()?.()
   }
 }

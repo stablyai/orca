@@ -3,7 +3,7 @@ import { mkdir, realpath, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { abortSignalWithTimeout } from './abort-signal-with-timeout'
 import { isRootLikePath } from '../providers/working-directory/path-safety'
 
@@ -25,7 +25,7 @@ const inFlightResolves = new Map<string, Promise<string>>()
 // Shared per vanished realCwd so concurrent probes failing on the same deleted folder all retry.
 const inFlightRecoveries = new Map<string, Promise<string | null>>()
 
-// Never let hidden Claude discovery start at a filesystem root; bound cwd to userData or tmpdir (runaway-cpu-hidden-usage-pty-design.md).
+// Never let hidden Claude discovery start at a filesystem root; bound cwd to userData or tmpdir.
 function resolveUserDataRoot(userDataPath?: string | null): string {
   const root = userDataPath?.trim() || process.env.ORCA_USER_DATA_PATH?.trim()
   if (root && !isRootLikePath(root)) {

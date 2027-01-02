@@ -12,13 +12,16 @@ public enum ForegroundEffect: Equatable, Sendable {
     /// One element a press would land on, as the classifier reads it.
     public struct Node: Equatable, Sendable {
         public let role: String?
+        /// AXRoleDescription, read for buttons only; dnd-kit marks a draggable tab or row "sortable".
+        public let roleDescription: String?
         /// Title and description.
         public let labels: [String?]
         /// Inside a web page, where a combobox is a text input whose suggestions the page draws itself.
         public let inWebContent: Bool
 
-        public init(role: String?, labels: [String?] = [], inWebContent: Bool = false) {
+        public init(role: String?, roleDescription: String? = nil, labels: [String?] = [], inWebContent: Bool = false) {
             self.role = role
+            self.roleDescription = roleDescription
             self.labels = labels
             self.inWebContent = inWebContent
         }
@@ -34,7 +37,9 @@ public enum ForegroundEffect: Equatable, Sendable {
             guard let role = node.role else { continue }
             if menuOwnerRoles.contains(role), !(role == "AXComboBox" && node.inWebContent) { return .showsMenu }
             // Why: only buttons, so a truncated "Loading..." text or a "Read more..." link still clicks.
-            if role == "AXButton", node.labels.contains(where: endsInEllipsis) { return .opensDialog }
+            // A sortable tab is exempt: its ellipsis is a shortened title.
+            if role == "AXButton", node.roleDescription != "sortable",
+               node.labels.contains(where: endsInEllipsis) { return .opensDialog }
         }
         return nil
     }

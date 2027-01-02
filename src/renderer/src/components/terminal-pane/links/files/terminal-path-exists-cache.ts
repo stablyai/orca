@@ -1,12 +1,9 @@
-import {
-  readRecentPathAnswer,
-  writeRecentPathAnswer
-} from '../../../../../../shared/file-links/recent-path-answers'
+import { readRecentPathAnswer, writeRecentPathAnswer } from '#shared/file-links/recent-path-answers'
 
 const EXPIRING_PATH_ANSWER_TTL_MS = 10_000
 const REPO_MARKER_CACHE_KEY_SUFFIX = '\0repo-marker'
 
-export type TerminalPathExistsProbe = { checkedAt: number; sequence: number }
+type TerminalPathExistsProbe = { checkedAt: number; sequence: number }
 type TerminalPathExistsCacheEntry = TerminalPathExistsProbe & { exists: boolean }
 export type TerminalPathExistsCache = Map<string, TerminalPathExistsCacheEntry>
 

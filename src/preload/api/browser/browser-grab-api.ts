@@ -14,11 +14,11 @@ import type {
   BrowserNavigateGrabResult,
   BrowserGrabActionShortcutArgs,
   GrabIntent
-} from '../../../shared/browser/element-grab/browser-grab-types'
+} from '#shared/browser/element-grab/browser-grab-types'
 import type {
   BrowserCaptureCleanPageArgs,
   BrowserCleanPageCapture
-} from '../../../shared/browser/element-grab/browser-grab-clean-capture'
+} from '#shared/browser/element-grab/browser-grab-clean-capture'
 
 /** Element picking in a page: arm, await a pick, cancel, and the keys a focused page forwards back. */
 export type BrowserGrabApi = {

@@ -1,10 +1,11 @@
-import type * as Chat from '../../../../../../src/shared/native-chat/native-chat-types'
-import { isNativeChatProviderTurnStart } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-provider-turn-start'
-import { isAgentSessionReplyBoundary } from '../../../../../../src/shared/agent-session/journal/agent-session-reply-boundary'
-import { isTaskListControlFrameMessage } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list-frames'
-import type { NativeChatResolvedPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-resolution-receipt'
+import type * as Chat from '#shared/native-chat/native-chat-types'
+import { isNativeChatProviderTurnStart } from '#shared/native-chat/transcript/turns/native-chat-provider-turn-start'
+import { isAgentSessionReplyBoundary } from '#shared/agent-session/journal/agent-session-reply-boundary'
+import { isTaskListControlFrameMessage } from '#shared/native-chat/input/task-lists/native-chat-task-list-frames'
+import type { NativeChatResolvedPrompt } from '#shared/native-chat/input/questions/native-chat-resolution-receipt'
 import type { MobileNativeChatTurnSummary } from '../turn-state/mobile-native-chat-turn-summary'
-import type { NativeChatTurnStatus } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
+import type { MobileNativeChatEffectPlace } from '../projection/mobile-native-chat-turn-effects'
+import type { NativeChatTurnStatus } from '#shared/native-chat/transcript/turns/native-chat-turn-status'
 
 export type MobileNativeChatMessageProps = {
   message: Chat.NativeChatMessage
@@ -19,12 +20,16 @@ export type MobileNativeChatMessageProps = {
   fontScale?: number
   turnStatus?: NativeChatTurnStatus | null
   turnStatusAbove?: boolean
-  /** The live turn's line stands in for a bare "Working…" or "Waiting for <agent>…" live line under it, which is not drawn. */
-  turnStatusLive?: boolean
+  /** Between the row's words and its steps. */
+  turnStatusWithin?: boolean
   /** What the turn did, said by its settled line. */
   turnSummary?: MobileNativeChatTurnSummary
   /** Drawn between the reply and its copy and ⋯: the turn's changes. */
   beforeActions?: React.ReactNode
+  /** What the turn changed on the side, said beside this reply's Copy. */
+  turnEffects?: readonly Chat.NativeChatMessage[]
+  /** The turn's reply says this row's change, or all but its questions. */
+  effectPlace?: MobileNativeChatEffectPlace
   /** The list's gap between the turn line and the rest of the row. */
   turnStatusGap?: number
   turnExpanded?: boolean
@@ -38,6 +43,8 @@ export type MobileNativeChatMessageProps = {
   workRun?: readonly Chat.NativeChatMessage[]
   joinsWorkRun?: boolean
   foldedAway?: boolean
+  /** Shown past its turn's end for a reader still in it, so it stays grouped as they saw it. */
+  keptOpen?: true
   openReasoning?: ReadonlySet<string>
   structuredActivityUi?: boolean
   // Hide the reasoning row while the live activity line discloses the same block.
@@ -53,6 +60,7 @@ export type MobileNativeChatMessageProps = {
   onToggleUserMessage?: (messageId: string) => void
   /** No copy and ⋯: a group room draws one time line per turn, and a chat only under a settled turn's last words. */
   withoutMeta?: boolean
+  groupPostText?: string
   /** Pre-resolved by the row wrapper so a row subscribes to folded bot mail at most once. */
   foldedIntoRequest?: boolean
 }

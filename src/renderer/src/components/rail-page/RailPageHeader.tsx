@@ -56,11 +56,11 @@ export function RailPageHeader({
 }: {
   title: React.ReactNode
   headingProps?: HeadingProps
-  /** A true total only (D1 R6); null hides the badge. */
+  /** A true total only; null hides the badge. */
   count?: number | null
   /** Optional non-interactive tag after the count (e.g. Alpha). */
   badge?: React.ReactNode
-  /** Shown only with the rail off: rail-on users leave through the rail, Esc or Back (UX-D Q1). */
+  /** Shown only with the rail off: rail-on users leave through the rail, Esc or Back. */
   close?: { label: string; tooltip: string; onClose: () => void }
   scope?: React.ReactNode
   /** Muted context text after the scope; hidden when narrow. */
@@ -126,7 +126,7 @@ export function RailPageHeader({
   )
 }
 
-export function RailPageCount({ value }: { value: number }): React.JSX.Element {
+function RailPageCount({ value }: { value: number }): React.JSX.Element {
   return (
     <span
       data-rail-page-count=""

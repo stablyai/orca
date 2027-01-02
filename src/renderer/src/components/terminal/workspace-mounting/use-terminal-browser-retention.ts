@@ -6,9 +6,9 @@ import {
   touchBrowserGuestActivity,
   invalidateBrowserGuestActivity,
   updateBrowserGuestProtection
-} from '../../browser-pane/host-guest/browser-guest-activity'
-import { installBrowserGuestPageRetention } from '../../browser-pane/host-guest/browser-guest-page-retention'
-import { discardPersistentWebview } from '../../browser-pane/host-guest/webview-registry'
+} from '@/lib/browser/guest/browser-guest-activity'
+import { installBrowserGuestPageRetention } from '@/lib/browser/guest/browser-guest-page-retention'
+import { discardPersistentWebview } from '@/lib/browser/guest/webview-registry'
 import { freeBrowserClientPage } from '../../browser-pane/host-guest/client-pages/browser-client-page-renderer-installation'
 
 export function useTerminalBrowserRetention(): void {

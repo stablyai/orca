@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { StyleSheet, View } from 'react-native'
 import Animated from 'react-native-reanimated'
+import { ReadFirst } from '../../components/bottom-drawer/ReadFirst'
 import { useMotionState } from '../../components/motion/page-motion'
 import { EASE_OUT } from '../../components/motion/sheet-motion-values'
 import { layout, spacing } from '../../theme/mobile-theme'
@@ -37,12 +38,12 @@ export function MobileNextStepButtonBar({
 }) {
   const styles = useThemedStyles(nextStepBarFrameStylesSheet)
   return (
-    <View
+    <ReadFirst
       onLayout={(event) => onHeightChange(event.nativeEvent.layout.height)}
       style={[styles.bar, { bottom: 0, paddingBottom: spacing.md + bottomInset }]}
     >
       {children}
-    </View>
+    </ReadFirst>
   )
 }
 

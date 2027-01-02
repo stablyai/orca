@@ -1,7 +1,8 @@
 import { Activity, memo, Suspense, useCallback, useId, useLayoutEffect, useMemo } from 'react'
 import { useShallow } from '@/store/shallow'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
-import type { Tab, TabGroup } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { NativeChatView } from '@/components/native-chat/lazy-native-chat-view'
+import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
 import { useAppStore } from '@/store'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import {
@@ -9,20 +10,19 @@ import {
   structuredAgentSessionTargetForHost
 } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { ActivityPortalContainer } from '@/components/ui/activity-portal-container'
-import { takePendingChatPaneFlash } from '@/components/terminal-pane/input/focus/focused-pane-rim-flash'
+import { takePendingChatPaneFlash } from '@/lib/pane-manager/pane-focus/focused-pane-rim-flash'
 import { RetainedPaneHost } from '../../../tab-group/retained-pane/RetainedPaneHost'
 import { PaneCard } from '../../../tab-group/panel/PaneCard'
 import { NativeChatComposerEditorOwner } from '../../composer/editor/native-chat-composer-editor-owner'
 import { NativeChatHostOutageOwner } from '../../host-access/native-chat-host-outage-owner'
 import { NativeChatPaneLifetime } from '../ownership/native-chat-pane-lifetime'
-import { isStructuredTab } from '../../../../../../shared/agent-session/view/structured-agent-session-tab'
+import { isStructuredTab } from '#shared/agent-session/view/structured-agent-session-tab'
 import { NativeChatViewTabContext } from '../ownership/native-chat-view-memory'
 import { forgetChatLayer, reportChatLayerTabs } from './native-chat-closed-tab-release'
 import { appStoreActions } from '@/store/actions'
 
-const NativeChatView = lazy(() => import('../../NativeChatView'))
 const BotGroupChat = lazy(() =>
-  import('../../../bots/BotGroupChat').then((module) => ({ default: module.BotGroupChat }))
+  import('../../../bots/groups/BotGroupChat').then((module) => ({ default: module.BotGroupChat }))
 )
 
 type StructuredAgentSessionTab = Tab & {
@@ -83,18 +83,17 @@ const StructuredAgentSessionOverlaySlot = memo(function StructuredAgentSessionOv
               <NativeChatComposerEditorOwner>
                 <ActivityPortalContainer visible={isActive}>
                   <Activity mode={effectsConnected ? 'visible' : 'hidden'}>
-                    <Suspense fallback={null}>
-                      <NativeChatView
-                        mode="structured"
-                        tabId={tab.id}
-                        groupId={groupId}
-                        sessionId={tab.entityId}
-                        agent={tab.agentSessionAgent}
-                        isVisible={isActive}
-                        isFocusedGroup={isFocusedGroup}
-                        target={target}
-                      />
-                    </Suspense>
+                    <NativeChatView.WithFallback
+                      fallback={null}
+                      mode="structured"
+                      tabId={tab.id}
+                      groupId={groupId}
+                      sessionId={tab.entityId}
+                      agent={tab.agentSessionAgent}
+                      isVisible={isActive}
+                      isFocusedGroup={isFocusedGroup}
+                      target={target}
+                    />
                   </Activity>
                 </ActivityPortalContainer>
               </NativeChatComposerEditorOwner>

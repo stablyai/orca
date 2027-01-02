@@ -1,8 +1,8 @@
 import type { DiffSectionBom } from './diff-section-bom-history'
-import { hasByteOrderMark } from '../../../../../../shared/text/byte-order-mark'
-import type { GitDiffResult } from '../../../../../../shared/git/diff/git-diff-compare-types'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
-import type { LargeDiffRenderLimit } from '../../../../../../shared/source-control/diff/large-diff-render-limit'
+import { hasByteOrderMark } from '#shared/text/byte-order-mark'
+import type { GitDiffResult } from '#shared/git/diff/git-diff-compare-types'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
+import type { LargeDiffRenderLimit } from '#shared/source-control/diff/large-diff-render-limit'
 import type { acquireEditorFileOperation } from '@/lib/editor/file-operations/editor-file-operation-owner'
 
 export type DiffSection = {
@@ -21,10 +21,14 @@ export type DiffSection = {
   loadOnDemand?: boolean
   error?: string
   dirty: boolean
+  /** Git discards in this window when the text was last typed; a later one of this file stops its auto save. */
+  typedAtGitDiscardCount?: number
   /** A save was refused because disk changed since this section loaded. */
   saveConflict?: true
   /** Kept across a Git change for its unsaved edit; reload once that edit is gone. */
   baselineStale?: true
+  /** Not read since a tab was reopened or Git changed its status; a commit in between must not empty it. */
+  unreadSinceReopen?: true
   diffResult: GitDiffResult | null
   encodingKey?: string
   operation?: ReturnType<typeof acquireEditorFileOperation>
@@ -43,7 +47,10 @@ export function diffSectionSavedContent(section: DiffSection): string {
     : section.modifiedContent
 }
 
-/** Only unstaged sections can be edited and saved back to their file. */
-export function isEditableDiffSection(section: Pick<DiffSection, 'area'>): boolean {
-  return section.area === 'unstaged'
+/** Only unstaged non-symlink sections can be edited and saved back to their file. */
+export function isEditableDiffSection(section: Pick<DiffSection, 'area' | 'diffResult'>): boolean {
+  return (
+    section.area === 'unstaged' &&
+    !(section.diffResult?.kind === 'text' && section.diffResult.modifiedIsSymlink)
+  )
 }

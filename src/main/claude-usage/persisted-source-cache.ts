@@ -40,7 +40,7 @@ export async function readClaudeUsageSourceCache(
       schemaVersion: number
       worktreeFingerprint: string | null
       sources: ClaudeUsagePersistedFile[]
-    }>(cacheRef.path, SOURCE_DOMAIN)
+    }>(cacheRef, SOURCE_DOMAIN)
     if (
       (parsed?.schemaVersion !== cacheRef.schemaVersion &&
         !(cacheRef.schemaVersion === 7 && parsed?.schemaVersion === 6)) ||

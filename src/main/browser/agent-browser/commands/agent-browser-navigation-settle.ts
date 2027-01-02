@@ -1,4 +1,8 @@
-import type { WebContents } from 'electron'
+import type { DownloadItem, Event, WebContents } from 'electron'
+import { urlWithoutHash } from '#shared/browser/navigation/browser-url-hash'
+import { isPlainRecord } from '#shared/validation/plain-record'
+
+const DOWNLOAD_START_WAIT_MS = 1000
 
 export function isAbortedNavigationError(error: unknown): boolean {
   if (!error || typeof error !== 'object') {
@@ -6,6 +10,34 @@ export function isAbortedNavigationError(error: unknown): boolean {
   }
   const { code, errno } = error as { code?: unknown; errno?: unknown }
   return code === 'ERR_ABORTED' || errno === -3
+}
+
+/** True when the failed load of `url` in this guest became a download that Orca accepted. */
+export function failedLoadBecameDownload(
+  wc: WebContents,
+  url: string,
+  error: unknown
+): Promise<boolean> {
+  if (!isPlainRecord(error) || error.errno !== -2) {
+    return Promise.resolve(false)
+  }
+  return new Promise((resolve) => {
+    const { session } = wc
+    const finish = (started: boolean): void => {
+      clearTimeout(timer)
+      session.off('will-download', onWillDownload)
+      resolve(started)
+    }
+    const onWillDownload = (event: Event, item: DownloadItem, contents: WebContents): void => {
+      const requestedUrl = item.getURLChain()[0] ?? item.getURL()
+      if (contents === wc && urlWithoutHash(requestedUrl) === urlWithoutHash(url)) {
+        finish(!event.defaultPrevented && item.getState() !== 'cancelled')
+      }
+    }
+    // Why: Electron rejects the load a few milliseconds before it announces the download.
+    const timer = setTimeout(() => finish(false), DOWNLOAD_START_WAIT_MS)
+    session.on('will-download', onWillDownload)
+  })
 }
 
 export function isWebContentsLoading(wc: WebContents): boolean {

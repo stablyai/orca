@@ -1,8 +1,8 @@
-import type { Project } from '../../../../shared/project/project-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
-import type { Tab, TabGroup } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
+import type { Project } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 
 export type WslMoverProfileSide = 'source' | 'destination'
 

@@ -1,12 +1,8 @@
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
-import type { EphemeralVmRuntimeRecord } from '../../../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
-import {
-  getEphemeralVmHostState,
-  type EphemeralVmHostLifecycle,
-  type ExecutionHostVmState
-} from '../../../../../shared/execution-host/execution-host-health'
-import type { EphemeralVmFailure } from '../../../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
+import type { EphemeralVmRuntimeRecord } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
+import type { EphemeralVmHostLifecycle } from '#shared/execution-host/execution-host-health'
+import type { EphemeralVmFailure } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
 
 /** The lifecycle facts the UI reads; recipe results (pairing codes, keys) never enter the store. */
 export type EphemeralVmWorkspaceRuntime = Pick<
@@ -14,6 +10,8 @@ export type EphemeralVmWorkspaceRuntime = Pick<
   'id' | 'status' | 'runtimeEnvironmentId'
 > & {
   workspaceId: string
+  /** The local repo the recipe ran from; every VM of that recipe shares it. */
+  sourceRepoId?: string
   /** Why the VM is in resume_failed / failed, as persisted on the record. */
   failure?: EphemeralVmFailure
   /** False when the recipe snapshot has no suspend step, so Suspend VM would do nothing. */
@@ -49,7 +47,7 @@ function recordFailure(record: EphemeralVmRuntimeRecord): EphemeralVmFailure | u
   return { error, ...(errorCode ? { errorCode } : {}), ...(errorParams ? { errorParams } : {}) }
 }
 
-export function projectEphemeralVmWorkspaceRuntimes(
+function projectEphemeralVmWorkspaceRuntimes(
   records: readonly EphemeralVmRuntimeRecord[]
 ): Record<string, EphemeralVmWorkspaceRuntime> {
   const byWorkspaceId: Record<string, EphemeralVmWorkspaceRuntime> = {}
@@ -71,6 +69,7 @@ export function projectEphemeralVmWorkspaceRuntimes(
     byWorkspaceId[record.workspaceId] = {
       id: record.id,
       workspaceId: record.workspaceId,
+      ...(record.repoId ? { sourceRepoId: record.repoId } : {}),
       status: record.status,
       ...(record.runtimeEnvironmentId ? { runtimeEnvironmentId: record.runtimeEnvironmentId } : {}),
       ...(failure ? { failure } : {}),
@@ -97,6 +96,7 @@ function sameRuntimes(
       right !== undefined &&
       left.id === right.id &&
       left.status === right.status &&
+      left.sourceRepoId === right.sourceRepoId &&
       left.runtimeEnvironmentId === right.runtimeEnvironmentId &&
       left.canSuspend === right.canSuspend &&
       left.failure?.error === right.failure?.error &&
@@ -204,25 +204,4 @@ export function selectEphemeralVmWorkspaceWaking(
   workspaceId: string
 ): boolean {
   return state.wakingEphemeralVmWorkspaceIds?.[workspaceId] === true
-}
-
-export function selectEphemeralVmWorkspaceState(
-  state: Partial<LifecycleInput>,
-  workspaceId: string
-): ExecutionHostVmState | null {
-  const runtime = selectEphemeralVmWorkspaceRuntime(state, workspaceId)
-  return runtime
-    ? getEphemeralVmHostState(
-        runtime.status,
-        Boolean(state.wakingEphemeralVmWorkspaceIds?.[workspaceId])
-      )
-    : null
-}
-
-/** The persisted reason behind a Resume failed / Setup failed row. */
-export function selectEphemeralVmWorkspaceFailure(
-  state: Partial<LifecycleInput>,
-  workspaceId: string
-): EphemeralVmFailure | null {
-  return selectEphemeralVmWorkspaceRuntime(state, workspaceId)?.failure ?? null
 }

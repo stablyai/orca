@@ -45,7 +45,7 @@ While you wait for your owner, in any path, only read the page: `goto`, `snapsho
 
 ## Browser (do-it-for-me and guide-here)
 
-- Open one tab beside the chat with `ORCA tab create --url <url> --split right`.
+- Open one tab beside the chat with `ORCA browser tab create --url <url> --split right`.
   - Record its page id with `ORCA bot google-setup set --page <browser page id>`.
   - Target that page with every later command.
   - The browser commands are in `ORCA skills get orca-cli --reference browser`.
@@ -80,13 +80,13 @@ The API ids are `people.googleapis.com`, plus the ones for each chosen service:
 ## Never
 
 - **Never tick "I agree to the Google API Services: User Data Policy", or any other terms box.** Agreeing is your owner's own act. The box is in Branding's last step, "Finish".
-  1. When you reach it, run `ORCA tab switch --page <id> --focus` (in do-it-for-me only; in guide-here your owner is already there).
+  1. When you reach it, run `ORCA browser tab switch --page <id> --focus` (in do-it-for-me only; in guide-here your owner is already there).
   2. Run `ORCA bot google-setup need-user branding --note "Tick the User Data Policy box under Finish"`.
-  3. Ticking is enough; your owner doesn't have to press Done. Watch the box in the background: `ORCA wait --page <id> --selector "input[type=checkbox]:checked" --timeout 600000`, then `snapshot` and check the box shows `checked=true`. When it does, say "Got it, carrying on" and mark branding done. In do-it-for-me you finish the wizard first (Continue, then Create); in guide-here your owner does.
+  3. Ticking is enough; your owner doesn't have to press Done. Watch the box in the background: `ORCA browser wait --page <id> --selector "input[type=checkbox]:checked" --timeout 600000`, then `snapshot` and check the box shows `checked=true`. When it does, say "Got it, carrying on" and mark branding done. In do-it-for-me you finish the wizard first (Continue, then Create); in guide-here your owner does.
   4. If the wait ends without it, end your turn. Their Done on the card, or a word in chat, wakes you: `snapshot`, and go on only if the box shows `checked=true`.
-- **Never `snapshot`, `read`, `screenshot` or `eval` while the "OAuth client created" dialog is open,** because it shows the client secret. On the client page, click effects carry no page lines (no `page`), so the dialog's secret never reaches you; don't `snapshot` to make up for it. After Create, `wait --text "OAuth client created"`, then click Download JSON by its label: `ORCA find --page <id> --locator text --value "Download JSON" --action click`. Then OK, and only then read the page again.
+- **Never `snapshot`, `read`, `screenshot` or `eval` while the "OAuth client created" dialog is open,** because it shows the client secret. On the client page, click effects carry no page lines (no `page`), so the dialog's secret never reaches you; don't `snapshot` to make up for it. After Create, `wait --text "OAuth client created"`, then click Download JSON by its label: `ORCA browser find --page <id> --locator text --value "Download JSON" --action click`. Then OK, and only then read the page again.
 - **Never open, print or import the key file.** Your owner's Import button on the card saves it.
-- **Never resize the page or the browser** (`ORCA viewport`, or any other way). Your owner sees the same page.
+- **Never resize the page or the browser** (`ORCA browser viewport`, or any other way). Your owner sees the same page.
 
 ## A miss
 

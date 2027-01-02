@@ -1,17 +1,17 @@
-import { memoryJournalMap } from '../journal-memory-collections'
-import type { JournalKeyedRead } from '../journal-keyed-storage'
+import { memoryJournalMap } from '../in-memory/journal-memory-collections'
+import type { JournalKeyedRead } from '../in-memory/journal-keyed-storage'
 import { getJournalInputOrder } from '../input-order/journal-input-order-registry'
 import type { JournalReducerState } from './journal-reducer'
 import {
   agentJournalSubmissionKey,
   parseAgentJournalItemKey
-} from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import { isWriteFailureSubmission } from '../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { isWriteFailureSubmission } from '#shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 /** Absent permits legacy inference; preserve unknown declarations without authorizing delivery recovery. */
 export type JournalItemEcho = { echoOf?: unknown }
 
@@ -19,19 +19,12 @@ export function journalItemEchoFields(item: JournalItemEcho): JournalItemEcho {
   return Object.hasOwn(item, 'echoOf') ? { echoOf: item.echoOf ?? null } : {}
 }
 
-export function journalItemDeclaresEcho(
+function journalItemDeclaresEcho(
   declarations: JournalKeyedRead<string, unknown>,
   itemId: string,
   incoming: JournalItemEcho = {}
 ): boolean {
   return declarations.has(itemId) || Object.hasOwn(incoming, 'echoOf')
-}
-
-export function journalItemEchoRestatement(
-  declarations: JournalKeyedRead<string, unknown>,
-  itemId: string
-): JournalItemEcho {
-  return declarations.has(itemId) ? { echoOf: declarations.get(itemId) } : {}
 }
 
 export function isProviderUserMessageEcho(
@@ -66,7 +59,7 @@ export function resolveJournalItemId(
 }
 
 /** Find an echo's eligible submission without claiming it. */
-export function journalEchoClaimant(
+function journalEchoClaimant(
   state: JournalReducerState,
   itemId: string,
   body?: AgentJournalRenderItem['body'],

@@ -1,14 +1,14 @@
-import type { TerminalLeafMoveResult } from '../../../shared/workspace-layout/terminal-topology/terminal-leaf-move'
+import type { TerminalLeafMoveResult } from '#shared/workspace-layout/terminal-topology/terminal-leaf-move'
 
 // Why its own module: the plain-Node runtime commits leaf moves too, so this must stay Electron-free.
 
-/** The renderer a move was asked of (its WebContents), compared by identity. */
-export type PaneMoveRenderer = { readonly id: number }
+/** The renderer a move was asked of (its WebContents), compared by id. */
+type PaneMoveRenderer = { readonly id: number }
 
 /** A client's pane move its window is carrying out. */
 export type RelayedPaneMove = {
-  /** The renderer asked to make the move; only it may commit it. */
-  sender: PaneMoveRenderer
+  /** The renderer id asked to make the move; only it may commit it. */
+  senderId: number
   /** The client was told the move timed out, so the window may no longer commit it. */
   timedOut: boolean
   /** The window is committing, so neither the deadline nor the window going away decides the answer. */
@@ -46,7 +46,7 @@ export function commitRelayedPaneMove(
   commit: () => Promise<TerminalLeafMoveResult>
 ): Promise<TerminalLeafMoveResult> {
   const relayed = relayedPaneMoves.get(targetTabId)
-  if (!relayed || relayed.sender !== sender) {
+  if (!relayed || relayed.senderId !== sender.id) {
     return commit()
   }
   if (relayed.timedOut) {

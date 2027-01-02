@@ -20,6 +20,9 @@ export const FileWatch = lazyZodSchema(() =>
 
 export type FileWatchBatchCadence = NonNullable<z.infer<typeof FileWatch>['batchCadence']>
 
+/** True for a save, a user act: its first read may start a stopped WSL distro. False for a view. Older clients omit it. */
+export const ReadForSave = lazyZodSchema(() => z.object({ forSave: z.boolean().optional() }))
+
 export const FileOpen = lazyZodSchema(() =>
   WorktreeSelector.extend({
     relativePath: z
@@ -28,3 +31,5 @@ export const FileOpen = lazyZodSchema(() =>
       .pipe(z.string().min(1, 'Missing relative path'))
   })
 )
+
+export const FileRead = lazyZodSchema(() => FileOpen.extend(ReadForSave.shape))

@@ -1,21 +1,22 @@
 // Mirror of cloud/packages/connector-contract/src/action-messages.ts for the machine side.
 import * as z from 'zod'
 import { lazyZodSchema } from './schema/lazy-zod-schema'
-import { SlackCardSchema } from './connector-slack-card'
+import { SlackCardSchema } from './connectors/connector-slack-card'
+import {
+  CONNECTOR_REPLY_CHOICE_MAX_CHARS,
+  CONNECTOR_REPLY_MAX_CHOICES,
+  CONNECTOR_REPLY_MAX_FILES
+} from './connectors/connector-action-metadata'
+
+export {
+  CONNECTOR_POST_METHOD_NAMES,
+  CONNECTOR_REPLY_CHOICE_MAX_CHARS,
+  CONNECTOR_REPLY_MAX_CHOICES,
+  CONNECTOR_REPLY_MAX_FILES
+} from './connectors/connector-action-metadata'
 
 // POST {v:1, botId, verb, ref?, args}: a bot reacts, reads, posts, edits, deletes, finds, checks or sets in a source.
 export const CONNECTOR_ACTIONS_PATH = '/v1/connector/actions'
-
-/** Connector calls that post as a bot chat and say whom its turn acts for: the CLI sends its session
- *  and the host verifies it, so a chat can only speak for its own turn. A reaction too: the host
- *  tells the cloud it is the owner's only for a chat it verified. */
-export const CONNECTOR_POST_METHOD_NAMES = [
-  'connector.act',
-  'connector.reply',
-  'connector.react',
-  'connector.leaveThread',
-  'connector.wakeReplyPlace'
-] as const
 
 // A cloud without edit, delete or attach refuses them itself, as unsupported; set goes only to a cloud listing `set`.
 export const CONNECTOR_ACTION_VERBS = [
@@ -42,15 +43,9 @@ export type ConnectorActionVerb =
   // Sent only to a cloud listing `places`.
   | 'places'
 
-// The most files one `orca bot reply` posts with its words.
-export const CONNECTOR_REPLY_MAX_FILES = 10
-// The most buttons one `orca bot reply` offers, and the longest label each takes (Slack's own cap).
-export const CONNECTOR_REPLY_MAX_CHOICES = 10
-export const CONNECTOR_REPLY_CHOICE_MAX_CHARS = 75
-
 // A file the CLI uploads itself: its name and exact size, which the source's upload slot is cut for.
 // No Orca cap; the source's own limits apply.
-export const ConnectorUpload = lazyZodSchema(() =>
+const ConnectorUpload = lazyZodSchema(() =>
   z
     .object({
       name: z.string().min(1).max(255),
@@ -58,11 +53,11 @@ export const ConnectorUpload = lazyZodSchema(() =>
     })
     .strict()
 )
-export type ConnectorUpload = z.infer<typeof ConnectorUpload>
+type ConnectorUpload = z.infer<typeof ConnectorUpload>
 
 const SEARCH_NAME = lazyZodSchema(() => z.string().trim().min(1).max(100))
 // state: a state's name, or `open` for any not done or canceled.
-export const ConnectorSearch = lazyZodSchema(() =>
+const ConnectorSearch = lazyZodSchema(() =>
   z
     .object({
       text: z.string().trim().min(1).max(200).optional(),
@@ -75,7 +70,7 @@ export const ConnectorSearch = lazyZodSchema(() =>
 
 // set: an issue's fields by the names a person uses; null clears one. Sent only to a cloud listing `set`.
 export const CONNECTOR_PRIORITIES = ['none', 'urgent', 'high', 'medium', 'low'] as const
-export const ConnectorFields = lazyZodSchema(() =>
+const ConnectorFields = lazyZodSchema(() =>
   z
     .object({
       state: SEARCH_NAME.optional(),
@@ -98,6 +93,8 @@ export const ConnectorActionArgs = lazyZodSchema(() =>
       before: z.string().min(1).max(2048).optional(),
       text: z.string().min(1).max(40_000).optional(),
       join: z.literal(true).optional(),
+      // post (Feishu / Lark): notify the whole group, with a tag Orca puts in front of the text.
+      everyone: z.literal(true).optional(),
       // Minted once by the CLI, so the host's retries post at most once.
       postId: z.string().min(1).max(128).optional(),
       // post: when to post it (epoch seconds); sent only to a cloud listing `post.schedule`.

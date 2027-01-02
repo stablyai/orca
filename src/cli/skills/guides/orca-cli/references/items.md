@@ -32,14 +32,14 @@ ORCA bot item set <n> --status needs-you --comment '<why: a few short lines or a
 - `--option` is optional; each becomes a quick-reply button under that question. Your owner may pick one or answer in their own words.
 - Use plain words, not hashes, IDs, or review labels like `D4` or `P2`; link those instead.
 - Orca may print a Tip after the write; the ask is already posted, so set Needs you again only if the tip fits.
-- Your owner's answer arrives as a normal comment in your item mail and moves the item back to In progress.
-- A new set of questions replaces any earlier ones still unanswered, so include an earlier question again only if it still matters.
+- Answers arrive in item mail and move the item to In progress.
+- New questions replace unanswered ones; if any still matter, re-ask only those with one short `--comment` line of what you took (never re-ask answered ones).
 - `--status needs-you` with only `--comment`, or nothing, is fine when you just need them to look.
 
 ## Waiting & status transitions
 
 - **In progress**: workers you start (reviewers included) are your own work — keep the item `In progress`, never `Waiting`. Do not leave an item `In progress` when nothing is running for it; set it back to `In progress` when you pick work up again (starting a worker does that for you).
-- **Waiting**: only when work waits on something outside you, your workers, and your owner (a usage-limit reset, CI with no worker on it, a deploy, a teammate's review or reply). Set `ORCA bot item set <n> --status waiting --note '<what it waits on>'`. Before doing so, ensure something will wake you (a wait, reminder, or auto-continue) and name it in `--note`; link the wait (`ORCA automations create ... --item <n>` or `ORCA bot item link <n> automation:<id>`) and link what it waits on (a PR or workflow run URL) with `ORCA bot item link <n> <link>`. If nothing is set to wake you, Orca checks back after 3 days.
+- **Waiting**: only when work waits on something outside you, your workers, and your owner (a usage-limit reset, CI with no worker on it, a deploy, a teammate's review or reply). Set `ORCA bot item set <n> --status waiting --note '<what it waits on>'`. Before doing so, ensure something will wake you (a wait, reminder, or auto-continue) and name it in `--note`; link the wait (`ORCA automations create ... --item <n>` or `ORCA bot item link <n> automation:<id>`; for another item, `ORCA bot item link <n> item:<m>`, which wakes you when that one closes) and link what it waits on (a PR or workflow run URL) with `ORCA bot item link <n> <link>`. If nothing is set to wake you, Orca checks back after 3 days.
 - **Needs you**: only for your owner; an open question keeps it there while your workers run.
 - Change an item's status only when its work changes state, not just to say you looked.
 

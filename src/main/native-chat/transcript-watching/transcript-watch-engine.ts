@@ -1,7 +1,4 @@
-import type {
-  NativeChatMessage,
-  NativeChatTurnLifecycle
-} from '../../../shared/native-chat/native-chat-types'
+import type { NativeChatLineDecoder } from '../transcript-decoding/transcript-decoded-line'
 import {
   boundaryFingerprint,
   createCompressedFailureGuard,
@@ -35,7 +32,7 @@ import { trackActiveNativeChatWatcher } from './transcript-watcher-count'
 
 export async function installTranscriptWatcher(
   filePath: string,
-  decode: (line: string, fallbackId: string) => NativeChatMessage | null,
+  decode: NativeChatLineDecoder,
   args: SubscribeNativeChatTranscriptArgs,
   signal?: AbortSignal
 ): Promise<NativeChatTranscriptSubscription | null> {
@@ -69,25 +66,21 @@ export async function installTranscriptWatcher(
   }
 
   async function readAndEmitAppends(): Promise<void> {
-    let lifecycle: NativeChatTurnLifecycle | undefined
-    const remaining = await readIncrementalTranscriptMessages(
+    const { messages, lifecycle } = await readIncrementalTranscriptMessages(
       filePath,
       state,
       decode,
-      (messages) => {
+      (batch, turn) => {
         if (!closed) {
-          onAppend(messages)
+          onAppend(batch, turn)
         }
       },
       decodeLifecycle ?? undefined,
-      (nextLifecycle) => {
-        lifecycle = nextLifecycle
-      },
       gateAbort.signal,
       args.sourceOrder
     )
-    if (!closed && (remaining.length > 0 || lifecycle)) {
-      onAppend(remaining, lifecycle)
+    if (!closed && (messages.length > 0 || lifecycle)) {
+      onAppend(messages, lifecycle)
     }
   }
 
@@ -179,16 +172,12 @@ export async function installTranscriptWatcher(
         })
       } else {
         initialDrain = false
-        let lifecycle: NativeChatTurnLifecycle | undefined
-        const messages = await readIncrementalTranscriptMessages(
+        const { messages, lifecycle } = await readIncrementalTranscriptMessages(
           filePath,
           state,
           decode,
           undefined,
           decodeLifecycle ?? undefined,
-          (nextLifecycle) => {
-            lifecycle = nextLifecycle
-          },
           gateAbort.signal,
           args.sourceOrder
         )

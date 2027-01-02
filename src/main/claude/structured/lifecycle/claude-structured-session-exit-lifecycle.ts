@@ -1,9 +1,9 @@
 import type { ClaudeStreamJsonConnection } from '../../claude-stream-json-connection'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import {
   agentSessionFailureFact,
   providerDiagnosticOf
-} from '../../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 import {
   providerExitObserved,
   providerStartupFailureFact,
@@ -49,6 +49,18 @@ export type ClaudeExitLifecycle = {
   deps: Pick<ClaudeStructuredSessionAdapterDeps, 'persistHandle' | 'now' | 'onEvent' | 'logger'>
   trackBackgroundWrite?: (write: Promise<void>) => void
   emit: (session: ClaudeSession, event: ClaudeStructuredSessionEvent) => void
+}
+
+export function recordClaudeExitEnding(
+  { sessions, endings }: Pick<ClaudeExitLifecycle, 'sessions' | 'endings'>,
+  sessionId: string,
+  attempt: ClaudeAcquisitionAttempt,
+  error: Error
+): void {
+  const session = sessions.get(sessionId)
+  if (session?.connection === attempt.connection) {
+    endings.record(sessionId, session.acquisitionGeneration, claudeExitEnding(error))
+  }
 }
 
 export function observeClaudeSessionExit(

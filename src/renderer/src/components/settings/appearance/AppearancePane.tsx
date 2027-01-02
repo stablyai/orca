@@ -1,7 +1,7 @@
 import type React from 'react'
 import { useLayoutEffect } from 'react'
 
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 
 import { AppearanceInterfaceSection } from './AppearanceInterfaceSection'
 import { AppearanceWindowSidebarSection } from './AppearanceWindowSidebarSection'
@@ -16,6 +16,7 @@ import {
 } from '@/store/appearance/worktree-card-style'
 import { getWorktreeCardStyleEntry } from './appearance-worktree-card-style-search'
 import { USAGE_PERCENTAGE_DISPLAY_SETTING_ID } from './appearance-usage-percentage-search'
+import { getAppRailSearchEntry } from '../../app-rail/app-rail-search-entry'
 import { getAppIconEntries } from './appearance-app-icon-search'
 import {
   getCodeEditorThemeEntries,
@@ -28,7 +29,7 @@ import {
   getTypographyEntries,
   getZoomEntries
 } from './appearance-search'
-import { getMenuBarIconEntries, getSystemTrayEntries } from './appearance-system-presence-search'
+import { getMenuBarIconEntries } from './appearance-system-presence-search'
 import {
   getSidebarEntries,
   getLeftSidebarAppearanceEntry,
@@ -44,7 +45,7 @@ import { TerminalAppearanceSection } from '../terminal/appearance/TerminalAppear
 import type { UseTerminalConfigImportReturn } from '../terminal/configuration/useTerminalConfigImport'
 import type { UseWarpThemeImportReturn } from '../terminal/themes/useWarpThemeImport'
 import { AppIconSelector } from './AppIconSelector'
-import { normalizeAppIconId } from '../../../../../shared/app-lifecycle/identity/app-icon'
+import { normalizeAppIconId } from '#shared/app-lifecycle/identity/app-icon'
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { SHOW_UI_LANGUAGE_SETTING } from '@/i18n/supported-languages'
@@ -52,7 +53,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   LOCAL_SETTINGS_HOST_SCOPE,
   type SettingsHostScope
-} from '../host-scope/settings-host-scope'
+} from '@/runtime/hosts/selection/settings-host-scope'
 import { appStoreActions } from '@/store/actions'
 import { usePluginIconThemeStore } from '@/store/plugins/appearance/plugin-icon-themes'
 
@@ -64,6 +65,7 @@ type AppearancePaneProps = {
   terminalFontSuggestions: string[]
   onRequestFontSuggestions?: () => void
   systemPrefersDark: boolean
+  sidebarAppearanceInSettings: boolean
   terminalConfigImport: UseTerminalConfigImportReturn
   warpThemes: UseWarpThemeImportReturn
   hostScope?: SettingsHostScope
@@ -77,6 +79,7 @@ export function AppearancePane({
   terminalFontSuggestions,
   onRequestFontSuggestions,
   systemPrefersDark,
+  sidebarAppearanceInSettings,
   terminalConfigImport,
   warpThemes,
   hostScope = LOCAL_SETTINGS_HOST_SCOPE
@@ -86,8 +89,6 @@ export function AppearancePane({
   const appearanceAccordionDeepLink = useAppStoreKey('appearanceAccordionDeepLink')
   const clearAppearanceAccordionDeepLink = appStoreActions.clearAppearanceAccordionDeepLink
   const isWebClient = isWebClientLocation()
-  // Web clients have no local system tray; require desktop Electron.
-  const supportsSystemTray = ['win32', 'linux'].includes(getRendererAppPlatform()) && !isWebClient
   const isDesktopMac = getRendererAppPlatform() === 'darwin' && !isWebClient
   const tilingWindowModeEntry =
     getRendererAppPlatform() === 'linux' && !isWebClient ? getTilingWindowModeEntry(t) : undefined
@@ -96,6 +97,9 @@ export function AppearancePane({
   const workspaceCardLayoutEntry = drawsNewWorktreeCards ? undefined : getWorkspaceCardLayoutEntry()
   const worktreeCardStyleEntry = isWorktreeCardStyleInSettings(settings)
     ? getWorktreeCardStyleEntry()
+    : undefined
+  const leftSidebarAppearanceEntry = sidebarAppearanceInSettings
+    ? getLeftSidebarAppearanceEntry()
     : undefined
   const hasPluginIconThemes = usePluginIconThemeStore((state) => state.entries.length > 0)
 
@@ -135,7 +139,6 @@ export function AppearancePane({
     ...(SHOW_UI_LANGUAGE_SETTING ? getLanguageEntries() : []),
     ...getTitlebarEntries(),
     ...getReduceVisualEffectsEntries(),
-    ...getSystemTrayEntries({ showSystemTray: supportsSystemTray }),
     ...getMenuBarIconEntries({ showMenuBarIcon: isDesktopMac })
   ]
   const terminalSearchEntries = [
@@ -153,7 +156,8 @@ export function AppearancePane({
     ...getSidebarEntries(),
     ...getLayoutEntries(),
     ...(tilingWindowModeEntry ? [tilingWindowModeEntry] : []),
-    getLeftSidebarAppearanceEntry(),
+    ...(leftSidebarAppearanceEntry ? [leftSidebarAppearanceEntry] : []),
+    getAppRailSearchEntry(),
     ...(worktreeCardStyleEntry ? [worktreeCardStyleEntry] : []),
     ...(workspaceCardLayoutEntry ? [workspaceCardLayoutEntry] : [])
   ]
@@ -180,7 +184,6 @@ export function AppearancePane({
             fontSuggestions={fontSuggestions}
             onRequestFontSuggestions={onRequestFontSuggestions}
             isDesktopMac={isDesktopMac}
-            supportsSystemTray={supportsSystemTray}
             forceVisiblePrimary={interfaceLabelMatches}
           />
         </SettingsGroup>
@@ -208,6 +211,7 @@ export function AppearancePane({
             settings={settings}
             updateSettings={updateSettings}
             tilingWindowModeEntry={tilingWindowModeEntry}
+            leftSidebarAppearanceEntry={leftSidebarAppearanceEntry}
             worktreeCardStyleEntry={worktreeCardStyleEntry}
             workspaceCardLayoutEntry={workspaceCardLayoutEntry}
             forceVisiblePrimary={windowLabelMatches}

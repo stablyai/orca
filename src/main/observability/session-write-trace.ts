@@ -2,7 +2,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId,
   parseExecutionHostId
-} from '../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { startSpan } from './tracer'
 import { windowWriteTraceAttributes, type WindowWriteAttribution } from './window-write-attribution'
 

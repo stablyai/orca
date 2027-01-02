@@ -1,11 +1,12 @@
 import { posix as pathPosix } from 'node:path'
-import { quotePosixShell as quoteShellString } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell as quoteShellString } from '#shared/shell/launch/shell-argument-quoting'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import type { SkillProviderRootOverrides } from '../providers/skill-provider-destinations'
 import {
+  applyClaudePluginManifestContent,
   getClaudePluginMetadataPaths,
   resolveClaudeConfigDir,
-  resolveClaudePluginSkillSources,
+  resolveClaudePluginSkillInstalls,
   type ClaudePluginMetadata
 } from './claude-plugin-skill-sources'
 import type { SkillScanRoot } from './skill-discovery-sources'
@@ -14,14 +15,14 @@ const MAX_PLUGIN_METADATA_BYTES = 4 * 1024 * 1024
 const WSL_METADATA_TIMEOUT_MS = 5_000
 const WSL_METADATA_MAX_OUTPUT_BYTES = 32 * 1024 * 1024
 
-export function buildWslClaudePluginMetadataCommand(paths: readonly string[]): string {
+function buildWslClaudePluginMetadataCommand(paths: readonly string[]): string {
   const lines = [
     'set -u',
     '(set -o pipefail) 2>/dev/null && set -o pipefail',
     'read_metadata() {',
     '  metadata_index=$1',
     '  metadata_path=$2',
-    `  metadata_size=$(stat -c '%s' -- "$metadata_path" 2>/dev/null || true)`,
+    `  metadata_size=$(stat -L -c '%s' -- "$metadata_path" 2>/dev/null || true)`,
     // Readable first: without pipefail an unreadable file would answer as empty metadata.
     `  if [ -z "$metadata_size" ] || [ "$metadata_size" -gt ${MAX_PLUGIN_METADATA_BYTES} ] || [ ! -r "$metadata_path" ]; then`,
     `    printf '%s\\0%s\\0%s\\0\\0' F "$metadata_index" 0`,
@@ -37,10 +38,7 @@ export function buildWslClaudePluginMetadataCommand(paths: readonly string[]): s
   return lines.join('\n')
 }
 
-export function parseWslClaudePluginMetadataOutput(
-  output: string,
-  fileCount: number
-): (string | null)[] {
+function parseWslClaudePluginMetadataOutput(output: string, fileCount: number): (string | null)[] {
   const contents = Array<string | null>(fileCount).fill(null)
   const fields = output.split('\0')
   let index = 0
@@ -100,5 +98,31 @@ export async function discoverClaudePluginSkillSourcesInWsl(args: {
     orderedPaths.length
   )
   const metadata: ClaudePluginMetadata = { installedPlugins, settings }
-  return resolveClaudePluginSkillSources({ metadata, cwd: args.cwd, pathApi: pathPosix })
+  const installs = resolveClaudePluginSkillInstalls({ metadata, cwd: args.cwd, pathApi: pathPosix })
+  return installs.map(({ root }) => root)
+}
+
+export async function applyWslClaudePluginManifestNames(
+  distro: string,
+  roots: SkillScanRoot[]
+): Promise<SkillScanRoot[]> {
+  if (!roots.length) {
+    return roots
+  }
+  const manifestPaths = roots.map(({ path }) =>
+    pathPosix.join(pathPosix.dirname(path), '.claude-plugin', 'plugin.json')
+  )
+  try {
+    const manifestOutput = await executeWslMetadataRead(
+      distro,
+      buildWslClaudePluginMetadataCommand(manifestPaths)
+    )
+    const manifests = parseWslClaudePluginMetadataOutput(manifestOutput, manifestPaths.length)
+    return roots.map((root, index) =>
+      applyClaudePluginManifestContent(root, manifests[index] ?? null)
+    )
+  } catch {
+    // Names only label the roots, so a failed read must not drop the plugins' skills.
+    return roots
+  }
 }

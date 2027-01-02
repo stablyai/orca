@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
-import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { syncParkedTerminalTabWatchers } from '../output-watchers/terminal-parked-tab-watchers'
 import { disposeParkedTerminalWatchersForWorktree } from '../output-watchers/terminal-parked-watcher-registry'
 import {
   clearPreservedParkedWatcherEviction,
   consumePreservedParkedWatcherEviction
-} from '../output-watchers/parked-watcher-eviction-preservation'
+} from '@/store/terminals/parking/parked-watcher-eviction-preservation'
 import {
   subscribeTerminalParkingInputs,
   terminalParkingInputRevision
-} from '../terminal-parking-input-events'
+} from '@/store/terminals/parking/terminal-parking-input-events'
 
 export function useTerminalParkingWorkspaceInputs(worktreeId: string) {
   const subscribe = useCallback(

@@ -9,12 +9,10 @@ import type {
   HostedReviewLocalGitOptions
 } from '../source-control/hosted-review-git-options'
 import { selectBranchReview } from '../source-control/branch-review-selection'
-import { readCurrentReviewHead } from '../source-control/review-current-head'
 import {
-  COMMIT_ID_SET_RETENTION,
-  MergedReviewMembershipMemo
-} from '../source-control/merged-review-membership-memo'
-import { mergedReviewHeadIsEquivalent } from '../source-control/merged-review-head-equivalence'
+  createStaleMergedReviewMemos,
+  isStaleMergedReview
+} from '../source-control/stale-merged-review'
 
 function sortPullRequestsForBranch(
   left: RawAzureDevOpsPullRequest,
@@ -43,13 +41,7 @@ export type AzureDevOpsBranchLookupOptions = HostedReviewExecutionOptions & {
   userRefresh?: boolean
 }
 
-const commitIdsMemo = new MergedReviewMembershipMemo(COMMIT_ID_SET_RETENTION)
-// The rebase proof spawns several git processes; polling must not repeat it for an unchanged key.
-const rebaseProofMemo = new MergedReviewMembershipMemo<boolean>({
-  weight: () => 1,
-  maxWeight: 200,
-  ttl: () => 6 * 60 * 60_000
-})
+const staleMergedReviewMemos = createStaleMergedReviewMemos(6 * 60 * 60_000)
 const COMMITS_PAGE_SIZE = 500
 const COMMITS_MAX_PAGES = 10
 type RawCommit = { commitId?: string | null }
@@ -107,64 +99,37 @@ export async function isStaleCompletedPullRequest(args: {
   userRefresh?: boolean
 }): Promise<boolean> {
   const { raw } = args
-  if (mapAzureDevOpsPullRequestState(raw) !== 'merged' || typeof args.linkedPRNumber === 'number') {
+  if (
+    mapAzureDevOpsPullRequestState(raw) !== 'merged' ||
+    (typeof args.linkedPRNumber === 'number' && raw.pullRequestId === args.linkedPRNumber)
+  ) {
     return false
   }
   if (typeof raw.pullRequestId !== 'number') {
     return true
   }
-  const reviewHead = raw.lastMergeSourceCommit?.commitId?.trim() || null
-  const currentHead =
-    args.currentHeadOid?.trim() ||
-    (await readCurrentReviewHead(args.repoPath, args.connectionId, args.localGitOptions))
-  // An unreadable HEAD proves nothing; keep the completed PR rather than report no review.
-  if (!currentHead) {
-    return false
-  }
-  if (!reviewHead) {
-    return true
-  }
-  if (reviewHead === currentHead) {
-    return false
-  }
-  // A checkout behind the completed PR (web-applied suggestion, push from another clone) is still this review.
   const commitsPath = `${args.pullRequestsPath}/${raw.pullRequestId}/commits`
-  const commitIds = await commitIdsMemo
-    .read(
-      JSON.stringify([args.repo.apiBaseUrl, commitsPath, reviewHead]),
-      () => readPullRequestCommitIds(args.repo, commitsPath),
-      { refreshFailed: args.userRefresh }
-    )
-    // A transient commits failure keeps the PR, so it cannot refuse Create PR for the failure TTL.
-    .catch(() => null)
-  if (!commitIds || commitIds.has(currentHead.toLowerCase())) {
-    return false
-  }
-  // A local rebase mints a SHA Azure DevOps never saw; prove it adds nothing beyond the completed PR.
-  const isEquivalentRebase = await rebaseProofMemo.read(
-    JSON.stringify([
-      args.connectionId ?? null,
-      args.localGitOptions.wslDistro ?? null,
-      args.repoPath,
-      reviewHead,
-      currentHead,
-      raw.targetRefName ?? null
-    ]),
-    () =>
-      mergedReviewHeadIsEquivalent({
-        repoPath: args.repoPath,
-        connectionId: args.connectionId,
-        localGitOptions: args.localGitOptions,
-        reviewHeadOid: reviewHead,
-        baseBranchName: raw.targetRefName?.replace(/^refs\/heads\//, ''),
-        headOid: currentHead
-      }),
-    { bypass: args.userRefresh }
-  )
-  return !isEquivalentRebase
+  const reviewHead = raw.lastMergeSourceCommit?.commitId?.trim() || null
+  return isStaleMergedReview({
+    memos: staleMergedReviewMemos,
+    reviewHead,
+    baseBranchName: raw.targetRefName?.replace(/^refs\/heads\//, ''),
+    commitsKey: JSON.stringify([args.repo.apiBaseUrl, commitsPath, reviewHead]),
+    readCommits: async () => ({ ids: await readPullRequestCommitIds(args.repo, commitsPath) }),
+    repoPath: args.repoPath,
+    connectionId: args.connectionId,
+    localGitOptions: args.localGitOptions,
+    currentHeadOid: args.currentHeadOid,
+    userRefresh: args.userRefresh
+  })
 }
 
 export type PullRequestListStatus = 'all' | 'active'
+
+type BranchPullRequest = RawAzureDevOpsPullRequest & {
+  /** A fork's PR, while the branch's push repository could not be read. */
+  isUnverifiedFork?: boolean
+}
 
 function isActivePullRequest(pr: RawAzureDevOpsPullRequest): boolean {
   return pr.status?.trim().toLowerCase() === 'active'
@@ -181,12 +146,12 @@ export function selectAzureDevOpsBranchPullRequest(
     linkedPRNumber: number | null | undefined
     readPushRepositoryIds: () => Promise<readonly string[] | null>
   }
-): Promise<RawAzureDevOpsPullRequest | null> {
+): Promise<BranchPullRequest | null> {
   let pushRepositoryIds: Promise<readonly string[] | null> | undefined
   const isLinked = (pr: RawAzureDevOpsPullRequest): boolean =>
     source.linkedPRNumber != null && pr.pullRequestId === source.linkedPRNumber
   // Azure DevOps matches the branch name across forks, so a page can hold a stranger's PRs.
-  const listOwned = async (status: PullRequestListStatus): Promise<RawAzureDevOpsPullRequest[]> => {
+  const listOwned = async (status: PullRequestListStatus): Promise<BranchPullRequest[]> => {
     const page = await listPage(status)
     if (page.every((pr) => !pr.forkSource)) {
       return page
@@ -208,7 +173,9 @@ export function selectAzureDevOpsBranchPullRequest(
     const provenOwned = owned.some(
       (pr) => isLinked(pr) || (!pr.forkSource && isActivePullRequest(pr))
     )
-    return pushesTo === null && !provenOwned ? page : owned
+    return pushesTo === null && !provenOwned
+      ? page.map((pr) => ({ ...pr, isUnverifiedFork: Boolean(pr.forkSource) }))
+      : owned
   }
   return selectBranchReview({
     readRecent: async () => (await listOwned('all')).sort(sortPullRequestsForBranch),

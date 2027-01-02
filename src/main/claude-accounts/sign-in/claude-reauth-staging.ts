@@ -1,26 +1,26 @@
 import { randomUUID } from 'node:crypto'
 import { chmod, copyFile, lstat, mkdir, readdir, readFile, rm } from 'node:fs/promises'
 import { basename, dirname, join, posix } from 'node:path'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import { parseWslUncPath, toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { parseWslUncPath, toWindowsWslPath } from '#shared/file-access/wsl-paths'
 import {
   WINDOWS_RM_MAX_RETRIES,
   WINDOWS_RM_RETRY_DELAY_MS
-} from '../../../shared/file-write/windows-transient-lock-removal'
-import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
+} from '#shared/file-write/windows-transient-lock-removal'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 import { updateClaudeGlobalConfig } from '../../claude/configuration/claude-folder-trust-file'
 import { runWslClaudeStagingScript } from '../profiles/wsl/claude-profile-wsl-router'
 import type { ClaudeAccountFolder } from '../runtime-auth-service'
 import type { ClaudeAccountSelectionTarget } from '../selection/runtime-selection'
-import { deleteClaudeKeychainCredentials } from '../runtime-auth/keychain'
+import { deleteClaudeKeychainCredentials } from '../runtime-auth/keychain-mutations'
 import { claudeStateFileAsync, invalidateClaudeFolderLoginCache } from './claude-account-folder'
 import {
-  isPlainRecord,
   transferStagedClaudeCredentials,
   writeGuestSecretFile,
   writeSecretFileAtomically
 } from './claude-reauth-credentials'
 import { readClaudeStateObjectAsync } from './claude-state-login'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const REAUTH_STAGING_PREFIX = '.reauth-'
 const SETTINGS_FILE = 'settings.json'

@@ -3,7 +3,6 @@ import { unlink } from 'node:fs/promises'
 import { writeEncryptedCredential } from '../../credentials/integration-credential-file'
 import {
   LEGACY_WORKSPACE_ID,
-  ensureOrcaDir,
   ensureWorkspaceTokenDir,
   getWorkspaceTokenPath
 } from './linear-credential-paths'
@@ -20,18 +19,27 @@ import {
   resetCredentialCaches,
   resetWorkspaceFileCacheToEmpty,
   resolveWorkspaceId,
+  saveApiKeyRefusal,
   writeWorkspaceFile,
+  workspaceLoginFileCache,
   workspaceTokenFileCache
 } from './linear-workspace-registry'
 import type { LinearWorkspace } from '../../../shared/linear/workspace-types'
 import { readCredentialFileProtection } from '../../credentials/credential-file-protection'
-import { clearWorkspaceLogin, readWorkspaceLogin } from './linear-login-store'
+import {
+  clearWorkspaceLogin,
+  readWorkspaceLogin,
+  type LinearLogin,
+  setWorkspaceLoginError
+} from './linear-login-store'
 import { refreshLinearLogin, refreshLinearLoginIfDue } from './linear-login-refresh'
 import type { SecretAtRestProtection } from '../../../shared/secure-storage/secret-at-rest-protection'
+import { LINEAR_AUTHENTICATION_ERROR } from '#shared/secure-storage/integration-credential-errors'
+import { ensureOrcaUserDir } from '../../credentials/orca-user-directory'
 
 export async function saveWorkspaceToken(workspaceId: string, apiKey: string): Promise<void> {
   return inCredentialFileOrder(`${getWorkspaceTokenPath(workspaceId)}.mutation`, async () => {
-    await ensureOrcaDir()
+    await ensureOrcaUserDir()
     if (workspaceId !== LEGACY_WORKSPACE_ID) {
       await ensureWorkspaceTokenDir()
     }
@@ -54,34 +62,118 @@ export async function loadToken(
 
 // How Orca calls Linear for a workspace: its API key, else the login Connect Linear saved.
 // A login also carries how to swap in a fresh token when Linear refuses the one it holds.
-export type LinearCredential =
+// onAuthResult keeps whether Linear accepts it, since a refusal never deletes the saved credential.
+export type LinearCredential = { onAuthResult: (accepted: boolean) => Promise<void> } & (
   | { apiKey: string }
   | { accessToken: string; reauthorize: () => Promise<string | null> }
+)
+
+async function isApiKeyRefused(workspaceId: string): Promise<boolean> {
+  return (
+    (await workspaceTokenFileCache.error(workspaceId)) === LINEAR_AUTHENTICATION_ERROR ||
+    (await getWorkspaceFile()).workspaces.some(
+      (workspace) => workspace.id === workspaceId && workspace.apiKeyRefused === true
+    )
+  )
+}
+
+async function recordKeyVerdict(
+  workspaceId: string,
+  apiKey: string,
+  accepted: boolean
+): Promise<void> {
+  const current = await workspaceTokenFileCache.setError(
+    workspaceId,
+    (saved) => saved === apiKey,
+    accepted ? undefined : LINEAR_AUTHENTICATION_ERROR
+  )
+  if (!current) {
+    return
+  }
+  try {
+    await saveApiKeyRefusal(
+      workspaceId,
+      async () => (await workspaceTokenFileCache.error(workspaceId)) === LINEAR_AUTHENTICATION_ERROR
+    )
+  } catch (error) {
+    // The request itself was answered; the next answer saves its verdict again.
+    console.warn('[linear] saving the API key verdict failed:', error)
+  }
+}
+
+/** The working login that stands in for an API key Linear refused; null keeps the key in use. */
+async function readLoginOverRefusedKey(workspaceId: string): Promise<LinearLogin | null> {
+  if (
+    !(await isApiKeyRefused(workspaceId)) ||
+    (await workspaceLoginFileCache.error(workspaceId)) !== undefined
+  ) {
+    return null
+  }
+  return readWorkspaceLogin(workspaceId).catch(() => null)
+}
+
+/** Whether loadCredential picks the API key, not the login. */
+export async function usesApiKey(workspaceId: string): Promise<boolean> {
+  return (
+    (await workspaceTokenFileCache.has(workspaceId)) &&
+    !(await readLoginOverRefusedKey(workspaceId))
+  )
+}
+
+/** What is wrong with the credential loadCredential picks. */
+export async function getCredentialError(workspaceId: string): Promise<string | undefined> {
+  if (!(await usesApiKey(workspaceId))) {
+    return workspaceLoginFileCache.error(workspaceId)
+  }
+  return (
+    (await workspaceTokenFileCache.error(workspaceId)) ??
+    ((await isApiKeyRefused(workspaceId)) ? LINEAR_AUTHENTICATION_ERROR : undefined)
+  )
+}
 
 export async function loadCredential(workspaceId: string): Promise<LinearCredential | null> {
-  const apiKey = await loadToken({ force: true, workspaceId })
+  const loginOverKey = await readLoginOverRefusedKey(workspaceId)
+  const apiKey = loginOverKey ? null : await loadToken({ force: true, workspaceId })
   if (apiKey) {
-    return { apiKey }
+    return {
+      apiKey,
+      onAuthResult: (accepted) => recordKeyVerdict(workspaceId, apiKey, accepted)
+    }
   }
-  const login = await readWorkspaceLogin(workspaceId)
+  const login = loginOverKey ?? (await readWorkspaceLogin(workspaceId))
   if (!login) {
     return null
   }
   refreshLinearLoginIfDue(workspaceId, login)
   let current = login.accessToken
   const reauthorize = async (): Promise<string | null> => {
+    const refused = current
     // Another call may already have refreshed it; refresh only a token that is still the refused one.
-    if ((await readWorkspaceLogin(workspaceId))?.accessToken === current) {
-      await refreshLinearLogin(workspaceId, undefined, true)
-    }
+    const outcome =
+      (await readWorkspaceLogin(workspaceId))?.accessToken === refused
+        ? await refreshLinearLogin(workspaceId, undefined, true)
+        : undefined
     const next = (await readWorkspaceLogin(workspaceId))?.accessToken
-    if (!next || next === current) {
-      return null
+    if (next && next !== refused) {
+      current = next
+      return `Bearer ${next}`
     }
-    current = next
-    return `Bearer ${next}`
+    if (outcome === 'offline') {
+      // Null would surface Linear's 401 and mark a login that may still be good as refused.
+      throw new Error('Linear token refresh temporarily unavailable. Please try again.')
+    }
+    return null
   }
-  return { accessToken: login.accessToken, reauthorize }
+  return {
+    accessToken: login.accessToken,
+    reauthorize,
+    onAuthResult: (accepted) =>
+      setWorkspaceLoginError(
+        workspaceId,
+        current,
+        accepted ? undefined : LINEAR_AUTHENTICATION_ERROR
+      )
+  }
 }
 
 export async function getWorkspaceTokenProtection(
@@ -113,21 +205,23 @@ async function clearStoredToken(workspaceId?: string): Promise<void> {
       await clearTokenFile(workspace.id)
     }
     resetCredentialCaches()
-    resetLegacyViewerCache()
     resetWorkspaceFileCacheToEmpty()
-    clearLegacyViewerOnDisk()
+    await clearLegacyViewerOnDisk()
+    resetLegacyViewerCache()
     await writeWorkspaceFile(emptyWorkspaceFile())
     return
   }
 
-  await clearTokenFile(workspaceId)
   if (workspaceId === LEGACY_WORKSPACE_ID) {
+    await clearTokenFile(workspaceId)
+    await clearLegacyViewerOnDisk()
     resetLegacyViewerCache()
-    clearLegacyViewerOnDisk()
     return
   }
 
+  // Read first: a disconnect that fails here has removed nothing.
   const file = await getWorkspaceFile()
+  await clearTokenFile(workspaceId)
   const workspaces = file.workspaces.filter((workspace) => workspace.id !== workspaceId)
   const activeWorkspaceId =
     file.activeWorkspaceId === workspaceId ? (workspaces[0]?.id ?? null) : file.activeWorkspaceId
@@ -141,15 +235,36 @@ async function clearStoredToken(workspaceId?: string): Promise<void> {
   })
 }
 
-export async function replaceLegacyWorkspace(
+/** Saves what a passed test of `savedAs` learned, and files its key under its workspace; false when the
+ *  person disconnected or replaced it while Linear was asked. `apiKey`: none for a login. */
+export async function saveTestedConnection(
+  savedAs: string,
   workspace: LinearWorkspace,
-  token: string
-): Promise<void> {
-  await inWorkspaceRegistryOrder(async (upsert) => {
-    await saveWorkspaceToken(workspace.id, token)
-    await clearTokenFile(LEGACY_WORKSPACE_ID)
-    clearLegacyViewerOnDisk()
-    forgetLegacyViewer()
-    await upsert(workspace, { select: true })
+  apiKey: string | undefined
+): Promise<boolean> {
+  return inWorkspaceRegistryOrder(async (upsert) => {
+    if (apiKey === undefined) {
+      if ((await usesApiKey(savedAs)) || !(await workspaceLoginFileCache.has(savedAs))) {
+        return false
+      }
+      await upsert(workspace, { select: true })
+      return true
+    }
+    if ((await loadToken({ force: true, workspaceId: savedAs })) !== apiKey) {
+      return false
+    }
+    // A test never replaces another key the workspace has by now: both stay.
+    const kept = await loadToken({ force: true, workspaceId: workspace.id })
+    if (kept && kept !== apiKey) {
+      return true
+    }
+    await saveWorkspaceToken(workspace.id, apiKey)
+    await upsert(workspace, { select: true, keyAccepted: true })
+    if (savedAs === LEGACY_WORKSPACE_ID) {
+      await clearTokenFile(LEGACY_WORKSPACE_ID)
+      await clearLegacyViewerOnDisk()
+      forgetLegacyViewer()
+    }
+    return true
   })
 }

@@ -1,18 +1,20 @@
 // The profile a Hermes agent's Arguments select (`-p`/`--profile`), which its terminal runs, so
 // Orca's chats and its plugin follow it too.
 import { join } from 'node:path'
-import { parseHermesProfileFlag } from '../../shared/agent-launch/startup/hermes-profile'
-import { hermesProfileIsLive } from '../../shared/hermes/hermes-active-profile-home'
+import { parseHermesProfileFlag } from '#shared/agent-launch/startup/hermes-profile'
+import { hermesProfileIsLive } from '#shared/hermes/hermes-active-profile-home'
 import {
   resolveTuiAgentLaunchEnv,
   type AgentLaunchProfileSettings
-} from '../../shared/agent-launch/choices/tui-agent-launch-defaults'
-import { resolveAbsoluteDirOverride } from '../../shared/file-access/absolute-dir-override'
+} from '#shared/agent-launch/choices/tui-agent-launch-defaults'
+import { resolveAbsoluteDirOverride } from '#shared/file-access/absolute-dir-override'
+import { expandHomeEnv } from '#shared/shell/command-resolution/node-cli-command-resolution'
 import { structuredAgentConfiguredArgs } from '../native-chat/agent-launch/structured-agent-configured-args'
 import {
   isAgentStatusHooksEnabledForAgent,
   type AgentStatusHooksSettings
-} from '../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+} from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { errorMessage } from '#shared/errors/error-message'
 
 // Resolves repeat on every chat start and catalog read; one line per problem is enough.
 const warned = new Set<string>()
@@ -30,7 +32,7 @@ export function hermesArgumentsProfile(readArgs: () => readonly string[]): strin
     return parseHermesProfileFlag(readArgs())
   } catch (error) {
     warnHermesProfileOnce(
-      `[hermes] ignored the profile in Hermes' Arguments: ${error instanceof Error ? error.message : String(error)}`
+      `[hermes] ignored the profile in Hermes' Arguments: ${errorMessage(error)}`
     )
     return null
   }
@@ -56,7 +58,7 @@ export function hermesSettingsNamedProfile(settings: AgentLaunchProfileSettings)
 
 /** The HERMES_HOME these settings' own launch env pins, which a chat's account binding reads first. */
 function hermesLaunchEnvHome(settings: AgentLaunchProfileSettings): string | undefined {
-  return resolveTuiAgentLaunchEnv('hermes', settings).HERMES_HOME
+  return expandHomeEnv(resolveTuiAgentLaunchEnv('hermes', settings)).HERMES_HOME
 }
 
 /** The home Hermes launches with these settings run from: the absolute HERMES_HOME their env pins,

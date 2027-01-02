@@ -4,7 +4,7 @@ import {
   EVENT_ONLY_SCHEDULE,
   type AutomationConnectorEventTrigger,
   type AutomationEventTrigger
-} from '../../../../../shared/automation-event-triggers'
+} from '#shared/automation-event-triggers'
 import { AutomationBotEventsField } from './AutomationBotEventsField'
 
 const THREAD = 'slack:T0ACME:C0DEPLOYS:1793590000.000100'

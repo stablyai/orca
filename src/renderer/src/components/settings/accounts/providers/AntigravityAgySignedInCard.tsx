@@ -16,7 +16,7 @@ export function AntigravityAgySignedInCard({
   const t = useTranslate()
   return (
     <AccountCard
-      title={t('accounts.antigravity.signedInUnread', 'agy is signed in')}
+      title={t('accounts.antigravity.signedInUnread', 'Signed in')}
       detail={
         error ?? (
           <span className="min-w-0">
@@ -27,7 +27,7 @@ export function AntigravityAgySignedInCard({
           </span>
         )
       }
-      actions={
+      action={
         <Button size="xs" variant="ghost-muted" disabled={busy} onClick={onShow}>
           <Eye />
           {t('accounts.antigravity.showAccount', 'Show account')}

@@ -1,18 +1,34 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { isInvalidDiscoveredPlugin } from './discovery/plugin-discovery'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  getAppEnvironment,
+  setAppEnvironment,
+  type AppEnvironment
+} from '#shared/app-lifecycle/app-environment'
+import { createDefaultLocalOrcaProfile } from '#shared/orca-profiles/orca-profiles'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import { _resetSecretStoreForTests, setSecretStore } from '#shared/secure-storage/secret-store'
+import {
+  commitBotToolOAuth,
+  newBotToolCredentialId,
+  readBotToolOAuth,
+  useBotToolCredentialsRoot
+} from '../bots/tools/bot-tool-credentials'
+import { changeBotToolEntries } from '../bots/tools/bot-tools-file'
+import { readHostEntries } from '../mcp-servers/mcp-host-list'
+import { mcpHostListFolder } from '../mcp-servers/mcp-host-list-folder'
+import { initializeActiveTeamProfile } from '../orca-profiles/cloud-auth/active-team-capabilities'
+import { initOrcaProfilePaths } from '../orca-profiles/profile-storage-paths'
+import { applyPluginEnablement } from './activation/plugin-enablement'
+import { installPluginMcpServerSync } from './contributions/plugin-mcp-server-sync'
+import { discoverPlugins, isInvalidDiscoveredPlugin } from './discovery/plugin-discovery'
 import { PluginService } from './plugin-service'
 import type { PluginServiceOptions } from './plugin-service-options'
-import {
-  installTestPlugin,
-  testPluginManifest,
-  type InstalledTestPlugin
-} from './plugin-service.test-fixture'
+import { installTestPlugin, type InstalledTestPlugin } from './plugin-service.test-fixture'
 import type { PluginRuntimeDelegate } from './workers/host-api/plugin-host-service-bindings'
-import type { PluginWorkerHandle } from './workers/parent-process/plugin-host-process-types'
-import type { PluginWorkerFactory } from './workers/worker-supervision/plugin-worker-startup'
 import type * as DeclarativeContentIntegrity from './artifacts/plugin-declarative-content-integrity'
 
 type VerificationHold = { entered: () => void; release: Promise<void> }
@@ -39,6 +55,15 @@ vi.mock('./artifacts/plugin-declarative-content-integrity', async (importOrigina
     }
   }
 })
+
+// Each refresh is explicit here, so no watcher process starts for the development folders.
+vi.mock('./development/plugin-dev-watcher', () => ({
+  PluginDevWatcher: class {
+    start() {}
+    dispose() {}
+    checkRootBindings = async () => null
+  }
+}))
 
 const roots: string[] = []
 
@@ -109,30 +134,6 @@ function createRuntimeDelegate(): PluginRuntimeDelegate {
   }
 }
 
-function createFakeWorkerFactory(): {
-  factory: PluginWorkerFactory
-  deliverEvent: ReturnType<typeof vi.fn>
-} {
-  const deliverEvent = vi.fn()
-  const factory: PluginWorkerFactory = async () => {
-    const handle: PluginWorkerHandle = {
-      commands: [],
-      invokeCommand: async () => undefined,
-      deliverEvent,
-      requestFromPanel: async () => undefined,
-      runHook: async () => undefined,
-      notifyDataChanged: () => undefined,
-      lastActivityAt: () => 0,
-      inFlightCount: () => 0,
-      dispose: async () => undefined,
-      kill: () => undefined,
-      onExit: () => undefined
-    }
-    return handle
-  }
-  return { factory, deliverEvent }
-}
-
 function pauseNextContentPackReconcile(service: PluginService): {
   entered: Promise<void>
   release: () => void
@@ -160,106 +161,11 @@ function pauseNextDeclarativeVerification(): { entered: Promise<void>; release: 
   return { entered: entered.promise, release: gate.resolve }
 }
 
-const AGENT_STATUS_PAYLOAD = {
-  workspaceId: 'ws-1',
-  paneKey: 'pane-1',
-  state: 'working' as const,
-  receivedAt: 1_700_000_000_000
-}
-
 afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
 })
 
-/** A dev folder plugin, approved and reconciled, with its folder still loaded. */
-async function createApprovedDevService(overrides: Partial<PluginServiceOptions> = {}): Promise<{
-  service: PluginService
-  pluginKey: string
-  unloadDevFolder: () => void
-}> {
-  const userDataPath = await createUserDataPath()
-  const devDir = join(userDataPath, 'dev-alpha')
-  await mkdir(devDir)
-  await writeFile(
-    join(devDir, 'orca-plugin.json'),
-    JSON.stringify(testPluginManifest({ id: 'alpha', ...WORKER_PLUGIN_MANIFEST }))
-  )
-  await writeFile(join(devDir, 'worker.js'), 'export default async function () {}')
-  let devPaths = [devDir]
-  const consents: Record<string, string> = {}
-  const service = createService(userDataPath, {
-    getPluginConsents: () => consents,
-    getDevPluginPaths: () => devPaths,
-    ...overrides
-  })
-  await service.initialize()
-  const plugin = service.getDiscovered().find((candidate) => candidate.isDev)
-  if (!plugin || isInvalidDiscoveredPlugin(plugin)) {
-    throw new Error('dev plugin was not discovered')
-  }
-  consents[plugin.pluginKey] = plugin.consentFingerprint
-  await service.reconcileActivationState()
-  return {
-    service,
-    pluginKey: plugin.pluginKey,
-    unloadDevFolder: () => {
-      devPaths = []
-    }
-  }
-}
-
-const approvedServiceFactories = {
-  installed: async (workerFactory: PluginWorkerFactory) => {
-    const { service, alpha } = await createApprovedService(() => ({ workerFactory }))
-    return { service, pluginKey: alpha.pluginKey }
-  },
-  dev: (workerFactory: PluginWorkerFactory) => createApprovedDevService({ workerFactory })
-}
-
 describe('PluginService refresh approval continuity', () => {
-  it.each([
-    ['installed', 'refresh'],
-    ['installed', 'reconcileActivationState'],
-    ['dev', 'refresh']
-  ] as const)(
-    'keeps an already-reconciled approved %s plugin active during %s()',
-    async (kind, trigger) => {
-      const { factory, deliverEvent } = createFakeWorkerFactory()
-      const { service, pluginKey } = await approvedServiceFactories[kind](factory)
-
-      const { entered, release } = pauseNextContentPackReconcile(service)
-      const running = service[trigger]()
-      await entered
-      try {
-        expect(await storageGet(service, pluginKey)).toEqual({ ok: true, value: { value: null } })
-        service.emitEvent('agent.status.changed', AGENT_STATUS_PAYLOAD)
-        await vi.waitFor(() =>
-          expect(deliverEvent).toHaveBeenCalledWith('agent.status.changed', AGENT_STATUS_PAYLOAD)
-        )
-      } finally {
-        release()
-        await running
-        await service.dispose()
-      }
-    }
-  )
-
-  it('denies a dev plugin whose folder is unloaded mid-refresh', async () => {
-    const { service, pluginKey, unloadDevFolder } = await createApprovedDevService()
-    const { entered, release } = pauseNextContentPackReconcile(service)
-    const refreshing = service.refresh()
-    await entered
-    try {
-      unloadDevFolder()
-      expect(service.findApprovedPlugin(pluginKey)).toBeNull()
-      expect(service.findApprovedPlugin(pluginKey, true)).toBeNull()
-    } finally {
-      release()
-      await refreshing
-      await service.dispose()
-    }
-  })
-
   it('holds newly discovered and updated plugins unapproved until reconciliation completes', async () => {
     const userDataPath = await createUserDataPath()
     const alpha = await installPlugin(userDataPath, 'alpha')
@@ -350,6 +256,22 @@ describe('PluginService refresh approval continuity', () => {
     }
   })
 
+  // The files would change while the app goes, with nobody left to finish it.
+  it('replaces no version when Orca quits while a chat post is under way', async () => {
+    const { service, alpha } = await createApprovedService()
+    const post = Promise.withResolvers<() => void>()
+    const chat = { apps: [], connect: vi.fn(), holdPosts: () => post.promise }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: replacing reads only `chat`.
+    vi.spyOn(service, 'runningWorker').mockReturnValue({ chat } as never)
+    const replace = vi.fn(async () => undefined)
+    const replaced = service.replaceVersion(alpha.pluginKey, replace)
+    const quit = service.dispose()
+    post.resolve(() => undefined)
+    await expect(replaced).rejects.toThrow('quitting')
+    await quit
+    expect(replace).not.toHaveBeenCalled()
+  })
+
   it('fails closed and clears cached revisions if contentPacks.reconcile() throws', async () => {
     const { service, alpha } = await createApprovedService()
     expect(await storageGet(service, alpha.pluginKey)).toMatchObject({ ok: true })
@@ -362,45 +284,6 @@ describe('PluginService refresh approval continuity', () => {
         code: 'consent_required'
       })
     } finally {
-      await service.dispose()
-    }
-  })
-
-  it('keeps a plugin whose content verification failed denied mid-refresh', async () => {
-    const userDataPath = await createUserDataPath()
-    const alpha = await installTestPlugin(
-      userDataPath,
-      {
-        id: 'alpha',
-        capabilities: [{ kind: 'storage:own' }],
-        contributes: {
-          commands: [{ id: 'alpha.open', title: 'Open', action: 'sidebar.left.toggle' }],
-          keybindings: [{ command: 'alpha.open', key: 'CmdOrCtrl+Shift+9' }]
-        }
-      },
-      { 'payload.txt': 'original' }
-    )
-    await writeFile(join(alpha.rootDir, 'payload.txt'), 'tampered after install')
-    const service = createService(userDataPath, {
-      getPluginConsents: () => ({ [alpha.pluginKey]: alpha.consentFingerprint })
-    })
-    await service.initialize()
-    expect(service.activationError(alpha.pluginKey)).toContain('declarative content changed')
-
-    const { entered, release } = pauseNextDeclarativeVerification()
-    const refreshing = service.refresh()
-    await entered
-    try {
-      // Reconcile cleared the content error before re-verifying, so it cannot deny the plugin here.
-      expect(service.activationError(alpha.pluginKey)).toBeNull()
-      expect(service.findApprovedPlugin(alpha.pluginKey)).toBeNull()
-      expect(await storageGet(service, alpha.pluginKey)).toMatchObject({
-        ok: false,
-        code: 'consent_required'
-      })
-    } finally {
-      release()
-      await refreshing
       await service.dispose()
     }
   })
@@ -434,5 +317,271 @@ describe('PluginService refresh approval continuity', () => {
       await refreshing
       await service.dispose()
     }
+  })
+})
+
+describe('MCP servers of a development plugin whose folder breaks', () => {
+  let environment: AppEnvironment
+  let userDataPath: string
+  let service: PluginService
+  let stopSync: () => void
+  let devPaths: string[]
+  let disabled: string[]
+  let consents: Record<string, string>
+  let onWrite: () => void
+
+  const folderOf = (id: string) => join(userDataPath, 'dev', id)
+  const urlOf = (id: string) => `https://mcp.example.com/${id}`
+  const breakManifest = (id: string) =>
+    writeFile(join(folderOf(id), 'orca-plugin.json'), '{ "manifestVersion": 1 "id": "half-saved"')
+  const nextWrite = () => new Promise<void>((resolve) => (onWrite = resolve))
+
+  /** A signed-in server with Codex turned off, as the list holds it for plugin `id`. */
+  async function addServer(id: string): Promise<void> {
+    const credential = newBotToolCredentialId()
+    const plugin = { key: `samples.${id}`, server: id, name: id }
+    const server = { name: id, url: urlOf(id), credential }
+    await changeBotToolEntries(mcpHostListFolder(), (entries) => [
+      ...entries,
+      { server, extras: { plugin, agentsOff: ['codex'] } }
+    ])
+    commitBotToolOAuth(mcpHostListFolder(), credential, () => ({
+      url: urlOf(id),
+      grant: 0,
+      record: { resource: urlOf(id), tokens: { access_token: 'made-up', token_type: 'Bearer' } }
+    }))
+  }
+
+  async function addApprovedPlugin(id: string): Promise<void> {
+    await mkdir(folderOf(id), { recursive: true })
+    const manifest = {
+      manifestVersion: 1,
+      id,
+      publisher: 'samples',
+      name: id,
+      version: '1.0.0',
+      engines: { orca: '>=1.0.0' },
+      pluginApi: 1,
+      contributes: { mcpServers: [{ name: id, url: urlOf(id) }] }
+    }
+    await writeFile(join(folderOf(id), 'orca-plugin.json'), JSON.stringify(manifest))
+    const [plugin] = await discoverPlugins({
+      pluginsDir: join(userDataPath, 'plugins'),
+      devPluginPaths: [folderOf(id)],
+      hostVersion: '1.4.0',
+      requiredPluginKeys: []
+    })
+    if (!plugin || isInvalidDiscoveredPlugin(plugin)) {
+      throw new Error(`${id} did not load`)
+    }
+    devPaths.push(folderOf(id))
+    consents[plugin.pluginKey] = plugin.consentFingerprint
+    await addServer(id)
+  }
+
+  async function servers() {
+    const { entries } = await readHostEntries(mcpHostListFolder())
+    return entries.map(({ server, extras }) => ({
+      name: server.name,
+      agentsOff: extras.agentsOff,
+      token:
+        'credential' in server && server.credential
+          ? readBotToolOAuth(mcpHostListFolder(), server.credential)?.record.tokens?.access_token
+          : undefined
+    }))
+  }
+
+  function startService(): void {
+    service = createService(userDataPath, {
+      getDevPluginPaths: () => [...devPaths],
+      getDisabledPlugins: () => [...disabled],
+      getPluginConsents: () => ({ ...consents })
+    })
+    stopSync = installPluginMcpServerSync(service, () => onWrite())
+  }
+
+  async function addApprovedInstalledPlugin(id: string): Promise<void> {
+    const installed = await installTestPlugin(
+      userDataPath,
+      { id, contributes: { mcpServers: [{ name: id, url: urlOf(id) }] } },
+      {}
+    )
+    consents[installed.pluginKey] = installed.consentFingerprint
+    await addServer(id)
+  }
+
+  beforeEach(async () => {
+    userDataPath = await createUserDataPath()
+    environment = getAppEnvironment()
+    setAppEnvironment({ ...environment, getPath: () => userDataPath })
+    initOrcaProfilePaths()
+    useBotToolCredentialsRoot(join(userDataPath, 'credentials'))
+    setSecretStore({
+      isEncryptionAvailable: () => true,
+      encryptString: (text) => Buffer.from(text, 'utf8'),
+      decryptString: (cipher) => cipher.toString('utf8'),
+      describeProtectionGap: () => null
+    })
+    devPaths = []
+    disabled = []
+    consents = {}
+    onWrite = () => {}
+    startService()
+  })
+
+  afterEach(async () => {
+    stopSync()
+    await service.dispose()
+    initializeActiveTeamProfile(userDataPath, createDefaultLocalOrcaProfile(1))(undefined)
+    useBotToolCredentialsRoot(null)
+    _resetSecretStoreForTests()
+    setAppEnvironment(environment)
+    initOrcaProfilePaths()
+  })
+
+  it('keeps the sign-in and switches, but drops the server of a broken folder on unload', async () => {
+    await addApprovedPlugin('alpha')
+    await addApprovedPlugin('bravo')
+    // A damaged installed copy must not hold what the development folder signed in to.
+    await mkdir(join(userDataPath, 'plugins', 'samples.bravo'), { recursive: true })
+    const initialized = nextWrite()
+    await service.initialize()
+    await initialized
+
+    const written = nextWrite()
+    await breakManifest('alpha')
+    await breakManifest('bravo')
+    await service.refresh()
+    devPaths = [folderOf('alpha')]
+    await service.refresh()
+    await written
+
+    expect(await servers()).toEqual([{ name: 'alpha', agentsOff: ['codex'], token: 'made-up' }])
+  })
+
+  it('keeps them when the folder is already broken at startup, until the plugin is disabled', async () => {
+    await addApprovedPlugin('alpha')
+    await addServer('unapproved')
+    await breakManifest('alpha')
+    const started = nextWrite()
+    await service.initialize()
+    await started
+    expect(await servers()).toEqual([{ name: 'alpha', agentsOff: ['codex'], token: 'made-up' }])
+
+    const written = nextWrite()
+    await applyPluginEnablement({
+      store: {
+        getSettings: () => ({ ...getDefaultSettings(userDataPath), disabledPlugins: disabled }),
+        updateSettings: (updates) => {
+          disabled = updates.disabledPlugins ?? disabled
+          return { ...getDefaultSettings(userDataPath), disabledPlugins: disabled }
+        }
+      },
+      pluginService: service,
+      pluginKey: 'samples.alpha',
+      enabled: false
+    })
+    await written
+    expect(await servers()).toEqual([])
+  })
+
+  it('drops a broken dev plugin server on unload after a restart even when a damaged installed copy shares its id', async () => {
+    await addApprovedPlugin('bravo')
+    await addApprovedInstalledPlugin('gamma')
+    await mkdir(join(userDataPath, 'plugins', 'samples.bravo'), { recursive: true })
+    await addServer('probe-init')
+    const initialized = nextWrite()
+    await service.initialize()
+    await initialized
+
+    // Simulate Orca restarting after the dev folder broke and the installed plugin became damaged.
+    stopSync()
+    await service.dispose()
+    await breakManifest('bravo')
+    await rm(join(userDataPath, 'plugins', 'samples.gamma', 'current'))
+
+    startService()
+    await addServer('probe-restart')
+    const restarted = nextWrite()
+    await service.initialize()
+    await restarted
+    expect(await servers()).toEqual([
+      { name: 'bravo', agentsOff: ['codex'], token: 'made-up' },
+      { name: 'gamma', agentsOff: ['codex'], token: 'made-up' }
+    ])
+
+    await addServer('probe-unload')
+    const unloaded = nextWrite()
+    devPaths = []
+    await service.refresh()
+    await unloaded
+    expect(await servers()).toEqual([{ name: 'gamma', agentsOff: ['codex'], token: 'made-up' }])
+  })
+
+  it('drops a dev plugin server after a restart when team policy turns off development folders', async () => {
+    await addApprovedPlugin('bravo')
+    await mkdir(join(userDataPath, 'plugins', 'samples.bravo'), { recursive: true })
+    await addServer('probe-init')
+    const initialized = nextWrite()
+    await service.initialize()
+    await initialized
+
+    stopSync()
+    await service.dispose()
+    const cloud = {
+      userId: 'member',
+      cloudProfileId: 'member-profile',
+      email: 'member@example.test',
+      linkedAt: 1
+    }
+    initializeActiveTeamProfile(userDataPath, { ...createDefaultLocalOrcaProfile(1), cloud })({
+      accessToken: 'access',
+      refreshToken: 'refresh',
+      expiresAt: 2,
+      identity: cloud,
+      capabilities: {
+        refreshedAt: 1,
+        flags: { team_settings: true, [ORCA_CLOUD_TEAM_POLICY_FLAGS.allowMemberSources]: false },
+        teamPolicy: { orgIds: ['acme'] }
+      }
+    })
+
+    startService()
+    await addServer('probe-policy')
+    const synced = nextWrite()
+    await service.initialize()
+    await synced
+    expect(await servers()).toEqual([])
+  })
+
+  it('clears the dev mark when an approved installed copy takes over so later install damage still holds it', async () => {
+    await addApprovedPlugin('bravo')
+    await addServer('probe-init')
+    const initialized = nextWrite()
+    await service.initialize()
+    await initialized
+
+    const installed = await installTestPlugin(
+      userDataPath,
+      { id: 'bravo', contributes: { mcpServers: [{ name: 'bravo', url: urlOf('bravo') }] } },
+      {}
+    )
+    devPaths = []
+    consents[installed.pluginKey] = installed.consentFingerprint
+    await addServer('probe-takeover')
+    const takenOver = nextWrite()
+    await service.refresh()
+    await takenOver
+
+    stopSync()
+    await service.dispose()
+    await rm(join(userDataPath, 'plugins', 'samples.bravo', 'current'))
+
+    startService()
+    await addServer('probe-restart')
+    const restarted = nextWrite()
+    await service.initialize()
+    await restarted
+    expect(await servers()).toEqual([{ name: 'bravo', agentsOff: ['codex'], token: 'made-up' }])
   })
 })

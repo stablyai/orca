@@ -1,15 +1,16 @@
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../../shared/concurrency/abort-signal-reason'
+} from '#shared/concurrency/abort-signal-reason'
 import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { resolveGitMetadataPath } from '../../../../shared/git/metadata/git-metadata-path'
-import { parseGitdirMarkerPayload } from '../../../../shared/git/metadata/gitdir-marker-payload'
-import { isWorktreeCreatePreparation } from '../../../../shared/worktree/creation/create-preparation'
-import { toWslExecutionSpace, wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { resolveGitMetadataPath } from '#shared/git/metadata/git-metadata-path'
+import { parseGitdirMarkerPayload } from '#shared/git/metadata/gitdir-marker-payload'
+import { isWorktreeCreatePreparation } from '#shared/worktree/creation/create-preparation'
+import { toWslExecutionSpace, wslDistroForCommand } from '#shared/file-access/wsl-paths'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   isSameRepoCommonDir,
   readCommonDirMarker,
@@ -51,25 +52,6 @@ export async function listWorktreeGraph(
       return []
     }
     console.warn(`[git/worktree] listWorktreeGraph failed for ${repoPath}:`, err)
-    return []
-  }
-}
-
-export async function listWorktreesUnshared(
-  repoPath: string,
-  options: GitWorktreeExecOptions = {}
-): Promise<GitWorktreeInfo[]> {
-  try {
-    const worktrees = await readTranslatedWorktreeGraph(repoPath, options)
-    const visibleWorktrees = options.includeCreatePreparations
-      ? worktrees
-      : worktrees.filter((worktree) => !isWorktreeCreatePreparation(worktree))
-    return await annotateSparseCheckoutStatus(repoPath, visibleWorktrees, options)
-  } catch (err) {
-    if (await isTrueEmptyWorktreeListing(repoPath, err)) {
-      return []
-    }
-    console.warn(`[git/worktree] listWorktrees failed for ${repoPath}:`, err)
     return []
   }
 }
@@ -128,7 +110,7 @@ export async function annotateSparseCheckoutStatus(
       const index = nextIndex
       nextIndex += 1
       const worktree = worktrees[index]
-      if (!worktree || worktree.isBare || worktree.isSparse) {
+      if (!worktree || worktree.isBare || worktree.isSparse || worktree.uncheckedInWslDistro) {
         continue
       }
       const isSparse = await detectSparseCheckoutCached(repoPath, worktree.path, options)
@@ -162,7 +144,7 @@ async function readRepoCommonDirFromDisk(
     if (isDefinitiveAbsence(error)) {
       return undefined
     }
-    const reason = error instanceof Error ? error.message : String(error)
+    const reason = errorMessage(error)
     throw new Error(`repo common dir unverifiable: could not read ${dotGit}: ${reason}`, {
       cause: error
     })

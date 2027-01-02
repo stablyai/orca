@@ -12,7 +12,7 @@ export type NativeHostManifestSource =
   /** Windows: the key's default value is the manifest path; `<name>` is appended as a subkey. */
   | { kind: 'registry'; root: 'HKCU' | 'HKLM'; key: string }
 
-export type NativeHostLocationEnvironment = {
+type NativeHostLocationEnvironment = {
   platform: NodeJS.Platform
   homeDir: string
   /** Orca's userData folder. */
@@ -21,7 +21,7 @@ export type NativeHostLocationEnvironment = {
   xdgConfigHome?: string
 }
 
-export const ORCA_NATIVE_MESSAGING_HOSTS_FOLDER = 'NativeMessagingHosts'
+const ORCA_NATIVE_MESSAGING_HOSTS_FOLDER = 'NativeMessagingHosts'
 
 // User data folders under ~/Library/Application Support; Chrome and Chromium also have system ones.
 const MAC_OTHER_BROWSERS = [

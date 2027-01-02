@@ -1,7 +1,7 @@
-import { isTuiAgentEnabled } from '../../../shared/agent-launch/catalog/tui-agent-selection'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { DEFAULT_STATUS_BAR_ITEMS } from '../../../shared/status-bar/status-bar-defaults'
-import type { StatusBarItem } from '../../../shared/ui-chrome/ui-chrome-types'
+import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { DEFAULT_STATUS_BAR_ITEMS } from '#shared/status-bar/status-bar-defaults'
+import type { StatusBarItem } from '#shared/ui-chrome/ui-chrome-types'
 import type {
   GatedUsageProvider,
   ProviderUsagePolicy,
@@ -65,7 +65,10 @@ export function resolveProviderUsagePolicy(
         ? 'enabled'
         : 'disabled'
     case 'copilot':
-      return isTuiAgentEnabled('copilot', disabled) || usageSurfaceShown ? 'enabled' : 'disabled'
+      // Unchecking the Copilot status item is the user's opt-out; a gh sign-in alone must not keep polling.
+      return statusBarItemShown && (isTuiAgentEnabled('copilot', disabled) || usageSurfaceShown)
+        ? 'enabled'
+        : 'disabled'
     case 'gemini':
       return settings.geminiCliOAuthEnabled === true &&
         isTuiAgentEnabled('gemini', disabled) &&

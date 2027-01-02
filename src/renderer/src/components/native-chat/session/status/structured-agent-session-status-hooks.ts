@@ -1,17 +1,18 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
-import type { AgentSessionStatusSummary } from '../../../../../../shared/agent-session/agent-session-wire'
-import type { StructuredAgentSessionTargetSelection } from '../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
+import type { StructuredAgentSessionTargetSelection } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   getStructuredAgentSessionStatusFeed,
   type StructuredAgentSessionStatusFeedOwner
 } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
-import { structuredAgentSessionOptionStamp } from '../../../../../../shared/agent-session/options/reconciliation/structured-agent-session-option-state'
-import { runtimePermissionReport } from '../../../../../../shared/agent-session/options/permissions/structured-agent-session-permission-option'
+import { structuredAgentSessionOptionStamp } from '#shared/agent-session/options/reconciliation/structured-agent-session-option-state'
+import { runtimePermissionReport } from '#shared/agent-session/options/permissions/structured-agent-session-permission-option'
 import type { StructuredAgentSessionViewArgs } from '../structured/structured-agent-session-view-contract'
 
 /** The host feed plus a subscription that wakes only for this chat's updates. */
-function useSessionFeed(
+export function useSessionFeed(
   sessionId: string,
   target: RuntimeClientTarget
 ): {
@@ -27,11 +28,32 @@ function useSessionFeed(
   return { feed, subscribe }
 }
 
+/** Return the status summary only when it matches the active provider and winning switch fence. */
+export function structuredAgentSessionStatusForProvider(
+  summary: AgentSessionStatusSummary | undefined,
+  agent: AgentType,
+  providerSwitchFence?: number | null
+): AgentSessionStatusSummary | undefined {
+  if (!summary || summary.agent !== agent) {
+    return undefined
+  }
+  if (
+    providerSwitchFence !== null &&
+    providerSwitchFence !== undefined &&
+    summary.providerSwitchedAtFence !== providerSwitchFence
+  ) {
+    return undefined
+  }
+  return summary
+}
+
 /** Option state reads only the permission answer and observation, so other summary fields never re-render the chat. */
 export function useStructuredAgentSessionPermissionStatus(
   sessionId: string,
   target: RuntimeClientTarget,
-  fence: number | null
+  fence: number | null,
+  agent: AgentType,
+  providerSwitchFence?: number | null
 ): {
   permissionReport: ReturnType<typeof runtimePermissionReport>
   launchPermissionMode: string | undefined
@@ -39,9 +61,15 @@ export function useStructuredAgentSessionPermissionStatus(
   observation: 'live' | 'unverifiable'
 } {
   const { feed, subscribe } = useSessionFeed(sessionId, target)
+  const matchedSummary = () =>
+    structuredAgentSessionStatusForProvider(
+      feed.getSnapshot().get(sessionId),
+      agent,
+      providerSwitchFence
+    )
   const permissionReport = useSyncExternalStore(
     subscribe,
-    () => runtimePermissionReport(feed.getSnapshot().get(sessionId), fence),
+    () => runtimePermissionReport(matchedSummary(), fence),
     () => runtimePermissionReport(undefined, fence)
   )
   const observation = useSyncExternalStore(
@@ -51,27 +79,15 @@ export function useStructuredAgentSessionPermissionStatus(
   )
   const launchPermissionMode = useSyncExternalStore(
     subscribe,
-    () => feed.getSnapshot().get(sessionId)?.launchPermissionMode,
+    () => matchedSummary()?.launchPermissionMode,
     () => undefined
   )
   const runningPermissionMode = useSyncExternalStore(
     subscribe,
-    () => feed.getSnapshot().get(sessionId)?.runningPermissionMode,
+    () => matchedSummary()?.runningPermissionMode,
     () => undefined
   )
   return { permissionReport, launchPermissionMode, runningPermissionMode, observation }
-}
-
-export function useStructuredAgentSessionOptionStamp(
-  sessionId: string,
-  target: RuntimeClientTarget
-): string {
-  const { feed, subscribe } = useSessionFeed(sessionId, target)
-  return useSyncExternalStore(
-    subscribe,
-    () => structuredAgentSessionOptionStamp(feed.getSnapshot().get(sessionId)),
-    () => ''
-  )
 }
 
 /** Subscribe only to startup phase changes, avoiding unrelated status renders. */
@@ -126,27 +142,15 @@ export function useStructuredAgentSessionOwnLogin(
   )
 }
 
-/** Whether the host says a person's Stop is still ending the work; an older host never does. */
-export function useStructuredAgentSessionHostStopping(
-  sessionId: string,
-  target: RuntimeClientTarget
-): boolean {
-  const { feed, subscribe } = useSessionFeed(sessionId, target)
-  return useSyncExternalStore(
-    subscribe,
-    () => feed.getSnapshot().get(sessionId)?.stopping === true,
-    () => false
-  )
-}
-
-export function useStructuredAgentSessionActiveAgent(
+/** The agent's own id for the conversation this chat now continues; null while it has none. */
+export function useStructuredAgentSessionProviderSessionId(
   sessionId: string,
   target: RuntimeClientTarget
 ): string | null {
   const { feed, subscribe } = useSessionFeed(sessionId, target)
   return useSyncExternalStore(
     subscribe,
-    () => feed.getSnapshot().get(sessionId)?.agent ?? null,
+    () => feed.getSnapshot().get(sessionId)?.providerSession?.id ?? null,
     () => null
   )
 }
@@ -160,21 +164,38 @@ function hostExecutionKey(summary: AgentSessionStatusSummary | undefined): strin
     summary.stopping ? 1 : 0,
     structuredAgentSessionOptionStamp(summary),
     summary.agent ?? null,
-    summary.stagedTargetSelection ?? null
+    summary.providerSwitchedAtFence ?? null,
+    summary.stagedTargetSelection ?? null,
+    summary.startingMcpServers ?? null
   ])
+}
+
+export type StructuredAgentSessionHostExecution = {
+  phase: ReturnType<typeof useStructuredAgentSessionHostExecutionPhase>
+  stopping: boolean
+  optionStamp: string
+  agent: string | null
+  providerSwitchedAtFence: number | null
+  stagedTargetSelection: StructuredAgentSessionTargetSelection | null | undefined
+  /** The servers an agent that is still starting was handed; null once it answered, or on an older host. */
+  startingMcpServers: readonly string[] | null
+}
+
+export const EMPTY_STRUCTURED_AGENT_SESSION_HOST_EXECUTION: StructuredAgentSessionHostExecution = {
+  phase: null,
+  stopping: false,
+  optionStamp: '',
+  agent: null,
+  providerSwitchedAtFence: null,
+  stagedTargetSelection: undefined,
+  startingMcpServers: null
 }
 
 /** One feed subscription per chat covering startup phase, stopping, options, active agent and staged target. */
 export function useStructuredAgentSessionHostExecution(
   sessionId: string,
   target: RuntimeClientTarget
-): {
-  phase: ReturnType<typeof useStructuredAgentSessionHostExecutionPhase>
-  stopping: boolean
-  optionStamp: string
-  agent: string | null
-  stagedTargetSelection: StructuredAgentSessionTargetSelection | null | undefined
-} {
+): StructuredAgentSessionHostExecution {
   const { feed, subscribe } = useSessionFeed(sessionId, target)
   const key = useSyncExternalStore(
     subscribe,
@@ -183,27 +204,33 @@ export function useStructuredAgentSessionHostExecution(
   )
   return useMemo(() => {
     if (!key) {
-      return {
-        phase: null,
-        stopping: false,
-        optionStamp: '',
-        agent: null,
-        stagedTargetSelection: undefined
-      }
+      return EMPTY_STRUCTURED_AGENT_SESSION_HOST_EXECUTION
     }
-    const [phaseRaw, stoppingRaw, optionStamp, agentRaw, stagedTargetSelection]: [
+    const [
+      phaseRaw,
+      stoppingRaw,
+      optionStamp,
+      agentRaw,
+      switchFenceRaw,
+      stagedTargetSelection,
+      startingMcpServers
+    ]: [
       string | null,
       number,
       string,
       string | null,
-      StructuredAgentSessionTargetSelection | null
+      number | null,
+      StructuredAgentSessionTargetSelection | null,
+      string[] | null
     ] = JSON.parse(key)
     return {
       phase: phaseRaw === 'starting' || phaseRaw === 'ready' ? phaseRaw : null,
       stopping: stoppingRaw === 1,
       optionStamp: optionStamp ?? '',
       agent: agentRaw || null,
-      stagedTargetSelection: stagedTargetSelection ?? null
+      providerSwitchedAtFence: typeof switchFenceRaw === 'number' ? switchFenceRaw : null,
+      stagedTargetSelection: stagedTargetSelection ?? null,
+      startingMcpServers
     }
   }, [key])
 }

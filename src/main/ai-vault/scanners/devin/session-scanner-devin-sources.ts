@@ -1,7 +1,7 @@
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import type { AiVaultScanIssue } from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import { resolveAbsoluteDirOverride } from '../../../../shared/file-access/absolute-dir-override'
+import type { AiVaultScanIssue } from '#shared/ai-vault/contracts/ai-vault-types'
+import { resolveAbsoluteDirOverride } from '#shared/file-access/absolute-dir-override'
 import type { AiVaultScanOptions, SessionFileDiscovery } from '../../session-scanner-types'
 import { discoverStandaloneSqliteSessions } from '../opencode/sqlite/session-scanner-opencode-sqlite-discovery'
 

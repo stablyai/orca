@@ -1,4 +1,4 @@
-import type { RuntimeSyncedLeaf } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeSyncedLeaf } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   EMPTY_TAIL_LINE_RING,
   EMPTY_TRANSCRIPT_LINE_RING
@@ -67,6 +67,7 @@ export function buildSyncedLeafRecord(input: SyncLeafRecordInput): RuntimeLeafRe
     tailRedrawCursor: tailSource?.tailRedrawCursor ?? null,
     tailTruncated: tailSource?.tailTruncated ?? false,
     tailLinesTotal: tailSource?.tailLinesTotal ?? 0,
+    tailCutLineNumbers: tailSource?.tailCutLineNumbers ?? [],
     tailPreview: tailSource ? tailSource.tailPreview : '',
     waitBlockedAt: tailSource?.waitBlockedAt ?? null,
     lastAgentStatus: tailSource?.lastAgentStatus ?? null,

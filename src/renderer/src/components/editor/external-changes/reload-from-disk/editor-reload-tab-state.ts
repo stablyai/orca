@@ -13,10 +13,13 @@ import {
 } from '@/lib/editor/file-operations/editor-file-operation-owner'
 import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
-import { readRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
-import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
-import { notifyEditorExternalFileChange } from '../../autosave/editor-autosave'
-import { editorModelSiblingTabs } from '../../save/queue/editor-save-disk-precondition'
+import { readEditorRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { notifyEditorExternalFileChange } from '@/lib/editor/autosave/editor-autosave'
+import {
+  editorModelSiblingTabs,
+  isEditorModelDirty
+} from '../../save/queue/editor-save-disk-precondition'
 
 // Tab identity, routing and disk-read helpers shared by the reload entry point and its dirty-model path.
 
@@ -92,36 +95,56 @@ function hostIdentityOf(file: OpenFile): string {
   )
 }
 
-/** Reload every same-owner view of this path exactly as a watcher event would. */
-export function reloadEditorFileThroughWatcherPath(file: OpenFile): void {
-  const state = useAppStore.getState()
-  const worktreePath =
-    findFirstIndexedWorktree(selectWorktreesByRepo(state), file.worktreeId)?.path ?? ''
+/** Finds the same-owner views of this path that a watcher event for it reaches. */
+function viewsOfFile(file: OpenFile): (openFiles: OpenFile[]) => OpenFile[] {
   const owner = file.runtimeEnvironmentId?.trim() || null
   const host = hostIdentityOf(file)
   const pathKey = normalizeRuntimePathForComparison(file.filePath)
+  return (openFiles) =>
+    openFiles.filter(
+      (tab) =>
+        tab.worktreeId === file.worktreeId &&
+        (tab.runtimeEnvironmentId?.trim() || null) === owner &&
+        // A local and an SSH tab can name the same absolute path; never reach across hosts.
+        hostIdentityOf(tab) === host &&
+        // Same tab kinds a watcher event for this path reaches.
+        (tab.mode === 'edit' ||
+          tab.mode === 'markdown-preview' ||
+          (tab.mode === 'diff' &&
+            (tab.diffSource === 'unstaged' || tab.diffSource === 'staged'))) &&
+        normalizeRuntimePathForComparison(tab.filePath) === pathKey
+    )
+}
+
+/** Reload every same-owner view of this path exactly as a watcher event would. */
+export function reloadEditorFileThroughWatcherPath(
+  file: OpenFile,
+  matches = viewsOfFile(file)
+): void {
+  const state = useAppStore.getState()
+  const worktreePath =
+    findFirstIndexedWorktree(selectWorktreesByRepo(state), file.worktreeId)?.path ?? ''
   notifyEditorExternalFileChange({
     worktreeId: file.worktreeId,
     worktreePath,
     relativePath: file.relativePath,
-    runtimeEnvironmentId: owner,
-    indexedOpenFiles: {
-      matches: (openFiles) =>
-        openFiles.filter(
-          (tab) =>
-            tab.worktreeId === file.worktreeId &&
-            (tab.runtimeEnvironmentId?.trim() || null) === owner &&
-            // A local and an SSH tab can name the same absolute path; never reach across hosts.
-            hostIdentityOf(tab) === host &&
-            // Same tab kinds a watcher event for this path reaches.
-            (tab.mode === 'edit' ||
-              tab.mode === 'markdown-preview' ||
-              (tab.mode === 'diff' &&
-                (tab.diffSource === 'unstaged' || tab.diffSource === 'staged'))) &&
-            normalizeRuntimePathForComparison(tab.filePath) === pathKey
-        )
-    }
+    runtimeEnvironmentId: file.runtimeEnvironmentId?.trim() || null,
+    indexedOpenFiles: { matches }
   })
+}
+
+/** A file's own tab and its diff hold separate copies, and the watcher skips our own writes: after a
+ *  save in one, the other has to read the file again. */
+export function reloadOtherViewsAfterSave(file: OpenFile, savedViewIds: readonly string[]): void {
+  const views = viewsOfFile(file)
+  const others = (openFiles: OpenFile[]): OpenFile[] =>
+    views(openFiles).filter(
+      // Unsaved text stays, and an unchanged save must not flag it as changed on disk.
+      (tab) => !savedViewIds.includes(tab.id) && !isEditorModelDirty(useAppStore.getState(), tab)
+    )
+  if (others(useAppStore.getState().openFiles).length > 0) {
+    reloadEditorFileThroughWatcherPath(file, others)
+  }
 }
 
 export async function readDisk(
@@ -132,7 +155,7 @@ export async function readDisk(
   const clientLocal = isClientLocalReadOnlyTab(file) && file.runtimeEnvironmentId === undefined
   // Route exactly like the content loader: the file's captured owner, not the workspace's current host.
   const acquisition = clientLocal ? null : acquireEditorFileOperation(useAppStore.getState, file)
-  const result = await readRuntimeFileContent({
+  const result = await readEditorRuntimeFileContent({
     target: acquisition ? acquisition.context.target : { kind: 'local' },
     filePath: file.filePath,
     relativePath: file.relativePath,

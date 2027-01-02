@@ -4,13 +4,13 @@ import {
   getExecutionHostLabel,
   getLocalExecutionHostLabel,
   type ExecutionHostScope
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   RELAYED_WSL_HOST_DETAIL,
   formatRelayedWslHostDetail,
   formatRelayedWslHostLabel,
-  relayedWslHostOf
-} from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+  relayedWslDistroOf
+} from '#shared/remote-runtime/relay/relayed-wsl-hosts'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
@@ -34,7 +34,7 @@ export function translateLocalExecutionHostLabel(
 }
 
 /** Map shared English host labels (Local *, All hosts) at display time. */
-export function translateExecutionHostLabel(label: string, t: Translate = translate): string {
+function translateExecutionHostLabel(label: string, t: Translate = translate): string {
   if (label === 'All hosts') {
     return t('auto.components.sidebar.sidebarHostOptions.3e102f111c', 'All hosts')
   }
@@ -53,13 +53,13 @@ export function translateHostDisplayLabel(
   if (host.isDefaultLocalLabel) {
     return translateExecutionHostLabel(host.label, t)
   }
-  const relayed = relayedWslHostOf(host.id ?? host.hostId)
-  if (relayed) {
-    const prefix = `${relayed.distro} on `
+  const distro = relayedWslDistroOf(host.id ?? host.hostId)
+  if (distro) {
+    const prefix = `${distro} on `
     if (host.label.startsWith(prefix)) {
       const machine = host.label.slice(prefix.length)
       if (machine) {
-        return formatRelayedWslHostLabel(relayed.distro, machine, t)
+        return formatRelayedWslHostLabel(distro, machine, t)
       }
     }
   }

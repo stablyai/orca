@@ -5,27 +5,27 @@ import {
   type NativeChatMessage,
   type NativeChatSession,
   type NativeChatSessionStatus
-} from '../../../../../../../shared/native-chat/native-chat-types'
-import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
+} from '#shared/native-chat/native-chat-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import {
   compareNativeChatDisplayMessages as compareMessages,
   orderNativeChatDisplayEntries as orderEntries,
   orderNativeChatDisplayMessages as orderMessages
-} from '../../../../../../../shared/native-chat/transcript/messages/native-chat-message-order'
+} from '#shared/native-chat/transcript/messages/native-chat-message-order'
 import {
   imageTranscriptUnitPrompt,
   nativeChatImageTranscriptUnits,
   normalizeImageTranscriptMessages
-} from '../../../../../../../shared/native-chat/transcript/images/native-chat-image-transcript-markers'
+} from '#shared/native-chat/transcript/images/native-chat-image-transcript-markers'
 
 /** For the same turn, prefer transcript over hook over scrape. */
-export type NativeChatSources = {
+type NativeChatSources = {
   transcript?: NativeChatMessage[]
   hook?: NativeChatMessage[]
   scrape?: NativeChatMessage[]
 }
 
-export type AssembleNativeChatSessionInput = {
+type AssembleNativeChatSessionInput = {
   sources: NativeChatSources
   sessionId: string | null
   agent: AgentType
@@ -80,7 +80,11 @@ function turnKey(message: NativeChatMessage): string {
 }
 
 function normalizeTurnText(text: string): string {
-  return text.toLowerCase().replace(/\s+/g, ' ').trim()
+  // Collapse runs and replace lone non-space whitespace without rebuilding every word boundary.
+  return text
+    .toLowerCase()
+    .replace(/\s(?:\s+|(?<! ))/g, ' ')
+    .trim()
 }
 
 function nonTextBlockDigest(message: NativeChatMessage): string {

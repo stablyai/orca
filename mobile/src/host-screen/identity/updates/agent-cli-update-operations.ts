@@ -7,7 +7,7 @@ import {
   type AgentCliUpdateAgent,
   type AgentCliUpdateCheckResult,
   type AgentCliUpdateRunResult
-} from '../../../../../src/shared/agent-launch/installation/agent-cli-update'
+} from '#shared/agent-launch/installation/agent-cli-update'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../../transport/rpc/rpc-operation-result-reader'
 
@@ -37,9 +37,10 @@ const UpdatesSchema = z
   .looseObject({
     updates: z.array(z.unknown()),
     current: z.array(z.unknown()).optional().catch(undefined),
+    installed: z.record(z.string(), z.string()).optional().catch(undefined),
     channelLags: z.array(z.unknown()).optional().catch(undefined)
   })
-  .transform(({ updates, current, channelLags }): AgentCliUpdateCheckResult => {
+  .transform(({ updates, current, installed, channelLags }): AgentCliUpdateCheckResult => {
     const lags = channelLags?.flatMap(readChannelLag)
     return {
       updates: updates.flatMap(readUpdate),
@@ -50,6 +51,7 @@ const UpdatesSchema = z
             )
           }
         : {}),
+      ...(installed ? { installed } : {}),
       ...(lags?.length ? { channelLags: lags } : {})
     }
   })
@@ -91,9 +93,21 @@ function readUpdate(raw: unknown): AgentCliUpdate[] {
 }
 
 const RunResultSchema = z
-  .looseObject({ ok: z.boolean(), output: z.string().catch(''), command: z.string().optional() })
-  .transform(({ ok, output, command }): AgentCliUpdateRunResult =>
-    ok ? { ok: true } : { ok: false, output, ...(command ? { command } : {}) }
+  .looseObject({
+    ok: z.boolean(),
+    output: z.string().catch(''),
+    command: z.string().optional(),
+    latestVersion: z.string().optional().catch(undefined)
+  })
+  .transform(({ ok, output, command, latestVersion }): AgentCliUpdateRunResult =>
+    ok
+      ? { ok: true }
+      : {
+          ok: false,
+          output,
+          ...(command ? { command } : {}),
+          ...(latestVersion ? { latestVersion } : {})
+        }
   )
 
 export const agentCliUpdatesCheck = bindDeferredRpcOperation(

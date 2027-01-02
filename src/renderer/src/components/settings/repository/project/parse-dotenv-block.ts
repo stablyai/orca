@@ -1,6 +1,7 @@
-export const PROJECT_ENV_NAME_RE = /^[A-Z_][A-Z0-9_]{0,127}$/
+// A plain object cannot hold `__proto__`.
+export const PROJECT_ENV_NAME_RE = /^(?!__proto__$)[A-Za-z_][A-Za-z0-9_]{0,127}$/
 
-export type ParsedDotenvBlock = {
+type ParsedDotenvBlock = {
   entries: [string, string][]
   skippedCount: number
 }
@@ -99,13 +100,14 @@ export function parseDotenvBlock(text: string): ParsedDotenvBlock {
     if (!line || line.startsWith('#')) {
       continue
     }
-    const stripped = line.startsWith('export ') ? line.slice('export '.length).trimStart() : line
+    const stripped = line.replace(/^export[ \t]\s*/, '')
     const eqIndex = stripped.indexOf('=')
     if (eqIndex <= 0) {
       skippedCount += 1
       continue
     }
-    const key = stripped.slice(0, eqIndex).trim().toUpperCase()
+    // Programs read a name with its case, as Terraform does with TF_VAR_region.
+    const key = stripped.slice(0, eqIndex).trim()
     if (!PROJECT_ENV_NAME_RE.test(key)) {
       skippedCount += 1
       continue

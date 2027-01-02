@@ -1,19 +1,25 @@
-import { useRef, useCallback, useLayoutEffect, useState } from 'react'
+import type { MobileSessionGroups } from '../../../session/mobile-session-groups'
+import { useRef, useCallback, useLayoutEffect } from 'react'
 import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../../../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { useSessionRouteRequest } from '../../../session/use-session-route-request'
-import type { MobileSessionNativeChatDictationModel } from '../../../session/use-mobile-session-native-chat-dictation'
 import type { MobileDisplayMode } from '../mobile-terminal-model'
 import * as streamSub from './mobile-terminal-stream-subscribe'
-import { TerminalResumeState } from './terminal-stream-resume'
 
 export function useMobileSessionTerminalSubscriptionFoundation(
-  scope: MobileSessionNativeChatDictationModel
+  scope: Pick<
+    MobileSessionGroups,
+    'route' | 'terminalState' | 'panes' | 'streams' | 'selection'
+  > & {
+    // Typed here: the native chat hook calls this one, so its own type would be circular.
+    nativeChat: {
+      nativeChatInputLeaseReadyRef: { current: boolean }
+      clearNativeChatInputLease: (handle?: string) => boolean
+    }
+  }
 ) {
+  const { hostId, worktreeId } = scope.route
+  const { setCoveredStreamRevision, setTerminalKeyboardMetrics } = scope.terminalState
   const {
-    hostId,
-    worktreeId,
-    setCoveredStreamRevision,
-    setTerminalKeyboardMetrics,
     terminalCwdRef,
     terminalRefs,
     terminalUnsubsRef,
@@ -24,13 +30,12 @@ export function useMobileSessionTerminalSubscriptionFoundation(
     terminalDiagnosticsRef,
     viewportResubscribeBudgetRef,
     webReadyHandlesRef,
-    activeHandleRef,
     subscribeSeqRef,
     layoutSeqRef,
-    nativeChatInputLeaseReadyRef,
-    clearNativeChatInputLease
-  } = scope
-  const [terminalResume] = useState(() => new TerminalResumeState())
+    terminalResume
+  } = scope.streams
+  const { activeHandleRef } = scope.selection
+  const { nativeChatInputLeaseReadyRef, clearNativeChatInputLease } = scope.nativeChat
   const terminalModesRef = useRef<Map<string, MobileDisplayMode>>(new Map())
   const openIntentRequest = useSessionRouteRequest(BRIDGE_OPEN_INTENT_ROUTE_PARAM)
   const awaitingInitialRouteOpenRef = useRef<boolean | string>(false)
@@ -94,7 +99,7 @@ export function useMobileSessionTerminalSubscriptionFoundation(
         unsubscribeTerminalRef.current(handle, { preserveExplicitOpen })
       }
       webReadyHandlesRef.current.delete(handle)
-      terminalResume.forget(handle)
+      terminalResume.documentEmptied(handle)
     },
     [terminalResume]
   )
@@ -108,7 +113,7 @@ export function useMobileSessionTerminalSubscriptionFoundation(
     leaseOnlyHandlesRef.current.clear()
     initializedHandlesRef.current.clear()
     terminalModesRef.current.clear()
-    terminalResume.forget()
+    terminalResume.documentEmptied()
     terminalDiagnosticsRef.current.clearTerminalCache()
     viewportResubscribeBudgetRef.current.clear()
     webReadyHandlesRef.current.clear()
@@ -132,7 +137,3 @@ export function useMobileSessionTerminalSubscriptionFoundation(
     clearTerminalCache
   }
 }
-
-export type MobileSessionTerminalSubscriptionFoundationModel =
-  MobileSessionNativeChatDictationModel &
-    ReturnType<typeof useMobileSessionTerminalSubscriptionFoundation>
