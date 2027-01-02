@@ -42,6 +42,7 @@ export class AcpTurnFailures {
   })
   readonly provisional: AcpProvisionalFailureNotices
   onUnknownReset?: (turn: string) => void
+  onFailureText?: (text: string) => void
   onDispose?: () => void
   private retryRun?: { item: string; turn: string | undefined; attempt: number }
   private retryRuns = 0
@@ -235,6 +236,10 @@ export class AcpTurnFailures {
       return []
     }
     this.rows.set(turn, evidence)
+    const failureText = evidence.frame || evidence.text
+    if (failureText) {
+      this.onFailureText?.(failureText)
+    }
     const failure = authenticationRequired
       ? agentSessionFailureFact('notSignedIn', {
           detail: diagnostic,

@@ -14,6 +14,9 @@ const VERIFICATION_REASON =
 const PERMISSION_DENIED_SIGNAL = /\bPERMISSION_DENIED\b|\(403\)|\bError 403\b|\bcode 403\b/
 const HTTP_403_SIGNAL = /\(403\)|\b(?:Error|code|status|HTTP) 403\b|"code"[ \t]*:[ \t]*403\b/i
 const PERMISSION_DENIED_STATUS = /\bPERMISSION_DENIED\b/
+const SUSPENDED_TOS_PHRASE =
+  /\bdisabled\s+in\s+this\s+account\s+for\s+violation\s+of\s+terms\s+of\s+service\b/i
+const TOS_VIOLATION_REASON = /\breason:[ \t]*TOS_VIOLATION\b|"reason"[ \t]*:[ \t]*"TOS_VIOLATION"/
 const PREDICTION_PERMISSION_NAME = 'aiplatform.endpoints.predict'
 const PREDICTION_PERMISSION = /(?<![A-Za-z0-9._-])aiplatform\.endpoints\.predict(?![A-Za-z0-9._-])/
 const EXECUTOR_API_ERROR =
@@ -110,6 +113,13 @@ export function antigravityVerificationPromptWords(
   const combined = dataWords && message ? `${dataWords}\n${message}` : (dataWords ?? message)
   return isAntigravityVerificationErrorText(combined) ? combined : undefined
 }
+
+/** Bounded provider-error predicate for Google's Antigravity Terms of Service suspension notice. */
+export const isAntigravitySuspendedText = (text: string | undefined): boolean =>
+  text !== undefined &&
+  text.length <= MAX_PARSED_LENGTH &&
+  (SUSPENDED_TOS_PHRASE.test(text) ||
+    (TOS_VIOLATION_REASON.test(text) && HTTP_403_SIGNAL.test(text)))
 
 /** Bounded provider-error predicate for Google's exact 403 prediction permission denial. */
 export const isAntigravityPredictionPermissionDeniedText = (text: string | undefined): boolean =>

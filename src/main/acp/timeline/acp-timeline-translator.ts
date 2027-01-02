@@ -14,7 +14,7 @@ import type {
   AcpTurnEnding
 } from '../acp-dialects/acp-dialect'
 import { acpRowNotification } from '../acp-dialects/acp-update-normalization-dialect'
-import type { AcpAgentError } from '../transport/acp-errors'
+import { acpErrorDataWords, type AcpAgentError } from '../transport/acp-errors'
 import { acpTurnEndEvents, AcpPromptTurns, type AcpPromptOpening } from './acp-prompt-turns'
 
 import { acpSteerReadRequest, translateAcpRequest } from '../requests/acp-timeline-requests'
@@ -187,7 +187,15 @@ export class AcpTimelineTranslator {
 
   /** Return the agent's refusal before turn open; afterward the error belongs to `promptFailed`. */
   promptRefused(clientMessageId: string, error: AcpAgentError): string | null {
-    return this.prompts.refuse(clientMessageId) ? acpPromptErrorDetail(this.dialect, error) : null
+    if (!this.prompts.refuse(clientMessageId)) {
+      return null
+    }
+    const detail = acpPromptErrorDetail(this.dialect, error)
+    const failureText = acpErrorDataWords(error.data) || detail
+    if (failureText) {
+      this.failures.onFailureText?.(failureText)
+    }
+    return detail
   }
 
   private finishPrompt(clientMessageId: string, ending: AcpTurnEnding): ProviderTimelineEvent[] {

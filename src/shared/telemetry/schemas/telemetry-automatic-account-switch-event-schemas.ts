@@ -489,5 +489,11 @@ export const automaticAccountSwitchEventSchemas = {
       runtime: z.enum(['host', 'wsl']),
       outcome: z.enum(ANTIGRAVITY_UNREADABLE_USAGE_OUTCOMES)
     })
+  ),
+  antigravity_access_suspended: lazyZodSchema(() =>
+    z.strictObject({
+      saved_accounts: z.enum(['0', '1', '2+', 'unknown']),
+      automatic_switching: z.boolean().optional()
+    })
   )
 } as const

@@ -4,7 +4,8 @@ import { AcpAgentError } from '../transport/acp-errors'
 import { ANTIGRAVITY_ACP_DIALECT } from './antigravity-dialect'
 import {
   ANTIGRAVITY_LOST_MODELS_MESSAGE,
-  antigravityExecutorErrorWords
+  antigravityExecutorErrorWords,
+  isAntigravitySuspendedText
 } from './antigravity-executor-error'
 
 const KEY_DETAILS =
@@ -172,5 +173,69 @@ describe('Antigravity failed-turn row for a Google API error', () => {
     expect(rows).toEqual([])
     expect(textDeltas).toEqual([reply])
     expect(turnEnd).toMatchObject({ type: 'turn.end', outcome: 'success' })
+  })
+})
+
+describe('isAntigravitySuspendedText', () => {
+  it.each([
+    [
+      'RPC status 403 framing',
+      '⚠ PERMISSION_DENIED (code 403): Antigravity has been disabled in this account for violation of Terms of Service.',
+      true
+    ],
+    [
+      'executor error 403 framing',
+      '⚠ agent executor error: generating and executing: Error 403, Message: Antigravity has been disabled in this account for violation of Terms of Service., Status: PERMISSION_DENIED, Details: [map[@type:type.googleapis.com/google.rpc.ErrorInfo domain:cloudcode-pa.googleapis.com reason:TOS_VIOLATION]]',
+      true
+    ],
+    [
+      'code-less sentence',
+      'Antigravity has been disabled in this account for violation of Terms of Service.',
+      true
+    ],
+    [
+      'sentence with mixed case and whitespace',
+      'DISABLED\n  in\tthis account for violation of terms of service.',
+      true
+    ],
+    [
+      'JSON TOS_VIOLATION with 403',
+      'Cloud Code Assist API error (403): {"error":{"code":403,"message":"Forbidden","status":"PERMISSION_DENIED","details":[{"reason":"TOS_VIOLATION"}]}}',
+      true
+    ],
+    [
+      'Go map TOS_VIOLATION with Error 403',
+      '⚠ agent executor error: generating and executing: Error 403, Message: Forbidden, Status: PERMISSION_DENIED, Details: [map[reason:TOS_VIOLATION]]',
+      true
+    ],
+    [
+      'verification required',
+      'Cloud Code Assist API error (403): {"error":{"code":403,"message":"Verify your account.","status":"PERMISSION_DENIED","details":[{"reason":"VALIDATION_REQUIRED"}]}}',
+      false
+    ],
+    [
+      'prediction permission denied',
+      "⚠ PERMISSION_DENIED (code 403): Permission 'aiplatform.endpoints.predict' denied on resource",
+      false
+    ],
+    ['generic 403', '⚠ PERMISSION_DENIED (code 403): Caller does not have permission', false],
+    ['TOS_VIOLATION without 403', 'Details: [map[reason:TOS_VIOLATION]]', false],
+    [
+      'missing plan model',
+      '⚠ failed to construct executor: plan model not specified; you must specify a valid model',
+      false
+    ],
+    [
+      'quota exhausted',
+      '⚠ RESOURCE_EXHAUSTED (code 429): You have exhausted your capacity on this model.',
+      false
+    ],
+    [
+      'oversized input',
+      `${'x'.repeat(16_385)} disabled in this account for violation of Terms of Service`,
+      false
+    ]
+  ])('classifies %s as %s', (_label, text, expected) => {
+    expect(isAntigravitySuspendedText(text)).toBe(expected)
   })
 })
