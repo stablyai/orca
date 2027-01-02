@@ -435,3 +435,24 @@ describe('bot chat fold stability across painted cuts', () => {
     }
   })
 })
+
+describe('latest response', () => {
+  const [ask, reply] = [msg('A', 1, { role: 'user', blocks: txt('Hi') }), plain('a1', 2)]
+  const next = msg('B', 3, { role: 'user', blocks: txt('Next') })
+  const latest = (rows: readonly Msg[], o: object) =>
+    msgSlots(build(rows, { botChat: false, botAnswers: false, ...o }).slots)
+      .filter((s) => s.latestResponse)
+      .map((s) => s.message.id)
+
+  it('marks no earlier reply while a new turn works, then the newest once it settles', () => {
+    const active = { startedAt: 3000, thinking: true }
+    const turnKeys = ['A', 'A', 'B']
+    const live = { turnKeys, liveTurnKey: 'B', turnStatuses: { ...done({ A: 2 }), active } }
+    const settled = { turnKeys, liveTurnKey: 'B', turnStatuses: done({ A: 2, B: 2 }) }
+    eq(latest([ask, reply, next], { ...live, isWorking: true }), [])
+    eq(latest([ask, reply, next], { ...live, lifecycleWorking: true }), [])
+    eq(latest([ask, reply, next], settled), ['a1'])
+    const answered = [ask, reply, next, plain('b1', 4)]
+    eq(latest(answered, { ...settled, turnKeys: [...turnKeys, 'B'] }), ['b1'])
+  })
+})

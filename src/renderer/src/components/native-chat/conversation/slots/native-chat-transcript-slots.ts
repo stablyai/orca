@@ -131,7 +131,7 @@ export type NativeChatMessageSlot = {
   /** In a turn: whether this row holds its response actions, even when tools or thoughts follow:
    *  the last drawn response with words, else the last with images. Absent outside a turn. */
   endsResponse?: boolean
-  /** This response is the newest one in the conversation. */
+  /** The newest settled response, whose actions stay shown. Unset while any turn is working. */
   latestResponse?: boolean
   turnDiff: NativeChatTurnDiff | undefined
   /** Pull requests this row's turn opened, drawn after it. */
@@ -426,7 +426,7 @@ export function buildNativeChatTranscript(
       (slot.endsResponse === true ||
         (slot.endsResponse === undefined && nativeChatAgentRowWords(slot.message, t).length > 0))
   )
-  if (latestResponse?.kind === 'message' && !undrawn.inLaterTurn(latestResponse)) {
+  if (!working && latestResponse?.kind === 'message' && !undrawn.inLaterTurn(latestResponse)) {
     latestResponse.latestResponse = true
   }
   // A settled turn the reader has not opened shows only what it keeps (subagent and task rows) above its answer.
