@@ -1,7 +1,16 @@
 import { translate } from '../../i18n/mobile-i18n'
 import { triggerError } from '../../platform/haptics/haptics'
 import { describeLoadError } from '../../components/feedback/load-error-description'
-import { isWriteUnconfirmed, sendRememberedWrite } from '../../transport/rpc/remembered-write'
+import {
+  isWriteUnconfirmed,
+  readRememberedWrite,
+  rememberedWriteHost,
+  sendRememberedWrite
+} from '../../transport/rpc/remembered-write'
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
+import { draftTextHash } from '../../drafts/durable-draft-rows'
+import { keepSentTaskCreate, loadSentTaskCreate } from '../item-detail/task-draft-rows'
 import type { LinearItemActionsModel } from '../providers/linear/use-mobile-tasks-linear-item-actions'
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { RepoSummary } from '../mobile-tasks-provider-detail-types'
@@ -19,6 +28,33 @@ import { readGitHubListsFresh } from './github-work-item-client-slots'
 import { taskRepoPreferenceWrite } from './mobile-task-list-operations'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
+/** Creates an issue once: sent again with the same words, also after the app was closed, it first asks
+ *  the computer what became of the last one. */
+async function sendTaskCreate(
+  client: RpcClient,
+  hostId: string,
+  { method, repo, words }: { method: string; repo?: string; words: readonly unknown[] },
+  send: (host: RpcClient, clientWriteId: string) => Promise<RpcResponse>
+): Promise<RpcResponse> {
+  const content = draftTextHash(JSON.stringify([method, repo, ...words]))
+  const lostId = await loadSentTaskCreate(hostId, content)
+  const answer =
+    lostId &&
+    (await readRememberedWrite(rememberedWriteHost(client, repo), method, lostId, {
+      failWhenDisconnected: true
+    }))
+  const reply =
+    answer ||
+    (
+      await sendRememberedWrite(client, { method, repo }, async (host, id) => {
+        await keepSentTaskCreate(hostId, { id, content })
+        return send(host, id)
+      })
+    ).reply
+  await keepSentTaskCreate(hostId, null)
+  return reply
+}
+
 export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
   const colors = useMobileColors()
   const {
@@ -30,6 +66,7 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
     createTitle,
     creatingTask,
     hostedRepos,
+    hostId,
     invalidateTaskStreams,
     linearTeams,
     loadTasks,
@@ -74,9 +111,10 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
         }
         const operation = createSource === 'github' ? githubIssueCreate : gitlabIssueCreate
         const selector = `id:${repo.id}`
-        const { reply } = await sendRememberedWrite(
+        const reply = await sendTaskCreate(
           client,
-          { method: operation.operation.method, repo: selector },
+          hostId,
+          { method: operation.operation.method, repo: selector, words: [title, createBody] },
           (host, clientWriteId) =>
             operation.request(host, { repo: selector, title, body: createBody, clientWriteId })
         )
@@ -130,9 +168,13 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
             translate('tasks.listErrors.selectLinearTeam', 'Select a Linear team first.')
           )
         }
-        const { reply } = await sendRememberedWrite(
+        const reply = await sendTaskCreate(
           client,
-          { method: linearIssueCreate.operation.method },
+          hostId,
+          {
+            method: linearIssueCreate.operation.method,
+            words: [team.workspaceId, team.id, title, createBody]
+          },
           (host, clientWriteId) =>
             linearIssueCreate.request(host, {
               teamId: team.id,
@@ -209,6 +251,7 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
     createTitle,
     creatingTask,
     hostedRepos,
+    hostId,
     invalidateTaskStreams,
     linearTeams,
     createSource,

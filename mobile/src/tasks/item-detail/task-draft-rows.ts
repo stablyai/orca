@@ -104,6 +104,30 @@ function keepTaskCreateTarget(key: string | null, field: 'repo' | 'source', valu
   }
 }
 
+const sentTaskCreateKey = (hostId: string) => durableDraftRowKey(hostId, 'taskCreateSent', '', '')
+
+/** The write id of the last issue sent without an answer, when it was `content`; a row of its own, so
+ *  it can't push a long draft over the store's cap. */
+export async function loadSentTaskCreate(hostId: string, content: string): Promise<string | null> {
+  const key = sentTaskCreateKey(hostId)
+  if (!(await loadDurableDraftFields(key, undefined, 'retry'))) {
+    return null
+  }
+  const sent = readDurableDraftFields(key)
+  return sent.id && sent.content === content ? sent.id : null
+}
+
+/** Saved before the issue goes out and dropped with its answer. */
+export async function keepSentTaskCreate(
+  hostId: string,
+  sent: { id: string; content: string } | null
+): Promise<void> {
+  const key = sentTaskCreateKey(hostId)
+  updateDurableDraftField(key, 'id', sent?.id ?? '')
+  updateDurableDraftField(key, 'content', sent?.content ?? '')
+  await persistDurableDraftFields(key)
+}
+
 export function useTaskCreateDraft(hostId: string, open: boolean) {
   const key = open ? durableDraftRowKey(hostId, 'taskCreate', '', '') : null
   const [createTitle] = useDurableDraftField(key, 'title')
