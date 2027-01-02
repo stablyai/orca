@@ -20,6 +20,7 @@ export const SETUP_REFUSAL_SENTENCES = {
   runtimeNotInstalled: namingAgent('runtimeNotInstalled'),
   autoPermissionUnavailable: namingAgent('autoPermissionUnavailable'),
   fullAccessAsRoot: namingAgent('fullAccessAsRoot'),
+  cloudChatBlocked: (_context, _fact, _surface, say) => say('cloudChatBlocked'),
   botToolsNeedStatusHooks: namingAgent('botToolsNeedStatusHooks'),
   botToolsGatewayOutdated: namingAgent('botToolsGatewayOutdated'),
   conversationOpenInTerminal: namingAgent('conversationOpenInTerminal'),

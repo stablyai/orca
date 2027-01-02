@@ -4529,6 +4529,7 @@
       "couldNotStopTheAgent": "無法停止代理程式。",
       "editSavedArguments": "請在設定 > 代理程式 > 引數中編輯。",
       "emptyMessage": "此訊息為空，因此未傳送。",
+      "cloudChatBlocked": "雲端聊天執行時不會要求核准，而你的團隊已關閉此功能。要繼續此聊天，請在電腦上的 Orca 中選擇「本機」。",
       "fullAccessAsRoot": "{{agent}} 以 root 身分執行時不會使用「完整存取權」。請在執行此聊天的電腦上，前往「設定 → 代理程式」為 {{agent}} 選擇其他權限，然後開始新的聊天。",
       "botToolsNeedStatusHooks": "{{agent}} bots 需要代理程式狀態掛鉤：bot 的工具正是透過它們以 bot 身分運作。請在「設定 → 代理程式」中為 {{agent}} 開啟，然後開始新的聊天。",
       "botToolsGatewayOutdated": "{{agent}} 的閘道仍在執行舊版 Orca 外掛，因此此 bot 的工具無法以 bot 身分運作。請執行 `hermes gateway stop`，然後開始新的聊天。",

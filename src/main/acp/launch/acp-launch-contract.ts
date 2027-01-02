@@ -318,6 +318,8 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   /** For an agent whose saved accounts swap one login inside one home, so the home can't tell
    *  which account a child launched on. */
   launchAccount?: AcpLaunchAccount
+  /** The refusal a team that blocks full access gets, for an agent that never asks before it acts. */
+  blockedWithFullAccess?: 'cloudChatBlocked'
   /** Writes sessions it cannot delete into the user's own history, so it runs no naming tasks. */
   keepsEverySession?: true
   /** Lets an agent that keeps every session run naming tasks anyway, each on a home of its own in

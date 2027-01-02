@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { useHostStructuredAgent } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import {
@@ -17,6 +18,7 @@ import {
   isCloudChatAgent,
   launchSettingsAgent
 } from '#shared/agent-launch/cloud/cloud-chat-agent'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
 import type { NativeChatHarnessSwitchControl } from '../structured/use-native-chat-harness-switch'
 
 const LOCAL_TARGET = { kind: 'local' } as const
@@ -34,10 +36,12 @@ export function NativeChatRunLocationPicker({
   const localAgent = launchSettingsAgent(selectedAgent)
   const cloudAgent = cloudChatAgentFor(localAgent)
   const offered = useHostStructuredAgent(harnessSwitch.target ?? LOCAL_TARGET, cloudAgent ?? '')
+  // A cloud chat never asks before it acts, so a team that blocks that has Local only.
+  const blocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.agentFullAccess)
   if (
     !cloudAgent ||
     harnessSwitch.unavailable ||
-    (!inCloud && (!offered || harnessSwitch.localOnly))
+    (!inCloud && (!offered || blocked || harnessSwitch.localOnly))
   ) {
     return null
   }

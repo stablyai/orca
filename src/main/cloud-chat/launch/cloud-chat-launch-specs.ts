@@ -36,6 +36,7 @@ function cloudChatLaunchSpec(vendor: {
       reason: `${vendor.name} picks the model of a cloud chat`
     },
     botToolsOff: `${vendor.name} cloud chats can't reach the tools on this computer`,
+    blockedWithFullAccess: 'cloudChatBlocked',
     transcriptImport: null,
     // Cloud conversations stay out of the history and resume commands on this computer.
     sessionHistory: {
