@@ -16,6 +16,14 @@ import {
   buildBotBoundProjectInstructions
 } from '../workspaces/bot-project-session-context'
 import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
+import {
+  botSharedLessonsCatalogRevision,
+  formatBotSharedLessonsCatalog
+} from '#shared/bots/lessons/bot-shared-lesson-catalog'
+import {
+  type BotTurnSharedLessons,
+  NO_BOT_TURN_SHARED_LESSONS
+} from '../lessons/bot-turn-shared-lessons'
 import { isStructuredWorkerSession } from '../../runtime/orchestration/addressing/orchestration-party'
 import type { SessionPartyReader } from '../../runtime/orchestration/addressing/session-party-reader'
 
@@ -78,12 +86,16 @@ export function isWorkerSession(
 /** A session's instructions by role: a worker in a bot's home gets only its linked skills and Bound
  *  Project; a bot chat gets the preamble too, bound to its turn context and live iMessage pairing. */
 export function createBotSessionInstructionsResolver(
-  context: Pick<BotTurnContext, 'launched' | 'workerLaunched' | 'linkedSkillsLaunched'>,
+  context: Pick<
+    BotTurnContext,
+    'launched' | 'workerLaunched' | 'linkedSkillsLaunched' | 'sharedLessonsLaunched'
+  >,
   deps: {
     store: () => BotProjectRuntimeEnvStore
     imessageBotId?: () => string | null
     cloudHasTeams?: () => boolean
     orchestrationDb?: () => SessionPartyReader | null
+    sharedLessons?: BotTurnSharedLessons
   }
 ) {
   return async (
@@ -122,7 +134,9 @@ export function createBotSessionInstructionsResolver(
         cloudHasTeams: deps.cloudHasTeams?.()
       },
       launchDirectory,
-      linkedSkills
+      linkedSkills,
+      localBotHomeFilesystem,
+      deps.sharedLessons
     )
     return appendBotBoundProjectInstructions(instructions, bot, deps.store())
   }
@@ -149,7 +163,7 @@ export function botTurnChatApps(
 
 /** A bot session's preamble, read from the folder it runs in, recorded as what its agent has. */
 export async function botSessionInstructions(
-  context: Pick<BotTurnContext, 'launched' | 'linkedSkillsLaunched'>,
+  context: Pick<BotTurnContext, 'launched' | 'linkedSkillsLaunched' | 'sharedLessonsLaunched'>,
   bots: readonly (BotRulesOwner &
     Pick<Bot, 'id' | 'agent' | 'folderWorkspaceId'> &
     Partial<Pick<Bot, 'skillProjects'>>)[],
@@ -157,9 +171,12 @@ export async function botSessionInstructions(
   launchDirectory: string,
   /** How to use its linked projects' skills; a resumed agent gets it on its next turn. */
   linkedSkills: string | null = null,
-  fs: Pick<BotHomeFilesystem, 'readText'> = localBotHomeFilesystem
+  fs: Pick<BotHomeFilesystem, 'readText'> = localBotHomeFilesystem,
+  sharedLessons: BotTurnSharedLessons = NO_BOT_TURN_SHARED_LESSONS
 ): Promise<string | null> {
   let neverLinked = false
+  let resolvedBotId: string | null = null
+  let resolvedCliCommand = 'orca'
   const preamble = await botSessionPreamble(
     bots,
     {
@@ -175,6 +192,8 @@ export async function botSessionInstructions(
     (bot, files, agent, block, cliCommand) => {
       // Unlinking leaves an empty list, so a bot without one never had linked skills to replace.
       neverLinked = bot.skillProjects === undefined
+      resolvedBotId = bot.id
+      resolvedCliCommand = cliCommand
       context.launched(
         record.sessionId,
         bot.id,
@@ -203,5 +222,15 @@ export async function botSessionInstructions(
     linkedSkills,
     linkedSkillsDelivered(record, neverLinked, linkedSkills)
   )
-  return linkedSkills ? `${preamble}\n\n${linkedSkills}` : preamble
+  const approvedLessons = resolvedBotId
+    ? await sharedLessons.listApprovedForBot(resolvedBotId).catch(() => [])
+    : []
+  const lessonsCatalog = formatBotSharedLessonsCatalog(approvedLessons, resolvedCliCommand)
+  const lessonsRevision = botSharedLessonsCatalogRevision(approvedLessons, resolvedCliCommand)
+  context.sharedLessonsLaunched?.(
+    record.sessionId,
+    lessonsRevision,
+    startsFresh(record) || lessonsRevision === null
+  )
+  return [preamble, linkedSkills, lessonsCatalog].filter(Boolean).join('\n\n')
 }

@@ -69,6 +69,14 @@ export function buildBotsPageSettingsSections({
           ...botWorkChoiceCopy(key, translate),
           keywords: botsSearchKeywords()
         })),
+        {
+          title: translate('settings.bots.sharedLessons.title', 'Shared lessons'),
+          description: translate(
+            'settings.bots.sharedLessons.description',
+            'Review generalized lessons bots propose before sharing them. Approved lessons stay in one place and bots read them only on demand for matching work.'
+          ),
+          keywords: botsSearchKeywords()
+        },
         getWorkspaceCleanupSettingsSearchParts().botWorkspaces
       ],
       group: 'setup'

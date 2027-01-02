@@ -1,0 +1,167 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { BotSharedLesson } from '#shared/bots/lessons/bot-shared-lesson'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { errorMessage } from '#shared/errors/error-message'
+import { callBotRpc, ownBotHost } from '@/lib/bot-hosts'
+import { onBotsChanged } from '@/lib/bots-changed-window-event'
+import {
+  createLatestRequestGuard,
+  upsertSharedLesson,
+  type BotSharedLessonDraft
+} from './bot-shared-lessons-state'
+
+type BotSharedLessonsController = {
+  lessons: readonly BotSharedLesson[]
+  loading: boolean
+  error: string | null
+  busyId: string | null
+  reload: () => void
+  approve: (lessonId: string, draft: BotSharedLessonDraft) => Promise<boolean>
+  decline: (lessonId: string) => Promise<boolean>
+  update: (lessonId: string, draft: BotSharedLessonDraft) => Promise<boolean>
+  withdraw: (lessonId: string) => Promise<boolean>
+}
+
+async function executeSharedLessonMutation(
+  action: () => Promise<{ lesson: BotSharedLesson }>
+): Promise<{ ok: true; lesson: BotSharedLesson } | { ok: false; error: string }> {
+  try {
+    const { lesson } = await action()
+    return { ok: true, lesson }
+  } catch (failure) {
+    return { ok: false, error: errorMessage(failure) }
+  }
+}
+
+export function useBotSharedLessons(enabled: boolean): BotSharedLessonsController {
+  const [lessons, setLessons] = useState<BotSharedLesson[]>([])
+  const [loading, setLoading] = useState(enabled)
+  const [error, setError] = useState<string | null>(null)
+  const [busyId, setBusyId] = useState<string | null>(null)
+  const guardRef = useRef(createLatestRequestGuard())
+  const mountedRef = useRef(true)
+
+  const load = useCallback((showLoading: boolean) => {
+    const token = guardRef.current.next()
+    if (showLoading) {
+      setLoading(true)
+    }
+    void callBotRpc(ownBotHost(), 'bots.lessons.list', {})
+      .then((result) => {
+        if (!guardRef.current.isCurrent(token)) {
+          return
+        }
+        setLessons(result.lessons)
+        setError(null)
+        setLoading(false)
+      })
+      .catch((failure: unknown) => {
+        if (!guardRef.current.isCurrent(token)) {
+          return
+        }
+        setError(errorMessage(failure))
+        setLoading(false)
+      })
+  }, [])
+
+  useEffect(() => {
+    mountedRef.current = true
+    const guard = createLatestRequestGuard()
+    guardRef.current = guard
+    if (!enabled) {
+      return () => {
+        mountedRef.current = false
+        guard.dispose()
+      }
+    }
+    load(false)
+    const unsubscribe = onBotsChanged(() => load(false), LOCAL_EXECUTION_HOST_ID, {
+      kinds: ['lessons', 'bot']
+    })
+    return () => {
+      mountedRef.current = false
+      unsubscribe()
+      guard.dispose()
+    }
+  }, [enabled, load])
+
+  const runMutation = useCallback(
+    async (
+      lessonId: string,
+      action: () => Promise<{ lesson: BotSharedLesson }>
+    ): Promise<boolean> => {
+      setBusyId(lessonId)
+      const outcome = await executeSharedLessonMutation(action)
+      if (!mountedRef.current) {
+        return false
+      }
+      setBusyId((current) => (current === lessonId ? null : current))
+      if (!outcome.ok) {
+        setError(outcome.error)
+        return false
+      }
+      setLessons((current) => upsertSharedLesson(current, outcome.lesson))
+      setError(null)
+      return true
+    },
+    []
+  )
+
+  const approve = useCallback(
+    (lessonId: string, draft: BotSharedLessonDraft) =>
+      runMutation(lessonId, () =>
+        callBotRpc(ownBotHost(), 'bots.lessons.approve', {
+          lessonId,
+          title: draft.title.trim(),
+          whenToUse: draft.whenToUse.trim(),
+          body: draft.body.trim(),
+          targetBotIds: draft.targetBotIds
+        })
+      ),
+    [runMutation]
+  )
+
+  const decline = useCallback(
+    (lessonId: string) =>
+      runMutation(lessonId, () => callBotRpc(ownBotHost(), 'bots.lessons.decline', { lessonId })),
+    [runMutation]
+  )
+
+  const update = useCallback(
+    (lessonId: string, draft: BotSharedLessonDraft) =>
+      runMutation(lessonId, () =>
+        callBotRpc(ownBotHost(), 'bots.lessons.update', {
+          lessonId,
+          title: draft.title.trim(),
+          whenToUse: draft.whenToUse.trim(),
+          body: draft.body.trim(),
+          targetBotIds: draft.targetBotIds
+        })
+      ),
+    [runMutation]
+  )
+
+  const withdraw = useCallback(
+    (lessonId: string) =>
+      runMutation(lessonId, () => callBotRpc(ownBotHost(), 'bots.lessons.withdraw', { lessonId })),
+    [runMutation]
+  )
+
+  const reload = useCallback(() => {
+    if (enabled) {
+      load(true)
+    }
+  }, [enabled, load])
+
+  return {
+    lessons,
+    loading,
+    error,
+    busyId,
+    reload,
+    approve,
+    decline,
+    update,
+    withdraw
+  }
+}

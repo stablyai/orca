@@ -3,6 +3,7 @@ import { BotFailureError } from '../../../../shared/bots/core/bot-failure-copy'
 import { HostCopyError } from '../../../../shared/host-copy/host-copy-error'
 import { BranchSwitchCollisionError } from '../../../git/worktrees/checkout/branch-switch-target'
 import { BotItemError } from '../../../bots/items/bot-item-error'
+import { BotSharedLessonError } from '../../../bots/lessons/bot-shared-lesson-error'
 import { BotSessionRefusedError } from '../../../bots/chats/bot-session-refused-error'
 import { AgentConversationRefusal } from '../../agent-conversations/agent-conversation-refusal'
 import { McpServersError } from '../../../mcp-servers/mcp-servers-error'
@@ -208,6 +209,9 @@ export function mapRuntimeError(id: string, meta: RpcEnvelopeMeta, error: unknow
   }
   if (error instanceof BotItemError) {
     return errorResponse(id, meta, error.code, message, error.data)
+  }
+  if (error instanceof BotSharedLessonError) {
+    return errorResponse(id, meta, error.code, message)
   }
   if (error instanceof AgentConversationRefusal) {
     // Each is refused before anything is sent, so a retry would not change the outcome.

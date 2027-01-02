@@ -18,6 +18,12 @@ import {
   NO_BOT_TURN_LINKED_SKILLS,
   relinkedSkills
 } from '../skills/bot-turn-linked-skills'
+import {
+  type BotTurnSharedLessons,
+  launchedSharedLessons,
+  NO_BOT_TURN_SHARED_LESSONS,
+  sharedLessonsTurnUpdate
+} from '../lessons/bot-turn-shared-lessons'
 import { withBotWorkerSkills } from '../skills/bot-worker-turn-skills'
 import type { BotTurnContext, BotFirstRun, Held } from './bot-turn-context-types'
 import type { StructuredAgentSessionTurnContextPlan as TurnPlan } from '../../native-chat/agent-session-wire/structured-agent-session-turn-context'
@@ -81,6 +87,7 @@ export function createBotTurnContext(
   /** Current connected chat apps, so connection changes refresh an already-running chat on its next turn. */
   currentBotChatApps?: (botId: string, agent: BotAgent) => readonly ChatAppSource[] | null
 ): BotTurnContext {
+  let sharedLessons: BotTurnSharedLessons = NO_BOT_TURN_SHARED_LESSONS
   const readTopics = (folder: string): Promise<BotMemoryTopics> => readBotMemoryTopics(fs, folder)
   // Per session, in memory: after a host restart, `launched` says what the relaunched agent read.
   const given = new Map<string, Given>()
@@ -169,17 +176,19 @@ export function createBotTurnContext(
     const recorded = given.get(sessionId) ?? stored
     const receiptVersion = record.version(stored.botId)
     const noteId = personTurn ? id : undefined
-    const [entry, files, topics, work, recent, unanswered] = await Promise.all([
+    const [entry, files, topics, work, recent, unanswered, approvedLessons] = await Promise.all([
       relinked(sessionId, stored),
       readBotTurnHomeFiles(fs, stored.folder),
       readTopics(stored.folder),
       personTurn ? workNote(sessionId, message).catch(() => null) : null,
       personTurn ? recentChats(stored.botId, sessionId).catch(() => null) : null,
-      turnNote(sessionId, stored.botId, message, noteId, recorded).catch(() => null)
+      turnNote(sessionId, stored.botId, message, noteId, recorded).catch(() => null),
+      sharedLessons.listApprovedForBot(stored.botId).catch(() => null)
     ])
     const home = botTurnHomeUpdate(entry, files, topics, receiptVersion, personTurn)
     update(sessionId, home.atStart)
     const skillsNow = skillsUpdate(entry)
+    const lessonsNow = sharedLessonsTurnUpdate(entry, approvedLessons, entry.orcaRules.cliCommand)
     const rules = carriesBotFirstRunRules(message)
       ? await botTurnFirstRunRules(fs, firstRun, sessionId, entry, files.soul ?? null)
       : null
@@ -194,7 +203,15 @@ export function createBotTurnContext(
         current.lists === entry.lists
       )
     }
-    const text = [rules, ...home.updates, skillsNow?.text, lists?.text, work, unanswered?.text]
+    const text = [
+      rules,
+      ...home.updates,
+      skillsNow?.text,
+      lessonsNow?.text,
+      lists?.text,
+      work,
+      unanswered?.text
+    ]
     const said = text.filter(Boolean)
     if (said.length === 0 && !unanswered && !(entry.recovery && home.contextKeys)) {
       return withOrcaRules(sessionId, entry, held, null, id)
@@ -219,7 +236,7 @@ export function createBotTurnContext(
       },
       given: withNoteGiven(unanswered, () => {
         // Even when stale: the receipt is written either way, and must be taken back with the send.
-        carry(sessionId, id, carriedBotTurn(home, skillsNow, rules, unanswered))
+        carry(sessionId, id, carriedBotTurn(home, skillsNow, rules, unanswered, lessonsNow))
         noteBotPromptUpdates(entry, home.carried)
         if (!isCurrent()) {
           return
@@ -229,6 +246,7 @@ export function createBotTurnContext(
           ...(rules ? { firstRunRulesGiven: true } : {}),
           ...(lists ? { lists: lists.next } : {}),
           ...(skillsNow ? { skills: skillsNow.skills } : {}),
+          ...(lessonsNow ? { sharedLessons: lessonsNow.sharedLessons } : {}),
           ...keys.noteKeys
         })
       })
@@ -278,6 +296,11 @@ export function createBotTurnContext(
     },
     linkedSkillsLaunched: (sessionId, section, delivered) =>
       update(sessionId, launchedLinkedSkills(section, delivered)),
+    sharedLessonsLaunched: (sessionId, revision, delivered) =>
+      update(sessionId, launchedSharedLessons(revision, delivered)),
+    setSharedLessons: (next) => {
+      sharedLessons = next
+    },
     // A worker's report or an attachment starts turns too; outside changes to the bot's files and the
     // skills replacement must not wait for a person's words.
     launchedInstructions: (sessionId) => {

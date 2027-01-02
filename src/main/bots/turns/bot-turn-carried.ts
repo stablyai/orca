@@ -12,6 +12,7 @@ export type BotTurnCarried = {
   /** The memory/ files it told of, by name. */
   topics?: readonly string[]
   skills?: boolean
+  sharedLessons?: boolean
   firstRunRules?: boolean
   orcaRules?: boolean
   /** Forgets that its notes were said; the idle items key to record instead, if it had one. */
@@ -27,11 +28,13 @@ export function carriedBotTurn(
   home: { carried: Pick<BotTurnCarried, 'soul' | 'memory' | 'topics'> },
   skills: object | null,
   firstRunRules: string | null,
-  note: BotTurnNote | null
+  note: BotTurnNote | null,
+  sharedLessons: object | null = null
 ): Omit<BotTurnCarried, 'id'> {
   return {
     ...home.carried,
     skills: skills !== null,
+    sharedLessons: sharedLessons !== null,
     firstRunRules: firstRunRules !== null,
     unsayNote: note?.unsay
   }
@@ -58,7 +61,7 @@ export function unrunBotTurn(
     return null
   }
   // Whole replacements: a later one stands on its own. A memory change builds on those before it.
-  const newest = (part: 'soul' | 'skills' | 'orcaRules'): boolean =>
+  const newest = (part: 'soul' | 'skills' | 'sharedLessons' | 'orcaRules'): boolean =>
     entry.carried.findLast((turn) => turn[part])?.id === id
   const soul = newest('soul')
   const orcaRules = newest('orcaRules')
@@ -89,6 +92,7 @@ export function unrunBotTurn(
           }
         : {}),
       ...(newest('skills') ? { skills: null } : {}),
+      ...(newest('sharedLessons') ? { sharedLessons: null } : {}),
       ...(sent?.firstRunRules
         ? { firstRunRulesGiven: carried.some((turn) => turn.firstRunRules) }
         : {}),

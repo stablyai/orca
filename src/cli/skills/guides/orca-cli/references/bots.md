@@ -23,6 +23,13 @@ Open a guide with `ORCA skills get orca-cli --reference <name>` only when the co
 | Setup & import | `google-setup`, `composio`, `bot-import` | Setting up Google from scratch, Composio apps/events, or importing a bot from another app |
 | Workers | `ORCA skills get orchestration` | Multi-worker specs, task DAGs, `--on <server>`, and worker recovery |
 
+## Shared lessons across bots (`ORCA bot lessons`)
+
+When you learn a reusable lesson that can help other bots (leaving project-specific details out):
+
+- Propose it for owner approval with `ORCA bot lessons propose --title '<title>' --when '<whenToUse>' --body-file <file> [--for-bot <name>...] [--task '<summary>'] [--item <n>]`. Nothing reaches any other bot until your owner approves it.
+- Approved lessons assigned to you appear as a compact index (`id`, `title`, and `when` note) in your context. Read a lesson's full body only on demand when doing related work: `ORCA bot lessons get <lessonId>` (or `ORCA bot lessons list` to list all lessons assigned to you).
+
 ## Leaving a thread (`--leave-thread`)
 
 When the person asking you in a chat app's group thread directly wants you to leave it (stop following, stop listening, go quiet here, in any words or language):

@@ -19,6 +19,7 @@ import { BOT_LOOK_AROUND_METHODS } from './bots/work/look-around'
 import { BOT_TIDY_UP_METHODS } from './bots/soul-memory/tidy-up'
 import { BOT_WORK_METHODS } from './bots/work/bots-work'
 import { BOT_ITEMS_METHODS } from './bots/items/bots-items'
+import { BOT_LESSONS_METHODS } from './bots/lessons/bots-lessons'
 import { BOT_CONNECTOR_OFFER_METHOD } from './bots/requests/connector-offer'
 import { GOOGLE_SETUP_METHODS } from './bots/google-setup/google-setup'
 import { GOOGLE_SETUP_SAVED_KEY_METHODS } from './bots/google-setup/saved-key'
@@ -68,6 +69,7 @@ export const BOT_RPC_METHODS = [
   ...BOT_TIDY_UP_METHODS,
   ...BOT_WORK_METHODS,
   ...BOT_ITEMS_METHODS,
+  ...BOT_LESSONS_METHODS,
   BOT_CONNECTOR_OFFER_METHOD,
   ...GOOGLE_SETUP_METHODS,
   ...GOOGLE_SETUP_SAVED_KEY_METHODS,
