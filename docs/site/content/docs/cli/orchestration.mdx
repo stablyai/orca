@@ -224,6 +224,27 @@ orca orchestration reset --all
 
 `reset` affects runtime-global orchestration state. Do not run it while another coordinator is active unless that is the intended cleanup.
 
+### When a review rejects finished work
+
+A worker that finished is `succeeded` even if a review later rejects its result, and `--retry-of` refuses that attempt. Send the worker a follow-up instead:
+
+```bash
+orca orchestration send --to dispatch:<dispatchId> --subject "Reject negative prices" --body "<what to change and why>"
+```
+
+This starts a new Task linked to the first attempt, with your message as its spec. If a follow-up is already running, it gets your message as mail instead; the receipt says which. The original Task stays `completed`. A legacy paired server can refuse with `dispatch_inactive`; see [When a worker ends](#when-a-worker-ends).
+
+To keep the rework on the same Task, set it back to `ready` and start it without `--retry-of`:
+
+```bash
+orca orchestration task-update --id <taskId> --status ready
+orca orchestration worker-start --task <taskId> --agent codex
+```
+
+The new attempt isn't linked to the first one, and starting it clears the Task's `result`. Its brief has only the original spec, so send the reason to the new Dispatch.
+
+Either way, dependents may already be `ready`. Don't start them until the rework is accepted.
+
 ## When a worker ends
 
 - **Settled** means the Dispatch attempt (and, on `worker_done`, its Task) has an outcome: `worker_done` completes (`succeeded`) or fails (`failed`) both. If a terminal worker exits without reporting, Orca fails the Dispatch (returning the Task to `ready`, or failing it if the circuit breaker trips) and mails the coordinator. An `exited` `stopReason` confirms process exit. A `lost` `stopReason` can follow a pane close, restart recovery that could not confirm exit or continuation, or another lost-connection path — inspect `worker-show` before sending mail or retrying, because the original agent may still be running.
