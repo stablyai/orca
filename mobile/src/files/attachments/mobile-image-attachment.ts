@@ -1,4 +1,5 @@
-import { agentImagePasteWrites } from '../../../../src/shared/native-chat/input/composer/agent-image-paste'
+import { agentImagePasteWrites } from '#shared/native-chat/input/composer/agent-image-paste'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   buildMobileTerminalImagePastePayload,
   saveMobileClipboardImageAsTempFile
@@ -7,6 +8,8 @@ import type {
   MobileImageSource,
   PickedMobileImage
 } from '../../platform/media-picking/media-picker-contract'
+import { pressLandedAt } from '../../platform/repeat-tap'
+import { terminalQuestionSeen } from '../../terminal/input-delivery/terminal-question'
 import { nativeChatTerminalWrite } from '../../terminal/session/mobile-session-terminal-operations'
 import type { MobileClipboardImageRpcSender } from './mobile-clipboard-image-operations'
 
@@ -15,7 +18,7 @@ type PickedMobileImages =
   | AsyncIterable<PickedMobileImage>
   | Promise<Iterable<PickedMobileImage> | AsyncIterable<PickedMobileImage>>
 
-export type AttachMobileImageDeps = {
+type AttachMobileImageDeps = {
   readonly agent?: string | null
   readonly client: MobileClipboardImageRpcSender
   readonly terminal: string
@@ -35,7 +38,7 @@ export class PartialMobileImageAttachmentError extends Error {
   override readonly cause: unknown
 
   constructor(attachedCount: number, cause: unknown) {
-    super(cause instanceof Error ? cause.message : String(cause))
+    super(errorMessage(cause))
     this.name = 'PartialMobileImageAttachmentError'
     this.attachedCount = attachedCount
     this.cause = cause
@@ -57,6 +60,7 @@ export async function attachMobileImageToTerminal(
     isCurrent = () => true
   }: AttachMobileImageDeps
 ): Promise<boolean> {
+  const pressedAt = pressLandedAt()
   const picked = await pickImages(source)
   if (!isCurrent()) {
     return false
@@ -109,6 +113,9 @@ export async function attachMobileImageToTerminal(
   }
   if (!isCurrent()) {
     return false
+  }
+  if (!terminalQuestionSeen(terminal, { pressedAt })) {
+    throw new Error('Terminal input was not accepted')
   }
   // Always bracket injected image paths atomically and separate following typing with a space.
   const normalizedAgent = agent?.trim()

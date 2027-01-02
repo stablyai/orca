@@ -1,6 +1,6 @@
-import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
-import { ownRetainedString } from '../../../shared/text/own-retained-string'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { ownRetainedString } from '#shared/text/own-retained-string'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import {
   formatAgentGenerationFailureOutputForDisplay,
   type AgentGenerationFailureOutput

@@ -13,8 +13,9 @@ import {
 import {
   hasEditorFrameFlush,
   hasPendingEditorBufferChange
-} from '../editor/save/flush/editor-pending-flush'
+} from '@/store/slices/editor/buffers/editor-pending-flush'
 import { EditorRevealFlash } from './editor-reveal/EditorRevealFlash'
+import { noteTypedField } from './last-typed-field'
 import { PaneCard } from './panel/PaneCard'
 import { useUnparkedEditorSlotPresence } from '../terminal/workbench/unparked-editor-slot-presence'
 
@@ -212,7 +213,9 @@ export function TabGroupEditorSlot({
   return (
     <div
       ref={attachSlotNode}
+      tabIndex={-1}
       {...{ [EDITOR_PARK_SCOPE_ATTR]: activeViewStateId }}
+      onFocus={(event) => noteTypedField(event.currentTarget, event.target)}
       className={isVisible ? 'absolute inset-0 flex min-h-0 min-w-0' : 'hidden'}
     >
       <PaneCard surfaceClassName="bg-editor-surface">

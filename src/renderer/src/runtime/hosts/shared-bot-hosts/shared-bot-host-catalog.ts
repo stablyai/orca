@@ -5,24 +5,31 @@ import type {
   SharedBotHostsState,
   SharedBotHostView,
   SharedBotRequestView
-} from '../../../../../shared/bots/shared-bot-hosts'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/bots/shared-with-me/shared-bot-hosts'
+import type { BotOwnerLeft } from '#shared/bots/sharing/bot-share-role'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { setProjectsHiddenHosts } from '../../../../../shared/project/catalog/hidden-projects'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { parseSharedFolderWorkspaceId } from '../../../../../shared/workspace/identity/shared-folder-workspace-id'
+} from '#shared/execution-host/execution-host'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { parseSharedFolderWorkspaceId } from '#shared/workspace/identity/shared-folder-workspace-id'
 import { readBotHostListed, readHostBots } from '@/lib/bot-catalog-snapshot'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { createListenerSet } from '#shared/collections/listener-set'
+import {
+  applySharedHostMembership,
+  indexSharedBotHosts,
+  withSharedBotSidebarOrder
+} from './shared-bot-host-index'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
-const NO_HOSTS: readonly SharedBotHostView[] = []
+const NO_HOSTS = indexSharedBotHosts([])
 const NO_REQUESTS: readonly SharedBotRequestView[] = []
-let views: readonly SharedBotHostView[] = NO_HOSTS
+let catalog = NO_HOSTS
 let requests: readonly SharedBotRequestView[] = NO_REQUESTS
 // Whether this account's Orca Cloud takes shares; null until it answers either way.
 let sharing: boolean | null = null
@@ -30,7 +37,7 @@ let sharing: boolean | null = null
 let hydrated = false
 // Main's first answer, which catalogs listing every host wait for (none outside a desktop window).
 let firstAnswer: Promise<void> = Promise.resolve()
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 // Settles once main has said which agents are shared (a failed read never does), for readers that
 // must not take "not listed yet" for "not shared".
 let markListed = (): void => {}
@@ -45,11 +52,11 @@ let orderSaveSeq = 0
 export type SharedBotHostsChanged = (endedEnvironmentIds: readonly string[]) => void
 
 function setState(next: SharedBotHostsState): void {
-  const before = new Set(views.map((view) => view.environmentId))
+  const before = catalog
   // Fail closed: only a host explicitly offering team sharing exposes shared hosts or requests.
-  views = next.sharing === true ? next.hosts : NO_HOSTS
+  catalog = next.sharing === true ? indexSharedBotHosts(next.hosts) : NO_HOSTS
   for (const [environmentId, pending] of pendingOrderSaves) {
-    const published = views.find((view) => view.environmentId === environmentId)
+    const published = catalog.byEnvironment.get(environmentId)
     if (published) {
       pending.confirmed = published.sidebarOrder
     } else {
@@ -60,19 +67,8 @@ function setState(next: SharedBotHostsState): void {
   sharing = next.sharing
   hydrated = true
   markListed()
-  applyHosts(before)
-  for (const listener of listeners) {
-    listener()
-  }
-}
-
-function applyHosts(before: ReadonlySet<string>): void {
-  const after = new Set(views.map((view) => view.environmentId))
-  if (after.size === before.size && [...after].every((id) => before.has(id))) {
-    return
-  }
-  setProjectsHiddenHosts(new Set([...after].map(toRuntimeExecutionHostId)))
-  hostsChanged([...before].filter((id) => !after.has(id)))
+  applySharedHostMembership(before, catalog, hostsChanged)
+  listeners.notify()
 }
 
 /**
@@ -83,23 +79,50 @@ export function installSharedBotHostCatalog(
   onHostsChanged: SharedBotHostsChanged = () => {}
 ): () => void {
   hostsChanged = onHostsChanged
-  const stop = window.api.sharedBotHosts.onChanged(setState)
-  firstAnswer = window.api.sharedBotHosts.list().then(setState, () => {})
+  let revision = 0
+  let latest: Promise<void>
+  const refresh = (): Promise<void> => {
+    const request = ++revision
+    const answer: Promise<void> = window.api.sharedBotHosts
+      .list()
+      .then(
+        (state) => {
+          if (request === revision) {
+            setState(state)
+          }
+        },
+        () => {}
+      )
+      .then(() => (answer === latest ? undefined : latest))
+    latest = answer
+    return answer
+  }
+  const stop = window.api.sharedBotHosts.onChanged((state) => {
+    revision++
+    setState(state)
+  })
+  const off = window.api.ssh?.onBackendConnectionChanged?.((connected) => {
+    revision++
+    if (connected) {
+      void refresh()
+    }
+  })
+  firstAnswer = refresh()
   return () => {
+    revision++
+    off?.()
     stop()
     firstAnswer = Promise.resolve()
-    const before = new Set(views.map((view) => view.environmentId))
-    views = NO_HOSTS
+    const before = catalog
+    catalog = NO_HOSTS
     requests = NO_REQUESTS
     pendingOrderSaves.clear()
     sharing = null
     hydrated = false
     listed = new Promise<void>((resolve) => (markListed = resolve))
-    applyHosts(before)
+    applySharedHostMembership(before, catalog, hostsChanged)
     hostsChanged = () => {}
-    for (const listener of listeners) {
-      listener()
-    }
+    listeners.notify()
   }
 }
 
@@ -114,7 +137,7 @@ export function sharedBotHostsAnswered(): Promise<void> {
 }
 
 export function readSharedBotHosts(): readonly SharedBotHostView[] {
-  return views
+  return catalog.views
 }
 
 /** The shared hosts' environment ids once main has said which are; null before then (or after a
@@ -123,18 +146,15 @@ export function listedSharedBotHostEnvironmentIds(): readonly string[] | null {
   if (isPairedWebClientWindow()) {
     return []
   }
-  return hydrated ? views.map((view) => view.environmentId) : null
+  return hydrated ? catalog.views.map((view) => view.environmentId) : null
 }
 
-export function subscribeSharedBotHosts(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
+export const subscribeSharedBotHosts = listeners.subscribe
 
 /** Whether a target is a shared agent's host, which main reaches over its share link. */
 export function sharedBotHostFor(target: RuntimeClientTarget): SharedBotHostView | null {
   return target.kind === 'environment'
-    ? (views.find((view) => view.environmentId === target.environmentId) ?? null)
+    ? (catalog.byEnvironment.get(target.environmentId) ?? null)
     : null
 }
 
@@ -145,7 +165,7 @@ export async function isSharedBotHostOnceListed(environmentId: string): Promise<
     return false
   }
   await listed
-  return sharedBotHostFor({ kind: 'environment', environmentId }) !== null
+  return catalog.byEnvironment.has(environmentId)
 }
 
 /** Whether `environmentId` may be a shared agent's host: one listed, or any before main has said which
@@ -154,7 +174,7 @@ export function maybeSharedBotHost(environmentId: string): boolean {
   if (isPairedWebClientWindow()) {
     return false
   }
-  return !hydrated || sharedBotHostFor({ kind: 'environment', environmentId }) !== null
+  return !hydrated || catalog.byEnvironment.has(environmentId)
 }
 
 /** The shared agent's host a bot's host id names, or null for this computer's or a paired server's. */
@@ -165,15 +185,17 @@ export function sharedBotHostOf(hostId: ExecutionHostId): SharedBotHostView | nu
     : null
 }
 
+/** The user opened something on this host: main ends any wait after a refusal. */
+export function dialSharedBotHostNow(hostId: ExecutionHostId): void {
+  const shared = sharedBotHostOf(hostId)
+  if (shared && shared.link !== 'live') {
+    void window.api.sharedBotHosts.dialHeldNow?.({ environmentId: shared.environmentId })
+  }
+}
+
 /** `sharedBotHostOf` as a yes/no, for filters that skip shared agents' hosts. */
 export function isSharedBotHost(hostId: ExecutionHostId): boolean {
   return sharedBotHostOf(hostId) !== null
-}
-
-/** The host running a shared agent, by its id; null for an agent not shared with this account. */
-export function sharedBotHostIdOf(botId: string): ExecutionHostId | null {
-  const shared = views.find((view) => view.botId === botId)
-  return shared ? toRuntimeExecutionHostId(shared.environmentId) : null
 }
 
 /** A folder row as the store or a session write holds it. */
@@ -199,13 +221,13 @@ function homeShares(
 ): SharedBotHostView[] {
   const scoped = parseSharedFolderWorkspaceId(folderWorkspaceId)
   if (scoped) {
-    return views.filter((view) => view.shareId === scoped.shareId)
+    return catalog.views.filter((view) => view.shareId === scoped.shareId)
   }
   const heldByNonShare =
     rows?.some(
       (row) => row.id === folderWorkspaceId && !isSharedBotHost(getRepoExecutionHostId(row))
     ) ?? false
-  return views.filter((view) => {
+  return catalog.views.filter((view) => {
     const hostId = toRuntimeExecutionHostId(view.environmentId)
     return (
       readHostBots(hostId).some((bot) => bot.folderWorkspaceId === folderWorkspaceId) ||
@@ -238,7 +260,9 @@ export function agentHomeHostId(
     if (live.some((view) => toRuntimeExecutionHostId(view.environmentId) === current)) {
       return null
     }
-    const isShare = views.some((view) => toRuntimeExecutionHostId(view.environmentId) === current)
+    const isShare = catalog.views.some(
+      (view) => toRuntimeExecutionHostId(view.environmentId) === current
+    )
     const holdsRow = context.rows?.some(
       (row) => row.id === scope.folderWorkspaceId && getRepoExecutionHostId(row) === current
     )
@@ -277,7 +301,6 @@ export function useTeamSharingOffered(): boolean {
 }
 
 const NO_SHARED_REQUESTS: readonly SharedBotRequestView[] = []
-const subscribeToNothing = (): (() => void) => () => {}
 const readNoSharedRequests = (): readonly SharedBotRequestView[] => NO_SHARED_REQUESTS
 
 /** The shares offered to this account that wait for its Accept or Decline. */
@@ -292,24 +315,43 @@ export function useSharedBotHosts(): readonly SharedBotHostView[] {
   return useSyncExternalStore(subscribeSharedBotHosts, readSharedBotHosts)
 }
 
+function useSharedHostValue<T>(
+  hostId: ExecutionHostId | undefined,
+  select: (host: SharedBotHostView | null) => T
+): T {
+  const parsed = parseExecutionHostId(hostId)
+  const id = parsed?.kind === 'runtime' ? parsed.environmentId : null
+  return useSyncExternalStore(id ? subscribeSharedBotHosts : subscribeToNothing, () =>
+    select(id ? (catalog.byEnvironment.get(id) ?? null) : null)
+  )
+}
+
+export function useIsSharedBotHost(hostId: ExecutionHostId | undefined): boolean {
+  return useSharedHostValue(hostId, (host) => host !== null)
+}
+
+/** The name of an agent no longer shared, while its row is still shown; null for any other host. */
+export function useEndedSharedBotName(environmentId: string | null): string | null {
+  const hostId = environmentId === null ? undefined : toRuntimeExecutionHostId(environmentId)
+  return useSharedHostValue(hostId, (host) => (host?.ended ? host.botName : null))
+}
+
+/** Why an agent still shared with this account can't be used for now: its owner left the team. */
+export function useSharedBotOwnerLeaving(environmentId: string | null): BotOwnerLeft | null {
+  const hostId = environmentId === null ? undefined : toRuntimeExecutionHostId(environmentId)
+  return useSharedHostValue(hostId, (host) => host?.ownerLeaving ?? null)
+}
+
 /** `sharedBotHostOf`, followed for its changes. */
 export function useSharedBotHostOf(hostId: ExecutionHostId): SharedBotHostView | null {
-  useSharedBotHosts()
-  return sharedBotHostOf(hostId)
+  return useSharedHostValue(hostId, (host) => host)
 }
 
 function applySidebarOrder(environmentId: string, sidebarOrder: number | undefined): void {
-  let changed = false
-  const next = views.map((view) => {
-    if (view.environmentId !== environmentId || view.sidebarOrder === sidebarOrder) {
-      return view
-    }
-    changed = true
-    return { ...view, sidebarOrder }
-  })
-  if (changed) {
-    views = next
-    listeners.forEach((listener) => listener())
+  const next = withSharedBotSidebarOrder(catalog, environmentId, sidebarOrder)
+  if (next !== catalog) {
+    catalog = next
+    listeners.notify()
   }
 }
 
@@ -318,11 +360,7 @@ export async function setSharedBotSidebarOrder(
   hostId: ExecutionHostId,
   sidebarOrder: number
 ): Promise<void> {
-  const parsed = parseExecutionHostId(hostId)
-  const existing =
-    parsed?.kind === 'runtime'
-      ? views.find((view) => view.environmentId === parsed.environmentId)
-      : undefined
+  const existing = sharedBotHostOf(hostId)
   if (!existing) {
     return
   }

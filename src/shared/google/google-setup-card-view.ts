@@ -1,12 +1,17 @@
 // What a Google setup card shows and which of its buttons act, from the run and where the host says
 // it's stuck. The computer's cards and the phone's draw from these, so both agree.
+import { botMayUseGoogleAccount, googleEmailKey, type BotGoogleAccess } from './google-bot-accounts'
 import {
   GOOGLE_CHOICE_SERVICES,
   googleChoices,
   GOOGLE_SERVICE_CHOICES,
   type GoogleServiceChoice
 } from './google-scopes'
-import type { GoogleSetupAction, GoogleSetupBlocker } from './google-setup-blocker'
+import {
+  googleSetupAccount,
+  type GoogleSetupAction,
+  type GoogleSetupBlocker
+} from './google-setup-blocker'
 import {
   currentGoogleSetupStep,
   GOOGLE_SETUP_STEPS,
@@ -60,13 +65,61 @@ export function googleReadyChoices(account: {
   })
 }
 
+/** The account a finished setup's card names: the setup's own, else another, of those the bot may use. */
+export function googleSetupUsableAccount<Account extends { email: string }>(
+  run: Pick<GoogleSetupRun, 'account'>,
+  access: BotGoogleAccess,
+  accounts: readonly Account[]
+): Account | null {
+  const usable = accounts.filter((account) => botMayUseGoogleAccount(access, account.email))
+  const wanted = run.account && googleEmailKey(run.account)
+  return usable.find((account) => googleEmailKey(account.email) === wanted) ?? usable[0] ?? null
+}
+
+/** A finished setup whose bot may use none of the host's accounts (null: not read yet): the owner
+ *  hasn't added one, or took it away. */
+export function googleSetupLacksAccess(
+  run: Pick<GoogleSetupRun, 'account'>,
+  access: BotGoogleAccess,
+  accounts: readonly { email: string }[] | null
+): boolean {
+  if (access.kind === 'all') {
+    return false
+  }
+  // Unread, a bot with its own accounts may be using another than the setup's.
+  return accounts ? googleSetupUsableAccount(run, access, accounts) === null : access.kind === 'off'
+}
+
+/** What a setup's Turn on sends with `on`: its own account joins those the bot has, and no other. Null
+ *  when that account isn't signed in, so nothing may be turned on. */
+export function googleSetupTurnOn(
+  run: Pick<GoogleSetupRun, 'account'>,
+  access: BotGoogleAccess,
+  accounts: readonly { email: string; connectedAt: number; status?: string }[],
+  /** False for an older host, which grants every account whatever it is sent. */
+  keepsAccounts: boolean
+): { accounts?: string[]; basedOn?: { on: boolean; accounts?: string[] } } | null {
+  const account = googleSetupAccount(run, accounts)
+  if (!account || account.status === 'reconnect') {
+    return null
+  }
+  if (!keepsAccounts || botMayUseGoogleAccount(access, account.email)) {
+    return {}
+  }
+  const has = access.kind === 'some' ? [...access.accounts] : null
+  return {
+    accounts: [...(has ?? []), googleEmailKey(account.email)],
+    basedOn: has ? { on: true, accounts: has } : { on: false }
+  }
+}
+
 /** Blockers the sign-in card shows: the key, and the account once signed in. */
 export function googleSetupBlockerIsConnect(blocker: GoogleSetupBlocker): boolean {
   return blocker.kind !== 'stopped' && blocker.kind !== 'paused' && blocker.kind !== 'needs-user'
 }
 
 /** The steps the list shows: every one not skipped. */
-export function googleSetupShownSteps(run: GoogleSetupRun): GoogleSetupStep[] {
+function googleSetupShownSteps(run: GoogleSetupRun): GoogleSetupStep[] {
   return GOOGLE_SETUP_STEPS.filter((step) => run.steps[step]?.status !== 'skipped')
 }
 
@@ -81,22 +134,7 @@ export function googleSetupShownStepStatus(
     : status
 }
 
-/** How many finished steps before the open one, and untouched steps past the one after it, fold into a line each
- *  on the phone; two or more, since one step is no shorter folded. */
-export function googleSetupFoldedSteps(
-  run: GoogleSetupRun,
-  steps: readonly GoogleSetupStep[]
-): { before: number; after: number } {
-  const status = (step: GoogleSetupStep) => run.steps[step]?.status ?? 'pending'
-  const open = steps.findIndex((step) => status(step) !== 'done')
-  const finished = open === -1 ? steps.length : open
-  // Only untouched steps fold at the end: the bot may be on, or past, a later one while one is open.
-  const lastTouched = steps.findLastIndex((step) => status(step) !== 'pending')
-  const rest = steps.length - Math.max(finished + 2, lastTouched + 1)
-  return { before: finished >= 2 ? finished : 0, after: rest >= 2 ? rest : 0 }
-}
-
-export type GoogleSetupProgressView = {
+type GoogleSetupProgressView = {
   steps: GoogleSetupStep[]
   state: 'working' | 'waiting' | 'done' | 'stopped' | null
   /** The owner's Stop setup: on the newest copy while the run is under way. */
@@ -168,7 +206,7 @@ export function googleSetupProgressView(
   }
 }
 
-export type GoogleSetupStepCardView = {
+type GoogleSetupStepCardView = {
   /** Its place among the shown steps, from 1. */
   n: number
   total: number

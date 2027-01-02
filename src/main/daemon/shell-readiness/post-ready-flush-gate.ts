@@ -1,6 +1,6 @@
 // Line-editor-ready markers can flush immediately; earlier markers need a settling delay.
-export const POST_READY_FLUSH_DELAY_MS = 30
-export const POST_READY_FLUSH_FALLBACK_MS = 200
+const POST_READY_FLUSH_DELAY_MS = 30
+const POST_READY_FLUSH_FALLBACK_MS = 200
 
 export class PostReadyFlushGate {
   private awaitingPromptDraw = false

@@ -1,19 +1,18 @@
-import { lstat } from 'node:fs/promises'
 import { platform } from 'node:process'
 import type { Dirent, Stats } from 'node:fs'
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { Worktree } from '../../../shared/worktree/types'
-import type { WorkspaceSpaceWorktree } from '../../../shared/workspace-disk-space/workspace-space-types'
-import { compactWorkspaceSpaceItems } from '../../../shared/workspace-disk-space/workspace-space-compaction'
-import { escapeRegex } from '../../../shared/text/regex-escaping'
-import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
-import { scanWorkspaceSpaceEntryTree } from '../../../shared/workspace-disk-space/workspace-space-entry-traversal'
-import type { WorkspaceSpaceEntryScan } from '../../../shared/workspace-disk-space/workspace-space-directory-frame'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
+import type { WorkspaceSpaceWorktree } from '#shared/workspace-disk-space/workspace-space-types'
+import { compactWorkspaceSpaceItems } from '#shared/workspace-disk-space/workspace-space-compaction'
+import { escapeRegex } from '#shared/text/regex-escaping'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { scanWorkspaceSpaceEntryTree } from '#shared/workspace-disk-space/workspace-space-entry-traversal'
+import type { WorkspaceSpaceEntryScan } from '#shared/workspace-disk-space/workspace-space-directory-frame'
 import {
   collectWorkspaceSpaceDirectoryEntries,
   createWorkspaceSpaceScanBudget,
   WorkspaceSpaceScanCapacityError
-} from '../../../shared/workspace-disk-space/workspace-space-scan-budget'
+} from '#shared/workspace-disk-space/workspace-space-scan-budget'
 import {
   WorkspaceSpaceScanCancelledError,
   classifyWorkspaceSpaceError,
@@ -26,7 +25,8 @@ import {
   joinWorkspaceFilesystemPath,
   toWorkspaceSpaceItem
 } from './workspace-space-worktree-row'
-import { openDirectory } from '../../../shared/open-directory'
+import { openDirectory } from '#shared/open-directory'
+import { lstat } from '../../filesystem/asar-transparent-fs'
 
 const LOCAL_FS_CONCURRENCY = 48
 
@@ -91,7 +91,13 @@ async function scanLocalTopLevelEntry(
   const stats = await lstat(entryPath)
   throwIfWorkspaceSpaceScanAborted(signal)
   if (stats.isSymbolicLink()) {
-    return { name, path: entryPath, kind: 'symlink', sizeBytes: stats.size, skippedEntryCount: 0 }
+    return {
+      name,
+      path: entryPath,
+      kind: 'symlink',
+      sizeBytes: allocatedBytes(stats),
+      skippedEntryCount: 0
+    }
   }
   if (!stats.isDirectory()) {
     return {

@@ -15,7 +15,7 @@ import {
   dismissWorktreeBaseFallbackNotice,
   getWorktreeBaseFallbackNotice,
   subscribeWorktreeBaseFallbackNotice
-} from './worktree-base-fallback-notice'
+} from '@/store/slices/worktrees/create/worktree-base-fallback-notice'
 import { appStoreActions } from '@/store/actions'
 
 export default function WorktreeBaseFallbackDialogSurface(): React.JSX.Element {

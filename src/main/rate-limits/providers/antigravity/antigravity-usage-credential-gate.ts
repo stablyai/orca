@@ -1,18 +1,18 @@
-import { hasReachedAppVersion } from '../../../../shared/app-lifecycle/identity/app-version'
+import { hasReachedAppVersion } from '#shared/app-lifecycle/identity/app-version'
 import type {
   ProviderRateLimits,
   UsageRateLimitFailureKind
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   agyCredentialPresence,
   type AgyCredentialPresence
-} from '../../../antigravity/agy-credential-presence'
+} from '../../../antigravity/login/agy-credential-presence'
 import {
   resolveActiveAntigravitySlot,
   type AntigravityActiveSlot,
   type AntigravityCredentialSlot,
   type AntigravitySlotLocation
-} from '../../../antigravity/native-credential-slot'
+} from '../../../antigravity/credentials/native-credential-slot'
 import type { WslResult, WslSpec } from '../../../wsl/execution/wsl-runner'
 import {
   ANTIGRAVITY_MIN_UNIFIED_SESSION_VERSION,

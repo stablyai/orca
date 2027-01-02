@@ -4,25 +4,9 @@ import { isWebClient } from '../components/sidebar/workspace-card/controller/wor
 import {
   isRecoverableRemoteRuntimeConnectionError,
   toRemoteRuntimeClientErrorLike
-} from '../../../shared/remote-runtime/remote-runtime-client-error-classification'
-import type { RuntimeHostStatusSnapshot } from '../../../shared/remote-runtime/host-status/runtime-host-status'
+} from '#shared/remote-runtime/remote-runtime-client-error-classification'
+import type { RuntimeHostStatusSnapshot } from '#shared/remote-runtime/host-status/runtime-host-status'
 import { relaunchFromStartupNotice } from './startup-relaunch'
-
-// Web transport messages the shared classifier doesn't list: the connection waiter's deadline and
-// a socket that dropped mid-request.
-const WEB_CONNECTION_FAILURE_FRAGMENTS = [
-  'timed out while connecting to the remote orca runtime',
-  'remote orca runtime connection interrupted'
-]
-
-function isConnectionFailure(error: unknown): boolean {
-  const like = toRemoteRuntimeClientErrorLike(error)
-  const message = like.message.toLowerCase()
-  return (
-    isRecoverableRemoteRuntimeConnectionError(like) ||
-    WEB_CONNECTION_FAILURE_FRAGMENTS.some((fragment) => message.includes(fragment))
-  )
-}
 
 function hasReadyTransport(snapshots: readonly RuntimeHostStatusSnapshot[]): boolean {
   return snapshots.some((snapshot) => snapshot.transport === 'ready' && !snapshot.retired)
@@ -30,7 +14,10 @@ function hasReadyTransport(snapshots: readonly RuntimeHostStatusSnapshot[]): boo
 
 /** Web host supplies catalog, so down transport can fail otherwise untouched hydration. Ready-socket failures remain real hydration faults. */
 export async function isWebHostUnreachableAtStartup(error: unknown): Promise<boolean> {
-  if (!isWebClient() || !isConnectionFailure(error)) {
+  if (
+    !isWebClient() ||
+    !isRecoverableRemoteRuntimeConnectionError(toRemoteRuntimeClientErrorLike(error))
+  ) {
     return false
   }
   try {

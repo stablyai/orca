@@ -1,5 +1,5 @@
 import type { AppState } from '../../types'
-import { resolveAgentStatusWorktreeId } from '../../../../../shared/agent-status/identity/agent-status-worktree-attribution'
+import { resolveAgentStatusWorktreeId } from '#shared/agent-status/identity/agent-status-worktree-attribution'
 import { workspaceMarkerTabs } from './workspace-live-markers'
 
 let terminalTabs: AppState['tabsByWorktree'] | null = null

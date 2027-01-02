@@ -18,6 +18,8 @@ export const CODE_HOST_FAILURE_COPY = {
     'This pull request can already be merged. Use Merge instead of auto-merge.',
   'github.noFailedChecks': 'No failed GitHub Actions checks to rerun.',
   'github.noRerunnableChecks': 'No rerunnable checks found.',
+  'github.checksHeadChanged':
+    'The pull request updated to a newer commit. Review the latest checks before rerunning.',
   'github.stackMergeInvalidResponse': 'GitHub returned an invalid stack merge response.',
   'github.stackMergePending': 'GitHub is still merging this stack. Refresh to check its status.',
   'github.rateLimited': 'GitHub rate limit hit. Try again in a few minutes.',
@@ -37,6 +39,13 @@ export const CODE_HOST_FAILURE_COPY = {
     'GitHub resource to rerun was not found — it may have expired or been deleted.',
   'github.rerunRejected': 'Could not rerun checks — {{detail}}',
   'github.rerunFailed': 'Failed to rerun checks: {{detail}}',
+  'github.reviewBodyRequired': 'Write a comment to submit this review.',
+  'github.reviewHeadChanged':
+    'Refresh the pull request and review its latest commit before submitting.',
+  'github.reviewOwnPullRequest':
+    "GitHub doesn't let you approve or request changes on your own pull request.",
+  'github.reviewPendingElsewhere':
+    'You have a review in progress on GitHub for this pull request. Submit or discard it on GitHub first.',
   'gitlab.projectUnresolved': 'Could not resolve GitLab project for this repository',
   'gitlab.unexpectedResponse': 'Unexpected response from GitLab',
   'gitlab.commentBodyRequired': 'Comment body is required',
@@ -62,7 +71,7 @@ export type CodeHostFailure = {
   errorDetail?: string
 }
 
-export function codeHostFailureText(code: CodeHostFailureCode, detail?: string): string {
+function codeHostFailureText(code: CodeHostFailureCode, detail?: string): string {
   return CODE_HOST_FAILURE_COPY[code].replace('{{detail}}', () => detail ?? '')
 }
 

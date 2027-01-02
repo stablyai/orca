@@ -1,10 +1,10 @@
-// Main lists locally owned workspace terminals in layout-owner builds; window reports shown/parked panes. Paired workspaces retain window lists.
+// Main lists locally owned workspace terminals; the window reports shown/parked panes. Paired workspaces retain window lists.
 import { getParkedTerminalWatcherPaneIdsByPtyId } from '@/components/terminal-pane/parking/output-watchers/terminal-parked-watcher-registry'
 import { runtimeEnvironmentIdForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
 import { syncedPaneTitleFields } from '@/store/terminals/tabs/presentation/renderer-owned-pane-title'
 import { readLiveRuntimePaneTitles } from '@/store/keyed-subscriptions/live-tab-title-store'
 import type { AppState } from '@/store/types'
-import type { RuntimeMountedLeaf } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMountedLeaf } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 
 /** True when main, not this window, lists the workspace's terminals. An unclear owner keeps the
  *  window's list: main drops it for a workspace it does own. */

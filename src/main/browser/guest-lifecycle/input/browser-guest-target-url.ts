@@ -2,8 +2,8 @@ import { screen } from 'electron'
 import {
   LINK_STATUS_POINTER_REFRESH_MS,
   type BrowserTargetUrlChangedEvent
-} from '../../../../shared/browser/guest-lifecycle/browser-guest-events'
-import { redactKagiSessionToken } from '../../../../shared/browser/navigation/browser-url'
+} from '#shared/browser/guest-lifecycle/browser-guest-events'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
 import type { ResolveRenderer } from '../browser-guest-renderer-target'
 
 export function setupGuestTargetUrlForwarding(args: {

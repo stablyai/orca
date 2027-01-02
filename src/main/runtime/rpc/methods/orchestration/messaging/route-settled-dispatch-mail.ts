@@ -1,6 +1,6 @@
 import type { MessageType } from '../../../../orchestration/db/orchestration-records'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
-import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { AgentMailPart } from '../../../../orchestration/mailbox/agent-mail-part'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { routeAllMailboxPages } from './mailbox-page-routing'
 
@@ -9,18 +9,22 @@ import { routeAllMailboxPages } from './mailbox-page-routing'
  * An aborted check still finishes the move in the background so no page is left half-routed.
  */
 export async function routeSettledDispatchMail(
-  runtime: Pick<OrcaRuntimeService, 'notifyMessageArrived'>,
+  mail: Pick<AgentMailPart, 'notifyMessageArrived'>,
   db: OrchestrationDb,
   target: { dispatchId: string; runId: string; signal: AbortSignal | undefined }
 ): Promise<void> {
   const { dispatchId, runId, signal } = target
-  const throughSequence = db.getLatestUnreadMessageSequence(`dispatch:${dispatchId}`)
+  const throughSequence = db.directMail.getLatestUnreadMessageSequence(`dispatch:${dispatchId}`)
   if (throughSequence === undefined) {
     return
   }
   const routedTypes = new Set<MessageType>()
   const routePage = (): { routedCount: number; hasMore: boolean } => {
-    const routed = db.routeUnreadDispatchMailboxToRunMailbox(dispatchId, runId, throughSequence)
+    const routed = db.directMail.routeUnreadDispatchMailboxToRunMailbox(
+      dispatchId,
+      runId,
+      throughSequence
+    )
     for (const routedType of routed.types) {
       routedTypes.add(routedType)
     }
@@ -28,7 +32,7 @@ export async function routeSettledDispatchMail(
   }
   const notifyRoutedTypes = (): void => {
     for (const routedType of routedTypes) {
-      runtime.notifyMessageArrived(`run:${runId}`, routedType)
+      mail.notifyMessageArrived(`run:${runId}`, routedType)
     }
     routedTypes.clear()
   }

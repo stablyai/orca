@@ -1,15 +1,19 @@
 import { useCallback, useState } from 'react'
 import type { DragEndEvent, DragMoveEvent, DragOverEvent } from '@dnd-kit/core'
 import type { TabDragItemData } from './tab-drag-data'
+import { collisionVisibleBounds } from './tab-drag-collision'
 
 // Keep tabs anchored and draw the insertion bar on the hovered tab’s before/after edge.
 export type HoveredTabInsertion = {
+  activeVisibleTabId?: string
   groupId: string
   visibleTabId: string
   side: 'left' | 'right'
+  /** Set when the target edge is scrolled out of the strip, where a tab's own bar can't be seen. */
+  clippedEdge?: 'left' | 'right'
 }
 
-export type TabIndicatorEdge = {
+type TabIndicatorEdge = {
   visibleTabId: string
   side: 'left' | 'right'
 }
@@ -21,7 +25,7 @@ export function resolveTabInsertion(
     x: number
     y: number
   } | null
-): HoveredTabInsertion | null {
+): (HoveredTabInsertion & { unifiedTabId: string }) | null {
   const overData = event.over?.data.current
   const activeData = event.active.data.current
   if (!event.over || !isTabDragData(activeData) || !isTabDragData(overData)) {
@@ -34,11 +38,28 @@ export function resolveTabInsertion(
   if (!center) {
     return null
   }
-  const midpoint = event.over.rect.left + event.over.rect.width / 2
+  const overId = event.over.id
+  const visible = collisionVisibleBounds(
+    event.collisions?.find((collision) => collision.id === overId)
+  )
+  const rect = visible?.rect ?? event.over.rect
+  const midpoint = rect.left + rect.width / 2
+  const side = center.x < midpoint && !overData.fixedFirst ? 'left' : 'right'
+  const clamp = overData.fixedFirst
+    ? !activeData.isPinned
+    : !!activeData.isPinned !== !!overData.isPinned
+  const edge = clamp ? overData.pinEdge?.() : undefined
+  if (edge?.unifiedTabId === activeData.unifiedTabId) {
+    return null
+  }
+  const clipped = side === 'left' ? visible?.clippedLeft : visible?.clippedRight
   return {
     groupId: overData.groupId,
-    visibleTabId: overData.visibleTabId,
-    side: center.x < midpoint && !overData.fixedFirst ? 'left' : 'right'
+    activeVisibleTabId: activeData.visibleTabId,
+    visibleTabId: edge?.visibleTabId ?? overData.visibleTabId,
+    unifiedTabId: edge?.unifiedTabId ?? overData.unifiedTabId,
+    side: edge?.side ?? side,
+    clippedEdge: !edge && clipped ? side : undefined
   }
 }
 
@@ -56,6 +77,14 @@ export function resolveTabIndicatorEdges(
   }
 
   const insertionIndex = hoveredIndex + (hoveredTabInsertion.side === 'right' ? 1 : 0)
+  const active = hoveredTabInsertion.activeVisibleTabId
+  if (
+    active &&
+    (orderedVisibleTabIds[insertionIndex] === active ||
+      orderedVisibleTabIds[insertionIndex - 1] === active)
+  ) {
+    return []
+  }
   if (insertionIndex < orderedVisibleTabIds.length) {
     return [{ visibleTabId: orderedVisibleTabIds[insertionIndex]!, side: 'left' }]
   }
@@ -70,8 +99,10 @@ function equal(a: HoveredTabInsertion | null, b: HoveredTabInsertion | null): bo
     a !== null &&
     b !== null &&
     a.groupId === b.groupId &&
+    a.activeVisibleTabId === b.activeVisibleTabId &&
     a.visibleTabId === b.visibleTabId &&
-    a.side === b.side
+    a.side === b.side &&
+    a.clippedEdge === b.clippedEdge
   )
 }
 

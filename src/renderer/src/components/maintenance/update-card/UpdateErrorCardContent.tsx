@@ -10,11 +10,12 @@ import {
   ShieldAlert,
   X
 } from 'lucide-react'
-import type { UpdateInstallBlocker } from '../../../../../shared/updater/update-status-types'
+import type { UpdateInstallBlocker } from '#shared/updater/update-status-types'
 import { Button } from '../../ui/button'
+import { Collapse } from '../../ui/collapse'
 import { useTranslate } from '@/i18n/use-translate'
 
-export type UpdateErrorCardAction = {
+type UpdateErrorCardAction = {
   label: string
   pendingLabel?: string
   isPending?: boolean
@@ -25,8 +26,6 @@ export type UpdateErrorCardModel = {
   variant?: 'default' | 'http1Compatibility' | 'security' | 'waiting'
   blockers?: UpdateInstallBlocker[]
   deferLabel?: string
-  /** 'dismiss' for cards with no status-bar entry to minimize to. */
-  closeKind?: 'minimize' | 'dismiss'
   /** Label-width actions aligned to the end, with the defer action before the primary. */
   compactActions?: boolean
   title: string
@@ -72,7 +71,7 @@ export function UpdateErrorCardContent({
   variant = 'default',
   blockers,
   deferLabel,
-  closeKind = 'minimize',
+  closeKind,
   compactActions = false,
   title,
   summary,
@@ -83,7 +82,7 @@ export function UpdateErrorCardContent({
   primaryAction,
   footnote,
   onClose
-}: UpdateErrorCardModel & { onClose: () => void }) {
+}: UpdateErrorCardModel & { closeKind: 'minimize' | 'dismiss' | 'none'; onClose: () => void }) {
   const t = useTranslate()
   // Lead with the summary; raw diagnostics stay collapsed.
   const [showDetails, setShowDetails] = useState(false)
@@ -93,6 +92,8 @@ export function UpdateErrorCardContent({
       {deferLabel}
     </Button>
   ) : null
+  const hasActions = Boolean(primaryAction || deferLabel || releaseUrl)
+  const hasFooter = Boolean(hasActions || footnote)
   const isCompatibility = variant === 'http1Compatibility'
   const isSecurity = variant === 'security'
   const Icon = isCompatibility
@@ -118,19 +119,21 @@ export function UpdateErrorCardContent({
           <h3 className="text-sm font-semibold">{title}</h3>
           <p className="text-sm leading-relaxed text-muted-foreground">{summary}</p>
         </div>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="shrink-0 min-w-[44px] min-h-[44px] -m-2"
-          onClick={onClose}
-          aria-label={
-            closeKind === 'dismiss'
-              ? t('auto.components.UpdateCard.a726967bd3', 'Dismiss')
-              : t('auto.components.UpdateCard.8acbdd3961', 'Minimize to status bar')
-          }
-        >
-          {closeKind === 'dismiss' ? <X className="size-3.5" /> : <Minus className="size-3.5" />}
-        </Button>
+        {closeKind !== 'none' ? (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="shrink-0 min-w-[44px] min-h-[44px] -m-2"
+            onClick={onClose}
+            aria-label={
+              closeKind === 'dismiss'
+                ? t('auto.components.UpdateCard.a726967bd3', 'Dismiss')
+                : t('auto.components.UpdateCard.8acbdd3961', 'Minimize to status bar')
+            }
+          >
+            {closeKind === 'dismiss' ? <X className="size-3.5" /> : <Minus className="size-3.5" />}
+          </Button>
+        ) : null}
       </div>
 
       {explainer ? (
@@ -164,8 +167,8 @@ export function UpdateErrorCardContent({
       )}
 
       {/* Keep raw diagnostics behind disclosure so the summary leads. */}
-      {detail ? (
-        <div className="flex flex-col gap-2">
+      {detail && detail !== summary ? (
+        <div className="flex flex-col">
           <Button
             type="button"
             variant="ghost"
@@ -182,54 +185,60 @@ export function UpdateErrorCardContent({
               className={`size-3.5 transition-transform motion-reduce:transition-none ${showDetails ? 'rotate-90' : ''}`}
             />
           </Button>
-          {showDetails ? (
-            <div id={detailId} className="rounded-md bg-muted/40 px-3 py-2">
-              <p className="mb-1 text-[11px] font-medium uppercase text-muted-foreground">
-                {t('auto.components.UpdateCard.3553a8672f', 'Details')}
-              </p>
-              <p className="scrollbar-sleek max-h-20 overflow-auto break-words font-mono text-xs leading-relaxed text-muted-foreground">
-                {detail}
-              </p>
+          <Collapse open={showDetails} id={detailId}>
+            <div className="pt-2">
+              <div className="rounded-md bg-muted/40 px-3 py-2">
+                <p className="mb-1 text-[11px] font-medium uppercase text-muted-foreground">
+                  {t('auto.components.UpdateCard.3553a8672f', 'Details')}
+                </p>
+                <p className="scrollbar-sleek max-h-20 overflow-auto break-words font-mono text-xs leading-relaxed text-muted-foreground">
+                  {detail}
+                </p>
+              </div>
             </div>
-          ) : null}
+          </Collapse>
         </div>
       ) : null}
 
-      <div className="flex flex-col gap-2">
-        <div className={compactActions ? 'flex justify-end gap-2 *:flex-none' : 'flex gap-2'}>
-          {compactActions && deferButton}
-          {primaryAction && (
-            <ActionButton
-              action={primaryAction}
-              variant="default"
-              leadingIcon={isCompatibility ? <RotateCw className="size-3.5" /> : undefined}
-            />
-          )}
-          {!compactActions && deferButton}
-          {releaseUrl && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                void window.api.shell.openUrl(releaseUrl).catch((error) => {
-                  console.error('[updates] failed to open the release page:', error)
-                })
-              }}
-              className="flex-1"
+      <div className={hasFooter ? 'flex flex-col' : 'hidden'}>
+        {hasActions ? (
+          <div className={compactActions ? 'flex justify-end gap-2 *:flex-none' : 'flex gap-2'}>
+            {compactActions && deferButton}
+            {primaryAction && (
+              <ActionButton
+                action={primaryAction}
+                variant="default"
+                leadingIcon={isCompatibility ? <RotateCw className="size-3.5" /> : undefined}
+              />
+            )}
+            {!compactActions && deferButton}
+            {releaseUrl && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  void window.api.shell.openUrl(releaseUrl).catch((error) => {
+                    console.error('[updates] failed to open the release page:', error)
+                  })
+                }}
+                className="flex-1"
+              >
+                {manualLabel ?? t('auto.components.UpdateCard.47126bcf57', 'Download Manually')}
+              </Button>
+            )}
+          </div>
+        ) : null}
+        <Collapse open={Boolean(footnote)}>
+          {footnote ? (
+            <p
+              className={`${hasActions ? 'pt-2 ' : ''}text-xs leading-relaxed ${
+                footnote.tone === 'destructive' ? 'text-destructive' : 'text-muted-foreground'
+              }`}
             >
-              {manualLabel ?? t('auto.components.UpdateCard.47126bcf57', 'Download Manually')}
-            </Button>
-          )}
-        </div>
-        {footnote && (
-          <p
-            className={`text-xs leading-relaxed ${
-              footnote.tone === 'destructive' ? 'text-destructive' : 'text-muted-foreground'
-            }`}
-          >
-            {footnote.text}
-          </p>
-        )}
+              {footnote.text}
+            </p>
+          ) : null}
+        </Collapse>
       </div>
     </div>
   )

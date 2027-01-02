@@ -1,22 +1,22 @@
 // The shell owns pairing and transport; carry its existing client through the page bridge.
-import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { useContext, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import type { BridgeRpcClient } from '../../mobile-web-shell/bridge/client-state/bridge-rpc-client-contract'
+import { followPageVisibility } from '../../mobile-web-shell/bridge/page-lifecycle/page-foreground-clock'
 import { BRIDGE_PAGE_CLIENT_ID } from '../../mobile-web-shell/bridge/client-state/bridge-page-client-identity'
 import type {
   PageBackConsumer,
   PageBackHold
 } from '../../mobile-web-shell/bridge/page-lifecycle/page-back-consumers'
-import { BackClaimScopeContext, RouteShownContext } from '../../navigation/route-shown'
-import type { ConnectionState } from './connection-state'
-import type { HostProfile } from '../../host-catalog/host-profile'
 import {
-  RpcClientContext,
-  useOptionalRpcClientContext,
-  type RpcClientContextValue
-} from './rpc-client-context-contract'
-
-// Keep page session routing separate from the shared screen client contract.
-const PageClientCtx = createContext<BridgeRpcClient | null>(null)
+  BackClaimScopeContext,
+  RouteBackActiveContext,
+  RouteShownContext
+} from '../../navigation/route-shown'
+import { redialClient } from './connection-retry-action'
+import type { ConnectionState } from './connection-state'
+import { PageClientContext } from './page-client-context.web'
+import type { HostProfile } from '../../host-catalog/host-profile'
+import { RpcClientContext, type RpcClientContextValue } from './rpc-client-context-contract'
 
 // Inject the entry’s initialized client; building another would compete for the channel’s one onmessage slot.
 export function RpcClientProvider({
@@ -26,6 +26,7 @@ export function RpcClientProvider({
   client: BridgeRpcClient
   children: ReactNode
 }) {
+  useEffect(() => followPageVisibility(document), [])
   const acquiredRef = useRef<Set<string>>(new Set())
 
   const value = useMemo<RpcClientContextValue>(() => {
@@ -48,14 +49,17 @@ export function RpcClientProvider({
       release: () => {},
       releaseAndCloseIfUnused: () => {},
       closeIfUnused: () => {},
-      // Null hides reconnect controls the page cannot fulfill; wait for shell recovery.
-      forceReconnect: null,
+      forceReconnect: async () => redialClient(client),
+      redialsRefused: false,
       refreshHostClient: () => {},
       forgetHostClient: () => {},
       disconnectHostClient: () => {},
       getState: () => client.getState(),
+      hasPendingAcquisition: () => false,
       // Nothing mounts before `init`, so the page's state is never the unknown this answers null for.
       getKnownState: () => client.getState(),
+      isUserDisconnected: () => false,
+      getExistingClient: (hostId) => (acquiredRef.current.has(hostId) ? client : null),
       /** A placeholder the shell swaps for this device's real identity, never the credential. */
       getClientId: () => BRIDGE_PAGE_CLIENT_ID,
       getReconnectAttempt: () => client.getReconnectAttempt(),
@@ -83,15 +87,15 @@ export function RpcClientProvider({
   }, [client])
 
   return (
-    <PageClientCtx.Provider value={client}>
+    <PageClientContext.Provider value={client}>
       <RpcClientContext.Provider value={value}>{children}</RpcClientContext.Provider>
-    </PageClientCtx.Provider>
+    </PageClientContext.Provider>
   )
 }
 
 // Shared/native mounts may have no page provider; return null so optional seams degrade without crashing.
 export function usePageBridgeClientIfPresent(): BridgeRpcClient | null {
-  return useContext(PageClientCtx) ?? null
+  return useContext(PageClientContext) ?? null
 }
 
 /** Claims shell Back for the current HostStack screen; hidden screens decline without losing stack order. */
@@ -100,8 +104,9 @@ export function usePageBackClaim(
   placement: PageBackHold['placement'] = 'top'
 ): void {
   const scope = useContext(BackClaimScopeContext)
-  const shown = useContext(RouteShownContext)
-  const client = useContext(PageClientCtx) ?? null
+  const active = useContext(RouteBackActiveContext)
+  const shown = useContext(RouteShownContext) && active
+  const client = useContext(PageClientContext) ?? null
   const latest = useRef({ claim, client, shown })
   // Refresh refs after commit before registration so discarded renders cannot change active behavior.
   useEffect(() => {
@@ -122,14 +127,12 @@ export function usePageBackClaim(
 
 /** For the page-only seams that need the bridge itself rather than the client contract over it. */
 export function usePageBridgeClient(): BridgeRpcClient {
-  const client = useContext(PageClientCtx)
+  const client = useContext(PageClientContext)
   if (!client) {
     throw new Error('usePageBridgeClient must be used within RpcClientProvider')
   }
   return client
 }
-
-export { useOptionalRpcClientContext }
 
 export function useRpcClientContext(): RpcClientContextValue {
   const value = useContext(RpcClientContext)

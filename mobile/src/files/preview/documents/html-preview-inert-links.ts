@@ -1,4 +1,4 @@
-// Remove a/area hrefs so links become text: no underline, pointer, tab stop or dead activation (ruling 37.2); preserve all other rendering.
+// Remove a/area hrefs so links become text: no underline, pointer, tab stop or dead activation; preserve all other rendering.
 // Use inert DOMParser (no script/fetch/layout), never regex; compensate lossy round-trip details below and test both structure and browser rendering.
 // Remove fragment links too: srcdoc’s inherited base resolves them away from about:srcdoc; Chromium 147/WebKit 26.4 block frame navigation rather than scroll, sometimes replacing artifact.
 // Granted path has same existing fragment bug, tracked in followup-html-preview-fragment-links.md.

@@ -1,10 +1,7 @@
-import { yieldToEventLoop } from '../../../../../shared/concurrency/event-loop-yield'
-import {
-  getUtf8ByteLengthForCodePoint,
-  readUtf8CodePointAt
-} from '../../../../../shared/text/utf8-byte-limits'
+import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
+import { getUtf8ByteLengthForCodePoint, readUtf8CodePointAt } from '#shared/text/utf8-byte-limits'
 
-export type PastePayloadMetadata = {
+type PastePayloadMetadata = {
   byteLength: number
   exceededLimit: boolean
   hasControlSequences: boolean
@@ -12,7 +9,7 @@ export type PastePayloadMetadata = {
   lineCount: number
 }
 
-export const PASTE_PAYLOAD_METADATA_YIELD_CODE_UNITS = 256 * 1024
+const PASTE_PAYLOAD_METADATA_YIELD_CODE_UNITS = 256 * 1024
 
 export function measurePastePayloadMetadata(
   text: string,
@@ -124,27 +121,6 @@ export async function measurePastePayloadMetadataWithYield(
   }
 
   return { byteLength, exceededLimit: false, hasControlSequences, lineEndingByteLength, lineCount }
-}
-
-export function getPastePayloadUtf8ByteLength(text: string): number {
-  return measurePastePayloadMetadata(text).byteLength
-}
-
-export function countPastePayloadLines(text: string): number {
-  return measurePastePayloadMetadata(text).lineCount
-}
-
-export function hasPastePayloadControlSequence(text: string): boolean {
-  for (let index = 0; index < text.length; index += 1) {
-    const codePoint = readUtf8CodePointAt(text, index)
-    if (isPasteControlSequenceCodePoint(codePoint)) {
-      return true
-    }
-    if (codePoint > 0xffff) {
-      index += 1
-    }
-  }
-  return false
 }
 
 function createEmptyPastePayloadMetadata(): PastePayloadMetadata {

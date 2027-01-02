@@ -1,18 +1,19 @@
 import { editorPlacementIntent } from '../tabs/editor-placement-intent'
 import { buildEditorActiveResult } from '../tabs/editor-open-target-group'
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import { joinGitFilePath } from '@/lib/path'
 import type { OpenFile } from '../types/open-file'
-import type { ConflictReviewState } from '../../../../../../shared/editor/views/editor-tab-view-types'
+import type { ConflictReviewState } from '#shared/editor/views/editor-tab-view-types'
 import { toOpenConflictMetadata } from './git-status-reconciliation'
 import { openWorkspaceEditorItem } from '../tabs/workspace-editor-item'
+import { noteUserFilePick } from '@/lib/workspace/activation/workspace-switch-user-act'
 import { resolveEditorFileIdForOwner } from '../file-ids/editor-file-ids'
 import { editorOpenOwner, qualifyEditorContentId } from './editor-open-owner'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createOpenConflictReview(
-  set: EditorSet,
-  get: EditorGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<EditorSlice, 'openConflictReviewFile' | 'openConflictReview'> {
   return {
     openConflictReviewFile: (reviewFileId, worktreeId, worktreePath, entry, language) => {
@@ -45,7 +46,7 @@ export function createOpenConflictReview(
         conflictFileId = fileId
         intent.register(fileId)
         const existing = s.openFiles.find((f) => f.id === fileId)
-        const conflict = toOpenConflictMetadata(entry, existing)
+        const conflict = toOpenConflictMetadata(entry, existing?.isDirty)
         const nextTracked =
           entry.conflictStatus === 'unresolved' && entry.conflictKind
             ? {
@@ -54,7 +55,14 @@ export function createOpenConflictReview(
               }
             : s.trackedConflictPathsByWorktree[worktreeId]
 
-        if (!conflict) {
+        // Why: a file resolved and staged outside Orca has no conflict metadata but is still a review row.
+        if (
+          !conflict &&
+          (entry.status === 'deleted' ||
+            !reviewFile?.conflictReview?.entries.some(
+              (snapshotEntry) => snapshotEntry.path === entry.path
+            ))
+        ) {
           openedConflictFile = false
           return s
         }
@@ -121,13 +129,15 @@ export function createOpenConflictReview(
         }
       })
 
-      // Why: no conflict metadata means no OpenFile was added, so a workspace tab would point at nothing.
+      // Why: nothing was added to openFiles, so a workspace tab would point at nothing.
       if (!openedConflictFile) {
         intent.finish(null)
         return
       }
-      // Conflict files need backing editor tabs for save/close; restore review focus after opening them.
-      intent.finish(() =>
+      // Conflict files need backing editor tabs for save/close. The review stays selected: main draws a
+      // new tab later, so selecting it would leave the review after the activation below.
+      noteUserFilePick(conflictFileId)
+      const conflictTabId = intent.finish(() =>
         openWorkspaceEditorItem(
           get(),
           conflictFileId,
@@ -135,10 +145,13 @@ export function createOpenConflictReview(
           entry.path,
           'editor',
           undefined,
-          reviewTab?.groupId
+          reviewTab?.groupId,
+          reviewTab ? 'none' : 'focus'
         )
       )
       if (reviewTab) {
+        // The next preview would replace this file's tab and empty the review.
+        get().makePreviewFilePermanent(conflictFileId, conflictTabId ?? undefined)
         get().activateTab?.(reviewTab.id)
       }
     },

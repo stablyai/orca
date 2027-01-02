@@ -40,14 +40,17 @@ export function assertAcpOpenModelList(
   options: Pick<AcpStructuredOptions, 'read'>
 ): void {
   if (!kept && spec.dialect.needsModelList && options.read().models.length === 0) {
+    // A fresh agy usually lists them (#79101).
+    const replayOnce = spec.agent === 'antigravity' ? 'acp-empty-model-list' : undefined
     throw new AgentSessionStartFailure(
       new Error(`${spec.agent} listed no models`),
-      'never',
+      replayOnce ? 'safe' : 'never',
       agentSessionFailureFact('startFailed', {
         detail: spec.dialect.emptyModelListMessage
           ? providerDiagnostic(spec.dialect.emptyModelListMessage, 'person')
           : undefined
-      })
+      }),
+      replayOnce
     )
   }
 }
@@ -57,7 +60,11 @@ export async function completeAcpHandshakeLink(
     launch: AcpStructuredLaunch
     connection: AcpStructuredConnection
     options: AcpStructuredOptions
-    acquire: { fence: number; options?: Readonly<Record<string, string>> }
+    acquire: {
+      fence: number
+      startedFor?: string | undefined
+      options?: Readonly<Record<string, string>>
+    }
     deps: Pick<
       AcpStructuredSessionAdapterDeps,
       'optionWriteTimeoutMs' | 'now' | 'mintLinkId' | 'logger'
@@ -84,7 +91,7 @@ export async function completeAcpHandshakeLink(
     applyAcpSessionOption({ spec, connection, options }, { key, value }, bound)
   const offered = !kept
     ? started.kind === 'new'
-      ? ((backend && takeover ? await restoreReplacementModel(input, backend, write) : undefined) ??
+      ? ((takeover ? await restoreReplacementModel(input, backend, write) : undefined) ??
         (await applyAcpConfiguredModel(input, started.response.models?.availableModels, bound)))
       : backend?.offeredResumeModel?.(launch.resume?.cursor, started.response)
     : undefined

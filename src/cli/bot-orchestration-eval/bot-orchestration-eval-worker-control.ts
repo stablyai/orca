@@ -5,14 +5,14 @@ import type { EvalHostState } from '../bot-automation-eval/bot-automation-eval-h
 import type {
   WorkerListResult,
   WorkerShowResult
-} from '../orchestration/workers/worker-view-results'
+} from '#shared/orchestration/workers/orchestration-worker-view-results'
 import type { DispatchStatus } from '../../main/runtime/orchestration/db/orchestration-records'
-import { projectOrchestrationFleetAttention } from '../../shared/orchestration/fleet/orchestration-fleet-attention'
-import { resolveFleetWorkerOutcome } from '../../shared/orchestration/fleet/orchestration-fleet-outcome-resolution'
+import { projectOrchestrationFleetAttention } from '#shared/orchestration/fleet/orchestration-fleet-attention'
+import { resolveFleetWorkerOutcome } from '#shared/orchestration/fleet/orchestration-fleet-outcome-resolution'
 import type {
   FleetLiveness,
   OrchestrationFleetWorker
-} from '../../shared/orchestration/fleet/orchestration-fleet-projection'
+} from '#shared/orchestration/fleet/orchestration-fleet-projection'
 import { EVAL_RUN_ID, workerOrThrow, type StandInWorker } from './bot-orchestration-eval-workers'
 
 export function stop(state: EvalHostState, params: Record<string, unknown>) {

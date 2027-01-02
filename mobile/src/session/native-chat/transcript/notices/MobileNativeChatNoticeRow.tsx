@@ -1,20 +1,22 @@
 import { MobileNativeChatGoalCheckNotice } from './MobileNativeChatGoalCheckNotice'
 import * as Fallback from '../../../../../../src/shared/native-chat/transcript/notices/claude-model-fallback'
 import * as CodexReroute from '../../../../../../src/shared/native-chat/transcript/notices/codex-model-reroute'
+import { MobileNativeChatBotOfflineSkillsRow } from './MobileNativeChatBotOfflineSkillsRow'
 import { MobileNativeChatPermissionNextMessageRow } from './MobileNativeChatPermissionNextMessageRow'
 import { useContext, useId, useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
-import { AlertCircle, AlertTriangle, CircleCheck, Info } from 'lucide-react-native'
-import { MobileNativeChatInterruptedContinueButton } from './MobileNativeChatInterruptedContinueButton'
+import { Text, View } from 'react-native'
+import { AlertCircle, AlertTriangle, CircleCheck, GitFork, Info, Play } from 'lucide-react-native'
 import {
   nativeChatNoticeBlock,
   nativeChatNoticeLook,
   type NativeChatNoticeTone
 } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
 import type { NativeChatBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
+import { parseAgentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { readWholeAgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
 import { isAgentSessionSetupFailureKind } from '../../../../../../src/shared/agent-session/failures/agent-session-visible-failures'
-import { agentSessionFailureDetailText } from '../../../../../../src/shared/agent-session/failures/agent-session-failure-quoted-detail'
+import { agentSessionFailureDetails } from '../../../../../../src/shared/agent-session/failures/agent-session-start-problem-words'
+import { mobileAgentSessionFailureSay } from '../../agent-session/agent-session-failure-copy'
 import {
   MobileNativeChatForkedFromContext,
   MobileNativeChatNoticeContext
@@ -27,6 +29,7 @@ import {
 } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-plan-checklist'
 import { MobileNativeChatAutomationResultRow } from '../MobileNativeChatAutomationResultRow'
 import {
+  DIVIDER_GLYPH,
   MobileNativeChatAutomaticSwitchDivider,
   MobileNativeChatCompactionDivider,
   MobileNativeChatDivider,
@@ -34,13 +37,15 @@ import {
   mobileNativeChatDividerStylesSheet
 } from '../MobileNativeChatDivider'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
+import { useMobileTuiAgentLabels } from '../../../../agents/use-mobile-tui-agent-label'
 import type { MobilePalette } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import { mobileNativeChatNoticeStylesSheet } from './mobile-native-chat-notice-styles'
-import { MobileNativeChatToneIcon } from './MobileNativeChatToneIcon'
 import { nativeChatAccountSwitchNoticeText } from './native-chat-account-switch-notice-text'
 import { nativeChatNoticeCopy } from './native-chat-notice-copy'
+import { ownCliTooOld } from '../../../../../../src/shared/agent-session/failures/agent-session-model-failure-words'
+import { MobileNativeChatModelCliTooOldCard } from './MobileNativeChatModelCliTooOldCard'
 import { MobileNativeChatHostStatusRow } from './MobileNativeChatHostStatusRow'
 import { noticeLineText, quietNoticeText } from './native-chat-notice-line-text'
 import { nativeChatHostDetailText } from './native-chat-host-detail-text'
@@ -49,15 +54,22 @@ import { nativeChatReviewNoticeSummary } from './native-chat-review-notice-copy'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { mobileNativeChatBotCard } from '../bot-cards/mobile-native-chat-bot-cards'
 import { NATIVE_CHAT_STOPPED_BEFORE_START_PRESENTATION } from '../../../../../../src/shared/native-chat/transcript/pending-sends/native-chat-stopped-before-start'
-import { MONO_SIZE, scaledType } from '../messages/mobile-native-chat-message-styles'
-import { chatReadingSize } from '../../../../theme/chat-reading-size'
+import {
+  chatMetaType,
+  chatRowType,
+  MONO_SIZE,
+  scaledType
+} from '../messages/mobile-native-chat-message-styles'
 import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwnedScrollView'
 import { toolStylesSheet } from '../tool-results/mobile-native-chat-tool-styles'
 import { MobileNativeChatUsageLimitCard } from './MobileNativeChatUsageLimitStatus'
-import { MobileAntigravityVerificationAction } from './MobileAntigravityVerificationAction'
+import { antigravityVerificationAction } from './antigravity-verification-action'
+import { MobileNativeChatNoticeCard } from './MobileNativeChatNoticeCard'
 import { MobileNativeChatQuietNotice } from './MobileNativeChatQuietNotice'
+import { MobileNativeChatBotNotice, mobileNativeChatIsBotNotice } from './MobileNativeChatBotNotice'
 import { MobileNativeChatNoticeDisclosure } from './MobileNativeChatNoticeDisclosure'
-import { sheetPrimaryButtonStylesSheet } from '../../../../components/sheets/SheetPrimaryButton'
+import { MobileNativeChatSessionDivider } from './MobileNativeChatSessionDivider'
+import { mobileNativeChatSessionContinuation } from './mobile-native-chat-boundary-notice'
 import { NATIVE_CHAT_GOAL_CHECK_SUMMARY } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-thread-goal-rows'
 
 function toneColor(colors: MobilePalette, tone: NativeChatNoticeTone): string {
@@ -70,7 +82,8 @@ export function MobileNativeChatNoticeRow({
   fontScale,
   onLongPress,
   cardId,
-  timestamp
+  timestamp,
+  speaker
 }: {
   blocks: readonly NativeChatBlock[]
   fontScale: number
@@ -78,13 +91,15 @@ export function MobileNativeChatNoticeRow({
   /** The row's message id, for a bot card's fold and answer. */
   cardId?: string
   timestamp?: number | null
+  /** The group bot a line is about, before its sentence. */
+  speaker?: string
 }): React.JSX.Element | null {
   const colors = useMobileColors()
   const styles = useThemedStyles(mobileNativeChatNoticeStylesSheet)
   const toolStyles = useThemedStyles(toolStylesSheet)
   const mobileNativeChatDividerStyles = useThemedStyles(mobileNativeChatDividerStylesSheet)
-  const sheetPrimaryButtonStyles = useThemedStyles(sheetPrimaryButtonStylesSheet)
   const t = useMobileTranslation()
+  const agentLabel = useMobileTuiAgentLabels()
   const [expanded, setExpanded] = useState(false)
   const detailId = useId()
   const copy = nativeChatNoticeCopy(t)
@@ -121,15 +136,23 @@ export function MobileNativeChatNoticeRow({
     cardId: cardId ?? '',
     timestamp: timestamp ?? null,
     fallback: notice.text,
-    fontScale
+    fontScale,
+    onLongPress
   })
   if (botCard) {
     return botCard
   }
+  if (mobileNativeChatIsBotNotice(notice)) {
+    return <MobileNativeChatBotNotice notice={notice} fontScale={fontScale} />
+  }
   const look = nativeChatNoticeLook(notice, cardId)
   const lineText = noticeLineText(notice, names, t)
   const failure = readWholeAgentSessionFailureFact(notice.failure)
-  const failureDetail = agentSessionFailureDetailText(failure)
+  const tooOld = ownCliTooOld(failure)
+  if (tooOld) {
+    return <MobileNativeChatModelCliTooOldCard {...{ tooOld, names, fontScale, onLongPress }} />
+  }
+  const failureDetail = agentSessionFailureDetails(failure, mobileAgentSessionFailureSay(t))
   // A setup failure a later successful turn resolved reads as history: muted, with no action.
   const resolved =
     isAgentSessionSetupFailureKind(failure?.kind) &&
@@ -145,9 +168,16 @@ export function MobileNativeChatNoticeRow({
     t
   })
   const muted = resolved || signedIn
-  const reviewed = look.kind === 'settled-permission' || look.kind === 'auto-review-denied'
+  const reviewed =
+    look.kind === 'settled-permission' ||
+    look.kind === 'codex-notice' ||
+    look.kind === 'auto-review-denied'
   const diagnosticText = reviewed ? notice.text : detail && nativeChatHostDetailText(detail, t)
   const payload = notice.providerFrame?.payload
+  const payloadText = payload
+    ? `${payload.truncated ? `${t('chat.notice.truncatedResponse', 'Provider response truncated (original size: {{bytes}} bytes).', { bytes: payload.byteLength })}\n` : ''}${payload.head}`
+    : ''
+  const diagnosticString = [diagnosticText, payloadText].filter(Boolean).join('\n\n')
   const diagnosticBody = (
     <MobileNativeChatOwnedScrollView
       positionKey={detailId}
@@ -160,27 +190,21 @@ export function MobileNativeChatNoticeRow({
         style={[
           toolStyles.codeText,
           scaledType(MONO_SIZE, fontScale),
-          look.kind === 'settled-permission' && { color: toneColor(colors, look.tone) },
+          (look.kind === 'settled-permission' || look.kind === 'codex-notice') && {
+            color: toneColor(colors, look.tone)
+          },
           look.kind === 'auto-review-denied' && { color: toneColor(colors, 'warning') }
         ]}
       >
-        {diagnosticText}
-        {diagnosticText && payload ? '\n\n' : ''}
-        {payload?.truncated
-          ? `${t(
-              'chat.notice.truncatedResponse',
-              'Provider response truncated (original size: {{bytes}} bytes).',
-              { bytes: payload.byteLength }
-            )}\n`
-          : ''}
-        {payload?.head}
+        {diagnosticString}
       </Text>
     </MobileNativeChatOwnedScrollView>
   )
   switch (look.kind) {
     case 'auto-review-denied':
+    case 'codex-notice':
     case 'settled-permission': {
-      const summary = nativeChatReviewNoticeSummary(look, names.agentName ?? look.agent, t)
+      const summary = nativeChatReviewNoticeSummary(look, look.agent, t)
       return (
         <View style={styles.onTextColumn}>
           <MobileNativeChatNoticeDisclosure
@@ -204,11 +228,17 @@ export function MobileNativeChatNoticeRow({
       return <MobileNativeChatAutomaticSwitchDivider look={look} fontScale={fontScale} />
     case 'forked-from': {
       const { sourceName, sourceSessionId } = look
-      return (
+      const divider = (
         // No label on the row: it would replace the text and hide the source link from screen readers.
         <View style={mobileNativeChatDividerStyles.divider}>
-          <View style={mobileNativeChatDividerStyles.rule} />
-          <Text style={mobileNativeChatDividerStyles.dividerLabel}>
+          <GitFork size={DIVIDER_GLYPH * fontScale} color={colors.textMuted} strokeWidth={2} />
+          <Text
+            style={[
+              mobileNativeChatDividerStyles.dividerLabel,
+              mobileNativeChatDividerStyles.besideGlyph,
+              chatMetaType(fontScale)
+            ]}
+          >
             {copy.forkedFrom}{' '}
             {openForkSource ? (
               <Text
@@ -222,8 +252,17 @@ export function MobileNativeChatNoticeRow({
               sourceName
             )}
           </Text>
-          <View style={mobileNativeChatDividerStyles.rule} />
         </View>
+      )
+      return look.sourceKeepsSchedules ? (
+        <View style={mobileNativeChatDividerStyles.boundary}>
+          {divider}
+          <Text style={[mobileNativeChatDividerStyles.sub, chatMetaType(fontScale)]}>
+            {copy.forkedFromSchedules}
+          </Text>
+        </View>
+      ) : (
+        divider
       )
     }
     case 'command-output':
@@ -252,8 +291,16 @@ export function MobileNativeChatNoticeRow({
           {nativeChatAccountSwitchNoticeText(look, t)}
         </MobileNativeChatQuietNotice>
       )
+    case 'hook':
+      return (
+        <MobileNativeChatQuietNotice {...quiet}>
+          {t('chat.notice.hook', 'Hook: {{reason}}', { reason: look.reason })}
+        </MobileNativeChatQuietNotice>
+      )
     case 'permission-next-message':
       return <MobileNativeChatPermissionNextMessageRow notice={look} fontScale={fontScale} />
+    case 'bot-offline-skills':
+      return <MobileNativeChatBotOfflineSkillsRow notice={look} fontScale={fontScale} />
     case 'model-fallback':
       return (
         <MobileNativeChatQuietNotice {...quiet}>
@@ -282,7 +329,7 @@ export function MobileNativeChatNoticeRow({
       )
       return (
         <View style={styles.card}>
-          <Text style={styles.planTitle}>{copy.plan}</Text>
+          <Text style={[styles.planTitle, chatRowType(fontScale)]}>{copy.plan}</Text>
           {checklist ? (
             <MobileNativeChatChecklist
               list={checklist}
@@ -295,6 +342,8 @@ export function MobileNativeChatNoticeRow({
         </View>
       )
     }
+    case 'pi-goal-event':
+      return <MobileNativeChatQuietNotice {...quiet}>{notice.text}</MobileNativeChatQuietNotice>
     case 'aside':
       return (
         <MobileNativeChatQuietNotice {...quiet}>
@@ -304,6 +353,19 @@ export function MobileNativeChatNoticeRow({
         </MobileNativeChatQuietNotice>
       )
     case 'line': {
+      const session = mobileNativeChatSessionContinuation(failure?.kind)
+      if (session) {
+        const writer = cardId ? parseAgentJournalItemKey(cardId) : null
+        return (
+          <MobileNativeChatSessionDivider
+            kind={session}
+            agentName={writer?.provider === 'legacy' ? agentLabel(writer.agent) : names.agentName}
+            sentence={lineText}
+            timestamp={timestamp}
+            fontScale={fontScale}
+          />
+        )
+      }
       if (failure?.kind === 'usageLimitReached') {
         return (
           <MobileNativeChatUsageLimitCard
@@ -314,85 +376,57 @@ export function MobileNativeChatNoticeRow({
           />
         )
       }
-      const textStyle = [
-        styles.line,
-        scaledType(chatReadingSize().body, fontScale),
-        look.tone && { color: toneColor(colors, muted ? 'notice' : look.tone) }
-      ]
       const continuation = names.continuation
       const continueOffered =
         continuation !== undefined &&
         notice.orcaStop?.turnItemId !== undefined &&
         notice.orcaStop.turnItemId === continuation.offeredTurnItemId
-      const content = (
-        <View style={look.tone ? styles.toneText : styles.onTextColumn}>
-          {look.tone ? (
-            <Text selectable={INLINE_TEXT_SELECTION} style={textStyle}>
-              {shownText}
-            </Text>
-          ) : (
-            <MobileNativeChatQuietNotice {...quiet} indented={false}>
-              {shownText}
-            </MobileNativeChatQuietNotice>
-          )}
-          {continueOffered ? (
-            <MobileNativeChatInterruptedContinueButton onPress={continuation.continueNow} />
-          ) : signIn ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityHint={signIn.hint}
-              onPress={signIn.onPress}
-              style={({ pressed }) => [
-                sheetPrimaryButtonStyles.button,
-                styles.action,
-                pressed && sheetPrimaryButtonStyles.pressed
-              ]}
-            >
-              <Text style={sheetPrimaryButtonStyles.label}>
-                {t('chat.notice.signIn', 'Sign in')}
-              </Text>
-            </Pressable>
-          ) : !muted ? (
-            <MobileAntigravityVerificationAction
-              notice={notice}
-              tone={look.tone}
-              agentName={names.agentName}
-              fontScale={fontScale}
-            />
-          ) : null}
-          {detail || payload ? (
-            <View>
-              <MobileNativeChatNoticeDisclosure
-                summary={t('pullRequest.markdownBlocks.details', 'Details')}
-                expanded={expanded}
-                fontScale={fontScale}
-                onPress={() => setExpanded((open) => !open)}
-                onLongPress={onLongPress}
-              />
-              {expanded ? diagnosticBody : null}
-            </View>
-          ) : null}
-        </View>
-      )
-      if (!look.tone) {
-        return content
+      // A move says elsewhere why the reply stopped; only its Continue needs the row.
+      if (notice.orcaStop?.cause === 'move' && !continueOffered) {
+        return null
       }
-      const Icon = signedIn
-        ? CircleCheck
-        : look.tone === 'warning'
-          ? AlertTriangle
-          : look.tone === 'error'
-            ? AlertCircle
-            : Info
+      const verify = muted ? null : antigravityVerificationAction(notice, look.tone, names.agent, t)
+      const action = continueOffered
+        ? {
+            label: t('common.continue', 'Continue'),
+            icon: Play,
+            onPress: continuation.continueNow,
+            accessibilityHint: t(
+              'chat.interruptedContinue.explanation',
+              'Continue, and the agent first checks whether its last step finished.'
+            )
+          }
+        : signIn
+          ? {
+              label: t('chat.notice.signIn', 'Sign in'),
+              onPress: signIn.onPress,
+              accessibilityHint: signIn.hint
+            }
+          : (verify?.action ?? null)
+      const details = detail || payload ? diagnosticString : null
+      if (!look.tone && !action && !details && !signedIn) {
+        return <MobileNativeChatQuietNotice {...quiet}>{shownText}</MobileNativeChatQuietNotice>
+      }
       return (
-        <View style={muted ? styles.toneCard : [styles.card, styles.toneCard, styles.toneFill]}>
-          <MobileNativeChatToneIcon
-            icon={Icon}
-            color={toneColor(colors, muted ? 'notice' : look.tone)}
-            fontScale={fontScale}
-          />
-          {content}
-        </View>
+        <MobileNativeChatNoticeCard
+          icon={
+            signedIn
+              ? CircleCheck
+              : look.tone === 'warning'
+                ? AlertTriangle
+                : look.tone === 'error'
+                  ? AlertCircle
+                  : Info
+          }
+          tone={look.tone === 'error' ? 'red' : look.tone === 'warning' ? 'amber' : 'neutral'}
+          muted={muted}
+          text={speaker ? `${speaker} · ${shownText}` : shownText}
+          action={action}
+          actionNote={verify && action === verify.action ? verify.site : null}
+          details={details}
+          fontScale={fontScale}
+          onLongPress={onLongPress}
+        />
       )
     }
   }

@@ -88,7 +88,10 @@ async function replaySpoolFileRecordsFlow(
   let highest = replay.after
   const sent: number[] = []
   const outcome = await replaySpoolFileFlow({
-    ...replay,
+    path: replay.path,
+    after: replay.after,
+    current: replay.current,
+    onCancel: replay.onCancel,
     deliver: (record) => {
       if (record.seq <= highest || !replay.index.has(record.seq)) {
         return true
@@ -172,7 +175,7 @@ async function waitAndReplaySpoolFileFlow(driver: SpoolFlowDriver): Promise<numb
   return file.highest
 }
 
-export type FlowMemoryStream = {
+type FlowMemoryStream = {
   memory: () => readonly HeldRecord[]
   head: () => number
   after: number
@@ -186,7 +189,7 @@ export type FlowMemoryStream = {
 }
 
 /** Streams memory tail and live records through flow credit until invalidated. */
-export async function streamMemoryTail(stream: FlowMemoryStream): Promise<void> {
+async function streamMemoryTail(stream: FlowMemoryStream): Promise<void> {
   let { after } = stream
   let memory = stream.memory()
   let index = stream.head()

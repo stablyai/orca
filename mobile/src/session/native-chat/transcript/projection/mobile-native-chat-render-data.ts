@@ -1,5 +1,7 @@
 import { foldAutomationRunCards } from '../../../../../../src/shared/native-chat/transcript/native-chat-transcript-projection'
-import { formatAgentTypeLabel } from '../../../../../../src/shared/agent-status/presentation/agent-type-label'
+import { useMobileAgentHostScope } from '../../../../agents/mobile-agent-host-context'
+import { formatMobileAgentTypeLabel } from '../../../../agents/mobile-tui-agents'
+import { useMobileRegisteredAgentLabelsVersion } from '../../../../agents/use-mobile-tui-agent-label'
 import { describeLoadError } from '../../../../components/feedback/load-error-description'
 import type { NativeChatEmptyStateCopy } from '../../../../../../src/shared/native-chat/native-chat-empty-state'
 import { isRootAgentJournalItem } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-producer'
@@ -22,6 +24,7 @@ import {
   type NativeChatMessage
 } from '../../../../../../src/shared/native-chat/native-chat-types'
 import type { AgentType } from '../../../../../../src/shared/agent-status/contracts/agent-status-types'
+import type { MobileNativeChatOwnInputs } from '../../composer/delivery/mobile-native-chat-send'
 import type { MobileNativeChatStatus } from '../../status/mobile-native-chat-session-status'
 import { orderNativeChatDisplayMessages } from '../../../../../../src/shared/native-chat/transcript/messages/native-chat-message-order'
 import type { Translate } from '../../../../i18n/mobile-i18n'
@@ -57,7 +60,7 @@ function mobileNativeChatEmptyStateCopy(
 }
 
 /** An empty chat's copy, and the agent whose mark heads a new chat. */
-export type MobileNativeChatEmptyState = NativeChatEmptyStateCopy & { agent?: string }
+type MobileNativeChatEmptyState = NativeChatEmptyStateCopy & { agent?: string }
 
 export function mobileNativeChatEmptyState(
   status: MobileNativeChatStatus,
@@ -66,10 +69,11 @@ export function mobileNativeChatEmptyState(
   error?: string,
   sessionLive = false,
   /** A sent /clear hid the old rows: a blank list until its divider lands, not new-chat copy. */
-  clearing = false
+  clearing = false,
+  hostId?: string | null
 ): MobileNativeChatEmptyState | null {
   const agentLabel = agent
-    ? formatAgentTypeLabel(agent)
+    ? formatMobileAgentTypeLabel(agent, hostId)
     : t('session.nativeChatRenderData.defaultAgentLabel', 'the agent')
   // A new chat shows who it is with.
   const newChat = () => ({
@@ -94,12 +98,27 @@ export function mobileNativeChatEmptyState(
   }
 }
 
+export function useChatEmptyState(
+  status: MobileNativeChatStatus,
+  agent: string | null | undefined,
+  t: Translate,
+  error?: string,
+  sessionLive = false,
+  clearing = false
+): MobileNativeChatEmptyState | null {
+  const hostScope = useMobileAgentHostScope()
+  useMobileRegisteredAgentLabelsVersion(hostScope)
+  return mobileNativeChatEmptyState(status, agent, t, error, sessionLive, clearing, hostScope)
+}
+
 export type MobileNativeChatPendingItem = {
   id: string
   text: string
   images?: string[]
   sentAt?: number
   pendingSend?: NativeChatMessage['pendingSend']
+  /** Refused: it belongs to no turn until it is sent again with these. */
+  resend?: MobileNativeChatOwnInputs
 }
 
 export function foldMobileNativeChatMessages(
@@ -117,7 +136,7 @@ export function isMobileNativeChatSource(message: NativeChatMessage): boolean {
   return isRootAgentJournalItem(message) && !isUndrawnProviderFrameMessage(message)
 }
 
-export function prepareMobileNativeChatMessages(
+function prepareMobileNativeChatMessages(
   messages: readonly NativeChatMessage[],
   agent: AgentType,
   recordSource?: (message: NativeChatMessage, visible: boolean) => void
@@ -190,6 +209,7 @@ export function buildMobileNativeChatTransientData({
       ],
       timestamp: item.sentAt ?? null,
       pendingSend: item.pendingSend ?? 'active',
+      ...(item.resend ? { unsent: true as const } : {}),
       source: 'transcript'
     })
   }

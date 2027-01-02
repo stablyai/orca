@@ -1,5 +1,5 @@
-import type { PluginLockEntry } from '../../../shared/plugins/installation/plugin-install-lockfile'
-import { splitQualifiedPluginKey } from '../../../shared/plugins/catalog/plugin-marketplace'
+import type { PluginLockEntry } from '#shared/plugins/installation/plugin-install-lockfile'
+import { splitQualifiedPluginKey } from '#shared/plugins/catalog/plugin-marketplace'
 import { readPluginManifestText } from '../artifacts/plugin-manifest-file'
 import { readPluginLockfile } from './plugin-install-lockfile-store'
 

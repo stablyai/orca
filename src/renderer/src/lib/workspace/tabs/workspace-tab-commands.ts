@@ -1,3 +1,6 @@
+import { pageKeyOfWebsiteBrowser } from '@/store/pinned-website-browsers'
+import { selectOpenPluginPage } from '@/store/open-plugin-page'
+import { PINNED_WEBSITES_OWNER_ID } from '#shared/browser/pinned-websites'
 import type { KeybindingContext } from '../../../../../shared/keybindings/types'
 import {
   toVisibleTabType,
@@ -23,12 +26,12 @@ import {
   isFloatingWorkspacePanelFocused,
   switchFloatingWorkspaceRecentTab,
   switchFloatingWorkspaceTab
-} from '../../../components/floating-terminal/workspace/floating-workspace-terminal-actions'
-import { TOGGLE_FLOATING_TERMINAL_EVENT } from '../../../components/floating-terminal/workspace/floating-workspace-open-intent'
+} from '@/store/workspaces/floating/floating-workspace-terminal-actions'
+import { TOGGLE_FLOATING_TERMINAL_EVENT } from '@/store/workspaces/floating/floating-workspace-open-intent'
 import { closeWorkspaceBrowserTab } from '../../browser/workspace/workspace-browser-tab-close'
 import { resolveBrowserWorkspaceOwner } from '../../browser/workspace/browser-workspace-source-resolution'
-import { isBotChatTab } from '@/components/bots/bot-workspace'
-import { displayedTabNavOrder } from '@/components/bots/bot-home-tab-order'
+import { isBotChatTab } from '@/lib/bots/workspaces/bot-workspace'
+import { displayedTabNavOrder } from '@/lib/workspace/tabs/order/bot-home-tab-order'
 import { reorderTabInGroup } from '@/runtime/workspace-layout/commands/tab-group-layout-owner-commands'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 
@@ -45,6 +48,8 @@ export type WorkspaceTabCommand =
       context?: KeybindingContext
       skipEmptyCheck?: boolean
       bulk?: boolean
+      /** A terminal tab's last check, after every question; false keeps the tab. */
+      beforeClose?: () => boolean
     }
   | {
       type: 'switch'
@@ -159,10 +164,15 @@ export function moveActiveTab(worktreeId: string | null, direction: -1 | 1): boo
   if (tabId === pinnedHomeTabId) {
     return false
   }
-  const visibleTabIds = refs.map((ref) => ref.tabId)
-  const index = visibleTabIds.indexOf(tabId)
-  const neighborId = index === -1 ? undefined : visibleTabIds[index + direction]
-  if (!neighborId || neighborId === pinnedHomeTabId || !group.tabOrder.includes(neighborId)) {
+  const index = refs.findIndex((ref) => ref.tabId === tabId)
+  const neighbor = index === -1 ? undefined : refs[index + direction]
+  const neighborId = neighbor?.tabId
+  if (
+    !neighborId ||
+    neighborId === pinnedHomeTabId ||
+    refs[index]?.isPinned !== neighbor.isPinned ||
+    !group.tabOrder.includes(neighborId)
+  ) {
     return false
   }
   const tabOrder = group.tabOrder.filter((id) => id !== tabId)
@@ -190,6 +200,13 @@ export function dispatchWorkspaceTabCommand(command: WorkspaceTabCommand): boole
     const target = resolveCloseTarget(state, command.target, command.worktreeId)
     if (!target) {
       return false
+    }
+    if (target.worktreeId === PINNED_WEBSITES_OWNER_ID) {
+      // A pinned website is a page, not a tab: closing it leaves the page, and a hidden one has none to leave.
+      if (selectOpenPluginPage(state)?.tabKey === pageKeyOfWebsiteBrowser(target)) {
+        state.closePluginsPage()
+      }
+      return true
     }
     if (!target.tab) {
       if (!target.browserWorkspaceId) {
@@ -231,15 +248,20 @@ export function dispatchWorkspaceTabCommand(command: WorkspaceTabCommand): boole
       command.bulk || command.skipEmptyCheck
         ? undefined
         : captureWorkspaceEmptiedReaction(target.worktreeId)
-    const close = () =>
-      commands.closeItem(tab.id, { whenEmptied, skipRunningProcessConfirm: command.bulk })
+    const close = (pinConfirmed = false) =>
+      commands.closeItem(tab.id, {
+        whenEmptied,
+        skipRunningProcessConfirm: command.bulk,
+        beforeClose: command.beforeClose,
+        pinConfirmed
+      })
     if (tab.contentType === 'terminal' || command.bulk) {
       close()
     } else {
       guardPinnedTabClose({
         isPinned: tab.isPinned === true,
         tabLabel: resolvePinnedTabLabel(state, target.worktreeId, tab.id),
-        onClose: close,
+        onClose: () => close(tab.isPinned === true),
         unsentNotes
       })
     }

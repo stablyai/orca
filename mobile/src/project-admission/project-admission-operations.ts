@@ -11,7 +11,7 @@ import { readHostDirectory } from '../host-folders/host-directory-read'
 const ADD_TIMEOUT_MS = 15_000
 const CANCEL_CLONE_TIMEOUT_MS = 30_000
 const CREATE_TIMEOUT_MS = 60_000
-export const CLONE_TIMEOUT_MS = 10 * 60_000
+const CLONE_TIMEOUT_MS = 10 * 60_000
 
 const admittedRepo = z.looseObject({ id: z.string(), path: z.string(), displayName: z.string() })
 
@@ -205,7 +205,7 @@ const repoDefaultCreateParentRead = bindDeferredRpcOperation(
 )
 
 /** Where new projects go on the host: its configured location, else `<home>/orca/projects`. */
-export async function readHostDefaultCreateParent(client: RpcClient): Promise<string> {
+async function readHostDefaultCreateParent(client: RpcClient): Promise<string> {
   return repoDefaultCreateParentRead.interpret(await repoDefaultCreateParentRead.request(client))
     .parentPath
 }
@@ -218,9 +218,4 @@ export async function readHostPlaces(host: { client: RpcClient }): Promise<HostP
     readHostDefaultCreateParent(host.client)
   ])
   return { home: home.resolvedPath, pathFlavor: home.pathFlavor, defaultParent }
-}
-
-/** The host's own words for a refused add, clone or create. */
-export function admissionErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }

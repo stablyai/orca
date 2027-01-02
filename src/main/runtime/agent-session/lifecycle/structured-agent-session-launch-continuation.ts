@@ -12,12 +12,12 @@ import {
   providerRelayChatsIdleStoppedThisRun,
   providerRelayRunLiveness
 } from '../../../provider-relay/app-provider-relays'
-import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
-import { isUnplannedAgentSessionOrcaStop } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-orca-stop'
+import { retiringProviderRelayAtLaunch } from '../../../provider-relay/provider-relay-exit-probes'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { isUnplannedAgentSessionOrcaStop } from '#shared/agent-session/lifecycle/stopping/agent-session-orca-stop'
 import type { KeptAgentRebind } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-kept-agent'
 
-export const STRUCTURED_AGENT_SESSION_LAUNCH_CONTINUATION_OWNER =
-  'trusted-local:launch-continuation'
+const STRUCTURED_AGENT_SESSION_LAUNCH_CONTINUATION_OWNER = 'trusted-local:launch-continuation'
 
 type RestartContinuationAnswer = Awaited<
   ReturnType<StructuredAgentSessionRestartResume['continueAfterRestart']>
@@ -43,7 +43,7 @@ export type StructuredAgentSessionLaunchContinuation = {
   noHost?: true
 }
 
-export type StructuredAgentSessionLaunchContinuationDeps = {
+type StructuredAgentSessionLaunchContinuationDeps = {
   restartResume: Pick<
     StructuredAgentSessionRestartResume,
     'adoptCrashCuts' | 'continueAfterRestart' | 'passOverAutomatic' | 'list' | 'listFailures'
@@ -138,7 +138,11 @@ async function continueColdChats(
     )
   const offers = async () => [
     ...(await deps.restartResume.list()),
-    ...(await deps.restartResume.listFailures())
+    // A failure keeps the first cut's recordedAt, which can be a run older than the failure.
+    ...(await deps.restartResume.listFailures()).map(({ sessionId, failedAt }) => ({
+      sessionId,
+      recordedAt: failedAt
+    }))
   ]
   const offered = new Set((await offers()).map((offer) => offer.sessionId))
   // Each chat's own owner says how its run ended: a crash, or a quit killed before it recorded its
@@ -171,7 +175,11 @@ async function continueColdChats(
         cutUnknown = true
         return []
       })
-    return new Set([...heldByLastRun, ...recorded].filter((sessionId) => !continued.has(sessionId)))
+    return new Set(
+      [...heldByLastRun, ...recorded].filter(
+        (sessionId) => !continued.has(sessionId) && !kept.has(sessionId) && !finished.has(sessionId)
+      )
+    )
   }
   const unknownCut = () => (cutUnknown ? { cutUnknown: true as const } : {})
   try {
@@ -233,7 +241,15 @@ export function structuredAgentSessionLaunchContinuationDeps(
             .filter((sessionId) => !isExplicitlyClosedSession(host.deps.store, sessionId))
           const verdicts = await Promise.all(
             held.map(async (sessionId) => {
-              const record = host.deps.store.getRecord(sessionId)
+              let record = host.deps.store.getRecord(sessionId)
+              const retirement = record && retiringProviderRelayAtLaunch(record)
+              if (retirement) {
+                await retirement
+                if (isExplicitlyClosedSession(host.deps.store, sessionId)) {
+                  return 'gone'
+                }
+                record = host.deps.store.getRecord(sessionId)
+              }
               return record ? providerRelayRunLiveness(record) : 'gone'
             })
           )

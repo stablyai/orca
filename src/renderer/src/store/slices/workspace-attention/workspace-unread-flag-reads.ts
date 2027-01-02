@@ -2,20 +2,37 @@ import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/work
 import { findKnownWorktreeById } from '../worktrees/listing/detected-worktree-meta'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
-import '../../../../../shared/folder-workspaces/folder-workspace-execution-host'
 import { getFolderWorkspaceHostId } from '../../../../../shared/folder-workspaces/folder-workspace-host-id'
 import type { AppState } from '../../types'
+import { directHostByRelayedWslHost } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-direct-hosts'
+import { getVisibleSidebarHostIdSet } from '../../../../../shared/sidebar-list/hosts/host-filtering'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 
 // Read-only lookups of the persisted workspace flag and the row it lives on.
 
-/** Same-id folder rows: the on-screen host's, else the first. */
+/** Same-id folder rows: the on-screen host's, else the one the sidebar's host filter lists. */
 export function folderRowToMark(
   state: AppState,
   worktreeId: string,
   folderWorkspaceId: string
 ): FolderWorkspace | undefined {
-  return folderRowOnHost(state, folderWorkspaceId, onScreenHostId(state, worktreeId))
+  const onScreenHost = onScreenHostId(state, worktreeId)
+  if (onScreenHost) {
+    return folderRowOnHost(state, folderWorkspaceId, onScreenHost)
+  }
+  const visibleHosts = getVisibleSidebarHostIdSet(
+    state.visibleWorkspaceHostIds,
+    state.workspaceHostScope
+  )
+  const hostOf = (row: FolderWorkspace): ExecutionHostId =>
+    getFolderWorkspaceHostId(row, state.projectGroups)
+  const rows = selectFolderWorkspaces(state).filter((row) => row.id === folderWorkspaceId)
+  const listed = visibleHosts ? rows.filter((row) => visibleHosts.has(hostOf(row))) : rows
+  const candidates = listed.length > 0 ? listed : rows
+  const row = candidates[0]
+  const directHostId =
+    row && directHostByRelayedWslHost(state, state.runtimeStatusByEnvironmentId).get(hostOf(row))
+  return candidates.find((candidate) => hostOf(candidate) === directHostId) ?? row
 }
 
 /** The folder row on `host`, or the first same-id row when no host is named. */

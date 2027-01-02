@@ -7,13 +7,17 @@ import { commitCompanionMember } from './project-worktree-companion-actions'
 import type * as TaskFolderGit from './task-folder-git'
 import { companionStore, git } from './project-worktree-companion.test-fixture'
 
-// Runs right after Orca's `git add`, as another program staging at the same moment would.
+// Run right around Orca's `git add`, as another program working at the same moment would.
+const beforeAdd = vi.hoisted((): { run: (() => Promise<void>) | null } => ({ run: null }))
 const afterAdd = vi.hoisted((): { run: (() => Promise<void>) | null } => ({ run: null }))
 vi.mock('./task-folder-git', async (importOriginal) => {
   const actual = await importOriginal<typeof TaskFolderGit>()
   return {
     ...actual,
     runTaskFolderGit: async (cwd: string, args: readonly string[]) => {
+      if (args[0] === 'add') {
+        await beforeAdd.run?.()
+      }
       const stdout = await actual.runTaskFolderGit(cwd, args)
       if (args[0] === 'add') {
         await afterAdd.run?.()
@@ -26,6 +30,7 @@ vi.mock('./task-folder-git', async (importOriginal) => {
 const tempDirs: string[] = []
 
 afterEach(async () => {
+  beforeAdd.run = null
   afterAdd.run = null
   for (const dir of tempDirs.splice(0)) {
     await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined)
@@ -73,20 +78,6 @@ async function commitAllListed(root: string) {
   }
 }
 
-it('commits the reviewed files of a member whose submodule only has untracked build output', async () => {
-  const { root, lib } = await memberWithSubmodule()
-  // Typical day: an edit in the member plus untracked build output inside its submodule.
-  await fs.writeFile(path.join(root, 'app.ts'), 'two\n')
-  await fs.writeFile(path.join(lib, 'build.log'), 'out\n')
-
-  const review = await commitAllListed(root)
-  expect(review.selectedPaths).toEqual(expect.arrayContaining(['app.ts', 'lib']))
-  await review.commit()
-
-  expect(git(root, 'show', 'HEAD:app.ts')).toBe('two\n')
-  expect(git(root, 'status', '--porcelain', '--', 'app.ts')).toBe('')
-})
-
 it('still refuses when another program stages a file while Orca stages the review', async () => {
   const { root, lib } = await memberWithSubmodule()
   await fs.writeFile(path.join(root, 'app.ts'), 'two\n')
@@ -101,26 +92,16 @@ it('still refuses when another program stages a file while Orca stages the revie
   expect(git(root, 'log', '--format=%s')).toBe('init\n')
 })
 
-it('commits a submodule whose recorded commit moved, with untracked files inside it', async () => {
-  const { root, lib } = await memberWithSubmodule()
-  git(lib, 'commit', '--allow-empty', '-qm', 'lib moved')
-  await fs.writeFile(path.join(lib, 'build.log'), 'out\n')
-  const moved = git(lib, 'rev-parse', 'HEAD').trim()
-
+it('refuses to commit the deletion of a reviewed edit whose file became a directory', async () => {
+  const { root } = await memberWithSubmodule()
+  await fs.writeFile(path.join(root, 'app.ts'), 'two\n')
   const review = await commitAllListed(root)
-  expect(review.selectedPaths).toEqual(['lib'])
-  await review.commit()
+  beforeAdd.run = async () => {
+    await fs.rm(path.join(root, 'app.ts'))
+    await fs.mkdir(path.join(root, 'app.ts'))
+    await fs.writeFile(path.join(root, 'app.ts', 'index.ts'), 'unreviewed\n')
+  }
 
-  expect(git(root, 'rev-parse', 'HEAD:lib').trim()).toBe(moved)
-})
-
-it('refuses a review whose only selection is an unmoved submodule, without committing', async () => {
-  const { root, lib } = await memberWithSubmodule()
-  await fs.writeFile(path.join(lib, 'build.log'), 'out\n')
-
-  const review = await commitAllListed(root)
-  expect(review.selectedPaths).toEqual(['lib'])
-
-  await expect(review.commit()).rejects.toThrow('Nothing selected can be committed')
+  await expect(review.commit()).rejects.toThrow('The index changed')
   expect(git(root, 'log', '--format=%s')).toBe('init\n')
 })

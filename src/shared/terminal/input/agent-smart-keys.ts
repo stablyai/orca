@@ -14,9 +14,9 @@ const SHIFT_LEFT = '\x1b[1;2D'
 /** The gap between a key's writes; ESC ESC in one write reads as Alt+Esc, not two presses. */
 export const AGENT_SMART_KEY_STEP_MS = 120
 
-export type AgentSmartKeyAgent = 'claude' | 'codex' | 'opencode'
+type AgentSmartKeyAgent = 'claude' | 'codex' | 'opencode'
 
-export type AgentSmartKeyState = 'working' | 'permission' | 'question' | 'idle'
+type AgentSmartKeyState = 'working' | 'permission' | 'question' | 'idle'
 
 export type AgentSmartKeyName =
   | 'stop'
@@ -197,6 +197,14 @@ export function resolveAgentSmartKeys(
   }
   const approval = parseNativeChatApprovalEnvelope(row.interactivePrompt, agent)
   if (approval) {
+    // Claude's plan choices select a permission mode. Option 2 can mean "manually approve edits".
+    if (agentId === 'claude' && approval.tool === 'ExitPlanMode' && !approval.noAlways) {
+      return withKeys('permission', [
+        plain('option1', '1', '1'),
+        plain('option2', '2', '2'),
+        word('cancel', 'Esc', [ESC])
+      ])
+    }
     // Why: 2 would answer No or switch Claude to auto mode when the host says there is no Always.
     return withKeys(
       'permission',

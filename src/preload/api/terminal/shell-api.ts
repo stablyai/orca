@@ -4,6 +4,7 @@ import type { ShellPathExistence } from '../../../shared/file-access/path-existe
 import type {
   ShellOpenExternalEditorRequest,
   ShellOpenExternalEditorResult,
+  ShellOpenFilePathResult,
   ShellOpenFileResult,
   ShellOpenLocalPathResult
 } from '../../../shared/shell/opening/shell-open-types'
@@ -24,13 +25,16 @@ export type ShellApi = {
     request: ShellOpenExternalEditorRequest
   ) => Promise<ShellOpenExternalEditorResult>
   openUrl: (url: string) => Promise<void>
+  /** Desktop only: hands a validated mailto: URL to the mail app. */
+  openMailto?: (url: string) => Promise<void>
   /** Desktop only: opens a forward's local URL, choosing 127.0.0.1 when another app holds [::1]. */
   openForwardedUrl?: (request: ForwardedUrlOpenRequest) => Promise<ForwardedUrlOpenResult>
   openFilePath: (
     path: string,
     ownerHostId: ExecutionHostId,
-    location?: RuntimeFileOpenPosition
-  ) => Promise<boolean>
+    location?: RuntimeFileOpenPosition,
+    htmlHash?: string
+  ) => Promise<ShellOpenFilePathResult>
   openFileUri: (uri: string, ownerHostId: ExecutionHostId) => Promise<ShellOpenFileResult>
   pathsExist?: (paths: string[]) => Promise<ShellPathExistence[]>
   /** `wakeWslDistro`: a click, a user act that may start a stopped WSL distro. */

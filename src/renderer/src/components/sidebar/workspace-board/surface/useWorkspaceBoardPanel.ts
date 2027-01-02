@@ -29,6 +29,7 @@ const WORKSPACE_BOARD_ESCAPE_BLOCKING_OVERLAY_SELECTOR = [
 ].join(', ')
 
 export const TOGGLE_WORKSPACE_BOARD_EVENT = 'orca:toggle-workspace-board'
+export const CLOSE_WORKSPACE_BOARD_EVENT = 'orca:close-workspace-board'
 
 export type WorkspaceBoardPanelState = {
   workspaceBoardOpen: boolean
@@ -134,7 +135,8 @@ export function useWorkspaceBoardPanel(): WorkspaceBoardPanelState {
     }
 
     const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape' || isImeOwnedKeyboardEvent(event)) {
+      // A held Escape that just closed a nested overlay must not also close the board.
+      if (event.key !== 'Escape' || event.repeat || isImeOwnedKeyboardEvent(event)) {
         return
       }
       if (workspaceBoardMenuOpen) {
@@ -183,8 +185,12 @@ export function useWorkspaceBoardPanel(): WorkspaceBoardPanelState {
 
   useEffect(() => {
     window.addEventListener(TOGGLE_WORKSPACE_BOARD_EVENT, toggleWorkspaceBoard)
-    return () => window.removeEventListener(TOGGLE_WORKSPACE_BOARD_EVENT, toggleWorkspaceBoard)
-  }, [toggleWorkspaceBoard])
+    window.addEventListener(CLOSE_WORKSPACE_BOARD_EVENT, closeWorkspaceBoard)
+    return () => {
+      window.removeEventListener(TOGGLE_WORKSPACE_BOARD_EVENT, toggleWorkspaceBoard)
+      window.removeEventListener(CLOSE_WORKSPACE_BOARD_EVENT, closeWorkspaceBoard)
+    }
+  }, [closeWorkspaceBoard, toggleWorkspaceBoard])
 
   return {
     workspaceBoardOpen,

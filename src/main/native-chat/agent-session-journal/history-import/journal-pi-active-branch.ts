@@ -1,6 +1,6 @@
 import { performance } from 'node:perf_hooks'
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { parseJsonObject } from '../../../ai-vault/parsing/session-json-object'
 import { timestampMs } from '../../../ai-vault/parsing/session-record-time'
 import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
@@ -23,6 +23,7 @@ export function createPiTranscriptCollector<T>(
 ): {
   record(line: string, fallbackId: string, lineIndex: number): void
   project(keep: (item: T) => void): Promise<void>
+  conversationName(): string | undefined
   close(): void
 } {
   let db: Database.Database
@@ -62,6 +63,7 @@ export function createPiTranscriptCollector<T>(
   let fileIndex = 0
   let version = 1
   let leafId: string | null = null
+  let conversationName: string | undefined
   let closed = false
   return {
     record(line, fallbackId, lineIndex) {
@@ -109,6 +111,10 @@ export function createPiTranscriptCollector<T>(
           throw new Error('Pi session has duplicate branch identities')
         }
         throw error
+      }
+      if (record.type === 'session_info') {
+        // As in Pi, the last entry wins; the record store drops a blank name.
+        conversationName = typeof record.name === 'string' ? record.name : undefined
       }
       leafId = id
       fileIndex += 1
@@ -196,6 +202,7 @@ export function createPiTranscriptCollector<T>(
         await emit(0, compactionDepth - 1)
       }
     },
+    conversationName: () => conversationName,
     close() {
       if (closed) {
         return

@@ -1,4 +1,4 @@
-import type { OrchestrationCompatibilityEvidence } from '../../../../../shared/orchestration/orchestration-compatibility-evidence'
+import type { OrchestrationCompatibilityEvidence } from '#shared/orchestration/orchestration-compatibility-evidence'
 import type {
   DispatchContextRow,
   LegacyCompatibilityPrincipalRow,
@@ -9,9 +9,6 @@ import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { OrchestrationCompatibilityCallerAuthority } from '../../../orchestration/terminal-authority/orchestration-compatibility-authority'
 import '../../../orchestration/db/orchestration-db'
 import { LEGACY_CONTRACT_VERSION } from '../../../orchestration/db/contract-constants'
-import '../../../orchestration/db/messages/mailbox-routing-page'
-import '../../../orchestration/db/dispatch-row-writer'
-import '../../../orchestration/db/attempt-outcome-projection'
 import type { RpcRequest } from '../../core'
 import {
   equivalentLegacyPaneKey,
@@ -34,16 +31,18 @@ export function resolveAttestedLegacyPrincipal(args: {
   authority?: OrchestrationCompatibilityCallerAuthority
 }): LegacyCompatibilityPrincipalRow {
   const authority = args.authority ?? verifyAttestedLegacyCandidate(args)
-  return args.runtime.getOrchestrationDb().commitLegacyCompatibilityPrincipal({
-    runId: args.candidate.runId,
-    dispatchId: args.candidate.dispatchId,
-    role: args.candidate.role,
-    hostScope: JSON.stringify(authority.hostScope),
-    terminalHandle: args.candidate.terminalHandle,
-    paneKey: args.candidate.paneKey,
-    launchTokenHash: authority.launchTokenHash,
-    processIncarnation: authority.processIncarnation
-  }).principal
+  return args.runtime.parts.orchestration
+    .getOrchestrationDb()
+    .legacyPrincipals.commitLegacyCompatibilityPrincipal({
+      runId: args.candidate.runId,
+      dispatchId: args.candidate.dispatchId,
+      role: args.candidate.role,
+      hostScope: JSON.stringify(authority.hostScope),
+      terminalHandle: args.candidate.terminalHandle,
+      paneKey: args.candidate.paneKey,
+      launchTokenHash: authority.launchTokenHash,
+      processIncarnation: authority.processIncarnation
+    }).principal
 }
 
 export function verifyAttestedLegacyCandidate(args: {
@@ -51,7 +50,9 @@ export function verifyAttestedLegacyCandidate(args: {
   evidence?: OrchestrationCompatibilityEvidence
   candidate: LegacyPrincipalCandidate
 }) {
-  const authority = args.runtime.verifyOrchestrationCompatibilityCaller(args.evidence)
+  const authority = args.runtime.parts.orchestration.verifyOrchestrationCompatibilityCaller(
+    args.evidence
+  )
   if (
     !authority ||
     !equivalentLegacyPaneKey(args.candidate.paneKey, authority.paneKey) ||
@@ -62,7 +63,7 @@ export function verifyAttestedLegacyCandidate(args: {
   if (
     args.candidate.role === 'worker' &&
     args.candidate.dispatchId &&
-    !args.runtime.getOrchestrationDb().isDispatchProcessCurrent({
+    !args.runtime.parts.orchestration.getOrchestrationDb().workerStops.isDispatchProcessCurrent({
       dispatchId: args.candidate.dispatchId,
       paneKey: authority.paneKey,
       processIncarnation: authority.processIncarnation
@@ -80,11 +81,11 @@ export class LegacyCompatibilityAuthority {
     request: RpcRequest,
     target: { terminalHandle?: string; dispatchId?: string; taskId?: string }
   ): DispatchContextRow | undefined {
-    const db = this.runtime.getOrchestrationDb()
+    const db = this.runtime.parts.orchestration.getOrchestrationDb()
     const evidence = request.orchestrationCompatibilityEvidence
-    const adoptedRunId = db.getLegacyAdoption()?.adopted_run_id
+    const adoptedRunId = db.legacyPrincipals.getLegacyAdoption()?.adopted_run_id
     const existing = adoptedRunId
-      ? db.resolveLegacyCompatibilityPrincipalByIdentity({
+      ? db.legacyCandidates.resolveLegacyCompatibilityPrincipalByIdentity({
           runId: adoptedRunId,
           role: 'worker',
           terminalHandle: evidence?.terminalHandle,
@@ -97,7 +98,7 @@ export class LegacyCompatibilityAuthority {
         evidence,
         candidate: candidateFromPrincipal(existing)
       })
-      const settledDispatch = db.getDispatchContextById(existing.dispatch_id)
+      const settledDispatch = db.dispatches.getDispatchContextById(existing.dispatch_id)
       if (
         settledDispatch &&
         (!target.dispatchId || target.dispatchId === settledDispatch.id) &&
@@ -106,7 +107,7 @@ export class LegacyCompatibilityAuthority {
         return settledDispatch
       }
     }
-    const dispatch = db.resolveLegacyWorkerCandidate({
+    const dispatch = db.legacyCandidates.resolveLegacyWorkerCandidate({
       runId: adoptedRunId,
       terminalHandle: evidence?.terminalHandle ?? target.terminalHandle,
       paneKey: evidence?.paneKey,
@@ -114,7 +115,7 @@ export class LegacyCompatibilityAuthority {
       taskId: target.taskId
     })?.dispatch
     if (!dispatch && evidence) {
-      const retained = db.resolveLegacyWorkerCandidate({
+      const retained = db.legacyCandidates.resolveLegacyWorkerCandidate({
         runId: adoptedRunId,
         terminalHandle: target.terminalHandle,
         dispatchId: target.dispatchId,
@@ -131,10 +132,10 @@ export class LegacyCompatibilityAuthority {
     request: RpcRequest,
     params: { from?: string; resume?: string }
   ): DispatchContextRow | undefined {
-    const db = this.runtime.getOrchestrationDb()
+    const db = this.runtime.parts.orchestration.getOrchestrationDb()
     if (params.resume) {
-      const question = db.getQuestion(params.resume)
-      return question ? db.getDispatchContextById(question.dispatch_id) : undefined
+      const question = db.questions.getQuestion(params.resume)
+      return question ? db.dispatches.getDispatchContextById(question.dispatch_id) : undefined
     }
     return this.resolveWorkerDispatch(request, { terminalHandle: params.from })
   }
@@ -143,13 +144,13 @@ export class LegacyCompatibilityAuthority {
     request: RpcRequest,
     terminalHandle?: string
   ): LegacyCompatibilityPrincipalRow | undefined {
-    const db = this.runtime.getOrchestrationDb()
-    const adoption = db.getLegacyAdoption()
+    const db = this.runtime.parts.orchestration.getOrchestrationDb()
+    const adoption = db.legacyPrincipals.getLegacyAdoption()
     if (!adoption) {
       return undefined
     }
     const evidence = request.orchestrationCompatibilityEvidence
-    const existingWorker = db.resolveLegacyCompatibilityPrincipalByIdentity({
+    const existingWorker = db.legacyCandidates.resolveLegacyCompatibilityPrincipalByIdentity({
       runId: adoption.adopted_run_id,
       role: 'worker',
       terminalHandle: evidence?.terminalHandle,
@@ -163,7 +164,7 @@ export class LegacyCompatibilityAuthority {
       })
       return existingWorker
     }
-    const worker = db.resolveLegacyWorkerCandidate({
+    const worker = db.legacyCandidates.resolveLegacyWorkerCandidate({
       runId: adoption.adopted_run_id,
       terminalHandle: evidence?.terminalHandle ?? terminalHandle,
       paneKey: evidence?.paneKey
@@ -172,11 +173,11 @@ export class LegacyCompatibilityAuthority {
       return this.attestWorker(request, worker.dispatch)
     }
     if (evidence) {
-      const retained = db.resolveLegacyWorkerCandidate({
+      const retained = db.legacyCandidates.resolveLegacyWorkerCandidate({
         runId: adoption.adopted_run_id,
         terminalHandle
       })
-      const settled = db.resolveLegacyCompatibilityPrincipalByIdentity({
+      const settled = db.legacyCandidates.resolveLegacyCompatibilityPrincipalByIdentity({
         runId: adoption.adopted_run_id,
         role: 'worker',
         terminalHandle
@@ -207,8 +208,8 @@ export class LegacyCompatibilityAuthority {
     runId: string,
     required = true
   ): LegacyCompatibilityPrincipalRow | undefined {
-    const db = this.runtime.getOrchestrationDb()
-    const candidate = db.resolveLegacyCoordinatorCandidate({
+    const db = this.runtime.parts.orchestration.getOrchestrationDb()
+    const candidate = db.legacyCandidates.resolveLegacyCoordinatorCandidate({
       runId,
       terminalHandle: request.orchestrationCompatibilityEvidence?.terminalHandle,
       paneKey: request.orchestrationCompatibilityEvidence?.paneKey

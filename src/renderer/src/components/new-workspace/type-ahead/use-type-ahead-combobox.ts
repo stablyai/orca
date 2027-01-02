@@ -4,7 +4,12 @@ import { useWheelScrollable } from './use-wheel-scrollable'
 /** Track selection by row key and query so late host lists cannot retarget a keypress; clear queries on close to restore the committed display. */
 export function useTypeAheadCombobox(
   deriveRowKeys: (query: string) => readonly string[],
-  options?: { nonDefaultKeys?: ReadonlySet<string> }
+  options?: {
+    openState?: [boolean, React.Dispatch<React.SetStateAction<boolean>>]
+    nonDefaultKeys?: ReadonlySet<string>
+    /** Armed first while nothing is typed, so Enter keeps the current choice. */
+    currentKey?: string | null
+  }
 ): {
   query: string
   setQuery: (value: string) => void
@@ -25,7 +30,8 @@ export function useTypeAheadCombobox(
   setListNode: (node: HTMLDivElement | null) => void
 } {
   const [query, setQuery] = useState('')
-  const [open, setOpen] = useState(false)
+  const localOpen = useState(false)
+  const [open, setOpen] = options?.openState ?? localOpen
   const [armed, setArmed] = useState<{ key: string; query: string } | null>(null)
   const rowKeys = deriveRowKeys(query)
   const nonDefaultKeys = options?.nonDefaultKeys
@@ -37,11 +43,14 @@ export function useTypeAheadCombobox(
   // A stale arm (aimed at an earlier query) falls back to the first default-armable row.
   const armedKey = armed !== null && armed.query === query ? armed.key : null
   const explicitIndex = armedKey === null ? -1 : rowKeys.indexOf(armedKey)
-  const defaultIndex = nonDefaultKeys
+  const currentIndex =
+    query === '' && options?.currentKey ? rowKeys.indexOf(options.currentKey) : -1
+  const firstIndex = nonDefaultKeys
     ? rowKeys.findIndex((key) => !nonDefaultKeys.has(key))
     : rowKeys.length > 0
       ? 0
       : -1
+  const defaultIndex = currentIndex >= 0 ? currentIndex : firstIndex
   const armedIndex = explicitIndex >= 0 ? explicitIndex : defaultIndex
   const resolvedKey = armedIndex >= 0 ? (rowKeys[armedIndex] ?? null) : null
 
@@ -76,7 +85,7 @@ export function useTypeAheadCombobox(
     setOpen(false)
     setQuery('')
     setArmed(null)
-  }, [])
+  }, [setOpen])
 
   const handleOpenChange = useCallback(
     (next: boolean): void => {
@@ -86,7 +95,7 @@ export function useTypeAheadCombobox(
       }
       close()
     },
-    [close]
+    [close, setOpen]
   )
 
   return useMemo(
@@ -105,7 +114,19 @@ export function useTypeAheadCombobox(
       listId,
       setListNode
     }),
-    [arm, close, handleOpenChange, listId, moveArm, open, query, resolvedKey, rowKeys, setListNode]
+    [
+      arm,
+      close,
+      handleOpenChange,
+      listId,
+      moveArm,
+      open,
+      query,
+      resolvedKey,
+      rowKeys,
+      setListNode,
+      setOpen
+    ]
   )
 }
 

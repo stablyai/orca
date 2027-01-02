@@ -1,19 +1,20 @@
+import type { HostSettingsReply } from '#shared/rpc-contract/client-ui/client-settings-rpc-results'
 import { useEffect, useOptimistic, useTransition } from 'react'
 import { toast } from 'sonner'
-import { onProviderAccountOrderChanged } from '@/lib/provider-account-order-window-event'
+import { onProviderAccountOrderChanged } from '@/lib/provider-accounts/provider-account-order-window-event'
 import type { Translate } from '@/i18n/use-translate'
 import {
   applyProviderAccountViewOrder,
   normalizeProviderAccountOrder,
   type OrderedAccountProvider,
   type ProviderAccountOrder
-} from '../../../../../shared/agent-accounts/provider-account-order'
-import { getManagedAccountPrimaryLabel } from '../../../../../shared/agent-accounts/managed-account-display-names'
-import { errorMessage } from '../../../../../shared/errors/error-message'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { readHostOwnedSetting } from '../../../../../shared/settings/host-owned-settings'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { useServerSettingValue, type HostSettingsReply } from '../host-scope/use-host-setting'
+} from '#shared/agent-accounts/provider-account-order'
+import { getManagedAccountPrimaryLabel } from '#shared/agent-accounts/managed-account-display-names'
+import { errorMessage } from '#shared/errors/error-message'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { readHostOwnedSetting } from '#shared/settings/host-owned-settings'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { useServerSettingValue } from '../host-scope/use-host-setting'
 import type { SavedAccountReorder } from './sortable-account-rows'
 
 export type AccountsPaneOrder = {
@@ -93,7 +94,8 @@ export function orderedAccountList<
   provider: OrderedAccountProvider,
   roster: readonly T[],
   visible: readonly T[],
-  disabled: boolean
+  disabled: boolean,
+  paused?: (account: T) => boolean
 ): { accounts: readonly T[]; reorder?: SavedAccountReorder<T> } {
   if (!ordering) {
     return { accounts: visible }
@@ -109,6 +111,7 @@ export function orderedAccountList<
     reorder: {
       label: getManagedAccountPrimaryLabel,
       saving: disabled || ordering.saving,
+      paused,
       move: (next) => save(provider, applyProviderAccountViewOrder(roster, ids, next))
     }
   }

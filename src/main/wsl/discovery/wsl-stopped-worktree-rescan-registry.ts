@@ -23,7 +23,3 @@ export function releaseAllWslStoppedWorktreeRescans(): void {
     releaseWslStoppedWorktreeRescan(id)
   }
 }
-
-export function _pendingWslStoppedWorktreeRescanCount(): number {
-  return pendingByRepoId.size
-}

@@ -12,10 +12,6 @@ import { applyPaneRootFillStyle } from './pane-layout/pane-tree-ops'
 import { createPaneDOM } from '@/lib/pane-manager/pane-dom-creation'
 import { shouldFollowMouseFocus } from './pane-focus/focus-follows-mouse'
 import { toPublicPane } from './pane-public-view'
-import { maybeStartTerminalRenderDesyncSentinel } from '@/components/terminal-pane/render-health/terminal-render-desync-trigger'
-
-// A restored terminal may become clickable before the startup import finishes.
-maybeStartTerminalRenderDesyncSentinel()
 
 export function applyManagedPaneStyles(host: PaneManagerHost): void {
   applyActivePaneStyles(host.panes.values(), host.getActivePaneId(), host.getStyleOptions())

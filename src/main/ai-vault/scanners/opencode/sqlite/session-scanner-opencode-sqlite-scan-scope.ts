@@ -1,9 +1,9 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { throwIfSignalAborted } from '../../../../../shared/concurrency/abort-signal-reason'
+import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
 import type { WorkerThreadRequestOwner } from '../../../../worker-threads/worker-thread-request-queue'
 import type { SqliteReaderAgent } from '../reader-transport/session-scanner-opencode-sqlite-worker-protocol'
 
-export const OPENCODE_SQLITE_SCAN_BUDGET_MS = 45_000
+const OPENCODE_SQLITE_SCAN_BUDGET_MS = 45_000
 
 class OpenCodeSqliteScanScope implements WorkerThreadRequestOwner {
   private readonly controller = new AbortController()

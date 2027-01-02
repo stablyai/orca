@@ -1,8 +1,8 @@
 // Notes on an image or a video frame: a numbered pin or box in coordinates relative to the media,
 // so zoom, pan and window size never move a mark.
 
-import { GENERATED_NOTE_IMAGE_MAX_EDGE } from '../../../../../../shared/native-chat/media-notes/generated-note-image'
-import { AGENT_SESSION_ATTACHMENT_NAME_MAX_BYTES } from '../../../../../../shared/agent-session/agent-session-attachments'
+import { GENERATED_NOTE_IMAGE_MAX_EDGE } from '#shared/native-chat/media-notes/generated-note-image'
+import { AGENT_SESSION_ATTACHMENT_NAME_MAX_BYTES } from '#shared/agent-session/agent-session-attachments'
 
 export type NativeChatNoteMark =
   | { kind: 'pin'; x: number; y: number }
@@ -22,7 +22,7 @@ export type NativeChatMediaNote = {
 }
 
 /** Outputs are drawn at most this long on their long edge, the size agents read images at. */
-export const NATIVE_CHAT_NOTE_IMAGE_MAX_EDGE = GENERATED_NOTE_IMAGE_MAX_EDGE
+const NATIVE_CHAT_NOTE_IMAGE_MAX_EDGE = GENERATED_NOTE_IMAGE_MAX_EDGE
 /** Characters one note may hold; the note editor stops taking text here. */
 export const NATIVE_CHAT_NOTE_TEXT_MAX = 2000
 /** Distinct video frames one message may carry. */
@@ -310,7 +310,7 @@ export function nativeChatUniqueNotesImageName(name: string, taken: ReadonlySet<
 
 /** A name as one line: control characters (a newline in a file name, say) become spaces, so a
  *  name can never start a line of its own in the notes text. */
-export function nativeChatOneLineName(name: string): string {
+function nativeChatOneLineName(name: string): string {
   return name.replace(/\p{Cc}+/gu, ' ')
 }
 
@@ -319,7 +319,8 @@ export function nativeChatPathFileName(path: string): string {
   return path.split(/[\\/]/).pop() ?? path
 }
 
-/** Output size within the edge limit, keeping the aspect ratio. */
+/** Output size within the edge limit, keeping the aspect ratio; a tiny image is enlarged, or its
+ *  numbers would cover it. */
 export function nativeChatNoteImageSize(
   width: number,
   height: number
@@ -327,7 +328,9 @@ export function nativeChatNoteImageSize(
   width: number
   height: number
 } {
-  const scale = Math.min(1, NATIVE_CHAT_NOTE_IMAGE_MAX_EDGE / Math.max(width, height))
+  const longest = Math.max(width, height)
+  const scale =
+    longest < 240 ? 256 / longest : Math.min(1, NATIVE_CHAT_NOTE_IMAGE_MAX_EDGE / longest)
   return {
     width: Math.max(1, Math.round(width * scale)),
     height: Math.max(1, Math.round(height * scale))

@@ -1,5 +1,5 @@
 import type { PtyProviderBufferSnapshotOptions } from '../../../providers/pty/provider-contract'
-import { getProviderForPty } from '../provider/registry'
+import { getProviderForPty } from '../../../providers/pty/registry'
 
 export async function serializeProviderBufferFromRuntimeController(
   ptyId: string,
@@ -10,6 +10,14 @@ export async function serializeProviderBufferFromRuntimeController(
     return (await getProviderForPty(ptyId).getBufferSnapshot?.(ptyId, opts)) ?? null
   } catch {
     return null
+  }
+}
+
+export async function readProviderImagesFromRuntimeController(ptyId: string, paintedSeq?: number) {
+  try {
+    return (await getProviderForPty(ptyId).getImages?.(ptyId, paintedSeq)) ?? []
+  } catch {
+    return []
   }
 }
 

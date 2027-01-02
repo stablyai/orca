@@ -304,9 +304,11 @@ export function findLocalFolderWorkspaceRuntimeRepo(
   folderWorkspaceId: string,
   selectedFolder?: FolderWorkspace
 ): Repo | undefined {
+  // Why named fields: renderer callers pass the whole store, too costly to spread per pane.
   const scoped = {
-    ...state,
-    folderWorkspaces: selectedFolder ? [selectedFolder] : state.folderWorkspaces
+    folderWorkspaces: selectedFolder ? [selectedFolder] : state.folderWorkspaces,
+    projectGroups: state.projectGroups,
+    repos: state.repos
   }
   const result = resolveQualifiedFolderWorkspaceResult(scoped, folderWorkspaceId)
   if (result.kind !== 'selected' || result.value.hostId !== LOCAL_EXECUTION_HOST_ID) {

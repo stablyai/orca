@@ -2,20 +2,27 @@ import {
   isReleaseChannel,
   normalizeTagToVersion,
   type ReleaseChannel
-} from '../../../shared/updater/release-channel'
-import { normalizeUpdateDelayDays, updateDelayDaysToMs } from '../../../shared/updater/update-delay'
-import type { DelayedUpdate, UpdateCheckOptions } from '../../../shared/updater/update-status-types'
-import type { UpdaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
-import type { RemoteServerUpdateInstallMode } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
-import { REMOTE_SERVER_UPDATE_PINNED_CAPABILITY } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
-import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/updater/release-channel'
+import { normalizeUpdateDelayDays, updateDelayDaysToMs } from '#shared/updater/update-delay'
+import type { DelayedUpdate, UpdateCheckOptions } from '#shared/updater/update-status-types'
+import type { UpdaterCodedMessage } from '#shared/updater/updater-failure-copy'
+import type {
+  RemoteServerUpdateDistribution,
+  RemoteServerUpdateInstallMode
+} from '#shared/remote-runtime/host-catalog/remote-server-update'
+import { REMOTE_SERVER_UPDATE_PINNED_CAPABILITY } from '#shared/remote-runtime/host-catalog/remote-server-update'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { getActiveTeamCapabilities } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import type { UpdateCheckVariant } from '../lifecycle/updater-types'
 import { getEmergencyUpdateFloor } from './updater-emergency-policy'
 import { compareVersions, isValidVersion } from './updater-fallback'
 import { fetchLatestStableReleaseTag } from './updater-latest-stable-release'
-import { fetchNewerReleaseTagsWithReadiness } from './updater-prerelease-feed'
+import {
+  fetchNewerReleaseTagsWithReadiness,
+  REMOTE_SERVER_FEED_WAIT_MS,
+  type FetchNewerReleaseTagsResult
+} from './updater-prerelease-feed'
 import { toDelayedUpdate } from './updater-release-delay'
 import {
   applyEmergencyUpdateFloor,
@@ -25,8 +32,7 @@ import {
   type TeamUpdatePolicy
 } from './updater-release-policy'
 import {
-  isLinuxHeadlessServerTarget,
-  ORCA_SERVER_SHA256SUMS_ASSET,
+  getRemoteServerRequiredAsset,
   probeRemoteServerTagReadiness,
   type PlatformManifestStatus
 } from './updater-release-readiness'
@@ -48,6 +54,7 @@ export type RemoteServerTargetInfo = {
   currentVersion: string
   hostPlatform?: NodeJS.Platform
   installMode?: RemoteServerUpdateInstallMode
+  distribution?: RemoteServerUpdateDistribution
 }
 
 export type RemoteServerReleaseResolution =
@@ -62,7 +69,7 @@ export type RemoteServerReleaseDeps = {
   fetchLatestStableTag?: typeof fetchLatestStableReleaseTag
   probeTagReadiness?: (
     tag: string,
-    target: Pick<RemoteServerTargetInfo, 'hostPlatform' | 'installMode'>,
+    target: Pick<RemoteServerTargetInfo, 'hostPlatform' | 'installMode' | 'distribution'>,
     signal?: AbortSignal
   ) => Promise<PlatformManifestStatus>
   now?: () => number
@@ -223,45 +230,17 @@ export function serverReleaseSelection(
   })
 }
 
-export async function resolveRemoteServerReleaseTarget(
-  target: RemoteServerTargetInfo,
-  options: ServerCheckOptions,
-  policyContext: RemoteServerPolicyContext,
-  deps: RemoteServerReleaseDeps = {}
-): Promise<RemoteServerReleaseResolution> {
-  const currentVersion = target.currentVersion.trim()
-  if (!isValidVersion(currentVersion)) {
-    return { kind: 'unavailable' }
-  }
-  const effectiveTeam = effectiveTeamPolicyForServer(policyContext, currentVersion)
-  if (isTeamUpdatesDisabled(effectiveTeam, currentVersion)) {
-    return { kind: 'disabled' }
-  }
-  const selection = serverReleaseSelection(effectiveTeam, currentVersion, options, policyContext)
-  const now = (deps.now ?? Date.now)()
-  const probeReadiness = deps.probeTagReadiness ?? probeRemoteServerTagReadiness
-  const probeManifestStatus = (tag: string, signal?: AbortSignal) =>
-    probeReadiness(tag, target, signal)
-  const fetchTags = deps.fetchReleaseTags ?? fetchNewerReleaseTagsWithReadiness
-  const result = await fetchTags(currentVersion, 1, {
-    includePrerelease: selection.includePrerelease,
-    ...(selection.isPerfCheck ? { releaseFilter: 'perf' as const } : {}),
-    ...(selection.minimumVersion ? { minimumVersion: selection.minimumVersion } : {}),
-    ...(selection.delayDays > 0
-      ? { minReleaseAgeMs: updateDelayDaysToMs(selection.delayDays), now }
-      : {}),
-    probeManifestStatus,
-    ...(target.hostPlatform ? { platform: target.hostPlatform } : {}),
-    ...(isLinuxHeadlessServerTarget(target) ? { requiredAsset: ORCA_SERVER_SHA256SUMS_ASSET } : {}),
-    skipDaemonProtocolHold: true,
-    failOnHistoryError: true,
-    signal: deps.signal
-  })
+/** What the listed releases already decide; null leaves it to the latest stable release. */
+function targetFromReleaseTags(
+  result: FetchNewerReleaseTagsResult,
+  selection: ReturnType<typeof releaseSelectionPolicy>,
+  currentVersion: string,
+  delayedUpdate: DelayedUpdate | null
+): RemoteServerReleaseResolution | null {
   const unavailable = (): RemoteServerReleaseResolution =>
     result.state === 'unavailable' && result.codedFailure
       ? { kind: 'unavailable', codedFailure: result.codedFailure }
       : { kind: 'unavailable' }
-  const delayedUpdate = toDelayedUpdate(result.releaseDelay?.heldRelease, selection.delayDays)
   if (selection.delayDays > 0 && !result.releaseDelay) {
     return unavailable()
   }
@@ -290,23 +269,76 @@ export async function resolveRemoteServerReleaseTarget(
   ) {
     return { kind: 'not-available', delayedUpdate }
   }
-  // Atom feed timeout/outage with zero delay still falls back to /releases/latest for stable releases.
-  const fetchLatest = deps.fetchLatestStableTag ?? fetchLatestStableReleaseTag
-  const { tag: stableTag, notReadyTag } = await fetchLatest(currentVersion, 0, {
-    probeTagReadiness: probeManifestStatus,
-    skipDaemonProtocolHold: true,
-    signal: deps.signal
-  })
+  return null
+}
+
+function targetFromStableRelease(
+  { tag: stableTag, notReadyTag }: Awaited<ReturnType<typeof fetchLatestStableReleaseTag>>,
+  releaseDelay: FetchNewerReleaseTagsResult['releaseDelay'],
+  currentVersion: string,
+  delayedUpdate: DelayedUpdate | null
+): RemoteServerReleaseResolution {
   if (notReadyTag) {
-    return result.releaseDelay && !result.releaseDelay.isTagOldEnough(notReadyTag)
+    return releaseDelay && !releaseDelay.isTagOldEnough(notReadyTag)
       ? { kind: 'not-available', delayedUpdate }
       : { kind: 'not-ready' }
   }
   if (stableTag && compareVersions(normalizeTagToVersion(stableTag), currentVersion) > 0) {
-    if (result.releaseDelay && !result.releaseDelay.isTagOldEnough(stableTag)) {
+    if (releaseDelay && !releaseDelay.isTagOldEnough(stableTag)) {
       return { kind: 'not-available', delayedUpdate }
     }
     return { kind: 'target', targetTag: stableTag, delayedUpdate }
   }
   return { kind: 'unavailable' }
+}
+
+export async function resolveRemoteServerReleaseTarget(
+  target: RemoteServerTargetInfo,
+  options: ServerCheckOptions,
+  policyContext: RemoteServerPolicyContext,
+  deps: RemoteServerReleaseDeps = {}
+): Promise<RemoteServerReleaseResolution> {
+  const currentVersion = target.currentVersion.trim()
+  if (!isValidVersion(currentVersion)) {
+    return { kind: 'unavailable' }
+  }
+  const effectiveTeam = effectiveTeamPolicyForServer(policyContext, currentVersion)
+  if (isTeamUpdatesDisabled(effectiveTeam, currentVersion)) {
+    return { kind: 'disabled' }
+  }
+  const selection = serverReleaseSelection(effectiveTeam, currentVersion, options, policyContext)
+  const now = (deps.now ?? Date.now)()
+  const probeReadiness = deps.probeTagReadiness ?? probeRemoteServerTagReadiness
+  const probeManifestStatus = (tag: string, signal?: AbortSignal) =>
+    probeReadiness(tag, target, signal)
+  const fetchTags = deps.fetchReleaseTags ?? fetchNewerReleaseTagsWithReadiness
+  const requiredAsset = getRemoteServerRequiredAsset(target)
+  const result = await fetchTags(currentVersion, 1, {
+    includePrerelease: selection.includePrerelease,
+    ...(selection.isPerfCheck ? { releaseFilter: 'perf' as const } : {}),
+    ...(selection.minimumVersion ? { minimumVersion: selection.minimumVersion } : {}),
+    ...(selection.delayDays > 0
+      ? { minReleaseAgeMs: updateDelayDaysToMs(selection.delayDays), now }
+      : {}),
+    probeManifestStatus,
+    ...(target.hostPlatform ? { platform: target.hostPlatform } : {}),
+    ...(requiredAsset ? { requiredAsset } : {}),
+    skipDaemonProtocolHold: true,
+    failOnHistoryError: true,
+    feedWaitMs: REMOTE_SERVER_FEED_WAIT_MS,
+    signal: deps.signal
+  })
+  const delayedUpdate = toDelayedUpdate(result.releaseDelay?.heldRelease, selection.delayDays)
+  const fromTags = targetFromReleaseTags(result, selection, currentVersion, delayedUpdate)
+  if (fromTags) {
+    return fromTags
+  }
+  // Atom feed timeout/outage with zero delay still falls back to /releases/latest for stable releases.
+  const fetchLatest = deps.fetchLatestStableTag ?? fetchLatestStableReleaseTag
+  const latest = await fetchLatest(currentVersion, 0, {
+    probeTagReadiness: probeManifestStatus,
+    skipDaemonProtocolHold: true,
+    signal: deps.signal
+  })
+  return targetFromStableRelease(latest, result.releaseDelay, currentVersion, delayedUpdate)
 }

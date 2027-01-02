@@ -1,4 +1,4 @@
-import type { SshTarget } from '../../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import type { SshResolvedConfig } from '../../config/ssh-g-config-resolution'
 import { isHostKeyVerificationError } from '../../host-keys/ssh-host-key-decision'
 import {
@@ -6,15 +6,43 @@ import {
   SSH_DEFINITE_HOST_FAILURE_FRAGMENTS,
   SSH_NETWORK_LIKE_FAILURE_FRAGMENTS,
   SSH_TRANSIENT_ERRNO_CODES
-} from '../../../../shared/remote-runtime/ssh/ssh-network-failure-vocabulary'
+} from '#shared/remote-runtime/ssh/ssh-network-failure-vocabulary'
 
 export function isPassphraseError(err: Error): boolean {
   const msg = err.message.toLowerCase()
   return msg.includes('passphrase') || msg.includes('encrypted key') || msg.includes('bad decrypt')
 }
 
+/** The key was locked and no passphrase was tried; a wrong passphrase fails with other words. */
+export function isMissingPassphraseError(err: Error): boolean {
+  return err.message.includes('no passphrase given')
+}
+
+// Matches the whole message: a forwarding denial can end the same way but prints other lines first.
+// OpenSSH before 9.5 adds the kex line.
+const CLOSED_PROXY_PROBE =
+  /^System SSH probe failed \(exit 255\)\. stderr: (?:kex_exchange_identification: Connection closed by remote host\r?\n)?Connection closed by UNKNOWN port 65535$/
+
+/** The ProxyCommand ended before the server answered, so no control master is at fault. */
+export function isClosedProxyProbeError(err: unknown): boolean {
+  return err instanceof Error && CLOSED_PROXY_PROBE.test(err.message)
+}
+
 function sshErrorLevel(err: Error): unknown {
   return 'level' in err ? err.level : undefined
+}
+
+const UNANSWERED_AGENT_SIGNATURE_LEVEL = 'agent-signature-unanswered'
+
+export function createUnansweredAgentSignatureError(): Error {
+  return Object.assign(new Error(SSH2_STARTUP_TIMEOUT_MESSAGE), {
+    level: UNANSWERED_AGENT_SIGNATURE_LEVEL
+  })
+}
+
+/** The agent was still waiting for approval, so a redial would only queue another request. */
+export function isUnansweredAgentSignatureError(err: Error): boolean {
+  return sshErrorLevel(err) === UNANSWERED_AGENT_SIGNATURE_LEVEL
 }
 
 export function isAuthError(err: Error): boolean {
@@ -30,12 +58,25 @@ export function isAuthError(err: Error): boolean {
     /permission denied(?:, please try again\.?| \([^)]*(?:publickey|password|keyboard-interactive|gssapi|hostbased)[^)]*\))/.test(
       msg
     ) ||
-    sshErrorLevel(err) === 'client-authentication'
+    sshErrorLevel(err) === 'client-authentication' ||
+    isUnansweredAgentSignatureError(err)
   )
 }
 
+// Matches the end of the message: a jump host's denial is followed by the closed proxy.
+const GSSAPI_ONLY_DENIAL = /Permission denied \(gssapi-[a-z-]+(?:,gssapi-[a-z-]+)*\)\.$/
+
+/** OpenSSH was refused by a host that accepts nothing but Kerberos. */
+export function isGssapiOnlyDenial(err: unknown): boolean {
+  return err instanceof Error && GSSAPI_ONLY_DENIAL.test(err.message)
+}
+
+export function isAgentError(err: Error): boolean {
+  return sshErrorLevel(err) === 'agent'
+}
+
 export function isAgentFallbackError(err: Error): boolean {
-  return isAuthError(err) || sshErrorLevel(err) === 'agent'
+  return isAuthError(err) || isAgentError(err)
 }
 
 export function isTransientError(err: Error): boolean {
@@ -55,7 +96,8 @@ export function isTransientError(err: Error): boolean {
   if (err.message.includes('ECONNRESET')) {
     return true
   }
-  return false
+  // After a prompt the server may have refused the login, and a retry would ask the user again.
+  return isClosedProxyProbeError(err) && !('promptedUser' in err)
 }
 
 const SYSTEM_SSH_FALLBACK_ERROR_CODES = new Set(['EHOSTUNREACH', 'ENETUNREACH'])
@@ -91,7 +133,10 @@ const DEFINITE_HOST_FAILURE_CODES = new Set(['EHOSTUNREACH', 'ENETUNREACH', 'EAI
 const OPENSSH_HOST_CONNECT_FAILURE =
   /\bconnect to host .+? port \d+: (?:connection (?:timed out|refused|reset(?: by peer)?)|operation timed out)\b/i
 
-const EMPTY_SYSTEM_SSH_PROBE_EXIT_255 = /^system ssh probe failed \(exit 255\)\.$/
+/** Under LogLevel QUIET a local failure, such as one to share the login, looks just like a lost network. */
+export function isUnexplainedSshProbeError(err: Error): boolean {
+  return err.message === 'System SSH probe failed (exit 255).'
+}
 
 // ssh2 reports errnos where OpenSSH prints "could not resolve hostname", "network is down" or "host is down".
 const RECONNECT_ONLY_ERRNO_CODES = new Set(['ENOTFOUND', 'ENETDOWN', 'EHOSTDOWN'])
@@ -111,7 +156,7 @@ export function isTransientReconnectError(err: Error): boolean {
   }
   const message = err.message.toLowerCase()
   return (
-    EMPTY_SYSTEM_SSH_PROBE_EXIT_255.test(message) ||
+    isUnexplainedSshProbeError(err) ||
     SSH_NETWORK_LIKE_FAILURE_FRAGMENTS.some((fragment) => message.includes(fragment))
   )
 }

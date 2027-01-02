@@ -3,7 +3,7 @@ import type {
   ProviderRelayInfo,
   ProviderRelayListResult
 } from '../daemon/protocol/daemon-provider-relay-protocol'
-import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { providerRelayChannel, type ProviderRelayChannel } from './provider-relay-channel'
 import { forgetProviderRelayOutputEnded } from './provider-relay-agent-capabilities'
 import { keepListedProviderRelays } from './provider-relay-listing-cleanup'
@@ -42,7 +42,7 @@ export type InstanceListing = {
   keep: () => Promise<void>
 }
 
-export type RelayIdFilterSupport = 'supported' | 'unsupported'
+type RelayIdFilterSupport = 'supported' | 'unsupported'
 
 /** By daemon start; bounded by the daemons this app has talked to. */
 const instanceListings = new Map<string, InstanceListing>()

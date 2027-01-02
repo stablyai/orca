@@ -12,22 +12,34 @@ import {
 } from './speech-model-download-response'
 import type { HttpStatusError } from '../network/transient-download-error'
 
+type FileDownload = {
+  url: string
+  dest: string
+  expectedSize: number
+  modelId: string
+  isAborted: () => boolean
+  signal?: AbortSignal
+  redirectCount?: number
+  resumeOffset?: number
+  totals?: DownloadTotals
+}
+
 export abstract class SpeechModelHttpDownload {
   constructor(private readonly openRequest: OpenSpeechDownloadRequest) {}
 
   protected abstract reportDownloadProgress(modelId: string, progress: number): void
 
-  protected downloadFile(
-    url: string,
-    dest: string,
-    expectedSize: number,
-    modelId: string,
-    isAborted: () => boolean,
-    signal?: AbortSignal,
+  protected downloadFile({
+    url,
+    dest,
+    expectedSize,
+    modelId,
+    isAborted,
+    signal,
     redirectCount = 0,
     resumeOffset = 0,
-    totals?: DownloadTotals
-  ): Promise<void> {
+    totals
+  }: FileDownload): Promise<void> {
     return new Promise((resolve, reject) => {
       if (signal?.aborted) {
         reject(new Error('Aborted'))
@@ -49,6 +61,7 @@ export abstract class SpeechModelHttpDownload {
 
       let settled = false
       let request: SpeechDownloadRequest | null = null
+      let writer: ReturnType<typeof createWriteStream> | undefined
       let detachRequest = (): void => {}
       let idleTimeout: ReturnType<typeof setTimeout> | null = null
       const onSignalAbort = (): void => {
@@ -93,6 +106,12 @@ export abstract class SpeechModelHttpDownload {
         }
         settled = true
         cleanupRequestListeners()
+        // Windows can refuse to remove or reopen staging until the write handle has closed.
+        if (writer && !writer.closed) {
+          writer.once('close', () => reject(error))
+          writer.destroy()
+          return
+        }
         reject(error)
       }
       const onRequestError = (error: Error): void => rejectOnce(error)
@@ -130,21 +149,25 @@ export abstract class SpeechModelHttpDownload {
         const activeRequest = request
         cleanupRequestListeners()
         activeRequest?.abort()
-        this.downloadFile(
-          resolvedRedirect.toString(),
+        this.downloadFile({
+          url: resolvedRedirect.toString(),
           dest,
           expectedSize,
           modelId,
           isAborted,
           signal,
-          redirectCount + 1,
+          redirectCount: redirectCount + 1,
           resumeOffset,
           totals
-        )
+        })
           .then(resolveOnce)
           .catch(rejectOnce)
       }
       const onResponse = (response: DownloadIncomingMessage): void => {
+        if (settled) {
+          response.destroy?.()
+          return
+        }
         const contentLength = response.headers['content-length']
         const headerLength = Number.parseInt(getHeaderValue(contentLength) || '0', 10)
         const parsedLength =
@@ -206,11 +229,15 @@ export abstract class SpeechModelHttpDownload {
         let downloaded = 0
 
         const fileStream = createWriteStream(dest, { flags: resumed ? 'a' : 'w' })
+        writer = fileStream
 
         const cleanupResponseProgressListener = (): void => {
           response.off('data', onResponseData)
         }
         const onResponseData = (chunk: Buffer): void => {
+          if (settled) {
+            return
+          }
           resetIdleTimeout()
           if (isAborted()) {
             request?.abort()

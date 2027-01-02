@@ -4,18 +4,11 @@ import {
   isOrcaYamlFieldWithinLimit,
   MAX_ORCA_YAML_COLLECTION_ENTRIES
 } from './orca-yaml-file-limit'
+import { asPlainRecord } from '../validation/plain-record'
 
 const MAX_SECRET_DECLARATIONS = 100
 const SECRET_ENV_NAME_RE = /^[A-Z_][A-Z0-9_]{0,127}$/
 const DEFAULT_TAB_COLOR_RE = /^#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?$/
-
-function asRecord(value: unknown): Record<string, unknown> | null {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
-    return null
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: value is verified as a non-null, non-array object
-  return value as Record<string, unknown>
-}
 
 function asTrimmedString(value: unknown): string | undefined {
   if (typeof value !== 'string' || !isOrcaYamlFieldWithinLimit(value)) {
@@ -25,18 +18,24 @@ function asTrimmedString(value: unknown): string | undefined {
   return trimmed || undefined
 }
 
+/** Keeps one leading space, which asks for the command to stay out of the shell's history. */
+function asTabCommand(value: unknown): string | undefined {
+  const command = asTrimmedString(value)
+  return command && String(value).startsWith(' ') ? ` ${command}` : command
+}
+
 export function normalizeDefaultTabs(value: unknown): OrcaDefaultTabTemplate[] {
   if (!Array.isArray(value) || value.length > MAX_ORCA_YAML_COLLECTION_ENTRIES) {
     return []
   }
   return value
     .map((entry) => {
-      const record = asRecord(entry)
+      const record = asPlainRecord(entry)
       if (!record) {
         return null
       }
       const title = asTrimmedString(record.title)
-      const command = asTrimmedString(record.command)
+      const command = asTabCommand(record.command)
       const color = asTrimmedString(record.color)
       const normalizedColor = color && DEFAULT_TAB_COLOR_RE.test(color) ? color : undefined
       if (!title && !command && !normalizedColor) {
@@ -58,7 +57,7 @@ export function normalizeProjectCommands(value: unknown): OrcaProjectCommand[] {
   const seenNames = new Set<string>()
   const commands: OrcaProjectCommand[] = []
   for (const entry of value) {
-    const record = asRecord(entry)
+    const record = asPlainRecord(entry)
     if (!record) {
       continue
     }
@@ -104,7 +103,7 @@ export function normalizeSecretDeclarations(value: unknown): ProjectSecretDeclar
       }
       continue
     }
-    const record = asRecord(entry)
+    const record = asPlainRecord(entry)
     if (!record) {
       continue
     }

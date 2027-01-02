@@ -71,6 +71,25 @@ function createNativeChatMessageTimeFormatter(
       }
       return date.getFullYear() === now.getFullYear() ? day.format(date) : dayWithYear.format(date)
     },
+    /** "10:30 – 11:08 AM", with `today` or `yesterday` wrapping it, else with its dates. */
+    formatRange(
+      from: Date,
+      to: Date,
+      now: Date,
+      today: (time: string) => string,
+      yesterday: (time: string) => string
+    ): string {
+      const sameDay = from.toDateString() === to.toDateString()
+      const range = (format: Intl.DateTimeFormat): string =>
+        to.getTime() - from.getTime() < 60_000 ? format.format(from) : format.formatRange(from, to)
+      if (sameDay && from.toDateString() === now.toDateString()) {
+        return today(range(time))
+      }
+      if (sameDay && isDayBefore(from, now)) {
+        return yesterday(range(time))
+      }
+      return range(from.getFullYear() === now.getFullYear() ? dateTime : dateTimeWithYear)
+    },
     formatFull(date: Date): string {
       return full.format(date)
     }

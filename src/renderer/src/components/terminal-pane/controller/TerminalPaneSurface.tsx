@@ -1,5 +1,7 @@
-import { Suspense, useState } from 'react'
-import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
+import { useTerminalPaneEndActions } from './use-terminal-pane-end-actions'
+import { Fragment, useState, type CSSProperties } from 'react'
+import { lazyWithLocalRetry } from '@/app-shell/startup/lazy-with-retry'
+import { LazyOverlayBoundary } from '@/components/error-boundaries/LazyOverlayBoundary'
 import { TerminalRestoringPlaceholder } from '../mounting/TerminalRestoringPlaceholder'
 import { terminalPaneMenuAgentIdProps } from '../context-menu/terminal-pane-menu-agent-session-actions'
 import { TerminalPaneFileDropOwners } from '../input/file-drop/TerminalPaneFileDropOwner'
@@ -19,106 +21,99 @@ import { TerminalPaneProcessExitPortals } from '../process-exit/TerminalPaneProc
 import { TerminalPaneSshReconnectPortals } from '../pty-transport/recovery/ssh/TerminalPaneSshReconnectPortals'
 import { TerminalPaneRecoveryPortals } from '../pty-transport/remote-runtime/recovery/TerminalPaneRecoveryPortals'
 import { TerminalUrlHover } from '../links/http/TerminalUrlHover'
+import { TerminalLinkTooltip } from '../links/TerminalLinkTooltip'
+import { TerminalAccountRefusalPortals } from '../account-refusal/TerminalAccountRefusalPortals'
 import { TerminalPaneLazyOverlays } from './TerminalPaneLazyOverlays'
-import type { TerminalPaneController } from './use-terminal-pane-controller'
-// oxfmt-ignore
-import { canCloseTerminalPane, terminalPaneCloseLabel } from '../layout/close/terminal-pane-close-affordance'
-import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import type { TerminalPaneGroups } from './terminal-pane-groups'
+import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { terminalPaneRecoveryController } from './terminal-pane-recovery-controller'
 import { useWslHostStartCardReplacesPaneError } from '../pty-transport/recovery/wsl/use-wsl-host-stopped-pane'
 import { terminalPaneMenuAddToChat } from '../clipboard/terminal-pane-menu-copy-actions'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
-import { useTranslate } from '@/i18n/use-translate'
 
-const TerminalContextMenu = lazy(() => import('../context-menu/TerminalContextMenu'))
+const TerminalContextMenu = lazyWithLocalRetry(() => import('../context-menu/TerminalContextMenu'))
 
-export function TerminalPaneSurface({
-  controller
-}: {
-  controller: TerminalPaneController
-}): React.JSX.Element {
-  const t = useTranslate()
+export function TerminalPaneSurface({ groups }: { groups: TerminalPaneGroups }): React.JSX.Element {
+  const paneEndActions = useTerminalPaneEndActions(groups)
+  const { cwd, isActive, isVisible, showSplitButton, tabId, worktreeId } = groups.tabSurface
+  const { managerRef, paneCount, paneTransportsRef } = groups.paneHost
+  const { expandedPaneId } = groups.expansion
+  const { searchOpen } = groups.search
+  const { pendingCloseConfirmation } = groups.dialogs
+  const { paneTitleOverlayRects, paneTitles } = groups.titles
+  const {
+    handleStartRename,
+    renameInputRef,
+    renameValue,
+    renamingPaneId,
+    setContainerRef,
+    setRenameValue
+  } = groups.rename
+  const { isTabPinned } = groups.savedTab
+  const { effectiveChatViewMode, handleToggleNativeChat } = groups.chat
+  const { keybindings } = groups.config
+  const { expectedLayoutLeafIdsAttr } = groups.launch
+  const { sessionRestoredBannerPaneIds } = groups.restoredBanner
+  const { openQuickCommandEditor, quickCommandRepoId, quickCommandRepoLabel } = groups.quickCommands
+  const { handleCancelClose, handleConfirmClose } = groups.closeActions
+  const { terminalMountPhase, terminalManager } = groups.mount
+  const { handleRemoveTitle, handleRenameBlur, handleRenameCancel, handleRenameSubmit } =
+    groups.renameActions
+  const {
+    contextMenu,
+    quickCommandHostLoadFailed,
+    quickCommandHostOwnershipPending,
+    visibleQuickCommandHosts
+  } = groups.paneMenu
+  const {
+    activatePaneTitleInteraction,
+    beginPaneDragFromHeader,
+    handlePrimarySelectionAuxClick,
+    handlePrimarySelectionMiddleMouseDown,
+    splitTerminalPaneFromHeader
+  } = groups.paneActions
+  const {
+    hiddenStartupStyle,
+    paneTitleBackground,
+    terminalBackground,
+    terminalContainerStyle,
+    terminalContentVisible,
+    titleUsesLightSurface
+  } = groups.appearance
   const {
     activeAgentId,
     activePane,
     activePaneRuntimeEnvironmentId,
+    managedPanes,
+    visibleLaunchRefusal,
+    visibleTerminalError
+  } = groups.activeView
+  const {
     activePaneCanContinueInNewSession,
     activePaneCanResumeInChat,
     activePaneIsChatLeaf,
-    activatePaneTitleInteraction,
-    beginPaneDragFromHeader,
     chatPane,
-    contextMenu,
     contextMenuCanContinueInNewSession,
     contextMenuCanResumeInChat,
     contextMenuCanToggleChat,
     contextMenuIsChatView,
-    cwd,
-    daemonActions,
-    expectedLayoutLeafIdsAttr,
-    expandedPaneId,
-    effectiveChatViewMode,
-    handleCancelClose,
-    handleConfirmClose,
     handleContextMenuToggleNativeChat,
     handleContextMenuResumeInChat,
-    handlePrimarySelectionAuxClick,
-    handlePrimarySelectionMiddleMouseDown,
-    handleRemoveTitle,
-    handleRenameBlur,
-    handleRenameCancel,
-    handleRenameSubmit,
-    handleRequestClosePane,
-    handleStartRename,
-    handleToggleNativeChat,
-    hiddenStartupStyle,
-    isActive,
-    isVisible,
-    isTabPinned,
-    keybindings,
-    managedPanes,
-    managerRef,
-    menuAgentIds,
-    menuPaneHasCustomTitle,
-    openQuickCommandEditor,
-    paneCount,
-    paneTitleBackground,
-    paneTitleOverlayRects,
-    paneTitles,
-    paneTransportsRef,
-    pendingCloseConfirmation,
-    quickCommandHostLoadFailed,
-    quickCommandHostOwnershipPending,
-    quickCommandRepoId,
-    quickCommandRepoLabel,
-    renameInputRef,
-    renameValue,
-    renamingPaneId,
-    searchOpen,
-    sessionRestoredBannerPaneIds,
-    setContainerRef,
-    setRenameValue,
-    showSplitButton,
-    splitTerminalPaneFromHeader,
-    tabId,
-    terminalMountPhase,
-    terminalManager,
-    terminalContainerStyle,
-    terminalContentVisible,
-    titleUsesLightSurface,
-    visibleQuickCommandHosts,
-    visibleLaunchRefusal,
-    worktreeId
-  } = controller
+    menuAgentIds
+  } = groups.chatView
   // Why: an SSH, runtime, or not-yet-known host must not be described with this client's OS/shell.
-  const paneOnClient = useAppStoreFields(
+  const paneOnClient = useAppStoreFieldsWhen(
+    Boolean(visibleTerminalError),
     workspaceOwnerKeys,
-    (state) => getKnownExecutionHostIdForWorktree(state, worktreeId) === LOCAL_EXECUTION_HOST_ID
+    (state) => getKnownExecutionHostIdForWorktree(state, worktreeId) === LOCAL_EXECUTION_HOST_ID,
+    false
   )
   const errorReplacedByStartCard = useWslHostStartCardReplacesPaneError(
-    worktreeId,
+    visibleTerminalError ? worktreeId : null,
     activePaneRuntimeEnvironmentId
   )
   const hasPaneHeader = showsPaneHeaders({ showSplitButton })
@@ -137,6 +132,13 @@ export function TerminalPaneSurface({
           titleBg: chatMatchesTerminal ? undefined : 'var(--chat-canvas)'
         }
       : null
+  // The chat sets its colors below this root, whose top border continues its canvas (native-chat-appearance.css).
+  const rootStyle: CSSProperties & Record<`--${string}`, string> = {
+    ...terminalContainerStyle,
+    '--terminal-chat-canvas': chatMatchesTerminal
+      ? (terminalBackground ?? '#000000')
+      : 'var(--chat-canvas)'
+  }
   const [hasOpenedSearch, setHasOpenedSearch] = useState(searchOpen)
   if (searchOpen && !hasOpenedSearch) {
     setHasOpenedSearch(true)
@@ -158,11 +160,7 @@ export function TerminalPaneSurface({
         data-pane-headers={hasPaneHeader ? '' : undefined}
         data-pane-title-surface={titleUsesLightSurface ? 'light' : 'dark'}
         inert={!terminalManager}
-        style={
-          terminalManager
-            ? terminalContainerStyle
-            : { ...terminalContainerStyle, visibility: 'hidden' }
-        }
+        style={terminalManager ? rootStyle : { ...rootStyle, visibility: 'hidden' }}
         onContextMenuCapture={contextMenu.onContextMenuCapture}
         onMouseDownCapture={(event) => {
           contextMenu.onMouseDownCapture(event)
@@ -197,8 +195,17 @@ export function TerminalPaneSurface({
         }}
       />
       {terminalMountPhase === 'host' && <TerminalRestoringPlaceholder />}
-      <TerminalPaneFileDropOwners controller={controller} />
-      <TerminalPaneCodexRestartPortals controller={controller} />
+      <TerminalPaneFileDropOwners
+        tabSurface={groups.tabSurface}
+        paneHost={groups.paneHost}
+        activeView={groups.activeView}
+      />
+      <TerminalPaneCodexRestartPortals
+        tabSurface={groups.tabSurface}
+        paneHost={groups.paneHost}
+        savedTab={groups.savedTab}
+        activeView={groups.activeView}
+      />
       <AgentLaunchPaneNoticePortal
         refusal={visibleLaunchRefusal}
         agentId={activeAgentId}
@@ -206,23 +213,54 @@ export function TerminalPaneSurface({
         pane={activePane}
         tabId={tabId}
       />
-      <TerminalPaneProcessExitPortals controller={controller} />
-      <TerminalPaneSshReconnectPortals controller={controller} />
-      {daemonActions.pending && <DaemonActionDialog api={daemonActions} />}
+      <TerminalPaneProcessExitPortals
+        tabSurface={groups.tabSurface}
+        paneProcess={groups.paneProcess}
+        processExitActions={groups.processExitActions}
+        activeView={groups.activeView}
+      />
+      <TerminalPaneSshReconnectPortals
+        tabSurface={groups.tabSurface}
+        sshReconnect={groups.sshReconnect}
+        activeView={groups.activeView}
+      />
+      {groups.daemonActions.pending && <DaemonActionDialog api={groups.daemonActions} />}
       {isVisible &&
         !contextMenu.open &&
-        !controller.terminalLinkActionRequest &&
+        !groups.linkAction.terminalLinkActionRequest &&
         managedPanes.map((pane) => (
-          <TerminalUrlHover
-            key={pane.leafId}
-            paneId={pane.id}
-            terminal={pane.terminal}
-            worktreeId={worktreeId}
-            paneTransportsRef={paneTransportsRef}
-          />
+          <Fragment key={pane.leafId}>
+            <TerminalLinkTooltip tooltip={pane.linkTooltip} />
+            <TerminalUrlHover
+              paneId={pane.id}
+              terminal={pane.terminal}
+              linkTooltip={pane.linkTooltip}
+              worktreeId={worktreeId}
+              paneTransportsRef={paneTransportsRef}
+            />
+          </Fragment>
         ))}
+      <TerminalAccountRefusalPortals
+        paneHost={groups.paneHost}
+        errors={groups.errors}
+        appearance={groups.appearance}
+        activeView={groups.activeView}
+        ptyCallbacks={groups.ptyCallbacks}
+      />
       <TerminalPaneLazyOverlays
-        controller={controller}
+        tabSurface={groups.tabSurface}
+        paneHost={groups.paneHost}
+        linkAction={groups.linkAction}
+        search={groups.search}
+        dialogs={groups.dialogs}
+        errors={groups.errors}
+        daemonActions={groups.daemonActions}
+        ptyCallbacks={groups.ptyCallbacks}
+        quickCommands={groups.quickCommands}
+        startupActions={groups.startupActions}
+        closeActions={groups.closeActions}
+        mount={groups.mount}
+        activeView={groups.activeView}
         paneOnClient={paneOnClient}
         errorReplacedByStartCard={errorReplacedByStartCard}
         hasOpenedSearch={hasOpenedSearch}
@@ -231,26 +269,32 @@ export function TerminalPaneSurface({
       {hasPaneHeader ? null : (
         <SessionRestoredBannerPortals panes={managedPanes} paneIds={sessionRestoredBannerPaneIds} />
       )}
-      <TerminalPaneNativeChatPortal controller={controller} />
+      <TerminalPaneNativeChatPortal
+        paneEndActions={paneEndActions}
+        tabSurface={groups.tabSurface}
+        expansion={groups.expansion}
+        chat={groups.chat}
+        paneMenu={groups.paneMenu}
+        activeView={groups.activeView}
+        chatView={groups.chatView}
+      />
       {Boolean(terminalManager) && (contextMenu.open || (isActive && hasOpenedContextMenu)) ? (
-        <Suspense fallback={null}>
+        <LazyOverlayBoundary
+          boundaryId="terminal.context-menu"
+          openKey={contextMenu.open}
+          onFail={() => contextMenu.setOpen(false)}
+        >
           <TerminalContextMenu
+            fallback={null}
             open={contextMenu.open}
             onOpenChange={contextMenu.setOpen}
             onRestoreTerminalFocus={contextMenu.onRestoreTerminalFocus}
             menuPoint={contextMenu.point}
             menuOpenedAtRef={contextMenu.menuOpenedAtRef}
-            canClosePane={canCloseTerminalPane({
-              paneCount: contextMenu.paneCount,
-              showSplitButton,
-              isTabPinned
-            })}
-            closePaneLabel={terminalPaneCloseLabel(contextMenu.paneCount, t)}
-            canExpandPane={contextMenu.paneCount > 1}
-            canEqualizePaneSizes={contextMenu.paneCount > 1 && expandedPaneId === null}
-            menuPaneIsExpanded={
-              contextMenu.menuPaneId !== null && contextMenu.menuPaneId === expandedPaneId
+            paneActions={
+              contextMenu.menuPaneId === null ? undefined : paneEndActions(contextMenu.menuPaneId)
             }
+            canEqualizePaneSizes={contextMenu.paneCount > 1 && expandedPaneId === null}
             onCopy={() => void contextMenu.onCopy()}
             addToChat={
               contextMenu.open
@@ -263,13 +307,13 @@ export function TerminalPaneSurface({
             onSplitDown={contextMenu.onSplitDown}
             keybindings={keybindings}
             onEqualizePaneSizes={contextMenu.onEqualizePaneSizes}
-            onClosePane={contextMenu.onClosePane}
             onClearScreen={contextMenu.onClearScreen}
             onResetTerminal={contextMenu.onResetTerminal}
             canContinueAgentSessionInNewSession={contextMenuCanContinueInNewSession}
             onContinueAgentSessionInNewSession={contextMenu.onContinueAgentSessionInNewSession}
             onForkAgentSession={() => void contextMenu.onForkAgentSession()}
             canToggleNativeChat={contextMenuCanToggleChat}
+            draftPaneKey={contextMenu.menuPane && makePaneKey(tabId, contextMenu.menuPane.leafId)}
             isNativeChatView={contextMenuIsChatView}
             onToggleNativeChat={handleContextMenuToggleNativeChat}
             canResumeInNewNativeChat={contextMenuCanResumeInChat}
@@ -285,15 +329,11 @@ export function TerminalPaneSurface({
                 ? openQuickCommandEditor({ type: 'repo', repoId: quickCommandRepoId }, hostId)
                 : openQuickCommandEditor({ type: 'global' }, hostId)
             }
-            onToggleExpand={contextMenu.onToggleExpand}
-            onSetTitle={contextMenu.onSetTitle}
-            onClearPaneTitle={contextMenu.onClearPaneTitle}
-            canClearPaneTitle={menuPaneHasCustomTitle}
             onCopyTerminalId={() => void contextMenu.onCopyTerminalId()}
             onCopyPaneId={contextMenu.onCopyPaneId}
             {...terminalPaneMenuAgentIdProps(contextMenu, menuAgentIds)}
           />
-        </Suspense>
+        </LazyOverlayBoundary>
       ) : null}
       {(isActive || isVisible) && (
         <TerminalPaneHeaderOverlay
@@ -333,16 +373,23 @@ export function TerminalPaneSurface({
           onPaneTitleContextMenu={contextMenu.onPaneTitleContextMenu}
           onStartRename={handleStartRename}
           onRemoveTitle={handleRemoveTitle}
-          onClosePane={handleRequestClosePane}
+          paneEndActions={paneEndActions}
           onRenameValueChange={setRenameValue}
           onRenameSubmit={handleRenameSubmit}
           onRenameCancel={handleRenameCancel}
           onRenameBlur={handleRenameBlur}
         />
       )}
-      <TerminalPaneRecoveryPortals controller={controller} />
-      <TerminalPaneSleepingPortals controller={controller} />
-      <TerminalPaneMobileDriverPortals controller={controller} />
+      <TerminalPaneRecoveryPortals controller={terminalPaneRecoveryController(groups)} />
+      <TerminalPaneSleepingPortals tabSurface={groups.tabSurface} activeView={groups.activeView} />
+      <TerminalPaneMobileDriverPortals
+        tabSurface={groups.tabSurface}
+        paneHost={groups.paneHost}
+        search={groups.search}
+        chat={groups.chat}
+        paneActions={groups.paneActions}
+        activeView={groups.activeView}
+      />
       <CloseTerminalDialog
         open={pendingCloseConfirmation !== null}
         copyKind={pendingCloseConfirmation?.copyKind}

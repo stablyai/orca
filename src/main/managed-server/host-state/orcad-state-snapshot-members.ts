@@ -8,9 +8,6 @@ export const ORCAD_SNAPSHOT_MEMBERS = [
   'profile-move-intents'
 ] as const
 
-/** Live daemon ownership and regenerable logs must survive restore untouched. */
-export const ORCAD_SNAPSHOT_EXCLUDED = ['daemon', 'logs'] as const
-
 export const ORCAD_STATE_RESTORE_STAGE_DIRNAME = '.orcad-state-restore-stage'
 
 export const ORCAD_STATE_MUTATION_LOCK_DIRNAME = 'orcad-state-mutation.lock'

@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
 import { cancelUnreadResponseBody } from '../../lib/unread-response-body'
-import { mainSessionFetch } from '../../network/main-session-fetch'
+import { cloudSessionFetch } from '../../network/main-session-fetch'
 import { createSkillCloudDeadline } from './skill-cloud-deadline'
 
 type SignedPostPolicy = {
@@ -46,7 +46,9 @@ export async function uploadSkillPackageToSignedPolicy(input: {
   archivePath: string
   expectedBytes: number
   signal?: AbortSignal
-  fetcher?: typeof fetch
+  fetcher?: typeof cloudSessionFetch
+  /** Runs once the network is ready, just before the request leaves; throwing stops it. */
+  beforeSend?: () => void
   timeoutMs?: number
 }): Promise<void> {
   const policyUrl = new URL(input.policy.url)
@@ -78,12 +80,13 @@ export async function uploadSkillPackageToSignedPolicy(input: {
     }
     // Byte body (writeSkillTarGzip caps archives at the package limit) so every transport sends Content-Length, never chunked.
     const body = Buffer.concat([...fields, fileHeader, archiveBytes, ending])
-    const response = await (input.fetcher ?? mainSessionFetch)(policyUrl, {
+    const response = await (input.fetcher ?? cloudSessionFetch)(policyUrl, {
       method: 'POST',
       headers: { 'content-type': `multipart/form-data; boundary=${boundary}` },
       body,
       redirect: 'error',
-      signal: deadline.signal
+      signal: deadline.signal,
+      ...(input.beforeSend ? { beforeSend: input.beforeSend } : {})
     })
     await cancelUnreadResponseBody(response)
     if (!response.ok) {

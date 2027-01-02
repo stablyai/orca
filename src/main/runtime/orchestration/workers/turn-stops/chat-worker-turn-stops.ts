@@ -8,6 +8,8 @@ import {
   readWorkingTurnAfterSequence,
   readWorkingTurnStartedAt
 } from '../../db/worker-presence/worker-presence-store'
+import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
+import type { ApprovalCoordinator } from '../../../../native-chat/agent-session-wire/observations/structured-agent-session-coordinator-approval-hold'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 import { observeWorker, type WorkerRest } from './worker-presence-report'
 import {
@@ -66,7 +68,7 @@ export function chatWorkerTurnStopReporter(
   watchJournal?: ChatJournalWatch,
   now: () => number = Date.now
 ) {
-  const generations = new Map<string, number>()
+  const latestEdges = new Map<string, { isPrompt: boolean }>()
   // A turn begins after its session's previous turn completed; a prompt arrives mid-turn and bounds nothing.
   const previousCompletionAt = new Map<string, number>()
   const previousCompletionSequence = new Map<string, number>()
@@ -101,7 +103,7 @@ export function chatWorkerTurnStopReporter(
     readStatus: (
       sessionId: string
     ) => Pick<AgentSessionStatusSummary, 'status' | 'lastAssistantMessage'> | undefined
-  ): void => {
+  ): void | Promise<ApprovalCoordinator | null> => {
     try {
       if (lifetime.signal.aborted) {
         return
@@ -115,9 +117,12 @@ export function chatWorkerTurnStopReporter(
       if (!sessionId) {
         return
       }
-      // Any later edge, even one not reported (a failed or cancelled turn), supersedes a pending stop.
-      const generation = (generations.get(sessionId) ?? 0) + 1
-      generations.set(sessionId, generation)
+      // Any later edge, even one not reported (a failed or cancelled turn), supersedes a pending stop;
+      // only prompts in a row wait side by side, so they share one edge.
+      const isPrompt = event.type === 'prompt'
+      const latest = latestEdges.get(sessionId)
+      const edge = isPrompt && latest?.isPrompt ? latest : { isPrompt }
+      latestEdges.set(sessionId, edge)
       const previousTurnEndedAt = previousCompletionAt.get(sessionId)
       const prevSeq = previousCompletionSequence.get(sessionId)
       const db = deps.getDb()
@@ -162,10 +167,11 @@ export function chatWorkerTurnStopReporter(
           }
         }
       }
-      if (!stop || !db || !seen) {
+      if (!stop || !db || !seen?.size) {
         return
       }
       let approval: AgentJournalApprovalItem | null = null
+      let coordinator: ApprovalCoordinator | null = null
       const deliver = (): void => {
         try {
           if (lifetime.signal.aborted) {
@@ -175,7 +181,7 @@ export function chatWorkerTurnStopReporter(
           const status = readStatus(stop.sessionId)
           // A newer edge supersedes this one, and a queued follow-up already started the next turn.
           if (
-            generations.get(stop.sessionId) !== generation ||
+            latestEdges.get(stop.sessionId) !== edge ||
             !current ||
             status?.status === 'working' ||
             // A turn its own background tasks hold open is a wait, which those waits record.
@@ -189,7 +195,7 @@ export function chatWorkerTurnStopReporter(
           if (
             stop.reason === 'finished' &&
             open.some(
-              ({ dispatch }) => current.getWorkerDispatch(dispatch.id)?.state === 'starting'
+              (d) => current.workerDispatches.getWorkerDispatch(d.dispatch.id)?.state === 'starting'
             )
           ) {
             schedule(deliver, AGENT_DONE_QUIET_MS)
@@ -209,13 +215,14 @@ export function chatWorkerTurnStopReporter(
                 : undefined
             // A prompt Orca can't answer either way is a plain prompt: only the worker's chat can.
             const payload = candidate?.allowedActions.length ? candidate : undefined
-            observeWorker(
+            const reported = observeWorker(
               current,
               { kind: 'local', dispatch },
               {
                 presence: 'at-rest',
                 fence: stop.stopKey,
                 legacyStopKey: stop.stopKey,
+                endInferred: stop.reason === 'finished' && deps.chatTurnEndInferred?.(sessionId),
                 rest: {
                   from,
                   reason: stop.reason,
@@ -227,12 +234,26 @@ export function chatWorkerTurnStopReporter(
                   ...(payload ? { approval: payload } : {})
                 }
               },
-              deps
+              // A mail wait answers no approval, and a held one would be lost to the next prompt.
+              payload ? { ...deps, isWaitingForMail: () => false } : deps
             )
             if (payload) {
               approvals.track(stop.sessionId, payload.approvalId, dispatch.id)
               // Answered between the read and this report: no later journal change would say so.
-              void approvals.check(stop.sessionId)
+              void approvals.check(stop.sessionId, payload.approvalId)
+              if (
+                reported &&
+                !payload.personOnly &&
+                payload.allowedActions.includes('allow') &&
+                payload.allowedActions.includes('deny') &&
+                deps.coordinatorApprovals?.() === true
+              ) {
+                const live = deps.liveCoordinator?.(dispatchReportMailbox(current, dispatch))
+                // A chat stopped at its own approval cannot answer it.
+                if (live && live.sessionId !== stop.sessionId) {
+                  coordinator = live
+                }
+              }
             }
           }
         } catch (error) {
@@ -244,14 +265,17 @@ export function chatWorkerTurnStopReporter(
       } else if (stop.promptId) {
         // A permission prompt is reported with what it asks; anything else as a plain prompt.
         const promptId = stop.promptId
-        void readPrompt(stop.sessionId, promptId)
+        return readPrompt(stop.sessionId, promptId)
+          .catch(() => null)
           .then((prompt) => {
-            if (!lifetime.signal.aborted) {
-              approval = prompt?.body.resolution.state === 'pending' ? prompt.body : null
+            // Answered meanwhile: the chat may still wait, but on another prompt with its own report.
+            if (prompt && prompt.body.resolution.state !== 'pending') {
+              return null
             }
+            approval = prompt?.body ?? null
+            deliver()
+            return coordinator
           })
-          .catch(() => undefined)
-          .finally(deliver)
       } else {
         deliver()
       }
@@ -280,7 +304,7 @@ export function chatWorkerTurnStopReporter(
       for (const cancel of timers) {
         cancel()
       }
-      generations.clear()
+      latestEdges.clear()
       previousCompletionAt.clear()
       previousCompletionSequence.clear()
       inFlightAfterSequence.clear()

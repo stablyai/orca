@@ -5,14 +5,14 @@ import {
   BROWSER_DOWNLOAD_COPY_WINDOW_BYTES,
   decodeBrowserDownloadCopyAck,
   type BrowserDownloadCopyStreamEvent
-} from '../../../../../shared/browser/downloads/browser-download-copy-stream'
+} from '#shared/browser/downloads/browser-download-copy-stream'
 import type { RpcBinarySender } from '../../../../runtime/rpc/transports/rpc-binary-sender'
 import { BrowserError } from '../../../browser-error'
 
 // A desktop that stops acking (asleep, gone) frees the file.
 const ACK_IDLE_MS = 60_000
 
-export type BrowserDownloadCopyStreamTransport = {
+type BrowserDownloadCopyStreamTransport = {
   emit: (event: BrowserDownloadCopyStreamEvent) => void
   sendBinary: RpcBinarySender
   registerBinaryMessageHandler: (handler: (bytes: Uint8Array) => void) => () => void

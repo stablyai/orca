@@ -10,7 +10,7 @@ import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { getWorkspaceStatusVisualMeta } from './workspace-status'
 import { translateWorkspaceBoardStatusLabel } from './workspace-board-status-label'
-import type { WorkspaceStatusDefinition } from '../../../../../../shared/worktree/types'
+import type { WorkspaceStatusDefinition } from '#shared/worktree/types'
 
 export function WorktreeStatusMenuItems(props: {
   contextWorkspaceStatus: string

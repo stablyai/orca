@@ -5,7 +5,7 @@ import { serializeJournalRow } from './journal-row-encoding'
 import { AgentSessionJournalError } from '../writing/journal-write-guards'
 import type Database from '../../../sqlite/sync-database'
 
-export type JournalStoredRow = { epoch: string; seq: number; ts: number; rowJson: string }
+type JournalStoredRow = { epoch: string; seq: number; ts: number; rowJson: string }
 
 const SELECT_EPOCH = 'SELECT epoch FROM journal_sessions WHERE session_id = ?'
 const PUBLISH_SESSION_EPOCH = `INSERT INTO journal_sessions (session_id, workspace_id, epoch)
@@ -17,8 +17,6 @@ const INSERT_ROW =
 const SELECT_ROWS_AFTER = `SELECT seq, ts, row_json FROM journal_rows
 WHERE session_id = ? AND epoch = ? AND seq > ? ORDER BY seq ASC`
 const SELECT_ROWS_AFTER_LIMITED = `${SELECT_ROWS_AFTER} LIMIT ?`
-const DELETE_EPOCH = 'DELETE FROM journal_rows WHERE session_id = ? AND epoch = ?'
-
 export function readJournalSessionEpoch(db: Database.Database, sessionId: string): string | null {
   const epoch = db.prepare(SELECT_EPOCH).get(sessionId)?.epoch
   return typeof epoch === 'string' ? epoch : null
@@ -46,7 +44,7 @@ export function insertJournalRow(
 
 /** Rejects a row the reader would not read back before it can break the next load, and returns the
  * row the reader sees: without the annotations it drops as unusable. */
-export function journalRowReadBack(
+function journalRowReadBack(
   sessionId: string,
   row: JournalRow
 ): { rowJson: string; stored: JournalRow } {
@@ -98,12 +96,4 @@ export function readJournalRowsAfter(
       ? [{ epoch, seq: row.seq, ts: row.ts, rowJson: row.row_json }]
       : []
   )
-}
-
-export function deleteJournalEpochRows(
-  db: Database.Database,
-  sessionId: string,
-  epoch: string
-): void {
-  db.prepare(DELETE_EPOCH).run(sessionId, epoch)
 }

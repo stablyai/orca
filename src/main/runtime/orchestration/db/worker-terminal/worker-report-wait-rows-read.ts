@@ -10,7 +10,7 @@ export function readWorkerReportWaitRows(
   connection: OrchestrationDbConnection,
   runId: string
 ): WorkerTerminalListRow[][] {
-  return listWorkerReportWaitCandidates
-    .call(connection, runId)
-    .map((dispatchIds) => listWorkerTerminalResources.call(connection, { runId, dispatchIds }))
+  return listWorkerReportWaitCandidates(connection, runId).map((dispatchIds) =>
+    listWorkerTerminalResources(connection, { runId, dispatchIds })
+  )
 }

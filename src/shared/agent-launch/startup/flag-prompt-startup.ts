@@ -2,8 +2,13 @@ import type { AgentStartupPlan } from './tui-agent-startup'
 import type { SleepingAgentLaunchConfig } from '../../agent-session/lifecycle/agent-session-resume'
 import type { SessionOptionValue } from '../../native-chat/input/native-chat-session-options'
 import type { TuiAgent } from '../catalog/tui-agent'
+import { AGENT_PROMPT_FLAGS } from '../catalog/agent-prompt-flags'
 import { TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
-import { tokenizeStartupCommand, type AgentStartupShell } from './tui-agent-startup-shell'
+import {
+  quoteStartupArg,
+  tokenizeStartupCommand,
+  type AgentStartupShell
+} from './tui-agent-startup-shell'
 import { findOpenCodeRunCommand } from '../../agent-status/process/opencode-headless-command'
 import { openCodeStartupPromptEnv } from './opencode-startup-prompt'
 
@@ -27,11 +32,12 @@ export function buildFlagPromptStartupPlan(args: {
       ? findOpenCodeRunCommand(parsed.tokens, args.shell)
       : null
   // OpenCode run takes a positional message; --prompt belongs to its TUI.
+  // PowerShell drops a bare `--` before a function or .ps1 shim sees $args.
   const promptSuffix = openCodeRun
     ? openCodeRun.messageSeparatorIndex !== null
       ? ` ${args.quotedPrompt}`
-      : ` -- ${args.quotedPrompt}`
-    : ` --prompt ${args.quotedPrompt}`
+      : ` ${quoteStartupArg('--', args.shell)} ${args.quotedPrompt}`
+    : ` ${AGENT_PROMPT_FLAGS['flag-prompt']} ${args.quotedPrompt}`
   return {
     agent: args.agent,
     launchCommand: `${args.launchCommand}${promptSuffix}`,

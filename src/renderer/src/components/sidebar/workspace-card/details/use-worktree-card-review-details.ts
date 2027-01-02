@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { getWorkspaceAttachmentSourceContext } from '../review/workspace-attachment-source-result'
-import { getWorkspaceReferenceLinearWorkspaceId } from '../review/workspace-reference-details'
+import { getWorkspaceAttachmentSourceContext } from '@/lib/workspace/references/workspace-attachment-source-result'
+import { getWorkspaceReferenceLinearWorkspaceId } from '@/lib/workspace/references/workspace-reference-details'
 import { getWorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
 import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { issueCacheKey as getIssueCacheKey } from '@/store/github/cache/cache-identity'
+import { isThreadWorktree } from '#shared/folder-workspaces/thread-home-worktree'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 import {
   areTaskSourceContextsEqual,
@@ -15,6 +16,10 @@ import {
   getWorktreeCardReviewCacheKeys,
   resolveWorktreeCardReview
 } from '../review/worktree-card-review-resolution'
+import {
+  getCardReviewReferenceRequest,
+  pickCurrentCardReview
+} from '../review/worktree-card-current-review'
 import type { WorktreeCardProps } from '../controller/worktree-card-model'
 import type { useWorktreeCardFoundation } from '../controller/use-worktree-card-foundation'
 import { useTranslate } from '@/i18n/use-translate'
@@ -24,12 +29,11 @@ type Foundation = ReturnType<typeof useWorktreeCardFoundation>
 export function useWorktreeCardReviewDetails({
   worktree,
   repo,
-  settings,
   hasProjectGroups,
   cardProps,
   newCardStyle
 }: Pick<WorktreeCardProps, 'worktree' | 'repo'> &
-  Pick<Foundation, 'settings' | 'hasProjectGroups' | 'cardProps' | 'newCardStyle'>) {
+  Pick<Foundation, 'hasProjectGroups' | 'cardProps' | 'newCardStyle'>) {
   const t = useTranslate()
   const gitIdentityDisplay = getWorktreeGitIdentityDisplay(worktree)
   const detachedHeadDisplay = gitIdentityDisplay?.kind === 'detached' ? gitIdentityDisplay : null
@@ -40,36 +44,37 @@ export function useWorktreeCardReviewDetails({
       : null
     : null
   const isFolder = repo ? isFolderRepo(repo) : folderWorkspaceId !== null
+  const isThread = folderWorkspaceId !== null && isThreadWorktree(worktree)
   const hasPathIdentityEnabled = cardProps.includes('branch')
   const branchIdentityDisplay = !isFolder && branch.length > 0 ? branch : undefined
   // Why: without project groups a folder path is opt-in (Card display › Folder path), so hovers and
   // cards that never showed it keep hiding it until someone turns that row on.
   const folderPathIdentityDisplay =
-    isFolder && (hasProjectGroups || hasPathIdentityEnabled) && worktree.path.trim().length > 0
+    isFolder &&
+    !isThread &&
+    (hasProjectGroups || hasPathIdentityEnabled) &&
+    worktree.path.trim().length > 0
       ? worktree.path
       : undefined
   const identityDisplay = branchIdentityDisplay ?? folderPathIdentityDisplay
   const showIdentityInNewCard = newCardStyle && hasPathIdentityEnabled && Boolean(identityDisplay)
   const folderMetaRowContent = newCardStyle
     ? hasPathIdentityEnabled && Boolean(folderPathIdentityDisplay)
-    : isFolder
-  const { hostedReviewCacheKey, prCacheKey } = getWorktreeCardReviewCacheKeys(
-    worktree,
-    repo,
-    settings
-  )
+    : isFolder && !isThread
+  // An owned repo scopes both caches even when local. Focused-server fallback is for missing owners.
+  const { hostedReviewCacheKey, prCacheKey } = getWorktreeCardReviewCacheKeys(worktree, repo, null)
   const issueCacheKey =
     repo && worktree.linkedIssue
-      ? getIssueCacheKey(
-          repo.path,
-          repo.id,
-          worktree.linkedIssue,
-          settings,
-          repo.connectionId,
-          repo.executionHostId,
-          true,
-          getWorktreeGitHubIssueRepository(worktree)
-        )
+      ? getIssueCacheKey({
+          repoPath: repo.path,
+          repoId: repo.id,
+          issueNumber: worktree.linkedIssue,
+          settings: null,
+          connectionId: repo.connectionId,
+          executionHostId: repo.executionHostId,
+          hasRepoOwner: true,
+          ownerRepo: getWorktreeGitHubIssueRepository(worktree)
+        })
       : ''
   // Saved workspace bindings keep equal Linear identifiers separate.
   const nextLinearSourceContext = worktree.linkedLinearIssue
@@ -133,8 +138,23 @@ export function useWorktreeCardReviewDetails({
     linkedAzureDevOpsPR,
     linkedGiteaPR,
     cachedBranchFallbackGitHubPRNumber,
-    prDisplay
+    prDisplay: branchPrDisplay,
+    prDisplayFetchedAt
   } = resolveWorktreeCardReview(worktree, hostedReviewEntry, prCacheEntry, t)
+  const linkedReviewRequest = getCardReviewReferenceRequest(worktree, repo, branchPrDisplay)
+  const linkedReviewKey = linkedReviewRequest?.key ?? ''
+  const linkedReviewEntry = useAppStoreKeyWhen(
+    Boolean(linkedReviewKey),
+    'hostedReviewCache',
+    (cache) => cache[linkedReviewKey],
+    undefined
+  )
+  const prDisplay = pickCurrentCardReview(
+    branchPrDisplay,
+    prDisplayFetchedAt,
+    linkedReviewRequest,
+    linkedReviewEntry
+  )
 
   return {
     detachedHeadDisplay,
@@ -142,6 +162,7 @@ export function useWorktreeCardReviewDetails({
     folderWorkspaceId,
     isFolder,
     branchIdentityDisplay,
+    isThread,
     folderPathIdentityDisplay,
     identityDisplay,
     showIdentityInNewCard,

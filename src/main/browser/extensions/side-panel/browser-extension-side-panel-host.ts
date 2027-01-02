@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import type { BrowserExtensionSidePanel } from '../../../../shared/browser/extensions/browser-extension-side-panel-types'
-import { getChromeExtensionOrigin } from '../../../../shared/browser/extensions/browser-extension-url'
+import type { BrowserExtensionSidePanel } from '#shared/browser/extensions/browser-extension-side-panel-types'
+import { getChromeExtensionOrigin } from '#shared/browser/extensions/browser-extension-url'
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
 import { emitBrowserExtensionEvent } from '../api-runtime/browser-extension-api-host'
 import { getBrowserExtensionInstallStore } from '../installation/browser-extension-install-store'
@@ -22,7 +22,7 @@ import {
   resolveSidePanelWindowId
 } from './browser-extension-side-panel-routing'
 
-export type BrowserExtensionSidePanelRecord = {
+type BrowserExtensionSidePanelRecord = {
   id: string
   profileId: string
   partition: string

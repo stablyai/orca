@@ -6,25 +6,25 @@ import {
   type Dispatch,
   type SetStateAction
 } from 'react'
-import type { FsChangeEvent } from '../../../../../../shared/file-watch/filesystem-change-event'
-import { FileWatchEventBuffer } from '../../../../../../shared/file-watch/filesystem-watch-event-buffer'
+import type { FsChangeEvent } from '#shared/file-watch/filesystem-change-event'
+import { FileWatchEventBuffer } from '#shared/file-watch/filesystem-watch-event-buffer'
 import type {
   DirCache,
   FileExplorerOperationOwner,
   FileExplorerTreeRefreshOptions,
-  FileExplorerTreeRefreshOutcome
-} from '../tree/file-explorer-types'
-import type { FileExplorerTreeOwner } from '../tree/file-explorer-worktree-snapshots'
+  FileExplorerTreeRefreshOutcome,
+  UseFileExplorerTreeResult
+} from '@/lib/files/explorer/file-explorer-types'
+import type { FileExplorerTreeOwner } from '@/lib/files/explorer/file-explorer-worktree-snapshots'
 import type { InlineInput } from '../mutations/file-explorer-inline-input-row'
-import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
+import { useShallow } from '@/store/shallow'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import type { FileExplorerCoverageDebtLedger } from './file-explorer-coverage-debt'
 import { bindFileExplorerWatch } from './bind-file-explorer-watch'
 import { useWindowsDriveFocusRefresh } from './file-explorer-windows-drive-focus-refresh'
-import {
-  getFileExplorerWatchRuntimeEnvironmentId,
-  getFileExplorerWatchConnectionId
-} from './file-explorer-watch-transport'
+import { getFileExplorerWatchTarget } from './file-explorer-watch-transport'
+import { useFileExplorerSymlinkDirWatch } from './file-explorer-symlink-dir-watch'
 
 export type WatchRefs = {
   purgedCacheKeysRef: RefObject<Set<string>>
@@ -40,8 +40,10 @@ export type WatchRefs = {
     activeWorktreeId: string | null
     worktreePath: string | null
     rightSidebarOpen: boolean
+    reconcilePaused: boolean
   }>
   refreshDirRef: RefObject<(dirPath: string) => Promise<void>>
+  refreshDirGroupRef: RefObject<UseFileExplorerTreeResult['refreshDirGroup']>
   refreshTreeRef: RefObject<
     (options?: FileExplorerTreeRefreshOptions) => Promise<FileExplorerTreeRefreshOutcome>
   >
@@ -51,23 +53,28 @@ export type WatchRefs = {
   activeResyncByWatchKeyRef: RefObject<Map<string, () => void>>
   flushDeferredRef: RefObject<((events: FsChangeEvent[], needsFullRefresh: boolean) => void) | null>
   consumeCoverageDebtRef: RefObject<(() => void) | null>
+  pauseWatchRef: RefObject<(() => void) | null>
 }
 export type UseFileExplorerWatchParams = {
   /** The listening path: stays set while a Files search covers the tree. */
   worktreePath: string | null
   activeWorktreeId: string | null
+  reconcilePaused?: boolean
   dirCache: Record<string, DirCache>
   setDirCache: Dispatch<SetStateAction<Record<string, DirCache>>>
   expanded: Set<string>
   displayRootPath: string | null
   setSelectedPath: Dispatch<SetStateAction<string | null>>
   refreshDir: (dirPath: string) => Promise<void>
+  refreshDirGroup: UseFileExplorerTreeResult['refreshDirGroup']
   refreshTree: (options?: FileExplorerTreeRefreshOptions) => Promise<FileExplorerTreeRefreshOutcome>
   getCacheOwner: () => FileExplorerTreeOwner | null
   getLoadSession: () => number
   hasUnverifiedRestore: () => boolean
-  invalidateDirLoads: (roots: ReadonlySet<string>) => readonly string[]
+  markDirsStale: (paths: string[]) => void
+  invalidateDirLoads: UseFileExplorerTreeResult['invalidateDirLoads']
   isDirLoadOutstanding: (dirPath: string) => boolean
+  isDirStale: UseFileExplorerTreeResult['isDirStale']
   subscribeRestoreSettled: (listener: () => void) => () => void
   inlineInput: InlineInput | null
   dragSourcePath: string | null
@@ -79,18 +86,22 @@ export type UseFileExplorerWatchParams = {
 export function useFileExplorerWatch({
   worktreePath,
   activeWorktreeId,
+  reconcilePaused = false,
   dirCache,
   setDirCache,
   expanded,
   displayRootPath,
   setSelectedPath,
   refreshDir,
+  refreshDirGroup,
   refreshTree,
   getCacheOwner,
   getLoadSession,
   hasUnverifiedRestore,
+  markDirsStale,
   invalidateDirLoads,
   isDirLoadOutstanding,
+  isDirStale,
   subscribeRestoreSettled,
   inlineInput,
   dragSourcePath,
@@ -98,11 +109,9 @@ export function useFileExplorerWatch({
   operationOwner
 }: UseFileExplorerWatchParams): void {
   // Subscribe by worktree ownership; focused host is only a legacy default.
-  const activeRuntimeEnvironmentId = useAppStore((s) =>
-    getFileExplorerWatchRuntimeEnvironmentId(s, activeWorktreeId, operationOwner)
-  )
-  const watchConnectionId = useAppStore((s) =>
-    getFileExplorerWatchConnectionId(s, activeWorktreeId, operationOwner)
+  const { runtimeEnvironmentId, watchConnectionId } = useAppStoreFields(
+    workspaceOwnerKeys,
+    useShallow((s) => getFileExplorerWatchTarget(s, activeWorktreeId, operationOwner))
   )
   const rightSidebarOpen = useAppStoreKey('rightSidebarOpen')
   const followSymlinks = useAppStoreKey(
@@ -136,10 +145,13 @@ export function useFileExplorerWatch({
   isNativeDragOverRef.current = isNativeDragOver
 
   // A discarded render must not retire purge keys or let an old wave pass admission.
-  const committedRef = useRef({ activeWorktreeId, worktreePath, rightSidebarOpen })
+  const committedRef = useRef({ activeWorktreeId, worktreePath, rightSidebarOpen, reconcilePaused })
   const refreshDirRef = useRef(refreshDir)
+  const refreshDirGroupRef = useRef(refreshDirGroup)
   const refreshTreeRef = useRef(refreshTree)
+  const pauseWatchRef = useRef<(() => void) | null>(null)
   useLayoutEffect(() => {
+    const prev = committedRef.current
     if (dirCacheRef.current !== dirCache) {
       purgedCacheKeysRef.current.clear()
       dirCacheRef.current = dirCache
@@ -150,15 +162,24 @@ export function useFileExplorerWatch({
     }
     if (
       displayRootPathRef.current !== displayRootPath ||
-      committedRef.current.activeWorktreeId !== activeWorktreeId ||
-      committedRef.current.worktreePath !== worktreePath
+      prev.activeWorktreeId !== activeWorktreeId ||
+      prev.worktreePath !== worktreePath
     ) {
       suppressedDerivedDisplayRootRef.current = null
       displayRootPathRef.current = displayRootPath
     }
-    committedRef.current = { activeWorktreeId, worktreePath, rightSidebarOpen }
+    committedRef.current = { activeWorktreeId, worktreePath, rightSidebarOpen, reconcilePaused }
     refreshTreeRef.current = refreshTree
     refreshDirRef.current = refreshDir
+    refreshDirGroupRef.current = refreshDirGroup
+    if (
+      !prev.reconcilePaused &&
+      reconcilePaused &&
+      prev.activeWorktreeId === activeWorktreeId &&
+      prev.worktreePath === worktreePath
+    ) {
+      pauseWatchRef.current?.()
+    }
   })
 
   const deferredRef = useRef(new FileWatchEventBuffer())
@@ -172,25 +193,37 @@ export function useFileExplorerWatch({
   >(null)
   const consumeCoverageDebtRef = useRef<(() => void) | null>(null)
 
+  const recheckRepointedLinks = useFileExplorerSymlinkDirWatch({
+    worktreeId: activeWorktreeId,
+    localWorktreePath:
+      runtimeEnvironmentId === null && watchConnectionId === null ? worktreePath : null,
+    displayRootPath,
+    dirCache,
+    expanded
+  })
+
   // Keep setup atomic to prevent cleanup-order races dropping events on rapid switches.
   useEffect(() => {
-    if (!worktreePath || !activeWorktreeId || activeRuntimeEnvironmentId === undefined) {
+    if (!worktreePath || !activeWorktreeId || runtimeEnvironmentId === undefined) {
       return
     }
 
     return bindFileExplorerWatch({
       worktreePath,
       activeWorktreeId,
-      activeRuntimeEnvironmentId,
+      activeRuntimeEnvironmentId: runtimeEnvironmentId,
       watchConnectionId,
       setDirCache,
       setSelectedPath,
       getCacheOwner,
       getLoadSession,
       hasUnverifiedRestore,
+      markDirsStale,
       invalidateDirLoads,
       isDirLoadOutstanding,
+      isDirStale,
       subscribeRestoreSettled,
+      recheckRepointedLinks,
       refs: {
         purgedCacheKeysRef,
         purgedStoredExpandedKeysRef,
@@ -203,33 +236,40 @@ export function useFileExplorerWatch({
         isNativeDragOverRef,
         committedRef,
         refreshDirRef,
+        refreshDirGroupRef,
         refreshTreeRef,
         deferredRef,
         deferredFullRefreshRef,
         debtLedgerRef,
         activeResyncByWatchKeyRef,
         flushDeferredRef,
-        consumeCoverageDebtRef
+        consumeCoverageDebtRef,
+        pauseWatchRef
       }
     })
   }, [
     worktreePath,
     activeWorktreeId,
-    activeRuntimeEnvironmentId,
+    runtimeEnvironmentId,
     watchConnectionId,
     setDirCache,
     setSelectedPath,
     getCacheOwner,
     getLoadSession,
     hasUnverifiedRestore,
+    markDirsStale,
     invalidateDirLoads,
     isDirLoadOutstanding,
-    subscribeRestoreSettled
+    isDirStale,
+    subscribeRestoreSettled,
+    recheckRepointedLinks
   ])
 
   useWindowsDriveFocusRefresh({
     worktreePath,
-    runtimeEnvironmentId: activeRuntimeEnvironmentId,
+    runtimeEnvironmentId,
+    paused: reconcilePaused,
+    getLoadSession,
     refreshTreeRef
   })
 
@@ -239,15 +279,15 @@ export function useFileExplorerWatch({
   }, [followSymlinks])
 
   useEffect(() => {
+    if (reconcilePaused || inlineInput !== null || dragSourcePath !== null || isNativeDragOver) {
+      return
+    }
     const flush = flushDeferredRef.current
-    if (!flush || inlineInput !== null || dragSourcePath !== null || isNativeDragOver) {
-      return
+    if (flush && (deferredRef.current.size > 0 || deferredFullRefreshRef.current)) {
+      const needsFullRefresh = deferredFullRefreshRef.current
+      deferredFullRefreshRef.current = false
+      flush(deferredRef.current.take(), needsFullRefresh)
     }
-    if (deferredRef.current.size === 0 && !deferredFullRefreshRef.current) {
-      return
-    }
-    const needsFullRefresh = deferredFullRefreshRef.current
-    deferredFullRefreshRef.current = false
-    flush(deferredRef.current.take(), needsFullRefresh)
-  }, [inlineInput, dragSourcePath, isNativeDragOver])
+    consumeCoverageDebtRef.current?.()
+  }, [reconcilePaused, inlineInput, dragSourcePath, isNativeDragOver])
 }

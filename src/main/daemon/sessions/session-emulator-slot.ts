@@ -1,4 +1,8 @@
 import type { HeadlessEmulator } from '../emulation/headless-emulator'
+import { KittyPlaceholderImages } from '../emulation/kitty-placeholder-images'
+import type { SavedKittyImage } from '../emulation/kitty-image-screens'
+import { noteEmulatorReleased } from '../emulation/quiet-output-memory-release'
+import { fitsReply, replyRoom, type ReplySnapshotOptions } from '../emulation/reply-sized-snapshot'
 import type { TerminalSnapshot } from '../protocol/terminal-snapshot'
 import {
   computeSuspendTimerDelayMs,
@@ -28,9 +32,10 @@ type EmulatorSlotState =
   | { kind: 'suspended'; checkpoint: SuspendedEmulatorCheckpoint }
   | { kind: 'disposed' }
 
-export type SessionEmulatorSlotOptions = {
+type SessionEmulatorSlotOptions = {
   emulator?: HeadlessEmulator
   initialCheckpoint?: SuspendedEmulatorCheckpoint
+  initialImages?: readonly SavedKittyImage[] | undefined
   recreateOptions: EmulatorRecreateOptions
   canSuspend: () => boolean
   idleSuspendMs?: number | null | undefined
@@ -38,6 +43,7 @@ export type SessionEmulatorSlotOptions = {
 
 export class SessionEmulatorSlot {
   private state: EmulatorSlotState
+  private readonly images: KittyPlaceholderImages
   private readonly recreateOptions: EmulatorRecreateOptions
   private readonly canSuspend: () => boolean
   private currentDelayMs: number | null
@@ -52,6 +58,10 @@ export class SessionEmulatorSlot {
     this.state = opts.initialCheckpoint
       ? { kind: 'suspended', checkpoint: opts.initialCheckpoint }
       : { kind: 'resident', emulator: opts.emulator! }
+    this.images =
+      this.state.kind === 'suspended'
+        ? KittyPlaceholderImages.suspended(opts.initialImages ?? [], this.state.checkpoint.rows)
+        : KittyPlaceholderImages.of(opts.emulator!)
     this.recreateOptions = opts.recreateOptions
     this.canSuspend = opts.canSuspend
     this.currentDelayMs = normalizeIdleSuspendMs(opts.idleSuspendMs)
@@ -65,6 +75,10 @@ export class SessionEmulatorSlot {
         ? tryCaptureSuspendedCheckpoint(this.state.emulator)
         : null
   }
+
+  saveImages = (paintedSeq?: number): SavedKittyImage[] => this.images.save(paintedSeq)
+  exportImages = (): SavedKittyImage[] => [...this.images.save(), ...this.images.saveUpload()]
+  markImages = (seq: number): void => this.images.markSnapshot(seq)
 
   get diagnostics(): EmulatorSuspendDiagnostics {
     const suspendedBytes =
@@ -140,9 +154,11 @@ export class SessionEmulatorSlot {
       this.currentDelayMs = null
       return false
     }
+    this.images.suspend()
     this.state = { kind: 'suspended', checkpoint }
     this.deferredRetries = 0
     disposeEmulatorSafely(emulator)
+    noteEmulatorReleased()
     return true
   }
 
@@ -165,8 +181,6 @@ export class SessionEmulatorSlot {
     this.noteActivity()
     return emulator
   }
-
-  write = (data: string): Promise<void> => this.activateEmulator()?.write(data) ?? Promise.resolve()
 
   writeFireAndForget = (data: string): void => {
     this.activateEmulator()?.writeFireAndForget(data)
@@ -212,6 +226,16 @@ export class SessionEmulatorSlot {
         ? this.state.emulator.partialEscapeTailAnsi
         : ''
 
+  /** Undefined when that is not known. */
+  isAlternateScreen(): boolean | undefined {
+    if (this.state.kind === 'suspended') {
+      return this.state.checkpoint.visibleProjection.modes.alternateScreen
+    }
+    return this.state.kind === 'resident' && !this.state.emulator.hasWriteGap
+      ? this.state.emulator.isAlternateScreen
+      : undefined
+  }
+
   getAppliedSize = (): { cols: number; rows: number } | null =>
     this.state.kind === 'suspended'
       ? { cols: this.state.checkpoint.cols, rows: this.state.checkpoint.rows }
@@ -222,7 +246,7 @@ export class SessionEmulatorSlot {
   flushParsedWrites = (): Promise<void> =>
     this.state.kind === 'resident' ? this.state.emulator.write('') : Promise.resolve()
 
-  getSnapshot(opts: { scrollbackRows?: number } = {}): TerminalSnapshot | null {
+  getSnapshot(opts: ReplySnapshotOptions = {}): TerminalSnapshot | null {
     if (this.state.kind === 'disposed') {
       return null
     }
@@ -230,12 +254,12 @@ export class SessionEmulatorSlot {
       this.state.kind === 'suspended'
         ? readSuspendedSnapshot(this.state.checkpoint, opts.scrollbackRows)
         : null
-    if (cached) {
+    if (cached && fitsReply(cached, replyRoom(opts))) {
       return cached
     }
     const emulator = this.ensureResident()
     this.noteActivity()
-    return emulator.getSnapshot(opts)
+    return emulator.hasWriteGap ? null : emulator.getReplySnapshot(opts)
   }
 
   getVisibleProjection(): BaseVisibleProjectionSnapshot | null {
@@ -251,7 +275,7 @@ export class SessionEmulatorSlot {
     }
     const emulator = this.ensureResident()
     this.noteActivity()
-    return projectResidentVisibleProjection(emulator)
+    return emulator.hasWriteGap ? null : projectResidentVisibleProjection(emulator)
   }
 
   markDisposed(): void {
@@ -272,9 +296,11 @@ export class SessionEmulatorSlot {
     if (this.state.kind === 'resident') {
       this.lastDisposedCwd = this.state.emulator.getCwd()
       this.state.emulator.dispose()
+      noteEmulatorReleased()
     } else if (this.state.kind === 'suspended') {
       this.lastDisposedCwd = this.state.checkpoint.cwd
     }
+    this.images.dispose()
     this.state = { kind: 'disposed' }
   }
 
@@ -287,7 +313,8 @@ export class SessionEmulatorSlot {
     }
     const { emulator, recoveredFromFailure } = rehydrateOrFallbackEmulator(
       this.state.checkpoint,
-      this.recreateOptions
+      this.recreateOptions,
+      (restored) => this.images.resume(restored)
     )
     if (recoveredFromFailure) {
       this.currentDelayMs = null

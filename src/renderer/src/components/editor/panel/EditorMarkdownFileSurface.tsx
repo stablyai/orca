@@ -17,6 +17,7 @@ import type { MarkdownRenderState } from '../markdown/render-mode/markdown-rende
 import { RichMarkdownErrorBoundary } from '../rich-markdown/instance/RichMarkdownErrorBoundary'
 import { usePendingMarkdownAnchor } from '../markdown/navigation/usePendingMarkdownAnchor'
 import type { useMarkdownDocuments } from '../markdown/documents/useMarkdownDocuments'
+import { isGeneratedUntitledMarkdownPath } from '@/lib/editor/file-operations/create-untitled-markdown'
 import { appStoreActions } from '@/store/actions'
 
 type MarkdownDocumentsController = ReturnType<typeof useMarkdownDocuments>
@@ -128,6 +129,13 @@ export function EditorMarkdownFileSurface({
     const onSave = richEditing
       ? (body: string): Promise<boolean> => markdownDocuments.mdSave(richEditing.join(body))
       : markdownDocuments.mdSave
+    const isEmptyUntitledPageCandidate =
+      activeFile.isUntitled === true &&
+      activeFile.newlyCreatedUntitled === true &&
+      activeFile.mode === 'edit' &&
+      activeFile.readOnly !== true &&
+      activeFile.deleteUntouchedOnClose !== false &&
+      isGeneratedUntitledMarkdownPath(activeFile.filePath)
 
     return (
       <div className="flex h-full min-h-0 flex-col">
@@ -139,12 +147,15 @@ export function EditorMarkdownFileSurface({
               viewStateId={viewStateScopeId}
               content={editorContent}
               filePath={activeFile.filePath}
+              relativePath={activeFile.relativePath}
               worktreeId={activeFile.worktreeId}
               externalSshTargetId={activeFile.externalSshTargetId}
               runtimeEnvironmentId={activeFile.runtimeEnvironmentId}
               operationProvenance={activeFile.operationProvenance}
               scrollCacheKey={`${editorViewStateKey}:rich`}
+              isEmptyUntitledPageCandidate={isEmptyUntitledPageCandidate}
               onContentChange={onContentChange}
+              onApplyRawMarkdownDocument={handleContentChange}
               onDirtyStateHint={handleDirtyStateHint}
               onSave={onSave}
               onOpenDocLink={markdownDocuments.onOpenDocLink}
@@ -196,6 +207,7 @@ export function EditorMarkdownFileSurface({
             sourceRelativePath={activeFile.relativePath}
             sourceRuntimeEnvironmentId={activeFile.runtimeEnvironmentId}
             scrollCacheKey={`${editorViewStateKey}:preview`}
+            focusPane={{ file: activeFile, viewStateId: viewStateScopeId }}
             initialAnchor={pendingAnchor?.anchor ?? null}
             onInitialAnchorSettled={settlePendingAnchor}
             showTableOfContents={showMarkdownTableOfContents}

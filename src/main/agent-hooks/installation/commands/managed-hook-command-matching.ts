@@ -8,7 +8,7 @@ import {
   isOwnedManagedHookCommand
 } from './managed-hook-command-ownership'
 import type { HookCommandConfig, HookDefinition } from '../configuration/hook-config-schema'
-import { isPlainObject } from '../configuration/hooks-json-read'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const STRICT_ORCA_NATIVE_EXE = new RegExp(
   `^(?:[A-Za-z]:\\/+|\\/+)(?:[^/\\r\\n]+\\/+)*\\.orca\\/agent-hooks\\/${WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME.replaceAll('.', '\\.')}$`,
@@ -49,13 +49,36 @@ export function createManagedCommandMatcher(scriptFileName: string): ManagedComm
   return Object.assign(matches, { execForm })
 }
 
+export function stripManagedHookEntries(
+  hooks: Record<string, HookDefinition[] | undefined>,
+  matches: ManagedCommandPredicate,
+  skipEvents?: ReadonlySet<string>
+): boolean {
+  let changed = false
+  for (const [eventName, definitions] of Object.entries(hooks)) {
+    if (skipEvents?.has(eventName) || !Array.isArray(definitions)) {
+      continue
+    }
+    const cleaned = removeManagedCommands(definitions, matches)
+    if (cleaned.length !== definitions.length || cleaned.some((d, i) => d !== definitions[i])) {
+      changed = true
+    }
+    if (cleaned.length === 0) {
+      delete hooks[eventName]
+    } else {
+      hooks[eventName] = cleaned
+    }
+  }
+  return changed
+}
+
 export function removeManagedCommands(
   definitions: HookDefinition[],
   isManagedCommand: ManagedCommandPredicate
 ): HookDefinition[] {
   return definitions.flatMap((definition) => {
     // hooks.json is user-editable, so an entry may not be an object; keep it untouched.
-    if (!isPlainObject(definition)) {
+    if (!isPlainRecord(definition)) {
       return [definition]
     }
     const directCommandKeys = ['command', 'bash', 'powershell'] as const
@@ -71,24 +94,28 @@ export function removeManagedCommands(
       return [definition]
     }
 
-    const nextDefinition: HookDefinition = { ...definition }
-    for (const key of directManagedKeys) {
-      delete nextDefinition[key]
-      if (key === 'command' && Array.isArray(nextDefinition.args)) {
-        delete nextDefinition.args
-      }
+    const removedKeys = new Set<string>(directManagedKeys)
+    if (removedKeys.has('command') && Array.isArray(definition.args)) {
+      removedKeys.add('args')
+    }
+    const filteredHooks = hasManagedNestedHook
+      ? definition.hooks!.filter((hook) => !hookHasManagedCommand(hook, isManagedCommand))
+      : undefined
+    if (hasManagedNestedHook && filteredHooks!.length === 0) {
+      removedKeys.add('hooks')
     }
 
-    if (hasManagedNestedHook) {
-      const filteredHooks = definition.hooks!.filter(
-        (hook) => !hookHasManagedCommand(hook, isManagedCommand)
-      )
-      if (filteredHooks.length > 0) {
-        nextDefinition.hooks = filteredHooks
-      } else {
-        delete nextDefinition.hooks
+    const keptEntries: [string, unknown][] = []
+    for (const [key, value] of Object.entries(definition)) {
+      if (removedKeys.has(key)) {
+        continue
       }
+      keptEntries.push([
+        key,
+        key === 'hooks' && filteredHooks !== undefined ? filteredHooks : value
+      ])
     }
+    const nextDefinition: HookDefinition = Object.fromEntries(keptEntries)
 
     const hasCommandAfterCleanup =
       directCommandKeys.some((key) => typeof nextDefinition[key] === 'string') ||
@@ -102,7 +129,7 @@ export function removeManagedCommands(
 }
 
 export function hookHasManagedCommand(hook: HookCommandConfig, matches: ManagedCommandPredicate) {
-  if (!isPlainObject(hook) || typeof hook.command !== 'string') {
+  if (!isPlainRecord(hook) || typeof hook.command !== 'string') {
     return false
   }
   if (hook.args !== undefined && !Array.isArray(hook.args)) {
@@ -155,8 +182,15 @@ export function withPreviousManagedAsync(
   matches: ManagedCommandPredicate
 ): HookCommandConfig {
   const async = definitions
-    .flatMap((definition) => (Array.isArray(definition.hooks) ? definition.hooks : []))
-    .find((prev) => typeof prev.async === 'boolean' && hookHasManagedCommand(prev, matches))?.async
+    .flatMap((definition) =>
+      isPlainRecord(definition) && Array.isArray(definition.hooks) ? definition.hooks : []
+    )
+    .find(
+      (prev) =>
+        isPlainRecord(prev) &&
+        typeof prev.async === 'boolean' &&
+        hookHasManagedCommand(prev, matches)
+    )?.async
   return async === undefined ? hook : { ...hook, async }
 }
 
@@ -185,7 +219,7 @@ export function hookDefinitionHasManagedCommand(
   isManagedCommand: ManagedCommandPredicate
 ): boolean {
   return (
-    isPlainObject(definition) &&
+    isPlainRecord(definition) &&
     (directDefinitionKeyIsManaged(definition, 'command', isManagedCommand) ||
       directDefinitionKeyIsManaged(definition, 'bash', isManagedCommand) ||
       directDefinitionKeyIsManaged(definition, 'powershell', isManagedCommand) ||

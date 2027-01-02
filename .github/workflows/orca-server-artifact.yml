@@ -125,7 +125,7 @@ jobs:
             echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
             export PATH="$HOME/.cargo/bin:$PATH"
           fi
-          rustup target add "$(uname -m)-unknown-linux-musl" || true
+          (cd native && rustup toolchain install && rustup target add "$(uname -m)-unknown-linux-musl") || true
       # The template verifies this same host slot before using it.
       - name: Build Node host slot during the mobile export
         if: steps.supported.outputs.supported == 'true' && !inputs.ref && !inputs.template_artifact && !inputs.standalone_bun

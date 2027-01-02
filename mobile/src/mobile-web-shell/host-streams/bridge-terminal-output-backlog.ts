@@ -1,20 +1,19 @@
-import { terminalStreamJsonByteLength } from '../../../../src/shared/terminal/stream/terminal-stream-json-byte-length'
 import { utf8ByteLength } from '../bridge/protocol/bridge-caps'
-import { MOBILE_BRIDGE_MAX_FRAME_BYTES as BRIDGE_MAX_MESSAGE_BYTES } from '../../../../src/shared/mobile-bridge/mobile-bridge-frame-bytes'
+import { MOBILE_BRIDGE_MAX_FRAME_BYTES as BRIDGE_MAX_MESSAGE_BYTES } from '#shared/mobile-bridge/mobile-bridge-frame-bytes'
 import { bridgeEventEnvelopeBytes } from '../bridge/protocol/bridge-event-envelope-bytes'
 
 // Hold and merge terminal output rather than dropping bytes or killing ordinary cat bursts; measured host JSON (70.3 MiB/s) outruns xterm (2.2 MiB/s) and fills 4 MiB in 62 ms.
 // End only for an unresponsive page or process-memory ceiling; the page is told so it can resubscribe.
 
 // A full 4 MiB window drains in about 1.9 seconds at measured xterm speed; allow an order-of-magnitude margin for GC, background tabs and large pastes.
-export const TERMINAL_STREAM_ACK_SILENCE_MS = 20_000
+const TERMINAL_STREAM_ACK_SILENCE_MS = 20_000
 
 // Bound phone-process memory; at 2.2 MiB/s this backlog drains in about 15 seconds, within the silence bound, so healthy slow pages are paced rather than killed.
-export const TERMINAL_STREAM_MAX_PENDING_BYTES = 32 * 1024 * 1024
+const TERMINAL_STREAM_MAX_PENDING_BYTES = 32 * 1024 * 1024
 
 export type TerminalBacklogEnd = 'ack-silence' | 'pending-ceiling'
 
-export const TERMINAL_STREAM_METHOD = 'terminal.subscribe'
+const TERMINAL_STREAM_METHOD = 'terminal.subscribe'
 
 export function holdsTerminalOutput(method: string): boolean {
   return method === TERMINAL_STREAM_METHOD
@@ -56,8 +55,8 @@ function readTerminalOutput(payload: unknown): HeldOutput | null {
   if (type !== 'data' || typeof streamId !== 'number' || typeof chunk !== 'string') {
     return null
   }
-  // The empty output already includes the chunk's two quotes.
-  const bytes = emptyOutputBytes(streamId) + terminalStreamJsonByteLength(chunk) - 2
+  // The empty output already includes the chunk's two quotes. Measure the escaped text: ESC takes six bytes in JSON.
+  const bytes = emptyOutputBytes(streamId) + utf8ByteLength(JSON.stringify(chunk)) - 2
   return { streamId, chunk, bytes }
 }
 

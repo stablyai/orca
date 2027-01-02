@@ -13,6 +13,8 @@ import {
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { useSharedNowSnapshot } from '../../hooks/use-now'
+import { formatCommitTime } from './mobile-commit-time'
 import type { MobileCommitsListItem } from './mobile-git-history'
 
 type RowAction = { busy: boolean; disabled: boolean; onPress: () => void }
@@ -110,10 +112,8 @@ export function renderCommitRow(
           <Text style={styles.meta} numberOfLines={1}>
             {/* Only the SHA is code; the author and time read as text. */}
             <Text style={styles.sha}>{row.shortId}</Text>
-            {[row.author, row.relativeTime]
-              .filter(Boolean)
-              .map((part) => ` · ${part}`)
-              .join('')}
+            {row.author ? ` · ${row.author}` : null}
+            {row.timestamp !== null && <CommitAge timestamp={row.timestamp} />}
           </Text>
         </View>
         <CommitLineStat added={row.insertions} removed={row.deletions} />
@@ -121,6 +121,11 @@ export function renderCommitRow(
       </View>
     </Pressable>
   )
+}
+
+function CommitAge({ timestamp }: { timestamp: number }) {
+  const t = useMobileTranslation()
+  return ` · ${useSharedNowSnapshot(60_000, (now) => formatCommitTime(timestamp, now, t))}`
 }
 
 // Hollow dots are commits origin does not have yet, as in the approved mock.

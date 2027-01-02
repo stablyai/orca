@@ -1,8 +1,8 @@
 import {
   isEmptyLinearIssueAttributeFilter,
   type LinearIssueAttributeFilter
-} from '../../../shared/linear/issue-attribute-filter'
-import { LINEAR_CLOSED_STATE_TYPES } from '../../../shared/linear/issue-types'
+} from '#shared/linear/issue-attribute-filter'
+import { LINEAR_CLOSED_STATE_TYPES } from '#shared/linear/issue-types'
 import type { LinearListFilter } from './linear-issue-listing'
 
 // Structural SDK filter subset; merge facets before pagination so hasMore describes the filtered set.
@@ -12,7 +12,7 @@ export type LinearGraphQLIssueFilter = {
     type?: { nin?: string[]; in?: string[] }
     id?: { in?: string[] }
   }
-  team?: { id?: { eq?: string } }
+  team?: { id?: { eq?: string; in?: string[] } }
   priority?: { in?: number[] }
   assignee?: { null?: boolean; id?: { eq?: string } }
   labels?: { some?: { id?: { in?: string[] } } }
@@ -102,12 +102,15 @@ function mergeIssueFilters(
 export function buildLinearListIssueFilter(options: {
   filter: LinearListFilter
   teamId?: string
+  teamIds?: string[]
   attributeFilter?: LinearIssueAttributeFilter | null
 }): LinearGraphQLIssueFilter | undefined {
   const stateFilter = listFilterForState(options.filter)
-  const teamFilter: LinearGraphQLIssueFilter | undefined = options.teamId
-    ? { team: { id: { eq: options.teamId } } }
-    : undefined
+  const teamId = {
+    ...(options.teamId ? { eq: options.teamId } : {}),
+    ...(options.teamIds?.length ? { in: options.teamIds } : {})
+  }
+  const teamFilter = teamId.eq || teamId.in ? { team: { id: teamId } } : undefined
   const attributes = attributeFacetFilter(options.attributeFilter)
   return mergeIssueFilters(stateFilter, teamFilter, attributes)
 }

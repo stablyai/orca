@@ -3,9 +3,9 @@ import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import type {
   AntigravityAccountState,
   AntigravityAccountTarget
-} from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { useAgyLoginChange } from '@/components/settings/accounts/providers/use-agy-login-change'
+} from '#shared/agent-accounts/antigravity/antigravity-account-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { useAgyLoginChange } from '@/runtime/provider-accounts/sign-in/use-agy-login-change'
 import { callAntigravityAccounts } from './runtime-antigravity-accounts-client'
 import { translate } from '@/i18n/i18n'
 import { hostRpcErrorText } from '@/lib/host-copy/host-copy-text'

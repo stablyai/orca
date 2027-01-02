@@ -13,13 +13,16 @@ import {
   pickCommitMessageGenerationSettings,
   type CommitMessageGenerationSettings
 } from '../../../shared/source-control/ai/generation/commit-message-generation-settings'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 export { RelayedPhoneReplies } from './relayed-phone-replies'
 
 const STRIPPED_ENVELOPE_FIELDS = new Set([
   'deviceToken',
   'executionHost',
-  'expectedPeerFingerprint'
+  'expectedPeerFingerprint',
+  'skipBrowserHost',
+  'personAsked'
 ])
 
 // Swap every desktop-token occurrence, including composite subscription ids; field lists silently rot.
@@ -30,7 +33,7 @@ export function rewriteRelayedPhoneRequest(
   requestId?: string
 ): string {
   const parsed: unknown = JSON.parse(frame.split(phoneDesktopToken).join(phoneHostToken))
-  if (!isRecord(parsed)) {
+  if (!isPlainRecord(parsed)) {
     throw new Error('relayed_phone_frame_not_an_object')
   }
   // Socket authentication owns host identity; routing targets belong only to the desktop.
@@ -87,8 +90,12 @@ export function relayedLinkCapabilities(
 
 export function declareRelayedPhoneCapabilities(frame: string, delegatedScope?: 'runtime'): string {
   const parsed: unknown = JSON.parse(frame)
-  const params = isRecord(parsed) ? parsed.params : undefined
-  if (!isRecord(parsed) || !isRecord(params) || !Array.isArray(params.clientCapabilities)) {
+  const params = isPlainRecord(parsed) ? parsed.params : undefined
+  if (
+    !isPlainRecord(parsed) ||
+    !isPlainRecord(params) ||
+    !Array.isArray(params.clientCapabilities)
+  ) {
     return frame
   }
   const clientCapabilities = params.clientCapabilities.filter(
@@ -115,7 +122,7 @@ export function withRelayedLaunchChatDefault(
     return frame
   }
   const parsed: unknown = JSON.parse(frame)
-  if (!isRecord(parsed) || !isRecord(parsed.params)) {
+  if (!isPlainRecord(parsed) || !isPlainRecord(parsed.params)) {
     return frame
   }
   const agent = typeof parsed.params.agent === 'string' ? parsed.params.agent : ''
@@ -143,7 +150,7 @@ export function relayedSourceControlGenerationOperation(
 // Desktop's own Source Control sends its settings to a server, so the phone through it gets the same agent.
 // Antigravity frames stamped here are capability-checked before MobileDesktopRelay forwards them.
 // Model discovery is left alone: the phone uses it for chats, which launch with the server's commands.
-export function withRelayedSourceControlAiSettings(
+function withRelayedSourceControlAiSettings(
   frame: string,
   method: string,
   environmentId: string,
@@ -153,7 +160,7 @@ export function withRelayedSourceControlAiSettings(
     return frame
   }
   const parsed: unknown = JSON.parse(frame)
-  if (!isRecord(parsed) || !isRecord(parsed.params)) {
+  if (!isPlainRecord(parsed) || !isPlainRecord(parsed.params)) {
     return frame
   }
   const stamped = {
@@ -166,7 +173,7 @@ export function withRelayedSourceControlAiSettings(
 }
 
 // The phone's own pairing with this desktop decides whether its server pairing may use Relay.
-export function withRelayedPhoneConnectionMode(
+function withRelayedPhoneConnectionMode(
   frame: string,
   method: string,
   connectionMode: () => MobilePairingConnectionMode
@@ -175,10 +182,10 @@ export function withRelayedPhoneConnectionMode(
     return frame
   }
   const parsed: unknown = JSON.parse(frame)
-  if (!isRecord(parsed)) {
+  if (!isPlainRecord(parsed)) {
     return frame
   }
-  const params = isRecord(parsed.params) ? parsed.params : {}
+  const params = isPlainRecord(parsed.params) ? parsed.params : {}
   // Overwrites any mode the phone sent: a local-only phone must not mint a Relay pairing.
   return JSON.stringify({ ...parsed, params: { ...params, connectionMode: connectionMode() } })
 }
@@ -210,8 +217,4 @@ export function withRelayedDesktopDefaults(
     method,
     () => desktop.phoneConnectionMode(phoneDeviceId)
   )
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

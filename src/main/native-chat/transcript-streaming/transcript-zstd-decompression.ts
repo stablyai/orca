@@ -1,5 +1,5 @@
 import { pipeline, Transform, type Readable } from 'node:stream'
-import { createZstdDecompress } from 'node:zlib'
+import { constants, createZstdDecompress } from 'node:zlib'
 
 /** Cap decompressed transcript output so a small `.jsonl.zst` cannot exhaust CPU or memory. */
 export const MAX_ZSTD_TRANSCRIPT_DECOMPRESSED_BYTES = 64 * 1024 * 1024
@@ -29,8 +29,15 @@ export function isZstdTranscriptPath(path: string): boolean {
 }
 
 /** Pipes raw compressed bytes through the zstd decoder with an optional decompressed-size budget; errors surface on the output. */
-export function zstdTranscriptStream(raw: Readable, maxDecompressedBytes = Infinity): Readable {
-  const decoder = createZstdDecompress()
+export function zstdTranscriptStream(
+  raw: Readable,
+  maxDecompressedBytes = Infinity,
+  { allowTornEnd = false }: { allowTornEnd?: boolean } = {}
+): Readable {
+  // Flushing at the end of input accepts an unfinished last frame; corrupt bytes still fail.
+  const decoder = createZstdDecompress(
+    allowTornEnd ? { finishFlush: constants.ZSTD_e_flush } : undefined
+  )
   if (!Number.isFinite(maxDecompressedBytes)) {
     // pipeline links lifetimes so an early close of the decoded stream releases the raw stream's fd.
     pipeline(raw, decoder, () => undefined)

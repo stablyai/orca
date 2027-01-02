@@ -1,4 +1,4 @@
-// Compat glibc 2.17 slots build @parcel/watcher with static C++ runtime; upstream prebuilds need newer libstdc++ (design D6 rung B).
+// Compat glibc 2.17 slots build @parcel/watcher with static C++ runtime; upstream prebuilds need newer libstdc++.
 import { cpSync, mkdirSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'

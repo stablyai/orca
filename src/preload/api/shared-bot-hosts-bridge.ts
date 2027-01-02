@@ -1,6 +1,6 @@
 import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from './subscribe-to-ipc'
-import type { SharedBotHostsState } from '../../shared/bots/shared-bot-hosts'
+import type { SharedBotHostsState } from '#shared/bots/shared-with-me/shared-bot-hosts'
 import type { PreloadApi } from '../api-types'
 
 export const sharedBotHostsApi = {
@@ -13,5 +13,7 @@ export const sharedBotHostsApi = {
   sendAgain: (args) => ipcRenderer.invoke('sharedBotHosts:sendAgain', args),
   accept: (args) => ipcRenderer.invoke('sharedBotHosts:accept', args),
   decline: (args) => ipcRenderer.invoke('sharedBotHosts:decline', args),
-  setSidebarOrder: (args) => ipcRenderer.invoke('sharedBotHosts:setSidebarOrder', args)
+  dialHeldNow: (args) => ipcRenderer.invoke('sharedBotHosts:dialHeldNow', args),
+  setSidebarOrder: (args) => ipcRenderer.invoke('sharedBotHosts:setSidebarOrder', args),
+  removeEnded: (args) => ipcRenderer.invoke('sharedBotHosts:removeEnded', args)
 } satisfies PreloadApi['sharedBotHosts']

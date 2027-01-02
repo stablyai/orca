@@ -1,6 +1,7 @@
 // agy keeps one login per host, so a switch leaves agy already running in this window's terminals on
 // the previous account: the setting asks, restarts them, or keeps them as they are.
 
+import type { RpcResultByMethod } from '../../../../shared/rpc-contract/rpc-result-by-method'
 import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
 import { isTerminalLeafId } from '../../../../shared/workspace-layout/stable-pane-id'
@@ -186,7 +187,7 @@ function moveUnheldTerminals(
     return
   }
   const local: RuntimeClientTarget = { kind: 'local' }
-  void callRuntimeRpc<ClaudeHostRunningSessionsMove | undefined>(
+  void callRuntimeRpc<RpcResultByMethod['accounts.antigravityMoveUnheldTerminals']>(
     local,
     'accounts.antigravityMoveUnheldTerminals',
     {
@@ -219,7 +220,7 @@ async function answerHostAsk(
   accountId: string,
   target: AntigravityAccountTarget = { runtime: 'host' }
 ): Promise<ClaudeHostRunningSessionsMove | undefined> {
-  const reply = await callRuntimeRpc<AntigravityAccountSelectResult>(
+  const reply = await callRuntimeRpc(
     owner,
     'accounts.antigravitySelect',
     { target, accountId, answersAsk: true },

@@ -24,24 +24,22 @@ import {
 } from './remote-server-update-stages'
 import {
   getRemoteServerNewerThanClientVersion,
-  isRemoteServerOlderThanClientVersion
+  isRemoteServerOlderThanClientVersion,
+  restingRemoteServerVersion
 } from './remote-server-version-skew'
 import {
   pollRemoteServerUpdater,
   RemoteServerUpdaterStatusError
 } from './remote-server-updater-polling'
+import { errorMessage } from '../../errors/error-message'
+import { isRuntimeServerTooOld } from '../../execution-host/runtime-execution-host-health'
 
 export type {
   RemoteServerUpdateEntry,
   RemoteServerUpdatePhase,
-  RemoteServerUpdateRunOptions,
-  RemoteServerUpdateTiming,
   RemoteServerUpdateTransport
 } from './remote-server-update-entry'
-export {
-  DEFAULT_REMOTE_SERVER_UPDATE_TIMING,
-  isRemoteServerBatchUpdatable
-} from './remote-server-update-entry'
+export { isRemoteServerBatchUpdatable } from './remote-server-update-entry'
 export { checkingRemoteServerUpdateEntry }
 
 export async function inspectRemoteServerUpdate(
@@ -59,7 +57,7 @@ export async function inspectRemoteServerUpdate(
     return {
       ...base,
       phase: 'offline',
-      error: error instanceof Error ? error.message : String(error)
+      error: errorMessage(error)
     }
   }
 
@@ -81,6 +79,7 @@ export async function inspectRemoteServerUpdate(
     liveTabCount: status.liveTabCount,
     liveLeafCount: status.liveLeafCount,
     support,
+    serverTooOld: isRuntimeServerTooOld({ status, checkedAt: 0 }),
     isLinuxOrcad:
       status.hostPlatform === 'linux' && support?.installMode === 'unsupported-headless-serve'
   }
@@ -89,8 +88,7 @@ export async function inspectRemoteServerUpdate(
     const unmanaged: RemoteServerUpdateEntry = {
       ...base,
       ...statusFields,
-      phase: versionComparable && !outdated ? 'current' : 'manual',
-      targetVersion: versionComparable ? comparedTarget : null
+      ...restingRemoteServerVersion({ currentVersion, clientVersion })
     }
     // Release-feed options don't apply: the SSH path always deploys this desktop's bundled build.
     const managed = managedOverSshTransport(base, transport)
@@ -152,7 +150,7 @@ export async function inspectRemoteServerUpdate(
   }
   // The host's updater refuses targets with no server build; SSH deploys the bundled build instead.
   if (!managedOverSshTransport(base, transport) && !publishesServerBuild(clientVersion)) {
-    return versionComparable
+    return versionComparable && !statusFields.serverTooOld
       ? { ...base, ...statusFields, phase: 'current', targetVersion: currentVersion }
       : { ...base, ...statusFields, phase: 'manual', targetVersion: null }
   }

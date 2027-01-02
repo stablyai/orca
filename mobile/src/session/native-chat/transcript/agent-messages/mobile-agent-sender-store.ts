@@ -1,17 +1,17 @@
-import type { AgentMessageSender } from '../../../../../../src/shared/agent-session/journal/agent-session-message-source'
+import type { AgentMessageSender } from '#shared/agent-session/journal/agent-session-message-source'
 import type {
   AgentSenderPublication,
   AgentSenderRevision
-} from '../../../../../../src/shared/orchestration/mailbox/agent-sender-associations'
+} from '#shared/orchestration/mailbox/agent-sender-associations'
 import {
   agentSenderPublicationPatch,
   deliveredAgentSenderRevision,
   type AgentSenderPublications
-} from '../../../../../../src/shared/orchestration/mailbox/agent-sender-publication-patch'
+} from '#shared/orchestration/mailbox/agent-sender-publication-patch'
 import {
   resolveAgentSenderAssociation,
   type AgentSenderResolution
-} from '../../../../../../src/shared/orchestration/mailbox/agent-sender-resolution'
+} from '#shared/orchestration/mailbox/agent-sender-resolution'
 import type { MobileSessionTab } from '../../../tabs/mobile-session-tabs'
 import {
   createMobileAgentSenderIndexCache,
@@ -38,7 +38,6 @@ import {
 export type {
   MobileIndexedTab,
   MobileLiveTabScope,
-  MobileLocatedAgentSender,
   MobileTerminalIdentity
 } from './mobile-agent-sender-index'
 

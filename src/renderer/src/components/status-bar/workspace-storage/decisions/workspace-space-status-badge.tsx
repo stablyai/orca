@@ -1,5 +1,5 @@
 import { Loader2 } from 'lucide-react'
-import type { WorkspaceSpaceWorktree } from '../../../../../../shared/workspace-disk-space/workspace-space-types'
+import type { WorkspaceSpaceWorktree } from '#shared/workspace-disk-space/workspace-space-types'
 import { Badge } from '../../../ui/badge'
 import { getWorkspaceSpaceStatusLabel } from '../workspace-space-format'
 import { useTranslate } from '@/i18n/use-translate'
@@ -37,6 +37,9 @@ export function WorkspaceSpaceStatusBadge({
         {getWorkspaceSpaceStatusLabel(worktree.status, t)}
       </Badge>
     )
+  }
+  if (worktree.isFolder) {
+    return <Badge variant="outline">{t('workspaceSpace.status.keepFolder', 'Keep: folder')}</Badge>
   }
   if (worktree.isMainWorktree) {
     return (

@@ -4,7 +4,11 @@ import type {
   CatalogOption
 } from './agent-session-option-catalog-types'
 import { englishTranslate, type CopyTranslate } from '../../../i18n/english-translate'
-import { agentChoiceCliApply } from '../../../agent-launch/choices/agent-choice-cli-apply'
+import {
+  agentChoiceCliApply,
+  agentChoiceConfigCanonicalString
+} from '../../../agent-launch/choices/agent-choice-cli-apply'
+import { parseCodexModelId } from '../model-catalog/codex-provider-model'
 import {
   CLAUDE_MODEL_LIST_ARGS,
   CLAUDE_MODEL_LIST_STDIN,
@@ -27,7 +31,10 @@ function claudeEffort(extended: boolean): CatalogOption {
   return claudeEffortWithChoices(extended ? EXTENDED_EFFORT_CHOICES : STANDARD_EFFORT_CHOICES)
 }
 
-function claudeEffortWithChoices(choices: typeof EXTENDED_EFFORT_CHOICES): CatalogOption {
+function claudeEffortWithChoices(
+  choices: typeof EXTENDED_EFFORT_CHOICES,
+  defaultValue = 'high'
+): CatalogOption {
   return {
     id: 'effort',
     label: 'Effort',
@@ -35,9 +42,9 @@ function claudeEffortWithChoices(choices: typeof EXTENDED_EFFORT_CHOICES): Catal
     kind: {
       type: 'select',
       choices,
-      defaultValue: choices.some((choice) => choice.value === 'high')
-        ? 'high'
-        : (choices[0]?.value ?? 'high')
+      defaultValue: choices.some((choice) => choice.value === defaultValue)
+        ? defaultValue
+        : (choices[0]?.value ?? defaultValue)
     },
     apply: {
       ...agentChoiceCliApply(
@@ -134,7 +141,8 @@ export const CLAUDE_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
       id: 'haiku',
       label: 'Haiku',
       description: CLAUDE_BUILTIN_MODEL_DESCRIPTIONS.haiku,
-      options: []
+      // Haiku's own default: older hosts are sent it when no effort is picked.
+      options: [claudeEffortWithChoices(EXTENDED_EFFORT_CHOICES, 'medium')]
     }
   ],
   modelApply: {
@@ -258,6 +266,17 @@ export const CODEX_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
       ],
       '-m'
     ),
+    // A configured pick launches on its own provider; a bare id keeps the account's.
+    launchArgs: (value) => {
+      const { model, provider } = parseCodexModelId(String(value))
+      const providerArgs = provider
+        ? [
+            '-c',
+            `model_provider=${agentChoiceConfigCanonicalString(provider) ?? JSON.stringify(provider)}`
+          ]
+        : []
+      return ['-m', model, ...providerArgs]
+    },
     // Codex treats multi-character writes as paste; type the command and let its picker select an account-supported model.
     midSession: { kind: 'agent-picker', command: '/model', delivery: 'type' }
   },
