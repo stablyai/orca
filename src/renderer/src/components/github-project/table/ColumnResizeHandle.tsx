@@ -76,14 +76,19 @@ export default function ColumnResizeHandle(props: Props): React.JSX.Element {
     if (!drag) {
       return
     }
-    const onMove = (e: MouseEvent): void => {
-      drag.onResize(drag, e.clientX - drag.startX)
-    }
     const onUp = (): void => {
       setDrag(null)
     }
+    const onMove = (e: MouseEvent): void => {
+      if ((e.buttons & 1) === 0) {
+        onUp()
+        return
+      }
+      drag.onResize(drag, e.clientX - drag.startX)
+    }
     document.addEventListener('mousemove', onMove)
     document.addEventListener('mouseup', onUp)
+    window.addEventListener('blur', onUp)
     const prevCursor = document.body.style.cursor
     const prevSelect = document.body.style.userSelect
     document.body.style.cursor = 'col-resize'
@@ -91,6 +96,7 @@ export default function ColumnResizeHandle(props: Props): React.JSX.Element {
     return () => {
       document.removeEventListener('mousemove', onMove)
       document.removeEventListener('mouseup', onUp)
+      window.removeEventListener('blur', onUp)
       document.body.style.cursor = prevCursor
       document.body.style.userSelect = prevSelect
     }

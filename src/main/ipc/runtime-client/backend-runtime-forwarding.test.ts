@@ -42,6 +42,8 @@ vi.mock('electron', () => ({
   }
 }))
 
+import type { BrowserWindow } from 'electron'
+import { registerAppWindow } from '../../window/app-window-registry'
 import { createBackendRuntimeForwarder } from './backend-runtime-forwarding'
 
 function nodePort(port: MessageChannel['port1']): BackendPort {
@@ -64,8 +66,35 @@ class FakeWebContents extends EventEmitter {
   readonly sent: { channel: string; payload: unknown }[] = []
   private destroyed = false
 
-  constructor(readonly id: number) {
+  constructor(
+    readonly id: number,
+    options?: { registered?: boolean; type?: string }
+  ) {
     super()
+    this.type = options?.type ?? 'window'
+    if (options?.registered !== false) {
+      const win = Object.assign(new EventEmitter(), {
+        id,
+        isDestroyed: () => this.destroyed,
+        webContents: this
+      })
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Registry reads only id, isDestroyed, once, and webContents.
+      registerAppWindow(win as unknown as BrowserWindow, {
+        kind: 'workspace',
+        restore: 'none',
+        windowKey: `win-${id}-${Math.random()}`
+      })
+    }
+  }
+
+  private readonly type: string
+
+  getType(): string {
+    return this.type
+  }
+
+  getURL(): string {
+    return 'file:///app/index.html'
   }
 
   isDestroyed(): boolean {
