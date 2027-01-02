@@ -90,8 +90,7 @@ function DescriptionEditor({
         <Button
           type="button"
           variant="ghost"
-          size="sidebar-field"
-          className="font-medium"
+          size="sidebar-form"
           disabled={edit.saving}
           onClick={edit.close}
         >
@@ -99,8 +98,7 @@ function DescriptionEditor({
         </Button>
         <Button
           type="button"
-          size="sidebar-field"
-          className="font-medium"
+          size="sidebar-form"
           disabled={edit.saving}
           onClick={() => void save()}
         >
