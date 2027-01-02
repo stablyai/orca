@@ -1,6 +1,6 @@
 import type { SttEvent } from './stt-service'
 import type { SttRecognizerInit } from './stt-recognizer'
-import type { SttWorkerProcess } from './stt-worker-process'
+import { STT_WORKER_EXITED_ERROR, type SttWorkerProcess } from './stt-worker-process'
 
 /** Session events carry the stream they belong to. */
 export type SttWorkerEvent = SttEvent & { streamId?: string }
@@ -39,8 +39,8 @@ export function waitForSttWorkerReady(worker: SttWorkerProcess, timeoutMs: numbe
     }
   }
   const onStartupError = (error: Error): void => failStartup(error)
-  const onStartupExit = (code: number): void => {
-    failStartup(new Error(`Speech worker exited before ready: ${code}`))
+  const onStartupExit = (): void => {
+    failStartup(new Error(STT_WORKER_EXITED_ERROR))
   }
   worker.on('message', onReadyOrError)
   worker.on('error', onStartupError)

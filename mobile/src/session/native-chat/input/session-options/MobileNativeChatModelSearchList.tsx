@@ -26,6 +26,7 @@ import {
 } from './MobileNativeChatSessionOptionRows'
 import { dragDismissesKeyboard } from '../../../../platform/keyboard/drag-dismisses-keyboard'
 import { SearchScroll } from '../../../../components/list/SearchScroll'
+import { SheetTopFade } from '../../../../components/bottom-drawer/sheet-top-fade'
 
 // More than fits one sheet gets a search field; more than two sheets opens on it.
 const SEARCH_FROM = 11
@@ -107,6 +108,7 @@ export function MobileNativeChatModelSearchList({
         }}
         style={styles.search}
       />
+      <SheetTopFade list={list} />
       <FlatList
         ref={list}
         data={items}

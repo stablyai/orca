@@ -69,6 +69,10 @@ export function bindAbandonHiddenOutputRestore(session: HiddenOutputRestoreAband
     const hadPendingOverflow = session.hiddenRestoreQueue.takeOverflow()
     const pendingChunks = session.hiddenRestoreQueue.takeAll()
     const { replayingSnapshot } = session.hiddenRestore
+    if (session.hiddenOutputSnapshotScrollRestore?.ptyId === expectedPtyId) {
+      // Before the generation moves on, while the restore still counts as current.
+      session.hiddenOutputSnapshotScrollRestore.stopImages()
+    }
     session.hiddenRestore.abandon()
     session.hiddenRestoreBudget.resetDeferredRetries()
     if (

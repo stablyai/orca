@@ -6,6 +6,7 @@ import type { OrchestrationDb } from '../../../../orchestration/db/orchestration
 import { parseWorkerTerminalPriorOwnerIds } from '../../../../orchestration/db/pane-key-match'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { WorkerTerminalResourceRow } from '../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
+import { workerStartOptionsAgent } from '../../../../orchestration/workers/launch/worker-launch-observation'
 import { parseStartOptions } from '../worker/follow-up/worker-earlier-work'
 import { replacementWorkerCommand } from '../worker/start/replacement-worker-command'
 import type { FollowUpContext, WorkerFollowUpPlan } from './worker-follow-up'
@@ -175,7 +176,10 @@ export async function assertSameItem(
   const command = replacementWorkerCommand({
     item: item.number,
     workspaceId: plan.resource?.worktree_id ?? worker?.worktree_id,
-    agent: worker && parseStartOptions(worker.start_options).agent
+    agent:
+      worker &&
+      (parseStartOptions(worker.start_options).agent ??
+        workerStartOptionsAgent(worker.start_options))
   })
   const reason = elsewhere
     ? `This worker has worked for another item, so it can't take work for item ${item.number}.`

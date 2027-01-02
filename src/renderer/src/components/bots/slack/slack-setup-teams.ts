@@ -6,7 +6,7 @@ import {
   readBotSlackOnDemand,
   slackTeamState,
   type BotSlackView
-} from '@/lib/bot-slack-state'
+} from '@/lib/bots/connectors/bot-slack-state'
 import { botSlackApps, type Bot } from '#shared/bot-types'
 import { otherSlackTeams } from '#shared/bots/connectors/bot-slack-setup-teams'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'

@@ -112,6 +112,27 @@ const demandWins = (r: ProviderRateLimits, d?: Demand) => {
     ? (r.buckets ?? []).filter((b) => agyHit(b, d.scope))
     : [r.session, r.weekly, r.monthly, fw]
 }
+/** `minutes` is the meter the stop's date points to; a group without a 5-hour meter uses its weekly one. */
+export function antigravityGroupRecovered(
+  raw: ProviderRateLimits,
+  current: ProviderRateLimits,
+  d: Demand,
+  minutes: number,
+  maxUsed: number
+) {
+  const scopes =
+    d.scope === 'gemini' || d.scope === '3p' ? ([d.scope] as const) : (['gemini', '3p'] as const)
+  return scopes.every((scope) => {
+    const has5h = demandWins(raw, { ...d, scope }).some((w) => w?.windowMinutes === 300)
+    const windows = demandWins(current, { ...d, scope })
+    const stopped = windows.filter((w) => w?.windowMinutes === (has5h ? minutes : 10_080))
+    return (
+      stopped.length > 0 &&
+      stopped.every((w) => w && w.usedPercent <= maxUsed) &&
+      windows.every((w) => w && w.usedPercent < 100)
+    )
+  })
+}
 // Preserve windowless replies, but don't let expiry alone turn a reading into a release.
 export const hasOnlyElapsedDemandWindows = (
   raw: ProviderRateLimits,

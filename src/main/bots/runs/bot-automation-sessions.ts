@@ -249,8 +249,8 @@ export function automationPersonRefusal(
   bot: Pick<Bot, 'id' | 'shares'>,
   target: Pick<AutomationBotTarget, 'home' | 'isFor'> | undefined
 ): string | null {
-  // A helper's names its person without their Home.
-  const accountId = target?.home ?? (target?.isFor && teammateOf(target.isFor)?.accountId)
+  // A helper's names its person without their Home. Only whoever has the bot through a team is asked about.
+  const accountId = target?.home ?? (target?.isFor && teammateOf(target.isFor, true)?.accountId)
   const throughTeam = bot.shares?.some(
     (share) =>
       share.kind === 'account' && share.accountId === accountId && isTeamShareId(share.shareId)
