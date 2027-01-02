@@ -2,7 +2,7 @@
   {
     "arch": "x64",
     "part": "pilot-f",
-    "rows": "reused+pace+two_gaveup+late_after+late_before+moved",
+    "rows": "reused+pace+two_gaveup+late_after+late_before+moved+slow_starved",
     "rounds": 1,
     "first": 1
   },
@@ -17,7 +17,7 @@
   {
     "arch": "arm64",
     "part": "pilot-f",
-    "rows": "reused+pace+two_gaveup+late_after+late_before+moved",
+    "rows": "reused+pace+two_gaveup+late_after+late_before+moved+slow_starved",
     "rounds": 1,
     "first": 1
   },

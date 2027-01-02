@@ -265,6 +265,10 @@ One FAIL fails the change. INVALID is neither; a row with fewer valid cases than
 
 Nothing is left out or repeated by choice.
 
+## Result of the first counted run, 53287947156
+
+165 of 168 cases pass, no FAIL, 100 of 100 forced misses with their proof, 1 miss nobody made (arm64, `before_loop-mid_2-5`, its cause not seen by the recorder). `slow_starved` on x64 is INVALID 3 of 3: these servers published after 267 to 288 s, less than the 305 s asked for. They were never called hung and the same process served on. The row is run again in full on both chips, in the run of the final code. **Changed script:** a second process now shares the starved server's 0.1% of a core.
+
 # The final code
 
 Written after run 53287947156 was started and before any of its results was read, and before the first run of the rows below.
@@ -287,6 +291,7 @@ Written after run 53287947156 was started and before any of its results was read
 | `before_gaveup_0`                             | The server cannot publish its port and ends itself after 60 s                                                           | 5      |
 | `two_gaveup`                                  | The same with two desktops                                                                                              | 2      |
 | `stopped_old-line`                            | A server killed by signal, its lock left behind, the log holding a give-up line of an older run                         | 3      |
+| `slow_starved`                                | As above, with the changed script                                                                                       | 3      |
 | `reused`                                      | As `before_gaveup_0`, and the dead server's process number goes to an unrelated process of the same user                | 3      |
 | `late_after`                                  | Stopped for over 10 minutes; another desktop starts a server that hangs 5 s after a try at the slow pace, and is closed | 1      |
 | `late_before`                                 | The same, 200 s after such a try, so the next one sees a server too young to judge                                      | 1      |
@@ -297,6 +302,7 @@ Written after run 53287947156 was started and before any of its results was read
 ## Pass
 
 - Recovery and give-up rows: as above. `reused`: the other process runs on, and the recovery is not held up by it.
+- `slow_starved`: as above.
 - `late_*`: no start while stopped, then as a recovery row within 540 s. `late_before`: the first try after the start comes before the server is 180 s old, and the next one within 75 s of it.
 - `moved`: no start in the 540 s after the change, and after the first try that sees it the next two follow within 75 s each.
 - `pace`: no start in the 21 minutes, 1 to 4 tries in the last 11 of them, and after the click as a recovery row within 480 s.
