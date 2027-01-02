@@ -10,7 +10,7 @@ it('lists a link route the 64-item catalog summary would cut off', () => {
     publisher: 'acme',
     name: 'Busy',
     version: '1.0.0',
-    engines: { orca: '>=1.4.330' },
+    engines: { orca: '>=1.4.331' },
     capabilities: [],
     contributes: {
       commands: Array.from({ length: 64 }, (_, index) => ({

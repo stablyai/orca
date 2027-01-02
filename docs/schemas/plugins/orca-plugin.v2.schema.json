@@ -357,7 +357,7 @@
         },
         "linkRoutes": {
           "description": "Hostnames whose clicked links open in Orca's built-in browser or the system browser. At most 64.",
-          "x-orca-since": "1.4.330",
+          "x-orca-since": "1.4.331",
           "maxItems": 64,
           "type": "array",
           "items": {
@@ -1721,7 +1721,7 @@
           "minLength": 1,
           "maxLength": 255,
           "description": "Hostname whose clicked links this route opens: exact (`app.example.com`), one leading label wildcard (`*.example.com`, one label deep, never a public suffix), or a mid-label wildcard under a reserved TLD (`*-devserver.test`, with at least 6 characters between `*` and the first dot). `*` may only be the first character. Each hostname may be listed once.",
-          "x-orca-since": "1.4.330",
+          "x-orca-since": "1.4.331",
           "examples": [
             "*.example.com"
           ]
@@ -1733,14 +1733,14 @@
             "system-browser"
           ],
           "description": "Where a matching link opens.",
-          "x-orca-since": "1.4.330",
+          "x-orca-since": "1.4.331",
           "examples": [
             "orca-browser"
           ]
         },
         "description": {
           "description": "Why the route exists, shown at approval.",
-          "x-orca-since": "1.4.330",
+          "x-orca-since": "1.4.331",
           "type": "string",
           "maxLength": 200
         }
