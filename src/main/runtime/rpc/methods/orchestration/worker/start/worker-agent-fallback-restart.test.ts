@@ -4,7 +4,8 @@ import type { OrchestrationDb } from '../../../../../orchestration/db/orchestrat
 import { observeWorkerEnd } from '../../../../../orchestration/workers/lifecycle/worker-exit-observation'
 import {
   releaseWorkerAgentFallbackMail,
-  sendOwedWorkerFallbackResults
+  sendOwedWorkerFallbackResults,
+  workerAgentFallbackHandOff
 } from '../../../../../orchestration/workers/turn-stops/worker-agent-fallback-handoff'
 import {
   observeWorker,
@@ -54,14 +55,32 @@ describe('worker fallback results across a restart', () => {
         .all()
         .map(({ subject, body }) => ({ subject: String(subject), body: String(body) }))
     /** A new runtime on the same database: sends what is owed, then decides the stored stop again. */
-    const restart = () => {
+    const restart = (movesOn = false) => {
       const woken = vi.fn()
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only its identity is read here.
-      sendOwedWorkerFallbackResults({} as OrcaRuntimeService, fixture.db, woken)
-      reconsiderWorkerRest(fixture.db, first.dispatchId, { ...deps, agentFallback: undefined })
+      const runtime = {} as OrcaRuntimeService
+      sendOwedWorkerFallbackResults(runtime, fixture.db, woken)
+      const agentFallback = movesOn ? workerAgentFallbackHandOff(runtime) : undefined
+      reconsiderWorkerRest(fixture.db, first.dispatchId, { ...deps, agentFallback })
       return woken
     }
-    return { fixture, deps, first, target, hitLimit, mail, restart }
+    /** The worker's process exits, with `reportDeps` deciding what follows. */
+    const exit = (reportDeps: Parameters<typeof observeWorkerEnd>[4] = deps) =>
+      observeWorkerEnd(
+        fixture.db,
+        fixture.runtime.parts.host.getRuntimeId(),
+        target().dispatch,
+        {
+          fence: 'pty:1',
+          from: 'term_worker_1',
+          error: 'The worker exited',
+          options: { workerProcessExited: true, terminationReason: 'exited' },
+          processExited: true,
+          gone: { reason: 'exited', cause: 'its agent exited', lastOutput: undefined }
+        },
+        reportDeps
+      )
+    return { fixture, deps, first, target, hitLimit, exit, mail, restart }
   }
 
   const failMail = (fixture: Awaited<ReturnType<typeof limitedWorker>>['fixture']) =>
@@ -114,24 +133,11 @@ describe('worker fallback results across a restart', () => {
   })
 
   it('retries a result whose write failed before and after the restart, and sends it once', async () => {
-    const { fixture, deps, first, target, mail, restart } = await limitedWorker()
+    const { fixture, deps, first, target, exit, mail, restart } = await limitedWorker()
     observeWorker(fixture.db, target(), { presence: 'working' }, deps)
     const insert = failMail(fixture)
     // An ended worker's own report stays owed too, and must not follow the result.
-    observeWorkerEnd(
-      fixture.db,
-      fixture.runtime.parts.host.getRuntimeId(),
-      target().dispatch,
-      {
-        fence: 'pty:1',
-        from: 'term_worker_1',
-        error: 'The worker exited',
-        options: { workerProcessExited: true, terminationReason: 'exited' },
-        processExited: true,
-        gone: { reason: 'exited', cause: 'its agent exited', lastOutput: undefined }
-      },
-      deps
-    )
+    exit()
     await vi.waitFor(() => expect(insert).toHaveBeenCalled())
     expect(fixture.db.dispatches.getDispatchContext(first.taskId)?.id).not.toBe(first.dispatchId)
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
@@ -143,6 +149,51 @@ describe('worker fallback results across a restart', () => {
     expect(woken).toHaveBeenCalledTimes(1)
     restart()
     expect(mail()).toHaveLength(1)
+  })
+
+  it('reads an owed result again when the restart could not, and holds the usual report until then', async () => {
+    const moved = await limitedWorker()
+    observeWorker(moved.fixture.db, moved.target(), { presence: 'working' }, moved.deps)
+    const insert = failMail(moved.fixture)
+    moved.exit()
+    await vi.waitFor(() => expect(insert).toHaveBeenCalled())
+    insert.mockRestore()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const failLookup = ({ fixture }: typeof moved) =>
+      vi.spyOn(fixture.db.dispatches, 'getDispatchContextById').mockImplementationOnce(() => {
+        throw new Error('database is locked')
+      })
+    failLookup(moved)
+    moved.restart(true)
+    expect(moved.mail()).toEqual([])
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(moved.mail()).toMatchObject([{ subject: 'Worker moved to fallback agent claude' }])
+    moved.restart(true)
+    expect(moved.mail()).toHaveLength(1)
+    moved.fixture.db.close()
+    vi.useRealTimers()
+
+    // Someone stopped this one, so its result is owed to nobody and its own report goes out.
+    const stopped = await limitedWorker()
+    observeWorker(stopped.fixture.db, stopped.target(), { presence: 'working' }, stopped.deps)
+    const held = failMail(stopped.fixture)
+    stopped.exit({ ...stopped.deps, agentFallback: undefined })
+    held.mockRestore()
+    expect(stopped.mail()).toEqual([])
+    stopped.fixture.db.fallbackResults.save(stopped.first.dispatchId, {
+      from: 'term_worker_1',
+      fromAgent: 'codex',
+      trigger: 'crashed',
+      ended: true,
+      cancelled: true
+    })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    failLookup(stopped)
+    stopped.restart(true)
+    expect(stopped.mail()).toEqual([])
+    await vi.advanceTimersByTimeAsync(30_000)
+    await vi.waitFor(() => expect(stopped.mail()).toHaveLength(1))
+    expect(stopped.fixture.db.fallbackResults.list()).toEqual([])
   })
 
   it('sends no result for a worker someone stopped during the move', async () => {

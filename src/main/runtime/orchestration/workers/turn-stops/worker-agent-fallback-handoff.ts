@@ -130,7 +130,9 @@ type HandedStop = {
 
 type Handoff = {
   running: boolean
-  first: HandedStop
+  first: Omit<HandedStop, 'dispatch'> & { dispatch: Pick<DispatchContextRow, 'id'> }
+  /** What an earlier run's move came to is not read yet, so any stop seen meanwhile is kept. */
+  undecided?: boolean
   /** A newer stop of the same worker, answered once this hand-off ends. */
   later?: HandedStop
   /** The move ended in the usual report, so the worker was not replaced. */
@@ -140,7 +142,7 @@ type Handoff = {
   retry?: ReturnType<typeof setTimeout>
 }
 
-const sameStop = (a: HandedStop, b: HandedStop): boolean =>
+const sameStop = (a: Handoff['first'], b: HandedStop): boolean =>
   a.stop.reason === b.stop.reason &&
   a.stop.hungStretch === b.stop.hungStretch &&
   a.presence?.generation === b.presence?.generation
@@ -179,7 +181,7 @@ export class WorkerAgentFallbackHandoffs {
       if (workerFallbackTrigger(stop) === null) {
         return false
       }
-      if (!sameStop(open.first, handed)) {
+      if (open.undecided || !sameStop(open.first, handed)) {
         open.later = handed
       }
       return true
@@ -320,26 +322,28 @@ export class WorkerAgentFallbackHandoffs {
       if (this.handoffs.has(dispatchId)) {
         continue
       }
-      try {
+      const stop: WorkerTurnStop = { from: result.from, reason: 'exited', lastOutput: undefined }
+      const owed: Handoff = {
+        running: false,
+        undecided: true,
+        first: { db, dispatch: { id: dispatchId }, stop, report: () => false, stored: () => {} }
+      }
+      const decide = (): (() => boolean) => {
         const dispatch = db.dispatches.getDispatchContextById(dispatchId)
         const outcome = dispatch && fallbackOutcomeAfterRestart(db, dispatch, result)
+        owed.undecided = false
         if (!dispatch || !outcome) {
-          db.fallbackResults.clear(dispatchId)
-          continue
+          // Nothing is owed, so a stop kept meanwhile gets its usual report.
+          owed.reported = true
+          return () => true
         }
-        const stop: WorkerTurnStop = { from: result.from, reason: 'exited', lastOutput: undefined }
-        const owed: Handoff = {
-          running: false,
-          first: { db, dispatch, stop, report: () => false, stored: () => {} }
-        }
-        this.handoffs.set(dispatchId, owed)
-        this.delivery(owed)(() =>
-          writeWorkerFallbackResult(db, dispatch, { ...result, outcome }, notify)
-        )
-        this.settle(owed)
-      } catch (error) {
-        console.warn('[orchestration] could not send an owed fallback result', dispatchId, error)
+        return () => writeWorkerFallbackResult(db, dispatch, { ...result, outcome }, notify)
       }
+      this.handoffs.set(dispatchId, owed)
+      let mail: (() => boolean) | undefined
+      // Rows that cannot be read now are read again, so no stop this result covers is reported meanwhile.
+      this.delivery(owed)(() => (mail ??= decide())())
+      this.settle(owed)
     }
   }
 
