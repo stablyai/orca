@@ -19,13 +19,7 @@ import type {
   WorkerDockGate
 } from './slow-chat-journal-seed'
 
-export type {
-  HistoryGate,
-  SlowChatHostEvent,
-  SlowChatPolicy,
-  SubscribeGate,
-  WorkerDockGate
-} from './slow-chat-journal-seed'
+export type { HistoryGate, SlowChatHostEvent, SlowChatPolicy, SubscribeGate, WorkerDockGate }
 
 type GatePred<T> = (g: T) => boolean
 
@@ -121,19 +115,20 @@ export async function startSlowChatHost(options?: {
   const cleanup = (): Promise<void> =>
     (cleanupPromise ??= (async () => {
       proxy?.releasePreAuthGate()
-      if (child) {
-        try {
-          send({ type: 'dispose' })
-        } catch {
-          // If IPC closes during disposal, the exit wait still forces cleanup.
-        }
-        const proc = child
-        if (proc.exitCode === null && proc.signalCode === null) {
-          await new Promise<void>((resolve) => {
-            const timer = setTimeout(() => (proc.kill('SIGKILL'), resolve()), 8_000)
-            proc.once('exit', () => (clearTimeout(timer), resolve()))
-          })
-        }
+      const proc = child
+      if (proc?.pid && proc.exitCode === null && proc.signalCode === null) {
+        await new Promise<void>((resolve, reject) => {
+          let timer = setTimeout(() => {
+            if (!proc.kill('SIGKILL')) {
+              timer = setTimeout(() => reject(new Error('Slow chat host failed to exit')), 500)
+            }
+          }, 8_000)
+          proc.once('exit', () => (clearTimeout(timer), resolve()))
+          if (proc.connected) {
+            // The channel can close mid-send. Only exit confirms cleanup is safe.
+            proc.send({ type: 'dispose' }, () => {})
+          }
+        })
       }
       await proxy?.close().catch(() => undefined)
       rmSync(bundlePath, { force: true })
@@ -190,13 +185,14 @@ export async function startSlowChatHost(options?: {
     }>((resolve, reject) => {
       const done = (): void => (clearTimeout(timer), void proc.off('exit', onExit))
       const timer = setTimeout(
-        () => (proc.kill('SIGKILL'), reject(new Error(`Slow chat host timed out:\n${stderr}`))),
+        () => reject(new Error(`Slow chat host timed out:\n${stderr}`)),
         60_000
       )
       const onExit = (code: number | null): void => (
         clearTimeout(timer),
         reject(new Error(`Slow chat host exited (${String(code)}) before ready:\n${stderr}`))
       )
+      proc.on('error', (error) => (done(), reject(error)))
       proc.once('exit', onExit)
       proc.on('message', (raw: unknown) => {
         const m = asRec(raw)
@@ -233,13 +229,8 @@ export async function startSlowChatHost(options?: {
           subscribeQ.push({
             id,
             sessionId: str(m, 'sessionId'),
-            emitCurrent: (o) =>
-              send({
-                type: 'subscribe.emitCurrent',
-                id,
-                ...(o?.withWorkerDock !== undefined ? { withWorkerDock: o.withWorkerDock } : {})
-              }),
-            emitDelta: () => send({ type: 'subscribe.emitDelta', id }),
+            emitCurrent: (options) => send({ type: 'subscribe.emitCurrent', id, ...options }),
+            emitDelta: (items) => send({ type: 'subscribe.emitDelta', id, items }),
             disconnect: () => ((closed = true), send({ type: 'subscribe.disconnect', id })),
             isClosed: () => closed
           })
@@ -256,9 +247,8 @@ export async function startSlowChatHost(options?: {
     })
 
     const startedProxy = await startShapedTcpProxy({
-      targetPort: ready.serverPort,
-      bytesPerSecond: options?.bytesPerSecond ?? 350_000,
-      oneWayLatencyMs: options?.oneWayLatencyMs ?? 110
+      ...options,
+      targetPort: ready.serverPort
     })
     proxy = startedProxy
 

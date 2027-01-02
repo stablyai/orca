@@ -48,6 +48,7 @@ export type SeededJournal = {
   tip: number
   latestTurn: { itemId: string; observedAt: number; turn: Record<string, unknown> }
   rowsBySegment: (sessionId: string, segment: number) => Record<string, unknown>[]
+  rowsAfter: (sessionId: string, sequence: number, limit?: number) => Record<string, unknown>[]
   readHistory: (request: AgentSessionHistoryRequest) => AgentSessionHistoryResult
 }
 
@@ -266,6 +267,21 @@ export function seedSlowChatJournal(
     'SELECT row_json FROM journal_rows WHERE session_id = ? AND segment = ? ORDER BY seq'
   )
 
+  const readAfter = db.prepare(
+    'SELECT row_json FROM journal_rows WHERE session_id = ? AND segment >= 0 AND seq > ? ORDER BY seq LIMIT ?'
+  )
+  const parseRows = (rows: unknown[]) =>
+    rows.map((row) => {
+      if (
+        !row ||
+        typeof row !== 'object' ||
+        !('row_json' in row) ||
+        typeof row.row_json !== 'string'
+      ) {
+        throw new Error('Missing journal row')
+      }
+      return parseRowJson(row.row_json)
+    })
   return {
     db,
     epoch,
@@ -276,9 +292,9 @@ export function seedSlowChatJournal(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: seeded turn body above.
       turn: quietTurn.body as Record<string, unknown>
     },
-    rowsBySegment: (sessionId, seg) =>
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SQLite stores JSON strings inserted above.
-      (readSeg.all(sessionId, seg) as { row_json: string }[]).map((r) => parseRowJson(r.row_json)),
+    rowsBySegment: (sessionId, seg) => parseRows(readSeg.all(sessionId, seg)),
+    rowsAfter: (sessionId, sequence, limit = -1) =>
+      parseRows(readAfter.all(sessionId, sequence, limit)),
     readHistory: (request) =>
       readJournalDomainHistoryPage(db, {
         ...request,

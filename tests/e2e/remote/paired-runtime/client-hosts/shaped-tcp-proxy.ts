@@ -78,14 +78,14 @@ export async function startShapedTcpProxy(options: {
     }
   }
 
-  function enqueue(fifo: DirectionFifo, bytes: number, isUp: boolean, deliver: () => void): number {
+  function enqueue(fifo: DirectionFifo, bytes: number, isUp: boolean, deliver: () => void): void {
     if (!shaping) {
       if (fifo.queue.length === 0) {
         deliver()
       } else {
         fifo.queue.push({ dueAt: 0, deliver })
       }
-      return 0
+      return
     }
     const now = Date.now()
     const waitMs = Math.max(0, fifo.nextAt - now)
@@ -98,25 +98,24 @@ export async function startShapedTcpProxy(options: {
     if (fifo.queue.length === 1 && fifo.timer === null) {
       drainFifo(fifo)
     }
-    return fifo.nextAt - now
   }
 
   function bridgeSocket(client: Socket): void {
     const backend = track(net.connect(targetPort, '127.0.0.1'))
-    client.on('data', (chunk: Buffer) => {
-      const copy = Buffer.from(chunk)
-      enqueue(upstream, copy.length, true, () => !backend.destroyed && backend.write(copy))
-    })
-    backend.on('data', (chunk: Buffer) => {
-      const copy = Buffer.from(chunk)
-      enqueue(downstream, copy.length, false, () => !client.destroyed && client.write(copy))
-    })
-    client.once('end', () => enqueue(upstream, 0, true, () => !backend.destroyed && backend.end()))
-    backend.once('end', () =>
-      enqueue(downstream, 0, false, () => !client.destroyed && client.end())
-    )
-    client.once('close', () => !backend.destroyed && backend.destroy())
-    backend.once('close', () => !client.destroyed && client.destroy())
+    function forward(source: Socket, peer: Socket, fifo: DirectionFifo): void {
+      source.on('data', (chunk: Buffer) =>
+        enqueue(fifo, chunk.length, fifo === upstream, () => !peer.destroyed && peer.write(chunk))
+      )
+      const end = (): void => {
+        if (!peer.destroyed) {
+          enqueue(fifo, 0, fifo === upstream, () => !peer.destroyed && peer.end())
+        }
+      }
+      source.once('end', end)
+      source.once('close', () => !source.readableEnded && end())
+    }
+    forward(client, backend, upstream)
+    forward(backend, client, downstream)
   }
 
   function settleGate(gate: NonNullable<typeof preAuthGate>, timedOutByClient: boolean): void {

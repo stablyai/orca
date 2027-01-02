@@ -1,3 +1,6 @@
+import { HistoryParams } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-params'
+import { bindStructuredAgentSessionStream } from '../../../../../src/main/runtime/rpc/methods/structured-sessions/subscriptions/structured-agent-session-status-stream'
+import { structuredAgentSessionSubscriptionId } from '../../../../../src/main/runtime/rpc/methods/structured-sessions/subscriptions/structured-agent-session-subscription-id'
 import type { RpcAnyMethodDeclaration, RpcContext } from '../../../../../src/main/runtime/rpc/core'
 import { eraseRpcMethods } from '../../../../../src/main/runtime/rpc/core'
 import { EAGER_RPC_METHODS } from '../../../../../src/main/runtime/rpc/methods/eager-rpc-method-registry'
@@ -135,31 +138,35 @@ export function buildSlowChatRpcMethods(hooks: SlowChatMethodHooks): RpcAnyMetho
   })
 
   const buildHistoryReply = (
-    sessionId: string,
-    direction: string,
-    items: Record<string, unknown>[],
-    hasOlder: boolean,
-    withDock: boolean
+    { sessionId, direction, cursor, limit }: ReturnType<typeof HistoryParams.parse>,
+    part: number
   ) => {
-    const oldest = cursorOf(Number(items[0]!.sequence))
-    const newest = cursorOf(Number(items.at(-1)!.sequence))
+    const after = direction === 'after'
+    const items = after
+      ? journal.rowsAfter(sessionId, cursor?.sequence ?? 0, limit)
+      : journal.rowsBySegment(sessionId, part)
+    const oldest = items.length ? cursorOf(Number(items[0]!.sequence)) : null
+    const newest = items.length ? cursorOf(Number(items.at(-1)!.sequence)) : null
+    const tip = sessionId === atlasSessionId ? journal.tip : 1
     const isBefore = direction === 'before'
     return {
       ok: true as const,
       page: {
         sessionId,
         epoch: journal.epoch,
-        fence: 1,
         direction,
         items,
         latestTurn: sessionId === atlasSessionId ? journal.latestTurn : undefined,
-        backgroundTasks: bgTasks(withDock),
         removedItemIds: [],
         submissions: [],
-        window: { oldest, newest, nextCursor: isBefore ? oldest : newest },
-        liveCursor: cursorOf(sessionId === atlasSessionId ? journal.tip : newest.sequence),
-        hasOlder,
-        hasNewer: isBefore
+        window: {
+          oldest,
+          newest,
+          nextCursor: (isBefore ? oldest : newest) ?? cursor ?? cursorOf(tip)
+        },
+        liveCursor: cursorOf(tip),
+        hasOlder: after ? Boolean(cursor?.sequence) : sessionId === atlasSessionId && part < 3,
+        hasNewer: isBefore || (after && newest !== null && newest.sequence < tip)
       }
     }
   }
@@ -179,30 +186,16 @@ export function buildSlowChatRpcMethods(hooks: SlowChatMethodHooks): RpcAnyMetho
         }
       }
     }
-    if (method.name === 'agentSession.unsubscribe' && !('stream' in method)) {
-      return {
-        ...method,
-        handler: async (params: unknown, ctx: RpcContext) => {
-          const sid = readStr(asRecord(params), 'sessionId')
-          return sid && seeded.has(sid) ? { unsubscribed: true } : method.handler(params, ctx)
-        }
-      }
-    }
     if (method.name === 'agentSession.history' && !('stream' in method)) {
       return {
         ...method,
         handler: async (params: unknown, ctx: RpcContext) => {
-          const raw = asRecord(params)
-          const sessionId = readStr(raw, 'sessionId') ?? ''
+          const request = HistoryParams.parse(params)
+          const { sessionId, direction, cursor, limit } = request
           if (!seeded.has(sessionId)) {
             return method.handler(params, ctx)
           }
-          const rawDir = readStr(raw, 'direction') ?? 'tail'
-          const direction = rawDir === 'before' || rawDir === 'after' ? rawDir : 'tail'
-          const rawCursor = asRecord(raw.cursor)
-          const cursorEpoch = readStr(rawCursor, 'epoch')
-          const cursorSeq = readNum(rawCursor, 'sequence')
-          const limit = readNum(raw, 'limit')
+          const cursorSeq = cursor?.sequence
           const isBefore = direction === 'before'
           const policy = getPolicy()
           const useRealSizing = sessionId === atlasSessionId && policy.useRealHostSizing === true
@@ -235,53 +228,28 @@ export function buildSlowChatRpcMethods(hooks: SlowChatMethodHooks): RpcAnyMetho
               hooks.onHistoryGate({ id, sessionId, direction, segment: part, release: resolve })
             )
           }
-          const livePolicy = getPolicy()
-          if (useRealSizing) {
-            const cursor =
-              cursorEpoch !== undefined && cursorSeq !== undefined
-                ? { epoch: cursorEpoch, sequence: cursorSeq }
-                : undefined
-            const result = journal.readHistory({
-              sessionId,
-              direction,
-              ...(cursor ? { cursor } : {}),
-              ...(limit !== undefined ? { limit } : {})
-            })
-            record('history.reply', {
-              sessionId,
-              direction,
-              part,
-              count: result.page.items.length,
-              hasOlder: result.page.hasOlder,
-              realSizing: true
-            })
-            return {
-              ...result,
-              page: {
-                ...result.page,
-                fence: 1,
-                hostNow: Date.now(),
-                backgroundTasks: bgTasks(livePolicy.includeWorkerDockOnCurrent)
-              }
-            }
-          }
-          const items = journal.rowsBySegment(sessionId, part)
-          const hasOlder = sessionId === atlasSessionId && part < 3
+          const withDock = sessionId === atlasSessionId && getPolicy().includeWorkerDockOnCurrent
+          const result = useRealSizing
+            ? journal.readHistory(request)
+            : buildHistoryReply(request, part)
+          const { items, hasOlder } = result.page
           record('history.reply', {
             sessionId,
             direction,
             part,
             count: items.length,
             hasOlder,
-            realSizing: false
+            realSizing: useRealSizing
           })
-          return buildHistoryReply(
-            sessionId,
-            direction,
-            items,
-            hasOlder,
-            sessionId === atlasSessionId && livePolicy.includeWorkerDockOnCurrent
-          )
+          return {
+            ...result,
+            page: {
+              ...result.page,
+              fence: 1,
+              ...(useRealSizing ? { hostNow: Date.now() } : {}),
+              backgroundTasks: bgTasks(withDock)
+            }
+          }
         }
       }
     }
@@ -297,58 +265,62 @@ export function buildSlowChatRpcMethods(hooks: SlowChatMethodHooks): RpcAnyMetho
           const cursorSequence = readNum(asRecord(raw.cursor), 'sequence') ?? null
           const id = ++subscribeId
           record('subscribe.open', { id, sessionId, cursorSequence })
-          await holdStream(
-            ctx.signal,
-            () => emit({ type: 'end' }),
-            (ctl) => {
-              const emitBatch = (items: readonly Record<string, unknown>[], withDock: boolean) => {
-                if (ctl.isClosed()) {
-                  return
+          await new Promise<void>((resolve) => {
+            const stream = bindStructuredAgentSessionStream(
+              ctx,
+              structuredAgentSessionSubscriptionId(ctx, sessionId),
+              () => {
+                resolve()
+                if (!ctx.signal?.aborted) {
+                  emit({ type: 'end' })
                 }
-                const lastSeq =
-                  items.length > 0
-                    ? Number(items.at(-1)!.sequence)
-                    : sessionId === atlasSessionId
-                      ? journal.tip
-                      : 1
-                emit({
-                  type: 'batch',
-                  sessionId,
-                  fence: 1,
-                  latestTurn: sessionId === atlasSessionId ? journal.latestTurn : undefined,
-                  backgroundTasks: bgTasks(withDock),
-                  batch: { cursor: cursorOf(lastSeq), items, removedItemIds: [], submissions: [] }
-                })
               }
-              if (sessionId === notebookSessionId || !getPolicy().gated) {
-                emitBatch(
-                  [],
-                  sessionId === atlasSessionId && getPolicy().includeWorkerDockOnCurrent
-                )
-                record('subscribe.current', { sessionId, fast: true })
+            )
+            if (stream.isClosed()) {
+              return
+            }
+            let lastSeq = sessionId === atlasSessionId ? journal.tip : 1
+            const emitBatch = (items: readonly Record<string, unknown>[], withDock: boolean) => {
+              if (stream.isClosed()) {
                 return
               }
-              hooks.onSubscribeGate({
-                id,
+              if (items.length) {
+                lastSeq = Number(items.at(-1)!.sequence)
+              }
+              emit({
+                type: 'batch',
                 sessionId,
-                emitCurrent: (opts) => {
-                  const withDock = opts?.withWorkerDock ?? getPolicy().includeWorkerDockOnCurrent
-                  record('subscribe.current', { sessionId, withDock })
-                  emitBatch([], withDock)
-                },
-                emitDelta: (customItems) => {
-                  const items = customItems ?? journal.rowsBySegment(atlasSessionId, -1)
-                  record('subscribe.delta', { sessionId, count: items.length })
-                  emitBatch(items, getPolicy().includeWorkerDockOnCurrent)
-                },
-                disconnect: () => {
-                  record('subscribe.disconnect', { sessionId, id })
-                  ctl.finish()
-                },
-                isClosed: ctl.isClosed
+                fence: 1,
+                latestTurn: sessionId === atlasSessionId ? journal.latestTurn : undefined,
+                backgroundTasks: bgTasks(withDock),
+                batch: { cursor: cursorOf(lastSeq), items, removedItemIds: [], submissions: [] }
               })
             }
-          )
+            if (sessionId === notebookSessionId || !getPolicy().gated) {
+              emitBatch([], sessionId === atlasSessionId && getPolicy().includeWorkerDockOnCurrent)
+              record('subscribe.current', { sessionId, fast: true })
+              return
+            }
+            hooks.onSubscribeGate({
+              id,
+              sessionId,
+              emitCurrent: (opts) => {
+                const withDock = opts?.withWorkerDock ?? getPolicy().includeWorkerDockOnCurrent
+                record('subscribe.current', { sessionId, withDock })
+                emitBatch([], withDock)
+              },
+              emitDelta: (customItems) => {
+                const items = customItems ?? journal.rowsBySegment(atlasSessionId, -1)
+                record('subscribe.delta', { sessionId, count: items.length })
+                emitBatch(items, getPolicy().includeWorkerDockOnCurrent)
+              },
+              disconnect: () => {
+                record('subscribe.disconnect', { sessionId, id })
+                stream.close()
+              },
+              isClosed: stream.isClosed
+            })
+          })
         }
       }
     }

@@ -233,7 +233,10 @@ async function main(): Promise<void> {
           ?.emitCurrent(
             typeof m.withWorkerDock === 'boolean' ? { withWorkerDock: m.withWorkerDock } : undefined
           ),
-      'subscribe.emitDelta': (m) => subscribeGates.get(numKey(m))?.emitDelta(),
+      'subscribe.emitDelta': (m) =>
+        subscribeGates
+          .get(numKey(m))
+          ?.emitDelta(Array.isArray(m.items) ? m.items.map(asRec) : undefined),
       'subscribe.disconnect': (m) => take(subscribeGates, numKey(m))?.disconnect(),
       'workerDock.emitRunningWorkers': (m) =>
         workerDockGates
