@@ -1,9 +1,12 @@
-import { getRepoExecutionHostId } from '../../execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../execution-host/execution-host'
 import { getHostContextLabel } from '../../worktree/row-display/host-context-labels'
 import type { Repo } from '../../repository/repo-types'
 import type { WorktreeOccurrencePlan } from '../lineage/worktree-occurrence-plan'
 import type { WorkspaceStatusDefinition, Worktree } from '../../worktree/types'
-import type { ExecutionHostId } from '../../execution-host/execution-host'
 import { getWorkspaceStatusFromGroupKey } from '../../workspace/status/workspace-statuses'
 import type { PRGroupKey } from '../../workspace-view/workspace-pr-groups'
 import type { NoticeHostContext } from '../hosts/host-labels'
@@ -15,7 +18,7 @@ import {
 } from '../hosts/host-labels'
 import type { OrderedGroupEntry, WorktreeGroupEntry } from './worktree-group-entry'
 import type { RenderableFolderWorkspace } from '../folders/folder-workspace-lanes'
-import type { ProjectGroupingIndex } from './project-section-grouping'
+import { singleOrphanRepoIdFromRows, type ProjectGroupingIndex } from './project-section-grouping'
 import {
   appendWorktreeRows,
   buildImportedWorktreesCardRow,
@@ -137,6 +140,22 @@ export function appendOrderedGroups(
         header.hostWorktreeIds = hostScope.hostWorktreeIds
       } else if (isCollapsed) {
         header.worktreeIds = group.items.map((worktree) => worktree.id)
+      }
+      const orphanRepoId = singleOrphanRepoIdFromRows(group.items, repo !== undefined)
+      // A retained catalog project/setup still backs the section, so it is not an orphan to prune.
+      const orphanHasCatalogSetup =
+        orphanRepoId !== undefined && projectIndex?.setupByRepoId.has(orphanRepoId)
+      if (orphanRepoId !== undefined && !orphanHasCatalogSetup) {
+        header.orphanRepoId = orphanRepoId
+        header.worktreeIds = group.items.map((worktree) => worktree.id)
+        // Unstamped rows are local, matching the removal filter; only explicit stamps name a host.
+        const orphanHostIds = getHostWorktreeIds(group.items, repoOf, LOCAL_EXECUTION_HOST_ID)
+        if (orphanHostIds) {
+          header.hostWorktreeIds = orphanHostIds
+          if (orphanHostIds.size === 1) {
+            header.hostId = [...orphanHostIds.keys()][0]
+          }
+        }
       }
     } else if (groupBy === 'workspace-status') {
       const workspaceStatus =

@@ -42,6 +42,7 @@ import { teardownStops } from './owned-session-teardown-policy'
 import type { RuntimeWorkspaces } from '../runtime-workspaces-contract'
 import type { WorkspaceRemoval } from './workspace-removal-contract'
 import type { BeforeCallerStop } from './reply-before-caller-stop'
+import { assertWorktreeRemovalProjectStillOrphaned } from '../../../workspaces/removal/worktree-removal-repo-owner'
 
 export type WorkspaceRegistrationRemovalRuntime = WorktreeTeardownRuntime & {
   parts: {
@@ -101,6 +102,8 @@ export async function removeOrphanOrFolderWorktree({
         `Workspace identity for ${removalTarget.id} no longer belongs to ${cleanupHostId}. Refresh projects and try again.`
       )
     }
+    const selectedHostId = cleanupHostId ?? orphanHost?.id
+    assertWorktreeRemovalProjectStillOrphaned(store, removalTarget.repoId, selectedHostId)
     const forgotten = `Project ${removalTarget.repoId} is no longer tracked, so ${removalTarget.path} was forgotten without deleting the directory or its Git worktree registration.`
     await beforeCallerStop?.({ warning: forgotten })
     const ptyProvider = runtime.parts.host.getLocalProvider()
@@ -138,6 +141,7 @@ export async function removeOrphanOrFolderWorktree({
         .then((gate) => gate.finish(false))
         .catch(() => {})
     }
+    assertWorktreeRemovalProjectStillOrphaned(store, removalTarget.repoId, selectedHostId)
     runtime.parts.workspaces.clearOptimisticReconcileToken(removalTarget.id)
     await removal.removeWorktreeMetadataAndHistory(
       store,

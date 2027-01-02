@@ -1,4 +1,5 @@
 import {
+  getRuntimePathBasename,
   isRuntimePathAbsolute,
   normalizeRuntimePathForComparison,
   normalizeRuntimePathForLocalPlatform
@@ -200,10 +201,6 @@ function checkoutWorktreeId(worktreeId: string): string {
 
 export function getWorktreePathBasenameFromId(worktreeId: string): string | null {
   const parsed = splitWorktreeIdForFilesystem(worktreeId)
-  const normalizedPath = parsed?.worktreePath.trim().replace(/[\\/]+$/g, '') ?? ''
-  if (!normalizedPath) {
-    return null
-  }
-  const basename = normalizedPath.split(/[\\/]/).findLast(Boolean)?.trim()
+  const basename = getRuntimePathBasename(parsed?.worktreePath.trim() ?? '').trim()
   return basename || null
 }

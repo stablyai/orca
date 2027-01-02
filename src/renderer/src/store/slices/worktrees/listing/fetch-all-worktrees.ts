@@ -31,6 +31,10 @@ import {
 } from '../../../workspaces/catalog/workspace-record-fields'
 import { purgeHydratedWorktrees } from './hydrated-worktree-purge'
 import { isCurrentRefreshFailure, type WorktreeRefreshResult } from './worktree-refresh-result'
+import {
+  captureOrphanRemovalListingToken,
+  isCurrentOrphanRemovalListing
+} from './orphan-project-removal-fence'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createFetchAllWorktrees(
@@ -78,6 +82,7 @@ export function createFetchAllWorktrees(
         }
         try {
           const requestStartedState = get()
+          const orphanRemovalToken = captureOrphanRemovalListingToken(repo.id, hostId)
           const requestStartedWorktrees = selectWorktreesByRepo(requestStartedState)[repo.id]
           const requestStartedDetectedWorktrees =
             selectDetectedWorktreesByRepo(requestStartedState)[repo.id]?.worktrees
@@ -106,6 +111,7 @@ export function createFetchAllWorktrees(
             },
             knownWorktreeIds: getKnownWorktreeIdsForPurge(requestStartedState, repo.id, hostId),
             isStaleCatalogPublication: (result) =>
+              !isCurrentOrphanRemovalListing(orphanRemovalToken) ||
               isStaleWorktreeCatalogPublication(
                 get(),
                 repo.id,
@@ -124,6 +130,9 @@ export function createFetchAllWorktrees(
               )
             }
             return refresh.error === undefined ? failed : rejected(refresh.error)
+          }
+          if (!isCurrentOrphanRemovalListing(orphanRemovalToken)) {
+            return failed
           }
           const metadata = listingMetadataCoverage(get(), repo.id, hostId, refresh)
           const outcome = mergeFetchedWorktrees(set, get, {

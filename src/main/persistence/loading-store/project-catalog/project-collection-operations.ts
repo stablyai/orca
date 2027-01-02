@@ -254,7 +254,8 @@ export class ProjectCollectionOperations {
         catalog.updateRepoBackedProjectHostSetup(setup, repo, updates),
       updateIndependentProjectHostSetup: (setup, updates) =>
         catalog.updateIndependentProjectHostSetup(setup, updates),
-      removeProjectForHost: (target, caller) => repos.removeProjectForHost(target, caller),
+      removeProjectForHost: (target, caller, options) =>
+        repos.removeProjectForHost(target, caller, options),
       scheduleSave: (domains, options) =>
         scheduling.scheduleSave(domains, undefined, undefined, options)
     })

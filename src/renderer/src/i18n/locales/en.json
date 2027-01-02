@@ -491,6 +491,17 @@
         "settingPath": "Settings › Experimental › Unified sidebar",
         "close": "Close",
         "failed": "Could not save the new sidebar. Try again."
+      },
+      "orphanProject": {
+        "actionsFor": "Project actions for {{value0}}",
+        "actions": "Project actions",
+        "remove": "Remove orphaned project…",
+        "removeTitle": "Remove orphaned project {{name}}?",
+        "removeDescription": "This removes Orca's records for its workspaces. Files on disk are NOT deleted.",
+        "removing": "Removing…",
+        "removeConfirm": "Remove orphaned project",
+        "stillRegistered": "This project is still registered on its server, so it wasn't removed. Refresh projects to see it again.",
+        "serverCheckFailed": "Orca couldn't confirm with the server that this project is gone, so it wasn't removed. Check that the server is connected and its Orca is up to date, then try again."
       }
     },
     "agentElsewhere": "in {{workspace}}"

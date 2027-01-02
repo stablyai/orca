@@ -4,7 +4,10 @@ import type {
   ForceDeleteWorktreeBranchReply
 } from '#shared/worktree/create-types'
 import { parseWorktreeId } from '../../../workspaces/paths/worktree-logic'
-import { resolveWorktreeRemovalRepoOwner } from '../../../workspaces/removal/worktree-removal-repo-owner'
+import {
+  assertWorktreeRemovalProjectStillOrphaned,
+  resolveWorktreeRemovalRepoOwner
+} from '../../../workspaces/removal/worktree-removal-repo-owner'
 import {
   getRepoExecutionHostId,
   parseExecutionHostId,
@@ -54,6 +57,7 @@ import {
   isWslMoveSourceHost
 } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { teardownStops } from '../../../runtime/workspaces/removal/owned-session-teardown-policy'
+import { joinCompatibleWorktreeForget, worktreeForgetOptionsKey } from './worktree-forget-in-flight'
 
 export function registerWorktreeForgetHandlers(
   context: WorktreeIpcContext,
@@ -66,10 +70,23 @@ export function registerWorktreeForgetHandlers(
     'worktrees:forgetLocal',
     async (
       _event,
-      request: Pick<RemoveWorktreeArgs, 'worktreeId' | 'hostId' | 'snapshotPruneBatchId'>
+      request: Pick<RemoveWorktreeArgs, 'worktreeId' | 'hostId' | 'snapshotPruneBatchId'> & {
+        requirePhysicalStop?: boolean
+        requireOrphanedProject?: boolean
+      }
     ): Promise<RemoveWorktreeResult> => {
       const args = await settleTerminalServiceForRemoval(context, request)
       const { repoId } = parseWorktreeId(args.worktreeId)
+      // A paired server's rows here are residue; the caller asks that server instead.
+      const assertStillOrphaned = (): void => {
+        if (
+          args.requireOrphanedProject === true &&
+          parseExecutionHostId(args.hostId)?.kind !== 'runtime'
+        ) {
+          assertWorktreeRemovalProjectStillOrphaned(store, repoId, args.hostId)
+        }
+      }
+      assertStillOrphaned()
       const repoOwner = resolveWorktreeRemovalRepoOwner(store, repoId, args.hostId)
       if (!args.hostId && repoOwner.kind === 'ambiguous') {
         throw new Error(
@@ -89,13 +106,14 @@ export function registerWorktreeForgetHandlers(
           ? getRepoExecutionHostId(repo)
           : (args.hostId ?? store.getWorktreeMeta(args.worktreeId)?.hostId)
       )
-      const optionsKey = 'forget-local'
-      const inFlight = worktreeRemovalsInFlight.get(inFlightKey)
-      if (inFlight) {
-        if (inFlight.optionsKey === optionsKey) {
-          return inFlight.promise
-        }
-        throw new Error(`Worktree deletion already in progress: ${args.worktreeId}`)
+      const optionsKey = worktreeForgetOptionsKey(args.requirePhysicalStop === true)
+      const joined = joinCompatibleWorktreeForget(
+        worktreeRemovalsInFlight.get(inFlightKey),
+        optionsKey,
+        args.worktreeId
+      )
+      if (joined) {
+        return joined
       }
 
       const forget = (async (): Promise<RemoveWorktreeResult> => {
@@ -132,11 +150,20 @@ export function registerWorktreeForgetHandlers(
           onPtyStopped: clearProviderPtyState,
           // Metadata removal must retire structured chats even when no provider child is attached.
           closeStructuredSessions: teardownStops('worktree-removal', 'structured-chat'),
+          // Unreachable remote hosts stay best-effort; only a local stop can be proven.
+          ...(args.requirePhysicalStop === true && !externalHost
+            ? { requirePhysicalStop: true }
+            : {}),
           ...(externalHost ? { includeProviderInventory: false, includeLocalRegistry: false } : {})
         }).catch((err) => {
+          if (args.requirePhysicalStop === true && !externalHost) {
+            throw err
+          }
           console.warn(`[worktree-teardown] forget-local failed for ${args.worktreeId}:`, err)
         })
 
+        // The project may have been registered again while terminals stopped.
+        assertStillOrphaned()
         runtime.parts.workspaces.clearOptimisticReconcileToken(args.worktreeId)
         const forgottenMembers = repo
           ? readWorktreeMetaForRepo(store, args.worktreeId, repo)?.taskFolderMembers

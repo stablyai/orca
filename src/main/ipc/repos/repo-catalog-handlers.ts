@@ -43,6 +43,8 @@ import type { WorkspaceLayouts } from '../../runtime/workspace-layout/workspace-
 import { notifyWatchedWorktreeCatalogChanged } from '../../workspaces/catalog/watched-worktree-catalog-notification'
 import { reposReadByOtherGit } from '../../workspaces/execution-host/project-runtime-change'
 import { trackProjectMembersUpdate } from '../../telemetry/multi-repo-project-telemetry'
+import { assertWorktreeRemovalProjectStillOrphaned } from '../../workspaces/removal/worktree-removal-repo-owner'
+import { flushRepoRemovalAndNotify } from './repo-removal-persistence'
 
 let stopRefreshingOnFocus: (() => void) | null = null
 
@@ -168,36 +170,74 @@ export function registerRepoCatalogHandlers(
   )
 
   // Removal is host-scoped because repo IDs can collide.
-  ipc.handle('repos:removeForHost', async (_event, args: { repoId: string; hostId: string }) => {
-    const hostId = normalizeExecutionHostId(args.hostId)
-    if (!hostId) {
-      throw new Error(`Invalid host ID: ${args.hostId}`)
+  ipc.handle(
+    'repos:removeForHost',
+    async (
+      _event,
+      args: {
+        repoId: string
+        hostId: string
+        hostScoped?: boolean
+        requireOrphanedProject?: boolean
+      }
+    ) => {
+      const hostId = normalizeExecutionHostId(args.hostId)
+      if (!hostId) {
+        throw new Error(`Invalid host ID: ${args.hostId}`)
+      }
+      if (isWslMoveSourceHost(hostId)) {
+        assertWslMoveProjectWritable(store, { repoId: args.repoId })
+      }
+      const row = store
+        .getRepos()
+        .find((repo) => repo.id === args.repoId && getRepoExecutionHostId(repo) === hostId)
+      const host = parseExecutionHostId(hostId)
+      if (args.requireOrphanedProject === true && host?.kind !== 'runtime') {
+        assertWorktreeRemovalProjectStillOrphaned(store, args.repoId, hostId)
+      }
+      // Runtime sweeps stop local/SSH sessions absent from renderer listings; paired-server rows are residue.
+      if (row && host?.kind !== 'runtime') {
+        await runtime.removeProject(row, 'window', undefined, {
+          hostScoped: args.hostScoped === true
+        })
+        await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
+        scheduleCurrentWorktreeBaseDirectoryWatcherSync()
+        return
+      }
+      let mutationApplied = false
+      let notificationSent = false
+      let flushOverlay = () => {}
+      const notifyAfterMutation = (): void => {
+        if (mutationApplied && !notificationSent) {
+          notificationSent = true
+          invalidateAuthorizedRootsCache()
+          notifyReposChanged(mainWindow)
+        }
+      }
+      try {
+        store.removeProjectForHost({ id: args.repoId, executionHostId: hostId }, 'window', {
+          hostScoped: args.hostScoped === true
+        })
+        mutationApplied = true
+        if (host?.kind === 'runtime') {
+          forgetHostRepoCatalogRepo(
+            store.parts.hostRepoCatalogSnapshots,
+            host.environmentId,
+            args.repoId
+          )
+          const { remoteServerLayouts } = runtime.parts.layout
+          await remoteServerLayouts.partitions.ready()
+          forgetRemovedProjectWorkspaces(remoteServerLayouts, host.environmentId, args.repoId)
+          flushOverlay = () => remoteServerLayouts.partitions.overlay.flushOrThrow()
+        }
+        await flushRepoRemovalAndNotify(
+          (options) => store.flushPendingOrThrowAsync(options),
+          flushOverlay,
+          notifyAfterMutation
+        )
+      } finally {
+        notifyAfterMutation()
+      }
     }
-    if (isWslMoveSourceHost(hostId)) {
-      assertWslMoveProjectWritable(store, { repoId: args.repoId })
-    }
-    const row = store
-      .getRepos()
-      .find((repo) => repo.id === args.repoId && getRepoExecutionHostId(repo) === hostId)
-    const host = parseExecutionHostId(hostId)
-    // Runtime sweeps stop local/SSH sessions absent from renderer listings; paired-server rows are residue.
-    if (row && host?.kind !== 'runtime') {
-      await runtime.removeProject(row, 'window')
-      scheduleCurrentWorktreeBaseDirectoryWatcherSync()
-      return
-    }
-    store.removeProjectForHost({ id: args.repoId, executionHostId: hostId }, 'window')
-    if (host?.kind === 'runtime') {
-      forgetHostRepoCatalogRepo(
-        store.parts.hostRepoCatalogSnapshots,
-        host.environmentId,
-        args.repoId
-      )
-      const { remoteServerLayouts } = runtime.parts.layout
-      await remoteServerLayouts.partitions.ready()
-      forgetRemovedProjectWorkspaces(remoteServerLayouts, host.environmentId, args.repoId)
-    }
-    invalidateAuthorizedRootsCache()
-    notifyReposChanged(mainWindow)
-  })
+  )
 }

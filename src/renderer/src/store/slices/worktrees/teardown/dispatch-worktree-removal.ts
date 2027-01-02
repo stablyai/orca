@@ -209,7 +209,13 @@ async function requestWorktreeRemoval(
     ? { snapshotPruneBatchId: options.snapshotPruneBatchId }
     : {}
   if (forgetLocalOnly) {
-    return window.api.worktrees.forgetLocal({ worktreeId, hostId, ...snapshotPruneBatch })
+    return window.api.worktrees.forgetLocal({
+      worktreeId,
+      hostId,
+      ...snapshotPruneBatch,
+      ...(options?.requirePhysicalStop === true ? { requirePhysicalStop: true } : {}),
+      ...(options?.requireOrphanedProject === true ? { requireOrphanedProject: true } : {})
+    })
   }
   const beforeSend = () => {
     options?.assertBeforeDispatch?.()

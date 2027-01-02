@@ -44,6 +44,8 @@ export type GroupHeaderRow = {
   repo?: Repo
   /** Set when a merged project's icon comes from another checkout than `repo`, maybe one the filters hide. */
   iconRepo?: Repo
+  /** Set only on an orphaned header: a repoId with no catalog repo/project setup anchoring it. */
+  orphanRepoId?: string
   projectGroup?: ProjectGroup | { id: null; name: 'Ungrouped'; tabOrder: number }
   projectGroupDepth?: number
   hostId?: ExecutionHostId
