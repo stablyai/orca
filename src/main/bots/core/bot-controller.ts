@@ -4,6 +4,7 @@ import { botWorkChoices, type BotWorkChoices } from '#shared/bots/settings/bot-w
 import { notifyLocalBotOwnershipGone } from '../../persistence/window-ownership-item-gone'
 import { BotShareNameChanges } from '../sharing/bot-share-name-changes'
 import { BotShareRoles } from '../team-share/bot-share-roles'
+import type { TeamBotReports } from '../team-audit/team-bot-reports'
 import {
   type BotAllocationCheckpoint,
   type BotEdit,
@@ -113,6 +114,8 @@ export type BotControllerDependencies = {
   slackIconsRoot: () => string
   /** Where shares come from and their roles (bot-share-roles.ts). */
   shareRolesFile: () => string
+  /** Tells a team's audit log who has its bots. */
+  teamBotReports?: Pick<TeamBotReports, 'isOn' | 'add' | 'addOnce'> | undefined
   filesystem: BotHomeFilesystem
   /** The Orca account signed in now, recorded on the links a bot gets. */
   accountUserId?: () => string | null
@@ -145,7 +148,8 @@ export class BotController {
       file: deps.shareRolesFile,
       bots: () => this.listAsSaved(),
       changed: () => deps.notifyBotsWritten(false),
-      ...(deps.accountUserId ? { account: deps.accountUserId } : {})
+      ...(deps.accountUserId ? { account: deps.accountUserId } : {}),
+      ...(deps.teamBotReports ? { reports: deps.teamBotReports } : {})
     })
     this.slackIcons = botSlackIconsOf(this, deps, (work) => this.serialize(work))
     this.avatarUploads = new BotAvatarUploadGate(
@@ -360,6 +364,7 @@ export class BotController {
         await this.persistShares(store, stored)
         this.shareRoles.sharesSaved(bot.id, bot.shares, next.shares)
       }
+      this.shareRoles.botSaved(bot, next, () => persistBotStore(store))
       this.shareNames.saved(bot, next)
       this.deps.notifyBotsWritten(next.name !== bot.name)
       if (next.agent !== bot.agent) {
@@ -438,6 +443,8 @@ export class BotController {
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
       const { previous, next } = await saveBotHomeChange(this.deps, store, id, of, home, agent)
+      // Its owner may have picked another agent or model in the chat itself.
+      this.shareRoles.botSaved(previous, next, () => persistBotStore(store))
       this.shareNames.saved(previous, next)
       this.deps.notifyBotsWritten(false)
       if (next.agent !== previous.agent) {
@@ -478,7 +485,12 @@ export class BotController {
     })
   }
 
-  delete(params: BotDeleteParams, includePending = false): Promise<{ deleted: boolean }> {
+  /** `moved`: the bot lives on, on another computer. */
+  delete(
+    params: BotDeleteParams,
+    includePending = false,
+    { moved = false } = {}
+  ): Promise<{ deleted: boolean }> {
     const { botId, deleteFolder } = params
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
@@ -516,7 +528,7 @@ export class BotController {
       await persistBotStore(store)
       notifyLocalBotOwnershipGone(bot.folderWorkspaceId)
       await this.shareRoles
-        .saveTeams(new Map([[bot.id, null]]))
+        .saveTeams(new Map([[bot.id, null]]), moved ? bot.id : undefined, moved ? undefined : bot)
         .catch((error: unknown) => console.warn('[bots] a deleted bot’s team stayed', error))
       await this.deps.forgetBot?.(bot.id)
       this.deps.notifyBotsWritten(true)

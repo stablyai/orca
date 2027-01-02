@@ -1,4 +1,5 @@
 import { memo, useLayoutEffect, useState, type RefObject } from 'react'
+import { flushSync } from 'react-dom'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { MENU_SURFACE_CLASS } from '@/components/ui/menu-surface'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -17,7 +18,7 @@ type AgentModelPickerRailProps = {
   /** Where the setup card landed, which the rail stays clear of. */
   cardSide: 'left' | 'right'
   hasQuery: boolean
-  onJump: (jump: AgentModelJump) => void
+  onJump: (jump: AgentModelJump) => string | undefined
   onClose: () => void
 }
 
@@ -122,8 +123,9 @@ function Rail({
                     aria-current={jump.key === active || undefined}
                     className="grid size-[30px] shrink-0 cursor-pointer place-items-center rounded-md opacity-65 outline-none transition-[background-color,opacity] hover:opacity-100 aria-[current=true]:bg-foreground/12 aria-[current=true]:opacity-100 forced-colors:aria-[current=true]:outline-2 forced-colors:aria-[current=true]:-outline-offset-2 forced-colors:aria-[current=true]:outline-[Highlight] forced-colors:aria-[current=true]:outline-solid"
                     onClick={() => {
-                      onJump(jump)
-                      rail.jump(jump)
+                      // Expanding an agent changes the row positions measured by the rail.
+                      const highlighted = flushSync(() => onJump(jump))
+                      rail.jump(jump, highlighted)
                     }}
                   >
                     {typeof jump.icon === 'string' ? (
