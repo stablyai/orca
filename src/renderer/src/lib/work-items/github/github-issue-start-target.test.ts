@@ -435,6 +435,13 @@ describe('resolveGitHubWorkItemDirectStartRepoId', () => {
       connectionId: 'devbox',
       executionHostId: SSH_HOST
     })
+    const sshFolderHomeRepo = makeRepo({
+      id: 'repo-ssh-folder-home',
+      path: '/srv/folder-home',
+      kind: 'folder',
+      connectionId: 'devbox',
+      executionHostId: SSH_HOST
+    })
     const runtimeHomeRepo = makeRepo({
       id: 'repo-runtime-home',
       path: '/srv/runtime-home',
@@ -443,6 +450,13 @@ describe('resolveGitHubWorkItemDirectStartRepoId', () => {
     const nestedSshRuntimeRepo = makeRepo({
       id: 'repo-nested-ssh-home',
       path: '/srv/nested-ssh',
+      connectionId: 'devbox',
+      executionHostId: RUNTIME_HOST
+    })
+    const nestedSshFolderRepo = makeRepo({
+      id: 'repo-nested-ssh-folder',
+      path: '/srv/nested-ssh-folder',
+      kind: 'folder',
       connectionId: 'devbox',
       executionHostId: RUNTIME_HOST
     })
@@ -460,6 +474,18 @@ describe('resolveGitHubWorkItemDirectStartRepoId', () => {
           status: 'disconnected',
           error: null,
           reconnectAttempt: 0
+        }
+      ]
+    ])
+    const disconnectedSshWithCachedPlatform = new Map<string, SshConnectionState>([
+      [
+        'devbox',
+        {
+          targetId: 'devbox',
+          status: 'disconnected',
+          error: null,
+          reconnectAttempt: 0,
+          remotePlatform: 'linux'
         }
       ]
     ])
@@ -565,13 +591,68 @@ describe('resolveGitHubWorkItemDirectStartRepoId', () => {
       })
     ).toBe(apiRepo.id)
 
-    // Nested SSH repos on a live runtime host are also rejected by managed worktree creation.
+    // Connected direct SSH folder projects are routed through createFolderWorkspace and stay eligible.
+    expect(
+      resolveGitHubWorkItemDirectStartRepoId({
+        item: issue,
+        repos: [sshFolderHomeRepo, apiRepo],
+        projectHostSetups: [],
+        settings: { defaultGitHubIssueRepoId: sshFolderHomeRepo.id },
+        hostFactsState: {
+          sshConnectionStates: connectedSsh,
+          sshStateByEnvironment: new Map()
+        },
+        runtimeStatusByEnvironmentId: emptyStatuses
+      })
+    ).toBe(sshFolderHomeRepo.id)
+
+    // Disconnected direct SSH folder projects fall back even when remotePlatform is cached.
+    expect(
+      resolveGitHubWorkItemDirectStartRepoId({
+        item: issue,
+        repos: [sshFolderHomeRepo, apiRepo],
+        projectHostSetups: [],
+        settings: { defaultGitHubIssueRepoId: sshFolderHomeRepo.id },
+        hostFactsState: {
+          sshConnectionStates: disconnectedSshWithCachedPlatform,
+          sshStateByEnvironment: new Map()
+        },
+        runtimeStatusByEnvironmentId: emptyStatuses
+      })
+    ).toBe(apiRepo.id)
+
+    // Nested SSH repos (Git and folder) on a live runtime host remain rejected.
     expect(
       resolveGitHubWorkItemDirectStartRepoId({
         item: issue,
         repos: [nestedSshRuntimeRepo, apiRepo],
         projectHostSetups: [],
         settings: { defaultGitHubIssueRepoId: nestedSshRuntimeRepo.id },
+        hostFactsState: {
+          sshConnectionStates: new Map(),
+          sshStateByEnvironment: new Map([
+            [
+              'env-remote',
+              {
+                connectionStates: connectedSsh,
+                targetLabels: new Map(),
+                targetGenerations: new Map(),
+                removedTargetLabels: new Map(),
+                targetsHydrated: true
+              }
+            ]
+          ])
+        },
+        runtimeStatusByEnvironmentId: readyStatuses
+      })
+    ).toBe(apiRepo.id)
+
+    expect(
+      resolveGitHubWorkItemDirectStartRepoId({
+        item: issue,
+        repos: [nestedSshFolderRepo, apiRepo],
+        projectHostSetups: [],
+        settings: { defaultGitHubIssueRepoId: nestedSshFolderRepo.id },
         hostFactsState: {
           sshConnectionStates: new Map(),
           sshStateByEnvironment: new Map([

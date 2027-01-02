@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import * as glabExecution from '../git/command-runner/hosted-cli/glab-exec-file'
+import * as githubIssues from '../github/issues/issues'
 import { withLinkedIssueDraftContext } from '#shared/source-control/ai/recipes/source-control-ai-action-variables'
 import type { CommitMessageDraftContext } from '#shared/source-control/ai/generation/commit-message-generation'
 import {
@@ -272,9 +273,243 @@ it('omits {linkedIssue} in commit and PR templates for cross-repo or port-mismat
         repoId: 'repo-ghe-8443'
       })
     ).toBe(42)
+
+    // Fork with only an origin remote and confirmed upstream parent metadata preserves parent issue numbers.
+    const forkDir = makeCheckout('https://github.com/user/fork.git')
+    const forkRepo = {
+      id: 'repo-fork',
+      gitRemoteIdentity: {
+        canonicalKey: 'github.com/user/fork',
+        remoteName: 'origin',
+        remoteUrl: 'https://github.com/user/fork.git'
+      },
+      upstream: { owner: 'acme', repo: 'app' }
+    }
+    expect(
+      await resolveSourceControlAiSameRepoLinkedIssue({
+        meta: {
+          linkedIssue: 42,
+          linkedWorkItem: {
+            provider: 'github',
+            type: 'issue',
+            number: 42,
+            title: 'Upstream parent issue',
+            url: 'https://github.com/acme/app/issues/42'
+          }
+        },
+        repoPath: forkDir,
+        repoId: forkRepo.id,
+        repo: forkRepo
+      })
+    ).toBe(42)
+
+    // Unrelated cross-repository issue stays omitted on the same fork.
+    expect(
+      await resolveSourceControlAiSameRepoLinkedIssue({
+        meta: {
+          linkedIssue: 42,
+          linkedWorkItem: {
+            provider: 'github',
+            type: 'issue',
+            number: 42,
+            title: 'Unrelated repo issue',
+            url: 'https://github.com/other/repo/issues/42'
+          }
+        },
+        repoPath: forkDir,
+        repoId: forkRepo.id,
+        repo: forkRepo
+      })
+    ).toBeNull()
+
+    // Fork on a different GHES HTTPS port still rejects mismatched port parent URLs.
+    const gheFork9443Dir = makeCheckout('https://ghe.example.com:9443/user/fork.git')
+    const gheFork9443Repo = {
+      id: 'repo-ghe-fork-9443',
+      gitRemoteIdentity: {
+        canonicalKey: 'ghe.example.com/user/fork',
+        remoteName: 'origin',
+        remoteUrl: 'https://ghe.example.com:9443/user/fork.git'
+      },
+      upstream: { owner: 'acme', repo: 'app' }
+    }
+    expect(
+      await resolveSourceControlAiSameRepoLinkedIssue({
+        meta: {
+          linkedIssue: 42,
+          linkedWorkItem: {
+            provider: 'github',
+            type: 'issue',
+            number: 42,
+            title: 'GHES 8443 parent issue',
+            url: 'https://ghe.example.com:8443/acme/app/issues/42'
+          }
+        },
+        repoPath: gheFork9443Dir,
+        repoId: gheFork9443Repo.id,
+        repo: gheFork9443Repo
+      })
+    ).toBeNull()
   } finally {
     for (const dir of dirs) {
       rmSync(dir, { recursive: true, force: true })
     }
+  }
+})
+
+it('omits {linkedIssue} in commit and PR generation when issue repo A is only an additional remote of project B', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'orca-sc-ai-extra-remote-'))
+  try {
+    execFileSync('git', ['-C', dir, 'init', '-q'])
+    execFileSync('git', [
+      '-C',
+      dir,
+      'remote',
+      'add',
+      'origin',
+      'https://github.com/acme/repo-b.git'
+    ])
+    execFileSync('git', [
+      '-C',
+      dir,
+      'remote',
+      'add',
+      'repo-a',
+      'https://github.com/acme/repo-a.git'
+    ])
+
+    const crossRepoMeta = {
+      linkedIssue: 42,
+      linkedWorkItem: {
+        provider: 'github' as const,
+        type: 'issue' as const,
+        number: 42,
+        title: 'Issue in repo A',
+        url: 'https://github.com/acme/repo-a/issues/42',
+        repoId: 'repo-a'
+      }
+    }
+
+    const commitLinkedIssue = await resolveSourceControlAiSameRepoLinkedIssue({
+      meta: crossRepoMeta,
+      repoPath: dir,
+      repoId: 'repo-b'
+    })
+    expect(commitLinkedIssue).toBeNull()
+
+    let commitPrompt = ''
+    const commitContext: CommitMessageDraftContext = {
+      branch: 'fix-a-42',
+      stagedSummary: 'M src/app.ts',
+      stagedPatch: '+change'
+    }
+    await generateCommitMessage({
+      context: withLinkedIssueDraftContext(commitContext, commitLinkedIssue),
+      params: {
+        agentId: 'claude',
+        model: 'haiku',
+        commandInputTemplate: 'Fixes #{linkedIssue}\n{basePrompt}'
+      },
+      target: {
+        kind: 'remote',
+        cwd: dir,
+        missingBinaryLocation: 'remote host',
+        execute: async (plan) => {
+          commitPrompt = plan.stdinPayload ?? ''
+          return { exitCode: 0, stdout: 'feat: update b', stderr: '', timedOut: false }
+        }
+      },
+      spawnAgent: () => {
+        throw new Error('remote targets never spawn locally')
+      }
+    })
+    expect(commitPrompt.split('\n')[0]).toBe('Fixes #')
+
+    vi.spyOn(githubIssues, 'getIssue').mockImplementation(
+      async (_repoPath, issueNumber, _connectionId, _localGitOptions, repositoryOverride) =>
+        repositoryOverride
+          ? {
+              number: issueNumber,
+              title: `Issue in ${repositoryOverride.owner}/${repositoryOverride.repo}`,
+              state: 'open',
+              labels: [],
+              url: `https://github.com/${repositoryOverride.owner}/${repositoryOverride.repo}/issues/${issueNumber}`
+            }
+          : null
+    )
+    const prDetails = await loadPullRequestLinkedIssue({
+      meta: crossRepoMeta,
+      provider: 'github',
+      repoPath: dir
+    })
+    expect(prDetails).toBeNull()
+    const prLinkedIssue =
+      prDetails?.provider === 'github'
+        ? prDetails.number
+        : await resolveSourceControlAiSameRepoLinkedIssue({
+            meta: crossRepoMeta,
+            repoPath: dir,
+            repoId: 'repo-b'
+          })
+    expect(prLinkedIssue).toBeNull()
+
+    let prPrompt = ''
+    const prContext: PullRequestDraftContext = {
+      branch: 'fix-a-42',
+      base: 'main',
+      branchChangedByPreparation: false,
+      currentTitle: '',
+      currentBody: '',
+      currentDraft: false,
+      commitSummary: 'abc1234 feat: update b',
+      changeSummary: 'M src/app.ts',
+      patch: '+change'
+    }
+    await generatePullRequestFields({
+      context: withLinkedIssueDraftContext(prContext, prLinkedIssue),
+      params: {
+        agentId: 'claude',
+        model: 'haiku',
+        commandInputTemplate: 'Fixes #{linkedIssue}\n{basePrompt}'
+      },
+      target: {
+        kind: 'remote',
+        cwd: dir,
+        missingBinaryLocation: 'remote host',
+        execute: async (plan) => {
+          prPrompt = plan.stdinPayload ?? ''
+          return {
+            exitCode: 0,
+            stdout: JSON.stringify({ title: 'Update b', body: 'Details' }),
+            stderr: '',
+            timedOut: false
+          }
+        }
+      },
+      spawnAgent: () => {
+        throw new Error('remote targets never spawn locally')
+      }
+    })
+    expect(prPrompt.split('\n')[0]).toBe('Fixes #')
+
+    expect(
+      await resolveSourceControlAiSameRepoLinkedIssue({
+        meta: {
+          linkedIssue: 77,
+          linkedWorkItem: {
+            provider: 'github',
+            type: 'issue',
+            number: 77,
+            title: 'Issue in repo B',
+            url: 'https://github.com/acme/repo-b/issues/77',
+            repoId: 'repo-b'
+          }
+        },
+        repoPath: dir,
+        repoId: 'repo-b'
+      })
+    ).toBe(77)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
   }
 })

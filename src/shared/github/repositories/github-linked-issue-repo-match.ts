@@ -3,11 +3,13 @@ import {
   normalizeForgeWebHost
 } from '../../git/remotes/git-remote-host-alias'
 import {
+  deriveOriginStandInRemoteName,
   isSameCloneRemote,
   matchGitRemoteKeyParts,
   normalizeGitRemoteUrl,
   splitGitRemoteKey
 } from '../../git/remotes/git-remote-identity'
+import { parseGitRemoteFetchUrls } from '../../git/remotes/git-remote-url-index'
 import type { Repo } from '../../repository/repo-types'
 import { isLinkedIssueNumber } from '../../source-control/ai/recipes/source-control-ai-action-variables'
 import type { TaskSourceContext } from '../../work-items/task-source-context'
@@ -36,6 +38,23 @@ function parseHttpEndpointHostPort(url: string): string | null {
     const normalizedHost = hostname === 'www.github.com' ? 'github.com' : hostname
     const effectivePort = parsed.port || (parsed.protocol === 'https:' ? '443' : '80')
     return `${normalizedHost}:${effectivePort}`
+  } catch {
+    return null
+  }
+}
+
+function parseHttpHost(url: string): string | null {
+  const trimmed = url.trim()
+  if (!/^https?:\/\//i.test(trimmed)) {
+    return null
+  }
+  try {
+    const parsed = new URL(trimmed)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return null
+    }
+    const host = parsed.host.toLowerCase()
+    return host === 'www.github.com' ? 'github.com' : host
   } catch {
     return null
   }
@@ -101,6 +120,78 @@ function doesGitRemoteUrlMatchGitHubSlug(args: {
   return matchGitRemoteKeyParts(remoteParts, issueParts)
 }
 
+function deriveOriginHostInfo(args: {
+  originUrl?: string | null
+  repo?: Pick<Repo, 'gitRemoteIdentity'> | null
+}): { host?: string; httpEndpoint: string | null } {
+  const remote = args.repo?.gitRemoteIdentity
+  const candidateRemoteUrl = args.originUrl ?? remote?.remoteUrl ?? null
+  const webOriginMatchesOrigin =
+    remote?.webOrigin &&
+    (!args.originUrl ||
+      remote.remoteUrl === args.originUrl ||
+      normalizeGitRemoteUrl(args.originUrl) === remote.canonicalKey)
+      ? remote.webOrigin
+      : null
+  const httpUrl =
+    (candidateRemoteUrl && parseHttpEndpointHostPort(candidateRemoteUrl)
+      ? candidateRemoteUrl
+      : null) ??
+    (webOriginMatchesOrigin && parseHttpEndpointHostPort(webOriginMatchesOrigin)
+      ? webOriginMatchesOrigin
+      : null)
+  if (httpUrl) {
+    return {
+      host: parseHttpHost(httpUrl) ?? undefined,
+      httpEndpoint: parseHttpEndpointHostPort(httpUrl)
+    }
+  }
+  const canonical =
+    (candidateRemoteUrl ? normalizeGitRemoteUrl(candidateRemoteUrl) : null) ??
+    remote?.canonicalKey ??
+    null
+  const parts = splitGitRemoteKey(canonical, normalizeForgeWebHost)
+  return {
+    host: parts && !isUnresolvedSshHostAlias(parts.host) ? parts.host : undefined,
+    httpEndpoint: null
+  }
+}
+
+function doesConfirmedForkParentMatchGitHubSlug(args: {
+  repo?: Pick<Repo, 'gitRemoteIdentity' | 'upstream'> | null
+  slug: GitHubRepositoryIdentity
+  issueUrl?: string | null
+  originUrl?: string | null
+}): boolean {
+  const upstream = args.repo?.upstream
+  if (!upstream?.owner || !upstream?.repo) {
+    return false
+  }
+  const originInfo = deriveOriginHostInfo({ originUrl: args.originUrl, repo: args.repo })
+  const explicitHost = upstream.host?.trim()
+  const effectiveHost = explicitHost || originInfo.host
+  if (!effectiveHost) {
+    return false
+  }
+  // Preserve HTTP(S) scheme/port distinctions when upstream inherits origin's host without an explicit port.
+  if (!explicitHost && originInfo.httpEndpoint) {
+    const issueEndpoint =
+      (args.issueUrl ? parseHttpEndpointHostPort(args.issueUrl) : null) ??
+      parseHttpEndpointHostPort(
+        `${issueUrlProtocol(args.issueUrl)}//${args.slug.host?.trim() || 'github.com'}/${args.slug.owner}/${args.slug.repo}`
+      )
+    if (issueEndpoint && issueEndpoint !== originInfo.httpEndpoint) {
+      return false
+    }
+  }
+  const itemKey = githubRepoIdentityKey(args.slug)
+  const upstreamKey = githubRepoIdentityKey({
+    ...upstream,
+    host: effectiveHost
+  })
+  return itemKey === upstreamKey
+}
+
 function doesRepoMetadataMatchGitHubSlug(
   selectedRepo: Pick<Repo, 'gitRemoteIdentity' | 'upstream'>,
   slug: GitHubRepositoryIdentity,
@@ -108,9 +199,10 @@ function doesRepoMetadataMatchGitHubSlug(
 ): boolean | 'unknown' {
   const remote = selectedRepo.gitRemoteIdentity
   if (!remote) {
-    return 'unknown'
+    return doesConfirmedForkParentMatchGitHubSlug({ repo: selectedRepo, slug, issueUrl })
+      ? true
+      : 'unknown'
   }
-  const itemKey = githubRepoIdentityKey(slug)
   const remoteMatch = doesGitRemoteUrlMatchGitHubSlug({
     issueUrl,
     slug,
@@ -118,28 +210,37 @@ function doesRepoMetadataMatchGitHubSlug(
     canonicalKey: remote.canonicalKey,
     webOrigin: remote.webOrigin
   })
-  if (remoteMatch === true) {
+  if (
+    remoteMatch === true ||
+    doesConfirmedForkParentMatchGitHubSlug({ repo: selectedRepo, slug, issueUrl })
+  ) {
     return true
   }
-  if (selectedRepo.upstream?.owner && selectedRepo.upstream?.repo) {
-    const remoteParts = splitGitRemoteKey(remote.canonicalKey, normalizeForgeWebHost)
-    const remoteHttpHost =
-      parseHttpEndpointHostPort(remote.remoteUrl) ??
-      (remote.webOrigin ? parseHttpEndpointHostPort(remote.webOrigin) : null)
-    const originHost =
-      remoteHttpHost?.replace(/:443$/, '') ??
-      (remoteParts && !isUnresolvedSshHostAlias(remoteParts.host) ? remoteParts.host : undefined)
-    if (selectedRepo.upstream.host || originHost) {
-      const upstreamKey = githubRepoIdentityKey({
-        ...selectedRepo.upstream,
-        host: selectedRepo.upstream.host ?? originHost
-      })
-      if (itemKey === upstreamKey) {
-        return true
-      }
-    }
-  }
   return remoteMatch
+}
+
+export type GitHubTargetRemoteUrls = {
+  originUrl: string | null
+  upstreamUrl: string | null
+}
+
+/** Pick only target remotes (origin or its stand-in, plus upstream) so extra remotes never match as the repo. */
+export function resolveGitHubTargetRemoteUrls(remoteVerboseStdout: string): GitHubTargetRemoteUrls {
+  const fetchUrls = parseGitRemoteFetchUrls(remoteVerboseStdout)
+  const rawOriginUrl = fetchUrls.get('origin') ?? null
+  const hasNetworkOrigin = rawOriginUrl !== null && normalizeGitRemoteUrl(rawOriginUrl) !== null
+  const standInName = hasNetworkOrigin ? null : deriveOriginStandInRemoteName(remoteVerboseStdout)
+  const originUrl = hasNetworkOrigin
+    ? rawOriginUrl
+    : standInName
+      ? (fetchUrls.get(standInName) ?? null)
+      : null
+  const rawUpstreamUrl = fetchUrls.get('upstream') ?? null
+  const upstreamUrl =
+    rawUpstreamUrl !== null && normalizeGitRemoteUrl(rawUpstreamUrl) !== null
+      ? rawUpstreamUrl
+      : null
+  return { originUrl, upstreamUrl }
 }
 
 export function doesGitHubLinkedIssueMatchRepo(args: {
@@ -219,9 +320,9 @@ export function resolveSameRepoGitHubLinkedIssueNumber(args: {
   meta: SameRepoLinkedIssueMeta | null | undefined
   repoId?: string | null
   repo?: Pick<Repo, 'id' | 'gitRemoteIdentity' | 'upstream'> | null
-  remoteFetchUrls?: readonly string[]
+  targetRemotes?: GitHubTargetRemoteUrls
 }): number | null {
-  const { meta, repoId, repo, remoteFetchUrls } = args
+  const { meta, repoId, repo, targetRemotes } = args
   if (!meta || !isLinkedIssueNumber(meta.linkedIssue)) {
     return null
   }
@@ -246,9 +347,12 @@ export function resolveSameRepoGitHubLinkedIssueNumber(args: {
     return issueNumber
   }
 
-  if (remoteFetchUrls && remoteFetchUrls.length > 0) {
+  const targetRemoteUrls = [targetRemotes?.originUrl, targetRemotes?.upstreamUrl].filter(
+    (url): url is string => typeof url === 'string' && url.trim().length > 0
+  )
+  if (targetRemoteUrls.length > 0) {
     let anyUnknown = false
-    for (const remoteUrl of remoteFetchUrls) {
+    for (const remoteUrl of targetRemoteUrls) {
       const verdict = doesGitRemoteUrlMatchGitHubSlug({
         issueUrl,
         slug: linkedRepo,
@@ -261,6 +365,16 @@ export function resolveSameRepoGitHubLinkedIssueNumber(args: {
       if (verdict === 'unknown') {
         anyUnknown = true
       }
+    }
+    if (
+      doesConfirmedForkParentMatchGitHubSlug({
+        repo,
+        slug: linkedRepo,
+        issueUrl,
+        originUrl: targetRemotes?.originUrl
+      })
+    ) {
+      return issueNumber
     }
     if (!anyUnknown) {
       return null

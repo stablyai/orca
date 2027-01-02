@@ -9,6 +9,7 @@ import { getNewWorkspaceDialogEligibleRepos } from '#shared/new-workspace/new-wo
 import { isRepoHiddenFromProjects, pickerRepos } from '#shared/project/catalog/hidden-projects'
 import type { ProjectHostSetup } from '#shared/project/project-types'
 import { runtimeHostContactForEntry } from '#shared/remote-runtime/host-status/runtime-host-contact'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import type { Repo } from '#shared/repository/repo-types'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
@@ -81,8 +82,15 @@ function isDirectStartRepoHostLaunchable(
     return false
   }
   const target = resolveRepoExecutionHostTarget(repo)
-  // Direct Git worktree creation refuses SSH routes on local IPC and paired servers (SshHostNotServedError).
-  if (target.host?.kind === 'ssh' || target.nestedSshTargetId) {
+  if (target.nestedSshTargetId) {
+    return false
+  }
+  // Direct SSH worktree creation serves connected folder projects, but refuses Git repos (SshHostNotServedError).
+  if (
+    target.host?.kind === 'ssh' &&
+    (!isFolderRepo(repo) ||
+      hostFactsState.sshConnectionStates.get(target.host.targetId)?.status !== 'connected')
+  ) {
     return false
   }
   if (target.host?.kind === 'runtime') {

@@ -1,5 +1,7 @@
-import { parseGitRemoteFetchUrls } from '#shared/git/remotes/git-remote-url-index'
-import { resolveSameRepoGitHubLinkedIssueNumber } from '#shared/github/repositories/github-linked-issue-repo-match'
+import {
+  resolveGitHubTargetRemoteUrls,
+  resolveSameRepoGitHubLinkedIssueNumber
+} from '#shared/github/repositories/github-linked-issue-repo-match'
 import type { Repo } from '#shared/repository/repo-types'
 import type { HostedReviewProvider } from '../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { PullRequestLinkedIssue } from '../../shared/source-control/ai/generation/pull-request-generation'
@@ -169,13 +171,13 @@ export async function resolveSourceControlAiSameRepoLinkedIssue(args: {
   if (!linkedRepo) {
     return resolveSameRepoGitHubLinkedIssueNumber({ meta, repoId, repo })
   }
-  const remoteFetchUrls = await readCachedRemoteVerbose(repoPath, localGitOptions)
-    .then((stdout) => [...parseGitRemoteFetchUrls(stdout).values()])
-    .catch((): string[] => [])
+  const targetRemotes = await readCachedRemoteVerbose(repoPath, localGitOptions)
+    .then((stdout) => resolveGitHubTargetRemoteUrls(stdout))
+    .catch(() => undefined)
   return resolveSameRepoGitHubLinkedIssueNumber({
     meta,
     repoId,
     repo,
-    remoteFetchUrls
+    targetRemotes
   })
 }
