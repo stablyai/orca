@@ -12,6 +12,10 @@ Count lists hold `<count> <file> [# why]`, some with a rule or field name joined
 one item per line. Both ignore `#` lines.
 Shared code is in [`ratchet-baseline.mjs`](ratchet-baseline/ratchet-baseline.mjs).
 
+Going by samples, most rows in the long lists are real hits that cost users little: fix one when you change its
+file, or when it runs often (per message, keypress or poll), not as a cleanup of its own. A row without `# why` is
+usually older code nobody has looked at; do not write a reason you have not checked.
+
 ## Run and prune
 
 ```sh
