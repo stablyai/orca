@@ -1,10 +1,26 @@
 import { sha256 } from '@noble/hashes/sha256'
 import { describe, expect, it, vi } from 'vitest'
-import { computeMobileWebBundleId } from '../../../../src/shared/mobile-web-bundle/manifest-contract'
+import {
+  MOBILE_WEB_BUNDLE_PACK_FRAME_BYTES,
+  MOBILE_WEB_BUNDLE_PACK_STREAM_METHOD
+} from '#shared/mobile-web-bundle/bundle-rpc-contract'
+import { computeMobileWebBundleId } from '#shared/mobile-web-bundle/manifest-contract'
+import {
+  decodeMobileWebBundlePackFrame,
+  encodeMobileWebBundlePackFrame,
+  encodeMobileWebBundlePackRecordHeader,
+  MobileWebBundlePackEncoding
+} from '#shared/mobile-web-bundle/pack-stream-protocol'
+import {
+  encodeTerminalStreamFrame,
+  TerminalStreamOpcode
+} from '#shared/terminal/stream/terminal-stream-protocol'
 import { createFakeGenerationFileSystem } from '../../mobile-web-shell/generations/generation-file-system-fake'
 import { generationSeedUri } from '../../mobile-web-shell/generations/generation-seed-location'
+import { fetchAndStageGeneration } from '../../mobile-web-shell/generations/generation-download'
 import { createGenerationStore } from '../../mobile-web-shell/generations/generation-store'
 import { deriveHostCacheKey } from '../../mobile-web-shell/generations/host-cache-key'
+import { MobileRelayRpcStreams } from '../relay/mobile-relay-rpc-streams'
 import { fetchMobileWebBundle } from './mobile-web-bundle-fetch'
 import { MobileWebBundleFetchError } from './mobile-web-bundle-fetch-refusal'
 import { createHostPartialWindows } from './mobile-web-bundle-partial-windows'
@@ -259,25 +275,41 @@ describe('the seed the app ships', () => {
     expect(await fs.readText(`${active.directory}/font.woff2`)).toBe('FONT')
   })
 
-  it('is given up when its files hash but cannot be copied, so the retry fetches them', async () => {
+  it.each([
+    ['a listed file is gone', (hash: string) => hash, null],
+    ['its index is garbled', () => 'seed.json', '{"assets":[{']
+  ])('is not used when %s', async (_name, fileOf, replacement) => {
+    const { fs, seedUri, store } = await phoneWithSeed([seedEntry('FONT')])
+    const target = `${seedUri}/${fileOf(seedEntry('FONT').sha256)}`
+    await (replacement === null ? fs.delete(target) : fs.writeText(target, replacement))
+    const host = bundleHost(files)
+    const staged = await fetchAndStageGeneration({
+      store,
+      hostKey: HOST_KEY,
+      manifest: host.manifest,
+      fetch: (reusable) => fetchMobileWebBundle({ client: host.client, reusable })
+    })
+
+    expect(windowsRead(host.calls).sort()).toEqual(everything)
+    expect(await fs.readText(`${staged.directory}/font.woff2`)).toBe('FONT')
+  })
+
+  it('is given up when its files cannot be copied, and the same attempt fetches them', async () => {
     const { fs, seedUri } = await phoneWithSeed([seedEntry('FONT'), seedEntry('ICON')])
     const copyFile = async (from: string, to: string) =>
       from.startsWith(seedUri) ? Promise.reject(new Error('copy failed')) : fs.copyFile(from, to)
     const store = createGenerationStore({ fileSystem: { ...fs, copyFile }, seedUri })
     const host = bundleHost({ ...files, 'icon.webp': 'ICON' })
-    const download = async () => {
-      host.calls.length = 0
-      const reusable = await store.openReusableAssets(HOST_KEY, host.manifest)
-      const fetched = await fetchMobileWebBundle({ client: host.client, reusable })
-      return store.commitGeneration(
-        await store.stageGeneration(HOST_KEY, fetched, undefined, reusable)
-      )
-    }
+    const active = await store.commitGeneration(
+      await fetchAndStageGeneration({
+        store,
+        hostKey: HOST_KEY,
+        manifest: host.manifest,
+        fetch: (reusable) => fetchMobileWebBundle({ client: host.client, reusable })
+      })
+    )
 
-    await expect(download()).rejects.toThrow('copy failed')
-    const active = await download()
-
-    expect(windowsRead(host.calls).sort()).toEqual(['font.woff2@0', 'icon.webp@0'])
+    expect(windowsRead(host.calls).sort()).toEqual([...everything, 'icon.webp@0'].sort())
     expect(await fs.readText(`${active.directory}/font.woff2`)).toBe('FONT')
     expect(await fs.readText(`${active.directory}/icon.webp`)).toBe('ICON')
   })
@@ -418,5 +450,266 @@ describe('fetchMobileWebBundle', () => {
     const fetched = await fetchBuild()
     expect(windowsRead(host.calls)).toHaveLength(6)
     expect(new TextDecoder().decode(fetched.assets.get('big.js'))).toBe(text)
+  })
+
+  it('reads only the rest of a file by window when a pack stream was cut inside it', async () => {
+    const store = createGenerationStore({ fileSystem: createFakeGenerationFileSystem() })
+    const files = { 'big.js': 'aaaabbbbccccddddeeeeffff', 'small.js': 'tiny' }
+    const host = bundleHost(files)
+    const opened = {
+      manifest: host.manifest,
+      chunkBytes: 4,
+      packFrameBytes: MOBILE_WEB_BUNDLE_PACK_FRAME_BYTES
+    }
+    const streamed: unknown[] = []
+    // Ten of big.js's 24 bytes arrive, then the stream fails; a later stream sends small.js whole.
+    host.client.subscribe = vi.fn((_method, params, onData, options) => {
+      const streamId = Number(paramField(params, 'streamId'))
+      const paths = paramField(params, 'paths')
+      streamed.push(paths)
+      const cut = streamed.length === 1
+      const [path, text] = cut ? ['big.js', files['big.js']] : ['small.js', files['small.js']]
+      const header = encodeMobileWebBundlePackRecordHeader({
+        path,
+        encoding: MobileWebBundlePackEncoding.Identity,
+        rawByteLength: text.length,
+        wireByteLength: text.length
+      })
+      const payload = new Uint8Array([...header, ...bytesOf(text).subarray(0, cut ? 10 : 4)])
+      queueMicrotask(() => {
+        options?.onPackStreamFrame?.({ streamId, seq: 0, payload })
+        onData(
+          cut
+            ? { type: 'error', message: 'link cut' }
+            : { type: 'end', streamId, assetCount: 1, totalFrames: 1, totalWireBytes: 0 }
+        )
+      })
+      return () => {}
+    })
+    const progress: { receivedBytes: number; totalBytes: number }[] = []
+    const fetchBuild = async () =>
+      fetchMobileWebBundle({
+        client: host.client,
+        opened,
+        onProgress: (step) => progress.push(step),
+        reusable: await store.openReusableAssets(HOST_KEY, host.manifest)
+      })
+
+    await expect(fetchBuild()).rejects.toThrow('link cut')
+    expect(windowsRead(host.calls)).toEqual([])
+    progress.length = 0
+    const fetched = await fetchBuild()
+
+    expect(windowsRead(host.calls)).toEqual(['big.js@8', 'big.js@12', 'big.js@16', 'big.js@20'])
+    expect(streamed).toEqual([['big.js', 'small.js'], ['small.js']])
+    expect(progress.at(0)).toMatchObject({ receivedBytes: 8, totalBytes: 28 })
+    expect(progress.at(-1)).toMatchObject({ receivedBytes: 28, totalBytes: 28 })
+    expect(new TextDecoder().decode(fetched.assets.get('big.js'))).toBe(files['big.js'])
+    expect(new TextDecoder().decode(fetched.assets.get('small.js'))).toBe(files['small.js'])
+  })
+
+  it('unpacks assets streamed across arbitrary mid-header and mid-payload binary frames', async () => {
+    const files: Record<string, string> = {
+      'index.html': 'hello packed world',
+      'app.js': 'console.log(1234567890)'
+    }
+    const host = bundleHost(files, {
+      intercept: (call) =>
+        call.method === 'mobileWeb.bundle.manifest'
+          ? {
+              manifest: host.manifest,
+              chunkBytes: 4,
+              packFrameBytes: MOBILE_WEB_BUNDLE_PACK_FRAME_BYTES
+            }
+          : undefined
+    })
+
+    host.client.subscribe = vi.fn((method, params, onData, options) => {
+      expect(method).toBe(MOBILE_WEB_BUNDLE_PACK_STREAM_METHOD)
+      const streamId = Number(paramField(params, 'streamId'))
+      const rawPaths = paramField(params, 'paths')
+      const paths = Array.isArray(rawPaths) ? rawPaths.map(String) : []
+      queueMicrotask(() => {
+        onData({
+          type: 'start',
+          streamId,
+          buildId: host.manifest.buildId,
+          assetCount: paths.length
+        })
+        const parts: Uint8Array[] = []
+        for (const path of paths) {
+          const raw = bytesOf(files[path] ?? '')
+          parts.push(
+            encodeMobileWebBundlePackRecordHeader({
+              path,
+              encoding: MobileWebBundlePackEncoding.Identity,
+              rawByteLength: raw.byteLength,
+              wireByteLength: raw.byteLength
+            }),
+            raw
+          )
+        }
+        const total = parts.reduce((sum, p) => sum + p.byteLength, 0)
+        const blob = new Uint8Array(total)
+        let offset = 0
+        for (const p of parts) {
+          blob.set(p, offset)
+          offset += p.byteLength
+        }
+        // Slice at 7-byte boundaries so record headers and bodies both split across frames.
+        let seq = 0
+        for (let i = 0; i < blob.byteLength; i += 7) {
+          const encoded = encodeMobileWebBundlePackFrame({
+            streamId,
+            seq,
+            payload: blob.subarray(i, i + 7)
+          })
+          options?.onPackStreamFrame?.(decodeMobileWebBundlePackFrame(encoded)!)
+          seq += 1
+        }
+        onData({
+          type: 'end',
+          streamId,
+          assetCount: paths.length,
+          totalFrames: seq,
+          totalWireBytes: blob.byteLength
+        })
+      })
+      return () => {}
+    })
+
+    const progressEvents: { receivedBytes: number; totalBytes: number }[] = []
+    const fetched = await fetchMobileWebBundle({
+      client: host.client,
+      onProgress: (p) =>
+        progressEvents.push({ receivedBytes: p.receivedBytes, totalBytes: p.totalBytes })
+    })
+    expect(new TextDecoder().decode(fetched.assets.get('index.html'))).toBe(files['index.html'])
+    expect(new TextDecoder().decode(fetched.assets.get('app.js'))).toBe(files['app.js'])
+    expect(progressEvents.at(-1)).toEqual({
+      receivedBytes: host.manifest.totalBytes,
+      totalBytes: host.manifest.totalBytes
+    })
+    // Only the manifest RPC ran; zero per-asset chunk/range RPCs were needed.
+    expect(host.calls.map((c) => c.method)).toEqual(['mobileWeb.bundle.manifest'])
+  })
+
+  it('does not overwrite or remove an active relay terminal listener sharing pack streamId 1', async () => {
+    let nextId = 0
+    const sent: { id: string; method: string }[] = []
+    const streams = new MobileRelayRpcStreams({
+      nextId: () => String(++nextId),
+      sendFrame: (frame) => {
+        sent.push({ id: frame.id, method: frame.method })
+        return true
+      },
+      waitForConnected: async () => {}
+    })
+
+    const terminalEvents: unknown[] = []
+    streams.subscribe('terminal.subscribe', { terminalId: 'term-1' }, (e) => terminalEvents.push(e))
+    await Promise.resolve()
+    const termReqId = sent[0]!.id
+    streams.handleResponse({
+      id: termReqId,
+      ok: true,
+      streaming: true,
+      result: { type: 'subscribed', streamId: 1 }
+    })
+
+    const packFrames: number[] = []
+    streams.subscribe(
+      MOBILE_WEB_BUNDLE_PACK_STREAM_METHOD,
+      { buildId: 'b1', streamId: 1, paths: ['index.html'], allowBrotli: true },
+      () => {},
+      { onPackStreamFrame: (frame) => packFrames.push(frame.seq) }
+    )
+    await Promise.resolve()
+    const packReqId = sent[1]!.id
+    streams.handleResponse({
+      id: packReqId,
+      ok: true,
+      streaming: true,
+      result: { type: 'start', streamId: 1, buildId: 'b1', assetCount: 1 }
+    })
+    streams.handleBinary(
+      encodeMobileWebBundlePackFrame({ streamId: 1, seq: 0, payload: new Uint8Array([1, 2]) })
+    )
+    streams.handleResponse({
+      id: packReqId,
+      ok: true,
+      streaming: true,
+      result: { type: 'end', streamId: 1, assetCount: 1, totalFrames: 1, totalWireBytes: 2 }
+    })
+
+    // Terminal binary output for streamId 1 must still reach terminalEvents after pack completion.
+    streams.handleBinary(
+      encodeTerminalStreamFrame({
+        opcode: TerminalStreamOpcode.Output,
+        streamId: 1,
+        seq: 1,
+        payload: bytesOf('ok')
+      })
+    )
+    expect(packFrames).toEqual([0])
+    expect(terminalEvents).toContainEqual(expect.objectContaining({ type: 'data', chunk: 'ok' }))
+  })
+
+  it('falls back to range/chunk reads when host refuses packStream as method_not_found', async () => {
+    const host = bundleHost(
+      { 'index.html': 'fallback' },
+      {
+        intercept: (call) =>
+          call.method === 'mobileWeb.bundle.manifest'
+            ? {
+                manifest: host.manifest,
+                chunkBytes: 4,
+                packFrameBytes: MOBILE_WEB_BUNDLE_PACK_FRAME_BYTES
+              }
+            : undefined
+      }
+    )
+    host.client.subscribe = vi.fn((_method, _params, onData) => {
+      queueMicrotask(() => {
+        onData({
+          type: 'error',
+          message: 'method_not_found',
+          error: { code: 'method_not_found', message: 'method_not_found' }
+        })
+      })
+      return () => {}
+    })
+
+    const fetched = await fetchMobileWebBundle({ client: host.client })
+    expect(new TextDecoder().decode(fetched.assets.get('index.html'))).toBe('fallback')
+    expect(host.calls.some((c) => c.method === 'mobileWeb.bundle.chunk')).toBe(true)
+  })
+
+  it('falls back to range/chunk reads when a live packStream stalls before frame 0', async () => {
+    vi.useFakeTimers()
+    try {
+      const host = bundleHost(
+        { 'index.html': 'slow-link' },
+        {
+          intercept: (call) =>
+            call.method === 'mobileWeb.bundle.manifest'
+              ? {
+                  manifest: host.manifest,
+                  chunkBytes: 4,
+                  packFrameBytes: MOBILE_WEB_BUNDLE_PACK_FRAME_BYTES
+                }
+              : undefined
+        }
+      )
+      host.client.subscribe = vi.fn(() => () => {})
+
+      const pending = fetchMobileWebBundle({ client: host.client })
+      await vi.advanceTimersByTimeAsync(31_000)
+      const fetched = await pending
+      expect(new TextDecoder().decode(fetched.assets.get('index.html'))).toBe('slow-link')
+      expect(host.calls.some((c) => c.method === 'mobileWeb.bundle.chunk')).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

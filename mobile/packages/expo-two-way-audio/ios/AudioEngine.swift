@@ -3,6 +3,7 @@ import Foundation
 
 class AudioEngine {
     private var avAudioEngine = AVAudioEngine()
+    private var tappedInput: AVAudioInputNode?
     private var engineConfigChangeObserver: Any?
     private var sessionInterruptionObserver: Any?
     private var mediaServicesResetObserver: Any?
@@ -10,8 +11,17 @@ class AudioEngine {
     public private(set) var voiceIOFormat: AVAudioFormat
     public var isRecording: Bool { activeRecording != nil }
     private var interruptionIntent = RecordingInterruptionIntent()
-    private var isTornDown = false
-    private var needsTapRebuild = false
+    private var tornDown = false
+    private var isTornDown: Bool { recordingLock.withLock { tornDown } }
+    private enum EngineChange { case configuration, mediaReset }
+    private var updatingInput = true // Initialization owns the first tap install.
+    private var updateScheduled = false
+    private var pendingEngineChange: EngineChange?
+    private var rebuildOnStart: EngineChange?
+    private static let stopping = DispatchGroup()
+    private static let sessionLock = NSLock()
+    private static var sessionCoordinator = RecordingSessionCoordinator()
+    private var sessionOwner: UInt64?
 
     public var onMicDataCallback: ((Data) -> Void)?
     public var onInputVolumeCallback: ((Float) -> Void)?
@@ -29,20 +39,26 @@ class AudioEngine {
 
     enum AudioEngineError: Error {
         case audioFormatError
+        case closingInput
     }
 
     init() throws {
+        // A deferred close still owns the shared session until it deactivates it.
+        guard Self.stopping.wait(timeout: .now()) == .success else {
+            throw AudioEngineError.closingInput
+        }
         guard let format = AVAudioFormat(standardFormatWithSampleRate: 16000, channels: 1) else {
             throw AudioEngineError.audioFormatError
         }
         voiceIOFormat = format
         print("Voice IO format: \(String(describing: voiceIOFormat))")
 
+        defer { finishInputUpdate(initializing: true) }
         engineConfigChangeObserver = NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange,
             object: avAudioEngine,
             queue: .main) { [weak self] _ in
-                self?.handleConfigurationChange()
+                self?.handleEngineChange(.configuration)
             }
         sessionInterruptionObserver = NotificationCenter.default.addObserver(
             forName: AVAudioSession.interruptionNotification,
@@ -54,18 +70,17 @@ class AudioEngine {
             forName: AVAudioSession.mediaServicesWereResetNotification,
             object: AVAudioSession.sharedInstance(),
             queue: .main) { [weak self] _ in
-                self?.handleMediaServicesWereReset()
+                self?.handleEngineChange(.mediaReset)
             }
 
-        self.setupAudioSession()
         do {
-            try self.setup()
+            try setupAudioSession()
+            try setupAndStart()
         } catch {
             // Hand the session back so a failed initialize leaves no other app's audio ducked.
             tearDown()
             throw error
         }
-        self.start()
     }
 
     deinit {
@@ -80,36 +95,121 @@ class AudioEngine {
         }
     }
 
-    func setupAudioSession() {
+    @discardableResult
+    private func setupAudioSession(forceReconfigure: Bool = false) throws -> Bool {
+        guard !isTornDown else { return false }
         let session = AVAudioSession.sharedInstance()
 
-        // Recording-only: avoids call-style speaker routing and VoiceProcessingIO start/stop sounds in silent mode.
-        do {
-            try session.setCategory(.record, mode: .default, options: [.allowBluetoothHFP])
-        } catch {
-            print("Could not set the audio category: \(error.localizedDescription)")
-        }
+        // Route selection, category/input writes, activation, and ownership claim share one critical section
+        // so a delayed teardown retry cannot restore ambient between setCategory and setActive(true).
+        return try Self.sessionLock.withLock { () throws -> Bool in
+            func resolveRoute(categoryIsRecord: Bool) -> RecordingRouteDecision {
+                Self.sessionCoordinator.resolveRoute(
+                    categoryIsRecord: categoryIsRecord,
+                    outputPortTypes: categoryIsRecord ? [] : session.currentRoute.outputs.map { $0.portType.rawValue },
+                    inputPortTypes: session.currentRoute.inputs.map { $0.portType.rawValue },
+                    availableInputPortTypes: (session.availableInputs ?? []).map { $0.portType.rawValue }
+                )
+            }
 
-        // iOS mutes haptics while input runs by default; dictation taps the user on start and stop.
-        do {
-            try session.setAllowHapticsAndSystemSoundsDuringRecording(true)
-        } catch {
-            print("Could not allow haptics during recording: \(error.localizedDescription)")
-        }
+            var decision = resolveRoute(categoryIsRecord: session.category == .record)
+            var didModifyCategory = false
+            var didModifyPreferredInput = false
 
-        do {
-            try session.setActive(true)
-        } catch {
-            print("Could not set the audio session as active")
+            func applyCategoryIfNeeded(_ target: RecordingRouteDecision, force: Bool) throws {
+                // Recording-only avoids call-style speaker routing and VoiceProcessingIO start/stop sounds;
+                // CarPlay omits HFP so the head unit does not latch into call mode ("External dialog").
+                let options: AVAudioSession.CategoryOptions = target.allowsBluetoothHFP ? [.allowBluetoothHFP] : []
+                if force || session.category != .record || session.mode != .default || session.categoryOptions != options {
+                    try session.setCategory(.record, mode: .default, options: options)
+                    didModifyCategory = true
+                }
+            }
+
+            func applyPreferredInputIfNeeded(_ target: RecordingRouteDecision) {
+                if target.preferBuiltInMic {
+                    if session.preferredInput?.portType != .builtInMic,
+                       let builtInMic = session.availableInputs?.first(where: { $0.portType == .builtInMic }) {
+                        do {
+                            try session.setPreferredInput(builtInMic)
+                            didModifyPreferredInput = true
+                        } catch {
+                            print("Could not prefer built-in microphone on CarPlay: \(error.localizedDescription)")
+                        }
+                    }
+                } else if session.preferredInput != nil {
+                    do {
+                        try session.setPreferredInput(nil)
+                        didModifyPreferredInput = true
+                    } catch {
+                        print("Could not clear preferred microphone input: \(error.localizedDescription)")
+                    }
+                }
+            }
+
+            try applyCategoryIfNeeded(decision, force: forceReconfigure)
+
+            // availableInputs populates once the category supports recording; re-check before activation
+            // so a CarPlay carAudio input port is avoided before activating the session.
+            let postCategoryDecision = resolveRoute(categoryIsRecord: true)
+            if postCategoryDecision != decision {
+                decision = postCategoryDecision
+                try applyCategoryIfNeeded(decision, force: false)
+            }
+            applyPreferredInputIfNeeded(decision)
+
+            // iOS mutes haptics while input runs by default; dictation taps the user on start and stop.
+            if didModifyCategory || forceReconfigure {
+                do {
+                    try session.setAllowHapticsAndSystemSoundsDuringRecording(true)
+                } catch {
+                    print("Could not allow haptics during recording: \(error.localizedDescription)")
+                }
+            }
+
+            guard !self.isTornDown else {
+                if !Self.sessionCoordinator.hasActiveOwner {
+                    Self.restoreIdleAudioSession(session)
+                }
+                return didModifyCategory || didModifyPreferredInput
+            }
+
+            do {
+                try session.setActive(true)
+            } catch {
+                if !Self.sessionCoordinator.hasActiveOwner {
+                    Self.restoreIdleAudioSession(session)
+                }
+                throw error
+            }
+
+            // Re-check after activation for iOS versions that populate availableInputs only when active.
+            let postActivateDecision = resolveRoute(categoryIsRecord: true)
+            if postActivateDecision != decision {
+                decision = postActivateDecision
+                do {
+                    try applyCategoryIfNeeded(decision, force: false)
+                } catch {
+                    print("Could not update recording category for CarPlay: \(error.localizedDescription)")
+                }
+            }
+            applyPreferredInputIfNeeded(decision)
+
+            self.sessionOwner = Self.sessionCoordinator.claimOwnership()
+            return didModifyCategory || didModifyPreferredInput
         }
     }
 
-    func setup() throws {
-        let input = avAudioEngine.inputNode
-        input.removeTap(onBus: 0)
+    private func removeInputTap() {
+        tappedInput?.removeTap(onBus: 0)
+        tappedInput = nil
+    }
 
-        let hardwareFormat = input.outputFormat(forBus: 0)
-        // Throw rather than return: an engine with no mic tap would report recording and capture nothing.
+    private func setupAndStart() throws {
+        removeInputTap()
+        let input = avAudioEngine.inputNode
+        // The input node's output can still describe the previous audio route.
+        let hardwareFormat = input.inputFormat(forBus: 0)
         guard hardwareFormat.sampleRate > 0, hardwareFormat.channelCount > 0 else {
             throw AudioEngineError.audioFormatError
         }
@@ -127,6 +227,11 @@ class AudioEngine {
         }
 
         let tapBufferSize = AVAudioFrameCount(max(1024.0, (hardwareFormat.sampleRate * 0.1).rounded()))
+        guard !isTornDown else { return }
+        // The route can change while the converter is being built.
+        guard hardwareFormat == input.inputFormat(forBus: 0) else {
+            throw AudioEngineError.audioFormatError
+        }
         input.installTap(onBus: 0, bufferSize: tapBufferSize, format: hardwareFormat) { [weak self] buffer, _ in
             guard let self, let recording = self.activeRecording else { return }
             let pcmBuffer = if let converter {
@@ -139,8 +244,11 @@ class AudioEngine {
             }
         }
 
-        needsTapRebuild = false
+        tappedInput = input
         avAudioEngine.prepare()
+        guard !isTornDown else { return }
+        try avAudioEngine.start()
+        rebuildOnStart = nil
     }
 
     private static func convert(_ buffer: AVAudioPCMBuffer, with converter: AVAudioConverter) -> AVAudioPCMBuffer? {
@@ -199,15 +307,6 @@ class AudioEngine {
         }
     }
 
-    func start() {
-        guard !isTornDown else { return }
-        do {
-            try avAudioEngine.start()
-        } catch {
-            print("Could not start audio engine: \(error)")
-        }
-    }
-
     func bypassVoiceProcessing(_ bypass: Bool) {
         let input = avAudioEngine.inputNode
         guard input.isVoiceProcessingEnabled else { return }
@@ -215,23 +314,33 @@ class AudioEngine {
     }
 
     func toggleRecording(_ val: Bool, preservingInterruptionIntent: Bool = false) -> Bool {
-        guard !val || !isTornDown else { return false }
+        if val {
+            guard beginInputUpdate() else { return false }
+        }
+        defer { if val { finishInputUpdate() } }
         if !preservingInterruptionIntent {
             // An explicit stop also cancels a resume queued before JavaScript cancelled dictation.
             interruptionIntent.cancel()
         }
         if val {
             do {
-                // System keyboard dictation can leave an existing engine's session inactive.
-                try AVAudioSession.sharedInstance().setActive(true)
-                if needsTapRebuild {
-                    try setup()
+                // System keyboard dictation and interruptions can leave the session inactive or in ambient.
+                let reconfiguredRoute = try setupAudioSession(forceReconfigure: rebuildOnStart == .mediaReset)
+                if reconfiguredRoute && avAudioEngine.isRunning {
+                    avAudioEngine.stop()
+                    if rebuildOnStart == nil { rebuildOnStart = .configuration }
                 }
-                if !avAudioEngine.isRunning {
+                if rebuildOnStart != nil {
+                    try setupAndStart()
+                } else if !avAudioEngine.isRunning {
                     try avAudioEngine.start()
                 }
             } catch {
+                if avAudioEngine.isRunning {
+                    avAudioEngine.stop()
+                }
                 setRecording(false)
+                deactivateSession()
                 print("Could not activate microphone recording: \(error)")
                 return false
             }
@@ -246,41 +355,177 @@ class AudioEngine {
     }
 
     func stopRecording(clearInterruptionResume: Bool = true) {
-        do {
-            try AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-        } catch {
-            print("Could not set the audio session to inactive: \(error)")
+        // Stop running I/O before deactivating so interruption and error paths do not fail with isBusy.
+        if avAudioEngine.isRunning {
+            avAudioEngine.stop()
         }
         _ = toggleRecording(false, preservingInterruptionIntent: !clearInterruptionResume)
+        deactivateSession()
+    }
+
+    private func deactivateSession() {
+        let ownerToRelease = Self.sessionLock.withLock { self.sessionOwner }
+        guard let ownerToRelease else { return }
+        Self.deactivateSessionIfOwner(ownerToRelease, isRetry: false)
+    }
+
+    private static func deactivateSessionIfOwner(_ expectedOwner: UInt64, isRetry: Bool) {
+        let session = AVAudioSession.sharedInstance()
+        let scheduleRetry = Self.sessionLock.withLock { () -> Bool in
+            if isRetry {
+                guard Self.sessionCoordinator.consumeRetry(owner: expectedOwner) else {
+                    return false
+                }
+            } else {
+                guard Self.sessionCoordinator.ownsSession(expectedOwner) else {
+                    return false
+                }
+            }
+
+            do {
+                try session.setActive(false, options: .notifyOthersOnDeactivation)
+                Self.restoreIdleAudioSession(session)
+                Self.sessionCoordinator.markDeactivated(owner: expectedOwner)
+                return false
+            } catch {
+                print("Could not set the audio session to inactive: \(error)")
+                guard !isRetry else { return false }
+                return Self.sessionCoordinator.shouldScheduleRetry(owner: expectedOwner)
+            }
+        }
+
+        guard scheduleRetry else { return }
+        // A route transition can leave the session briefly busy; retry once without retaining AudioEngine
+        // so its AVAudioEngine releases hardware immediately while ownership guards newer recordings.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            Self.deactivateSessionIfOwner(expectedOwner, isRetry: true)
+        }
+    }
+
+    private static func restoreIdleAudioSession(_ session: AVAudioSession) {
+        // Clear preferredInput after deactivation to avoid bouncing routes while active, and leave .record
+        // for a mixable output-capable category so later dictations read the output route without interrupting media.
+        if session.preferredInput != nil {
+            do {
+                try session.setPreferredInput(nil)
+            } catch {
+                print("Could not clear preferred microphone input: \(error.localizedDescription)")
+            }
+        }
+        if session.category != .ambient || session.mode != .default || !session.categoryOptions.isEmpty {
+            do {
+                try session.setCategory(.ambient, mode: .default)
+            } catch {
+                print("Could not restore ambient audio session category: \(error.localizedDescription)")
+            }
+        }
     }
 
     func tearDown() {
-        guard !isTornDown else { return }
-        isTornDown = true
-        // Stop I/O first; deactivating a session with running I/O returns a busy error.
-        avAudioEngine.inputNode.removeTap(onBus: 0)
-        avAudioEngine.stop()
+        let stopNow = recordingLock.withLock {
+            guard !tornDown else { return false }
+            Self.stopping.enter()
+            tornDown = true
+            recording = false
+            pendingEngineChange = nil
+            return !updatingInput
+        }
+        if stopNow { stopInput() }
+    }
+
+    private func stopInput() {
+        defer { Self.stopping.leave() }
+        // Stop I/O and reset the graph first; deactivating a session with active I/O returns a busy error.
+        removeInputTap()
+        if avAudioEngine.isRunning {
+            avAudioEngine.stop()
+        }
+        avAudioEngine.reset()
         stopRecording()
+    }
+
+    // Notifications can arrive between removeTap and installTap, including during a resume.
+    private func beginInputUpdate(_ change: EngineChange? = nil) -> Bool {
+        recordingLock.withLock {
+            guard !tornDown else { return false }
+            if let change, updatingInput || pendingEngineChange != nil {
+                if pendingEngineChange != .mediaReset { pendingEngineChange = change }
+                return false
+            }
+            guard !updatingInput else { return false }
+            updatingInput = true
+            return true
+        }
+    }
+
+    private func finishInputUpdate(initializing: Bool = false) {
+        let completion = recordingLock.withLock { () -> (stop: Bool, schedule: Bool) in
+            updatingInput = false
+            if tornDown { return (true, false) }
+            guard pendingEngineChange != nil, !updateScheduled else { return (false, false) }
+            updateScheduled = true
+            return (false, true)
+        }
+        if completion.stop {
+            stopInput()
+        } else if completion.schedule {
+            if initializing {
+                // Resolve an idle route change before initialize returns and JS can start recording.
+                applyPendingEngineChange()
+            } else {
+                DispatchQueue.main.async { [weak self] in self?.applyPendingEngineChange() }
+            }
+        }
+    }
+
+    private func applyPendingEngineChange() {
+        let next: EngineChange? = recordingLock.withLock {
+            updateScheduled = false
+            guard !updatingInput, let pending = pendingEngineChange else { return nil }
+            pendingEngineChange = nil
+            return pending
+        }
+        if let next { handleEngineChange(next, deferred: true) }
+    }
+
+    private func handleEngineChange(_ change: EngineChange, deferred: Bool = false) {
+        guard beginInputUpdate(change) else { return }
+        defer { finishInputUpdate() }
+        switch change {
+        case .configuration: handleConfigurationChange()
+        case .mediaReset: handleMediaServicesWereReset(deferred: deferred)
+        }
     }
 
     private func handleConfigurationChange() {
         guard !isTornDown else { return }
         avAudioEngine.stop()
         guard isRecording else {
-            needsTapRebuild = true
+            if rebuildOnStart == nil { rebuildOnStart = .configuration }
             return
         }
         do {
-            try setup()
+            try setupAudioSession()
+            try setupAndStart()
         } catch {
             print("Could not rebuild input tap after configuration change: \(error)")
             // Keep the engine recoverable after a transient route-change format failure instead of tearing it down.
-            needsTapRebuild = true
+            removeInputTap()
+            rebuildOnStart = .configuration
             stopRecording()
             onAudioInterruptionCallback?("blocked")
-            return
         }
-        start()
+    }
+
+    private func stopRecordingForInterruption(clearInterruptionResume: Bool) {
+        if beginInputUpdate() {
+            defer { finishInputUpdate() }
+            removeInputTap()
+            if rebuildOnStart == nil { rebuildOnStart = .configuration }
+            stopRecording(clearInterruptionResume: clearInterruptionResume)
+        } else {
+            stopRecording(clearInterruptionResume: clearInterruptionResume)
+        }
     }
 
     private func handleAudioSessionInterruption(_ notification: Notification) {
@@ -292,7 +537,7 @@ class AudioEngine {
         switch type {
         case .began:
             interruptionIntent.began(wasRecording: isRecording)
-            self.stopRecording(clearInterruptionResume: false)
+            stopRecordingForInterruption(clearInterruptionResume: false)
             onAudioInterruptionCallback?("began")
         case .ended:
             let rawOptions = userInfo[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
@@ -307,29 +552,34 @@ class AudioEngine {
                 break // A newer explicit start already owns the microphone.
             }
         @unknown default:
+            stopRecordingForInterruption(clearInterruptionResume: true)
+            onAudioInterruptionCallback?("blocked")
+        }
+    }
+
+    private func handleMediaServicesWereReset(deferred: Bool) {
+        guard !isTornDown else { return }
+        avAudioEngine.stop()
+        guard !isTornDown else { return }
+        if deferred && !isRecording {
+            rebuildOnStart = .mediaReset
+            return
+        }
+        do {
+            try setupAudioSession(forceReconfigure: true)
+            try setupAndStart()
+        } catch {
+            print("Could not rebuild the audio engine: \(error)")
+            removeInputTap()
+            rebuildOnStart = .mediaReset
             stopRecording()
             onAudioInterruptionCallback?("blocked")
         }
     }
 
-    private func handleMediaServicesWereReset() {
-        guard !isTornDown else { return }
-        avAudioEngine.stop()
-        setupAudioSession()
-        do {
-            try setup()
-        } catch {
-            print("Could not rebuild the audio engine: \(error)")
-            tearDown()
-            onAudioInterruptionCallback?("blocked")
-            return
-        }
-        start()
-    }
-
     private func setRecording(_ enabled: Bool) {
         recordingLock.withLock {
-            recording = enabled
+            recording = enabled && !tornDown
             if !enabled {
                 generation &+= 1
                 inputBuffer = [Float](repeating: 0, count: 2048)

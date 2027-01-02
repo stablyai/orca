@@ -11,10 +11,11 @@ import {
   receiveNativeChatText,
   startNativeChatTextReveal,
   type NativeChatTextRevealFrames
-} from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-text-reveal'
+} from '#shared/native-chat/transcript/row-content/native-chat-text-reveal'
 import { MobileNativeChatReplyRevealsContext } from '../tool-results/mobile-native-chat-reply-reveals'
 import { MobileNativeChatGrowthHoldContext } from '../viewport/mobile-native-chat-growth-hold'
-import { sliceAtCodeUnitLimit } from '../../../../../../src/shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 /** Phones spread each arrival over less time than desktop, so new words show sooner. */
 const REVEAL_MS = 180
@@ -50,7 +51,6 @@ const FRAMES: NativeChatTextRevealFrames = {
   }
 }
 
-const NEVER_SUBSCRIBE = (): (() => void) => () => {}
 const RETURN_FALSE = (): boolean => false
 
 export type MobileNativeChatPacedText = { text: string; revealing: boolean }
@@ -81,7 +81,7 @@ export function useMobileNativeChatPacedText(
   // Only rows that can still reveal more text need to pause on scroll holds; settled rows never subscribe.
   const canGrow = !immediate && (streaming || shown < text.length)
   const held = useSyncExternalStore(
-    canGrow ? growth.subscribe : NEVER_SUBSCRIBE,
+    canGrow ? growth.subscribe : subscribeToNothing,
     canGrow ? growth.held : RETURN_FALSE,
     canGrow ? growth.held : RETURN_FALSE
   )

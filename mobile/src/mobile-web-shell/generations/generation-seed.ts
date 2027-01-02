@@ -1,7 +1,8 @@
 import * as z from 'zod'
+import { errorMessage } from '#shared/errors/error-message'
 import type { MobileWebBundleAssetRead } from '../../transport/web-bundle/mobile-web-bundle-reply-schemas'
 import { joinUri } from './generation-cache-uri'
-import { parseJson } from './generation-host-order'
+import { parseJsonOrNull } from '#shared/json/parse-json-or-null'
 import type { GenerationFileSystem } from './generation-store-file-system'
 
 const SEED_INDEX_NAME = 'seed.json'
@@ -18,13 +19,15 @@ export type GenerationSeed = {
   copyTo(asset: MobileWebBundleAssetRead, target: string): Promise<void>
 }
 
+export class GenerationSeedCopyError extends Error {}
+
 // Null when the app carries no readable seed; every asset is then fetched.
 async function openGenerationSeed(
   fs: GenerationFileSystem,
   seedUri: string
 ): Promise<GenerationSeed | null> {
   const text = await fs.readText(joinUri(seedUri, SEED_INDEX_NAME)).catch(() => null)
-  const index = seedIndexSchema.safeParse(text === null ? null : parseJson(text))
+  const index = seedIndexSchema.safeParse(text === null ? null : parseJsonOrNull(text))
   if (!index.success) {
     return null
   }
@@ -45,9 +48,9 @@ async function openGenerationSeed(
           throw new Error(`the seed copy of ${asset.path} does not match the manifest`)
         }
       } catch (error) {
-        // Its check passed, so the other files may fail alike; until relaunch, retries fetch them all.
+        // Its check passed, so the other files may fail alike; until relaunch, every one is fetched.
         lengths.clear()
-        throw error
+        throw new GenerationSeedCopyError(errorMessage(error), { cause: error })
       }
     }
   }

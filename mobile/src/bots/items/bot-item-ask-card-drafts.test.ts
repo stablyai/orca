@@ -1,128 +1,248 @@
-import { expect, it } from 'vitest'
-import { makeTestBotItem } from '../../../../src/shared/bots/bot-item.test-fixture'
-import type { BotItem } from '../../../../src/shared/bots/bot-items'
+import { createElement, useEffect } from 'react'
+import { act, create } from 'react-test-renderer'
+import { afterEach, expect, it } from 'vitest'
+import type { BotItemQuestionShape } from '#shared/bots/items/bot-item-ask'
+import {
+  botItemHeldAnswer,
+  type BotItemHeldAnswers
+} from '#shared/bots/items/bot-item-held-answers'
+import {
+  botItemReplyTargetKey,
+  sessionBotItemReplyTargets
+} from '#shared/bots/items/bot-item-reply-target'
+import { makeTestBotItem } from '#shared/bots/items/bot-item.test-fixture'
+import { botItemHeldAnswersScope } from '#shared/bots/items/use-bot-item-question-steps'
+import { resetDurableDraftRowsForTests } from '../../drafts/durable-draft-rows'
+import { ASK_OTHER_PICK } from '../../session/native-chat/input/prompts/use-mobile-native-chat-ask-answers'
 import {
   botItemAskCardDraftsClock,
   botItemAskCardKey,
+  captureBotItemAnswer,
+  markBotItemAskCardSent,
   readBotItemAskCardDraft,
   retireBotItemAskCardDraft,
   retireClosedBotItemAskCardDrafts,
-  saveBotItemAskCardDraft
+  saveBotItemAskCardDraft,
+  useSavedBotItemAskCard,
+  type ListedBotItem
 } from './bot-item-ask-card-drafts'
+import {
+  readPhoneBotItemHeldAnswers,
+  retireClosedPhoneBotItemHeldAnswers,
+  useBotItemHeldAnswers
+} from './use-phone-bot-item-question-steps'
 
-const typed = (other: string) => ({ '0': { picks: [], other } })
-const save = (key: string, other = `words for ${key}`) =>
-  saveBotItemAskCardDraft(key, 'e1', typed(other))
+const REPLY_TARGET = '{"bound":{"id":"e10:0","explicit":false},"wasEmpty":false,"hidden":null}'
+const PICK_ONLY = { '0': { picks: [0], other: '' } }
+const OTHER_WORDS = { '0': { picks: [ASK_OTHER_PICK], other: 'Wait for QA' } }
+const LEGACY_DECISIONS: BotItemQuestionShape['decisions'] = [
+  { question: 'Env?', replies: [{ label: 'Prod', recommended: false }] },
+  { question: 'Tag?', replies: [{ label: 'v1', recommended: false }] }
+]
+const LEGACY_SHAPE: BotItemQuestionShape = { body: '', decisions: LEGACY_DECISIONS }
 
-it('keeps every open item’s card however many were typed since, until the host says it’s over', () => {
-  const keys = Array.from({ length: 40 }, (_, at) => botItemAskCardKey('host', 'bot', `a-${at}`))
-  saveBotItemAskCardDraft(keys[0]!, 'e1', { '0': { picks: [1], other: 'first words' } })
-  keys.slice(1).forEach((key) => save(key))
-
-  expect(readBotItemAskCardDraft(keys[0]!, 'e1')).toEqual({
-    '0': { picks: [1], other: 'first words' }
-  })
-  keys
-    .slice(1)
-    .forEach((key) => expect(readBotItemAskCardDraft(key, 'e1')).toEqual(typed(`words for ${key}`)))
+afterEach(() => {
+  resetDurableDraftRowsForTests()
 })
 
-it('drops the cards of items a list read shows closed, and keeps open items’ and other hosts’', () => {
-  const card = (host: string, bot: string, uid: string) => botItemAskCardKey(host, bot, uid)
-  const done = card('host', 'bot', 'b-done')
-  const canceled = card('host', 'bot', 'b-canceled')
-  const open = card('host', 'bot', 'b-open')
-  const unlisted = card('host', 'bot', 'b-unlisted')
-  const otherHost = card('other', 'bot', 'b-done')
-  const otherBot = card('host', 'other', 'b-done')
-  ;[done, canceled, open, unlisted, otherHost, otherBot].forEach((key) => save(key))
+function botScope(n: number) {
+  const hostKey = `host-${n}\nlocal`
+  const botId = `bot-${n}`
+  const key = (uid: string) => botItemAskCardKey(hostKey, botId, uid)
+  const target = (uid: string) => botItemReplyTargetKey(key(uid))
+  return { hostKey, botId, key, target }
+}
+
+function OnPageCard({ itemKey }: { itemKey: string }) {
+  useSavedBotItemAskCard(itemKey)
+  return null
+}
+
+function HeldHarness({
+  scopeKey,
+  holdRef
+}: {
+  scopeKey: string
+  holdRef: { current: ((answers: BotItemHeldAnswers) => void) | null }
+}) {
+  const { hold } = useBotItemHeldAnswers(scopeKey, LEGACY_SHAPE)
+  useEffect(() => {
+    holdRef.current = hold
+  }, [hold, holdRef])
+  return null
+}
+
+async function holdOffPageAnswers(itemKey: string, askId: string): Promise<void> {
+  const holdRef: { current: ((answers: BotItemHeldAnswers) => void) | null } = { current: null }
+  const mounted: { current: ReturnType<typeof create> | null } = { current: null }
+  try {
+    await act(async () => {
+      mounted.current = create(
+        createElement(HeldHarness, { scopeKey: botItemHeldAnswersScope(itemKey, askId), holdRef })
+      )
+    })
+    expect(holdRef.current).not.toBeNull()
+    await act(async () => {
+      holdRef.current?.([botItemHeldAnswer('Custom'), null])
+    })
+  } finally {
+    await act(async () => {
+      mounted.current?.unmount()
+    })
+  }
+}
+
+it('preserves unsent words on explicit close, retires word-free/sent drafts, and honors guards', async () => {
+  const { hostKey, botId, key, target } = botScope(1)
+  saveBotItemAskCardDraft(key('freeText'), 'e10', { '0': { picks: [], other: 'Need staging' } })
+  saveBotItemAskCardDraft(key('otherWords'), 'e10', OTHER_WORDS)
+  saveBotItemAskCardDraft(key('pickOnly'), 'e10', PICK_ONLY)
+  saveBotItemAskCardDraft(key('sentDraft'), 'e10', OTHER_WORDS)
+  markBotItemAskCardSent(key('sentDraft'), 'e10')
+  saveBotItemAskCardDraft(key('openPage'), 'e10', PICK_ONLY)
+  const recording = captureBotItemAnswer(key('recording'), 'e10', '0', null, Symbol())
+  const closedGuarded = ['freeText', 'otherWords', 'pickOnly', 'sentDraft']
+  const untouched = ['noCard', 'openPage', 'recording', 'newer']
+  for (const uid of [...closedGuarded, ...untouched]) {
+    sessionBotItemReplyTargets.write(target(uid), REPLY_TARGET)
+  }
+
+  let renderer!: ReturnType<typeof create>
+  try {
+    await act(async () => {
+      renderer = create(createElement(OnPageCard, { itemKey: key('openPage') }))
+    })
+    const askedAt = botItemAskCardDraftsClock()
+    saveBotItemAskCardDraft(key('newer'), 'e10', PICK_ONLY)
+
+    const closed: ListedBotItem[] = [
+      { uid: 'freeText', status: 'done' },
+      { uid: 'otherWords', status: 'canceled' },
+      { uid: 'pickOnly', status: 'done' },
+      { uid: 'sentDraft', status: 'canceled' },
+      { uid: 'noCard', status: 'done' },
+      { uid: 'openPage', status: 'done' },
+      { uid: 'recording', status: 'done' },
+      { uid: 'newer', status: 'canceled' }
+    ]
+    retireClosedBotItemAskCardDrafts(hostKey, botId, closed, askedAt)
+
+    expect(readBotItemAskCardDraft(key('freeText'), 'e10')).toBeDefined()
+    expect(readBotItemAskCardDraft(key('otherWords'), 'e10')).toBeDefined()
+    expect(readBotItemAskCardDraft(key('pickOnly'), 'e10')).toBeUndefined()
+    expect(readBotItemAskCardDraft(key('sentDraft'), 'e10')).toBeUndefined()
+    for (const uid of closedGuarded) {
+      expect(sessionBotItemReplyTargets.read(target(uid))).toBe('')
+    }
+    for (const uid of untouched) {
+      expect(sessionBotItemReplyTargets.read(target(uid))).toBe(REPLY_TARGET)
+    }
+    expect(readBotItemAskCardDraft(key('openPage'), 'e10')).toBeDefined()
+    expect(readBotItemAskCardDraft(key('recording'), 'e10')).toEqual({})
+    expect(readBotItemAskCardDraft(key('newer'), 'e10')).toBeDefined()
+
+    const doneItem = makeTestBotItem(1, { uid: 'freeText', status: 'done' })
+    const canceledItem = makeTestBotItem(2, { uid: 'otherWords', status: 'canceled' })
+    expect(retireBotItemAskCardDraft(key('freeText'), doneItem, [], null)).toEqual({
+      words: 'Need staging',
+      replaced: false
+    })
+    expect(retireBotItemAskCardDraft(key('otherWords'), canceledItem, [], null)).toEqual({
+      words: 'Wait for QA',
+      replaced: false
+    })
+    expect(readBotItemAskCardDraft(key('freeText'), 'e10')).toBeUndefined()
+    expect(readBotItemAskCardDraft(key('otherWords'), 'e10')).toBeUndefined()
+  } finally {
+    recording.release?.()
+    await act(async () => {
+      renderer.unmount()
+    })
+  }
+})
+
+it('keeps drafts and reply targets across repeated omitting list reads', () => {
+  const { hostKey, botId, key, target } = botScope(2)
+  saveBotItemAskCardDraft(key('olderClosed'), 'e10', OTHER_WORDS)
+  saveBotItemAskCardDraft(key('reassigned'), 'e10', PICK_ONLY)
+  sessionBotItemReplyTargets.write(target('olderClosed'), REPLY_TARGET)
+  sessionBotItemReplyTargets.write(target('reassigned'), REPLY_TARGET)
+
+  const askedAt = botItemAskCardDraftsClock()
+  for (let read = 0; read < 3; read += 1) {
+    retireClosedBotItemAskCardDrafts(hostKey, botId, [], askedAt)
+  }
+
+  expect(readBotItemAskCardDraft(key('olderClosed'), 'e10')).toBeDefined()
+  expect(readBotItemAskCardDraft(key('reassigned'), 'e10')).toBeDefined()
+  expect(sessionBotItemReplyTargets.read(target('olderClosed'))).toBe(REPLY_TARGET)
+  expect(sessionBotItemReplyTargets.read(target('reassigned'))).toBe(REPLY_TARGET)
+})
+
+it('retires replaced needs_you drafts only without words and preserves reply targets', () => {
+  const { hostKey, botId, key, target } = botScope(3)
+  const decisions = [{ question: 'Ship?', replies: [{ label: 'Yes', recommended: false }] }]
+  saveBotItemAskCardDraft(key('pickOnly'), 'e10', PICK_ONLY)
+  saveBotItemAskCardDraft(key('withWords'), 'e10', OTHER_WORDS)
+  saveBotItemAskCardDraft(key('working'), 'e10', { '1': { picks: [0], other: '' } })
+  saveBotItemAskCardDraft(key('prose'), 'e10', PICK_ONLY)
+  sessionBotItemReplyTargets.write(target('pickOnly'), REPLY_TARGET)
+  sessionBotItemReplyTargets.write(target('withWords'), REPLY_TARGET)
 
   retireClosedBotItemAskCardDrafts(
-    'host',
-    'bot',
+    hostKey,
+    botId,
     [
-      { uid: 'b-done', status: 'done' },
-      { uid: 'b-canceled', status: 'canceled' },
-      { uid: 'b-open', status: 'needs_you' }
+      { uid: 'pickOnly', status: 'needs_you', question: { eventId: 'e12', text: 'Q', decisions } },
+      { uid: 'withWords', status: 'needs_you', question: { eventId: 'e12', text: 'Q', decisions } },
+      { uid: 'working', status: 'working', question: null },
+      { uid: 'prose', status: 'needs_you', question: { eventId: 'e12', text: 'Status?' } }
     ],
     botItemAskCardDraftsClock()
   )
 
-  expect(readBotItemAskCardDraft(done, 'e1')).toBeUndefined()
-  expect(readBotItemAskCardDraft(canceled, 'e1')).toBeUndefined()
-  ;[open, unlisted, otherHost, otherBot].forEach((key) =>
-    expect(readBotItemAskCardDraft(key, 'e1')).toEqual(typed(`words for ${key}`))
-  )
+  expect(readBotItemAskCardDraft(key('pickOnly'), 'e10')).toBeUndefined()
+  expect(sessionBotItemReplyTargets.read(target('pickOnly'))).toBe(REPLY_TARGET)
+  expect(readBotItemAskCardDraft(key('withWords'), 'e10')).toBeDefined()
+  expect(sessionBotItemReplyTargets.read(target('withWords'))).toBe(REPLY_TARGET)
+  expect(readBotItemAskCardDraft(key('working'), 'e10')).toBeDefined()
+  expect(readBotItemAskCardDraft(key('prose'), 'e10')).toBeDefined()
 })
 
-it('keeps a card typed or shown waiting after the list read was asked, as its item may have reopened', () => {
-  const typedAfter = botItemAskCardKey('host', 'bot', 'c-typed')
-  const shownAfter = botItemAskCardKey('host', 'bot', 'c-shown')
-  const before = botItemAskCardKey('host', 'bot', 'c-before')
-  save(shownAfter)
-  save(before)
-  const askedAt = botItemAskCardDraftsClock()
-  save(typedAfter)
-  retireBotItemAskCardDraft(
-    shownAfter,
-    makeTestBotItem(1, { status: 'needs_you', waitingAsk: 'e1' }),
-    []
-  )
+it('retires loaded off-page held answers only on explicit close, not omission or replace', async () => {
+  const { hostKey, botId, key, target } = botScope(4)
+  await holdOffPageAnswers(key('legacyDone'), 'e10')
+  await holdOffPageAnswers(key('legacyCanceled'), 'e10')
+  sessionBotItemReplyTargets.write(target('legacyDone'), REPLY_TARGET)
+  sessionBotItemReplyTargets.write(target('legacyCanceled'), REPLY_TARGET)
 
-  retireClosedBotItemAskCardDrafts(
-    'host',
-    'bot',
-    ['c-typed', 'c-shown', 'c-before'].map((uid) => ({ uid, status: 'done' as const })),
+  const askedAt = botItemAskCardDraftsClock()
+  for (let read = 0; read < 3; read += 1) {
+    retireClosedPhoneBotItemHeldAnswers(hostKey, botId, [], askedAt)
+  }
+  const nextAsk = { eventId: 'e12', text: 'Q', decisions: LEGACY_DECISIONS }
+  retireClosedPhoneBotItemHeldAnswers(
+    hostKey,
+    botId,
+    [{ uid: 'legacyDone', status: 'needs_you', question: nextAsk }],
     askedAt
   )
+  expect(readPhoneBotItemHeldAnswers(key('legacyDone'), 'e10')).not.toBe('')
+  expect(readPhoneBotItemHeldAnswers(key('legacyCanceled'), 'e10')).not.toBe('')
+  expect(sessionBotItemReplyTargets.read(target('legacyDone'))).toBe(REPLY_TARGET)
+  expect(sessionBotItemReplyTargets.read(target('legacyCanceled'))).toBe(REPLY_TARGET)
 
-  expect(readBotItemAskCardDraft(typedAfter, 'e1')).toEqual(typed(`words for ${typedAfter}`))
-  expect(readBotItemAskCardDraft(shownAfter, 'e1')).toEqual(typed(`words for ${shownAfter}`))
-  expect(readBotItemAskCardDraft(before, 'e1')).toBeUndefined()
-})
-
-it('looks at none of a list read’s rows while only other bots hold cards', () => {
-  save(botItemAskCardKey('scan-host', 'other', 'd-1'))
-  save(botItemAskCardKey('other-host', 'scan-bot', 'd-2'))
-  let visits = 0
-  const row = (uid: string): Pick<BotItem, 'uid' | 'status'> => ({
-    get uid() {
-      visits++
-      return uid
-    },
-    get status(): BotItem['status'] {
-      visits++
-      return 'done'
-    }
-  })
-
-  retireClosedBotItemAskCardDrafts(
-    'scan-host',
-    'scan-bot',
-    ['d-1', 'd-2', 'd-3'].map(row),
-    botItemAskCardDraftsClock()
+  retireClosedPhoneBotItemHeldAnswers(
+    hostKey,
+    botId,
+    [
+      { uid: 'legacyDone', status: 'done' },
+      { uid: 'legacyCanceled', status: 'canceled' }
+    ],
+    askedAt
   )
-
-  expect(visits).toBe(0)
-  expect(
-    readBotItemAskCardDraft(botItemAskCardKey('scan-host', 'other', 'd-1'), 'e1')
-  ).toBeDefined()
-  expect(
-    readBotItemAskCardDraft(botItemAskCardKey('other-host', 'scan-bot', 'd-2'), 'e1')
-  ).toBeDefined()
-})
-
-it('drops a bot’s last card and keeps taking new ones for it', () => {
-  const key = botItemAskCardKey('refill-host', 'bot', 'e-1')
-  save(key)
-  retireClosedBotItemAskCardDrafts(
-    'refill-host',
-    'bot',
-    [{ uid: 'e-1', status: 'canceled' }],
-    botItemAskCardDraftsClock()
-  )
-  expect(readBotItemAskCardDraft(key, 'e1')).toBeUndefined()
-
-  save(key, 'typed again')
-  expect(readBotItemAskCardDraft(key, 'e1')).toEqual(typed('typed again'))
+  expect(readPhoneBotItemHeldAnswers(key('legacyDone'), 'e10')).toBe('')
+  expect(readPhoneBotItemHeldAnswers(key('legacyCanceled'), 'e10')).toBe('')
+  expect(sessionBotItemReplyTargets.read(target('legacyDone'))).toBe('')
+  expect(sessionBotItemReplyTargets.read(target('legacyCanceled'))).toBe('')
 })

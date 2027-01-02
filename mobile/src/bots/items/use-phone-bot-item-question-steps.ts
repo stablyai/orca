@@ -1,7 +1,8 @@
-// The desktop's question steps on the phone (src/shared/bots/use-bot-item-question-steps): an ask's
-// held answers stay for the app session, as the comment box's drafts do.
+// The desktop's question steps on the phone (src/shared/bots/items/use-bot-item-question-steps): an ask's
+// held answers are kept on the phone until they post, as the comment box's drafts are.
 import {
   useCallback,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -9,48 +10,123 @@ import {
   useSyncExternalStore
 } from 'react'
 import {
+  botItemReplyTargetKey,
+  sessionBotItemReplyTargets
+} from '#shared/bots/items/bot-item-reply-target'
+import {
   botItemHeldAnswersScope,
   createBotItemQuestionStepsHooks
-} from '../../../../src/shared/bots/use-bot-item-question-steps'
+} from '#shared/bots/items/use-bot-item-question-steps'
+import {
+  readDurableDraftFields,
+  releaseDurableDraftFieldSlot,
+  updateDurableDraftField,
+  useDurableDraftField
+} from '../../drafts/durable-draft-fields'
+import { durableDraftRowKey } from '../../drafts/durable-draft-rows'
+import { pairedHostIdOfBotsKey } from '../core/host-bots-read'
+import {
+  bumpBotItemDraftClock,
+  isBotItemAskCardOnPage,
+  type ListedBotItem
+} from './bot-item-ask-card-drafts'
 
-const held = new Map<string, string>()
-const listeners = new Map<string, Set<() => void>>()
+// The item is named first, by the key of its host.
+const SCOPE_PREFIX = botItemHeldAnswersScope('', '').slice(0, -1)
+const heldRow = (scopeKey: string): string =>
+  durableDraftRowKey(
+    pairedHostIdOfBotsKey(scopeKey.slice(SCOPE_PREFIX.length)) ?? '',
+    'itemAnswers',
+    '',
+    scopeKey
+  )
+
+type OffPageHeldRow = { itemKey: string; uid: string; at: number }
+
+const offPageHeldRows = new Map<string, Map<string, OffPageHeldRow>>()
+
+function dropOffPageHeldRow(bot: string, row: string): void {
+  const rows = offPageHeldRows.get(bot)
+  if (rows?.delete(row) && rows.size === 0) {
+    offPageHeldRows.delete(bot)
+  }
+}
 
 /** An ask's held answers on the item `itemScope` names, as stored. */
 export function readPhoneBotItemHeldAnswers(itemScope: string, askId: string): string {
-  return held.get(botItemHeldAnswersScope(itemScope, askId)) ?? ''
+  return readDurableDraftFields(heldRow(botItemHeldAnswersScope(itemScope, askId))).held ?? ''
 }
 
 function useHeldDraft(scopeKey: string): { draft: string; setDraft: (next: string) => void } {
-  const draft = useSyncExternalStore(
-    useCallback(
-      (listener: () => void) => {
-        const set = listeners.get(scopeKey) ?? new Set()
-        set.add(listener)
-        listeners.set(scopeKey, set)
-        return () => {
-          set.delete(listener)
-          if (set.size === 0) {
-            listeners.delete(scopeKey)
-          }
-        }
-      },
-      [scopeKey]
-    ),
-    () => held.get(scopeKey) ?? ''
-  )
-  const setDraft = useCallback(
-    (next: string) => {
-      if (next) {
-        held.set(scopeKey, next)
-      } else {
-        held.delete(scopeKey)
+  // A scope with no ask holds nothing.
+  const row = scopeKey.endsWith(':') ? null : heldRow(scopeKey)
+  const [draft, setDraft] = useDurableDraftField(row, 'held')
+  useEffect(() => {
+    if (!row) {
+      return
+    }
+    const colon = scopeKey.lastIndexOf(':')
+    const itemKey =
+      scopeKey.startsWith(SCOPE_PREFIX) && colon > SCOPE_PREFIX.length
+        ? scopeKey.slice(SCOPE_PREFIX.length, colon)
+        : ''
+    const askId = itemKey ? scopeKey.slice(colon + 1) : ''
+    const nul = itemKey.lastIndexOf('\0')
+    const bot = nul > 0 && nul < itemKey.length - 1 ? itemKey.slice(0, nul) : ''
+    if (bot) {
+      dropOffPageHeldRow(bot, row)
+    }
+    return () => {
+      releaseDurableDraftFieldSlot(row)
+      if (!bot) {
+        return
       }
-      listeners.get(scopeKey)?.forEach((listener) => listener())
-    },
-    [scopeKey]
-  )
+      if (askId && readDurableDraftFields(row).held) {
+        const rows = offPageHeldRows.get(bot) ?? new Map<string, OffPageHeldRow>()
+        rows.set(row, {
+          itemKey,
+          uid: itemKey.slice(nul + 1),
+          at: bumpBotItemDraftClock()
+        })
+        offPageHeldRows.set(bot, rows)
+      } else {
+        dropOffPageHeldRow(bot, row)
+      }
+    }
+  }, [row, scopeKey])
   return { draft, setDraft }
+}
+
+/** Retires loaded off-page legacy `itemAnswers` rows explicitly returned as closed. */
+export function retireClosedPhoneBotItemHeldAnswers(
+  hostKey: string,
+  botId: string,
+  items: readonly ListedBotItem[],
+  askedAt: number
+): void {
+  const bot = `${hostKey}\0${botId}`
+  const rows = offPageHeldRows.get(bot)
+  if (!rows || rows.size === 0) {
+    return
+  }
+  const closedUids = new Set<string>()
+  for (const item of items) {
+    if (item.status === 'done' || item.status === 'canceled') {
+      closedUids.add(item.uid)
+    }
+  }
+  if (closedUids.size === 0) {
+    return
+  }
+  for (const [row, entry] of rows) {
+    if (!closedUids.has(entry.uid) || entry.at > askedAt || isBotItemAskCardOnPage(entry.itemKey)) {
+      continue
+    }
+    updateDurableDraftField(row, 'held', '')
+    releaseDurableDraftFieldSlot(row)
+    dropOffPageHeldRow(bot, row)
+    sessionBotItemReplyTargets.write(botItemReplyTargetKey(entry.itemKey), '')
+  }
 }
 
 export const { useBotItemHeldAnswers, useBotItemQuestionSteps } = createBotItemQuestionStepsHooks(

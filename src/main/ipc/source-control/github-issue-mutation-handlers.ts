@@ -1,9 +1,10 @@
-import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
-import { OptionalGhAccountExpectation } from '../../../shared/rpc-contract/github/github-repo-target-params'
-import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../shared/github/repositories/repository-identity'
-import type { GitHubIssueUpdate } from '../../../shared/work-items/issue-mutation-types'
-import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
+import type { GhAccountBinding } from '#shared/github/accounts/account-binding'
+import { OptionalGhAccountExpectation } from '#shared/rpc-contract/github/github-repo-target-params'
+import { registerIpcHandlers, type IpcHandleRegistrar } from '../lazy-ipc-group'
+import type { GitHubIssueMutationChannel } from '#shared/github/github-ipc-channels'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
+import type { GitHubIssueUpdate } from '#shared/work-items/issue-mutation-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import { addIssueComment } from '../../github/issues/issue-comment'
 import { listAssignableUsers, listLabels } from '../../github/issues/issue-field-options'
 import { updateIssue } from '../../github/issues/issue-update'
@@ -14,13 +15,15 @@ import {
   getGitHubRepoConnectionId,
   readGitHubRepoUnlessWslStopped,
   type GitHubRepoScopedArgs
-} from './github-repo-routing'
+} from '../../github/repositories/github-repo-routing'
 import { broadcastGitHubWorkItemMutation } from '../../github/work-items/github-work-item-mutation-port'
 
-export function registerGitHubIssueMutationHandlers(store: Store, ipc: IpcHandleRegistrar): void {
-  ipc.handle(
-    'gh:updateIssue',
-    async (
+export function registerGitHubIssueMutationHandlers(
+  store: Store,
+  ipc: IpcHandleRegistrar<GitHubIssueMutationChannel>
+): void {
+  registerIpcHandlers(ipc, {
+    'gh:updateIssue': async (
       event,
       args: GitHubRepoScopedArgs & {
         number: number
@@ -51,12 +54,8 @@ export function registerGitHubIssueMutationHandlers(store: Store, ipc: IpcHandle
         )
       }
       return result
-    }
-  )
-
-  ipc.handle(
-    'gh:addIssueComment',
-    async (
+    },
+    'gh:addIssueComment': async (
       event,
       args: {
         repoPath: string
@@ -78,7 +77,7 @@ export function registerGitHubIssueMutationHandlers(store: Store, ipc: IpcHandle
       const result = await addIssueComment(
         repo.path,
         args.number,
-        args.body.trim(),
+        args.body,
         getGitHubRepoConnectionId(repo),
         args.prRepo ?? null,
         getGitHubLocalGitOptionArgs(store, repo)[0],
@@ -97,18 +96,14 @@ export function registerGitHubIssueMutationHandlers(store: Store, ipc: IpcHandle
         )
       }
       return result
-    }
-  )
-
-  ipc.handle(
-    'gh:listLabels',
-    (
+    },
+    'gh:listLabels': (
       _event,
       args: GitHubRepoScopedArgs & {
         ownerRepo?: GitHubOwnerRepo
         expectedGhAccount?: GhAccountBinding | null
         includeColors?: boolean
-        /** A user act (a picker opened by a click, Retry) may start a stopped WSL distro (E9). */
+        /** A user act (a picker opened by a click, Retry) may start a stopped WSL distro. */
         wakeWslDistro?: boolean
       }
     ) => {
@@ -131,12 +126,8 @@ export function registerGitHubIssueMutationHandlers(store: Store, ipc: IpcHandle
           ),
         { wake: args.wakeWslDistro === true }
       )
-    }
-  )
-
-  ipc.handle(
-    'gh:listAssignableUsers',
-    (
+    },
+    'gh:listAssignableUsers': (
       _event,
       args: GitHubRepoScopedArgs & {
         ownerRepo?: GitHubOwnerRepo
@@ -179,5 +170,5 @@ export function registerGitHubIssueMutationHandlers(store: Store, ipc: IpcHandle
         wake: args.wakeWslDistro === true
       })
     }
-  )
+  })
 }

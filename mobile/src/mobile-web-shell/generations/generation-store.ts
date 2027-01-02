@@ -45,6 +45,8 @@ export function createGenerationStore(options: {
   legacyRootUri?: string
   // Bundle fonts and images the app ships, copied instead of fetched when a manifest lists the same hash.
   seedUri?: string
+  // Trees that belong to the app rather than a computer; the cap on cached computers neither counts nor evicts them.
+  appKeys?: readonly string[]
 }): GenerationStore {
   const fs = options.fileSystem
   const hostOrder = createGenerationHostOrder(fs)
@@ -77,7 +79,9 @@ export function createGenerationStore(options: {
   }
 
   async function enforceHostLimit(order: readonly string[]): Promise<void> {
-    const hosts = await listActivatedGenerationHosts(fs)
+    const hosts = (await listActivatedGenerationHosts(fs)).filter(
+      (key) => options.appKeys?.includes(key) !== true
+    )
     // Unlisted hosts sort first after index loss; keep the just-activated host last so it survives eviction.
     const evicted = new Set(
       [...hosts]

@@ -4,7 +4,7 @@
 import type {
   RuntimeSyncedLeaf,
   RuntimeSyncedTab
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   WorkspacePartitionedMap,
   type WorkspaceMapBucket
@@ -17,14 +17,14 @@ import {
   spliceBoundLeavesForSlots
 } from './terminal-surface-bound-leaves'
 
-export type AssembledSurfacesShape = {
+type AssembledSurfacesShape = {
   tabs: RuntimeSyncedTab[]
   leaves: RuntimeSyncedLeaf[]
   worktreeIds: ReadonlySet<string>
   paneFacts: ReadonlyMap<string, MainPaneFacts>
 }
 
-export type AssembledSurfaceMeta = {
+type AssembledSurfaceMeta = {
   readonly shares: readonly WorkspaceSurfaces[]
   readonly tabCount: number
   readonly leafCount: number

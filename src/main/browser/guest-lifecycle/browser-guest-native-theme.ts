@@ -1,5 +1,5 @@
 import { nativeTheme, type WebContents } from 'electron'
-import { BROWSER_GUEST_NATIVE_THEME_UPDATED } from '../../../shared/browser/guest-lifecycle/browser-guest-native-theme'
+import { BROWSER_GUEST_NATIVE_THEME_UPDATED } from '#shared/browser/guest-lifecycle/browser-guest-native-theme'
 
 const guests = new Set<WebContents>()
 

@@ -1,11 +1,11 @@
-import { memoryJournalMap } from '../journal-memory-collections'
+import { memoryJournalMap } from '../in-memory/journal-memory-collections'
 import { journalInputOrder } from '../input-order/journal-input-order'
-import { parseAgentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { parseAgentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
   readHistoricalAdmissionSources,
   restoredJournalPersonAcceptance
 } from './journal-historical-inputs'
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import { decodeJournalOutcome } from '../outcomes/journal-outcome-codec'
 import { outcomeFormat3Card } from '../outcomes/journal-outcome-format-3'
 import { z } from 'zod'

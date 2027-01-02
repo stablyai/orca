@@ -13,6 +13,8 @@ export type AsyncSecretProtectionAdapter = {
   isProtectedAsync(): Promise<boolean>
   sealAsync(plainText: string): Promise<Buffer>
   unsealAsync(cipher: Buffer): Promise<string>
+  /** Why the OS key is unusable and how to recover, without touching the keychain. */
+  describeRefusal(): string
 }
 
 export type SecretStore = {
@@ -23,6 +25,14 @@ export type SecretStore = {
   decryptString(cipher: Buffer): string
   /** Unseals off the caller's thread where the host can; absent stores unseal through decryptString. */
   decryptStringAsync?(cipher: Buffer, format?: SecretStoreFormat): Promise<string>
+  /** Session-only secrets owned by the desktop while its runtime can restart. */
+  sessionMemory?: {
+    read(key: string): Promise<string | null> | undefined
+    write(key: string, value: string, recent?: string[]): Promise<void>
+    delete(key: string): void
+  }
+  /** Live capability check for connection-backed stores before falling back to plaintext. */
+  refreshStatus?(): Promise<{ encryptionAvailable: boolean; electronSyncAvailable: boolean }>
   /** Report weak/no protection separately from capability: marking weak backends unavailable would skip decryption
    * and hide existing credentials. Null means protected; a message describes the gap. */
   describeProtectionGap(): string | null
@@ -37,20 +47,29 @@ export type SecretStore = {
 /** Files shared by both desktop runtime owners use the original Electron safeStorage format. */
 export type SecretStoreFormat = 'electron-sync'
 
+declare const __ORCA_BUN_AOT__: boolean | undefined
+
 /** Keep the installed store through vi.resetModules; a module-local slot would disappear from re-imported graphs. */
 const SLOT = Symbol.for('orca.host.secretStore')
 
-type Slot = { [SLOT]?: SecretStore | null }
+type Slot = { [SLOT]?: SecretStore | null; __orcaHostSecretStore?: SecretStore | null }
 
 function slot(): Slot {
   return globalThis as unknown as Slot
 }
 
 function read(): SecretStore | null {
+  if (typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__) {
+    return slot().__orcaHostSecretStore ?? null
+  }
   return slot()[SLOT] ?? null
 }
 
 export function setSecretStore(store: SecretStore): void {
+  if (typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__) {
+    slot().__orcaHostSecretStore = store
+    return
+  }
   slot()[SLOT] = store
 }
 
@@ -70,5 +89,9 @@ export function hasSecretStore(): boolean {
 
 /** Test-only: drop the installed store so suites do not leak one across files. */
 export function _resetSecretStoreForTests(): void {
+  if (typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__) {
+    slot().__orcaHostSecretStore = null
+    return
+  }
   slot()[SLOT] = null
 }

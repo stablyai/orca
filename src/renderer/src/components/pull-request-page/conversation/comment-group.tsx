@@ -5,18 +5,19 @@ import {
   AccordionItem,
   AccordionTrigger
 } from '@/components/ui/accordion'
+import { HiddenCommentFold } from '@/components/github/HiddenCommentFold'
 import {
   getPRCommentGroupCount,
   getPRCommentGroupId,
   getPRCommentGroupRoot,
   isResolvedPRCommentGroup,
   type PRCommentGroup
-} from '../../../../../shared/source-control/review-comments/pr-comment-groups'
+} from '#shared/source-control/review-comments/pr-comment-groups'
 import { useTranslate } from '@/i18n/use-translate'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
-import type { GitHubPRFile } from '../../../../../shared/github/pull-requests/pull-request-types'
-import type { PRComment } from '../../../../../shared/github/comments/comment-types'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
+import type { GitHubPRFile } from '#shared/github/pull-requests/pull-request-types'
+import type { PRComment } from '#shared/github/comments/comment-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import type { MentionOption } from '../page-types'
 import { ConversationCommentCard } from './comment-card'
 
@@ -35,6 +36,7 @@ export function ConversationCommentGroup({
   mentionOptions,
   resolvedReplyingTo,
   onToggleReply,
+  onCancelReply,
   onSubmitReply
 }: {
   group: PRCommentGroup
@@ -51,6 +53,7 @@ export function ConversationCommentGroup({
   mentionOptions: MentionOption[]
   resolvedReplyingTo: number | null
   onToggleReply: (commentId: number) => void
+  onCancelReply: (commentId: number) => void
   onSubmitReply: (comment: PRComment, replyBody: string) => Promise<boolean>
 }): React.JSX.Element {
   const t = useTranslate()
@@ -68,6 +71,7 @@ export function ConversationCommentGroup({
     mentionOptions,
     resolvedReplyingTo,
     onToggleReply,
+    onCancelReply,
     onSubmitReply
   }
   const cards =
@@ -80,15 +84,15 @@ export function ConversationCommentGroup({
         ]
       : [<ConversationCommentCard key={group.comment.id} comment={group.comment} {...cardProps} />]
 
-  if (!isResolvedPRCommentGroup(group)) {
+  const root = getPRCommentGroupRoot(group)
+  if (root.hiddenReason || !isResolvedPRCommentGroup(group)) {
     return (
-      <div key={getPRCommentGroupId(group)} className="flex min-w-0 flex-col gap-3">
-        {cards}
-      </div>
+      <HiddenCommentFold hiddenReason={root.hiddenReason} author={root.author}>
+        <div className="flex min-w-0 flex-col gap-3">{cards}</div>
+      </HiddenCommentFold>
     )
   }
 
-  const root = getPRCommentGroupRoot(group)
   const count = getPRCommentGroupCount(group)
   return (
     <Accordion key={getPRCommentGroupId(group)} type="single" collapsible>

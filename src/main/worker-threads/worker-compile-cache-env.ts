@@ -1,7 +1,7 @@
 import { getCompileCacheDir } from 'node:module'
 import { dirname } from 'node:path'
+import { INTERNAL_COMPILE_CACHE_SENTINEL } from '#shared/runtime/internal-compile-cache-env'
 
-const INTERNAL_COMPILE_CACHE_SENTINEL = 'ORCA_INTERNAL_COMPILE_CACHE'
 const GENERATE_COMPILE_CACHE_ENV = 'ORCA_GENERATE_COMPILE_CACHE'
 
 type CompileCacheApi = {
@@ -20,7 +20,7 @@ const DEFAULT_COMPILE_CACHE_API: CompileCacheApi = {
 export function inheritedWorkerCompileCacheEnv(
   env: NodeJS.ProcessEnv = process.env,
   api: CompileCacheApi = DEFAULT_COMPILE_CACHE_API,
-  platform: NodeJS.Platform = process.platform
+  portable = process.platform !== 'darwin'
 ): Record<string, string> {
   if (env.NODE_COMPILE_CACHE || env[GENERATE_COMPILE_CACHE_ENV]) {
     return {}
@@ -35,28 +35,16 @@ export function inheritedWorkerCompileCacheEnv(
   }
   return {
     NODE_COMPILE_CACHE: parentDir,
-    ...(platform !== 'darwin' ? { NODE_COMPILE_CACHE_PORTABLE: '1' } : {}),
+    ...(portable ? { NODE_COMPILE_CACHE_PORTABLE: '1' } : {}),
     [INTERNAL_COMPILE_CACHE_SENTINEL]: '1'
   }
 }
 
 /** Optional `{ env }` spread for `utilityProcess.fork()` so callers omit `env` when cache is inactive. */
 export function withInheritedWorkerCompileCacheEnv(
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
+  options?: { portable: boolean }
 ): { env: NodeJS.ProcessEnv } | Record<string, never> {
-  const extra = inheritedWorkerCompileCacheEnv(env)
+  const extra = inheritedWorkerCompileCacheEnv(env, DEFAULT_COMPILE_CACHE_API, options?.portable)
   return Object.keys(extra).length > 0 ? { env: { ...env, ...extra } } : {}
-}
-
-/**
- * Clears Orca-injected compile-cache env vars after Node's C++ bootstrap has already
- * activated the cache for this process, preventing grandchildren (shells, git, CLIs) from inheriting it.
- */
-export function stripInternalCompileCacheEnv(env: NodeJS.ProcessEnv = process.env): void {
-  if (env[INTERNAL_COMPILE_CACHE_SENTINEL] !== '1') {
-    return
-  }
-  delete env[INTERNAL_COMPILE_CACHE_SENTINEL]
-  delete env.NODE_COMPILE_CACHE
-  delete env.NODE_COMPILE_CACHE_PORTABLE
 }

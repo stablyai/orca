@@ -1,4 +1,3 @@
-import { isRecord } from '../../../agent-status/child-work/agent-status-child-work-value-guards'
 import type { ToolSnapshot } from '../../listener-event'
 import {
   deriveToolInputPreview,
@@ -13,6 +12,7 @@ import {
   readFirstString
 } from '../../interactive-tool'
 import { readLastAssistantFromTranscript } from '../../transcript-lines'
+import { isPlainRecord } from '../../../validation/plain-record'
 
 export function normalizeCopilotEventName(eventName: unknown): unknown {
   if (typeof eventName !== 'string') {
@@ -169,7 +169,7 @@ export function extractCopilotToolFields(
       extractToolResponseText(hookPayload.tool_response) ??
       extractToolResponseText(hookPayload.toolResponse) ??
       readFirstString(hookPayload, ['error_message', 'errorMessage', 'error']) ??
-      (isRecord(hookPayload.error) ? readString(hookPayload.error, 'message') : undefined) ??
+      (isPlainRecord(hookPayload.error) ? readString(hookPayload.error, 'message') : undefined) ??
       readString(hookPayload, 'message')
     if (errorText) {
       update.lastAssistantMessage = errorText

@@ -100,7 +100,7 @@ export function RailPage({
   )
 }
 
-/** The page's own content below the bands. Never scrolls itself: each list keeps its scroller (D1 B4). */
+/** The page's own content below the bands. Never scrolls itself: each list keeps its scroller. */
 export function RailPageBody({
   children,
   className

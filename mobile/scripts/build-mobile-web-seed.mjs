@@ -21,6 +21,7 @@ export const MOBILE_WEB_SEED_DIRS = GENERATION_SEED_PLATFORMS.map(
 const SEED_SOURCES = [
   'assets/bot-mascots/*.webp',
   'assets/fonts/*-{Latin,LatinExt,Regular}.woff2',
+  'assets/whats-new/*.webp',
   'node_modules/expo-router/assets/{error,unmatched}.png',
   'node_modules/katex/dist/fonts/*.woff2',
   '../src/shared/agent-icons/*.png',
@@ -37,7 +38,8 @@ async function collectSeed() {
   for (const pattern of SEED_SOURCES) {
     const matches = globSync(pattern, { cwd: mobileRoot })
     if (matches.length === 0) {
-      throw new Error(`[build-mobile-web-seed] no file matches ${pattern}`)
+      // Never fail an install or release over this: phones fetch what the seed lacks, and Mobile Checks reports it.
+      console.warn(`[build-mobile-web-seed] no file matches ${pattern}`)
     }
     for (const match of matches) {
       const bytes = await readFile(path.join(mobileRoot, match))

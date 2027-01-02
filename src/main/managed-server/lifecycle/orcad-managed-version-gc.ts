@@ -1,4 +1,4 @@
-import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
+import type { NodeRuntimeTarget } from '#shared/node-runtime/node-runtime-pin'
 import type { ServeReadiness } from '../../server/serve-readiness'
 import { readOrcadActivationRecord } from '../activation/orcad-activation-record-store'
 import {
@@ -7,7 +7,7 @@ import {
   type OrcadSlotOptions
 } from '../activation/orcad-recovery-slot'
 import { probeActiveOrcadReadiness } from '../activation/orcad-active-readiness'
-import { gcOldOrcadVersions } from '../install/orcad-remote-gc'
+import { gcOldOrcadVersions } from '../install/cleanup/orcad-remote-gc'
 import { nodeRuntimeStorePins } from '../install/pinned-runtime-host-target'
 
 /** null proves no daemon; undefined means its version is unknown. */
@@ -40,6 +40,7 @@ export async function pruneManagedOrcadVersions(args: ManagedOrcadPruneArgs): Pr
       host: args.slot.host,
       remoteHome: args.slot.remoteHome,
       currentDirAbsPath: orcadSlotDir(args.slot, args.activeVersion),
+      userDataDir: args.slot.userDataDir,
       record: await readOrcadActivationRecord(args.slot),
       liveDaemonVersion,
       // Default and compat builds share one runtime store.

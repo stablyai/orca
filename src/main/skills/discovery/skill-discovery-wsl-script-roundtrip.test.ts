@@ -1,14 +1,10 @@
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, symlink, writeFile } from 'node:fs/promises'
+import { link, mkdir, mkdtemp, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { describe, expect, it } from 'vitest'
-import {
-  buildWslClaudePluginMetadataCommand,
-  parseWslClaudePluginMetadataOutput
-} from './claude-plugin-skill-sources-wsl'
 import type { SkillScanRoot } from './skill-discovery-sources'
 import { buildWslSkillDiscoveryCommand } from './skill-discovery-wsl'
 import {
@@ -26,6 +22,47 @@ function root(id: string, path: string): SkillScanRoot {
 }
 
 describe.skipIf(process.platform === 'win32')('WSL skill discovery script round-trip', () => {
+  it('skips leftover Codex plugin folders and keeps installed plugins with similar names', async () => {
+    const cache = join(
+      await mkdtemp(join(tmpdir(), 'orca-wsl-codex-')),
+      // A home whose own path looks like the cache and holds `find` pattern characters.
+      'plugins/cache/a [b]*/c',
+      '.codex',
+      'plugins',
+      'cache'
+    )
+    const skill = async (name: string, ...plugin: string[]) => {
+      const folder = join(cache, ...plugin, '1.0.0', 'skills', name)
+      await mkdir(folder, { recursive: true })
+      await writeFile(join(folder, 'SKILL.md'), `---\nname: ${name}\ndescription: Test.\n---\n`)
+    }
+    await skill('root-leftover', 'plugin-install-abc123', 'demo')
+    await skill('install-leftover', 'market', '.plugin-install-dEf456', 'demo')
+    await skill('lowercase-leftover', 'market', '.plugin-install-qwerty', 'demo')
+    await skill('backup-leftover', 'market', 'plugin-backup-aB3xY1', 'demo')
+    await skill('hidden-backup-leftover', 'market', '.plugin-backup-Zk20Q1', 'demo')
+    await skill('remote-leftover', 'market', '.remote-plugin-install-staging', 'entry')
+    await skill('plugin-install-helper', 'market', 'demo')
+    await skill('backup', 'market', 'plugin-backup-helper')
+    await skill('install', 'market', 'plugin-install-helper')
+    await skill('guide', 'market', 'plugin-install-guide')
+    await skill('capital', 'market', 'Plugin-backup-abc123')
+    await skill('kelvin', 'market', 'plugin-backup-abc12\u212A')
+    for (const path of [cache, `${cache}/`]) {
+      const roots: SkillScanRoot[] = [{ ...root('codex', path), sourceKind: 'plugin' }]
+      const { stdout } = await run(posixSh, ['-c', buildWslSkillDiscoveryCommand(roots)])
+      const { skills } = parseWslSkillDiscoveryOutput(stdout, roots, 42)
+      expect(skills.map((entry) => entry.name).sort()).toEqual([
+        'backup',
+        'capital',
+        'guide',
+        'install',
+        'kelvin',
+        'plugin-install-helper'
+      ])
+    }
+  })
+
   it('parses back exactly what the generated script emits', async () => {
     const base = await mkdtemp(join(tmpdir(), 'orca-wsl-roundtrip-'))
     const presentRoot = join(base, 'skills')
@@ -56,7 +93,10 @@ describe.skipIf(process.platform === 'win32')('WSL skill discovery script round-
     const reviewText = Buffer.from(
       '---\nname: code-review\ndescription: Review code changes.\n---\n'
     ).toString('base64')
-    expect(stdout.split(reviewText).length - 1).toBe(1)
+    // Without `stat -c` (macOS) every copy is sent.
+    if (process.platform === 'linux') {
+      expect(stdout.split(reviewText).length - 1).toBe(1)
+    }
 
     expect(result.skills.map((skill) => skill.name).sort()).toEqual(['code-review', 'planner'])
     expect(result.skills.map((skill) => skill.description).sort()).toEqual([
@@ -81,42 +121,68 @@ describe.skipIf(process.platform === 'win32')('WSL skill discovery script round-
     expect(result.scannedAt).toBe(42)
   })
 
-  it('keeps only requested skills, by folder or frontmatter name', async () => {
-    const base = await mkdtemp(join(tmpdir(), 'orca-wsl-roundtrip-names-'))
-    const write = async (folder: string, text: string): Promise<void> => {
-      await mkdir(join(base, folder), { recursive: true })
-      await writeFile(join(base, folder, 'SKILL.md'), text)
+  it.skipIf(process.platform !== 'linux')(
+    'merges synced copies only when every file in the folder is equal',
+    async () => {
+      const base = await mkdtemp(join(tmpdir(), 'orca-wsl-roundtrip-synced-'))
+      const synced = join(base, 'skills', 'synced')
+      for (const [account, name, script] of [
+        ['a', 'same', 'v1'],
+        ['b', 'same', 'v1'],
+        ['a', 'edited', 'v1'],
+        ['b', 'edited', 'v2'],
+        ['a', 'linked', 'v1'],
+        ['b', 'linked', 'v1']
+      ]) {
+        const folder = join(synced, account, name)
+        await mkdir(join(folder, 'my scripts'), { recursive: true })
+        await writeFile(join(folder, 'SKILL.md'), `---\nname: ${name}\n---\n`)
+        await writeFile(join(folder, 'my scripts', 'run.py'), script)
+      }
+      await symlink('run.py', join(synced, 'b', 'linked', 'my scripts', 'alias.py'))
+      const roots = [root('claude', join(base, 'skills'))]
+
+      const { stdout } = await run(posixSh, ['-c', buildWslSkillDiscoveryCommand(roots)])
+      const { skills } = parseWslSkillDiscoveryOutput(stdout, roots, 42)
+      expect(skills.map((skill) => [skill.name, skill.copies?.length ?? 1])).toEqual([
+        ['edited', 1],
+        ['edited', 1],
+        ['linked', 1],
+        ['linked', 1],
+        ['same', 2]
+      ])
     }
-    await write('planner', '---\nname: something-else\n---\n')
-    await write('plan', '---\nname: planner\n---\n')
-    await write('crlf', '\ufeff---\r\nname: "Planner "\r\n---\r\n')
-    await write('review', '---\nname: code-review\n---\n')
-    const roots = [root('base', base)]
+  )
 
-    const { stdout } = await run(
-      posixSh,
-      ['-c', buildWslSkillDiscoveryCommand(roots, ['planner'])],
-      { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
-    )
-    const folders = parseWslSkillDiscoveryOutput(stdout, roots, 42).skills.map((skill) =>
-      skill.directoryPath.slice(base.length + 1)
-    )
-    expect(folders.sort()).toEqual(['crlf', 'plan', 'planner'])
-  })
+  it.skipIf(process.platform !== 'linux')(
+    'sends text once per canonical path, without grep, and never drops a hard link',
+    async () => {
+      const base = await mkdtemp(join(tmpdir(), 'orca-wsl-roundtrip-links-'))
+      const tools = join(base, 'bin')
+      await mkdir(tools)
+      for (const tool of 'find realpath stat head base64 tr cat mktemp rm'.split(' ')) {
+        const { stdout } = await run(posixSh, ['-c', `command -v ${tool}`])
+        await symlink(stdout.trim(), join(tools, tool))
+      }
+      const library = join(base, 'skills')
+      const linked = join(base, 'linked')
+      const copies = join(base, 'copies')
+      const folder = join(library, 'quote\' "$HOME" `id` [*]\\  x')
+      await mkdir(folder, { recursive: true })
+      await mkdir(join(copies, 'hard-link'), { recursive: true })
+      const text = '---\nname: shared\n---\n'
+      await writeFile(join(folder, 'SKILL.md'), text)
+      await link(join(folder, 'SKILL.md'), join(copies, 'hard-link', 'SKILL.md'))
+      await symlink(library, linked)
+      const roots = [root('library', library), root('linked', linked), root('copies', copies)]
 
-  // GNU/busybox `stat -c` sizes the file; macOS stat has no -c.
-  it.skipIf(process.platform !== 'linux')('reads plugin metadata under POSIX sh', async () => {
-    const base = await mkdtemp(join(tmpdir(), 'orca-wsl-roundtrip-plugins-'))
-    const present = join(base, 'installed_plugins.json')
-    await writeFile(present, '{"plugins":{}}')
-    const paths = [present, join(base, 'settings.json')]
-
-    const { stdout } = await run(posixSh, ['-c', buildWslClaudePluginMetadataCommand(paths)], {
-      encoding: 'utf8'
-    })
-    expect(parseWslClaudePluginMetadataOutput(stdout, paths.length)).toEqual([
-      '{"plugins":{}}',
-      null
-    ])
-  })
+      const { stdout } = await run(posixSh, ['-c', buildWslSkillDiscoveryCommand(roots)], {
+        env: { ...process.env, PATH: tools }
+      })
+      const rows = readWslSkillDiscoveryObservation(stdout, roots, 42).rows
+      expect(rows.map((row) => row.skill.name)).toEqual(['shared', 'shared', 'shared'])
+      const sent = stdout.split(Buffer.from(text).toString('base64')).length - 1
+      expect(sent).toBe(2)
+    }
+  )
 })

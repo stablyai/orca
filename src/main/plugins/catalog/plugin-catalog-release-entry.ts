@@ -3,21 +3,21 @@ import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
 import { runProcess } from '@orca/process-host'
-import { errorMessage } from '../../../shared/errors/error-message'
-import { UNTRANSLATED_GIT_OUTPUT_ENV } from '../../../shared/git/commands/git-output-locale'
-import { parseGitRepositoryIdentity } from '../../../shared/plugins/catalog/plugin-marketplace'
+import { errorMessage } from '#shared/errors/error-message'
+import { UNTRANSLATED_GIT_OUTPUT_ENV } from '#shared/git/commands/git-output-locale'
+import { parseGitRepositoryIdentity } from '#shared/plugins/catalog/plugin-marketplace'
 import {
   pluginCatalogReleaseEntry,
   pluginCatalogReleaseError,
   pluginCatalogReleaseSchema
-} from '../../../shared/plugins/catalog/plugin-catalog-release'
-import { catalogImagesFromManifest } from '../../../shared/plugins/images/plugin-manifest-catalog-images'
-import { parsePluginFileText } from '../../../shared/plugins/installation/plugin-file-validation'
-import { isPluginRepositoryPath } from '../../../shared/plugins/installation/plugin-path-safety'
+} from '#shared/plugins/catalog/plugin-catalog-release'
+import { catalogImagesFromManifest } from '#shared/plugins/images/plugin-manifest-catalog-images'
+import { parsePluginFileText } from '#shared/plugins/installation/plugin-file-validation'
+import { isPluginRepositoryPath } from '#shared/plugins/installation/plugin-path-safety'
 import {
   PLUGIN_MANIFEST_FILENAME,
   parsePluginManifest
-} from '../../../shared/plugins/manifest/plugin-manifest'
+} from '#shared/plugins/manifest/plugin-manifest'
 import { validatePluginInstallTree } from '../artifacts/plugin-artifact-validation'
 import {
   materializePluginGitTree,
@@ -28,7 +28,7 @@ import {
   readPluginManifestFileText,
   readPluginManifestText
 } from '../artifacts/plugin-manifest-file'
-import { formatPluginSchemaIssues } from '../../../shared/plugins/manifest/plugin-schema-issues'
+import { formatPluginSchemaIssues } from '#shared/plugins/manifest/plugin-schema-issues'
 
 const GIT_QUERY_TIMEOUT_MS = 30_000
 const GIT_QUERY_MAX_BYTES = 1024 * 1024
@@ -109,7 +109,7 @@ async function committedReleaseEntry(
         git: runGitBytes
       })
     } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error)
+      const detail = errorMessage(error)
       return { note: `no catalog release entry: HEAD has no installable plugin here (${detail})` }
     }
     // Why: the tree is a deleted temp copy, so its paths only confuse the author.
@@ -123,7 +123,7 @@ async function committedReleaseEntry(
         await readPluginManifestFileText(tree)
       ))
     } catch (error) {
-      const detail = withoutTree(error instanceof Error ? error.message : String(error))
+      const detail = withoutTree(errorMessage(error))
       return {
         note: `no catalog release entry: HEAD has no valid ${PLUGIN_MANIFEST_FILENAME} (${detail})`
       }

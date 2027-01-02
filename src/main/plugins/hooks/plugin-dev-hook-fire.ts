@@ -1,12 +1,12 @@
-import { PluginCliError } from '../../../shared/plugins/approval/plugin-cli-approval'
+import type { PluginDevHookResult } from '#shared/plugins/events/plugin-dev-replies'
+import { PluginCliError } from '#shared/plugins/approval/plugin-cli-approval'
 import {
   isPluginHookName,
-  PLUGIN_HOOK_NAMES,
-  type PluginHookName
-} from '../../../shared/plugins/contributions/plugin-hook-contribution'
-import { PLUGIN_HOOK_SPECS } from '../../../shared/plugins/events/plugin-hook-payloads'
-import { PLUGIN_WORKER_READY_TIMEOUT_MS } from '../../../shared/plugins/workers/plugin-host-protocol'
-import { runPluginHookChain } from '../../../shared/plugins/workers/plugin-hook-chain'
+  PLUGIN_HOOK_NAMES
+} from '#shared/plugins/contributions/plugin-hook-contribution'
+import { PLUGIN_HOOK_SPECS } from '#shared/plugins/events/plugin-hook-payloads'
+import { PLUGIN_WORKER_READY_TIMEOUT_MS } from '#shared/plugins/workers/plugin-host-protocol'
+import { runPluginHookChain } from '#shared/plugins/workers/plugin-hook-chain'
 import { isInvalidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import { assertPluginSystemEnabled, resolveDevPlugin } from '../development/plugin-dev-event-emit'
 import type {
@@ -16,15 +16,9 @@ import type {
 import type { PluginEventDeliveryContext } from '../events/plugin-event-delivery'
 import type { PluginWorkerHandle } from '../workers/parent-process/plugin-host-process-types'
 
-export type PluginDevHookService = PluginDevFolderLookup & {
+type PluginDevHookService = PluginDevFolderLookup & {
   options: { isPluginSystemEnabled: () => boolean }
   eventDelivery: PluginEventDeliveryContext
-}
-
-export type PluginDevHookResult = {
-  pluginKey: string
-  event: PluginHookName
-  decision: { kind: 'continue'; event: unknown } | { kind: 'deny'; reason: string }
 }
 
 function refuse(message: string, nextSteps: string[]): PluginCliError {

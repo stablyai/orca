@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import { registerNativeChatComposerDestination } from '../../composer/focus/native-chat-composer-destination'
-import type { NativeChatComposerHandle } from '../../composer/native-chat-composer-types'
+import { registerNativeChatComposerDestination } from '@/store/native-chat/mounted-composers/native-chat-composer-destination'
+import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 import { NativeChatMediaViewer } from './NativeChatMediaViewer'
 import type { NativeChatMediaNote } from './native-chat-media-notes'
 

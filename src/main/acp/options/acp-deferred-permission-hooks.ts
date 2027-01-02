@@ -38,7 +38,7 @@ export function acpDeferredPermissionHooks(
         fence: session.fence,
         acquisitionGeneration: session.acquisitionGeneration,
         reportedOptions: session.options.observedCurrent(session.permissionModes),
-        catalogListing: { models: session.options.read().models }
+        catalogListing: session.options.modelListing.update()
       }),
     onFailed: (mode, error) =>
       deps.logger?.warn('applying deferred permission mode failed', {

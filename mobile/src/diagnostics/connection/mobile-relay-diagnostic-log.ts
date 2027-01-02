@@ -10,6 +10,14 @@ export function logRelayConnected(log: RelayRecoveryLog): void {
   })
 }
 
+export function logDirectAdopted(log: RelayRecoveryLog, path: 'lan' | 'tailscale'): void {
+  log('runtime channel migrated to direct', undefined, {
+    level: 'success',
+    code: 'direct-adopted',
+    path
+  })
+}
+
 // Close reasons are short server phrases. Only words that can't carry an identifier are kept:
 // lowercase letters, hyphens and colons, plus digits in words of at most 4 characters ("4503").
 const CLOSE_REASON_MAX_CHARS = 48

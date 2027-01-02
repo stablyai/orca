@@ -1,9 +1,9 @@
 // `orca bot asks` as text: one line per ask, newest first.
-import type { BotAskRow } from '../../shared/bots/bot-ask-row'
-import { BOT_CHAT_ID_PREFIX } from '../../shared/bots/bot-chat-row'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { BOT_CHAT_ID_PREFIX } from '#shared/bots/chats/bot-chat-row'
 import { ago, oneLine } from '../workspaces/worktree-ps-format'
 
-export type BotAsksResult = { bot: string; asks: BotAskRow[] }
+type BotAsksResult = RpcResultByMethod['bots.asks']
 
 export function formatBotAsks(result: BotAsksResult, now = Date.now()): string {
   if (result.asks.length === 0) {

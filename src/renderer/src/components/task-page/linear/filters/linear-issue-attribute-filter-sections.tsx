@@ -13,14 +13,14 @@ import {
   LINEAR_ISSUE_ATTRIBUTE_FILTER_MAX_LABEL_IDS,
   LINEAR_ISSUE_ATTRIBUTE_FILTER_MAX_STATE_IDS,
   type LinearIssueAttributeFilter
-} from '../../../../../../shared/linear/issue-attribute-filter'
+} from '#shared/linear/issue-attribute-filter'
 import { getLinearPriorityLabel } from '../../task-page-localized-options'
 import { LinearFacetCoverageNotice } from './linear-issue-attribute-filter-coverage-notice'
 import {
   expandLinearMetadataGroupKeys,
   isLinearMetadataGroupSelectionPartial,
   selectedLinearMetadataGroupKeys
-} from './linear-issue-attribute-filter-team-ids'
+} from '@/lib/work-items/linear/linear-issue-attribute-filter-team-ids'
 
 export type LinearIssueFilterSectionKey = 'status' | 'priority' | 'assignee' | 'labels'
 

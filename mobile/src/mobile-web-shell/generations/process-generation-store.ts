@@ -3,6 +3,7 @@ import { generationStoreDirectory } from '../../../modules/orca-mobile-web-shell
 import { createGenerationStore, type GenerationStore } from './generation-store'
 import { generationSeedUri } from './generation-seed-location'
 import { createExpoGenerationFileSystem } from './generation-store-file-system'
+import { APP_PAGE_SLOT_KEYS } from '../app-page/app-page-slot-keys'
 import { dropHomeSparePage } from '../page-document/home-spare-page'
 
 const GENERATION_STORE_DIRECTORY_NAME = 'mobile-web'
@@ -21,6 +22,7 @@ export function processGenerationStore(): GenerationStore {
       fileSystem: createExpoGenerationFileSystem(durableRoot ?? cacheRoot),
       beforeHostFilesDeleted: dropHomeSparePage,
       ...(seedUri === undefined ? {} : { seedUri }),
+      appKeys: APP_PAGE_SLOT_KEYS,
       ...(durableRoot === null ? {} : { legacyRootUri: cacheRoot })
     })
   }

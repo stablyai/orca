@@ -1,13 +1,17 @@
 /** Structured chats have no startup command to sequence after setup, so the start waits on Setup explicitly.
  * No applicable wait needs no receipt; a wait that loses sight of Setup records wait_unevaluated and fails the start. */
 
-import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
+import { setAwakeTimeout } from '../../../../../../../power/awake-deadline'
+import type { WorkspaceCreationsPart } from '../../../../../../workspaces/creation/workspace-creations-part'
 import type { WorkerEffect, WorkerSetupReceipt } from '../placement/worker-placement-topology'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type StructuredWorkerSetupGate = {
   satisfied: boolean
   /** `exited`, `timeout`, or `unobserved` when Orca lost sight of Setup (see `reason`). */
   status: string
+  /** Null when its terminal closed before Setup finished. */
+  exitCode?: number | null
   reason?: string
   /** A setup gate has no agent prompt to block on; declared so the wait union stays property-typed. */
   blockedReason?: undefined
@@ -24,7 +28,7 @@ export type StructuredWorkerSetupWatch = {
 
 /** Null when no wait applies: no wait-for-setup policy, Setup not running, or no setup terminal. */
 export function watchStructuredWorkerSetup(args: {
-  runtime: Pick<OrcaRuntimeService, 'waitForSetupTerminalCompletion'>
+  workspaceCreation: Pick<WorkspaceCreationsPart, 'waitForSetupTerminalCompletion'>
   setup: WorkerSetupReceipt
   effects: WorkerEffect[]
 }): StructuredWorkerSetupWatch | null {
@@ -36,28 +40,34 @@ export function watchStructuredWorkerSetup(args: {
     return null
   }
   const stop = new AbortController()
-  const verdict = args.runtime.waitForSetupTerminalCompletion(setupTerminal, stop.signal).then(
-    (completion): StructuredWorkerSetupGate => ({
-      satisfied: completion.exitCode === 0,
-      status: 'exited'
-    }),
-    (error: unknown): StructuredWorkerSetupGate => {
-      const reason = error instanceof Error ? error.message : String(error)
-      if (!stop.signal.aborted) {
-        // A taken wait that throws loses observation: recorded, and never read as Setup having finished.
-        args.effects.push({ kind: 'setup', action: 'wait_unevaluated', state: reason })
+  const verdict = args.workspaceCreation
+    .waitForSetupTerminalCompletion(setupTerminal, stop.signal)
+    .then(
+      (completion): StructuredWorkerSetupGate => ({
+        satisfied: completion.exitCode === 0,
+        status: 'exited',
+        exitCode: completion.exitCode
+      }),
+      (error: unknown): StructuredWorkerSetupGate => {
+        const reason = errorMessage(error)
+        if (!stop.signal.aborted) {
+          // A taken wait that throws loses observation: recorded, and never read as Setup having finished.
+          args.effects.push({ kind: 'setup', action: 'wait_unevaluated', state: reason })
+        }
+        return { satisfied: false, status: 'unobserved', reason }
       }
-      return { satisfied: false, status: 'unobserved', reason }
-    }
-  )
+    )
   return {
     within: (timeoutMs, signal) => {
-      let timer: ReturnType<typeof setTimeout> | undefined
+      let cancelTimeout: (() => void) | undefined
       let onAbort: (() => void) | undefined
       return Promise.race([
         verdict,
         new Promise<StructuredWorkerSetupGate>((resolve, reject) => {
-          timer = setTimeout(() => resolve({ satisfied: false, status: 'timeout' }), timeoutMs)
+          cancelTimeout = setAwakeTimeout(
+            () => resolve({ satisfied: false, status: 'timeout' }),
+            timeoutMs
+          )
           onAbort = () => reject(signal?.reason)
           if (signal?.aborted) {
             onAbort()
@@ -65,7 +75,7 @@ export function watchStructuredWorkerSetup(args: {
           signal?.addEventListener('abort', onAbort, { once: true })
         })
       ]).finally(() => {
-        clearTimeout(timer)
+        cancelTimeout?.()
         if (onAbort) {
           signal?.removeEventListener('abort', onAbort)
         }

@@ -1,6 +1,7 @@
 // One transport-neutral layout.subscribe client for local/paired main. Caller owns read-only cache; this client stores no layout.
 
-import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { isRefusedByHost } from '#shared/older-versions/hosts-before'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import {
   isKnownWorkspaceLayoutFrameType,
   readWorkspaceLayoutFramePosition,
@@ -8,18 +9,15 @@ import {
   readWorkspaceLayoutStreamFrame,
   type WorkspaceLayoutChangeFrame,
   type WorkspaceLayoutStreamFrame
-} from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { subscribeRuntimeRpc } from '../../rpc/subscriptions/runtime-rpc-subscribe'
 
 /** `lost`: the stream ended without a refusal and the client stopped. `refused`: the host answered
  *  that it will never serve this stream, so the client stopped. */
-export type RuntimeLayoutStreamStatus =
-  | { state: 'connecting' | 'live' | 'lost' | 'closed' }
-  | { state: 'refused'; code: string }
-
-// An older host without the method, or a caller scope denied it: a retry gets the same answer.
-const REFUSAL_CODES = ['method_not_found', 'forbidden'] as const
+export type RuntimeLayoutStreamStatus = {
+  state: 'connecting' | 'live' | 'lost' | 'closed' | 'refused'
+}
 
 /** First wait before a lost stream reopens; it doubles to the cap until a snapshot comes. */
 const REOPEN_DELAY_MS = 1_000
@@ -42,7 +40,7 @@ export function subscribeRuntimeLayout(
   /** Each frame's stream position, a skipped frame's too: a reply may name any frame. A frame
    *  that sends the stream back for a snapshot reports none; the snapshot's position covers it. */
   onPosition?: (seq: number, isSnapshot?: boolean) => void
-): { close: () => void; resync?: (reason?: unknown) => void } {
+): { close: () => void; resync?: (reason?: unknown) => void; redraw?: () => void } {
   // Bumped whenever a stream is given up, so its late callbacks change nothing.
   let generation = 0
   let handle: { unsubscribe: () => void } | null = null
@@ -56,6 +54,8 @@ export function subscribeRuntimeLayout(
   let resyncs = 0
   /** The budget ran out: until a records frame applies cleanly, snapshots keep the backoff. */
   let storm = false
+  /** A redraw asked for before the snapshot: the one on its way may be from before the ask. */
+  let redrawsNext = false
 
   const setStatus = (status: RuntimeLayoutStreamStatus): void => {
     state = status.state
@@ -80,10 +80,11 @@ export function subscribeRuntimeLayout(
     if (error !== undefined) {
       console.warn('[workspace-layout] layout stream lost:', error)
     }
-    const refusal = REFUSAL_CODES.find((code) => hasRuntimeRpcErrorCode(error, code))
-    stop(refusal ? { state: 'refused', code: refusal } : { state: 'lost' })
+    // The host lacks the method or denied the caller: a retry gets the same answer.
+    const refused = isRefusedByHost(error) || hasRuntimeRpcErrorCode(error, 'forbidden')
+    stop({ state: refused ? 'refused' : 'lost' })
     // Main still accepts layout.apply during stream loss; resubscribe or local changes stay invisible until relaunch (paired changes until reconnect).
-    if (!refusal) {
+    if (!refused) {
       reopenTimer = setTimeout(() => {
         reopenTimer = null
         void open()
@@ -109,7 +110,17 @@ export function subscribeRuntimeLayout(
     void open(true)
   }
 
-  const receive = (streamGeneration: number, value: unknown): void => {
+  /** A fresh snapshot of what main holds; the stream is sound, so its server is not asked and no budget is spent. */
+  const redraw = (): void => {
+    if (state === 'connecting') {
+      redrawsNext = true
+    } else if (state === 'live') {
+      release()
+      void open()
+    }
+  }
+
+  const receive = (streamGeneration: number, value: unknown, runtimeId?: string): void => {
     if (streamGeneration !== generation) {
       return
     }
@@ -119,6 +130,9 @@ export function subscribeRuntimeLayout(
     try {
       const frame = readWorkspaceLayoutStreamFrame(value)
       isSnapshot = frame?.type === 'snapshot'
+      if (frame?.type === 'snapshot' && target.kind === 'environment' && runtimeId) {
+        frame.sourceRuntimeId ??= runtimeId
+      }
       // A newer host's frame type is skipped; a malformed frame of a known type lost a change.
       if (frame || isKnownWorkspaceLayoutFrameType(value)) {
         deliver(streamGeneration, frame)
@@ -179,15 +193,28 @@ export function subscribeRuntimeLayout(
       return
     }
     onFrame(frame)
+    if (redrawsNext) {
+      redraw()
+    }
   }
 
   const open = async (refresh = false): Promise<void> => {
     const streamGeneration = ++generation
+    redrawsNext = false
     setStatus({ state: 'connecting' })
     const subscribeParams = refresh && params.environmentId ? { ...params, refresh: true } : params
     try {
       const opened = await subscribeRuntimeRpc(target, 'layout.subscribe', subscribeParams, {
-        onEvent: (result) => receive(streamGeneration, result),
+        onEvent: (result, runtimeId) => receive(streamGeneration, result, runtimeId),
+        onLost: () => {
+          if (streamGeneration !== generation) {
+            return
+          }
+          setStatus({ state: 'lost' })
+          if (streamGeneration === generation) {
+            setStatus({ state: 'connecting' })
+          }
+        },
         onError: (error) => lose(streamGeneration, error),
         onClose: () => lose(streamGeneration)
       })
@@ -216,6 +243,7 @@ export function subscribeRuntimeLayout(
       if (state === 'connecting' || state === 'live') {
         resync(generation, reason)
       }
-    }
+    },
+    redraw
   }
 }

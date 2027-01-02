@@ -6,7 +6,7 @@ import type { EditorSaveTrigger } from '../queue/editor-save-disk-precondition'
 import { hasEditorBytesDraft } from '../bytes/editor-bytes-documents'
 import { editorBufferIdOfView } from '@/store/slices/editor/buffers/editor-buffer-views'
 import { adoptEditorSaveText } from './editor-save-text-transform'
-import type { PluginHostListEntry } from '../../../../../../shared/plugins/plugin-list-entry'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
 
 const SAVE_HOOK = 'editor.save.before'
 // Why errored too: an approved guard whose worker crashed may deny on error; main decides.
@@ -35,7 +35,7 @@ export class EditorSaveDeniedByPluginError extends Error {
 }
 
 /** Synchronous, so a save with no plugin listing the hook takes no extra await. */
-export function editorSaveHookWanted(): boolean {
+function editorSaveHookWanted(): boolean {
   return (
     typeof window.api?.plugins?.editorSaveHook === 'function' &&
     usePluginPanelsStore
@@ -51,7 +51,7 @@ export function editorSaveHookWanted(): boolean {
  * Throws EditorSaveDeniedByPluginError on a deny. When the buffer still holds the text the hook
  * saw, it takes the hook's text too, so the save leaves it clean; edits made meanwhile stay dirty.
  */
-export async function applyEditorSavePluginHook(
+async function applyEditorSavePluginHook(
   store: AppStoreApi,
   file: OpenFile,
   text: string
@@ -83,7 +83,8 @@ export function editorSavePluginHook(
   trigger: EditorSaveTrigger,
   text: string
 ): Promise<string> | null {
-  return (trigger === 'user' || trigger === 'overwrite' || trigger === 'convert') &&
+  return trigger !== 'autosave' &&
+    trigger !== 'restart' &&
     // Bytes documents (images, binaries edited by plugin editors) are not text to transform.
     !hasEditorBytesDraft(file.id) &&
     editorSaveHookWanted()

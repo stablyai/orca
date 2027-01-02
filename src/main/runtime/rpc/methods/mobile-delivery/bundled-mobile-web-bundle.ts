@@ -1,14 +1,11 @@
 import { reportAgentShareFailure } from '../../../../telemetry/agent-share-failure'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import {
-  getAppEnvironment,
-  hasAppEnvironment
-} from '../../../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment, hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   InstalledMobileWebBundleManifestSchema,
   type MobileWebBundleManifest
-} from '../../../../../shared/mobile-web-bundle/manifest-contract'
+} from '#shared/mobile-web-bundle/manifest-contract'
 
 const MANIFEST_FILENAME = 'manifest.json'
 
@@ -117,8 +114,17 @@ export function warmBundledMobileWebBundle(): void {
   }
 }
 
+/** A bundle this install once held is missing only while an update replaces it, so status never waits out the reprobe delay. */
+function lostKnownBundle(): boolean {
+  return (
+    !hasValidBundledMobileWebBundle() &&
+    hasAppEnvironment() &&
+    probedRoot?.appPath === getAppEnvironment().getAppPath()
+  )
+}
+
 export async function ensureBundledMobileWebBundleCheckedAsync(): Promise<void> {
-  if (needsBundleCheck()) {
+  if (lostKnownBundle() || needsBundleCheck()) {
     await loadBundledMobileWebBundle()
   }
 }

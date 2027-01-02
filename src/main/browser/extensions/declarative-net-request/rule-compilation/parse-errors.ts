@@ -1,7 +1,7 @@
 // ParseResult codes and their user-facing text, from
 // extensions/browser/api/declarative_net_request/{constants.cc,utils.cc GetParseError}.
 
-export type DnrParseError =
+type DnrParseError =
   | 'requestMethodDuplicated'
   | 'resourceTypeDuplicated'
   | 'invalidRuleId'

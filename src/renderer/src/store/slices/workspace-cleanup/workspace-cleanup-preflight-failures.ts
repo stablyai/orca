@@ -1,12 +1,13 @@
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 import {
+  type WorkspaceCleanupBlocker,
   type WorkspaceCleanupCandidate,
   type WorkspaceCleanupScanError,
   type WorkspaceCleanupUnverifiedRemovalConsent,
   shouldForceWorkspaceCleanupRemoval
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup'
-import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
+} from '#shared/workspace-cleanup/workspace-cleanup'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { translate } from '@/i18n/i18n'
 import type { WorkspaceCleanupFailure } from './workspace-cleanup-removal'
 
@@ -36,13 +37,31 @@ export function hasWorkspaceCleanupRiskEscalated(
   approvedCandidate: WorkspaceCleanupCandidate
 ): boolean {
   return (
+    isOtherCheckout(candidate, approvedCandidate) ||
     (shouldForceWorkspaceCleanupRemoval(candidate) &&
       !shouldForceWorkspaceCleanupRemoval(approvedCandidate)) ||
     (approvedCandidate.git.missingCheckout === true && candidate.git.missingCheckout !== true) ||
-    WORKSPACE_CLEANUP_CONCRETE_RISK_BLOCKERS.some(
-      (blocker) =>
-        candidate.blockers.includes(blocker) && !approvedCandidate.blockers.includes(blocker)
+    hasNewConcreteRisk(candidate.blockers, approvedCandidate.blockers) ||
+    Object.entries(candidate.git.blockersByRepo ?? {}).some(([repo, blockers]) =>
+      hasNewConcreteRisk(blockers, approvedCandidate.git.blockersByRepo?.[repo])
     )
+  )
+}
+
+/** Reuses the refusal that says to refresh, which also brings the new id. */
+function isOtherCheckout(
+  { checkoutId }: WorkspaceCleanupCandidate,
+  approved: WorkspaceCleanupCandidate
+): boolean {
+  return !!checkoutId && !!approved.checkoutId && checkoutId !== approved.checkoutId
+}
+
+function hasNewConcreteRisk(
+  blockers: readonly WorkspaceCleanupBlocker[],
+  approved: readonly WorkspaceCleanupBlocker[] = []
+): boolean {
+  return WORKSPACE_CLEANUP_CONCRETE_RISK_BLOCKERS.some(
+    (blocker) => blockers.includes(blocker) && !approved.includes(blocker)
   )
 }
 

@@ -1,6 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
-import { useCallback, useRef, type RefObject, type SetStateAction } from 'react'
-import type { TaskProvider } from '../../../../src/shared/work-items/task-providers'
+import { useCallback, type RefObject, type SetStateAction } from 'react'
+import type { TaskProvider } from '#shared/work-items/task-providers'
 import { hostScopeKey } from '../../query/host-query-key'
 import { hostQueryPersistenceOf } from '../../query/host-query-persistence'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -15,28 +15,18 @@ import {
   taskItemStateBucket,
   type HostedTaskStateBucket
 } from './task-stream-state-match'
-import {
-  bumpStreamEpoch,
-  createStreamEpochTracker,
-  createTaskCacheMatchers,
-  readStreamEpoch
-} from './hosted-stream-cache-diff'
-
-import {
-  clearStreamSnapshotSource,
-  readStreamSnapshotSource,
-  recordStreamSnapshotSource
-} from './stream-snapshot-sources'
-
-export { clearStreamSnapshotSource, readStreamSnapshotSource, recordStreamSnapshotSource }
+import { readGitHubListsFresh } from './github-work-item-client-slots'
+import { createTaskCacheMatchers } from './hosted-stream-cache-diff'
+import { useStreamEpochTracker } from './stream-epoch-tracker'
+import { clearStreamSnapshotSource } from './stream-snapshot-sources'
 
 export type InvalidateTaskStreamsOptions = {
   provider?: TaskProvider
   gitlabView?: GitLabView
   /** When set, scope stream invalidation/reset to only these exact query hashes. */
   queryHashes?: ReadonlySet<string>
-  /** When set with resetData, scope GitHub tasks.list eviction/reset to only these saved `params.repos` keys. */
-  listRepoKeys?: ReadonlySet<string>
+  /** When set with resetData, scope GitHub tasks.list eviction/reset to only these exact query hashes. */
+  listQueryHashes?: ReadonlySet<string>
   removed?: TaskItem
   /** State bucket enforced by the active paged list (`null` for unfiltered/non-GitHub views). */
   activeListState?: HostedTaskStateBucket | null
@@ -51,29 +41,40 @@ export type ActiveTaskStreamEntry = {
   queryHash: string
 }
 
-export function useTaskStreamCacheSync(
-  queryClient: QueryClient,
-  hostId: string,
-  clientRef: RefObject<RpcClient | null>,
-  inFlight: WeakMap<RpcClient, Map<string, Promise<string>>>,
-  setItems: (update: SetStateAction<TaskItem[]>) => void,
-  activeListStateRef?: RefObject<HostedTaskStateBucket | null>,
-  activeStreamsRef?: RefObject<readonly ActiveTaskStreamEntry[]>,
+type TaskStreamCacheSyncOptions = {
+  queryClient: QueryClient
+  hostId: string
+  clientRef: RefObject<RpcClient | null>
+  inFlight: WeakMap<RpcClient, Map<string, Promise<string>>>
+  setItems: (update: SetStateAction<TaskItem[]>) => void
+  activeListStateRef?: RefObject<HostedTaskStateBucket | null>
+  activeStreamsRef?: RefObject<readonly ActiveTaskStreamEntry[]>
   onCanceledActiveStreams?: () => void
-) {
-  const epochRef = useRef(createStreamEpochTracker())
-  const getStreamInvalidationEpoch = useCallback(
-    (provider: TaskProvider, gitlabView?: GitLabView, queryHash?: string): number =>
-      readStreamEpoch(epochRef.current, provider, gitlabView, queryHash),
-    []
-  )
+}
+
+export function useTaskStreamCacheSync({
+  queryClient,
+  hostId,
+  clientRef,
+  inFlight,
+  setItems,
+  activeListStateRef,
+  activeStreamsRef,
+  onCanceledActiveStreams
+}: TaskStreamCacheSyncOptions) {
+  const { getStreamInvalidationEpoch, bumpInvalidationEpoch, retainStreamEpochRead } =
+    useStreamEpochTracker(queryClient)
 
   const invalidateTaskStreams = useCallback(
     (options: InvalidateTaskStreamsOptions = {}) => {
       const targetProvider =
         options.provider ?? (options.removed ? taskItemProvider(options.removed) : undefined)
+      // The host would answer the re-read as before the change.
+      if (targetProvider === 'github' && clientRef.current) {
+        readGitHubListsFresh(clientRef.current)
+      }
       if (options.activeConnection !== false) {
-        bumpStreamEpoch(epochRef.current, {
+        bumpInvalidationEpoch({
           provider: targetProvider,
           gitlabView: options.gitlabView,
           queryHashes: options.queryHashes
@@ -102,6 +103,7 @@ export function useTaskStreamCacheSync(
     [
       activeListStateRef,
       activeStreamsRef,
+      bumpInvalidationEpoch,
       clientRef,
       hostId,
       inFlight,
@@ -114,19 +116,24 @@ export function useTaskStreamCacheSync(
     (update: SetStateAction<TaskItem[]>) => {
       setItems(update)
       if (typeof update === 'function') {
-        patchCachedTaskStreams(queryClient, hostId, update)
+        patchCachedTaskLists(queryClient, hostId, update)
       }
     },
     [hostId, queryClient, setItems]
   )
-  return { getStreamInvalidationEpoch, invalidateTaskStreams, patchTaskItems }
+  return {
+    getStreamInvalidationEpoch,
+    invalidateTaskStreams,
+    patchTaskItems,
+    retainStreamEpochRead
+  }
 }
 
 /**
  * Drops a closed/merged item from cached task lists and marks matching streams stale so switching
  * back within the freshness window re-reads from the host without flashing the removed row.
  */
-export function invalidateCachedTaskStreams(
+function invalidateCachedTaskStreams(
   queryClient: QueryClient,
   hostId: string,
   reads: Map<string, Promise<string>> | undefined,
@@ -143,7 +150,7 @@ export function invalidateCachedTaskStreams(
     provider: targetProvider,
     gitlabView: options.gitlabView,
     queryHashes: options.queryHashes,
-    listRepoKeys: options.listRepoKeys
+    listQueryHashes: options.listQueryHashes
   })
   if (activeConnection) {
     const persistence = resetData ? hostQueryPersistenceOf(queryClient, hostId) : undefined
@@ -182,7 +189,7 @@ export function invalidateCachedTaskStreams(
       // Avoid cancelling an active tasks.list read that isCurrent() still owns; only evict/reset settled entries.
       const settledLists = queryClient.getQueryCache().findAll({
         queryKey: listPrefix,
-        predicate: (e) => matchesList(e.queryKey) && e.state.fetchStatus !== 'fetching'
+        predicate: (e) => matchesList(e) && e.state.fetchStatus !== 'fetching'
       })
       for (const query of settledLists) {
         clearStreamSnapshotSource(queryClient, query.queryHash)
@@ -193,7 +200,7 @@ export function invalidateCachedTaskStreams(
       if (settledLists.length > 0) {
         void queryClient.resetQueries({
           queryKey: listPrefix,
-          predicate: (e) => matchesList(e.queryKey) && e.state.fetchStatus !== 'fetching'
+          predicate: (e) => matchesList(e) && e.state.fetchStatus !== 'fetching'
         })
       }
     }
@@ -234,7 +241,7 @@ export function invalidateCachedTaskStreams(
   })
   void queryClient.invalidateQueries({
     queryKey: listPrefix,
-    predicate: (entry) => matchesList(entry.queryKey) && isLiveTarget(entry),
+    predicate: (entry) => matchesList(entry) && isLiveTarget(entry),
     refetchType: 'none'
   })
   return { canceledStreamHashes }
@@ -263,14 +270,16 @@ function dropRemovedFromCacheFamily(
   }
 }
 
-/** Applies an in-place item patch to cached streams without resetting freshness or invalidation. */
-export function patchCachedTaskStreams(
+/** Applies an in-place item patch to cached lists without resetting freshness or invalidation. */
+function patchCachedTaskLists(
   queryClient: QueryClient,
   hostId: string,
   update: (items: TaskItem[]) => TaskItem[]
 ): void {
-  const streamPrefix = [...hostScopeKey(hostId), taskStreamStorage.family]
-  for (const query of queryClient.getQueryCache().findAll({ queryKey: streamPrefix })) {
+  const cached = [taskStreamStorage.family, taskListStorage.family].flatMap((family) =>
+    queryClient.getQueryCache().findAll({ queryKey: [...hostScopeKey(hostId), family] })
+  )
+  for (const query of cached) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only readTaskList and the schema-checked store write these keys.
     const snapshot = query.state.data as TaskListSnapshot | undefined
     if (!snapshot) {

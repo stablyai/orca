@@ -1,7 +1,6 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { AgentJournalSubmission } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionQueuedMessage } from '../../../../../../src/shared/agent-session/requests/agent-session-queued-message-wire'
 import { registerSavedMobileNativeChatInFlightSends } from './mobile-native-chat-in-flight-sends'
 import { UNCONFIRMED_SEND_DEADLINE_MS } from './unconfirmed-send-deadlines'
@@ -132,123 +131,45 @@ it('settles a lost reply at once when the host already holds the send', () => {
   expect(show(snapshot).unconfirmed).toBe(false)
 })
 
-it.each([51, 510])('answers for its chat without visiting %i unresolved sends', (count) => {
-  vi.useFakeTimers()
-  show(base)
-  act(() => {
-    for (let index = 0; index < count; index += 1) {
-      sends!.holdUnconfirmed(`lost-${index}`, () => {})
-    }
-  })
-  // Every Map iteration, by the map it walked.
-  const spies = [
-    vi.spyOn(Map.prototype, 'keys'),
-    vi.spyOn(Map.prototype, 'values'),
-    vi.spyOn(Map.prototype, 'entries'),
-    vi.spyOn(Map.prototype, 'forEach'),
-    vi.spyOn(Map.prototype, Symbol.iterator)
+it('draws a send queued behind a running turn exactly once until the host shows its card', () => {
+  const drawn = () => [
+    sends!.optimistic.map((entry) => entry.clientMessageId),
+    sends!.queueing.map((entry) => entry.clientMessageId)
   ]
-  for (let render = 0; render < 100; render += 1) {
-    const shown = show(base)
-    expect([shown.unconfirmed, shown.hasUnconfirmed(base.sessionKey)]).toEqual([true, true])
-  }
-  // Only maps holding the unresolved sends count: React's own bookkeeping maps are tiny.
-  const visits = spies
-    .flatMap((spy) => spy.mock.contexts)
-    .reduce<number>(
-      (total, map) => total + (map instanceof Map && map.size >= count ? map.size : 0),
-      0
-    )
-  for (const spy of spies) {
-    spy.mockRestore()
-  }
-  expect(visits).toBe(0)
-  // Another chat has none; a late echo for one send leaves the rest; the hand-back ends them all.
-  expect(show({ ...base, sessionKey: 'chat-b', sessionId: 'chat-b' }).unconfirmed).toBe(false)
-  expect(show({ ...base, queuedMessages: echo('lost-0') }).unconfirmed).toBe(true)
+  const working = { ...base, queuedMessages: [], sendsWait: true }
+  const queueing = (id: string) => ({ ...send(id), delivery: 'queue-if-active' as const })
+  show(working)
   act(() => {
-    vi.advanceTimersByTime(UNCONFIRMED_SEND_DEADLINE_MS)
+    sends!.accept(queueing('queued'))
+    sends!.accept(send('steer'))
   })
-  expect(show(base).unconfirmed).toBe(false)
-})
+  expect(drawn()).toEqual([['steer'], ['queued']])
+  const answered = sends!.acknowledgeQueued
+  show({ ...working, sessionKey: 'other', queuedMessages: echo('elsewhere') })
+  act(() => answered('queued'))
+  show(working)
+  expect(drawn()).toEqual([['steer'], ['queued']])
+  show({ ...working, queuedMessages: echo('queued') })
+  expect(drawn()).toEqual([['steer'], []])
 
-it.each([51, 510])(
-  'changes held sends without rescanning %i unchanged queued rows and submissions',
-  (count) => {
-    let reads = 0
-    const counted = <T extends object>(rows: T[]): T[] =>
-      new Proxy(rows, {
-        get(target, key, receiver) {
-          if (typeof key === 'string' && /^\d+$/.test(key)) {
-            reads += 1
-          }
-          return Reflect.get(target, key, receiver)
-        }
-      })
-    const snapshot: Args = {
-      ...base,
-      queuedMessages: counted(Array.from({ length: count }, (_, index) => echo(`q${index}`)[0]!)),
-      submissions: counted(
-        Array.from({ length: count }, (_, index): AgentJournalSubmission => ({
-          clientMessageId: `s${index}`,
-          fence: 1,
-          payloadFingerprint: '',
-          dispatchState: 'accepted',
-          providerItemId: null,
-          reason: null,
-          submittedAt: 0,
-          resolvedAt: 0
-        }))
-      )
-    }
-    show(snapshot)
-    // An optimistic send the host already holds is matched once, when it is accepted.
-    act(() => sends!.accept(send('q0')))
-    expect(reads).toBeGreaterThan(0)
-    reads = 0
-    saveDraft.mockClear()
-    act(() => sends!.holdUnconfirmed('unmatched', () => {}))
-    expect(sends!.unconfirmed).toBe(true)
-    // Its lost reply holds nothing and wakes no second pass over the host rows.
-    act(() => sends!.holdUnconfirmed('q0', () => {}))
-    expect(show(snapshot).unconfirmed).toBe(true)
-    expect([reads, saveDraft.mock.calls.length]).toEqual([0, 0])
-  }
-)
+  // A queue that moved on without the card, as after a delete elsewhere, leaves no stray copy.
+  act(() => {
+    sends!.accept(queueing('deleted'))
+    sends!.acknowledgeQueued('deleted')
+  })
+  expect(drawn()).toEqual([['steer'], ['deleted']])
+  show({ ...working, queuedMessages: [] })
+  expect(drawn()).toEqual([['steer'], []])
 
-it('keeps an already recorded send unheld when both lost-reply handlers ask', () => {
-  vi.useFakeTimers()
-  const confirmRecorded = vi.fn(() => null)
-  const snapshot = { ...base, confirmRecorded, queuedMessages: echo('early') }
-  show(snapshot)
-  act(() => sends!.accept(send('early')))
-  // The send hook and the chat's send bridge each handle the same unknown reply.
   act(() => {
-    sends!.holdUnconfirmed('early', () => {})
-    sends!.holdUnconfirmed('early', () => {})
+    sends!.accept(queueing('lost'))
+    sends!.holdUnconfirmed('lost', () => {})
   })
-  expect([show(snapshot).unconfirmed, vi.getTimerCount()]).toEqual([false, 0])
-  act(() => {
-    vi.advanceTimersByTime(UNCONFIRMED_SEND_DEADLINE_MS)
-  })
-  expect(confirmRecorded).not.toHaveBeenCalled()
-})
+  expect(drawn()).toEqual([['steer', 'lost'], []])
 
-it.each([51, 510])('retains nothing after %i late echoes of held sends', (cycles) => {
-  vi.useFakeTimers()
-  show(base)
-  const ids = Array.from({ length: cycles }, (_, cycle) => `late-${cycle}`)
-  for (const id of ids) {
-    act(() => sends!.accept(send(id)))
-    act(() => sends!.holdUnconfirmed(id, () => {}))
-    expect(show({ ...base, queuedMessages: echo(id) }).unconfirmed).toBe(false)
-  }
-  expect(vi.getTimerCount()).toBe(0)
-  // A remembered id would skip its hold: every one still takes a real deadline.
-  act(() => {
-    for (const id of ids) {
-      sends!.holdUnconfirmed(id, () => {})
-    }
-  })
-  expect(vi.getTimerCount()).toBe(cycles)
+  // An idle chat's send starts the turn itself, so it stays where it was drawn.
+  show({ ...working, sendsWait: false })
+  act(() => sends!.accept(queueing('first')))
+  show(working)
+  expect(drawn()).toEqual([['steer', 'lost', 'first'], []])
 })

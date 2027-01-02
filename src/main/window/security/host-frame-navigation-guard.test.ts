@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NATIVE_CHAT_VISUAL_FRAME_NAME_PREFIX } from '../../../shared/native-chat/visuals/native-chat-visual-shell'
+import { NATIVE_CHAT_VISUAL_FRAME_NAME_PREFIX } from '#shared/native-chat/visuals/native-chat-visual-shell'
 import { HostFrameNavigationRegistry } from './host-frame-navigation-guard'
 
 type FakeFrame = {

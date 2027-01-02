@@ -265,6 +265,10 @@ export class GoogleConnect {
     return toWire(this.flows.submitCode(owner, flowId, callbackUrl))
   }
 
+  isSigningIn(flowId: string): boolean {
+    return this.flows.activeFlow()?.flowId === flowId
+  }
+
   async cancelSignIn(owner: string, flowId: string): Promise<GoogleSignInStatus> {
     return toWire(await this.flows.cancel(owner, flowId))
   }
@@ -320,9 +324,4 @@ function toWire(status: {
 const keyOf = (client: { clientId: string; savedAt: number }): string =>
   `${client.clientId}:${client.savedAt}`
 
-export {
-  getGoogleConnect,
-  googleRuntimeCapabilities,
-  installGoogleConnect,
-  resolveGoogleConnect
-} from './google-connect-slot'
+export { installGoogleConnect } from './google-connect-slot'

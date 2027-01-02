@@ -1,6 +1,7 @@
 import { wslGatedStat } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { DIRECTORY_MTIME_GRANULARITY_MS } from '../../discovery/session-discovery-stat-cache'
 import { throwIfAiVaultScanCancelled } from '../../scan-lifecycle/ai-vault-scan-cancellation'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 const MAX_CACHED_SUMMARY_DBS = 512
 const MAX_CACHED_IDS_PER_DB = 2_048
@@ -10,7 +11,7 @@ export type SummaryDbProbe = {
   newestMtimeMs: number
 }
 
-export type CachedSummaryDbEntry = {
+type CachedSummaryDbEntry = {
   signature: string
   observedAt: number
   newestMtimeMs: number
@@ -51,7 +52,7 @@ export function getReusableCachedSummaryDb(
   return entry
 }
 
-export function storeCachedSummaryDb(
+function storeCachedSummaryDb(
   key: string,
   probe: SummaryDbProbe,
   ids: readonly string[],
@@ -81,7 +82,7 @@ export function storeCachedSummaryDb(
   }
 }
 
-export function recordCachedSummaryValues(
+function recordCachedSummaryValues(
   values: Map<string, string | null>,
   ids: readonly string[],
   resolved: ReadonlyMap<string, string>
@@ -146,11 +147,6 @@ export function pickCachedSummaryValues(
   return result
 }
 
-function isMissingFileError(error: unknown): boolean {
-  const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : null
-  return code === 'ENOENT' || code === 'ENOTDIR'
-}
-
 function rethrowIfAborted(error: unknown, signal?: AbortSignal): void {
   throwIfAiVaultScanCancelled(signal)
   if (error instanceof Error && error.name === 'AbortError') {
@@ -171,7 +167,7 @@ export async function probeAntigravitySummaryDb(args: {
     stats = await wslGatedStat(dbPath, 'scan', signal)
   } catch (error) {
     rethrowIfAborted(error, signal)
-    if (!isMissingFileError(error)) {
+    if (!isDefinitiveAbsence(error)) {
       args.onTransientStatFailure()
     }
     return null
@@ -191,7 +187,7 @@ export async function probeAntigravitySummaryDb(args: {
     }
   } catch (error) {
     rethrowIfAborted(error, signal)
-    if (!isMissingFileError(error)) {
+    if (!isDefinitiveAbsence(error)) {
       walVerified = false
     }
   }

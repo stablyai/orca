@@ -1,7 +1,5 @@
 import type { LinearIssueRead } from './linear-issue-read-lifecycle'
 import type { LinearReadScope } from './linear-slice-scope'
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
 import type { LinearIssue } from '../../../../../shared/linear/issue-types'
 import type {
   LinearCustomViewModel,
@@ -24,11 +22,12 @@ export type LinearIssueListReadArgs = {
   kind: 'list'
   filter?: 'assigned' | 'created' | 'all' | 'completed'
   limit?: number
+  teamIds?: string[]
   attributeFilter?: LinearIssueAttributeFilter | null
 }
 
 export type LinearIssueReadArgs =
-  | { kind: 'search'; query: string; limit?: number }
+  | { kind: 'search'; query: string; limit?: number; teamIds?: string[] }
   | LinearIssueListReadArgs
 
 export type LinearFetchOptions = {
@@ -40,7 +39,7 @@ export type LinearFetchOptions = {
   // Issue reads only: reject on an undecryptable credential instead of resolving null.
   rejectCredentialError?: boolean
 }
-export type LinearPatchOptions = {
+type LinearPatchOptions = {
   sourceContext?: TaskSourceContext | null
   scope?: LinearReadScope
 }
@@ -93,7 +92,7 @@ export type LinearSlice = {
   searchLinearIssues: (
     query: string,
     limit?: number,
-    options?: LinearFetchOptions
+    options?: LinearFetchOptions & { teamIds?: string[] }
   ) => LinearIssueRead<LinearIssue[]>
   listLinearIssues: (
     args: LinearIssueListReadArgs,
@@ -169,7 +168,3 @@ export type LinearSlice = {
     options?: LinearPatchOptions
   ) => void
 }
-
-export type LinearSliceStateCreator = StateCreator<AppState, [], [], LinearSlice>
-export type LinearSliceSet = Parameters<LinearSliceStateCreator>[0]
-export type LinearSliceGet = Parameters<LinearSliceStateCreator>[1]

@@ -1,3 +1,7 @@
+import {
+  MobileWebBundlePackEncoding,
+  type MobileWebBundlePackCutRecord
+} from '#shared/mobile-web-bundle/pack-stream-protocol'
 import type { MobileWebBundlePartialWindows } from './mobile-web-bundle-partial-windows'
 import type { MobileWebBundleAssetRead } from './mobile-web-bundle-reply-schemas'
 import {
@@ -49,6 +53,26 @@ export function planAssetReads(
 
 const isFontOrImage = ({ contentType }: MobileWebBundleAssetRead): boolean =>
   /^(?:font|image)\//.test(contentType)
+
+// Turns the front of a cut pack record into windows, when it carries the same stream the reader does.
+export function holdCutRecord(
+  asset: AssetReassembly,
+  record: MobileWebBundlePackCutRecord,
+  reader: MobileWebBundleWindowReader
+): void {
+  if (
+    record.encoding === MobileWebBundlePackEncoding.Gzip ||
+    record.wireBytes.byteLength !== asset.stream.byteLength
+  ) {
+    return
+  }
+  const held = Math.floor(record.written / reader.windowBytes)
+  for (const offset of asset.unread.splice(0, held)) {
+    asset.received.add(offset)
+  }
+  asset.outstandingWindows = asset.unread.length
+  asset.whole = record.wireBytes
+}
 
 export function resumedBytes(asset: AssetReassembly, reader: MobileWebBundleWindowReader): number {
   return [...asset.received].reduce(

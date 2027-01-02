@@ -1,8 +1,8 @@
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
 import type {
   CommandOf,
   LayoutApplyReply
-} from '../../../../shared/workspace-layout/workspace-layout-command-types'
+} from '#shared/workspace-layout/workspace-layout-command-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { LayoutCommandRunOptions, WindowLayoutCommandFollowUps } from './runtime-layout-apply'
 

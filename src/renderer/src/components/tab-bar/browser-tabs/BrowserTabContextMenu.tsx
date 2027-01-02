@@ -4,10 +4,38 @@ import {
   ContextMenuItem,
   ContextMenuSeparator
 } from '@/components/ui/context-menu'
-import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { CopyTabIdMenuItem } from '../pane-actions/CopyTabIdMenuItem'
+import { resolveBrowserTabReferencePageId } from '../pane-actions/tab-reference'
 import { TabWorkspaceLayoutMenuSection } from '../pane-actions/TabWorkspaceLayoutMenuSection'
 import { BrowserTabOpenExternallyItem } from './browser-tab-open-externally-item'
+
+// Rendered inside the menu content so its store subscription lasts only while the menu is open.
+function CopyBrowserTabIdItem({
+  tab,
+  unifiedTabId
+}: {
+  tab: BrowserWorkspace
+  unifiedTabId: string
+}): React.JSX.Element {
+  const browserPageId = useAppStoreFields(
+    ['browserPagesByWorkspace', 'remoteBrowserPageHandlesByPageId'],
+    (s) =>
+      resolveBrowserTabReferencePageId(
+        tab,
+        s.browserPagesByWorkspace,
+        s.remoteBrowserPageHandlesByPageId
+      )
+  )
+  return (
+    <CopyTabIdMenuItem
+      menuKind="context"
+      reference={{ unifiedTabId, kind: 'browser', browserPageId }}
+    />
+  )
+}
 
 export function BrowserTabContextMenu({
   tab,
@@ -46,11 +74,7 @@ export function BrowserTabContextMenu({
       animation="none"
       className="min-w-[13rem] max-w-[calc(100vw-1rem)] whitespace-nowrap"
     >
-      <TabWorkspaceLayoutMenuSection
-        unifiedTabId={unifiedTabId}
-        groupId={groupId}
-        moveToSplitLabel={t('components.tab.bar.BrowserTab.moveToSplit', 'Move to split')}
-      />
+      <TabWorkspaceLayoutMenuSection unifiedTabId={unifiedTabId} groupId={groupId} />
       <ContextMenuItem onSelect={onTogglePin}>
         {isPinned ? <PinOff className="size-3.5" /> : <Pin className="size-3.5" />}
         {isPinned
@@ -70,6 +94,7 @@ export function BrowserTabContextMenu({
         </ContextMenuItem>
       ) : null}
       <BrowserTabOpenExternallyItem tab={tab} onOpen={onOpenExternally} />
+      <CopyBrowserTabIdItem tab={tab} unifiedTabId={unifiedTabId} />
       <ContextMenuSeparator />
       <ContextMenuItem onSelect={onClose}>
         <X className="size-3.5" />

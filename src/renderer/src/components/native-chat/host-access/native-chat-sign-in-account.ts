@@ -1,26 +1,26 @@
 import {
   getManagedAccountDisplayName,
   getOptionalEmailAccountInlineLabel
-} from '../../../../../shared/agent-accounts/managed-account-display-names'
+} from '#shared/agent-accounts/managed-account-display-names'
 import type {
   AgentSessionAccountKind,
   AgentSessionUnavailable
-} from '../../../../../shared/agent-session/failures/agent-session-availability'
+} from '#shared/agent-session/failures/agent-session-availability'
 import type {
   AntigravityAccountUsage,
   RateLimitRuntimeTarget
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   readAgentSessionFailureFact,
   type AgentSessionFailureFact
-} from '../../../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentSessionLatestFailureLine } from '../../../../../shared/agent-session/failures/agent-session-visible-failures'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionLatestFailureLine } from '#shared/agent-session/failures/agent-session-visible-failures'
 
 type Submission = Pick<AgentJournalSubmission, 'dispatchState' | 'rejection' | 'submittedSequence'>
 
@@ -117,6 +117,17 @@ export function activeManagedSignInAccountId(
         settings.activeCodexManagedAccountId ??
         null)
     : null
+}
+
+/** The saved account a failed turn ran on, while it is still one of this computer's accounts. */
+export function launchedManagedSignInAccountId(
+  settings: GlobalSettings | null | undefined,
+  agent: 'claude' | 'codex',
+  launchedAccountId: string | null
+): string | null {
+  const accounts =
+    agent === 'codex' ? settings?.codexManagedAccounts : settings?.claudeManagedAccounts
+  return accounts?.some((account) => account.id === launchedAccountId) ? launchedAccountId : null
 }
 
 /** Display label for the local saved account that sign-in targets (Claude/Codex/Antigravity). */

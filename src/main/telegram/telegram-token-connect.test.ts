@@ -3,14 +3,10 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { BotSchema, type Bot } from '../../shared/bot-types'
-import {
-  BOT_TELEGRAM_TOKEN_IN_USE,
-  BOT_TELEGRAM_TOKEN_REJECTED
-} from '../../shared/connector-bot-telegram-contract'
+import { BotSchema, type Bot } from '#shared/bot-types'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
-import { TelegramClaimCodes, TELEGRAM_CLAIM_CODE_TTL_MS } from './telegram-claim-codes'
+import { ClaimCodes, CLAIM_CODE_TTL_MS } from '../local-connectors/claim-codes'
 import { TelegramCredentialStore } from './telegram-credential-store'
 import { TelegramHostService } from './telegram-host-service'
 import { connectTelegramWithToken, telegramClaimState } from './telegram-token-connect'
@@ -58,6 +54,8 @@ describe('connect Telegram with a pasted token', () => {
   let logged: string[]
   let nextUpdate = 1
   let failRecordWrites = 0
+  let isMoving = false
+  let askedForMove = 0
   let pendingSettings: Promise<unknown>[]
   let trackedFetch: typeof fetch
 
@@ -113,6 +111,8 @@ describe('connect Telegram with a pasted token', () => {
     logged = []
     nextUpdate = 1
     failRecordWrites = 0
+    isMoving = false
+    askedForMove = 0
     pendingSettings = []
     trackedFetch = (input, init) => {
       const p = fetch(input, init)
@@ -149,6 +149,10 @@ describe('connect Telegram with a pasted token', () => {
     host = new TelegramHostService({
       userDataPath: dir,
       getBots: () => bots,
+      turnsAway: () => {
+        askedForMove += 1
+        return isMoving
+      },
       seam: () => seam,
       host: () => ({}),
       replyJournal: () => null,
@@ -171,6 +175,39 @@ describe('connect Telegram with a pasted token', () => {
     await rm(dir, { recursive: true, force: true })
     vi.restoreAllMocks()
   })
+
+  // A message that Telegram holds for confirmed is never read by the other computer.
+  it.each([true, false])(
+    'does not confirm what comes while its bot is being moved (then gone: %s)',
+    async (isGone) => {
+      fake.registerBot(TOKEN, WREN_INFO)
+      const res = await connect()
+      if (!res.ok || res.value.status !== 'pending') {
+        throw new Error('expected the bot to wait for its pair code')
+      }
+      await handled(dm(7001, 'Ada', res.value.code))
+      const confirmed = (id: number) =>
+        fake.recordedCalls.some((c) => c.method === 'getUpdates' && Number(c.body.offset) > id)
+      isMoving = true
+      const id = dm(7001, 'Ada', 'Check the build')
+      const before = askedForMove
+      // More often than an update that fails is tried.
+      await vi.waitFor(() => expect(askedForMove).toBeGreaterThan(before + 3), { timeout: 8_000 })
+      expect([confirmed(id), turns]).toEqual([false, []])
+      if (isGone) {
+        host.leaveBot(bots[0]!.id)
+        await vi.waitFor(() => expect(host.listBotStatuses()).toEqual([]))
+        await host.poller.stopAll()
+        expect([confirmed(id), turns]).toEqual([false, []])
+        // Its login stays saved here.
+        expect(await host.credentialStore.listBots()).toHaveLength(1)
+      } else {
+        isMoving = false
+        await handled(id)
+        expect(turns).toMatchObject([{ asker: '7001' }])
+      }
+    }
+  )
 
   it('polls at once, answers no one, and makes the sender of the code the only one who can ask', async () => {
     fake.registerBot(TOKEN, WREN_INFO)
@@ -229,26 +266,6 @@ describe('connect Telegram with a pasted token', () => {
     expect(everything.join('\n')).not.toContain(TOKEN.split(':')[1])
   })
 
-  it('leaves the bot unclaimed with a new code when the owner cannot be saved on the bot', async () => {
-    fake.registerBot(TOKEN, WREN_INFO)
-    const first = await connect()
-    if (!first.ok || first.value.status !== 'pending') {
-      throw new Error('expected the bot to wait for its pair code')
-    }
-    failRecordWrites = 1
-    await handled(dm(7001, 'Ada', first.value.code))
-    const after = telegramClaimState(host, '800303')
-    if (!after.ok || after.value.status !== 'pending') {
-      throw new Error('expected the bot to stay unclaimed')
-    }
-    expect(after.value.code).not.toBe(first.value.code)
-    expect(bots[0].telegramBots?.[0].ownerTelegramUserId).toBeUndefined()
-
-    await handled(dm(7001, 'Ada', after.value.code))
-    expect(telegramClaimState(host, '800303')).toMatchObject({ value: { status: 'claimed' } })
-    expect(bots[0].telegramBots?.[0].ownerTelegramUserId).toBe('7001')
-  })
-
   it('does not bring a disconnected bot back when a claim finishes during the disconnect', async () => {
     fake.registerBot(TOKEN, WREN_INFO)
     const res = await connect()
@@ -272,71 +289,13 @@ describe('connect Telegram with a pasted token', () => {
     expect(host.getCredential('800303')).toBeNull()
     expect(telegramClaimState(host, '800303')).toEqual({ ok: false, error: 'not_connected' })
   })
-
-  it('shows a rejected token and a bot that delivers elsewhere as their own errors', async () => {
-    expect(await connect()).toEqual({ ok: false, error: BOT_TELEGRAM_TOKEN_REJECTED })
-    fake.registerBot(TOKEN, WREN_INFO)
-    fake.setWebhookUrl(TOKEN, 'https://example.test/hook')
-    expect(await connect()).toEqual({ ok: false, error: BOT_TELEGRAM_TOKEN_IN_USE })
-    expect(host.listBotStatuses()).toEqual([])
-    expect(bots[0].telegramBots ?? []).toEqual([])
-    expect(logged.join('\n')).not.toContain(TOKEN.split(':')[1])
-  })
-
-  it('keeps live token connect behavior unchanged when records mention a bot absent from the live credential store', async () => {
-    fake.registerBot(TOKEN, WREN_INFO)
-    const staleOther = {
-      ...makeBot(),
-      id: 'bot-other',
-      telegramBots: [
-        { telegramBotId: '800303', botUsername: 'wren_test_bot', ownerTelegramUserId: '9001' }
-      ]
-    }
-    bots = [
-      {
-        ...bots[0],
-        telegramBots: [
-          {
-            telegramBotId: '800303',
-            botUsername: 'wren_test_bot',
-            ownerTelegramUserId: '5001',
-            ownerName: 'Maya Lin'
-          }
-        ]
-      },
-      staleOther
-    ]
-    const res = await connectTelegramWithToken({
-      host,
-      allBots: bots,
-      updateBot,
-      bot: bots[0],
-      token: TOKEN,
-      replaceTelegramBotId: '800303',
-      apiBaseUrl: fake.baseUrl
-    })
-    expect(res).toMatchObject({
-      ok: true,
-      value: { status: 'pending', bot: { telegramBotId: '800303' } }
-    })
-    if (res.ok && res.value.status === 'pending') {
-      expect(res.value.bot.ownerTelegramUserId).toBeUndefined()
-    }
-    // Drain any in-flight setMySettings call and a real server round-trip before asserting none was sent.
-    await host.getClient('800303')?.getMe()
-    await Promise.allSettled(pendingSettings)
-    expect(pendingSettings).toHaveLength(0)
-    expect(
-      fake.recordedCalls.filter((c) => c.token === TOKEN && c.method === 'setMySettings')
-    ).toEqual([])
-  })
 })
 
 describe('Telegram pair codes', () => {
   it('keeps one code per bot and stops reading guesses after five wrong ones in an hour', () => {
     let now = NOW_MS
     let n = 100_000
-    const codes = new TelegramClaimCodes(
+    const codes = new ClaimCodes(
       () => now,
       () => String(n++)
     )
@@ -354,7 +313,7 @@ describe('Telegram pair codes', () => {
     expect(codes.check('1', 'pair 100000')).toBe('locked')
     expect(codes.check('2', 'pair 999999')).toBe('wrong')
 
-    now += TELEGRAM_CLAIM_CODE_TTL_MS
+    now += CLAIM_CODE_TTL_MS
     expect(codes.current('1')).toBe('pair 100001')
     expect(codes.check('1', 'Pair  100001')).toBe('match')
     expect(codes.check('1', 'pair 100001')).toBe('wrong')

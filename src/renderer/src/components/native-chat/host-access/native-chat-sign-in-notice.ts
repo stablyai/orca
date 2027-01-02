@@ -1,10 +1,10 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { openAntigravitySignInSettings } from '@/components/provider-accounts/open-antigravity-sign-in-settings'
-import { agentSessionSetupFor } from '../../../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
-import type { AgentSessionAccountKind } from '../../../../../shared/agent-session/failures/agent-session-availability'
-import type { AgentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureSentence } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
+import { agentSessionSetupFor } from '#shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import type { AgentSessionAccountKind } from '#shared/agent-session/failures/agent-session-availability'
+import type { AgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureSentence } from '#shared/agent-session/failures/agent-session-failure-words'
 import { openAgentSettingsAction } from '@/components/settings/navigation/open-agent-settings'
 import {
   isNativeChatSignInFailureKind,
@@ -23,7 +23,7 @@ export type NativeChatSignInButton = {
 export type NativeChatSignInNoticeView = {
   signedIn: boolean
   button: NativeChatSignInButton | null
-  /** Replaces the sentence where Sign in needs a step it can't do itself, so the step never hides in a tooltip. */
+  /** Replaces the row's usual words where the user needs to know what comes next, so it never hides in a tooltip. */
   steps?: string
 }
 
@@ -32,22 +32,31 @@ export function nativeChatNotSignedInSentence(
   t: Translate = translate,
   setup?: Pick<
     NativeChatHostSetup,
-    'signInAccountLabel' | 'switchedToSignInAccount' | 'hostLabel'
+    'signInAccountLabel' | 'nextAccountLabel' | 'switchedToSignInAccount' | 'hostLabel'
   > | null
 ): string {
   const account = setup?.signInAccountLabel?.trim()
   if (account) {
+    const nextAccount = setup?.nextAccountLabel?.trim()
+    // Two logins can share an email; repeating it would read as the same account.
+    if (nextAccount && nextAccount !== account) {
+      return t(
+        'components.native-chat.signInNotice.notSignedInNextAccount',
+        '{{account}} is signed out. Your next message uses {{nextAccount}}.',
+        { account, nextAccount }
+      )
+    }
     if (setup?.switchedToSignInAccount) {
       return t(
         'components.native-chat.signInNotice.switchedAccountNotSignedIn',
-        "Orca switched this chat to {{account}}, which isn't signed in.",
+        'This chat switched to {{account}}, which is signed out.',
         { account }
       )
     }
     return t(
       'components.native-chat.signInNotice.notSignedInOnAccount',
-      "{{agent}} isn't signed in on {{account}}.",
-      { agent: agentName, account }
+      '{{account}} is signed out.',
+      { account }
     )
   }
   const host = setup?.hostLabel?.trim()
@@ -88,14 +97,13 @@ export function nativeChatSetupAction(
   kind: string | undefined,
   setup: NativeChatHostSetup | null | undefined,
   t: Translate = translate
-): { label: string; primary: true; disabled: boolean; onClick: () => void } | undefined {
+): { label: string; disabled: boolean; onClick: () => void } | undefined {
   const signIn = setup?.signIn
   if (signIn && !signIn.signedIn && isNativeChatSignInFailureKind(kind, signIn)) {
     return {
       label: signIn.signingIn
         ? t('components.native-chat.claudeSignIn.signingIn', 'Signing in…')
         : t('accounts.claude.signIn', 'Sign in'),
-      primary: true,
       disabled: signIn.signingIn,
       onClick: signIn.signIn
     }
@@ -107,13 +115,12 @@ export function nativeChatSetupAction(
         install.phase === 'install'
           ? t('components.native-chat.install.cliInstall', 'Install')
           : t('components.native-chat.install.cliRecheck', 'Check again'),
-      primary: true,
       disabled: install.busy,
       onClick: install.run
     }
   }
   if (kind === 'agentCommandNotRunnable') {
-    return { ...openAgentSettingsAction(setup?.host, t), primary: true }
+    return openAgentSettingsAction(setup?.host, t)
   }
   return undefined
 }
@@ -155,7 +162,20 @@ export function nativeChatSignInNoticeView(
     return null
   }
   if (signIn.signedIn) {
-    return { signedIn: true, button: null }
+    const nextAccount = input.setup?.nextAccountLabel
+    return {
+      signedIn: true,
+      button: null,
+      ...(nextAccount
+        ? {
+            steps: t(
+              'components.native-chat.signInNotice.signedInNextAccount',
+              'Signed in. Your next message uses {{nextAccount}}.',
+              { nextAccount }
+            )
+          }
+        : {})
+    }
   }
   // Pi and OMP open their CLI; the user still types its login command there.
   const slashCommand =

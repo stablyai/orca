@@ -13,6 +13,7 @@ modules/orca-mobile-web-shell/android/src/main/assets/mobile-web-seed/
 dist/
 /android/
 /ios/
+/terminal-color-repro/
 *.jks
 *.p8
 *.p12

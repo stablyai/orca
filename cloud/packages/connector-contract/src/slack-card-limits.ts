@@ -117,7 +117,8 @@ function parseIpv6Hextets(host: string): number[] | null {
   if ((halves.length === 1 && missing !== 0) || (halves.length === 2 && missing < 1)) {
     return null
   }
-  const parts = halves.length === 2 ? [...left, ...Array<string>(missing).fill('0'), ...right] : left
+  const parts =
+    halves.length === 2 ? [...left, ...Array<string>(missing).fill('0'), ...right] : left
   const hextets: number[] = []
   for (const part of parts) {
     if (!/^[0-9a-f]{1,4}$/.test(part)) {

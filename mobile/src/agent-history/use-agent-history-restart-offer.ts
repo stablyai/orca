@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
 import * as z from 'zod'
-import { AGENT_SESSION_PHONE_RESTART_RESUME_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
-import { salvagingArray } from '../../../src/shared/validation/zod-salvage'
+import { AGENT_SESSION_PHONE_RESTART_RESUME_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { salvagingArray } from '#shared/validation/zod-salvage'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { useRouteRelaysCapability } from '../worktree/execution-hosts/workspace-server-context'
 import { agentHistoryCapabilityRead } from './mobile-agent-history-operations'
-import { AGENT_SESSION_RESTART_CONTINUE_TIMEOUT_MS } from '../../../src/shared/agent-session/lifecycle/resume/agent-session-restart-continue-timeout'
+import { AGENT_SESSION_RESTART_CONTINUE_TIMEOUT_MS } from '#shared/agent-session/lifecycle/resume/agent-session-restart-continue-timeout'
 
 // Only counts are shown; rows stay opaque so a newer host's row shapes still count. After Resume all,
 // absent lists mean the host couldn't re-read its offers, not that none are left.

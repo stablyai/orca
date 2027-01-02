@@ -9,16 +9,19 @@ import type { DiffSection } from '@/components/editor/diff/sections/diff-section
 import { getCombinedDiffBranchEntriesInTreeOrder } from '../../editor/combined-diff/browse-files/combined-diff-file-tree-filter'
 import type { CombinedDiffFileTreeEntry } from '../../editor/combined-diff/resolve-changes/combined-diff-section-identity'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
-import type { GitBranchChangeEntry } from '../../../../../shared/git/diff/git-diff-compare-types'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import type { GitBranchChangeEntry } from '#shared/git/diff/git-diff-compare-types'
 import { isPRFileViewed } from '@/components/github/pr-file-content-size'
 import {
   PR_DIFF_OVERSCAN,
   getPRFileSectionKey,
   gitHubPRFileToBranchEntry,
   indexPRFiles,
+  usePRFileCommentableLines,
+  getPRFilesViewKey,
   type PRFilesCombinedDiffViewerProps
 } from '@/components/github/pr-file-diff-mapping'
-import { buildInlineReviewComments } from '@/components/pull-request-page/files/inline-comments'
+import { buildInlineReviewComments } from '@/components/diff-comments/github-review-diff-comments'
 import { PRViewedCheckbox } from '@/components/github/PRViewedCheckbox'
 import { PRFilesCombinedDiffBody } from './pr-files-combined-diff-body'
 import { getPRFilesCombinedDiffSignature } from './pr-files-combined-diff-signature'
@@ -33,8 +36,6 @@ import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
 type PRFilesCombinedDiffSectionsProps = PRFilesCombinedDiffViewerProps & {
   signature: string
-  sideBySide: boolean
-  setSideBySide: React.Dispatch<React.SetStateAction<boolean>>
   fileTreeCollapsed: boolean
   setFileTreeCollapsed: (next: boolean) => void
 }
@@ -55,8 +56,7 @@ export function PRFilesCombinedDiffViewer(
       }),
     [baseSha, files, headSha, prNumber, prRepo, repoId]
   )
-  // Why: view preferences outlive a diff-set swap, so they live above the keyed subtree.
-  const [sideBySide, setSideBySide] = useState(false)
+  // Why: the file tree choice outlives a diff-set swap, so it lives above the keyed subtree.
   const [fileTreeCollapsed, setFileTreeCollapsed] = useState(false)
   // Remount on signature changes to retire sections, loaded indices and in-flight results together.
   return (
@@ -64,8 +64,6 @@ export function PRFilesCombinedDiffViewer(
       key={signature}
       {...props}
       signature={signature}
-      sideBySide={sideBySide}
-      setSideBySide={setSideBySide}
       fileTreeCollapsed={fileTreeCollapsed}
       setFileTreeCollapsed={setFileTreeCollapsed}
     />
@@ -87,12 +85,11 @@ function PRFilesCombinedDiffSections({
   onCommentAdded,
   onViewedChange,
   signature,
-  sideBySide,
-  setSideBySide,
   fileTreeCollapsed,
   setFileTreeCollapsed
 }: PRFilesCombinedDiffSectionsProps): React.JSX.Element {
   const isDark = useDocumentDarkTheme()
+  const sideBySide = useAppStoreKey('settings', (s) => s?.diffDefaultView === 'side-by-side')
   // The keyed mount fixes this file set; state preserves its identity without a render-time ref cache.
   const [entries] = useState<GitBranchChangeEntry[]>(() =>
     getCombinedDiffBranchEntriesInTreeOrder('commit', files.map(gitHubPRFileToBranchEntry))
@@ -116,12 +113,7 @@ function PRFilesCombinedDiffSections({
     }))
   )
   const { fileByPath, viewedSectionKeys } = useMemo(() => indexPRFiles(files), [files])
-  // Why: an inline arrow here re-keys every mounted row's comment decorator on every render.
-  const getCommentableLineNumbers = useCallback(
-    (section: DiffSection): readonly number[] | undefined =>
-      fileByPath.get(section.path)?.reviewCommentLineNumbers,
-    [fileByPath]
-  )
+  const getCommentableLineNumbers = usePRFileCommentableLines(fileByPath)
   const inlineReviewComments = useMemo(
     () => buildInlineReviewComments(comments, repoId, prNumber),
     [comments, prNumber, repoId]
@@ -338,13 +330,13 @@ function PRFilesCombinedDiffSections({
       files={files}
       repoPath={repoPath}
       repoId={repoId}
+      draftScope={getPRFilesViewKey({ repoId, repoPath, prNumber, prRepo, sourceContext })}
       prNumber={prNumber}
       fileTreeCollapsed={fileTreeCollapsed}
       allSectionsCollapsed={allSectionsCollapsed}
       sideBySide={sideBySide}
       setFileTreeCollapsed={setFileTreeCollapsed}
       setAllSectionsCollapsed={setAllSectionsCollapsed}
-      setSideBySide={setSideBySide}
       entries={entries}
       sectionIndexByKey={sectionIndexByKey}
       activeTreeSectionKey={activeTreeSectionKey}

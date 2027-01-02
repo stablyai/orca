@@ -1,5 +1,5 @@
 // @protected-copy: site permission Allow/Block prompt.
-import { BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN } from '../../../../../shared/browser/site-settings/browser-site-permission'
+import { BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN } from '#shared/browser/site-settings/browser-site-permission'
 import type { BrowserPagePromptHandler } from './browser-page-prompts'
 import {
   browserSitePermissionRequestLine,
@@ -11,6 +11,7 @@ export const sitePermissionPrompt: BrowserPagePromptHandler<'site-permission'> =
   ask: async (confirm, { origin, permissions }, signal) => {
     let blocked = false
     const allowed = await confirm({
+      aboveMenus: true,
       signal,
       title:
         origin === BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN
@@ -23,6 +24,8 @@ export const sitePermissionPrompt: BrowserPagePromptHandler<'site-permission'> =
       cancelLabel: translate('auto.components.browserPane.sitePermission.block', 'Block'),
       // Why: the click or Enter that made the page ask must not answer for the user.
       ignoresOpeningGesture: true,
+      // Why: a page can ask while the user types in it, and Block is remembered.
+      initialFocus: 'dialog',
       onCancelClicked: () => {
         blocked = true
       }

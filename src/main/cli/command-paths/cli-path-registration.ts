@@ -1,22 +1,58 @@
-import type { CliInstallStatus } from '../../../shared/cli/cli-install-types'
-import { CliCommandInstallation } from '../installation/cli-command-installation'
+import { stat } from 'node:fs/promises'
+import { isAbsolute, join, win32 } from 'node:path'
+import type { CliInstallStatus } from '#shared/cli/cli-install-types'
+import { normalizePathEntry } from '#shared/shell/command-resolution/node-cli-command-resolution'
+import { isUninstallerStagingDirectory } from '../../windows/windows-uninstaller-staging'
+import {
+  isWindowsPackagedBundledCommand,
+  type CliInstallEnvironment
+} from '../installation/cli-install-environment'
 import { isWindowsUserPathPermissionError } from '../installation/cli-install-errors'
-import { samePathEntry, splitPathEntries } from './cli-install-path-format'
+import type { CliInstallerOptions } from '../installation/cli-installer-contracts'
+import { writeWindowsUserPath } from '../installation/cli-privileged-processes'
+import { normalizeWindowsPath, samePathEntry, splitPathEntries } from './cli-install-path-format'
+import {
+  invalidateWindowsUserPathRegistryCache,
+  readFreshWindowsUserPathRegistry,
+  readWindowsUserPathRegistry,
+  type WindowsUserPathReadResult
+} from './windows-user-path-registry'
 
-export class CliPathRegistration extends CliCommandInstallation {
-  protected async probePathConfiguration(
+/** Whether the command's folder is on PATH, and its entry in the Windows user PATH. */
+export class CliPathRegistration {
+  private readonly readUserPath: () => Promise<WindowsUserPathReadResult>
+  private readonly readUserPathForChange: () => Promise<WindowsUserPathReadResult>
+  private readonly writeUserPath: (value: string, expandable: boolean) => Promise<void>
+  private readonly invalidateUserPathCache: () => void
+  private readonly windowsEnvironment: NodeJS.ProcessEnv
+
+  constructor(
+    private readonly environment: CliInstallEnvironment,
+    options: CliInstallerOptions
+  ) {
+    this.readUserPath = options.userPathReader ?? readWindowsUserPathRegistry
+    this.readUserPathForChange =
+      options.userPathMutationReader ?? options.userPathReader ?? readFreshWindowsUserPathRegistry
+    this.writeUserPath = options.userPathWriter ?? writeWindowsUserPath
+    this.invalidateUserPathCache =
+      options.userPathCacheInvalidator ?? invalidateWindowsUserPathRegistryCache
+    this.windowsEnvironment = options.windowsEnvironment ?? process.env
+  }
+
+  async probePathConfiguration(
     pathDirectory: string
   ): Promise<{ configured: boolean | null; detail: string | null }> {
-    if (this.platform !== 'win32') {
+    if (this.environment.platform !== 'win32') {
       return {
-        configured: splitPathEntries(this.platform, this.processPathEnv ?? '').some((entry) =>
-          samePathEntry(this.platform, entry, pathDirectory)
-        ),
+        configured: splitPathEntries(
+          this.environment.platform,
+          this.environment.processPathEnv ?? ''
+        ).some((entry) => samePathEntry(this.environment.platform, entry, pathDirectory)),
         detail: null
       }
     }
 
-    const result = await this.userPathReader()
+    const result = await this.readUserPath()
     if (result.state === 'unknown') {
       return { configured: null, detail: result.detail }
     }
@@ -28,14 +64,14 @@ export class CliPathRegistration extends CliCommandInstallation {
     }
   }
 
-  protected withPathInfo(
+  withPathInfo(
     status: CliInstallStatus,
     pathDirectory: string,
     pathProbe: { configured: boolean | null; detail: string | null }
   ): CliInstallStatus {
     const { configured: pathConfigured } = pathProbe
     if (
-      this.isWindowsPackagedBundledCommand(status.commandPath, status.launcherPath) &&
+      isWindowsPackagedBundledCommand(this.environment, status.commandPath, status.launcherPath) &&
       status.state === 'installed' &&
       pathConfigured === false
     ) {
@@ -81,23 +117,31 @@ export class CliPathRegistration extends CliCommandInstallation {
       pathDirectory,
       pathConfigured,
       detail:
-        this.platform === 'linux'
+        this.environment.platform === 'linux'
           ? `${status.commandPath} is registered, but ${pathDirectory} is not on PATH for this shell.`
           : `${status.commandPath} is registered. Restart your shell if the command is not visible yet.`
     }
   }
 
-  protected async ensureWindowsPathEntry(pathDirectory: string): Promise<void> {
+  async ensureWindowsPathEntry(pathDirectory: string): Promise<void> {
     const current = await this.readWindowsUserPathForMutation()
-    const entries = splitPathEntries('win32', current.value)
+    const previousEntries = splitPathEntries('win32', current.value)
+    // Older builds could register a failed update's temporary copy, which would still run first.
+    const entries: string[] = []
+    for (const entry of previousEntries) {
+      if (!(await this.isFailedUpdateCommandDirectory(entry))) {
+        entries.push(entry)
+      }
+    }
     if (
-      entries.some((entry) =>
+      !entries.some((entry) =>
         samePathEntry('win32', entry, pathDirectory, this.windowsEnvironment, current.expandable)
       )
     ) {
+      entries.push(pathDirectory)
+    } else if (entries.length === previousEntries.length) {
       return
     }
-    entries.push(pathDirectory)
     await this.writeWindowsUserPathEntry(
       entries.join(';'),
       current.expandable,
@@ -106,8 +150,25 @@ export class CliPathRegistration extends CliCommandInstallation {
     )
   }
 
-  protected async removeWindowsPathEntry(pathDirectory: string): Promise<void> {
-    if (this.platform !== 'win32') {
+  // A %VAR% can hold several folders, and Orca only ever wrote literal paths.
+  private async isFailedUpdateCommandDirectory(entry: string): Promise<boolean> {
+    const directory = normalizePathEntry('win32', entry)
+    if (
+      directory.includes('%') ||
+      !isAbsolute(directory) ||
+      !normalizeWindowsPath(directory).endsWith('\\resources\\bin') ||
+      !isUninstallerStagingDirectory(win32.resolve(directory, '..', '..'))
+    ) {
+      return false
+    }
+    // Other NSIS applications use the same staging layout.
+    return stat(join(directory, 'orca.exe'))
+      .then((file) => file.isFile())
+      .catch(() => false)
+  }
+
+  async removeWindowsPathEntry(pathDirectory: string): Promise<void> {
+    if (this.environment.platform !== 'win32') {
       return
     }
     const current = await this.readWindowsUserPathForMutation()
@@ -127,11 +188,11 @@ export class CliPathRegistration extends CliCommandInstallation {
     )
   }
 
-  protected async readWindowsUserPathForMutation(): Promise<{
+  private async readWindowsUserPathForMutation(): Promise<{
     value: string | null
     expandable: boolean
   }> {
-    const result = await this.userPathMutationReader()
+    const result = await this.readUserPathForChange()
     if (result.state === 'success') {
       return { value: result.value, expandable: result.expandable }
     }
@@ -140,15 +201,15 @@ export class CliPathRegistration extends CliCommandInstallation {
   }
 
   // Why: raw PowerShell errors reach the UI, so translate denied PATH writes (keeping the original as cause).
-  protected async writeWindowsUserPathEntry(
+  private async writeWindowsUserPathEntry(
     value: string,
     expandable: boolean,
     pathDirectory: string,
     action: 'add' | 'remove'
   ): Promise<void> {
     try {
-      await this.userPathWriter(value, expandable)
-      this.userPathCacheInvalidator()
+      await this.writeUserPath(value, expandable)
+      this.invalidateUserPathCache()
     } catch (error) {
       if (!isWindowsUserPathPermissionError(error)) {
         throw error

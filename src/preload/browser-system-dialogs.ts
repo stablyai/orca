@@ -2,14 +2,15 @@ import type { ContextBridge, IpcRenderer } from 'electron'
 import {
   BROWSER_PASSKEY_REQUEST_CANCEL_CHANNEL,
   BROWSER_PASSKEY_REQUEST_PENDING_CHANNEL
-} from '../shared/browser/prompts/browser-passkey-request'
+} from '#shared/browser/prompts/browser-passkey-request'
 import {
   BROWSER_AGENT_LEAD_CHANNEL,
   BROWSER_AGENT_LEAD_QUERY_CHANNEL,
   BROWSER_PRINT_REFUSED_CHANNEL,
   BROWSER_PRINTS_HERE_CHANNEL
-} from '../shared/browser/guest-lifecycle/browser-system-dialogs'
-import { BROWSER_SHARED_WORKER_POISONED_CHANNEL } from '../shared/browser/guest-lifecycle/browser-guest-shared-worker-guard'
+} from '#shared/browser/guest-lifecycle/browser-system-dialogs'
+import { BROWSER_SHARED_WORKER_POISONED_CHANNEL } from '#shared/browser/guest-lifecycle/browser-guest-shared-worker-guard'
+import { installBrowserAppBadgeGuard } from './browser/badging/browser-app-badge-guard'
 import { installBrowserPasskeyRequestWatch } from './browser/passkeys/browser-passkey-request-watch'
 import { installBrowserPrintGuard } from './browser/printing/browser-print-guard'
 import { installBrowserGuestSharedWorkerGuard } from './browser/workers/browser-guest-shared-worker-guard'
@@ -69,4 +70,5 @@ contextBridge.executeInMainWorld({
   func: installBrowserGuestSharedWorkerGuard,
   args: [() => Object.getOwnPropertyDescriptor(globalThis, swKey)?.value === true]
 })
+contextBridge.executeInMainWorld({ func: installBrowserAppBadgeGuard })
 installStreamedBrowserClipboard(contextBridge, ipcRenderer)

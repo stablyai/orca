@@ -3,7 +3,8 @@ import {
   createWsOutboundBackpressureQueue,
   type WsOutboundBackpressureQueue,
   type WsOutboundOverflowEvidence
-} from '../../../../../shared/network/websocket/ws-outbound-backpressure-queue'
+} from '#shared/network/websocket/ws-outbound-backpressure-queue'
+import { laneSocketOf } from '../relay-link-lane-socket'
 import type { DesktopMobileE2EEV2Session } from './mobile-e2ee-v2-desktop-session'
 import {
   mobileE2EEBinaryPayloadAdmissionBytes,
@@ -13,7 +14,7 @@ import {
   REMOTE_RUNTIME_E2EE_V2_FRAME_OVERHEAD_BYTES,
   REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_FRAME_BYTES,
   REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES
-} from '../../../../../shared/remote-runtime/remote-runtime-memory-limits'
+} from '#shared/remote-runtime/remote-runtime-memory-limits'
 import type {
   MobileE2EEOutboundMemoryBudget,
   MobileE2EEOutboundSocketMemory
@@ -64,10 +65,12 @@ export function createDesktopMobileE2EEV2OutboundQueue(args: {
   memoryBudget: MobileE2EEOutboundMemoryBudget
   socketMemory: MobileE2EEOutboundSocketMemory
 }): WsOutboundBackpressureQueue<DesktopMobileE2EEV2OutboundItem> {
+  const lane = laneSocketOf(args.ws)
   return createWsOutboundBackpressureQueue<DesktopMobileE2EEV2OutboundItem>({
     // Why: sealing happens only after queue admission, so counters cannot be
     // consumed by an item rejected at the bounded queue boundary.
-    send: (item) => {
+    send: (item, priority) => {
+      lane?.sendNextAs(priority)
       if (item.kind === 'text') {
         args.ws.send(args.session.sealText(item.plaintext))
       } else {
@@ -78,7 +81,8 @@ export function createDesktopMobileE2EEV2OutboundQueue(args: {
       }
     },
     byteLengthOf: desktopMobileE2EEV2OutboundItemBytes,
-    getBufferedAmount: () => args.ws.bufferedAmount,
+    getBufferedAmount: (priority) =>
+      lane ? lane.bufferedAmountFor(priority) : args.ws.bufferedAmount,
     isWritable: () => args.ws.readyState === args.ws.OPEN,
     canSend: (bytes) => args.socketMemory.canSend(bytes),
     claimQueuedBytes: (bytes) => args.memoryBudget.claimQueuedBytes(bytes),

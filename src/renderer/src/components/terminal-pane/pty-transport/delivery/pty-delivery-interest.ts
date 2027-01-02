@@ -1,4 +1,4 @@
-/** Ref-count raw-byte consumers so main sees only first-acquire/last-release interest; model-recoverable eager buffers do not hold hidden delivery open. */
+/** Ref-count raw-byte consumers so main sees only first-acquire/last-release interest. */
 const ptyDeliveryInterestRefCounts = new Map<string, number>()
 
 function sendPtyDeliveryInterest(ptyId: string, interested: boolean): void {
@@ -29,7 +29,13 @@ export function acquirePtyDeliveryInterest(ptyId: string): () => void {
 }
 
 /** Re-send still-held delivery interest after main clears per-window gate state on port replacement. */
-export function resyncPtyDeliveryInterest(): void {
+export function resyncPtyDeliveryInterest(only?: string): void {
+  if (only !== undefined) {
+    if (ptyDeliveryInterestRefCounts.has(only)) {
+      sendPtyDeliveryInterest(only, true)
+    }
+    return
+  }
   for (const ptyId of ptyDeliveryInterestRefCounts.keys()) {
     sendPtyDeliveryInterest(ptyId, true)
   }

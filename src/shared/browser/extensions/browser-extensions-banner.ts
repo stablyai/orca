@@ -1,11 +1,11 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
-export const browserExtensionsBannerSchema = lazyZodSchema(() =>
+const browserExtensionsBannerSchema = lazyZodSchema(() =>
   z.enum(['none', 'plain_bring', 'colored_bring', 'plain_everyday', 'colored_everyday'])
 )
 export type BrowserExtensionsBanner = z.infer<typeof browserExtensionsBannerSchema>
-export type BrowserExtensionsBannerLook = Exclude<BrowserExtensionsBanner, 'none'>
+type BrowserExtensionsBannerLook = Exclude<BrowserExtensionsBanner, 'none'>
 
 export const browserExtensionsBannerAssignmentSchema = lazyZodSchema(() =>
   z.object({
@@ -50,9 +50,7 @@ export function browserExtensionsBannerStyle(look: BrowserExtensionsBannerLook):
   }
 }
 
-export const BROWSER_EXTENSIONS_WEB_STORE_SOURCES = ['banner', 'toolbar_menu', 'settings'] as const
-export type BrowserExtensionsWebStoreSource = (typeof BROWSER_EXTENSIONS_WEB_STORE_SOURCES)[number]
-
+const BROWSER_EXTENSIONS_WEB_STORE_SOURCES = ['banner', 'toolbar_menu', 'settings'] as const
 export const browserExtensionsEventSchemas = {
   browser_extensions_banner_assigned: lazyZodSchema(() =>
     z.object({ banner: browserExtensionsBannerSchema, had_extensions: z.boolean() }).strict()

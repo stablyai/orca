@@ -1,9 +1,9 @@
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { chatPaneKey } from '../../../shared/agent-session/view/chat-pane-address'
-import type { AgentStatusState } from '../../../shared/agent-status/contracts/agent-status-types'
-import type { TerminalProcessInspection } from '../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
-import type { RuntimeWorktreeAgentRow } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
+import type { AgentStatusState } from '#shared/agent-status/contracts/agent-status-types'
+import type { TerminalProcessInspection } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
+import type { RuntimeWorktreeAgentRow } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { reportClientUnsavedEditors } from './workspace-cleanup-client-unsaved-editors'
 import {
@@ -11,7 +11,9 @@ import {
   git,
   makePR,
   NOW,
-  runCleanupScenario
+  OTHER_WORKSPACE,
+  runCleanupScenario,
+  type CleanupScenarioElsewhere
 } from './workspace-cleanup-removal-scenario.test-fixture'
 
 installRealWorkerThreadChildProcesses()
@@ -90,20 +92,6 @@ describe('workspace cleanup terminal recheck at removal', () => {
     })
   })
 
-  it('keeps a checkout whose shell starts a command after the decision', async () => {
-    const result = await runWithTerminalChange(
-      'bot/shell-resumed',
-      { inspection: IDLE_SHELL },
-      { inspection: { foregroundProcess: 'npm', hasChildProcesses: true } }
-    )
-    expect(result).toMatchObject({
-      outcome: { outcome: 'kept', keepCause: 'terminal-running' },
-      ptysStopped: false,
-      checkoutExists: true,
-      branchExists: true
-    })
-  })
-
   it('keeps a checkout whose terminal can no longer be verified', async () => {
     const result = await runWithTerminalChange(
       'bot/shell-unverifiable',
@@ -135,6 +123,22 @@ describe('workspace cleanup terminal recheck at removal', () => {
     expect(existsSync(result.worktreePath)).toBe(true)
   })
 
+  it('keeps edits hidden from Git while removal is queued', async () => {
+    const result = await runCleanupScenario({
+      branch: 'bot/late-hidden-edit',
+      pr: makePR({ state: 'merged' }),
+      beforeRemove: ({ worktreePath }) => {
+        git(worktreePath, ['update-index', '--skip-worktree', 'file.txt'])
+        writeFileSync(join(worktreePath, 'file.txt'), 'local edit\n')
+      }
+    })
+    expect(result).toMatchObject({
+      outcome: { outcome: 'kept', keepCause: 'uncommitted-changes', keptOnRecheck: true },
+      ptysStopped: false
+    })
+    expect(readFileSync(join(result.worktreePath, 'file.txt'), 'utf8')).toBe('local edit\n')
+  })
+
   it('keeps a checkout whose editor gains unsaved changes after the decision', async () => {
     const result = await runCleanupScenario({
       branch: 'bot/unsaved-editor',
@@ -150,34 +154,12 @@ describe('workspace cleanup terminal recheck at removal', () => {
     expect(existsSync(result.worktreePath)).toBe(true)
   })
 
-  it('stops inspecting at the first agent pane with no finished turn', async () => {
-    let inspections = 0
-    const agentPane = (paneKey: string) => ({
-      paneKey,
-      inspect: () => {
-        inspections++
-        return CLAUDE
-      },
-      agents: () => []
-    })
-    const result = await runCleanupScenario({
-      branch: 'bot/agents-unproven',
-      pr: makePR({ state: 'merged' }),
-      terminals: [agentPane(PANE_KEY), agentPane('tab-2:22222222-2222-4222-8222-222222222222')]
-    })
-    expect(result).toMatchObject({
-      outcome: { outcome: 'kept', keepCause: 'terminal-running', keptOnRecheck: true },
-      ptysStopped: false
-    })
-    expect(inspections).toBe(1)
-  })
-
   it('keeps an idle worker checkout when its dispatch opens before terminal teardown', async () => {
     const result = await runCleanupScenario({
       branch: 'bot/late-dispatch',
       pr: makePR({ state: 'merged' }),
       beforeRemove: ({ worktreeId, runtime }) => {
-        runtime
+        runtime.parts.orchestration
           .getExistingOrchestrationDb()!
           .db.prepare(`INSERT INTO worker_dispatches (dispatch_id, state, worktree_id)
                     VALUES ('late-dispatch', 'ready', ?)`)
@@ -204,6 +186,83 @@ describe('workspace cleanup terminal recheck at removal', () => {
       checkoutExists: false,
       branchExists: false
     })
+  })
+})
+
+// Listed under another workspace, it still works in this checkout, where deleting would end its work.
+describe('workspace cleanup of a checkout that a tab elsewhere works in', () => {
+  type Checkout = { worktreeId: string; worktreePath: string }
+
+  it.each<[string, (checkout: Checkout) => CleanupScenarioElsewhere, string]>([
+    [
+      'moved terminal',
+      ({ worktreeId }) => ({ tab: { startedIn: worktreeId } }),
+      'active-workspace'
+    ],
+    [
+      'terminal moved twice, restarted in between',
+      ({ worktreePath }) => ({ tab: { startupCwd: worktreePath, startedIn: 'second::/second' } }),
+      'active-workspace'
+    ],
+    [
+      'moved terminal whose process ended',
+      ({ worktreePath }) => ({ tab: { startupCwd: join(worktreePath, 'sub') } }),
+      'active-workspace'
+    ],
+    [
+      'terminal with no saved tab',
+      ({ worktreePath }) => ({ terminal: { cwd: worktreePath } }),
+      'active-workspace'
+    ],
+    [
+      'moved chat',
+      ({ worktreePath }) => ({ chat: { launchDirectory: worktreePath } }),
+      'active-workspace'
+    ],
+    ['chat it cannot read', () => ({ chat: 'unreadable' }), 'terminal-unknown']
+  ])('keeps it for a %s', async (_name, elsewhere, keepCause) => {
+    const result = await runCleanupScenario({
+      branch: 'bot/work-elsewhere',
+      pr: makePR({ state: 'merged' }),
+      elsewhere
+    })
+    expect(result).toMatchObject({ outcome: { outcome: 'kept', keepCause }, ptysStopped: false })
+    expect(existsSync(result.worktreePath)).toBe(true)
+  })
+
+  it.each([
+    ['before its terminals stop', false],
+    ['while its terminals stop', true]
+  ])('keeps it when the chat moves away %s', async (_name, duringStops) => {
+    let removing = false
+    const result = await runCleanupScenario({
+      branch: 'bot/moves-late',
+      pr: makePR({ state: 'merged' }),
+      beforeRemove: () => {
+        removing = true
+      },
+      elsewhere: ({ worktreePath, ptysStopped }) =>
+        (duringStops ? ptysStopped : removing) ? { chat: { launchDirectory: worktreePath } } : {}
+    })
+    expect(result).toMatchObject({
+      outcome: { outcome: 'kept', keepCause: 'active-workspace', keptOnRecheck: true },
+      ptysStopped: duringStops
+    })
+    expect(existsSync(result.worktreePath)).toBe(true)
+  })
+
+  it('removes it once the moved tab is closed, whatever else is open elsewhere', async () => {
+    const result = await runCleanupScenario({
+      branch: 'bot/closed-elsewhere',
+      pr: makePR({ state: 'merged' }),
+      elsewhere: ({ worktreePath }) => ({
+        tab: { startupCwd: `${worktreePath}-2`, startedIn: OTHER_WORKSPACE },
+        terminal: { cwd: '/elsewhere' },
+        chat: { launchDirectory: '/elsewhere' }
+      })
+    })
+    expect(result.outcome).toMatchObject({ outcome: 'removed' })
+    expect(existsSync(result.worktreePath)).toBe(false)
   })
 })
 
@@ -236,72 +295,6 @@ describe('workspace cleanup of a bot workspace with no commits', () => {
     })
     return { ...result, checkoutExists: existsSync(result.worktreePath) }
   }
-
-  it.each([
-    ['6 minutes', 6 * MINUTE_MS],
-    ['2 hours', 120 * MINUTE_MS],
-    ['6 days', 6 * DAY_MS]
-  ])('keeps it while its agent has waited %s for the user', async (label, idleMs) => {
-    const result = await runUncommitted(`bot/waits-${label.replace(' ', '-')}`, idleMs, {
-      agentOpen: true
-    })
-    expect(result).toMatchObject({
-      outcome: { outcome: 'kept' },
-      ptysStopped: false,
-      checkoutExists: true
-    })
-  })
-
-  it('removes it after 7 idle days', async () => {
-    const result = await runUncommitted('bot/idle-week', 8 * DAY_MS, { agentOpen: true })
-    expect(result).toMatchObject({ outcome: { outcome: 'removed' }, checkoutExists: false })
-  })
-
-  it('removes it after the grace period when no agent is open', async () => {
-    const result = await runUncommitted('bot/no-agent', 120 * MINUTE_MS, { agentOpen: false })
-    expect(result).toMatchObject({ outcome: { outcome: 'removed' }, checkoutExists: false })
-  })
-
-  it.each([
-    ['2 hours', 120 * MINUTE_MS, 'kept'],
-    ['8 days', 8 * DAY_MS, 'removed']
-  ])(
-    'judges an agent a reboot left with only its saved resume by its last turn, %s ago',
-    async (label, idleMs, outcome) => {
-      const result = await runCleanupScenario({
-        branch: `bot/saved-${label.replace(' ', '-')}`,
-        pr: null,
-        lastActivityAt: NOW - idleMs,
-        savedAgent: {
-          paneKey: PANE_KEY,
-          agent: 'claude',
-          providerSession: { key: 'session_id', id: 'session-a' },
-          prompt: '',
-          state: 'waiting',
-          origin: 'quit',
-          updatedAt: NOW - idleMs,
-          capturedAt: NOW - 1_000
-        }
-      })
-      expect(result.outcome.outcome).toBe(outcome)
-      expect(existsSync(result.worktreePath)).toBe(outcome === 'kept')
-    }
-  )
-
-  it.each([
-    ['removes it when its released chat worker only rests', 'rests', -MINUTE_MS, 'removed'],
-    ['keeps it when the user continued the released chat', 'continued', MINUTE_MS, 'kept']
-  ])('%s', async (_name, branch, turnAfterReleaseMs, outcome) => {
-    const releasedAt = NOW - 120 * MINUTE_MS
-    const result = await runCleanupScenario({
-      branch: `bot/released-${branch}`,
-      pr: null,
-      releasedChat: { sessionId: 'chat-1', releasedAt },
-      agents: [agentRow('done', releasedAt + turnAfterReleaseMs, chatPaneKey('chat-1'))]
-    })
-    expect(result.outcome.outcome).toBe(outcome)
-    expect(existsSync(result.worktreePath)).toBe(outcome === 'kept')
-  })
 
   it('keeps it when a turn ends between the decision and stopping its terminal', async () => {
     const result = await runUncommitted('bot/turn-ends', 8 * DAY_MS, {

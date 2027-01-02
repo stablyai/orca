@@ -4,9 +4,10 @@ import {
   type PluginError,
   type PluginErrorCode,
   type PluginResponse
-} from '../../../../shared/plugins/frames/plugin-protocol'
+} from '#shared/plugins/frames/plugin-protocol'
+import { errorMessage } from '#shared/errors/error-message'
 
-export type PluginHostCallError = Error & {
+type PluginHostCallError = Error & {
   code: PluginErrorCode
   retryable: boolean
   retryAfterMs?: number
@@ -29,8 +30,5 @@ export function createHostCallError(error: PluginResponse['error']): PluginHostC
 /** A handler's own `{ code }` (a known one) reaches the panel; anything else is `action_failed`. */
 export function createPanelHandlerFailure(error: unknown): PluginError {
   const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : null
-  return pluginError(
-    normalizePluginErrorCode(code),
-    error instanceof Error ? error.message : String(error)
-  )
+  return pluginError(normalizePluginErrorCode(code), errorMessage(error))
 }

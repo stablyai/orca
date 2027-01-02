@@ -2,8 +2,8 @@ import { spawn, spawnSync } from 'node:child_process'
 import type { DaemonClient } from '../../../../daemon/transport/client/daemon-client'
 import { DaemonClientListeners } from '../../../../daemon/transport/client/daemon-client-listener-registry'
 import type { ProviderRelayInfo } from '../../../../daemon/protocol/daemon-provider-relay-protocol'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV } from '../../../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 
 // A relayed run's records, daemon starts and agent processes, for tests of whether it may still run.
 

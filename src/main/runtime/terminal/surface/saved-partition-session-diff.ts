@@ -1,20 +1,21 @@
 // Diff two immutable WorkspaceSessionState snapshots to locate changed workspace keys for incremental saved-partition reloads.
 
-import { structuralValuesEqual } from '../../../../shared/collections/structural-value-equality'
+import { structuralValuesEqual } from '#shared/collections/structural-value-equality'
 import {
   CARRIED_SESSION_FIELDS,
   FACT_SESSION_FIELDS,
   VIEW_SESSION_FIELDS
-} from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
+} from '#shared/workspace-layout/persistence/workspace-layout-beside'
 import {
   leafShareRef,
   rowShareRef,
   WORKSPACE_FIELDS,
   workspaceMembership,
   worktreeShareRef
-} from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-layout/persistence/workspace-layout-load-slice'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { PartitionRefs } from './deferred-partition-merge'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const WORKSPACE_MAP_FIELDS: ReadonlySet<string> = new Set<string>(WORKSPACE_FIELDS)
 
@@ -38,10 +39,6 @@ const PURE_VIEW_FIELDS: ReadonlySet<string> = new Set<string>(
 
 const MAX_DIFFED_WORKSPACES = 64
 
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function diffMapKeys(
   prevValue: unknown,
   nextValue: unknown,
@@ -54,17 +51,16 @@ function diffMapKeys(
   }
   const keysOf = (map: Record<string, unknown> | undefined) => (map ? Object.keys(map) : [])
   for (const key of keysOf(nextMap)) {
-    if (!prevMap || !Object.hasOwn(prevMap, key) || prevMap[key] !== nextMap![key]) {
-      if (!onKey(key)) {
-        return false
-      }
+    if (
+      (!prevMap || !Object.hasOwn(prevMap, key) || prevMap[key] !== nextMap![key]) &&
+      !onKey(key)
+    ) {
+      return false
     }
   }
   for (const key of keysOf(prevMap)) {
-    if (!nextMap || !Object.hasOwn(nextMap, key)) {
-      if (!onKey(key)) {
-        return false
-      }
+    if ((!nextMap || !Object.hasOwn(nextMap, key)) && !onKey(key)) {
+      return false
     }
   }
   return true
@@ -93,7 +89,61 @@ export function hasOrphanBrowserTab(session: WorkspaceSessionState, key: string)
   return browserTabs.some((tab) => !placed.has(tab.id))
 }
 
-export type PartitionSessionDiff = {
+function isEmptyMap(value: unknown): boolean {
+  return value === undefined || (isPlainRecord(value) && Object.keys(value).length === 0)
+}
+
+/** The rows and PTYs of the remote sessions that changed; null when the map cannot be diffed. */
+function refsOfChangedRemoteSessions(prevValue: unknown, nextValue: unknown): string[] | null {
+  const refs: string[] = []
+  const prevEmpty = isEmptyMap(prevValue)
+  const nextEmpty = isEmptyMap(nextValue)
+  if ((prevEmpty && nextEmpty) || structuralValuesEqual(prevValue, nextValue)) {
+    return refs
+  }
+  const prevMap = isPlainRecord(prevValue) ? prevValue : undefined
+  const nextMap = isPlainRecord(nextValue) ? nextValue : undefined
+  const addPtyRef = (ptyId: unknown): void => {
+    if (typeof ptyId === 'string' && ptyId.length > 0) {
+      refs.push(`pty:${ptyId}`)
+    }
+  }
+  const diffed = diffMapKeys(prevValue, nextValue, (tabId) => {
+    refs.push(rowShareRef(tabId))
+    addPtyRef(prevMap?.[tabId])
+    addPtyRef(nextMap?.[tabId])
+    return refs.length <= MAX_DIFFED_WORKSPACES * 3
+  })
+  return diffed ? refs : null
+}
+
+/** The worktrees of the closed-tab marks that changed; null when the map cannot be diffed. */
+function refsOfChangedClosedTabs(prevValue: unknown, nextValue: unknown): string[] | null {
+  const refs: string[] = []
+  const prevMap = isPlainRecord(prevValue) ? prevValue : undefined
+  const nextMap = isPlainRecord(nextValue) ? nextValue : undefined
+  const addWorktreeRef = (mark: unknown): void => {
+    if (isPlainRecord(mark) && typeof mark.worktreeId === 'string') {
+      refs.push(worktreeShareRef(mark.worktreeId))
+    }
+  }
+  const diffed = diffMapKeys(prevValue, nextValue, (tabId) => {
+    addWorktreeRef(prevMap?.[tabId])
+    addWorktreeRef(nextMap?.[tabId])
+    return refs.length <= MAX_DIFFED_WORKSPACES * 2
+  })
+  return diffed ? refs : null
+}
+
+/** The row and the leaf of a `tab:leaf` pane key; null when it is not one. */
+function refsOfPane(paneKey: string): string[] | null {
+  const separator = paneKey.lastIndexOf(':')
+  return separator <= 0 || separator >= paneKey.length - 1
+    ? null
+    : [rowShareRef(paneKey.slice(0, separator)), leafShareRef(paneKey.slice(separator + 1))]
+}
+
+type PartitionSessionDiff = {
   written: Set<string>
   viewOnlyKeys: string[]
 }
@@ -110,8 +160,8 @@ export function diffChangedPartitionWorkspaces(
   const viewOnlyKeys: string[] = []
   const changedLayoutTabIds: string[] = []
   const changedPaneKeys: string[] = []
-  const changedRemoteSessionRefs: string[] = []
-  const changedClosedWorktreeRefs: string[] = []
+  let remoteSessionRefs: readonly string[] | null = []
+  let closedTabRefs: readonly string[] | null = []
   const fields = new Set([...Object.keys(prevRecord), ...Object.keys(nextRecord)])
 
   for (const field of fields) {
@@ -121,49 +171,15 @@ export function diffChangedPartitionWorkspaces(
       continue
     }
     if (field === 'remoteSessionIdsByTabId') {
-      const prevEmpty =
-        prevValue === undefined || (isPlainRecord(prevValue) && Object.keys(prevValue).length === 0)
-      const nextEmpty =
-        nextValue === undefined || (isPlainRecord(nextValue) && Object.keys(nextValue).length === 0)
-      if ((prevEmpty && nextEmpty) || structuralValuesEqual(prevValue, nextValue)) {
-        continue
-      }
-      const prevMap = isPlainRecord(prevValue) ? prevValue : undefined
-      const nextMap = isPlainRecord(nextValue) ? nextValue : undefined
-      if (
-        !diffMapKeys(prevValue, nextValue, (tabId) => {
-          changedRemoteSessionRefs.push(rowShareRef(tabId))
-          const prevPty = prevMap?.[tabId]
-          const nextPty = nextMap?.[tabId]
-          if (typeof prevPty === 'string' && prevPty.length > 0) {
-            changedRemoteSessionRefs.push(`pty:${prevPty}`)
-          }
-          if (typeof nextPty === 'string' && nextPty.length > 0) {
-            changedRemoteSessionRefs.push(`pty:${nextPty}`)
-          }
-          return changedRemoteSessionRefs.length <= MAX_DIFFED_WORKSPACES * 3
-        })
-      ) {
+      remoteSessionRefs = refsOfChangedRemoteSessions(prevValue, nextValue)
+      if (!remoteSessionRefs) {
         return null
       }
       continue
     }
     if (field === 'closedTerminalTabTombstonesByTabId') {
-      const prevMap = isPlainRecord(prevValue) ? prevValue : undefined
-      const nextMap = isPlainRecord(nextValue) ? nextValue : undefined
-      if (
-        !diffMapKeys(prevValue, nextValue, (tabId) => {
-          const prevEntry = prevMap?.[tabId]
-          const nextEntry = nextMap?.[tabId]
-          if (isPlainRecord(prevEntry) && typeof prevEntry.worktreeId === 'string') {
-            changedClosedWorktreeRefs.push(worktreeShareRef(prevEntry.worktreeId))
-          }
-          if (isPlainRecord(nextEntry) && typeof nextEntry.worktreeId === 'string') {
-            changedClosedWorktreeRefs.push(worktreeShareRef(nextEntry.worktreeId))
-          }
-          return changedClosedWorktreeRefs.length <= MAX_DIFFED_WORKSPACES * 2
-        })
-      ) {
+      closedTabRefs = refsOfChangedClosedTabs(prevValue, nextValue)
+      if (!closedTabRefs) {
         return null
       }
       continue
@@ -215,45 +231,23 @@ export function diffChangedPartitionWorkspaces(
     }
   }
 
-  for (const ref of changedRemoteSessionRefs) {
+  // Rows and panes name no workspace of their own; the previous load knows which ones held them.
+  const addHolders = (ref: string): boolean => {
     for (const key of previousRefs.byKey.keysFor(ref)) {
       written.add(key)
       if (written.size > MAX_DIFFED_WORKSPACES) {
-        return null
+        return false
       }
     }
+    return true
   }
-  for (const ref of changedClosedWorktreeRefs) {
-    for (const key of previousRefs.byKey.keysFor(ref)) {
-      written.add(key)
-      if (written.size > MAX_DIFFED_WORKSPACES) {
-        return null
-      }
-    }
-  }
-  for (const tabId of changedLayoutTabIds) {
-    for (const key of previousRefs.byKey.keysFor(rowShareRef(tabId))) {
-      written.add(key)
-      if (written.size > MAX_DIFFED_WORKSPACES) {
-        return null
-      }
-    }
-  }
-  for (const paneKey of changedPaneKeys) {
-    const sep = paneKey.lastIndexOf(':')
-    if (sep <= 0 || sep >= paneKey.length - 1) {
-      return null
-    }
-    const tabId = paneKey.slice(0, sep)
-    const leafId = paneKey.slice(sep + 1)
-    for (const ref of [rowShareRef(tabId), leafShareRef(leafId)]) {
-      for (const key of previousRefs.byKey.keysFor(ref)) {
-        written.add(key)
-        if (written.size > MAX_DIFFED_WORKSPACES) {
-          return null
-        }
-      }
-    }
+  if (
+    !remoteSessionRefs.every(addHolders) ||
+    !closedTabRefs.every(addHolders) ||
+    !changedLayoutTabIds.every((tabId) => addHolders(rowShareRef(tabId))) ||
+    !changedPaneKeys.every((paneKey) => refsOfPane(paneKey)?.every(addHolders))
+  ) {
+    return null
   }
   return { written, viewOnlyKeys }
 }

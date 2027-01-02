@@ -36,7 +36,10 @@ export function useHomeActiveAgents(
   unreachableHosts: ReadonlySet<string>,
   /** Until the catalog read lands, an empty host list says nothing, so Active can't settle on it. */
   hostCatalogLoaded: boolean
-): { activeAgents: ReturnType<typeof selectActiveAgents>; activePending: boolean } {
+): {
+  activeAgents: ReturnType<typeof selectActiveAgents>
+  activePending: boolean
+} {
   const { hostStates, hosts, worktreeInfo } = agentList
   const activeAgents = useMemo(
     () => selectActiveAgents(agentList, (hostId) => !unreachableHosts.has(hostId)),

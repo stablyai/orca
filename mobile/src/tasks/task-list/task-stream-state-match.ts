@@ -1,5 +1,9 @@
-import { parseTaskQuery } from '../../../../src/shared/work-items/task-query'
-import type { TaskProvider } from '../../../../src/shared/work-items/task-providers'
+import {
+  githubWorkItemTargetKey,
+  resolveGitHubWorkItemTarget
+} from '#shared/github/work-items/work-item-target'
+import { parseTaskQuery } from '#shared/work-items/task-query'
+import type { TaskProvider } from '#shared/work-items/task-providers'
 import { sameGitHubTask } from '../item-detail/github-task-identity'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import type { GitLabView } from '../mobile-tasks-view-state-types'
@@ -102,12 +106,12 @@ export function queryMatchesRemovedState(
   return leftBucket === null || queryStateBucket(queryKey) === leftBucket
 }
 
-export function shouldDropLeftFromGitHubQuery(query: string, left: TaskItem): boolean {
+function shouldDropLeftFromGitHubQuery(query: string, left: TaskItem): boolean {
   const leftBucket = taskItemStateBucket(left)
   return leftBucket === null || githubQueryStateBucket(query) === leftBucket
 }
 
-export type TaskListIdentity = {
+type TaskListIdentity = {
   listsGitHub: boolean
   provider: TaskProvider
   githubKind: 'issues' | 'prs' | 'all'
@@ -138,7 +142,7 @@ export { activeGitHubListRepoKey }
 export type TaskListRefreshTarget = TaskListIdentity &
   TaskListRepoScope & { items: readonly TaskItem[] }
 
-export type PostMutationRefreshPlan =
+type PostMutationRefreshPlan =
   | { kind: 'reload'; silent: boolean; keepPages: boolean; left?: TaskItem }
   | { kind: 'streams-only' }
 
@@ -187,7 +191,7 @@ export function planPostMutationListRefresh(args: {
     !isLoading &&
     left?.provider === 'github' &&
     current.items.some(
-      (candidate) => sameGitHubTask(candidate, left) && !matchesRemovedTask(candidate, left)
+      (candidate) => sameGitHubWorkItem(candidate, left) && !matchesRemovedTask(candidate, left)
     )
   if (alreadyReflectsState) {
     return { kind: 'streams-only' }
@@ -228,19 +232,36 @@ function shouldRefreshSwitchedGitHubList(
   return true
 }
 
+function sameGitHubWorkItem(
+  candidate: TaskItem,
+  item: Extract<TaskItem, { provider: 'github' }>
+): boolean {
+  if (candidate.provider !== 'github') {
+    return false
+  }
+  const candidateTarget = resolveGitHubWorkItemTarget(candidate.source)
+  const itemTarget = resolveGitHubWorkItemTarget(item.source)
+  if (candidateTarget && itemTarget) {
+    return githubWorkItemTargetKey(candidateTarget) === githubWorkItemTargetKey(itemTarget)
+  }
+  return candidate.key === item.key && sameGitHubTask(candidate, item)
+}
+
 export function matchesRemovedTask(candidate: TaskItem, removed: TaskItem): boolean {
   const leftBucket = taskItemStateBucket(removed)
   if (leftBucket !== null && taskItemStateBucket(candidate) !== leftBucket) {
     return false
   }
+  if (removed.provider === 'github') {
+    return sameGitHubWorkItem(candidate, removed)
+  }
   if (candidate.key === removed.key) {
     return true
   }
-  if (removed.provider === 'github') {
-    return sameGitHubTask(candidate, removed)
-  }
   if (removed.provider === 'gitlab' && candidate.provider === 'gitlabTodo') {
-    return Boolean(removed.source.url) && candidate.source.targetUrl === removed.source.url
+    // A to-do links to its comment or the Pipelines tab, not always to the page itself.
+    const target = candidate.source.targetUrl.replace(/(\/pipelines)?(#.*)?$/, '')
+    return Boolean(removed.source.url) && target === removed.source.url
   }
   return false
 }

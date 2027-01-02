@@ -1,16 +1,16 @@
-import type { OnboardingAgentSurfaceCohort } from '../../../../shared/telemetry/telemetry-settings-types'
+import type { OnboardingAgentSurfaceCohort } from '#shared/telemetry/telemetry-settings-types'
 import { homedir } from 'node:os'
-import { normalizeProxyUrl } from '../../../../shared/network/network-proxy'
-import { normalizeKagiSessionLink } from '../../../../shared/browser/navigation/browser-url'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
-import type { ChatUiLaunchTipAudience } from '../../../../shared/feature-education/chat-ui-launch-tip-audience'
-import type { SshPtyConsumerRecovery } from '../../../../shared/remote-runtime/ssh/ssh-types'
-import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
-import { pruneLocalTerminalScrollbackBuffers } from '../../../../shared/workspace-session/workspace-session-terminal-buffers'
-import { pruneWorkspaceSessionBrowserHistory } from '../../../../shared/workspace-session/workspace-session-browser-history'
-import { clearMissingProjectGroupMemberships } from '../../../../shared/project/groups/project-groups'
+import { normalizeProxyUrl } from '#shared/network/network-proxy'
+import { normalizeKagiSessionLink } from '#shared/browser/navigation/browser-url'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { ChatUiLaunchTipAudience } from '#shared/feature-education/chat-ui-launch-tip-audience'
+import type { SshPtyConsumerRecovery } from '#shared/remote-runtime/ssh/ssh-types'
+import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
+import { pruneLocalTerminalScrollbackBuffers } from '#shared/workspace-session/workspace-session-terminal-buffers'
+import { pruneWorkspaceSessionBrowserHistory } from '#shared/workspace-session/workspace-session-browser-history'
+import { clearMissingProjectGroupMemberships } from '#shared/project/groups/project-groups'
 import { migrateWorkspaceSessionTerminalScrollbackSnapshots } from '../../../pty/scrollback/terminal-scrollback-snapshots'
-import { logStartupMilestone } from '../../../startup/diagnostics/startup-diagnostics'
+import { logStartupMilestone } from '../../../diagnostics/startup-diagnostics'
 import {
   PROTECTED_SECRET_SLOT,
   sshPtyOwnerLeaseSecretSlot
@@ -36,6 +36,10 @@ import { prepareLoadedTerminalSettings } from './prepare-loaded-terminal-setting
 import { prepareLoadedProfileSettings } from './prepare-loaded-profile-settings'
 import { normalizeLoadedProfileState } from './normalize-loaded-profile-state'
 import { keepBotWorkspacesCleanupOffForExistingProfiles } from './bot-workspaces-cleanup-cohort'
+import {
+  isActualPlainObject,
+  isReservedPrototypeKey
+} from '#shared/settings/desktop-settings-value-checks'
 
 import type { StoreRuntimeState } from '../store-runtime-state'
 import type { LoadedCohortMigrationOperations } from './loaded-cohort-migrations'
@@ -48,11 +52,8 @@ type LoadedStateParsingOperationsRuntime = Pick<
   StoreRuntimeState,
   | 'automationRunsChanges'
   | 'dataFile'
-  | 'githubCacheDirty'
-  | 'githubCacheLegacyFileHash'
-  | 'githubCachePersistenceDisabled'
-  | 'loadNeedsSave'
-  | 'originalExperimentalNativeChat'
+  | 'githubCache'
+  | 'load'
   | 'protectedSecrets'
   | 'storageAuthority'
   | 'terminalScrollbackSnapshotStorage'
@@ -114,17 +115,21 @@ export class LoadedStateParsingOperations {
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Legacy partial records enter the existing domain normalizers through this loader type.
           parsed = parsedInput as PersistedState
         }
-        if (parsed === undefined) {
+        if (!isActualPlainObject(parsed)) {
           throw new Error('Profile state startup snapshot is missing')
         }
         rawSavedProfile = parsed
+        parsed = copyLoadedRootForRepair(parsed, () => {
+          this.runtime.load.requestSave()
+        })
         parsed = this.cohorts.migrateCohortSeeds(parsed, true)
         // Freeze audience before defaults or migrations alter the saved Chat UI state.
         chatUiLaunchTipAudience = this.cohorts.captureChatUiLaunchTipAudience(rawSavedProfile)
-        this.runtime.originalExperimentalNativeChat =
+        this.runtime.load.keepExperimentalNativeChat(
           parsed.settings && Object.hasOwn(parsed.settings, 'experimentalNativeChat')
             ? { experimentalNativeChat: parsed.settings.experimentalNativeChat }
             : undefined
+        )
         if (parsed.settings?.opencodeSessionCookie) {
           parsed.settings.opencodeSessionCookie = this.runtime.protectedSecrets.decrypt(
             PROTECTED_SECRET_SLOT.opencodeSessionCookie,
@@ -153,7 +158,7 @@ export class LoadedStateParsingOperations {
             )
             parsed.settings.httpProxyUrl = ''
             this.runtime.protectedSecrets.removeRetainedBlob(PROTECTED_SECRET_SLOT.httpProxyUrl)
-            this.runtime.loadNeedsSave = true
+            this.runtime.load.requestSave()
           }
         }
         if (parsed.ui?.browserKagiSessionLink) {
@@ -190,17 +195,17 @@ export class LoadedStateParsingOperations {
           .filter((record): record is SshPtyConsumerRecovery => record !== null)
 
         const terminalSettings = prepareLoadedTerminalSettings(parsed, () => {
-          this.runtime.loadNeedsSave = true
+          this.runtime.load.requestSave()
         })
         const profileSettings = prepareLoadedProfileSettings(
           parsed,
           terminalSettings.defaults,
           () => {
-            this.runtime.loadNeedsSave = true
+            this.runtime.load.requestSave()
           }
         )
         result = normalizeLoadedProfileState(parsed, terminalSettings, profileSettings, () => {
-          this.runtime.loadNeedsSave = true
+          this.runtime.load.requestSave()
         })
       }
     } catch (err) {
@@ -220,12 +225,12 @@ export class LoadedStateParsingOperations {
       this.runtime.terminalScrollbackSnapshotStorage
     )
     if (migratedScrollback.changed) {
-      this.runtime.loadNeedsSave = true
+      this.runtime.load.requestSave()
     }
     const repos = clearMissingProjectGroupMemberships(result.repos, result.projectGroups ?? [])
     const projectHostSetupCompatibility = mergeProjectHostSetupCompatibilityState(result, repos)
     if (!projectHostSetupCompatibilityStateEqual(result, projectHostSetupCompatibility)) {
-      this.runtime.loadNeedsSave = true
+      this.runtime.load.requestSave()
     }
 
     result = migrateLoadedAutomations(
@@ -241,19 +246,19 @@ export class LoadedStateParsingOperations {
       workspaceSession: migratedScrollback.session
     })
     if (folderScopeConnectionMigration.changed) {
-      this.runtime.loadNeedsSave = true
+      this.runtime.load.requestSave()
     }
     result = folderScopeConnectionMigration.state
 
     if (normalizeWorktreeLinkedItemMetadata(result)) {
-      this.runtime.loadNeedsSave = true
+      this.runtime.load.requestSave()
     }
 
     // The retired upgrade tip's audience record is dropped from saved state.
     const loaded: PersistedState & { nativeChatUpgradeTipAudience?: unknown } = result
     const { nativeChatUpgradeTipAudience: retiredUpgradeTipAudience, ...current } = loaded
     if (retiredUpgradeTipAudience !== undefined) {
-      this.runtime.loadNeedsSave = true
+      this.runtime.load.requestSave()
     }
     const audience =
       chatUiLaunchTipAudience ?? this.cohorts.captureChatUiLaunchTipAudience(undefined)
@@ -297,17 +302,18 @@ export class LoadedStateParsingOperations {
       Object.keys(legacyCache?.issue ?? {}).length > 0
     const stored = readStoredGitHubCache(this.runtime.dataFile)
     if (hasLegacyCache) {
-      this.runtime.loadNeedsSave = true
-      // Persist the seed even when no cache poll refresh occurs this session.
-      this.runtime.githubCacheDirty = true
+      this.runtime.load.requestSave()
     } else if (stored?.cache) {
       migrated.githubCache = stored.cache
-      // A sidecar import, or rows that already hold it, saves so the sidecar retires.
-      this.runtime.githubCacheDirty ||= stored.sidecarHash !== null
     }
-    this.runtime.githubCacheLegacyFileHash = stored?.sidecarHash ?? null
-    // Unread rows or an unread sidecar may hold newer entries than this session will poll.
-    this.runtime.githubCachePersistenceDisabled = stored?.unavailable ?? false
+    const sidecarHash = stored?.sidecarHash ?? null
+    this.runtime.githubCache.adoptLoaded({
+      // An inline cache saves even if no poll refreshes it; an imported sidecar saves so it retires.
+      needsSave: hasLegacyCache || (Boolean(stored?.cache) && sidecarHash !== null),
+      legacyFileHash: sidecarHash,
+      // Unread rows or an unread sidecar may hold newer entries than this session will poll.
+      unreadable: stored?.unavailable ?? false
+    })
 
     logStartupMilestone('persistence-load-done', () => ({
       repos: migrated.repos.length,
@@ -315,6 +321,76 @@ export class LoadedStateParsingOperations {
     }))
     return migrated
   }
+}
+
+function copyPlainWithoutReservedKeys(
+  source: Record<string, unknown>,
+  markNeedsSave: () => void
+): Record<string, unknown> {
+  const copy: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(source)) {
+    if (isReservedPrototypeKey(key)) {
+      markNeedsSave()
+      continue
+    }
+    copy[key] = value
+  }
+  return copy
+}
+
+function guardEncryptedStringSlot(
+  container: Record<string, unknown>,
+  key: string,
+  fallback: string | null,
+  markNeedsSave: () => void
+): void {
+  if (!Object.hasOwn(container, key)) {
+    return
+  }
+  const value = container[key]
+  if (value === undefined || typeof value === 'string' || (fallback === null && value === null)) {
+    return
+  }
+  container[key] = fallback
+  markNeedsSave()
+}
+
+function copyLoadedRootForRepair(
+  raw: Record<string, unknown>,
+  markNeedsSave: () => void
+): LoadedProfileState {
+  const copy = copyPlainWithoutReservedKeys(raw, markNeedsSave)
+  if (Object.hasOwn(copy, 'settings') && copy.settings !== undefined) {
+    if (isActualPlainObject(copy.settings)) {
+      const settingsCopy = copyPlainWithoutReservedKeys(copy.settings, markNeedsSave)
+      if (
+        Object.hasOwn(settingsCopy, 'telemetry') &&
+        settingsCopy.telemetry !== undefined &&
+        !isActualPlainObject(settingsCopy.telemetry)
+      ) {
+        delete settingsCopy.telemetry
+        markNeedsSave()
+      }
+      guardEncryptedStringSlot(settingsCopy, 'opencodeSessionCookie', '', markNeedsSave)
+      guardEncryptedStringSlot(settingsCopy, 'httpProxyUrl', '', markNeedsSave)
+      copy.settings = settingsCopy
+    } else {
+      copy.settings = {}
+      markNeedsSave()
+    }
+  }
+  if (Object.hasOwn(copy, 'ui') && copy.ui !== undefined) {
+    if (isActualPlainObject(copy.ui)) {
+      const uiCopy = copyPlainWithoutReservedKeys(copy.ui, markNeedsSave)
+      guardEncryptedStringSlot(uiCopy, 'browserKagiSessionLink', null, markNeedsSave)
+      copy.ui = uiCopy
+    } else {
+      copy.ui = {}
+      markNeedsSave()
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Shallow repaired copy enters existing domain normalizers.
+  return copy as LoadedProfileState
 }
 
 function readStoredGitHubCache(

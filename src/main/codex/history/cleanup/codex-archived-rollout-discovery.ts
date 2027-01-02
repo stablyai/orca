@@ -1,11 +1,11 @@
 import { lstat, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   isPathInsideOrEqual,
   normalizeRuntimePathForComparison as norm
-} from '../../../../shared/file-access/cross-platform-path'
-import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '../../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
+} from '#shared/file-access/cross-platform-path'
+import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '#shared/workspace-cleanup/workspace-cleanup-evaluation'
 import { listAiVaultSessions } from '../../../ai-vault/listing/cached-session-list'
 import { readRolloutHeader } from './codex-rollout-history-base-header'
 import { CODEX_ARCHIVED_DATED_ROLLOUT_NAME, resolveRolloutStem } from './codex-rollout-names'
@@ -16,13 +16,13 @@ import {
 } from './codex-rollout-protected-roots'
 
 /** Strict per-sweep cap on archived rollout file inspections so huge archives stay bounded. */
-export const MAX_ARCHIVED_CODEX_ROLLOUT_INSPECTIONS = 250
+const MAX_ARCHIVED_CODEX_ROLLOUT_INSPECTIONS = 250
 const YIELD_BATCH = 32
 const MAX_CWD_CACHE = 2048
 const MAX_CURSOR_CACHE = 128
 
 type CachedHeaderCwd = { mtimeMs: number; size: number; cwd: string | null }
-export type ArchivedCodexSweepCandidate = {
+type ArchivedCodexSweepCandidate = {
   agent: 'codex'
   filePath: string
   cwd: string
@@ -252,7 +252,7 @@ export function createHostChatHistorySessionLister(
   return async (scopePaths: string[], scanSignal?: AbortSignal) => {
     const listed = (
       await listAiVaultSessions(
-        { unlimited: true, scopePaths, scopeOnly: true },
+        { unlimited: true, scopePaths, scopeOnly: true, includeArchived: true },
         { signal: scanSignal }
       )
     ).sessions

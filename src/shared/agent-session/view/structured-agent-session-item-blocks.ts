@@ -8,6 +8,7 @@ import { agentJournalToolCallLifecycle } from '../journal/agent-journal-tool-cal
 import { connectorMessageShown } from '../../connector-asker-prompt'
 import { antigravityAssistantEchoDisplayText } from './messages/antigravity-task-notice-echo-display-text'
 import { antigravityUserDisplayText } from './messages/antigravity-orca-context-prefix'
+import { claudeSavedPromptBlocks } from './messages/claude-saved-prompt'
 import { withoutCodexAutomationCardBlocks } from './messages/codex-automation-cards'
 import { codexHeartbeatDisplayText } from './messages/codex-heartbeat-display-text'
 import { structuredAgentSessionStatusBlock } from './structured-agent-session-status-block'
@@ -50,6 +51,10 @@ export function itemBlocks(source: AgentJournalRenderItem): {
         ]
       }
     }
+    const prompt = claudeSavedPromptBlocks(item)
+    if (prompt) {
+      return prompt.length ? { role: body.role, blocks: prompt } : null
+    }
     const [first] = body.blocks
     if (body.blocks.length === 1 && first?.type === 'text') {
       let text: string | null | undefined
@@ -82,8 +87,10 @@ export function itemBlocks(source: AgentJournalRenderItem): {
           ? [
               {
                 ...toolResult(item, body.output, call.callId),
+                ...(body.incompletePrEvidence ? { incompletePrEvidence: true as const } : {}),
                 // Interrupted output is not an error reported by the tool.
-                isError: agentJournalToolCallLifecycle(body) === 'failed'
+                isError: agentJournalToolCallLifecycle(body) === 'failed',
+                ...(body.editPatch ? { editPatch: body.editPatch } : {})
               }
             ]
           : [])

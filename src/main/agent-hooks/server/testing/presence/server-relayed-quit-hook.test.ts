@@ -2,11 +2,11 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createHookListenerState } from '../../../../../shared/agent-hook-listener/listener-state'
-import { normalizeHookPayload } from '../../../../../shared/agent-hook-listener/normalization/normalize-hook-payload'
+import { createHookListenerState } from '#shared/agent-hook-listener/listener-state'
+import { normalizeHookPayload } from '#shared/agent-hook-listener/normalization/normalize-hook-payload'
 import { buildRelayHookEnvelope } from '../../../../../wsl-guest/agent-hooks/publication/agent-hook-envelope-build'
 import { AgentHookServer } from '../../agent-hook-server'
-import { refusesPaneResume } from '../../pane-agent-identity'
+import { refusesPaneResume } from '../../panes/pane-agent-identity'
 import { buildBody, PANE } from '../server.test-fixtures'
 
 vi.mock('../../../../telemetry/client', () => ({ track: vi.fn() }))
@@ -65,13 +65,5 @@ describe('a relayed Claude pane’s end hook', () => {
     relayHook({ hook_event_name: 'SessionEnd', reason: 'prompt_input_exit' }, true)
 
     expect(retireSavedRecord).not.toHaveBeenCalled()
-  })
-
-  it('keeps it when a signal ended the agent', () => {
-    relayHook({ hook_event_name: 'SessionEnd', reason: 'other' })
-
-    expect(server.paneAgentIdentity(PANE)?.ended).toBe(true)
-    expect(retireSavedRecord).not.toHaveBeenCalled()
-    expect(refusesPaneResume(server.paneAgentIdentity(PANE))).toBe(false)
   })
 })

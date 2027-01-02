@@ -8,8 +8,8 @@ import type {
   JiraSite,
   JiraStatus,
   JiraUser
-} from '../../shared/jira/jira-types'
-import { buildJiraCreateTextAdf } from '../../shared/jira/jira-create-adf'
+} from '#shared/jira/jira-types'
+import { buildJiraCreateTextAdf } from '#shared/jira/jira-create-adf'
 import { adfDateText } from './adf-text-marks'
 import { adfToMarkdownText, type AdfToMarkdownOptions } from './adf-markdown'
 import { isAdfInlineNode } from './adf-nodes'
@@ -22,7 +22,7 @@ import {
   type JiraRecord
 } from './jira-record-pages'
 
-export const ISSUE_FIELDS = [
+const ISSUE_FIELDS = [
   'summary',
   'description',
   'project',
@@ -188,10 +188,11 @@ export function issueUrl(site: JiraSite, key: string): string {
   return `${site.siteUrl}/browse/${encodeURIComponent(key)}`
 }
 
-// REST v2 (Server/DC) bodies are plain text; v3 (Cloud) requires ADF documents.
+// REST v2 (Server/DC) bodies are wiki markup; v3 (Cloud) requires ADF documents.
 export async function toBodyText(site: JiraSite, text: string): Promise<unknown> {
   if (site.authType === 'server') {
-    return text
+    const { markdownToWikiMarkup } = await import('./adf-wiki-markup')
+    return markdownToWikiMarkup(text)
   }
   const { markdownToAdf } = await import('./markdown-adf')
   return markdownToAdf(text)
@@ -262,7 +263,7 @@ function sprintState(value: unknown): string | undefined {
 }
 
 // Sprints are ordered by ID; the last entry may be closed.
-export function mapSprint(value: unknown): string | undefined {
+function mapSprint(value: unknown): string | undefined {
   const sprints = Array.isArray(value) ? value : value ? [value] : []
   const active = sprints.find((sprint) => sprintState(sprint)?.toLowerCase() === 'active')
   return sprintName(active ?? sprints.at(-1))

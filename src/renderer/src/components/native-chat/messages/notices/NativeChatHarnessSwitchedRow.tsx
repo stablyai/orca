@@ -1,12 +1,13 @@
 import { useContext } from 'react'
 import { ArrowRight } from 'lucide-react'
-import { BotChatSwitchScopeContext } from '@/components/bots/bot-chat-switch'
+import { BotChatSwitchScopeContext } from '@/components/bots/chats/bot-chat-switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { useNowSnapshot } from '@/lib/window-activity/use-now'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
-import { isTuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import {
   harnessSwitchModelLabel,
   type AgentSessionChangeSurface
@@ -22,10 +23,12 @@ type HarnessSwitchedLook = Extract<NativeChatNoticeLook, { kind: 'harness-switch
 
 function HarnessBadge({
   agent,
+  executionHostId,
   label,
   strong
 }: {
   agent: string
+  executionHostId?: string
   label: string
   strong?: boolean
 }): React.JSX.Element {
@@ -37,7 +40,12 @@ function HarnessBadge({
           : 'inline-flex min-w-0 items-center gap-1 whitespace-nowrap'
       }
     >
-      {isTuiAgent(agent) ? <AgentVariantIcon agent={agent} size={12} className="shrink-0" /> : null}
+      <AgentVariantIcon
+        agent={agent}
+        executionHostId={executionHostId}
+        size={12}
+        className="shrink-0"
+      />
       <span className="truncate">{label}</span>
     </span>
   )
@@ -61,21 +69,24 @@ function changedWords(t: Translate, via: AgentSessionChangeSurface | undefined, 
 
 /** A quiet inline divider showing where the chat switched agent or model. */
 export function NativeChatHarnessSwitchedRow({
-  look
+  look,
+  executionHostId
 }: {
   look: HarnessSwitchedLook
+  executionHostId?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
+  const agentsVersion = useHostStructuredAgentsVersion()
   // A bot's chat other than its Home Chat: the switch left the bot's default alone.
   const botScope = useContext(BotChatSwitchScopeContext)
   const origin = look.changedBy
   const today = useNowSnapshot(30_000, getNativeChatMessageDay, origin !== undefined)
   // Cross-agent dividers written before changes carried an origin keep naming agents only.
   const endpoint = (agent: string, model?: string, modelLabel?: string): string =>
-    origin || look.sameAgent
+    (origin || look.sameAgent) && (model || modelLabel)
       ? harnessSwitchModelLabel(agent, model, modelLabel)
-      : structuredAgentLabel(agent)
+      : recomputeOn([agentsVersion], () => structuredAgentLabel(agent, executionHostId))
   const fromLabel = endpoint(look.fromAgent, look.fromModel, look.fromModelLabel)
   const toLabel = endpoint(look.toAgent, look.toModel, look.toModelLabel)
   const label = t(
@@ -101,7 +112,12 @@ export function NativeChatHarnessSwitchedRow({
       ? t(
           'bots.chatAgentSwitch.defaultStays',
           '{{name}}’s default stays {{agent}}. Switch in Home Chat to change it.',
-          { name: botScope.botName, agent: structuredAgentLabel(botScope.defaultAgent) }
+          {
+            name: botScope.botName,
+            agent: recomputeOn([agentsVersion], () =>
+              structuredAgentLabel(botScope.defaultAgent, executionHostId)
+            )
+          }
         )
       : null
   const tooltip = [changed, sideChatNote].filter(Boolean)
@@ -112,9 +128,9 @@ export function NativeChatHarnessSwitchedRow({
       tabIndex={tooltip.length > 0 ? 0 : undefined}
       className="inline-flex min-w-0 items-center gap-1.5 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <HarnessBadge agent={look.fromAgent} label={fromLabel} />
+      <HarnessBadge agent={look.fromAgent} executionHostId={executionHostId} label={fromLabel} />
       <ArrowRight aria-hidden="true" className="size-3 shrink-0 opacity-60" />
-      <HarnessBadge agent={look.toAgent} label={toLabel} strong />
+      <HarnessBadge agent={look.toAgent} executionHostId={executionHostId} label={toLabel} strong />
       {thisChatOnly ? <span className="shrink-0 whitespace-nowrap">· {thisChatOnly}</span> : null}
       {viaCli ? <span className="shrink-0 whitespace-nowrap">· {viaCli}</span> : null}
       {time ? (

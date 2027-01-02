@@ -1,40 +1,25 @@
+import type { TaskPageGroups } from '../task-page-groups'
 import { useEffect, useEffectEvent, useRef } from 'react'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useAppStore } from '@/store'
 import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { GitLabTodo } from '../../../../../shared/gitlab/gitlab-types'
-import type { TaskPageProviderMetadataModel } from '../use-task-page-provider-metadata'
+import type { GitLabTodo } from '#shared/gitlab/gitlab-types'
 import { gitLabTaskRepoSelector } from './gitlab-task-repo-selector'
 
-type GitLabTodosLoadingInput = Pick<
-  TaskPageProviderMetadataModel,
-  | 'taskSource'
-  | 'gitlabView'
-  | 'gitlabRefreshNonce'
-  | 'primaryRepo'
-  | 'setGitlabTodos'
-  | 'setGitlabTodosLoading'
-  | 'setGitlabTodosError'
->
-
 /** Todos are user-scoped and ignore repo/chip filters, so they load on their own. */
-export function useTaskPageGitLabTodosLoading({
-  taskSource,
-  gitlabView,
-  gitlabRefreshNonce,
-  primaryRepo,
-  setGitlabTodos,
-  setGitlabTodosLoading,
-  setGitlabTodosError
-}: GitLabTodosLoadingInput): void {
-  // A rewritten repo row is a new object; only its identity re-reads todos.
-  const primaryRepoKey = primaryRepo
-    ? JSON.stringify([primaryRepo.id, getRepoExecutionHostId(primaryRepo), primaryRepo.path])
-    : null
+export function useTaskPageGitLabTodosLoading(
+  groups: Pick<TaskPageGroups, 'repoScope' | 'sourceState' | 'gitlabTodoList' | 'gitlabPage'>
+): void {
+  const { primaryRepo } = groups.repoScope
+  const { taskSource } = groups.sourceState
+  const { gitlabTodosRepoKey, setGitlabTodosState } = groups.gitlabTodoList
+  const {
+    gitlabView,
+    gitlabReloads: { user: gitlabRefreshNonce, itemsChanged: gitlabItemsChangedNonce }
+  } = groups.gitlabPage
   const readPrimaryRepo = useEffectEvent(() => primaryRepo)
-  // The act a settled read answered: entering the view or a Refresh may start a stopped distro (E9).
+  // The act a settled read answered: entering the view or a Refresh may start a stopped distro.
   // `inGitLab`: a GitLab tab already showed here, so switching to todos is the user's tab click.
   const settledAct = useRef({ inTodos: false, inGitLab: false, nonce: gitlabRefreshNonce })
   // The user's entry into todos, held until a todos read settles: a re-run before then still wakes.
@@ -64,46 +49,55 @@ export function useTaskPageGitLabTodosLoading({
     }
     const entered = enteredRef.current
     const repo = readPrimaryRepo()
-    if (!repo?.path) {
+    if (!repo || gitlabTodosRepoKey === null) {
       // An entry with nothing to read is spent, so a repo arriving later is no user act.
       settledAct.current = { inTodos: true, inGitLab: true, nonce: gitlabRefreshNonce }
       enteredRef.current = false
-      setGitlabTodos([])
-      setGitlabTodosError(null)
-      setGitlabTodosLoading(false)
+      setGitlabTodosState(null)
       return
     }
     const userAct =
       settledAct.current.nonce !== gitlabRefreshNonce ||
       (!settledAct.current.inTodos && (entered || settledAct.current.inGitLab))
     let stale = false
-    setGitlabTodosLoading(true)
-    setGitlabTodosError(null)
+    setGitlabTodosState((previous) => ({
+      repoKey: gitlabTodosRepoKey,
+      todos: previous?.repoKey === gitlabTodosRepoKey ? previous.todos : [],
+      loading: true,
+      error: null
+    }))
     const selector = gitLabTaskRepoSelector(repo)
     void gitLabApiFor(selector)
       .todos({ ...selector, ...(userAct ? { wakeWslDistro: true } : {}) })
       .then((todos) => {
         if (!stale) {
-          setGitlabTodos(todos as GitLabTodo[])
+          setGitlabTodosState({
+            repoKey: gitlabTodosRepoKey,
+            todos: todos as GitLabTodo[],
+            loading: false,
+            error: null
+          })
         }
       })
       .catch((error: unknown) => {
         if (!stale) {
-          setGitlabTodos([])
-          setGitlabTodosError(
-            readIpcErrorDetail(error) ??
+          setGitlabTodosState({
+            repoKey: gitlabTodosRepoKey,
+            todos: [],
+            loading: false,
+            error:
+              readIpcErrorDetail(error) ??
               translate(
                 'auto.components.TaskPage.gitlabLoadFailed',
                 'Could not load GitLab work items. Refresh to try again.'
               )
-          )
+          })
         }
       })
       .finally(() => {
         if (!stale) {
           settledAct.current = { inTodos: true, inGitLab: true, nonce: gitlabRefreshNonce }
           enteredRef.current = false
-          setGitlabTodosLoading(false)
         }
       })
     return () => {
@@ -113,9 +107,8 @@ export function useTaskPageGitLabTodosLoading({
     taskSource,
     gitlabView,
     gitlabRefreshNonce,
-    primaryRepoKey,
-    setGitlabTodos,
-    setGitlabTodosError,
-    setGitlabTodosLoading
+    gitlabItemsChangedNonce,
+    gitlabTodosRepoKey,
+    setGitlabTodosState
   ])
 }

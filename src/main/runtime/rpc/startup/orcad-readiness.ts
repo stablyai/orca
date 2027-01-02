@@ -7,7 +7,7 @@ import { waitForStartupPhases } from './startup-phase-wait'
  */
 export type OrcadFeature = 'accounts' | 'sessionSearch' | 'orchestration' | 'unshownPlacement'
 
-export const ORCAD_FEATURES: readonly OrcadFeature[] = [
+const ORCAD_FEATURES: readonly OrcadFeature[] = [
   'accounts',
   'sessionSearch',
   'orchestration',
@@ -15,7 +15,7 @@ export const ORCAD_FEATURES: readonly OrcadFeature[] = [
 ]
 
 // Long enough to ride out a cold start; short enough that a caller's own retry takes over.
-export const ORCAD_FEATURE_WAIT_MS = 10_000
+const ORCAD_FEATURE_WAIT_MS = 10_000
 
 export class OrcadFeatureReadiness {
   private readonly pending = new Map<OrcadFeature, { opened: Promise<void>; open: () => void }>()
@@ -55,10 +55,6 @@ export class OrcadFeatureReadiness {
 
 // One runtime per orcad process; the desktop's never installs one, so all features read open.
 let current = new OrcadFeatureReadiness()
-
-export function orcadFeatureReadiness(): OrcadFeatureReadiness {
-  return current
-}
 
 /** orcad startup: every feature starts closed and opens where its phase finishes. */
 export function installOrcadFeatureReadiness(): OrcadFeatureReadiness {

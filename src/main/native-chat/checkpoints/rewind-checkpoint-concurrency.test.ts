@@ -5,8 +5,9 @@ import path from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import Database from '../../sqlite/sync-database'
-import { migrateJournalDomainSchema } from '../agent-session-journal/journal-domain-schema'
-import { readJournalSqlDatabase } from '../agent-session-journal/journal-sql-database-read'
+import { migrateJournalDomainSchema } from '../agent-session-journal/database/journal-domain-schema'
+import { readJournalSqlDatabase } from '../agent-session-journal/chat-reads/journal-sql-database-read'
+import type { JournalLifecycleBatchInput } from '../agent-session-journal/journal-store-contracts'
 import { applyJournalWriterEffect } from '../agent-session-journal/journal-writer-effects'
 import {
   ACTIVE_RESTORE_SCOPE_TIMEOUT_MS,
@@ -780,7 +781,7 @@ describe('RewindCheckpointService bounded restore fence wait and abort-aware sco
     'rejects a %s handover without dispatching to the provider when the restore fence times out',
     async (kind) => {
       const dispatch = vi.fn()
-      const resolveDispatch = vi.fn(async () => {})
+      const resolveDispatch = vi.fn()
       const captureTurnBaseline = vi.fn(async () => {
         throw new WorkspaceRestoreWaitTimeoutError()
       })
@@ -797,7 +798,8 @@ describe('RewindCheckpointService bounded restore fence wait and abort-aware sco
             automationResultNotes: async () => ({ items: [], submissions: [] })
           },
           prepareHandover: async () => ({ carried: null, personal: true }),
-          resolveDispatch
+          appendLifecycleBatch: ({ dispatches }: JournalLifecycleBatchInput) =>
+            resolveDispatch(dispatches?.[0])
         },
         fence: 1,
         adapter: { dispatch },

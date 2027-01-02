@@ -3,7 +3,7 @@ import type {
   WorkspaceSpaceAnalysis,
   WorkspaceSpaceScanProgress,
   WorkspaceSpaceWorktreeMeasurement
-} from '../../../../../shared/workspace-disk-space/workspace-space-types'
+} from '#shared/workspace-disk-space/workspace-space-types'
 import { retryHeavyWorkers } from '../../../../utility-worker-host/heavy-worker-spawn'
 import { analyzeWorkspaceSpace } from '../../../../workspaces/space-analysis/workspace-space-analysis'
 import {
@@ -16,7 +16,7 @@ import type { RpcContext } from '../../core'
 
 const REPLAY_MEASUREMENT_BATCH_SIZE = 256
 
-export type SharedScanProgressCallback = (
+type SharedScanProgressCallback = (
   progress: WorkspaceSpaceScanProgress,
   options?: { immediate?: boolean }
 ) => void
@@ -48,8 +48,8 @@ function getOrStartSharedHostScan(
     existing.waiters.add(initialWaiter)
     return { shared: existing, joinedExisting: true }
   }
-  const store = ctx.runtime.requireStore()
-  const snapshotDirectory = store.getProfileStorageDirectory?.()
+  const store = ctx.runtime.parts.host.requireStore()
+  const snapshotDirectory = store.getProfileStorageDirectory()
   const endSnapshotScan = beginWorkspaceSpaceSnapshotScan(snapshotDirectory, {
     hostOwnedOnly: true
   })

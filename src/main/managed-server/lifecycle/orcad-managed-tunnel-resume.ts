@@ -1,11 +1,11 @@
-import { sendRemoteRuntimeRequestOnSocket } from '../../../shared/remote-runtime/requests/remote-runtime-request-socket'
+import { sendRemoteRuntimeRequestOnSocket } from '#shared/remote-runtime/requests/remote-runtime-request-socket'
 import {
   getPreferredPairedRuntimeConnection,
   type KnownRuntimeEnvironment,
   type RuntimeSshTunnelLink
-} from '../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
 import type { SshConnection } from '../../ssh/connection/ssh-connection'
-import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import type { OrcadManagedServing } from './orcad-managed-serving'
 import type { SshConnectionManager } from '../../ssh/connection/ssh-connection-manager'
 import type { SshPortForwardManager } from '../../ssh/port-forwarding/ssh-port-forward'
@@ -216,6 +216,7 @@ export class OrcadManagedTunnelResumeRecovery {
     })
     const stillCurrent = async (): Promise<() => boolean> => {
       const resolved = await this.resolveEnvironment(environment.id, active, options)
+      current.environment = resolved?.environment ?? current.environment
       return () =>
         active.connection.getConnectGeneration() === transportGeneration &&
         this.stillOwned(environment.id, active, ownershipGeneration, managerGeneration) &&
@@ -236,6 +237,7 @@ export class OrcadManagedTunnelResumeRecovery {
       return
     }
     recordActiveOrcadTunnel(this.dependencies.active, environment.id, forward, {
+      pairingRevision: current.environment.pairingRevision ?? current.environment.createdAt,
       connection: active.connection,
       preferredPort: deployment.remotePort,
       sshTargetGeneration: active.sshTargetGeneration,

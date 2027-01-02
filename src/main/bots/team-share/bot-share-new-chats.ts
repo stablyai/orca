@@ -1,19 +1,16 @@
-// Which chat a teammate's "new chat" opened, by the id their device minted for it, so a live start, a
-// held message and its redelivery naming that id all land in that one chat, whichever comes first.
-// Keyed by the teammate's own account on the bot, so no one reaches another's chat by its id. Kept in
-// the mutation receipt ledger as other durable request ids are.
+// Pair live starts and held deliveries by bot, account and first-message id.
 import { z } from 'zod'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { hashCanonical } from '../../runtime/rpc/orchestration/mutations/orchestration-mutation-receipt'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 const NEW_CHAT_FINGERPRINT = 'bot-share:new-chat'
 const Opened = lazyZodSchema(() => z.object({ sessionId: z.string().min(1) }))
 
-/** `accountId`: who opens it; `list`: whose list it opens in, when not theirs (a viewed person's). */
-export type BotShareNewChatKey = {
+/** The owner uses null for their own list, distinct from every teammate account. */
+type BotShareNewChatKey = {
   botId: string
-  accountId: string
+  accountId: string | null
   newChatId: string
   list?: string
 }
@@ -21,14 +18,12 @@ export type BotShareNewChatKey = {
 // Starts running in this process, so a live start and a held message at once open one chat.
 const starting = new Map<string, Promise<string>>()
 
-/**
- * The chat recorded for the key, else `start`'s, then recorded. A start left unrecorded by a crash
- * runs again; it reopens that same empty chat (a teammate's new chat reuses their own empty chat).
- */
+/** Retry the start after a crash so it can recover its own empty chat. */
 export async function openBotShareNewChat(
   db: OrchestrationDb,
   key: BotShareNewChatKey,
-  start: () => Promise<string>
+  start: (recover: boolean, excludedSessionId?: string) => Promise<string>,
+  keepExisting?: (sessionId: string) => Promise<boolean> | boolean
 ): Promise<string> {
   const parts = [key.botId, key.accountId, key.newChatId, ...(key.list ? [key.list] : [])]
   const identity = {
@@ -41,22 +36,37 @@ export async function openBotShareNewChat(
   if (running) {
     return await running
   }
-  const begun = db.beginMutationReceipt(identity)
-  if (begun.disposition === 'completed') {
-    const opened = Opened.safeParse(JSON.parse(begun.row.receipt ?? 'null'))
-    if (opened.success) {
-      return opened.data.sessionId
-    }
+  const begun = db.mutationReceipts.beginMutationReceipt(identity)
+  const existing =
+    begun.disposition === 'completed'
+      ? Opened.safeParse(JSON.parse(begun.row.receipt ?? 'null')).data?.sessionId
+      : undefined
+  if (existing !== undefined && !keepExisting) {
+    return existing
   }
   const run = (async () => {
+    if (existing !== undefined && keepExisting && (await keepExisting(existing))) {
+      return existing
+    }
     let sessionId: string
     try {
-      sessionId = await start()
+      // Recover either a pending crash receipt or a replacement committed before receipt update.
+      sessionId = await start(begun.disposition !== 'started', existing)
     } catch (error) {
-      db.discardPendingMutationReceipt(identity.callerFingerprint, identity.requestId)
+      // A failed lookup after a crash must leave the earlier reservation recoverable.
+      if (begun.disposition === 'started') {
+        db.mutationReceipts.discardPendingMutationReceipt(
+          identity.callerFingerprint,
+          identity.requestId
+        )
+      }
       throw error
     }
-    db.completeMutationReceipt({ ...identity, receipt: JSON.stringify({ sessionId }) })
+    db.mutationReceipts.completeMutationReceipt({
+      ...identity,
+      receipt: JSON.stringify({ sessionId }),
+      ...(existing !== undefined ? { expectedReceipt: begun.row.receipt } : {})
+    })
     return sessionId
   })()
   starting.set(identity.requestId, run)
