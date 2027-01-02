@@ -7,7 +7,12 @@ import {
   type UsageLimitContinueSendCut
 } from './structured-agent-session-usage-limit-send'
 import { expect, it } from 'vitest'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
+import { followAgyHostMove } from '../../../providers/accounts/automatic-antigravity-follow'
+import { resolvePublishedUsageLimitState } from './structured-agent-session-usage-limit-disposition'
 import { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
+import { UsageLimitSavedAccountResets } from './structured-agent-session-usage-limit-saved-accounts'
 import { agentSessionRecordFixture } from '../../testing/agent-session-record-test-fixture'
 import {
   HIT,
@@ -198,4 +203,104 @@ it('targets the selected account only for a moved cut with a current witness', a
     ['reset', undefined],
     ['timer', undefined]
   ])
+})
+
+it('refuses following a suspended Antigravity selection so the chat waits for its own reset, leaving Claude and Codex untouched', async () => {
+  const accounts = [
+    { id: 'a', email: 'a@example.invalid' },
+    { id: 'b', email: 'b@example.invalid' },
+    { id: 'c', email: 'c@example.invalid' }
+  ]
+  AGY_HOST_SELECTION.note({ selectedAccountId: 'b', accounts })
+  AGY_HOST_SELECTION.noteSuspended('b')
+  try {
+    const settings = {
+      ...getDefaultSettings('/tmp/orca-test'),
+      automaticAccountSwitching: true
+    }
+    const follow = followAgyHostMove(
+      {
+        settings: () => settings,
+        isAgyHost: () => true,
+        requireStore: () => ({
+          getSettings: () => settings,
+          updateSettings: () => {},
+          flushPendingOrThrowAsync: async () => {}
+        })
+      },
+      AGY_HOST_SELECTION.target
+    )
+    expect(follow('chat-1:cut', 'a', Date.now() - 1000, false, false)).toBe(false)
+
+    const resets = new UsageLimitSavedAccountResets()
+    expect(resets.move('antigravity', 'a', 'b', SWITCHED, 'gemini')).toBeNull()
+    expect(resets.move('claude', 'a', 'b', SWITCHED)).toEqual({ account: 'b' })
+    expect(resets.move('codex', 'a', 'b', SWITCHED)).toEqual({ account: 'b' })
+
+    const holds = new UsageLimitAccountHolds()
+    const home = { variable: 'GEMINI_HOME', path: '/homes/agy' }
+    const record = agentSessionRecordFixture({
+      sessionId: 'agy-wait',
+      provider: 'antigravity',
+      providerHandleChain: [
+        {
+          linkId: 'agy-wait',
+          origin: 'created',
+          mintedAtFence: 3,
+          observedAt: ENDED,
+          handle: {
+            agent: 'antigravity',
+            transport: 'acp',
+            nativeId: 'agy-wait',
+            resumeCursor: JSON.stringify({ v: 1, auth: 'agy-login', model: 'gemini-2.5-pro' })
+          }
+        }
+      ],
+      accountHome: home,
+      launchedAccount: { fence: 3, accountId: 'a', route: 'managed', accountHome: home }
+    })
+    const resetAt = SWITCHED + 3_600_000
+    const raw = { ...CUT, chain: 0, turnEndedAt: ENDED, resetsAt: resetAt }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host supplies only record, home and selection.
+    const host = {
+      store: { getRecord: () => record, hostId: record.location.executionHostId },
+      launchAccountHome: async () => home,
+      usageLimitAutoContinue: {
+        isWorkspaceAsleep: () => false,
+        accountWitness: () => 'b',
+        launchAccountId: () => 'b'
+      }
+    } as unknown as UsageLimitContinueDeps['host']
+
+    await holds.attribute('agy-wait', host, raw, SWITCHED)
+    expect(holds.movesAccount('agy-wait', raw)).toBe(false)
+    const cut = holds.withSwitchReset('agy-wait', raw)
+    expect(cut.resetsAt).toBe(resetAt)
+    expect(cut.resetFromSwitch).toBeUndefined()
+    expect(holds.schedulable('agy-wait', cut, SWITCHED)).toBe(true)
+    expect(holds.readiness('agy-wait', { ...cut, resetsAt: resetAt }, SWITCHED)).toBe(
+      'reading_spent'
+    )
+    expect(
+      resolvePublishedUsageLimitState({
+        cut: { ...cut, resetsAt: resetAt },
+        hold: holds.verdict('agy-wait', { ...cut, resetsAt: resetAt }, SWITCHED),
+        cancel: undefined,
+        attempt: undefined,
+        isEligible: () => true,
+        record,
+        now: SWITCHED
+      })
+    ).toEqual({
+      state: 'scheduled',
+      turnItemId: CUT.turnItemId,
+      resetsAt: resetAt
+    })
+    // Once A's own reset + grace arrives, the chat resumes by itself.
+    expect(holds.readiness('agy-wait', { ...cut, resetsAt: resetAt }, resetAt + 60_000)).toBe(
+      'ready'
+    )
+  } finally {
+    AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
+  }
 })

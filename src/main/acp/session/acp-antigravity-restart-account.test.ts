@@ -243,18 +243,17 @@ it('marks the account a chat launched on after the host selection moves, and ign
   }
 
   try {
+    await runSuspensionRefusal({ ...HOST_TEST_LOCATION, wslDistro: 'Ubuntu' })
+    expect(pick(['b', 'c'])).toEqual({
+      candidate: expect.objectContaining({ accountId: 'b' })
+    })
+
     await runSuspensionRefusal()
     expect(pick(['b', 'c'])).toEqual({
       candidate: expect.objectContaining({ accountId: 'c' })
     })
     expect(pick(['c'])).toEqual({
       candidate: expect.objectContaining({ accountId: 'c' })
-    })
-
-    AGY_HOST_SELECTION.noteRemoved('b')
-    await runSuspensionRefusal({ ...HOST_TEST_LOCATION, wslDistro: 'Ubuntu' })
-    expect(pick(['b', 'c'])).toEqual({
-      candidate: expect.objectContaining({ accountId: 'b' })
     })
   } finally {
     AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })

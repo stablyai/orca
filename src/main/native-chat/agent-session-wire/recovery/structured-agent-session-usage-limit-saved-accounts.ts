@@ -4,6 +4,7 @@
 
 import type { LocalCooldown } from '#shared/settings/account-fallback-cooldowns'
 import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automatic-switch-adapter'
+import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
 import { agyRecordQuotaGroup } from '../../../antigravity/accounts/agy-quota-group'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 
@@ -77,6 +78,9 @@ export class UsageLimitSavedAccountResets {
     hold?: AutomaticSwitchAdapter['targetHold']
   ): UsageLimitSavedAccountMove | null {
     if (hit === undefined || selected === undefined || hit === selected) {
+      return null
+    }
+    if (provider === 'antigravity' && AGY_HOST_SELECTION.isSuspended(selected)) {
       return null
     }
     const keys = group === 'all' ? ['gemini', '3p', 'all'] : group ? [group, 'all'] : ['']

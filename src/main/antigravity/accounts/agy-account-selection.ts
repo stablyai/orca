@@ -73,6 +73,7 @@ export class AgyAccountSelection {
     ) {
       this.stuck = null
       this.pendingRepair = null
+      this.suspended.clear()
     }
     this.emails = new Map(
       vault.accounts.flatMap((account) => (account.email ? [[account.id, account.email]] : []))
@@ -97,14 +98,6 @@ export class AgyAccountSelection {
       (this.stuck.target === NONE || this.stuck.target !== nextSelected)
     if (clearedPreReadStuck) {
       this.stuck = null
-    }
-    if (this.suspended.size > 0) {
-      const saved = new Set(vault.accounts.map((account) => account.id))
-      for (const id of this.suspended) {
-        if (!saved.has(id)) {
-          this.suspended.delete(id)
-        }
-      }
     }
     this.savedCount = vault.accounts.length
     this.selected = vault.selectedAccountId ?? null
@@ -143,7 +136,6 @@ export class AgyAccountSelection {
 
   /** Marks an account ID as removed while any live tracked invocation still references it. */
   noteRemoved(accountId: string): void {
-    this.suspended.delete(accountId)
     if (this.tracked.noteRemoved(accountId)) {
       this.emitDriftingChanged()
     }

@@ -25,6 +25,7 @@ export function matchTerminalPaneAccount(
     incarnationId: string | null | undefined
     launchTokenHash?: string | null
     sessionId?: string | null
+    requireSession?: boolean
   }
 ): PersistedPaneAccountMatch {
   if (!record || record.provider !== expected.provider) {
@@ -34,10 +35,11 @@ export function matchTerminalPaneAccount(
     Boolean(record.launchTokenHash) &&
     Boolean(expected.launchTokenHash) &&
     record.launchTokenHash !== expected.launchTokenHash
-  const sessionMismatch =
-    Boolean(record.sessionId) &&
-    Boolean(expected.sessionId) &&
-    record.sessionId !== expected.sessionId
+  const sessionMismatch = expected.requireSession
+    ? !record.sessionId || record.sessionId !== expected.sessionId
+    : Boolean(record.sessionId) &&
+      Boolean(expected.sessionId) &&
+      record.sessionId !== expected.sessionId
   if (
     !isEquivalentPaneKey(record.paneKey, expected.paneKey) ||
     !expected.incarnationId ||
@@ -59,6 +61,7 @@ export type PersistedPaneAccountOps = {
       paneKey: string
       pty: { ptyId: string; incarnationId?: string | null }
       session?: { id: string } | null
+      requireSession?: boolean
     }
   ) => PersistedPaneAccountMatch
   note: (
@@ -93,7 +96,8 @@ export function createPersistedPaneAccountOps<T extends { incarnationId?: string
         paneKey: pane.paneKey,
         incarnationId: pane.pty.incarnationId,
         launchTokenHash: hooks.getHydratedLaunchTokenHashForPaneKey(pane.paneKey),
-        sessionId: pane.session?.id
+        sessionId: pane.session?.id,
+        requireSession: pane.requireSession
       }),
     note: (provider, ptyId, accountId, sessionId) => {
       if (accountId === undefined) {
