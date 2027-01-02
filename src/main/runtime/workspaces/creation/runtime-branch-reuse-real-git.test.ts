@@ -1,9 +1,8 @@
-import { execFileSync } from 'node:child_process'
 import { mkdir, mkdtemp, realpath, writeFile } from 'node:fs/promises'
 
 import { tmpdir } from 'node:os'
 
-import { delimiter, join } from 'node:path'
+import { join } from 'node:path'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Repo } from '#shared/repository/repo-types'
@@ -11,6 +10,7 @@ import type { CreateWorktreeArgs } from '#shared/worktree/create-types'
 import { resolveConfiguredGitPushTarget } from '#shared/git/remotes/git-push-target-resolution'
 import { removeTempDirs } from '#shared/testing/remove-temp-dirs.test-support'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
+import { useMacGitNames } from '../../../git/mac-git-names.test-fixture'
 import { addWorktree } from '../../../git/worktrees/creation/worktree-add'
 import { resolveLocalWorktreeCreateBase } from '../../../workspaces/creation/local-worktree-create-base'
 import { fetchMissingCreateBase } from '../../../workspaces/creation/missing-create-base-fetch'
@@ -627,22 +627,7 @@ describe('push target owner with real Git', () => {
     'saves the branch name macOS Git stored instead of the one requested',
     async () => {
       const f = await fixture()
-      if (process.platform !== 'darwin') {
-        // macOS Git composes every argument before reading it; do the same here.
-        const realGit = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim()
-        const bin = join(f.root, 'bin')
-        await mkdir(bin)
-        await writeFile(
-          join(bin, 'git'),
-          `#!${process.execPath}
-const args = process.argv.slice(2).map((arg) => arg.normalize('NFC'))
-const run = require('node:child_process').spawnSync(${JSON.stringify(realGit)}, args, { stdio: 'inherit' })
-process.exit(run.status ?? 1)
-`,
-          { mode: 0o755 }
-        )
-        vi.stubEnv('PATH', `${bin}${delimiter}${process.env.PATH}`)
-      }
+      await useMacGitNames(f.root)
       const worktreePath = join(f.root, 'review')
       const requested = 'cafe\u0301'
       const meta = await checkoutForReview(f, worktreePath, requested)

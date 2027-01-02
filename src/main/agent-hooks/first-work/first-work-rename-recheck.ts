@@ -98,6 +98,16 @@ export function checkoutGitExec(checkoutPath: string): GitExec {
   return (args) => gitExecFileAsync(args, { cwd: checkoutPath })
 }
 
+/** macOS Git stores a composed name whatever spelling was requested, so read a decomposed one back. */
+export async function storedBranchName(exec: GitExec, requested: string): Promise<string> {
+  const composed = requested.normalize('NFC')
+  if (requested === composed) {
+    return requested
+  }
+  const stored = await getGitCurrentBranchName(exec)
+  return stored?.normalize('NFC') === composed ? stored : requested
+}
+
 /** Git moves reflogs through one temp file per repository, so overlapping renames break each other. */
 export async function withRepoRenameLock<T>(
   checkoutPath: string,
@@ -145,7 +155,7 @@ export async function renameCheckedOutBranch(
     })
   } catch (error) {
     // Git exits 128 after moving the branch when another process holds the config lock.
-    if ((await getGitCurrentBranchName(exec)) === newBranch) {
+    if ((await getGitCurrentBranchName(exec)) === (await storedBranchName(exec, newBranch))) {
       await gitConfigWrite(
         ['config', '--rename-section', `branch.${currentBranch}`, `branch.${newBranch}`],
         checkoutPath,
