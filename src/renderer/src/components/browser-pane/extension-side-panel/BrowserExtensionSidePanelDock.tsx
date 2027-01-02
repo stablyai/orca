@@ -127,20 +127,52 @@ function SidePanelResizeHandle({
         // Why straight to the style: one store write per drag, not one per frame.
         setBrowserExtensionSidePanelWidth(slotRoot, panelWidthValue(width))
       }
+      const onPointerEnd = (endEvent: PointerEvent): void => {
+        if (endEvent.pointerId === event.pointerId) {
+          cleanup()
+        }
+      }
+      const onVisibilityChange = (): void => {
+        if (document.visibilityState === 'hidden') {
+          cleanup()
+        }
+      }
+      let cleaned = false
       const cleanup = (): void => {
-        handle.removeEventListener('pointermove', onMove)
-        handle.removeEventListener('pointerup', cleanup)
-        handle.removeEventListener('pointercancel', cleanup)
+        if (cleaned) {
+          return
+        }
+        cleaned = true
+        window.removeEventListener('pointermove', onMove)
+        window.removeEventListener('pointerup', onPointerEnd)
+        window.removeEventListener('pointercancel', onPointerEnd)
+        handle.removeEventListener('lostpointercapture', onPointerEnd)
+        window.removeEventListener('blur', cleanup)
+        document.removeEventListener('visibilitychange', onVisibilityChange)
+        window.removeEventListener('pointerdown', onPointerEnd, true)
+        try {
+          if (handle.hasPointerCapture(event.pointerId)) {
+            handle.releasePointerCapture(event.pointerId)
+          }
+        } catch {
+          // Best effort: unmount or blur can run after Chromium has already dropped capture.
+        }
         releasePassthrough()
-        cleanupRef.current = null
+        if (cleanupRef.current === cleanup) {
+          cleanupRef.current = null
+        }
         // Why only after a move: the rendered width may be capped by a narrow pane.
         if (width !== null) {
           setWidth(width)
         }
       }
-      handle.addEventListener('pointermove', onMove)
-      handle.addEventListener('pointerup', cleanup)
-      handle.addEventListener('pointercancel', cleanup)
+      window.addEventListener('pointermove', onMove)
+      window.addEventListener('pointerup', onPointerEnd)
+      window.addEventListener('pointercancel', onPointerEnd)
+      handle.addEventListener('lostpointercapture', onPointerEnd)
+      window.addEventListener('blur', cleanup)
+      document.addEventListener('visibilitychange', onVisibilityChange)
+      window.addEventListener('pointerdown', onPointerEnd, true)
       cleanupRef.current = cleanup
     },
     [readMaxWidth, root, setWidth, slotRoot]
