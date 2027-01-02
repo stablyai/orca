@@ -110,6 +110,7 @@ An app theme may add one image painted behind the window's translucent surfaces:
     "path": "images/dusk.webp",
     "videoPath": "images/dusk.mp4",
     "opacity": 0.35,
+    "chatOpacity": 0.45,
     "size": "cover",
     "position": "center"
   }
@@ -150,13 +151,16 @@ An app theme may add one image painted behind the window's translucent surfaces:
   several times the CPU of a video.
 
 - `opacity` (0 to 1, default 1) is how strongly the image shows through the theme's
-  `--background`; `size` is `cover` (default), `contain` or `tile` (a video covers instead);
-  `position` is `center` (default), `top`, `bottom`, `left` or `right`.
+  `--background`; `chatOpacity` (0.35 to 1, default 0.8, Orca 1.4.330 and later) sets the minimum
+  opacity of the agent chat canvas over the image, so chat panes follow Background Opacity down to
+  that floor instead of stopping at 0.8 (earlier releases ignore `chatOpacity`); `size` is `cover`
+  (default), `contain` or `tile` (a video covers instead); `position` is `center` (default), `top`,
+  `bottom`, `left` or `right`.
 - The image and video are never blurred. Sidebars, editors and pages stay opaque; it
-  shows through terminals and agent chats when the user's terminal Background Opacity is below 1.
-  Chat text sits on the chat canvas at that opacity (at least 0.8); message bubbles, code blocks,
-  approval and question cards, the composer and menus stay opaque. A chat split beside terminals
-  in one tab stays opaque.
+  shows through terminals and agent chats (including a chat split beside terminals in one tab)
+  when the user's terminal Background Opacity is below 1. Chat text sits on the chat canvas at
+  that opacity (at least `chatOpacity`, default 0.8); message bubbles, code blocks, approval and
+  question cards, the composer and menus stay opaque.
 - Orca releases without background images ignore the field (`validate:plugin` on them reports it).
 
 ## Terminal themes

@@ -24,3 +24,20 @@ it.skipIf(process.platform === 'win32')(
     expect(resolved?.videoUrl).toMatch(/\?v=missing$/)
   }
 )
+
+it('forwards chatOpacity on resolved plugin theme backgrounds', async () => {
+  const plugin = {
+    pluginKey: 'acme.theme',
+    isDev: false,
+    contentHash: 'deadbeef',
+    rootDir: '/unused'
+  }
+  const withChatOpacity = await resolvePluginThemeBackground(plugin, 0, {
+    ...background,
+    chatOpacity: 0.42
+  })
+  expect(withChatOpacity?.chatOpacity).toBe(0.42)
+
+  const withoutChatOpacity = await resolvePluginThemeBackground(plugin, 0, background)
+  expect(withoutChatOpacity?.chatOpacity).toBeUndefined()
+})
