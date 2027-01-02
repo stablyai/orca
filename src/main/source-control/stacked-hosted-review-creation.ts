@@ -25,6 +25,10 @@ export async function createStackedHostedReview(
   executionHostId: ExecutionHostId,
   options: HostedReviewExecutionOptions = {}
 ): Promise<CreateStackedHostedReviewResult> {
+  // Only forks send a target, and a stack cannot span the fork and its parent.
+  if (input.targetRepo !== undefined) {
+    return stackedReviewFailure('stacks_unavailable')
+  }
   const operation = async (): Promise<CreateStackedHostedReviewResult> => {
     const base =
       input.provider === 'github'

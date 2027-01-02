@@ -3,6 +3,7 @@ import { githubCreationImageUploadAddress } from '@/components/github/github-cre
 import { CreateHostedReviewComposer } from '../../hosted-review/creation/CreateHostedReviewComposer'
 import { CommitArea } from '../commit/commit-area'
 import { localizedDivergedTwinsNextStep } from '@/lib/source-control/actions/source-control-primary-action'
+import { opensInForkParent } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import { isStageableStatusEntry } from '#shared/source-control/listing/source-control-discard-all-sequence'
 import type { SourceControlPanelReadyProps } from './panel-props'
 
@@ -60,6 +61,7 @@ export function SourceControlCommitSurface({
           model.onPrImageUploadPending
         )}
         provider={hostedReviewCreateProvider}
+        toForkParent={opensInForkParent(model.hostedReviewCreation?.fork, activeRepo)}
         branch={model.branchName}
         createError={
           createPrIntentNotice?.tone === 'destructive' ? createPrIntentNotice.message : null

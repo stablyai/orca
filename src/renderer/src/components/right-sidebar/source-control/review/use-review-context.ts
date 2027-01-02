@@ -34,6 +34,7 @@ export function useSourceControlReviewContext(panelState: SourceControlPanelStat
 
   const hostedReviewState = useSourceControlHostedReviewState({
     activePrFromQueue,
+    activeRepo,
     activeRepoId,
     activeWorktreeId,
     branchName,

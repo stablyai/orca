@@ -13,10 +13,15 @@ export function useChecksPanelCreatedReview({
   workspace,
   panel,
   review,
+  eligibility,
   polling,
   reviewActions
-}: Pick<ChecksPanelGroups, 'workspace' | 'panel' | 'review' | 'polling' | 'reviewActions'>) {
+}: Pick<
+  ChecksPanelGroups,
+  'workspace' | 'panel' | 'review' | 'eligibility' | 'polling' | 'reviewActions'
+>) {
   const { activeWorktree, activeWorktreeId, branch, operationStore, repo } = workspace
+  const { confirmedFork } = eligibility
   const {
     fetchHostedReviewForBranch,
     setRightSidebarOpen,
@@ -42,6 +47,7 @@ export function useChecksPanelCreatedReview({
         provider: HostedReviewProvider
         number: number
         url: string
+        head?: string
       },
       // Late creation still links its worktree but must not update a panel that switched context.
       panelShowsReview: boolean
@@ -55,7 +61,7 @@ export function useChecksPanelCreatedReview({
         setRightSidebarTab('checks')
       }
       try {
-        const createdLink = resolveCreatedHostedReviewLink(result.provider, result.number)
+        const createdLink = resolveCreatedHostedReviewLink(result, confirmedFork, branch)
         if (activeWorktreeId && result.provider !== 'unsupported') {
           await updateWorktreeMeta(activeWorktreeId, createdLink.worktree, {
             executionHostId: activeWorktreeHostId
@@ -123,6 +129,7 @@ export function useChecksPanelCreatedReview({
       fallbackGitHubPRNumber,
       fetchGitLabDetails,
       fetchHostedReviewForBranch,
+      confirmedFork,
       linkedAzureDevOpsPR,
       linkedBitbucketPR,
       linkedGiteaPR,

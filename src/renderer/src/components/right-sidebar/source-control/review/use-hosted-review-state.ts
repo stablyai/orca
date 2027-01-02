@@ -1,6 +1,10 @@
 import { useMemo, useRef, useState } from 'react'
 import { localizedHostedReviewCopy } from '@/i18n/hosted-review-localized-copy'
-import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import { hostedReviewBaseMatchesHead } from '#shared/source-control/hosted-review/hosted-review-refs'
+import {
+  opensInForkParent,
+  type HostedReviewInfo
+} from '#shared/source-control/hosted-review/hosted-review-contracts'
 import { isGitHubPRSuppressed } from '../../../../../../shared/worktree/hosted-review/github-pr-suppression'
 import { resolveHostedReviewCreationProvider } from '../../../../../../shared/source-control/hosted-review/hosted-review-creation-providers'
 import { isStaleMergedGitHubReviewForHead } from '@/store/slices/hosted-review/hosted-review-cache-state'
@@ -15,6 +19,7 @@ import { useTranslate } from '@/i18n/use-translate'
 /** Scope both cached reviews and eligibility so previous-target responses are ignored. */
 export function useSourceControlHostedReviewState({
   activePrFromQueue,
+  activeRepo,
   activeRepoId,
   activeWorktreeId,
   branchName,
@@ -25,6 +30,7 @@ export function useSourceControlHostedReviewState({
   suppressedGitHubPR
 }: {
   activePrFromQueue: SourceControlWorktreeContext['activePrFromQueue']
+  activeRepo: SourceControlWorktreeContext['activeRepo']
   activeRepoId: string | null
   activeWorktreeId: string | null
   branchName: string
@@ -78,8 +84,17 @@ export function useSourceControlHostedReviewState({
     rawHostedReview?.provider === 'github' &&
     isGitHubPRSuppressed({ linkedPR, suppressedGitHubPR }, rawHostedReview.number)
   const hostedReview = hasSuppressedGitHubPR ? null : rawHostedReview
+  const originRefusesDefaultBranch =
+    activeRepo &&
+    scopedHostedReviewCreation?.fork &&
+    scopedHostedReviewCreation.blockedReason !== 'existing_review' &&
+    !opensInForkParent(scopedHostedReviewCreation.fork, activeRepo) &&
+    hostedReviewBaseMatchesHead(scopedHostedReviewCreation.defaultBaseRef ?? '', branchName)
   const hostedReviewCreation =
-    hasSuppressedGitHubPR && rawHostedReview
+    // Eligibility looks the number up in the fork, so it misses the open review in the parent.
+    rawHostedReview &&
+    (hasSuppressedGitHubPR ||
+      (scopedHostedReviewCreation?.fork && /^(open|draft)$/.test(rawHostedReview.state)))
       ? {
           provider: 'github' as const,
           review: { number: rawHostedReview.number, url: rawHostedReview.url },
@@ -88,7 +103,15 @@ export function useSourceControlHostedReviewState({
           nextAction: 'open_existing_review' as const,
           reviewLookupOutcome: 'found' as const
         }
-      : scopedHostedReviewCreation
+      : originRefusesDefaultBranch
+        ? // Refuse before Create PR commits or pushes the fork's default branch.
+          {
+            ...scopedHostedReviewCreation,
+            canCreate: false,
+            blockedReason: 'default_branch' as const,
+            nextAction: null
+          }
+        : scopedHostedReviewCreation
   const hostedReviewCreateProvider = resolveHostedReviewCreationProvider(
     hostedReviewCreation?.provider
   )

@@ -8,6 +8,7 @@ import type {
   ProviderCheckSummary
 } from '../../github/pull-requests/pull-request-types'
 import type { GitHubRepositoryIdentity } from '../../github/repositories/repository-identity'
+import type { Repo } from '../../repository/repo-types'
 
 export type HostedReviewProvider =
   | 'github'
@@ -130,6 +131,8 @@ export type CreateHostedReviewInput = {
   draft?: boolean
   worktreePath?: string
   useTemplate?: boolean
+  /** GitHub `owner/repo` the caller showed, empty if unconfirmed; absent means origin. */
+  targetRepo?: string
 }
 
 export type CreateHostedReviewArgs = CreateHostedReviewInput & {
@@ -170,12 +173,15 @@ export type CreateHostedReviewFailureReason =
   | 'base_and_title_required'
   | 'rejected'
   | 'repository_not_found'
+  | 'target_unconfirmed'
+  | 'target_permission'
   | 'create_failed'
   | 'creation_unconfirmed'
   | StackedReviewFailureReason
 
 export type CreateHostedReviewResult =
-  | { ok: true; number: number; url: string }
+  /** `head`: the branch name on the server, without the owner. Set only when a local rename left it behind. */
+  | { ok: true; number: number; url: string; head?: string }
   | {
       ok: false
       code: CreateHostedReviewErrorCode
@@ -183,9 +189,10 @@ export type CreateHostedReviewResult =
       error: string
       /** Absent from older hosts; clients then show `error`. */
       reason?: CreateHostedReviewFailureReason
-      /** The base branch named by the `base_not_on_remote` reason. */
+      /** The base named by `base_not_on_remote`, or `owner/repo:branch` by `target_permission`. */
       base?: string
       existingReview?: HostedReviewSummary
+      head?: string
     }
 
 export type CreateStackedHostedReviewResult =
@@ -251,7 +258,21 @@ export type HostedReviewCreationEligibility = {
   projectDefaults?: { draft: boolean | null; useTemplate: boolean | null }
   /** Present only when the executing host supports GitHub stack creation. */
   stackedCreationSupported?: boolean
+  /** Present unless GitHub confirmed origin is no fork; a null parent means it gave no clear answer. */
+  fork?: { origin: string; remote: string; parent: string | null }
 }
+
+type Fork = HostedReviewCreationEligibility['fork']
+type SourceChoice = Pick<Repo, 'issueSourcePreference'>
+
+/** The `targetRepo` to show and send. */
+export function pullRequestTargetRepo(fork: Fork, repo: SourceChoice): string | undefined {
+  return fork && (repo.issueSourcePreference === 'origin' ? fork.origin : (fork.parent ?? ''))
+}
+
+/** Then equal head and base names are two branches: the fork's `main` can go to the parent's. */
+export const opensInForkParent = (fork: Fork, repo: SourceChoice): boolean =>
+  Boolean(fork?.parent && repo.issueSourcePreference !== 'origin')
 
 export type HostedReviewCreationEligibilityArgs = {
   repoPath: string
@@ -275,6 +296,8 @@ export type HostedReviewCreationEligibilityArgs = {
   currentHeadOid?: string | null
   /** The user's Create PR: it may start the repo's stopped WSL distro. */
   wakeWslDistro?: boolean
+  /** The caller sends `targetRepo` on create; without it a fork's default branch stays refused. */
+  sendsTargetRepo?: boolean
   /** Paired clients can request project defaults and the review template together. */
   includeTemplate?: boolean
 }

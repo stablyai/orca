@@ -13,6 +13,7 @@ import type { SourceControlRowOpenEvent } from '../listing/split-open'
 import { openGitGraph } from '@/lib/source-control/graph/git-graph-tab'
 import type { SourceControlPanelReadyProps } from './panel-props'
 import { cn } from '@/lib/class-names'
+import { PullRequestTargetRow } from '../../hosted-review/creation/PullRequestTargetRow'
 import {
   SourceControlHeaderOverflowMenu,
   type SourceControlPanelActions
@@ -193,6 +194,16 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
           }
           toolsInFileListHeader={isGitHistoryVisible}
         />
+        {!/^(open|draft)$/.test(hostedReview?.state ?? '') && visibleCreatePrHeaderAction ? (
+          <PullRequestTargetRow
+            repo={props.activeRepo}
+            fork={model.hostedReviewCreation?.fork}
+            disabled={
+              model.isCreatingPr || model.isCreatePrIntentInFlight || model.reviewForm.generating
+            }
+            className="px-3 pb-1"
+          />
+        ) : null}
 
         <Collapse
           open={Boolean(activeWorktreeId && worktreePath && diffCommentCount > 0)}

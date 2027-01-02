@@ -29,6 +29,7 @@ export type CreatedHostedReview = {
   provider: HostedReviewProvider
   number: number
   url: string
+  head?: string
 }
 
 export type HostedReviewCreatedContext = {

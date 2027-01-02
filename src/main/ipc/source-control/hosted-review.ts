@@ -145,7 +145,8 @@ export function registerHostedReviewHandlers(
       title: args.title,
       body: args.body,
       draft: args.draft,
-      ...(args.useTemplate !== undefined ? { useTemplate: args.useTemplate } : {})
+      ...(args.useTemplate !== undefined ? { useTemplate: args.useTemplate } : {}),
+      targetRepo: args.targetRepo
     }
     const executionHostId = getStoredRepoExecutionHostId(repo)
     const result = await createHostedReview(worktreePath, input, executionHostId, executionOptions)
@@ -176,7 +177,8 @@ export function registerHostedReviewHandlers(
       title: args.title,
       body: args.body,
       draft: args.draft,
-      ...(args.useTemplate !== undefined ? { useTemplate: args.useTemplate } : {})
+      ...(args.useTemplate !== undefined ? { useTemplate: args.useTemplate } : {}),
+      targetRepo: args.targetRepo
     }
     const result = await createStackedHostedReview(
       worktreePath,

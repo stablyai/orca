@@ -86,7 +86,8 @@ export function useSourceControlCreatePrIntentReview({
         composerBaseRef: prBase
       }).trim()
       const baseBranch = stripBaseRef(base)
-      if (!baseBranch || hostedReviewBaseMatchesHead(base, token.branch)) {
+      const toParent = Boolean(token.targetRepo && token.targetRepo === eligibility.fork?.parent)
+      if (!baseBranch || (hostedReviewBaseMatchesHead(base, token.branch) && !toParent)) {
         setCreatePrIntentNotice(operationStore, {
           tone: 'destructive',
           message: translate(
@@ -222,17 +223,15 @@ export function useSourceControlCreatePrIntentReview({
               body: fields.body,
               draft: fields.draft,
               worktreePath: token.worktreePath,
-              useTemplate: currentDefaults.useTemplate
+              useTemplate: currentDefaults.useTemplate,
+              // The click's target; a fork found only during the run was never shown.
+              targetRepo: token.targetRepo ?? (eligibility.fork && '')
             })
 
             const openChecks = startedInForeground && createPrIntentIsForeground()
             if (result.ok) {
               await handlePullRequestCreated(
-                {
-                  provider: eligibility.provider,
-                  number: result.number,
-                  url: result.url
-                },
+                { ...result, provider: eligibility.provider },
                 {
                   repoPath: activeRepo.path,
                   repoId: activeRepo.id,
@@ -253,7 +252,8 @@ export function useSourceControlCreatePrIntentReview({
                 {
                   provider: eligibility.provider,
                   number: result.existingReview.number,
-                  url: result.existingReview.url
+                  url: result.existingReview.url,
+                  head: result.head
                 },
                 {
                   repoPath: activeRepo.path,

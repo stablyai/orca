@@ -115,6 +115,7 @@ export const HOSTED_REVIEW_METHODS = [
         linkedGiteaPR: params.linkedGiteaPR ?? null,
         currentHeadOid: params.currentHeadOid ?? null,
         wakeWslDistro: params.wakeWslDistro,
+        sendsTargetRepo: params.sendsTargetRepo,
         includeTemplate: params.includeTemplate
       })
     }
@@ -139,7 +140,8 @@ export const HOSTED_REVIEW_METHODS = [
         title: params.title,
         body: params.body,
         draft: params.draft,
-        useTemplate: params.useTemplate
+        useTemplate: params.useTemplate,
+        targetRepo: params.targetRepo
       })
     }
   }),
@@ -165,7 +167,8 @@ export const HOSTED_REVIEW_METHODS = [
         title: params.title,
         body: params.body,
         draft: params.draft,
-        useTemplate: params.useTemplate
+        useTemplate: params.useTemplate,
+        targetRepo: params.targetRepo
       })
     }
   })
