@@ -30,9 +30,9 @@ it.each([
     }
   ],
   [
-    'by hand moves a target an older window named for the branch left',
+    'from an older window keeps the branch it named for the target',
     'new',
-    'new',
+    'old',
     {
       linkedPR: 99,
       pushTarget: { remoteName: 'origin', branchName: 'theirs', localBranchName: 'old' }
@@ -113,7 +113,7 @@ it.each([
     expect(rows[id]?.linkedPR).toBe(99)
     expect(rows[id]?.pushTarget?.localBranchName).toBe(savedFor)
     // Without it, a switch made while Orca is closed would push into this review.
-    const owner = 'createdReviewBranch' in request ? request.createdReviewBranch : checkedOut
+    const owner = 'pushTarget' in request ? request.pushTarget?.localBranchName : checkedOut
     expect(rows[id]?.reviewLinkBranch).toBe(owner)
     const savedTarget = rows[id]?.pushTarget
     if (savedTarget && savedFor !== checkedOut) {

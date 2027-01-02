@@ -16,7 +16,6 @@ import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { getGitCurrentBranchName } from '#shared/git/refs/git-current-branch'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { gitReadOptionsForWorktree } from '../../../git/command-runner/git-runtime-options'
-import { pushTargetWithLocalBranch } from '../../../git/remotes/worktree-push-target-ownership'
 import { hasHostedReviewLink } from '#shared/worktree/hosted-review/hosted-review-links'
 import { assertRuntimeReadWslDistroRunning } from '../../integrations/git/runtime-wsl-background-read-gate'
 
@@ -81,26 +80,19 @@ export class ManagedWorktreeMetadataUpdates {
       this.host.notifyFolderWorkspaceChanged()
       return this.ports.showWorktree(worktreeSelector)
     }
-    let nextUpdates = updates
-    let reviewBranch = createdReviewBranch ?? null
-    if (updates.pushTarget && !updates.pushTarget.localBranchName) {
-      reviewBranch ??= await this.readCurrentBranch(worktreeSelector)
-      if (reviewBranch) {
-        nextUpdates = {
-          ...updates,
-          pushTarget: pushTargetWithLocalBranch(updates.pushTarget, reviewBranch)
-        }
-      }
-    } else if (
-      hasHostedReviewLink(updates) ||
-      updates.linkedItems?.some((item) => item.type !== 'issue')
+    let reviewBranch = updates.pushTarget?.localBranchName ?? createdReviewBranch ?? null
+    if (
+      !reviewBranch &&
+      (updates.pushTarget ||
+        hasHostedReviewLink(updates) ||
+        updates.linkedItems?.some((item) => item.type !== 'issue'))
     ) {
-      // The listed branch, or one an older window sent, can predate a terminal checkout.
-      reviewBranch ??= await this.readCurrentBranch(worktreeSelector)
+      // The listed branch can predate a terminal checkout.
+      reviewBranch = await this.readCurrentBranch(worktreeSelector)
     }
     return updateRuntimeManagedWorktreeMetadata({
       selector: worktreeSelector,
-      updates: nextUpdates,
+      updates,
       reviewBranch,
       store: this.store,
       ports: this.ports

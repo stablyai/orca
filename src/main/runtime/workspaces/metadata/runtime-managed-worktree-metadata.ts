@@ -230,8 +230,12 @@ export function reviewLinkUpdates(
   // Adding an issue re-sends the unchanged link; that must not hide the switch.
   const relinks = requested.linkedItemsSelectionChanged !== false && hasHostedReviewLink(requested)
   const linksNew = linksNewHostedReview(links, existing)
+  const ownedTarget =
+    requested.pushTarget && branch
+      ? { pushTarget: pushTargetWithLocalBranch(requested.pushTarget, branch) }
+      : {}
   if (!relinks && !linksNew) {
-    return {}
+    return ownedTarget
   }
   if (!branch) {
     // Without a branch to own it, a new link's target could send Push to the wrong review.
@@ -240,9 +244,7 @@ export function reviewLinkUpdates(
   const dropsTarget = requested.pushTarget === undefined && belongsToAnotherBranch(existing, branch)
   return {
     reviewLinkBranch: canonicalHostedReviewBranchIdentity(branch),
-    ...(requested.pushTarget
-      ? { pushTarget: pushTargetWithLocalBranch(requested.pushTarget, branch) }
-      : {}),
+    ...ownedTarget,
     ...(dropsTarget ? { pushTarget: undefined } : {}),
     // The store restores the target unless the update names the review it selects.
     ...(dropsTarget && requested.linkedItems

@@ -40,9 +40,14 @@ import {
   type WorkspaceOwnerRef
 } from '@/lib/workspace/ownership/resolve-owner'
 import { hasUniqueIndexedRepositoryHost } from '@/lib/workspace/ownership/repository-owner-index'
-import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 import { errorMessage } from '#shared/errors/error-message'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import type { Worktree } from '#shared/worktree/types'
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
@@ -83,7 +88,7 @@ export function createUpdateWorktreeMeta(
     if (shouldApply && !shouldApply(worktree)) {
       return { ok: true }
     }
-    let plan = planWorktreeMetaUpdate({
+    const plan = planWorktreeMetaUpdate({
       worktree,
       mutation,
       linkedPullRequest,
@@ -91,23 +96,25 @@ export function createUpdateWorktreeMeta(
       now: Date.now()
     })
 
-    // A failed save must leave the error visible even when the recovery fetch also fails.
-    // A new link also waits, as only the host knows the branch it belongs to.
+    // A new link waits for its save, as only the host knows the branch it belongs to.
     const linksReview = worktree !== undefined && linksNewHostedReview(plan.updates, worktree)
+    let shown = linksReview
+      ? { updates: pickFields(plan.updates, (key) => !isLinkField(key)) }
+      : plan
+    // A failed save must leave the error visible even when the recovery fetch also fails.
     const showOnlyOnceSaved =
-      linksReview ||
-      (mutation.firstAgentMessageRenameError === null && mutation.displayName === undefined)
+      mutation.firstAgentMessageRenameError === null && mutation.displayName === undefined
     let didApply = false
-    const applyPlan = (s: AppState) => {
+    const applyShown = (s: AppState) => {
       if (shouldApply && !shouldApply(findKnownWorktreeById(s, worktreeId, executionHostId))) {
         return s
       }
       didApply = true
-      return buildWorktreeMetaStateUpdate(s, { worktreeId, executionHostId, ...plan })
+      return buildWorktreeMetaStateUpdate(s, { worktreeId, executionHostId, ...shown })
     }
     const before = get()
-    if (!showOnlyOnceSaved) {
-      set(applyPlan)
+    if (linksReview || !showOnlyOnceSaved) {
+      set(applyShown)
       if (shouldApply && !didApply) {
         return { ok: true }
       }
@@ -121,32 +128,46 @@ export function createUpdateWorktreeMeta(
       : beginRowWrite(before, { worktreeId, updates: plan.updates, executionHostId })
 
     try {
+      const target = runtimeTargetForWorktreeOwner(get(), worktreeId, executionHostId)
       const saved = await persistWorktreeMeta(
-        runtimeTargetForWorktreeOwner(get(), worktreeId, executionHostId),
+        target,
         worktreeId,
         getWorkspaceReviewPersistenceUpdates(mutation, plan.updates),
         executionHostId ?? existingWorktree?.hostId,
-        worktree?.identity?.key
+        worktree?.identity?.key,
+        linksReview
       )
+      if (linksReview && saved === null) {
+        throw new Error(workspaceNotUpdatedMessage())
+      }
       endRowWrite(rowWrite, true)
       if (linksReview) {
         if (getHostedReviewLinkMutationGeneration(worktreeId) !== linkGeneration) {
           // Edited again meanwhile, so this answer may be out of date.
-          void get().fetchWorktrees(getRepoIdFromWorktreeId(worktreeId))
+          void get().fetchWorktrees(getRepoIdFromWorktreeId(worktreeId), {
+            forceFresh: true,
+            executionHostId:
+              target.kind === 'environment'
+                ? toRuntimeExecutionHostId(target.environmentId)
+                : executionHostId
+          })
           return { ok: true }
         }
-        const links = saved ? getHostedReviewLinkUpdates(saved) : {}
-        const updates = { reviewLinkBranch: undefined, ...plan.updates, ...links }
+        const updates = {
+          reviewLinkBranch: undefined,
+          ...pickFields(plan.updates, isLinkField),
+          ...(saved ? getHostedReviewLinkUpdates(saved) : {})
+        }
         const reviewBranch = savedHostedReviewOwner(updates)?.branch ?? plan.reviewBranch
-        plan = { ...plan, updates, reviewBranch }
+        shown = { ...plan, updates, reviewBranch }
         // A branch switch seen during the save cleared the previous review, not this one.
         bumpHostedReviewLinkMutationGeneration(worktreeId, worktree)
       }
-      if (showOnlyOnceSaved) {
-        set(applyPlan)
+      if (linksReview || showOnlyOnceSaved) {
+        set(applyShown)
       }
       if (!options?.suppressHostedReviewRefresh) {
-        refreshHostedReview(get, plan, worktree)
+        refreshHostedReview(get, { ...plan, ...shown }, worktree)
       }
     } catch (err) {
       if (isRuntimeSelectorNotFoundError(err)) {
@@ -189,6 +210,17 @@ export function createUpdateWorktreeMeta(
         )
 }
 
+const isLinkField = (key: string): boolean =>
+  key.startsWith('linked') || ['pushTarget', 'suppressedGitHubPR', 'reviewLinkBranch'].includes(key)
+
+function pickFields(updates: Partial<WorktreeMeta>, pick: (key: string) => boolean) {
+  return Object.fromEntries(Object.entries(updates).filter(([key]) => pick(key)))
+}
+
+function workspaceNotUpdatedMessage(): string {
+  return translate('auto.store.slices.worktrees.a17f4d2e93', 'Could not update this workspace.')
+}
+
 type WorktreeMetaMutation = Parameters<WorktreeSlice['updateWorktreeMeta']>[1]
 
 /** Records the attachments an edit started from, so the host can merge it with other edits. */
@@ -222,15 +254,7 @@ async function updateFolderMeta(
     const updated = await get().updateFolderWorkspace(folderWorkspaceId, folderUpdates, {
       executionHostId
     })
-    return updated
-      ? { ok: true }
-      : {
-          ok: false,
-          error: translate(
-            'auto.store.slices.worktrees.a17f4d2e93',
-            'Could not update this workspace.'
-          )
-        }
+    return updated ? { ok: true } : { ok: false, error: workspaceNotUpdatedMessage() }
   } catch (err) {
     console.error('Failed to update folder workspace meta:', err)
     return { ok: false, error: errorMessage(err) }

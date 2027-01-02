@@ -38,7 +38,7 @@ function windowWith(
 ) {
   const listKnownLocal = vi.fn(known)
   const updateMeta = vi.fn(
-    async (_args: { updates: Partial<Worktree> }): Promise<Worktree | void> => {}
+    async (_args: { updates: Partial<Worktree> }): Promise<Worktree | null | void> => {}
   )
   vi.stubGlobal('window', {
     ...globalThis.window,
@@ -193,6 +193,88 @@ it.each([
     expect(saved.linkedGitLabMR).toBe(12)
   }
 )
+
+/** PR 1 is linked on the branch shown; the save of PR 2 waits for `answer`. */
+async function linkWhileSaving(name: string, shownBranch: string) {
+  const id = `${repoId}::/repo1/${name}`
+  const row = detected(name, {
+    branch: `refs/heads/${shownBranch}`,
+    linkedPR: 1,
+    reviewLinkBranch: shownBranch
+  })
+  const view = windowWith(async () => [listing([row])])
+  let answer!: (saved: Worktree | null) => void
+  view.updateMeta.mockImplementation(({ updates }) =>
+    updates.linkedPR === 2 ? new Promise((resolve) => (answer = resolve)) : Promise.resolve()
+  )
+  await view.show()
+  view.check([row], view.rows())
+  const { updateWorktreeMeta } = view.store.getState()
+  const edit = (updates: Partial<Worktree>) =>
+    updateWorktreeMeta(id, updates, { suppressHostedReviewRefresh: true })
+  const link = () =>
+    edit({
+      linkedPR: 2,
+      displayName: 'Named',
+      comment: 'first',
+      pushTarget: { remoteName: 'origin', branchName: 'two' }
+    })
+  const saved = { ...row, linkedPR: 2, reviewLinkBranch: 'new' }
+  return { id, view, edit, link, saved, answer: (reply: Worktree | null) => answer(reply) }
+}
+
+it('never saves the push target of the review a link being saved replaces', async () => {
+  const { id, view, link, saved, answer } = await linkWhileSaving('restoring', 'new')
+  let found!: (base: unknown) => void
+  Object.assign(window.api.worktrees, {
+    resolvePrBase: () => new Promise((resolve) => (found = resolve))
+  })
+  const restoring = view.store.getState().ensureHostedReviewPushTarget(id)
+  const linking = link()
+  found({ pushTarget: { remoteName: 'origin', branchName: 'one' } })
+  await restoring
+  expect(view.updateMeta).toHaveBeenCalledTimes(1)
+  answer(saved)
+  await linking
+  expect(view.rows()?.[0]).toMatchObject({ linkedPR: 2, reviewLinkBranch: 'new' })
+})
+
+it('keeps a link whose save was running when the window saw the branch switch', async () => {
+  const { id, view, link, saved, answer } = await linkWhileSaving('switching', 'old')
+  const linking = link()
+  const now = { branch: 'refs/heads/new', head: 'bbb' }
+  view.store.getState().updateWorktreeGitIdentity(id, now, 'local')
+  await new Promise((resolve) => setImmediate(resolve))
+  // Saving the clear would remove the new link, already on disk.
+  expect(view.updateMeta).toHaveBeenCalledTimes(1)
+  answer(saved)
+  await linking
+  expect(view.rows()?.[0]).toMatchObject({ ...now, linkedPR: 2, reviewLinkBranch: 'new' })
+})
+
+it('shows a name and comment before their link is saved, and never over newer ones', async () => {
+  const { view, edit, link, saved, answer } = await linkWhileSaving('naming', 'new')
+  const linking = link()
+  expect(view.rows()?.[0]).toMatchObject({ displayName: 'Named', comment: 'first', linkedPR: 1 })
+  await edit({ comment: 'second' })
+  answer(saved)
+  await linking
+  expect(view.rows()?.[0]).toMatchObject({ comment: 'second', linkedPR: 2 })
+})
+
+it('reports a link the host refused and shows what was saved before', async () => {
+  const { view, link, answer } = await linkWhileSaving('refused', 'new')
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const before = view.rows()?.[0]
+  const linking = link()
+  answer(null)
+  expect(await linking).toMatchObject({ ok: false })
+  expect(view.rows()?.[0]).toMatchObject({
+    displayName: before?.displayName,
+    comment: before?.comment,
+    linkedPR: 1
+  })
+})
 
 // Each status poll repeats the update; a repo whose listing keeps failing must not be listed each time.
 it.each([

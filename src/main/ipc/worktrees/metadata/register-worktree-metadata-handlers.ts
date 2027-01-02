@@ -28,7 +28,6 @@ import {
   type HostWorktreeTarget
 } from '#shared/worktree/host-qualified-identity'
 import { linksNewHostedReview } from '#shared/worktree/hosted-review/hosted-review-links'
-import { normalizeWorkspaceAttachmentUpdate } from '#shared/workspace-attachments/workspace-attachments'
 import { readCurrentBranch } from '../../../git/worktrees/checkout/branch-switch-target'
 import type { Store } from '../../../persistence/loading-store/store'
 import { reviewLinkUpdates } from '../../../runtime/workspaces/metadata/runtime-managed-worktree-metadata'
@@ -43,16 +42,32 @@ import {
 } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { OWNER_RPC_CALLER_SCOPE } from '../../../runtime/rpc/callers/rpc-caller-scope'
 
-/** Null when detached, unreadable or on a host this process cannot read. */
-function readCheckedOutBranch(store: Store, target: HostWorktreeTarget): Promise<string | null> {
-  return target.hostId === LOCAL_EXECUTION_HOST_ID
-    ? readWorktreeGitUnlessWslStopped(
-        store,
-        parseWorktreeId(target.id).worktreePath,
-        false,
-        readCurrentBranch
-      ).catch(() => null)
-    : Promise.resolve(null)
+/** Adds the checked-out branch to a link just saved, unless the link or workspace changed since. */
+async function saveReviewLinkBranch(
+  store: Store,
+  target: HostWorktreeTarget,
+  linked: WorktreeMeta,
+  pushTarget: WorktreeMeta['pushTarget']
+): Promise<WorktreeMeta | null> {
+  const branch = await readWorktreeGitUnlessWslStopped(
+    store,
+    parseWorktreeId(target.id).worktreePath,
+    false,
+    readCurrentBranch
+  ).catch(() => null)
+  const current = store.peekWorktreeMetaForHost(target.id, target.hostId)
+  if (
+    !current ||
+    !branch ||
+    current.instanceId !== linked.instanceId ||
+    current.reviewLinkBranch ||
+    linksNewHostedReview(linked, current) ||
+    isWslMoveWorkspaceBlocked(store, target.id)
+  ) {
+    return current ?? null
+  }
+  const link = { ...current, linkedItems: undefined, pushTarget }
+  return store.setWorktreeMeta(target, reviewLinkUpdates(current, link, branch))
 }
 
 export function registerWorktreeMetadataHandlers(
@@ -62,15 +77,14 @@ export function registerWorktreeMetadataHandlers(
   const { mainWindow, store, runtime } = context
   ipc.handle(
     'worktrees:updateMeta',
-    function updateMeta(
-      event,
+    (
+      _event,
       args: {
         worktreeId: string
         executionHostId?: string
         updates: Partial<WorktreeMeta> & DiffCommentBaseMutation
-      },
-      checkedOutBranch?: string | null
-    ): WorktreeMeta | null | Promise<WorktreeMeta | null> {
+      }
+    ) => {
       const executionHostId =
         args.executionHostId === undefined
           ? undefined
@@ -111,25 +125,19 @@ export function registerWorktreeMetadataHandlers(
         return null
       }
       const existing = store.peekWorktreeMetaForHost(target.id, target.hostId)
-      const linksReview = linksNewHostedReview(
-        normalizeWorkspaceAttachmentUpdate(existing, sanitizedUpdates),
-        existing
-      )
-      const reviewBranch = sanitizedUpdates.reviewLinkBranch || checkedOutBranch
-      if (linksReview && reviewBranch === undefined) {
-        // Run every check above again, as the workspace can move or go during the read.
-        return readCheckedOutBranch(store, target).then((branch) => updateMeta(event, args, branch))
-      }
-      if (linksReview) {
-        // A cached listing can still name the previous branch and would clear this link.
-        invalidateWorktreeCatalogHeadsForRepo(getRepoIdFromWorktreeId(args.worktreeId))
-      }
+      const namedBranch =
+        sanitizedUpdates.pushTarget?.localBranchName ?? sanitizedUpdates.reviewLinkBranch
       const previousIsPinned =
         sanitizedUpdates.isPinned !== undefined ? (existing?.isPinned ?? false) : undefined
       const meta = store.setWorktreeMeta(target, {
         ...sanitizedUpdates,
-        ...(linksReview ? reviewLinkUpdates(existing ?? {}, sanitizedUpdates, reviewBranch) : {})
+        ...reviewLinkUpdates(existing ?? {}, sanitizedUpdates, namedBranch)
       })
+      const linksReview = linksNewHostedReview(meta, existing)
+      if (linksReview) {
+        // A cached listing can still name the previous branch and would clear this link.
+        invalidateWorktreeCatalogHeadsForRepo(getRepoIdFromWorktreeId(args.worktreeId))
+      }
       if (sanitizedUpdates.isUnread !== undefined) {
         const change: WorktreeUnreadChange = {
           worktreeId: args.worktreeId,
@@ -159,7 +167,9 @@ export function registerWorktreeMetadataHandlers(
           getRepoIdFromWorktreeId(args.worktreeId)
         )
       }
-      return meta
+      return linksReview && !namedBranch && target.hostId === LOCAL_EXECUTION_HOST_ID
+        ? saveReviewLinkBranch(store, target, meta, sanitizedUpdates.pushTarget)
+        : meta
     }
   )
 

@@ -29,7 +29,7 @@ import {
   worktreeCopyOwnerKey,
   type WorktreeCopyClear
 } from './worktree-copy-review-clear'
-import { persistWorktreeMeta } from './worktree-meta-persist'
+import { isReviewLinkPersistencePending, persistWorktreeMeta } from './worktree-meta-persist'
 import { withRepoHostOwnership } from '../listing/worktree-host-ownership'
 import { lastAppliedWorktreeScan, watchWorktreeScans } from '../listing/worktree-refresh-result'
 import { getRepoRegistrationHostIds } from '#shared/repository/repo-host-identity'
@@ -316,7 +316,9 @@ export function createUpdateWorktreeGitIdentity(
           if (
             !current ||
             current.branch !== clearedBranch ||
-            getHostedReviewLinkMutationGeneration(currentWorktreeId) !== clearGeneration
+            getHostedReviewLinkMutationGeneration(currentWorktreeId) !== clearGeneration ||
+            // That save replaces the cleared review, and this one could remove the new link.
+            isReviewLinkPersistencePending(currentWorktreeId, persistHostId)
           ) {
             return
           }

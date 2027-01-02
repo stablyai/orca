@@ -31,6 +31,7 @@ type PendingWorktreeMetaWrite = {
 
 const pendingDisplayNameWrites = new Set<PendingWorktreeMetaWrite>()
 const pendingManualOrderWrites = new Set<PendingWorktreeMetaWrite>()
+const pendingReviewLinkWrites = new Set<PendingWorktreeMetaWrite>()
 
 function pendingWorktreeMetaWriteMatches(
   write: PendingWorktreeMetaWrite,
@@ -92,12 +93,21 @@ export function isManualOrderPersistencePending(
   return hasPendingWorktreeMetaWrite(pendingManualOrderWrites, worktreeId, executionHostId)
 }
 
+/** A new link is shown only once saved, so until then the row still holds the review it replaces. */
+export function isReviewLinkPersistencePending(
+  worktreeId: string,
+  executionHostId?: ExecutionHostId
+): boolean {
+  return hasPendingWorktreeMetaWrite(pendingReviewLinkWrites, worktreeId, executionHostId)
+}
+
 export function persistWorktreeMeta(
   target: RuntimeClientTarget,
   worktreeId: string,
   updates: Partial<WorktreeMeta> & WorkspaceAttachmentMutation,
   executionHostId?: ExecutionHostId,
-  identityKey?: string
+  identityKey?: string,
+  linksNewReview = false
 ): Promise<Worktree | null | void> {
   const operation = persistWorktreeMetaUntracked(
     target,
@@ -114,6 +124,12 @@ export function persistWorktreeMeta(
   }
   if ('manualOrder' in updates) {
     trackPendingWorktreeMetaWrite(pendingManualOrderWrites, operation, {
+      worktreeId,
+      executionHostId
+    })
+  }
+  if (linksNewReview) {
+    trackPendingWorktreeMetaWrite(pendingReviewLinkWrites, operation, {
       worktreeId,
       executionHostId
     })
