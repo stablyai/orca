@@ -163,7 +163,14 @@ function labelForEmpty(field: GitHubProjectField): string {
   return `No ${field.name}`
 }
 
-function deriveStringValue(value: GitHubProjectRow['fieldValuesByFieldId'][string]): string {
+type FieldValue = GitHubProjectRow['fieldValuesByFieldId'][string]
+
+// The phone keeps only the logins of its users.
+export function deriveStringValue(
+  value:
+    | Exclude<FieldValue, { kind: 'users' }>
+    | { kind: 'users'; users: readonly { login: string }[] }
+): string {
   switch (value.kind) {
     case 'text':
       return value.text

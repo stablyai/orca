@@ -5212,8 +5212,8 @@
           "grokBuild2UsageUnsupported": "Grok Build 2.0 ile açılan oturumlarda Grok kullanım bilgisi henüz gösterilemiyor",
           "grokNotSignedIn": "Grok’ta oturum açılmamış. grok login komutunu çalıştırın.",
           "grokSignInExpired": "Grok oturumunun süresi doldu. Orca’nın çalıştığı bilgisayarda grok komutunu çalıştırın ve istenirse oturum açın. Sohbet mesajı göndermeniz gerekmez.",
-          "grokUsageFailedHttp": "Grok kullanım isteği başarısız oldu (HTTP {{status}})",
-          "grokUsageRequestFailed": "Grok kullanım isteği başarısız oldu",
+          "grokUsageFailedHttp": "Grok kullanım bilgisi alınamadı (HTTP {{status}})",
+          "grokUsageRequestFailed": "Grok kullanım bilgisi alınamadı",
           "grokUsageUnauthorizedHttp": "Grok kullanım isteği için yetki yok (HTTP {{status}})",
           "kimiCredentialsInvalid": "Kimi kimlik bilgileri dosyası geçersiz",
           "kimiCredentialsMissingToken": "Kimi kimlik bilgileri dosyasında erişim belirteci yok",
@@ -5223,8 +5223,8 @@
           "kimiSessionExpiredLocal": "Kimi oturumunun süresi doldu. kimi komutunu Orca’nın çalıştığı bilgisayarda çalıştırın, ardından kullanım bilgilerini yeniden almayı deneyin.",
           "kimiSessionExpiredWsl": "Kimi oturumunun süresi doldu. kimi komutunu WSL ({{distro}}) içinde çalıştırın, ardından kullanım bilgilerini yeniden almayı deneyin.",
           "kimiSessionExpiredWslDefault": "Kimi oturumunun süresi doldu. kimi komutunu varsayılan WSL dağıtımında çalıştırın, ardından kullanım bilgilerini yeniden almayı deneyin.",
-          "kimiUsageFailedHttp": "Kimi kullanım isteği başarısız oldu (HTTP {{status}})",
-          "kimiUsageRequestFailed": "Kimi kullanım isteği başarısız oldu",
+          "kimiUsageFailedHttp": "Kimi kullanım bilgisi alınamadı (HTTP {{status}})",
+          "kimiUsageRequestFailed": "Kimi kullanım bilgisi alınamadı",
           "kimiUsageUnauthorizedHttp": "Kimi kullanım isteği için yetki yok (HTTP {{status}})",
           "minimaxAuthCookieMissing": "MiniMax oturum çerezi bulunamadı. _token içeren bir Cookie üstbilgisi yapıştırın.",
           "minimaxCookieDecryptFailed": "MiniMax oturum çerezinin şifresi çözülemedi",
@@ -5244,7 +5244,7 @@
           "ptyTimeout": "PTY zaman aşımına uğradı",
           "ptyUsageTimeout": "PTY zaman aşımına uğradı. /usage paneli açılmadı.",
           "quotaFetchFailed": "Kota bilgisi alınamadı ({{status}})",
-          "rpcFailed": "RPC işlemi başarısız oldu",
+          "rpcFailed": "RPC işlemi tamamlanamadı",
           "rpcProcessExited": "RPC işlemi beklenmedik biçimde sonlandı",
           "rpcTimeout": "RPC zaman aşımına uğradı",
           "sessionCookieNotConfigured": "Oturum çerezi yapılandırılmamış",
@@ -5268,16 +5268,16 @@
           "copilotCachedRefreshFailed": "GitHub CLI, Copilot CLI'nin önbelleğe alınmış kullanımını yenileyemedi.",
           "copilotCachedWslGhSetup": "WSL ({{distro}}) içinden Copilot CLI'nin önbelleğe alınmış kullanımı gösteriliyor. Yenilemek için Windows GitHub CLI'de @{{login}} olarak oturum açın.",
           "grokRefreshCancelled": "Grok kullanım yenilemesi iptal edildi.",
-          "grokCapabilityCheckFailed": "Grok CLI yetenek denetimi başarısız oldu",
+          "grokCapabilityCheckFailed": "Grok CLI yetenek denetimi tamamlanamadı",
           "grokUsageTimedOut": "Grok kullanım isteği zaman aşımına uğradı",
           "grokUsageUnparseable": "Grok kullanım yanıtı ayrıştırılamadı",
           "museApiKeySignIn": "Muse kullanımı kullanılamıyor. Muse bir abonelikle değil, API anahtarıyla oturum açmış.",
           "museNoAllowance": "Muse kullanımı kullanılamıyor. Bu hesabın Muse abonelik kotası yok.",
           "museAllowanceNotReported": "Muse kullanımı kullanılamıyor. Muse bir abonelik kotası bildirmedi.",
           "museUsageNotReported": "Muse bu dönemde henüz kullanım bildirmedi. Kullanım, Muse'u bir sonraki kullanımınızdan sonra görünür.",
-          "opencodeGoFailedStatus": "OpenCode Go kullanım isteği başarısız oldu ({{status}})",
-          "opencodeGoFailedNetwork": "OpenCode Go kullanım isteği başarısız oldu (ağ hatası)",
-          "opencodeGoFailedErrorName": "OpenCode Go kullanım isteği başarısız oldu ({{errorName}})",
+          "opencodeGoFailedStatus": "OpenCode Go kullanım bilgisi alınamadı ({{status}})",
+          "opencodeGoFailedNetwork": "OpenCode Go kullanım bilgisi alınamadı (ağ hatası)",
+          "opencodeGoFailedErrorName": "OpenCode Go kullanım bilgisi alınamadı ({{errorName}})",
           "opencodeGoUnparseable": "OpenCode Go kullanım yanıtı ayrıştırılamadı",
           "opencodeGoNoSubscription": "Bu OpenCode hesabında OpenCode Go aboneliği yok. Go kullanımını görmek için opencode.ai üzerinden abone olun.",
           "opencodeConsoleSignInRejected": "OpenCode Console kayıtlı oturumu reddetti. OpenCode'u açıp /connect çalıştırın veya Ayarlar'da bir OpenCode Go anahtarı ekleyin.",
@@ -26087,8 +26087,7 @@
       },
       "needsYou": {
         "tag": "Sizden işlem bekliyor",
-        "answered": "Yanıtlandı",
-        "count": "Sizden işlem bekliyor · {{count}}"
+        "answered": "Yanıtlandı"
       },
       "botFold": {
         "count": "{{count}} güncelleme",
@@ -28859,7 +28858,10 @@
       "copyUploadedPaths": "Yolları kopyala",
       "copyUploadedPathsFailed": "Yüklenen dosyaların yolları kopyalanamadı.",
       "skippedControlPaths": "Bu Windows terminali denetim karakterleri içeren yolları atladı.",
-      "uploadedWithoutPaste": "Yükleme tamamlandı ancak yollar terminale yapıştırılamadı."
+      "uploadedWithoutPaste": "Yükleme tamamlandı ancak yollar terminale yapıştırılamadı.",
+      "skippedSymlinkOnlyFolders_one": "{{count}} klasör atlandı.",
+      "skippedSymlinkOnlyFolders_other": "{{count}} klasör atlandı.",
+      "skippedSymlinkOnlyFoldersDescription": "İçinde yalnızca sembolik bağlantılar bulundu."
     },
     "manualRecoveryBanner": {
       "title": "Bu terminal yanıt vermeyi durdurdu",
@@ -36551,6 +36553,52 @@
       "agentCopies_one": "{{agents}}, sohbetlerin kendi kopyasını tutar.",
       "agentCopies_other": "{{agents}}, sohbetlerin kendi kopyasını tutar."
     },
+    "move": {
+      "row": {
+        "stopped": "Taşınamadı",
+        "moving": "{{computer}} bilgisayarına taşınıyor…",
+        "works": "İşi bitince taşınacak",
+        "asks": "Yanıtınızdan sonra taşınacak",
+        "message": "Bir dakika içinde taşınacak",
+        "paused": "Taşımak için devam ettirin",
+        "offline": "{{computer}} çevrimdışı",
+        "cloud": "Bağlantı bekleniyor",
+        "unknown": "Nerede olduğu kontrol ediliyor…"
+      },
+      "line": {
+        "moving": "{{computer}} bilgisayarına taşınıyor…",
+        "works": "{{name}} hâlâ çalışıyor. İşi bitince taşınacak.",
+        "asks": "{{name}} yanıtınızı bekliyor. Ardından taşınacak.",
+        "message": "{{name}} bir mesaj aldı ve önce onu yanıtlıyor. Yaklaşık bir dakika içinde taşınacak.",
+        "paused": "{{name}} duraklatıldı ve okunmamış mesajları var. Devam ettirin; mesajları okuduktan sonra taşınacak.",
+        "offline": "{{computer}} bilgisayarına ulaşılamıyor. Bağlantı geri geldiğinde {{name}} taşınacak.",
+        "cloud": "Orca Cloud'a ulaşılamıyor. Bağlantı geri geldiğinde {{name}} taşınacak.",
+        "unknown": "{{name}} taşındı mı, henüz bilinmiyor. Orca kontrol etmeye devam ediyor. Sonuç belli olana kadar {{name}} bekliyor."
+      },
+      "stopped": {
+        "disk": "{{name}} taşınamadı: {{computer}} bilgisayarının diski dolu. Orada biraz yer açın, ardından yeniden deneyin.",
+        "account": "{{name}} taşınamadı: {{from}} ve {{to}} bilgisayarlarında farklı Orca hesaplarıyla oturum açılmış.",
+        "signedOut": "{{name}} taşınamadı: {{computer}} bilgisayarında Orca oturumu açık değil. Orada oturum açın, ardından yeniden deneyin.",
+        "absent": "{{name}} taşınamadı: {{file}} dosyası eksik.",
+        "size": "{{name}} taşınamadı: klasörü 200 MB'den büyük.",
+        "update": "{{name}} taşınamadı: önce {{computer}} bilgisayarında Orca'yı güncelleyin.",
+        "offline": "{{name}} taşınamadı: {{computer}} yanıt vermedi.",
+        "other": "{{name}} taşınamadı: bir sorun oluştu.",
+        "notInstalled": "{{name}} taşınamadı: {{agent}}, {{computer}} üzerinde çalıştırılamıyor. Orada yükleyin veya güncelleyin, ardından yeniden deneyin."
+      },
+      "done": {
+        "leftOut": "Birlikte taşınamayanlar: {{list}}.",
+        "left": "Son anda değiştiği için yalnızca {{computer}} bilgisayarında kalanlar: {{list}}.",
+        "title": "{{name}} artık {{computer}} üzerinde.",
+        "unchecked": "Orca son anda nelerin değiştiğini kontrol edemedi.",
+        "ok": "Tamam"
+      },
+      "stop": "İptal",
+      "resume": "Devam ettir",
+      "keepHere": "Burada tut",
+      "details": "Ayrıntılar",
+      "tryAgain": "Yeniden dene"
+    },
     "wish": {
       "you": "siz",
       "about": "{{what}}, isteyen: {{name}}",
@@ -38339,5 +38387,12 @@
     "notLinked": "Bu {{review}} bu çalışma alanına bağlı değil.",
     "openedAt": "Açıldı: {{date}}",
     "refreshing": "Yenileniyor…"
+  },
+  "announcements": {
+    "dismiss": "Kapat",
+    "open": "Yeniliklere bak",
+    "back": "Geri",
+    "next": "İleri",
+    "gotIt": "Anladım"
   }
 }

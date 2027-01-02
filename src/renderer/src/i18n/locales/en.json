@@ -26040,8 +26040,7 @@
       },
       "needsYou": {
         "tag": "Needs you",
-        "answered": "Answered",
-        "count": "Needs you · {{count}}"
+        "answered": "Answered"
       },
       "botFold": {
         "count": "{{count}} updates",
@@ -28903,7 +28902,10 @@
       "copyUploadedPaths": "Copy paths",
       "copyUploadedPathsFailed": "Could not copy uploaded paths.",
       "skippedControlPaths": "This Windows terminal skipped paths containing control characters.",
-      "uploadedWithoutPaste": "Upload finished, but the paths couldn't be pasted into the terminal."
+      "uploadedWithoutPaste": "Upload finished, but the paths couldn't be pasted into the terminal.",
+      "skippedSymlinkOnlyFolders_one": "Skipped {{count}} folder.",
+      "skippedSymlinkOnlyFolders_other": "Skipped {{count}} folders.",
+      "skippedSymlinkOnlyFoldersDescription": "Only symbolic links were found inside."
     },
     "manualRecoveryBanner": {
       "title": "This terminal stopped responding",
@@ -36773,6 +36775,10 @@
       "agentCopies_other": "{{agents}} keep their own copies of the chats."
     },
     "move": {
+      "cancel": "Cancel move",
+      "menu": "Move to computer",
+      "offline": "Offline",
+      "thisComputer": "This computer",
       "row": {
         "stopped": "Couldn’t move",
         "moving": "Moving to {{computer}}…",
@@ -36816,7 +36822,19 @@
       "resume": "Resume",
       "keepHere": "Keep it here",
       "details": "Details",
-      "tryAgain": "Try again"
+      "tryAgain": "Try again",
+      "ask": {
+        "tools": "{{count}} tools",
+        "comesAlong": "{{name}}’s chats, memory and automations come along.",
+        "signIn": "You’ll sign in to {{apps}} again.",
+        "agentMissing": "It can’t work there until you install {{agent}} on {{computer}}.",
+        "agentSignedOut": "It can’t work there until you sign in to {{agent}} on {{computer}}.",
+        "programs": "Its tools need programs that aren’t on {{computer}}: {{list}}.",
+        "title": "Move {{name}} to {{computer}}?",
+        "confirm": "Move",
+        "hostTools": "The tools that it uses from {{computer}} stay there.",
+        "unchecked": "Orca couldn’t check everything, so something may be missing on {{computer}}."
+      }
     },
     "wish": {
       "you": "you",
