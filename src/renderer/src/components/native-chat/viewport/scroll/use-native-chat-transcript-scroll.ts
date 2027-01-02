@@ -46,9 +46,16 @@ export function useNativeChatTranscriptScroll({
 }: NativeChatTranscriptScrollOptions): NativeChatTranscriptScroll {
   const [showJumpState, setShowJumpState] = useState({ key: transcriptKey, value: false })
   const showJump = showJumpState.key === transcriptKey ? showJumpState.value : false
+  const requestedJumpRef = useRef(showJumpState)
   const setShowJump = useCallback(
-    (shown: boolean) =>
-      setShowJumpState((previous) => nextKeyedTranscriptState(previous, transcriptKey, shown)),
+    (shown: boolean) => {
+      const next = nextKeyedTranscriptState(requestedJumpRef.current, transcriptKey, shown)
+      // Scroll events land every frame, and even an unchanged set makes React render the list again.
+      if (next !== requestedJumpRef.current) {
+        requestedJumpRef.current = next
+        setShowJumpState(next)
+      }
+    },
     [transcriptKey]
   )
   const followingRef = useRef(true)
