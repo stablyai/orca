@@ -78,7 +78,7 @@ export function recordRemoteQuotaReceipt(
   const { sessionId, requestId } = error?.facts ?? {}
   if (
     error?.kind === 'usageLimitReached' &&
-    error.usageLimit?.continues &&
+    (error.usageLimit?.continues || error.usageLimit?.mayContinue) &&
     typeof sessionId === 'string' &&
     typeof requestId === 'string'
   ) {

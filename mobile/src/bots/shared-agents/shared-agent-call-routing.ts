@@ -73,6 +73,7 @@ export function routeSharedAgentCalls(
     getReconnectAttempt: () => client.getReconnectAttempt(),
     getLastConnectedAt: () => client.getLastConnectedAt(),
     getLastInboundAt: client.getLastInboundAt && (() => client.getLastInboundAt?.() ?? null),
+    getLastBulkPartAt: client.getLastBulkPartAt && (() => client.getLastBulkPartAt?.() ?? null),
     getGeneration: client.getGeneration && (() => client.getGeneration?.() ?? 0),
     getHostScope: () => client.getHostScope?.() ?? mobileAgentHostKey(pairedHostId),
     getActivePath: client.getActivePath && (() => client.getActivePath!()),

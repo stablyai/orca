@@ -39,6 +39,8 @@ import { acquireProfileStateRuntimeAdmission } from '../persistence/profile-stat
 import type { Store } from '../persistence/loading-store/store'
 import { BackendCoreProfileShutdown } from './core-profile-shutdown'
 import type { BackendExposedCoreServices } from './core-runtime'
+import { acceptForwardedPacedFramesEntry } from '../runtime/rpc/mobile/e2ee/mobile-paced-frames-rollout'
+import { BACKEND_PACED_FRAMES_NOTIFY_CHANNEL } from '#shared/backend/backend-control-lane'
 import { installBackendPowerSignals } from './backend-power-signals'
 import { activateBackendRuntime } from './core-runtime-activation'
 import { createBackendCoreIpcHost } from './backend-core-ipc-host'
@@ -239,6 +241,9 @@ export async function startDesktopBackendRuntimeHost(args: {
   )
   registerCleanup(() => setManagedBrowserProfileDeleter(null))
   let httpClient: ReturnType<typeof installBackendHttpClient> | undefined
+  coreIpcHost.registrar.on(BACKEND_PACED_FRAMES_NOTIFY_CHANNEL, (_event, entry: unknown) =>
+    acceptForwardedPacedFramesEntry(entry)
+  )
   registerCleanup(installBackendPowerSignals({ registrar: coreIpcHost.registrar, callHost }))
   await activateBackendRuntime(
     {
