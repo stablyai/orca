@@ -174,7 +174,7 @@ function emptyProbeResult(
 
 export type AntigravityVersionCheck =
   | { supported: true; version: string }
-  | { supported: false; version: string | null }
+  | { supported: false; version: string | null; timedOut: boolean }
 
 /** Skip repeat `agy --version` spawns while the host binary stat fingerprint is unchanged. */
 export async function verifyHostAntigravityVersion(
@@ -190,7 +190,7 @@ export async function verifyHostAntigravityVersion(
   }
   const version = parseAntigravityVersionOutput(await probeVersion())
   if (!version || !hasReachedAppVersion(version, ANTIGRAVITY_MIN_USAGE_VERSION)) {
-    return { supported: false, version }
+    return { supported: false, version, timedOut: versionRun.timedOut }
   }
   if (fingerprint !== null) {
     const runnerCache = cache ?? new Map<string, string>()
