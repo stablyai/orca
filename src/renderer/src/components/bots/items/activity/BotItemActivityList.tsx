@@ -68,6 +68,11 @@ import { NATIVE_CHAT_QUOTE_SOURCE_PROPS } from '../../../../../../shared/native-
 import { NativeChatMessageTimestamp } from '../../../native-chat/messages/rows/NativeChatMessageTimestamp'
 
 type WorkerEntry = Extract<BotItemActivityEntry, { kind: 'worker' }>
+type WaitEntry = NonNullable<BotItem['wait']> & {
+  kind: 'wait'
+  key: string
+  event: BotItemEvent | undefined
+}
 
 function workerAgentMonogram(agent: string): string {
   const parts = agent
@@ -273,16 +278,31 @@ export function BotItemActivityList({
   const t = useTranslate()
   const offline = useBotItemOffline()
   const entries = botItemActivity(item, events)
-  const waitKey = botItemWaitEntryKey(item, entries)
-  const waitEntry = waitKey === null ? undefined : entries.find((entry) => entry.key === waitKey)
   const liveAskId = botItemLiveAskKey(entries)
   const latestBotCommentKey =
     entries.findLast((entry) => entry.kind === 'comment' && entry.event.actor.kind === 'bot')
       ?.key ?? null
-  // The waiting entry shows last, as its card.
-  const shown = entries.filter((entry) => entry.kind === 'comment' || entry.key !== waitKey)
   const askId = item.waitingAsk ?? item.question?.eventId
   const wait = item.status === 'waiting' ? item.wait : null
+  const shown: (BotItemActivityEntry | WaitEntry)[] = wait ? [...entries] : entries
+  if (wait) {
+    const waitKey = botItemWaitEntryKey(item, entries)
+    // A loaded move keeps its place among ties. A missing move follows rows with the same time.
+    const index = entries.findIndex(
+      (entry) => entry.at > wait.at || (entry.at === wait.at && entry.key === waitKey)
+    )
+    const entry = entries[index]
+    const event =
+      entry?.kind === 'event' && entry.key === waitKey && entry.at === wait.at
+        ? entry.event
+        : undefined
+    shown.splice(index === -1 ? shown.length : index, event ? 1 : 0, {
+      ...wait,
+      kind: 'wait',
+      key: event?.id ?? 'active-wait',
+      event
+    })
+  }
   const rows = shown.map((entry) => ({
     key: entry.key,
     estimate:
@@ -294,11 +314,12 @@ export function BotItemActivityList({
           : EVENT_HEIGHT,
     // The ask the item opens on and the one being answered hold what the owner picked.
     keep:
-      entry.kind === 'comment' &&
-      (entry.waiting ||
-        entry.event.id === askId ||
-        entry.event.id === liveAskId ||
-        entry.event.id === quickReplies?.steps?.askId)
+      entry.kind === 'wait' ||
+      (entry.kind === 'comment' &&
+        (entry.waiting ||
+          entry.event.id === askId ||
+          entry.event.id === liveAskId ||
+          entry.event.id === quickReplies?.steps?.askId))
   }))
   const {
     listRef: list,
@@ -327,7 +348,7 @@ export function BotItemActivityList({
     []
   )
   // The entry the line ends at: a waiting card after it counts only while it shows.
-  const pendingAt = shown.length + (wait ? 1 : 0)
+  const pendingAt = shown.length
   const lastAt = pendingAt + (pending?.shown.length ?? 0) - 1
   const rail = (at: number): string =>
     cn(
@@ -335,7 +356,18 @@ export function BotItemActivityList({
       (at < lastAt || waitShown) && BOT_ITEM_RAIL_UNDER,
       at === lastAt && unanswered && BOT_ITEM_RAIL_FADES
     )
-  const activityRow = (entry: BotItemActivityEntry): React.JSX.Element => {
+  const activityRow = (entry: BotItemActivityEntry | WaitEntry): React.JSX.Element => {
+    if (entry.kind === 'wait') {
+      return (
+        <BotItemWaitCard
+          bot={bot}
+          item={item}
+          event={entry.event}
+          text={entry.text}
+          at={entry.at}
+        />
+      )
+    }
     if (entry.kind === 'comment') {
       return (
         <BotItemCommentCard
@@ -412,17 +444,6 @@ export function BotItemActivityList({
             </div>
           )
         })}
-        {wait ? (
-          <div className={rail(shown.length)}>
-            <BotItemWaitCard
-              bot={bot}
-              item={item}
-              event={waitEntry?.kind === 'event' ? waitEntry.event : undefined}
-              text={wait.text}
-              at={wait.at}
-            />
-          </div>
-        ) : null}
         {/* Last, as sent: never placed by this machine's clock among the host's events. */}
         {pending?.shown.map((comment, index) => {
           const row = botItemPendingCommentRow(comment, {
@@ -455,7 +476,7 @@ export function BotItemActivityList({
         ) : null}
       </div>
       {/* Only an empty timeline says so: event and worker rows already show what is going on. */}
-      {shown.length > 0 || wait || pending?.shown.length ? null : (
+      {shown.length > 0 || pending?.shown.length ? null : (
         <p className="pt-0.5 text-xs leading-[18px] text-muted-foreground">
           {t('bots.items.activity.noComments', 'No comments yet.')}
         </p>

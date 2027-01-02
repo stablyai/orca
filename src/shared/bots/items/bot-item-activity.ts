@@ -218,8 +218,7 @@ export function botItemActivity(
   return entries.sort((a, b) => a.at - b.at)
 }
 
-/** The move a Waiting item's card, last in Activity, stands in for: its latest status event, while
- *  that set Waiting. */
+/** The current move to Waiting, if it is the latest loaded status event. */
 export function botItemWaitEntryKey(
   item: Pick<BotItem, 'status' | 'wait'>,
   entries: readonly BotItemActivityEntry[]
