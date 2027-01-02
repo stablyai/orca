@@ -9,7 +9,10 @@ import { withSignInReason, loginFailureReason } from '../../telemetry/sign-in-fa
 import { join } from 'node:path'
 import { buildWindowsHostInteractiveLoginSpawn } from '../../providers/shell-launch/windows/windows-interactive-login-spawn'
 import { withCliRuntimeOnPath } from '#shared/shell/command-resolution/node-cli-command-resolution'
-import { CODEX_LOGIN_CANCELLED_MESSAGE } from '#shared/agent-accounts/codex/codex-auth-errors'
+import {
+  CODEX_LOGIN_CANCELLED_MESSAGE,
+  CODEX_OPENED_BROWSER_ITSELF
+} from '#shared/agent-accounts/codex/codex-auth-errors'
 import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { isWindowsOnlyAgentCommand } from '../../codex-cli/windows-only-agent-cli'
 import { resolveCodexCommandAsync } from '../../codex-cli/command'
@@ -199,6 +202,10 @@ async function runCodexLoginProcess(
         ? spawnConfig.interactiveLogin.stdio
         : ['ignore', 'pipe', 'pipe']
     })
+    // This console shows its link only to the person in front of it.
+    if (spawnConfig.interactiveLogin && !deviceAuth) {
+      dependencies.onAuthUrl(CODEX_OPENED_BROWSER_ITSELF)
+    }
 
     let settled = false
     let output = ''

@@ -3,6 +3,10 @@ import { iterateLines } from '../../text/line-iteration'
 /** Carries the sign-in link of an in-flight `codex login` from main to every window. */
 export const CODEX_PENDING_LOGIN_URL_CHANGED_CHANNEL = 'codexAccounts:pendingLoginUrlChanged'
 
+/** Stands in for the link while an older Codex on Windows, which shares no link, has the sign-in
+ *  page open in the browser itself. */
+export const CODEX_OPENED_BROWSER_ITSELF = 'codex-opened-browser'
+
 /** The rejection a cancelled `codex login` produces; the Accounts pane reads it to keep a cancellation out of the error toast. */
 export const CODEX_LOGIN_CANCELLED_MESSAGE = 'Codex sign-in was cancelled.'
 

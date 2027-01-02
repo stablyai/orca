@@ -8,6 +8,7 @@ import {
 import { UserRoundPlus, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { ConnectorPageBrowserPicker } from '@/components/bots/connectors/ConnectorPageBrowserPicker'
+import { CODEX_OPENED_BROWSER_ITSELF } from '#shared/agent-accounts/codex/codex-auth-errors'
 import { copySignInLink } from './copy-sign-in-link'
 import type { MissingProgramParts } from './MissingProgramStep'
 import { AccountRowActionButton } from '../provider-account-list'
@@ -44,6 +45,10 @@ export function AccountSignInRow({
       }
     }
   }, [gettingProgram, url])
+  const finishInBrowser =
+    url === CODEX_OPENED_BROWSER_ITSELF
+      ? t('bots.connectors.finishInBrowser', 'Finish in your browser')
+      : null
   // The sentence needs more room beside the button than a bare title does.
   const wideText = !renewal
   const open = (destination: ConnectorBrowser) => {
@@ -78,9 +83,10 @@ export function AccountSignInRow({
             {!renewal && <UserRoundPlus className="size-4 shrink-0" />}
             {title}
           </div>
-          {wideText && (
+          {(wideText || finishInBrowser) && (
             <div className="text-xs text-muted-foreground">
               {program?.line ??
+                finishInBrowser ??
                 t(
                   'accounts.directory.approveAccess',
                   'Orca adds the account after you approve access.'
@@ -88,26 +94,31 @@ export function AccountSignInRow({
             </div>
           )}
         </div>
-        <div className="flex min-w-43 items-center gap-2">
-          {program?.button ?? (
-            <ConnectorPageBrowserPicker
-              bot={null}
-              service={service}
-              label={t('accounts.directory.openBrowser', 'Open browser')}
-              choices={connectorBrowserChoices('loopback', { hostId: 'local' })}
-              size="sm"
-              variant="default"
-              disabled={!url}
-              onChoose={open}
-              onCopyLink={() => {
-                if (url) {
-                  void copySignInLink(url, t('bots.slack.setup.linkCopied', 'Link copied'))
-                }
-              }}
-              copyLinkDetail={t('accounts.directory.copyLinkDetail', 'Open it in another browser.')}
-            />
-          )}
-        </div>
+        {finishInBrowser ? null : (
+          <div className="flex min-w-43 items-center gap-2">
+            {program?.button ?? (
+              <ConnectorPageBrowserPicker
+                bot={null}
+                service={service}
+                label={t('accounts.directory.openBrowser', 'Open browser')}
+                choices={connectorBrowserChoices('loopback', { hostId: 'local' })}
+                size="sm"
+                variant="default"
+                disabled={!url}
+                onChoose={open}
+                onCopyLink={() => {
+                  if (url) {
+                    void copySignInLink(url, t('bots.slack.setup.linkCopied', 'Link copied'))
+                  }
+                }}
+                copyLinkDetail={t(
+                  'accounts.directory.copyLinkDetail',
+                  'Open it in another browser.'
+                )}
+              />
+            )}
+          </div>
+        )}
         <AccountRowActionButton
           className={cn(
             'absolute -right-1 top-0 size-8',
@@ -125,7 +136,7 @@ export function AccountSignInRow({
           ? program.spoken
           : !url
             ? t('accounts.antigravity.chatStarting', 'Starting sign-in…')
-            : null}
+            : finishInBrowser}
       </span>
     </div>
   )
