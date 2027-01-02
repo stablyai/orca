@@ -3,6 +3,7 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 /** Corner card promotions without events of their own; Chat UI, the App rail and the star request have theirs. */
 const PROMO_CARDS = [
+  'announcement',
   'threads-status-tip',
   'unified-sidebar-intro',
   'bots-teammate',
