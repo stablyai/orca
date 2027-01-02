@@ -22,9 +22,7 @@ export function isRepoSearchQueryTooLarge(
   return isClipboardTextByteLengthOverLimit(query, maxBytes)
 }
 
-export type RepoSearchQuery = ComposedSearchQuery & {
-  readonly words: readonly ComposedSearchQuery[]
-}
+export type RepoSearchQuery = ComposedSearchQuery & { words: readonly ComposedSearchQuery[] }
 
 export function toRepoSearchQuery(rawQuery: string): RepoSearchQuery {
   return {
@@ -50,17 +48,6 @@ function lowestMatchIndex(texts: readonly string[], query: RepoSearchQuery): num
   return indexes.length > 0 ? Math.min(...indexes) : null
 }
 
-function matchesAllWords(
-  texts: readonly string[],
-  words: readonly ComposedSearchQuery[]
-): boolean {
-  if (texts.length === 0) {
-    return false
-  }
-  const combined = foldSearchText(texts.join(' '))
-  return words.every((word) => includesComposedSearchText(combined, word))
-}
-
 /** Lower is better; null when nothing matches. */
 export function repoSearchScore(
   { names, paths }: SearchText,
@@ -70,20 +57,15 @@ export function repoSearchScore(
   if (nameIndex !== null) {
     return nameIndex
   }
-  const hasWordFallback =
-    query.words.length > 0 && (query.words.length > 1 || query.words[0].lower !== query.lower)
-  if (hasWordFallback && matchesAllWords(names, query.words)) {
-    return PATH_SCORE_OFFSET - 1
-  }
   // Name hits outrank paths (#379); paths only disambiguate fallback matches.
   const pathIndex = lowestMatchIndex(paths, query)
   if (pathIndex !== null) {
     return PATH_SCORE_OFFSET + pathIndex
   }
-  if (hasWordFallback && matchesAllWords([...names, ...paths], query.words)) {
-    return PATH_SCORE_OFFSET * 2
-  }
-  return null
+  const text = foldSearchText([...names, ...paths].join('\n'))
+  return query.words.every((word) => includesComposedSearchText(text, word))
+    ? PATH_SCORE_OFFSET * 2
+    : null
 }
 
 export function searchRepos<T extends Pick<Repo, 'displayName'> & { path?: string }>(
