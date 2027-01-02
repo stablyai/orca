@@ -6,15 +6,10 @@ import {
 } from '../../../../component-fixtures/component-fixture'
 import { Toaster } from '@/components/ui/sonner'
 import type { Repo } from '#shared/repository/repo-types'
-import type {
-  HostedReviewLabel,
-  HostedReviewPropertiesParams
-} from '#shared/rpc-contract/source-control/hosted-review-params'
+import type { HostedReviewLabel } from '#shared/rpc-contract/source-control/hosted-review-params'
 import type { SidebarDetailState } from '../review-data/pull-request-sidebar-detail-state'
 import { PullRequestLabelsRow } from './pull-request-labels-row'
 
-// The fixture frame pads its content, so this adds to the sidebar width under review.
-const FRAME_PADDING = 32
 const FEW: HostedReviewLabel[] = [
   { name: 'experimental', color: 'a855f7' },
   { name: 'area: native-chat', color: '0ea5e9' },
@@ -32,7 +27,8 @@ const OTHERS: HostedReviewLabel[] = [
 ]
 const SCOPED: HostedReviewLabel[] = [
   { name: 'priority::high', color: 'd9534f' },
-  { name: 'workflow::in review', color: '428bca' }
+  { name: 'workflow::in review', color: '428bca' },
+  { name: 'priority::low', color: '5cb85c' }
 ]
 const REPO: Repo = {
   id: 'fixture-repo',
@@ -54,34 +50,32 @@ type State = {
   labels?: SidebarDetailState<HostedReviewLabel[]>
   canEdit?: boolean
   gitlab?: boolean
-  choices?: 'ok' | 'none' | 'fails' | 'pending'
+  choices?: HostedReviewLabel[] | 'fails' | 'pending'
   save?: 'ok' | 'fails' | 'pending'
 }
 
-function stubProvider({ gitlab, choices = 'ok', save = 'ok' }: State): void {
-  const all = gitlab ? [...SCOPED, { name: 'priority::low', color: '5cb85c' }, ...FEW] : undefined
+function stubProvider({ choices = [...FEW, ...OTHERS, ...LONG], save = 'ok' }: State): void {
   Reflect.set(window.api.runtime, 'call', () =>
     choices === 'pending'
       ? never()
       : choices === 'fails'
         ? Promise.reject(new Error('GitHub rate limit reached.'))
-        : Promise.resolve({
-            ok: true,
-            result: choices === 'none' ? [] : (all ?? [...FEW, ...OTHERS, ...LONG])
-          })
+        : Promise.resolve({ ok: true, result: choices })
   )
   Reflect.set(window.api.gh, 'notifyWorkItemMutated', () => Promise.resolve())
   Reflect.set(window.api.gh, 'updateIssue', () =>
-    save === 'pending'
-      ? never()
-      : Promise.resolve(save === 'ok' ? { ok: true } : { ok: false, error: 'HTTP 502' })
+    save === 'pending' ? never() : Promise.resolve({ ok: save === 'ok', error: 'HTTP 502' })
   )
 }
 
-const target = (number: number, gitlab = false): HostedReviewPropertiesParams['target'] =>
-  gitlab
-    ? { provider: 'gitlab', number, projectRef: { host: 'gitlab.com', path: 'acme/web' } }
-    : { provider: 'github', number, prRepo: { host: 'github.com', owner: 'acme', repo: 'web' } }
+const GITHUB_TARGET = {
+  provider: 'github',
+  prRepo: { host: 'github.com', owner: 'acme', repo: 'web' }
+} as const
+const GITLAB_TARGET = {
+  provider: 'gitlab',
+  projectRef: { host: 'gitlab.com', path: 'acme/web' }
+} as const
 
 function Panel({ labels: initial = loaded(FEW), canEdit = true, gitlab }: State) {
   const [labels, setLabels] = useState(initial)
@@ -92,14 +86,12 @@ function Panel({ labels: initial = loaded(FEW), canEdit = true, gitlab }: State)
       <PullRequestLabelsRow
         reviewKey={`fixture-${number}`}
         repo={REPO}
-        target={target(number, gitlab)}
+        target={{ ...(gitlab ? GITLAB_TARGET : GITHUB_TARGET), number }}
         labels={labels}
         canEdit={canEdit}
         boundary={panel?.parentElement ?? null}
         setLabels={(next) => setLabels(loaded(next))}
-        onReload={() =>
-          setLabels((current) => (current.status === 'error' ? loaded(FEW) : current))
-        }
+        onReload={() => setLabels((now) => (now.status === 'error' ? loaded(FEW) : now))}
       />
     </div>
   )
@@ -115,8 +107,7 @@ async function openPicker(frame: HTMLElement): Promise<void> {
 async function search(frame: HTMLElement): Promise<void> {
   await openPicker(frame)
   const field = document.querySelector<HTMLInputElement>('[cmdk-input]')
-  const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
-  setValue?.call(field, 'need')
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, 'need')
   field?.dispatchEvent(new Event('input', { bubbles: true }))
   await settle()
 }
@@ -126,7 +117,6 @@ async function pickThenClose(frame: HTMLElement): Promise<void> {
   document.querySelector<HTMLElement>('[cmdk-item][data-value="enhancement"]')?.click()
   await settle()
   await openPicker(frame)
-  await settle()
 }
 
 // The list was read once; opening it again fails to read a newer one.
@@ -149,8 +139,16 @@ async function pickRefused(frame: HTMLElement): Promise<void> {
   await settle()
 }
 
-const rowAt = (width: number, state: State = {}): ComponentFixture =>
-  defineFixture({ width: width + FRAME_PADDING, render: () => <Panel {...state} /> })
+const atEveryWidth = (state: State = {}): ComponentFixture =>
+  defineFixture({
+    width: 532,
+    render: () =>
+      [220, 350, 500].map((width) => (
+        <div key={width} className="mb-4" style={{ width }}>
+          <Panel {...state} />
+        </div>
+      ))
+  })
 
 // Against the window's right edge, where the real sidebar limits the list.
 const pickerAt = (
@@ -170,39 +168,19 @@ const pickerAt = (
     interact
   })
 
-const NONE = { labels: loaded([]) }
-const ONE = { labels: loaded(FEW.slice(0, 1)) }
-const MANY = { labels: loaded([...FEW, ...OTHERS]) }
-const LONG_NAMES = { labels: loaded(LONG) }
-const READ_ONLY = { canEdit: false }
-const READ_ONLY_NONE = { ...NONE, canEdit: false }
-const GITLAB = { labels: loaded(SCOPED), gitlab: true }
-const LOADING = { labels: { status: 'loading' } } as const
-const FAILED = { labels: { status: 'error', message: 'GitHub rate limit reached.' } } as const
+const GITLAB = { labels: loaded(SCOPED.slice(0, 2)), gitlab: true, choices: [...SCOPED, ...FEW] }
 
-export const none220 = rowAt(220, NONE)
-export const none350 = rowAt(350, NONE)
-export const none500 = rowAt(500, NONE)
-export const one220 = rowAt(220, ONE)
-export const one350 = rowAt(350, ONE)
-export const one500 = rowAt(500, ONE)
-export const few220 = rowAt(220)
-export const few350 = rowAt(350)
-export const few500 = rowAt(500)
-export const many220 = rowAt(220, MANY)
-export const many350 = rowAt(350, MANY)
-export const many500 = rowAt(500, MANY)
-export const long220 = rowAt(220, LONG_NAMES)
-export const long350 = rowAt(350, LONG_NAMES)
-export const long500 = rowAt(500, LONG_NAMES)
-export const readOnly220 = rowAt(220, READ_ONLY)
-export const readOnly350 = rowAt(350, READ_ONLY)
-export const readOnly500 = rowAt(500, READ_ONLY)
-export const readOnlyNone350 = rowAt(350, READ_ONLY_NONE)
-export const loading220 = rowAt(220, LOADING)
-export const loading350 = rowAt(350, LOADING)
-export const failed220 = rowAt(220, FAILED)
-export const failed350 = rowAt(350, FAILED)
+export const none = atEveryWidth({ labels: loaded([]) })
+export const one = atEveryWidth({ labels: loaded(FEW.slice(0, 1)) })
+export const few = atEveryWidth()
+export const many = atEveryWidth({ labels: loaded([...FEW, ...OTHERS]) })
+export const long = atEveryWidth({ labels: loaded(LONG) })
+export const readOnly = atEveryWidth({ canEdit: false })
+export const readOnlyNone = atEveryWidth({ labels: loaded([]), canEdit: false })
+export const loading = atEveryWidth({ labels: { status: 'loading' } })
+export const failed = atEveryWidth({
+  labels: { status: 'error', message: 'GitHub rate limit reached.' }
+})
 export const picker220 = pickerAt(220)
 export const picker350 = pickerAt(350)
 export const picker500 = pickerAt(500)
@@ -215,10 +193,8 @@ export const saving500 = pickerAt(500, { save: 'pending' }, pickThenClose)
 export const refused220 = pickerAt(220, { save: 'fails' }, pickRefused)
 export const refused350 = pickerAt(350, { save: 'fails' }, pickRefused)
 export const refused500 = pickerAt(500, { save: 'fails' }, pickRefused)
-export const gitlab220 = pickerAt(220, GITLAB)
 export const gitlab350 = pickerAt(350, GITLAB)
-export const gitlab500 = pickerAt(500, GITLAB)
 export const pickerLoading = pickerAt(350, { choices: 'pending' })
 export const pickerFailed = pickerAt(350, { choices: 'fails' })
 export const pickerReadAgainFailed = pickerAt(350, {}, reopenWhenReadsFail)
-export const pickerEmpty = pickerAt(350, { ...NONE, choices: 'none' })
+export const pickerEmpty = pickerAt(350, { labels: loaded([]), choices: [] })

@@ -161,8 +161,8 @@ export function PullRequestPropertyPicker<T>({
             type="button"
             variant="ghost-muted-disclosure"
             size="icon-xs"
-            // Its padding lines the icon up with the values, and it fits beside a long one.
-            className="-ml-1"
+            // Only its padding may reach into the page edge, so it still fits beside a long value.
+            className="-mr-1"
             aria-label={copy.edit}
             aria-busy={saving || undefined}
           >
