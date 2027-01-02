@@ -43,3 +43,5 @@ Linux x64 and arm64 passed whole. On Windows, 0 of 200 whole takeovers, run one 
 Lines seen twice (Windows only, 1 in the answer, gone in the next answer): not explained yet, so the answer's text around them is now kept. The limit stays: nothing twice.
 Mac broke after 70 good takeovers, main and fix alike: the first daemon of a run did not start. The reason is now kept.
 win-off, win-on and mac-arm64 are run again whole, and so are the protocol-changing setups on them. Nothing else changes.
+
+Second finding in 53292806243, a fault of the fix and not of the script: with Defender on, 4 of 138 terminals closed in the window were still listed afterwards, as "exiting" (throws 0, 1, 10, hold-die 19). The old daemon had sent the close after the host had dropped it and before it saw the connection end, so it was lost; on Windows the daemon sends that only once. Made to happen on purpose on Linux, fixed, and kept as a race test. So every setup is run again whole with the changed fix, the two Linux ones too. Mac now ends everything a run started and keeps the number of processes and the load before each run.

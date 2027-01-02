@@ -3,6 +3,14 @@
   "deaths": 20,
   "setups": [
     {
+      "name": "linux-x64",
+      "os": "ubuntu-24.04"
+    },
+    {
+      "name": "linux-arm64",
+      "os": "ubuntu-24.04-arm"
+    },
+    {
       "name": "mac-arm64",
       "os": "macos-15"
     },
@@ -15,6 +23,16 @@
       "name": "win-on",
       "os": "windows-2025",
       "defender": "on"
+    },
+    {
+      "name": "cross-linux-x64",
+      "os": "ubuntu-24.04",
+      "cross": "1"
+    },
+    {
+      "name": "cross-linux-arm64",
+      "os": "ubuntu-24.04-arm",
+      "cross": "1"
     },
     {
       "name": "cross-mac-arm64",

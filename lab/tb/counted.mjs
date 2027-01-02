@@ -2,7 +2,7 @@
 import { spawn, spawnSync } from 'node:child_process'
 import * as fs from 'node:fs'
 import { join } from 'node:path'
-import { tmpdir } from 'node:os'
+import { loadavg, tmpdir } from 'node:os'
 const [, , DIR, HOST, OUT] = process.argv,
   sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
   num = (k, d) => Number(process.env[k] ?? d)
@@ -110,6 +110,32 @@ const ours = async (known) => {
   const born = await ask(list.map(([p]) => p))
   return list.filter(([p, t]) => born.has(p) && born.get(p) <= t + 50).map(([p]) => p)
 }
+const table = () =>
+  spawnSync('ps', ['-axo', 'pid=,ppid=,pcpu=,command='], { encoding: 'utf8', maxBuffer: 1 << 26 })
+    .stdout.split('\n')
+    .map((l) => /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/.exec(l))
+    .filter(Boolean)
+    .map((m) => ({ pid: Number(m[1]), ppid: Number(m[2]), cpu: Number(m[3]), cmd: m[4] }))
+/** How full and how busy a Mac is before a run, so a machine that fills up shows itself. */
+const busy = () => {
+  const all = table(),
+    n = {}
+  for (const p of all) {
+    const k = p.cmd.split(' ')[0].split('/').at(-1)
+    n[k] = (n[k] ?? 0) + 1
+  }
+  return {
+    processes: all.length,
+    load: loadavg()[0],
+    most: Object.entries(n)
+      .toSorted((x, y) => y[1] - x[1])
+      .slice(0, 6),
+    busiest: all
+      .toSorted((x, y) => y.cpu - x.cpu)
+      .slice(0, 5)
+      .map((p) => [p.cpu, p.cmd.slice(0, 90)])
+  }
+}
 const read = (f) => {
   try {
     return fs.readFileSync(f, 'utf8').trim()
@@ -153,11 +179,25 @@ const one = async (step, rep, from, to) => {
         pids.set(p, t)
       }
     }
+  if (process.platform === 'darwin') {
+    v.before = busy()
+  }
   const end = async () => {
     for (const p of points(d)) {
       know(p.pid, p.at)
     }
-    for (const p of await ours(pids)) {
+    const mine = await ours(pids)
+    if (process.platform !== 'win32') {
+      // A run that broke early never learnt all its numbers: its folder's name and its parents tell.
+      const all = table()
+      mine.push(...all.filter((p) => p.cmd.includes(ud)).map((p) => p.pid))
+      for (let i = 0; i < mine.length; i++) {
+        mine.push(
+          ...all.filter((p) => p.ppid === mine[i] && !mine.includes(p.pid)).map((p) => p.pid)
+        )
+      }
+    }
+    for (const p of new Set(mine)) {
       try {
         process.kill(p, 'SIGKILL')
       } catch {}
@@ -171,17 +211,7 @@ const one = async (step, rep, from, to) => {
   if (a.bad || !a.pids) {
     v.bad = a.bad ?? JSON.stringify(a).slice(0, 600)
     if (process.platform === 'darwin') {
-      const all = spawnSync('ps', ['-axo', 'comm='], { encoding: 'utf8' }).stdout.split('\n'),
-        n = {}
-      for (const x of all) {
-        n[x.split('/').at(-1)] = (n[x.split('/').at(-1)] ?? 0) + 1
-      }
-      v.machine = [
-        all.length,
-        Object.entries(n)
-          .toSorted((x, y) => y[1] - x[1])
-          .slice(0, 8)
-      ]
+      v.machine = busy()
       v.logs = fs.existsSync(d)
         ? fs.readdirSync(d).map((f) => [f, f.endsWith('.log') ? read(join(d, f))?.slice(-900) : ''])
         : 'no folder'
