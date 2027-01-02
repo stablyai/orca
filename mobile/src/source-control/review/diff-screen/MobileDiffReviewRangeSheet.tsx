@@ -3,6 +3,9 @@ import { KeyboardAvoidingView, Text, View } from 'react-native'
 import { GitPullRequest, Sparkles } from 'lucide-react-native'
 import { getRuntimePathBasename } from '#shared/file-access/cross-platform-path'
 import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
+import { useMobileAgentHostScope } from '../../../agents/mobile-agent-host-context'
+import { useRegisteredAgentMark } from '../../../agents/registered-agent-marks'
+import { useMobileRegisteredAgent } from '../../../session/native-chat/agent-session/use-mobile-registered-agent'
 import { commentBodyKeepingBlockIndent } from '#shared/github/comments/comment-body-indent'
 import type { DiffHunkLine } from '#shared/github/comments/pr-comment-diff-hunk'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -43,7 +46,7 @@ export function MobileDiffReviewRangeSheet({
   const [openedOn] = useState(controller.currentItem)
   // Only the file the lines were picked in; another file's lines never take this note.
   const item = controller.currentItem?.key === picked.itemKey ? controller.currentItem : null
-  const { agent, agentName, targets } = useNotesTargets(controller)
+  const { agent, agentName, hostScope, targets } = useNotesTargets(controller)
   const [destination, setDestination] = useState<'agent' | 'github'>('agent')
   const [busy, setBusy] = useState(false)
   const [postError, setPostError] = useActionError(controller.connState === 'connected')
@@ -171,7 +174,7 @@ export function MobileDiffReviewRangeSheet({
               <ListRow
                 leading={
                   agent ? (
-                    <MobileAgentIcon agentId={agent} size={18} />
+                    <MobileAgentIcon agentId={agent} hostId={hostScope} size={18} />
                   ) : (
                     <Sparkles size={18} color={colors.textSecondary} strokeWidth={2} />
                   )
@@ -256,6 +259,18 @@ function useNotesTargets(controller: Props['controller']) {
   const agents = targets?.filter((target) => target.agent !== undefined) ?? []
   const [only] = agents
   const agent = agents.length === 1 && only?.agent ? only.agent : null
-  const agentName = agent ? (tuiAgentDisplayName(agent) ?? only?.title ?? null) : null
-  return { agent, agentName, targets }
+  const builtInName = agent ? tuiAgentDisplayName(agent) : null
+  const contextHost = useMobileAgentHostScope()
+  const hostScope =
+    controller.client?.getHostScope?.() ?? contextHost ?? (controller.hostId || undefined)
+  const registeredAgent = useMobileRegisteredAgent(
+    controller.client,
+    controller.connState === 'connected' && agent !== null && builtInName === null,
+    agent
+  )
+  const registeredMark = useRegisteredAgentMark(agent ?? '', hostScope)
+  const registeredName =
+    registeredAgent?.displayName?.trim() || registeredMark?.displayName?.trim() || null
+  const agentName = agent ? (builtInName ?? registeredName ?? (only?.title || null)) : null
+  return { agent, agentName, hostScope, targets }
 }
