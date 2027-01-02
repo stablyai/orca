@@ -66,6 +66,8 @@ orca terminal split --direction vertical --command "npm run dev" --json
 
 `terminal send` is for shells, dev servers and REPLs. To message another agent, use `orca orchestration send`; for tracked multi-agent work, use [Orchestration](/docs/cli/orchestration).
 
+To close one split pane, pass its handle from `orca terminal list --json` to `orca terminal close --terminal <handle>`. Adding `--tab` targets the whole tab. Workspace-wide `--all` also removes saved layouts and resume records. Use workspace Sleep if you plan to resume later.
+
 ## File commands
 
 Open files and diffs as tabs in their Orca worktree from a shell. They open without changing what you are looking at; add `--focus` to be brought to the file:
