@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
+  filterEntries,
   parsePathInput,
   resolveSegmentStep,
   typedBrowsePath
 } from './remote-file-browser-entry-actions'
+import { committedPrefix } from './remote-file-browser-path-preview-resolver'
 
 describe('parsePathInput', () => {
   it.each([
@@ -27,7 +29,8 @@ describe('parsePathInput', () => {
   it.each([
     ['~\\\\Projects', 'win32'],
     ['~/Projects\\/app', 'win32'],
-    ['\\\\server\\share', 'win32'],
+    ['\\\\server\\share\\\\folder', 'win32'],
+    ['\\\\server\\\\\\share\\folder', 'win32'],
     ['C:\\\\Projects', 'win32'],
     ['~//Projects', 'posix'],
     ['//srv', 'posix']
@@ -35,6 +38,35 @@ describe('parsePathInput', () => {
     expect(parsePathInput(raw, pathFlavor)).toEqual(
       expect.objectContaining({ mode: 'path', invalid: expect.any(String) })
     )
+  })
+
+  it('accepts Windows UNC share paths', () => {
+    expect(parsePathInput('\\\\server\\share\\folder', 'win32')).toEqual(
+      expect.objectContaining({
+        mode: 'path',
+        base: 'drive',
+        driveRoot: '//server/share/',
+        committedSegments: [],
+        trailingFilter: 'folder'
+      })
+    )
+    expect(typedBrowsePath('\\\\server\\share\\folder', null, 'win32')).toBe(
+      '//server/share/folder'
+    )
+    expect(typedBrowsePath('"\\\\server\\share\\folder"', null, 'win32')).toBe(
+      '//server/share/folder'
+    )
+  })
+
+  it('rejects control characters in a UNC share name', () => {
+    expect(parsePathInput('\\\\server\\sh\nare\\folder', 'win32')).toEqual(
+      expect.objectContaining({ mode: 'path', invalid: expect.any(String) })
+    )
+  })
+
+  it('does not reuse one UNC share listing for another share', () => {
+    expect(committedPrefix('\\\\nas\\data')).not.toBe(committedPrefix('\\\\nas\\data2'))
+    expect(committedPrefix('\\\\nas\\data\\a')).toBe(committedPrefix('\\\\nas\\data\\b'))
   })
 
   it('keeps backslash as a filename character on a POSIX host', () => {
@@ -103,6 +135,49 @@ describe('resolveSegmentStep', () => {
     ).toEqual({
       type: 'descend',
       name: 'cafe\u0301'
+    })
+  })
+
+  it('folds Turkish casing and typographic apostrophes in filtering and path segments', () => {
+    const entries = [
+      { name: '\u0130stanbul', isDirectory: true },
+      { name: 'Bob\u2019s Project', isDirectory: true },
+      { name: 'src', isDirectory: true }
+    ]
+
+    expect(filterEntries(entries, 'istanbul')).toEqual([entries[0]])
+    expect(filterEntries(entries, "bob's")).toEqual([entries[1]])
+    expect(filterEntries(entries, 'src')).toEqual([entries[2]])
+    expect(filterEntries(entries, '')).toEqual(entries)
+
+    expect(resolveSegmentStep('istanbul', '/srv', entries)).toEqual({
+      type: 'descend',
+      name: '\u0130stanbul'
+    })
+    expect(resolveSegmentStep("bob's", '/srv', entries)).toEqual({
+      type: 'descend',
+      name: 'Bob\u2019s Project'
+    })
+    expect(resolveSegmentStep('src', '/srv', entries)).toEqual({ type: 'descend', name: 'src' })
+
+    const straight = { name: "Bob's", isDirectory: true }
+    const curly = { name: 'Bob\u2019s', isDirectory: true }
+    expect(resolveSegmentStep("BOB'S", '/srv', [curly, straight])).toEqual({
+      type: 'descend',
+      name: "Bob's"
+    })
+    expect(resolveSegmentStep('BOB\u2019S', '/srv', [straight, curly])).toEqual({
+      type: 'descend',
+      name: 'Bob\u2019s'
+    })
+
+    const decomposedStraight = { name: "Cafe\u0301's", isDirectory: true }
+    const decomposedCurly = { name: 'Cafe\u0301\u2019s', isDirectory: true }
+    expect(
+      resolveSegmentStep("Caf\u00e9's", '/srv', [decomposedCurly, decomposedStraight])
+    ).toEqual({
+      type: 'descend',
+      name: "Cafe\u0301's"
     })
   })
 })

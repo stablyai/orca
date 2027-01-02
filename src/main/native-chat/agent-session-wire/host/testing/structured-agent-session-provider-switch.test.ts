@@ -53,13 +53,22 @@ async function appendAssistantReply(
   await current.host.flushStreamedEvents(SESSION)
 }
 
-async function createRig() {
+async function createRig(publishName: (workspaceId: string, sessionId: string) => void) {
   rig = await createQueuedMessageTestRig({
     agent: 'claude',
     restartable: true,
     hostDeps: {
       isProviderSwitchReleased: () => true,
-      resolveSwitchAccountHome: async (agent) => (agent === 'codex' ? codexHome : claudeHome)
+      resolveSwitchAccountHome: async (agent) => (agent === 'codex' ? codexHome : claudeHome),
+      conversationNaming: {
+        publishName,
+        activeSessionIds: () => [],
+        failure: () => undefined,
+        failureOutput: () => null,
+        regenerate: () => false,
+        setUserName: async () => null,
+        setProviderName: async () => false
+      }
     }
   })
   return rig
@@ -187,7 +196,7 @@ describe('in-chat harness switching invariants', () => {
   })
 
   it('keeps history and one divider across an immediate switch, same-agent edit and restart', async () => {
-    const current = await createRig()
+    const current = await createRig(vi.fn())
     const first = await current.workingSend()
     await expect(current.host.mutations.setAgent(pick, authority)).rejects.toThrow(
       /finish its work/
@@ -320,7 +329,7 @@ describe('in-chat harness switching invariants', () => {
   })
 
   it('preserves a composer choice admitted during the account and listing lookup', async () => {
-    const current = await createRig()
+    const current = await createRig(vi.fn())
     const staged = { agent: 'codex', options: { model: 'other' } }
     await expect(
       current.host.mutations.setAgent(pick, {
@@ -338,7 +347,8 @@ describe('in-chat harness switching invariants', () => {
   })
 
   it('mints a fresh providerContextBoundary on Claude -> Codex -> Claude after a Codex turn', async () => {
-    const current = await createRig()
+    const publishName = vi.fn()
+    const current = await createRig(publishName)
     const firstId = await current.workingSend()
     await appendAssistantReply(current, 'claude', 'Original Claude context.', 'turn-1')
     await current.settleAccepted(firstId, 'one')
@@ -348,6 +358,11 @@ describe('in-chat harness switching invariants', () => {
       await current.send('On Codex', undefined, { targetSelection: { agent: 'codex' } }).result
     ).toMatchObject({ ok: true })
     await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(b1 + 1))
+    expect(publishName).toHaveBeenCalledTimes(1)
+    expect(publishName).toHaveBeenLastCalledWith(
+      current.store.getRecord(SESSION)!.location.workspaceId,
+      SESSION
+    )
     const codexBoundary = current.store.getRecord(SESSION)?.providerContextBoundary?.operationId
     await current.settleAccepted(current.dispatch.mock.calls[b1]![0].clientMessageId, 'two')
 
@@ -359,6 +374,7 @@ describe('in-chat harness switching invariants', () => {
       }).result
     ).toMatchObject({ ok: true })
     await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(b2 + 1))
+    expect(publishName).toHaveBeenCalledTimes(2)
     const claudeBoundary = current.store.getRecord(SESSION)?.providerContextBoundary?.operationId
     expect(claudeBoundary).toBeTruthy()
     expect(claudeBoundary).not.toBe(codexBoundary)

@@ -36,6 +36,7 @@ import {
   repoBatchHostKey,
   withGitHubClientSlot
 } from './github-work-item-client-slots'
+import { streamFailure } from './task-stream-failures'
 import { GITHUB_REPO_CONCURRENCY } from './mobile-tasks-options'
 
 export type TasksWslWake = boolean | { readonly repoPath: string }
@@ -127,7 +128,7 @@ function repoFetchFailureOutcome(repo: RepoSummary, err: unknown): GitHubRepoQue
     unread: [{ repoId: repo.id }],
     error:
       err instanceof Error
-        ? err.message
+        ? streamFailure('github', err)
         : translate('tasks.listErrors.loadGitHubTasksFailed', 'Failed to load GitHub tasks')
   }
 }

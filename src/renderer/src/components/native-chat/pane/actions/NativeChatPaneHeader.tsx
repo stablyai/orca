@@ -1,12 +1,18 @@
+import { memo, useLayoutEffect, useRef, useState } from 'react'
+import { PaneSplitButton } from '@/components/pane-header/PaneActionButton'
+import { observeElementResize } from '@/lib/dom/shared-resize-observer'
+import { smartPaneSplitSide } from '@/lib/pane-manager/pane-layout/smart-pane-split'
+
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { agentForksConversations } from '#shared/agent-launch/startup/agent-resume-argv'
 import type { NativeChatTabSession } from '../../../tab-bar/session-actions/tab-session-history-switch'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
+import { PaneHeaderEndButtons } from '@/components/pane-header/PaneExpandAndClose'
+import { ChatPaneControls } from './ChatPaneControls'
 import { useStructuredChatPaneActions } from './use-structured-chat-pane-actions'
 import { NativeChatResumeInCliButton } from './NativeChatResumeInCliButton'
-import { NativeChatPaneSplitButton } from './NativeChatPaneSplitButton'
 import { useBotForChatTab } from '@/lib/bots/workspaces/bot-workspace'
 import { BotHomeBanner } from '../../../bots/home-chat/BotHomeBanner'
 import { useViewedTeammateName, useViewerHome } from '../../../bots/people/use-viewed-teammate-name'
@@ -31,26 +37,47 @@ const HEADER_STYLE: React.CSSProperties & Record<'--orca-pane-title-bg', string>
   '--orca-pane-title-bg': 'var(--chat-canvas)'
 }
 
-type NativeChatHeaderHandOff = { open: () => void; disabled: boolean }
+function useChatPaneSplitSide() {
+  const headerRef = useRef<HTMLDivElement>(null)
+  const [side, setSide] = useState<ReturnType<typeof smartPaneSplitSide>>('right')
+  useLayoutEffect(() => {
+    const pane = headerRef.current?.closest('[data-native-chat-root="true"]')
+    if (!pane) {
+      return undefined
+    }
+    const updateSide = (): void => setSide(smartPaneSplitSide(pane.getBoundingClientRect()))
+    updateSide()
+    return observeElementResize(pane, updateSide)
+  }, [])
+  return { headerRef, side }
+}
 
-export function NativeChatPaneHeader({
+/** Takes plain values, so a pane redraw that changes none of them leaves its buttons alone. */
+export const NativeChatPaneHeader = memo(function NativeChatPaneHeader({
   tabId,
   worktreeId,
   groupId,
-  nativeChat,
+  sessionId,
+  agent,
   focused,
   colorScheme,
-  handOff
+  onHandOff,
+  handOffDisabled = false
 }: {
   tabId: string
   worktreeId: string
   groupId: string
-  nativeChat: NativeChatTabSession
+  sessionId: NativeChatTabSession['sessionId']
+  agent: NativeChatTabSession['agent']
   focused: boolean
   colorScheme: React.CSSProperties['colorScheme']
-  handOff?: NativeChatHeaderHandOff
+  /** Absent where this chat can't be handed off. */
+  onHandOff?: () => void
+  handOffDisabled?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const nativeChat = { sessionId, agent }
+  const { headerRef, side } = useChatPaneSplitSide()
   const actions = useStructuredChatPaneActions(tabId, worktreeId, groupId)
   const tabHostId = useAppStoreEntry(
     'unifiedTabsByWorktree',
@@ -78,7 +105,7 @@ export function NativeChatPaneHeader({
   const canContinueInTerminal =
     !onBotPage && Boolean(nativeChat.agent && agentForksConversations(nativeChat.agent))
   const availableButtons: PaneHeaderButtonId[] = [
-    ...(handOff ? (['hand_off'] as const) : []),
+    ...(onHandOff ? (['hand_off'] as const) : []),
     ...(canContinueInTerminal ? (['open_in_terminal'] as const) : []),
     'split'
   ]
@@ -110,6 +137,7 @@ export function NativeChatPaneHeader({
           : undefined
   return (
     <div
+      ref={headerRef}
       className="pane-title-bar z-20"
       data-chromeless=""
       data-active-pane={focused ? '' : undefined}
@@ -119,10 +147,21 @@ export function NativeChatPaneHeader({
       {homeOf !== null && bot ? (
         <BotHomeBanner bot={bot} note={homeNote} opensPage={sharedHost === null} />
       ) : null}
-      <PaneHeaderButtons surface="chat" available={availableButtons} className="ml-auto gap-0">
-        {handOffShown && handOff && focused ? (
-          <PaneHandOffButton surface="chat" disabled={handOff.disabled} onHandOff={handOff.open} />
+      <PaneHeaderButtons
+        surface="chat"
+        splitSide={side}
+        available={availableButtons}
+        className="ml-auto gap-0"
+      >
+        {handOffShown && onHandOff && focused ? (
+          <PaneHandOffButton surface="chat" disabled={handOffDisabled} onHandOff={onHandOff} />
         ) : null}
+        <ChatPaneControls
+          tabId={tabId}
+          worktreeId={worktreeId}
+          groupId={groupId}
+          lockedHome={actions.lockedHome}
+        />
         {continueInTerminalShown && canContinueInTerminal ? (
           <NativeChatResumeInCliButton
             tabId={tabId}
@@ -130,18 +169,20 @@ export function NativeChatPaneHeader({
             nativeChat={nativeChat}
           />
         ) : null}
+        <NativeChatSettingsButton />
         {splitShown ? (
-          <NativeChatPaneSplitButton
-            focused={focused}
+          <PaneSplitButton
+            side={side}
+            tourTarget={focused ? 'chat-pane-split-target' : undefined}
             onSplitRight={actions.onSplitRight}
             onSplitDown={actions.onSplitDown}
           />
         ) : null}
-        <NativeChatSettingsButton />
+        <PaneHeaderEndButtons expansion={actions.expansion} close={actions.close} />
       </PaneHeaderButtons>
     </div>
   )
-}
+})
 
 export function nativeChatPaneHeader(
   view: Pick<
@@ -163,14 +204,12 @@ export function nativeChatPaneHeader(
       tabId={view.tabId}
       worktreeId={worktreeId}
       groupId={view.groupId}
-      nativeChat={{ sessionId: view.sessionId, agent: view.agent }}
+      sessionId={view.sessionId}
+      agent={view.agent}
       focused={view.isFocusedGroup}
       colorScheme={colorScheme}
-      handOff={
-        handOff?.available
-          ? { open: handOff.open, disabled: handOff.preparing || handOff.dialog !== null }
-          : undefined
-      }
+      onHandOff={handOff?.available ? handOff.open : undefined}
+      handOffDisabled={handOff !== undefined && (handOff.preparing || handOff.dialog !== null)}
     />
   ) : null
 }

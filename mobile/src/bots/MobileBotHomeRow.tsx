@@ -151,6 +151,7 @@ export function MobileBotHomeRow({
       unread={item.unread}
       strong={item.unread || (needsYou > 0 && !down)}
       preview={preview}
+      accessibilityContext={[bot.host?.label, bot.host?.word].filter(Boolean).join(', ')}
       more={more}
       previewBold={down ? undefined : bot.searchPurpose?.ranges}
       previewLeading={

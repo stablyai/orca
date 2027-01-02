@@ -13,7 +13,7 @@ import {
   larkConversationExternalId,
   larkReplyAccount
 } from './lark-message-text'
-import { noteLarkReport } from './lark-own-answers'
+import { larkTurnRequest, noteLarkReport, noteLarkWork } from './lark-own-answers'
 import { LarkRestClient } from './lark-rest-client'
 import { LarkStateStore } from './lark-state-store'
 import { installLocalThreadMute } from '../local-connectors/admission'
@@ -278,8 +278,31 @@ describe('answers in the message stream of a Feishu/Lark group', () => {
       parentId: 'om_answer',
       senderOpenId: 'ou_stranger'
     })
-    await vi.waitFor(() => expect(g.posted().map(({ to }) => to)).toContain('om_stranger'))
+    await vi.waitFor(() =>
+      expect(g.server.ops).toContainEqual(
+        expect.objectContaining({
+          kind: 'private',
+          targetId: expect.stringMatching(/:ou_stranger$/)
+        })
+      )
+    )
     expect(g.fake.turns).toHaveLength(1)
+  })
+
+  it('tries a private refusal again after an outage, once an hour where Lark takes none, and never says it to all', async () => {
+    const refusal = { httpStatus: 400, code: 230001, msg: 'invalid request' }
+    const errors = [{ httpStatus: 502, code: 1, msg: 'bad gateway' }, refusal, refusal]
+    const g = await group({ scout: { privateCardErrors: errors } })
+    const ask = (id: string) =>
+      g.push(APP_SCOUT, { id, text: '@_user_1 hello', senderOpenId: 'ou_stranger' })
+    await ask('om_outage')
+    await vi.waitFor(() => expect(errors).toHaveLength(2))
+    await ask('om_again')
+    await vi.waitFor(() => expect(errors).toHaveLength(1))
+    await ask('om_third')
+    await g.ask('om_owner')
+    expect(errors).toHaveLength(1)
+    expect(g.server.ops.filter(({ content }) => content?.includes('people they added'))).toEqual([])
   })
 
   it('stops by the word while there is no card, also while the chat still starts', async () => {
@@ -820,6 +843,9 @@ describe('answers in the message stream of a Feishu/Lark group', () => {
       turnId: 7,
       answerDeliveryId: 'om_work'
     })
+    // A file sent now is for that question too, also once the words count as nobody's.
+    expect(larkTurnRequest(chatOf('om_work'))).toEqual(['om_work'])
+    noteLarkWork(chatOf('om_work'), 7)
     await g.answer('om_work', 'Shelves counted.', { deliveryId: 'report:000000007', at: 7 })
     expect(g.posted().at(-1)).toMatchObject({
       to: 'om_work',

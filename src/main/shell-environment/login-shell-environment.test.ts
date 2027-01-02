@@ -3,7 +3,10 @@ import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { captureLoginShellEnvironment } from './login-shell-environment'
+import {
+  captureLoginShellEnvironment,
+  loginShellEnvironmentRevision
+} from './login-shell-environment'
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const original = await importOriginal<typeof FsPromises>()
@@ -12,6 +15,41 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 
 afterEach(() => {
   vi.restoreAllMocks()
+})
+
+it('keeps the revision across shell bookkeeping and failed refreshes, then notices a removed key', async () => {
+  const shell = { shellOverride: 'revision-shell', env: {} }
+  const refresh = (env: NodeJS.ProcessEnv | null) =>
+    captureLoginShellEnvironment({
+      ...shell,
+      startedAfter: Infinity,
+      spawner: async () => env
+    })
+  await refresh({ PATH: '/bin', ACCOUNT: '', SHLVL: '1' })
+  const revision = loginShellEnvironmentRevision()
+  await refresh({ PATH: '/bin', ACCOUNT: '', SHLVL: '2', _: 'env' })
+  expect(loginShellEnvironmentRevision()).toBe(revision)
+  expect((await refresh(null)).status).toBe('fallback')
+  expect(loginShellEnvironmentRevision()).toBe(revision)
+  await refresh({ PATH: '/bin' })
+  expect(loginShellEnvironmentRevision()).toBe(revision + 1)
+
+  const shellSession = (id: string) => ({
+    FNM_MULTISHELL_PATH: `/fnm/${id}`,
+    PATH: `/mise/bin:/fnm/${id}/bin:/bin`,
+    __MISE_ORIG_PATH: `/fnm/${id}/bin:/bin`,
+    SSH_AUTH_SOCK: `/agent/${id}`,
+    SSH_AGENT_PID: id
+  })
+  await refresh(shellSession('1'))
+  const before = loginShellEnvironmentRevision()
+  await refresh(shellSession('2'))
+  expect(loginShellEnvironmentRevision()).toBe(before)
+  expect((await captureLoginShellEnvironment({ ...shell, cachedOnly: true })).env).toEqual(
+    shellSession('2')
+  )
+  await refresh({ ...shellSession('3'), PATH: '/new:/mise/bin:/fnm/3/bin:/bin' })
+  expect(loginShellEnvironmentRevision()).toBe(before + 1)
 })
 
 it('drops only a missing drive-letter SSL_CERT_FILE from a Windows capture', async () => {

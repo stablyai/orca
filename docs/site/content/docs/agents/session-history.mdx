@@ -17,7 +17,7 @@ Right-click a thread to **Snooze** it for a preset or custom time, or choose **M
 
 Open the right sidebar and switch to the **Agents** tab. The panel header reads "Agent Session History".
 
-The header shows a count like `12 shown · 47 recent` and a search box. Type to filter by session title, working directory, branch, model, or preview text from the conversation.
+The header shows a count like `12/47` and a search box. Type to filter by session title, working directory, branch, model, or preview text from the conversation.
 
 Session History can also search indexed transcripts from other connected computers and paired Orca Servers. Turn on **Search inside sessions** for the computers you want under **Settings → Agent Session Search** (or use **Enable everywhere**). Orca shows a host-scope notice when a computer is offline or has not granted indexing access. Searchable data stays on each computer; the local panel still lets you browse sessions that have not been added to the index.
 
@@ -37,11 +37,11 @@ Remote workspaces can browse local history, but resume actions only run from loc
 
 The view-options menu (next to the search box) controls which agents are scanned and how sessions are grouped:
 
-- **Agents** — toggle individual CLIs on or off (Claude, Codex, Muse Code, Hermes, Pi, OMP, Prime Agent, Cursor, Gemini, Antigravity, Rovo Dev, Copilot, OpenCode, Grok, OpenClaw, Devin, Droid, Kimi, Kiro, CodeBuddy, ZCode, Qoder). Disabled agents are skipped during the scan. Use **Select all** / **Clear** in the Agents header to flip every agent at once — **Clear** leaves none selected so you can turn on only the CLI you care about without unchecking a long list. An empty selection shows **No agents selected** instead of the usual empty-filter message.
+- **Agents** — toggle individual CLIs on or off (Claude, Codex, Muse Code, Hermes, Pi, OMP, Prime Agent, Cursor, Gemini, Antigravity, Rovo Dev, Copilot, OpenCode, Grok, OpenClaw, Devin, Droid, Kimi, Kiro, CodeBuddy, ZCode, Qoder, Cline, Jcode, DeepSeek Harness). Disabled agents are skipped during the scan. Use **Select all** / **Clear** in the Agents header to flip every agent at once — **Clear** leaves none selected so you can turn on only the CLI you care about without unchecking a long list. An empty selection shows **No agents selected** instead of the usual empty-filter message.
 - **Group** — `Project`, `Folder` (one heading per `cwd`), or `Agent` (one heading per CLI).
 - **Hide empty sessions** — drop sessions with zero recorded messages.
 
-Use the sort control above the session list to order browsing by **Last updated** or **Created**. When you search, that control offers **Most relevant** or **Newest** instead. Equally relevant matches show the newer session first. Your search sort is remembered separately from the browsing sort. If a search reaches its scan limit, choose **Show more** below the results to search further back.
+Use the sort control above the session list to order browsing by **Last updated** or **Created**. When you search, that control offers **Most relevant** or **Newest** instead. Equally relevant matches show the newer session first. Your search sort is remembered separately from the browsing sort. If a search reaches its scan limit, choose **Load more matches** below the results to search further back.
 
 ## Resume a session
 

@@ -27,7 +27,7 @@ type AutomationSource = {
  * uninstall itself count; a plugin missing from a discovery (an unreadable folder, a failed scan)
  * keeps its automations.
  */
-export function pluginOwnershipEnded(
+function pluginOwnershipEnded(
   options: PluginStateSource['options'],
   removedAt: ReadonlyMap<string, number>,
   automation: Pick<Automation, 'createdAt'> & { createdBy: { pluginKey: string } }

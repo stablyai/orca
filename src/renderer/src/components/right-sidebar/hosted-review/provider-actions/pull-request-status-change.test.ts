@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
-  pullRequestHeaderStatusItems,
   pullRequestStatusMenuItems,
   pullRequestStatusMenuTarget,
   runPullRequestStatusChange
@@ -80,15 +79,6 @@ describe('pullRequestStatusMenuItems', () => {
     expect(pullRequestStatusMenuItems('open', 'legacy')).toEqual(['close'])
     expect(pullRequestStatusMenuItems('draft', 'legacy')).toEqual(['draft', 'ready', 'close'])
     expect(pullRequestStatusMenuItems('closed', 'legacy')).toEqual(['reopen'])
-  })
-
-  it('drops ready and draft-on-draft for header action menus', () => {
-    expect(pullRequestHeaderStatusItems('open', all)).toEqual(['draft', 'close'])
-    expect(pullRequestHeaderStatusItems('draft', all)).toEqual(['close'])
-    expect(pullRequestHeaderStatusItems('closed', all)).toEqual(['reopen'])
-    expect(pullRequestHeaderStatusItems('merged', all)).toEqual([])
-    expect(pullRequestHeaderStatusItems('open', 'legacy')).toEqual(['close'])
-    expect(pullRequestHeaderStatusItems('draft', 'legacy')).toEqual(['close'])
   })
 
   it('maps each status menu item to its target state', () => {

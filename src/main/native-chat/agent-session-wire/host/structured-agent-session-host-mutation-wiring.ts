@@ -43,6 +43,7 @@ import type { StructuredAgentSessionClientDelivery } from '../publication/subscr
 import type { StructuredAgentSessionConversations } from './structured-agent-session-conversations'
 import type * as conversation from '../delivery/structured-agent-session-host-delivery'
 import type { StructuredAgentSessionHostRuntimeState } from './structured-agent-session-host-runtime-state'
+import { showLeftOutMail } from '../delivery/structured-agent-session-queued-publication'
 import type { wireStructuredAgentSessionQueuedMessages } from '../delivery/structured-agent-session-queued-wiring'
 import type { StructuredAgentSessionRewindCheckpoints } from '../../checkpoints/rewind-checkpoint-host'
 
@@ -130,6 +131,12 @@ export function createStructuredAgentSessionHostMutationContext(
     awaitDelivery: (sessionId) => input.conversationDelivery.loop.wake(sessionId),
     stopAgent: (sessionId, ending) => input.lifetime.stopAgent(sessionId, ending),
     wakeQueuedDrain: (sessionId) => input.queued.drain.schedule(sessionId),
+    publishLeftOut: (sessionId) => {
+      const journal = input.sessions.get(sessionId)?.journal
+      if (journal && showLeftOutMail(journal)) {
+        input.clientDelivery.subscribers.deliverFrames(sessionId, journal)
+      }
+    },
     acquireAborts: input.runtimeState.acquireAborts,
     now: input.now,
     ...((input.rewindCheckpoints ?? input.deps.rewindCheckpoints)

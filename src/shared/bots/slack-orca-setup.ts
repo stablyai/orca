@@ -55,6 +55,7 @@ const ADDING_POLL_MS = 3_000
 // Longer than the cloud takes to add a bot, even one whose adding broke off.
 const ADDING_POLL_FOR_MS = 5 * 60_000
 const NO_ANSWER = 'slack_unavailable'
+const REFUSED = 'slack_refused'
 
 /** "Only once" holds while Orca is in none of their workspaces, but for this one's open link. */
 const screenNow = (
@@ -204,10 +205,17 @@ export function slackOrcaShown(
     : step
 }
 
+/** A refusal's reason: the workspace has as many apps as its Slack plan allows. */
+export const SLACK_APP_LIMIT = 'app_limit'
+
 /** A refusal's reason that is Orca's own limit on bots it adds; connecting only this one still works. */
 export function slackOrcaLimit(reason: string | undefined): boolean {
   return reason === 'too_many_new_bots' || reason === 'too_many_bots'
 }
+
+/** Whether a refusal with this reason offers to connect only this bot. */
+export const slackOffersOnly = (reason: string | undefined): boolean =>
+  reason === SLACK_APP_LIMIT || slackOrcaLimit(reason)
 
 type SettleOptions = {
   /** The bot's Slack as last read before this setup; null: not read. */
@@ -245,6 +253,9 @@ export async function settleSlackSetup(
     }
     const { value } = result
     if (!('state' in value)) {
+      if (value.appLimit) {
+        return { ok: false, error: REFUSED, detail: SLACK_APP_LIMIT }
+      }
       if (value.adminApproval) {
         const approval = value.adminApproval
         const checked = options.press === 'check' && approval === 'requested'

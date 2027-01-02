@@ -1,4 +1,3 @@
-import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { FolderTree } from 'lucide-react'
 import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { cn } from '@/lib/class-names'
@@ -56,6 +55,7 @@ export function UnifiedThreadGroupHeader({
   const drag = useThreadHeadingDrag(row)
   // Snoozed and Done stand beside the sidebar's sections, so they are titled like them.
   const isSection = isSectionKey(row.key)
+  const hasIcon = !isSection && row.visual !== null
   // Alt-click folds every project, as on the cards' headings.
   const toggle = ({ altKey }: { altKey: boolean }): void =>
     altKey && onToggleAll && !isSection
@@ -102,20 +102,18 @@ export function UnifiedThreadGroupHeader({
             drag?.isDragging && 'opacity-50'
           )}
           style={{
-            paddingLeft: isSection
-              ? PINNED_SECTION_HEADER_PADDING_LEFT
-              : getProjectGroupHeaderPaddingLeft(row.depth)
+            paddingLeft: hasIcon
+              ? getProjectGroupHeaderPaddingLeft(row.depth)
+              : PINNED_SECTION_HEADER_PADDING_LEFT
           }}
         >
-          {row.agentStatus ? (
-            <AgentStateDot state={row.agentStatus} size="lg" title={null} />
-          ) : isSection ? null : (
+          {hasIcon ? (
             <SectionHeaderIcon
               repo={repo}
               showsRepoColor={repo !== undefined}
               visual={row.visual ?? { icon: FolderTree, tone: 'text-foreground' }}
             />
-          )}
+          ) : null}
           <div
             className={cn(
               'flex min-w-0 flex-1 items-center gap-1.5',
@@ -160,6 +158,7 @@ export function UnifiedThreadGroupHeader({
                 label={row.label}
                 pinHost={row.pinHost === true}
                 hostLocalized={false}
+                startsChat
                 projectGroups={projectGroups}
                 actions={projectActions}
               />

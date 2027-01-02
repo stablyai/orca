@@ -40,6 +40,10 @@ import {
   retireWorktreeDraftOwners
 } from './worktree-state-before-removal'
 import { prepareWorktreeArchiveHookRemoval } from './archive-hook-warning-toast'
+import {
+  rememberHostUnreadableRefusal,
+  unreadableArchiveKey
+} from '@/runtime/repo-hooks/unreadable-archive-refusal'
 import { isWorktreeRemovalReplyLost } from './host-worktree-removal-state'
 import {
   assertDeleteGuard,
@@ -57,6 +61,7 @@ export function createCompleteWorktreeRemoval(
 ): CompleteWorktreeRemoval {
   return async ({
     worktreeId,
+    shownCheckoutId,
     requiredExecutionHostId,
     options,
     policy,
@@ -78,13 +83,17 @@ export function createCompleteWorktreeRemoval(
       captureRemovalCheckout(get, worktreeId, completionHostId, runtimeEnvironmentId)
     // Captured before the question, so its answer cannot approve a replacement.
     const confirmedCheckout = captureCheckout()
+    const refusalKey = unreadableArchiveKey(
+      confirmedCheckout.worktreeBeforeRemoval ?? { id: worktreeId, hostId }
+    )
     // forget-local touches no remote/archive hooks; read current trust so concurrent same-repo deletes share one approval.
     const archiveHook = await prepareWorktreeArchiveHookRemoval(
       get,
       repoId,
       hostId,
       policy.forgetLocalOnly,
-      runtimeEnvironmentId
+      runtimeEnvironmentId,
+      options?.requireMissingCheckout || options?.allowFailedArchiveHook ? undefined : refusalKey
     )
     setOut({ phase: 'removal_dispatch' })
 
@@ -121,6 +130,7 @@ export function createCompleteWorktreeRemoval(
         force: policy.force,
         skipArchive: archiveHook.skipArchive,
         approvedArchiveHash: archiveHook.approvedArchiveHash,
+        shownCheckoutId,
         get,
         target,
         options: policy.options,
@@ -164,13 +174,14 @@ export function createCompleteWorktreeRemoval(
           assertDeleteGuard(removalGenerationGuard, outcome)
         }
         try {
-          removalResult = await window.api.worktrees.forgetLocal({
+          const forgotten = await window.api.worktrees.forgetLocal({
             worktreeId,
             hostId,
             ...(options?.snapshotPruneBatchId
               ? { snapshotPruneBatchId: options.snapshotPruneBatchId }
               : {})
           })
+          removalResult = { ...forgotten, commitRecoveryUnknown: true }
           snapshotPruneHandledByLocalMain = true
           setOut({ mirrorOnly: true })
         } catch (fallbackError) {
@@ -181,6 +192,7 @@ export function createCompleteWorktreeRemoval(
         if (!outcome?.hostSelection && isWorktreeRemovalReplyLost(error)) {
           setOut({ replyLost: true })
         }
+        rememberHostUnreadableRefusal(refusalKey, error)
         throw error
       }
     } finally {
@@ -310,7 +322,7 @@ export function createCompleteWorktreeRemoval(
       checkoutReplaced,
       canFinish,
       paired: original?.vmCleanup,
-      catalogVersion: removalResult?.catalogVersion,
+      removalResult,
       confirmedDiscards: options?.confirmedDiscards
     })
     if (!samePairing() && get().deleteStateByWorktreeId[deleteStateKey] === deleteMark) {

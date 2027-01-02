@@ -107,19 +107,28 @@ function formatInlineMarkdown(raw: string): string {
   return text
 }
 
+/** Also run on bold and struck text alone, where the italics of `**_note_**` touch only the marks around them. */
+function formatItalics(text: string): string {
+  return text
+    .replace(/(^|[\s(])\*(?=\S)([^*]+)(?<=\S)\*(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
+    .replace(/(^|[\s(])_(?=\S)([^_]+)(?<=\S)_(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
+    .replace(PUNCTUATED_ITALIC, (match, _mark, italic?: string) =>
+      italic ? `<i>${italic}</i>` : match
+    )
+}
+
 function formatInlineEmphasis(raw: string): string {
   // Why: Telegram has no <br> tag; a vertical tab is whitespace that emphasis can still span.
   const lines = holdMarkdownEscapes(raw).replace(/ ?(?<!\\)<br\s*\/?> ?/gi, '\v')
   // Why after the tags: a character reference stands for text, so `<b&#114;>` is no line break.
   let out = escapeTelegramHtml(holdCharacterReferences(lines))
   // Why: CommonMark emphasis needs a delimiter that touches text, so `2 * 3 * 4` stays literal.
-  out = out.replace(BOLD, '<b>$1</b>')
-  out = out.replace(/~~(?=\S)((?:(?!~~).)+)(?<=\S)~~/gs, '<s>$1</s>')
-  out = out.replace(/(^|[\s(])\*(?=\S)([^*]+)(?<=\S)\*(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
-  out = out.replace(/(^|[\s(])_(?=\S)([^_]+)(?<=\S)_(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
-  out = out.replace(PUNCTUATED_ITALIC, (match, _mark, text?: string) =>
-    text ? `<i>${text}</i>` : match
+  out = out.replace(BOLD, (_match, text: string) => `<b>${formatItalics(text)}</b>`)
+  out = out.replace(
+    /~~(?=\S)((?:(?!~~).)+)(?<=\S)~~/gs,
+    (_match, text: string) => `<s>${formatItalics(text)}</s>`
   )
+  out = formatItalics(out)
   out = out.replace(CJK_ITALIC, (match, text?: string) => (text ? `<i>${text}</i>` : match))
   // Why: each pass above matches on its own, so their tags can overlap.
   const nested = nestEmphasisTags(out).replaceAll('\v', '\n')
@@ -195,17 +204,21 @@ function paragraphEnd(lines: readonly string[], start: number): number {
   return end
 }
 
+/** Two spaces after `>`: other Markdown readers draw an ordinary quote, so only Telegram knows this mark. */
+const FOLDED_QUOTE = /^> {2}(?!```|~~~)(?=\S)/
+
 /** A quote's inside, formatted. Telegram allows no code block in a quote, so the quote closes around it. */
-function formatQuote(quoted: string, layout: ReplyLayout): string {
+function formatQuote(quoted: string, layout: ReplyLayout, isFolded: boolean): string {
   const html = markdownToTelegramHtml(quoted, layout, true)
   if (layout === 'plain') {
     return stripTelegramHtml(html).trim() && `<blockquote>${html}</blockquote>`
   }
+  const opening = isFolded ? '<blockquote expandable>' : '<blockquote>'
   return html
     .split(/(<pre>.*?<\/pre>)/s)
     .map((part) => part.trim())
     .filter(Boolean)
-    .map((part) => (part.startsWith('<pre>') ? part : `<blockquote>${part}</blockquote>`))
+    .map((part) => (part.startsWith('<pre>') ? part : `${opening}${part}</blockquote>`))
     .join('\n')
 }
 
@@ -256,12 +269,14 @@ export function markdownToTelegramHtml(
     }
     // Telegram has no quote inside a quote; a deeper one keeps its `>`.
     if (!inQuote && /^\s*>\s?/.test(line)) {
+      const isFolded = layout === 'telegram' && FOLDED_QUOTE.test(line)
       const quoteLines: string[] = []
       while (i < lines.length && /^\s*>\s?/.test(lines[i] ?? '')) {
         quoteLines.push((lines[i] ?? '').replace(/^\s*>\s?/, ''))
         i += 1
       }
-      blocks.push(formatQuote(quoteLines.join('\n'), layout))
+      const quoted = quoteLines.join('\n')
+      blocks.push(formatQuote(isFolded ? quoted.slice(1) : quoted, layout, isFolded))
       continue
     }
     const heading = /^#{1,6}\s+(.+)$/.exec(line)
@@ -397,6 +412,10 @@ export function stripTelegramHtml(html: string): string {
       e === 'lt' ? '<' : e === 'gt' ? '>' : e === 'quot' ? '"' : '&'
     )
 }
+
+/** Telegram counts a caption without its markup. */
+export const fitsTelegramCaption = (html: string): boolean =>
+  stripTelegramHtml(html).length <= TELEGRAM_MAX_CAPTION_CHARS
 
 export function shouldAttachReplyDocument(markdown: string, chunks: readonly string[]): boolean {
   return (

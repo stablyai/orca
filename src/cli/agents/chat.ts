@@ -46,7 +46,7 @@ export const CHAT_HANDLERS: Record<string, CommandHandler> = {
         { timeoutMs: 30000 }
       )
       .catch((error: unknown) => {
-        if (isMethodMissing(error, HOSTS_BEFORE.v1_4_329)) {
+        if (isMethodMissing(error, HOSTS_BEFORE.v1_4_330)) {
           throw new RuntimeClientError('incompatible_runtime', 'Update Orca to use chat set-agent.')
         }
         throw error

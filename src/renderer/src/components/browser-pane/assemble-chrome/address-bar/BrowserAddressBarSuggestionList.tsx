@@ -3,7 +3,10 @@ import { BrowserFavicon } from '@/components/browser-pane/describe-page/browser-
 import { Button } from '@/components/ui/button'
 import { Command, CommandGroup, CommandItem, CommandList } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
-import type { BrowserAddressBarSuggestion } from './browser-address-bar-suggestions'
+import {
+  browserAddressBarSuggestionValue,
+  type BrowserAddressBarSuggestion
+} from './browser-address-bar-suggestions'
 import BrowserHistoryRowRemoveButton from '../../history/BrowserHistoryRowRemoveButton'
 import { isRemovableHistoryRow } from '../../history/browser-history-row-removal'
 
@@ -13,7 +16,7 @@ type BrowserAddressBarSuggestionListProps = {
   suggestions: BrowserAddressBarSuggestion[]
   selectedValue: string
   onSelectedValueChange: (value: string) => void
-  onSelect: (url: string) => void
+  onSelect: (suggestion: BrowserAddressBarSuggestion) => void
   hasSwitchTarget: (suggestion: BrowserAddressBarSuggestion) => boolean
   /** The row whose button holds keyboard focus (focus itself stays in the input). */
   switchFocusedUrl: string | null
@@ -44,15 +47,15 @@ export default function BrowserAddressBarSuggestionList({
           {suggestions.map((entry) => (
             <CommandItem
               selection="menu"
-              key={entry.url}
-              value={entry.url}
+              key={browserAddressBarSuggestionValue(entry)}
+              value={browserAddressBarSuggestionValue(entry)}
               // Keep the address focused so blur cannot dismiss the row before click.
               onMouseDown={(event) => {
                 if (event.button === 0) {
                   event.preventDefault()
                 }
               }}
-              onSelect={() => onSelect(entry.url)}
+              onSelect={() => onSelect(entry)}
               className="flex items-center gap-2 px-3 py-2"
             >
               {entry.isSearch ? (

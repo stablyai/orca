@@ -1,6 +1,25 @@
 // @vitest-environment happy-dom
 import { expect, it } from 'vitest'
+import {
+  clipboardEventPasteContent,
+  selectClipboardImagePaste
+} from './native-chat-clipboard-payload'
 import { withPastedLinks } from './native-chat-pasted-links'
+
+it('stages all web images in clipboard order when the text only lists their names', () => {
+  const clipboardData = new DataTransfer()
+  clipboardData.items.add(new File(['first'], 'z.png', { type: 'image/png' }))
+  clipboardData.items.add(new File(['second'], 'a.jpg', { type: 'image/jpeg' }))
+  clipboardData.setData('text/plain', 'a.jpg\r\nz.png')
+  const { images } = clipboardEventPasteContent(
+    new ClipboardEvent('paste', { clipboardData }),
+    true
+  )
+  expect(images && selectClipboardImagePaste({ kind: 'local' }, images)).toMatchObject({
+    kind: 'files',
+    files: [{ name: 'z.png' }, { name: 'a.jpg' }]
+  })
+})
 
 it('keeps each link on its own occurrence of a repeated label', () => {
   expect(

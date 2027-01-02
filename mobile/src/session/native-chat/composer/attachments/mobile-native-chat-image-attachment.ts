@@ -1,6 +1,6 @@
 import { detectImageFileExtension } from '../../../../../../src/shared/file-content/image-file-signature'
 import { createNonSecureContextUuid } from '../../../../../../src/shared/identifiers/non-secure-context-uuid'
-import { decodeBase64Bytes } from '../../../../transport/encryption/base64-byte-codec'
+import { decodeBase64Bytes } from '#shared/text/base64-bytes'
 import { uploadMobileAgentSessionAttachment } from '../../../../files/attachments/mobile-agent-session-attachment-upload'
 import {
   AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT,

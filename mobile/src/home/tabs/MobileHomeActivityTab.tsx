@@ -42,7 +42,7 @@ import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors, useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
 import type { MobileHomeData } from '../use-mobile-home-data'
-import { MobileHomeTabEmpty } from './MobileHomeTabEmpty'
+import { MobileHomeTabEmpty, MobileHomeTabOffline } from './MobileHomeTabEmpty'
 import { useHomeTabComputer } from './MobileHomeTabComputer'
 import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
 import { useOrderHold, useStillWhileHeld } from './use-list-order-hold'
@@ -251,13 +251,7 @@ export function MobileHomeActivityTab(props: {
       return awaitingDesktop ? (
         <MobileStateView loading title={t('activity.empty.loading', 'Loading activity…')} />
       ) : (
-        <ActivityEmpty
-          title={t('agents.list.noComputerTitle', 'No computer connected')}
-          message={t(
-            'activity.empty.noComputerBody',
-            'Activity shows up here once a computer connects.'
-          )}
-        />
+        <MobileHomeTabOffline icon={Bell} />
       )
     }
     return unreadOnly ? (

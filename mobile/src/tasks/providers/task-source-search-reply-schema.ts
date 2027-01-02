@@ -53,10 +53,17 @@ export const taskGitLabWorkItemListSchema = z.looseObject({
   )
 })
 
-// Linear search returns arrays and list returns items envelopes; both reuse the detail row’s mapping/sort requirements.
+// Older hosts and search return bare arrays. A list envelope can include failures alongside rows.
+const linearIssueRows = salvagingArray(linearIssueRowSchema)
 export const taskLinearIssueListSchema = z.union([
-  salvagingArray(linearIssueRowSchema),
-  z.looseObject({ items: salvagingArray(linearIssueRowSchema) }).transform((reply) => reply.items)
+  linearIssueRows.transform((items) => ({ items, errors: undefined })),
+  z.looseObject({
+    items: linearIssueRows,
+    errors: salvagedOptional(
+      'errors',
+      salvagingArray(z.looseObject({ type: itemText('type'), message: z.string() }))
+    )
+  })
 ])
 
 // Preserve null when no work item matches; use the same provider row as lists, whose number supplies GitLab iid params.

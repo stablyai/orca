@@ -215,13 +215,16 @@ export class ConnectorReplyOutbox {
       return this.running
     }
     this.running = (async () => {
-      do {
-        this.again = false
-        await this.drainOnce()
-      } while (this.again && !this.retired)
-    })().finally(() => {
-      this.running = null
-    })
+      try {
+        do {
+          this.again = false
+          await this.drainOnce()
+        } while (this.again && !this.retired)
+      } finally {
+        // In the same step as the last check: a call after it starts a new drain.
+        this.running = null
+      }
+    })()
     return this.running
   }
 

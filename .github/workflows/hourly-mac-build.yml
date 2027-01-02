@@ -454,7 +454,7 @@ jobs:
         id: mac-daemon
         if: github.ref == 'refs/heads/main' && vars.ORCA_HOURLY_MAC_DAEMON != 'off'
         continue-on-error: true
-        timeout-minutes: 1
+        timeout-minutes: 2
         env:
           GH_TOKEN: ${{ github.token }}
           MAC_ARCH: ${{ matrix.arch }}

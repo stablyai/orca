@@ -44,8 +44,7 @@ import { createMovedChatRebinder, keptChatIds } from './server-layout-moved-chat
 import { createOrphanedDesktopOnlyTabPruner } from './prune-orphaned-desktop-only-tabs'
 import {
   isFrameDrawnServerWorkspace,
-  setFrameDrawnServerWorkspaces,
-  setPureClientServerEnvironment
+  setFrameDrawnServerWorkspaces
 } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { isClientHostedBrowserPageHandle } from '@/store/slices/browser/hosts/browser-host-state'
 import { readBrowserPageHandlesEnvRevision } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
@@ -90,7 +89,12 @@ function openServerFrames(
   )
   const draws = serverDraws(environmentId)
   const owns = (key: string): boolean => draws(store.getState())(key)
-  let gated = inherited
+  /** The mirror stays out of these: what the frames draw, and held ones whose hand-over is unanswered. */
+  let held = inherited
+  /** The held ones the frames do not draw. */
+  let undrawn = [...inherited]
+  /** What the frames draw. Empty until the first snapshot: tabs opened since are handed over first. */
+  let gated: ReadonlySet<string> = new Set()
   /** From the stream's snapshot until it stops: only then do its frames draw. */
   let live = false
   const orphanPruner = createOrphanedDesktopOnlyTabPruner({
@@ -103,10 +107,15 @@ function openServerFrames(
   /** Gates `keys`; a workspace leaving the gate that is still this server's returns to the mirror.
    *  `serverRemoved`: a live stream's frame took unlisted ones away, so they have nothing to return. */
   const gate = (keys: ReadonlySet<string>, serverRemoved = false, releasePure = false): void => {
+    undrawn = [...held].filter((k) => !keys.has(k) && handover.isWaiting(k))
+    const nextHeld = undrawn.length > 0 ? new Set([...keys, ...undrawn]) : keys
     const listed = serverRemoved ? new Set(translator.keys()) : null
-    const returned = [...gated].filter((k) => !keys.has(k) && owns(k) && (!listed || listed.has(k)))
+    const returned = [...held].filter(
+      (k) => !nextHeld.has(k) && owns(k) && (!listed || listed.has(k))
+    )
     gated = keys
-    setFrameDrawnServerWorkspaces(environmentId, keys)
+    held = nextHeld
+    setFrameDrawnServerWorkspaces(environmentId, held)
     syncPureClientMirrorGate(environmentId, !releasePure && (live || serverRemoved))
     resyncReturnedServerWorkspaces(environmentId, returned)
   }
@@ -136,7 +145,8 @@ function openServerFrames(
       (key) => handover.admits(key)
     )
     const { keys, added } = selectForFrame(listed, serverRemoved)
-    if (added.length > 0 || keys.size !== gated.size) {
+    const released = undrawn.some((key) => !handover.isWaiting(key))
+    if (added.length > 0 || keys.size !== gated.size || released) {
       gate(keys, serverRemoved)
     } else if (live || serverRemoved) {
       syncPureClientMirrorGate(environmentId, true)
@@ -333,7 +343,6 @@ function openServerFrames(
   releaseShown = sync.release
   sync.start()
   return {
-    gated: () => gated,
     close: (returnWorkspaces) => {
       orphanPruner.close()
       handleWaitTimer.stop()
@@ -349,13 +358,10 @@ function openServerFrames(
       void ((replayed = new Map()), checkedRev.clear())
       selectForFrame = undefined
       if (returnWorkspaces) {
-        handBack()
-      } else {
-        setPureClientServerEnvironment(environmentId, null)
-        showServerLayoutHeldPanes(environmentId, [])
+        pureFreeze.unfreeze(false)
       }
-      // handBack started a fresh one, which a closed stream never uses.
-      handover.close()
+      showServerLayoutHeldPanes(environmentId, [])
+      return held
     }
   }
 }
@@ -372,7 +378,13 @@ export function installServerLayoutFrames(store: FramesStore): () => void {
   const streams = createServerStreamReconciler(
     () => runtimeStatusSubscriptionsFor(store).readStatuses(),
     (environmentId, inherited, onRefused) =>
-      openServerFrames(store, environmentId, inherited, onRefused)
+      openServerFrames(store, environmentId, inherited, onRefused),
+    (environmentId, held) => {
+      setFrameDrawnServerWorkspaces(environmentId, new Set())
+      syncPureClientMirrorGate(environmentId, false)
+      const returned = [...held].filter(serverDraws(environmentId)(store.getState()))
+      resyncReturnedServerWorkspaces(environmentId, returned)
+    }
   )
   let inputs: unknown[] = []
   let removedIds: AppState['removedRuntimeEnvironmentIds'] | undefined
