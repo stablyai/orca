@@ -224,7 +224,7 @@ export function createTabsGroupActions(
       }
     },
 
-    closeEmptyGroup: (worktreeId, groupId) => {
+    closeEmptyGroup: (worktreeId, groupId, opts) => {
       const state = get()
       const group = (state.groupsByWorktree[worktreeId] ?? []).find(
         (candidate) => candidate.id === groupId
@@ -273,12 +273,22 @@ export function createTabsGroupActions(
             : {})
         }
       })
-      sendEmptyGroupClosed(get(), worktreeId, groupId)
+      if (!opts?.layoutOwnerHandled) {
+        sendEmptyGroupClosed(get(), worktreeId, groupId)
+      }
       return true
     },
 
     createEmptySplitGroup: (worktreeId, sourceGroupId, direction, opts) => {
-      const newGroupId = createBrowserUuid()
+      const existingGroups = get().groupsByWorktree[worktreeId] ?? []
+      if (
+        opts?.groupId &&
+        (existingGroups.some((group) => group.id === opts.groupId) ||
+          !existingGroups.some((group) => group.id === sourceGroupId))
+      ) {
+        return null
+      }
+      const newGroupId = opts?.groupId ?? createBrowserUuid()
       set((state) => ({
         ...insertSplitGroup(
           state,
@@ -290,8 +300,10 @@ export function createTabsGroupActions(
           ? { splitLandingGroupIds: { ...state.splitLandingGroupIds, [newGroupId]: worktreeId } }
           : {})
       }))
-      sendEmptyGroupCreated(get(), worktreeId, newGroupId)
-      get().recordFeatureInteraction?.('terminal-panes')
+      if (!opts?.layoutOwnerHandled) {
+        sendEmptyGroupCreated(get(), worktreeId, newGroupId)
+        get().recordFeatureInteraction?.('terminal-panes')
+      }
       return newGroupId
     }
   }

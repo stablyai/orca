@@ -110,10 +110,10 @@ describe('paired-local-split-layout-storage multi-window and LRU integrity', () 
     expect(store.get(HOST, 'ws-a')?.activeGroupId).toBe('ga')
     expect(store.get(HOST, 'ws-c')?.activeGroupId).toBe('gc')
 
-    // Reloaded store preserves LRU order from storage (C was touched after A above, wait:
-    // re-touch A then reload so A is most recent and C is evicted when D arrives).
+    // Reloaded store preserves LRU order after flush / pagehide.
     clock = 400
     expect(store.get(HOST, 'ws-a')?.activeGroupId).toBe('ga')
+    store.flush?.()
 
     clock = 500
     const reloaded = createPairedLocalSplitLayoutStore({
@@ -126,6 +126,74 @@ describe('paired-local-split-layout-storage multi-window and LRU integrity', () 
     expect(reloaded.get(HOST, 'ws-c')).toBeNull()
     expect(reloaded.get(HOST, 'ws-a')?.activeGroupId).toBe('ga')
     expect(reloaded.get(HOST, 'ws-d')?.activeGroupId).toBe('gd')
+  })
+
+  it('avoids rewriting storage on alternating reads within throttle window while preserving LRU and multi-window deletes', () => {
+    const storage = createMemoryStorage()
+    let clock = 1_000
+    const store = createPairedLocalSplitLayoutStore({
+      storage,
+      maxEntries: 3,
+      now: () => clock,
+      recencyPersistIntervalMs: 60_000
+    })
+    store.set(HOST, 'ws-a', makeLayout('ga', 'ta', 1_000))
+    clock = 2_000
+    store.set(HOST, 'ws-b', makeLayout('gb', 'tb', 2_000))
+    clock = 3_000
+    store.set(HOST, 'ws-c', makeLayout('gc', 'tc', 3_000))
+
+    const writesBeforeReads = storage.writeCount()
+    // Repeated alternating frame-projection reads within throttle window perform 0 storage writes.
+    for (let i = 0; i < 5; i += 1) {
+      clock += 100
+      expect(store.get(HOST, 'ws-a')?.activeGroupId).toBe('ga')
+      clock += 100
+      expect(store.get(HOST, 'ws-b')?.activeGroupId).toBe('gb')
+      clock += 100
+      expect(store.get(HOST, 'ws-c')?.activeGroupId).toBe('gc')
+    }
+    expect(storage.writeCount()).toBe(writesBeforeReads)
+
+    // In-memory recency still governs eviction on the next structural write (touch ws-a & ws-b so ws-c is LRU).
+    clock += 100
+    store.get(HOST, 'ws-a')
+    clock += 100
+    store.get(HOST, 'ws-b')
+    expect(storage.writeCount()).toBe(writesBeforeReads)
+
+    clock += 100
+    store.set(HOST, 'ws-d', makeLayout('gd', 'td', clock))
+    expect(storage.writeCount()).toBe(writesBeforeReads + 1)
+    expect(store.get(HOST, 'ws-c')).toBeNull()
+    expect(store.get(HOST, 'ws-a')?.activeGroupId).toBe('ga')
+    expect(store.get(HOST, 'ws-b')?.activeGroupId).toBe('gb')
+    expect(store.get(HOST, 'ws-d')?.activeGroupId).toBe('gd')
+
+    // Advancing past recencyPersistIntervalMs persists recency once on read.
+    const writesBeforeThrottle = storage.writeCount()
+    clock += 60_000
+    store.get(HOST, 'ws-a')
+    expect(storage.writeCount()).toBe(writesBeforeThrottle + 1)
+
+    // Multi-window deletion safety: another window deletes ws-b while store has a pending recency bump on ws-b.
+    clock += 1_000
+    store.get(HOST, 'ws-b')
+    const otherWindow = createPairedLocalSplitLayoutStore({
+      storage,
+      maxEntries: 3,
+      now: () => clock + 500
+    })
+    expect(otherWindow.removeWorkspace(HOST, 'ws-b')).toBe(true)
+
+    store.flush()
+    const reloaded = createPairedLocalSplitLayoutStore({
+      storage,
+      maxEntries: 3,
+      now: () => clock + 1_000
+    })
+    expect(reloaded.get(HOST, 'ws-b')).toBeNull()
+    expect(reloaded.get(HOST, 'ws-a')?.activeGroupId).toBe('ga')
   })
 
   it('enforces maxEntries immediately on load before any write', () => {

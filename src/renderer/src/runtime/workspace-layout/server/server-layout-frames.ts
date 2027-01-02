@@ -5,9 +5,9 @@
 import { isSeparatePairedSplitLayoutWorkspace } from '#shared/workspace-layout/tab-groups/paired-local-split-layout'
 import {
   forgetPairedLocalSplitLayoutHost,
-  forgetPairedLocalSplitLayoutWorkspace,
-  movePairedLocalFrameTabToGroup
+  forgetPairedLocalSplitLayoutWorkspace
 } from './paired-local-split-layout-controller'
+import { bindPairedLocalRouteActions } from './paired-local-split-layout-commands'
 import { createPairedSeparateLayoutObserver } from './paired-local-split-layout-observer'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useAppStore } from '@/store/index'
@@ -110,11 +110,6 @@ function createSeparateLayoutForStream(options: {
     onDisabled: options.onDisabled
   })
 }
-
-const bindMoveLocalTabToGroup =
-  (store: FramesStore, worktreeId: string) =>
-  (tabId: string, groupId: string, index?: number, activate?: boolean) =>
-    movePairedLocalFrameTabToGroup(store.getState(), worktreeId, tabId, groupId, index, activate)
 
 function openServerFrames(
   store: FramesStore,
@@ -393,7 +388,7 @@ function openServerFrames(
           translator,
           redraw: () => sync.redraw([worktreeId]),
           capabilities: serverCapabilities(),
-          moveLocalTabToGroup: bindMoveLocalTabToGroup(store, worktreeId)
+          ...bindPairedLocalRouteActions(store, worktreeId)
         })
       : null
   )

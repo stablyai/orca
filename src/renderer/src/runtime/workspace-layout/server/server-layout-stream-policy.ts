@@ -36,6 +36,7 @@ import {
 } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { resyncMirroredServerWorkspace } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspaces'
 import { diffWindowOwnershipArrivals } from '../frames/workspace-layout-frame-drawn-workspaces'
+import type { GroupSide } from '#shared/workspace-layout/workspace-layout-command-types'
 import { createServerViewReport, type ServerViewReport } from './server-layout-view-report'
 import type { ServerLayoutFrameTranslator } from './server-layout-frame-ids'
 import type { ServerLayoutApplyRoute } from './server-layout-apply-routes'
@@ -166,9 +167,23 @@ export function createServerLayoutApplyRoute(options: {
     index?: number,
     activate?: boolean
   ) => boolean
+  readonly createLocalSplitGroup?: (
+    groupId: string,
+    besideGroupId: string,
+    direction: GroupSide
+  ) => boolean
+  readonly closeLocalEmptyGroup?: (groupId: string) => boolean
 }): ServerLayoutApplyRoute {
-  const { environmentId, worktreeId, translator, redraw, capabilities, moveLocalTabToGroup } =
-    options
+  const {
+    environmentId,
+    worktreeId,
+    translator,
+    redraw,
+    capabilities,
+    moveLocalTabToGroup,
+    createLocalSplitGroup,
+    closeLocalEmptyGroup
+  } = options
   return {
     environmentId,
     serverTabId: (desktopTabId) => translator.serverTabId(worktreeId, desktopTabId),
@@ -180,7 +195,9 @@ export function createServerLayoutApplyRoute(options: {
     movesPanesToTabs: capabilities.includes(LAYOUT_MOVE_PANE_TO_TAB_CAPABILITY),
     movesTabsToWorkspaces: capabilities.includes(LAYOUT_MOVE_TAB_TO_WORKSPACE_CAPABILITY),
     serverLayout: () => translator.serverLayout(worktreeId),
-    ...(moveLocalTabToGroup ? { moveLocalTabToGroup } : {})
+    ...(moveLocalTabToGroup ? { moveLocalTabToGroup } : {}),
+    ...(createLocalSplitGroup ? { createLocalSplitGroup } : {}),
+    ...(closeLocalEmptyGroup ? { closeLocalEmptyGroup } : {})
   }
 }
 

@@ -756,4 +756,76 @@ describe('held tabs and detach relocation', () => {
     expect(pending).toBe(false)
     expect(peekPairedLocalPendingTabGroups(ENV, WS)?.get('t-not-yet-drawn')).toBe('g-b')
   })
+
+  it('keeps saved and rendered order consistent when non-activating reply targets an already-present group without index', () => {
+    const splitTree = makeSplit('g-a', 'g-b', 0.5)
+    pairedLocalSplitLayoutStore.set(HOST, WS, {
+      groups: [
+        { id: 'g-a', tabIds: ['t0'], activeTabId: 't0', recentTabIds: ['t0'] },
+        { id: 'g-b', tabIds: ['old', 'first', 'second'], activeTabId: 'old', recentTabIds: ['old'] }
+      ],
+      groupLayout: splitTree,
+      activeGroupId: 'g-a',
+      updatedAt: 100
+    })
+
+    const groupsByWorktree: Record<string, TabGroup[]> = {
+      [WS]: [
+        { id: 'g-a', worktreeId: WS, activeTabId: 't0', tabOrder: ['t0'] },
+        { id: 'g-b', worktreeId: WS, activeTabId: 'old', tabOrder: ['old', 'first', 'second'] }
+      ]
+    }
+    const storeSlice = {
+      groupsByWorktree,
+      moveUnifiedTabToGroup: () => false,
+      reorderUnifiedTabs: (groupId: string, orderedTabIds: string[]) => {
+        const group = groupsByWorktree[WS]!.find((candidate) => candidate.id === groupId)
+        if (group) {
+          group.tabOrder = orderedTabIds
+        }
+      }
+    }
+    let redrawCount = 0
+    const relocated = applyPairedLocalTabTargetAfterReply({
+      environmentId: ENV,
+      worktreeId: WS,
+      tabId: 'first',
+      targetGroupId: 'g-b',
+      activate: false,
+      moveLocalTabToGroup: (tabId, groupId, index, activate) =>
+        movePairedLocalFrameTabToGroup(storeSlice, WS, tabId, groupId, index, activate),
+      redraw: () => {
+        redrawCount += 1
+      }
+    })
+    expect(relocated).toBe(true)
+    expect(redrawCount).toBe(0)
+    expect(groupsByWorktree[WS]![1]!.tabOrder).toEqual(['old', 'first', 'second'])
+    expect(pairedLocalSplitLayoutStore.get(HOST, WS)?.groups[1]?.tabIds).toEqual([
+      'old',
+      'first',
+      'second'
+    ])
+
+    // Explicit targetIndex still reorders both saved and rendered orders identically.
+    applyPairedLocalTabTargetAfterReply({
+      environmentId: ENV,
+      worktreeId: WS,
+      tabId: 'first',
+      targetGroupId: 'g-b',
+      targetIndex: 2,
+      activate: false,
+      moveLocalTabToGroup: (tabId, groupId, index, activate) =>
+        movePairedLocalFrameTabToGroup(storeSlice, WS, tabId, groupId, index, activate),
+      redraw: () => {
+        redrawCount += 1
+      }
+    })
+    expect(groupsByWorktree[WS]![1]!.tabOrder).toEqual(['old', 'second', 'first'])
+    expect(pairedLocalSplitLayoutStore.get(HOST, WS)?.groups[1]?.tabIds).toEqual([
+      'old',
+      'second',
+      'first'
+    ])
+  })
 })

@@ -10,6 +10,7 @@ import {
 export const PAIRED_LOCAL_SPLIT_LAYOUT_STORAGE_KEY = 'orca:paired-local-split-layouts:v1'
 const STORAGE_VERSION = 1
 const DEFAULT_MAX_ENTRIES = 250
+const DEFAULT_RECENCY_PERSIST_INTERVAL_MS = 60_000
 
 export type PairedLocalSplitLayoutStorage = {
   getItem: (key: string) => string | null
@@ -24,6 +25,7 @@ type PairedLocalSplitLayoutStore = {
   removeHost: (hostId: ExecutionHostId) => boolean
   pruneHostWorkspaces: (hostId: ExecutionHostId, liveWorkspaceIds: ReadonlySet<string>) => boolean
   listWorkspaceIds: (hostId: ExecutionHostId) => string[]
+  flush: () => void
   clear: () => void
 }
 
@@ -153,26 +155,80 @@ function evictOldestEntries(
   }
 }
 
+type PendingRecencyEntry = {
+  hostId: string
+  workspaceId: string
+  accessedAt: number
+}
+
+function pendingKey(hostId: string, workspaceId: string): string {
+  return `${hostId}\0${workspaceId}`
+}
+
+function mergePendingRecency(
+  byHost: Map<string, Map<string, PairedLocalSplitLayout>>,
+  pendingAccessedAt: Map<string, PendingRecencyEntry>,
+  maxEntries: number
+): void {
+  for (const [key, pending] of pendingAccessedAt) {
+    const hostMap = byHost.get(pending.hostId)
+    const entry = hostMap?.get(pending.workspaceId)
+    if (!entry || recencyOf(entry) >= pending.accessedAt) {
+      // Entry was removed by another window or already has newer recency on disk.
+      pendingAccessedAt.delete(key)
+      continue
+    }
+    hostMap!.set(pending.workspaceId, { ...entry, accessedAt: pending.accessedAt })
+  }
+  evictOldestEntries(byHost, maxEntries)
+  for (const [key, pending] of pendingAccessedAt) {
+    if (!byHost.get(pending.hostId)?.has(pending.workspaceId)) {
+      pendingAccessedAt.delete(key)
+    }
+  }
+}
+
+function serializeEnvelope(byHost: Map<string, Map<string, PairedLocalSplitLayout>>): string {
+  const hosts: PersistedEnvelope['hosts'] = {}
+  for (const [hostId, workspaces] of byHost) {
+    if (workspaces.size > 0) {
+      hosts[hostId] = Object.fromEntries(workspaces)
+    }
+  }
+  const envelope: PersistedEnvelope = { version: STORAGE_VERSION, hosts }
+  return JSON.stringify(envelope)
+}
+
 export function createPairedLocalSplitLayoutStore(options?: {
   storage?: PairedLocalSplitLayoutStorage | null
   storageKey?: string
   maxEntries?: number
   now?: () => number
+  recencyPersistIntervalMs?: number
 }): PairedLocalSplitLayoutStore {
   const storageKey = options?.storageKey ?? PAIRED_LOCAL_SPLIT_LAYOUT_STORAGE_KEY
   const maxEntries = Math.max(1, options?.maxEntries ?? DEFAULT_MAX_ENTRIES)
   const clock = options?.now ?? Date.now
+  const recencyPersistIntervalMs = Math.max(
+    0,
+    options?.recencyPersistIntervalMs ?? DEFAULT_RECENCY_PERSIST_INTERVAL_MS
+  )
+  const usesDefaultBrowserStorage = !(options && 'storage' in options)
   const resolveStorage = (): PairedLocalSplitLayoutStorage | null =>
-    options && 'storage' in options ? (options.storage ?? null) : defaultBrowserStorage()
+    usesDefaultBrowserStorage ? defaultBrowserStorage() : (options?.storage ?? null)
 
   let loaded = false
   let lastRawText: string | null = null
   let byHost = new Map<string, Map<string, PairedLocalSplitLayout>>()
+  const pendingAccessedAt = new Map<string, PendingRecencyEntry>()
+  let lastPersistedAt: number | null = null
+  let pagehideBound = false
 
   const syncFromStorage = (): void => {
     const storage = resolveStorage()
     if (!storage) {
       loaded = true
+      lastPersistedAt ??= clock()
       return
     }
     try {
@@ -182,14 +238,18 @@ export function createPairedLocalSplitLayoutStore(options?: {
       }
       loaded = true
       lastRawText = rawText
+      lastPersistedAt ??= clock()
       byHost = parseEnvelope(rawText)
-      evictOldestEntries(byHost, maxEntries)
+      mergePendingRecency(byHost, pendingAccessedAt, maxEntries)
     } catch {
       loaded = true
+      lastPersistedAt ??= clock()
     }
   }
 
   const persist = (): void => {
+    pendingAccessedAt.clear()
+    lastPersistedAt = clock()
     const storage = resolveStorage()
     if (!storage) {
       return
@@ -200,19 +260,35 @@ export function createPairedLocalSplitLayoutStore(options?: {
         lastRawText = null
         return
       }
-      const hosts: PersistedEnvelope['hosts'] = {}
-      for (const [hostId, workspaces] of byHost) {
-        if (workspaces.size > 0) {
-          hosts[hostId] = Object.fromEntries(workspaces)
-        }
-      }
-      const envelope: PersistedEnvelope = { version: STORAGE_VERSION, hosts }
-      const serialized = JSON.stringify(envelope)
+      const serialized = serializeEnvelope(byHost)
       storage.setItem(storageKey, serialized)
       lastRawText = serialized
     } catch {
       // Ignore quota or unavailable storage errors; in-memory state remains usable.
     }
+  }
+
+  const flush = (): void => {
+    if (pendingAccessedAt.size === 0) {
+      return
+    }
+    syncFromStorage()
+    if (pendingAccessedAt.size === 0) {
+      return
+    }
+    persist()
+  }
+
+  const ensurePagehideFlush = (): void => {
+    if (pagehideBound || !usesDefaultBrowserStorage) {
+      return
+    }
+    const addEventListener = globalThis.addEventListener
+    if (typeof addEventListener !== 'function') {
+      return
+    }
+    pagehideBound = true
+    addEventListener('pagehide', flush)
   }
 
   const nextRecency = (floor: number): number => {
@@ -228,17 +304,27 @@ export function createPairedLocalSplitLayoutStore(options?: {
       if (!entry) {
         return null
       }
+      let result = entry
       const currentRecency = recencyOf(entry)
       if (!isStrictlyMostRecent(byHost, hostId, workspaceId, currentRecency)) {
-        const refreshed: PairedLocalSplitLayout = {
-          ...entry,
-          accessedAt: nextRecency(Math.max(clock(), currentRecency))
-        }
-        hostMap!.set(workspaceId, refreshed)
-        persist()
-        return refreshed
+        const accessedAt = nextRecency(Math.max(clock(), currentRecency))
+        result = { ...entry, accessedAt }
+        hostMap!.set(workspaceId, result)
+        pendingAccessedAt.set(pendingKey(hostId, workspaceId), {
+          hostId,
+          workspaceId,
+          accessedAt
+        })
+        ensurePagehideFlush()
       }
-      return entry
+      if (
+        pendingAccessedAt.size > 0 &&
+        lastPersistedAt !== null &&
+        clock() - lastPersistedAt >= recencyPersistIntervalMs
+      ) {
+        persist()
+      }
+      return result
     },
 
     set: (hostId, workspaceId, layout) => {
@@ -254,11 +340,13 @@ export function createPairedLocalSplitLayoutStore(options?: {
         byHost.set(hostId, hostMap)
       }
       hostMap.set(workspaceId, { ...parsed, accessedAt })
+      pendingAccessedAt.delete(pendingKey(hostId, workspaceId))
       evictOldestEntries(byHost, maxEntries)
       persist()
     },
 
     removeWorkspace: (hostId, workspaceId) => {
+      pendingAccessedAt.delete(pendingKey(hostId, workspaceId))
       syncFromStorage()
       const hostMap = byHost.get(hostId)
       if (!hostMap?.delete(workspaceId)) {
@@ -272,6 +360,11 @@ export function createPairedLocalSplitLayoutStore(options?: {
     },
 
     removeHost: (hostId) => {
+      for (const [key, pending] of pendingAccessedAt) {
+        if (pending.hostId === hostId) {
+          pendingAccessedAt.delete(key)
+        }
+      }
       syncFromStorage()
       if (!byHost.delete(hostId)) {
         return false
@@ -290,6 +383,7 @@ export function createPairedLocalSplitLayoutStore(options?: {
       for (const workspaceId of hostMap.keys()) {
         if (!liveWorkspaceIds.has(workspaceId)) {
           hostMap.delete(workspaceId)
+          pendingAccessedAt.delete(pendingKey(hostId, workspaceId))
           changed = true
         }
       }
@@ -307,6 +401,8 @@ export function createPairedLocalSplitLayoutStore(options?: {
       const hostMap = byHost.get(hostId)
       return hostMap ? [...hostMap.keys()] : []
     },
+
+    flush,
 
     clear: () => {
       loaded = true

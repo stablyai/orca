@@ -516,4 +516,52 @@ describe('relocateTabInLocalSplitLayout', () => {
     ])
     expect(collapsed?.activeGroupId).toBe('B')
   })
+
+  it('preserves existing tab order when tab is already in target group and targetIndex is omitted', () => {
+    const layout: PairedLocalSplitLayout = {
+      groups: [
+        { id: 'A', tabIds: ['t0'], activeTabId: 't0', recentTabIds: ['t0'] },
+        {
+          id: 'B',
+          tabIds: ['old', 'first', 'second'],
+          activeTabId: 'old',
+          recentTabIds: ['old']
+        }
+      ],
+      groupLayout: {
+        type: 'split',
+        direction: 'horizontal',
+        ratio: 0.5,
+        first: { type: 'leaf', groupId: 'A' },
+        second: { type: 'leaf', groupId: 'B' }
+      },
+      activeGroupId: 'A',
+      updatedAt: 100
+    }
+
+    const sameQuiet = relocateTabInLocalSplitLayout(layout, 'first', 'B', undefined, 200, {
+      activate: false
+    })
+    expect(sameQuiet?.groups[1]).toEqual({
+      id: 'B',
+      tabIds: ['old', 'first', 'second'],
+      activeTabId: 'old',
+      recentTabIds: ['old']
+    })
+    expect(sameQuiet?.activeGroupId).toBe('A')
+
+    const sameActive = relocateTabInLocalSplitLayout(layout, 'first', 'B', undefined, 200)
+    expect(sameActive?.groups[1]).toEqual({
+      id: 'B',
+      tabIds: ['old', 'first', 'second'],
+      activeTabId: 'first',
+      recentTabIds: ['old', 'first']
+    })
+    expect(sameActive?.activeGroupId).toBe('B')
+
+    const explicitIndex = relocateTabInLocalSplitLayout(layout, 'first', 'B', 2, 200, {
+      activate: false
+    })
+    expect(explicitIndex?.groups[1]?.tabIds).toEqual(['old', 'second', 'first'])
+  })
 })

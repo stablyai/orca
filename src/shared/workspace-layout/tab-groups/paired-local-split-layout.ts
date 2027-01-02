@@ -414,24 +414,35 @@ export function relocateTabInLocalSplitLayout(
   const nextGroups: PairedLocalSplitGroup[] = []
   for (const group of localLayout.groups) {
     if (group.id === targetGroupId) {
-      const withoutTab = group.tabIds.filter((id) => id !== tabId)
-      const insertAt =
-        targetIndex === undefined
-          ? withoutTab.length
-          : Math.min(Math.max(targetIndex, 0), withoutTab.length)
-      const nextTabIds = [...withoutTab]
-      nextTabIds.splice(insertAt, 0, tabId)
-      const recent = (group.recentTabIds ?? []).filter(
-        (id) => id !== tabId && nextTabIds.includes(id)
-      )
+      const alreadyInGroup = group.tabIds.includes(tabId)
+      const nextTabIds =
+        targetIndex === undefined && alreadyInGroup
+          ? [...group.tabIds]
+          : (() => {
+              const withoutTab = group.tabIds.filter((id) => id !== tabId)
+              const insertAt =
+                targetIndex === undefined
+                  ? withoutTab.length
+                  : Math.min(Math.max(targetIndex, 0), withoutTab.length)
+              const ordered = [...withoutTab]
+              ordered.splice(insertAt, 0, tabId)
+              return ordered
+            })()
       const keepExistingActive =
         !activate && group.activeTabId && nextTabIds.includes(group.activeTabId)
       const activeTabId = keepExistingActive ? group.activeTabId : tabId
+      const recentTabIds =
+        activeTabId === tabId
+          ? [
+              ...(group.recentTabIds ?? []).filter((id) => id !== tabId && nextTabIds.includes(id)),
+              tabId
+            ]
+          : (group.recentTabIds ?? []).filter((id) => nextTabIds.includes(id))
       nextGroups.push({
         id: group.id,
         tabIds: nextTabIds,
         activeTabId,
-        recentTabIds: activeTabId === tabId ? [...recent, tabId] : recent
+        recentTabIds
       })
       continue
     }

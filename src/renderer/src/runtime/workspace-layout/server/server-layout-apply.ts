@@ -1,11 +1,15 @@
 // Route supported layout intents to paired main under its IDs only when frames draw the workspace and layout.intents.v1 is supported. Close/start/name RPCs retain server terminal-side effects. Editor opens preserve window-proposed IDs.
 
 import { isSeparatePairedSplitLayoutWorkspace } from '#shared/workspace-layout/tab-groups/paired-local-split-layout'
+import { applyPairedLocalTabTargetAfterReply } from './paired-local-split-layout-controller'
 import {
-  applyPairedLocalTabTargetAfterReply,
+  commitSeparatePairedSplitCommand,
   isSeparatePairedSplitCommand,
-  sanitizeCommandForSeparatePairedSplitLayout
-} from './paired-local-split-layout-controller'
+  rollbackSeparateLocalSplitForRefusal,
+  sanitizeCommandForSeparatePairedSplitLayout,
+  settleSeparateLocalSplitOnSuccess,
+  type SeparatePendingTabTarget
+} from './paired-local-split-layout-commands'
 import { isWebTerminalSurfaceTabId } from '#shared/workspace-layout/terminal-surface-id'
 import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import {
@@ -108,66 +112,27 @@ type ServerLayoutApply = {
   worktreeId?: string
   localTargetGroupId?: string
   localTargetIndex?: number
+  pendingTabTargets?: readonly SeparatePendingTabTarget[]
+  createdLocalSplitGroupId?: string
   /** Set when desktop main runs ownership routing (claim joining/quiesce) before forwarding to the server:
    *  the workspace named with its host, since a bare id reads as local there. */
   desktopMainWorkspace?: string
 }
 
 /** The window's drawn tabs, which place a routed move among the server's tabs. */
-export type ServerMoveDrawnTabs = Partial<Pick<AppState, 'groupsByWorktree'>> &
+export type ServerMoveDrawnTabs = Partial<
+  Pick<AppState, 'groupsByWorktree' | 'layoutByWorktree' | 'activeGroupIdByWorktree'>
+> &
   ServerRemoteClientDrawn
 
-function buildMovePaneToNewTabApply(
-  route: ServerLayoutApplyRoute,
-  worktreeId: string,
-  command: Extract<ServerRoutedCommand, { type: 'movePaneToNewTab' }>,
-  tabId: string,
-  sanitized: { localTargetGroupId?: string; localTargetIndex?: number }
-): ServerLayoutApply {
-  return {
-    route,
-    worktreeId,
-    ...(sanitized.localTargetGroupId ? { localTargetGroupId: sanitized.localTargetGroupId } : {}),
-    ...(sanitized.localTargetIndex !== undefined
-      ? { localTargetIndex: sanitized.localTargetIndex }
-      : {}),
-    command: {
-      ...command,
-      tabId,
-      windowDetach: { ...command.windowDetach, ptyId: null }
-    }
-  }
-}
-
-/** Null when the change is not sent to the paired server, e.g. a command it does not take, a workspace no server frames draw, or a
- *  tab the server's frames do not hold. */
-export function serverLayoutApplyFor(
+function resolveServerLayoutApply(
   environmentId: string,
   worktreeId: string,
-  command: WindowLayoutCommand,
-  drawn: ServerMoveDrawnTabs = {}
+  effectiveCommand: WindowLayoutCommand,
+  drawn: ServerMoveDrawnTabs,
+  route: ServerLayoutApplyRoute,
+  remoteClientRouted: boolean
 ): ServerLayoutApply | null {
-  const separateSplits = isSeparatePairedSplitLayoutWorkspace(
-    drawn.settings,
-    environmentId,
-    worktreeId
-  )
-  if (separateSplits && isSeparatePairedSplitCommand(command)) {
-    return null
-  }
-  const baseRouted = isServerRouted(command, drawn, environmentId, worktreeId)
-  const remoteClientRouted = !baseRouted && isRemoteClientRoutedCommand(command, drawn, worktreeId)
-  if (!baseRouted && !remoteClientRouted) {
-    return null
-  }
-  const route = serverLayoutApplyRoute(environmentId, worktreeId)
-  if (!route) {
-    return null
-  }
-  const sanitized = separateSplits
-    ? sanitizeCommandForSeparatePairedSplitLayout(environmentId, worktreeId, command, route)
-    : { command }
-  const effectiveCommand = sanitized.command
   if (!route.holdsEmptyGroups && namesWindowEmptyGroup(effectiveCommand, drawn, worktreeId)) {
     // An older server holds none of the window's empty groups and would refuse, redrawing the pane
     // away: they stay the window's.
@@ -297,8 +262,69 @@ export function serverLayoutApplyFor(
   }
   // The desktop's terminal id is not the server's; that main names the moved terminal itself.
   return effectiveCommand.type === 'movePaneToNewTab'
-    ? buildMovePaneToNewTabApply(route, worktreeId, effectiveCommand, tabId, sanitized)
+    ? {
+        route,
+        command: {
+          ...effectiveCommand,
+          tabId,
+          windowDetach: { ...effectiveCommand.windowDetach, ptyId: null }
+        }
+      }
     : { route, command: { ...effectiveCommand, tabId } }
+}
+
+/** Null when the change is not sent to the paired server, e.g. a command it does not take, a workspace no server frames draw, or a
+ *  tab the server's frames do not hold. */
+export function serverLayoutApplyFor(
+  environmentId: string,
+  worktreeId: string,
+  command: WindowLayoutCommand,
+  drawn: ServerMoveDrawnTabs = {}
+): ServerLayoutApply | null {
+  const separateSplits = isSeparatePairedSplitLayoutWorkspace(
+    drawn.settings,
+    environmentId,
+    worktreeId
+  )
+  if (separateSplits && isSeparatePairedSplitCommand(command)) {
+    return null
+  }
+  const baseRouted = isServerRouted(command, drawn, environmentId, worktreeId)
+  const remoteClientRouted = !baseRouted && isRemoteClientRoutedCommand(command, drawn, worktreeId)
+  if (!baseRouted && !remoteClientRouted) {
+    return null
+  }
+  const route = serverLayoutApplyRoute(environmentId, worktreeId)
+  if (!route) {
+    return null
+  }
+  const sanitized = separateSplits
+    ? sanitizeCommandForSeparatePairedSplitLayout(worktreeId, command, route)
+    : { command }
+  const resolved = resolveServerLayoutApply(
+    environmentId,
+    worktreeId,
+    sanitized.command,
+    drawn,
+    route,
+    remoteClientRouted
+  )
+  if (!resolved) {
+    return null
+  }
+  if (!separateSplits) {
+    return resolved
+  }
+  return {
+    ...resolved,
+    ...commitSeparatePairedSplitCommand({
+      environmentId,
+      worktreeId,
+      route,
+      sanitized,
+      drawn
+    })
+  }
 }
 
 function namesWindowEmptyGroup(
@@ -404,6 +430,13 @@ export function handleServerLayoutReply(
   handlers: LayoutApplyHandlers
 ): void {
   if (reply?.ok) {
+    if (server.worktreeId && server.createdLocalSplitGroupId) {
+      settleSeparateLocalSplitOnSuccess(
+        server.route.environmentId,
+        server.worktreeId,
+        server.createdLocalSplitGroupId
+      )
+    }
     const result = server.desktopMainWorkspace
       ? reply.result
       : desktopResultForServerCommand(reply.result, server.route, server.command)
@@ -424,6 +457,13 @@ export function handleServerLayoutReply(
     })
     return
   }
+  rollbackSeparateLocalSplitForRefusal({
+    environmentId: server.route.environmentId,
+    worktreeId: server.worktreeId,
+    route: server.route,
+    pendingTabTargets: server.pendingTabTargets,
+    createdLocalSplitGroupId: server.createdLocalSplitGroupId
+  })
   const code = reply ? reply.code : 'call_failed'
   console.warn(`[layout-owner] ${type} refused by the server:`, code)
   server.route.redraw()

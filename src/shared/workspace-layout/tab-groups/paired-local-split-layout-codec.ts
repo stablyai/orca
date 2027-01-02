@@ -1,6 +1,12 @@
 // Pure schema, sanitization, snapshotting, and hydration for per-device paired split layouts.
 
 import { isPlainRecord } from '../../validation/plain-record'
+import {
+  buildSplitNode,
+  findClosedGroupSuccessorId,
+  removeGroupLayoutLeaf,
+  replaceLeaf
+} from './tab-group-layout-tree'
 import type { TabGroup, TabGroupLayoutNode, TabGroupSplitDirection } from './tab-types'
 
 const MAX_SPLIT_TREE_DEPTH = 32
@@ -213,5 +219,93 @@ export function hydratePairedLocalSplitGroups(
     })),
     layout: saved.groupLayout ?? null,
     activeGroupId: saved.activeGroupId ?? saved.groups[0]?.id ?? null
+  }
+}
+
+function fallbackTreeForGroupIds(groupIds: readonly string[]): TabGroupLayoutNode {
+  let tree: TabGroupLayoutNode = { type: 'leaf', groupId: groupIds[0]! }
+  for (let index = 1; index < groupIds.length; index += 1) {
+    tree = {
+      type: 'split',
+      direction: 'horizontal',
+      first: tree,
+      second: { type: 'leaf', groupId: groupIds[index]! },
+      ratio: DEFAULT_SPLIT_RATIO
+    }
+  }
+  return tree
+}
+
+/** Insert a new empty split group beside `split.besideGroupId` in a local split layout. */
+export function insertEmptySplitGroupInLocalSplitLayout(
+  localLayout: PairedLocalSplitLayout,
+  groupId: string,
+  split: { besideGroupId: string; direction: 'left' | 'right' | 'up' | 'down' },
+  now = Date.now()
+): { layout: PairedLocalSplitLayout; created: boolean } {
+  if (
+    !groupId ||
+    localLayout.groups.some((group) => group.id === groupId) ||
+    !localLayout.groups.some((group) => group.id === split.besideGroupId)
+  ) {
+    return { layout: localLayout, created: false }
+  }
+  const splitDirection: TabGroupSplitDirection =
+    split.direction === 'left' || split.direction === 'right' ? 'horizontal' : 'vertical'
+  const position = split.direction === 'left' || split.direction === 'up' ? 'first' : 'second'
+  const replacement = buildSplitNode(split.besideGroupId, groupId, splitDirection, position)
+  const baseTree =
+    localLayout.groupLayout ?? fallbackTreeForGroupIds(localLayout.groups.map((group) => group.id))
+  const nextTree = replaceLeaf(baseTree, split.besideGroupId, replacement)
+  return {
+    created: true,
+    layout: {
+      groups: [
+        ...localLayout.groups,
+        { id: groupId, tabIds: [], activeTabId: null, recentTabIds: [] }
+      ],
+      groupLayout: nextTree,
+      activeGroupId: localLayout.activeGroupId,
+      updatedAt: now
+    }
+  }
+}
+
+/** Remove `groupId` from a local split layout only when it is still empty and not the sole group. */
+export function removeEmptySplitGroupFromLocalSplitLayout(
+  localLayout: PairedLocalSplitLayout,
+  groupId: string,
+  now = Date.now()
+): { layout: PairedLocalSplitLayout; removed: boolean } {
+  if (localLayout.groups.length <= 1) {
+    return { layout: localLayout, removed: false }
+  }
+  const target = localLayout.groups.find((group) => group.id === groupId)
+  if (!target || target.tabIds.length > 0) {
+    return { layout: localLayout, removed: false }
+  }
+  const nextGroups = localLayout.groups.filter((group) => group.id !== groupId)
+  const nextTree = localLayout.groupLayout
+    ? (removeGroupLayoutLeaf(localLayout.groupLayout, groupId) ?? undefined)
+    : undefined
+  const survivingIds = new Set(nextGroups.map((group) => group.id))
+  const successor =
+    localLayout.activeGroupId === groupId && localLayout.groupLayout
+      ? findClosedGroupSuccessorId(localLayout.groupLayout, groupId)
+      : null
+  const activeGroupId =
+    localLayout.activeGroupId && survivingIds.has(localLayout.activeGroupId)
+      ? localLayout.activeGroupId
+      : successor && survivingIds.has(successor)
+        ? successor
+        : nextGroups[0]!.id
+  return {
+    removed: true,
+    layout: {
+      groups: nextGroups,
+      ...(nextTree ? { groupLayout: nextTree } : {}),
+      activeGroupId,
+      updatedAt: now
+    }
   }
 }
