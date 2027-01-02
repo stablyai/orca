@@ -41,3 +41,17 @@ it.each([
     `${source.replace('[docs]', '[docs](https://e.co)')}\n\n`
   )
 })
+
+it('protects a reference in a link title only while the title stays in its block', () => {
+  const title = 'first\n\nSee [STA-123] here'
+  for (const broken of [`"${title}"`, `'${title}'`, `(${title})`]) {
+    const source = `[a](https://example.com ${broken})\n\n`
+    expect(normalizeMarkdownReferenceLinks(`${source}[STA-123]: https://e.co/STA-123`)).toBe(
+      source.replace('[STA-123]', '[STA-123](https://e.co/STA-123)')
+    )
+  }
+  for (const legal of ['"first\nSee [id] here"', '"first\n2. See [id] here"']) {
+    const source = `[Page](app/users/[id]/page.tsx ${legal})\n\n`
+    expect(normalizeMarkdownReferenceLinks(`${source}[id]: /guide/ids`)).toBe(source)
+  }
+})
