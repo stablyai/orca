@@ -1,7 +1,7 @@
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
-  composeQuickOpenText,
   includesComposedSearchText,
+  matchComposedSearchText,
   toComposedSearchQuery,
   toSearchWords
 } from '#shared/quick-open/quick-open-path-search'
@@ -27,24 +27,15 @@ export function filterFontSuggestions(
     return [...suggestions]
   }
 
-  const { lower, composed } = toComposedSearchQuery(foldSearchText(normalizedQuery))
+  const typed = toComposedSearchQuery(foldSearchText(normalizedQuery))
   const words = toSearchWords(normalizedQuery)
   const startsWith: string[] = []
   const includes: string[] = []
   for (const font of suggestions) {
-    const normalizedFont = foldSearchText(font || defaultOptionLabel)
-    if (normalizedFont.startsWith(lower)) {
+    const text = foldSearchText(font || defaultOptionLabel)
+    if (matchComposedSearchText(text, typed, (name, start) => name.startsWith(start) || null)) {
       startsWith.push(font)
-      continue
-    }
-    if (composed !== null) {
-      const composedFont = composeQuickOpenText(normalizedFont)
-      if (composedFont.startsWith(composed)) {
-        startsWith.push(font)
-        continue
-      }
-    }
-    if (words.every((word) => includesComposedSearchText(normalizedFont, word))) {
+    } else if (words.every((word) => includesComposedSearchText(text, word))) {
       includes.push(font)
     }
   }
