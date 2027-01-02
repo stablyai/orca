@@ -2,9 +2,10 @@ import { useMemo, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import type { GitStatusEntry } from '#shared/git/status/git-status-types'
 import type { WorkspaceSpaceWorktree } from '#shared/workspace-disk-space/workspace-space-types'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery
+  toSearchWords
 } from '#shared/quick-open/quick-open-path-search'
 import { FileTypeIcon } from '../../../icons/FileTypeIcon'
 import { VirtualizedList } from '../../../ui/virtualized-list'
@@ -31,13 +32,16 @@ export function WorkspaceSpaceChanges({
   const t = useTranslate()
   const [query, setQuery] = useState('')
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null)
-  const normalizedQuery = query.trim().toLowerCase()
   const rows = useMemo(() => {
-    const composedQuery = toComposedSearchQuery(normalizedQuery)
-    return entries.filter((entry) =>
-      includesComposedSearchText(entry.path.toLowerCase(), composedQuery)
-    )
-  }, [entries, normalizedQuery])
+    const words = toSearchWords(query)
+    if (words.length === 0) {
+      return entries
+    }
+    return entries.filter((entry) => {
+      const path = foldSearchText(entry.path)
+      return words.every((word) => includesComposedSearchText(path, word))
+    })
+  }, [entries, query])
   return (
     <Popover
       onOpenChange={(open) => {
