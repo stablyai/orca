@@ -26190,10 +26190,7 @@
         "website": "{{agent}} web sitesini açar.",
         "orCheckCommand": "Ya da Ayarlar › Ajanlar bölümündeki Komut ayarını kontrol edin",
         "checkCommand": "Ayarlar › Ajanlar bölümündeki Komut ayarını kontrol edin"
-      },
-      "noEarlierAdded": "Önceki mesajlar eklenmedi.",
-      "historyPagesChecked_one": "{{count}} sayfa kontrol edildi",
-      "historyPagesChecked_other": "{{count}} sayfa kontrol edildi"
+      }
     },
     "tab": {
       "bar": {

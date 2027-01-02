@@ -26187,9 +26187,7 @@
         "website": "開啟 {{agent}} 的網站。",
         "orCheckCommand": "或檢查「設定 › 代理程式」中的命令",
         "checkCommand": "檢查「設定 › 代理程式」中的命令"
-      },
-      "noEarlierAdded": "未新增更早的訊息。",
-      "historyPagesChecked_other": "已檢查 {{count}} 頁"
+      }
     },
     "tab": {
       "bar": {

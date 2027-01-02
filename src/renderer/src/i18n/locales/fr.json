@@ -25911,11 +25911,7 @@
         "website": "Ouvre le site web de {{agent}}.",
         "orCheckCommand": "Ou vérifiez sa Commande dans Paramètres › Agents",
         "checkCommand": "Vérifiez sa Commande dans Paramètres › Agents"
-      },
-      "noEarlierAdded": "Aucun message antérieur ajouté.",
-      "historyPagesChecked_one": "{{count}} page vérifiée",
-      "historyPagesChecked_other": "{{count}} pages vérifiées",
-      "historyPagesChecked_many": "{{count}} pages vérifiées"
+      }
     },
     "tab": {
       "bar": {

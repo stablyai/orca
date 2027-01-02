@@ -26190,10 +26190,7 @@
         "website": "Öffnet die Website von {{agent}}.",
         "orCheckCommand": "Oder den Befehl unter Einstellungen › Agenten prüfen",
         "checkCommand": "Den Befehl unter Einstellungen › Agenten prüfen"
-      },
-      "noEarlierAdded": "Keine früheren Nachrichten hinzugefügt.",
-      "historyPagesChecked_one": "{{count}} Seite geprüft",
-      "historyPagesChecked_other": "{{count}} Seiten geprüft"
+      }
     },
     "tab": {
       "bar": {

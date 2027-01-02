@@ -24728,9 +24728,7 @@
         "website": "打开 {{agent}} 的网站。",
         "orCheckCommand": "或检查设置 › 智能体中的命令",
         "checkCommand": "检查设置 › 智能体中的命令"
-      },
-      "noEarlierAdded": "未添加更早的消息。",
-      "historyPagesChecked_other": "已检查 {{count}} 页"
+      }
     },
     "tab": {
       "bar": {

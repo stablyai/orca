@@ -24845,9 +24845,7 @@
         "website": "{{agent}} のウェブサイトを開きます。",
         "orCheckCommand": "または、設定 › Agent の「コマンド」を確認してください",
         "checkCommand": "設定 › Agent の「コマンド」を確認してください"
-      },
-      "noEarlierAdded": "以前のメッセージは追加されませんでした。",
-      "historyPagesChecked_other": "{{count}} ページを確認しました"
+      }
     },
     "tab": {
       "bar": {

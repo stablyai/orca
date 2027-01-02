@@ -1,13 +1,7 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { NativeChatOlderHistoryRow } from './NativeChatOlderHistoryRow'
 
-function Row({
-  loadFailed,
-  manualPages = null
-}: {
-  loadFailed: boolean
-  manualPages?: number | null
-}): React.JSX.Element {
+function Row({ loadFailed }: { loadFailed: boolean }): React.JSX.Element {
   return (
     <div className="relative h-12 bg-background">
       <NativeChatOlderHistoryRow
@@ -15,7 +9,6 @@ function Row({
           sentinelRef: () => undefined,
           isAutoLoadEnabled: false,
           loadFailed,
-          manualPages,
           loadEarlierManually: () => undefined
         }}
         loadingEarlier={false}
@@ -26,11 +19,6 @@ function Row({
 
 /** What a failed read used to leave: the same button, no reason given. */
 export const manual = defineFixture({ width: 480, render: () => <Row loadFailed={false} /> })
-
-export const checked = defineFixture({
-  width: 200,
-  render: () => <Row loadFailed={false} manualPages={4} />
-})
 
 export const failed = defineFixture({ width: 480, render: () => <Row loadFailed /> })
 

@@ -18,38 +18,29 @@ export function NativeChatOlderHistoryRow({
 }: {
   olderHistory: Pick<
     NativeChatOlderHistoryAutoload,
-    'sentinelRef' | 'isAutoLoadEnabled' | 'loadFailed' | 'loadEarlierManually' | 'manualPages'
+    'sentinelRef' | 'isAutoLoadEnabled' | 'loadFailed' | 'loadEarlierManually' | 'manualLoad'
   >
   loadingEarlier: boolean
   /** The newest-messages line shows; only one wait shows at a time. */
   quiet?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const showsLabel = useNativeChatDelayedFlag(loadingEarlier && !quiet, LOADING_LABEL_DELAY_MS, {
-    lingerMs: LOADING_LABEL_LINGER_MS
-  })
-  const { sentinelRef, loadFailed, loadEarlierManually, isAutoLoadEnabled, manualPages } =
+  const { sentinelRef, loadFailed, loadEarlierManually, isAutoLoadEnabled, manualLoad } =
     olderHistory
   const statusId = useId()
-  const busy = loadingEarlier || isAutoLoadEnabled
-  const failed = loadFailed && !loadingEarlier
-  const showButton = !isAutoLoadEnabled || manualPages !== null
+  const busy = loadingEarlier || manualLoad === 'loading'
+  const failed = loadFailed && !busy
+  const showButton = !isAutoLoadEnabled || !!manualLoad
+  const showsLabel = useNativeChatDelayedFlag(busy && !quiet, LOADING_LABEL_DELAY_MS, {
+    lingerMs: LOADING_LABEL_LINGER_MS
+  })
   let status: string | null = null
   if (failed) {
     status = t('components.native-chat.loadEarlierFailed', "Couldn't load earlier messages.")
-  } else if (busy) {
-    if (showsLabel && !quiet) {
-      status = showButton
-        ? t('components.native-chat.loadingEarlier', 'Loading…')
-        : t('components.native-chat.loadingEarlierMessages', 'Loading earlier messages…')
-    }
-  } else if (manualPages === 0) {
-    status = t('components.native-chat.noEarlierAdded', 'No earlier messages added.')
-  } else if (manualPages !== null) {
-    status = t('components.native-chat.historyPagesChecked', '{{count}} pages checked', {
-      count: manualPages,
-      defaultValue_one: '{{count}} page checked'
-    })
+  } else if (!quiet && (showButton ? busy : showsLabel)) {
+    status = showButton
+      ? t('components.native-chat.loadingEarlier', 'Loading…')
+      : t('components.native-chat.loadingEarlierMessages', 'Loading earlier messages…')
   }
 
   return (

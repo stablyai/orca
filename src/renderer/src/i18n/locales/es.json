@@ -25127,11 +25127,7 @@
         "website": "Abre el sitio web de {{agent}}.",
         "orCheckCommand": "O revisa su Comando en Ajustes › Agentes",
         "checkCommand": "Revisa su Comando en Ajustes › Agentes"
-      },
-      "noEarlierAdded": "No se añadieron mensajes anteriores.",
-      "historyPagesChecked_one": "{{count}} página revisada",
-      "historyPagesChecked_other": "{{count}} páginas revisadas",
-      "historyPagesChecked_many": "{{count}} páginas revisadas"
+      }
     },
     "tab": {
       "bar": {

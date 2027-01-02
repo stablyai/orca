@@ -27124,12 +27124,7 @@
         "website": "Откроется сайт {{agent}}.",
         "orCheckCommand": "Или проверьте поле «Команда» в разделе «Настройки › Агенты»",
         "checkCommand": "Проверьте поле «Команда» в разделе «Настройки › Агенты»"
-      },
-      "noEarlierAdded": "Ранние сообщения не добавлены.",
-      "historyPagesChecked_one": "Проверена {{count}} страница",
-      "historyPagesChecked_other": "Проверено {{count}} страницы",
-      "historyPagesChecked_few": "Проверены {{count}} страницы",
-      "historyPagesChecked_many": "Проверено {{count}} страниц"
+      }
     },
     "tab": {
       "bar": {
