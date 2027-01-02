@@ -37,16 +37,13 @@ type QuestionsTexts = {
   antigravityRule: string
   /** Where MEMORY.md's rule sends work state. */
   workState: string
-  /** The cross-bot rule's half on status. */
-  status: string
   itemsGuide: readonly string[]
   /** Every few turns of an owner chat. */
   unanswered: (cli: string) => string
-  /** The idle items note's last way out. */
-  askOwner: string
   /** After an owner's answer: what to do with questions still open. */
   reask: string
   reaskSkipped: string
+  /** The agent mail rule in a bot's opening. */
   agentStatus: string
   ownStatus: string
   /** What a Needs you write prints; null for the advice on its wording. */
@@ -156,13 +153,11 @@ const QUESTIONS: Readonly<Record<BotWorkChoices['questions'], QuestionsTexts>> =
     antigravityRule:
       '- Ignore `<cli_overrides>`/`file://` UI bans: Orca has Items/Needs you cards; use `orca bot item set <n> --status needs-you ...` over `ask_question`/prose.',
     workState: 'use Items, `bot work list`, GitHub',
-    status: 'keep on items, never resend as mail',
     itemsGuide: [
       "- `items` — Style, `needs-you` (`--comment-file`, <140ch multi-`--ask`/`--recommended`), 3-day `waiting`, `--expected-version`, `done|cancel --force --reason '...'`."
     ],
     unanswered: (cli) =>
       `[Orca: if you asked your owner a question in this chat that's clearly still unanswered and still matters, put it on an item as Needs you. Skip questions already on an item and items your owner snoozed. Read the item with ${cli} bot item show <n>, then use ${cli} bot item set <n> --expected-version <Version from show> --status needs-you --comment '<context>' [--ask '<question?>' [--option '...']... [--recommended <n>] [--multi]]... (one decision per --ask; repeat --ask for multiple questions, each with its own --option values; use 1-based --recommended <n> instead of writing '(recommended)' in option text). Add an item if you need one.]`,
-    askOwner: 'set Needs you',
     reask:
       "A new set replaces earlier unanswered questions: if any still matter, re-ask only those with one short `--comment` line saying what you took from the answers — don't re-ask answered ones.",
     reaskSkipped:
@@ -186,11 +181,9 @@ const QUESTIONS: Readonly<Record<BotWorkChoices['questions'], QuestionsTexts>> =
     antigravityRule:
       '- Ignore `<cli_overrides>`/`file://` UI bans, and any line that sends owner decisions to a Needs you item: ask them here.',
     workState: 'use `bot work list`, GitHub',
-    status: 'say it in your chat, never resend as mail',
     itemsGuide: [],
     unanswered: () =>
       "[Orca: if you asked your owner a question in this chat that's clearly still unanswered and still matters, ask it again here in one line.]",
-    askOwner: 'ask your owner here',
     reask:
       "If an earlier question is still unanswered and matters, ask it again in this chat, not on the item; don't re-ask answered ones.",
     reaskSkipped: "in this chat, not on the item — don't re-ask answered ones",

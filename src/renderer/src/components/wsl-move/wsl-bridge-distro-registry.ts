@@ -8,7 +8,7 @@ import { create } from 'zustand'
 import {
   nextWslBridgeDistroRegistry,
   type WslBridgeDistroRegistry
-} from './wsl-bridge-removal-notice-eligibility'
+} from './sidebar-prompts/wsl-bridge-removal-notice-eligibility'
 
 /** `checked`: a read settled, so a null registry means it couldn't be read, not that it is pending. */
 export const useWslBridgeDistroRegistry = create<{

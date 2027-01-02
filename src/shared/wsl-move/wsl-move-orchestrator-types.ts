@@ -50,6 +50,12 @@ export type WslMoveOrchestratorParkReason =
    */
   | 'path-conflict'
 
+/** Tabs of the terminals that stopped the last try, for the user only. Any later step drops them. */
+export type WslMoveOpenTerminals = string[]
+
+export const WSL_MOVE_OPEN_TERMINALS_MAX = 20
+export const WSL_MOVE_OPEN_TERMINAL_NAME_MAX = 200
+
 export type WslMoveOrchestratorState =
   /** Nothing of the distro left to move. */
   | { kind: 'idle' }
@@ -73,6 +79,8 @@ export type WslMoveOrchestratorState =
       retries?: number
       error?: string
       detail?: string
+      openTerminals?: WslMoveOpenTerminals
+      openTerminalsMore?: number
       /** The host could not be set up; the wait ends once it is up. */
       hostSetup?: true
     }
@@ -86,6 +94,9 @@ export type WslMoveOrchestratorState =
       stateLost?: true
       /** For `path-conflict`: the path the host already lists under another project. */
       conflictPath?: string
+      /** For `attempts-exhausted`. */
+      openTerminals?: WslMoveOpenTerminals
+      openTerminalsMore?: number
     }
   /**
    * `nextCheckAt` / `waits` while a newer preview waits on this move to finish settling:

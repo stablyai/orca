@@ -106,10 +106,17 @@ export function recordHostRepoCatalogAnswer(
         pending.projectGroupsAnswered.distroId === reposAnswered.distroId
           ? pending
           : null
+      const {
+        repos: _prevRepos,
+        reposIncludeHiddenAt: _prevHiddenAt,
+        reposAnswered: _prevAnswered,
+        ...restSaved
+      } = saved ?? {}
       store.setHostRepoCatalogSnapshot(environment.id, {
-        ...saved,
         ...snapshot,
+        reposIncludeHiddenAt: true,
         reposAnswered,
+        ...restSaved,
         ...adoptedPendingGroups
       })
     }
@@ -233,6 +240,7 @@ export function forgetOtherDistrosHostRepoCatalog(
     if (!keepGroups || !keepFolders) {
       store.setHostRepoCatalogSnapshot(environmentId, {
         repos: snapshot.repos,
+        ...(snapshot.reposIncludeHiddenAt ? { reposIncludeHiddenAt: true as const } : {}),
         reposAnswered: snapshot.reposAnswered,
         ...(keepGroups && snapshot.projectGroups
           ? {

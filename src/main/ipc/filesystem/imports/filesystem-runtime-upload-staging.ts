@@ -37,7 +37,11 @@ export function stagedRuntimeUploadByteLength(source: StagedExternalImportSource
 export async function stageOneSourceForRuntimeUpload(
   sourcePath: string,
   totalBytesBefore = 0,
-  options: { nameExtensionlessImages?: boolean; includeFolderEntries?: boolean } = {}
+  options: {
+    nameExtensionlessImages?: boolean
+    includeFolderEntries?: boolean
+    skipNestedSymlinks?: boolean
+  } = {}
 ): Promise<StagedExternalImportSource> {
   const resolvedSource = resolve(sourcePath)
 
@@ -49,15 +53,33 @@ export async function stageOneSourceForRuntimeUpload(
   const sourceName = basename(resolvedSource)
   try {
     if (sourceStat.isDirectory()) {
+      if (options.includeFolderEntries === false) {
+        return {
+          sourcePath,
+          status: 'staged',
+          name: sourceName,
+          kind: 'directory',
+          entries: []
+        }
+      }
+      const skipNestedSymlinks = options.skipNestedSymlinks === true
+      const stagedDirectory = await stageDirectoryEntries(
+        resolvedSource,
+        totalBytesBefore,
+        skipNestedSymlinks
+      )
+      if (stagedDirectory.fileCount === 0 && stagedDirectory.skippedSymlinkCount > 0) {
+        return { sourcePath, status: 'skipped', reason: 'symlink', kind: 'directory' }
+      }
       return {
         sourcePath,
         status: 'staged',
         name: sourceName,
         kind: 'directory',
-        entries:
-          options.includeFolderEntries === false
-            ? []
-            : await stageDirectoryEntries(resolvedSource, totalBytesBefore)
+        entries: stagedDirectory.entries,
+        ...(stagedDirectory.skippedSymlinkCount > 0
+          ? { skippedSymlinkCount: stagedDirectory.skippedSymlinkCount }
+          : {})
       }
     }
     const staged = await stageFileEntry(resolvedSource, '', {
@@ -87,55 +109,78 @@ export async function stageOneSourceForRuntimeUpload(
 
 async function stageDirectoryEntries(
   rootPath: string,
-  totalBytesBefore: number
-): Promise<StagedExternalImportEntry[]> {
-  const entries: StagedExternalImportEntry[] = [{ relativePath: '', kind: 'directory' }]
+  totalBytesBefore: number,
+  skipNestedSymlinks: boolean
+): Promise<{
+  entries: StagedExternalImportEntry[]
+  fileCount: number
+  skippedSymlinkCount: number
+}> {
+  const entries: StagedExternalImportEntry[] = []
+  let fileCount = 0
+  let skippedSymlinkCount = 0
   let totalBytes = totalBytesBefore
+  // Pin canonical root first; visit() then lstats the root fresh so a swap-to-symlink race is caught.
   const rootRealPath = await realpath(rootPath)
 
-  async function visit(dirPath: string): Promise<void> {
-    const dirStat = await lstat(dirPath)
-    if (dirStat.isSymbolicLink()) {
-      throw new RuntimeUploadSymlinkError(
-        `Symlink not allowed in '${normalizeRelativeUploadPath(relative(rootPath, dirPath))}'`
-      )
-    }
-    if (!dirStat.isDirectory()) {
-      throw new Error(
-        `Unsupported file type in '${normalizeRelativeUploadPath(relative(rootPath, dirPath))}'`
-      )
-    }
-    await assertRealPathInsideRoot(
-      rootRealPath,
-      dirPath,
-      normalizeRelativeUploadPath(relative(rootPath, dirPath))
-    )
-    const dirEntries = await readdirWithFileTypes(dirPath)
-    for (const entry of dirEntries) {
-      const childPath = join(dirPath, entry.name)
-      const childRelativePath = normalizeRelativeUploadPath(relative(rootPath, childPath))
-      if (entry.isSymbolicLink()) {
-        throw new RuntimeUploadSymlinkError(`Symlink not allowed in '${childRelativePath}'`)
-      }
-      if (entry.isDirectory()) {
-        entries.push({ relativePath: childRelativePath, kind: 'directory' })
-        await visit(childPath)
-        continue
-      }
-      if (!entry.isFile()) {
-        throw new Error(`Unsupported file type in '${childRelativePath}'`)
-      }
+  async function stageNestedFile(childPath: string, childRelativePath: string): Promise<void> {
+    try {
       const stagedFile = await stageFileEntry(childPath, childRelativePath, {
         rootRealPath,
         totalBytesBefore: totalBytes
       })
       totalBytes += stagedFile.byteLength
+      fileCount += 1
       entries.push(stagedFile.entry)
+    } catch (error) {
+      if (skipNestedSymlinks && error instanceof RuntimeUploadSymlinkError) {
+        skippedSymlinkCount += 1
+        return
+      }
+      throw error
     }
   }
 
-  await visit(rootPath)
-  return entries
+  async function visit(dirPath: string, dirRelativePath: string): Promise<void> {
+    const dirStat = await lstat(dirPath)
+    if (dirStat.isSymbolicLink()) {
+      if (!skipNestedSymlinks || dirRelativePath === '') {
+        throw new RuntimeUploadSymlinkError(
+          `Symlink not allowed in '${dirRelativePath || basename(rootPath)}'`
+        )
+      }
+      skippedSymlinkCount += 1
+      return
+    }
+    if (!dirStat.isDirectory()) {
+      throw new Error(`Unsupported file type in '${dirRelativePath || basename(rootPath)}'`)
+    }
+    await assertRealPathInsideRoot(rootRealPath, dirPath, dirRelativePath)
+    entries.push({ relativePath: dirRelativePath, kind: 'directory' })
+    const dirEntries = await readdirWithFileTypes(dirPath)
+    for (const entry of dirEntries) {
+      const childPath = join(dirPath, entry.name)
+      const childRelativePath = normalizeRelativeUploadPath(relative(rootPath, childPath))
+      if (entry.isSymbolicLink()) {
+        if (!skipNestedSymlinks) {
+          throw new RuntimeUploadSymlinkError(`Symlink not allowed in '${childRelativePath}'`)
+        }
+        skippedSymlinkCount += 1
+        continue
+      }
+      if (entry.isDirectory()) {
+        await visit(childPath, childRelativePath)
+        continue
+      }
+      if (!entry.isFile()) {
+        throw new Error(`Unsupported file type in '${childRelativePath}'`)
+      }
+      await stageNestedFile(childPath, childRelativePath)
+    }
+  }
+
+  await visit(rootPath, '')
+  return { entries, fileCount, skippedSymlinkCount }
 }
 
 async function stageFileEntry(

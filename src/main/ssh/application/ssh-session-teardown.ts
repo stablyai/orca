@@ -1,6 +1,7 @@
 import type { DirectSshAuthority } from '#shared/remote-runtime/ssh/ssh-types'
 import { getSshTargetRegistryStore } from '../targets/ssh-target-registry'
 import { clearSshHostServerStatus } from '../host-server/ssh-host-server-status'
+import type { SshConnection } from '../connection/ssh-connection'
 import { isSshConnectionSolelyOwnedBy } from '../connection/ssh-connection-attribution'
 import {
   connectInFlight,
@@ -25,6 +26,16 @@ export async function disconnectRegisteredSshTarget(targetId: string): Promise<v
   invalidateConnectAttempt(targetId)
   clearSshHostServerStatus(targetId)
   await runTargetLifecycle(targetId, () => teardownSshTargetTransport(targetId))
+}
+
+/** Closes a session whose host restarted under it. Unlike a Disconnect, the next connect may reuse its sign-in. */
+export async function closeRestartedHostSession(
+  targetId: string,
+  session: SshConnection
+): Promise<void> {
+  invalidateConnectAttempt(targetId)
+  clearSshHostServerStatus(targetId)
+  await runTargetLifecycle(targetId, () => teardownSshTargetTransport(targetId, session))
 }
 
 export async function removeRegisteredSshTarget(
@@ -100,7 +111,10 @@ function dropRemovedSshTargetSettings(targetId: string): void {
   }
 }
 
-async function teardownSshTargetTransport(targetId: string): Promise<void> {
+async function teardownSshTargetTransport(
+  targetId: string,
+  keepSignInOf?: SshConnection
+): Promise<void> {
   // COMPAT(legacy-relay-bridge): hangs up only this client; the relays keep their terminals.
   stopLegacyRelayBridge(targetId)
   forgetPortForwardRestoreState(targetId)
@@ -111,7 +125,10 @@ async function teardownSshTargetTransport(targetId: string): Promise<void> {
     import('../../managed-server/lifecycle/orcad-managed-tunnel').then((tunnels) =>
       tunnels.closeOrcadManagedTunnelsForTarget(targetId)
     ),
-    (async () => connectionManager?.disconnect(targetId))()
+    (async () =>
+      keepSignInOf
+        ? connectionManager?.disconnectConnection(targetId, keepSignInOf)
+        : connectionManager?.disconnect(targetId))()
   ])
   if (forwards.status === 'rejected') {
     throw forwards.reason

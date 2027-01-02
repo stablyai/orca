@@ -18,6 +18,7 @@ import {
   isPathTitle,
   type MobileSessionTabSummary
 } from './tabs/mobile-session-tab-rows'
+import { useNavRail } from '../layout/nav-rail'
 import type { MobileSessionTabSwipe } from './tabs/use-mobile-session-tab-swipe'
 
 /** Keep this header choice off the shared row. Its botAvatar also protects Home from closing. */
@@ -40,6 +41,7 @@ export function MobileSessionTitleBlock({
   leading,
   swipeBotAvatar,
   subtitle,
+  endsInState = false,
   status,
   accessibilityLabel,
   onPress,
@@ -55,6 +57,8 @@ export function MobileSessionTitleBlock({
   leading?: ReactNode
   swipeBotAvatar?: MobileBotAvatarSource
   subtitle: string
+  /** The line ends in "· Offline", which stays when the name is cut, alone if need be, and is read out. */
+  endsInState?: boolean
   /** The connection's dot, shown only while something is wrong with it. */
   status: { state: ConnectionState; verdict?: ConnectionVerdict } | null
   accessibilityLabel: string
@@ -66,17 +70,24 @@ export function MobileSessionTitleBlock({
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const inRail = useNavRail()
   const { width } = useWindowDimensions()
   const fontScale = useSystemTextScale()
   const line = [width, fontScale, subtitle].join()
   const [reasonFirstLine, setReasonFirstLine] = useState('')
   // The line ends in "· Retry", which stays when larger text cuts the reason, unless that leaves too little of it.
-  const retryAt = showConnectionRetry && reasonFirstLine !== line ? subtitle.lastIndexOf(' · ') : -1
+  const retryAt =
+    (showConnectionRetry || endsInState) && reasonFirstLine !== line
+      ? subtitle.lastIndexOf(' · ')
+      : -1
+  const whole = endsInState && reasonFirstLine === line ? subtitle.split(' · ').at(-1) : subtitle
   const reason = useRef<HostInstance>(null)
   useLayoutEffect(() => {
     const room = retryAt < 0 ? 0 : (reason.current?.getBoundingClientRect().width ?? 0)
+    // A short name needs little room: its letters are at least about a quarter as wide as they are high.
+    const least = Math.min(3, retryAt / 4) * type.navSubtitle.fontSize * fontScale
     // Zero on a covered page; one in view keeps its minWidth.
-    if (room > 0 && room < 3 * type.navSubtitle.fontSize * fontScale) {
+    if (room > 0 && room < least) {
       setReasonFirstLine(line)
     }
   })
@@ -90,7 +101,7 @@ export function MobileSessionTitleBlock({
         numberOfLines={1}
         accessibilityLiveRegion={status ? 'polite' : 'none'}
       >
-        {retryAt < 0 ? subtitle : subtitle.slice(0, retryAt)}
+        {retryAt < 0 ? whole : subtitle.slice(0, retryAt)}
       </Text>
       {retryAt < 0 ? null : (
         <Text style={[styles.subtitle, styles.retry]} numberOfLines={1}>
@@ -109,10 +120,11 @@ export function MobileSessionTitleBlock({
   // A button's label replaces the text in it, so whichever holds the outage names it too.
   // Reconnect is a sibling of the title action: screen readers drop a control nested in another.
   return (
-    <View ref={ref} style={styles.block}>
+    <View ref={ref} style={[styles.block, inRail && styles.atStart]}>
       <Pressable
         style={({ pressed }) => [
           styles.titleAction,
+          inRail && styles.atStart,
           !showConnectionRetry && styles.titleActionFull,
           pressed && onPress && !swipe?.dragging && pressedStyle
         ]}
@@ -120,13 +132,18 @@ export function MobileSessionTitleBlock({
         disabled={!onPress}
         accessibilityRole={onPress ? 'button' : 'header'}
         accessibilityLabel={
-          status && !showConnectionRetry ? `${accessibilityLabel}, ${subtitle}` : accessibilityLabel
+          (status || endsInState) && !showConnectionRetry
+            ? `${accessibilityLabel}, ${subtitle}`
+            : accessibilityLabel
         }
         accessibilityHint={
           onPress ? t('session.tabBar.actionsHint', 'Shows actions for this tab') : undefined
         }
       >
-        <View style={swipe ? styles.track : styles.fit} onLayout={swipe?.onTrackLayout}>
+        <View
+          style={[swipe ? styles.track : styles.fit, inRail && styles.atStart]}
+          onLayout={swipe?.onTrackLayout}
+        >
           {layers.map((layer, slot) =>
             layer ? (
               <Animated.View
@@ -178,6 +195,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '100%' },
   // Asks for all the room NavBar's centre allows, as a long title does, so a neighbour's title has it too.
   track: { width: 9999, maxWidth: '100%', alignItems: 'center', overflow: 'hidden' },
+  atStart: { alignItems: 'flex-start' },
   fit: { maxWidth: '100%' },
   sideLayer: {
     position: 'absolute',

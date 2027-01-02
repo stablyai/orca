@@ -1,5 +1,5 @@
 // Single-intent open and terminal sync execution for BotItemSlackDrain.
-import * as ask from '#shared/connector-item-ask-contract'
+import * as ask from '#shared/connectors/connector-item-ask-contract'
 import { CONNECTOR_ITEM_ASK_CARD_FEATURE } from '#shared/connector-cloud-features'
 import type { ConnectorFailure } from '../../connector-cloud/connector-cloud-request'
 import { slackAnswerGiven } from './bot-item-answer-format'

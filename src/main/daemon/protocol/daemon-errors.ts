@@ -88,3 +88,10 @@ export function decodeDaemonResponseError(message: string): Error {
     ? new SessionNotFoundError(message.slice(prefix.length))
     : new DaemonProtocolError(message)
 }
+
+/** Daemons that cannot shorten a screen answer with the framer's NdjsonLineTooLongError message. */
+export function isReplyTooLargeError(error: unknown): boolean {
+  return (
+    error instanceof DaemonProtocolError && error.message.startsWith('NDJSON line exceeds max ')
+  )
+}

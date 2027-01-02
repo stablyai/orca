@@ -11,6 +11,7 @@ import {
   WORKTREE_REMOVAL_PREFLIGHT_TIMEOUT_MS,
   type WorktreeRemovalPreflightOptions
 } from '../../git/worktrees/worktree-operation-options'
+import { ensureCheckoutDeletable } from '../../filesystem/undeletable-folder'
 import { hasLinkedWorktreeSubmoduleStore } from '../../git/worktrees/removal/prunable-worktree-registration-removal'
 import {
   CheckoutIdentityRefusal,
@@ -83,6 +84,7 @@ export async function readRegisteredWorktreeForRemoval(args: {
   localOptions: LocalProjectWorktreeGitOptions
   hasLocalOptions: boolean
   accepted?: Pick<AcceptedCheckoutGuard, 'gitdir'>
+  mounts: Promise<string[]>
   prelistedWorktrees?: readonly GitWorktreeInfo[]
 }): Promise<RegisteredWorktreeRemovalReads> {
   const { repoPath, worktreePath, localOptions, hasLocalOptions } = args
@@ -92,11 +94,14 @@ export async function readRegisteredWorktreeForRemoval(args: {
     { ...localOptions, recognizeAnnexLink: true },
     args.accepted
   )
-  const checkForced = () =>
-    assertWorktreeCleanForRemoval(worktreePath, true, {
+  const checkForced = async () => {
+    // A submodule's folder may be a drive that no longer answers.
+    await ensureCheckoutDeletable(worktreePath, { mounts: args.mounts, skipFolders: true })
+    await assertWorktreeCleanForRemoval(worktreePath, true, {
       ...(hasLocalOptions ? localOptions : {}),
       ...(args.discardSubmoduleWork ? { discardSubmoduleWork: true } : {})
     })
+  }
   const [worktrees, guard, forcedCheck] = await Promise.allSettled([
     args.prelistedWorktrees ??
       (hasLocalOptions

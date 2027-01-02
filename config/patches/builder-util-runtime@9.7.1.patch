@@ -1,0 +1,20 @@
+diff --git a/out/httpExecutor.js b/out/httpExecutor.js
+index 5753301..9debac5 100644
+--- a/out/httpExecutor.js
++++ b/out/httpExecutor.js
+@@ -274,6 +274,7 @@ Please double check that your authentication token is correct. Due to security r
+         this.addRedirectHandlers(request, requestOptions, options.callback, redirectCount, requestOptions => {
+             this.doDownload(requestOptions, options, redirectCount + 1);
+         });
++        options.onCancel(() => request.abort());
+         request.end();
+     }
+     createMaxRedirectError() {
+@@ -479,6 +480,7 @@ function configurePipes(options, response) {
+         streams.push(new DigestTransform(options.options.sha2, "sha256", "hex"));
+     }
+     const fileOut = (0, fs_1.createWriteStream)(options.destination);
++    response.once("close", () => { if (!response.readableEnded) fileOut.destroy() });
+     streams.push(fileOut);
+     let lastStream = response;
+     for (const stream of streams) {

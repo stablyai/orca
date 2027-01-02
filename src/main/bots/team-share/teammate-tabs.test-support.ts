@@ -88,14 +88,16 @@ const share = (accountId: string, name: string) => ({
   name,
   email: `${accountId}@example.com`,
   addedAt: 1,
-  acceptedAt: 1
+  acceptedAt: 1,
+  level: 'admin' as const
 })
 
 export const SHARED = {
   shares: [share(TEAMMATE.accountId, 'Mate'), share(OTHER.accountId, 'Other')]
 }
 
-/** Devices: the owner's `owner-*` computers and phone; Mate's desk and phone; Other's desk. */
+/** Devices: the owner's `owner-*` computers and phone; Mate's desk and phone, and `mate-member`, their
+ *  desk while the team has them as a Member; Other's desk. */
 function shareDevices(): BotShareDevices {
   return {
     teammateOfDevice: (deviceId) =>
@@ -159,7 +161,13 @@ export async function rig(
       makeTestBot({
         id: TEAMMATE.botId,
         folderWorkspaceId: homeFolder,
-        ...SHARED
+        ...SHARED,
+        // An existing teammate has had a Home.
+        shares: SHARED.shares.map((share) =>
+          share.accountId === TEAMMATE.accountId && !options.firstOpen
+            ? { ...share, homeStartedAt: 1 }
+            : share
+        )
       })
     )
     if (!options.firstOpen) {
@@ -191,7 +199,7 @@ export async function rig(
       ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES
     ),
     callerScope: deviceId.startsWith('mate-')
-      ? SCOPE
+      ? { ...SCOPE, ...(deviceId === 'mate-member' ? { member: true as const } : {}) }
       : deviceId.startsWith('other-')
         ? { ...SCOPE, ...OTHER }
         : { kind: 'runtime-paired' as const, grants: [] }

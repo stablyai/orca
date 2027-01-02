@@ -1,15 +1,11 @@
-import React, { useState } from 'react'
-import { Ban, Check, ChevronDown, ChevronRight, CircleDashed, CircleDot, Copy } from 'lucide-react'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import React from 'react'
+import { Check, ChevronDown, CircleDashed, CircleDot } from 'lucide-react'
 import { cn } from '@/lib/class-names'
-import {
-  getClosedIssueReason,
-  type GitHubWorkItem
-} from '#shared/github/work-items/work-item-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import type { TaskPageGitHubCloseAction } from '@/components/task-page/github/issue-status/task-page-github-status-actions'
 import { getStateLabel } from '@/components/github/work-item-state-presentation'
 import { useTranslate } from '@/i18n/use-translate'
-import { TaskPageGitHubDuplicatePicker } from '@/components/task-page/github/issue-status/DuplicatePicker'
+import { GitHubIssueStateMenu } from '@/components/task-page/github/issue-status/IssueStateMenu'
 import { getStateTone } from '../load-item-details/work-item-state-badge'
 
 export function GHEditSectionStatusPopover({
@@ -29,18 +25,16 @@ export function GHEditSectionStatusPopover({
 }): React.JSX.Element {
   const t = useTranslate()
   const isSidebar = variant === 'sidebar'
-  const closeReason = getClosedIssueReason({ ...item, state: localState })
-  const [open, setOpen] = useState(false)
-  const [duplicatePickerOpen, setDuplicatePickerOpen] = useState(false)
-  const handleOpenChange = (nextOpen: boolean): void => {
-    setOpen(nextOpen)
-    if (!nextOpen) {
-      setDuplicatePickerOpen(false)
-    }
-  }
   return (
-    <Popover open={open} onOpenChange={handleOpenChange}>
-      <PopoverTrigger asChild>
+    <GitHubIssueStateMenu
+      item={item}
+      localState={localState}
+      openLabel={t('auto.components.GitHubItemDialog.dc1ca081a8', 'Open')}
+      CompletedIcon={Check}
+      ClosedIssueIcon={CircleDashed}
+      duplicatePickerTitle={duplicatePickerTitle}
+      onStateChange={onStateChange}
+      trigger={
         <button
           type="button"
           disabled={isPending}
@@ -63,83 +57,7 @@ export function GHEditSectionStatusPopover({
           </span>
           <ChevronDown className={isSidebar ? 'size-3 opacity-60' : 'size-2.5 opacity-50'} />
         </button>
-      </PopoverTrigger>
-      <PopoverContent
-        className={cn(duplicatePickerOpen ? 'w-[360px]' : 'w-56', 'p-1')}
-        align="start"
-      >
-        {duplicatePickerOpen ? (
-          <TaskPageGitHubDuplicatePicker
-            item={item}
-            title={duplicatePickerTitle}
-            ClosedIssueIcon={CircleDashed}
-            onPick={(duplicateOf) => {
-              onStateChange('closed', { stateReason: 'duplicate', duplicateOf })
-              handleOpenChange(false)
-            }}
-            onBack={() => setDuplicatePickerOpen(false)}
-          />
-        ) : (
-          <>
-            <button
-              type="button"
-              onClick={() => {
-                onStateChange('open')
-                handleOpenChange(false)
-              }}
-              className={cn(
-                'flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-[12px] hover:bg-accent',
-                localState === 'open' && 'bg-accent/50'
-              )}
-            >
-              <CircleDot className="size-4 text-muted-foreground" />
-              {t('auto.components.GitHubItemDialog.dc1ca081a8', 'Open')}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                onStateChange('closed', { stateReason: 'completed' })
-                handleOpenChange(false)
-              }}
-              className={cn(
-                'flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[12px] hover:bg-accent',
-                closeReason === 'completed' && 'bg-accent/50'
-              )}
-            >
-              <Check className="size-4 text-muted-foreground" />
-              {t('auto.components.TaskPage.closeAsCompleted', 'Close as completed')}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                onStateChange('closed', { stateReason: 'not_planned' })
-                handleOpenChange(false)
-              }}
-              className={cn(
-                'flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[12px] hover:bg-accent',
-                closeReason === 'not_planned' && 'bg-accent/50'
-              )}
-            >
-              <Ban className="size-4 text-muted-foreground" />
-              {t('auto.components.TaskPage.closeAsNotPlanned', 'Close as not planned')}
-            </button>
-            <button
-              type="button"
-              onClick={() => setDuplicatePickerOpen(true)}
-              className={cn(
-                'flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[12px] hover:bg-accent',
-                closeReason === 'duplicate' && 'bg-accent/50'
-              )}
-            >
-              <Copy className="size-4 text-muted-foreground" />
-              <span className="min-w-0 flex-1 truncate">
-                {t('auto.components.TaskPage.closeAsDuplicate', 'Close as duplicate')}
-              </span>
-              <ChevronRight className="size-3.5 text-muted-foreground" />
-            </button>
-          </>
-        )}
-      </PopoverContent>
-    </Popover>
+      }
+    />
   )
 }

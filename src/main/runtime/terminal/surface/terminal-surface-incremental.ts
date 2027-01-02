@@ -5,7 +5,7 @@ import type { LoadedWorkspaceLayoutRead } from '#shared/workspace-layout/persist
 import type { ProjectedWorkspaceEntry } from './projected-workspaces-by-worktree'
 import type { WorkspaceSurfaceCache, WorkspaceSurfaces } from './terminal-surface-workspaces'
 import type { AssembledSurfaces } from './terminal-surface-splice'
-import { buildNextAssembledShares, shareMatchesHeldTabOrPty } from './terminal-surface-splice-plan'
+import { buildNextAssembledShares } from './terminal-surface-splice-plan'
 import {
   applyRouteChanges,
   applyRuntimeSpillChanges,
@@ -23,6 +23,7 @@ import {
   type OwnedChangeItem,
   type PendingAdditionItem
 } from './terminal-surface-incremental-plan'
+import { planPresentOwnedKey, type OwnedDeletionItem } from './terminal-surface-owned-key-plan'
 
 export type IncrementalSurfaceState = {
   assembledFrom: readonly WorkspaceSurfaces[]
@@ -80,9 +81,7 @@ export function applyIncrementalSurfaceUpdate(args: IncrementalSurfaceUpdateArgs
     spillIndexByKey,
     tabOwnerByTabId,
     worktreeKeyCount,
-    ownedCountByPartition,
-    spillCandidateTabIds,
-    spillCandidatePtyIds
+    ownedCountByPartition
   } = state
   const touched = collectTouchedPartitions(hostIds, projectedHostIds, loaded, projectedFrom)
   if (
@@ -112,12 +111,7 @@ export function applyIncrementalSurfaceUpdate(args: IncrementalSurfaceUpdateArgs
   const ownedChanges: OwnedChangeItem[] = []
   const runtimeProjectedUpdates: RuntimeProjectedUpdate[] = []
   const spillChanges: RuntimeSpillUpdate[] = []
-  const ownedDeletions: {
-    key: string
-    partitionIndex: number
-    slot: number
-    oldShare: WorkspaceSurfaces
-  }[] = []
+  const ownedDeletions: OwnedDeletionItem[] = []
   const pendingAdditions: PendingAdditionItem[] = []
   const routesToDelete = new Set<string>()
   const routesToSet = new Map<string, WorkspaceSessionPartitionId | null>()
@@ -129,7 +123,19 @@ export function applyIncrementalSurfaceUpdate(args: IncrementalSurfaceUpdateArgs
       (part, j) =>
         j !== partitionIndex && Boolean(part && Object.hasOwn(part.layout.workspaces, key))
     )
-  for (const { partitionIndex, hostId, isRuntime, prev, partition, keys } of touched) {
+  const ownedKeyPlan = {
+    routes,
+    state,
+    homeOf,
+    ownedChanges,
+    ownedDeletions,
+    pendingAdditions,
+    routesToSet,
+    addedOwnedWorktrees,
+    deletedWorktrees
+  }
+  for (const touchedPartition of touched) {
+    const { partitionIndex, hostId, isRuntime, prev, partition, keys } = touchedPartition
     for (const key of keys) {
       const workspace = partition.layout.workspaces[key]
       if (isRuntime) {
@@ -179,57 +185,9 @@ export function applyIncrementalSurfaceUpdate(args: IncrementalSurfaceUpdateArgs
         }
         continue
       }
-      const home = homeOf(key)
-      const prevRoute = routes.get(key)
-      if (slot !== undefined && prevRoute === hostId && home !== hostId) {
-        const oldShare = assembledFrom[slot]!
-        if (
-          shareMatchesHeldTabOrPty(oldShare, spillCandidateTabIds, spillCandidatePtyIds) ||
-          (worktreeKeyCount.get(oldShare.worktreeId) ?? 0) > 1
-        ) {
-          return null
-        }
-        ownedDeletions.push({ key, partitionIndex, slot, oldShare })
-        deletedWorktrees.add(oldShare.worktreeId)
-        routesToSet.set(key, home)
-        continue
-      }
-      if (slot === undefined && home === hostId) {
-        if (
-          Object.hasOwn(prev.layout.workspaces, key) ||
-          (worktreeKeyCount.get(workspace.worktreeId) ?? 0) > 0 ||
-          addedOwnedWorktrees.has(workspace.worktreeId) ||
-          deletedWorktrees.has(workspace.worktreeId)
-        ) {
-          return null
-        }
-        addedOwnedWorktrees.add(workspace.worktreeId)
-        routesToSet.set(key, hostId)
-        pendingAdditions.push({ key, partitionIndex, hostId, partition, workspace })
-        continue
-      }
-      if (home !== hostId) {
-        if (!routes.has(key) || prevRoute !== home) {
-          routesToSet.set(key, home)
-        }
-        continue
-      }
-      if (prevRoute !== hostId) {
+      if (!planPresentOwnedKey(key, workspace, slot, touchedPartition, ownedKeyPlan)) {
         return null
       }
-      const oldShare = slot !== undefined ? assembledFrom[slot] : undefined
-      if (!oldShare || workspace.worktreeId !== oldShare.worktreeId) {
-        return null
-      }
-      ownedChanges.push({
-        partitionIndex,
-        hostId,
-        partition,
-        key,
-        workspace,
-        slot: slot!,
-        oldShare
-      })
     }
   }
   const planned = computeOwnedReplacementsAndAdditions({

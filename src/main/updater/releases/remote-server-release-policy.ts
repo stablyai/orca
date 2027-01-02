@@ -20,7 +20,8 @@ import { compareVersions, isValidVersion } from './updater-fallback'
 import { fetchLatestStableReleaseTag } from './updater-latest-stable-release'
 import {
   fetchNewerReleaseTagsWithReadiness,
-  REMOTE_SERVER_FEED_WAIT_MS
+  REMOTE_SERVER_FEED_WAIT_MS,
+  type FetchNewerReleaseTagsResult
 } from './updater-prerelease-feed'
 import { toDelayedUpdate } from './updater-release-delay'
 import {
@@ -229,6 +230,68 @@ export function serverReleaseSelection(
   })
 }
 
+/** What the listed releases already decide; null leaves it to the latest stable release. */
+function targetFromReleaseTags(
+  result: FetchNewerReleaseTagsResult,
+  selection: ReturnType<typeof releaseSelectionPolicy>,
+  currentVersion: string,
+  delayedUpdate: DelayedUpdate | null
+): RemoteServerReleaseResolution | null {
+  const unavailable = (): RemoteServerReleaseResolution =>
+    result.state === 'unavailable' && result.codedFailure
+      ? { kind: 'unavailable', codedFailure: result.codedFailure }
+      : { kind: 'unavailable' }
+  if (selection.delayDays > 0 && !result.releaseDelay) {
+    return unavailable()
+  }
+  if (result.tags[0]) {
+    return { kind: 'target', targetTag: result.tags[0], delayedUpdate }
+  }
+  if (result.state === 'not-ready') {
+    return result.lastGoodTag &&
+      compareVersions(normalizeTagToVersion(result.lastGoodTag), currentVersion) > 0
+      ? { kind: 'target', targetTag: result.lastGoodTag, delayedUpdate }
+      : { kind: 'not-ready' }
+  }
+  if (
+    result.state === 'unavailable' &&
+    result.unavailableReason === 'manifest' &&
+    !selection.includePrerelease
+  ) {
+    return unavailable()
+  }
+  if (selection.isPerfCheck || selection.minimumVersion) {
+    return result.state === 'no-newer' ? { kind: 'not-available', delayedUpdate } : unavailable()
+  }
+  if (
+    result.releaseDelay?.heldRelease ||
+    (result.state === 'no-newer' && (selection.includePrerelease || result.hadChannelCandidates))
+  ) {
+    return { kind: 'not-available', delayedUpdate }
+  }
+  return null
+}
+
+function targetFromStableRelease(
+  { tag: stableTag, notReadyTag }: Awaited<ReturnType<typeof fetchLatestStableReleaseTag>>,
+  releaseDelay: FetchNewerReleaseTagsResult['releaseDelay'],
+  currentVersion: string,
+  delayedUpdate: DelayedUpdate | null
+): RemoteServerReleaseResolution {
+  if (notReadyTag) {
+    return releaseDelay && !releaseDelay.isTagOldEnough(notReadyTag)
+      ? { kind: 'not-available', delayedUpdate }
+      : { kind: 'not-ready' }
+  }
+  if (stableTag && compareVersions(normalizeTagToVersion(stableTag), currentVersion) > 0) {
+    if (releaseDelay && !releaseDelay.isTagOldEnough(stableTag)) {
+      return { kind: 'not-available', delayedUpdate }
+    }
+    return { kind: 'target', targetTag: stableTag, delayedUpdate }
+  }
+  return { kind: 'unavailable' }
+}
+
 export async function resolveRemoteServerReleaseTarget(
   target: RemoteServerTargetInfo,
   options: ServerCheckOptions,
@@ -265,56 +328,17 @@ export async function resolveRemoteServerReleaseTarget(
     feedWaitMs: REMOTE_SERVER_FEED_WAIT_MS,
     signal: deps.signal
   })
-  const unavailable = (): RemoteServerReleaseResolution =>
-    result.state === 'unavailable' && result.codedFailure
-      ? { kind: 'unavailable', codedFailure: result.codedFailure }
-      : { kind: 'unavailable' }
   const delayedUpdate = toDelayedUpdate(result.releaseDelay?.heldRelease, selection.delayDays)
-  if (selection.delayDays > 0 && !result.releaseDelay) {
-    return unavailable()
-  }
-  if (result.tags[0]) {
-    return { kind: 'target', targetTag: result.tags[0], delayedUpdate }
-  }
-  if (result.state === 'not-ready') {
-    return result.lastGoodTag &&
-      compareVersions(normalizeTagToVersion(result.lastGoodTag), currentVersion) > 0
-      ? { kind: 'target', targetTag: result.lastGoodTag, delayedUpdate }
-      : { kind: 'not-ready' }
-  }
-  if (
-    result.state === 'unavailable' &&
-    result.unavailableReason === 'manifest' &&
-    !selection.includePrerelease
-  ) {
-    return unavailable()
-  }
-  if (selection.isPerfCheck || selection.minimumVersion) {
-    return result.state === 'no-newer' ? { kind: 'not-available', delayedUpdate } : unavailable()
-  }
-  if (
-    result.releaseDelay?.heldRelease ||
-    (result.state === 'no-newer' && (selection.includePrerelease || result.hadChannelCandidates))
-  ) {
-    return { kind: 'not-available', delayedUpdate }
+  const fromTags = targetFromReleaseTags(result, selection, currentVersion, delayedUpdate)
+  if (fromTags) {
+    return fromTags
   }
   // Atom feed timeout/outage with zero delay still falls back to /releases/latest for stable releases.
   const fetchLatest = deps.fetchLatestStableTag ?? fetchLatestStableReleaseTag
-  const { tag: stableTag, notReadyTag } = await fetchLatest(currentVersion, 0, {
+  const latest = await fetchLatest(currentVersion, 0, {
     probeTagReadiness: probeManifestStatus,
     skipDaemonProtocolHold: true,
     signal: deps.signal
   })
-  if (notReadyTag) {
-    return result.releaseDelay && !result.releaseDelay.isTagOldEnough(notReadyTag)
-      ? { kind: 'not-available', delayedUpdate }
-      : { kind: 'not-ready' }
-  }
-  if (stableTag && compareVersions(normalizeTagToVersion(stableTag), currentVersion) > 0) {
-    if (result.releaseDelay && !result.releaseDelay.isTagOldEnough(stableTag)) {
-      return { kind: 'not-available', delayedUpdate }
-    }
-    return { kind: 'target', targetTag: stableTag, delayedUpdate }
-  }
-  return { kind: 'unavailable' }
+  return targetFromStableRelease(latest, result.releaseDelay, currentVersion, delayedUpdate)
 }

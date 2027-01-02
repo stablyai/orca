@@ -55,7 +55,12 @@ export function toWorktreeReviewView(
   }
 }
 
-type GitHubPrIdentity = { host: string; owner: string; repo: string; number: number }
+type GitHubRepoIdentity = { host: string; owner: string; repo: string }
+type GitHubPrIdentity = GitHubRepoIdentity & { number: number }
+
+function isSameGitHubRepo(a: GitHubRepoIdentity, b: GitHubRepoIdentity): boolean {
+  return a.host === b.host && a.owner === b.owner && a.repo === b.repo
+}
 
 function parseGitHubPrUrl(raw: string | undefined): GitHubPrIdentity | null {
   if (!raw) {
@@ -87,9 +92,7 @@ function parseGitHubPrUrl(raw: string | undefined): GitHubPrIdentity | null {
   }
 }
 
-function attachmentSourceContextRepo(
-  attachment: WorkspaceAttachment
-): { host: string; owner: string; repo: string } | null {
+function attachmentSourceContextRepo(attachment: WorkspaceAttachment): GitHubRepoIdentity | null {
   const identity = attachment.taskSourceContext?.providerIdentity
   if (!identity || identity.provider !== 'github') {
     return null
@@ -162,6 +165,56 @@ export function hasStaleUnlinkedClosedPR(
   )
 }
 
+type SettledPR = { number: number; address: GitHubPrIdentity | null }
+
+/** True when every identity field the attachment carries names the settled PR. */
+function namesSettledPR(
+  attachment: WorkspaceAttachment,
+  repo: ReviewPRRepo,
+  settled: SettledPR
+): boolean {
+  const { repoId, taskSourceContext, url } = attachment
+  if (attachment.number !== settled.number) {
+    return false
+  }
+  if (repoId !== undefined && repoId !== repo.id) {
+    return false
+  }
+  if (taskSourceContext?.repoId && taskSourceContext.repoId !== repo.id) {
+    return false
+  }
+  if (taskSourceContext?.hostId && taskSourceContext.hostId !== getRepoExecutionHostId(repo)) {
+    return false
+  }
+  const sourceRepo = attachmentSourceContextRepo(attachment)
+  if (sourceRepo && !(settled.address && isSameGitHubRepo(sourceRepo, settled.address))) {
+    return false
+  }
+  if (url === undefined) {
+    return true
+  }
+  const address = parseGitHubPrUrl(url)
+  return (
+    address !== null &&
+    settled.address !== null &&
+    isSameGitHubRepo(address, settled.address) &&
+    address.number === settled.address.number
+  )
+}
+
+/** True for a PR the user unlinked, when nothing but its number identifies it. */
+function isUnlinkedByNumber(
+  worktree: WorktreeReviewView,
+  attachment: WorkspaceAttachment
+): boolean {
+  return (
+    isGitHubPRSuppressed(worktree, attachment.number) &&
+    !attachment.repoId &&
+    !attachment.url &&
+    !attachment.taskSourceContext
+  )
+}
+
 /**
  * Fail-closed check for open, draft, stale-closed, uncached, non-GitHub, or cross-repo review holds.
  * A secondary review attachment is considered settled ONLY when every present identity field
@@ -175,96 +228,43 @@ export function hasOpenOrUnverifiedReviewHold(args: {
   now?: number
   readPrVerifiedAt?: ReadPrVerifiedAt
 }): boolean {
-  const { worktree, repo, prCache } = args
-  const cachedEntry = readCachedReviewPREntry(worktree, repo, prCache)
-  const cachedPr = cachedEntry?.pr ?? null
-  if (cachedPr && cachedPr.state !== 'merged' && cachedPr.state !== 'closed') {
+  const { worktree, repo, prCache, now, readPrVerifiedAt } = args
+  const cached = readCachedReviewPREntry(worktree, repo, prCache)
+  // A merged PR cannot reopen; a closed PR can reopen remotely and must be freshly verified within TTL.
+  const cachedIsSettled =
+    cached?.pr.state === 'merged' ||
+    (cached?.pr.state === 'closed' &&
+      isCachedClosedPRFresh(cached, repo, worktree.branch, now, readPrVerifiedAt))
+  if (cached && !cachedIsSettled) {
     return true
   }
-  // A merged PR cannot reopen; a closed PR can reopen remotely and must be freshly verified within TTL.
-  let closedFresh = false
-  if (cachedEntry && cachedPr?.state === 'closed') {
-    closedFresh = isCachedClosedPRFresh(
-      cachedEntry,
-      repo,
-      worktree.branch,
-      args.now,
-      args.readPrVerifiedAt
-    )
-    if (!closedFresh) {
-      return true
-    }
+  const settled: SettledPR | null = cached && {
+    number: cached.pr.number,
+    address: parseGitHubPrUrl(cached.pr.url)
   }
-  const verifiedPr =
-    cachedPr && (cachedPr.state === 'merged' || (cachedPr.state === 'closed' && closedFresh))
-      ? cachedPr
-      : null
-  const verifiedPrUrl = parseGitHubPrUrl(verifiedPr?.url)
 
+  const { linkedPR } = worktree
   if (
-    typeof worktree.linkedPR === 'number' &&
-    worktree.linkedPR > 0 &&
-    !isGitHubPRSuppressed(worktree, worktree.linkedPR) &&
-    verifiedPr?.number !== worktree.linkedPR
+    typeof linkedPR === 'number' &&
+    linkedPR > 0 &&
+    !isGitHubPRSuppressed(worktree, linkedPR) &&
+    settled?.number !== linkedPR
   ) {
     return true
   }
 
-  const reviewAttachments = getReadonlyWorkspaceAttachments(worktree).filter(
-    (item) => item.type === 'pr' || item.type === 'mr'
-  )
-  for (const attachment of reviewAttachments) {
+  return getReadonlyWorkspaceAttachments(worktree).some((attachment) => {
+    if (attachment.type !== 'pr' && attachment.type !== 'mr') {
+      return false
+    }
     if (attachment.provider !== 'github') {
       return true
     }
-    if (
-      isGitHubPRSuppressed(worktree, attachment.number) &&
-      !attachment.repoId &&
-      !attachment.url &&
-      !attachment.taskSourceContext
-    ) {
-      continue
+    if (isUnlinkedByNumber(worktree, attachment)) {
+      return false
     }
-    if (!verifiedPr || attachment.number !== verifiedPr.number) {
-      return true
-    }
-    if (attachment.repoId !== undefined && attachment.repoId !== repo.id) {
-      return true
-    }
-    if (attachment.taskSourceContext?.repoId && attachment.taskSourceContext.repoId !== repo.id) {
-      return true
-    }
-    if (
-      attachment.taskSourceContext?.hostId &&
-      attachment.taskSourceContext.hostId !== getRepoExecutionHostId(repo)
-    ) {
-      return true
-    }
-    const sourceRepo = attachmentSourceContextRepo(attachment)
-    if (
-      sourceRepo &&
-      (!verifiedPrUrl ||
-        sourceRepo.host !== verifiedPrUrl.host ||
-        sourceRepo.owner !== verifiedPrUrl.owner ||
-        sourceRepo.repo !== verifiedPrUrl.repo)
-    ) {
-      return true
-    }
-    if (attachment.url !== undefined) {
-      const attachmentUrl = parseGitHubPrUrl(attachment.url)
-      if (
-        !attachmentUrl ||
-        !verifiedPrUrl ||
-        attachmentUrl.host !== verifiedPrUrl.host ||
-        attachmentUrl.owner !== verifiedPrUrl.owner ||
-        attachmentUrl.repo !== verifiedPrUrl.repo ||
-        attachmentUrl.number !== verifiedPrUrl.number
-      ) {
-        return true
-      }
-    }
-  }
-  return false
+    return !settled || !namesSettledPR(attachment, repo, settled)
+  })
 }
 
 function addPrUrlAndCanonicalRef(refs: Set<string>, rawUrl: string): void {

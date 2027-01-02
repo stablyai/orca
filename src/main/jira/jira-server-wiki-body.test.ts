@@ -8,7 +8,6 @@ const { jiraRequest, getClients } = vi.hoisted(() => ({
 }))
 vi.mock('./client', () => ({
   getClients,
-  clearToken: vi.fn(),
   isAuthError: () => false
 }))
 vi.mock('./authenticated-request', () => ({ apiBasePath: () => '/rest/api/2', jiraRequest }))

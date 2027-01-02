@@ -31,6 +31,7 @@ export type CodexResumeBlockedSelectionInput = {
   transcriptPath: string
   activeHome: string
   sourceHome: string
+  model?: string
 }
 
 export type CodexSystemResume = { launchEnv?: NodeJS.ProcessEnv }
@@ -177,6 +178,7 @@ export function assertCrossHomeSharingAllowed(
 export async function resolveEligibleSelectedCodexTarget(args: {
   sourceHome: string
   transcriptPath: string
+  model?: string
   systemHomePath: string
   canAdvance: boolean
   systemResume?: CodexSystemResume
@@ -204,7 +206,8 @@ export async function resolveEligibleSelectedCodexTarget(args: {
     await args.advanceBlockedSelection?.({
       transcriptPath: args.transcriptPath,
       activeHome: targetHome,
-      sourceHome: args.sourceHome
+      sourceHome: args.sourceHome,
+      model: args.model
     })
     current = args.getSettings()
     selectedAccountCodexHome = args.resolveSelectedHome()
@@ -299,7 +302,7 @@ export async function runAdvanceBlockedCodexSelectionForResume(
         cooldowns: settings.accountCooldowns?.codex,
         launchEnv: { ...process.env, ...deps.structuredAgentLaunchEnv(settings) },
         activeAccount: { id: currentId, home: activeHome },
-        affectedChats: [{ accountHome, transcriptPath: input.transcriptPath }],
+        affectedChats: [{ accountHome, transcriptPath: input.transcriptPath, model: input.model }],
         recordsRenewed: true,
         now,
         assertCurrent: () => {

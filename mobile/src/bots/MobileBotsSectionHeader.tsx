@@ -199,6 +199,7 @@ export function MobileBotsPausedHeader({
         }
       )}
       accessibilityState={{ expanded: facts.open }}
+      aria-expanded={facts.open}
       style={({ pressed }) => [styles.paused, pressed && styles.pausedPressed]}
     >
       <Text style={styles.pausedTitle} numberOfLines={1}>

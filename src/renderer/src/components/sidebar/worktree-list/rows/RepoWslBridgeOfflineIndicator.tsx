@@ -1,6 +1,6 @@
 import React from 'react'
-import { useRepoWslBridgeOffline } from '@/components/wsl-move/OfflineWslProject'
-import { WslBridgeOfflineIndicator } from '@/components/wsl-move/WslBridgeOfflineIndicator'
+import { useRepoWslBridgeOffline } from '@/components/wsl-move/distro-offline/OfflineWslProject'
+import { WslBridgeOfflineIndicator } from '@/components/wsl-move/distro-offline/WslBridgeOfflineIndicator'
 import type { Repo } from '#shared/repository/repo-types'
 
 /**

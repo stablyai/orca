@@ -10,7 +10,8 @@ import type { JournalSqlReads } from '../../../native-chat/agent-session-journal
 import type {
   AgentJournalItemBody,
   AgentJournalProducerLinkage,
-  AgentJournalRenderItem
+  AgentJournalRenderItem,
+  AgentJournalToolCallItem
 } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
 import type { KeptCodexTurn } from '../../structured/threads/codex-kept-turn-ordinals'
@@ -98,6 +99,72 @@ function canExtendSnapshot(previous: AgentJournalItemBody, body: AgentJournalIte
   return extendsKeptReply(previous, body)
 }
 
+/** The saved row already holds all that this snapshot shows of the same item. */
+function savedBodyIsAhead(
+  helper: CodexHistoryHelper,
+  previous: AgentJournalItemBody,
+  body: AgentJournalItemBody
+): boolean {
+  if (helper.partial && !canExtendSnapshot(previous, body)) {
+    return true
+  }
+  // A later snapshot may already have supplied the end of this answer.
+  return extendsKeptReply(body, previous) && !extendsKeptReply(previous, body)
+}
+
+/** Turns can share an item ID: whether `turn` takes the row over from the turn that owns it. */
+function takesOverRow(
+  helper: CodexHistoryHelper,
+  previous: AgentJournalToolCallItem,
+  owner: string,
+  turn: string,
+  incoming: { body: AgentJournalItemBody; command: boolean }
+): boolean {
+  const earlier = helper.order?.get(owner)
+  const current = helper.order?.get(turn)
+  if (
+    (earlier === undefined || current === undefined) &&
+    incoming.body.kind === 'tool-call' &&
+    (previous.mcpIdentity || incoming.command)
+  ) {
+    helper.unorderedCommand ||= incoming.command
+    return false
+  }
+  if ((earlier ?? (previous.output ? Infinity : -1)) >= (current ?? 0)) {
+    return false
+  }
+  helper.onReusedCommand?.(helper.order)
+  return true
+}
+
+/** Marks a finished call as known from a snapshot only, so a later read may still complete it. */
+function asToolSnapshot(
+  result: AgentJournalToolCallItem,
+  previous: AgentJournalItemBody | undefined,
+  inputUnknown: boolean
+) {
+  const saved = previous?.kind === 'tool-call' ? previous : undefined
+  // Absence means the arguments are still unknown. An explicitly empty object normalizes to null.
+  if (inputUnknown && (!previous || (saved?.codexHelperSnapshot && saved.input === undefined))) {
+    delete result.input
+  }
+  if (
+    saved?.state === 'running' &&
+    saved.output &&
+    lessOutput(saved.output, result.output) &&
+    (!result.output || matchesSavedPrefix(saved.output, result.output.head))
+  ) {
+    return {
+      ...result,
+      output: saved.output,
+      codexHelperPreview: true as const,
+      codexHelperSnapshot: true as const
+    }
+  }
+  return { ...result, codexHelperSnapshot: true as const }
+}
+
+/** The body an imported item is saved with: the saved one, the imported one, or a marked snapshot. */
 export function historyBody(
   body: AgentJournalItemBody,
   saved: AgentJournalRenderItem | null,
@@ -107,70 +174,30 @@ export function historyBody(
   adopt: Map<string, string>
 ) {
   const previous = saved?.body
-  if (helper && previous) {
-    if (helper.partial && !canExtendSnapshot(previous, body)) {
-      return previous
-    }
-    // A later snapshot may already have supplied the end of this answer.
-    if (extendsKeptReply(body, previous) && !extendsKeptReply(previous, body)) {
-      return previous
-    }
+  if (helper && previous && savedBodyIsAhead(helper, previous, body)) {
+    return previous
   }
   const type = source?.type
   const command = type === 'commandExecution'
   const owner = previous?.kind === 'tool-call' && previous.codexHelperTurnId
-  if (helper && owner && owner !== turn) {
-    const earlier = helper.order?.get(owner)
-    const current = helper.order?.get(turn)
-    if (
-      (earlier === undefined || current === undefined) &&
-      body.kind === 'tool-call' &&
-      (previous.mcpIdentity || command)
-    ) {
-      helper.unorderedCommand ||= command
-      return previous
-    }
-    if ((earlier ?? (previous.output ? Infinity : -1)) >= (current ?? 0)) {
-      return previous
-    }
-    helper.onReusedCommand?.(helper.order)
-  }
-  const result = codexHistoryBody(body, saved, helper && turn, adopt)
   if (
     helper &&
-    result !== saved?.body &&
-    result.kind === 'tool-call' &&
-    result.state !== 'running' &&
-    type &&
-    snapshotTools.includes(type) &&
-    (helper.partial || (!command && source?.arguments === undefined && !result.output))
+    owner &&
+    owner !== turn &&
+    !takesOverRow(helper, previous, owner, turn, { body, command })
   ) {
-    // Absence means the arguments are still unknown. An explicitly empty object normalizes to null.
-    const omitted =
-      !previous ||
-      (previous.kind === 'tool-call' &&
-        previous.codexHelperSnapshot &&
-        previous.input === undefined)
-    if (!command && omitted && source?.arguments === undefined) {
-      delete result.input
-    }
-    if (
-      previous?.kind === 'tool-call' &&
-      previous.state === 'running' &&
-      previous.output &&
-      lessOutput(previous.output, result.output) &&
-      (!result.output || matchesSavedPrefix(previous.output, result.output.head))
-    ) {
-      return {
-        ...result,
-        output: previous.output,
-        codexHelperPreview: true as const,
-        codexHelperSnapshot: true as const
-      }
-    }
-    return { ...result, codexHelperSnapshot: true as const }
+    return previous
   }
-  return result
+  const result = codexHistoryBody(body, saved, helper && turn, adopt)
+  const finishedTool =
+    result !== previous && result.kind === 'tool-call' && result.state !== 'running'
+  if (!helper || !finishedTool || !type || !snapshotTools.includes(type)) {
+    return result
+  }
+  const inputUnknown = !command && source?.arguments === undefined
+  return helper.partial || (inputUnknown && !result.output)
+    ? asToolSnapshot(result, previous, inputUnknown)
+    : result
 }
 
 export async function restoreLatestHelperTurn(

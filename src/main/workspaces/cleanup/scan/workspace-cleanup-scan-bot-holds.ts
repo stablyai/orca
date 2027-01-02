@@ -4,6 +4,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId
 } from '#shared/execution-host/execution-host'
+import type { Bot } from '#shared/bot-types'
 import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
 import { isFolderRepo } from '#shared/repository/repo-kind'
 import type { Repo } from '#shared/repository/repo-types'
@@ -35,6 +36,7 @@ import {
 } from './workspace-cleanup-bot-holds'
 import {
   collectWorktreeBotItemsCleanupQuery,
+  readBotItemsBotFolders,
   readBotItemsCleanupHolds
 } from './workspace-cleanup-bot-item-holds'
 import { readBotOrchestrationSnapshotOffThread } from './workspace-cleanup-bot-orchestration'
@@ -69,14 +71,15 @@ export type ManualScanBotHoldsSharedState = {
   readOwnInstallationId: () => Promise<string | undefined>
   readBotHomeKeys: () => ReadonlySet<string>
   readExistingBotItemsStore: Parameters<typeof readBotItemsCleanupHolds>[0]['existingStore']
+  readBotFolders: Parameters<typeof readBotItemsCleanupHolds>[0]['readBotFolders']
 }
 
 export function readManualScanBotHomeKeys(
-  store: RuntimeStore,
+  bots: readonly Bot[],
   runtime: WorkspaceCleanupBotHoldsRuntime
 ): ReadonlySet<string> {
   const keys = new Set<string>()
-  for (const bot of store.getBots()) {
+  for (const bot of bots) {
     keys.add(folderWorkspaceKey(bot.folderWorkspaceId))
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: loadedBotGroupHomeFolderIds only performs a WeakMap lookup by runtime identity.
@@ -154,7 +157,7 @@ export async function collectManualScanBotHoldsSnapshot(args: {
   let localBotHomeKeys: ReadonlySet<string> | undefined
   const readBotHomeKeys =
     shared?.readBotHomeKeys ??
-    (() => (localBotHomeKeys ??= readManualScanBotHomeKeys(store, runtime)))
+    (() => (localBotHomeKeys ??= readManualScanBotHomeKeys(store.getBotsWithHome(), runtime)))
   const orchestrationSnapshot = await readBotOrchestrationSnapshotOffThread({
     getOrchestrationDb:
       args.getOrchestrationDb ?? (() => runtime.parts.orchestration.getExistingOrchestrationDb()),
@@ -189,7 +192,13 @@ export async function collectManualScanBotHoldsSnapshot(args: {
   const existingStore = shared
     ? shared.readExistingBotItemsStore
     : runtime.parts.bots.botItems && (() => runtime.parts.bots.botItems!.existingStore(false))
-  const botItemsHolds = await readBotItemsCleanupHolds({ ...initialQuery, existingStore })
+  const readBotFolders =
+    shared?.readBotFolders ?? (() => readBotItemsBotFolders(store.getBotsWithHome()))
+  const botItemsHolds = await readBotItemsCleanupHolds({
+    ...initialQuery,
+    existingStore,
+    readBotFolders
+  })
   throwIfWorkspaceCleanupScanAborted(signal)
   const heldPrsLower = new Set(botItemsHolds.status === 'ok' ? botItemsHolds.prsLower : [])
   const inFlightByPrLower = new Map<string, Promise<void>>()
@@ -242,6 +251,7 @@ export async function collectManualScanBotHoldsSnapshot(args: {
       const keys = [...missing.keys()]
       const flight = readBotItemsCleanupHolds({
         existingStore,
+        readBotFolders,
         dispatches: [],
         prs: [...missing.values()],
         automations: []
