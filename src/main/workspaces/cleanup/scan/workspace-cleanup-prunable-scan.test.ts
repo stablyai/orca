@@ -492,8 +492,13 @@ describe('workspace cleanup scan and guarded unregistration for missing prunable
   // Renaming the contents away leaves the empty folder an unmounted drive leaves.
   it.each([
     { origin: 'created on', later: false },
-    { origin: 'created on', later: true },
-    { origin: 'moved to', later: true }
+    // Git for Windows records no device, so a filled parent counts as proof there.
+    ...(process.platform === 'win32'
+      ? []
+      : [
+          { origin: 'created on', later: true },
+          { origin: 'moved to', later: true }
+        ])
   ])(
     'keeps a worktree $origin an unmounted drive registered (another created there since: $later)',
     async ({ origin, later }) => {
