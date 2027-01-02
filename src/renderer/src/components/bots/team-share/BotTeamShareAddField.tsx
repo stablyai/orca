@@ -16,11 +16,12 @@ export function TeamShareAddField({
   staged,
   onStage,
   onUnstage,
+  refusal,
   inputRef,
   focusedOnOpen = false
 }: Pick<
   BotTeamShareList,
-  'query' | 'onQueryChange' | 'suggestions' | 'staged' | 'onStage' | 'onUnstage'
+  'query' | 'onQueryChange' | 'suggestions' | 'staged' | 'onStage' | 'onUnstage' | 'refusal'
 > & {
   inputRef?: React.Ref<HTMLInputElement>
   /** The caller focuses the field as it opens, so suggestions show from the first keystroke. */
@@ -114,8 +115,14 @@ export function TeamShareAddField({
             setActiveIndex(0)
           }}
           onKeyDown={onKeyDown}
+          aria-describedby={refusal ? `${listId}-refusal` : undefined}
         />
       </div>
+      {refusal ? (
+        <p id={`${listId}-refusal`} role="status" className="mt-1.5 text-xs text-muted-foreground">
+          {refusal}
+        </p>
+      ) : null}
       {open ? (
         <div
           id={listed ? listId : undefined}

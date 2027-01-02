@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, renderHook, screen, waitFor } from '@testing-l
 import { afterEach, expect, it, vi } from 'vitest'
 import { makeBot } from '../../automations/automations-page-fixtures'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
+import { toast } from 'sonner'
 import { useBotTeamShareList } from './use-bot-team-share-list'
 
 afterEach(() => {
@@ -64,4 +65,33 @@ it('takes the bot from a team at work only after a yes', async () => {
   act(() => result.current.everyone?.onSwitch(false))
   fireEvent.click(await screen.findByRole('button', { name: 'Turn off' }))
   await waitFor(() => expect(switched).toEqual([false]))
+})
+
+it('says under the picks why they weren’t added, and for a row in a message', async () => {
+  const words = 'Your team only shares bots with its members.'
+  const error = {
+    code: 'runtime_error',
+    message: words,
+    data: { botFailure: { code: 'shareOutsideTeam' } }
+  }
+  vi.stubGlobal('api', { ...window.api, runtime: { call: async () => ({ ok: false, error }) } })
+  const said = vi.spyOn(toast, 'error').mockReturnValue('')
+  const bot = makeBot({
+    shares: [{ kind: 'invite', shareId: 'zoe', email: 'zoe@example.com', addedAt: 1 }]
+  })
+  const { result } = renderHook(() => useBotTeamShareList(bot, { asksInPlace: true }), {
+    wrapper: ConfirmationDialogProvider
+  })
+  const lee = { kind: 'invite' as const, key: 'lee@example.com', email: 'lee@example.com' }
+  act(() => result.current.onStage(lee))
+  act(() => void result.current.onShare())
+  await act(async () => result.current.answerGive(true))
+  await waitFor(() => expect(result.current.refusal).toBe(words))
+  expect(said).not.toHaveBeenCalled()
+  act(() => result.current.onUnstage(lee))
+  expect(result.current.refusal).toBeUndefined()
+
+  act(() => result.current.onResend(result.current.people[0]!))
+  await waitFor(() => expect(said).toHaveBeenCalledWith(words))
+  expect(result.current.refusal).toBeUndefined()
 })

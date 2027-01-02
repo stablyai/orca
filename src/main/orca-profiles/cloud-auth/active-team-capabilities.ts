@@ -304,6 +304,11 @@ export function isTeamFeatureBlocked(flag: OrcaCloudTeamFeatureFlag): boolean {
   return getActiveTeamCapabilities()?.flags[flag] === false
 }
 
+/** The account's teams that only share bots with their members, as last known. */
+export function teamsSharingBotsInside(): readonly string[] {
+  return getActiveTeamCapabilities()?.teamPolicy?.botSharingInsideOrgIds ?? []
+}
+
 export function onTeamFeatureBlockChanged(
   flag: OrcaCloudTeamFeatureFlag,
   listener: (blocked: boolean) => void

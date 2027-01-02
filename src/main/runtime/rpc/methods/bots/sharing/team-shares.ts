@@ -43,6 +43,7 @@ import { ownerOnly, requireTeamSharing } from '../access/caller-gates'
 import { renewedTeamShareId } from '../../../../../bots/team-share/team-offers'
 import { usableAccountShare } from '../../../../../bots/team-share/bot-share-access'
 import { endBotShare } from '../../../../../bots/team-share/end-bot-share'
+import { assertInsideTeams } from '../../../../../bots/team-share/team-only-sharing'
 import { sendBotInviteEmail } from '../../../../../bots/team-share/bot-invite-email'
 
 const OWNER_ONLY = 'Only your owner shares you with people, in Orca.'
@@ -217,6 +218,11 @@ export const BOT_TEAM_SHARES_METHODS = [
         // Right after a start it may not be loaded yet, and `newToTheBot` asks it for the owner's address.
         await resolveOrcaServerSignIn()
       }
+      const listed = new Set(sharesNow(context, botId).map(({ email }) => email))
+      await assertInsideTeams(
+        emails.filter((email) => !listed.has(email)).map((email) => ({ email })),
+        context.runtime.parts.bots.botCloudAuth
+      )
       const minted = new Set<string>()
       const { records } = context.runtime.parts.bots
       const saved = await records.update(botId, ({ shares = [] }) => {
@@ -264,6 +270,7 @@ export const BOT_TEAM_SHARES_METHODS = [
       const invite = saved?.shares?.find((share) => share.shareId === shareId)
       if (saved && invite) {
         mayChange(admin, invite, saved.shares ?? [])
+        await assertInsideTeams([invite], context.runtime.parts.bots.botCloudAuth)
       }
       // A declined account is asked again under a new share id: its old one is never offered again.
       const declined = invite?.kind === 'account' && invite.declinedAt !== undefined

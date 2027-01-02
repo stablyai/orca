@@ -35536,6 +35536,7 @@
       "groupTurnInactive": "이 그룹 요청이나 멤버는 더 이상 활성 상태가 아닙니다.",
       "groupBotUnavailable": "이 봇은 일시 중지되었거나 사용할 수 없습니다. 다른 봇으로 대체하지 않았습니다.",
       "groupBotTwice": "각 봇은 한 번만 선택하세요.",
+      "shareOutsideTeam": "회원님의 팀은 팀 구성원과만 봇을 공유합니다.",
       "groupBotGone": "선택한 봇을 더 이상 사용할 수 없습니다.",
       "groupLocalOnly": "그룹은 현재 이 로컬 호스트의 봇만 지원합니다.",
       "groupChanged": "그룹이 바뀌었습니다. 이 대화상자를 다시 열고 다시 시도하세요.",

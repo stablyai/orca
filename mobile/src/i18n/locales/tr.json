@@ -9891,6 +9891,7 @@
       "groupTurnInactive": "Bu grup isteği veya üye artık etkin değil.",
       "groupBotUnavailable": "Bu bot duraklatılmış veya kullanılamıyor. Yerine başka bir bot konmadı.",
       "groupBotTwice": "Her botu yalnızca bir kez seçin.",
+      "shareOutsideTeam": "Ekibin botları yalnızca üyeleriyle paylaşıyor.",
       "groupBotGone": "Seçilen bir bot artık kullanılamıyor.",
       "groupLocalOnly": "Gruplar şu an yalnızca bu yerel ana bilgisayardaki botları destekliyor.",
       "groupChanged": "Grup değişti. Bu iletişim kutusunu yeniden açıp tekrar deneyin.",

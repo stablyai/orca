@@ -1,6 +1,7 @@
 import { isBotLevelsReleased } from '#shared/bots/sharing/bot-levels-release'
 import { ConnectorBotPurposes } from './connector-bot-purposes'
 import { toldTeamOf, withTeamOffers } from '../bots/team-share/team-offers'
+import { assertMayAccept } from '../bots/team-share/team-only-sharing'
 import { onTeamSharingSwitched, teamSharingOn } from '../bots/team-share/team-sharing-switch'
 import type { ConnectorBotGoogle } from './connector-bot-google'
 import {
@@ -289,6 +290,8 @@ export function createConnectorCloud({
           shares.resolveBotShareInvite(runtime.parts.bots.records, delivery, endDevices)
         )),
       shareAccept: async (delivery) => {
+        const { records, botCloudAuth } = runtime.parts.bots
+        await assertMayAccept(records.list(), delivery, botCloudAuth)
         await runtime.parts.bots.botTeamEveryone?.answered(delivery)
         return await shares.acceptBotShare(
           {

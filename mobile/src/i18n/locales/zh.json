@@ -9636,6 +9636,7 @@
       "groupTurnInactive": "这个群组请求或成员已不再有效",
       "groupBotUnavailable": "这个机器人已暂停或不可用。没有改用其他机器人",
       "groupBotTwice": "每个机器人只能选一次",
+      "shareOutsideTeam": "你的团队只与成员共享机器人。",
       "groupBotGone": "所选的一个机器人已不再可用",
       "groupLocalOnly": "群组目前只支持这台本地主机上的机器人",
       "groupChanged": "群组已更改。请重新打开此对话框后重试",

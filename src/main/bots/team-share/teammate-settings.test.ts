@@ -469,8 +469,12 @@ describe('who has the bot', () => {
     const add = (emails: string[]) => mate.call('bots.teamShares.add', { botId, emails })
     // The owner's sign-in loads on first use, as right after a start.
     const status = () => ({ state: 'signed-in', email: 'Owner@example.com' })
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the add reads only the status.
-    const signIn = { status, dispose: () => undefined } as unknown as OrcaServerSignIn
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the add uses only these.
+    const signIn = {
+      status,
+      refreshIfSignedIn: async () => true,
+      dispose: () => undefined
+    } as unknown as OrcaServerSignIn
     installOrcaServerSignIn(async () => signIn)
     expect(await add([ann.email])).toMatchObject({ ok: false })
     expect(await add([...listed, 'owner@example.com'])).toMatchObject({ ok: false })

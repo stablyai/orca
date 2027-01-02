@@ -82,7 +82,7 @@ const RECEIVE_FAILURE_ENGLISH: Record<ReceiveFailure, string> = {
 }
 
 /** Clients find the code anywhere in the message; phones too old to know it show the message as is. */
-function receiveFailure(failure: ReceiveFailure): Error {
+export function receiveFailure(failure: ReceiveFailure): Error {
   return new Error(`${RECEIVE_FAILURE_ENGLISH[failure]} (${BOT_SHARE_ERRORS[failure]})`)
 }
 
