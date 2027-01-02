@@ -1,9 +1,15 @@
+import { createHash } from 'node:crypto'
 import { chmod, mkdir, readFile, unlink } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import * as z from 'zod'
 import { isFileMissing } from '#shared/errors/errno-code'
 import type { IntegrationCredentialService } from '#shared/secure-storage/integration-credential-errors'
-import { credentialFileIsAbsent, inCredentialFileOrder } from './credential-file-io'
+import {
+  credentialFileIsAbsent,
+  inCredentialFileOrder,
+  stageCredentialFile
+} from './credential-file-io'
+import { isElectronSyncEncryptionAvailable } from './electron-sync-secret-sealing'
 import {
   CredentialDecryptionError,
   readStoredCredentialToken,
@@ -55,6 +61,25 @@ export class CredentialRecordFile<T> {
       throw new CredentialDecryptionError(this.service)
     }
     return records.data
+  }
+
+  /**
+   * `read` for a write that may replace the file: one that doesn't open here is copied beside it
+   * first and answers no records. Throws, so nothing is replaced, while nothing can be sealed.
+   */
+  async readOrSetAside(): Promise<Record<string, T>> {
+    try {
+      return await this.read()
+    } catch (error) {
+      if (!(error instanceof CredentialDecryptionError) || !isElectronSyncEncryptionAvailable()) {
+        throw error
+      }
+      const raw = await readFile(this.path)
+      // Named by content, so tries that fail later don't pile up copies.
+      const digest = createHash('sha256').update(raw).digest('hex').slice(0, 16)
+      await stageCredentialFile(`${this.path}.corrupt-${digest}`, raw, { durable: true })
+      return {}
+    }
   }
 
   async write(records: Record<string, T>): Promise<void> {

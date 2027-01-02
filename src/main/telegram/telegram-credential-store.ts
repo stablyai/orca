@@ -9,7 +9,6 @@ import {
 } from '#shared/connector-bot-telegram-contract'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { connectorStateFolder } from '../bots/core/profile-state-root'
-import { writeSealedConnectorCredentials } from '../connector-cloud/local-connector-host-lifecycle'
 import { CredentialRecordFile } from '../credentials/credential-record-file'
 
 export const TelegramBotCredentialSchema = lazyZodSchema(() =>
@@ -92,8 +91,15 @@ export class TelegramCredentialStore {
   }
 
   saveBot(input: TelegramBotCredentialInput): Promise<TelegramBotCredential> {
+    return this.save(input, () => this.file.read())
+  }
+
+  private save(
+    input: TelegramBotCredentialInput,
+    read: () => Promise<Record<string, TelegramBotCredential>>
+  ): Promise<TelegramBotCredential> {
     return this.file.serialized(async () => {
-      const map = await this.file.read()
+      const map = await read()
       const current = map[input.telegramBotId]
       const installationId =
         input.installationId ??
@@ -110,21 +116,9 @@ export class TelegramCredentialStore {
     })
   }
 
-  /** Atomically overwrites an unreadable store with a single validated bot entry. */
+  /** `saveBot` for a store that didn't open: a copy of it is kept beside the new one. */
   overwriteWithBot(input: TelegramBotCredentialInput): Promise<TelegramBotCredential> {
-    return this.file.serialized(async () => {
-      const saved: TelegramBotCredential = TelegramBotCredentialSchema.parse({
-        ...input,
-        installationId: input.installationId ?? randomUUID(),
-        updatedAt: input.updatedAt ?? new Date().toISOString()
-      })
-      await writeSealedConnectorCredentials(
-        'Telegram',
-        this.file.path,
-        JSON.stringify({ version: 1, bots: { [saved.telegramBotId]: saved } })
-      )
-      return saved
-    })
+    return this.save(input, () => this.file.readOrSetAside())
   }
 
   updateBot(

@@ -219,7 +219,7 @@ export class LarkHostService {
       await this.stateStore.load()
     }
     const apps = await this.credentialStore.listApps()
-    for (const app of apps) {
+    for (const app of apps.filter(({ appId }) => !this.appsCache.has(appId))) {
       // Asked anew for each: one that left for another computer meanwhile must not be connected here again.
       const bot = this.deps.getBots().find(({ id }) => id === app.botId)
       // An older Orca that removed the app could not delete a login it doesn't know of.

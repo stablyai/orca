@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -22,6 +22,21 @@ function xorBuffer(data: Buffer): Buffer {
   return out
 }
 
+function useKeyStore(key = 'ENC:', isUnlocked = true): void {
+  setSecretStore({
+    isEncryptionAvailable: () => isUnlocked,
+    describeProtectionGap: () => null,
+    encryptString: (plaintext) =>
+      Buffer.concat([Buffer.from(key), xorBuffer(Buffer.from(plaintext, 'utf-8'))]),
+    decryptString: (ciphertext) => {
+      if (!ciphertext.subarray(0, 4).equals(Buffer.from(key))) {
+        throw new Error('bad ciphertext')
+      }
+      return xorBuffer(ciphertext.subarray(4)).toString('utf-8')
+    }
+  })
+}
+
 describe('LarkCredentialStore', () => {
   const dirs: string[] = []
   let previousSecretStore: PropertyDescriptor | undefined
@@ -30,18 +45,7 @@ describe('LarkCredentialStore', () => {
   beforeEach(() => {
     previousSecretStore = Object.getOwnPropertyDescriptor(globalThis, SECRET_STORE_SLOT)
     previousAppEnv = Object.getOwnPropertyDescriptor(globalThis, APP_ENV_SLOT)
-    setSecretStore({
-      isEncryptionAvailable: () => true,
-      describeProtectionGap: () => null,
-      encryptString: (plaintext) =>
-        Buffer.concat([Buffer.from('ENC:'), xorBuffer(Buffer.from(plaintext, 'utf-8'))]),
-      decryptString: (ciphertext) => {
-        if (!ciphertext.subarray(0, 4).equals(Buffer.from('ENC:'))) {
-          throw new Error('bad ciphertext')
-        }
-        return xorBuffer(ciphertext.subarray(4)).toString('utf-8')
-      }
-    })
+    useKeyStore()
   })
 
   afterEach(() => {
@@ -242,6 +246,55 @@ describe('LarkCredentialStore', () => {
     await store.updateApp(shared.appId, { botName: 'Harbor' })
     expect(await store.listApps()).toMatchObject([shared])
     expect(readFileSync(ownPath, 'utf-8')).toBe('damaged')
+  })
+
+  it('never loses the other apps when an app is saved over files that did not open', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { store, filePath } = makeStore()
+    const app = (n: number, isOwnServer: boolean) => ({
+      appId: isOwnServer
+        ? larkAppKey(`cli_testapp0000000${n}`, 'open.feishu.example.com:8443')
+        : `cli_testapp0000000${n}`,
+      appSecret: `sec_${n}`,
+      region: 'feishu' as const,
+      botId: `bot-${n}`
+    })
+    const dir = () => dirname(filePath)
+    const bots = async () => (await store.listApps()).map((entry) => entry.botId)
+    const bytes = () => readdirSync(dir()).map((name) => readFileSync(join(dir(), name)))
+    try {
+      await store.saveApp(app(1, false))
+      await store.saveApp(app(2, true))
+      const old = bytes()
+
+      useKeyStore('ENC:', false)
+      await expect(store.overwriteWithApp(app(3, true))).rejects.toThrow(CredentialDecryptionError)
+      expect(bytes()).toEqual(old)
+
+      useKeyStore()
+      await store.overwriteWithApp(app(3, true))
+      expect(await bots()).toEqual(['bot-1', 'bot-2', 'bot-3'])
+      expect(readdirSync(dir())).toHaveLength(2)
+
+      const sealed = bytes()
+      useKeyStore('NEW:')
+      await store.overwriteWithApp(app(4, true))
+      expect(await bots()).toEqual(['bot-4'])
+      expect(bytes()).toEqual(expect.arrayContaining(sealed))
+
+      // An ordinary save too: `apps.enc` is gone, so only the file of own servers doesn't open.
+      const own = readFileSync(join(dir(), 'apps-own-server.enc'))
+      const before = bytes()
+      useKeyStore('NEW:', false)
+      await expect(store.saveApp(app(5, true))).rejects.toThrow(CredentialDecryptionError)
+      expect(bytes()).toEqual(before)
+      useKeyStore('3RD:')
+      await store.saveApp(app(5, true))
+      expect(await bots()).toEqual(['bot-5'])
+      expect(bytes()).toEqual(expect.arrayContaining([own]))
+    } finally {
+      warn.mockRestore()
+    }
   })
 
   it('rejects a stale owner pairing when the app was deleted and replaced with the same appId during probe', async () => {

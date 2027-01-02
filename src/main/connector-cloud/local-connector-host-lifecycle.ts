@@ -1,20 +1,13 @@
 // Shared lazy lifecycle for local connector hosts (Feishu/Lark and Telegram).
 // Keeps zero service/SDK modules loaded and zero files created until configured or setup starts,
-// surfaces startup/decrypt failures explicitly, and recovers via atomic credential overwrite.
-import { chmod, mkdir, stat } from 'node:fs/promises'
-import { dirname } from 'node:path'
+// surfaces startup/decrypt failures explicitly, and recovers by setting an unreadable credential file aside.
+import { stat } from 'node:fs/promises'
 import {
   LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE,
   LOCAL_CONNECTOR_HOST_START_FAILED,
   type LocalConnectorHostFailureReason
 } from '#shared/connectors/local-connector-host-contract'
-import type { IntegrationCredentialService } from '#shared/secure-storage/integration-credential-errors'
-import { getSecretStore } from '#shared/secure-storage/secret-store'
-import {
-  CredentialDecryptionError,
-  restrictCredentialFileToOwner,
-  writeEncryptedCredential
-} from '../credentials/integration-credential-file'
+import { CredentialDecryptionError } from '../credentials/integration-credential-file'
 
 export type LocalConnectorHostService = { start: () => Promise<void>; stop: () => void }
 export type LocalConnectorHostResult<TService> =
@@ -54,22 +47,6 @@ export function classifyLocalConnectorHostError(error: unknown): LocalConnectorH
     (error instanceof Error && error.name === 'CredentialDecryptionError')
     ? LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE
     : LOCAL_CONNECTOR_HOST_START_FAILED
-}
-
-/** Atomically replaces an unreadable credential store only when the secret store can seal. */
-export async function writeSealedConnectorCredentials(
-  service: IntegrationCredentialService,
-  filePath: string,
-  payload: string
-): Promise<void> {
-  if (!getSecretStore().isEncryptionAvailable('electron-sync')) {
-    throw new CredentialDecryptionError(service)
-  }
-  const dir = dirname(filePath)
-  await mkdir(dir, { recursive: true, mode: 0o700 })
-  await chmod(dir, 0o700).catch(() => undefined)
-  await writeEncryptedCredential(service, filePath, payload)
-  await restrictCredentialFileToOwner(filePath)
 }
 
 type FileInspection = { kind: 'present'; sig: string } | { kind: 'absent' } | { kind: 'error' }

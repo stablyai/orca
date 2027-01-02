@@ -3,10 +3,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BotSchema, type Bot } from '#shared/bot-types'
-import { setSecretStore } from '#shared/secure-storage/secret-store'
+import { larkAppKey } from '#shared/connector-bot-lark-contract'
+import { getSecretStore, setSecretStore } from '#shared/secure-storage/secret-store'
 import { FakeLarkServer } from '../lark/__tests__/fake-lark-server'
 import { defaultLarkCredentialStorePath, LarkCredentialStore } from '../lark/lark-credential-store'
 import { LarkHostService } from '../lark/lark-host-service'
+import { LarkRestClient } from '../lark/lark-rest-client'
 import { saveAndConnectLarkApp } from '../lark/lark-setup-service'
 import { installLocalConnectorHost } from './local-connector-host-lifecycle'
 
@@ -216,6 +218,62 @@ describe('local connector host lifecycle & recovery edge cases', () => {
     } finally {
       existingHost.stop()
       await server.close()
+    }
+  })
+
+  it('connects the saved Lark apps that did not open at start once another app is connected', async () => {
+    let isUnlocked = false
+    const isEncryptionAvailable = () => isUnlocked
+    setSecretStore({ ...getSecretStore(), isEncryptionAvailable })
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(LarkRestClient.prototype, 'probeAccess').mockResolvedValue({
+      status: 'connected',
+      groupMsgStatus: 'active'
+    })
+    const dir = makeTempDir('lark-unlocked-later-')
+    const store = new LarkCredentialStore(defaultLarkCredentialStorePath(dir))
+    const app = (n: number) => ({
+      appId: larkAppKey(`cli_a1b2c3d4e5f6000${n}`, 'open.feishu.example.com'),
+      appSecret: `sec_${n}`,
+      region: 'feishu' as const,
+      botId: `bot-${n}`,
+      ownerOpenId: 'ou_owner_maya'
+    })
+    isUnlocked = true
+    await store.saveApp(app(1))
+    isUnlocked = false
+    let bots = [1, 2].map((n) =>
+      makeBot({
+        id: `bot-${n}`,
+        larkApps: n === 1 ? [{ appId: app(1).appId, region: 'feishu' }] : []
+      })
+    )
+    const host = new LarkHostService({
+      userDataPath: dir,
+      credentialStore: store,
+      getBots: () => bots,
+      seam: () => null,
+      host: () => ({})
+    })
+    const connected: string[] = []
+    vi.spyOn(host.wsManager, 'connectApp').mockImplementation(async ({ appId }) => {
+      connected.push(appId)
+      return true
+    })
+    try {
+      await host.start()
+      expect(connected).toEqual([])
+      isUnlocked = true
+      await saveAndConnectLarkApp(
+        host,
+        async (id, updater) => {
+          bots = bots.map((entry) => (entry.id === id ? { ...entry, ...updater(entry) } : entry))
+        },
+        app(2)
+      )
+      expect(connected.toSorted()).toEqual([app(1).appId, app(2).appId])
+    } finally {
+      host.stop()
     }
   })
 })

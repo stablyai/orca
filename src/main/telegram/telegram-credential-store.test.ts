@@ -2,6 +2,7 @@ import {
   chmodSync,
   existsSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   statSync,
@@ -28,6 +29,21 @@ function xorBuffer(data: Buffer): Buffer {
   return out
 }
 
+function useKeyStore(key = 'ENC:', isUnlocked = true): void {
+  setSecretStore({
+    isEncryptionAvailable: () => isUnlocked,
+    describeProtectionGap: () => null,
+    encryptString: (plaintext) =>
+      Buffer.concat([Buffer.from(key), xorBuffer(Buffer.from(plaintext, 'utf-8'))]),
+    decryptString: (ciphertext) => {
+      if (!ciphertext.subarray(0, 4).equals(Buffer.from(key))) {
+        throw new Error('bad ciphertext')
+      }
+      return xorBuffer(ciphertext.subarray(4)).toString('utf-8')
+    }
+  })
+}
+
 describe('TelegramCredentialStore', () => {
   const dirs: string[] = []
   let previousSecretStore: PropertyDescriptor | undefined
@@ -36,18 +52,7 @@ describe('TelegramCredentialStore', () => {
   beforeEach(() => {
     previousSecretStore = Object.getOwnPropertyDescriptor(globalThis, SECRET_STORE_SLOT)
     previousAppEnv = Object.getOwnPropertyDescriptor(globalThis, APP_ENV_SLOT)
-    setSecretStore({
-      isEncryptionAvailable: () => true,
-      describeProtectionGap: () => null,
-      encryptString: (plaintext) =>
-        Buffer.concat([Buffer.from('ENC:'), xorBuffer(Buffer.from(plaintext, 'utf-8'))]),
-      decryptString: (ciphertext) => {
-        if (!ciphertext.subarray(0, 4).equals(Buffer.from('ENC:'))) {
-          throw new Error('bad ciphertext')
-        }
-        return xorBuffer(ciphertext.subarray(4)).toString('utf-8')
-      }
-    })
+    useKeyStore()
   })
 
   afterEach(() => {
@@ -177,6 +182,44 @@ describe('TelegramCredentialStore', () => {
       })
     ).rejects.toThrow(CredentialDecryptionError)
     expect(readFileSync(filePath).equals(futurePayload)).toBe(true)
+  })
+
+  it('never loses the other bots when a bot is connected over a file that did not open', async () => {
+    const { store, filePath } = makeStore()
+    const bot = (telegramBotId: string, botToken: string) => ({
+      telegramBotId,
+      botToken,
+      botUsername: `b${telegramBotId}_bot`,
+      botId: `bot-${telegramBotId}`
+    })
+    const ids = async () => (await store.listBots()).map((entry) => entry.telegramBotId)
+    const files = () => readdirSync(dirname(filePath))
+    const scout = bot('100001001', FAKE_TOKEN_SCOUT)
+    const pip = bot('100002002', FAKE_TOKEN_PIP)
+    await store.saveBot(scout)
+    const old = readFileSync(filePath)
+
+    useKeyStore('ENC:', false)
+    await expect(store.overwriteWithBot(pip)).rejects.toThrow(CredentialDecryptionError)
+    expect(readFileSync(filePath).equals(old)).toBe(true)
+    expect(files()).toEqual(['bots.enc'])
+
+    useKeyStore()
+    await store.overwriteWithBot(pip)
+    expect(await ids()).toEqual(['100001001', '100002002'])
+    expect(files()).toEqual(['bots.enc'])
+
+    const both = readFileSync(filePath)
+    useKeyStore('NEW:')
+    await store.overwriteWithBot(pip)
+    expect(await ids()).toEqual(['100002002'])
+    const copies = files().filter((name) => /^bots\.enc\.corrupt-[0-9a-f]{16}$/u.test(name))
+    expect(copies).toHaveLength(1)
+    const copy = join(dirname(filePath), copies[0]!)
+    expect(readFileSync(copy).equals(both)).toBe(true)
+    if (process.platform !== 'win32') {
+      expect(statSync(copy).mode & 0o777).toBe(0o600)
+    }
   })
 
   it('isolates non-standard profile Telegram stores under <userData>/telegram', async () => {

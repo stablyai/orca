@@ -332,6 +332,8 @@ export async function saveAndConnectLarkApp(
     ]
   }))
   await host.connectAppWithRetry(saved)
+  // Apps of own servers that did not open when the host started may open by now.
+  await host.syncSavedApps()
   const pairingCode = !ownerOpenId ? host.router.ensurePairingCode(saved.appId) : undefined
   const states = await host.listAppStates(input.botId)
   const app = toLarkAppStatus(

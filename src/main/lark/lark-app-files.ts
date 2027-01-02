@@ -1,6 +1,5 @@
 import type * as z from 'zod'
 import { larkAppOfKey } from '#shared/connector-bot-lark-contract'
-import { writeSealedConnectorCredentials } from '../connector-cloud/local-connector-host-lifecycle'
 import { CredentialRecordFile } from '../credentials/credential-record-file'
 import { CredentialDecryptionError } from '../credentials/integration-credential-file'
 
@@ -48,19 +47,25 @@ export class LarkAppFiles<T extends { appId: string }> {
   /** Writes only the files of the `changed` apps: the other one may just be unreadable for now. */
   async write(apps: Apps<T>, changed: readonly string[]): Promise<void> {
     for (const own of new Set(changed.map(isOwnServer))) {
-      const kept = Object.entries(apps).filter(([key]) => isOwnServer(key) === own)
-      await (own ? this.ownServerApps : this.publicApps).write(Object.fromEntries(kept))
+      const file = own ? this.ownServerApps : this.publicApps
+      // Read again: `read` leaves out the apps of a file of own servers that doesn't open.
+      const kept = await file.readOrSetAside()
+      for (const key of changed.filter((one) => isOwnServer(one) === own)) {
+        delete kept[key]
+        if (apps[key]) {
+          kept[key] = apps[key]
+        }
+      }
+      await file.write(kept)
     }
   }
 
-  /** Saves `app` when `apps.enc` can't be read, which is lost with it. */
+  /** Saves `app` when `apps.enc` doesn't open; a copy of that file is kept. */
   async overwriteWith(app: T): Promise<void> {
-    const own = isOwnServer(app.appId)
-    const apps = { ...(own ? await this.readOwnServerApps() : {}), [app.appId]: app }
-    const { path } = own ? this.ownServerApps : this.publicApps
-    await writeSealedConnectorCredentials('Lark', path, JSON.stringify({ version: 1, apps }))
-    if (own) {
-      await this.publicApps.write({})
+    const publicApps = await this.publicApps.readOrSetAside()
+    await this.write({ [app.appId]: app }, [app.appId])
+    if (isOwnServer(app.appId)) {
+      await this.publicApps.write(publicApps)
     }
   }
 }
