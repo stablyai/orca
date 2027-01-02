@@ -30,6 +30,7 @@ const McpServerSchema = z.looseObject({
   signIn: SignInStatusSchema.optional().catch(undefined),
   keyMissing: z.literal(true).optional().catch(undefined),
   agentsOff: z.array(z.string()).catch([]),
+  disabled: z.literal(true).optional().catch(undefined),
   workspaces: z
     .looseObject({ later: z.boolean(), on: z.array(z.string()), off: z.array(z.string()) })
     .catch(NOWHERE),
@@ -132,6 +133,7 @@ export const mcpServerDetailsRead = operation(
   rpcResultVariant('mcp-server-details', ToolDetailsSchema)
 )
 export const mcpServerUpdate = operation('mcpServers.update', changed('mcp-server-updated'))
+export const mcpServerSetEnabled = operation('mcpServers.setEnabled', changed('mcp-server-enabled'))
 export const mcpServerSetAgentEnabled = operation(
   'mcpServers.setAgentEnabled',
   changed('mcp-server-agent')

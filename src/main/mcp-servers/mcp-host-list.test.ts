@@ -17,9 +17,18 @@ import {
   readMcpHostList,
   setMcpAgentFileAllowed,
   setMcpServerAgentEnabled,
+  setMcpServerEnabled,
+  setMcpServerSharedProcess,
   setMcpServerWorkspaces,
   updateMcpServer
 } from './mcp-host-list'
+import {
+  mcpServerForLaunch,
+  mcpServerProblemTargets,
+  mcpServersForLaunch
+} from './mcp-host-list-launch'
+import { sharedMcpProcessIds } from './mcp-shared-process-servers'
+import { syncPluginMcpServers } from './mcp-plugin-server-sync'
 import { addMcpServers } from './mcp-host-list-add'
 
 const SECRET = 'sk-live-secret-value'
@@ -190,5 +199,131 @@ describe("a host's MCP server list", () => {
 
     const reenabled = await setMcpServerAgentEnabled(added!.id, 'opencode', true, folder)
     expect(reenabled.agentsOff).toEqual([])
+  })
+
+  it('disables a server without losing its agents, workspaces, shared-process flag, or saved credentials', async () => {
+    const folder = tempDir('mcp-host-list-')
+    const [added] = await addMcpServers(
+      [
+        {
+          name: 'sentry',
+          url: 'https://mcp.sentry.dev/mcp',
+          transport: 'http',
+          headers: { authorization: SECRET }
+        }
+      ],
+      { nameGiven: true },
+      folder
+    )
+    const [command] = await addMcpServers(
+      [{ name: 'docs', command: 'npx', args: ['-y', 'docs-mcp'] }],
+      { nameGiven: true },
+      folder
+    )
+    const workspaces = { later: false, on: ['repo-1'], off: [] }
+    await setMcpServerAgentEnabled(added!.id, 'grok', false, folder)
+    await setMcpServerWorkspaces(added!.id, workspaces, { folder })
+    await setMcpServerSharedProcess(command!.id, true, folder)
+
+    const disabledHttp = await setMcpServerEnabled(added!.id, false, folder)
+    const disabledCmd = await setMcpServerEnabled(command!.id, false, folder)
+    expect(disabledHttp).toMatchObject({
+      disabled: true,
+      agentsOff: ['grok'],
+      workspaces
+    })
+    expect(disabledCmd).toMatchObject({
+      disabled: true,
+      sharedProcess: true
+    })
+
+    // Editing server settings while disabled preserves `disabled: true` and sealed credentials.
+    const { version } = await mcpServerDetails(added!.id, folder)
+    const edited = await updateMcpServer(
+      added!.id,
+      version,
+      {
+        name: 'sentry-paused',
+        url: 'https://mcp.sentry.dev/mcp',
+        transport: 'http',
+        headers: [{ key: 'authorization', keep: true }]
+      },
+      {},
+      folder
+    )
+    expect(edited.disabled).toBe(true)
+    const [httpEntry] = stored(folder).servers
+    expect(readBotToolCredential(folder, httpEntry.credential)?.headers).toEqual({
+      authorization: SECRET
+    })
+
+    // Re-enabling clears `disabled` and restores all saved selections intact.
+    const reenabledHttp = await setMcpServerEnabled(added!.id, true, folder)
+    const reenabledCmd = await setMcpServerEnabled(command!.id, true, folder)
+    expect(reenabledHttp.disabled).toBeUndefined()
+    expect(reenabledHttp).toMatchObject({ agentsOff: ['grok'], workspaces })
+    expect(reenabledCmd.disabled).toBeUndefined()
+    expect(reenabledCmd.sharedProcess).toBe(true)
+  })
+
+  it('excludes disabled servers from launches, health-check targets, and shared processes', async () => {
+    const folder = tempDir('mcp-host-list-')
+    const [command] = await addMcpServers(
+      [{ name: 'postgres', command: 'npx', args: ['-y', 'server-postgres'] }],
+      { nameGiven: true },
+      folder
+    )
+    await setMcpServerSharedProcess(command!.id, true, folder)
+
+    await setMcpServerEnabled(command!.id, false, folder)
+    expect((await mcpServersForLaunch('claude', 'any', folder)).servers).toEqual([])
+    expect(await mcpServerForLaunch(command!.id, 'claude', 'any', folder)).toBeNull()
+    expect((await mcpServerProblemTargets('claude', null, folder)).names.size).toBe(0)
+    expect((await sharedMcpProcessIds(folder)).size).toBe(0)
+
+    await setMcpServerEnabled(command!.id, true, folder)
+    expect((await mcpServersForLaunch('claude', 'any', folder)).servers).toHaveLength(1)
+    expect((await mcpServerForLaunch(command!.id, 'claude', 'any', folder))?.name).toBe('postgres')
+    expect([...(await mcpServerProblemTargets('claude', null, folder)).names]).toEqual(['postgres'])
+    expect([...(await sharedMcpProcessIds(folder)).keys()]).toEqual(['postgres'])
+  })
+
+  it('lets users disable plugin-contributed servers and preserves disabled across plugin syncs', async () => {
+    const folder = tempDir('mcp-host-list-')
+    const plugins = {
+      declared: [
+        {
+          pluginKey: 'acme-plugin',
+          pluginName: 'Acme Plugin',
+          server: { name: 'acme-tools', command: 'npx', args: ['-y', 'acme-mcp'] }
+        }
+      ],
+      held: new Set<string>()
+    }
+    await syncPluginMcpServers(plugins, {}, folder)
+    const [added] = await listMcpServers(folder)
+    expect(added?.plugin?.key).toBe('acme-plugin')
+
+    const disabled = await setMcpServerEnabled(added!.id, false, folder)
+    expect(disabled.disabled).toBe(true)
+    expect((await mcpServersForLaunch('claude', 'any', folder)).servers).toEqual([])
+
+    await syncPluginMcpServers(
+      {
+        declared: [
+          {
+            pluginKey: 'acme-plugin',
+            pluginName: 'Acme Plugin',
+            server: { name: 'acme-tools', command: 'npx', args: ['-y', 'acme-mcp@latest'] }
+          }
+        ],
+        held: new Set<string>()
+      },
+      {},
+      folder
+    )
+    const [afterSync] = await listMcpServers(folder)
+    expect(afterSync?.disabled).toBe(true)
+    expect((await mcpServersForLaunch('claude', 'any', folder)).servers).toEqual([])
   })
 })

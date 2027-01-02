@@ -11,12 +11,18 @@ import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrom
 import { botToolErrorMessage } from '@/components/bots/tools/bot-tools-client'
 import type { BotToolInput } from '#shared/bot-tools'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
-import { mcpMoveRemovesFrom, type DiscoveredMcpServer } from '#shared/mcp-servers/mcp-servers'
+import {
+  isMcpServerEnabled,
+  mcpMoveRemovesFrom,
+  type DiscoveredMcpServer
+} from '#shared/mcp-servers/mcp-servers'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   addMcpServer,
   importMcpServer,
+  isMcpMethodMissing,
   readMcpServerDetails,
+  setMcpServerEnabled,
   type McpServerDetails,
   type McpServerView
 } from '@/runtime/mcp-servers/mcp-servers-client'
@@ -68,13 +74,24 @@ export function McpServersPane({
   const confirm = useConfirmationDialog()
   const target = useStableMcpTarget(given)
   const mountedRef = useMountedRef()
-  const { list, discovered, problems, error, refreshing, checkingProblems, refresh } =
-    useMcpServers(target, true)
+  const {
+    list,
+    discovered,
+    problems,
+    error,
+    refreshing,
+    checkingProblems,
+    refresh,
+    checkProblems,
+    forgetProblem,
+    applyServerEnabled
+  } = useMcpServers(target, true)
   const agents = useMcpServerAgents(target)
   const { workspaces } = useMcpHostWorkspaces(target, list?.projectBoundBotHomeKeys)
   const [adding, setAdding] = useState(false)
   const [signingIn, setSigningIn] = useState<McpSignInServer | null>(null)
   const [moving, setMoving] = useState<ReadonlySet<string>>(new Set())
+  const [togglingIds, setTogglingIds] = useState<ReadonlySet<string>>(new Set())
   const [copyProgress, setCopyProgress] = useState<CopyProgress | null>(null)
   const copyingRef = useRef(false)
 
@@ -108,8 +125,47 @@ export function McpServersPane({
       ? agentWords
       : `${agentWords} · ${mcpWorkspacesSummaryText(where, t)}`
   }
+  const toggleEnabled = (server: McpServerView, enabled: boolean): void => {
+    const title = mcpServerTitle(server.name)
+    setTogglingIds((current) => new Set([...current, server.id]))
+    void setMcpServerEnabled(target, server.id, enabled)
+      .then(() => {
+        applyServerEnabled(server.id, enabled)
+        forgetProblem(server.id)
+        void checkProblems()
+        return showMcpServerChangeToast(
+          target,
+          enabled
+            ? t('settings.mcpServers.toast.enabled', '{{name}} turned on', { name: title })
+            : t('settings.mcpServers.toast.disabled', '{{name}} turned off', { name: title })
+        )
+      })
+      .catch((caught: unknown) => {
+        if (isMcpMethodMissing(caught)) {
+          toast.error(
+            t(
+              'settings.mcpServers.toast.updateHostForToggle',
+              'Update Orca on {{host}} to turn MCP servers on or off',
+              { host: hostName }
+            )
+          )
+          return
+        }
+        toast.error(botToolErrorMessage(caught))
+      })
+      .finally(() => {
+        if (mountedRef.current) {
+          setTogglingIds((current) => {
+            const next = new Set(current)
+            next.delete(server.id)
+            return next
+          })
+        }
+      })
+  }
   const row = (server: McpServerView, line: string): React.JSX.Element => {
     const title = mcpServerTitle(server.name)
+    const disabled = !isMcpServerEnabled(server)
     return (
       <McpServerListRow
         key={server.id}
@@ -118,14 +174,17 @@ export function McpServersPane({
         line={line}
         status={mcpServerStatus(server, problems[server.id], hostName, t)}
         summary={summary(server)}
+        disabled={disabled}
+        toggling={togglingIds.has(server.id)}
+        onToggleEnabled={(enabled) => toggleEnabled(server, enabled)}
         onOpen={() => onOpenServer(server.id, title)}
         onSignIn={
-          mcpServerNeedsSignIn(server)
+          !disabled && mcpServerNeedsSignIn(server)
             ? () => setSigningIn({ id: server.id, name: server.name, detail: server.detail })
             : undefined
         }
         onEnterKey={
-          mcpServerKeyMissing(server) && !server.plugin
+          !disabled && mcpServerKeyMissing(server) && !server.plugin
             ? () => onOpenServer(server.id, title, { enterKey: true })
             : undefined
         }

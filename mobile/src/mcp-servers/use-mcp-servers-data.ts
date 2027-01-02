@@ -196,6 +196,14 @@ export function useMcpServersData(
   const applyServer = useCallback(
     (server: PhoneMcpServer | null, removedId?: string) => {
       const key = hostQueryKey(hostId, mcpServersQuery.family, target, NO_HOST_LIST_INPUT)
+      const previous = queryClient.getQueryData<PhoneMcpServerList>(key)
+      const previousServer = server
+        ? previous?.servers.find((entry) => entry.id === server.id)
+        : undefined
+      const toggledEnabled =
+        server !== null &&
+        previousServer !== undefined &&
+        (previousServer.disabled === true) !== (server.disabled === true)
       queryClient.setQueryData<PhoneMcpServerList>(key, (held) => {
         if (!held) {
           return held
@@ -209,6 +217,9 @@ export function useMcpServersData(
           : rest
         return { ...held, servers }
       })
+      if (toggledEnabled) {
+        setProblemsRefresh((count) => count + 1)
+      }
       scheduleRefetch()
     },
     [hostId, queryClient, scheduleRefetch, target]
@@ -221,6 +232,14 @@ export function useMcpServersData(
         return
       }
       const key = hostQueryKey(hostId, mcpServersQuery.family, target, NO_HOST_LIST_INPUT)
+      const previous = queryClient.getQueryData<PhoneMcpServerList>(key)
+      const toggledEnabled = added.some((server) => {
+        const previousServer = previous?.servers.find((entry) => entry.id === server.id)
+        return (
+          previousServer !== undefined &&
+          (previousServer.disabled === true) !== (server.disabled === true)
+        )
+      })
       queryClient.setQueryData<PhoneMcpServerList>(key, (held) => {
         if (!held) {
           return held
@@ -235,6 +254,9 @@ export function useMcpServersData(
         }
         return { ...held, servers }
       })
+      if (toggledEnabled) {
+        setProblemsRefresh((count) => count + 1)
+      }
       scheduleRefetch()
     },
     [hostId, queryClient, scheduleRefetch, target]
@@ -318,21 +340,35 @@ function useMcpServerProblems(
   refreshCount: number
 ): Readonly<Record<string, BotToolProblem>> {
   const [loaded, setLoaded] = useState<{
-    signature: string
+    runKey: string
     problems: Readonly<Record<string, BotToolProblem>>
-  }>({ signature: '', problems: {} })
-  // Checked again when a server comes, goes, or changes connection details (not on switches).
+  }>({ runKey: '', problems: {} })
+  // Checked again when an enabled server comes, goes, toggles on/off, or changes connection details.
   const signature = servers
-    ?.filter((server) => !server.signIn)
+    ?.filter((server) => !server.signIn && !server.disabled)
     .map((server) => `${server.id}\u0001${server.transport}\u0001${server.detail}`)
     .join('\0')
-  const runKey = signature ? `${signature}\u0002${refreshCount}` : ''
+  // Bump the generation on every signature transition (including A -> "" -> A) so re-enabling
+  // never reuses a completed check or restores stale problems.
+  const [trackedSignature, setTrackedSignature] = useState<{
+    signature: string | undefined
+    generation: number
+  }>({ signature, generation: 0 })
+  let generation = trackedSignature.generation
+  if (trackedSignature.signature !== signature) {
+    generation = trackedSignature.generation + 1
+    setTrackedSignature({ signature, generation })
+  }
+  const runKey = signature ? `${signature}\u0002${generation}\u0002${refreshCount}` : ''
   const succeeded = useRef<{ client: RpcClient; runKey: string } | null>(null)
   useEffect(() => {
+    if (!runKey) {
+      succeeded.current = null
+      return undefined
+    }
     if (
       !client ||
       !online ||
-      !runKey ||
       (succeeded.current?.client === client && succeeded.current.runKey === runKey)
     ) {
       return undefined
@@ -344,7 +380,7 @@ function useMcpServerProblems(
         if (live) {
           succeeded.current = { client, runKey }
           setLoaded({
-            signature: signature ?? '',
+            runKey,
             problems: mcpServerProblemsRead.interpret(reply).problems
           })
         }
@@ -355,6 +391,6 @@ function useMcpServerProblems(
       live = false
       void mcpServerProblemsCancel.request(client, {}).catch(() => {})
     }
-  }, [client, online, runKey, signature])
-  return signature && loaded.signature === signature ? loaded.problems : {}
+  }, [client, online, runKey])
+  return runKey && loaded.runKey === runKey ? loaded.problems : {}
 }

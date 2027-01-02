@@ -13,6 +13,7 @@ const storedListSchema = z.looseObject({
       signIn: z.looseObject({ state: z.string() }).optional(),
       plugin: z.looseObject({ key: z.string(), name: z.string() }).optional(),
       agentsOff: z.array(z.string()),
+      disabled: z.literal(true).optional(),
       workspaces: z.looseObject({ on: z.array(z.string()), off: z.array(z.string()) })
     })
   ),

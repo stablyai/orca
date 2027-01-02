@@ -13,11 +13,13 @@ import { formatList } from '../i18n/list-format'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { isMcpFileAgent, MCP_AGENT_FILES, mcpAgentName, mcpServerTitle } from './mcp-server-words'
 import {
+  isMcpMethodNotYet,
   mcpServerAgentFilesAllow,
   mcpServerCopy,
   mcpServerMove,
   mcpServerRemove,
   mcpServerSetAgentEnabled,
+  mcpServerSetEnabled,
   mcpServerSetSharedProcess,
   mcpServerSetWorkspaces,
   mcpServerSignOut,
@@ -44,6 +46,7 @@ const WRITE = { failWhenDisconnected: true } as const
 // How long a plain toast stays up.
 const FAILURE_SHOWN_MS = 3_000
 
+const enabledSwitch = (server: PhoneMcpServer) => JSON.stringify(['enabled', server.id])
 const agentSwitch = (server: PhoneMcpServer, agent: string) => JSON.stringify([server.id, agent])
 const sharedSwitch = (server: PhoneMcpServer) => JSON.stringify([server.id])
 
@@ -235,6 +238,30 @@ export function useMcpServerActions(args: {
     [change]
   )
 
+  const setEnabled = useCallback(
+    (server: PhoneMcpServer, enabled: boolean) =>
+      flip(enabledSwitch(server), enabled, () =>
+        change(async (live) => {
+          try {
+            return mcpServerSetEnabled.interpret(
+              await mcpServerSetEnabled.request(live, { id: server.id, enabled }, WRITE)
+            )
+          } catch (error) {
+            if (isMcpMethodNotYet(error)) {
+              throw new Error(
+                t(
+                  'mcpServers.updateHostForToggle',
+                  'Update Orca on this computer to turn MCP servers on or off'
+                )
+              )
+            }
+            throw error
+          }
+        })
+      ),
+    [change, flip, t]
+  )
+
   const setShared = useCallback(
     (server: PhoneMcpServer, enabled: boolean) =>
       flip(sharedSwitch(server), enabled, () =>
@@ -330,9 +357,11 @@ export function useMcpServerActions(args: {
     ask: setConfirm,
     closeConfirm: () => setConfirm(null),
     /** What each switch shows: the last tap until the computer answers it. */
+    enabledOn: (server: PhoneMcpServer) => valueOf(enabledSwitch(server), server.disabled !== true),
     agentOn: (server: PhoneMcpServer, agent: string) =>
       valueOf(agentSwitch(server, agent), !server.agentsOff.includes(agent)),
     sharedOn: (server: PhoneMcpServer) => valueOf(sharedSwitch(server), server.sharedProcess),
+    setEnabled,
     setAgents,
     setWorkspaces,
     setShared,

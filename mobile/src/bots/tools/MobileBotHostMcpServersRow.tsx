@@ -43,18 +43,20 @@ export function MobileBotHostMcpServersRow(props: {
     client: RpcClient
     agent: string
     workspaceKey: string | null
+    configuredCount: number
+    enabledCount: number
     names: string[]
   } | null>(null)
   // The flip shows at once; the tools read after it confirms or puts it back.
   const [pending, setPending] = useState<boolean | null>(null)
-  const names =
+  const current =
     loaded &&
     loaded.client === client &&
     loaded.agent === canonicalAgent &&
     loaded.workspaceKey === workspaceKey
-      ? loaded.names
+      ? loaded
       : null
-  const loadedForCurrent = names !== null
+  const loadedForCurrent = current !== null
   useEffect(() => {
     // Skip when workspaceKey is unknown (shared view or older host) so we never show a `later`-only list.
     if (!relayed || !client || !connected || workspaceKey === null || loadedForCurrent) {
@@ -63,19 +65,25 @@ export function MobileBotHostMcpServersRow(props: {
     let live = true
     void mcpServersListRead
       .request(client, {})
-      .then((reply) =>
-        mcpServersListRead
-          .interpret(reply)
-          .servers.filter(
+      .then((reply) => {
+        const servers = mcpServersListRead.interpret(reply).servers
+        const enabledServers = servers.filter((server) => !server.disabled)
+        const names = enabledServers
+          .filter(
             (server) =>
               !server.agentsOff.includes(canonicalAgent) &&
               isMcpServerOnInWorkspace(server.workspaces, workspaceKey)
           )
           .map(mcpServerTitle)
-      )
+        return {
+          configuredCount: servers.length,
+          enabledCount: enabledServers.length,
+          names
+        }
+      })
       .then((read) => {
         if (live) {
-          setLoaded({ client, agent: canonicalAgent, workspaceKey, names: read })
+          setLoaded({ client, agent: canonicalAgent, workspaceKey, ...read })
         }
       })
       .catch(() => {})
@@ -103,11 +111,13 @@ export function MobileBotHostMcpServersRow(props: {
     <ListRow
       title={label}
       subtitle={
-        names === null
+        current === null
           ? undefined
-          : names.length === 0
-            ? t('bots.tools.none', 'None')
-            : formatList(t, names, intlLocale, { type: 'unit', style: 'short' })
+          : current.configuredCount > 0 && current.enabledCount === 0
+            ? t('bots.tools.hostMcpAllOff', 'All host servers are turned off')
+            : current.names.length === 0
+              ? t('bots.tools.none', 'None')
+              : formatList(t, current.names, intlLocale, { type: 'unit', style: 'short' })
       }
       subtitleLines={1}
       leading={<Server size={17} color={colors.textMuted} />}

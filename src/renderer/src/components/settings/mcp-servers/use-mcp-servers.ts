@@ -27,6 +27,8 @@ type McpServersState = {
   checkProblems: (ids?: readonly string[]) => Promise<Record<string, BotToolProblem> | null>
   /** Drops what a check found, or is still finding, for a server whose saved values changed. */
   forgetProblem: (id: string) => void
+  /** Reflects a completed enable/disable toggle immediately so a fresh check isn't filtered out. */
+  applyServerEnabled: (id: string, enabled: boolean) => void
 }
 
 type HostScopedState = {
@@ -41,6 +43,34 @@ function emptyState(hostId: string): HostScopedState {
   return { hostId, list: null, discovered: [], problems: {}, error: null }
 }
 
+function applyServerEnabledState(
+  prev: HostScopedState,
+  hostId: string,
+  id: string,
+  enabled: boolean
+): HostScopedState {
+  if (prev.hostId !== hostId || !prev.list) {
+    return prev
+  }
+  const servers = prev.list.servers.map((entry) => {
+    if (entry.id !== id) {
+      return entry
+    }
+    if (enabled) {
+      const { disabled: _disabled, ...rest } = entry
+      return rest
+    }
+    return { ...entry, disabled: true as const }
+  })
+  if (enabled) {
+    return { ...prev, list: { ...prev.list, servers } }
+  }
+  const problems = { ...prev.problems }
+  delete problems[id]
+  return { ...prev, list: { ...prev.list, servers }, problems }
+}
+
+/** Keeps the cached problems consistent with servers that were removed, changed, or disabled. */
 function pruneStaleProblems(
   previousList: McpServerList | null,
   nextList: McpServerList,
@@ -57,7 +87,7 @@ function pruneStaleProblems(
   for (const id of keys) {
     const server = nextById.get(id)
     const previous = previousById.get(id)
-    if (server && (!previous || sameBotToolSettings(previous, server))) {
+    if (server && !server.disabled && (!previous || sameBotToolSettings(previous, server))) {
       kept[id] = problems[id]!
     } else {
       changed = true
@@ -153,12 +183,18 @@ export function useMcpServers(target: RuntimeClientTarget, withChecks = false): 
             problemsRequestRef.current = null
             setState((prev) => {
               const base = prev.hostId === hostId ? prev : emptyState(hostId)
+              const disabledIds = new Set(
+                (base.list?.servers ?? []).filter((server) => server.disabled).map((s) => s.id)
+              )
               if (!ids) {
-                return { ...base, hostId, problems: found }
+                const enabledFound = Object.fromEntries(
+                  Object.entries(found).filter(([id]) => !disabledIds.has(id))
+                )
+                return { ...base, hostId, problems: enabledFound }
               }
               const nextProblems = { ...base.problems }
               for (const id of ids) {
-                if (found[id]) {
+                if (found[id] && !disabledIds.has(id)) {
                   nextProblems[id] = found[id]
                 } else {
                   delete nextProblems[id]
@@ -200,6 +236,13 @@ export function useMcpServers(target: RuntimeClientTarget, withChecks = false): 
       })
     },
     [cancelActiveProblemsCheck, hostId]
+  )
+
+  const applyServerEnabled = useCallback(
+    (id: string, enabled: boolean) => {
+      setState((prev) => applyServerEnabledState(prev, hostId, id, enabled))
+    },
+    [hostId]
   )
 
   const refresh = useCallback(() => {
@@ -256,7 +299,8 @@ export function useMcpServers(target: RuntimeClientTarget, withChecks = false): 
     reload,
     refresh,
     checkProblems,
-    forgetProblem
+    forgetProblem,
+    applyServerEnabled
   }
 }
 

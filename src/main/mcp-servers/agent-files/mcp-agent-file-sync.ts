@@ -77,7 +77,10 @@ export async function syncMcpAgentFiles(deps: McpAgentFileSyncDeps): Promise<voi
     const wanted = new Map<string, McpAgentFileEntry>(
       agentFiles[agent] && launcher !== null
         ? entries
-            .filter((entry) => !mcpServerSettingsOf(entry.extras).agentsOff.includes(agent))
+            .filter((entry) => {
+              const settings = mcpServerSettingsOf(entry.extras)
+              return !settings.disabled && !settings.agentsOff.includes(agent)
+            })
             .map((entry) => [
               mcpAgentFileEntryName(entry.server.name, userDataPath),
               mcpAgentFileEntry({ userDataPath, launcher }, entry.id, agent, context.platform)

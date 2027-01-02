@@ -23,6 +23,7 @@ export type McpLaunchServers = {
 
 const sharedId = ({ server, extras }: BotToolEntry): string | null =>
   !('url' in server) &&
+  extras.disabled !== true &&
   extras.sharedProcess === true &&
   typeof extras.id === 'string' &&
   ID_PATTERN.test(extras.id)

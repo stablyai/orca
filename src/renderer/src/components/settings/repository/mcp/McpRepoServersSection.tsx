@@ -5,9 +5,11 @@ import { ExternalLink, Loader2, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
+import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { BotToolLogo } from '@/components/bots/apps/BotToolLogo'
 import { botToolErrorMessage } from '@/components/bots/tools/bot-tools-client'
+import { isMcpServerEnabled } from '#shared/mcp-servers/mcp-servers'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { Repo } from '#shared/repository/repo-types'
 import { isFolderRepo } from '#shared/repository/repo-kind'
@@ -48,6 +50,7 @@ function ServerRow({
   detail,
   line,
   status,
+  dimmed = false,
   onOpen,
   control
 }: {
@@ -56,11 +59,12 @@ function ServerRow({
   detail?: string
   line: string
   status?: McpRowStatus | null
+  dimmed?: boolean
   onOpen?: () => void
   control?: React.ReactNode
 }): React.JSX.Element {
   const body = (
-    <>
+    <span className={cn('flex min-w-0 flex-1 items-center gap-3', dimmed && 'opacity-60')}>
       <BotToolLogo name={logoName ?? name} detail={detail} />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm leading-5 font-medium" title={name}>
@@ -74,7 +78,7 @@ function ServerRow({
           </span>
         )}
       </span>
-    </>
+    </span>
   )
   return (
     <div data-settings-row="">
@@ -218,21 +222,26 @@ export function McpRepoServersSection({
         <SettingsGroupScrollRows preserveRowState rowCount={servers.length} label={onTitle}>
           {servers.map((server) => {
             const title = mcpServerTitle(server.name)
-            const status = mcpServerStatus(server, undefined, hostName, t)
-            const needsSignIn = mcpServerNeedsSignIn(server)
-            const keyMissing = mcpServerKeyMissing(server)
+            const isGloballyDisabled = !isMcpServerEnabled(server)
+            const status = isGloballyDisabled
+              ? null
+              : mcpServerStatus(server, undefined, hostName, t)
+            const needsSignIn = !isGloballyDisabled && mcpServerNeedsSignIn(server)
+            const keyMissing = !isGloballyDisabled && mcpServerKeyMissing(server)
             const saving = savingIds.has(server.id)
             const isOn = isMcpWorkspaceOn(server.workspaces, repo.id)
             const isInherited =
               isOn && server.workspaces.later && !server.workspaces.on.includes(repo.id)
             const isExcluded = server.workspaces.later && server.workspaces.off.includes(repo.id)
-            const scopeLabel = isInherited
-              ? t('settings.mcpServers.repo.scopeInherited', 'Inherited')
-              : isExcluded
-                ? t('settings.mcpServers.repo.scopeOffHere', 'Off here')
-                : isOn
-                  ? t('settings.mcpServers.repo.scopeOnlyHere', 'Project override')
-                  : null
+            const scopeLabel = isGloballyDisabled
+              ? t('settings.mcpServers.repo.scopeDisabledGlobally', 'Disabled globally')
+              : isInherited
+                ? t('settings.mcpServers.repo.scopeInherited', 'Inherited')
+                : isExcluded
+                  ? t('settings.mcpServers.repo.scopeOffHere', 'Off here')
+                  : isOn
+                    ? t('settings.mcpServers.repo.scopeOnlyHere', 'Project override')
+                    : null
             return (
               <ServerRow
                 key={server.id}
@@ -241,6 +250,7 @@ export function McpRepoServersSection({
                 detail={server.detail}
                 line={server.plugin ? server.plugin.name : mcpServerLine(server)}
                 status={status}
+                dimmed={isGloballyDisabled}
                 onOpen={() => openMcpServersSettings(target, server.id)}
                 control={
                   <span className="flex shrink-0 items-center gap-2">
@@ -269,8 +279,8 @@ export function McpRepoServersSection({
                       </Button>
                     ) : null}
                     <Switch
-                      checked={isOn}
-                      disabled={saving}
+                      checked={!isGloballyDisabled && isOn}
+                      disabled={isGloballyDisabled || saving}
                       pending={saving ? 'saving' : undefined}
                       aria-label={title}
                       onCheckedChange={(on) => setOn(server, on)}

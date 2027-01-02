@@ -279,6 +279,28 @@ async function changeMcpServerExtras(
   return storedView(folder, id)
 }
 
+export function setMcpServerEnabled(
+  id: string,
+  enabled: boolean,
+  folder = mcpHostListFolder()
+): Promise<McpServer> {
+  return changeMcpServerExtras(
+    id,
+    (entry) => {
+      const currentlyDisabled = settingsOf(entry.extras).disabled === true
+      if (enabled ? !currentlyDisabled : currentlyDisabled) {
+        return entry.extras
+      }
+      if (enabled) {
+        const { disabled: _disabled, ...rest } = entry.extras
+        return rest
+      }
+      return { ...entry.extras, disabled: true }
+    },
+    folder
+  )
+}
+
 export function setMcpServerAgentEnabled(
   id: string,
   agent: string,

@@ -13,7 +13,7 @@ import { dirname, join } from 'node:path'
 import { parse } from 'jsonc-parser'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { listAgentMcpServers, moveAgentMcpServer } from '../agent-configs/agent-mcp-import'
-import { setMcpAgentFileAllowed } from '../mcp-host-list'
+import { listMcpServers, setMcpAgentFileAllowed, setMcpServerEnabled } from '../mcp-host-list'
 import { addMcpServers } from '../mcp-host-list-add'
 import { McpAgentFileLedger } from './mcp-agent-file-ledger'
 import { syncMcpAgentFiles, type McpAgentFileSyncDeps } from './mcp-agent-file-sync'
@@ -305,5 +305,22 @@ describe("Orca's servers in agents' own MCP files", () => {
     await syncMcpAgentFiles(app)
     expect(read(paths.cursor)).toBe(CURSOR_BEFORE)
     expect(read(paths.grok)).toBe(GROK_BEFORE)
+  })
+
+  it('removes Orca bridge entries when a server is disabled and restores them when re-enabled', async () => {
+    const { homeDir, folder, paths } = await setUp()
+    const app = instance(folder, homeDir, join(homeDir, 'orca'))
+    await setMcpAgentFileAllowed('cursor', true, folder)
+    await syncMcpAgentFiles(app)
+    expect(serverKeys(parse(read(paths.cursor)), 'postgres')).toHaveLength(1)
+
+    const postgres = (await listMcpServers(folder)).find((server) => server.name === 'postgres')!
+    await setMcpServerEnabled(postgres.id, false, folder)
+    await syncMcpAgentFiles(app)
+    expect(read(paths.cursor)).toBe(CURSOR_BEFORE)
+
+    await setMcpServerEnabled(postgres.id, true, folder)
+    await syncMcpAgentFiles(app)
+    expect(serverKeys(parse(read(paths.cursor)), 'postgres')).toHaveLength(1)
   })
 })

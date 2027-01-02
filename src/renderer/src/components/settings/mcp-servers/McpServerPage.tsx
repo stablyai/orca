@@ -6,6 +6,7 @@ import { Ellipsis, Loader2, LogOut, RefreshCw, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { Button } from '@/components/ui/button'
+import { Switch } from '@/components/ui/switch'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -18,9 +19,12 @@ import { useTranslate } from '@/i18n/use-translate'
 import { BotToolLogo } from '@/components/bots/apps/BotToolLogo'
 import { botToolErrorMessage } from '@/components/bots/tools/bot-tools-client'
 import { sameBotToolSettings, type BotToolProblem } from '#shared/bot-tools'
+import { isMcpServerEnabled } from '#shared/mcp-servers/mcp-servers'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
+  isMcpMethodMissing,
   removeMcpServer,
+  setMcpServerEnabled,
   signOutMcpServer,
   type McpServerView
 } from '@/runtime/mcp-servers/mcp-servers-client'
@@ -200,8 +204,16 @@ export function McpServerPage({
   const t = useTranslate()
   const confirm = useConfirmationDialog()
   const target = useStableMcpTarget(given)
-  const { list, problems, error, checkingProblems, reload, checkProblems, forgetProblem } =
-    useMcpServers(target)
+  const {
+    list,
+    problems,
+    error,
+    checkingProblems,
+    reload,
+    checkProblems,
+    forgetProblem,
+    applyServerEnabled
+  } = useMcpServers(target)
   const agents = useMcpServerAgents(target)
   const { workspaces, closedThreadKeys } = useMcpHostWorkspaces(
     target,
@@ -217,6 +229,7 @@ export function McpServerPage({
   const [checkedServer, setCheckedServer] = useState<McpServerView | null>(null)
   const [headerPromptCount, setHeaderPromptCount] = useState(0)
   const [removing, setRemoving] = useState(false)
+  const [toggling, setToggling] = useState(false)
   const mounted = useMountedRef()
   const removingRef = useRef(false)
   const server = list?.servers.find((entry) => entry.id === serverId)
@@ -262,6 +275,41 @@ export function McpServerPage({
     )
   }
   const plugin = server.plugin !== undefined
+  const enabled = isMcpServerEnabled(server)
+  const toggleEnabled = (nextEnabled: boolean): void => {
+    const name = mcpServerTitle(server.name)
+    setToggling(true)
+    void setMcpServerEnabled(target, server.id, nextEnabled)
+      .then(() => {
+        applyServerEnabled(server.id, nextEnabled)
+        forgetProblem(server.id)
+        setCheckedServer(null)
+        return showMcpServerChangeToast(
+          target,
+          nextEnabled
+            ? t('settings.mcpServers.toast.enabled', '{{name}} turned on', { name })
+            : t('settings.mcpServers.toast.disabled', '{{name}} turned off', { name })
+        )
+      })
+      .catch((caught: unknown) => {
+        if (isMcpMethodMissing(caught)) {
+          toast.error(
+            t(
+              'settings.mcpServers.toast.updateHostForToggle',
+              'Update Orca on {{host}} to turn MCP servers on or off',
+              { host: hostName }
+            )
+          )
+          return
+        }
+        toast.error(botToolErrorMessage(caught))
+      })
+      .finally(() => {
+        if (mounted.current) {
+          setToggling(false)
+        }
+      })
+  }
   const remove = async (): Promise<void> => {
     if (removingRef.current) {
       return
@@ -332,6 +380,34 @@ export function McpServerPage({
           </p>
         </div>
       </div>
+      <SettingsGroup>
+        <div data-settings-row="" className="flex min-h-12 items-center gap-4 py-2">
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-medium">
+              {t('settings.mcpServers.enabled.title', 'Enabled')}
+            </span>
+            <span className="block text-xs text-muted-foreground">
+              {enabled
+                ? t(
+                    'settings.mcpServers.enabled.onDescription',
+                    'Given to selected agents and workspaces on {{host}}.',
+                    { host: hostName }
+                  )
+                : t(
+                    'settings.mcpServers.enabled.offDescription',
+                    'Off for all agents and workspaces. Saved settings, workspaces, and sign-in are kept.'
+                  )}
+            </span>
+          </span>
+          <Switch
+            checked={enabled}
+            disabled={toggling}
+            pending={toggling ? 'saving' : undefined}
+            aria-label={t('settings.mcpServers.enabled.title', 'Enabled')}
+            onCheckedChange={toggleEnabled}
+          />
+        </div>
+      </SettingsGroup>
       {keyMissing ? (
         <McpKeyMissingRow
           onEnterKey={!plugin ? () => setHeaderPromptCount((count) => count + 1) : undefined}
@@ -343,7 +419,7 @@ export function McpServerPage({
           server={server}
           onSignIn={() => setSigningIn({ id: server.id, name: server.name, detail: server.detail })}
         />
-      ) : (
+      ) : enabled ? (
         <ConnectionCheckRow
           server={server}
           hostName={hostName}
@@ -358,7 +434,7 @@ export function McpServerPage({
             })
           }}
         />
-      )}
+      ) : null}
       <McpServerLaunchGroup
         target={target}
         server={server}

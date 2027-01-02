@@ -2797,7 +2797,8 @@
         "hostMcpOffForAgent": "All host servers are off for {{agent}}",
         "hostMcpHostDefault": "Uses this host’s MCP server workspace settings",
         "hostMcpWorkspaceOnly": "Host servers are limited to specific workspaces",
-        "hostMcpManage": "Manage"
+        "hostMcpManage": "Manage",
+        "hostMcpAllOff": "All host servers are turned off"
       },
       "editPicture": "Edit bot picture",
       "retry": "Retry",
@@ -3341,7 +3342,10 @@
         "restartedSkippedDetail_other": "{{count}} sessions were skipped because they are still working or can’t be resumed.",
         "restartNone": "No sessions were restarted",
         "restartIdle_one": "Restart {{count}} idle session",
-        "restartIdle_other": "Restart {{count}} idle sessions"
+        "restartIdle_other": "Restart {{count}} idle sessions",
+        "enabled": "{{name}} turned on",
+        "disabled": "{{name}} turned off",
+        "updateHostForToggle": "Update Orca on {{host}} to turn MCP servers on or off"
       },
       "fileAgent": {
         "terminalsWait": "Not in {{agent}} terminals until Orca can edit its MCP file",
@@ -3388,7 +3392,8 @@
         "unreachable": "Can’t reach {{host}}",
         "ready": "Connection verified",
         "notChecked": "Not checked yet",
-        "startFailed": "Couldn’t start on {{host}}"
+        "startFailed": "Couldn’t start on {{host}}",
+        "off": "Off"
       },
       "signIn": "Sign in",
       "signInActions": "Sign-in actions",
@@ -3465,7 +3470,8 @@
         "manageGlobal": "Manage global",
         "scopeInherited": "Inherited",
         "scopeOffHere": "Off here",
-        "scopeOnlyHere": "Project override"
+        "scopeOnlyHere": "Project override",
+        "scopeDisabledGlobally": "Disabled globally"
       },
       "refresh": "Refresh",
       "retry": "Retry",
@@ -3488,7 +3494,13 @@
         "protocol": "model context protocol",
         "tools": "tools",
         "servers": "servers"
-      }
+      },
+      "enabled": {
+        "title": "Enabled",
+        "onDescription": "Given to selected agents and workspaces on {{host}}.",
+        "offDescription": "Off for all agents and workspaces. Saved settings, workspaces, and sign-in are kept."
+      },
+      "toggleServer": "Enable {{name}}"
     },
     "pairedServerAccess": {
       "thisServer": "this server",

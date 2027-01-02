@@ -86,6 +86,9 @@ export function mcpServerStatus(
   hostName: string,
   t: Translate
 ): McpRowStatus | null {
+  if (server.disabled === true) {
+    return null
+  }
   if (mcpServerKeyMissing(server)) {
     return {
       label: t('bots.toolApp.keyMissing', 'Saved key is missing'),
