@@ -46,6 +46,19 @@ import type { NativeChatFirstScreen } from '#shared/bots/create/bot-first-screen
 import { useTranslate } from '../../../../i18n/use-translate'
 import { rowsBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 
+/** While Install or the sign-in strip shows, it already says what is missing and offers the fix.
+ *  So does a new bot's first screen for a Command that can't run. */
+function unavailableToSay<Unavailable extends { reason: string }>(
+  unavailable: Unavailable | null | undefined,
+  saidByStrip: boolean,
+  firstScreen: NativeChatFirstScreen | null
+): Unavailable | null | undefined {
+  const saidByFirstScreen =
+    unavailable?.reason === 'agentCommandNotRunnable' &&
+    firstScreen?.refused?.kind === unavailable.reason
+  return saidByStrip || saidByFirstScreen ? null : unavailable
+}
+
 export function useNativeChatStructuredPaneNotices({
   props,
   ownerWorktreeId,
@@ -166,15 +179,7 @@ export function useNativeChatStructuredPaneNotices({
     onRechecked
   })
   const availability = useNativeChatAvailabilityNotice({
-    // While Install or the sign-in strip shows, it already says what is missing and offers the fix.
-    // So does a new bot's first screen for a Command that can't run.
-    unavailable:
-      installing ||
-      install.signIn ||
-      (unavailable?.reason === 'agentCommandNotRunnable' &&
-        firstScreen?.refused?.kind === unavailable.reason)
-        ? null
-        : unavailable,
+    unavailable: unavailableToSay(unavailable, installing || install.signIn !== null, firstScreen),
     setup,
     agent: props.agent,
     wslDistro: continuation.view.wslDistro,
