@@ -52,6 +52,26 @@ A guide's action gates name conditional references. `--reference <name>` prints 
 
 Add `--json` when a script needs the guide as structured data; agents read the plain Markdown. `skills show` is an alias for `skills get`.
 
+### Calling Orca from a Linux wrapper
+
+Keep your wrapper outside `linux-orca-cli-shim`. Orca can rewrite that directory's `orca` script when it prepares a new terminal or agent. Its `orca-ide` alias runs the same script.
+
+The packaged Linux launcher forwards to the session's `ORCA_CLI_COMMAND` when it names a different executable by absolute path. If that path leads back to your wrapper, calling the launcher can run your checks twice.
+
+This example selects the [`.deb` or `.rpm` installation](/docs/install) even when the session points to another build, such as an AppImage. For ordinary skill calls, use the session command above and leave `ORCA_CLI_HANDOFF` unset.
+
+Check that `readlink -f /usr/bin/orca-ide` resolves to your package's `resources/bin/orca-ide`. The installer leaves unrelated commands in place. If the link is missing or points elsewhere, substitute the package launcher's absolute path in the line below.
+
+After your wrapper's checks pass, forward the original arguments in one step.
+
+```bash
+ORCA_CLI_HANDOFF="${ORCA_CLI_COMMAND:-}" exec /usr/bin/orca-ide "$@"
+```
+
+The absolute path avoids the alias on `PATH`. When `ORCA_CLI_HANDOFF` matches `ORCA_CLI_COMMAND` exactly, the launcher skips forwarding and clears the marker before starting the CLI. Keep the marker out of your shell profile.
+
+Only calls through your wrapper run its checks. Other clients can still launch workers directly.
+
 ## Keep skills up to date
 
 Orca updates its own skills itself, with no `npx`, Git, Node or network. A copy counts as Orca's untouched copy when its folder holds only `SKILL.md` and that file matches a version Orca has shipped. Only those copies are rewritten, in place (the shared `~/.agents/skills/<name>` or a real folder in an agent's skills folder such as `~/.claude/skills/<name>`). Anything else is left alone and reported: **This copy differs from Orca's**, or **A different skill uses this name**. Orca never deletes a folder it did not create.
