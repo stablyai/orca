@@ -16,7 +16,8 @@ export type PluginMcpServer = { pluginKey: string; pluginName: string; server: B
 
 /**
  * What the host's plugins add now. `held`: plugins still installed and enabled whose update waits
- * for review; their entries stay as the user approved them, switches and sign-in included.
+ * for review or whose files can't be read now; their entries stay as the user approved them,
+ * switches and sign-in included.
  */
 export type PluginMcpServers = {
   declared: readonly PluginMcpServer[]
