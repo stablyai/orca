@@ -384,12 +384,12 @@ export function MobileNativeChatView({
   // The queue sits above a shown prompt card in a closed box, rather than tucking into the composer.
   const lowerContent = (
     <>
-      {stateCard}
       <MobileNativeChatPromptStrip prompt={collapsed} />
       <MobileNativeChatPromptStrip prompt={workerApproval.strip} />
       <MobileNativeChatQueueAbovePromptContext value={promptShown || workerApproval.card !== null}>
         {trayContent}
         <MobileNativeChatOfflineQueue {...{ queue: offlineQueue, agent, sessionId, hostOutage }} />
+        {stateCard}
       </MobileNativeChatQueueAbovePromptContext>
       {workerApproval.card}
       <MobileNativeChatPromptCard
