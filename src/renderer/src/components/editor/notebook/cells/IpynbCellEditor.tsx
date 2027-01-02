@@ -68,6 +68,8 @@ type IpynbCellSourceProps = {
   source: string
   editing: IpynbEditingCell | null
   editorRef: RefObject<editor.IStandaloneCodeEditor | null>
+  /** The open editor's caret and scroll before it last took its text from outside. */
+  viewStateRef: RefObject<editor.ICodeEditorViewState | null>
   onActivate: () => void
   onDeactivate: () => void
   onChange: (source: string) => void
@@ -220,6 +222,7 @@ function IpynbSourceEditor({
   source,
   editing,
   editorRef,
+  viewStateRef,
   press,
   onDeactivate,
   onEscape,
@@ -410,6 +413,7 @@ function IpynbSourceEditor({
       readOnly: !cell.editable,
       wordWrap: cell.kind === 'code' ? 'off' : 'on'
     })
+    viewStateRef.current = editorInstance.saveViewState()
     syncingSourceRef.current = true
     try {
       syncContentUpdate(editorInstance, source)
@@ -417,7 +421,7 @@ function IpynbSourceEditor({
       syncingSourceRef.current = false
     }
     fitHeightRef.current?.()
-  }, [source, cell.language, cell.kind, cell.editable, typographyOptions, editorRef])
+  }, [source, cell.language, cell.kind, cell.editable, typographyOptions, editorRef, viewStateRef])
 
   return <div ref={containerRef} />
 }

@@ -25,6 +25,34 @@ export function retainedIpynbEditingCell(
     : null
 }
 
+/** A cell without an id is known by its position, which another program changes by adding a cell above it.
+ *  The open editor goes with its text then, and closes when no single cell has that text. */
+export function followIpynbEditingCell(
+  editing: IpynbEditingCell | null,
+  earlier: ParsedIpynb,
+  latest: ParsedIpynb,
+  viewState: editor.ICodeEditorViewState | undefined
+): IpynbEditingCell | null {
+  const index = earlier.cells.findIndex((cell, at) => getIpynbCellKey(cell, at) === editing?.key)
+  const edited = earlier.cells[index]
+  if (!editing || !edited || edited.id !== null) {
+    return editing
+  }
+  const isEdited = (cell: ParsedIpynb['cells'][number] | undefined): boolean =>
+    cell?.kind === edited.kind && cell.source === edited.source
+  if (isEdited(latest.cells[index])) {
+    return editing
+  }
+  const keys = latest.cells.flatMap((cell, at) =>
+    isEdited(cell) ? [getIpynbCellKey(cell, at)] : []
+  )
+  if (keys.length === 1) {
+    return { key: keys[0], viewState }
+  }
+  // As many cells as before: this one has new text in its old place.
+  return keys.length === 0 && latest.cells.length === earlier.cells.length ? editing : null
+}
+
 export function useIpynbEditingCellRetention({
   editing,
   notebook,

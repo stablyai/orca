@@ -1,7 +1,8 @@
 // @protected-copy: this viewer asks before it runs a notebook's code.
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
+import type { editor } from 'monaco-editor'
 import { AlertCircle } from 'lucide-react'
 import { computeEditorFontSize } from '#shared/editor/editor-font-zoom'
 import { NEW_IPYNB_CONTENT } from '#shared/editor/notebooks/new-ipynb-content'
@@ -17,10 +18,14 @@ import { IpynbCellSource } from '../cells/IpynbCellEditor'
 import { IpynbCellRunOutputs, IpynbCellRunPrompt } from '../outputs/IpynbCellRun'
 import { cellsPastOutputDrawBudget } from '../outputs/ipynb-output-draw-budget'
 import { IpynbHeader } from './IpynbHeader'
-import { parseIpynb } from '@/lib/editor/notebook/ipynb-parse'
+import { parseIpynb, type ParsedIpynb } from '@/lib/editor/notebook/ipynb-parse'
 import { hasIpynbSourceDraft, useIpynbDocumentEditing } from './useIpynbDocumentEditing'
 import { getIpynbCellKey } from './ipynb-source-drafts'
-import { retainedIpynbEditingCell, useIpynbEditingCellRetention } from './useIpynbEditingCell'
+import {
+  followIpynbEditingCell,
+  retainedIpynbEditingCell,
+  useIpynbEditingCellRetention
+} from './useIpynbEditingCell'
 import { useIpynbCellExecution } from '../kernel/useIpynbCellExecution'
 import { resolveNotebookExecutionHost } from '../kernel/ipynb-execution-host'
 import { IpynbRunConfirmation } from './IpynbRunConfirmation'
@@ -82,6 +87,11 @@ export default function IpynbViewer({
     (key: string | null): void => setEditing(key === null ? null : { key }),
     []
   )
+  const cellViewStateRef = useRef<editor.ICodeEditorViewState | null>(null)
+  const followEditedCell = useCallback((earlier: ParsedIpynb, latest: ParsedIpynb): void => {
+    const viewState = cellViewStateRef.current ?? undefined
+    setEditing((current) => followIpynbEditingCell(current, earlier, latest, viewState))
+  }, [])
   const {
     rootRef,
     setRootRef,
@@ -100,7 +110,8 @@ export default function IpynbViewer({
     notebook: parsed.notebook,
     onContentChange,
     onDirtyStateHint,
-    onEditCell: editCell
+    onEditCell: editCell,
+    onReplacedOutside: followEditedCell
   })
   const { cellEditorRef, rememberCellOnFocusLeave } = useIpynbEditingCellRetention({
     editing,
@@ -259,6 +270,7 @@ export default function IpynbViewer({
                       source={source}
                       editing={editing?.key === cellKey ? editing : null}
                       editorRef={cellEditorRef}
+                      viewStateRef={cellViewStateRef}
                       onActivate={() => setEditing({ key: cellKey })}
                       onDeactivate={() =>
                         setEditing((current) => (current?.key === cellKey ? null : current))
