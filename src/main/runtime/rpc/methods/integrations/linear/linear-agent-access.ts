@@ -279,8 +279,13 @@ export const LINEAR_AGENT_ACCESS_METHODS = [
       const request = { ...params, writeId: parseLinearWriteId(params.writeId) }
       return underLinearOwnName(
         context,
-        () => params,
-        (own) => createUnderOwnName(own, request),
+        // A parent's link names its workspace, as an issue's does for a comment.
+        () =>
+          namedIn(
+            { ...params, input: params.parentInput, current: params.parentCurrent },
+            context.runtime
+          ),
+        (own) => createUnderOwnName(own, request, context.runtime),
         () => context.runtime.linearIssueCreate(request, context.signal)
       )
     }

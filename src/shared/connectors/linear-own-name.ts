@@ -2,23 +2,26 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
+type NewIssue = {
+  title: string
+  body?: string
+  state?: string
+  assignee?: string
+  labels?: string[]
+  priority?: number
+  writeId: string
+}
+
 export type LinearOwnNameWork =
   | { op: 'issue'; issue: string; comments?: true }
   | { op: 'search'; query?: string; team?: string; limit: number; after?: string }
   | { op: 'teams' }
   // `writeId`: the id Linear keeps it under, so the same one sent again makes no second.
   | { op: 'comment'; issue: string; body: string; writeId: string; replyTo?: string }
-  | {
-      op: 'create'
-      team: string
-      title: string
-      body?: string
-      state?: string
-      assignee?: string
-      labels?: string[]
-      priority?: number
-      writeId: string
-    }
+  | ({ op: 'create'; team: string } & NewIssue)
+  // An operation of its own: an older cloud refuses it, where it would drop an unknown `parent` of a
+  // create and make a top-level issue. Without a team, the parent's.
+  | ({ op: 'create_sub_issue'; parent: string; team?: string } & NewIssue)
   | {
       op: 'set'
       issue: string
@@ -66,6 +69,9 @@ export const LinearOwnNameIssue = lazyZodSchema(() =>
       .optional(),
     olderComments: z.boolean().optional()
   })
+)
+export const LinearOwnNameSubIssue = lazyZodSchema(() =>
+  z.object({ issue: Issue, parent: z.object({ id: z.string(), identifier: z.string() }) })
 )
 export const LinearOwnNameIssues = lazyZodSchema(() =>
   // `next`: the `after` of the page that follows.
