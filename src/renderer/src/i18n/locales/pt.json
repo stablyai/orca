@@ -30181,7 +30181,6 @@
         "uncommittedPlusShort": "{{count}}+ sem commit"
       },
       "unsavedSuffix": "(não salvo)",
-      "onHost": "Em {{host}}",
       "forceDeletingEllipsis": "Forçando exclusão…",
       "deletingEllipsis": "Excluindo…",
       "forceDelete": "Forçar exclusão",

@@ -29612,7 +29612,6 @@
         "uncommittedPlusShort": "{{count}}+ nicht committet"
       },
       "unsavedSuffix": "(nicht gespeichert)",
-      "onHost": "Auf {{host}}",
       "forceDeletingEllipsis": "Löschen wird erzwungen…",
       "deletingEllipsis": "Wird gelöscht…",
       "forceDelete": "Löschen erzwingen",

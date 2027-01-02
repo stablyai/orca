@@ -29544,7 +29544,6 @@
         "uncommittedPlusShort": "未コミット {{count}}+"
       },
       "unsavedSuffix": "（未保存）",
-      "onHost": "{{host}} 上",
       "forceDeletingEllipsis": "強制削除中…",
       "deletingEllipsis": "削除中…",
       "forceDelete": "強制削除",

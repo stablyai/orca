@@ -29563,7 +29563,6 @@
         "uncommittedPlusShort": "{{count}}+ 项未提交"
       },
       "unsavedSuffix": "（未保存）",
-      "onHost": "位于 {{host}}",
       "forceDeletingEllipsis": "正在强制删除…",
       "deletingEllipsis": "正在删除…",
       "forceDelete": "强制删除",

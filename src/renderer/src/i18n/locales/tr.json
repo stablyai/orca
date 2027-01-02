@@ -29612,7 +29612,6 @@
         "uncommittedPlusShort": "{{count}}+ commit edilmemiş"
       },
       "unsavedSuffix": "(kaydedilmedi)",
-      "onHost": "{{host}} üzerinde",
       "forceDeletingEllipsis": "Zorla siliniyor…",
       "deletingEllipsis": "Siliniyor…",
       "forceDelete": "Zorla sil",
