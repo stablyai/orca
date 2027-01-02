@@ -34,7 +34,8 @@ export function resolveChatTabActivation(
 /** Reject retired tabs and predecessor focus claims; reconstruct the committed surface passively. */
 export function reconcileChatTabIdentities(
   snapshot: RuntimeMobileSessionTabsSnapshot,
-  existing: RuntimeMobileSessionTabsSnapshot | undefined
+  existing: RuntimeMobileSessionTabsSnapshot | undefined,
+  openedSessionId?: string
 ): RuntimeMobileSessionTabsSnapshot {
   const host = getStructuredAgentSessionHost()
   if (!host) {
@@ -71,11 +72,13 @@ export function reconcileChatTabIdentities(
       return true
     }
     const { store } = host.deps
-    // A normal tab can arrive before the index is ready. Only a proven retirement beats its layout.
+    // Only a proven retirement beats a layout; a chat whose open could not be saved still shows.
     if (
       !current &&
       !isReopenedChatTabId(tab.id) &&
-      (store.readOnly ||
+      (tab.sessionId === openedSessionId ||
+        prior.get(tab.sessionId)?.id === tab.id ||
+        store.readOnly ||
         !store.isSessionTabRetired(tab.sessionId) ||
         store.isSessionUnreadable(tab.sessionId))
     ) {

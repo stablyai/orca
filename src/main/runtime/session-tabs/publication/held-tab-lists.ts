@@ -40,11 +40,15 @@ export class HeldTabLists {
   store(
     worktreeId: string,
     incoming: RuntimeMobileSessionTabsSnapshot,
-    projectedOrder?: MainSessionTabRows
+    projectedOrder?: MainSessionTabRows,
+    openedSessionId?: string
   ): RuntimeMobileSessionTabsSnapshot {
     this.watchers.titleAuthority()?.record(worktreeId)
     const existing = this.byWorkspace.get(worktreeId)
-    const placed = this.placeHome(worktreeId, reconcileChatTabIdentities(incoming, existing))
+    const placed = this.placeHome(
+      worktreeId,
+      reconcileChatTabIdentities(incoming, existing, openedSessionId)
+    )
     const ordered = this.deps.mainSurfaces.started?.withMainOrder(placed, projectedOrder) ?? placed
     // Main-order-only rebuilds are no-ops unless occupant/publication/retirement evidence changed.
     if (
