@@ -309,6 +309,7 @@ export function useMobileBotItemAskSlot({
         onCollapse={fold}
         autoFocus={askShown}
         answerLines={ANSWER_LINES}
+        returnsToMissed
         progressLabel={(count, total) =>
           t('bots.items.ask.answeredCount', '{{count}} of {{total}} answered', { count, total })
         }
