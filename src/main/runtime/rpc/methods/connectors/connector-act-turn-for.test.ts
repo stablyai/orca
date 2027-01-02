@@ -171,6 +171,8 @@ function runningTurn(
 }
 
 function context(callerSessionId?: string) {
+  const accessOf = ({ accountId }: { accountId: string }) =>
+    accountId === ROWAN.userId ? 'full' : 'member'
   const actsForDb = {
     botConversationActsFor: {
       listBotConversationActsFor: (roots: readonly string[]) =>
@@ -191,6 +193,7 @@ function context(callerSessionId?: string) {
     runtime: {
       parts: {
         bots: {
+          botSessions: { writerLines: { membersAtStart: () => new Set() } },
           lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
           getConnectorCloud: () => ({
             cloudFeatures: () => new Set(['actions']),
@@ -201,12 +204,7 @@ function context(callerSessionId?: string) {
           }),
           records: {
             enabled: () => true,
-            shareRoles: {
-              hasMembers: () => false,
-              mayHaveMembers: () => false,
-              accessOf: ({ accountId }: { accountId: string }) =>
-                accountId === ROWAN.userId ? 'full' : 'member'
-            }
+            shareRoles: { hasMembers: () => false, mayHaveMembers: () => false, accessOf }
           }
         },
         orchestration: {
