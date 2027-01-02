@@ -714,3 +714,7 @@ judge are exactly those of "Release check: v1.4.329 to the first hourly with #94
 ## Release check, third build: v1.4.329 to hourly 3522ad50ca37 (2027-01-01)
 
 v1.4.330-hourly.202701012101, commit 3522ad50ca37, which contains 299874a27f15. Cells, counts, setup, rule and judge are exactly those of run 53181526600; only the build differs. Only this run's sessions count (89xxx Linux, 90xxx Windows).
+
+## Release check, the release itself: v1.4.329 to v1.4.330 (2027-01-02)
+
+v1.4.330 as published in stablyai/orca, tag commit 7ab6a84d2861, which contains 3522ad50ca37 and 433 later commits. The job reads the commit from the tag. "hourly" in a session name means this release. Cells, counts, setup, rule and judge are exactly those of run 53181526600; only the build differs. Only this run's sessions count (91xxx Linux, 92xxx Windows).

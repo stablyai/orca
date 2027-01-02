@@ -41,11 +41,11 @@ jobs:
           set -euo pipefail
           if [ "$RUNNER_OS" = Windows ]; then L=/c/lb; echo 'LAB=C:\lb' >> "$GITHUB_ENV"; echo 'OUT=C:\lb\out' >> "$GITHUB_ENV"; else L=/tmp/lb; echo "LAB=$L" >> "$GITHUB_ENV"; echo "OUT=$L/out" >> "$GITHUB_ENV"; fi
           mkdir -p $L/out $L/p $L/tool
-          GOT=$(gh release view "v$V" -R stablyai/orca-hourly --json body -q .body | grep -oE 'stablyai/orca/commit/[0-9a-f]{40}' | head -1 | sed 's|.*/||')
+          GOT=$(gh api "repos/stablyai/orca/commits/v$V" --jq .sha)
           [ "$GOT" = "$COMMIT" ] || { echo "v$V is built from $GOT, not $COMMIT"; exit 1; }
           echo "$V is $GOT" | tee $L/out/commits.txt
           for v in 1.4.329 "$V"; do
-            D=$L/dl/$v; R=stablyai/orca; [ $v = 1.4.329 ] || R=stablyai/orca-hourly; mkdir -p $D
+            D=$L/dl/$v; R=stablyai/orca; mkdir -p $D
             if [ "$RUNNER_OS" = Windows ]; then
               gh release download v$v -R $R -p orca-windows-setup.exe -D $L/rel
               "$L/rel/orca-windows-setup.exe" //S
