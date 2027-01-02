@@ -37,10 +37,9 @@ const ORDER = ['needs-you', 'working', 'failed', 'done', 'idle'] as const
 type Box = { x: number; y: number; width: number; height: number }
 
 /** Those that wait on the user first, then working, failed and the rest, each in the list's own order. */
-function shownThreads(threads: readonly AgentListRow[], openPaneKey: string | undefined) {
+function shownThreads(threads: readonly AgentListRow[], isOpen: (row: AgentListRow) => boolean) {
   const rank = (row: AgentListRow) => ORDER.indexOf(agentStatusGroup(row.dotState))
   const ordered = [...threads].sort((a, b) => rank(a) - rank(b))
-  const isOpen = (row: AgentListRow) => row.entry.agent.paneKey === openPaneKey
   return ordered.filter((row, at) => at < SHOWN || isOpen(row))
 }
 
@@ -51,7 +50,7 @@ export function SessionThreadsPanel({
   buttonRef,
   threads,
   emptyLine,
-  openPaneKey,
+  isOpen,
   onOpen,
   onAll,
   onNew,
@@ -63,7 +62,8 @@ export function SessionThreadsPanel({
   threads: readonly AgentListRow[]
   /** Why there are none to show; null while they are being read. */
   emptyLine: string | null
-  openPaneKey: string | undefined
+  /** The thread on screen. */
+  isOpen: (row: AgentListRow) => boolean
   onOpen: (row: AgentListRow) => void
   onAll: () => void
   onNew: () => void
@@ -113,16 +113,11 @@ export function SessionThreadsPanel({
     }
   }
   const [pageWidth, setPageWidth] = useState(0)
-  const rows = shownThreads(threads, openPaneKey)
+  const rows = shownThreads(threads, isOpen)
   const waiting = rows.filter(rowNeedsYou)
   const others = rows.filter((row) => !rowNeedsYou(row))
   const draw = (row: AgentListRow) => (
-    <SessionThreadRow
-      key={row.key}
-      row={row}
-      open={row.entry.agent.paneKey === openPaneKey}
-      onPress={() => onOpen(row)}
-    />
+    <SessionThreadRow key={row.key} row={row} open={isOpen(row)} onPress={() => onOpen(row)} />
   )
   const close = t('components.pullDownMenu.close', 'Close menu')
   return (

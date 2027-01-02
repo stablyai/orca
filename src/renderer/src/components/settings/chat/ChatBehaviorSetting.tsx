@@ -105,7 +105,7 @@ export function ChatBehaviorSetting({
   const linksBareGitHubReferences = nativeChatLinksBareGitHubReferences(settings)
   const composerMarkdownEnabled = settings.nativeChatComposerMarkdown !== false
   const composerDetailsShown = settings.nativeChatComposerDetails === true
-  const continueInTerminalButtonShown = settings.nativeChatContinueInTerminalButton !== false
+  const continueInTerminalButtonShown = settings.nativeChatContinueInTerminalButton === true
   return (
     <SettingsGroup id="chat-behavior" title={getChatBehaviorTitle(t)}>
       <ChatPermissionSetting

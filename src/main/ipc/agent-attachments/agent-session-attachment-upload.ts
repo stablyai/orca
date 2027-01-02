@@ -1,27 +1,18 @@
 // Main pumps client-local attachment bytes into the paired server store; the renderer receives only server paths.
 
-import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { randomUUID } from 'node:crypto'
 import type { CopyTranslate } from '#shared/i18n/english-translate'
 import { wslFileDistro, wslReader } from '../../wsl/filesystem/wsl-unc-read-limit'
 import {
-  AGENT_SESSION_ATTACHMENT_CHUNK_BYTES,
   AGENT_SESSION_ATTACHMENT_MAX_BYTES,
-  agentSessionAttachmentUploadDestination,
   agentSessionPastedImageName,
-  base64DecodedByteLength,
   type AgentSessionAttachmentClipboardTarget,
   type AgentSessionAttachmentPathUploadResult,
-  type AgentSessionAttachmentUploadCommitResult,
   type AgentSessionAttachmentUploadTarget
 } from '#shared/agent-session/agent-session-attachments'
 import {
   AGENT_SESSION_ATTACHMENT_UPLOAD_FILE_CONCURRENCY,
-  AGENT_SESSION_ATTACHMENT_UPLOAD_PIPELINE_WINDOW,
-  attachmentUploadTimeoutMs,
-  createAttachmentBatchSlotGate,
-  createAttachmentChunkPipeline,
-  type AttachmentBatchSlotGate
+  createAttachmentBatchSlotGate
 } from '#shared/agent-session/agent-session-attachment-upload-pipeline'
 import { createHostUploadLimit } from '#shared/file-access/wsl-read-limit'
 import { mapWithConcurrencyUntilFailure } from '#shared/concurrency/map-with-concurrency'
@@ -31,21 +22,20 @@ import {
   ATTACHMENT_STREAM_FRAME_BYTES,
   ATTACHMENT_STREAM_WINDOW_FRAMES
 } from '#shared/agent-session/agent-session-attachment-upload-stream'
+import {
+  uploadAttachment,
+  uploadBufferWith,
+  type AttachmentBodyStream
+} from '../../native-chat/agent-session-attachments/agent-session-attachment-upload-client'
 import { errorMessage } from '#shared/errors/error-message'
 import { uploadOverLimitMessage } from './agent-session-attachment-upload-copy'
+import { streamAgentSessionAttachmentUpload } from './agent-session-attachment-upload-stream-client'
 import {
-  streamAgentSessionAttachmentUpload,
-  type AttachmentUploadBody
-} from './agent-session-attachment-upload-stream-client'
-import {
-  ATTACHMENT_CALL_TIMEOUT_MS,
   environmentCall,
   resolveAttachmentEnvironmentId,
-  streamedUploadContext,
-  type AgentSessionAttachmentCall
+  streamedUploadContext
 } from './agent-session-attachment-environment-call'
 
-export type { AgentSessionAttachmentCall } from './agent-session-attachment-environment-call'
 export { resolveAttachmentEnvironmentId } from './agent-session-attachment-environment-call'
 
 const STREAM_FRAMES = {
@@ -61,115 +51,13 @@ type UploadContext = AgentSessionAttachmentUploadTarget & {
   onProgress?: (progress: { sourcePath: string; sentBytes: number; totalBytes: number }) => void
 }
 
-type AttachmentUploadOptions = {
-  signal?: AbortSignal
-  pipelinedChunks?: boolean
-  streamedUpload?: UploadContext
-  slotGate?: AttachmentBatchSlotGate
-  onProgress?: (sentBytes: number, totalBytes: number) => void
-}
-
-/** Abort failed transfers so the server frees their slots and part files. */
-async function uploadAttachment(
-  call: AgentSessionAttachmentCall,
-  sessionId: string,
-  file: { name: string; byteLength: number },
-  writeBody: AttachmentUploadBody,
-  options?: AttachmentUploadOptions
-): Promise<AgentSessionAttachmentUploadCommitResult> {
-  const concurrentBatch = Boolean(options?.slotGate)
-  const windowSize = options?.pipelinedChunks ? AGENT_SESSION_ATTACHMENT_UPLOAD_PIPELINE_WINDOW : 1
-  const appendTimeoutMs = attachmentUploadTimeoutMs(ATTACHMENT_CALL_TIMEOUT_MS, {
-    windowSize,
-    concurrentBatch
-  })
-  const controlTimeoutMs = concurrentBatch ? appendTimeoutMs : ATTACHMENT_CALL_TIMEOUT_MS
-  const startUpload = async () =>
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: `call` asks the store's host for this method.
-    (await call(
-      'agentSessionAttachment.uploadStart',
-      { ...agentSessionAttachmentUploadDestination(sessionId), ...file },
-      { timeoutMs: controlTimeoutMs }
-    )) as RpcResultByMethod['agentSessionAttachment.uploadStart']
-  const { uploadId } = await (options?.slotGate
-    ? options.slotGate.acquire(startUpload, options.signal)
-    : startUpload())
-  let ackedBytes = 0
-  options?.onProgress?.(0, file.byteLength)
-  const pipeline = options?.streamedUpload
-    ? undefined
-    : createAttachmentChunkPipeline(
-        async (contentBase64, offset, onDispatched, chunkSignal) => {
-          await call(
-            'agentSessionAttachment.uploadAppend',
-            { uploadId, offset, contentBase64 },
-            { timeoutMs: appendTimeoutMs, signal: chunkSignal, onDispatched }
-          )
-          ackedBytes = Math.min(
-            file.byteLength,
-            ackedBytes + base64DecodedByteLength(contentBase64)
-          )
-          options?.onProgress?.(ackedBytes, file.byteLength)
-        },
-        windowSize,
-        options?.signal
-      )
-  try {
-    if (options?.streamedUpload) {
-      await streamAgentSessionAttachmentUpload(
-        options.streamedUpload,
-        uploadId,
-        file.byteLength,
-        writeBody,
-        options.onProgress ? (written) => options.onProgress?.(written, file.byteLength) : undefined
-      )
-    } else if (pipeline) {
-      await writeBody(
-        (bytes, offset) => pipeline.push(bytes.toString('base64'), offset),
-        pipeline.signal
-      )
-      await pipeline.flush()
-    }
-    options?.signal?.throwIfAborted()
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: `call` asks the store's host for this method.
-    return (await call(
-      'agentSessionAttachment.uploadCommit',
-      { uploadId },
-      { timeoutMs: controlTimeoutMs }
-    )) as RpcResultByMethod['agentSessionAttachment.uploadCommit']
-  } catch (error) {
-    pipeline?.cancel(error)
-    await call('agentSessionAttachment.uploadAbort', { uploadId }, { abort: true }).catch(() => {})
-    throw error
-  } finally {
-    options?.slotGate?.release()
-  }
-}
-
-/** A buffer into a chat's store on the host `call` reaches, in the chunks a paste uses. */
-export function uploadBufferWith(
-  call: AgentSessionAttachmentCall,
-  sessionId: string,
-  name: string,
-  buffer: Buffer,
-  options?: Omit<AttachmentUploadOptions, 'slotGate'>
-): Promise<AgentSessionAttachmentUploadCommitResult> {
-  return uploadAttachment(
-    call,
-    sessionId,
-    { name, byteLength: buffer.byteLength },
-    async (appendSlice, signal, streamed) => {
-      const sliceBytes = streamed
-        ? ATTACHMENT_STREAM_FRAME_BYTES
-        : AGENT_SESSION_ATTACHMENT_CHUNK_BYTES
-      let offset = 0
-      do {
-        signal?.throwIfAborted()
-        await appendSlice(buffer.subarray(offset, offset + sliceBytes), offset)
-        offset += sliceBytes
-      } while (offset < buffer.byteLength)
-    },
-    options
+/** The host's own binary stream, where it has one. */
+function bodyStream(context: UploadContext): AttachmentBodyStream | undefined {
+  const streamed = streamedUploadContext(context)
+  return (
+    streamed &&
+    ((uploadId, size, writeBody, onProgress) =>
+      streamAgentSessionAttachmentUpload(streamed, uploadId, size, writeBody, onProgress))
   )
 }
 
@@ -181,7 +69,7 @@ const uploadBufferToAgentSessionAttachments = (
   uploadBufferWith(environmentCall(context), context.sessionId, name, buffer, {
     signal: context.signal,
     pipelinedChunks: context.pipelinedChunks === true,
-    streamedUpload: streamedUploadContext(context)
+    streamBody: bodyStream(context)
   })
 
 export async function uploadPasteToAgentSessionAttachments(
@@ -310,7 +198,7 @@ export async function uploadExternalPathsToAgentSessionAttachments(
           {
             signal: context.signal,
             pipelinedChunks: context.pipelinedChunks === true,
-            streamedUpload: streamedUploadContext(context),
+            streamBody: bodyStream(context),
             slotGate,
             onProgress: context.onProgress
               ? (s, t) => context.onProgress?.({ sourcePath, sentBytes: s, totalBytes: t })

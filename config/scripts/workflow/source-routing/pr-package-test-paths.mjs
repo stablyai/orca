@@ -201,6 +201,7 @@ export const WINDOWS_PACKAGE_PREFIXES = [
 
 // The package tests (windows) job's "Test Windows-specific boundaries" step runs exactly these files.
 export const WINDOWS_BOUNDARY_TESTS = [
+  'src/main/bots/github/bot-github-stand-in.test.ts',
   'src/main/windows/windows-job-suspended-child-pipe-access.win32.test.ts',
   'src/main/git/command-runner/git-inherited-output.win32.test.ts',
   'src/main/git/command-runner/git-worker-loss-fences.win32.test.ts',
@@ -246,8 +247,13 @@ export const WINDOWS_BOUNDARY_TESTS = [
   'src/main/agent-hooks/installation/testing/installer-contract.test.ts',
   'src/main/antigravity/sessions/antigravity-session-store.test.ts',
   'src/main/cli/launchers/workspace-choice-argv-boundary.test.ts',
+  'src/main/codex/history/shared-store/codex-thread-writer-locks.test.ts',
   'src/main/daemon/executable-host/windows/testing/daemon-host-relocation.test.ts',
+  'src/main/filesystem/open-file-check.test.ts',
   'src/main/grok/windows-grok-hook-script.test.ts',
+  'src/main/managed-server/install/install-lock/remote-install-lock-holder-commands.test.ts',
+  'src/main/providers/shell-launch/windows/shell-fallback-chain.test.ts',
+  'src/main/pty/shell-startup/omp-shell-wrapper.test.ts',
   'src/shared/shell/launch/powershell-native-argument.windows.test.ts'
 ]
 
@@ -294,19 +300,23 @@ const WINDOWS_BOUNDARY_PREFIXES = [
   'src/main/jcode/hook-service.ts',
   'src/main/native-chat/checkpoints/git/git-checkpoint-blocking-ancestor',
   'src/main/native-chat/checkpoints/git/git-checkpoint-restore-preflight',
+  'src/main/codex/history/shared-store/codex-thread-',
   'src/main/codex/hooks/',
   'src/main/daemon/executable-host/windows/',
   'src/main/daemon/provider-relay/provider-relay-host.ts',
   'src/main/daemon/provider-relay/provider-relay-stdout-pipe.ts',
   'src/main/daemon/provider-relay/provider-relay-windows-jobs.ts',
   'src/main/external-editors/external-editor-launch',
+  'src/main/filesystem/open-file-check',
   'src/main/grok/windows-grok-hook-script',
-  'src/main/managed-server/install/remote-install-lock-',
+  'src/main/managed-server/install/install-lock/remote-install-lock-',
   'src/main/managed-server/install/remote-windows-script-file',
   'src/main/orca-profiles/',
   'src/main/persistence/profile-state/',
   'src/main/plugins/workers/',
   'src/main/power/windows-power-request',
+  'src/main/providers/shell-launch/windows/shell-fallback-chain',
+  'src/main/providers/shell-launch/windows/windows-interactive-login-spawn',
   'src/main/pty/shell-startup/omp-shell-wrapper',
   'src/main/pty/shell-startup/powershell-osc133-bootstrap',
   'src/main/runtime/files/watch/windows-file-watch',

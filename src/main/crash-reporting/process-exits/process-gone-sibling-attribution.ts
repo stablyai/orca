@@ -55,7 +55,7 @@ export function trackRendererSiblingAttribution(
 }
 
 // Amend late sibling evidence without delaying the initial crash-report write.
-export function siblingAttributionAttacher(
+function siblingAttributionAttacher(
   attachDetails: (reportId: string, details: AttributionDetails) => Promise<unknown>,
   recorded: Promise<{ id: string }>,
   breadcrumbData: CrashReportBreadcrumbData,

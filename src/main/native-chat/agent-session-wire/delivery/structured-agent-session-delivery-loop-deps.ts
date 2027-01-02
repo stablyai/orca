@@ -90,6 +90,7 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
   readWork: (sessionId: string) => JournalWorkReader
   /** Publish row-free changes in current work. */
   workChanged: (sessionId: string) => void
+  handoverBegan: (sessionId: string, send: AgentJournalSubmission) => void
   holdClosedInput: (
     sessionId: string,
     clientMessageId: string,

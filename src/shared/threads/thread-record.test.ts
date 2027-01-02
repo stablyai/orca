@@ -50,6 +50,39 @@ describe('thread records', () => {
     expect(Object.keys(putThreadRecord(saved, at(301), never).records)).toHaveLength(300)
   })
 
+  it('drops no thread to make room for a delete, and keeps the delete for desktops to hear of', () => {
+    const closed = (time: number): ThreadRecord => ({
+      ...early,
+      choice: undefined,
+      pane: `tab-${time}:leaf`,
+      last: { title: 'A', at: time }
+    })
+    const deleted = (time: number): ThreadRecord => ({
+      ...early,
+      pane: `gone-${time}:leaf`,
+      choice: { state: 'deleted', at: time }
+    })
+    let saved: ThreadRecords = {}
+    for (let time = 1; time <= 300; time += 1) {
+      saved = putThreadRecord(saved, closed(time), never).records
+    }
+    const full = putThreadRecord(saved, deleted(1000), never)
+    expect(full.floor).toBeUndefined()
+    expect(findThreadRecord(full.records, closed(1))).toBeDefined()
+
+    const next = putThreadRecord(full.records, closed(1001), never)
+    expect(next.floor).toBe(1)
+    expect(findThreadRecord(next.records, deleted(1000))?.choice?.state).toBe('deleted')
+
+    saved = next.records
+    for (let time = 1002; time <= 1300; time += 1) {
+      saved = putThreadRecord(saved, deleted(time), never).records
+    }
+    const past = putThreadRecord(saved, deleted(1301), never)
+    expect(past.floor).toBe(1000)
+    expect(Object.keys(past.records)).toHaveLength(600)
+  })
+
   it('ends Done on a newer turn alone, by the turn clock when it knows one', () => {
     expect(choiceHolds({ state: 'done', at: 100, turn: 50 }, 50)).toBe(true)
     expect(choiceHolds({ state: 'done', at: 100, turn: 50 }, 51)).toBe(false)

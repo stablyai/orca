@@ -22,7 +22,7 @@ import {
   exactRepositoryCandidates,
   resolvePullRequestLookupCandidates
 } from './../pull-request-lookup-candidates'
-export function pickPushRemoteUrl(args: {
+function pickPushRemoteUrl(args: {
   originUrl: string | null
   cloneUrl: string
   sshUrl: string
@@ -57,7 +57,7 @@ export function sanitizeRemoteName(owner: string, repo: string): string {
 }
 
 /** Keep maintainer permissions outside the persisted GitPushTarget shape. */
-export type PullRequestPushTarget = {
+type PullRequestPushTarget = {
   pushTarget: GitPushTarget
   /** false when the PR has "Allow edits from maintainers" off; a push may be rejected. */
   maintainerCanModify?: boolean

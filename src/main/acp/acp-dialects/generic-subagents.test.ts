@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { GENERIC_ACP_DIALECT } from './acp-dialect'
 import { ORCA_CHILD_SESSION_CAPABILITY, ORCA_CHILD_UPDATE_METHOD } from './generic-subagents'
+import { AcpStructuredOptions } from '../options/acp-structured-options'
 import { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
+import { sessionSlashCommandSuggestions } from '#shared/native-chat/input/commands/native-chat-slash-commands'
+import { nativeChatSessionSkills } from '#shared/native-chat/input/commands/native-chat-skill-visibility'
+import { deriveComposerAutocomplete } from '#shared/native-chat/input/composer/native-chat-composer-autocomplete'
 
 describe('GENERIC_ACP_DIALECT subagents view support', () => {
   it('advertises the Orca child-session capability and streams nested orca/session/child_update frames', () => {
@@ -445,5 +449,82 @@ describe('GENERIC_ACP_DIALECT subagents view support', () => {
     ])
     expect(translator.children.live()).toEqual(['tool-sub-1'])
     expect(translator.subagents.openNonStoppableIds).toEqual([])
+  })
+})
+
+describe('GENERIC_ACP_DIALECT skill commands', () => {
+  it('classifies skill-prefixed, type=skill, and SKILL.md metadata commands as skills while keeping ordinary commands dispatchable', () => {
+    const options = new AcpStructuredOptions(GENERIC_ACP_DIALECT)
+    options.adoptCommands([
+      {
+        name: 'skill:project-memory',
+        description: 'Remember project conventions',
+        input: { hint: '[arguments]' },
+        _meta: { scope: 'user', path: 'C:\\Users\\dev\\.agents\\skills\\project-memory\\SKILL.md' }
+      },
+      {
+        name: 'review',
+        description: 'Review staged diff',
+        _meta: { type: 'skill' }
+      },
+      {
+        name: 'audit',
+        description: 'Run project audit',
+        _meta: { scope: 'project', path: '/repo/.agents/skills/audit/SKILL.md' }
+      },
+      {
+        name: 'deploy',
+        description: 'Run deploy command',
+        _meta: { scope: 'project', path: '/repo/.agents/commands/deploy.md' }
+      },
+      {
+        name: 'skill:',
+        description: 'Empty skill name'
+      },
+      {
+        name: 'compact',
+        description: 'Compact context'
+      }
+    ])
+
+    const reported = options.readCommands() ?? []
+    expect(reported.map(({ name, kind, argumentHint }) => ({ name, kind, argumentHint }))).toEqual([
+      { name: 'skill:project-memory', kind: 'skill', argumentHint: '[arguments]' },
+      { name: 'review', kind: 'skill', argumentHint: undefined },
+      { name: 'audit', kind: 'skill', argumentHint: undefined },
+      { name: 'deploy', kind: 'command', argumentHint: undefined },
+      { name: 'skill:', kind: 'command', argumentHint: undefined },
+      { name: 'compact', kind: 'command', argumentHint: undefined }
+    ])
+
+    const commands = sessionSlashCommandSuggestions('wait-acp', reported)
+    const skills = nativeChatSessionSkills('wait-acp', reported)
+    const menu = deriveComposerAutocomplete(
+      '/skill',
+      6,
+      commands,
+      [],
+      null,
+      undefined,
+      null,
+      skills
+    )
+    expect(menu.mode).toBe('slash')
+    if (menu.mode === 'slash') {
+      expect(menu.skillsEnabled).toBe(true)
+      expect(menu.items).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            kind: 'skill',
+            name: 'skill:project-memory',
+            token: '/skill:project-memory',
+            argumentHint: '[arguments]'
+          })
+        ])
+      )
+      expect(
+        menu.items.some((item) => item.kind === 'command' && item.name === 'skill:project-memory')
+      ).toBe(false)
+    }
   })
 })

@@ -366,6 +366,9 @@ function NativePromptEditor({
         <EditorContent
           editor={editor}
           {...events}
+          // The textbox inside carries these; on this wrapper they would be announced twice.
+          aria-label={undefined}
+          aria-description={undefined}
           onCompositionStartCapture={claimSelection}
           data-disabled={disabled || undefined}
           className="relative has-[[data-drop-cursor]]:caret-transparent data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50"

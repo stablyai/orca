@@ -13,7 +13,7 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { SkillBundleInstallResult } from '#shared/skills/installation/skill-bundle-install-contract'
 import type { SkillInstallResult } from '#shared/skills/installation/skill-install-contract'
 import type { SkillCloudPackageDetails } from '#shared/skills/sharing/skill-cloud-contract'
-import type { SkillManagedInstallGroup } from './skill-managed-install-groups'
+import { groupVersion, type SkillManagedInstallGroup } from './skill-managed-install-groups'
 import {
   managedInstalledOnLabel,
   managedInstallScopeLabel,
@@ -82,6 +82,7 @@ export function SkillManagedInstallRow({
   const stateNote = managedInstallStateNote(group, t)
   const installedOn = managedInstalledOnLabel(group, t, intlLocale)
   const activeShare = details?.management?.shares[0]
+  const selectedVersion = groupVersion(group.packageId, versionId, details?.versions)
   const switching = Boolean(versionId) && versionId !== group.versionId
   const retrying = result?.status === 'partial' || bundleResult?.status === 'partial'
 
@@ -114,7 +115,7 @@ export function SkillManagedInstallRow({
         </CollapsibleTrigger>
         <CollapsibleContent className="collapsible-height-content space-y-3 px-3 pb-3">
           {group.installs.length > 1 ? <SkillLines group={group} /> : null}
-          {details ? (
+          {details && details.versions.length > 0 ? (
             <label className="block space-y-1">
               <span className="text-xs text-muted-foreground">
                 {t('auto.components.skills.managedInstall.versionLabel', 'Version')}
@@ -142,7 +143,7 @@ export function SkillManagedInstallRow({
             </p>
           ) : null}
           <div className="flex flex-wrap gap-2">
-            {details ? (
+            {selectedVersion ? (
               <Button size="sm" disabled={busy} onClick={() => onInstall()}>
                 {busy ? (
                   <Loader2 className="size-3.5 animate-spin" />
@@ -189,7 +190,7 @@ export function SkillManagedInstallRow({
                 {t('auto.components.skills.managedInstall.discardEditsRemove', 'Discard & remove')}
               </Button>
             ) : null}
-            {editedWarning ? (
+            {editedWarning && selectedVersion ? (
               <Button variant="ghost" size="sm" disabled={busy} onClick={() => onInstall(true)}>
                 {t('auto.components.skills.managedInstall.discardEdits', 'Discard & reinstall')}
               </Button>

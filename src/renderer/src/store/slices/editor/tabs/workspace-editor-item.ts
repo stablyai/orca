@@ -3,7 +3,7 @@ import { windowHostId } from '@/lib/workspace/ownership/window-ownership-host'
 import { noteUserFilePick } from '@/lib/workspace/activation/workspace-switch-user-act'
 import { editorContentIsReferenced } from './workspace-editor-files'
 import type { AppState } from '../../../types'
-import type { EditorSlice } from '../types/editor-slice'
+import type { EditorFileRecordKey, EditorSlice } from '../types/editor-slice'
 import type { EditorTabSelection, OpenFile } from '../types/open-file'
 import { resolveEditorOpenTargetGroupId } from './editor-open-target-group'
 import { areEditorPreviewTabsEnabled } from './editor-preview-tab-setting'
@@ -158,29 +158,10 @@ export function findReplaceablePreviewFile(
 }
 
 export function removeEditorStateForReplacedPreview(
-  state: Pick<
-    EditorSlice,
-    | 'editorDrafts'
-    | 'editorCursorLine'
-    | 'markdownViewMode'
-    | 'markdownRichModeSizeOverride'
-    | 'editorViewMode'
-    | 'markdownFrontmatterVisible'
-    | 'markdownTableOfContentsVisible'
-    | 'openFiles'
-  >,
+  state: Pick<EditorSlice, EditorFileRecordKey | 'openFiles'>,
   replacedFile: Pick<OpenFile, 'id' | 'markdownPreviewSourceFileId'>,
   nextFileId: string
-): Pick<
-  EditorSlice,
-  | 'editorDrafts'
-  | 'editorCursorLine'
-  | 'markdownViewMode'
-  | 'markdownRichModeSizeOverride'
-  | 'editorViewMode'
-  | 'markdownFrontmatterVisible'
-  | 'markdownTableOfContentsVisible'
-> {
+): Pick<EditorSlice, EditorFileRecordKey> {
   const visibilityKeys = [
     replacedFile.id,
     ...(replacedFile.markdownPreviewSourceFileId ? [replacedFile.markdownPreviewSourceFileId] : [])
