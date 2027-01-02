@@ -99,7 +99,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       )
     }
     // Read before any runtime call so a blank or shell-mangled --payload fails without touching the host.
-    const payload = getOptionalStructuredMessagePayload(flags)
+    const payload = getOptionalStructuredMessagePayload(flags, cwd)
     await refuseAgentServerRoute('send', ctx)
     await requirePeerMailCarrier(ctx)
     // With --on the recipient lives on that server, so this Orca's tabs cannot name it.
