@@ -1,6 +1,6 @@
 import type { PreloadApi } from '../../../../../preload/api-types'
 import { enqueueRuntimeSubscription } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-subscription-queue'
-import { isTimedPRRead } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-call-queue'
+import { isQueuedSubscriptionRead } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-call-queue'
 import type { WebRuntimeSubscriptionRegistration } from './web-runtime-crew-subscription'
 import {
   assertEnvironmentPairing,
@@ -97,7 +97,8 @@ export function createWebRuntimeEnvironmentSubscriber(
           )
         },
         (handle) => handle.unsubscribe(),
-        controller.signal
+        controller.signal,
+        (error) => callbacks.onError?.(error)
       )
     } finally {
       if (subscriptionId && pendingSubscriptions.get(subscriptionId)?.controller === controller) {
@@ -108,7 +109,7 @@ export function createWebRuntimeEnvironmentSubscriber(
       subscription.unsubscribe()
       throw new Error('runtime_manually_disconnected')
     }
-    return isTimedPRRead(method, params)
+    return isQueuedSubscriptionRead(method, params)
       ? { ...subscription, unsubscribe: () => controller.abort() }
       : subscription
   }

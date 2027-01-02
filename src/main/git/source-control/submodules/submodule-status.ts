@@ -21,9 +21,17 @@ import {
 export async function getSubmoduleStatus(
   worktreePath: string,
   submodulePath: string,
-  options: GetStatusOptions & { staged?: boolean } = {}
+  options: GetStatusOptions & { staged?: boolean; uncommittedOnly?: boolean } = {}
 ): Promise<GitStatusResult> {
   const submoduleWorktreePath = resolveSubmoduleWorktreePath(worktreePath, submodulePath)
+  if (options.uncommittedOnly) {
+    return getStatus(submoduleWorktreePath, {
+      ...options,
+      admissionTier: options.admissionTier ?? 'status',
+      includeLineStats: false,
+      includeUpstreamStatus: false
+    })
+  }
   const limit = resolveGitStatusLimit(options.limit)
   const indexOid = await readGitlinkOidFromIndex(worktreePath, submodulePath, options)
   const headOid = options.staged
