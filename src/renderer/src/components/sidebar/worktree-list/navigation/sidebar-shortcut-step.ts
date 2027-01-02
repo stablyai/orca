@@ -7,6 +7,7 @@ import {
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import { readBotsKeyboardCycleEntries } from './bots-keyboard-cycle-entries'
+import { readStandaloneChatsKeyboardCycleEntries } from './standalone-chats-keyboard-cycle-entries'
 import {
   getSidebarCycleStopIdentity,
   resolveCycledSidebarStop,
@@ -28,6 +29,7 @@ export type SidebarStepTarget = {
   /** Scrolls a Projects row during preview. Bots reveals its preview after mounting the row. */
   reveal?: () => void
   botEntryKey?: string
+  standaloneChatEntryKey?: string
   /** Opens the row and brings it into view, as the step a key stops on does. */
   activate: () => void
 }
@@ -37,7 +39,11 @@ export type SidebarStepTarget = {
  * step in Projects, as arrows in the focused list do.
  */
 export function stepSidebarWorkspace(
-  args: CycleArgs & { withBots: boolean; onFocusProjectWindow?: () => void }
+  args: CycleArgs & {
+    withBots: boolean
+    activeStandaloneChatKey?: string | null
+    onFocusProjectWindow?: () => void
+  }
 ): SidebarStepTarget | null {
   const stop = resolveSidebarStop(args, new Set())
   if (!stop) {
@@ -52,13 +58,15 @@ export function stepSidebarWorkspace(
 }
 
 function resolveSidebarStop(
-  args: CycleArgs & { withBots: boolean },
+  args: CycleArgs & { withBots: boolean; activeStandaloneChatKey?: string | null },
   skipIdentities: ReadonlySet<string>
 ): SidebarCycleStop | null {
   const state = useAppStore.getState()
   return resolveCycledSidebarStop({
     ...args,
     botsEntries: args.withBots ? readBotsKeyboardCycleEntries() : [],
+    standaloneChatEntries: args.withBots ? readStandaloneChatsKeyboardCycleEntries() : [],
+    activeStandaloneChatKey: args.activeStandaloneChatKey ?? null,
     botsFirst: !state.sidebarProjectsFirst,
     projectsShown: selectSidebarProjectsShown(state),
     skipIdentities
@@ -67,9 +75,39 @@ function resolveSidebarStop(
 
 function toTarget(
   stop: Exclude<SidebarCycleStop, { section: 'project-window' }>,
-  args: CycleArgs & { withBots: boolean; onFocusProjectWindow?: () => void },
+  args: CycleArgs & {
+    withBots: boolean
+    activeStandaloneChatKey?: string | null
+    onFocusProjectWindow?: () => void
+  },
   failed: Set<string>
 ): SidebarStepTarget {
+  if (stop.section === 'standalone-chats') {
+    const { entry } = stop
+    const reveal = (): void => {
+      if (typeof document === 'undefined') {
+        return
+      }
+      const escapedKey =
+        typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+          ? CSS.escape(entry.entryKey)
+          : entry.entryKey
+      document
+        .querySelector<HTMLElement>(`[data-standalone-chat-key="${escapedKey}"]`)
+        ?.scrollIntoView({ block: 'nearest' })
+    }
+    return {
+      worktreeId: entry.worktreeId,
+      executionHostId: entry.executionHostId,
+      row: null,
+      standaloneChatEntryKey: entry.entryKey,
+      reveal,
+      activate: () => {
+        entry.open()
+        reveal()
+      }
+    }
+  }
   if (stop.section === 'projects') {
     const { row } = stop
     const executionHostId = getWorktreeExecutionHostId(row.worktree, row.repo)

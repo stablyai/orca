@@ -1,6 +1,7 @@
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import type { BotsKeyboardCycleEntry } from './bots-keyboard-cycle-entries'
+import type { StandaloneChatKeyboardCycleEntry } from './standalone-chats-keyboard-cycle-entries'
 import {
   getCyclableRowIdentity,
   getCyclableSidebarTargets,
@@ -12,10 +13,11 @@ import {
 } from './worktree-keyboard-cycle'
 import type { RenderedWorkspaceRow } from './worktree-sidebar-row-preference'
 
-/** Where one Previous/Next workspace step lands: a Projects row, a popped-out project marker, or a Bots row. */
+/** Where one Previous/Next workspace step lands: a Projects row, a popped-out project marker, a Chats row, or a Bots row. */
 export type SidebarCycleStop =
   | { section: 'projects'; row: RenderedWorkspaceRow }
   | { section: 'project-window'; windowKey: string; key: string }
+  | { section: 'standalone-chats'; entry: StandaloneChatKeyboardCycleEntry }
   | { section: 'bots'; entry: BotsKeyboardCycleEntry }
 
 type CycleCandidate = { identity: string; worktreeId: string; stop: SidebarCycleStop }
@@ -29,15 +31,23 @@ type CycleCandidate = { identity: string; worktreeId: string; stop: SidebarCycle
 export function resolveCycledSidebarStop(
   args: Parameters<typeof resolveCycledWorkspaceRow>[0] & {
     botsEntries: readonly BotsKeyboardCycleEntry[]
+    standaloneChatEntries?: readonly StandaloneChatKeyboardCycleEntry[]
+    activeStandaloneChatKey?: string | null
     /** Bots sits above Projects (the sidebar's default order). */
     botsFirst: boolean
-    /** Folded Projects hides its rows, so only Bots is in the cycle. */
+    /** Folded Projects hides its rows, so only Bots/Chats remain in the cycle. */
     projectsShown: boolean
     /** Host identities stepped over, as a row that failed to open; the step lands past them. */
     skipIdentities?: ReadonlySet<string>
   }
 ): SidebarCycleStop | null {
-  if (args.projectsShown && args.botsEntries.length === 0 && !args.skipIdentities?.size) {
+  const standaloneChatEntries = args.standaloneChatEntries ?? []
+  if (
+    args.projectsShown &&
+    args.botsEntries.length === 0 &&
+    standaloneChatEntries.length === 0 &&
+    !args.skipIdentities?.size
+  ) {
     const target = resolveCycledSidebarTarget(args)
     if (!target) {
       return null
@@ -61,21 +71,36 @@ export function resolveCycledSidebarStop(
             }
       )
     : []
+  const chatCandidates: CycleCandidate[] = standaloneChatEntries.map((entry) => {
+    const stop: SidebarCycleStop = { section: 'standalone-chats', entry }
+    return { identity: getSidebarCycleStopIdentity(stop), worktreeId: entry.worktreeId, stop }
+  })
   const botCandidates: CycleCandidate[] = args.botsEntries.map((entry) => {
     const stop: SidebarCycleStop = { section: 'bots', entry }
     return { identity: getSidebarCycleStopIdentity(stop), worktreeId: entry.worktreeId, stop }
   })
   const candidates: CycleCandidate[] = []
   const seen = new Set<string>()
-  // One stop per workspace: a home listed in both sections would otherwise trap the cycle between copies.
+  // One stop per workspace/chat: Chats sits directly above Projects in the projects slot.
   for (const candidate of args.botsFirst
-    ? [...botCandidates, ...projectCandidates]
-    : [...projectCandidates, ...botCandidates]) {
+    ? [...botCandidates, ...chatCandidates, ...projectCandidates]
+    : [...chatCandidates, ...projectCandidates, ...botCandidates]) {
     if (!seen.has(candidate.identity)) {
       seen.add(candidate.identity)
       candidates.push(candidate)
     }
   }
+  const explicitActiveChatIdentity =
+    args.activeStandaloneChatKey &&
+    chatCandidates.some((candidate) => candidate.identity === args.activeStandaloneChatKey)
+      ? args.activeStandaloneChatKey
+      : standaloneChatEntries.find(
+          (entry) =>
+            entry.isActive &&
+            (!args.activeWorktreeId || entry.worktreeId === args.activeWorktreeId) &&
+            (!args.activeWorkspaceExecutionHostId ||
+              entry.executionHostId === args.activeWorkspaceExecutionHostId)
+        )?.entryKey
   const anchorWorktreeId = resolveCycleAnchorWorktreeId({
     activeWorktreeId: args.activeWorktreeId,
     navHistory: args.navHistory,
@@ -91,12 +116,13 @@ export function resolveCycledSidebarStop(
     lastActiveWorkspace: args.lastActiveWorkspace
   })
   const activeIdentity =
-    anchorWorktreeId === null
+    explicitActiveChatIdentity ??
+    (anchorWorktreeId === null
       ? null
       : anchorHostId
         ? composeWorktreeHostIdentity(anchorHostId, anchorWorktreeId)
         : (candidates.find((candidate) => candidate.worktreeId === anchorWorktreeId)?.identity ??
-          null)
+          null))
   const identities = candidates.map((candidate) => candidate.identity)
   let nextIdentity = activeIdentity
   // A skipped row keeps its place, so a step from it still moves on from where it sits.
@@ -121,6 +147,9 @@ export function getSidebarCycleStopIdentity(stop: SidebarCycleStop): string {
   if (stop.section === 'bots') {
     return composeWorktreeHostIdentity(stop.entry.executionHostId, stop.entry.worktreeId)
   }
+  if (stop.section === 'standalone-chats') {
+    return stop.entry.entryKey
+  }
   if (stop.section === 'project-window') {
     return stop.key
   }
@@ -131,6 +160,11 @@ export function getSidebarCycleStopIdentity(stop: SidebarCycleStop): string {
 export type SidebarCycleOrigin = {
   worktreeId: string | null
   executionHostId: ExecutionHostId | null
+}
+
+/** Pending held-key preview origin also tracks the front tab so sibling-tab switches in shared Home void it. */
+export type PendingSidebarPreviewOrigin = SidebarCycleOrigin & {
+  readonly frontTabId: string | null
 }
 
 export function shouldDropSidebarKeyboardPreview(args: {
@@ -148,6 +182,13 @@ export function isSidebarCycleOriginCurrent(
   now: SidebarCycleOrigin
 ): boolean {
   return from.worktreeId === now.worktreeId && from.executionHostId === now.executionHostId
+}
+
+export function isPendingSidebarPreviewOriginCurrent(
+  from: PendingSidebarPreviewOrigin,
+  now: PendingSidebarPreviewOrigin
+): boolean {
+  return isSidebarCycleOriginCurrent(from, now) && from.frontTabId === now.frontTabId
 }
 
 const PREVIEW_COMMIT_FIRST_REPEAT_MS = 120

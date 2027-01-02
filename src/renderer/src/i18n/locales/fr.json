@@ -28493,7 +28493,39 @@
         "failed": "Impossible d’enregistrer la nouvelle barre latérale. Réessayez."
       }
     },
-    "agentElsewhere": "dans {{workspace}}"
+    "agentElsewhere": "dans {{workspace}}",
+    "standaloneChats": {
+      "title": "Chats",
+      "untitled": "Nouveau chat",
+      "newChat": "Nouveau chat",
+      "expand": "Déplier Chats",
+      "collapse": "Replier Chats",
+      "foldSummary": "{{action}}, {{total}} chats, {{attention}} attendent une réponse, {{unread}} non lus, {{working}} en activité",
+      "empty": "Aucun chat indépendant pour le moment",
+      "archived": "Archivés",
+      "open": "Ouvrir",
+      "reopen": "Rouvrir",
+      "rename": "Renommer",
+      "renameInputLabel": "Renommer le chat",
+      "pin": "Épingler",
+      "unpin": "Désépingler",
+      "archive": "Archiver",
+      "unarchive": "Désarchiver",
+      "delete": "Supprimer le chat",
+      "rowActions": "Actions du chat : {{title}}",
+      "statusNeedsInput": "En attente de réponse",
+      "statusWorking": "En activité",
+      "statusUnread": "Non lu",
+      "openError": "Impossible d’ouvrir ce chat.",
+      "createError": "Impossible de démarrer un nouveau chat.",
+      "renameError": "Impossible de renommer ce chat.",
+      "updateError": "Impossible de mettre à jour ce chat.",
+      "archiveError": "Impossible d’archiver ce chat.",
+      "unarchiveError": "Impossible de restaurer ce chat.",
+      "deleteTitle": "Supprimer le chat « {{title}} » ?",
+      "deleteDescription": "Ferme les onglets ouverts et retire ce chat indépendant de la barre latérale.",
+      "deleteError": "Impossible de supprimer ce chat."
+    }
   },
   "editor": {
     "recoveredText": {

@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from 'react'
 import { useShallow } from '@/store/shallow'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import type { AppState } from '@/store/types'
 import { sidebarSectionVisibility } from '../../sidebar-section-visibility'
 import { selectSidebarShowingAgents } from '@/lib/activity-center-enabled'
@@ -18,6 +19,7 @@ import { getActiveSidebarWorkspaceId } from '#shared/workspace/identity/workspac
 import { createListenerSet } from '#shared/collections/listener-set'
 import {
   isSidebarCycleOriginCurrent,
+  type PendingSidebarPreviewOrigin,
   type SidebarCycleOrigin
 } from './sidebar-section-keyboard-cycle'
 
@@ -66,6 +68,16 @@ export function readSidebarCycleOrigin(
   }
 }
 
+export function readPendingSidebarPreviewOrigin(
+  state: Parameters<typeof readSidebarCycleOrigin>[0] & Parameters<typeof selectFrontTab>[0],
+  origin: SidebarCycleOrigin = readSidebarCycleOrigin(state)
+): PendingSidebarPreviewOrigin {
+  return {
+    ...origin,
+    frontTabId: selectFrontTab(state)?.id ?? null
+  }
+}
+
 export function useSidebarCycleOrigin(): SidebarCycleOrigin {
   return useAppStoreFields(
     ['activeView', 'activeWorkspaceKey', 'activeWorktreeId', 'activeWorkspaceExecutionHostId'],
@@ -78,6 +90,7 @@ export type SidebarKeyboardPreview = {
   worktreeId: string
   executionHostId: ExecutionHostId
   botEntryKey?: string
+  standaloneChatEntryKey?: string
   from: SidebarCycleOrigin
 }
 
@@ -93,7 +106,12 @@ export function setSidebarKeyboardPreview(next: SidebarKeyboardPreview | null): 
 }
 
 // A valid preview elsewhere suppresses the open row without changing on every repeat.
-const elsewhere = Object.freeze({ worktreeId: null, executionHostId: null, botEntryKey: undefined })
+const elsewhere = Object.freeze({
+  worktreeId: null,
+  executionHostId: null,
+  botEntryKey: undefined,
+  standaloneChatEntryKey: undefined
+})
 
 export function useSidebarKeyboardPreview(
   origin: SidebarCycleOrigin

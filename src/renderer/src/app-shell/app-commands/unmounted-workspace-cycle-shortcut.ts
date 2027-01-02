@@ -1,12 +1,11 @@
 import {
-  computeUnmountedSidebarRows,
   getPublishedVisibleWorktreeShortcutTargets,
+  getVisibleWorktreeShortcutTargets,
   hasWorktreeViewportKeyboardHandler,
   type VisibleWorktreeShortcutTarget
 } from '@/components/sidebar/worktree-list/listing/visible-worktrees'
 import {
   resolveCycleAnchorWorktreeId,
-  resolveCycledSidebarTarget,
   resolveCycledWorktreeId
 } from '@/components/sidebar/worktree-list/navigation/worktree-keyboard-cycle'
 import { listenForAppShortcuts } from '@/hooks/app-commands/keyboard-double-tap-reader'
@@ -19,18 +18,19 @@ import { focusWindowByKey } from '@/lib/workspace/ownership/window-ownership-cli
 import { useAppStore } from '@/store/index'
 import type { WorktreeNavHistoryEntry } from '@/store/slices/ui/workspace-navigation-history'
 import {
-  getWorktreeExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId,
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import { keybindingMatchesAction } from '#shared/keybindings/matching'
 import { textInputOwnsComposition } from '#shared/keybindings/text-input-shortcut-policy'
-import { getPinnedWorktreeDisplayPolicy } from '#shared/sidebar-list/row-types'
 import { getActiveSidebarWorkspaceId } from '#shared/workspace/identity/workspace-scope'
 import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 
 function shortcutTargetKey(target: VisibleWorktreeShortcutTarget): string {
+  if (target.entryKey) {
+    return target.entryKey
+  }
   return target.focusWindowKey
     ? `window:${target.focusWindowKey}`
     : composeWorktreeHostIdentity(
@@ -39,7 +39,7 @@ function shortcutTargetKey(target: VisibleWorktreeShortcutTarget): string {
       )
 }
 
-function resolveCycledPublishedShortcutTarget(args: {
+export function resolveCycledPublishedShortcutTarget(args: {
   targets: readonly VisibleWorktreeShortcutTarget[]
   activeWorktreeId: string | null
   activeWorkspaceExecutionHostId: ExecutionHostId | null
@@ -51,14 +51,29 @@ function resolveCycledPublishedShortcutTarget(args: {
     return null
   }
   const workspaceTargets = args.targets.filter((target) => !target.focusWindowKey)
-  const anchorWorktreeId = resolveCycleAnchorWorktreeId({
-    activeWorktreeId: args.activeWorktreeId,
-    navHistory: args.navHistory,
-    navHistoryIndex: args.navHistoryIndex,
-    worktreeIds: workspaceTargets.map((target) => target.id)
-  })
-  let activeKey: string | null = null
-  if (anchorWorktreeId !== null) {
+  const explicitActiveTarget =
+    args.activeWorktreeId !== null
+      ? workspaceTargets.find(
+          (target) =>
+            target.isActive === true &&
+            target.id === args.activeWorktreeId &&
+            (!args.activeWorkspaceExecutionHostId ||
+              normalizeExecutionHostId(target.executionHostId) ===
+                normalizeExecutionHostId(args.activeWorkspaceExecutionHostId))
+        )
+      : undefined
+  const anchorWorktreeId = explicitActiveTarget
+    ? explicitActiveTarget.id
+    : resolveCycleAnchorWorktreeId({
+        activeWorktreeId: args.activeWorktreeId,
+        navHistory: args.navHistory,
+        navHistoryIndex: args.navHistoryIndex,
+        worktreeIds: workspaceTargets.map((target) => target.id)
+      })
+  let activeKey: string | null = explicitActiveTarget
+    ? shortcutTargetKey(explicitActiveTarget)
+    : null
+  if (activeKey === null && anchorWorktreeId !== null) {
     if (anchorWorktreeId === args.activeWorktreeId && args.activeWorkspaceExecutionHostId) {
       activeKey = composeWorktreeHostIdentity(args.activeWorkspaceExecutionHostId, anchorWorktreeId)
     } else {
@@ -67,6 +82,16 @@ function resolveCycledPublishedShortcutTarget(args: {
     }
   }
   const targetKeys = args.targets.map(shortcutTargetKey)
+  if (activeKey !== null && !targetKeys.includes(activeKey) && anchorWorktreeId !== null) {
+    const matched = workspaceTargets.find(
+      (target) =>
+        target.id === anchorWorktreeId &&
+        (!args.activeWorkspaceExecutionHostId ||
+          normalizeExecutionHostId(target.executionHostId) ===
+            normalizeExecutionHostId(args.activeWorkspaceExecutionHostId))
+    )
+    activeKey = matched ? shortcutTargetKey(matched) : activeKey
+  }
   const nextKey = resolveCycledWorktreeId({
     worktreeIds: targetKeys,
     activeWorktreeId: activeKey,
@@ -115,41 +140,16 @@ export function registerUnmountedWorkspaceCycleShortcutListener(): () => void {
     if (textFieldClaimsActionKey(event, cycleAction) || hasVisibleOverlay()) {
       return
     }
-    const publishedTargets = getPublishedVisibleWorktreeShortcutTargets()
-    if (publishedTargets !== null) {
-      const activeSidebarWorkspaceId =
-        store.activeView === 'tasks' || store.activeView === 'activity'
-          ? null
-          : getActiveSidebarWorkspaceId(store.activeWorkspaceKey, store.activeWorktreeId)
-      const target = resolveCycledPublishedShortcutTarget({
-        targets: publishedTargets,
-        activeWorktreeId: activeSidebarWorkspaceId,
-        activeWorkspaceExecutionHostId: store.activeWorkspaceExecutionHostId,
-        navHistory: store.worktreeNavHistory,
-        navHistoryIndex: store.worktreeNavHistoryIndex,
-        direction: cycleDirection
-      })
-      if (!target) {
-        return
-      }
-      event.preventDefault()
-      if (target.focusWindowKey) {
-        void focusWindowByKey(target.focusWindowKey)
-      } else {
-        activateAndRevealWorkspace(target.id, {
-          navigationIntent: 'user-open',
-          revealInSidebar: false,
-          ...(target.executionHostId ? { executionHostId: target.executionHostId } : {})
-        })
-      }
-      return
-    }
-    const target = resolveCycledSidebarTarget({
-      rows: computeUnmountedSidebarRows(),
-      pinnedDisplayPolicy: getPinnedWorktreeDisplayPolicy(store.settings),
-      activeWorktreeId: store.activeWorktreeId,
+    const targets =
+      getPublishedVisibleWorktreeShortcutTargets() ?? getVisibleWorktreeShortcutTargets()
+    const activeSidebarWorkspaceId =
+      store.activeView === 'tasks' || store.activeView === 'activity'
+        ? null
+        : getActiveSidebarWorkspaceId(store.activeWorkspaceKey, store.activeWorktreeId)
+    const target = resolveCycledPublishedShortcutTarget({
+      targets,
+      activeWorktreeId: activeSidebarWorkspaceId,
       activeWorkspaceExecutionHostId: store.activeWorkspaceExecutionHostId,
-      lastActiveWorkspace: null,
       navHistory: store.worktreeNavHistory,
       navHistoryIndex: store.worktreeNavHistoryIndex,
       direction: cycleDirection
@@ -158,14 +158,15 @@ export function registerUnmountedWorkspaceCycleShortcutListener(): () => void {
       return
     }
     event.preventDefault()
-    if (target.kind === 'project-window') {
-      void focusWindowByKey(target.windowKey)
+    if (target.open) {
+      target.open()
+    } else if (target.focusWindowKey) {
+      void focusWindowByKey(target.focusWindowKey)
     } else {
-      const executionHostId = getWorktreeExecutionHostId(target.row.worktree, target.row.repo)
-      activateAndRevealWorkspace(target.row.worktree.id, {
+      activateAndRevealWorkspace(target.id, {
         navigationIntent: 'user-open',
         revealInSidebar: false,
-        executionHostId
+        ...(target.executionHostId ? { executionHostId: target.executionHostId } : {})
       })
     }
   }

@@ -27773,7 +27773,39 @@
         "failed": "새 사이드바를 저장하지 못했습니다. 다시 시도하세요."
       }
     },
-    "agentElsewhere": "{{workspace}}에서"
+    "agentElsewhere": "{{workspace}}에서",
+    "standaloneChats": {
+      "title": "채팅",
+      "untitled": "새 채팅",
+      "newChat": "새 채팅",
+      "expand": "채팅 펼치기",
+      "collapse": "채팅 접기",
+      "foldSummary": "{{action}}, 채팅 {{total}}개, 입력 필요 {{attention}}개, 읽지 않음 {{unread}}개, 작업 중 {{working}}개",
+      "empty": "아직 독립 채팅이 없습니다",
+      "archived": "보관됨",
+      "open": "열기",
+      "reopen": "다시 열기",
+      "rename": "이름 바꾸기",
+      "renameInputLabel": "채팅 이름 바꾸기",
+      "pin": "고정",
+      "unpin": "고정 해제",
+      "archive": "보관",
+      "unarchive": "보관 해제",
+      "delete": "채팅 삭제",
+      "rowActions": "채팅 작업: {{title}}",
+      "statusNeedsInput": "입력 필요",
+      "statusWorking": "작업 중",
+      "statusUnread": "읽지 않음",
+      "openError": "이 채팅을 열 수 없습니다.",
+      "createError": "새 채팅을 시작할 수 없습니다.",
+      "renameError": "이 채팅의 이름을 바꿀 수 없습니다.",
+      "updateError": "이 채팅을 업데이트할 수 없습니다.",
+      "archiveError": "이 채팅을 보관할 수 없습니다.",
+      "unarchiveError": "이 채팅을 복원할 수 없습니다.",
+      "deleteTitle": "채팅 “{{title}}”을(를) 삭제하시겠습니까?",
+      "deleteDescription": "열린 탭을 닫고 이 독립 채팅을 사이드바에서 제거합니다.",
+      "deleteError": "이 채팅을 삭제할 수 없습니다."
+    }
   },
   "editor": {
     "recoveredText": {

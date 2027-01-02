@@ -57,12 +57,17 @@ import {
   selectSidebarFilterState,
   sidebarHasActiveFilters
 } from '@/lib/workspace/sidebar-visibility/sidebar-filter-actions'
+import { getWorktreeExecutionHostId } from '#shared/execution-host/execution-host'
 import { NO_HIDDEN_PROJECTS } from '../../../../../../shared/project/catalog/hidden-projects'
 import { forEachRenderedWorkspaceRow } from '../navigation/worktree-sidebar-row-preference'
 
 export type VisibleWorktreeShortcutTarget = {
   id: string
   executionHostId?: Worktree['hostId']
+  /** Optional unique key when multiple targets share one workspace id (e.g. legacy shared Home tabs). */
+  entryKey?: string
+  /** True when this specific chat/tab entry is currently active within a shared workspace. */
+  isActive?: boolean
   lineageGroupKey?: string
   /** Present for collapsed popped-out project marker rows; selecting focuses that window. */
   focusWindowKey?: string
@@ -71,7 +76,20 @@ export type VisibleWorktreeShortcutTarget = {
 }
 /** Publish rendered order for shortcut parity; [] means no visible rows, null means the list is unmounted. */
 let _publishedVisibleShortcutTargets: VisibleWorktreeShortcutTarget[] | null = null
+let _publishedStandaloneChatShortcutTargets: VisibleWorktreeShortcutTarget[] | null = null
+let _unmountedStandaloneChatShortcutTargetsReader: (() => VisibleWorktreeShortcutTarget[]) | null =
+  null
 let _worktreeViewportKeyboardHandlerCount = 0
+
+function combineVisibleShortcutTargets(
+  standaloneTargets: readonly VisibleWorktreeShortcutTarget[] | null,
+  workspaceTargets: readonly VisibleWorktreeShortcutTarget[]
+): VisibleWorktreeShortcutTarget[] {
+  if (!standaloneTargets || standaloneTargets.length === 0) {
+    return [...workspaceTargets]
+  }
+  return [...standaloneTargets, ...workspaceTargets]
+}
 
 export function setVisibleWorktreeShortcutTargets(
   targets: VisibleWorktreeShortcutTarget[] | null
@@ -79,10 +97,28 @@ export function setVisibleWorktreeShortcutTargets(
   _publishedVisibleShortcutTargets = targets
 }
 
+export function setVisibleStandaloneChatShortcutTargets(
+  targets: VisibleWorktreeShortcutTarget[] | null
+): void {
+  _publishedStandaloneChatShortcutTargets = targets
+}
+
+export function setUnmountedStandaloneChatShortcutTargetsReader(
+  reader: (() => VisibleWorktreeShortcutTarget[]) | null
+): void {
+  _unmountedStandaloneChatShortcutTargetsReader = reader
+}
+
 export function getPublishedVisibleWorktreeShortcutTargets():
   | readonly VisibleWorktreeShortcutTarget[]
   | null {
-  return _publishedVisibleShortcutTargets
+  if (_publishedVisibleShortcutTargets === null) {
+    return _publishedStandaloneChatShortcutTargets
+  }
+  return combineVisibleShortcutTargets(
+    _publishedStandaloneChatShortcutTargets,
+    _publishedVisibleShortcutTargets
+  )
 }
 
 export function registerWorktreeViewportKeyboardHandler(): () => void {
@@ -270,9 +306,12 @@ export function buildShortcutTargetsFromRenderedRows(
     rows,
     pinnedDisplayPolicy,
     (row) => {
+      const executionHostId =
+        row.worktree.hostId ??
+        (row.repo ? getWorktreeExecutionHostId(row.worktree, row.repo) : undefined)
       targets.push({
         id: row.worktree.id,
-        ...(row.worktree.hostId ? { executionHostId: row.worktree.hostId } : {}),
+        ...(executionHostId ? { executionHostId } : {}),
         ...(row.lineageGroupKey && row.lineageChildCount > 0
           ? { lineageGroupKey: row.lineageGroupKey }
           : {})
@@ -297,11 +336,19 @@ export function buildShortcutTargetsFromRenderedRows(
 }
 
 export function getVisibleWorktreeShortcutTargets(): VisibleWorktreeShortcutTarget[] {
-  if (_publishedVisibleShortcutTargets) {
-    return _publishedVisibleShortcutTargets
+  if (_publishedVisibleShortcutTargets !== null) {
+    return combineVisibleShortcutTargets(
+      _publishedStandaloneChatShortcutTargets,
+      _publishedVisibleShortcutTargets
+    )
   }
-  return buildShortcutTargetsFromRenderedRows(
+  const workspaceTargets = buildShortcutTargetsFromRenderedRows(
     computeUnmountedSidebarRows(),
     getPinnedWorktreeDisplayPolicy(useAppStore.getState().settings)
   )
+  const standaloneTargets =
+    _publishedStandaloneChatShortcutTargets ??
+    _unmountedStandaloneChatShortcutTargetsReader?.() ??
+    []
+  return combineVisibleShortcutTargets(standaloneTargets, workspaceTargets)
 }

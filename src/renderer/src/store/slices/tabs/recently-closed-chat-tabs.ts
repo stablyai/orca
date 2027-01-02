@@ -20,6 +20,8 @@ export type ClosedChatTabSnapshot = {
   agent?: AgentType
   color?: string
   position?: RecentlyClosedTabPosition
+  /** Real epoch timestamp recorded when the chat tab closed. */
+  closedAt?: number
 }
 
 const NOTHING_TO_RECORD = (): void => {}
@@ -58,7 +60,7 @@ export function closedChatRecording(
     ...(position ? { position } : {})
   }
   if (closedByUser !== 'archive' || !position) {
-    return () => get().recordClosedChatTab(worktreeId, chat)
+    return () => get().recordClosedChatTab(worktreeId, { ...chat, closedAt: Date.now() })
   }
   return () => {
     const current = get().groupsByWorktree[worktreeId]?.find(
@@ -66,6 +68,7 @@ export function closedChatRecording(
     )
     get().recordClosedChatTab(worktreeId, {
       ...chat,
+      closedAt: Date.now(),
       position: { ...position, groupIndex: survivingTabIndex(order, current?.tabOrder, groupIndex) }
     })
   }

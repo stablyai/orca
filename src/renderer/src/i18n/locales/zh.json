@@ -27780,7 +27780,39 @@
         "failed": "无法保存新侧边栏设置。请重试"
       }
     },
-    "agentElsewhere": "在 {{workspace}} 中"
+    "agentElsewhere": "在 {{workspace}} 中",
+    "standaloneChats": {
+      "title": "聊天",
+      "untitled": "新聊天",
+      "newChat": "新聊天",
+      "expand": "展开聊天",
+      "collapse": "折叠聊天",
+      "foldSummary": "{{action}}，{{total}} 个聊天，{{attention}} 个等待输入，{{unread}} 个未读，{{working}} 个工作中",
+      "empty": "暂无独立聊天",
+      "archived": "已归档",
+      "open": "打开",
+      "reopen": "重新打开",
+      "rename": "重命名",
+      "renameInputLabel": "重命名聊天",
+      "pin": "置顶",
+      "unpin": "取消置顶",
+      "archive": "归档",
+      "unarchive": "取消归档",
+      "delete": "删除聊天",
+      "rowActions": "聊天操作：{{title}}",
+      "statusNeedsInput": "等待输入",
+      "statusWorking": "工作中",
+      "statusUnread": "未读",
+      "openError": "无法打开此聊天。",
+      "createError": "无法开始新聊天。",
+      "renameError": "无法重命名此聊天。",
+      "updateError": "无法更新此聊天。",
+      "archiveError": "无法归档此聊天。",
+      "unarchiveError": "无法恢复此聊天。",
+      "deleteTitle": "删除聊天“{{title}}”？",
+      "deleteDescription": "关闭打开的标签页并将此独立聊天从侧边栏移除。",
+      "deleteError": "无法删除此聊天。"
+    }
   },
   "editor": {
     "recoveredText": {

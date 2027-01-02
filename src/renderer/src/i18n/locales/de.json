@@ -479,7 +479,39 @@
         "failed": "Die neue Seitenleiste konnte nicht gespeichert werden. Versuche es erneut."
       }
     },
-    "agentElsewhere": "in {{workspace}}"
+    "agentElsewhere": "in {{workspace}}",
+    "standaloneChats": {
+      "title": "Chats",
+      "untitled": "Neuer Chat",
+      "newChat": "Neuer Chat",
+      "expand": "Chats aufklappen",
+      "collapse": "Chats einklappen",
+      "foldSummary": "{{action}}, {{total}} Chats, {{attention}} warten auf Eingabe, {{unread}} ungelesen, {{working}} aktiv",
+      "empty": "Noch keine eigenständigen Chats",
+      "archived": "Archiviert",
+      "open": "Öffnen",
+      "reopen": "Erneut öffnen",
+      "rename": "Umbenennen",
+      "renameInputLabel": "Chat umbenennen",
+      "pin": "Anheften",
+      "unpin": "Anheftung aufheben",
+      "archive": "Archivieren",
+      "unarchive": "Aus Archiv holen",
+      "delete": "Chat löschen",
+      "rowActions": "Chat-Aktionen: {{title}}",
+      "statusNeedsInput": "Wartet auf Eingabe",
+      "statusWorking": "In Arbeit",
+      "statusUnread": "Ungelesen",
+      "openError": "Dieser Chat konnte nicht geöffnet werden.",
+      "createError": "Ein neuer Chat konnte nicht gestartet werden.",
+      "renameError": "Dieser Chat konnte nicht umbenannt werden.",
+      "updateError": "Dieser Chat konnte nicht aktualisiert werden.",
+      "archiveError": "Dieser Chat konnte nicht archiviert werden.",
+      "unarchiveError": "Dieser Chat konnte nicht wiederhergestellt werden.",
+      "deleteTitle": "Chat „{{title}}“ löschen?",
+      "deleteDescription": "Schließt offene Tabs und entfernt diesen eigenständigen Chat aus der Seitenleiste.",
+      "deleteError": "Dieser Chat konnte nicht gelöscht werden."
+    }
   },
   "app": {
     "saving": {

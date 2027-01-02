@@ -16,6 +16,9 @@ export const PINNED_GROUP_KEY = 'pinned'
 
 export const BOTS_GROUP_KEY = 'bots'
 
+/** The standalone (non-project) Chats section in the main sidebar. */
+export const STANDALONE_CHATS_GROUP_KEY = 'standalone-chats-section'
+
 /** The whole Projects section, foldable while the Bots section sits above it. */
 export const PROJECTS_SECTION_GROUP_KEY = 'projects-section'
 
@@ -38,7 +41,12 @@ export const OTHER_WINDOWS_GROUP_KEY = 'other-windows'
 
 /** Headings that hold a window's whole list. */
 export function isWholeListGroupKey(key: string): boolean {
-  return [BOTS_GROUP_KEY, PROJECTS_SECTION_GROUP_KEY, ALL_GROUP_KEY].includes(key)
+  return [
+    BOTS_GROUP_KEY,
+    STANDALONE_CHATS_GROUP_KEY,
+    PROJECTS_SECTION_GROUP_KEY,
+    ALL_GROUP_KEY
+  ].includes(key)
 }
 
 export const LINEAGE_GROUP_PREFIX = 'lineage:'

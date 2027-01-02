@@ -1090,7 +1090,39 @@
         "failed": "Não foi possível salvar a nova barra lateral. Tente novamente."
       }
     },
-    "agentElsewhere": "em {{workspace}}"
+    "agentElsewhere": "em {{workspace}}",
+    "standaloneChats": {
+      "title": "Chats",
+      "untitled": "Novo chat",
+      "newChat": "Novo chat",
+      "expand": "Expandir Chats",
+      "collapse": "Recolher Chats",
+      "foldSummary": "{{action}}, {{total}} chats, {{attention}} aguardam resposta, {{unread}} não lidos, {{working}} trabalhando",
+      "empty": "Ainda não há chats independentes",
+      "archived": "Arquivados",
+      "open": "Abrir",
+      "reopen": "Reabrir",
+      "rename": "Renomear",
+      "renameInputLabel": "Renomear chat",
+      "pin": "Fixar",
+      "unpin": "Desafixar",
+      "archive": "Arquivar",
+      "unarchive": "Desarquivar",
+      "delete": "Excluir chat",
+      "rowActions": "Ações do chat: {{title}}",
+      "statusNeedsInput": "Aguarda resposta",
+      "statusWorking": "Trabalhando",
+      "statusUnread": "Não lido",
+      "openError": "Não foi possível abrir este chat.",
+      "createError": "Não foi possível iniciar um novo chat.",
+      "renameError": "Não foi possível renomear este chat.",
+      "updateError": "Não foi possível atualizar este chat.",
+      "archiveError": "Não foi possível arquivar este chat.",
+      "unarchiveError": "Não foi possível restaurar este chat.",
+      "deleteTitle": "Excluir o chat “{{title}}”?",
+      "deleteDescription": "Fecha as abas abertas e remove este chat independente da barra lateral.",
+      "deleteError": "Não foi possível excluir este chat."
+    }
   },
   "tray": {
     "openOrca": "Abrir Orca",

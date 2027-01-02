@@ -493,7 +493,39 @@
         "failed": "Could not save the new sidebar. Try again."
       }
     },
-    "agentElsewhere": "in {{workspace}}"
+    "agentElsewhere": "in {{workspace}}",
+    "standaloneChats": {
+      "title": "Chats",
+      "untitled": "New chat",
+      "newChat": "New chat",
+      "expand": "Expand Chats",
+      "collapse": "Collapse Chats",
+      "foldSummary": "{{action}}, {{total}} chats, {{attention}} need input, {{unread}} unread, {{working}} working",
+      "empty": "No standalone chats yet",
+      "archived": "Archived",
+      "open": "Open",
+      "reopen": "Reopen",
+      "rename": "Rename",
+      "renameInputLabel": "Rename chat",
+      "pin": "Pin",
+      "unpin": "Unpin",
+      "archive": "Archive",
+      "unarchive": "Unarchive",
+      "delete": "Delete chat",
+      "rowActions": "Chat actions: {{title}}",
+      "statusNeedsInput": "Needs input",
+      "statusWorking": "Working",
+      "statusUnread": "Unread",
+      "openError": "Could not open this chat.",
+      "createError": "Could not start a new chat.",
+      "renameError": "Could not rename this chat.",
+      "updateError": "Could not update this chat.",
+      "archiveError": "Could not archive this chat.",
+      "unarchiveError": "Could not restore this chat.",
+      "deleteTitle": "Delete chat “{{title}}”?",
+      "deleteDescription": "Closes open tabs and removes this standalone chat from the sidebar.",
+      "deleteError": "Could not delete this chat."
+    }
   },
   "app": {
     "saving": {

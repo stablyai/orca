@@ -27761,7 +27761,39 @@
         "failed": "新しいサイドバーを保存できませんでした。もう一度お試しください。"
       }
     },
-    "agentElsewhere": "{{workspace}} 内"
+    "agentElsewhere": "{{workspace}} 内",
+    "standaloneChats": {
+      "title": "チャット",
+      "untitled": "新規チャット",
+      "newChat": "新規チャット",
+      "expand": "チャットを展開",
+      "collapse": "チャットを折りたたむ",
+      "foldSummary": "{{action}}、チャット {{total}} 件、入力待ち {{attention}} 件、未読 {{unread}} 件、作業中 {{working}} 件",
+      "empty": "独立したチャットはまだありません",
+      "archived": "アーカイブ済み",
+      "open": "開く",
+      "reopen": "再度開く",
+      "rename": "名前を変更",
+      "renameInputLabel": "チャット名を変更",
+      "pin": "ピン留め",
+      "unpin": "ピン留めを解除",
+      "archive": "アーカイブ",
+      "unarchive": "アーカイブを解除",
+      "delete": "チャットを削除",
+      "rowActions": "チャット操作: {{title}}",
+      "statusNeedsInput": "入力待ち",
+      "statusWorking": "作業中",
+      "statusUnread": "未読",
+      "openError": "このチャットを開けませんでした。",
+      "createError": "新しいチャットを開始できませんでした。",
+      "renameError": "このチャットの名前を変更できませんでした。",
+      "updateError": "このチャットを更新できませんでした。",
+      "archiveError": "このチャットをアーカイブできませんでした。",
+      "unarchiveError": "このチャットを復元できませんでした。",
+      "deleteTitle": "チャット「{{title}}」を削除しますか？",
+      "deleteDescription": "開いているタブを閉じ、この独立したチャットをサイドバーから削除します。",
+      "deleteError": "このチャットを削除できませんでした。"
+    }
   },
   "editor": {
     "recoveredText": {

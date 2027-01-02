@@ -476,7 +476,39 @@
         "failed": "無法儲存新的側邊欄設定。請再試一次。"
       }
     },
-    "agentElsewhere": "在 {{workspace}} 中"
+    "agentElsewhere": "在 {{workspace}} 中",
+    "standaloneChats": {
+      "title": "聊天",
+      "untitled": "新聊天",
+      "newChat": "新聊天",
+      "expand": "展開聊天",
+      "collapse": "摺疊聊天",
+      "foldSummary": "{{action}}，{{total}} 個聊天，{{attention}} 個等待輸入，{{unread}} 個未讀，{{working}} 個工作中",
+      "empty": "尚無獨立聊天",
+      "archived": "已封存",
+      "open": "開啟",
+      "reopen": "重新開啟",
+      "rename": "重新命名",
+      "renameInputLabel": "重新命名聊天",
+      "pin": "固定",
+      "unpin": "取消固定",
+      "archive": "封存",
+      "unarchive": "取消封存",
+      "delete": "刪除聊天",
+      "rowActions": "聊天操作：{{title}}",
+      "statusNeedsInput": "等待輸入",
+      "statusWorking": "工作中",
+      "statusUnread": "未讀",
+      "openError": "無法開啟此聊天。",
+      "createError": "無法開始新聊天。",
+      "renameError": "無法重新命名此聊天。",
+      "updateError": "無法更新此聊天。",
+      "archiveError": "無法封存此聊天。",
+      "unarchiveError": "無法還原此聊天。",
+      "deleteTitle": "刪除聊天「{{title}}」？",
+      "deleteDescription": "關閉已開啟的分頁並將此獨立聊天從側邊欄移除。",
+      "deleteError": "無法刪除此聊天。"
+    }
   },
   "app": {
     "saving": {

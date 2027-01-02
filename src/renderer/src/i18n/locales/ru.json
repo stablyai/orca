@@ -543,7 +543,39 @@
         "failed": "Не удалось сохранить новую боковую панель. Попробуйте ещё раз."
       }
     },
-    "agentElsewhere": "в {{workspace}}"
+    "agentElsewhere": "в {{workspace}}",
+    "standaloneChats": {
+      "title": "Чаты",
+      "untitled": "Новый чат",
+      "newChat": "Новый чат",
+      "expand": "Развернуть чаты",
+      "collapse": "Свернуть чаты",
+      "foldSummary": "{{action}}, чатов: {{total}}, ждут ответа: {{attention}}, непрочитанных: {{unread}}, в работе: {{working}}",
+      "empty": "Отдельных чатов пока нет",
+      "archived": "В архиве",
+      "open": "Открыть",
+      "reopen": "Открыть снова",
+      "rename": "Переименовать",
+      "renameInputLabel": "Переименовать чат",
+      "pin": "Закрепить",
+      "unpin": "Открепить",
+      "archive": "В архив",
+      "unarchive": "Вернуть из архива",
+      "delete": "Удалить чат",
+      "rowActions": "Действия с чатом: {{title}}",
+      "statusNeedsInput": "Ждёт ответа",
+      "statusWorking": "Работает",
+      "statusUnread": "Непрочитано",
+      "openError": "Не удалось открыть этот чат.",
+      "createError": "Не удалось создать новый чат.",
+      "renameError": "Не удалось переименовать этот чат.",
+      "updateError": "Не удалось обновить этот чат.",
+      "archiveError": "Не удалось переместить этот чат в архив.",
+      "unarchiveError": "Не удалось восстановить этот чат.",
+      "deleteTitle": "Удалить чат «{{title}}»?",
+      "deleteDescription": "Закрывает открытые вкладки и удаляет этот отдельный чат из боковой панели.",
+      "deleteError": "Не удалось удалить этот чат."
+    }
   },
   "app": {
     "saving": {

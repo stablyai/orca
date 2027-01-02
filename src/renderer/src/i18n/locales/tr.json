@@ -479,7 +479,39 @@
         "failed": "Yeni kenar çubuğu kaydedilemedi. Yeniden deneyin."
       }
     },
-    "agentElsewhere": "{{workspace}} içinde"
+    "agentElsewhere": "{{workspace}} içinde",
+    "standaloneChats": {
+      "title": "Sohbetler",
+      "untitled": "Yeni sohbet",
+      "newChat": "Yeni sohbet",
+      "expand": "Sohbetleri genişlet",
+      "collapse": "Sohbetleri daralt",
+      "foldSummary": "{{action}}, {{total}} sohbet, {{attention}} yanıt bekliyor, {{unread}} okunmamış, {{working}} çalışıyor",
+      "empty": "Henüz bağımsız sohbet yok",
+      "archived": "Arşivlenenler",
+      "open": "Aç",
+      "reopen": "Yeniden aç",
+      "rename": "Yeniden adlandır",
+      "renameInputLabel": "Sohbeti yeniden adlandır",
+      "pin": "Sabitle",
+      "unpin": "Sabitlemeyi Kaldır",
+      "archive": "Arşivle",
+      "unarchive": "Arşivden çıkar",
+      "delete": "Sohbeti sil",
+      "rowActions": "Sohbet eylemleri: {{title}}",
+      "statusNeedsInput": "Yanıt bekliyor",
+      "statusWorking": "Çalışıyor",
+      "statusUnread": "Okunmadı",
+      "openError": "Bu sohbet açılamadı.",
+      "createError": "Yeni sohbet başlatılamadı.",
+      "renameError": "Bu sohbet yeniden adlandırılamadı.",
+      "updateError": "Bu sohbet güncellenemedi.",
+      "archiveError": "Bu sohbet arşivlenemedi.",
+      "unarchiveError": "Bu sohbet geri yüklenemedi.",
+      "deleteTitle": "“{{title}}” sohbeti silinsin mi?",
+      "deleteDescription": "Açık sekmeleri kapatır ve bu bağımsız sohbeti kenar çubuğundan kaldırır.",
+      "deleteError": "Bu sohbet silinemedi."
+    }
   },
   "app": {
     "saving": {

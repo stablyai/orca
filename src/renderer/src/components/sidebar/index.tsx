@@ -30,6 +30,9 @@ import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrom
 import { AgentDashboardSidebarHost, MainSidebarBotsSection } from './sidebar-lazy-sections'
 import { LoadingMarker, SidebarLoadingBoundary } from './SidebarLoadingStatus'
 import { SidebarActivityBody, ThreadsSection } from './sidebar-activity-body'
+import { SidebarStandaloneChatsSection } from './standalone-chats/SidebarStandaloneChatsSection'
+import { showsStandaloneChatsSection } from './standalone-chats/standalone-chat-routing'
+import { useRegisterUnmountedStandaloneChatShortcutTargets } from './standalone-chats/standalone-chat-shortcuts'
 import { ThreadRowsVisible } from './threads/unified/unified-threads-store'
 import { ThreadListSection, showsThreadListOnly } from './threads/unified/sections'
 import { LocalGitToolchainScanBanner } from '../repo/toolchain/LocalGitToolchainScanBanner'
@@ -121,6 +124,7 @@ function Sidebar({
   } = useWorkspaceBoardPanel()
 
   useWorktreeRefreshOnRepoCountChange()
+  useRegisterUnmountedStandaloneChatShortcutTargets(!setScoped, closeWorkspaceBoard)
 
   useEffect(() => {
     if (!showAgentDashboard && agentDashboardDrawerOpen) {
@@ -260,9 +264,27 @@ function Sidebar({
       )}
     </ThreadRowsVisible.Provider>
   )
+  const showStandaloneChats = showsStandaloneChatsSection({
+    popoutWindow: setScoped,
+    showingAgents,
+    threadListOnly,
+    threadsSectionShown: sections.threads.shown
+  })
+  const standaloneChatsSection = showStandaloneChats ? (
+    <SidebarStandaloneChatsSection
+      key="standalone-chats"
+      visible={sidebarOpen}
+      onOpenChat={closeWorkspaceBoard}
+    />
+  ) : null
   const sectionContent = {
     bots: botsSection,
-    projects: projectsSection,
+    projects: (
+      <React.Fragment key="projects">
+        {standaloneChatsSection}
+        {projectsSection}
+      </React.Fragment>
+    ),
     threads: sections.threads.enabled && (
       <ThreadsSection
         key="threads"

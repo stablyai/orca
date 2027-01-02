@@ -63,15 +63,12 @@ export type ListedThreadHomesOptions = {
   readonly ignoreProjectFilter?: boolean
 }
 
-/** The main window lists these, and a popped-out sidebar the ones it holds; project and tab windows list none. */
+/** Popped-out workspace windows list the standalone thread homes they hold; the main window lists them in Chats. */
 export function listsThreadHomes(
   settings: AppState['settings'],
   scope: ProjectWindowScope | undefined
 ): boolean {
-  return (
-    settings?.experimentalUnifiedSidebar === true &&
-    (scope === undefined || scope.kind === 'workspace')
-  )
+  return settings?.experimentalUnifiedSidebar === true && scope?.kind === 'workspace'
 }
 
 /** The folder older versions shared, still under the name the list gives it. It never gets a "No project" row. */
