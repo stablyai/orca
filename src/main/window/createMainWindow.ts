@@ -45,6 +45,7 @@ import { installMainWindowWebviewSecurity } from './security/main-window-webview
 import { installWebviewHtmlFullscreenEscape } from './presentation/webview-html-fullscreen-escape'
 import { rectHasVisibleAreaOnAnyDisplay } from './presentation/window-bounds-validation'
 import { installWindowsPathRegistryChangeListener } from '../pty/environment/windows-path-registry-change'
+import { primeWindowsEnvironmentRegistryBaseline } from '../pty/environment/windows-environment-registry'
 import { recordAgentSessionRuntimeEnd } from '../runtime/agent-session/records/agent-session-runtime-end-record'
 import { installNativeUnloadCoordinator } from './renderer-relays/native-unload-coordinator'
 import { ELECTRON_EMITTER_MAX_LISTENERS_PER_EVENT } from './electron-emitter-listener-budget'
@@ -170,6 +171,9 @@ export function createMainWindow(
   mainWindow.webContents.setMaxListeners(ELECTRON_EMITTER_MAX_LISTENERS_PER_EVENT)
   const rendererWebContentsId = mainWindow.webContents.id
   installWindowsPathRegistryChangeListener(mainWindow)
+  if (process.platform === 'win32') {
+    primeWindowsEnvironmentRegistryBaseline()
+  }
   // Privileged IPC trusts only registered full-window renderers, never embedded guests.
   // Main still restores its own bounds from legacy ui.windowBounds for downgrade safety; its window-list entry tracks display/fullscreen for the macOS fullscreen cap.
   registerAppWindow(mainWindow, { kind: 'main', restore: 'window-list' })

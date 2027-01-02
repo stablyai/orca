@@ -1,26 +1,7 @@
-export function expandWindowsEnvironmentVariables(
+export function expandWindowsEnvironmentVariablesWithLookup(
   value: string,
-  env: Readonly<Record<string, string | undefined>>
+  lookup: (name: string) => string | undefined
 ): string {
-  let keysByLowerName: Map<string, string> | undefined
-  const lookup = (name: string): string | undefined => {
-    const exact = env[name]
-    if (typeof exact === 'string') {
-      return exact
-    }
-    if (!keysByLowerName) {
-      keysByLowerName = new Map()
-      for (const [key, candidate] of Object.entries(env)) {
-        const lower = key.toLowerCase()
-        if (typeof candidate === 'string' && !keysByLowerName.has(lower)) {
-          keysByLowerName.set(lower, key)
-        }
-      }
-    }
-    const key = keysByLowerName.get(name.toLowerCase())
-    return key ? env[key] : undefined
-  }
-
   // Why: like ExpandEnvironmentStringsW, an unmatched %name% stays literal and
   // its closing % may open the next variable, so a stray % (C:\my%20tools)
   // cannot swallow a following %USERPROFILE%.
@@ -42,6 +23,30 @@ export function expandWindowsEnvironmentVariables(
     open = value.indexOf('%', copiedUntil)
   }
   return copiedUntil === 0 ? value : expanded + value.slice(copiedUntil)
+}
+
+export function expandWindowsEnvironmentVariables(
+  value: string,
+  env: Readonly<Record<string, string | undefined>>
+): string {
+  let keysByLowerName: Map<string, string> | undefined
+  return expandWindowsEnvironmentVariablesWithLookup(value, (name) => {
+    const exact = env[name]
+    if (typeof exact === 'string') {
+      return exact
+    }
+    if (!keysByLowerName) {
+      keysByLowerName = new Map()
+      for (const [key, candidate] of Object.entries(env)) {
+        const lower = key.toLowerCase()
+        if (typeof candidate === 'string' && !keysByLowerName.has(lower)) {
+          keysByLowerName.set(lower, key)
+        }
+      }
+    }
+    const key = keysByLowerName.get(name.toLowerCase())
+    return key ? env[key] : undefined
+  })
 }
 
 export function expandWindowsPathEnvironmentVariables(
