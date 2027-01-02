@@ -1,5 +1,9 @@
 import type { IpcMainInvokeEvent } from 'electron'
-import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  normalizeExecutionHostId,
+  toRuntimeExecutionHostId
+} from '#shared/execution-host/execution-host'
 import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import { parseTerminalSurfaceCloseTarget } from '#shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
@@ -118,7 +122,8 @@ export function registerSessionReadAndFlushHandlers(
   runtime: OrcaRuntimeService,
   noteHydrated: (windowKey: string, session: WorkspaceSessionState) => void,
   ipc: IpcHandleRegistrar,
-  resolveSender: SessionSenderResolver = defaultMainSessionSender
+  resolveSender: SessionSenderResolver = defaultMainSessionSender,
+  onLocalHistoryRead?: (windowKey: string) => void
 ): void {
   const { remoteServerLayouts } = runtime.parts.layout
   const { partitions } = remoteServerLayouts
@@ -150,6 +155,14 @@ export function registerSessionReadAndFlushHandlers(
             (key): key is string => typeof key === 'string' && key.length > 0
           )
         : null
+      if (
+        senderWindowKey &&
+        (normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID) === LOCAL_EXECUTION_HOST_ID &&
+        !requestedWorkspaceKeys &&
+        options?.deferHydrationConfirm !== true
+      ) {
+        onLocalHistoryRead?.(senderWindowKey)
+      }
       if (!senderWindowKey || !windowOwnership) {
         return session
       }

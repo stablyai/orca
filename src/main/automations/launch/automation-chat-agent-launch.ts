@@ -6,8 +6,12 @@ import {
 } from '#shared/automations/launch/automation-launch-choices'
 import type { Automation } from '#shared/automations/automation-definition'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
+import { automationRunCodedError } from '#shared/automations/history/automation-run-failure-copy'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { launchAgentOnHost } from '../../runtime/rpc/methods/agent-launch/agent-launch'
+import { AgentLaunchStructuredSessionRefusedError } from '../../agent-launch/agent-launch-surface-factories'
+import { AgentLaunchSurfaceUnavailableError } from '../../agent-launch/agent-launch-surface-refusal'
+import { wireRefusalFailureCode } from '../../bots/turns/bot-turn-failure-fields'
 import { reuseAutomationChat } from './automation-chat-session-reuse'
 import { resolveLocalExistingWorkspace } from './automation-existing-workspace'
 import { AutomationLaunchWithdrawnError, type AutomationLaunchGate } from './automation-launch-gate'
@@ -75,9 +79,21 @@ export async function launchAutomationChatAgent(
       throw error
     }
     console.error('[automations] chat launch failed:', error)
-    throw new Error(
-      `${tuiAgentDisplayName(request.automation.agentId) ?? 'The agent'} could not confirm this run's prompt. Open its workspace before running again.`
-    )
+    const refusal =
+      error instanceof AgentLaunchSurfaceUnavailableError ||
+      error instanceof AgentLaunchStructuredSessionRefusedError
+        ? error.refusal
+        : undefined
+    const errorCode = refusal
+      ? wireRefusalFailureCode(refusal)
+      : error instanceof AgentLaunchSurfaceUnavailableError &&
+          (error.reason === 'chat_runtime_not_installed' || error.reason === 'agent_cli_too_old')
+        ? 'agentInstallOrConfig'
+        : undefined
+    throw new AutomationRunLaunchError({
+      error: `${tuiAgentDisplayName(request.automation.agentId) ?? 'The agent'} could not confirm this run's prompt. Open its workspace before running again.`,
+      ...(errorCode ? { errorCode } : {})
+    })
   }
 }
 
@@ -183,7 +199,10 @@ async function launchChat(
     )
     if (result.prompt?.outcome !== 'journaled' && result.prompt?.outcome !== 'handed-to-terminal') {
       throw new AutomationRunLaunchError(
-        `${tuiAgentDisplayName(automation.agentId)} started, but Orca could not confirm this run's prompt. Open the run before trying again.`,
+        automationRunCodedError(
+          'chatPromptUnconfirmed',
+          `${tuiAgentDisplayName(automation.agentId)} started, but Orca could not confirm this run's prompt. Open the run before trying again.`
+        ),
         published ?? publishedLaunchTarget(runtime, result)
       )
     }
@@ -196,9 +215,13 @@ async function launchChat(
         ? error.code === 'agent_session_operation_expired'
         : error.message.includes('agent_session_operation_expired'))
     ) {
-      throw new AutomationRunLaunchError(
-        `${tuiAgentDisplayName(automation.agentId)} could not start because this run waited too long. Run the automation again.`
-      )
+      throw new AutomationRunLaunchError({
+        error: `${tuiAgentDisplayName(automation.agentId)} could not start because this run waited too long. Run the automation again.`,
+        // The words can match any text that holds the marker; the code needs the marker itself.
+        ...('code' in error || error.message === 'agent_session_operation_expired'
+          ? { errorCode: 'chatStartExpired' }
+          : {})
+      })
     }
     return automationRunAcceptedTarget(runtime, run, published, error, automation.agentId)
   }
