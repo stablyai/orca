@@ -161,6 +161,9 @@ export function acpFormShowsEveryField(
   params: unknown,
   presentation: AcpRequestPresentation
 ): boolean {
+  if (emptyFormSchema.safeParse(params).success) {
+    return presentation.body.kind === 'approval'
+  }
   const parsed = formSchema.safeParse(params)
   if (!parsed.success || presentation.body.kind !== 'question') {
     return false

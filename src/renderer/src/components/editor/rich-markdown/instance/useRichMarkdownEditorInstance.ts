@@ -1,7 +1,6 @@
-import { useLayoutEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useEditor, type Editor } from '@tiptap/react'
 import { useLatestHandler } from '@/lib/use-latest-handler'
-import { setRichMarkdownCommittedSource } from '../document/rich-markdown-source-blocks'
 import { encodeLoadedMarkdownForRichEditor } from '../raw-source/raw-markdown-html'
 import { handleRichMarkdownLargeTextPaste } from '../clipboard/rich-markdown-large-text-paste'
 import { useRichMarkdownSourcePaste } from '../clipboard/rich-markdown-source-paste'
@@ -90,11 +89,5 @@ export function useRichMarkdownEditorInstance(params: EditorConfigParams): Edito
     []
   )
   params.editorRef.current = editor ?? null
-  // Existing notes are placed on mount, before Tiptap's delayed onCreate.
-  useLayoutEffect(() => {
-    if (editor) {
-      setRichMarkdownCommittedSource(editor, readParams().content)
-    }
-  }, [editor, readParams])
   return editor
 }

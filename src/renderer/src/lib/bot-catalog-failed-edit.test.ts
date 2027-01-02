@@ -1,15 +1,17 @@
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import type { Bot } from '#shared/bot-types'
 import { makeBot } from '@/components/automations/automations-page-fixtures'
+import { removeBotTeamShare } from '@/components/bots/team-share/bot-team-share-rpc'
 import { readHostBots, updateBot } from './bot-catalog'
 import { publishBots, setBotHostListing } from './bot-catalog-snapshot'
 
 const replies = vi.hoisted((): PromiseWithResolvers<{ bot: Bot }>[] => [])
+const host = vi.hoisted((): { list: (() => Promise<unknown>) | null } => ({ list: null }))
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   callRuntimeRpc: (_target: unknown, method: string) => {
-    if (method !== 'bots.update') {
-      return Promise.reject(new Error('away'))
+    if (method === 'bots.list') {
+      return host.list?.() ?? Promise.reject(new Error('away'))
     }
     const reply = Promise.withResolvers<{ bot: Bot }>()
     replies.push(reply)
@@ -17,21 +19,65 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) => ({
   }
 }))
 
-it('lists a connector and its person again when their removal never reached the computer', async () => {
-  const hostId = 'runtime:studio'
-  const omar = { id: '7', source: 'github', name: 'omar' }
-  const bot: Bot = { ...makeBot(), github: {}, members: [omar] }
-  setBotHostListing({ hosts: [{ hostId, state: 'live' }], updateNeeded: [] })
-  publishBots([bot], undefined, hostId)
-  const shown = (): Bot => readHostBots(hostId)[0]!
+const hostId = 'runtime:studio'
+const omar = { id: '7', source: 'github', name: 'omar' } as const
+const share = { kind: 'email', shareId: 's1', email: 'ana@example.com' }
+const bot = { ...makeBot(), updatedAt: 1, github: {}, members: [omar], shares: [share] } as Bot
+const ref = { hostId, id: bot.id } as const
+const shown = (): Bot => readHostBots(hostId)[0]!
 
-  const removed = updateBot({ hostId, id: bot.id }, { github: null })
-  const renamed = updateBot({ hostId, id: bot.id }, { name: 'Renamed' })
+beforeEach(() => {
+  replies.length = 0
+  host.list = null
+  setBotHostListing({ hosts: [{ hostId, state: 'live' }], updateNeeded: [] })
+  publishBots([bot], { threadReplies: false, webhooks: undefined }, hostId)
+})
+
+it('lists a connector and its person again as soon as their removal failed, beside another edit', async () => {
+  const removed = updateBot(ref, { github: null })
+  const renamed = updateBot(ref, { name: 'Renamed' })
   expect(shown()).toMatchObject({ name: 'Renamed', github: null, members: [] })
 
-  replies[0]!.reject(new Error('timed out'))
-  await expect(removed).rejects.toThrow('timed out')
-  replies[1]!.resolve({ bot: { ...bot, name: 'Renamed' } })
+  replies[0]!.reject(new Error('refused'))
+  await expect(removed).rejects.toThrow('refused')
+  expect(shown()).toMatchObject({ name: 'Renamed', github: {}, members: [omar] })
+  replies[1]!.resolve({ bot: { ...bot, updatedAt: 2, name: 'Renamed' } })
   await renamed
   expect(shown()).toMatchObject({ name: 'Renamed', github: {}, members: [omar] })
+})
+
+it('keeps a confirmed share removal when an edit beside it fails', async () => {
+  const renamed = updateBot(ref, { name: 'Renamed' })
+  const unshared = removeBotTeamShare(ref, 's1')
+  replies[1]!.resolve({ bot: { ...bot, shares: [] } })
+  await unshared
+  replies[0]!.reject(new Error('away'))
+  await expect(renamed).rejects.toThrow('away')
+  expect(shown()).toMatchObject({ name: bot.name, shares: [] })
+})
+
+it('asks the computer before it takes back a change that timed out but was saved', async () => {
+  const list = Promise.withResolvers<unknown>()
+  host.list = () => list.promise
+  const removed = updateBot(ref, { github: null })
+  replies[0]!.reject(new Error('timed out'))
+  await Promise.resolve()
+  expect(shown().github).toBeNull()
+  list.resolve({ bots: [{ ...bot, updatedAt: 2, github: null, members: [] }] })
+  await expect(removed).rejects.toThrow('timed out')
+  expect(shown()).toMatchObject({ github: null, members: [] })
+})
+
+it('keeps both saved changes when their answers land in reverse and the list cannot be read', async () => {
+  const removed = updateBot(ref, { github: null })
+  const renamed = updateBot(ref, { name: 'Renamed' })
+  const paused = updateBot(ref, { paused: true })
+  const both = { ...bot, github: null, members: [], name: 'Renamed' }
+  replies[1]!.resolve({ bot: both })
+  await renamed
+  replies[0]!.resolve({ bot: { ...both, name: bot.name } })
+  await removed
+  replies[2]!.reject(new Error('refused'))
+  await expect(paused).rejects.toThrow('refused')
+  expect(shown()).toMatchObject({ name: 'Renamed', github: null, members: [], paused: false })
 })

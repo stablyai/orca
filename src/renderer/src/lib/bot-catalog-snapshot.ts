@@ -105,6 +105,7 @@ export function publishBots(
   // An unchanged bot keeps its object, so a row of one bot never re-renders for another's change.
   entry.bots = reuseEqualJson(entry.bots, stampBotHostEntries(hostId, next))
   if (answer) {
+    entry.confirmed = entry.bots
     entry.listed = 'read'
     entry.firstReadEnded = true
     entry.threadReplies = answer.threadReplies
@@ -151,6 +152,39 @@ export function publishBots(
   reflatten()
   publishAttention(hostId, entry, needsYou, pairedServerAskBotIds)
   listeners.notify()
+}
+
+/** Keeps what a call just changed on the host. Only its own `fields`: answers can land out of order. */
+export function confirmBotFields(
+  { hostId, id }: BotRef,
+  answer: Bot,
+  fields: readonly (keyof Bot)[]
+): void {
+  const entry = entryOf(hostId)
+  if (entry) {
+    entry.confirmed = withBotFields(entry.confirmed, id, answer, fields)
+  }
+}
+
+/** Shows `fields` of the bot as its host last confirmed them. */
+export function showConfirmedBotFields(
+  { hostId, id }: BotRef,
+  fields: readonly (keyof Bot)[]
+): void {
+  const confirmed = entryOf(hostId)?.confirmed.find((bot) => bot.id === id)
+  if (confirmed) {
+    publishBots(withBotFields(readHostBots(hostId), id, confirmed, fields), undefined, hostId)
+  }
+}
+
+function withBotFields(
+  bots: readonly Bot[],
+  id: string,
+  from: Bot,
+  fields: readonly (keyof Bot)[]
+): readonly Bot[] {
+  const taken = Object.fromEntries(fields.map((field) => [field, from[field]]))
+  return bots.map((bot) => (bot.id === id ? { ...bot, ...taken } : bot))
 }
 
 let workSaves: ReadonlySet<string> = new Set()

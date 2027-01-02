@@ -26,6 +26,7 @@ import { useAppStore } from '@/store'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectBotsEnabled } from './bots-enabled'
 import {
+  confirmBotFields,
   publishBots as publish,
   readBots,
   readBotThreadReplies,
@@ -47,6 +48,7 @@ import {
   readBotRoster,
   readPausedBots,
   readHostBots,
+  showConfirmedBotFields,
   stampBotHost,
   subscribeToBotChanges
 } from './bot-catalog-snapshot'
@@ -56,11 +58,11 @@ import { withKeptBotHomes } from './bots/hosts/bot-host-kept-homes'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import {
   beginBotHostUpdate,
+  botHostUpdating,
   followBotHostNotices,
   refreshBotHost,
   refreshBots
 } from './bot-host-refresh'
-import { botHostKey } from '#shared/bots/hosts/bot-host-key'
 import { botHostTarget, callBotRpc, ownBotHost, type BotRef } from './bot-hosts'
 import {
   getRepoExecutionHostId,
@@ -72,6 +74,7 @@ import { getPairedWebClientEnvironmentId } from '@/app-shell/platform/paired-web
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { NativeChatVisualOwnerContext } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { isBotHome, isHome, type BotHomeOwner } from '../../../shared/bots/workspaces/bot-homes'
+import { reuseEqualJson } from '#shared/reuse-equal-json'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export {
@@ -350,54 +353,48 @@ export async function createBot(
   return stampBotHost(listedHostId, bot)
 }
 
-/** The bots with edits out: each as its host last confirmed it, held until its last edit ends. */
-const editedBots = new Map<string, { confirmed: Bot | undefined; out: number; failed: boolean }>()
-
 /** Shown at once, so a second change made before the first lands builds on it. */
-export async function updateBot(target: BotRef, updates: BotUpdateParams['updates']): Promise<Bot> {
+export async function updateBot(
+  target: BotRef,
+  updates: BotUpdateParams['updates'],
+  forProjectId?: string | null
+): Promise<Bot> {
   const { hostId } = target
-  const key = botHostKey(hostId, target.id)
-  const replaceBot = (replace: (bot: Bot) => Bot): void =>
-    publish(
-      readHostBots(hostId).map((entry) => (entry.id === target.id ? replace(entry) : entry)),
-      undefined,
-      hostId
-    )
-  const shown = readHostBots(hostId).find((entry) => entry.id === target.id)
-  replaceBot((entry) => applyBotUpdates(entry, updates))
-  const edits = editedBots.get(key) ?? { confirmed: shown, out: 0, failed: false }
-  edits.out += 1
-  editedBots.set(key, edits)
+  const before = readHostBots(hostId).find((entry) => entry.id === target.id)
+  const after = before && reuseEqualJson(before, applyBotUpdates(before, updates))
+  publish(
+    readHostBots(hostId).map((entry) => (entry === before && after ? after : entry)),
+    undefined,
+    hostId
+  )
+  const fields = before && after ? changedFields(before, after) : []
   markBotWorkSaves(target, updates, true)
   const endUpdate = beginBotHostUpdate(hostId)
+  let failed = true
   try {
     const { bot } = await callBotRpc(target, 'bots.update', {
       botId: target.id,
+      ...(forProjectId !== undefined ? { forProjectId } : {}),
       updates
     })
-    const saved = stampBotHost(hostId, bot)
-    // Replies can arrive out of order.
-    if (!edits.confirmed || saved.updatedAt >= edits.confirmed.updatedAt) {
-      edits.confirmed = saved
-    }
-    return saved
-  } catch (error) {
-    edits.failed = true
-    throw error
+    failed = false
+    confirmBotFields(target, bot, fields)
+    return stampBotHost(hostId, bot)
   } finally {
-    edits.out -= 1
-    if (edits.out === 0) {
-      editedBots.delete(key)
-      const { confirmed, failed } = edits
-      // The list isn't read again while its computer is away, so what it never took would stay shown.
-      if (failed && confirmed) {
-        replaceBot(() => confirmed)
-      }
+    // Reads the list first: a change that timed out may be saved.
+    await endUpdate()
+    if (failed || !botHostUpdating(hostId)) {
+      showConfirmedBotFields(target, fields)
     }
     markBotWorkSaves(target, updates, false)
-    await endUpdate()
   }
 }
+
+const changedFields = (before: Bot, after: Bot): (keyof Bot)[] =>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the keys of two bots.
+  (Object.keys({ ...before, ...after }) as (keyof Bot)[]).filter(
+    (key) => before[key] !== after[key]
+  )
 
 /** A teammate's change to one place the shared bot is in; the host applies it to the list it has now. */
 export async function setBotConnection(bot: BotRef, change: BotConnectionChange): Promise<void> {
