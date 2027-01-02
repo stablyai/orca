@@ -18,7 +18,7 @@ export function resolveBotMentionTargetHost<K extends string>(
   activeHost: K | null,
   clientHosts: ReadonlyMap<K, string>,
   mention: { server?: string; client?: string },
-  hostForServer: (server: string) => K
+  hostForServer: (server: string) => K | null
 ): K | null {
   if (mention.client) {
     for (const [host, inst] of clientHosts) {
@@ -165,4 +165,72 @@ export function createScopedBotLookup<B extends { id: string }>(
     }
     return activeById.get(id)
   }
+}
+
+/** Remote bots reachable from `activeHost`, filtered in one pass to avoid duplicates on bidirectional peers. */
+export function selectRemoteMentionBots<B extends { hostId: ExecutionHostId }>(p: {
+  bots: readonly B[]
+  activeHost: ExecutionHostId | null
+  localHostId: ExecutionHostId
+  clientHosts: ReadonlyMap<ExecutionHostId, string>
+  outboundServers: ReadonlyMap<ExecutionHostId, string>
+}): B[] {
+  if (p.activeHost === null) {
+    return []
+  }
+  if (p.activeHost === p.localHostId) {
+    return p.bots.filter((bot) => botMentionServer(bot.hostId) !== null)
+  }
+  if (p.clientHosts.size === 0 && p.outboundServers.size === 0) {
+    return []
+  }
+  return p.bots.filter((bot) => p.clientHosts.has(bot.hostId) || p.outboundServers.has(bot.hostId))
+}
+
+/** Token routing target for mentioning a bot from `activeHost`; checks inbound `clientHosts` before
+ *  `outboundServers` so bidirectional pairings preserve per-message approval holds. */
+export function resolveCrossHostBotMentionTarget(p: {
+  activeHost: ExecutionHostId | null
+  localHostId: ExecutionHostId
+  targetHostId: ExecutionHostId
+  clientHosts: ReadonlyMap<ExecutionHostId, string>
+  outboundServers: ReadonlyMap<ExecutionHostId, string>
+}): { server?: string; client?: string } | null {
+  if (p.targetHostId === p.activeHost) {
+    return {}
+  }
+  const clientInstallation = p.clientHosts.get(p.targetHostId)
+  if (clientInstallation) {
+    return { client: clientInstallation }
+  }
+  const outboundServer = p.outboundServers.get(p.targetHostId)
+  if (outboundServer) {
+    return { server: outboundServer }
+  }
+  if (p.activeHost === p.localHostId) {
+    return { server: botMentionServer(p.targetHostId) ?? undefined }
+  }
+  return null
+}
+
+/** Resolves the host a mention token names from `activeHost`, mapping `@<server>` tokens on paired-server
+ *  chats through `outboundServers` so unmapped servers return `null` instead of falsely reading as missing. */
+export function resolvePairedServerMentionHost(p: {
+  activeHost: ExecutionHostId | null
+  localHostId: ExecutionHostId
+  clientHosts: ReadonlyMap<ExecutionHostId, string>
+  outboundServers: ReadonlyMap<ExecutionHostId, string>
+  mention: { server?: string; client?: string }
+}): ExecutionHostId | null {
+  return resolveBotMentionTargetHost(p.activeHost, p.clientHosts, p.mention, (server) => {
+    if (p.activeHost === p.localHostId) {
+      return botMentionServerHost(server)
+    }
+    for (const [host, environmentId] of p.outboundServers) {
+      if (environmentId === server) {
+        return host
+      }
+    }
+    return null
+  })
 }

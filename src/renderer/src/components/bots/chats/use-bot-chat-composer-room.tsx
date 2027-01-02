@@ -6,16 +6,20 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
-import type { Bot } from '#shared/bot-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots, useBotsEnabled, useHostBots } from '@/lib/bot-catalog'
 import {
-  botMentionServer,
   crossHostBotMentionToken,
   deriveBotMentionHostBadge,
-  orderActiveHostMentionBots
+  orderActiveHostMentionBots,
+  resolveCrossHostBotMentionTarget,
+  selectRemoteMentionBots
 } from '#shared/bots/chats/bot-mention-targets'
-import { usePairedServerClientHosts } from '../hosts/use-paired-server-client-mentions'
+import {
+  refreshUnresolvedPairedServerHosts,
+  usePairedServerClientHosts,
+  usePairedServerOutboundHosts
+} from '../hosts/use-paired-server-client-mentions'
 import {
   NativeChatBotChatTitleContext,
   NativeChatMentionEveryoneContext,
@@ -46,8 +50,9 @@ import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/executi
  *  chats, where chats can be picked. A chat on this computer lists its paired servers' bots too, after
  *  its own, with the server's pill, named `(bot:<id>@<encoded server>)`, which this computer reaches with
  *  `--on`; a server that is down dims its bots in place. A chat on a server lists that server's, then
- *  those of each host here paired to it (this computer, WSL, other servers), named for that host.
- *  Paused bots, and bots this computer can't message, show but can't be picked. */
+ *  those of each host here paired to it inbound (named by installation id) and of servers it is paired to
+ *  outbound (named by its own server id for `--on`). Paused bots, and bots this computer can't message,
+ *  show but can't be picked. */
 function useBotChatComposerRoomState(
   workspaceId: string | undefined,
   hostId: ExecutionHostId | null,
@@ -62,6 +67,7 @@ function useBotChatComposerRoomState(
   const bots = useBots(useBotsEnabled() && hostId !== null, 'roster')
   // On a paired server: the bots of every host here its agents can message list after its own.
   const clientHosts = usePairedServerClientHosts(hostId)
+  const outboundServers = usePairedServerOutboundHosts(hostId, { requireVerifiedInbound: true })
   const listed = useMemo(() => {
     const here = bots.filter((bot) => bot.hostId === hostId)
     const first = orderActiveHostMentionBots(
@@ -69,13 +75,15 @@ function useBotChatComposerRoomState(
       self && self.hostId === hostId ? self.id : null,
       selfChats
     )
-    if (hostId === LOCAL_EXECUTION_HOST_ID) {
-      return [...first, ...bots.filter(isOnPairedServer)]
-    }
-    return clientHosts.size > 0
-      ? [...first, ...bots.filter((bot) => clientHosts.has(bot.hostId))]
-      : first
-  }, [bots, self, hostId, selfChats, clientHosts])
+    const remote = selectRemoteMentionBots({
+      bots,
+      activeHost: hostId,
+      localHostId: LOCAL_EXECUTION_HOST_ID,
+      clientHosts,
+      outboundServers
+    })
+    return remote.length > 0 ? [...first, ...remote] : first
+  }, [bots, self, hostId, selfChats, clientHosts, outboundServers])
   const otherHosts = listed.flatMap((bot) => (bot.hostId === hostId ? [] : [bot.hostId]))
   const live = useLiveBotHostIds(otherHosts.length > 0)
   const hostLabels = useBotHostLabels(otherHosts)
@@ -91,7 +99,12 @@ function useBotChatComposerRoomState(
     }
     return {
       withFiles: true,
-      opened: refreshBotPurposes,
+      opened: () => {
+        void refreshBotPurposes()
+        if (hostId && hostId !== LOCAL_EXECUTION_HOST_ID) {
+          refreshUnresolvedPairedServerHosts()
+        }
+      },
       mentions: listed.map((bot) => {
         const own = self !== null && isSameBot(bot, self)
         const detail = own ? undefined : purposes.get(botRefKey(bot))
@@ -134,25 +147,31 @@ function useBotChatComposerRoomState(
         if (!bot) {
           return undefined
         }
-        if (bot.hostId === hostId) {
-          return crossHostBotMentionToken(bot)
-        }
-        // Names the agent so the server's agent can address it; delivery follows the server's switch.
-        const clientInstallation = clientHosts.get(bot.hostId)
-        return crossHostBotMentionToken(
-          bot,
-          clientInstallation
-            ? { client: clientInstallation }
-            : { server: botMentionServer(bot.hostId) ?? undefined }
-        )
+        const target = resolveCrossHostBotMentionTarget({
+          activeHost: hostId,
+          localHostId: LOCAL_EXECUTION_HOST_ID,
+          targetHostId: bot.hostId,
+          clientHosts,
+          outboundServers
+        })
+        return target ? crossHostBotMentionToken(bot, target) : undefined
       },
       placeholder: t('bots.chat.mentionPlaceholder', 'Ask anything, @ or /')
     }
-  }, [listed, purposes, self, hostId, live, hostLabels, localLabel, t, clientHosts])
+  }, [
+    listed,
+    purposes,
+    self,
+    hostId,
+    live,
+    hostLabels,
+    localLabel,
+    t,
+    clientHosts,
+    outboundServers
+  ])
   return { room, hostLabels, localLabel }
 }
-
-const isOnPairedServer = (bot: Bot): boolean => botMentionServer(bot.hostId) !== null
 
 /** `@` lists the owner's bots, which render as chips, as in a group room. */
 export function BotChatRoom({
