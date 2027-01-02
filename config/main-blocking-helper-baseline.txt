@@ -677,7 +677,7 @@
 5 src/main/native-chat/chat-deletion/orca-chat-delete.ts # +2 deleted chats settle for a bot too, once per chat of a bot the owner deletes
 2 src/main/native-chat/session-file-resolver.ts
 1 src/main/network/macos-tailscale-dns-diagnostic.ts
-2 src/main/node-runtime/managed-runtime-installation.ts
+1 src/main/node-runtime/managed-runtime-installation.ts
 1 src/main/node-runtime/managed-runtime-release-users.ts # the windows-process-tree loader: one cached readFileSync per process (relay addon check); read only when a launch runs from a managed release
 1 src/main/node-runtime/managed-runtime-release.ts
 9 src/main/notebook/python-environments.ts
