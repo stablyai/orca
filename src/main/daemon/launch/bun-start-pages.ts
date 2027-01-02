@@ -101,7 +101,15 @@ function readOnlySegments(): [bigint, bigint][] {
       if (table.readUInt32LE(at) === PT_LOAD && !(table.readUInt32LE(at + 4) & PF_W)) {
         const offset = table.readBigUInt64LE(at + 8)
         const end = offset + table.readBigUInt64LE(at + 32)
-        segments.push([(offset / PAGE) * PAGE, ((end + PAGE - 1n) / PAGE) * PAGE])
+        const from = (offset / PAGE) * PAGE
+        const to = ((end + PAGE - 1n) / PAGE) * PAGE
+        const last = segments.at(-1)
+        // The kernel shows neighbours with equal permissions as one mapping.
+        if (last?.[1] === from) {
+          last[1] = to
+        } else {
+          segments.push([from, to])
+        }
       }
     }
     return segments
