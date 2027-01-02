@@ -53,6 +53,24 @@ describe('sparse presets of same-id repos on two hosts', () => {
     expect(store.getState().sparsePresetsByRepo[serverKey]).toEqual([])
   })
 
+  it('puts back only the preset whose delete failed, keeping one saved meanwhile', async () => {
+    const store = createTestStore()
+    store.setState({ repos: [server] })
+    const target = { repoId: 'web-app', hostId: 'runtime:build-box' } as const
+    await store.getState().fetchSparsePresets(target.repoId, target.hostId)
+
+    const lost = Promise.withResolvers<never>()
+    callRuntimeRpc.mockReturnValueOnce(lost.promise)
+    const removal = store.getState().removeSparsePreset({ ...target, presetId: 'p1' })
+    const saved = { ...preset, id: 'p2', name: 'web' }
+    callRuntimeRpc.mockResolvedValueOnce({ preset: saved })
+    await store.getState().saveSparsePreset({ ...target, name: 'web', directories: ['api'] })
+    lost.reject(new Error('timed out'))
+
+    await expect(removal).rejects.toThrow('timed out')
+    expect(store.getState().sparsePresetsByRepo[serverKey]).toEqual([preset, saved])
+  })
+
   it('drops only the removed host’s cache, and keeps a bucket its SSH twin still uses', () => {
     const ssh: Repo = { ...local, executionHostId: 'ssh:dev' }
     const state = {

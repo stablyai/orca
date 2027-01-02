@@ -6493,7 +6493,8 @@
       "connectLinear": "Linear’ı bağla",
       "source": "Oluşturulacak yer",
       "linearTeamsEmpty": "Linear takımı bulunamadı. Bilgisayarınızdaki Linear bağlantısını kontrol edin.",
-      "linearTeamsFailed": "Linear takımları yüklenemedi."
+      "linearTeamsFailed": "Linear takımları yüklenemedi.",
+      "draftLoadFailed": "Taslağınız yüklenemedi"
     },
     "workspaceAgentSelection": {
       "blankTerminal": "Boş Terminal"
@@ -10407,6 +10408,18 @@
       "agentCopies_one": "{{agents}}, sohbetlerin kendi kopyasını tutar.",
       "agentCopies_other": "{{agents}}, sohbetlerin kendi kopyasını tutar.",
       "copiesLeft": "Bazı sohbetler hâlâ {{agents}} içinde olabilir."
+    },
+    "people": {
+      "title": "Kişiler",
+      "admin": "Yönetici",
+      "member": "Üye",
+      "declined": "Reddedildi",
+      "emailNotSent": "E-posta gönderilmedi",
+      "invited": "Davet edildi"
+    },
+    "member": {
+      "askAdmin": "Bunu yalnızca bir yönetici yapabilir. Şu kişilere sorun: {{names}}.",
+      "adminOnly": "Bunu yalnızca bir yönetici yapabilir."
     }
   },
   "sidebar": {
