@@ -12,6 +12,7 @@ import {
   rejectClaudeDispatchWaiters,
   releaseClaudeDispatchWaitersInDoubt
 } from '../dispatch/claude-structured-dispatch'
+import { claudeStartedUnechoedSend } from '../dispatch/claude-structured-dispatch-waiters'
 import { readClaudeFrameString } from '../startup/claude-structured-init-proof'
 import { claudeText } from '../journal/claude-structured-item-translation'
 import { isRootClaudeFrame } from './claude-turn-opening'
@@ -74,19 +75,6 @@ export function observeClaudeCommandLifecycle(
       onSettledLate
     )
   }
-}
-
-/** Local commands such as `/goal` can output before their echo; bind them to the started send. */
-export function claudeStartedUnechoedSend(session: ClaudeSession): ClaudeStartedSend | null {
-  const waiter = session.dispatchWaiters.find(
-    (candidate) => candidate.commandLifecycle === 'started' && candidate.clientMessageId !== null
-  )
-  return waiter?.clientMessageId
-    ? {
-        clientMessageId: waiter.clientMessageId,
-        ...(waiter.requestedAt === null ? {} : { requestedAt: waiter.requestedAt })
-      }
-    : null
 }
 
 /** Claude also announces resume replays, hook titles and Orca's own renames; only a title inside the

@@ -1,13 +1,26 @@
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { claudePromptUuidForSubmission } from '../lifecycle/claude-structured-session-id'
 import type { ClaudeUnansweredSend } from '../../subagents/claude-subagent-journaled-identities'
-import type { ClaudeDispatchWaiter } from '../claude-structured-dispatch-state'
+import type { ClaudeDispatchWaiter, ClaudeStartedSend } from '../claude-structured-dispatch-state'
 import type { ClaudeSession } from '../claude-structured-session-state'
 
 export const MAX_RETIRED_DISPATCH_WAITERS = 64
 
 // Never equals claudeDispatchContentKey (which starts with `v1:`), so seeded waiters match by UUID only.
 const UNMATCHABLE_REPLAY_CONTENT_KEY = ''
+
+/** Local commands such as `/goal` can output before their echo; bind them to the started send. */
+export function claudeStartedUnechoedSend(session: ClaudeSession): ClaudeStartedSend | null {
+  const waiter = session.dispatchWaiters.find(
+    (candidate) => candidate.commandLifecycle === 'started' && candidate.clientMessageId !== null
+  )
+  return waiter?.clientMessageId
+    ? {
+        clientMessageId: waiter.clientMessageId,
+        ...(waiter.requestedAt === null ? {} : { requestedAt: waiter.requestedAt })
+      }
+    : null
+}
 
 export function forgetRetiredWaiter(session: ClaudeSession, waiter: ClaudeDispatchWaiter): void {
   const index = session.retiredDispatchWaiters.indexOf(waiter)

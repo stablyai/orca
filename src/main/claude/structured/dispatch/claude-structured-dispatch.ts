@@ -23,7 +23,6 @@ import {
   claudeDispatchRejection,
   rejectClaudeBuiltinReset
 } from './claude-structured-dispatch-content'
-import { claudeStartedUnechoedSend } from '../turns/claude-command-lifecycle'
 import { withClaudeMcpSkill } from '../mcp-skills/claude-mcp-skill-session'
 import { claudeNextJoinsCompactedRequest } from '../../cli-capabilities/claude-hook-event-versions'
 import { dispatchWriteOutcomeUnknownReason } from '../../../native-chat/agent-session-journal/projection/journal-dispatch-doubt-reasons'
@@ -132,7 +131,7 @@ export function claudeInputTarget(session: ClaudeSession) {
   if (turn?.commandTurnId) {
     return `command:${turn.commandTurnId}`
   }
-  const pending = claudeStartedUnechoedSend(session)
+  const pending = waitersApi.claudeStartedUnechoedSend(session)
   return pending ? `send:${pending.clientMessageId}` : null
 }
 

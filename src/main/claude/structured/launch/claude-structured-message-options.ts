@@ -56,16 +56,6 @@ import {
 
 const defaultLogger = createStructuredAgentSessionLogger()
 
-export async function applyClaudeMessageOptions(
-  session: ClaudeSession,
-  options: AgentSessionExecutionOptions,
-  timeoutMs: number | undefined,
-  signal?: AbortSignal
-): Promise<void> {
-  await applyClaudeModelOptions(session, options, timeoutMs, signal)
-  await applyClaudeMessageMode(session, options, timeoutMs, signal)
-}
-
 /** What a reply or a /compact runs on; a /compact needs no permission mode. */
 export async function applyClaudeModelOptions(
   session: ClaudeSession,
