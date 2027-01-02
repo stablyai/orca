@@ -597,6 +597,8 @@ for round_ in range(1, rounds + 1):
         group_hang(round_)
     elif group == 'keep':
         group_keep(round_)
+    elif group == 'starve':
+        keep(Case(f'keep-starve-{round_}', kind='starve', expect='KEPT'), 'starve')
     elif group == 'exit':
         group_exit(round_)
     elif group == 'control':

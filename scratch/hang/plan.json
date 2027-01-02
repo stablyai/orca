@@ -1,66 +1,34 @@
 [
   {
-    "group": "exit",
-    "arch": "x64",
-    "server": "patched",
-    "part": "counted-signed",
-    "rounds": 3,
-    "names": ""
-  },
-  {
-    "group": "exit",
+    "group": "starve",
     "arch": "arm64",
     "server": "patched",
-    "part": "counted-signed",
-    "rounds": 3,
+    "part": "counted-starve-a",
+    "rounds": 2,
     "names": ""
   },
   {
-    "group": "control",
-    "arch": "x64",
-    "server": "published",
-    "part": "counted-signed",
-    "rounds": 3,
-    "names": ""
-  },
-  {
-    "group": "control",
-    "arch": "arm64",
-    "server": "published",
-    "part": "counted-signed",
-    "rounds": 3,
-    "names": ""
-  },
-  {
-    "group": "recover",
-    "arch": "x64",
-    "server": "patched",
-    "part": "counted-signed",
-    "rounds": 5,
-    "names": ""
-  },
-  {
-    "group": "recover",
+    "group": "starve",
     "arch": "arm64",
     "server": "patched",
-    "part": "counted-signed",
-    "rounds": 5,
+    "part": "counted-starve-b",
+    "rounds": 2,
     "names": ""
   },
   {
-    "group": "recover",
-    "arch": "x64",
-    "server": "published",
-    "part": "counted-signed",
-    "rounds": 5,
-    "names": ""
-  },
-  {
-    "group": "recover",
+    "group": "starve",
     "arch": "arm64",
-    "server": "published",
-    "part": "counted-signed",
-    "rounds": 5,
+    "server": "patched",
+    "part": "counted-starve-c",
+    "rounds": 2,
+    "names": ""
+  },
+  {
+    "group": "starve",
+    "arch": "arm64",
+    "server": "patched",
+    "part": "counted-starve-d",
+    "rounds": 2,
     "names": ""
   }
 ]

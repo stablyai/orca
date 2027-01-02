@@ -165,3 +165,13 @@ Written after seeing six of its cases (`control`, arm64): all six moved, kept th
 - The script now signs in to the first server before the move. If that fails, the case is INVALID, never PASS. Nothing else in the rule changes: a refusal after that sign-in is a FAIL.
 - Every verdict on a handover case (`exit`, `control`, `recover`) of that run is void because of this script fault, PASS and FAIL alike. The rerun, on its own branch and on fresh servers with the same numbers, replaces them as a whole, never case by case. Their other terms are still read: a lost terminal or a stopped working server there still counts against the change.
 - Its other groups send no signed-in request and stay counted.
+
+## keep-starve on arm64, again in full
+
+Written after seeing run 53254612494 and before this rerun starts. There, arm64 had 4 servers that count: the publish step of the fifth lasted only 44.1 s. All five published and stayed alive. Under the rule the case is untested.
+
+- 8 new servers, planned before the start: 4 jobs on fresh runners, 2 servers each, one after the other. Here `keep-starve` runs alone; in the first run four other `keep` servers ran beside it on the same machine.
+- At least 5 of the 8 must count, which means a step of at least 60 s. With fewer, the case stays untested.
+- Every server is judged, counted or not: one that is stopped, ends itself or is wrongly called hung fails the case.
+- The first five stay in the report beside these. They are neither added to the 8 nor replaced.
+- No limit changes. `keep-busy` is not run again: untested, its step lasted 8.6 to 25.2 s.
