@@ -9,15 +9,11 @@ import {
   filterWorkspaceRows,
   type WorkspaceRowFactReader
 } from '../../../../src/shared/workspace-view/workspace-row-filters'
-import { foldSearchText } from '#shared/locale-lowercase-index'
-import {
-  includesComposedSearchText,
-  toSearchWords
-} from '../../../../src/shared/quick-open/quick-open-path-search'
+import { toSearchWords } from '#shared/quick-open/quick-open-path-search'
 import type { FilterState, Worktree } from './workspace-list-types'
 import { resolveWorktreeHostId } from '../row-presentation/worktree-host-context-labels'
 import { getWorktreeRowIdentity } from '../row-presentation/worktree-host-row-identity'
-import { shortBranchName } from '../row-presentation/worktree-display-name'
+import { rowMatchesSearchWords } from './workspace-list-search'
 
 // Idle prompts have no recent output; live terminals or unread output still count as active.
 export function isWorktreeActive(
@@ -161,11 +157,10 @@ export function filterWorktrees(
       }
     }
   }
-  return result.filter((w) => {
-    if (extraSearchMatch?.(w) === true || extraDescendants?.has(getWorktreeRowIdentity(w))) {
-      return true
-    }
-    const folded = foldSearchText(`${w.displayName} ${shortBranchName(w.branch)} ${w.repo}`)
-    return searchWords.every((word) => includesComposedSearchText(folded, word))
-  })
+  return result.filter(
+    (w) =>
+      rowMatchesSearchWords(w, searchWords) ||
+      extraSearchMatch?.(w) === true ||
+      extraDescendants?.has(getWorktreeRowIdentity(w))
+  )
 }
