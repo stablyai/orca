@@ -75,7 +75,12 @@ function installHostApp(): void {
 }
 import { createHash } from 'node:crypto'
 import { buildInstallFixture } from './daemon-host-relocation.test-fixture'
-import { executeManifest } from '../daemon-host-manifest'
+import {
+  buildDaemonHostManifest,
+  executeManifest,
+  WINDOWS_POWER_REQUIRED
+} from '../daemon-host-manifest'
+import { inventoryRootsAsync } from '../daemon-host-inventory-roots'
 import { removeDaemonHostTree } from '../daemon-host-tree-walk'
 import { collectPinnedDaemonVersions } from '../daemon-host-pinned-versions'
 import { getDaemonHostRootDir } from '../daemon-host-relocation'
@@ -157,6 +162,45 @@ describe('executeManifest', () => {
         expected: new Map([['entry.js', fingerprinted]])
       })
     ).rejects.toThrow('code changed while copying')
+  })
+})
+
+describe('windows-power daemon host manifest', () => {
+  it('copies and fingerprints the windows-power addon required by the daemon opt-out', async () => {
+    const sources = {
+      appDir: installDir,
+      execPath: join(installDir, 'Orca.exe'),
+      resourcesPath: join(installDir, 'resources'),
+      entrySourcePath: join(
+        installDir,
+        'resources',
+        'app.asar.unpacked',
+        'out',
+        'main',
+        'daemon-entry.js'
+      ),
+      entryRelPath: 'resources/app.asar.unpacked/out/main/daemon-entry.js',
+      windowsProcessTreeDir: join(
+        installDir,
+        'resources',
+        'node_modules',
+        '@vscode',
+        'windows-process-tree'
+      )
+    }
+    const powerDir = join(installDir, 'resources', 'node_modules', '@orca', 'windows-power')
+    const powerOp = buildDaemonHostManifest(sources).find((op) => op.sourcePath === powerDir)
+    expect(powerOp?.kind).toBe('dir')
+    for (const relative of WINDOWS_POWER_REQUIRED) {
+      expect(powerOp?.filter?.(join(powerDir, relative))).toBe(true)
+    }
+    expect(powerOp?.filter?.(join(powerDir, 'build', 'Release', 'obj', 'addon.obj'))).toBe(false)
+    const roots = await inventoryRootsAsync(sources)
+    expect(roots).not.toBeNull()
+    const rootDests = new Set((roots ?? []).map((root) => root.destRel))
+    for (const relative of WINDOWS_POWER_REQUIRED) {
+      expect(rootDests.has(`resources/node_modules/@orca/windows-power/${relative}`)).toBe(true)
+    }
   })
 })
 

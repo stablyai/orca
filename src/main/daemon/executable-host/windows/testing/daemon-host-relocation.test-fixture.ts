@@ -58,6 +58,15 @@ export function buildInstallFixture(root: string): void {
   writeFileSync(join(registryDir, 'build', 'Release', 'orca_windows_registry.node'), 'native')
   writeFileSync(join(registryDir, 'build', 'Release', 'orca_windows_registry.pdb'), 'symbols')
   writeFileSync(join(registryDir, 'build', 'Release', 'obj', 'addon.obj'), 'intermediate')
+  const powerDir = join(root, 'resources', 'node_modules', '@orca', 'windows-power')
+  mkdirSync(join(powerDir, 'build', 'Release', 'obj'), { recursive: true })
+  const actualPowerDir = join(import.meta.dirname, '../../../../../../native/windows-power')
+  for (const name of ['package.json', 'index.js']) {
+    cpSync(join(actualPowerDir, name), join(powerDir, name))
+  }
+  writeFileSync(join(powerDir, 'build', 'Release', 'orca_windows_power.node'), 'native')
+  writeFileSync(join(powerDir, 'build', 'Release', 'orca_windows_power.pdb'), 'symbols')
+  writeFileSync(join(powerDir, 'build', 'Release', 'obj', 'addon.obj'), 'intermediate')
   const processTreeDir = join(root, 'resources', 'node_modules', '@vscode', 'windows-process-tree')
   mkdirSync(join(processTreeDir, 'build', 'Release'), { recursive: true })
   mkdirSync(join(processTreeDir, 'lib'), { recursive: true })

@@ -283,6 +283,8 @@ impl OwnedWinJobHandle {
             if job.is_null() {
                 return None;
             }
+            // Normalize every descendant that joins this PTY's job, not just the shell.
+            crate::process_power::watch_job(job);
             let mut limit_flags: u32 = 0;
             let mut active_limit: u32 = 0;
             if let Some(limit) = active_process_limit.filter(|&l| l > 0) {

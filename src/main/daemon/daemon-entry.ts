@@ -55,9 +55,11 @@ import { leaseAppImageGenerationForCurrentProcess } from '../cli/appimage/appima
 import { createDaemonShutdownDeadline } from './launch/daemon-shutdown-deadline'
 import { setDaemonProcessName } from './daemon-process-name'
 import { startIdleMallocTrim } from '../memory/idle-malloc-trim'
+import { installWindowsProcessPerformancePolicy } from '../power/windows-process-power'
 
 async function main(): Promise<void> {
   bootstrapHostProcess('daemon-entry')
+  installWindowsProcessPerformancePolicy()
   // The parent closes startup stderr after readiness; later EPIPE errors must not kill the daemon.
   process.stderr.on('error', () => {})
   holdWindowsParentProcess()

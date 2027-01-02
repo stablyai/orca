@@ -5,6 +5,7 @@ import {
   type SpawnOptions as NodeSpawnOptions,
   type ChildProcess
 } from 'node:child_process'
+import { applySpawnedChildProcessPolicy } from './native-process-spawn'
 
 // Preserve fork semantics for module resolution, execPath overrides, and inherited execArgv.
 export type ForkSpec = {
@@ -35,9 +36,11 @@ export function forkProcess(spec: ForkSpec): ChildProcess {
     ...(spec.serialization ? { serialization: spec.serialization } : {})
   }
   // Node forwards this undocumented fork option to spawn, preventing console flashes on Windows.
-  return nodeFork(
+  const child = nodeFork(
     spec.modulePath,
     [...(spec.args ?? [])],
     Object.assign({}, options, { windowsHide: true })
   )
+  applySpawnedChildProcessPolicy(child.pid)
+  return child
 }

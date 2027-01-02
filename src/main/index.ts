@@ -67,6 +67,7 @@ import { registerOrcaProtocolClient } from './startup/open-routing/orca-protocol
 import { clearWindowsStdHandleInheritance } from './startup/windows-startup/windows-std-handle-inheritance'
 import { holdWindowsParentProcess } from './windows/windows-host-job'
 import { installWindowsIsolatedSpawner } from './startup/windows-startup/windows-isolated-spawner'
+import { installWindowsProcessPerformancePolicy } from './power/windows-process-power'
 import { removeWin32OpenSshPosixFdStateEnv } from '../shared/shell/launch/win32-openssh-posix-fd-state-env'
 import { dropE2eSpawnLogOutsideE2e } from './startup/testing/e2e-spawn-log-env'
 import {
@@ -195,6 +196,8 @@ holdWindowsParentProcess()
 // Before anything spawns: no child may inherit Orca's std handles.
 clearWindowsStdHandleInheritance()
 installWindowsIsolatedSpawner()
+// Keep main and its spawned children out of Windows background EcoQoS (#84904).
+installWindowsProcessPerformancePolicy()
 // A relaunch or installer inherits the parent's published WSL gate state; this process recomputes.
 ignoreInheritedWslHostsGateState()
 // Build-time cache generation and uninstaller cleanups run instead of the app, never alongside it.

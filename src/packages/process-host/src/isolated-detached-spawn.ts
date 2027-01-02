@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events'
 import { win32 } from 'node:path'
 import type { ProcessSpec } from './process-spec'
 import { spawnProcess } from './run-process'
+import { applySpawnedChildProcessPolicy } from './native-process-spawn'
 import { resolveSpawn } from './spawn-resolution'
 import { hasSpawnObserver, notifySpawnObserver } from './spawn-observer'
 import { quoteWindowsArgumentLikeLibuv } from './windows-command-line'
@@ -74,7 +75,11 @@ export function buildWindowsEnvironmentBlock(
  * cmd.exe or a relative-path lookup.
  */
 export function spawnDetachedWithoutInheritance(spec: DetachedSpec): DetachedChild {
-  const fallback = (): DetachedChild => spawnProcess({ ...spec, detached: true, stdio: 'ignore' })
+  const fallback = (): DetachedChild => {
+    const child = spawnProcess({ ...spec, detached: true, stdio: 'ignore' })
+    applySpawnedChildProcessPolicy(child.pid)
+    return child
+  }
   const spawner = isolatedSpawner
   if (process.platform !== 'win32' || !spawner) {
     return fallback()
@@ -118,6 +123,7 @@ export function spawnDetachedWithoutInheritance(spec: DetachedSpec): DetachedChi
       onExit
     )
     pid = spawned.pid
+    applySpawnedChildProcessPolicy(pid)
     if (startedAt !== null) {
       notifySpawnObserver(resolved.file, resolved.args, performance.now() - startedAt)
     }

@@ -16,3 +16,16 @@ export declare function releasePowerRequest(request: PowerRequest): void
 
 /** Whether this machine sleeps through Modern Standby (S0 low power idle); null if unreadable. */
 export declare function isModernStandbyCapable(): boolean | null
+
+export type PowerThrottlingOptOutResult = {
+  /** True when SetProcessInformation accepted the execution-speed EcoQoS opt-out. */
+  throttlingDisabled: boolean
+  /** True when an inherited IDLE_PRIORITY_CLASS was raised to NORMAL_PRIORITY_CLASS. */
+  priorityRaised: boolean
+}
+
+/** Opts this process out of Windows EcoQoS and raises an inherited idle priority class; never throws for unsupported builds. */
+export declare function optOutOfPowerThrottling(): PowerThrottlingOptOutResult
+
+/** Same opt-out for another process; an exited or inaccessible process yields both flags false. */
+export declare function optOutOfPowerThrottlingForProcess(pid: number): PowerThrottlingOptOutResult

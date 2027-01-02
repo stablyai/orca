@@ -1,6 +1,8 @@
 #[cfg(target_os = "macos")]
 mod mac_responsibility;
 mod process_inspect;
+#[cfg(windows)]
+mod process_power;
 mod pty_session;
 mod server;
 mod startup_vt_filter;
@@ -1027,6 +1029,10 @@ fn run_server(cfg: ServerCliConfig) {
 }
 
 fn main() {
+    // Windows EcoQoS and inherited idle priority throttle hidden PTY children; normalize before spawning any.
+    #[cfg(windows)]
+    process_power::opt_out_current_process();
+
     let mut kill_on_close_job_mode: Option<bool> = None;
     let mut listen_endpoint: Option<String> = None;
     let mut token_file: Option<PathBuf> = None;

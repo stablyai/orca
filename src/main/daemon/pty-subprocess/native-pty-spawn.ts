@@ -6,6 +6,7 @@ import { createDaemonPtyPhysicalOwner } from './daemon-pty-physical-owner'
 import type { DaemonPtyPhysicalOwner } from './subprocess-handle'
 import { dropInheritedNiceBoost } from '@orca/process-host/native-process-spawn'
 import { assertWslDistroAllowed } from '@orca/process-host/wsl-distro-allowlist'
+import { optOutOfWindowsPowerThrottlingForProcess } from '../../power/windows-process-power'
 import type * as pty from 'node-pty'
 import {
   hostReportsChildExitStatus,
@@ -103,6 +104,13 @@ export async function spawnNativeDaemonPty(args: {
       // Linux-only, and an older process-host left by a partial update lacks it (#51055).
       if (process.platform === 'linux') {
         dropInheritedNiceBoost(proc.pid)
+      }
+      // Rust-host children are normalized by orca-terminal-host; only node-pty fallback needs the PID hook.
+      if (
+        process.platform === 'win32' &&
+        !('isRustPtyHost' in proc && proc.isRustPtyHost === true)
+      ) {
+        optOutOfWindowsPowerThrottlingForProcess(proc.pid)
       }
     } catch (error) {
       const retirement = takePtySpawnRetirement(error)

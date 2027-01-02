@@ -7,6 +7,10 @@
 // kill-on-close job Orca was launched into (an OpenSSH session's, a terminal's). A job that forbids
 // breakaway fails that with ERROR_ACCESS_DENIED; the spawn then retries inside it and reports so.
 
+#ifndef _WIN32_WINNT
+#define _WIN32_WINNT 0x0A00
+#endif
+
 #include "isolated-spawn.h"
 
 #include <windows.h>
@@ -81,6 +85,15 @@ void CALLBACK OnProcessExited(PVOID context, BOOLEAN /*timedOut*/) {
   }
 }
 
+// Best-effort opt-out for an isolated child; older Windows builds may reject ProcessPowerThrottling.
+void ClearExecutionSpeedThrottling(HANDLE process) {
+  PROCESS_POWER_THROTTLING_STATE state = {};
+  state.Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION;
+  state.ControlMask = PROCESS_POWER_THROTTLING_EXECUTION_SPEED;
+  state.StateMask = 0;
+  SetProcessInformation(process, ProcessPowerThrottling, &state, sizeof(state));
+}
+
 Napi::Value ThrowWin32(Napi::Env env, const char* syscall, DWORD code) {
   Napi::Error::New(env, std::string(syscall) + " failed with Win32 error " + std::to_string(code))
       .ThrowAsJavaScriptException();
@@ -134,8 +147,12 @@ Napi::Value SpawnIsolated(const Napi::CallbackInfo& info, WORD showWindow) {
   startup.StartupInfo.hStdError = nul;
   startup.lpAttributeList = attributes;
   PROCESS_INFORMATION created{};
-  const DWORD flags = CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP |
-                      EXTENDED_STARTUPINFO_PRESENT;
+  DWORD flags = CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP |
+                EXTENDED_STARTUPINFO_PRESENT;
+  // Only override an inherited IDLE class; otherwise preserve the caller's priority.
+  if (GetPriorityClass(GetCurrentProcess()) == IDLE_PRIORITY_CLASS) {
+    flags |= NORMAL_PRIORITY_CLASS;
+  }
   DWORD error = ERROR_SUCCESS;
   auto create = [&](DWORD extra) {
     // CreateProcessW may write to the command line buffer, so each attempt gets a fresh copy.
@@ -158,6 +175,7 @@ Napi::Value SpawnIsolated(const Napi::CallbackInfo& info, WORD showWindow) {
   if (!ok) {
     return ThrowWin32(env, "CreateProcessW", error);
   }
+  ClearExecutionSpeedThrottling(created.hProcess);
   CloseHandle(created.hThread);
 
   auto result = Napi::Object::New(env);

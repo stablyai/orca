@@ -592,7 +592,12 @@ function loadNativeModule(moduleName) {
     return
   }
   if (moduleName === '@orca/windows-power') {
-    projectRequire(moduleName).isModernStandbyCapable()
+    const power = projectRequire(moduleName)
+    power.isModernStandbyCapable()
+    const exports = ['optOutOfPowerThrottling', 'optOutOfPowerThrottlingForProcess']
+    if (!exports.every((name) => typeof power[name] === 'function')) {
+      throw new Error('stale build without the newest export; rebuild it')
+    }
     return
   }
   if (moduleName === '@orca/windows-registry') {

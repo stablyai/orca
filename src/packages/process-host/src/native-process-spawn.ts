@@ -66,6 +66,26 @@ export function dropInheritedNiceBoost(pid: number | undefined): void {
   }
 }
 
+export type SpawnedChildProcessPolicy = (pid: number) => void
+
+// The app supplies platform policy (e.g. Windows power throttling); the package keeps no native deps.
+let spawnedChildProcessPolicy: SpawnedChildProcessPolicy | null = null
+
+export function setSpawnedChildProcessPolicy(next: SpawnedChildProcessPolicy | null): void {
+  spawnedChildProcessPolicy = next
+}
+
+export function applySpawnedChildProcessPolicy(pid: number | undefined): void {
+  if (!spawnedChildProcessPolicy || !pid || pid <= 0) {
+    return
+  }
+  try {
+    spawnedChildProcessPolicy(pid)
+  } catch {
+    /* Best effort: the child may already be gone. */
+  }
+}
+
 export function spawnNativeProcess(
   program: string,
   args: readonly string[],
@@ -91,6 +111,7 @@ export function spawnNativeProcess(
         ...(binary !== safeProgram ? { argv0: options.argv0 || safeProgram } : {})
       })
       dropInheritedNiceBoost(child.pid)
+      applySpawnedChildProcessPolicy(child.pid)
       return child
     } finally {
       if (start !== undefined) {

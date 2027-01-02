@@ -987,6 +987,8 @@ mod win32 {
 
         let proc_handle = OwnedHandle(pi.h_process);
         let thread_handle = OwnedHandle(pi.h_thread);
+        // Opt the suspended child out of Windows EcoQoS and inherited idle priority before it runs.
+        crate::process_power::opt_out_of_power_throttling(proc_handle.0);
         let allow_breakaway = !is_msys_or_cygwin_shell(&resolved_file);
         let job = crate::process_inspect::OwnedWinJobHandle::create_and_assign_handle(
             proc_handle.0,
