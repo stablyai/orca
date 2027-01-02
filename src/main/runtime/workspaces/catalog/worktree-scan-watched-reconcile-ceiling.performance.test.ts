@@ -400,14 +400,28 @@ describe('watched worktree reconcile ceiling performance contract', () => {
       await listDetectedGitWorktrees(store, repo)
       expect(desktopScans).toBe(2)
 
+      // External logs/HEAD-only commits classify as headIdentityRepoIds and still invalidate.
+      windowOpen = false
+      handleLocalWatchEvents(
+        watch,
+        null,
+        [{ type: 'update', path: path.join(commonDir, 'worktrees', 'wt-1', 'logs', 'HEAD') }],
+        () => [watch]
+      )
+      windowOpen = true
+      const afterCommitMs = afterAddMs + 60_000
+      vi.setSystemTime(afterCommitMs)
+      await listDetectedGitWorktrees(store, repo)
+      expect(desktopScans).toBe(3)
+
       // Watcher overflow while windowless invalidates instead of reusing pre-close rows for 5 min.
       windowOpen = false
       handleWatchOverflow(watch, () => [watch])
       windowOpen = true
-      const afterOverflowMs = afterAddMs + 60_000
+      const afterOverflowMs = afterCommitMs + 60_000
       vi.setSystemTime(afterOverflowMs)
       await listDetectedGitWorktrees(store, repo)
-      expect(desktopScans).toBe(3)
+      expect(desktopScans).toBe(4)
 
       // Watcher error while windowless also invalidates without scheduling window notifications.
       windowOpen = false
@@ -416,7 +430,7 @@ describe('watched worktree reconcile ceiling performance contract', () => {
       const afterErrorMs = afterOverflowMs + 60_000
       vi.setSystemTime(afterErrorMs)
       await listDetectedGitWorktrees(store, repo)
-      expect(desktopScans).toBe(4)
+      expect(desktopScans).toBe(5)
 
       // A structural event buffered right before closing still invalidates when its timer flushes.
       handleLocalWatchEvents(
@@ -428,9 +442,24 @@ describe('watched worktree reconcile ceiling performance contract', () => {
       windowOpen = false
       vi.advanceTimersByTime(300)
       windowOpen = true
-      vi.setSystemTime(afterErrorMs + 60_000)
+      const afterCloseFlushMs = afterErrorMs + 60_000
+      vi.setSystemTime(afterCloseFlushMs)
       await listDetectedGitWorktrees(store, repo)
-      expect(desktopScans).toBe(5)
+      expect(desktopScans).toBe(6)
+
+      // A logs/HEAD commit buffered right before closing also invalidates on timer flush.
+      handleLocalWatchEvents(
+        watch,
+        null,
+        [{ type: 'update', path: path.join(commonDir, 'logs', 'HEAD') }],
+        () => [watch]
+      )
+      windowOpen = false
+      vi.advanceTimersByTime(300)
+      windowOpen = true
+      vi.setSystemTime(afterCloseFlushMs + 60_000)
+      await listDetectedGitWorktrees(store, repo)
+      expect(desktopScans).toBe(7)
     } finally {
       warnSpy.mockRestore()
       clearTimeout(watch.notifyTimer ?? undefined)

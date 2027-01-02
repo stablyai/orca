@@ -151,19 +151,24 @@ function invalidatePendingCatalogChanges(
   changes?: Partial<WorktreeBaseCollectedChanges>
 ): void {
   const structure = changes?.structureRepoIds
+  const headIdentity = changes?.headIdentityRepoIds
   const headMoves = changes?.headMoveRepoIds
   if (
     watch.pendingStructureRepoIds.size === 0 &&
+    watch.pendingHeadIdentityRepoIds.size === 0 &&
     watch.pendingHeadMoveRepoIds.size === 0 &&
     (structure?.length ?? 0) === 0 &&
+    (headIdentity?.length ?? 0) === 0 &&
     (headMoves?.length ?? 0) === 0
   ) {
     return
   }
   const repoIds = new Set([
     ...watch.pendingStructureRepoIds,
+    ...watch.pendingHeadIdentityRepoIds,
     ...watch.pendingHeadMoveRepoIds,
     ...(structure ?? []),
+    ...(headIdentity ?? []),
     ...(headMoves ?? [])
   ])
   for (const repoId of repoIds) {
