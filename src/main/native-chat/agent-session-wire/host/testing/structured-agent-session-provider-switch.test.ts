@@ -13,6 +13,7 @@ import {
   type QueuedMessageTestRig
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import {
+  HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION,
   HOST_TEST_THREAD as THREAD
 } from './structured-agent-session-host-test-data.test-fixture'
@@ -326,6 +327,25 @@ describe('in-chat harness switching invariants', () => {
     expect(after.provider).toBe('claude')
     expect(after.lease).toEqual(before.lease)
     expect(after.providerHandleChain).toEqual(before.providerHandleChain)
+  })
+
+  it('keeps the outgoing agent when stopping it outlasts what the caller waits', async () => {
+    let now = NOW
+    rig = await createQueuedMessageTestRig({
+      agent: 'claude',
+      restartable: true,
+      now: () => now,
+      hostDeps: { resolveSwitchAccountHome: async () => codexHome },
+      wrapAdapter: (adapter) => ({
+        ...adapter,
+        disposeSession: async () => {
+          now += 60_000
+          return true
+        }
+      })
+    })
+    await expect(rig.host.mutations.setAgent(pick, authority)).rejects.toThrow(/took too long/)
+    expect(rig.store.getRecord(SESSION)?.provider).toBe('claude')
   })
 
   it('preserves a composer choice admitted during the account and listing lookup', async () => {

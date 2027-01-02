@@ -21,9 +21,12 @@ const ACCOUNTS_AND_SETTINGS = [
 export const isAutomationWrite = (method: string): boolean =>
   /^automation\.(cancelRun|create|delete|rerun|runNow|update)$/.test(method)
 
-/** Whether a method changes a bot, an automation, or this computer's accounts, settings or skills. */
+/** Whether a method changes a bot, an automation, or this computer's accounts, settings or skills.
+ *  `agentSession.setAgent` can change a bot's default agent and model. */
 export function memberMayNotRun(method: string): boolean {
   return /^(bots|webhooks)\./.test(method)
     ? !BOT_WORK.test(method)
-    : isAutomationWrite(method) || ACCOUNTS_AND_SETTINGS.some((group) => group.test(method))
+    : method === 'agentSession.setAgent' ||
+        isAutomationWrite(method) ||
+        ACCOUNTS_AND_SETTINGS.some((group) => group.test(method))
 }

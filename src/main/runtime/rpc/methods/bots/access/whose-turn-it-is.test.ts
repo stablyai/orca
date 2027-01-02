@@ -105,8 +105,8 @@ function asMessage(body: AgentJournalItemBody): AgentJournalMessageItem {
   }
   return body
 }
-const refused = async () =>
-  memberTurnRefuses(runtime, 'bots.memory.forget', {}, RANGER_THREAD, {
+const refused = async (method = 'bots.memory.forget') =>
+  memberTurnRefuses(runtime, method, {}, RANGER_THREAD, {
     caller: LOCAL_CLI_RPC_CALLER
   })
 const savedFor = async () =>
@@ -415,6 +415,7 @@ it.each<[string, BotRequestAsker[], boolean]>([
     message('t0', { kind: 'turn', turnId: 'p0', state: 'running', userItemId: 'u0' })
   ]
   expect(await refused()).toBe(isRefused)
+  expect(await refused('agentSession.setAgent')).toBe(isRefused)
 })
 
 it('goes on for whose the mail was, and leaves mail nobody is known for to whoever wrote before', async () => {

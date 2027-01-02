@@ -66,6 +66,8 @@ const selection = (r: AgentSessionRecord) => ({
   effort: r.options?.effort
 })
 const changed = 'The chat changed during selection. Check its current agent and try again.'
+/** Nothing is saved after this long. Shorter than the CLI waits, so its answer matches the chat. */
+const SET_AGENT_LIMIT_MS = 60_000
 
 async function requireIdle(ctx: Context, id: string, session: StructuredAgentSessionHostSession) {
   if (
@@ -156,6 +158,24 @@ async function preflight(
     return { error: 'Choose an effort listed for this model.' } as const
   }
   return { account }
+}
+
+/** The account to run as, once the requested choice is known to be listed for it. */
+async function resolveAccount(...args: Parameters<typeof preflight>) {
+  const lookup = preflight(...args).catch((error: unknown) => ({
+    error:
+      error instanceof InvalidArgumentError
+        ? error.message
+        : 'Could not discover models. Check the agent configuration.'
+  }))
+  const ready = await withTimeout(lookup, 20000, null)
+  if (!ready) {
+    throw new InvalidArgumentError('Account or model discovery timed out. Try again.')
+  }
+  if ('error' in ready) {
+    throw new InvalidArgumentError(ready.error ?? changed)
+  }
+  return ready.account
 }
 
 async function saveChoices(
@@ -257,7 +277,14 @@ export async function setStructuredAgentSessionAgent(
   const { sessionId, agent, model, effort, updateBotDefault } = request
   const { deps } = ctx
   const options = { model, ...(effort ? { effort } : {}) }
+  const startedAt = ctx.now()
+  function checkTime() {
+    if (ctx.now() - startedAt >= SET_AGENT_LIMIT_MS) {
+      throw new InvalidArgumentError('This took too long, so nothing was changed. Try again.')
+    }
+  }
   function read() {
+    checkTime()
     authority.checkOwner()
     const r = deps.store.getRecord(sessionId)
     if (
@@ -333,19 +360,7 @@ export async function setStructuredAgentSessionAgent(
   }
   await requireIdle(ctx, sessionId, session)
   checkCurrent()
-  const lookup = preflight(ctx, request, authority, original).catch((error: unknown) => ({
-    error:
-      error instanceof InvalidArgumentError
-        ? error.message
-        : 'Could not discover models. Check the agent configuration.'
-  }))
-  const ready = await withTimeout(lookup, 20000, null)
-  if (!ready) {
-    throw new InvalidArgumentError('Account or model discovery timed out. Try again.')
-  }
-  if ('error' in ready) {
-    throw new InvalidArgumentError(ready.error ?? changed)
-  }
+  const account = await resolveAccount(ctx, request, authority, original)
   return ctx.serialize(sessionId, async () => {
     await requireIdle(ctx, sessionId, session)
     checkCurrent()
@@ -353,7 +368,7 @@ export async function setStructuredAgentSessionAgent(
     if (agent === original.provider) {
       if (
         session.child?.accountHome &&
-        !agentSessionAccountHomesEqual(ready.account, session.child.accountHome)
+        !agentSessionAccountHomesEqual(account, session.child.accountHome)
       ) {
         throw new InvalidArgumentError(changed)
       }
@@ -386,6 +401,7 @@ export async function setStructuredAgentSessionAgent(
         }
       }
     })
+    checkTime()
     if (!latest || latest === 'unreadable') {
       throw new InvalidArgumentError(changed)
     }
@@ -422,7 +438,7 @@ export async function setStructuredAgentSessionAgent(
     checkRelease()
     const updated = await commitProviderSwitchOnRecord(ctx, sessionId, session, latest, {
       provider: agent,
-      accountHome: ready.account,
+      accountHome: account,
       options,
       permissionMode: mode,
       pickedPermissionMode: undefined,

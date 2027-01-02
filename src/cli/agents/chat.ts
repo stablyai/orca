@@ -43,7 +43,8 @@ export const CHAT_HANDLERS: Record<string, CommandHandler> = {
           updateBotDefault: flags.get('update-bot-default') === true,
           operationId: randomUUID()
         },
-        { timeoutMs: 30000 }
+        // Longer than the host's own limit, so a timeout here never hides a switch it still makes.
+        { timeoutMs: 90_000 }
       )
       .catch((error: unknown) => {
         if (isMethodMissing(error, HOSTS_BEFORE.v1_4_330)) {
