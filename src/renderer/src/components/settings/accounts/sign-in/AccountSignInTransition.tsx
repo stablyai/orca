@@ -1,7 +1,7 @@
 import { Component, createRef, type ReactNode } from 'react'
 import { readPrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 
-type Props = { form: ReactNode; children: ReactNode; open: boolean; finishing?: ReactNode }
+type Props = { form: ReactNode; children: ReactNode; open: boolean }
 type Layout = { height: number; formHeight: number; ids: Set<string | undefined> }
 const timing = {
   duration: 360,
@@ -40,7 +40,11 @@ export class AccountSignInTransition extends Component<
     )
   }
 
-  componentDidUpdate(previous: Props, _state: Record<string, never>, before: Layout | null = null) {
+  componentDidUpdate(
+    _previous: Props,
+    _state: Record<string, never>,
+    before: Layout | null = null
+  ) {
     const body = this.body.current
     const slot = this.slot.current
     const outline = this.outline.current
@@ -52,7 +56,7 @@ export class AccountSignInTransition extends Component<
       return
     }
     const added = savedRows(body).find((row) => !before.ids.has(row.dataset.savedAccount))
-    if (this.pending && !added && Boolean(previous.finishing) === Boolean(this.props.finishing)) {
+    if (this.pending && !added) {
       return
     }
     this.reset()
@@ -100,10 +104,6 @@ export class AccountSignInTransition extends Component<
       )
     } else {
       this.pending = before
-      if (this.props.finishing) {
-        space.pause()
-        shell.pause()
-      }
     }
     space.onfinish = () => this.reset()
   }
@@ -130,10 +130,8 @@ export class AccountSignInTransition extends Component<
         <div
           ref={this.outline}
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 flex items-center overflow-hidden rounded-lg border border-border bg-muted/30 opacity-0"
-        >
-          {this.props.finishing}
-        </div>
+          className="pointer-events-none absolute inset-x-0 top-0 rounded-lg border border-border bg-muted/30 opacity-0"
+        />
         {this.props.children}
       </div>
     )

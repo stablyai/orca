@@ -14,14 +14,14 @@ import { escapeRegex } from '#shared/text/regex-escaping'
 export const WSL_DISTRO_HOLDER_MARKER = 'orca-wsl-distro-holder'
 
 /** How often the holder looks for orcad's release request; also the floor on how soon it ends. */
-export const WSL_DISTRO_HOLDER_POLL_SECONDS = 15
+const WSL_DISTRO_HOLDER_POLL_SECONDS = 15
 
 /**
  * The user's own processes that never make a distro "in use": session plumbing a login starts.
  * Kept tight on purpose; anything else the user runs (tmux, nohup jobs, servers) keeps the hold,
  * and so do long-lived per-user agents (gpg-agent, keyboxd, ssh-agent, an editor's server).
  */
-export const WSL_DISTRO_HOLDER_IGNORED_PROCESS_NAMES = ['systemd', '(sd-pam)', 'dbus-daemon']
+const WSL_DISTRO_HOLDER_IGNORED_PROCESS_NAMES = ['systemd', '(sd-pam)', 'dbus-daemon']
 
 /** Shells a login may start; any other child of `login` (a profile's `exec server`) still counts. */
 const LOGIN_SHELL_NAMES = ['bash', 'zsh', 'sh', 'dash', 'ksh', 'mksh', 'ash', 'fish', 'tcsh', 'csh']
@@ -29,7 +29,7 @@ const LOGIN_SHELL_NAMES = ['bash', 'zsh', 'sh', 'dash', 'ksh', 'mksh', 'ash', 'f
   .join('|')
 
 /** At most this many process names go into the blocked note, so a busy distro stays cheap. */
-export const WSL_DISTRO_HOLDER_BLOCKED_NAMES_MAX = 5
+const WSL_DISTRO_HOLDER_BLOCKED_NAMES_MAX = 5
 
 // Why short sleeps: busybox `sleep` (Alpine) rejects `infinity`. Why `rm` without -f: it claims the
 // request atomically, so an orcad that starts and clears it first keeps the holder (and the distro).
@@ -95,7 +95,7 @@ export function buildWslDistroHolderScript(
 
 /** `wsl.exe` argv for a holder. WSL keeps a distro up while a Windows-side client or anything started
  * through one still runs (orcad, its terminals); the holder covers the gaps when nothing does. */
-export function buildWslDistroHolderArgs(distro: string, user?: string): string[] {
+function buildWslDistroHolderArgs(distro: string, user?: string): string[] {
   return buildWslExecArgs(
     distro,
     ['/bin/sh', '-c', buildWslDistroHolderScript(), WSL_DISTRO_HOLDER_MARKER],

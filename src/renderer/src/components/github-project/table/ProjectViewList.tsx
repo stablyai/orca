@@ -171,23 +171,28 @@ export default function ProjectViewList({
     return groupRows(effectiveTable, sorted)
   }, [effectiveTable])
 
+  // Read from the sorted table so a saved sort on a removed column does not hide the real one.
+  const firstSort = effectiveTable.selectedView.sortByFields[0]
+  const activeSort: SortOverride | null = firstSort
+    ? { fieldId: firstSort.field.id, direction: firstSort.direction }
+    : null
+
   const handleSortClick = (fieldId: string): void => {
-    if (sortOverride?.fieldId !== fieldId) {
+    const viewSort = table.selectedView.sortByFields[0]
+    // Clearing the override already shows this order, so a separate DESC step would change nothing.
+    const viewDescends = viewSort?.field.id === fieldId && viewSort.direction === 'DESC'
+    if (activeSort?.fieldId !== fieldId || (viewDescends && activeSort.direction === 'DESC')) {
       setSortOverride({ fieldId, direction: 'ASC' })
     } else {
-      setSortOverride(sortOverride.direction === 'ASC' ? { fieldId, direction: 'DESC' } : null)
+      setSortOverride(
+        activeSort.direction === 'ASC' && !viewDescends ? { fieldId, direction: 'DESC' } : null
+      )
     }
   }
 
   if (table.rows.length === 0) {
     return <ProjectItemsEmptyState table={table} />
   }
-
-  // Read from the sorted table so a saved sort on a removed column does not hide the real one.
-  const firstSort = effectiveTable.selectedView.sortByFields[0]
-  const activeSort: SortOverride | null = firstSort
-    ? { fieldId: firstSort.field.id, direction: firstSort.direction }
-    : null
 
   return (
     <div

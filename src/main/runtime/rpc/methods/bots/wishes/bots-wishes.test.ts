@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { UNSET_BOT_SESSION_HOOKS } from '../../../../../bots/chats/bot-session-hooks-unset'
 import { teamShareIdPrefix } from '#shared/bots/sharing/bot-share-role'
 import type { BotWishPage } from '#shared/bots/wishes/bot-wish'
 import { makeTestBot } from '../../../../../bots/core/bot.test-fixture'
@@ -12,7 +13,11 @@ import {
 } from '../../../../../bots/soul-memory/bot-memory-history'
 import { BotShareRoles, TEAM_UNREAD_PAUSE_MS } from '../../../../../bots/team-share/bot-share-roles'
 import { tellBotWish } from '../../../../../bots/wishes/bot-wish-mail'
-import { BotWishStore, type StoredWish } from '../../../../../bots/wishes/bot-wish-store'
+import {
+  BotWishStore,
+  type BotWishAudit,
+  type StoredWish
+} from '../../../../../bots/wishes/bot-wish-store'
 import { BotWishes } from '../../../../../bots/wishes/bot-wishes'
 import { botHomeFolder, localBotHomeFilesystem } from '../../../../../bots/workspaces/bot-home'
 import type { RpcContext } from '../../../core'
@@ -86,6 +91,7 @@ const runtime = (): RpcContext['runtime'] => {
   const parts = {
     bots: {
       botWishes: wishes,
+      botSessions: UNSET_BOT_SESSION_HOOKS,
       getConnectorCloud: () => null,
       records: { assertEnabled: () => {}, list: () => [BOT], shareRoles }
     },
@@ -103,8 +109,11 @@ const runtime = (): RpcContext['runtime'] => {
   return { parts } as unknown as RpcContext['runtime']
 }
 
+let audits: BotWishAudit[] = []
+
 /** Orca as it starts: nothing in memory, only its files. */
 function start(): void {
+  audits = []
   store = new BotWishStore(() => file())
   wishes = opened()
 }
@@ -121,8 +130,11 @@ function opened(more: Partial<ConstructorParameters<typeof BotWishes>[0]> = {}):
       }
     },
     memory,
+    soul: { wrote: () => {} },
     changed: () => {},
-    onTeam: (botId) => shareRoles.teamOf(botId) !== undefined,
+    audit: () => undefined,
+    decided: (_wish, audit) => void audits.push(audit),
+    onTeam: (botId) => shareRoles.hasMembers(botId),
     ownerName: () => 'Maya Lind',
     reaches: async () => reach.kind === 'reachable',
     tell: (wish, bot) => tellBotWish(runtime(), wish, bot),
@@ -374,9 +386,10 @@ describe('a wish for the soul or memory', () => {
     ['changed by hand since', 'A\nA\nB\n', 'open']
   ])('after a stop, takes the file’s word: %s', async (_name, file, status) => {
     writeFileSync(soul(), file)
+    const audit = { team: 'crew', by: { actor: 'usr_admin' } }
     const id = await ask({
       edits: [{ old: 'A\nB', next: '' }],
-      saving: { by: null, at: NOW, text: { before: 'A\nA\nB\nB\n', after: 'A\nB\n' } }
+      saving: { by: null, at: NOW, text: { before: 'A\nA\nB\nB\n', after: 'A\nB\n' }, audit }
     })
     start()
     unreadable = true
@@ -389,6 +402,8 @@ describe('a wish for the soul or memory', () => {
     unreadable = false
     expect(await show(id)).toMatchObject({ status })
     expect(text()).toBe(file)
+    // The team it was on then hears who approved it, not who looks now.
+    expect(audits).toEqual(status === 'approved' ? [audit] : [])
     // Reading alone tells the chat: no press and no start follows.
     await vi.waitFor(() => expect(sent).toHaveLength(status === 'approved' ? 1 : 0))
   })

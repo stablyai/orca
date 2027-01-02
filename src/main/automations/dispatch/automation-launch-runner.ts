@@ -27,6 +27,7 @@ import { AwakeDeadlineError, withinAwakeDeadline } from '../../power/awake-deadl
 import { dispatchStep, precheckStep, type AutomationLaunchStep } from './automation-launch-steps'
 import { createAutomationLaunchGate } from '../launch/automation-launch-gate'
 import type { TrackRunCompletion } from '../run-history/run-writer'
+import type { ObservedAutomationDispatchResult } from '../observation/run-completion-watcher'
 
 type RunTarget = Extract<AutomationRunTargetResult, { ok: true }>
 
@@ -42,7 +43,7 @@ export type AutomationLaunchContext<Target extends RunTarget = RunTarget> = {
   }
   runPrecheck: (signal: AbortSignal) => Promise<AutomationPrecheckResult | null>
   finishPrecheck: () => Promise<void>
-  markDispatchResult: (result: AutomationDispatchResult) => Promise<AutomationRun>
+  markDispatchResult: (result: ObservedAutomationDispatchResult) => Promise<AutomationRun>
   watchRun: (run: AutomationRun) => void
   /** The run still waits on this launch; read synchronously. */
   isDispatching: () => boolean
@@ -229,6 +230,7 @@ export async function runAutomationLaunch<Target extends RunTarget>(
             ...completionTarget,
             precheckResult,
             outputSnapshot: completion.outputSnapshot ?? null,
+            ...(completion.claudeChatTurn ? { claudeChatTurn: completion.claudeChatTurn } : {}),
             error: completion.error ?? null,
             errorCode: completion.errorCode ?? null,
             errorParams: completion.errorParams ?? null,

@@ -109,6 +109,8 @@ export function describeJournalReaderOperation(
       }
     case 'fork-prepare':
       return { operation: operation.kind, chat: chatHash(operation.input.source.sessionId) }
+    case 'chat-file-check':
+      return { operation: operation.kind, chat: chatHash(operation.chat.sessionId) }
     case 'conversion-prepare':
     case 'import-state':
     case 'legacy-compare':

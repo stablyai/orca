@@ -3,6 +3,7 @@ import { createContext } from 'react'
 import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
 import { isSettledBackgroundTaskState } from '#shared/native-chat/input/task-lists/native-chat-background-task-row'
+import type { StreamedReply } from '../../session/structured/read/streamed-reply-hold'
 import { isTerminalSubagentState } from '#shared/native-chat/transcript/subagents/native-chat-subagent-summary'
 import type {
   NativeChatFindEntry,
@@ -22,6 +23,8 @@ export type NativeChatHostFind = {
   items: readonly AgentJournalRenderItem[]
   /** The live tail, whose settling messages refresh the count. */
   liveItems: readonly AgentJournalRenderItem[]
+  /** Where reply text past `liveItems` is read; only an open Find bar follows it. */
+  liveRead: StreamedReply['owner'] | null
   /** Last settled message in a detached page, where a match needs more context. */
   windowEnd?: string
   /** No page holds that message with its replies, so a match there is selected as drawn. */

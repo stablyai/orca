@@ -10,7 +10,10 @@ import type {
 } from '../journal/agent-session-journal-types'
 import { readAgentJournalTurn } from '../lifecycle/records/agent-session-turn-record'
 import type { NativeChatMessage } from '../../native-chat/native-chat-types'
-import { readWholeAgentSessionFailureFact } from './agent-session-failure'
+import {
+  readWholeAgentSessionFailureFact,
+  type AgentSessionFailureFact
+} from './agent-session-failure'
 import { ownCliTooOld } from './agent-session-model-failure-words'
 import { isAgentSessionSetupFailureKind } from './agent-session-visible-failures'
 import { isStructuredAgentSessionStartFailureRow } from './structured-agent-session-start-failure-row-key'
@@ -40,6 +43,19 @@ export function withoutComposerStartFailures<Messages extends readonly NativeCha
   return messages.some(isComposerStartFailureMessage)
     ? messages.filter((message) => !isComposerStartFailureMessage(message))
     : messages
+}
+
+/** What the composer says or said about failed starts, so a message one refused needs no reason of its own. */
+export function agentSessionComposerStartFailureFacts(
+  items: readonly AgentJournalRenderItem[]
+): AgentSessionFailureFact[] {
+  return items.flatMap(({ itemId, body }) => {
+    const fact =
+      body.kind === 'status' && composerSaysStartFailure(itemId, body.failure)
+        ? readWholeAgentSessionFailureFact(body.failure)
+        : undefined
+    return fact ? [fact] : []
+  })
 }
 
 /** The start failure still standing: nothing ran, was sent on or was cleared since. */

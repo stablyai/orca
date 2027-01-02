@@ -116,7 +116,7 @@ type HostPathResolver = {
 }
 
 /** Pair host-native absolute checks and resolution: cross-flavor acceptance could anchor C:\ws under POSIX cwd and grant an unrelated tree. */
-export function resolveUnanchoredWorkspaceRoot(
+function resolveUnanchoredWorkspaceRoot(
   workspaceDir: string,
   hostPath: HostPathResolver = { isAbsolute, resolve }
 ): string | null {

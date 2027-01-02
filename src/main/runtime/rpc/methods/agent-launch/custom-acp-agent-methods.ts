@@ -3,6 +3,7 @@ import {
   normalizeCustomAcpAgents,
   resolveCustomAcpAgentSelector
 } from '#shared/acp/custom-acp-agents'
+import { customAcpFocusWarning } from '#shared/agent-launch/custom-agent-focus-warning'
 import {
   normalizeCustomCliAgents,
   resolveCustomCliAgentSelector
@@ -30,9 +31,14 @@ import {
 } from '../structured-sessions/creation/structured-agent-session-create'
 import { resolveUncommittedStructuredCreate } from '../structured-sessions/creation/structured-agent-session-precommit-refusal'
 import {
+  agentLaunchCallerNavigationId,
+  selectCreatedLaunchTabForCaller
+} from './agent-launch-caller-selection'
+import {
   agentLaunchMovesHostWindow,
   agentLaunchTabViewerRule
 } from './agent-launch-tab-publication'
+import { forwardCustomAgentLaunchIfRemote } from './remote-custom-agent-launch'
 
 function buildLaunchOptions(
   agent: string,
@@ -56,6 +62,10 @@ async function launchCustomAcpAgentOnHost(
   params: CustomAcpAgentLaunchParams,
   context: RpcContext
 ): Promise<RpcResultByMethod['customAcpAgent.launch']> {
+  const forwarded = await forwardCustomAgentLaunchIfRemote(context, 'customAcpAgent.launch', params)
+  if (forwarded) {
+    return forwarded
+  }
   const settings = context.runtime.parts.host.requireStore().getSettings()
   const resolved = resolveCustomAcpAgentSelector(
     normalizeCustomAcpAgents(settings.customAcpAgents),
@@ -150,8 +160,35 @@ async function launchCustomAcpAgentOnHost(
     throw new AgentSessionRefusalError(created.refusal)
   }
   const worktreeId = prepared.tab?.workspaceId ?? prepared.attachParams.location.workspaceId
-  if (agentLaunchTabViewerRule(context, params.presentation) === 'focus-window') {
-    context.runtime.parts.chats.focusLaunchedChatInHostWindow(worktreeId, created.value.sessionId)
+  let warning: string | undefined
+  if (params.presentation === 'focused') {
+    const callerNavigationId = agentLaunchCallerNavigationId(context)
+    if (callerNavigationId !== null) {
+      const selected = await selectCreatedLaunchTabForCaller(
+        context.runtime.parts.tabEdits,
+        worktreeId,
+        { sessionId: created.value.sessionId },
+        callerNavigationId,
+        { follow: true }
+      )
+      if (!selected) {
+        warning = customAcpFocusWarning(created.value.sessionId)
+      }
+    } else if (agentLaunchTabViewerRule(context, params.presentation) === 'focus-window') {
+      if (
+        context.runtime.parts.window?.windowNotifierFor &&
+        !context.runtime.parts.window.windowNotifierFor(worktreeId)
+      ) {
+        warning = customAcpFocusWarning(created.value.sessionId)
+      } else {
+        context.runtime.parts.chats.focusLaunchedChatInHostWindow(
+          worktreeId,
+          created.value.sessionId
+        )
+      }
+    } else if (!agentLaunchMovesHostWindow(context)) {
+      warning = customAcpFocusWarning(created.value.sessionId)
+    }
   }
   const handle = structuredAgentSessionTabId(created.value.sessionId)
   return {
@@ -161,7 +198,8 @@ async function launchCustomAcpAgentOnHost(
     worktreeId,
     customAgentId: entry.id,
     customAgentName: entry.name,
-    ...(firstMessage ? { promptDelivered: Boolean(created.value.firstMessage) } : {})
+    ...(firstMessage ? { promptDelivered: Boolean(created.value.firstMessage) } : {}),
+    ...(warning ? { warning } : {})
   }
 }
 
