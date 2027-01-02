@@ -104,3 +104,56 @@ it('scopes worker open failure messages to the active host instead of leaking an
   expect(toast).toContain('Work')
   expect(toast).not.toContain('Personal')
 })
+
+it('fails closed to unresolved scope when a remote worker owner cannot be found', async () => {
+  const caps = {
+    rewind: false,
+    compact: false,
+    threadGoal: false,
+    contextUsage: false,
+    imagePrompts: false,
+    steering: 'queue' as const,
+    approvalEnforcement: 'orca' as const
+  }
+  rememberRegisteredAgentMarks(
+    [{ agent: 'my-acp-remote-miss', displayName: 'Work', custom: true, capabilities: caps }],
+    'worker-origin-a'
+  )
+  const clientA = createFakeRpcClient()
+  clientA.getHostScope = () => 'worker-origin-a\nlocal'
+  clientA.sendRequest = async () => ({
+    id: 'remote-miss',
+    ok: true,
+    result: {
+      location: {
+        kind: 'terminal',
+        handle: 'worker',
+        environmentId: 'remote-srv',
+        peerFingerprint: 'missing-peer'
+      }
+    }
+  })
+  const toast = await new Promise<string>((resolve) => {
+    openBotItemWorker(
+      {
+        key: 'w2',
+        title: 'my-acp-remote-miss',
+        state: 'running',
+        startedAt: 0,
+        dispatchId: 'd2'
+      },
+      {
+        client: clientA,
+        hostId: 'worker-origin-a',
+        getAllClients: () => [],
+        current: () => true,
+        loaded: [],
+        open: () => resolve('opened'),
+        room: () => resolve('room'),
+        showToast: resolve
+      }
+    )
+  })
+  expect(toast).toContain('My ACP Remote Miss')
+  expect(toast).not.toContain('Work')
+})
