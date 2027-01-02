@@ -36,6 +36,7 @@ private struct Item: Decodable {
 }
 private struct Snapshot: Decodable {
   let images: [ImageRepresentation]
+  let badge: [ImageRepresentation]?
   let template: Bool
   let tooltip: String
   let menu: [Item]
@@ -48,8 +49,42 @@ private struct Command: Decodable {
   let action: String?
 }
 
+private func decodeImage(_ representations: [ImageRepresentation]) -> NSImage {
+  guard representations.count <= 2, !representations.isEmpty else { _exit(1) }
+  let image = NSImage(size: .zero)
+  for representation in representations {
+    guard [1.0, 2.0].contains(representation.scale),
+      representation.png.utf8.count < frameLimit,
+      let data = Data(base64Encoded: representation.png),
+      let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+      CGImageSourceGetCount(source) == 1,
+      let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+      let width = properties[kCGImagePropertyPixelWidth] as? Int,
+      let height = properties[kCGImagePropertyPixelHeight] as? Int,
+      width > 0, width <= 128, height > 0, height <= 128,
+      let bitmap = NSBitmapImageRep(data: data),
+      bitmap.pixelsWide == width, bitmap.pixelsHigh == height else { _exit(1) }
+    bitmap.size = NSSize(width: Double(bitmap.pixelsWide) / representation.scale, height: Double(bitmap.pixelsHigh) / representation.scale)
+    image.addRepresentation(bitmap)
+    image.size = bitmap.size
+  }
+  return image
+}
+
+// Colored pixels over the template icon, which macOS keeps tinting for the menu bar behind it.
+private final class BadgeView: NSView {
+  var image: NSImage? { didSet { needsDisplay = true } }
+  override var isFlipped: Bool { superview?.isFlipped ?? false }
+  override func hitTest(_ point: NSPoint) -> NSView? { nil }
+  override func draw(_ dirtyRect: NSRect) {
+    guard let image, let cell = (superview as? NSButton)?.cell as? NSButtonCell else { return }
+    image.draw(in: cell.imageRect(forBounds: bounds), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+  }
+}
+
 private final class MenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
   private var statusItem: NSStatusItem?
+  private let badge = BadgeView()
   private var sequence = 0
   private var pending: Command?
   private var tracking = false
@@ -84,24 +119,8 @@ private final class MenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     guard !tracking, let command = pending, let snapshot = command.snapshot, let id = command.id, id > 0 else { return }
     pending = nil
-    guard snapshot.menu.count <= 16, snapshot.images.count <= 2, !snapshot.images.isEmpty else { _exit(1) }
-    let image = NSImage(size: .zero)
-    for representation in snapshot.images {
-      guard [1.0, 2.0].contains(representation.scale),
-        representation.png.utf8.count < frameLimit,
-        let data = Data(base64Encoded: representation.png),
-        let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
-        CGImageSourceGetCount(source) == 1,
-        let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-        let width = properties[kCGImagePropertyPixelWidth] as? Int,
-        let height = properties[kCGImagePropertyPixelHeight] as? Int,
-        width > 0, width <= 128, height > 0, height <= 128,
-        let bitmap = NSBitmapImageRep(data: data),
-        bitmap.pixelsWide == width, bitmap.pixelsHigh == height else { _exit(1) }
-      bitmap.size = NSSize(width: Double(bitmap.pixelsWide) / representation.scale, height: Double(bitmap.pixelsHigh) / representation.scale)
-      image.addRepresentation(bitmap)
-      image.size = bitmap.size
-    }
+    guard snapshot.menu.count <= 16 else { _exit(1) }
+    let image = decodeImage(snapshot.images)
     image.isTemplate = snapshot.template
     let menu = NSMenu()
     menu.autoenablesItems = false
@@ -120,6 +139,12 @@ private final class MenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     if statusItem == nil { statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength) }
     statusItem?.button?.image = image
+    badge.image = snapshot.badge.map(decodeImage)
+    if badge.superview == nil, let button = statusItem?.button {
+      badge.frame = button.bounds
+      badge.autoresizingMask = [.width, .height]
+      button.addSubview(badge)
+    }
     // macOS 27 can leave status-item tooltips floating above other apps (#56429).
     if ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27 {
       statusItem?.button?.setAccessibilityLabel(snapshot.tooltip)

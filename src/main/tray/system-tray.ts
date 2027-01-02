@@ -6,7 +6,11 @@ import { translateMain } from '../i18n/main-i18n'
 import { pendingUpdaterSetupRegistration } from '../updater/lifecycle/updater-setup-registration'
 import { buildTrayMenu, safeMenuAction } from './system-tray-menu'
 import { composeTrayAttentionIcon, tintTrayTemplateForAttention } from './tray-attention-icon'
-import { createMacMenuBarImage, stampMacDevBadge } from './mac-menu-bar-image'
+import {
+  createMacAttentionLayers,
+  createMacMenuBarImage,
+  stampMacDevBadge
+} from './mac-menu-bar-image'
 import { MacMenuBarTray, waitForMacMenuBarRetirement } from './mac-menu-bar-tray'
 import { isWindowlessLaunch } from '../window/activation/foreground-activation-policy'
 
@@ -78,6 +82,21 @@ function createAppTrayImage(appIcon: unknown): NativeImage {
   return createAppIconImage(appIcon).resize({ width: size, height: size })
 }
 
+/** Electron's in-process tray takes one image, so the glyph color is fixed from Orca's theme, not the menu bar's. */
+function createFlatMacAttentionImage(base: NativeImage): NativeImage {
+  const useLightGlyph = nativeTheme.shouldUseDarkColors
+  const image = composeTrayAttentionIcon(tintTrayTemplateForAttention(base, useLightGlyph))
+  if (base.getScaleFactors().includes(2)) {
+    // toBitmap reads 1x only; explicitly rebuild the 2x representation for Retina.
+    const retinaImage = composeTrayAttentionIcon(
+      tintTrayTemplateForAttention(base, useLightGlyph, 2)
+    )
+    image.addRepresentation({ scaleFactor: 2, dataURL: retinaImage.toDataURL() })
+  }
+  image.setTemplateImage(false)
+  return image
+}
+
 function applyTrayImage(): void {
   if (!tray || tray.isDestroyed() || !baseTrayImage) {
     return
@@ -86,23 +105,12 @@ function applyTrayImage(): void {
   if (process.platform === 'darwin') {
     if (attentionActive) {
       try {
-        // Disabling template tint enables amber attention but requires theme-appropriate literal glyph pixels.
-        const useLightGlyph = nativeTheme.shouldUseDarkColors
-        const attentionImage = composeTrayAttentionIcon(
-          tintTrayTemplateForAttention(baseTrayImage, useLightGlyph)
-        )
-        if (baseTrayImage.getScaleFactors().includes(2)) {
-          // toBitmap reads 1x only; explicitly rebuild the 2x representation for Retina.
-          const retinaAttentionImage = composeTrayAttentionIcon(
-            tintTrayTemplateForAttention(baseTrayImage, useLightGlyph, 2)
-          )
-          attentionImage.addRepresentation({
-            scaleFactor: 2,
-            dataURL: retinaAttentionImage.toDataURL()
-          })
+        if (tray instanceof MacMenuBarTray) {
+          const { glyph, dot } = createMacAttentionLayers(baseTrayImage)
+          tray.setImage(glyph, dot)
+        } else {
+          tray.setImage(createFlatMacAttentionImage(baseTrayImage))
         }
-        attentionImage.setTemplateImage(false)
-        tray.setImage(attentionImage)
         tray.setToolTip(
           devIndicator
             ? `${baseTooltip()} - ${translateMain('tray.activityWaitingSuffix', 'activity waiting')}`
