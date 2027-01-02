@@ -114,12 +114,12 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
         `${value.focused ? 'Opened and focused' : 'Opened'} ${value.title ? JSON.stringify(value.title) : value.chatId}${value.opensRoom ? '' : ` in ${value.bot}'s tabs`}.`
     )
   },
-  'bot list': async ({ client, json }) => {
+  'bot list': async ({ flags, client, json }) => {
     const callerTerminalHandle = process.env.ORCA_TERMINAL_HANDLE?.trim() || undefined
     const result = await client.call('bots.roster', {
       ...callerChat(),
       ...(callerTerminalHandle ? { callerTerminalHandle } : {}),
-      allComputers: true
+      allComputers: !flags.has('local-only')
     })
     printResult(result, json, (value) => {
       const unreachable = (value.unreachable ?? []).map((server) =>
