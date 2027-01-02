@@ -291,13 +291,21 @@ describe("a shared bot's settings", () => {
     }
     const off = { needsPermission: false, taskComplete: false, couldNotFinish: false }
     const taken = { lookAround: { on: true }, notifications: off }
+    await records.update(botId, { lookAround: { focus: 'the owner’s own words' } })
     const answers = [
       await mate.call('bots.update', { botId, updates: taken }),
       await mate.call('bots.list')
     ]
     expect(answers).toMatchObject([{ ok: true }, { ok: true }])
     expect(bot()).toMatchObject(taken)
-    expect(JSON.stringify(answers)).not.toMatch(/permissionMode|lookAround|agentPermission/)
+    expect(JSON.stringify(answers)).not.toMatch(/permissionMode|own words|agentPermission/)
+    // Paused, it reads as paused, so they can resume it.
+    for (const on of [false, true]) {
+      const schedules = { lookAround: { on }, tidyUp: { on } }
+      const shown = { botId, updates: schedules }
+      expect(await mate.call('bots.update', shown)).toMatchObject({ result: { bot: schedules } })
+      expect(await mate.call('bots.list')).toMatchObject({ result: { bots: [schedules] } })
+    }
     // The owner's own window says which project an edit was for; nothing is refused for it yet.
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: updateBot reads the runtime and the caller's scope of an owner's call.
     const owner = { runtime: r.runtime, callerScope: { kind: 'owner' } } as unknown as RpcContext
@@ -456,6 +464,8 @@ describe('who has the bot', () => {
     levels.released = false
     expect(await add('no@example.com')).toMatchObject({ ok: false })
     levels.released = true
+    await saveTeam(r, team(null))
+    const told = vi.spyOn(r.runtime.parts.bots.teamBotReports, 'add')
 
     expect(await add('kim@example.com')).toMatchObject({
       ok: true,
@@ -479,6 +489,13 @@ describe('who has the bot', () => {
     expect(await mate.call('bots.teamShares.setLevel', own)).toMatchObject({ ok: false })
     expect(await take(kim?.shareId)).toMatchObject({ ok: true })
     expect(shares()).toHaveLength(before - 1)
+    // The team's audit log names the Admin, never the owner.
+    expect(
+      told.mock.calls.flat(2).map(({ event }) => [event.action, event.actor, event.byEmail])
+    ).toEqual([
+      ['access_given', TEAMMATE.accountId, true],
+      ['access_removed', TEAMMATE.accountId, true]
+    ])
 
     await setLevel(r, 'member')
     expect(await add('no@example.com')).toMatchObject(refusedAsMember)

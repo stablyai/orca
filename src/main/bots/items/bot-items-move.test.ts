@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { movedUploadIds } from '../../native-chat/agent-session-journal/forks/chat-move-paths'
 import SyncDatabase from '../../sqlite/sync-database'
 import type { BotItemBotActor, BotItemOwnerActor } from './bot-items-input'
 import { BotItemsStore } from './bot-items-store'
@@ -212,46 +213,136 @@ describe('the items of a bot that moves', () => {
     expect(old.store.prWatchByPr('acme/app#1')).toHaveLength(1)
   })
 
-  it('keep their numbers where they were before, and lead to no other item', () => {
+  // Else the owner or the bot itself opens, or closes, another bot's item.
+  it('are still named by the numbers they had, in words that stay as they were', () => {
     const { store } = computer()
     const [first, , third] = [
       add(store, scout('old-chat'), 'First'),
       add(store, robin, 'Another'),
       add(store, scout('old-chat'), 'Third')
     ]
-    const words = 'See [third](item:3), [another](item:2), item 3, old-chat'
-    store.comment(first, words, scout('old-chat'), [], 2000)
-    store.comment(first, 'old-chat', scout('old-chat'), [], 2000)
-    store.link(
-      first,
-      ['old-chat', 'new-chat', '[plan](item:3)', '[plan](item:2)', '[plan]'].map((ref) => ({
-        kind: 'file' as const,
-        ref
-      })),
-      scout('old-chat')
-    )
+    const words = 'See [first](item:1), `[code](item:1)`, [another](item:2 "why")'
+    store.comment(third, words, scout('old-chat'), [], 2000)
+    const prompt = 'Merge [PR](item:1)?'
+    const ask = { context: 'About [another](item:2)', questions: [{ prompt, options: [] }] }
+    store.set(third, { status: 'needs_you', ask }, scout('old-chat'), 2000)
     const there = computer()
-    add(there.store, robin, 'Here')
+    const here = add(there.store, robin, 'Here')
+    expect(there.store.byNumber(1, 'scout')?.uid).toBe(here)
     there.store.writeMovedItems(MOVE, sent(store), IDS)
     const said = (of: BotItemsStore) =>
-      of.events(first, 0, 50).flatMap(({ kind, data }) => (kind === 'commented' ? [data.text] : []))
-    expect([first, third].map((uid) => there.store.get(uid)!.number)).toEqual([2, 3])
-    expect(said(there.store)).toEqual([
-      'See [third](item:3), [another], item 3, old-chat',
-      'old-chat'
+      of.events(third, 0, 50).map(({ data }) => [data.text, data.ask])
+    expect(said(there.store)).toEqual(said(store))
+    const at = (of: BotItemsStore, n: number, by?: string) => of.byNumber(n, by)?.uid
+    expect([first, third].map((uid) => there.store.get(uid)!.number)).toEqual([4, 3])
+    expect([1, 2, 3, 4].map((n) => at(there.store, n, 'scout'))).toEqual([
+      first,
+      undefined,
+      third,
+      first
     ])
-    expect(
-      there.store
-        .links(first)
-        .map(({ ref }) => ref)
-        .sort()
-    ).toEqual(['[plan]', '[plan](item:2)', '[plan](item:3)', 'new-chat', 'old-chat'])
-    // One that was given to another bot there stays there, and leaves here too.
+    // Whoever else says 1, or doesn't say who asks, means the one that has it here.
+    expect([at(there.store, 1, 'robin'), at(there.store, 1)]).toEqual([here, here])
+    const shown = there.store.ownerShowRows({
+      ref: '1',
+      saidBy: 'scout',
+      newest: true,
+      before: 0,
+      after: 0,
+      limit: 5,
+      recentLimit: 5,
+      viewer: 'owner',
+      eventsOnly: true
+    })
+    expect(shown.record.uid).toBe(first)
+
+    // Once more, without the item it gave away there: its number is nobody else's.
     there.store.reassign(third, { kind: 'bot', botId: 'robin', name: 'Robin' }, OWNER)
-    const back = { moveId: 'move-2', botId: 'scout' }
-    store.writeMovedItems(back, sent(there.store), {})
-    expect(store.get(first)!.number).toBe(1)
-    expect(store.get(third)).toBeNull()
+    const last = computer()
+    const others = Array.from({ length: 5 }, (_, n) => add(last.store, robin, `There ${n}`))
+    last.store.writeMovedItems({ moveId: 'move-2', botId: 'scout' }, sent(there.store), {})
+    expect([1, 3, 4, 5, 6].map((n) => at(last.store, n, 'scout'))).toEqual([
+      first,
+      undefined,
+      first,
+      others[4],
+      first
+    ])
+  })
+
+  it('keep clear of the items it gave away before, and have their old numbers again once back', () => {
+    const { store } = computer()
+    const items = ['First', 'Given', 'Third', 'Given too'].map((title) =>
+      add(store, scout('old-chat'), title)
+    )
+    const toRobin = { kind: 'bot', botId: 'robin', name: 'Robin' } as const
+    for (const given of [items[1]!, items[3]!]) {
+      store.reassign(given, toRobin, OWNER)
+    }
+    // One that Robin made, and that was Scout's for a while.
+    const lent = add(store, robin, 'Lent')
+    store.reassign(lent, { kind: 'bot', botId: 'scout', name: 'Scout' }, OWNER)
+    store.reassign(lent, toRobin, OWNER)
+    const there = computer()
+    add(there.store, robin, 'Here')
+    add(there.store, robin, 'Here too')
+    there.store.writeMovedItems(MOVE, sent(store), IDS)
+    add(there.store, robin, 'Fifth there')
+    // 4 is the first one's number here, which comes before what 4 was there.
+    expect([1, 2, 3, 4, 5].map((n) => there.store.byNumber(n, 'scout')?.uid)).toEqual([
+      items[0],
+      undefined,
+      items[2],
+      items[0],
+      undefined
+    ])
+    store.writeMovedItems({ moveId: 'move-2', botId: 'scout' }, sent(there.store), {})
+    expect(items.map((uid) => store.get(uid)!.number)).toEqual([1, 2, 3, 4])
+    // 4 is still what Scout last called the first one, also on the next computer.
+    const last = computer()
+    last.store.writeMovedItems({ moveId: 'move-3', botId: 'scout' }, sent(store), {})
+    for (const on of [store, last.store]) {
+      expect(on.byNumber(4, 'scout')?.uid).toBe(items[0])
+    }
+  })
+
+  it('leave the file of a newer Orca as it is', () => {
+    const { store, path, rows } = computer()
+    add(store, robin, 'Here')
+    const reader = BotItemsStore.openReadOnly(path)!
+    stores.push(reader)
+    expect(reader.movedItemIds('move-1')).toBeNull()
+    expect(store.movedItemIds('move-1')).toBeNull()
+    expect(rows("SELECT name FROM sqlite_master WHERE name = 'item_moves'")).toEqual([])
+  })
+
+  it('name the files in their comments where they lie here, also when a name has a space', () => {
+    const upload = '10000000-0000-0000-0000-000000000001'
+    const from = { root: '/old/agent-session-attachments', windows: false }
+    const to = { root: 'C:\\new data\\agent-session-attachments', windows: true }
+    const { store } = computer()
+    const uid = add(store, scout('old-chat'), 'Look')
+    const path = `${from.root}/${upload}/a b.png`
+    store.ownerComment(uid, `"${path}"`, OWNER, [{ path, name: 'a b.png', bytes: 6 }], 2000)
+    const ask = { context: `Look at "${path}"`, questions: [{ prompt: 'Good?', options: [] }] }
+    store.set(uid, { status: 'needs_you', ask }, scout('old-chat'), 2500)
+    expect(store.botCommentUploads('scout', from.root)).toEqual([upload])
+    expect(store.botCommentUploads('robin', from.root)).toEqual([])
+    const there = computer()
+    const files = { from: { ...from, names: { [upload]: ['a b.png'] } }, to }
+    there.store.writeMovedItems(MOVE, sent(store), IDS, files)
+    const id = movedUploadIds('move-1', [upload]).get(upload)
+    const here = `${to.root}\\${id}\\a b.png`
+    const said = there.store.events(uid, 0, 50).find(({ kind }) => kind === 'commented')!
+    expect(said.data).toMatchObject({ text: `"${here}"`, images: [{ path: here }] })
+    const asked = there.store.events(uid, 0, 50).find(({ data }) => data.ask)!
+    expect(asked.data.ask).toMatchObject({ context: `Look at "${here}"` })
+    expect(there.store.movedItemIds('move-1')).toEqual({
+      ids: IDS,
+      numbers: { 1: 1 },
+      events: expect.any(Number)
+    })
+    expect(there.store.movedItemIds('move-2')).toBeNull()
   })
 
   it('ask nothing again that was asked and answered where it was', () => {

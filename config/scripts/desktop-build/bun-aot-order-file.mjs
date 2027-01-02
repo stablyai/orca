@@ -16,8 +16,8 @@ export function supportsBunAotOrder(bunExecutable, cwd) {
   return major > 1 || (major === 1 && minor >= 5)
 }
 
-/** A recording runs about 5,000; one from load checks alone had fewer than 4,000. */
-const MIN_DESKTOP_ORDER_FUNCTIONS = 4_000
+/** A recording runs about 6,200; one without the terminal session has about 4,500. */
+const MIN_DESKTOP_ORDER_FUNCTIONS = 5_500
 
 /** Bun ignores a list it can't read, so without this a damaged one costs memory in silence. */
 export function assertUsableDesktopOrder(filePath) {

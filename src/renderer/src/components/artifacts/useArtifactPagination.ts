@@ -180,7 +180,8 @@ export function useArtifactPagination(
         )
       )
     } finally {
-      if (loadingCursor.current === cursor) {
+      // A refresh can reuse the cursor while the previous page request is still in flight.
+      if (sequence === loadSequence.current && loadingCursor.current === cursor) {
         loadingCursor.current = null
         setLoadingMore(false)
       }

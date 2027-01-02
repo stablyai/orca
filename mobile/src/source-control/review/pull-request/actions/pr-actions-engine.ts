@@ -1,5 +1,6 @@
 import { normalizePRCheckHeadSha } from '#shared/github/checks/pr-check-head'
 import type { GitHubPRMergeMethod, PRState } from '#shared/github/pull-requests/pull-request-types'
+import { CODE_HOST_FAILURE_COPY } from '#shared/source-control/code-host-failure-copy'
 import { classifyPrSidebarFailure } from '../mobile-pr-sidebar-state'
 import { createOptimisticField, type OptimisticField } from './optimistic-write-sequence'
 import type { GitHubPrMutationOutcome } from '../../github-operations/github-pr-mutation-outcome'
@@ -17,6 +18,28 @@ export type { PrActionBusyKey }
 
 const mergeFailureMessage = (): string =>
   translate('session.prActionsEngine.mergeFailed', 'Failed to merge pull request.')
+
+// Only zero-started preflight refusals become obsolete when checks advance; partial reruns already started runs on the old head.
+const STALE_HEAD_RERUN_FAILURE_CODES = new Set<string>([
+  'github.checksHeadChanged',
+  'github.noFailedChecks',
+  'github.noRerunnableChecks'
+])
+
+const STALE_HEAD_RERUN_FAILURE_MESSAGES = new Set<string>([
+  CODE_HOST_FAILURE_COPY['github.checksHeadChanged'],
+  CODE_HOST_FAILURE_COPY['github.noFailedChecks'],
+  CODE_HOST_FAILURE_COPY['github.noRerunnableChecks']
+])
+
+function isHeadScopedRerunRefusal(
+  outcome: Extract<GitHubPrMutationOutcome, { ok: false }>
+): boolean {
+  if (outcome.errorCode !== undefined) {
+    return STALE_HEAD_RERUN_FAILURE_CODES.has(outcome.errorCode)
+  }
+  return STALE_HEAD_RERUN_FAILURE_MESSAGES.has(outcome.error)
+}
 
 export class PrActionsEngine {
   private cfg: PrActionsEngineConfig
@@ -192,8 +215,9 @@ export class PrActionsEngine {
       this.setBlocked(outcome.error)
       return
     }
-    const rerunHeadSha = options?.rerunHeadSha ?? null
-    // Checks already advanced to a newer commit while this rerun was in flight; do not surface a stale error.
+    const rerunHeadSha =
+      options?.rerunHeadSha && isHeadScopedRerunRefusal(outcome) ? options.rerunHeadSha : null
+    // Checks already advanced to a newer commit while this rerun was in flight; do not surface a stale refusal.
     if (rerunHeadSha && this.checksHeadSha && this.checksHeadSha !== rerunHeadSha) {
       return
     }

@@ -17,7 +17,7 @@ import { AGENT_SESSION_STATUS_FEED_RUNTIME_CAPABILITY } from '#shared/agent-sess
 import { MobileBotAvatar } from '../../bots/avatars/MobileBotAvatar'
 import { botKickoffRetry } from '../../bots/core/bot-sheet-operations'
 import { useHostBotById } from '../../bots/core/host-bot-store'
-import { botAgentLabel } from '../../bots/core/mobile-bot-sheet-copy'
+import { useBotAgentLabel } from '../../bots/core/mobile-bot-sheet-copy'
 import { AgentWorkingSpinner } from '../../agents/presentation/AgentWorkingSpinner'
 import { DisclosureChevron } from '../../components/list/DisclosureChevron'
 import {
@@ -113,11 +113,11 @@ export function MobileBotFirstScreen({
   const [detailsOpen, setDetailsOpen] = useState(false)
   const [asking, setAsking] = useState(false)
   const [retryError, setRetryError] = useState<string | null>(null)
+  const agent = useBotAgentLabel(bot?.agent ?? 'claude')
   if (!identity?.botId || !bot) {
     return null
   }
   const { botId } = identity
-  const agent = botAgentLabel(bot.agent)
   const { start, reply } = botSetupSteps({
     turn: firstScreen.turn,
     ended: failed,

@@ -3,7 +3,7 @@ import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery
+  toSearchWords
 } from '#shared/quick-open/quick-open-path-search'
 import { skillMatchesAgent, type SkillAgentOption } from './skill-agent-filter'
 
@@ -15,17 +15,12 @@ export type SkillsFilterState = {
 }
 
 const SKILLS_FILTER_QUERY_MAX_BYTES = 2 * 1024
-const SEARCH_WORD_SEPARATOR = /\s+/
 
 function isSkillsFilterQueryTooLarge(
   query: string,
   maxBytes = SKILLS_FILTER_QUERY_MAX_BYTES
 ): boolean {
   return isClipboardTextByteLengthOverLimit(query, maxBytes)
-}
-
-function normalize(value: string): string {
-  return foldSearchText(value.trim())
 }
 
 export function filterSkills(
@@ -37,10 +32,9 @@ export function filterSkills(
   if (isSkillsFilterQueryTooLarge(filters.query)) {
     return []
   }
-  const query = normalize(filters.query)
   // Why per word: the searched fields have a fixed order, and a person may type them in any other.
   // Why: macOS can store names and paths decomposed (NFD) while typed text is composed (NFC).
-  const words = query ? query.split(SEARCH_WORD_SEPARATOR).map(toComposedSearchQuery) : []
+  const words = toSearchWords(filters.query)
   return skills.filter((skill) => {
     if (filters.sourceKind !== 'all' && skill.sourceKind !== filters.sourceKind) {
       return false

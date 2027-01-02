@@ -125,7 +125,8 @@ export function useTaskCreateDraft(hostId: string, open: boolean) {
   const settled =
     key !== null && loadResult !== null && loadResult.key === key && loadResult.attempt === attempt
   const createDraftLoadFailed = key !== null && !alreadyLoaded && settled && !loadResult.loaded
-  const createDraftPending = key !== null && !alreadyLoaded && !createDraftLoadFailed
+  // React Compiler reads `alreadyLoaded` once per key, so only `settled` says that this load is done.
+  const createDraftPending = key !== null && !alreadyLoaded && !settled
   useEffect(() => {
     if (!key || !createDraftPending) {
       return

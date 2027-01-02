@@ -1,16 +1,23 @@
 /**
- * Proof of how a Bun terminal daemon ended: it keeps this file while it serves and removes it as soon
- * as a stop is asked for, so a file left without its process means the daemon crashed.
+ * Proof of how a terminal daemon ended: it keeps this file while it serves and removes it as soon as a
+ * stop is asked for, so a file left without its process means the daemon crashed. Bun needs it to go
+ * back to Node; Node keeps one on Windows and Linux only so that both are counted alike.
  */
-import { rmSync } from 'node:fs'
-import { readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { renameSync, rmSync, writeFileSync } from 'node:fs'
+import { readdir, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { isRecord } from '#shared/validation/record'
 import { getSystem32ExePath } from '../../windows/windows-command-paths'
+import { loadWindowsNativeRegistry } from '../../windows/windows-native-registry'
 import { assignHostProcessToKillOnCloseJob } from '../../windows/windows-pty-job'
+import type { DaemonRuntime } from '../protocol/daemon-hello-protocol'
 
-const PREFIX = 'bun-daemon-run-'
+// Older versions take every Bun file for a Bun crash, so Node's has another name. The uninstaller deletes both.
+const PREFIX: Record<DaemonRuntime, string> = {
+  bun: 'bun-daemon-run-',
+  node: 'node-daemon-run-'
+}
 const SUFFIX = '.json'
 
 export type BunDaemonRun = {
@@ -27,29 +34,45 @@ export type BunDaemonRun = {
   windowsLogonId?: string
 }
 
-const recordPath = (runtimeDir: string, launchNonce: string): string =>
-  join(runtimeDir, `${PREFIX}${launchNonce}${SUFFIX}`)
+export type DaemonRun = BunDaemonRun & { runtime: DaemonRuntime }
 
-/** For a daemon that this app stops: it may have no time to do this itself. */
+const recordPath = (runtimeDir: string, runtime: DaemonRuntime, launchNonce: string): string =>
+  join(runtimeDir, `${PREFIX[runtime]}${launchNonce}${SUFFIX}`)
+
+/** For a daemon of either runtime that this app stops: it may have no time to do this itself. */
 export async function removeBunDaemonRun(
   runtimeDir: string,
   launchNonce: string | null
 ): Promise<void> {
   if (launchNonce) {
     // A file that stays costs one switch to Node; a stop must not fail over it.
-    await rm(recordPath(runtimeDir, launchNonce), { force: true }).catch(() => {})
+    await Promise.all(
+      (['bun', 'node'] as const).map((runtime) =>
+        rm(recordPath(runtimeDir, runtime, launchNonce), { force: true }).catch(() => {})
+      )
+    )
   }
 }
 
-export async function readBunDaemonRuns(runtimeDir: string): Promise<BunDaemonRun[]> {
+export const readBunDaemonRuns = (runtimeDir: string): Promise<DaemonRun[]> =>
+  readDaemonRuns(runtimeDir, ['bun'])
+
+export async function readDaemonRuns(
+  runtimeDir: string,
+  runtimes: readonly DaemonRuntime[]
+): Promise<DaemonRun[]> {
   const names = await readdir(runtimeDir).catch((): string[] => [])
   const runs = await Promise.all(
-    names
-      .filter((name) => name.startsWith(PREFIX) && name.endsWith(SUFFIX))
-      .map(async (name) => {
-        const run = await readRun(join(runtimeDir, name))
-        return run && name === `${PREFIX}${run.launchNonce}${SUFFIX}` ? run : null
-      })
+    runtimes.flatMap((runtime) =>
+      names
+        .filter((name) => name.startsWith(PREFIX[runtime]) && name.endsWith(SUFFIX))
+        .map(async (name) => {
+          const run = await readRun(join(runtimeDir, name))
+          return run && name === `${PREFIX[runtime]}${run.launchNonce}${SUFFIX}`
+            ? { ...run, runtime }
+            : null
+        })
+    )
   )
   return runs.filter((run) => run !== null)
 }
@@ -86,7 +109,19 @@ async function readRun(path: string): Promise<BunDaemonRun | null> {
 }
 
 /** The sign-in this process belongs to; every sign-in gets another one. */
-export async function readWindowsLogonId(): Promise<string | null> {
+export function readOwnWindowsLogonId(): string | null {
+  if (process.platform !== 'win32') {
+    return null
+  }
+  try {
+    return loadWindowsNativeRegistry().readLogonSid?.() ?? null
+  } catch {
+    return null
+  }
+}
+
+/** For Bun's records only: a program to ask is no price to pay for Node's count. */
+export async function askWindowsLogonId(): Promise<string | null> {
   const result = await runProcess({
     program: getSystem32ExePath('whoami.exe'),
     args: ['/logonid'],
@@ -97,62 +132,59 @@ export async function readWindowsLogonId(): Promise<string | null> {
 }
 
 export type BunDaemonRunRecord = {
-  /** Resolves once a crash would be noticed. */
-  saved: Promise<void>
-  /** Windows only, once the daemon is ready. */
+  /** Windows only, once a Bun daemon is ready. */
   addSignIn: () => void
-  /** Synchronous, because a stop can leave the daemon no time for more. */
   end: () => void
 }
 
-/** Null when nothing could later tell a crash from a restart of the computer. */
+/**
+ * From its return on, a crash would be noticed. All file work is synchronous: a stop can leave the
+ * daemon no time for more, and must never meet a write that is still on its way.
+ * Null when nothing could later tell a crash from a restart of the computer.
+ */
 export function startBunDaemonRun(
   runtimeDir: string,
-  run: Omit<BunDaemonRun, 'bootId' | 'windowsLogonId'> & { bootId: string | null }
+  run: Omit<BunDaemonRun, 'bootId' | 'windowsLogonId'> & { bootId: string | null },
+  runtime: DaemonRuntime = 'bun'
 ): BunDaemonRunRecord | null {
   const { bootId, launchNonce } = run
   if (!bootId) {
     return null
   }
-  const path = recordPath(runtimeDir, launchNonce)
+  const path = recordPath(runtimeDir, runtime, launchNonce)
   let ended = false
-  const remove = (): void => {
-    try {
-      rmSync(path, { force: true })
-    } catch {
-      // As above: the stop goes on.
-    }
-  }
-  const save = async (extra?: Pick<BunDaemonRun, 'windowsLogonId'>): Promise<void> => {
+  const save = (windowsLogonId: string | null): void => {
     if (ended) {
       return
     }
     try {
-      await writeFile(`${path}.tmp`, JSON.stringify({ ...run, bootId, ...extra }), { mode: 0o600 })
-      await rename(`${path}.tmp`, path)
+      const record = { ...run, bootId, ...(windowsLogonId ? { windowsLogonId } : {}) }
+      writeFileSync(`${path}.tmp`, JSON.stringify(record), { mode: 0o600 })
+      renameSync(`${path}.tmp`, path)
     } catch {
       // A full disk must not keep the daemon from serving.
     }
-    if (ended) {
-      remove()
-    }
   }
-  const saved = save()
+  const ownLogonId = readOwnWindowsLogonId()
+  save(ownLogonId)
   return {
-    saved,
     addSignIn: () => {
       if (process.platform !== 'win32') {
         return
       }
       // Bun's first child puts this process in a kill-on-close job that can't be released. Unless ours exists first, the terminal host joins both and an update ends every terminal.
       assignHostProcessToKillOnCloseJob()
-      void Promise.all([readWindowsLogonId(), saved]).then(([windowsLogonId]) =>
-        windowsLogonId ? save({ windowsLogonId }) : undefined
-      )
+      if (!ownLogonId) {
+        void askWindowsLogonId().then(save)
+      }
     },
     end: () => {
       ended = true
-      remove()
+      try {
+        rmSync(path, { force: true })
+      } catch {
+        // As above: the stop goes on.
+      }
     }
   }
 }

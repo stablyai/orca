@@ -26,6 +26,7 @@ import {
   takeChatFile
 } from '../../../native-chat/agent-session-journal/forks/chat-move-file'
 import { ChatMoveIdentity } from '#shared/rpc-contract/chat-move/chat-move-params'
+import type { MovedItemIds } from '../../../bots/items/bot-moved-items'
 import type { RpcContext } from '../core'
 
 type Host = Awaited<ReturnType<typeof requireInstalledStructuredHost>>
@@ -88,7 +89,8 @@ export async function installChat(
   ctx: RpcContext,
   host: Host,
   params: z.infer<typeof ChatMoveCreateParams>,
-  localCopy?: true
+  localCopy?: true,
+  items?: MovedItemIds
 ) {
   const { file, label, agent, worktree, options, name, cut, botMove } = params
   const { targetSessionId, installationId, sessionId, copy } = params
@@ -109,7 +111,7 @@ export async function installChat(
     userConversationName: name
   })
   const movedFrom = { installationId, sessionId, label, cut, copy }
-  prepared.attachParams.move = { file, localCopy, movedFrom }
+  prepared.attachParams.move = { file, localCopy, movedFrom, items, botMove }
   return commitStructuredAgentSessionCreate({
     runtime,
     caller,
@@ -155,8 +157,11 @@ export async function installBotChat(
   if ((await answer()) === 'arrived') {
     return
   }
+  const { botMove } = chat
+  const kept = botMove ? await ctx.runtime.parts.bots.botItems.existingStore(false) : null
+  const items = botMove ? await kept?.movedItemIds(botMove) : null
   await lendChatFile(journalDatabase.stateDirectory, chat.file, from)
-  const result = await installChat(ctx, host, { ...chat, worktree })
+  const result = await installChat(ctx, host, { ...chat, worktree }, undefined, items ?? undefined)
   if (!result.ok && (await answer()) !== 'arrived') {
     throw new Error(result.refusal.code)
   }

@@ -215,6 +215,7 @@ export async function sendQueuedMessageCard(args: {
 export async function deleteQueuedMessageCard(args: {
   sessionId: string
   messageId: string
+  expectedBodyFingerprint?: string
   cards: readonly QueuedMessageCard[]
   queuedMessages: readonly AgentSessionQueuedMessage[] | null
   isCurrent: () => boolean
@@ -236,9 +237,17 @@ export async function deleteQueuedMessageCard(args: {
   const result = await args.mutate?.(
     'agentSession.queuedMessageDelete',
     'agentSession.queuedMessageDelete',
-    { messageId: args.messageId }
+    {
+      messageId: args.messageId,
+      ...(args.expectedBodyFingerprint
+        ? { expectedBodyFingerprint: args.expectedBodyFingerprint }
+        : {})
+    }
   )
-  if (result && (result.deleted || result.disposition !== 'dispatched')) {
+  if (
+    result &&
+    (result.deleted || (result.disposition !== 'dispatched' && result.disposition !== 'changed'))
+  ) {
     const settled = findStructuredAgentSessionPendingSend(args.sessionId, args.messageId)
     if (settled?.phase === 'recorded' && settled.recordedDisposition === 'queued') {
       updateStructuredAgentSessionPendingSend(args.sessionId, args.messageId, null)
