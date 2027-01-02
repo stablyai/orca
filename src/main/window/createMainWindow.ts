@@ -1,4 +1,4 @@
-import { app, BrowserWindow, nativeTheme, powerMonitor, screen } from 'electron'
+import { app, BrowserWindow, globalShortcut, nativeTheme, powerMonitor, screen } from 'electron'
 import { release } from 'node:os'
 import { pathToFileURL } from 'node:url'
 import { desktopPreloadPath, desktopRendererHtmlPath } from './desktop-bundle-paths'
@@ -7,6 +7,7 @@ import { getAppIconPath } from './desktop-integration/app-icon'
 import { getLoadedBrowserHub, whenBrowserHubLoaded } from '../browser/hub/browser-hub-loader'
 import { flushStartedBrowserSessionCookiesBeforeExit } from '../browser/loaded-browser-singletons'
 import { resolveWindowMaterial } from '#shared/app-lifecycle/windows/window-material'
+import { dictationShortcutMode } from '#shared/speech/dictation/dictation-shortcut-mode'
 import { fullWindowChromeOptions, fullWindowPreloadArguments } from './full-window-options'
 import { rememberWindowMaterial } from './presentation/window-material-suppression'
 import { usesNativeTitleBarOverlay } from './presentation/window-title-bar-overlay'
@@ -28,6 +29,10 @@ import type {
 import { mainWindowLoadErrorCode } from './renderer-recovery/main-window-load-error-code'
 import { installMainWindowFocusLifecycle } from './main-window/main-window-focus-lifecycle'
 import { installMainWindowShortcutRouting } from './main-window/main-window-shortcut-routing'
+import {
+  createGlobalDictationShortcutController,
+  resolveGlobalDictationAccelerator
+} from '../speech/global-dictation-shortcut'
 import { installMainWindowSwipeNavigation } from './main-window/main-window-swipe-navigation'
 import { installMainWindowStateLifecycle } from './main-window/main-window-state-lifecycle'
 import { installMainWindowActivityRelay } from './main-window/main-window-activity'
@@ -248,6 +253,31 @@ export function createMainWindow(
   // Register after focus is initialized because the resume callback uses it.
   powerMonitor.on('resume', onSystemResume)
   installMainWindowShortcutRouting({ focus, mainWindow, opts, nativeSettings })
+  const globalDictationShortcut = createGlobalDictationShortcutController({
+    globalShortcut,
+    onTrigger: () => {
+      if (mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed?.() === true) {
+        return
+      }
+      mainWindow.webContents.send('ui:dictationKeyDown')
+    }
+  })
+  const syncGlobalDictationShortcut = (): void => {
+    const voice = nativeSettings?.getSettings().voice
+    globalDictationShortcut.sync({
+      enabled: voice?.enabled === true && dictationShortcutMode(voice) === 'toggle',
+      accelerator: resolveGlobalDictationAccelerator(
+        opts?.getKeybindings?.()?.['voice.dictation'],
+        process.platform
+      )
+    })
+  }
+  syncGlobalDictationShortcut()
+  const unsubscribeGlobalDictationSettings = nativeSettings?.onSettingsChanged((updates) => {
+    if ('voice' in updates) {
+      syncGlobalDictationShortcut()
+    }
+  })
   const closeLifecycle = installMainWindowCloseLifecycle({
     focus,
     mainWindow,
@@ -267,6 +297,8 @@ export function createMainWindow(
     closeDashboardPopout()
     closeWorkspaceSpaceWindow()
     state.clearInitialRevealFallbackTimer()
+    unsubscribeGlobalDictationSettings?.()
+    globalDictationShortcut.dispose()
     closeLifecycle.dispose()
     activity.dispose()
     focus.dispose()
