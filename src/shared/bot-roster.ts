@@ -1,6 +1,7 @@
 // The bots on this computer as another bot sees them: what each is for, where it is linked, and the
 // address that mails it.
 import type { BotWorkChoices } from './bots/settings/bot-work-choices'
+import type { BotChatRow } from './bots/chats/bot-chat-row'
 import type { BotWorkChoiceTexts } from './bots/settings/bot-work-choice-texts'
 import {
   botDiscordServers,
@@ -46,7 +47,13 @@ export type BotRosterEntry = {
   /** How it works, on the entry of the bot whose chat asked; absent from an older host. */
   choices?: BotWorkChoices
   /** Its chats that take mail; `current` is the asking chat, on the caller's own entry. */
-  chats?: { count: number; home: boolean; current?: { home: boolean; title: string | null } }
+  chats?: {
+    count: number
+    home: boolean
+    /** Last saved turn of the owner's Home Chat. Absent without a saved turn or on older hosts. */
+    ownerHomeLastTurn?: BotChatRow['lastTurn']
+    current?: { home: boolean; title: string | null }
+  }
   /** The paired server it runs on, for a bot on another computer: its name, and what `--on` takes. */
   server?: BotRosterServer
   /** Who shared it with this account, for an agent of someone else's. */

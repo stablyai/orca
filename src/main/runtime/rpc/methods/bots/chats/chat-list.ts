@@ -108,9 +108,11 @@ export function botChatsSummary(
   chats: readonly BotChatRow[]
 ): NonNullable<BotRosterEntry['chats']> {
   const self = chats.find((chat) => chat.self)
+  const ownerHomeLastTurn = chats.find((chat) => chat.homeOf === 'owner')?.lastTurn
   return {
     count: chats.length,
     home: chats.some((chat) => chat.home),
+    ...(ownerHomeLastTurn ? { ownerHomeLastTurn } : {}),
     ...(self ? { current: { home: self.home, title: self.title } } : {})
   }
 }
