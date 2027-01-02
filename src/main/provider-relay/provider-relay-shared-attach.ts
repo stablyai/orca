@@ -24,6 +24,16 @@ type CreateRelayedChild = (
   passWhileHeld?: (line: string) => boolean
 ) => RelayedProviderChild
 
+function windowsAccessDenied(error: unknown): boolean {
+  return (
+    process.platform === 'win32' &&
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    (error.code === 'EACCES' || error.code === 'EPERM')
+  )
+}
+
 /**
  * A shared agent kept from before this app started, attached once for every chat it serves from
  * its last acked line. One that can't be attached refuses the launch: it may still run, and a
@@ -35,11 +45,17 @@ export async function attachSharedProviderRelay(
   createChild: CreateRelayedChild
 ): Promise<RelayedProviderProcess> {
   const { channel, info } = relay
+  let connectionError: unknown
   if (
     !keptProviderRelayAttachable(info, relay.reportsOutputEnded, relay.daemonInstance) ||
-    !(await connectedRelayClient(channel.client))
+    !(await connectedRelayClient(channel.client, (error) => {
+      connectionError = error
+    }))
   ) {
-    throw new KeptProviderRelayUnreachableError(launch.chatKey)
+    throw new KeptProviderRelayUnreachableError(
+      launch.chatKey,
+      windowsAccessDenied(connectionError) ? 'access-denied' : 'unreachable'
+    )
   }
   const child = createChild(channel, info.relayId, info.pid, launch, launch.passWhileHeld)
   noteKeptProviderRelayAttach(info.relayId)

@@ -3,6 +3,8 @@ import { DaemonRequestTimeoutError } from '../daemon/protocol/daemon-errors'
 import type { ProviderRelayPlacementLogFields } from './provider-relay-placed-records'
 const KEPT_UNREACHABLE_START_DETAIL =
   "Orca can't reach this chat's agent, which may still be running, so it won't start a second one. Send again once Orca reconnects to it."
+const KEPT_ACCESS_DENIED_START_DETAIL =
+  "Windows is blocking Orca from this chat's agent, which may still be running as an administrator. Quit Orca completely and reopen it with Run as administrator to reconnect without starting a second agent."
 const KEPT_UNDER_NEWER_ORCA_START_DETAIL =
   "This chat's agent may still be running under a newer version of Orca, so this version won't start a second one. Update Orca to reconnect to it."
 const KEPT_UNROUTED_START_DETAIL =
@@ -12,6 +14,7 @@ const KEPT_TREE_CLOSE_UNPROVEN_START_DETAIL =
 
 export type KeptProviderRelayUnreachableReason =
   | 'unreachable'
+  | 'access-denied'
   | 'newer-orca'
   | 'unrouted'
   | 'tree-close-unproven'
@@ -52,11 +55,13 @@ export class KeptProviderRelayUnreachableError extends Error {
     this.providerDiagnostic = providerDiagnostic(
       this.code === 'unrouted'
         ? KEPT_UNROUTED_START_DETAIL
-        : this.code === 'newer-orca'
-          ? KEPT_UNDER_NEWER_ORCA_START_DETAIL
-          : this.code === 'tree-close-unproven'
-            ? KEPT_TREE_CLOSE_UNPROVEN_START_DETAIL
-            : KEPT_UNREACHABLE_START_DETAIL,
+        : this.code === 'access-denied'
+          ? KEPT_ACCESS_DENIED_START_DETAIL
+          : this.code === 'newer-orca'
+            ? KEPT_UNDER_NEWER_ORCA_START_DETAIL
+            : this.code === 'tree-close-unproven'
+              ? KEPT_TREE_CLOSE_UNPROVEN_START_DETAIL
+              : KEPT_UNREACHABLE_START_DETAIL,
       'person'
     )
   }

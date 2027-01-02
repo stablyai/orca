@@ -4,7 +4,8 @@ const CONNECT_TIMEOUT_MS = 1_000
 
 /** The client once it's connected within a second; null when it isn't (or there is none). */
 export async function connectedRelayClient(
-  client: DaemonClient | null
+  client: DaemonClient | null,
+  onError?: (error: unknown) => void
 ): Promise<DaemonClient | null> {
   if (!client) {
     return null
@@ -12,7 +13,8 @@ export async function connectedRelayClient(
   try {
     await client.ensureConnectedWithin(CONNECT_TIMEOUT_MS)
     return client
-  } catch {
+  } catch (error) {
+    onError?.(error)
     return null
   }
 }
