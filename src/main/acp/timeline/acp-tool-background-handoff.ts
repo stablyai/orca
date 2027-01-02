@@ -25,6 +25,8 @@ export type AcpToolBackgroundOptions = {
   detaches?: (call: { name: string }) => boolean
   liveInTurn?: boolean
   liveExecuteOnly?: boolean
+  liveInclude?: (call: { name: string; execute?: boolean }) => boolean
+  formatLabel?: (call: { name: string; input: unknown }) => string | undefined
   unverifiable?: boolean
   ownerTurn?: string
   at?: number
@@ -52,17 +54,20 @@ export class AcpToolBackgroundHandoff {
     options?: {
       turn?: string
       liveInTurn?: boolean
+      execute?: boolean
       unverifiable?: boolean
       startedAt?: number
       at?: number
+      fallbackLabel?: string
     }
   ): AcpBackgroundTaskUpdate {
-    const command = parseBackgroundCommand(input)
-    const fallbackKind: 'command' | 'unknown' = command ? 'command' : 'unknown'
+    const commandText = parseBackgroundCommand(input)
+    const isCommand = options?.execute === true || commandText !== undefined
+    const fallbackKind: 'command' | 'unknown' = isCommand ? 'command' : 'unknown'
     const baseTask = {
       taskId: callId,
       parentToolUseId: callId,
-      fallbackLabel: command ?? body.name,
+      fallbackLabel: commandText ?? options?.fallbackLabel ?? body.name,
       fallbackKind,
       ...(options?.startedAt === undefined ? {} : { startedAt: options.startedAt })
     }
@@ -80,7 +85,9 @@ export class AcpToolBackgroundHandoff {
         state: 'unverifiable',
         update: task,
         liveInTurn: false,
-        holdUntil: now + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
+        holdUntil: now + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS,
+        name: body.name,
+        command: isCommand
       })
       return task
     }
@@ -89,11 +96,17 @@ export class AcpToolBackgroundHandoff {
     this.active.set(
       callId,
       liveInTurn && options?.turn !== undefined
-        ? { state: 'running', turn: options.turn, liveInTurn: true }
+        ? {
+            state: 'running',
+            turn: options.turn,
+            name: body.name,
+            command: isCommand,
+            liveInTurn: true
+          }
         : {
             state: 'running',
             name: body.name,
-            command: !!command,
+            command: isCommand,
             liveInTurn: false,
             holdUntil: at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
           }
@@ -105,21 +118,29 @@ export class AcpToolBackgroundHandoff {
   restate(
     task: { taskId: string; parentToolUseId?: string; kind?: string; label?: string },
     liveInTurn = false,
-    at = Date.now()
+    at = Date.now(),
+    toolName?: string
   ): void {
     if (
       task.parentToolUseId === task.taskId &&
       !this.active.has(task.taskId) &&
       !this.settled.has(task.taskId)
     ) {
+      const name = toolName ?? task.label
+      const command = task.kind === undefined ? undefined : task.kind === 'command'
       this.active.set(
         task.taskId,
         liveInTurn
-          ? { state: 'running', liveInTurn: true }
+          ? {
+              state: 'running',
+              liveInTurn: true,
+              ...(name === undefined ? {} : { name }),
+              ...(command === undefined ? {} : { command })
+            }
           : {
               state: 'running',
-              name: task.label,
-              command: task.kind === 'command',
+              ...(name === undefined ? {} : { name }),
+              ...(command === undefined ? {} : { command }),
               liveInTurn: false,
               holdUntil: at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
             }
@@ -153,10 +174,7 @@ export class AcpToolBackgroundHandoff {
       if (entry.state === 'unverifiable' && now >= entry.holdUntil) {
         continue
       }
-      if (
-        entry.liveInTurn ||
-        (entry.state === 'running' ? entry.command : entry.update.fallbackKind === 'command')
-      ) {
+      if (isCommandEntry(entry)) {
         command = true
         continue
       }
@@ -168,9 +186,18 @@ export class AcpToolBackgroundHandoff {
   }
 
   private settleTask(taskId: string, update: AcpBackgroundTaskUpdate, liveInTurn: boolean): void {
+    const previous = this.active.get(taskId) ?? this.settled.get(taskId)
+    const name = previous?.name
+    const command = previous?.command
     this.active.delete(taskId)
     this.aliases.retire(taskId, update.state === 'unverifiable')
-    this.settled.set(taskId, { state: 'settled', update, liveInTurn })
+    this.settled.set(taskId, {
+      state: 'settled',
+      update,
+      liveInTurn,
+      ...(name === undefined ? {} : { name }),
+      ...(command === undefined ? {} : { command })
+    })
   }
 
   private pruneExpiredUnverified(now: number): boolean {
@@ -274,7 +301,9 @@ export class AcpToolBackgroundHandoff {
           state: 'unverifiable',
           update: latched.update,
           liveInTurn: latched.liveInTurn,
-          holdUntil: at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
+          holdUntil: at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS,
+          ...(latched.name === undefined ? {} : { name: latched.name }),
+          ...(latched.command === undefined ? {} : { command: latched.command })
         })
         return latched.update
       }
@@ -306,11 +335,7 @@ export class AcpToolBackgroundHandoff {
     state: AcpBackgroundTaskUpdate['state'],
     terminated: boolean
   ) {
-    const command =
-      held.state === 'running'
-        ? held.command
-        : held.liveInTurn || held.update.fallbackKind === 'command'
-    if (command) {
+    if (isCommandEntry(held)) {
       this.awaitingCommandReport ||= !terminated
     } else if (state === 'done' && holdsSchedule(held, dialect.canOutliveFailedTurn)) {
       this.awaitingScheduleReport = true
@@ -327,16 +352,11 @@ export class AcpToolBackgroundHandoff {
     if (!held || !dialect.inTurnBackgroundExecute) {
       return
     }
-    const command =
-      held.liveInTurn ||
-      (held.state === 'running' ? held.command : held.update.fallbackKind === 'command')
-    const name = held.state === 'running' ? held.name : held.update.fallbackLabel
     if (
-      command
+      isCommandEntry(held)
         ? state !== 'working' && !terminated
         : (state === 'done' || state === 'working') &&
-          name &&
-          dialect.canOutliveFailedTurn?.({ name })
+          holdsSchedule(held, dialect.canOutliveFailedTurn)
     ) {
       this.reports.add(id)
     }
@@ -365,7 +385,14 @@ export class AcpToolBackgroundHandoff {
       }
       if (state === 'unverifiable') {
         const holdUntil = at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
-        this.active.set(taskId, { state: 'unverifiable', update, liveInTurn: true, holdUntil })
+        this.active.set(taskId, {
+          state: 'unverifiable',
+          update,
+          liveInTurn: true,
+          holdUntil,
+          ...(entry.name === undefined ? {} : { name: entry.name }),
+          ...(entry.command === undefined ? {} : { command: entry.command })
+        })
       } else {
         this.settleTask(taskId, update, true)
       }
@@ -380,7 +407,7 @@ export class AcpToolBackgroundHandoff {
       if (entry.state !== 'running' || !entry.liveInTurn || entry.turn !== fromTurn) {
         continue
       }
-      this.active.set(taskId, { state: 'running', turn: toTurn, liveInTurn: true })
+      this.active.set(taskId, { ...entry, turn: toTurn })
     }
   }
 
@@ -394,7 +421,8 @@ export class AcpToolBackgroundHandoff {
       }
       this.active.set(taskId, {
         state: 'running',
-        command: true,
+        ...(entry.name === undefined ? {} : { name: entry.name }),
+        command: isCommandEntry(entry),
         liveInTurn: false,
         holdUntil: at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
       })
@@ -411,7 +439,23 @@ export class AcpToolBackgroundHandoff {
   }
 }
 
-function holdsSchedule(entry: ActiveBackgroundedCall, hold: AcpDialect['canOutliveFailedTurn']) {
-  const name = entry.state === 'running' ? entry.name : entry.update.fallbackLabel
-  return name && hold?.({ name })
+function isCommandEntry(entry: ActiveBackgroundedCall | SettledBackgroundedCall): boolean {
+  if (entry.command !== undefined) {
+    return entry.command
+  }
+  return entry.state === 'running'
+    ? entry.liveInTurn
+    : entry.update.fallbackKind === 'command' || entry.liveInTurn
+}
+
+function entryName(entry: ActiveBackgroundedCall | SettledBackgroundedCall): string | undefined {
+  return entry.name ?? (entry.state === 'running' ? undefined : entry.update.fallbackLabel)
+}
+
+function holdsSchedule(
+  entry: ActiveBackgroundedCall | SettledBackgroundedCall,
+  hold: AcpDialect['canOutliveFailedTurn']
+): boolean {
+  const name = entryName(entry)
+  return Boolean(name && hold?.({ name }))
 }

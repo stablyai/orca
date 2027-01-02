@@ -140,14 +140,20 @@ export class AcpToolTimeline {
         continue
       }
       const liveInTurn =
-        options?.liveInTurn === true && (!options.liveExecuteOnly || snapshot.execute === true)
+        options?.liveInTurn === true &&
+        (options.liveInclude
+          ? options.liveInclude({ name: snapshot.body.name, execute: snapshot.execute })
+          : !options.liveExecuteOnly || snapshot.execute === true)
+      const fallbackLabel = options?.formatLabel?.({ name: snapshot.body.name, input })
       tasks.push(
         this.backgrounded.handoff(callId, snapshot.body, input, {
           turn: options?.ownerTurn ?? turn,
           liveInTurn,
+          execute: snapshot.execute === true,
           unverifiable: options?.unverifiable,
           startedAt: snapshot.startedAt ?? options?.at,
-          at: options?.at
+          at: options?.at,
+          ...(fallbackLabel === undefined ? {} : { fallbackLabel })
         })
       )
     }
@@ -155,8 +161,12 @@ export class AcpToolTimeline {
   }
 
   /** A task an earlier app made of a call, still running: the call's updates report it again. */
-  restateBackgrounded = (task: { taskId: string; parentToolUseId?: string }): void =>
-    this.backgrounded.restate(task)
+  restateBackgrounded = (
+    task: { taskId: string; parentToolUseId?: string; kind?: string; label?: string },
+    liveInTurn?: boolean,
+    at?: number,
+    toolName?: string
+  ): void => this.backgrounded.restate(task, liveInTurn, at, toolName)
 
   /** The call with its whole input; a running journal copy holds only a preview. */
   wholeCall(toolCallId: string, body: AgentJournalToolCallItem): AgentJournalToolCallItem {

@@ -311,6 +311,10 @@ export type AcpDialect = AcpDialectBase & {
   /** An `in_progress` execute call still open when a later model step starts in the same turn
    *  was handed off to a background task while `session/prompt` remains open. */
   inTurnBackgroundExecute?: true
+  /** Predicate generalizing `inTurnBackgroundExecute` for non-execute async calls (e.g. timers). */
+  inTurnBackgroundCall?: (call: { name: string; execute?: boolean }) => boolean
+  /** Optional readable label for a call handed off to a background task card. */
+  backgroundTaskLabel?: (call: { name: string; input: unknown }) => string | undefined
   /** Open calls that start asynchronously and can keep running after a non-cancel turn failure. */
   canOutliveFailedTurn?: (call: { name: string }) => boolean
   /** False for calls that cannot detach: one left open at a normal turn end gets no task. */

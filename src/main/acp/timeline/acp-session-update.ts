@@ -169,11 +169,14 @@ export function acpSessionUpdate(
   }
   const handedOff =
     turn !== undefined &&
-    context.dialect.inTurnBackgroundExecute &&
+    (context.dialect.inTurnBackgroundExecute || context.dialect.inTurnBackgroundCall) &&
     advancesPastRunningExecute(update, context.dialect)
       ? context.tools.background(turn, join.join, {
-          executeOnly: true,
+          ...(context.dialect.inTurnBackgroundCall
+            ? { include: context.dialect.inTurnBackgroundCall }
+            : { executeOnly: true }),
           liveInTurn: true,
+          formatLabel: context.dialect.backgroundTaskLabel,
           at
         })
       : null

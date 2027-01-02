@@ -26,12 +26,16 @@ export type ActiveBackgroundedCall =
       update: AcpBackgroundTaskUpdate
       liveInTurn: boolean
       holdUntil: number
+      name?: string
+      command?: boolean
     }
 
 export type SettledBackgroundedCall = {
   state: 'settled'
   update: AcpBackgroundTaskUpdate
   liveInTurn: boolean
+  name?: string
+  command?: boolean
 }
 
 export function parseBackgroundCommand(input: unknown): string | undefined {

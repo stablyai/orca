@@ -199,7 +199,8 @@ export class AcpBackgroundTaskTimeline {
     thread: string,
     wakePinned = false,
     at = Date.now(),
-    liveInTurn = wakePinned
+    liveInTurn = wakePinned,
+    toolName?: string
   ): ProviderTimelineEvent | null {
     if (this.running.has(block.taskId)) {
       return null
@@ -223,7 +224,7 @@ export class AcpBackgroundTaskTimeline {
         holdUntil: at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
       })
     }
-    this.tools.backgrounded.restate(block, liveInTurn, at)
+    this.tools.backgrounded.restate(block, liveInTurn, at, toolName)
     return this.event(block, { thread })
   }
 
