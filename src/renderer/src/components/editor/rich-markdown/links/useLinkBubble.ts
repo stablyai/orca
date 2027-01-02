@@ -122,17 +122,39 @@ export function useLinkBubble(
       return
     }
     const dismissStaleBubble = ({ transaction }: EditorEvents['transaction']): void => {
-      if (transaction.docChanged) {
-        cancelHoverBubble()
-        setLinkBubble(null)
-        setIsEditingLink(false)
+      if (!transaction.docChanged) {
+        return
       }
+      cancelHoverBubble()
+      // A reload from disk or another view must not take away the address being typed.
+      if (linkBubble && isEditingLink && transaction.getMeta('preventUpdate')) {
+        const { targetRange } = linkBubble
+        const moved = targetRange && {
+          from: transaction.mapping.map(targetRange.from, 1),
+          to: transaction.mapping.map(targetRange.to, -1)
+        }
+        if (!moved || moved.from < moved.to) {
+          const position = getLinkBubblePosition(editor, rootRef.current)
+          setLinkBubble({ ...linkBubble, ...position, targetRange: moved })
+          return
+        }
+      }
+      setLinkBubble(null)
+      setIsEditingLink(false)
     }
     editor.on('transaction', dismissStaleBubble)
     return () => {
       editor.off('transaction', dismissStaleBubble)
     }
-  }, [cancelHoverBubble, editor, setIsEditingLink, setLinkBubble])
+  }, [
+    cancelHoverBubble,
+    editor,
+    isEditingLink,
+    linkBubble,
+    rootRef,
+    setIsEditingLink,
+    setLinkBubble
+  ])
 
   const startLinkEdit = useCallback(() => {
     if (!editor) {
