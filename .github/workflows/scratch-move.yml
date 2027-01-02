@@ -42,6 +42,7 @@ jobs:
         NOCOPY: '${{ matrix.job.nocopy }}',
         DROP: '${{ matrix.job.drop }}',
         HOLD: '${{ matrix.job.hold }}',
+        PRESS: '${{ matrix.job.press }}',
         MINUTES: '${{ matrix.job.minutes }}',
         TMO: '19000'
       }

@@ -2,7 +2,7 @@
 import fs from 'node:fs'
 import * as d from './drive.mjs'
 import * as k from './kind.mjs'
-const { FILES, PLAN, COPY, SLOW, APPFILE, MINUTES, NOCOPY = '', DROP, HOLD } = process.env,
+const { FILES, PLAN, COPY, SLOW, APPFILE, MINUTES, NOCOPY = '', DROP, HOLD, PRESS } = process.env,
   files = FILES.split(' '),
   kept = files.map((_, i) => `${d.HOME}/kept-${i}.AppImage`),
   end = Date.now() + +MINUTES * 60000,
@@ -114,6 +114,23 @@ const slow = (on) => {
   )
   d.must(x.ok, x.err)
 }
+// Little memory for the helper's group, a bit at a time: what runs all the time stays, what was not used lately goes.
+const press = async (o) => {
+  for (const p of d.daemon().hosts) {
+    const g = k.cg(p.pid),
+      rss = () =>
+        k.root(
+          `awk '/^[0-9a-f]+-/{f=/orca-terminal-host/} /^Rss/&&f{s+=$2} END{print s+0}' /proc/${p.pid}/smaps`
+        ).out
+    const a = rss()
+    for (let i = 0; i < 12; i++) {
+      k.root(`echo '${PRESS}' > ${g}/memory.reclaim`)
+      await sleep(400)
+    }
+    o.pressed = `program in memory ${a} -> ${rss()} KB, group ${k.root(`grep -E '^(file|anon) ' ${g}/memory.stat | tr '\n' ' '`).out}`
+    o.hostAlive = fs.existsSync(`/proc/${p.pid}`)
+  }
+}
 const held = new Set()
 let n = 0,
   bad = 0
@@ -123,6 +140,9 @@ while (Date.now() < end) {
     late = COPY === 'late' || (COPY === 'mix' && n % 2 === 0)
   try {
     await d.quit()
+    if (PRESS) {
+      await press(r)
+    }
     r.from = now
     install(to)
     r.to = to
