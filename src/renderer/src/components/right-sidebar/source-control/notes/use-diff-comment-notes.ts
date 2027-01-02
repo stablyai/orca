@@ -3,6 +3,8 @@ import { useOwnedDiffComments } from '../../../diff-comments/use-diff-comment-ow
 import { useCallback, useMemo, useState } from 'react'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store'
+import { includeMarkdownReviewExcerpts } from '@/lib/editor/markdown/review-notes/markdown-review-notes-setting'
 import { formatDiffComments } from '../../../../../../shared/file-review/diff-comments-format'
 import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { useVisibleWorktreeDiffComments } from '../../../diff-comments/use-visible-worktree-diff-comments'
@@ -43,10 +45,6 @@ export function useSourceControlDiffCommentNotes({
       ),
     [activeWorktreeId, diffCommentsForActive]
   )
-  const diffCommentsPrompt = useMemo(
-    () => formatDiffComments(diffCommentsForActive),
-    [diffCommentsForActive]
-  )
   const [diffCommentsExpanded, setDiffCommentsExpanded] = useState(false)
   const [diffCommentsCopied, showDiffCommentsCopied] = useCopyFeedbackState(false)
   const [pendingDiffCommentsClear, setPendingDiffCommentsClear] =
@@ -64,7 +62,10 @@ export function useSourceControlDiffCommentNotes({
       return
     }
     const copied = await copyClipboardText({
-      text: diffCommentsPrompt,
+      text: formatDiffComments(
+        diffCommentsForActive,
+        includeMarkdownReviewExcerpts(useAppStore.getState().settings)
+      ),
       failureMessage: translate(
         'auto.components.right.sidebar.SourceControl.diffCommentNotesCopyFailed',
         'Failed to copy notes'
@@ -73,7 +74,7 @@ export function useSourceControlDiffCommentNotes({
     if (copied) {
       showDiffCommentsCopied(true)
     }
-  }, [diffCommentsForActive, diffCommentsPrompt, showDiffCommentsCopied])
+  }, [diffCommentsForActive, showDiffCommentsCopied])
 
   // Count the captured notes on the captured copy, whichever twin is selected now; a copy gone since opening keeps its count so confirming reports the failure.
   const ownedComments = useOwnedDiffComments(pendingDiffCommentsClear?.owner ?? null)

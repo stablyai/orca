@@ -1,3 +1,4 @@
+import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 import type { DiffComment } from './diff-comment-types'
 
 function isMarkdownComment(comment: Pick<DiffComment, 'source'>): boolean {
@@ -5,7 +6,7 @@ function isMarkdownComment(comment: Pick<DiffComment, 'source'>): boolean {
 }
 
 // Keep the pasted review-note contract deterministic and quote-safe across clients/agents.
-export function formatDiffComment(c: DiffComment): string {
+export function formatDiffComment(c: DiffComment, includeMarkdownExcerpts = true): string {
   const escaped = c.body
     .replace(/\\/g, '\\\\')
     .replace(/"/g, '\\"')
@@ -26,7 +27,9 @@ export function formatDiffComment(c: DiffComment): string {
       'Source: markdown',
       locationLabel,
       // The empty line ends the quote; without it Markdown pulls the comment in.
-      ...(excerpt ? ['Excerpt:', `${quoteMarkdownNoteExcerpt(excerpt)}\n`] : []),
+      ...(includeMarkdownExcerpts && excerpt
+        ? ['Excerpt:', `${quoteMarkdownNoteExcerpt(excerpt)}\n`]
+        : []),
       comment
     ].join('\n')
   }
@@ -39,8 +42,16 @@ export function formatDiffComment(c: DiffComment): string {
   ].join('\n')
 }
 
+const MAX_MARKDOWN_EXCERPT_LENGTH = 1200
+
+export function limitMarkdownNoteExcerpt(text: string): string {
+  return text.length > MAX_MARKDOWN_EXCERPT_LENGTH
+    ? `${sliceAtCodeUnitLimit(text, MAX_MARKDOWN_EXCERPT_LENGTH - 3)}...`
+    : text
+}
+
 export function quoteMarkdownNoteExcerpt(text: string): string {
-  return `> ${text.replace(/\r\n|\r|\n/g, '\n> ')}`
+  return `> ${limitMarkdownNoteExcerpt(text).replace(/\r\n|\r|\n/g, '\n> ')}`
 }
 
 /** Fenced, or a chat draws code as Markdown: `#` as a heading, tags not at all. */
@@ -50,6 +61,9 @@ function fenceCodeExcerpt(code: string): string {
   return `${fence}\n${code}\n${fence}`
 }
 
-export function formatDiffComments(comments: readonly DiffComment[]): string {
-  return comments.map(formatDiffComment).join('\n\n')
+export function formatDiffComments(
+  comments: readonly DiffComment[],
+  includeMarkdownExcerpts = true
+): string {
+  return comments.map((comment) => formatDiffComment(comment, includeMarkdownExcerpts)).join('\n\n')
 }

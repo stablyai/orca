@@ -9,6 +9,7 @@ import { getFormatOnSaveSearchEntry } from './EditorFormatOnSaveSetting'
 import { getInsertFinalNewlineSearchEntry } from './EditorInsertFinalNewlineSetting'
 import { getEndOfLineSearchEntry } from './EditorEndOfLineSetting'
 import { getEditorKeybindingsSearchEntry } from './EditorKeybindingsSetting'
+import { getReviewExcerptSearchEntry } from './MarkdownReviewExcerptsSetting'
 import { getJsonSchemasSearchEntry } from './EditorJsonSchemasSetting'
 import { getDiffEncodingSearchEntries } from './DiffFileEncodingSettings'
 
@@ -190,6 +191,7 @@ export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
       ['auto.components.settings.general.search.baa263d6d8', 'agents']
     ])
   }),
+  generalSetting(GENERAL_SETTING_ANCHORS.reviewExcerpts, getReviewExcerptSearchEntry()),
   generalSetting(GENERAL_SETTING_ANCHORS.diffWhitespace, {
     title: translate(
       'auto.components.settings.GeneralEditorSettingsSection.0971ef5c63',

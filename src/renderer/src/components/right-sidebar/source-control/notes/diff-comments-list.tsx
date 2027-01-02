@@ -4,6 +4,8 @@ import {
   getDiffCommentLineLabel,
   getDiffCommentSource
 } from '@/lib/source-control/review/comments/diff-comment-compat'
+import { useAppStore } from '@/store'
+import { includeMarkdownReviewExcerpts } from '@/lib/editor/markdown/review-notes/markdown-review-notes-setting'
 import { formatDiffComment } from '../../../../../../shared/file-review/diff-comments-format'
 import { cn } from '@/lib/class-names'
 import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
@@ -79,7 +81,7 @@ export function DiffCommentsInlineList({
   const handleCopyOne = useCallback(
     async (c: DiffComment): Promise<void> => {
       const copied = await copyClipboardText({
-        text: formatDiffComment(c),
+        text: formatDiffComment(c, includeMarkdownReviewExcerpts(useAppStore.getState().settings)),
         failureMessage: translate(
           'auto.components.right.sidebar.SourceControl.diffCommentNotesCopyFailed',
           'Failed to copy notes'

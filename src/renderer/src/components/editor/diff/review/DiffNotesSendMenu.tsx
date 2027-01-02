@@ -5,6 +5,7 @@ import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import type { DiffCommentOwner } from '@/store/slices/diff-comments/diff-comment-owner'
 import React, { useCallback, useMemo } from 'react'
 import type { DiffComment } from '../../../../../../shared/file-review/diff-comment-types'
+import { includeMarkdownReviewExcerpts } from '@/lib/editor/markdown/review-notes/markdown-review-notes-setting'
 import { formatDiffComments } from '../../../../../../shared/file-review/diff-comments-format'
 import { NotesSendMenu, type NotesSendMenuScope } from '../../review-note-delivery/NotesSendMenu'
 import type { SendNotesButtonSize } from '../../review-note-delivery/SendNotesButton'
@@ -105,7 +106,14 @@ export function DiffNotesSendMenu({
   const menuFooter =
     batch && owner ? (
       <NotesMenuCopyClearItems
-        onCopy={() => void copyNotesText(formatDiffComments(requestedNotes))}
+        onCopy={() =>
+          void copyNotesText(
+            formatDiffComments(
+              requestedNotes,
+              includeMarkdownReviewExcerpts(useAppStore.getState().settings)
+            )
+          )
+        }
         onClear={() =>
           (requestClear ?? clearConfirm.requestClear)(
             diffNotesClearRequest(owner, requestedNotes, canSendFileScope ? filePath : undefined)

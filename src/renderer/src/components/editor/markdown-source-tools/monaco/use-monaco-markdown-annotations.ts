@@ -198,7 +198,8 @@ export function useMonacoMarkdownAnnotations(params: {
       : null
   }, [markdownComments, scrollToDiffCommentId, shouldShowMarkdownAnnotations])
   const formatMarkdownCommentPrompt = useCallback(
-    (comment: DiffComment) => formatMarkdownReviewNotes([comment as MarkdownReviewNote], content),
+    (comment: DiffComment, includeExcerpts: boolean) =>
+      formatMarkdownReviewNotes([comment as MarkdownReviewNote], content, includeExcerpts),
     [content]
   )
 

@@ -193,8 +193,12 @@ export function createUiAgentActions(
       }),
     sendPromptToSidebarAgentTarget: async (paneKey) => {
       const mode = get().agentSendPopoverTargetMode
+      if (!mode || mode.status === 'sending') {
+        return false
+      }
+      const prompt = typeof mode.prompt === 'function' ? mode.prompt() : mode.prompt
       // An empty prompt has nothing to send: every note may already be on its way.
-      if (!mode || mode.status === 'sending' || !mode.prompt.trim()) {
+      if (!prompt.trim()) {
         return false
       }
       if (mode.canSendPrompt && !mode.canSendPrompt()) {
@@ -239,7 +243,7 @@ export function createUiAgentActions(
           const messageTarget = runningAgentMessageTarget(target)
           return sendMessageToAgent({
             worktreeId: mode.worktreeId,
-            prompt: mode.promptForAgent?.({ tabId, messageTarget }) ?? mode.prompt,
+            prompt: mode.promptForAgent?.({ tabId, messageTarget }) ?? prompt,
             target: messageTarget
           })
         })

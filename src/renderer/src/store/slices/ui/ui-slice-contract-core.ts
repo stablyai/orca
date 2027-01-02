@@ -54,7 +54,7 @@ export type AgentSendPopoverTargetMode = {
   instanceId: string
   worktreeId: string
   source: 'diff-notes' | 'browser-annotations'
-  prompt: string
+  prompt: string | (() => string)
   promptForAgent?: PromptForAgent
   label: string
   launchSource: LaunchSource
@@ -73,7 +73,7 @@ export type OpenAgentSendPopoverTargetModeArgs = {
   id: string
   worktreeId: string
   source: AgentSendPopoverTargetMode['source']
-  prompt: string
+  prompt: AgentSendPopoverTargetMode['prompt']
   promptForAgent?: PromptForAgent
   label: string
   launchSource: LaunchSource
