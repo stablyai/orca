@@ -22,6 +22,7 @@ import { MobileNativeChatDictationPreviewContext } from './native-chat/composer/
 import { resolveMobileNativeChatSessionId } from './native-chat/conversation/mobile-native-chat-eligibility'
 import { useThemedStyles } from '../theme/themed-styles'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { recomputeOn } from '../hooks/recompute-on'
 import { stylesSheet } from './mobile-session-styles'
 import { ChatToast } from './native-chat/lower-region/ChatToast'
 import {
@@ -360,9 +361,13 @@ export function MobileSessionActiveContent(props: {
                         metrics: controller.terminalState.terminalKeyboardMetrics.get(
                           terminal.handle
                         ),
-                        terminalFrameHeight:
-                          controller.panes.getTerminalPaneViewport(terminal.handle).terminalFrameRef
-                            .current?.height ?? 0
+                        // A pane's measured height is no state, so read it again on every session render.
+                        terminalFrameHeight: recomputeOn(
+                          [controller],
+                          () =>
+                            controller.panes.getTerminalPaneViewport(terminal.handle)
+                              .terminalFrameRef.current?.height ?? 0
+                        )
                       })
                     : activeTerminalKeyboardLift
               }

@@ -39,11 +39,7 @@ export function useMobileSessionTerminalWebview(
 ) {
   const { markdownDocs, fileDocs } = scope.documents
   const { orphanedMarkdownTabIds, orphanedMarkdownTabIdsRef } = scope.tabApplication
-  const {
-    terminalGestureInputBucketsRef,
-    terminalGestureInputQueuesRef,
-    terminalGestureInputInFlightRef
-  } = scope.gestureQueues
+  const { gestureQueues } = scope
   const {
     terminalRefs,
     terminalUnsubsRef,
@@ -104,13 +100,7 @@ export function useMobileSessionTerminalWebview(
       terminalRefs.current.set(handle, ref)
     } else {
       terminalRefs.current.delete(handle)
-      terminalGestureInputBucketsRef.current.delete(handle)
-      const queued = terminalGestureInputQueuesRef.current.get(handle)
-      if (queued?.timer) {
-        clearTimeout(queued.timer)
-      }
-      terminalGestureInputQueuesRef.current.delete(handle)
-      terminalGestureInputInFlightRef.current.delete(handle)
+      gestureQueues.forget(handle)
     }
   }, [])
 

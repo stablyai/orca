@@ -45,7 +45,6 @@ export function useMobileSessionMarkdownActions(
     | 'tabState'
     | 'documents'
     | 'selection'
-    | 'markdownSaves'
     | 'feedback'
     | 'dictationControls'
     | 'tabApplication'
@@ -56,7 +55,8 @@ export function useMobileSessionMarkdownActions(
   const { client } = scope.connection
   const { sessionTabs } = scope.tabState
   const { setMarkdownDocs, markdownDocs } = scope.documents
-  const { markdownSaveInFlightRef } = scope.markdownSaves
+  const markdownSaveSeqRef = useRef<Map<string, number>>(new Map())
+  const markdownSaveInFlightRef = useRef<Map<string, Promise<boolean>>>(new Map())
   const { hold: holdLeaveForDictation, holdsLeave: dictationHoldsLeave } =
     scope.dictationControls.dictationLeaveHold
   const clipboard = useClipboardWriter()
@@ -227,9 +227,8 @@ export function useMobileSessionMarkdownActions(
         return false
       }
       editedDuringSaveRef.current.delete(tab.id)
-      const saveSeq =
-        (scopeRef.current.markdownSaves.markdownSaveSeqRef.current.get(tab.id) ?? 0) + 1
-      scopeRef.current.markdownSaves.markdownSaveSeqRef.current.set(tab.id, saveSeq)
+      const saveSeq = (markdownSaveSeqRef.current.get(tab.id) ?? 0) + 1
+      markdownSaveSeqRef.current.set(tab.id, saveSeq)
       setMarkdownDocs((prev) => {
         const existing = prev.get(tab.id)
         if (existing?.status !== 'ready') {
@@ -262,7 +261,7 @@ export function useMobileSessionMarkdownActions(
           content: sent
         })
         const result = markdownTabSave.interpret(response)
-        if (scopeRef.current.markdownSaves.markdownSaveSeqRef.current.get(tab.id) !== saveSeq) {
+        if (markdownSaveSeqRef.current.get(tab.id) !== saveSeq) {
           return false
         }
         const editedSince = editedDuringSaveRef.current.has(tab.id)
@@ -283,7 +282,7 @@ export function useMobileSessionMarkdownActions(
             editable: true
           })
         })
-        scopeRef.current.markdownSaves.markdownSaveSeqRef.current.delete(tab.id)
+        markdownSaveSeqRef.current.delete(tab.id)
         if (editedSince) {
           return false
         }
@@ -301,7 +300,7 @@ export function useMobileSessionMarkdownActions(
         const lost = isRpcDeliveryUnknown(error) ? sent : undefined
         const conflict = error instanceof Error && error.message === 'conflict'
         const message = markdownSaveErrorMessage(error)
-        if (scopeRef.current.markdownSaves.markdownSaveSeqRef.current.get(tab.id) !== saveSeq) {
+        if (markdownSaveSeqRef.current.get(tab.id) !== saveSeq) {
           return false
         }
         setMarkdownDocs((prev) => {

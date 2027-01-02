@@ -17,7 +17,6 @@ export function useMobileSessionFeedbackCapabilities(
   scope: Pick<
     MobileSessionGroups,
     | 'route'
-    | 'connection'
     | 'tabState'
     | 'documents'
     | 'creation'
@@ -25,18 +24,15 @@ export function useMobileSessionFeedbackCapabilities(
     | 'connectionRefs'
     | 'selection'
     | 'liveInput'
-    | 'deferredActions'
   >
 ) {
-  const { client, connState } = scope.connection
   const { initialCreateWarning } = scope.route
   const { sessionTabs, sessionTabsRef, activeSessionTabId, activeSessionTabIdRef } = scope.tabState
   const { markdownDocs, markdownDocsRef } = scope.documents
   const { createWarningState, setCreateWarningState } = scope.creation
   const { setToast, toastHideTimerRef } = scope.toastState
-  const { clientRef, connStateRef } = scope.connectionRefs
+  const { connStateRef } = scope.connectionRefs
   const { activeHandleRef, activeSessionTabTypeRef, activeSessionTab } = scope.selection
-  const { delayedActionTimersRef } = scope.deferredActions
   const { onLiveInputSendFailureRef } = scope.liveInput
   const [browserScreencastSupported, setBrowserScreencastSupported] = useState<boolean | null>(null)
   const [browserHostSupport, setBrowserHostSupport] = useState(NO_MOBILE_BROWSER_HOST_SUPPORT)
@@ -56,8 +52,6 @@ export function useMobileSessionFeedbackCapabilities(
   // react-doctor-disable-next-line react-doctor/no-ref-current-in-render
   browserScreencastSupportedRef.current = browserScreencastSupported
   // Imperative input callbacks need current refs before commit, not a later passive effect.
-  clientRef.current = client
-  connStateRef.current = connState
   activeSessionTabTypeRef.current = activeSessionTab?.type ?? null
   sessionTabsRef.current = sessionTabs
   activeSessionTabIdRef.current = activeSessionTabId
@@ -81,6 +75,7 @@ export function useMobileSessionFeedbackCapabilities(
     }
   }, [])
 
+  const delayedActionTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set())
   const clearDelayedActionTimers = useCallback(() => {
     for (const timer of delayedActionTimersRef.current) {
       clearTimeout(timer)

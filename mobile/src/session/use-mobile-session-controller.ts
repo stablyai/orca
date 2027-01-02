@@ -1,6 +1,13 @@
+import { useState } from 'react'
 import { useMobileSessionFoundation } from './use-mobile-session-foundation'
 import { useMobileSessionScreenState } from './use-mobile-session-screen-state'
-import { useMobileSessionTerminalRuntime } from '../terminal/session/use-mobile-session-terminal-runtime'
+import { useSessionConnectionRefs } from './use-session-connection-refs'
+import { useSessionSelection } from './tabs/use-session-selection'
+import { useTerminalPanes } from '../terminal/session/pane-layout/use-terminal-panes'
+import { useTerminalStreamRecords } from '../terminal/session/streaming/use-terminal-stream-records'
+import { useMobileTerminalInventoryRecoveryBridge } from '../terminal/session/inventory/use-mobile-terminal-inventory-recovery'
+import { TerminalGestureQueues } from '../terminal/session/input-controls/terminal-gesture-queues'
+import { useSessionLiveInput } from '../terminal/session/input-controls/use-session-live-input'
 import { useMobileSessionFeedbackCapabilities } from './use-mobile-session-feedback-capabilities'
 import { useMobileSessionNativeChatDictation } from './use-mobile-session-native-chat-dictation'
 import { useMobileSessionItemLink } from './use-mobile-session-item-link'
@@ -23,36 +30,29 @@ export function useMobileSessionController(): MobileSessionGroups {
     toastState,
     liveInputDraft
   } = useMobileSessionScreenState({ route })
-  const {
-    paneTerminalHandles,
-    hostDetails,
-    connectionRefs,
-    panes,
-    streams,
-    gestureQueues,
-    selection,
-    liveInput,
-    inventoryRecovery,
-    markdownSaves,
-    deferredActions
-  } = useMobileSessionTerminalRuntime({
+  const connectionRefs = useSessionConnectionRefs(connection)
+  const streams = useTerminalStreamRecords()
+  const panes = useTerminalPanes({ tabState, terminalState })
+  const [gestureQueues] = useState(() => new TerminalGestureQueues())
+  const selection = useSessionSelection(tabState)
+  const inventoryRecovery = useMobileTerminalInventoryRecoveryBridge(route)
+  const liveInput = useSessionLiveInput({
     route,
     connection,
     tabState,
-    terminalState,
-    liveInputDraft
+    liveInputDraft,
+    streams,
+    selection
   })
   const { hostFeatures, feedback } = useMobileSessionFeedbackCapabilities({
     route,
-    connection,
     tabState,
     documents,
     creation,
     toastState,
     connectionRefs,
     selection,
-    liveInput,
-    deferredActions
+    liveInput
   })
   const sendLiveTerminalInput = (handle: string, bytes: string) =>
     liveInput.sendLiveTerminalInputRef.current(handle, bytes)
@@ -75,7 +75,6 @@ export function useMobileSessionController(): MobileSessionGroups {
         hostFeatures,
         feedback
       },
-      paneTerminalHandles,
       sendLiveTerminalInput,
       itemLink
     )
@@ -95,7 +94,6 @@ export function useMobileSessionController(): MobileSessionGroups {
     dictationSettings,
     toastState,
     liveInputDraft,
-    hostDetails,
     connectionRefs,
     panes,
     visiblePanes,
@@ -104,8 +102,6 @@ export function useMobileSessionController(): MobileSessionGroups {
     selection,
     liveInput,
     inventoryRecovery,
-    markdownSaves,
-    deferredActions,
     hostFeatures,
     feedback,
     dictationControls,

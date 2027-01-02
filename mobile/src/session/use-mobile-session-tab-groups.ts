@@ -8,6 +8,7 @@ import { useOpenDocumentRefresh } from '../files/session-documents/use-open-docu
 import { useMobileSessionDiffComments } from '../source-control/review/review-notes/use-mobile-session-diff-comments'
 import { useMobileSessionMarkdownActions } from '../files/session-documents/use-mobile-session-markdown-actions'
 import { useMobileSessionTabReconciliation } from './tabs/use-mobile-session-tab-reconciliation'
+import { useSessionHostDetails } from './use-session-host-details'
 import { useMobileSessionLifecycle } from './use-mobile-session-lifecycle'
 import { useMobileSessionKeyboardState } from '../terminal/session/input-controls/use-mobile-session-keyboard-state'
 import { useMobileSessionStartup } from './use-mobile-session-startup'
@@ -30,7 +31,6 @@ export function useMobileSessionTabGroups(
     diffNotes,
     creation,
     sheets,
-    hostDetails,
     connectionRefs,
     panes,
     streams,
@@ -38,7 +38,6 @@ export function useMobileSessionTabGroups(
     selection,
     liveInput,
     inventoryRecovery,
-    markdownSaves,
     hostFeatures,
     feedback,
     dictationControls,
@@ -120,7 +119,6 @@ export function useMobileSessionTabGroups(
     tabState,
     documents,
     selection,
-    markdownSaves,
     feedback,
     dictationControls,
     tabApplication,
@@ -143,11 +141,10 @@ export function useMobileSessionTabGroups(
     terminalList,
     tabApplication
   })
+  const hostDetails = useSessionHostDetails(route.hostId)
   const lifecycle = useMobileSessionLifecycle({
-    route,
     connection,
     keyPreferences,
-    hostDetails,
     connectionRefs,
     panes,
     streams,
@@ -223,6 +220,7 @@ export function useMobileSessionTabGroups(
     diffNoteActions,
     markdownActions,
     tabReconciliation,
+    hostDetails,
     lifecycle,
     keyboardState,
     preferenceFocus,
