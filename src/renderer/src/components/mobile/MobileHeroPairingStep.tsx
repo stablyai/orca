@@ -1,16 +1,15 @@
-import { toast } from 'sonner'
 import { useEffect, useRef, useState } from 'react'
 import { Trans } from 'react-i18next'
-import { ChevronDown, CircleAlert, Check, Copy, RefreshCw } from 'lucide-react'
-import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
+import { ChevronDown, RefreshCw } from 'lucide-react'
 import { cn } from '../../lib/class-names'
-import { Button } from '../ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/collapsible'
 import type { PairingNetworkInterface } from '#shared/remote-runtime/pairing/pairing-address-auto-selection'
 import { NetworkInterfacePicker } from './NetworkInterfacePicker'
 import { MobilePairingConnectionOptions } from './pairing/MobilePairingConnectionOptions'
 import { RelayCellLine, relayCellLabel } from './pairing/RelayCellLine'
 import { MachineNameField } from '../machine-identity/MachineNameField'
+import { MobilePairingCodeActions } from './MobilePairingCodeActions'
+import { MobilePairingQr } from './MobilePairingQr'
 import { MobilePairingLocalPathSwitch } from './MobilePairingLocalPathSwitch'
 import { useMobilePairingRelayLocalPath } from './use-mobile-pairing-relay-local-path'
 import { MobileRelayMintFailureNotice } from './mobile-relay-mint-failure-notice'
@@ -34,40 +33,6 @@ function pairDeviceHeading(t: Translate = translate): string {
     return t('auto.components.mobile.MobileHero.pairThisPc', 'Pair this PC.')
   }
   return t('auto.components.mobile.MobileHero.pairThisComputer', 'Pair this computer.')
-}
-
-function emptyPairingQrMessage(
-  args: {
-    relayMintFailure: MobileRelayMintFailure | null
-    canGeneratePairing: boolean
-    connectionMode: MobilePairingConnectionMode
-    pairingQrError: boolean
-    pairingUrl: string | null
-  },
-  t: Translate = translate
-): string {
-  if (args.relayMintFailure != null) {
-    return t('auto.components.mobile.MobileHero.noRelayCode', 'No pairing code available')
-  }
-  if (!args.canGeneratePairing && args.connectionMode === 'automatic') {
-    return t(
-      'auto.components.mobile.MobileHero.qrSignInRequired',
-      'Sign in to create a Relay pairing code'
-    )
-  }
-  if (args.pairingQrError && args.pairingUrl != null) {
-    return t(
-      'auto.components.mobile.MobileHero.qrRenderFailed',
-      'QR couldn’t be rendered. Copy the pairing code instead.'
-    )
-  }
-  if (!args.canGeneratePairing) {
-    return t('auto.components.mobile.MobileHero.noPairingCode', 'No pairing code available')
-  }
-  return t(
-    'auto.components.mobile.MobileHero.qrGeneratePrompt',
-    'Generate a pairing code to continue'
-  )
 }
 
 const MAX_ENLARGED_QR_PX = 256
@@ -137,25 +102,6 @@ export function MobileHeroPairingStep({
   refreshingNetworkInterfaces: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const { copyText, status: copyStatus } = useClipboardTextCopyFeedback(pairingUrl ?? '', {
-    onCopyError: (error) => {
-      console.error('writeClipboardText failed', error)
-      toast.error(t('auto.components.mobile.MobilePage.6a66e38943', 'Failed to copy pairing code'))
-    }
-  })
-  const CopyIcon = copyStatus === 'copied' ? Check : Copy
-  const copyPairingCode = async (): Promise<void> => {
-    if (!(await copyText())) {
-      return
-    }
-    toast.success(t('auto.components.mobile.MobilePage.3c1f7168bb', 'Pairing code copied'), {
-      description: t(
-        'auto.components.mobile.MobileHero.pasteOnPhone',
-        'In Orca Mobile, tap “Paste code”.'
-      )
-    })
-  }
-
   const pairingLayoutStyle = pairQrSize == null ? undefined : pairingQrLayout(pairQrSize)
   const copyPairingCodeRef = useRef<HTMLButtonElement | null>(null)
   const pairingWasReadyRef = useRef(pairingUrl != null && !pairLoading)
@@ -172,20 +118,8 @@ export function MobileHeroPairingStep({
   // A browser client can edit neither the name nor the local connection.
   const showAdvanced = hasLocalNetwork || showRelayCell
   const signInEmail = usePhoneSignInEmail()
-  const emptyQrMessage =
-    !pairLoading && pairQrDataUrl == null
-      ? emptyPairingQrMessage(
-          {
-            relayMintFailure,
-            canGeneratePairing,
-            connectionMode,
-            pairingQrError,
-            pairingUrl
-          },
-          t
-        )
-      : null
 
+  // Not in a child: there it would run before the address list's focus and the firewall check.
   useEffect(() => {
     const pairingReady = pairingUrl != null && !pairLoading
     const becameReady = !pairingWasReadyRef.current && pairingReady
@@ -252,77 +186,24 @@ export function MobileHeroPairingStep({
             )}
           </p>
         </div>
-        <div className="mp-pairing-qr">
-          <div className="mp-qr mp-qr-large" aria-busy={pairLoading}>
-            {pairQrDataUrl ? (
-              <img
-                src={pairQrDataUrl}
-                alt={t('auto.components.mobile.MobileHero.27735e5f4e', 'Pairing QR')}
-                className={cn(pairLoading && 'mp-qr-refreshing')}
-              />
-            ) : null}
-            {pairLoading ? (
-              <span className="mp-qr-loading">
-                {t('auto.components.mobile.MobileHero.65b3f2e8bc', 'Generating…')}
-              </span>
-            ) : null}
-            {emptyQrMessage != null ? (
-              <span className="mp-qr-empty text-center text-xs text-muted-foreground px-3">
-                {emptyQrMessage}
-              </span>
-            ) : null}
-          </div>
-          <span className="sr-only" role="status" aria-live="polite">
-            {pairQrDataUrl != null && !pairLoading
-              ? t('auto.components.mobile.MobileHero.pairingCodeReady', 'Pairing code ready')
-              : ''}
-          </span>
-        </div>
-        <div className="mp-pairing-actions">
-          {pairingQrError ? (
-            <p
-              className="flex w-full min-w-0 items-start gap-1.5 text-xs text-destructive"
-              role="alert"
-            >
-              <CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-              <span className="min-w-0">
-                {t(
-                  'auto.components.mobile.MobileHero.pairingQrError',
-                  'This pairing code couldn’t be rendered as a QR code. Copy it into Orca Mobile instead.'
-                )}
-              </span>
-            </p>
-          ) : null}
-          <Button
-            ref={copyPairingCodeRef}
-            type="button"
-            variant="link-quiet-muted"
-            size="inlineInherit"
-            className="whitespace-normal text-start"
-            onClick={() => void copyPairingCode()}
-            disabled={!pairingUrl || pairLoading}
-          >
-            <CopyIcon className="size-[14px]" />
-            {t('auto.components.mobile.MobileHero.010dddcf27', 'Copy pairing code')}
-          </Button>
-          {relayMintFailure == null ? (
-            <Button
-              type="button"
-              variant="link-quiet-muted"
-              size="inlineInherit"
-              className="whitespace-normal text-start"
-              onClick={onRegeneratePairing}
-              disabled={pairLoading || !canGeneratePairing}
-            >
-              <RefreshCw className="size-[14px]" />
-              {pairLoading
-                ? t('auto.components.mobile.MobileHero.65b3f2e8bc', 'Generating…')
-                : pairQrDataUrl
-                  ? t('auto.components.mobile.MobileHero.e59a252eca', 'Regenerate code')
-                  : t('auto.components.mobile.MobileHero.a6cffbbb0b', 'Generate code')}
-            </Button>
-          ) : null}
-        </div>
+        <MobilePairingQr
+          dataUrl={pairQrDataUrl}
+          loading={pairLoading}
+          relayMintFailure={relayMintFailure}
+          canGeneratePairing={canGeneratePairing}
+          connectionMode={connectionMode}
+          pairingQrError={pairingQrError}
+          pairingUrl={pairingUrl}
+        />
+        <MobilePairingCodeActions
+          copyButtonRef={copyPairingCodeRef}
+          pairingUrl={pairingUrl}
+          loading={pairLoading}
+          hasQr={Boolean(pairQrDataUrl)}
+          pairingQrError={pairingQrError}
+          canRegenerate={canGeneratePairing}
+          onRegenerate={relayMintFailure == null ? onRegeneratePairing : null}
+        />
       </div>
       {relayMintFailure != null ? (
         <MobileRelayMintFailureNotice
