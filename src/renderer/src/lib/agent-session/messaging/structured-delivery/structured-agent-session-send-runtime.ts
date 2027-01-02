@@ -160,7 +160,11 @@ export function finish(
       ...(backendLost ? { backendLost: true } : {})
     })
   }
-  updateStructuredAgentSessionPendingSend(entry.sessionId, entry.clientMessageId, keep ?? null)
+  updateStructuredAgentSessionPendingSend(
+    entry.sessionId,
+    entry.clientMessageId,
+    keep ? (outcome === 'unconfirmed' ? keep : { ...keep, checkingLostSend: undefined }) : null
+  )
 }
 
 function returnToComposer(

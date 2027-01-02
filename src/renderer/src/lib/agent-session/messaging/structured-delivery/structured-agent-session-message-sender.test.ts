@@ -2,18 +2,8 @@ import { projectStructuredAgentSessionMessages } from '@/runtime/native-chat/ses
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const awayBridge = vi.hoisted(() => {
-  const originalWindow = globalThis.window
-  let setSince: (since: number | null) => void = () => {}
-  const orcaAway = {
-    readSince: async () => null,
-    onSinceChanged: (cb: (since: number | null) => void) => ((setSince = cb), () => {}),
-    retry: async () => {}
-  }
-  Object.defineProperty(globalThis, 'window', { configurable: true, value: { api: { orcaAway } } })
-  return { originalWindow, setSince: (since: number | null) => setSince(since) }
-})
 import {
+  awayBridge,
   mocks,
   SESSION,
   target,
@@ -30,7 +20,8 @@ import {
   withLocalBackendWindow,
   handBackIds,
   resetLocalCase,
-  mockLocalBackend
+  mockLocalBackend,
+  deferredSendWithCheck
 } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-sender.test-fixture'
 
 import {
@@ -70,11 +61,6 @@ import {
 import { clearNativeChatComposerDraftsForTests } from '@/store/native-chat/drafts/native-chat-draft-reset'
 import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
-
-Object.defineProperty(globalThis, 'window', {
-  configurable: true,
-  value: awayBridge.originalWindow
-})
 
 const { handBackStructuredAgentSessionMessage: realHandBack } = await vi.importActual<
   typeof StructuredMessageHandBack
@@ -459,18 +445,13 @@ describe('structured agent session message sender', () => {
       // Case A: slow send past 30s whose late reply throws while backend lives behaves as on main.
       let rejectSlow!: (error: unknown) => void
       let asks = 0
-      mocks.call.mockImplementation((_target, method, params) => {
-        if (method === 'agentSession.sendRecorded') {
-          asks += 1
-          return Promise.resolve({ recorded: false, neverAdmitted: true })
-        }
-        if (sendCalls() === 1) {
-          return new Promise((_resolve, reject) => {
-            rejectSlow = reject
-          })
-        }
-        return Promise.resolve(okSubmission(params.envelope.clientOperationId, 'accepted'))
-      })
+      mocks.call.mockImplementation((_target, method, params) =>
+        method === 'agentSession.sendRecorded'
+          ? ((asks += 1), Promise.resolve({ recorded: false, neverAdmitted: true }))
+          : sendCalls() === 1
+            ? new Promise((_resolve, reject) => (rejectSlow = reject))
+            : Promise.resolve(okSubmission(params.envelope.clientOperationId, 'accepted'))
+      )
       const one = send('one')
       const two = send('two')
       await flush()
@@ -621,17 +602,7 @@ describe('structured agent session message sender', () => {
 
       // Deferred Stop behind an already issued send returns in order and releases its chain for later sends.
       resetLocalCase()
-      let resolveIssued!: (value: unknown) => void
-      let resolveCheck!: (value: unknown) => void
-      mocks.call.mockImplementation((_target, method, params) =>
-        method === 'agentSession.sendRecorded'
-          ? new Promise((resolve) => (resolveCheck = resolve))
-          : sendCalls() === 1
-            ? new Promise(() => {})
-            : sendCalls() === 2
-              ? new Promise((resolve) => (resolveIssued = resolve))
-              : Promise.resolve(okSubmission(params.envelope.clientOperationId, 'accepted'))
-      )
+      const issuedCtrl = deferredSendWithCheck(true)
       const slow = send('slow first')
       await vi.advanceTimersByTimeAsync(STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS)
       expect(await slow.outcome).toBe('unconfirmed')
@@ -643,15 +614,46 @@ describe('structured agent session message sender', () => {
       stopStructuredAgentSessionSends(SESSION)
       const unstoppedBehind = send('unstopped behind issued')
       await flush()
-      resolveCheck({ recorded: false, neverAdmitted: true })
+      issuedCtrl.resolveCheck({ recorded: false, neverAdmitted: true })
       await flush()
       expect(handBackIds()).toEqual([slow.clientMessageId, stoppedBehind.clientMessageId])
       expect(await stoppedBehind.outcome).toBe('returned')
       expect(phases()).toEqual(['already issued:sending', 'unstopped behind issued:sending'])
-      resolveIssued(okSubmission(issued.clientMessageId, 'accepted'))
+      issuedCtrl.resolveSecond(okSubmission(issued.clientMessageId, 'accepted'))
       expect(await issued.outcome).toBe('recorded')
       expect(await unstoppedBehind.outcome).toBe('recorded')
       expect(await send('later after chain').outcome).toBe('recorded')
+
+      // Late recorded reply while a watched chat's check is running clears checkingLostSend so deferred Stops flush.
+      resetLocalCase()
+      const unsubscribe = subscribeToStructuredAgentSessionPendingSends(SESSION, () => {})
+      try {
+        const recordedCtrl = deferredSendWithCheck()
+        const recorded = send('recorded during check')
+        await vi.advanceTimersByTimeAsync(STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS)
+        expect(await recorded.outcome).toBe('unconfirmed')
+        ready.fire('inc-recorded')
+        await flush()
+        const stoppedDuringCheck = send('stopped during check')
+        stopStructuredAgentSessionSends(SESSION)
+        const afterRecorded = send('after recorded')
+        await flush()
+        expect(handBackIds()).toEqual([])
+        expect(sendCalls()).toBe(1)
+        recordedCtrl.resolveFirst(okSubmission(recorded.clientMessageId, 'accepted'))
+        await flush()
+        expect(handBackIds()).toEqual([stoppedDuringCheck.clientMessageId])
+        expect(getStructuredAgentSessionPendingSends(SESSION)[0]).toMatchObject({
+          clientMessageId: recorded.clientMessageId,
+          phase: 'recorded',
+          checkingLostSend: undefined
+        })
+        expect(await stoppedDuringCheck.outcome).toBe('returned')
+        expect(await afterRecorded.outcome).toBe('recorded')
+        expect(ready.size()).toBe(0)
+      } finally {
+        unsubscribe()
+      }
     })
   })
 

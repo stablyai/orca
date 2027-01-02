@@ -16,6 +16,21 @@ type MessageSenderFixtureMocks = {
   handBack: Mock<(...args: unknown[]) => boolean>
 }
 
+const awayBridge = vi.hoisted(() => {
+  const originalWindow = globalThis.window
+  if (originalWindow?.api?.orcaAway) {
+    return { originalWindow, installed: false, setSince: (_since: number | null) => {} }
+  }
+  let setSince: (since: number | null) => void = () => {}
+  const orcaAway = {
+    readSince: async () => null,
+    onSinceChanged: (cb: (since: number | null) => void) => ((setSince = cb), () => {}),
+    retry: async () => {}
+  }
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { api: { orcaAway } } })
+  return { originalWindow, installed: true, setSince: (since: number | null) => setSince(since) }
+})
+
 const mocks: MessageSenderFixtureMocks = vi.hoisted(() => ({
   call: vi.fn(),
   compatible: vi.fn(async (): Promise<void> => undefined),
@@ -36,6 +51,13 @@ vi.mock('@/runtime/rpc/compatibility/runtime-compatibility-probe', () => ({
 vi.mock('./structured-agent-session-message-hand-back', () => ({
   handBackStructuredAgentSessionMessage: mocks.handBack
 }))
+
+if (awayBridge.installed) {
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: awayBridge.originalWindow
+  })
+}
 
 const SESSION = 'session-1'
 const target = { kind: 'local' } as const
@@ -179,7 +201,32 @@ function mockLocalBackend(onCheck: (ask: number) => unknown, isUp: () => boolean
   return () => asks
 }
 
+function deferredSendWithCheck(deferSecond = false): {
+  resolveFirst: (value: unknown) => void
+  resolveSecond: (value: unknown) => void
+  resolveCheck: (value: unknown) => void
+} {
+  let resolveFirst!: (value: unknown) => void
+  let resolveSecond!: (value: unknown) => void
+  let resolveCheck!: (value: unknown) => void
+  mocks.call.mockImplementation((_target, method, params) =>
+    method === 'agentSession.sendRecorded'
+      ? new Promise((resolve) => (resolveCheck = resolve))
+      : sendCalls() === 1
+        ? new Promise((resolve) => (resolveFirst = resolve))
+        : deferSecond && sendCalls() === 2
+          ? new Promise((resolve) => (resolveSecond = resolve))
+          : Promise.resolve(okSubmission(params.envelope.clientOperationId, 'accepted'))
+  )
+  return {
+    resolveFirst: (value) => resolveFirst(value),
+    resolveSecond: (value) => resolveSecond(value),
+    resolveCheck: (value) => resolveCheck(value)
+  }
+}
+
 export {
+  awayBridge,
   mocks,
   SESSION,
   target,
@@ -196,5 +243,6 @@ export {
   withLocalBackendWindow,
   handBackIds,
   resetLocalCase,
-  mockLocalBackend
+  mockLocalBackend,
+  deferredSendWithCheck
 }
