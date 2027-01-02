@@ -212,8 +212,10 @@ export function botArrivals(
     }
     const root = deps().botsRoot()
     const slug = botFolderName(home.bot.name)
+    // Also the folder of a bot whose folder is missing: it is still that bot's.
+    const taken = new Set(store.getBotsIncludingPending().map((bot) => bot.folder))
     let folder = slug
-    for (let n = 2; !(await isFree(join(root, folder))); n++) {
+    for (let n = 2; taken.has(folder) || !(await isFree(join(root, folder))); n++) {
       folder = `${slug}-${n}`
     }
     await save(store, { ...row, home: { ...home, folder } })
