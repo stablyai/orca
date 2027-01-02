@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events'
 import type { WebContents } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { acquireElectronDebugger } from '../debugger/electron-debugger-lease'
+import { trackBrowserGuestInputGesture } from '../../guest-lifecycle/input/browser-guest-input-gesture'
 import { sendOffscreenPagePointerInput } from './offscreen-frame-pointer-route'
 
 // #48525 STA-18087: a click on a Server page must not list every browser target for each press.
@@ -143,5 +144,95 @@ describe('offscreen pointer routing', () => {
     expect(focusEmulations).toHaveLength(0)
     // 60 * 16ms = 960ms across 250ms cache windows -> at most 4 route resolutions (2 hits each: root + child).
     expect(nodeHits.length).toBeLessThanOrEqual(8)
+  })
+})
+
+describe('offscreen pointer activation reporting', () => {
+  type GuestSender = (
+    method: string,
+    params: Record<string, unknown>,
+    sessionId?: string
+  ) => Promise<unknown>
+
+  function createFrameRouteGuest(id: number): { guest: WebContents; send: GuestSender } {
+    const emitter = new EventEmitter()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the route reads only these WebContents members.
+    const guest = Object.assign(emitter, {
+      id,
+      session: {},
+      debugger: new EventEmitter(),
+      isDestroyed: () => false,
+      isOffscreen: () => true,
+      getURL: () => 'https://example.com/',
+      mainFrame: {
+        processId: 1,
+        origin: 'https://example.com',
+        framesInSubtree: [
+          { processId: 1, origin: 'https://example.com', isDestroyed: () => false },
+          { processId: 2, origin: 'https://accounts.example', isDestroyed: () => false }
+        ]
+      }
+    }) as unknown as WebContents
+    const send: GuestSender = async (method, _params, sessionId) => {
+      switch (method) {
+        case 'Target.getTargets':
+          return { targetInfos: [{ targetId: 'oopif', type: 'iframe', parentFrameId: 'main' }] }
+        case 'Page.getFrameTree':
+          return { frameTree: { frame: { id: 'main' } } }
+        case 'Page.getLayoutMetrics':
+          return { cssVisualViewport: { pageX: 0, pageY: 0 } }
+        case 'DOM.getNodeForLocation':
+          return { backendNodeId: 1 }
+        case 'DOM.describeNode':
+          return {
+            node: sessionId ? { nodeName: 'BUTTON' } : { nodeName: 'IFRAME', frameId: 'oopif' }
+          }
+        case 'DOM.getBoxModel': {
+          const quad = [0, 0, 100, 0, 100, 100, 0, 100]
+          return { model: { content: quad, border: quad, width: 100, height: 100 } }
+        }
+        case 'Target.attachToTarget':
+          return { sessionId: 'frame-session' }
+        default:
+          return {}
+      }
+    }
+    return { guest, send }
+  }
+
+  it('reports routed frame presses and releases as browser activation', async () => {
+    const { guest, send } = createFrameRouteGuest(91_001)
+    const activations: boolean[] = []
+    const gesture = trackBrowserGuestInputGesture(guest, {
+      onActivatingInput: (byAgent) => activations.push(byAgent),
+      isAgentCommandShownHere: () => false
+    })
+    try {
+      await sendOffscreenPagePointerInput(guest, send, {
+        type: 'mousePressed',
+        x: 50,
+        y: 50,
+        button: 'left',
+        buttons: 1
+      })
+      expect(activations).toEqual([false])
+      expect(gesture.consume()).toEqual({
+        byAgent: false,
+        fromThisDesktop: true,
+        systemBrowserChord: false
+      })
+
+      await sendOffscreenPagePointerInput(guest, send, {
+        type: 'mouseReleased',
+        x: 50,
+        y: 50,
+        button: 'left',
+        buttons: 0
+      })
+      expect(activations).toEqual([false, false])
+      expect(gesture.consume()).not.toBeNull()
+    } finally {
+      gesture.dispose()
+    }
   })
 })
