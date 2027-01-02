@@ -34,6 +34,7 @@ export type SharedJiraSummaryRequest = InflightJiraReadRequest<JiraIssue | null>
 
 type JiraReadIdentity = {
   contextKey: string
+  runtimeKey: string
   cachePrefix: string | null
   explicitSource: boolean
 }
@@ -44,7 +45,9 @@ export type JiraReadScope = JiraReadIdentity & {
 
 export const inflightIssueRequests = new Map<string, InflightJiraReadRequest<JiraIssue | null>>()
 export const inflightIssueSummaryRequests = new Map<string, SharedJiraSummaryRequest>()
-export type InflightJiraCollection = InflightJiraReadRequest<JiraCollectionResult<JiraIssue>>
+export type InflightJiraCollection = InflightJiraReadRequest<JiraCollectionResult<JiraIssue>> & {
+  connection: string
+}
 export const inflightSearchRequests = new Map<string, InflightJiraCollection>()
 export const inflightListRequests = new Map<string, InflightJiraCollection>()
 
@@ -119,19 +122,12 @@ export function getSelectedJiraSiteId(status: JiraConnectionStatus): JiraSiteSel
   return status.selectedSiteId ?? status.activeSiteId ?? null
 }
 
-function hasJiraLoginTrouble(status: JiraConnectionStatus): boolean {
-  return (
-    status.credentialError !== undefined ||
-    status.sites?.some((site) => site.accessRefused) === true
-  )
-}
-
 export function shouldRefreshJiraStatusAfterRead(
   siteId: JiraSiteSelection | null | undefined,
   status: JiraConnectionStatus,
   options?: { abortable?: boolean }
 ): boolean {
-  if (hasJiraLoginTrouble(status)) {
+  if (status.credentialError !== undefined || status.sites?.some((site) => site.accessRefused)) {
     return true
   }
   // All-site reads can hide per-site failures; typeahead must not recheck on every keystroke.
@@ -194,19 +190,30 @@ export function getJiraReadIdentity(
   sourceContext?: TaskSourceContext | null
 ): JiraReadIdentity {
   if (!sourceContext) {
+    const runtimeKey = getProviderRuntimeContextKey(settings)
     return {
-      contextKey: getProviderRuntimeContextKey(settings),
+      contextKey: runtimeKey,
+      runtimeKey,
       cachePrefix: null,
       explicitSource: false
     }
   }
-  const runtimeSettings = getTaskSourceRuntimeSettings(sourceContext)
+  const runtimeKey = getProviderRuntimeContextKey(getTaskSourceRuntimeSettings(sourceContext))
   const cachePrefix = getTaskSourceCacheScope(sourceContext)
   return {
-    contextKey: `${getProviderRuntimeContextKey(runtimeSettings)}::${cachePrefix}`,
+    contextKey: `${runtimeKey}::${cachePrefix}`,
+    runtimeKey,
     cachePrefix,
     explicitSource: true
   }
+}
+
+/** Changes with the host's Jira status; its session keeps equal counts apart. */
+export function getJiraConnectionKey(
+  { runtimeKey }: JiraReadIdentity,
+  { jiraConnectionRevisions }: JiraSlice
+): string {
+  return `${runtimeKey}::${jiraConnectionRevisions[runtimeKey] ?? 0}`
 }
 
 export function getJiraReadScope(
@@ -230,18 +237,6 @@ function nextJiraConnectionRevisions(
   return { ...revisions, [contextKey]: (revisions[contextKey] ?? 0) + 1 }
 }
 
-/** A login that was in trouble, or is confirmed after a reconnect, may reach the missing sites now. */
-function readMissingSitesAgain(state: AppState, contextKey: string): JiraSlice['jiraSearchCache'] {
-  const { jiraStatus, jiraStatusContextKey, jiraSearchCache } = state
-  if (jiraStatusContextKey === contextKey && !hasJiraLoginTrouble(jiraStatus)) {
-    return jiraSearchCache
-  }
-  const marked = Object.entries(jiraSearchCache).flatMap(([key, entry]) =>
-    entry.siteErrors && !entry.readAgain ? [[key, { ...entry, readAgain: true as const }]] : []
-  )
-  return marked.length ? { ...jiraSearchCache, ...Object.fromEntries(marked) } : jiraSearchCache
-}
-
 export function jiraStatusUpdate(
   state: AppState,
   contextKey: string,
@@ -252,7 +247,6 @@ export function jiraStatusUpdate(
     jiraStatus: status,
     jiraStatusChecked: true,
     jiraStatusContextKey: contextKey,
-    jiraSearchCache: readMissingSitesAgain(state, contextKey),
     jiraConnectionRevisions: nextJiraConnectionRevisions(state.jiraConnectionRevisions, contextKey),
     ...extra
   }

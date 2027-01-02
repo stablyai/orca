@@ -36,6 +36,8 @@ type JiraIssueSummaryLookupOptions = { force?: boolean; signal?: AbortSignal }
 export type JiraCollectionCacheEntry = CacheEntry<JiraIssue[]> & {
   /** The sites missing from the issues. */
   siteErrors?: JiraSiteError[]
+  /** The connection they were read on; any later one may reach those sites. */
+  connection?: string
   /** Kept so edits to its rows still show, but never reused as an answer. */
   readAgain?: true
 }

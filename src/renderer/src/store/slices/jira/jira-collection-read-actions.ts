@@ -16,6 +16,7 @@ import {
   canWriteJiraReadResult,
   createJiraAbortError,
   currentJiraMutationGeneration,
+  getJiraConnectionKey,
   getJiraReadScope,
   getSelectedJiraSiteId,
   inflightListRequests,
@@ -86,15 +87,28 @@ function deliverJiraCollection(
   return items
 }
 
-function jiraCollectionCacheEntry({
-  items,
-  errors
-}: JiraCollectionResult<JiraIssue>): JiraCollectionCacheEntry {
-  return {
-    data: items,
-    fetchedAt: Date.now(),
-    ...(errors?.length ? { siteErrors: errors } : {})
-  }
+/** A missing site may answer after any change of login, so its errors only stand until then. */
+function reuseJiraCollection(
+  entry: JiraCollectionCacheEntry | undefined,
+  connection: string,
+  onSiteErrors: ((errors: JiraSiteError[]) => void) | undefined
+): JiraIssue[] | null {
+  return isFreshJiraCacheEntry(entry) &&
+    (!entry.siteErrors?.length || entry.connection === connection)
+    ? deliverJiraCollection({ items: entry.data ?? [], errors: entry.siteErrors }, onSiteErrors)
+    : null
+}
+
+function cacheJiraCollection(
+  set: AppStoreSet,
+  cacheKey: string,
+  { items, errors }: JiraCollectionResult<JiraIssue>,
+  connection: string
+): void {
+  const entry = { data: items, fetchedAt: Date.now(), siteErrors: errors, connection }
+  set(({ jiraSearchCache }) => ({
+    jiraSearchCache: evictStaleEntries({ ...jiraSearchCache, [cacheKey]: entry })
+  }))
 }
 
 export function createJiraCollectionReadActions(
@@ -111,12 +125,11 @@ export function createJiraCollectionReadActions(
         scope,
         `${siteId ?? 'default'}::${jql}::${limit}${reportSites ? REPORTED : ''}`
       )
-      const cached = get().jiraSearchCache[cacheKey]
-      if (!options?.force && isFreshJiraCacheEntry(cached)) {
-        return deliverJiraCollection(
-          { items: cached.data ?? [], errors: cached.siteErrors },
-          options?.onSiteErrors
-        )
+      const cached = options?.force ? undefined : get().jiraSearchCache[cacheKey]
+      const connection = getJiraConnectionKey(scope, get())
+      const reused = reuseJiraCollection(cached, connection, options?.onSiteErrors)
+      if (reused) {
+        return reused
       }
       const inflight = inflightSearchRequests.get(cacheKey)
       const abortable = options?.signal !== undefined
@@ -126,7 +139,8 @@ export function createJiraCollectionReadActions(
         !options?.force &&
         inflight &&
         inflight.contextKey === scope.contextKey &&
-        inflight.mutationGeneration === requestMutationGeneration
+        inflight.mutationGeneration === requestMutationGeneration &&
+        (!reportSites || inflight.connection === connection)
       ) {
         return deliverJiraCollection(await inflight.promise, options?.onSiteErrors)
       }
@@ -147,12 +161,7 @@ export function createJiraCollectionReadActions(
             (abortable || inflightSearchRequests.get(cacheKey) === entry) &&
             canWriteCollectionResult(scope, requestMutationGeneration, get)
           ) {
-            set((state) => ({
-              jiraSearchCache: evictStaleEntries({
-                ...state.jiraSearchCache,
-                [cacheKey]: jiraCollectionCacheEntry(result)
-              })
-            }))
+            cacheJiraCollection(set, cacheKey, result, connection)
           }
           return result
         })
@@ -196,7 +205,8 @@ export function createJiraCollectionReadActions(
       entry = {
         promise,
         contextKey: scope.contextKey,
-        mutationGeneration: requestMutationGeneration
+        mutationGeneration: requestMutationGeneration,
+        connection
       }
       if (!abortable) {
         inflightSearchRequests.set(cacheKey, entry)
@@ -221,12 +231,11 @@ export function createJiraCollectionReadActions(
         scope,
         `${siteId ?? 'default'}::list::${filter}::${limit}${filters ? `::${JSON.stringify(filters)}` : ''}${reportSites ? REPORTED : ''}`
       )
-      const cached = get().jiraSearchCache[cacheKey]
-      if (!options?.force && isFreshJiraCacheEntry(cached)) {
-        return deliverJiraCollection(
-          { items: cached.data ?? [], errors: cached.siteErrors },
-          options?.onSiteErrors
-        )
+      const cached = options?.force ? undefined : get().jiraSearchCache[cacheKey]
+      const connection = getJiraConnectionKey(scope, get())
+      const reused = reuseJiraCollection(cached, connection, options?.onSiteErrors)
+      if (reused) {
+        return reused
       }
       const inflight = inflightListRequests.get(cacheKey)
       const requestMutationGeneration = currentJiraMutationGeneration()
@@ -234,7 +243,8 @@ export function createJiraCollectionReadActions(
         !options?.force &&
         inflight &&
         inflight.contextKey === scope.contextKey &&
-        inflight.mutationGeneration === requestMutationGeneration
+        inflight.mutationGeneration === requestMutationGeneration &&
+        (!reportSites || inflight.connection === connection)
       ) {
         return deliverJiraCollection(await inflight.promise, options?.onSiteErrors)
       }
@@ -253,12 +263,7 @@ export function createJiraCollectionReadActions(
             inflightListRequests.get(cacheKey) === entry &&
             canWriteCollectionResult(scope, requestMutationGeneration, get)
           ) {
-            set((state) => ({
-              jiraSearchCache: evictStaleEntries({
-                ...state.jiraSearchCache,
-                [cacheKey]: jiraCollectionCacheEntry(result)
-              })
-            }))
+            cacheJiraCollection(set, cacheKey, result, connection)
           }
           return result
         })
@@ -291,7 +296,8 @@ export function createJiraCollectionReadActions(
       entry = {
         promise,
         contextKey: scope.contextKey,
-        mutationGeneration: requestMutationGeneration
+        mutationGeneration: requestMutationGeneration,
+        connection
       }
       inflightListRequests.set(cacheKey, entry)
       return deliverJiraCollection(await promise, options?.onSiteErrors)

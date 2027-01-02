@@ -28,6 +28,7 @@ const issue: JiraIssue = {
 }
 const searchIssues = vi.fn()
 const listIssues = vi.fn()
+const status = vi.fn()
 
 async function load(query: string) {
   const missing: JiraSiteError[] = []
@@ -50,11 +51,12 @@ async function load(query: string) {
   return { issues, missing: missing.map((error) => error.siteHost) }
 }
 
-beforeEach(() => {
-  const jiraStatus = { connected: true, viewer: null, sites, selectedSiteId: 'all' }
-  const jira = { searchIssues, listIssues, status: async () => jiraStatus }
-  vi.stubGlobal('api', { ...window.api, jira })
-  useAppStore.setState({ jiraStatus, jiraStatusContextKey: 'local#0', jiraSearchCache: {} })
+beforeEach(async () => {
+  vi.resetAllMocks()
+  status.mockResolvedValue({ connected: true, viewer: null, sites, selectedSiteId: 'all' })
+  vi.stubGlobal('api', { ...window.api, jira: { searchIssues, listIssues, status } })
+  useAppStore.setState({ jiraSearchCache: {} })
+  await useAppStore.getState().checkJiraConnection()
 })
 
 afterEach(() => vi.useRealTimers())
@@ -91,4 +93,27 @@ it('keeps an edit to a list with a site missing when the cache is full', async (
     missing: ['b.example.test']
   })
   expect(listIssues).toHaveBeenCalledTimes(1)
+})
+
+it('reads again when a login starts working while its failed read is still on the way', async () => {
+  const refused = sites.map((site) => ({ ...site, accessRefused: site.id === 'b' }))
+  status.mockResolvedValueOnce({
+    connected: true,
+    viewer: null,
+    sites: refused,
+    selectedSiteId: 'all'
+  })
+  await useAppStore.getState().checkJiraConnection()
+  const late = Promise.withResolvers<unknown>()
+  listIssues.mockReturnValueOnce(late.promise).mockResolvedValue({ items: [issue] })
+  const first = load('')
+  await vi.waitFor(() => expect(listIssues).toHaveBeenCalled())
+  await useAppStore.getState().checkJiraConnection()
+  late.resolve({
+    items: [issue],
+    errors: [{ siteId: 'b', siteHost: 'b.example.test', message: 'Error 401: no' }]
+  })
+  expect((await first).missing).toEqual(['b.example.test'])
+
+  expect(await load('')).toEqual({ issues: [issue], missing: [] })
 })
