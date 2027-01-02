@@ -20,6 +20,7 @@ import {
   REMOTE_VIEWER_CLIPBOARD_ENV,
   CODEX_REMOTE_VIEWER_SSH_CONNECTION
 } from '../../../shared/clipboard/remote-viewer-clipboard-env'
+import { CODEX_SHELL_FUNCTION_BINARY_ENV } from '#shared/shell/launch/agents/codex-shell-function'
 import {
   RUNTIME_SOURCE_ID_ENV,
   RUNTIME_SOURCE_INCARNATION_ENV,
@@ -91,6 +92,7 @@ export function addOrcaWslInteropEnv(env: Record<string, string>): void {
     'ORCA_WSL_CLI_DIR/p',
     'ORCA_CODEX_LAUNCH_PREFLIGHT/p',
     'ORCA_CODEX_ISOLATE/u',
+    `${CODEX_SHELL_FUNCTION_BINARY_ENV}/u`,
     'ORCA_PANE_KEY/u',
     `${ORCA_SCRUB_SAFE_PANE_ENV}/u`,
     'ORCA_TAB_ID/u',

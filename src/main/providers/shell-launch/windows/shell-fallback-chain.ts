@@ -9,6 +9,8 @@ import {
   quotePowerShellLiteral
 } from '#shared/shell/launch/powershell-native-argument'
 import { POWERSHELL_AGENT_WRAPPER_NAMES } from '#shared/shell/launch/agents/powershell-agent-wrappers'
+import { CODEX_SHELL_FUNCTION_BINARY_ENV } from '#shared/shell/launch/agents/codex-shell-function'
+import { restoreCodexShellFunctionBinary } from '#shared/agent-launch/startup/codex-shell-function-launch'
 import { POWERSHELL_PROGRAM_CALL_OPERATOR } from '#shared/agent-launch/startup/powershell-call-operator'
 import { escapeWindowsPowerShellPrompt } from '#shared/agent-launch/startup/windows-powershell-prompt-quotes'
 import { stripSubmitTerminator } from '#shared/shell/launch/startup-command-staging'
@@ -108,12 +110,14 @@ function toAttempt(
 function startupCommandForShell(
   shellPath: string,
   command: string,
-  launchAgent: TuiAgent | undefined
+  launchAgent: TuiAgent | undefined,
+  codexBinary?: string
 ): string {
   const shell = pathWin32.basename(shellPath).toLowerCase()
   if (shell === 'cmd.exe') {
     // The line was quoted for PowerShell; cmd.exe would pass its single quotes through literally.
-    return convertPowerShellStartupCommandToCmd(command) ?? command
+    const restored = codexBinary ? restoreCodexShellFunctionBinary(command, codexBinary) : command
+    return convertPowerShellStartupCommandToCmd(restored) ?? restored
   }
   if (shell === 'powershell.exe' || shell === 'pwsh.exe') {
     return escapeWindowsPowerShellPrompt(command, launchAgent, PANE_ESCAPING_WRAPPERS, shell)
@@ -137,11 +141,12 @@ export function buildWindowsPowerShellSpawnAttempts(args: {
   if (basename !== 'pwsh.exe' && basename !== 'powershell.exe') {
     return []
   }
+  const codexBinary = args.resolveOptions?.env?.[CODEX_SHELL_FUNCTION_BINARY_ENV]
   const chain = resolveWindowsPowerShellSpawnChain(args.shellPath, args.resolveOptions)
   return chain.map((candidate) => {
     const startupCommand =
       args.startupCommand &&
-      startupCommandForShell(candidate, args.startupCommand, args.launchAgent)
+      startupCommandForShell(candidate, args.startupCommand, args.launchAgent, codexBinary)
     const attempt = toAttempt(candidate, args.cwd, args.defaultCwd, args.wslContext, startupCommand)
     return startupCommand === args.startupCommand ? attempt : { ...attempt, startupCommand }
   })

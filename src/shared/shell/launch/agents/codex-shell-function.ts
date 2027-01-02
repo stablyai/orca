@@ -8,6 +8,8 @@ import {
   ORCA_IMAGE_PROTOCOL_VALUE
 } from '../../../terminal/images/terminal-image-protocol'
 
+export const CODEX_SHELL_FUNCTION_BINARY_ENV = 'ORCA_CODEX_BINARY'
+
 // Embed launch-prep/--no-daemon wrappers on all hosts. Codex 0.156+ otherwise shares CODEX_HOME servers with the first tab’s Orca hooks/env and lifetime (#22873). agents/queue/--remote require sharing; any -c opts out.
 const CODEX_SHARED_SERVER_ARGS = ['agents', 'queue', '--remote'] as const
 export const CODEX_NO_DAEMON_SKIP_ARGS = [...CODEX_SHARED_SERVER_ARGS, '--no-daemon'] as const
@@ -44,18 +46,24 @@ export function getPosixCodexShellLaunchPreflight(): string {
 # assignment adopts its exit status, so an absent codex trips set -e in bash too.
 __orca_codex_binary="$(unalias codex 2>/dev/null || :; command -v codex 2>/dev/null || :)"
 # Why typeset -f: a user's own codex function wins; command -v prints its bare name, which -x tests against the cwd.
-if ! typeset -f codex >/dev/null 2>&1 && [[ -n "\${__orca_codex_binary:-}" && -x "\${__orca_codex_binary}" ]]; then
+if ! typeset -f codex >/dev/null 2>&1 && { [[ -n "\${__orca_codex_binary:-}" && -x "\${__orca_codex_binary}" ]] || [[ -n "\${${CODEX_SHELL_FUNCTION_BINARY_ENV}:-}" ]]; }; then
   # Why the function reserved word: it suppresses alias expansion of the name,
   # which otherwise rewrites this header at parse time and aborts the whole file.
   function codex {
+    local __orca_codex_target="\${${CODEX_SHELL_FUNCTION_BINARY_ENV}:-}"
+    if [[ -n "$__orca_codex_target" ]]; then
+      unset ${CODEX_SHELL_FUNCTION_BINARY_ENV}
+    fi
     # Standalone updates look for the installation under CODEX_HOME.
     if [[ $# == 1 ]] && [ "\${1:-}" = update ] && [[ -n "\${ORCA_CODEX_HOME:-}" && "\${HOME:-}" == /* ]] &&
       [ "\${CODEX_HOME:-}" = "$ORCA_CODEX_HOME" ]; then
-      local __orca_update_binary
-      if [[ -n "\${ZSH_VERSION:-}" ]]; then
-        __orca_update_binary="$(builtin whence -p codex 2>/dev/null || :)"
-      else
-        __orca_update_binary="$(builtin type -P codex 2>/dev/null || :)"
+      local __orca_update_binary="$__orca_codex_target"
+      if [[ -z "$__orca_update_binary" ]]; then
+        if [[ -n "\${ZSH_VERSION:-}" ]]; then
+          __orca_update_binary="$(builtin whence -p codex 2>/dev/null || :)"
+        else
+          __orca_update_binary="$(builtin type -P codex 2>/dev/null || :)"
+        fi
       fi
       # env treats a path containing '=' as an assignment and runs the next argument.
       if [[ "$__orca_update_binary" == /* && "$__orca_update_binary" != *'='* &&
@@ -86,12 +94,12 @@ ${CODEX_COMMAND_IDENTITY_ENV_KEYS.map((key) => `      [[ -z "\${${key}:-}" || "\
     fi
     # Why probe every launch: a cached answer goes stale across an upgrade, and 0.155 and older exit 2 on the flag.
     if [[ "$__orca_codex_isolate" != 0 ]]; then
-      case "$(command codex --help 2>/dev/null </dev/null)" in *--no-daemon*) set -- --no-daemon "$@" ;; esac
+      case "$(command "\${__orca_codex_target:-codex}" --help 2>/dev/null </dev/null)" in *--no-daemon*) set -- --no-daemon "$@" ;; esac
     fi
     if [[ "\${${ORCA_IMAGE_PROTOCOL_ENV}:-}" == '${ORCA_IMAGE_PROTOCOL_VALUE}' && -z "\${KITTY_WINDOW_ID+x}" ]]; then
       local -x KITTY_WINDOW_ID='${CODEX_KITTY_WINDOW_ID}'
     fi
-    command codex "$@"
+    command "\${__orca_codex_target:-codex}" "$@"
   }
 fi
 unset __orca_codex_binary
@@ -105,12 +113,18 @@ test -n "$ORCA_CODEX_HOME"; and set -gx CODEX_HOME "$ORCA_CODEX_HOME"
 # absent, leaving "test = file" — fish then errors instead of failing closed.
 # Quoting in place is not the fix; fish never substitutes inside double quotes.
 set -l __orca_codex_type (type -t codex 2>/dev/null)
-if test "$__orca_codex_type" = file
+if test "$__orca_codex_type" = file; or begin; test -z "$__orca_codex_type"; and test -n "$${CODEX_SHELL_FUNCTION_BINARY_ENV}"; end
   function codex
+    set -l __orca_codex_target codex
+    if test -n "$${CODEX_SHELL_FUNCTION_BINARY_ENV}"
+      set __orca_codex_target "$${CODEX_SHELL_FUNCTION_BINARY_ENV}"
+      set -e ${CODEX_SHELL_FUNCTION_BINARY_ENV}
+    end
     if test "$argv[1]" = update && not set -q argv[2] &&
         test -n "$ORCA_CODEX_HOME" && test "$CODEX_HOME" = "$ORCA_CODEX_HOME" &&
         string match -q '/*' -- "$HOME"
-      set -l binary (command -s codex 2>/dev/null)
+      set -l binary "$__orca_codex_target"
+      test "$binary" = codex; and set binary (command -s codex 2>/dev/null)
       set -l standalone "$HOME/.codex/packages/standalone/current/bin/codex"
       if test (count $binary) -eq 1 && string match -q '/*' -- "$binary" &&
           not string match -q '*=*' -- "$binary" && test -x "$binary" && test -x /usr/bin/env &&
@@ -129,16 +143,16 @@ ${CODEX_COMMAND_IDENTITY_ENV_KEYS.map((key) => `      test -n "$${key}"; and not
       end
       test -n "$ORCA_CODEX_HOME"; and begin; test -f "$ORCA_CODEX_HOME/${ACCOUNT_HOME_MARKER}"; or test -f "$ORCA_CODEX_HOME/${ACCOUNT_HOME_MARKER}-linked"; end; and set argv -c "${MANAGED_HOME_FILE_AUTH_STORE_ARG}" $argv
     end
-    if test "$ORCA_CODEX_ISOLATE" != 0; and not string match -qr -- '${CODEX_NO_DAEMON_SKIP_ARG_PATTERN}' $argv; and command codex --help 2>/dev/null </dev/null | string match -q -- '*--no-daemon*'
+    if test "$ORCA_CODEX_ISOLATE" != 0; and not string match -qr -- '${CODEX_NO_DAEMON_SKIP_ARG_PATTERN}' $argv; and command "$__orca_codex_target" --help 2>/dev/null </dev/null | string match -q -- '*--no-daemon*'
       set argv --no-daemon $argv
     end
     # A top-level and-chain keeps -l scoped to this function on fish before 3.5.
     test "$${ORCA_IMAGE_PROTOCOL_ENV}" = '${ORCA_IMAGE_PROTOCOL_VALUE}'; and not set -q KITTY_WINDOW_ID; and set -lx KITTY_WINDOW_ID '${CODEX_KITTY_WINDOW_ID}'
     if test "$${REMOTE_VIEWER_CLIPBOARD_ENV}" = 1; and not set -q SSH_CONNECTION; and not set -q SSH_TTY
       set -lx SSH_CONNECTION '${CODEX_REMOTE_VIEWER_SSH_CONNECTION}'
-      command codex $argv
+      command "$__orca_codex_target" $argv
     else
-      command codex $argv
+      command "$__orca_codex_target" $argv
     end
   end
 end
@@ -147,9 +161,18 @@ set -e __orca_codex_type`
 
 // Keep the identity loop compact to share PowerShell’s command-line budget with startup commands.
 export function getPowerShellCodexShellLaunchPreflight(): string {
-  return `if (Get-Command codex -ea 0 | Select-Object -First 1 | Where-Object CommandType -in Application, ExternalScript) {
+  return `if ((Get-Command codex -ea 0 | Select-Object -First 1 | Where-Object CommandType -in Application, ExternalScript) -or ($env:${CODEX_SHELL_FUNCTION_BINARY_ENV} -and !(Get-Command codex -ea 0))) {
     function Global:codex {
-        $e = Get-Command codex -Type Application,ExternalScript -ea 0 | Select-Object -First 1 -Expand Source
+        $e = $env:${CODEX_SHELL_FUNCTION_BINARY_ENV}
+        if ($e) {
+            Remove-Item Env:${CODEX_SHELL_FUNCTION_BINARY_ENV} -ea 0
+            if (![IO.File]::Exists($e)) {
+                $x = Get-Command $e -Type Application,ExternalScript -ea 0 | Select-Object -First 1 -Expand Source
+                if ($x) { $e = $x }
+            }
+        } else {
+            $e = Get-Command codex -Type Application,ExternalScript -ea 0 | Select-Object -First 1 -Expand Source
+        }
         if (!$e) {
             Write-Error "codex executable not found"
             $global:__ox = $global:LASTEXITCODE = 127
@@ -157,11 +180,13 @@ export function getPowerShellCodexShellLaunchPreflight(): string {
         }
         $f = @()
         # Why: execution policy can block npm's codex.ps1 shim, so run the Node entry point it wraps.
-        $d = Split-Path $e
-        $j = "$d/node_modules/@openai/codex/bin/codex.js"
-        if ($e -like '*.ps1' -and (Test-Path -LiteralPath $j)) {
-            $e = if (Test-Path -LiteralPath "$d/node.exe") { "$d/node.exe" } else { 'node.exe' }
-            $f = @($j)
+        if ($e -like '*.ps1') {
+            $d = Split-Path $e
+            $j = "$d/node_modules/@openai/codex/bin/codex.js"
+            if (Test-Path -LiteralPath $j) {
+                $e = if (Test-Path -LiteralPath "$d/node.exe") { "$d/node.exe" } else { 'node.exe' }
+                $f = @($j)
+            }
         }
         # Why try/catch: under the user's $ErrorActionPreference = 'Stop', a failing prep or probe must not abort the launch.
         if ($env:ORCA_CODEX_LAUNCH_PREFLIGHT) {

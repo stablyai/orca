@@ -15,7 +15,14 @@ import './agents/powershell-agent-wrappers'
 import { getPowerShellOmpShellWrapper } from '../../../main/pty/shell-startup/omp-shell-wrapper'
 import { planHermesStartupQuery } from '../../agent-launch/startup/hermes-startup-query'
 import { escapeWindowsPowerShellPrompt } from '../../agent-launch/startup/windows-powershell-prompt-quotes'
-import { getPowerShellCodexShellLaunchPreflight } from './agents/codex-shell-function'
+import {
+  CODEX_REMOTE_VIEWER_SSH_CONNECTION,
+  REMOTE_VIEWER_CLIPBOARD_ENV
+} from '../../clipboard/remote-viewer-clipboard-env'
+import {
+  CODEX_SHELL_FUNCTION_BINARY_ENV,
+  getPowerShellCodexShellLaunchPreflight
+} from './agents/codex-shell-function'
 import {
   getPowerShellEscapeNativeArgsFunction,
   quotePowerShellLiteral
@@ -101,6 +108,57 @@ it.skipIf(!isWindows)(
         "--no-daemon|-c|shell_environment_policy.set.ORCA_PANE_KEY='pane'|-c|cli_auth_credentials_store=file|managed",
         "--no-daemon|-c|shell_environment_policy.set.ORCA_PANE_KEY='pane'|arg & value",
         'from stdin'
+      ])
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  }
+)
+
+it.skipIf(!isWindows)(
+  'routes a full-path Codex target through the PowerShell codex function with scoped SSH_CONNECTION',
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca full path codex '))
+    try {
+      const bin = join(root, 'node_modules', '@openai', 'codex', 'bin')
+      await mkdir(bin, { recursive: true })
+      const shim = join(root, 'codex.ps1')
+      await writeFile(shim, "throw 'unexpected PowerShell shim'")
+      await writeFile(
+        join(bin, 'codex.js'),
+        `if (process.argv.includes('--help')) console.log('--no-daemon'); else console.log([process.env.SSH_CONNECTION ?? '<unset>', process.env.${CODEX_SHELL_FUNCTION_BINARY_ENV} ?? '<unset>', ...process.argv.slice(2)].join('|'))`
+      )
+      const result = await runProcess({
+        program: 'powershell.exe',
+        args: [
+          '-NoProfile',
+          '-NonInteractive',
+          '-ExecutionPolicy',
+          'Restricted',
+          '-Command',
+          [
+            "$ErrorActionPreference = 'Stop'",
+            getPowerShellEscapeNativeArgsFunction(),
+            getPowerShellCodexShellLaunchPreflight(),
+            "codex --profile work 'hello world'",
+            '$s = if ($env:SSH_CONNECTION) { $env:SSH_CONNECTION } else { "<unset>" }; $b = if ($env:ORCA_CODEX_BINARY) { $env:ORCA_CODEX_BINARY } else { "<unset>" }; Write-Output "AFTER:$s|$b"'
+          ].join('\n')
+        ],
+        cwd: root,
+        env: {
+          ...Object.fromEntries(
+            Object.entries(process.env).filter(
+              ([k]) => !k.startsWith('ORCA_') && k !== 'SSH_CONNECTION' && k !== 'SSH_TTY'
+            )
+          ),
+          [REMOTE_VIEWER_CLIPBOARD_ENV]: '1',
+          [CODEX_SHELL_FUNCTION_BINARY_ENV]: shim
+        }
+      })
+      expect(result.code, JSON.stringify(result)).toBe(0)
+      expect(result.stdout.split(/\r?\n/).filter(Boolean)).toEqual([
+        `${CODEX_REMOTE_VIEWER_SSH_CONNECTION}|<unset>|--no-daemon|-c|shell_environment_policy.set.SSH_CONNECTION=''|--profile|work|hello world`,
+        'AFTER:<unset>|<unset>'
       ])
     } finally {
       await rm(root, { recursive: true, force: true })

@@ -1,4 +1,5 @@
 import { REMOTE_VIEWER_CLIPBOARD_ENV } from '#shared/clipboard/remote-viewer-clipboard-env'
+import { CODEX_SHELL_FUNCTION_BINARY_ENV } from '#shared/shell/launch/agents/codex-shell-function'
 
 // Wrappers consume the feature env before user config so children cannot inherit the selection.
 
@@ -23,6 +24,7 @@ const OVERLAY_ENV_KEYS = [
   'ORCA_MIMOCODE_CONFIG_DIR',
   'ORCA_OMP_STATUS_EXTENSION',
   'ORCA_CODEX_HOME',
+  CODEX_SHELL_FUNCTION_BINARY_ENV,
   'ORCA_AGENT_TEAMS_SHIM_DIR',
   'ORCA_REMOTE_CLI_BIN_DIR'
 ] as const

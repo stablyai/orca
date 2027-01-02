@@ -17,7 +17,7 @@ const CODEX_WRAPPED_SHELLS: ReadonlySet<string> = new Set([
   'wsl'
 ])
 
-function shellWrapsCodexLaunch(shellPath: string | undefined): boolean {
+export function shellWrapsCodexLaunch(shellPath: string | undefined): boolean {
   const name = shellPath
     ?.replace(/\\/g, '/')
     .split('/')

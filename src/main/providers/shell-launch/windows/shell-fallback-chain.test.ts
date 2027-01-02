@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { buildAgentStartupPlan } from '#shared/agent-launch/startup/tui-agent-startup'
 import { withFreshOmpLaunch } from '#shared/agent-launch/startup/omp-fresh-launch'
+import { CODEX_SHELL_FUNCTION_BINARY_ENV } from '#shared/shell/launch/agents/codex-shell-function'
 import {
   buildWindowsPowerShellSpawnAttempts,
   convertPowerShellStartupCommandToCmd,
@@ -226,6 +227,24 @@ describe('Windows PowerShell spawn chain startup command', () => {
     expect(command.startsWith('& "C:\\Program Files\\Vendor\\claude.exe"')).toBe(true)
     expect(attemptsFor(command)[1].startupCommand).toBe(
       '"C:\\Program Files\\Vendor\\claude.exe" --model "a b" -- "fix it"'
+    )
+  })
+
+  it('restores a routed full-path Codex binary on the cmd.exe fallback attempt', () => {
+    const attempts = buildWindowsPowerShellSpawnAttempts({
+      shellPath: 'powershell.exe',
+      cwd: 'C:\\repo',
+      defaultCwd: 'C:\\Users\\alice',
+      startupCommand: "codex --profile work 'fix it'",
+      launchAgent: 'codex',
+      resolveOptions: {
+        ...resolveOptions,
+        env: { [CODEX_SHELL_FUNCTION_BINARY_ENV]: 'C:\\Program Files\\Codex\\codex.exe' }
+      }
+    })
+    expect(attempts[0].startupCommand).toBeUndefined()
+    expect(attempts[1].startupCommand).toBe(
+      '"C:\\Program Files\\Codex\\codex.exe" --profile work "fix it"'
     )
   })
 
