@@ -15,7 +15,10 @@ export const WORKSPACE_LIST_REGION_ID = 'workspace-list-region'
 
 // Every field is required so a reader that lists its store keys cannot leave one out.
 type AppRailOnState = {
-  settings: Pick<GlobalSettings, 'experimentalAppRail' | 'appRailAutoHide'> | null
+  settings: Pick<
+    GlobalSettings,
+    'experimentalAppRail' | 'appRailAutoHide' | 'pluginSystemEnabled'
+  > | null
   appRailIntroStage: AppRailIntroStage | null
 }
 type AppRailLayoutState = AppRailOnState & Pick<UISlice, 'appRailPreview'>
@@ -78,14 +81,15 @@ export const RAIL_PAGE_FIELDS = [
   'activeView',
   'worktreeNavHistory',
   'worktreeNavHistoryIndex',
-  'livePluginPagesBesideList'
+  'pluginPagesBesideList'
 ] as const
 type AppRailPageState = AppRailOnState &
   Pick<AppState, Exclude<(typeof RAIL_PAGE_FIELDS)[number], keyof AppRailOnState>>
 
 function openPluginPageKeepsWorkspaceList(state: AppRailPageState): boolean {
-  const page = selectOpenPluginPage(state)
-  return page !== null && state.livePluginPagesBesideList.includes(page.tabKey)
+  // With plugins off, the view shows its catalog instead of the page.
+  const page = state.settings?.pluginSystemEnabled ? selectOpenPluginPage(state) : null
+  return page !== null && state.pluginPagesBesideList.includes(page.tabKey)
 }
 
 /** A rail destination is open with the rail on: the page fills the width and the workspace list body collapses,

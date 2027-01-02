@@ -151,7 +151,7 @@ export type UISliceCore = {
   clearManuallyUnreadTurns: (paneKeys: string[]) => void
   activeView: TopLevelView
   /** Tab keys of the plugin pages that keep the workspace list beside them while open. */
-  livePluginPagesBesideList: readonly string[]
+  pluginPagesBesideList: readonly string[]
   previousViewBeforeTasks: Exclude<UiViewHistory, 'tasks'>
   previousViewBeforeSettings: Exclude<UiViewHistory, 'settings'>
   previousViewBeforeActivity: Exclude<UiViewHistory, 'activity'>
