@@ -1,4 +1,6 @@
+import { realpath } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import {
   requireLegacyAgentSessionAccountHome,
   type AgentSessionAccountHome
@@ -25,17 +27,28 @@ import { encodeClaudeProjectPath } from '../../ai-vault/scanners/claude/claude-p
 const CLAUDE_PLAIN_BUCKET_NAME_MAX_LENGTH = 200
 
 /** Claude resumes a chat only from its working folder's bucket, so a copy for another worktree goes there. */
-export function claudeDestinationBucket(destinationCwd: string | undefined): string | null {
+export async function claudeDestinationBucket(
+  destinationCwd: string | undefined
+): Promise<string | null> {
   if (destinationCwd === undefined) {
     return null
   }
-  const bucket = encodeClaudeProjectPath(destinationCwd)
+  const bucket = encodeClaudeProjectPath(await claudeProjectCwd(destinationCwd))
   if (bucket.length > CLAUDE_PLAIN_BUCKET_NAME_MAX_LENGTH) {
     throw new AgentConversationCopyError(
       'Claude cannot copy this chat into a worktree with such a long path. Use a shorter worktree path, then try again.'
     )
   }
   return bucket
+}
+
+// Claude files a chat under realpath(cwd); a folder workspace keeps the path it was added by, maybe a symlink.
+async function claudeProjectCwd(cwd: string): Promise<string> {
+  // Skip WSL UNC paths (ungated 9P touch) and a distro's Linux path, which Windows cannot resolve.
+  if (isWslUncPath(cwd) || (process.platform === 'win32' && cwd.startsWith('/'))) {
+    return cwd
+  }
+  return realpath(cwd).catch(() => cwd)
 }
 
 /** The saved transcript a fork checkpoint names: the fork's launch home first, then where the chat last ran, then its record home. */
@@ -95,7 +108,7 @@ export async function copyClaudeConversation(
     ...(input.signal ? [input.signal] : [])
   ])
   const recordHome = requireLegacyAgentSessionAccountHome(input.accountHome).path
-  const destinationBucket = claudeDestinationBucket(input.destinationCwd)
+  const destinationBucket = await claudeDestinationBucket(input.destinationCwd)
   // A branch is a new chat: write its fork where its launch will look.
   const destinationHome = await claudeLaunchAccountHome(
     getClaudeProfileRouter(),

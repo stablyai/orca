@@ -20,7 +20,7 @@ export async function placeChatForkImport(
   staged: StagedChatForkImport,
   home = claudeImportHome()
 ): Promise<AiVaultCommitChatForkImportResult> {
-  const bucket = claudeDestinationBucket(staged.workspacePath)
+  const bucket = await claudeDestinationBucket(staged.workspacePath)
   if (!bucket) {
     throw new ChatForkTransferError('chat_fork_import_target_unsupported')
   }

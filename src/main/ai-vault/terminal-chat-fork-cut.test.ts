@@ -1,5 +1,5 @@
 import '../claude/transcripts/claude-conversation-worker.test-fixture'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
@@ -81,3 +81,33 @@ it('refuses a cut it cannot honor instead of returning an uncut copy', async () 
     })
   ).rejects.toThrow('cannot be forked at that message')
 })
+
+// Directory symlinks need a privilege on Windows.
+it.skipIf(process.platform === 'win32')(
+  'places the copy in the project Claude files a symlinked worktree under',
+  async () => {
+    const real = await mkdtemp(join(tmpdir(), 'orca-terminal-fork-real-'))
+    const linked = `${real}-link`
+    try {
+      await symlink(real, linked, 'dir')
+      const reply = rows.findLast((row) => row.type === 'assistant')!
+      const result = await copyTerminalChatForkCut({
+        agent: 'claude',
+        sessionId: SOURCE,
+        filePath: sourcePath,
+        codexHome: null,
+        executionHostId: 'local',
+        fork: true,
+        forkThroughEntryId: String(reply.uuid),
+        destinationCwd: linked
+      })
+      const bucket = (await realpath(real)).replace(/[^a-zA-Z0-9]/g, '-')
+      expect(result?.forkedSession?.filePath).toBe(
+        join(root, 'projects', bucket, `${result?.forkedSession?.sessionId}.jsonl`)
+      )
+    } finally {
+      await rm(linked, { force: true })
+      await rm(real, { force: true, recursive: true })
+    }
+  }
+)
