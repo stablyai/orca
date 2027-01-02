@@ -36,7 +36,7 @@ it('opens the bot’s computer to the one person of its open offer, for that bot
     })
   ).toBeNull()
   const { offerId } = ownerOffers.of(bot.id)!
-  const taker = { account: 'lea', offerId, orgId: ACME, ownerName: 'Ada' }
+  const taker = { account: 'lea', offerId, orgId: ACME, ownerName: 'Ada', computer: 'Office Mac' }
   const its = { ...move, botId: bot.id, taker }
   const ctx = (who: object = {}) =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: it reads only who asks and the bots' records
@@ -123,7 +123,8 @@ const offered = {
     offerId: '9b6f2c9e-7d1f-4a58-8a0e-1f4f0f7e5d21',
     orgId: ACME,
     orgName: 'Acme',
-    ownerName: 'Maya Lind'
+    ownerName: 'Maya Lind',
+    computer: 'Office Mac'
   }
 }
 
@@ -153,7 +154,7 @@ it('comes as its new owner’s and rests until it is theirs in everything', asyn
   expect(await here.arrivals.take(offered)).toBe('arrived')
   expect(here.live()).toEqual([[BOT_ID, 'Scout']])
   expect(here.bots.list()[0]?.pastOwners).toMatchObject([
-    { accountId: 'maya', name: 'Maya Lind', gh: null }
+    { accountId: 'maya', name: 'Maya Lind', gh: null, computer: 'Office Mac' }
   ])
   expect(here.bots.departures.leaving()).toEqual(new Set([BOT_ID]))
   expect(here.bots.oldOwners.of(BOT_ID)).toMatchObject({ accountId: 'maya', to: 'ada' })

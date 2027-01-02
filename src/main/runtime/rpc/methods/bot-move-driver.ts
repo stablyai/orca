@@ -159,7 +159,8 @@ async function driveBotMove(
               offerId: offer.id,
               orgId: offer.orgId,
               orgName: offer.orgName,
-              ownerName: offer.ownerName
+              ownerName: offer.ownerName,
+              computer: params.sourceLabel
             }
           }
         : {})

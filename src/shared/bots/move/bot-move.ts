@@ -21,7 +21,9 @@ export const BotMoveIdentity = lazyZodSchema(() =>
           offerId: z.uuid(),
           orgId: z.string().min(1),
           orgName: z.string().optional(),
-          ownerName: z.string()
+          ownerName: z.string(),
+          /** What the owner's computer is called. */
+          computer: z.string()
         })
         .optional()
     })

@@ -9,10 +9,19 @@ export function toNewOwner(bot: Bot, { account, taker }: BotMoveIdentity): Bot {
   if (!taker) {
     return bot
   }
-  const old = { accountId: account, name: taker.ownerName, until: Date.now(), gh: null }
+  const old: NonNullable<Bot['pastOwners']>[number] = {
+    accountId: account,
+    name: taker.ownerName,
+    until: Date.now(),
+    gh: null
+  }
   return {
     ...withBotLinkOwner(bot, taker.account),
-    pastOwners: [...(bot.pastOwners ?? []), old]
+    // Also of those before, who had it on that computer.
+    pastOwners: [...(bot.pastOwners ?? []), old].map((each) => ({
+      ...each,
+      computer: each.computer ?? taker.computer
+    }))
   }
 }
 
