@@ -7,6 +7,7 @@ import {
   useBottomDrawerModalHost,
   useBottomDrawerModalHostBackClaim
 } from './bottom-drawer-modal-host-scope'
+import { useNativeDrawerModalPresence } from './native-drawer-modal-presence'
 
 type Props = {
   /** Omit to show the host while any drawer inside is requested, shown or closing. */
@@ -42,6 +43,7 @@ export function BottomDrawerModalHost({ visible, onRequestClose, children }: Pro
   const insideDrawer = useContext(InsideBottomDrawerContext)
   const insideHost = !selfShowing && !insideDrawer && outer?.shown === true
   useBottomDrawerModalHostBackClaim(insideHost && shown ? requestClose : null)
+  useNativeDrawerModalPresence(shown && !insideHost)
   const content = (
     <BottomDrawerModalHostContext.Provider value={scope}>
       {children}

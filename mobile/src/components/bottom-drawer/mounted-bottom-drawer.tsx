@@ -29,6 +29,7 @@ import {
   bottomDrawerTravel
 } from './bottom-drawer-drag-motion'
 import { bottomDrawerStylesSheet } from './bottom-drawer-styles'
+import { useNativeDrawerModalPresence } from './native-drawer-modal-presence'
 import { useSheetContentPullDown } from './sheet-content-pull-down'
 import { useShrinkingSheet } from './second-tap-guard'
 import { HoldTapsContext, useTapHold } from './tap-hold'
@@ -174,6 +175,7 @@ export function MountedBottomDrawer({
   // Cap/center tablet width while retaining phone’s bottom anchor and drag/keyboard transforms.
   const { isWideLayout, modalMaxWidth } = useWindowLayout()
   const insideModalHost = useBottomDrawerModalHost() !== null
+  useNativeDrawerModalPresence(!insideModalHost)
   const footerSpace = footer ? footerHeight : 0
   const stageHeight = Math.max(0, screenHeight - footerSpace)
   const tapHold = useTapHold()

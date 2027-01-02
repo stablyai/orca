@@ -25,6 +25,10 @@ export const LAZY_REPOSITORY_RPC_METHOD_GROUPS = [
     ])
     return PAIRED_SERVER_ASKS_METHODS
   }),
+  group(
+    ['secretRequests.'],
+    async () => (await import('./secret-requests/secret-request-methods')).SECRET_REQUEST_METHODS
+  ),
   group(['reference.'], async () => (await import('./reference/reference')).REFERENCE_METHODS),
   group(
     [],

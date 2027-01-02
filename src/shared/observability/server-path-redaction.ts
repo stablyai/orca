@@ -1,3 +1,5 @@
+import { hasKnownSecrets, replaceMergedSpans, type RedactionSpan } from './known-secret-redaction'
+
 // Server-bound diagnostic bundles strip local filesystem paths (usernames, workspaces, repo names)
 // while local trace files retain them for self-debugging.
 
@@ -145,6 +147,40 @@ export function isServerPathKey(key: string): boolean {
   return SERVER_PATH_KEY_EXACT.has(normalized) || SERVER_PATH_KEY_SUFFIX.test(normalized)
 }
 
+/** Every path span in the original text, for a merge with remembered values that could hide a path's root. */
+export function findServerPathSpans(input: string): RedactionSpan[] {
+  return [
+    ...findStackFramePathSpans(input),
+    ...SERVER_PATH_PATTERNS.flatMap((pattern) => serverPathPatternSpans(input, pattern))
+  ]
+}
+
+function keepsPathForLaterRules(pattern: RegExp, path: string, at: number, text: string): boolean {
+  return pattern === LOWERCASE_PROFILE_PATH && leavesTextToLaterRules(path, at, text)
+}
+
+function serverPathPatternSpans(input: string, pattern: RegExp): RedactionSpan[] {
+  return [...input.matchAll(pattern)]
+    .filter((m) => !keepsPathForLaterRules(pattern, m[0], m.index, input))
+    .map((m) => ({ start: m.index, end: m.index + m[0].length, mask: '[redacted:path]' }))
+}
+
+// The spans `redactStackFramePaths` masks: a frame's path may hold spaces the other rules stop at.
+function findStackFramePathSpans(input: string): RedactionSpan[] {
+  return [...input.matchAll(STACK_FRAME_LINE)].flatMap((frame) =>
+    [...frame[0].matchAll(STACK_FRAME_PATH)]
+      .filter((path) => !path[1])
+      .map((path) => {
+        const start = frame.index + path.index
+        return {
+          start,
+          end: start + path[0].length - (path[2]?.length ?? 0),
+          mask: '[redacted:path]'
+        }
+      })
+  )
+}
+
 /** Redacts embedded local filesystem paths (POSIX, macOS, Windows, UNC, file://, ~/, ~\, %ENV%) idempotently. */
 export function redactServerPaths(input: string): string {
   if (typeof input !== 'string' || input.length === 0) {
@@ -152,12 +188,14 @@ export function redactServerPaths(input: string): string {
   }
   let out = redactStackFramePaths(input, '[redacted:path]')
   for (const pattern of SERVER_PATH_PATTERNS) {
-    out = out.replace(pattern, (path, ...args) =>
-      pattern === LOWERCASE_PROFILE_PATH &&
-      leavesTextToLaterRules(path, Number(args.at(-2)), String(args.at(-1)))
-        ? path
-        : '[redacted:path]'
-    )
+    // With values remembered, a mask goes through the same check, so its edge can't rebuild one.
+    out = hasKnownSecrets()
+      ? replaceMergedSpans(out, serverPathPatternSpans(out, pattern))
+      : out.replace(pattern, (path, ...args) =>
+          keepsPathForLaterRules(pattern, path, Number(args.at(-2)), String(args.at(-1)))
+            ? path
+            : '[redacted:path]'
+        )
   }
   return out
 }

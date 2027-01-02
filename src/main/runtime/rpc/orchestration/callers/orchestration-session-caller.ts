@@ -70,6 +70,7 @@ const NEEDS_RUNNING_AGENT: ReadonlySet<string> = new Set([
 const SESSION_CALLER_METHODS: ReadonlySet<string> = new Set([
   'automation.create',
   'automation.update',
+  'secretRequests.create',
   'bots.connectors',
   'bots.github.signIn',
   'bots.wishes.ask',

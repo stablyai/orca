@@ -12,6 +12,7 @@ import type { RuntimeConstructionDependencies } from '../runtime/construction/ru
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { endsInClaudeDialog } from '../runtime/terminal/wait/claude-open-dialog-hold'
+import { sweepSecretRequestFiles } from '../secret-requests/secret-request-files'
 import { installWindowlessWorktreeChangeCheck } from '../runtime/workspaces/catalog/windowless-worktree-change-check'
 import { setFreshLocalPtysPersistentCheck } from '../runtime/hosts/runtime-status-degradations'
 import {
@@ -122,6 +123,8 @@ export function createSharedOrcaRuntime(
     (store?.getWorkspaceSessionHostIds() ?? []).map((hostId) => store!.getWorkspaceSession(hostId))
   )
   const runtime = new OrcaRuntimeService(options.store, options.stats, deps)
+  // At every start, so a crash or quit can't leave a handed-over secret's file until a later request.
+  sweepSecretRequestFiles()
   // Fixed at startup: orcad has no desktop host, and Electron serve says so.
   if (!options.desktopHost || options.desktopHost.headlessServer) {
     runtime.parts.window.markHeadlessServer()

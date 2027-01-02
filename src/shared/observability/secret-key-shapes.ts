@@ -3,7 +3,7 @@
 // Public keys (Stripe pk_) and test keys (sk_test_) are left alone. Lists keep their own markers and
 // looser rules. Orca Cloud mirrors the shapes for its posts.
 
-import { replaceJwts } from './jwt-redaction'
+import { findJwtSpans, replaceJwts } from './jwt-redaction'
 
 // Lookaheads stay inside the key's own characters and stop after 40, so long runs stay linear.
 const seen = (chars: string, length: number, wanted: string) =>
@@ -93,6 +93,28 @@ const FIND_AFTER_ESCAPE = new RegExp(`(${ESCAPE})(${ANY_KEY})`, 'g')
 const MORE_AFTER = /^(?:[-_]*[A-Za-z0-9]|:[\\/]|\/[\w.-]+\/)/
 const MORE_INSIDE =
   /(?:key|token|secret|pass(?:word|wd|phrase)?|pwd|bearer|authorization)(?:=|$)|-----BEGIN$|(?:(?<![A-Za-z0-9./])\/[\w.-]+|\/(?:home|Users))\//i
+
+export const SECRET_KEY_KINDS: readonly SecretKeyKind[] = [...KINDS, 'jwt']
+
+/** Where each whole key sits in `text`, for scans that merge several kinds of mask. */
+export function findSecretKeySpans(
+  text: string
+): { start: number; end: number; kind: SecretKeyKind }[] {
+  const spans = [...text.matchAll(FIND_ALL)].map((match) => ({
+    start: match.index,
+    end: match.index + match[0].length,
+    kind: KINDS[match.slice(1).findIndex((group) => group !== undefined)]!
+  }))
+  for (const match of text.matchAll(FIND_AFTER_ESCAPE)) {
+    const [whole, escape, key] = match
+    const end = match.index + whole.length
+    if (!MORE_AFTER.test(text.slice(end)) && !MORE_INSIDE.test(key!)) {
+      const kind = KINDS[match.slice(3).findIndex((group) => group !== undefined)]!
+      spans.push({ start: match.index + escape!.length, end, kind })
+    }
+  }
+  return [...spans, ...findJwtSpans(text).map((span) => ({ ...span, kind: 'jwt' as const }))]
+}
 
 export const holdsSecretKey = (text: string): boolean =>
   text.search(FIND_ALL) >= 0 ||

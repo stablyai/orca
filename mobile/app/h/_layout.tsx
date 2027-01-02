@@ -46,6 +46,7 @@ import { isOverlayPageRoute } from '../../src/new-workspace/overlay-page-route'
 import { MobileDictationHostProvider } from '../../src/dictation/mobile-dictation-host'
 import { ThreadPutAsideToast } from '../../src/agents/threads/ThreadPutAsideToast'
 import { MobileDictationPillLayer } from '../../src/dictation/MobileDictationPill'
+import { MobileSecretRequestLayer } from '../../src/secret-requests/MobileSecretRequestDrawer'
 import {
   MobileAgentHostContext,
   mobileAgentHostKey
@@ -292,6 +293,7 @@ export default function HostGroupLayout() {
             </View>
             {Platform.OS !== 'web' && <BotCleanupWarning key={hostId} listShown={listShown} />}
             <MobileDictationPillLayer />
+            <MobileSecretRequestLayer hostId={hostId} />
             <ThreadPutAsideToast />
           </MobileDictationHostProvider>
         </StackSideArea>

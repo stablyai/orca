@@ -46,6 +46,11 @@ const UpdateCard = lazy(() =>
     default: module.UpdateCard
   }))
 )
+const SecretRequestCards = lazy(() =>
+  import('../../components/secret-requests/SecretRequestCards').then((module) => ({
+    default: module.SecretRequestCards
+  }))
+)
 const UnexpectedSignoutCard = lazy(() =>
   import('../../components/unexpected-signout/UnexpectedSignoutCard').then((module) => ({
     default: module.UnexpectedSignoutCard
@@ -154,6 +159,13 @@ export function AppNotificationCards({
       ) : null}
       <NotificationCardStack>
         {railIntroOpen ? railIntro : null}
+        {mainWindow ? (
+          <Suspense fallback={null}>
+            <OverlayBoundary boundaryId="overlay.secret-requests" resetKey={activeView}>
+              <SecretRequestCards />
+            </OverlayBoundary>
+          </Suspense>
+        ) : null}
         {mainWindow ? (
           <OverlayBoundary boundaryId="overlay.unified-sidebar-intro" resetKey={activeView}>
             <UnifiedSidebarIntroHost />

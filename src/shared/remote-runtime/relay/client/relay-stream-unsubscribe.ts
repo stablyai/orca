@@ -59,6 +59,11 @@ export function buildStreamUnsubscribe(
       ? { method: 'agentSession.unsubscribe', params: { sessionId, subscriptionId: requestId } }
       : null
   }
+  if (method === 'secretRequests.subscribe') {
+    return requestId
+      ? { method: 'secretRequests.unsubscribe', params: { subscriptionId: requestId } }
+      : null
+  }
   if (method === 'managedRuntime.subscribe') {
     const agent = 'agent' in params && typeof params.agent === 'string' ? params.agent : undefined
     return agent && requestId

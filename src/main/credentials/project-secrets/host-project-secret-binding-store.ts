@@ -2,7 +2,6 @@ import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
-import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import type {
   ProjectSecretConnectorsConfig,
   ProjectSecretDeclaration
@@ -18,7 +17,13 @@ import {
 import { getSecretStore, hasSecretStore } from '#shared/secure-storage/secret-store'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { ProjectSecretResolver } from './project-secret-resolver'
-import { foldLegacyRemoteBindings, takeBindingWithShadows } from './bitbucket-binding-fold'
+import { takeBindingWithShadows } from './bitbucket-binding-fold'
+import {
+  emptyBindingsFile,
+  normalizeBindingsFile,
+  readBindingsForWrite,
+  type PersistedSecretBindingsFile
+} from './project-secret-bindings-file-guard'
 import {
   sealProjectSecretString,
   unsealProjectSecretString,
@@ -30,13 +35,6 @@ type ProjectSecretRead = {
   declarations: readonly ProjectSecretDeclaration[]
   connectors?: ProjectSecretConnectorsConfig
   fresh?: boolean
-}
-
-type PersistedSecretBindingsFile = {
-  version: 1
-  bindings: HostProjectSecretBinding[]
-  /** Base64-encoded encrypted blobs keyed by `sealedRef`. Never leaves this host. */
-  sealedBlobs: Record<string, string>
 }
 
 export type SetProjectSecretBindingInput =
@@ -77,10 +75,6 @@ export type ProjectSecretsReadinessSummary = {
 
 const BINDINGS_FILE_NAME = 'project-secret-bindings.json'
 
-function emptyFile(): PersistedSecretBindingsFile {
-  return { version: 1, bindings: [], sealedBlobs: {} }
-}
-
 /** Host-local persistent store for Project secret bindings.
  * All literal secrets are sealed via the host SecretStore and never cross IPC/RPC. */
 export class HostProjectSecretBindingStore {
@@ -110,36 +104,14 @@ export class HostProjectSecretBindingStore {
     return this.filePath ?? path.join(getProfileUserDataPath(), BINDINGS_FILE_NAME)
   }
 
-  private async readFile(forWrite = false): Promise<PersistedSecretBindingsFile> {
+  private async readFile(): Promise<PersistedSecretBindingsFile> {
     try {
       const raw = await fs.readFile(this.getFilePath(), 'utf8')
-      const parsed: unknown = JSON.parse(raw)
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: parsed is verified non-null object
-        const record = parsed as Partial<PersistedSecretBindingsFile>
-        const rawBindings = Array.isArray(record.bindings) ? record.bindings : []
-        // Strip legacy plaintext hint fields from persisted host-vault bindings on read.
-        const bindings = rawBindings.map((entry) =>
-          entry.value.kind === 'host-vault'
-            ? { ...entry, value: { kind: 'host-vault' as const, sealedRef: entry.value.sealedRef } }
-            : entry
-        )
-        return {
-          version: 1,
-          bindings: foldLegacyRemoteBindings(bindings),
-          sealedBlobs:
-            record.sealedBlobs && typeof record.sealedBlobs === 'object' ? record.sealedBlobs : {}
-        }
-      }
-    } catch (error) {
-      // A write replaces the whole file, so starting one from a failed read would erase every binding.
-      if (forWrite && !isDefinitiveAbsence(error)) {
-        throw new Error(`Could not read ${BINDINGS_FILE_NAME}, so no secrets were changed.`, {
-          cause: error
-        })
-      }
+      return normalizeBindingsFile(JSON.parse(raw)) ?? emptyBindingsFile()
+    } catch {
+      // Missing or unreadable file starts empty.
+      return emptyBindingsFile()
     }
-    return emptyFile()
   }
 
   private async writeFile(data: PersistedSecretBindingsFile, ...ids: string[]): Promise<void> {
@@ -177,7 +149,7 @@ export class HostProjectSecretBindingStore {
           throw new Error('1Password connector is disconnected for this project')
         }
       }
-      const data = await this.readFile(true)
+      const data = await readBindingsForWrite(this.getFilePath())
       const existing = data.bindings.find(
         (entry) => entry.projectId === input.projectId && entry.name === name
       )
@@ -243,7 +215,7 @@ export class HostProjectSecretBindingStore {
 
   deleteBinding(projectId: string, name: string): Promise<boolean> {
     return this.runSerializedWrite(async () => {
-      const data = await this.readFile(true)
+      const data = await readBindingsForWrite(this.getFilePath())
       const taken = takeBindingWithShadows(data.bindings, projectId, name)
       if (taken.removed.length === 0) {
         return false

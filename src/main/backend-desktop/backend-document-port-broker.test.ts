@@ -726,6 +726,7 @@ const NOT_FOLLOWED_BY_WINDOW = new Set([
   'notifications.subscribe',
   'orcaAccount.subscribe',
   'runtime.clientEvents.subscribe',
+  'secretRequests.subscribe',
   'terminal.multiplex',
   'terminal.subscribe',
   'workspaceCleanup.scanStream',

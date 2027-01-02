@@ -1,3 +1,5 @@
+import { replaceMergedSpans, type RedactionSpan } from './known-secret-redaction'
+
 const LINE_END = /[\r\n\u2028\u2029]/
 export const HORIZONTAL_SPACE = String.raw`[^\S\r\n\u2028\u2029]*`
 const START_OF_LINE = String.raw`(?<=${LINE_END.source}${HORIZONTAL_SPACE})`
@@ -154,12 +156,14 @@ export function redactShortPasswordAssignments(input: string): string {
     : input
 }
 
-export function redactCredentialAssignments(
+type CredentialNameTest = (name: string, valueStart: number) => boolean
+
+/** Assignment values to mask, plus the label when it is a bare credential name. */
+export function findCredentialAssignmentSpans(
   input: string,
-  isCredential: (name: string, valueStart: number) => boolean = isCredentialName
-): string {
-  const parts: string[] = []
-  let copiedThrough = 0
+  isCredential: CredentialNameTest = isCredentialName
+): RedactionSpan[] {
+  const spans: RedactionSpan[] = []
   let nextLabelAt = -1
   CREDENTIAL_ASSIGNMENT.lastIndex = 0
   for (
@@ -198,20 +202,49 @@ export function redactCredentialAssignments(
       !BARE_CREDENTIAL_NAME.test(match[1]!) ||
       (match.index === nextLabelAt &&
         (ENV_LABEL.test(match[0]) || (span.end < input.length && !LINE_END.test(input[span.end]!))))
+    const marker = envMarker ? '[redacted:env-value]' : '[redacted:labeled-kv]'
     // Keep the standalone Bearer rule from taking "BEARER =" before the environment pass.
-    const label = preserveLabel ? match[0].replace(/(\bBearer)\s+=/i, '$1=') + quote : ''
-    parts.push(
-      input.slice(copiedThrough, match.index),
-      label,
-      envMarker ? '[redacted:env-value]' : '[redacted:labeled-kv]',
-      preserveLabel && span.closed ? quote : ''
-    )
-    copiedThrough = span.end
+    const label = match[0].replace(/(\bBearer)\s+=/i, '$1=')
+    // A kept label stays outside the span unless it is rewritten, so other spans can still cover it.
+    const labelStart = !preserveLabel || label !== match[0] ? match.index : start
+    const closing = span.closed ? quote : ''
+    spans.push({
+      start: labelStart,
+      end: span.end,
+      mask: !preserveLabel
+        ? marker
+        : `${labelStart === start ? '' : label}${quote}${marker}${closing}`
+    })
     CREDENTIAL_ASSIGNMENT.lastIndex = span.end
   }
-  if (parts.length === 0) {
-    return input
-  }
-  parts.push(input.slice(copiedThrough))
-  return parts.join('')
+  return spans
+}
+
+export function redactCredentialAssignments(
+  input: string,
+  isCredential: CredentialNameTest = isCredentialName
+): string {
+  return replaceMergedSpans(input, findCredentialAssignmentSpans(input, isCredential))
+}
+
+// `--token value` has no = or : for the rules above. Precision first: only a token-shaped value is
+// hidden, and only when an argument can end right after it. Short, dotted or unusual ones stay.
+const FLAG_ARGUMENT =
+  /(?<![\w-])(--(?!no-|with-)([a-z][\w-]*)[ \t]+((?:\\?["'])?))((?:(?<=["'])-)?[a-z0-9_~+][a-z0-9_~+-]*={0,2})(?=\3(?:$|[\s)\]};,|&><]|(?<=["']):(?:\s|$)|(?:\\?"|['`])(?=$|[\s)\]};,|&><"'`:])))/gi
+
+const isCredentialFlag = (name: string, value: string): boolean =>
+  isCredentialName(name) && value.length >= 16 && /[a-z]/i.test(value) && /\d/.test(value)
+
+/** The token-shaped values after credential flags such as `--token`. */
+export function findCredentialFlagSpans(input: string): RedactionSpan[] {
+  return [...input.matchAll(FLAG_ARGUMENT)]
+    .filter((m) => isCredentialFlag(m[2]!, m[4]!))
+    .map((m) => {
+      const start = m.index + m[1]!.length
+      return { start, end: start + m[4]!.length, mask: '[redacted:labeled-kv]' }
+    })
+}
+
+export function redactCredentialFlags(input: string): string {
+  return replaceMergedSpans(input, findCredentialFlagSpans(input))
 }
