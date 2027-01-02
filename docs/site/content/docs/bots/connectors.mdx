@@ -91,6 +91,10 @@ On a Mac, open **Connectors → Add → iMessage** and follow the steps to allow
 
 Each bot gets its own Slack app, so people see it as `@bot-name` and can mention it in a channel or DM it. When they do, the bot starts working on its computer.
 
+By default, only you can ask the bot. Teammates you add under [Who can ask](/docs/bots/security#who-can-ask) use **your** access and can approve the bot's prompts. You can't give one person read-only access, restrict their tools or turn off delegation to other bots just for them.
+
+If your team needs fewer tools, set up a separate bot and review its [permissions](/docs/bots/security#permissions) and connections before sharing it. It still runs on its computer as you.
+
 The first time you add a bot to a Slack workspace, Orca asks for a Slack **App Configuration Token**. This is a token Slack gives you so a tool can create apps for you; Orca uses it to make one Slack app per bot, with its own name and picture.
 
 1. In Orca, select **Get config token**. In Slack app settings, find **Your App Configuration Tokens** and choose **Generate Token**.
