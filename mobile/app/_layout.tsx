@@ -178,6 +178,12 @@ export default function RootLayout() {
   const colorScheme = useMobileColorScheme()
   const statusBarStyle = colorScheme === 'dark' ? 'light' : 'dark'
   const reduceMotion = useReduceMotion()
+  const settingsSlide = reduceMotion ? 'none' : 'slide_from_right'
+  const settingsScreen = {
+    headerShown: false,
+    // Android's default push fades in over the old screen, so both titles show at once.
+    animation: Platform.OS === 'android' ? settingsSlide : undefined
+  } as const
   useFollowDeviceUiLocale()
   const openNotificationRoute = useOpenNotificationRoute()
   usePairingLinks()
@@ -341,23 +347,23 @@ export default function RootLayout() {
                       name="mobile-onboarding"
                       options={{ headerShown: false, presentation: 'modal', gestureEnabled: false }}
                     />
-                    <Stack.Screen name="settings" options={{ headerShown: false }} />
-                    <Stack.Screen name="host-settings" options={{ headerShown: false }} />
-                    <Stack.Screen name="appearance-settings" options={{ headerShown: false }} />
-                    <Stack.Screen name="terminal-settings" options={{ headerShown: false }} />
-                    <Stack.Screen name="terminal-font-settings" options={{ headerShown: false }} />
-                    <Stack.Screen name="terminal-keys" options={{ headerShown: false }} />
-                    <Stack.Screen name="native-chat-settings" options={{ headerShown: false }} />
-                    <Stack.Screen name="browser-settings" options={{ headerShown: false }} />
-                    <Stack.Screen name="voice-settings" options={{ headerShown: false }} />
-                    <Stack.Screen name="notifications" options={{ headerShown: false }} />
-                    <Stack.Screen name="troubleshoot" options={{ headerShown: false }} />
-                    <Stack.Screen name="troubleshoot-issue" options={{ headerShown: false }} />
-                    <Stack.Screen name="connection-log" options={{ headerShown: false }} />
-                    <Stack.Screen name="about" options={{ headerShown: false }} />
-                    <Stack.Screen name="sign-in" options={{ headerShown: false }} />
-                    <Stack.Screen name="sign-in-company" options={{ headerShown: false }} />
-                    <Stack.Screen name="account" options={{ headerShown: false }} />
+                    <Stack.Screen name="settings" options={settingsScreen} />
+                    <Stack.Screen name="host-settings" options={settingsScreen} />
+                    <Stack.Screen name="appearance-settings" options={settingsScreen} />
+                    <Stack.Screen name="terminal-settings" options={settingsScreen} />
+                    <Stack.Screen name="terminal-font-settings" options={settingsScreen} />
+                    <Stack.Screen name="terminal-keys" options={settingsScreen} />
+                    <Stack.Screen name="native-chat-settings" options={settingsScreen} />
+                    <Stack.Screen name="browser-settings" options={settingsScreen} />
+                    <Stack.Screen name="voice-settings" options={settingsScreen} />
+                    <Stack.Screen name="notifications" options={settingsScreen} />
+                    <Stack.Screen name="troubleshoot" options={settingsScreen} />
+                    <Stack.Screen name="troubleshoot-issue" options={settingsScreen} />
+                    <Stack.Screen name="connection-log" options={settingsScreen} />
+                    <Stack.Screen name="about" options={settingsScreen} />
+                    <Stack.Screen name="sign-in" options={settingsScreen} />
+                    <Stack.Screen name="sign-in-company" options={settingsScreen} />
+                    <Stack.Screen name="account" options={settingsScreen} />
                     <Stack.Screen name="open-computer" options={{ headerShown: false }} />
                     <Stack.Screen
                       name="artifacts"
