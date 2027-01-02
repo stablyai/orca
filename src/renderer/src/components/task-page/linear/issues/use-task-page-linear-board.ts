@@ -20,19 +20,35 @@ import { groupLinearIssues } from './task-page-linear-issue-grouping'
 import type { LinearGroupSection } from './task-page-linear-issue-grouping'
 
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
+import { useTeamsStates } from '@/lib/work-items/linear/useIssueMetadata'
 import type { LinearWorkflowState } from '#shared/linear/workspace-types'
 
 export function useTaskPageLinearBoard(
   groups: Pick<
     TaskPageGroups,
-    'taskPage' | 'sourceHosts' | 'linearView' | 'linearBoardDrag' | 'linearListPage'
+    | 'taskPage'
+    | 'accountScope'
+    | 'providerStatus'
+    | 'sourceState'
+    | 'sourceHosts'
+    | 'linearView'
+    | 'linearBoardDrag'
+    | 'linearListPage'
   >
 ) {
   const t = useTranslate()
   const { settings } = groups.taskPage
+  const { selectedLinearWorkspaceId } = groups.accountScope
+  const { linearConnected } = groups.providerStatus
+  const { taskSource } = groups.sourceState
   const { linearTaskSourceContext } = groups.sourceHosts
-  const { linearGroupBy, linearOrderBy, setLinearDisplayProperties, setLinearTeamPropertyTouched } =
-    groups.linearView
+  const {
+    linearViewMode,
+    linearGroupBy,
+    linearOrderBy,
+    setLinearDisplayProperties,
+    setLinearTeamPropertyTouched
+  } = groups.linearView
   const {
     linearBoardDraggingIssueId,
     setLinearBoardDraggingIssueId,
@@ -42,17 +58,52 @@ export function useTaskPageLinearBoard(
   } = groups.linearBoardDrag
   const { filteredLinearIssues, pagedLinearIssues } = groups.linearListPage
   const { invalidateLinearIssueLists } = appStoreActions
+  const linearStatusBoardEnabled = linearGroupBy === 'none' || linearGroupBy === 'status'
+  const singleBoardTeam = useMemo(
+    () =>
+      taskSource === 'linear' &&
+      linearConnected &&
+      linearViewMode === 'board' &&
+      linearStatusBoardEnabled
+        ? resolveSingleBoardTeam(pagedLinearIssues, selectedLinearWorkspaceId)
+        : null,
+    [
+      taskSource,
+      linearConnected,
+      linearViewMode,
+      linearStatusBoardEnabled,
+      pagedLinearIssues,
+      selectedLinearWorkspaceId
+    ]
+  )
+  const singleBoardTeamIds = useMemo(
+    () => (singleBoardTeam ? [singleBoardTeam.id] : []),
+    [singleBoardTeam]
+  )
+  const providerSettings = useMemo(
+    () => linearTaskSourceContext ?? defaultScopeSource(settings),
+    [linearTaskSourceContext, settings]
+  )
+  const teamStates = useTeamsStates(
+    singleBoardTeamIds,
+    providerSettings,
+    singleBoardTeam?.workspaceId
+  )
+  const boardWorkflowStates =
+    singleBoardTeam && !teamStates.loading && !teamStates.error && teamStates.data.length > 0
+      ? teamStates.data
+      : undefined
   const linearBoardSections = useMemo(
     () =>
       groupLinearIssues(
         pagedLinearIssues,
         linearGroupBy === 'none' ? 'status' : linearGroupBy,
         linearOrderBy,
-        t
+        t,
+        boardWorkflowStates
       ),
-    [pagedLinearIssues, linearGroupBy, linearOrderBy, t]
+    [pagedLinearIssues, linearGroupBy, linearOrderBy, t, boardWorkflowStates]
   )
-  const linearStatusBoardEnabled = linearGroupBy === 'none' || linearGroupBy === 'status'
   const handleLinearBoardCardDragStart = useCallback(
     (issue: LinearIssue, event: React.DragEvent<HTMLDivElement>) => {
       if (!linearStatusBoardEnabled || linearBoardUpdatingIssueIds.has(issue.id)) {
@@ -208,11 +259,40 @@ export function useTaskPageLinearBoard(
   }
 }
 
+function resolveSingleBoardTeam(
+  issues: readonly LinearIssue[],
+  selectedWorkspaceId: string | null | undefined
+): { id: string; workspaceId: string | null | undefined } | null {
+  if (issues.length === 0) {
+    return null
+  }
+  const first = issues[0]
+  if (!first.team.id) {
+    return null
+  }
+  const workspaceId =
+    first.workspaceId ??
+    (selectedWorkspaceId && selectedWorkspaceId !== 'all' ? selectedWorkspaceId : undefined)
+  if (selectedWorkspaceId === 'all' && !workspaceId) {
+    return null
+  }
+  for (let i = 1; i < issues.length; i += 1) {
+    const issue = issues[i]
+    if (
+      issue.team.id !== first.team.id ||
+      (issue.workspaceId ?? undefined) !== (first.workspaceId ?? undefined)
+    ) {
+      return null
+    }
+  }
+  return { id: first.team.id, workspaceId }
+}
+
 function getLinearStatusSectionState(section: LinearGroupSection): LinearIssue['state'] | null {
   if (!section.key.startsWith('status:')) {
     return null
   }
-  return section.issues[0]?.state ?? null
+  return section.issues[0]?.state ?? section.state ?? null
 }
 
 function findLinearWorkflowStateForStatus(
