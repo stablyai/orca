@@ -58,10 +58,14 @@ export function useVirtualRowMeasurementSync(args: {
   const { rowIndexByKey } = virtualization
   const totalSize = virtualizer.getTotalSize()
   const virtualItems = virtualizer.getVirtualItems()
+  const maxScrollOffset = Math.max(0, totalSize - (virtualizer.scrollRect?.height ?? 0))
   const activeStickyIndexes = getActiveStickyIndexesForScroll({
     rows: renderRows,
     rangeStartIndex: virtualization.stickyRangeStartIndexRef.current,
-    scrollOffset: virtualizer.scrollOffset ?? scrollOffsetRef.current,
+    scrollOffset: Math.max(
+      0,
+      Math.min(virtualizer.scrollOffset ?? scrollOffsetRef.current, maxScrollOffset)
+    ),
     stickyHeaderIndexes: virtualization.stickyHeaderIndexes,
     virtualItems
   })
