@@ -116,6 +116,13 @@ export function textFieldClaimsPluginShortcut(event: TextKeyEvent): boolean {
       isNativeChatPaneTarget(event.target)
     )
   }
+  // Keep rich/code editors (contenteditable, textarea, Monaco) owning formatting and save chords.
+  if (
+    !(event.target instanceof HTMLInputElement) ||
+    event.target.closest('.monaco-editor') !== null
+  ) {
+    return true
+  }
   if (!event.metaKey && !event.ctrlKey && !event.altKey && !event.doubleTapModifier) {
     return true
   }

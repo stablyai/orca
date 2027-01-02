@@ -9,6 +9,7 @@ import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/i
 import type { BrowserPageZoomDirection } from '../../../../../shared/browser/site-settings/browser-page-zoom'
 import { replayableShortcut } from '../../../../../shared/browser/guest-lifecycle/browser-page-command-target'
 import {
+  canGuestChordClaimPlugin,
   claimChordForPlugin,
   claimGuestChordForPlugin
 } from '../../../../plugins/commands/plugin-chord-claims'
@@ -253,11 +254,12 @@ export function forwardGuestShortcutInput(
     event.preventDefault()
     return true
   }
-  // Plugin-only modifier chords do not match built-in actions, so forward them when the guest does not own them.
+  // Plugin-only modifier chords do not match built-in actions; check modifiers first so plain typing stays lazy.
   if (
     action === null &&
-    pageChord() === null &&
     !mayBeAltGraph(input) &&
+    canGuestChordClaimPlugin(input) &&
+    pageChord() === null &&
     !keybindingMatchesAction('browser.grabElement', input, process.platform, keybindings) &&
     claimGuestChordForPlugin({
       input,

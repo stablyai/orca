@@ -121,6 +121,18 @@ export function claimChordForPlugin(args: {
   return true
 }
 
+/** Cheap guard so plain typing/repeats never pay for page-chord or renderer lookups. */
+export function canGuestChordClaimPlugin(input: TextShortcutInput): boolean {
+  return (
+    chordSource.commands().length > 0 &&
+    (hasModifier(input, 'control') ||
+      hasModifier(input, 'meta') ||
+      hasModifier(input, 'alt') ||
+      input.doubleTapModifier !== undefined) &&
+    !nativeChatPromptClaimsShortcut(input, process.platform, undefined, false)
+  )
+}
+
 /** Hands a plugin-only modifier chord from a focused guest back to the renderer; returns whether it did. */
 export function claimGuestChordForPlugin(args: {
   input: TextShortcutInput
@@ -131,13 +143,7 @@ export function claimGuestChordForPlugin(args: {
   target: Pick<WebContents, 'send'> | null
 }): boolean {
   const { input, keybindings, matchOptions, includeWorkspaceCommands, isAutoRepeat, target } = args
-  if (
-    (!hasModifier(input, 'control') &&
-      !hasModifier(input, 'meta') &&
-      !hasModifier(input, 'alt') &&
-      !input.doubleTapModifier) ||
-    nativeChatPromptClaimsShortcut(input, process.platform, undefined, false)
-  ) {
+  if (!canGuestChordClaimPlugin(input)) {
     return false
   }
   const command = findClaimablePluginCommand(

@@ -96,4 +96,19 @@ describe('globalShortcutTargetYields for plugin shortcuts in plain text inputs',
       expect(globalShortcutTargetYields(event, 'darwin', undefined, { context: 'app' })).toBe(true)
     }
   })
+
+  it('keeps formatting and save chords with rich contenteditable editors and textareas', () => {
+    vi.spyOn(shortcutPlatform, 'getShortcutPlatform').mockReturnValue('darwin')
+
+    const richEditor = document.createElement('div')
+    richEditor.setAttribute('contenteditable', 'true')
+    const textarea = document.createElement('textarea')
+
+    for (const target of [richEditor, textarea]) {
+      const cmdI = keyEventForInput({ target, key: 'i', code: 'KeyI', metaKey: true })
+      const cmdS = keyEventForInput({ target, key: 's', code: 'KeyS', metaKey: true })
+      expect(globalShortcutTargetYields(cmdI, 'darwin', undefined, { context: 'app' })).toBe(true)
+      expect(globalShortcutTargetYields(cmdS, 'darwin', undefined, { context: 'app' })).toBe(true)
+    }
+  })
 })
