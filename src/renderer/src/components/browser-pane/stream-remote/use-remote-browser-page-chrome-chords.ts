@@ -6,6 +6,7 @@ import { keybindingMatchesAction } from '#shared/keybindings/matching'
 import { browserChromeShortcutOwnsEvent } from '../describe-page/browser-overlay-shortcut-target'
 import type { BrowserChromeShortcutScope } from '../describe-page/browser-page-types'
 import { isEditableKeyboardTarget } from '../host-guest/input/browser-keyboard'
+import { copyBrowserUrlToClipboard } from '../host-guest/input/use-browser-page-webview-shortcuts'
 import {
   REMOTE_BROWSER_FIND_UNAVAILABLE_NOTICE_ID,
   type RemoteBrowserPaneNotice
@@ -18,12 +19,14 @@ const FIND_UNAVAILABLE_NOTICE_MS = 4000
 export function useRemoteBrowserPageChromeChords({
   chromeShortcutScope,
   workspaceId,
+  pageUrl,
   runRemoteNavigation,
   openFind,
   setPaneNotice
 }: {
   chromeShortcutScope: BrowserChromeShortcutScope
   workspaceId: string
+  pageUrl?: string | null
   runRemoteNavigation: (
     method: 'browser.reload' | 'browser.back' | 'browser.forward',
     url?: string,
@@ -97,6 +100,15 @@ export function useRemoteBrowserPageChromeChords({
         }, FIND_UNAVAILABLE_NOTICE_MS)
         return
       }
+      if (keybindingMatchesAction('browser.copyLink', event, shortcutPlatform, keybindings)) {
+        if (isEditableKeyboardTarget(event.target)) {
+          return
+        }
+        event.preventDefault()
+        event.stopImmediatePropagation()
+        copyBrowserUrlToClipboard(pageUrl)
+        return
+      }
       const isHardReload = keybindingMatchesAction(
         'browser.hardReload',
         event,
@@ -127,5 +139,13 @@ export function useRemoteBrowserPageChromeChords({
         findNoticeTimerRef.current = null
       }
     }
-  }, [chromeShortcutScope, keybindings, openFind, runRemoteNavigation, setPaneNotice, workspaceId])
+  }, [
+    chromeShortcutScope,
+    keybindings,
+    openFind,
+    pageUrl,
+    runRemoteNavigation,
+    setPaneNotice,
+    workspaceId
+  ])
 }

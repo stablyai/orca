@@ -1,6 +1,20 @@
-import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
-import type { KeybindingOverrides } from '../../../../../shared/keybindings/types'
+import { isAgentInjectingInput } from '../../../cdp/input/agent-input-injection'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
+import type { KeybindingOverrides } from '#shared/keybindings/types'
 import type { ResolveRenderer } from '../../browser-guest-renderer-target'
+
+const NON_TYPING_INPUT_TYPES = [
+  'button',
+  'checkbox',
+  'radio',
+  'submit',
+  'reset',
+  'image',
+  'file',
+  'color',
+  'range',
+  'hidden'
+]
 
 /** Forwards the copy-link chord from a focused guest unless an editable target holds focus. */
 // Why: Mod+Shift+C can be a page-app chord (e.g. a web editor); the editable check resolves after
@@ -12,8 +26,10 @@ export function setupCopyLinkShortcutForwarding(args: {
   getKeybindings?: () => KeybindingOverrides | undefined
 }): () => void {
   const { browserTabId, guest, resolveRenderer, getKeybindings } = args
+  let isReplaying = false
   const handler = (event: Electron.Event, input: Electron.Input): void => {
-    if (input.type !== 'keyDown') {
+    // Agent-injected keys must not trigger Orca actions (#20595); replays must not re-enter.
+    if (input.type !== 'keyDown' || isReplaying || isAgentInjectingInput(guest)) {
       return
     }
     if (!keybindingMatchesAction('browser.copyLink', input, process.platform, getKeybindings?.())) {
@@ -25,10 +41,16 @@ export function setupCopyLinkShortcutForwarding(args: {
     event.preventDefault()
     void guest
       .executeJavaScript(`(() => {
-        const active = document.activeElement
+        let active = document.activeElement
+        while (active?.shadowRoot?.activeElement) {
+          active = active.shadowRoot.activeElement
+        }
         const tag = active?.tagName
+        const isTypingInput =
+          active instanceof HTMLInputElement &&
+          !${JSON.stringify(NON_TYPING_INPUT_TYPES)}.includes(active.type)
         const isEditable =
-          active instanceof HTMLInputElement ||
+          isTypingInput ||
           active instanceof HTMLTextAreaElement ||
           active?.isContentEditable === true ||
           tag === 'SELECT' ||
@@ -37,7 +59,12 @@ export function setupCopyLinkShortcutForwarding(args: {
       })()`)
       .then((shouldCopy) => {
         if (!shouldCopy) {
-          replayKeyInGuest(guest, input)
+          isReplaying = true
+          try {
+            replayKeyInGuest(guest, input)
+          } finally {
+            isReplaying = false
+          }
           return
         }
         const renderer = resolveRenderer(browserTabId)
