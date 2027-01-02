@@ -22,7 +22,10 @@ import type { DaemonPtyProducers } from './daemon-pty-producers'
 import type { DaemonPtySessionProbes } from './daemon-pty-session-probes'
 import type { DaemonPtySpawnContext, DaemonPtySpawnRequest } from './daemon-pty-spawn-request'
 import type { DaemonPtySpawnResult } from './daemon-pty-spawn-result'
-import type { ColdRestoreInfo } from '../../history/restoration/terminal-history-cold-restore-info'
+import {
+  withStartupCommandNotice,
+  type ColdRestoreInfo
+} from '../../history/restoration/terminal-history-cold-restore-info'
 import type { HistoryReader } from '../../history/restoration/history-reader'
 import type { HistoryManager } from '../../history/storage/history-manager'
 import { mintPtySessionId } from '../../sessions/pty-session-id'
@@ -50,7 +53,7 @@ type SessionSpawnParts = {
   historyManager: HistoryManager | null
   historyReader: HistoryReader | null
   retirement: Pick<DaemonPtyIdleRetirement, 'isIdleRetirementAdmissionClosed'>
-  coldRestores: Pick<DaemonPtyColdRestores, 'sleptScreen'>
+  coldRestores: Pick<DaemonPtyColdRestores, 'isAsleep' | 'sleptScreen'>
   shutdowns: Pick<DaemonPtySessionShutdown, 'wasKilled'>
   ensureConnected: () => Promise<void>
   respawn: Pick<DaemonPtyDaemonRespawn, 'withDaemonRetry'>
@@ -205,7 +208,7 @@ export class DaemonPtySessionSpawn {
         requestedCwd,
         wslDistro: recoveryWslDistro
       })
-      return {
+      const restored = {
         ...restoreInfo,
         cwd: await resolveColdRestoreStartupCwd({
           recoveredCwd,
@@ -213,6 +216,12 @@ export class DaemonPtySessionSpawn {
           command: opts.command
         })
       }
+      return restoreInfo.startupCommandSent &&
+        !options?.isRunning &&
+        !opts.command &&
+        !this.parts.coldRestores.isAsleep(recoverySessionId)
+        ? withStartupCommandNotice(restored)
+        : restored
     }
 
     if (this.parts.shutdowns.wasKilled(sessionId)) {

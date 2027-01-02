@@ -146,6 +146,10 @@ export class DaemonPtyColdRestores {
     }
   }
 
+  isAsleep(sessionId: string): boolean {
+    return this.asleepSessionIds.has(sessionId)
+  }
+
   /** The session exited; a sleeping pane still needs its payload. */
   dropUnlessAsleep(sessionId: string): void {
     if (!this.asleepSessionIds.has(sessionId)) {

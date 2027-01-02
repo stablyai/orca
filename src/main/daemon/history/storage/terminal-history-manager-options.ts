@@ -6,6 +6,7 @@ export type OpenSessionOptions = {
   rows: number
   recoveryFreeze?: HistoryRecoveryFreeze
   quarantineUnreadableRecovery?: boolean
+  startupCommandSent?: boolean
 }
 
 export type HistoryManagerOptions = {
