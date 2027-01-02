@@ -129,6 +129,14 @@ it('a move that ends in the app ends the locks of the chats of the bot', async (
     ).rejects.toBeInstanceOf(DeliverAgainError)
     expect(await records.departures.callOff({ ...move, botId: bot.id })).toBe('here')
     expect(chatPaused(runtime, 'chat-one')).toBe(false)
+    // Another owner's bot rests also with bots off.
+    const enabled = vi.spyOn(records, 'enabled').mockReturnValue(false)
+    const old = { accountId: 'maya', name: 'Maya Lind', orgId: 'org', to: 'lea', moveId }
+    const rests = { ...old, named: false, phase: 'rests' as const }
+    store.parts.bots.saveBotOfferRow('botOldOwner', bot.id, rests)
+    expect(chatPaused(runtime, 'chat-one')).toBe('unavailable')
+    store.parts.bots.saveBotOfferRow('botOldOwner', bot.id, undefined)
+    enabled.mockRestore()
     expect(chats.getRecord('chat-one')).not.toBeNull()
     expect(chats.chatMove('chat-one')).toBeUndefined()
     expect(goesOn).toHaveBeenCalledWith('chat-one', null, 'here')
