@@ -8,6 +8,7 @@ export async function forgetServersExcept(
   const { partitions } = layouts
   await partitions.ready()
   const stored = [
+    ...partitions.activePureEnvs,
     ...partitions.listFrozenEnvironmentIds(),
     ...partitions.overlay.listEnvironmentIds()
   ]
