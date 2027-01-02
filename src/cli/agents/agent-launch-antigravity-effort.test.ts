@@ -9,6 +9,7 @@ import {
   resolveLocalReplyTimeoutMs,
   resolveRuntimeMethodTimeoutMs
 } from '../runtime/connection/runtime-request-timeout'
+import { RuntimeRpcFailureError } from '../runtime/connection/types'
 import { AGENT_LAUNCH_HANDLERS } from './agent-launch'
 import { callAgentLaunch, readCliAgentLaunch, readCliCustomCliLaunch } from './agent-launch-request'
 
@@ -159,15 +160,12 @@ it('launches registered custom ACP agents via customAcpAgent.launch with or with
         }
       }
     }
-    if (method === 'settings.get') {
+    if (method === 'customAgent.list') {
       return {
         result: {
-          settings: {
-            customAcpAgents: [
-              { id: 'dirac-luna-acp', name: 'Dirac Luna', command: 'dirac', args: ['--acp'] }
-            ],
-            customCliAgents: []
-          }
+          customAcpAgents: [{ id: 'dirac-luna-acp', name: 'Dirac Luna' }],
+          customCliAgents: [],
+          remote: false
         }
       }
     }
@@ -212,7 +210,7 @@ it('launches registered custom ACP agents via customAcpAgent.launch with or with
     prompt: 'Reply READY',
     presentation: 'background'
   })
-  expect(call.mock.calls.some(([method]) => method === 'settings.get')).toBe(false)
+  expect(call.mock.calls.some(([method]) => method === 'customAgent.list')).toBe(false)
   const printed: unknown = JSON.parse(String(log.mock.calls[0]?.[0]))
   expect(printed).toMatchObject({
     result: {
@@ -238,7 +236,7 @@ it('launches registered custom ACP agents via customAcpAgent.launch with or with
     cwd: '/tmp',
     json: true
   })
-  expect(call).toHaveBeenCalledWith('settings.get')
+  expect(call).toHaveBeenCalledWith('customAgent.list', { worktree: 'id:wt-1' })
   expect(call).toHaveBeenCalledWith('customAcpAgent.launch', {
     agent: 'Dirac Luna',
     worktree: 'id:wt-1',
@@ -283,4 +281,147 @@ it('refuses custom CLI and custom ACP agent launches on older hosts', async () =
     })
   ).rejects.toThrow('This Orca host cannot launch custom ACP agents from the CLI')
   expect(call.mock.calls.some(([method]) => method === 'customAcpAgent.launch')).toBe(false)
+})
+
+it('resolves remote custom agents via customAgent.list and falls back to settings.get on older hosts', async () => {
+  const call = vi.fn(async (method: string) => {
+    if (method === 'status.get') {
+      return {
+        result: {
+          capabilities: [
+            AGENT_LAUNCH_RUNTIME_CAPABILITY,
+            AGENT_LAUNCH_CUSTOM_CLI_RUNTIME_CAPABILITY,
+            AGENT_LAUNCH_CUSTOM_ACP_RUNTIME_CAPABILITY
+          ]
+        }
+      }
+    }
+    if (method === 'customAgent.list') {
+      return {
+        result: {
+          customAcpAgents: [{ id: 'remote-acp', name: 'Remote ACP' }],
+          customCliAgents: [],
+          remote: true
+        }
+      }
+    }
+    if (method === 'customAcpAgent.launch') {
+      return {
+        result: {
+          sessionId: 'sess-remote-1',
+          handle: 'agent-session:sess-remote-1',
+          tabId: 'agent-session:sess-remote-1',
+          worktreeId: 'repo-1::/remote/app',
+          customAgentId: 'remote-acp',
+          customAgentName: 'Remote ACP',
+          promptDelivered: true
+        }
+      }
+    }
+    throw new Error(`Unexpected RPC ${method}`)
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handler uses client.call and client.isRemote.
+  const client = { call, isRemote: false } as unknown as RuntimeClient
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+
+  await expect(
+    AGENT_LAUNCH_HANDLERS['agent launch']!({
+      flags: new Map([
+        ['agent', 'remote-acp'],
+        ['retry-launch', '2026-01-01T00:00:00Z']
+      ]),
+      client,
+      cwd: '/tmp',
+      json: true
+    })
+  ).rejects.toThrow('--retry-launch is not supported for custom agents')
+  expect(call).not.toHaveBeenCalled()
+
+  await AGENT_LAUNCH_HANDLERS['agent launch']!({
+    flags: new Map([
+      ['agent', 'remote-acp'],
+      ['worktree', 'id:repo-1::/remote/app'],
+      ['prompt', 'Reply READY']
+    ]),
+    client,
+    cwd: '/tmp',
+    json: true
+  })
+
+  expect(call).toHaveBeenCalledWith('customAgent.list', { worktree: 'id:repo-1::/remote/app' })
+  expect(call).toHaveBeenCalledWith('customAcpAgent.launch', {
+    agent: 'remote-acp',
+    worktree: 'id:repo-1::/remote/app',
+    prompt: 'Reply READY',
+    presentation: 'background'
+  })
+  const printed: unknown = JSON.parse(String(log.mock.calls[0]?.[0]))
+  expect(printed).toMatchObject({
+    result: {
+      customAgentId: 'remote-acp',
+      name: 'Remote ACP',
+      sessionId: 'sess-remote-1',
+      worktreeId: 'repo-1::/remote/app',
+      surface: 'chat',
+      promptDelivered: true
+    }
+  })
+
+  const olderCall = vi.fn(async (method: string) => {
+    if (method === 'status.get') {
+      return {
+        result: {
+          capabilities: [
+            AGENT_LAUNCH_RUNTIME_CAPABILITY,
+            AGENT_LAUNCH_CUSTOM_CLI_RUNTIME_CAPABILITY,
+            AGENT_LAUNCH_CUSTOM_ACP_RUNTIME_CAPABILITY
+          ]
+        }
+      }
+    }
+    if (method === 'customAgent.list') {
+      throw new RuntimeRpcFailureError({
+        id: '1',
+        ok: false,
+        error: { code: 'method_not_found', message: 'Unknown method' }
+      })
+    }
+    if (method === 'settings.get') {
+      return {
+        result: {
+          settings: {
+            customAcpAgents: [],
+            customCliAgents: [{ id: 'local-cli', name: 'Local CLI', command: 'local-cli' }]
+          }
+        }
+      }
+    }
+    if (method === 'customCliAgent.launch') {
+      return {
+        result: {
+          terminal: { handle: 'term-1', tabId: 'tab-1', worktreeId: 'wt-1' },
+          customAgentId: 'local-cli',
+          customAgentName: 'Local CLI'
+        }
+      }
+    }
+    throw new Error(`Unexpected RPC ${method}`)
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handler uses client.call and client.isRemote.
+  const olderClient = { call: olderCall, isRemote: false } as unknown as RuntimeClient
+  await AGENT_LAUNCH_HANDLERS['agent launch']!({
+    flags: new Map([
+      ['agent', 'local-cli'],
+      ['worktree', 'id:wt-1']
+    ]),
+    client: olderClient,
+    cwd: '/tmp',
+    json: true
+  })
+  expect(olderCall).toHaveBeenCalledWith('settings.get')
+  expect(olderCall).toHaveBeenCalledWith('customCliAgent.launch', {
+    agent: 'local-cli',
+    worktree: 'id:wt-1',
+    presentation: 'background'
+  })
 })
