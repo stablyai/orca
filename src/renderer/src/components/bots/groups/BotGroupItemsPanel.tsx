@@ -37,6 +37,7 @@ import { BotItemOwnerCheck } from '../items/bot-item-owner-check'
 import { useGroupItemOwnerCheck, type GroupItemOwner } from './bot-group-items-scope'
 import { useBotItemsFilter } from '../items/list/use-bot-items-filter'
 import { useBotItemsHeldView } from '../items/list/use-bot-items-held-view'
+import { useOpenedBotItemsSeen } from '../items/list/use-bot-items-seen-mark'
 import { hasPendingBotItemOpenRequest, useBotItemOpenRequest } from '../items/opening/bot-item-open'
 import { botItemWalkReturnRow } from '../../../../../shared/bots/items/bot-item-walk'
 import { loadedBotItemWalkList, useBotItemWalk } from '../items/use-bot-item-walk'
@@ -303,6 +304,9 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
       </div>
     )
   }
+  const listedOpenItem =
+    walk.uid && listed ? merged.shown.find((item) => item.uid === walk.uid) : undefined
+  const openedItemSeen = useOpenedBotItemsSeen(listedOpenItem)
   // The readers stay mounted in one place across list and item: the item's walk and bot come from them.
   return (
     <BotGroupFacePicturesContext.Provider value={facePictures}>
@@ -313,7 +317,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
             <BotItemPane
               bot={openBot}
               uid={walk.uid}
-              listed={listed ? merged.shown.find((item) => item.uid === walk.uid) : undefined}
+              listed={listedOpenItem}
               walk={walk}
               offline={merged.reads.some((read) => isSameBot(read.bot, openBot) && read.offline)}
               onBack={back}
@@ -387,6 +391,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
               groups={merged.list.groups}
               listKey={`${walkKey}:${shownScope}`}
               seenEventId=""
+              openedItemSeen={openedItemSeen}
               closedTotal={merged.list.closedTotal}
               onMoreClosed={isHeld ? null : merged.list.loadMoreClosed}
               staleDays={null}

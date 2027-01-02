@@ -76,7 +76,11 @@ import { botItemWalkReturnRow } from '../../../../../shared/bots/items/bot-item-
 import { useBotItems } from '../items/list/use-bot-items'
 import { useBotItemsFilter, useBotPersonFilter } from '../items/list/use-bot-items-filter'
 import { useBotItemsHeldView } from '../items/list/use-bot-items-held-view'
-import { useBotItemsSeenMark, useMarkBotItemsOpened } from '../items/list/use-bot-items-seen-mark'
+import {
+  useBotItemsSeenMark,
+  useMarkBotItemsOpened,
+  useOpenedBotItemsSeen
+} from '../items/list/use-bot-items-seen-mark'
 import {
   loadedBotItemWalkList,
   useBotItemWalk,
@@ -257,6 +261,7 @@ function BotActivityTab({ bot }: { bot: Bot }): React.JSX.Element {
     ? (list.items.find((item) => item.uid === openUid) ??
       read?.items.find((item) => item.uid === openUid))
     : undefined
+  const openedItemSeen = useOpenedBotItemsSeen(listedOpenItem)
   const coldOffline = Boolean(
     walk.coldPhase === 'cold_pending' &&
     !listedOpenItem &&
@@ -413,6 +418,7 @@ function BotActivityTab({ bot }: { bot: Bot }): React.JSX.Element {
           list={isHeld ? { ...list, loadMoreClosed: null } : list}
           listKey={`${botRefKey(bot)}:${botItemsWhoseOfPick(shownPick, bot)}`}
           seenEventId={seenAtOpen}
+          openedItemSeen={openedItemSeen}
           filter={filter}
           onFilter={setFilter}
           now={clock}

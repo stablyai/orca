@@ -2,6 +2,7 @@
 import type { Bot } from '#shared/bot-types'
 import type { BotItem } from '#shared/bots/items/bot-items'
 import type { BotNeedView } from '../../needs-you/use-bot-now'
+import { botItemSeenMark } from './use-bot-items-seen-mark'
 
 /** A group's members' items in one list: each row acts on its own bot and shows its face. */
 export type BotItemsListMembers = {
@@ -31,16 +32,24 @@ const noPerson = (): null => null
 export function listOwner(
   bot: Bot | BotItemsListMembers,
   seenEventId: string,
-  personMark: ((item: BotItem) => string | null) | null = null
+  personMark: ((item: BotItem) => string | null) | null = null,
+  openedItemSeen?: ReadonlyMap<string, string>
 ): ListOwner {
   const personOf = personMark ?? noPerson
   if ('botOf' in bot) {
-    return { ...bot, faces: true, personOf }
+    return {
+      ...bot,
+      seenOf: openedItemSeen
+        ? (item) => botItemSeenMark(bot.seenOf(item), item, openedItemSeen)
+        : bot.seenOf,
+      faces: true,
+      personOf
+    }
   }
   return {
     foldKey: bot.id,
     botOf: () => bot,
-    seenOf: () => seenEventId,
+    seenOf: (item) => botItemSeenMark(seenEventId, item, openedItemSeen),
     needBot: bot,
     placeOf: () => null,
     faces: false,

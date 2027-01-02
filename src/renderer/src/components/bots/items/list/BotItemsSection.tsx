@@ -36,6 +36,7 @@ export function BotItemsSection({
   list,
   listKey,
   seenEventId,
+  openedItemSeen,
   filter,
   onFilter,
   now,
@@ -55,6 +56,8 @@ export function BotItemsSection({
   listKey: string
   /** Null until the first read says where the seen mark was. */
   seenEventId: string | null
+  /** Per-item seen marks for items opened during this panel visit. */
+  openedItemSeen?: ReadonlyMap<string, string>
   filter: BotItemFilter
   onFilter: (filter: BotItemFilter) => void
   now: number
@@ -180,6 +183,7 @@ export function BotItemsSection({
         groups={groups}
         listKey={listKey}
         seenEventId={seenEventId ?? ''}
+        openedItemSeen={openedItemSeen}
         closedTotal={list.closedTotal}
         onMoreClosed={list.loadMoreClosed}
         staleDays={staleDays}

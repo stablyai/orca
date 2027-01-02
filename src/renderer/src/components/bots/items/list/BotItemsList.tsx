@@ -54,6 +54,8 @@ type BotItemsListProps = {
   listKey?: string
   /** One bot's seen mark; a group's list reads its members'. */
   seenEventId: string
+  /** Per-item seen marks for items opened during this panel visit. */
+  openedItemSeen?: ReadonlyMap<string, string>
   /** Closed items on the host, past what is loaded; Show more reads them. */
   closedTotal: number
   onMoreClosed: (() => Promise<unknown>) | null
@@ -84,7 +86,7 @@ const NO_ASKS: BotNeedsYouAsks = { needs: [], stoppedForSignIn: [], itemOf: () =
 
 export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
   const { groups, onOpen, scroller: panelScroller } = props
-  const owner = listOwner(props.bot, props.seenEventId, props.personMark)
+  const owner = listOwner(props.bot, props.seenEventId, props.personMark, props.openedItemSeen)
   const { botOf } = owner
   const t = useTranslate()
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
