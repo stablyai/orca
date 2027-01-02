@@ -59,6 +59,7 @@ export function projectAgentConversationList(
           : {}),
         title: agentConversationTitle(row),
         lastAssistantMessage: row.lastAssistantMessage,
+        stateStartedAt: row.stateStartedAt,
         updatedAt: row.updatedAt
       })
     }
@@ -154,6 +155,7 @@ export async function agentConversationPlaces(
       ...(terminalHandle ? { terminalHandle } : {}),
       title,
       lastAssistantMessage: status.lastAssistantMessage ?? null,
+      stateStartedAt: status.stateStartedAt,
       updatedAt: status.evidenceObservedAt ?? status.receivedAt
     }
   })
