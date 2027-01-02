@@ -12,6 +12,7 @@ import {
 import { DialogCancel } from '@/components/ui/dialog-parts'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { useAppStore } from '@/store'
 import type { AgentSessionRewindCheckpointAvailability } from '../../../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { AgentSessionRewindConfirmAnswer } from '../../../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
 import { useNativeChatSlackMirrorContext } from '../../slack-mirror/native-chat-slack-mirror'
@@ -113,7 +114,9 @@ function NativeChatRewindDialog({
   const checkboxId = useId()
   const slackPosted = useNativeChatSlackMirrorContext()?.anyPosted === true
   const [availability, setAvailability] = useState<CheckpointCheckState>('checking')
-  const [restoreFiles, setRestoreFiles] = useState(true)
+  const [restoreFiles, setRestoreFiles] = useState(
+    () => useAppStore.getState().settings?.nativeChatRewindRestoresFiles ?? true
+  )
 
   useEffect(() => {
     const abortController = new AbortController()
@@ -207,9 +210,15 @@ function NativeChatRewindDialog({
             size="sm"
             variant={willRestoreFiles ? 'destructive' : 'default'}
             disabled={isChecking}
-            onClick={() =>
+            onClick={() => {
+              // Remember only a choice the user could make; a disabled checkbox says nothing.
+              if (canRestoreFiles) {
+                void useAppStore
+                  .getState()
+                  .updateSettings({ nativeChatRewindRestoresFiles: restoreFiles })
+              }
               controller.settle(prompt.id, { confirmed: true, restoreFiles: willRestoreFiles })
-            }
+            }}
           >
             {willRestoreFiles
               ? t('components.native-chat.rewind.confirmWithFiles', 'Rewind chat & files')
