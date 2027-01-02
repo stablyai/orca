@@ -10,6 +10,7 @@ import {
   gitExecOptions,
   resolveWorktreeAddTimeoutMs,
   type AddWorktreeOptions,
+  type GitExecOptionsForWorktree,
   type GitWorktreeExecOptions
 } from '../worktree-operation-options'
 import { runWorktreeAddWithMissingRegistrationRecovery } from './worktree-add-missing-registration'
@@ -21,8 +22,7 @@ function createPathExistsError(message: string): Error {
   return Object.assign(new Error(message), { code: 'EEXIST' })
 }
 
-/** Register a worktree via `--no-checkout --lock` and materialize its working tree from a CoW template. */
-export async function addWorktreeWithCowTemplate(args: {
+type CowWorktreeAdd = {
   repoPath: string
   workspaceRoot: string
   worktreePath: string
@@ -32,25 +32,17 @@ export async function addWorktreeWithCowTemplate(args: {
   checkoutWorkersArgs: Promise<readonly string[]> | readonly string[]
   onCheckoutStderr?: (chunk: string) => void
   options: AddWorktreeOptions
-}): Promise<void> {
-  const {
-    repoPath,
-    workspaceRoot,
-    worktreePath,
-    branch,
-    base,
-    gitAddArgs,
-    checkoutWorkersArgs,
-    onCheckoutStderr,
-    options
-  } = args
-  // Use Orca's PID+machine lock reason so concurrent prune skips it while crash recovery can reclaim it.
-  const lockReason = createWorktreePreparationLockReason(
-    randomUUID(),
-    await readCowTemplateMachineIdentity()
-  )
+}
+
+// The helpers below are not async: each hands back the one promise to wait for, so no check gets older before the step after it.
+
+function isFullOidLength(oid: string): boolean {
+  return oid.length === 40 || oid.length === 64
+}
+
+function withLockedEmptyCheckout(gitAddArgs: readonly string[], lockReason: string): string[] {
   const addIndex = gitAddArgs.indexOf('add')
-  const noCheckoutArgs = [
+  return [
     ...gitAddArgs.slice(0, addIndex + 1),
     '--no-checkout',
     '--lock',
@@ -58,12 +50,76 @@ export async function addWorktreeWithCowTemplate(args: {
     lockReason,
     ...gitAddArgs.slice(addIndex + 1)
   ]
+}
+
+function checkOutWithGit(
+  { worktreePath, onCheckoutStderr, options }: CowWorktreeAdd,
+  workers: readonly string[]
+): Promise<unknown> {
+  // Match `git worktree add`, which always runs `reset --hard --no-recurse-submodules`.
+  return gitExecFileAsync([...workers, 'reset', '--hard', '--no-recurse-submodules'], {
+    ...gitExecOptions(worktreePath, options),
+    admissionClass: 'checkout',
+    timeout: resolveWorktreeAddTimeoutMs(),
+    ...(onCheckoutStderr ? { onStderr: onCheckoutStderr } : {})
+  })
+}
+
+function unlockRegisteredCheckout(
+  { repoPath, worktreePath, options }: CowWorktreeAdd,
+  dstGitDir: string | null
+): Promise<unknown> {
+  return dstGitDir
+    ? unlink(join(dstGitDir, 'locked')).catch((error: unknown) => {
+        if (getErrorCode(error) !== 'ENOENT') {
+          throw error
+        }
+      })
+    : gitExecFileAsync(['worktree', 'unlock', worktreePath], gitExecOptions(repoPath, options))
+}
+
+/** Never rejects. A folder somebody else put at the path stays; then only Git's own entry goes. */
+function removeRegisteredCheckout(
+  worktreePath: string,
+  foreignFolderGitDir: string | null,
+  cleanupOpts: GitExecOptionsForWorktree
+): Promise<unknown> {
+  return foreignFolderGitDir
+    ? rm(foreignFolderGitDir, { recursive: true, force: true }).catch(() => {})
+    : gitExecFileAsync(
+        ['worktree', 'remove', '--force', '--force', worktreePath],
+        cleanupOpts
+      ).catch(() => {})
+}
+
+function runPostCheckoutHook(
+  { worktreePath, options }: CowWorktreeAdd,
+  targetHead: string
+): Promise<unknown> {
+  const nullOid = '0'.repeat(targetHead.length)
+  return gitExecFileAsync(
+    ['hook', 'run', '--ignore-missing', 'post-checkout', '--', nullOid, targetHead, '1'],
+    {
+      ...gitExecOptions(worktreePath, options),
+      timeout: resolveWorktreeAddTimeoutMs()
+    }
+  )
+}
+
+/** Register a worktree via `--no-checkout --lock` and materialize its working tree from a CoW template. */
+export async function addWorktreeWithCowTemplate(add: CowWorktreeAdd): Promise<void> {
+  const { repoPath, workspaceRoot, worktreePath, branch, base, options } = add
+  // Use Orca's PID+machine lock reason so concurrent prune skips it while crash recovery can reclaim it.
+  const lockReason = createWorktreePreparationLockReason(
+    randomUUID(),
+    await readCowTemplateMachineIdentity()
+  )
   await runWorktreeAddWithMissingRegistrationRecovery({
     repoPath,
     worktreePath,
     branch,
     base,
-    addArgs: noCheckoutArgs,
+    addArgs: withLockedEmptyCheckout(add.gitAddArgs, lockReason),
     checkoutWorkersArgs: [],
     noCheckout: true,
     options
@@ -82,7 +138,7 @@ export async function addWorktreeWithCowTemplate(args: {
     const pointer = parseGitdirMarkerPayload(gitFileContent)
     dstGitDir = pointer ? resolveGitMetadataPath(worktreePath, pointer) : null
     let seeded = false
-    if (dstGitDir && (targetHead.length === 40 || targetHead.length === 64)) {
+    if (dstGitDir && isFullOidLength(targetHead)) {
       await unlink(dotGitPath)
       try {
         await rmdir(worktreePath)
@@ -119,33 +175,13 @@ export async function addWorktreeWithCowTemplate(args: {
       }
     }
     if (!seeded) {
-      // Match `git worktree add`, which always runs `reset --hard --no-recurse-submodules`.
-      await gitExecFileAsync(
-        [...(await checkoutWorkersArgs), 'reset', '--hard', '--no-recurse-submodules'],
-        {
-          ...gitExecOptions(worktreePath, options),
-          admissionClass: 'checkout',
-          timeout: resolveWorktreeAddTimeoutMs(),
-          ...(onCheckoutStderr ? { onStderr: onCheckoutStderr } : {})
-        }
-      )
+      await checkOutWithGit(add, await add.checkoutWorkersArgs)
     }
-    await (dstGitDir
-      ? unlink(join(dstGitDir, 'locked')).catch((error: unknown) => {
-          if (getErrorCode(error) !== 'ENOENT') {
-            throw error
-          }
-        })
-      : gitExecFileAsync(['worktree', 'unlock', worktreePath], gitExecOptions(repoPath, options)))
+    await unlockRegisteredCheckout(add, dstGitDir)
   } catch (materializeError) {
     // Clean up the registered worktree (and brand-new branch) on failure; never delete a foreign target dir.
     const cleanupOpts = gitExecOptions(repoPath, { ...options, signal: undefined })
-    await (targetExistsRace && dstGitDir
-      ? rm(dstGitDir, { recursive: true, force: true }).catch(() => {})
-      : gitExecFileAsync(
-          ['worktree', 'remove', '--force', '--force', worktreePath],
-          cleanupOpts
-        ).catch(() => {}))
+    await removeRegisteredCheckout(worktreePath, targetExistsRace ? dstGitDir : null, cleanupOpts)
     if (!options.checkoutExistingBranch) {
       await gitExecFileAsync(['branch', '-D', '--', branch], cleanupOpts).catch(() => {})
     }
@@ -153,15 +189,8 @@ export async function addWorktreeWithCowTemplate(args: {
   }
 
   // Run post-checkout outside rollback: native `git worktree add` keeps the worktree when the hook fails.
-  if (targetHead.length === 40 || targetHead.length === 64) {
-    const nullOid = '0'.repeat(targetHead.length)
-    await gitExecFileAsync(
-      ['hook', 'run', '--ignore-missing', 'post-checkout', '--', nullOid, targetHead, '1'],
-      {
-        ...gitExecOptions(worktreePath, options),
-        timeout: resolveWorktreeAddTimeoutMs()
-      }
-    )
+  if (isFullOidLength(targetHead)) {
+    await runPostCheckoutHook(add, targetHead)
   }
 }
 
