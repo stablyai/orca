@@ -13,7 +13,7 @@ import {
 } from '@/lib/workspace/references/workspace-reference-details'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { checksLabel } from './workspace-review-check-label'
+import { checksLabel, pendingActionLabel } from './workspace-review-check-label'
 const EMPTY_DETAILS: WorkspaceReferenceDetailsMap = {}
 
 function singleReferenceLabel(item: WorkspaceAttachment, t: Translate = translate): string {
@@ -117,12 +117,17 @@ export function WorktreeReferenceStack({
   }
   const kind = front.type === 'issue' ? front.provider : 'review'
   if (items.length === 1) {
+    const review = details[getWorkspaceAttachmentKey(front)]?.review
+    const status = review && getProviderChecksOutcome(review.checksSummary, review.status)
+    const action = pendingActionLabel(status, review?.checksSummary, t)
     return (
       <span className="workspace-reference-stack" data-workspace-reference-stack={kind}>
         <span className="workspace-reference-stack-front" data-reference-front="" aria-hidden>
           <ReferenceGlyph item={front} details={details} />
         </span>
-        <span className="sr-only">{singleReferenceLabel(front, t)}</span>
+        <span className="sr-only">
+          {[singleReferenceLabel(front, t), action].filter(Boolean).join(' · ')}
+        </span>
       </span>
     )
   }
@@ -134,7 +139,8 @@ export function WorktreeReferenceStack({
       return [
         workspaceAttachmentLabel(item),
         review?.state ?? detail?.stateName,
-        status === 'cancelled' ? checksLabel(status, t) : status
+        pendingActionLabel(status, review?.checksSummary, t) ??
+          (status === 'cancelled' ? checksLabel(status, t) : status)
       ]
         .filter(Boolean)
         .join(' · ')

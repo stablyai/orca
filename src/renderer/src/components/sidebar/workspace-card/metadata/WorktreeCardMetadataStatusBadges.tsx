@@ -2,9 +2,9 @@ import { getProviderChecksOutcome } from '#shared/source-control/checks/provider
 import React from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { getReviewChecksTone } from '@/components/github/review-state-presentation'
-import { CircleCheck, CircleX, Clock } from 'lucide-react'
+import { AlertTriangle, CircleCheck, CircleX, Clock } from 'lucide-react'
 import { cn } from '@/lib/class-names'
-import { checksLabel } from '../review/workspace-review-check-label'
+import { checksLabel, pendingActionLabel } from '../review/workspace-review-check-label'
 import type { WorktreeCardPrDisplay } from '@/lib/workspace/references/worktree-card-pr-display'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -45,11 +45,12 @@ export function ReviewChecksIndicator({
   if (!status || status === 'neutral') {
     return null
   }
+  const action = pendingActionLabel(status, checksSummary, t)
   const label = t(
     'auto.components.sidebar.WorktreeCardMetadataStatusBadges.checksStatus',
     'Checks: {{status}}',
     {
-      status: checksLabel(status, t)
+      status: action ?? checksLabel(status, t)
     }
   )
   const Icon =
@@ -57,7 +58,9 @@ export function ReviewChecksIndicator({
       ? CircleCheck
       : status === 'failure' || status === 'cancelled'
         ? CircleX
-        : Clock
+        : action
+          ? AlertTriangle
+          : Clock
   return (
     <Tooltip>
       <TooltipTrigger asChild>
