@@ -63,7 +63,9 @@ import {
   registerLazyDiagnosticsHandlers,
   registerLazyComputerUsePermissionHandlers,
   DEVELOPER_PERMISSION_CHANNELS,
-  registerLazyDeveloperPermissionHandlers
+  registerLazyDeveloperPermissionHandlers,
+  KIMI_API_CHANNELS,
+  registerLazyKimiApiHandlers
 } from '../ipc/register-core-handlers/lazy-account-and-diagnostic-ipc-handlers'
 import {
   OAUTH_LOOPBACK_IPC_CHANNELS,
@@ -119,6 +121,7 @@ const DIRECT_NATIVE_CHANNELS = [
   ...GOOGLE_SETUP_IPC_CHANNELS,
   ...DIAGNOSTICS_CHANNELS,
   ...COMPUTER_USE_PERMISSION_CHANNELS,
+  ...KIMI_API_CHANNELS,
   ...OAUTH_LOOPBACK_IPC_CHANNELS,
   'diagnostics:readFrameWindowState',
   'app:pickFloatingMarkdownDocument',
@@ -359,6 +362,7 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
   setCoreDiagnosticsReader(coreCalls.flushDiagnostics)
   registerLazyDiagnosticsHandlers()
   registerLazyComputerUsePermissionHandlers()
+  registerLazyKimiApiHandlers()
   registerLazyCliHandlers()
   registerLazyDashboardHandlers(nativeSettings, () => keybindings)
   registerLazyDeveloperPermissionHandlers()

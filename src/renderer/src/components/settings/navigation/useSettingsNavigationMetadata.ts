@@ -58,6 +58,9 @@ import {
 import { isOrcaAccountSelfDeleteAvailable } from '#shared/orca-profiles/account-deletion'
 import { getOrcaCloudTeamCapabilities } from '#shared/orca-profiles/orca-cloud-team-policy'
 import { isUpdateDelaySettingVisible } from '../updates/updates-search'
+import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
+import { resolveLocalAccountRuntimeTarget } from '#shared/agent-accounts/local-account-runtime'
+import { isKimiApiVisible } from '../accounts/accounts-kimi-api-search'
 import { useUpdatesGroupSearchOptions } from '../updates/use-updates-group-search-options'
 import { isZcodeCliSetupVisible } from '../agents/launch/zcode-cli-setup-search'
 import { isLocalNotificationsPaneVisible } from '../notifications/notifications-search'
@@ -79,7 +82,8 @@ export function useSettingsNavigationMetadata(
   enabled = true,
   optInOnlyExperimentRows?: OptInOnlyExperimentVisibility,
   sidebarAppearanceRow?: boolean,
-  openSectionId?: string
+  openSectionId?: string,
+  nativeAccounts = false
 ): SettingsNavSection[] {
   const t = useTranslate()
   // The locale subscription must also invalidate the memo or labels retain the previous language.
@@ -216,6 +220,14 @@ export function useSettingsNavigationMetadata(
     )
   })
 
+  // A WSL environment maps to a local owner but always uses the distro, never the desktop.
+  const showKimiApi = isKimiApiVisible(
+    pickedHost ?? runtimeTarget,
+    nativeAccounts ||
+      !isLocalWindowsHost ||
+      (!!settings &&
+        resolveLocalAccountRuntimeTarget(settings, getRendererAppPlatform()).runtime === 'host')
+  )
   const agentsVersion = useHostStructuredAgentsVersion()
 
   return useMemo(
@@ -251,6 +263,7 @@ export function useSettingsNavigationMetadata(
                 defaultWorktreeHostAvailable,
                 promptCacheTimerEnabled,
                 showZcodeCliSetup,
+                showKimiApi,
                 showAutomaticAccountSwitching,
                 showLocalNotifications,
                 showLocalBrowserSettings,
@@ -301,6 +314,7 @@ export function useSettingsNavigationMetadata(
       defaultWorktreeHostAvailable,
       promptCacheTimerEnabled,
       showZcodeCliSetup,
+      showKimiApi,
       showAutomaticAccountSwitching,
       showLocalNotifications,
       showLocalBrowserSettings,

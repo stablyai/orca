@@ -42,6 +42,20 @@ export function renderUsageFormatTemplate(template: string, values: UsageFormatV
   return substitute(withGroups, values)
 }
 
+export function renderKimiBalanceTemplate(
+  template: string,
+  balance: string,
+  t: Translate,
+  locale: string
+) {
+  const values = buildUsageFormatValues(
+    { provider: 'kimi', session: null, weekly: null, status: 'ok', error: null, updatedAt: 0 },
+    { display: 'used', t, locale }
+  )
+  const text = renderUsageFormatTemplate(template, { ...values, provider: 'Kimi API', balance })
+  return text.includes(balance) && !text.includes('{') ? text : balance
+}
+
 type UsageFormatValueOptions = {
   display: UsagePercentageDisplay
   now?: number

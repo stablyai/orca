@@ -10,6 +10,7 @@ export type StatusBarUsageView = Pick<
   | 'expectedUsageProviders'
   | 'isEmptyUsageState'
   | 'isRefreshing'
+  | 'kimiBalance'
   | 'pendingUsageProviders'
   | 'remoteOwner'
   | 'rosterProviders'

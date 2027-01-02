@@ -40,6 +40,21 @@ export const COMPUTER_USE_PERMISSION_CHANNELS = [
   'computerUsePermissions:reset'
 ] as const
 
+export const KIMI_API_CHANNELS = [
+  'kimiApi:read',
+  'kimiApi:refresh',
+  'kimiApi:replace',
+  'kimiApi:automatic',
+  'kimiApi:visibility'
+] as const
+
+export function registerLazyKimiApiHandlers(): void {
+  registerLazyIpcHandleGroup(KIMI_API_CHANNELS, async (ipc) => {
+    const { registerKimiHandlers } = await import('../accounts/kimi-api')
+    registerKimiHandlers(ipc)
+  })
+}
+
 export function registerLazyAccountAndDiagnosticIpcHandlers(rateLimits: RateLimitService): void {
   registerLazyDiagnosticsHandlers()
   registerLazyDeveloperPermissionHandlers()
@@ -61,6 +76,8 @@ export function registerLazyAccountAndDiagnosticIpcHandlers(rateLimits: RateLimi
       await import('../accounts/zcode-plan-credentials')
     registerZcodePlanCredentialsHandlers(rateLimits, ipc)
   })
+
+  registerLazyKimiApiHandlers()
 
   registerLazyIpcHandleGroup(DEEPSEEK_CREDENTIALS_CHANNELS, async (ipc) => {
     const { registerDeepSeekCredentialsHandlers } = await import('../accounts/deepseek-credentials')

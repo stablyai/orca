@@ -20,6 +20,7 @@ import {
   ProviderSegment,
   isUsageUrgent
 } from './usage/StatusBarProviderSegment'
+import { KimiChip, money, useStale } from './usage/KimiChip'
 import { UsageOverflowChip } from './usage/usage-overflow-chip'
 import { getUsageChipDescription } from './usage/UsageErrorAlert'
 import {
@@ -143,6 +144,7 @@ function UsageArea({ view, menu }: UsageAreaProps): React.JSX.Element {
     anyVisible,
     isEmptyUsageState,
     isRefreshing,
+    kimiBalance,
     remoteOwner,
     showEmptyUsageCta,
     statusBarUsageMode,
@@ -150,6 +152,17 @@ function UsageArea({ view, menu }: UsageAreaProps): React.JSX.Element {
     usageSurface,
     usagePercentageDisplay
   } = view
+  const kimiStale = useStale(kimiBalance)
+  const kimiReading = kimiBalance
+    ? [
+        t('kimiApi.title', 'Kimi API'),
+        kimiStale
+          ? t('kimiApi.stale', 'Stale')
+          : kimiBalance.entry
+            ? money(kimiBalance.entry.total, t, intlLocale)
+            : t('kimiApi.pending', 'No query yet. Select Refresh balance.')
+      ].join(' · ')
+    : ''
   const now = useResetExpiryClock(readings.flatMap(usageResetTimes))
   // Why useMemo: the hooks below stop the compiler caching this, which would redraw every measuring chip.
   const rosterProviders = useMemo(
@@ -192,9 +205,15 @@ function UsageArea({ view, menu }: UsageAreaProps): React.JSX.Element {
   const [readingsSpoken, setReadingsSpoken] = useState(false)
   // Why on focus: the hover tooltips sit on the chips, which keyboard and screen reader focus never enter.
   const describeReadings = (): string =>
-    rosterProviders
-      .filter((p) => !getUsageChipDescription(p, t))
-      .map((p) => formatUsageChipReading(p, usagePercentageDisplay, t, intlLocale, { named: true }))
+    [
+      ...rosterProviders
+        .filter((p) => !getUsageChipDescription(p, t))
+        .map((p) =>
+          formatUsageChipReading(p, usagePercentageDisplay, t, intlLocale, { named: true })
+        ),
+      kimiReading
+    ]
+      .filter(Boolean)
       .join('. ')
   // Why the setting, not usageMode: the measured gap and label must not depend on the layout choice.
   const compactBar = statusBarUsageMode === 'compact'
@@ -262,7 +281,7 @@ function UsageArea({ view, menu }: UsageAreaProps): React.JSX.Element {
                   </span>
                 ) : null}
                 {/* A picked machine with no usage still needs something to click. */}
-                {allChips.length === 0 ? (
+                {!kimiBalance && allChips.length === 0 ? (
                   <span className="text-muted-foreground" title={remoteOwner?.label}>
                     {t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}
                   </span>
@@ -286,6 +305,7 @@ function UsageArea({ view, menu }: UsageAreaProps): React.JSX.Element {
                     compactBar={compactBar}
                   />
                 ))}
+                {kimiBalance && <KimiChip balance={kimiBalance} footer />}
                 {usageLayout.collapsed.length > 0 ? (
                   <UsageOverflowChip
                     hidden={hiddenProviders}
@@ -346,7 +366,10 @@ function UsageArea({ view, menu }: UsageAreaProps): React.JSX.Element {
                     recoveryEnabled={false}
                     fallback={
                       <UsageRosterChunkFallback
-                        rowCount={Math.max(1, rosterProviders.length + waiting.length)}
+                        rowCount={Math.max(
+                          1,
+                          rosterProviders.length + waiting.length + Number(Boolean(kimiBalance))
+                        )}
                         compact={compactBar}
                       />
                     }
@@ -384,7 +407,10 @@ function UsageArea({ view, menu }: UsageAreaProps): React.JSX.Element {
         )}
       </div>
       {!menu ? (
-        <UsagePreviewDescription view={view} items={rosterProviders} mode={usageMode} now={now} />
+        <>
+          <UsagePreviewDescription view={view} items={rosterProviders} mode={usageMode} now={now} />
+          {kimiReading && <span className="sr-only">{kimiReading}</span>}
+        </>
       ) : null}
       {allChips.length > 0 ? (
         // Why: every chip in every form, never shown and never changed by the layout choice.

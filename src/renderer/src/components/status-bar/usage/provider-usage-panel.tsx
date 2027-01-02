@@ -123,6 +123,7 @@ export function UsageUpdatedAge({ updatedAt }: { updatedAt: number }): React.JSX
 }
 
 export function ProviderPanel({
+  displayName,
   p: reading,
   inverted = false,
   className,
@@ -134,6 +135,7 @@ export function ProviderPanel({
   refreshButton,
   usageSignInHint
 }: {
+  displayName?: string
   p: ProviderRateLimits | null
   compact?: boolean
   inverted?: boolean
@@ -176,7 +178,7 @@ export function ProviderPanel({
     )
   }
 
-  const name = getProviderDisplayName(p.provider)
+  const name = displayName ?? getProviderDisplayName(p.provider)
 
   if (p.status === 'unavailable') {
     return (

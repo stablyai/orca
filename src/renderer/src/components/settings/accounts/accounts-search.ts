@@ -1,3 +1,4 @@
+import { getKimiSearch } from './accounts-kimi-api-search'
 import { getAccountsMistralVibeSearchEntries } from './providers/mistral-vibe-accounts-search'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { translate } from '@/i18n/i18n'
@@ -258,12 +259,14 @@ const getAccountsPaneSearchEntriesWithZcodeCli = createLocalizedCatalog(() =>
 
 export function getAccountsPaneSearchEntries(options?: {
   includeZcodeCliSetup?: boolean
+  includeKimiApi?: boolean
   includeAutomaticSwitching?: boolean
 }): SettingsSearchEntry[] {
   return [
     ...(options?.includeAutomaticSwitching ? getAutomaticSwitchingSearchEntries() : []),
     ...(options?.includeZcodeCliSetup
       ? getAccountsPaneSearchEntriesWithZcodeCli()
-      : getAccountsPaneSearchEntriesWithoutZcodeCli())
+      : getAccountsPaneSearchEntriesWithoutZcodeCli()),
+    ...(options?.includeKimiApi ? getKimiSearch() : [])
   ]
 }

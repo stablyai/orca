@@ -8,6 +8,7 @@ import { cancelPendingSettingsDeepLinkTargetWatch } from '../navigation/settings
 import { findSettingsPageRow } from '../navigation/settings-pages'
 import { cancelPendingSettingsTargetFocus } from '../navigation/settings-target-focus'
 import type { SettingsSearchResult } from '../navigation/settings-search-results'
+import { isLocalKimiApiTarget } from '../navigation/settings-navigation-types'
 import {
   getSettingsEntryHostSelection,
   getSettingsProjectSelectedSetup,
@@ -139,7 +140,10 @@ export function useSettingsNavigationActions(
         if (!(await confirmDiscardSourceControlAiPromptChanges())) {
           return
         }
-        releaseNativeAccounts()
+        // Filtering can switch panes while a native-only account result is still selected.
+        if (!isLocalKimiApiTarget(sectionId, result.targetId)) {
+          releaseNativeAccounts()
+        }
       }
       setProjectSubPage(result.entry.projectSubPage ?? null)
       setMcpServerSubPage(null)

@@ -38,6 +38,7 @@ export function buildCapabilitySettingsSections(
     mcpServersAvailable = false,
     promptCacheTimerEnabled = false,
     showZcodeCliSetup = !isWebClient,
+    showKimiApi,
     showAutomaticAccountSwitching
   }: SettingsNavigationBuildOptions,
   t: Translate = translate
@@ -88,6 +89,7 @@ export function buildCapabilitySettingsSections(
       icon: UserCog,
       searchEntries: getAccountsPaneSearchEntries({
         includeZcodeCliSetup: showZcodeCliSetup,
+        includeKimiApi: showKimiApi,
         includeAutomaticSwitching: showAutomaticAccountSwitching
       }),
       group: 'capabilities'

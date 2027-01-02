@@ -42,6 +42,7 @@ export type SettingsNavigationBuildOptions = {
   promptCacheTimerEnabled?: boolean
   /** Desktop client viewing local accounts, where ZCode CLI setup is rendered. */
   showZcodeCliSetup?: boolean
+  showKimiApi?: boolean
   /** False on a WSL host, whose Accounts page has no automatic switching row. */
   showAutomaticAccountSwitching?: boolean
   /** Desktop client viewing local notifications, where NotificationsPane replaces ServerNotificationsPane. */

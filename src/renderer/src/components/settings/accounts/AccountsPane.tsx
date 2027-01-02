@@ -416,6 +416,7 @@ export function AccountsPane({
       />
     ) : null,
     ...renderAccountsUsageSections({
+      desktopHost: accountRuntime.runtime === 'host',
       searchQuery,
       accountOwnerKey,
       isRemoteAccountScope,

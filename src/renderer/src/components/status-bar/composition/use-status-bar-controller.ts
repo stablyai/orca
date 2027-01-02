@@ -1,5 +1,6 @@
-import { runWithFinally } from '@/lib/run-with-finally'
-import { useEffect, useRef, useState } from 'react'
+import { useKimiMeter } from '../usage/use-kimi-balance'
+import { useUsageRefresh } from './use-usage-refresh'
+import { useEffect, useState } from 'react'
 import { useFloatingWorkspaceShortcutLabel } from '@/lib/keyboard/with-shortcut-hint'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -71,16 +72,8 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   // Why: pet segment is driven purely by experimentalPet, not statusBarItems, to avoid double-toggling the surface.
   const petEnabled = useAppStoreKey('settings', (settings) => settings?.experimentalPet === true)
   const usageEmptyStateDismissed = useAppStoreKey('usageEmptyStateDismissed')
-  const mountedRef = useRef(true)
-  const [isRefreshing, setIsRefreshing] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [menuPoint, setMenuPoint] = useState({ x: 0, y: 0 })
-  useEffect(() => {
-    mountedRef.current = true
-    return () => {
-      mountedRef.current = false
-    }
-  }, [])
   useEffect(() => {
     if (!menuOpen) {
       return
@@ -94,6 +87,8 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   }, [ensureDetectedAgents])
 
   const hostScope = getUsageOwnerHostScope(remoteOwner)
+  const kimiBalance = useKimiMeter(statusBarVisible && !remoteOwned, usageMachine.pickedHostId)
+  const { isRefreshing, kimiRefresh, refreshAll } = useUsageRefresh(kimiBalance)
   const { handleRefreshProvider, isProviderRefreshing: isProviderRefreshInFlight } =
     useProviderUsageRefresh({
       canRefresh: hostScope !== null,
@@ -165,7 +160,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const rosterProviders = sortUsageRosterProviders(
     availableUsageProviders.filter((p) => statusBarItems.includes(p.provider))
   )
-  const hasVisibleUsageMeters = rosterProviders.length > 0
+  const hasVisibleUsageMeters = rosterProviders.length > 0 || Boolean(kimiBalance)
   // Why not a closed local bar: starting up on this computer shows no loading state.
   const awaitsReadings = remoteOwned || usageMachine.pickedHostId !== null || usageMenuOpen
   // Shown meters whose machine has not answered; hidden ones never count as loading.
@@ -185,7 +180,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const usageLoading = pendingUsageProviders.length > 0
   const usageSurface = usageAreaSurface({
     pickedMachine: usageMachine.pickedHostId,
-    empty: isUsageEmptyState(rateLimits, usageSettings),
+    empty: !kimiBalance && isUsageEmptyState(rateLimits, usageSettings),
     hasMeters: hasVisibleUsageMeters,
     menuOpen: usageMenuOpen,
     loading: usageLoading
@@ -205,24 +200,17 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
       rosterProviders.find((entry) => entry.provider === provider)?.status
     )
   const handleRefresh = async (): Promise<void> => {
-    if (isRefreshing || !hostScope) {
+    if (!hostScope) {
       return
     }
     const displayedAccounts = (['claude', 'codex'] as const).filter((provider) =>
       rosterProviders.some((entry) => entry.provider === provider)
     )
-    setIsRefreshing(true)
-    await runWithFinally(
-      () =>
-        Promise.all([
-          (refreshRemote ?? refreshRateLimits)(displayedAccounts),
-          refreshDetectedAgents(undefined, { wakeWslDistro: true, userInitiated: true })
-        ]),
-      () => {
-        if (mountedRef.current) {
-          setIsRefreshing(false)
-        }
-      }
+    await refreshAll(() =>
+      Promise.all([
+        (refreshRemote ?? refreshRateLimits)(displayedAccounts),
+        refreshDetectedAgents(undefined, { wakeWslDistro: true, userInitiated: true })
+      ])
     )
   }
   const handleUsageDetails = (): void => {
@@ -264,6 +252,8 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   return {
     answeredUsageProviders,
     anyFetching,
+    kimiBalance,
+    kimiRefresh,
     anyVisible,
     availableUsageProviders,
     canSignInFromUsageRow,
