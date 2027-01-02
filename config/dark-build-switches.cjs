@@ -16,15 +16,31 @@ function turnedOn(env) {
   return DARK_BUILD_SWITCHES.filter((darkSwitch) => env[darkSwitch.variable] === 'main')
 }
 
+/**
+ * ORCA_BUILD_UPDATER=off makes a build that never replaces itself with an Orca release, for forks and
+ * repackagers that ship their own. Any value but `on` or `off` fails: a typo must not leave the updater in.
+ */
+function updaterBuildDefine(env) {
+  const value = env.ORCA_BUILD_UPDATER ?? 'on'
+  if (value !== 'on' && value !== 'off') {
+    throw new Error(`ORCA_BUILD_UPDATER must be on or off, got ${JSON.stringify(value)}.`)
+  }
+  return { ORCA_BUILD_UPDATER: JSON.stringify(value) }
+}
+
 /** Every switch's define: 'main' only when asked, so other builds fold the branches away. */
 function darkBuildDefines(env = process.env) {
   const on = turnedOn(env)
-  return Object.fromEntries(
-    DARK_BUILD_SWITCHES.map((darkSwitch) => [
-      darkSwitch.variable,
-      JSON.stringify(on.includes(darkSwitch) ? 'main' : darkSwitch.off)
-    ])
-  )
+  return {
+    // Not a dark switch, but every bundle that takes those needs it too.
+    ...updaterBuildDefine(env),
+    ...Object.fromEntries(
+      DARK_BUILD_SWITCHES.map((darkSwitch) => [
+        darkSwitch.variable,
+        JSON.stringify(on.includes(darkSwitch) ? 'main' : darkSwitch.off)
+      ])
+    )
+  }
 }
 
 /** For a program that a later build may take over as it is: nothing in it would tell that build. */

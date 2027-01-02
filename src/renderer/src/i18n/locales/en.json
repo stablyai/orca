@@ -3189,6 +3189,7 @@
       "modeOffDescription": "No background checks. Check manually anytime.",
       "modeNotifyDescription": "Checks in the background and notifies you when an update is ready.",
       "modeAutoDescription": "Downloads eligible updates and restarts to install them automatically.",
+      "notInBuild": "No updates in this build",
       "teamDisabled": "Disabled by your team",
       "teamRequired": "Required by your team"
     },

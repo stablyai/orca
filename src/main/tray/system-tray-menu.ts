@@ -1,5 +1,6 @@
 import { translateMain } from '../i18n/main-i18n'
 import { pendingUpdaterSetupRegistration } from '../updater/lifecycle/updater-setup-registration'
+import { UPDATER_IN_BUILD } from '#shared/updater/updater-build-switch'
 import { quitAndStopAllSessionsMenuText } from '../menu/app-menu-quit-item'
 import type { TrayMenuItem } from './mac-menu-bar-tray'
 import type { SystemTrayOptions } from './system-tray'
@@ -38,12 +39,16 @@ export function buildTrayMenu(opts: SystemTrayOptions, devLabel: string | null):
             label: translateMain('menu.settings', 'Settings'),
             click: safeMenuAction(() => opts.onOpenSettings())
           },
-          {
-            id: 'updates',
-            enabled: !pendingUpdaterSetupRegistration(),
-            label: translateMain('menu.checkForUpdates', 'Check for Updates...'),
-            click: safeMenuAction(() => opts.onCheckForUpdates())
-          },
+          ...(UPDATER_IN_BUILD
+            ? ([
+                {
+                  id: 'updates',
+                  enabled: !pendingUpdaterSetupRegistration(),
+                  label: translateMain('menu.checkForUpdates', 'Check for Updates...'),
+                  click: safeMenuAction(() => opts.onCheckForUpdates())
+                }
+              ] satisfies TrayMenuItem[])
+            : []),
           { type: 'separator' }
         ] satisfies TrayMenuItem[])
       : []),

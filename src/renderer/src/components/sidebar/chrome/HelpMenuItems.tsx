@@ -27,6 +27,7 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { openHelpLink } from './help-link-open'
 import type { HelpMenuScope, SetupMilestones } from './help-menu-controller'
 import { appStoreActions } from '@/store/actions'
+import { UPDATER_IN_BUILD } from '#shared/updater/updater-build-switch'
 
 const DOCS_URL = 'https://orca.dev/docs'
 const CHANGELOG_URL = 'https://orca.dev/changelog'
@@ -225,7 +226,7 @@ export function HelpMenuItems({
         </>
       ) : null}
       {/* The web client's update check does nothing. */}
-      {isWebClientLocation() ? null : (
+      {isWebClientLocation() || !UPDATER_IN_BUILD ? null : (
         <>
           <DropdownMenuItem
             disabled={updateStatus.state === 'checking' || updateStatus.state === 'downloading'}

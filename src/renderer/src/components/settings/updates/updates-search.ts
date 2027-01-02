@@ -2,6 +2,7 @@ import { translate } from '@/i18n/i18n'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import type { OrcaCloudTeamPolicy } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { resolveAutomaticUpdateMode } from '../../../../../shared/updater/automatic-update-mode'
+import { UPDATER_IN_BUILD } from '#shared/updater/updater-build-switch'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { searchKeywords } from '../search/settings-search-keywords'
 import { getAutomaticUpdatesSettingCopy } from './automatic-updates-copy'
@@ -20,6 +21,7 @@ export function isUpdateDelaySettingVisible(
   const definitelyDisabledByTeam =
     teamPolicy?.disableUpdates === true && teamPolicy.minimumVersion === undefined
   return (
+    UPDATER_IN_BUILD &&
     !definitelyDisabledByTeam &&
     (resolveAutomaticUpdateMode(settings) !== 'off' ||
       teamPolicy?.updateDelayDays !== undefined ||

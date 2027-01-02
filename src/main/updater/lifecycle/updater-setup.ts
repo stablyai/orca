@@ -1,6 +1,7 @@
 import { app } from 'electron'
 import type { BrowserWindow } from 'electron'
 import type { ReleaseBuild, ReleaseChannel } from '../../../shared/updater/release-channel'
+import { UPDATER_IN_BUILD } from '#shared/updater/updater-build-switch'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
 import type { ReleaseBuildListOptions } from '../releases/updater-release-build-cache'
 import {
@@ -229,6 +230,15 @@ export class UpdaterSetup {
     }
 
     if (!app.isPackaged) {
+      return
+    }
+    if (!UPDATER_IN_BUILD) {
+      if (!this.isInitialized) {
+        this.isInitialized = true
+        console.info('[updater] off: this app was built with ORCA_BUILD_UPDATER=off')
+        // Starts no check here. The poll also carries rollout flags and kill switches.
+        monitors.start()
+      }
       return
     }
 

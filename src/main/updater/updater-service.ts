@@ -13,6 +13,7 @@ import type {
   RemoteServerUpdateSupport
 } from '../../shared/remote-runtime/host-catalog/remote-server-update'
 import type { ReleaseBuild, ReleaseChannel } from '../../shared/updater/release-channel'
+import { UPDATER_IN_BUILD } from '#shared/updater/updater-build-switch'
 import type { ReleaseBuildListOptions } from './releases/updater-release-build-cache'
 import { UpdaterSetup, type UpdaterSetupOptions } from './lifecycle/updater-setup'
 import type { UpdateInstallMode } from './lifecycle/updater-state'
@@ -69,7 +70,9 @@ export function checkForUpdates(): void {
 }
 
 export function checkForUpdatesFromMenu(options?: UpdateCheckOptions): void {
-  updater.checkForUpdatesFromMenu(options)
+  if (UPDATER_IN_BUILD) {
+    updater.checkForUpdatesFromMenu(options)
+  }
 }
 
 export function applyAutomaticUpdatesSetting(): void {
@@ -116,7 +119,7 @@ export async function listAvailableReleaseBuilds(
   channel: ReleaseChannel,
   options?: ReleaseBuildListOptions
 ): Promise<ReleaseBuild[]> {
-  return updater.listAvailableReleaseBuilds(channel, options)
+  return UPDATER_IN_BUILD ? updater.listAvailableReleaseBuilds(channel, options) : []
 }
 
 export function dismissNudge(): void {

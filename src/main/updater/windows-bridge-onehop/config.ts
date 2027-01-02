@@ -2,6 +2,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { AutomaticUpdateMode } from '../../../shared/updater/automatic-update-mode'
+import { UPDATER_IN_BUILD } from '#shared/updater/updater-build-switch'
 import { errorMessage } from '../../../shared/errors/error-message'
 import type { ElectronAutoUpdater } from '../electron-updater-loader'
 import type { ResolvedDefaultReleaseFeed } from '../releases/resolve-default-release-feed'
@@ -57,6 +58,9 @@ export function isWindowsBridgeOneHopEnabled(
   env: Readonly<Record<string, string | undefined>> = process.env,
   defaultEnabled: boolean = WINDOWS_BRIDGE_ONEHOP_ENABLED
 ): boolean {
+  if (!UPDATER_IN_BUILD) {
+    return false
+  }
   const raw = env[WINDOWS_BRIDGE_ONEHOP_ENV]?.trim().toLowerCase()
   if (raw === '0' || raw === 'false') {
     return false
