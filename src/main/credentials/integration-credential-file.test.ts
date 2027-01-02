@@ -196,7 +196,7 @@ describe('integration-credential-file async secret sealing', () => {
     )
   })
 
-  it('ends after one read when checks alternate between working and failing', async () => {
+  it('ends after two reads when checks alternate between working and failing', async () => {
     setSecretStore(syncStore)
     const tokenPath = join(dir, 'alternating-token.enc')
     await writeEncryptedCredential('Jira', tokenPath, 'jira_secret_token')
@@ -218,7 +218,7 @@ describe('integration-credential-file async secret sealing', () => {
       }
 
       expect(await cache.read('site-1')).toBe(failRead ? null : 'jira_secret_token')
-      expect(reads).toBe(1)
+      expect(reads).toBe(2)
 
       fsFaults.onStat = null
       fsFaults.onRead = null

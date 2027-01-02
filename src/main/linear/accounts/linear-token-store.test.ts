@@ -558,6 +558,26 @@ describe('a saved Linear API key', () => {
     expect(await loadToken({ force: true, workspaceId: WORKSPACE })).toBe('key-1')
   })
 
+  it('saves a refusal and falls back to the login when the check after reading the key fails once', async () => {
+    await signIn()
+    accepted = new Set(['Bearer new'])
+    const keyPath = getWorkspaceTokenPath(WORKSPACE)
+    let checks = 0
+    resetCredentialCaches()
+    // 1st check: error(), 2nd: before reading the key, 3rd: right after reading the key.
+    statFaults.errorFor = (path) => (path === keyPath && ++checks === 3 ? 'EBUSY' : false)
+
+    const [refused] = await getClients(WORKSPACE)
+    expect(refused!.credential).toMatchObject({ apiKey: 'key-1' })
+    await expect(refused!.client.viewer).rejects.toThrow('Authentication required')
+
+    const [next] = await getClients(WORKSPACE)
+    expect(next!.credential).toMatchObject({ accessToken: 'new' })
+    await expect(next!.client.viewer).resolves.toMatchObject({ id: 'u1' })
+    resetCredentialCaches()
+    expect(await loadCredential(WORKSPACE)).toMatchObject({ accessToken: 'new' })
+  })
+
   it('shows no old workspace when the token folder cannot be checked', async () => {
     const tokenDir = getWorkspaceTokenDir()
     await clearToken()

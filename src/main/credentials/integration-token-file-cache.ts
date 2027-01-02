@@ -44,7 +44,11 @@ export function createIntegrationTokenFileCache(args: {
     return entry
   }
   const stateFor = (id: string) => entryFor(id).get()
-  async function readToken(id: string, force = true): Promise<string | null> {
+  async function readToken(
+    id: string,
+    force = true,
+    retryUnchecked = true
+  ): Promise<string | null> {
     // Stamp before decrypting so a concurrent rotation cannot pin older bytes as current.
     const state = await stateFor(id)
     if (state.token !== undefined) {
@@ -53,36 +57,32 @@ export function createIntegrationTokenFileCache(args: {
     if (!force || !state.present) {
       return null
     }
+    let token: string | null = null
+    let readError: unknown
+    let ok = false
     try {
-      const token = await readStoredCredentialToken(args.service, await readFile(args.filePath(id)))
-      if (state.unchecked) {
-        return token
+      token = await readStoredCredentialToken(args.service, await readFile(args.filePath(id)))
+      ok = true
+    } catch (error) {
+      readError = error
+    }
+    const after = state.unchecked ? state : await stateFor(id)
+    if (after.unchecked) {
+      if (retryUnchecked) {
+        return await readToken(id, force, false)
       }
-      const after = await stateFor(id)
-      if (after.unchecked) {
-        return token
-      }
-      if (after !== state) {
-        return await readToken(id, force)
-      }
+    } else if (after !== state) {
+      return await readToken(id, force, retryUnchecked)
+    } else if (ok) {
       state.token = token ?? undefined
       state.error = undefined
-      return token
-    } catch (error) {
-      if (!state.unchecked) {
-        const after = await stateFor(id)
-        if (!after.unchecked && after !== state) {
-          return await readToken(id, force)
-        }
-        if (!after.unchecked && error instanceof CredentialDecryptionError) {
-          state.error = error.message
-        }
-      }
-      if (error instanceof CredentialDecryptionError) {
-        throw error
-      }
-      return null
+    } else if (readError instanceof CredentialDecryptionError) {
+      state.error = readError.message
     }
+    if (readError instanceof CredentialDecryptionError) {
+      throw readError
+    }
+    return token
   }
   return {
     async has(id: string): Promise<boolean> {
