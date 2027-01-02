@@ -20,6 +20,8 @@ const ASKS_MS = 5_000
 export type BotMoveNeeds = {
   /** Names of apps, in the order they are told. */
   apps: string[]
+  /** Its Google accounts come along as a copy, which belongs to the whole computer there. */
+  copiesGoogle: boolean
   tools: string[]
   /** Programs that the bot's tools start and the new computer doesn't have. */
   programs: string[]
@@ -80,6 +82,7 @@ async function needsOfTools(
   return {
     // What can't be locked away there stays, and it has to be signed in to again.
     tools: [...(tools?.tools ?? []), ...(there?.keeps === false ? (tools?.saved ?? []) : [])],
+    keeps: there?.keeps !== false,
     composio: composio !== null && composio.key !== 'ok',
     programs: there ? programs.filter((each) => !there.programs.includes(each)) : [],
     unchecked: !tools || !there || (tools.composio && !composio)
@@ -111,13 +114,13 @@ export async function readBotMoveNeeds(
     )
   ])
   const noAgent = listing?.unavailable?.reason
+  const usesGoogle = botGoogleAccess(bot).kind !== 'off'
   const apps = [
     gh && ghThere === false && 'GitHub',
-    // Its sign-in stays, and with it the bot's permission to use it.
-    botGoogleAccess(bot).kind !== 'off' && 'Google',
+    !own.keeps && usesGoogle && 'Google',
     linear && linearThere === false && 'Linear',
-    botTelegramBots(bot).length > 0 && 'Telegram',
-    botLarkApps(bot).length > 0 && 'Lark',
+    !own.keeps && botTelegramBots(bot).length > 0 && 'Telegram',
+    !own.keeps && botLarkApps(bot).length > 0 && 'Lark',
     imessage && 'iMessage',
     ...botPluginAccounts(bot).map(({ appName }) => appName),
     own.composio && 'Composio'
@@ -133,6 +136,7 @@ export async function readBotMoveNeeds(
     here === null || (here && there === null)
   return {
     apps: [...new Set(apps)],
+    copiesGoogle: own.keeps && usesGoogle,
     tools: own.tools,
     programs: own.programs,
     agent: noAgent === 'notSignedIn' ? 'signed-out' : noAgent ? 'missing' : null,

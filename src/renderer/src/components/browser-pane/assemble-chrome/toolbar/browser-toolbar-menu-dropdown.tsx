@@ -56,6 +56,8 @@ import { BrowserDataImportDialog } from '../../import/BrowserDataImportDialog'
 export type BrowserToolbarPageActions = {
   /** A pinned website's own actions, first in the menu. */
   websiteItems?: React.ReactNode
+  /** "Pin to app rail", on a page this computer browses. */
+  pinItem?: React.ReactNode
   /** Null hides the item where the page's host can't run it. */
   onFind: (() => void) | null
   onHardReload: (() => void) | null
@@ -224,6 +226,7 @@ export function BrowserToolbarMenuDropdown({
               {t('auto.components.browser.pane.BrowserPane.ec75d0c412', 'Open browser devtools')}
             </DropdownMenuItem>
           ) : null}
+          {pageActions.pinItem}
           {pageActions.deviceMoveItem}
           <DropdownMenuItem
             disabled={!pageActions.onOpenExternal}
