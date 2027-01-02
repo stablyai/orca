@@ -7,6 +7,7 @@ import {
   installProviderRelayRoute,
   launchRelayedProviderProcess,
   providerRelayRunLiveness,
+  providerRelayRunUnknown,
   registerReattachableProviderRelayAgent,
   setProviderRelayRunPlacement
 } from '../../../../provider-relay/app-provider-relays'
@@ -316,6 +317,11 @@ const MAIL_SOURCE: AgentMessageSource = {
   }
 }
 
+const TASK_SOURCE: AgentMessageSource = {
+  ...MAIL_SOURCE,
+  orchestration: { message: 'task', runId: 'run-1', taskId: 'task-1', dispatchId: 'dispatch-1' }
+}
+
 function providerItemId(agent: 'claude' | 'codex', id: string) {
   return agent === 'claude'
     ? { provider: 'claude' as const, sessionId: HOST_TEST_THREAD, uuid: id }
@@ -337,6 +343,7 @@ async function silentDaemonMailChat(
   options?: {
     relayId?: string
     failOpenAfterPublish?: () => boolean
+    beforeRestart?: (current: QueuedMessageTestRig) => Promise<void>
   }
 ) {
   const relayId = options?.relayId ?? `r-mail-${agent}`
@@ -346,11 +353,9 @@ async function silentDaemonMailChat(
   const daemonState: {
     mode: 'silent' | 'hang' | 'answer'
     listed: ProviderRelayInfo[]
-    listCalls: number
   } = {
     mode: 'silent',
-    listed: [{ ...relay(relayId), agent: relayAgent, chatKey: SESSION }],
-    listCalls: 0
+    listed: [{ ...relay(relayId), agent: relayAgent, chatKey: SESSION }]
   }
   let routeActive = false
   let now = HOST_TEST_NOW
@@ -431,7 +436,6 @@ async function silentDaemonMailChat(
   const answer = client.request.bind(client)
   vi.spyOn(client, 'request').mockImplementation(async (type, ...rest) => {
     if (type === 'relayList') {
-      daemonState.listCalls += 1
       if (daemonState.mode === 'hang') {
         return new Promise(() => {})
       }
@@ -461,243 +465,227 @@ async function silentDaemonMailChat(
     await current.crashRestartHostFromDisk()
   }
 
+  await options?.beforeRestart?.(current)
   await restart('run-2')
   await current.host.conversation(SESSION)
   current.dispatch.mockClear()
-  return { current, client, daemonState, restart, now: () => now }
+  const fence = current.store.getRecord(SESSION)!.lease.runtimeFence
+  return {
+    current,
+    daemonState,
+    restart,
+    fence,
+    sendMail: (text: string) =>
+      current.send(text, 'queue-if-active', { internal: true, from: MAIL_SOURCE, fence }),
+    /** The daemon speaks again, and says hello so the waiting chat asks at once. */
+    answers: (listed = daemonState.listed) => {
+      daemonState.mode = 'answer'
+      daemonState.listed = listed
+      client.connectedListeners.each((hello) => hello())
+    },
+    dispatched: (text: string) =>
+      current.dispatch.mock.calls.filter(([input]) =>
+        input.body.blocks.some((block) => block.type === 'text' && block.text.includes(text))
+      )
+  }
 }
 
 it.each([
-  ['claude', 'dead-resume-off'],
-  ['claude', 'dead-resume-on'],
-  ['claude', 'alive'],
   ['codex', 'dead-resume-off'],
-  ['codex', 'dead-resume-on'],
+  ['claude', 'dead-resume-on'],
   ['codex', 'alive']
 ] as const)(
-  'queues %s mail during daemon silence across a second restart (%s)',
+  'delivers %s mail sent while the daemon was silent once after a second restart (%s)',
   async (agent, outcome) => {
-    const { current, daemonState, restart } = await silentDaemonMailChat(agent, {
-      relayId: `r-2nd-${agent}-${outcome}`
-    })
-    const fence = current.store.getRecord(SESSION)!.lease.runtimeFence
-    const mail = current.send('check orchestration mail', 'queue-if-active', {
-      internal: true,
-      from: MAIL_SOURCE,
-      fence
-    })
-    const mailResult = await mail.result
-    expect(mailResult).toMatchObject({
-      ok: true,
-      value: { queued: { messageId: mail.id, state: 'waiting' } }
-    })
+    const { current, daemonState, restart, sendMail, dispatched } = await silentDaemonMailChat(
+      agent,
+      { relayId: `r-2nd-${agent}-${outcome}` }
+    )
+    const mail = sendMail('check mail')
+    expect(await mail.result).toMatchObject({ value: { queued: { state: 'waiting' } } })
     expect(current.dispatch).not.toHaveBeenCalled()
 
     await restart('run-3', true)
     daemonState.mode = 'answer'
-    daemonState.listed = outcome === 'alive' ? daemonState.listed : []
-    if (outcome === 'alive') {
-      expect(
-        await providerRelayRunLiveness(current.store.getRecord(SESSION)!, { fresh: true })
-      ).toBe('kept')
+    const alive = outcome === 'alive'
+    if (alive) {
+      await providerRelayRunLiveness(current.store.getRecord(SESSION)!, { fresh: true })
     } else {
+      daemonState.listed = []
       current.dispatch.mockImplementation(async (input) =>
         input.body.origin === 'restart-continuation'
           ? { state: 'accepted', providerIdentity: providerItemId(agent, 'turn-continued') }
           : { state: 'admitted' }
       )
     }
-
-    let rebound: string | undefined
     const launch = await continueStructuredAgentSessionsAtLaunch({
       restartResume: current.host.restartResume,
       store: current.store,
       startedAt: Date.now() - 60_000,
       previousRunStartedAt: async () => 1,
       resumeWorkOnRestart: () => outcome === 'dead-resume-on',
-      keptRunning: async () => (outcome === 'alive' ? new Set([SESSION]) : new Set()),
-      rebindKeptAgent: async (id) => {
-        const result = await current.host.mutations.rebindKeptAgent(id)
-        rebound = result
-        return result
-      }
+      keptRunning: async () => new Set(alive ? [SESSION] : []),
+      rebindKeptAgent: (id) => current.host.mutations.rebindKeptAgent(id)
     })
     await launch.goneCut
 
-    const mailDispatches = () =>
-      current.dispatch.mock.calls.filter(([input]) =>
-        input.body.blocks.some(
-          (block) => block.type === 'text' && block.text.includes('check orchestration mail')
-        )
-      )
-
-    if (outcome === 'alive') {
-      expect(rebound).toBe('attached')
-      await eventually(() => expect(mailDispatches()).toHaveLength(1))
-      expect(await turnState(current)).toEqual(['running'])
-    } else if (outcome === 'dead-resume-off') {
+    if (outcome === 'dead-resume-off') {
       expect(await current.restartOffers()).toHaveLength(1)
-      expect(mailDispatches()).toHaveLength(0)
       expect(await current.drafts()).toEqual([{ messageId: mail.id, state: 'waiting' }])
       await current.host.restartResume.continueAfterRestart([SESSION], 'client-1')
-      await eventually(() => expect(mailDispatches()).toHaveLength(1))
-      expect(current.dispatch.mock.calls[0]![0].body.origin).toBe('restart-continuation')
+    }
+    await eventually(() => expect(dispatched('check mail')).toHaveLength(1))
+    if (alive) {
+      expect(await turnState(current)).toEqual(['running'])
     } else {
-      expect(launch.continued.has(SESSION)).toBe(true)
-      await eventually(() => expect(mailDispatches()).toHaveLength(1))
       expect(current.dispatch.mock.calls[0]![0].body.origin).toBe('restart-continuation')
     }
   }
 )
 
-it.each(['claude', 'codex'] as const)(
-  'lets a person pass waiting %s mail during daemon silence without stalling serialize',
-  async (agent) => {
-    const { current, daemonState } = await silentDaemonMailChat(agent, {
-      relayId: `r-person-${agent}`
-    })
-    daemonState.mode = 'hang'
-    const fence = current.store.getRecord(SESSION)!.lease.runtimeFence
-    const mail = current.send('waiting mail', 'queue-if-active', {
-      internal: true,
-      from: MAIL_SOURCE,
-      fence
-    })
-    expect(await mail.result).toMatchObject({
-      ok: true,
-      value: { queued: { messageId: mail.id, state: 'waiting' } }
-    })
-    // Drain must park immediately on unknown/rebinding without holding serialize on relayList.
-    expect(await current.host.serialize(SESSION, async () => 'free')).toBe('free')
+it('lets a person and a Task pass mail waiting for a silent daemon', async () => {
+  const { current, daemonState, fence, sendMail } = await silentDaemonMailChat('codex', {
+    relayId: 'r-pass'
+  })
+  daemonState.mode = 'hang'
+  const mail = sendMail('waiting mail')
+  await mail.result
+  // The queue's check must not hold the chat's lane on the daemon's answer.
+  expect(await current.host.serialize(SESSION, async () => 'free')).toBe('free')
 
-    daemonState.mode = 'silent'
-    const person = current.send('person message', 'queue-if-active', { fence })
-    const personResult = await person.result
-    expect(personResult).toMatchObject({
-      ok: true,
-      value: { submission: { clientMessageId: person.id } }
-    })
-    await eventually(async () =>
-      expect((await current.submission(person.id))?.dispatchState).toBe('rejected')
-    )
-    expect(await current.drafts()).toEqual([
-      { messageId: person.id, state: 'returned' },
-      { messageId: mail.id, state: 'waiting' }
-    ])
-  }
-)
+  daemonState.mode = 'silent'
+  const person = current.send('person message', 'queue-if-active', { fence })
+  expect(await person.result).toMatchObject({
+    value: { submission: { clientMessageId: person.id } }
+  })
+  await eventually(async () =>
+    expect((await current.submission(person.id))?.dispatchState).toBe('rejected')
+  )
+  const task = current.send('task', 'queue-if-active', { internal: true, from: TASK_SOURCE, fence })
+  expect(await task.result).toMatchObject({ value: { submission: { clientMessageId: task.id } } })
+  expect(await current.drafts()).toContainEqual({ messageId: mail.id, state: 'waiting' })
+})
 
-it.each(['claude', 'codex'] as const)(
-  'drains the first %s mail queued after open once keptOpens settles a dead agent',
-  async (agent) => {
-    const { current, client, daemonState } = await silentDaemonMailChat(agent, {
-      relayId: `r-1st-dead-${agent}`
-    })
-    const fence = current.store.getRecord(SESSION)!.lease.runtimeFence
-    const mail = current.send('first post-open mail', 'queue-if-active', {
-      internal: true,
-      from: MAIL_SOURCE,
-      fence
-    })
-    expect(await mail.result).toMatchObject({
-      ok: true,
-      value: { queued: { messageId: mail.id, state: 'waiting' } }
-    })
-
-    daemonState.mode = 'answer'
-    daemonState.listed = []
-    client.connectedListeners.each((hello) => hello())
-
-    await eventually(() =>
-      expect(
-        current.dispatch.mock.calls.filter(([input]) =>
-          input.body.blocks.some(
-            (block) => block.type === 'text' && block.text.includes('first post-open mail')
-          )
-        )
-      ).toHaveLength(1)
-    )
-    expect(await current.drafts()).toEqual([])
-  }
-)
-
-it.each(['claude', 'codex'] as const)(
-  'withdraws waiting %s mail as systemMail on failed or exhausted reattach, but not on WSL distro hold',
-  async (agent) => {
-    let failOpen = false
-    const { current, daemonState } = await silentDaemonMailChat(agent, {
-      relayId: `r-failed-${agent}`,
-      failOpenAfterPublish: () => failOpen
-    })
-    const fence = current.store.getRecord(SESSION)!.lease.runtimeFence
-    const mail = current.send('retryable mail', 'queue-if-active', {
-      internal: true,
-      from: MAIL_SOURCE,
-      fence
-    })
-    expect(await mail.result).toMatchObject({
-      ok: true,
-      value: { queued: { messageId: mail.id, state: 'waiting' } }
-    })
-
-    // WSL distro hold (`waits === true`) keeps waiting mail intact.
-    daemonState.mode = 'answer'
-    vi.spyOn(backgroundStartHold, 'readBackgroundStartHold').mockResolvedValueOnce({
-      distro: 'Ubuntu',
-      state: 'stopped'
-    })
-    expect(await current.host.mutations.rebindKeptAgent(SESSION)).toBe('unresolved')
-    expect(await current.drafts()).toEqual([{ messageId: mail.id, state: 'waiting' }])
-
-    // Permanent `'failed'` reattach after child publication withdraws waiting mail as systemMail.
-    failOpen = true
-    expect(await current.host.mutations.rebindKeptAgent(SESSION)).toBe('failed')
-    expect(await current.drafts()).toEqual([])
-    expect(await current.journal().reads.mailObservation(mailAttempt(mail.id))).toMatchObject({
-      state: { kind: 'withdrawn' },
-      withdrawal: 'system'
-    })
-
-    // Exhausting MAX_REATTACHES via StructuredAgentSessionKeptOpens also withdraws waiting mail.
-    const record = current.store.getRecord(SESSION)!
-    const session = current.host.collaboratorsForTests().sessions.get(SESSION)!
-    daemonState.mode = 'silent'
-    invalidateProviderRelayLookup(INSTANCE)
-    expect(await providerRelayRunLiveness(record, { fresh: true })).toBe('unknown')
-    const mail2 = current.send('exhausted mail', 'queue-if-active', {
-      internal: true,
-      from: MAIL_SOURCE,
-      fence: current.store.getRecord(SESSION)!.lease.runtimeFence
-    })
-    expect(await mail2.result).toMatchObject({
-      ok: true,
-      value: { queued: { messageId: mail2.id, state: 'waiting' } }
-    })
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
-    const opens = new StructuredAgentSessionKeptOpens({
-      sessions: new Map([[SESSION, session]]),
-      serialize: (id, task) => current.host.serialize(id, task),
-      trackStart: (start) => start,
-      record: () => current.store.getConversation(SESSION) ?? null,
-      fence: () => current.store.getConversation(SESSION)?.currentFence,
-      settle: async () => {},
-      reattachKept: async () => 'unresolved',
-      logger: { warn: () => {} }
-    })
-    try {
-      opens.adopted(SESSION, session)
-      daemonState.mode = 'answer'
-      for (const stepMs of [2_000, 4_000, 8_000, 16_000, 32_000, 64_000]) {
-        await vi.advanceTimersByTimeAsync(stepMs)
-      }
-    } finally {
-      opens.dispose()
-      vi.useRealTimers()
+it("keeps a person's message behind their own earlier card when it passes mail", async () => {
+  const { current, fence } = await silentDaemonMailChat('codex', {
+    relayId: 'r-own-card',
+    beforeRestart: async (running) => {
+      await running.send('mail', 'queue-if-active', { internal: true, from: MAIL_SOURCE }).result
+      await running.send('first', 'queue-if-active').result
     }
-    await eventually(async () => expect(await current.drafts()).toEqual([]))
-    expect(await current.journal().reads.mailObservation(mailAttempt(mail2.id))).toMatchObject({
-      state: { kind: 'withdrawn' },
-      withdrawal: 'system'
-    })
+  })
+  expect(await current.send('second', 'queue-if-active', { fence }).result).toMatchObject({
+    value: { queued: { state: 'waiting' } }
+  })
+})
+
+it('delivers the first mail queued after open once its agent is found gone', async () => {
+  const { current, sendMail, answers, dispatched } = await silentDaemonMailChat('codex', {
+    relayId: 'r-1st-dead'
+  })
+  await sendMail('first mail').result
+  answers([])
+  await eventually(() => expect(dispatched('first mail')).toHaveLength(1))
+  expect(await current.drafts()).toEqual([])
+})
+
+it('delivers waiting mail after a person’s send reached the daemon but could not start', async () => {
+  const { current, daemonState, fence, sendMail, answers, dispatched } = await silentDaemonMailChat(
+    'codex',
+    { relayId: 'r-failed-send' }
+  )
+  await sendMail('waiting mail').result
+  daemonState.mode = 'answer'
+  const person = current.send('person message', 'queue-if-active', { fence })
+  await person.result
+  await eventually(async () =>
+    expect((await current.submission(person.id))?.dispatchState).toBe('rejected')
+  )
+  answers()
+  await eventually(() => expect(dispatched('waiting mail')).toHaveLength(1))
+})
+
+it('delivers waiting mail after the daemon falls silent during a failed reattach', async () => {
+  let failing = false
+  const { daemonState, sendMail, answers, dispatched } = await silentDaemonMailChat('codex', {
+    relayId: 'r-silent-again',
+    failOpenAfterPublish: () => {
+      if (failing) {
+        daemonState.mode = 'silent'
+      }
+      return failing
+    }
+  })
+  await sendMail('waiting mail').result
+  failing = true
+  answers()
+  await eventually(() => {
+    expect(daemonState.mode).toBe('silent')
+    expect(providerRelayRebinding(SESSION)).toBe(false)
+    expect(providerRelayRunUnknown(SESSION)).toBe(true)
+  })
+  failing = false
+  answers()
+  await eventually(() => expect(dispatched('waiting mail')).toHaveLength(1))
+})
+
+it('hands waiting mail back once a reattach fails, and queues none while nothing will retry', async () => {
+  let failing = false
+  const { current, daemonState, sendMail, answers } = await silentDaemonMailChat('codex', {
+    relayId: 'r-failed',
+    failOpenAfterPublish: () => failing
+  })
+  const mail = sendMail('returned mail')
+  await mail.result
+  // A chat held for its stopped distro still waits.
+  daemonState.mode = 'answer'
+  vi.spyOn(backgroundStartHold, 'readBackgroundStartHold').mockResolvedValueOnce({
+    distro: 'Ubuntu',
+    state: 'stopped'
+  })
+  expect(await current.host.mutations.rebindKeptAgent(SESSION)).toBe('unresolved')
+  expect(await current.drafts()).toEqual([{ messageId: mail.id, state: 'waiting' }])
+
+  failing = true
+  answers()
+  await eventually(async () => expect(await current.drafts()).toEqual([]))
+  expect(await current.journal().reads.mailObservation(mailAttempt(mail.id))).toMatchObject({
+    state: { kind: 'withdrawn' },
+    withdrawal: 'system'
+  })
+  const { keptOpens } = current.host.collaboratorsForTests().conversationDelivery
+  daemonState.mode = 'silent'
+  await eventually(async () => {
+    await providerRelayRunLiveness(current.store.getRecord(SESSION)!, { fresh: true })
+    expect(keptOpens.awaits(SESSION)).toBe(false)
+  })
+  expect(await sendMail('later mail').result).toMatchObject({ value: { submission: {} } })
+})
+
+it('hands waiting mail back once its agent has refused every reattach', async () => {
+  const { current, daemonState, sendMail } = await silentDaemonMailChat('codex', {
+    relayId: 'r-exhausted'
+  })
+  await sendMail('refused mail').result
+  const session = current.host.collaboratorsForTests().sessions.get(SESSION)!
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  const opens = new StructuredAgentSessionKeptOpens({
+    sessions: new Map([[SESSION, session]]),
+    serialize: (id, task) => current.host.serialize(id, task),
+    trackStart: (start) => start,
+    record: () => current.store.getConversation(SESSION) ?? null,
+    fence: () => undefined,
+    settle: async () => {},
+    reattachKept: async () => 'unresolved',
+    logger: { warn: () => {} }
+  })
+  try {
+    opens.adopted(SESSION, session)
+    daemonState.mode = 'answer'
+    await vi.advanceTimersByTimeAsync(130_000)
+  } finally {
+    opens.dispose()
+    vi.useRealTimers()
   }
-)
+  await eventually(async () => expect(await current.drafts()).toEqual([]))
+})

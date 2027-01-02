@@ -6,6 +6,7 @@ import {
   unroutedProviderRelayRunLiveness,
   type ProviderRelayRunRecord
 } from '../../../provider-relay/app-provider-relays'
+import { providerRelayRebinding } from '../../../provider-relay/provider-relay-kept-rebind'
 import { keptProviderRelay } from '../../../provider-relay/provider-relay-launch-inventory'
 import { watchProviderRelayInstance } from '../../../provider-relay/provider-relay-instance-signals'
 import { onWslDistroGateNote } from '../../../wsl/discovery/wsl-background-distro-gate'
@@ -117,7 +118,11 @@ export class StructuredAgentSessionKeptOpens {
         : await unroutedProviderRelayRunLiveness(record)
       if (verdict === 'gone') {
         await this.settleNow(chatKey)
-      } else if (verdict === 'kept') {
+      } else if (
+        verdict === 'kept' &&
+        !input.sessions.get(chatKey)?.journal.queuedMessages.waitingCount()
+      ) {
+        // Else the wait goes on, so a start that fails now can't strand the waiting cards.
         this.release(chatKey)
       }
       return verdict
@@ -153,6 +158,14 @@ export class StructuredAgentSessionKeptOpens {
     this.waitingOn.set(sessionId, instance)
     this.arm(retry.dueAt)
     return true
+  }
+
+  /** Whether a retry or a reattach under way will decide the open chat's undecided agent. */
+  awaits(sessionId: string): boolean {
+    return (
+      providerRelayRebinding(sessionId) ||
+      (this.waitingOn.has(sessionId) && providerRelayRunUnknown(sessionId))
+    )
   }
 
   /** A person looks at the chat: one still waiting asks now, not at its next backoff. */

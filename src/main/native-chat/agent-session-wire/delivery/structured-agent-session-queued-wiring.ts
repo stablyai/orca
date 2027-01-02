@@ -31,8 +31,7 @@ import {
 import { moveQueuedStructuredAgentMessage } from './structured-agent-session-queued-move'
 import {
   providerRelayMayKeepChat,
-  providerRelayRunLiveness,
-  providerRelayRunUnknown
+  providerRelayRunLiveness
 } from '../../../provider-relay/app-provider-relays'
 import { providerRelayRebinding } from '../../../provider-relay/provider-relay-kept-rebind'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
@@ -53,10 +52,6 @@ export function wireStructuredAgentSessionQueuedMessages(
       (await providerRelayRunLiveness(record)) !== 'gone'
     )
   }
-  const keptAgentPendingForDrain = (sessionId: string) =>
-    providerRelayRunUnknown(sessionId) || providerRelayRebinding(sessionId)
-      ? Promise.resolve(true)
-      : keptAgentPending(sessionId)
   let restartContinued = false
   /** 'released': clients may have read the card as next since, so a new hold is published again. */
   const mailHolds = new WeakMap<object, 'held' | 'released'>()
@@ -73,7 +68,9 @@ export function wireStructuredAgentSessionQueuedMessages(
       structuredAgentSessionConversationFence(context().deps.store, sessionId),
     wakeDelivery: (sessionId) => context().wakeDelivery(sessionId),
     publishLeftOut: (sessionId) => context().publishLeftOut?.(sessionId),
-    keptAgentPending: keptAgentPendingForDrain,
+    // Asking a silent daemon here would hold the chat's lane; the wait wakes the queue when it ends.
+    keptAgentPending: async (sessionId) =>
+      context().keptAgentAwaited?.(sessionId) || keptAgentPending(sessionId),
     restartContinued: () => restartContinued,
     // Claiming a pick while the chat owes work would stage a switch that blocks that very work.
     owedWork: async (sessionId) => {

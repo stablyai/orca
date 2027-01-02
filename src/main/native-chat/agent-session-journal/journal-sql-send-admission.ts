@@ -186,6 +186,7 @@ export function applyJournalSqlSendAdmission(
         automatic: failedTurn,
         queueBehindFailure: operation.queueBehindFailure,
         steer: false,
+        passesMail: keptAwaited,
         mail: facts.mail,
         // Unclaimed mail must not supersede a continuation of the turn that held it.
         releasedMailTurn: operation.continuationOfTurnItemId ? undefined : facts.releasedMailTurn
@@ -193,11 +194,7 @@ export function applyJournalSqlSendAdmission(
       if (next.kind === 'needs-custody') {
         return empty(next)
       }
-      queue =
-        next.kind === 'selected' &&
-        ((next.card !== null &&
-          !(keptAwaited && operation.fromPerson && orchestrationMailNotice(next.card.body.from))) ||
-          next.failureHeld === true)
+      queue = next.kind === 'selected' && (next.card !== null || next.failureHeld === true)
       staleCard = queue && next.kind === 'selected' && next.owed === 'stale'
     }
   }

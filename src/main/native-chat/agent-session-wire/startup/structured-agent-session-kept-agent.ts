@@ -134,15 +134,14 @@ async function rebind(
   // abandoned rebind's agent (handed back at quit) is listed again and stays unresolved.
   const live = record ? await providerRelayRunLiveness(record, { fresh: true }) : 'gone'
   if (live !== 'gone') {
-    if (outcome && !outcome.ok && outcome.childPublished) {
-      if (live === 'kept' && !waits) {
-        await context.serialize(sessionId, async () => {
-          const waiting = context.sessions.get(sessionId)
-          if (waiting && !waiting.child) {
-            await returnWaitingMail(waiting)
-          }
-        })
-      }
+    // Undecided again, its daemon start is asked again instead.
+    if (live === 'kept' && outcome && !outcome.ok && outcome.childPublished) {
+      await context.serialize(sessionId, async () => {
+        const waiting = context.sessions.get(sessionId)
+        if (waiting) {
+          await returnWaitingMail(waiting)
+        }
+      })
       return 'failed'
     }
     awaitRun()
