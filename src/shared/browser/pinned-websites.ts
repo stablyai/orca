@@ -34,7 +34,7 @@ export const MAX_PINNED_WEBSITES = 50
 export const MAX_PINNED_WEBSITE_NAME_LENGTH = 40
 const MAX_URL_LENGTH = 4096
 /** Icons are saved with the settings, so the window shrinks inline ones before saving. */
-export const MAX_PINNED_WEBSITE_ICON_LENGTH = 32 * 1024
+const MAX_PINNED_WEBSITE_ICON_LENGTH = 32 * 1024
 
 /** The owner of pinned websites' browser records: not a workspace, so nothing lists or saves them as tabs. */
 export const PINNED_WEBSITES_OWNER_ID = 'pinned-websites'

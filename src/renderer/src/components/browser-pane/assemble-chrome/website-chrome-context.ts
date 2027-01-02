@@ -1,7 +1,7 @@
 import { createContext, type ReactNode } from 'react'
 
 /** What a pinned website's page changes in the browser's own chrome. Null in every browser tab. */
-export type WebsiteChrome = {
+type WebsiteChrome = {
   /** The site's icon and name, before Back. */
   leading: ReactNode
   /** The site's own actions, first in the ⋯ menu. */

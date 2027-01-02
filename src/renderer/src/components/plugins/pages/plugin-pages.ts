@@ -31,7 +31,7 @@ import {
 } from './plugin-page-arrangement'
 
 /** A pinned website in the plugin page list: the same order, drag, hide and More. */
-export type WebsitePage = {
+type WebsitePage = {
   tabKey: WebsitePageKey
   title: string
   /** The site's host, which tells apart two pages with one name. */
