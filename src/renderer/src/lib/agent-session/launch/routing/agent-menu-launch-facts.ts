@@ -82,13 +82,8 @@ export function agentMenuContextKeys(
   launchCwd: string | null | undefined,
   facts: AgentMenuLaunchFacts
 ): { acquisitionKey: string; contextKey: string; hostKey: string } {
-  const { hostOnline: _hostOnline, ...acquisitionFacts } = facts
-  const {
-    runtimeId: _runtimeId,
-    contact: _contact,
-    checking: _checking,
-    ...identityFacts
-  } = acquisitionFacts
+  const { hostOnline: _hostOnline, checking: _checking, ...acquisitionFacts } = facts
+  const { runtimeId: _runtimeId, contact: _contact, ...identityFacts } = acquisitionFacts
   return {
     acquisitionKey: JSON.stringify([workspace, launchCwd, acquisitionFacts]),
     contextKey: JSON.stringify([workspace, launchCwd, identityFacts]),

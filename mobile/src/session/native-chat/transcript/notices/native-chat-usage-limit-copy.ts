@@ -47,19 +47,65 @@ export function nativeChatUsageLimitReached(
   }
 }
 
+/** iOS can't balance lines: keeps the last word from standing alone. */
+const keepLastWordCompany = (text: string) => text.replace(/ (?=\S+$)/, '\u00A0')
+
+/** The card's sentence once the limit has reset. */
+export function nativeChatUsageLimitHasReset(
+  limit: AgentSessionUsageLimit | undefined,
+  agentName: string | null | undefined,
+  t: Translate
+): string {
+  const agent = agentName || t('chat.usageLimit.theAgent', 'The agent')
+  const say = (): string => {
+    switch (limit?.window) {
+      case 'session':
+        return t('chat.usageLimit.sessionHasReset', "{{agent}}'s session limit has reset", {
+          agent
+        })
+      case 'weekly':
+        return t('chat.usageLimit.weeklyHasReset', "{{agent}}'s weekly limit has reset", { agent })
+      case 'weeklyModel':
+        return t(
+          'chat.usageLimit.weeklyModelHasReset',
+          "{{agent}}'s weekly model limit has reset",
+          {
+            agent
+          }
+        )
+      case 'credits':
+        return t('chat.usageLimit.creditsHasReset', "{{agent}}'s extra usage limit has reset", {
+          agent
+        })
+      case undefined:
+        return t('chat.usageLimit.limitHasReset', "{{agent}}'s limit has reset", { agent })
+    }
+  }
+  return keepLastWordCompany(say())
+}
+
+/** The card's sentence once the chat can go on before the limit's own reset, in the computer's words:
+ *  the host says only when, not whether another account or new room on this one allows it. */
+export function nativeChatUsageLimitCanContinue(
+  agentName: string | null | undefined,
+  t: Translate
+): string {
+  const agent = agentName || t('chat.usageLimit.theAgent', 'The agent')
+  return keepLastWordCompany(
+    t('chat.usageLimit.canContinueNow', '{{agent}} can continue now', { agent })
+  )
+}
+
 /** The card's muted time: the reset Orca waits for, on the account the chat moved to when that
- *  one is out too, or "Reset" once it passed. Null when the host gave no time. */
+ *  one is out too. Null once it passed, or when the host gave no time. */
 export function nativeChatUsageLimitMeta(
   status: { at: number | undefined; passed: boolean; limitedAccount: string | undefined },
   t: Translate,
   locale: string
 ): string | null {
   const { at, passed, limitedAccount } = status
-  if (at === undefined) {
+  if (at === undefined || passed) {
     return null
-  }
-  if (passed) {
-    return t('chat.usageLimit.metaReset', 'Reset')
   }
   const time = nativeChatUsageLimitClock(at, locale)
   return limitedAccount

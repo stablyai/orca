@@ -9,6 +9,7 @@ import { MobileMarkdownSlackPeopleContext } from '../../components/markdown/pars
 import { useCallback, useContext, useLayoutEffect, useMemo, useRef } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { MobileNativeChatView, type MobileNativeChatInputLockReason } from './MobileNativeChatView'
+import { useMobileStreamedTranscript } from './transcript/ingestion/mobile-streamed-reply'
 import { useMobileNativeChatProjection } from './transcript/projection/use-mobile-native-chat-projection'
 import { useMobileNativeChatStartFailure } from './status/use-mobile-native-chat-start-failure'
 import { useMobileNativeChatDockedTaskList } from './input/tasks/use-mobile-native-chat-docked-task-list'
@@ -29,6 +30,7 @@ import {
   MobileNativeChatReplyRevealsContext,
   useMobileNativeChatReplyReveals
 } from './transcript/tool-results/mobile-native-chat-reply-reveals'
+import { MobileNativeChatReplySheetsProvider } from './transcript/message-actions/MobileNativeChatReplySheets'
 import { MobileNativeChatRowOverlaysHost } from './transcript/message-actions/MobileNativeChatRowOverlaysHost'
 import type { MobileLinkOpenMode } from '../../storage/preferences'
 import { nativeChatAskRequiresTerminal } from '../../../../src/shared/native-chat/native-chat-agent-support'
@@ -37,6 +39,7 @@ import { MobileNativeChatNoticeContext } from './transcript/notices/mobile-nativ
 import { useMobileChatCliUpdate } from './transcript/notices/use-mobile-chat-cli-update'
 import { useMobileChatAccountSheets } from './transcript/notices/MobileChatProviderAccountSheet'
 import type { MobileNativeChatImageSource } from './visual/mobile-native-chat-image-preview'
+import type { MobileNativeChatFailedSend } from './composer/delivery/use-mobile-native-chat-send-error'
 import type { MobileNativeChatHostOutage } from './status/mobile-native-chat-host-outage'
 import { MobileMarkdownLinksContext } from '../../components/markdown/links/mobile-markdown-links-context'
 import type { MobileAgentInstall } from './install/use-mobile-agent-install'
@@ -68,6 +71,7 @@ export type MobileNativeChatOverlayProps = {
   inputLockReason: MobileNativeChatInputLockReason | null
   sendErrorMessage: string | null
   onClearSendError: () => void
+  failedSend: MobileNativeChatFailedSend
   /** Stable host/worktree/tab identity for accepted-send completion fencing. */
   sendSurfaceId: string
   sessionId: string | null
@@ -111,6 +115,7 @@ export function MobileNativeChatOverlayContent({
   inputLockReason,
   sendErrorMessage,
   onClearSendError,
+  failedSend,
   sendSurfaceId,
   sessionId,
   getSendCompletionGeneration,
@@ -126,13 +131,14 @@ export function MobileNativeChatOverlayContent({
   onToast
 }: MobileNativeChatOverlayProps): React.JSX.Element {
   const session = controller.nativeChatSession
-  const agent = controller.nativeChatAgent ?? ''
-  const fullContent = useMobileNativeChatMessageDetail(
-    session.messages,
-    controller.nativeChatItemSource
+  const { messages, turnJournal } = useMobileStreamedTranscript(
+    controller.nativeChatStreamedReply,
+    { messages: session.messages, turnJournal: controller.nativeChatTurnJournal }
   )
+  const agent = controller.nativeChatAgent ?? ''
+  const fullContent = useMobileNativeChatMessageDetail(messages, controller.nativeChatItemSource)
   const seed = useMemo(() => chatPeopleSeed(session.askers), [session.askers])
-  const slackPeople = useMemo(() => slackPeopleOf(session.messages, seed), [session.messages, seed])
+  const slackPeople = useMemo(() => slackPeopleOf(messages, seed), [messages, seed])
   const sessionCommands = controller.nativeChatSessionCommands.commands
   const invocations = useMemo(
     () => nativeChatInvocations(controller.nativeChatAgent, sessionCommands),
@@ -149,15 +155,11 @@ export function MobileNativeChatOverlayContent({
     ],
     controller.nativeChatShowsCiResultLines
   )
-  const { rows: folded, startFailure } = useMobileNativeChatStartFailure(
-    projected,
-    session.messages,
-    {
-      structured: controller.nativeChatTurnJournal !== null,
-      failedId: controller.nativeChatStartFailureId
-    }
-  )
-  const taskList = useMobileNativeChatDockedTaskList(folded, controller.nativeChatTurnJournal)
+  const { rows: folded, startFailure } = useMobileNativeChatStartFailure(projected, messages, {
+    structured: turnJournal !== null,
+    failedId: controller.nativeChatStartFailureId
+  })
+  const taskList = useMobileNativeChatDockedTaskList(folded, turnJournal)
   const streaming = controller.nativeChatStreamingText ?? null
   const senderSource = useContext(MobileAgentMessageContext)
   const dockWorkers = controller.nativeChatWorkerDock
@@ -240,6 +242,7 @@ export function MobileNativeChatOverlayContent({
     () => ({
       hostName,
       view: 'chat' as const,
+      ...(agent ? { agent } : {}),
       ...(agentName ? { agentName } : {}),
       onRunInTerminal: runInTerminal,
       usageLimit,
@@ -265,6 +268,7 @@ export function MobileNativeChatOverlayContent({
     }),
     [
       hostName,
+      agent,
       agentName,
       continuation,
       onClearSendError,
@@ -299,7 +303,7 @@ export function MobileNativeChatOverlayContent({
                   <MobileNativeChatNoticeContext.Provider value={noticeView}>
                     <MobileNativeChatView
                       itemNavigation={session.itemNavigation}
-                      messages={session.messages}
+                      messages={messages}
                       folded={folded}
                       status={session.status}
                       error={session.error}
@@ -316,7 +320,7 @@ export function MobileNativeChatOverlayContent({
                       turnIndicator={controller.nativeChatTurnIndicator}
                       workingStartedAt={controller.nativeChatWorkingStartedAt}
                       settledTurns={controller.nativeChatSettledTurns}
-                      turnJournal={controller.nativeChatTurnJournal}
+                      turnJournal={turnJournal}
                       showsTurnDiffs={controller.nativeChatShowsTurnDiffs}
                       transcriptLoading={session.transcriptLoading}
                       attentionRead={controller.nativeChatAttentionRead}
@@ -403,6 +407,7 @@ export function MobileNativeChatOverlayContent({
                       }
                       onDismissSendError={continueFailed ? continuation?.dismissFailure : undefined}
                       onClearSendError={onClearSendError}
+                      failedSend={failedSend}
                       {...mentionFiles}
                       skillDiscovery={controller.nativeChatSkills}
                       onNeedSkills={controller.loadNativeChatSkills}
@@ -425,8 +430,8 @@ export function MobileNativeChatOverlayContent({
     <MobileMarkdownSlackPeopleContext.Provider value={slackPeople}>
       <MobileNativeChatInvocationsContext.Provider value={invocations}>
         <MobileNativeChatLiveSheetProvider>
-          <MobileNativeChatLaunchedTasksProvider rows={session.messages}>
-            {chat}
+          <MobileNativeChatLaunchedTasksProvider rows={messages}>
+            <MobileNativeChatReplySheetsProvider>{chat}</MobileNativeChatReplySheetsProvider>
           </MobileNativeChatLaunchedTasksProvider>
         </MobileNativeChatLiveSheetProvider>
       </MobileNativeChatInvocationsContext.Provider>

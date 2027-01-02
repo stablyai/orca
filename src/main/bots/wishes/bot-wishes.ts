@@ -14,10 +14,11 @@ import type { BotMemoryHistoryView } from '#shared/bots/soul-memory/bot-memory-h
 import { BOT_WISH_LIMITS, type BotWish, type BotWishPage } from '#shared/bots/wishes/bot-wish'
 import { BotItemError } from '../items/bot-item-error'
 import type { BotMemoryRecord } from '../soul-memory/bot-memory-record'
+import type { BotSoulRecord } from '../soul-memory/bot-soul-record'
 import { deciderForBot } from '../team-share/name-for-bot'
 import { teammateOf } from '../turns/bot-turn-audience'
 import { botHomeFolder, type BotHomeFilesystem } from '../workspaces/bot-home'
-import type { BotWishStore, StoredWish } from './bot-wish-store'
+import type { BotWishAudit, BotWishStore, StoredWish } from './bot-wish-store'
 import { readBotWish, readNewerLine, type BotWishReading } from './bot-wish-text'
 
 type BotWishWords = Pick<StoredWish, 'botId' | 'chatId' | 'file' | 'edits' | 'title' | 'why'>
@@ -42,7 +43,12 @@ export class BotWishes {
       bots: () => readonly Bot[]
       fs: Pick<BotHomeFilesystem, 'readText' | 'replaceText' | 'fileMissing'>
       memory: Pick<BotMemoryRecord, 'change'>
+      soul: Pick<BotSoulRecord, 'wrote'>
       changed: (botId: string) => void
+      /** Whose call this is, for the bot's team. */
+      audit: (botId: string) => BotWishAudit
+      /** One was approved or declined, at once or as it is found out later. */
+      decided: (wish: StoredWish, audit: BotWishAudit) => void
       onTeam: (botId: string) => boolean
       /** Null while this computer is signed out of Orca. */
       ownerName: () => string | null
@@ -183,14 +189,15 @@ export class BotWishes {
         throw changedSince()
       }
       const at = Date.now()
+      const audit = this.deps.audit(botId)
       if (!yes || !text) {
-        await this.put({ ...wish, decided: { how: yes ? 'there' : 'no', by, at }, owed: true })
+        await this.putDecided({ ...wish, decided: { how: yes ? 'there' : 'no', by, at } }, audit)
         return
       }
       const saving = { by, name: by ?? this.deps.ownerName(), at, text }
-      await this.put({ ...wish, saving })
+      await this.put({ ...wish, saving: { ...saving, audit } })
       if (await this.saveText(wish, saving)) {
-        await this.put({ ...wish, decided: { how: 'yes', ...saving }, owed: true })
+        await this.putDecided({ ...wish, decided: { how: 'yes', ...saving } }, audit)
         return
       }
       await this.settle()
@@ -260,14 +267,13 @@ export class BotWishes {
       if (!saving || !bot) {
         continue
       }
+      const { audit, ...saved } = saving
       const path = fileOf(bot, wish)
       const today = await this.deps.fs.readText(path)
       if (today !== null || (await this.deps.fs.fileMissing(path))) {
-        await this.put(
-          today === saving.text.after
-            ? { ...wish, decided: { how: 'yes', ...saving }, owed: true }
-            : wish
-        )
+        await (today === saving.text.after
+          ? this.putDecided({ ...wish, decided: { how: 'yes', ...saved } }, audit)
+          : this.put(wish))
       }
     }
   }
@@ -279,7 +285,15 @@ export class BotWishes {
     const bot = this.botOf(wish.botId)
     try {
       if (!bot || wish.file === 'soul') {
-        return !!bot && (await this.deps.fs.replaceText(fileOf(bot, wish), text.before, text.after))
+        if (!bot) {
+          return false
+        }
+        try {
+          return await this.deps.fs.replaceText(fileOf(bot, wish), text.before, text.after)
+        } finally {
+          // Also after a failure, which can come once the text is in place.
+          this.deps.soul.wrote(bot.id, botHomeFolder(bot), { kind: 'wish' }, text)
+        }
       }
       const author = {
         kind: 'owner',
@@ -395,6 +409,11 @@ export class BotWishes {
 
   private botOf(botId: string): Bot | undefined {
     return this.deps.bots().find((entry) => entry.id === botId)
+  }
+
+  private async putDecided(wish: StoredWish, audit: BotWishAudit): Promise<void> {
+    await this.put({ ...wish, owed: true })
+    this.deps.decided(wish, audit)
   }
 
   private async put(wish: StoredWish): Promise<void> {

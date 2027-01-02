@@ -260,7 +260,8 @@ export function createRichMarkdownEditorConfig(
       current.clearAnnotationTarget()
       current.flushPendingSerialization()
     },
-    onCreate: ({ editor: nextEditor }) => {
+    // Not in onCreate: that comes from a timer, after the keyboard can already be here.
+    onMount: ({ editor: nextEditor }) => {
       const current = readParams()
       // Repair empty lists while keeping hard-wrapped prose in one paragraph for CSS reflow.
       normalizeEmptyListItems(nextEditor)
@@ -272,6 +273,9 @@ export function createRichMarkdownEditorConfig(
       setRichMarkdownCommittedSource(nextEditor, current.content)
       restoreRichMarkdownSelection(nextEditor, current.scrollCacheKey)
       current.isInitializingRef.current = false
+    },
+    onCreate: ({ editor: nextEditor }) => {
+      const current = readParams()
       current.cancelAutoFocusRef.current?.()
       const active = document.activeElement
       if (

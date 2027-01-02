@@ -6,9 +6,14 @@ import {
   CheckoutIdentityRefusal,
   SUBMODULE_REMOVAL_REFUSAL
 } from '#shared/worktree/removal/removal'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import { ensureCheckoutDeletable } from '../../../filesystem/undeletable-folder'
 import { resolveGitDir } from '../../../git/source-control/resolve-git-dir'
 import { listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
-import { isWorktreePathDescendant } from '../../../git/worktrees/catalog/worktree-path-comparison'
+import {
+  areWorktreePathsEqual,
+  isWorktreePathDescendant
+} from '../../../git/worktrees/catalog/worktree-path-comparison'
 import { hasLinkedWorktreeSubmoduleStore } from '../../../git/worktrees/removal/prunable-worktree-registration-removal'
 import { getErrorCode } from '../../../git/worktrees/worktree-operation-options'
 import {
@@ -110,6 +115,21 @@ export async function assertNoWorktreeInsideCompanion({
       throw new CheckoutIdentityRefusal(
         `Refusing to delete workspace because ${displayName} contains another registered worktree: ${nested}`
       )
+    }
+  }
+}
+
+/** Call after the archive script, which may make protected folders deletable, and before terminals stop. */
+export async function ensureCompanionsDeletable(
+  meta: Pick<WorktreeMeta, 'taskFolderRoot' | 'taskFolderMembers'> | undefined,
+  anchorCheckoutPath = ''
+): Promise<void> {
+  if (!meta?.taskFolderRoot || !meta.taskFolderMembers) {
+    return
+  }
+  for (const { kind, checkoutPath } of meta.taskFolderMembers) {
+    if (kind === 'git' && !areWorktreePathsEqual(checkoutPath, anchorCheckoutPath)) {
+      await ensureCheckoutDeletable(checkoutPath)
     }
   }
 }

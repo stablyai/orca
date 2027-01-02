@@ -44,6 +44,7 @@ export type NativeChatTranscriptRowContext = {
   agentName?: string
   /** The agent's English name as its host writes it, for matching host words. */
   hostAgentName?: string
+  executionHostId?: string
   /** The chat this transcript shows, so its replies draw at once only text their own chat held. */
   heldTextSession?: string
   /** Its agent saves replies as they grow, so a reply that redraws whole may show only saves. */
@@ -113,17 +114,18 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
   // Offered only on the conversation's own turn-opening prompts (`nativeChatRowOffersRewind`).
   const rewind = useContext(NativeChatRewindContext)
   const fork = useContext(NativeChatForkContext)
-  const { expandSignal, onScrollMessageToTop, runtimeContext } = context
+  const { expandSignal, executionHostId, onScrollMessageToTop, runtimeContext } = context
   const renderUpdate = useCallback(
     (update: NativeChatMessage) => (
       <MessageRow
         message={update}
+        executionHostId={executionHostId}
         expandSignal={expandSignal}
         onScrollMessageToTop={onScrollMessageToTop}
         runtimeContext={runtimeContext}
       />
     ),
-    [expandSignal, onScrollMessageToTop, runtimeContext]
+    [executionHostId, expandSignal, onScrollMessageToTop, runtimeContext]
   )
   if (slot.kind === 'subagent') {
     return (
@@ -252,6 +254,7 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
           message={message}
           agentName={context.agentName}
           hostAgentName={context.hostAgentName}
+          executionHostId={context.executionHostId}
           previousTodoWrite={predecessors?.todowrite}
           previousUpdatePlan={predecessors?.update_plan}
           revealedDiff={

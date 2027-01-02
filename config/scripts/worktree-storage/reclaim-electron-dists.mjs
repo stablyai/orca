@@ -64,6 +64,122 @@ function adoptInto(distPath, entry, identity) {
   return true
 }
 
+/** The Electron a worktree has installed for this computer, or null when there is none to read. */
+function readInstalledDist(worktree) {
+  const electronPackageDir = path.join(worktree, 'node_modules', 'electron')
+  const distPath = path.join(electronPackageDir, 'dist')
+  if (!existsSync(path.join(electronPackageDir, 'package.json')) || !existsSync(distPath)) {
+    return null
+  }
+  if (statSync(distPath, { throwIfNoEntry: false })?.isDirectory() !== true) {
+    return null
+  }
+  try {
+    const { version } = JSON.parse(
+      readFileSync(path.join(electronPackageDir, 'package.json'), 'utf8')
+    )
+    const platformPath = getElectronPlatformPath(process.platform)
+    return { electronPackageDir, distPath, version, platformPath }
+  } catch {
+    return null
+  }
+}
+
+function isWritableDirectory(directory) {
+  try {
+    // Elevated POSIX users can pass W_OK even when the install is deliberately read-only.
+    if (process.platform !== 'win32' && (statSync(directory).mode & 0o222) === 0) {
+      return false
+    }
+    accessSync(directory, constants.W_OK)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Makes one worktree use the shared copy, or says what it would do; adds the result to `totals`. */
+function shareWorktreeDist(worktree, { apply, report, warn }, totals) {
+  const installed = readInstalledDist(worktree)
+  if (!installed) {
+    return
+  }
+  const { electronPackageDir, distPath, version, platformPath } = installed
+  if (!isUsableElectronDist(distPath, version, platformPath)) {
+    report(`skip  ${worktree}  (dist is not a complete Electron ${version})`)
+    totals.skipped += 1
+    return
+  }
+  const entry = resolveSharedElectronDistEntry({
+    repoRoot: worktree,
+    electronPackageDir,
+    version,
+    targetPlatform: process.platform,
+    targetArch: process.arch
+  })
+  if (entry === null || hasAdoptedSharedElectronDist(entry)) {
+    return
+  }
+  if (!isWritableDirectory(electronPackageDir)) {
+    report(`skip  ${worktree}  (Electron package directory is not writable)`)
+    totals.skipped += 1
+    return
+  }
+
+  const size = measureTreeBytes(distPath)
+  if (!apply) {
+    report(`would share  ${worktree}  ${(size / 1024 ** 3).toFixed(2)} GiB  (${version})`)
+    totals.reclaimed += size
+    totals.converted += 1
+    return
+  }
+  try {
+    const identity = { version, platformPath }
+    if (!existsSync(entry.entryPath)) {
+      seedSharedCache(worktree, distPath, entry, identity, { report, warn }, totals)
+    } else if (adoptInto(distPath, entry, identity)) {
+      recordAdoptedSharedElectronDist(entry, writeFileSync)
+      totals.reclaimed += size
+      totals.converted += 1
+      report(`shared  ${worktree}  ${(size / 1024 ** 3).toFixed(2)} GiB logical file data`)
+    } else {
+      warn(`skip  ${worktree}  (shared Electron copy could not be prepared)`)
+      totals.skipped += 1
+    }
+  } catch (error) {
+    // A worktree that fails is left exactly as it was; it still has its own working dist.
+    warn(`skip  ${worktree}  (${error instanceof Error ? error.message : String(error)})`)
+    totals.skipped += 1
+  }
+}
+
+/** The first worktree with this Electron gives its copy to the cache, so nothing is reclaimed yet. */
+function seedSharedCache(worktree, distPath, entry, identity, { report, warn }, totals) {
+  if (publishSharedElectronDist(distPath, entry, identity)) {
+    recordAdoptedSharedElectronDist(entry, writeFileSync)
+    report(`seeded  ${worktree}  -> ${entry.entryPath}`)
+    totals.converted += 1
+  } else {
+    warn(`skip  ${worktree}  (shared Electron cache could not be prepared)`)
+    totals.skipped += 1
+  }
+}
+
+function reportTotals({ converted, reclaimed, skipped }, pruned, { apply, report }) {
+  report(
+    `\n${apply ? 'Shared' : 'Would share'} ${converted} worktree(s); ` +
+      `logical file data ~${(reclaimed / 1024 ** 3).toFixed(2)} GiB (shared blocks affect disk savings)` +
+      `${skipped > 0 ? `; skipped ${skipped}` : ''}`
+  )
+  report(
+    `${apply ? 'Pruned' : 'Would prune'} ${pruned.removed} unused shared Electron cache entry(s); ` +
+      `logical file data ~${(pruned.reclaimedBytes / 1024 ** 3).toFixed(2)} GiB` +
+      `${pruned.retained > 0 ? `; retained ${pruned.retained} in-use or recent` : ''}` +
+      `${pruned.skipped > 0 ? `; skipped ${pruned.skipped}` : ''}` +
+      `${apply ? '' : '\nRe-run with --apply to do it.'}`
+  )
+}
+
 export async function reclaimElectronDists({
   repoRoot = process.cwd(),
   apply = false,
@@ -86,104 +202,10 @@ export async function reclaimElectronDists({
     normalizedExclude !== null && canonicalPath(worktree) === normalizedExclude
   const { commonDirectory, worktrees } = repository ?? (await localRepositoryWorktrees(repoRoot))
 
-  let reclaimed = 0
-  let converted = 0
-  let skipped = 0
-
+  const totals = { converted: 0, reclaimed: 0, skipped: 0 }
   for (const worktree of worktrees) {
-    if (isExcluded(worktree)) {
-      continue
-    }
-    const electronPackageDir = path.join(worktree, 'node_modules', 'electron')
-    const distPath = path.join(electronPackageDir, 'dist')
-    if (!existsSync(path.join(electronPackageDir, 'package.json')) || !existsSync(distPath)) {
-      continue
-    }
-    if (statSync(distPath, { throwIfNoEntry: false })?.isDirectory() !== true) {
-      continue
-    }
-
-    let version
-    try {
-      version = JSON.parse(
-        readFileSync(path.join(electronPackageDir, 'package.json'), 'utf8')
-      ).version
-    } catch {
-      continue
-    }
-    const targetPlatform = process.platform
-    const targetArch = process.arch
-    let platformPath
-    try {
-      platformPath = getElectronPlatformPath(targetPlatform)
-    } catch {
-      continue
-    }
-    if (!isUsableElectronDist(distPath, version, platformPath)) {
-      report(`skip  ${worktree}  (dist is not a complete Electron ${version})`)
-      skipped += 1
-      continue
-    }
-
-    const entry = resolveSharedElectronDistEntry({
-      repoRoot: worktree,
-      electronPackageDir,
-      version,
-      targetPlatform,
-      targetArch
-    })
-    if (entry === null) {
-      continue
-    }
-    if (hasAdoptedSharedElectronDist(entry)) {
-      continue
-    }
-
-    try {
-      // Elevated POSIX users can pass W_OK even when the install is deliberately read-only.
-      if (process.platform !== 'win32' && (statSync(electronPackageDir).mode & 0o222) === 0) {
-        throw new Error('Electron package directory has no write permission bits')
-      }
-      accessSync(electronPackageDir, constants.W_OK)
-    } catch {
-      report(`skip  ${worktree}  (Electron package directory is not writable)`)
-      skipped += 1
-      continue
-    }
-
-    const size = measureTreeBytes(distPath)
-    if (!apply) {
-      report(`would share  ${worktree}  ${(size / 1024 ** 3).toFixed(2)} GiB  (${version})`)
-      reclaimed += size
-      converted += 1
-      continue
-    }
-
-    try {
-      if (!existsSync(entry.entryPath)) {
-        if (publishSharedElectronDist(distPath, entry, { version, platformPath })) {
-          recordAdoptedSharedElectronDist(entry, writeFileSync)
-          report(`seeded  ${worktree}  -> ${entry.entryPath}`)
-          converted += 1
-        } else {
-          warn(`skip  ${worktree}  (shared Electron cache could not be prepared)`)
-          skipped += 1
-        }
-        continue
-      }
-      if (adoptInto(distPath, entry, { version, platformPath })) {
-        recordAdoptedSharedElectronDist(entry, writeFileSync)
-        reclaimed += size
-        converted += 1
-        report(`shared  ${worktree}  ${(size / 1024 ** 3).toFixed(2)} GiB logical file data`)
-      } else {
-        warn(`skip  ${worktree}  (shared Electron copy could not be prepared)`)
-        skipped += 1
-      }
-    } catch (error) {
-      // A worktree that fails is left exactly as it was; it still has its own working dist.
-      warn(`skip  ${worktree}  (${error instanceof Error ? error.message : String(error)})`)
-      skipped += 1
+    if (!isExcluded(worktree)) {
+      shareWorktreeDist(worktree, { apply, report, warn }, totals)
     }
   }
 
@@ -204,19 +226,9 @@ export async function reclaimElectronDists({
     warn
   })
 
-  report(
-    `\n${apply ? 'Shared' : 'Would share'} ${converted} worktree(s); ` +
-      `logical file data ~${(reclaimed / 1024 ** 3).toFixed(2)} GiB (shared blocks affect disk savings)` +
-      `${skipped > 0 ? `; skipped ${skipped}` : ''}`
-  )
-  report(
-    `${apply ? 'Pruned' : 'Would prune'} ${pruned.removed} unused shared Electron cache entry(s); ` +
-      `logical file data ~${(pruned.reclaimedBytes / 1024 ** 3).toFixed(2)} GiB` +
-      `${pruned.retained > 0 ? `; retained ${pruned.retained} in-use or recent` : ''}` +
-      `${pruned.skipped > 0 ? `; skipped ${pruned.skipped}` : ''}` +
-      `${apply ? '' : '\nRe-run with --apply to do it.'}`
-  )
+  reportTotals(totals, pruned, { apply, report })
 
+  const { converted, reclaimed, skipped } = totals
   return { converted, reclaimedBytes: reclaimed, skipped, pruned }
 }
 

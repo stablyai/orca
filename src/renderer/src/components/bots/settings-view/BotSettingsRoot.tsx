@@ -48,6 +48,8 @@ import { BotNameInlineEdit } from './BotNameInlineEdit'
 import { BotPictureButton } from '../avatars/BotPictureButton'
 import { ACCOUNT_CONNECTORS, useBotConnectorState } from '../connectors/bot-connectors'
 import { botAgentLabel } from '../core/bot-presentation'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import {
   countValue,
   lookAroundValue,
@@ -67,6 +69,7 @@ import { SettingsControlsOffContext, SettingsInsetGroup, SettingsInsetRow } from
 import { BotItemsSettingsGroup } from './BotItemsSettingsGroup'
 import { BotWorkChoiceRows } from '../../settings/bots/BotWorkChoiceRows'
 import { BotProjectBindingGroup } from './BotProjectBindingGroup'
+import { useBotProjectsOpen } from './use-shared-bot-projects'
 import { appStoreActions } from '@/store/actions'
 
 type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
@@ -210,6 +213,7 @@ function AccessGroup({
   const t = useTranslate()
   const values = useAccessValues(bot)
   const owner = useBotAccess(bot) === 'owner'
+  const projectsOpen = useBotProjectsOpen(bot)
   const { view } = useBotTools(bot, 'finished')
   return (
     <SettingsInsetGroup title={t('bots.settingsView.access', 'Access')}>
@@ -240,7 +244,7 @@ function AccessGroup({
         page="tools"
         onOpen={() => open('tools')}
       />
-      {owner ? <SkillsRow bot={bot} open={open} /> : null}
+      {projectsOpen ? <SkillsRow bot={bot} open={open} /> : null}
     </SettingsInsetGroup>
   )
 }
@@ -312,13 +316,17 @@ export function BotSettingsRoot({
   onDeleted: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const { revision, statuses } = useHostAgentCatalogRevision(bot.hostId)
   const computer = useBotComputerName(bot)
-  const agent = botAgentLabel(bot.agent)
+  const agent = recomputeOn([revision, statuses], () =>
+    botAgentLabel(bot.agent, bot.hostId, statuses)
+  )
   const model = bot.launch?.model && unlistedModelLabel(bot.agent, bot.launch.model)
   const permissionValue = useBotPermissionRowValue(bot, computer)
   const mounted = useMountedRef()
   const deleteBot = useDeleteBot(bot, () => mounted.current)
   const owner = useBotAccess(bot) === 'owner'
+  const projectsOpen = useBotProjectsOpen(bot)
   const controlsOff = useContext(SettingsControlsOffContext)
   const shareLabel = t('bots.settingsView.shareAction', 'Share')
   const sharingOffered = useTeamSharingOffered()
@@ -410,7 +418,7 @@ export function BotSettingsRoot({
         <BotWorkChoiceRows bot={bot} update={update} />
         <BotItemsSettingsGroup bot={bot} update={update} />
       </SettingsInsetGroup>
-      {owner ? (
+      {projectsOpen ? (
         <SettingsInsetGroup>
           <BotProjectBindingGroup bot={bot} update={update} />
         </SettingsInsetGroup>

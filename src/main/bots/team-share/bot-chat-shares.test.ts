@@ -1,5 +1,7 @@
 // A chat shared with a Member opens that chat to them and nothing else, and closes again when it is taken
 // back. What this catches is somebody reading a chat nobody shared with them, or no longer does.
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { AgentJournalTypedBy } from '#shared/agent-session/journal/agent-journal-typed-by'
 import {
@@ -16,17 +18,26 @@ import {
   rig,
   rolesOf,
   saveTeam,
+  setLevel,
   team,
   type Rig
 } from './team-member-rig.test-support'
 import { placeWorker, sessionCreator } from './home-worker-start.test-support'
 import { withTeamSharingOn } from './team-sharing-switch.test-fixture'
-import { B, O, OTHER, TEAMMATE } from './teammate-tabs.test-support'
+import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
+import { B, O, OTHER, rig as rigByHand, TEAMMATE } from './teammate-tabs.test-support'
 
 vi.mock('#shared/bots/sharing/bot-chat-sharing-release', () => ({
   isBotChatSharingReleased: () => true
 }))
+const levels = vi.hoisted(() => ({ released: false }))
+vi.mock('#shared/bots/sharing/bot-levels-release', () => ({
+  isBotLevelsReleased: () => levels.released
+}))
 withTeamSharingOn()
+afterEach(() => {
+  levels.released = false
+})
 afterEach(() => structuredWorkerIdentities.clear())
 const { botId, accountId } = TEAMMATE
 
@@ -279,6 +290,27 @@ it('takes nothing back from people who only wait for their team to be read again
   await vi.waitFor(async () => expect(await waiting()).toEqual([]))
 })
 
+it('stops what an Admin has waiting once they are the bot’s first Member, its teams unreadable too', async () => {
+  levels.released = true
+  const r = await rigByHand()
+  const roles = rolesOf(r)
+  // Nobody is a Member yet, and still their messages say whose they are.
+  expect([roles.hasMembers(botId), roles.marksAuthors(botId)]).toEqual([false, true])
+  const ask = () =>
+    r.host.deps.assertQueuedMessageAllowed!(O, 'message-1', {
+      by: 'device',
+      deviceId: 'device-1',
+      accountId,
+      share: true
+    })
+  expect(ask).not.toThrow()
+  writeFileSync(join(getProfileUserDataPath(), 'bot-share-roles.json'), 'not json')
+  Reflect.set(roles, 'loaded', null)
+  await setLevel(r, 'member')
+  expect(roles.readable()).toBe(false)
+  expect(ask).toThrow(QueuedMessageNotOwedError)
+})
+
 it('shares a chat again only once what waits of the earlier time is gone', async () => {
   const r = await rig()
   await saveTeam(r, team('member'))
@@ -445,4 +477,46 @@ it('tells a Member nothing of a chat they don’t see by how it refuses a messag
   expect(['claude', 'codex']).toContain(r.host.deps.store.getRecord(O)!.provider)
   expect(answers[0]).toMatchObject({ code: 'forbidden' })
   expect(answers).toEqual([answers[0], answers[0], answers[0]])
+})
+
+// A reader that never hears of the move writes to a chat that takes nothing.
+it('tells a reader with a limited view that a chat is being moved, and not where', async () => {
+  const r = await rig()
+  await saveTeam(r, team('member'))
+  const subscribe = r.host.subscribeStatus.bind(r.host)
+  const moved = {
+    movedTo: {
+      state: 'locked' as const,
+      label: 'next-label',
+      workspaceId: 'there',
+      installationId: 'next-installation',
+      sessionId: 'next-chat'
+    },
+    movedFrom: 'earlier-chat'
+  }
+  vi.spyOn(r.host, 'subscribeStatus').mockImplementation((options) =>
+    subscribe({
+      ...options,
+      emit: (event, part) => {
+        if (event.type !== 'snapshot') {
+          return options.emit(event, part)
+        }
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the feed reads only whose chat it is
+        const session = { sessionId: B, agent: 'claude', latestPrompt: 'hi', ...moved } as never
+        const conversationNames = [{ sessionId: B, conversationName: 'Plan', ...moved }]
+        options.emit({ ...event, sessions: [session], conversationNames }, part)
+        options.emit({ type: 'status', session }, part)
+      }
+    })
+  )
+  const mate = await matesComputer(r)
+  const { answers } = await mate.open('agentSession.subscribeStatus', null)
+  await vi.waitFor(() => expect(JSON.stringify(answers)).toContain('"type":"status"'))
+  const status = expect.objectContaining({ sessionId: B, latestPrompt: 'hi', moveState: 'locked' })
+  const name = { sessionId: B, conversationName: 'Plan', moveState: 'locked' }
+  const snapshot = { type: 'snapshot', sessions: [status], conversationNames: [name] }
+  for (const result of [expect.objectContaining(snapshot), { type: 'status', session: status }]) {
+    expect(answers).toContainEqual(expect.objectContaining({ result }))
+  }
+  expect(JSON.stringify(answers)).not.toMatch(/next-label|next-installation|next-chat|earlier-chat/)
 })

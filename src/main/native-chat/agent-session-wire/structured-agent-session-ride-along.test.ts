@@ -1,4 +1,9 @@
-import type { withInputOffer } from './delivery/structured-agent-session-input-admission'
+import { standInDispatch } from './host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
+import {
+  commitInputDecision,
+  type StructuredAgentSessionAdmitHostInput,
+  type withInputOffer
+} from './delivery/structured-agent-session-input-admission'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -264,7 +269,6 @@ it.each([
 afterEach(() => vi.useRealTimers())
 
 type Dispatch = Parameters<typeof withInputOffer>[0]
-type DispatchInput = Parameters<Dispatch>[0]
 
 /** A bot's chat on a real journal, which `restart` closes and opens again. */
 async function chatOnDisk() {
@@ -341,14 +345,21 @@ async function chatOnDisk() {
           fence: 1,
           record: () => record,
           readWork: async () => ({ activeTurn: null, working: false }),
+          admitFreshInput: (async (decide, _signal, owner) => {
+            const decision = decide('own', false)
+            if (decision.kind === 'write') {
+              await owner.claim(1)
+            }
+            return commitInputDecision(decision)
+          }) satisfies StructuredAgentSessionAdmitHostInput,
           adapter: {
-            dispatch: (input: DispatchInput) => {
+            dispatch: standInDispatch(async (input) => {
               given.push(text(input.body.blocks))
               return dispatch(input)
-            }
+            })
           }
         } as unknown as AgentSessionHandoverContext,
-        sent,
+        (await journal.reads.submission(clientMessageId))!,
         () => true,
         () => false
       )
@@ -386,6 +397,7 @@ async function chatOnDisk() {
       const body = words(answer)
       const ride = structuredAgentSessionRideAlong({ sessionId, journal }, submission('user'), body)
       await ride.claim(1, AGENT_JOURNAL_THREAD_SCOPE)
+      await ride.markRead(1)
       return text(ride.outgoing(body).blocks).match(/Post \d+\?/g) ?? []
     }
   }

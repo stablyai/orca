@@ -112,6 +112,7 @@ export async function connect(
 
     await inWorkspaceRegistryOrder(async (upsert) => {
       await saveWorkspaceToken(workspace.id, apiKey)
+      await upsert(workspace, { select: true, keyAccepted: true })
       const legacyWorkspace = await getLegacyWorkspace()
       if (
         legacyWorkspace &&
@@ -122,7 +123,6 @@ export async function connect(
         await clearLegacyViewerOnDisk()
         forgetLegacyViewer()
       }
-      await upsert(workspace, { select: true, keyAccepted: true })
     })
     return { ok: true, viewer: workspace, workspace }
   } catch (error) {

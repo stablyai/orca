@@ -138,12 +138,12 @@ export class ThreadChanges {
       const chat = record.chat || isRetired ? undefined : chatOf(record)
       return chat ? [{ record, chat }] : []
     })
-    // Read before the writes: a full store can drop a chat's deletion while it takes in the looks.
+    // Read before the writes: a full store can drop a chat's deletion while it takes in the others.
     const listed = adopted.filter(
       ({ chat }) => findThreadRecord(store.records(), chat.thread)?.choice?.state !== 'deleted'
     )
     store.batch(() => {
-      // Retired first, so a full store drops those rows and not the chats' looks.
+      // Retired first, so the chats' looks take their places in a full store.
       adopted.forEach(({ record }) => this.retire(record))
       listed.forEach(({ record, chat }) => this.handLook(record, chat))
     })

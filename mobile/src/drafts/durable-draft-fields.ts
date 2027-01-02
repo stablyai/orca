@@ -4,7 +4,9 @@ import { hostDraftBackend } from './host-draft-backend'
 import {
   durableDraftRow,
   fitsDeviceStore,
+  keepDurableDraftRow,
   pageDraftRowBackend,
+  releaseDurableDraftRow,
   type DurableDraftRow
 } from './durable-draft-rows'
 
@@ -42,6 +44,8 @@ function notify(slot: Slot): void {
 function slotFor(key: string, hostId?: string): Slot {
   const existing = slots.get(key)
   if (existing) {
+    // Reopened or edited before a pending release settled, so the row stays with this slot.
+    keepDurableDraftRow(key)
     return existing
   }
   const slot: Slot = {
@@ -80,6 +84,7 @@ function slotFor(key: string, hostId?: string): Slot {
           return
         }
         slot.fields = { ...Object.fromEntries(restored), ...slot.fields }
+        keepDurableDraftRow(key)
         notify(slot)
       },
       adopt: (saved, before) => {
@@ -90,6 +95,9 @@ function slotFor(key: string, hostId?: string): Slot {
           ...Object.entries(theirs).filter(([name]) => live[name] === was[name]),
           ...Object.entries(live).filter(([name, text]) => text !== was[name])
         ])
+        if (Object.keys(slot.fields).length > 0) {
+          keepDurableDraftRow(key)
+        }
         notify(slot)
       }
     })
@@ -194,6 +202,23 @@ export function subscribeDurableDraftFields(
   return () => {
     slot.listeners.delete(onChange)
   }
+}
+
+/** Drops an unsubscribed empty slot once its row's reads and writes settle; reopening keeps it. */
+export function releaseDurableDraftFieldSlot(key: string): void {
+  const slot = slots.get(key)
+  if (!slot || slot.listeners.size > 0 || Object.keys(slot.fields).length > 0) {
+    return
+  }
+  releaseDurableDraftRow(key, () => {
+    if (
+      slots.get(key) === slot &&
+      slot.listeners.size === 0 &&
+      Object.keys(slot.fields).length === 0
+    ) {
+      slots.delete(key)
+    }
+  })
 }
 
 /**

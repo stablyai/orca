@@ -6,6 +6,7 @@ import {
 } from '../../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
 import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import {
+  getOrcadSshDeployment,
   getPreferredPairingOffer,
   isWslHostRuntimeEnvironment,
   type KnownRuntimeEnvironment
@@ -167,6 +168,7 @@ export function createRuntimeEnvironmentMobileRelayHosts(
       }
       return {
         environmentId,
+        sshTargetId: getOrcadSshDeployment(environment)?.sshTargetId,
         fence: relayHostFence(environment),
         pairingRevision: pairingRevision(environment),
         ...(wokenByOpening ? { wokenByOpening: true as const } : {}),

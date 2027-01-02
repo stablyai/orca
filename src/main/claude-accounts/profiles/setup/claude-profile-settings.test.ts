@@ -110,6 +110,74 @@ it('keeps a copy of an account file with a typing mistake before replacing it', 
   })
 })
 
+it('merges permission rules and plugins by entry when the default home changes them', async () => {
+  const source = join(dir, 'default-settings.json')
+  const target = join(dir, 'account-settings.json')
+  const record = join(dir, 'settings-sync.json')
+  const write = (file: string, value: unknown): void => writeFileSync(file, JSON.stringify(value))
+  write(source, {
+    permissions: { allow: ['Bash(ls *)', 'Bash(demo-old *)', 'Bash(demo-unwanted *)'] },
+    enabledPlugins: { 'fmt@demo': true, 'old@demo': true }
+  })
+  await syncClaudeProfileSettings(source, target, record)
+
+  write(target, {
+    permissions: {
+      allow: ['Bash(ls *)', 'Bash(demo-old *)', 'Bash(demo-own *)'],
+      deny: ['Bash(git push *)'],
+      defaultMode: 'plan'
+    },
+    enabledPlugins: { 'fmt@demo': true, 'old@demo': true, 'lint@demo': true },
+    extraKnownMarketplaces: { demo: { source: { source: 'github', repo: 'example/demo' } } }
+  })
+  write(source, {
+    permissions: {
+      allow: ['Bash(ls *)', 'Bash(demo-unwanted *)', 'Bash(demo-new *)'],
+      deny: ['Read(./private/**)']
+    },
+    enabledPlugins: { 'fmt@demo': false, 'docs@demo': true },
+    extraKnownMarketplaces: { team: { source: { source: 'github', repo: 'example/team' } } }
+  })
+  expect(await syncClaudeProfileSettings(source, target, record)).toBe('synced')
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({
+    permissions: {
+      allow: ['Bash(ls *)', 'Bash(demo-own *)', 'Bash(demo-new *)'],
+      deny: ['Bash(git push *)', 'Read(./private/**)'],
+      defaultMode: 'plan'
+    },
+    enabledPlugins: { 'fmt@demo': false, 'lint@demo': true, 'docs@demo': true },
+    extraKnownMarketplaces: {
+      demo: { source: { source: 'github', repo: 'example/demo' } },
+      team: { source: { source: 'github', repo: 'example/team' } }
+    }
+  })
+  expect(await syncClaudeProfileSettings(source, target, record)).toBe('unchanged')
+})
+
+it('keeps account deny and ask rules when an older record has no entries', async () => {
+  const source = join(dir, 'default-settings.json')
+  const target = join(dir, 'account-settings.json')
+  const record = join(dir, 'settings-sync.json')
+  const write = (file: string, value: unknown): void => writeFileSync(file, JSON.stringify(value))
+  write(record, { permissions: digest({ allow: ['Bash(demo-old *)'] }) })
+  write(target, {
+    permissions: {
+      allow: ['Bash(demo-old *)'],
+      deny: ['Bash(git push *)'],
+      ask: ['Bash(demo-deploy *)']
+    }
+  })
+  write(source, { permissions: { allow: ['Bash(ls *)'], deny: ['Read(./private/**)'] } })
+  expect(await syncClaudeProfileSettings(source, target, record)).toBe('synced')
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({
+    permissions: {
+      allow: ['Bash(ls *)'],
+      deny: ['Bash(git push *)', 'Read(./private/**)'],
+      ask: ['Bash(demo-deploy *)']
+    }
+  })
+})
+
 it('skips sign-in keys when copying defaults and keeps the account’s own sign-in values', async () => {
   const source = join(dir, 'default-settings.json')
   const target = join(dir, 'account-settings.json')

@@ -11,7 +11,11 @@ import type { RuntimeWorktreeAgentRow } from '#shared/worktree/catalog/runtime-w
 import type { WorktreeStatus } from '#shared/worktree/row-display/worktree-status-rollup'
 import { agentStatusGroup, listedAgentVerdict } from '../../agents/agent-list-rows'
 import type { BotComputerAnswer } from '../../bots/links/bot-link-host-reads'
-import { mobileBotGroupFaces, type MobileBotAvatarSource } from '../../bots/host-bot-row-facts'
+import {
+  botMovingText,
+  mobileBotGroupFaces,
+  type MobileBotAvatarSource
+} from '../../bots/host-bot-row-facts'
 import type { PhoneBot } from '../../bots/core/host-bots-operations'
 import {
   mobileBotGroupLine,
@@ -216,6 +220,7 @@ export function botRow(
   const facts = {
     paused: bot.paused,
     line: {
+      moving: bot.movingTo ? botMovingText(bot.movingTo, t) : null,
       chatSessionId: bot.chatSessionId ?? null,
       chatStartedAt: bot.chatStartedAt,
       links: [],

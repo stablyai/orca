@@ -135,7 +135,7 @@ export function MobileBotComposioConnect(
   const header = (
     <SheetHeader
       title={app.name}
-      leading={{ label: t('bots.apps.close', 'Close'), symbol: 'close', onPress: props.onClose }}
+      leading={{ label: t('bots.apps.close', 'Close'), onPress: props.onClose }}
     />
   )
   if (own) {
@@ -313,15 +313,9 @@ function MobileBotComposioKey(props: ComposioScope & { onClose: () => void }) {
             : t('bots.apps.composio.connectTitle', 'Connect Composio')
         }
         subtitle={t('bots.apps.composio.once', 'Once, for all your bots')}
-        leading={{
-          label: t('common.cancel', 'Cancel'),
-          symbol: 'close',
-          onPress: props.onClose,
-          disabled: busy
-        }}
+        leading={{ label: t('common.cancel', 'Cancel'), onPress: props.onClose, disabled: busy }}
         trailing={{
           label: t('common.save', 'Save'),
-          symbol: 'check',
           onPress: save,
           disabled: !trimmed || !props.online,
           busy

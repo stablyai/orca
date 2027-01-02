@@ -2,6 +2,7 @@ import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { useTranslate } from '@/i18n/use-translate'
 import { memo, useCallback, useMemo } from 'react'
+import { useBotGroupDisplayTurn } from './use-bot-group-display-turn'
 import { useBotGroupTurnRows } from './use-bot-group-turn-rows'
 import { createNativeChatMessageListProjection } from '../../native-chat/conversation/projection/native-chat-message-list-projection'
 import { Reply, Square } from 'lucide-react'
@@ -29,7 +30,6 @@ import {
   botGroupSavedTurnNoReplyKind,
   botGroupSavedTurnStatus,
   botGroupTurnHasSavedEnd,
-  readBotGroupDisplayTurn,
   type BotGroupTurn as Turn,
   withBotGroupTurnAnswer
 } from '../../../../../shared/bots/groups/bot-group'
@@ -55,6 +55,8 @@ import { useRecheckNativeChatFileLinksWhenSettled } from '../../native-chat/link
 import { NativeChatLinkProviders } from '../../native-chat/links/actions/NativeChatLinkProviders'
 import { useNativeChatMcpAppShown } from '../../native-chat/mcp-apps/native-chat-mcp-app-visibility'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { NativeChatBotAnswerContext } from '../../native-chat/messages/rows/native-chat-bot-answer-context'
 import { NativeChatReplyBotContext } from '../../native-chat/composer/reply/native-chat-reply-context'
 import type { CommentMarkdownLinkClickHandler } from '@/components/comment-markdown/comment-markdown-element-renderers'
@@ -89,14 +91,13 @@ type BotGroupTurnProps = {
   scrollMessageToTop: (element: HTMLElement) => void
 }
 
-// The session changes with every delta. The journal keeps each unchanged reply's rows stable.
 export const BotGroupTurn = memo(function BotGroupTurn({
   turn: savedTurn,
   session,
   ...props
 }: BotGroupTurnProps & { session?: BotGroupSession }) {
   const readTurn = session?.groupTurnItems
-  const display = useMemo(() => readBotGroupDisplayTurn(savedTurn, readTurn), [savedTurn, readTurn])
+  const display = useBotGroupDisplayTurn(savedTurn, session)
   const { operationId } = display.turn
   const queued = session?.queuedMessages.holds(operationId)
   const submission = readTurn?.readOperation(operationId).submission
@@ -146,7 +147,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
   tabId,
   isVisible
 }: BotGroupTurnProps &
-  ReturnType<typeof readBotGroupDisplayTurn> & {
+  ReturnType<typeof useBotGroupDisplayTurn> & {
     submissions: BotGroupSession['submissions']
     submission: BotGroupSession['submissions'][number] | undefined
     queued?: boolean
@@ -158,6 +159,10 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
   }): React.JSX.Element | null {
   const t = useTranslate()
   useUiLanguageRevision()
+  const agentsVersion = useHostStructuredAgentsVersion()
+  const turnAgentLabel = recomputeOn([agentsVersion], () =>
+    structuredAgentLabel(turn.agent, hostId)
+  )
   const bot = useMemo(
     () => ({
       hostId,
@@ -193,9 +198,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
     turn.error !== undefined
       ? botCodedText(turn.error, turn.failure, t)
       : refused && !refusalInComposer
-        ? agentSessionWriteNoticeText(
-            botGroupRefusalParts(refused, structuredAgentLabel(turn.agent))
-          )
+        ? agentSessionWriteNoticeText(botGroupRefusalParts(refused, turnAgentLabel))
         : null
   const savedStatus = !settledLifecycle && !notStarted ? botGroupSavedTurnStatus(turn) : null
   const savedEnded = savedStatus !== null && 'ended' in savedStatus
@@ -352,7 +355,8 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
     [openFileLink, roomLinks.onLinkClick]
   )
   const context: NativeChatTranscriptRowContext = {
-    agentName: structuredAgentLabel(turn.agent),
+    agentName: turnAgentLabel,
+    executionHostId: hostId,
     runtimeContext: files?.runtimeContext,
     expandSignal: false,
     revealedDiff: null,
@@ -387,7 +391,9 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
       : null
   const noReplyLabel = botGroupNoReplyLabel(noReplyKind, t)
   if (quiet) {
-    return agentSwitch && <NativeChatHarnessSwitchedRow look={agentSwitch} />
+    return (
+      agentSwitch && <NativeChatHarnessSwitchedRow look={agentSwitch} executionHostId={hostId} />
+    )
   }
   if (openerKeepsTurn && (!working || workingElsewhere)) {
     return line ? <BotGroupPeerRequestLine message={line} /> : null
@@ -402,7 +408,9 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
       {line && (!line.question || line.answeredBy) ? (
         <BotGroupPeerRequestLine message={line} />
       ) : null}
-      {agentSwitch ? <NativeChatHarnessSwitchedRow look={agentSwitch} /> : null}
+      {agentSwitch ? (
+        <NativeChatHarnessSwitchedRow look={agentSwitch} executionHostId={hostId} />
+      ) : null}
       <NativeChatLinkProviders links={{ onLinkClick, openFile }}>
         <section
           data-group-turn={turn.operationId}

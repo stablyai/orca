@@ -12,7 +12,8 @@ export function autoFocusRichEditor(
 ): () => void {
   // Why: Tiptap can recreate the instance before its deferred focus lands, losing explicit handoffs.
   if (force && !nextEditor.isDestroyed && shouldFocus()) {
-    nextEditor.view?.dom?.focus?.({ preventScroll: true })
+    // The DOM's own focus() would put the caret at the top until the next frame.
+    nextEditor.view.focus()
   }
   const scheduled = nextEditor.state
   let frameId: number | null = requestAnimationFrame(() => {

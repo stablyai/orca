@@ -178,6 +178,9 @@ it.each([
   full.mockRestore()
   expect(readNativeChatComposerDraft(destination).text).toBe(typed.trim())
   expect(remove).toHaveBeenCalledTimes(removals)
+  if (removals > 0) {
+    expect(remove).toHaveBeenCalledWith(edit.baseFingerprint)
+  }
   // The queue may have the message again only after its removal has settled.
   expect(close).toHaveBeenCalledWith(edit, removals ? expect.any(Promise) : undefined)
 })
@@ -233,7 +236,7 @@ it.each([
       submissions: []
     },
     lease,
-    remove: async () => void calls.push('remove')
+    remove: async (fp?: string) => void calls.push(fp === baseFingerprint ? 'remove' : 'wrong')
   } as unknown as NativeChatQueuedEditSession
   updateNativeChatComposerDraft(edit.scopeKey, { text: 'Do NOT touch the old tests' }, 'immediate')
   const { unmount } = renderHook(

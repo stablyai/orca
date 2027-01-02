@@ -128,7 +128,7 @@ async function observeConversationInBrain(
   brainDir: string,
   convId: string,
   onChunkOnlyLogsDir: (logsDir: string) => void,
-  onObserved?: () => void
+  options?: { onObserved?: () => void; journalMtimeMs?: number }
 ): Promise<void> {
   throwIfAiVaultScanCancelled(ctx.signal)
   const resolved = await resolveConversationForWalk(ctx, brain, brainDir, convId)
@@ -153,9 +153,14 @@ async function observeConversationInBrain(
     return
   }
   ctx.statCache?.observeDirectory(logsDir, logsMtimeMs)
+  const allowReuse =
+    reusedCache &&
+    (options?.journalMtimeMs === undefined ||
+      ctx.statCache === undefined ||
+      ctx.statCache.isQuietTimestamp(options.journalMtimeMs))
   const observedPair: FileWithMtime[] = []
   for (const fileName of fileNames) {
-    const observed = await ctx.observeTranscript(join(logsDir, fileName), reusedCache)
+    const observed = await ctx.observeTranscript(join(logsDir, fileName), allowReuse)
     if (observed) {
       observedPair.push(observed.file)
       // On verified reuse, a quiet committed full transcript outranks its compact sibling.
@@ -172,7 +177,7 @@ async function observeConversationInBrain(
   if (observedPair.length === 0) {
     return
   }
-  onObserved?.()
+  options?.onObserved?.()
   if (observedPair.length === 2) {
     ctx.pairedSiblings.set(observedPair[0]!.path, observedPair[1]!)
     ctx.pairedSiblings.set(observedPair[1]!.path, observedPair[0]!)
@@ -188,22 +193,40 @@ async function observeConversationInBrain(
   noteAiVaultScanWorkChanged(ctx.signal)
 }
 
-function buildActiveJournalSlotCwds(
+type ActiveJournalSlotMeta = {
+  cwd: string | null | undefined
+  mtimeMs: number
+}
+
+function mergeJournalSlotCwd(
+  previous: string | null | undefined,
+  next: string | null
+): string | null | undefined {
+  if (next === null) {
+    return previous
+  }
+  return previous === undefined || previous === next ? next : null
+}
+
+function buildActiveJournalSlotMeta(
   prepared: PreparedOrcaJournalDiscovery | null
-): Map<string, Map<string, string | null>> | null {
+): Map<string, Map<string, ActiveJournalSlotMeta>> | null {
   if (!prepared || prepared.status !== 'ready' || prepared.rows.length === 0) {
     return null
   }
-  const bySlot = new Map<string, Map<string, string | null>>()
+  const bySlot = new Map<string, Map<string, ActiveJournalSlotMeta>>()
   for (const row of prepared.rows) {
-    if (row.agent !== 'antigravity' || !row.nativeId || row.cwd === null) {
+    if (row.agent !== 'antigravity' || !row.nativeId) {
       continue
     }
     const slotName = nativeChatScratchFolderName(row.sessionId)
-    const byConv = bySlot.get(slotName) ?? new Map<string, string | null>()
+    const byConv = bySlot.get(slotName) ?? new Map<string, ActiveJournalSlotMeta>()
     bySlot.set(slotName, byConv)
     const prev = byConv.get(row.nativeId)
-    byConv.set(row.nativeId, prev === undefined || prev === row.cwd ? row.cwd : null)
+    byConv.set(row.nativeId, {
+      cwd: mergeJournalSlotCwd(prev?.cwd, row.cwd),
+      mtimeMs: prev === undefined ? row.mtimeMs : Math.max(prev.mtimeMs, row.mtimeMs)
+    })
   }
   return bySlot.size > 0 ? bySlot : null
 }
@@ -371,7 +394,7 @@ export async function discoverAntigravitySessionSlotRoot(args: {
         .filter((entry) => entry.isDirectory() && isNativeChatScratchFolderName(entry.name))
         .map((entry) => entry.name)
       pruneCachedSlotsForRoot(slotsRoot, new Set(slotNames))
-      const activeSlotCwds = native ? buildActiveJournalSlotCwds(preparedJournal) : null
+      const activeSlotMeta = native ? buildActiveJournalSlotMeta(preparedJournal) : null
 
       await mapWithConcurrencyUntilFailure(
         slotNames,
@@ -384,16 +407,20 @@ export async function discoverAntigravitySessionSlotRoot(args: {
           if (!brain || brain.conversationIds.length === 0) {
             return
           }
-          const slotCwds = activeSlotCwds?.get(slotName)
+          const slotMeta = activeSlotMeta?.get(slotName)
           for (const convId of brain.conversationIds) {
-            const journalCwd = slotCwds?.get(convId)
+            const convMeta = slotMeta?.get(convId)
+            const journalCwd = convMeta?.cwd ?? null
             await observeConversationInBrain(
               ctx,
               brain,
               brainDir,
               convId,
               (logsDir) => chunkOnlyMeta.set(logsDir, { slotDir, convId, journalCwd }),
-              () => recordObservedConversation(slotDir, convId, journalCwd)
+              {
+                onObserved: () => recordObservedConversation(slotDir, convId, journalCwd),
+                journalMtimeMs: convMeta?.mtimeMs
+              }
             )
           }
         }

@@ -38,7 +38,10 @@ export function boundProgressNote(text: string): string {
 }
 
 /** Combine a status subject and optional body into a single bounded passive progress note. */
-export function formatWorkerStatusNote(subject: string, body?: string): string {
+export function formatWorkerStatusNote(
+  subject: string,
+  body?: string
+): { note: string; cut: boolean } {
   const cleanSubject = subject.replace(/\s+/g, ' ').trim()
   const cleanBody = body?.replace(/\s+/g, ' ').trim() ?? ''
   const combined =
@@ -47,7 +50,10 @@ export function formatWorkerStatusNote(subject: string, body?: string): string {
         ? `${cleanSubject}: ${cleanBody}`
         : cleanBody
       : cleanSubject
-  return boundProgressNote(combined)
+  return {
+    note: boundProgressNote(combined),
+    cut: combined.length > ORCHESTRATION_PROGRESS_NOTE_MAX
+  }
 }
 
 function sameOrcaSession(a: string | null | undefined, b: string | null | undefined): boolean {
@@ -152,7 +158,10 @@ export function recordWorkerStatusNoteIfOwnCoordinator(
   if (params.interrupt && addressesWorkingDispatch(db, to)) {
     return null
   }
-  const note = formatWorkerStatusNote(params.subject, params.body)
+  const { note, cut } = formatWorkerStatusNote(params.subject, params.body)
+  const cutNotice = cut
+    ? ` The note was cut to ${ORCHESTRATION_PROGRESS_NOTE_MAX} characters; the rest was not saved.`
+    : ''
   const updated = db.workerProgress.recordWorkerProgress({ dispatchId: dispatch.id, note })
   const progressUpdatedAt =
     exposeUtcTimestamp(updated.progress_updated_at) ?? updated.progress_updated_at ?? undefined
@@ -165,7 +174,7 @@ export function recordWorkerStatusNoteIfOwnCoordinator(
     },
     messages: [],
     recipients: 0,
-    next: `Orca recorded a passive progress note on task ${dispatch.task_id} without sending mail or waking your coordinator. Use \`orca orchestration task-update --note '<status>'\` for passive updates (in cmd.exe, \`--note "In progress"\`), or send \`--type question\`, \`--type escalation\`, or \`--type worker_done\` when your coordinator must act.`
+    next: `Orca recorded a passive progress note on task ${dispatch.task_id} without sending mail or waking your coordinator.${cutNotice} Use \`orca orchestration task-update --note '<status>'\` for passive updates (in cmd.exe, \`--note "In progress"\`), or send \`--type question\`, \`--type escalation\`, or \`--type worker_done\` when your coordinator must act.`
   })
   recordMutationReceipt?.(receipt)
   return receipt

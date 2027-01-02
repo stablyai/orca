@@ -699,7 +699,7 @@
 }
 
 /* Keep the transcript scrollbar outside the actions' hit area even when the thumb is hidden. */
-.pane-title-bar[data-chromeless] .pane-title-actions:has(> [data-chat-settings]) {
+.pane-title-bar[data-chromeless] .pane-title-actions[data-pane-header-surface='chat'] {
   margin-right: 12px;
   max-width: calc(100% - 12px);
 }

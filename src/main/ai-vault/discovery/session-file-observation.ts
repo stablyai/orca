@@ -1,5 +1,8 @@
 import type { AiVaultScanIssue } from '../../../shared/ai-vault/contracts/ai-vault-types'
-import { wslGatedStat } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
+import {
+  wslGatedLstat,
+  wslGatedStat
+} from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import type { SessionSidecarObservation } from '../parse-cache/session-sidecar-stat'
 import { scanIssueTextFromError } from '../parsing/session-scan-issues'
 import { throwIfAiVaultScanCancelled } from '../scan-lifecycle/ai-vault-scan-cancellation'
@@ -9,6 +12,34 @@ import { isMissingTranscriptPathError } from './session-path-absence'
 export type SessionFileObservation =
   | SessionDiscoveredFile
   | { issue: Omit<AiVaultScanIssue, 'agent' | 'kind' | 'executionHostId'> }
+
+export type DirectoryIdentity = {
+  readonly dev: number
+  readonly ino: number
+  readonly mtimeMs: number
+  readonly ctimeMs: number
+  readonly mode: number
+}
+
+export async function directoryIdentity(
+  path: string,
+  followSymlinks: boolean,
+  signal?: AbortSignal
+): Promise<DirectoryIdentity | 'not-directory' | null> {
+  try {
+    const info = followSymlinks
+      ? await wslGatedStat(path, 'scan', signal)
+      : await wslGatedLstat(path, 'scan', signal)
+    if (!info.isDirectory()) {
+      return 'not-directory'
+    }
+    const { dev, ino, mtimeMs, ctimeMs, mode } = info
+    return { dev, ino, mtimeMs, ctimeMs, mode }
+  } catch {
+    throwIfAiVaultScanCancelled(signal)
+    return null
+  }
+}
 
 export async function directoryMtime(path: string, signal?: AbortSignal): Promise<number | null> {
   try {
