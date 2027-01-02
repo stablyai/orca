@@ -6,7 +6,11 @@ import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping
 import { RepoForkIndicator } from '@/components/repo/repo-fork-indicator'
 import { getRepoForkParent } from '../../../../../../shared/project/host-setup/repo-fork-parent'
 
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
 import type { GroupHeaderRow } from '../../../../../../shared/sidebar-list/row-types'
 import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import { getWorkspaceStatusFromGroupKey } from '../../../../../../shared/workspace/status/workspace-statuses'
@@ -21,6 +25,7 @@ import {
 import { canCollapseSectionHeader, getSidebarHeaderVisual } from './header-visuals'
 import { resolveProjectGroupHeaderColor } from './project-header-color'
 import { SectionHeaderActions } from './SectionHeaderActions'
+import { ProjectGroupHeaderMenuScope } from './project-group-header-actions'
 import { sectionHeaderDragModel } from './section-header-drag-model'
 import { SectionHeaderIcon } from './SectionHeaderIcon'
 import {
@@ -41,6 +46,53 @@ import { SectionHeaderCollapseAffordance } from './SectionHeaderCollapseAffordan
 import { getWorktreeOptionId } from './option-dom'
 import type { SectionHeaderRowContext } from './section-header-row-context'
 import type { Translate } from '@/i18n/use-translate'
+
+function SectionHeaderMenuScope({
+  ctx,
+  row,
+  label,
+  projectGroupId,
+  projectGroupHostId,
+  folderBackedProjectGroup,
+  children
+}: {
+  ctx: SectionHeaderRowContext
+  row: GroupHeaderRow
+  label: string
+  projectGroupId: string | undefined
+  projectGroupHostId: ExecutionHostId | undefined
+  folderBackedProjectGroup: ProjectGroup | null
+  children: React.ReactNode
+}): React.JSX.Element {
+  if (projectGroupId !== undefined) {
+    return (
+      <ProjectGroupHeaderMenuScope
+        groupId={projectGroupId}
+        hostId={projectGroupHostId}
+        label={label}
+        projectGroup={folderBackedProjectGroup}
+        onRefreshProjectGroup={ctx.onRefreshProjectGroup}
+        onCollapseProjectGroup={ctx.onCollapseProjectGroup}
+        onRename={ctx.onRenameProjectGroup}
+        onDelete={ctx.onDeleteProjectGroup}
+      >
+        {children}
+      </ProjectGroupHeaderMenuScope>
+    )
+  }
+  return (
+    <RepoHeaderMenuScope
+      repo={row.repo && ctx.groupBy === 'repo' ? row.repo : null}
+      iconRepo={row.iconRepo}
+      hostRepos={row.hostRepos}
+      label={label}
+      projectGroups={ctx.projectGroups}
+      actions={ctx.projectActions}
+    >
+      {children}
+    </RepoHeaderMenuScope>
+  )
+}
 
 export function renderWorktreeSectionHeaderRow(
   args: {
@@ -152,13 +204,13 @@ export function renderWorktreeSectionHeaderRow(
       )}
     >
       <ProjectHeaderHostTooltip label={label} context={hostContext}>
-        <RepoHeaderMenuScope
-          repo={row.repo && ctx.groupBy === 'repo' ? row.repo : null}
-          iconRepo={row.iconRepo}
-          hostRepos={row.hostRepos}
+        <SectionHeaderMenuScope
+          ctx={ctx}
+          row={row}
           label={label}
-          projectGroups={ctx.projectGroups}
-          actions={ctx.projectActions}
+          projectGroupId={projectGroupId}
+          projectGroupHostId={projectGroupHostId}
+          folderBackedProjectGroup={folderBackedProjectGroup}
         >
           <div
             id={getWorktreeOptionId(row.key)}
@@ -286,7 +338,7 @@ export function renderWorktreeSectionHeaderRow(
               </SectionHeaderActions>
             )}
           </div>
-        </RepoHeaderMenuScope>
+        </SectionHeaderMenuScope>
       </ProjectHeaderHostTooltip>
     </div>
   )

@@ -201,8 +201,12 @@ const WorktreeList = React.memo(function WorktreeList({
       ]).size,
     [rowModel.occurrencePlan, visibleScope.visibleProjectGroupsForRows]
   )
-  const { allProjectsCollapsed, handleToggleAllProjects, recordSectionToggleScrollAnchorRef } =
-    useToggleAllProjects(projectCollapseKeys, effectiveCollapsedGroups)
+  const {
+    allProjectsCollapsed,
+    handleToggleAllProjects,
+    handleCollapseProjectGroup,
+    recordSectionToggleScrollAnchorRef
+  } = useToggleAllProjects(projectCollapseKeys, effectiveCollapsedGroups)
   // Full-page Tasks/Activity views have no selected worktree card; the shortcut starts from the same one.
   const activeCardWorktreeId = useAppStore(selectSidebarCycleOrigin)
   const selection = useSidebarWorktreeSelection({
@@ -314,6 +318,9 @@ const WorktreeList = React.memo(function WorktreeList({
         projectOrderBy={projectOrderBy}
         toggleGroup={handleToggleGroup}
         onToggleAllProjects={projectCollapseKeys.length > 0 ? handleToggleAllProjects : undefined}
+        onCollapseProjectGroup={
+          projectWindowScope?.kind === 'tab' ? undefined : handleCollapseProjectGroup
+        }
         recordSectionToggleScrollAnchorRef={recordSectionToggleScrollAnchorRef}
         collapsedGroups={effectiveCollapsedGroups}
         handleCreateForRepo={openHeaderCreateComposer}

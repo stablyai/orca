@@ -1,10 +1,49 @@
 import { recordCollapsedGroupChanges } from '@/store/slices/ui/collapsed-group-toggle'
 import {
   isProjectGroupHeaderKey,
-  isProjectOrPinnedSectionGroupKey
+  isProjectOrPinnedSectionGroupKey,
+  isProjectSectionGroupKey
 } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
+import { getCollapsibleSectionHeaderKeys } from '../rows/header-event-guards'
 import { computeUnmountedSidebarRows } from './visible-worktrees'
+
+function withoutCollapsedProjectGroups(collapsedGroups: ReadonlySet<string>): Set<string> {
+  return new Set([...collapsedGroups].filter((key) => !isProjectGroupHeaderKey(key)))
+}
+
+export function getProjectGroupDescendantCollapseKeys(
+  collapsedGroups: ReadonlySet<string>,
+  groupKey: string
+): string[] {
+  const expanded = withoutCollapsedProjectGroups(collapsedGroups)
+  // A folded host section would hide the rows of projects only that host has.
+  const rows = computeUnmountedSidebarRows(
+    new Set([...expanded].filter((key) => !key.startsWith('host:')))
+  )
+  const collapsible = getCollapsibleSectionHeaderKeys(rows)
+  const keys = new Set<string>()
+  let groupDepth: number | null = null
+  for (const row of rows) {
+    if (row.type === 'host-header') {
+      groupDepth = null
+      continue
+    }
+    if (row.type !== 'header') {
+      continue
+    }
+    const depth = row.projectGroupDepth ?? 0
+    if (groupDepth !== null && depth > groupDepth) {
+      const key = row.collapseKey ?? row.key
+      if (isProjectSectionGroupKey(key) && collapsible.has(key)) {
+        keys.add(key)
+      }
+      continue
+    }
+    groupDepth = row.key === groupKey ? depth : null
+  }
+  return [...keys]
+}
 
 export function getRenderedProjectCollapseKeys(
   rows: readonly HostSectionRow[],
@@ -38,7 +77,7 @@ export function setAllProjectsCollapsed(
   let keys = projectKeys
   // Reveal nested headers without lifting host or workspace filters.
   if (!collapsed && projectKeys.some(isProjectGroupHeaderKey)) {
-    const expanded = new Set([...collapsedGroups].filter((key) => !isProjectGroupHeaderKey(key)))
+    const expanded = withoutCollapsedProjectGroups(collapsedGroups)
     keys = getRenderedProjectCollapseKeys(computeUnmountedSidebarRows(expanded), projectKeys)
   }
   const next = new Set(collapsedGroups)

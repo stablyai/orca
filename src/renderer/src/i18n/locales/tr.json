@@ -10192,6 +10192,7 @@
           "projectGroupRefreshSuccess_other": "{{group}} grubuna {{count}} proje eklendi",
           "projectGroupRefreshing": "{{group}} yenileniyor…",
           "refreshProjectGroup": "Projeleri yenile",
+          "collapseAllInProjectGroup": "Tümünü Daralt",
           "hostVmResumeFailed": "Devam edilemedi",
           "hostVmSetupFailed": "Kurulum başarısız oldu",
           "hostVmSuspended": "Askıya alındı",
