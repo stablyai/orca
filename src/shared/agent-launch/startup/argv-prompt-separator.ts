@@ -37,7 +37,7 @@ function agentOptionTokens(
   return parsed.ok ? parsed.tokens : []
 }
 
-/** The text to put between an argv launch command and its prompt, or null when a wrapper blocks `--`. */
+/** The text to put between an argv launch command and its prompt, or null when no `--` separates them. */
 export function argvPromptSeparator(
   agent: TuiAgent,
   launchCommand: string,
@@ -46,7 +46,7 @@ export function argvPromptSeparator(
 ): string | null {
   const separator = TUI_AGENT_CONFIG[agent].argvPromptSeparator
   if (!separator) {
-    return ''
+    return null
   }
   // Why: once options have ended, a second `--` becomes the prompt. A wrapper's own `--`
   // (`mise exec -- grok`) does not end the agent's options.

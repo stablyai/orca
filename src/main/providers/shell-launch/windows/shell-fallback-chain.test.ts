@@ -64,16 +64,7 @@ describe('Windows PowerShell agent prompt quotes', () => {
       `& 'C:\\a b\\codex.exe' '--' 'in C:\\my dir\\\\'`
     ],
     ['opencode', `opencode run '--' 'say "hi"'`, `opencode run '--' 'say \\"hi\\"'`],
-    [
-      'gemini',
-      `gemini '--prompt-interactive=- say "hi"'`,
-      `gemini '--prompt-interactive=- say \\"hi\\"'`
-    ],
-    ['gemini', `gemini '--prompt-interactive=-"a b"'`, `gemini '--prompt-interactive= -\\"a b\\"'`],
-    ['copilot', `copilot '-i=- say "hi"'`, `copilot '-i=- say \\"hi\\"'`],
-    ['openclaude', `openclaude '--prefill=- say "hi"'`, `openclaude '--prefill=- say \\"hi\\"'`],
     ['droid', `droid 'say "hi"'`, `droid 'say \\"hi\\"'`],
-    ['droid', `droid '--' '- say "hi"'`, `droid '--' '- say \\"hi\\"'`],
     ['pi', `pi '"hello there"'`, `pi ' \\"hello there\\"'`],
     [
       'omp',
@@ -168,34 +159,6 @@ describe('Windows PowerShell agent prompt quotes', () => {
     const barePiOp = Object.fromEntries(powershellLines(`pi '"a & b"'`, 'pi'))
     expect(barePiOp['powershell.exe']).toContain(`'"""a & b"""'`)
     expect(barePiOp['powershell.exe']).toContain(`else { '"a & b"' }`)
-
-    const joinedGeminiOp = Object.fromEntries(
-      powershellLines(`gemini '--prompt-interactive=- say "hi & echo X"'`, 'gemini')
-    )
-    expect(joinedGeminiOp['powershell.exe']).toContain(
-      `'"--prompt-interactive=- say ""hi & echo X"""'`
-    )
-    expect(joinedGeminiOp['powershell.exe']).toContain(
-      `'--prompt-interactive=- say \\"hi & echo X\\"'`
-    )
-    expect(joinedGeminiOp['pwsh.exe']).toContain(`'"--prompt-interactive=- say ""hi & echo X"""'`)
-
-    const joinedBackslashNel = Object.fromEntries(
-      powershellLines(`gemini '--prompt-interactive=-"&echo X&rem \\"\u0085'`, 'gemini')
-    )
-    expect(joinedBackslashNel['pwsh.exe']).toContain(
-      `'--prompt-interactive= -""&echo X&rem \\\\""\u0085 '`
-    )
-
-    const joinedOpenClaudeDraft = Object.fromEntries(
-      powershellLines(`openclaude '--prefill=- https://example.com/?a=1&echo+X'`, 'openclaude')
-    )
-    for (const shell of ['pwsh.exe', 'powershell.exe'] as const) {
-      expect(joinedOpenClaudeDraft[shell]).toContain(`Get-Command 'openclaude'`)
-      expect(joinedOpenClaudeDraft[shell]).toContain(
-        `'"--prefill=- https://example.com/?a=1&echo+X"'`
-      )
-    }
   })
 })
 

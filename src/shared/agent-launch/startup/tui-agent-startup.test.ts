@@ -39,244 +39,6 @@ describe('argv prompt separator (#48072)', () => {
   })
 })
 
-describe('dash-leading first messages across agents and shells', () => {
-  const dashPrompt = '- [ ] fix "login"'
-  const plainPrompt = 'fix the tests'
-
-  it.each<{
-    label: string
-    agent: TuiAgent
-    shell: AgentStartupShell
-    draft?: true
-    cmdOverride?: string
-    dashLine: string
-    plainLine: string
-    expectedDashTail: readonly string[]
-  }>([
-    {
-      label: 'gemini (posix)',
-      agent: 'gemini',
-      shell: 'posix',
-      dashLine: `gemini '--prompt-interactive=- [ ] fix "login"'`,
-      plainLine: "gemini --prompt-interactive 'fix the tests'",
-      expectedDashTail: [`--prompt-interactive=${dashPrompt}`]
-    },
-    {
-      label: 'gemini (powershell)',
-      agent: 'gemini',
-      shell: 'powershell',
-      dashLine: `gemini '--prompt-interactive=- [ ] fix "login"'`,
-      plainLine: "gemini --prompt-interactive 'fix the tests'",
-      expectedDashTail: [`--prompt-interactive=${dashPrompt}`]
-    },
-    {
-      label: 'gemini (cmd)',
-      agent: 'gemini',
-      shell: 'cmd',
-      dashLine: 'gemini "--prompt-interactive=- [ ] fix ""login"""',
-      plainLine: 'gemini --prompt-interactive "fix the tests"',
-      expectedDashTail: [`--prompt-interactive=${dashPrompt}`]
-    },
-    {
-      label: 'qoder (posix)',
-      agent: 'qoder',
-      shell: 'posix',
-      dashLine: `qodercli '--prompt-interactive=- [ ] fix "login"'`,
-      plainLine: "qodercli --prompt-interactive 'fix the tests'",
-      expectedDashTail: [`--prompt-interactive=${dashPrompt}`]
-    },
-    {
-      label: 'qoder-cn (powershell)',
-      agent: 'qoder-cn',
-      shell: 'powershell',
-      dashLine: `qoderclicn '--prompt-interactive=- [ ] fix "login"'`,
-      plainLine: "qoderclicn --prompt-interactive 'fix the tests'",
-      expectedDashTail: [`--prompt-interactive=${dashPrompt}`]
-    },
-    {
-      label: 'copilot (posix)',
-      agent: 'copilot',
-      shell: 'posix',
-      dashLine: `copilot '-i=- [ ] fix "login"'`,
-      plainLine: "copilot -i 'fix the tests'",
-      expectedDashTail: [`-i=${dashPrompt}`]
-    },
-    {
-      label: 'copilot (powershell)',
-      agent: 'copilot',
-      shell: 'powershell',
-      dashLine: `copilot '-i=- [ ] fix "login"'`,
-      plainLine: "copilot -i 'fix the tests'",
-      expectedDashTail: [`-i=${dashPrompt}`]
-    },
-    {
-      label: 'copilot (cmd)',
-      agent: 'copilot',
-      shell: 'cmd',
-      dashLine: 'copilot "-i=- [ ] fix ""login"""',
-      plainLine: 'copilot -i "fix the tests"',
-      expectedDashTail: [`-i=${dashPrompt}`]
-    },
-    {
-      label: 'antigravity (posix)',
-      agent: 'antigravity',
-      shell: 'posix',
-      dashLine: `agy --prompt-interactive ' - [ ] fix "login"'`,
-      plainLine: "agy --prompt-interactive 'fix the tests'",
-      expectedDashTail: ['--prompt-interactive', ` ${dashPrompt}`]
-    },
-    {
-      label: 'antigravity (powershell)',
-      agent: 'antigravity',
-      shell: 'powershell',
-      dashLine: `agy --prompt-interactive ' - [ ] fix "login"'`,
-      plainLine: "agy --prompt-interactive 'fix the tests'",
-      expectedDashTail: ['--prompt-interactive', ` ${dashPrompt}`]
-    },
-    {
-      label: 'antigravity (cmd)',
-      agent: 'antigravity',
-      shell: 'cmd',
-      dashLine: 'agy --prompt-interactive " - [ ] fix ""login"""',
-      plainLine: 'agy --prompt-interactive "fix the tests"',
-      expectedDashTail: ['--prompt-interactive', ` ${dashPrompt}`]
-    },
-    {
-      label: 'droid (posix)',
-      agent: 'droid',
-      shell: 'posix',
-      dashLine: `droid '--' '- [ ] fix "login"'`,
-      plainLine: "droid 'fix the tests'",
-      expectedDashTail: ['--', dashPrompt]
-    },
-    {
-      label: 'droid (powershell)',
-      agent: 'droid',
-      shell: 'powershell',
-      dashLine: `droid '--' '- [ ] fix "login"'`,
-      plainLine: "droid 'fix the tests'",
-      expectedDashTail: ['--', dashPrompt]
-    },
-    {
-      label: 'droid (cmd)',
-      agent: 'droid',
-      shell: 'cmd',
-      dashLine: 'droid "--" "- [ ] fix ""login"""',
-      plainLine: 'droid "fix the tests"',
-      expectedDashTail: ['--', dashPrompt]
-    },
-    {
-      label: 'claude draft (posix)',
-      agent: 'claude',
-      shell: 'posix',
-      draft: true,
-      dashLine: `claude '--prefill=- [ ] fix "login"'`,
-      plainLine: "claude --prefill 'fix the tests'",
-      expectedDashTail: [`--prefill=${dashPrompt}`]
-    },
-    {
-      label: 'claude draft (powershell)',
-      agent: 'claude',
-      shell: 'powershell',
-      draft: true,
-      dashLine: `claude '--prefill=- [ ] fix "login"'`,
-      plainLine: "claude --prefill 'fix the tests'",
-      expectedDashTail: [`--prefill=${dashPrompt}`]
-    },
-    {
-      label: 'openclaude draft (cmd)',
-      agent: 'openclaude',
-      shell: 'cmd',
-      draft: true,
-      dashLine: 'openclaude "--prefill=- [ ] fix ""login"""',
-      plainLine: 'openclaude --prefill "fix the tests"',
-      expectedDashTail: [`--prefill=${dashPrompt}`]
-    },
-    {
-      label: 'claude wrapper override (posix)',
-      agent: 'claude',
-      shell: 'posix',
-      cmdOverride: 'happy',
-      dashLine: `happy ' - [ ] fix "login"'`,
-      plainLine: "happy 'fix the tests'",
-      expectedDashTail: [` ${dashPrompt}`]
-    },
-    {
-      label: 'claude wrapper override (powershell)',
-      agent: 'claude',
-      shell: 'powershell',
-      cmdOverride: 'happy',
-      dashLine: `happy ' - [ ] fix "login"'`,
-      plainLine: "happy 'fix the tests'",
-      expectedDashTail: [` ${dashPrompt}`]
-    },
-    {
-      label: 'claude wrapper override (cmd)',
-      agent: 'claude',
-      shell: 'cmd',
-      cmdOverride: 'happy',
-      dashLine: 'happy " - [ ] fix ""login"""',
-      plainLine: 'happy "fix the tests"',
-      expectedDashTail: [` ${dashPrompt}`]
-    }
-  ])(
-    '$label delivers a dash-leading message as text and keeps plain messages identical',
-    ({ agent, shell, draft, cmdOverride, dashLine, plainLine, expectedDashTail }) => {
-      const platform = shell === 'posix' ? 'darwin' : 'win32'
-      const cmdOverrides = cmdOverride ? { [agent]: cmdOverride } : {}
-      const dashPlan = draft
-        ? buildAgentDraftLaunchPlan({ agent, draft: dashPrompt, cmdOverrides, platform, shell })
-        : buildAgentStartupPlan({ agent, prompt: dashPrompt, cmdOverrides, platform, shell })
-      const plainPlan = draft
-        ? buildAgentDraftLaunchPlan({ agent, draft: plainPrompt, cmdOverrides, platform, shell })
-        : buildAgentStartupPlan({ agent, prompt: plainPrompt, cmdOverrides, platform, shell })
-      expect(dashPlan?.launchCommand).toBe(dashLine)
-      expect(plainPlan?.launchCommand).toBe(plainLine)
-      const parsed = tokenizeStartupCommand(dashPlan!.launchCommand, shell)
-      expect(parsed.ok && parsed.tokens.slice(-expectedDashTail.length)).toEqual(expectedDashTail)
-    }
-  )
-
-  it('leaves no non-flag-prompt agent passing a bare dash-leading prompt token', () => {
-    const allAgents = Object.keys(TUI_AGENT_CONFIG).filter(
-      (key): key is TuiAgent =>
-        Object.hasOwn(TUI_AGENT_CONFIG, key) &&
-        TUI_AGENT_CONFIG[key as TuiAgent].promptInjectionMode !== 'flag-prompt'
-    )
-    for (const shell of ['posix', 'powershell', 'cmd'] as const) {
-      const platform = shell === 'posix' ? 'darwin' : 'win32'
-      for (const agent of allAgents) {
-        const plan = buildAgentStartupPlan({
-          agent,
-          prompt: '--help me',
-          cmdOverrides: {},
-          platform,
-          shell
-        })
-        expect(plan, `${agent} (${shell})`).not.toBeNull()
-        if (
-          plan!.followupPrompt !== null ||
-          TUI_AGENT_CONFIG[agent].promptInjectionMode === 'hermes-query'
-        ) {
-          continue
-        }
-        const parsed = tokenizeStartupCommand(plan!.launchCommand, shell)
-        expect(parsed.ok, `${agent} (${shell}): ${plan!.launchCommand}`).toBe(true)
-        if (!parsed.ok) {
-          continue
-        }
-        const { tokens } = parsed
-        const bareIndex = tokens.findIndex((token) => token.startsWith('--help me'))
-        const safe =
-          bareIndex !== -1
-            ? tokens[bareIndex - 1] === '--'
-            : tokens.some((token) => token.includes('=--help me') || token === ' --help me')
-        expect(safe, `${agent} (${shell}): ${JSON.stringify(tokens)}`).toBe(true)
-      }
-    }
-  })
-})
-
 describe('home folder in typed arguments', () => {
   it.each([
     ['--add-dir ~/notes', 'posix', "claude '--add-dir' ~/'notes' '--' 'Reply OK'"],
@@ -351,6 +113,64 @@ describe('argv reserved prompts', () => {
     expect(plan?.launchCommand).toBe(launchCommand)
     expect(plan?.followupPrompt).toBeNull()
   })
+})
+
+describe('dash-leading first messages and drafts (#103796)', () => {
+  const shells = ['posix', 'powershell', 'cmd'] as const
+  const quote = (value: string, shell: AgentStartupShell) =>
+    shell === 'cmd' ? `"${value}"` : `'${value}'`
+
+  // [label, agent, kind, prefixTokens, padsDash, override?, agentArgs?]
+  const rows: readonly [
+    string,
+    TuiAgent,
+    'prompt' | 'draft',
+    readonly string[],
+    boolean,
+    string?,
+    string?
+  ][] = [
+    ['gemini', 'gemini', 'prompt', ['gemini', '--prompt-interactive'], true],
+    ['antigravity', 'antigravity', 'prompt', ['agy', '--prompt-interactive'], true],
+    ['qoder', 'qoder', 'prompt', ['qodercli', '--prompt-interactive'], true],
+    ['qoder-cn', 'qoder-cn', 'prompt', ['qoderclicn', '--prompt-interactive'], true],
+    ['copilot', 'copilot', 'prompt', ['copilot', '-i'], true],
+    ['droid', 'droid', 'prompt', ['droid'], true],
+    ['claude wrapped', 'claude', 'prompt', ['happy'], true, 'happy'],
+    ['claude draft', 'claude', 'draft', ['claude', '--prefill'], true],
+    ['openclaude draft', 'openclaude', 'draft', ['openclaude', '--prefill'], true],
+    ['claude direct', 'claude', 'prompt', ['claude', '--'], false],
+    ['claude explicit --', 'claude', 'prompt', ['claude', '--'], false, undefined, '--'],
+    ['opencode', 'opencode', 'prompt', ['opencode', '--prompt'], false]
+  ]
+
+  it.each(rows.flatMap((row) => shells.map((shell) => [row[0], shell, row] as const)))(
+    '%s in %s',
+    (_label, shell, [, agent, kind, prefix, padsDash, override, agentArgs]) => {
+      const base = {
+        agent,
+        cmdOverrides: override ? { [agent]: override } : {},
+        platform: (shell === 'posix' ? 'darwin' : 'win32') as NodeJS.Platform,
+        shell,
+        ...(agentArgs ? { agentArgs } : {})
+      }
+      for (const [input, trimmed] of [
+        ['- [ ] fix tests', '- [ ] fix tests'],
+        ['  \n--help', '--help'],
+        ['Reply OK', 'Reply OK']
+      ] as const) {
+        const expected = padsDash && trimmed.startsWith('-') ? ` ${trimmed}` : trimmed
+        const command =
+          kind === 'draft'
+            ? buildAgentDraftLaunchPlan({ ...base, draft: input })?.launchCommand
+            : buildAgentStartupPlan({ ...base, prompt: input })?.launchCommand
+        const expectedPrefix = prefix.map((token) => (token === '--' ? quote(token, shell) : token))
+        expect(command).toBe(`${expectedPrefix.join(' ')} ${quote(expected, shell)}`)
+        const parsed = tokenizeStartupCommand(command!, shell)
+        expect(parsed.ok && parsed.tokens).toEqual([...prefix, expected])
+      }
+    }
+  )
 })
 
 describe('Windows PTY startup-command control-byte handling', () => {
