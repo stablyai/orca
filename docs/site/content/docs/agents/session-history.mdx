@@ -23,6 +23,8 @@ Session History can also search indexed transcripts from other connected compute
 
 For scripts and terminal workflows, use [`orca search`](/docs/cli/reference#session-search) to query the same index without opening the panel.
 
+Each `orca search` query reads one host. In an Orca SSH terminal the forwarded CLI defaults to the computer running Orca. Add `--environment <selector>` to search a paired server. `--path` filters sessions on the selected host. A paired server omits source paths and resume commands from its results.
+
 ## Scope
 
 The scope toggle at the top of the panel decides which sessions appear:
