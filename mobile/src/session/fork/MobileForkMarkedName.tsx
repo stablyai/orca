@@ -5,13 +5,7 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { mobileForkMark, mobileForkMarkedNameParts } from './mobile-fork-marked-name'
 
 /** Nested in a title's Text: the muted "Fork ·" mark and the name, in the locale's order. */
-export function MobileForkMarkedName({
-  name,
-  markColor
-}: {
-  name: string
-  markColor?: string
-}): React.JSX.Element {
+export function MobileForkMarkedName({ name }: { name: string }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   return (
@@ -19,9 +13,7 @@ export function MobileForkMarkedName({
       {mobileForkMarkedNameParts(t).map((part) => (
         <Fragment key={part.key}>
           {part.kind === 'mark' ? (
-            <Text style={[styles.mark, markColor ? { color: markColor } : null]}>
-              {mobileForkMark(t)}
-            </Text>
+            <Text style={styles.mark}>{mobileForkMark(t)}</Text>
           ) : part.kind === 'name' ? (
             name
           ) : (

@@ -116,7 +116,6 @@ function WorktreeListRowComponent({
   const dimSleeping = isSleeping && !view.dimmed
   const sleepingMuted = dimSleeping ? styles.textSleepingMuted : null
   const sleepingMutedColor = dimSleeping ? colors.textSleepingMuted : undefined
-  const lineageToggleColor = sleepingMutedColor ?? colors.textSecondary
   const isFolderWorkspace = item.workspaceKind === 'folder-workspace'
   const folderMeta =
     item.comment?.trim() || item.path || t('components.worktreeListRow.folder', 'Folder')
@@ -320,9 +319,7 @@ function WorktreeListRowComponent({
                 {!view.botWorkspace && cardDetails.pr && item.linkedPR && (
                   <View style={styles.prBadge}>
                     <PrStateIcon state={prState} size={10} color={prColor} />
-                    <Text
-                      style={[styles.prNumber, isSleeping ? sleepingMuted : { color: prColor }]}
-                    >
+                    <Text style={[styles.prNumber, !isSleeping && { color: prColor }]}>
                       #{item.linkedPR.number}
                     </Text>
                   </View>
@@ -351,8 +348,8 @@ function WorktreeListRowComponent({
                 <View style={styles.worktreeMetaRow}>
                   {lineageDepth > 0 && !view.botWorkspace && (
                     <View style={styles.childBadge}>
-                      <GitBranch size={10} color={sleepingMutedColor ?? colors.textMuted} />
-                      <Text style={[styles.childBadgeText, sleepingMuted]}>
+                      <GitBranch size={10} color={colors.textMuted} />
+                      <Text style={styles.childBadgeText}>
                         {t('components.worktreeListRow.child', 'Child')}
                       </Text>
                     </View>
@@ -399,7 +396,6 @@ function WorktreeListRowComponent({
                   }
                   onAgentLongPress={openActions}
                   fullList={agentActivityDisplayMode === 'full'}
-                  sleeping={dimSleeping}
                 />
               ) : null}
               {count > 0 && onToggleLineage ? (
@@ -416,8 +412,8 @@ function WorktreeListRowComponent({
                     guardDragRelease(() => onToggleLineage({ row: item, view }))()
                   }}
                 >
-                  <GitBranch size={12} color={lineageToggleColor} />
-                  <Text style={[styles.lineageToggleText, sleepingMuted]}>
+                  <GitBranch size={12} color={colors.textSecondary} />
+                  <Text style={styles.lineageToggleText}>
                     {count === 1
                       ? t('components.worktreeListRow.children_one', '{{count}} child', { count })
                       : t('components.worktreeListRow.children_other', '{{count}} children', {
@@ -425,9 +421,9 @@ function WorktreeListRowComponent({
                         })}
                   </Text>
                   {view.lineageCollapsed ? (
-                    <ChevronRight size={12} color={lineageToggleColor} />
+                    <ChevronRight size={12} color={colors.textSecondary} />
                   ) : (
-                    <ChevronDown size={12} color={lineageToggleColor} />
+                    <ChevronDown size={12} color={colors.textSecondary} />
                   )}
                 </Pressable>
               ) : null}

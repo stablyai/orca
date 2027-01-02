@@ -37,8 +37,6 @@ type Props = {
   onPress?: (paneKey: string) => void
   onLongPress?: () => void
   trailing?: ReactNode
-  /** Dims the text with its sleeping workspace, as the desktop dims the whole card. */
-  sleeping?: boolean
 }
 
 // Match compact desktop DashboardAgentRow: state→identity→message/prompt→age.
@@ -51,8 +49,7 @@ function WorktreeAgentRowComponent({
   isReadOnly,
   onPress,
   onLongPress,
-  trailing,
-  sleeping = false
+  trailing
 }: Props) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -89,11 +86,7 @@ function WorktreeAgentRowComponent({
         <MobileAgentIcon agentId={agent.agentType} size={13} />
       ) : null}
       <Text
-        style={[
-          styles.label,
-          unvisited && styles.labelUnvisited,
-          sleeping && (unvisited ? styles.labelSleepingUnvisited : styles.sleepingMuted)
-        ]}
+        style={[styles.label, unvisited && styles.labelUnvisited]}
         numberOfLines={1}
         accessibilityLabel={
           !childText && forkedLead
@@ -108,10 +101,7 @@ function WorktreeAgentRowComponent({
           </>
         ) : forkedLead ? (
           <>
-            <MobileForkMarkedName
-              name={forkedLead.name}
-              markColor={sleeping ? colors.textSleepingMuted : undefined}
-            />
+            <MobileForkMarkedName name={forkedLead.name} />
             {forkedLead.rest}
           </>
         ) : (
@@ -127,7 +117,7 @@ function WorktreeAgentRowComponent({
         />
       ) : null}
       {trailing}
-      <Text style={[styles.time, sleeping && styles.sleepingMuted]}>{ts}</Text>
+      <Text style={styles.time}>{ts}</Text>
     </View>
   )
   return onPress ? (
@@ -170,11 +160,5 @@ const stylesSheet = themedStyleSheet((colors) => ({
   time: {
     fontSize: 10,
     color: colors.textMuted
-  },
-  labelSleepingUnvisited: {
-    color: colors.textSleeping
-  },
-  sleepingMuted: {
-    color: colors.textSleepingMuted
   }
 }))
