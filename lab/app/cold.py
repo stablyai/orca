@@ -1,5 +1,5 @@
 """cold.py PID SECONDS (root): take the pages of PID's program that were not used for SECONDS out of memory, as a full PC does first."""
-import ctypes, os, struct, sys, time
+import ctypes, os, random, struct, sys, time
 pid, secs = int(sys.argv[1]), float(sys.argv[2]); P = 4096
 vmas = []
 for l in open(f'/proc/{pid}/maps'):
@@ -26,10 +26,12 @@ with open(idle, 'rb', buffering=0) as f:
     for a, p in before.items():
         f.seek(p // 64 * 8)
         if struct.unpack('Q', f.read(8))[0] >> (p % 64) & 1: cold.append(a)
+unused, part = len(cold), float(sys.argv[3]) if len(sys.argv) > 3 else 1
+cold = [a for a in cold if random.random() < part]
 libc = ctypes.CDLL(None, use_errno=True)
 class IO(ctypes.Structure): _fields_ = [('b', ctypes.c_void_p), ('n', ctypes.c_size_t)]
 fd = os.pidfd_open(pid); bad = 0
 for a in cold:
     if libc.syscall(440, fd, ctypes.byref(IO(a, P)), ctypes.c_size_t(1), 21, 0) < 0: bad += 1; err = os.strerror(ctypes.get_errno())
 after = pfns()
-print(f'mapped {len(before)} pages, unused for {secs:.0f} s {len(cold)}, mapped afterwards {len(after)}' + (f', refused {bad}: {err}' if bad else ''))
+print(f'mapped {len(before)} pages, unused for {secs:.0f} s {unused}, taken out {len(cold)}, mapped afterwards {len(after)}' + (f', refused {bad}: {err}' if bad else ''))

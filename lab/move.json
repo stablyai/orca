@@ -1,6 +1,6 @@
 [
   {
-    "name": "322-323-329-cold",
+    "name": "329-tenth",
     "versions": "1.4.322 1.4.323 1.4.329",
     "plan": "oneway",
     "copy": "ready",
@@ -9,11 +9,24 @@
     "drop": "",
     "hold": "",
     "press": "",
-    "cold": "15",
-    "minutes": 25
+    "cold": "15 0.1",
+    "minutes": 40
   },
   {
-    "name": "322-323-328-cold",
+    "name": "329-third",
+    "versions": "1.4.322 1.4.323 1.4.329",
+    "plan": "oneway",
+    "copy": "ready",
+    "slow": "",
+    "nocopy": "0 1",
+    "drop": "",
+    "hold": "",
+    "press": "",
+    "cold": "15 0.3",
+    "minutes": 40
+  },
+  {
+    "name": "328-tenth",
     "versions": "1.4.322 1.4.323 1.4.328",
     "plan": "oneway",
     "copy": "ready",
@@ -22,25 +35,12 @@
     "drop": "",
     "hold": "",
     "press": "",
-    "cold": "15",
-    "minutes": 25
+    "cold": "15 0.1",
+    "minutes": 40
   },
   {
-    "name": "322-323-329-cold-hold",
-    "versions": "1.4.322 1.4.323 1.4.329",
-    "plan": "oneway",
-    "copy": "ready",
-    "slow": "",
-    "nocopy": "0 1",
-    "drop": "",
-    "hold": "1",
-    "press": "",
-    "cold": "15",
-    "minutes": 25
-  },
-  {
-    "name": "rc-later-cold",
-    "versions": "1.4.330-hourly.202701012101 1.4.330-hourly.202701020101 1.4.330-hourly.202701020401",
+    "name": "328-twentieth",
+    "versions": "1.4.322 1.4.323 1.4.328",
     "plan": "oneway",
     "copy": "ready",
     "slow": "",
@@ -48,7 +48,7 @@
     "drop": "",
     "hold": "",
     "press": "",
-    "cold": "15",
-    "minutes": 25
+    "cold": "15 0.05",
+    "minutes": 40
   }
 ]
