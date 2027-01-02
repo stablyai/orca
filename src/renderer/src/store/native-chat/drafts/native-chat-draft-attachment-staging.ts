@@ -43,6 +43,16 @@ type StagedFiles = {
 }
 const staged = new Map<string, StagedFiles>()
 
+export type NativeChatStagedVimRegister = Pick<
+  NativeChatComposerDraft,
+  'text' | 'pastedTextFiles'
+> & {
+  id: object
+}
+
+// Put can recover these paths even after an ordinary draft edit forgets them.
+const registerSources = new WeakMap<object, { owner: StagedFiles; paths: Set<string> }>()
+
 const currentFiles = (f: StagedFiles): StagedFiles => (f.movedTo ? currentFiles(f.movedTo) : f)
 
 export const isNativeChatStagedUploadPath = (path: string): boolean =>
@@ -135,21 +145,13 @@ export function moveNativeChatStagedFiles(from: string, to: string): void {
   queue.syncStagedScopePaths(to, files.paths)
 }
 
-function pruneFiles(files: StagedFiles, removedByEdit = false): void {
+function pruneFiles(files: StagedFiles): void {
   const retained = new Set([
     ...files.draftPaths,
     ...[...files.heldInputs].flatMap((held) => [...held]),
     ...[...files.leases].flatMap((lease) => [...lease])
   ])
   const released = [...files.paths].filter((path) => !retained.has(path))
-  if (removedByEdit) {
-    released.forEach((path) => {
-      // A browser file's bytes go with its release.
-      if (!isBrowserAttachmentFileToken(path)) {
-        files.removedPaths.add(path)
-      }
-    })
-  }
   releaseFiles(files, released)
 }
 
@@ -164,7 +166,7 @@ export function keepNativeChatStagedDraftForEdit(scope: string): (() => void) | 
   return () => {
     const owner = currentFiles(files)
     if (owner.leases.delete(paths) && owner.draftPaths !== paths) {
-      pruneFiles(owner, true)
+      pruneFiles(owner)
     }
   }
 }
@@ -200,6 +202,7 @@ export function reconcileNativeChatStagedDraft(
   }
   const images = new Set(draft?.images.map(({ path }) => path))
   const pasted = new Set(Object.values(draft?.pastedTextFiles ?? {}))
+  const previousDraftPaths = files.draftPaths
   files.draftPaths = new Set(
     [...files.paths].filter(
       (path) => images.has(path) || pasted.has(path) || files.textReferences.has(path)
@@ -207,31 +210,69 @@ export function reconcileNativeChatStagedDraft(
   )
   // The same path written again can name the host's own file.
   files.textReferences.forEach((path) => files.removedPaths.delete(path))
-  pruneFiles(files, true)
+  // Record the draft removal even when a send lease still holds the file.
+  for (const path of previousDraftPaths) {
+    if (!files.draftPaths.has(path) && !isBrowserAttachmentFileToken(path)) {
+      files.removedPaths.add(path)
+    }
+  }
+  pruneFiles(files)
 }
 
 /** Track files whose references the editor's undo or redo brought back. */
 export function restoreUndoneNativeChatStagedFiles(
   scope: string,
-  draft: Pick<NativeChatComposerDraft, 'text' | 'pastedTextFiles'>
+  draft: Pick<NativeChatComposerDraft, 'text' | 'pastedTextFiles'>,
+  putRegister?: object
 ): void {
   const removed = staged.get(scope)?.removedPaths
-  if (!removed?.size) {
+  const source = putRegister && registerSources.get(putRegister)
+  const retained = source && currentFiles(source.owner).scope === scope ? source.paths : undefined
+  if (!removed?.size && !retained?.size) {
     return
   }
   const pasted = Object.values(draft.pastedTextFiles ?? {})
   const references = nativeChatTextAttachmentParts(draft.text, true, (path) =>
-    removed.has(path)
+    Boolean(removed?.has(path) || retained?.has(path))
   ).map(({ path }) => path)
   for (const path of [...pasted, ...references]) {
-    if (path && removed.delete(path)) {
+    if (path && (removed?.delete(path) || retained?.has(path))) {
       stageNativeChatDraftFile(scope, path)
     }
   }
 }
 
-export function forgetRemovedNativeChatStagedFiles(scope: string): void {
-  staged.get(scope)?.removedPaths.clear()
+export function forgetRemovedNativeChatStagedFiles(
+  scope: string,
+  registers: readonly NativeChatStagedVimRegister[]
+): void {
+  const files = staged.get(scope)
+  if (!files?.removedPaths.size) {
+    return
+  }
+  const removed = files.removedPaths
+  const keep = new Set<string>()
+  for (const { id, text, pastedTextFiles } of registers) {
+    const paths = [
+      ...Object.values(pastedTextFiles ?? {}),
+      ...nativeChatTextAttachmentParts(text, true, (path) => removed.has(path)).map(
+        ({ path }) => path
+      )
+    ].filter((path): path is string => path !== undefined && removed.has(path))
+    if (paths.length > 0) {
+      const previous = registerSources.get(id)
+      registerSources.set(id, {
+        owner: files,
+        paths: new Set([...(previous?.paths ?? []), ...paths])
+      })
+      paths.forEach((path) => keep.add(path))
+    }
+  }
+  for (const path of removed) {
+    if (!keep.has(path)) {
+      removed.delete(path)
+    }
+  }
 }
 
 /** `keepEarlier` adds a held message behind the ones already held, instead of replacing them. */

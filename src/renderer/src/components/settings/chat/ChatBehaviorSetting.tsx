@@ -10,6 +10,7 @@ import {
   useStructuredAgentSessionHostQueuesMessages
 } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { ChatComposerEditingSettings } from './ChatComposerEditingSettings'
 import { ChatPermissionSetting } from './ChatPermissionSetting'
 import { NativeChatShellEnvironmentSetting } from './NativeChatShellEnvironmentSetting'
 import { NativeChatIdleStopSetting } from './NativeChatIdleStopSetting'
@@ -89,6 +90,7 @@ export function ChatBehaviorSetting({
     entries.linkPreviews,
     entries.bareGitHubReferences,
     entries.composerSpellcheck,
+    entries.composerVim,
     entries.composerMarkdown,
     ...(promptHistoryOffered ? [entries.promptHistory] : []),
     entries.composerDetails,
@@ -105,7 +107,6 @@ export function ChatBehaviorSetting({
   const markNewMessages = nativeChatMarksNewMessages(settings)
   const linkPreviewsEnabled = settings.nativeChatLinkPreviews !== false
   const linksBareGitHubReferences = nativeChatLinksBareGitHubReferences(settings)
-  const composerSpellcheckEnabled = settings.nativeChatComposerSpellcheck !== false
   const composerMarkdownEnabled = settings.nativeChatComposerMarkdown !== false
   const promptHistoryEnabled = settings.nativeChatPromptHistory !== false
   const composerDetailsShown = settings.nativeChatComposerDetails === true
@@ -338,22 +339,7 @@ export function ChatBehaviorSetting({
           }
         />
       </SearchableSetting>
-      <SearchableSetting
-        {...entries.composerSpellcheck}
-        id={entries.composerSpellcheck.targetSectionId}
-        forceVisible={forceVisible}
-        className="max-w-none"
-      >
-        <SettingsSwitchRow
-          label={entries.composerSpellcheck.title}
-          description={entries.composerSpellcheck.description}
-          checked={composerSpellcheckEnabled}
-          ariaLabel={entries.composerSpellcheck.title}
-          onChange={() =>
-            updateSettings({ nativeChatComposerSpellcheck: !composerSpellcheckEnabled })
-          }
-        />
-      </SearchableSetting>
+      <ChatComposerEditingSettings {...{ entries, settings, updateSettings, forceVisible }} />
       <SearchableSetting
         {...entries.composerMarkdown}
         id={entries.composerMarkdown.targetSectionId}

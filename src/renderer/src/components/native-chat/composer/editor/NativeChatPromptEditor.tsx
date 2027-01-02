@@ -53,6 +53,7 @@ import { discardRemovedImageReferences, ImageOrderStep } from './native-chat-ima
 import { reorderNativeChatImages } from '@/store/native-chat/attachments/native-chat-pending-attachment-cache'
 import { mountedEditorView } from './native-chat-mounted-editor-view'
 import { createNativeChatPromptInput } from './native-chat-prompt-input-adapter'
+import { nativeChatVimPutMeta } from './native-chat-composer-vim'
 
 import { useNativeChatComposerMount } from '@/store/native-chat/mounted-composers/native-chat-composer-mount'
 import { useNativeChatComposerMarkdown } from './markdown/use-native-chat-composer-markdown'
@@ -99,6 +100,7 @@ function NativePromptEditor({
   imageRow = NO_IMAGES,
   inputRef,
   isComposing = NOT_COMPOSING,
+  onVimModeChange,
   initialValue,
   disabled,
   placeholder,
@@ -213,7 +215,9 @@ function NativePromptEditor({
       }
       textPositions.apply([transaction, ...appendedTransactions])
       const historyChange = isHistoryTransaction(transaction)
-      if (scopeKey && historyChange) {
+      const putRegister: object | undefined = transaction.getMeta(nativeChatVimPutMeta)
+      const restoresReferences = historyChange || putRegister !== undefined
+      if (scopeKey && restoresReferences) {
         // A separate, unrecorded transaction maps both history branches past the removed chips.
         const cleanup = discardRemovedImageReferences(current.state, transaction.before, scopeKey)
         if (cleanup) {
@@ -241,7 +245,8 @@ function NativePromptEditor({
         text,
         withTokenPillsAsText(current.getJSON()),
         pastedTextFiles,
-        historyChange
+        restoresReferences,
+        putRegister
       ]
       if (isComposing() && !readNativeChatDraftSnapshot(scopeKey, promptText(transaction.before))) {
         // Save the candidate only when onUpdate can rejoin its hidden return in the same step.
@@ -341,10 +346,12 @@ function NativePromptEditor({
             adopted,
             applyPosition,
             textPositions,
-            readMentionHost
+            readMentionHost,
+            historyPaths,
+            onVimModeChange
           })
         : null,
-    [editor, scopeKey, applyPosition, textPositions, readMentionHost]
+    [editor, scopeKey, applyPosition, textPositions, readMentionHost, historyPaths, onVimModeChange]
   )
   useNativeChatPromptEditorHandle(inputRef, editor, input)
   const languagePicker = useNativeChatComposerMarkdown(editor)

@@ -83,10 +83,8 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
     // Own drafts and attachments by pane/conversation so reconnect PTY replacement and UI mode changes cannot discard unsent input.
     const imeEnterGesture = useImeEnterGestureOwnership()
     const composingSubmissionRef = useRef<ImeDeferredSubmission | null>(null)
-    const { draft, setDraft, flushDraftAppends } = useNativeChatDraft(
-      draftScopeKey,
-      imeEnterGesture.isComposing
-    )
+    const { isComposing } = imeEnterGesture
+    const { draft, setDraft, flushDraftAppends } = useNativeChatDraft(draftScopeKey, isComposing)
     const caretState = useNativeChatComposerCaret(draftScopeKey, draft.length)
     const { caret, setCaret, activeSuggestion, setActiveSuggestion } = caretState
     const onCaret = launchPrompt?.toolbar?.onCaret
@@ -262,7 +260,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       draftScopeKey,
       imageAttachments,
       structuredTransport,
-      isComposing: imeEnterGesture.isComposing,
+      isComposing,
       composingSubmissionRef,
       classifySend: picker.classifySend,
       ...draftEdits
@@ -270,6 +268,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
 
     const ptyCommandRouting = {
       draftScopeKey,
+      imageAttachments,
       ...ptyCommandTarget,
       ...sessionOptions.ptyCommandRouting,
       answerCommandLocally,
@@ -281,7 +280,6 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
     const sendPty = useNativeChatPtyComposerSend({
       ...ptyCommandRouting,
       draft,
-      imageAttachments,
       launchDraft: launchSeed?.launchDraft,
       launchDraftResolved: launchSeed?.launchDraftResolved === true,
       classifySend: picker.classifySend,
@@ -386,7 +384,8 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
                 ? completeItem(item)
                 : goalMode.interceptPick(orcaCommands.interceptPick(dispatchPickerCommand))(item),
       dismissPicker: picker.dismiss,
-      interrupt: editSession?.cancel ?? (escapeStops ? pressEscape : undefined),
+      cancelEdit: editSession?.cancel,
+      interrupt: escapeStops ? pressEscape : undefined,
       send: sendDraft,
       hasAttachments: imageAttachments.length > 0 || fileDrops.preparingDrop,
       ...(!editSession && steerHead ? { steerHead } : {}),
@@ -455,7 +454,8 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
               escapeStopArmed,
               afterStop,
               attachDisabled,
-              imeEnterGesture
+              imeEnterGesture,
+              goalMode
             }}
             composingSubmissionRef={composingSubmissionRef}
             {...Dictation.nativeChatDictationFieldProps(dict)}
@@ -469,7 +469,6 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
                 ? completeItem(item)
                 : goalMode.interceptPick(orcaCommands.interceptPick(completeItem))(item)
             }
-            goalMode={goalMode}
             onRetrySkills={picker.retrySkills}
             onChooseMentionFile={mentions.chooseMention}
             onRemoveImageAttachment={attachments.removeImageAttachment}

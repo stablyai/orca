@@ -1,19 +1,20 @@
 import type { Editor } from '@tiptap/core'
+import { NativeChatComposerVim, type ComposerVimMode } from './native-chat-composer-vim'
 import { closeHistory } from '@tiptap/pm/history'
 import { EditorState, TextSelection } from '@tiptap/pm/state'
-import { Slice, type Node } from '@tiptap/pm/model'
+import { Slice } from '@tiptap/pm/model'
 import type { RefObject } from 'react'
 import type { NativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
-import { readNativeChatDraftSnapshot } from '@/store/native-chat/drafts/native-chat-draft-views'
+import {
+  hasPendingNativeChatComposerClear,
+  readNativeChatDraftSnapshot
+} from '@/store/native-chat/drafts/native-chat-draft-views'
 import { insertAgentReferences } from './native-chat-agent-reference'
 import { removePromptImages } from './native-chat-image-history'
 import { closeImageReferenceGaps } from './native-chat-attachment-removal'
 import { isNativeChatComposerEditorDisposed } from './native-chat-composer-editor-owner'
-import {
-  attachmentOrder,
-  attachmentPointsTouch,
-  type AttachmentPoint
-} from './native-chat-prompt-text-position'
+import { attachmentOrder } from './native-chat-prompt-text-position'
+import { insertNativeChatPromptAttachments } from './native-chat-prompt-attachment-placement'
 import { insertPromptPills } from './native-chat-prompt-pill-move'
 import type { AttachmentInsertion, NativeChatComposerInput } from './native-chat-composer-input'
 import { focusMountedNativeChatEditor, mountedEditorView } from './native-chat-mounted-editor-view'
@@ -27,6 +28,7 @@ import {
   pastePromptContent,
   promptMentionContent,
   promptText,
+  promptLeafText,
   promptTextOffset,
   promptTextPosition
 } from './native-chat-prompt-document'
@@ -42,6 +44,8 @@ import {
 import { resyncSourcePill } from './native-chat-source-node'
 import type { useNativeChatPromptOpeningState } from './use-native-chat-prompt-opening-state'
 
+import type { createNativeChatPastedTextHistory } from './native-chat-pasted-text-history'
+
 type TextPositions = ReturnType<typeof useNativeChatPromptOpeningState>['textPositions']
 
 type CreateNativeChatPromptInputArgs = {
@@ -51,6 +55,8 @@ type CreateNativeChatPromptInputArgs = {
   applyPosition: (previousRange?: { from: number; to: number }) => void
   readMentionHost: () => string | null | undefined
   textPositions: TextPositions
+  historyPaths?: ReturnType<typeof createNativeChatPastedTextHistory>
+  onVimModeChange?: (mode: ComposerVimMode) => void
 }
 
 export function createNativeChatPromptInput({
@@ -59,8 +65,11 @@ export function createNativeChatPromptInput({
   adopted,
   applyPosition,
   readMentionHost,
-  textPositions
+  textPositions,
+  historyPaths,
+  onVimModeChange
 }: CreateNativeChatPromptInputArgs): NativeChatComposerInput {
+  const vim = onVimModeChange ? new NativeChatComposerVim(onVimModeChange) : undefined
   const whenLive =
     <Args extends unknown[]>(fn: (...args: Args) => void) =>
     (...args: Args): void => {
@@ -107,40 +116,8 @@ export function createNativeChatPromptInput({
         editor.view.dispatch(closeHistory(tr.setMeta(attachmentOrder, [point])).setTime(0))
         return true
       },
-      insert(paths, placements = [insertion], staged) {
-        if (!placements.every((p) => p.active())) {
-          return false
-        }
-        const { tr } = editor.state
-        const points = placements.map((p) => p.point)
-        // Neighbouring files go in as one step: every step maps every pending point.
-        const runs: { last: AttachmentPoint; nodes: Node[] }[] = []
-        for (const [i, path] of paths.entries()) {
-          const at = points[i] ?? point
-          let run = runs.at(-1)
-          if (!run || !attachmentPointsTouch(run.last, at)) {
-            run = { last: at, nodes: [] }
-            runs.push(run)
-          }
-          run.last = at
-          run.nodes.push(editor.schema.nodeFromJSON(fileReferenceContent(path, staged)))
-        }
-        // Insert right to left so every point still addresses the original document.
-        runs.reverse()
-        for (const { last, nodes } of runs) {
-          insertPromptPills(tr, inlinePosition(last.position), nodes)
-        }
-        // Close both sides of this undo group without a second dispatch.
-        editor.view.dispatch(
-          closeHistory(
-            tr.setMeta(
-              attachmentOrder,
-              runs.map(({ last }) => last)
-            )
-          ).setTime(0)
-        )
-        return true
-      }
+      insert: (paths, placements = [insertion], staged) =>
+        insertNativeChatPromptAttachments(editor, point, paths, placements, inlinePosition, staged)
     }
     return insertion
   }
@@ -149,6 +126,33 @@ export function createNativeChatPromptInput({
     editor.view.updateState(EditorState.create({ doc, selection, plugins }))
   }
   const input: NativeChatComposerInput = {
+    get vimRevision() {
+      return vim?.revision
+    },
+    get vimRegister() {
+      const snapshot = vim?.registerSnapshot
+      return (
+        snapshot && {
+          id: snapshot.id,
+          text: snapshot.content.textBetween(0, snapshot.content.size, '\n', promptLeafText),
+          pastedTextFiles: historyPaths?.(snapshot.content)
+        }
+      )
+    },
+    acceptVimSend:
+      vim &&
+      whenLive((revision?: number) =>
+        vim.acceptSend(input.value ? editor.state.doc : undefined, revision)
+      ),
+    handleVimKey: vim
+      ? (event) => {
+          const view = mountedEditorView(editor)
+          if (!view?.editable || view.composing) {
+            return event.key === 'Escape'
+          }
+          return vim.handle(view, event)
+        }
+      : undefined,
     positionFileDrop: (event, cursor) => {
       const view = mountedEditorView(editor)
       return view ? positionPromptFileDrop(view, event, cursor) : undefined
@@ -179,6 +183,16 @@ export function createNativeChatPromptInput({
         return
       }
       const { doc } = editor.state
+      // The store can publish a send clear before React has synchronized the editor.
+      const clearingSentDocument = vim?.takeSentDocument(doc)
+      if (
+        !clearingSentDocument &&
+        !value &&
+        !readNativeChatDraftSnapshot(scopeKey, value)?.images.length &&
+        (scopeKey === undefined || !hasPendingNativeChatComposerClear(scopeKey))
+      ) {
+        vim?.reset()
+      }
       const old = promptText(doc)
       if (old === value) {
         return

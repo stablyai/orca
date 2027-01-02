@@ -1,3 +1,4 @@
+import { enterNativeChatComposerVimInsertAfterSend } from '@/store/native-chat/mounted-composers/native-chat-composer-mount'
 import { useCallback, type Dispatch, type SetStateAction } from 'react'
 import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import {
@@ -26,6 +27,7 @@ import {
 export function useNativeChatPickerCommandDispatch(args: {
   agent: AgentType
   draftScopeKey: string
+  imageAttachments: readonly unknown[]
   disabled: boolean
   isDispatchingSessionOption: boolean
   resolveTarget: () => NativeChatResolvedTarget | null
@@ -45,6 +47,7 @@ export function useNativeChatPickerCommandDispatch(args: {
   const {
     agent,
     draftScopeKey,
+    imageAttachments,
     disabled,
     isDispatchingSessionOption,
     resolveTarget,
@@ -71,6 +74,8 @@ export function useNativeChatPickerCommandDispatch(args: {
       if (
         answerNativeChatCommandInComposer({
           draft: text,
+          draftScopeKey,
+          imageAttachments,
           answerCommandLocally,
           sessionOptionsSurface,
           onSlashCommand,
@@ -105,6 +110,7 @@ export function useNativeChatPickerCommandDispatch(args: {
       })
       onSubmitted?.()
       recoverUnsentSlashDraft(draftScopeKey, delivery, () => writeRefused)
+      enterNativeChatComposerVimInsertAfterSend(draftScopeKey)
       setDraft('')
       setCaret(0)
       setActiveSuggestion(0)
@@ -114,11 +120,12 @@ export function useNativeChatPickerCommandDispatch(args: {
     },
     [
       agent,
+      draftScopeKey,
+      imageAttachments,
       answerCommandLocally,
       clearImageAttachments,
       clearSkillOrigin,
       disabled,
-      draftScopeKey,
       isDispatchingSessionOption,
       onCommandSent,
       onSlashCommand,

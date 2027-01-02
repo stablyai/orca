@@ -13,6 +13,10 @@ import {
   hasRestoredNativeChatDraftPaths
 } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import { currentDraftScope } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
+import {
+  captureNativeChatComposerVimSend,
+  nativeChatComposerVimRegisters
+} from '@/store/native-chat/mounted-composers/native-chat-composer-mount'
 import { nativeChatNoticeFromError } from '../controls/native-chat-composer-notice'
 import { agentSessionWriteNoticeText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 import { nativeChatTextWithAttachmentPaths } from '#shared/native-chat/attachments/native-chat-text-with-attachment-paths'
@@ -85,6 +89,7 @@ async function submitHostThreadGoal(args: {
     setEntered,
     setCaret
   } = args
+  const acceptVimSend = captureNativeChatComposerVimSend(draftScopeKey)
   structuredTransport.onSubmitted?.()
   const isCurrent = structuredTransport.capturePresentation()
   const input = { text: objective, attachments: imageAttachments }
@@ -107,7 +112,11 @@ async function submitHostThreadGoal(args: {
     if (!clearNativeChatComposerDraftIfUnchanged(draftScopeKey, submitted)) {
       return
     }
-    forgetRemovedNativeChatStagedFiles(currentDraftScope(draftScopeKey))
+    acceptVimSend()
+    forgetRemovedNativeChatStagedFiles(
+      currentDraftScope(draftScopeKey),
+      nativeChatComposerVimRegisters(draftScopeKey)
+    )
     setEntered(false)
     if (isCurrent()) {
       structuredTransport.onError(null)

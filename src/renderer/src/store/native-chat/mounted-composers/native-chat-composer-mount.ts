@@ -1,3 +1,4 @@
+import type { NativeChatStagedVimRegister } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import { useLayoutEffect } from 'react'
 import { noteComposerLeavingWithDraft } from '@/lib/text-input/focus/native-chat-prompt-card-draft-handoff'
 import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
@@ -9,6 +10,9 @@ type MountedComposerInput = Pick<
 > & {
   contains?: (node: Node | null) => boolean
   applyTextEdit?: (edit: MarkdownTextEdit) => boolean
+  readonly vimRevision?: number
+  readonly vimRegister?: NativeChatStagedVimRegister
+  acceptVimSend?: (revision?: number) => void
 }
 
 type MountedComposer = {
@@ -105,6 +109,36 @@ export function useNativeChatComposerMount(
       notifyNativeChatComposerState()
     }
   }, [disabled, input, isComposing, scopeKey])
+}
+
+// An image-only send can consume the draft without changing the editor's text.
+export function enterNativeChatComposerVimInsertAfterSend(scopeKey: string): void {
+  for (const { input, isComposing } of inputs.get(scopeKey) ?? []) {
+    if (!isComposing()) {
+      input.acceptVimSend?.()
+    }
+  }
+}
+
+export function captureNativeChatComposerVimSend(scopeKey: string): () => void {
+  const revisions = new Map<MountedComposerInput, number>()
+  for (const { input } of inputs.get(scopeKey) ?? []) {
+    if (input.vimRevision !== undefined) {
+      revisions.set(input, input.vimRevision)
+    }
+  }
+  return () => {
+    for (const { input, isComposing } of inputs.get(scopeKey) ?? []) {
+      const revision = revisions.get(input)
+      if (revision !== undefined && !isComposing()) {
+        input.acceptVimSend?.(revision)
+      }
+    }
+  }
+}
+
+export function nativeChatComposerVimRegisters(scopeKey: string) {
+  return [...(inputs.get(scopeKey) ?? [])].flatMap(({ input }) => input.vimRegister ?? [])
 }
 
 export function isNativeChatComposerComposing(scopeKey: string): boolean {

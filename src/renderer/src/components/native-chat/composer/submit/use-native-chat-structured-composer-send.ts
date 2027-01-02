@@ -1,3 +1,7 @@
+import {
+  applyNativeChatStructuredDraftHandoff,
+  trackNativeChatStructuredDraftHandoff as trackDraftHandoff
+} from './native-chat-structured-draft-handoff'
 import { serializeNativeChatAgentReferences } from '../pickers/native-chat-agent-reference-send'
 import {
   readNativeChatReplyTarget,
@@ -44,10 +48,10 @@ import {
 } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import {
   finishNativeChatComposerSubmission,
-  readNativeChatComposerDraft,
-  updateNativeChatComposerDraft
+  readNativeChatComposerDraft
 } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { currentDraftScope } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
+import { nativeChatComposerVimRegisters } from '@/store/native-chat/mounted-composers/native-chat-composer-mount'
 import { nativeChatComposerDraftLeftAfterSend } from '@/store/native-chat/drafts/native-chat-composer-draft-comparison'
 import {
   admitNativeChatPastedText,
@@ -217,34 +221,27 @@ export function useNativeChatStructuredComposerSend({
         if (!left) {
           return
         }
-        if (completeAddition) {
-          updateNativeChatComposerDraft(
-            draftScopeKey,
-            { ...left, document: left.document },
-            'immediate'
-          )
-        }
-        if (hostCommand && !isCurrent()) {
-          if (!completeAddition) {
-            updateNativeChatComposerDraft(
-              draftScopeKey,
-              { text: left.text, document: undefined, images: left.images },
-              'immediate'
-            )
-          }
-          return
-        }
-        updateNativeChatComposerDraft(draftScopeKey, { images: left.images }, 'immediate')
-        // A live composition owns the field, which drops the sent text once it settles.
-        // Only for the shown draft: a send that finishes after a switch must not touch that record.
-        const composing = shownScopeRef.current === draftScopeKey && isComposing()
-        if (composing && composingSubmissionRef) {
-          composingSubmissionRef.current = { scopeKey: draftScopeKey, text: submitted.text }
-        }
-        setDraft(composing ? '' : left.text)
-        setCaret(composing ? 0 : left.text.length)
-        clearSkillOrigin()
+        submission.clearedDraft = !left.text && !left.images.length
+        applyNativeChatStructuredDraftHandoff(left, {
+          draftScopeKey,
+          completeAddition,
+          backgroundCommand: hostCommand && !isCurrent(),
+          deferImeClear: () => {
+            // A send that finishes after a switch must leave the shown composition alone.
+            if (shownScopeRef.current !== draftScopeKey || !isComposing()) {
+              return false
+            }
+            if (composingSubmissionRef) {
+              composingSubmissionRef.current = { scopeKey: draftScopeKey, text: submitted.text }
+            }
+            return true
+          },
+          setDraft,
+          setCaret,
+          clearSkillOrigin
+        })
       }
+      const handoff = trackDraftHandoff(draftScopeKey, submission, consume)
       // A refused command returns only to an empty composer; a lone command typed since would be replaced.
       const recoversDraft = () => {
         const current = readNativeChatComposerDraft(draftScopeKey)
@@ -285,7 +282,7 @@ export function useNativeChatStructuredComposerSend({
           // Read if the message comes back: only a reply this send took, still undecided since, returns.
           ...(reply ? { replyCustody: () => replyTakenAt ?? null } : {})
         },
-        structuredTransport.keepDraftUntilAccepted ? undefined : consume
+        structuredTransport.keepDraftUntilAccepted ? undefined : handoff.onPending
       )
         .then(({ accepted, error, refusedWhile, revealsTranscript }) => {
           if (!hostCommand || isCurrent()) {
@@ -301,8 +298,11 @@ export function useNativeChatStructuredComposerSend({
             structuredTransport,
             revealsTranscript && (!hostCommand || isCurrent()) ? revealAdmitted : undefined
           )
-          consume()
-          forgetRemovedNativeChatStagedFiles(currentDraftScope(draftScopeKey))
+          handoff.accept()
+          forgetRemovedNativeChatStagedFiles(
+            currentDraftScope(draftScopeKey),
+            nativeChatComposerVimRegisters(draftScopeKey)
+          )
           return true
         })
         .catch((error) => {

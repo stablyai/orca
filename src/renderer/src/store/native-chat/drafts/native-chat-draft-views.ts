@@ -1,3 +1,5 @@
+import { currentDraftScope } from './native-chat-launch-draft-source'
+import { submissions } from './native-chat-composer-draft-memory'
 import {
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft,
@@ -8,7 +10,6 @@ import type {
   NativeChatComposerDraftImage
 } from './native-chat-composer-draft-storage'
 import { restoreUndoneNativeChatStagedFiles } from './native-chat-draft-attachment-staging'
-import { currentDraftScope } from './native-chat-launch-draft-source'
 import type { JSONContent } from '@tiptap/react'
 
 export function readNativeChatDraftCache(scopeKey: string): string {
@@ -56,14 +57,28 @@ export function writeNativeChatDraftDocument(
   text: string,
   document: JSONContent,
   pastedTextFiles?: Readonly<Record<string, string>>,
-  fromHistory = false
+  restoreRemovedFiles = false,
+  putRegister?: object
 ): void {
   if (!text) {
     writeNativeChatDraftCache(scopeKey, '')
     return
   }
-  if (fromHistory) {
-    restoreUndoneNativeChatStagedFiles(currentDraftScope(scopeKey), { text, pastedTextFiles })
+  if (restoreRemovedFiles) {
+    restoreUndoneNativeChatStagedFiles(
+      currentDraftScope(scopeKey),
+      { text, pastedTextFiles },
+      putRegister
+    )
   }
   updateNativeChatComposerDraft(scopeKey, { text, document, pastedTextFiles }, 'deferred')
+}
+
+export function hasPendingNativeChatComposerClear(scopeKey: string): boolean {
+  for (const submission of submissions.get(currentDraftScope(scopeKey)) ?? []) {
+    if (submission.clearedDraft) {
+      return true
+    }
+  }
+  return false
 }

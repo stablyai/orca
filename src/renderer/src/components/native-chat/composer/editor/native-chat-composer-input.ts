@@ -1,5 +1,7 @@
+import type { NativeChatStagedVimRegister } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import type { LinkedPromptSource } from '@/lib/workspace/creation/linked-prompt-source'
 import type { AttachmentPoint } from './native-chat-prompt-text-position'
+import type { ComposerVimMode } from './native-chat-composer-vim'
 import { formatNativeChatFileReference } from '../../../../../../shared/native-chat/input/composer/agent-image-paste'
 import {
   agentReferenceToken,
@@ -48,6 +50,10 @@ export type NativeChatComposerInput = Pick<
   contains?: (node: Node | null) => boolean
   scrollCaretIntoView?: () => void
   clearValueAndResetUndoHistory?: () => void
+  handleVimKey?: (event: KeyboardEvent) => boolean
+  readonly vimRevision?: number
+  readonly vimRegister?: NativeChatStagedVimRegister
+  acceptVimSend?: (revision?: number) => void
   insertText?: (text: string) => void
   insertSkill?: (from: number, to: number, token: string, path?: string) => void
   /** Replaces `from`..`to` with `lead`, a picked mention's token and a space, a bot's token as its
@@ -83,6 +89,7 @@ export type NativeChatPromptEditorProps = Omit<
   imageRow?: readonly string[]
   inputRef: RefObject<NativeChatComposerInput | null>
   isComposing?: () => boolean
+  onVimModeChange?: (mode: ComposerVimMode) => void
   initialValue: string
   disabled: boolean
   placeholder: string
