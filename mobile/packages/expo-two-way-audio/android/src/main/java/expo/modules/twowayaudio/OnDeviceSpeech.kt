@@ -41,23 +41,23 @@ internal class OnDeviceSpeech(
     )
   }
 
-  suspend fun download(locale: String): Boolean {
+  suspend fun download(locale: String): String {
     val (speech, target) = try {
       resolve(locale)
     } catch (_: SpeechFailure) {
       null
-    } ?: return false
-    if (target.status == SpeechStatus.READY) return true
+    } ?: return SpeechDownloadOutcome.FAILED.wire
+    if (target.status == SpeechStatus.READY) return SpeechDownloadOutcome.INSTALLED.wire
     val tag = target.locale.toLanguageTag()
     return try {
       speech.download(target) { fraction ->
         sendEvent(SPEECH_DOWNLOAD_PROGRESS_EVENT, mapOf("locale" to tag, "fraction" to fraction))
-      }
+      }.wire
     } catch (error: CancellationException) {
       throw error
     } catch (error: Exception) {
       Log.w(SPEECH_LOG_TAG, "Speech download failed for $tag", error)
-      false
+      SpeechDownloadOutcome.FAILED.wire
     }
   }
 

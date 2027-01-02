@@ -39,7 +39,7 @@ internal class MlKitSpeechEngine(private val packageManager: PackageManager) : O
     return null
   }
 
-  override suspend fun download(target: SpeechTarget, onProgress: (Double) -> Unit): Boolean =
+  override suspend fun download(target: SpeechTarget, onProgress: (Double) -> Unit): SpeechDownloadOutcome =
     client(target.locale, target.variant).use { recognizer ->
       var total = 0L
       val outcome = recognizer.download().first { status ->
@@ -51,7 +51,11 @@ internal class MlKitSpeechEngine(private val packageManager: PackageManager) : O
         }
         status is DownloadStatus.DownloadCompleted || status is DownloadStatus.DownloadFailed
       }
-      outcome is DownloadStatus.DownloadCompleted && checkStatus(recognizer) == FeatureStatus.AVAILABLE
+      if (outcome is DownloadStatus.DownloadCompleted && checkStatus(recognizer) == FeatureStatus.AVAILABLE) {
+        SpeechDownloadOutcome.INSTALLED
+      } else {
+        SpeechDownloadOutcome.FAILED
+      }
     }
 
   override suspend fun recognize(

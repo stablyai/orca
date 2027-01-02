@@ -67,22 +67,22 @@ internal class PlatformSpeechEngine(private val context: Context) : OnDeviceSpee
     return null
   }
 
-  override suspend fun download(target: SpeechTarget, onProgress: (Double) -> Unit): Boolean {
+  override suspend fun download(target: SpeechTarget, onProgress: (Double) -> Unit): SpeechDownloadOutcome {
     val intent = recognizeIntent(target.locale)
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
       // API 33 reports no download events; the next availability check sees the result.
       withContext(Dispatchers.Main) { recognizer().triggerModelDownload(intent) }
-      return false
+      return SpeechDownloadOutcome.SCHEDULED
     }
     // No timeout: the download waits for the user to approve it in the system dialog.
-    return request(timeoutMs = null) { recognizer, done: (Boolean) -> Unit ->
+    return request(timeoutMs = null) { recognizer, done: (SpeechDownloadOutcome) -> Unit ->
       recognizer.triggerModelDownload(intent, context.mainExecutor, object : ModelDownloadListener {
         override fun onProgress(completedPercent: Int) = onProgress(completedPercent / 100.0)
-        override fun onSuccess() = done(true)
-        override fun onScheduled() = done(false)
-        override fun onError(error: Int) = done(false)
+        override fun onSuccess() = done(SpeechDownloadOutcome.INSTALLED)
+        override fun onScheduled() = done(SpeechDownloadOutcome.SCHEDULED)
+        override fun onError(error: Int) = done(SpeechDownloadOutcome.FAILED)
       })
-    } ?: false
+    } ?: SpeechDownloadOutcome.FAILED
   }
 
   override suspend fun recognize(

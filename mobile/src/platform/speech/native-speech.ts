@@ -9,16 +9,19 @@ import {
 // The shell side of native.speech.act. The recognizer itself lives in the native audio module; this keeps its events between the page's polls.
 
 export type NativeSpeechEngine = {
-  readonly availability: () => Promise<{
+  // Both take the phone's Language choice; the engine turns it into a locale, following the phone's own language by default.
+  readonly availability: (language: string) => Promise<{
     status: 'ready' | 'needs-download' | 'unsupported'
     locale: string | null
   }>
-  readonly start: () => Promise<
-    { started: true; locale: string } | { started: false; reason: string }
-  >
+  readonly start: (
+    language: string
+  ) => Promise<{ started: true; locale: string } | { started: false; reason: string }>
   readonly finish: () => Promise<string>
   readonly cancel: () => void
   readonly readPreference: () => Promise<DictationEnginePreference>
+  // The phone's Language choice for dictation: a language code, or 'phone' to follow the phone's own language.
+  readonly readLanguage: () => Promise<string>
   readonly onText: (handler: (text: Omit<BridgeSpeechRead, 'failure'>) => void) => void
   readonly onError: (handler: (code: string) => void) => void
 }
@@ -97,8 +100,10 @@ export function createNativeSpeechServer(engine: NativeSpeechEngine): NativeSpee
     if (preference === 'computer') {
       return { status: 'unsupported', locale: null, preference }
     }
+    // A slow service is reported as busy, never unsupported, so the page asks again on its next dictation.
     const available = await engine
-      .availability()
+      .readLanguage()
+      .then((language) => engine.availability(language))
       .catch((error: unknown) => (isSpeechBusyError(error) ? ('busy' as const) : null))
     if (available === 'busy' || available === null) {
       return { status: available ?? 'unsupported', locale: null, preference }
@@ -117,7 +122,13 @@ export function createNativeSpeechServer(engine: NativeSpeechEngine): NativeSpee
     session = claimed
     shared.live = claimed
     const started = await engine
-      .start()
+      .readLanguage()
+      .then((language) =>
+        // A cancel or another start while the language was read must not arm the recognizer at all.
+        session === claimed && shared.live === claimed
+          ? engine.start(language)
+          : { started: false as const, reason: 'busy' }
+      )
       .catch(() => ({ started: false as const, reason: 'failed' }))
     const kept = session === claimed && shared.live === claimed
     // Cancelled while arming: stop what native armed, unless another page's start already replaced it.
@@ -152,7 +163,8 @@ export function createNativeSpeechServer(engine: NativeSpeechEngine): NativeSpee
 
   async function finish(): Promise<unknown> {
     const live = owned()
-    if (live === null) {
+    // Before native's start resolves, native's recognizer may still be another page's, so this claim must not finish it.
+    if (live === null || !live.armed) {
       return { text: null, failure: 'failed' }
     }
     try {

@@ -149,9 +149,9 @@ public class ExpoTwoWayAudioModule: Module {
             return await OnDeviceSpeechController.availability(locale: locale)
         }
 
-        AsyncFunction("speechDownload") { (locale: String) async -> Bool in
+        AsyncFunction("speechDownload") { (locale: String) async -> String in
             guard #available(iOS 26.0, *), let speech = self.onDeviceSpeech() else {
-                return false
+                return "failed"
             }
             return await speech.download(locale: locale)
         }

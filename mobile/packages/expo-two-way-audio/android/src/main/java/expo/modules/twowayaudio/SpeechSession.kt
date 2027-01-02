@@ -30,8 +30,8 @@ internal interface OnDeviceSpeechEngine {
   // Never downloads or prompts. Null when no candidate locale is supported.
   suspend fun resolve(candidates: List<Locale>): SpeechTarget?
 
-  // Resolves true once the target's assets are installed.
-  suspend fun download(target: SpeechTarget, onProgress: (Double) -> Unit): Boolean
+  // INSTALLED once the target's assets are installed; SCHEDULED when the OS took the request and installs later without telling us.
+  suspend fun download(target: SpeechTarget, onProgress: (Double) -> Unit): SpeechDownloadOutcome
 
   // Recognizes PCM from audio until it closes. onText gets the whole committed text and the tentative tail.
   suspend fun recognize(target: SpeechTarget, audio: PcmQueue, onText: (String, String) -> Unit): String
@@ -103,4 +103,10 @@ internal class SpeechSession(
   private companion object {
     const val FINISH_TAIL_MS = 15_000L
   }
+}
+
+internal enum class SpeechDownloadOutcome(val wire: String) {
+  INSTALLED("installed"),
+  SCHEDULED("scheduled"),
+  FAILED("failed")
 }

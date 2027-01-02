@@ -1,18 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ListRow } from '../components/list/ListGroup'
+import { PickerModal } from '../components/sheets/PickerModal'
+import { DICTATION_LANGUAGES } from '#shared/speech/models/dictation-language'
 import type { Translate } from '../i18n/mobile-i18n'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import type { DictationEnginePreference } from '../mobile-web-shell/bridge/native-capabilities/bridge-speech-verbs'
 import { hostOs, type HostOs } from '../platform/host-os'
+import { DICTATION_LANGUAGE_PHONE } from '../platform/speech/dictation-language-choice'
+import { dictationLanguageName } from '../platform/speech/dictation-language-names'
 import { onDeviceSpeechLocale } from '../platform/speech/on-device-speech-locale'
 import { triggerError } from '../platform/haptics/haptics'
 import { DEFAULT_DICTATION_ENGINE_PREFERENCE } from '../storage/dictation-engine-preference'
 import {
   downloadPhoneSpeech,
   hasPhoneSpeech,
+  loadSpeechLanguage,
   loadSpeechPreference,
   readPhoneSpeech,
+  saveSpeechLanguage,
   saveSpeechPreference
 } from './phone-speech'
 import type { PhoneSpeechStatus } from './phone-speech-status'
@@ -62,6 +68,8 @@ function downloadSizeText(t: Translate, locale: string, intlLocale: string): str
 }
 
 const PHONE_SPEECH_RECHECK_MS = 3_000
+// A download running on the phone has no event for the page, so its progress is asked for.
+const PHONE_SPEECH_PROGRESS_MS = 500
 
 // A shell built before on-device speech has nothing to choose between.
 function voiceTranscribeOnShown(): boolean {
@@ -77,23 +85,41 @@ export function VoiceTranscribeOnSection() {
   const savedPreference = useRef<DictationEnginePreference>(DEFAULT_DICTATION_ENGINE_PREFERENCE)
   const latestChoice = useRef(0)
   const [failed, setFailed] = useState<'save' | 'download' | null>(null)
+  // Null until the saved choice is read, so the first status check asks about the right language.
+  const [language, setLanguage] = useState<string | null>(null)
+  const [languagePickerOpen, setLanguagePickerOpen] = useState(false)
   const [phone, setPhone] = useState<PhoneSpeech | null>(null)
-  // Progress events and the download's promise arrive apart; a late event must not reopen a finished download.
-  const downloadingRef = useRef(false)
+  // A slow answer about the language chosen before this one must not overwrite the current status.
+  const readSeq = useRef(0)
   const supported = voiceTranscribeOnShown()
+  const speechLocale = onDeviceSpeechLocale(language ?? DICTATION_LANGUAGE_PHONE)
 
   // A busy speech service shows as checking and is asked again while this screen is open; it is never read as unsupported.
+  // The phone owns downloads: one running for this language, started by this screen or an earlier one, comes back as progress.
   const readPhone = useCallback(async () => {
-    const status = await readPhoneSpeech(onDeviceSpeechLocale()).catch(() => 'unsupported' as const)
-    setPhone({ status })
-  }, [])
-
-  // Keyed on the state object: each busy answer is a new one, so it schedules the next check.
-  useEffect(() => {
-    if (phone?.status !== 'checking') {
+    const seq = ++readSeq.current
+    const reading = await readPhoneSpeech(speechLocale).catch(
+      () => ({ status: 'unsupported', downloaded: null }) as const
+    )
+    if (seq !== readSeq.current) {
       return
     }
-    const recheck = setTimeout(() => void readPhone(), PHONE_SPEECH_RECHECK_MS)
+    setPhone(
+      reading.downloaded === null
+        ? { status: reading.status }
+        : { status: 'downloading', progress: reading.downloaded }
+    )
+  }, [speechLocale])
+
+  // Keyed on the state object: each answer is a new one, so it schedules the next check.
+  useEffect(() => {
+    if (phone?.status !== 'checking' && phone?.status !== 'downloading') {
+      return
+    }
+    const recheck = setTimeout(
+      () => void readPhone(),
+      phone.status === 'checking' ? PHONE_SPEECH_RECHECK_MS : PHONE_SPEECH_PROGRESS_MS
+    )
     return () => clearTimeout(recheck)
   }, [phone, readPhone])
 
@@ -107,8 +133,17 @@ export function VoiceTranscribeOnSection() {
         savedPreference.current = stored
         setPreference(stored)
       })
-    void readPhone()
-  }, [readPhone, supported])
+    void loadSpeechLanguage()
+      .catch(() => DICTATION_LANGUAGE_PHONE)
+      .then((saved) => setLanguage((chosen) => chosen ?? saved))
+  }, [supported])
+
+  // Asks again whenever the language changes, so the row never describes the previous one.
+  useEffect(() => {
+    if (supported && language !== null) {
+      void readPhone()
+    }
+  }, [language, readPhone, supported])
 
   if (!supported || preference === null) {
     return null
@@ -132,25 +167,37 @@ export function VoiceTranscribeOnSection() {
     )
   }
 
-  const downloadTitle = t('settings.voiceTranscribeOn.download', 'Download for this phone')
-  const downloadSize = downloadSizeText(t, onDeviceSpeechLocale(), intlLocale)
-
-  const download = () => {
-    if (downloadingRef.current) {
+  const chooseLanguage = (next: string) => {
+    if (next === language) {
       return
     }
-    downloadingRef.current = true
+    setLanguage(next)
+    setPhone({ status: 'checking' })
+    void saveSpeechLanguage(next).catch(() => {})
+  }
+
+  const languageTitle = t('settings.voiceLanguage.title', 'Language')
+  const phoneLanguage = t('settings.voiceLanguage.phone', 'Phone language')
+  const languageOptions = [
+    { value: DICTATION_LANGUAGE_PHONE, label: phoneLanguage },
+    ...DICTATION_LANGUAGES.map((code) => ({
+      value: code,
+      label: dictationLanguageName(code)
+    })).sort((a, b) => a.label.localeCompare(b.label, intlLocale))
+  ]
+  const chosenLanguage = language ?? DICTATION_LANGUAGE_PHONE
+
+  const downloadTitle = t('settings.voiceTranscribeOn.download', 'Download for this phone')
+  const downloadSize = downloadSizeText(t, speechLocale, intlLocale)
+
+  // The phone refuses a second request for a language already downloading or waiting on the OS, so a repeated tap is harmless.
+  const download = () => {
     setFailed(null)
     setPhone({ status: 'downloading', progress: 0 })
-    void downloadPhoneSpeech(onDeviceSpeechLocale(), (progress) => {
-      if (downloadingRef.current) {
-        setPhone({ status: 'downloading', progress })
-      }
-    })
-      .catch(() => false)
-      .then((installed) => {
-        downloadingRef.current = false
-        if (!installed) {
+    void downloadPhoneSpeech(speechLocale)
+      .catch((): 'failed' => 'failed')
+      .then((outcome) => {
+        if (outcome === 'failed') {
           triggerError()
           setFailed('download')
         }
@@ -159,63 +206,88 @@ export function VoiceTranscribeOnSection() {
   }
 
   return (
-    <SettingsSection
-      radioGroup
-      title={t('settings.voiceTranscribeOn.heading', 'Transcribe on')}
-      footer={
-        <>
-          <SettingsNote>
-            {t('settings.voiceTranscribeOn.footer', 'Automatic uses this phone when it can.')}
-          </SettingsNote>
-          <Presence>
-            {failed ? (
-              <SettingsNote error>
-                {failed === 'save'
-                  ? t(
-                      'settings.voiceTranscribeOn.saveFailed',
-                      'Your choice wasn’t saved. Try again.'
-                    )
-                  : t(
-                      'settings.voiceTranscribeOn.downloadFailed',
-                      'The language didn’t download. Check your connection and try again.'
-                    )}
-              </SettingsNote>
-            ) : null}
-          </Presence>
-        </>
-      }
-    >
-      <ListRow
-        key="automatic"
-        title={t('settings.voiceTranscribeOn.automatic', 'Automatic')}
-        selected={preference === 'automatic'}
-        onPress={() => choose('automatic')}
-      />
-      <ListRow
-        key="phone"
-        title={t('settings.voiceTranscribeOn.phone', 'This phone')}
-        subtitle={phoneStatusText(phone, t, intlLocale)}
-        selected={preference === 'phone'}
-        disabled={phone?.status === 'unsupported'}
-        onPress={() => choose('phone')}
-      />
-      <ListRow
-        key="computer"
-        title={t('settings.voiceTranscribeOn.computer', 'Computer')}
-        selected={preference === 'computer'}
-        onPress={() => choose('computer')}
-      />
-      {phone?.status === 'needs-download' || phone?.status === 'downloading' ? (
+    <>
+      <SettingsSection
+        radioGroup
+        title={t('settings.voiceTranscribeOn.heading', 'Transcribe on')}
+        footer={
+          <>
+            <SettingsNote>
+              {t('settings.voiceTranscribeOn.footer', 'Automatic uses this phone when it can.')}
+            </SettingsNote>
+            <Presence>
+              {failed ? (
+                <SettingsNote error>
+                  {failed === 'save'
+                    ? t(
+                        'settings.voiceTranscribeOn.saveFailed',
+                        'Your choice wasn’t saved. Try again.'
+                      )
+                    : t(
+                        'settings.voiceTranscribeOn.downloadFailed',
+                        'The language didn’t download. Check your connection and try again.'
+                      )}
+                </SettingsNote>
+              ) : null}
+            </Presence>
+          </>
+        }
+      >
         <ListRow
-          key="download"
-          title={downloadTitle}
-          subtitle={downloadSize}
-          // The row's default label is its title alone; screen readers need the size before the tap too.
-          accessibilityLabel={downloadSize ? `${downloadTitle}, ${downloadSize}` : downloadTitle}
-          busy={phone.status === 'downloading'}
-          onPress={download}
+          key="automatic"
+          title={t('settings.voiceTranscribeOn.automatic', 'Automatic')}
+          selected={preference === 'automatic'}
+          onPress={() => choose('automatic')}
         />
-      ) : null}
-    </SettingsSection>
+        <ListRow
+          key="phone"
+          title={t('settings.voiceTranscribeOn.phone', 'This phone')}
+          subtitle={phoneStatusText(phone, t, intlLocale)}
+          selected={preference === 'phone'}
+          disabled={phone?.status === 'unsupported'}
+          onPress={() => choose('phone')}
+        />
+        <ListRow
+          key="computer"
+          title={t('settings.voiceTranscribeOn.computer', 'Computer')}
+          selected={preference === 'computer'}
+          onPress={() => choose('computer')}
+        />
+        {phone?.status === 'needs-download' || phone?.status === 'downloading' ? (
+          <ListRow
+            key="download"
+            title={downloadTitle}
+            subtitle={downloadSize}
+            // The row's default label is its title alone; screen readers need the size before the tap too.
+            accessibilityLabel={downloadSize ? `${downloadTitle}, ${downloadSize}` : downloadTitle}
+            busy={phone.status === 'downloading'}
+            onPress={download}
+          />
+        ) : null}
+      </SettingsSection>
+      <SettingsSection
+        footer={t(
+          'settings.voiceLanguage.footer',
+          'The language this phone transcribes. Automatic uses the computer when this phone cannot, and the computer uses its own dictation language.'
+        )}
+      >
+        <ListRow
+          key="language"
+          title={languageTitle}
+          value={languageOptions.find((option) => option.value === chosenLanguage)?.label}
+          picker
+          onPress={() => setLanguagePickerOpen(true)}
+        />
+      </SettingsSection>
+      <PickerModal<string>
+        visible={languagePickerOpen}
+        title={languageTitle}
+        options={languageOptions}
+        selected={chosenLanguage}
+        searchable
+        onSelect={chooseLanguage}
+        onClose={() => setLanguagePickerOpen(false)}
+      />
+    </>
   )
 }

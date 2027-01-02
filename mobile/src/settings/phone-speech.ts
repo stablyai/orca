@@ -2,37 +2,47 @@ import {
   addExpoTwoWayAudioEventListener,
   hasNativeSpeech,
   speechAvailability,
-  speechDownload
+  speechDownload,
+  type SpeechDownloadOutcome
 } from '@orca/expo-two-way-audio'
 import { isSpeechBusyError } from '../platform/speech/native-speech'
 import {
   loadDictationEnginePreference,
   saveDictationEnginePreference
 } from '../storage/dictation-engine-preference'
-import type { PhoneSpeechStatus } from './phone-speech-status'
+import { speechDownloadLanguageMatches } from '../platform/speech/speech-download-tracker'
+import {
+  loadDictationLanguage,
+  saveDictationLanguage
+} from '../storage/dictation-language-preference'
+import type { PhoneSpeechReading, PhoneSpeechStatus } from './phone-speech-status'
 
 /** An app built before on-device speech has nothing to choose between. */
 export const hasPhoneSpeech = (): boolean => hasNativeSpeech()
 
 /** `checking` is a busy speech service, to be asked again; it is never read as unsupported. */
-export async function readPhoneSpeech(locale: string): Promise<PhoneSpeechStatus> {
-  try {
-    return (await speechAvailability(locale)).status
-  } catch (error) {
-    return isSpeechBusyError(error) ? 'checking' : 'unsupported'
-  }
+export async function readPhoneSpeech(locale: string): Promise<PhoneSpeechReading> {
+  const status = await speechAvailability(locale).then(
+    (available): PhoneSpeechStatus => available.status,
+    (error): PhoneSpeechStatus => (isSpeechBusyError(error) ? 'checking' : 'unsupported')
+  )
+  return { status, downloaded: null }
 }
 
-/** False when the phone refused it or it failed. */
+/** How it ended; a thrown download is a failed one. */
 export async function downloadPhoneSpeech(
   locale: string,
-  onProgress: (fraction: number) => void
-): Promise<boolean> {
-  const progress = addExpoTwoWayAudioEventListener('onSpeechDownloadProgress', (event) =>
-    onProgress(Math.min(1, Math.max(0, event.fraction)))
-  )
+  // The page cannot hear events; it reads progress through readPhoneSpeech instead.
+  onProgress: (fraction: number) => void = () => {}
+): Promise<SpeechDownloadOutcome> {
+  // Events name the resolved locale; another language's download must not move this one's bar.
+  const progress = addExpoTwoWayAudioEventListener('onSpeechDownloadProgress', (event) => {
+    if (speechDownloadLanguageMatches(event.locale, locale)) {
+      onProgress(Math.min(1, Math.max(0, event.fraction)))
+    }
+  })
   try {
-    return await speechDownload(locale).catch(() => false)
+    return await speechDownload(locale).catch((): SpeechDownloadOutcome => 'failed')
   } finally {
     progress.remove()
   }
@@ -40,3 +50,5 @@ export async function downloadPhoneSpeech(
 
 export const loadSpeechPreference = loadDictationEnginePreference
 export const saveSpeechPreference = saveDictationEnginePreference
+export const loadSpeechLanguage = loadDictationLanguage
+export const saveSpeechLanguage = saveDictationLanguage

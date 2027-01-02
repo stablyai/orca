@@ -147,6 +147,7 @@ export const appActParamsSchema = z.discriminatedUnion('action', [
     action: z.literal('speech-preference'),
     value: z.enum(DICTATION_ENGINE_PREFERENCES).optional()
   }),
+  z.strictObject({ action: z.literal('speech-language'), value: z.string().max(35).optional() }),
   // About's hidden crash test, for checking that crash reports arrive.
   z.strictObject({ action: z.literal('crash-test'), part: z.enum(['app', 'native']) }),
   // The app is leaving the foreground with Home as a launch would open it.
