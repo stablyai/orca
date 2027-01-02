@@ -34079,6 +34079,8 @@
       "delete": "Supprimer le bot",
       "runsOn": "S’exécute sur {{host}}",
       "noLongerShared": "N’est plus partagé",
+      "belongsTo": "Appartient à {{name}}",
+      "notReady": "Pas encore prêt",
       "disconnected": "Déconnecté",
       "hostFull": "Limite de connexions atteinte",
       "idle": "Inactif",

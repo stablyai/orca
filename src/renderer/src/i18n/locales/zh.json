@@ -33207,6 +33207,8 @@
       "connecting": "正在连接…",
       "runsOn": "在 {{host}} 上运行",
       "noLongerShared": "已停止共享",
+      "belongsTo": "属于 {{name}}",
+      "notReady": "尚未就绪",
       "deleteTitle": "要删除 {{name}} 吗？",
       "deleteConfirm": "删除 bot",
       "rename": "重命名",

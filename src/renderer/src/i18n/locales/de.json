@@ -33464,6 +33464,8 @@
       "delete": "Bot löschen",
       "runsOn": "Läuft auf {{host}}",
       "noLongerShared": "Nicht mehr geteilt",
+      "belongsTo": "Gehört {{name}}",
+      "notReady": "Noch nicht bereit",
       "disconnected": "Getrennt",
       "hostFull": "Verbindungslimit erreicht",
       "idle": "Inaktiv",
