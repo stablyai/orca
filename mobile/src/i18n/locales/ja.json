@@ -3652,7 +3652,8 @@
       "useAppHostList": "このホストは Orca アプリのホスト一覧から削除してください。"
     },
     "routeNotice": {
-      "worktreeMissing": "そのワークスペースはこのホスト上にもう存在しません。"
+      "worktreeMissing": "そのワークスペースはこのホスト上にもう存在しません。",
+      "botMoved": "このボットは現在、別のコンピュータにあります。"
     }
   },
   "hostScreen": {
@@ -9128,6 +9129,14 @@
       "failed": "設定を完了できませんでした",
       "tryAgain": "再試行",
       "namesMore": "{{names}} ほか {{count}} 件"
+    },
+    "move": {
+      "row": {
+        "moving": "{{computer}} に移動中…"
+      },
+      "phone": {
+        "moving": "{{name}} を {{computer}} に移動しています。まもなく、移動先でこのボットにメッセージを送れるようになります。"
+      }
     },
     "accessRequest": {
       "review": "レビュー"
