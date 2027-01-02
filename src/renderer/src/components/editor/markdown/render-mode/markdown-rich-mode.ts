@@ -215,11 +215,23 @@ function isHtmlOrJsxFragment(fragment: string): boolean {
   return suffix.length > 0 || KNOWN_MARKDOWN_HTML_TAG_NAMES.has(tagName.toLowerCase())
 }
 
+const LIST_MARKER_LINE = /^([ ]*)(?:[-*+]|\d{1,9}[.)])([ \t]+)/
+
+function countLeadingSpaces(content: string, start: number, end: number): number {
+  let count = 0
+  while (start + count < end && content.charCodeAt(start + count) === 32) {
+    count += 1
+  }
+  return count
+}
+
 export function stripMarkdownCode(content: string): string {
   if (!content.includes('`') && !content.includes('~')) {
     return content
   }
   const tracker = createMarkdownFenceTracker()
+  const listIndents: number[] = []
+  let activeFenceIndent = 0
   let sanitized = ''
   let lineStart = 0
 
@@ -228,7 +240,38 @@ export function stripMarkdownCode(content: string): string {
     const index = newlineIndex === -1 ? content.length : newlineIndex
     const lineEnd = index > lineStart && content.charCodeAt(index - 1) === 13 ? index - 1 : index
     const wasInside = tracker.insideFence
-    const isFenceLine = tracker.consumeRange(content, lineStart, lineEnd)
+    let isFenceLine = false
+
+    if (wasInside) {
+      const leadingSpaces = countLeadingSpaces(content, lineStart, lineEnd)
+      const fenceStart = leadingSpaces >= activeFenceIndent ? lineStart + activeFenceIndent : lineStart
+      isFenceLine = tracker.consumeRange(content, fenceStart, lineEnd)
+    } else {
+      const leadingSpaces = countLeadingSpaces(content, lineStart, lineEnd)
+      const isBlank = lineStart + leadingSpaces >= lineEnd
+      if (!isBlank) {
+        const line = content.slice(lineStart, lineEnd)
+        const listMatch = LIST_MARKER_LINE.exec(line)
+        if (listMatch) {
+          const markerIndent = listMatch[1].length
+          while (listIndents.length > 0 && markerIndent < listIndents[listIndents.length - 1]) {
+            listIndents.pop()
+          }
+          listIndents.push(listMatch[0].length)
+        } else {
+          while (listIndents.length > 0 && leadingSpaces < listIndents[listIndents.length - 1]) {
+            listIndents.pop()
+          }
+          const baseIndent = listIndents.length > 0 ? listIndents[listIndents.length - 1] : 0
+          const fenceStart = leadingSpaces >= baseIndent ? lineStart + baseIndent : lineStart
+          isFenceLine = tracker.consumeRange(content, fenceStart, lineEnd)
+          if (isFenceLine) {
+            activeFenceIndent = baseIndent
+          }
+        }
+      }
+    }
+
     if (!wasInside && !isFenceLine) {
       const line = content.slice(lineStart, lineEnd)
       // Keep the line's own `\r\n`: the round trip keeps it inside a multi-line comment.
