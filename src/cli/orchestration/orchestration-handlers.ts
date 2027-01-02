@@ -8,6 +8,7 @@ import { ORCHESTRATION_GATE_HANDLERS } from './gates/gate-handlers'
 import { ORCHESTRATION_INBOX_HANDLERS } from './messages/message-inbox-handlers'
 import { ORCHESTRATION_QUESTION_HANDLER } from './messages/question-handler'
 import { ORCHESTRATION_REQUEST_SHOW_HANDLER } from './recovery/mutation-request-show-handler'
+import { ORCHESTRATION_CHECKPOINT_HANDLERS } from './runs/checkpoint-handlers'
 import { ORCHESTRATION_RESET_HANDLER } from './runs/reset-handler'
 import { ORCHESTRATION_RUN_HANDLERS } from './runs/run-handlers'
 import { ORCHESTRATION_SEND_HANDLER } from './messages/message-send-handler'
@@ -18,6 +19,7 @@ import { ORCHESTRATION_WORKER_TERMINAL_HANDLERS } from './workers/worker-termina
 
 export const ORCHESTRATION_HANDLERS: Record<string, CommandHandler> = {
   ...ORCHESTRATION_RUN_HANDLERS,
+  ...ORCHESTRATION_CHECKPOINT_HANDLERS,
   ...ORCHESTRATION_SEND_HANDLER,
   ...ORCHESTRATION_CHECK_HANDLER,
   ...ORCHESTRATION_INBOX_HANDLERS,

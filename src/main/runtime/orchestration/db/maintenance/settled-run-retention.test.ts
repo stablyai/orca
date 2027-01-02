@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import { OrchestrationDb } from '../orchestration-db'
+import { saveCheckpoint, showCheckpoint } from '../runs/run-checkpoint'
 import {
   settleWorkerRestUnreported,
   writeWorkerPresence
@@ -269,6 +270,24 @@ describe('settled Run retention', () => {
     expect(deleteRetiredRun(db!, run.id, nobodyIsLive)).toBe(false)
     settleWorkerRestUnreported(db!, dispatchId)
     expect(deleteRetiredRun(db!, run.id, nobodyIsLive)).toBe(true)
+  })
+
+  it('keeps a fresh handoff when the coordinator exits after a retirement scan', () => {
+    db = new OrchestrationDb(':memory:')
+    const run = db.runs.createRun({
+      objective: 'verify export',
+      coordinatorHandle: 'term_old',
+      coordinatorPaneKey: null
+    })
+    ageEveryTimestamp()
+    expect(listRetiredRunCandidates(db, '', 10).candidates).toContain(run.id)
+
+    saveCheckpoint(db.db, run, { ifRevision: 0, note: 'Waiting for approval' })
+
+    expect(deleteRetiredRun(db, run.id, nobodyIsLive)).toBe(false)
+    expect(showCheckpoint(db.db, run).saved?.note).toBe('Waiting for approval')
+    ageEveryTimestamp()
+    expect(deleteRetiredRun(db, run.id, nobodyIsLive)).toBe(true)
   })
 
   it('keeps a settled Run while its coordinator, a reader of its unread mail or its worker terminal is live', () => {

@@ -914,6 +914,8 @@ import {
 } from './orchestration/orchestration-peer-mail-params'
 import { RequestShowParams } from './orchestration/orchestration-runs-mutation-request-show-params'
 import {
+  CheckpointReadParams,
+  CheckpointSetParams,
   RunCreateParams,
   RunCurrentParams,
   RunListParams,
@@ -2454,6 +2456,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.brief': BriefParams,
   'orchestration.callerShow': null,
   'orchestration.check': CheckParams,
+  'orchestration.checkpointHistory': CheckpointReadParams,
+  'orchestration.checkpointSet': CheckpointSetParams,
+  'orchestration.checkpointShow': CheckpointReadParams,
   'orchestration.dispatch': DispatchParams,
   'orchestration.dispatchShow': DispatchShowParams,
   'orchestration.federationAck': FederationAckParams,

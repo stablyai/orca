@@ -1,3 +1,4 @@
+import type { RunCheckpoint, RunCheckpointView } from '../../orchestration/run-checkpoint'
 import type { DisplacedCoordinator } from '../../orchestration/displaced-coordinator'
 import type { OrchestrationAskResult } from '../../orchestration/mailbox/orchestration-ask-result'
 import type {
@@ -163,6 +164,9 @@ export type OrchestrationRpcResults = {
   }
   'orchestration.requestShow': OrchestrationMutationRequestShowResult
   'orchestration.reset': { reset: string; removed?: ResetRemovedWork }
+  'orchestration.checkpointHistory': { runId: string; history: RunCheckpoint[] }
+  'orchestration.checkpointSet': { runId: string; revision: number; savedAt: string }
+  'orchestration.checkpointShow': RunCheckpointView
   'orchestration.runCreate': { run: BoundRun }
   'orchestration.runCurrent': { run: RunSummary | null; next?: string }
   'orchestration.runList': {
@@ -174,7 +178,11 @@ export type OrchestrationRpcResults = {
     run: BoundRun & { legacy: number; created_at: string }
     removedWork?: RunRemovedWork
   }
-  'orchestration.runUse': { run: BoundRun; previousCoordinator?: DisplacedCoordinator }
+  'orchestration.runUse': {
+    run: BoundRun
+    previousCoordinator?: DisplacedCoordinator
+    supportsCheckpointRead?: true
+  }
   'orchestration.send': OrchestrationSendResult | OrchestrationUnsentResult
   'orchestration.sessionActiveRuns': OrchestrationSessionActiveRunsResult
   'orchestration.sessionAddress': OrchestrationSessionAddressResult

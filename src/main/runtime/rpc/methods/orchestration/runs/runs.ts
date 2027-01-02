@@ -1,3 +1,4 @@
+import { CHECKPOINT_METHODS } from './checkpoint-methods'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { readRunRemovedWork } from '../../../../orchestration/db/reset/removed-orchestration-work-read'
@@ -53,6 +54,7 @@ export function createBoundRun(
 }
 
 export const ORCHESTRATION_RUN_METHODS = [
+  ...CHECKPOINT_METHODS,
   defineOrchestrationMethod({
     name: 'orchestration.runCreate',
     access: { kind: 'localOnly', caller: 'from', targets: {} },
@@ -139,7 +141,12 @@ export const ORCHESTRATION_RUN_METHODS = [
       // The former coordinator's waiting report cards are the new one's mail now.
       runtime.parts.mail.withdrawStaleChatMail(moved)
       const previousCoordinator = describeDisplacedCoordinator(runtime, db, before, caller)
-      return { run: exposeRun(run), ...(previousCoordinator ? { previousCoordinator } : {}) }
+      return {
+        run: exposeRun(run),
+        ...(previousCoordinator ? { previousCoordinator } : {}),
+        // An earlier read could miss a save racing this takeover. Never cache the note on a mutation.
+        supportsCheckpointRead: true as const
+      }
     }
   }),
   defineOrchestrationMethod({
