@@ -157,6 +157,14 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
   const allOnCloudVms = deleteTargets.every(
     ({ hostId }) => hostId && cloudVms.atRisk.includes(hostId)
   )
+  const folderWorkspaceDeleteCount = useMemo(
+    () => countFolderWorkspaceDeletes(repos, worktrees),
+    [repos, worktrees]
+  )
+  const hasTaskFolder = worktrees.some((target) => target.taskFolderRoot)
+  const lineageHasTaskFolder = lineageDelete.deleteAllTargets.some(
+    (target) => target.taskFolderRoot
+  )
   // One copy for each number of cloud VMs that can go, from none to all.
   const deleteCopies = [null, ...cloudVms.atRisk].map((_, vmCount, { length }) => {
     const cloudVmLoss = { vmCount, coversAllTargets: allOnCloudVms && vmCount === length - 1 }
@@ -164,9 +172,9 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
       {
         isBatchDelete,
         worktreeCount: worktrees.length,
-        folderWorkspaceDeleteCount: countFolderWorkspaceDeletes(repos, worktrees),
+        folderWorkspaceDeleteCount,
         isFolderWorkspaceDelete,
-        hasTaskFolder: worktrees.some((target) => target.taskFolderRoot),
+        hasTaskFolder,
         cloudVmLoss
       },
       t
@@ -178,7 +186,7 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
         isFolderWorkspaceDelete,
         deleteTargetCount: lineageDelete.deleteAllTargets.length,
         folderWorkspaceDeleteCount: lineageFolderWorkspaceDeleteCount,
-        hasTaskFolder: lineageDelete.deleteAllTargets.some((target) => target.taskFolderRoot),
+        hasTaskFolder: lineageHasTaskFolder,
         cloudVmLoss
       },
       t

@@ -63,15 +63,18 @@ async function listVmWorkspaces(hostId: ExecutionHostId): Promise<VmWorkspaceLis
   )
 }
 
+function deletedIdsByHost(targets: readonly CloudVmDeleteTarget[]): Map<string, Set<string>> {
+  const byHost = new Map<string, Set<string>>()
+  for (const { id, hostId } of targets) {
+    if (hostId) {
+      byHost.set(hostId, (byHost.get(hostId) ?? new Set()).add(id))
+    }
+  }
+  return byHost
+}
+
 /** True unless the VM names a workspace these deletions leave on it. */
-function isCloudVmLost(
-  hostId: ExecutionHostId,
-  listing: VmWorkspaceListing,
-  targets: readonly CloudVmDeleteTarget[]
-): boolean {
-  const deleted = new Set(
-    targets.filter((target) => target.hostId === hostId).map((target) => target.id)
-  )
+function isCloudVmLost(listing: VmWorkspaceListing, deleted: ReadonlySet<string>): boolean {
   return !listing || !vmWorkspacesLeft(listing, deleted)?.length
 }
 
@@ -86,9 +89,12 @@ export function runUnlessCloudVmLost(
     remove()
     return
   }
+  const deleted = deletedIdsByHost(targets)
   void Promise.all(
     hosts.map(async (hostId) =>
-      isCloudVmLost(hostId, await listVmWorkspaces(hostId), targets) ? [hostId] : []
+      isCloudVmLost(await listVmWorkspaces(hostId), deleted.get(hostId) ?? new Set())
+        ? [hostId]
+        : []
     )
   ).then((lost) => (lost.flat().length > 0 ? ask(new Set(lost.flat())) : remove()))
 }
@@ -132,17 +138,15 @@ export function useLostCloudVms(
       return
     }
     let current = true
-    for (const key of askedKey.split('\n')) {
-      const hostId = parseExecutionHostId(key)?.id
-      if (!hostId) {
-        continue
+    const asked = askedKey.split('\n').flatMap((key) => parseExecutionHostId(key)?.id ?? [])
+    // Nothing is said before the last answer, so they are stored together.
+    void Promise.all(
+      asked.map(async (hostId) => [hostId, await listVmWorkspaces(hostId)] as const)
+    ).then((answers) => {
+      if (current) {
+        setListings(new Map(answers))
       }
-      void listVmWorkspaces(hostId).then((listing) => {
-        if (current) {
-          setListings((known) => new Map(known).set(hostId, listing))
-        }
-      })
-    }
+    })
     return () => {
       current = false
       setListings(NOT_ANSWERED)
@@ -150,6 +154,7 @@ export function useLostCloudVms(
   }, [askedKey])
 
   return useMemo(() => {
+    const deleted = deletedIdsByHost(targets)
     const isKnown = (hostId: ExecutionHostId): boolean => knownLost?.has(hostId) === true
     return {
       atRisk,
@@ -157,7 +162,8 @@ export function useLostCloudVms(
         atRisk.filter(
           (hostId) =>
             isKnown(hostId) ||
-            (listings.has(hostId) && isCloudVmLost(hostId, listings.get(hostId), targets))
+            (listings.has(hostId) &&
+              isCloudVmLost(listings.get(hostId), deleted.get(hostId) ?? new Set()))
         )
       ),
       checking: atRisk.some((hostId) => !isKnown(hostId) && !listings.has(hostId))
