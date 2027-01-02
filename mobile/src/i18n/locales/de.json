@@ -9895,11 +9895,10 @@
         "invitedYou": "{{owner}} hat dich eingeladen",
         "view": "Einladung ansehen",
         "sharedWithYou": "{{owner}} hat ihn mit dir geteilt",
-        "ownChats": "Du bekommst eigene Chats auf dem Computer von {{owner}} und nutzt die Konten von {{owner}}.",
-        "ownWorkspace": "Du bekommst eigene Chats, Terminals und Browser-Tabs auf dem Computer von {{owner}} und nutzt die Konten von {{owner}}.",
+        "ownChatsWith": "Du bekommst eigene Chats mit {{name}} und nutzt die Konten von {{owner}}.",
         "everyoneSeesChats": "Alle mit Zugriff sehen alle Chats von {{name}}.",
         "membersSeeOwnChats": "Wer {{name}} ändern kann, sieht alle Chats. Alle anderen sehen nur ihre eigenen.",
-        "pausesThere": "Er pausiert, solange dieser Computer aus ist.",
+        "pausesWhenOwnerOff": "Er pausiert, solange der Computer von {{owner}} aus ist.",
         "uses": "Nutzt"
       },
       "shareCopy": "Kopie senden…",

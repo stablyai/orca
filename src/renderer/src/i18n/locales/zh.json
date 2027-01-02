@@ -34193,11 +34193,10 @@
         "view": "查看邀请",
         "sharedWithYou": "{{owner}} 与你共享了它",
         "uses": "使用",
-        "ownChats": "你会在 {{owner}} 的电脑上拥有自己的聊天，并使用 {{owner}} 的账号。",
-        "ownWorkspace": "你会在 {{owner}} 的电脑上拥有自己的聊天、终端和浏览器标签页，并使用 {{owner}} 的账号。",
+        "ownChatsWith": "你会拥有自己与 {{name}} 的聊天，并使用 {{owner}} 的账号。",
         "everyoneSeesChats": "所有有权访问的人都能看到 {{name}} 的全部聊天。",
         "membersSeeOwnChats": "可以更改 {{name}} 的人能看到它的全部聊天，其他人只能看到自己的聊天。",
-        "pausesThere": "那台电脑关机时它会暂停。"
+        "pausesWhenOwnerOff": "{{owner}} 的电脑关机时它会暂停。"
       },
       "shareBot": "分享 bot…",
       "manageSharing": "管理分享…",
