@@ -446,3 +446,45 @@ it('tells a Member nothing of a chat they don’t see by how it refuses a messag
   expect(answers[0]).toMatchObject({ code: 'forbidden' })
   expect(answers).toEqual([answers[0], answers[0], answers[0]])
 })
+
+// A reader that never hears of the move writes to a chat that takes nothing.
+it('tells a reader with a limited view that a chat is being moved, and not where', async () => {
+  const r = await rig()
+  await saveTeam(r, team('member'))
+  const subscribe = r.host.subscribeStatus.bind(r.host)
+  const moved = {
+    movedTo: {
+      state: 'locked' as const,
+      label: 'next-label',
+      workspaceId: 'there',
+      installationId: 'next-installation',
+      sessionId: 'next-chat'
+    },
+    movedFrom: 'earlier-chat'
+  }
+  vi.spyOn(r.host, 'subscribeStatus').mockImplementation((options) =>
+    subscribe({
+      ...options,
+      emit: (event, part) => {
+        if (event.type !== 'snapshot') {
+          return options.emit(event, part)
+        }
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the feed reads only whose chat it is
+        const session = { sessionId: B, agent: 'claude', latestPrompt: 'hi', ...moved } as never
+        const conversationNames = [{ sessionId: B, conversationName: 'Plan', ...moved }]
+        options.emit({ ...event, sessions: [session], conversationNames }, part)
+        options.emit({ type: 'status', session }, part)
+      }
+    })
+  )
+  const mate = await matesComputer(r)
+  const { answers } = await mate.open('agentSession.subscribeStatus', null)
+  await vi.waitFor(() => expect(JSON.stringify(answers)).toContain('"type":"status"'))
+  const status = expect.objectContaining({ sessionId: B, latestPrompt: 'hi', moveState: 'locked' })
+  const name = { sessionId: B, conversationName: 'Plan', moveState: 'locked' }
+  const snapshot = { type: 'snapshot', sessions: [status], conversationNames: [name] }
+  for (const result of [expect.objectContaining(snapshot), { type: 'status', session: status }]) {
+    expect(answers).toContainEqual(expect.objectContaining({ result }))
+  }
+  expect(JSON.stringify(answers)).not.toMatch(/next-label|next-installation|next-chat|earlier-chat/)
+})
