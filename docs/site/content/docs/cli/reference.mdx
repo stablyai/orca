@@ -266,7 +266,6 @@ terminal, or `--worktree <selector> --all` to durably close every terminal in ex
 workspace, including its saved layouts and agent-resume records. Use workspace Sleep when those
 terminals should resume later. If the execution host cannot confirm that every PTY stopped, bulk
 close returns a failing `unverifiable` result rather than claiming the processes exited.
-`terminal stop` remains only for compatibility with older tooling.
 
 <Callout title="Terminal handles">
   `orca terminal create --json` returns the handle in `result.terminal.handle`. Pass that value to
