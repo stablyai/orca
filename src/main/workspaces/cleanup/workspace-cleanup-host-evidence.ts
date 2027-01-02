@@ -23,6 +23,7 @@ import {
 } from '#shared/workspace-cleanup/workspace-cleanup-evaluation'
 import {
   HOST_PR_BACKFILL_MAX_PER_RUN,
+  canDiscoverPRFromCache,
   eligibleHostPRBackfillTarget,
   hostPRBackfillSortAt,
   isHostPRBackfillEntryFreshOrFinal,
@@ -36,7 +37,11 @@ import {
   readWorkspaceCleanupPRVerifiedAt
 } from './scan/workspace-cleanup-pr-backfill'
 import type { BotCleanupPreGitContext } from './workspace-cleanup-bot-evidence-collection'
-import { readLocalWorktreeMeta } from './scan/workspace-cleanup-bot-ownership'
+import { hasBotOrchestrationHold } from './scan/workspace-cleanup-bot-orchestration'
+import {
+  isLocalBotOwnerCreated,
+  readLocalWorktreeMeta
+} from './scan/workspace-cleanup-bot-ownership'
 import {
   hasStaleUnlinkedClosedPR,
   toWorktreeReviewView
@@ -153,11 +158,39 @@ export function evaluateWithCleanupBlocker(
   )
 }
 
+function canDiscoverBotBranch(
+  summary: RuntimeWorktreePsSummary,
+  meta: ReturnType<typeof readLocalWorktreeMeta>,
+  preGit: BotCleanupPreGitContext
+): boolean {
+  const { orchestrationSnapshot } = preGit
+  if (
+    orchestrationSnapshot.status === 'unverified' ||
+    !preGit.potentialBotIds.has(summary.worktreeId)
+  ) {
+    return false
+  }
+  const orch =
+    orchestrationSnapshot.status === 'ok'
+      ? orchestrationSnapshot.byWorktreeId.get(summary.worktreeId)
+      : undefined
+  return (
+    (isLocalBotOwnerCreated(meta, preGit.ownInstallationId) || orch?.botOwnedDispatch === true) &&
+    (!orch || (orch.settled && !orch.hasRemoteCoordinatorDispatch)) &&
+    !hasBotOrchestrationHold(orch) &&
+    !summary.isActive &&
+    !summary.agents.some((agent) => LIVE_AGENT_STATES.has(agent.state)) &&
+    !meta?.linkedPR &&
+    !meta?.suppressedGitHubPR &&
+    summary.branch.startsWith('refs/heads/')
+  )
+}
+
 /**
  * Selects up to `HOST_PR_BACKFILL_MAX_PER_RUN` oldest unblocked stale bot PR backfill targets
  * (plus any already in-flight reads to join) before catalog resolution.
  */
-export async function findBotCleanupPRBackfillIds(args: {
+export async function findBotCleanupPRBackfillTargets(args: {
   summaries: readonly RuntimeWorktreePsSummary[]
   repos: ReadonlyMap<string, Repo>
   policies: ReadonlyMap<string, ResolvedWorkspaceCleanupPolicy>
@@ -170,9 +203,10 @@ export async function findBotCleanupPRBackfillIds(args: {
   alreadyBackfilledIds: readonly string[]
   now: number
   signal?: AbortSignal
-}): Promise<string[]> {
+}): Promise<{ worktreeIds: string[]; discoverBranches: ReadonlyMap<string, string> }> {
+  const discoverBranches = new Map<string, string>()
   if (!args.anyRuleEnabled || args.signal?.aborted) {
-    return []
+    return { worktreeIds: [], discoverBranches }
   }
   const done = new Set(args.alreadyBackfilledIds)
   const includePotentialBotTargets =
@@ -217,7 +251,13 @@ export async function findBotCleanupPRBackfillIds(args: {
     if (!isPotentialBotTarget && !botAssociated) {
       continue
     }
+    const discover =
+      policy.rules.merged.enabled &&
+      policy.rules.botWorkspaces.enabled &&
+      canDiscoverBotBranch(summary, meta, args.preGit) &&
+      canDiscoverPRFromCache(summary, repo, prCache, args.now)
     if (
+      !discover &&
       !isPotentialBotTarget &&
       !hasStaleUnlinkedClosedPR(
         toWorktreeReviewView(summary.branch, meta),
@@ -241,9 +281,17 @@ export async function findBotCleanupPRBackfillIds(args: {
       linkedItems: meta?.linkedItems,
       suppressedGitHubPR: meta?.suppressedGitHubPR
     }
-    const eligible = eligibleHostPRBackfillTarget(worktree, repo, null, prCache, {
-      includeClosedUnlinked: true
-    })
+    if (discover) {
+      discoverBranches.set(summary.worktreeId, summary.branch)
+    }
+    const eligible = eligibleHostPRBackfillTarget(
+      worktree,
+      repo,
+      null,
+      prCache,
+      { includeClosedUnlinked: true, discoverBranches },
+      args.now
+    )
     if (eligible === null) {
       continue
     }
@@ -281,5 +329,8 @@ export async function findBotCleanupPRBackfillIds(args: {
     HOST_PR_BACKFILL_MAX_PER_RUN,
     args.signal
   )
-  return [...inFlightIds, ...selected.map((entry) => entry.worktreeId)]
+  return {
+    worktreeIds: [...inFlightIds, ...selected.map((entry) => entry.worktreeId)],
+    discoverBranches
+  }
 }

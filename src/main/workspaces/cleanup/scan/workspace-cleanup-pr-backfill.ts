@@ -1,3 +1,8 @@
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
+import type { Repo } from '#shared/repository/repo-types'
+import { getGitHubItemUrlRepository } from '#shared/worktree/github-linked-item-url'
+import { isFullGitObjectId } from '../../../git/refs/resolution/commit-object-ref'
+import { canDiscoverPRFromCache } from '../../../github/pull-requests/refresh/host-pr-cache-read'
 import {
   createHostPRCache,
   readHostPRForBackfill,
@@ -8,6 +13,7 @@ import {
 } from '../../../github/pull-requests/refresh/host-pr-cache-backfill'
 import {
   hostPRCacheKey,
+  recordHostPROutcome,
   type HostPRCacheRepo,
   type HostPRCacheStore
 } from '../../../github/pull-requests/refresh/host-pr-cache-recording'
@@ -64,6 +70,59 @@ function createWorkspaceCleanupPRBackfill(
   return cache
 }
 
+async function discoverMergedPR(
+  store: HostPRCacheStore,
+  runtime: WorkspaceCleanupPRBackfillRuntime,
+  repo: Repo,
+  branch: string,
+  head: string,
+  signal?: AbortSignal
+): Promise<void> {
+  if (!isFullGitObjectId(head) || /^0+$/.test(head)) {
+    return
+  }
+  const origin = await runtime.getRepoSlug(repo.id)
+  if (!origin || signal?.aborted) {
+    return
+  }
+  // A closed PR can qualify a bot checkout. Validate discovery before either host records it.
+  const outcome = await runtime.getRepoPRForBranch({
+    repoSelector: repo.id,
+    branch,
+    currentHeadOid: head,
+    linkedPRNumber: null,
+    fallbackPRNumber: null,
+    acceptMergedFallbackPR: false,
+    reason: 'visible',
+    signal,
+    recordOutcome: false
+  })
+  if (signal?.aborted || !('kind' in outcome) || outcome.kind !== 'found') {
+    return
+  }
+  const { pr } = outcome
+  const identity = githubRepoIdentityKey(origin)
+  if (
+    pr.state !== 'merged' ||
+    pr.headRefName !== branch.slice('refs/heads/'.length) ||
+    (pr.headSha !== head && pr.confirmedContainedHeadOid !== head) ||
+    ![pr.prRepo, pr.headRepo, getGitHubItemUrlRepository(pr.url, 'pr', pr.number)].every(
+      (value) => value && githubRepoIdentityKey(value) === identity
+    )
+  ) {
+    return
+  }
+  // A concurrent linked or open review takes precedence over discovery.
+  const cache = store.getGitHubCache().pr
+  if (!canDiscoverPRFromCache({ branch }, repo, cache, Date.now())) {
+    return
+  }
+  const key = recordHostPROutcome(store, repo, branch, outcome)
+  if (key && !runtime.parts.commands.hostPRCache) {
+    noteMainRecordedPREntry(store, key, outcome.fetchedAt)
+  }
+}
+
 /** Refreshes stale or missing linked-PR cache entries before a cleanup scan, bounded and shared across desktop and orcad. */
 export async function backfillWorkspaceCleanupPRCache(args: {
   store: OptionalPRCacheStore
@@ -71,6 +130,7 @@ export async function backfillWorkspaceCleanupPRCache(args: {
   worktreeId?: string
   worktreeIds?: readonly string[]
   includeClosedUnlinked?: boolean
+  discoverBranches?: ReadonlyMap<string, string>
   signal?: AbortSignal
 }): Promise<void> {
   const { store, runtime, worktreeId, worktreeIds, includeClosedUnlinked, signal } = args
@@ -79,6 +139,15 @@ export async function backfillWorkspaceCleanupPRCache(args: {
   }
   const targetIds = worktreeId ? [worktreeId] : worktreeIds
   const options = {
+    ...(args.discoverBranches?.size && isWritablePRCacheStore(store)
+      ? {
+          discovery: {
+            branches: args.discoverBranches,
+            read: (repo: Repo, branch: string, head: string, signal?: AbortSignal) =>
+              discoverMergedPR(store, runtime, repo, branch, head, signal)
+          }
+        }
+      : {}),
     wait: true as const,
     signal,
     worktreeIds: targetIds,
@@ -128,7 +197,7 @@ export function readWorkspaceCleanupPRBackfillState(args: {
   runtime?: HostPRCacheRuntime | null
   repo: HostPRCacheRepo
   branch: string
-  prNumber: number
+  prNumber: number | null
 }): HostPRBackfillEntryState {
   const { store, runtime, repo, branch, prNumber } = args
   const hostPRCache = runtime?.parts.commands.hostPRCache
@@ -141,5 +210,9 @@ export function readWorkspaceCleanupPRBackfillState(args: {
       return entry.cache.backfillState(repo, branch, prNumber)
     }
   }
-  return { verifiedAt: readWorkspaceCleanupPRVerifiedAt(args), inFlight: false }
+  return {
+    verifiedAt:
+      prNumber === null ? undefined : readWorkspaceCleanupPRVerifiedAt({ ...args, prNumber }),
+    inFlight: false
+  }
 }

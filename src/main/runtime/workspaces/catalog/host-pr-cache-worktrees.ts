@@ -2,7 +2,10 @@ import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { Repo } from '#shared/repository/repo-types'
 import { splitWorktreeId } from '#shared/worktree/id'
 import type { Worktree } from '#shared/worktree/types'
-import { repoIdsWithCachedOpenPR } from '../../../github/pull-requests/refresh/host-pr-cache-read'
+import {
+  repoIdsWithCachedOpenPR,
+  type HostPRBackfillTargetOptions
+} from '../../../github/pull-requests/refresh/host-pr-cache-read'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { ResolvedWorktreeCatalog } from './resolved-worktree-catalog'
@@ -14,7 +17,7 @@ export async function listHostPRCacheWorktrees(
   store: RuntimeStore | null,
   worktreeCatalog: Pick<ResolvedWorktreeCatalog, 'isFresh' | 'resolveScopedId' | 'snapshot'>,
   worktreeIds?: readonly string[],
-  options?: { includeClosedUnlinked?: boolean }
+  options?: HostPRBackfillTargetOptions
 ): Promise<{ worktrees: readonly Worktree[]; repos: Repo[] }> {
   const repos = runtimeVisibleRepos(store)
   if (worktreeIds === undefined) {
@@ -46,9 +49,10 @@ export async function listHostPRCacheWorktrees(
     const meta = store
       ? (readWorktreeMetaForHost(store, id, LOCAL_EXECUTION_HOST_ID) ?? store.getWorktreeMeta(id))
       : undefined
-    // Known metadata without a linked PR needs no Git listing unless its repo has a cached open/draft PR to refresh.
+    // Cleanup has already bounded the selected cold bot branches.
     if (
       meta &&
+      !options?.discoverBranches?.has(id) &&
       (typeof meta.linkedPR !== 'number' || meta.linkedPR <= 0) &&
       (!repoId || !openPrRepoIds?.has(repoId))
     ) {

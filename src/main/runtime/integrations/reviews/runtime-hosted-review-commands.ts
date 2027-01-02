@@ -100,6 +100,7 @@ export class RuntimeHostedReviewCommands {
     userRefresh,
     clientKind,
     signal,
+    recordOutcome: shouldRecord = true,
     acceptRevalidationOnly = false,
     selected = false,
     linkedPRUrl,
@@ -115,6 +116,7 @@ export class RuntimeHostedReviewCommands {
     userRefresh?: boolean
     clientKind?: DeviceScope
     signal?: AbortSignal
+    recordOutcome?: boolean
     acceptRevalidationOnly?: boolean
     selected?: boolean
     linkedPRUrl?: string
@@ -123,6 +125,9 @@ export class RuntimeHostedReviewCommands {
     const deadline = Date.now() + HOSTED_PR_COMPLETION_WAIT_MS
     const repo = await this.deps.resolveRepo(repoSelector)
     const recordOutcome = (outcome: PRSnapshotReply): PRSnapshotReply => {
+      if (!shouldRecord) {
+        return outcome
+      }
       if ('kind' in outcome && outcome.kind === 'found') {
         this.deps.recordCreated(repo.id, outcome.pr.number, outcome.pr.url)
       }

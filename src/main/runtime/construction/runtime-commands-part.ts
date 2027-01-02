@@ -30,6 +30,7 @@ import type {
 import type { RuntimeReviewCommands } from '../repositories/runtime-review-commands'
 import type { TabListFileOpen } from '../session-tabs/person/tab-list-file-open'
 import { createLazyMobileSpeechOwners } from '../speech/lazy-mobile-speech-owners'
+import type { HostPRBackfillTargetOptions } from '../../github/pull-requests/refresh/host-pr-cache-read'
 import { listHostPRCacheWorktrees } from '../workspaces/catalog/host-pr-cache-worktrees'
 import {
   createKnownWorkspaceFileLookup,
@@ -137,7 +138,7 @@ export class RuntimeCommandsPart implements RuntimeCommands {
 
   listHostPRCacheWorktrees(
     worktreeIds?: readonly string[],
-    options?: { includeClosedUnlinked?: boolean }
+    options?: HostPRBackfillTargetOptions
   ): ReturnType<typeof listHostPRCacheWorktrees> {
     const { host, catalog } = this.deps
     return listHostPRCacheWorktrees(host.store, catalog.worktreeCatalog, worktreeIds, options)

@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
 import type { PRSnapshotReply } from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
+import { HOST_PR_BACKFILL_TTL_MS } from '../../../github/pull-requests/refresh/host-pr-cache-read'
 import type { Repo } from '#shared/repository/repo-types'
 import type { Worktree } from '#shared/worktree/types'
 import { composeWorktreeId } from '#shared/worktree/id'
@@ -388,4 +389,121 @@ describe('workspace cleanup linked-PR backfill and merge safety', () => {
       reason: 'unchanged'
     })
   })
+})
+
+function createColdBotScan() {
+  const { repo, worktree, headOid } = createRepoWithFeatureWorktree()
+  worktree.linkedPR = null
+  const now = Date.now() + 2 * 60 * 60 * 1000
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(now)
+  const origin = { owner: 'o', repo: 'r' }
+  const getRepoSlug = vi.fn(async () => origin)
+  const merged = makePR({
+    headRefName: 'feat/linked-pr',
+    headSha: 'b'.repeat(40),
+    prRepo: origin,
+    headRepo: origin
+  })
+  const scan = async (pr: PRInfo, cachedPRs: PersistedState['githubCache']['pr'] = {}) => {
+    let cache: PersistedState['githubCache'] = { pr: cachedPRs, issue: {} }
+    const store = partialRuntimeStore({
+      getProjects: () => [],
+      getRepos: () => [repo],
+      getWorktreeMeta: () => ({
+        ...worktree,
+        botOwner: { how: 'created', installationId: 'host', botId: 'bot' }
+      }),
+      getGitHubCache: () => cache,
+      setGitHubCache: (next) => {
+        cache = next
+      }
+    })
+    const runtime = {
+      parts: {
+        events: { clientEvents: { on: () => () => {} } },
+        bots: {},
+        host: { readStoreInstallationId: async () => 'host' },
+        orchestration: { getExistingOrchestrationDb: () => null },
+        commands: {
+          hostPRCache: null,
+          listHostPRCacheWorktrees: async () => ({ worktrees: [worktree], repos: [repo] })
+        },
+        overview: {
+          getWorktreePs: async () => ({
+            truncated: false,
+            worktrees: [
+              {
+                ...worktree,
+                workspaceKind: 'git',
+                worktreeId: worktree.id,
+                agents: [],
+                isActive: false,
+                unverifiableTerminalCount: 0
+              }
+            ]
+          })
+        }
+      },
+      getRepoSlug,
+      getRepoPRForBranch: async ({ currentHeadOid }: { currentHeadOid: string }) =>
+        currentHeadOid === headOid
+          ? { kind: 'found', pr, fetchedAt: now }
+          : { kind: 'no-pr', fetchedAt: now }
+    }
+    const [row] = await collectWorkspaceCleanupWorkspaces({
+      store,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture implements the cleanup scan's runtime reads.
+      runtime: runtime as unknown as OrcaRuntimeService,
+      globalRules: { ...getDefaultWorkspaceCleanupRules(), merged: { enabled: true } },
+      now,
+      readPairedFolderChildren: async () => ({ complete: true, children: [] })
+    })
+    return evaluateWorkspaceCleanup(row!.input, row!.policy, now)
+  }
+  return { scan, getRepoSlug, merged, headOid, now }
+}
+
+it('only credits a cold bot branch for a merged PR proving this checkout in the same repository', async () => {
+  const { scan, merged, headOid } = createColdBotScan()
+  expect((await scan(merged)).action).toBe('keep')
+  expect((await scan({ ...merged, state: 'closed', headSha: headOid })).action).toBe('keep')
+  expect(
+    (await scan({ ...merged, headSha: headOid, headRepo: { owner: 'fork', repo: 'r' } })).action
+  ).toBe('keep')
+  expect((await scan({ ...merged, headSha: headOid, headRefName: 'other' })).action).toBe('keep')
+  expect(await scan({ ...merged, headSha: headOid })).toEqual({
+    action: 'delete',
+    reason: 'bot-workspace'
+  })
+  expect(await scan({ ...merged, confirmedContainedHeadOid: headOid })).toEqual({
+    action: 'delete',
+    reason: 'bot-workspace'
+  })
+})
+
+it('discovers an externally merged PR when the cached miss expires', async () => {
+  const { scan, getRepoSlug, merged, headOid, now } = createColdBotScan()
+  const key = 'repo-1::feat/linked-pr'
+  const fetchedAt = now - HOST_PR_BACKFILL_TTL_MS
+  const found = { ...merged, headSha: headOid }
+  expect((await scan(found, { [key]: { data: null, fetchedAt: fetchedAt + 1 } })).action).toBe(
+    'keep'
+  )
+  expect(getRepoSlug).not.toHaveBeenCalled()
+  expect(await scan(found, { [key]: { data: null, fetchedAt } })).toEqual({
+    action: 'delete',
+    reason: 'bot-workspace'
+  })
+})
+
+it('preserves an open PR cached while merged PR discovery is in flight', async () => {
+  const { scan, getRepoSlug, merged, headOid, now } = createColdBotScan()
+  const cachedPRs: PersistedState['githubCache']['pr'] = {}
+  getRepoSlug.mockImplementationOnce(async () => {
+    cachedPRs['repo-1::feat/linked-pr'] = { data: makePR({ state: 'open' }), fetchedAt: now }
+    return { owner: 'o', repo: 'r' }
+  })
+  expect((await scan({ ...merged, headSha: headOid }, cachedPRs)).action).toBe('keep')
+  expect(getRepoSlug).toHaveBeenCalled()
 })

@@ -42,6 +42,10 @@ export type HostPRCacheBackfillOptions = {
   worktreeIds?: readonly string[]
   /** Also refresh unlinked cached closed PRs with pinned repository URLs (for cleanup closed-PR TTL checks). */
   includeClosedUnlinked?: boolean
+  discovery?: {
+    branches: ReadonlyMap<string, string>
+    read: (repo: Repo, branch: string, head: string, signal?: AbortSignal) => Promise<void>
+  }
 }
 
 export type HostPRCache = {
@@ -50,7 +54,11 @@ export type HostPRCache = {
   /** Timestamp of the last answered GitHub read confirming this PR, even when unchanged on disk. */
   verifiedAt?(repo: HostPRCacheRepo, branch: string, prNumber: number): number | undefined
   /** Backfill attempt, verification, and in-flight state for pre-filtering before catalog resolution. */
-  backfillState?(repo: HostPRCacheRepo, branch: string, prNumber: number): HostPRBackfillEntryState
+  backfillState?(
+    repo: HostPRCacheRepo,
+    branch: string,
+    prNumber: number | null
+  ): HostPRBackfillEntryState
 }
 
 type BackfillTarget = {
@@ -58,7 +66,7 @@ type BackfillTarget = {
   cacheKey: string
   repo: Repo
   branch: string
-  linkedPR: number
+  linkedPR: number | null
   head: string | null
   linkedPRUrl?: string
 }
@@ -93,7 +101,12 @@ export function createHostPRCache(deps: {
   const inFlight = new Map<string, Promise<void>>()
   let lastUnawaitedRunAt = -Infinity
 
-  const isFreshOrFinal = (cacheKey: string, attemptKey: string, linkedPR: number, at: number) =>
+  const isFreshOrFinal = (
+    cacheKey: string,
+    attemptKey: string,
+    linkedPR: number | null,
+    at: number
+  ) =>
     isHostPRBackfillEntryFreshOrFinal(
       deps.store.getGitHubCache().pr[cacheKey],
       linkedPR,
@@ -104,9 +117,8 @@ export function createHostPRCache(deps: {
   const selectTargets = async (
     requestedWorktreeIds: readonly string[] | undefined,
     signal: AbortSignal | undefined,
-    includeClosedUnlinked: boolean
+    targetOptions: HostPRBackfillTargetOptions | undefined
   ): Promise<{ targets: BackfillTarget[]; pending: Promise<void>[] }> => {
-    const targetOptions = includeClosedUnlinked ? { includeClosedUnlinked: true } : undefined
     const { worktrees, repos } = targetOptions
       ? await deps.listWorktrees(requestedWorktreeIds, targetOptions)
       : await deps.listWorktrees(requestedWorktreeIds)
@@ -128,7 +140,8 @@ export function createHostPRCache(deps: {
         repo,
         worktreeIds,
         prCache,
-        targetOptions
+        targetOptions,
+        at
       )
       if (!repo || eligible === null) {
         continue
@@ -178,7 +191,10 @@ export function createHostPRCache(deps: {
     return { targets, pending }
   }
 
-  const start = (targets: BackfillTarget[], signal?: AbortSignal): Promise<void> => {
+  const start = (
+    targets: BackfillTarget[],
+    { signal, discovery }: HostPRCacheBackfillOptions
+  ): Promise<void> => {
     let next = 0
     const worker = async (): Promise<void> => {
       // Cancel stops queued targets; a read already in flight finishes (the shared read takes no signal).
@@ -195,16 +211,20 @@ export function createHostPRCache(deps: {
           continue
         }
         noteBoundedBackfillTime(attemptedAt, target.attemptKey, at)
-        // The read's reply is recorded through `record`; a failure just waits out the TTL.
-        const read = deps
-          .readPR(
-            target.repo,
-            target.branch,
-            target.linkedPR,
-            target.head,
-            signal,
-            ...(target.linkedPRUrl ? ([target.linkedPRUrl] as const) : [])
-          )
+        // Both numbered and cold branch reads wait out the TTL on failure.
+        const read = (
+          target.linkedPR === null
+            ? (discovery?.read(target.repo, target.branch, target.head ?? '', signal) ??
+              Promise.resolve())
+            : deps.readPR(
+                target.repo,
+                target.branch,
+                target.linkedPR,
+                target.head,
+                signal,
+                ...(target.linkedPRUrl ? ([target.linkedPRUrl] as const) : [])
+              )
+        )
           .then(
             () => undefined,
             () => undefined
@@ -263,13 +283,18 @@ export function createHostPRCache(deps: {
           const { targets, pending } = await selectTargets(
             options.worktreeIds,
             options.signal,
-            options.includeClosedUnlinked === true
+            options.includeClosedUnlinked || options.discovery?.branches
+              ? {
+                  includeClosedUnlinked: options.includeClosedUnlinked,
+                  discoverBranches: options.discovery?.branches
+                }
+              : undefined
           )
           if (options.signal?.aborted) {
             return
           }
           // In-flight reads always finish; an unawaited run has no signal, so up to 16 may finish after the reply.
-          await Promise.all([start(targets, options.signal), ...pending])
+          await Promise.all([start(targets, options), ...pending])
         } catch (error) {
           // The caller's own read must go on with whatever the cache holds.
           console.warn('[orcad] PR cache backfill failed', error)
