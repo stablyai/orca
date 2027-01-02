@@ -2,6 +2,7 @@ import {
   getCommitMessageAgentSpec,
   type CommitMessageAgentSpec
 } from '../../../source-control/ai/generation/commit-message-agent-spec'
+import { DEVIN_MODEL_LIST_ARGS, parseDevinModelList } from './devin-model-list-probe'
 import { GROK_MODEL_LIST_ARGS, parseGrokModelList } from './grok-model-list-probe'
 import { OMP_MODEL_LIST_ARGS, parseOmpModelList } from './omp-model-list-probe'
 import type { TuiAgent } from '../../../agent-launch/catalog/tui-agent'
@@ -27,6 +28,20 @@ const MODEL_DISCOVERY_ONLY_SPECS: Partial<Record<TuiAgent, AgentModelProbeSpec>>
     // Fall back to the catalog seed instead of maintaining a second model list.
     models: [],
     defaultModelId: 'grok-4.7'
+  },
+  devin: {
+    id: 'devin',
+    label: 'Devin',
+    binary: 'devin',
+    modelSource: 'dynamic',
+    modelDiscovery: {
+      binary: 'devin',
+      args: DEVIN_MODEL_LIST_ARGS,
+      parse: parseDevinModelList
+    },
+    // The listing is account-scoped; there is no universal default to seed.
+    models: [],
+    defaultModelId: ''
   },
   omp: {
     id: 'omp',
