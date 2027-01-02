@@ -1,14 +1,24 @@
 import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
-import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { runtimeEnvironmentPairingId } from '@/runtime/hosts/teammate-views/teammate-view-environment'
+import {
+  captureRuntimeEnvironmentMachine,
+  captureRuntimeEnvironmentRequestRevision,
+  isRuntimeEnvironmentContinuationPending,
+  onRuntimeEnvironmentRevisionsPublished,
+  resolveContinuedRuntimeEnvironmentRevision,
+  runtimeEnvironmentLifetime
+} from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import type { BrowserSlice } from '../browser-slice-contract'
 import type {
   BrowserSessionProfile,
   BrowserSessionProfileSource
-} from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+} from '#shared/browser/workspaces/browser-workspace-types'
 import {
+  LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
+  toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { isRemovedRuntimeHostId } from '../../../host-catalog/removed-runtime-host-rows'
 import {
@@ -17,7 +27,6 @@ import {
   getBrowserProfileHostId,
   getBrowserProfilesForHost,
   getBrowserSettingsHostId,
-  getBrowserSettingsRuntimeEnvironmentId,
   getDefaultBrowserProfileEpoch,
   getDefaultBrowserProfileForHost,
   hasSyncedDefaultBrowserProfile,
@@ -29,6 +38,30 @@ import {
 } from '../hosts/browser-host-state'
 import { persistDefaultBrowserProfileOnHost } from '../hosts/browser-host-actions'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
+
+// Managed re-pairs can publish the new revision before the key that proves the same computer.
+function reconcilePendingRemoval(
+  pairingId: string,
+  revision: number | undefined,
+  machine: ReturnType<typeof captureRuntimeEnvironmentMachine>,
+  drop: () => Promise<void>
+): void {
+  const previous = resolveContinuedRuntimeEnvironmentRevision(pairingId, revision)
+  const pending = () =>
+    machine.isCurrent() && isRuntimeEnvironmentContinuationPending(pairingId, previous)
+  if (!pending()) {
+    return
+  }
+  const unsubscribe = onRuntimeEnvironmentRevisionsPublished(() => {
+    if (pending()) {
+      return
+    }
+    unsubscribe()
+    if (machine.isProven()) {
+      void drop()
+    }
+  })
+}
 
 function createProfileListUpdater(set: AppStoreSet, get: AppStoreGet) {
   const migratingDefaultProfileHosts = new Set<ExecutionHostId>()
@@ -122,6 +155,14 @@ export function createBrowserProfileListActions(
   const landListing = createProfileListUpdater(set, get)
   const dropDeletedProfile = async (hostId: ExecutionHostId, profileId: string): Promise<void> => {
     latestListingByHost.get(hostId)?.add(profileId)
+    // SSH listings share this computer's profiles but fetch their own import badges.
+    if (hostId === LOCAL_EXECUTION_HOST_ID) {
+      for (const [host, deleted] of latestListingByHost) {
+        if (parseExecutionHostId(host)?.kind === 'ssh') {
+          deleted.add(profileId)
+        }
+      }
+    }
     set((s) =>
       profileListByHostUpdate(
         s,
@@ -150,8 +191,12 @@ export function createBrowserProfileListActions(
       const runtimeEnvironmentId =
         parsedHostId?.kind === 'runtime' ? parsedHostId.environmentId : null
       if (runtimeEnvironmentId) {
-        const canLand = () =>
-          isLatest() && !isRemovedRuntimeHostId(hostId, get().removedRuntimeEnvironmentIds)
+        const pairingId = runtimeEnvironmentPairingId(runtimeEnvironmentId)
+        const lifetime = pairingId ? runtimeEnvironmentLifetime(pairingId) : null
+        const stillPaired = () =>
+          !lifetime?.signal.aborted &&
+          !isRemovedRuntimeHostId(hostId, get().removedRuntimeEnvironmentIds)
+        const canLand = () => isLatest() && stillPaired()
         const deleted = deletedBrowserProfileId(change)
         if (change && !isDefaultBrowserProfileUnverified(hostId)) {
           noteBrowserProfileChange(get(), hostId, change)
@@ -192,6 +237,9 @@ export function createBrowserProfileListActions(
             const clientImportSources = await window.api.browser
               .sessionClientRouteImportSources?.({ environmentId: runtimeEnvironmentId })
               .catch((): Record<string, BrowserSessionProfileSource> => ({}))
+            if (!stillPaired()) {
+              return
+            }
             const profiles = keep(result.profiles).map((profile) =>
               !profile.source && clientImportSources?.[profile.id]
                 ? { ...profile, source: clientImportSources[profile.id] }
@@ -212,7 +260,7 @@ export function createBrowserProfileListActions(
           const shouldRetry = () => canLand() && isDefaultBrowserProfileUnverified(hostId)
           try {
             const result = await read()
-            if (!shouldRetry()) {
+            if (!result || !shouldRetry()) {
               return result
             }
             // A failed default refresh does not invalidate the listing we just received.
@@ -227,7 +275,7 @@ export function createBrowserProfileListActions(
           return await read()
         } catch {
           // A deletion already updated the cache. Other failures mark the profile picker unavailable.
-          if (!deleted && canLand()) {
+          if (!removed.size && canLand()) {
             set((s) => profileListByHostUpdate(s, [], hostId))
           }
         } finally {
@@ -321,19 +369,26 @@ export function createBrowserProfileListActions(
       }
     },
 
-    deleteBrowserSessionProfile: async (profileId) => {
-      const hostId = getBrowserSettingsHostId(get())
-      const runtimeEnvironmentId = getBrowserSettingsRuntimeEnvironmentId(get())
-      if (runtimeEnvironmentId) {
+    deleteBrowserSessionProfile: async (profileId, remote) => {
+      if (remote) {
         try {
+          const { environmentId } = remote.target
+          const pairingId = runtimeEnvironmentPairingId(environmentId)
+          const machine = pairingId ? captureRuntimeEnvironmentMachine(pairingId) : null
           const result = await callRuntimeRpc(
-            { kind: 'environment', environmentId: runtimeEnvironmentId },
+            remote.target,
             'browser.profileDelete',
             { profileId },
             { timeoutMs: 15_000 }
           )
           if (result.deleted) {
-            await dropDeletedProfile(hostId, profileId)
+            const drop = () =>
+              dropDeletedProfile(toRuntimeExecutionHostId(environmentId), profileId)
+            if (remote.isCurrent() || machine?.isProven()) {
+              await drop()
+            } else if (pairingId && machine) {
+              reconcilePendingRemoval(pairingId, remote.revision, machine, drop)
+            }
           }
           return result.deleted
         } catch {
@@ -343,7 +398,7 @@ export function createBrowserProfileListActions(
       try {
         const ok = await window.api.browser.sessionDeleteProfile({ profileId })
         if (ok) {
-          await dropDeletedProfile(hostId, profileId)
+          await dropDeletedProfile(LOCAL_EXECUTION_HOST_ID, profileId)
         }
         return ok
       } catch {

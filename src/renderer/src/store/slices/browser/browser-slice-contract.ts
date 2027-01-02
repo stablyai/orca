@@ -1,3 +1,4 @@
+import type { RuntimeTargetPairing } from '@/runtime/rpc/environment-revisions/runtime-target-pairing'
 import type {
   BrowserHistoryEdit,
   RemovedBrowserHistory
@@ -304,7 +305,10 @@ export type BrowserSlice = {
     label: string,
     hostId?: ExecutionHostId
   ) => Promise<BrowserSessionProfile | null>
-  deleteBrowserSessionProfile: (profileId: string) => Promise<boolean>
+  deleteBrowserSessionProfile: (
+    profileId: string,
+    remote: RuntimeTargetPairing<{ kind: 'environment'; environmentId: string }> | null
+  ) => Promise<boolean>
   /** A repo's or workspace's own local profile, at once; a placeholder until main first creates it. */
   ensureManagedBrowserSessionProfile: (
     owner: ManagedBrowserProfileOwner,

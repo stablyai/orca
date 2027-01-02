@@ -8,7 +8,7 @@ import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '../../../store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { getCachedBrowserPaneSearchEntries } from './browser-pane-search'
 import { getBrowserLinkRoutingDescription } from './routing/browser-link-routing-copy'
@@ -77,7 +77,6 @@ export function BrowserPane({
   const browserDefaultUrl = useAppStoreKey('browserDefaultUrl')
   const browserDefaultSearchEngine = useAppStoreKey('browserDefaultSearchEngine')
   const browserDefaultZoomLevel = useAppStoreKey('browserDefaultZoomLevel')
-  const browserSessionProfiles = useAppStoreKey('browserSessionProfiles')
   const repos = useUserManagedRepos()
   const sshTargetLabels = useAppStoreKey('sshTargetLabels')
   const sshConnectionStates = useAppStoreKey('sshConnectionStates')
@@ -88,8 +87,6 @@ export function BrowserPane({
   const detectedBrowsers = useAppStoreKey('detectedBrowsers')
   const browserSessionImportState = useAppStoreKey('browserSessionImportState')
   const setDefaultBrowserSessionProfileId = appStoreActions.setDefaultBrowserSessionProfileId
-  const defaultProfile = browserSessionProfiles.find((p) => p.id === 'default')
-  const nonDefaultProfiles = browserSessionProfiles.filter((p) => p.scope !== 'default')
   const persistedHomePageDraft = browserDefaultUrl ?? ''
   const [homePageDraftState, setHomePageDraftState] = useState(() =>
     createBrowserHomePageDraftState(persistedHomePageDraft)
@@ -187,6 +184,10 @@ export function BrowserPane({
     browserSessionHostIdOverride,
     settingsFocusedHostId
   )
+  const browserSessionProfiles =
+    useAppStoreEntry('browserSessionProfilesByHostId', selectedBrowserSessionHostId) ?? []
+  const defaultProfile = browserSessionProfiles.find((p) => p.id === 'default')
+  const nonDefaultProfiles = browserSessionProfiles.filter((p) => p.scope !== 'default')
   const activeBrowserSessionProfileId =
     useAppStore((s) => getDefaultBrowserProfileForHost(s, selectedBrowserSessionHostId)) ??
     'default'

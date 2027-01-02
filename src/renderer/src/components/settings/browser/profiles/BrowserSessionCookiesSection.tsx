@@ -61,10 +61,6 @@ export function BrowserSessionCookiesSection({
   )
   const selectedHost = hostOptions.find((host) => host.id === selectedHostId) ?? hostOptions[0]
   const parsedSelectedHost = parseExecutionHostId(selectedHost?.id)
-  const sshRoute =
-    parsedSelectedHost?.kind === 'ssh' && selectedHost
-      ? { sshTargetId: parsedSelectedHost.targetId, hostLabel: selectedHost.label }
-      : null
   const importDestinationRoute =
     parsedSelectedHost?.kind === 'ssh' && selectedHost
       ? ({
@@ -182,7 +178,6 @@ export function BrowserSessionCookiesSection({
           importState={importState}
           isActive={activeProfileId === 'default'}
           onSelect={onSelectDefaultProfile}
-          sshRoute={sshRoute}
           destinationRoute={importDestinationRoute}
           clearingCookies={activeProfileId === 'default' && profileCookieClear.busy}
         />
@@ -194,7 +189,6 @@ export function BrowserSessionCookiesSection({
             importState={importState}
             isActive={activeProfileId === profile.id}
             onSelect={() => onSelectProfile(profile.id)}
-            sshRoute={sshRoute}
             destinationRoute={importDestinationRoute}
             clearingCookies={activeProfileId === profile.id && profileCookieClear.busy}
           />
