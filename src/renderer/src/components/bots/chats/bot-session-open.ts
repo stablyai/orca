@@ -114,7 +114,8 @@ export async function openBotChatTab(
   bot: BotHome,
   chat: BotChat,
   intent: ChatOpenIntent = clickBotOpen(),
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  activation?: { onSuperseded: () => void }
 ): Promise<boolean> {
   const { sessionId, tabGroupId, bestEffort } =
     typeof chat === 'string' ? { sessionId: chat } : chat
@@ -131,15 +132,17 @@ export async function openBotChatTab(
         : readHostBots(bot.hostId).find(
             (entry) => entry.folderWorkspaceId === bot.folderWorkspaceId
           )?.id
+    const delivery = activation ? Promise.withResolvers<boolean>() : undefined
     if (
       botId &&
       routeBotOpen(
         { id: botId, hostId: bot.hostId, folderWorkspaceId: bot.folderWorkspaceId },
-        { kind: 'chat', sessionId }
+        { kind: 'chat', sessionId },
+        delivery?.resolve
       )
     ) {
       intent.stop()
-      return true
+      return delivery?.promise ?? true
     }
     if (
       !intent.moved() &&
@@ -157,7 +160,7 @@ export async function openBotChatTab(
     }
     return activateAiVaultStructuredSession(
       { structuredSession: { sessionId, workspaceId: folderWorkspaceKey(bot.folderWorkspaceId) } },
-      { retry, deps: sessionOpenDeps(signal) },
+      { retry, deps: sessionOpenDeps(signal), onSuperseded: activation?.onSuperseded },
       botTarget(bot)
     )
   }
@@ -191,7 +194,7 @@ export async function openBotChatTab(
     : undefined
   return activateAiVaultStructuredSession(
     { structuredSession: { sessionId, workspaceId } },
-    { retry, deps: sessionOpenDeps(signal, placement) },
+    { retry, deps: sessionOpenDeps(signal, placement), onSuperseded: activation?.onSuperseded },
     target
   )
 }

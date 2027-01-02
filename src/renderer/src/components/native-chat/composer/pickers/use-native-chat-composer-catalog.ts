@@ -31,6 +31,7 @@ export function useNativeChatComposerCatalog(
   const accountUsage = structuredTransport?.accountUsage !== undefined
   const mcpPanel = structuredTransport?.mcpPanel !== undefined
   const fork = structuredTransport?.fork !== undefined
+  const newChat = structuredTransport?.newChat !== undefined
   const sideChat = structuredTransport?.sideChat !== undefined
   const sideChatNotReady = structuredTransport?.sideChat?.notReadyReason ?? null
   const agentCommands = useMemo(() => {
@@ -45,7 +46,8 @@ export function useNativeChatComposerCatalog(
         menuAgent
       }),
       accountUsage,
-      fork
+      fork,
+      newChat
     )
     return sideChat ? withNativeChatSideChatRows(commands, sideChatNotReady) : commands
   }, [
@@ -53,6 +55,7 @@ export function useNativeChatComposerCatalog(
     agent,
     menuAgent,
     fork,
+    newChat,
     sideChat,
     sideChatNotReady,
     compactInstructions,
