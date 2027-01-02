@@ -215,10 +215,15 @@ async function workspaceUnderOwnName(
   const key = urlKey?.toLowerCase()
   const isNamed = Boolean(id ?? key)
   if (!onTeam && !id) {
-    // Its owner's sign-ins, all of them or the one an address names, wherever it was woken.
+    // Its owner's sign-ins: the one an address names, all of them, or else those to its own workspaces,
+    // wherever it was woken.
     const { workspaces = [] } = await getStatus()
-    const isMeant = (address?: string) => !key || address?.toLowerCase() === key
-    if (workspaces.some((one) => !one.credentialError && isMeant(one.organizationUrlKey))) {
+    const isMeant = (one: (typeof workspaces)[number]) =>
+      key
+        ? one.organizationUrlKey?.toLowerCase() === key
+        : workspaceId === 'all' ||
+          links.some((link) => [one.id, one.organizationId].includes(link.workspaceId))
+    if (workspaces.some((one) => !one.credentialError && isMeant(one))) {
       return null
     }
   }
