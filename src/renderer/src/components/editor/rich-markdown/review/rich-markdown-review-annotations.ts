@@ -1,10 +1,7 @@
 import type { Dispatch, SetStateAction } from 'react'
 import type { Editor } from '@tiptap/react'
 import type { DiffComment } from '#shared/file-review/diff-comment-types'
-import {
-  richMarkdownAnnotationHighlightPluginKey,
-  type RichMarkdownAnnotationHighlightRange
-} from './rich-markdown-annotation-highlight'
+import type { RichMarkdownAnnotationHighlightRange } from './rich-markdown-annotation-highlight'
 import {
   getRichMarkdownLineRangeFromBlocks,
   getRichMarkdownRangeBounds,
@@ -57,20 +54,16 @@ export function clampRichMarkdownAnnotationTarget(
   return { ...target, from: clampedFrom, to: clampedTo }
 }
 
-/** The target of an open note where its passage is now; the highlight moved with edits and reloads. */
-export function followRichMarkdownAnnotationTarget(
+/** The same target with the place and lines of `range`. */
+export function getRichMarkdownTargetAt(
   editor: Editor,
-  target: RichMarkdownAnnotationTarget
+  target: RichMarkdownAnnotationTarget,
+  { from, to }: RichMarkdownAnnotationHighlightRange
 ): RichMarkdownAnnotationTarget {
-  const range = richMarkdownAnnotationHighlightPluginKey.getState(editor.state)?.activeRange
-  const lines =
-    range &&
-    getRichMarkdownLineRangeFromBlocks(
-      getRichMarkdownCommentBlocks(editor).filter(
-        (block) => range.from <= block.to && range.to >= block.from
-      )
-    )
-  return lines ? { ...target, ...lines, from: range.from, to: range.to } : target
+  const lines = getRichMarkdownLineRangeFromBlocks(
+    getRichMarkdownCommentBlocks(editor).filter((block) => from <= block.to && to >= block.from)
+  )
+  return lines ? { ...target, ...lines, from, to } : target
 }
 
 export function clearRichMarkdownNotePositions(

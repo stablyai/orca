@@ -19,6 +19,8 @@ type DocumentChanges = {
 /** Neighbouring siblings that all match one by one, or none does. */
 type SiblingRun = { isMatch: boolean; old: readonly PmNode[]; next: readonly PmNode[] }
 
+const FOLLOW_TEXT_META = 'richMarkdownFollowText'
+
 // Past this many, everything from the first to the last changed sibling counts as one range.
 const MAX_CHANGED_SIBLINGS = 100
 // Each step copies the siblings around it; past this many, replacing the document is cheaper.
@@ -50,14 +52,27 @@ export function replaceChangedRichMarkdown(
     isTooMany || wouldUndoTwice(state, changes)
       ? replaceDocument(state, loaded)
       : (changesTransaction(state, target, changes) ?? replaceDocument(state, loaded))
+  const followText = (position: number): number => positionAfterChanges(position, changes)
   // Exclude other views’ edits/reloads from this view’s undo so it cannot revert or resurrect their text.
   editor.view.dispatch(
     transaction
       .setMeta('addToHistory', false)
       .setMeta('preventUpdate', true)
       .setMeta('preventAutolink', true)
+      .setMeta(FOLLOW_TEXT_META, followText)
   )
-  return (position) => positionAfterChanges(position, changes)
+  return followText
+}
+
+/** Where a place of the document is after `transaction`; a reload can replace all of it, and knows where text went. */
+export function positionAfterTransaction(
+  transaction: Transaction,
+  position: number,
+  side: -1 | 1
+): number {
+  const followText: ((position: number) => number) | undefined =
+    transaction.getMeta(FOLLOW_TEXT_META)
+  return followText ? followText(position) : transaction.mapping.map(position, side)
 }
 
 /** The document that `setContent` makes of `markdown`, with lists repaired as on the first load. */

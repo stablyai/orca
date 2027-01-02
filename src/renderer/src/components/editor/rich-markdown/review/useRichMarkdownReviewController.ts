@@ -9,12 +9,12 @@ import { richMarkdownAnnotationHighlightPluginKey } from './rich-markdown-annota
 import { updateRichMarkdownAnnotationHighlightsAfterSubmit } from './rich-markdown-annotation-submit-highlights'
 import {
   clampRichMarkdownAnnotationTarget,
-  followRichMarkdownAnnotationTarget,
   getRichMarkdownAnnotationTarget,
   hasRichMarkdownCommentForRange,
   type RichMarkdownAnnotationTarget
 } from './rich-markdown-review-annotations'
 import { useUnmountedRichMarkdownNote } from './rich-markdown-unmounted-notes'
+import { useNotedPassage } from './use-noted-passage'
 import { shouldExpandRichMarkdownReviewRail } from './rich-markdown-review-note-layout'
 import { flushPendingProseMirrorSelection } from './rich-markdown-selection-flush'
 import { useRichMarkdownReviewData } from './useRichMarkdownReviewData'
@@ -189,6 +189,8 @@ export function useRichMarkdownReviewController({
     [rootRef]
   )
 
+  const notedPassageNow = useNotedPassage(editorRef, annotationPopover)
+
   const submitAnnotation = useCallback(
     async (body: string): Promise<void> => {
       if (!annotationPopover || sourceRelativePath === null) {
@@ -199,10 +201,7 @@ export function useRichMarkdownReviewController({
       if (!owner) {
         return
       }
-      const target =
-        submittedEditor && !submittedEditor.isDestroyed
-          ? followRichMarkdownAnnotationTarget(submittedEditor, annotationPopover)
-          : annotationPopover
+      const target = notedPassageNow(annotationPopover)
       setSaving(true)
       const result = await addDiffComment(owner, {
         worktreeId,
@@ -231,7 +230,7 @@ export function useRichMarkdownReviewController({
       }
       const currentComments = markdownCommentsRef.current
       updateRichMarkdownAnnotationHighlightsAfterSubmit({
-        annotationPopover: followRichMarkdownAnnotationTarget(submittedEditor, annotationPopover),
+        annotationPopover: notedPassageNow(annotationPopover),
         comments: currentComments.some((comment) => comment.id === result.id)
           ? currentComments
           : [...currentComments, result],
@@ -249,6 +248,7 @@ export function useRichMarkdownReviewController({
       clearAnnotationHighlight,
       editorRef,
       markdownSourceLineOffset,
+      notedPassageNow,
       sourceRelativePath,
       setAnnotationPopover,
       setSaving,

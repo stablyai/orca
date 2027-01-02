@@ -50,8 +50,6 @@ export type MarkdownCommentPopoverState = Omit<
   'selectedText'
 > & {
   selectedText?: string
-  /** The noted lines once an edit moved them; the lines above name the box while it is open. */
-  moved?: { lineNumber: number; startLine: number | undefined }
   body?: string
   /** That text was being typed when the view left, so the box takes the keyboard back. */
   inUse?: boolean
@@ -84,8 +82,6 @@ function useMarkdownCommentTarget(
     if (popover && captured && !savingRef.current && bodyRef.current.trim()) {
       const draft = {
         ...popover,
-        ...popover.moved,
-        moved: undefined,
         owner: captured,
         body: bodyRef.current,
         inUse: inUseRef.current
@@ -212,7 +208,7 @@ export function useMonacoMarkdownAnnotations(params: {
     filePath: relativePath,
     worktreeId: worktreeId ?? '',
     comments: shouldShowMarkdownAnnotations ? markdownComments : [],
-    pendingCommentTarget: commentPopover && { ...commentPopover, ...commentPopover.moved },
+    pendingCommentTarget: commentPopover,
     onAddCommentClick: ({ lineNumber, startLine, top }) => {
       setSelectionAnnotationTarget(null)
       setCommentPopover({
@@ -243,58 +239,26 @@ export function useMonacoMarkdownAnnotations(params: {
 
   // Why the line number alone: match DiffViewer, so popover top updates don't resubscribe.
   const popoverLineNumber = commentPopover?.lineNumber
-  const popoverStartLine = commentPopover?.startLine ?? popoverLineNumber
   useEffect(() => {
-    const model = mountedEditor?.getModel()
-    if (
-      !mountedEditor ||
-      !model ||
-      popoverLineNumber === undefined ||
-      popoverStartLine === undefined
-    ) {
+    if (!mountedEditor || popoverLineNumber === undefined) {
       return
     }
-    // Follows the noted lines through typing here, in another view and by an agent.
-    const noted = mountedEditor.createDecorationsCollection([
-      {
-        range: {
-          startLineNumber: popoverStartLine,
-          startColumn: 1,
-          endLineNumber: popoverLineNumber,
-          endColumn: model.getLineMaxColumn(Math.min(popoverLineNumber, model.getLineCount()))
-        },
-        options: { stickiness: 1 }
-      }
-    ])
     const update = (): void => {
-      const range = noted.getRange(0)
-      const lineNumber = range?.endLineNumber ?? popoverLineNumber
-      const first = range?.startLineNumber ?? popoverStartLine
-      const top = getDiffCommentPopoverTop(mountedEditor, lineNumber, undefined)
+      const top = getDiffCommentPopoverTop(mountedEditor, popoverLineNumber, undefined)
       const left = getDiffCommentPopoverLeft(mountedEditor, editorContainerRef.current)
       setCommentPopover((prev) =>
-        prev
-          ? {
-              ...prev,
-              moved: { lineNumber, startLine: first === lineNumber ? undefined : first },
-              top: top ?? prev.top,
-              left: left == null ? prev.left : left
-            }
-          : prev
+        prev ? { ...prev, top: top ?? prev.top, left: left == null ? prev.left : left } : prev
       )
     }
     const scrollSub = mountedEditor.onDidScrollChange(update)
-    const textSub = mountedEditor.onDidChangeModelContent(update)
     const contentSub = mountedEditor.onDidContentSizeChange(update)
     const layoutSub = mountedEditor.onDidLayoutChange(update)
     return () => {
       scrollSub.dispose()
-      textSub.dispose()
       contentSub.dispose()
       layoutSub.dispose()
-      noted.clear()
     }
-  }, [mountedEditor, popoverLineNumber, popoverStartLine, editorContainerRef, setCommentPopover])
+  }, [mountedEditor, popoverLineNumber, editorContainerRef, setCommentPopover])
 
   useEffect(() => {
     if (!mountedEditor || !shouldShowMarkdownAnnotations || commentPopover) {
@@ -327,15 +291,14 @@ export function useMonacoMarkdownAnnotations(params: {
       return
     }
     const owner = commentPopoverOwnerRef.current
-    const { lineNumber, startLine } = commentPopover.moved ?? commentPopover
     savingRef.current += owner ? 1 : 0
     const result = await (owner
       ? addDiffComment(owner, {
           worktreeId,
           filePath: relativePath,
           source: 'markdown',
-          startLine,
-          lineNumber,
+          startLine: commentPopover.startLine,
+          lineNumber: commentPopover.lineNumber,
           selectedText: commentPopover.selectedText,
           body,
           side: 'modified'
