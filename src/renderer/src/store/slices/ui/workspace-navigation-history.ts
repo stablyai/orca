@@ -10,6 +10,7 @@ import {
   getTaskSourceCacheScope,
   type TaskSourceContext
 } from '#shared/work-items/task-source-context'
+import * as Websites from '#shared/browser/pinned-websites'
 import { isPluginContentSwitchedOff } from '#shared/plugins/plugin-system-settings'
 import { isPersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 import {
@@ -77,10 +78,10 @@ type WorktreeNavHistoryAutomationsPageEntry = {
   kind: 'automations-page'
   location: AutomationsPageLocation
 }
-/** An open plugin page; names are kept because the plugin may be gone when the entry is replayed. */
+/** An open plugin page or pinned website; names are kept because the plugin may be gone when the entry is replayed. */
 export type WorktreeNavHistoryPluginPageEntry = {
   kind: 'plugin-page'
-  tabKey: `plugin:${string}`
+  tabKey: `plugin:${string}` | Websites.WebsitePageKey
   title: string
   pluginName: string
 }
@@ -213,6 +214,9 @@ export function isLiveEntry(
     )
   }
   if (typeof entry === 'object' && entry.kind === 'plugin-page') {
+    if (Websites.isWebsitePageKey(entry.tabKey)) {
+      return Websites.hasPinnedWebsite(state.settings, entry.tabKey)
+    }
     // The loaded list decides: a plugin a team requires runs even while it is in `disabledPlugins`.
     return state.livePluginPages
       ? state.settings?.pluginSystemEnabled !== false &&

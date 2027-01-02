@@ -40,6 +40,14 @@ export type BotDeparture = {
   left?: BotMoveLeft | null
 }
 
+/** What the desktop that drove a move still has to do once the bot has moved. Null: this computer. */
+export type BotHandOver = {
+  move: BotMoveIdentity
+  from: string | null
+  to: string | null
+  at: number
+}
+
 /** Paths in the bot's home, and the names of its records. */
 export const BotMoveLeft = lazyZodSchema(() =>
   z.strictObject({ files: z.array(z.string()), records: z.array(z.string()) })
