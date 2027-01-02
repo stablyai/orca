@@ -145,10 +145,10 @@ export async function usageLimitFallbackMoveOf(
   if (!fallback) {
     return { kind: 'none' }
   }
-  // A restart forgets the moves above; a recorded one ran on its agent, and the run follows it.
+  // A restart forgets the moves above; the run follows a recorded one unless its send was refused.
   const session = sent ? undefined : deps.host.store.getRecord(id)
   const recorded = session ? fallback.movedOn?.(session, turnItemId) : undefined
-  if (recorded) {
+  if (recorded && !(await deps.moveRefused?.(id, recorded))) {
     return { kind: 'moved', clientMessageId: recorded }
   }
   const raw = deps.sessions.has(id)

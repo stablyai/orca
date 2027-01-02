@@ -583,8 +583,8 @@ describe('usage-limit provider fallback', () => {
     })
   })
 
-  it('follows a move a restart forgot, by the move its bot recorded', async () => {
-    const rig = harness(['codex'])
+  it('follows a move a restart forgot, by the move its bot recorded, unless that was refused', async () => {
+    const rig = harness(['codex', 'gemini'])
     Object.assign(rig.deps.host.usageLimitProviderFallback!, {
       movedOn: (_record: AgentSessionRecord, turnItemId: string) =>
         turnItemId === 'turn-1' ? 'move-1' : undefined
@@ -597,6 +597,9 @@ describe('usage-limit provider fallback', () => {
       kind: 'moved',
       clientMessageId: 'move-1'
     })
+    rig.setCut(limited)
+    Object.assign(rig.deps, { moveRefused: async (_id: string, sent: string) => sent === 'move-1' })
+    expect(await runner.moveOf('chat-1', 'turn-1')).toEqual({ kind: 'due' })
   })
 
   it.each([

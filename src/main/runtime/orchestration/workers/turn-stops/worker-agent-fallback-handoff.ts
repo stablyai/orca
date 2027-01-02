@@ -286,7 +286,7 @@ export class WorkerAgentFallbackHandoffs {
     }
     this.handoffs.delete(id)
     const { later } = entry
-    if (!later || entry.released) {
+    if (!later) {
       return
     }
     try {
@@ -329,9 +329,13 @@ export class WorkerAgentFallbackHandoffs {
       entry.retry = undefined
       // A running move stays for the same stop seen again, but writes nothing.
       entry.released = true
+      // A stop seen only after the reset is still answered.
+      const waiting = entry.later
+      entry.later = undefined
       try {
         // Nor does a restart owe it: the stop is settled unless the worker has a newer one.
         entry.first.stored()
+        waiting?.stored()
       } catch (error) {
         console.warn('[orchestration] could not settle a worker stop after a reset', id, error)
       }
