@@ -310,7 +310,7 @@ async function publishSourceOverCopy({
   }
 }
 
-function isUnchangedCopy(current: BigIntStats, copy: BigIntStats): boolean {
+export function isUnchangedCopy(current: BigIntStats, copy: BigIntStats): boolean {
   return sameFile(current, copy) && current.size === copy.size && current.mtimeNs === copy.mtimeNs
 }
 

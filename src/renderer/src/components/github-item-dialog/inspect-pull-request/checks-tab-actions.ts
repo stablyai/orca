@@ -55,6 +55,7 @@ export async function fixBrokenGitHubChecks({
     const started = await startFixChecksAgent({
       item,
       repoId: targetRepoId,
+      workspaceHostId: sourceContext?.hostId,
       basePrompt,
       // Loading the logs takes a moment: an agent never takes the view from someone who left the page.
       isStillOnPage: () => mountedRef.current,

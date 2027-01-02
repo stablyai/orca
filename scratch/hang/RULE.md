@@ -501,6 +501,8 @@ Changed in the script after that result, for `owner_*` and `reused`: `spawn_at.p
 
 Before it is counted, the new step runs once on real machines, not counted, with the servers of run 53322773851: `owner_bun`, `owner_node` and `reused`, one case each per chip. It is proven if all six cases PASS and each `reused` event names exactly the dead server's number.
 
+Servers for the next counted run are built ahead of it in a run of their own, from the product code rebased onto main `f7a4e394f7d4`. They count only if the product code of the counted run is the same as in the commit they were built from; otherwise they are built again.
+
 # Between the move and the start of the Node server
 
 Written before its first pilot. Every case: a Bun server gives up its start, and a desktop that has moved the host to the Node server stops itself right after it gave the start lock back.

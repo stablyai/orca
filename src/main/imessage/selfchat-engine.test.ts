@@ -152,7 +152,7 @@ it('migrates legacy NOT NULL attempt table while preserving existing rows and al
     const initial = openIMessageState(dir)
     initial.close()
 
-    // Rebuild attempt table with the pre-step-5 NOT NULL ON DELETE CASCADE schema and seed a legacy row.
+    // Rebuild attempt table with the old NOT NULL ON DELETE CASCADE schema and seed a legacy row.
     const legacy = new SyncDatabase(dbPath)
     const { reader } = fixture()
     const legacyRow = reader.state.prepare('SELECT * FROM connection').get()!

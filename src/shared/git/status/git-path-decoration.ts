@@ -42,10 +42,7 @@ export function buildStatusMap(
     statusByPath.set(entry.path, resolved)
   }
 
-  if (ignoreCase) {
-    ignoreCaseMaps.add(statusByPath)
-  }
-  return statusByPath
+  return ignoringPathCase(statusByPath, ignoreCase)
 }
 
 export function buildFolderStatusMap(
@@ -98,10 +95,15 @@ export function buildFolderStatusMap(
       result.set(key, dominant)
     }
   }
+  return ignoringPathCase(result, ignoreCase)
+}
+
+/** Lets getPathDecoration fall back to another casing where Git itself ignores case. */
+export function ignoringPathCase<T>(byPath: Map<string, T>, ignoreCase: boolean): Map<string, T> {
   if (ignoreCase) {
-    ignoreCaseMaps.add(result)
+    ignoreCaseMaps.add(byPath)
   }
-  return result
+  return byPath
 }
 
 function shouldPropagateStatus(status: GitFileStatus): boolean {

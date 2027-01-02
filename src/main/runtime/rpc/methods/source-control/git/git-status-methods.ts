@@ -25,11 +25,12 @@ export const GIT_STATUS_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitSubmoduleStatus,
-    handler: async (params, { runtime, clientCapabilities }) => {
+    handler: async (params, { runtime, signal, clientCapabilities }) => {
       const status = await runtime.getRuntimeGitSubmoduleStatus(
         params.worktree,
         params.submodulePath,
-        params.area
+        params.area,
+        params.uncommittedOnly ? { admissionTier: params.admissionTier, signal } : undefined
       )
       return {
         ...status,

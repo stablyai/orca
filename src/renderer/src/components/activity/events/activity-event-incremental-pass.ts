@@ -117,20 +117,19 @@ function sameEventList(a: readonly ActivityEvent[], b: readonly ActivityEvent[])
   return true
 }
 
-function splitPaneEvents(events: readonly ActivityEvent[]): {
-  working: ActivityEvent[]
-  nonWorking: ActivityEvent[]
-} {
-  const working: ActivityEvent[] = []
-  const nonWorking: ActivityEvent[] = []
-  for (const event of events) {
-    if (event.state === 'working') {
-      working.push(event)
-    } else {
-      nonWorking.push(event)
-    }
-  }
-  return { working, nonWorking }
+/** The pane's new working events when nothing else about it changed; null when its history may have. */
+function workingOnlyChange(
+  previous: readonly ActivityEvent[],
+  next: readonly ActivityEvent[]
+): readonly ActivityEvent[] | null {
+  const isWorking = (event: ActivityEvent) => event.state === 'working'
+  const isHistory = (event: ActivityEvent) => event.state !== 'working'
+  const working = next.filter(isWorking)
+  return working.length > 0 &&
+    previous.some(isWorking) &&
+    sameEventList(previous.filter(isHistory), next.filter(isHistory))
+    ? working
+    : null
 }
 
 /** Addressed keys between two records, or null when a full scan is required. */
@@ -223,178 +222,251 @@ export function collectIncrementalDirtyPaneKeys(
   return dirty
 }
 
+type BuildLivePane = (
+  paneKey: string,
+  entry: AgentStatusEntry,
+  seenCacheKeys: Set<string> | null
+) => LivePaneCacheSlot
+
+type EventLists = ReturnType<typeof capActivityEventsWithHistory>
+
+type DirtyPaneChanges = {
+  rowEntries: [string, AgentStatusEntry | undefined][]
+  live: [string, ActivityLiveAgentSnapshot | null][]
+  eventsChanged: boolean
+  /** Equal positions and read flags keep both the history budget and the order of tied panes; null when some differ. */
+  replacements: Map<ActivityEvent, ActivityEvent> | null
+  historyChanged: boolean
+  /** Complete only while `historyChanged` is false. */
+  workingByPaneKey: Map<string, readonly ActivityEvent[]>
+  hasAliasedPaneKey: boolean
+}
+
+function rebuildPane(
+  cache: ActivityEventBuildCache,
+  paneKey: string,
+  entry: AgentStatusEntry,
+  buildLivePane: BuildLivePane
+): LivePaneCacheSlot['build'] {
+  const slot = buildLivePane(paneKey, entry, null)
+  setCachedLivePaneSlot(cache, paneKey, slot)
+  if (!slot.build) {
+    cache.panes.delete(slot.cacheKey)
+  }
+  cache.deadlines.set(paneKey, slot.build ? slot.decaysAfter : undefined)
+  return slot.build
+}
+
+function noteEventChanges(
+  changes: DirtyPaneChanges,
+  paneKey: string,
+  previous: readonly ActivityEvent[],
+  next: readonly ActivityEvent[]
+): void {
+  if (sameEventList(previous, next)) {
+    return
+  }
+  changes.eventsChanged = true
+  if (changes.replacements && !collectReplacements(changes.replacements, previous, next)) {
+    changes.replacements = null
+  }
+  if (!changes.historyChanged) {
+    const working = workingOnlyChange(previous, next)
+    if (working) {
+      changes.workingByPaneKey.set(paneKey, working)
+    } else {
+      changes.historyChanged = true
+    }
+  }
+}
+
+/** Rebuilds the dirty panes in the cache and says what that changed. */
+function rebuildDirtyPanes(
+  cache: ActivityEventBuildCache,
+  statuses: BuildActivityEventsArgs['agentStatusByPaneKey'],
+  dirtyPaneKeys: ReadonlySet<string>,
+  buildLivePane: BuildLivePane
+): DirtyPaneChanges {
+  const changes: DirtyPaneChanges = {
+    rowEntries: [],
+    live: [],
+    eventsChanged: false,
+    replacements: new Map(),
+    historyChanged: false,
+    workingByPaneKey: new Map(),
+    hasAliasedPaneKey: false
+  }
+  for (const paneKey of dirtyPaneKeys) {
+    const entry = statuses.get(paneKey)
+    if (!entry) {
+      changes.replacements = null
+      changes.historyChanged = true
+      continue
+    }
+    const before = cache.live.get(paneKey)?.build
+    const after = rebuildPane(cache, paneKey, entry, buildLivePane)
+    if (entry.paneKey !== paneKey || (after && after.rowEntry.paneKey !== paneKey)) {
+      changes.hasAliasedPaneKey = true
+    }
+    if (before?.rowEntry !== after?.rowEntry) {
+      changes.rowEntries.push([paneKey, after?.rowEntry])
+    }
+    const live = after?.live ?? null
+    if ((before?.live ?? null) !== live) {
+      changes.live.push([paneKey, live])
+    }
+    noteEventChanges(
+      changes,
+      paneKey,
+      before?.events ?? EMPTY_EVENTS,
+      after?.events ?? EMPTY_EVENTS
+    )
+  }
+  return changes
+}
+
+function replaceWorkingEvents(
+  working: readonly ActivityEvent[],
+  byPaneKey: ReadonlyMap<string, readonly ActivityEvent[]>
+): ActivityEvent[] {
+  const result: ActivityEvent[] = []
+  let replacedPaneKey: string | null = null
+  for (const event of working) {
+    const paneKey = event.entry.paneKey
+    if (paneKey === replacedPaneKey) {
+      continue
+    }
+    const replacement = byPaneKey.get(paneKey)
+    replacedPaneKey = replacement ? paneKey : null
+    if (replacement) {
+      for (const next of replacement) {
+        result.push(next)
+      }
+    } else {
+      result.push(event)
+    }
+  }
+  return result
+}
+
+/** Aliased and duplicate pane keys take the full path, so these events need no dedup. */
+function capCachedEvents(
+  cache: ActivityEventBuildCache,
+  statuses: BuildActivityEventsArgs['agentStatusByPaneKey']
+): EventLists {
+  const events: ActivityEvent[] = []
+  for (const paneKey of statuses.keys()) {
+    for (const event of cache.live.get(paneKey)?.build?.events ?? EMPTY_EVENTS) {
+      events.push(event)
+    }
+  }
+  return capActivityEventsWithHistory(events)
+}
+
+/** Takes the cheapest way to the new lists: keep them, swap events in place, redo the working ones, or cap all again. */
+function nextEventLists(
+  { output: { events, readOverflow }, history, working }: CachedActivityEventsResult,
+  changes: DirtyPaneChanges,
+  cache: ActivityEventBuildCache,
+  statuses: BuildActivityEventsArgs['agentStatusByPaneKey']
+): EventLists {
+  const { replacements, historyChanged } = changes
+  if (!changes.eventsChanged) {
+    return { events, readOverflow, history, working }
+  }
+  if (replacements) {
+    return {
+      events: replaceEvents(events, replacements),
+      // Derived from history only, so a working-only change keeps it.
+      readOverflow: historyChanged ? replaceEvents(readOverflow, replacements) : readOverflow,
+      history: historyChanged ? replaceEvents(history, replacements) : history,
+      working: replaceEvents(working, replacements)
+    }
+  }
+  if (historyChanged) {
+    return capCachedEvents(cache, statuses)
+  }
+  const nextWorking = replaceWorkingEvents(working, changes.workingByPaneKey)
+  return {
+    events: mergeActivityEventsWithHistory(history, nextWorking),
+    readOverflow,
+    history,
+    working: nextWorking
+  }
+}
+
+/** Keeps the overflow index while no dirty pane in it gained or lost its live agent. */
+function carryOverflowIndex(
+  previous: ActivityEventsBuildOutput,
+  output: ActivityEventsBuildOutput,
+  dirtyPaneKeys: ReadonlySet<string>
+): void {
+  const index = overflowIndexes.get(previous)
+  if (!index || output.readOverflow !== previous.readOverflow) {
+    return
+  }
+  for (const key of dirtyPaneKeys) {
+    if (index.has(key) && !(previous.liveAgentByPaneKey[key] && output.liveAgentByPaneKey[key])) {
+      return
+    }
+  }
+  overflowIndexes.set(output, index)
+}
+
 /** Rebuilds only `dirtyPaneKeys` and patches the cached result without rescanning untouched panes. */
-// oxlint-disable-next-line complexity -- each branch is a case that must fall back to the full rebuild.
 export function applyIncrementalActivityPaneUpdates(params: {
   cache: ActivityEventBuildCache
   previousResult: CachedActivityEventsResult
   args: BuildActivityEventsArgs
   dirtyPaneKeys: ReadonlySet<string>
-  buildLivePane: (
-    paneKey: string,
-    entry: AgentStatusEntry,
-    seenCacheKeys: Set<string> | null
-  ) => LivePaneCacheSlot
+  buildLivePane: BuildLivePane
 }): CachedActivityEventsResult {
   const { cache, previousResult, args, dirtyPaneKeys, buildLivePane } = params
   if (dirtyPaneKeys.size === 0) {
     return previousResult
   }
   const statuses = args.agentStatusByPaneKey
-  const rowEntryUpdates: [string, AgentStatusEntry | undefined][] = []
-  const liveUpdates: [string, ActivityLiveAgentSnapshot | null][] = []
-  const dirtyWorkingByPaneKey = new Map<string, ActivityEvent[]>()
-  // Equal positions and read flags keep both the history budget and the order of tied panes.
-  let replacements: Map<ActivityEvent, ActivityEvent> | null = new Map()
-  let anyEventsChanged = false
-  let historyChanged = false
-  let hasAliasedPaneKey = false
-
-  for (const paneKey of dirtyPaneKeys) {
-    const entry = statuses.get(paneKey)
-    if (!entry) {
-      replacements = null
-      historyChanged = true
-      continue
-    }
-    const prevSlot = cache.live.get(paneKey)
-    const nextSlot = buildLivePane(paneKey, entry, null)
-    setCachedLivePaneSlot(cache, paneKey, nextSlot)
-    if (!nextSlot.build) {
-      cache.panes.delete(nextSlot.cacheKey)
-    }
-    cache.deadlines.set(paneKey, nextSlot.build ? nextSlot.decaysAfter : undefined)
-    const prevBuild = prevSlot?.build ?? null
-    const nextBuild = nextSlot.build
-    if (entry.paneKey !== paneKey || (nextBuild && nextBuild.rowEntry.paneKey !== paneKey)) {
-      hasAliasedPaneKey = true
-    }
-    if (prevBuild?.rowEntry !== nextBuild?.rowEntry) {
-      rowEntryUpdates.push([paneKey, nextBuild?.rowEntry])
-    }
-    if ((prevBuild?.live ?? null) !== (nextBuild?.live ?? null)) {
-      liveUpdates.push([paneKey, nextBuild?.live ?? null])
-    }
-    const prevEvents = prevBuild?.events ?? EMPTY_EVENTS
-    const nextEvents = nextBuild?.events ?? EMPTY_EVENTS
-    if (!sameEventList(prevEvents, nextEvents)) {
-      anyEventsChanged = true
-      if (replacements && !collectReplacements(replacements, prevEvents, nextEvents)) {
-        replacements = null
-      }
-      if (!historyChanged) {
-        const prevSplit = splitPaneEvents(prevEvents)
-        const nextSplit = splitPaneEvents(nextEvents)
-        if (
-          !sameEventList(prevSplit.nonWorking, nextSplit.nonWorking) ||
-          prevSplit.working.length === 0 ||
-          nextSplit.working.length === 0
-        ) {
-          historyChanged = true
-        } else if (!sameEventList(prevSplit.working, nextSplit.working)) {
-          dirtyWorkingByPaneKey.set(paneKey, nextSplit.working)
-        }
-      }
-    }
-  }
-
-  if (hasAliasedPaneKey) {
+  const changes = rebuildDirtyPanes(cache, statuses, dirtyPaneKeys, buildLivePane)
+  if (changes.hasAliasedPaneKey) {
     return assembleFromCachedSlots(cache, args, true)
   }
 
+  const prior = previousResult.output
   const paneEntryByPaneKey = patchPaneEntryRecord(
-    previousResult.output.paneEntryByPaneKey,
-    rowEntryUpdates,
+    prior.paneEntryByPaneKey,
+    changes.rowEntries,
     cache,
     statuses
   )
   const liveAgentByPaneKey = patchLiveAgentRecord(
-    previousResult.output.liveAgentByPaneKey,
-    liveUpdates,
+    prior.liveAgentByPaneKey,
+    changes.live,
     cache,
     statuses
   )
-
-  let events = previousResult.output.events
-  // Derived from history only, so a working-only change keeps it.
-  let readOverflow = previousResult.output.readOverflow
-  let history = previousResult.history
-  let working = previousResult.working
-  if (anyEventsChanged && replacements) {
-    events = replaceEvents(events, replacements)
-    working = replaceEvents(working, replacements)
-    if (historyChanged) {
-      history = replaceEvents(history, replacements)
-      readOverflow = replaceEvents(readOverflow, replacements)
-    }
-  } else if (anyEventsChanged) {
-    if (!historyChanged) {
-      const nextWorking: ActivityEvent[] = []
-      let skippedPaneKey: string | null = null
-      for (const event of previousResult.working) {
-        const key = event.entry.paneKey
-        if (key === skippedPaneKey) {
-          continue
-        }
-        const replacement = dirtyWorkingByPaneKey.get(key)
-        if (replacement !== undefined) {
-          for (const nextEvent of replacement) {
-            nextWorking.push(nextEvent)
-          }
-          skippedPaneKey = key
-        } else {
-          skippedPaneKey = null
-          nextWorking.push(event)
-        }
-      }
-      working = nextWorking
-      events = mergeActivityEventsWithHistory(history, working)
-    } else {
-      // Aliased and duplicate pane keys take the full path. Only the events need rebuilding here.
-      const allEvents: ActivityEvent[] = []
-      for (const paneKey of statuses.keys()) {
-        const build = cache.live.get(paneKey)?.build
-        if (build) {
-          for (const event of build.events) {
-            allEvents.push(event)
-          }
-        }
-      }
-      const capped = capActivityEventsWithHistory(allEvents)
-      events = capped.events
-      readOverflow = capped.readOverflow
-      history = capped.history
-      working = capped.working
-    }
+  const { events, readOverflow, history, working } = nextEventLists(
+    previousResult,
+    changes,
+    cache,
+    statuses
+  )
+  if (
+    events === prior.events &&
+    readOverflow === prior.readOverflow &&
+    liveAgentByPaneKey === prior.liveAgentByPaneKey &&
+    paneEntryByPaneKey === prior.paneEntryByPaneKey
+  ) {
+    return { output: prior, history, working, hasAliasedOrDuplicatePaneKey: false }
   }
 
-  const output: ActivityEventsBuildOutput =
-    events === previousResult.output.events &&
-    readOverflow === previousResult.output.readOverflow &&
-    liveAgentByPaneKey === previousResult.output.liveAgentByPaneKey &&
-    paneEntryByPaneKey === previousResult.output.paneEntryByPaneKey
-      ? previousResult.output
-      : { events, readOverflow, liveAgentByPaneKey, paneEntryByPaneKey }
-  const prior = previousResult.output
-  if (output !== prior && replacements) {
+  const output = { events, readOverflow, liveAgentByPaneKey, paneEntryByPaneKey }
+  if (changes.replacements) {
     refreshes.set(output, {
       previous: new WeakRef(prior),
       keys: dirtyPaneKeys,
-      events: replacements
+      events: changes.replacements
     })
   }
-  const index = overflowIndexes.get(prior)
-  if (index && output !== prior && readOverflow === prior.readOverflow) {
-    let reusable = true
-    for (const key of dirtyPaneKeys) {
-      if (index.has(key) && !(prior.liveAgentByPaneKey[key] && liveAgentByPaneKey[key])) {
-        reusable = false
-        break
-      }
-    }
-    if (reusable) {
-      overflowIndexes.set(output, index)
-    }
-  }
+  carryOverflowIndex(prior, output, dirtyPaneKeys)
   return { output, history, working, hasAliasedOrDuplicatePaneKey: false }
 }

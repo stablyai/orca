@@ -36,6 +36,7 @@ function fixture(browserProfileId?: string) {
           profile('managed', 'Repo: other-repo', true)
         ]
       },
+      browserSessionProfilesCompleteByHostId: { local: true },
       fetchBrowserSessionProfiles: async () => {}
     },
     render: () => <RepositoryBrowserProfileSection repo={repo} updateRepo={() => {}} />

@@ -8,7 +8,6 @@ import { isEquivalentPaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   claimLostWorkerRestart,
   claimWorkerRestartResume,
-  isWorkerRestartOffered,
   isWorkerRestartResumeOpen,
   openWorkerRestartStage,
   readReplacedWorkerRestartClaim,
@@ -48,17 +47,24 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
 
   /** The terminal is gone with the run that ended: the conversation reopens in a new terminal once
    *  startup has settled. False: nothing is held, and the caller handles the lost worker. */
-  holdForReopen(dispatchId: string, fail: () => void): boolean {
+  holdForReopen(
+    dispatchId: string,
+    fail: () => void,
+    options: { lostThisRun?: boolean } = {}
+  ): boolean {
     // A pane already starting again in place resumes there; a second terminal would run it twice.
     if (this.held.get(dispatchId)?.inPlace) {
       return true
     }
     // Offered already, maybe before the setting was turned on: only the person's Resume takes it.
-    if (!this.deps.resumeWorkOnRestart() || this.isOffered(dispatchId)) {
-      return this.offer(dispatchId)
-    }
-    if (!this.hold(dispatchId, fail)) {
+    const wasOffered = this.isOffered(dispatchId)
+    const offered = !this.deps.resumeWorkOnRestart() || wasOffered
+    if (!(offered ? this.offer(dispatchId) : this.hold(dispatchId, fail))) {
       return false
+    }
+    this.noteLoss(dispatchId, wasOffered || !options.lostThisRun)
+    if (offered) {
+      return true
     }
     if (this.startupSettled) {
       void this.reopen(dispatchId)
@@ -80,11 +86,12 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
     paneKey: string,
     lostIncarnation: string | null,
     fail: () => void,
-    options: { replaced?: boolean; restart?: HeldWorker['restart'] } = {}
+    options: { replaced?: boolean; restart?: HeldWorker['restart']; lostThisRun?: boolean } = {}
   ): boolean {
     if (this.held.has(dispatchId)) {
       return true
     }
+    const wasOffered = this.isOffered(dispatchId)
     if (options.replaced === true) {
       const claim = readReplacedWorkerRestartClaim(this.deps.getDb(), dispatchId)
       if (!claim) {
@@ -92,11 +99,12 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
       }
       this.held.set(dispatchId, { claim, fail, replaced: true })
     } else {
-      const offered = !this.deps.resumeWorkOnRestart() || this.isOffered(dispatchId)
+      const offered = !this.deps.resumeWorkOnRestart() || wasOffered
       if (!this.hold(dispatchId, fail, offered)) {
         return false
       }
     }
+    this.noteLoss(dispatchId, wasOffered || !(options.replaced || options.lostThisRun))
     const worker = this.held.get(dispatchId)!
     if (options.restart) {
       worker.restart = options.restart
@@ -124,7 +132,7 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
     if (this.held.has(dispatchId)) {
       return true
     }
-    if (!this.holdInPlace(dispatchId, paneKey, lostIncarnation, fail)) {
+    if (!this.holdInPlace(dispatchId, paneKey, lostIncarnation, fail, { lostThisRun: true })) {
       return false
     }
     const worker = this.held.get(dispatchId)
@@ -156,10 +164,15 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
         : null
     }
     const restart = { stopped: new Set([lostIncarnation]), startPending: true, owner }
+    const earlierLoss = this.losses.get(dispatchId)
     return this.holdInPlace(dispatchId, paneKey, lostIncarnation, fail, { replaced: true, restart })
       ? () => {
           if (this.held.get(dispatchId)?.restart === restart) {
             this.forget(dispatchId)
+            // The stop never landed: what the worker was still owed stands.
+            if (earlierLoss) {
+              this.losses.set(dispatchId, earlierLoss)
+            }
           }
         }
       : null
@@ -383,11 +396,6 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
     if (!started && this.held.get(dispatchId) === worker) {
       this.giveUp(dispatchId)
     }
-  }
-
-  private isOffered(dispatchId: string): boolean {
-    const db = this.deps.getDb()
-    return db !== null && isWorkerRestartOffered(db, dispatchId)
   }
 
   /** Resume work on restart is off: the resume waits on a person, durably, and nothing happens meanwhile. */

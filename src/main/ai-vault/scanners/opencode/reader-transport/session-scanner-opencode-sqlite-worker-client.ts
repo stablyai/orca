@@ -26,7 +26,8 @@ export const LIST_TIMEOUT_MS = 30_000
 export const PARSE_TIMEOUT_MS = 15_000
 // Full captures need more time than previews but must not block the FIFO queue indefinitely.
 export const CAPTURE_TIMEOUT_MS = 30_000
-export const IDLE_TEARDOWN_MS = 30_000
+// Outlasts a 20s periodic search pass plus its walk so the worker's discovery cache stays warm.
+export const IDLE_TEARDOWN_MS = 60_000
 // Bound crash loops per active burst; successful responses or a fresh idle burst reset the death count.
 export const MAX_CONSECUTIVE_DEATHS = 3
 

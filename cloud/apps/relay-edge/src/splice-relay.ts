@@ -42,6 +42,11 @@ type CachedGuard = {
   flushTimer: ReturnType<typeof setTimeout> | null
 }
 
+function socketPair(): { client: WebSocket; server: WebSocket } {
+  const { 0: client, 1: server } = new WebSocketPair()
+  return { client, server }
+}
+
 export class SpliceRelay extends DurableObject<Env> {
   // In-memory hot-path caches load all slot splices once per wake so fetch/message/reschedule avoid repeating DO storage reads.
   private readonly stateCache = new Map<string, State>()
@@ -63,132 +68,114 @@ export class SpliceRelay extends DurableObject<Env> {
     const connId = request.headers.get('x-edge-conn-id') ?? ''
     const parsed = parseConnId(connId)
     if (!parsed) { return new Response(null, { status: 404 }) }
-    const pair = new WebSocketPair()
-    const [client, server] = Object.values(pair) as [WebSocket, WebSocket]
+    if (kind === 'phone') { return this.openPhone(request, connId, parsed.relayHostId) }
+    if (kind === 'data') { return this.openData(request, connId) }
+    return new Response(null, { status: 404 })
+  }
+
+  private async openPhone(request: Request, connId: string, relayHostId: string): Promise<Response> {
+    const { client, server } = socketPair()
     const now = Date.now()
-    if (kind === 'phone') {
-      if ((await this.state(connId)) !== undefined) { return new Response(null, { status: 409 }) }
-      await this.sweepOrphans()
-      const place = request.headers.get('x-edge-place') ?? undefined
-      const earlyAuthHeader = request.headers.get(RELAY_PHONE_AUTH_HEADER)
-      if (earlyAuthHeader !== null) {
-        const credential = decodeRelayPhoneAuthHeader(earlyAuthHeader)
-        const auth = RelayAuthSchema.safeParse({
-          v: 1,
-          mode: 'connect',
-          credential: credential ?? ''
-        })
-        if (!auth.success) {
-          this.ctx.acceptWebSocket(server, ['reject'])
-          this.phoneFail(server, RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL)
-          return new Response(null, { status: 101, webSocket: client })
-        }
-        const earlyE2eeHello =
-          decodeEarlyE2eeHeader(
-            request.headers.get(RELAY_PHONE_E2EE_HELLO_HEADER),
-            MAX_EARLY_E2EE_HEADER_BYTES
-          ) ?? undefined
-        // Accept and return 101 immediately so authorizePhone RPC latency counts against awaiting-hello rather than socket-open.
-        this.ctx.acceptWebSocket(server, ['phone', connId])
-        metric(this.env, 'phone_open', 1, '', [], '', place)
-        server.serializeAttachment({ silentBytes: 0, windowStart: now, openedAt: now, place } satisfies GuardAttachment)
-        await this.save({
-          connId,
-          relayHostId: parsed.relayHostId,
-          phase: 'auth',
-          deadline: now + HEADER_PHONE_AUTH_DEADLINE_MS,
-          expectRedundantAuth: true
-        })
-        await this.reschedule()
-        const authTask = this.completeHeaderPhoneAuth(
-          server,
-          connId,
-          parsed.relayHostId,
-          auth.data.credential,
-          earlyE2eeHello
-        ).finally(() => {
-          if (this.authInFlight.get(connId) === authTask) {
-            this.authInFlight.delete(connId)
-          }
-        })
-        this.authInFlight.set(connId, authTask)
-        this.ctx.waitUntil(authTask)
-        return new Response(null, { status: 101, webSocket: client })
-      }
-      this.ctx.acceptWebSocket(server, ['phone', connId])
-      metric(this.env, 'phone_open', 1, '', [], '', place)
-      server.serializeAttachment({ silentBytes: 0, windowStart: now, openedAt: now, place } satisfies GuardAttachment)
-      await this.save({
-        connId,
-        relayHostId: parsed.relayHostId,
-        phase: 'auth',
-        deadline: now + RELAY_PROTOCOL_LIMITS.firstFrameDeadlineMs
-      })
-    } else if (kind === 'data') {
-      const pendingAuth = this.authInFlight.get(connId)
-      if (pendingAuth) {
-        await pendingAuth
-      }
-      const state = await this.state(connId)
-      if (
-        !state ||
-        state.phase !== 'pending' ||
-        this.socket(connId, 'data') ||
-        this.dataAttachInFlight.has(connId)
-      ) {
-        // Unknown, already-attached, or attach-in-flight connection: same answer as a bad ticket.
-        this.dataRefusedMetric(connId, state, request)
-        this.ctx.acceptWebSocket(server, ['reject'])
-        server.close(RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL, 'invalid host data ticket')
-        return new Response(null, { status: 101, webSocket: client })
-      }
-      const ticketHeader = request.headers.get(RELAY_HOST_DATA_TICKET_HEADER)
-      const generationHeader = request.headers.get(RELAY_HOST_DATA_GENERATION_HEADER)
-      if (ticketHeader !== null && generationHeader !== null) {
-        const parsedGen = /^\d+$/.test(generationHeader) ? Number(generationHeader) : Number.NaN
-        const auth = HostDataAuthSchema.safeParse({ v: 1, connTicket: ticketHeader, generation: parsedGen })
-        const phone = this.socket(connId, 'phone')
-        const ok =
-          auth.success &&
-          timingSafeEqualStr(auth.data.connTicket, state.connTicket ?? '') &&
-          auth.data.generation === state.generation
-        if (!ok || !phone) {
-          this.dataRefusedMetric(connId, state, request)
-          this.ctx.acceptWebSocket(server, ['reject'])
-          server.close(RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL, 'invalid host data ticket')
-          return new Response(null, { status: 101, webSocket: client })
-        }
-        const earlyE2eeReady = state.earlyE2eeRequested
-          ? decodeEarlyE2eeHeader(
-              request.headers.get(RELAY_HOST_DATA_E2EE_READY_HEADER),
-              MAX_EARLY_E2EE_HEADER_BYTES
-            )
-          : null
-        // Claim the data slot synchronously before returning 101 and persisting basis so no second socket can attach and slow storage does not inflate desktop open time.
-        this.dataAttachInFlight.add(connId)
-        this.ctx.acceptWebSocket(server, ['data', connId])
-        server.serializeAttachment({ silentBytes: 0, windowStart: now, openedAt: now, place: request.headers.get('x-edge-place') ?? undefined } satisfies GuardAttachment)
-        this.stateCache.set(connId, { ...state, expectRedundantHostAuth: true })
-        const attachTask = this.completeHeaderDataAttach(server, state, earlyE2eeReady).finally(() => {
-          this.dataAttachInFlight.delete(connId)
-        })
-        this.ctx.waitUntil(attachTask)
-        return new Response(null, {
-          status: 101,
-          webSocket: client,
-          headers: {
-            [RELAY_HOST_DATA_ATTACHED_HEADER]: '1',
-            ...(earlyE2eeReady !== null ? { [RELAY_HOST_DATA_E2EE_READY_FORWARDED_HEADER]: '1' } : {})
-          }
-        })
-      }
-      this.ctx.acceptWebSocket(server, ['data', connId])
-      server.serializeAttachment({ silentBytes: 0, windowStart: now, openedAt: now, place: request.headers.get('x-edge-place') ?? undefined } satisfies GuardAttachment)
-    } else {
-      return new Response(null, { status: 404 })
+    if ((await this.state(connId)) !== undefined) { return new Response(null, { status: 409 }) }
+    await this.sweepOrphans()
+    const authHeader = request.headers.get(RELAY_PHONE_AUTH_HEADER)
+    const auth = authHeader === null ? null : RelayAuthSchema.safeParse({
+      v: 1,
+      mode: 'connect',
+      credential: decodeRelayPhoneAuthHeader(authHeader) ?? ''
+    })
+    if (auth && !auth.success) {
+      this.ctx.acceptWebSocket(server, ['reject'])
+      this.phoneFail(server, RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL)
+      return new Response(null, { status: 101, webSocket: client })
     }
+    const place = request.headers.get('x-edge-place') ?? undefined
+    this.ctx.acceptWebSocket(server, ['phone', connId])
+    metric(this.env, 'phone_open', 1, '', [], '', place)
+    server.serializeAttachment({ silentBytes: 0, windowStart: now, openedAt: now, place } satisfies GuardAttachment)
+    await this.save({
+      connId,
+      relayHostId,
+      phase: 'auth',
+      ...(auth
+        ? { deadline: now + HEADER_PHONE_AUTH_DEADLINE_MS, expectRedundantAuth: true }
+        : { deadline: now + RELAY_PROTOCOL_LIMITS.firstFrameDeadlineMs })
+    })
     await this.reschedule()
+    if (auth) {
+      // Not awaited: the 101 goes out now, so authorizePhone RPC latency counts against awaiting-hello rather than socket-open.
+      const earlyE2eeHello = decodeEarlyE2eeHeader(request.headers.get(RELAY_PHONE_E2EE_HELLO_HEADER), MAX_EARLY_E2EE_HEADER_BYTES) ?? undefined
+      const authTask = this.completeHeaderPhoneAuth(server, connId, relayHostId, auth.data.credential, earlyE2eeHello).finally(() => {
+        if (this.authInFlight.get(connId) === authTask) {
+          this.authInFlight.delete(connId)
+        }
+      })
+      this.authInFlight.set(connId, authTask)
+      this.ctx.waitUntil(authTask)
+    }
     return new Response(null, { status: 101, webSocket: client })
+  }
+
+  private async openData(request: Request, connId: string): Promise<Response> {
+    const { client, server } = socketPair()
+    const now = Date.now()
+    const pendingAuth = this.authInFlight.get(connId)
+    if (pendingAuth) { await pendingAuth }
+    const state = await this.state(connId)
+    const refuse = () => {
+      this.dataRefusedMetric(connId, state, request)
+      this.ctx.acceptWebSocket(server, ['reject'])
+      server.close(RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL, 'invalid host data ticket')
+      return new Response(null, { status: 101, webSocket: client })
+    }
+    // Unknown, already-attached, or attach-in-flight connection: same answer as a bad ticket.
+    if (
+      !state ||
+      state.phase !== 'pending' ||
+      this.socket(connId, 'data') ||
+      this.dataAttachInFlight.has(connId)
+    ) {
+      return refuse()
+    }
+    const attachment: GuardAttachment = { silentBytes: 0, windowStart: now, openedAt: now, place: request.headers.get('x-edge-place') ?? undefined }
+    const ticket = request.headers.get(RELAY_HOST_DATA_TICKET_HEADER)
+    const generation = request.headers.get(RELAY_HOST_DATA_GENERATION_HEADER)
+    if (ticket === null || generation === null) {
+      this.ctx.acceptWebSocket(server, ['data', connId])
+      server.serializeAttachment(attachment)
+      await this.reschedule()
+      return new Response(null, { status: 101, webSocket: client })
+    }
+    const auth = HostDataAuthSchema.safeParse({
+      v: 1,
+      connTicket: ticket,
+      generation: /^\d+$/.test(generation) ? Number(generation) : Number.NaN
+    })
+    const ok =
+      auth.success &&
+      timingSafeEqualStr(auth.data.connTicket, state.connTicket ?? '') &&
+      auth.data.generation === state.generation
+    if (!ok || !this.socket(connId, 'phone')) { return refuse() }
+    const earlyE2eeReady = state.earlyE2eeRequested
+      ? decodeEarlyE2eeHeader(request.headers.get(RELAY_HOST_DATA_E2EE_READY_HEADER), MAX_EARLY_E2EE_HEADER_BYTES)
+      : null
+    // Claim the data slot synchronously before returning 101 and persisting basis so no second socket can attach and slow storage does not inflate desktop open time.
+    this.dataAttachInFlight.add(connId)
+    this.ctx.acceptWebSocket(server, ['data', connId])
+    server.serializeAttachment(attachment)
+    this.stateCache.set(connId, { ...state, expectRedundantHostAuth: true })
+    const attachTask = this.completeHeaderDataAttach(server, state, earlyE2eeReady).finally(() => {
+      this.dataAttachInFlight.delete(connId)
+    })
+    this.ctx.waitUntil(attachTask)
+    return new Response(null, {
+      status: 101,
+      webSocket: client,
+      headers: {
+        [RELAY_HOST_DATA_ATTACHED_HEADER]: '1',
+        ...(earlyE2eeReady !== null ? { [RELAY_HOST_DATA_E2EE_READY_FORWARDED_HEADER]: '1' } : {})
+      }
+    })
   }
 
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {

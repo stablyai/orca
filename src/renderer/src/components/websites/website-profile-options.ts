@@ -15,14 +15,17 @@ type WebsiteProfileOptions = {
 
 export function resolveWebsiteProfileOptions({
   profiles,
+  profilesComplete,
   draftProfileId,
   savedProfileId
 }: {
   profiles: readonly BrowserSessionProfile[] | undefined
+  /** True only when `profiles` came from a complete, successfully read listing. */
+  profilesComplete: boolean
   draftProfileId: string | null
   savedProfileId?: string | null
 }): WebsiteProfileOptions {
-  const loaded = Boolean(profiles?.some((profile) => profile.id === 'default'))
+  const loaded = profilesComplete && Boolean(profiles?.some((profile) => profile.id === 'default'))
   const ownProfiles =
     profiles?.filter((profile) => !profile.owner && profile.id !== 'default') ?? []
   const keptManagedIds = new Set<string>()

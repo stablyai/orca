@@ -5,6 +5,7 @@ import {
   parseGitRemoteFetchUrls
 } from '#shared/git/remotes/git-remote-url-index'
 import { resolveConfiguredRemoteBranchName } from '../refs/snapshot/branch-ref-snapshot-data'
+import { getGitConfigValue } from '#shared/git/remotes/git-configured-branch-target'
 import { getGitCurrentBranchName } from '#shared/git/refs/git-current-branch'
 import { canonicalHostedReviewBranchIdentity } from '#shared/worktree/hosted-review/hosted-review-links'
 import { probeExactRefs, probeExactRefsViaForEachRef } from '../refs/resolution/exact-ref-probe'
@@ -312,5 +313,21 @@ export async function configureCreatedWorktreePushTargetWithExec(
       throw error
     }
   }
+  if (target.remoteUrl) {
+    await dropForkUrlPushRemote(execGit, worktreePath, branchName, target.remoteUrl)
+  }
   return target
+}
+
+/** Creation named the fork by URL until its remote existed; a push remote of the user's own stays. */
+async function dropForkUrlPushRemote(
+  execGit: GitRemoteExec,
+  worktreePath: string,
+  branchName: string,
+  remoteUrl: string
+): Promise<void> {
+  const key = `branch.${branchName}.pushRemote`
+  if ((await getGitConfigValue((args) => execGit(args, worktreePath), key)) === remoteUrl) {
+    await execGit(['config', '--local', '--unset', key], worktreePath)
+  }
 }

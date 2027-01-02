@@ -157,7 +157,7 @@ export type BrowserPasswordFieldBlurEvent = {
   fieldToken: string
 }
 
-type BrowserPasswordSavePromptMode = 'save' | 'update'
+export type BrowserPasswordSavePromptMode = 'save' | 'update'
 
 export type BrowserPasswordSavePrompt = {
   promptId: string
@@ -165,16 +165,31 @@ export type BrowserPasswordSavePrompt = {
   origin: string
   username: string
   mode: BrowserPasswordSavePromptMode
+  /** True when the username was guessed rather than read from the page, so it stays editable. */
+  usernameEditable?: boolean
+  /** Exact-origin saved usernames when editable, so the prompt shows Update vs Save accurately. */
+  savedUsernames?: string[]
 }
 
 export type BrowserPasswordSavePromptAction = 'save' | 'never' | 'dismiss'
 
-export type BrowserPasswordSavePromptResponse = {
-  promptId: string
-  action: BrowserPasswordSavePromptAction
-  /** Edited username from the prompt; ignored unless action is 'save'. */
-  username?: string
-}
+export type BrowserPasswordSavePromptResponse =
+  | {
+      promptId: string
+      action: 'save'
+      /** Edited username from the prompt. */
+      username?: string
+      /** Mode the user confirmed so a concurrent vault change cannot overwrite or create silently. */
+      expectedMode: BrowserPasswordSavePromptMode
+    }
+  | {
+      promptId: string
+      action: 'never' | 'dismiss'
+    }
+
+export type BrowserPasswordSavePromptResult =
+  | { ok: true }
+  | { ok: false; reason: 'stale' | 'failed' }
 
 export type BrowserPasswordsAvailability =
   | { available: true }

@@ -139,12 +139,13 @@ export class ConnectorCloud {
     return (await this.client?.sharesHeld(shareIds)) ?? []
   }
 
-  /** The desktop signed in, switched accounts or refreshed its sign-in. */
+  /** The desktop signed in, switched accounts or teams, or refreshed its sign-in. */
   accountChanged(): void {
     // A new sign-in may lift a stop the cloud made; a fresh client asks again.
     if (this.clientStop) {
       this.stopClient()
     }
+    this.transport?.transport.forgetToken()
     this.noteAccount()
     this.reconcile()
     this.options.onAccountChanged?.()

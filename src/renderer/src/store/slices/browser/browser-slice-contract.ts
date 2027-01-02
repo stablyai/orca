@@ -279,6 +279,8 @@ export type BrowserSlice = {
   browserSessionProfiles: BrowserSessionProfile[]
   pendingBrowserProfileLists: Partial<Record<ExecutionHostId, true>>
   browserSessionProfilesByHostId: Partial<Record<ExecutionHostId, BrowserSessionProfile[]>>
+  /** Hosts whose cached profile list came from a complete, successfully read listing. */
+  browserSessionProfilesCompleteByHostId: Partial<Record<ExecutionHostId, true>>
   browserSessionHostIdOverride: ExecutionHostId | null
   setBrowserSessionHostId: (hostId: ExecutionHostId) => Promise<void>
   browserSessionImportState: {

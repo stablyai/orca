@@ -128,18 +128,23 @@ export function createBrowserManagedProfileActions(
       if (!profile) {
         return
       }
+      let deleted = false
       try {
-        await window.api.browser.sessionDeleteProfile({ profileId: profile.id })
+        deleted = await window.api.browser.sessionDeleteProfile({ profileId: profile.id })
       } catch {
         // Why: best-effort; a profile that outlives its workspace only costs disk until deleted in Settings.
       }
-      // Why regardless of the answer: the owner's removal on its host may already have deleted it in main.
-      set((s) =>
-        localProfilesUpdate(
-          s,
-          localProfiles(s).filter((existing) => existing.id !== profile.id)
+      if (deleted) {
+        set((s) =>
+          localProfilesUpdate(
+            s,
+            localProfiles(s).filter((existing) => existing.id !== profile.id)
+          )
         )
-      )
+        return
+      }
+      // Why refresh: deletion may have failed (profile still exists) or another path may have already removed it.
+      await get().fetchBrowserSessionProfiles(LOCAL_EXECUTION_HOST_ID)
     }
   }
 }

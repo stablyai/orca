@@ -227,6 +227,7 @@ export async function launchWorkItemDirect(
     if (launchPreparation.unavailable) {
       if (!otherOwner) {
         activateAndRevealWorktree(worktreeId, {
+          executionHostId: context.executionHostId,
           sidebarRevealBehavior: 'auto',
           setup: result.setup,
           defaultTabs: result.defaultTabs

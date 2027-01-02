@@ -17,6 +17,7 @@ import { sendDaemonHello } from '../../transport/client/daemon-client-hello-hand
 import { getDaemonPidPath } from '../../launch/daemon-spawner'
 import { removeBunDaemonRun } from '../../launch/bun-daemon-run-record'
 import { waitForTargetProcessExit } from '../../launch/daemon-process-exit-probe'
+import { MAC_PRIMARY_SLOTS } from './macos-daemon-job-label'
 import { releaseMacDaemonJob } from './macos-daemon-job-state'
 import { readMacDaemonRecoveryJob, type RetiredMacDaemonJob } from './macos-retired-daemon-jobs'
 import { readDetachedTerminalHostPids } from '../../../pty/rust-pty-host/rust-pty-host-pid-files'
@@ -338,7 +339,7 @@ export async function recoverRetiredMacDaemonOwner(
     return
   }
   const userDataPath = getAppEnvironment().getPath('userData')
-  for (const suffix of [undefined, 'primary-ho']) {
+  for (const suffix of MAC_PRIMARY_SLOTS) {
     if (
       await recoverRetiredMacDaemonJob(userDataPath, runtimeDir, PROTOCOL_VERSION, suffix, approval)
     ) {

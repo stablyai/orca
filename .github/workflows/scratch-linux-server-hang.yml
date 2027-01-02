@@ -6,78 +6,69 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  # Of its own: runs beside the pilot.
-  group: scratch-linux-server-hang-reuse
+  # Of its own: builds beside the pilot.
+  group: scratch-linux-server-hang-servers
   cancel-in-progress: false
 jobs:
-  driver:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    outputs:
-      matrix: ${{ steps.plan.outputs.matrix }}
+  # Both servers, for two app versions, from this commit, as publish-bun-linux-server.yml and orca-server-artifact.yml build them.
+  servers:
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        arch: [x64, arm64]
+        kind: [bun, node]
+        version: ['1', '2']
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 40
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      KIND: ${{ matrix.kind }}
+      VERSION: ${{ matrix.version }}
+      TARGET: linux-${{ matrix.arch }}-glibc
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - id: plan
-        run: echo "matrix=$(jq -c . scratch/hang/plan.json)" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
-          cache-pnpm-verification: 'false'
-      - run: |
+      - uses: ./.github/actions/build-mobile-web-bundle
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: config/.bun-version
+          no-cache: true
+      - name: Build the native helpers
+        run: |
           set -euo pipefail
-          git log -1 --format=%H
-          mkdir bundles
-          bash scratch/hang/bundle.sh bundles
+          (cd native && rustup toolchain install && rustup target add "$(uname -m)-unknown-linux-musl")
+          node config/scripts/native-build/build-orca-terminal-host.mjs --glibc-floor=server
+          node config/scripts/native-build/build-orca-sidecar.mjs --glibc-floor=server
+          node config/scripts/native-build/build-journal-file-lock.mjs
+          node config/scripts/native-build/posix/build-provider-exec.mjs --target "$TARGET" --host-compiler
+      - name: Build and pack the server
+        env:
+          ORCA_ORCAD_STANDALONE_BUN: ${{ matrix.kind == 'bun' && '1' || '0' }}
+          ORCAD_OMIT_AGENT_BROWSER: '0'
+        run: |
+          set -euo pipefail
+          git log -1 --format='%H %cI'
+          # The second pair is the same code as the next app version.
+          [ "$VERSION" = 1 ] || node -e 'const f=require("node:fs"),p=JSON.parse(f.readFileSync("package.json","utf8")),v=p.version.split(".");v[2]=String(Number(v[2])+1);p.version=v.join(".");f.writeFileSync("package.json",JSON.stringify(p,null,2)+"\n")'
+          node -p 'require("./package.json").version'
+          pnpm build:orcad-template --targets "$TARGET"
+          [ "$KIND" = node ] || [ "$(cat "out/orcad-template/targets/$TARGET/.aot")" = 1 ]
+          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" \
+            node config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs \
+            --template out/orcad-template --target "$TARGET" --expected-runtime "$([ "$KIND" = bun ] && echo standalone-bun || echo node)" --out-dir out/orca-server
+          mkdir packed
+          mv out/orca-server/*.tar.gz packed/server.tar.gz
+          node -p 'require("./package.json").version' > packed/app-version
+          [ "$KIND" = bun ] || tar -cf packed/template.tar -C out orcad-template
+          sha256sum packed/*
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: driver
-          path: bundles
-          retention-days: 14
-  cases:
-    needs: [driver]
-    strategy:
-      fail-fast: false
-      max-parallel: 8
-      matrix:
-        include: ${{ fromJSON(needs.driver.outputs.matrix) }}
-    name: ${{ matrix.part }} ${{ matrix.arch }}
-    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
-    timeout-minutes: 150
-    env:
-      ORCA_BACKGROUND_LAUNCH: '1'
-      DO_NOT_TRACK: '1'
-      ORCA_TELEMETRY_DISABLED: '1'
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: driver
-          path: driver
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          pattern: server-*-${{ matrix.arch }}
-          path: built
-          # Same server code: only the desktop's side and files under scratch/ changed since.
-          run-id: 53322773851
-          github-token: ${{ github.token }}
-      - run: bash scratch/hang/setup.sh
-      - run: sudo mkdir -p /opt/probe && sudo gcc -O1 -shared -fPIC -o /opt/probe/spin.so scratch/hang/spin.c -lpthread
-      - name: Cases
-        run: >-
-          sudo env PROBE_DRIVER="$PWD/driver/${{ matrix.side }}driver.cjs" PROBE_KEY=/k/id PROBE_SSH_PORT=2222
-          PROBE_V1="$(cat built/server-node1-*/app-version)" PROBE_V2="$(cat built/server-node2-*/app-version)"
-          PYTHONDONTWRITEBYTECODE=1 python3 scratch/hang/${{ matrix.script || 'retry' }}.py ${{ matrix.rows }} ${{ matrix.rounds }} ${{ matrix.first }}
-      - if: always()
-        run: sudo chmod -R a+rX /probe-out && sudo dmesg | tail -n 30
-      - if: always()
-        run: python3 scratch/hang/judge_${{ matrix.script || 'retry' }}.py /probe-out ${{ matrix.rows }} ${{ matrix.rounds }} ${{ matrix.first }}
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: raw-${{ matrix.part }}-${{ matrix.arch }}
-          path: /probe-out
+          name: server-${{ matrix.kind }}${{ matrix.version }}-${{ matrix.arch }}
+          path: packed
+          compression-level: 0
           retention-days: 14
