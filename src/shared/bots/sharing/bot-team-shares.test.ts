@@ -8,6 +8,7 @@ import {
   withBotShareResolved,
   type BotShare
 } from './bot-team-shares'
+import { assertMembersKept, splitBotShares, withStoredBotShares } from './bot-share-store'
 import {
   automationActsFor,
   botHome,
@@ -62,6 +63,75 @@ describe('bot share list', () => {
     expect(BotSharesSchema.parse([invite, { kind: 'team', shareId: 'c' }])).toEqual([invite])
     expect(BotSchema.shape.shares.parse(null)).toBeUndefined()
     expect(BotSchema.shape.shares.parse({ kind: 'invite' })).toBeUndefined()
+  })
+
+  it('saves a Member so that an Orca from before levels gives them nothing, and reads them back', () => {
+    const member: BotShare = { ...withBotShareResolved([invite], resolved)![0]!, level: 'member' }
+    const asked: BotShare = { ...invite, shareId: 'b', email: 'bob@example.com', level: 'member' }
+    const admin: BotShare = { ...invite, shareId: 'c', email: 'cleo@example.com' }
+    const bot = { ...BotSchema.parse(OLD_BOT_FILE), shares: [member, asked, admin] }
+    const { records, store } = JSON.parse(JSON.stringify(splitBotShares([bot], undefined)))
+    // Any row an older Orca knows, 'account' or 'invite', gives everything there.
+    expect(store['bot-1'].shares.map((row: { kind: string }) => row.kind)).toEqual([
+      'member',
+      'member-invite',
+      'invite'
+    ])
+    expect(withStoredBotShares(records[0], store).shares).toEqual(bot.shares)
+
+    // Where the record keeps them, an older Orca would lose a Member: none is saved there.
+    const unreadable = { 'bot-1': 'not an entry' }
+    expect(() => assertMembersKept({ ...bot, shares: [admin] }, bot, unreadable)).toThrow()
+    expect(() => assertMembersKept(bot, bot, unreadable)).not.toThrow()
+    expect(() => assertMembersKept(undefined, bot, store)).not.toThrow()
+  })
+
+  it('keeps the level from invite to account, and the higher one when asked twice', () => {
+    const asked: BotShare = { ...invite, level: 'member' }
+    const [account] = withBotShareResolved([asked], resolved)!
+    expect(account).toMatchObject({ kind: 'account', level: 'member' })
+    // Another address of Alice's, from before levels: an Admin's.
+    const other: BotShare = { ...invite, shareId: 'b', email: 'al@example.com' }
+    const twice = { ...resolved, shareId: 'b', email: 'al@example.com' }
+    expect(withBotShareResolved([account!, other], twice)).toEqual([{ ...account, level: 'admin' }])
+    expect(withBotShareResolved([account!, { ...other, level: 'member' }], twice)).toEqual([
+      account
+    ])
+    // Share again names the level a declined row has, so it stays.
+    const declined = { ...account!, declinedAt: 2 }
+    expect(withBotShareResolved([declined, other], twice)).toEqual([declined])
+  })
+
+  it('reads one row for a person an older Orca gave a second one, the owner’s choice over the team’s', () => {
+    const bot = BotSchema.parse(OLD_BOT_FILE)
+    const account = { kind: 'account', accountId: 'acct-alice', email: 'a@example.com', addedAt: 1 }
+    const fromTeam = { ...account, shareId: 'team-key-alice' }
+    for (const shareId of ['team-key-alice', 'by-hand']) {
+      const member = { ...account, kind: 'member', shareId }
+      for (const shares of [
+        [fromTeam, member],
+        [member, fromTeam],
+        [{ ...account, shareId: 'again' }, member]
+      ]) {
+        const read = withStoredBotShares(bot, { 'bot-1': { shares } })
+        expect(read.shares).toEqual([{ ...account, shareId, level: 'member' }])
+        expect(splitBotShares([read], { 'bot-1': { shares } }).store).toEqual({
+          'bot-1': { shares: [member] }
+        })
+      }
+    }
+  })
+
+  it('gives nothing by a level it doesn’t know, and keeps the row as it is', () => {
+    const rows = [
+      { ...invite, level: 'somebody-new' },
+      { ...invite, shareId: 'team-old-key-alice', level: null }
+    ]
+    const read = withStoredBotShares(BotSchema.parse(OLD_BOT_FILE), { 'bot-1': { shares: rows } })
+    expect(read.shares).toBeUndefined()
+    expect(splitBotShares([read], { 'bot-1': { shares: rows } }).store).toEqual({
+      'bot-1': { shares: rows }
+    })
   })
 })
 

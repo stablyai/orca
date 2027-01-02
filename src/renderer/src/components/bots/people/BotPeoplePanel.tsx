@@ -30,15 +30,17 @@ import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { useBotOwnChatTree } from '../chat-tree/use-bot-chat-tree'
 import { BotTeamShareDialogHost } from '../team-share/BotTeamShareDialogHost'
 import { useBotPanelSharing } from '../team-share/use-bot-panel-sharing'
-import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
 import { useBotTeamShareList, type BotTeamShareList } from '../team-share/use-bot-team-share-list'
 import {
   nameWithEmail,
+  shareLevelName,
   teamAccessLabel,
+  teamSharePeople,
   teamSharePersonName,
   teamSharePersonWaiting,
   type TeamSharePerson
 } from '../team-share/bot-team-share-people'
+import { personLevel } from '../team-share/BotTeamShareLevels'
 import { PersonRow, WaitingPersonRow } from './BotPersonRow'
 import { BotConnectorList } from '@/components/settings/bots/BotConnectorsSection'
 import {
@@ -123,7 +125,13 @@ function OwnersPeople({ bot }: { bot: Bot }): React.JSX.Element {
         )
         // Only someone who accepted has tabs to open; the rest list as asked.
         return share?.kind === 'account' && share.acceptedAt !== undefined
-          ? [{ ...teammateOf(bot, person, share.email, lastActive), shareId: share.shareId }]
+          ? [
+              {
+                ...teammateOf(bot, person, share.email, lastActive),
+                shareId: share.shareId,
+                listed: teamSharePeople([share])[0]
+              }
+            ]
           : []
       }),
     [bot, lastActive]
@@ -217,7 +225,8 @@ function PeopleList({
   manage
 }: {
   bot: Bot
-  teammates: readonly (Teammate & { shareId?: string })[]
+  /** `listed`: their row of the Share dialog, on the owner's list. */
+  teammates: readonly (Teammate & { shareId?: string; listed?: TeamSharePerson })[]
   you: { name: string; searchName: string; description: string }
   /** On a teammate's window: the owner, whose own workspace opens as anyone's does. */
   owner?: { name: string; lastActiveAt: number } | null
@@ -364,7 +373,12 @@ function PeopleList({
               key={person.accountId}
               rowKey={person.accountId}
               name={person.name}
-              description={[activityOf(person), teamAccessLabel(person.shareId, everyone, t)]}
+              description={[
+                activityOf(person),
+                manage?.list.onSetLevel && person.listed
+                  ? shareLevelName(t, person.listed.level ?? 'member')
+                  : teamAccessLabel(person.shareId, everyone, t)
+              ]}
               email={emailOfNamesake(person.name, person.email)}
               selected={viewed === person.key}
               fresh={fresh.has(person.key)}
@@ -373,9 +387,14 @@ function PeopleList({
                   ? () => viewTeammateWorkspace(bot, person.accountId, 'people-row')
                   : null
               }
+              level={
+                manage && person.listed
+                  ? personLevel(t, bot.name, person.listed, manage.list)
+                  : null
+              }
               actions={
                 // The team gives it to them, also while it can't be read: nothing to take away here.
-                manage && person.shareId && !isTeamShareId(person.shareId)
+                manage && person.shareId && !person.listed?.fromTeam
                   ? [
                       {
                         key: 'remove',
@@ -400,6 +419,7 @@ function PeopleList({
             ? waitingShown.map((person) => (
                 <WaitingPersonRow
                   key={person.key}
+                  agent={bot.name}
                   person={person}
                   email={emailOfNamesake(teamSharePersonName(person), person.email)}
                   list={manage.list}

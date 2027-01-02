@@ -31142,7 +31142,7 @@
       "exportIncompletePreview": "这些项目中的部分已保存状态暂时无法移动：",
       "tooLarge": "这些项目的已保存状态过多，无法一次移动。请每次少移动一些项目",
       "pauseFailed": "Orca 无法暂停这些项目中的终端，因此未移动任何内容。已暂停的终端会在你打开时重新启动。请重试",
-      "terminalsStillOpen": "未移动任何内容，因为这些终端仍在项目文件夹中打开：{{names}}。请关闭它们，然后重试。",
+      "terminalsStillOpen": "未移动任何内容，因为以下打开的终端属于这些项目，或曾位于项目文件夹中：{{names}}。请先完成或保存其中的工作，关闭这些终端，然后重试。",
       "unknownTerminalsNamed": "未移动任何内容，因为 Orca 无法确定这些终端位于哪个文件夹：{{names}}。请关闭它们，然后重试。",
       "unknownTerminals": "未移动任何内容，因为 Orca 无法确定某些已打开的终端位于哪个文件夹。请关闭所有浮动终端、设置终端和登录终端，然后重试。",
       "outsideTerminalsNamed": "未移动任何内容，因为 Orca 无法确定这些终端位于哪个文件夹：{{names}}。请关闭它们，或重启 Orca 以关闭它们，然后重试。",
@@ -31276,7 +31276,7 @@
         "hostUpdate": "需要先更新主机",
         "attemptsExhausted": "多次尝试后仍未完成"
       },
-      "openAtLastTry": "上次尝试时，以下终端在项目文件夹中处于打开状态：{{names}}。请关闭仍然打开的终端，然后重试。",
+      "openAtLastTry": "上次尝试时，以下打开的终端属于这些项目，或曾位于项目文件夹中：{{names}}。如果仍有终端打开，请先完成或保存其中的工作，将其关闭，然后重试。",
       "finishPending": "之前一次到 {{distro}} 主机的移动已在主机上完成。Orca 会在重启时在此处完成它，也可以点击“重新检查”立即完成",
       "pathConflict": "将项目移到 {{distro}} 主机的操作已暂停：{{path}} 已作为另一个项目存在于该主机上。请移除其中一个，然后点击“重新检查”。",
       "pathConflictUnnamed": "将项目移到 {{distro}} 主机的操作已暂停：有一个项目已作为另一个项目存在于该主机上。请移除其中一个，然后点击“重新检查”。",
@@ -35839,7 +35839,14 @@
         "titleOne": "要允许 {{person}} 访问你电脑上的 {{name}} 吗？",
         "titleMany": "要允许 {{count}} 人访问你电脑上的 {{name}} 吗？",
         "confirm": "授予访问权限",
-        "warning": "他们在这台电脑上将拥有与你相同的访问权限。"
+        "warning": "他们在这台电脑上将拥有与你相同的访问权限。",
+        "titleAdmin": "将 {{person}} 设为 {{name}} 的管理员？",
+        "confirmAdmin": "设为管理员",
+        "memberFiles": "向 {{name}} 提问，它可以运行命令并更改你的文件",
+        "memberAccounts": "获取使用你的账户（例如 GitHub 和 Google）生成的回答",
+        "memberChats": "只能看到自己的聊天",
+        "memberWarning": "对方将以成员身份使用 {{name}}。请只与你放心让其使用这台电脑的人共享。",
+        "memberChatsShared": "能看到自己的聊天，以及分享给他们的聊天"
       },
       "teammate": "队友",
       "everyone": {
@@ -35853,9 +35860,20 @@
         "unreadable": "Orca 目前无法读取哪些人通过团队拥有 {{agent}}。",
         "leftOutOne": "{{team}} 中有 1 人还没有 {{agent}}。一个 bot 最多可与 {{max}} 人共享。",
         "leftOutMany": "{{team}} 中有 {{people}} 人还没有 {{agent}}。一个 bot 最多可与 {{max}} 人共享。",
-        "what": "{{team}} 的成员可以使用 {{agent}}。其管理员还可以更改它并使用 {{host}}。"
+        "what": "{{team}} 的成员可以使用 {{agent}}。其管理员还可以更改它并使用 {{host}}。",
+        "titleIn": "{{team}} 的所有人",
+        "whoOne": "1 人，以及之后加入的人",
+        "whoMany": "{{count}} 人，以及之后加入的人"
       },
-      "member": "成员"
+      "member": "成员",
+      "level": {
+        "memberLine": "自己与 {{agent}} 的聊天。",
+        "adminLine": "可更改 {{agent}} 并查看所有聊天。",
+        "none": "无访问权限",
+        "admin": "管理员",
+        "memberLineShared": "自己与 {{agent}} 的聊天，以及分享给他们的聊天。"
+      },
+      "accessWarningLevels": "{{name}} 始终使用你的套餐、文件和账户。"
     },
     "sharingPage": {
       "teammates": "队友",

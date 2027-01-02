@@ -15,6 +15,35 @@ import type { PairedRuntimeTunnelSubscribe } from '../browser/network/execution-
 import type { BrowserClientNetworkRoute } from '../browser/network/client-routes/browser-client-network-route-registry'
 import type { BrowserClientNetworkRouteAddress } from '../browser/network/client-routes/browser-client-network-route-address'
 
+import type { RpcResponse } from '../runtime/rpc/core'
+import type { HostedAutomation } from '../backend/backend-browser-commands'
+import { browserClientPageAutomationRpc } from '../browser/client-pages/execution/browser-client-page-automation-rpc'
+
+const automationGuards = new Map<string, () => void>()
+
+export function checkHostedAutomation(id: string) {
+  const guard = automationGuards.get(id)
+  if (!guard) {
+    throw disconnected()
+  }
+  guard()
+}
+
+export function hostedAutomation(backend: Pick<Backend, 'callRuntimeControl'>) {
+  return browserClientPageAutomationRpc(
+    async ({ id, method, params }, { caller, signal, beforeInvoke }) => {
+      automationGuards.set(id, beforeInvoke)
+      try {
+        const call: HostedAutomation = { op: 'automation', id, method, args: params, caller }
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The backend returns its dispatcher's response on the private control port.
+        return (await backend.callRuntimeControl(HOSTED_BROWSER, call, signal)) as RpcResponse
+      } finally {
+        automationGuards.delete(id)
+      }
+    }
+  )
+}
+
 type Backend = Pick<
   BackendSupervisor,
   'callRuntimeControl' | 'onConnectionStateChanged' | 'getConnectionState'

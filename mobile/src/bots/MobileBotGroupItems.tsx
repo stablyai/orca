@@ -433,6 +433,7 @@ export function MobileBotGroupItems({
           BOT_ITEM_GROUP_IDS.flatMap((id) => groups[id]).find((item) => item.uid === uid) ?? null
         }
         isNew={isUnseen}
+        onRead={read.noteRead}
       />
     ) : null
 
