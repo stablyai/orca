@@ -1,4 +1,3 @@
-import { useIsFocused } from 'expo-router'
 import { CheckCheck, ListFilter, Plus, Trash2 } from 'lucide-react-native'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
@@ -43,6 +42,7 @@ import { useOrderHold, useStillWhileHeld } from '../../home/tabs/use-list-order-
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
+import { useAppScreenFocused } from '../../navigation/use-app-screen-focus'
 import { newWorkspaceOverlayHref } from '../../new-workspace/new-workspace-overlay-route'
 import { mobileSessionPathname } from '../../session/mobile-session-route'
 import { useOpenMobileSession } from '../../session/use-open-mobile-session'
@@ -93,7 +93,7 @@ export function HostSessionsList({
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
-  const routeFocused = useIsFocused()
+  const routeFocused = useAppScreenFocused()
   const chatsHidden = useOptionalHostProtocolGates()?.agentSessionsHidden === true
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
   const {
