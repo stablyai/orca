@@ -5,11 +5,18 @@ import {
   parseExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import type { HostedReviewProvider } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { useAppStore } from '@/store/index'
 import { isWslHostOffForForge } from '@/store/github/repositories/wsl-host-off-forge'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { latestLookupGeneration } from '@/store/slices/hosted-review/refresh/lookup-generation-sequence'
 import { refreshHostedReviewCard } from '@/store/slices/hosted-review/hosted-review-card-refresh'
+import {
+  getSidebarWorkItemDetailsCacheKey,
+  hasActivePullRequestSidebarDetailsSubscriber,
+  refreshPullRequestSidebarDetails
+} from '../review-data/use-pull-request-sidebar-details'
 import type { ChecksPanelGroups } from '../panel/panel-groups'
 
 /** Reviews and links name the provider first; an unlinked branch falls back to the remote's provider, not GitHub. */
@@ -190,4 +197,15 @@ export async function refreshChecksPanelHostedReview(
   // A lookup that finds no review keeps the current results: if the review is really gone, the
   // panel's review identity changes and the section owners reset and re-read.
   return 'no-review'
+}
+
+export function refreshGitHubSidebarCaches(repo: Repo, refreshedPR: PRInfo): Promise<unknown> {
+  if (
+    !hasActivePullRequestSidebarDetailsSubscriber(
+      getSidebarWorkItemDetailsCacheKey(repo, refreshedPR)
+    )
+  ) {
+    return Promise.resolve()
+  }
+  return refreshPullRequestSidebarDetails(repo, refreshedPR)
 }
