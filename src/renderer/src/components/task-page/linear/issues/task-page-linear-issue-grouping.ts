@@ -1,5 +1,6 @@
 import { orderLinearStatusSections } from '../../../../../../shared/linear/status-section-order'
 import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
+import type { LinearWorkflowState } from '../../../../../../shared/linear/workspace-types'
 import type {
   LinearOrderBy,
   LinearGroupBy
@@ -13,6 +14,7 @@ export type LinearGroupSection = {
   key: string
   label: string
   issues: LinearIssue[]
+  state?: LinearIssue['state']
 }
 
 export function getLinearPriorityRank(priority: number): number {
@@ -80,7 +82,8 @@ export function groupLinearIssues(
   issues: LinearIssue[],
   groupBy: LinearGroupBy,
   orderBy: LinearOrderBy,
-  t: Translate = translate
+  t: Translate = translate,
+  workflowStates?: readonly LinearWorkflowState[]
 ): LinearGroupSection[] {
   const sorted = [...issues].sort((a, b) => compareLinearIssues(a, b, orderBy))
   if (groupBy === 'none') {
@@ -104,6 +107,25 @@ export function groupLinearIssues(
         label: group.label,
         issues: [issue]
       })
+    }
+  }
+  if (groupBy === 'status' && workflowStates) {
+    // Keep empty columns for a single team's workflow states so dragged-out statuses stay droppable.
+    for (const workflowState of workflowStates) {
+      const key = `status:${workflowState.name}`
+      if (!sections.has(key)) {
+        sections.set(key, {
+          key,
+          label: workflowState.name,
+          issues: [],
+          state: {
+            name: workflowState.name,
+            type: workflowState.type,
+            color: workflowState.color,
+            position: workflowState.position
+          }
+        })
+      }
     }
   }
   const groups = [...sections.values()]

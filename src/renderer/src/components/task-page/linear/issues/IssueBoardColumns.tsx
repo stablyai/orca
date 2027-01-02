@@ -74,7 +74,7 @@ export function TaskPageLinearIssueBoardColumns({
             <span className="truncate text-xs font-medium text-foreground">{section.label}</span>
             <span className="text-[11px] text-muted-foreground">{section.issues.length}</span>
           </div>
-          <div className="space-y-2 p-2">
+          <div className="min-h-16 space-y-2 p-2">
             {section.issues.map((issue) => {
               const selected = issue.id === selectedLinearIssueId
               const dragging = linearBoardDraggingIssueId === issue.id

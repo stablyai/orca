@@ -11,7 +11,7 @@ const workflowTypes = [
 const workflowRank = new Map(workflowTypes.map((type, rank) => [type, rank]))
 
 type OrderedState = { type: string; name?: string; position?: number | null }
-type StatusSection = { issues: readonly { state: OrderedState }[] }
+type StatusSection = { issues: readonly { state: OrderedState }[]; state?: OrderedState }
 
 // Older hosts and cached issues carry no position.
 function statePosition(state: OrderedState): number {
@@ -44,7 +44,8 @@ export function compareLinearWorkflowStates(a: OrderedState, b: OrderedState): n
 export function orderLinearStatusSections<T extends StatusSection>(sections: readonly T[]): T[] {
   const ranked = sections.map((section) => {
     // A status name shared by several teams can have different types and positions: use the earliest.
-    let state: OrderedState = { type: '' }
+    let state: OrderedState =
+      section.issues.length === 0 ? (section.state ?? { type: '' }) : { type: '' }
     for (const issue of section.issues) {
       if (compareLinearWorkflowStates(issue.state, state) < 0) {
         state = issue.state
