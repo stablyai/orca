@@ -32,7 +32,8 @@ import {
 } from '../team-audit/team-bot-changes'
 import type { TeamBotReports } from '../team-audit/team-bot-reports'
 import { isFileMissing } from '#shared/errors/errno-code'
-import { TeamsFile, writeTeamsFile, type TeamMember, type TeamMembers } from './bot-teams-file'
+import { writeSecureFileAsync } from '#shared/secure-storage/secure-file-async-write'
+import { TeamsFile, type TeamMember, type TeamMembers } from './bot-teams-file'
 
 type TeamBotWork = (team: BotTeam) => TeamBotChange | Promise<TeamBotChange>
 type SharedBots = readonly (Pick<Bot, 'id' | 'shares'> & Partial<Pick<Bot, 'name'>>)[]
@@ -290,7 +291,7 @@ export class BotShareRoles {
       this.count(newer)
       const next = withChanges(this.teams(), switched)
       // In place, even if the folder's sync then fails: a restart reads it.
-      await writeTeamsFile(this.deps.file(), next, this.members, () => {
+      await this.write(next, () => {
         const before = this.teams()
         this.count(switched)
         if (moving === undefined) {
@@ -300,6 +301,12 @@ export class BotShareRoles {
     })
     this.writing = write.catch(() => {})
     await write
+  }
+
+  private async write(teams: ReadonlyMap<string, BotTeam>, onPublished?: () => void) {
+    const contents = { v: 1, teams: Object.fromEntries(teams), members: this.members }
+    const options = { durable: true, onPublished }
+    await writeSecureFileAsync(this.deps.file(), JSON.stringify(contents, null, 2), options)
   }
 
   /** Who was on a team when it was last read, for the rule that keeps its bots inside it. */
@@ -312,7 +319,7 @@ export class BotShareRoles {
     if (!isDeepStrictEqual(this.lastMembers(team), members)) {
       this.members = { ...this.members, [team]: members }
       const write = this.writing.then(() =>
-        this.unreadable ? undefined : writeTeamsFile(this.deps.file(), this.teams(), this.members)
+        this.unreadable ? undefined : this.write(this.teams())
       )
       this.writing = write.catch((error: unknown) =>
         console.warn('[bots] could not keep who is on the team', error)
@@ -335,17 +342,16 @@ export class BotShareRoles {
   /** A team's rule or its members changed by themselves: closes what those outside have open, and the
    *  shared bots read differently. */
   followTeamRule(): void {
-    const outside = this.deps.bots().flatMap(({ id: botId, shares = [] }) =>
-      [
+    const outside = this.deps.bots().flatMap(({ id: botId, shares = [] }) => {
+      const offered = this.teamOf(botId)?.people ?? []
+      return [
         ...shares.filter((share) => botShareOutside(share) === true),
-        ...(this.teamOf(botId)?.people ?? []).filter((person) => botShareOutside(person) !== false)
-      ].map((person) => ({
-        botId,
-        accountId: 'accountId' in person ? person.accountId : '',
-        email: person.email
-      }))
+        ...offered.filter((person) => botShareOutside(person) !== false)
+      ].map((person) => ({ accountId: '', ...person, botId }))
+    })
+    const seen = JSON.stringify(
+      outside.map((person) => [person.botId, person.accountId, person.email])
     )
-    const seen = JSON.stringify(outside)
     if (seen !== this.outsideSeen) {
       this.outsideSeen = seen
       this.endWhatTheyHaveOpen(outside.filter((person) => this.accessOf(person) === 'none'))
