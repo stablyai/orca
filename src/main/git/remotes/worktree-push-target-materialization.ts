@@ -20,6 +20,8 @@ import {
   buildNarrowForkFetchRefspec,
   forkRemoteTrackingRefExists
 } from '../refs/fork-remotes/fork-remote-refspec'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import { findEnclosingGitDir } from '../source-control/resolve-git-dir'
 import { migrateForkRemoteRefspecs } from './worktree-push-target-refspec-migration'
 import { isWslMoveWorktreeBlocked } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 import type { HostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
@@ -27,14 +29,27 @@ import { readAllWorktreeMetaForHost } from '../../persistence/host-qualified-wor
 
 // Bound network fetches so Windows credential-manager GUI hangs cannot wedge a push target (STA-1292).
 const DEFERRED_PUSH_TARGET_FETCH_TIMEOUT_MS = 60_000
-// Coalesce spawn/sync materialization so competing remote adds cannot strand duplicates.
-const worktreePushTargetMaterializeInflight = new Map<string, Promise<GitPushTarget>>()
+const forkRemoteSetupQueues = new Map<string, Promise<void>>()
 
-function worktreePushTargetMaterializeKey(repoPath: string, remoteName: string): string {
-  return `${repoPath}::${remoteName}`
+/** One fork-remote setup at a time per repository: linked worktrees share one config file, and a failed setup removes its remote. */
+async function queueForkRemoteSetup<T>(
+  repoPath: string,
+  gitOptions: { wslDistro?: string },
+  setup: () => Promise<T>
+): Promise<T> {
+  const git = await findEnclosingGitDir(repoPath, gitOptions)
+  return runKeyedSerializedOperation(forkRemoteSetupQueues, git?.commonDir ?? repoPath, setup)
 }
 
-export async function prepareWorktreePushTarget(
+export function prepareWorktreePushTarget(
+  ...args: Parameters<typeof prepareQueuedWorktreePushTarget>
+): Promise<GitPushTarget> {
+  return queueForkRemoteSetup(args[0], args[4] ?? {}, () =>
+    prepareQueuedWorktreePushTarget(...args)
+  )
+}
+
+async function prepareQueuedWorktreePushTarget(
   repoPath: string,
   target: GitPushTarget,
   store?: WorktreePushTargetStore | null,
@@ -67,7 +82,9 @@ export async function prepareWorktreePushTarget(
   )
   // Narrow legacy fork remotes opportunistically without adding migration latency to creation.
   if (store && repoId) {
-    void migrateForkRemoteRefspecs(repoPath, repoId, store, gitOptions)
+    void queueForkRemoteSetup(repoPath, gitOptions, () =>
+      migrateForkRemoteRefspecs(repoPath, repoId, store, gitOptions)
+    )
   }
   return prepared
 }
@@ -84,9 +101,10 @@ export async function materializeWorktreePushTargetRemote(
     return target
   }
   const execGit: GitRemoteExec = (args, cwd) => gitExecFileAsync(args, { cwd, ...gitOptions })
-  if (await remoteAlreadyMatchesUrl(execGit, repoPath, target.remoteName, target.remoteUrl)) {
-    return runForkRemoteAdoption(repoPath, target, () =>
-      adoptExistingForkRemoteForBranch(
+  const { remoteName, remoteUrl } = target
+  return queueForkRemoteSetup(repoPath, gitOptions, async () => {
+    if (await remoteAlreadyMatchesUrl(execGit, repoPath, remoteName, remoteUrl)) {
+      return adoptExistingForkRemoteForBranch(
         execGit,
         repoPath,
         target,
@@ -95,45 +113,22 @@ export async function materializeWorktreePushTargetRemote(
         repoId,
         worktree
       )
-    )
-  }
-  const key = worktreePushTargetMaterializeKey(repoPath, target.remoteName)
-  const existing = worktreePushTargetMaterializeInflight.get(key)
-  if (existing) {
-    // Join the remote mint, then adopt this caller's branch; failed mints roll back, so propagate rather than writing ghost config.
-    await existing
-    return runForkRemoteAdoption(repoPath, target, () =>
-      adoptExistingForkRemoteForBranch(
-        execGit,
+    }
+    const prepared = await restoreUpstreamAfterMaterialize(
+      execGit,
+      repoPath,
+      await prepareQueuedWorktreePushTarget(
         repoPath,
         target,
-        gitOptions,
         store,
         repoId,
-        worktree
+        gitOptions,
+        worktree?.hostId
       )
     )
-  }
-  const promise = prepareWorktreePushTarget(
-    repoPath,
-    target,
-    store,
-    repoId,
-    gitOptions,
-    worktree?.hostId
-  )
-    .then((prepared) => restoreUpstreamAfterMaterialize(execGit, repoPath, prepared))
-    .then((prepared) => {
-      persistMaterializedPushTargetIfChanged(store, worktree, prepared, target.remoteName)
-      return prepared
-    })
-    .finally(() => {
-      if (worktreePushTargetMaterializeInflight.get(key) === promise) {
-        worktreePushTargetMaterializeInflight.delete(key)
-      }
-    })
-  worktreePushTargetMaterializeInflight.set(key, promise)
-  return promise
+    persistMaterializedPushTargetIfChanged(store, worktree, prepared, remoteName)
+    return prepared
+  })
 }
 
 // Remote reuse still needs this branch's refspec, tracking ref and upstream, including after the initial materialization.
@@ -178,30 +173,6 @@ async function adoptExistingForkRemoteForBranch(
   const adopted = owned ? { ...restored, remoteCreated: true } : restored
   persistMaterializedPushTargetIfChanged(store, worktree, adopted, target.remoteName)
   return adopted
-}
-
-// Serialize per-remote adoption: concurrent git config writes can fail locks or duplicate refspecs.
-const forkRemoteAdoptionQueue = new Map<string, Promise<unknown>>()
-
-function runForkRemoteAdoption<T>(
-  repoPath: string,
-  target: GitPushTarget,
-  run: () => Promise<T>
-): Promise<T> {
-  const key = worktreePushTargetMaterializeKey(repoPath, target.remoteName)
-  const previous = forkRemoteAdoptionQueue.get(key)
-  const next = previous ? previous.then(run, run) : run()
-  const settled = next.then(
-    () => undefined,
-    () => undefined
-  )
-  forkRemoteAdoptionQueue.set(key, settled)
-  void settled.finally(() => {
-    if (forkRemoteAdoptionQueue.get(key) === settled) {
-      forkRemoteAdoptionQueue.delete(key)
-    }
-  })
-  return next
 }
 
 // Deferred creation bypasses create-time metadata writes; persist ownership or reused remote names for cleanup and status.

@@ -1,5 +1,5 @@
 import { execFile, execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -13,6 +13,7 @@ import {
   hasBranchConfigUsingRemote,
   type GitRemoteExec
 } from './worktree-push-target-cleanup'
+import { materializeWorktreePushTargetRemote } from './worktree-push-target-materialization'
 import { reconcileOrphanedPrRemotesWithExec } from './worktree-push-target-reconciliation'
 import { migrateForkRemoteRefspecsWithExec } from './worktree-push-target-refspec-migration'
 import {
@@ -239,3 +240,40 @@ it('keeps tracking refs when a new workspace claims the path before branch clean
   const refs = await execGit(['for-each-ref', '--format=%(refname)', 'refs/remotes'], repoPath)
   expect(refs.stdout.trim()).toBe('refs/remotes/pr-alice/next')
 })
+
+it.skipIf(process.platform === 'win32')(
+  'sets up one shared fork remote when two worktrees of a repository ask at once',
+  async () => {
+    const { repoPath, git, execGit } = createRealGitRepo('orca-fork-siblings-')
+    const fork = join(repoPath, 'fork.git')
+    const branches = ['feature-a', 'feature-b']
+    git('init', '--quiet', '--bare', fork)
+    git('config', 'user.name', 'Test')
+    git('config', 'user.email', 'test@example.invalid')
+    git('commit', '--quiet', '--allow-empty', '-m', 'init')
+    for (const branch of branches) {
+      git('push', '--quiet', fork, `HEAD:refs/heads/${branch}`)
+      git('worktree', 'add', '--quiet', '-b', branch, join(repoPath, branch))
+    }
+    const ssh = join(repoPath, 'ssh.sh')
+    writeFileSync(ssh, `#!/bin/sh\nexec git-upload-pack '${fork}'\n`, { mode: 0o755 })
+    git('config', 'core.sshCommand', ssh)
+    git('config', 'ssh.variant', 'simple')
+    git('remote', 'add', 'origin', 'git@github.com:stablyai/orca.git')
+
+    await Promise.all(
+      branches.map((branchName) =>
+        materializeWorktreePushTargetRemote(join(repoPath, branchName), {
+          remoteName: 'pr-alice-orca',
+          branchName,
+          remoteUrl: 'git@github.com:alice/orca.git'
+        })
+      )
+    )
+    expect((await execGit(['remote'], repoPath)).stdout).toBe('origin\npr-alice-orca\n')
+    for (const branchName of branches) {
+      const upstream = ['rev-parse', '--abbrev-ref', `${branchName}@{upstream}`]
+      expect((await execGit(upstream, repoPath)).stdout).toBe(`pr-alice-orca/${branchName}\n`)
+    }
+  }
+)
