@@ -6493,7 +6493,8 @@
       "connectLinear": "Linear’ı bağla",
       "source": "Oluşturulacak yer",
       "linearTeamsEmpty": "Linear takımı bulunamadı. Bilgisayarınızdaki Linear bağlantısını kontrol edin.",
-      "linearTeamsFailed": "Linear takımları yüklenemedi."
+      "linearTeamsFailed": "Linear takımları yüklenemedi.",
+      "draftLoadFailed": "Taslağınız yüklenemedi"
     },
     "workspaceAgentSelection": {
       "blankTerminal": "Boş Terminal"
