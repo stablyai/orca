@@ -882,6 +882,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'git.refs': CALLERS_11,
   'git.remoteCommitUrl': CALLERS_9,
   'git.remoteFileUrl': CALLERS_11,
+  'git.remoteRepoLink': CALLERS_16,
   'git.resolveConflict': CALLERS_9,
   'git.retryStaleBase': CALLERS_11,
   'git.revert': CALLERS_11,

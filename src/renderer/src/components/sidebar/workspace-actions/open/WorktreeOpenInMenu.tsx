@@ -41,6 +41,11 @@ type WorktreeOpenInMenuItemsProps = {
   formatLabel?: (appName: string) => string
 }
 
+type WorktreeOpenInSubMenuProps = WorktreeOpenInMenuItemsProps & {
+  /** Items above the app list, such as the repository's web page. */
+  leadingItems?: React.ReactNode
+}
+
 export type OpenInMenuEntry = {
   id: string
   label: string
@@ -301,8 +306,9 @@ export function WorktreeOpenInSubMenu({
   runtimeEnvironmentId,
   ownerUnresolved,
   workspace,
-  disabled
-}: WorktreeOpenInMenuItemsProps): React.JSX.Element {
+  disabled,
+  leadingItems
+}: WorktreeOpenInSubMenuProps): React.JSX.Element {
   const t = useTranslate()
   return (
     <DropdownMenuSub>
@@ -315,6 +321,7 @@ export function WorktreeOpenInSubMenu({
         onClick={stopMenuPropagation}
         onPointerDown={stopMenuPropagation}
       >
+        {leadingItems}
         <WorktreeOpenInMenuItems
           worktreePath={worktreePath}
           connectionId={connectionId}

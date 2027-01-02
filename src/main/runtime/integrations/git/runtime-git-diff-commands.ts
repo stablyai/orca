@@ -1,3 +1,4 @@
+import type { RemoteRepoWebLink } from '#shared/git/remotes/remote-repo-web-link'
 import { readFolderAwareDiff } from '../../../source-control/original-folder-diff'
 import type {
   GitBranchCompareResult,
@@ -194,6 +195,14 @@ export class RuntimeGitDiffCommands {
           sha
         ),
       wakeWslDistro
+    )
+  }
+
+  async getRuntimeGitRemoteRepoLink(worktreeSelector: string): Promise<RemoteRepoWebLink | null> {
+    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    // Looked up when the row menu opens, so it must not boot a stopped WSL distro.
+    return readRuntimeGitUnlessWslStopped(target, () =>
+      requireRuntimeGitProvider(target, { forgeRemotes }).getRemoteRepoLink(target.worktree.path)
     )
   }
 

@@ -4,6 +4,7 @@ import {
 } from '../../../shared/git/remotes/git-remote-host-alias'
 import { parseScpRemoteUrl } from '#shared/git/remotes/git-remote-identity'
 import { getPublicForgeProviderForHost } from '../../../shared/git/remotes/public-forge-host'
+import type { RemoteRepoWebLink } from '#shared/git/remotes/remote-repo-web-link'
 import { decodeURIComponentOrOriginal } from '../../../shared/text/lenient-uri-decoding'
 
 // Scoped local fork of the hosted-git-info@9.0.3 behavior Orca used.
@@ -94,6 +95,10 @@ function encodeRemotePath(path: string): string {
 
 function hostedRemoteWebUrl(remote: HostedRemote): string {
   return `${remote.webOrigin ?? `https://${remote.host}`}/${encodeRemotePath(remote.path)}`
+}
+
+export function buildHostedRemoteRepoLink(remote: HostedRemote | null): RemoteRepoWebLink | null {
+  return remote ? { url: hostedRemoteWebUrl(remote), provider: remote.provider } : null
 }
 
 function encodeRelativePath(path: string): string {

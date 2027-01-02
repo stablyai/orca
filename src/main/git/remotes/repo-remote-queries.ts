@@ -4,11 +4,14 @@ import { resolveEnterpriseGitHubRemote } from './enterprise-github-remote'
 import {
   buildHostedRemoteCommitUrl,
   buildHostedRemoteFileUrl,
+  buildHostedRemoteRepoLink,
   parseHostedRemote,
   type HostedRemote
 } from './hosted-remote-url'
 import { getRemoteFileTarget } from './repo-remote-file-target'
-import type { WebRemoteOptions } from './self-hosted-remote'
+import { resolveSelfHostedRemote, type WebRemoteOptions } from './self-hosted-remote'
+import { resolveSshAliasRemote } from './ssh-alias-remote'
+import type { RemoteRepoWebLink } from '#shared/git/remotes/remote-repo-web-link'
 import {
   DEFAULT_BASE_REF_PROBE_TIMEOUT_MS,
   getDefaultBaseRefAsync,
@@ -220,4 +223,25 @@ export async function getRemoteCommitUrl(
   const timeoutMs = origin ? COMMIT_REMOTE_LOOKUP_TIMEOUT_MS : undefined
   const published = await getRemoteFileTarget(repoPath, options, sha, timeoutMs)
   return buildHostedRemoteCommitUrl(published?.remote ?? origin, sha)
+}
+
+/** The default remote's repository page, on any server the file and commit links know. */
+export async function getRemoteRepoLink(
+  repoPath: string,
+  options: WebRemoteOptions = {}
+): Promise<RemoteRepoWebLink | null> {
+  const remoteName = await getDefaultRemote(repoPath, options).catch(() => 'origin')
+  try {
+    const url = await readRemoteUrl({ repoPath, wslDistro: options.wslDistro }, remoteName)
+    if (!url) {
+      return null
+    }
+    const remote =
+      parseHostedRemote(url.trim()) ??
+      (await resolveSshAliasRemote(repoPath, url.trim(), options)) ??
+      (await resolveSelfHostedRemote(repoPath, remoteName, url.trim(), options))
+    return buildHostedRemoteRepoLink(remote)
+  } catch {
+    return null
+  }
 }
