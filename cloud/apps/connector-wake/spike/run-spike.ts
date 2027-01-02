@@ -1,4 +1,4 @@
-// Spike harness (design §5.2): answers W1 (wake latency), W4 (drops during a deploy), W5 (load
+// Spike harness: answers W1 (wake latency), W4 (drops during a deploy), W5 (load
 // for the cost extrapolation) and W7 (object placement) against a spike Worker on workers.dev.
 // Test keys only (spike/.keys.json, gitignored). Synthetic hosts use the desktop's socket
 // behaviour (test/wake-client.ts).

@@ -217,7 +217,6 @@ export function useWorktreeContextMenuModel({
               worktree: {
                 id: worktree.id,
                 instanceId: worktree.instanceId,
-                checkoutId: worktree.checkoutId ?? null,
                 hostId: worktree.hostId,
                 runtimeOwnerEnvironmentId: worktree.runtimeOwnerEnvironmentId
               },
@@ -237,7 +236,6 @@ export function useWorktreeContextMenuModel({
       worktree.hostId,
       worktree.id,
       worktree.instanceId,
-      worktree.checkoutId,
       worktree.runtimeOwnerEnvironmentId
     ]
   )

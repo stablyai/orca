@@ -1,7 +1,18 @@
-import { describe, expect, it } from 'vitest'
+import { createElement } from 'react'
+import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { describe, expect, it, vi } from 'vitest'
+import type { FileLinkExists } from '#shared/native-chat/file-access/native-chat-file-link-tree'
+import {
+  LEADING_COMMANDS_ONLY,
+  type NativeChatInvocations
+} from '#shared/native-chat/input/commands/native-chat-invocation-tokens'
+import { createMobileNativeChatFileLinkExistence } from '../../session/native-chat/links/use-mobile-native-chat-markdown-links'
+import type { UnvalidatedRpcRequestPort } from '../../transport/rpc/unvalidated-rpc-request-port'
+import { useNativeChatFileLinkExistsFrom } from './links/mobile-markdown-links-context'
 import { parseGrowingMobileMarkdownTree } from './parsing/mobile-markdown-growing-tree'
 import { parseMobileMarkdownTree } from './parsing/mobile-markdown-tree'
 import { normalizeMobileMarkdownPreviewHtml } from './parsing/mobile-markdown-preview-html'
+import { useMobileMarkdownTree } from './parsing/use-mobile-markdown-tree'
 
 it('recognizes a closing fence after an earlier lone CR', () => {
   const tree = parseMobileMarkdownTree(
@@ -270,4 +281,398 @@ it('keeps an escaped tag in an indented HTML table visible', () => {
   const source =
     '<table>\n  <tr>\n    <td>A</td>\n  </tr>\n  <tr>\n    <td>&lt;Button&gt;</td>\n  </tr>\n</table>'
   expect(JSON.stringify(parseMobileMarkdownTree(source, false))).toContain('<Button>')
+})
+
+it('links confirmed CJK file paths before highlighting skill and command invocations', () => {
+  const views: ReactTestRenderer[] = []
+  const renderTree = (initial: {
+    text: string
+    invocations: NativeChatInvocations
+    fileLinkExists: FileLinkExists
+  }) => {
+    let result!: ReturnType<typeof useMobileMarkdownTree>
+    function Harness(props: typeof initial) {
+      result = useMobileMarkdownTree(props.text, false, false, true, {
+        fileLinkExists: props.fileLinkExists,
+        githubRepo: undefined,
+        invocations: props.invocations
+      })
+      return null
+    }
+    let view!: ReactTestRenderer
+    act(() => {
+      view = create(createElement(Harness, initial))
+    })
+    views.push(view)
+    return {
+      root: () => result.root,
+      update: (next: typeof initial) => {
+        act(() => {
+          view.update(createElement(Harness, next))
+        })
+      }
+    }
+  }
+
+  const withSkill: NativeChatInvocations = {
+    skillPrefix: '/',
+    skillTokens: new Set(['/submit-pr'])
+  }
+  const existing = new Set([
+    'src/中文/submit-pr指南.md',
+    './文档/submit-pr示例.tsx',
+    './文档/submit-pr',
+    '/name.ext'
+  ])
+  const exists: FileLinkExists = (link) => existing.has(link.pathText)
+
+  try {
+    // Async host check: first render sees pending false, then re-render confirms the file exists.
+    const asyncHarness = renderTree({
+      text: '请用/submit-pr提交 src/中文/submit-pr指南.md',
+      invocations: withSkill,
+      fileLinkExists: () => false
+    })
+    asyncHarness.update({
+      text: '请用/submit-pr提交 src/中文/submit-pr指南.md',
+      invocations: withSkill,
+      fileLinkExists: exists
+    })
+    expect(asyncHarness.root().children).toMatchObject([
+      {
+        type: 'paragraph',
+        children: [
+          { type: 'text', value: '请用' },
+          { type: 'mention', value: '/submit-pr', invocation: true },
+          { type: 'text', value: '提交 ' },
+          {
+            type: 'link',
+            url: '#orca-native-chat-file=src%2F%E4%B8%AD%E6%96%87%2Fsubmit-pr%E6%8C%87%E5%8D%97.md',
+            children: [{ type: 'text', value: 'src/中文/submit-pr指南.md' }]
+          }
+        ]
+      }
+    ])
+
+    const relativeHarness = renderTree({
+      text: './文档/submit-pr示例.tsx 和 ./文档/submit-pr',
+      invocations: withSkill,
+      fileLinkExists: exists
+    })
+    expect(relativeHarness.root().children).toMatchObject([
+      {
+        type: 'paragraph',
+        children: [
+          {
+            type: 'link',
+            url: '#orca-native-chat-file=.%2F%E6%96%87%E6%A1%A3%2Fsubmit-pr%E7%A4%BA%E4%BE%8B.tsx',
+            children: [{ type: 'text', value: './文档/submit-pr示例.tsx' }]
+          },
+          { type: 'text', value: ' 和 ' },
+          {
+            type: 'link',
+            url: '#orca-native-chat-file=.%2F%E6%96%87%E6%A1%A3%2Fsubmit-pr',
+            children: [{ type: 'text', value: './文档/submit-pr' }]
+          }
+        ]
+      }
+    ])
+
+    const leadingPathHarness = renderTree({
+      text: '/name.ext。',
+      invocations: LEADING_COMMANDS_ONLY,
+      fileLinkExists: exists
+    })
+    const leadingParagraph = leadingPathHarness.root().children[0]
+    expect(leadingParagraph?.type).toBe('paragraph')
+    expect(
+      leadingParagraph && 'children' in leadingParagraph
+        ? leadingParagraph.children.filter((node) => node.type !== 'text' || node.value !== '')
+        : []
+    ).toMatchObject([
+      {
+        type: 'link',
+        url: '#orca-native-chat-file=%2Fname.ext',
+        children: [{ type: 'text', value: '/name.ext' }]
+      },
+      { type: 'text', value: '。' }
+    ])
+
+    const leadingCommandHarness = renderTree({
+      text: '/compact keep src/中文/submit-pr指南.md',
+      invocations: LEADING_COMMANDS_ONLY,
+      fileLinkExists: exists
+    })
+    expect(leadingCommandHarness.root().children).toMatchObject([
+      {
+        type: 'paragraph',
+        children: [
+          { type: 'mention', value: '/compact', invocation: true },
+          { type: 'text', value: ' keep ' },
+          {
+            type: 'link',
+            url: '#orca-native-chat-file=src%2F%E4%B8%AD%E6%96%87%2Fsubmit-pr%E6%8C%87%E5%8D%97.md',
+            children: [{ type: 'text', value: 'src/中文/submit-pr指南.md' }]
+          }
+        ]
+      }
+    ])
+  } finally {
+    act(() => {
+      for (const view of views) {
+        view.unmount()
+      }
+    })
+  }
+})
+
+it('does not let unverified fallback file links displace slash skills or leading slash commands', async () => {
+  vi.useFakeTimers()
+  const views: ReactTestRenderer[] = []
+  type SendRequest = UnvalidatedRpcRequestPort['sendRequest']
+
+  const renderWithExistence = (props: {
+    text: string
+    invocations: NativeChatInvocations
+    existence: ReturnType<typeof createMobileNativeChatFileLinkExistence>
+  }) => {
+    let result!: ReturnType<typeof useMobileMarkdownTree>
+    function Harness(current: typeof props) {
+      const fileLinkExists = useNativeChatFileLinkExistsFrom(current.existence, true, false)
+      result = useMobileMarkdownTree(current.text, false, false, true, {
+        fileLinkExists,
+        fileLinkIsUnverified: current.existence.isUnverifiedFallback,
+        fileLinkRootName: current.existence.rootName,
+        githubRepo: undefined,
+        invocations: current.invocations
+      })
+      return null
+    }
+    let view!: ReactTestRenderer
+    act(() => {
+      view = create(createElement(Harness, props))
+    })
+    views.push(view)
+    return {
+      root: () => result.root
+    }
+  }
+
+  const readRelativePaths = (params: unknown): string[] => {
+    if (
+      !params ||
+      typeof params !== 'object' ||
+      !('relativePaths' in params) ||
+      !Array.isArray(params.relativePaths)
+    ) {
+      throw new Error('expected relativePaths array')
+    }
+    return params.relativePaths.filter((entry): entry is string => typeof entry === 'string')
+  }
+
+  try {
+    const existingFiles = new Set(['src/app.ts', 'src/中文/submit-pr指南.md'])
+    const sendRequest: SendRequest = async (method, params) => {
+      if (method !== 'files.pathsExist') {
+        throw new Error(`unexpected RPC: ${method}`)
+      }
+      const paths = readRelativePaths(params)
+      return {
+        id: 'req-1',
+        ok: true,
+        result: paths.map((path) => ({ exists: existingFiles.has(path) }))
+      }
+    }
+    const existence = createMobileNativeChatFileLinkExistence(
+      { sendRequest },
+      'wt-1',
+      '/work/project'
+    )
+    const reviewSkill: NativeChatInvocations = {
+      skillPrefix: '/',
+      skillTokens: new Set(['/review.md', '/submit-pr'])
+    }
+
+    // Known slash skill with a file-like name mid-message stays an invocation, not a broken file link.
+    const midSkill = renderWithExistence({
+      text: 'please use /review.md now',
+      invocations: reviewSkill,
+      existence
+    })
+    expect(midSkill.root().children).toMatchObject([
+      {
+        type: 'paragraph',
+        children: [
+          { type: 'text', value: 'please use ' },
+          { type: 'mention', value: '/review.md', invocation: true },
+          { type: 'text', value: ' now' }
+        ]
+      }
+    ])
+
+    // Leading slash command with a file-like name without loaded skills stays an invocation.
+    const leadingCmd = renderWithExistence({
+      text: '/review.md check this',
+      invocations: LEADING_COMMANDS_ONLY,
+      existence
+    })
+    expect(leadingCmd.root().children).toMatchObject([
+      {
+        type: 'paragraph',
+        children: [
+          { type: 'mention', value: '/review.md', invocation: true },
+          { type: 'text', value: ' check this' }
+        ]
+      }
+    ])
+
+    // Mixed: leading slash command + outside-workspace file link + confirmed in-workspace path + CJK path.
+    const mixed = renderWithExistence({
+      text: '/review.md check /Users/foo/notes.md and /work/project/src/app.ts and src/中文/submit-pr指南.md',
+      invocations: reviewSkill,
+      existence
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100)
+    })
+    expect(mixed.root().children).toMatchObject([
+      {
+        type: 'paragraph',
+        children: [
+          { type: 'mention', value: '/review.md', invocation: true },
+          { type: 'text', value: ' check ' },
+          {
+            type: 'link',
+            url: '#orca-native-chat-file=%2FUsers%2Ffoo%2Fnotes.md',
+            data: { nativeChatDetectedPath: true },
+            children: [{ type: 'text', value: '/Users/foo/notes.md' }]
+          },
+          { type: 'text', value: ' and ' },
+          {
+            type: 'link',
+            url: '#orca-native-chat-file=%2Fwork%2Fproject%2Fsrc%2Fapp.ts',
+            data: { nativeChatDetectedPath: true },
+            children: [{ type: 'text', value: '/work/project/src/app.ts' }]
+          },
+          { type: 'text', value: ' and ' },
+          {
+            type: 'link',
+            url: '#orca-native-chat-file=src%2F%E4%B8%AD%E6%96%87%2Fsubmit-pr%E6%8C%87%E5%8D%97.md',
+            data: { nativeChatDetectedPath: true },
+            children: [{ type: 'text', value: 'src/中文/submit-pr指南.md' }]
+          }
+        ]
+      }
+    ])
+    const mixedParagraph = mixed.root().children[0]
+    expect(mixedParagraph?.type).toBe('paragraph')
+    if (mixedParagraph?.type === 'paragraph') {
+      const confirmedLink = mixedParagraph.children[4]
+      expect(confirmedLink?.type).toBe('link')
+      expect(confirmedLink && 'data' in confirmedLink ? confirmedLink.data : undefined).toEqual({
+        nativeChatDetectedPath: true
+      })
+    }
+
+    // Inline code still links via fallback without being treated as a prose invocation.
+    const inlineCode = renderWithExistence({
+      text: 'See `/review.md`',
+      invocations: reviewSkill,
+      existence
+    })
+    expect(inlineCode.root().children).toMatchObject([
+      {
+        type: 'paragraph',
+        children: [
+          { type: 'text', value: 'See ' },
+          {
+            type: 'link',
+            url: '#orca-native-chat-file=%2Freview.md',
+            children: [{ type: 'inlineCode', value: '/review.md' }]
+          }
+        ]
+      }
+    ])
+
+    // Older host without files.pathsExist falls back to heuristics without displacing invocations.
+    const olderHostSend: SendRequest = async () => ({
+      id: 'req-old',
+      ok: false,
+      error: { code: 'method_not_found', message: 'Unknown method: files.pathsExist' }
+    })
+    const olderHostExistence = createMobileNativeChatFileLinkExistence(
+      { sendRequest: olderHostSend },
+      'wt-old',
+      '/work/project'
+    )
+    const olderHost = renderWithExistence({
+      text: 'Use /review.md on src/app.ts',
+      invocations: reviewSkill,
+      existence: olderHostExistence
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100)
+    })
+    expect(olderHost.root().children).toMatchObject([
+      {
+        type: 'paragraph',
+        children: [
+          { type: 'text', value: 'Use ' },
+          { type: 'mention', value: '/review.md', invocation: true },
+          { type: 'text', value: ' on ' },
+          {
+            type: 'link',
+            url: '#orca-native-chat-file=src%2Fapp.ts',
+            children: [{ type: 'text', value: 'src/app.ts' }]
+          }
+        ]
+      }
+    ])
+
+    // Confirmed root file overrides a cached fallback result for the exact same text.
+    const rootSend: SendRequest = async (method, params) => {
+      if (method !== 'files.pathsExist') {
+        throw new Error(`unexpected RPC: ${method}`)
+      }
+      const paths = readRelativePaths(params)
+      return {
+        id: 'req-root',
+        ok: true,
+        result: paths.map((path) => ({ exists: path === 'review.md' }))
+      }
+    }
+    const rootExistence = createMobileNativeChatFileLinkExistence(
+      { sendRequest: rootSend },
+      'wt-root',
+      '/'
+    )
+    const confirmedRoot = renderWithExistence({
+      text: '/review.md check this',
+      invocations: LEADING_COMMANDS_ONLY,
+      existence: rootExistence
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100)
+    })
+    expect(confirmedRoot.root().children).toMatchObject([
+      {
+        type: 'paragraph',
+        children: [
+          {
+            type: 'link',
+            url: '#orca-native-chat-file=%2Freview.md',
+            children: [{ type: 'text', value: '/review.md' }]
+          },
+          { type: 'text', value: ' check this' }
+        ]
+      }
+    ])
+  } finally {
+    act(() => {
+      for (const view of views) {
+        view.unmount()
+      }
+    })
+    vi.useRealTimers()
+  }
 })

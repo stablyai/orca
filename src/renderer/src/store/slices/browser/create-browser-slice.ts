@@ -60,6 +60,7 @@ export const createBrowserSlice: StateCreator<AppState, [], [], BrowserSlice> = 
   browserSessionProfiles: [],
   pendingBrowserProfileLists: {},
   browserSessionProfilesByHostId: {},
+  browserSessionProfilesCompleteByHostId: {},
   managedBrowserProfileStatusById: {},
   browserSessionHostIdOverride: null,
   browserSessionImportState: null,

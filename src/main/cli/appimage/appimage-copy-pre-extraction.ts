@@ -41,6 +41,7 @@ type AppImageCopyPreExtractionOptions = {
 
 let currentCopy: Promise<boolean> | null = null
 let currentCopyProblem: AppImageCopyProblem | null = null
+let updateCopy: Promise<boolean> | null = null
 
 /** Why this launch's copy isn't finished; null when none was started. */
 export const getAppImageCopyProblem = (): AppImageCopyProblem | null => currentCopyProblem
@@ -110,16 +111,29 @@ export function startAppImageCopyPreExtraction(
 export async function waitForAppImageCopyPreExtraction(
   timeoutMs = APPIMAGE_COPY_DAEMON_WAIT_MS
 ): Promise<boolean> {
-  if (!currentCopy) {
-    return false
+  return currentCopy ? settledWithin(currentCopy, timeoutMs) : false
+}
+
+/** The unpack that a restart into the update should give time to finish. */
+export function rememberAppImageUpdateCopy(copy: Promise<boolean>): void {
+  updateCopy = copy.catch(() => false)
+}
+
+/** Before a restart into the update: gives its copy time to finish. Never rejects. */
+export async function waitForAppImageUpdateCopy(timeoutMs: number): Promise<void> {
+  if (updateCopy) {
+    await settledWithin(updateCopy, timeoutMs)
   }
+}
+
+async function settledWithin(copy: Promise<boolean>, timeoutMs: number): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined
   const timedOut = new Promise<false>((resolve) => {
     timer = setTimeout(() => resolve(false), timeoutMs)
     timer.unref?.()
   })
   try {
-    return await Promise.race([currentCopy, timedOut])
+    return await Promise.race([copy, timedOut])
   } finally {
     clearTimeout(timer)
   }

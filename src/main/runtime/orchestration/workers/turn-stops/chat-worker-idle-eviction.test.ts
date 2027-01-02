@@ -21,6 +21,7 @@ import {
 } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { AGENT_DONE_QUIET_MS } from '#shared/agent-status/lifecycle/agent-transitions'
 import { agentSessionConversationCommandFields } from '#shared/agent-session/conversation-context/agent-session-conversation-command'
+import { structuredAgentSessionCommandTurn } from '#shared/agent-session/view/structured-agent-session-command-turn-identity'
 import { releaseStoredAgentSessionOwnerAfterSurfaceClose } from '../../../agent-session/ownership/agent-session-surface-release-transition'
 import type * as DistroCatalog from '../../../../wsl/discovery/distro-catalog'
 import { resolveRunningWslDistros } from '../../../../wsl/discovery/wsl-running-distro-cache'
@@ -782,30 +783,32 @@ it('keeps personal, user-stopped, closed, mid-turn, crashed, failed, asleep, and
 
 async function startCompactedWorker(starter: 'orca' | 'person', restFirst = true) {
   const worker = await startWorker({ agent: 'claude', wireMail: true })
+  const { host } = worker.current
+  await eventually(() => expect(worker.presence()).toMatchObject({ presence: 'working' }))
   await worker.finishTurn('success')
-  await eventually(() =>
-    expect(worker.current.host.readStatusSummary(SESSION)?.status).toBe('idle')
-  )
+  await eventually(() => expect(host.readStatusSummary(SESSION)?.status).toBe('idle'))
   if (restFirst) {
     worker.flushStopTimers()
     expect(worker.presence()).toMatchObject({ presence: 'resting', report: null })
   }
-  const compact = await worker.current.host.conversationCommand(QUEUED_RIG_CALLER, {
+  const compactId = hostTestOperationId()
+  const compact = await host.conversationCommand(QUEUED_RIG_CALLER, {
     envelope: worker.current.envelope(
       agentSessionConversationCommandFields('compact'),
       'agentSession.conversationCommand',
-      hostTestOperationId()
+      compactId
     ),
     command: 'compact',
     ...(starter === 'orca' ? { idle: true as const } : { userSend: true as const })
   })
   expect(compact).toMatchObject({ ok: true, value: { command: 'compact', state: 'completed' } })
-  await eventually(() =>
-    expect(worker.current.host.readStatusSummary(SESSION)).toMatchObject({
-      status: 'working',
-      commandOnly: true
-    })
-  )
+  // Wait for the opened command turn itself to publish, not the earlier pending-send status.
+  await eventually(() => {
+    expect(host.readStatusSummary(SESSION)).toMatchObject({ status: 'working', commandOnly: true })
+    expect(host.publishedWork(SESSION)?.activeTurn?.turnId).toBe(
+      structuredAgentSessionCommandTurn(compactId).turnId
+    )
+  })
   worker.flushStopTimers()
   expect(worker.presence()).toMatchObject({ presence: 'resting', report: null })
   return worker

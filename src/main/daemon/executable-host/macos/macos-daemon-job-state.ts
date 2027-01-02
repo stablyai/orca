@@ -2,7 +2,14 @@ import { constants } from 'node:os'
 import { setTimeout as delay } from 'node:timers/promises'
 import { runProcess } from '@orca/process-host'
 import { ORCA_INTERNAL_CHILD_FLAG } from '#shared/runtime/orcad-internal-child'
-import { macDaemonJobLabel } from './macos-daemon-job-label'
+import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
+import {
+  isMacPrimaryStandbySlot,
+  MAC_PRIMARY_SLOTS,
+  macDaemonJobLabel,
+  macDaemonSlots,
+  type MacPrimaryStandbySlot
+} from './macos-daemon-job-label'
 
 const JOB_REMOVAL_TIMEOUT_MS = 3_000
 const JOB_REMOVAL_POLL_MS = 50
@@ -191,35 +198,67 @@ export async function releaseMacDaemonJob(
   )
 }
 
-/** Alternate between primary and `-ho` launchd slots; returns null if neither slot is free. */
+const slotService = (userDataPath: string, suffix?: string): string =>
+  `gui/${process.getuid?.()}/${macDaemonJobLabel(userDataPath, PROTOCOL_VERSION, suffix)}`
+
+/** Free slots in order, then those whose job never ran (a launch releases one only if it stays so). */
+async function listUsableMacDaemonSlots<T extends string | undefined>(
+  userDataPath: string,
+  slots: readonly T[]
+): Promise<T[]> {
+  const states = await Promise.all(
+    slots.map((slot) => readMacDaemonStartupJobState(slotService(userDataPath, slot)))
+  )
+  return [
+    ...slots.filter((_, index) => states[index] === 'missing' || states[index] === 'stopped'),
+    ...slots.filter((_, index) => states[index] === 'starting')
+  ]
+}
+
+/** Returns null if no slot of this role is free. */
 export async function pickStagedMacDaemonLabelSuffix(
   userDataPath: string,
-  protocolVersion: number,
   primarySuffix?: string
 ): Promise<{ suffix: string | undefined } | null> {
-  const standbySuffix = `${primarySuffix ?? 'primary'}-ho`
+  const slots = macDaemonSlots(primarySuffix)
   if (process.platform !== 'darwin' || typeof process.getuid !== 'function') {
-    return { suffix: standbySuffix }
+    return { suffix: slots[1] }
   }
-  const domain = `gui/${process.getuid()}`
-  const primaryService = `${domain}/${macDaemonJobLabel(userDataPath, protocolVersion, primarySuffix)}`
-  const standbyService = `${domain}/${macDaemonJobLabel(userDataPath, protocolVersion, standbySuffix)}`
-  const [primaryState, standbyState] = await Promise.all([
-    readMacDaemonStartupJobState(primaryService),
-    readMacDaemonStartupJobState(standbyService)
-  ])
-  if (primaryState === 'missing' || primaryState === 'stopped') {
-    return { suffix: primarySuffix }
+  const usable = await listUsableMacDaemonSlots(userDataPath, slots)
+  return usable.length > 0 ? { suffix: usable[0] } : null
+}
+
+/**
+ * Takes a slot beside an occupied plain label, waiting until `waitUntilMs` for one to be released.
+ * A slot launchd won't release is skipped while `launchByMs` leaves time to try another.
+ */
+export async function releaseMacStandbySlot(
+  userDataPath: string,
+  waitUntilMs: number,
+  launchByMs: number,
+  isCanceled: () => boolean
+): Promise<MacPrimaryStandbySlot | null> {
+  const standbys = MAC_PRIMARY_SLOTS.filter(isMacPrimaryStandbySlot)
+  for (;;) {
+    const usable = await listUsableMacDaemonSlots(userDataPath, standbys)
+    for (const [index, slot] of usable.entries()) {
+      if (isCanceled() || (index > 0 && Date.now() >= launchByMs)) {
+        return null
+      }
+      if (await releaseMacDaemonJob(slotService(userDataPath, slot), Date.now(), isCanceled)) {
+        return slot
+      }
+    }
+    if (isCanceled() || Date.now() >= waitUntilMs) {
+      return null
+    }
+    await delay(JOB_RETIREMENT_POLL_MS)
   }
-  if (standbyState === 'missing' || standbyState === 'stopped') {
-    return { suffix: standbySuffix }
-  }
-  // The launch releases a never-run slot only after it stays never-run.
-  if (primaryState === 'starting') {
-    return { suffix: primarySuffix }
-  }
-  if (standbyState === 'starting') {
-    return { suffix: standbySuffix }
-  }
-  return null
+}
+
+export async function hasFreeMacDaemonSlot(
+  userDataPath: string,
+  primarySuffix?: string
+): Promise<boolean> {
+  return (await pickStagedMacDaemonLabelSuffix(userDataPath, primarySuffix)) !== null
 }

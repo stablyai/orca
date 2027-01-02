@@ -559,7 +559,9 @@
       "title": "Tarayıcı sayfası durdu",
       "failed": "Tarayıcı sayfası beklenmedik şekilde durdu. Geri yüklemek için yeniden deneyin.",
       "keyringUnavailable": "Anahtarlığınızın kilidini açın ve Orca'yı GNOME Keyring için --password-store=gnome-libsecret veya KWallet için --password-store=kwallet6 ile yeniden başlatın.",
-      "keychainUnavailable": "Sistem anahtar zincirini ayarlayıp kilidini açın, ardından Orca'yı oturum açılmış bir masaüstü oturumundan yeniden başlatın."
+      "keychainUnavailable": "Sistem anahtar zincirini ayarlayıp kilidini açın, ardından Orca'yı oturum açılmış bir masaüstü oturumundan yeniden başlatın.",
+      "pinnedWebsiteProfileRemoved": "Bu web sitesinin tarayıcı profili kaldırıldı. Başka bir profil seçmek için Web sitesini düzenle… seçeneğini açın.",
+      "profileRemoved": "Bu sayfanın tarayıcı profili kaldırıldı. Tarayıcı araç çubuğu menüsünden başka bir profil seçin."
     },
     "claimedDownload": {
       "saved": "{{place}} konumuna kaydedildi"
@@ -1248,6 +1250,11 @@
     },
     "popup": {
       "unknownOrigin": "bilinmeyen"
+    },
+    "profileDelete": {
+      "pinnedWebsitesTitle": "\"{{profile}}\" profili kaldırılsın mı?",
+      "pinnedWebsitesDescriptionOne": "Sabitlenmiş web sitesi {{websites}} bu profili kullanıyor. Kaldırdıktan sonra başka bir profil seçmek için Web sitesini düzenle… seçeneğini açın.",
+      "pinnedWebsitesDescriptionMany": "Sabitlenmiş web siteleri ({{websites}}) bu profili kullanıyor. Kaldırdıktan sonra her biri için Web sitesini düzenle… seçeneğini açıp başka bir profil seçin."
     }
   },
   "editor": {
@@ -29078,7 +29085,8 @@
       "projectPlaceholder": "my-project-id",
       "locationPlaceholder": "us-central1",
       "saved": "Kaydedilmiş Google hesabı",
-      "remove": "Kaldır",
+      "removeTitle": "Antigravity Hesabı Kaldırılsın mı?",
+      "removeDescription": "Orca, bu hesap için {{host}} üzerinde kaydettiği oturum açma bilgilerini siler. Antigravity CLI oturumunuz korunur. Bu hesap seçiliyse Antigravity'yi bir sonraki kez Google hesabıyla başlattığınızda Antigravity CLI oturumu kullanılır.",
       "searchDescription": "Çalıştırma ana makinesinde agy'nin kullandığı Google hesaplarını kaydedin ve seçin.",
       "title": "Antigravity",
       "keyword": {
@@ -38399,7 +38407,18 @@
     "notLinked": "Bu {{review}} bu çalışma alanına bağlı değil.",
     "openedAt": "Açıldı: {{date}}",
     "refreshing": "Yenileniyor…",
-    "searchLabels": "Etiketleri ara"
+    "searchLabels": "Etiketleri ara",
+    "couldNotLoadReviewers": "İnceleyenler yüklenemedi",
+    "couldNotUpdateReviewers": "İnceleyenler güncellenemedi",
+    "editReviewers": "İnceleyenleri düzenle",
+    "noReviewers": "İnceleyen yok",
+    "reviewRequested": "İnceleme istendi: {{login}}",
+    "reviewerApproved": "{{login}} onayladı",
+    "reviewerAskedChanges": "{{login}} değişiklik istedi",
+    "reviewerCommented": "{{login}} yorum yaptı",
+    "reviewerDismissed": "{{login}} tarafından yapılan inceleme geçersiz kılındı",
+    "searchReviewers": "İnceleyenleri ara",
+    "someReviewersNotListed": "Bazı inceleyenler listelenmedi"
   },
   "announcements": {
     "dismiss": "Kapat",
@@ -38474,6 +38493,8 @@
     "unpinned": "{{name}} sabitlemesi kaldırıldı",
     "undo": "Geri al",
     "openedInTab": "{{host}} bir tarayıcı sekmesinde açıldı",
-    "rename": "Yeniden adlandır"
+    "openInOrcaNeedsLocalWorkspace": "Bunu bir tarayıcı sekmesinde açmak için yerel bir çalışma alanı seçin.",
+    "rename": "Yeniden adlandır",
+    "removedProfileHint": "Bu web sitesinin tarayıcı profili kaldırıldı. Yeniden açmak için başka bir profil seçip kaydedin."
   }
 }

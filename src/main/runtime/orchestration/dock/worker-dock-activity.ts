@@ -25,12 +25,12 @@ export type WorkerDockActivity = {
   episode: string
   state: WorkerDockEntry['state']
   changedAt: number
-  /** A fresh status's turn start, or its state's start when the agent reports no turn. */
+  /** Its status's turn start, or its state's start when the agent reports no turn. */
   startedAt?: number
-  /** The pane a fresh status was read from. */
+  /** The pane its status was read from. */
   paneKey?: string
-  /** When a clean idle eviction stopped it; it ages out of the dock from then. */
-  exitedAt?: number
+  /** When an idle worker with no fresh status went idle; it ages out of the dock from then. */
+  idleSince?: number
 }
 type WorkerDockActivityStore = {
   revision: number
@@ -76,10 +76,20 @@ export type ActivityRuntime = {
   }
 }
 
+function statusConfirmed(status: AgentStatusIpcPayload): boolean {
+  return !status.restoredUnconfirmed && !status.providerSessionOnly
+}
+
+/** Silence can't undo an ended turn: only a new turn's status does. */
+function turnEnded(status: AgentStatusIpcPayload): boolean {
+  return (
+    statusConfirmed(status) && (status.state === 'done' || agentBackgroundWait(status) !== null)
+  )
+}
+
 function statusFresh(status: AgentStatusIpcPayload, now: number): boolean {
   return (
-    !status.restoredUnconfirmed &&
-    !status.providerSessionOnly &&
+    statusConfirmed(status) &&
     isAgentStatusFresh(
       {
         ...status,
@@ -204,7 +214,7 @@ function stateFromStatus(
   return db.questions.listPendingQuestionIdsForDispatch(id).length ? 'waiting' : 'coordinator'
 }
 
-/** What a fresh status shows, dated by the clocks the host keeps with it. */
+/** What a usable status shows, dated by the clocks the host keeps with it. */
 function activityFromStatus(
   status: AgentStatusIpcPayload,
   incarnation: unknown,
@@ -240,12 +250,12 @@ function activityWithoutFreshStatus(
   const exited = session?.status === 'exited' ? session : null
   const evictedIdle = exited?.evictedIdle === true
   const state = !exited ? 'unavailable' : evictedIdle ? 'idle' : 'unexpected'
-  const exitedAt = evictedIdle ? exited.exitedAt : undefined
+  const idleSince = evictedIdle ? exited.exitedAt : undefined
   return {
     episode: state,
     state,
     changedAt: kept?.episode === state ? kept.changedAt : now,
-    ...(exitedAt === undefined ? {} : { exitedAt })
+    ...(idleSince === undefined ? {} : { idleSince })
   }
 }
 
@@ -255,7 +265,7 @@ function showsTheSame(kept: WorkerDockActivity, latest: WorkerDockActivity): boo
     kept.episode === latest.episode &&
     kept.paneKey === latest.paneKey &&
     kept.startedAt === latest.startedAt &&
-    kept.exitedAt === latest.exitedAt
+    kept.idleSince === latest.idleSince
   )
 }
 
@@ -320,13 +330,17 @@ export function deriveActivity(
     const running = session ? session.status === 'live' : bound
     const kept = previous?.get(id)
     let latest: WorkerDockActivity
-    if (pane && running && status && statusFresh(status, now)) {
+    const fresh = status !== undefined && statusFresh(status, now)
+    if (pane && running && status && (fresh || turnEnded(status))) {
       const deadline = lastFreshAt(status, now)
       if (deadline !== null) {
         expiresAt = Math.min(expiresAt ?? deadline, deadline)
       }
       const state = stateFromStatus(db, id, status)
       latest = activityFromStatus(status, row.process_incarnation, state, pane, kept, now)
+      if (!fresh) {
+        latest.idleSince = latest.changedAt
+      }
     } else {
       latest = activityWithoutFreshStatus(session, kept, now)
     }

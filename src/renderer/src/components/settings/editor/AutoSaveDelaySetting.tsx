@@ -11,6 +11,7 @@ import {
   MIN_EDITOR_AUTO_SAVE_DELAY_MS
 } from '#shared/editor/saving/editor-auto-save-delay'
 import { clampNumber } from '@/lib/terminal/appearance/terminal-theme'
+import { runOnFieldLeave } from '@/components/ui/run-on-field-leave'
 import { Input } from '../../ui/input'
 import { useSaveNumberBeforeWindowClose } from '../form-controls/use-save-number-before-window-close'
 
@@ -115,7 +116,7 @@ export function AutoSaveDelaySetting({
           step={250}
           value={autoSaveDelayDraft}
           onChange={(e) => updateAutoSaveDelayDraft(e.target.value)}
-          onBlur={() => void commitAutoSaveDelay()}
+          onBlur={(e) => runOnFieldLeave(e.currentTarget, () => void commitAutoSaveDelay())}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               void commitAutoSaveDelay()

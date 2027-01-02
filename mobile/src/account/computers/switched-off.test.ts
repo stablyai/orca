@@ -47,7 +47,11 @@ vi.mock('expo-secure-store', () => ({
 }))
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: {
-    getItem: async () => ((count.reads += 1), null),
+    // The relay address memory loads at launch on every phone, signed in or not.
+    getItem: async (key: string) => (
+      (count.reads += key === 'orca:relay-front-door:v1' ? 0 : 1),
+      null
+    ),
     multiGet: async () => ((count.reads += 1), [])
   }
 }))

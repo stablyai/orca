@@ -17,7 +17,10 @@ import {
 } from './linux-package/linux-package-downloaded-status'
 import { isExternallyManagedLinuxInstall } from './linux-package/linux-update-package-type'
 import * as linuxPackageRecovery from './linux-package/linux-package-update-recovery'
-import { preExtractDownloadedAppImageUpdate } from '../cli/appimage/appimage-copy-pre-extraction'
+import {
+  preExtractDownloadedAppImageUpdate,
+  rememberAppImageUpdateCopy
+} from '../cli/appimage/appimage-copy-pre-extraction'
 import { prestageBunAotRuntimeForUpdate } from '../bun-runtime/bun-aot-runtime-lifecycle'
 import {
   AUTO_UPDATE_CHECK_INTERVAL_MS,
@@ -284,8 +287,10 @@ export function registerAutoUpdaterHandlers({
     const macInstallerReady = process.platform === 'darwin' ? isMacInstallerReady() : true
     recordUpdaterLifecycle('update_downloaded', { version: info.version, macInstallerReady })
     // Launch the updated daemon from its unpacked runtime, not the mounted AppImage.
-    void preExtractDownloadedAppImageUpdate(info.downloadedFile, (filePath) =>
-      linuxPackageRecovery.isInUpdaterPendingCache(filePath)
+    rememberAppImageUpdateCopy(
+      preExtractDownloadedAppImageUpdate(info.downloadedFile, (filePath) =>
+        linuxPackageRecovery.isInUpdaterPendingCache(filePath)
+      )
     )
     void prestageBunAotRuntimeForUpdate(info.version)
     const linuxPackageStatus = resolveLinuxPackageDownloadedStatus(info)

@@ -10,7 +10,7 @@ import {
 import { Bold } from '@tiptap/extension-bold'
 import { Italic } from '@tiptap/extension-italic'
 import { Strike } from '@tiptap/extension-strike'
-import type { MarkType, ResolvedPos } from '@tiptap/pm/model'
+import type { MarkType, Node, ResolvedPos } from '@tiptap/pm/model'
 import type { EditorState } from '@tiptap/pm/state'
 import StarterKit, { type StarterKitOptions } from '@tiptap/starter-kit'
 
@@ -46,6 +46,15 @@ function hasLiteralDelimiterBefore($pos: ResolvedPos, delimiter: string): boolea
     )
 }
 
+// After a word or key name a backtick is an apostrophe (don`t) or a key (Ctrl+`), not code.
+const ENDS_IN_OPEN_CODE = /(?<![\w\p{Ll}\p{Lu}+`-])`(?![\s`])[^`\ufffc]*$/u
+
+/** The next backtick would turn the text up to `pos` into code, where a delimiter is just text. */
+function isInOpenCode(doc: Node, pos: number): boolean {
+  const { parent, parentOffset } = doc.resolve(pos)
+  return ENDS_IN_OPEN_CODE.test(parent.textBetween(0, parentOffset, undefined, '\ufffc'))
+}
+
 /** CJK has no space before emphasis. Beside punctuation, Markdown may read the delimiter as text. */
 function emphasisAfterCjkRules(
   delimiter: '**' | '~~',
@@ -73,6 +82,7 @@ function emphasisAfterCjkRules(
   // A delimiter in code is text, and an earlier one that stayed text may own this one.
   const mayMarkWrongWords = ({ state, range }: { state: EditorState; range: Range }): boolean =>
     hasLiteralDelimiterBefore(state.doc.resolve(range.from), delimiter) ||
+    isInOpenCode(state.doc, range.from) ||
     state.doc.rangeHasMark(range.from, range.to, state.schema.marks.code)
   return {
     input: new InputRule({
@@ -100,7 +110,8 @@ function emphasisInputRule(find: RegExp, type: MarkType): InputRule {
     handler: (props) => {
       const { state, range, match } = props
       const from = range.from + match[0].search(/\S/)
-      return state.doc.rangeHasMark(from, range.to, state.schema.marks.code)
+      return state.doc.rangeHasMark(from, range.to, state.schema.marks.code) ||
+        isInOpenCode(state.doc, range.to)
         ? null
         : rule.handler(props)
     }
@@ -119,7 +130,8 @@ function emphasisPasteRule(find: RegExp, type: MarkType): PasteRule {
       // A delimiter inside code is part of the code.
       if (
         state.doc.rangeHasMark(opening, opening + delimiterLength, code) ||
-        state.doc.rangeHasMark(range.to - delimiterLength, range.to, code)
+        state.doc.rangeHasMark(range.to - delimiterLength, range.to, code) ||
+        isInOpenCode(state.doc, range.from)
       ) {
         return undefined
       }

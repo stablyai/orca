@@ -17,7 +17,6 @@ export function getWorktreeRemovalOptionsKey(
     | 'allowFailedArchiveHook'
     | 'approvedNestedWorktrees'
     | 'expectedCheckout'
-    | 'shownCheckoutId'
     | 'requireMissingCheckout'
   >
 ): string {
@@ -34,12 +33,7 @@ export function getWorktreeRemovalOptionsKey(
     args.approvedNestedWorktrees || args.expectedCheckout
       ? `:${JSON.stringify([args.approvedNestedWorktrees, args.expectedCheckout])}`
       : ''
-  // A nested delete checks its reviewed plan instead of this id.
-  const shownKey =
-    args.shownCheckoutId && !args.approvedNestedWorktrees
-      ? `:shown=${JSON.stringify(args.shownCheckoutId)}`
-      : ''
-  return `${forceKey}:${archiveKey}:${ptyKey}:${archiveFailureKey}${missingKey}${checkoutKey}${shownKey}`
+  return `${forceKey}:${archiveKey}:${ptyKey}:${archiveFailureKey}${missingKey}${checkoutKey}`
 }
 
 export function getWorktreeRemovalInFlightKey(

@@ -4,6 +4,7 @@ import { rm } from 'node:fs/promises'
 import { basename } from 'node:path'
 import type { NodeRuntimeTarget } from '#shared/node-runtime/node-runtime-pin'
 import { orcadNodeRuntimeExecutable } from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { runUnderOrcadFence, type OrcadFence } from '../../activation/orcad-activation-fence-scope'
 import { isLocalOrcadHostTarget, type OrcadHostTransport } from '../orcad-host-transport'
 import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import {
@@ -111,6 +112,8 @@ export async function ensureRemoteOrcadNodeRuntime(options: {
   expectedNodeVersion?: string
   /** POSIX only: fails instead of replacing whatever is in the program's place. */
   keepPresentNode?: boolean
+  /** POSIX only, see `InstallOrcadBundleOptions`. */
+  startFence?: OrcadFence
   signal?: AbortSignal
   /** Distinguish unconfirmed host round trips from local failures. */
   remoteStep?: RemoteRuntimeStep
@@ -200,20 +203,19 @@ export async function ensureRemoteOrcadNodeRuntime(options: {
     // A sibling may have published this pin during our upload.
     const recheckAndPromote = async (held: HeldRuntimeStoreLock): Promise<string> => {
       if (!windows) {
-        return runLocked(
-          held.releasedByHostOnExit(
-            recheckAndPromoteRemoteNodeRuntimeCommand(host, {
-              stageDir,
-              archive,
-              runtimeDir,
-              target,
-              token,
-              bundledExecutablePath: options.bundledNodeExecutablePath,
-              expectedExecutableSha256: options.expectedNodeSha256,
-              expectedNodeVersion: options.expectedNodeVersion,
-              keepPresent: options.keepPresentNode
-            })
-          )
+        const promote = recheckAndPromoteRemoteNodeRuntimeCommand(host, {
+          stageDir,
+          archive,
+          runtimeDir,
+          target,
+          token,
+          bundledExecutablePath: options.bundledNodeExecutablePath,
+          expectedExecutableSha256: options.expectedNodeSha256,
+          expectedNodeVersion: options.expectedNodeVersion,
+          keepPresent: options.keepPresentNode
+        })
+        return runUnderOrcadFence(options.startFence, promote, (command) =>
+          runLocked(held.releasedByHostOnExit(command))
         )
       }
       if (

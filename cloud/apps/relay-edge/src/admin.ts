@@ -1,4 +1,4 @@
-// Director → edge admin calls (phase 2). Each request carries an HS256 token signed with the
+// Director → edge admin calls. Each request carries an HS256 token signed with the
 // director's edge admin key (not its assignment lease key), with its own purpose and audience (desktops never receive one)
 // and the SHA-256 of the exact request body, so a token cannot authorise a different payload.
 //   POST /__admin/assign  { userId, relayHostId, cellId, assignmentEpoch, devices? }

@@ -8,7 +8,7 @@ import {
   isStructuredSessionForceDeleteReason,
   isUncheckedWorktreeRemovalRefusal,
   type WorktreeForceDeleteReason,
-  type WorktreeOnHost
+  type WorktreeRemovalTarget
 } from '#shared/worktree/removal/removal'
 import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 
@@ -25,12 +25,12 @@ const shownFailureToastIds = new Map<string, string>()
 let failureToastCount = 0
 
 // Qualify by host because worktree IDs may repeat across machines.
-function failureToastKey(target: WorktreeOnHost): string {
+function failureToastKey(target: WorktreeRemovalTarget): string {
   return `delete-worktree-failure:${composeWorktreeHostIdentity(target.executionHostId ?? undefined, target.id)}`
 }
 
 /** Closes the target's last notice and returns a never-used ID: a closing toast takes a reused one with it. */
-export function replaceDeleteWorktreeFailureToast(target: WorktreeOnHost): string {
+export function replaceDeleteWorktreeFailureToast(target: WorktreeRemovalTarget): string {
   dismissDeleteWorktreeFailureToast(target)
   const key = failureToastKey(target)
   const id = `${key}:${++failureToastCount}`
@@ -39,7 +39,7 @@ export function replaceDeleteWorktreeFailureToast(target: WorktreeOnHost): strin
 }
 
 /** A workspace deleted from another surface must not keep a toast offering to delete it. */
-export function dismissDeleteWorktreeFailureToast(target: WorktreeOnHost): void {
+export function dismissDeleteWorktreeFailureToast(target: WorktreeRemovalTarget): void {
   const key = failureToastKey(target)
   const id = shownFailureToastIds.get(key)
   if (id) {

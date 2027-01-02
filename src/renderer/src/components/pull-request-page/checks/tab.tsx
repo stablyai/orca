@@ -326,6 +326,7 @@ export function ChecksTab({
         fixChecksComposerPrompt={fixChecksComposerPrompt}
         setFixChecksComposerPrompt={setFixChecksComposerPrompt}
         targetRepoId={targetRepoId}
+        ownerHostId={sourceContext?.hostId}
         item={item}
       />
     ) : null

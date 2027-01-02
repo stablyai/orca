@@ -29,6 +29,8 @@ export function useWorktreeGitStatusMaps(
   worktreeId: string | null,
   enabled: boolean
 ): {
+  entries: GitStatusEntry[]
+  ignoreCase: boolean
   statusByRelativePath: ReturnType<typeof buildStatusMap>
   folderStatusByRelativePath: ReturnType<typeof buildFolderStatusMap>
 } {
@@ -41,5 +43,5 @@ export function useWorktreeGitStatusMaps(
     () => buildFolderStatusMap(entries, ignoreCase),
     [entries, ignoreCase]
   )
-  return { statusByRelativePath, folderStatusByRelativePath }
+  return { entries, ignoreCase, statusByRelativePath, folderStatusByRelativePath }
 }

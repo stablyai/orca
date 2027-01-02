@@ -7,7 +7,7 @@ import {
   sshCookieImportRoute
 } from '../../browser/cookies/client-route/client-route-cookie-import-source-store'
 import {
-  browserSessionProfilesBeforeHubLoad,
+  browserSessionProfilesBeforeHubLoadWithStatus,
   getLoadedBrowserHub,
   isBrowserHubLoading,
   loadBrowserHub,
@@ -137,7 +137,10 @@ const ANSWERS_BEFORE_HUB_LOAD = new Map<string, (event: IpcMainInvokeEvent) => u
   [BROWSER_SIGN_IN_IMPORT_OFFER_LIST_CHANNEL, () => []],
   [
     'browser:session:listProfiles',
-    (event) => (isTrustedBrowserRenderer(event.sender) ? browserSessionProfilesBeforeHubLoad() : [])
+    (event) =>
+      isTrustedBrowserRenderer(event.sender)
+        ? browserSessionProfilesBeforeHubLoadWithStatus()
+        : { profiles: [], complete: false }
   ],
   ['browser:session:getDefaultProfile', () => null]
 ])

@@ -35,7 +35,7 @@ import { usageLimitReplyPause } from './external-conversation-reply-pause'
 import { emptyTurnRetry, type EmptyRetrySend } from './external-conversation-reply-empty-retry'
 import { ConnectorReplyRecovery } from './external-conversation-reply-recovery'
 
-// Phase 1 restart matrix harness, desktop side: a real journal file reopened on every "restart", the real
+// Restart matrix harness, desktop side: a real journal file reopened on every "restart", the real
 // admission writer, recovery and fill, a fake clock. Each case asserts the rows' durable outcome.
 
 export const NOW = 1_800_000_000_000

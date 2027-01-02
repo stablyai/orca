@@ -92,6 +92,10 @@ export const AGENT_LAUNCH_DRAFT_PROMPT_RUNTIME_CAPABILITY = 'agent.launch.draft-
 export const AGENT_LAUNCH_ANTIGRAVITY_LISTED_EFFORT_RUNTIME_CAPABILITY =
   'agent.launch.antigravity-listed-effort.v1' as const
 
+// The host keeps Codex effort `none` in a terminal; older hosts drop it for a model outside the built-in list.
+export const AGENT_LAUNCH_CODEX_EFFORT_NONE_RUNTIME_CAPABILITY =
+  'agent.launch.codex-effort-none.v1' as const
+
 // Host-advertised: customCliAgent.launch runs Settings → Agents custom CLI agents in a terminal.
 export const AGENT_LAUNCH_CUSTOM_CLI_RUNTIME_CAPABILITY = 'agent.launch.custom-cli.v1' as const
 
@@ -126,6 +130,7 @@ export const AGENT_LAUNCH_RUNTIME_CAPABILITIES = [
   AGENT_LAUNCH_SETUP_TRUST_MISMATCH_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_DRAFT_PROMPT_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_ANTIGRAVITY_LISTED_EFFORT_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_CODEX_EFFORT_NONE_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_CUSTOM_CLI_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_CUSTOM_ACP_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_LAST_PICK_RUNTIME_CAPABILITY

@@ -1,8 +1,8 @@
 import { isPlainRecord } from '../../validation/plain-record'
 
 /**
- * The mark a local project row carries once a committed WSL move retains it (mover design, section
- * 4.5). The journal, not this mark, decides what is hidden: an older build may strip it, and the
+ * The mark a local project row carries once a committed WSL move retains it.
+ * The journal, not this mark, decides what is hidden: an older build may strip it, and the
  * next start puts it back. It stays on this desktop and is never part of a move's manifest.
  */
 export type OrcadRetainedMarker = {

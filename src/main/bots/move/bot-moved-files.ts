@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { BotMemoryHistoryRowSchema } from '#shared/bots/soul-memory/bot-memory-history'
 import { BotTeamSchema } from '#shared/bots/sharing/bot-share-role'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { EMPTY_BOT_LOOK } from '../look-around/bot-look-around-state'
 import { BotLookSchema, type BotLookAroundStore } from '../look-around/bot-look-around-store'
 import type { BotMemoryRecord } from '../soul-memory/bot-memory-record'
 import { BotFolderRefused } from './bot-move-folder'
@@ -53,6 +54,20 @@ async function assertRead({ lookAround, salvage, shareRoles }: FileStores): Prom
   await salvage.assertReadable()
   if (!shareRoles.readable()) {
     throw new Error('bot_team_unreadable')
+  }
+}
+
+/** What goes to a new owner: what it remembers, and its team. */
+export async function movingFilesForNewOwner(
+  stores: FileStores,
+  botId: string
+): Promise<MovedFiles> {
+  await assertRead(stores)
+  return {
+    look: EMPTY_BOT_LOOK,
+    memory: await stores.memory.history(botId),
+    salvage: await stores.salvage.get(botId),
+    team: stores.shareRoles.teamOf(botId)
   }
 }
 

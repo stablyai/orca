@@ -111,7 +111,15 @@ export function registerBrowserGuestDiscardHandlers(registrar: IpcHandleRegistra
     if (!url) {
       throw new Error('Invalid browser page URL')
     }
-    const isRoute = browserSessionRegistry.profileIdForPartition(args.partition) === null
+    let isRoute = browserSessionRegistry.profileIdForPartition(args.partition) === null
+    if (
+      isRoute &&
+      !browserRouteSessionRegistry.isAllowedPartition(args.partition) &&
+      !isLocalSshBrowserPartition(args.partition)
+    ) {
+      await browserSessionRegistry.retryHydrateIfIncomplete()
+      isRoute = browserSessionRegistry.profileIdForPartition(args.partition) === null
+    }
     if (
       isRoute &&
       (isBrowserRoutePartitionRetiring(args.partition) ||
