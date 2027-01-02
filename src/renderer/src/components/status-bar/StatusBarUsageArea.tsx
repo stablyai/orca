@@ -8,6 +8,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { useMediaQuery } from '@/hooks/use-media-query'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { isKeyboardOrVirtualFocus } from '@/lib/keyboard/keyboard-input-modality'
@@ -45,6 +46,8 @@ type StatusBarController = NonNullable<ReturnType<typeof useStatusBarController>
 
 // An agent's list opens beside the menu: its smallest width (176) and window margin (8), less the border they share.
 const SUBMENU_ROOM = 176 + 8 - 1
+// Below this, leaving the list that room would make the menu itself too narrow.
+const LIST_FITS_BESIDE_MENU = '(min-width: 480px)'
 
 // A failed menu chunk stays inside the menu's own boundary instead of reloading the window.
 const StatusBarUsageMenuPanel = lazyWithPreload(
@@ -201,6 +204,7 @@ function UsageArea({ view, menu }: UsageAreaProps): React.JSX.Element {
       .join('. ')
   // Why the setting, not usageMode: the measured gap and label must not depend on the layout choice.
   const compactBar = statusBarUsageMode === 'compact'
+  const listFits = useMediaQuery(LIST_FITS_BESIDE_MENU)
   const usageTriggerRef = useRef<HTMLButtonElement>(null)
   const lastMenuInputWasPointerRef = useRef(false)
 
@@ -306,9 +310,9 @@ function UsageArea({ view, menu }: UsageAreaProps): React.JSX.Element {
               align="start"
               sideOffset={8}
               // Reserve footer height so the popover and drill-in submenus stay above the status bar.
-              collisionPadding={{ top: 8, bottom: 32, left: 8, right: SUBMENU_ROOM }}
+              collisionPadding={{ top: 8, bottom: 32, left: 8, right: listFits ? SUBMENU_ROOM : 8 }}
               variant="picker"
-              className="w-[440px] min-w-[min(18rem,calc(100vw-1rem))] max-w-(--radix-dropdown-menu-content-available-width)"
+              className="w-[440px] max-w-(--radix-dropdown-menu-content-available-width)"
               onInteractOutside={(event) => {
                 if (isUsageDialogTarget(event.target) || isUsageOptionsMenuTarget(event.target)) {
                   event.preventDefault()
