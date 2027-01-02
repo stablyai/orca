@@ -113,7 +113,7 @@ describe('reviewer edits', () => {
 
   it('keeps a newer single reviewer when an older Retry is clicked', async () => {
     const writes: PropertyChanges<HostedReviewReviewer>[] = []
-    let retry: (() => void) | null = null
+    const retries: ((() => void) | null)[] = []
     const edits = propertyEditsFor('gitlab-old-retry', [ann], reviewerRules, {
       save: async (changes) => {
         if (writes.push(changes) === 1) {
@@ -121,14 +121,14 @@ describe('reviewer edits', () => {
         }
       },
       onSaved: () => {},
-      onFailed: (_failure, resend) => (retry = resend)
+      onFailed: (_failure, retry) => retries.push(retry)
     })
     edits.toggle(bo, true)
     await settled()
     edits.toggle(cy, true)
     await settled()
-    expect(retry).not.toBeNull()
-    ;(retry as (() => void) | null)?.()
+    expect(retries).toEqual([expect.any(Function)])
+    retries[0]?.()
     await settled()
     expect(writes).toHaveLength(2)
     expect(edits.getSnapshot()).toEqual({ items: [cy], saving: false })
