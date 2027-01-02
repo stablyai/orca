@@ -55,6 +55,10 @@ export function MarkdownDefaultViewSetting({
           {
             value: 'rich',
             label: t('auto.components.editor.EditorViewToggle.bcaccaddf1', 'Rich editor')
+          },
+          {
+            value: 'preview',
+            label: t('auto.components.editor.EditorViewToggle.0d193dc03c', 'Preview')
           }
         ]}
       />
