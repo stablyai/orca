@@ -194,6 +194,13 @@ describe('rich markdown round trip', () => {
     )
   })
 
+  it('keeps a table in a bullet that has no text', () => {
+    const table = '  | A   | B   |\n  | --- | --- |\n  | 1   | 2   |'
+    const saved = roundTripMarkdown(`- first\n- \n${table}\n- last`)
+    expect(saved).toBe(`- first\n- \n${table}\n  \n- last`)
+    expect(roundTripMarkdown(saved)).toBe(saved)
+  })
+
   it('preserves an image in a details summary across an edit', () => {
     expect(
       markdownAfterTextReplace(
