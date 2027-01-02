@@ -33210,7 +33210,6 @@
         "waiting": "Bekliyor"
       },
       "readFailed": "Öğeler okunamadı.",
-      "readFailedStale": "Öğeler yenilenemedi. Son okunan veriler gösteriliyor.",
       "retry": "Yeniden dene",
       "readFailedClosedPage": "Kapatılmış diğer öğeler okunamadı.",
       "wait": {

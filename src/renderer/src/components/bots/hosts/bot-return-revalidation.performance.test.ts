@@ -305,6 +305,27 @@ describe('bot return revalidation perf contract', () => {
     calls.length = scopedCalls.length = 0
     return { data, calls, reads: whole ? calls : scopedCalls, read, bot, view, head }
   }
+  it.each([
+    [LOCAL_EXECUTION_HOST_ID, true],
+    [LOCAL_EXECUTION_HOST_ID, false],
+    [remoteHostId, true],
+    [remoteHostId, false]
+  ] as const)(
+    'bounds background tries after a failed named read to five on %s, own list = %s',
+    async (hostId, whole) => {
+      const { bot, reads } = await loadedList(1, hostId, whole)
+      const answer = rpcHandler
+      rpcHandler = async (...args) => {
+        await answer(...args)
+        throw new Error('failed refresh')
+      }
+      notice(bot, '4')
+      await advance(500)
+      expect(reads).toEqual(['interactive'])
+      await advance(600_000)
+      expect(reads.slice(1)).toEqual(Array(5).fill(whole ? 'whole' : 'chat'))
+    }
+  )
   it.each([false, true])(
     'checks only the selected list across five returns, advancing seen mark = %s',
     async (move) => {

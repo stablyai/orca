@@ -1,5 +1,6 @@
 // A bot's entry in a shared host read (bot-host-read-store): its value, listeners and read scheduling.
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
+import type { createBotReadRetry } from '@/lib/bots/hosts/bot-read-retry'
 import { addBotReadAsk, type BotReadAsk } from './bot-host-read-asks'
 import type { BotSettledWaiter } from './bot-read-settled'
 
@@ -8,6 +9,8 @@ export type BotReadEntry<T> = {
   value: T | null
   /** The last read failed. */
   failure: 'failed' | null
+  /** Retries of a failed refresh, once one has failed (`retryRefresh`). */
+  retry?: ReturnType<typeof createBotReadRetry>
   listeners: Set<() => void>
   /** Only the latest read lands, so an older one finishing late cannot overwrite it. */
   latest: number

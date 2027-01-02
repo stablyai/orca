@@ -33751,7 +33751,6 @@
       "tab": "Home",
       "loading": "正在載入項目…",
       "readFailed": "無法讀取項目。",
-      "readFailedStale": "無法重新整理項目。顯示的是上次讀取的內容。",
       "retry": "重試",
       "readFailedClosedPage": "無法讀取更多已關閉的項目。",
       "snooze": {

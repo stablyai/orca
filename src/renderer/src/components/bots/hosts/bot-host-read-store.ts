@@ -1,6 +1,7 @@
 // One host read about a bot (its Activity, its chats tree, its Items), shared by every surface showing
 // that bot. Ordinary reads serialize and may supersede a stalled automatic retry.
 import { documentHidden } from '@/lib/bots/hosts/bot-visibility-listener'
+import { createBotReadRetry } from '@/lib/bots/hosts/bot-read-retry'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import { isBotLeaving } from '../move/bot-move-runs'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
@@ -151,13 +152,14 @@ export function createBotHostRead<T>(
     // Parts only onto a good value: after a failed read, what it missed is unknown.
     const previous = entry.value
     const waiting = whole ? 'whole' : entry.parts
+    entry.retry?.reset(whole !== 'retry' && waiting !== 'poll')
     const returning = waiting === 'background'
     const ask = botReadLoadAsk(
       returning && entry.landed && entry.missed instanceof Set ? entry.missed : waiting,
       entry.more.length > 0,
       Boolean(previous && !entry.failure)
     )
-    ask.background ||= returning && !ask.more
+    ask.background ||= (returning || whole === 'retry') && !ask.more
     ask.pageUnmoved = !entry.landed || !!entry.failure || !!entry.missed
     consumeMissed(entry, ask.whole ? null : ask.parts)
     const reportWholeRead = ask.whole
@@ -181,6 +183,7 @@ export function createBotHostRead<T>(
     const land = (value: T | null): boolean => {
       const first = !entry.landed
       entry.landed = true
+      entry.retry?.reset()
       if (ask.whole) {
         entry.lastLandedAt = Date.now()
       }
@@ -235,9 +238,13 @@ export function createBotHostRead<T>(
         isBotLeaving(entry.bot) &&
         error instanceof RuntimeRpcCallError &&
         [error.code, error.message].includes('bot_not_found')
-      if (!onlyMore && !isGone && live() && entry.failure !== 'failed') {
+      if (!onlyMore && !isGone && live()) {
+        changed = entry.failure !== 'failed'
         entry.failure = 'failed'
-        changed = true
+        if (options?.retryRefresh && entry.value) {
+          entry.retry ??= createBotReadRetry(entry.bot.hostId, options.retryRefresh)
+          entry.retry.schedule(error, () => retryFailed(key))
+        }
       }
       // Any failed read is uncertain to a settled ask, a partial value landed or not.
       if (live()) {
@@ -369,18 +376,20 @@ export function createBotHostRead<T>(
     }
   }
 
+  const retryFailed: BotHostRead<T>['retryFailed'] = (key) => {
+    const entry = entries.get(key)
+    if (!entry?.failure || !entry.listeners.size || isBotReadPending(entry)) {
+      return undefined
+    }
+    const attempt = read(key, entry, 'retry')
+    pendingListeners.get(key)?.forEach((listener) => listener())
+    return attempt
+  }
+
   return {
     kinds,
     request,
-    retryFailed: (key) => {
-      const entry = entries.get(key)
-      if (!entry?.failure || !entry.listeners.size || isBotReadPending(entry)) {
-        return undefined
-      }
-      const attempt = read(key, entry, 'retry')
-      pendingListeners.get(key)?.forEach((listener) => listener())
-      return attempt
-    },
+    retryFailed,
     requestMore,
     requestSettled,
     partsOf: (scope, bot) =>
@@ -394,6 +403,7 @@ export function createBotHostRead<T>(
         if (entry.listeners.size === 0 && entries.get(key) === entry) {
           // Nothing lands after the last surface closes.
           entry.latest += 1
+          entry.retry?.reset()
           if (entry.timer) {
             clearTimeout(entry.timer)
           }

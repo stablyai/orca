@@ -34339,7 +34339,6 @@
       },
       "selected": "Selecionados: {{count}}",
       "readFailed": "Não foi possível ler os itens.",
-      "readFailedStale": "Não foi possível atualizar os itens. Mostrando a última leitura.",
       "retry": "Tentar de novo",
       "readFailedClosedPage": "Não foi possível ler mais itens fechados.",
       "chatDeletedFallback": "O chat original foi excluído. Abre o Home Chat.",

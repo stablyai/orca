@@ -35554,7 +35554,6 @@
       },
       "loading": "Loading items…",
       "readFailed": "Couldn't read items.",
-      "readFailedStale": "Couldn't refresh items. Showing the last read.",
       "retry": "Retry",
       "readFailedClosedPage": "Couldn't read more closed items.",
       "snooze": {

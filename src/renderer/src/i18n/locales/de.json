@@ -33708,7 +33708,6 @@
       "tab": "Home",
       "loading": "Elemente werden geladen…",
       "readFailed": "Elemente konnten nicht gelesen werden.",
-      "readFailedStale": "Elemente konnten nicht aktualisiert werden. Der zuletzt gelesene Stand wird angezeigt.",
       "retry": "Erneut versuchen",
       "readFailedClosedPage": "Weitere geschlossene Elemente konnten nicht gelesen werden.",
       "snooze": {

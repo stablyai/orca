@@ -62,6 +62,8 @@ export type BotHostReadOptions<T> = {
     key: string,
     automatic: boolean
   ) => ((ok: boolean, error?: unknown) => void) | undefined
+  /** A failed refresh over a value tries again by itself, in this kind's retry slots. */
+  retryRefresh?: 'items'
   /** The parts a notice can have changed in the bot's value, or null when it must read whole. */
   partsOf?: (
     scope: BotChangeScope | undefined,

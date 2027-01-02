@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { readBotHostState } from '@/lib/bot-catalog-snapshot'
 import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
+import { createBotReadRetry } from '@/lib/bots/hosts/bot-read-retry'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import type { Bot } from '#shared/bot-types'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
@@ -95,6 +96,7 @@ const itemsRead: BotHostRead<BotItemsRead> = createBotHostRead(
   // bots read most recently.
   KEPT_ITEM_LISTS,
   {
+    retryRefresh: 'items',
     partsOf: (scope, botId) => botItemsNoticeParts(scope, botId),
     maxParts: BOT_ITEM_LIMITS.listPageMax,
     // The first read after a reopen builds on the kept list, whose deeper pages missed the notices while
@@ -213,6 +215,7 @@ export function useBotChatItems(
     const remote = hostId !== LOCAL_EXECUTION_HOST_ID
     const key = scopeKey
     let live = true
+    const refreshRetry = createBotReadRetry(hostId, 'items')
     const scopeLease = acquireActiveScopedBotItemsRead(
       botRefKey({ hostId, id }),
       key,
@@ -230,14 +233,14 @@ export function useBotChatItems(
     let waiting: BotReadAsk = null
     let more: ((value: BotItemsRead | null) => void)[] = []
     const inFlightMore = new Set<(value: BotItemsRead | null) => void>()
-    const start = (): void => {
+    const start = (): Promise<void> | undefined => {
       if (reading || (!waiting && more.length === 0)) {
-        return
+        return undefined
       }
       if (missed && waiting && !more.length && documentHidden()) {
         deferred = 'whole'
         waiting = null
-        return
+        return undefined
       }
       reading = true
       // After a failed read, what it missed is unknown: the next reads whole.
@@ -261,7 +264,7 @@ export function useBotChatItems(
         }
       }
       const call = listCall({ hostId, id }, chats, whose, background)
-      loadBotItemsList(call, last, ask, {
+      return loadBotItemsList(call, last, ask, {
         show: land,
         live: () => live,
         pageUnmoved: !staleCheck,
@@ -273,6 +276,7 @@ export function useBotChatItems(
           if (live) {
             landed = value
             land(value)
+            refreshRetry.reset()
             if (ask.whole) {
               lastLandedAt = Date.now()
             }
@@ -289,6 +293,7 @@ export function useBotChatItems(
           // A failed Show more still leaves the successful refresh in place.
           if (error instanceof BotReadMoreFailed) {
             land(error.landed)
+            refreshRetry.reset()
             if (ask.whole) {
               lastLandedAt = Date.now()
             }
@@ -298,6 +303,9 @@ export function useBotChatItems(
           } else if (ask.whole || ask.parts.length > 0) {
             missed = true
             setFailedKey(key)
+            if (last) {
+              refreshRetry.schedule(error, retryFailed)
+            }
           }
         })
         .finally(() => {
@@ -308,13 +316,21 @@ export function useBotChatItems(
           }
           reading = false
           if (live) {
-            start()
+            void start()
           }
         })
     }
+    const retryFailed = (): Promise<void> | undefined => {
+      if (reading) {
+        return undefined
+      }
+      waiting = addBotReadAsk(waiting, 'background', BOT_ITEM_LIMITS.listPageMax)
+      return start()
+    }
     const load = (uids: readonly string[] | null | 'background'): void => {
+      refreshRetry.reset()
       waiting = addBotReadAsk(waiting, uids, BOT_ITEM_LIMITS.listPageMax)
-      start()
+      void start()
     }
     const readMore = (): Promise<BotItemsRead | null> => {
       if (!live) {
@@ -322,7 +338,7 @@ export function useBotChatItems(
       }
       return new Promise((told) => {
         more.push(told)
-        start()
+        void start()
       })
     }
     kept.current = last ? { key, value: last, readMore } : null
@@ -362,6 +378,7 @@ export function useBotChatItems(
     const stopResume = remote ? onBotSystemResumed(onReturn) : undefined
     return () => {
       live = false
+      refreshRetry.reset()
       stop()
       stopVisibility()
       stopFocus?.()
