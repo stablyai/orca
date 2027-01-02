@@ -1,6 +1,6 @@
 import { BotChatTabShareMenu } from '@/components/bots/chat-tree/BotChatShareMenu'
 import { PaneExpandMenuItem, type PaneExpansion } from '@/components/pane-header/PaneExpandAndClose'
-import { CopyX, Pencil, Pin, PinOff, RefreshCw, SquareTerminal, Timer, X } from 'lucide-react'
+import { CopyX, Files, Pencil, Pin, PinOff, RefreshCw, SquareTerminal, Timer, X } from 'lucide-react'
 import {
   ContextMenuItem,
   ContextMenuSeparator,
@@ -45,6 +45,7 @@ type SortableTabContextMenuProps = {
   onCloseToRight: (tabId: string) => void
   onCloseToLeft: (tabId: string) => void
   onCloseSplitPane?: () => void
+  onDuplicate?: () => void
   onRenameOpen: () => void
   renameBlockedReason?: string | null
   onSetTabColor: (tabId: string, color: string | null) => void
@@ -74,6 +75,7 @@ export function SortableTabContextMenu({
   onClose,
   onCloseOthers,
   onCloseSplitPane,
+  onDuplicate,
   onRenameOpen,
   renameBlockedReason,
   onSetTabColor,
@@ -173,6 +175,12 @@ export function SortableTabContextMenu({
           orcaSessionId: nativeChat?.sessionId ?? null
         }}
       />
+      {onDuplicate ? (
+        <ContextMenuItem onSelect={onDuplicate}>
+          <Files className="size-3.5 shrink-0" />
+          {t('components.tab.bar.SortableTabContextMenu.duplicateTab', 'Duplicate')}
+        </ContextMenuItem>
+      ) : null}
       <ContextMenuSeparator />
       {expansion && (onCloseSplitPane || splitTerminal) ? (
         <PaneExpandMenuItem menuKind="context" expansion={expansion} />

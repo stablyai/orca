@@ -33,6 +33,7 @@ export type SortableTabProps = {
   onCloseToRight: (tabId: string) => void
   onCloseToLeft: (tabId: string) => void
   onCloseSplitPane?: () => void
+  onDuplicate?: () => void
   onSetCustomTitle: (tabId: string, title: string | null) => void
   onSetTabColor: (tabId: string, color: string | null) => void
   onTogglePin: () => void

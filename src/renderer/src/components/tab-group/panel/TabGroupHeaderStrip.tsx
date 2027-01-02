@@ -190,6 +190,7 @@ export function TabGroupHeaderStrip({
                 }
               }}
               onDuplicateBrowserTab={commands.duplicateBrowserTab}
+              onDuplicateTab={commands.duplicateTab}
               onCloseAllFiles={commands.closeAllEditorTabsInGroup}
               onMakePreviewFilePermanent={(_fileId, tabId) => {
                 if (!tabId) {

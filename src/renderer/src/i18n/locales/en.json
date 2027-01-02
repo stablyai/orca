@@ -26221,7 +26221,8 @@
           "scrollColorsRight": "Scroll colors right",
           "regenerateTitle": "Regenerate Title",
           "regeneratingTitle": "Regenerating Title…",
-          "regenerateTitleFailed": "Couldn't regenerate tab title"
+          "regenerateTitleFailed": "Couldn't regenerate tab title",
+          "duplicateTab": "Duplicate"
         },
         "BrowserTab": {
           "closeOthers": "Close others",
