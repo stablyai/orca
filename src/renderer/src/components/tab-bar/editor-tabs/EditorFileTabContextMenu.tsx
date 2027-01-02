@@ -96,6 +96,7 @@ export function EditorFileTabContextMenu({
 
   return (
     <ContextMenuContent
+      loop
       animation="none"
       className="min-w-[13rem] max-w-[calc(100vw-1rem)] whitespace-nowrap"
       onCloseAutoFocus={(event) => {
