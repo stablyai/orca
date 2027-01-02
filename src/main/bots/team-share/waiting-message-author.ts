@@ -31,7 +31,7 @@ export function authorLostChat(
   if (shareRoles.accessOf(person) === 'none') {
     return true
   }
-  const mayHaveLost = shareRoles.readable() && shareRoles.roleOf(person) === 'member'
+  const mayHaveLost = shareRoles.roleNow(person) === 'member'
   const scope = { kind: 'bot-share', ...person, member: true } as const
   if (!mayHaveLost || botShareSeesChat(runtime, scope, sessionId)) {
     return false

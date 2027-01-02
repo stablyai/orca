@@ -9,7 +9,7 @@ export const UNSET_BOT_SESSION_HOOKS: BotSessionHooks = {
   groupRoomOf: () => null,
   recentChats: async () => null,
   unansweredQuestionNote: async () => null,
-  writerLines: { line: async () => null, forget: () => {} },
+  writerLines: { line: async () => null, membersAtStart: () => new Set(), forget: () => {} },
   chatsOf: async () => [],
   sendItemMail: async () => false
 }
