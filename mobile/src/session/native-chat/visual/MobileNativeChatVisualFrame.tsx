@@ -32,14 +32,18 @@ type MobileNativeChatVisualFrameProps = {
 
 const FADE = { duration: MOTION_ROLES.contentSwap.crossfadeMs, curve: EASE_OUT } as const
 
+// WebKit applies touch-action per document and resets it in each scroller, so the chat's own rule misses a pinch here.
+const INLINE_WITHOUT_PAGE_ZOOM = '<style>html{min-height:100%}*{touch-action:pan-x pan-y}</style>'
+
 export const MobileNativeChatVisualFrame = memo(function MobileNativeChatVisualFrame({
-  html,
+  html: visualHtml,
   hasLocalImages,
   title,
   mode
 }: MobileNativeChatVisualFrameProps) {
   const scripted = useMobileNativeChatVisualFrameGrant()
   const allowExternalOrigins = hasLocalImages === false
+  const html = mode === 'inline' ? INLINE_WITHOUT_PAGE_ZOOM + visualHtml : visualHtml
   const [loaded, setLoaded] = useState(false)
   const onLoad = useCallback(() => setLoaded(true), [])
   // A sealed frame loads only once its remote images have, and its text must not wait for them.

@@ -1,4 +1,12 @@
-import { memo, useCallback, useContext, useMemo, useState, type ComponentProps } from 'react'
+import {
+  memo,
+  useCallback,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  type ComponentProps
+} from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { Maximize2 } from 'lucide-react-native'
 import type { NativeChatVisualDirective } from '#shared/native-chat/visuals/native-chat-visual-directive'
@@ -65,6 +73,7 @@ function MobileNativeChatVisualDrawer({
       fullWidth
       contentScrollable={false}
     >
+      <PageZoomRestoredOnClose />
       <SheetHeader title={page.title} onClose={onClose} />
       <MobileNativeChatVisualFrame {...page} mode="fullscreen" />
     </BottomDrawer>
@@ -173,6 +182,32 @@ export const MobileNativeChatVisual = memo(function MobileNativeChatVisual({
     </View>
   )
 })
+
+// Long enough for the browser to apply the cap before it is lifted.
+const CAP_MS = 300
+
+const pageZoom = () => window.visualViewport?.scale ?? 1
+
+/** A pinch in a frame zooms the whole page, and nothing else zooms it back. */
+function PageZoomRestoredOnClose(): null {
+  // Runs as the closed sheet leaves the page: Chromium applies the cap only with a layout.
+  useLayoutEffect(() => {
+    const opened = pageZoom()
+    return () => {
+      const viewport = document.querySelector<HTMLMetaElement>('meta[name="viewport"]')
+      if (!viewport || pageZoom() <= opened) {
+        return
+      }
+      // Script cannot set the zoom, but a cap pulls it down.
+      const { content } = viewport
+      viewport.content = `${content}, maximum-scale=${opened}`
+      setTimeout(() => {
+        viewport.content = content
+      }, CAP_MS)
+    }
+  }, [])
+  return null
+}
 
 const stylesSheet = themedStyleSheet((colors) => ({
   frame: {
