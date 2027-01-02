@@ -173,6 +173,9 @@ it('rebuilds retired waiters from claudeSnapshot so post-restart echoes settle h
         }
       })
       if (handoverAt !== undefined) {
+        const { payload_json } = db
+          .prepare('SELECT payload_json FROM journal_submission_attempts WHERE message_id=?')
+          .get(clientMessageId)!
         await run({
           target,
           savedAt: handoverAt,
@@ -180,9 +183,12 @@ it('rebuilds retired waiters from claudeSnapshot so post-restart echoes settle h
             kind: 'handover',
             input: {
               clientMessageId,
-              body,
               fence: 1,
-              turnScope: { kind: 'thread' }
+              turnScope: { kind: 'thread' },
+              acceptedSequence: JSON.parse(String(payload_json)).acceptedSequence,
+              carries: [],
+              handedOverAt: handoverAt,
+              renew: false
             }
           }
         })

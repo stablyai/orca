@@ -3,7 +3,8 @@
 import { randomUUID } from 'node:crypto'
 import type {
   BotGitHubConnectStart,
-  BotGitHubConnectState
+  BotGitHubConnectState,
+  BotGitHubConnectUsed
 } from '#shared/bots/connectors/bot-github-connect'
 import {
   askGitHubDeviceCode,
@@ -102,21 +103,22 @@ export class GitHubAccountConnects {
     return user ? { kind: 'signed-in', login: user.login } : { kind: 'waiting' }
   }
 
-  /** The person said yes to the account they saw; false once there is none to take. */
-  async use(connectId: string): Promise<boolean> {
+  /** The person said yes to the account they saw. */
+  async use(connectId: string): Promise<BotGitHubConnectUsed> {
     const one = this.open.get(connectId)
     if (!one?.tokens || !one.user || this.now() >= one.code.expiresAt) {
-      return false
+      return { connected: false, reason: 'expired' }
     }
-    const isConnected = await this.accounts
+    let reason: BotGitHubConnectUsed['reason'] = 'expired'
+    const connected = await this.accounts
       .connect(one.botId, one.user, one.tokens, () => this.isWanted(one.botId, connectId))
       .catch((error: unknown) => {
-        // Said as a clear no: without an answer the page takes it for possibly saved.
         console.warn("[bots] a GitHub account couldn't be saved", error)
+        reason = 'notSaved'
         return false
       })
     this.cancel(connectId)
-    return isConnected
+    return connected ? { connected } : { connected, reason }
   }
 
   cancel(connectId: string): void {
