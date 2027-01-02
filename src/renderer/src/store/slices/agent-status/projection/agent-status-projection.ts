@@ -144,6 +144,26 @@ export class AgentStatusProjection {
   summary(worktreeId: string): WorktreeAgentActivitySummary {
     return this.data.worktrees.get(worktreeId)?.summary ?? EMPTY_SUMMARY
   }
+  /** Exclude only proven foreign panes. Working panes without a display row still block. */
+  hasLiveWorkingIn(worktreeId: string, ownedKeys: readonly string[]): boolean {
+    const bucket = this.data.worktrees.get(worktreeId)
+    if (!bucket?.summary.hasLiveWorking || ownedKeys === bucket.arrangement) {
+      return bucket?.summary.hasLiveWorking ?? false
+    }
+    const owned = new Set(ownedKeys)
+    let remaining = bucket.counts.get('hasLiveWorking') ?? 0
+    for (const key of bucket.arrangement) {
+      const source = this.data.contributions.get(key)
+      if (
+        source?.worktreeId === worktreeId &&
+        source.flags.includes('hasLiveWorking') &&
+        !owned.has(key)
+      ) {
+        remaining--
+      }
+    }
+    return remaining > 0
+  }
   tabPanes(tabId: string, done: boolean): readonly TabAgentPane[] {
     const icons = this.data.iconsByTab.get(tabId)
     if (!icons) {
