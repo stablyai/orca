@@ -60,7 +60,10 @@ import { AgentDetectionCatalog } from '@/components/settings/agents/launch/Agent
 import type { AgentCatalogRowProps } from '@/components/settings/agents/launch/AgentCatalogRow'
 import { HostAgentEnvironmentEditor } from '@/components/settings/agents/launch/HostAgentEnvironmentEditor'
 import { buildCodexSessionSourceHomeControl } from '@/components/agent/launch-settings/codex-session-source-home-control'
-import { buildAgentOpensAs } from '@/lib/agent-session/launch/native-chat-provider-choice'
+import {
+  buildAgentOpensAs,
+  usePairedChatAgents
+} from '@/lib/agent-session/launch/native-chat-provider-choice'
 import {
   AgentChatRuntimeArea,
   chatUnavailableOnThisDesktop
@@ -133,6 +136,7 @@ export function AgentLaunchSettingsCatalog({
   }, [isLocalTarget, localWorktreeId])
   const detectedIds = useMemo(() => (detected ? new Set(detected) : null), [detected])
   const hostAgentsVersion = useHostStructuredAgentsVersion()
+  const pairedAgents = usePairedChatAgents(hostAgentsVersion)
   const installedHere = useAppStateValue(readNativeDetectedAgents)
   const workspace =
     detectionTarget.kind === 'runtime'
@@ -324,6 +328,7 @@ export function AgentLaunchSettingsCatalog({
       ...cliRowProps(agent, isDetected),
       opensAs: local
         ? buildAgentOpensAs({
+            pairedAgents,
             agent: agent.id,
             cliDetected: installedHere === null ? null : installedHere.includes(agent.id),
             chatProgramHere: chatOnly.has(agent.id),

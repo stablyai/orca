@@ -27,6 +27,7 @@ import {
 } from '../../agent/launch-settings/AgentChatChoiceControls'
 import {
   buildAgentOpensAs,
+  usePairedChatAgents,
   type AgentOpensAs
 } from '../../../lib/agent-session/launch/native-chat-provider-choice'
 import { ManagedRuntimeInstallRow } from '../../managed-runtime/ManagedRuntimeInstallRow'
@@ -46,6 +47,7 @@ export function ChatAgentLaunchSettings({
 }): React.JSX.Element {
   const t = useTranslate()
   const hostAgentsVersion = useHostStructuredAgentsVersion()
+  const pairedAgents = usePairedChatAgents(hostAgentsVersion)
   useChatProgramFacts(WORKSPACE)
   useEffect(() => {
     void useAppStore.getState().ensureNativeDetectedAgents()
@@ -70,6 +72,7 @@ export function ChatAgentLaunchSettings({
   const rows = getAgentCatalog().flatMap((agent) => {
     const opensAs = recomputeOn([hostAgentsVersion], () =>
       buildAgentOpensAs({
+        pairedAgents,
         agent: agent.id,
         cliDetected: detected === null ? null : detected.includes(agent.id),
         chatProgramHere: chatOnly.has(agent.id),
