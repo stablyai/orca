@@ -336,6 +336,8 @@ orca bot chats close <chat-id>... --bot <name> --json # history stays
 orca bot chats open <chat-id> --bot <name> --json     # opens a closed chat again
 ```
 
+If you lost the ID of a closed chat, run `orca bot chats --bot "Review" --all --json` with your bot’s name. The regular list hides closed chats. Copy the matching ID into `orca bot chats open <chat-id> --bot "Review"` to resume that conversation.
+
 To locate the calling chat in a specific bot's chat list, run this read-only command on the bot's host:
 
 ```bash
