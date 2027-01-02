@@ -2,7 +2,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 import {
   ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
   ORCHESTRATION_CONTRACT_VERSION,
-  ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY
+  ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_FALLBACK_AGENTS_RUNTIME_CAPABILITY
 } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { WorkerStartParams } from '../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 import { peerCoordinatorCaller } from '../../addressing/orchestration-caller-identity'
@@ -86,7 +87,8 @@ async function withPairedServer(test: (paired: PairedServer) => Promise<void>): 
             runtimeId: 'rt_server',
             capabilities: [
               ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
-              ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY
+              ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
+              ORCHESTRATION_WORKER_FALLBACK_AGENTS_RUNTIME_CAPABILITY
             ]
           }
         }
@@ -529,5 +531,20 @@ it('orders such a worker, and the workers under it, from no server too old to ke
     await expect(
       gitHubOfRemoteStart(home.runtime, SERVER, 'term_coord', { orchestrationCaller: undefined })
     ).rejects.toThrow('Update Orca on server first')
+  })
+})
+
+it("never lets a server's own shared fallback list move a worker this Orca placed on it", async () => {
+  await withPairedServer(async ({ server, startOnServer }) => {
+    const shared = vi
+      .spyOn(server.runtime.parts.workers, 'getSharedFallbackAgents')
+      .mockReturnValue([{ agent: 'claude' }])
+    const started = await startOnServer({ spec: 'stay there', agent: 'codex' }, 'req_stay')
+    if (!isStartReceipt(started)) {
+      throw new Error('expected a start receipt from the server')
+    }
+    const row = server.db.workerDispatches.getWorkerDispatch(started.dispatchId)
+    expect(JSON.parse(row?.start_options ?? '{}')).not.toHaveProperty('fallbackAgents')
+    expect(shared).not.toHaveBeenCalled()
   })
 })

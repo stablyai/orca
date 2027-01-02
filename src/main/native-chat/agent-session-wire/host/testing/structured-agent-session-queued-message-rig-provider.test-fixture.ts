@@ -333,9 +333,12 @@ export type RigSendOptions = {
   /** With internal: a host send of a person's words, as a bot room delivers one. */
   personsMessage?: true
   from?: AgentMessageSource
-  typedBy?: AgentJournalMessageItem['typedBy']
   /** With internal: what Orca writes on a message it delivers, such as a connector's. */
   origin?: AgentJournalMessageItem['origin']
+  asker?: AgentJournalMessageItem['asker']
+  typedBy?: AgentJournalMessageItem['typedBy']
+  quoted?: AgentJournalMessageItem['quoted']
+  skills?: AgentJournalMessageItem['skills']
   carried?: Readonly<Record<string, string>>
   optionsAgent?: 'claude' | 'codex'
   writtenBehindTurn?: true
@@ -355,8 +358,11 @@ export function rigMessage(text: string, options?: RigSendOptions): AgentJournal
       ? { blocks: [...message.blocks, { type: 'image-ref', path: options.imagePath }] }
       : {}),
     ...(options?.from ? { from: options.from } : {}),
+    ...(options?.origin ? { origin: options.origin } : {}),
+    ...(options?.asker ? { asker: options.asker } : {}),
     ...(options?.typedBy ? { typedBy: options.typedBy } : {}),
-    ...(options?.origin ? { origin: options.origin } : {})
+    ...(options?.quoted ? { quoted: options.quoted } : {}),
+    ...(options?.skills ? { skills: options.skills } : {})
   }
 }
 

@@ -94,7 +94,7 @@ export function botTargetPatch(
   if (run === current && results === current && reaction === current) {
     return {}
   }
-  const { chat: _chat, agentSetup: _setup, ...saved } = current
+  const { chat: _chat, agentSetup: _setup, useBotFallback: _fallback, ...saved } = current
   return {
     bot: {
       ...saved,
@@ -102,6 +102,9 @@ export function botTargetPatch(
       runsIn: run.runsIn,
       ...(run.runsIn === 'chat' && run.chat ? { chat: run.chat } : {}),
       ...(run.runsIn === 'new' && run.agentSetup ? { agentSetup: run.agentSetup } : {}),
+      ...(run.runsIn === 'new' && run.agentSetup && run.useBotFallback
+        ? { useBotFallback: true }
+        : {}),
       resultsTo: results.resultsTo,
       ...(reaction === bot ? { letBotReact: bot.letBotReact } : {})
     }

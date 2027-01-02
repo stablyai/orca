@@ -453,6 +453,10 @@
     "reason": "CLI and agent text."
   },
   {
+    "filePath": "src/shared/bots/fallback/fallback-agent-entry-spec.ts",
+    "reason": "CLI and RPC errors for the fallback entry syntax."
+  },
+  {
     "filePath": "src/shared/bots/items/bot-item-ask.ts",
     "reason": "Agent mail for item asks."
   },
