@@ -1,5 +1,5 @@
-import { useId, useMemo } from 'react'
-import { flushSync } from 'react-dom'
+import { createRef, useId, useState } from 'react'
+import { createPortal, flushSync } from 'react-dom'
 import { ArrowUp, LoaderCircle } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -15,34 +15,39 @@ import { useLatestHandler } from '@/lib/use-latest-handler'
 import { ComposerBaseRefPicker } from '../new-workspace/branch-selection/ComposerBaseRefPicker'
 import { ComposerBranchToggle } from '../new-workspace/branch-selection/ComposerBranchToggle'
 import { shouldShowComposerBaseRefPicker } from '../new-workspace/branch-selection/base-ref-picker-visibility'
-import {
-  PROPERTY_KEY_CLASS,
-  PROPERTY_ROW_CLASS
-} from '../new-workspace/composer/composer-property-row-classes'
 import { ComposerAgentPicker } from '../new-workspace/composer/ComposerAgentPicker'
 import { NativeChatComposerPrimaryButton } from '../native-chat/composer/controls/NativeChatComposerPrimaryButton'
+import type { StepEffort } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import { NativeChatPaneFileDropSurface } from '../native-chat/attachments/intake/NativeChatPaneFileDropSurface'
 import type {
   NativeChatComposerDraft,
   NativeChatComposerDraftImage
 } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
-import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type {
   ComposerPageSections,
   NewWorkspaceComposerCardProps
 } from '../new-workspace/composer/new-workspace-composer-card-props'
 import type { StartPageComposerProps } from '@/lib/workspace/creation/start-page-composer-props'
+import { getComposerMemberDraft } from '@/lib/workspace/creation/composer-member-base-branches-draft'
 import { linkedReviewNote } from '@/lib/workspace/creation/linked-review-note'
 import { focusOpenStartPage } from '@/lib/workspace/creation/start-page-field-focus'
-import { ContactPicture, useStartPageContactChoices } from './start-page-contact-choices'
+import { useStartPageContactPicker } from './start-page-contact-choices'
+import { BotWorkspaceChatRoom } from '../bots/chats/use-bot-chat-composer-room'
 import { StartPageNotices } from './StartPageNotices'
+import { StartPageOptionsFields } from './StartPageOptionsPanel'
+import { StartPageQuickOpen } from './StartPageQuickOpen'
+import { MovableElementSlot, useMovableElement } from './MovableElementSlot'
+import { hostUpdateTakesSend, StartPageHostUpdateButton } from './StartPageHostUpdateButton'
+import { StartPageHostUpdateLine } from './StartPageHostUpdateLine'
+import { useSendAfterHostUpdate } from './use-send-after-host-update'
 import { StartPageAddButton } from './StartPageAddButton'
 import { useStartPageSourceMenu } from './use-start-page-source-menu'
+import type { StartPageHostUpdate } from '@/lib/workspace/creation/start-page-host-update'
 import './start-page.css'
 
 function createActionLabel(
   createsWorkspace: boolean,
-  agent: TuiAgent | null,
+  agent: string | null,
   hasTask: boolean,
   t: Translate
 ): string {
@@ -98,6 +103,7 @@ function workspaceOptions(props: NewWorkspaceComposerCardProps, startsThread: bo
     (choosesBase || (props.canReuseSelectedBranch && !props.reuseSelectedBranch)) ? (
       <ComposerBaseRefPicker
         repoId={props.repoId}
+        repo={props.selectedRepo}
         baseBranch={props.baseBranch}
         onBaseBranchChange={props.onBaseBranchChange}
         resetHint={null}
@@ -114,12 +120,34 @@ function workspaceOptions(props: NewWorkspaceComposerCardProps, startsThread: bo
   }
 }
 
+/** Until then, a chat could still turn into a terminal. */
+function listsAgents({ agentSurfaceRows }: NewWorkspaceComposerCardProps): boolean {
+  const model = agentSurfaceRows?.model
+  return model?.state === 'settled' && model.detection.detectedIds !== null
+}
+
+/** What the machine's chip shows of its old Orca; the line beside it says it in words. */
+function hostUpdateMark(
+  update: StartPageHostUpdate | null
+): 'failed' | 'blocked' | 'old' | undefined {
+  const failed =
+    update?.entry?.phase === 'failed' &&
+    !update.entry.managedCheckFailed &&
+    !update.running &&
+    !update.checking
+  if (failed) {
+    return 'failed'
+  }
+  return update?.need ? (update.need === 'start' ? 'blocked' : 'old') : undefined
+}
+
 /** "What should we work on?": the create form as one prompt box with its choices under it. */
 // oxlint-disable-next-line max-lines-per-function, complexity -- lays out the one form; its rows only choose which shared field to draw.
 export function StartPageComposer({
   nameRow,
   box,
   projectSection,
+  runTargetSection,
   nameSection,
   memberBranchesSection,
   advancedSection,
@@ -134,10 +162,15 @@ export function StartPageComposer({
   contact,
   prompt,
   task,
+  quickOpen,
   command,
   modelPill,
+  readWorkspaceChoices,
+  hostUpdate: pickedHostUpdate = null,
+  draftScopeKey,
   host,
   projectErrorId,
+  onAddProject,
   disabledReason,
   ...props
 }: NewWorkspaceComposerCardProps &
@@ -146,6 +179,7 @@ export function StartPageComposer({
   const t = useTranslate()
   const disabledReasonId = useId()
   const { quickAgent, createDisabled, creating, onCreate, smartNameSelection } = props
+  const { worktreeId, botMentionHostId = null } = task
   const submitting = creating || starting
   const busy = submitting || uploading
   // One that is not listed yet still gets a box, so what was written to it shows.
@@ -161,16 +195,14 @@ export function StartPageComposer({
     contact && !task.hasTask
       ? t('startPage.openAgent', 'Open {{agent}}', { agent: contact.name })
       : createActionLabel(namesCreate, taskAgent, task.hasTask, t)
-  const contactChoices = useStartPageContactChoices(contacts, contact?.name)
-  const pickedContact = contacts.list.find(({ key }) => key === contacts.pickedKey)
-  const contactName = contact?.name
-  const picture = useMemo(
-    () =>
-      contactName
-        ? { name: contactName, picture: <ContactPicture contact={pickedContact} /> }
-        : undefined,
-    [contactName, pickedContact]
-  )
+  const { choices: contactChoices, picture } = useStartPageContactPicker({
+    contacts,
+    contact,
+    draftScopeKey,
+    noProject: props.noProject,
+    projectCount: props.projectChips?.ranked.length || (props.projectOptions?.length ?? 0),
+    disabled: busy || Boolean(disabledReason || props.projectLocked)
+  })
   const pickAgent = useLatestHandler((...pick: Parameters<typeof props.onQuickAgentChange>) => {
     contacts.onPick(null)
     props.onQuickAgentChange(...pick)
@@ -203,7 +235,44 @@ export function StartPageComposer({
       void create()
     }
   })
-  const agentPicker = (
+  const [stepEffortRef] = useState(() => createRef<StepEffort>())
+  // A bot or group starts on its own machine, whatever the project's is.
+  const hostUpdate = contact ? null : pickedHostUpdate
+  const afterUpdate = useSendAfterHostUpdate({
+    update: hostUpdate,
+    hostId: task.hostId,
+    draftScopeKey,
+    readDestination: () =>
+      JSON.stringify([
+        props.noProject?.selected ? null : props.repoId,
+        startsThread ? (props.noProject?.selected ? null : (worktreeId ?? null)) : 'new',
+        quickAgent,
+        props.agentPickerDraft,
+        contacts.pickedKey,
+        command?.value,
+        startsThread
+          ? null
+          : [
+              props.selectedProjectId,
+              getComposerMemberDraft(
+                draftScopeKey,
+                props.selectedProjectId ?? props.selectedRepoProjectId
+              ),
+              props.selectedProjectHostSetupId,
+              readWorkspaceChoices?.(),
+              props.name,
+              props.baseBranch,
+              smartNameSelection,
+              props.setupAgentStartupPolicy
+            ]
+      ]),
+    canSend: !createDisabled && !busy && (quickAgent === null || listsAgents(props)),
+    send: submit
+  })
+  const waitsForUpdate = afterUpdate.waitingFor !== null
+  const pickerElement = useMovableElement()
+  const agentPicker = <MovableElementSlot element={pickerElement} />
+  const agentPickerContent = createPortal(
     <div
       // As a block the picker's inline button would hang on a text baseline.
       className="flex min-w-0 items-center text-chat-foreground-faint [&>div]:flex [&>div]:min-w-0"
@@ -211,15 +280,17 @@ export function StartPageComposer({
     >
       <ComposerAgentPicker
         {...props}
-        onCreate={submit}
         onPicked={focusOpenStartPage}
-        inline="chip"
+        chip
+        disabled={uploading}
         modelPill={modelPill}
+        stepEffortRef={stepEffortRef}
         onQuickAgentChange={pickAgent}
         contacts={contactChoices}
         contact={picture}
       />
-    </div>
+    </div>,
+    pickerElement
   )
   const canFindSources =
     source !== null && smartNameSelection === null && !props.selectedRepoRequiresConnection
@@ -232,7 +303,16 @@ export function StartPageComposer({
     hasTaskBox: taskAgent !== null
   })
   const describedBy = disabledReason ? disabledReasonId : undefined
-  const primary = (
+  const sendsAfterUpdate =
+    waitsForUpdate || (hostUpdate !== null && hostUpdateTakesSend(hostUpdate))
+  const primary = sendsAfterUpdate ? (
+    <StartPageHostUpdateButton
+      update={hostUpdate}
+      waits={waitsForUpdate}
+      hasTask={task.hasTask}
+      onUpdate={afterUpdate.updateAndSend}
+    />
+  ) : (
     <Tooltip>
       <TooltipTrigger asChild>
         {/* A disabled button gets no pointer events, so the wrapper carries the hover. */}
@@ -257,12 +337,14 @@ export function StartPageComposer({
     </Tooltip>
   )
   const { basePicker, ...options } = workspaceOptions(props, startsThread)
-  return (
+  const form = (
     // The card around this refuses dropped files; the task box takes them.
     <NativeChatPaneFileDropSurface className="relative flex min-w-0 flex-col gap-2">
       <h1
         className={cn(
-          'pb-7 text-center text-2xl leading-tight font-semibold tracking-tight text-balance text-foreground transition-opacity duration-150 md:text-[1.75rem]',
+          'text-center text-2xl leading-tight font-semibold tracking-tight text-balance text-foreground transition-[opacity,translate] duration-150 motion-reduce:transition-opacity md:text-[1.75rem]',
+          // Without the project row, the dictation pill rises past pb-7; lift the headline clear of it.
+          contact || props.projectLocked ? 'pb-7 [[data-dictation-open]_&]:-translate-y-6' : 'pb-8',
           // A one-line menu would cut the headline in half.
           source?.menu && 'opacity-0'
         )}
@@ -271,12 +353,15 @@ export function StartPageComposer({
           ? t('startPage.chatWith', 'Chat with {{name}}', { name: contact.name })
           : t('startPage.title', 'What should we work on?')}
       </h1>
+      {contact || props.projectLocked ? null : projectSection}
       <div
         ref={box}
         data-start-page-box=""
+        data-native-chat-notes-root=""
         onKeyDownCapture={sources.onKeyDownCapture}
         className="@container rounded-xl border border-chat-composer-border bg-chat-composer-surface shadow-xs"
       >
+        {agentPickerContent}
         {showsName ? (
           <div
             ref={nameRow}
@@ -305,25 +390,30 @@ export function StartPageComposer({
           </div>
         ) : null}
         {taskAgent !== null ? (
-          task.render({
-            disabled: createDisabled || submitting,
-            agent: taskAgent,
-            contactName: contact?.name,
-            worktreeId: task.worktreeId,
-            hostId: task.hostId,
-            holdsFiles: task.holdsFiles,
-            handle: task.box,
-            agentPicker,
-            attach: sources.attach,
-            findsSources: canFindSources,
-            linkedSource: source?.inTask ?? null,
-            onUnlinkSource: sources.unlink,
-            onCaret: sources.onCaret,
-            primary,
-            onUploadingChange: task.onUploadingChange,
-            onUploadFailed: task.onUploadFailed,
-            onSend: send
-          })
+          <BotWorkspaceChatRoom workspaceId={worktreeId} hostId={botMentionHostId} sessionId={null}>
+            {task.render({
+              disabled: createDisabled || submitting,
+              agent: taskAgent,
+              contactName: contact?.name,
+              worktreeId,
+              skillHostId: task.skillHostId,
+              skillRepoId: task.skillRepoId,
+              hostId: task.hostId,
+              holdsFiles: task.holdsFiles,
+              handle: task.box,
+              agentPicker,
+              stepEffortRef,
+              attach: sources.attach,
+              findsSources: canFindSources,
+              linkedSource: source?.inTask ?? null,
+              onUnlinkSource: sources.unlink,
+              onCaret: sources.onCaret,
+              primary,
+              onUploadingChange: task.onUploadingChange,
+              onUploadFailed: task.onUploadFailed,
+              onSend: send
+            })}
+          </BotWorkspaceChatRoom>
         ) : (
           <div className="p-1.5">
             {command ? (
@@ -373,31 +463,43 @@ export function StartPageComposer({
         )}
       </div>
       {sources.menu}
-      <div className="@container">
-        <div data-start-page-chips="" className="flex min-w-0 flex-wrap items-center gap-1 pl-2">
-          {contact ? null : projectSection}
-          {contact
-            ? null
-            : placement?.({
-                ...options,
-                onToggle: props.onToggleAdvanced,
-                changed: options.changed || disabledReason !== undefined,
-                onSubmit: createDisabled || busy ? null : submit,
-                content: (
-                  <>
-                    {basePicker ? (
-                      <div className={PROPERTY_ROW_CLASS}>
-                        <span className={PROPERTY_KEY_CLASS}>
-                          {t('startPage.startFrom', 'Start from')}
-                        </span>
-                        {basePicker}
-                      </div>
-                    ) : null}
-                    {advancedSection}
-                  </>
-                )
-              })}
+      <div className="@container mt-2 flex items-start gap-2">
+        {/* Apart on one row; a line that does not fit goes under the chips, level with the first. */}
+        <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1 pl-2">
+          <div
+            data-start-page-chips=""
+            data-host-update={hostUpdateMark(hostUpdate)}
+            className="flex min-w-0 flex-wrap items-center gap-1"
+          >
+            {contact ? null : props.projectLocked ? projectSection : runTargetSection}
+            {contact
+              ? null
+              : placement?.({
+                  ...options,
+                  onToggle: props.onToggleAdvanced,
+                  changed: options.changed || disabledReason !== undefined,
+                  onSubmit: createDisabled || busy ? null : submit,
+                  content: (
+                    <StartPageOptionsFields
+                      name={props.name}
+                      onNameValueChange={props.onNameValueChange}
+                      basePicker={basePicker}
+                    >
+                      {advancedSection}
+                    </StartPageOptionsFields>
+                  )
+                })}
+          </div>
+          <StartPageHostUpdateLine
+            update={hostUpdate}
+            waitingFor={afterUpdate.waitingFor}
+            onCancelSend={afterUpdate.cancel}
+            onManageHosts={props.onManageHosts}
+          />
         </div>
+        {!quickOpen ? null : (
+          <StartPageQuickOpen {...quickOpen} disabled={quickOpen.disabled || busy} />
+        )}
       </div>
       <StartPageNotices
         {...props}
@@ -405,10 +507,16 @@ export function StartPageComposer({
         startsThread={startsThread}
         host={host}
         projectErrorId={projectErrorId}
+        onAddProject={onAddProject}
         disabledReason={disabledReason}
         disabledReasonId={disabledReasonId}
       />
       {startsThread ? null : memberBranchesSection}
     </NativeChatPaneFileDropSurface>
+  )
+  return (
+    <div className="contents" {...afterUpdate.cancelOnChange}>
+      {form}
+    </div>
   )
 }

@@ -1,4 +1,5 @@
 import { captureNotificationTransportOwner } from '@/attention/notification-subject-owner'
+import { isSnoozedFinishBell } from '@/components/sidebar/threads/snooze/is-snoozed-finish'
 import { hasPendingHookLaneCompletion } from '@/components/terminal-pane/agent-completion/hook-lane/agent-hook-completion-notifications'
 import { useAppStore } from '@/store/index'
 import { isFreshNonDoneAgentStatus } from '#shared/agent-status/contracts/agent-status-freshness'
@@ -56,12 +57,14 @@ export class TerminalBellCompletionArbitration {
   noteBell(): void {
     const { session } = this
     // Treat standalone restored-session BEL as authoritative output; any suppression belongs in explicit notification policy.
-    session.deps.markTerminalBell({
-      worktreeId: session.deps.worktreeId,
-      tabId: session.deps.tabId,
-      paneKey: session.cacheKey,
-      workspaceOwner: captureNotificationTransportOwner(session.transport)
-    })
+    if (!isSnoozedFinishBell(session.deps.worktreeId, session.cacheKey)) {
+      session.deps.markTerminalBell({
+        worktreeId: session.deps.worktreeId,
+        tabId: session.deps.tabId,
+        paneKey: session.cacheKey,
+        workspaceOwner: captureNotificationTransportOwner(session.transport)
+      })
+    }
     // Delay BEL’s OS notice so a same-burst title completion can win the shared cooldown.
     if (this.hookOwnedIdleAbsorbsBell) {
       return
@@ -128,16 +131,17 @@ export class TerminalBellCompletionArbitration {
     let graceElapsed = false
     const generationAtSchedule = this.completionGeneration
     const statusAtSchedule = this.readAgentStatus()
-    const hasNewerActiveHookStatus = (): boolean =>
-      options.agentCompletionSource === 'process-exit' &&
-      isNewerActiveStatus(this.readAgentStatus(), statusAtSchedule)
+    const superseded = (): boolean =>
+      options.agentCompletionSource === 'process-exit'
+        ? isNewerActiveStatus(this.readAgentStatus(), statusAtSchedule)
+        : !options.agentStatusSnapshot && !!this.readAgentStatus()?.mainAgent?.limitSwitchRegistered
 
     const dispatch = (): void => {
       this.clearPendingCompletion()
       if (
         generationAtSchedule !== this.completionGeneration ||
         !this.syncTrackingEnabled() ||
-        hasNewerActiveHookStatus()
+        superseded()
       ) {
         return
       }
@@ -145,8 +149,7 @@ export class TerminalBellCompletionArbitration {
     }
 
     const dispatchIfDetailed = (): void => {
-      if (hasNewerActiveHookStatus()) {
-        // A replaced active row belongs to a newer turn than the confirmed exit captured before the delay.
+      if (superseded()) {
         this.clearPendingCompletion()
         return
       }

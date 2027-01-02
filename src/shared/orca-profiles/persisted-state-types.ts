@@ -126,9 +126,11 @@ export type PersistedState = {
   bots?: Bot[]
   /** Bots on agents an older build cannot read, kept apart so a rollback's save leaves them be. */
   botsNewerAgents?: Bot[]
+  /** Bots with a list longer than older builds read, under a key none of them knows. */
+  botsOverLimits?: Bot[]
   /** Original records that failed validation. Only a later successful parse can make them live. */
   botsUnreadable?: unknown[]
-  /** Ids of `bots` and `botsNewerAgents` in the order saved, which the two lists alone lose. */
+  /** Ids of `bots`, `botsNewerAgents` and `botsOverLimits` in the order saved, which the lists alone lose. */
   botOrder?: string[]
   /** Each agent's shares by agent id, kept off its record (`bot-share-store.ts`). */
   botShares?: BotShareStore

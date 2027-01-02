@@ -16,4 +16,31 @@ describe('getProjectRemoteDisplay', () => {
       'https://gitlab.example.com:8929/group/team/repo'
     )
   })
+
+  it('does not link a dotless SSH host, which can be just a Host alias', () => {
+    expect(webUrlFor('git@github-work:acme/widgets.git')).toBeNull()
+    expect(webUrlFor('ssh://git@gitlab-work/group/repo.git')).toBeNull()
+    expect(webUrlFor('http://nas:3000/acme/widgets.git')).toBe('http://nas:3000/acme/widgets')
+    expect(
+      getProjectRemoteDisplay({
+        gitRemoteIdentity: {
+          canonicalKey: 'unused',
+          remoteName: 'origin',
+          remoteUrl: 'git@gitlab-work:group/repo.git',
+          webOrigin: 'https://gitlab.example.com'
+        }
+      })?.webUrl
+    ).toBe('https://gitlab.example.com/group/repo')
+  })
+
+  it('links the repository behind an Azure DevOps limited-refs clone address', () => {
+    const repositoryUrl = 'https://dev.azure.com/contoso/Project/_git/Repo'
+    expect(webUrlFor('https://dev.azure.com/contoso/Project/_git/_full/Repo')).toBe(repositoryUrl)
+    expect(webUrlFor('git@ssh.dev.azure.com:v3/contoso/Project/_optimized/Repo')).toBe(
+      repositoryUrl
+    )
+    expect(webUrlFor('https://dev.azure.com/contoso/Project/_git/_full')).toBe(
+      'https://dev.azure.com/contoso/Project/_git/_full'
+    )
+  })
 })

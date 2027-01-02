@@ -1,12 +1,12 @@
 import { useTranslate } from '@/i18n/use-translate'
-import type { AgentSessionCommandDetailTuple } from '../../../../../../../shared/agent-session/background-tasks/agent-session-command-details'
+import type { AgentSessionCommandDetailTuple } from '#shared/agent-session/background-tasks/agent-session-command-details'
 import { memo, useId, useState } from 'react'
 import { cn } from '@/lib/class-names'
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import { WorkerDockRowAction } from './WorkerDockRowAction'
 import { WorkerDockRowDetail } from './WorkerDockRowDetail'
 import { WorkerDockWorkflowTree } from './WorkerDockWorkflowTree'
-import type { WorkflowRunView } from '../../../../../../../shared/agent-status/presentation/workflow-run-view'
+import type { WorkflowRunView } from '#shared/agent-status/presentation/workflow-run-view'
 import type { WorkerDockExpandedDetail } from './worker-dock-open'
 import { WorkerDockRowHoverCard, type WorkerDockRowDetails } from './WorkerDockRowHoverCard'
 import { WorkerDockRowLine, WorkerDockWorkflowProgress } from './WorkerDockRowLine'
@@ -27,8 +27,8 @@ import {
 } from '../../../messages/events/NativeChatEventRow'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { ActivityRowButton } from '@/components/bots/work/ActivityRowButton'
-import type { WorkerDockEntry } from '../../../../../../../shared/orchestration/dock/worker-dock'
-import { workerDockActivityBadge } from '../../../../../../../shared/orchestration/workers/worker-activity-badge'
+import type { WorkerDockEntry } from '#shared/orchestration/dock/worker-dock'
+import { workerDockActivityBadge } from '#shared/orchestration/workers/worker-activity-badge'
 
 export type WorkerDockRowView = WorkerDockEntry & {
   retired?: boolean
@@ -45,6 +45,8 @@ export type WorkerDockRowView = WorkerDockEntry & {
   facts?: string
   /** Work that is over: it never counts beside work still listed as open. */
   ended?: boolean
+  /** A press has nothing to open or expand. */
+  opensNothing?: boolean
   /** It ended before the user's latest send. */
   seen?: boolean
 }
@@ -77,7 +79,9 @@ function WorkerDockRowMark({ row }: { row: WorkerDockRowView | undefined }) {
       <NativeChatEventIcon
         badge={workerDockActivityBadge(row) ?? workerDockBadge(row)}
         staticWorkingBadge
-        badgeClassName="group-hover/worker:bg-accent group-focus-within/worker:bg-accent"
+        badgeClassName={cn(
+          !row.opensNothing && 'group-hover/worker:bg-accent group-focus-within/worker:bg-accent'
+        )}
       >
         <AgentTypeIcon agentType={row.agent ?? null} size={14} />
       </NativeChatEventIcon>
@@ -218,7 +222,10 @@ export const WorkerDockRow = memo(function WorkerDockRow({
     >
       <div
         // `isolate` keeps the status mark's z-index (below) inside this row header.
-        className="group/worker relative isolate flex min-w-0 rounded-md hover:bg-accent has-focus-visible:bg-accent"
+        className={cn(
+          'group/worker relative isolate flex min-w-0 rounded-md',
+          !row?.opensNothing && 'hover:bg-accent has-focus-visible:bg-accent'
+        )}
       >
         {/* The open button stretches over the row header, so a press anywhere there opens or toggles it. */}
         <WorkerDockRowHoverCard details={details}>
@@ -226,7 +233,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
             data-worker-dock-open={rowId}
             aria-label={words.label}
             aria-description={doing || undefined}
-            aria-disabled={row ? undefined : true}
+            aria-disabled={row && !row.opensNothing ? undefined : true}
             aria-expanded={workflow ? treeOpen : wasExpanded ? Boolean(expandedDetail) : undefined}
             aria-controls={expandedDetail || treeOpen ? detailId : undefined}
             className={cn(
@@ -236,7 +243,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
             onClick={(event) => {
               if (workflow) {
                 opened?.set(rowId, !treeOpen)
-              } else if (row) {
+              } else if (row && !row.opensNothing) {
                 onOpen(row, event.currentTarget)
               }
             }}

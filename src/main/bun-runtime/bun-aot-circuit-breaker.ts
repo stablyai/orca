@@ -8,23 +8,30 @@ import {
   trackBunAotStartupDiagnostic,
   type BunAotHealthRole
 } from './bun-aot-runtime-health'
+import { clearUnprovenStart, recordUnprovenStart, setScannerHeldOnNode } from './bun-aot-slow-start'
 import { errorMessage } from '#shared/errors/error-message'
 
 export const FALLBACK_CIRCUIT_BREAKER_THRESHOLD = 2
 export const FALLBACK_CIRCUIT_BREAKER_WINDOW_MS = 10 * 60_000
 
-export type BunAotCircuitBreakerOutcome = {
+type BunAotCircuitBreakerOutcome = {
   tripped: boolean
+  /** The scanner was only slow, so it alone leaves Bun for this session. */
+  scannerSlow?: boolean
   reason: string
   consecutiveFailures: number
 }
+
+type BunAotFailure = { at: number; slowStart: boolean }
 
 /**
  * Per-role rolling circuit breaker for desktop Bun AOT helper startups.
  * Validated readiness clears that role's streak; failures outside the rolling window expire.
  */
 export class BunAotCircuitBreaker {
-  private readonly failures = new Map<BunAotHealthRole, number[]>()
+  private readonly failures = new Map<BunAotHealthRole, BunAotFailure[]>()
+  private scannerProven = false
+  private unprovenEarlier = false
   private tripped: boolean
   private readonly threshold: number
   private readonly windowMs: number
@@ -48,6 +55,24 @@ export class BunAotCircuitBreaker {
 
   recordSuccess(role: BunAotHealthRole): void {
     this.failures.delete(role)
+    if (role === 'scanner') {
+      this.scannerProven = true
+      this.unprovenEarlier = false
+    }
+  }
+
+  /** Bun's scanner has started in this session, so a later timeout is the computer being slow. */
+  isScannerProven(): boolean {
+    return this.scannerProven
+  }
+
+  /** An earlier session never saw Bun's scanner start, so a second one like it trips the breaker. */
+  noteUnprovenScannerStart(): void {
+    this.unprovenEarlier = !this.scannerProven
+  }
+
+  hasUnprovenScannerStart(): boolean {
+    return this.unprovenEarlier
   }
 
   recordFailure(role: BunAotHealthRole, failureReason: string): BunAotCircuitBreakerOutcome {
@@ -56,11 +81,15 @@ export class BunAotCircuitBreaker {
       return { tripped: false, reason, consecutiveFailures: this.threshold }
     }
     const now = this.now()
-    const recent = (this.failures.get(role) ?? []).filter((ts) => now - ts <= this.windowMs)
-    recent.push(now)
+    const recent = (this.failures.get(role) ?? []).filter(({ at }) => now - at <= this.windowMs)
+    recent.push({ at: now, slowStart: role === 'scanner' && failureReason === 'ready_timeout' })
     this.failures.set(role, recent)
     if (recent.length < this.threshold) {
       return { tripped: false, reason, consecutiveFailures: recent.length }
+    }
+    if (recent.every(({ slowStart }) => slowStart) && !this.unprovenEarlier) {
+      this.failures.delete(role)
+      return { tripped: false, scannerSlow: true, reason, consecutiveFailures: recent.length }
     }
     this.tripped = true
     return { tripped: true, reason, consecutiveFailures: recent.length }
@@ -72,19 +101,27 @@ export class BunAotCircuitBreaker {
 
   reset(): void {
     this.tripped = false
+    this.unprovenEarlier = false
     this.failures.clear()
+    setScannerHeldOnNode(false)
   }
 }
 
 export function bindBunAotCircuitBreakerObservers(options: {
   breaker: BunAotCircuitBreaker
+  userDataPath: string
+  appVersion: string
   isActive: () => boolean
   onTrip: (reason: string) => void
 }): void {
   setBunAotReadyObserver((role) => {
-    if (options.isActive()) {
-      options.breaker.recordSuccess(role)
+    if (!options.isActive()) {
+      return
     }
+    if (role === 'scanner' && options.breaker.hasUnprovenScannerStart()) {
+      void clearUnprovenStart(options.userDataPath, options.appVersion, 'scanner')
+    }
+    options.breaker.recordSuccess(role)
   })
   setBunAotFallbackObserver((role, fallbackReason) => {
     if (!options.isActive() || options.breaker.isTripped()) {
@@ -93,6 +130,11 @@ export function bindBunAotCircuitBreakerObservers(options: {
     const outcome = options.breaker.recordFailure(role, fallbackReason)
     if (outcome.tripped) {
       options.onTrip(outcome.reason)
+    } else if (outcome.scannerSlow) {
+      setScannerHeldOnNode(true)
+      if (!options.breaker.isScannerProven()) {
+        void recordUnprovenStart(options.userDataPath, options.appVersion, 'scanner')
+      }
     }
   })
 }

@@ -5,7 +5,7 @@
 import type { OrchestrationDb } from '../orchestration-db'
 import type { OrchestrationCoordinatorKey } from '../../addressing/orchestration-caller-identity'
 import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
-import { isOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
+import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 import type { RuntimeOrchestrationPart } from '../../runtime-orchestration-part'
 
 function retireCoordinatorRuns(

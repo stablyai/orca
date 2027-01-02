@@ -8,15 +8,12 @@ import type {
   CustomWorktreeVisibilitySource,
   Repo,
   WorktreeVisibilityDefaults
-} from '../../../../../../shared/repository/repo-types'
-import type {
-  DetectedWorktree,
-  DetectedWorktreeListResult
-} from '../../../../../../shared/worktree/types'
+} from '#shared/repository/repo-types'
+import type { DetectedWorktree, DetectedWorktreeListResult } from '#shared/worktree/types'
 import {
   getHiddenImportableExternalWorktrees,
   getVisibleNonOrcaWorktrees
-} from '../../../../../../shared/worktree/visibility/external-worktree-inbox'
+} from '#shared/worktree/visibility/external-worktree-inbox'
 import type { WorktreeVisibilitySourceRow } from '../sources/worktree-visibility-source-rows'
 import {
   WorktreeVisibilitySourceAddForm,
@@ -49,6 +46,7 @@ type Props = {
   onToggle: (source: WorktreeVisibilitySourceRow, enabled: boolean) => void
   onUseGlobal: (source: WorktreeVisibilitySourceRow) => void
   onAdd: (rootPath: string) => Promise<WorktreeVisibilitySourceAddResult>
+  onAddSourceDraftChange: (dirty: boolean) => void
   onRemove: (source: CustomWorktreeVisibilitySource) => void
   onRetry: () => void
 }
@@ -67,6 +65,7 @@ export function WorktreeVisibilityDialogBody({
   onToggle,
   onUseGlobal,
   onAdd,
+  onAddSourceDraftChange,
   onRemove,
   onRetry
 }: Props): React.JSX.Element {
@@ -93,7 +92,8 @@ export function WorktreeVisibilityDialogBody({
     [frozenOrder, hidden, model, query, repo]
   )
   const searching = query.trim().length > 0
-  const noMatches = searching && !items.some((item) => item.kind === 'worktree')
+  const noMatches =
+    listState === 'ready' && searching && !items.some((item) => item.kind === 'worktree')
   const noneFound =
     listState === 'ready' && hidden.length + getVisibleNonOrcaWorktrees(detected).length === 0
 
@@ -201,7 +201,12 @@ export function WorktreeVisibilityDialogBody({
         </p>
       ) : null}
       <div className="flex min-w-0 justify-end px-5 pt-1.5 pb-3">
-        <WorktreeVisibilitySourceAddForm footer disabled={busy} onAdd={onAdd} />
+        <WorktreeVisibilitySourceAddForm
+          footer
+          disabled={busy}
+          onAdd={onAdd}
+          onDraftChange={onAddSourceDraftChange}
+        />
       </div>
     </>
   )

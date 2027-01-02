@@ -15,6 +15,8 @@ import {
   mobileWebBundleBrotliPath
 } from '../../build/mobile-web-app/mobile-web-bundle-manifest.mjs'
 import { MOBILE_WEB_PAGE_ROUTES } from '../../build/mobile-web-app/mobile-web-page-routes.mjs'
+import { createNativeVerbAnswers } from './mock-shell-native-verbs.mjs'
+import { appPageFacts } from './mobile-web-app-page-scenarios.mjs'
 import {
   MOBILE_WEB_SESSION_SCENARIOS,
   assertRouteCoverageCompleteness
@@ -71,6 +73,14 @@ async function buildMockHostUrl() {
           BRIDGE_NATIVE_GRANTS,
           createBridgeInitFrame
         } from './mobile/src/mobile-web-shell/bridge/protocol/bridge-init-frame'
+        export {
+          BRIDGE_APP_PAGE_GRANT,
+          BRIDGE_APP_VERB
+        } from './mobile/src/mobile-web-shell/bridge/app-page/bridge-app-page-names'
+        export {
+          readComputerFrame,
+          tagComputerFrame
+        } from './mobile/src/mobile-web-shell/bridge/app-page/computer-frames'
       `,
       resolveDir: projectDir
     },
@@ -96,9 +106,10 @@ async function loadAsset(bundleDir, asset) {
 
 async function servePage(bundleDir) {
   const manifest = JSON.parse(await readFile(join(bundleDir, 'manifest.json'), 'utf8'))
-  const assets = new Map(
-    manifest.assets.map((asset) => [`/${asset.path}`, { asset, pending: null }])
-  )
+  const assets = new Map()
+  for (const asset of [...manifest.assets, ...(manifest.app?.assets ?? [])]) {
+    assets.set(`/${asset.path}`, { asset, pending: null })
+  }
   const server = createServer(async (request, response) => {
     const pathname = (request.url ?? '/').split('?')[0]
     const key = pathname === '/' ? `/${MOBILE_WEB_BUNDLE_ENTRYPOINT}` : pathname
@@ -142,7 +153,78 @@ async function launchBrowser(browserName, executablePath) {
   throw new Error(`Unsupported --browser value: ${browserName}`)
 }
 
-async function saveFailureArtifacts(artifactsDir, scenarioId, page, pageLog, rpcLog, error) {
+/** Runs in the page: keeps its last touches for a failure's log. */
+function recordTaps() {
+  const taps = []
+  const describe = (element) => {
+    const { left, top, width, height } = element.getBoundingClientRect()
+    return {
+      role: element.getAttribute('role') ?? element.tagName.toLowerCase(),
+      label: (element.getAttribute('aria-label') ?? element.textContent ?? '').trim().slice(0, 40),
+      box: [left, top, width, height].map(Math.round),
+      checked: element.getAttribute('aria-checked'),
+      disabled: element.getAttribute('aria-disabled') === 'true' || element.disabled === true
+    }
+  }
+  const radios = () => [...document.querySelectorAll('[role="radio"]')].map(describe)
+  const note = (event) => {
+    const { target } = event
+    const control =
+      target instanceof Element &&
+      (target.closest('a, button, input, textarea, [role], [tabindex]') ?? target)
+    taps.push({
+      event,
+      target: control ? describe(control) : null,
+      radios: event.type === 'click' ? radios() : undefined
+    })
+    if (taps.length > 50) {
+      taps.shift()
+    }
+  }
+  for (const type of ['pointerdown', 'pointerup', 'click']) {
+    window.addEventListener(type, note, { capture: true, passive: true })
+  }
+  globalThis.__orcaReadTaps = () => ({
+    taps: taps.map(({ event, ...tap }) => ({
+      at: performance.timeOrigin + event.timeStamp,
+      type: event.type,
+      x: event.clientX,
+      y: event.clientY,
+      // Read only now: the page's own tap guard runs after this listener.
+      defaultPrevented: event.defaultPrevented,
+      ...tap
+    })),
+    radios: radios()
+  })
+}
+
+async function readTapLog(page, startedAt) {
+  const read = await Promise.race([
+    page.evaluate(() => globalThis.__orcaReadTaps?.()).catch(() => undefined),
+    // A stuck page never answers.
+    new Promise((resolve) => setTimeout(resolve, 5_000))
+  ])
+  if (!read) {
+    return ['unavailable']
+  }
+  const show = ({ role, label, box, checked, disabled }) =>
+    `${role} "${label}" box=${box.join(',')} checked=${checked} disabled=${disabled}`
+  return [
+    ...read.taps.flatMap(({ at, type, x, y, defaultPrevented, target, radios = [] }) => [
+      `+${Math.round(at - startedAt)}ms ${type} ${Math.round(x)},${Math.round(y)} defaultPrevented=${defaultPrevented} on ${target ? show(target) : 'no element'}`,
+      ...radios.map((radio) => `    at click: ${show(radio)}`)
+    ]),
+    ...read.radios.map((radio) => `at failure: ${show(radio)}`)
+  ]
+}
+
+async function saveFailureArtifacts(
+  artifactsDir,
+  scenarioId,
+  page,
+  { pageLog, rpcLog, tapLog },
+  error
+) {
   if (!artifactsDir) {
     return
   }
@@ -154,6 +236,9 @@ async function saveFailureArtifacts(artifactsDir, scenarioId, page, pageLog, rpc
     '--- RPC log ---',
     ...rpcLog,
     '',
+    '--- Taps (box = left,top,width,height) ---',
+    ...tapLog,
+    '',
     '--- Console log ---',
     ...pageLog
   ].join('\n')
@@ -163,9 +248,43 @@ async function saveFailureArtifacts(artifactsDir, scenarioId, page, pageLog, rpc
     .catch(() => undefined)
 }
 
+/** The document's first frame and, on one of the app's own pages, the one for its computer. */
+function createInitFrames(scenario, connection, mockHost) {
+  const { BRIDGE_NATIVE_GRANTS, createBridgeInitFrame } = mockHost
+  const { pathname } = scenario.initialRoute
+  const host = { id: 'mock-host', name: 'Mock Mac', endpoint: 'ws://mock-host', lastConnected: 1 }
+  const fields = {
+    sessionId: `mock-${scenario.id}`,
+    buildId: 'mock-build',
+    connection,
+    granted: BRIDGE_NATIVE_GRANTS,
+    storage: scenario.initialStorage ?? {},
+    uiLocale: 'en',
+    ownsHostArea: true
+  }
+  const computerInit = createBridgeInitFrame({
+    ...fields,
+    route: pathname.startsWith('/h/') ? scenario.initialRoute : { pathname: '/h/mock-host' },
+    pageRoutes: MOBILE_WEB_PAGE_ROUTES.map((route) => route.pathname),
+    host
+  })
+  if (pathname.startsWith('/h/')) {
+    return { init: computerInit }
+  }
+  return {
+    init: createBridgeInitFrame({
+      ...fields,
+      granted: [...BRIDGE_NATIVE_GRANTS, mockHost.BRIDGE_APP_PAGE_GRANT, mockHost.BRIDGE_APP_VERB],
+      route: scenario.initialRoute,
+      pageRoutes: [pathname],
+      app: appPageFacts(host)
+    }),
+    computerInit
+  }
+}
+
 async function runScenario({ scenario, browser, origin, mockHost, artifactsDir }) {
-  const { BRIDGE_NATIVE_GRANTS, createBridgeInitFrame, handleRequest, resetMockHostState } =
-    mockHost
+  const { handleRequest, readComputerFrame, resetMockHostState, tagComputerFrame } = mockHost
   resetMockHostState()
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } })
   context.setDefaultTimeout(ACTION_TIMEOUT_MS)
@@ -189,30 +308,20 @@ async function runScenario({ scenario, browser, origin, mockHost, artifactsDir }
     lastInboundAt: 1,
     generation
   }
-  const init = createBridgeInitFrame({
-    sessionId: `mock-${scenario.id}`,
-    buildId: 'mock-build',
-    connection,
-    route: scenario.initialRoute,
-    pageRoutes: MOBILE_WEB_PAGE_ROUTES.map((route) => route.pathname),
-    granted: BRIDGE_NATIVE_GRANTS,
-    host: { id: 'mock-host', name: 'Mock Mac', endpoint: 'ws://mock-host', lastConnected: 1 },
-    storage: scenario.initialStorage ?? {},
-    uiLocale: 'en',
-    ownsHostArea: true
-  })
+  const { init, computerInit } = createInitFrames(scenario, connection, mockHost)
 
   let lastActivity = Date.now()
   const touch = () => {
     lastActivity = Date.now()
   }
 
-  function post(frame) {
+  function post(frame, hostId) {
     touch()
+    const json = JSON.stringify({ v: init.v, ...frame })
     return page
       .evaluate(
         (data) => globalThis.orcaBridge.onmessage({ data }),
-        JSON.stringify({ v: init.v, ...frame })
+        hostId ? tagComputerFrame(hostId, json) : json
       )
       .then((value) => {
         touch()
@@ -225,7 +334,7 @@ async function runScenario({ scenario, browser, origin, mockHost, artifactsDir }
   const mockSocket = createMockSocket()
   // Intentional capability probes that fall back cleanly when an older desktop returns method_not_found.
   const allowedUnknown = new Set(['rpc.callInParts', ...(scenario.allowedUnknownMethods ?? [])])
-  const deviceStore = new Map()
+  const answerNativeVerb = createNativeVerbAnswers()
   const mockOptions = {
     nativeChat: { enabled: false },
     forkedChats: false,
@@ -240,66 +349,24 @@ async function runScenario({ scenario, browser, origin, mockHost, artifactsDir }
     )
   }
 
-  function answerNativeVerb(frame) {
-    if (frame.method === 'native.store.rows') {
-      const params = frame.params ?? {}
-      const table = params.table ?? 'cache'
-      if (params.action === 'read') {
-        const keys = Array.isArray(params.keys) ? params.keys : []
-        const values = keys.map((key) => deviceStore.get(`${table}:${key}`) ?? null)
-        return { values, deferred: [] }
-      }
-      if (params.action === 'write') {
-        for (const op of params.ops ?? []) {
-          const storeKey = `${table}:${op.key}`
-          if (op.value === null) {
-            deviceStore.delete(storeKey)
-          } else {
-            deviceStore.set(storeKey, op.value)
-          }
-        }
-        return { written: true }
-      }
-    }
-    if (frame.method === 'native.storage.read') {
-      return { value: null }
-    }
-    if (frame.method === 'native.pairings.installations') {
-      return { installationIds: [] }
-    }
-    if (frame.method === 'native.clipboard.write') {
-      return { ok: true }
-    }
-    if (frame.method === 'native.clipboard.read') {
-      return { text: '' }
-    }
-    if (frame.method === 'native.speech.act') {
-      return { status: 'unsupported' }
-    }
-    if (frame.method === 'native.a11y.announce') {
-      return { ok: true }
-    }
-    return undefined
-  }
+  let startedAt = Date.now()
+  const logRpc = (line) => rpcLog.push(`+${Date.now() - startedAt}ms ${line}`)
 
-  function answer(frame) {
+  function answer(frame, hostId) {
     let seq = 0
     touch()
-    rpcLog.push(`-> ${frame.type} ${frame.method}`)
+    logRpc(`-> ${frame.type} ${frame.method}`)
     if (frame.type === 'request' && frame.method.startsWith('native.')) {
       const nativeResult = answerNativeVerb(frame)
       if (nativeResult !== undefined) {
-        post({
+        const payload = {
           id: frame.id,
-          type: 'reply',
-          payload: {
-            id: frame.id,
-            ok: true,
-            result: nativeResult,
-            _meta: { runtimeId: 'mock-shell' }
-          }
-        }).then(
-          () => calls.emit(frame.method),
+          ok: true,
+          result: nativeResult,
+          _meta: { runtimeId: 'mock-shell' }
+        }
+        post({ id: frame.id, type: 'reply', payload }, hostId).then(
+          () => calls.emit(frame.method, frame.params),
           () => undefined
         )
         return
@@ -309,7 +376,7 @@ async function runScenario({ scenario, browser, origin, mockHost, artifactsDir }
       frame,
       (response) => {
         if (!response.ok && response.error?.code === 'method_not_found') {
-          rpcLog.push(`<- method_not_found ${frame.method}`)
+          logRpc(`<- method_not_found ${frame.method}`)
           if (!allowedUnknown.has(frame.method)) {
             fault.reject(
               new Error(
@@ -344,8 +411,8 @@ async function runScenario({ scenario, browser, origin, mockHost, artifactsDir }
           }
         }
         // A stream's last events can land after the scenario closes the page.
-        post({ id: frame.id, ...reply }).then(
-          () => calls.emit(frame.method),
+        post({ id: frame.id, ...reply }, hostId).then(
+          () => calls.emit(frame.method, frame.params),
           () => undefined
         )
       },
@@ -355,18 +422,20 @@ async function runScenario({ scenario, browser, origin, mockHost, artifactsDir }
   }
 
   await page.exposeBinding('postToMockShell', (_source, json) => {
-    const frame = JSON.parse(json)
+    const { hostId, frame: body } = readComputerFrame(json) ?? { frame: json }
+    const frame = JSON.parse(body)
     if (frame.type === 'ready') {
-      return post(init)
+      return post(hostId ? computerInit : init, hostId)
     }
     if (frame.type === 'request' || frame.type === 'subscribe') {
-      answer(frame)
+      answer(frame, hostId)
     } else if (frame.type === 'notify' && frame.name === 'fault') {
       fault.reject(new Error(`${frame.error.category}: ${frame.error.message}`))
     } else if (frame.type === 'notify') {
       calls.emit(`notify.${frame.name}`, frame)
     }
   })
+  await page.addInitScript(recordTaps)
   await page.addInitScript((domTerminal) => {
     if (domTerminal) {
       globalThis.__orcaTerminalWebgl = false
@@ -382,13 +451,14 @@ async function runScenario({ scenario, browser, origin, mockHost, artifactsDir }
       fault.reject(new Error(`scenario "${scenario.id}" timed out after ${SCENARIO_TIMEOUT_MS}ms`)),
     SCENARIO_TIMEOUT_MS
   )
-  const startedAt = Date.now()
+  startedAt = Date.now()
   try {
     await Promise.race([
       (async () => {
         await page.goto(origin)
         await scenario.run({
           page,
+          init,
           post,
           calls,
           subscriptions,
@@ -406,13 +476,19 @@ async function runScenario({ scenario, browser, origin, mockHost, artifactsDir }
     const elapsedMs = Date.now() - startedAt
     console.log(`[check-mobile-web-session] PASS ${scenario.id} (${elapsedMs}ms)`)
   } catch (error) {
-    await saveFailureArtifacts(artifactsDir, scenario.id, page, pageLog, rpcLog, error).catch(
-      () => undefined
-    )
+    const tapLog = await readTapLog(page, startedAt)
+    await saveFailureArtifacts(
+      artifactsDir,
+      scenario.id,
+      page,
+      { pageLog, rpcLog, tapLog },
+      error
+    ).catch(() => undefined)
     console.error(`[check-mobile-web-session] FAIL ${scenario.id}: ${error.message}`)
     if (rpcLog.length > 0) {
       console.error(`  RPCs: ${rpcLog.slice(-20).join(', ')}`)
     }
+    console.error(`  Taps:\n    ${tapLog.join('\n    ')}`)
     if (pageLog.length > 0) {
       console.error(pageLog.join('\n'))
     }

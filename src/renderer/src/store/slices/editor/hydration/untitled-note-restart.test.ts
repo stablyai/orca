@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '../types/open-file'
-import { parseWorkspaceSessionSalvaging } from '../../../../../../shared/workspace-session/workspace-session-salvage'
+import { parseWorkspaceSessionSalvaging } from '#shared/workspace-session/workspace-session-salvage'
 import { buildWorkspaceSessionPayload } from '../../../../lib/workspace/persistence/workspace-session'
 import { shouldDeleteUntouchedUntitledFile } from '../tabs/untitled-file-cleanup'
 
@@ -57,7 +57,8 @@ const untitled: OpenFile = {
   language: 'markdown',
   mode: 'edit',
   isDirty: false,
-  isUntitled: true
+  isUntitled: true,
+  newlyCreatedUntitled: true
 }
 
 describe('an untitled note across a restart', () => {
@@ -65,6 +66,7 @@ describe('an untitled note across a restart', () => {
     const restored = restart(untitled)
 
     expect(restored?.isUntitled).toBe(true)
+    expect(restored?.newlyCreatedUntitled).toBeUndefined()
     expect(shouldDeleteUntouchedUntitledFile(restored, false)).toBe(true)
   })
 

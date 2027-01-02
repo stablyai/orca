@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { observeAgentStateFile } from '../codex-path-observation'
-import { isOnlyCodexDaemonOverride } from '../shared-server/codex-daemon-socket-path-guard'
+import { isOnlyCodexRuntimeOwnedConfig } from './codex-config-runtime-owned-values'
 import { getOrcaManagedCodexHomePath, getSystemCodexHomePath } from '../homes/codex-home-paths'
 import {
   getCodexSettingsBaselinePath,
@@ -23,11 +23,11 @@ export function getCodexConfigSyncStatus(
   const runtimeConfigPath = join(homes.runtimeHomePath, 'config.toml')
   // Read content so an unreadable runtime cannot be reported as synced.
   const runtimeConfigObservation = observeAgentStateFile(runtimeConfigPath)
-  // An absent or daemon-only runtime withholds no user settings.
+  // An absent or runtime-guard-only config withholds no user settings.
   if (
     runtimeConfigObservation.kind === 'absent' ||
     (runtimeConfigObservation.kind === 'present' &&
-      isOnlyCodexDaemonOverride(runtimeConfigObservation.value))
+      isOnlyCodexRuntimeOwnedConfig(runtimeConfigObservation.value))
   ) {
     return { state: 'synced', reason: null, systemConfigPath }
   }

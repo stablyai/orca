@@ -2,9 +2,9 @@ import type {
   RendererStatusAck,
   RendererStatusPublication,
   RendererStatusRecord
-} from '../../../../shared/agent-status/renderer-status-publication'
-import { rendererStatusOccupantKey } from '../../../../shared/agent-status/renderer-status-publication'
-import { structuralValuesEqual } from '../../../../shared/collections/structural-value-equality'
+} from '#shared/agent-status/renderer-status-publication'
+import { rendererStatusOccupantKey } from '#shared/agent-status/renderer-status-publication'
+import { structuralValuesEqual } from '#shared/collections/structural-value-equality'
 
 /** One in-flight batch; mutations after capture stay queued under a later sequence. */
 export class RendererStatusSender {

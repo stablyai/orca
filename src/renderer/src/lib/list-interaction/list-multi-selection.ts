@@ -1,11 +1,11 @@
-export type SelectionIntent = 'replace' | 'toggle' | 'range'
+type SelectionIntent = 'replace' | 'toggle' | 'range'
 
-export type SelectionResult = {
+type SelectionResult = {
   selectedIds: Set<string>
   anchorId: string
 }
 
-export type AreaSelectionResult = {
+type AreaSelectionResult = {
   selectedIds: Set<string>
   anchorId: string | null
 }
@@ -126,16 +126,4 @@ export function updateAreaSelection(params: {
     selectedIds: new Set(orderedAreaIds),
     anchorId: orderedAreaIds.at(-1) ?? null
   }
-}
-
-export function areSelectionsEqual(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
-  if (a.size !== b.size) {
-    return false
-  }
-  for (const id of a) {
-    if (!b.has(id)) {
-      return false
-    }
-  }
-  return true
 }

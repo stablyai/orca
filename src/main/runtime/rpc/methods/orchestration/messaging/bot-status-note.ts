@@ -15,7 +15,7 @@ import { OrchestrationError } from '../../../../orchestration/orchestration-erro
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { RpcContext } from '../../../core'
 import { assertNoWaitingAsk, itemUidOfRequest } from './bot-status-waiting-ask'
-import { resolveItem } from '../../bots/items/write-support'
+import { findItem, resolveItem } from '../../bots/items/write-support'
 import {
   creatorSession,
   refuse,
@@ -24,7 +24,7 @@ import {
   type ReceivingBot
 } from './bot-recipient'
 
-export type BotStatusNoteReceipt = {
+type BotStatusNoteReceipt = {
   recorded: { item: number; bot: string }
   /** Empty, so an older CLI that knows only sent mail prints this receipt's `next` too. */
   messages: []
@@ -64,13 +64,22 @@ export async function recordedStatusSender(
   if (mail.params.type !== 'status' || mail.messageId !== undefined) {
     return null
   }
+  const { bot, sessionId } = await senderBot(runtime, sender, callerSessionId)
+  return bot && isRecordedStatus(mail, sessionId) ? bot : null
+}
+
+/** The bot that sends, a worker's being the one that made it. */
+export async function senderBot(
+  runtime: OrcaRuntimeService,
+  sender: OrchestrationPartyIdentity,
+  callerSessionId: string | undefined
+) {
   // Which chat is a bot's is read from the session host, so it is up before the sender is placed.
   await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
   const sessionId =
     creatorSession(runtime.parts.orchestration.getOrchestrationDb(), sender).sessionId ??
     callerSessionId
-  const bot = sessionId ? botOfSession(runtime.bots, sessionId) : null
-  return bot && isRecordedStatus(mail, sessionId) ? bot : null
+  return { bot: sessionId ? botOfSession(runtime.parts.bots.records, sessionId) : null, sessionId }
 }
 
 /** A recorded status takes no files: refused before any is claimed. */
@@ -101,25 +110,25 @@ export async function statusNoteInstead(
   if (!bot || !sessionId || !isRecordedStatus(mail, sessionId)) {
     return null
   }
-  const target = runtime.bots.list().find((entry) => entry.id === receiving.bot.id)
+  const target = runtime.parts.bots.records.list().find((entry) => entry.id === receiving.bot.id)
   const refusal = target
     ? botRequestRefusal({
-        enabled: runtime.bots.enabled(),
+        enabled: runtime.parts.bots.records.enabled(),
         target,
         senderBotId: bot.id,
         toOtherChat: toOtherChat(receiving, sessionId),
         type: 'status',
         fromWorker: acting.worker !== undefined
       })
-    : botNotFound(receiving.bot.name, runtime.bots.list())
+    : botNotFound(receiving.bot.name, runtime.parts.bots.records.list())
   if (refusal || !target) {
-    return refuse(refusal ?? botNotFound(receiving.bot.name, runtime.bots.list()))
+    return refuse(refusal ?? botNotFound(receiving.bot.name, runtime.parts.bots.records.list()))
   }
   const sameBot = target.id === bot.id
   const askerSessionId = sameBot ? (receiving.chat ?? target.chatSessionId) : null
   // Only the creator can reply to an ask (reply-follow-up), so asks hold its status, never its worker's.
   if (!acting.worker && (!sameBot || askerSessionId)) {
-    const store = runtime.botItems.store()
+    const store = runtime.parts.bots.botItems.store()
     const named = mail.params.item
       ? await resolveItem(store, mail.params.item).catch(() => null)
       : null
@@ -150,11 +159,12 @@ async function recordBotStatusNote(
   if (mail.images?.length) {
     throw new OrchestrationError('invalid_argument', STATUS_FILES_REFUSAL)
   }
-  const store = runtime.botItems.store()
+  const store = runtime.parts.bots.botItems.store()
   const item = await statusItem(runtime, store, acting, mail.item)
   const text = `Status from ${acting.bot.name} for ${target.name}: ${mail.subject}${mail.body?.trim() ? `\n\n${mail.body}` : ''}`
   await store.orcaComment(item.uid, text, 'bot-status')
-  const owner = runtime.bots.list().find((bot) => bot.id === item.ownerBotId)?.name ?? 'its bot'
+  const owner =
+    runtime.parts.bots.records.list().find((bot) => bot.id === item.ownerBotId)?.name ?? 'its bot'
   const n = item.number
   // The bot's own other chat is the reader there, not the bot by name.
   const reader = target.id === acting.bot.id ? 'your other chat' : target.name
@@ -177,17 +187,16 @@ async function statusItem(
   const chatOpen = (limit = CANDIDATES_SHOWN) =>
     store.list({
       botId: acting.bot.id,
-      chatIds: [runtime.botItems.chatRootOf(acting.sessionId)],
+      chatIds: [runtime.parts.bots.botItems.chatRootOf(acting.sessionId)],
       statuses: BOT_ITEM_OPEN_STATUSES,
       limit
     })
   if (named !== undefined) {
-    const trimmed = named.trim()
-    const item = /^\d+$/.test(trimmed) ? await store.byNumber(Number(trimmed)) : undefined
+    const item = await findItem(store, named)
     if (!item) {
       throw new OrchestrationError(
         'not_found',
-        `No item ${trimmed} on this computer, so nothing was recorded. \`orca bot item list\` lists yours.`
+        `No item ${named.trim()} on this computer, so nothing was recorded. \`orca bot item list\` lists yours.`
       )
     }
     if (!isOpenBotItemStatus(item.status)) {

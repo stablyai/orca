@@ -1,4 +1,4 @@
-import type { RuntimeWorktreeAgentRow } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
+import type { RuntimeWorktreeAgentRow } from '#shared/worktree/catalog/runtime-worktree-contracts'
 
 export type AgentRowNode = {
   row: RuntimeWorktreeAgentRow
@@ -6,7 +6,7 @@ export type AgentRowNode = {
   children: AgentRowNode[]
 }
 
-export type AgentRowLineageTree = {
+type AgentRowLineageTree = {
   rootRows: RuntimeWorktreeAgentRow[]
   childrenByParentPaneKey: Map<string, RuntimeWorktreeAgentRow[]>
 }

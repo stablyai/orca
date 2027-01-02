@@ -1,12 +1,16 @@
 // People and groups an owner can add to a Feishu/Lark app: seen senders, chat members, and joined groups.
-import type {
-  ConnectorLarkGroup,
-  ConnectorLarkPerson,
-  ConnectorLarkPeopleResult
+import {
+  larkAppOfKey,
+  type ConnectorLarkGroup,
+  type ConnectorLarkPerson,
+  type ConnectorLarkPeopleResult
 } from '#shared/connector-bot-lark-contract'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import type { LarkHostService } from './lark-host-service'
+import { findLarkColleagues, type LarkColleagueClient } from './lark-colleague-search'
 import { listLarkChatMemberPage, type LarkChatClient } from './lark-chat-members'
 import type { LarkRestClient } from './lark-rest-client'
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 
 type DirectoryClient = Pick<LarkRestClient, 'listChats'> & Omit<LarkChatClient, 'appId'>
 
@@ -154,7 +158,13 @@ export async function listLarkDirectory(
   now: number = Date.now()
 ): Promise<ConnectorLarkPeopleResult & { groupsComplete: boolean; groupsCutShort: boolean }> {
   // Never offered: a bot can't ask itself, through this app or another of its own.
-  const own = new Set([appId, ...ownApps.map((app) => app.appId)])
+  const { serverAddress } = larkAppOfKey(appId)
+  const own = new Set(
+    [appId, ...ownApps.map((app) => app.appId)]
+      .map(larkAppOfKey)
+      .filter((app) => app.serverAddress === serverAddress)
+      .map((app) => app.appId)
+  )
   const byId = new Map<string, Omit<ConnectorLarkPerson, 'openId'>>()
   for (const seen of host.stateStore.listSeenPeople(appId)) {
     byId.set(seen.openId, { name: seen.name || seen.openId })
@@ -163,15 +173,20 @@ export async function listLarkDirectory(
   const dir = client ? await cachedDirectory(client, appId, now) : null
   for (const [openId, { name, appId: ofApp }] of dir?.members ?? []) {
     if (!ofApp || !own.has(ofApp)) {
-      byId.set(openId, { name: name || openId, ...(ofApp ? { app: true } : {}) })
+      byId.set(openId, {
+        name: name || openId,
+        ...(ofApp ? ({ app: true } satisfies AddedReplyField<ConnectorLarkPerson, 'app'>) : {})
+      })
     }
   }
-  const needle = query.trim().toLowerCase()
+  const needle = foldSearchText(query.trim())
   const people = [...byId.entries()]
     .map(([openId, found]) => ({ openId, ...found }))
     .filter(
       (p) =>
-        !needle || p.name.toLowerCase().includes(needle) || p.openId.toLowerCase().includes(needle)
+        !needle ||
+        foldSearchText(p.name).includes(needle) ||
+        foldSearchText(p.openId).includes(needle)
     )
   // From every listed group, so a query that finds one of two namesakes still says so.
   const names = new Set<string>()
@@ -186,9 +201,15 @@ export async function listLarkDirectory(
   const groups = (dir?.groups ?? [])
     .filter(
       (g) =>
-        !needle || g.name.toLowerCase().includes(needle) || g.chatId.toLowerCase().includes(needle)
+        !needle ||
+        foldSearchText(g.name).includes(needle) ||
+        foldSearchText(g.chatId).includes(needle)
     )
-    .map((g) => (sharedNames.has(g.name.trim()) ? { ...g, nameShared: true as const } : g))
+    .map((g) =>
+      sharedNames.has(g.name.trim())
+        ? ({ ...g, nameShared: true } satisfies AddedReplyField<ConnectorLarkGroup, 'nameShared'>)
+        : g
+    )
   return {
     people,
     groups,
@@ -198,9 +219,30 @@ export async function listLarkDirectory(
   }
 }
 
+/** Who can ask's list: the directory above, and for a typed name whoever in the company has it. */
 export async function listLarkCandidatePeople(
-  ...args: Parameters<typeof listLarkDirectory>
+  host: {
+    stateStore: Pick<LarkHostService['stateStore'], 'listSeenPeople'>
+    getRestClient: (appId: string) => (DirectoryClient & LarkColleagueClient) | null
+  },
+  appId: string,
+  ownApps: readonly { appId: string }[],
+  query: string,
+  now: number = Date.now()
 ): Promise<ConnectorLarkPeopleResult> {
-  const { people, groups, complete } = await listLarkDirectory(...args)
-  return { people, groups, complete }
+  const typed = query.trim()
+  const client = host.getRestClient(appId)
+  const [{ people, groups, complete }, found] = await Promise.all([
+    listLarkDirectory(host, appId, ownApps, query, now),
+    client ? findLarkColleagues(client, appId, typed, now) : null
+  ])
+  const known = new Set(people.map((person) => person.openId))
+  return {
+    people: [...people, ...(found?.people ?? []).filter(({ openId }) => !known.has(openId))],
+    groups,
+    // Untyped, the list holds only who the bot knows, so it says to search by name.
+    complete: complete && !found?.hasMore && !(found?.allowed && !typed),
+    ...(found?.allowed !== undefined ? { findsColleagues: found.allowed } : {}),
+    ...(found && !found.people ? { searchFailed: true as const } : {})
+  }
 }

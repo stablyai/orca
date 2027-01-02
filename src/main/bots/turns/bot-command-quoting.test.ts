@@ -8,15 +8,14 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { MessageRow } from '../../runtime/orchestration/db/orchestration-records'
 import { formatMessageBanner } from '../../runtime/orchestration/mailbox/formatting/message-formatting'
-import { formatOrchestrationCheckText } from '../../../shared/orchestration/mailbox/orchestration-check-output'
-import type { ReportFollowUpAction } from '../../../shared/orchestration/mailbox/orchestration-report-follow-up'
-import { botRosterCommands } from '../../../shared/bot-roster'
+import { formatOrchestrationCheckText } from '#shared/orchestration/mailbox/orchestration-check-output'
+import type { ReportFollowUpAction } from '#shared/orchestration/mailbox/orchestration-report-follow-up'
+import { botRosterCommands } from '#shared/bot-roster'
 import { makeTestBot } from '../core/bot.test-fixture'
 import { generatedBotHomeFiles } from '../workspaces/bot-home'
 import { WAKING_PLACE_REFUSAL } from '../access/bot-owner-writes'
 import { botRulesBlock } from './bot-preamble'
 import { automationDeadlinePrompt } from '../../automations/automation-event-prompt'
-import { botIdleItemsNote } from '../items/bot-idle-items-note'
 import { botItemChangeMail } from '../items/bot-items-mail-text'
 import type { BotItemRecord } from '../items/bot-items-schema'
 import { botRequestView, type BotRequestRecord } from '../requests/bot-request-view'
@@ -112,7 +111,6 @@ it.each(['claude', 'codex', 'antigravity'] as const)(
   (agent) => {
     const choices = { codeWork: 'self', questions: 'chat' } as const
     const { codeWork, questions } = botWorkChoiceTexts(choices)
-    const idle = { chatId: 'chat', number: 1, uid: 'item', key: 'event', since: 1 }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mail reads only these fields
     const item = { uid: 'item', number: 1, title: 'Ship it', ownerBotId: 'scout' } as BotItemRecord
     const data = { text: 'Now? → Yes', answers: botItemEventId(1), skipped: ['Where?'] }
@@ -123,12 +121,12 @@ it.each(['claude', 'codex', 'antigravity'] as const)(
       rules: botRulesBlock(agent, { name: 'Scout', slack: null, choices }),
       roster: botRosterCommands({ questions }),
       unanswered: questions.unanswered('orca'),
-      idleItem: botIdleItemsNote(new Map(), 'chat', [idle], (id) => id, null, questions.askOwner)!
-        .text,
       itemAnswered: botItemChangeMail([{ event, item }], { questions })!.body,
       itemReceipt: questions.needsYouTip,
       workerRunning: codeWork.knownWorker('send', true),
       workerFinished: codeWork.knownWorker('send', false),
+      firstWorker: codeWork.introTip,
+      firstQuestion: questions.introTip,
       linkedSkills: codeWork.linkedSkills,
       expiredWait: automationDeadlinePrompt('Look.', 1, true, true, questions.expiredWait)
     }
@@ -143,7 +141,6 @@ it.each(['claude', 'codex', 'antigravity'] as const)(
     const named = Object.entries(told).map(([k, v]) => [k, v?.match(ITEM_OR_WORKER_COMMAND)])
     expect(named.filter(([, commands]) => commands)).toEqual([
       ['rules', ['worker-start']], // when the owner asks, or for a project on another computer
-      ['idleItem', ['worker-start']], // links an agent that already runs
       ['orca-cli/takeover', ['worker-start', 'worker-start']] // says itself for whom it is
     ])
   }

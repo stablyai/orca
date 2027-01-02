@@ -71,6 +71,33 @@ describe('continueRebase against real git', () => {
     expect(git('log', '-1', '--format=%B')).toBe(`${LIST}\n`)
   })
 
+  it('concludes a merge only with what its conflicts were last resolved to', async () => {
+    const { repoPath, git, write } = createFeatureBehindConflictingMain()
+    write('c.txt', 'feature c\n')
+    git('commit', '--quiet', '-am', 'feature c')
+    git('checkout', '--quiet', 'main')
+    git('rm', '--quiet', 'c.txt')
+    git('commit', '--quiet', '-m', 'main deletes c')
+    expect(() => git('merge', 'feature')).toThrow()
+    write('a.txt', 'resolved a\n')
+    write('b.txt', 'resolved b\n')
+    git('add', 'a.txt', 'b.txt', 'c.txt')
+    write('a.txt', 'corrected a\n')
+    const refused = { success: false }
+    await expect(completeMerge(repoPath)).resolves.toMatchObject(refused)
+    git('reset', '--quiet', '--', 'a.txt')
+    await expect(completeMerge(repoPath)).resolves.toMatchObject(refused)
+
+    git('add', 'a.txt')
+    git('reset', '--quiet', '--', 'c.txt')
+    expect(git('status', '--short', 'c.txt')).toBe('?? c.txt\n')
+    await expect(completeMerge(repoPath)).resolves.toMatchObject(refused)
+
+    git('add', 'c.txt')
+    await expect(completeMerge(repoPath)).resolves.toMatchObject({ success: true })
+    expect(git('show', 'HEAD:a.txt', 'HEAD:c.txt')).toBe('corrected a\nfeature c\n')
+  })
+
   it('keeps By and Via bullets but not Git’s merge log credits', async () => {
     const { repoPath, git, write } = createFeatureBehindConflictingMain()
     git('config', 'core.commentChar', '-')

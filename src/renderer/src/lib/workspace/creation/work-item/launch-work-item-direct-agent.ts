@@ -1,23 +1,23 @@
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import type {
   AgentStartedTelemetry,
   FreshWorkspaceAgentLaunch
 } from '@/lib/workspace/creation/worktree-startup-payload'
-import { toast } from 'sonner'
+import { toast, type ExternalToast } from 'sonner'
 import { track } from '@/diagnostics/telemetry/telemetry'
-import { tuiAgentToAgentKind } from '../../../../../../shared/agent-status/identity/agent-kind'
+import { tuiAgentToAgentKind } from '#shared/agent-status/identity/agent-kind'
 import {
   buildAgentDraftLaunchPlan,
   buildAgentStartupPlan,
   type AgentStartupPlan
-} from '../../../../../../shared/agent-launch/startup/tui-agent-startup'
-import type { SleepingAgentLaunchConfig } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { LaunchSource } from '../../../../../../shared/telemetry/schemas/telemetry-property-schemas'
-import type { StartupCommandDelivery } from '../../../../../../shared/agent-launch/startup/codex-startup-delivery'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
-import type { AgentStartupShell } from '../../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
-import type { AgentLaunchProfileSettings } from '../../../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
-import { resolveAgentStartupPlanInputs } from '../../../../../../shared/agent-launch/startup/agent-startup-plan-inputs'
+} from '#shared/agent-launch/startup/tui-agent-startup'
+import type { SleepingAgentLaunchConfig } from '#shared/agent-session/lifecycle/agent-session-resume'
+import type { LaunchSource } from '#shared/telemetry/schemas/telemetry-property-schemas'
+import type { StartupCommandDelivery } from '#shared/agent-launch/startup/codex-startup-delivery'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { AgentStartupShell } from '#shared/agent-launch/startup/tui-agent-startup-shell'
+import type { AgentLaunchProfileSettings } from '#shared/agent-launch/choices/tui-agent-launch-defaults'
+import { resolveAgentStartupPlanInputs } from '#shared/agent-launch/startup/agent-startup-plan-inputs'
 import { translate } from '@/i18n/i18n'
 
 export function buildDirectWorkItemAgentStartupPlan(args: {
@@ -147,13 +147,18 @@ export function buildDirectWorkItemStartupOpts(
 }
 
 /** Timeout notice for the post-launch paste; the workspace itself is ready. */
-export function notifyDirectWorkItemAgentStartTimeout(agent: TuiAgent, submit: boolean): void {
+export function notifyDirectWorkItemAgentStartTimeout(
+  agent: TuiAgent,
+  submit: boolean,
+  notice: ExternalToast
+): void {
   toast.message(
     translate(
       'auto.lib.launch.work.item.direct.agent.ceeeb509b5',
       'Agent took too long to start. The workspace is ready — paste the {{value0}} when the agent is idle.',
       { value0: submit ? 'prompt' : 'work item context' }
-    )
+    ),
+    notice
   )
   // Process-startup timeout has no v1 telemetry slot; unknown counts signal when to add one.
   track('agent_error', { error_class: 'unknown', agent_kind: tuiAgentToAgentKind(agent) })

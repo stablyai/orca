@@ -2,7 +2,7 @@
 
 import { agentJournalSubmissionKey } from '../journal/agent-session-journal-item-key'
 import { isStructuredAgentSessionStopNote } from './structured-agent-session-stop-note-identity'
-import { automaticSwitchMovedTurnItemIds } from '../journal/automatic-switch-note'
+import { automaticSwitchMovedTurnItemIds } from '../../native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission,
@@ -89,7 +89,7 @@ function readStructuredAgentJournalTurns(
   const anchors = structuredAgentTurnAnchors(items, submissions, latestTurn)
   const byAnchor = new Map<string, StructuredAgentTurnTiming | null>()
   const byTurnId = new Map<string, StructuredAgentTurnTiming | null>()
-  const movedTurns = automaticSwitchMovedTurnItemIds(items)
+  const movedTurns = automaticSwitchMovedTurnItemIds(items, submissions, anchors, latestTurn)
   const place = (
     { itemId }: { itemId: string },
     turn: AgentJournalTurnLifecycle,

@@ -1,19 +1,19 @@
-import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
 import { useAppStore } from '@/store/index'
 import {
   collectActivePluginCommands,
   usePluginPanelsStore,
   type ActivePluginCommand
 } from '@/store/plugins/catalog/plugin-contribution-catalog'
-import { isWorkspaceScopedPluginContext } from '../../../../../shared/plugins/contributions/plugin-command-contribution'
+import { isWorkspaceScopedPluginContext } from '#shared/plugins/contributions/plugin-command-contribution'
 
 /** Past this a replacing command's worker is not waited for: Orca's own action runs. */
-export const PLUGIN_REPLACEMENT_TIMEOUT_MS = 2_000
+const PLUGIN_REPLACEMENT_TIMEOUT_MS = 2_000
 /** Extra wait for main's answer before falling back on our own, should main never answer. */
-export const PLUGIN_REPLACEMENT_UNANSWERED_GRACE_MS = 1_000
+const PLUGIN_REPLACEMENT_UNANSWERED_GRACE_MS = 1_000
 
 /** The plugin command that runs in place of each built-in action, minus those turned off. */
-export function collectPluginReplacements(
+function collectPluginReplacements(
   plugins: readonly PluginHostListEntry[],
   turnedOff: readonly string[] = [],
   hasActiveWorkspace = true
@@ -36,7 +36,7 @@ export function collectPluginReplacements(
   return replacements
 }
 
-export function pluginReplacementFor(actionId: string): ActivePluginCommand | null {
+function pluginReplacementFor(actionId: string): ActivePluginCommand | null {
   const { settings, activeWorktreeId } = useAppStore.getState()
   const { plugins } = usePluginPanelsStore.getState()
   return (

@@ -47,6 +47,7 @@ type TelegramMediaUploadCommon = {
   parseMode?: TelegramParseMode
   messageThreadId?: number
   replyToMessageId?: number
+  explicitReply?: boolean
   signal?: AbortSignal
   timeoutMs?: number
 }
@@ -200,6 +201,15 @@ export class TelegramBotApiClient {
     )
   }
 
+  editMessageReplyMarkup(
+    chatId: number,
+    messageId: number,
+    replyMarkup: TelegramInlineKeyboardMarkup
+  ): Promise<unknown> {
+    const body = { chat_id: chatId, message_id: messageId, reply_markup: replyMarkup }
+    return this.transport.callJson('editMessageReplyMarkup', body)
+  }
+
   deleteMessage(params: {
     chatId: number | string
     messageId: number
@@ -210,6 +220,15 @@ export class TelegramBotApiClient {
       { chat_id: params.chatId, message_id: params.messageId },
       params.signal
     )
+  }
+
+  editForumTopic(p: {
+    chatId: number | string
+    messageThreadId: number
+    name: string
+  }): Promise<boolean> {
+    const body = { chat_id: p.chatId, message_thread_id: p.messageThreadId, name: p.name }
+    return this.transport.callJson('editForumTopic', body)
   }
 
   answerCallbackQuery(params: {

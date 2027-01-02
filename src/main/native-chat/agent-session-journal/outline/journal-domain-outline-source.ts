@@ -52,7 +52,7 @@ function outlineBlocks(blocks: readonly NativeChatBlock[]): NativeChatBlock[] {
 }
 
 /** Keep outline source only for root rows that participate in conversation outline projection. */
-export function isJournalDomainOutlineItem(item: AgentJournalRenderItem): boolean {
+function isJournalDomainOutlineItem(item: AgentJournalRenderItem): boolean {
   if (!isRootAgentJournalItem(item)) {
     return false
   }

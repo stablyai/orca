@@ -1,7 +1,7 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { runCoordinatorKey } from '../../addressing/orchestration-caller-identity'
 import { partyReadsRoleMailbox } from '../../addressing/role-mailbox-reader'
-import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '../../../../../shared/orchestration/mailbox/orchestration-party-identity'
+import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '#shared/orchestration/mailbox/orchestration-party-identity'
 import { isEquivalentPaneKey } from '../../db/pane-key-match'
 
 /** Capture only the actor whose exact binding was validated for this answer. */
@@ -20,7 +20,7 @@ export function acceptedAnswerSender(
               ...runCoordinatorKey(run),
               generation: run.consumer_generation,
               incarnation: run.coordinator_handle
-                ? runtime.getTerminalProcessIncarnation(run.coordinator_handle)
+                ? runtime.parts.records.getTerminalProcessIncarnation(run.coordinator_handle)
                 : null
             }
           : null
@@ -43,8 +43,8 @@ export function acceptedAnswerSender(
   const actorObservation = () =>
     caller?.terminalHandle
       ? {
-          paneKey: runtime.getTerminalPaneKey(caller.terminalHandle),
-          incarnation: runtime.getTerminalProcessIncarnation(caller.terminalHandle)
+          paneKey: runtime.parts.records.getTerminalPaneKey(caller.terminalHandle),
+          incarnation: runtime.parts.records.getTerminalProcessIncarnation(caller.terminalHandle)
         }
       : null
   const expected = JSON.stringify(binding())
@@ -69,7 +69,7 @@ export function acceptedAnswerSender(
           caller.paneKey &&
           !isEquivalentPaneKey(
             caller.paneKey,
-            runtime.getTerminalPaneKey(caller.terminalHandle) ?? ''
+            runtime.parts.records.getTerminalPaneKey(caller.terminalHandle) ?? ''
           )
         ) {
           return
@@ -92,7 +92,8 @@ export function acceptedAnswerSender(
         sender: {
           party: { ...party, terminalHandle: null },
           name: snapshot.name,
-          ...(snapshot.agent ? { agent: snapshot.agent } : {})
+          ...(snapshot.agent ? { agent: snapshot.agent } : {}),
+          ...(snapshot.botWorker ? { botWorker: true } : {})
         }
       })
     } catch {

@@ -125,7 +125,7 @@ const withImages = (images: PluginHostImages | undefined) =>
 
 /** Sent only when an html panel asked to keep its page while hidden (`whenHidden: "keep"`);
  *  a components panel ignores it. */
-export function projectPluginPanelRetention(
+function projectPluginPanelRetention(
   panel: Pick<PluginPanelContribution, 'whenHidden' | 'ui'>
 ): Pick<PluginHostPanel, 'retainWhenHidden'> {
   return panel.whenHidden === 'keep' && panel.ui !== 'components' ? { retainWhenHidden: true } : {}
@@ -281,7 +281,8 @@ export async function buildPluginList(
           title: panel.title,
           ...projectPluginPanelIcon(panel.icon),
           tabKey: pluginPanelTabKey(plugin.pluginKey, panel.id),
-          ...projectPluginPanelRetention(panel)
+          ...projectPluginPanelRetention(panel),
+          ...(panel.placement === 'page' ? { placement: 'page' as const } : {})
         })),
         customEditors: plugin.manifest.contributes.customEditors.map((editor, index) => ({
           id: editor.id,
@@ -325,6 +326,9 @@ export async function buildPluginList(
         hooks: plugin.manifest.contributes.hooks.map((hook) => hook.event),
         hasWorker: Boolean(plugin.manifest.main),
         mcpServers: plugin.manifest.contributes.mcpServers.map(pluginMcpServerListing),
+        ...(plugin.manifest.contributes.chatApps?.length
+          ? { chatApps: plugin.manifest.contributes.chatApps.map(({ id, name }) => ({ id, name })) }
+          : {}),
         vmRecipes: service.contentPacks.vmRecipes.preview(plugin.pluginKey).map(({ recipe }) => ({
           id: recipe.id,
           name: recipe.name,

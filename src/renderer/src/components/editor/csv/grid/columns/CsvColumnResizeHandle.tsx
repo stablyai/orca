@@ -64,6 +64,9 @@ export function CsvColumnResizeHandle({
         if (!drag.current) {
           return
         }
+        if (event.clientX === drag.current.x && pendingWidth.current === drag.current.width) {
+          return
+        }
         pendingWidth.current = drag.current.width + event.clientX - drag.current.x
         if (frame.current === null) {
           frame.current = requestAnimationFrame(() => {

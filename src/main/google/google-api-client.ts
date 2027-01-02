@@ -2,9 +2,9 @@
 // fresh (retrying once when Google refuses a token it still thinks is good), and turns Google's
 // errors into one sentence that says what to do. Every Google tool calls through here.
 import type { z } from 'zod'
-import type { GoogleService } from '../../shared/google/google-scopes'
-import { formatMegabytes, TOOL_DOWNLOAD_MAX_BYTES } from '../../shared/tool-output-limits'
-import { googleApiEnableUrl } from '../../shared/google/google-scopes'
+import type { GoogleService } from '#shared/google/google-scopes'
+import { formatMegabytes, TOOL_DOWNLOAD_MAX_BYTES } from '#shared/tool-output-limits'
+import { googleApiEnableUrl } from '#shared/google/google-scopes'
 import {
   defaultGoogleTokenDeps,
   googleAccessToken,
@@ -91,6 +91,7 @@ export type GoogleWrite = {
   ifMatch?: string
   json?: unknown
   raw?: { body: Uint8Array<ArrayBuffer> | string; contentType: string }
+  headers?: Record<string, string>
   /** A POST that only reads (free/busy), so a cut-off answer is safe to ask again. */
   lookup?: true
 }
@@ -244,6 +245,7 @@ export async function googleApi(
         {
           method: write.method,
           url: write.url,
+          headers: write.headers,
           lookup: write.lookup,
           ...(write.ifMatch !== undefined ? { ifMatch: write.ifMatch } : {}),
           ...(body !== undefined ? { body } : {}),

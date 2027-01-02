@@ -48,3 +48,31 @@ it('keeps a system setting saved after promotion planned a different value', () 
     rmSync(root, { recursive: true, force: true })
   }
 })
+
+it("keeps a setting saved in Codex's /config panel across the next launch", () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-codex-promotion-')))
+  try {
+    const homes = {
+      runtimeHomePath: join(root, 'managed'),
+      systemHomePath: join(root, 'system')
+    }
+    const runtimeConfig = join(homes.runtimeHomePath, 'config.toml')
+    const systemConfig = join(homes.systemHomePath, 'config.toml')
+    mkdirSync(homes.runtimeHomePath)
+    mkdirSync(homes.systemHomePath)
+    writeFileSync(systemConfig, 'model = "original"\n')
+    expect(syncSystemConfigIntoManagedCodexHome(homes)).toBe(true)
+
+    // What Codex writes for "Start in Vim mode" when the config has no [tui] table yet.
+    const saved = `${readFileSync(runtimeConfig, 'utf8')}\n[tui]\nvim_mode_default = true\n`
+    writeFileSync(runtimeConfig, saved)
+
+    expect(syncSystemConfigIntoManagedCodexHome(homes)).toBe(true)
+    expect(readFileSync(systemConfig, 'utf8')).toBe(
+      'model = "original"\n\n[tui]\nvim_mode_default = true\n'
+    )
+    expect(readFileSync(runtimeConfig, 'utf8')).toContain('[tui]\nvim_mode_default = true\n')
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})

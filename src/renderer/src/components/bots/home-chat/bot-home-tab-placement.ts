@@ -6,14 +6,14 @@ import { useAppStore } from '@/store'
 import { readBots, readBotsEnabled, subscribeToBotChanges } from '@/lib/bot-catalog'
 import { botHomeRuleApplies } from '@/lib/bot-host-capability'
 import { runtimeStatusSubscriptionsFor } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Bot } from '#shared/bot-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import {
   isBotHomeTab,
   isHostedBotChatTab,
   selectLocalBotHomeTabs,
   type HostlessChatsAreLocal
-} from '../../../../../shared/bots/chats/bot-home-tab'
+} from '#shared/bots/chats/bot-home-tab'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
 import {
   currentWindowKey,
@@ -26,14 +26,15 @@ import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-rec
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   workspaceIdentityOf,
   type WindowOwnershipSnapshot
-} from '../../../../../shared/window-ownership/window-claims'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { collectTabGroupLayoutGroupIds } from '../../../../../shared/workspace-layout/tab-groups/tab-group-moves'
+} from '#shared/window-ownership/window-claims'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { collectTabGroupLayoutGroupIds } from '#shared/workspace-layout/tab-groups/tab-group-moves'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
+import { sendLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import { keepHomeShown, type ShownHomeGroups } from './bot-home-shown-group'
 
 type TabPlacementState = Pick<
@@ -41,7 +42,7 @@ type TabPlacementState = Pick<
   'unifiedTabsByWorktree' | 'groupsByWorktree' | 'layoutByWorktree'
 >
 
-export type BotHomeTabMove =
+type BotHomeTabMove =
   | { kind: 'group'; tabId: string; groupId: string }
   | { kind: 'order'; groupId: string; tabOrder: string[] }
 
@@ -125,7 +126,8 @@ type PlacementScope = ((worktreeId: string) => boolean) | null
 function placeBotHomeTabsOnce(
   store: StoreApi<AppState>,
   scope: PlacementScope,
-  shown: ShownHomeGroups
+  shown: ShownHomeGroups,
+  moveToGroup: (worktreeId: string, tabId: string, groupId: string, thenShow: boolean) => void
 ): void {
   const ownershipSnapshot = getWindowOwnershipSnapshot()
   const thisWindowKey = currentWindowKey()
@@ -203,13 +205,11 @@ function placeBotHomeTabsOnce(
       excludedGroupIds
     )
     if (move?.kind === 'group') {
-      store
-        .getState()
-        .moveUnifiedTabToGroup(move.tabId, move.groupId, { index: 0, recordInteraction: false })
+      moveToGroup(worktreeId, move.tabId, move.groupId, focusHomeId !== null)
     } else if (move) {
       store.getState().reorderUnifiedTabs(move.groupId, move.tabOrder, { recordInteraction: false })
     }
-    if (focusHomeId) {
+    if (focusHomeId && move?.kind !== 'group') {
       store.getState().activateTab(focusHomeId, { worktreeId, recordFocus: false })
     }
     if (localHome) {
@@ -218,23 +218,70 @@ function placeBotHomeTabsOnce(
   }
 }
 
-function createBotHomeTabPlacer(store: StoreApi<AppState>): (scope?: PlacementScope) => void {
+function createBotHomeTabPlacer(store: StoreApi<AppState>) {
   let running = false
+  let stopped = false
   const shown: ShownHomeGroups = new Map()
-  return (scope = null) => {
-    if (running) {
+  const pending = new Map<string, { moveKey: string; thenShow: boolean }>()
+  const moveToGroup = (
+    worktreeId: string,
+    tabId: string,
+    groupId: string,
+    thenShow: boolean
+  ): void => {
+    const moveKey = `${tabId}\0${groupId}`
+    const held = pending.get(worktreeId)
+    if (held?.moveKey === moveKey) {
+      held.thenShow ||= thenShow
       return
     }
-    if (!readBotsEnabled()) {
-      // Selections go unwatched while bots are off.
-      shown.clear()
-      return
+    const move = { moveKey, thenShow: thenShow || held?.thenShow === true }
+    pending.set(worktreeId, move)
+    const settle = (fallback: boolean): void => {
+      if (pending.get(worktreeId) !== move) {
+        return
+      }
+      pending.delete(worktreeId)
+      if (fallback) {
+        store
+          .getState()
+          .moveUnifiedTabToGroup(tabId, groupId, { index: 0, recordInteraction: false })
+      }
+      // Shown any sooner, Home would be selected in the group it is leaving.
+      if (move.thenShow) {
+        store.getState().activateTab(tabId, { worktreeId, recordFocus: false })
+      }
     }
-    running = true
-    try {
-      placeBotHomeTabsOnce(store, scope, shown)
-    } finally {
-      running = false
+    const sent = sendLayoutApply(
+      store.getState(),
+      worktreeId,
+      { type: 'moveTab', tabId, toGroupId: groupId, index: 0, afterTabId: null },
+      { apply: () => settle(false), refused: () => settle(false), asToday: () => settle(true) }
+    )
+    if (!sent) {
+      settle(true)
+    }
+  }
+  return {
+    place: (scope: PlacementScope = null): void => {
+      if (running || stopped) {
+        return
+      }
+      if (!readBotsEnabled()) {
+        // Selections go unwatched while bots are off.
+        shown.clear()
+        return
+      }
+      running = true
+      try {
+        placeBotHomeTabsOnce(store, scope, shown, moveToGroup)
+      } finally {
+        running = false
+      }
+    },
+    stop: () => {
+      stopped = true
+      pending.clear()
     }
   }
 }
@@ -266,7 +313,7 @@ function placementInputsChanged(state: AppState, previous: AppState): boolean {
 
 /** Puts Home back after any change to tabs, groups or splits, whatever made it: drags, closes, restores, opens. */
 export function installBotHomeTabPlacement(store: StoreApi<AppState> = useAppStore): () => void {
-  const place = createBotHomeTabPlacer(store)
+  const { place, stop } = createBotHomeTabPlacer(store)
   const stopStore = store.subscribe((state, previous) => {
     if (placementInputsChanged(state, previous)) {
       place()
@@ -283,6 +330,7 @@ export function installBotHomeTabPlacement(store: StoreApi<AppState> = useAppSto
   const stopOwnership = subscribeWindowOwnershipSnapshot(() => place())
   place()
   return () => {
+    stop()
     stopStore()
     stopBots()
     stopOwnership()

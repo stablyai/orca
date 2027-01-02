@@ -6,14 +6,14 @@ import type { StructuredAgentSessionExternalHistoryAdvanceInput } from '../host/
 import type { StructuredAgentSessionAdapterPermission } from './structured-agent-session-adapter-permission'
 import type { StructuredAgentSessionAdapterStop } from './structured-agent-session-adapter-stop'
 
-export type StructuredAgentSessionAdapterAccount = {
+type StructuredAgentSessionAdapterAccount = {
   /** The account key a start of this session would record now; a running child whose
    *  `accountKey` differs launched on another account. Null when the agent has none. */
   launchAccountKey?(sessionId: string): string | null
   /** Whether a running child's auth was retired and should recycle once idle (including same-account retirement). */
   launchAuthRetired?(sessionId: string): boolean
   /** Whether the child's auth config/credentials were replaced, counting as an account switch for keyless launches. */
-  launchAuthSwitched?(sessionId: string): boolean
+  launchAuthSwitched?(sessionId: string): boolean | Promise<boolean>
   /** Reconciles an at-rest journal with external provider transcript changes on disk (no child). */
   reconcileAtRestHistory?(input: StructuredAgentSessionGoneRun): Promise<void>
   /** Read-only proof that external transcript history advanced past an idle child's last commit. */

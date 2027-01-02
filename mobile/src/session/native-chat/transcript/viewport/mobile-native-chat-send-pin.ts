@@ -1,20 +1,16 @@
-import { Easing } from 'react-native'
-import {
-  CONTENT_RESIZE_MS,
-  SHEET_CURVE,
-  SHEET_PRESENT_MS
-} from '../../../../components/motion/sheet-motion-values'
-import { readReduceMotion } from '../../../../platform/accessibility/use-reduced-motion.web'
+import { roomAround } from '../../../../components/motion/room-around'
+import { scrollEase, scrollEaseMs } from '../../../../components/motion/scroll-ease.web'
 import {
   newestUserRow,
   rowElement,
   userRowCount,
   type CommittedChatRows
 } from './mobile-native-chat-user-rows'
+import {
+  liftMobileNativeChatSentRow,
+  type MobileNativeChatSentRowLift
+} from './mobile-native-chat-sent-row-lift'
 
-let curve: ((t: number) => number) | null = null
-// Built on first use, so modules that only import this one don't need RN's Easing.
-const ease01 = (t: number): number => (curve ??= Easing.bezier(...SHEET_CURVE))(t)
 /** A sent row that has not drawn by then went elsewhere (a queue, a waiting row): follow as before. */
 const EXPECT_MS = 4_000
 
@@ -25,7 +21,14 @@ export type MobileNativeChatPinScroller = {
   getBoundingClientRect: () => { top: number; bottom: number }
 }
 type Box = HTMLElement
-type Room = { key: string; messageId?: string; content: Box; count: number; answered: boolean }
+type Room = {
+  key: string
+  messageId?: string
+  content: Box
+  count: number
+  answered: boolean
+  height: number
+}
 type Expected = {
   after: string | null
   count: number
@@ -48,6 +51,8 @@ export type MobileNativeChatSendPin<
   answered: (messageId?: string) => boolean
   /** Each layout before paint; true while an ease owns the scroll, so the place keeper stands aside. */
   layout: (s: S) => boolean
+  /** Only gives the room the size it needs in this view. */
+  fitRoom: (s: S) => void
   /** The reader asked for the latest. */
   easeToEnd: (s: S) => void
   /** Reader input stops any ease where it is; returns which glide was stopped, if any. */
@@ -56,22 +61,21 @@ export type MobileNativeChatSendPin<
   pinnedRow: () => string | null
   /** An ease is moving the scroll, so its offsets are not the reader's distance from the end. */
   easing: () => boolean
+  /** The next layout reads where rows are, for a sent row or the room below it. */
+  placing: () => boolean
   /** At rest, drops the room once its empty part is off screen; true if it did. */
   dropRoom: (s: S) => boolean
   dispose: () => void
 }
 
-/** Longer moves take longer, from a content resize to a sheet's entrance. */
-export function mobileNativeChatScrollEaseMs(distance: number, viewHeight: number): number {
-  if (readReduceMotion() || distance < 1) {
-    return 0
-  }
-  const share = Math.min(1, distance / Math.max(1, viewHeight))
-  return Math.round(CONTENT_RESIZE_MS + (SHEET_PRESENT_MS - CONTENT_RESIZE_MS) * share)
-}
-
 const topPadding = (content: Box): number =>
   Number.parseFloat(getComputedStyle(content).paddingTop) || 0
+const bottomPadding = (content: Box): number =>
+  Number.parseFloat(getComputedStyle(content).paddingBottom) || 0
+
+/** What the composer covers of the view: the scroller runs on under it by its own padding. */
+export const underComposer = (s: MobileNativeChatPinScroller): number =>
+  s instanceof HTMLElement ? Number.parseFloat(s.style.paddingBottom) || 0 : 0
 
 function sentRoom(
   key: string,
@@ -84,7 +88,21 @@ function sentRoom(
   const answered =
     row?.pendingSend !== undefined ||
     (row !== undefined && expected?.settledIds?.has(row.id) === true)
-  return { key, messageId: row?.id, content, count: userRowCount(cur), answered }
+  return { key, messageId: row?.id, content, count: userRowCount(cur), answered, height: 0 }
+}
+
+/** A shortened chat clamps the scroll; go on from there so regrowth cannot throw the ease back up. */
+function rebaseEndEase(
+  ease: Extract<Ease, { kind: 'end' }>,
+  s: MobileNativeChatPinScroller
+): Extract<Ease, { kind: 'end' }> {
+  const limit = Math.min(0, s.clientHeight - s.scrollHeight)
+  const now = performance.now()
+  const p = ease.ms <= 0 ? 1 : Math.min(1, (now - ease.start) / ease.ms)
+  if (ease.from * (1 - scrollEase(p)) >= limit) {
+    return ease
+  }
+  return { kind: 'end', from: limit, start: now, ms: scrollEaseMs(-limit, s.clientHeight) }
 }
 
 /** Pins a sent message under the top of the view and gives the reply room below it to stream into. */
@@ -109,6 +127,7 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
   let room: Room | null = null
   let scope = ''
   let frame: number | null = null
+  let lift: MobileNativeChatSentRowLift | null = null
   // How far the content reached past the view at the last layout, to undo this layout's push at the end.
   let extent: number | null = null
   const reach = (s: S): number => s.scrollHeight - s.clientHeight
@@ -156,10 +175,12 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
     }
     room.key = found.key
     const { content } = room
-    const top = found.el.getBoundingClientRect().top - content.getBoundingClientRect().top
-    const next = `${Math.round(top + s.clientHeight - topPadding(content))}px`
-    if (content.style.minHeight !== next) {
-      content.style.minHeight = next
+    const { above } = roomAround(found.el, content)
+    const height = above + s.clientHeight - underComposer(s) - topPadding(content)
+    // The same place reads a hair apart while the chat moves; rounded, it would flip between two heights.
+    if (Math.abs(height - room.height) >= 0.1) {
+      room.height = height
+      content.style.minHeight = `${height}px`
     }
   }
 
@@ -169,14 +190,23 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
       frame = null
     }
   }
+  const endEase = (): void => {
+    ease = null
+    stopFrames()
+    lift?.drop()
+    lift = null
+  }
 
   // One frame of the ease; growth or a resize mid-ease only changes where it aims.
   const step = (s: S): void => {
     if (!ease) {
       return
     }
+    if (ease.kind === 'end') {
+      ease = rebaseEndEase(ease, s)
+    }
     const p = ease.ms <= 0 ? 1 : Math.min(1, (performance.now() - ease.start) / ease.ms)
-    const at = ease01(p)
+    const at = scrollEase(p)
     if (ease.kind === 'end') {
       deps.write(s, ease.from * (1 - at))
     } else {
@@ -190,12 +220,12 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
         const y = ease.from + (ease.to - ease.from) * at
         const now = found.el.getBoundingClientRect().top - s.getBoundingClientRect().top
         deps.write(s, s.scrollTop + now - y)
+        lift?.follow(found.el)
       }
     }
     if (p >= 1) {
       const kind = ease.kind
-      ease = null
-      stopFrames()
+      endEase()
       if (kind === 'row') {
         deps.onSettled(s)
       }
@@ -230,26 +260,28 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
     room = sentRoom(key, content, deps.latest(), expected)
     expected = null
     fitRoom(s)
+    endEase()
     ease = {
       kind: 'row',
       key,
       from,
       to: inset,
       start: performance.now(),
-      ms: mobileNativeChatScrollEaseMs(from - inset, s.clientHeight)
+      ms: scrollEaseMs(from - inset, s.clientHeight)
     }
     deps.onPinned()
     deps.anchorWindow()
     step(s)
     if (ease) {
+      lift = liftMobileNativeChatSentRow(el, s, () => underComposer(s) + bottomPadding(content))
+      lift?.follow(el)
       run()
     }
   }
 
   const reset = (): void => {
     expected = null
-    ease = null
-    stopFrames()
+    endEase()
     clearRoom()
   }
 
@@ -292,8 +324,7 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
     }
     const gliding = ease?.kind === 'row'
     if (gliding) {
-      ease = null
-      stopFrames()
+      endEase()
     }
     clearRoom()
     deps.write(s, gliding ? 0 : s.scrollTop)
@@ -310,7 +341,10 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
     if (!content || !end || ease || deps.turnLive() || !deps.resting()) {
       return false
     }
-    if (end.getBoundingClientRect().bottom < s.getBoundingClientRect().bottom - 0.5) {
+    if (
+      end.getBoundingClientRect().bottom <
+      s.getBoundingClientRect().bottom - underComposer(s) - 0.5
+    ) {
       return false
     }
     clearRoom()
@@ -372,18 +406,21 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
         }
       }
       fitRoom(s)
-      const owned = !dropGoneRoom(s) && ease?.kind === 'row'
-      if (owned) {
+      const gone = dropGoneRoom(s)
+      const owned = !gone && ease?.kind === 'row'
+      if (!gone) {
         step(s)
-      } else {
+      }
+      if (!owned) {
         dropRoom(s)
       }
       extent = reach(s)
       return owned
     },
+    fitRoom,
     // Keeps a pending expectation: a send follows the end until its echo draws, then pins it.
     easeToEnd: (s) => {
-      ease = null
+      endEase()
       const far = -s.clientHeight
       if (s.scrollTop < far) {
         deps.write(s, far)
@@ -393,7 +430,7 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
         kind: 'end',
         from,
         start: performance.now(),
-        ms: mobileNativeChatScrollEaseMs(-from, s.clientHeight)
+        ms: scrollEaseMs(-from, s.clientHeight)
       }
       step(s)
       if (ease) {
@@ -403,13 +440,13 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
     interrupt: () => {
       const stopped = ease?.kind ?? null
       if (ease) {
-        ease = null
-        stopFrames()
+        endEase()
       }
       return stopped
     },
     pinnedRow,
     easing: () => ease !== null,
+    placing: () => expected !== null || room !== null || ease !== null,
     dropRoom,
     dispose: reset
   }

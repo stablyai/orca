@@ -44,12 +44,20 @@ import {
 import { resolveItem } from './write-support'
 import { listOwnerItems } from './owner-reads'
 import { botItemEventsForClient, botItemsForClient } from './waiting-compat'
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
+
+type ShownItem = Extract<RpcResultByMethod['bots.items.owner.show'], { item: object }>
+type ShowAdds<Field extends keyof ShownItem> = AddedReplyField<ShownItem, Field>
+type MarkReply = RpcResultByMethod['bots.items.owner.mark']
+type MarkAdds<Field extends keyof MarkReply> = AddedReplyField<MarkReply, Field>
 
 const LIST = defineMethod({
   name: 'bots.items.owner.list',
   permission: 'workspace',
   share: SHARE_BY_BOT,
-  callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+  callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
   params: BotItemsOwnerList,
   handler: listOwnerItems
 })
@@ -61,11 +69,12 @@ const SHOW = defineMethod({
   name: 'bots.items.owner.show',
   permission: 'workspace',
   share: SHARE_BY_BOT,
-  callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+  callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
   params: BotItemsOwnerShow,
   handler: async (params, context) => {
     ownerActor(context)
-    const { botItems } = context.runtime
+    context.signal?.throwIfAborted()
+    const { botItems } = context.runtime.parts.bots
     const after = params.after !== undefined ? parseBotItemEventId(params.after) : 0
     const before = params.before !== undefined ? parseBotItemEventId(params.before) : 0
     if (after === null || before === null) {
@@ -77,6 +86,7 @@ const SHOW = defineMethod({
     const query = {
       ref: params.item,
       botId: params.botId,
+      saidBy: params.saidBy,
       newest,
       before,
       after,
@@ -99,16 +109,17 @@ const SHOW = defineMethod({
           orchestration.orchestrationDbPath() ??
           orchestration.getOrchestrationDb()
         )
-      }
+      },
+      signal: context.signal
     })
     assertItemsOfBot(params.botId, [record])
     const page = newest ? events.slice(-limit) : events.slice(0, limit)
     const cursor = newest
       ? events.length > limit && page[0]
-        ? { earlierCursor: page[0].id }
+        ? ({ earlierCursor: page[0].id } satisfies ShowAdds<'earlierCursor'>)
         : {}
       : events.length > limit && page.at(-1)
-        ? { nextCursor: page.at(-1)!.id }
+        ? ({ nextCursor: page.at(-1)!.id } satisfies ShowAdds<'nextCursor'>)
         : {}
     const clientEvents = botItemEventsForClient(page, context)
     if (eventsOnly) {
@@ -122,7 +133,9 @@ const SHOW = defineMethod({
       item: item!,
       events: clientEvents,
       ...cursor,
-      ...(workersTimedOut ? { workersTimedOut: true as const } : {})
+      ...(workersTimedOut
+        ? ({ workersTimedOut: true as const } satisfies ShowAdds<'workersTimedOut'>)
+        : {})
     }
   }
 })
@@ -131,11 +144,11 @@ const STATUS = defineMethod({
   name: 'bots.items.owner.status',
   permission: 'workspace',
   share: SHARE_BY_BOT,
-  callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+  callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
   params: BotItemsOwnerStatus,
   handler: async (params, context) => {
     const actor = ownerActor(context)
-    const { botItems } = context.runtime
+    const { botItems } = context.runtime.parts.bots
     const { items, uids, inactiveWorkLinks } = await readOwnerStatusCloseInputs(
       botItems,
       params,
@@ -184,11 +197,11 @@ const SNOOZE = defineMethod({
   name: 'bots.items.owner.snooze',
   permission: 'workspace',
   share: SHARE_BY_BOT,
-  callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+  callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
   params: BotItemsOwnerSnooze,
   handler: async (params, context) => {
     const actor = ownerActor(context)
-    const { botItems } = context.runtime
+    const { botItems } = context.runtime.parts.bots
     const store = botItems.store()
     const items = await Promise.all(params.items.map((entry) => resolveItem(store, entry.item)))
     assertItemsOfBot(params.botId, items)
@@ -216,7 +229,7 @@ const OPENED = defineMethod({
   name: 'bots.items.owner.opened',
   permission: 'workspace',
   share: SHARE_BY_BOT,
-  callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+  callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
   params: BotItemsOwnerOpened,
   handler: async (params, context) => {
     ownerActor(context)
@@ -226,7 +239,7 @@ const OPENED = defineMethod({
     if (params.seenEventId !== undefined && requested === null) {
       throw new BotItemError('invalid_argument', 'seenEventId takes an event id such as e41.')
     }
-    const latest = await runtime.botItems.store().latestEventId(params.botId)
+    const latest = await runtime.parts.bots.botItems.store().latestEventId(params.botId)
     const target = requested !== null ? Math.min(requested, latest) : latest
     return { seenEventId: await markItemsSeen(context, params.botId, target) }
   }
@@ -238,7 +251,7 @@ const MARK = defineMethod({
   name: 'bots.items.owner.mark',
   permission: 'workspace',
   share: SHARE_BY_BOT,
-  callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+  callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
   params: BotItemsOwnerMark,
   handler: async (params, context) => {
     ownerActor(context)
@@ -261,7 +274,7 @@ const MARK = defineMethod({
       const clearTo = await itemsClearToOf(context, params.botId, params.clearedThrough)
       // Mark writes of this bot run one at a time here, so its saved marks are current: only items with a mark
       // are read, and a call whose asks name none has nothing to verify.
-      const saved = context.runtime.bots.list().find((bot) => bot.id === params.botId)
+      const saved = context.runtime.parts.bots.records.list().find((bot) => bot.id === params.botId)
       const savedMarks = saved ? itemMarksOf(context, saved) : {}
       const needRoom =
         mobile &&
@@ -270,7 +283,7 @@ const MARK = defineMethod({
       const marked = needRoom
         ? Object.keys(savedMarks).filter((uid) => !Object.hasOwn(params.marks, uid))
         : prune.filter((uid) => Object.hasOwn(savedMarks, uid))
-      const host = context.runtime.botItems
+      const host = context.runtime.parts.bots.botItems
       const verify = mobile ? [...marked, ...writes.map(([uid]) => uid)] : marked
       const read =
         verify.length > 0
@@ -283,7 +296,7 @@ const MARK = defineMethod({
             )
           : null
       let verified = marked.length === 0
-      const bot = await context.runtime.bots.update(params.botId, (current) => {
+      const bot = await context.runtime.parts.bots.records.update(params.botId, (current) => {
         // Checked at the write: an item written while this waited (unsnoozed, back in Needs you) may no longer be
         // as read. Snoozes are told by the clock now.
         const facts = currentBotItemMarkFacts(read, host)
@@ -317,9 +330,11 @@ const MARK = defineMethod({
       return {
         marks: itemMarksOf(context, bot),
         ...(params.clearedThrough !== undefined
-          ? { clearedThrough: botItemEventId(itemsClearedOf(context, bot)) }
+          ? ({
+              clearedThrough: botItemEventId(itemsClearedOf(context, bot))
+            } satisfies MarkAdds<'clearedThrough'>)
           : {}),
-        ...(verified ? {} : { pruneUnverified: true })
+        ...(verified ? {} : ({ pruneUnverified: true } satisfies MarkAdds<'pruneUnverified'>))
       }
     })
   }

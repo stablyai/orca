@@ -1,8 +1,8 @@
-import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type {
   RuntimeMobileSessionTabMove,
   RuntimeMobileSessionTabMoveResult
-} from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { useAppStore } from '../../../store/index'
 import { unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
@@ -13,8 +13,8 @@ import {
 import {
   isWebTerminalSurfaceTabId,
   toHostSessionTabId
-} from '../../../../../shared/workspace-layout/terminal-surface-id'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+} from '#shared/workspace-layout/terminal-surface-id'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   captureRuntimeEnvironmentCall,
   captureWebSessionIntentOwner,
@@ -26,6 +26,7 @@ export async function moveWebRuntimeSessionTab(
     worktreeId: string
     /** The tab's owning runtime; a move never routes by the focused host. */
     environmentId: string | null
+    onFailed?: () => void
   }
 ): Promise<boolean> {
   const environmentId = args.environmentId?.trim() || null
@@ -111,6 +112,7 @@ export async function moveWebRuntimeSessionTab(
       clearWebSessionReorderIntent(intentOwner, args.worktreeId, args.targetGroupId)
     }
     console.warn('[web-runtime-session] failed to move tab:', errorMessage(error))
+    args.onFailed?.()
     return false
   }
 }

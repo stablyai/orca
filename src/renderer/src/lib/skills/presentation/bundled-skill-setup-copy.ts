@@ -7,8 +7,13 @@ import {
   type BundledSkillLocation
 } from '../../../../../shared/skills/bundled/bundled-skill-locations'
 import { bundledSkillInstallAgents } from '../../../../../shared/skills/bundled/bundled-skill-summary'
-import { agentNames } from './skill-plan-op-copy'
-import type { SkillBackupLocation } from './skill-backup-location'
+import { agentNames, replaceBackupText } from './skill-plan-op-copy'
+import {
+  skillBackupLocation,
+  type SkillBackupHost,
+  type SkillBackupLocation
+} from './skill-backup-location'
+import type { ConfirmationDialogOptions } from '@/lib/confirmation/confirmation-dialog-context'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
@@ -119,6 +124,36 @@ export function bundledSkillSetupResultHeadline(
       ? `${updated} · ${installed}`
       : updated
     : (installed ?? t('auto.components.skills.skillPlanOpCopy.installed', 'Installed'))
+}
+
+/** What Replace asks first: each copy it moves and where to; null when the plan moves none. */
+export function bundledSkillReplaceConfirmation(
+  plan: BundledSkillPlan,
+  host: SkillBackupHost,
+  t: Translate = translate
+): ConfirmationDialogOptions | null {
+  const backup = skillBackupLocation(plan.homeDirectory, host)
+  const moves = plan.skills.flatMap((entry) =>
+    entry.ops
+      .filter((op) => op.kind === 'replace')
+      .map((op) => {
+        const location = bundledSkillLocation(op, plan.homeDirectory)
+        return `${location.displayPath}\n${replaceBackupText(location.observedKind, backup, t)}`
+      })
+  )
+  if (moves.length === 0) {
+    return null
+  }
+  return {
+    title: t(
+      'auto.components.settings.AgentSkillSetupPanel.replaceWithOrcaCopy',
+      'Replace with Orca’s'
+    ),
+    description: moves.join('\n\n'),
+    descriptionClassName: 'wrap-anywhere',
+    confirmLabel: t('auto.components.skills.skillPlanOpCopy.replace', 'Replace'),
+    ignoresOpeningGesture: true
+  }
 }
 
 /** Settings can't see what Replace will move, so it says "copy" rather than "folder". */

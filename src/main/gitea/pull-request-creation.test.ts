@@ -51,6 +51,8 @@ it('never attaches a token with a line break, which a logged fetch error would q
 
 it('only reroutes a repo through the Settings server URL when it is on that host', async () => {
   const repo = { apiBaseUrl: 'https://gitea.example/api/v1' }
+  // With a token set, the read does not start this machine's login shell, which would outlive the file.
+  vi.stubEnv('ORCA_GITEA_TOKEN', 'fixture-token')
   vi.stubEnv('ORCA_GITEA_API_BASE_URL', '')
 
   setGiteaApiBaseUrlResolver(() => 'https://other.example')

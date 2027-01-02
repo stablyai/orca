@@ -1,5 +1,5 @@
 import { emulatorOpeningMessage } from './session/emulator-opening-message'
-import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import { EmulatorPaneToolbar } from './devices/emulator-pane-toolbar'
 import { EmulatorDeviceFrame } from './frame/emulator-device-frame'
 import { useEmulatorFrameChoice } from './frame/emulator-frame-choice'
@@ -15,8 +15,8 @@ import type { EmulatorKeyboardCapture } from './input/emulator-keyboard-submenu'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { EmulatorStreamOrientation, StreamSize } from './frame/emulator-device-frame-layout'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { Collapse } from '@/components/ui/collapse'
+import { useEffect, useMemo, useRef } from 'react'
+import { CollapsePresence } from '@/components/ui/collapse'
 import { emulatorServerLabel } from '@/lib/simulator/runtime/emulator-runtime-target'
 import { EMULATOR_STREAM_LOST_EVENT } from '@/lib/simulator/runtime/emulator-runtime-attach'
 
@@ -123,23 +123,10 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
         (!isLive
           ? t('auto.components.emulator.pane.EmulatorPane.59b08fa031', 'No emulator connected')
           : null))
-  const [lastPaneMessage, setLastPaneMessage] = useState<{
-    text: string
-    isOpening: boolean
-  } | null>(() => (paneMessage ? { text: paneMessage, isOpening: Boolean(openingMessage) } : null))
-  if (
-    paneMessage &&
-    (lastPaneMessage?.text !== paneMessage || lastPaneMessage.isOpening !== Boolean(openingMessage))
-  ) {
-    setLastPaneMessage({ text: paneMessage, isOpening: Boolean(openingMessage) })
-  }
-  const displayedPaneMessage = paneMessage
-    ? { text: paneMessage, isOpening: Boolean(openingMessage) }
-    : lastPaneMessage
 
   return (
     <div
-      data-emulator-pane
+      data-emulator-pane={tab?.id ?? ''}
       {...dropRootProps}
       className="flex h-full min-h-0 flex-col bg-background text-sm text-foreground"
     >
@@ -199,16 +186,16 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
         onPasteCapture={checkOnInteraction}
       >
         <MobileEmulatorAgentSetupGuideLayer isActive={isActive}>
-          <Collapse open={Boolean(paneMessage)} className="shrink-0">
-            {displayedPaneMessage ? (
+          <CollapsePresence value={paneMessage} className="shrink-0">
+            {(message) => (
               <p
-                role={displayedPaneMessage.isOpening ? 'status' : undefined}
+                role={openingMessage ? 'status' : undefined}
                 className="pb-4 text-center text-xs text-balance text-muted-foreground"
               >
-                {displayedPaneMessage.text}
+                {message}
               </p>
-            ) : null}
-          </Collapse>
+            )}
+          </CollapsePresence>
           <EmulatorDeviceFrame
             worktreeId={worktreeId}
             deviceId={deviceId}

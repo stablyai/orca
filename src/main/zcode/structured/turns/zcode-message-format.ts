@@ -1,5 +1,6 @@
-import { readFile } from 'node:fs/promises'
 import { basename, extname } from 'node:path'
+import { detectImageFileSignature } from '#shared/file-content/image-file-signature'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 import { errorMessage } from '#shared/errors/error-message'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 
@@ -41,15 +42,28 @@ export async function formatZcodeUserMessage(body: AgentJournalMessageItem): Pro
       if (block.url && block.url.startsWith('data:')) {
         const match = /^data:([^;,]+);base64,([\s\S]+)$/iu.exec(block.url)
         if (match?.[1] && match[2]) {
-          const mimeType = match[1].toLowerCase()
+          const declaredMimeType = match[1].toLowerCase()
           const dataBase64 = match[2].replace(/\s+/gu, '')
+          const sizeBytes = Buffer.byteLength(dataBase64, 'base64')
+          if (
+            !sizeBytes ||
+            sizeBytes > MAX_INLINE_IMAGE_BYTES ||
+            !declaredMimeType.startsWith('image/') ||
+            !/^[A-Za-z0-9+/]+={0,2}$/u.test(dataBase64) ||
+            dataBase64.length % 4 === 1
+          ) {
+            throw new Error('ZCode needs a non-empty image of at most 11 MiB.')
+          }
+          const mimeType =
+            detectImageFileSignature(Buffer.from(dataBase64.slice(0, 24), 'base64'))?.mimeType ??
+            declaredMimeType
           attachments.push({
             kind: 'image',
             filename: block.alt || 'image.png',
             mimeType,
             dataBase64,
             ...(block.path ? { localPath: block.path } : {}),
-            sizeBytes: Buffer.byteLength(dataBase64, 'base64')
+            sizeBytes
           })
           continue
         }
@@ -57,18 +71,23 @@ export async function formatZcodeUserMessage(body: AgentJournalMessageItem): Pro
       if (block.path) {
         let data: Buffer
         try {
-          data = await readFile(block.path)
+          data = (
+            await readNodeFileWithinLimit(block.path, MAX_INLINE_IMAGE_BYTES, {
+              regularFileOnly: true
+            })
+          ).buffer
         } catch (error) {
           throw new Error(
             `Could not read attached image "${block.alt || basename(block.path)}": ${errorMessage(error)}`
           )
         }
-        if (data.byteLength > MAX_INLINE_IMAGE_BYTES) {
-          throw new Error(
-            `Attached image "${block.alt || basename(block.path)}" exceeds ZCode's ${MAX_INLINE_IMAGE_BYTES / (1024 * 1024)} MiB inline image limit.`
-          )
+        if (!data.length) {
+          throw new Error('The attached image is empty.')
         }
-        const mimeType = MIME_BY_EXT[extname(block.path).toLowerCase()] ?? 'image/png'
+        const mimeType =
+          detectImageFileSignature(data)?.mimeType ??
+          MIME_BY_EXT[extname(block.path).toLowerCase()] ??
+          'image/png'
         attachments.push({
           kind: 'image',
           filename: block.alt || basename(block.path),
@@ -77,6 +96,8 @@ export async function formatZcodeUserMessage(body: AgentJournalMessageItem): Pro
           dataBase64: data.toString('base64'),
           sizeBytes: data.byteLength
         })
+      } else {
+        throw new Error('ZCode needs a local file or inline image data for every attachment.')
       }
     }
   }

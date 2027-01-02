@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { AcpRpcError } from '../transport/acp-errors'
 
 // A choice field listing this value takes its text from `<key>_other` (Droid's AskUser).
@@ -20,7 +20,10 @@ export const propertySchema = lazyZodSchema(() =>
     description: z.string().optional(),
     format: z.string().optional(),
     default: z.unknown().optional(),
-    minLength: z.number().optional(),
+    minLength: z.number().nullish(),
+    maxLength: z.number().nullish(),
+    minItems: z.number().nullish(),
+    maxItems: z.number().nullish(),
     enum: z.array(z.string()).optional(),
     oneOf: z.array(choiceSchema).optional(),
     items: z

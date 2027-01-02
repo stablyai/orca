@@ -4,20 +4,18 @@ import { subscribeThroughCall } from '@/component-fixtures/fixture-runtime-subsc
 import React from 'react'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
-import { refreshBotGitHub } from '@/lib/bot-github-state'
-import { refreshBotLinear } from '@/lib/bot-linear-state'
+import { refreshBotGitHub } from '@/lib/bots/connectors/bot-github-state'
+import { refreshBotLinear } from '@/lib/bots/connectors/bot-linear-state'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
 import { resetComposioClientForTest } from '../composio/composio-client'
 import { resetBotToolSignInsForTest } from '../tools/bot-tools-client'
 import { retryBotToolCheck } from '@/lib/bots/settings/bot-tools-revision'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotOwnTool, BotToolProblem } from '../../../../../shared/bot-tools'
-import type {
-  WebhookCallRow,
-  WebhookSummary
-} from '../../../../../shared/rpc-contract/webhooks-params'
-import { mascotAvatar } from '../../../../../shared/bot-avatar'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import type { Bot } from '#shared/bot-types'
+import type { BotOwnTool, BotToolProblem } from '#shared/bot-tools'
+import type { WebhookCallRow, WebhookSummary } from '#shared/rpc-contract/webhooks-params'
+import type { ConnectorWorksAs } from '#shared/connectors/connector-works-as'
+import { mascotAvatar } from '#shared/bot-avatar'
+import { errorMessage } from '#shared/errors/error-message'
 import { BotConnectorsSection } from '../../settings/bots/BotConnectorsSection'
 
 export const base: Bot = {
@@ -108,6 +106,10 @@ export type StubOptions = {
   host?: 'paste' | 'finishing' | 'old-host'
   /** A Google setup run the host still has open for every bot. */
   googleSetupRunning?: boolean
+  /** Whose name the first bot works under in Linear. */
+  linearWorksAs?: ConnectorWorksAs
+  /** Whose name the first bot works under on GitHub. */
+  gitHubWorksAs?: ConnectorWorksAs
   /** gh is signed out on the host the bot runs on. */
   ghSignedOut?: boolean
   /** The bot's hooks and the calls each one lists; none by default. */
@@ -173,7 +175,10 @@ export function stub(options: StubOptions): void {
                 defaultBotId: null
               }
             ]
-          : []
+          : [],
+        ...(options.linearWorksAs
+          ? { worksAs: [{ botId: base.id, workspaceId: 'org-globex', as: options.linearWorksAs }] }
+          : {})
       }
     }),
     members: notAnswered,
@@ -207,7 +212,10 @@ export function stub(options: StubOptions): void {
             linkedAccounts: []
           }
         ],
-        ...(options.ghSignedOut ? { gh: 'signed-out' } : {})
+        ...(options.ghSignedOut ? { gh: 'signed-out' } : {}),
+        ...(options.gitHubWorksAs
+          ? { worksAs: [{ botId: base.id, as: options.gitHubWorksAs, mayConnect: true }] }
+          : {})
       }
     }),
     users: notAnswered,

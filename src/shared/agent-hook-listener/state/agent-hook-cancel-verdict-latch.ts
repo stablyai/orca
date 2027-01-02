@@ -1,4 +1,5 @@
 import type { WithAgentStatusObservation } from '../../agent-status/contracts/agent-status-observation'
+import { statusHarnessOf } from '../../agent-status/contracts/agent-status-types'
 import type { AgentHookEventPayload } from '../listener-event'
 import type { AgentMainAgentStatus } from '../../agent-status/lifecycle/main-agent-status'
 import { isNewTurnEvent } from '../provider-event-routing'
@@ -13,11 +14,11 @@ const TOOL_PROGRESS_HOOK_EVENTS = new Set([
   'PostToolBatch'
 ])
 
-export function isToolProgressWorkingAfterInterrupt(next: AgentHookEventPayload): boolean {
+function isToolProgressWorkingAfterInterrupt(next: AgentHookEventPayload): boolean {
   if (next.payload.state !== 'working') {
     return false
   }
-  if (next.payload.agentType !== 'claude' && next.payload.agentType !== 'codex') {
+  if (statusHarnessOf(next.payload) !== 'claude' && next.payload.agentType !== 'codex') {
     return false
   }
   // Same-prompt retries submit anew; late Ctrl+C progress arrives as tool lifecycle events.

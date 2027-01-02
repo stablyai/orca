@@ -1,10 +1,8 @@
+import type { RpcSendParamsExcept } from '#shared/rpc-contract/rpc-send-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { AgentJournalCursor } from '../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalSubmission } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type {
-  AgentSessionMutationResult,
-  AgentSessionQueuedSendReceipt,
-  AgentSessionSendResult
-} from '../../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionQueuedSendReceipt } from '../../../../../shared/agent-session/agent-session-wire'
 import {
   AGENT_SESSION_MESSAGE_TOO_LARGE_PARTS,
   agentSessionWriteNoticeParts,
@@ -71,7 +69,7 @@ async function knownFence(target: RuntimeClientTarget, sessionId: string): Promi
   return fence
 }
 
-export type StructuredAgentSessionSendAttempt =
+type StructuredAgentSessionSendAttempt =
   | {
       kind: 'answered'
       evidence: StructuredAgentSessionSendEvidence
@@ -175,6 +173,7 @@ export async function attemptStructuredAgentSessionSend(args: {
     expectedRuntimeFence: fence,
     body,
     ...(entry.delivery ? { delivery: entry.delivery } : {}),
+    ...(entry.writtenBehindTurn ? { writtenBehindTurn: true as const } : {}),
     ...(entry.options ? { options: entry.options } : {}),
     ...(entry.selection !== undefined ? { selection: entry.selection } : {}),
     ...(sendOptionsAgent ? { optionsAgent: sendOptionsAgent } : {}),
@@ -182,16 +181,25 @@ export async function attemptStructuredAgentSessionSend(args: {
     ...(entry.usageLimitContinuationOfTurnItemId
       ? { usageLimitContinuationOfTurnItemId: entry.usageLimitContinuationOfTurnItemId }
       : {})
-  })
-  type SendAnswer = AgentSessionMutationResult<AgentSessionSendResult>
+  }) satisfies RpcSendParamsExcept<'agentSession.send', 'targetSelection'>
+  // Its `targetSelection` is not checked: a saved pick's permission mode is any text.
   let answer: StructuredAgentSessionSendAnswer
   try {
     const result =
       target.kind === 'environment'
-        ? await callStructuredAgentSession<SendAnswer>(target, 'agentSession.send', params, {
-            skipCompatibilityCheck: true
-          })
-        : await callStructuredAgentSession<SendAnswer>(target, 'agentSession.send', params)
+        ? await callStructuredAgentSession<RpcResultByMethod['agentSession.send']>(
+            target,
+            'agentSession.send',
+            params,
+            {
+              skipCompatibilityCheck: true
+            }
+          )
+        : await callStructuredAgentSession<RpcResultByMethod['agentSession.send']>(
+            target,
+            'agentSession.send',
+            params
+          )
     answer = { kind: 'result', result }
   } catch (error) {
     // Re-pairing errors are raised before forwarding, proving the request never went out.

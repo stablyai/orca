@@ -3,12 +3,12 @@ import type { JSX } from 'react'
 import { AlertTriangle, ChevronRight, File, Folder } from 'lucide-react'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import type { WorktreeAtRiskLocalFiles } from '../../../../../../shared/worktree/removal/at-risk-local-files'
-import { hasWorktreeAtRiskLocalFiles } from '../../../../../../shared/worktree/removal/at-risk-local-files'
+import type { WorktreeAtRiskLocalFiles } from '#shared/worktree/removal/at-risk-local-files'
+import { hasWorktreeAtRiskLocalFiles } from '#shared/worktree/removal/at-risk-local-files'
 import { DeleteWorktreeRelativePath, isDirectoryDisplayPath } from './delete-worktree-relative-path'
 import type { DeleteWorktreeLocalFilesState } from './use-delete-worktree-at-risk-local-files'
 
-export function getIgnoredFilesLossLabel(files: WorktreeAtRiskLocalFiles, t: Translate): string {
+function getIgnoredFilesLossLabel(files: WorktreeAtRiskLocalFiles, t: Translate): string {
   return files.complete
     ? t('components.workspace.delete.localOnlyFiles.count', '{{count}} local-only files', {
         count: files.count,
@@ -171,7 +171,7 @@ export function DeleteWorktreeLocalFilesList({
   )
 }
 
-export function DeleteWorktreeLocalFilesDetails({
+function DeleteWorktreeLocalFilesDetails({
   files
 }: {
   files: WorktreeAtRiskLocalFiles

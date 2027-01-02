@@ -1,4 +1,3 @@
-import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   ORCHESTRATION_FEDERATION_LIFECYCLE_SETTLEMENT_PROTOCOL_VERSION,
   ORCHESTRATION_FEDERATION_LIFECYCLE_SETTLEMENT_RUNTIME_CAPABILITY,
@@ -39,7 +38,6 @@ function resolveFederatedHostCapability(
     expectedRuntimeEpoch: federated.remote_runtime_epoch,
     capability,
     probe: () =>
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: status.get answers RuntimeStatus.
       runtime.parts.orchestration.callOrchestrationWorkerServer(
         federated.environment_id,
         'status.get',
@@ -47,7 +45,7 @@ function resolveFederatedHostCapability(
         15_000,
         undefined,
         { expectedEnvironmentPairingRevision: pairingRevision }
-      ) as Promise<RuntimeStatus>
+      )
   })
 }
 

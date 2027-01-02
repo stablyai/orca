@@ -4,7 +4,7 @@ import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-h
 import { createRichMarkdownExtensions } from '../schema/rich-markdown-extensions'
 import { normalizeEmptyListItems } from '../schema/rich-markdown-normalize'
 import { createRichMarkdownEditorCodec } from './rich-markdown-source-transport'
-import { reconcileSerializedMarkdown } from './rich-markdown-source-reconcile'
+import { reconcileSerializedMarkdown } from '#shared/markdown/rich-markdown-source/rich-markdown-source-reconcile'
 
 function createEditor(source: string): Editor {
   const codec = createRichMarkdownEditorCodec()
@@ -204,6 +204,38 @@ describe('reconcileSerializedMarkdown', () => {
     ).toBe(`# T\n\n__x__\n\n${lists}\n\nEnd __bold__\n`)
   })
 
+  it.each([
+    ['a tab', '* a\n\t* b\n', '\t* new\n', '\t* c\n* d'],
+    ['four spaces', '- a\n    - b\n', '    - new\n', '    - c\n- d'],
+    ['a margin', '  * a\n    * b\n', '    * new\n', '    * c\n  * d'],
+    [
+      'a margin with wrapped text',
+      '  * a\n    a\n    * b\n',
+      '    * new\n',
+      '    * c\n      c\n  * d'
+    ],
+    [
+      'a margin with a table right below text',
+      '  * a\n    | p | q |\n    | --- | --- |\n    * b\n',
+      '    * new\n',
+      '    * c\n  * d'
+    ],
+    ['a tab below code', '    ```\n\n- a\n\t- b\n', '\t- new\n', '\t- c\n- d'],
+    ['a tab around a fence', '* a\n\n\t```\n\t* x\n\t```\n\n\t* b\n', '\t* new\n', '\t* c\n* d']
+  ])('changes nothing else when a list indented by %s gains an item', (_, before, added, after) => {
+    const originalSource = `# T\n\n${before}${after}\n\nEnd __bold__\n`
+    const baseCanonical = realRoundTrip(originalSource)
+
+    expect(
+      reconcileSerializedMarkdown({
+        originalSource,
+        baseCanonical,
+        edited: baseCanonical.replace('  - b\n', '  - b\n  - new\n'),
+        roundTrip: realRoundTrip
+      })
+    ).toBe(`# T\n\n${before}${added}${after}\n\nEnd __bold__\n`)
+  })
+
   it.each(['.', ')'])(
     'keeps nested steps marked %s aligned when their parent is indented',
     (mark) => {
@@ -233,6 +265,44 @@ describe('reconcileSerializedMarkdown', () => {
       }
     }
   )
+
+  it.each(['*   ', '-  ', '*\t'])(
+    'changes only the item that is nested in a list marked %j',
+    (mark) => {
+      const originalSource = `${mark}a\n${mark}b\n${mark}c\n`
+      const baseCanonical = realRoundTrip(originalSource)
+
+      expect(
+        reconcileSerializedMarkdown({
+          originalSource,
+          baseCanonical,
+          edited: baseCanonical.replace('- b', '  - b'),
+          roundTrip: realRoundTrip
+        })
+      ).toBe(originalSource.replace(`${mark}b`, `${mark === '-  ' ? '   ' : '    '}${mark}b`))
+    }
+  )
+
+  it('leaves the other wrapped items as they are when an item leaves the list', () => {
+    const originalSource = '* a\n  a\n* b\n  b\n* c\n  c\n'
+    const editor = createEditor(originalSource)
+    try {
+      const baseCanonical = editor.getMarkdown()
+      editor.commands.setTextSelection(10)
+      editor.commands.liftListItem('listItem')
+
+      expect(
+        reconcileSerializedMarkdown({
+          originalSource,
+          baseCanonical,
+          edited: editor.getMarkdown(),
+          roundTrip: realRoundTrip
+        })
+      ).toBe('* a\n  a\n\nb\nb\n\n* c\n  c\n')
+    } finally {
+      editor.destroy()
+    }
+  })
 
   it('keeps steps under a quote a list when the list around them becomes bullets', () => {
     const originalSource = '1. a\n   > q\n   2. b\n   3. c\n'

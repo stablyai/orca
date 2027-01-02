@@ -1,6 +1,6 @@
 import type { GpuFallbackRestartDecision } from './gpu-fallback-restart-prompt'
 
-export type GpuFallbackEngagement = {
+type GpuFallbackEngagement = {
   reason: string
   exitCode: number | null
   crashesInWindow: number
@@ -8,7 +8,7 @@ export type GpuFallbackEngagement = {
   engagedAt: number
 }
 
-export type GpuFallbackEngagementHandlers = {
+type GpuFallbackEngagementHandlers = {
   isQuitting: () => boolean
   /** Writes the build-scoped safe-graphics marker; false when it could not be persisted. */
   persistMarker: (engagement: GpuFallbackEngagement) => boolean

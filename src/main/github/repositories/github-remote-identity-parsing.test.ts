@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeGitRemoteUrl } from '#shared/git/remotes/git-remote-identity'
+import { isSameCloneRemote, normalizeGitRemoteUrl } from '#shared/git/remotes/git-remote-identity'
 import { parseHostedRemote } from '../../git/remotes/hosted-remote-url'
 import { sshUrlPort } from '../../git/remotes/ssh-alias-remote'
 import {
@@ -10,6 +10,49 @@ import {
   rawSshTransportHost,
   remoteUrlUsesSshTransport
 } from './github-remote-identity-parsing'
+
+describe('isSameCloneRemote', () => {
+  const ssh = 'ssh://git@ssh.github.com:443/facebook/react.git'
+  const https = 'https://github.com/facebook/react.git'
+  const customPort = 'https://github.com:8443/facebook/react.git'
+  const gitLabSsh = 'ssh://git@altssh.gitlab.com:443/org/app.git'
+
+  it.each([
+    [ssh, https, true],
+    // Why: a pasted www.github.com link named the same repository but was treated as another checkout.
+    ['https://www.github.com/facebook/react.git', https, true],
+    ['https://www.github.com:8443/facebook/react.git', https, false],
+    [`\u00a0${ssh}`, https, true],
+    [gitLabSsh, 'https://gitlab.com/org/app.git', true],
+    ['git@[ssh.github.com:443]:facebook/react.git', https, true],
+    ['git+ssh://git@ssh.github.com:443/facebook/react.git', https, true],
+    ['ssh+git://git@ssh.github.com:443/facebook/react.git', https, true],
+    ['git://github.com/facebook/react.git', https, true],
+    ['file://ssh.github.com/facebook/react.git', https, false],
+    ['git://ssh.github.com/facebook/react.git', https, false],
+    ['ssh://git@ssh.github.com:2222/facebook/react.git', https, false],
+    ['git@[ssh.github.com:2222]:facebook/react.git', https, false],
+    ['ssh://git@altssh.gitlab.com:2222/org/app.git', 'https://gitlab.com/org/app.git', false],
+    [ssh, customPort, false],
+    [https, customPort, false],
+    [ssh, 'https://github.com/facebook/react-native.git', false],
+    ['ssh://git@ssh.git.example:443/org/app.git', 'https://git.example/org/app.git', false],
+    ['git@github.com:facebook/react.git', 'https://github.com/Facebook/React', true],
+    [ssh, 'https://www.github.com/Facebook/React', true],
+    [gitLabSsh, 'https://gitlab.com/Org/App', true],
+    ['git@bitbucket.org:team/app.git', 'https://bitbucket.org/Team/App', true],
+    ['git@git.example:team/app.git', 'https://git.example/Team/App', false],
+    [customPort, 'https://github.com:8443/Facebook/React.git', false]
+  ])('compares %s with %s in either direction', (left, right, matches) => {
+    expect(isSameCloneRemote(left, right)).toBe(matches)
+    expect(isSameCloneRemote(right, left)).toBe(matches)
+  })
+
+  it('preserves SSH host names in stored keys', () => {
+    expect(normalizeGitRemoteUrl(ssh)).toBe('ssh.github.com/facebook/react')
+    expect(normalizeGitRemoteUrl(gitLabSsh)).toBe('altssh.gitlab.com/org/app')
+  })
+})
 
 describe('parseGitHubOwnerRepo', () => {
   it('parses SCP-style GitHub SSH remotes with leading or trailing slashes', () => {

@@ -17,9 +17,13 @@ function readNumber(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined
 }
 
+export type ZcodeInputIdentity = { clientMessageId: string; providerMessageId: string | null }
+
+type PendingSend = { identity: ZcodeInputIdentity; text: string; requestedAt: number }
+
 export type ZcodeTranslatedEventResult = {
   events: ProviderTimelineEvent[]
-  settledSend?: { clientMessageId: string; providerMessageId: string | null }
+  settledSend?: ZcodeInputIdentity
   turnEnded?: boolean
   shouldRefreshSubagents?: boolean
   shouldWithdrawPromptRequestId?: string
@@ -28,8 +32,7 @@ export type ZcodeTranslatedEventResult = {
 export class ZcodeTimelineTranslator {
   private readonly tools = new ZcodeToolStreamTranslator()
   private openTurnKey: string | null = null
-  private readonly inFlight: { clientMessageId: string; text: string; requestedAt: number }[] = []
-  private readonly turnInputMessageIds = new Map<string, string>()
+  private readonly inFlight: PendingSend[] = []
   private modelSwitchNotedInTurn = false
   private lastRoutedModel: string | null = null
 
@@ -38,23 +41,17 @@ export class ZcodeTimelineTranslator {
     private readonly subagents: ZcodeSubagentTracker
   ) {}
 
-  get currentTurnKey(): string | null {
-    return this.openTurnKey
-  }
-
-  beginSend(clientMessageId: string, text: string, requestedAt: number): void {
-    this.inFlight.push({ clientMessageId, text, requestedAt })
+  beginSend(identity: ZcodeInputIdentity, text: string, requestedAt: number): void {
+    this.inFlight.push({ identity, text, requestedAt })
   }
 
   forgetSend(clientMessageId: string): void {
-    const idx = this.inFlight.findIndex((entry) => entry.clientMessageId === clientMessageId)
+    const idx = this.inFlight.findIndex(
+      (entry) => entry.identity.clientMessageId === clientMessageId
+    )
     if (idx !== -1) {
       this.inFlight.splice(idx, 1)
     }
-  }
-
-  inputMessageIdOf(turnKey: string | null): string | null {
-    return turnKey ? (this.turnInputMessageIds.get(turnKey) ?? null) : null
   }
 
   noteRoutedModel(modelId: string, at: number): ProviderTimelineEvent[] {
@@ -174,9 +171,6 @@ export class ZcodeTimelineTranslator {
       readString(rec?.messageId) ??
       `turn-${at}`
     const inputMsgId = readString(rec?.messageId) ?? readString(rec?.inputId) ?? null
-    if (inputMsgId) {
-      this.turnInputMessageIds.set(turnKey, inputMsgId)
-    }
 
     this.openTurnKey = turnKey
     this.modelSwitchNotedInTurn = false
@@ -185,20 +179,17 @@ export class ZcodeTimelineTranslator {
     const events: ProviderTimelineEvent[] = [{ type: 'turn.open', turn: turnKey, at }]
     const matched = this.claimInFlightSend(readString(rec?.input))
     if (matched) {
+      matched.identity.providerMessageId = inputMsgId
       events.unshift({
         type: 'input.accepted',
-        clientMessageId: matched.clientMessageId,
+        clientMessageId: matched.identity.clientMessageId,
         requestedAt: matched.requestedAt,
         join: { thread: this.providerSessionId, turn: turnKey }
       })
     }
     return {
       events,
-      ...(matched
-        ? {
-            settledSend: { clientMessageId: matched.clientMessageId, providerMessageId: inputMsgId }
-          }
-        : {})
+      ...(matched ? { settledSend: matched.identity } : {})
     }
   }
 
@@ -209,11 +200,12 @@ export class ZcodeTimelineTranslator {
       return { events: [] }
     }
     const inputMsgId = readString(rec?.messageId) ?? readString(rec?.inputId) ?? null
+    matched.identity.providerMessageId = inputMsgId
     return {
       events: [
         {
           type: 'input.accepted',
-          clientMessageId: matched.clientMessageId,
+          clientMessageId: matched.identity.clientMessageId,
           requestedAt: matched.requestedAt || at,
           join: {
             thread: this.providerSessionId,
@@ -221,7 +213,7 @@ export class ZcodeTimelineTranslator {
           }
         }
       ],
-      settledSend: { clientMessageId: matched.clientMessageId, providerMessageId: inputMsgId }
+      settledSend: matched.identity
     }
   }
 
@@ -329,7 +321,8 @@ export class ZcodeTimelineTranslator {
                 used: {
                   kind: 'estimate',
                   usage: {
-                    inputTokens,
+                    // Like snapshots, ZCode's live input total already includes the cached prefix.
+                    inputTokens: Math.max(0, inputTokens - cacheRead - cacheWrite),
                     cacheCreationInputTokens: cacheWrite,
                     cacheReadInputTokens: cacheRead,
                     outputTokens
@@ -349,9 +342,7 @@ export class ZcodeTimelineTranslator {
     return { events: [] }
   }
 
-  private claimInFlightSend(
-    echoedText: string | undefined
-  ): { clientMessageId: string; text: string; requestedAt: number } | undefined {
+  private claimInFlightSend(echoedText: string | undefined): PendingSend | undefined {
     if (this.inFlight.length === 0) {
       return undefined
     }

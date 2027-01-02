@@ -53,13 +53,10 @@ export const getTerminalEqualizeSplitsEntry = createLocalizedCatalog(() => ({
 }))
 
 export const getTerminalAnimateSplitsEntry = createLocalizedCatalog(() => ({
-  title: translate(
-    'components.settings.TerminalInteraction.animateSplits',
-    'Animate terminal splits'
-  ),
+  title: translate('components.settings.TerminalInteraction.animateSplits', 'Animate pane changes'),
   description: translate(
     'components.settings.TerminalInteraction.animateSplitsDescription',
-    'Smoothly resize panes when you split or close a terminal.'
+    'Smoothly resize panes when you split, expand or restore them, or close a terminal.'
   ),
   keywords: searchKeywords([
     [
@@ -119,28 +116,6 @@ export const getTerminalPaneInteractionSearchEntries = createLocalizedCatalog(()
   getTerminalEqualizeSplitsEntry(),
   getTerminalAnimateSplitsEntry(),
   ...getTerminalScrollOnUserInputSearchEntry(),
-  {
-    title: translate(
-      'auto.components.settings.terminal.search.1b00063795',
-      'Ask before closing running terminals'
-    ),
-    description: translate(
-      'auto.components.settings.terminal.search.ask_before_closing_running_terminals_description',
-      'Confirm before closing a terminal with an active command or agent.'
-    ),
-    keywords: searchKeywords([
-      ['auto.components.settings.terminal.search.10f9fb6fea', 'settings'],
-      ['auto.components.settings.terminal.search.a0c44061ee', 'confirm'],
-      ['auto.components.settings.terminal.search.close_terminal', 'close'],
-      ['auto.components.settings.terminal.search.39ea7c0d28', 'terminal'],
-      ['auto.components.settings.terminal.search.running', 'running'],
-      ['auto.components.settings.terminal.search.command', 'command'],
-      ['auto.components.settings.terminal.search.agent', 'agent'],
-      ['auto.components.settings.terminal.search.process', 'process'],
-      ['auto.components.settings.terminal.search.prompt', 'prompt'],
-      ['auto.components.settings.terminal.search.stop', 'stop']
-    ])
-  },
   {
     title: translate('auto.components.settings.terminal.search.64f6b4fdf6', 'Focus follows mouse'),
     description: translate(

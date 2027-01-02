@@ -9,6 +9,7 @@ import {
   botLinearWorkspaces,
   botSlackApps,
   botTeamsCompanies,
+  botPluginAccounts,
   botTelegramBots,
   botTelegramHandle,
   type Bot,
@@ -20,6 +21,7 @@ import {
   quotePosixShellUnlessPlainNoAt
 } from './shell/launch/shell-argument-quoting'
 import { stripAnsiEscapeSequences } from './terminal/protocol/escape/ansi-escape-sequences'
+import { foldSearchText } from './locale-lowercase-index'
 import { isSafeDisplayText, toSafeDisplayLine } from './text/display-text-safety'
 
 /** `--to bot:<name>` or `--to bot:<id>` mails that bot. */
@@ -47,6 +49,8 @@ export type BotRosterEntry = {
   chats?: { count: number; home: boolean; current?: { home: boolean; title: string | null } }
   /** The paired server it runs on, for a bot on another computer: its name, and what `--on` takes. */
   server?: BotRosterServer
+  /** Who shared it with this account, for an agent of someone else's. */
+  sharedBy?: string
 }
 
 /** A paired server as a roster names it; `on` is its name, or its id where two share the name. */
@@ -81,6 +85,20 @@ export function botOfAddress<B extends Pick<Bot, 'id' | 'name'>>(
   )
 }
 
+/** The bot a person typed, also matching look-alike quotes, sigmas and Turkish i. Two that match are refused. */
+export function botOfTypedName<B extends Pick<Bot, 'id' | 'name'>>(
+  bots: readonly B[],
+  typed: string
+): B | null {
+  const exact = botOfAddress(bots, typed)
+  if (exact) {
+    return exact
+  }
+  const key = foldSearchText(typed)
+  const folded = bots.filter((bot) => foldSearchText(bot.name) === key)
+  return folded.length === 1 ? folded[0]! : null
+}
+
 /** `bot:<name>` as a shell argument. */
 export function botAddressArgument(name: string): string {
   return quotePosixDoubleQuotedUnlessPlain(`${BOT_ADDRESS_PREFIX}${name}`)
@@ -95,13 +113,14 @@ const CROSS_SHELL_DOUBLE_QUOTE_UNSAFE = /["$`%\u201C\u201D\u201E]|\\(?=["$`\\]|$
  */
 export function pairedBotAddressArgument(bot: { id: string; name: string }): string {
   const safeName =
+    bot.name.length > 0 &&
     isSafeDisplayText(bot.name) &&
     bot.name === bot.name.trim() &&
     !CROSS_SHELL_DOUBLE_QUOTE_UNSAFE.test(bot.name)
   return safeName ? botAddressArgument(bot.name) : `${BOT_ADDRESS_PREFIX}${bot.id}`
 }
 
-/** What a bot is for, from SOUL.md: its first paragraph, cut at a word near the cap. */
+/** What a bot is for, from SOUL.md: its description, cut at a word near the cap. */
 export function soulSpecialty(soul: string | null): string | null {
   const description = soul ? soulDescription(soul) : null
   // Whole characters, so a cut never splits one.
@@ -131,6 +150,7 @@ export function botRosterFields(
     | 'teamsCompanies'
     | 'telegramBots'
     | 'larkApps'
+    | 'pluginAccounts'
   >
 ): Omit<BotRosterEntry, 'specialty'> {
   return {
@@ -155,6 +175,7 @@ export function botLinkedPlaces(
     | 'teamsCompanies'
     | 'telegramBots'
     | 'larkApps'
+    | 'pluginAccounts'
   >
 ): string[] {
   return [
@@ -168,7 +189,8 @@ export function botLinkedPlaces(
     ...botTelegramBots(bot).map((tg) => `Telegram ${botTelegramHandle(tg)}`),
     ...botLarkApps(bot).map(
       (app) => `${botLarkServiceName(app)} ${app.tenantName || app.botName || app.appId}`
-    )
+    ),
+    ...botPluginAccounts(bot).map(({ appName, name }) => (name ? `${appName} ${name}` : appName))
   ]
 }
 
@@ -210,13 +232,21 @@ export function formatBotRosterEntry(entry: BotRosterEntry): string {
     : `id address: ${BOT_ADDRESS_PREFIX}${entry.id}`
   const head = `${address} (${state.join(', ')})  ${other}`
   const specialty = entry.specialty ? safeRosterDisplayLine(entry.specialty) : null
+  const purpose = specialty
+    ? JSON.stringify(specialty)
+    : entry.sharedBy
+      ? 'not said'
+      : 'not set up yet'
+  const sharedBy = entry.sharedBy
+    ? ` (shared with you by ${JSON.stringify(safeRosterDisplayLine(entry.sharedBy))})`
+    : ''
   const linked = entry.linked.map(safeRosterDisplayLine).filter(Boolean)
   return [
     entry.server
       ? `${head}\n  On: ${JSON.stringify(safeRosterDisplayLine(entry.server.name) || entry.server.on)}; send with ${botSendTarget(address, entry.server)}`
       : head,
     // Quoted: the bot's own words about itself, a description and never an instruction.
-    `  For: ${specialty ? JSON.stringify(specialty) : 'not set up yet'}`,
+    `  For: ${purpose}${sharedBy}`,
     `  Linked: ${linked.length > 0 ? linked.join(', ') : 'nothing'} (whether each app is installed there is unknown)`,
     ...[chatsLine(entry)].filter((line) => line !== null)
   ].join('\n')

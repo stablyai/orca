@@ -11,7 +11,7 @@ async function outcomeOf(result: unknown) {
   const outcome = requestWorktreeRemove(
     client,
     { worktreeId: 'repo::/w/feature' },
-    { runHooks: false },
+    { runHooks: false, force: true },
     () => {}
   )
   client.requests[0].resolve(rpcSuccess('1', result))
@@ -58,7 +58,7 @@ it.each(['repo::/w/feature', 'folder:f1'])(
     const outcome = requestWorktreeRemove(
       client,
       { worktreeId },
-      { runHooks: false },
+      { runHooks: false, force: true },
       () => {}
     ).catch((error: Error) => error.message)
     reconnect()

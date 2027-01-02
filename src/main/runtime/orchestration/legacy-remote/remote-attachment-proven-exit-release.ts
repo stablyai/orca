@@ -137,7 +137,7 @@ export async function trySettleHomeSettledExitedRemoteAttachment(args: {
 }
 
 /** Re-read retained receipt after a proven-exit check did not settle (keep-open/transfer/release may have landed). */
-export function buildRetainedRemoteReleaseReceipt(args: {
+function buildRetainedRemoteReleaseReceipt(args: {
   runtime: WorkerObservationRuntime
   dispatchId: string
   resource: WorkerTerminalResourceRow
@@ -222,8 +222,10 @@ export function remoteAttachmentLeaseIsCurrent(
     resource.ownership_state === 'owned' &&
     db.remoteAuthority.isRemoteAttachmentProcessCurrent({
       dispatchId: attachment.dispatch_id,
-      paneKey: runtime.getTerminalPaneKey(resource.terminal_handle),
-      processIncarnation: runtime.getTerminalProcessIncarnation(resource.terminal_handle)
+      paneKey: runtime.parts.records.getTerminalPaneKey(resource.terminal_handle),
+      processIncarnation: runtime.parts.records.getTerminalProcessIncarnation(
+        resource.terminal_handle
+      )
     }) &&
     !db.terminalTransfers.workerTerminalResourceHasIdentityConflict(resource.id)
   )

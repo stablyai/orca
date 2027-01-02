@@ -82,7 +82,7 @@ async function hasUnlistedAccounts(sssdRunning: boolean): Promise<boolean> {
 }
 
 /** Whether `uid` is the only account that holds `gid`, given `getent passwd` and `getent group`. */
-export function isPrivateGroup(uid: number, gid: number, passwd: string, group: string): boolean {
+function isPrivateGroup(uid: number, gid: number, passwd: string, group: string): boolean {
   const accounts = passwd.split('\n').map((line) => line.split(':'))
   const own = accounts.filter((fields) => fields[2] === String(uid))
   const ownNames = new Set(own.map(([name]) => name))

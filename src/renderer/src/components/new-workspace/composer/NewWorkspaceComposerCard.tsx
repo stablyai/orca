@@ -4,7 +4,7 @@ import { cn } from '@/lib/class-names'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { getScreenSubmitModifierLabel } from '@/lib/keyboard/screen-submit-shortcut'
 import { resolveProjectCloneUrlPrefill } from '@/lib/workspace/creation/project-clone-url-prefill'
-import { useContextualTour } from '@/components/contextual-tours/use-contextual-tour'
+import { useWorkspaceCreationTour } from '@/components/contextual-tours/workspace-creation-tour-handoff'
 import {
   AddRemoteHostDialog,
   type AddRemoteHostMode
@@ -21,7 +21,10 @@ import { focusStartPageField } from '@/lib/workspace/creation/start-page-field-f
 import { NewWorkspaceComposerFooter } from './NewWorkspaceComposerFooter'
 import { NewWorkspaceComposerNameSection } from './NewWorkspaceComposerNameSection'
 import { ComposerMemberBaseBranchesSection } from '../branch-selection/ComposerMemberBaseBranchesSection'
-import { NewWorkspaceComposerProjectSection } from './NewWorkspaceComposerProjectSection'
+import {
+  ComposerRunTarget,
+  NewWorkspaceComposerProjectSection
+} from './NewWorkspaceComposerProjectSection'
 import {
   EMPTY_EPHEMERAL_VM_RECIPES,
   EMPTY_PROJECT_HOST_SETUP_OPTIONS,
@@ -48,11 +51,12 @@ const SetProjectLocationDialog = lazyWithRetry(
 
 function allowsRunTargetPicker({
   projectLocked,
+  noProjectRunOn,
   startPage
 }: NewWorkspaceComposerCardProps): boolean {
   return (
     projectLocked !== true &&
-    startPage?.noProject?.selected !== true &&
+    (startPage?.noProject?.selected !== true || Boolean(noProjectRunOn)) &&
     startPage?.showsHost !== false
   )
 }
@@ -96,7 +100,6 @@ export default function NewWorkspaceComposerCard(
     onFiles: () => {}
   })
   const openModal = appStoreActions.openModal
-  const activeModal = useAppStoreKey('activeModal')
   const projects = useAppStoreKey('projects')
   const repos = useAppStoreKey('repos')
   const nameInputFocusFrameRef = React.useRef<number | null>(null)
@@ -113,6 +116,23 @@ export default function NewWorkspaceComposerCard(
     draft: SparsePresetDraft
   } | null>(null)
   const sparseDraft = heldSparseDraft?.key === sparseDraftKey ? heldSparseDraft.draft : null
+  const ownsSparseSave = useLatestHandler(
+    (draft: SparsePresetDraft, selected: string | null, savedId?: string) => {
+      if (sparseDraft === draft && props.sparseSelectedPresetId === selected) {
+        return true
+      }
+      const session = draft.editSession
+      if (savedId && session) {
+        // The session follows edits across remounts, even while another project is active.
+        setHeldSparseDraft((current) =>
+          current?.draft.editSession === session && current.draft.mode === 'new'
+            ? { ...current, draft: { ...current.draft, mode: 'edit', presetId: savedId } }
+            : current
+        )
+      }
+      return false
+    }
+  )
   const handleSparseDraftChange = React.useCallback(
     (draft: SparsePresetDraft | null) =>
       setHeldSparseDraft((current) =>
@@ -172,7 +192,9 @@ export default function NewWorkspaceComposerCard(
       void loadSetProjectLocationDialog().catch(() => {})
     }
   }, [hasSetLocationOption])
+  const { noProjectRunOn } = props
   const shouldShowRunTargetPicker =
+    Boolean(noProjectRunOn) ||
     ephemeralVmRecipes.length > 0 ||
     projectHostSetupOptions.some(
       (option) => option.kind === 'ready' || option.kind === 'needs-setup'
@@ -263,46 +285,52 @@ export default function NewWorkspaceComposerCard(
     agentTrigger?.focus()
   }, [composerRef, onStartPage])
 
-  useContextualTour(
-    'workspace-creation',
-    projectOptions.length > 0 && Boolean(selectedProjectId),
-    contextualTourSource ??
-      (activeModal === 'new-workspace-composer'
-        ? 'workspace_creation_modal'
-        : 'workspace_creation_visible')
-  )
+  useWorkspaceCreationTour({
+    enabled: projectOptions.length > 0 && Boolean(selectedProjectId),
+    projectLocked: props.projectLocked === true,
+    explicitSource: contextualTourSource
+  })
 
   const isFolderWorkspaceTarget = selectedProject?.kind === 'project-group'
   const workspaceComposerKind = !isFolderWorkspaceTarget && selectedRepoIsGit ? 'git' : 'folder'
 
+  const runTarget = {
+    projectHostSetupOptions: noProjectRunOn?.options ?? projectHostSetupOptions,
+    ephemeralVmRecipes: noProjectRunOn ? EMPTY_EPHEMERAL_VM_RECIPES : ephemeralVmRecipes,
+    ...(noProjectRunOn && {
+      selectedProjectHostSetupId: noProjectRunOn.hostId,
+      selectedRepoExecutionHostId: noProjectRunOn.hostId,
+      selectedEphemeralVmRecipeId: null,
+      onEphemeralVmRecipeChange: undefined
+    }),
+    handleProjectHostSetupChange: (setupId: string) => {
+      ;(noProjectRunOn ? noProjectRunOn.onChange : onProjectHostSetupChange)?.(setupId)
+      if (startPage) {
+        focusNameInput()
+      }
+    },
+    handleAddSshHost: () => handleRemoteHostModeChange('ssh'),
+    handleAddRemoteServer: () => handleRemoteHostModeChange('server'),
+    handleAddWslDistro: (distro: string) => {
+      setAddWslDistro(distro)
+      handleRemoteHostModeChange('wsl')
+    },
+    handleConnectRunTargetHost: connectRunTargetHost,
+    handleSetLocation
+  }
+  const showTarget = shouldShowRunTargetPicker && allowsRunTargetPicker(props)
   const projectSection = (
     <NewWorkspaceComposerProjectSection
       {...props}
+      {...runTarget}
       disabled={sparseHasUnsavedChanges}
-      projectLocked={props.projectLocked === true}
       projectOptions={projectOptions}
-      projectHostSetupOptions={projectHostSetupOptions}
-      ephemeralVmRecipes={ephemeralVmRecipes}
       projectDescriptionId={projectDescriptionId}
       onAddProject={handleAddProject}
       onAddProjectEntryRequest={handleAddProjectEntryRequest}
       handleOpenRemoteHostDialog={handleRemoteHostModeChange}
       focusNameInput={focusNameInput}
-      shouldShowRunTargetPicker={shouldShowRunTargetPicker && allowsRunTargetPicker(props)}
-      handleProjectHostSetupChange={(setupId) => {
-        onProjectHostSetupChange?.(setupId)
-        if (startPage) {
-          focusNameInput()
-        }
-      }}
-      handleAddSshHost={() => handleRemoteHostModeChange('ssh')}
-      handleAddRemoteServer={() => handleRemoteHostModeChange('server')}
-      handleAddWslDistro={(distro) => {
-        setAddWslDistro(distro)
-        handleRemoteHostModeChange('wsl')
-      }}
-      handleConnectRunTargetHost={connectRunTargetHost}
-      handleSetLocation={handleSetLocation}
+      shouldShowRunTargetPicker={showTarget}
       sshStatusLabel={sshStatusLabel}
       connectButtonLabel={connectButtonLabel}
       selectedProjectName={selectedProjectName}
@@ -340,6 +368,7 @@ export default function NewWorkspaceComposerCard(
       {...props}
       onSparseDraftStateChange={handleSparseDraftStateChange}
       sparseDraftState={sparseDraftState}
+      ownsSparseSave={ownsSparseSave}
       sparseDraft={sparseDraft}
       onSparseDraftChange={handleSparseDraftChange}
       branchNameInputId={branchNameInputId}
@@ -372,6 +401,7 @@ export default function NewWorkspaceComposerCard(
           box={promptBoxRef}
           host={{ name: selectedProjectName, status: sshStatusLabel, connect: connectButtonLabel }}
           projectErrorId={projectDescriptionId}
+          onAddProject={handleAddProject}
           disabledReason={
             sparseHasUnsavedChanges
               ? t(
@@ -381,6 +411,13 @@ export default function NewWorkspaceComposerCard(
               : undefined
           }
           projectSection={projectSection}
+          runTargetSection={
+            showTarget ? (
+              <fieldset className="contents" disabled={sparseHasUnsavedChanges}>
+                <ComposerRunTarget {...props} {...runTarget} />
+              </fieldset>
+            ) : null
+          }
           nameSection={nameSection}
           memberBranchesSection={memberBranchesSection}
           advancedSection={advancedSection}

@@ -1,9 +1,13 @@
 import { resolve } from 'node:path'
 import { agentModelCatalogInputStamp } from '../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
-import { acpListingNeedsChatFolder, type AcpModelConfigInput } from './acp-model-discovery-policy'
+import {
+  acpListingNeedsChatFolder,
+  acpListingRunsInWorkspace,
+  type AcpModelConfigInput
+} from './acp-model-discovery-policy'
 
-/** Observes the program a listing runs from home and the config files its spec names, without running it. */
+/** Observes the program a listing runs and the config files its spec names, without running it. */
 export async function acpModelCatalogInputStamp(
   spec: AcpLaunchSpec,
   input: {
@@ -18,13 +22,14 @@ export async function acpModelCatalogInputStamp(
 ): Promise<string> {
   const { command, prefixArgs, env, homePath, workspace } = input
   const commandListing = spec.modelDiscovery.kind === 'command'
+  const baseDirectory = acpListingRunsInWorkspace(spec, workspace) ? workspace : homePath
   const compareDefaults = commandListing && !acpListingNeedsChatFolder(spec.modelDiscovery)
   const fromWorkspace = commandListing && workspace && workspace !== homePath
   const sameCommand =
     compareDefaults &&
     prefixArgs.length === 0 &&
     resolve(homePath, command) === resolve(workspace || homePath, command)
-  const directories = fromWorkspace && !sameCommand ? [homePath, workspace] : [homePath]
+  const directories = fromWorkspace && !sameCommand ? [homePath, workspace] : [baseDirectory]
   const configFiles = spec.modelConfigFiles?.({ env, homePath, directory: workspace || homePath })
   let commandStamp: string | undefined
   const rememberCommand = (stamp: string) => {
@@ -50,7 +55,7 @@ export async function acpModelCatalogInputStamp(
           env,
           onCommandStamp: compareDefaults && directory === homePath ? rememberCommand : undefined,
           // Every directory reads the same config files; stamp them once.
-          ...(directory === homePath &&
+          ...(directory === baseDirectory &&
             configFiles && {
               configFiles,
               ...(onConfigFileRead ? { onConfigFileRead } : {})
@@ -65,7 +70,13 @@ export async function acpModelCatalogInputStamp(
 export async function acpModelCatalogStampWithConfig(
   spec: AcpLaunchSpec,
   input: Parameters<typeof acpModelCatalogInputStamp>[1]
-): Promise<{ inputStamp: string; alternateInputStamp?: string; configInput: AcpModelConfigInput }> {
+): Promise<{
+  inputStamp: string
+  alternateInputStamp?: string
+  stampFolder?: string
+  joinsFolderListing?: true
+  configInput: AcpModelConfigInput
+}> {
   const readsConfig =
     spec.modelConfigEfforts ||
     (spec.modelDiscovery.kind === 'command' && spec.modelDiscovery.usesConfigFiles)
@@ -79,13 +90,27 @@ export async function acpModelCatalogStampWithConfig(
       alternateInputStamp = stamp
     }
   )
+  const { env, homePath, workspace } = input
+  const configPaths = (directory: string) =>
+    JSON.stringify(spec.modelConfigFiles?.({ env, homePath, directory }))
+  const customWorkspaceListing = acpListingRunsInWorkspace(spec, workspace)
+  // No alternate means the command resolves differently in this folder.
+  const followsFolder =
+    workspace !== '' &&
+    (customWorkspaceListing ||
+      (spec.modelDiscovery.kind === 'command' && !alternateInputStamp) ||
+      configPaths(workspace) !== configPaths(homePath))
   return {
     inputStamp,
     alternateInputStamp,
+    ...(followsFolder ? { stampFolder: workspace } : {}),
+    ...(!customWorkspaceListing && (workspace === '' || workspace === homePath)
+      ? { joinsFolderListing: true }
+      : {}),
     configInput: {
-      env: input.env,
-      homePath: input.homePath,
-      directory: input.workspace || input.homePath,
+      env,
+      homePath,
+      directory: workspace || homePath,
       ...(configFiles ? { configFiles } : {})
     }
   }

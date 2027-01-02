@@ -110,6 +110,7 @@ export function viewportsEqual(
     a.viewportWidth === b.viewportWidth &&
     a.viewportHeight === b.viewportHeight &&
     a.deviceScaleFactor === b.deviceScaleFactor &&
-    a.mobile === b.mobile
+    a.mobile === b.mobile &&
+    a.fitMobileViewport === b.fitMobileViewport
   )
 }

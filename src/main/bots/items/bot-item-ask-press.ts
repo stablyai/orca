@@ -17,7 +17,6 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { BotItemError } from './bot-item-error'
 import * as fmt from './bot-item-answer-format'
 import {
-  botItemQuestionOriginEnabled,
   isBotItemAskChoicePostId,
   parseBotItemAskChoice,
   slackActionRef,
@@ -27,7 +26,7 @@ import * as originRt from './bot-item-question-origin-runtime'
 import { parseCanonicalSlackExternalId } from './bot-item-slack-origin'
 import type { BotItemOwnerActor } from './bot-items-input'
 import type { BotItemsRemote } from './bot-items-ops'
-import type { BotItemRecord } from './bot-items-schema'
+import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
 import * as bo from '../../telemetry/bot-outcomes'
 
 export { parseBotItemAskChoice }
@@ -35,7 +34,7 @@ export { parseBotItemAskChoice }
 // `post-${postId}` must fit connector ref messageId's 128-char cap.
 const MAX_POST_ID_CHARS = 123
 
-export type BotItemAskPressInput = {
+type BotItemAskPressInput = {
   botId: string
   link: Pick<
     ExternalConversationLink,
@@ -48,7 +47,7 @@ export type BotItemAskPressInput = {
 
 export type BotItemAskPressDeps = Pick<
   originRt.BotItemOriginRuntimeDeps,
-  'enabled' | 'linkOfChat' | 'act' | 'reply' | 'cloudFeatures' | 'signedOut' | 'runningTurn' | 'now'
+  'linkOfChat' | 'act' | 'reply' | 'cloudFeatures' | 'signedOut' | 'runningTurn' | 'now'
 > & {
   viewRows: BotItemsRemote['viewRows']
   itemSlackOrigin: BotItemsRemote['itemSlackOrigin']
@@ -62,7 +61,7 @@ export type BotItemAskPressDeps = Pick<
 }
 
 /** Deterministic post id for a stale-ask notice so connector redelivery of `deliveryId` dedupes it. */
-export function botItemAskStalePostId(deliveryId: string): string {
+function botItemAskStalePostId(deliveryId: string): string {
   const id = `item-ask-stale:${deliveryId}`
   if (id.length <= MAX_POST_ID_CHARS) {
     return id
@@ -70,7 +69,7 @@ export function botItemAskStalePostId(deliveryId: string): string {
   return `item-ask-stale-${createHash('sha256').update(id).digest('base64url')}`
 }
 
-export function botItemAskStaleText(): string {
+function botItemAskStaleText(): string {
   return "This question already moved on; that choice wasn't recorded. Check the item in Orca."
 }
 
@@ -124,14 +123,14 @@ export function resolveBotItemAskPressActor(
 async function postStaleNotice(
   deps: Pick<
     BotItemAskPressDeps,
-    'enabled' | 'act' | 'reply' | 'cloudFeatures' | 'signedOut' | 'runningTurn' | 'now'
+    'act' | 'reply' | 'cloudFeatures' | 'signedOut' | 'runningTurn' | 'now'
   >,
   botId: string,
   link: BotItemAskPressInput['link'],
   place: SlackChannelThreadPlace,
   deliveryId: string
 ): Promise<void> {
-  if (!botItemQuestionOriginEnabled(deps) || deps.signedOut()) {
+  if (deps.signedOut()) {
     return
   }
   const postId = botItemAskStalePostId(deliveryId)
@@ -188,6 +187,35 @@ export const handleBotItemAskPress = (
     ? Promise.resolve(null)
     : bo.runSlackAnswerWithTelemetry(input.deliveryId, (s) => admitBotItemAskPress(deps, input, s))
 
+/** The Slack thread the press came from; null unless this bot answers there. */
+function pressedPlace({ link, botId }: BotItemAskPressInput) {
+  const place = link.source === 'slack' ? parseCanonicalSlackExternalId(link.externalId) : null
+  return !link.muted && link.bot?.kind === 'bot' && link.bot.botId === botId ? place : null
+}
+
+/** The one decision the item still waits on, if it is the question whose card was pressed. */
+function askedQuestion(
+  item: BotItemRecord,
+  event: BotItemEventRecord | undefined,
+  askEventId: number,
+  origin: { botId: string; rootChatId: string }
+) {
+  if (
+    item.status !== 'needs_you' ||
+    item.questionEvent !== askEventId ||
+    event?.id !== askEventId ||
+    event.actor.kind !== 'bot' ||
+    event.actor.botId !== origin.botId ||
+    event.actor.chatId !== origin.rootChatId ||
+    event.data.suppressSlackOriginCard === true
+  ) {
+    return null
+  }
+  const shape = botItemQuestionShape(event.data)
+  const [decision, ...others] = shape?.decisions ?? []
+  return shape && decision && others.length === 0 && !decision.multi ? { shape, decision } : null
+}
+
 async function admitBotItemAskPress(
   deps: BotItemAskPressDeps,
   input: BotItemAskPressInput,
@@ -195,15 +223,8 @@ async function admitBotItemAskPress(
 ): Promise<Delivery> {
   const refuse = bo.askPressRefuser(input.deliveryId)
   const parsed = parseBotItemAskChoice(input.choice)
-  const place =
-    input.link.source === 'slack' ? parseCanonicalSlackExternalId(input.link.externalId) : null
-  if (
-    !parsed ||
-    !place ||
-    input.link.muted ||
-    input.link.bot?.kind !== 'bot' ||
-    input.link.bot.botId !== input.botId
-  ) {
+  const place = pressedPlace(input)
+  if (!parsed || !place) {
     return refuse('prompt_unsupported', !parsed ? 'invalid_answer' : 'invalid_origin')
   }
   const accountId = deps.hostAccountId()
@@ -244,26 +265,14 @@ async function admitBotItemAskPress(
     deps.sendOwedMail()
     return { outcome: 'accepted' }
   }
-  const questionEvent = rows.questions[item.uid]
-  const shape =
-    item.status === 'needs_you' &&
-    item.questionEvent === parsed.askEventId &&
-    questionEvent?.id === parsed.askEventId &&
-    questionEvent.actor.kind === 'bot' &&
-    questionEvent.actor.botId === origin.botId &&
-    questionEvent.actor.chatId === origin.rootChatId &&
-    questionEvent.data.suppressSlackOriginCard !== true
-      ? botItemQuestionShape(questionEvent.data)
-      : null
-  const decision =
-    shape && shape.decisions.length === 1 && !shape.decisions[0]!.multi ? shape.decisions[0]! : null
-  const reply = decision?.replies[parsed.index]
-  if (shape && decision && reply) {
+  const question = askedQuestion(item, rows.questions[item.uid], parsed.askEventId, origin)
+  const reply = question?.decision.replies[parsed.index]
+  if (question && reply) {
     errStage.reason = 'answer_write_failed'
     try {
       const out = await deps.ownerComment(
         item.uid,
-        botItemQuickReplyText(shape, decision, reply),
+        botItemQuickReplyText(question.shape, question.decision, reply),
         actor,
         [],
         (deps.now ?? Date.now)(),
@@ -288,13 +297,13 @@ async function admitBotItemAskPress(
     }
   }
   await postStaleNotice(deps, input.botId, input.link, place, input.deliveryId)
-  const reason = shape && decision && !reply ? 'invalid_answer' : 'stale_question'
+  const reason = question && !reply ? 'invalid_answer' : 'stale_question'
   return refuse('prompt_not_pending', reason)
 }
 
 export function runtimeBotItemAskPress(runtime: OrcaRuntimeService): BotItemAskPressDeps {
   const origin = originRt.runtimeBotItemQuestionOrigin(runtime)
-  const store = runtime.botItems.store()
+  const store = runtime.parts.bots.botItems.store()
   return {
     linkOfChat: origin.linkOfChat,
     act: origin.act,
@@ -306,12 +315,12 @@ export function runtimeBotItemAskPress(runtime: OrcaRuntimeService): BotItemAskP
     itemSlackOrigin: (uid) => store.itemSlackOrigin(uid),
     ownerCommentByRequest: (uid, requestId) => store.ownerCommentByRequest(uid, requestId),
     ownerComment: (...args) => store.ownerComment(...args),
-    bot: (botId) => runtime.bots.list().find((entry) => entry.id === botId),
-    hostAccountId: () => runtime.getConnectorCloud()?.signedInAccount() ?? null,
+    bot: (botId) => runtime.parts.bots.records.list().find((entry) => entry.id === botId),
+    hostAccountId: () => runtime.parts.bots.getConnectorCloud()?.signedInAccount() ?? null,
     hostId: fmt.resolveBotItemRuntimeHostId,
-    changed: (items) => runtime.botItems.changed(items),
+    changed: (items) => runtime.parts.bots.botItems.changed(items),
     sendOwedMail: () => {
-      void runtime.botItems
+      void runtime.parts.bots.botItems
         .sendOwedMail()
         .catch((error: unknown) => console.warn('[bots] items: mailing a comment failed', error))
     }

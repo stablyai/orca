@@ -6,22 +6,23 @@ import {
   isOwnedSshTargetId,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { normalizeDefaultWorktreeHostId } from '../../../../../shared/execution-host/default-worktree-host'
-import { buildExecutionHostRegistry } from '../../../../../shared/execution-host/execution-host-registry'
-import { getHostDisplayLabelOverrides } from '../../../../../shared/execution-host/host-setting-overrides'
+} from '#shared/execution-host/execution-host'
+import { normalizeDefaultWorktreeHostId } from '#shared/execution-host/default-worktree-host'
+import { buildExecutionHostRegistry } from '#shared/execution-host/execution-host-registry'
+import { getHostDisplayLabelOverrides } from '#shared/execution-host/host-setting-overrides'
 import {
   getManagedOrcadSshTargetId,
   isMergedAwayExecutionHost
-} from '../../../../../shared/execution-host/managed-orcad-execution-host'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { SshConnectionState } from '../../../../../shared/remote-runtime/ssh/ssh-types'
-import type { RuntimeEnvironmentStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
+} from '#shared/execution-host/managed-orcad-execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import type { SshConnectionState } from '#shared/remote-runtime/ssh/ssh-types'
+import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import {
   relayedWslHostsSnapshot,
   subscribeRelayedWslHosts
-} from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+} from '#shared/remote-runtime/relay/relayed-wsl-hosts'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { compareDisplayName } from '#shared/worktree/display-name-order'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { HostRowIcon } from '@/components/host-picker/host-row-icon'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -140,7 +141,7 @@ function useDefaultWorktreeHostOptions(
             if (b.id === LOCAL_EXECUTION_HOST_ID && a.id !== LOCAL_EXECUTION_HOST_ID) {
               return 1
             }
-            return a.label.localeCompare(b.label)
+            return compareDisplayName(a.label, b.label)
           })
       }),
     [

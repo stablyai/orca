@@ -4,19 +4,24 @@ import { Settings, Terminal } from 'lucide-react'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { listedAgentIds } from '#shared/agent-launch/picker/agent-launch-picker-listing'
 import { agentPickerEntriesFromRows } from '#shared/agent-launch/picker/agent-launch-picker'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   AGENT_SETTINGS_CHOICE,
   type AgentPickerChoice
 } from '@/components/agent/agent-picker-search-rows'
+import { useComposerCustomChatChoices } from './use-composer-custom-chat-choices'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
+import { useAgentPickerDraftScope } from '@/components/agent/agent-launch-picker-drafts'
+import { withShownTerminalEffort } from '@/components/agent/launch-setup/agent-picker-shown-effort'
 import { useTranslate } from '@/i18n/use-translate'
+import type { StartPageComposerProps } from '@/lib/workspace/creation/start-page-composer-props'
 import type { NewWorkspaceComposerCardProps } from './new-workspace-composer-card-props'
 
 const loading = { state: 'loading', placeholderCount: 2 } as const
 const terminalIcon = <Terminal className="size-3" />
 const NO_CONTACTS: readonly AgentPickerChoice[] = []
 
-/** The create form's agent field: `inline` for the start page's prompt box. */
+/** The create form's agent field: `chip` for the start page's prompt box. */
 export function ComposerAgentPicker({
   quickAgent,
   agentSurfaceRows,
@@ -31,10 +36,12 @@ export function ComposerAgentPicker({
   onSetDefaultAgent,
   onOpenAgentSettings,
   onPicked,
+  disabled,
   modelPill,
+  stepEffortRef,
   contacts = NO_CONTACTS,
   contact,
-  inline = false
+  chip = false
 }: Pick<
   NewWorkspaceComposerCardProps,
   | 'quickAgent'
@@ -53,19 +60,33 @@ export function ComposerAgentPicker({
     /** Takes the focus once the menu closes, instead of the field itself. */
     onPicked?: () => void
     /** The model and options a new chat starts with, in place of the agent's name. */
-    modelPill?: { model: string; options: string }
+    disabled?: boolean
+    modelPill?: StartPageComposerProps['modelPill']
     /** Bots and groups listed under the agents. */
     contacts?: readonly AgentPickerChoice[]
     /** The picked one, shown in place of the agent. */
     contact?: { name: string; picture: React.ReactNode }
-  } & Pick<ComponentProps<typeof AgentLaunchPicker>, 'inline'>): React.JSX.Element {
+  } & Pick<ComponentProps<typeof AgentLaunchPicker>, 'chip' | 'stepEffortRef'>): React.JSX.Element {
   const t = useTranslate()
+  const draftScope = useAgentPickerDraftScope(agentSurfaceRows?.contextKey)
+  const customChoices = useComposerCustomChatChoices({
+    agentSurfaceRows,
+    quickAgent: contact ? null : quickAgent,
+    agentPickerDraft,
+    onQuickAgentChange
+  })
+  const customChoice = customChoices.find((choice) => choice.checked)
+  // Memoized like the choices, so the memoized picker keeps its props.
+  const customIcon = React.useMemo(
+    () => customChoice?.iconAt?.(chip ? 12 : 16),
+    [customChoice, chip]
+  )
   const pendingAgents = React.useMemo(
     () =>
       listedAgentIds({
         detected: detectedAgentIds,
         disabled: disabledTuiAgents,
-        kept: quickAgent
+        kept: quickAgent && isTuiAgent(quickAgent) ? quickAgent : undefined
       }),
     [detectedAgentIds, disabledTuiAgents, quickAgent]
   )
@@ -94,23 +115,22 @@ export function ComposerAgentPicker({
   })
   const settingsLabel = t('auto.components.tab.bar.QuickLaunchButton.348a04c1ad', 'Agent settings…')
   const hasSettings = !!onOpenAgentSettings
-  const choices = React.useMemo(
-    () =>
-      hasSettings
-        ? [
-            ...contacts,
-            {
-              id: AGENT_SETTINGS_CHOICE,
-              label: settingsLabel,
-              icon: <Settings className="size-4" />,
-              onSelect: openSettings
-            }
-          ]
-        : contacts.length
-          ? contacts
-          : undefined,
-    [contacts, hasSettings, settingsLabel, openSettings]
-  )
+  const choices = React.useMemo(() => {
+    const base = [...contacts, ...customChoices]
+    return hasSettings
+      ? [
+          ...base,
+          {
+            id: AGENT_SETTINGS_CHOICE,
+            label: settingsLabel,
+            icon: <Settings className="size-4" />,
+            onSelect: openSettings
+          }
+        ]
+      : base.length
+        ? base
+        : undefined
+  }, [contacts, customChoices, hasSettings, settingsLabel, openSettings])
   const close = useLatestHandler((event: Event) => {
     if (!opensSettings.current && onPicked) {
       event.preventDefault()
@@ -126,33 +146,44 @@ export function ComposerAgentPicker({
   const pick = useLatestHandler<
     Parameters<ComponentProps<typeof AgentLaunchPicker>['onPick']>,
     void
-  >((agent, draft, entry) => onQuickAgentChange(agent, draft?.surface, draft, entry))
+  >((agent, picked, entry) => {
+    const draft = picked && entry ? withShownTerminalEffort(entry, picked) : picked
+    onQuickAgentChange(agent, draft?.surface, draft, entry)
+  })
   const create = useLatestHandler(onCreate)
   const picker = (
     <AgentLaunchPicker
-      inline={inline}
-      modelPicker={inline === 'chip'}
-      seedSource={inline === 'chip' ? 'chat' : 'configured'}
+      draftScope={draftScope}
+      disabled={disabled}
+      chip={chip}
+      agentsLoading={pending && agentSurfaceRows !== undefined}
       triggerLabel={contact?.name ?? modelPill?.model}
       triggerDetail={contact ? undefined : modelPill?.options}
+      effort={modelPill?.effort}
+      chatModel={modelPill?.chatModel}
+      stepEffortRef={stepEffortRef}
       model={agentSurfaceRows?.model ?? loading}
       agent={quickAgent}
       value={agentPickerDraft}
       cli={agentSurfaceRows?.selection.cli === true}
       getPendingEntries={pending ? getPendingEntries : undefined}
       setupDisabled={agentSetupDisabled}
-      onTriggerEnter={createDisabled ? undefined : create}
+      // The start page's button is a menu; its own Send and the task box create.
+      onTriggerEnter={createDisabled || chip ? undefined : create}
       emptyLabel={t('auto.components.agent.AgentCombobox.986f946354', 'Blank Terminal')}
       defaultAgent={contact ? undefined : defaultTuiAgent}
       onSetDefault={contact ? undefined : onSetDefaultAgent}
-      triggerIcon={contact?.picture ?? (inline && quickAgent === null ? terminalIcon : undefined)}
+      triggerIcon={
+        contact?.picture ?? customIcon ?? (chip && quickAgent === null ? terminalIcon : undefined)
+      }
+      triggerNamesAgent={!contact && customIcon !== undefined}
       choices={choices}
       onCloseAutoFocus={onPicked ? close : undefined}
       onSelectBlankTerminal={blank}
       onPick={pick}
     />
   )
-  return inline ? (
+  return chip ? (
     <div ref={field} className="flex min-w-0">
       {picker}
     </div>

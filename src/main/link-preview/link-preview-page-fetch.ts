@@ -11,7 +11,7 @@ import {
   proxySessionPolicyGeneration
 } from '../network/proxy-settings'
 import { readPageMetadata } from '../network/page-metadata/page-metadata-client'
-import type { LinkPreviewPageMetadata } from './link-preview-page-metadata'
+import type { LinkPreviewPageMetadata } from '../network/page-metadata/link-preview-page-metadata'
 import { createHeadCutoff } from './link-preview-head-cutoff'
 import { guardedLookup, linkPreviewTarget } from './link-preview-address-guard'
 import { linkPreviewRoute, type LinkPreviewRoute } from './link-preview-route'
@@ -29,7 +29,7 @@ export type LinkPreviewResource = {
   metadata?: LinkPreviewPageMetadata | null
 }
 
-export type LinkPreviewResourceRequest = {
+type LinkPreviewResourceRequest = {
   /** A page keeps what it read up to the cap or `</head>`; an image over the cap is dropped. */
   kind: 'page' | 'image'
   mimeTypes: ReadonlySet<string>

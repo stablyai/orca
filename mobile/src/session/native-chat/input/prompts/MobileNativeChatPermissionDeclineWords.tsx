@@ -1,5 +1,6 @@
-import { useRef, useState } from 'react'
+import { useRef } from 'react'
 import { Text, TextInput, View, type TextInputInstance } from 'react-native'
+import { ReadFirst } from '../../../../components/bottom-drawer/ReadFirst'
 import { ComposerSendButton } from '../../../../components/composer-input/ComposerSendButton'
 import {
   COMPOSER_LINE_HEIGHT,
@@ -11,13 +12,12 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { radii, spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-import { APPROVAL_DECLINE_WORDS_MAX_LENGTH } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-approval-decline'
-import { isPlanApprovalSubject } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-approval-subject'
+import { APPROVAL_DECLINE_WORDS_MAX_LENGTH } from '#shared/agent-session/requests/prompts/agent-session-approval-decline'
+import { isPlanApprovalSubject } from '#shared/agent-session/requests/prompts/agent-session-approval-subject'
 import type { MobileChatPermission } from './mobile-native-chat-permission'
 import {
   dropMobileNativeChatPromptDraft,
-  readMobileNativeChatDeclineWords,
-  saveMobileNativeChatDeclineWords
+  useMobileNativeChatDeclineWords
 } from './mobile-native-chat-prompt-drafts'
 import { structuredApprovalOptionId } from './mobile-structured-agent-prompts'
 
@@ -41,7 +41,7 @@ export function useMobileNativeChatPermissionDeclineWords(
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const inputRef = useRef<TextInputInstance>(null)
-  const [words, setWords] = useState(() => readMobileNativeChatDeclineWords(permission.draftKey))
+  const [words, setWords] = useMobileNativeChatDeclineWords(permission.draftKey)
   const contentHeight = useTextInputContentHeight(inputRef, words)
   const decline = permission.declineWords
   const declineOption = permission.options.find(
@@ -84,10 +84,7 @@ export function useMobileNativeChatPermissionDeclineWords(
           <TextInput
             ref={inputRef}
             value={words}
-            onChangeText={(next) => {
-              setWords(next)
-              saveMobileNativeChatDeclineWords(permission.draftKey, next)
-            }}
+            onChangeText={setWords}
             editable={pending === null}
             maxLength={APPROVAL_DECLINE_WORDS_MAX_LENGTH}
             accessibilityLabel={
@@ -122,14 +119,14 @@ export function useMobileNativeChatPermissionDeclineWords(
           />
         </View>
         {typed ? (
-          <View style={styles.sendWrap}>
+          <ReadFirst inBox style={styles.sendWrap}>
             <ComposerSendButton
               canSend={pending === null}
               sending={pending === declineSend}
               label={sendLabel}
               onPress={() => send(declineSend)}
             />
-          </View>
+          </ReadFirst>
         ) : null}
       </View>
     )
