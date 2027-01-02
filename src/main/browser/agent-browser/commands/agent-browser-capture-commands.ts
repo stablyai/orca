@@ -4,6 +4,7 @@ import { redactKagiSessionToken } from '../../../../shared/browser/navigation/br
 import { ORCA_TAB_SESSION_PREFIX } from '../session-lifecycle/agent-browser-session-name'
 import { acquireElectronDebugger } from '../../cdp/debugger/electron-debugger-lease'
 import { withTimeout, SCREENSHOT_TIMEOUT_MS } from '../../cdp/commands/cdp-screenshot'
+import { printPageToPdf } from '../../cdp/commands/cdp-print-to-pdf'
 import { type WebContents, app, nativeImage } from 'electron'
 import type { BrowserScreenshotOptions } from '../../../../shared/rpc-contract/browser/browser-observation-params'
 import { z } from 'zod'
@@ -183,25 +184,14 @@ export class AgentBrowserCaptureCommands {
         if (!wc) {
           throw new BrowserError('browser_no_tab', 'Tab is no longer available')
         }
-        // Electron never ends the print of a guest that embeds another site, and the page's next
-        // commands wait for this one.
-        const buffer = await withTimeout(
-          readRemoteCliAdmittedPage(wc.id, () =>
-            wc.printToPDF({ printBackground: true, preferCSSPageSize: true })
-          ),
-          PDF_TIMEOUT_MS,
-          'The page could not be saved as a PDF. Pages that embed another site cannot be printed; take a full-screenshot instead.'
-        ).catch((error: unknown) => {
-          throw new BrowserError('browser_error', errorMessage(error))
-        })
+        const buffer = await readRemoteCliAdmittedPage(wc.id, () =>
+          printPageToPdf(wc, { printBackground: true, preferCSSPageSize: true })
+        )
         return { data: buffer.toString('base64') }
       }
     )
   }
 }
-
-// Ends before the CLI stops waiting for the reply (60 s).
-const PDF_TIMEOUT_MS = 30_000
 
 const CssViewportMetrics = lazyZodSchema(() =>
   z.object({

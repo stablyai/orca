@@ -1,10 +1,38 @@
 import { randomUUID } from 'node:crypto'
-import type { PrintToPDFOptions } from 'electron'
+import type { PrintToPDFOptions, WebContents } from 'electron'
 
 const PDF_DEFAULT_MARGIN_INCHES = 1 / 2.54
 const PDF_STREAM_CHUNK_BYTES = 1024 * 1024
 const PDF_STREAM_HANDLE_PREFIX = 'orca-pdf-'
 const PDF_STREAM_TTL_MS = 5 * 60 * 1000
+
+const HIDE_FRAMES_IN_PRINT_CSS =
+  '@media print { iframe, frame, object, embed { visibility: hidden !important } }'
+
+function hasOtherProcessFrame({ mainFrame }: WebContents): boolean {
+  try {
+    return mainFrame.framesInSubtree.some((frame) => frame.processId !== mainFrame.processId)
+  } catch {
+    // Reading a crashed frame's process throws.
+    return true
+  }
+}
+
+/** Chromium sends a <webview>'s cross-process frames to the embedder's print, so the guest's never ends; leave frames out. */
+export async function printPageToPdf(
+  webContents: WebContents,
+  options: PrintToPDFOptions
+): Promise<Buffer> {
+  if (webContents.getType() !== 'webview' || !hasOtherProcessFrame(webContents)) {
+    return webContents.printToPDF(options)
+  }
+  const cssKey = await webContents.insertCSS(HIDE_FRAMES_IN_PRINT_CSS, { cssOrigin: 'user' })
+  try {
+    return await webContents.printToPDF(options)
+  } finally {
+    await webContents.removeInsertedCSS(cssKey).catch(() => {})
+  }
+}
 
 function finiteNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
