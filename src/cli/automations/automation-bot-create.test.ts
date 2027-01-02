@@ -54,6 +54,12 @@ describe('--let-bot-react', () => {
       editedBotTarget(saved, getBotTargetEditFlags(new Map(flags)))
     expect(edit([['results-to', 'none']])).toMatchObject({ resultsTo: 'none', letBotReact: true })
     expect(edit([['let-bot-react', 'off']])?.letBotReact).toBe(false)
+    const idle: Pick<Automation, 'bot'> = {
+      bot: { botId: 'bot-1', runsIn: 'new', resultsTo: 'none' }
+    }
+    expect(() =>
+      editedBotTarget(idle, getBotTargetEditFlags(new Map([['let-bot-react', 'on']])))
+    ).toThrow('--let-bot-react on needs --runs-in new and --results-to chat')
   })
 })
 

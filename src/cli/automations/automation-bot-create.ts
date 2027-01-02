@@ -228,8 +228,10 @@ export async function getBotTargetFlags(
   if (asked === 'thread' && !runsInChoice.chat && !bot.threadReplies && !hostAnswersThreads(on)) {
     throw new RuntimeClientError('invalid_argument', THREAD_REPLIES_UNSUPPORTED)
   }
+  // A reaction needs the result in the Chat, so it wins over the thread default.
   const resultsTo =
-    asked ?? (once ? 'chat' : defaultResultsTo(runsIn, on, schedule, bot.threadReplies))
+    asked ??
+    (once || letBotReact ? 'chat' : defaultResultsTo(runsIn, on, schedule, bot.threadReplies))
   const target = withAgentSetup(
     {
       botId: bot.id,
