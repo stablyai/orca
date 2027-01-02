@@ -375,8 +375,6 @@ describe('rich markdown round trip', () => {
     )
     const fencedListFence = '```\n- ```\nList<T>\n```\n'
     expect(encodeRawMarkdownHtmlForRichEditor(fencedListFence, codec)).toBe(fencedListFence)
-    const nestedMarkerFence = '- - ~~~html\n    <a href="x">y</a>\n    ~~~\n'
-    expect(encodeRawMarkdownHtmlForRichEditor(nestedMarkerFence, codec)).toBe(nestedMarkerFence)
   })
 
   it.each([
@@ -393,7 +391,10 @@ describe('rich markdown round trip', () => {
       'a fence opened on a list-marker line',
       '- item\n  - ```html\n    <a href="x">y</a>\n    ```\n'
     ],
-    ['a fence opened after nested list markers', '- - ~~~html\n    <a href="x">y</a>\n    ~~~\n'],
+    [
+      'a fence below nested same-line list markers',
+      '- - item\n\n    ```html\n    <a href="x">y</a>\n    ```\n'
+    ],
     [
       'a CRLF indented fence in a nested list',
       '- item\r\n  - sub item\r\n\r\n      ```html\r\n      <a href="x">y</a>\r\n      ```\r\n'
@@ -413,9 +414,17 @@ describe('rich markdown round trip', () => {
       'unclosed list fence followed by dedented HTML',
       '- item\n  - sub\n\n      ~~~js\n      x\n\n'
     ],
+    ['ordered list after bullet closing fence at col 2', '- item\n2. next\n\n    ~~~\n  '],
     ['thematic break before 4-space indented code', '* * *\n\n    ~~~js\n\n'],
+    ['bullet followed by thematic break before indented code', '- * * *\n\n      ~~~js\n\n'],
+    [
+      'multi-level dedent across nested list stack',
+      '- a\n  - b\n    - c\n      - d\n\n    ~~~js\n      x\n\n'
+    ],
     ['list marker inside top-level indented code', '    - item\n\n      ~~~js\n\n'],
     ['same-line list fence closed before HTML', '- item\n  - ~~~js\n    x\n    ~~~\n\n'],
+    ['HTML inside nested same-line marker fence', '- - ~~~html\n    '],
+    ['nested same-line marker fence closed before HTML', '- - ~~~js\n    x\n    ~~~\n    '],
     ['heading closing a list before indented code', '- item\n  - sub\n# Heading\n\n    ~~~js\n\n'],
     ['empty list item closed by a blank line', '-\n\n    ~~~js\n\n'],
     ['top-level 4-space indented backticks', 'Plain\n\n    ```html\n    '],
@@ -425,8 +434,10 @@ describe('rich markdown round trip', () => {
     expect(stripMarkdownCode(markdown)).toContain('<div class="outside">x</div>')
   })
 
-  it('keeps >50 KB markdown in code mode when real HTML follows an unclosed list fence', () => {
-    const body = '- item\n  - sub\n\n      ~~~js\n      x\n\n<div>outside</div>\n\n'
+  it.each([
+    ['an unclosed list fence', '- item\n  - sub\n\n      ~~~js\n      x\n\n<div>outside</div>\n\n'],
+    ['an ordered list after a bullet', '- item\n2. next\n\n    ~~~\n  <div>outside</div>\n\n']
+  ])('keeps >50 KB markdown in code mode when real HTML follows %s', (_name, body) => {
     const markdown = `${body}${'Plain paragraph text.\n\n'.repeat(2_500)}`
     expect(markdown.length).toBeGreaterThan(50_000)
     expect(getMarkdownRichModeUnsupportedReason(markdown)).toBe('html-or-jsx')
