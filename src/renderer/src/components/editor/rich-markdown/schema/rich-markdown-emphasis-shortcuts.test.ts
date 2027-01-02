@@ -119,7 +119,8 @@ it('keeps every delimiter typed or pasted between the backticks of inline code',
   for (const code of [
     'from __future__ import annotations',
     'SELECT *, count(*) FROM t',
-    'a ~~b~~'
+    'a ~~b~~',
+    'if [[ -f .env ]]; then'
   ]) {
     const line = `Use \`${code}\` and **this**`
     expect(savedAfterTyping(line)).toBe(line)
