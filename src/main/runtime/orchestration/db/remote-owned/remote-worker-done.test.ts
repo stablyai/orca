@@ -6,7 +6,6 @@ import {
 } from '../peer-runs/peer-worker-reports'
 import { serializeRemoteRuntimePayload } from '#shared/remote-runtime/remote-runtime-memory-limits'
 import { settleActiveDispatchesForTask } from '../dispatch-context/dispatch-completion'
-import { locateOrchestrationParty } from '../../addressing/orchestration-party-location'
 import { OrchestrationDb } from '../orchestration-db'
 import { createRootDispatch } from '../root-dispatch-test-fixture'
 import type { OrchestrationWorkerServer } from '../../federation/environment-transport'
@@ -15,7 +14,6 @@ import { getRemoteDispatch } from './remote-dispatch-records'
 import { importRemoteOwnedItem } from './remote-owned-import'
 import { recordRemoteStart, reserveRemotePlacement } from './remote-placements'
 import {
-  closeRemoteRunLink,
   getRemoteRunLink,
   openRemoteRunLink,
   remoteServerPin,
@@ -158,27 +156,6 @@ describe('worker_done from a worker on a paired server', () => {
     expect(
       server.db.prepare('SELECT last_failure FROM dispatch_contexts WHERE id = ?').get(dispatchId)
     ).toEqual({ last_failure: failure })
-  })
-
-  it('routes only the recorded sender of an imported report to its original pairing', () => {
-    const dispatchId = startOnServer(TASK, 'term_worker')
-    const { message } = deliverWorkerDone(dispatchId, { taskId: TASK, dispatchId })
-    const noPane = () => null
-    const deps = {
-      db: home,
-      records: null,
-      terminalPaneKey: noPane,
-      terminalHandleForPaneKey: noPane
-    }
-    const locate = (handle: string) => locateOrchestrationParty(handle, deps, [message.id])
-    expect(locate('term_other')).toEqual({ location: null, lost: 'terminal' })
-    expect(locate('term_worker')).toEqual({
-      location: null,
-      pairedServer: 'env_server',
-      pairedServerFingerprint: 'fp_server'
-    })
-    closeRemoteRunLink(home, link.conversation_id, 'unpaired')
-    expect(locate('term_worker')).toEqual({ location: null, lost: 'terminal' })
   })
 
   it('keeps the dispatch times of a worker the server finished, also past an older server', () => {

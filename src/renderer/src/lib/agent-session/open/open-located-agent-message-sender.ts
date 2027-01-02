@@ -139,17 +139,13 @@ async function openUnheldTerminal(
 export async function focusTerminal(
   handle: string,
   environmentId: string | null,
-  feedback: {
-    gone?: () => void
-    sameHostOnly?: boolean
-    lookupFailure: (failure: LookupFailure) => void
-  },
+  feedback: { gone?: () => void; lookupFailure: (failure: LookupFailure) => void },
   signal?: AbortSignal
 ): Promise<boolean> {
   if (signal?.aborted) {
     return false
   }
-  if (focusRendererTerminalHandle(handle, environmentId, feedback.sameHostOnly)) {
+  if (focusRendererTerminalHandle(handle, environmentId)) {
     return true
   }
   try {
