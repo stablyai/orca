@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import { BaseRefPicker } from '@/components/source-control/BaseRefPicker'
 import { useTranslate } from '@/i18n/use-translate'
+import { toastFailedWorkspaceChange } from '@/store/slices/worktrees/metadata/workspace-change-not-saved-toast'
 import { readSourceControlLaunchRecipeAgentId } from '#shared/source-control/ai/source-control-launch-agent-selection'
 import { SourceControlAgentActionDialog } from '../ai/SourceControlAgentActionDialog'
 import { SourceControlTextGenerationDialog } from '../ai/text-generation-dialog'
@@ -62,6 +63,16 @@ export function SourceControlPanelDialogs({
     updateWorktreeMeta
   } = model
   const { handleGenerate } = commitMessageGeneration
+  const toastFailedDefaultBranch = (updated: boolean): void => {
+    if (!updated) {
+      toast.error(
+        t(
+          'auto.components.NewWorkspaceComposerCard.defaultBranchUpdateFailed',
+          'Could not update the project default branch. Try again.'
+        )
+      )
+    }
+  }
 
   return (
     <>
@@ -89,9 +100,13 @@ export function SourceControlPanelDialogs({
           currentBaseRefFromWorktree={normalizedWorktreeBaseRef !== null}
           onSelect={(ref) => {
             if (pickedBaseRefSavesToWorktree && activeWorktreeId) {
-              void updateWorktreeMeta(activeWorktreeId, { baseRef: ref })
+              void updateWorktreeMeta(activeWorktreeId, { baseRef: ref }).then(
+                toastFailedWorkspaceChange
+              )
             } else {
-              void updateRepo(activeRepo.id, { worktreeBaseRef: ref })
+              void updateRepo(activeRepo.id, { worktreeBaseRef: ref }).then(
+                toastFailedDefaultBranch
+              )
             }
             setBaseRefDialogOpen(false)
             window.setTimeout(() => void refreshBranchCompare(), 0)
@@ -100,9 +115,13 @@ export function SourceControlPanelDialogs({
             canUsePrimaryBaseRef
               ? () => {
                   if (baseRefOwnedByWorktree && activeWorktreeId) {
-                    void updateWorktreeMeta(activeWorktreeId, { baseRef: undefined })
+                    void updateWorktreeMeta(activeWorktreeId, { baseRef: undefined }).then(
+                      toastFailedWorkspaceChange
+                    )
                   } else {
-                    void updateRepo(activeRepo.id, { worktreeBaseRef: undefined })
+                    void updateRepo(activeRepo.id, { worktreeBaseRef: undefined }).then(
+                      toastFailedDefaultBranch
+                    )
                   }
                   setBaseRefDialogOpen(false)
                   window.setTimeout(() => void refreshBranchCompare(), 0)

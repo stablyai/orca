@@ -1,5 +1,6 @@
 import { Pressable, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { ReadFirst } from '../../components/bottom-drawer/ReadFirst'
 import { usePressOnce } from '../../components/bottom-drawer/second-tap-guard'
 import { MobilePendingButton } from '../../components/controls/MobilePendingButton'
 import { feedback, spacing, type } from '../../theme/mobile-theme'
@@ -48,7 +49,7 @@ export function MobileMarkdownNoteBar({ reason, quiet, primary }: MobileMarkdown
         </Text>
       ) : null}
       {quiet || primary ? (
-        <View style={styles.row}>
+        <ReadFirst style={styles.row}>
           {inlineReason ? (
             <Text
               style={[
@@ -91,7 +92,7 @@ export function MobileMarkdownNoteBar({ reason, quiet, primary }: MobileMarkdown
               spinnerColor={ink}
             />
           ) : null}
-        </View>
+        </ReadFirst>
       ) : null}
     </View>
   )

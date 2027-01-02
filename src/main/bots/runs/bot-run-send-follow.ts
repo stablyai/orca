@@ -34,7 +34,7 @@ export function followCarriedSend(host: object, start: () => BotTurnWatch): BotT
       forget()
       current.dispose()
     },
-    next: (send) => {
+    next: (send, includeClaudeUsage) => {
       const sends = following.get(host) ?? new Map<BotRunSend, () => void>()
       following.set(host, sends)
       forget = () => sends.delete(send)
@@ -47,7 +47,8 @@ export function followCarriedSend(host: object, start: () => BotTurnWatch): BotT
         }
       }
       const observe = (watch: BotTurnWatch): void => {
-        void watch.next({ ...send }).then(
+        const result = includeClaudeUsage ? watch.next({ ...send }, true) : watch.next({ ...send })
+        void result.then(
           (end) => settle(watch, () => done.resolve(end)),
           (error: unknown) => settle(watch, () => done.reject(error))
         )

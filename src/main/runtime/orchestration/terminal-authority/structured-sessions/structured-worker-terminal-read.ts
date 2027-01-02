@@ -64,6 +64,7 @@ export async function readStructuredWorkerTerminal(args: {
     completedLineCount: 0,
     // Propagate truncation from page limits, byte bounds or unreadable earlier sessions.
     bufferTruncated: page.hasOlder || bounded.limited,
+    cutLineNumbers: [],
     ...(args.limit === undefined ? {} : { limit: args.limit })
   })
   // No stable line space exists; nextCursor null must not advertise one.

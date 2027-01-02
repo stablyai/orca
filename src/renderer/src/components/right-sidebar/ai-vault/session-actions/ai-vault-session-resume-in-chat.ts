@@ -35,6 +35,7 @@ export function aiVaultSessionResumeInChatWorkspaceMatters(
 ): boolean {
   return (
     agent === 'claude' ||
+    agent === 'copilot' ||
     // Droid loads a session only in the folder it was saved in.
     agent === 'droid' ||
     // DSH ACP's session/resume refuses a session saved in another folder.
@@ -49,7 +50,8 @@ export function aiVaultSessionResumeInChatWorkspaceMatters(
     agent === 'omp' ||
     agent === 'opencode' ||
     agent === 'opencode2' ||
-    agent === 'pi'
+    agent === 'pi' ||
+    agent === 'zcode'
   )
 }
 

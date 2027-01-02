@@ -169,10 +169,11 @@ export function useNativeChatStructuredSessionController(
     providerSwitchFence: provider.switchFence,
     onProviderObserved,
     rewind: rewindHost,
+    holdsStreamedReply: true,
     transportEnabled: provisionalLaunch.transportEnabled,
     ...(provisionalLaunch.launch ? { launch: provisionalLaunch.launch } : {})
   })
-  useNativeChatQuestionAnswerDraftCleanup(props.sessionId, controller)
+  useNativeChatQuestionAnswerDraftCleanup(props.sessionId, props.target, controller)
   return {
     hostExecution,
     activeAgent,

@@ -352,6 +352,25 @@ function emitRuntimeReady(child: EventEmitter, incarnation: string): void {
   })
 }
 
+type PortRequest = { id: string; method: string; params: { senderId?: number; args: unknown[] } }
+
+function onPortRequest(
+  child: (typeof state.children)[number],
+  receive: (request: PortRequest, reply: (id: string, runtimeId: string) => void) => void
+): void {
+  const port = child.posted[0].ports[0]
+  if (!isBootstrapPort(port)) {
+    throw new Error('Missing bootstrap port')
+  }
+  const reply = (id: string, runtimeId: string): void =>
+    port.postMessage({ id, ok: true, result: null, _meta: { runtimeId } })
+  port.on('message', ({ data }: { data: PortRequest }) => {
+    if (data.method) {
+      receive(data, reply)
+    }
+  })
+}
+
 async function stopSupervisorWithFakeTimers(supervisor: BackendSupervisor): Promise<void> {
   const stopPromise = supervisor.stop()
   await vi.advanceTimersByTimeAsync(20_000)
@@ -546,6 +565,28 @@ describe('BackendSupervisor runtime role state machine', () => {
     await stopSupervisorWithFakeTimers(supervisor)
   })
 
+  it('sends a change again after a lost answer only if the core answers it from its record', async () => {
+    const supervisor = new BackendSupervisor(emptyStore, { role: 'runtime' })
+    const seen: string[][] = [[], []]
+    const start = (index: number): void => {
+      onPortRequest(state.children[index], ({ method }) => seen[index].push(method))
+      emitRuntimeReady(state.children[index], `inc-${index}`)
+    }
+    const change = (method: string, sendAgain: boolean) =>
+      supervisor.callRuntimeControl(method, {}, undefined, { holdUntilBack: true, sendAgain })
+    start(0)
+    const once = expect(change('once', false)).rejects.toThrow(/disconnected/)
+    const recorded = expect(change('recorded', true)).rejects.toThrow()
+    await vi.advanceTimersByTimeAsync(0)
+    state.children[0].emit('exit', 1)
+    await vi.advanceTimersByTimeAsync(500)
+    start(1)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(seen).toEqual([['once', 'recorded'], ['recorded']])
+    await stopSupervisorWithFakeTimers(supervisor)
+    await Promise.all([once, recorded])
+  })
+
   it('restores workers without a window on replacement even if the first child died before ready', async () => {
     const supervisor = new BackendSupervisor(emptyStore, {
       role: 'runtime',
@@ -557,6 +598,69 @@ describe('BackendSupervisor runtime role state machine', () => {
     expect(state.children[1].posted[0].message).toMatchObject({ windowRestoresTerminals: false })
     emitRuntimeReady(state.children[1], 'replacement')
     await stopSupervisorWithFakeTimers(supervisor)
+  })
+
+  it('restarts a ready runtime backend at once only on the first crash, backs off on repeat or failed start, and skips quit, update, or profile stop', async () => {
+    const failedStart = new BackendSupervisor(emptyStore, { role: 'runtime' })
+    state.children[0].emit('exit', 1)
+    await vi.advanceTimersByTimeAsync(499)
+    expect(state.children).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(state.children).toHaveLength(2)
+    await stopSupervisorWithFakeTimers(failedStart)
+
+    state.children.length = 0
+    const supervisor = new BackendSupervisor(emptyStore, { role: 'runtime' })
+    emitRuntimeReady(state.children[0], 'inc-1')
+    state.children[0].emit('exit', 137)
+    state.children[0].emit('exit', 137)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(state.children).toHaveLength(2)
+
+    emitRuntimeReady(state.children[1], 'inc-2')
+    state.children[1].emit('exit', 137)
+    await vi.advanceTimersByTimeAsync(999)
+    expect(state.children).toHaveLength(2)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(state.children).toHaveLength(3)
+    await stopSupervisorWithFakeTimers(supervisor)
+
+    // Explicit restart during the 0 ms window spawns once; quit, update defer, and profile stop spawn nothing.
+    for (const mode of ['race-restart', 'quit', 'update-defer', 'profile-stop'] as const) {
+      state.children.length = 0
+      let defer = false
+      const sup = new BackendSupervisor(emptyStore, {
+        role: 'runtime',
+        deferRestart: () => defer
+      })
+      if (mode === 'update-defer' || mode === 'profile-stop') {
+        sup.onConnectionStateChanged(({ phase }) => {
+          if (phase === 'reconnecting') {
+            if (mode === 'update-defer') {
+              defer = true
+            } else {
+              void sup.stop()
+            }
+          }
+        })
+      }
+      emitRuntimeReady(state.children[0], 'inc-ready')
+      state.children[0].emit('exit', 137)
+      if (mode === 'quit') {
+        await stopSupervisorWithFakeTimers(sup)
+      } else if (mode === 'race-restart') {
+        const raced = sup.restart()
+        await vi.advanceTimersByTimeAsync(1_000)
+        expect(state.children).toHaveLength(2)
+        emitRuntimeReady(state.children[1], 'inc-raced')
+        await raced
+        await stopSupervisorWithFakeTimers(sup)
+        continue
+      }
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(state.children).toHaveLength(1)
+      await stopSupervisorWithFakeTimers(sup)
+    }
   })
 
   it('keeps backing off across crashes even when a window requests a port during recovery', async () => {
@@ -571,7 +675,7 @@ describe('BackendSupervisor runtime role state machine', () => {
     // A crash older than 5 minutes expires and does not count toward the recent failure count.
     emitRuntimeReady(state.children[0], 'inc-old')
     state.children[0].emit('exit', 1)
-    await vi.advanceTimersByTimeAsync(500)
+    await vi.advanceTimersByTimeAsync(0)
     expect(state.children).toHaveLength(2)
     emitRuntimeReady(state.children[1], 'inc-0')
     await vi.advanceTimersByTimeAsync(5 * 60_000 + 1)
@@ -585,13 +689,13 @@ describe('BackendSupervisor runtime role state machine', () => {
       })
     )
 
-    await vi.advanceTimersByTimeAsync(499)
-    expect(state.children).toHaveLength(2)
-    await vi.advanceTimersByTimeAsync(1)
+    await vi.advanceTimersByTimeAsync(0)
     expect(state.children).toHaveLength(3)
 
     state.children[2].emit('exit', 1)
-    await vi.advanceTimersByTimeAsync(1_000)
+    await vi.advanceTimersByTimeAsync(999)
+    expect(state.children).toHaveLength(3)
+    await vi.advanceTimersByTimeAsync(1)
     expect(state.children).toHaveLength(4)
 
     state.children[3].emit('exit', 1)

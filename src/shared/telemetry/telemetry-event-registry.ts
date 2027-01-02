@@ -54,7 +54,9 @@ import {
   codexServerLaunchedSchema,
   codexServerStartedSchema,
   codexSharedServerProblemSchema,
-  rustNativeDaemonLaunchSchema
+  rustNativeDaemonLaunchSchema,
+  slowProcessStartSchema,
+  appImageCopyMissingSchema
 } from './schemas/telemetry-daemon-runtime-event-schemas'
 import {
   bunAotRuntimeHealthSchema,
@@ -93,6 +95,7 @@ import {
   telemetryOptedInSchema,
   telemetryOptedOutSchema
 } from './schemas/telemetry-native-feature-event-schemas'
+import { promoCardActionSchema } from './schemas/telemetry-promo-card-event-schemas'
 import {
   activationChecklistItemCompletedSchema,
   onboardingAgentPickedSchema,
@@ -196,6 +199,8 @@ export const eventSchemas = {
 
   daemon_start_failed: daemonStartFailedSchema,
   rust_native_daemon_launch: rustNativeDaemonLaunchSchema,
+  slow_process_start: slowProcessStartSchema,
+  appimage_copy_missing: appImageCopyMissingSchema,
   bun_aot_runtime_lifecycle: bunAotRuntimeLifecycleSchema,
   bun_aot_runtime_health: bunAotRuntimeHealthSchema,
   main_thread_hang_detected: mainThreadHangDetectedSchema,
@@ -223,6 +228,7 @@ export const eventSchemas = {
   worktree_cards_intro_action: worktreeCardsIntroActionSchema,
   app_rail_auto_hide_toggled: appRailSchemas.appRailAutoHideToggledSchema,
   app_rail_intro_action: appRailSchemas.appRailIntroActionSchema,
+  promo_card_action: promoCardActionSchema,
 
   ...nativeChatEventSchemas,
   ...paneHeaderEventSchemas,

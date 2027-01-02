@@ -24,6 +24,8 @@ export const sitePermissionPrompt: BrowserPagePromptHandler<'site-permission'> =
       cancelLabel: translate('auto.components.browserPane.sitePermission.block', 'Block'),
       // Why: the click or Enter that made the page ask must not answer for the user.
       ignoresOpeningGesture: true,
+      // Why: a page can ask while the user types in it, and Block is remembered.
+      initialFocus: 'dialog',
       onCancelClicked: () => {
         blocked = true
       }

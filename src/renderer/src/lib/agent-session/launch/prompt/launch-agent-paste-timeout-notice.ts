@@ -1,5 +1,7 @@
-import { toast } from 'sonner'
+import { toast, type ExternalToast } from 'sonner'
 import { useAppStore } from '@/store/index'
+import { workspacePublishingHosts } from '@/store/slices/worktrees/teardown/purge/host-twin-purge-scopes'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import { tuiAgentToAgentKind } from '#shared/agent-status/identity/agent-kind'
 import { translate } from '@/i18n/i18n'
@@ -20,11 +22,13 @@ export function createPasteReadinessTimeoutNotice(args: {
   wasNotified: () => boolean
 } {
   let notified = false
+  const keepFor = args.submitted ? args.worktreeId : undefined
+  const notice = args.droppedText ? droppedTextNotice(args.droppedText, keepFor) : undefined
   return {
     wasNotified: () => notified,
     // Why: no worktree-switch suppression; the toast's Copy action holds the only copy of the prompt.
     onAgentExited: (prompt) => {
-      notifyAgentExitedBeforeLaunchPrompt(args.agent, prompt)
+      notifyAgentExitedBeforeLaunchPrompt(args.agent, notice ?? droppedTextNotice(prompt))
       notified = true
     },
     onTimeout: () => {
@@ -47,7 +51,7 @@ export function createPasteReadinessTimeoutNotice(args: {
           "Your {{value0}} wasn't sent — paste it once the agent is ready.",
           { value0: args.submitted ? 'prompt' : 'notes' }
         ),
-        args.droppedText ? copyDroppedTextAction(args.droppedText) : undefined
+        notice
       )
       notified = true
       track('agent_error', {
@@ -59,13 +63,13 @@ export function createPasteReadinessTimeoutNotice(args: {
 }
 
 /** A shell replaced the agent before its launch prompt was sent; the toast offers the prompt back. */
-export function notifyAgentExitedBeforeLaunchPrompt(agent: TuiAgent, prompt: string): void {
+export function notifyAgentExitedBeforeLaunchPrompt(agent: TuiAgent, notice: ExternalToast): void {
   toast.message(
     translate(
       'auto.lib.launch.agent.in.new.tab.agentExited',
       'The agent exited before your prompt was sent.'
     ),
-    copyDroppedTextAction(prompt)
+    notice
   )
   track('agent_error', {
     error_class: 'paste_agent_exited',
@@ -73,12 +77,24 @@ export function notifyAgentExitedBeforeLaunchPrompt(agent: TuiAgent, prompt: str
   })
 }
 
-function copyDroppedTextAction(text: string): { action: { label: string; onClick: () => void } } {
+/** With `keepFor`, made at launch: stays until copied or closed, naming the workspace unless two hosts share its id. */
+export function droppedTextNotice(text: string, keepFor?: string): ExternalToast {
+  const id = createNonSecureContextUuid()
+  const state = useAppStore.getState()
+  const named = keepFor && workspacePublishingHosts(state, keepFor).length < 2
   return {
+    id,
+    duration: keepFor ? Infinity : undefined,
+    description: named ? state.getKnownWorktreeById(keepFor)?.displayName : undefined,
     action: {
       label: translate('menu.copy', 'Copy'),
-      onClick: () => {
-        void copyAgentLaunchPrompt(text)
+      onClick: async (event) => {
+        if (keepFor) {
+          event.preventDefault()
+        }
+        if (await copyAgentLaunchPrompt(text)) {
+          toast.dismiss(id)
+        }
       }
     }
   }

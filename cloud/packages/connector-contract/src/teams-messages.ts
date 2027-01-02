@@ -91,8 +91,12 @@ export const ConnectorBotTeamsRemoveResponseSchema = z.object({
 export const ConnectorBotTeamsFileResponseSchema = z.object({ zip: z.string().base64().min(1) })
 
 // GET `${bots}/<bot id>/teams/<company id>/name`: whether Teams shows the assistant's name of today. Null
-// while it isn't published, or Microsoft doesn't say.
-export const ConnectorBotTeamsNameResponseSchema = z.object({ current: z.boolean().nullable() })
+// while it isn't published, or Microsoft doesn't say. filesNeedUpdate: files in direct messages wait for the
+// company's admin to upload the app again.
+export const ConnectorBotTeamsNameResponseSchema = z.object({
+  current: z.boolean().nullable(),
+  filesNeedUpdate: z.literal(true).optional()
+})
 
 // POST `${bots}/<bot id>/teams/<company id>/people` {q}: whom the owner can add to Who can ask, by a part of
 // a name or address. complete: false where some may be missing.

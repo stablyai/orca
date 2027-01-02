@@ -2,7 +2,7 @@ import * as z from 'zod'
 import { lazyZodSchema } from '../../../schema/lazy-zod-schema'
 import {
   AgentJournalItemBodySchema,
-  AgentJournalProducerLinkageFields,
+  agentJournalProducerLinkageFields,
   AgentJournalTurnScopeSchema
 } from '../../journal/agent-session-journal-schemas'
 import {
@@ -119,7 +119,7 @@ export const AgentSessionRewindRecordSchema = lazyZodSchema(() =>
           // The run executing a reusable child's row, kept apart from `ownerFence`. Absent on records
           // written before rows carried it.
           executionOwner: z.number().int().nonnegative().optional(),
-          ...AgentJournalProducerLinkageFields
+          ...agentJournalProducerLinkageFields()
         })
       )
       .max(10_000)

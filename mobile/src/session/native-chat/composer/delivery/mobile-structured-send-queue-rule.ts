@@ -39,6 +39,7 @@ export function resolveMobileStructuredSendControl(args: {
   switchCapable: boolean
   preserveHostStagedTarget?: boolean
   queueCapable: boolean
+  behindTurnSupported: boolean
   queueFollowUps: boolean
   state: Pick<StructuredAgentSessionState, 'items' | 'currentRequests' | 'queuedMessages'>
   alternate?: boolean
@@ -72,6 +73,8 @@ export function resolveMobileStructuredSendControl(args: {
     ...structuredAgentSessionSendWire({
       requested,
       queueSupported: queueCapable,
+      isWorking: args.isWorking,
+      behindTurnSupported: args.behindTurnSupported,
       targetSelection,
       currentAgent: agent ?? ''
     }),

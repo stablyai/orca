@@ -59,8 +59,23 @@ export const FILL_ELEMENT_FUNCTION = `function (value) {
 export const FOCUS_ELEMENT_FUNCTION = `function () {
   // Focus would stay where it was and send the next typed text to that field.
   if (this.matches(':disabled')) return 'it is disabled';
-  this.focus();
-  return null;
+  const root = this.getRootNode();
+  const before = root.activeElement;
+  let moved = false;
+  const onFocus = () => { moved = true; };
+  root.addEventListener('focus', onFocus, true);
+  try { this.focus(); } finally { root.removeEventListener('focus', onFocus, true); }
+  const active = root.activeElement;
+  // The page may hand focus on to another field, and an element's own focus() may do so later.
+  if (moved || active !== before) return null;
+  if (this instanceof HTMLElement && this.focus !== HTMLElement.prototype.focus) return null;
+  // Nothing moves if focus is already in the element, in a label's field or in the editor around it.
+  if (this.contains(active) || (this.localName === 'label' && active && active === this.control)) return null;
+  if ((active?.isContentEditable || active?.editContext) && active.contains(this)) return null;
+  // Drawn editors take text through a hidden field beside the lines, and some draw on a canvas.
+  if (this.closest('.monaco-editor, .CodeMirror, .ace_editor, .xterm')?.contains(active)) return null;
+  if (this.localName === 'canvas') return null;
+  return 'it did not take focus';
 }`
 
 // Returns whether an editable element holds focus, so a select-all shortcut would stay inside it.

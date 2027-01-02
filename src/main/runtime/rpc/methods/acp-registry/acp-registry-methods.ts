@@ -39,13 +39,15 @@ export const ACP_REGISTRY_METHODS = [
     ...notShared('host-admin'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: AcpRegistryInstallParams,
-    handler: async (params): Promise<AcpRegistryInstallResult> => {
+    handler: async (params, { runtime }): Promise<AcpRegistryInstallResult> => {
+      const { customCliAgents } = runtime.parts.host.requireStore().getSettings()
       const existingAgents = customAcpRegistryEntries().map((entry) => entry.config)
       return installCustomAcpRegistryAgent({
         registryId: params.registryId,
         distribution: params.distribution,
         dataDirectory: getProfileUserDataPath(),
         existingAgents,
+        customCliIds: (customCliAgents ?? []).map((agent) => agent.id),
         ...(params.env ? { env: params.env } : {})
       })
     }

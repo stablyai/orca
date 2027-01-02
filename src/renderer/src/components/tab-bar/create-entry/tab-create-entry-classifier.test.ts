@@ -239,6 +239,57 @@ describe('tab create entry file locations', () => {
     })
   })
 
+  it('opens a listed file at its line when its name has no known extension', async () => {
+    await ensureListedDomainParserLoaded()
+    const files = {
+      ...EMPTY_FILES,
+      files: ['Makefile', 'docker/Dockerfile', 'src/main.c', 'include/util.h']
+    }
+    const optionsFor = (query: string) =>
+      getTabEntryOptions(query, files, 4, { allowAbsolutePaths: true }).map(
+        ({ classification }) => classification
+      )
+
+    // `makefile:` and `main.c:` read as a URL scheme.
+    for (const [query, relativePath, location] of [
+      ['Makefile:30', 'Makefile', { line: 30 }],
+      ['Dockerfile:12', 'docker/Dockerfile', { line: 12 }],
+      ['main.c:42:5', 'src/main.c', { line: 42, column: 5 }],
+      ['util.h:7', 'include/util.h', { line: 7 }]
+    ] as const) {
+      expect(optionsFor(query)[0]).toMatchObject({ kind: 'existing-file', relativePath, location })
+    }
+    // No listed file has these names, so they are still a scheme.
+    for (const query of ['Gemfile:4', 'javascript:alert(1)']) {
+      expect(optionsFor(query)).toMatchObject([{ kind: 'blocked' }])
+    }
+  })
+
+  it.each([
+    ['"src/my file.ts"', 'src/my file.ts'],
+    ['"./src/cart.ts"', 'src/cart.ts']
+  ])('opens the listed relative path for %s', (query, relativePath) => {
+    const files = { ...EMPTY_FILES, files: [relativePath] }
+    expect(classifyTabEntryQuery(query, files)).toEqual({
+      kind: 'existing-file',
+      matchKind: 'exact-path',
+      relativePath
+    })
+  })
+
+  it('opens an exact quoted basename without promoting a quoted partial filename', () => {
+    const files = { ...EMPTY_FILES, files: ['lib/configuration.ts'] }
+    expect(classifyTabEntryQuery('"configuration.ts"', files)).toEqual({
+      kind: 'existing-file',
+      matchKind: 'exact-basename',
+      relativePath: 'lib/configuration.ts'
+    })
+    expect(classifyTabEntryQuery('"config"', files)).toMatchObject({
+      kind: 'search',
+      query: '"config"'
+    })
+  })
+
   it('opens an absolute path pasted with quotes as the same file', () => {
     const optionsFor = (query: string) =>
       getTabEntryOptions(query, EMPTY_FILES, 4, {
@@ -266,5 +317,25 @@ describe('tab create entry file locations', () => {
       engine: 'google',
       query: '"/etc/passwd" vs "/etc/shadow"'
     })
+  })
+
+  it('opens an http(s) URL pasted with quotes or brackets and keeps any other quoted text', () => {
+    const first = (query: string) => {
+      const [option] = getTabEntryOptions(query, EMPTY_FILES)
+      return option.classification
+    }
+
+    for (const [query, url] of [
+      ['"https://example.com/docs"', 'https://example.com/docs'],
+      ["'http://localhost:3000'", 'http://localhost:3000/'],
+      ['<https://example.com/a?b=1>', 'https://example.com/a?b=1'],
+      ['(https://example.com/x)', 'https://example.com/x'],
+      ['(https://example.com/Foo_(bar))', 'https://example.com/Foo_(bar)'],
+      ['https://example.com/Foo_(bar)', 'https://example.com/Foo_(bar)']
+    ]) {
+      expect(first(query)).toEqual({ kind: 'explicit-url', url })
+    }
+    expect(first('"hello world"')).toMatchObject({ kind: 'search', query: '"hello world"' })
+    expect(first('"src/new.ts"')).toEqual({ kind: 'new-file', relativePath: '"src/new.ts"' })
   })
 })

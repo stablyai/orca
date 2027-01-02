@@ -177,7 +177,7 @@ export type PtyApi = PtyPaneAttachApi &
     reportRendererDeliveryState: (
       report: PtyRendererDeliveryStateReport
     ) => Promise<PtyRendererDeliveryHealthReply>
-    onDeliveryReset?: (listener: () => void) => () => void
+    onDeliveryReset?: (listener: (restarted: boolean) => void) => () => void
     onInputAvailability?: (listener: (available: boolean) => void) => () => void
     refuseLineSuffix?: (id: string, data: string) => boolean
     refuseUnboundInput?: (id: string, data: string | { endsLine: boolean }) => boolean
@@ -220,6 +220,8 @@ export type PtyApi = PtyPaneAttachApi &
         steadyState?: boolean
         jobMembershipOnly?: boolean
         foregroundOnly?: boolean
+        /** A person is closing this terminal, so the check waits for a restarting backend. */
+        closing?: boolean
       }
     ) => Promise<TerminalProcessInspection>
     cancelRunningWorkCheck: (checkId: string) => void
@@ -268,7 +270,8 @@ export type PtyApi = PtyPaneAttachApi &
     getPlaceholderImages: (
       id: string,
       imageIds: number[],
-      screen: TerminalBufferKind
+      screen: TerminalBufferKind,
+      paintedSeq?: number
     ) => Promise<string[]>
     getRendererDeliveryDebugSnapshot: () => Promise<{
       pendingPtyCount: number

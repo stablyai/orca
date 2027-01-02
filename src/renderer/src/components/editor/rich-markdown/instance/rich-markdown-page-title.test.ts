@@ -63,6 +63,27 @@ describe('RichMarkdownPageTitle and starter templates', () => {
     }
   })
 
+  it('promotes a typed issue number but leaves a joined hash paragraph alone', () => {
+    const { editor } = createPageEditor()
+    const { editor: joined } = createPageEditor(true, '\\#\n\n123')
+    try {
+      joined.commands.setTextSelection(2)
+      joined.view.dispatch(joined.state.tr.join(3))
+      expect(joined.getMarkdown()).toBe('#123')
+
+      editor.view.dispatch(editor.state.tr.insertText('#'))
+      expect(editor.getMarkdown()).toBe('\\#')
+      editor.view.dispatch(editor.state.tr.insertText('123'))
+      expect(editor.getMarkdown()).toBe('# #123')
+      expect(isEmptyPageBodyForStarters(editor.state.doc, editor.state)).toBe(true)
+      expect(editor.commands.undo()).toBe(true)
+      expect(editor.getMarkdown()).toBe('')
+    } finally {
+      editor.destroy()
+      joined.destroy()
+    }
+  })
+
   it('inserts Project tracker with table-cell checkboxes without synthetic title bytes and restores empty state on undo', () => {
     const { editor, codec } = createPageEditor(true)
     try {

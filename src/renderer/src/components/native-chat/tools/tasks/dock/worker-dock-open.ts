@@ -27,7 +27,7 @@ type StoredDetail = Omit<WorkerDockExpandedDetail, 'onToggleFull' | 'onRetry'>
 /** How the row's worker ended, or null while it may still run. 'saving' is a worker that succeeded
  *  and whose report is still being stored; an unsettled 'unexpected' row is a live worker whose
  *  session dropped, not one that ended. */
-function workerDockRowEnding(row: WorkerDockRowView): WorkerDockRowEnding | null {
+export function workerDockRowEnding(row: WorkerDockRowView): WorkerDockRowEnding | null {
   if (row.state === 'failed') {
     return 'failed'
   }
@@ -44,9 +44,16 @@ function workerDockRowEnding(row: WorkerDockRowView): WorkerDockRowEnding | null
 function openWorkerDockRow(
   row: WorkerDockRowView,
   target: RuntimeClientTarget,
+  opensChats: boolean,
   onEndedNothingToOpen?: (row: WorkerDockRowView, ending: WorkerDockRowEnding) => void
 ): void {
   const ended = workerDockRowEnding(row)
+  if (!opensChats) {
+    if (ended) {
+      onEndedNothingToOpen?.(row, ended)
+    }
+    return
+  }
   void openOrchestrationCrewAgent(
     {
       partyKey: row.id,
@@ -67,10 +74,13 @@ function openWorkerDockRow(
 export function useWorkerDockExpandedDetail({
   expanded,
   target,
+  opensChats = true,
   resolveRow
 }: {
   expanded: boolean
   target: RuntimeClientTarget
+  /** False for a team Member, whose host opens no worker: an ended row expands, a running one stays. */
+  opensChats?: boolean
   resolveRow: (id: string) => { row: WorkerDockRowView; reasonCurrent: boolean } | undefined
 }) {
   const [detail, setDetail] = useState<StoredDetail | null>(null)
@@ -89,7 +99,7 @@ export function useWorkerDockExpandedDetail({
     const live = resolveRow(pressed.id)
     const row = live?.row ?? pressed
     const openTargetRow = live && !live.reasonCurrent ? { ...row, reason: null } : row
-    openWorkerDockRow(openTargetRow, target, (endedRow, ending) => {
+    openWorkerDockRow(openTargetRow, target, opensChats, (endedRow, ending) => {
       if (seq !== requestSeq.current || !isExpanded()) {
         return
       }

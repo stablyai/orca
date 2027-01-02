@@ -2,21 +2,7 @@ import type { AppState } from '@/store/types'
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
 import { getTerminalTabOwnerWorktreeIds } from '@/store/terminals/ownership/terminal-tab-owner-index'
 import type { MobileSessionPublicationInputs } from './types'
-
-const sameStringSet = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean => {
-  if (a === b) {
-    return true
-  }
-  if (a.size !== b.size) {
-    return false
-  }
-  for (const value of a) {
-    if (!b.has(value)) {
-      return false
-    }
-  }
-  return true
-}
+import { setsEqual } from '#shared/collections/sets-equal'
 
 function addChangedWorkspaceKeys(
   before: Readonly<Record<string, unknown>> | undefined,
@@ -104,7 +90,7 @@ export function addressedDirtyViewWorkspaces(
   if (
     state.browserPagesByWorkspace !== prevState.browserPagesByWorkspace ||
     state.browserCertificateFailuresByPageId !== prevState.browserCertificateFailuresByPageId ||
-    !sameStringSet(prevAmbiguous, ambiguousTerminalTabIds)
+    !setsEqual(prevAmbiguous, ambiguousTerminalTabIds)
   ) {
     return null
   }

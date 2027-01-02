@@ -78,7 +78,9 @@ export function admitBrowserPageCommands(
               ? 'replace'
               : name === 'browserReload'
                 ? 'recover'
-                : 'ordinary',
+                : name === 'browserSetCredentials'
+                  ? 'sign-in'
+                  : 'ordinary',
           pageAdmissionSignal(params)
         )
       }

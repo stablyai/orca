@@ -1,4 +1,5 @@
-import { Pressable, Text, View } from 'react-native'
+import { Pressable, Text } from 'react-native'
+import { ReadFirst } from '../components/bottom-drawer/ReadFirst'
 import { usePressOnce } from '../components/bottom-drawer/second-tap-guard'
 import { MotionView } from '../components/motion/css-transition'
 import { useFadePresence } from '../components/motion/use-fade-presence'
@@ -142,7 +143,7 @@ export function DocumentFloatingBar({
       >
         {status}
       </Text>
-      <View style={styles.markdownFloatingActions}>
+      <ReadFirst style={styles.markdownFloatingActions}>
         <Pressable
           style={({ pressed }) => [
             styles.markdownFloatingButton,
@@ -170,7 +171,7 @@ export function DocumentFloatingBar({
         >
           <Text style={styles.markdownFloatingButtonText}>{primary.label}</Text>
         </Pressable>
-      </View>
+      </ReadFirst>
     </MotionView>
   )
 }

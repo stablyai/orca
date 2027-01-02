@@ -31,6 +31,8 @@ export type WorkItemDetailsCacheEntry = {
   errorCode?: 'unavailable'
   // Why: invalidation keeps the shown details but owes one fresh read; the read's start clears it.
   rereadOwed?: true
+  /** Failed reads since the last accepted one; only an accepted read clears it. */
+  failedReads?: number
   viewed?: { requests: Map<string, object>; paths: ReadonlySet<string> }
 }
 export const optimisticWorkItemComments = new Map<string, PRComment[]>()
@@ -97,17 +99,18 @@ export function invalidateWorkItemDetailsCacheForKey(key: string): void {
 }
 
 // Dropping `pending` is the fence: a settle applies only while the entry still holds its own request.
-// Retire the pending read and owe one replacement read, keeping loaded details; an entry without details goes cold.
+// Retire the pending read and owe one replacement read, keeping loaded details and failed reads; an entry with neither goes cold.
 function markWorkItemDetailsRereadOwed(key: string): boolean {
   const prev = workItemDetailsCache.get(key)
   if (!prev) {
     return false
   }
-  if (prev.details) {
+  if (prev.details || prev.failedReads) {
     workItemDetailsCache.set(key, {
       details: prev.details,
       fetchedAt: prev.fetchedAt,
       rereadOwed: true,
+      failedReads: prev.failedReads,
       viewed: prev.viewed
     })
   } else {
@@ -192,6 +195,7 @@ export function patchCachedPRChecks(
   const headMoved = Boolean(
     refreshedOwner?.headSha && item.headSha && refreshedOwner.headSha !== item.headSha
   )
+  const stateMoved = Boolean(ownerSummary && refreshedOwner?.state !== item.state)
   const checksSummary = ownerSummary ?? summarizeProviderChecks(checks)
   const refreshedItem = {
     ...item,
@@ -203,6 +207,7 @@ export function patchCachedPRChecks(
           mergeable:
             refreshedOwner.mergeable ?? (refreshedOwner.mergeStateStatus ? 'UNKNOWN' : undefined),
           mergeStateStatus: refreshedOwner.mergeStateStatus,
+          state: refreshedOwner.state,
           reviewDecision: refreshedOwner.reviewDecision,
           autoMergeEnabled: refreshedOwner.autoMergeEnabled
         })
@@ -223,6 +228,10 @@ export function patchCachedPRChecks(
     error: undefined,
     errorCode: undefined
   })
+  if (stateMoved) {
+    // Why: a details read already under way can still answer with the old state.
+    invalidateWorkItemDetailsCacheForKey(cacheKey)
+  }
 }
 
 export function patchCachedPRReviewRequests(

@@ -1,6 +1,7 @@
 import { buildTerminalHttpLogicalLines, hasHardWrappedRows } from './terminal-http-logical-lines'
 import { extractTerminalHttpLinks } from './terminal-http-url-extraction'
 import { NAMED_RELATIVE_FOLDER_PATTERN } from './terminal-file-link-detection-ranges'
+import { readLineStartLocation } from './terminal-spaced-path-candidates'
 import { dedupeLogicalLines } from './terminal-link-logical-line-deduplication'
 import { rangeForParsedLinkOnRow } from './terminal-link-row-range'
 import {
@@ -8,7 +9,7 @@ import {
   type ParsedTerminalFileLink,
   type TerminalFileLinkReadings
 } from './terminal-links'
-import { terminalLogicalLinkHasOscLink } from './terminal-osc-link-cells'
+import { terminalLogicalLinkHasOscLink, terminalRangeHasOscLink } from './terminal-osc-link-cells'
 import {
   buildHardWrappedPathLogicalLineCandidates,
   buildWrappedLogicalLine,
@@ -171,6 +172,17 @@ export function findTerminalFileLinksAtBufferPosition(
     for (const parsed of readings.repoRootGuesses.filter(covering)) {
       repoRootGuesses.push({ ...parsed, logicalLine })
     }
+  }
+  // Leave the clicked URI or line-start location and any shorter paths inside it to xterm.
+  if (
+    terminalRangeHasOscLink(buffer, { start: position, end: position }) &&
+    (links.some((link) => /^file:\//i.test(link.displayText)) ||
+      [...links, ...guesses].some(({ logicalLine, startIndex, endIndex }) => {
+        const location = readLineStartLocation(logicalLine.text)
+        return location?.startIndex === startIndex && location.endIndex === endIndex
+      }))
+  ) {
+    return { links: [], guesses: [], repoRootGuesses: [] }
   }
   return { links, guesses, repoRootGuesses }
 }

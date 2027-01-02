@@ -65,7 +65,7 @@ function Harness({ client }: { client: RpcClient }) {
     trips.current?.source === 'google' && trips.current.trip.status === 'waiting'
       ? (trips.current.trip.here ?? null)
       : null
-  usePastedGoogleSignIn(here, trips.finish, () => trips?.cancel('google'))
+  usePastedGoogleSignIn(here, trips.finish, () => trips?.cancel())
   return null
 }
 
@@ -146,6 +146,41 @@ it('drops a replaced fallback start that finishes in flight without opening or c
   expect(client.requests.slice(answered)).toEqual([])
   expect(deliverConnectorReturn({ source: 'linear', token: RESULT })).toBe(false)
   expect(client.requests.slice(answered)).toEqual([])
+})
+
+// An older host ends its newest sign-in whatever id it is given, so a late cancel must not follow a new start.
+it('ends only its own sign-in: by its id once the host answered, and none after a newer start', async () => {
+  const client = await connected([])
+  const begun = (tripId: string) => ({ ok: true, value: { tripId, authorizeUrl: AUTHORIZE } })
+  await startLinear(client)
+  act(() => trips!.cancel())
+  // Skips the page the first sign-in asked for.
+  answered += 1
+  expect(await answer(client, 'bots.connect.cancel', {})).toEqual({
+    source: 'linear',
+    tripId: 't1'
+  })
+
+  act(() => trips!.start({ source: 'linear', switchAccount: false }))
+  act(() => trips!.cancel())
+  act(() => trips!.cancel())
+  expect(client.requests).toHaveLength(answered + 1)
+  act(() => trips!.start({ source: 'github', switchAccount: false }))
+  await answer(client, 'bots.connect.start', begun('t2'))
+  // Skips GitHub's start, which stays unanswered.
+  answered += 1
+  expect(await answer(client, 'bots.connect.cancel', {})).toEqual({
+    source: 'linear',
+    tripId: 't2'
+  })
+
+  act(() => trips!.start({ source: 'linear', switchAccount: false }))
+  act(() => trips!.cancel())
+  act(() => trips!.start({ source: 'linear', switchAccount: true }))
+  await answer(client, 'bots.connect.start', begun('t3'))
+  expect(client.requests.slice(answered).map((request) => request.method)).toEqual([
+    'bots.connect.start'
+  ])
 })
 
 it('routes GitHub Open Orca links strictly to the claiming document, resists stray links, and blocks resume swap through redemption', async () => {

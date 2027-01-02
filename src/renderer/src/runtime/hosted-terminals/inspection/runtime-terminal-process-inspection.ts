@@ -60,6 +60,8 @@ export async function inspectRuntimeTerminalProcess(
     foregroundOnly?: boolean
     /** Never start a host that stopped while idle; nothing runs there once it proved its terminals ended. */
     leaveStoppedHost?: boolean
+    /** A person is closing this terminal, so the check waits for a restarting backend. */
+    closing?: boolean
   }
 ): Promise<RuntimeTerminalProcessInspection> {
   const owner = getRemoteRuntimePtyOwner(ptyId)

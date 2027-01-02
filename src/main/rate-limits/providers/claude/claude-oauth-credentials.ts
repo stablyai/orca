@@ -184,14 +184,14 @@ async function readClaudeKeychainCredentials(
   const legacy = await readClaudeCredentialsFromStrictKeychain(undefined, 'legacy-keychain', signal)
   // A readable token takes precedence over an unavailable keychain item.
   const candidates = [scoped, legacy]
-  return (
+  const found =
     candidates.find((candidate) => candidate.token) ??
     candidates.find((candidate) => candidate.unavailable) ??
     candidates.find(
       (candidate) => candidate.hasRefreshableCredentials || candidate.hasSubscriptionRecord
     ) ??
     legacy
-  )
+  return options.forRenewalCheck && scoped.unavailable ? { ...found, unavailable: true } : found
 }
 export async function readClaudeOAuthCredentials(
   options?: ClaudeOAuthCredentialReadOptions,

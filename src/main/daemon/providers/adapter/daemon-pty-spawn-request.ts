@@ -8,6 +8,7 @@ import { isNodeXtermFastPathOn } from '../../emulation/xterm-fast-path-switch'
 import { daemonConnectionOrdinal } from './daemon-connection-ordinal'
 import type { CreateOrAttachReply } from './daemon-pty-provider-sequence'
 import type { SpawnIntent } from '#shared/terminal/pty/admission/spawn-admission-contract'
+import { CUSTOM_CLI_AGENT_ID_ENV } from '#shared/agent-launch/custom-cli-agents'
 import type {
   HistoryRecoveryContext,
   PendingDaemonSpawnOperation
@@ -32,6 +33,16 @@ import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import { resolveSafePtyDefaultCwd } from '../../../providers/working-directory/default-cwd'
 import { isMissingWorkingDirectoryError } from '../../../providers/working-directory/validation'
 import { resolveWindowsHostShellRequestAsync } from '../../../pty/shell-startup/windows-host-shell-request'
+
+function daemonSpawnEnv({ env, envToDelete }: PtySpawnOptions): PtySpawnOptions['env'] {
+  // A running daemon can inherit its own matching marker. Shadow it for the merge so that
+  // clearing the marker via envToDelete leaves the profile's explicitly supplied folder alone.
+  return env?.[CUSTOM_CLI_AGENT_ID_ENV] &&
+    env.CODEX_HOME &&
+    envToDelete?.includes('ORCA_CODEX_HOME')
+    ? { ...env, ORCA_CODEX_HOME: '' }
+    : env
+}
 
 /** A daemon kept running across an update trusts `interactive` even for a claimed resume. */
 function forwardedSpawnIntent(intent: SpawnIntent, claim: unknown): SpawnIntent {
@@ -105,11 +116,14 @@ export class DaemonPtySpawnRequest {
         rows: context.effectiveRows,
         ...(!context.attachOnly && !context.restoreInfo && opts.cell ? { cell: opts.cell } : {}),
         cwd: context.effectiveCwd,
-        env: opts.env,
+        env: daemonSpawnEnv(opts),
         envToDelete: opts.envToDelete,
         command: context.attachOnly ? undefined : opts.command,
         ...(!context.attachOnly && opts.startupNotice ? { startupNotice: opts.startupNotice } : {}),
         startupCommandDelivery: context.attachOnly ? undefined : opts.startupCommandDelivery,
+        ...(!context.attachOnly && opts.userWroteCommand
+          ? { userWroteCommand: true as const }
+          : {}),
         launchAgent: context.attachOnly ? undefined : opts.launchAgent,
         ...(context.attachOnly && !context.emulateLegacyAttachOnly ? { attachOnly: true } : {}),
         shellOverride: shellRequest?.shellOverride,
