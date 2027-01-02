@@ -29339,7 +29339,10 @@
       "copyUploadedPaths": "复制路径",
       "copyUploadedPathsFailed": "无法复制已上传文件的路径",
       "skippedControlPaths": "此 Windows 终端已跳过包含控制字符的路径。",
-      "uploadedWithoutPaste": "上传完成，但无法将路径粘贴到终端"
+      "uploadedWithoutPaste": "上传完成，但无法将路径粘贴到终端",
+      "skippedSymlinkOnlyFolders_one": "已跳过 {{count}} 个文件夹。",
+      "skippedSymlinkOnlyFolders_other": "已跳过 {{count}} 个文件夹。",
+      "skippedSymlinkOnlyFoldersDescription": "其中仅包含符号链接。"
     },
     "manualRecoveryBanner": {
       "title": "此终端已停止响应",
