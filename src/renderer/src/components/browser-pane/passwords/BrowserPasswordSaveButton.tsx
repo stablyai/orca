@@ -64,7 +64,10 @@ function BrowserPasswordSavePopover({
     }
   }
   const host = hostOf(savePrompt.origin)
-  const isUpdate = savePrompt.mode === 'update'
+  const canEditUsername = savePrompt.mode === 'save' || Boolean(savePrompt.usernameEditable)
+  const resolvedUsername = username === savePrompt.username ? savePrompt.username : username.trim()
+  const isUpdate =
+    !canEditUsername || (savePrompt.savedUsernames?.includes(resolvedUsername) ?? false)
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -115,7 +118,7 @@ function BrowserPasswordSavePopover({
                 id={`browser-password-save-${savePrompt.promptId}`}
                 value={username}
                 onChange={(event) => setUsername(event.target.value)}
-                disabled={isUpdate}
+                disabled={!canEditUsername}
               />
             </div>
             <div className="space-y-1">

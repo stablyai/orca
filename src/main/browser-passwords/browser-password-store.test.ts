@@ -1,11 +1,25 @@
 import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { removeTreeSync } from '#shared/file-write/windows-transient-lock-removal'
 import { _resetSecretStoreForTests, setSecretStore } from '#shared/secure-storage/secret-store'
 import { decideBrowserPasswordSave } from './browser-password-save-decision'
+import {
+  closeBrowserPasswordSavePromptsForGuest,
+  offerBrowserPasswordSave,
+  respondToBrowserPasswordSavePrompt
+} from './browser-password-save-prompts'
 import { BrowserPasswordStore } from './browser-password-store'
+
+vi.mock('../browser/guest-lifecycle/manager/browser-manager', () => ({
+  browserManager: {
+    getRendererContextForGuest: (guestId: number) => ({
+      browserPageId: `page-${guestId}`,
+      renderer: { isDestroyed: () => false, send: () => {} }
+    })
+  }
+}))
 
 const SEAL_PREFIX = 'sealed:'
 
@@ -164,8 +178,115 @@ it('updates only the account whose current password was typed on a change form w
       formKind: 'change',
       saved
     })
-  const alice = { kind: 'update', entryId: 'alice-id', username: 'alice' }
+  const alice = {
+    kind: 'update',
+    entryId: 'alice-id',
+    username: 'alice',
+    inferredUsername: true
+  }
   expect(change('alice-old', 'new-pw')).toEqual({ ...alice, password: 'new-pw' })
   expect(change('alice-old', 'bob-pw')).toEqual({ ...alice, password: 'bob-pw' })
   expect(change('shared-pw', 'new-pw')).toEqual({ kind: 'save', username: '', password: 'new-pw' })
+  expect(
+    decideBrowserPasswordSave({
+      username: null,
+      password: 'new-pw',
+      currentPassword: 'different-old',
+      formKind: 'change',
+      saved: [saved[0]]
+    })
+  ).toEqual({ ...alice, password: 'new-pw' })
+})
+
+describe('browser password save prompts with inferred usernames', () => {
+  let dir: string
+  let store: BrowserPasswordStore
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'orca-browser-password-prompts-test-'))
+    installFakeSecretStore()
+    store = new BrowserPasswordStore(join(dir, 'vault.json'), { now: () => 1000 })
+  })
+
+  afterEach(() => {
+    closeBrowserPasswordSavePromptsForGuest(1)
+    _resetSecretStoreForTests()
+    removeTreeSync(dir)
+  })
+
+  const offerChange = (input: { currentPassword: string; newPassword: string }): string => {
+    const promptId = offerBrowserPasswordSave({
+      guestId: 1,
+      browserProfileId: 'default',
+      vault: store,
+      login: {
+        origin: 'https://example.com',
+        username: null,
+        capture: {
+          formSignature: 'change-form',
+          kind: 'change',
+          usernameFieldName: null,
+          passwordFieldName: 'password',
+          action: 'https://example.com/password',
+          username: null,
+          password: input.currentPassword,
+          newPassword: input.newPassword
+        }
+      }
+    })
+    expect(promptId).toBeTruthy()
+    return promptId!
+  }
+
+  it('lets an inferred current-password update switch to another saved or unsaved account without overwriting the guessed login', () => {
+    const alice = store.add({ origin: 'https://example.com', username: 'alice', password: 'pw-x' })
+    const bob = store.add({ origin: 'https://example.com', username: 'bob', password: 'pw-y' })
+    const aliceId = alice.ok ? alice.value.entry.id : ''
+    const bobId = bob.ok ? bob.value.entry.id : ''
+
+    // Bob's live password matches Alice's saved pw-x; editing username to bob updates Bob, not Alice.
+    const switchToBob = offerChange({ currentPassword: 'pw-x', newPassword: 'pw-z' })
+    expect(
+      respondToBrowserPasswordSavePrompt({
+        promptId: switchToBob,
+        action: 'save',
+        username: 'bob'
+      })
+    ).toBe(true)
+    expect(store.getPassword(aliceId)).toEqual({ ok: true, value: 'pw-x' })
+    expect(store.getPassword(bobId)).toEqual({ ok: true, value: 'pw-z' })
+
+    // Editing an inferred prompt to an unsaved account creates that entry and leaves Alice intact.
+    const switchToCarol = offerChange({ currentPassword: 'pw-x', newPassword: 'pw-carol' })
+    expect(
+      respondToBrowserPasswordSavePrompt({
+        promptId: switchToCarol,
+        action: 'save',
+        username: 'carol'
+      })
+    ).toBe(true)
+    expect(store.getPassword(aliceId)).toEqual({ ok: true, value: 'pw-x' })
+    const listed = store.list()
+    const carol = listed.ok ? listed.value.find((entry) => entry.username === 'carol') : undefined
+    expect(carol).toBeDefined()
+    expect(store.getPassword(carol!.id)).toEqual({ ok: true, value: 'pw-carol' })
+
+    // Keeping the inferred username updates that entry by id even if renamed while the prompt is open.
+    const keepInferred = offerChange({ currentPassword: 'pw-x', newPassword: 'pw-alice-2' })
+    expect(store.updateUsername(aliceId, 'alice-renamed').ok).toBe(true)
+    expect(
+      respondToBrowserPasswordSavePrompt({
+        promptId: keepInferred,
+        action: 'save',
+        username: 'alice'
+      })
+    ).toBe(true)
+    expect(store.getPassword(aliceId)).toEqual({ ok: true, value: 'pw-alice-2' })
+    const afterRename = store.list()
+    expect(afterRename.ok ? afterRename.value.map((entry) => entry.username).sort() : []).toEqual([
+      'alice-renamed',
+      'bob',
+      'carol'
+    ])
+  })
 })

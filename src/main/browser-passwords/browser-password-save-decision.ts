@@ -5,7 +5,13 @@ type BrowserPasswordSavedLogin = { id: string; username: string; password: strin
 type BrowserPasswordSaveDecision =
   | { kind: 'none'; usedEntryId: string | null }
   | { kind: 'save'; username: string; password: string }
-  | { kind: 'update'; entryId: string; username: string; password: string }
+  | {
+      kind: 'update'
+      entryId: string
+      username: string
+      password: string
+      inferredUsername?: true
+    }
 
 /**
  * Chrome's save-or-update table for a login that succeeded, against the logins already saved for
@@ -39,7 +45,8 @@ export function decideBrowserPasswordSave(input: {
       kind: 'update',
       entryId: changed[0].id,
       username: changed[0].username,
-      password: input.password
+      password: input.password,
+      inferredUsername: true
     }
   }
   // No username field (re-auth prompts, change-password pages): match by password instead.
@@ -53,7 +60,8 @@ export function decideBrowserPasswordSave(input: {
       kind: 'update',
       entryId: onlySaved.id,
       username: onlySaved.username,
-      password: input.password
+      password: input.password,
+      inferredUsername: true
     }
   }
   return { kind: 'save', username: '', password: input.password }
