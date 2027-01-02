@@ -59,19 +59,31 @@ export const createCommentFetchActions = (
     }
 
     const requestId = nextProviderRequestId()
-    // Carry every change saved during the replaced read: its reply will no longer publish them.
-    const postedComments: PRComment[] = [...(inflightRequest?.postedComments ?? [])]
+    // Carry the replaced read's local posts as they are now: its reply will no longer publish them.
+    const postedComments = (inflightRequest?.patches ?? []).reduce<PRComment[]>(
+      (posts, patch) => patch(posts),
+      [...(inflightRequest?.postedComments ?? [])]
+    )
     const savedReactions: PRCommentReactionChange[] = [...(inflightRequest?.savedReactions ?? [])]
-    const patches = [...(inflightRequest?.patches ?? [])]
+    const patches: InflightComments['patches'] = []
     const read: Omit<InflightComments, 'promise'> = {
       requestId,
       postedComments,
       savedReactions,
       patches
     }
-    // Its callers show the newer answer, so a late replaced reply cannot repaint older comments.
-    const readReplacement = async (): Promise<PRComment[] | null> =>
-      get().commentsCache[cacheKey]?.data ?? (await read.replacedBy) ?? null
+    // A late reply shows the saved list instead. If that was cleared since, the newer answer may
+    // lack later changes, so read again.
+    const readReplacement = async (): Promise<PRComment[] | null> => {
+      const saved = (): PRComment[] | null => get().commentsCache[cacheKey]?.data ?? null
+      if (saved() || !(await read.replacedBy)) {
+        return saved()
+      }
+      return (
+        saved() ??
+        readPRComments(repoPath, prNumber, { ...options, force: true, userRefresh: false })
+      )
+    }
     const request = (async () => {
       try {
         const requestContext = getGitHubWorkItemRequestContext(
@@ -106,16 +118,19 @@ export const createCommentFetchActions = (
                 ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
               })
         // If this read fails, the read it replaced still lands its answer, which is newer than the cache.
-        read.reply = ownReply.catch((err: unknown) => {
+        read.reply = ownReply.catch(async (err: unknown) => {
           if (!inflightRequest?.reply) {
             throw err
           }
-          return inflightRequest.reply.catch(() => {
+          const olderReply = await inflightRequest.reply.catch(() => {
             throw err
           })
+          // Only the older answer lacks these: this read began after they were saved.
+          patches.unshift(...inflightRequest.patches)
+          return olderReply
         })
         let comments = await read.reply
-        if (read.replacedBy) {
+        if (!ownsInflightRequest(inflightCommentsRequests, cacheKey, requestId)) {
           return await readReplacement()
         }
         comments = keepKnownReviewThreads(comments, get().commentsCache[cacheKey]?.data ?? [])

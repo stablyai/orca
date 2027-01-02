@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PRComment } from '#shared/github/comments/comment-types'
 import { createTestStore } from '@/store/testing/app-store-test-fixture'
 import { TEST_REPO } from '@/store/repos/repo.test-fixture'
+import { inflightCommentsRequests } from '../requests/request-coordination'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -44,7 +45,9 @@ async function setup() {
     edit: (id: number, body: string) =>
       patch((entries) => entries.map((entry) => (entry.id === id ? { ...entry, body } : entry))),
     remove: (id: number) => patch((entries) => entries.filter((entry) => entry.id !== id)),
-    clearSaved: () => store.getState().refreshAllGitHub()
+    clearSaved: () => store.getState().refreshAllGitHub(),
+    serve: (comments: PRComment[]) => prComments.mockResolvedValue(comments),
+    saved: () => Object.values(store.getState().commentsCache)[0]?.data ?? null
   }
 }
 const bodies = (comments: PRComment[] | null) => comments?.map((entry) => entry.body)
@@ -92,16 +95,49 @@ describe('a comments read replaced by a refresh', () => {
     }
   })
 
-  it('answers with the newer list when it finishes after the saved list was cleared', async () => {
-    const { holdRead, clearSaved } = await setup()
-    const late = await holdRead()
-    const refresh = await holdRead()
-    refresh.reply.resolve([comment(1, 'newer')])
-    await refresh.done
-    clearSaved()
-    late.reply.resolve(OLD)
-    expect(bodies(await late.done)).toEqual(['newer'])
+  it.each([1, 2])('shows a newer edit from GitHub after %d refreshes', async (refreshes) => {
+    const { holdRead, edit } = await setup()
+    await holdRead()
+    edit(1, 'mine')
+    let latest = await holdRead()
+    for (let i = 1; i < refreshes; i += 1) {
+      latest = await holdRead()
+    }
+    latest.reply.resolve([comment(1, 'theirs, newer'), OLD[1]])
+    expect(bodies(await latest.done)).toEqual(['theirs, newer', 'second'])
   })
+
+  it('does not save an answer that lands after its read was dropped', async () => {
+    const { holdRead, saved } = await setup()
+    const dropped = await holdRead()
+    inflightCommentsRequests.clear()
+    const current = await holdRead()
+    current.reply.resolve([comment(1, 'new account')])
+    await current.done
+    dropped.reply.resolve([comment(1, 'old account')])
+    expect(bodies(await dropped.done)).toEqual(['new account'])
+    expect(bodies(saved())).toEqual(['new account'])
+  })
+
+  it.each(['answers', 'fails'])(
+    'does not bring back a comment deleted before the saved list was cleared when it %s last',
+    async (ending) => {
+      const { holdRead, remove, clearSaved, serve } = await setup()
+      const late = await holdRead()
+      const refresh = await holdRead()
+      refresh.reply.resolve(OLD)
+      await refresh.done
+      remove(2)
+      serve([OLD[0]])
+      clearSaved()
+      if (ending === 'answers') {
+        late.reply.resolve(OLD)
+      } else {
+        late.reply.reject(new Error('offline'))
+      }
+      expect(bodies(await late.done)).toEqual(['first'])
+    }
+  )
 
   it('waits for the newer list when it fails first', async () => {
     const { holdRead, clearSaved } = await setup()
