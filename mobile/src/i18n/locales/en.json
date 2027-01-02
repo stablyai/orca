@@ -8794,7 +8794,7 @@
     },
     "sendTask": {
       "menu": "Send to bot…",
-      "title": "Send to bot in a new chat",
+      "title": "Send to bot",
       "note": "What should it do?",
       "send": "Send",
       "moreWorkspaceActions": "More workspace actions",

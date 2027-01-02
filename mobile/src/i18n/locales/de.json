@@ -9344,7 +9344,7 @@
     },
     "sendTask": {
       "menu": "An Bot senden…",
-      "title": "In einem neuen Chat an einen Bot senden",
+      "title": "An Bot senden",
       "note": "Was soll der Bot tun?",
       "send": "Senden",
       "moreWorkspaceActions": "Weitere Arbeitsbereichsaktionen",

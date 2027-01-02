@@ -14,8 +14,8 @@ import {
   CircleX
 } from 'lucide-react-native'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
-import { useSendToBotAction } from '../../bots/send-to-bot/SendToBotMenuButton'
 import { taskItemSendTarget } from '../../bots/send-to-bot/send-task-target'
+import { useSendToBotAction } from '../../bots/send-to-bot/use-send-to-bot-action'
 import type { SendTaskToBot } from '../../bots/send-to-bot/use-send-task-to-bot'
 import type { StartWorkspaceActions } from '../workspace-creation/use-workspace-creation'
 import type { ActionableTaskItem } from '../mobile-tasks-project-workspace-types'
@@ -52,7 +52,11 @@ import { useTaskAge } from './use-task-age'
 import { useCommentBoxOverKeyboard } from './use-comment-box-over-keyboard'
 import { taskExternalOpenLabel } from './mobile-tasks-item-comments'
 import { taskItemStateGlyph } from './mobile-tasks-item-state-glyph'
-import { StartWorkspaceBar, useStartWorkspaceBarHeight } from './start-workspace-bar'
+import {
+  BAR_BUTTONS_HEIGHT,
+  StartWorkspaceBar,
+  useStartWorkspaceBarHeight
+} from './start-workspace-bar'
 import { TaskPageHeading } from './task-page-heading'
 import { mobileTasksItemMenuActions } from './mobile-tasks-item-actions'
 import {
@@ -62,8 +66,15 @@ import {
 } from './mobile-tasks-item-detail-content'
 
 /** What a change to the open item came to; it outlives the page. */
-export function TaskItemToast({ model }: { model: ConnectionPresentationModel }) {
-  const bottomInset = Math.max(useStartWorkspaceBarHeight(model.insets.bottom), model.insets.bottom)
+export function TaskItemToast({
+  model,
+  barButtonsHeight
+}: {
+  model: ConnectionPresentationModel
+  barButtonsHeight: number
+}) {
+  const barHeight = useStartWorkspaceBarHeight(model.insets.bottom, barButtonsHeight)
+  const bottomInset = Math.max(barHeight, model.insets.bottom)
   const lift = Math.max(0, useKeyboardOcclusion() - bottomInset)
   return (
     <TransientToast
@@ -113,7 +124,8 @@ export function MobileTasksItemDetailPage({
   onBack,
   onOpenSubIssue,
   hasSubIssueOpen,
-  overSubIssues
+  overSubIssues,
+  onBarButtonsHeight
 }: {
   model: ConnectionPresentationModel
   workspaceCreation: StartWorkspaceActions
@@ -125,6 +137,8 @@ export function MobileTasksItemDetailPage({
   hasSubIssueOpen: boolean
   /** The sub-issues list with the page of the one tapped in it pushed over. */
   overSubIssues: (list: ReactNode, onBack: () => void) => ReactNode
+  /** Told while this page is the one in front. */
+  onBarButtonsHeight: (height: number) => void
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -139,7 +153,13 @@ export function MobileTasksItemDetailPage({
     }
   }, [returning, show])
   const inRail = useNavRail()
-  const barHeight = useStartWorkspaceBarHeight(model.insets.bottom)
+  const [buttonsHeight, setButtonsHeight] = useState(BAR_BUTTONS_HEIGHT)
+  useEffect(() => {
+    if (!hasSubIssueOpen) {
+      onBarButtonsHeight(buttonsHeight)
+    }
+  }, [buttonsHeight, hasSubIssueOpen, onBarButtonsHeight])
+  const barHeight = useStartWorkspaceBarHeight(model.insets.bottom, buttonsHeight)
   const { column, lift, onSend, scroll } = useCommentBoxOverKeyboard(barHeight, model.insets.bottom)
   const toastInset = Math.max(barHeight, model.insets.bottom)
   const copyKey = mobileTaskCopyKey(item)
@@ -196,6 +216,7 @@ export function MobileTasksItemDetailPage({
         workspaceCreation={workspaceCreation}
         item={item}
         sendToBot={sendToBot}
+        onButtonsHeight={setButtonsHeight}
       />
       <TransientToast
         message={model.copiedLinkKey === copyKey ? t('common.copied', 'Copied') : null}

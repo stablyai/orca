@@ -9543,7 +9543,7 @@
     },
     "sendTask": {
       "menu": "Enviar para um bot…",
-      "title": "Enviar para um bot em um novo chat",
+      "title": "Enviar para um bot",
       "note": "O que o bot deve fazer?",
       "send": "Enviar",
       "moreWorkspaceActions": "Mais ações do espaço de trabalho",

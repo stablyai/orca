@@ -27,6 +27,7 @@ export function MobileTasksItemDetailPush({
   draft,
   projectTitle,
   onDraftLeft,
+  onBarButtonsHeight,
   children
 }: {
   model: ConnectionPresentationModel
@@ -36,6 +37,7 @@ export function MobileTasksItemDetailPush({
   draft: GitHubProjectRow | null
   projectTitle: string | undefined
   onDraftLeft: () => void
+  onBarButtonsHeight: (height: number) => void
   children: ReactNode
 }) {
   const { actionItem, items, opens, setActionItem, showUnasked, streamRows, unasked } = model
@@ -116,6 +118,7 @@ export function MobileTasksItemDetailPush({
           onBack={onBack}
           onOpenSubIssue={openSubIssue}
           hasSubIssueOpen={levels.length > depth + 1}
+          onBarButtonsHeight={onBarButtonsHeight}
           overSubIssues={(list, onBackUnder) => pushed(depth + 1, list, onBackUnder)}
         />
       )}

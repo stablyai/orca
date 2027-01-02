@@ -9919,7 +9919,7 @@
     },
     "sendTask": {
       "menu": "봇에 보내기…",
-      "title": "새 채팅에서 봇에 보내기",
+      "title": "봇에 보내기",
       "note": "봇에 어떤 작업을 맡길까요?",
       "send": "보내기",
       "moreWorkspaceActions": "워크스페이스 추가 작업",
