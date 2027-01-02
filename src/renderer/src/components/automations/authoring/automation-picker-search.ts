@@ -148,9 +148,6 @@ export function filterAutomationProjectBots<T extends { name: string }>(
   rawQuery: string
 ): SpellingMatches<T> {
   const searchWords = toSearchWords(rawQuery)
-  if (searchWords.length === 0) {
-    return { typed: bots, accentOnly: [] }
-  }
   const foldedWords = toSearchWords(foldPickerSearchText(rawQuery))
   return splitBySpelling(
     bots,
