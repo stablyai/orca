@@ -6,30 +6,14 @@ import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
-import type * as GitExecFile from '../../command-runner/git-exec-file'
 import { listWorktreesStrict } from '../catalog/worktree-listing'
 import { areWorktreePathsEqual } from '../catalog/worktree-path-comparison'
 import { addWorktree } from './worktree-add'
-
-const addFailure = vi.hoisted((): { replace: ((error: unknown) => unknown) | null } => ({
-  replace: null
-}))
-
-// Pass-through: after the real `worktree add` fails, a case can reshape its error.
-vi.mock('../../command-runner/git-exec-file', async (importOriginal) => {
-  const actual = await importOriginal<typeof GitExecFile>()
-  return {
-    ...actual,
-    gitExecFileAsync: async (...args: Parameters<typeof actual.gitExecFileAsync>) => {
-      const isAdd = args[0].includes('worktree') && args[0].includes('add')
-      try {
-        return await actual.gitExecFileAsync(...args)
-      } catch (error) {
-        throw isAdd ? (addFailure.replace?.(error) ?? error) : error
-      }
-    }
-  }
-})
+import {
+  finalizePreparedWorktree,
+  prepareWorktreeCreateCheckout
+} from './worktree-create-preparation'
+import { WorktreePreparationOperation } from './worktree-preparation-operation'
 
 const execFileAsync = promisify(execFile)
 
@@ -169,111 +153,95 @@ describe('addWorktree recovery for stale missing registrations', () => {
   })
 })
 
-describe('addWorktree when git fails after creating the checkout', () => {
+describe('a create whose Git hook fails after the checkout', () => {
   // What Orca's create flows pass after picking and claiming a path that does not exist.
   const provenAbsent = { pathProvenAbsent: true }
+  const hookWork =
+    'echo mine >> src/index.ts\necho mine > notes.txt\necho mine > secret.env\ngit commit -q --allow-empty -m "hook commit"\n'
 
-  async function writeFailingHook(extraCommands = ''): Promise<void> {
+  async function writeHook(body: string): Promise<void> {
     const hookPath = join(repoPath, '.git', 'hooks', 'post-checkout')
     await mkdir(join(repoPath, '.git', 'hooks'), { recursive: true })
-    await writeFile(hookPath, `#!/bin/sh\n${extraCommands}echo "hook failed" >&2\nexit 1\n`)
+    await writeFile(hookPath, `#!/bin/sh\n${body}\n`)
     await chmod(hookPath, 0o755)
   }
 
-  beforeEach(() => {
+  async function expectHookWorkKept(targetPath: string, branch: string): Promise<void> {
+    expect(await readFile(join(targetPath, 'src', 'index.ts'), 'utf8')).toMatch(/mine\n$/)
+    expect(await readFile(join(targetPath, 'notes.txt'), 'utf8')).toBe('mine\n')
+    expect(await readFile(join(targetPath, 'secret.env'), 'utf8')).toBe('mine\n')
+    expect(await git(['log', '-1', '--format=%s', branch])).toBe('hook commit')
+    expect(await isRegistered(targetPath)).toBe(true)
+  }
+
+  beforeEach(async () => {
     vi.stubEnv('GIT_CONFIG_GLOBAL', process.platform === 'win32' ? 'NUL' : '/dev/null')
     vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1')
-    addFailure.replace = null
+    await writeFile(join(repoPath, '.git', 'info', 'exclude'), 'secret.env\n')
   })
 
   afterEach(() => {
     vi.unstubAllEnvs()
-    addFailure.replace = null
   })
 
-  it('removes the new checkout, its registration and its branch', async () => {
-    await writeFailingHook()
-    const targetPath = join(workspaceRoot, 'hook-fails')
-
-    await expect(
-      addWorktree(repoPath, targetPath, 'hook-fails', 'HEAD', false, false, provenAbsent)
-    ).rejects.toThrow(/hook failed/)
-
-    expect(existsSync(targetPath)).toBe(false)
-    expect(await isRegistered(targetPath)).toBe(false)
-    expect(await listBranches()).toEqual(['main'])
-  })
-
-  // HEAD has no pinned OID, so its reflog guards the branch; `main` pins the start OID for update-ref.
-  it.each(['HEAD', 'main'])(
-    'removes the checkout but keeps a branch that gained its own commit (base %s)',
-    async (baseBranch) => {
-      await writeFailingHook('git commit -q --allow-empty -m "hook commit"\n')
-      const targetPath = join(workspaceRoot, 'moved-branch')
-      const baseOid = await git(['rev-parse', 'HEAD'])
-
-      await expect(
-        addWorktree(repoPath, targetPath, 'moved-branch', baseBranch, false, false, provenAbsent)
-      ).rejects.toThrow(/hook failed/)
-
-      expect(existsSync(targetPath)).toBe(false)
-      expect(await isRegistered(targetPath)).toBe(false)
-      expect(await git(['rev-parse', 'moved-branch~1'])).toBe(baseOid)
+  // 255 and 128 are also what Git exits with when it refuses a new or an existing branch.
+  it.each([
+    ['new', 1],
+    ['new', 255],
+    ['existing', 1],
+    ['existing', 128]
+  ])('keeps every file and returns the error for a %s branch (exit %i)', async (kind, exitCode) => {
+    await writeHook(`${hookWork}echo "hook failed" >&2\nexit ${exitCode}`)
+    const reuse = kind === 'existing'
+    if (reuse) {
+      await git(['branch', 'work'])
     }
-  )
-
-  it('keeps an existing checkout on the branch when -b refuses that branch', async () => {
-    const targetPath = join(workspaceRoot, 'live')
-    await git(['worktree', 'add', '-q', '-b', 'live', targetPath, 'HEAD'])
-
-    await expect(
-      addWorktree(repoPath, targetPath, 'live', 'HEAD', false, false, provenAbsent)
-    ).rejects.toThrow(/already exists/)
-
-    expect(existsSync(join(targetPath, 'src', 'index.ts'))).toBe(true)
-    expect(await isRegistered(targetPath)).toBe(true)
-    expect(await listBranches()).toEqual(['live', 'main'])
-  })
-
-  it('frees a reused branch for a retry, and never removes the checkout the retry made', async () => {
-    await writeFailingHook('git commit -q --allow-empty -m "hook commit"\n')
-    await git(['branch', 'reused'])
-    const startOid = await git(['rev-parse', 'reused'])
-    const targetPath = join(workspaceRoot, 'reused')
-    const addReused = () =>
-      addWorktree(repoPath, targetPath, 'reused', undefined, false, false, {
+    const targetPath = join(workspaceRoot, 'work')
+    const add = () =>
+      addWorktree(repoPath, targetPath, 'work', reuse ? undefined : 'main', false, false, {
         ...provenAbsent,
-        checkoutExistingBranch: true
+        checkoutExistingBranch: reuse
       })
 
-    await expect(addReused()).rejects.toThrow(/hook failed/)
-
-    expect(existsSync(targetPath)).toBe(false)
-    expect(await isRegistered(targetPath)).toBe(false)
-    expect(await git(['rev-parse', 'reused~1'])).toBe(startOid)
-
-    await removeTree(join(repoPath, '.git', 'hooks', 'post-checkout'))
-    await addReused()
-    await writeFile(join(targetPath, 'unsaved.txt'), 'mine\n')
+    expect((await add()).checkoutHookWarning).toMatch(/hook failed\. hook failed$/)
+    await expectHookWorkKept(targetPath, 'work')
 
     // A second create that lost the race for the same path and branch.
-    await expect(addReused()).rejects.toThrow(/already exists/)
-
-    expect(await readFile(join(targetPath, 'unsaved.txt'), 'utf8')).toBe('mine\n')
-    expect(await isRegistered(targetPath)).toBe(true)
+    await expect(add()).rejects.toThrow(/already exists/)
+    await expectHookWorkKept(targetPath, 'work')
   })
 
-  it('leaves a directory that existed before the call alone', async () => {
-    await writeFailingHook()
-    const targetPath = join(workspaceRoot, 'pre-existing')
-    await mkdir(targetPath)
+  it.skipIf(process.platform === 'win32')(
+    'keeps a prepared checkout when a step after its hook fails',
+    async () => {
+      const targetPath = join(workspaceRoot, 'work')
+      // Git's folder for the checkout refuses deletes, as a held file on Windows does, so unlocking fails.
+      await writeHook(`${hookWork}chmod 555 "$(git rev-parse --absolute-git-dir)"`)
+      const preparedPath = join(workspaceRoot, 'prepared')
+      const lockReason = 'orca-prepared-test'
+      const operation = new WorktreePreparationOperation({})
+      await prepareWorktreeCreateCheckout({
+        repoPath,
+        worktreePath: preparedPath,
+        baseBranch: 'main',
+        lockReason,
+        operation
+      })
 
-    await expect(addWorktree(repoPath, targetPath, 'pre-existing', 'HEAD')).rejects.toThrow(
-      /hook failed/
-    )
+      await expect(
+        finalizePreparedWorktree({
+          repoPath,
+          preparedPath,
+          worktreePath: targetPath,
+          branch: 'work',
+          baseBranch: 'main',
+          expectedLockReason: lockReason,
+          operation
+        })
+      ).rejects.toThrow()
 
-    expect(existsSync(targetPath)).toBe(true)
-    expect(await isRegistered(targetPath)).toBe(true)
-    expect(await listBranches()).toEqual(['main', 'pre-existing'])
-  })
+      await chmod(await readAdminPath(targetPath), 0o755)
+      await expectHookWorkKept(targetPath, 'work')
+    }
+  )
 })
