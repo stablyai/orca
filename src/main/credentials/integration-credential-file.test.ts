@@ -200,6 +200,12 @@ describe('integration-credential-file async secret sealing', () => {
       expect(older.sites?.map((site) => site.siteUrl)).toEqual(['https://side.example.com'])
       expect(older.selectedSiteId).toBe(older.sites?.[0]?.id)
 
+      setJiraFetchTransport(async () =>
+        Response.json({ id: '1' }, { headers: { 'X-Seraph-LoginReason': 'AUTHENTICATED_FAILED' } })
+      )
+      await addIssueComment('APP-1', 'hello')
+      expect(await refused()).toEqual(['https://main.example.com'])
+
       const hosts: string[] = []
       setJiraFetchTransport(async (url) => {
         hosts.push(new URL(url).host)

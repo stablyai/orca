@@ -189,7 +189,10 @@ export async function jiraRequest<T>(
       : maxResponseBytes !== undefined
         ? await readFetchResponseJsonWithinLimit<T>(response, maxResponseBytes)
         : ((await response.json()) as T)
-  await noteAccessVerdict(client, true)
+  // Jira Cloud can answer a rejected login as an anonymous 200.
+  if (response.headers.get('X-Seraph-LoginReason') !== 'AUTHENTICATED_FAILED') {
+    await noteAccessVerdict(client, true)
+  }
   return body
 }
 
