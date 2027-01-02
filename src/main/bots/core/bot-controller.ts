@@ -204,25 +204,29 @@ export class BotController {
       : this.list()
   }
 
-  /** Settles who had full access through a team before levels, in one save. One that fails is made up
-   *  for by the next save, or at the next start. */
+  /** Settles who had full access through a team before levels: at once, as who is let in goes by it, and
+   *  again in the queue, as a change under way may save a bot as it was before. What fails to save is
+   *  made up for by the next save, or at the next start. */
   private async settleTeamAccess(teams: ReadonlyMap<string, BotTeam>): Promise<void> {
+    const warn = (error: unknown) =>
+      console.warn('[bots] could not settle who had full access through a team', error)
+    const settling = this.saveTeamAccess(teams).catch(warn)
+    void this.serialize(() => this.saveTeamAccess(teams)).catch(warn)
+    await settling
+  }
+
+  private async saveTeamAccess(teams: ReadonlyMap<string, BotTeam>): Promise<void> {
     const settled = this.list().flatMap((bot) => {
-      const team = bot.deleting ? undefined : teams.get(bot.id)
+      const team = teams.get(bot.id)
       const shares = team && withTeamAccessSettled(bot.shares ?? [], team)
       return shares ? [{ ...bot, shares }] : []
     })
-    if (settled.length === 0) {
-      return
-    }
-    try {
+    if (settled.length > 0) {
       const store = requireBotStore(this.deps.getStore())
       store.saveBot(...settled)
       await persistBotStore(store)
-    } catch (error) {
-      console.warn('[bots] could not save who had full access through a team', error)
+      this.deps.notifyBotsWritten(false)
     }
-    this.deps.notifyBotsWritten(false)
   }
 
   /** A fresh Generate can recover a lost profile save. A concurrent catalog change keeps its original guard. */

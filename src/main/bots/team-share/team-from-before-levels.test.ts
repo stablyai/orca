@@ -58,31 +58,66 @@ function standing(bots: BotController, botId: string) {
   })
 }
 
-it('tells who had full access through the team, and keeps their checks running', async () => {
+const had = ['new', true]
+const hadNot = [undefined, false]
+
+/** This computer as the version before levels left it. */
+async function before(...names: string[]) {
   const { store, deps, bots } = start()
   const shares = [shareOf('ben', 1), shareOf('ola', 1), shareOf('lea', 1), shareOf('kim')]
-  const gone = { deleting: { phase: 'preparing' as const, chats: [], paused: false } }
   const ids: string[] = []
-  for (const name of ['Gone', 'Scout', 'Atlas']) {
+  for (const name of names) {
     const bot = await bots.create({ name, agent: 'codex' })
-    store.saveBot({ ...bot, shares, ...(name === 'Gone' ? gone : {}) })
+    store.saveBot({ ...bot, shares })
     ids.push(bot.id)
   }
   saveTeam(ids, 'admin', 'owner', 'member', 'admin')
+  return { store, deps, ids }
+}
 
+it('tells who had full access through the team, and keeps their checks running', async () => {
+  const { store, deps, ids } = await before('Scout', 'Atlas')
   const first = new BotController(deps)
   const save = vi.spyOn(store, 'flushPendingOrThrowAsync')
-  const had = ['new', true]
-  const hadNot = [undefined, false]
   // A check that is due before anything else.
-  expect(standing(first, ids[1]!)).toEqual([had, had, hadNot, hadNot])
-  expect(standing(first, ids[2]!)).toEqual([had, had, hadNot, hadNot])
+  expect(ids.map((id) => standing(first, id))).toEqual(ids.map(() => [had, had, hadNot, hadNot]))
   expect(save).toHaveBeenCalledTimes(1)
-  expect(first.list().map(viewerLevelsNews)).toEqual([undefined, 'new', 'new'])
+  expect(first.list().map(viewerLevelsNews)).toEqual(['new', 'new'])
 
   // Who takes the bot only now lost nothing, also at a next start, whatever the team says of them by then.
-  const kim = { botId: ids[1]!, accountId: 'acct-kim', shareId: 'team-k-kim' }
+  const kim = { botId: ids[0]!, accountId: 'acct-kim', shareId: 'team-k-kim' }
   await answerBotShare(first, { ...kim, answer: 'accepted' }, 2)
   saveTeam(ids, 'member', 'member', 'admin', 'admin')
-  expect(standing(new BotController(deps), ids[1]!)).toEqual([had, had, hadNot, hadNot])
+  expect(standing(new BotController(deps), ids[0]!)).toEqual([had, had, hadNot, hadNot])
+})
+
+it('keeps what it settled when a change of the bot is under way', async () => {
+  const { deps, ids } = await before('Scout')
+  const id = ids[0]!
+  const bots = new BotController(deps)
+  const { writeText } = deps.filesystem
+  let during: unknown
+  deps.filesystem.writeText = async (...file) => {
+    during ??= standing(bots, id)
+    return writeText(...file)
+  }
+  await bots.update(id, { name: 'Ranger' })
+  // Its turn in the queue has come once a later one has.
+  await bots.update(id, () => null)
+  expect([during, standing(bots, id)]).toEqual([
+    [had, had, hadNot, hadNot],
+    [had, had, hadNot, hadNot]
+  ])
+})
+
+it('goes on when nobody can be told of it', async () => {
+  const { deps, ids } = await before('Scout')
+  const bots = new BotController(deps)
+  deps.notifyBotsWritten = () => {
+    deps.notifyBotsWritten = () => {}
+    throw new Error('nobody is there')
+  }
+  expect(standing(bots, ids[0]!)).toEqual([had, had, hadNot, hadNot])
+  await bots.shareRoles.saveTeams(new Map([[ids[0]!, null]]))
+  expect(bots.shareRoles.teamOf(ids[0]!)).toBeUndefined()
 })
