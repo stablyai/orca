@@ -127,11 +127,15 @@ describe('a chat hears of MEMORY.md edited outside it', () => {
       audit = { team: 'k2', by: {} }
       soul.look('b', FOLDER)
       await settle()
-      // Shared with another team while a look is under way.
+      // Shared with another team while the file is being read.
       text = 'Later.'
-      soul.look('b', FOLDER)
-      audit = { team: 'k3', by: {} }
+      fs.readText.mockImplementationOnce(async () => {
+        audit = { team: 'k3', by: {} }
+        return text
+      })
+      wrote('Private.', 'Later.')
       await settle()
+      expect(audit.team).toBe('k3')
       expect(changes).toHaveLength(3)
       audit = undefined
       fs.readText.mockClear()

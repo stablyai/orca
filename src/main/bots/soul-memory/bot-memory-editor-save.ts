@@ -73,7 +73,9 @@ export async function botHomeEditorSave(
   }
   const botsRoot = host.botsRoot()
   // A bot home, or the bots root above it, may be a symlink; the save gets the resolved path.
-  const bot = await botForHomeFile(path, bots, botsRoot)
+  const found = await botForHomeFile(path, bots, botsRoot)
+  // Sharing may have ended meanwhile, and a private bot's soul is not read.
+  const bot = isSoul && found && !soul.hears(found.id) ? undefined : found
   const read = bot ? await fs.readText(path).catch(() => null) : null
   // A soul that was deleted comes back as all new; a file that can't be read says nothing.
   const replaced = isSoul && bot && read === null && (await fs.fileMissing(path)) ? '' : read
