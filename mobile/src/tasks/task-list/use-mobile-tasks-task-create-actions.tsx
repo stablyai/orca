@@ -123,7 +123,11 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
         const reply = await sendTaskCreate(
           client,
           hostId,
-          { method: operation.operation.method, repo: selector, words: [title, createBody] },
+          {
+            method: operation.operation.method,
+            repo: selector,
+            words: [repo.issueSourcePreference, title, createBody]
+          },
           (host, clientWriteId) =>
             operation.request(host, { repo: selector, title, body: createBody, clientWriteId })
         )
