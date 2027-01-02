@@ -30,9 +30,7 @@ export async function withStoredBranchPrefixCase<
   }
   // Best effort: an unreadable repo keeps the configured spelling and fails later with its own error.
   const stored = await readStoredPrefix(repoPath, gitOptions, prefix).catch(() => prefix)
-  return stored === prefix
-    ? settings
-    : { ...settings, branchPrefix: 'custom', branchPrefixCustom: stored }
+  return stored === prefix ? settings : { ...settings, storedBranchPrefix: stored }
 }
 
 async function readStoredPrefix(

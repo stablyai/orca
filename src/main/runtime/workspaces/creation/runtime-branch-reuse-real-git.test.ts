@@ -12,6 +12,8 @@ import { removeTempDirs } from '#shared/testing/remove-temp-dirs.test-support'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { addWorktree } from '../../../git/worktrees/creation/worktree-add'
 import { resolveLocalWorktreeCreateBase } from '../../../workspaces/creation/local-worktree-create-base'
+import { withStoredBranchPrefixCase } from '../../../workspaces/creation/stored-branch-prefix'
+import { resolveCreateBranchName } from '../../../workspaces/creation/worktree-create-branch'
 import { fetchMissingCreateBase } from '../../../workspaces/creation/missing-create-base-fetch'
 import { openWorktreeCreatePathClaim } from '../../../workspaces/creation/worktree-create-in-flight'
 import {
@@ -477,6 +479,27 @@ describe('refused worktree add with real Git', () => {
 })
 
 describe('derived branch namespace conflicts with real Git', () => {
+  it('refuses a custom prefix over 80 characters but keeps a longer Git username', async () => {
+    const candidate = async (branchPrefixCustom: string) =>
+      (await fixture('origin', { branchPrefix: 'custom', branchPrefixCustom })).candidate({
+        name: 'work',
+        branchNameOverride: undefined,
+        branchIntent: 'create-new'
+      })
+    expect((await candidate(`/${'p'.repeat(80)}/`)).branchName).toBe(`${'p'.repeat(80)}/work`)
+    await expect(candidate('p'.repeat(81))).rejects.toThrow('80 characters or fewer')
+
+    const { repoPath } = await fixture()
+    await git(repoPath, 'config', 'core.ignorecase', 'true')
+    await git(repoPath, 'branch', `${'u'.repeat(81)}/old`)
+    const username = 'U'.repeat(81)
+    const settings = { branchPrefix: 'git-username' }
+    const stored = await withStoredBranchPrefixCase(repoPath, {}, settings, username)
+    expect(await resolveCreateBranchName(repoPath, undefined, 'work', stored, username)).toBe(
+      `${'u'.repeat(81)}/work`
+    )
+  })
+
   it('flattens a blocked parent slash and suffixes when the flattened branch is also taken', async () => {
     const f = await fixture('origin', { branchPrefix: 'custom', branchPrefixCustom: 'nwparker' })
     await git(f.repoPath, 'branch', 'nwparker/adhoc')

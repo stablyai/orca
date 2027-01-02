@@ -1,6 +1,8 @@
 import {
   assertBranchPrefixValid,
   getBranchPrefixIssue,
+  isCustomBranchPrefixTooLong,
+  MAX_CUSTOM_BRANCH_PREFIX_LENGTH,
   normalizeBranchPrefix,
   selectBranchPrefixInput
 } from '#shared/git/branches/branch-prefix'
@@ -10,8 +12,18 @@ export function getConfiguredBranchPrefix(
   settings: Parameters<typeof selectBranchPrefixInput>[0],
   gitUsername: string | null
 ): string | null {
-  const raw = selectBranchPrefixInput(settings, gitUsername)
+  const raw = settings.storedBranchPrefix ?? selectBranchPrefixInput(settings, gitUsername)
   return raw ? normalizeBranchPrefix(raw) || null : null
+}
+
+/** Git usernames are exempt: people cannot shorten them here. */
+export function hasTooLongCustomPrefix(
+  settings: Parameters<typeof selectBranchPrefixInput>[0]
+): boolean {
+  return (
+    settings.branchPrefix === 'custom' &&
+    isCustomBranchPrefixTooLong(settings.branchPrefixCustom ?? '')
+  )
 }
 
 export function computeBranchName(
@@ -40,6 +52,11 @@ export function computeValidatedBranchName(
       return sanitizedName
     }
     assertBranchPrefixValid(prefix, gitPlatform)
+  }
+  if (hasTooLongCustomPrefix(settings)) {
+    throw new Error(
+      `Branch prefix must be ${MAX_CUSTOM_BRANCH_PREFIX_LENGTH} characters or fewer — shorten it in Settings → Git`
+    )
   }
   return `${prefix}/${sanitizedName}`
 }

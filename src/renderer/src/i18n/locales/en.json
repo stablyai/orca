@@ -27322,7 +27322,8 @@
         "aRemoteServer": "a remote server"
       },
       "git": {
-        "branchPrefixHostGitUsername": "Git username on {{host}}"
+        "branchPrefixHostGitUsername": "Git username on {{host}}",
+        "branchPrefixTooLong": "Prefix must be {{max}} characters or fewer."
       },
       "terminalThemes": {
         "serverDescription": "Terminal themes used by {{host}} for phones and headless terminals.",

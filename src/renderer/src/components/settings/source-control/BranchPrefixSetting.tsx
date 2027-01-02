@@ -138,7 +138,13 @@ export function BranchPrefixSetting({
           readOnly={usesGitUsername || !ready}
         />
       )}
-      {showInput && <BranchPrefixFeedback rawPrefix={inputValue} hostPlatform={hostPlatform} />}
+      {showInput && (
+        <BranchPrefixFeedback
+          rawPrefix={inputValue}
+          isGitUsername={usesGitUsername}
+          hostPlatform={hostPlatform}
+        />
+      )}
     </SearchableSetting>
   )
 }
