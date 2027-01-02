@@ -13,7 +13,7 @@ import {
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
 import { canSteerStructuredQueuedMessage } from './structured-agent-session-queued-gate'
-import { markPickedSteer } from '../providers/structured-agent-session-dispatch-input'
+import { markPickedSteer, markSentNow } from '../providers/structured-agent-session-dispatch-input'
 import { queuedSendOptions } from './structured-agent-session-queued-send-options'
 import { assertChatTakesSend } from '../termination/structured-agent-session-update-admission'
 import {
@@ -263,7 +263,9 @@ export async function prepareQueuedSendDispatch(args: {
   }
   if (kind === 'join') {
     markPickedSteer(journal, submissionId)
-  } else if (kind !== 'send') {
+  } else if (kind === 'send') {
+    markSentNow(journal, submissionId)
+  } else {
     assertChatTakesSend(context, sessionId, picksOtherAgent)
     if (kind === 'new-turn') {
       // Release any hold so the drain sends it after the turn; reuse Send all's translated words.

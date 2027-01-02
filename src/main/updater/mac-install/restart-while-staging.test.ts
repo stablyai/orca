@@ -118,6 +118,7 @@ it('ends the waiting restart when Squirrel fails, so it cannot block the next on
 
 it('never restarts by surprise once staging was reported as stuck', async () => {
   await vi.advanceTimersByTimeAsync(120_000)
+  updater.dismissAvailableUpdate()
   expect(updater.getUpdateStatus()).toMatchObject({ state: 'error', retryable: false })
 
   squirrelIsReady()
@@ -126,3 +127,27 @@ it('never restarts by surprise once staging was reported as stuck', async () => 
   expect(jsUpdater.quitAndInstall).not.toHaveBeenCalled()
   expect(app.quit).not.toHaveBeenCalled()
 })
+
+it.each([
+  ['reports an error', () => void jsUpdater.emit('error', new Error('could not start'))],
+  [
+    'throws',
+    () => {
+      throw new Error('could not start')
+    }
+  ]
+])(
+  'keeps the download retryable after its error is closed when the installer %s',
+  async (_, fail) => {
+    jsUpdater.quitAndInstall.mockImplementationOnce(fail)
+    squirrelIsReady()
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(jsUpdater.quitAndInstall).toHaveBeenCalledTimes(1)
+    expect(updater.getUpdateStatus().state).toBe('error')
+
+    updater.dismissAvailableUpdate()
+    updater.downloadUpdate()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(updater.getUpdateStatus()).toMatchObject({ state: 'downloading', version: '1.1.0' })
+  }
+)

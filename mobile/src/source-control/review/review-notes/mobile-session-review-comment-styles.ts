@@ -46,7 +46,7 @@ export const mobileSessionReviewCommentStylesSheet = themedStyleSheet((colors) =
     height: 22,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: radii.button
+    borderRadius: radii.control
   },
   diffCommentBody: {
     color: colors.textPrimary,
@@ -100,7 +100,7 @@ export const mobileSessionReviewCommentStylesSheet = themedStyleSheet((colors) =
     backgroundColor: colors.bgPanel,
     borderWidth: 1,
     borderColor: colors.borderSubtle,
-    borderRadius: radii.button,
+    borderRadius: radii.control,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.xs
   },

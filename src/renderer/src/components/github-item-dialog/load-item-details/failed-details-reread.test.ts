@@ -4,8 +4,8 @@ import {
   invalidateWorkItemDetailsCacheForKey,
   settleWorkItemComment,
   workItemDetailsCache
-} from './work-item-details-cache'
-import { startWorkItemDetailsFetch } from './work-item-details-fetch-settle'
+} from '@/lib/work-items/github/work-item-details-cache'
+import { startWorkItemDetailsFetch } from '@/lib/work-items/github/work-item-details-fetch-settle'
 
 const KEY = 'pr-7'
 const details: GitHubWorkItemDetails = {

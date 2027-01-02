@@ -113,7 +113,12 @@ export function registerAutoUpdaterHandlers({
     const daemonProtocolError = isLocalBuildCheck() ? null : updateInfoDaemonProtocolError(info)
     if (daemonProtocolError && isPinnedBuildCheck()) {
       clearAvailableUpdateContext()
-      sendErrorStatus(daemonProtocolError, true)
+      sendStatus({
+        state: 'error',
+        ...daemonProtocolError,
+        retryable: false,
+        userInitiated: true
+      })
       restoreReleaseUpdateSource()
       return
     }

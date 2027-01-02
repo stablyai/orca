@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { MobileWorkspaceRepo } from '../new-workspace/creation/forms/new-worktree-modal-types'
 import { hostHomeRelativePath } from '../host-folders/host-folder-paths'
 import type { HostFolder } from '../host-folders/HostFolderBrowserPage'
-import { addHostProject, createHostProject } from './project-admission-operations'
+import { addHostProject, createHostProject, type HostPlaces } from './project-admission-operations'
 import type { AddProjectPage, HostPath } from './add-project-flow-types'
 import type { ProjectAdmissionHost } from './use-project-admission-hosts'
 import { useProjectClone } from './use-project-clone'
@@ -13,6 +13,113 @@ import { hostRpcErrorText } from '../transport/rpc/rpc-refusal-message'
 import { errorMessage } from '#shared/errors/error-message'
 import { resolveRuntimePath } from '#shared/file-access/cross-platform-path'
 import { joinHostBrowsePath } from '#shared/file-access/host-browse-paths'
+
+/** What an add needs from the flow: where it runs, and who to tell, so a late answer knows its opening. */
+type AddOnHost = {
+  host: ProjectAdmissionHost | null
+  opening: RefObject<number>
+  onAdded: (repo: MobileWorkspaceRepo, host: ProjectAdmissionHost, startedIn: number) => void
+}
+
+/** Adding a folder the computer already has. */
+function useFolderAdd({ host, opening, onAdded }: AddOnHost) {
+  const [adding, setAdding] = useState(false)
+  const [addError, setAddError] = useState<{ path: string; message: string } | null>(null)
+
+  async function addFolder(folder: HostFolder): Promise<void> {
+    if (!host || adding) {
+      return
+    }
+    setAdding(true)
+    setAddError(null)
+    const startedIn = opening.current
+    try {
+      // The button said which: a Git checkout, or a plain folder (no worktrees or source control).
+      const repo = await addHostProject(
+        host.client,
+        folder.path,
+        folder.isGitRepo ? 'git' : 'folder'
+      )
+      onAdded(repo, host, startedIn)
+    } catch (error) {
+      if (startedIn === opening.current) {
+        setAddError({ path: folder.path, message: hostRpcErrorText(error, translate) })
+      }
+    } finally {
+      setAdding(false)
+    }
+  }
+
+  return { view: { adding, addError, addFolder }, clearError: () => setAddError(null) }
+}
+
+/** The New repository form: its name, the folder it goes in, and the create itself. */
+function useCreateForm({
+  host,
+  hostPlaces,
+  opening,
+  onAdded
+}: AddOnHost & { hostPlaces: HostPlaces | null }) {
+  const [name, setName] = useState('')
+  const [createIn, setCreateIn] = useState<HostPath | null>(null)
+  const [creating, setCreating] = useState(false)
+  const [error, setError] = useState<{ name: string; message: string } | null>(null)
+  const parent = pathOnHost(createIn, host) ?? hostPlaces?.defaultParent ?? null
+  const trimmed = name.trim()
+
+  async function create(): Promise<void> {
+    if (!host || !parent || !trimmed || creating) {
+      return
+    }
+    setCreating(true)
+    setError(null)
+    const startedIn = opening.current
+    try {
+      const repo = await createHostProject(host.client, parent, trimmed)
+      if (startedIn === opening.current) {
+        setName('')
+      }
+      onAdded(repo, host, startedIn)
+    } catch (failure) {
+      if (startedIn === opening.current) {
+        setError({ name: trimmed, message: errorMessage(failure) })
+      }
+    } finally {
+      setCreating(false)
+    }
+  }
+
+  function pickParent(picked: HostPath): void {
+    setCreateIn(picked)
+    const flavor = hostPlaces?.pathFlavor === 'win32' ? 'windows' : 'posix'
+    const resolved = (path: string) => resolveRuntimePath(path, '.', flavor)
+    // The same folder spelled another way keeps its refusal.
+    if (!parent || resolved(picked.path) !== resolved(parent)) {
+      setError(null)
+    }
+  }
+
+  return {
+    view: {
+      name,
+      setName: (value: string) => {
+        setName(value)
+        setError(null)
+      },
+      parent,
+      creating,
+      error: error?.name === trimmed ? error.message : null,
+      create
+    },
+    hasTyped: trimmed !== '',
+    pickParent,
+    clearError: () => setError(null)
+  }
+}
+
+function pathOnHost(picked: HostPath | null, host: ProjectAdmissionHost | null): string | null {
+  return picked && host && picked.hostKey === host.key ? picked.path : null
+}
 
 export function useAddProjectFlow<Tag = undefined>(args: {
   hosts: readonly ProjectAdmissionHost[]
@@ -55,15 +162,9 @@ export function useAddProjectFlow<Tag = undefined>(args: {
     hostKey === null
       ? (hosts[0] ?? null)
       : (hosts.find((candidate) => candidate.key === hostKey) ?? null)
-  const onHost = (picked: HostPath | null) =>
-    picked && host && picked.hostKey === host.key ? picked.path : null
-
-  // Read once per computer for this flow; at most one entry per computer it offers.
-
-  const [adding, setAdding] = useState(false)
-  const [addError, setAddError] = useState<{ path: string; message: string } | null>(null)
 
   const [url, setUrl] = useState('')
+  const [givenUrl, setGivenUrl] = useState('')
   const [cloneName, setCloneName] = useState('')
   const [cloneInto, setCloneInto] = useState<HostPath | null>(null)
   const projectClone = useProjectClone<Tag>(
@@ -78,10 +179,19 @@ export function useAddProjectFlow<Tag = undefined>(args: {
   )
   const { job: cloneJob, setJob: setCloneJob, retry } = projectClone
 
-  const [createName, setCreateName] = useState('')
-  const [createIn, setCreateIn] = useState<HostPath | null>(null)
-  const [creating, setCreating] = useState(false)
-  const [createError, setCreateError] = useState<{ name: string; message: string } | null>(null)
+  const viewHost =
+    page === 'clone' && projectClone.owner !== host?.key
+      ? (hosts.find((candidate) => candidate.key === projectClone.owner) ?? null)
+      : host
+  const { hostPlaces, placesError } = useHostPlaces(viewHost, page === 'clone' || page === 'create')
+
+  const addOnHost: AddOnHost = {
+    host,
+    opening,
+    onAdded: (repo, on, startedIn) => landed(repo, on, tag, startedIn)
+  }
+  const folderAdd = useFolderAdd(addOnHost)
+  const createForm = useCreateForm({ ...addOnHost, hostPlaces })
 
   // Views swap in place inside one drawer, so there is no second sheet to wait out.
   function go(next: AddProjectPage | null): void {
@@ -102,10 +212,11 @@ export function useAddProjectFlow<Tag = undefined>(args: {
     }
     setStart(way)
     setTag(options.tag)
-    setAddError(null)
-    setCreateError(null)
+    folderAdd.clearError()
+    createForm.clearError()
     if (options.cloneUrl !== undefined && cloneJob.status !== 'cloning') {
       setUrl(options.cloneUrl)
+      setGivenUrl(options.cloneUrl)
       setCloneName('')
       setCloneJob({ status: 'idle' })
     }
@@ -114,7 +225,7 @@ export function useAddProjectFlow<Tag = undefined>(args: {
 
   /** Back from a sheet: to the chooser it came from, or out of the flow. */
   function back(from: AddProjectPage): void {
-    if (adding || creating) {
+    if (folderAdd.view.adding || createForm.view.creating) {
       return
     }
     if (from === 'clone') {
@@ -142,16 +253,15 @@ export function useAddProjectFlow<Tag = undefined>(args: {
     }
   }
 
-  const viewHost =
-    page === 'clone' && projectClone.owner !== host?.key
-      ? (hosts.find((candidate) => candidate.key === projectClone.owner) ?? null)
-      : host
-  const { hostPlaces, placesError } = useHostPlaces(viewHost, page === 'clone' || page === 'create')
-
-  const into = onHost(cloneInto) ?? hostPlaces?.defaultParent ?? null
-  const parent = onHost(createIn) ?? hostPlaces?.defaultParent ?? null
+  const into = pathOnHost(cloneInto, host) ?? hostPlaces?.defaultParent ?? null
   const trimmedUrl = url.trim()
   const trimmedCloneName = cloneName.trim()
+  // Text a close would drop. The link Tasks fills in is not typed, and a clone on its way has used its own.
+  const hasTyped =
+    page === 'clone' || page === 'cloneInto'
+      ? (cloneJob.status === 'idle' || cloneJob.status === 'failed') &&
+        (trimmedCloneName !== '' || (trimmedUrl !== '' && trimmedUrl !== givenUrl))
+      : (page === 'create' || page === 'createIn') && createForm.hasTyped
   // The host derives the folder from the URL and says whether it is taken, as the desktop asks it.
   // Only while the Clone sheet shows: a closed sheet's check would load the host for nothing.
   const checking =
@@ -171,30 +281,6 @@ export function useAddProjectFlow<Tag = undefined>(args: {
           hostPlaces.home
         )
       : null
-
-  async function addFolder(folder: HostFolder): Promise<void> {
-    if (!host || adding) {
-      return
-    }
-    setAdding(true)
-    setAddError(null)
-    const startedIn = opening.current
-    try {
-      // The button said which: a Git checkout, or a plain folder (no worktrees or source control).
-      const repo = await addHostProject(
-        host.client,
-        folder.path,
-        folder.isGitRepo ? 'git' : 'folder'
-      )
-      landed(repo, host, tag, startedIn)
-    } catch (error) {
-      if (startedIn === opening.current) {
-        setAddError({ path: folder.path, message: hostRpcErrorText(error, translate) })
-      }
-    } finally {
-      setAdding(false)
-    }
-  }
 
   async function clone(): Promise<void> {
     if (!host || !into || cloneCheck?.status !== 'checked' || cloneCheck.check.status !== 'free') {
@@ -243,44 +329,17 @@ export function useAddProjectFlow<Tag = undefined>(args: {
     onAddedRef.current(repo, on, landedTag, current)
   }
 
-  async function create(): Promise<void> {
-    const name = createName.trim()
-    if (!host || !parent || !name || creating) {
-      return
-    }
-    setCreating(true)
-    setCreateError(null)
-    const startedIn = opening.current
-    try {
-      const repo = await createHostProject(host.client, parent, name)
-      if (startedIn === opening.current) {
-        setCreateName('')
-      }
-      landed(repo, host, tag, startedIn)
-    } catch (error) {
-      if (startedIn === opening.current) {
-        setCreateError({ name, message: errorMessage(error) })
-      }
-    } finally {
-      setCreating(false)
-    }
-  }
-
   function pickParent(folder: HostFolder): void {
     if (!host) {
       return
     }
+    const picked = { hostKey: host.key, path: folder.path }
     if (page === 'cloneInto') {
-      setCloneInto({ hostKey: host.key, path: folder.path })
+      setCloneInto(picked)
       leaveSettledClone()
       go('clone')
     } else {
-      setCreateIn({ hostKey: host.key, path: folder.path })
-      const flavor = hostPlaces?.pathFlavor === 'win32' ? 'windows' : 'posix'
-      const resolved = (path: string) => resolveRuntimePath(path, '.', flavor)
-      if (!parent || resolved(folder.path) !== resolved(parent)) {
-        setCreateError(null)
-      }
+      createForm.pickParent(picked)
       go('create')
     }
   }
@@ -290,8 +349,8 @@ export function useAddProjectFlow<Tag = undefined>(args: {
       return
     }
     setHostKey(key)
-    setAddError(null)
-    setCreateError(null)
+    folderAdd.clearError()
+    createForm.clearError()
     leaveSettledClone()
   }
 
@@ -314,7 +373,8 @@ export function useAddProjectFlow<Tag = undefined>(args: {
     chooseHost,
     hostPlaces,
     placesError,
-    folder: { adding, addError, addFolder },
+    hasTyped,
+    folder: folderAdd.view,
     cloneForm: {
       url,
       // An edit after a failure is a new clone: back to checking it.
@@ -337,17 +397,7 @@ export function useAddProjectFlow<Tag = undefined>(args: {
       cancellation: projectClone.cancellation,
       lost: projectClone.lost
     },
-    createForm: {
-      name: createName,
-      setName: (value: string) => {
-        setCreateName(value)
-        setCreateError(null)
-      },
-      parent,
-      creating,
-      error: createError?.name === createName.trim() ? createError.message : null,
-      create
-    },
+    createForm: createForm.view,
     pickParent
   }
 }

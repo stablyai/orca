@@ -12,8 +12,11 @@ import {
 } from '../../../shared/bots/chat-tree/bot-chat-tree-model'
 import { botWorkspaceTasks } from '../../../shared/bots/work/bot-worker-title'
 import type { BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import { botHomeOfChat } from '../access/bot-conversation-acts-for'
 import { isWorkOf, readWorkPeople } from '../team-share/work-person'
+import { chatsSharedWith } from '../team-share/bot-chat-shares'
+import { createChatOrcaSessionIdResolver } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import type { OrchestrationSessionWorker } from '../../../shared/orchestration-session-workers'
 import {
   readAgentSessionRecordStore,
@@ -106,6 +109,24 @@ async function readBotChatBase(host: BotChatTreeHost, bot: Bot) {
         store?.listRecords() ?? []
       )
   return { store, inputs, build }
+}
+
+/** Whether it is a chat somebody started with the bot in Orca: no Home, no thread of another app, no
+ *  automation's run, group seat or worker. */
+export async function isShareableBotChat(
+  runtime: OrcaRuntimeService,
+  bot: Bot,
+  sessionId: string
+): Promise<boolean> {
+  const { inputs, build } = await readBotChatBase(runtimeBotChatTreeHost(runtime), bot)
+  const chat = build.chats.get(build.rootOf(sessionId))
+  return (
+    chat?.origin === 'side' &&
+    !chat.whoseHome &&
+    !chat.worker &&
+    !isBotGroupMemberSession(chat.chatId) &&
+    !inputs.links.some((link) => build.rootOf(link.sessionId) === chat.chatId)
+  )
 }
 
 /** The bot's newest empty side chat on its agent that is still open (its tab, or none for a
@@ -298,7 +319,8 @@ export async function readBotChatTreeParts(
 
 const sharedTreeBuilds = createSharedBotBuilds<BotChatTreeParts>()
 
-/** The tree's host for a Member, held to what is theirs before anything is placed, paged or counted;
+/** The tree's host for a Member, held to what is theirs or in a chat shared with them before
+ *  anything is placed, paged or counted;
  *  a worker of theirs under somebody else's chat lists under their Home. */
 function memberTreeHost(
   runtime: OrcaRuntimeService,
@@ -313,11 +335,28 @@ function memberTreeHost(
       })
       const isTheirs = (chatId: string | null) =>
         isWorkOf(people.chats.get(chatId ?? '') ?? 'owner', member)
+      const sharedIds = chatsSharedWith(
+        runtime,
+        chats.map((chat) => chat.chatId),
+        member
+      )
+      // A closed chat's workers list under the reader's Home, where only their own belong.
+      const open = new Set(chats.flatMap((chat) => (chat.closed ? [] : [chat.chatId])))
+      const inShared = (chatId: string | null) =>
+        chatId !== null && sharedIds.has(chatId) && open.has(chatId)
+      const rootOf = createChatOrcaSessionIdResolver()
+      const sharedWorkers = new Set(
+        dispatches.flatMap(({ chatId, workerSessionId }) =>
+          workerSessionId && inShared(chatId) ? [rootOf(workerSessionId)] : []
+        )
+      )
       return {
-        chats: chats.filter((chat) => isTheirs(chat.chatId)),
+        chats: chats.filter(
+          ({ chatId }) => isTheirs(chatId) || sharedIds.has(chatId) || sharedWorkers.has(chatId)
+        ),
         dispatches: dispatches.filter(({ id, chatId }) => {
           const person = people.dispatches.get(id)
-          return person ? isWorkOf(person, member) : isTheirs(chatId)
+          return inShared(chatId) || (person ? isWorkOf(person, member) : isTheirs(chatId))
         })
       }
     },
@@ -335,7 +374,7 @@ function memberTreeHost(
 export function readSharedBotChatTreeParts(
   runtime: OrcaRuntimeService,
   params: BotChatTreeParams,
-  /** A team Member, whose tree holds their own chats and workers alone. */
+  /** A team Member, whose tree holds only what they see. */
   member?: { accountId: string }
 ): Promise<BotChatTreeParts> {
   const host = member ? memberTreeHost(runtime, member) : runtimeBotChatTreeHost(runtime)

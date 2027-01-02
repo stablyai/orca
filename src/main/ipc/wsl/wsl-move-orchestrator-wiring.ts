@@ -65,7 +65,7 @@ import { isWslMoveHostReady, prepareWslMoveOrchestratorHost } from './wsl-move-o
 import {
   noteWslMoveFinished,
   wslBridgeProjectsLeft
-} from '../../wsl/host-lifecycle/wsl-host-setup-failures'
+} from '../../wsl/host-lifecycle/setup-failures/wsl-host-setup-failures'
 import { wslMoveLeavesProjects } from './wsl-move-leaves-projects'
 import { notingGivenBack, notingLeftBehind } from './wsl-move-left-behind-hold'
 import { notingUsersPreview, notingUsersStart } from './wsl-move-user-failed-hold'
@@ -216,12 +216,7 @@ type WslMoveOrchestratorDriverDeps = (hostConnect: WslMoveHostConnectMode) => Ws
 
 type WslMovePhoneHold = () => ReturnType<typeof relayedPhoneHold>
 
-export function registerWslMoveOrchestrator(
-  ports: WslMovePorts,
-  store: Store,
-  driverDeps: WslMoveOrchestratorDriverDeps,
-  phoneHold: WslMovePhoneHold
-): void {
+export function registerWslMoveOrchestratorHandlers(ports: WslMovePorts, store: Store): void {
   for (const channel of WSL_MOVE_ORCHESTRATOR_HANDLER_CHANNELS) {
     ports.registrar.removeHandler(channel)
   }
@@ -300,6 +295,15 @@ export function registerWslMoveOrchestrator(
       answerWslMoveSleptPanes(request.requestId, request.sleptPanes)
     }
   )
+}
+
+export function registerWslMoveOrchestrator(
+  ports: WslMovePorts,
+  store: Store,
+  driverDeps: WslMoveOrchestratorDriverDeps,
+  phoneHold: WslMovePhoneHold
+): void {
+  registerWslMoveOrchestratorHandlers(ports, store)
   // Dark: nothing is constructed or read while the gate is closed.
   if (!wslHostsGateOpen()) {
     return

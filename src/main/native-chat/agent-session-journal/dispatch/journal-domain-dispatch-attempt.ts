@@ -113,7 +113,7 @@ export function settledJournalDomainSubmission(
   delete next.notAnswered
   delete next.recovered
   if (input.state === 'pending') {
-    next.handedOverAt = savedAt
+    next.handedOverAt = input.handedOverAt ?? savedAt
   }
   if (input.state === 'rejected') {
     const rejection = readStoredRejectionFact(input.rejection)

@@ -1,4 +1,6 @@
+import { priceDailyUsage, type DailyUsagePrice } from '../usage/rollups/daily-usage-price'
 import { highestUsageKey, highestUsageProjectLabel } from '../usage/rollups/highest-usage-key'
+import { countSessionOnce } from '../usage/rollups/scoped-breakdown-session-counts'
 import type {
   CodexUsageBreakdownKind,
   CodexUsageBreakdownRow,
@@ -16,28 +18,11 @@ import {
   getScopedSessionModels
 } from './codex-usage-scope-filters'
 
-/** Shared pricing for Stats & Usage and the today read; `visit` lets a caller total its own fields in the same pass. */
 export function priceCodexDailyRows(
   rows: readonly CodexUsageDailyAggregate[],
   visit?: (row: CodexUsageDailyAggregate) => void
-): {
-  estimatedCostUsd: number | null
-  hasUnpricedModels: boolean
-} {
-  let estimatedCostUsd = 0
-  let hasAnyBillableCost = false
-  let hasUnpricedModels = false
-  for (const row of rows) {
-    visit?.(row)
-    const cost = estimateCostUsd(row.model, row)
-    if (cost !== null) {
-      hasAnyBillableCost = true
-      estimatedCostUsd += cost
-    } else if (row.model !== null) {
-      hasUnpricedModels = true
-    }
-  }
-  return { estimatedCostUsd: hasAnyBillableCost ? estimatedCostUsd : null, hasUnpricedModels }
+): DailyUsagePrice {
+  return priceDailyUsage(rows, estimateCostUsd, visit)
 }
 
 export function buildSummary(
@@ -161,34 +146,14 @@ export function buildBreakdown(
 
   for (const session of filteredSessions) {
     if (kind === 'model') {
-      const seen = new Set<string>()
-      for (const model of getScopedSessionModels(session, scope)) {
-        const key = withoutFastLabel(model.modelKey)
-        if (seen.has(key)) {
-          continue
-        }
-        seen.add(key)
-        const row = rows.get(key)
-        if (row) {
-          row.sessions++
-        }
-      }
+      const models = getScopedSessionModels(session, scope)
+      countSessionOnce(rows, models, (model) => withoutFastLabel(model.modelKey))
       continue
     }
-    const matchingLocations = session.locationBreakdown.filter((entry) =>
-      scope === 'all' ? true : entry.worktreeId !== null
+    const matchingLocations = session.locationBreakdown.filter(
+      (entry) => scope === 'all' || entry.worktreeId !== null
     )
-    const seen = new Set<string>()
-    for (const location of matchingLocations) {
-      if (seen.has(location.locationKey)) {
-        continue
-      }
-      seen.add(location.locationKey)
-      const row = rows.get(location.locationKey)
-      if (row) {
-        row.sessions++
-      }
-    }
+    countSessionOnce(rows, matchingLocations, (location) => location.locationKey)
   }
 
   return [...rows.values()].sort((left, right) => right.totalTokens - left.totalTokens)

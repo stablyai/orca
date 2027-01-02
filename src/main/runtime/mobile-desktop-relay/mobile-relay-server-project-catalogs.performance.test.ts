@@ -30,6 +30,7 @@ function makeHarness(serverIds: readonly string[] = ['remote-1', 'remote-2']) {
     now: () => Date.now()
   })
   const store = {
+    parts: {},
     getRepos: () => [makeTestRepo('local-repo', '')],
     getProjectGroups: () => [],
     getFolderWorkspaces: () => [],

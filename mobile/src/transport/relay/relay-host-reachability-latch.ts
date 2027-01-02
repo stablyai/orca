@@ -2,6 +2,7 @@ import { RelayOuterError } from '../../../../src/shared/remote-runtime/relay/cli
 import { isHostAttachTimeout } from '../../../../src/shared/remote-runtime/relay/client/relay-host-offline-streak'
 import { isExplicitCredentialRejection } from './relay-credential-eligibility'
 import { RelayDirectorHttpError } from '../../../../src/shared/remote-runtime/relay/client/relay-director-resolve'
+import { isOpeningTimeout } from './replacement-session-authentication'
 import {
   relayHostReachabilityForCloseCode,
   type RelayHostReachability
@@ -21,7 +22,7 @@ export function relayHostReachabilityForFailure(error: Error | null): RelayHostR
   if (error instanceof RelayDirectorHttpError && error.status === 401) {
     return 'credential-refused'
   }
-  return 'connecting'
+  return isOpeningTimeout(error) ? 'unreachable' : 'connecting'
 }
 
 // Both are the cell's 4404, so they count as one outage and the newest names it.

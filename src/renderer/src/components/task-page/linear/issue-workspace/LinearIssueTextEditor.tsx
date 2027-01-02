@@ -1,4 +1,5 @@
 import { useFieldError, useSubmitAttempt } from '@/components/ui/field-error'
+import { runOnFieldLeave } from '@/components/ui/run-on-field-leave'
 import { writeLinearIssue } from '@/lib/work-items/linear/linear-issue-write'
 import { taskProviderErrorMessage } from '@/lib/work-items/task-provider-error-copy'
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
@@ -20,6 +21,10 @@ import {
 } from '@/lib/keyboard/screen-submit-shortcut'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { linearUpdateIssue } from '@/runtime/linear/runtime-linear-issue-client'
+import {
+  ORCA_APP_RESTART_STARTED_EVENT,
+  ORCA_UPDATER_QUIT_AND_INSTALL_STARTED_EVENT
+} from '#shared/updater/updater-renderer-events'
 import type { LinearIssue } from '#shared/linear/issue-types'
 import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import {
@@ -67,7 +72,7 @@ function useSaveTextOnClose(
       void saveField('title')
     }
   })
-  useSaveBeforeWindowClose(draftKey, async () => {
+  const saveShownFields = useLatestHandler(async (): Promise<void> => {
     if (fields !== 'description') {
       void trackSave(saveField('title'))
     }
@@ -76,6 +81,18 @@ function useSaveTextOnClose(
     }
     await Promise.all(inFlightSaves.current)
   })
+  useSaveBeforeWindowClose(draftKey, saveShownFields)
+  // A restart, an update install or a closing browser tab skips the close guards.
+  useEffect(() => {
+    window.addEventListener('pagehide', saveShownFields)
+    window.addEventListener(ORCA_APP_RESTART_STARTED_EVENT, saveShownFields)
+    window.addEventListener(ORCA_UPDATER_QUIT_AND_INSTALL_STARTED_EVENT, saveShownFields)
+    return () => {
+      window.removeEventListener('pagehide', saveShownFields)
+      window.removeEventListener(ORCA_APP_RESTART_STARTED_EVENT, saveShownFields)
+      window.removeEventListener(ORCA_UPDATER_QUIT_AND_INSTALL_STARTED_EVENT, saveShownFields)
+    }
+  }, [saveShownFields])
   const setTitleFocused = useCallback((focused: boolean): void => {
     titleFocused.current = focused
   }, [])
@@ -222,6 +239,11 @@ export function LinearIssueTextEditor({
     saveField
   )
 
+  const saveLeftTitle = useLatestHandler((): void => {
+    setTitleFocused(false)
+    void trackSave(saveField('title'))
+  })
+
   const handleDescriptionKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
       if (!isScreenSubmitShortcut(event)) {
@@ -274,10 +296,7 @@ export function LinearIssueTextEditor({
             value={titleDraft}
             onChange={(event) => updateTitleDraft(event.target.value)}
             onFocus={() => setTitleFocused(true)}
-            onBlur={() => {
-              setTitleFocused(false)
-              void trackSave(saveField('title'))
-            }}
+            onBlur={(event) => runOnFieldLeave(event.currentTarget, saveLeftTitle)}
             onKeyDown={handleTitleKeyDown}
             disabled={savingField === 'title'}
             rows={1}

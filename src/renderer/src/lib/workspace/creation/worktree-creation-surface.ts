@@ -145,6 +145,17 @@ export function selectWorktreeCreationSurfaceShown(
   return selectPendingCreationShown(state) || selectStartPageShown(state)
 }
 
+/** Something about to start covers a workspace that is still the active one; a start page without one covers nothing. */
+export function selectActiveWorkspaceCovered(
+  state: Parameters<typeof selectWorktreeCreationSurfaceShown>[0] &
+    Pick<AppState, 'activeWorktreeId'>
+): boolean {
+  return (
+    selectPendingCreationShown(state) ||
+    (state.activeWorktreeId !== null && selectStartPageShown(state))
+  )
+}
+
 /** The workspace fills the main pane: selected on the terminal view, with nothing about to start over it. */
 export function selectWorkspaceShown(
   state: Pick<
@@ -165,9 +176,12 @@ export function selectWorkspaceShown(
   )
 }
 
-/** The workspace whose panels and Bot chrome the right sidebar shows: none during creation, which keeps the prior workspace active until handoff. */
-export function selectRightSidebarOwnerWorktreeId(state: AppState): string | null {
-  return selectPendingCreationShown(state) ? null : state.activeWorktreeId
+/** The workspace whose panels and Bot chrome the right sidebar shows: none during creation or on the start page, which keep the prior workspace active until handoff. */
+export function selectRightSidebarOwnerWorktreeId(
+  state: Parameters<typeof selectWorktreeCreationSurfaceShown>[0] &
+    Pick<AppState, 'activeWorktreeId'>
+): string | null {
+  return selectWorktreeCreationSurfaceShown(state) ? null : state.activeWorktreeId
 }
 
 // Why: the created row is listed before completion, so a user may already have opened it.

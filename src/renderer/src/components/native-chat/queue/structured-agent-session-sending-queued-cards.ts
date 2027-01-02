@@ -10,7 +10,6 @@ import {
   type QueuedMessageCard
 } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import { translate } from '@/i18n/i18n'
-import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { agentSessionWriteFailureText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 import {
   findStructuredAgentSessionPendingSend,
@@ -22,6 +21,9 @@ import {
   stopStructuredAgentSessionPendingSend
 } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-sender'
 import type { StructuredAgentSessionWriteFields } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-write-method'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import type {
   AdmitStructuredAgentSessionAction,
   StructuredAgentSessionMutate
@@ -213,6 +215,7 @@ export async function sendQueuedMessageCard(args: {
 export async function deleteQueuedMessageCard(args: {
   sessionId: string
   messageId: string
+  expectedBodyFingerprint?: string
   cards: readonly QueuedMessageCard[]
   queuedMessages: readonly AgentSessionQueuedMessage[] | null
   isCurrent: () => boolean
@@ -234,9 +237,17 @@ export async function deleteQueuedMessageCard(args: {
   const result = await args.mutate?.(
     'agentSession.queuedMessageDelete',
     'agentSession.queuedMessageDelete',
-    { messageId: args.messageId }
+    {
+      messageId: args.messageId,
+      ...(args.expectedBodyFingerprint
+        ? { expectedBodyFingerprint: args.expectedBodyFingerprint }
+        : {})
+    }
   )
-  if (result && (result.deleted || result.disposition !== 'dispatched')) {
+  if (
+    result &&
+    (result.deleted || (result.disposition !== 'dispatched' && result.disposition !== 'changed'))
+  ) {
     const settled = findStructuredAgentSessionPendingSend(args.sessionId, args.messageId)
     if (settled?.phase === 'recorded' && settled.recordedDisposition === 'queued') {
       updateStructuredAgentSessionPendingSend(args.sessionId, args.messageId, null)
@@ -252,6 +263,7 @@ export type QueuedCommandStop = {
   key: string
   messageId: string
   agent: string
+  executionHostId?: ExecutionHostId
   request: () => Promise<unknown>
 }
 
@@ -264,7 +276,7 @@ export function queuedCommandStop(
     stopping: boolean
     sending?: readonly StructuredAgentSessionPendingSend[]
     admit: AdmitStructuredAgentSessionAction
-    editTransport: { sessionId: string }
+    editTransport: { sessionId: string; target?: RuntimeClientTarget }
   },
   cards: readonly QueuedMessageCard[],
   run: (keys: string[], pending: 'send', action: () => Promise<unknown>) => Promise<unknown>
@@ -286,10 +298,13 @@ export function queuedCommandStop(
       !held.automationRun &&
       !held.itemOwner
   )
-  if (!card || !isTuiAgent(card.switchesTo)) {
+  if (!card?.switchesTo) {
     return {}
   }
   const { messageId, switchesTo: agent } = card
+  const executionHostId = args.editTransport.target
+    ? getRuntimeTargetHostId(args.editTransport.target)
+    : undefined
   // Its own lock, never a message id: Edit and Delete stay available while the request is out.
   const request = () =>
     run(['\u0000command-stop'], 'send', async () => {
@@ -303,6 +318,13 @@ export function queuedCommandStop(
       // Consent was for this runtime; a newer one needs its own.
       return action?.fence === fence ? action.mutate(method, method, fields) : null
     })
-  const key = JSON.stringify([args.editTransport.sessionId, fence, messageId, chatAgent, agent])
-  return { commandStop: { key, messageId, agent, request } }
+  const key = JSON.stringify([
+    args.editTransport.sessionId,
+    fence,
+    messageId,
+    chatAgent,
+    agent,
+    executionHostId
+  ])
+  return { commandStop: { key, messageId, agent, executionHostId, request } }
 }

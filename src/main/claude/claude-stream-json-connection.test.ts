@@ -1,8 +1,13 @@
+import type { ChildProcess } from 'node:child_process'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
+import { spawnProcess } from '@orca/process-host'
+import { providerDiagnosticOf } from '#shared/agent-session/failures/agent-session-failure'
+import { providerExecutableMissing } from '../provider-process/provider-executable-missing'
 import * as supervisor from '../provider-process/provider-process-supervisor'
+import * as exitProof from './child-process/claude-agent-sdk-exit-proof'
 import { openClaudeStreamJsonConnection } from './claude-stream-json-connection'
 
 // A local CLI that answers the SDK's controls and exits after writing the user's result.
@@ -18,15 +23,19 @@ const CLI = `
   })
 `
 
-it('delivers a paused Claude result before exit retires the chat', async () => {
-  const cwd = await mkdtemp(join(tmpdir(), 'orca-claude-result-'))
-  // The test runner can run without the native supervisor.
+// The test runner can run without the native supervisor.
+function spawnWithoutNativeSupervisor(supervised = true) {
   const createSpec = supervisor.createProviderSpawnSpec
-  const spawn = vi
+  return vi
     .spyOn(supervisor, 'createProviderSpawnSpec')
     .mockImplementationOnce((launch, env, platform, options) =>
-      createSpec(launch, env, platform, { ...options, scriptOwner: true })
+      createSpec(launch, env, supervised ? platform : 'win32', { ...options, scriptOwner: true })
     )
+}
+
+it('delivers a paused Claude result before exit retires the chat', async () => {
+  const cwd = await mkdtemp(join(tmpdir(), 'orca-claude-result-'))
+  const spawn = spawnWithoutNativeSupervisor()
   const received: string[] = []
   const childEnded = Promise.withResolvers<void>()
   try {
@@ -68,5 +77,56 @@ it('delivers a paused Claude result before exit retires the chat', async () => {
   } finally {
     spawn.mockRestore()
     await rm(cwd, { recursive: true, force: true })
+  }
+})
+
+it('keeps the exit of a program whose input breaks just before it exits', async () => {
+  const refuse = `process.stdin.resume().on('end', () =>
+    process.stderr.write('Permission denied (publickey)\\n', () => process.exit(255)))`
+  const spawn = spawnWithoutNativeSupervisor(false)
+  let child: ChildProcess | undefined
+  const reaper = vi.spyOn(exitProof, 'createClaudeChildTreeReaper').mockReturnValue({
+    capture: async () => {},
+    reap: async () => {
+      child?.kill('SIGKILL')
+      return 'exited'
+    },
+    treeVerdict: 'exited',
+    forcedReapAttempted: false
+  })
+  try {
+    const connection = await openClaudeStreamJsonConnection(
+      {
+        cwd: tmpdir(),
+        pathToClaudeCodeExecutable: process.execPath,
+        prefixArgs: ['-e', refuse, '--'],
+        options: {}
+      },
+      {},
+      (spec) => (child = spawnProcess(spec))
+    )
+    child?.stdin?.destroy(new Error('write EPIPE'))
+    const text = providerDiagnosticOf(await connection.exited)?.text
+    expect(text).toContain('(code 255)')
+    expect(text).toContain('Permission denied (publickey)')
+    await connection.close()
+  } finally {
+    reaper.mockRestore()
+    spawn.mockRestore()
+  }
+})
+
+it('settles the exit of a program that is missing', async () => {
+  const spawn = spawnWithoutNativeSupervisor(false)
+  try {
+    const connection = await openClaudeStreamJsonConnection({
+      cwd: tmpdir(),
+      pathToClaudeCodeExecutable: join(tmpdir(), 'orca-missing-claude'),
+      options: {}
+    })
+    expect(providerExecutableMissing(await connection.exited)).toBe(true)
+    await connection.close()
+  } finally {
+    spawn.mockRestore()
   }
 })

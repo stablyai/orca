@@ -221,6 +221,7 @@ export function crewRecipientOwnerQueries(db: OrchestrationDb) {
   const resourceFor = (id: string) => `COALESCE(
     (SELECT id FROM worker_terminal_resources WHERE owner_dispatch_id = ${id}),
     ${formerlyOwnedResourceIdSql(id)})`
+  // CROSS JOIN keeps the few nodes outermost; stale stats once repeated the walk for every Dispatch (#103147).
   const followUps = (ids: string[]) => {
     return Dispatch.extend({
       lineage_resource: nullable.transform((value) =>
@@ -242,15 +243,15 @@ export function crewRecipientOwnerQueries(db: OrchestrationDb) {
       SELECT value FROM json_each(?)
     ), crew_follow_up_nodes(id) AS (
       SELECT id FROM crew_follow_up_seeds
-      UNION SELECT d.follow_up_of_dispatch_id FROM crew_follow_up_nodes n JOIN dispatch_contexts d ON d.id = n.id WHERE d.follow_up_of_dispatch_id IS NOT NULL
-      UNION SELECT d.id FROM crew_follow_up_nodes n JOIN dispatch_contexts d ON d.follow_up_of_dispatch_id = n.id
-      UNION SELECT r.owner_dispatch_id FROM crew_follow_up_nodes n JOIN worker_terminal_resources r ON r.id = ${resourceFor('n.id')}
-      UNION SELECT r.origin_dispatch_id FROM crew_follow_up_nodes n JOIN worker_terminal_resources r ON r.id = ${resourceFor('n.id')}
+      UNION SELECT d.follow_up_of_dispatch_id FROM crew_follow_up_nodes n CROSS JOIN dispatch_contexts d ON d.id = n.id WHERE d.follow_up_of_dispatch_id IS NOT NULL
+      UNION SELECT d.id FROM crew_follow_up_nodes n CROSS JOIN dispatch_contexts d ON d.follow_up_of_dispatch_id = n.id
+      UNION SELECT r.owner_dispatch_id FROM crew_follow_up_nodes n CROSS JOIN worker_terminal_resources r ON r.id = ${resourceFor('n.id')}
+      UNION SELECT r.origin_dispatch_id FROM crew_follow_up_nodes n CROSS JOIN worker_terminal_resources r ON r.id = ${resourceFor('n.id')}
     ) SELECT d.id AS key, 'explicit' AS branch, ${dispatchColumns},
       CASE WHEN lineage.id IS NOT NULL THEN json_object('owner_dispatch_id', lineage.owner_dispatch_id,
         'origin_dispatch_id', lineage.origin_dispatch_id) END AS lineage_resource,
       EXISTS(SELECT 1 FROM worker_dispatches WHERE dispatch_id = d.id) AS has_worker
-    FROM crew_follow_up_nodes n JOIN dispatch_contexts d ON d.id = n.id
+    FROM crew_follow_up_nodes n CROSS JOIN dispatch_contexts d ON d.id = n.id
     LEFT JOIN runs s ON s.id = d.run_id
     LEFT JOIN federated_dispatches f ON f.dispatch_id = d.id
     LEFT JOIN worker_dispatches w ON w.dispatch_id = d.id
