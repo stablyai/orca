@@ -6,6 +6,10 @@ import {
   MobileNativeChatInBotChatContext
 } from './mobile-native-chat-bot-identity'
 import { waitHostRead } from '#shared/automations/automation-chat-row'
+import {
+  SharedBotsNoticeContext,
+  useSharedBotsNotice
+} from '../../bots/shared-agents/shared-bots-notice'
 import { useMobileBotChatIdentity } from './use-mobile-bot-chat-identity'
 import {
   MobileSlackMirrorContext,
@@ -32,6 +36,7 @@ export function MobileSessionBotIdentity({
     () => (turnBotId ? waitHostRead(turnBotId, activity) : null),
     [turnBotId, activity]
   )
+  const closeNotice = useSharedBotsNotice(routeBot?.bot ?? null, client)
   const [sheetOpen, setSheetOpen] = useState(false)
   const openSheet = useCallback(() => setSheetOpen(true), [])
   // Only a chat this bot owns can be its Slack thread's.
@@ -48,7 +53,9 @@ export function MobileSessionBotIdentity({
       <MobileNativeChatBotIdentityContext.Provider value={turnBot}>
         <MobileNativeChatBotWaitsContext.Provider value={waits}>
           <MobileSlackMirrorContext.Provider value={slackMirror}>
-            {children}
+            <SharedBotsNoticeContext.Provider value={closeNotice}>
+              {children}
+            </SharedBotsNoticeContext.Provider>
             <MobileSlackMirrorSheet
               mirror={slackMirror}
               open={sheetOpen && slackMirror !== null}

@@ -1,6 +1,8 @@
 import { agentHookMasterPatch } from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { parseAgentHookAdmission } from '#shared/agent-hook-listener/configuration/agent-hook-consent'
-import { existsSync, readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { createReadStream, existsSync, readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE } from '#shared/feature-education/chat-ui-launch-tip-audience'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
@@ -12,6 +14,8 @@ import {
   openProfileStateDatabase,
   openProfileStateDatabaseReadOnly
 } from '../database/profile-state-database'
+import { withProfileStateReadSnapshot } from '../database/profile-state-read-snapshot'
+import { readProfileStateJsonAcceptance } from '../legacy-json/profile-state-json-acceptance'
 import { isSqliteAvailable as isProfileStateSqliteAvailable } from '../../../sqlite/sync-database'
 import {
   readProfileStateDomains,
@@ -31,6 +35,14 @@ import {
   seedTelemetryOnlyProfileJson,
   TELEMETRY_ONLY_PROFILE_COHORT_SEEDS
 } from '../../loading-store/profile-loading/new-profile-cohort-seeds'
+import { normalizeProxyBypassRules } from '#shared/network/network-proxy'
+import { isReleaseChannel, type ReleaseChannel } from '#shared/updater/release-channel'
+import { normalizeUpdateDelayDays } from '#shared/updater/update-delay'
+import {
+  decryptPersistedHttpProxyUrl,
+  PROTECTED_SECRET_SLOT,
+  ProtectedSecretPersistence
+} from '../../../credentials/protected-secret-persistence'
 import { isPlainRecord } from '#shared/validation/plain-record'
 import { sanitizeStringRecord } from '#shared/settings/desktop-settings-value-checks'
 
@@ -50,6 +62,13 @@ export type AgentHookSettingsUpdate = {
   settingsPath: string
 }
 
+export type OfflineUpdaterSettings = {
+  releaseChannelOverride: ReleaseChannel | null
+  updateDelayDays: number
+  httpProxyUrl: string
+  httpProxyBypassRules: string
+}
+
 /** The file the reader below takes settings from. */
 export function resolveAgentHookSettingsPath(location: ProfileStateOfflineLocation): string {
   const classification = classifyProfileStateStorage(location.dataFile, location.databaseFile)
@@ -57,6 +76,8 @@ export function resolveAgentHookSettingsPath(location: ProfileStateOfflineLocati
     ? location.dataFile
     : location.databaseFile
 }
+
+const OFFLINE_UPDATER_BUSY_TIMEOUT_MS = 100
 
 /** JSON-only profiles must not create SQLite while reading settings. */
 export function readAgentHookSettingsFromProfileState(
@@ -75,6 +96,90 @@ export function readAgentHookSettingsFromProfileState(
     throw result.error
   }
   return readAgentHookSettingsFromSettingsValue(result.values.get('settings'))
+}
+
+/** Read-only updater fields for a manual check before live backend settings arrive. */
+export async function readOfflineUpdaterSettingsFromProfileState(
+  location: ProfileStateOfflineLocation
+): Promise<OfflineUpdaterSettings> {
+  const classification = classifyProfileStateStorage(location.dataFile, location.databaseFile)
+  let values: Record<string, unknown>
+  if (classification === 'json-only' || classification === 'neither') {
+    assertProfileStateCanInitialize(location)
+    values =
+      classification === 'json-only'
+        ? parseProfileStateRoot(await readFile(location.dataFile, 'utf8'))
+        : {}
+  } else {
+    assertSqliteCapability()
+    const jsonHash = classification === 'both' ? await hashFileSha256(location.dataFile) : undefined
+    const opened = openProfileStateDatabaseReadOnly(location.databaseFile, location.profileId, {
+      verifyIntegrity: false,
+      busyTimeoutMs: OFFLINE_UPDATER_BUSY_TIMEOUT_MS
+    })
+    try {
+      values = Object.fromEntries(
+        withProfileStateReadSnapshot(opened.db, () => {
+          const marker =
+            jsonHash !== undefined ? readProfileStateJsonAcceptance(opened.db) : undefined
+          if (
+            jsonHash !== undefined &&
+            marker?.jsonHash !== jsonHash &&
+            marker?.pending?.jsonHash !== jsonHash
+          ) {
+            throw new Error(
+              'Profile state has both JSON and SQLite storage without a matching acceptance marker'
+            )
+          }
+          const result = readProfileStateDomainsWithRevisionFromDatabase(opened.db, [
+            'settings',
+            'ui'
+          ])
+          if (result.kind === 'unreadable') {
+            throw result.error
+          }
+          if (
+            marker &&
+            result.revision < (marker.pending?.acceptedRevision ?? marker.acceptedRevision)
+          ) {
+            throw new Error(
+              'Profile state has both JSON and SQLite storage without a matching acceptance marker'
+            )
+          }
+          return result.values
+        })
+      )
+    } finally {
+      opened.db.close()
+    }
+  }
+  const settings = isPlainRecord(values.settings) ? values.settings : {}
+  const ui = isPlainRecord(values.ui) ? values.ui : {}
+  const rawHttpProxyUrl = typeof settings.httpProxyUrl === 'string' ? settings.httpProxyUrl : ''
+  let httpProxyUrl = ''
+  if (rawHttpProxyUrl) {
+    const secrets = new ProtectedSecretPersistence()
+    await secrets.unsealAhead([
+      { slot: PROTECTED_SECRET_SLOT.httpProxyUrl, ciphertext: rawHttpProxyUrl }
+    ])
+    httpProxyUrl = decryptPersistedHttpProxyUrl(secrets, rawHttpProxyUrl).httpProxyUrl
+  }
+  return {
+    releaseChannelOverride: isReleaseChannel(ui.releaseChannelOverride)
+      ? ui.releaseChannelOverride
+      : null,
+    updateDelayDays: normalizeUpdateDelayDays(settings.updateDelayDays),
+    httpProxyUrl,
+    httpProxyBypassRules: normalizeProxyBypassRules(settings.httpProxyBypassRules)
+  }
+}
+
+async function hashFileSha256(filePath: string): Promise<string> {
+  const hash = createHash('sha256')
+  for await (const chunk of createReadStream(filePath)) {
+    hash.update(chunk)
+  }
+  return hash.digest('hex')
 }
 
 /** Caller retains maintenance ownership through import and fenced update. */
@@ -164,6 +269,7 @@ export function updateAgentHookSettingsInProfileState(
     const {
       experimentalUnifiedSidebar: _unifiedSidebar,
       unifiedSidebarView: _unifiedSidebarView,
+      agentDefaultSurface: _agentDefaultSurface,
       ...offlineCohortSeeds
     } = NEW_PROFILE_COHORT_SEEDS
     const cohortSeeds =

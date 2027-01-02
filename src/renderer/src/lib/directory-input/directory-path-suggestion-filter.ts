@@ -2,7 +2,7 @@ import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery
+  toSearchWords
 } from '#shared/quick-open/quick-open-path-search'
 
 export type WorktreeSymlinkPathSuggestion = {
@@ -48,9 +48,11 @@ export function getWorktreeSymlinkPathFilterState<T extends WorktreeSymlinkPathS
     }
   }
 
-  const searchQuery = toComposedSearchQuery(foldSearchText(queryTrimmed))
-  const matches = (entry: T): boolean =>
-    includesComposedSearchText(foldSearchText(entry.name), searchQuery)
+  const searchWords = toSearchWords(queryTrimmed)
+  const matches = (entry: T): boolean => {
+    const foldedName = foldSearchText(entry.name)
+    return searchWords.every((word) => includesComposedSearchText(foldedName, word))
+  }
   let filtered: T[]
   if (queryTrimmed && Number.isInteger(maxSuggestions) && maxSuggestions >= 0) {
     filtered = []

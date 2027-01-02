@@ -365,6 +365,11 @@ export function registerBrowserHistoryEdits(
 
   return {
     readSender,
+    /** Merges the saved history into every window's own list. */
+    shareSaved: (): void => {
+      const restored = { ...savedHistory(), removalId: '' }
+      broadcastToFullWindowsOrFallback(null, 'session:browser-history-edited', { restored })
+    },
     /** A save without the rows that another window removed while this one was on its way. */
     withoutRemoved: <T extends WorkspaceSessionPatch>(
       patch: T,

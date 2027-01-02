@@ -44,6 +44,8 @@ export type TuiAgentConfig = {
   argvPromptSeparatorDashPromptsOnly?: true
   /** Whole prompts the CLI would dispatch as subcommands even after the separator; a trailing space keeps them prompts. */
   argvReservedPrompts?: readonly string[]
+  /** The CLI reads a whole positional prompt that starts with `@` as a file path, even after the separator; a leading space keeps it a prompt. */
+  argvAtPromptsAreFiles?: true
   /** Native CLI flag that seeds the input without submitting (e.g. Claude's `--prefill <text>`); preferred over the paste-after-ready path. */
   draftPromptFlag?: string
   /** Startup env var that seeds the input without submitting, for agents with no `--prefill`-style flag (e.g. pi); avoids the paste-after-ready race. */

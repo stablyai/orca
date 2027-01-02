@@ -103,6 +103,7 @@ export function getRuntimeWorktreeRemovalOptionsKey(
     | 'verifiedMergedBranch'
     | 'beforePtyStop'
     | 'beforeCallerStop'
+    | 'shownCheckoutId'
   >
 ): string {
   // Forced retries must not coalesce onto an attempt refusing unverified PTY stop.
@@ -129,7 +130,11 @@ export function getRuntimeWorktreeRemovalOptionsKey(
   const vetoKey = options.beforePtyStop ? ':idle-veto' : ''
   // A removal that answers its caller early must not share a reply that never does, nor the reverse.
   const callerKey = options.beforeCallerStop ? ':reply-before-caller-stop' : ''
-  const removalKey = `${options.force ? 'force' : 'normal'}:${hooksKey}:${ptyKey}:${archiveKey}:${branchKey}${missingKey}${companionKey}${uncommittedKey}${mergedKey}${vetoKey}${callerKey}`
+  // Each person's answer must be about the checkout they were shown.
+  const shownKey = options.shownCheckoutId
+    ? `:shown=${JSON.stringify(options.shownCheckoutId)}`
+    : ''
+  const removalKey = `${options.force ? 'force' : 'normal'}:${hooksKey}:${ptyKey}:${archiveKey}:${branchKey}${missingKey}${companionKey}${uncommittedKey}${mergedKey}${vetoKey}${callerKey}${shownKey}`
   // An archive keeps the metadata a plain delete purges; they must never share one reply.
   return options.archive ? `archive:${removalKey}` : removalKey
 }

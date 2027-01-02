@@ -12,6 +12,16 @@ import {
 } from '../../shared/browser/passwords/browser-password-same-form'
 import { registrableDomainOf } from './browser-password-origin'
 import {
+  endpoint,
+  hasSecret,
+  isMatchingPendingCapture,
+  isRecordedCompetingForm,
+  isSameAttemptForm,
+  requiredAction,
+  type CompetingForm,
+  type PendingCapture
+} from './browser-password-login-competition'
+import {
   BrowserPasswordUsernames,
   type UsernameCandidate,
   USERNAME_CANDIDATE_TTL_MS
@@ -33,7 +43,9 @@ type Attempt = {
   startedAt: number
   // With overlapping logins, only this action can confirm the submission. Null means ambiguous.
   requiredAction?: string | null
+  competingForm?: CompetingForm
   pendingDestination?: string | null
+  edited?: boolean
   canConfirmRetry: boolean
   // submitted: still on the same document, and only the form going away counts as success (an
   // in-page route change alone doesn't, as in Chromium); navigating: a cross-document load
@@ -57,55 +69,108 @@ export type BrowserPasswordLoginTrackerOptions = {
 // Time the next document gets to show the same form again (Chrome's "form reappeared" failure).
 const NEXT_DOCUMENT_SETTLE_MS = 2500
 
-function endpoint(capture: BrowserPasswordGuestCapture): string | null {
-  const { action, submitterAction: url = action } = capture
-  return webEndpoint(url)
-}
-
-function requiredAction(
-  current: BrowserPasswordGuestCapture,
-  other: BrowserPasswordGuestCapture | undefined,
-  previous?: string | null
-): string | null | undefined {
-  if (
-    !other ||
-    (samePasswordInput(current, other) && current.submitterAction === other.submitterAction)
-  ) {
-    return previous
-  }
-  // Keep one action, never the previous login. More competitors make the redirect ambiguous.
-  if (previous !== undefined) {
-    return null
-  }
-  const action = endpoint(current)
-  const competing = endpoint(other)
-  return competing && action !== competing ? action : null
-}
-
-function hasSecret(capture: BrowserPasswordGuestCapture): boolean {
-  return Boolean(capture.password || capture.newPassword)
-}
-
 /**
  * Decides, per browser tab, whether a typed login worked, using Chromium's signals rebuilt from
  * DOM and navigation events: provisional save on typing, failure on an HTTP error or the same form
  * showing up again, success when the next page settles without it or the submitted form goes away.
  */
 export class BrowserPasswordLoginTracker {
-  private pendingCapture: { origin: string; capture: BrowserPasswordGuestCapture } | null = null
+  private pendingCapture: PendingCapture | null = null
   private attempt: Attempt | null = null
+  private changedUsername?: { origin: string; previous: UsernameCandidate; started: boolean }
   private lastSameDocSuccess: SameDocSuccess | null = null
   private readonly usernames = new BrowserPasswordUsernames(() => this.options.now())
 
   constructor(private readonly options: BrowserPasswordLoginTrackerOptions) {}
 
   typed(origin: string, capture: BrowserPasswordGuestCapture): void {
+    if (
+      this.attempt &&
+      this.attempt.stage !== 'loaded' &&
+      isSameAttemptForm(this.attempt, origin, capture.formSignature)
+    ) {
+      this.attempt.edited = !hasSecret(capture) || !samePasswordInput(this.attempt.capture, capture)
+    }
     if (hasSecret(capture)) {
+      this.preservePendingCompetitor(origin, capture)
       this.pendingCapture = { origin, capture }
     } else if (
       this.pendingCapture?.origin === origin &&
       this.pendingCapture.capture.formSignature === capture.formSignature
     ) {
+      this.pendingCapture = null
+    }
+  }
+
+  private preservePendingCompetitor(origin: string, capture: BrowserPasswordGuestCapture): void {
+    if (
+      this.attempt &&
+      this.attempt.stage !== 'loaded' &&
+      this.pendingCapture &&
+      (this.pendingCapture.origin !== origin ||
+        this.pendingCapture.capture.formSignature !== capture.formSignature ||
+        webEndpoint(this.pendingCapture.capture.action) !== webEndpoint(capture.action)) &&
+      !isSameAttemptForm(
+        this.attempt,
+        this.pendingCapture.origin,
+        this.pendingCapture.capture.formSignature
+      ) &&
+      !isRecordedCompetingForm(this.attempt, this.pendingCapture)
+    ) {
+      // Preserve a competing form's constraint before another form's edit or submit replaces pendingCapture.
+      const competing = this.pendingCapture
+      this.attempt.requiredAction = requiredAction(
+        this.attempt.capture,
+        competing.capture,
+        this.attempt.requiredAction
+      )
+      this.attempt.competingForm =
+        this.attempt.requiredAction !== null
+          ? {
+              origin: competing.origin,
+              formSignature: competing.capture.formSignature,
+              action: endpoint(competing.capture)
+            }
+          : undefined
+    }
+  }
+
+  // A script can navigate before the typing debounce. This evidence can only veto an offer.
+  navigationInput(
+    origin: string,
+    username: string | null,
+    action: string | null,
+    formSignature: string | null = null
+  ): void {
+    if (username) {
+      const previous = this.usernames.peek(origin)
+      if (previous && previous.username !== username) {
+        this.changedUsername = { origin, previous, started: false }
+      }
+    }
+    const attempt = this.attempt
+    if (attempt && attempt.stage !== 'loaded') {
+      if (formSignature !== null && isSameAttemptForm(attempt, origin, formSignature)) {
+        attempt.requiredAction = null
+        attempt.competingForm = undefined
+        return
+      }
+      const recorded = attempt.competingForm
+      if (
+        recorded &&
+        action !== null &&
+        formSignature !== null &&
+        recorded.origin === origin &&
+        recorded.formSignature === formSignature &&
+        recorded.action === webEndpoint(action)
+      ) {
+        return
+      }
+      attempt.requiredAction = requiredAction(attempt.capture, { action }, attempt.requiredAction)
+      if (attempt.requiredAction === null) {
+        attempt.competingForm = undefined
+      }
+    } else if (!attempt) {
       this.pendingCapture = null
     }
   }
@@ -156,22 +221,42 @@ export class BrowserPasswordLoginTracker {
         capture.submitterAction === previous.capture.submitterAction) &&
       samePasswordInput(capture, previous.capture)
     ) {
-      if (this.pendingCapture && samePasswordInput(capture, this.pendingCapture.capture)) {
+      if (
+        this.pendingCapture &&
+        (samePasswordInput(capture, this.pendingCapture.capture) ||
+          isSameAttemptForm(
+            previous,
+            this.pendingCapture.origin,
+            this.pendingCapture.capture.formSignature
+          ))
+      ) {
         this.pendingCapture = null
       }
+      previous.edited = false
       if (previous.requiredAction === undefined) {
         // A script can restart its pending load at a different URL from the form action.
         previous.requiredAction = previous.pendingDestination ?? endpoint(previous.capture)
       }
       return
     }
+    this.preservePendingCompetitor(origin, capture)
+    const sameSubmittedForm =
+      previous?.stage === 'submitted' &&
+      previous.origin === origin &&
+      previous.capture.formSignature === capture.formSignature
     // Allow corrections after inline validation unless another form or a live load can still win.
     const overlaps =
       previous?.stage === 'submitted'
-        ? previous.requiredAction !== undefined ||
-          previous.capture.formSignature !== capture.formSignature
+        ? previous.requiredAction !== undefined || !sameSubmittedForm
         : loading && previous?.stage === 'navigating'
-    this.startAttempt(origin, capture, 'submitted', overlaps ? previous : undefined, loading)
+    this.startAttempt(
+      origin,
+      capture,
+      'submitted',
+      overlaps ? previous : undefined,
+      loading,
+      sameSubmittedForm
+    )
     this.schedule(BROWSER_PASSWORD_SAME_DOCUMENT_FAILURE_MS, () => {
       if (this.attempt?.stage === 'submitted') {
         this.dropAttempt()
@@ -191,6 +276,12 @@ export class BrowserPasswordLoginTracker {
   }
 
   navigationStarted(rendererInitiated: boolean, url?: string): void {
+    // An interrupted request or a 204 response never commits.
+    if (this.changedUsername?.started || !rendererInitiated) {
+      this.changedUsername = undefined
+    } else if (this.changedUsername) {
+      this.changedUsername.started = true
+    }
     this.lastSameDocSuccess = null
     // A form POST or script navigation the detector saw no submit signal for still counts.
     if (!this.attempt && this.pendingCapture && rendererInitiated) {
@@ -198,11 +289,18 @@ export class BrowserPasswordLoginTracker {
     }
     const attempt = this.attempt
     if (attempt && (attempt.stage === 'submitted' || rendererInitiated)) {
-      let action = requiredAction(
-        attempt.capture,
-        attempt.stage === 'loaded' ? undefined : this.pendingCapture?.capture,
-        attempt.requiredAction
-      )
+      const pending =
+        attempt.stage === 'loaded' ||
+        isMatchingPendingCapture(attempt, this.pendingCapture) ||
+        isRecordedCompetingForm(attempt, this.pendingCapture)
+          ? undefined
+          : this.pendingCapture
+      // An unsubmitted edit on the same form invalidates the submission even across formaction.
+      let action =
+        (attempt.stage !== 'loaded' && attempt.edited) ||
+        (pending && isSameAttemptForm(attempt, pending.origin, pending.capture.formSignature))
+          ? null
+          : requiredAction(attempt.capture, pending?.capture, attempt.requiredAction)
       // An identical retry can also fall through to the original form's native action.
       if (action && action === attempt.pendingDestination && !targetsPasswordAction(url, action)) {
         action = endpoint(attempt.capture)
@@ -223,6 +321,11 @@ export class BrowserPasswordLoginTracker {
   }
 
   navigated(httpStatus: number): void {
+    const changed = this.changedUsername
+    this.changedUsername = undefined
+    if (changed && this.usernames.peek(changed.origin) === changed.previous) {
+      this.usernames.picked(changed.origin)
+    }
     // A submission that never started its own navigation belongs to the replaced document.
     if (this.attempt?.stage === 'submitted') {
       return this.dropAttempt()
@@ -232,6 +335,8 @@ export class BrowserPasswordLoginTracker {
     }
     this.attempt.pendingDestination = null
     this.attempt.requiredAction = undefined
+    this.attempt.competingForm = undefined
+    this.attempt.edited = false
     this.pendingCapture = null
     if (httpStatus >= 400) {
       this.dropAttempt()
@@ -304,7 +409,8 @@ export class BrowserPasswordLoginTracker {
     capture: BrowserPasswordGuestCapture,
     stage: Attempt['stage'],
     previous?: Attempt,
-    loading = false
+    loading = false,
+    sameSubmittedForm = false
   ): void {
     this.cancelTimer()
     this.pendingCapture = null
@@ -322,12 +428,37 @@ export class BrowserPasswordLoginTracker {
       // Clear any earlier site candidate so a later formReturned remembers this attempt's username.
       this.usernames.clear(origin)
     }
+    // A same-form correction supersedes its own failed attempt; keep only external constraints.
+    const competingDestination = sameSubmittedForm
+      ? previous?.competingForm?.pendingDestination
+      : previous?.pendingDestination
+    let nextRequiredAction =
+      sameSubmittedForm && previous?.requiredAction && previous.competingForm
+        ? requiredAction(capture, { action: previous.competingForm.action })
+        : requiredAction(capture, previous?.capture, previous?.requiredAction)
+    if (nextRequiredAction && competingDestination === nextRequiredAction) {
+      nextRequiredAction = null
+    }
+    const competingForm =
+      nextRequiredAction !== null && nextRequiredAction !== undefined && previous
+        ? sameSubmittedForm
+          ? previous.competingForm
+          : previous.requiredAction === undefined
+            ? {
+                origin: previous.origin,
+                formSignature: previous.capture.formSignature,
+                action: endpoint(previous.capture),
+                pendingDestination: previous.pendingDestination
+              }
+            : undefined
+        : undefined
     this.attempt = {
       origin,
       capture,
       candidate,
       startedAt,
-      requiredAction: requiredAction(capture, previous?.capture, previous?.requiredAction),
+      requiredAction: nextRequiredAction,
+      competingForm,
       canConfirmRetry:
         !loading &&
         previous?.stage === 'submitted' &&
@@ -381,6 +512,7 @@ export class BrowserPasswordLoginTracker {
   }
 
   navigationFailed(): void {
+    this.changedUsername = undefined
     this.dropAttempt()
   }
 

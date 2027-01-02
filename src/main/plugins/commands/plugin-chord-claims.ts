@@ -4,6 +4,7 @@ import {
   type BrowserPageTabShortcut
 } from '#shared/browser/guest-lifecycle/browser-page-command-target'
 import {
+  nativeChatPromptClaimsShortcut,
   textInputOwnsComposition,
   type TextShortcutInput
 } from '#shared/keybindings/text-input-shortcut-policy'
@@ -53,6 +54,43 @@ export function pluginServiceChordSource(
   }
 }
 
+function isBoundToChord(
+  command: PluginCommandRegistration,
+  input: TextShortcutInput,
+  keybindings: KeybindingOverrides | undefined,
+  matchOptions: KeybindingMatchOptions
+): boolean {
+  return (
+    pluginCommandMatchesChord(command, input, process.platform, keybindings, matchOptions) &&
+    chordSource.isRunnable(command.pluginKey)
+  )
+}
+
+/** Whether a live plugin binds a key that neither types nor edits text. */
+export function pluginBindsNonEditingChord(
+  input: TextShortcutInput,
+  keybindings: KeybindingOverrides | undefined,
+  hasActiveWorkspace: () => boolean
+): boolean {
+  if (nativeChatPromptClaimsShortcut(input, process.platform)) {
+    return false
+  }
+  let activeWorkspace: boolean | undefined
+  const workspaceIsActive = (): boolean => {
+    if (activeWorkspace === undefined) {
+      activeWorkspace = hasActiveWorkspace()
+    }
+    return activeWorkspace
+  }
+  return chordSource
+    .commands()
+    .some(
+      (command) =>
+        (!isWorkspaceScopedPluginContext(command.context) || workspaceIsActive()) &&
+        isBoundToChord(command, input, keybindings, { context: 'app' })
+    )
+}
+
 /** Hands a key a live plugin binds back to the renderer in place of Orca's action; returns whether it did. */
 export function claimChordForPlugin(args: {
   action: WindowShortcutAction
@@ -61,14 +99,17 @@ export function claimChordForPlugin(args: {
   matchOptions: KeybindingMatchOptions
   isAutoRepeat: boolean
   target: Pick<WebContents, 'send'> | null
+  hasActiveWorkspace: boolean
 }): boolean {
-  const { action, input, keybindings, matchOptions, isAutoRepeat, target } = args
-  // The renderer decides workspace eligibility for raw keys that a fallback would otherwise take.
+  const { action, input, keybindings, matchOptions, isAutoRepeat, target, hasActiveWorkspace } =
+    args
+  // Workspace commands only outrank raw fallback keys when this window has an active workspace.
   const includeWorkspaceCommands =
-    isPunctuationIndexJump(action, input, process.platform) ||
-    (action.type === 'zoom' &&
-      action.direction === 'in' &&
-      !hasDirectZoomInBinding(input, process.platform, keybindings))
+    hasActiveWorkspace &&
+    (isPunctuationIndexJump(action, input, process.platform) ||
+      (action.type === 'zoom' &&
+        action.direction === 'in' &&
+        !hasDirectZoomInBinding(input, process.platform, keybindings)))
   // Why: Force Reload must not need the renderer.
   if (action.type === 'forceReload' || textInputOwnsComposition(input)) {
     return false
@@ -78,8 +119,7 @@ export function claimChordForPlugin(args: {
     .find(
       (candidate) =>
         (includeWorkspaceCommands || !isWorkspaceScopedPluginContext(candidate.context)) &&
-        pluginCommandMatchesChord(candidate, input, process.platform, keybindings, matchOptions) &&
-        chordSource.isRunnable(candidate.pluginKey)
+        isBoundToChord(candidate, input, keybindings, matchOptions)
     )
   if (!command) {
     return false

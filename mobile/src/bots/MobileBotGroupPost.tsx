@@ -140,7 +140,7 @@ export function MobileBotGroupPost({
   const toggleUserMessage = useCallback(() => setUserMessageOpen((open) => !open), [])
   // The phone's own pictures stay up as the post is listed, so its photos don't load again.
   const [previews] = useState(() => pending?.images.map(({ previewUri }) => previewUri))
-  // Memoized on message alone so pinch-zoom fontScale steps never rescan text or rebuild blocks.
+  // Memoized on message alone so text size steps never rescan text or rebuild blocks.
   const ownerPost = useMemo(() => {
     if (message.author.kind !== 'owner') {
       return null

@@ -4,20 +4,19 @@ import { quitProcess } from '../../startup/quit/process-quit-request'
 import { fullAppWindows, mainWindowWebContents } from '../../window/app-window-registry'
 import { prepareWindowForRestart } from '../../window/renderer-relays/native-unload-coordinator'
 
-let recoveryRestartRequested = false
+let lastMoveRestart = 0
 
 /** The next startup finishes a journaled move before the profile loads. */
 export function restartToFinishMove(
   event: Pick<IpcMainInvokeEvent, 'sender'> | undefined,
-  reason: Parameters<typeof relaunchAppIfPossible>[0]
+  reason: Parameters<typeof relaunchAppIfPossible>[0],
+  recoveryCreatedAt?: number
 ): void {
   // A replacement core can rediscover the same journal after the user cancelled the restart.
-  if (!event) {
-    if (recoveryRestartRequested) {
-      return
-    }
-    recoveryRestartRequested = true
+  if (recoveryCreatedAt !== undefined && recoveryCreatedAt <= lastMoveRestart) {
+    return
   }
+  lastMoveRestart = Math.max(lastMoveRestart, recoveryCreatedAt ?? Date.now())
   void prepareEveryWindow(event?.sender ?? mainWindowWebContents()).finally(() => {
     // Quit, not exit: the window and the store flush the slept panes on the way out.
     setTimeout(async () => {

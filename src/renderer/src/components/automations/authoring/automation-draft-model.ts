@@ -1,7 +1,6 @@
 import { buildAutomationRrule } from '#shared/automations/scheduling/automation-schedule-occurrences'
 import { automationLaunchInputs } from '#shared/automations/launch/automation-launch-choices'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
-import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import type { Automation, AutomationPrecheck } from '#shared/automations/automation-definition'
 import type { Worktree } from '#shared/worktree/types'
 import {
@@ -93,10 +92,6 @@ export function buildDraftSchedule(
           }),
     missedRunGraceMinutes: Number.isFinite(rawGrace) ? Math.max(0, rawGrace) : 720
   }
-}
-
-export function getAgentLabel(agentId: string): string {
-  return getAgentCatalog().find((agent) => agent.id === agentId)?.label ?? agentId
 }
 
 /** The field's error, or null when the draft's extras can be saved. */

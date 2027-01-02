@@ -65,7 +65,8 @@ function BotSlackSetupFlow({
   onClose,
   aside,
   tokenBrowser,
-  forgetTokenDraft
+  forgetTokenDraft,
+  onUnsavedChange
 }: SlackSetupFlowProps): React.JSX.Element {
   const t = useTranslate()
   const hostName = useBotHostLabel(bot.hostId)
@@ -263,6 +264,7 @@ function BotSlackSetupFlow({
             error={step.error}
             onUse={(useTeamId) => void handOff(useTeamId)}
             onSubmit={submitToken}
+            onUnsavedChange={onUnsavedChange}
             onCancel={onClose}
           />
         ) : offer && offer.teamIds.length === 1 && !anotherWay ? (
@@ -293,6 +295,7 @@ function BotSlackSetupFlow({
               busy={false}
               error={step.error}
               onSubmit={submitToken}
+              onUnsavedChange={onUnsavedChange}
             />
           </div>
         )

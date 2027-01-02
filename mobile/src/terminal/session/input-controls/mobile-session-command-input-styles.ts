@@ -1,4 +1,6 @@
-import { radii, spacing } from '../../../theme/mobile-theme'
+import { StyleSheet } from 'react-native'
+
+import { spacing } from '../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../theme/themed-styles'
 
 export const mobileSessionCommandInputStylesSheet = themedStyleSheet((colors) => ({
@@ -6,24 +8,20 @@ export const mobileSessionCommandInputStylesSheet = themedStyleSheet((colors) =>
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: spacing.sm,
-    marginHorizontal: spacing.lg,
-    marginVertical: spacing.xs,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    borderRadius: radii.group,
-    backgroundColor: colors.translucentFill
+    backgroundColor: colors.bgPanel,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.borderSubtle,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm
   },
   // The update notice in the banner's place: its row, then the same dismiss.
   createWarningNotice: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingRight: spacing.md,
-    marginHorizontal: spacing.lg,
-    marginVertical: spacing.xs,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    borderRadius: radii.group,
-    backgroundColor: colors.translucentFill
+    backgroundColor: colors.bgPanel,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.borderSubtle,
+    paddingRight: spacing.md
   },
   createWarningNoticeRow: { flex: 1, minWidth: 0 },
   createWarningText: {

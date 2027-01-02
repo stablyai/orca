@@ -13,11 +13,14 @@ import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
 import { isValidGitDirectory } from '../../source-control/resolve-git-dir'
 import { getErrorCode } from '../worktree-operation-options'
 import { isHiddenTrackedFile } from './hidden-tracked-edits'
+import { SYSTEM_FILE_NAMES } from './regenerable-local-paths'
 
 // Bounds the Git processes one removal check runs at once across submodules.
 export const SUBMODULE_CHECK_CONCURRENCY = 4
 // Past this many submodule directories the scan gives up and Git's refusal stands.
 const MAX_SCANNED_DIRECTORIES = 10_000
+// Past this many entries without a file, an uninitialized submodule folder counts as holding one.
+const MAX_UNINITIALIZED_ENTRIES = 1_000
 // A deinitialized parent removes nested checkouts, so never chdir to a recorded core.worktree.
 const GIT_DIR_ARGS = ['--git-dir=.', '--work-tree=.'] as const
 
@@ -203,7 +206,7 @@ async function readSubmoduleRepository(
   })
   if (!entry) {
     // Status cannot see files under an uninitialized gitlink, but the forced remove deletes them.
-    if ((await readDirectoryEntries(submodule)).length > 0) {
+    if (await hasUninitializedSubmoduleFile(submodule)) {
       throw new Error(`Uninitialized submodule directory is not empty: ${submodule}`)
     }
     return null
@@ -217,6 +220,38 @@ async function readSubmoduleRepository(
     throw new Error(`Unreadable submodule marker: ${marker}`)
   }
   return realpath(resolved)
+}
+
+/**
+ * Whether an uninitialized submodule folder holds a file; true when the search is cut short.
+ * As elsewhere in a checkout, links, system files and empty folders hold nothing a removal would lose.
+ */
+export async function hasUninitializedSubmoduleFile(submodule: string): Promise<boolean> {
+  const root = await lstat(submodule).catch((error: unknown) => {
+    if (getErrorCode(error) === 'ENOENT') {
+      return null
+    }
+    throw error
+  })
+  if (!root || root.isSymbolicLink()) {
+    return false
+  }
+  const directories = [submodule]
+  let visited = 0
+  // Grows while it is walked, so files near the top are found first.
+  for (const directory of directories) {
+    for (const entry of await readDirectoryEntries(directory)) {
+      if (++visited > MAX_UNINITIALIZED_ENTRIES) {
+        return true
+      }
+      if (entry.isDirectory()) {
+        directories.push(join(directory, entry.name))
+      } else if (!entry.isSymbolicLink() && !SYSTEM_FILE_NAMES.has(entry.name)) {
+        return true
+      }
+    }
+  }
+  return false
 }
 
 async function addRepository(repository: string, scan: RepositoryScan): Promise<boolean> {

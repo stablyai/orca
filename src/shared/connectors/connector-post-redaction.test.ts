@@ -90,8 +90,17 @@ describe('redactPostText', () => {
         `a${escape}Bearer ${GONE}${escape}b`
       )
     }
-    const word = `my${key} C:\\new\\nghp_your_token_here myBearer ${OPAQUE} \\nBearer tokens are fine`
-    expect(redactPostText(word)).toBe(word)
+    for (const space of ['%20', '+', '%2520', '\\u0020']) {
+      expect(redactPostText(`?auth=Bearer${space}${OPAQUE}&b=1, Bearer${space}${OPAQUE}.`)).toBe(
+        `?auth=Bearer${space}${GONE}&b=1, Bearer${space}${GONE}.`
+      )
+    }
+    for (const word of [
+      `my${key} C:\\new\\nghp_your_token_here myBearer ${OPAQUE} \\nBearer tokens are fine`,
+      `?q=bearer+token+authentication+oauth+2 Bearer%20tokens%20in%202%20steps myBearer%20${OPAQUE}`
+    ]) {
+      expect(redactPostText(word)).toBe(word)
+    }
   })
 
   it('counts "-", "_" and "~" as part of a Bearer token, also as its last character', () => {

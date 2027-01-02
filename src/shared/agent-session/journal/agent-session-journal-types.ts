@@ -139,6 +139,9 @@ export type AgentJournalToolCallItem = NativeChatToolMetadata & {
   /** Only beside `state: 'failed'`, which builds that predate it read as they always did. Read
    *  both through `agentJournalToolCallLifecycle`. */
   endedAs?: AgentJournalToolCallEnding
+  /** Host clock when a live or history catch-up write ended a saved running call; observedAt stays
+   *  its start. Absent for a call already settled when first written. */
+  completedAt?: number
   output?: AgentJournalBoundedPayload
   /** Saved edges omit or change the pull request URLs from the original result. */
   incompletePrEvidence?: true

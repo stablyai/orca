@@ -1,6 +1,7 @@
 /** Transport stamps proven scope; unstamped calls are local desktop/owner CLI. Non-owner methods require an explicitly granted permission. */
 import { MOBILE_RPC_METHOD_ALLOWLIST } from '../server/runtime-rpc-mobile-method-allowlist'
 import { memberMayCall, teammateMethodClass } from '../../../bots/team-share/teammate-rules'
+import { isBotLevelsReleased } from '#shared/bots/sharing/bot-levels-release'
 import { BOT_TEAM_PAUSED_TEXT } from '#shared/bots/sharing/bot-share-role'
 import { PHONE_CHAT_METHODS } from './phone-chat-methods'
 import type { RpcMethodPermission, RuntimeDeviceGrant } from './rpc-method-permission'
@@ -40,6 +41,15 @@ export type BotShareCallerScope = {
   /** This teammate's view of the owner's own workspace in the agent's Home: its tab writes land in
    *  the host's list, as in a worker workspace, the teammate acting. */
   viewsOwnerList?: true
+}
+
+/** Whether this person has the shared agent's settings: full access, on a connection that works in its
+ *  workspaces. A Member, a phone and a chats-only Orca don't, whatever a method lets them name, nor anyone
+ *  until the levels are released. */
+export function teammateMayChangeBot(
+  scope: Pick<BotShareCallerScope, 'workspaceTier' | 'member' | 'paused'>
+): boolean {
+  return isBotLevelsReleased() && scope.workspaceTier === true && !scope.member && !scope.paused
 }
 
 export const OWNER_RPC_CALLER_SCOPE: RpcCallerScope = { kind: 'owner' }

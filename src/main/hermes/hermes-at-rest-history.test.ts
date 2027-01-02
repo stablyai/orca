@@ -1,294 +1,53 @@
-import { mkdtemp, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { agentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type {
   AgentJournalItemBody,
   AgentJournalMessageItem
 } from '#shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
-import { AcpStructuredSessionAdapter } from '../acp/session/acp-structured-session-adapter'
 import {
   closeTestAgentSessionDatabase,
   openTestAgentSessionDatabase
 } from '../runtime/agent-session/records/agent-session-record-store-test-harness'
-import { openStructuredAgentSessionConversationJournal } from '../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
-import { refreshOpenStructuredAgentSessionAtRestHistory } from '../native-chat/agent-session-wire/host/structured-agent-session-at-rest-history-refresh'
-import type { StructuredAgentSessionHostSession } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
-import { recordingStructuredAgentSessionLogger } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-logger.test-fixture'
-import type { StructuredAgentRegistration } from '../native-chat/agent-session-wire/providers/structured-agent-registry'
 import { readHermesChatTranscriptWithAliases } from '../native-chat/transcript-history/hermes/transcript-hermes-sqlite'
-import SyncDatabase from '../sqlite/sync-database'
 import { HERMES_LAUNCH_SPEC } from './hermes-acp-launch-spec'
+import {
+  adoptedChatWithDb,
+  BASE_TS,
+  bodyText,
+  cleanupHermesAtRestHarnesses,
+  compactInPlace,
+  insertRow,
+  listAllJournalBodies
+} from './hermes-at-rest-history.test-fixture'
+
+const adoptedChat = (
+  sessionId: string,
+  saved: readonly (readonly [string, string | AgentJournalItemBody])[]
+) => adoptedChatWithDb(openTestAgentSessionDatabase, sessionId, saved)
+
+const readHermesViaWorkerMock = vi.hoisted(() =>
+  vi.fn<
+    (
+      args: Parameters<typeof readHermesChatTranscriptWithAliases>[0],
+      signal?: AbortSignal
+    ) => Promise<ReturnType<typeof readHermesChatTranscriptWithAliases>>
+  >()
+)
 
 vi.mock('../ai-vault/scanners/hermes/session-scanner-hermes-worker', () => ({
-  readHermesChatTranscriptWithAliasesViaWorker: async (
-    args: Parameters<typeof readHermesChatTranscriptWithAliases>[0]
-  ) => readHermesChatTranscriptWithAliases(args)
+  readHermesChatTranscriptWithAliasesViaWorker: (
+    args: Parameters<typeof readHermesChatTranscriptWithAliases>[0],
+    signal?: AbortSignal
+  ) =>
+    readHermesViaWorkerMock.getMockImplementation()
+      ? readHermesViaWorkerMock(args, signal)
+      : Promise.resolve(readHermesChatTranscriptWithAliases(args))
 }))
 
-const NOW = 1_800_000_000_000
-const BASE_TS = 1_797_190_000
-
-const cleanupPaths: string[] = []
-const cleanupClosers: (() => Promise<void>)[] = []
-
 afterEach(async () => {
-  for (const close of cleanupClosers.splice(0)) {
-    await close()
-  }
-  for (const root of cleanupPaths.splice(0)) {
-    await closeTestAgentSessionDatabase(join(root, 'state'))
-    await rm(root, { recursive: true, force: true })
-  }
+  readHermesViaWorkerMock.mockReset()
+  await cleanupHermesAtRestHarnesses(closeTestAgentSessionDatabase)
 })
-
-function createHermesStateDb(dbPath: string): SyncDatabase {
-  const db = new SyncDatabase(dbPath)
-  db.exec(`
-    PRAGMA journal_mode = WAL;
-    CREATE TABLE sessions (
-      id TEXT PRIMARY KEY,
-      source TEXT NOT NULL,
-      model_config TEXT,
-      parent_session_id TEXT,
-      started_at REAL NOT NULL,
-      ended_at REAL,
-      end_reason TEXT,
-      title TEXT
-    );
-    CREATE TABLE messages (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      session_id TEXT NOT NULL,
-      role TEXT NOT NULL,
-      content TEXT,
-      tool_call_id TEXT,
-      tool_calls TEXT,
-      reasoning TEXT,
-      reasoning_content TEXT,
-      timestamp REAL NOT NULL,
-      active INTEGER NOT NULL DEFAULT 1,
-      compacted INTEGER NOT NULL DEFAULT 0,
-      display_order INTEGER,
-      message_uid TEXT
-    );
-  `)
-  return db
-}
-
-function buildHermesRecord(
-  sessionId: string,
-  hermesHome: string,
-  providerSessionId: string
-): AgentSessionRecord {
-  return {
-    schemaVersion: 2,
-    sessionId,
-    location: {
-      executionHostId: 'local',
-      wslDistro: null,
-      workspaceId: 'workspace-1',
-      workspaceKind: 'git-worktree'
-    },
-    provider: 'hermes',
-    providerHandleChain: [
-      {
-        linkId: 'link-1',
-        handle: {
-          agent: 'hermes',
-          transport: 'acp',
-          nativeId: providerSessionId
-        },
-        origin: 'adopted',
-        mintedAtFence: 1,
-        observedAt: NOW
-      }
-    ],
-    accountHome: { variable: 'HERMES_HOME', path: hermesHome },
-    lease: {
-      sessionId,
-      runtimeKind: 'native',
-      runtimeFence: 1,
-      handoffStage: null,
-      provenHandleLinkId: null,
-      ownerProcess: null,
-      reservedSpawnToken: null,
-      leaseDeadlineAt: NOW,
-      lastRenewedAt: NOW,
-      handoffOperationId: null,
-      claimKeyId: 'key-1',
-      claimStatus: 'released',
-      unreconciled: false,
-      deathEvidence: null
-    },
-    createdAt: NOW,
-    updatedAt: NOW
-  }
-}
-
-async function listAllJournalBodies(
-  journal: StructuredAgentSessionHostSession['journal']
-): Promise<AgentJournalItemBody[]> {
-  const bodies: AgentJournalItemBody[] = []
-  await journal.reads.visitItems(
-    { kinds: ['message', 'tool-call', 'turn', 'status'] },
-    (_, __, body) => {
-      bodies.push(body)
-    }
-  )
-  return bodies
-}
-
-function bodyText(body: AgentJournalItemBody): string {
-  if (body.kind !== 'message') {
-    return body.kind
-  }
-  return body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
-}
-
-function buildHermesRegistration(dataDirectory: string): StructuredAgentRegistration {
-  const unexpected = () => Promise.reject(new Error('unexpected ACP child start'))
-  const adapter = new AcpStructuredSessionAdapter({
-    spec: HERMES_LAUNCH_SPEC,
-    dataDirectory,
-    resolveLaunch: unexpected,
-    readLaunch: unexpected,
-    connect: () => {
-      throw new Error('unexpected ACP child start')
-    }
-  })
-  return {
-    definition: {
-      agent: 'hermes',
-      handleTransport: 'acp',
-      accountHomeVariable: 'HERMES_HOME',
-      instructionsEachStart: true,
-      capabilities: {
-        rewind: false,
-        compact: true,
-        threadGoal: false,
-        contextUsage: true,
-        imagePrompts: true,
-        steering: 'queue',
-        approvalEnforcement: 'orca'
-      },
-      restingOptions: {
-        acceptsKey: () => false,
-        fallbackModels: () => null,
-        effortDefaultsToModel: false
-      }
-    },
-    adapter
-  }
-}
-
-async function setupHermesHarness(sessionId: string, providerSessionId: string) {
-  const root = await mkdtemp(join(tmpdir(), 'orca-hermes-reconcile-'))
-  cleanupPaths.push(root)
-  const dbPath = join(root, 'state.db')
-  const db = createHermesStateDb(dbPath)
-  cleanupClosers.push(async () => {
-    HERMES_LAUNCH_SPEC.forgetAtRestHistory?.(sessionId)
-    db.close()
-  })
-
-  const record = buildHermesRecord(sessionId, root, providerSessionId)
-  const view = agentSessionConversationView(record)
-  const journalDatabase = await openTestAgentSessionDatabase(join(root, 'state'))
-  const { logger } = recordingStructuredAgentSessionLogger()
-  const store = {
-    getConversation: () => view,
-    replacedRuntime: () => undefined,
-    usageLimitContinueCancelReceipt: () => undefined
-  }
-  const registration = buildHermesRegistration(join(root, 'data'))
-  const agents = {
-    registration: (agent: string) => (agent === 'hermes' ? registration : null)
-  }
-
-  const openAtRest = async () => {
-    const opened = (
-      await openStructuredAgentSessionConversationJournal({ journalDatabase, logger, store }, view)
-    ).session
-    cleanupClosers.push(async () => {
-      await opened.journal.close()
-    })
-    return opened
-  }
-
-  const refresh = async (opened: StructuredAgentSessionHostSession) => {
-    const sessions = new Map<string, StructuredAgentSessionHostSession>([[sessionId, opened]])
-    await refreshOpenStructuredAgentSessionAtRestHistory(
-      {
-        deps: {
-          store,
-          logger,
-          agents
-        },
-        sessions,
-        isStarting: () => false
-      },
-      sessionId
-    )
-  }
-
-  return { db, dbPath, openAtRest, refresh, root }
-}
-
-function insertRow(db: SyncDatabase, session: string, n: number): void {
-  db.prepare(
-    `INSERT INTO messages (session_id, role, content, reasoning, timestamp, display_order, message_uid)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`
-  ).run(
-    session,
-    n % 2 === 1 ? 'user' : 'assistant',
-    `message ${n}`,
-    n === 4 ? 'reasoning 4' : null,
-    BASE_TS + n,
-    n,
-    `uid-${n}`
-  )
-}
-
-/** In-place compaction: archives every live row, then carries the last two under new row ids. */
-function compactInPlace(db: SyncDatabase, session: string): void {
-  db.prepare(
-    'UPDATE messages SET active = 0, compacted = 1 WHERE session_id = ? AND active = 1'
-  ).run(session)
-  insertRow(db, session, 3)
-  insertRow(db, session, 4)
-}
-
-/** A chat whose journal holds `saved`: the row ids and texts its first import stored. */
-async function adoptedChat(sessionId: string, saved: readonly (readonly [string, string])[]) {
-  const providerSessionId = `20261213_220000_${sessionId}`
-  const harness = await setupHermesHarness(sessionId, providerSessionId)
-  const { db } = harness
-  db.prepare(`INSERT INTO sessions (id, source, started_at) VALUES (?, 'tui', ?)`).run(
-    providerSessionId,
-    BASE_TS
-  )
-  const opened = await harness.openAtRest()
-  await opened.journal.write({
-    kind: 'epoch-replace',
-    reason: 'legacy_import',
-    fence: 1,
-    items: saved.map(([row, text]) => ({
-      identity: {
-        provider: 'legacy',
-        agent: 'hermes',
-        sessionId: providerSessionId,
-        recordId: `${providerSessionId}:${row}`
-      },
-      body: { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text }] },
-      observedAt: BASE_TS * 1000,
-      ownerFence: 0
-    }))
-  })
-  return { db, providerSessionId, opened, refresh: () => harness.refresh(opened) }
-}
 
 describe('Hermes at-rest history refresh', () => {
   it('keeps a newer subagent transcript out of an adopted chat after compression', async () => {
@@ -317,6 +76,92 @@ describe('Hermes at-rest history refresh', () => {
     expect((await listAllJournalBodies(chat.opened.journal)).map(bodyText)).toEqual([
       'Before compression',
       'Actual continuation'
+    ])
+  })
+
+  it('keeps a slash command in the journal even when the skill exceeds the text limit', async () => {
+    const chat = await adoptedChat('skill-command', [['1', 'Ready']])
+    const { db, providerSessionId } = chat
+    const insert = db.prepare(
+      'INSERT INTO messages(session_id, role, content, timestamp) VALUES (?, ?, ?, ?)'
+    )
+    const header =
+      '[IMPORTANT: The user has invoked the "chart" skill, indicating they want you to follow its instructions. The full skill content is loaded below.]'
+    const marker =
+      'The user has provided the following instruction alongside the skill invocation: '
+    const footer =
+      '[Skill directory: /skills/chart]\nResolve any relative paths in this skill (e.g. `scripts/foo.js`, `templates/config.yaml`) against that directory, then run them with the terminal tool using the absolute path.'
+    const skill = `${header}\n\n${'manual '.repeat(12000)}\n\n${footer}`
+    const configBlock = '[Skill config (from ~/.hermes/config.yaml):\n  theme = dark\n]'
+    const setupBlock =
+      '[Skill setup note: Setup needed before using this skill: missing env $CHART_KEY.]'
+    const filesBlock = [
+      '[This skill has supporting files (paths relative to the skill directory above):]',
+      '- scripts/render.py',
+      '',
+      'Load any of these with skill_view(name="chart", file_path="<path>"), or run scripts directly by absolute path (e.g. `node /skills/chart/scripts/foo.js`).'
+    ].join('\n')
+    const legacyFilesBlock = [
+      '[This skill has supporting files:]',
+      '- scripts/render.py  ->  /skills/chart/scripts/render.py',
+      '',
+      'Load any of these with skill_view(name="chart", file_path="<path>"), or run scripts directly by absolute path (e.g. `node /skills/chart/scripts/foo.js`).'
+    ].join('\n')
+    const planRuntimeNote =
+      '[Runtime note: Save the markdown plan with write_file to this exact relative path inside the active workspace/backend cwd: .hermes/plans/2026-04-01_120000-chart.md]'
+    insert.run(providerSessionId, 'assistant', 'Ready', BASE_TS + 1)
+    insert.run(
+      providerSessionId,
+      'user',
+      `${skill}\n\n${configBlock}\n\n${setupBlock}\n\n${filesBlock}\n\n${marker}Summarize the trend\n[Skill directory: example]\n\n[Runtime note: keep the blue series]`,
+      BASE_TS + 2
+    )
+    // An example inside the manual is not an argument to the bare command.
+    const bare = `${header}\n\n${marker}Example only\n\n${footer}`
+    insert.run(
+      providerSessionId,
+      'user',
+      `${bare}\n\n${configBlock}\n\n${legacyFilesBlock}\n\n${planRuntimeNote}`,
+      BASE_TS + 3
+    )
+    insert.run(
+      providerSessionId,
+      'user',
+      `${bare.replace('"chart"', '"plan"')}\n\n${marker}Ship the release\n\n${planRuntimeNote}`,
+      BASE_TS + 4
+    )
+    insert.run(providerSessionId, 'user', `Quoting: ${header}`, BASE_TS + 5)
+    insert.run(providerSessionId, 'assistant', `${header}\n\nExample`, BASE_TS + 6)
+    // Hermes joins a later prompt to a turn that was never answered.
+    const joinedPrompt = `${bare}\n\nNow plot the sales for March`
+    const joinedSkill = `${bare}\n\n${bare.replace('"chart"', '"other"')}\n\n${marker}Ask of other`
+    const joinedRuntimeNote = `${bare}\n\n[Runtime note: keep the blue series]`
+    const joinedSetupNote = `${bare}\n\n[Skill setup note: keep the blue series]`
+    const joinedLooseConfig = `${bare}\n\n[Skill config (chart)\n  color\n]`
+    const joinedLooseFiles = `${bare}\n\n[This skill has supporting files\n- chart.csv\n\nLoad any of these /scripts/foo.js\`).`
+    insert.run(providerSessionId, 'user', joinedPrompt, BASE_TS + 7)
+    insert.run(providerSessionId, 'assistant', 'Done', BASE_TS + 8)
+    insert.run(providerSessionId, 'user', joinedSkill, BASE_TS + 9)
+    insert.run(providerSessionId, 'user', joinedRuntimeNote, BASE_TS + 10)
+    insert.run(providerSessionId, 'user', joinedSetupNote, BASE_TS + 11)
+    insert.run(providerSessionId, 'user', joinedLooseConfig, BASE_TS + 12)
+    insert.run(providerSessionId, 'user', joinedLooseFiles, BASE_TS + 13)
+
+    await chat.refresh()
+    expect((await listAllJournalBodies(chat.opened.journal)).map(bodyText)).toEqual([
+      'Ready',
+      '/chart Summarize the trend\n[Skill directory: example]\n\n[Runtime note: keep the blue series]',
+      '/chart',
+      '/plan Ship the release',
+      `Quoting: ${header}`,
+      `${header}\n\nExample`,
+      joinedPrompt,
+      'Done',
+      joinedSkill,
+      joinedRuntimeNote,
+      joinedSetupNote,
+      joinedLooseConfig,
+      joinedLooseFiles
     ])
   })
 
@@ -462,6 +307,45 @@ describe('Hermes at-rest history refresh', () => {
     ])
   })
 
+  it('keeps failed Hermes tool results even when the exit code follows a clipped log', async () => {
+    const chat = await adoptedChat('tool-status', [['1', 'Run checks']])
+    insertRow(chat.db, chat.providerSessionId, 1)
+    const tool = chat.db.prepare(
+      `INSERT INTO messages (session_id, role, content, tool_call_id, timestamp, display_order, message_uid)
+       VALUES (?, 'tool', ?, ?, ?, ?, ?)`
+    )
+    const results = [
+      { output: 'x'.repeat(70000), exit_code: 7 },
+      { exit_code: 0, returncode: 1 },
+      { ok: false },
+      [
+        { type: 'image_url' },
+        { type: 'text', text: JSON.stringify({ output: 'x'.repeat(70000), exit_code: 7 }) }
+      ]
+    ]
+    results.forEach((result, i) => {
+      tool.run(
+        chat.providerSessionId,
+        (Array.isArray(result) ? '\u0000json:' : '') + JSON.stringify(result),
+        `call-${i}`,
+        BASE_TS + i + 2,
+        i + 2,
+        `result-${i}`
+      )
+    })
+    await chat.refresh()
+    const bodies = await listAllJournalBodies(chat.opened.journal)
+    const blocks = bodies.flatMap((body) =>
+      body.kind === 'message' && body.role === 'tool' ? body.blocks : []
+    )
+    expect(blocks.map((block) => block.type === 'tool-result' && !!block.isError)).toEqual([
+      true,
+      false,
+      true,
+      true
+    ])
+  })
+
   it('keeps the original tool output when a later compaction archives its shortened copy', async () => {
     const chat = await adoptedChat('tool-carry', [['1', 'message 1']])
     insertRow(chat.db, chat.providerSessionId, 1)
@@ -480,6 +364,121 @@ describe('Hermes at-rest history refresh', () => {
       { blocks: [{ type: 'tool-result', callId: 'check', output: 'All checks passed' }] }
     ])
   })
+
+  it('keeps simultaneous legacy tool results separate when a carried copy is removed', async () => {
+    const chat = await adoptedChat('parallel-results', [['1', 'message 1']])
+    insertRow(chat.db, chat.providerSessionId, 1)
+    const result = chat.db.prepare(
+      `INSERT INTO messages (session_id, role, content, tool_call_id, timestamp, active, compacted)
+       VALUES (?, 'tool', ?, ?, ?, ?, ?)`
+    )
+    // Older rows have neither a display slot nor a message UID.
+    const add = (id: string, active: number, compacted: number) =>
+      result.run(chat.providerSessionId, 'ok', id, BASE_TS + 2, active, compacted)
+    add('left', 1, 0)
+    add('right', 0, 1)
+    add('right', 1, 0)
+    add('rewound', 0, 1)
+    add('rewound', 0, 0)
+
+    await chat.refresh()
+    const bodies = await listAllJournalBodies(chat.opened.journal)
+    expect(bodies.filter((body) => body.kind === 'message' && body.role === 'tool')).toMatchObject([
+      { blocks: [{ type: 'tool-result', callId: 'left', output: 'ok' }] },
+      { blocks: [{ type: 'tool-result', callId: 'right', output: 'ok' }] }
+    ])
+  })
+
+  it.each([
+    ['2-row', [['2', 'b']], ['a', 'b'], null, ['a:out-a', 'b:out-b'], ['message 1', 'After']],
+    [
+      '3-row',
+      [['2', 'c']],
+      ['a', 'b', 'c'],
+      null,
+      ['a:out-a', 'b:out-b', 'c:out-c'],
+      ['message 1', 'After']
+    ],
+    [
+      'null-call-id',
+      [['2', null]],
+      ['a', null],
+      null,
+      ['a:out-a', 'undefined:out-null'],
+      ['message 1', 'After']
+    ],
+    [
+      'duplicated',
+      [
+        ['2', 'b'],
+        ['3', 'b']
+      ],
+      ['a', 'b'],
+      null,
+      ['a:out-a', 'b:out-b'],
+      ['message 1', 'After']
+    ],
+    [
+      'past-saved',
+      [['2', 'b']],
+      ['a', 'b'],
+      ['4', 'Earlier'],
+      ['b:out-b'],
+      ['message 1', 'Earlier', 'After']
+    ]
+  ] as const)(
+    'repairs folded equal-timestamp tool results in place (%s)',
+    async (name, saved, rows, savedReply, expectedTools, expectedTexts) => {
+      const id = `folded-tool-${name}`
+      const chat = await adoptedChat(id, [
+        ['1', 'message 1'],
+        ...saved.map(([row, callId]): [string, AgentJournalMessageItem] => [
+          row,
+          {
+            kind: 'message',
+            role: 'tool',
+            blocks: [
+              { type: 'tool-result', output: `out-${callId}`, ...(callId ? { callId } : {}) }
+            ]
+          }
+        ]),
+        ...(savedReply ? [savedReply] : [])
+      ])
+      insertRow(chat.db, chat.providerSessionId, 1)
+      const tool = chat.db.prepare(
+        `INSERT INTO messages (session_id, role, content, tool_call_id, timestamp, active, compacted)
+         VALUES (?, 'tool', ?, ?, ?, 1, 0)`
+      )
+      for (const callId of rows) {
+        tool.run(chat.providerSessionId, `out-${callId}`, callId, BASE_TS + 2)
+      }
+      const reply = chat.db.prepare(
+        `INSERT INTO messages (session_id, role, content, timestamp) VALUES (?, 'assistant', ?, ?)`
+      )
+      if (savedReply) {
+        reply.run(chat.providerSessionId, savedReply[1], BASE_TS + 3)
+      }
+      const toolPairs = (bodies: AgentJournalItemBody[]) =>
+        bodies.flatMap((body) =>
+          body.kind === 'message' && body.role === 'tool'
+            ? body.blocks.flatMap((b) =>
+                b.type === 'tool-result' ? [`${b.callId}:${b.output}`] : []
+              )
+            : []
+        )
+      await chat.refresh()
+      HERMES_LAUNCH_SPEC.forgetAtRestHistory?.(id)
+      await chat.refresh()
+      expect(toolPairs(await listAllJournalBodies(chat.opened.journal))).toEqual(expectedTools)
+      reply.run(chat.providerSessionId, 'After', BASE_TS + 4)
+      await chat.refresh()
+      const bodies = await listAllJournalBodies(chat.opened.journal)
+      expect(toolPairs(bodies)).toEqual(expectedTools)
+      expect(bodies.filter((b) => b.kind === 'message' && b.role !== 'tool').map(bodyText)).toEqual(
+        expectedTexts
+      )
+    }
+  )
 
   // Rows 3 and 4 are stored again as 5 and 6, then as 7 and 8; a journal may hold any of them.
   it.each([
@@ -599,4 +598,214 @@ describe('Hermes at-rest history refresh', () => {
     expect(texts.slice(0, 3)).toEqual(['message 1', 'message 2', 'message 3'])
     expect(texts.at(-1)).toBe('sent from Orca')
   })
+
+  it.each(['same-open', 'reopen-shifted-boundary'] as const)(
+    'stages pending replies on transient straddle read error, then repairs (%s)',
+    async (recovery) => {
+      const id = `straddle-transient-${recovery}`
+      const chat = await adoptedChat(id, [
+        ['1', 'Earlier'],
+        [
+          '2',
+          {
+            kind: 'message',
+            role: 'tool',
+            blocks: [{ type: 'tool-result', callId: 'b', output: 'out-b' }]
+          }
+        ],
+        ['256', 'message 256']
+      ])
+      const { db, providerSessionId } = chat
+      const insertMsg = db.prepare(
+        `INSERT INTO messages (session_id, role, content, timestamp, display_order, message_uid, active, compacted)
+         VALUES (?, ?, ?, ?, ?, ?, 1, 0)`
+      )
+      const insertTool = db.prepare(
+        `INSERT INTO messages (session_id, role, content, tool_call_id, timestamp, active, compacted)
+         VALUES (?, 'tool', ?, ?, ?, 1, 0)`
+      )
+      // Rows 1..2 sit on the older page behind the 256-message newest page (rows 3..258).
+      insertMsg.run(providerSessionId, 'assistant', 'Earlier', BASE_TS + 1, 1, 'uid-1')
+      insertTool.run(providerSessionId, 'out-a', 'a', BASE_TS + 2)
+      for (let n = 3; n <= 256; n++) {
+        insertMsg.run(
+          providerSessionId,
+          n % 2 === 1 ? 'user' : 'assistant',
+          `message ${n}`,
+          BASE_TS + 2,
+          n,
+          `uid-${n}`
+        )
+      }
+      insertTool.run(providerSessionId, 'out-b', 'b', BASE_TS + 2)
+      insertMsg.run(providerSessionId, 'assistant', 'New reply', BASE_TS + 3, 258, 'uid-258')
+
+      let failStraddle = true
+      readHermesViaWorkerMock.mockImplementation(async (args) => {
+        if (args.olderThan !== undefined && failStraddle) {
+          throw new Error('SQLITE_BUSY: database is locked')
+        }
+        return readHermesChatTranscriptWithAliases(args)
+      })
+
+      const toolPairs = (bodies: AgentJournalItemBody[]) =>
+        bodies.flatMap((body) =>
+          body.kind === 'message' && body.role === 'tool'
+            ? body.blocks.flatMap((b) =>
+                b.type === 'tool-result' ? [`${b.callId}:${b.output}`] : []
+              )
+            : []
+        )
+
+      await chat.refresh()
+      const afterFirst = await listAllJournalBodies(chat.opened.journal)
+      expect(
+        afterFirst.filter((b) => b.kind === 'message' && b.role !== 'tool').map(bodyText)
+      ).toEqual(['Earlier', 'message 256', 'New reply'])
+      expect(toolPairs(afterFirst)).toEqual(['b:out-b', 'b:out-b'])
+
+      if (recovery === 'reopen-shifted-boundary') {
+        HERMES_LAUNCH_SPEC.forgetAtRestHistory?.(id)
+        // Append 255 rows so the newest page now starts at row 258 (BASE_TS + 3 > BASE_TS + 2).
+        for (let n = 259; n <= 513; n++) {
+          insertMsg.run(
+            providerSessionId,
+            n % 2 === 1 ? 'user' : 'assistant',
+            `message ${n}`,
+            BASE_TS + 4,
+            n,
+            `uid-${n}`
+          )
+        }
+      }
+      failStraddle = false
+      await chat.refresh()
+      const afterSecond = await listAllJournalBodies(chat.opened.journal)
+      expect(toolPairs(afterSecond)).toEqual(['a:out-a', 'b:out-b'])
+      if (recovery === 'reopen-shifted-boundary') {
+        expect(bodyText(afterSecond.at(-1)!)).toBe('message 513')
+      }
+    }
+  )
+
+  it('bounds retries when an older-page straddle read fails persistently', async () => {
+    const chat = await adoptedChat('straddle-persistent-error', [
+      ['1', 'Earlier'],
+      [
+        '2',
+        {
+          kind: 'message',
+          role: 'tool',
+          blocks: [{ type: 'tool-result', callId: 'b', output: 'out-b' }]
+        }
+      ],
+      ['256', 'message 256']
+    ])
+    const { db, providerSessionId } = chat
+    const insertMsg = db.prepare(
+      `INSERT INTO messages (session_id, role, content, timestamp, display_order, message_uid, active, compacted)
+       VALUES (?, ?, ?, ?, ?, ?, 1, 0)`
+    )
+    const insertTool = db.prepare(
+      `INSERT INTO messages (session_id, role, content, tool_call_id, timestamp, active, compacted)
+       VALUES (?, 'tool', ?, ?, ?, 1, 0)`
+    )
+    insertMsg.run(providerSessionId, 'assistant', 'Earlier', BASE_TS + 1, 1, 'uid-1')
+    insertTool.run(providerSessionId, 'out-a', 'a', BASE_TS + 2)
+    for (let n = 3; n <= 256; n++) {
+      insertMsg.run(
+        providerSessionId,
+        n % 2 === 1 ? 'user' : 'assistant',
+        `message ${n}`,
+        BASE_TS + 2,
+        n,
+        `uid-${n}`
+      )
+    }
+    insertTool.run(providerSessionId, 'out-b', 'b', BASE_TS + 2)
+    insertMsg.run(providerSessionId, 'assistant', 'New reply', BASE_TS + 3, 258, 'uid-258')
+
+    let failStraddle = true
+    readHermesViaWorkerMock.mockImplementation(async (args) => {
+      if (args.olderThan !== undefined && failStraddle) {
+        throw new Error('SQLITE_CORRUPT: database disk image is malformed')
+      }
+      return readHermesChatTranscriptWithAliases(args)
+    })
+
+    const toolPairs = (bodies: AgentJournalItemBody[]) =>
+      bodies.flatMap((body) =>
+        body.kind === 'message' && body.role === 'tool'
+          ? body.blocks.flatMap((b) =>
+              b.type === 'tool-result' ? [`${b.callId}:${b.output}`] : []
+            )
+          : []
+      )
+
+    // Attempt 1 stages pending messages; attempt 2 hits the per-stamp retry cap and caches clean.
+    await chat.refresh()
+    await chat.refresh()
+    failStraddle = false
+    await chat.refresh()
+    expect(toolPairs(await listAllJournalBodies(chat.opened.journal))).toEqual([
+      'b:out-b',
+      'b:out-b'
+    ])
+  })
+
+  it.each(['signal-abort', 'abort-error', 'changed-history'] as const)(
+    'propagates %s errors during optional straddle read without staging pending rows',
+    async (mode) => {
+      const chat = await adoptedChat(`straddle-${mode}`, [
+        ['1', 'Earlier'],
+        ['256', 'message 256']
+      ])
+      const { db, providerSessionId } = chat
+      const insertMsg = db.prepare(
+        `INSERT INTO messages (session_id, role, content, timestamp, display_order, message_uid, active, compacted)
+         VALUES (?, ?, ?, ?, ?, ?, 1, 0)`
+      )
+      const insertTool = db.prepare(
+        `INSERT INTO messages (session_id, role, content, tool_call_id, timestamp, active, compacted)
+         VALUES (?, 'tool', ?, ?, ?, 1, 0)`
+      )
+      insertMsg.run(providerSessionId, 'assistant', 'Earlier', BASE_TS + 1, 1, 'uid-1')
+      insertTool.run(providerSessionId, 'out-a', 'a', BASE_TS + 2)
+      for (let n = 3; n <= 256; n++) {
+        insertMsg.run(
+          providerSessionId,
+          n % 2 === 1 ? 'user' : 'assistant',
+          `message ${n}`,
+          BASE_TS + 2,
+          n,
+          `uid-${n}`
+        )
+      }
+      insertTool.run(providerSessionId, 'out-b', 'b', BASE_TS + 2)
+      insertMsg.run(providerSessionId, 'assistant', 'New reply', BASE_TS + 3, 258, 'uid-258')
+
+      const controller = new AbortController()
+      readHermesViaWorkerMock.mockImplementation(async (args) => {
+        if (args.olderThan !== undefined) {
+          if (mode === 'signal-abort') {
+            controller.abort(new Error('closed'))
+            throw new Error('closed')
+          }
+          if (mode === 'abort-error') {
+            throw Object.assign(new Error('aborted'), { name: 'AbortError' })
+          }
+          // Exercise the real reader's changed-history error when the cursor row disappears mid-walk.
+          db.prepare('DELETE FROM messages WHERE session_id = ? AND id = 3').run(providerSessionId)
+          return readHermesChatTranscriptWithAliases(args)
+        }
+        return readHermesChatTranscriptWithAliases(args)
+      })
+
+      await chat.refresh(controller.signal)
+      expect((await listAllJournalBodies(chat.opened.journal)).map(bodyText)).toEqual([
+        'Earlier',
+        'message 256'
+      ])
+    }
+  )
 })
