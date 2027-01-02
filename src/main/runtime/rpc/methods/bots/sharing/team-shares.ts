@@ -30,7 +30,10 @@ import { FULL_ACCESS_SCOPED } from '../../../callers/rpc-method-callers'
 import { teammateMayChangeBot } from '../../../callers/rpc-caller-scope'
 import { actingShareScopeOf } from '../../../../../bots/team-share/teammate-view-caller'
 import { changedBotAnswer } from '../../../../../bots/team-share/bot-share-scoped-view'
-import { getOrcaServerSignIn } from '../../../../../orca-profiles/orca-server-sign-in-slot'
+import {
+  getOrcaServerSignIn,
+  resolveOrcaServerSignIn
+} from '../../../../../orca-profiles/orca-server-sign-in-slot'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
 import { ownerOnly, requireTeamSharing } from '../access/caller-gates'
 import { renewedTeamShareId } from '../../../../../bots/team-share/team-offers'
@@ -202,6 +205,10 @@ export const BOT_TEAM_SHARES_METHODS = [
     // added: the invites made now, each emailed before the answer; emails already on the list are kept.
     handler: async ({ botId, emails }, context) => {
       const admin = sharerOf(context)
+      if (admin) {
+        // Right after a start it may not be loaded yet, and `newToTheBot` asks it for the owner's address.
+        await resolveOrcaServerSignIn()
+      }
       const minted = new Set<string>()
       const saved = await context.runtime.parts.bots.records.update(botId, ({ shares = [] }) => {
         stillAdmin(admin, shares)
