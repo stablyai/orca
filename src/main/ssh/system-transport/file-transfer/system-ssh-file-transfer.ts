@@ -36,7 +36,7 @@ import {
   WINDOWS_STDIN_WRITE_TIMEOUT_MS,
   writeWindowsRemoteTreeViaSftp
 } from './system-ssh-windows-write-strategy'
-import { isSftpRefusalBeforeStaging } from './system-ssh-sftp-transfer'
+import { isSftpRefusalBeforeStaging, isSftpUnavailableError } from './system-ssh-sftp-transfer'
 import { getWindowsRemoteWriteCapabilities } from './system-ssh-windows-write-capabilities'
 import { openDirectory } from '#shared/open-directory'
 
@@ -162,13 +162,17 @@ async function uploadDirectoryViaSystemSshWindows(
     throw new Error('Windows system SSH upload requires a remote host platform')
   }
   const plan = await collectLocalUploadPlan(localDir, remoteDir, hostPlatform, options.signal)
-  if (getWindowsRemoteWriteCapabilities(target).shouldTry('sftp-subsystem')) {
+  const capabilities = getWindowsRemoteWriteCapabilities(target)
+  if (capabilities.shouldTry('sftp-subsystem')) {
     try {
       await writeWindowsRemoteTreeViaSftp(target, remoteDir, plan, options)
       return
     } catch (error) {
       if (!isSftpRefusalBeforeStaging(error)) {
         throw error
+      }
+      if (isSftpUnavailableError(error)) {
+        capabilities.rememberUnsupported('sftp-subsystem')
       }
     }
   }

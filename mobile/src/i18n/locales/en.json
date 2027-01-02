@@ -444,7 +444,8 @@
       "useAppHostList": "Remove this host from the host list in the Orca app."
     },
     "routeNotice": {
-      "worktreeMissing": "That workspace no longer exists on this host."
+      "worktreeMissing": "That workspace no longer exists on this host.",
+      "botMoved": "This bot is on another computer now."
     }
   },
   "app": {
@@ -4700,6 +4701,7 @@
       "weeklyHasReset": "{{agent}}'s weekly limit has reset",
       "weeklyModelHasReset": "{{agent}}'s weekly model limit has reset",
       "creditsHasReset": "{{agent}}'s extra usage limit has reset",
+      "canContinueNow": "{{agent}} can continue now",
       "limitHasReset": "{{agent}}'s limit has reset",
       "metaResets": "Resets {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
@@ -7120,7 +7122,8 @@
         "issueClosed": "When an issue is closed",
         "deployFinished": "When a deployment finishes",
         "securityAlert": "On a security alert",
-        "workflowFinished": "When a workflow run finishes"
+        "workflowFinished": "When a workflow run finishes",
+        "releasePublished": "When a release is published"
       },
       "linear": {
         "assigned": "When assigned in Linear",
@@ -7995,16 +7998,21 @@
       },
       "tab": "Items",
       "field": {
-        "doneMeansLower": "done means",
-        "description": "description",
-        "title": "title",
         "status": "Status",
         "chat": "Chat",
         "doneMeans": "Done means",
         "snoozed": "Snoozed"
       },
       "activity": {
-        "changed": "changed {{field}}",
+        "edited": "edited this item",
+        "titleChanged": "changed the title",
+        "renamed": "renamed this to {{value}}",
+        "descriptionSet": "set the description to {{value}}",
+        "descriptionChanged": "changed the description",
+        "descriptionRemoved": "removed the description",
+        "doneMeansSet": "set done means to {{value}}",
+        "doneMeansChanged": "changed done means",
+        "doneMeansRemoved": "removed done means",
         "closed": "marked this done",
         "canceled": "canceled this",
         "reopened": "reopened this",
@@ -8318,6 +8326,7 @@
       "reachSlack": "Post in Slack as {{name}}",
       "reachGitHub": "Comment, review and push on GitHub as you",
       "reachGitHubAs": "Comment, review and push on GitHub as {{account}}",
+      "reachGitHubAsBots": "Work on GitHub as orca-bots",
       "reachGoogleEmail": "Read and send your email",
       "reachGoogleCalendar": "Use your calendar",
       "reachGoogleDrive": "Use your Drive files",
@@ -8602,6 +8611,14 @@
       "toolsMany": "{{count}} MCP servers: {{names}}",
       "settingUp": "Setting up {{name}}",
       "fewMoments": "This takes a few moments."
+    },
+    "move": {
+      "row": {
+        "moving": "Moving to {{computer}}…"
+      },
+      "phone": {
+        "moving": "{{name}} is moving to {{computer}}. You can write to it there in a moment."
+      }
     },
     "accessRequest": {
       "review": "Review"
