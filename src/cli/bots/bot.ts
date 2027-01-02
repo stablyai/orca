@@ -16,7 +16,12 @@ import {
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
-import { formatBotChats, formatBotChatsClose } from './bot-chats-format'
+import {
+  botChatsMetadata,
+  formatBotChats,
+  formatBotChatsClose,
+  formatBotChatsCompact
+} from './bot-chats-format'
 import { followUpServerFlag } from '../hosts/remote-server-selection'
 import { formatBotAsks } from './bot-asks-format'
 import { readInjectedBotToken } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
@@ -63,7 +68,11 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
       ...(botId ? { botId } : {}),
       ...(flags.has('all') ? { all: true } : {})
     })
-    printResult(result, json, (value) => formatBotChats(value, followUpServerFlag(flags)))
+    if (!flags.has('compact')) {
+      printResult(result, json, (value) => formatBotChats(value, followUpServerFlag(flags)))
+      return
+    }
+    printResult({ ...result, result: botChatsMetadata(result.result) }, json, formatBotChatsCompact)
   },
   'bot asks': async ({ client, json }) => {
     const botToken = readInjectedBotToken()
