@@ -222,6 +222,31 @@ export function reorderFolder(
 }
 
 export type FolderRow<T> = { kind: 'folder'; id: string; folder: BotFolder; members: T[] }
+
+/** Count saved entries filed in `folder` that active filters hide from `members`. */
+export function countHiddenFolderMembers(
+  folder: Pick<BotFolder, 'keys'>,
+  members: readonly { id: string }[],
+  savedIds: ReadonlySet<string>
+): number {
+  if (!folder.keys.length || !savedIds.size) {
+    return 0
+  }
+  const visible = new Set(members.map(({ id }) => id))
+  const seen = new Set<string>()
+  let hidden = 0
+  for (const key of folder.keys) {
+    if (seen.has(key)) {
+      continue
+    }
+    seen.add(key)
+    if (savedIds.has(key) && !visible.has(key)) {
+      hidden += 1
+    }
+  }
+  return hidden
+}
+
 export function arrangeFolders<T extends { id: string }>(
   entries: readonly T[],
   layout: FolderLayout,

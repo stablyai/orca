@@ -6,12 +6,13 @@ import { appStoreActions } from '@/store/actions'
 
 type SearchHint = {
   empty: boolean
+  hiddenMatches: number
   pausedMatches: number
   hasOtherFilters: boolean
   clearSearch: () => void
 }
 
-/** A filtered-out list, an empty search, or matching paused bots below the visible results. */
+/** A filtered-out list, an empty search, or matching hidden bots below the visible results. */
 export function BotSidebarFilterHint({
   focusRef,
   search
@@ -20,10 +21,16 @@ export function BotSidebarFilterHint({
   search?: SearchHint
 }): React.JSX.Element {
   const t = useTranslate()
-  const paused = search && search.pausedMatches > 0
-  const clearFilters = !search || search.hasOtherFilters
+  const pausedOnly = Boolean(
+    search &&
+    !search.hasOtherFilters &&
+    search.pausedMatches > 0 &&
+    search.pausedMatches === search.hiddenMatches
+  )
+  const hasHidden = Boolean(search && search.hiddenMatches > 0)
+  const clearFilters = !search || search.hasOtherFilters || (hasHidden && !pausedOnly)
   const recover = (event: React.MouseEvent<HTMLButtonElement>): void => {
-    if (!search || search.hasOtherFilters) {
+    if (clearFilters) {
       // Leave the sort order and worker visibility alone.
       appStoreActions.setBotSidebarView({
         hidePausedBots: false,
@@ -32,10 +39,10 @@ export function BotSidebarFilterHint({
         hideSharedBots: false
       })
       appStoreActions.setBotsVisibleHostIds(null)
-    } else if (paused) {
+    } else if (pausedOnly) {
       appStoreActions.setBotSidebarView({ hidePausedBots: false })
     } else {
-      search.clearSearch()
+      search?.clearSearch()
       return
     }
     if (search || event.detail === 0) {
@@ -56,12 +63,17 @@ export function BotSidebarFilterHint({
       <span className="min-w-0 break-words">
         {!search
           ? t('bots.options.noneMatch', 'No bots match these filters.')
-          : paused
+          : pausedOnly
             ? t('bots.search.pausedMatches', '{{count}} paused matches', {
                 count: search.pausedMatches,
                 defaultValue_one: '{{count}} paused match'
               })
-            : t('bots.search.noMatches', 'No matches')}
+            : hasHidden
+              ? t('bots.search.hiddenMatches', '{{count}} matches hidden by filters', {
+                  count: search.hiddenMatches,
+                  defaultValue_one: '{{count}} match hidden by filters'
+                })
+              : t('bots.search.noMatches', 'No matches')}
       </span>
       <Button
         type="button"
@@ -72,7 +84,7 @@ export function BotSidebarFilterHint({
       >
         {clearFilters
           ? t('bots.items.filter.clearAll', 'Clear filters')
-          : paused
+          : pausedOnly
             ? t('bots.search.showPaused', 'Show paused bots')
             : t('bots.search.clear', 'Clear search')}
       </Button>

@@ -35657,7 +35657,9 @@
       "showPaused": "Show paused bots",
       "matchCount_one": "{{count}} match",
       "matchCount_other": "{{count}} matches",
-      "announcement": "{{matches}}. {{paused}}"
+      "announcement": "{{matches}}. {{paused}}",
+      "hiddenMatches_one": "{{count}} match hidden by filters",
+      "hiddenMatches_other": "{{count}} matches hidden by filters"
     },
     "setup": {
       "copyHowToAsk": "Copy {{text}}",
@@ -36582,7 +36584,10 @@
       "last": "Last decision in this folder",
       "unavailable": "No pending decisions available.",
       "activity": "View activity",
-      "loadFailed": "Could not load pending decisions."
+      "loadFailed": "Could not load pending decisions.",
+      "hidden_one": "{{count}} hidden",
+      "hidden_other": "{{count}} hidden",
+      "sizeWithHidden": "{{shown}} · {{hidden}}"
     },
     "offlineSkills": {
       "inWsl": "Skills not loaded from offline WSL projects: {{projects}}. To use them, copy their skill folders into {{bot}}'s own skills in its settings.",

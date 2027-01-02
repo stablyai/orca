@@ -1991,6 +1991,8 @@
       "toolsChanged": "Tools changed since this editor opened. Close and reopen it before saving."
     },
     "folders": {
+      "hidden_one": "{{count}} hidden",
+      "hidden_other": "{{count}} hidden",
       "items_one": "{{count}} item",
       "items_other": "{{count}} items",
       "size_one": "{{count}} bot",
@@ -2130,6 +2132,8 @@
       "waitingForUntil": "Waiting for {{label}} · until {{time}}"
     },
     "search": {
+      "hiddenMatches_one": "{{count}} match hidden by filters",
+      "hiddenMatches_other": "{{count}} matches hidden by filters",
       "matchCount_one": "{{count}} match",
       "matchCount_other": "{{count}} matches",
       "pausedMatches_one": "{{count}} paused match",

@@ -108,14 +108,27 @@ function FolderActions({ row, context = false }: { row: FolderRow<Entry>; contex
   )
 }
 
-function FolderSize({ members }: { members: Entry[] }) {
+function FolderSize({ members, hiddenCount = 0 }: { members: Entry[]; hiddenCount?: number }) {
   const count = members.length
   const t = useTranslate()
+  const hidden =
+    hiddenCount > 0
+      ? t('bots.folders.hidden', '{{count}} hidden', {
+          count: hiddenCount,
+          defaultValue_one: '{{count}} hidden'
+        })
+      : null
+  if (count === 0 && hidden) {
+    return <span className="truncate">{hidden}</span>
+  }
+  const shown = members.some((entry) => entry.kind === 'group')
+    ? t('bots.folders.items', '{{count}} items', { count, defaultValue_one: '{{count}} item' })
+    : t('bots.folders.size', '{{count}} bots', { count, defaultValue_one: '{{count}} bot' })
   return (
     <span className="truncate">
-      {members.some((entry) => entry.kind === 'group')
-        ? t('bots.folders.items', '{{count}} items', { count, defaultValue_one: '{{count}} item' })
-        : t('bots.folders.size', '{{count}} bots', { count, defaultValue_one: '{{count}} bot' })}
+      {hidden
+        ? t('bots.folders.sizeWithHidden', '{{shown}} · {{hidden}}', { shown, hidden })
+        : shown}
     </span>
   )
 }
@@ -178,7 +191,7 @@ export function BotFolderRow({
   onReview,
   onPointerDown,
   dragging,
-  filtered,
+  hiddenCount = 0,
   showFilterHint = true
 }: {
   row: FolderRow<Entry>
@@ -186,12 +199,13 @@ export function BotFolderRow({
   onReview: (review: FolderReview) => void
   onPointerDown?: PointerEventHandler<HTMLElement>
   dragging: boolean
-  filtered: boolean
+  hiddenCount?: number
   showFilterHint?: boolean
 }) {
   const t = useTranslate()
   const menu = useContext(FolderMenuContext)
   const { folder, members } = row
+  const filtered = hiddenCount > 0
   const own = menu?.pins?.own
   const separate = own ? members.filter(({ id }) => own.has(id)) : []
   const asking = separate.length ? members.filter(({ id }) => !own?.has(id)) : members
@@ -250,7 +264,7 @@ export function BotFolderRow({
                       elsewhere.size > 0 && 'in-data-[worktree-sidebar-drag-preview]:hidden'
                     )}
                   >
-                    <FolderSize members={members} />
+                    <FolderSize members={members} hiddenCount={hiddenCount} />
                   </div>
                 </>
               }
