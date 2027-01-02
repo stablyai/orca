@@ -15,10 +15,27 @@ type BufferMargins = {
 
 type TerminalRowChange = { index: number; amount: number }
 
+// The arguments are xterm's own; only the cell width and the measured text widths are read here.
+export type TerminalDocumentRowFactory = {
+  createRow: (
+    ...args: [
+      ...line: [unknown, unknown, unknown, unknown, unknown, unknown, unknown, unknown],
+      cellWidth: number,
+      widthCache: {
+        clear: () => void
+        get: (text: string, bold: boolean, italic: boolean) => number
+      },
+      ...rest: unknown[]
+    ]
+  ) => HTMLSpanElement[]
+}
+
 export type TerminalDocumentCore = XtermUnicodeServiceCore & {
+  unicodeService?: { getStringCellWidth?: (text: string) => number }
   _renderService?: {
     dimensions?: { css: { cell: { height: number; width: number } } }
     refreshRows?: (start: number, end: number, sync: boolean) => void
+    _renderer?: { value?: { _rowFactory?: TerminalDocumentRowFactory } }
   }
   _bufferService?: { scrollLines: (rows: number) => void }
   _writeBuffer?: { flushSyncAttempt?: () => void; _pendingData?: number }

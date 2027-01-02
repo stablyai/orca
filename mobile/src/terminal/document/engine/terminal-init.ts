@@ -34,6 +34,7 @@ import { cancelSelect } from '../selection/selection-mode'
 import { beginTerminalSurfaceSwap, commitTerminalSurfaceSwap } from './surface-swap'
 import { attachTermObservers } from './term-observers'
 import { applyTerminalTheme } from './terminal-theme'
+import { fitIndicWordsToCells } from './indic-word-fit'
 import { attachWebglAddon, cancelWebglContextRecovery } from './webgl-recovery'
 import {
   afterWritesDrained,
@@ -66,7 +67,9 @@ function openTerminal(scope: TerminalDocumentScope, cols: number, rows: number) 
   attachOsc52ClipboardBridge(scope, term)
   attachProgramStatusQueryReplies(scope, term)
   term.open(scope.surface!)
-  attachWebglAddon(scope, true)
+  if (!attachWebglAddon(scope, true)) {
+    fitIndicWordsToCells(term)
+  }
   activateUnicode(scope, term)
   return term
 }
