@@ -36,7 +36,8 @@ import {
 import { usageLimitedWorkflowNotes } from './recovery/structured-agent-session-usage-limit-workflows'
 
 type StructuredAgentSessionRideAlong = {
-  /** Claims what rides, after the pending write. A fresh agent started for this send reads the host's
+  markRead: (fence: number) => Promise<void>
+  /** Reads what rides with this message. A fresh agent started for this send reads the host's
    *  context again, so it never gets what its start already gave it. */
   claim: (fence: number, turnScope: AgentJournalTurnScope, personal?: boolean) => Promise<void>
   /** Reads and writes any owed replacement history outside the chat's serialized queue. */
@@ -126,18 +127,16 @@ export function structuredAgentSessionRideAlong(
         record?.provider === 'claude'
           ? usageLimitedWorkflowNotes(ctx.journal.reads, body).catch(() => [])
           : [],
-        isPromptCommand(body)
-          ? null
-          : ctx.turnContext
-              ?.writerLine?.(ctx.sessionId, body, scope.kind !== 'thread')
-              .catch((error: unknown) => {
-                console.warn('[bots] could not read who wrote a message', error)
-                return null
-              })
+        ctx.turnContext
+          ?.writerLine?.(ctx.sessionId, body, scope.kind !== 'thread')
+          .catch((error: unknown) => {
+            console.warn('[bots] could not read who wrote a message', error)
+            return null
+          })
       ])
       plan = read
       mentions = named ?? null
-      writer = written ?? null
+      writer = isPromptCommand(body) ? null : (written ?? null)
       mailRule =
         ctx.turnContext?.mailRule?.(ctx.sessionId, body, {
           agent: record?.provider,
@@ -145,8 +144,9 @@ export function structuredAgentSessionRideAlong(
         }) ?? null
       limitedWorkflows = limited
       results = await carriedAutomationResults(ctx.journal, scope, submission, personal, body)
-      await markAutomationResultsRead(ctx.journal, results, submission.clientMessageId, fence)
     },
+    markRead: (fence) =>
+      markAutomationResultsRead(ctx.journal, results, submission.clientMessageId, fence),
     prepareCatchUp: async (signal) => {
       if (!replacementTarget || signal?.aborted) {
         return

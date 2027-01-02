@@ -10,6 +10,7 @@ import {
   getOpenCodeCliCapabilities,
   type OpenCodeCliCapabilities
 } from '#shared/agent-launch/startup/opencode-cli-version'
+import type { SpawnTrackedTarget } from '../../provider-process/provider-child'
 import { windowsDiscovery } from '../../worker-thread-child-process/windows-discovery'
 
 export type OpenCodeCliVersionProbe = {
@@ -17,10 +18,16 @@ export type OpenCodeCliVersionProbe = {
   env: NodeJS.ProcessEnv
   cwd?: string
   hostIdentity?: string
-  execute?: () => Promise<{ code: number | null; timedOut: boolean; stdout: string }>
+  execute?: (
+    onStart?: (target: SpawnTrackedTarget) => void
+  ) => Promise<{ code: number | null; timedOut: boolean; stdout: string }>
+  onSharedStart?: (target: SpawnTrackedTarget) => void
 }
 
-type VersionObservation = { value?: OpenCodeCliCapabilities }
+type VersionObservation = {
+  value?: OpenCodeCliCapabilities
+  startingChild?: SpawnTrackedTarget
+}
 type CachedProbe = {
   expiresAt: number
   result: Promise<OpenCodeCliCapabilities>
@@ -70,6 +77,9 @@ export function probeOpenCodeCliVersion(
   const key = versionProbeKey(options)
   const cached = cachedProbe(key)
   if (cached) {
+    if (cached.observed.startingChild) {
+      options.onSharedStart?.(cached.observed.startingChild)
+    }
     return cached.result
   }
   const observed: VersionObservation = {}
@@ -108,7 +118,9 @@ async function runVersionProbe(
     }
     // On Windows scanning opencode.exe can block process creation for seconds, so main never does it.
     const result = options.execute
-      ? await options.execute()
+      ? await options.execute((target) => {
+          observed.startingChild = target
+        })
       : await (windowsDiscovery
           ? windowsDiscovery.runVersion(spec, { limitFromStart: true })
           : runProcess(spec))
@@ -122,5 +134,7 @@ async function runVersionProbe(
     return capabilities
   } catch {
     return getOpenCodeCliCapabilities(null)
+  } finally {
+    observed.startingChild = undefined
   }
 }

@@ -13,7 +13,10 @@ import {
   createQueuedMessageTestRig,
   QUEUED_RIG_CALLER
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
-import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
+import {
+  eventually,
+  standInDispatch
+} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { noteLostGroupEnds } from './bot-group-lost-ends'
 import { room, setup } from './bot-group-recovery.test-fixture'
 
@@ -51,14 +54,14 @@ it('settles crashed running turns via cold open while keeping idle seats closed'
     wrapAdapter: (scripted) => ({
       ...scripted,
       steeringMode: () => 'inject',
-      dispatch: async ({ sessionId, clientMessageId }) => ({
+      dispatch: standInDispatch(async ({ sessionId, clientMessageId }) => ({
         state: 'accepted' as const,
         providerIdentity: {
           provider: 'claude' as const,
           sessionId,
           uuid: `msg-${clientMessageId}`
         }
-      })
+      }))
     })
   })
   try {

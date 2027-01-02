@@ -47,7 +47,6 @@ vi.mock('@/diagnostics/telemetry/remote-outcome-telemetry', () => ({
 const [ENV, PAGE] = ['env-1', 'page-1']
 const UNAVAIL = 'browser_client_page_renderer_visible_page_unavailable'
 const GUEST = 'browser_client_page_guest_unavailable'
-const FAIL = 'client_hosted_page_recover_wake_failed'
 const L0 = { rendererGraphEpoch: 0, graphStatus: 'ready' as const, authoritativeWindowId: null }
 const LIVE = { ...L0, runtimeId: 'rt-1', liveTabCount: 0, liveLeafCount: 0 }
 const P0 = { kind: 'client' as const, browserHostClientId: 'desktop-own' }
@@ -113,23 +112,23 @@ describe('client-hosted page attachment recovery lifecycle', () => {
     const bounceV = () => (emitV(ENV, null), emitV(ENV, 'own-computer'))
     const hideM = (w = m.wakes.at(-1)!) => step(() => (set(false, true), w.onMounted()))
     act(() => void (lose(), m.wakes[0]!.onMounted(), r.current.setAttachmentError(null), lose()))
-    eq([m.wakes.map((w) => w.options), err(), m.outcomes], [[{ freedOnly: true }], GUEST, [FAIL]])
+    eq([m.wakes.map((w) => w.options), err(), m.outcomes], [[{ freedOnly: true }], GUEST, []])
     act(() => void (intent('reload'), wake(), intent('stop')))
     eq(m.wakes[1]?.stopped && Boolean(r.current.reloadRecovery.onGuestMissing), true)
     const g0 = Promise.withResolvers<void>()
     m.refresh.mockReturnValueOnce(g0.promise)
     await reMiss().then(() => (eq(rev(), 3), step(() => (intent('stop'), g0.resolve()))))
     void (eq(m.wakes.length, 3), (m.outcomes.length = 0))
-    act(() => void (reLose(), intent('stop'), r.current.noteSettledNavigation(4), reLose()))
+    act(() => void (reLose(), intent('stop'), r.current.noteSettledNavigation(), reLose()))
     act(() => void (m.wakes.at(-1)!.onMounted(), r.current.setAttachmentError(null)))
-    act(() => r.current.noteSettledNavigation(4))
+    act(() => r.current.noteSettledNavigation())
     eq(m.outcomes, [])
     await reMiss().then(() => ((m.shown = false), fail()))
     eq([m.wakes[5]?.stopped, err(), m.shownCbs.size], [true, null, 1])
     await showAll().then(() => step(() => (off(), m.wakes.at(-1)!.onMounted())))
     await (eq([rev(), m.outcomes], [6, []]), on())
-    act(() => void (m.wakes.at(-1)!.onMounted(), r.current.noteSettledNavigation(3)))
-    eq([rev(), m.outcomes], [7, ['client_hosted_page_recover_ok']])
+    act(() => void (m.wakes.at(-1)!.onMounted(), r.current.noteSettledNavigation()))
+    eq([rev(), m.outcomes], [7, []])
     m.readViewer.mockResolvedValueOnce(null).mockResolvedValueOnce(null)
     await miss().then(() => (eq(rev(), 8), setContact('env-2', true)))
     const p2 = mount('page-2', 'env-2')
@@ -184,7 +183,7 @@ describe('client-hosted page attachment recovery lifecycle', () => {
       const [before, wakes] = [rev(), m.wakes.length]
       await (hidden ? (m.shown = false) : off(), done())
       await ((m.attached = false), hidden ? showAll() : on())
-      eq([rev(), m.wakes.length, err(), m.outcomes], [before, wakes, GUEST, [FAIL]])
+      eq([rev(), m.wakes.length, err(), m.outcomes], [before, wakes, GUEST, []])
     }
     await (set(true, true), (m.outcomes.length = 0), reLose(), (m.shown = false), done())
     await (intent('stop'), showAll())

@@ -2504,7 +2504,7 @@
       "src/main/runtime/terminal/output/command-finish-arbiter.test.ts": 57,
       "src/main/runtime/terminal/output/ended-terminal-read.test.ts": 2742,
       "src/main/runtime/terminal/output/headless-snapshot-stream-position.test.ts": 7796,
-      "src/main/runtime/terminal/output/kitty-placeholder-images.test.ts": 260,
+      "src/main/daemon/emulation/kitty-placeholder-images.test.ts": 260,
       "src/main/runtime/terminal/output/osc7-split-chunk-cwd.test.ts": 6702,
       "src/main/runtime/terminal/output/provider-buffer-acquisition.performance.test.ts": 10985,
       "src/main/runtime/terminal/output/provider-sequence-reconciliation.test.ts": 25,

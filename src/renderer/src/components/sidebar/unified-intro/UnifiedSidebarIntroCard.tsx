@@ -1,7 +1,7 @@
 import { ArrowRight, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { IntroCardFrame } from './IntroCardFrame'
+import { IntroCardFrame } from '@/components/ui/IntroCardFrame'
 import { pressOnce } from './press-once'
 import { UnifiedSidebarIntroHero } from './UnifiedSidebarIntroHero'
 

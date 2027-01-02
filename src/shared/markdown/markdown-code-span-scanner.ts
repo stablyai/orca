@@ -257,6 +257,13 @@ export function lastMarkdownInlineBlockStart(content: string): number {
   return start + scanInlineBlocks(content.slice(start))
 }
 
+/** Offsets where inline content such as a link cannot continue from the text before. */
+export function getMarkdownInlineBlockStarts(content: string): ReadonlySet<number> {
+  const starts = new Set<number>()
+  scanInlineBlocks(content, starts)
+  return starts
+}
+
 function scanInlineBlocks(
   content: string,
   blockStarts?: Set<number>,
@@ -325,9 +332,7 @@ function scanInlineBlocks(
       quote !== null && (endsWithLine || quote.depth > previousQuoteDepth || opensLeafBlock)
     if (isBoundary || previousWasBoundary || startsLeafBlock) {
       lastBlockStart = !visitRun && quote ? lineEnd - quote.rest.length : lineStart
-      if (!isBoundary) {
-        blockStarts?.add(lastBlockStart)
-      }
+      blockStarts?.add(lastBlockStart)
     }
     previousWasBoundary = isBoundary || endsWithLine
     previousQuoteDepth = quoteDepth

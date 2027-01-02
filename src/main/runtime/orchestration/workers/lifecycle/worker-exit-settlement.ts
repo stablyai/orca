@@ -125,31 +125,32 @@ export class WorkerExitSettlement {
     return !!moved && matchesProcessIncarnation(taker.ptyId, taker.incarnationId, moved)
   }
 
-  /** Its pane is starting again in place (daemon loss or restart-with-resume): the Dispatch waits for it. */
+  /** Its pane starts again in place (terminal host loss or restart-with-resume): the Dispatch waits for it. */
   private waitsForPane(
     db: OrchestrationDb,
     handle: string,
     paneKey: string | null,
     processIncarnation: string | null,
-    { paneRespawning, replacedWithResume }: TerminalExitFacts,
+    { paneRespawning, replacedWithResume, hostCrashed }: TerminalExitFacts,
     settle: () => void
   ): boolean {
-    if (!paneKey || (!paneRespawning && !replacedWithResume)) {
+    if (!paneKey || (!paneRespawning && !replacedWithResume && !hostCrashed)) {
       return false
     }
     const dispatch = db.dispatchLookup.getActiveDispatchForTerminal(handle, paneKey)
-    return (
-      !!dispatch &&
-      this.deps
-        .recovery()
-        .terminalWorkerRestartResume.holdInPlace(
+    if (!dispatch) {
+      return false
+    }
+    const resume = this.deps.recovery().terminalWorkerRestartResume
+    return hostCrashed
+      ? resume.restartInPlace(dispatch.id, paneKey, processIncarnation, settle)
+      : resume.holdInPlace(
           dispatch.id,
           paneKey,
           processIncarnation,
           settle,
           replacedWithResume && !paneRespawning ? { replaced: true } : undefined
         )
-    )
   }
 
   private settleTerminal(

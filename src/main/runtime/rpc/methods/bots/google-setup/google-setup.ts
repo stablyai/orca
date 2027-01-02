@@ -12,7 +12,10 @@ import {
   type GoogleSetupCard,
   type GoogleSetupRun
 } from '../../../../../../shared/google/google-setup-run'
-import { googleSetupBlocker } from '../../../../../../shared/google/google-setup-blocker'
+import {
+  googleSetupAccountAwaitingAccess,
+  googleSetupBlocker
+} from '#shared/google/google-setup-blocker'
 import { googleBotAsk } from '../../../../../../shared/google/google-bot-connect-state'
 import { botTurns } from '../../../../../bots/runs/bot-automation-sessions'
 import {
@@ -140,10 +143,11 @@ export async function withBlocker(context: RpcContext, botId: string, read?: Goo
   const chat = chatOf(context.runtime, botId)
   const current = googleSetupRuns().get(botId)
   recoverGoogleSetupCards(chat, current)
+  const access = savedBotGoogleAccess(context.runtime, botId)
   const run = reconcileGoogleSetupFinishedOutside(
     !read || current?.id === read.id ? current : read,
     google,
-    savedBotGoogleAccess(context.runtime, botId),
+    access,
     chat
   )
   const blocker = googleSetupBlocker({
@@ -155,8 +159,12 @@ export async function withBlocker(context: RpcContext, botId: string, read?: Goo
   // While client is open, so the bot sees a missed download before it marks the step done.
   const client = run?.steps.client?.status
   const open = run?.state === 'running' && (client === 'active' || client === 'needs-user')
+  const awaitsAccess =
+    run !== null &&
+    google !== null &&
+    googleSetupAccountAwaitingAccess(run, google, access) !== null
   await googleSetupRuns().load(botId)
-  return { run, blocker, keyMissing: open && keyMissing(run, google) }
+  return { run, blocker, keyMissing: open && keyMissing(run, google), awaitsAccess }
 }
 
 /** Orca's reading that the key didn't arrive: the owner's card offers recovery, and the bot hears why. */

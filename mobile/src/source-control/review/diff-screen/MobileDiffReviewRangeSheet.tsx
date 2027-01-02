@@ -131,12 +131,10 @@ export function MobileDiffReviewRangeSheet({
         {...(openedOn ? { subtitle: getRuntimePathBasename(openedOn.filePath) } : {})}
         leading={{
           label: t('common.cancel', 'Cancel'),
-          symbol: 'close',
           onPress: () => controller.closeSheet('range', range)
         }}
         trailing={{
           label: t('components.diffReviewDrawers.send', 'Send'),
-          symbol: 'send',
           onPress: () => send(),
           busy,
           disabled: !canSend

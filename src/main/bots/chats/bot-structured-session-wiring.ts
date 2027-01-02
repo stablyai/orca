@@ -81,7 +81,7 @@ export function botStructuredSessionWiring(
         BotWorkChoiceDefaults
     } & BotProjectRuntimeEnvStore
     /** First-run setup's end, each bot's MEMORY.md, and what a Home Chat's switch or clear saves. */
-    bots: Pick<BotController, 'endFirstRun' | 'memory' | 'setHome' | 'homeCleared'>
+    bots: Pick<BotController, 'endFirstRun' | 'memory' | 'soul' | 'setHome' | 'homeCleared'>
     /** The bot's chats as a turn end reads them. */
     chats: BotChatJournal
     /** Which worker a turn's conversation handed its code work to. */
@@ -97,7 +97,7 @@ export function botStructuredSessionWiring(
     recentChats?: BotTurnNotes['recentChats']
     /** The every-fifth-turn note on questions an owner chat left unanswered; null on other turns. */
     unansweredQuestionNote?: BotTurnNoteRead
-    writerLines?: BotWriterLines
+    writerLines?: Pick<BotWriterLines, 'line' | 'forget'>
     /** A bot's chats on this host, each with whether it takes mail, as `sessionId` asks. */
     botChats?: (bot: Bot, sessionId: string) => Promise<readonly BotChatRow[]>
     /** The bots on these paired servers as last read, without waiting on the network. */
@@ -190,7 +190,7 @@ export function botStructuredSessionWiring(
     deps.chats,
     (sessionId, message) =>
       deps.work.turnNote(sessionId, message, (botId) => rulesOwner(botId)?.choices),
-    deps.bots.memory,
+    deps.bots,
     {
       projects: (botId) => {
         const bot = botById(botId)

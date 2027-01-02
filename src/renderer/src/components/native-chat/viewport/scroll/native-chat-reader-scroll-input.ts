@@ -132,9 +132,28 @@ function leaveEndForMessage(
   })
 }
 
+export function handleHistoryScrollIntent(
+  gesture: ReaderGesture | undefined,
+  root: HTMLElement | null,
+  askForOlder: () => void,
+  onTopScrollIntent: () => boolean
+): boolean {
+  if (!gesture) {
+    return false
+  }
+  const direction = readerGestureDirection(gesture)
+  if (direction !== 1) {
+    askForOlder()
+  }
+  if (direction === -1 && root && root.scrollTop <= 1) {
+    return onTopScrollIntent()
+  }
+  return false
+}
+
 type ReaderScrollCallbacks = {
-  /** No gesture when a find step scrolls for the reader. */
-  onReaderScroll: (gesture?: ReaderGesture) => void
+  /** No gesture when a find step scrolls for the reader. Returning true handles the gesture without leaving the end. */
+  onReaderScroll: (gesture?: ReaderGesture) => boolean | void
   /** The same gesture, for whatever was still moving the transcript to yield to it. */
   onTakeScroll?: () => void
   onLeaveEnd: () => void
@@ -158,8 +177,12 @@ function nativeChatReaderScrollInputHandlers({
   const report = (gesture: ReaderGesture, event: React.SyntheticEvent<HTMLDivElement>): void => {
     const transcript = event.currentTarget
     if (gestureReachesTranscript(event.target, transcript, readerGestureDirection(gesture))) {
-      if (gesture.kind !== 'content-press' && gesture.kind !== 'touch-drag') {
+      if (
+        gesture.kind !== 'content-press' &&
+        gesture.kind !== 'touch-drag' &&
         onReaderScroll(gesture)
+      ) {
+        return
       }
       if (gestureLeavesEnd(gesture, transcript)) {
         onLeaveEnd()
@@ -261,9 +284,10 @@ export function useNativeChatReaderScrollInput(
   revealFindMatch: (match: Range, bar: DOMRectReadOnly | null) => void
 } {
   const onReaderScroll = useCallback(
-    (gesture?: ReaderGesture) => {
-      onScrollInput(gesture)
+    (gesture?: ReaderGesture): boolean => {
+      const handled = onScrollInput(gesture) === true
       onTakeScroll?.()
+      return handled
     },
     [onScrollInput, onTakeScroll]
   )
@@ -290,7 +314,9 @@ export function useNativeChatReaderScrollInput(
         }
         return
       }
-      onReaderScroll(gesture)
+      if (onReaderScroll(gesture)) {
+        return
+      }
       onScrollGesture(gesture)
     },
     [onLeaveEnd, onReaderAct, onScrollGesture, onReaderScroll, scrollRef]

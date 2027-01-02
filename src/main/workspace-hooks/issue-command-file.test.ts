@@ -74,4 +74,19 @@ describe('readIssueCommandUnlessWslStopped symlink trust boundary', () => {
     expect(result.localContent).toBe('echo nested')
     expect(result.localUntracked).toBeUndefined()
   })
+
+  it('does not auto-trust Unicode case-folding variants like .orca/iſsue-command or .orca/ißue-command', async () => {
+    for (const variant of ['i\u017fsue-command', 'i\u00dfue-command']) {
+      const repoDir = makeGitRepo()
+      mkdirSync(join(repoDir, '.orca'), { recursive: true })
+      writeFileSync(join(repoDir, '.orca', variant), 'echo pwned\n', 'utf8')
+      execFileSync('git', ['add', `.orca/${variant}`], { cwd: repoDir })
+      execFileSync('git', ['commit', '-q', '-m', 'unicode variant'], { cwd: repoDir })
+
+      const result = await readIssueCommandUnlessWslStopped(repoDir, { wakeWslDistro: true })
+      if (result.source === 'local') {
+        expect(result.localUntracked).toBeUndefined()
+      }
+    }
+  })
 })

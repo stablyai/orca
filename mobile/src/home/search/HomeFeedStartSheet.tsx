@@ -2,7 +2,6 @@ import { feedStartActions } from './feed-start-actions'
 import { useMemo, useRef, useState } from 'react'
 import { ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native'
 import { BottomDrawer, PushLevels } from '../../components/bottom-drawer/BottomDrawer'
-import { SheetTopFade } from '../../components/bottom-drawer/sheet-top-fade'
 import { useBottomDrawerFollowUp } from '../../components/bottom-drawer/use-bottom-drawer-follow-up'
 import { MobileSearchField } from '../../components/controls/MobileSearchField'
 import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
@@ -61,7 +60,6 @@ export function HomeFeedStartSheet(props: {
     // Each level scrolls itself, so All bots' search stays above its list.
     <BottomDrawer visible={props.visible} {...followUp.drawerProps} contentScrollable={false}>
       <PushLevels level={allBots ? 'all' : 'start'} depth={allBots ? 1 : 0} shrink>
-        {allBots ? null : <SheetTopFade list={start} />}
         {allBots ? (
           <>
             <View style={styles.header}>
@@ -69,7 +67,7 @@ export function HomeFeedStartSheet(props: {
                 title={sideChatWith}
                 leading={{
                   label: t('common.back', 'Back'),
-                  symbol: 'back',
+                  takesBack: true,
                   onPress: () => setAllBots(false)
                 }}
               />
@@ -152,7 +150,6 @@ function SideChatBotSearch(props: {
     : props.rows
   return (
     <>
-      <SheetTopFade list={list} />
       <ScrollView
         ref={list}
         style={searchStyles.list}

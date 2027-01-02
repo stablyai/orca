@@ -88,42 +88,45 @@ function mergeLegacyHostModelSelectionDelta(
   return changed ? merged : (existing ?? undefined)
 }
 
-export function mergeLegacyCommitMessageAiIntoSourceControlAi(
-  sourceControlAi: SourceControlAiSettings | null | undefined,
-  legacy: CommitMessageAiSettings | null | undefined,
-  options: { pullRequestInstructionsFromLegacy?: boolean } = {}
-): SourceControlAiSettings {
-  const base = normalizeSourceControlAiSettings(sourceControlAi, legacy)
-  if (!legacy) {
-    return base
-  }
-  if (!sourceControlAi) {
-    return normalizeSourceControlAiSettings(
-      {
-        ...base,
-        enabled: legacy.enabled,
-        agentId: legacy.agentId,
-        selectedModelByAgent: { ...legacy.selectedModelByAgent },
-        selectedModelByAgentByHost: copyRecord(legacy.selectedModelByAgentByHost) ?? {},
-        discoveredModelsByAgent: copyRecord(legacy.discoveredModelsByAgent) ?? {},
-        discoveredModelsByAgentByHost: copyRecord(legacy.discoveredModelsByAgentByHost) ?? {},
-        selectedThinkingByModel: { ...legacy.selectedThinkingByModel },
-        customAgentCommand: legacy.customAgentCommand,
-        instructionsByOperation: {
-          ...base.instructionsByOperation,
-          commitMessage: legacy.customPrompt ?? '',
-          branchName: legacy.customPrompt ?? '',
-          ...(options.pullRequestInstructionsFromLegacy
-            ? { pullRequest: legacy.customPrompt ?? '' }
-            : {})
-        }
-      },
-      legacy
-    )
-  }
+type LegacyReconciliationOptions = { pullRequestInstructionsFromLegacy?: boolean }
 
+/** First import: nothing was saved in the new shape, so the legacy settings are the whole answer. */
+function settingsFromLegacyOnly(
+  base: SourceControlAiSettings,
+  legacy: CommitMessageAiSettings,
+  options: LegacyReconciliationOptions
+): SourceControlAiSettings {
+  return normalizeSourceControlAiSettings(
+    {
+      ...base,
+      enabled: legacy.enabled,
+      agentId: legacy.agentId,
+      selectedModelByAgent: { ...legacy.selectedModelByAgent },
+      selectedModelByAgentByHost: copyRecord(legacy.selectedModelByAgentByHost) ?? {},
+      discoveredModelsByAgent: copyRecord(legacy.discoveredModelsByAgent) ?? {},
+      discoveredModelsByAgentByHost: copyRecord(legacy.discoveredModelsByAgentByHost) ?? {},
+      selectedThinkingByModel: { ...legacy.selectedThinkingByModel },
+      customAgentCommand: legacy.customAgentCommand,
+      instructionsByOperation: {
+        ...base.instructionsByOperation,
+        commitMessage: legacy.customPrompt ?? '',
+        branchName: legacy.customPrompt ?? '',
+        ...(options.pullRequestInstructionsFromLegacy
+          ? { pullRequest: legacy.customPrompt ?? '' }
+          : {})
+      }
+    },
+    legacy
+  )
+}
+
+/** The saved model choices, with what an older client changed in the commit message's own. */
+function mergeLegacyCommitMessageModels(
+  base: SourceControlAiSettings,
+  legacy: CommitMessageAiSettings,
+  projected: CommitMessageAiSettings
+): NonNullable<SourceControlAiSettings['modelOverridesByOperation']> {
   const existingChoice = base.modelOverridesByOperation?.commitMessage
-  const projected = projectSourceControlAiToLegacyCommitMessageAi(base)
   const selectedModelByAgent = mergeLegacyModelSelectionDelta(
     existingChoice?.selectedModelByAgent,
     legacy.selectedModelByAgent,
@@ -161,7 +164,81 @@ export function mergeLegacyCommitMessageAiIntoSourceControlAi(
       delete modelOverridesByOperation.commitMessage
     }
   }
+  return modelOverridesByOperation
+}
 
+/** The fields an older client changed: agent, prompt, command and on/off, each carried into the recipes it feeds. */
+function changedLegacyCore({
+  base,
+  legacy,
+  changes,
+  legacyActionRecipe,
+  shouldMergeBranchPrompt,
+  shouldMergeBranchAgent,
+  options
+}: {
+  base: SourceControlAiSettings
+  legacy: CommitMessageAiSettings
+  changes: LegacyCoreChanges
+  legacyActionRecipe: ReturnType<typeof actionRecipeFromLegacyCommitMessageAi>
+  shouldMergeBranchPrompt: boolean
+  shouldMergeBranchAgent: boolean
+  options: LegacyReconciliationOptions
+}) {
+  return {
+    ...(changes.enabled ? { enabled: legacy.enabled } : {}),
+    ...(changes.agentId ? { agentId: legacy.agentId } : {}),
+    ...(changes.customAgentCommand ? { customAgentCommand: legacy.customAgentCommand } : {}),
+    instructionsByOperation: {
+      ...base.instructionsByOperation,
+      ...(changes.customPrompt ? { commitMessage: legacy.customPrompt ?? '' } : {}),
+      ...(shouldMergeBranchPrompt ? { branchName: legacy.customPrompt ?? '' } : {}),
+      ...(changes.customPrompt && options.pullRequestInstructionsFromLegacy
+        ? { pullRequest: legacy.customPrompt ?? '' }
+        : {})
+    },
+    actions: {
+      ...base.actions,
+      commitMessage: {
+        ...(changes.agentId
+          ? applyLegacyAgentToActionRecipe(base.actions?.commitMessage, legacy.agentId)
+          : base.actions?.commitMessage),
+        ...(changes.customPrompt
+          ? { commandInputTemplate: legacyActionRecipe.commandInputTemplate }
+          : {})
+      },
+      branchName: {
+        ...(shouldMergeBranchAgent
+          ? applyLegacyAgentToActionRecipe(base.actions?.branchName, legacy.agentId)
+          : base.actions?.branchName),
+        ...(shouldMergeBranchPrompt
+          ? {
+              commandInputTemplate: commandTemplateFromOperationInstruction(
+                'branchName',
+                legacy.customPrompt
+              )
+            }
+          : {})
+      }
+    }
+  }
+}
+
+export function mergeLegacyCommitMessageAiIntoSourceControlAi(
+  sourceControlAi: SourceControlAiSettings | null | undefined,
+  legacy: CommitMessageAiSettings | null | undefined,
+  options: LegacyReconciliationOptions = {}
+): SourceControlAiSettings {
+  const base = normalizeSourceControlAiSettings(sourceControlAi, legacy)
+  if (!legacy) {
+    return base
+  }
+  if (!sourceControlAi) {
+    return settingsFromLegacyOnly(base, legacy, options)
+  }
+
+  const projected = projectSourceControlAiToLegacyCommitMessageAi(base)
+  const modelOverridesByOperation = mergeLegacyCommitMessageModels(base, legacy, projected)
   const legacyActionRecipe = actionRecipeFromLegacyCommitMessageAi(legacy)
   const changes = legacyCoreChanges(legacy, projected)
   const shouldMergeCore = Object.values(changes).some(Boolean)
@@ -174,45 +251,15 @@ export function mergeLegacyCommitMessageAiIntoSourceControlAi(
       discoveredModelsByAgent: copyRecord(legacy.discoveredModelsByAgent) ?? {},
       discoveredModelsByAgentByHost: copyRecord(legacy.discoveredModelsByAgentByHost) ?? {},
       ...(shouldMergeCore
-        ? {
-            ...(changes.enabled ? { enabled: legacy.enabled } : {}),
-            ...(changes.agentId ? { agentId: legacy.agentId } : {}),
-            ...(changes.customAgentCommand
-              ? { customAgentCommand: legacy.customAgentCommand }
-              : {}),
-            instructionsByOperation: {
-              ...base.instructionsByOperation,
-              ...(changes.customPrompt ? { commitMessage: legacy.customPrompt ?? '' } : {}),
-              ...(shouldMergeBranchPrompt ? { branchName: legacy.customPrompt ?? '' } : {}),
-              ...(changes.customPrompt && options.pullRequestInstructionsFromLegacy
-                ? { pullRequest: legacy.customPrompt ?? '' }
-                : {})
-            },
-            actions: {
-              ...base.actions,
-              commitMessage: {
-                ...(changes.agentId
-                  ? applyLegacyAgentToActionRecipe(base.actions?.commitMessage, legacy.agentId)
-                  : base.actions?.commitMessage),
-                ...(changes.customPrompt
-                  ? { commandInputTemplate: legacyActionRecipe.commandInputTemplate }
-                  : {})
-              },
-              branchName: {
-                ...(shouldMergeBranchAgent
-                  ? applyLegacyAgentToActionRecipe(base.actions?.branchName, legacy.agentId)
-                  : base.actions?.branchName),
-                ...(shouldMergeBranchPrompt
-                  ? {
-                      commandInputTemplate: commandTemplateFromOperationInstruction(
-                        'branchName',
-                        legacy.customPrompt
-                      )
-                    }
-                  : {})
-              }
-            }
-          }
+        ? changedLegacyCore({
+            base,
+            legacy,
+            changes,
+            legacyActionRecipe,
+            shouldMergeBranchPrompt,
+            shouldMergeBranchAgent,
+            options
+          })
         : {}),
       modelOverridesByOperation
     },
