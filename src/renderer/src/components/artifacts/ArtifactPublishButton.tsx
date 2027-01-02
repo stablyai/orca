@@ -25,17 +25,7 @@ import {
 import { OrcaSignInWaitNotice } from '../orca-profiles/OrcaSignInProgress'
 import { appStoreActions } from '@/store/actions'
 
-export function ArtifactPublishButton({
-  sourceKey,
-  createRequest,
-  className,
-  variant = 'ghost',
-  size = 'icon-sm',
-  disabled,
-  anchorRef,
-  open: controlledOpen,
-  onOpenChange
-}: {
+type ArtifactPublishButtonProps = {
   sourceKey: string
   createRequest: ArtifactRequestSource
   className?: string
@@ -50,7 +40,24 @@ export function ArtifactPublishButton({
       open: boolean
       onOpenChange: (open: boolean) => void
     }
-)): React.JSX.Element {
+)
+
+/** Keyed by source: a header reused across tabs must not carry one file's share into another's. */
+export function ArtifactPublishButton(props: ArtifactPublishButtonProps): React.JSX.Element {
+  return <ArtifactShareControl key={props.sourceKey} {...props} />
+}
+
+function ArtifactShareControl({
+  sourceKey,
+  createRequest,
+  className,
+  variant = 'ghost',
+  size = 'icon-sm',
+  disabled,
+  anchorRef,
+  open: controlledOpen,
+  onOpenChange
+}: ArtifactPublishButtonProps): React.JSX.Element {
   const t = useTranslate()
   const [ownOpen, setOwnOpen] = useState(false)
   const open = controlledOpen ?? ownOpen
@@ -58,6 +65,10 @@ export function ArtifactPublishButton({
   // Closing abandons a share until its upload starts; from then on the popover stays to show the link.
   const [sharing, setSharing] = useState(false)
   const [uploading, setUploading] = useState(false)
+  const [lastShare, setLastShare] = useState<PublishedArtifact | null>(null)
+  const [stopping, setStopping] = useState(false)
+  // A read whose notice the sharer has to see before it goes out.
+  const [held, setHeld] = useState<PreparedArtifactRequest | null>(null)
   const shareVisit = useRef(0)
   useEffect(() => {
     if (!open) {
@@ -66,25 +77,21 @@ export function ArtifactPublishButton({
     // Only leaving ends a visit: the click that opens the popover also starts the share.
     return () => {
       shareVisit.current += 1
+      setSharing(false)
+      setUploading(false)
+      setStopping(false)
+      setLastShare(null)
+      setHeld(null)
     }
-  }, [open, sourceKey])
-  const [lastShare, setLastShare] = useState<PublishedArtifact | null>(null)
-  const [stopping, setStopping] = useState(false)
-  // A read whose notice the sharer has to see before it goes out.
-  const [heldFor, setHeldFor] = useState<{
-    sourceKey: string
-    prepared: PreparedArtifactRequest
-  } | null>(null)
-  // Only for the source it was read from: a surface that moved on to another file drops it.
-  const held = heldFor?.sourceKey === sourceKey && open ? heldFor.prepared : null
-  const setHeld = (prepared: PreparedArtifactRequest | null): void =>
-    setHeldFor(prepared ? { sourceKey, prepared } : null)
+  }, [open])
   const popoverContentRef = useRef<HTMLDivElement>(null)
   const authStatus = useAppStoreKey('orcaProfileAuthStatus')
   const openSettingsPage = appStoreActions.openSettingsPage
   const openSettingsTarget = appStoreActions.openSettingsTarget
   const settings = useAppStoreKey('settings')
   const signedIn = authStatus?.state === 'connected'
+  const signingIn = useAppStoreKey('orcaProfileSignInProgress', Boolean)
+  const signInUnavailable = authStatus?.configured === false && !signedIn
   const teamBlocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.artifactSharing)
   const sharingEnabled = !teamBlocked && settings?.artifactSharingEnabled === true
   // A web client cannot grant this; only its host's Settings can.
@@ -119,6 +126,8 @@ export function ArtifactPublishButton({
     setHeld(null)
     setLastShare(null)
     setSharing(true)
+    // The button that started this may be about to go away.
+    popoverContentRef.current?.focus({ preventScroll: true })
     try {
       const published = await publishArtifactFromSurface(
         confirmed ? async () => confirmed.request : createRequest,
@@ -126,7 +135,11 @@ export function ArtifactPublishButton({
           ...(confirmed ? {} : { hold: setHeld }),
           turnOnSharing: canTurnOnSharing,
           isAbandoned,
-          onUploadingChange: setUploading
+          onUploadingChange: (next) => {
+            if (!isAbandoned()) {
+              setUploading(next)
+            }
+          }
         }
       )
       if (published && !isAbandoned()) {
@@ -137,15 +150,21 @@ export function ArtifactPublishButton({
         }
       }
     } finally {
-      setSharing(false)
-      setUploading(false)
+      if (!isAbandoned()) {
+        setSharing(false)
+        setUploading(false)
+      }
     }
   }
 
   const justShared = lastShare && lastShare.shareUrl === publishedLink ? lastShare : null
   const stopSharing = async (slug: string): Promise<void> => {
+    const visit = shareVisit.current
     setStopping(true)
     const stopped = await stopSharingArtifact(slug)
+    if (shareVisit.current !== visit) {
+      return
+    }
     setStopping(false)
     if (stopped) {
       setOpen(false)
@@ -170,6 +189,7 @@ export function ArtifactPublishButton({
     <ArtifactSharePrompt
       notice={held?.notice ?? null}
       signedIn={signedIn}
+      signInUnavailable={signInUnavailable}
       turnsOnSharing={canTurnOnSharing}
       sharing={sharing}
       disabled={disabled === true || !canShare}
@@ -199,7 +219,6 @@ export function ArtifactPublishButton({
       open={open}
       onOpenChange={(nextOpen) => {
         if (!uploading) {
-          setHeld(null)
           setOpen(nextOpen)
           if (nextOpen && sharesOnClick) {
             void publish()
@@ -258,7 +277,7 @@ export function ArtifactPublishButton({
           anchorRef.current?.focus({ preventScroll: true })
         }}
       >
-        {sharing && (uploading || sharesOnClick) ? (
+        {sharing && !signingIn && (uploading || sharesOnClick) ? (
           linkPanel
         ) : sharing ? (
           sharePrompt

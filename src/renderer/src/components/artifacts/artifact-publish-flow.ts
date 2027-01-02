@@ -96,6 +96,8 @@ export async function publishArtifactFromSurface(
     onUploadingChange: (uploading: boolean) => void
   }
 ): Promise<PublishedArtifact | null> {
+  let uploadStarted = false
+  let turnedOn = false
   try {
     // Why first and once: the click captures what is shared; a sign-in or retry must not re-read it.
     const created = await createRequest()
@@ -111,21 +113,24 @@ export async function publishArtifactFromSurface(
       return null
     }
     for (let attempt = 0; attempt < 2; attempt += 1) {
+      uploadStarted = true
       onUploadingChange(true)
-      if (turnOnSharing && attempt === 0) {
+      if (turnOnSharing) {
+        turnedOn = true
         await useAppStore.getState().updateSettingsOrThrow({ artifactSharingEnabled: true })
       }
       // Reserved after sign-in, whose own link may be copied; a copy made during the upload wins.
       const clipboardIsOurs = beginAsyncClipboardCopy()
       const result = await callRuntimeRpc(LOCAL_RUNTIME, 'artifacts.publish', request)
       if (result.status === 'ok') {
+        turnedOn = false
         const { change, item } = result.value
         const { shareUrl } = item
         const copied =
           clipboardIsOurs() && (await copyArtifactLink(shareUrl, { showSuccessToast: false }))
         // The popover already says so while it is still there to say it.
         if (isAbandoned()) {
-          showArtifactPublishedToast(result.value, copied)
+          showArtifactPublishedToast(result.value, request.fileName, copied)
         }
         return { shareUrl, slug: item.artifact.slug, change, copied }
       }
@@ -140,6 +145,11 @@ export async function publishArtifactFromSurface(
         return null
       }
       onUploadingChange(false)
+      // Before the sign-in, which can wait for minutes or be walked away from.
+      if (turnedOn) {
+        turnedOn = false
+        await turnSharingBackOff()
+      }
       if (attempt === 0 && (await reconnectArtifactAccount())) {
         if (isAbandoned() || teamBlocksSharing()) {
           return null
@@ -167,6 +177,9 @@ export async function publishArtifactFromSurface(
     } else {
       console.error('Failed to publish artifact:', error)
     }
+    if (isAbandoned() && !uploadStarted) {
+      return null
+    }
     toast.error(
       translate(
         'auto.components.artifacts.artifact-publish-flow.54b1805328',
@@ -179,8 +192,21 @@ export async function publishArtifactFromSurface(
           ? { description: error.message }
           : undefined
     )
+  } finally {
+    if (turnedOn) {
+      await turnSharingBackOff()
+    }
   }
   return null
+}
+
+/** Sharing also lets agents publish, so it stays on only if the sharer got their link. */
+async function turnSharingBackOff(): Promise<void> {
+  try {
+    await useAppStore.getState().updateSettingsOrThrow({ artifactSharingEnabled: false })
+  } catch (error) {
+    console.error('Failed to turn artifact sharing back off:', error)
+  }
 }
 
 /** Takes down exactly the link just created, even if the file has since been shared again. */
@@ -229,16 +255,21 @@ async function reconnectArtifactAccount(): Promise<boolean> {
   return (await useAppStore.getState().connectCurrentOrcaProfile())?.status === 'connected'
 }
 
-function showArtifactPublishedToast(result: ArtifactPublishResult, copied: boolean): void {
+function showArtifactPublishedToast(
+  result: ArtifactPublishResult,
+  fileName: string,
+  copied: boolean
+): void {
   toast.success(
     result.change === 'created'
       ? translate('auto.components.artifacts.artifact-publish-flow.430019efd0', 'Artifact shared')
       : translate('auto.components.artifacts.artifact-publish-flow.2fc727c831', 'Artifact updated'),
-    copied
-      ? {
-          description: translate('auto.components.artifacts.copySuccess', 'Artifact link copied')
-        }
-      : undefined
+    {
+      // Names the file: by now the sharer may be looking at another one.
+      description: copied
+        ? `${fileName} · ${translate('auto.components.artifacts.copySuccess', 'Artifact link copied')}`
+        : fileName
+    }
   )
 }
 

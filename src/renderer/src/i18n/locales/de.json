@@ -22929,11 +22929,11 @@
           "turnOnAndGet": "Teilen aktivieren und Link erhalten",
           "getLink": "Link erhalten",
           "signInAndGet": "Anmelden und Link erhalten",
-          "noticeTitle": "Einige Bilder werden nicht mitgeteilt",
+          "noticeTitle": "Einige Bilder sind nicht enthalten",
           "title": "Diese Datei per Link teilen",
           "description": "Alle mit dem Link können sie im Browser öffnen. Kein Orca-Konto nötig.",
           "signInStep": "Melde dich im Browser an. Lass dies geöffnet, um deinen Link zu erhalten.",
-          "turnOnStep": "Aktiviert das Teilen auf diesem Gerät. Auch Agenten und die orca CLI können dann öffentliche Links veröffentlichen."
+          "turnOnStep": "Aktiviert das Teilen auf diesem Gerät. Auch Agenten und die orca CLI können dann öffentliche Links veröffentlichen. Links bleiben öffentlich, bis sie unter „Artefakte“ gelöscht werden."
         }
       },
       "native": {

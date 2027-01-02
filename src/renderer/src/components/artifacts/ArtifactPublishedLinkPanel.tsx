@@ -26,7 +26,7 @@ export function ArtifactPublishedLinkPanel({
   onCopy: () => void
   /** Absent once the link shows the current file, or while sharing is off. */
   onUpdate?: () => void
-  /** Only for a link nobody else has yet. */
+  /** Undoes a link made this visit, so it skips the delete confirmation. */
   onStop?: () => void
   onManage: () => void
 }): React.JSX.Element {

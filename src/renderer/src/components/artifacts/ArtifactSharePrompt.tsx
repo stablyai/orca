@@ -13,7 +13,7 @@ function FileToLinkArt(): React.JSX.Element {
         <FileText className="size-4.5" />
       </span>
       <span className="w-7 border-t border-dashed border-muted-foreground/50" />
-      <span className="flex size-12 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-floating">
+      <span className="flex size-12 items-center justify-center rounded-xl bg-primary text-primary-foreground">
         <Link2 className="size-5" />
       </span>
       <span className="w-7 border-t border-dashed border-muted-foreground/50" />
@@ -37,6 +37,7 @@ function SetupStep({ icon: Icon, text }: { icon: LucideIcon; text: string }): Re
 export function ArtifactSharePrompt({
   notice,
   signedIn,
+  signInUnavailable,
   turnsOnSharing,
   sharing,
   disabled,
@@ -44,6 +45,8 @@ export function ArtifactSharePrompt({
 }: {
   notice: string | null
   signedIn: boolean
+  /** A web client, or a build without Orca Cloud: no button here could ever get a link. */
+  signInUnavailable: boolean
   turnsOnSharing: boolean
   sharing: boolean
   disabled: boolean
@@ -51,20 +54,34 @@ export function ArtifactSharePrompt({
 }): React.JSX.Element {
   const t = useTranslate()
   const signingIn = useAppStoreKey('orcaProfileSignInProgress', Boolean)
-  const busy = sharing || signingIn
 
-  const label = signingIn
-    ? t('auto.components.OrcaSignInProgress.signingIn', 'Signing in…')
-    : notice
-      ? t('auto.components.artifacts.ArtifactPublishButton.shareAnyway', 'Share anyway')
-      : turnsOnSharing
-        ? t(
-            'auto.components.artifacts.ArtifactSharePrompt.turnOnAndGet',
-            'Turn on sharing and get link'
-          )
-        : signedIn
-          ? t('auto.components.artifacts.ArtifactSharePrompt.getLink', 'Get link')
-          : t('auto.components.artifacts.ArtifactSharePrompt.signInAndGet', 'Sign in and get link')
+  if (signInUnavailable) {
+    return (
+      <p className="p-4 text-sm font-medium">
+        {t(
+          'auto.components.artifacts.artifact-publish-flow.9a078a0c65',
+          'Artifact sharing is unavailable'
+        )}
+      </p>
+    )
+  }
+
+  const label =
+    sharing && signingIn
+      ? t('auto.components.OrcaSignInProgress.signingIn', 'Signing in…')
+      : notice
+        ? t('auto.components.artifacts.ArtifactPublishButton.shareAnyway', 'Share anyway')
+        : turnsOnSharing
+          ? t(
+              'auto.components.artifacts.ArtifactSharePrompt.turnOnAndGet',
+              'Turn on sharing and get link'
+            )
+          : signedIn
+            ? t('auto.components.artifacts.ArtifactSharePrompt.getLink', 'Get link')
+            : t(
+                'auto.components.artifacts.ArtifactSharePrompt.signInAndGet',
+                'Sign in and get link'
+              )
 
   return (
     <>
@@ -106,7 +123,7 @@ export function ArtifactSharePrompt({
                 icon={Terminal}
                 text={t(
                   'auto.components.artifacts.ArtifactSharePrompt.turnOnStep',
-                  'Turns on sharing for this device. Agents and the orca CLI can publish public links too.'
+                  'Turns on sharing for this device. Agents and the orca CLI can publish public links too. Links stay public until deleted in Artifacts.'
                 )}
               />
             ) : null}
@@ -115,10 +132,10 @@ export function ArtifactSharePrompt({
         <Button
           type="button"
           className="h-auto min-h-9 w-full whitespace-normal"
-          disabled={disabled || busy}
+          disabled={disabled || sharing}
           onClick={onShare}
         >
-          {busy ? <Loader2 className="animate-spin" /> : null}
+          {sharing ? <Loader2 className="animate-spin" /> : null}
           {label}
         </Button>
       </div>

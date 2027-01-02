@@ -22708,7 +22708,7 @@
           "title": "Partagez ce fichier avec un lien",
           "description": "Toute personne disposant du lien peut l'ouvrir dans un navigateur. Aucun compte Orca requis.",
           "signInStep": "Connectez-vous dans votre navigateur. Laissez ceci ouvert pour obtenir votre lien.",
-          "turnOnStep": "Active le partage sur cet appareil. Les agents et la CLI orca pourront aussi publier des liens publics."
+          "turnOnStep": "Active le partage sur cet appareil. Les agents et la CLI orca pourront aussi publier des liens publics. Les liens restent publics jusqu’à leur suppression dans Artefacts."
         }
       },
       "NativeChatResumeOnRestartModal": {

@@ -21560,7 +21560,7 @@
           "title": "用链接分享此文件",
           "description": "任何持有链接的人都可以在浏览器中打开，无需 Orca 账户",
           "signInStep": "请在浏览器中登录。保持此窗口打开以获取链接",
-          "turnOnStep": "在此设备上开启分享，智能体和 orca CLI 也将可以发布公开链接"
+          "turnOnStep": "在此设备上开启分享，智能体和 orca CLI 也将可以发布公开链接。链接保持公开，直到在“产物”中删除"
         }
       },
       "ComposerParentWorktreePicker": {

@@ -21891,14 +21891,14 @@
         },
         "expiredCompact": "Caducado",
         "ArtifactSharePrompt": {
-          "turnOnAndGet": "Activar y obtener enlace",
+          "turnOnAndGet": "Activar uso compartido y obtener enlace",
           "getLink": "Obtener enlace",
           "signInAndGet": "Iniciar sesión y obtener enlace",
           "noticeTitle": "Algunas imágenes no se incluirán",
           "title": "Comparte este archivo con un enlace",
           "description": "Cualquier persona con el enlace puede abrirlo en un navegador. No hace falta una cuenta de Orca.",
           "signInStep": "Inicia sesión en tu navegador. Deja esto abierto para obtener tu enlace.",
-          "turnOnStep": "Activa el uso compartido en este dispositivo. Los agentes y la CLI orca también podrán publicar enlaces públicos."
+          "turnOnStep": "Activa el uso compartido en este dispositivo. Los agentes y la CLI orca también podrán publicar enlaces públicos. Los enlaces siguen siendo públicos hasta que se eliminen en Artefactos."
         }
       },
       "ComposerParentWorktreePicker": {
