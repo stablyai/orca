@@ -228,7 +228,13 @@ async function setUpSshCookieImport(targetId: string) {
   )
   return {
     badgeFile: join(profileDir, 'client-route-cookie-import-sources.json'),
-    binding: () => bindingRuntime.currentBrowserRoutePartitionBindingStore().get(partition),
+    binding: () =>
+      bindingRuntime.currentBrowserRoutePartitionBindingStore().listBindings().get(partition) ??
+      null,
+    createStorageFolder: () =>
+      mkdirSync(join(profileDir, 'Partitions', partition.slice('persist:'.length)), {
+        recursive: true
+      }),
     storedCookieNames: () =>
       (electronMock.sessions.get(partition)?.storedCookies ?? []).map((cookie) => cookie.name),
     writeCookieFile: (name: string): string => {
@@ -535,6 +541,8 @@ describe('route partition storage retirement ownership', () => {
       const importing = setup.importCookies(async () => setup.writeCookieFile('sid'))
 
       await write.started
+      // Chromium's folder outlives the binding until the next start.
+      setup.createStorageFolder()
       await setup.removeTarget()
       write.allow()
 

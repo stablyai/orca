@@ -88,7 +88,8 @@ async function importIntoSshRoutePartition(
   const clearRemovedPartition = async (partition: string): Promise<BrowserCookieImportFailure> => {
     await waitForBrowserRoutePartitionRetirement(partition)
     // Removal drops the binding, so one that exists now belongs to a newer import or page.
-    if (currentBrowserRoutePartitionBindingStore().get(partition) === null) {
+    // `get` throws here: the removed jar's folder stays on disk until the next start.
+    if (!currentBrowserRoutePartitionBindingStore().listBindings().has(partition)) {
       await releaseEvictedBrowserRoutePartitionStorage(
         [partition],
         isBrowserRoutePartitionRetainedByAnyOwner
