@@ -38,6 +38,7 @@ import type { AgentOpensAs } from '../../../../lib/agent-session/launch/native-c
 import { useAgentCatalogRowExpansion } from './agent-catalog-row-expansion'
 import { AgentOpensAsControl } from '../../../agent/launch-settings/AgentChatChoiceControls'
 import { AgentRowDetailsToggle } from './AgentRowDetailsToggle'
+import { DshSetupHelp } from './DshSetupHelp'
 import { acpChatCommandIgnoringTerminal } from '../../../../../../shared/agent-launch/catalog/acp-chat-command-display'
 
 const OPENS_AS_PLACEHOLDER: AgentOpensAs = { value: 'chat', cliMissing: false, onChange: () => {} }
@@ -129,13 +130,13 @@ export function AgentCatalogRow({
         { agent: label, command: chatCommand }
       )
     : undefined
+  const dshSetup = agentId === 'dsh' && !isDetected
+  const dimClass = !isDetected && !opensAs?.cliMissing && 'opacity-70'
+  const commandProps = { defaultCmd, cmdOverride, onSaveOverride, undoField: `${agentId}:command` }
   const commandInput = (
     <AgentCommandOverrideInput
       key={cmdOverride ?? defaultCmd}
-      defaultCmd={defaultCmd}
-      cmdOverride={cmdOverride}
-      onSaveOverride={onSaveOverride}
-      undoField={`${agentId}:command`}
+      {...commandProps}
       disabled={isDetected && chatCommand !== undefined}
       note={chatCommandNote}
     />
@@ -144,14 +145,14 @@ export function AgentCatalogRow({
     <div
       ref={rowRef}
       data-agent-opens-as={opensAs ? '' : undefined}
-      className={cn(
-        '@container/agent-row py-3',
-        !isDetected && !opensAs?.cliMissing && 'opacity-70'
-      )}
+      className={cn('@container/agent-row py-3', !dshSetup && dimClass)}
     >
       {/* Clicking the row's empty space expands it; its controls and the name button handle their own clicks. */}
       <div
-        className="-mx-2 flex cursor-pointer flex-wrap items-center gap-3 rounded-md px-2 py-1 transition-colors hover:bg-accent"
+        className={cn(
+          '-mx-2 flex cursor-pointer flex-wrap items-center gap-3 rounded-md px-2 py-1 transition-colors hover:bg-accent',
+          dshSetup && dimClass
+        )}
         onClick={(event) => {
           const target = event.target
           // React bubbles clicks from the portaled menu here too; only the row's own empty space toggles.
@@ -324,7 +325,8 @@ export function AgentCatalogRow({
             />
           )}
           {!isDetected && launchChoiceEditor?.(permissionRef)}
-          {!isDetected && (
+          {dshSetup && <DshSetupHelp command={commandProps} />}
+          {!isDetected && !dshSetup && (
             <div>
               {commandInput}
               <p className="mt-2 text-2xs text-muted-foreground">
