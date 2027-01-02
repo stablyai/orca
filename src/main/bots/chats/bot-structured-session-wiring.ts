@@ -37,7 +37,7 @@ import type { BotTurnNotes } from '../turns/bot-turn-notes'
 import { botFirstRun } from '../turns/bot-first-run'
 import { botOwnSkillFolders } from '../skills/bot-own-skills'
 import {
-  botTurnChatApps,
+  botTurnRulesSources,
   createBotSessionInstructionsResolver,
   isWorkerSession
 } from './bot-session-instructions'
@@ -239,7 +239,7 @@ export function botStructuredSessionWiring(
     deps.unansweredQuestionNote,
     rulesOwner,
     undefined,
-    botTurnChatApps(botById, deps)
+    ...botTurnRulesSources(botById, deps)
   )
   // The host's bots at install move their saved values out now, not when each next launches.
   deps.botsAtInstall?.forEach((bot) => {

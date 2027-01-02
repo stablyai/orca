@@ -120,7 +120,9 @@ async function launch(orchestrationDb = () => db) {
   record.location.workspaceId = workspaceId
   const linked = await wiring.resolveSessionLinkedSkills(record)
   const section = linkedSkillsSection(linked, [])
-  const instructions = await wiring.resolveSessionInstructions(record, home, section, false)
+  const instructions = await wiring.resolveSessionInstructions(record, home, section, {
+    instructionsEachStart: false
+  })
   return { wiring, linked, instructions }
 }
 

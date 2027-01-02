@@ -9,8 +9,10 @@ export const CLAUDE_STRUCTURED_AGENT: DirectoryAccountAgentDefinition = {
   handleTransport: CLAUDE_STRUCTURED_HANDLE_NAMESPACE.transport,
   accountHomeVariable: 'CLAUDE_CONFIG_DIR',
   managedRuntime: () => managedAgentCli('claude').available(),
-  // A resumed conversation reuses the prompt it recorded until it compacts.
+  // A resumed conversation reuses the prompt it recorded until it compacts (or immediately on
+  // backends without prompt snapshots), when it takes the resumed launch's append.
   instructionsEachStart: false,
+  instructionsReplacedAfterOpen: 'resume',
   wakesOnBackgroundExit: 'guaranteed',
   capabilities: {
     rewind: true,

@@ -99,7 +99,7 @@ export const GOOSE_LAUNCH_SPEC: AcpLaunchSpec = {
     const configDir = gooseConfigDir(env, homePath)
     return [join(configDir, 'config.yaml'), join(configDir, 'secrets.yaml')]
   },
-  instructions: deliverGooseInstructions,
+  instructions: { ...deliverGooseInstructions, replacedAfterOpen: 'shared' },
   instructionsInWorkspace: true,
   compaction: true,
   transcriptImport: null,

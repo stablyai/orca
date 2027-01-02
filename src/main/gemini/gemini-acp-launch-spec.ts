@@ -58,7 +58,7 @@ export const GEMINI_LAUNCH_SPEC: AcpLaunchSpec = {
     kind: 'unavailable',
     reason: 'Gemini lists its models only inside a signed-in session'
   },
-  instructions: deliverGeminiInstructions,
+  instructions: { ...deliverGeminiInstructions, replacedAfterOpen: 'shared' },
   instructionsInWorkspace: true,
   transcriptImport: null,
   sessionHistory: GEMINI_SESSION_HISTORY,

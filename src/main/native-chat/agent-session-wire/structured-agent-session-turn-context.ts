@@ -71,8 +71,12 @@ export type StructuredAgentSessionTurnContext = {
     context?: string
   ) => Promise<StructuredAgentSessionTurnContextPlan | null>
   /** The host instructions key this session's launch rendered, and whether its start gives them to
-   *  any context (an agent that rebuilds its prompt) rather than only a new one. Null: none. */
-  launchedInstructions?: (sessionId: string) => AgentSessionLaunchedInstructions | null
+   *  any context (an agent that rebuilds its prompt) rather than only a new one. Null: none. Asked
+   *  once the provider opened; `created`: it opened a new conversation, which the launch gave them. */
+  launchedInstructions?: (
+    sessionId: string,
+    created?: boolean
+  ) => AgentSessionLaunchedInstructions | null
   /** Confirm the standing prompt only once the provider's opened handle commits. */
   openedInstructions?: (sessionId: string, prompt: CompactionPrompt | null) => void
   /** A provider proved this input never ran after admitting it on write. */

@@ -153,7 +153,7 @@ const botCoreRules = (
   `- Cross-bot: check \`orca bot list\` for work outside your purpose (before asking which project) or \`@\`-mentions (\`orca orchestration send --to bot:<name> --type question|handoff\`, or \`reply --id <msg>\`).`,
   `- Agent mail: ${questions.agentStatus} Never resend status as mail.`,
   SAVE_WORK_CHOICE_RULE,
-  '- "[Orca rules update]" replaces your name and everything before SOUL.md here; never SOUL.md, MEMORY.md or the current request.'
+  '- "[Orca rules update]" replaces or edits your name and everything before SOUL.md here; never SOUL.md, MEMORY.md or the current request.'
 ]
 
 const botGuides = ({ questions }: BotWorkChoiceTexts): string[] => [

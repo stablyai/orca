@@ -128,7 +128,11 @@ export async function recordStartedHandle(
     const committed = await store.updateRecord(event.sessionId, {
       kind: 'provider-handle',
       args: { fence: event.fence, link, now: context.now() },
-      launched: context.deps.turnContext?.launchedInstructions?.(event.sessionId) ?? null
+      launched:
+        context.deps.turnContext?.launchedInstructions?.(
+          event.sessionId,
+          link.origin === 'created'
+        ) ?? null
     })
     const source = event.promptAfterCompaction
     context.deps.turnContext?.openedInstructions?.(
