@@ -36525,6 +36525,10 @@
       }
     },
     "member": {
+      "otherChat": "Bu sohbeti açamazsınız",
+      "otherChatAsk": "Üye olarak yalnızca {{bot}} ile kendi sohbetlerinizi görürsünüz. Bu sohbetten bir şeye ihtiyacınız varsa şu kişiye sorun: {{owner}}.",
+      "itsOwner": "sahibi",
+      "ownChatsOnly": "Yalnızca kendi sohbetlerinizi görürsünüz. Tüm sohbetleri görmek veya {{bot}} botunu değiştirmek için şu kişiden sizi yönetici yapmasını isteyin: {{owner}}.",
       "askAdmin": "Bunu yalnızca bir yönetici yapabilir. Şu kişilere sorun: {{names}}.",
       "adminOnly": "Bunu yalnızca bir yönetici yapabilir.",
       "teamPaused": "Bu ajanın bilgisayarı şu anda ekibinizi kontrol edemiyor. Kontrol edebildiğinde ajanı yeniden kullanabilirsiniz.",
@@ -36587,6 +36591,13 @@
       "share": "Sohbeti paylaş",
       "failed": "Bu sohbetin kimlerle paylaşıldığı değiştirilemedi",
       "ended": "“{{title}}” artık sizinle paylaşılmıyor."
+    },
+    "sharedBotsCard": {
+      "memberLine": "Artık yalnızca kendi sohbetlerinizi görüyorsunuz. Botun sahibi size daha fazla erişim verebilir.",
+      "dismiss": "Kapat",
+      "title": "Paylaşılan botların artık izinleri var",
+      "line": "Tüm sohbetleri kimin görebileceğini ve botu kimin değiştirebileceğini seçin.",
+      "choose": "Seç"
     }
   },
   "plugins": {

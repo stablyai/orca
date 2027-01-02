@@ -227,7 +227,7 @@ it('takes back the waiting messages of who loses the chat, never those of who sh
   await records.update(botId, ({ shares = [] }) => ({
     shares: shares.map((one) =>
       one.kind === 'account' && one.accountId === OTHER.accountId
-        ? { ...one, shareId: 'team-key-1-other' }
+        ? { ...one, shareId: 'team-key-1-other', level: undefined }
         : one
     )
   }))

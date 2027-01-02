@@ -10633,6 +10633,10 @@
       "invited": "Eingeladen"
     },
     "member": {
+      "sharedBotsNotice": "Geteilte Bots haben jetzt Berechtigungen. Du siehst jetzt nur noch deine eigenen Chats. Der Eigentümer des Bots kann dir mehr Zugriff geben.",
+      "otherChat": "Du kannst diesen Chat nicht öffnen",
+      "otherChatAsk": "Als Mitglied siehst du nur deine eigenen Chats mit {{bot}}. Wenn du etwas aus diesem brauchst, frag {{owner}}.",
+      "itsOwner": "den Eigentümer",
       "askAdmin": "Das kann nur ein Admin. Frag {{names}}.",
       "adminOnly": "Das kann nur ein Admin."
     }

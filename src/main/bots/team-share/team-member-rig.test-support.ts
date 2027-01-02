@@ -53,7 +53,7 @@ export async function rig() {
   await r.runtime.parts.bots.records.update(TEAMMATE.botId, ({ shares = [] }) => ({
     shares: shares.map((share) =>
       share.shareId === `share-${TEAMMATE.accountId}`
-        ? { ...share, shareId: 'team-key-1-mate' }
+        ? { ...share, shareId: 'team-key-1-mate', level: undefined }
         : share
     )
   }))

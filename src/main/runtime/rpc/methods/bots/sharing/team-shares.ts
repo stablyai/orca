@@ -15,6 +15,7 @@ import {
   botShareUnemailed,
   normalizeShareEmail,
   withBotShareInvites,
+  withBotLevelsSeen,
   withBotShareLevel,
   withBotShareRenewed,
   type BotShare
@@ -24,10 +25,12 @@ import {
   BotTeamSharesEveryone,
   BotTeamSharesRemove,
   BotTeamSharesResend,
+  BotTeamSharesLevelsSeen,
   BotTeamSharesSetLevel
 } from '#shared/rpc-contract/bots-team-shares-params'
+import { SHARE_BY_BOT } from '#shared/bots/sharing/bot-share-rpc-methods'
 import { botAccountDisplayName } from '#shared/bots/chats/bot-home-of'
-import { FULL_ACCESS_SCOPED } from '../../../callers/rpc-method-callers'
+import { FULL_ACCESS_SCOPED, MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
 import { teammateMayChangeBot } from '../../../callers/rpc-caller-scope'
 import { actingShareScopeOf } from '../../../../../bots/team-share/teammate-view-caller'
 import { changedBotAnswer } from '../../../../../bots/team-share/bot-share-scoped-view'
@@ -357,6 +360,23 @@ export const BOT_TEAM_SHARES_METHODS = [
         deviceId: context.pairedDeviceId ?? null
       })
       return { bot }
+    }
+  }),
+  defineMethod({
+    name: 'bots.teamShares.levelsSeen',
+    permission: 'workspace',
+    share: SHARE_BY_BOT,
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
+    params: BotTeamSharesLevelsSeen,
+    handler: async ({ botId }, context) => {
+      const person = actingShareScopeOf(context.callerScope)
+      if (!person) {
+        sharerOnly(context)
+      }
+      const bot = await context.runtime.parts.bots.records.update(botId, ({ shares = [] }) => ({
+        shares: withBotLevelsSeen(shares, person?.accountId)
+      }))
+      return { bot: shownTo(context, person, bot) }
     }
   }),
   defineMethod({

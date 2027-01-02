@@ -5,6 +5,7 @@
 // `teammate-workspace-view.ts`; `TEAMMATE_HANDLER_FILTERED` names them.
 import type { RpcContext, RpcMethod, RpcStreamingMethod } from '../../runtime/rpc/core'
 import { isStreamingMethod } from '../../runtime/rpc/core'
+import { botShareSeesChat } from './bot-share-chats'
 import { teammateWorkspaceLists, type TeammateWorkspaceLists } from './teammate-workspace-view'
 
 type Row = Record<string, unknown>
@@ -40,6 +41,20 @@ function keepRows(
 
 /** Rule 6: the owner's host unread marks never read out to teammates as theirs. */
 const clearHostUnread = (row: Row): Row => (row.isUnread ? { ...row, isUnread: false } : row)
+
+/** A folder's chats from outside Orca, kept to those of the chats its reader sees. */
+function withSeenConversations(row: Row, { runtime, callerScope }: RpcContext): Row {
+  const { externalConversations } = row
+  return callerScope?.kind === 'bot-share' && Array.isArray(externalConversations)
+    ? {
+        ...row,
+        externalConversations: externalConversations.filter(
+          (link) =>
+            isRow(link) && botShareSeesChat(runtime, callerScope, text(link.sessionId) ?? '')
+        )
+      }
+    : row
+}
 
 /** Records keyed by a worktree id or workspace key, in each of `fields`. */
 function keepKeyed(result: unknown, fields: readonly string[], has: (id: string) => boolean) {
@@ -101,8 +116,13 @@ const TEAMMATE_LISTS: Readonly<Record<string, ListScope>> = {
       keepKeyed(result, ['lineage', 'workspaceLineage', 'crossStoreLineage'], has)
   },
   'folderWorkspace.list': {
-    after: (result, { has }) =>
-      keepRows(result, 'folderWorkspaces', (row) => has(`folder:${text(row.id)}`), clearHostUnread)
+    after: (result, { has }, context) =>
+      keepRows(
+        result,
+        'folderWorkspaces',
+        (row) => has(`folder:${text(row.id)}`),
+        (row) => withSeenConversations(clearHostUnread(row), context)
+      )
   },
   'projectGroup.list': { after: (result, { set }) => groupsAbove(result, set.groupIds) },
   'terminal.list': {

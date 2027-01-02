@@ -37448,6 +37448,10 @@
       }
     },
     "member": {
+      "otherChat": "Vous ne pouvez pas ouvrir cette discussion",
+      "otherChatAsk": "En tant que membre, vous ne voyez que vos propres discussions avec {{bot}}. Si vous avez besoin de quelque chose dans celle-ci, demandez à {{owner}}.",
+      "itsOwner": "son propriétaire",
+      "ownChatsOnly": "Vous ne voyez que vos propres discussions. Pour voir toutes les discussions ou modifier {{bot}}, demandez à {{owner}} de vous nommer administrateur.",
       "askAdmin": "Seul un administrateur peut faire cela. Demandez à {{names}}.",
       "adminOnly": "Seul un administrateur peut faire cela.",
       "teamPaused": "L’ordinateur de cet agent ne peut pas vérifier votre équipe pour le moment. Vous pourrez de nouveau utiliser l’agent dès qu’il le pourra.",
@@ -37511,6 +37515,13 @@
       "share": "Partager le chat",
       "failed": "Impossible de modifier le partage de ce chat",
       "ended": "« {{title}} » n’est plus partagé avec vous."
+    },
+    "sharedBotsCard": {
+      "memberLine": "Vous ne voyez plus que vos propres discussions. Le propriétaire du bot peut vous donner plus d’accès.",
+      "dismiss": "Ignorer",
+      "title": "Les bots partagés ont maintenant des autorisations",
+      "line": "Choisissez qui peut voir toutes les discussions et modifier le bot.",
+      "choose": "Choisir"
     }
   },
   "plugins": {

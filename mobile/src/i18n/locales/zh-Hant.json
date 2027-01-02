@@ -10557,6 +10557,10 @@
       "invited": "已邀請"
     },
     "member": {
+      "sharedBotsNotice": "共享機器人現在有權限設定了。現在你只能看到自己的聊天。機器人的擁有者可以給你更多權限。",
+      "otherChat": "你無法開啟此聊天",
+      "otherChatAsk": "身為成員，你只能看到自己與 {{bot}} 的聊天。如果需要此聊天中的內容，請詢問 {{owner}}。",
+      "itsOwner": "擁有者",
       "askAdmin": "只有管理員可以執行此操作。請聯絡 {{names}}。",
       "adminOnly": "只有管理員可以執行此操作。"
     }

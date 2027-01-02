@@ -10429,6 +10429,10 @@
       "invited": "Davet edildi"
     },
     "member": {
+      "sharedBotsNotice": "Paylaşılan botların artık izinleri var. Artık yalnızca kendi sohbetlerinizi görüyorsunuz. Botun sahibi size daha fazla erişim verebilir.",
+      "otherChat": "Bu sohbeti açamazsınız",
+      "otherChatAsk": "Üye olarak yalnızca {{bot}} ile kendi sohbetlerinizi görürsünüz. Bu sohbetten bir şeye ihtiyacınız varsa şu kişiye sorun: {{owner}}.",
+      "itsOwner": "sahibi",
       "askAdmin": "Bunu yalnızca bir yönetici yapabilir. Şu kişilere sorun: {{names}}.",
       "adminOnly": "Bunu yalnızca bir yönetici yapabilir."
     }

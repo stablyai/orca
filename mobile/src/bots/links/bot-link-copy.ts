@@ -1,4 +1,5 @@
 import type { Translate } from '../../i18n/mobile-i18n'
+import type { HostBot } from '../core/host-bots-read'
 import { formatList } from '../../i18n/list-format'
 import type { StructuredSessionOpenFailure } from '#shared/agent-session/view/open-structured-agent-session'
 import { BOT_ACCESS_LINK_COPY } from '#shared/bots/access/bot-access-link-copy'
@@ -82,6 +83,18 @@ export function botLinkAmbiguousLine(
 
 export function botLinkMissingLine(t: Translate): string {
   return t('bots.link.missing', 'None of your paired computers has this bot.')
+}
+
+/** A Member's link to a chat that isn't theirs, over their own Home. */
+export function botMemberOtherChatLine(
+  t: Translate,
+  { name, shareViewer }: Pick<HostBot, 'name' | 'shareViewer'>
+): string {
+  return t(
+    'bots.member.otherChatAsk',
+    'As a Member, you see only your own chats with {{bot}}. If you need something from this one, ask {{owner}}.',
+    { bot: name, owner: shareViewer?.ownerName ?? t('bots.member.itsOwner', 'its owner') }
+  )
 }
 
 /** An agent's link to its tracked work, opened by someone whose computers don't have that agent. */

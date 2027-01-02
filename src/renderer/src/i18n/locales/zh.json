@@ -36674,6 +36674,10 @@
       }
     },
     "member": {
+      "otherChat": "你无法打开此聊天",
+      "otherChatAsk": "作为成员，你只能看到自己与 {{bot}} 的聊天。如果需要此聊天中的内容，请询问 {{owner}}。",
+      "itsOwner": "所有者",
+      "ownChatsOnly": "你只能看到自己的聊天。要查看所有聊天或更改 {{bot}}，请让 {{owner}} 将你设为管理员。",
       "askAdmin": "只有管理员可以执行此操作。请联系 {{names}}。",
       "adminOnly": "只有管理员可以执行此操作。",
       "teamPaused": "此智能体所在的电脑目前无法核对你的团队。恢复后，你就可以继续使用它。",
@@ -36736,6 +36740,13 @@
       "share": "共享聊天",
       "failed": "无法更改此聊天的共享对象",
       "ended": "“{{title}}”已不再与你共享。"
+    },
+    "sharedBotsCard": {
+      "memberLine": "现在你只能看到自己的聊天。机器人的所有者可以给你更多权限。",
+      "dismiss": "关闭",
+      "title": "共享机器人现在有权限设置了",
+      "line": "选择谁可以查看所有聊天并更改机器人。",
+      "choose": "选择"
     }
   },
   "speechModelUpdate": {

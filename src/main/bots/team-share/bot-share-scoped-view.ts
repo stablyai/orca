@@ -5,6 +5,7 @@ import { botAccountDisplayName, type BotHomeOf } from '../../../shared/bots/chat
 import { getOrcaServerSignIn } from '../../orca-profiles/orca-server-sign-in-slot'
 import type { Bot } from '../../../shared/bot-types'
 import { botRosterFields, type BotRosterEntry } from '../../../shared/bot-roster'
+import { personLevelsNews } from '#shared/bots/sharing/bot-team-shares'
 import type { BotShareScopedMethod } from '../../../shared/bots/sharing/bot-share-rpc-methods'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RpcContext } from '../../runtime/rpc/core'
@@ -137,7 +138,12 @@ function botShareViewerRole(
   return {
     ...(role ? { role } : {}),
     ...(onlyOwnerConnects(shareRoles, scope) ? { ownerConnects: true } : {}),
-    ...(role === 'member' ? { admins: shareRoles.adminNames(scope.botId, ownerName) } : {}),
+    ...(role === 'member'
+      ? {
+          admins: shareRoles.adminNames(scope.botId, ownerName),
+          levelsNews: personLevelsNews(viewer ? shareRoles.shareOf(viewer) : undefined)
+        }
+      : {}),
     ...(teammateMayChangeBot(scope) ? { agentPermission: newChatPermission(runtime) } : {})
   }
 }

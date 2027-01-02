@@ -476,6 +476,7 @@ it('answers a pressed card only in the presser’s Home, and holds an app for on
         email: 'mate@example.com',
         addedAt: 1,
         acceptedAt: 1,
+        level: 'admin',
         homeSessionId: 'mate-home'
       }
     ]

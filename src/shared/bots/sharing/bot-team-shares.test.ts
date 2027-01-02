@@ -90,8 +90,8 @@ describe('bot share list', () => {
     const asked: BotShare = { ...invite, level: 'member' }
     const [account] = withBotShareResolved([asked], resolved)!
     expect(account).toMatchObject({ kind: 'account', level: 'member' })
-    // Another address of Alice's, from before levels: an Admin's.
-    const other: BotShare = { ...invite, shareId: 'b', email: 'al@example.com' }
+    // Another address of Alice's.
+    const other: BotShare = { ...invite, shareId: 'b', email: 'al@example.com', level: 'admin' }
     const twice = { ...resolved, shareId: 'b', email: 'al@example.com' }
     expect(withBotShareResolved([account!, other], twice)).toEqual([{ ...account, level: 'admin' }])
     expect(withBotShareResolved([account!, { ...other, level: 'member' }], twice)).toEqual([

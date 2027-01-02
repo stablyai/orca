@@ -9808,6 +9808,10 @@
       "invited": "Invited"
     },
     "member": {
+      "sharedBotsNotice": "Shared bots now have permissions. You now see only your own chats. The bot’s owner can give you more access.",
+      "otherChat": "You can’t open this chat",
+      "otherChatAsk": "As a Member, you see only your own chats with {{bot}}. If you need something from this one, ask {{owner}}.",
+      "itsOwner": "its owner",
       "askAdmin": "Only an Admin can do this. Ask {{names}}.",
       "adminOnly": "Only an Admin can do this."
     }

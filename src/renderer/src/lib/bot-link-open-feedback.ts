@@ -36,6 +36,18 @@ export function sayThreadMissing(): void {
   toast.info(translate('bots.deepLink.missing', "That conversation isn't open on this computer."))
 }
 
+/** A Member's link to, or open view of, a chat that isn't theirs. */
+export function sayChatNotTheirs({ name, shareViewer }: Pick<Bot, 'name' | 'shareViewer'>): void {
+  toast.info(translate('bots.member.otherChat', "You can't open this chat"), {
+    description: translate(
+      'bots.member.otherChatAsk',
+      'As a Member, you see only your own chats with {{bot}}. If you need something from this one, ask {{owner}}.',
+      { bot: name, owner: shareViewer?.ownerName ?? translate('bots.member.itsOwner', 'its owner') }
+    ),
+    duration: 10_000
+  })
+}
+
 function hostNames(hostIds: readonly ExecutionHostId[]): string {
   const state = useAppStore.getState()
   return hostIds.map((hostId) => selectExecutionHostDisplayLabel(state, hostId)).join(', ')

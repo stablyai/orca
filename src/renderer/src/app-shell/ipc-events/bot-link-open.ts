@@ -59,6 +59,7 @@ import {
 import {
   logBotDeepLinkOutcome,
   sayBotItemNotOpened,
+  sayChatNotTheirs,
   sayNotOpened,
   sayThreadMissing,
   sayUnreachable,
@@ -179,7 +180,11 @@ async function resolveBotLinkHome(
         return 'cancelled'
       }
       if (!sessionId) {
-        sayThreadMissing()
+        if (bot.shareViewer?.role === 'member') {
+          sayChatNotTheirs(bot)
+        } else {
+          sayThreadMissing()
+        }
         return 'missing'
       }
       if (

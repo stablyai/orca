@@ -26,7 +26,7 @@ import {
   type BotHomeOf
 } from '../../../shared/bots/chats/bot-home-of'
 import { isBotLevelsReleased } from '#shared/bots/sharing/bot-levels-release'
-import { isTeamShareId, type BotTeam } from '#shared/bots/sharing/bot-share-role'
+import { botShareOwnLevel, isTeamShareId, type BotTeam } from '#shared/bots/sharing/bot-share-role'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type {
   BotShareProvisionedPhone,
@@ -107,7 +107,7 @@ export function shareDeviceGranted(
 /** The viewer's own role and whom a Member asks; for full access, the permission new chats start with. */
 export type BotShareViewerRole = Pick<
   NonNullable<Bot['shareViewer']>,
-  'role' | 'ownerConnects' | 'admins' | 'agentPermission'
+  'role' | 'levelsNews' | 'ownerConnects' | 'admins' | 'agentPermission'
 >
 
 /** The share list as an Admin reads it: who is on it and how they stand, not their chats or who added them. */
@@ -132,7 +132,9 @@ function peopleForAdmin(
   return {
     people,
     teamHasToo: people.flatMap((share) =>
-      share.kind === 'account' && share.level === 'member' && inTeam.has(share.accountId)
+      share.kind === 'account' &&
+      botShareOwnLevel(share) === 'member' &&
+      inTeam.has(share.accountId)
         ? [share.shareId]
         : []
     )

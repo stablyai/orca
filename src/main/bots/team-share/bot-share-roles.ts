@@ -117,7 +117,9 @@ export class BotShareRoles {
     const { people = [] } = this.teamOf(botId) ?? {}
     return (
       people.some(({ role }) => role === 'member' || isBotLevelsReleased()) ||
-      this.sharesOf(botId).some((share) => share.level === 'member' && shareStands(share))
+      this.sharesOf(botId).some(
+        (share) => botShareOwnLevel(share) === 'member' && shareStands(share)
+      )
     )
   }
 
@@ -506,7 +508,8 @@ export class BotShareRoles {
     return { access: role === 'member' ? 'member' : 'full', role }
   }
 
-  private shareOf({ botId, accountId }: Person): BotAccountShare | undefined {
+  /** What they have the bot by now. */
+  shareOf({ botId, accountId }: Person): BotAccountShare | undefined {
     return this.sharesOf(botId).find(
       (share): share is BotAccountShare =>
         share.kind === 'account' && share.accountId === accountId && botShareUsable(share)

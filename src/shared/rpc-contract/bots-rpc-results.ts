@@ -292,6 +292,7 @@ export type BotRpcResults = {
   'bots.takeOver': { sessionId: string }
   'bots.teamShares.add': { bot: Bot }
   'bots.teamShares.everyone': { everyone: BotTeamEveryoneView | null }
+  'bots.teamShares.levelsSeen': { bot: Bot }
   'bots.teamShares.remove': { bot: Bot }
   'bots.teamShares.resend': { bot: Bot; emailed: boolean }
   'bots.teamShares.setLevel': { bot: Bot }

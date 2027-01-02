@@ -88,6 +88,7 @@ beforeEach(async () => {
   runtime = new OrcaRuntimeService()
   db = new OrchestrationDb(join(userDataPath, 'orchestration.db'))
   vi.spyOn(runtime.parts.orchestration, 'getOrchestrationDb').mockReturnValue(db)
+  vi.spyOn(runtime.parts.orchestration, 'getExistingOrchestrationDb').mockReturnValue(db)
   vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
   vi.spyOn(runtime.parts.bots.records, 'assertEnabled').mockReturnValue(undefined)
   const bot = {

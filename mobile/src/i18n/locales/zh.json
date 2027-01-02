@@ -10425,6 +10425,10 @@
       "invited": "已邀请"
     },
     "member": {
+      "sharedBotsNotice": "共享机器人现在有权限设置了。现在你只能看到自己的聊天。机器人的所有者可以给你更多权限。",
+      "otherChat": "你无法打开此聊天",
+      "otherChatAsk": "作为成员，你只能看到自己与 {{bot}} 的聊天。如果需要此聊天中的内容，请询问 {{owner}}。",
+      "itsOwner": "所有者",
       "askAdmin": "只有管理员可以执行此操作。请联系 {{names}}。",
       "adminOnly": "只有管理员可以执行此操作。"
     }

@@ -3,6 +3,7 @@
 // no level on any bot.
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { isBotLevelsReleased } from './bot-levels-release'
 
 /** Roles as the team console names them. */
 export const TEAM_ROLES = ['owner', 'admin', 'member'] as const
@@ -47,13 +48,15 @@ export const teamShareIdPrefix = (teamKey: string): string => `team-${teamKey}-`
 export const BOT_SHARE_LEVELS = ['member', 'admin'] as const
 export type BotShareLevel = (typeof BOT_SHARE_LEVELS)[number]
 
-/** The level a share gives by itself. One saved before levels is an Admin's, so nobody loses anything;
- *  undefined for one that stands on the team alone. With a level the share is the person's, whatever its
- *  id says: a new id would make them accept the bot again. */
+/** The level a share gives by itself. One saved before levels is a Member's until the owner makes them
+ *  an Admin; undefined for one that stands on the team alone. With a level the share is the person's,
+ *  whatever its id says: a new id would make them accept the bot again. */
 export const botShareOwnLevel = (share: {
   shareId: string
   level?: BotShareLevel
-}): BotShareLevel | undefined => share.level ?? (isTeamShareId(share.shareId) ? undefined : 'admin')
+}): BotShareLevel | undefined =>
+  share.level ??
+  (isTeamShareId(share.shareId) ? undefined : isBotLevelsReleased() ? 'member' : 'admin')
 
 /** `full`: an Admin's, use the bot and change it. `member`: use it only.
  *  `paused`: nothing until the team's list can be read again. `none`: nothing. */
@@ -65,6 +68,8 @@ export const BotShareViewerRoleFields = {
   role: lazyZodSchema(() => z.enum(TEAM_ROLES).optional().catch(undefined)),
   /** This viewer leaves Telegram, Lark and plugin apps to the owner; absent on the owner's own views. */
   ownerConnects: lazyZodSchema(() => z.literal(true).optional().catch(undefined)),
+  /** Sent to a Member who had the bot before there were levels: whether they still have to hear of it. */
+  levelsNews: lazyZodSchema(() => z.enum(['new', 'seen']).optional().catch(undefined)),
   /** Who can change the bot, by name; sent to a Member. */
   admins: lazyZodSchema(() => z.array(z.string()).optional().catch(undefined)),
   /** Sent to an Admin, by share: the Members added by hand who can get the bot again through the team. */

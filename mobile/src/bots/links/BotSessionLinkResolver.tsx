@@ -17,6 +17,7 @@ import { readWhileBotLinkConnected } from './bot-link-connection-read'
 import { locateBotSessionLink } from './bot-session-link-locate'
 import { botHomeWorktreeId, ensureBotHomeChat } from '../core/host-bots-read'
 import {
+  botMemberOtherChatLine,
   botLinkAmbiguousLine,
   botLinkMissingLine,
   botLinkOfflineLine,
@@ -201,6 +202,12 @@ export function BotSessionLinkResolver({
               name: home.bot.name,
               ...(opened.sessionId ? { paneKey: chatPaneKey(opened.sessionId) } : {})
             })
+            if (home.bot.shareViewer?.role === 'member') {
+              Alert.alert(
+                t('bots.member.otherChat', 'You can’t open this chat'),
+                botMemberOtherChatLine(t, home.bot)
+              )
+            }
           }
         } else if (found.kind === 'update-needed') {
           const { computer } = found.home

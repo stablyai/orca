@@ -355,6 +355,7 @@ import {
 import {
   BotTeamSharesAdd,
   BotTeamSharesEveryone,
+  BotTeamSharesLevelsSeen,
   BotTeamSharesRemove,
   BotTeamSharesResend,
   BotTeamSharesSetLevel
@@ -1764,6 +1765,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.takeOver': BotTakeOverParams,
   'bots.teamShares.add': BotTeamSharesAdd,
   'bots.teamShares.everyone': BotTeamSharesEveryone,
+  'bots.teamShares.levelsSeen': BotTeamSharesLevelsSeen,
   'bots.teamShares.remove': BotTeamSharesRemove,
   'bots.teamShares.resend': BotTeamSharesResend,
   'bots.teamShares.setLevel': BotTeamSharesSetLevel,

@@ -10843,6 +10843,10 @@
       "invited": "Invitado"
     },
     "member": {
+      "sharedBotsNotice": "Los bots compartidos ahora tienen permisos. Ahora solo ves tus propios chats. El propietario del bot puede darte más acceso.",
+      "otherChat": "No puedes abrir este chat",
+      "otherChatAsk": "Como miembro, solo ves tus propios chats con {{bot}}. Si necesitas algo de este, pregunta a {{owner}}.",
+      "itsOwner": "su propietario",
       "askAdmin": "Solo un administrador puede hacer esto. Pídeselo a {{names}}.",
       "adminOnly": "Solo un administrador puede hacer esto."
     }

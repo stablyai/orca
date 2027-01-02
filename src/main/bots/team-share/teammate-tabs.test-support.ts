@@ -88,7 +88,8 @@ const share = (accountId: string, name: string) => ({
   name,
   email: `${accountId}@example.com`,
   addedAt: 1,
-  acceptedAt: 1
+  acceptedAt: 1,
+  level: 'admin' as const
 })
 
 export const SHARED = {

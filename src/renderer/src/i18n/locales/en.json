@@ -36746,6 +36746,10 @@
       }
     },
     "member": {
+      "otherChat": "You can't open this chat",
+      "otherChatAsk": "As a Member, you see only your own chats with {{bot}}. If you need something from this one, ask {{owner}}.",
+      "itsOwner": "its owner",
+      "ownChatsOnly": "You see only your own chats. To see all chats or change {{bot}}, ask {{owner}} to make you an Admin.",
       "teamPaused": "This agent's computer can't check your team right now. You can use it again once it can.",
       "teamOwnerLeft": "{{owner}} is no longer on {{team}}, so you can't use {{bot}} right now.",
       "askAdmin": "Only an Admin can do this. Ask {{names}}.",
@@ -36808,6 +36812,13 @@
       "share": "Share chat",
       "failed": "Couldn't change who this chat is shared with",
       "ended": "“{{title}}” is no longer shared with you."
+    },
+    "sharedBotsCard": {
+      "memberLine": "You now see only your own chats. The bot's owner can give you more access.",
+      "dismiss": "Dismiss",
+      "title": "Shared bots now have permissions",
+      "line": "Choose who can see every chat and change the bot.",
+      "choose": "Choose"
     }
   },
   "plugins": {
