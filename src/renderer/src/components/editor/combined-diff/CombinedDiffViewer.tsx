@@ -25,6 +25,7 @@ import { useCombinedDiffViewRestore } from './remember-view/use-combined-diff-vi
 import { buildCombinedDiffViewTabSuccession } from './remember-view/combined-diff-view-tab-scope'
 import { readCombinedDiffViewSeed } from './remember-view/combined-diff-view-seed'
 import { useCombinedDiffDirectScrollInput } from './scroll-viewport/use-combined-diff-direct-scroll-input'
+import { useCombinedDiffAnchorLine } from './scroll-viewport/use-combined-diff-anchor-line'
 import { useCombinedDiffScrollAnchors } from './scroll-viewport/use-combined-diff-scroll-anchors'
 import { useCombinedDiffScrollPersistence } from './scroll-viewport/use-combined-diff-scroll-persistence'
 import { useCombinedDiffScrollbar } from './scroll-viewport/use-combined-diff-scrollbar'
@@ -183,6 +184,14 @@ export default function CombinedDiffViewer({
     sectionHeights,
     sections,
     sideBySide: preferences.sideBySide
+  })
+  useCombinedDiffAnchorLine({
+    diffWordWrap,
+    hasSections: sections.length > 0,
+    requestScrollRestore,
+    scrollAnchorRef: restore.scrollAnchorRef,
+    scrollContainerRef,
+    sectionHeights
   })
   const anchors = useCombinedDiffScrollAnchors({
     endDirectScrollInput,

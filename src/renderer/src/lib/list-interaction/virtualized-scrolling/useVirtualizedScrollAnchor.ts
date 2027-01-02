@@ -24,6 +24,8 @@ export type VirtualizedScrollAnchor = {
   /** Offsets of the leading fallbackKeys that were in view; negative below the viewport top. */
   fallbackOffsets?: readonly number[]
   key: string
+  /** In a diff, the first visible line, to work the offset out again at another width. */
+  line?: { number: number; count: number; height: number; hidden: number }
   offset: number
   // Detect viewport divergence since recording; absent on anchors persisted by older versions.
   scrollTop?: number
