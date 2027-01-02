@@ -1,4 +1,5 @@
 // Keep Electron imports out: both desktop and orcad bundle these account services.
+import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
 import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
 import { setAntigravityAccountSwitchingEnabled } from '../../antigravity/accounts/native-account-host'
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
@@ -68,7 +69,9 @@ export function createProviderAccountServices(
     ).data?.method
     return method === 'gemini-api-key' || method === 'agent-platform' ? method : undefined
   }, onAntigravityChatAuthChanged)
-  setAntigravityAccountSwitchingEnabled(accountSwitchingEnabled)
+  setAntigravityAccountSwitchingEnabled(accountSwitchingEnabled, () =>
+    isAutomaticSwitchingOn(store.getSettings(), 'antigravity')
+  )
   const codexRuntimeHome = new CodexRuntimeHomeService(store)
   const lifecycle: ConstructorParameters<typeof CodexAccountService>[3] = {
     ...options.codexAccountLifecycle,

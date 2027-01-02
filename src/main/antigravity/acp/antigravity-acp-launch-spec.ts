@@ -179,7 +179,10 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
       if (purpose !== 'listing') {
         await clearStaleAgyOverrideAuthState(env, config, envToDelete)
       }
-      return restoreSelectedAntigravityAccount(env, envToDelete, invocation)
+      return restoreSelectedAntigravityAccount(env, envToDelete, {
+        ...invocation,
+        ...(purpose === 'chat' && savedChatAuthIsPersonal(config) ? { source: 'chat' } : {})
+      })
     }
   },
   minimumVersions: [ANTIGRAVITY_HOST_ACP_MINIMUM_VERSION],

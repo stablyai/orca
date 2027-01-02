@@ -18,6 +18,9 @@ import { applyAcpSessionOption } from '../../acp/options/acp-session-option-writ
 import { AcpStructuredOptions } from '../../acp/options/acp-structured-options'
 import { acpStructuredAgentDefinition } from '../../acp/session/acp-structured-agent-definitions'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/acp/antigravity-acp-launch-spec'
+import { credential } from '../../antigravity/accounts/native-account-test-fixtures'
+import * as accountHost from '../../antigravity/accounts/native-account-host'
+import { restoreSelectedAntigravityAccount } from '../../antigravity/accounts/native-account-launch'
 import { AGY_HOST_SELECTION } from '../../antigravity/accounts/agy-account-selection'
 import { readTestJournalSnapshot } from '../../native-chat/agent-session-journal/chat-reads/journal-observation.test-support'
 import {
@@ -54,6 +57,49 @@ it.each([
 )
 
 const MODEL = 'gemini-4-neon-high'
+it('switches from the saved native login when no account was selected before chat launch', async () => {
+  const h = await createAgyHarness()
+  h.vault().selectedAccountId = null
+  h.setPaused(['b'])
+  const path = vi.spyOn(accountHost, 'getAntigravityAccountVaultPath').mockReturnValue(root)
+  const service = vi.spyOn(accountHost, 'getAntigravityAccountService').mockResolvedValue(h.service)
+  accountHost.setAntigravityAccountSwitchingEnabled(
+    () => true,
+    () => h.settings().automaticAccountSwitching === true
+  )
+  try {
+    const prepare = () =>
+      restoreSelectedAntigravityAccount({}, undefined, { authorityVerified: true, source: 'chat' })
+    h.setAutomaticSwitching(false)
+    expect(await prepare()).toEqual({ key: '', target: '' })
+    h.setAutomaticSwitching(true)
+    expect(
+      await restoreSelectedAntigravityAccount({}, undefined, { authorityVerified: true })
+    ).toEqual({ key: '', target: '' })
+    const saved = h.vault().accounts
+    h.vault().accounts = saved.filter((account) => account.id !== 'a')
+    expect(await prepare()).toEqual({ key: '', target: '' })
+    expect(h.vault().selectedAccountId).toBeNull()
+    h.vault().accounts = [storedAccount('a', credential('a', 8)), ...h.vault().accounts]
+    expect(await prepare()).toEqual({ key: '', target: '' })
+    h.vault().accounts = saved
+    const launches = await Promise.all([prepare(), prepare(), prepare(), prepare()])
+    for (const login of launches) {
+      expect(login).toEqual({ key: 'a', target: 'a' })
+    }
+    expect(h.vault().selectedAccountId).toBe('a')
+    expect(await h.tokenContents()).toBe(SOURCE)
+    const cut = await h.makeCut(THREAD, 'a', MODEL)
+    await h.runSwitch([cut])
+    expect(h.vault().selectedAccountId).toBe('c')
+    expect(h.settings().accountCooldowns?.antigravity).toEqual({ 'v1:m:a:a.gemini': RESET })
+  } finally {
+    accountHost.setAntigravityAccountSwitchingEnabled(() => false)
+    service.mockRestore()
+    path.mockRestore()
+  }
+})
+
 it('moves past a spent selection without charging it for the late chat', async () => {
   const h = await createAgyHarness({ selectedAccountId: 'b' })
   const cut = await h.makeCut(THREAD, 'a', MODEL)

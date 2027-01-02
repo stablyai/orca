@@ -6,6 +6,8 @@ import {
   type AntigravityAccountStore,
   type AntigravityAccountVault
 } from './native-account-store'
+import { resolvePromptFreeLogin } from './native-account-usage-reading'
+import { antigravityOAuthGrant } from './native-account-usage-schema'
 import { AGY_HOST_SELECTION } from './agy-account-selection'
 import { credentialFileExists } from '../../credentials/credential-file-io'
 import { createAntigravityHostCredentialBackend } from '../credentials/native-credential-backend'
@@ -22,9 +24,52 @@ let service: AntigravityAccountService | null = null
 let driftSyncDirty = false
 const wslServices = new Map<string, AntigravityAccountService>()
 let accountSwitchingEnabled = () => false
+let automaticSwitchingEnabled = () => false
 
-export function setAntigravityAccountSwitchingEnabled(read: () => boolean): void {
+export function setAntigravityAccountSwitchingEnabled(
+  read: () => boolean,
+  automatic = () => false
+): void {
   accountSwitchingEnabled = read
+  automaticSwitchingEnabled = automatic
+}
+
+// A quota hold compares the launch account with the selection, so both must name the same login.
+export async function selectAgyLoginForAutomaticSwitching(
+  host: AntigravityAccountService
+): Promise<string> {
+  if (!automaticSwitchingEnabled() || antigravitySignInHoldsNativeLogin()) {
+    return ''
+  }
+  const id = await host.runPromptFreeUsageOp(async (deps) => {
+    const vault = await deps.store.read()
+    const { login, activeAccountId } = await resolvePromptFreeLogin(deps, vault, false)
+    if (!activeAccountId || !login?.oauthGrant) {
+      return
+    }
+    return deps.withVaultWrite?.(async () => {
+      const latest = await deps.store.read()
+      const account = latest.accounts.find((entry) => entry.id === activeAccountId)
+      if (
+        !automaticSwitchingEnabled() ||
+        antigravitySignInHoldsNativeLogin() ||
+        latest.pendingAutomaticSelection ||
+        latest.pendingManualSelection ||
+        latest.accounts.length < 2 ||
+        !account ||
+        account.updatedAt <= (account.signedOutAt ?? -1) ||
+        antigravityOAuthGrant(deps.parseCredential(account.credentials)) !== login.oauthGrant
+      ) {
+        return
+      }
+      if (latest.selectedAccountId) {
+        return latest.selectedAccountId === account.id ? account.id : undefined
+      }
+      await deps.store.write({ ...latest, selectedAccountId: account.id })
+      return account.id
+    })
+  })
+  return id ?? ''
 }
 
 export function getAntigravityAccountVaultPath(wslDistro?: string): string {

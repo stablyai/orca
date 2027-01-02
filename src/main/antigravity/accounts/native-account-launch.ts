@@ -4,7 +4,11 @@ import { recognizeAgentProcessFromCommandLine } from '#shared/agent-status/proce
 import type { AntigravityTerminalAccountNotice } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { errorMessage } from '#shared/errors/error-message'
 import { envSelectsAgyAdcAuth, envValue } from '../chat/antigravity-chat-credential'
-import { getAntigravityAccountService, getAntigravityAccountVaultPath } from './native-account-host'
+import {
+  getAntigravityAccountService,
+  getAntigravityAccountVaultPath,
+  selectAgyLoginForAutomaticSwitching
+} from './native-account-host'
 import { AntigravityLaunchRestoreError } from './native-account-login-view'
 import { AGY_HOST_SELECTION, type AgyPreparedLogin } from './agy-account-selection'
 import {
@@ -76,6 +80,7 @@ export async function prepareAntigravityAccountForLaunch(args: {
   skipNotePane?: boolean
   /** Skip credential-authority re-check when the caller already verified it for this launch env. */
   authorityVerified?: boolean
+  personalChat?: boolean
 }): Promise<string | null | undefined> {
   // Client snapshots never select accounts for a relay or a client-selected distro.
   if (args.connectionId || args.isWsl) {
@@ -106,9 +111,12 @@ export async function prepareAntigravityAccountForLaunch(args: {
     return ''
   }
   const service = await getAntigravityAccountService({ runtime: 'host' })
-  if (!(await service.readSelection()).selectedAccountId) {
+  const { selectedAccountId, accountIds } = await service.readSelection()
+  if (!selectedAccountId) {
     notePane()
-    return ''
+    return args.authorityVerified && args.personalChat && accountIds.length > 1
+      ? selectAgyLoginForAutomaticSwitching(service)
+      : ''
   }
   if (!args.authorityVerified) {
     await assertHostCredentialAuthority(env, { envToDelete: args.envToDelete ?? [] })
@@ -193,6 +201,7 @@ export async function restoreSelectedAntigravityAccount(
       ...(envToDelete?.length ? { envToDelete } : {}),
       ...(options?.skipNotePane ? { skipNotePane: true } : {}),
       authorityVerified: true,
+      personalChat: options?.source === 'chat',
       mayPrompt: false
     })
     const key = found ?? AGY_HOST_SELECTION.current() ?? ''
