@@ -50,7 +50,7 @@ test('dialog cancellation keeps typing in the last used workspace @golden', asyn
   await expect.poll(() => shellOutput(floatingShell)).toContain('floatingprobe')
   expect(await shellOutput(mainShell)).not.toContain('floatingprobe')
 
-  await mainShell.click()
+  await mainShell.click({ position: { x: 16, y: 60 } })
   await orcaPage
     .locator(`[data-worktree-row-key][data-worktree-id="${activeWorkspace}"]`)
     .first()
