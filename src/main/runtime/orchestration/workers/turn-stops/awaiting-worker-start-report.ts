@@ -218,11 +218,16 @@ function showCutReopenedChat(
     .then(async () => {
       const host = getStructuredAgentSessionHost()
       const running = structuredWorkerSession(identity)
+      if (!host || running.kind !== 'here') {
+        return
+      }
+      await host.reads.revealSession(running.sessionId)
+      // A stop during that read closes the chat for good, so its tab must stay closed.
+      const state = db.workerDispatches.getWorkerDispatch(worker.dispatch_id)?.state
+      const place = sessionTabPlaceCheck(conversationRecordReader(host.deps.store))
       if (
-        host &&
-        running.kind === 'here' &&
-        sessionTabPlaceCheck(conversationRecordReader(host.deps.store))(running.sessionId) ===
-          'closed'
+        (state === 'start_unknown' || state === 'ready') &&
+        place(running.sessionId) === 'closed'
       ) {
         await publishChatTabInBackground(runtime.parts.chats, host, running.sessionId)
       }

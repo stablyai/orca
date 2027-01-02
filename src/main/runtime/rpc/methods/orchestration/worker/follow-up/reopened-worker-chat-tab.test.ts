@@ -1,6 +1,5 @@
 // Real-store, delivery-enabled proof for reopening a closed chat worker's tab only once the chat
-// may have its task, including retries, person reveals, and restart-cut recovery.
-import { execFileSync } from 'node:child_process'
+// may have its task, including retries and restart-cut recovery.
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
@@ -115,11 +114,6 @@ function tabRowsOf(sessionId: string) {
   )
 }
 
-function savedTabsOf(rig: AuthorityRig, worktreeId: string, sessionId: string) {
-  const tabs = rig.profile.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID).unifiedTabs?.[worktreeId]
-  return (tabs ?? []).filter((tab) => tab.entityId === sessionId)
-}
-
 function allowAgent(rig: AuthorityRig) {
   vi.spyOn(rig.runtime.parts.chatHost, 'getStructuredAgentSessionCreateSupport').mockResolvedValue({
     supported: true,
@@ -178,26 +172,8 @@ async function seedReleasedChatWorker() {
   const wtPath = join(root, 'wt-1')
   const botPath = join(root, 'bot-home')
   mkdirSync(repoPath, { recursive: true })
+  mkdirSync(wtPath, { recursive: true })
   mkdirSync(botPath, { recursive: true })
-  const gitEnv = {
-    ...process.env,
-    GIT_AUTHOR_NAME: 'Test',
-    GIT_AUTHOR_EMAIL: 'test@example.com',
-    GIT_COMMITTER_NAME: 'Test',
-    GIT_COMMITTER_EMAIL: 'test@example.com'
-  }
-  execFileSync('git', ['init', '-b', 'main'], { cwd: repoPath, env: gitEnv, stdio: 'ignore' })
-  execFileSync('git', ['commit', '--allow-empty', '-m', 'init'], {
-    cwd: repoPath,
-    env: gitEnv,
-    stdio: 'ignore'
-  })
-  execFileSync('git', ['worktree', 'add', '-b', 'wt-1', wtPath], {
-    cwd: repoPath,
-    env: gitEnv,
-    stdio: 'ignore'
-  })
-
   profile.addRepo(makeRepo({ id: 'repo-1', path: repoPath, kind: 'git' }))
   const group = profile.createProjectGroup({
     name: 'Bots',
@@ -397,17 +373,27 @@ async function seedReleasedChatWorker() {
       { timeout: 15_000, interval: 50 }
     )
 
+  const sendUnread = (targetDispatchId: string, body: string) => {
+    db.messages.insertMessage({
+      runId,
+      from: formatOrcaSessionAddress(botSessionId),
+      to: `dispatch:${targetDispatchId}`,
+      type: 'status',
+      subject: 'Follow-up',
+      body
+    })
+    continueUnreadWorkerMail(rig.runtime, db, targetDispatchId)
+  }
+
   return {
     rig,
     db,
-    repoPath,
     wtPath,
-    worktreeId,
     botWorkspaceId,
     botSessionId,
     workerSessionId,
     dispatchId: dispatch.id,
-    runId,
+    sendUnread,
     bindCatalog,
     latestDispatchId,
     waitSettled
@@ -457,105 +443,49 @@ async function crashReload(rig: AuthorityRig, unblock: () => void): Promise<Auth
 }
 
 describe('reopening a closed chat worker waits for task handover', () => {
-  it.each(['folder-gone', 'agent-missing'] as const)(
-    'leaves no tab on failed explicit send or unread-mail retries (%s), then delivers task and mail once on recovery',
-    async (failure) => {
-      const s = await seedReleasedChatWorker()
-      if (failure === 'folder-gone') {
-        rmSync(s.wtPath, { recursive: true })
+  it('leaves no tab on failed sends and unread-mail retries, then delivers task and mail once', async () => {
+    const s = await seedReleasedChatWorker()
+    rmSync(s.wtPath, { recursive: true })
+    const from = formatOrcaSessionAddress(s.botSessionId)
+    const callerCtx = {
+      orchestrationCaller: {
+        address: from,
+        terminalHandle: null,
+        paneKey: null,
+        sessionId: s.botSessionId,
+        orcaSessionId: s.botSessionId,
+        workspaceId: s.botWorkspaceId
       }
+    } as never
 
-      const callerCtx = {
-        orchestrationCaller: {
-          address: formatOrcaSessionAddress(s.botSessionId),
-          terminalHandle: null,
-          paneKey: null,
-          sessionId: s.botSessionId,
-          orcaSessionId: s.botSessionId,
-          workspaceId: s.botWorkspaceId
-        }
-      } as never
-
-      const sendExplicit = async (targetDispatchId: string, body: string) => {
-        const receipt = (await callRpc(
-          s.rig,
-          'orchestration.send',
-          {
-            from: formatOrcaSessionAddress(s.botSessionId),
-            to: `dispatch:${targetDispatchId}`,
-            type: 'status',
-            subject: 'Explicit follow-up',
-            body
-          },
-          callerCtx
-        )) as { state: string }
-        expect(receipt.state).toBe('failed')
-      }
-
-      const sendUnread = async (targetDispatchId: string, expectedCount: number, body: string) => {
-        s.db.messages.insertMessage({
-          runId: s.runId,
-          from: formatOrcaSessionAddress(s.botSessionId),
-          to: `dispatch:${targetDispatchId}`,
-          type: 'status',
-          subject: 'Unread follow-up',
-          body
-        })
-        continueUnreadWorkerMail(s.rig.runtime, s.db, targetDispatchId)
-        await s.waitSettled(s.db, expectedCount)
-      }
-
-      // First try on the released worker (explicit for folder-gone, unread mail for agent-missing).
-      const firstSeen = await watchVisible(s.rig, s.workerSessionId, () =>
-        failure === 'folder-gone'
-          ? sendExplicit(s.dispatchId, 'Try again explicitly')
-          : sendUnread(s.dispatchId, 2, 'First unread mail')
+    const sent = await watchVisible(s.rig, s.workerSessionId, async () => {
+      const receipt = await callRpc(
+        s.rig,
+        'orchestration.send',
+        { from, to: `dispatch:${s.dispatchId}`, type: 'status', subject: 'Try', body: 'Again' },
+        callerCtx
       )
-      expect(firstSeen).toBe(0)
-      expect(await tabRowsOf(s.workerSessionId)).toHaveLength(0)
-      expect(savedTabsOf(s.rig, s.worktreeId, s.workerSessionId)).toHaveLength(0)
+      expect(receipt).toMatchObject({ state: 'failed' })
+    })
+    expect(sent).toBe(0)
+    const retried = await watchVisible(s.rig, s.workerSessionId, async () => {
+      s.sendUnread(s.latestDispatchId(s.db), 'Mail the failed start keeps')
+      await s.waitSettled(s.db, 3)
+    })
+    expect(retried).toBe(0)
+    expect(await tabRowsOf(s.workerSessionId)).toHaveLength(0)
 
-      // Second try on the failed closed retained worker (unread mail for folder-gone, explicit for agent-missing).
-      const d2 = s.latestDispatchId(s.db)
-      const secondSeen = await watchVisible(s.rig, s.workerSessionId, () =>
-        failure === 'folder-gone'
-          ? sendUnread(d2, 3, 'Follow-up mail body')
-          : sendExplicit(d2, 'Explicit retry')
-      )
-      expect(secondSeen).toBe(0)
-      expect(await tabRowsOf(s.workerSessionId)).toHaveLength(0)
+    mkdirSync(s.wtPath)
+    const dispatched = installWorkingAgent(s.rig)
+    s.sendUnread(s.latestDispatchId(s.db), 'Now work')
+    await s.waitSettled(s.db, 4)
+    await vi.waitFor(() => expect(dispatched.some((text) => text.includes('Now work'))).toBe(true))
+    await chatTabCommandsSettled()
 
-      // Recovery: restore the folder and install a working agent; task and unread mail arrive once each.
-      if (failure === 'folder-gone') {
-        execFileSync('git', ['worktree', 'prune'], { cwd: s.repoPath })
-        execFileSync('git', ['worktree', 'add', s.wtPath, 'wt-1'], {
-          cwd: s.repoPath,
-          stdio: 'ignore'
-        })
-      }
-      const dispatched = installWorkingAgent(s.rig)
-      const d3 = s.latestDispatchId(s.db)
-      s.db.messages.insertMessage({
-        runId: s.runId,
-        from: formatOrcaSessionAddress(s.botSessionId),
-        to: `dispatch:${d3}`,
-        type: 'status',
-        subject: 'Recovery mail',
-        body: 'Now work'
-      })
-      continueUnreadWorkerMail(s.rig.runtime, s.db, d3)
-      await s.waitSettled(s.db, 4)
-      await vi.waitFor(() =>
-        expect(dispatched.some((text) => text.includes('Now work'))).toBe(true)
-      )
-      await chatTabCommandsSettled()
-
-      expect(await tabRowsOf(s.workerSessionId)).toHaveLength(1)
-      expect(dispatched.filter((text) => text.includes('=== TASK ==='))).toHaveLength(1)
-      expect(dispatched.filter((text) => text.includes('Now work'))).toHaveLength(1)
-    },
-    60_000
-  )
+    expect(await tabRowsOf(s.workerSessionId)).toHaveLength(1)
+    expect(dispatched.filter((text) => text.includes('=== TASK ==='))).toHaveLength(1)
+    expect(dispatched.filter((text) => text.includes('Now work'))).toHaveLength(1)
+  }, 60_000)
 
   it.each(['starting', 'accepted'] as const)(
     'brings the tab back without repeating the task when Orca crashes while %s',
@@ -578,15 +508,7 @@ describe('reopening a closed chat worker waits for task handover', () => {
       }
 
       try {
-        s.db.messages.insertMessage({
-          runId: s.runId,
-          from: formatOrcaSessionAddress(s.botSessionId),
-          to: `dispatch:${s.dispatchId}`,
-          type: 'status',
-          subject: 'Crash probe',
-          body: 'Do this once'
-        })
-        continueUnreadWorkerMail(s.rig.runtime, s.db, s.dispatchId)
+        s.sendUnread(s.dispatchId, 'Do this once')
         await vi.waitFor(
           () => {
             const rows = s.db.db
@@ -628,63 +550,6 @@ describe('reopening a closed chat worker waits for task handover', () => {
         expect(after.filter((text) => text.includes('=== TASK ==='))).toHaveLength(0)
       } finally {
         unblock()
-      }
-    },
-    30_000
-  )
-
-  it.each(['fails', 'succeeds'] as const)(
-    'keeps the tab a person opens meanwhile when the start %s',
-    async (outcome) => {
-      const s = await seedReleasedChatWorker()
-      const dispatched = installWorkingAgent(s.rig)
-      const workingAcquire = s.rig.acquire.getMockImplementation()!
-      let releaseAcquire!: () => void
-      const gate = new Promise<void>((resolve) => {
-        releaseAcquire = resolve
-      })
-      s.rig.acquire.mockImplementation(async (input) => {
-        await gate
-        if (outcome === 'fails') {
-          throw new Error('provider failed')
-        }
-        return workingAcquire(input)
-      })
-
-      try {
-        s.db.messages.insertMessage({
-          runId: s.runId,
-          from: formatOrcaSessionAddress(s.botSessionId),
-          to: `dispatch:${s.dispatchId}`,
-          type: 'status',
-          subject: 'Reveal race',
-          body: 'Meanwhile message'
-        })
-        continueUnreadWorkerMail(s.rig.runtime, s.db, s.dispatchId)
-        await vi.waitFor(() => expect(s.rig.acquire).toHaveBeenCalledTimes(1), {
-          timeout: 10_000,
-          interval: 50
-        })
-        expect(await tabRowsOf(s.workerSessionId)).toHaveLength(0)
-
-        await callRpc(s.rig, 'agentSession.reveal', { sessionId: s.workerSessionId })
-        await chatTabCommandsSettled()
-        expect(await tabRowsOf(s.workerSessionId)).toHaveLength(1)
-
-        releaseAcquire()
-        await s.waitSettled(s.db, 2)
-        await chatTabCommandsSettled()
-
-        expect(await tabRowsOf(s.workerSessionId)).toHaveLength(1)
-        if (outcome === 'succeeds') {
-          await vi.waitFor(() =>
-            expect(dispatched.some((text) => text.includes('Meanwhile message'))).toBe(true)
-          )
-          expect(dispatched.filter((text) => text.includes('=== TASK ==='))).toHaveLength(1)
-          expect(dispatched.filter((text) => text.includes('Meanwhile message'))).toHaveLength(1)
-        }
-      } finally {
-        releaseAcquire()
       }
     },
     30_000

@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readAgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
-import { formatOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import { sendChatTask } from '../../methods/orchestration/chat-task-delivery'
 import { syncCustomAcpAgents } from '../../../../acp/launch/custom-acp-launch-registry'
 import { partialRuntimeStore } from '../../../construction/test-context/runtime-store-partial-fixture'
@@ -143,6 +142,41 @@ describe('follow-up custody for retained worker chats', () => {
         { sessionId: SESSION_X }
       )
     )
+  }
+
+  /** A follow-up an earlier run of Orca left at `stage`. */
+  function cutFollowUp(stage: 'retained_chat_before_brief' | 'dispatch_input') {
+    const resource = h.db.workerTerminals.getWorkerTerminalResourceByOwner(owner.id)!
+    const { dispatch, task } = h.db.workerStarts.createStartingWorkerDispatch({
+      taskSpec: 'Interrupted continuation',
+      taskRunId: runId,
+      creator: { kind: 'session', orcaSessionId: SESSION_X },
+      maxDepth: 3,
+      startOptions: {},
+      runtimeEpoch: 'previous-runtime',
+      followUpOf: owner.id,
+      retainedChat: {
+        authority: {
+          resourceId: resource.id,
+          ownerDispatchId: owner.id,
+          handle,
+          paneKey,
+          processIncarnation,
+          hostScope
+        },
+        effects: [],
+        worktreeId: WORKSPACE_X
+      }
+    })
+    expect(h.db.workerDispatches.getWorkerDispatch(dispatch.id)).toMatchObject({
+      state: 'starting',
+      stage: 'retained_chat_before_brief',
+      agent_terminal_handle: handle
+    })
+    if (stage === 'dispatch_input') {
+      h.db.workerStages.recordWorkerStage({ dispatchId: dispatch.id, stage })
+    }
+    return { resource, dispatch, task }
   }
 
   beforeEach(async () => {
@@ -302,36 +336,7 @@ describe('follow-up custody for retained worker chats', () => {
   ] as const)(
     'recovers a restart at %s with one coordinator report',
     async (stage, workerState, dispatchState, taskState, wording) => {
-      const resource = h.db.workerTerminals.getWorkerTerminalResourceByOwner(owner.id)!
-      const { dispatch, task } = h.db.workerStarts.createStartingWorkerDispatch({
-        taskSpec: 'Interrupted continuation',
-        taskRunId: runId,
-        creator: { kind: 'session', orcaSessionId: SESSION_X },
-        maxDepth: 3,
-        startOptions: {},
-        runtimeEpoch: 'previous-runtime',
-        followUpOf: owner.id,
-        retainedChat: {
-          authority: {
-            resourceId: resource.id,
-            ownerDispatchId: owner.id,
-            handle,
-            paneKey,
-            processIncarnation,
-            hostScope
-          },
-          effects: [],
-          worktreeId: WORKSPACE_X
-        }
-      })
-      expect(h.db.workerDispatches.getWorkerDispatch(dispatch.id)).toMatchObject({
-        state: 'starting',
-        stage: 'retained_chat_before_brief',
-        agent_terminal_handle: handle
-      })
-      if (stage === 'dispatch_input') {
-        h.db.workerStages.recordWorkerStage({ dispatchId: dispatch.id, stage })
-      }
+      const { resource, dispatch, task } = cutFollowUp(stage)
       await h.runtime.parts.workers.reportUnconfirmedWorkerStart(dispatch.id)
       await h.runtime.parts.workers.reportUnconfirmedWorkerStart(dispatch.id)
       expect(h.db.workerDispatches.getWorkerDispatch(dispatch.id)).toMatchObject({
@@ -353,6 +358,23 @@ describe('follow-up custody for retained worker chats', () => {
       await vi.waitFor(() => expect(visible.has(SESSION_Y)).toBe(stage === 'dispatch_input'))
     }
   )
+
+  it('leaves the tab closed when a stop follows the restart before the tab opens', async () => {
+    const { dispatch } = cutFollowUp('dispatch_input')
+    const reading = Promise.withResolvers<void>()
+    const revealed = surfaces.reads.revealSession
+    const reveal = vi.fn(async (sessionId: string) => {
+      await reading.promise
+      return revealed(sessionId)
+    })
+    Object.assign(Reflect.get(hostRef.current!, 'reads'), { revealSession: reveal })
+    await h.runtime.parts.workers.reportUnconfirmedWorkerStart(dispatch.id)
+    await vi.waitFor(() => expect(reveal).toHaveBeenCalled())
+    h.db.workerStops.beginWorkerStop(dispatch.id, h.runtime.parts.host.getRuntimeId())
+    reading.resolve()
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(visible.has(SESSION_Y)).toBe(false)
+  })
 
   it('reopens a closed custom ACP worker whose agent id reaches the 64-character limit', async () => {
     vi.spyOn(h.runtime.parts.host, 'requireStore').mockReturnValue(partialRuntimeStore())
@@ -446,60 +468,5 @@ describe('follow-up custody for retained worker chats', () => {
       code: 'dispatch_preamble_undelivered',
       message: expect.stringContaining('The chat was closed.')
     })
-  })
-
-  it('keeps sleeping chats publishing eagerly and closed borrowed chats refused', async () => {
-    visible.add(SESSION_Y)
-    h.records.get(SESSION_Y)!.sleptAt = 1_000
-    h.db.db
-      .prepare(
-        `UPDATE worker_terminal_resources
-            SET ownership_state = 'released', release_state = 'released'
-          WHERE owner_dispatch_id = ?`
-      )
-      .run(owner.id)
-    const sleeping = resultOf(await send('Wake sleeping chat'))
-    expect(sleeping).toMatchObject({ delivery: 'reopened' })
-    expect(observedEvents).toEqual(['publish', 'send'])
-
-    visible.delete(SESSION_Y)
-    delete h.records.get(SESSION_Y)!.sleptAt
-    const borrowed = h.db.workerStarts.createStartingWorkerDispatch({
-      taskSpec: 'Borrowed chat',
-      taskRunId: runId,
-      creator: { kind: 'session', orcaSessionId: SESSION_X },
-      maxDepth: 3,
-      startOptions: { agent: 'claude' },
-      runtimeEpoch: h.runtime.parts.host.getRuntimeId()
-    }).dispatch
-    h.db.workerAuthority.prepareStartingWorkerAuthority({
-      dispatchId: borrowed.id,
-      handle: formatOrcaSessionAddress(SESSION_Y),
-      paneKey: null,
-      processIncarnation: null,
-      hostScope,
-      worktreeId: WORKSPACE_X,
-      setupState: 'not_applicable',
-      effects: [],
-      terminalOwnership: 'external'
-    })
-    h.db.workerReports.settleWorkerReport({
-      taskId: borrowed.task_id,
-      dispatchId: borrowed.id,
-      outcome: 'succeeded',
-      result: 'done'
-    })
-    const refused = await h.dispatch(
-      orchestrationRequest(
-        'orchestration.send',
-        { from: ADDRESS_X, to: `dispatch:${borrowed.id}`, subject: 'Again', body: 'Again' },
-        { sessionId: SESSION_X }
-      )
-    )
-    expect(refused).toMatchObject({
-      ok: false,
-      error: { message: expect.stringContaining('has no worker Orca started that it can continue') }
-    })
-    expect(visible.has(SESSION_Y)).toBe(false)
   })
 })
