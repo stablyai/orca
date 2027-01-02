@@ -1,17 +1,18 @@
 import { useEffect, useRef } from 'react'
 import type { AgentCatalogRowProps } from './AgentCatalogRow'
-import { stringifyAgentDefaultEnvDraft } from '../../../agent/launch-settings/agent-default-env-draft'
+import { agentPermissionEnv } from '#shared/agent-launch/permissions/tui-agent-permission-choice'
 import { resolveTuiAgentPermissionMode } from '#shared/agent-launch/permissions/tui-agent-permissions'
 import { scheduleSettingsListReveal } from '../../section-layout/settings-list-scroll'
 
 export function agentCatalogRowInitiallyExpanded(row: AgentCatalogRowProps): boolean {
-  // environmentNames holds only user-saved env names, so comparing it against
-  // permission-derived defaultEnv (e.g. dsh/goose) would always report a mismatch.
+  const permissionEnv = agentPermissionEnv(
+    row.agentId,
+    row.permissionChoice?.choice ?? 'full-access'
+  )
+  // Remote hosts report only names. The permission's own variable is not a customization.
   const hasCustomEnv =
-    row.environmentNames !== undefined
-      ? row.environmentNames.length > 0
-      : stringifyAgentDefaultEnvDraft(row.envOverride) !==
-        stringifyAgentDefaultEnvDraft(row.defaultEnv)
+    row.environmentNames?.some((name) => !Object.hasOwn(permissionEnv, name)) ??
+    Object.entries(row.envOverride).some(([name, value]) => permissionEnv[name] !== value)
   return (
     Boolean(row.cmdOverride) ||
     (row.argsOverride !== row.defaultArgs &&
