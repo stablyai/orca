@@ -7,7 +7,6 @@ import {
   mapExplicitAgentStateToRuntimeTerminalStatus
 } from '../../workspaces/process-listing/runtime-worktree-status-projection'
 import { showsClaudeDialog } from '../wait/claude-open-dialog-hold'
-import { isCodexInputElsewhere } from '../wait/codex-input-focus'
 import type { AgentPromptLifecycles } from './agent-prompt-lifecycles'
 import type { AgentPromptPermissionGuards } from './agent-prompt-permission-guards'
 import type { TerminalInput, TerminalInputDeps } from './terminal-input-contract'
@@ -63,7 +62,7 @@ export async function readTerminalPersonHold(
   guards: AgentPromptPermissionGuards,
   inputHolds: Pick<
     TerminalInput['terminalInputHolds'],
-    'isAwaitingUserInput' | 'readEditorOpen' | 'readMenuOpen'
+    'isAwaitingUserInput' | 'readEditorOpen' | 'readInputCovered'
   >,
   handle: string
 ): Promise<TerminalPersonHold | null> {
@@ -79,7 +78,7 @@ export async function readTerminalPersonHold(
     await screens.trustedScreens.catchUp(ptyId)
   }
   // Read before the checks below: a permission request can arrive while it fetches the screen.
-  const menuOpen = await inputHolds.readMenuOpen(ptyId)
+  const inputCovered = await inputHolds.readInputCovered(ptyId)
   const readNow = (): TerminalPersonHold | null => {
     const hook = readHook()
     const unanswered =
@@ -98,11 +97,8 @@ export async function readTerminalPersonHold(
       unanswered ||
       inputHolds.isAwaitingUserInput(ptyId) ||
       guards.refusesOnPermission(handle, ptyId) ||
-      menuOpen
+      inputCovered
     ) {
-      return 'agent-interactive-prompt'
-    }
-    if (agent === 'codex' && isCodexInputElsewhere(screens.terminalScreens, ptyId)) {
       return 'agent-interactive-prompt'
     }
     return guards.holdsUnsentDraft(ptyId) ? 'agent-unexpected-composer-text' : null
