@@ -25,7 +25,14 @@ import { openBotItemsFile, openBotItemsFileReadOnly } from './bot-items-file'
 import { BotItemsOwner } from './bot-items-owner'
 import { siblingChatOfAsk } from './bot-item-chat-questions'
 import type { BotItemRecord } from './bot-items-schema'
-import { openMovedCards, readMovingItems, takesMovedItems, writeMovedItems } from './bot-items-move'
+import {
+  movedItemIds,
+  openMovedCards,
+  readMovingItems,
+  takesMovedItems,
+  writeMovedItems,
+  type MovedUploads
+} from './bot-items-move'
 import type { MovedItems } from './bot-moved-items'
 import { BotItemsTables } from './bot-items-tables'
 import { readOwnerStatusTargets } from './bot-items-view-rows'
@@ -236,6 +243,8 @@ export class BotItemsStore {
     this.mail.owedCommentAttachmentUploads(...args)
   commentAttachmentUploads: BotItemMailOutbox['commentAttachmentUploads'] = (...args) =>
     this.mail.commentAttachmentUploads(...args)
+  botCommentUploads: BotItemMailOutbox['botCommentUploads'] = (...args) =>
+    this.mail.botCommentUploads(...args)
 
   // Pull requests bots watch
   prWatchByPr = (prSubject: string) => this.prWatches.byPr(prSubject)
@@ -277,8 +286,10 @@ export class BotItemsStore {
   writeMovedItems = (
     move: { moveId: string; botId: string },
     moved: MovedItems,
-    ids: Readonly<Record<string, string>>
-  ) => this.transactions.run(() => writeMovedItems(this.db, move, moved, ids))
+    ids: Readonly<Record<string, string>>,
+    uploads?: MovedUploads
+  ) => this.transactions.run(() => writeMovedItems(this.db, move, moved, ids, uploads))
+  movedItemIds = (moveId: string) => movedItemIds(this.db, moveId)
   openMovedCards = (botId: string, hostId: string) =>
     this.transactions.run(() => openMovedCards(this.db, botId, hostId))
 

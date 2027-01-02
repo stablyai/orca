@@ -17,7 +17,11 @@ import {
   packBotFolder,
   unpackBotFolder
 } from '../../../bots/move/bot-move-folder'
-import { checkMovedRecords, readMovingRecords } from '../../../bots/move/bot-move-records'
+import {
+  checkMovedRecords,
+  movedRecordStores,
+  readMovingRecords
+} from '../../../bots/move/bot-move-records'
 import { botHomeFolder } from '../../../bots/workspaces/bot-home'
 import { getDefaultBaseRefAsync } from '../../../git/refs/resolution/repo-default-base-ref'
 import { hasLocalWorktreeBaseRef } from '../../../git/worktrees/creation/worktree-base-ref-probe'
@@ -30,6 +34,7 @@ import {
   removeUnusedTransfers,
   stageChatChunk
 } from '../../../native-chat/agent-session-journal/forks/chat-move-file'
+import { agentSessionAttachmentStoreRoot } from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import {
   holdChatMoveInstall,
   releaseChatMoveInstall
@@ -81,7 +86,12 @@ async function pack(
   const { workspaceId } = host.deps.store.requireWritableRecord(sessionId).location
   requireMove(movesWithoutProject(workspaceId, botMove) === (project === null), 'changed')
   const db = host.deps.journalDatabase
-  const { file, proof } = await packChat(db, sessionId, installationId, signal)
+  const { bots } = ctx.runtime.parts
+  const botId = botMove ? bots.botOfWorkspace(workspaceId) : null
+  const items = botId && (await bots.botItems.existingStore(false))
+  const root = agentSessionAttachmentStoreRoot(db.stateDirectory)
+  const uploads = items ? await items.botCommentUploads(botId, root) : []
+  const { file, proof } = await packChat(db, sessionId, installationId, signal, uploads)
   const id = randomUUID()
   files.add(file.id).add(id)
   const path = chatMovePath(db.stateDirectory, { id }, 'out')
@@ -126,7 +136,8 @@ async function packBot(
   { botId, sessionIds }: Extract<Step, { action: 'pack-bot' }>,
   files: Set<string>
 ): Promise<ChatMoveTransferReply> {
-  const { records, botItems } = ctx.runtime.parts.bots
+  const { records } = ctx.runtime.parts.bots
+  const stores = movedRecordStores(ctx.runtime)
   const bot = records.list().find((each) => each.id === botId)
   requireMove(bot, 'changed')
   const id = randomUUID()
@@ -134,8 +145,9 @@ async function packBot(
   const path = chatMovePath(root, { id }, 'out')
   await removeUnusedTransfers(root)
   const home = botHomeFolder(bot)
+  const uploads = agentSessionAttachmentStoreRoot(root)
   const packing = holdTransfer(path, async () =>
-    packBotFolder(home, path, await readMovingRecords(botItems, botId, home, sessionIds))
+    packBotFolder(home, path, await readMovingRecords(stores, bot, home, sessionIds, uploads))
   )
   const { leftOut, ...file } = await packing.catch(async (error: unknown) => {
     await discardChatFile(root, { id })
@@ -150,12 +162,12 @@ async function unpackBot(
   { file, move, copy }: Extract<Step, { action: 'unpack-bot' }>
 ): Promise<ChatMoveTransferReply> {
   const path = chatMovePath(root, file, 'in')
-  const { records: bots, botItems } = ctx.runtime.parts.bots
+  const { records: bots } = ctx.runtime.parts.bots
   const leftOut = await holdTransfer(path, () =>
     bots.arrivals.keepHome(move, copy, async (to, records) => {
       await requireMoveSpace([{ path: to, bytes: file.byteLength }])
       const left = await unpackBotFolder(path, file, to, records)
-      await checkMovedRecords(botItems, records)
+      await checkMovedRecords(movedRecordStores(ctx.runtime), move.botId, records)
       return left
     })
   )
