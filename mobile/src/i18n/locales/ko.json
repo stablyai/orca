@@ -8412,7 +8412,6 @@
       "nameTaken": "다른 봇이 이미 그 이름을 사용하고 있습니다.",
       "deleteFailed": "문제가 발생했습니다. 다시 시도하세요.",
       "deleteTitle": "{{name}}을(를) 삭제할까요?",
-      "deleteDetail": "폴더는 소울과 메모리와 함께 {{path}}에 남습니다.",
       "deleteConfirm": "봇 삭제",
       "useWorkers": "워커 에이전트 사용",
       "trackTasks": "작업 및 질문 추적",
@@ -8468,7 +8467,6 @@
       "computerFoot": "커넥터, 도구, 파일은 {{host}}에 있습니다.",
       "computerDetail": "이 봇의 채팅, 도구, 자동화를 실행",
       "copyFailed": "복사하지 못함",
-      "deleteDetailNoPath": "소울과 메모리가 있는 폴더는 {{host}}에 남습니다.",
       "backToAgent": "에이전트 및 모델로 돌아가기",
       "useChatDefaults": "채팅 기본값 사용",
       "tidyEveryDayLine": "매일 {{time}} 이후",
@@ -10629,7 +10627,8 @@
       "changed": "변경된 내용이 있어 {{name}} 봇은 아직 삭제되지 않았습니다.",
       "agentCopies_one": "{{agents}}에는 자체 채팅 사본이 남습니다.",
       "agentCopies_other": "{{agents}}에는 자체 채팅 사본이 남습니다.",
-      "copiesLeft": "일부 채팅이 아직 {{agents}}에 남아 있을 수 있습니다."
+      "copiesLeft": "일부 채팅이 아직 {{agents}}에 남아 있을 수 있습니다.",
+      "botOnly": "{{name}} 봇이 영구적으로 삭제됩니다. 채팅과 파일은 남습니다."
     },
     "people": {
       "title": "사람",

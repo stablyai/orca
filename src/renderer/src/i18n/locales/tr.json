@@ -32924,7 +32924,6 @@
       "waitingFor": "{{label}} bekleniyor",
       "waitingForUntil": "{{label}} bekleniyor · {{time}} saatine kadar",
       "deleteTitle": "{{name}} silinsin mi?",
-      "deleteDescription": "Klasörü ruhu ve belleğiyle birlikte {{path}} konumunda kalır.",
       "deleteConfirm": "Botu sil",
       "rename": "Yeniden adlandır",
       "resume": "Botu sürdür",
@@ -32935,8 +32934,7 @@
       "delete": "Botu sil",
       "settings": "Bot ayarları…",
       "share": "Paylaş…",
-      "permissionNeeded": "İzin gerekiyor",
-      "deleteDescriptionNoPath": "Klasörü, ruhu ve belleğiyle birlikte {{host}} üzerinde kalır."
+      "permissionNeeded": "İzin gerekiyor"
     },
     "items": {
       "view": {
@@ -36551,7 +36549,8 @@
       "notItsOwn": "Başka bir şey kullanıyor olabileceği için klasörü kalır.",
       "changed": "Bir şey değişti, bu yüzden {{name}} henüz silinmedi.",
       "agentCopies_one": "{{agents}}, sohbetlerin kendi kopyasını tutar.",
-      "agentCopies_other": "{{agents}}, sohbetlerin kendi kopyasını tutar."
+      "agentCopies_other": "{{agents}}, sohbetlerin kendi kopyasını tutar.",
+      "botOnly": "{{name}} kalıcı olarak silinir. Sohbetleri ve dosyaları kalır."
     },
     "move": {
       "row": {

@@ -8,6 +8,7 @@ import { agentCopiesText } from '#shared/bots/deletion/bot-delete-copy'
 import type { Bot } from '#shared/bot-types'
 import { joinSentences } from '#shared/text/sentence-joining'
 import { botAgentLabel } from '../../core/bot-presentation'
+import { BotDeleteComputerRow } from '../../core/BotDeleteComputer'
 import { deleteQuestionText, type BotToDelete } from '../../core/use-delete-bot'
 
 type Translate = ReturnType<typeof useTranslate>
@@ -133,9 +134,11 @@ export function BotBatchDeleteText({
   const hostIds = new Set(asked.map(({ bot }) => bot.hostId))
   const singleHostId = hostIds.size === 1 ? asked[0]?.bot.hostId : undefined
   const { revision, statuses } = useHostAgentCatalogRevision(singleHostId)
-  const names = asked.map(({ bot }) => bot.name)
-  // Only the text for one bot has its name, and not for one on an older Orca.
-  const named = asked.length === 1 && asked[0].plan !== null
+  const namesOn = (hostId?: Bot['hostId']) =>
+    namesText(
+      t,
+      asked.flatMap(({ bot }) => (!hostId || bot.hostId === hostId ? bot.name : []))
+    )
   const bodyText = recomputeOn([revision, statuses], () => {
     const agentLabels = [
       ...new Set(
@@ -158,7 +161,15 @@ export function BotBatchDeleteText({
     <DialogDescription asChild>
       <div className="space-y-2 break-words">
         {soFar ? <p>{deletedSoFarText(t, soFar)}</p> : null}
-        {named ? null : <p>{namesText(t, names)}</p>}
+        {hostIds.size > 1 ? (
+          <div className="grid grid-cols-[auto_1fr] gap-x-1.5">
+            {[...hostIds].map((hostId) => (
+              <BotDeleteComputerRow key={hostId} hostId={hostId} names={namesOn(hostId)} />
+            ))}
+          </div>
+        ) : asked.length > 1 ? (
+          <p>{namesOn()}</p>
+        ) : null}
         <p>{bodyText}</p>
       </div>
     </DialogDescription>

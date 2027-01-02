@@ -34351,7 +34351,6 @@
     },
     "row": {
       "deleteTitle": "¿Eliminar {{name}}?",
-      "deleteDescription": "Su carpeta se queda en {{path}}, con su alma y su memoria.",
       "deleteConfirm": "Eliminar bot",
       "rename": "Renombrar",
       "resume": "Reanudar bot",
@@ -34376,8 +34375,7 @@
       "waitingForUntil": "Esperando {{label}} · hasta {{time}}",
       "connecting": "Conectando…",
       "share": "Compartir…",
-      "permissionNeeded": "Se necesita permiso",
-      "deleteDescriptionNoPath": "Su carpeta se queda en {{host}}, con su alma y su memoria."
+      "permissionNeeded": "Se necesita permiso"
     },
     "items": {
       "view": {
@@ -37476,6 +37474,7 @@
       "changed": "Algo ha cambiado, así que {{name}} aún no se ha eliminado.",
       "agentCopies_one": "{{agents}} guarda su propia copia de los chats.",
       "agentCopies_other": "{{agents}} guardan sus propias copias de los chats.",
+      "botOnly": "Esto elimina para siempre a {{name}}. Sus chats y archivos se quedan.",
       "agentCopies_many": "{{agents}} guardan sus propias copias de los chats."
     },
     "move": {

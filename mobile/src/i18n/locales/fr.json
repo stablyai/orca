@@ -8013,7 +8013,6 @@
       "nameTaken": "Un autre bot porte déjà ce nom.",
       "deleteFailed": "Une erreur s’est produite. Réessayez.",
       "deleteTitle": "Supprimer {{name}} ?",
-      "deleteDetail": "Son dossier reste à {{path}}, avec son âme et sa mémoire.",
       "deleteConfirm": "Supprimer le bot",
       "useWorkers": "Utiliser des agents workers",
       "trackTasks": "Suivre les tâches et les questions",
@@ -8070,7 +8069,6 @@
       "computerFoot": "Ses connecteurs, outils et fichiers sont sur {{host}}.",
       "computerDetail": "Exécute les chats, outils et automatisations de ce bot",
       "copyFailed": "Impossible de copier",
-      "deleteDetailNoPath": "Son dossier reste sur {{host}}, avec son âme et sa mémoire.",
       "backToAgent": "Retour à « Agent et modèle »",
       "useChatDefaults": "Utiliser les réglages par défaut du chat",
       "requests_many": "{{count}} demandes",
@@ -10843,7 +10841,8 @@
       "agentCopies_one": "{{agents}} garde sa propre copie des discussions.",
       "agentCopies_other": "{{agents}} gardent leurs propres copies des discussions.",
       "agentCopies_many": "{{agents}} gardent leurs propres copies des discussions.",
-      "copiesLeft": "Certaines discussions sont peut-être encore dans {{agents}}."
+      "copiesLeft": "Certaines discussions sont peut-être encore dans {{agents}}.",
+      "botOnly": "{{name}} sera supprimé définitivement. Ses discussions et fichiers restent."
     },
     "people": {
       "title": "Personnes",

@@ -34265,7 +34265,6 @@
     },
     "row": {
       "deleteTitle": "Удалить {{name}}?",
-      "deleteDescription": "Его папка с личностью и памятью останется в {{path}}.",
       "deleteConfirm": "Удалить бота",
       "rename": "Переименовать",
       "resume": "Возобновить бота",
@@ -34290,8 +34289,7 @@
       "settings": "Настройки бота…",
       "connecting": "Подключение…",
       "share": "Поделиться…",
-      "permissionNeeded": "Нужно разрешение",
-      "deleteDescriptionNoPath": "Его папка с душой и памятью остаётся на {{host}}."
+      "permissionNeeded": "Нужно разрешение"
     },
     "items": {
       "view": {
@@ -37977,6 +37975,7 @@
       "changed": "Что-то изменилось, поэтому {{name}} пока не удалён.",
       "agentCopies_one": "{{agents}} хранит свою копию чатов.",
       "agentCopies_other": "{{agents}} хранят свои копии чатов.",
+      "botOnly": "{{name}} будет удалён навсегда. Его чаты и файлы останутся.",
       "agentCopies_many": "{{agents}} хранят свои копии чатов.",
       "agentCopies_few": "{{agents}} хранят свои копии чатов."
     },

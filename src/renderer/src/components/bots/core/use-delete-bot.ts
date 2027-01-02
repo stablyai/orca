@@ -5,15 +5,14 @@ import { deleteFolderWorkspaceUnlessUnsaved } from '@/components/sidebar/workspa
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { deleteBot, readBotDeletePlan } from '@/lib/bot-catalog'
-import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { useAppStore } from '@/store'
 import { selectFolderWorkspaceOnHost } from '@/store/workspaces/catalog/folder-workspace-record-index'
 import type { Bot } from '../../../../../shared/bot-types'
-import { botDeleteText } from '#shared/bots/deletion/bot-delete-copy'
+import { botDeleteText, botOnlyDeleteText } from '#shared/bots/deletion/bot-delete-copy'
 import type { BotDeleted, BotDeletePlan } from '#shared/bots/deletion/bot-delete-plan'
-import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { UNSAVED_DRAFTS_REMOVAL_REFUSAL } from '#shared/worktree/removal/removal'
-import { botAgentNames, botErrorMessage, botFailureOf, botFolderDisplay } from './bot-presentation'
+import { botAgentNames, botErrorMessage, botFailureOf } from './bot-presentation'
+import { botDeleteComputerLine } from './BotDeleteComputer'
 
 /** A bot with what its Delete question says; a null plan is a host that only knows how to keep the
  *  folder and chats. */
@@ -95,21 +94,9 @@ export function deleteQuestionText(
   t: ReturnType<typeof useTranslate>,
   { bot, plan, again }: BotToDelete
 ): string {
-  if (plan) {
-    return botDeleteText(t, bot.name, plan, (names) => botAgentNames(names, bot.hostId), again)
-  }
-  const path =
-    homeOf(bot)?.folderPath ??
-    (bot.hostId === LOCAL_EXECUTION_HOST_ID ? botFolderDisplay(bot.folder) : null)
-  return path
-    ? t('bots.row.deleteDescription', 'Its folder stays at {{path}}, with its soul and memory.', {
-        path
-      })
-    : t(
-        'bots.row.deleteDescriptionNoPath',
-        'Its folder stays on {{host}}, with its soul and memory.',
-        { host: selectExecutionHostDisplayLabel(useAppStore.getState(), bot.hostId, { t }) }
-      )
+  return plan
+    ? botDeleteText(t, bot.name, plan, (names) => botAgentNames(names, bot.hostId), again)
+    : botOnlyDeleteText(t, bot.name)
 }
 
 /** Bots being asked about or deleted, so a second click asks nothing. */
@@ -125,6 +112,7 @@ async function askAndDelete(
   while (asked && stillShown?.() !== false) {
     const confirmed = await confirm({
       title: t('bots.row.deleteTitle', 'Delete {{name}}?', { name: bot.name }),
+      subtitle: botDeleteComputerLine([bot], 'pb-1.5'),
       description: deleteQuestionText(t, asked),
       confirmLabel: t('bots.row.deleteConfirm', 'Delete bot'),
       confirmVariant: 'destructive',

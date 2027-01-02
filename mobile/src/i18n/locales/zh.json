@@ -7641,7 +7641,6 @@
       "nameTaken": "已有其他 bot 使用此名称",
       "deleteFailed": "出了点问题，请重试",
       "deleteTitle": "要删除 {{name}} 吗？",
-      "deleteDetail": "它的文件夹会保留在 {{path}}，其中包含它的灵魂与记忆",
       "deleteConfirm": "删除 bot",
       "useWorkers": "使用工作者智能体",
       "trackTasks": "跟踪任务和问题",
@@ -7698,7 +7697,6 @@
       "computerFoot": "它的连接器、工具和文件都位于 {{host}}",
       "computerDetail": "运行此 bot 的聊天、工具和自动化",
       "copyFailed": "无法复制",
-      "deleteDetailNoPath": "它的文件夹会保留在 {{host}} 上，连同其灵魂与记忆",
       "backToAgent": "返回智能体和模型",
       "tidyEveryDayLine": "每天 {{time}} 之后",
       "tidyEveryWeekLine": "每 7 天 {{time}} 之后",
@@ -10425,7 +10423,8 @@
       "changed": "情况有变，因此 {{name}} 尚未删除",
       "agentCopies_one": "{{agents}} 会保留自己的聊天副本",
       "agentCopies_other": "{{agents}} 会保留自己的聊天副本",
-      "copiesLeft": "部分聊天可能仍在 {{agents}} 中"
+      "copiesLeft": "部分聊天可能仍在 {{agents}} 中",
+      "botOnly": "这将永久删除 {{name}}。它的聊天和文件会保留"
     },
     "people": {
       "title": "人员",

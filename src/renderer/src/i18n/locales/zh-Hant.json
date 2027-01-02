@@ -33494,7 +33494,6 @@
     },
     "row": {
       "deleteTitle": "要刪除 {{name}} 嗎？",
-      "deleteDescription": "它的資料夾連同靈魂和記憶會保留在 {{path}}。",
       "deleteConfirm": "刪除 bot",
       "rename": "重新命名",
       "resume": "恢復 bot 運作",
@@ -33519,8 +33518,7 @@
       "waitingForUntil": "正在等待 {{label}} · 直到 {{time}}",
       "connecting": "正在連線…",
       "share": "分享…",
-      "permissionNeeded": "需要權限",
-      "deleteDescriptionNoPath": "它的資料夾會保留在 {{host}} 上，包含靈魂和記憶。"
+      "permissionNeeded": "需要權限"
     },
     "items": {
       "view": {
@@ -36654,7 +36652,8 @@
       "notItsOwn": "它的資料夾會保留，因為它可能還有其他用途。",
       "changed": "情況有變，因此 {{name}} 尚未刪除。",
       "agentCopies_one": "{{agents}} 會保留自己的聊天副本。",
-      "agentCopies_other": "{{agents}} 會保留自己的聊天副本。"
+      "agentCopies_other": "{{agents}} 會保留自己的聊天副本。",
+      "botOnly": "這會永久刪除 {{name}}。它的聊天和檔案會保留。"
     },
     "move": {
       "row": {

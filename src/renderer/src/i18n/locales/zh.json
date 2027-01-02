@@ -33206,7 +33206,6 @@
       "runsOn": "在 {{host}} 上运行",
       "noLongerShared": "已停止共享",
       "deleteTitle": "要删除 {{name}} 吗？",
-      "deleteDescription": "它的文件夹会保留在 {{path}}，其中包含它的灵魂与记忆",
       "deleteConfirm": "删除 bot",
       "rename": "重命名",
       "resume": "恢复 bot",
@@ -33217,8 +33216,7 @@
       "delete": "删除 bot",
       "settings": "Bot 设置…",
       "share": "共享…",
-      "permissionNeeded": "需要权限",
-      "deleteDescriptionNoPath": "它的文件夹会保留在 {{host}} 上，连同其灵魂与记忆"
+      "permissionNeeded": "需要权限"
     },
     "panel": {
       "needYou_other": "{{count}} 个需要你",
@@ -36700,7 +36698,8 @@
       "notItsOwn": "它的文件夹会保留，因为它可能还有其他用途",
       "changed": "情况有变，因此 {{name}} 尚未删除",
       "agentCopies_one": "{{agents}} 会保留自己的聊天副本",
-      "agentCopies_other": "{{agents}} 会保留自己的聊天副本"
+      "agentCopies_other": "{{agents}} 会保留自己的聊天副本",
+      "botOnly": "这将永久删除 {{name}}。它的聊天和文件会保留"
     },
     "move": {
       "row": {

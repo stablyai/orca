@@ -34039,7 +34039,6 @@
       "waitingFor": "Aguardando {{label}}",
       "waitingForUntil": "Aguardando {{label}} · até {{time}}",
       "deleteTitle": "Excluir {{name}}?",
-      "deleteDescription": "A pasta permanece em {{path}}, com sua alma e memória.",
       "deleteConfirm": "Excluir bot",
       "rename": "Renomear",
       "resume": "Retomar bot",
@@ -34051,8 +34050,7 @@
       "settings": "Configurações do bot…",
       "connecting": "Conectando…",
       "share": "Compartilhar…",
-      "permissionNeeded": "Permissão necessária",
-      "deleteDescriptionNoPath": "A pasta dele continua em {{host}}, com a alma e a memória."
+      "permissionNeeded": "Permissão necessária"
     },
     "items": {
       "view": {
@@ -37383,6 +37381,7 @@
       "changed": "Algo mudou, então {{name}} ainda não foi excluído.",
       "agentCopies_one": "{{agents}} mantém a própria cópia dos chats.",
       "agentCopies_other": "{{agents}} mantêm as próprias cópias dos chats.",
+      "botOnly": "Isto exclui para sempre {{name}}. Os chats e arquivos dele continuam.",
       "agentCopies_many": "{{agents}} mantêm as próprias cópias dos chats."
     },
     "move": {

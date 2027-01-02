@@ -34067,7 +34067,6 @@
     },
     "row": {
       "deleteTitle": "Supprimer {{name}} ?",
-      "deleteDescription": "Son dossier reste à {{path}}, avec son âme et sa mémoire.",
       "deleteConfirm": "Supprimer le bot",
       "rename": "Renommer",
       "resume": "Reprendre le bot",
@@ -34092,8 +34091,7 @@
       "waitingForUntil": "Attend {{label}} · jusqu’à {{time}}",
       "connecting": "Connexion…",
       "share": "Partager…",
-      "permissionNeeded": "Autorisation requise",
-      "deleteDescriptionNoPath": "Son dossier reste sur {{host}}, avec son âme et sa mémoire."
+      "permissionNeeded": "Autorisation requise"
     },
     "items": {
       "chatDeletedFallback": "Le chat d’origine a été supprimé. Ouvre Home Chat à la place.",
@@ -37476,6 +37474,7 @@
       "changed": "Quelque chose a changé. {{name}} n'a pas encore été supprimé.",
       "agentCopies_one": "{{agents}} garde sa propre copie des discussions.",
       "agentCopies_other": "{{agents}} gardent leurs propres copies des discussions.",
+      "botOnly": "{{name}} sera supprimé définitivement. Ses discussions et fichiers restent.",
       "agentCopies_many": "{{agents}} gardent leurs propres copies des discussions."
     },
     "move": {

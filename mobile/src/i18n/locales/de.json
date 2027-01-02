@@ -7837,7 +7837,6 @@
       "nameTaken": "Ein anderer Bot hat bereits diesen Namen.",
       "deleteFailed": "Etwas ist schiefgelaufen. Versuche es erneut.",
       "deleteTitle": "{{name}} löschen?",
-      "deleteDetail": "Sein Ordner bleibt unter {{path}}, mit Seele und Gedächtnis.",
       "deleteConfirm": "Bot löschen",
       "useWorkers": "Worker-Agenten verwenden",
       "trackTasks": "Aufgaben und Fragen nachverfolgen",
@@ -7893,7 +7892,6 @@
       "computerFoot": "Seine Konnektoren, Werkzeuge und Dateien liegen auf {{host}}.",
       "computerDetail": "Führt die Chats, Werkzeuge und Automatisierungen dieses Bots aus",
       "copyFailed": "Kopieren fehlgeschlagen",
-      "deleteDetailNoPath": "Sein Ordner bleibt auf {{host}}, mit Seele und Gedächtnis.",
       "backToAgent": "Zurück zu „Agent und Modell“",
       "useChatDefaults": "Chat-Standardeinstellungen verwenden",
       "tidyEveryDayLine": "Jeden Tag nach {{time}}",
@@ -10633,7 +10631,8 @@
       "changed": "Etwas hat sich geändert. {{name}} wurde noch nicht gelöscht.",
       "agentCopies_one": "{{agents}} behält eine eigene Kopie der Chats.",
       "agentCopies_other": "{{agents}} behalten eigene Kopien der Chats.",
-      "copiesLeft": "Einige Chats sind möglicherweise noch in {{agents}}."
+      "copiesLeft": "Einige Chats sind möglicherweise noch in {{agents}}.",
+      "botOnly": "{{name}} wird endgültig gelöscht. Chats und Dateien bleiben."
     },
     "people": {
       "title": "Personen",
