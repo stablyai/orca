@@ -69,6 +69,21 @@ export const getWorkspaceCardLayoutEntry = createLocalizedCatalog((): SettingsSe
   ])
 }))
 
+export const getThreadsPerGroupEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
+  title: translate('settings.appearance.threadsPerGroup.title', 'Threads shown per group'),
+  description: translate(
+    'settings.appearance.threadsPerGroup.description',
+    'In the Threads view, longer groups end with Show more. The open thread and threads with a status mark always show.'
+  ),
+  keywords: searchKeywords([
+    ['threads.title', 'Threads'],
+    ['threads.showMore', 'Show more'],
+    ['auto.components.settings.appearance.search.5bff6a2ef0', 'sidebar'],
+    ['settings.appearance.threadsPerGroup.keyword.limit', 'limit'],
+    ['dashboard.sidebar.projects', 'Projects']
+  ])
+}))
+
 export const getShowPinnedWorktreesInGroupsEntry = createLocalizedCatalog(
   (): SettingsSearchEntry => ({
     title: translate(
@@ -158,5 +173,6 @@ export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[
     ])
   },
   getSidebarSectionsEntry(),
+  getThreadsPerGroupEntry(),
   getShowPinnedWorktreesInGroupsEntry()
 ])

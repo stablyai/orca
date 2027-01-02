@@ -1,7 +1,13 @@
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import {
+  getEffectiveThreadsPerGroup,
+  MAX_THREADS_PER_GROUP,
+  MIN_THREADS_PER_GROUP
+} from '#shared/threads/threads-per-group'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 import {
+  NumberField,
   SettingsRow,
   SettingsSegmentedControl,
   SettingsSwitchRow
@@ -9,7 +15,11 @@ import {
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroupSubsection } from '../section-layout/SettingsGroup'
-import { getShowPinnedWorktreesInGroupsEntry, getSidebarEntries } from './appearance-sidebar-search'
+import {
+  getShowPinnedWorktreesInGroupsEntry,
+  getSidebarEntries,
+  getThreadsPerGroupEntry
+} from './appearance-sidebar-search'
 
 export function AppearanceSidebarAdvancedSettings({
   settings,
@@ -23,6 +33,7 @@ export function AppearanceSidebarAdvancedSettings({
 }): React.JSX.Element {
   const t = useTranslate()
   const sidebarEntries = getSidebarEntries(t)
+  const threadsPerGroupEntry = getThreadsPerGroupEntry(t)
   const pinnedInGroupsEntry = getShowPinnedWorktreesInGroupsEntry(t)
 
   return (
@@ -111,6 +122,22 @@ export function AppearanceSidebarAdvancedSettings({
           )}
           checked={settings.showMobileButton === true}
           onChange={() => updateSettings({ showMobileButton: settings.showMobileButton !== true })}
+        />
+      </SearchableSetting>
+
+      <SearchableSetting
+        title={threadsPerGroupEntry.title}
+        description={threadsPerGroupEntry.description}
+        keywords={threadsPerGroupEntry.keywords}
+      >
+        <NumberField
+          label={threadsPerGroupEntry.title}
+          description={threadsPerGroupEntry.description}
+          value={getEffectiveThreadsPerGroup(settings.threadsPerGroup)}
+          min={MIN_THREADS_PER_GROUP}
+          max={MAX_THREADS_PER_GROUP}
+          integer
+          onChange={(threadsPerGroup) => updateSettings({ threadsPerGroup })}
         />
       </SearchableSetting>
 

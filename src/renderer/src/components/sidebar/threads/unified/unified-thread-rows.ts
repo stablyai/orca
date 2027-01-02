@@ -64,8 +64,6 @@ export const EVERY_HEADING_OPEN: ReadonlySet<string> = new Set([
   SNOOZED_GROUP_KEY
 ])
 
-const MAX_THREADS = 6
-
 export const workspaceRowKey = (worktree: Worktree) =>
   `workspace:${getWorktreeHostIdentity(worktree)}`
 
@@ -75,18 +73,19 @@ export const isUnderAnotherCopy = (
   { repoId }: Worktree
 ): boolean => heading?.repo !== undefined && heading.repo.id !== repoId
 
-/** The first six, and past them any thread with something to say and the one in front. */
+/** The first `limit`, and past them any thread with something to say and the one in front. */
 function capThreads(
   threads: readonly SidebarThread[],
   frontKey: string | undefined,
-  records: ThreadRecords | undefined
+  records: ThreadRecords | undefined,
+  limit: number
 ): readonly SidebarThread[] {
-  if (threads.length <= MAX_THREADS + 1) {
+  if (threads.length <= limit + 1) {
     return threads
   }
   const kept = threads.filter(
     (thread, index) =>
-      index < MAX_THREADS ||
+      index < limit ||
       thread.paneKey === frontKey ||
       threadMark(thread) ||
       records?.get(thread.paneKey)?.wokeAt !== undefined
@@ -136,6 +135,7 @@ export function buildThreadListRows(
     opened: ReadonlySet<string>
     /** Ignore `capThreads` so reveal can locate rows behind "Show more". */
     uncapped?: boolean
+    threadsPerGroup: number
     frontKey: string | undefined
     /** Of the workspaces without a thread, those that get a row of their own. */
     shownWorkspaces: ReadonlySet<Worktree>
@@ -187,7 +187,7 @@ export function buildThreadListRows(
   }
   const addCappedThreads = (ordered: readonly SidebarThread[], moreKey: string): void => {
     const threads = ordered.map(current)
-    const capped = capThreads(threads, args.frontKey, wakes)
+    const capped = capThreads(threads, args.frontKey, wakes, args.threadsPerGroup)
     const open = Boolean(args.uncapped) || args.opened.has(moreKey)
     addThreads(open ? threads : capped)
     if (threads.length > capped.length) {
