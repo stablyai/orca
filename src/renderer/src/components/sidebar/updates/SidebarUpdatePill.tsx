@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { CircleAlert, CircleCheck, Clock3, Download, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { CollapsePresence } from '@/components/ui/collapse'
@@ -56,6 +56,7 @@ export function SidebarUpdatePill() {
     isLocalAgentCliBusy,
     false
   )
+  const cliBusyId = useId()
   // The pill outlives its update, so an open popover must not return with the next one.
   if (!v && open) {
     setOpen(false)
@@ -75,8 +76,12 @@ export function SidebarUpdatePill() {
       // A run started here reports its failure here, even after a Settings attempt.
       appStoreActions.setUpdateStartedInSettings(false)
       void window.api.updater.download()
-    } else if (err?.retryAction === 'install' && !localCliBusy) {
-      setOpen(false)
+    } else if (err?.retryAction === 'install') {
+      // Retry stays held during a CLI update; the open popover says why.
+      setOpen(localCliBusy)
+      if (localCliBusy) {
+        return
+      }
       appStoreActions.setUpdateStartedInSettings(false)
       void window.api.updater.quitAndInstall()
     } else {
@@ -88,13 +93,8 @@ export function SidebarUpdatePill() {
       return
     }
     const k = v.action?.kind
-    if (k === 'update' && v.appKind === 'avail') {
+    if ((k === 'update' && v.appKind === 'avail') || (k === 'retry' && v.appKind === 'fail')) {
       runApp()
-    } else if (k === 'retry' && v.appKind === 'fail') {
-      const err = updateStatus.state === 'error' ? updateStatus : null
-      if (!(err?.retryAction === 'install' && localCliBusy)) {
-        runApp()
-      }
     }
   }
   const onDismiss = () => {
@@ -177,6 +177,7 @@ export function SidebarUpdatePill() {
           sideOffset={6}
           wheelScroll
           aria-label={t('statusBar.attention.updates', 'Updates')}
+          aria-describedby={localCliBusy ? cliBusyId : undefined}
           className="flex w-80 max-w-[calc(100vw-1rem)] flex-col"
         >
           <div className="flex h-9 items-center gap-2 p-1 ps-3 pe-2">
@@ -202,6 +203,14 @@ export function SidebarUpdatePill() {
               </Button>
             </span>
           </div>
+          {localCliBusy && (
+            <p
+              id={cliBusyId}
+              className="mx-2 mb-2 rounded-md bg-status-warning-background px-2.5 py-1.5 text-xs text-status-warning-text"
+            >
+              {t('updates.ready.cliBusy', 'Waiting for local agent CLI update to finish')}
+            </p>
+          )}
           {v.canDismiss && (
             <div className="flex shrink-0 items-center justify-end bg-muted/30 px-2 py-1.5">
               <Button type="button" variant="ghost-muted" size="xs" onClick={onDismiss}>
