@@ -1,4 +1,5 @@
 import { isLocalExecutionHost, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { MobileRelayHostRelay } from '#shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import { botHomeWorktreeId } from '../../bots/core/host-bots-read'
 import type { HostBotListing } from '../../bots/host-bot-listing'
 import {
@@ -44,7 +45,11 @@ export function buildHostWorktreeInfoFromController(args: {
   hostContextOf: WorktreeHostContextOf
   repoHostIdByRepoId?: ReadonlyMap<string, ExecutionHostId>
   hostLabelById?: ReadonlyMap<ExecutionHostId, string>
-  serverHosts?: readonly { hostId: ExecutionHostId; label: string }[]
+  serverHosts?: readonly {
+    hostId: ExecutionHostId
+    label: string
+    relay?: MobileRelayHostRelay
+  }[]
   connected: boolean
   loaded: boolean
   catalogError: string | null
@@ -63,11 +68,17 @@ export function buildHostWorktreeInfoFromController(args: {
     catalogError,
     readAt
   } = args
+  const live = connected && loaded && catalogError === null
   const botByHomeId = botMapFromListings(bots)
   const agents: HomeAgentEntry[] = []
   const unreadWorktreeIds: string[] = []
+  const unavailableRelayHosts = new Set<ExecutionHostId>()
   const threadHostsById = new Map<ExecutionHostId, NonNullable<HomeAgentEntry['executionHost']>>()
   for (const server of serverHosts ?? []) {
+    if (server.relay !== undefined && server.relay !== 'ready') {
+      unavailableRelayHosts.add(server.hostId)
+      continue
+    }
     threadHostsById.set(server.hostId, { id: server.hostId, label: server.label })
   }
   let totalWorktrees = 0
@@ -78,11 +89,10 @@ export function buildHostWorktreeInfoFromController(args: {
       continue
     }
     const bot = botByHomeId.get(row.worktreeId)
-    const before = agents.length
-    appendHomeAgentEntries(agents, row, bot)
     const resolvedHostId = resolveWorktreeHostId(row, repoHostIdByRepoId)
     const repoHostId = !isLocalExecutionHost(resolvedHostId) ? resolvedHostId : undefined
     const execHostId = routeExecutionHostOf(resolvedHostId)
+    const relayUnavailable = execHostId !== undefined && unavailableRelayHosts.has(execHostId)
     const context = hostContextOf(row)
     const executionHost = execHostId
       ? {
@@ -94,20 +104,25 @@ export function buildHostWorktreeInfoFromController(args: {
             execHostId
         }
       : undefined
-    if (executionHost) {
+    if (executionHost && !relayUnavailable) {
       threadHostsById.set(executionHost.id, executionHost)
     }
-    if (repoHostId || executionHost) {
-      for (let i = before; i < agents.length; i++) {
-        agents[i] = {
-          ...agents[i],
-          ...(repoHostId ? { repoHostId } : {}),
-          ...(executionHost ? { executionHost } : {})
+    // Keep unavailable relay rows out of live attention/unread so retained rows never look current.
+    if (!live || !relayUnavailable) {
+      const before = agents.length
+      appendHomeAgentEntries(agents, row, bot)
+      if (repoHostId || executionHost) {
+        for (let i = before; i < agents.length; i++) {
+          agents[i] = {
+            ...agents[i],
+            ...(repoHostId ? { repoHostId } : {}),
+            ...(executionHost ? { executionHost } : {})
+          }
         }
       }
-    }
-    if (row.unread === true) {
-      unreadWorktreeIds.push(row.worktreeId)
+      if (row.unread === true) {
+        unreadWorktreeIds.push(row.worktreeId)
+      }
     }
     if (!bot && row.botHome !== true) {
       totalWorktrees++
@@ -117,7 +132,6 @@ export function buildHostWorktreeInfoFromController(args: {
     }
   }
 
-  const live = connected && loaded && catalogError === null
   const threadHosts = [...threadHostsById.values()]
   return {
     hostId,

@@ -33,6 +33,7 @@ import { useLauncherRows } from '../../launcher/use-launcher-place'
 import { useLauncher } from '../../launcher/use-launcher'
 import { useClientState } from '../../../query/host-mutation'
 import { useLauncherDraft } from '../../launcher/use-launcher-draft'
+import { onLauncherProjectRestored } from '../../launcher/launcher-sent-drafts'
 import { useRestoredSource } from '../../launcher/launcher-restored-source'
 import type { ComposerSourceState } from '../../source-selection/use-composer-source-state'
 import { MOBILE_PROJECTLESS_THREADS_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/mobile-runtime-capabilities'
@@ -66,6 +67,16 @@ export function useLauncherRepositories(props: NewWorktreeModalProps) {
     setInitialOverrideApplied(true)
     onConsumeInitial?.()
   }, [onConsumeInitial])
+  useEffect(
+    () =>
+      onLauncherProjectRestored((key) => {
+        if (key === saved.task.key) {
+          setInitialOverrideApplied(false)
+          onConsumeInitial?.()
+        }
+      }),
+    [onConsumeInitial, saved.task.key]
+  )
   const suppressDraftProject = Boolean(initialProject || initialOverrideApplied)
   const [pickedGroup, setPickedGroup] = useState<DraftGroup | null | undefined>()
   const restoredSource = useRestoredSource(saved.task.key)

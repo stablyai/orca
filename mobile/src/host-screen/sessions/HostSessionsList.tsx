@@ -1,7 +1,6 @@
 import { useIsFocused } from 'expo-router'
-import { CheckCheck, CircleAlert, ListFilter, Plus, Trash2 } from 'lucide-react-native'
+import { CheckCheck, ListFilter, Plus, Trash2 } from 'lucide-react-native'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { View } from 'react-native'
 import {
   agentListRowsIn,
   buildAgentList,
@@ -28,8 +27,9 @@ import { useThreadWrites } from '../../agents/threads/use-thread-writes'
 import { useAgentActivityWrites } from '../../agents/use-agent-activity-writes'
 import { useAgentListRowActions } from '../../agents/use-agent-list-row-actions'
 import { RefreshControl } from '../../components/list/RefreshControl'
-import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { TransientToast } from '../../components/feedback/TransientToast'
+import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
+import { MobilePairingRefusedState } from '../../components/host-connection/MobilePairingRefusedState'
 import { BottomSearchBar } from '../../components/nav-bar/BottomSearchBar'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
@@ -38,18 +38,18 @@ import { selectConnectableHostProfiles } from '../../host-catalog/host-catalog-s
 import { loadHostCatalog } from '../../host-catalog/host-store'
 import type { HostProfile } from '../../host-catalog/host-profile'
 import { AgentsFilterSheet, agentsFilterCount } from '../../home/tabs/AgentsFilterSheet'
-import { MobileThreadsEmpty } from '../../home/tabs/MobileThreadsEmpty'
 import { useHomeTabSearch } from '../../home/tabs/use-home-tab-search'
 import { useOrderHold, useStillWhileHeld } from '../../home/tabs/use-list-order-hold'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
+import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { newWorkspaceOverlayHref } from '../../new-workspace/new-workspace-overlay-route'
+import { mobileSessionPathname } from '../../session/mobile-session-route'
 import { useOpenMobileSession } from '../../session/use-open-mobile-session'
 import { spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useCalmConnectionState } from '../../transport/connection/calm-connection-state'
-import { isConnectionOutage } from '../../transport/connection/connection-health'
+import { isComputerOff, isConnectionOutage } from '../../transport/connection/connection-health'
 import {
   getDisclosureChoice,
   setDisclosureChoice,
@@ -58,6 +58,7 @@ import {
 import { DEFAULT_HOST_AGENT_LIST_VIEW } from '../host-list-mode'
 import type { HostScreenController } from '../use-host-screen-controller'
 import { HostListHeader } from '../workspace-list/host-list-header'
+import { HostSessionsEmptyState } from './HostSessionsEmptyState'
 import { useHostSessionsRefetch } from './host-sessions-refetch'
 import { buildHostWorktreeInfoFromController } from './host-worktree-info-from-controller'
 
@@ -92,8 +93,8 @@ export function HostSessionsList({
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
   const routeFocused = useIsFocused()
+  const chatsHidden = useOptionalHostProtocolGates()?.agentSessionsHidden === true
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
   const {
     actions,
@@ -180,6 +181,15 @@ export function HostSessionsList({
   const closedThreads = useClosedThreads(allClients, worktreeInfo, focused)
   const openSession = useCallback(
     (row: AgentListRow, withPane: boolean) => {
+      if (controller.embedded) {
+        const executionHost = row.entry.executionHost
+          ? `&executionHost=${encodeURIComponent(row.entry.executionHost.id)}`
+          : ''
+        const pane = withPane ? `&paneKey=${encodeURIComponent(row.entry.agent.paneKey)}` : ''
+        const target = `${mobileSessionPathname(row.hostId, row.entry.worktreeId)}?name=${encodeURIComponent(row.entry.workspaceName)}${executionHost}${pane}&${BRIDGE_OPEN_INTENT_ROUTE_PARAM}=1`
+        actions.navigateFromHostList(target, withPane)
+        return
+      }
       openMobileSession({
         hostId: row.hostId,
         worktreeId: row.entry.worktreeId,
@@ -188,7 +198,7 @@ export function HostSessionsList({
         ...(withPane ? { paneKey: row.entry.agent.paneKey } : {})
       })
     },
-    [openMobileSession]
+    [actions, controller.embedded, openMobileSession]
   )
   const rowActions = useAgentListRowActions(
     {
@@ -350,37 +360,40 @@ export function HostSessionsList({
 
   const shownConnState = useCalmConnectionState(connState, lastConnectedAt, hostId)
   const canCreate = connState === 'connected' || shownConnState === 'connected'
+  const refused = controller.connectionVerdict.kind === 'auth-failed'
   const offline = isConnectionOutage(controller.connectionVerdict)
   const rowsLoaded = controller.feed ? controller.feed.kind === 'ready' : state.worktreesLoaded
   const anyRead = (info.agents ?? info.lastSeenAgents) !== undefined
-  const emptyState =
-    state.catalogError !== null && !anyRead ? (
-      <MobileStateView
-        icon={CircleAlert}
-        title={t('worktree.hostWorkspaceListStates.loadFailed', 'Couldn’t load workspaces')}
-        details={state.catalogError}
-        action={{ label: t('common.retry', 'Retry'), onPress: () => void catalog.fetchWorktrees() }}
-        bottomInset={Math.max(bottomBarHeight, insets.bottom)}
-      />
-    ) : (
-      <View style={styles.content}>
-        <MobileThreadsEmpty
-          query={filterQuery.trim()}
-          paired
-          anyLive={list.anyLive}
-          anyRead={anyRead}
-          awaiting={!offline && !rowsLoaded && state.catalogError === null}
-          filtered={filtered}
-          onClearFilters={() => setView(DEFAULT_HOST_AGENT_LIST_VIEW)}
-        />
-      </View>
-    )
+  const bottomInset = Math.max(bottomBarHeight, insets.bottom)
+  const emptyState = (
+    <HostSessionsEmptyState
+      catalogError={state.catalogError}
+      anyRead={anyRead}
+      offline={offline}
+      connectionVerdict={controller.connectionVerdict}
+      redialing={controller.redialing}
+      onReconnect={controller.redial}
+      onRetry={() => void catalog.fetchWorktrees()}
+      query={filterQuery.trim()}
+      anyLive={list.anyLive}
+      awaiting={!offline && !rowsLoaded && state.catalogError === null}
+      filtered={filtered}
+      onClearFilters={() => setView(DEFAULT_HOST_AGENT_LIST_VIEW)}
+      bottomInset={bottomInset}
+    />
+  )
   const listHeader = (
     <>
       <HostListHeader
         connState={connState}
-        offlineHelp={undefined}
-        linkBanner={false}
+        offlineHelp={
+          anyRead &&
+          isConnectionOutage(controller.connectionVerdict) &&
+          isComputerOff(controller.connectionVerdict)
+            ? controller.connectionVerdict.detail
+            : undefined
+        }
+        linkBanner={chatsHidden}
         onRepair={() => router.push('/pair-scan')}
         serverHosts={state.serverWorkspaces.hosts}
         serverRows={state.serverWorkspaces.worktrees}
@@ -404,13 +417,17 @@ export function HostSessionsList({
   )
   const filterCount = agentsFilterCount(view, DEFAULT_HOST_AGENT_LIST_VIEW)
   const listContentStyle = [
-    { paddingBottom: Math.max(bottomBarHeight, insets.bottom) + spacing.sm },
+    { paddingBottom: bottomInset + spacing.sm },
     isWideLayout && {
       maxWidth: contentMaxWidth,
       width: '100%' as const,
       alignSelf: 'center' as const
     }
   ]
+
+  if (refused) {
+    return <MobilePairingRefusedState hostId={hostId} bottomInset={bottomInset} />
+  }
 
   return (
     <>
@@ -484,7 +501,3 @@ export function HostSessionsList({
     </>
   )
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  content: { paddingHorizontal: spacing.lg }
-}))

@@ -30,6 +30,23 @@ import { useDesktopRepos } from './use-desktop-repos'
 const NO_SERVER_CLIENTS: ReadonlyMap<ExecutionHostId, RpcClient> = new Map()
 const RELAY_SELECTION_WAIT_MS = 1200
 
+function parseInitialProjectExecutionHost(
+  initialProject: string | null | undefined
+): ExecutionHostId | null {
+  if (!initialProject?.startsWith('checkout:')) {
+    return null
+  }
+  try {
+    const parsed: unknown = JSON.parse(initialProject.slice('checkout:'.length))
+    if (Array.isArray(parsed) && typeof parsed[0] === 'string') {
+      return canonicalExecutionHostId(parsed[0])
+    }
+  } catch {
+    return null
+  }
+  return null
+}
+
 function resolvePreferredNewWorkspaceRepo(
   repos: readonly MobileWorkspaceRepo[],
   lastVisitedRepoId: string | null,
@@ -245,13 +262,36 @@ export function useNewWorkspaceRepositories(args: {
       relayWaitTimedOut
     })
 
+  const initialProjectHost = parseInitialProjectExecutionHost(initialProject)
+  const initialProjectIsRelayed =
+    initialProjectHost !== null && parseExecutionHostId(initialProjectHost)?.kind === 'runtime'
+  const initialProjectServerKey = initialProjectIsRelayed
+    ? ([...serverClients.keys()].find(
+        (id) => canonicalExecutionHostId(id) === canonicalExecutionHostId(initialProjectHost)
+      ) ?? null)
+    : null
+  const initialProjectWaitingForRelay =
+    visible &&
+    Boolean(initialProject) &&
+    !initialProjectMatch &&
+    client != null &&
+    initialProjectIsRelayed &&
+    !relayWaitTimedOut &&
+    (initialProjectServerKey === null || !loadedServerHostIds.has(initialProjectServerKey))
+  const initialProjectDiscoverySettled =
+    !client ||
+    (initialProjectIsRelayed
+      ? relayWaitTimedOut ||
+        (initialProjectServerKey !== null && loadedServerHostIds.has(initialProjectServerKey))
+      : desktop.settled)
+
   useEffect(() => {
-    if (!waitingForRelayServers || relayWaitTimedOut) {
+    if (!(waitingForRelayServers || initialProjectWaitingForRelay) || relayWaitTimedOut) {
       return
     }
     const timer = setTimeout(() => setRelayWaitTimedOut(true), RELAY_SELECTION_WAIT_MS)
     return () => clearTimeout(timer)
-  }, [relayWaitTimedOut, waitingForRelayServers])
+  }, [initialProjectWaitingForRelay, relayWaitTimedOut, waitingForRelayServers])
 
   useEffect(() => {
     // An edited form must wait for the same host and repo or an explicit new pick.
@@ -269,7 +309,7 @@ export function useNewWorkspaceRepositories(args: {
         setPickedRepo(initialProjectMatch)
         lockAutoSelection()
         onApplyInitialProject?.()
-      } else if (selectionSettled) {
+      } else if (initialProjectDiscoverySettled) {
         onApplyInitialProject?.()
       }
       return
@@ -334,11 +374,11 @@ export function useNewWorkspaceRepositories(args: {
     restored,
     initialMatch,
     initialProject,
+    initialProjectDiscoverySettled,
     initialProjectMatch,
     initialRepoId,
     lockAutoSelection,
     onApplyInitialProject,
-    selectionSettled,
     lastVisit,
     lastVisitedRepo.loaded,
     lastVisitedRepo.repoId,

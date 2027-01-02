@@ -92,4 +92,30 @@ describe('buildHostWorktreeInfoFromController', () => {
     expect(info.agents?.[0]?.repoHostId).toBe('ssh:box')
     expect(info.agents?.[0]?.executionHost).toBeUndefined()
   })
+
+  it('excludes unavailable and update-needed relay rows from live agents and unread ids', () => {
+    const info = buildHostWorktreeInfoFromController({
+      hostId: 'mac-1',
+      worktrees: [
+        baseWorktree({ worktreeId: 'local::/w', unread: true }),
+        baseWorktree({ worktreeId: 'ready::/w', hostId: 'runtime:ready-1', unread: true }),
+        baseWorktree({ worktreeId: 'down::/w', hostId: 'runtime:down-1', unread: true }),
+        baseWorktree({ worktreeId: 'old::/w', hostId: 'runtime:old-1', unread: true })
+      ],
+      bots: [],
+      hostContextOf: NO_WORKTREE_HOST_CONTEXT,
+      serverHosts: [
+        { hostId: 'runtime:ready-1', label: 'Ready relay', relay: 'ready' },
+        { hostId: 'runtime:down-1', label: 'Down relay', relay: 'unavailable' },
+        { hostId: 'runtime:old-1', label: 'Old relay', relay: 'update-needed' }
+      ],
+      connected: true,
+      loaded: true,
+      catalogError: null,
+      readAt: 700
+    })
+    expect(info.agents?.map((entry) => entry.worktreeId)).toEqual(['local::/w', 'ready::/w'])
+    expect(info.unreadWorktreeIds).toEqual(['local::/w', 'ready::/w'])
+    expect(info.threadHosts).toEqual([{ id: 'runtime:ready-1', label: 'Ready relay' }])
+  })
 })
