@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, Copy, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { runOnFieldLeave } from '@/components/ui/run-on-field-leave'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { MarkupToolbar } from './markup-tools/MarkupToolbar'
@@ -195,7 +196,10 @@ export function MarkupOverlay({
           defaultValue={pendingText.initial}
           aria-label={t('auto.components.browser-pane.markup.textInput', 'Annotation text')}
           onPointerDown={(event) => event.stopPropagation()}
-          onBlur={(event) => editor.commitPendingText(event.target.value)}
+          onBlur={(event) => {
+            const input = event.currentTarget
+            runOnFieldLeave(input, () => editor.commitPendingText(input.value))
+          }}
           onKeyDown={(event) => {
             // Keep typing local; browser-pane global handlers otherwise swallow it.
             event.stopPropagation()
