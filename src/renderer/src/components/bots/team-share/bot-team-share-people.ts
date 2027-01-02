@@ -98,10 +98,29 @@ export function teamSharePersonLabel(
     : name
 }
 
+/** Who added somebody; with the email where somebody else here has the same name. */
+export function addedByLabel(
+  { name, email }: NonNullable<TeamSharePerson['addedBy']>,
+  people: readonly TeamSharePerson[],
+  owner: TeamShareOwner | null
+): string {
+  const same = foldSearchText(name)
+  const others = [
+    ...(owner ? [owner] : []),
+    ...people.map((person) => ({ name: teamSharePersonName(person), email: person.email })),
+    ...people.flatMap(({ addedBy }) => addedBy ?? [])
+  ]
+  return name !== email &&
+    others.some((other) => other.email !== email && foldSearchText(other.name) === same)
+    ? nameWithEmail(name, email)
+    : name
+}
+
 /** What the Add field offers: an invite for a typed email not on the list yet, else no match. */
 export function teamShareSuggestions(
   query: string,
-  shares: readonly BotShare[] | undefined
+  shares: readonly BotShare[] | undefined,
+  byAdmin = false
 ): TeamShareSuggestion[] | null {
   const email = normalizeShareEmail(query)
   if (email === '') {
@@ -110,8 +129,8 @@ export function teamShareSuggestions(
   if (!BotShareEmailSchema.safeParse(email).success) {
     return []
   }
-  // Who has it through the team can still be given full access.
-  return (shares ?? []).some((share) => share.email === email && listedOwnLevel(share))
+  // Who has it through the team can still be given their own level, by the owner.
+  return (shares ?? []).some((share) => share.email === email && (byAdmin || listedOwnLevel(share)))
     ? []
     : [{ kind: 'invite', key: email, email }]
 }

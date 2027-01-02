@@ -105,7 +105,7 @@ export function useBotTeamShareList(
   const levels = useBotShareLevels(bot)
   // An Admin's list: its host sends it one, and the computer and accounts are the owner's.
   const viewer = bot.shareViewer
-  const shares = viewer ? viewer.people : bot.shares
+  const shares = viewer ? (levels ? viewer.people : undefined) : bot.shares
   const ownersName = viewer
     ? (viewer.ownerName ?? t('bots.teamShare.theOwner', 'the owner'))
     : undefined
@@ -164,8 +164,9 @@ export function useBotTeamShareList(
   const failed = (error: unknown) => toast.error(botErrorMessage(error))
   const stagedKeys = new Set(staged.map((suggestion) => suggestion.key))
   const suggestions =
-    teamShareSuggestions(query, shares)?.filter((suggestion) => !stagedKeys.has(suggestion.key)) ??
-    null
+    teamShareSuggestions(query, shares, viewer !== undefined)?.filter(
+      (suggestion) => !stagedKeys.has(suggestion.key)
+    ) ?? null
   const askGive = (ask: GiveAccessAsk): Promise<boolean> => {
     if (asksInPlace) {
       return new Promise((resolve) => {
@@ -248,11 +249,12 @@ export function useBotTeamShareList(
   )?.shareId
   const listed = teamSharePeople(shares).map((person): TeamSharePerson => ({
     ...person,
-    ...(viewer && person.level === 'admin' ? { fixed: true } : {}),
+    ...(viewer && (person.level === 'admin' || person.fromTeam) ? { fixed: true } : {}),
     ...(person.key === ownId ? { you: true } : {})
   }))
   const people = listed.filter((person) => {
-    if (person.kind !== 'account' || !person.fromTeam) {
+    // An Admin sees everybody who can't be added again.
+    if (viewer || person.kind !== 'account' || !person.fromTeam) {
       return true
     }
     // Who declined is listed only to be asked again, once the host says they can be; who was asked

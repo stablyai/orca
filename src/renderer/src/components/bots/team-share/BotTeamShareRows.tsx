@@ -19,6 +19,7 @@ import { EveryoneLevelMenu, PersonLevelMenu } from './BotTeamShareLevels'
 import type { BotTeamEveryoneRow } from './use-bot-team-everyone'
 import { teamSharePersonWaiting, type TeamSharePerson } from '#shared/bots/sharing/bot-share-people'
 import {
+  addedByLabel,
   teamSharePersonLabel,
   teamSharePersonName,
   teamShareResendable,
@@ -228,12 +229,15 @@ export function TeamSharePersonRow({
   agent,
   person,
   label,
+  addedBy,
   ...actions
 }: TeamSharePersonActions & {
   agent: string
   person: TeamSharePerson
   /** Their name, with the email where somebody else on the list has the same. */
   label: string
+  /** Who added them, told apart the same way. */
+  addedBy?: string
 }): React.JSX.Element {
   const { showsLevels, onRemove, onResend, onShareAgain } = actions
   const t = useTranslate()
@@ -242,9 +246,7 @@ export function TeamSharePersonRow({
   const subline = [
     teamSharePersonWaiting(person) ? teamShareWaitingStatus(person, t) : person.email,
     teamSharePersonWaiting(person) && label !== name ? person.email : '',
-    showsLevels && person.addedBy
-      ? t('bots.teamShare.addedBy', 'Added by {{name}}', { name: person.addedBy })
-      : ''
+    addedBy ? t('bots.teamShare.addedBy', 'Added by {{name}}', { name: addedBy }) : ''
   ]
     .filter(Boolean)
     .join(' · ')
@@ -335,7 +337,7 @@ export function TeamSharePersonRow({
       trailing={trailing}
       muted={teamSharePersonWaiting(person)}
       // Cut, the email that tells them apart could be gone.
-      wrap={label !== name}
+      wrap={label !== name || addedBy !== undefined}
     />
   )
 }
@@ -371,6 +373,9 @@ export function TeamSharePeopleList({
           agent={agent}
           person={person}
           label={showsLevels ? teamSharePersonLabel(person, people) : teamSharePersonName(person)}
+          addedBy={
+            showsLevels && person.addedBy ? addedByLabel(person.addedBy, people, owner) : undefined
+          }
           onSetLevel={onSetLevel}
           showsLevels={showsLevels}
           savingLevels={savingLevels}
