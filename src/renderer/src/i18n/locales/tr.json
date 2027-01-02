@@ -29724,7 +29724,11 @@
       "signedOut": "`gh` ile GitHub'da oturum açmamışsınız.",
       "missingScopes": "GitHub Projects için `gh` belirtecinizde gerekli izin kapsamları eksik: {{scopes}}.",
       "missingScopesDetail": "Yenileme komutunu bir terminalde çalıştırın. Yeni izin kapsamlarına onay vermeniz için bir tarayıcı açılır; ardından buraya dönüp yeniden yükleyin.",
-      "accessDeniedDetail": "Belirteciniz gerekli izin kapsamlarına sahip, ancak GitHub yine de erişimi reddetti. Proje SAML SSO kullanan bir kuruluştaysa Settings → Developer settings → Personal access tokens → Configure SSO bölümünden bu belirteci kuruluş için yetkilendirmeniz gerekir."
+      "accessDeniedDetail": "Belirteciniz gerekli izin kapsamlarına sahip, ancak GitHub yine de erişimi reddetti. Proje SAML SSO kullanan bir kuruluştaysa Settings → Developer settings → Personal access tokens → Configure SSO bölümünden bu belirteci kuruluş için yetkilendirmeniz gerekir.",
+      "runThenRetry": "Komutu bir terminalde çalıştırın, ardından Yeniden dene'ye basın.",
+      "envTokenNoAccess": "`{{varName}}` içindeki belirteç bu projeye erişim sağlamıyor.",
+      "missingPermission": "GitHub oturumunuzda Projects için gereken bir izin eksik.",
+      "accessDenied": "GitHub bu projeye erişimi reddetti."
     },
     "picker": {
       "pasteUnparseable": "Proje URL'si veya owner/number bekleniyor",
@@ -29773,7 +29777,8 @@
     },
     "columns": {
       "type": "Tür"
-    }
+    },
+    "refreshFailed": "GitHub'dan yenilenemedi."
   },
   "projectField": {
     "updateFailed": "Proje alanı güncellenemedi"

@@ -30300,7 +30300,11 @@
       "signedOut": "Você não está conectado ao GitHub pelo `gh`.",
       "missingScopes": "Seu token do `gh` não tem escopos necessários para o GitHub Projects: {{scopes}}.",
       "missingScopesDetail": "Execute o comando de atualização em um terminal. Ele abrirá um navegador para autorizar os novos escopos; depois volte aqui e recarregue.",
-      "accessDeniedDetail": "Seu token tem os escopos necessários, mas o GitHub ainda negou o acesso. Se o projeto estiver em uma organização com SAML SSO, você precisa autorizar este token para a organização em Settings → Developer settings → Personal access tokens → Configure SSO."
+      "accessDeniedDetail": "Seu token tem os escopos necessários, mas o GitHub ainda negou o acesso. Se o projeto estiver em uma organização com SAML SSO, você precisa autorizar este token para a organização em Settings → Developer settings → Personal access tokens → Configure SSO.",
+      "runThenRetry": "Execute o comando em um terminal e depois pressione Tentar novamente.",
+      "envTokenNoAccess": "O token em `{{varName}}` não dá acesso a este projeto.",
+      "missingPermission": "Falta ao seu login do GitHub uma permissão para o Projects.",
+      "accessDenied": "O GitHub negou o acesso a este projeto."
     },
     "picker": {
       "pasteUnparseable": "Esperava-se uma URL de projeto ou owner/number",
@@ -30350,7 +30354,8 @@
     },
     "columns": {
       "type": "Tipo"
-    }
+    },
+    "refreshFailed": "Não foi possível atualizar a partir do GitHub."
   },
   "projectField": {
     "updateFailed": "Falha ao atualizar campo do projeto"

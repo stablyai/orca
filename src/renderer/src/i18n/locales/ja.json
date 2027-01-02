@@ -29657,7 +29657,11 @@
       "signedOut": "`gh` で GitHub にサインインしていません。",
       "missingScopes": "`gh` トークンに GitHub Projects に必要なスコープがありません: {{scopes}}。",
       "missingScopesDetail": "ターミナルで refresh コマンドを実行してください。ブラウザが開いて新規スコープを承認できます。完了したらここに戻って再読み込みしてください。",
-      "accessDeniedDetail": "トークンには必要なスコープがありますが、GitHub がアクセスを拒否しました。プロジェクトが SAML SSO を使う組織にある場合は、Settings → Developer settings → Personal access tokens → Configure SSO でこのトークンをその組織に対して承認する必要があります。"
+      "accessDeniedDetail": "トークンには必要なスコープがありますが、GitHub がアクセスを拒否しました。プロジェクトが SAML SSO を使う組織にある場合は、Settings → Developer settings → Personal access tokens → Configure SSO でこのトークンをその組織に対して承認する必要があります。",
+      "runThenRetry": "ターミナルでコマンドを実行してから「再試行」を押してください。",
+      "envTokenNoAccess": "`{{varName}}` のトークンではこのプロジェクトにアクセスできません。",
+      "missingPermission": "GitHub のログインに Projects に必要な権限がありません。",
+      "accessDenied": "GitHub がこのプロジェクトへのアクセスを拒否しました。"
     },
     "picker": {
       "pasteUnparseable": "プロジェクトの URL または owner/number を入力してください",
@@ -29706,7 +29710,8 @@
     },
     "columns": {
       "type": "タイプ"
-    }
+    },
+    "refreshFailed": "GitHub から更新できませんでした。"
   },
   "projectField": {
     "updateFailed": "プロジェクトフィールドを更新できませんでした"

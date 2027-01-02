@@ -24,10 +24,10 @@ export function ProjectViewToolbar({ tableState }: { tableState: ProjectViewTabl
     visibleTable,
     currentProjectViewKey,
     appliedQueryByView,
-    currentAppliedOverride,
     loading,
     viewId,
     doFetch,
+    refresh,
     setAppliedQueryByView,
     sourceTarget,
     sourceScope
@@ -38,22 +38,6 @@ export function ProjectViewToolbar({ tableState }: { tableState: ProjectViewTabl
   const refreshLabel = loading
     ? t('auto.components.github.project.ProjectViewWrapper.a8fa0d2bf5', 'Refreshing')
     : t('auto.components.github.project.ProjectViewWrapper.71fb69926c', 'Refresh')
-  const refresh = (): void => {
-    if (!activeProject || !viewId) {
-      return
-    }
-    void doFetch(
-      {
-        owner: activeProject.owner,
-        ownerType: activeProject.ownerType,
-        projectNumber: activeProject.number,
-        host: githubProjectHost(activeProject.host),
-        viewId
-      },
-      true,
-      currentAppliedOverride
-    )
-  }
   return (
     <div className="flex min-w-0 flex-none flex-wrap items-center gap-2 border-b border-border/50 bg-muted/30 px-3 py-2">
       <ProjectPicker

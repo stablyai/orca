@@ -29760,7 +29760,11 @@
       "signedOut": "You’re not signed in to GitHub via `gh`.",
       "missingScopes": "Your `gh` token is missing scopes needed for GitHub Projects: {{scopes}}.",
       "missingScopesDetail": "Run the refresh command in a terminal. It will open a browser to authorize the new scopes, then come back here and reload.",
-      "accessDeniedDetail": "Your token has the required scopes but GitHub still denied access. If the project is in an org with SAML SSO, you must authorize this token for the org under Settings → Developer settings → Personal access tokens → Configure SSO."
+      "accessDeniedDetail": "Your token has the required scopes but GitHub still denied access. If the project is in an org with SAML SSO, you must authorize this token for the org under Settings → Developer settings → Personal access tokens → Configure SSO.",
+      "runThenRetry": "Run the command in a terminal, then press Retry.",
+      "envTokenNoAccess": "The token in `{{varName}}` doesn't give access to this project.",
+      "missingPermission": "Your GitHub login is missing a permission for Projects.",
+      "accessDenied": "GitHub denied access to this project."
     },
     "picker": {
       "pasteUnparseable": "Expected a project URL or owner/number",
@@ -29809,7 +29813,8 @@
     },
     "columns": {
       "type": "Type"
-    }
+    },
+    "refreshFailed": "Couldn't refresh from GitHub."
   },
   "projectField": {
     "updateFailed": "Failed to update project field"

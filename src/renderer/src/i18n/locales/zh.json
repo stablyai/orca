@@ -29678,7 +29678,11 @@
       "signedOut": "你尚未通过 `gh` 登录 GitHub",
       "missingScopes": "你的 `gh` 令牌缺少 GitHub Projects 所需的权限范围：{{scopes}}",
       "missingScopesDetail": "请在终端中运行刷新命令。它会打开浏览器以授权新的权限范围，完成后回到这里并重新加载",
-      "accessDeniedDetail": "你的令牌已具备所需权限范围，但 GitHub 仍拒绝访问。如果项目所在组织启用了 SAML SSO，你需要在 Settings → Developer settings → Personal access tokens → Configure SSO 中为该组织授权此令牌"
+      "accessDeniedDetail": "你的令牌已具备所需权限范围，但 GitHub 仍拒绝访问。如果项目所在组织启用了 SAML SSO，你需要在 Settings → Developer settings → Personal access tokens → Configure SSO 中为该组织授权此令牌",
+      "runThenRetry": "请在终端中运行命令，然后按“重试”",
+      "envTokenNoAccess": "`{{varName}}` 中的令牌无法访问此项目",
+      "missingPermission": "你的 GitHub 登录缺少 Projects 所需的权限",
+      "accessDenied": "GitHub 拒绝访问此项目"
     },
     "picker": {
       "pasteUnparseable": "应为项目 URL 或 owner/number",
@@ -29727,7 +29731,8 @@
     },
     "columns": {
       "type": "类型"
-    }
+    },
+    "refreshFailed": "无法从 GitHub 刷新"
   },
   "projectField": {
     "updateFailed": "无法更新项目字段"

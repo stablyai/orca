@@ -29721,7 +29721,11 @@
       "signedOut": "尚未透過 `gh` 登入 GitHub。",
       "missingScopes": "`gh` 權杖缺少 GitHub Projects 所需的權限範圍：{{scopes}}。",
       "missingScopesDetail": "請在終端機中執行更新授權的指令。系統會開啟瀏覽器以授權新增的權限範圍，完成後請回到這裡重新載入。",
-      "accessDeniedDetail": "權杖已具備所需的權限範圍，但 GitHub 仍拒絕存取。若專案所屬組織啟用了 SAML SSO，必須前往「Settings」→「Developer settings」→「Personal access tokens」→「Configure SSO」，為此組織授權該權杖。"
+      "accessDeniedDetail": "權杖已具備所需的權限範圍，但 GitHub 仍拒絕存取。若專案所屬組織啟用了 SAML SSO，必須前往「Settings」→「Developer settings」→「Personal access tokens」→「Configure SSO」，為此組織授權該權杖。",
+      "runThenRetry": "請在終端機中執行指令，然後按「重試」。",
+      "envTokenNoAccess": "`{{varName}}` 中的權杖無法存取此專案。",
+      "missingPermission": "你的 GitHub 登入缺少 Projects 所需的權限。",
+      "accessDenied": "GitHub 拒絕存取此專案。"
     },
     "picker": {
       "pasteUnparseable": "請輸入專案網址或 owner/number",
@@ -29770,7 +29774,8 @@
     },
     "columns": {
       "type": "類型"
-    }
+    },
+    "refreshFailed": "無法從 GitHub 重新整理。"
   },
   "projectField": {
     "updateFailed": "無法更新專案欄位"

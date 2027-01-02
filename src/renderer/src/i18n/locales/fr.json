@@ -30358,7 +30358,11 @@
       "signedOut": "Vous n'êtes pas connecté à GitHub via `gh`.",
       "missingScopes": "Il manque à votre jeton `gh` des autorisations nécessaires pour GitHub Projects : {{scopes}}.",
       "missingScopesDetail": "Exécutez la commande d'actualisation dans un terminal. Elle ouvrira un navigateur pour autoriser les nouvelles autorisations ; revenez ensuite ici et rechargez.",
-      "accessDeniedDetail": "Votre jeton dispose des autorisations requises, mais GitHub refuse toujours l'accès. Si le projet appartient à une organisation avec SAML SSO, vous devez autoriser ce jeton pour l'organisation dans Settings → Developer settings → Personal access tokens → Configure SSO."
+      "accessDeniedDetail": "Votre jeton dispose des autorisations requises, mais GitHub refuse toujours l'accès. Si le projet appartient à une organisation avec SAML SSO, vous devez autoriser ce jeton pour l'organisation dans Settings → Developer settings → Personal access tokens → Configure SSO.",
+      "runThenRetry": "Exécutez la commande dans un terminal, puis appuyez sur Réessayer.",
+      "envTokenNoAccess": "Le jeton de `{{varName}}` ne donne pas accès à ce projet.",
+      "missingPermission": "Il manque à votre connexion GitHub une autorisation pour Projects.",
+      "accessDenied": "GitHub a refusé l'accès à ce projet."
     },
     "picker": {
       "pasteUnparseable": "URL de projet ou owner/number attendu",
@@ -30408,7 +30412,8 @@
     },
     "columns": {
       "type": "Type"
-    }
+    },
+    "refreshFailed": "Actualisation depuis GitHub impossible."
   },
   "projectField": {
     "updateFailed": "Échec de la mise à jour du champ du projet"

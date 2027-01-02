@@ -1,0 +1,223 @@
+// @vitest-environment happy-dom
+// A refresh that fails must never take away what someone is typing into a project cell.
+import { createElement } from 'react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { useAppStore } from '@/store/index'
+import type { GhAuthDiagnostic } from '#shared/github/accounts/auth-types'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { projectRelationsTableFixture } from '#shared/github/projects/project-relations.test-fixture'
+import type {
+  GetProjectViewTableResult,
+  GitHubProjectViewError
+} from '#shared/github/projects/project-result-types'
+import { buildRemediation } from './auth-errors/GhAuthErrorHelp'
+import ProjectViewWrapper from './ProjectViewWrapper'
+
+const project = { owner: 'acme', ownerType: 'organization' as const, number: 7 }
+const diagnostic: GhAuthDiagnostic = {
+  ghAvailable: true,
+  activeAccount: null,
+  accounts: [],
+  envTokenInProcess: null,
+  missingScopes: [],
+  requiredScopes: ['project', 'read:org', 'repo'],
+  hasKeyringFallback: false,
+  requiredHost: null,
+  requiredHostAuthenticated: null
+}
+const initialState = useAppStore.getState()
+const selectedRepoIds = new Set<string>()
+let failure: GitHubProjectViewError | null = null
+const copied: string[] = []
+const save = vi.fn(async () => ({ ok: false as const, error: failure! }))
+
+function loadedTable(): Extract<GetProjectViewTableResult, { ok: true }>['data'] {
+  const table = projectRelationsTableFixture()
+  const fields = [
+    { kind: 'field' as const, id: 'title', name: 'Title', dataType: 'TITLE' },
+    { kind: 'field' as const, id: 'note', name: 'Notes', dataType: 'TEXT' },
+    { kind: 'field' as const, id: 'points', name: 'Points', dataType: 'NUMBER' },
+    { kind: 'field' as const, id: 'due', name: 'Due', dataType: 'DATE' }
+  ]
+  return {
+    ...table,
+    project: { ...table.project, ...project, host: 'github.com' },
+    selectedView: { ...table.selectedView, id: 'view', fields },
+    rows: [
+      {
+        ...table.rows[0],
+        itemType: 'DRAFT_ISSUE',
+        fieldValuesByFieldId: {
+          note: { kind: 'text', fieldId: 'note', text: 'old note' },
+          points: { kind: 'number', fieldId: 'points', number: 3 },
+          due: { kind: 'date', fieldId: 'due', date: '2027-01-05' }
+        }
+      }
+    ],
+    totalCount: 1
+  }
+}
+
+beforeEach(() => {
+  failure = null
+  copied.length = 0
+  save.mockClear()
+  Object.defineProperty(window, 'api', {
+    configurable: true,
+    value: {
+      gh: {
+        getProjectViewTable: async (): Promise<GetProjectViewTableResult> =>
+          failure ? { ok: false, error: { ...failure } } : { ok: true, data: loadedTable() },
+        listProjectViews: async () => ({ ok: true, views: [] }),
+        updateProjectItemField: save,
+        clearProjectItemField: save,
+        // As the host answers when nobody is signed in: a named host counts as an Enterprise one.
+        diagnoseAuth: async (args?: { host?: string }): Promise<GhAuthDiagnostic> =>
+          args?.host
+            ? { ...diagnostic, requiredHost: args.host, requiredHostAuthenticated: false }
+            : diagnostic
+      },
+      ui: { writeClipboardText: async (text: string) => void copied.push(text) }
+    }
+  })
+  const key = 'organization:acme:7'
+  useAppStore.setState({
+    ...initialState,
+    repos: [],
+    settings: {
+      ...getDefaultSettings('/home/me'),
+      githubProjects: {
+        pinned: [],
+        recent: [],
+        lastViewByProject: { [key]: { viewId: 'view' } },
+        activeProject: project
+      }
+    }
+  })
+})
+
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+  useAppStore.setState(initialState, true)
+  Reflect.deleteProperty(window, 'api')
+})
+
+async function openProject(): Promise<void> {
+  render(
+    createElement(
+      TooltipProvider,
+      null,
+      createElement(ProjectViewWrapper, { selectedRepoIds, sourceHostId: LOCAL_EXECUTION_HOST_ID })
+    )
+  )
+  await screen.findByRole('button', { name: 'Refresh' })
+  await screen.findByLabelText('Due')
+}
+
+async function typeInCell(shown: string, label: string, draft: string): Promise<HTMLInputElement> {
+  const closed = screen.queryByRole('button', { name: shown })
+  if (closed) {
+    fireEvent.click(closed)
+  }
+  const input = screen.getByLabelText<HTMLInputElement>(label)
+  await act(async () => input.focus())
+  fireEvent.change(input, { target: { value: draft } })
+  return input
+}
+
+// A browser moves focus on mouse down unless the page prevents it.
+async function pressWithMouse(name: string): Promise<void> {
+  const button = screen.getByRole('button', { name })
+  await act(async () => {
+    if (fireEvent.mouseDown(button)) {
+      button.focus()
+    }
+    fireEvent.mouseUp(button)
+    fireEvent.click(button)
+  })
+}
+
+it.each([
+  ['text', 'old note', 'Notes', 'half-typed note'],
+  ['number', '3', 'Points', '42'],
+  ['date', '2027-01-05', 'Due', '2027-02-09']
+])('keeps a half-typed %s cell when a refresh fails', async (_kind, shown, label, draft) => {
+  await openProject()
+  const input = await typeInCell(shown, label, draft)
+  failure = { type: 'network_error', message: 'offline' }
+
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+  await screen.findByText("Couldn't refresh from GitHub.")
+  expect(screen.getByLabelText(label)).toBe(input)
+  expect(input.value).toBe(draft)
+
+  vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+  fireEvent.blur(input)
+  fireEvent.blur(window)
+  await pressWithMouse('Retry')
+  await screen.findByText("Couldn't refresh from GitHub.")
+  expect(screen.getByLabelText(label)).toBe(input)
+  expect(input.value).toBe(draft)
+  expect(save).not.toHaveBeenCalled()
+})
+
+it('keeps a half-typed cell while copying the login command and retrying signed out', async () => {
+  await openProject()
+  const input = await typeInCell('old note', 'Notes', 'half-typed note')
+  failure = { type: 'auth_required', message: 'signed out' }
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+
+  await screen.findByText('You’re not signed in to GitHub via `gh`.')
+  await pressWithMouse('Copy login command')
+  expect(copied).toEqual(['gh auth login'])
+  await pressWithMouse('Retry')
+  await screen.findByText('You’re not signed in to GitHub via `gh`.')
+
+  expect(document.activeElement).toBe(input)
+  expect(input.value).toBe('half-typed note')
+  expect(save).not.toHaveBeenCalled()
+})
+
+it('offers the fix for the cause that applies first', () => {
+  const account = {
+    host: 'github.com',
+    user: 'mira',
+    active: true,
+    envToken: null,
+    source: 'keyring' as const,
+    scopes: []
+  }
+  const missing = { activeAccount: account, missingScopes: ['project'] }
+  const actionFor = (diag: Partial<GhAuthDiagnostic> | null) =>
+    buildRemediation('reason', 'scope_missing', diag && { ...diagnostic, ...diag }).line?.action
+
+  expect(actionFor(null)).toBeUndefined()
+  expect(
+    actionFor({
+      ...missing,
+      ghAvailable: false,
+      requiredHost: 'ghe.acme.test',
+      requiredHostAuthenticated: false
+    })
+  ).toMatchObject({ command: 'gh auth login --hostname ghe.acme.test' })
+  expect(actionFor({ ...missing, ghAvailable: false })).toEqual({
+    docsUrl: 'https://cli.github.com/'
+  })
+  expect(
+    actionFor({ ...missing, activeAccount: { ...account, envToken: 'GH_TOKEN' } })
+  ).toMatchObject({ command: expect.stringContaining('GH_TOKEN') })
+  expect(actionFor({ ...missing, envTokenInProcess: 'GITHUB_TOKEN' })).toMatchObject({
+    command: expect.stringContaining('GITHUB_TOKEN')
+  })
+  expect(actionFor({ missingScopes: ['project'] })).toMatchObject({ command: 'gh auth login' })
+  expect(actionFor(missing)).toMatchObject({
+    command: 'gh auth refresh -s project -s read:org -s repo'
+  })
+  expect(actionFor({ activeAccount: account })).toMatchObject({
+    docsUrl: expect.stringContaining('docs.github.com')
+  })
+})

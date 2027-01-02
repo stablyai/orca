@@ -29671,7 +29671,11 @@
       "signedOut": "`gh`를 통해 GitHub에 로그인되어 있지 않습니다.",
       "missingScopes": "`gh` 토큰에 GitHub Projects에 필요한 범위가 없습니다: {{scopes}}.",
       "missingScopesDetail": "터미널에서 새로고침 명령을 실행하세요. 새 범위를 승인할 수 있도록 브라우저가 열립니다. 완료되면 여기로 돌아와 다시 로드하세요.",
-      "accessDeniedDetail": "토큰에 필요한 범위가 있지만 GitHub가 여전히 접근을 거부했습니다. 프로젝트가 SAML SSO를 사용하는 조직에 있다면 Settings → Developer settings → Personal access tokens → Configure SSO에서 해당 조직에 대해 이 토큰을 승인해야 합니다."
+      "accessDeniedDetail": "토큰에 필요한 범위가 있지만 GitHub가 여전히 접근을 거부했습니다. 프로젝트가 SAML SSO를 사용하는 조직에 있다면 Settings → Developer settings → Personal access tokens → Configure SSO에서 해당 조직에 대해 이 토큰을 승인해야 합니다.",
+      "runThenRetry": "터미널에서 명령을 실행한 다음 다시 시도를 누르세요.",
+      "envTokenNoAccess": "`{{varName}}`의 토큰으로는 이 프로젝트에 접근할 수 없습니다.",
+      "missingPermission": "GitHub 로그인에 Projects에 필요한 권한이 없습니다.",
+      "accessDenied": "GitHub가 이 프로젝트에 대한 접근을 거부했습니다."
     },
     "picker": {
       "pasteUnparseable": "프로젝트 URL 또는 owner/number 형식이어야 합니다",
@@ -29720,7 +29724,8 @@
     },
     "columns": {
       "type": "유형"
-    }
+    },
+    "refreshFailed": "GitHub에서 새로고침할 수 없습니다."
   },
   "projectField": {
     "updateFailed": "프로젝트 필드를 업데이트하지 못했습니다"

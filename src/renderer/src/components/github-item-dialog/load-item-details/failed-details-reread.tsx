@@ -1,4 +1,4 @@
-import { createContext, useCallback, useMemo, useSyncExternalStore } from 'react'
+import { createContext, useCallback, useId, useMemo, useSyncExternalStore } from 'react'
 import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { translate } from '@/i18n/i18n'
@@ -65,13 +65,22 @@ const leaveFocusInNotice = (button: HTMLButtonElement) => (): void => {
 export function FailedDetailsRereadNotice({
   reread,
   className,
-  onRetry
+  onRetry,
+  failedMessage,
+  reason,
+  action
 }: {
-  reread: FailedDetailsReread
+  reread: Pick<FailedDetailsReread, 'failed' | 'failedAgain' | 'retrying'>
   className: string
   onRetry: () => void
+  failedMessage?: string
+  /** The longer explanation, on hover and read out with the message. */
+  reason?: string
+  action?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
+  const reasonId = useId()
+  const shownReason = reread.failed && !reread.retrying ? reason : undefined
   const message = reread.retrying
     ? t('auto.components.right.sidebar.ChecksPanel.71026ca2cb', 'Refreshing…')
     : reread.failedAgain
@@ -79,7 +88,7 @@ export function FailedDetailsRereadNotice({
           'auto.components.GitHubItemDialog.stillCannotRefresh',
           "Still couldn't refresh from GitHub. Showing the last known status."
         )
-      : failedRereadMessage(t)
+      : (failedMessage ?? failedRereadMessage(t))
   return (
     // Mounted while empty, so a screen reader hears the first failure too.
     <div
@@ -90,9 +99,19 @@ export function FailedDetailsRereadNotice({
           : 'sr-only'
       }
     >
-      <span role="status" className="min-w-0 flex-1 text-muted-foreground wrap-anywhere">
-        {reread.failed ? message : null}
+      <span
+        role="status"
+        aria-describedby={shownReason ? reasonId : undefined}
+        className="min-w-0 flex-1 text-muted-foreground wrap-anywhere"
+      >
+        {reread.failed ? <span title={shownReason}>{message}</span> : null}
       </span>
+      {shownReason ? (
+        <span id={reasonId} hidden>
+          {shownReason}
+        </span>
+      ) : null}
+      {reread.failed ? action : null}
       {reread.failed ? (
         <Button
           type="button"
