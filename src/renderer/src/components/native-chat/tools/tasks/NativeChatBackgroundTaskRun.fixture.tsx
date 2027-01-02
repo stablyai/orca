@@ -4,6 +4,7 @@ import type {
   NativeChatMessage
 } from '#shared/native-chat/native-chat-types'
 import { nativeChatAppearanceStyle } from '../../appearance/native-chat-appearance-style'
+import { NativeChatToolRun } from '../runs/NativeChatToolRun'
 import { NativeChatBackgroundTaskRun } from './NativeChatBackgroundTaskRun'
 import { NativeChatLoadedMessagesContext } from './native-chat-launch-call-context'
 
@@ -135,7 +136,7 @@ const reportedSuccess = (
   outputFile: `/tmp/example-tasks/${id}.output`
 })
 
-/** Provider-reported successes: the outcome sentence and log path stay behind the chevron. */
+/** Provider-reported successes: the outcome sentence and log path show once opened. */
 export const reportedSuccessRows = defineFixture({
   width: 640,
   render: () => (
@@ -214,3 +215,45 @@ export const runningCommand = running(725, false)
 /** The same row opened on the command its launch call ran. */
 export const runningCommandOpen = running(725, true)
 export const runningCommandNarrow = running(300, true)
+
+const STATES: NativeChatBackgroundTaskBlock[] = [
+  { ...RUNNING, taskId: 'state-running', label: 'pnpm run build --mode staging' },
+  handoff('state-done', 'pnpm run lint:styles && echo styles-ok'),
+  handoff('state-failed', 'pnpm run lint:styles', { state: 'blocked' }),
+  { ...REPORTED_FAILURE, taskId: 'state-exit', label: 'pnpm run test:styles' },
+  handoff('state-stopped', 'pnpm run preview', { state: 'idle', summary: undefined }),
+  handoff('state-lost', 'pnpm run watch', {
+    state: 'unverifiable',
+    summary: undefined,
+    settledAt: undefined
+  }),
+  handoff('state-monitor', 'Watch the deploy', { kind: 'monitor' })
+]
+
+const states = (width: number) =>
+  defineFixture({
+    width,
+    render: () => (
+      <div {...CHAT_FRAME}>
+        <NativeChatToolRun
+          expandSignal={false}
+          blocks={[
+            {
+              type: 'tool-call',
+              name: 'Bash',
+              callId: 'step',
+              input: { command: 'git diff --stat' }
+            },
+            { type: 'tool-result', callId: 'step', output: '1 file changed', isError: false }
+          ]}
+        />
+        {STATES.map((block) => (
+          <NativeChatBackgroundTaskRun key={block.taskId} block={block} />
+        ))}
+      </div>
+    )
+  })
+
+/** Every state under an ordinary command step, whose icon, text and height the command rows share. */
+export const commandStates = states(640)
+export const commandStatesNarrow = states(300)

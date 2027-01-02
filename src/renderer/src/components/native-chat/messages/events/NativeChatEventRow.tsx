@@ -221,7 +221,6 @@ export function NativeChatEventRow({
   clampDetails = true,
   detailsAreRows = false,
   chevronInline = false,
-  chevronAtRest = false,
   staticWorkingBadge = false,
   onOpen,
   hoverFill = true,
@@ -256,8 +255,6 @@ export function NativeChatEventRow({
   detailsAreRows?: boolean
   /** The chevron follows the words, as a summary row's only control. */
   chevronInline?: boolean
-  /** Keeps the inline chevron in view without hover, for a row whose live work invites opening. */
-  chevronAtRest?: boolean
   /** Makes the full row a navigation button with an aligned trailing ↗ when there are no details. */
   onOpen?: () => void
   /** False keeps a clickable row from filling on hover; focus ring and click stay. */
@@ -360,7 +357,7 @@ export function NativeChatEventRow({
           <NativeChatTimelineRightSlot
             kind="chevron"
             open={shown}
-            revealOnHover={!chevronAtRest}
+            revealOnHover
             className="ms-0 -ml-0.5 size-3.5"
           />
         ) : null}

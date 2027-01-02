@@ -48,9 +48,11 @@ export function MobileNativeChatBackgroundTaskRun({
   const list = useRef<ScrollViewInstance>(null)
   const row = nativeChatBackgroundTaskRun(block, mobileBackgroundTaskSay(t))
   const meta = chatMetaType(fontScale)
+  // A command reads as the steps around it: their type size, their "Failed", no arrow.
+  const isCommand = row.kind === 'command'
   const working = row.dotState === 'working'
   const failed = row.dotState === 'failed'
-  // The task's name, or for want of one its command cut to what it runs, in the code face.
+  // The task's name, or for want of one its command cut to what it runs.
   const command = nativeChatLooksLikeCommand(row.label)
   const label = command ? nativeChatTidyCommand(row.label) : row.label
   const fullCommand = command && row.label.trim() !== label.trim() ? row.label : null
@@ -94,7 +96,7 @@ export function MobileNativeChatBackgroundTaskRun({
         </View>
         <Text
           selectable={!opens && INLINE_TEXT_SELECTION}
-          style={[styles.label, chatRowType(fontScale), command && styles.command]}
+          style={[styles.label, chatRowType(fontScale)]}
           numberOfLines={1}
         >
           {label}
@@ -102,12 +104,20 @@ export function MobileNativeChatBackgroundTaskRun({
         <View style={styles.trailing}>
           <Text
             selectable={!opens && INLINE_TEXT_SELECTION}
-            style={[styles.status, meta, failed && styles.failed]}
+            style={[
+              styles.status,
+              isCommand ? chatRowType(fontScale) : meta,
+              failed && styles.failed
+            ]}
             numberOfLines={1}
           >
-            {failed ? t('chat.eventRow.failedValue', 'failed') : row.status}
+            {!failed
+              ? row.status
+              : isCommand
+                ? t('chat.toolSheet.failed', 'Failed')
+                : t('chat.eventRow.failedValue', 'failed')}
           </Text>
-          {opens ? (
+          {opens && !isCommand ? (
             <ChevronRight size={14 * fontScale} color={colors.textMuted} strokeWidth={2} />
           ) : null}
         </View>
@@ -191,10 +201,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   // A step like any other: the agent's words are the only black text in a turn.
   label: {
     flexShrink: 1,
-    color: colors.textSecondary
-  },
-  command: {
-    fontFamily: typography.monoFamily,
     color: colors.textSecondary
   },
   trailing: {
