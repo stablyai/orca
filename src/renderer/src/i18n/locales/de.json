@@ -6658,6 +6658,7 @@
         "e944c2de43": "Überprüfung der Aktualisierung blockiert",
         "5b309b19f3": "Aktualisierung wurde nicht installiert",
         "092f09fc14": "Der Herausgeber des Installationsprogramms stimmt nicht mit Orca überein, daher wurde die Aktualisierung gestoppt. Diesen Download nicht installieren; unter den offiziellen Veröffentlichungen nach einer korrigierten Version suchen.",
+        "windowsSignatureUnverified": "Windows konnte die Signatur des Installationsprogramms nicht überprüfen, daher wurde die Aktualisierung gestoppt. Diesen Download nicht ausführen; Orca aus den offiziellen Veröffentlichungen herunterladen.",
         "c9ff9b9ec2": "Offizielle Veröffentlichungen prüfen",
         "a05992a26b": "Die Signaturprüfung konnte nicht ausgeführt werden — meist, weil eine Antivirensoftware sie blockiert hat. Den Download erneut starten oder das Installationsprogramm aus unseren offiziellen Veröffentlichungen herunterladen.",
         "5194358929": "Details ausblenden",

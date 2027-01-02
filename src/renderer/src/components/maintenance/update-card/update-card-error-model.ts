@@ -4,7 +4,8 @@ import type { UpdateStatus } from '#shared/updater/update-status-types'
 import type { UpdateErrorCardModel } from './UpdateErrorCardContent'
 import {
   isWindowsSignatureCheckUnavailableFailure,
-  isWindowsSignatureMismatchFailure
+  isWindowsSignatureMismatchFailure,
+  isWindowsSignatureUnverifiedFailure
 } from '#shared/updater/updater-windows-signature-check'
 import { getReleaseNotesUrlForVersion } from '#shared/updater/release-channel'
 import { translate } from '@/i18n/i18n'
@@ -167,10 +168,15 @@ export function buildUpdateCardErrorModel(
     return {
       variant: 'security',
       title: t('auto.components.UpdateCard.5b309b19f3', "Update Wasn't Installed"),
-      summary: t(
-        'auto.components.UpdateCard.092f09fc14',
-        "The installer's publisher doesn't match Orca, so we stopped the update. Don't install this download; check official releases for a corrected version."
-      ),
+      summary: isWindowsSignatureUnverifiedFailure(status.message)
+        ? t(
+            'auto.components.UpdateCard.windowsSignatureUnverified',
+            "Windows couldn't verify the installer's signature, so we stopped the update. Don't run this download; get Orca from the official releases."
+          )
+        : t(
+            'auto.components.UpdateCard.092f09fc14',
+            "The installer's publisher doesn't match Orca, so we stopped the update. Don't install this download; check official releases for a corrected version."
+          ),
       detail: message,
       releaseUrl: getReleaseNotesUrlForVersion(null),
       manualLabel: t('auto.components.UpdateCard.c9ff9b9ec2', 'Check official releases')

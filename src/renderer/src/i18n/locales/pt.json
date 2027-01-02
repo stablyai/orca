@@ -23109,6 +23109,7 @@
         "e944c2de43": "Verificação de Atualização Bloqueada",
         "5b309b19f3": "A Atualização Não Foi Instalada",
         "092f09fc14": "O publicador do instalador não corresponde ao Orca, então interrompemos a atualização. Não instale este download; verifique os releases oficiais para uma versão corrigida.",
+        "windowsSignatureUnverified": "O Windows não conseguiu verificar a assinatura do instalador, então interrompemos a atualização. Não execute este download; obtenha o Orca nos releases oficiais.",
         "c9ff9b9ec2": "Verificar releases oficiais",
         "a05992a26b": "A verificação de assinatura não pôde ser executada — geralmente porque um software antivírus a bloqueou. Tente o download novamente, ou obtenha o instalador em nossos releases oficiais.",
         "5194358929": "Ocultar detalhes",

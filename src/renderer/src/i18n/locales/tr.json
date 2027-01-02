@@ -6658,6 +6658,7 @@
         "e944c2de43": "Güncelleme Doğrulaması Engellendi",
         "5b309b19f3": "Güncelleme Kurulmadı",
         "092f09fc14": "Yükleyicinin yayımcısı Orca ile eşleşmiyor, bu yüzden güncellemeyi durdurduk. Bu indirmeyi kurmayın; düzeltilmiş bir sürüm için resmi sürümleri kontrol edin.",
+        "windowsSignatureUnverified": "Windows yükleyicinin imzasını doğrulayamadı, bu yüzden güncellemeyi durdurduk. Bu indirmeyi çalıştırmayın; Orca'yı resmi sürümlerden edinin.",
         "c9ff9b9ec2": "Resmi sürümleri kontrol edin",
         "a05992a26b": "İmza kontrolü çalıştırılamadı, genellikle antivirüs yazılımı engellediği için. İndirmeyi yeniden deneyin veya yükleyiciyi resmi sürümlerimizden edinin.",
         "5194358929": "Ayrıntıları gizle",

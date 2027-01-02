@@ -6197,6 +6197,7 @@
         "e944c2de43": "Vérification de la mise à jour bloquée",
         "5b309b19f3": "La mise à jour n'a pas été installée",
         "092f09fc14": "L'éditeur de l'installateur ne correspond pas à Orca ; la mise à jour a donc été stoppée. N'installez pas ce téléchargement ; consultez les versions officielles pour obtenir une version corrigée.",
+        "windowsSignatureUnverified": "Windows n'a pas pu vérifier la signature de l'installateur ; la mise à jour a donc été stoppée. N'exécutez pas ce téléchargement ; récupérez Orca depuis les versions officielles.",
         "c9ff9b9ec2": "Consulter les versions officielles",
         "a05992a26b": "La vérification de signature n'a pas pu s'exécuter — généralement parce qu'un logiciel antivirus l'a bloquée. Relancez le téléchargement ou récupérez l'installateur depuis nos versions officielles.",
         "5194358929": "Masquer les détails",
