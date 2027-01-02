@@ -96,60 +96,68 @@ it('derives the same GitHub project identity for ssh+git:// remotes', () => {
   ).toEqual(provider)
 })
 
-it('allows only github.com and pre-inlined data URLs as renderable GitHub avatars', () => {
-  const image = (src: string, source: 'github' | 'favicon' = 'github') => ({
-    type: 'image',
-    src,
-    source
-  })
-  expect(isRenderableGitHubAvatarIcon(githubAvatarIcon({ owner: 'octocat', repo: 'hello' }))).toBe(
-    true
-  )
-  expect(isRenderableGitHubAvatarIcon(image('https://github.com:443/octocat.png?size=64'))).toBe(
-    true
-  )
-  expect(isRenderableGitHubAvatarIcon(image('data:image/png;base64,abc'))).toBe(true)
-  expect(
-    isRenderableGitHubAvatarIcon(
-      image('https://www.google.com/s2/favicons?domain=example.com&sz=64', 'favicon')
-    )
-  ).toBe(true)
-  expect(
-    isRenderableGitHubAvatarIcon(
-      githubAvatarIcon({ owner: 'acme', repo: 'app', host: 'ghe.corp.example' })
-    )
-  ).toBe(false)
-  expect(
-    isRenderableGitHubAvatarIcon(
-      githubAvatarIcon({ owner: 'acme', repo: 'app', host: 'acme.ghe.com' })
-    )
-  ).toBe(false)
-  expect(isRenderableGitHubAvatarIcon(image('https://github.com:8443/octocat.png'))).toBe(false)
-  expect(isRenderableGitHubAvatarIcon(image('http://github.com/octocat.png'))).toBe(false)
-  expect(isRenderableGitHubAvatarIcon(image('not-a-url'))).toBe(false)
+it('allows only github.com and pre-inlined raster data URLs as GitHub avatars', () => {
+  const gh = (src: string) => ({ type: 'image', src, source: 'github' })
+  for (const allowed of [
+    githubAvatarIcon({ owner: 'octocat', repo: 'hello' }),
+    gh('https://GITHUB.COM:443/octocat.png?size=64'),
+    gh('data:image/png;base64,abc'),
+    gh('DATA:image/png;base64,abc'),
+    {
+      type: 'image',
+      src: 'https://www.google.com/s2/favicons?domain=example.com',
+      source: 'favicon'
+    }
+  ]) {
+    expect(isRenderableGitHubAvatarIcon(allowed)).toBe(true)
+  }
+  for (const blocked of [
+    githubAvatarIcon({ owner: 'acme', repo: 'app', host: 'ghe.corp.example' }),
+    githubAvatarIcon({ owner: 'acme', repo: 'app', host: 'acme.ghe.com' }),
+    gh('https://github.com:8443/octocat.png'),
+    gh('https://user@github.com/octocat.png'),
+    gh('http://github.com/octocat.png'),
+    gh('data:image/svg+xml;base64,PHN2Zz4='),
+    gh('data:text/html,<script/>'),
+    gh('data:broken'),
+    gh('not-a-url')
+  ]) {
+    expect(isRenderableGitHubAvatarIcon(blocked)).toBe(false)
+  }
 })
 
-it('uses colored monograms for GHES avatars while keeping github.com avatars', () => {
-  const ghesRepo = {
+it('uses colored monograms for GHES avatars while preserving GHES project identity', () => {
+  const ghes = {
     id: 'ghes',
     displayName: 'billing-service',
     badgeColor: '#737373',
     addedAt: 1,
     repoIcon: githubAvatarIcon({ owner: 'acme', repo: 'billing-service', host: 'ghe.corp.example' })
   }
-  const publicRepo = {
+  const gheCloud = {
+    id: 'ghe-cloud',
+    displayName: 'ledger-api',
+    badgeColor: '#737373',
+    addedAt: 2,
+    repoIcon: githubAvatarIcon({ owner: 'acme', repo: 'ledger-api', host: 'acme.ghe.com' })
+  }
+  const pub = {
     id: 'pub',
     displayName: 'orca',
     badgeColor: '#737373',
-    addedAt: 2,
+    addedAt: 3,
     repoIcon: githubAvatarIcon({ owner: 'stablyai', repo: 'orca' })
   }
-  const marks = resolveRepoMarkAppearances([ghesRepo, publicRepo])
-  expect(marks.get(repoMarkKey(ghesRepo))).toEqual({
+  const marks = resolveRepoMarkAppearances([ghes, gheCloud, pub])
+  expect(marks.get(repoMarkKey(ghes))).toEqual({
     icon: { type: 'letters', text: 'BS' },
     color: '#8b5cf6'
   })
-  expect(marks.get(repoMarkKey(publicRepo))).toEqual({
+  expect(marks.get(repoMarkKey(gheCloud))).toEqual({
+    icon: { type: 'letters', text: 'LA' },
+    color: '#ec4899'
+  })
+  expect(marks.get(repoMarkKey(pub))).toEqual({
     icon: {
       type: 'image',
       src: 'https://github.com/stablyai.png?size=64',
@@ -158,4 +166,6 @@ it('uses colored monograms for GHES avatars while keeping github.com avatars', (
     },
     color: '#737373'
   })
+  expect(getProjectIdentityKey(ghes)).toBe('github:ghe.corp.example/acme/billing-service')
+  expect(getProjectIdentityKey(gheCloud)).toBe('github:acme.ghe.com/acme/ledger-api')
 })

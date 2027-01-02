@@ -4,7 +4,7 @@ import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
   isRenderableGitHubAvatarIcon,
   type RepoIcon
-} from '../../../../../../shared/repository/appearance/repo-icon'
+} from '#shared/repository/appearance/repo-icon'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   getRepoExecutionHostId,
@@ -102,9 +102,11 @@ export function useRepositoryIconActions(
     }
   }
 
-  // The default mark is the project's letters, so resetting just clears the chosen icon.
+  // The default mark is the project's letters; leave a non-renderable GHES carrier untouched.
   const resetToDefault = (): void => {
-    updateRepo(repo.id, { repoIcon: null })
+    if (repo.repoIcon && isRenderableGitHubAvatarIcon(repo.repoIcon)) {
+      updateRepo(repo.id, { repoIcon: null })
+    }
   }
 
   return { loadingGitHub, applyGitHubAvatar, resetToDefault }

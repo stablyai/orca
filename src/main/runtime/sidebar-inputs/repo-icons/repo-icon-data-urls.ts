@@ -10,7 +10,6 @@ import {
   repoIconFeedKey,
   type RepoIconDataUrlsReply
 } from '../../../../shared/sidebar-list/catalog/repo-icon-data-urls-contract'
-import { isBlockedHost } from '../../../link-preview/link-preview-address-guard'
 import {
   fetchRemoteRepoIcon,
   type FetchedRepoIcon,
@@ -29,6 +28,7 @@ const CACHE_ENTRY_OVERHEAD_BYTES = 128
 // Four concurrent fetches keep a slow 16-id read within 20s, under the phone's 30s timeout.
 const MAX_CONCURRENT_FETCHES = 4
 const GITHUB_AVATAR_CDN_HOST_RE = /^avatars\d*\.githubusercontent\.com$/
+const FAVICON_CDN_HOST_RE = /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:gstatic|googleusercontent)\.com$/
 
 type ImageRepoIcon = Extract<RepoIcon, { type: 'image' }>
 type CacheEntry = { dataUrl: string | null; expiresAt: number }
@@ -38,13 +38,7 @@ function isAllowedRemoteRepoIconHop(source: RepoIconImageSource, hop: URL): bool
     return (hop.host === 'github.com' || GITHUB_AVATAR_CDN_HOST_RE.test(hop.hostname)) && !hop.port
   }
   if (source === 'favicon') {
-    return (
-      (hop.host === 'www.google.com' ||
-        ((hop.hostname.endsWith('.gstatic.com') ||
-          hop.hostname.endsWith('.googleusercontent.com')) &&
-          !hop.port)) &&
-      !isBlockedHost(hop.hostname)
-    )
+    return (hop.host === 'www.google.com' || FAVICON_CDN_HOST_RE.test(hop.hostname)) && !hop.port
   }
   return false
 }

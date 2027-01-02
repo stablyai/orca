@@ -237,11 +237,14 @@ export function ProjectPeek({
   // Reset and Undo bump this so in-flight picks and previews never land on top of them.
   const [appearanceEpoch, setAppearanceEpoch] = React.useState(0)
   const reset = async (): Promise<void> => {
-    const previous = { repoIcon: repo.repoIcon ?? null, badgeColor: repo.badgeColor }
+    const clearIcon = effectiveRepoIcon(repo.repoIcon) !== null
+    const previous: RepoAppearanceUpdate = clearIcon
+      ? { repoIcon: repo.repoIcon ?? null, badgeColor: repo.badgeColor }
+      : { badgeColor: repo.badgeColor }
     setAppearanceEpoch((epoch) => epoch + 1)
-    // The default mark is the project's letters, so resetting clears the chosen icon and color.
+    // The default mark is the project's letters; leave a non-renderable GHES carrier untouched.
     const saved = await updateRepo(repo.id, {
-      repoIcon: null,
+      ...(clearIcon ? { repoIcon: null } : {}),
       badgeColor: DEFAULT_REPO_BADGE_COLOR
     })
     if (!saved) {
