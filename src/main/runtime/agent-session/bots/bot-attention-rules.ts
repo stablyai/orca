@@ -10,7 +10,8 @@ import type { BotWorkspaces } from './bot-workspaces'
 export function botAttentionRules(
   { host, catalog, events }: RuntimeBotsDeps,
   workspaces: BotWorkspaces,
-  botSessions: () => BotSessionHooks
+  botSessions: () => BotSessionHooks,
+  recordAskedOwnerCoverage: (attentionKey: string, sessionId: string, turnId: string | null) => void
 ): ReturnType<RuntimeBots['botAttentionDeliveryDeps']> {
   return {
     isMuted: (scope, news) =>
@@ -28,6 +29,7 @@ export function botAttentionRules(
     isOwnerSession: (sessionId) => isOwnerWorkSession(host.service, sessionId),
     repliesInSlack: (id) => !!host.store && sessionRepliesInSlack(host.store, id),
     reconcileQuestion: (scope, sessionId, questionId) =>
-      events.mobileNotifications.reconcileStructuredQuestionAttention(scope, sessionId, questionId)
+      events.mobileNotifications.reconcileStructuredQuestionAttention(scope, sessionId, questionId),
+    recordAskedOwnerCoverage
   }
 }

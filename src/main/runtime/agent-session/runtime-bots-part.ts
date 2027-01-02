@@ -275,7 +275,13 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
   }
 
   botAttentionDeliveryDeps(): ReturnType<RuntimeBots['botAttentionDeliveryDeps']> {
-    return botAttentionRules(this.deps, this.workspaces, () => this.botSessionHooks)
+    return botAttentionRules(
+      this.deps,
+      this.workspaces,
+      () => this.botSessionHooks,
+      (attentionKey, sessionId, turnId) =>
+        this.work.botItems.recordAskedOwnerCoverage(attentionKey, sessionId, turnId)
+    )
   }
 
   agentOrchestrationByPaneKey(): Record<string, AgentStatusOrchestrationContext> | undefined {

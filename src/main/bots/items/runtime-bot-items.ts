@@ -44,12 +44,23 @@ export function runtimeBotItems(runtime: {
   numbers: BotItemNumbers
   refreshPrState: (ref: string, signal?: AbortSignal) => Promise<LivePrCheckResult | null>
   withdrawReplacedQuestion: (uid: string) => void
-  noteAskedOwnerInTurn: (sessionId: string, turnId: string, startedAt?: number) => void
+  noteAskedOwnerInTurn: (
+    sessionId: string,
+    turnId: string,
+    askNotificationId: string,
+    startedAt?: number
+  ) => void
   askedOwnerInTurn: (sessionId: string, turnId: string, startedAt?: number) => boolean
+  recordAskedOwnerCoverage: (attentionKey: string, sessionId: string, turnId: string | null) => void
+  coverageAskNotificationId: (attentionKey: string) => string | undefined
 } {
-  const askedOwnerTurns = new BoundedMap<string, { turnId: string; startedAt?: number }>({
+  const askedOwnerTurns = new BoundedMap<
+    string,
+    { turnId: string; startedAt?: number; askNotificationId: string }
+  >({
     maxEntries: 512
   })
+  const suppressedCompletionAsks = new BoundedMap<string, string>({ maxEntries: 512 })
   const rootOf = (sessionId: string) => {
     const records = readAgentSessionRecordStore()
     return records && isOrcaSessionId(sessionId)
@@ -127,24 +138,50 @@ export function runtimeBotItems(runtime: {
   const disposeHost = host.dispose.bind(host)
   host.dispose = () => {
     askedOwnerTurns.clear()
+    suppressedCompletionAsks.clear()
     stopMailNotices()
     disposePrRefreshPool(refreshPrState)
     disposeHost()
   }
   const withdrawReplacedQuestion = (uid: string): void =>
     withdrawBotItemQuestion(runtime.announcedQuestions, uid, true)
-  const noteAskedOwnerInTurn = (sessionId: string, turnId: string, startedAt?: number): void => {
-    askedOwnerTurns.set(sessionId, { turnId, ...(startedAt !== undefined ? { startedAt } : {}) })
+  const noteAskedOwnerInTurn = (
+    sessionId: string,
+    turnId: string,
+    askNotificationId: string,
+    startedAt?: number
+  ): void => {
+    askedOwnerTurns.set(sessionId, {
+      turnId,
+      askNotificationId,
+      ...(startedAt !== undefined ? { startedAt } : {})
+    })
   }
   const askedOwnerInTurn = (sessionId: string, turnId: string, startedAt?: number): boolean => {
     const recorded = askedOwnerTurns.get(sessionId)
     return recorded !== undefined && recorded.turnId === turnId && recorded.startedAt === startedAt
   }
+  const recordAskedOwnerCoverage = (
+    attentionKey: string,
+    sessionId: string,
+    turnId: string | null
+  ): void => {
+    const recorded = turnId !== null ? askedOwnerTurns.get(sessionId) : undefined
+    if (recorded && recorded.turnId === turnId) {
+      suppressedCompletionAsks.set(attentionKey, recorded.askNotificationId)
+    } else {
+      suppressedCompletionAsks.delete(attentionKey)
+    }
+  }
+  const coverageAskNotificationId = (attentionKey: string): string | undefined =>
+    suppressedCompletionAsks.get(attentionKey)
   return Object.assign(host, {
     numbers,
     refreshPrState,
     withdrawReplacedQuestion,
     noteAskedOwnerInTurn,
-    askedOwnerInTurn
+    askedOwnerInTurn,
+    recordAskedOwnerCoverage,
+    coverageAskNotificationId
   })
 }

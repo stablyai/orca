@@ -24,30 +24,31 @@ export function notifyBotItemQuestion(
   item: BotItem,
   write: readonly BotItemEventRecord[],
   actsForAccounts: readonly string[] | null = null
-): boolean {
+): string | null {
   const asked = askingMove(write)
   if (!asked) {
-    return false
+    return null
   }
   // Even when this ask sends no notice of its own, the one before it is no longer the question.
   deps.withdrawReplacedQuestion?.(item.uid)
   if (!bot || bot.paused || !bot.notifications.needsPermission || actsForAccounts != null) {
-    return false
+    return null
   }
   const question = item.question
   const line = question
     ? botItemQuestionLine(question.decisions?.[0]?.question ?? question.gist ?? question.text)
     : ''
-  return (
-    deps.notify({
-      id: `bot-item-ask:${item.uid}:${asked.id}`,
-      title: botOwnerNoticeText('askedYou', { bot: bot.name }),
-      body: [`${formatBotItemNumber(item.number)} ${item.title}`, line].filter(Boolean).join(' · '),
-      worktreeId: folderWorkspaceKey(bot.folderWorkspaceId),
-      paneKey: botItemPaneKey(item.uid),
-      botId: bot.id
-    }) === true
-  )
+  const id = `bot-item-ask:${item.uid}:${asked.id}`
+  return deps.notify({
+    id,
+    title: botOwnerNoticeText('askedYou', { bot: bot.name }),
+    body: [`${formatBotItemNumber(item.number)} ${item.title}`, line].filter(Boolean).join(' · '),
+    worktreeId: folderWorkspaceKey(bot.folderWorkspaceId),
+    paneKey: botItemPaneKey(item.uid),
+    botId: bot.id
+  }) === true
+    ? id
+    : null
 }
 
 export type AnnouncedBotItemQuestions = Pick<

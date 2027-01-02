@@ -58,9 +58,19 @@ export async function pushCoverage(
   params: z.infer<typeof NotificationPushCoverageParams>,
   { runtime, clientKind }: PushCoverageContext
 ): Promise<PushCoverageResult> {
-  return clientKind === 'runtime'
-    ? runtime.parts.events.mobileNotifications.coveredPushTokenDigests(params)
-    : { coveredTokenDigests: [] }
+  if (clientKind !== 'runtime') {
+    return { coveredTokenDigests: [] }
+  }
+  const coverageKey = params.alertId ?? params.subject
+  const askNotificationId =
+    !params.pane?.needsInput && coverageKey
+      ? runtime.parts.bots.botItems.coverageAskNotificationId(coverageKey)
+      : undefined
+  return runtime.parts.events.mobileNotifications.coveredPushTokenDigests(
+    askNotificationId
+      ? { ...params, subject: askNotificationId, alertId: askNotificationId, pane: undefined }
+      : params
+  )
 }
 
 // Legacy callers retain filtered socket alerts; push clients opt into the full event stream.

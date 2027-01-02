@@ -85,6 +85,12 @@ type StructuredAttentionMobileDeliveryDeps = {
     sessionId: string,
     questionId: string | null
   ) => void
+  /** Maps a suppressed asked-owner completion key to its ask notice id for mirror push coverage. */
+  recordAskedOwnerCoverage?: (
+    attentionKey: string,
+    sessionId: string,
+    turnId: string | null
+  ) => void
   now?: () => number
 }
 
@@ -204,6 +210,18 @@ export function createStructuredAttentionMobileDelivery(
       if (deps.isOwnerSession && !deps.isOwnerSession(sessionId)) {
         return
       }
+      if (!questionId && edge.type === 'completion') {
+        const completionKey = agentSessionAttentionKey(edge)
+        if (
+          edge.completion.askedOwner === true &&
+          news.agentState === 'done' &&
+          news.outcome === 'success'
+        ) {
+          deps.recordAskedOwnerCoverage?.(completionKey, sessionId, edge.completion.turnId)
+          return
+        }
+        deps.recordAskedOwnerCoverage?.(completionKey, sessionId, null)
+      }
       // The host has no window tab id; the phone matches this session-derived key to the chat.
       const paneKey = chatPaneKey(sessionId)
       const readOrchestration = () => deps.readOrchestration(paneKey)
@@ -233,14 +251,6 @@ export function createStructuredAttentionMobileDelivery(
         edge,
         summary?.lastAssistantMessage
       )
-      if (
-        edge.type === 'completion' &&
-        edge.completion.askedOwner === true &&
-        news.agentState === 'done' &&
-        news.outcome === 'success'
-      ) {
-        return
-      }
       if (
         isBotSession &&
         edge.type === 'completion' &&

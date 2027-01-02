@@ -86,6 +86,11 @@ export type RuntimeBots = {
       sessionId: string,
       questionId: string | null
     ) => void
+    recordAskedOwnerCoverage: (
+      attentionKey: string,
+      sessionId: string,
+      turnId: string | null
+    ) => void
   }
   /** Null in `orca serve` and in builds without cloud auth. */
   getConnectorCloud(): Pick<

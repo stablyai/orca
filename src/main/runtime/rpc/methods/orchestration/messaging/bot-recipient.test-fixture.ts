@@ -236,6 +236,7 @@ export function serveLiveChats(): void {
   )
   const host = {
     readStatusSummary: () => null,
+    currentWork: async () => null,
     deps: {
       store: {
         getConversation: (id: string) => records.get(id) ?? null,

@@ -157,8 +157,8 @@ export async function writeResult(
   }
   // Capture the originating turn before async item work so a slow write never marks a later turn.
   const originatingTurn =
+    outcome.asked === true &&
     outcome.eventId !== null &&
-    record.status === 'needs_you' &&
     record.ownerBotId === writer.bot.id &&
     writer.actsForAccounts == null
       ? readActiveTurnIdentity(
@@ -187,17 +187,18 @@ export async function writeResult(
     const later = askingMove(write) ? await store.events(record.uid, outcome.eventId, 16) : []
     if (!later.some((event) => event.kind === 'status')) {
       const owner = runtime.parts.bots.records.list().find((bot) => bot.id === record.ownerBotId)
-      const notified = notifyBotItemQuestion(
+      const askNotificationId = notifyBotItemQuestion(
         runtimeBotOwnerNotice(runtime),
         owner,
         item!,
         write,
         record.actsForAccounts
       )
-      if (notified && originatingTurn) {
+      if (askNotificationId && originatingTurn) {
         runtime.parts.bots.botItems.noteAskedOwnerInTurn(
           writer.sessionId,
           originatingTurn.turnId,
+          askNotificationId,
           originatingTurn.startedAt
         )
       }
