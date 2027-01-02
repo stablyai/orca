@@ -144,7 +144,7 @@ function tomlBasicString(value: string): string {
   return `"${escaped}"`
 }
 
-export function buildManagedKimiHooksBlock(command: string, eol = '\n'): string {
+function buildManagedKimiHooksBlock(command: string, eol = '\n'): string {
   const commandLiteral = tomlBasicString(command)
   // Kimi treats matcher as regex (so * is invalid); omit it except to scope SessionStart. Host timeout backs up the normal curl deadline.
   const entries = KIMI_HOOK_EVENTS.map((event) =>

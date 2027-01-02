@@ -1,4 +1,5 @@
 import { readHeldPtyTail } from '../../query/pty-terminal-read'
+import { sliceTailAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import {
   ptyFiledIn,
   type RuntimePtyWorktreeRecord
@@ -12,6 +13,7 @@ export type EndedTerminalOutput = {
   completed: string[]
   linesTotal: number
   truncated: boolean
+  cutLineNumbers: readonly number[]
 }
 
 /** Runs as its process ends. A repeated exit report finds the output released and keeps the first. */
@@ -20,11 +22,22 @@ export function keepEndedTerminalOutput(pty: RuntimePtyWorktreeRecord, endedOnIt
     pty.endedOutput = null
   } else if (pty.connected || pty.tailBuffer.length > 0 || pty.tailPartialLine !== '') {
     const last = readHeldPtyTail('', pty, {})
+    const whole = lastWholeLines(pty.tailTranscriptBuffer)
+    const oldestCursor = pty.tailLinesTotal - whole.lines.length
+    const cutLineNumbers = new Set(
+      pty.tailCutLineNumbers.filter(
+        (lineNumber) => lineNumber >= oldestCursor && lineNumber < pty.tailLinesTotal
+      )
+    )
+    if (whole.sliced && pty.tailLinesTotal > 0) {
+      cutLineNumbers.add(pty.tailLinesTotal - 1)
+    }
     pty.endedOutput = {
       preview: detached(last.tail),
-      completed: detached(lastWholeLines(pty.tailTranscriptBuffer)),
+      completed: detached(whole.lines),
       linesTotal: pty.tailLinesTotal,
-      truncated: last.truncated || last.limited === true
+      truncated: last.truncated || last.limited === true || whole.sliced,
+      cutLineNumbers: [...cutLineNumbers].sort((left, right) => left - right)
     }
   }
 }
@@ -40,15 +53,29 @@ export function forgetEndedTerminalOutputs(
   }
 }
 
-function lastWholeLines(lines: TerminalTailLineSource): string[] {
+function lastWholeLines(lines: TerminalTailLineSource): {
+  lines: string[]
+  sliced: boolean
+} {
   const kept = lines.slice(-DEFAULT_TERMINAL_READ_LIMIT)
   let chars = 0
   let start = kept.length
-  while (start > 0 && chars + kept[start - 1]!.length <= MAX_TERMINAL_PREVIEW_CHARS) {
+  while (start > 0) {
+    const line = kept[start - 1]!
+    if (chars + line.length > MAX_TERMINAL_PREVIEW_CHARS) {
+      // Why: an oversized newest line keeps its end instead of vanishing from ended cursor reads.
+      if (start === kept.length) {
+        return {
+          lines: [sliceTailAtCodeUnitLimit(line, MAX_TERMINAL_PREVIEW_CHARS)],
+          sliced: true
+        }
+      }
+      break
+    }
     start -= 1
-    chars += kept[start]!.length
+    chars += line.length
   }
-  return kept.slice(start)
+  return { lines: kept.slice(start), sliced: false }
 }
 
 /** Copies the lines: a short slice would keep its whole output chunk in memory. */

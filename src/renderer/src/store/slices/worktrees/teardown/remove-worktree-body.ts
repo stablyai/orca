@@ -61,6 +61,7 @@ export function createCompleteWorktreeRemoval(
 ): CompleteWorktreeRemoval {
   return async ({
     worktreeId,
+    shownCheckoutId,
     requiredExecutionHostId,
     options,
     policy,
@@ -129,6 +130,7 @@ export function createCompleteWorktreeRemoval(
         force: policy.force,
         skipArchive: archiveHook.skipArchive,
         approvedArchiveHash: archiveHook.approvedArchiveHash,
+        shownCheckoutId,
         get,
         target,
         options: policy.options,

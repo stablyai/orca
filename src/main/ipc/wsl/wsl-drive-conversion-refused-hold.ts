@@ -10,7 +10,7 @@ import type {
   WslDriveUncConversionResult
 } from '#shared/wsl-move/wsl-drive-unc-conversion-types'
 import type { Store } from '../../persistence/loading-store/store'
-import { noteWslDriveConversion } from '../../wsl/host-lifecycle/wsl-host-setup-failures'
+import { noteWslDriveConversion } from '../../wsl/host-lifecycle/setup-failures/wsl-host-setup-failures'
 
 /** Not what a retry, Git for Windows or a fixed worktree solves, nor a folder already open at its drive path. */
 function forGood(blocker: WslDriveUncConversionBlocker): boolean {

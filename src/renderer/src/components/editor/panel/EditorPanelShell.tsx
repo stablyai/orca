@@ -57,6 +57,7 @@ type EditorPanelShellProps = {
   onReloadContent: (file: OpenFile) => void
   onReloadFromDisk: (ui?: EditorReloadUi) => void
   onCloseMarkdownTableOfContents: () => void
+  onClearRenameError: () => void
   onCloseRenameDialog: () => void
   onRenameConfirm: (newRelPath: string) => Promise<void>
   markdownAnnotationsEnabled: boolean
@@ -100,6 +101,7 @@ export function EditorPanelShell({
   onReloadContent,
   onReloadFromDisk,
   onCloseMarkdownTableOfContents,
+  onClearRenameError,
   onCloseRenameDialog,
   onRenameConfirm,
   markdownAnnotationsEnabled
@@ -196,6 +198,7 @@ export function EditorPanelShell({
         }
         disableBrowse={disableRenameBrowse}
         externalError={renameError}
+        onClearExternalError={onClearRenameError}
         onClose={onCloseRenameDialog}
         onConfirm={onRenameConfirm}
       />

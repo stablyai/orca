@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { SETTINGS_GROUP_ROW_BLEED_CLASS } from '../section-layout/SettingsGroup'
+import { useConfirmCustomAgentRemoval } from './use-confirm-custom-agent-removal'
 import type { CustomCliAgentsController } from './use-custom-cli-agents'
 
 function hookPresetBadge(preset: CustomCliHookPreset | undefined, t: Translate): string | null {
@@ -41,6 +42,7 @@ export function CustomCliAgentsRows({
   onEdit: (agent: CustomCliAgentConfig) => void
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const confirmRemoval = useConfirmCustomAgentRemoval(controller.hostLabel)
   const { setting, agents } = controller
 
   if (setting.state !== 'ready' || agents.length === 0) {
@@ -122,7 +124,11 @@ export function CustomCliAgentsRows({
                       aria-label={t('settings.chat.customAcp.removeAria', 'Remove {{name}}', {
                         name: agent.name
                       })}
-                      onClick={() => void controller.removeAgent(agent)}
+                      onClick={async () => {
+                        if (await confirmRemoval(agent.name)) {
+                          void controller.removeAgent(agent)
+                        }
+                      }}
                     >
                       <Trash2 className="size-3.5" />
                     </Button>

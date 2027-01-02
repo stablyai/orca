@@ -8,6 +8,8 @@ import type { BotItemRecord } from './bot-items-schema'
 
 /** Orca's one-time check-back on a note-only Waiting item after 3 days. */
 export const BOT_ITEM_WAITING_CHECK_BACK_WHY = 'check_back'
+/** Orca's own wait: every worker on the item stopped on its agent's usage limit. */
+export const BOT_ITEM_USAGE_LIMIT_WAIT = 'usage-limit'
 export const BOT_ITEM_WAITING_CHECK_BACK_MS = 3 * 24 * 60 * 60 * 1000
 
 const WAITING_CHECK_BACK_TICK_MS = 15 * 60 * 1000

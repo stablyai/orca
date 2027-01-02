@@ -20,7 +20,7 @@ import {
   refreshBotGitHub,
   stopAwaitingGitHub,
   subscribeBotGitHub
-} from '@/lib/bot-github-state'
+} from '@/lib/bots/connectors/bot-github-state'
 import { setPendingGitHubAccess } from './bot-github-pending-access'
 import type { HttpLinkDestination } from '@/lib/browser/navigation/http-link-routing'
 import { cancelConnectorConnect, startConnectorConnect } from './connector-connect-state'

@@ -8,7 +8,7 @@ import { useSourceControlWorktreeOperationState } from './use-worktree-operation
 
 export function useSourceControlPanelState() {
   const context = useSourceControlWorktreeContext()
-  const storeActions = useSourceControlStoreActions()
+  const storeActions = useSourceControlStoreActions(context.activeRepo, context.activeWorktree)
   const {
     activeConnectionId,
     activeRepoTarget,

@@ -168,6 +168,19 @@ describe('Delete with Descendants', () => {
     ).toEqual([])
   })
 
+  it('keeps the folder around a nested child of another repo that was re-added', async () => {
+    const outer = makeTarget('outer', '/ws/outer')
+    const inner = makeTarget('inner', '/ws/outer/inner', { repoId: 'other', checkoutId: 'inner@1' })
+    const removeWorktree = vi.fn().mockResolvedValue({ ok: true })
+    useAppStore.setState({
+      worktreesByRepo: { repo: [outer], other: [{ ...inner, checkoutId: 'inner@2' }] },
+      removeWorktree
+    })
+
+    expect(await runWorktreeDeletesInParallel([outer, inner], { force: true })).toEqual([])
+    expect(removeWorktree).not.toHaveBeenCalled()
+  })
+
   it('lets nesting win a lineage cycle', async () => {
     // Inner sits inside its own lineage child, so Git needs it gone before outer.
     const root = makeTarget('root', '/ws/root-with-the-longest-path')

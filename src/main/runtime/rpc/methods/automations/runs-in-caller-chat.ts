@@ -17,7 +17,7 @@ import { actingTeammateOf, botShareAsker } from '../../../../bots/team-share/bot
 import { openerOf, runningTurnOf } from '../../../../bots/turns/bot-turn-for'
 import { isTheirs } from '../../../../bots/team-share/teammate-automations'
 import { fromOwnersTerminal } from '../bots/access/owner-turn'
-import { memberInTurn } from '../bots/access/member-turn'
+import { heldInTurn, memberInTurn } from '../bots/access/member-turn'
 import { callerBotChat } from '../bots/chats/chat-list'
 import { botHomeOfChat } from '../../../../bots/access/bot-conversation-acts-for'
 
@@ -25,7 +25,7 @@ const GROUP_ROOM_SEAT_AUTOMATION_REFUSAL =
   "Only the human owner or that seat's own bot can schedule or edit an automation that runs in a group room seat. Do it in the Orca app as the human owner, or from that bot's own chats."
 
 /** Group room runs post as the owner, so only the human owner or that seat's own bot may schedule or
- *  edit them, and not in a turn a team Member has a part in. */
+ *  edit them, and not in a turn somebody has a part in who may only use the bot. */
 export async function assertBotGroupRoomAutomationCaller(
   target: AutomationBotTarget | undefined,
   caller: string | undefined,
@@ -46,7 +46,7 @@ export async function assertBotGroupRoomAutomationCaller(
     context.caller?.kind === 'local-cli' &&
     caller !== undefined &&
     isSeatBotChat(context.runtime, target.botId, seat, caller) &&
-    !(await memberInTurn(context.runtime, caller, target.botId))
+    !(await heldInTurn(context.runtime, caller, target.botId))
   ) {
     return
   }
@@ -163,6 +163,9 @@ export async function withWhomItIsFor(
     : { ...target, isFor: whom }
 }
 
+const isOnTeam = ({ runtime }: RpcContext, { botId }: AutomationBotTarget): boolean =>
+  runtime.parts.bots.records.shareRoles.teamOf(botId) !== undefined
+
 /** Who asks to change what an automation does, or to delete it: refused for someone who may only ask,
  *  unless it is theirs. */
 export async function whoChanges(
@@ -172,7 +175,7 @@ export async function whoChanges(
   what = 'change this automation. I can make one of your own.'
 ): Promise<BotRequestAsker | undefined> {
   const whom = await whoAsks(context, caller, bot?.botId)
-  const theirs = whom?.kind === 'person' && bot && isTheirs(bot, whom)
+  const theirs = whom?.kind === 'person' && bot && isTheirs(bot, whom, isOnTeam(context, bot))
   const others = whom && isAnother(whom) && !theirs
   refuseIf(others, `Only the owner, or somebody with full access, can ${what}`)
   return whom
@@ -195,7 +198,10 @@ async function asksForTheirOwn(
     : inChat
       ? openerOf(await runningTurnOf(context.runtime, caller))
       : []
-  return asked.length > 0 && asked.every((one) => one.kind === 'person' && isTheirs(bot, one))
+  return (
+    asked.length > 0 &&
+    asked.every((one) => one.kind === 'person' && isTheirs(bot, one, isOnTeam(context, bot)))
+  )
 }
 
 /** What an edit sends along, refused as `whoChanges` says. New instructions from the owner, or from

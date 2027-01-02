@@ -15,7 +15,7 @@ import type { Store } from '../persistence/loading-store/store'
 import { consumeBurstToken } from './burst-cap'
 import { validate } from './validator'
 
-export type ProtectedMilestone =
+type ProtectedMilestone =
   | { name: 'first_agent_interaction'; props: EventProps<'first_agent_interaction'> }
   | { name: 'meaningful_activity_day'; props: EventProps<'meaningful_activity_day'> }
 

@@ -3,7 +3,9 @@ import {
   providerDiagnostic,
   withProviderDiagnostic
 } from '../../../../shared/agent-session/failures/agent-session-failure'
+import type { AgentSessionStartProblem } from '#shared/agent-session/failures/agent-session-start-problem'
 import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
+import { parseCodexModelId } from '#shared/agent-session/options/model-catalog/codex-provider-model'
 import {
   isCodexAppServerRequestError,
   type CodexAppServerRequestError
@@ -38,6 +40,7 @@ export type CodexOpenedThread = {
   historyMode?: 'legacy' | 'paginated'
   model?: string
   modelProvider?: string
+  selectedModelProvider?: string
   /** Confirmed only when the built-in `openai` provider uses OpenAI's own endpoint. */
   modelProviderDefaultEndpoint?: boolean
   effort?: string | null
@@ -146,6 +149,15 @@ function isCodexStuckWriterError(
   )
 }
 
+/** Codex saves a thread's provider and refuses to resume it once config.toml no longer has it. */
+function isCodexModelProviderMissingError(error: unknown): error is CodexAppServerRequestError {
+  return (
+    isCodexAppServerRequestError(error) &&
+    error.method === 'thread/resume' &&
+    asRecord(error.data)?.type === 'modelProviderNotConfigured'
+  )
+}
+
 /** Set keys merge after Codex's inheritance filter, preserving Orca identity under inherit = core. */
 function shellEnvironmentSetConfig(
   env: Record<string, string> | undefined
@@ -188,6 +200,9 @@ export async function openCodexThread(
     // On resume too: Codex doesn't save these, and a compaction rebuilds the context without them.
     ...(launch.developerInstructions ? { developerInstructions: launch.developerInstructions } : {})
   }
+  const { model: selectedModel, provider: selectedModelProvider } = launch.model
+    ? parseCodexModelId(launch.model)
+    : {}
   const startThread = (): Promise<unknown> => {
     throwIfSignalAborted(signal)
     return connection.request(
@@ -197,7 +212,8 @@ export async function openCodexThread(
         // Codex shows a server's form in Full Access only on a user thread.
         threadSource: 'user',
         ...(launch.ephemeral ? { ephemeral: true } : {}),
-        ...(launch.model ? { model: launch.model } : {})
+        ...(selectedModel ? { model: selectedModel } : {}),
+        ...(selectedModelProvider ? { modelProvider: selectedModelProvider } : {})
       },
       { timeoutMs }
     )
@@ -302,6 +318,10 @@ export async function openCodexThread(
           providerDiagnostic(error.providerDiagnostic?.text ?? error.message, 'log')
         )
       }
+      if (isCodexModelProviderMissingError(error)) {
+        const startProblem: AgentSessionStartProblem = { reason: 'modelProviderMissing' }
+        throw Object.assign(error, { startProblem })
+      }
       if (!isCodexNoRolloutError(error, resumeThreadId)) {
         throw error
       }
@@ -332,6 +352,10 @@ export async function openCodexThread(
       : {}
   const model = nonEmptyString(result.model)
   const modelProvider = nonEmptyString(result.modelProvider) ?? nonEmptyString(thread.modelProvider)
+  // A saved chat keeps its provider. Confirm an explicitly selected one before admitting input.
+  if (selectedModelProvider && modelProvider !== selectedModelProvider) {
+    throw new Error('Codex did not open the chat with the selected model provider')
+  }
   const modelProviderDefaultEndpoint =
     modelProvider === 'openai'
       ? await readOpenAiDefaultEndpoint(connection, launch.cwd, timeoutMs)
@@ -354,6 +378,7 @@ export async function openCodexThread(
       : {}),
     ...(model ? { model } : {}),
     ...(modelProvider ? { modelProvider } : {}),
+    ...(selectedModelProvider ? { selectedModelProvider } : {}),
     ...(modelProviderDefaultEndpoint === undefined ? {} : { modelProviderDefaultEndpoint }),
     ...(effort || result.reasoningEffort === null ? { effort } : {}),
     ...(sandbox ? { sandbox } : {}),

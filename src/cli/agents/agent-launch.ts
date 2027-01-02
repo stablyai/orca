@@ -19,13 +19,21 @@ import {
 } from '#shared/agent-launch/custom-cli-agents'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
+  agentSessionStartRefusalParts,
+  agentSessionWriteNoticeEnglish
+} from '#shared/agent-session/failures/agent-session-refusal-notice'
+import {
+  agentSessionRefusalFailure,
+  readAgentSessionErrorRefusal
+} from '#shared/agent-session/failures/agent-session-write-failure'
+import {
   AGENT_LAUNCH_CUSTOM_ACP_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_CUSTOM_CLI_RUNTIME_CAPABILITY
 } from '#shared/agent-launch/contracts/agent-launch-runtime-capability'
 import { getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import type { RuntimeClient } from '../runtime/client'
-import { RuntimeClientError } from '../runtime/connection/types'
+import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
 import {
   getRequiredWorktreeSelector,
   resolveCurrentWorktreeSelector
@@ -80,6 +88,28 @@ async function resolveCustomAgentTarget(
   )
 }
 
+/** Words a refused chat launch; the code and data are unchanged, and older hosts' bare codes stay. */
+function explainChatLaunchRefusal(error: unknown): unknown {
+  const refusal = readAgentSessionErrorRefusal(error)
+  if (!refusal || !(error instanceof RuntimeRpcFailureError)) {
+    return error
+  }
+  // Without details the host named no cause (a wrong --worktree, say); the words would only advise a new chat.
+  if (refusal.code === 'structured_agent_session_unsupported' && !refusal.details) {
+    return error
+  }
+  const message = agentSessionWriteNoticeEnglish(
+    // The chat may exist, so never say it could not start: a caller would launch a second one.
+    refusal.code === 'agent_session_operation_unknown'
+      ? ['outcomeUnknown']
+      : agentSessionStartRefusalParts(agentSessionRefusalFailure(refusal))
+  )
+  return new RuntimeRpcFailureError({
+    ...error.response,
+    error: { ...error.response.error, message }
+  })
+}
+
 export const AGENT_LAUNCH_HANDLERS: Record<string, CommandHandler> = {
   'agent launch': async ({ flags, client, cwd, json, rawArgs }) => {
     const rawAgent = getRequiredStringFlag(flags, 'agent')
@@ -114,14 +144,18 @@ export const AGENT_LAUNCH_HANDLERS: Record<string, CommandHandler> = {
         const worktree = current
           ? await resolveCurrentWorktreeSelector(cwd, client)
           : await getRequiredWorktreeSelector(flags, 'worktree', cwd, client)
-        const reply = await client.call('customAcpAgent.launch', {
-          agent: rawAgent,
-          worktree,
-          ...(prompt !== undefined ? { prompt } : {}),
-          ...(model !== undefined ? { model } : {}),
-          ...(effort !== undefined ? { effort } : {}),
-          presentation: flags.get('focus') === true ? 'focused' : 'background'
-        })
+        const reply = await client
+          .call('customAcpAgent.launch', {
+            agent: rawAgent,
+            worktree,
+            ...(prompt !== undefined ? { prompt } : {}),
+            ...(model !== undefined ? { model } : {}),
+            ...(effort !== undefined ? { effort } : {}),
+            presentation: flags.get('focus') === true ? 'focused' : 'background'
+          })
+          .catch((error: unknown) => {
+            throw explainChatLaunchRefusal(error)
+          })
         const summary = {
           customAgentId: reply.result.customAgentId,
           name: reply.result.customAgentName,

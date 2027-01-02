@@ -1,4 +1,8 @@
 import { pairedE2EENativeCodec } from './paired-e2ee-native-codec'
+import { decodeBase64Bytes } from '#shared/text/base64-bytes'
+
+// Kept here for mobile-agent-image-fit, which #45950 and #47761 change.
+export { decodeBase64Bytes }
 
 // A multiple of three keeps padding confined to the final chunk.
 const BASE64_BINARY_CHUNK_BYTES = 8190
@@ -24,15 +28,6 @@ export function encodeBase64Bytes(bytes: Uint8Array): string {
     encoded.push(btoa(binary))
   }
   return encoded.join('')
-}
-
-export function decodeBase64Bytes(value: string): Uint8Array {
-  const binary = atob(value)
-  const bytes = new Uint8Array(binary.length)
-  for (let index = 0; index < binary.length; index += 1) {
-    bytes[index] = binary.charCodeAt(index)
-  }
-  return bytes
 }
 
 const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
