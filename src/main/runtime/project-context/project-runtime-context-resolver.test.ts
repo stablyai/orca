@@ -195,10 +195,18 @@ describe('resolveProjectRuntimeContext', () => {
     const windows = {
       CODEX_HOME: 'C:\\Users\\dev\\.codex',
       MIMOCODE_HOME: 'c:/Users/dev/.mimo',
+      QODERCN_CLI_HOME: 'C:\\Users\\dev\\.qoder-cn',
+      QODERCN_CONFIG_DIR: 'c:/Users/dev/.qoder-cn',
+      OPENCODE_CONFIG: 'C:/demo/config.json',
       SSL_CERT_DIR: '\\\\nas\\certs'
     }
-    const project = { ...sampleProject, config: { envVars: { ...kept, ...windows } } }
-    const envOn = async (platform: NodeJS.Platform) => {
+    const posix = {
+      QODERCN_CLI_HOME: '/home/dev/.qoder-cn',
+      QODERCN_CONFIG_DIR: 'relative/qoder-cn',
+      OPENCODE_CONFIG: '/home/dev/.config/opencode/opencode.json'
+    }
+    const envOn = async (platform: NodeJS.Platform, envVars: Record<string, string>) => {
+      const project = { ...sampleProject, config: { envVars } }
       const spy = vi.spyOn(process, 'platform', 'get').mockReturnValue(platform)
       try {
         const context = await resolveProjectRuntimeContext({
@@ -211,9 +219,13 @@ describe('resolveProjectRuntimeContext', () => {
         spy.mockRestore()
       }
     }
-    expect(await envOn('linux')).toEqual(kept)
-    expect(await envOn('darwin')).toEqual(kept)
-    expect(await envOn('win32')).toEqual({ ...kept, ...windows })
+    const windowsEnvVars = { ...kept, ...windows }
+    expect(await envOn('linux', windowsEnvVars)).toEqual(kept)
+    expect(await envOn('darwin', windowsEnvVars)).toEqual(kept)
+    expect(await envOn('win32', windowsEnvVars)).toEqual({ ...kept, ...windows })
+    expect(await envOn('linux', posix)).toEqual(posix)
+    expect(await envOn('darwin', posix)).toEqual(posix)
+    expect(await envOn('win32', posix)).toEqual(posix)
   })
 
   it('gives a Windows launch one value for names that differ only in case', async () => {
