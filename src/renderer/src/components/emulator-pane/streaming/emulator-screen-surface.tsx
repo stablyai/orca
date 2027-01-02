@@ -82,8 +82,10 @@ export function EmulatorScreenSurface({
       data-orca-history-swipe-ignore={isLive && !loading && !streamError ? '' : undefined}
       className={cn(
         frameLayout
-          ? 'absolute overflow-hidden bg-black ring-1 ring-white/10'
+          ? 'absolute overflow-hidden bg-black'
           : 'relative w-full overflow-hidden bg-black ring-1 ring-white/10',
+        // Under a black glass rim the display edge is invisible, as on the device.
+        frameLayout && !frameLayout.glass && 'ring-1 ring-white/10',
         isLive && 'touch-none select-none'
       )}
       style={{

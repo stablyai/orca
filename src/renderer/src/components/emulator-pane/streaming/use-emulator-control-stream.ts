@@ -15,6 +15,11 @@ import {
   encodeServeSimTouchFrame,
   type ServeSimTouchFrame
 } from '../../../../../shared/emulator/emulator-touch-frame'
+import {
+  encodeServeSimDigitalCrownFrame,
+  encodeServeSimHardwareButtonFrame,
+  type ServeSimHardwareButtonFrame
+} from '#shared/emulator/emulator-hardware-frame'
 import { RotateOrientation } from '../../../../../shared/rpc-contract/emulator/emulator-params'
 import type { EmulatorStreamOrientation } from '../frame/emulator-device-frame-layout'
 
@@ -76,6 +81,97 @@ export type EmulatorControlStream = {
   reportedOrientation: EmulatorStreamOrientation | null
   sendKeyboardFrames: (frames: ServeSimKeyboardFrame[]) => boolean
   sendTouch: (touch: ServeSimTouchFrame) => boolean
+  /** Simulator hardware buttons by HID usage; false on Android, which has no serve-sim socket. */
+  sendHardwareButton: (button: ServeSimHardwareButtonFrame) => boolean
+  sendDigitalCrown: (delta: number) => boolean
+}
+
+/** `owner: null` means the pane that pressed it closed before the release could be sent. */
+type HeldHardwareButton = { owner: object | null; frame: ServeSimHardwareButtonFrame }
+
+// Keyed by socket URL so a release reaches only the device that got the press; module scope outlives a pane reopen.
+const heldButtonsByUrl = new Map<string, Set<HeldHardwareButton>>()
+
+/** Simulator hardware buttons and crown over the serve-sim socket; Android has none, so `available` is false. */
+function useServeSimHardwareInput(
+  getOpenSocket: () => WebSocket | null,
+  wsUrl: string | undefined,
+  available: boolean
+) {
+  // Panes showing one device share its URL; each releases only its own presses and orphaned ones.
+  const [owner] = useState(() => ({}))
+  const send = useCallback(
+    (frame: Uint8Array<ArrayBuffer>): boolean => {
+      const ws = available ? getOpenSocket() : null
+      if (!ws) {
+        return false
+      }
+      try {
+        ws.send(frame)
+        return true
+      } catch {
+        return false
+      }
+    },
+    [available, getOpenSocket]
+  )
+
+  const sendHardwareButton = useCallback(
+    (button: ServeSimHardwareButtonFrame): boolean => {
+      if (!send(encodeServeSimHardwareButtonFrame(button))) {
+        return false
+      }
+      if (wsUrl) {
+        const held = heldButtonsByUrl.get(wsUrl) ?? new Set()
+        for (const entry of held) {
+          if (entry.owner === owner && entry.frame.button === button.button) {
+            held.delete(entry)
+          }
+        }
+        if (button.phase === 'down') {
+          held.add({ owner, frame: button })
+        }
+        if (held.size > 0) {
+          heldButtonsByUrl.set(wsUrl, held)
+        } else {
+          heldButtonsByUrl.delete(wsUrl)
+        }
+      }
+      return true
+    },
+    [owner, send, wsUrl]
+  )
+
+  const sendDigitalCrown = useCallback(
+    (delta: number): boolean => send(encodeServeSimDigitalCrownFrame(delta)),
+    [send]
+  )
+
+  /** serve-sim keeps a button held when its socket drops; `disown` leaves unsent releases to the next pane. */
+  const releaseHeldButtons = useCallback(
+    (disown = false): void => {
+      const held = wsUrl ? heldButtonsByUrl.get(wsUrl) : undefined
+      if (!held || !wsUrl) {
+        return
+      }
+      for (const entry of held) {
+        if (entry.owner !== owner && entry.owner !== null) {
+          continue
+        }
+        if (send(encodeServeSimHardwareButtonFrame({ ...entry.frame, phase: 'up' }))) {
+          held.delete(entry)
+        } else if (disown) {
+          entry.owner = null
+        }
+      }
+      if (held.size === 0) {
+        heldButtonsByUrl.delete(wsUrl)
+      }
+    },
+    [owner, send, wsUrl]
+  )
+
+  return { sendHardwareButton, sendDigitalCrown, releaseHeldButtons }
 }
 
 // Android has no serve-sim socket: its touches go to main, which owns the scrcpy control socket.
@@ -107,6 +203,11 @@ export function useEmulatorControlStream(
     const ws = wsRef.current
     return ws?.readyState === WebSocket.OPEN ? ws : null
   }, [])
+  const { sendHardwareButton, sendDigitalCrown, releaseHeldButtons } = useServeSimHardwareInput(
+    getOpenSocket,
+    wsUrl,
+    !scrcpyDeviceId
+  )
 
   const sendKeyboardFrameNow = useCallback(
     (frame: ServeSimKeyboardFrame): boolean => {
@@ -173,6 +274,7 @@ export function useEmulatorControlStream(
       ws.onopen = () => {
         if (!disposed && wsRef.current === ws) {
           releasePressedKeyboardUsages()
+          releaseHeldButtons()
           setConnected(true)
         }
       }
@@ -218,13 +320,21 @@ export function useEmulatorControlStream(
         } catch {}
       }
       lastTouchRef.current = null
+      releaseHeldButtons(true)
       if (ws) {
         wsRef.current = null
         ws.close()
       }
       setConnected(false)
     }
-  }, [cancelKeyboardFrames, clearKeyboardTimers, enabled, releasePressedKeyboardUsages, wsUrl])
+  }, [
+    cancelKeyboardFrames,
+    clearKeyboardTimers,
+    enabled,
+    releaseHeldButtons,
+    releasePressedKeyboardUsages,
+    wsUrl
+  ])
 
   const sendTouch = useCallback(
     (touch: ServeSimTouchFrame): boolean => {
@@ -321,6 +431,8 @@ export function useEmulatorControlStream(
     connected,
     reportedOrientation,
     scrcpyKeyboard,
+    sendDigitalCrown,
+    sendHardwareButton,
     sendKeyboardFrames,
     sendTouch
   }

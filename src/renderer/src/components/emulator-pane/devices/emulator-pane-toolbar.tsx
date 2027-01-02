@@ -26,6 +26,10 @@ type EmulatorPaneToolbarProps = EmulatorFrameSelection & {
   onAttach: () => void
   onShutdown: () => void
   platform: EmulatorPlatform
+  /** A watch has a Digital Crown for Home and doesn't rotate. */
+  isWatch: boolean
+  /** An Ultra's Action button, offered in the menu for when the frame is hidden. */
+  hasActionButton?: boolean
   actions: EmulatorDeviceActions
   keyboard: EmulatorKeyboardControls
 }
@@ -45,6 +49,8 @@ export function EmulatorPaneToolbar({
   frame,
   onFrameChange,
   platform,
+  isWatch,
+  hasActionButton = false,
   actions,
   keyboard
 }: EmulatorPaneToolbarProps) {
@@ -127,7 +133,7 @@ export function EmulatorPaneToolbar({
               label={t('auto.components.emulator.pane.emulator.pane.toolbar.e7a0d1897e', 'Home')}
               icon={<Home className="size-3.5" />}
               disabled={loading}
-              onClick={() => actions.onButton('home')}
+              onClick={() => actions.onButton(isWatch ? 'digital-crown' : 'home')}
             />
             {platform === 'android' && (
               <ToolbarIconButton
@@ -138,13 +144,18 @@ export function EmulatorPaneToolbar({
               />
             )}
             {/* Hidden buttons stay reachable in the More actions menu. */}
-            <ToolbarIconButton
-              label={t('auto.components.emulator.pane.emulator.pane.toolbar.6bd8dff42a', 'Rotate')}
-              icon={<RotateCw className="size-3.5" />}
-              className={platform === 'android' ? '@max-md:hidden' : undefined}
-              disabled={loading}
-              onClick={() => actions.onRotate()}
-            />
+            {!isWatch && (
+              <ToolbarIconButton
+                label={t(
+                  'auto.components.emulator.pane.emulator.pane.toolbar.6bd8dff42a',
+                  'Rotate'
+                )}
+                icon={<RotateCw className="size-3.5" />}
+                className={platform === 'android' ? '@max-md:hidden' : undefined}
+                disabled={loading}
+                onClick={() => actions.onRotate()}
+              />
+            )}
             <EmulatorFrameMenu
               frame={frame}
               onFrameChange={onFrameChange}
@@ -161,6 +172,8 @@ export function EmulatorPaneToolbar({
             />
             <EmulatorMoreActionsMenu
               platform={platform}
+              isWatch={isWatch}
+              hasActionButton={hasActionButton}
               disabled={loading}
               actions={actions}
               keyboard={keyboard}

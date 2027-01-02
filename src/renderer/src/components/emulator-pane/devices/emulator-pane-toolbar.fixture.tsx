@@ -63,6 +63,7 @@ function toolbarFixture(
           frame="match"
           onFrameChange={() => {}}
           platform={platform}
+          isWatch={false}
           keyboard={{
             worktreeId: 'fixture-worktree',
             deviceId: selectedUdid ?? undefined,
