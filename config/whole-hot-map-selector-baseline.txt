@@ -337,7 +337,6 @@
 1 src/renderer/src/components/sidebar/worktree-list/rows/lineage-guides-fixture-preview.tsx:wildcard
 2 src/renderer/src/components/sidebar/worktree-list/rows/use-project-group-dialogs.ts:wildcard
 1 src/renderer/src/components/sidebar/worktree-list/viewport/VirtualizedWorktreeViewport.tsx:wildcard
-1 src/renderer/src/components/sidebar/worktree-list/viewport/use-project-header-host-contexts.ts:wildcard
 1 src/renderer/src/components/skills/installation/SkillBundleInstallFlow.tsx:wildcard
 1 src/renderer/src/components/skills/installation/SkillInstallDialog.tsx:wildcard
 1 src/renderer/src/components/source-control/BaseRefPicker.tsx:wildcard

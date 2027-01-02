@@ -1,4 +1,14 @@
 import type { StateCreator } from 'zustand'
+import { shallow } from '../../shallow'
+import {
+  composeWorktreeHostIdentity,
+  type HostScopedWorktreeKey
+} from '#shared/worktree/host-qualified-identity'
+import {
+  toRuntimeExecutionHostId,
+  toSshExecutionHostId,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 import type { AppState } from '../../types'
 import type { EphemeralVmRuntimeRecord } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import type { EphemeralVmHostLifecycle } from '#shared/execution-host/execution-host-health'
@@ -21,6 +31,8 @@ export type EphemeralVmWorkspaceRuntime = Pick<
 export type EphemeralVmLifecycleSlice = {
   /** Live (not cleaned up) VM runtimes by the workspace they back. */
   ephemeralVmRuntimesByWorkspaceId: Record<string, EphemeralVmWorkspaceRuntime>
+  /** Saved recipe titles by host and workspace. Null means unnamed or ambiguous. */
+  ephemeralVmWorkspaceNames: ReadonlyMap<HostScopedWorktreeKey, string | null>
   /** Workspaces whose VM resume is in flight; the record only flips when it finishes. */
   wakingEphemeralVmWorkspaceIds: Record<string, true>
   refreshEphemeralVmRuntimes: () => Promise<void>
@@ -81,6 +93,27 @@ function projectEphemeralVmWorkspaceRuntimes(
   return byWorkspaceId
 }
 
+// Different VMs can have the same workspace ID. Use the host before lifecycle rows are deduplicated.
+function projectWorkspaceNames(records: readonly EphemeralVmRuntimeRecord[]) {
+  const names = new Map<HostScopedWorktreeKey, string | null>()
+  for (const { status, workspaceId, workspaceName, runtimeEnvironmentId, sshTargetId } of records) {
+    if (!workspaceId || RETIRED_STATUSES.has(status)) {
+      continue
+    }
+    const recordName = (hostId: ExecutionHostId): void => {
+      const key = composeWorktreeHostIdentity(hostId, workspaceId)
+      names.set(key, names.has(key) ? null : workspaceName?.trim() || null)
+    }
+    if (runtimeEnvironmentId) {
+      recordName(toRuntimeExecutionHostId(runtimeEnvironmentId))
+    }
+    if (sshTargetId) {
+      recordName(toSshExecutionHostId(sshTargetId))
+    }
+  }
+  return names
+}
+
 function sameRuntimes(
   a: Record<string, EphemeralVmWorkspaceRuntime>,
   b: Record<string, EphemeralVmWorkspaceRuntime>
@@ -116,6 +149,7 @@ export const createEphemeralVmLifecycleSlice: StateCreator<
   EphemeralVmLifecycleSlice
 > = (set) => ({
   ephemeralVmRuntimesByWorkspaceId: {},
+  ephemeralVmWorkspaceNames: new Map(),
   wakingEphemeralVmWorkspaceIds: {},
   refreshEphemeralVmRuntimes: () => {
     const listRuntimes = window.api?.ephemeralVm?.listRuntimes
@@ -124,17 +158,27 @@ export const createEphemeralVmLifecycleSlice: StateCreator<
     }
     const sequence = ++refreshSequence
     const refresh = (async (): Promise<void> => {
-      const next = projectEphemeralVmWorkspaceRuntimes(await listRuntimes())
+      const records = await listRuntimes()
       // Out-of-order replies must not roll a newer lifecycle status back; a superseded caller
       // settles with the newer read, so it never acts on a store that has not caught up.
       if (sequence !== refreshSequence) {
         return latestRefresh
       }
-      set((state) =>
-        sameRuntimes(state.ephemeralVmRuntimesByWorkspaceId, next)
-          ? state
-          : { ephemeralVmRuntimesByWorkspaceId: next }
-      )
+      const next = projectEphemeralVmWorkspaceRuntimes(records)
+      const names = projectWorkspaceNames(records)
+      set((state) => {
+        const keepRuntimes = sameRuntimes(state.ephemeralVmRuntimesByWorkspaceId, next)
+        const keepNames = shallow(state.ephemeralVmWorkspaceNames, names)
+        if (keepRuntimes && keepNames) {
+          return state
+        }
+        return {
+          ephemeralVmRuntimesByWorkspaceId: keepRuntimes
+            ? state.ephemeralVmRuntimesByWorkspaceId
+            : next,
+          ephemeralVmWorkspaceNames: keepNames ? state.ephemeralVmWorkspaceNames : names
+        }
+      })
     })()
     latestRefresh = refresh
     return refresh

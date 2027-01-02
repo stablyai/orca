@@ -1,4 +1,5 @@
 import React from 'react'
+import { projectHeaderContextKey } from './project-header-host-context'
 import { ProjectHeaderHostLabel, ProjectHeaderHostTooltip } from './ProjectHeaderHostLabel'
 import type { VirtualItem } from '@tanstack/react-virtual'
 import { cn } from '@/lib/class-names'
@@ -91,7 +92,10 @@ export function renderWorktreeSectionHeaderRow(
     row.label ?? headerVisual.label ?? ''
   )
   const hostContext =
-    ctx.groupBy === 'repo' ? ctx.projectHeaderHostContexts?.get(row.key) : undefined
+    ctx.groupBy === 'repo'
+      ? ctx.projectHeaderHostContexts?.get(projectHeaderContextKey(row))
+      : undefined
+  const title = hostContext?.workspaceName ?? label
   // The glyph and its tint come from the same checkout.
   const iconRepo = row.iconRepo ?? row.repo
   const repoHeaderColor = resolveProjectGroupHeaderColor({
@@ -151,21 +155,22 @@ export function renderWorktreeSectionHeaderRow(
           : 0
       )}
     >
-      <ProjectHeaderHostTooltip label={label} context={hostContext}>
-        <RepoHeaderMenuScope
-          repo={row.repo && ctx.groupBy === 'repo' ? row.repo : null}
-          iconRepo={row.iconRepo}
-          hostRepos={row.hostRepos}
-          label={label}
-          projectGroups={ctx.projectGroups}
-          actions={ctx.projectActions}
-        >
+      <RepoHeaderMenuScope
+        repo={row.repo && ctx.groupBy === 'repo' ? row.repo : null}
+        iconRepo={row.iconRepo}
+        hostRepos={row.hostRepos}
+        label={label}
+        projectGroups={ctx.projectGroups}
+        actions={ctx.projectActions}
+      >
+        {/* The tooltip trigger needs the header element so it can attach focus and hover handlers. */}
+        <ProjectHeaderHostTooltip label={label} context={hostContext}>
           <div
             id={getWorktreeOptionId(row.key)}
             // Why: a header with nothing to toggle is not a button; `group` keeps its host label nameable.
             role={canToggle ? 'button' : hostContext ? 'group' : undefined}
             tabIndex={canToggle ? 0 : undefined}
-            aria-label={hostContext ? `${label} — ${hostContext.label}` : undefined}
+            aria-label={hostContext ? `${title} — ${hostContext.label}` : undefined}
             aria-expanded={showHeaderCollapseAffordance ? !isHeaderCollapsed : undefined}
             {...drag.headerAttributes}
             data-workspace-status-drop-target={headerWorkspaceStatus ? '' : undefined}
@@ -253,10 +258,12 @@ export function renderWorktreeSectionHeaderRow(
               <div className="min-w-0 flex-1">
                 <div className="flex min-w-0 items-center gap-1.5">
                   <div className={cn('min-w-0 truncate text-[13px] leading-4', headerTitleTone)}>
-                    {label}
+                    {title}
                   </div>
                   {isPinnedHeader || ctx.foldBesideTitle ? collapseAffordance : null}
-                  {hostContext ? <ProjectHeaderHostLabel context={hostContext} /> : null}
+                  {hostContext && !hostContext.inHostSection ? (
+                    <ProjectHeaderHostLabel context={hostContext} />
+                  ) : null}
                   <RepoForkIndicator upstream={getRepoForkParent(row.repo)} />
                   <FolderPathStatusIndicator status={projectGroupPathStatus} />
                   <FolderGroupWslBridgeOfflineIndicator
@@ -286,8 +293,8 @@ export function renderWorktreeSectionHeaderRow(
               </SectionHeaderActions>
             )}
           </div>
-        </RepoHeaderMenuScope>
-      </ProjectHeaderHostTooltip>
+        </ProjectHeaderHostTooltip>
+      </RepoHeaderMenuScope>
     </div>
   )
 }
