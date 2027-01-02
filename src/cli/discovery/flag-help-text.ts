@@ -38,6 +38,8 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
     '--headless             On a server or SSH host, open the tab in its own headless browser',
   'on-this-device':
     "--on-this-device       Open the tab in the Orca desktop here, on this computer's network",
+  fallback:
+    '--fallback <list>      Where a bot chat moves on a usage limit: shared, none, or an ordered list of agent[:model[@effort]]',
   'from-element-index': '--from-element-index <n> Source element index from get-app-state',
   'from-x': '--from-x <x>           Source window-local x coordinate',
   'from-y': '--from-y <y>           Source window-local y coordinate',
