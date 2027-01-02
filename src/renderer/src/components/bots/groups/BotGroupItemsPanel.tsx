@@ -250,9 +250,21 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
       hostId ? allGroups.filter((e) => e.hostId === hostId) : allGroups
     const outside = (item: BotItem) =>
       botOf(item)?.hostId !== group.hostId || !botGroupItemInGroup(item, groupIds)
+    // Shorten only a handoff's chat title. A group with the same name still takes precedence.
+    const chatTitle = (item: BotItem) => {
+      const { title, kind } = item.chat
+      if (!title || kind !== 'chat') {
+        return title
+      }
+      const suffix = `: ${item.title}`
+      const sender = title.endsWith(suffix) ? title.slice(0, -suffix.length).trim() : ''
+      return sender ? t('automations.botEvents.from', 'from {{people}}', { people: sender }) : title
+    }
     return {
       placeOf: (item: BotItem) =>
-        outside(item) ? botGroupItemSource(item, onHost(botOf(item)?.hostId), labels) : null,
+        outside(item)
+          ? botGroupItemSource(item, onHost(botOf(item)?.hostId), labels, chatTitle(item))
+          : null,
       placed: outside,
       needPlaceOf: (need: BotNeedView) => {
         const b = needBot(need)

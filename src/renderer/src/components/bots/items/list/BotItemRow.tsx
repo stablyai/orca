@@ -162,6 +162,7 @@ function BotItemRowView({
 }: BotItemRowProps): React.JSX.Element {
   const intlLocale = useIntlLocale()
   const t = useTranslate()
+  const chatTitle = place && item.chat.kind === 'chat' ? item.chat.title : null
   const closed = item.status === 'done' || item.status === 'canceled'
   // Done here would discard the unanswered question; the item's own view can still close it.
   const asksOwner = item.status === 'needs_you' && Boolean(item.question?.decisions?.length)
@@ -284,10 +285,13 @@ function BotItemRowView({
                   )}
                 </span>
               </span>
-              {/* A group's list names the chat a row is from on a quiet second line. */}
+              {/* Only items outside the group's own chats have a second line. */}
               {place ? (
-                <span className="block truncate text-xs leading-4 text-muted-foreground">
-                  {place}
+                <span
+                  className="block truncate text-xs leading-4 text-muted-foreground"
+                  title={face ? `${face.name} · ${chatTitle || place}` : place}
+                >
+                  {face ? `${face.name} · ${place}` : place}
                 </span>
               ) : null}
             </span>
