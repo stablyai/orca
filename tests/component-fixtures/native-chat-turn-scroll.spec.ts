@@ -4,7 +4,7 @@ import type {
   NativeChatBlock,
   NativeChatMessage
 } from '../../src/shared/native-chat/native-chat-types'
-import type * as TurnScroll from '../../src/renderer/src/components/native-chat/viewport/scroll/NativeChatTurnScroll.fixture'
+import type * as TurnScroll from '@/components/native-chat/viewport/scroll/NativeChatTurnScroll.fixture'
 
 // PR #71605: the page fell up to 33 px each time text or a call took the live line's place.
 // Allowed to move down, so left out: the fold and Stop at a turn's end, a silent reply (33 px), a
@@ -239,7 +239,8 @@ async function playHistory(
 }
 
 /** The values a play went through, each once per change. */
-const changes = <T>(values: T[]): T[] => values.filter((value, at) => value !== values[at - 1])
+const changes = <T>(values: T[]): T[] =>
+  values.filter((value, at) => at === 0 || value !== values[at - 1])
 
 test('a short page stays at the top while its history fills in', async ({ page }) => {
   const frames = await playHistory(page, 'shortPage')

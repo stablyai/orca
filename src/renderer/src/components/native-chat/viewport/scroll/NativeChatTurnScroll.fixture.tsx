@@ -10,9 +10,9 @@ import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   NATIVE_CHAT_APPEARANCE_ROOT_CLASS,
   nativeChatAppearanceStyle
-} from '../../appearance/native-chat-appearance-style'
-import { NativeChatMessageList } from '../../NativeChatMessageList'
-import type { NativeChatLiveSession } from '../../session/terminal/read/native-chat-live-session-contract'
+} from '@/components/native-chat/appearance/native-chat-appearance-style'
+import { NativeChatMessageList } from '@/components/native-chat/NativeChatMessageList'
+import type { NativeChatLiveSession } from '@/components/native-chat/session/terminal/read/native-chat-live-session-contract'
 
 type Shown = {
   messages: NativeChatMessage[]
