@@ -93,6 +93,140 @@ function item(path = ':memory:') {
   return { store, uid, ask, comment, view, lastComment }
 }
 
+const OWNERS = [{ kind: 'owner' as const }]
+const inSlack = (userId: string, role: 'owner' | 'member', name?: string) => [
+  { kind: 'person' as const, source: 'slack' as const, userId, name, workspaceId: 'T1', role }
+]
+
+it('carries the unanswered questions, as asked, into a later set that keeps them', () => {
+  const { store, uid, ask, comment, view, lastComment } = item()
+  const go = {
+    prompt: GO,
+    options: [{ label: 'Go', detail: 'Tonight' }, { label: 'Wait' }],
+    recommended: 1,
+    multi: true
+  }
+  const merge = { prompt: MERGE, options: [{ label: 'Yes' }] }
+  const hosts = { prompt: HOSTS, options: [] }
+  const askFirst = { status: 'needs_you' as const, ask: { questions: [hosts, go] } }
+  store.set(uid, { ...askFirst, askedFor: OWNERS }, AGENT, NOW)
+  const first = store.get(uid)!.questionEvent!
+  comment(`${HOSTS} → Yes`, first)
+  const askToo = (question: typeof merge) =>
+    store.set(
+      uid,
+      {
+        status: 'needs_you',
+        ask: { questions: [question] },
+        askedFor: OWNERS,
+        keepUnanswered: true
+      },
+      AGENT,
+      NOW
+    )
+  askToo(merge)
+  expect(lastComment().data.ask).toEqual({ questions: [go, merge] })
+  const second = store.get(uid)!.questionEvent!
+  comment(`${GO} → Wait`, second)
+  expect(view().replyingTo).toMatchObject({ eventId: botItemEventId(second), line: MERGE })
+  // Asked again in the later set, a question is asked once, by its new options.
+  const mergeAgain = { prompt: MERGE, options: [{ label: 'Merge now' }] }
+  askToo(mergeAgain)
+  expect(lastComment().data.ask).toEqual({ questions: [mergeAgain] })
+  // Without the flag a later set still replaces it.
+  ask([HOSTS])
+  expect(lastComment().data.ask).toMatchObject({ questions: [{ prompt: HOSTS }] })
+})
+
+const asks = (...prompts: string[]) => ({
+  status: 'needs_you' as const,
+  ask: { questions: prompts.map((prompt) => ({ prompt, options: [] })) },
+  askedFor: OWNERS
+})
+const IN_THREAD = { askedInConversation: 'thread' }
+const PRIVATE = { suppressSlackOriginCard: true as const }
+
+// Kept there, a private question could show in Slack, or an answer miss the thread that asked.
+it.each([
+  ['privately', PRIVATE, AGENT, {}],
+  ['openly, the new ones privately', {}, AGENT, PRIVATE],
+  ['in a conversation', IN_THREAD, AGENT, {}],
+  ['outside the conversation', {}, AGENT, IN_THREAD],
+  ['from another chat', {}, { ...AGENT, chatId: 'other' }, {}]
+])('writes nothing when the unanswered questions were asked %s', (_, first, asker, next) => {
+  const { store, uid } = item()
+  store.set(uid, { ...asks(HOSTS), ...first }, asker, NOW)
+  const before = store.events(uid, 0, 200)
+  const later = { ...asks(GO), ...next, title: 'New title', keepUnanswered: true }
+  expect(() => store.set(uid, later, AGENT, NOW)).toThrow(/not asked in the same place/)
+  expect(store.events(uid, 0, 200)).toEqual(before)
+  expect(store.get(uid)?.title).toBe('Ship it')
+})
+
+it('keeps questions within one conversation, also after a /clear gave it a new session', () => {
+  const { store, uid, lastComment } = item()
+  store.set(uid, { ...asks(HOSTS), ...IN_THREAD }, AGENT, NOW)
+  const cleared = { askedInConversation: 'thread-after-clear' }
+  store.set(uid, { ...asks(GO), ...cleared, keepUnanswered: true }, AGENT, NOW)
+  expect(lastComment().data).toMatchObject({
+    ...cleared,
+    ask: { questions: [{ prompt: HOSTS }, { prompt: GO }] }
+  })
+})
+
+// Else an answer starts work with the rights of someone its question was never asked for.
+it.each([
+  ['someone else', inSlack('U_DANA', 'member'), GO],
+  ['someone else, and are asked again', inSlack('U_DANA', 'member'), HOSTS],
+  ['the owner in Slack, not in Orca', inSlack('U_OWNER', 'owner'), GO],
+  [
+    'a teammate who counts as the owner',
+    [{ ...OWNERS[0]!, as: inSlack('U_SOL', 'member')[0]! }],
+    GO
+  ],
+  ['the owner, with others beside them', [{ ...OWNERS[0]!, withOthers: true as const }], GO],
+  ["somebody Orca can't name", [{ kind: 'unknown' as const, notOwner: true as const }], GO],
+  ['nobody Orca kept', undefined, GO]
+])('writes nothing when the unanswered questions were asked for %s', (_, askedFor, later) => {
+  const { store, uid } = item()
+  store.set(uid, { ...asks(HOSTS), askedFor }, AGENT, NOW)
+  const before = [store.events(uid, 0, 200), store.get(uid)]
+  expect(() =>
+    store.set(uid, { ...asks(later), title: 'New title', keepUnanswered: true }, AGENT, NOW)
+  ).toThrow(/no record that .* are for the same people/)
+  expect([store.events(uid, 0, 200), store.get(uid)]).toEqual(before)
+})
+
+it('writes nothing when one person now counts by an account added by hand', () => {
+  const { store, uid } = item()
+  const [dana] = inSlack('U_DANA', 'member')
+  store.set(uid, { ...asks(HOSTS), askedFor: [dana!] }, AGENT, NOW)
+  const before = store.events(uid, 0, 200)
+  const added = { askedFor: [{ ...dana!, sharedAccount: 'dana' }], keepUnanswered: true }
+  expect(() => store.set(uid, { ...asks(GO), ...added }, AGENT, NOW)).toThrow(/same people/)
+  expect(store.events(uid, 0, 200)).toEqual(before)
+})
+
+it('keeps questions asked for one person, also under another name', () => {
+  const { store, uid, lastComment } = item()
+  store.set(uid, { ...asks(HOSTS), askedFor: inSlack('U_DANA', 'member') }, AGENT, NOW)
+  const renamed = { askedFor: inSlack('U_DANA', 'member', 'Dana') }
+  store.set(uid, { ...asks(GO), ...renamed, keepUnanswered: true }, AGENT, NOW)
+  expect(lastComment().data.ask).toMatchObject({ questions: [{ prompt: HOSTS }, { prompt: GO }] })
+})
+
+it('writes nothing when the unanswered and the new questions together pass the limit', () => {
+  const { store, uid, view } = item()
+  store.set(uid, asks(HOSTS, GO, MERGE), AGENT, NOW)
+  const first = store.get(uid)!.questionEvent!
+  const before = store.events(uid, 0, 200)
+  const later = { ...asks('A?', 'B?', 'C?'), title: 'New title', keepUnanswered: true }
+  expect(() => store.set(uid, later, AGENT, NOW)).toThrow(/up to 5/)
+  expect(store.events(uid, 0, 200)).toEqual(before)
+  expect(store.get(uid)?.title).toBe('Ship it')
+  expect(view().replyingTo).toMatchObject({ eventId: botItemEventId(first), line: HOSTS })
+})
+
 it('keeps a reply naming a replaced set off the later set, even with that set on an earlier page', () => {
   const { store, uid, ask } = item()
   const first = ask([HOSTS, GO])

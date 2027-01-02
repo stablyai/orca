@@ -137,6 +137,7 @@ const SET = defineMethod({
       ...closeGuard,
       comment,
       ask,
+      keepUnanswered: params.keepUnanswered,
       images,
       ...asked,
       ...(asks ? { askedFor: await startedWorkIsFor(context.runtime, writer.sessionId) } : {}),

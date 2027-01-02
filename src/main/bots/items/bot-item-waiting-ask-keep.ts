@@ -9,13 +9,22 @@ import {
   botItemWaitingAsk,
   type BotItemQuestionAnswers
 } from '../../../shared/bots/items/bot-item-question-answers'
-import { botItemQuestionLine, botItemQuestionShape } from '../../../shared/bots/items/bot-item-ask'
+import {
+  BOT_ITEM_ASK_LIMITS,
+  botItemAskOf,
+  botItemQuestionLine,
+  botItemQuestionShape,
+  type BotItemAsk
+} from '../../../shared/bots/items/bot-item-ask'
 import {
   botItemEventId,
   parseBotItemEventId,
   type BotItemActor
 } from '../../../shared/bots/items/bot-items'
 import { ellipsizeCodeUnits } from '../../../shared/text/surrogate-safe-text-slice'
+import type { DispatchAsker } from '#shared/bots/access/bot-acts-for'
+import { BotItemError } from './bot-item-error'
+import type { BotItemBotActor, BotItemSetInput } from './bot-items-input'
 import { eventRecordOf, eventViewOf, optionalInteger } from './bot-items-rows'
 
 /** The pairing rules a kept ask was worked out by; bump it with any change to what
@@ -96,6 +105,77 @@ function itemEventRecords(db: SyncDatabase, uid: string, upToId?: number) {
           .prepare('SELECT * FROM item_events WHERE item_uid = ? AND id <= ? ORDER BY id')
           .all(uid, upToId)
   return rows.map(eventRecordOf)
+}
+
+/** All Orca keeps on these askers but the name, and `relayed`, which every answer's mail sets. */
+const askersRights = (askers: readonly unknown[]): string =>
+  JSON.stringify(askers, (_, one: unknown) =>
+    one && typeof one === 'object' && !Array.isArray(one)
+      ? Object.fromEntries(
+          Object.entries(one)
+            .filter(([key]) => key !== 'name' && key !== 'relayed')
+            .sort(([a], [b]) => (a < b ? -1 : 1))
+        )
+      : one
+  )
+
+/** Never for somebody Orca can't name, or an ask from before it kept whom one was for. */
+const askedForSame = (earlier: unknown, now: readonly DispatchAsker[] = []): boolean =>
+  Array.isArray(earlier) &&
+  now.length > 0 &&
+  now.every(({ kind }) => kind !== 'unknown') &&
+  askersRights(earlier) === askersRights(now)
+
+/** `ask` led by the waiting ask's unanswered questions, as they were asked; one it asks again is asked
+ *  once. Refused unless both asks are for the same people in the same way, and show, and take their answers,
+ *  in the same place. */
+export function askWithUnanswered(
+  db: SyncDatabase,
+  uid: string,
+  ask: BotItemAsk,
+  place: Pick<BotItemSetInput, 'askedFor' | 'askedInConversation' | 'suppressSlackOriginCard'>,
+  actor: BotItemBotActor
+): BotItemAsk {
+  const events = itemEventRecords(db, uid).map(eventViewOf)
+  const waiting = botItemWaitingAsk({ status: 'working' }, events)
+  const earlier = events.find((event) => event.id === waiting?.askId)
+  const unanswered = (botItemAskOf(earlier?.data ?? {})?.questions ?? []).filter(
+    (_, index) => waiting?.answers[index] === null
+  )
+  if (!earlier || unanswered.length === 0) {
+    return ask
+  }
+  // One ask names its people for all its answers. First, as the other refusal says to drop the flag.
+  if (!askedForSame(earlier.data.askedFor, place.askedFor)) {
+    throw new BotItemError(
+      'invalid_argument',
+      '--keep-unanswered was refused and the item was not changed. Orca has no record that its unanswered questions and this turn are for the same people, with the same details (such as role, linked account and where they asked). Wait until those questions are answered, then ask the new one. Without --keep-unanswered the new question replaces them, and any you ask again count as asked for the people this turn is for.'
+    )
+  }
+  const asked = new Set(ask.questions.map((question) => question.prompt))
+  const kept = unanswered.filter((question) => !asked.has(question.prompt))
+  if (kept.length === 0) {
+    return ask
+  }
+  const samePlace =
+    earlier.actor.kind === 'bot' &&
+    earlier.actor.chatId === actor.chatId &&
+    !earlier.data.askedInConversation === !place.askedInConversation &&
+    !earlier.data.suppressSlackOriginCard === !place.suppressSlackOriginCard
+  if (!samePlace) {
+    throw new BotItemError(
+      'invalid_argument',
+      "The unanswered questions were not asked in the same place (another chat or conversation, or privately). Nothing was changed. Ask from the chat and conversation that asked them, or ask again the ones that still matter without --keep-unanswered. Asked again here, a private question can show in the item's Slack thread."
+    )
+  }
+  const questions = [...kept, ...ask.questions]
+  if (questions.length > BOT_ITEM_ASK_LIMITS.questions) {
+    throw new BotItemError(
+      'invalid_argument',
+      `Unanswered questions kept: ${kept.length}; new: ${ask.questions.length}. An ask takes up to ${BOT_ITEM_ASK_LIMITS.questions}. Nothing was changed.`
+    )
+  }
+  return { ...ask, questions }
 }
 
 const ASKED_TEXT_MAX = 2_500
