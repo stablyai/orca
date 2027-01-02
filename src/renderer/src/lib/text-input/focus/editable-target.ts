@@ -13,9 +13,10 @@ export function isNativeChatPaneTarget(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest('[data-native-chat-root]') !== null
 }
 
-// Hidden textareas that stand for terminal, emulator or streamed-page focus, not a text field the user edits.
+// Hidden textareas that stand for terminal, code editor, emulator or streamed-page focus, not a text field the user edits.
 export const BROWSER_KEYBOARD_PROXY_SELECTOR = '[data-browser-keyboard-proxy]'
-export const INPUT_PROXY_SELECTOR = `.xterm-helper-textarea, [data-emulator-keyboard-proxy], ${BROWSER_KEYBOARD_PROXY_SELECTOR}`
+export const CODE_EDITOR_KEYBOARD_PROXY_ATTRIBUTE = 'data-code-editor-keyboard-proxy'
+export const INPUT_PROXY_SELECTOR = `.xterm-helper-textarea, [${CODE_EDITOR_KEYBOARD_PROXY_ATTRIBUTE}] textarea.inputarea, [data-emulator-keyboard-proxy], ${BROWSER_KEYBOARD_PROXY_SELECTOR}`
 
 // Share the capture-listener guard so app/onboarding shortcuts cannot hijack active text edits.
 export function isEditableTarget(target: EventTarget | null): boolean {
