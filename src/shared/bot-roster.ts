@@ -23,6 +23,7 @@ import {
 import { stripAnsiEscapeSequences } from './terminal/protocol/escape/ansi-escape-sequences'
 import { foldSearchText } from './locale-lowercase-index'
 import { isSafeDisplayText, toSafeDisplayLine } from './text/display-text-safety'
+import { normalizeTypedName } from './text/typed-name-normalization'
 
 /** `--to bot:<name>` or `--to bot:<id>` mails that bot. */
 export const BOT_ADDRESS_PREFIX = 'bot:'
@@ -90,12 +91,17 @@ export function botOfTypedName<B extends Pick<Bot, 'id' | 'name'>>(
   bots: readonly B[],
   typed: string
 ): B | null {
-  const exact = botOfAddress(bots, typed)
-  if (exact) {
-    return exact
+  const byId = bots.find((bot) => bot.id === typed)
+  if (byId) {
+    return byId
   }
-  const key = foldSearchText(typed)
-  const folded = bots.filter((bot) => foldSearchText(bot.name) === key)
+  const normalized = normalizeTypedName(typed)
+  const exact = bots.filter((bot) => normalizeTypedName(bot.name) === normalized)
+  if (exact.length > 0) {
+    return exact.length === 1 ? exact[0]! : null
+  }
+  const key = normalizeTypedName(foldSearchText(typed))
+  const folded = bots.filter((bot) => normalizeTypedName(foldSearchText(bot.name)) === key)
   return folded.length === 1 ? folded[0]! : null
 }
 
@@ -166,6 +172,10 @@ export function botRosterFields(
 export function botLinkedPlaces(
   bot: Pick<
     Bot,
+    | 'id'
+    | 'name'
+    | 'agent'
+    | 'paused'
     | 'slack'
     | 'slackApps'
     | 'linear'
