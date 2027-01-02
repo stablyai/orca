@@ -42,13 +42,13 @@ export function recordToasts(toasts: readonly ToastT[]): void {
   const live: typeof active = new Map()
   const added: ToastEntry[] = []
   for (const item of toasts) {
-    if (item.type === 'loading' || item.toasterId) {
+    if (item.toasterId) {
       continue
     }
     // Sonner reuses IDs after dismissal. Only replace updates to a still-visible toast.
     const id = active.get(item.id) ?? ++nextId
     live.set(item.id, id)
-    if (seen.has(item)) {
+    if (item.type === 'loading' || seen.has(item)) {
       continue
     }
     seen.add(item)
