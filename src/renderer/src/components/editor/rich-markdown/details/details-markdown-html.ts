@@ -312,7 +312,7 @@ function stripEditableNestedDetails(
       return result + tagSource.slice(index)
     }
 
-    // An indented section can belong to a list item, which cannot hold a toggle.
+    // An indented section can belong to a list item, which may not keep it as a toggle.
     if (maskedBody !== null && nestedStart > 0 && bodyHtml[nestedStart - 1] !== '\n') {
       return null
     }

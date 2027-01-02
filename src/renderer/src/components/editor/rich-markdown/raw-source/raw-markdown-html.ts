@@ -65,17 +65,20 @@ function matchBlockHtml(content: string, start: number): string | null {
   return isLineOnlyHtml(line) ? line : null
 }
 
-// Saving a toggle drops paragraph tags, and a list in its body can split a toggle it holds. Either
-// change to the HTML would lock the file to code mode.
-const UNSAFE_IN_LIST_TOGGLE = /<\/?p\b|<br\b|\n[ \t]+<details\b/i
+// Saving rewrites these, and the changed HTML would lock the file to code mode: paragraph tags,
+// comments, padded or uppercase tags, and a nested toggle that a list above it could take in.
+const REWRITTEN_TOGGLE_HTML =
+  /<\/?p\b|<br\b|<!--|<(?:\/?summary|\/details)\s+>|\n[ \t]+<details\b|\S[ \t]*\n<details\b/i
+const UPPERCASE_TAG = /<\/?[a-z]*[A-Z]/
+const BARE_LIST_MARKER = /^[ \t]*(?:(?:[-+*]|\d+[.)])[ \t]*)+(?:\[[ xX]\][ \t]*)?$/
 
-/** An editable toggle in a list item: its source end, and its HTML without the item's indent. */
+/** A toggle in a list item: its source end, and its HTML without the item's indent if it is editable. */
 function matchListItemToggle(
   source: string,
   index: number,
   column: number,
   matchDetails: ReturnType<typeof createDetailsMatcher>
-): { end: number; html: string } | null {
+): { end: number; html: string | null } | null {
   const indent = /^ */.exec(source.slice(index, index + column + 4))![0].length
   const start = index + indent
   // Four columns past the item's text is code.
@@ -83,25 +86,27 @@ function matchListItemToggle(
     return null
   }
   const raw = matchDetails(start)?.raw
-  if (!raw || source.slice(start + raw.length, findLineEnd(source, start + raw.length)).trim()) {
+  if (!raw) {
     return null
   }
-  // A table directly above takes in the line as a row.
-  if (source.slice(source.lastIndexOf('\n', index - 2) + 1, index).includes('|')) {
-    return null
-  }
+  const end = start + raw.length
   const lines = raw.split('\n')
   // A shallower line can end the list item, so the toggle is not all in it.
-  if (lines.some((line, i) => i > 0 && line.trim() !== '' && cutColumns(line).width < column)) {
-    return null
+  if (
+    source.slice(end, findLineEnd(source, end)).trim() !== '' ||
+    lines.some((line, i) => i > 0 && line.trim() !== '' && cutColumns(line).width < column)
+  ) {
+    return { end, html: null }
   }
   const html = lines.map((line, i) => (i > 0 ? cutColumns(line, indent).rest : line)).join('\n')
   const toggle = matchDetailsHtmlBlock(html, 0)
-  return toggle?.raw === html &&
+  const masked = maskMarkdownCodeTags(html)
+  const isEditable =
+    toggle?.raw === html &&
     isEditableDetailsHtmlBlock(toggle) &&
-    !UNSAFE_IN_LIST_TOGGLE.test(maskMarkdownCodeTags(html))
-    ? { end: start + raw.length, html }
-    : null
+    !REWRITTEN_TOGGLE_HTML.test(masked) &&
+    !UPPERCASE_TAG.test(masked)
+  return { end, html: isEditable ? html : null }
 }
 
 type RawMarkdownHtmlEncodeOptions = { htmlSuperscriptLinks?: boolean }
@@ -250,6 +255,7 @@ function encodeMarkdownSource(
   const unclosedRunParagraphEnds = new Map<number, number>()
   const readListContentColumn = createListContentColumnReader()
   let listContentColumn = 0
+  let htmlToggleEnd = 0
 
   while (index < source.length) {
     const isLineStart = index === 0 || source[index - 1] === '\n'
@@ -376,16 +382,24 @@ function encodeMarkdownSource(
         continue
       }
 
-      const listToggle = codec.allowTagsInDetailsCode
-        ? matchListItemToggle(source, index, listContentColumn, matchDetails)
-        : null
-      if (listToggle) {
+      // Inside a toggle that stays HTML, nested ones do too.
+      const listToggle =
+        codec.allowTagsInDetailsCode && index >= htmlToggleEnd
+          ? matchListItemToggle(source, index, listContentColumn, matchDetails)
+          : null
+      if (listToggle?.html) {
+        // A table or a line of text directly above could take in the envelope. Under a bare
+        // marker nothing can, and a blank line there would end the item.
+        const lineAbove = source.slice(source.lastIndexOf('\n', index - 2) + 1, index - 1)
+        const gap = lineAbove.trim() === '' || BARE_LIST_MARKER.test(lineAbove) ? '' : '\n'
         // Every list tokenizer keeps a one-line envelope whole; raw toggle lines would be split.
-        result += ' '.repeat(listContentColumn) + transport.create('block-html', listToggle.html)
+        result +=
+          gap + ' '.repeat(listContentColumn) + transport.create('block-html', listToggle.html)
         index = listToggle.end
         envelopeEnds?.push({ encoded: result.length, source: index })
         continue
       }
+      htmlToggleEnd = listToggle?.end ?? htmlToggleEnd
 
       const blockHtml = matchBlockHtml(source, index)
       if (blockHtml) {
