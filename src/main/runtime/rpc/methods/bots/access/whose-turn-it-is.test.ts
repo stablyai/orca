@@ -566,4 +566,23 @@ it('holds a Member, and who Orca doesn’t know, on a bot without a team once so
       expect(await refusedFor(wrote), JSON.stringify(wrote)).toBe(false)
     }
   }
+  // Made an Admin in their turn, they still may pause their own automation in it, and only theirs.
+  Object.assign(bot, { shares })
+  const opener = message('m1', typed('lea'))
+  await writerLines.line(RANGER_THREAD, asMessage(opener.body), false)
+  Object.assign(bot, { shares: byHand })
+  journals[RANGER_THREAD] = [opener]
+  const pauseRefused = async (home?: string) => {
+    const of = { botId: 'ranger', runsIn: 'new' as const, resultsTo: 'chat' as const, home }
+    const { automations } = runtime.parts.commands
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: whose an automation is reads only its bot.
+    vi.spyOn(automations, 'show').mockReturnValue({ bot: of } as ReturnType<
+      typeof automations.show
+    >)
+    const pause = { id: 'a1', updates: { enabled: false } }
+    return await memberTurnRefuses(runtime, 'automation.update', pause, RANGER_THREAD, {
+      caller: LOCAL_CLI_RPC_CALLER
+    })
+  }
+  expect([await pauseRefused('lea'), await pauseRefused()]).toEqual([false, true])
 })
