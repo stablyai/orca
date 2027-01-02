@@ -2,7 +2,6 @@ import { pluginPanelTabKey } from '../../../../../shared/plugins/frames/plugin-t
 import {
   PLUGIN_VIEW_NO_WORKSPACE_CODE,
   PLUGIN_VIEW_NOT_SHOWN_CODE,
-  PLUGIN_VIEW_PAGE_CAPTURE_CODE,
   type PluginViewCapture,
   type PluginViewReply,
   type PluginViewRequest
@@ -34,7 +33,7 @@ import {
 } from './plugin-view-panel-settle'
 import { restoreActedPanel, settleAndActOnPanel } from './plugin-view-capture-acts'
 import { openPluginPage } from '../pages/plugin-pages'
-import { pluginPanelNotShownReason } from './plugin-view-shown'
+import { pluginPageNotShownReason, pluginPanelNotShownReason } from './plugin-view-shown'
 import { endPluginShotReplay, replayPluginPanel } from './plugin-view-replay'
 import { showWorkspaceForFile } from './plugin-view-editor-workspace'
 import { captureOpenEditor } from './plugin-view-editor-capture'
@@ -111,16 +110,32 @@ async function openPanel(
     return fail(requestId, 'panel_unavailable', `This window does not list ${tabKey} yet.`)
   }
   if (panel.placement === 'page') {
-    if (capture) {
-      return fail(
-        requestId,
-        PLUGIN_VIEW_PAGE_CAPTURE_CODE,
-        'Orca cannot capture a plugin page yet.'
-      )
+    const away = pluginPageNotShownReason(useAppStore.getState(), tabKey)
+    const wasShown = away === null
+    if (capture?.ifShown && away) {
+      return fail(requestId, PLUGIN_VIEW_NOT_SHOWN_CODE, away)
     }
-    return (await openPluginPage(tabKey))
-      ? { requestId, ok: true }
-      : fail(requestId, 'page_not_opened', 'The page did not open, because Settings stayed open.')
+    if (!wasShown) {
+      if (capture && useAppStore.getState().activeView === 'settings') {
+        return fail(
+          requestId,
+          'page_not_opened',
+          'Close Settings before capturing a plugin page.'
+        )
+      }
+      const opened = await openPluginPage(tabKey)
+      if (!opened) {
+        return fail(
+          requestId,
+          'page_not_opened',
+          'The page did not open, because Settings stayed open.'
+        )
+      }
+    }
+    if (!capture) {
+      return { requestId, ok: true }
+    }
+    return capturePanel(requestId, tabKey, capture, !wasShown)
   }
   if (capture?.ifShown) {
     // Never open or switch: the person may have moved on to another tab.
@@ -145,7 +160,8 @@ async function openPanel(
 async function capturePanel(
   requestId: string,
   tabKey: string,
-  capture: PluginViewCapture
+  capture: PluginViewCapture,
+  openedPage = false
 ): Promise<PluginViewReply> {
   const wantDark = capture.colorScheme === undefined ? null : capture.colorScheme === 'dark'
   usePluginViewCaptureStore.getState().begin({
@@ -193,7 +209,8 @@ async function capturePanel(
       ...(prepared.pendingRequests === undefined
         ? {}
         : { pendingRequests: prepared.pendingRequests }),
-      ...(prepared.actions ? { actions: prepared.actions } : {})
+      ...(prepared.actions ? { actions: prepared.actions } : {}),
+      ...(openedPage ? { openedPage: true as const } : {})
     }
   }
 }
