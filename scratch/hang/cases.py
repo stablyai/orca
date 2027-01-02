@@ -164,16 +164,20 @@ def on_network(fs, kind, delay_ms, rate, stall_after=None):
         if kind in ('read', 'outage'):
             put_big(case, f'{backing}/data')
         elif kind == 'upgrade':
-            put_old(case, f'{backing}/data')
+            put_old(case, f'{backing}/data/profiles/local-default' if fs == 'sshfs' else f'{backing}/data')
+            if fs == 'sshfs':
+                sh(f'cp {TEMPLATE}/big/.orca-data/orca-profile-index.json {backing}/data/')
         port, stall = media.relay(2049 if fs == 'nfs' else int(os.environ['PROBE_SSH_PORT']), delay_ms, rate)
         if fs == 'nfs':
             at = media.nfs(case.user, backing, port)
         else:
-            at = f'/media-probe/{case.user}'
-            sh(f'mkdir -p {at}')
-            media.sshfs(case, at, backing, port)
+            # The server cannot make its sockets on sshfs, so only its profiles are there; the rest stays local.
+            at = f'{case.data}/profiles'
+            sh(f'cp -a {backing}/data/. {case.data}/ && rm -rf {at} && install -d -m 700 -o {case.user} {at}')
+            sh(f'mkdir -p {backing}/data/profiles && chown -R {case.user}: {backing}/data {case.data}')
+            media.sshfs(case, at, f'{backing}/data/profiles', port)
         sh('sync; echo 3 > /proc/sys/vm/drop_caches')
-        case.data, case.mount = f'{at}/data', at
+        case.data, case.mount = f'{at}/data' if fs == 'nfs' else case.data, at
         case.note('place', fs=sh(f'findmnt -no FSTYPE {at}').strip(), delay_ms=delay_ms, rate=rate, stall_after=stall_after)
         if stall_after is not None:
             case.on_launch = lambda: threading.Timer(stall_after, lambda: (open(stall, 'w').close(), case.note('network-gone'))).start()
@@ -219,6 +223,7 @@ SLOW = {
     'sshfs-upgrade': on_network('sshfs', 'upgrade', 10, 1_500_000),
     'sshfs-outage': on_network('sshfs', 'outage', 0, 3_000_000, stall_after=15),
     'sshfs-small': on_network('sshfs', 'small', 1500, 0),
+    'sshfs-small4': on_network('sshfs', 'small', 4000, 0),
     'tmpfs-starved': starved,
     'lock-lease': lease,
 }

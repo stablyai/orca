@@ -58,3 +58,11 @@ The switches may be raised on this evidence only if every row passes. A missed h
 | *-small | new profile over a 1.5 s delay, kept in memory on the far side |
 | tmpfs-starved | data in tmpfs, 0.1% of one core once the server holds its lock |
 | lock-lease | another process holds a file lease on the profile index |
+
+## Changes after results were seen
+
+Added after run 53234208473 (hang, fs and healthy counted there; its slow parts were pilots) and a local try-out of the sshfs cases, before the first counted slow run. Nothing above is edited.
+
+1. **sshfs: only the `profiles` folder is on sshfs, the rest of the data folder is local.** With the whole data folder on sshfs the server quits with EPERM when it makes its socket, so it can never prove it was working. Those pilot checks are INVALID. In the local try-out the new arrangement published for read, outage and upgrade; small was not finished.
+2. **New kind `sshfs-small4`: as sshfs-small, with a 4 s delay instead of 1.5 s.** Chosen after seeing that 1.5 s was kept in the pilot and that 4 s was taken as hung locally. Judged by the same rule, but reported separately as a case picked for being hard. `sshfs-small` stays at 1.5 s.
+3. lock-lease was taken as HUNG in both pilots. It stays in the table unchanged and its row is expected to fail.
