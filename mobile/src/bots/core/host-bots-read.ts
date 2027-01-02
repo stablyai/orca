@@ -1,7 +1,10 @@
 import type { ExpectedRuntimeSource } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import * as z from 'zod'
 import { isRecord } from '#shared/validation/record'
-import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId
+} from '#shared/execution-host/execution-host'
 import type { ConnectorCloudStatus } from '#shared/bots/connectors/connector-cloud-status'
 import {
   BOTS_CREATE_RUNTIME_CAPABILITY,
@@ -12,7 +15,10 @@ import {
 } from '#shared/bot-runtime-capabilities'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { MobileRelayHost } from '#shared/remote-runtime/relay/mobile-relay-hosts-contract'
-import type { RelayHostsFeed } from '../../worktree/execution-hosts/relay-hosts-feed'
+import {
+  relayHostsFeed,
+  type RelayHostsFeed
+} from '../../worktree/execution-hosts/relay-hosts-feed'
 import { readViewBase } from '../../query/host-read-client'
 import {
   decodeHostStatusReply,
@@ -25,6 +31,7 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import { noteListedBots } from '../avatars/bot-avatar-uploads'
+import { keepMentionBotListing } from '../hosts/kept-mention-bot-listings'
 import {
   pendingHostBotReads,
   publishHostBots,
@@ -299,6 +306,20 @@ export async function readHostBots(
     }
     publishHostBots(key, read, source, verifiedInstall, listedEpoch)
     noteListedBots(client, key, read.bots)
+    // Kept for `@` while the server is away, only once its own answers match the computer's list.
+    const desktop = readViewBase(client).requestRoute?.(undefined)?.intermediary
+    const server = desktop && parseExecutionHostId(exec)
+    const listed = relay?.installationId ?? relayInstall(desktop && relayHostsFeed(desktop), exec)
+    const sameRuntime = statusReply._meta?.runtimeId === listRuntime
+    if (
+      server?.kind === 'runtime' &&
+      listed &&
+      listed === installation &&
+      sameRuntime &&
+      !read.incomplete
+    ) {
+      keepMentionBotListing(key.slice(0, key.indexOf('\n')), server.id, listed, read.bots)
+    }
     return read
   } catch {
     return { kind: 'unreadable' }

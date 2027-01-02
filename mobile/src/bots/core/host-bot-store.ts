@@ -171,8 +171,7 @@ export const listedHostBotsEpoch = (key: string): string | undefined => entries.
 
 export const listedHostBotsMeta = (
   key: string
-): Pick<HostBotsEntry, 'source' | 'installationId' | 'epoch' | 'incomplete'> | undefined =>
-  entries.get(key)
+): Pick<HostBotsEntry, 'source' | 'installationId' | 'epoch'> | undefined => entries.get(key)
 
 export function setBotHostKeys(key: string, bots: readonly PhoneBot[]): void {
   for (const bot of bots) {
@@ -184,10 +183,7 @@ export function publishHostBots(
   key: string,
   read: Pick<HostBotsEntry, 'bots' | 'hideBotCreated'> &
     Partial<
-      Pick<
-        HostBotsEntry,
-        'needsYou' | 'connectorStatus' | 'threadReplies' | 'teams' | 'incomplete' | 'movedHomes'
-      >
+      Pick<HostBotsEntry, 'needsYou' | 'connectorStatus' | 'threadReplies' | 'teams' | 'movedHomes'>
     >,
   source?: number,
   installationId?: string | null,
@@ -201,7 +197,6 @@ export function publishHostBots(
     connectorStatus,
     threadReplies = false,
     teams,
-    incomplete,
     movedHomes
   } = read
   setBotHostKeys(key, bots)
@@ -210,7 +205,6 @@ export function publishHostBots(
     source,
     installationId,
     epoch,
-    ...(incomplete ? { incomplete: true as const } : {}),
     bots,
     hideBotCreated,
     needsYou,

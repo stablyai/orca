@@ -198,8 +198,7 @@ export function buildRelayedServerTargets(
         server,
         hostLabel: s.label,
         offline: !connected || s.relay !== 'ready',
-        restorableOffline:
-          !authFailed && !s.stoppedOnDesktop && s.relay === 'unavailable' && Boolean(installationId)
+        restorableOffline: !authFailed && s.relay === 'unavailable' && Boolean(installationId)
       })
     }
   }

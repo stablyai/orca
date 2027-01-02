@@ -145,7 +145,7 @@ export function useMobileCrossHostMentions(p: {
       const reqs = targets.map((s) => ({ exec: s.exec, installationId: s.installationId! }))
       let flight!: Promise<void>
       flight = readKeptMentionBotListings(pairedHostId, reqs)
-        .then((res) => {
+        .then((byExec) => {
           if (st.restoreInFlight !== flight) {
             return
           }
@@ -155,7 +155,7 @@ export function useMobileCrossHostMentions(p: {
             stateRef.current !== st ||
             keptBotsRevoked(pairedHostId) ||
             keptBotsGeneration(pairedHostId) !== startGen ||
-            res.status !== 'ok'
+            !byExec
           ) {
             return
           }
@@ -172,7 +172,7 @@ export function useMobileCrossHostMentions(p: {
               continue
             }
             st.restoredChecked.set(cur.hostKey, cur.installationId)
-            const kept = res.byExec.get(cur.exec)
+            const kept = byExec.get(cur.exec)
             if (kept?.length && h.stageRestoredHost(st.staged, cur, feed, kept, gT())) {
               stagedAny = true
             }
