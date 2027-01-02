@@ -35482,6 +35482,8 @@
       "openFileFailed": "{{name}} のフォルダーを開けませんでした。",
       "accountChecking": "確認中…",
       "noHome": "{{name}} のソウルとメモリーはここでは開けません。{{path}} のフォルダーに保存されています。",
+      "noHomeShared": "{{name}} のソウルとメモリーはここでは開けません。",
+      "notYours": "{{name}} の設定は変更できません。",
       "unreadOffline": "{{host}} がオンラインに戻ると {{file}} が開きます。",
       "itemsStale": {
         "days": "{{days}} 日",

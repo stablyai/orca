@@ -35437,6 +35437,8 @@
       "openFileFailed": "Impossible d’ouvrir le dossier de {{name}}.",
       "accountChecking": "Vérification…",
       "noHome": "Impossible d’ouvrir ici l’âme et la mémoire de {{name}}. Elles restent dans son dossier à l’emplacement {{path}}.",
+      "noHomeShared": "Impossible d’ouvrir ici l’âme et la mémoire de {{name}}.",
+      "notYours": "Vous ne pouvez pas modifier les réglages de {{name}}.",
       "unreadOffline": "{{file}} s’ouvrira dès que {{host}} sera de retour.",
       "itemsStale": {
         "days": "{{days}} jours",
