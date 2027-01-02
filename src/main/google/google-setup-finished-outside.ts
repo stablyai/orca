@@ -75,7 +75,7 @@ export function reconcileGoogleSetupFinishedOutside(
   const outside = GOOGLE_SETUP_STEPS.some(
     (step) => marked.steps[step]?.note === GOOGLE_SETUP_FINISHED_OUTSIDE_NOTE
   )
-  if (marked.state !== 'running' || !outside || googleSetupDoneRefusal(marked, google)) {
+  if (marked.state !== 'running' || !outside || googleSetupDoneRefusal(marked, google, access)) {
     return marked
   }
   const next = googleSetupRuns().apply(marked.botId, 'owner', { action: 'done' })

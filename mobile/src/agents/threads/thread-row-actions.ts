@@ -71,8 +71,8 @@ export function threadSwipeActions(
     label: labels[action],
     accessibilityLabel: menuLabel(action, t),
     icon: ICONS[action],
-    background: action === 'done' ? colors.mergeGreen : colors.textMuted,
-    foreground: action === 'done' ? colors.onMergeGreen : colors.onAccent,
+    background: action === 'done' ? colors.mergeGreen : colors.answerCardRow,
+    foreground: action === 'done' ? colors.onMergeGreen : colors.textPrimary,
     leaves: action !== 'snooze',
     onPress: pressOf(action, subject, handlers)
   }))

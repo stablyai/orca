@@ -51,7 +51,8 @@ const WorksAs: z.ZodType<GitHubWorksAs> = lazyZodSchema(() =>
     z.object({
       kind: z.literal('bot'),
       canSignIn: z.boolean(),
-      onTeam: z.literal(true).optional().catch(undefined)
+      onTeam: z.literal(true).optional().catch(undefined),
+      pushesAsPerson: z.literal(true).optional().catch(undefined)
     }),
     z.object({ kind: z.literal('none') })
   ])
@@ -83,7 +84,12 @@ export const ConnectorGitHubState = lazyZodSchema(() =>
         /** The user or organization the app is installed on. */
         accountLogin: GitHubLogin,
         /** Null when the app may use every repository of that account. */
-        repositories: z.array(z.object({ fullName: z.string().min(1) })).nullable()
+        repositories: z.array(z.object({ fullName: z.string().min(1) })).nullable(),
+        /** How far the app may go with code there; absent when its owner hasn't approved it, or an
+         *  older cloud doesn't say. */
+        codeAccess: z.enum(['read', 'write']).optional().catch(undefined),
+        /** GitHub's page where the account's owner approves what the app asks for. */
+        settingsUrl: z.string().url().optional().catch(undefined)
       })
     ),
     /** For the name on the commits of a bot that works as the app; absent from an older cloud and while
@@ -198,7 +204,7 @@ export function gitHubOwnAccount(
 }
 
 /** The account the bot works as on GitHub, as it is written there; null where it can't work there yet,
- *  undefined where its host doesn't say. */
+ *  undefined where its host doesn't say, or the person's git login is part of it. */
 export function gitHubAccountWorkedAs(
   state: ConnectorGitHubState | null,
   botId: string
@@ -206,6 +212,9 @@ export function gitHubAccountWorkedAs(
   const worksAs = gitHubWorksAsOf(state, botId)
   if (worksAs?.kind === 'none') {
     return null
+  }
+  if (worksAs?.kind === 'bot' && worksAs.pushesAsPerson) {
+    return undefined
   }
   return worksAs && ('name' in worksAs ? `@${worksAs.name}` : 'orca-bots')
 }

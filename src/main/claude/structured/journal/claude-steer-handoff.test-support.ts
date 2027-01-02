@@ -14,6 +14,7 @@ import type { ClaudeKeptAgentConnection } from '../../relay/claude-kept-agent-co
 import { CLAUDE_RELAY_KEEP, feedClaudeKeptModeLines } from '../../relay/claude-relay-kept-mode'
 import type { RelayedProviderChild } from '../../../provider-relay/relayed-provider-child'
 import type { ClaudeUnansweredSend } from '../../subagents/claude-subagent-journaled-identities'
+import { claudeUnwrittenUserMessageError } from '../../sdk-transport/claude-agent-sdk-user-message-queue'
 import { ClaudeStructuredSessionAdapter } from '../claude-structured-session-adapter'
 import type { ClaudeLateDispatchOutcome } from '../claude-structured-dispatch-state'
 import { CLAUDE_STRUCTURED_BASE_OPTIONS } from '../launch/claude-structured-launch-resolution'
@@ -44,6 +45,9 @@ function keptRelayChild(initLine: string | undefined): RelayedProviderChild {
 
 export function openClaudeSessionHarness(options?: {
   holdInterrupt?: boolean
+  interrupt?: () => Promise<undefined>
+  refusesMove?: boolean
+  onSettled?: (settlement: { sessionId: string } & ClaudeLateDispatchOutcome) => void
   kept?: KeptClaudeHarnessState
 }) {
   let handlers: ClaudeStreamJsonConnectionHandlers = {}
@@ -51,6 +55,8 @@ export function openClaudeSessionHarness(options?: {
   const writes: { identity: AgentJournalItemIdentity; body: AgentJournalItemBody }[] = []
   const itemsById = new Map<string, AgentJournalRenderItem>()
   const heldChanges: string[][] = []
+  const moved: string[] = []
+  let failingWrite: (() => void) | undefined
   const lateSettlements: ({ sessionId: string } & ClaudeLateDispatchOutcome)[] = []
 
   const sink: StructuredAgentSessionEventSink = {
@@ -100,6 +106,7 @@ export function openClaudeSessionHarness(options?: {
     },
     onDispatchSettledLate: (settlement) => {
       lateSettlements.push(settlement)
+      options?.onSettled?.(settlement)
     },
     resolveLaunch: async () => ({
       pathToClaudeCodeExecutable: '/usr/local/bin/claude',
@@ -123,17 +130,30 @@ export function openClaudeSessionHarness(options?: {
           if (beforeDispatch) {
             await beforeDispatch()
           }
+          if (failingWrite) {
+            failingWrite()
+            failingWrite = undefined
+            throw claudeUnwrittenUserMessageError(new Error('closed'))
+          }
           sent.push(message)
         },
         close: async () => true,
         interrupt: () =>
-          options?.holdInterrupt ? new Promise(() => {}) : Promise.resolve(undefined),
+          options?.holdInterrupt
+            ? new Promise(() => {})
+            : (options?.interrupt?.() ?? Promise.resolve(undefined)),
         cancelAsyncMessage: async () => false,
         setModel: async () => {},
         setPermissionMode: async () => {},
         applyFlagSettings: async () => {},
         stopTask: async () => {},
-        backgroundTask: async () => false,
+        backgroundTask: async (toolUseId) => {
+          moved.push(toolUseId)
+          if (options?.refusesMove) {
+            throw new Error('background tasks are disabled')
+          }
+          return true
+        },
         supportedModels: async () => [],
         mcpServerStatus: async () => [],
         initializationResult: async () => ({
@@ -203,5 +223,31 @@ export function openClaudeSessionHarness(options?: {
     }
   }
 
-  return { adapter, sent, emit, startSession, writes, itemsById, lateSettlements, heldChanges }
+  const askToRun = (toolUseID: string) =>
+    handlers.canUseTool?.(
+      'Bash',
+      { command: 'cat log' },
+      {
+        signal: new AbortController().signal,
+        toolUseID,
+        requestId: `ask-${toolUseID}`
+      }
+    )
+
+  return {
+    adapter,
+    askToRun,
+    sent,
+    emit,
+    startSession,
+    writes,
+    itemsById,
+    lateSettlements,
+    heldChanges,
+    moved,
+    /** `during` runs before the write fails. */
+    failNextWrite: (during: () => void) => {
+      failingWrite = during
+    }
+  }
 }

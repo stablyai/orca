@@ -76,6 +76,11 @@ export function projectSessionWorker(
   const running = structured ? structuredWorkerSession(structured) : null
   const provider = running?.kind === 'here' ? running.record.provider : structured?.agent
   const state = sessionWorkerState(worker, durable)
+  const phase: OrchestrationSessionWorker['phase'] =
+    (state === 'working' || state === 'unverifiable') &&
+    (durable.workerState === 'starting' || durable.workerState === 'stopping')
+      ? durable.workerState
+      : undefined
   const summary = batch.taskSummaries
     ? batch.taskSummaries.has(worker.taskId)
       ? (batch.taskSummaries.get(worker.taskId) ?? null)
@@ -98,6 +103,7 @@ export function projectSessionWorker(
     title: batch.taskTitles?.get(worker.taskId) ?? workerTaskTitle(task) ?? worker.taskId,
     agent: worker.provider?.id ?? provider ?? requestedAgent(workerDispatch?.start_options),
     state,
+    ...(phase ? ({ phase } satisfies AddedReplyField<OrchestrationSessionWorker, 'phase'>) : {}),
     activity: sessionWorkerActivity(worker, chatSessionId, chatStatusRows),
     ...sessionWorkerBackgroundWait(worker, state, chatSessionId, chatStatusRows),
     pendingQuestion: hasPendingQuestion(worker),

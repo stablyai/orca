@@ -3,18 +3,59 @@ import {
   type EditorBufferViewIndex
 } from '@/store/slices/editor/buffers/editor-buffer-views'
 
+type PendingEditorAutosave = { flush: () => void; hasChange: () => boolean }
 type PendingEditor = {
   flush: () => void
   hasChange?: () => boolean
   preserve?: () => void
+  autosave?: PendingEditorAutosave
   text?: () => PendingEditorText | undefined
 }
 
 /** A file's text with a view's pending input in it. `isBehind`: built on an older text than the draft. */
 type PendingEditorText = { text: string; isBehind: boolean }
-
 const pendingEditorFlushes = new Map<string, Set<PendingEditor>>()
 const pendingInputListeners = new Set<() => void>()
+const pendingAutosaveListeners = new Set<() => void>()
+const inFlightSaveContentByRecord = new Map<string, { token: symbol; content: string }>()
+
+/** Tracks the text currently being written for `recordId` so reverting back to the prior baseline keeps the draft. */
+export function beginInFlightEditorSave(
+  recordId: string,
+  content: string
+): { update: (nextContent: string) => void; finish: () => void } {
+  const entry = { token: Symbol(), content }
+  inFlightSaveContentByRecord.set(recordId, entry)
+  return {
+    update: (nextContent) => {
+      if (inFlightSaveContentByRecord.get(recordId)?.token === entry.token) {
+        entry.content = nextContent
+      }
+    },
+    finish: () => {
+      if (inFlightSaveContentByRecord.get(recordId)?.token === entry.token) {
+        inFlightSaveContentByRecord.delete(recordId)
+      }
+    }
+  }
+}
+
+export function getInFlightEditorSaveContent(recordId: string): string | undefined {
+  return inFlightSaveContentByRecord.get(recordId)?.content
+}
+
+export function subscribeToPendingEditorAutosaveChanges(listener: () => void): () => void {
+  pendingAutosaveListeners.add(listener)
+  return () => {
+    pendingAutosaveListeners.delete(listener)
+  }
+}
+
+export function notifyPendingEditorAutosaveChange(): void {
+  for (const listener of pendingAutosaveListeners) {
+    listener()
+  }
+}
 
 export function registerPendingEditorFlush(
   fileId: string,
@@ -22,10 +63,12 @@ export function registerPendingEditorFlush(
   hasChange?: () => boolean,
   /** Keeps pending input as draft text when the view closes and `flush` can't commit it. */
   preserve?: () => void,
+  /** Non-closing flush for autosave (for example, an open CSV cell after switching apps). */
+  autosave?: PendingEditorAutosave,
   /** The file's text with the pending input in it, leaving that input as it is. */
   text?: () => PendingEditorText | undefined
 ): () => void {
-  const entry = { flush, hasChange, preserve, text }
+  const entry = { flush, hasChange, preserve, autosave, text }
   const entries = pendingEditorFlushes.get(fileId) ?? new Set<PendingEditor>()
   entries.add(entry)
   pendingEditorFlushes.set(fileId, entries)
@@ -33,6 +76,9 @@ export function registerPendingEditorFlush(
     entries.delete(entry)
     if (!entries.size && pendingEditorFlushes.get(fileId) === entries) {
       pendingEditorFlushes.delete(fileId)
+    }
+    if (autosave) {
+      notifyPendingEditorAutosaveChange()
     }
   }
 }
@@ -70,7 +116,13 @@ function flushPendingEntries(entries: PendingEditor[], autosave: boolean): void 
   // Keep legacy replacement semantics while retaining each CSV pane's pending input.
   const legacy = entries.findLast((entry) => !entry.hasChange)
   for (const entry of entries) {
-    if (entry.hasChange ? !autosave : entry === legacy) {
+    if (entry.hasChange) {
+      if (!autosave) {
+        entry.flush()
+      } else {
+        entry.autosave?.flush()
+      }
+    } else if (entry === legacy) {
       entry.flush()
     }
   }
@@ -91,6 +143,15 @@ export function hasPendingEditorBufferChange(
 ): boolean {
   return pendingEntriesOf(editorBufferSiblingViewIds(state, fileId)).some((entry) =>
     entry.hasChange?.()
+  )
+}
+
+export function hasAutosavePendingEditorBufferChange(
+  state: EditorBufferViewIndex,
+  fileId: string
+): boolean {
+  return pendingEntriesOf(editorBufferSiblingViewIds(state, fileId)).some((entry) =>
+    entry.autosave?.hasChange()
   )
 }
 

@@ -241,7 +241,7 @@ function createKeyboardRide(
     const scrollerFrom = drawn - transcriptTop() - from
     const scrollerTo = way - lift
     if (Math.abs(scrollerFrom) >= 0.5 || Math.abs(scrollerTo) >= 0.5) {
-      // A chat under glass runs on past its box, where this clip would cut it at the composer.
+      // A list that runs on past its box would be cut off by this clip.
       const inside = scroller !== body && scroller.offsetHeight <= body.offsetHeight
       body.style.overflow = inside ? 'hidden' : ''
       // Only a list goes further than the keys, for a field that opened out of sight.

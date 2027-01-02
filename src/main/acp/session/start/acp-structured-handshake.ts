@@ -15,9 +15,12 @@ import {
   AcpConversationBackendChanged,
   acpReplacement,
   acpVerifyReplacementSession,
+  createAcpSavedModelProbe,
+  failKeepingSavedAcpSession,
   reopenAcpSession,
   type acpReopenTakeover
 } from './acp-session-reopen-failure'
+import type { AcpAgentError } from '../../transport/acp-errors'
 import { acpStartWarningRows } from './acp-start-warning-rows'
 import { acpTurnsDialectDeps } from './acp-turns-dialect-deps'
 import { acpBeforeResumeReplacement } from './acp-session-replacement-log'
@@ -126,6 +129,7 @@ export async function initializeAcpStructuredSession(
   let started: Awaited<ReturnType<AcpStructuredConnection['start']>> | null = null
   let liveLane: AcpStructuredLane | null = null
   let takeover: Awaited<ReturnType<typeof acpReopenTakeover>> | null = null
+  let reopenRefusal: AcpAgentError | undefined
   let replayed: AcpLoadHistoryFrame[] | null = null
   const acceptSession = (accepted: NonNullable<typeof started>): void => {
     assertStarting()
@@ -207,6 +211,7 @@ export async function initializeAcpStructuredSession(
       ;({ opened: started, frames: replayed, lane: liveLane } = outcome.reopened)
     } else {
       takeover = outcome.takeover
+      reopenRefusal = outcome.refusal
     }
   }
   await settleAcpSessionMigration(launch, connection.kept, started, resume, assertStarting)
@@ -219,7 +224,42 @@ export async function initializeAcpStructuredSession(
   if (!liveLane) {
     throw new Error('ACP session did not open')
   }
-  cursorSync.assertAcpOpenModelList(spec, Boolean(connection.kept), options, child)
+  if (reopenRefusal) {
+    try {
+      const mayReturn = await spec.dialect.savedModelMayReturn?.(
+        reopenRefusal,
+        options.read().models.map((model) => model.id),
+        (acquire.options ?? launch.intendedOptions)?.model,
+        createAcpSavedModelProbe({
+          dialect: spec.dialect,
+          connection,
+          options,
+          initialized,
+          launchVersion: launch.version,
+          replacementSessionId: started.sessionId,
+          signal: input.signal,
+          assertStarting,
+          timeoutMs: deps.optionWriteTimeoutMs
+        })
+      )
+      assertStarting()
+      if (mayReturn) {
+        // Discard the unused replacement lane before closing so late probe output cannot reach the journal.
+        liveLane.dispose()
+        input.lanes.clear()
+        await failKeepingSavedAcpSession(
+          mayReturn,
+          reopenRefusal,
+          connection,
+          initialized,
+          started.sessionId
+        )
+      }
+    } finally {
+      options.commandReply = null
+    }
+  }
+  cursorSync.assertAcpOpenModelList(spec, Boolean(connection.kept), options)
   // Session open completed (session/new, load, or resume), so MCP startup cache reconciliation is done.
   child.releaseSpawnWindow?.()
   // Only a load that reopened the chat's own conversation catches up, and only from what that

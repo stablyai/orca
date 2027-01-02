@@ -10,6 +10,7 @@ import {
   type OrchestrationSessionWorker
 } from '#shared/orchestration-session-workers'
 import { ActivitySection, workersHeading } from './ActivitySection'
+import { resolveOrchestrationWorkerExecutionHostId } from './orchestration-worker-workspace-label'
 import { WorkerActivityRow } from './WorkerActivityRow'
 
 /** The focused chat's workers: open ones (counted only while working), then those that ended; all under "Workers" once none is open. */
@@ -34,6 +35,7 @@ export function ChatWorkersActivity(): React.JSX.Element | null {
       origin={origin}
       coordinator={chatName}
       workspaceId={worker.worktreeId}
+      workspaceExecutionHostId={resolveOrchestrationWorkerExecutionHostId(worker, target)}
       worker={worker}
       canStop={canStopOrchestrationWorker(target)}
       target={target}

@@ -6,6 +6,19 @@ import { escapeRegex } from '../text/regex-escaping'
 const CRLF_INCOMPATIBLE_REGEX =
   /\r|\(\s*\?[\w\s]*-[\w\s]*m|(?<!\\)(?:\\\\)*\\(?:[rz]|c\s*m|0*15(?!\d)|o\s*\{[\s0]*15\s*\}|(?:[xu]\s*\{|N\s*\{\s*U\+)[\s0]*d\s*\}|(?:x\s*0|u(?:\s*0){3}|u(?:\s*0){7})\s*d)/i
 
+// Comments, (?x), \Q, \c, set operations and nested brackets can change what a class holds.
+const UNCERTAIN_CLASS_SYNTAX = /\(\s*\?(?:#|[\w^\s-]*x)|\\Q|(?<!\\)(?:\\\\)*\\c|--|&&|~~/
+const ESCAPE_OR_SIMPLE_CLASS = /\\[^]|\[(?!\^?\])(\^?)(?:\\[^]|[^\\[\]])+\]/g
+
+/** A negated class that names CR never matches one, so it cannot conflict with --crlf. */
+function withoutSimpleNegatedClasses(query: string): string {
+  const uncertain =
+    UNCERTAIN_CLASS_SYNTAX.test(query) || query.replace(ESCAPE_OR_SIMPLE_CLASS, '').includes('[')
+  return uncertain
+    ? query
+    : query.replace(ESCAPE_OR_SIMPLE_CLASS, (token, negated) => (negated ? '[^]' : token))
+}
+
 /** The rg flags and pattern for a query; a query that names a line break also matches CRLF ones. */
 export function ripgrepPatternArgs(
   query: string,
@@ -16,7 +29,8 @@ export function ripgrepPatternArgs(
     return wholeWord ? wholeWordTextArgs(query) : { modeArgs: ['--fixed-strings'], pattern: query }
   }
   const portable = withPortableCodePoints(query)
-  const crlf = query.includes('$') && !CRLF_INCOMPATIBLE_REGEX.test(query)
+  const crlf =
+    query.includes('$') && !CRLF_INCOMPATIBLE_REGEX.test(withoutSimpleNegatedClasses(query))
   const multiline = multilineRegex(portable)
   if (multiline?.crossesLines) {
     return { modeArgs: ['--engine', 'auto', '--multiline'], pattern: multiline.pattern }
