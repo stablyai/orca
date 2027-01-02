@@ -112,6 +112,74 @@ export async function noLongerStaged(
   return new Set(paths.filter((entryPath) => ignoredPaths.has(entryPath) || insideRepo(entryPath)))
 }
 
+/**
+ * What `git status --porcelain=v2 -z` reports against the kept index; null when that alone rules the
+ * index out. A file changed since the capture does, unless it may be an LFS file that Git merely reads
+ * without its filter (`mayBeLfs`).
+ */
+function readKeptIndexChanges(
+  stdout: string,
+  prefix: string,
+  mayBeLfs: boolean
+): { head: string | undefined; added: string[]; worktreeDirty: string[] } | null {
+  let head: string | undefined
+  const added: string[] = []
+  const worktreeDirty: string[] = []
+  for (const record of stdout.split('\0')) {
+    if (record === '') {
+      continue
+    }
+    if (record.startsWith('# ')) {
+      if (record.startsWith('# branch.oid ')) {
+        head = record.slice(13)
+      }
+      continue
+    }
+    if (record.startsWith('? ')) {
+      const entryPath = record.slice(2)
+      if (entryPath.startsWith(prefix)) {
+        if (!mayBeLfs) {
+          return null
+        }
+        worktreeDirty.push(entryPath)
+      }
+      continue
+    }
+    const fields = record.split(' ')
+    if (fields[0] !== '1' || fields.length < 9) {
+      return null
+    }
+    const [, state = '', , , indexMode] = fields
+    const entryPath = fields.slice(8).join(' ')
+    if (!entryPath.startsWith(prefix)) {
+      if (state[0] !== '.') {
+        return null
+      }
+      continue
+    }
+    if (state[1] !== '.') {
+      if (!mayBeLfs) {
+        return null
+      }
+      worktreeDirty.push(entryPath)
+    }
+    // Treat staged deletions as a cache miss so validation never spans two distinct workspace states.
+    if (state[0] === 'D') {
+      return null
+    }
+    if (state[0] !== 'A') {
+      continue
+    }
+    if (entryPath.includes('\uFFFD') || indexMode === '160000') {
+      return null
+    }
+    added.push(entryPath)
+  }
+  return worktreeDirty.some((entryPath) => isGitAttributesPath(entryPath))
+    ? null
+    : { head, added, worktreeDirty }
+}
+
 export async function isCaptureIndexUnchanged(input: {
   target: CheckpointGitTarget
   location: CaptureIndexLocation
@@ -201,62 +269,11 @@ export async function isCaptureIndexUnchanged(input: {
     ) {
       input.look.differsFromHead = true
     }
-    let head: string | undefined
-    const added: string[] = []
-    const worktreeDirty: string[] = []
-    for (const record of status.stdout.split('\0')) {
-      if (record === '') {
-        continue
-      }
-      if (record.startsWith('# ')) {
-        if (record.startsWith('# branch.oid ')) {
-          head = record.slice(13)
-        }
-        continue
-      }
-      if (record.startsWith('? ')) {
-        const entryPath = record.slice(2)
-        if (entryPath.startsWith(input.prefix)) {
-          if (lfsFilters.length === 0) {
-            return false
-          }
-          worktreeDirty.push(entryPath)
-        }
-        continue
-      }
-      const fields = record.split(' ')
-      if (fields[0] !== '1' || fields.length < 9) {
-        return false
-      }
-      const [, state = '', , , indexMode] = fields
-      const entryPath = fields.slice(8).join(' ')
-      if (!entryPath.startsWith(input.prefix)) {
-        if (state[0] !== '.') {
-          return false
-        }
-        continue
-      }
-      if (state[1] !== '.') {
-        if (lfsFilters.length === 0) {
-          return false
-        }
-        worktreeDirty.push(entryPath)
-      }
-      // Treat staged deletions as a cache miss so validation never spans two distinct workspace states.
-      if (state[0] === 'D') {
-        return false
-      }
-      if (state[0] !== 'A') {
-        continue
-      }
-      if (entryPath.includes('\uFFFD') || indexMode === '160000') {
-        return false
-      }
-      added.push(entryPath)
-    }
-    if (worktreeDirty.some((entryPath) => isGitAttributesPath(entryPath))) {
+    const changes = readKeptIndexChanges(status.stdout, input.prefix, lfsFilters.length > 0)
+    if (!changes) {
       return false
     }
+    const { head, added, worktreeDirty } = changes
     const { look } = input
     const none = Promise.resolve(new Set<string>())
     const dropped = added.length ? noLongerStaged(input.target, input.topLevel, added) : none
