@@ -102,6 +102,6 @@ export function installWorkerTerminalPriorOwnerIndex({ db }: Pick<OrchestrationD
 /** The resource a Dispatch most recently handed on; history only names it, it never grants release. */
 export function formerlyOwnedResourceIdSql(dispatchIdSql: string): string {
   return `(SELECT r.id FROM worker_terminal_resource_prior_owners p
-     JOIN worker_terminal_resources r ON r.id = p.resource_id
+     CROSS JOIN worker_terminal_resources r ON r.id = p.resource_id
     WHERE p.dispatch_id = ${dispatchIdSql} ORDER BY r.updated_at DESC LIMIT 1)`
 }

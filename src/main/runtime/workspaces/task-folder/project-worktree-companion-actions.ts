@@ -5,8 +5,11 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { assertMemberIdentity, prepareReviewedCommit } from './reviewed-member-action'
 import { gitReportedPath, literalPathspec } from '../../../git/source-control/git-pathspec'
+import { readOperationInProgress } from '../../../git/source-control/mutations/git-conflict-operation'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import { HOST_COPY } from '#shared/host-copy/host-copy'
 import type { TaskFolderMemberCheckout } from '#shared/project/task-folder/task-folder-types'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { runTaskFolderGit } from './task-folder-git'
@@ -54,6 +57,10 @@ export async function commitCompanionMember(args: {
   }
 
   return onMember(member, true, async () => {
+    const gitOptions = { wslDistro: parseWslUncPath(member.checkoutPath)?.distro }
+    if ((await readOperationInProgress(member.checkoutPath, gitOptions)) === 'git am') {
+      throw new Error(HOST_COPY.gitAmInProgress)
+    }
     const committedStagedOnly = await prepareReviewedCommit(member, args)
     await assertMemberIdentity(member)
     const branch = await runTaskFolderGit(member.checkoutPath, [

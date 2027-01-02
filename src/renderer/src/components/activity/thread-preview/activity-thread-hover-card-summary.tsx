@@ -5,8 +5,10 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import type { AgentListStatus } from '#shared/agent-status/presentation/agent-list-status'
-import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
-import { jumpToWorktreeFromSidebar } from '@/lib/workspace/activation/worktree-jump-navigation'
+import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
+import { jumpToWorktreeFromSidebar } from '@/components/activity/threads/worktree-jump-navigation'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import {
@@ -45,8 +47,10 @@ const STATUS_TEXT_CLASS: Record<AgentListStatus, string> = {
 
 /** The words and marks of a list that names its threads differently from Activity. */
 export type ActivityThreadHoverCardFacts = {
-  title: string
+  title: React.ReactNode
   workspace?: string
+  /** "in …", when its agent runs in another worktree. */
+  elsewhere?: string | null
   agent: string
   agentIcon: React.ReactNode
   status: string
@@ -72,6 +76,7 @@ export function ActivityThreadHoverCardSummary({
   const sshTargetLabels = useAppStoreKey('sshTargetLabels')
   const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const executionHostId = getWorktreeExecutionHostId(worktree, repo ?? undefined)
+  const { revision, statuses } = useHostAgentCatalogRevision(executionHostId)
   const parsedHost = parseExecutionHostId(executionHostId)
   const hostLabelOverrides = useMemo(() => getHostDisplayLabelOverrides(settings), [settings])
   // The local machine is the default; only another host is worth naming in the preview.
@@ -102,11 +107,17 @@ export function ActivityThreadHoverCardSummary({
   const workspaceLabel = facts?.workspace ?? copy.workspaceLabel
   const status = activityThreadStatusId(thread)
   const { showWorkspace } = activityThreadRowIdentity(thread, 'none')
-  const agentLabel = facts?.agent ?? formatAgentTypeLabel(thread.agentType)
+  const agentLabel =
+    facts?.agent ??
+    recomputeOn([revision, statuses], () =>
+      getAgentLabel(thread.agentType, executionHostId, statuses)
+    )
   // "main" says nothing without the project; in bare-repo layouts that checkout isn't the main worktree.
   const needsProject = worktree.isMainWorktree || /^(main|master)$/i.test(workspaceLabel)
   const projectLabel = needsProject && showWorkspace ? repo?.displayName : null
-  const location = [projectLabel, workspaceLabel, remoteHostLabel].filter(Boolean).join(' · ')
+  const location = [projectLabel, workspaceLabel, facts?.elsewhere, remoteHostLabel]
+    .filter(Boolean)
+    .join(' · ')
 
   const isKnownWorktree = useAppStore((s) =>
     Boolean(s.getKnownWorktreeById(worktree.id, executionHostId))
@@ -137,7 +148,11 @@ export function ActivityThreadHoverCardSummary({
         title={agentLabel}
         className="inline-flex h-4 w-3.5 shrink-0 items-center justify-center"
       >
-        {facts ? facts.agentIcon : <AgentTypeIcon agentType={thread.agentType} size={12} />}
+        {facts ? (
+          facts.agentIcon
+        ) : (
+          <AgentTypeIcon agentType={thread.agentType} executionHostId={executionHostId} size={12} />
+        )}
       </span>
       {/* Why: wrap rather than truncate, so long workspace names stay readable. */}
       <span className="min-w-0 break-words">{location}</span>

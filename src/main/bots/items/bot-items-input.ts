@@ -73,8 +73,8 @@ export function prepareBotItemClose(
   note: string | undefined,
   options?: BotItemCloseOptions
 ): { closeNote: string | null; forceReason?: string } {
-  assertBotItemText('note', note)
-  assertBotItemText('note', options?.reason)
+  assertBotItemText(to === 'canceled' ? 'reason' : 'note', note)
+  assertBotItemText('reason', options?.reason)
   assertBotItemCloseForceArgs({
     to,
     note: to === 'done' ? note : undefined,
@@ -194,6 +194,7 @@ const TEXT_LIMITS = {
   description: BOT_ITEM_LIMITS.description,
   doneMeans: BOT_ITEM_LIMITS.doneMeans,
   note: BOT_ITEM_LIMITS.text,
+  reason: BOT_ITEM_LIMITS.text,
   text: BOT_ITEM_LIMITS.text
 } as const
 

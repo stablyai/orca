@@ -1,4 +1,5 @@
 import { notPendingMessage } from '../../../../../shared/git/branches/preserved-branch-force-delete-refusal'
+import { differentCheckoutAtPathError } from '#shared/worktree/removal/removal'
 import { readCallerStoreInstallationId } from '../../../hosts/platform-probe/host-descriptor'
 import { getCanonicalUserDataPath } from '../../../../persistence/loading-store/user-data-path'
 import {
@@ -14,6 +15,7 @@ import { notShared, defineMethod } from '../../core'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
 import { buildManagedWorktreeCreateArgs, worktreeCreateRepoSelector } from './worktree-create-args'
 import { isAgentCommand } from '../../callers/agent-command'
+import { requirePersonInteractionCaller } from '../../callers/require-person-caller'
 import {
   creationPlaces,
   refuseStartInStoppedDistro,
@@ -36,7 +38,7 @@ import {
   WorktreeTeardownMissingTerminalsParams,
   WorktreeResolveCallerParent
 } from '../../../../../shared/rpc-contract/workspaces/worktree-params'
-import { WORKTREE_CATALOG_METHODS, worktreeRemovalReply } from './worktree-catalog-methods'
+import { worktreeRemovalReply } from './worktree-catalog-methods'
 import { WORKTREE_PROVISIONED_ROOT_METHOD } from './worktree-provisioned-root-method'
 import { waitsForWorktreeRemoval } from '../../workspace-client-views/worktree-removal-marker-projection'
 import { queueWorkspaceDelete } from '../../../workspaces/lifecycle/workspace-lifecycle-commands'
@@ -72,7 +74,6 @@ function removalSelector(
 }
 
 export const WORKTREE_METHODS = [
-  ...WORKTREE_CATALOG_METHODS,
   defineMethod({
     name: 'worktree.teardownMissingTerminals',
     ...notShared('workspace'),
@@ -90,14 +91,16 @@ export const WORKTREE_METHODS = [
     ...notShared('workspace'),
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorktreeRunApprovedSetup,
-    handler: async (params, { runtime }) =>
-      runApprovedCreatedWorktreeSetup(
-        runtime,
-        runtime.parts.workspaceCreation,
+    handler: async (params, context) => {
+      requirePersonInteractionCaller(context, 'approve a workspace setup script')
+      return runApprovedCreatedWorktreeSetup(
+        context.runtime,
+        context.runtime.parts.workspaceCreation,
         params.worktree,
         params.approvedSetupHash,
         { wslUserAct: true }
       )
+    }
   }),
   defineMethod({
     name: 'worktree.lineageList',
@@ -284,8 +287,18 @@ export const WORKTREE_METHODS = [
           params.worktree,
           resolvedHostId,
           params,
-          () =>
-            runtime.parts.workspaces.resolveWorktreeRemovalTarget(params.worktree, resolvedHostId),
+          async () => {
+            const target = await runtime.parts.workspaces.resolveWorktreeRemovalTarget(
+              params.worktree,
+              resolvedHostId
+            )
+            const requestedId = params.worktreeInstanceId
+            // A target without an id is refused too: it can't be shown to be the one requested.
+            if (requestedId !== undefined && requestedId !== target.instanceId) {
+              throw differentCheckoutAtPathError(target.path)
+            }
+            return target
+          },
           (target, removal) => {
             const options = {
               ...removal,

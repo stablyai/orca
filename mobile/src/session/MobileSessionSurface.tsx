@@ -19,10 +19,12 @@ import {
   BotItemOpenContext,
   BotPanelOpenContext
 } from '../bots/items/bot-item-open'
+import { useMobileHeldBot } from './native-chat/use-mobile-held-bot'
 import { openBotChatTab, type BotChatTabScope } from './bot-chat-tab-open'
 import { KeyboardYieldingHeader } from '../components/nav-bar/KeyboardYieldingHeader'
 import { useNavRail } from '../layout/nav-rail'
 import { useResponsiveLayout } from '../layout/responsive-layout'
+import { useIsBesideHome, useOpensBeside } from '../navigation/open-beside'
 import {
   MobileSessionSidebar,
   type MobileSessionSidebarController
@@ -110,6 +112,7 @@ export function MobileSessionSurface({
       closeSidebar()
     }
   }, [paneRequest])
+  const heldBot = useMobileHeldBot(controller)
   const connectionIssue =
     controller.presentation.presentedConnState !== 'connected' ||
     controller.presentation.connectionEscalated ||
@@ -137,6 +140,14 @@ export function MobileSessionSurface({
         : null,
     [itemsOnPhone, routeBotId, openBotPanel, automationIds]
   )
+  // With Home's list folded away a lone chat stays as wide as reads well, in the middle.
+  const besideHome = useIsBesideHome()
+  const opensBeside = useOpensBeside()
+  const alone = !sidebarOpen && controller.screenLayout.activePanel === null
+  const margin =
+    besideHome && alone && controller.nativeChat.showNativeChat
+      ? Math.max(0, (layout.width - layout.contentMaxWidth) / 2)
+      : 0
   return (
     <View ref={setMobileSessionRootRef} style={styles.container}>
       <MobileSessionSidebarStage
@@ -162,7 +173,11 @@ export function MobileSessionSurface({
           tabId={controller.tabState.activeSessionTabId}
           step={controller.fileActions.chatReturn.stepRef}
         >
-          <KeyboardYieldingHeader column={columnRef} keeps={controller.screenLayout.insets.top}>
+          <KeyboardYieldingHeader
+            column={columnRef}
+            keeps={controller.screenLayout.insets.top}
+            margin={margin}
+          >
             <TerminalRailScheme controller={controller}>
               <MobileSessionHeader
                 controller={controller}
@@ -170,6 +185,7 @@ export function MobileSessionSurface({
                 sidebar={sidebar}
                 motion={motion}
                 connectionIssue={connectionIssue}
+                held={heldBot?.state}
               />
             </TerminalRailScheme>
           </KeyboardYieldingHeader>
@@ -185,8 +201,10 @@ export function MobileSessionSurface({
                       <MobileSessionContentRow
                         controller={controller}
                         columnRef={columnRef}
+                        margin={margin}
                         motion={motion}
                         connectionIssue={connectionIssue}
+                        heldBot={heldBot}
                       />
                     </MobileSessionTabSummariesContext.Provider>
                   </SidebarPageDragContext.Provider>
@@ -196,7 +214,10 @@ export function MobileSessionSurface({
           </BotItemOpenContext.Provider>
         </SessionStepStage>
       </MobileSessionSidebarStage>
-      {inRail && !keysInRail ? <SessionThreads controller={controller} /> : null}
+      {/* On an opened iPhone Duo Home's list and tabs are right here. */}
+      {inRail && !keysInRail && !opensBeside ? (
+        <SessionThreads controller={controller} covered={sidebar.open && !sidebar.docked} />
+      ) : null}
       <MobileSessionSheets
         controller={controller}
         onShowNote={() => {

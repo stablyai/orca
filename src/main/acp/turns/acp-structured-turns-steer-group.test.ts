@@ -109,6 +109,23 @@ describe('several messages sent while agy is replying', () => {
     }
   )
 
+  it('ends the turn at any failure agy reports without answering the message behind it, but not at its retry', async () => {
+    const h = await createAgyHarness()
+    h.send('m1', 'first question')
+    await tick()
+    h.send('m2', 'message m2')
+    await tick()
+    h.reply('\n\u26a0 Model produced invalid output.\n')
+    await tick()
+    expect(h.turns.running).toBe(true)
+
+    h.replyAs('step-3', '\n\u26a0 PERMISSION_DENIED (code 403): Not allowed.\n')
+    await tick()
+    expect(h.turns.running).toBe(false)
+    expect(h.endedTurns()).toEqual(['m1'])
+    expect(h.settled()).toEqual({ m1: 'sent', m2: 'in m1' })
+  })
+
   it('ends the turn a message opened when a broken reply looked like its answer and the retry hits the limit', async () => {
     const h = await createAgyHarness()
     h.send('m1', 'first question')

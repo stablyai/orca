@@ -1,24 +1,29 @@
 import { themedStyleSheet } from '../../theme/themed-styles'
-import { spacing, type } from '../../theme/mobile-theme'
+import { spacing } from '../../theme/mobile-theme'
 import {
   composerInputStylesSheet,
   COMPOSER_TEXT_SIZE
 } from '../../components/composer-input/composer-input-styles'
 
 export const mobileTasksDetailStylesSheet = themedStyleSheet((colors, scheme) => ({
-  // One line on what the sheet is for, under its header.
-  sheetNote: {
-    ...type.footnote,
-    color: colors.textSecondary,
-    textAlign: 'center',
-    paddingHorizontal: spacing.lg,
-    marginBottom: spacing.lg
+  sheetHeader: {
+    paddingHorizontal: spacing.xs,
+    marginBottom: spacing.md
   },
   // Between a sheet's action group and the group under it.
   groupGap: { height: spacing.lg },
-  detailLoading: {
-    paddingVertical: spacing.lg,
-    alignItems: 'center'
+  sheetTitle: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 15,
+    fontWeight: '700',
+    color: colors.textPrimary,
+    lineHeight: 20
+  },
+  sheetSubtitle: {
+    fontSize: 12,
+    color: colors.textMuted,
+    marginTop: 2
   },
   detailLoadingInline: {
     flexDirection: 'row',
@@ -27,7 +32,7 @@ export const mobileTasksDetailStylesSheet = themedStyleSheet((colors, scheme) =>
   },
   detailError: {
     color: colors.statusRed,
-    fontSize: 15
+    fontSize: 13
   },
   detailSectionHeader: {
     flexDirection: 'row',
@@ -35,7 +40,13 @@ export const mobileTasksDetailStylesSheet = themedStyleSheet((colors, scheme) =>
     justifyContent: 'space-between',
     gap: spacing.sm
   },
-  detailSectionTitle: { ...type.sectionHeaderProminent, color: colors.textSecondary },
+  detailSectionTitle: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: colors.textMuted,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5
+  },
   detailSectionMeta: {
     flexShrink: 0,
     fontSize: 11,

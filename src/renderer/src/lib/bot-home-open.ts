@@ -1,3 +1,4 @@
+import { paletteChatId } from '@/lib/workspace/search/palette/palette-chat-id'
 import type { Bot } from '../../../shared/bot-types'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { structuredAgentSessionTabId } from '../../../shared/agent-session/view/structured-agent-session-projection'
@@ -29,6 +30,7 @@ import {
   type BotHomeOpenOptions
 } from './shared-bot-pending-open'
 import { isSharedBotPlaceholder } from './shared-bot-placeholder'
+import { isOthersBot } from './bots/others-bot'
 import { activateAndRevealFolderWorkspaceWithOutcome } from './workspace/activation/worktree-activation'
 import type { WorkspaceActivationOutcome } from './workspace/activation/worktree-activation-outcome'
 import {
@@ -36,6 +38,7 @@ import {
   routeWorkspaceSelectionToOwner
 } from './workspace/ownership/window-ownership-client'
 import {
+  isBotHomeOnlyHere,
   isBotHomeTabOwnedLocally,
   isFromOwnerRouting,
   routeBotHomeTabToOwner
@@ -52,17 +55,26 @@ export async function openBotChat(bot: BotRef, rpc?: BotHomeOpenOptions['rpc']):
 }
 
 const activateBotHome = (bot: Bot): WorkspaceActivationOutcome =>
-  activateAndRevealFolderWorkspaceWithOutcome(bot.folderWorkspaceId, {
-    executionHostId: bot.hostId,
-    // Bots are not rows of the workspace list, so there is nothing there to reveal.
-    revealInSidebar: false,
-    // Its surface is this account's Home chat, which BotHomeChat opens on the page: never a seeded terminal.
-    providesInitialSurface: true,
-    ...(isFromOwnerRouting() ? { fromOwnerRouting: true } : {})
-  })
+  isOthersBot(bot)
+    ? { refused: { reason: 'workspace-missing', failureNotified: false } }
+    : activateAndRevealFolderWorkspaceWithOutcome(bot.folderWorkspaceId, {
+        executionHostId: bot.hostId,
+        // Bots are not rows of the workspace list, so there is nothing there to reveal.
+        revealInSidebar: false,
+        // Its surface is this account's Home chat, which BotHomeChat opens on the page: never a seeded terminal.
+        providesInitialSurface: true,
+        ...(isFromOwnerRouting() ? { fromOwnerRouting: true } : {})
+      })
 
-/** False when the home is not in the catalog (or not reachable) yet. */
-export const openBotHome = (bot: Bot): boolean => 'opened' in activateBotHome(bot)
+/** False when the home is not in the catalog (or not reachable) yet. `onNotified`: the activation has
+ *  already told the person why. */
+export function openBotHome(bot: Bot, onNotified?: () => void): boolean {
+  const outcome = activateBotHome(bot)
+  if ('refused' in outcome && outcome.refused.failureNotified) {
+    onNotified?.()
+  }
+  return 'opened' in outcome
+}
 
 /** The activation already said why, and trying the same folder again would only say it twice. */
 const isPathBlocked = (outcome: WorkspaceActivationOutcome): boolean =>
@@ -88,6 +100,18 @@ function selectLocalActiveTabForWorktree(
     }
   }
   return null
+}
+
+/** The chat `openBotWorkspace` would show, as Cmd+K names it; null where another window decides. */
+export function chatOpenedByBot(bot: Bot): string | null {
+  const state = useAppStore.getState()
+  const home = folderWorkspaceKey(bot.folderWorkspaceId)
+  if (!isBotHomeOnlyHere(bot) || !state.getKnownWorktreeById(home, bot.hostId)) {
+    return null
+  }
+  const tab = selectLocalActiveTabForWorktree(state, home, bot.hostId)
+  const chat = tab ? tab.entityId : bot.chatSessionId
+  return chat && paletteChatId(bot.hostId, chat)
 }
 
 /**
@@ -159,6 +183,9 @@ export async function openBotWorkspace(
  * `draft` is added to Home's unsent message, never sent, and its composer takes focus.
  */
 export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Promise<boolean> {
+  if (isOthersBot(bot)) {
+    return false
+  }
   dialSharedBotHostNow(bot.hostId)
   // A shared agent its host hasn't listed yet has no home to open: it opens once listed.
   if (isSharedBotPlaceholder(bot)) {

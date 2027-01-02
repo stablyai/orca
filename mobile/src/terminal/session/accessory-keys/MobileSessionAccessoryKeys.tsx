@@ -22,7 +22,6 @@ import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { useKeyboardPersistingTaps } from '../../../platform/keyboard/keyboard-persisting-taps'
-import type { AgentSmartKey } from '#shared/terminal/input/agent-smart-keys'
 import type { TerminalAccessoryKey } from '../../key-input/terminal-accessory-keys'
 import { resolveMobileTerminalTabSmartKeys } from '../../../session/tabs/mobile-terminal-tab-agent'
 import { KeyReach } from './KeyReach'
@@ -33,7 +32,7 @@ import {
   useTerminalKeyRowTouch,
   type KeyRowTouch
 } from './use-terminal-key-row-touch'
-import { sendAgentSmartKey } from './send-agent-smart-key'
+import { useAgentSmartKeySend } from './send-agent-smart-key'
 import {
   MobileSessionRowCustomKeys,
   type MobileSessionRowCustomKeysController
@@ -137,6 +136,7 @@ export function MobileSessionAccessoryKeys({
     vertical: rail
   })
   const smartKeys = touch.shown
+  const sendSmartKey = useAgentSmartKeySend(controller, latestSmartKeys)
   const keyboardHold = useKeyboardHoldRelease(stopAccessoryRepeat, keyboardPresses, touch.disarm)
   const keepsKeyboard = useKeyboardPersistingTaps('always')
   // An unmounting Pressable never fires onPressOut, so a held key would outlive its row.
@@ -168,7 +168,6 @@ export function MobileSessionAccessoryKeys({
       }
     }
   }
-  const sendSmartKey = (key: AgentSmartKey) => sendAgentSmartKey(controller, key)
   // A key fires on release; ⌫ and the arrows repeat while held. The open keys pass their own touch.
   const builtInPressProps = (key: TerminalAccessoryKey, keyTouch: KeyRowTouch = touch) => ({
     disabled: !canSend,

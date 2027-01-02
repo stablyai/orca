@@ -5,6 +5,7 @@ import {
   assertWorktreeCleanForRemoval
 } from '../../git/worktrees/removal/worktree-removal-preflight'
 import type { LocalProjectWorktreeGitOptions } from '../execution-host/project-runtime-git-options'
+import { ensureCheckoutDeletable } from '../../filesystem/undeletable-folder'
 import { removalPreflightError } from './registered-local-worktree-preflight'
 
 type UnshownChangesCheck = {
@@ -35,9 +36,14 @@ async function assertOnlyShownChanges(
 export async function assertNoUnshownChanges(
   check: UnshownChangesCheck,
   /** The person accepted the archive script's failure, so what that run left behind may go. */
-  allowFailedScriptChanges: boolean
+  allowFailedScriptChanges: boolean,
+  /** An archive script that runs next may still unmount a drive. */
+  archiveRunsNext: boolean
 ): Promise<void> {
   try {
+    if (!archiveRunsNext) {
+      await ensureCheckoutDeletable(check.path, { skipFolders: true })
+    }
     await assertOnlyShownChanges(
       check,
       allowFailedScriptChanges && check.checkoutKey
@@ -45,7 +51,7 @@ export async function assertNoUnshownChanges(
         : undefined
     )
   } catch (error) {
-    throw removalPreflightError(error, check.path, false)
+    throw removalPreflightError(error, check.path, { force: false, beforeArchiveHook: true })
   }
 }
 

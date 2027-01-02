@@ -194,6 +194,7 @@ async function resumeElsewhere(
     getDb: () => db,
     resumeWorkOnRestart: () => true,
     reopen: async () => ({ handle: RESUMED }),
+    startPane: async () => true,
     terminalAuthority: () => ({ paneKey: 'pane_resumed', processIncarnation: 'inc_resumed' }),
     handleForPane: () => RESUMED,
     paneConversation: () => 'own',

@@ -78,23 +78,7 @@ type WatchedTargetsSnapshot = {
 }
 
 const NO_SECTION_TARGETS: readonly EditorExternalWatchTarget[] = []
-let cachedSectionTargets = NO_SECTION_TARGETS
-let cachedOpenFiles: AppState['openFiles'] | null = null
-let cachedWorktreesByRepo: AppState['worktreesByRepo'] | null = null
-let cachedRepos: AppState['repos'] | null = null
-let cachedActiveWorktreeId: string | null = null
-let cachedActiveWorkspaceExecutionHostId: AppState['activeWorkspaceExecutionHostId'] = null
-let cachedRuntimeEnvironmentId: string | undefined
-let cachedRightSidebarOpen: boolean | null = null
-let cachedCreationShown: boolean | null = null
-let cachedRightSidebarTab: AppState['rightSidebarTab'] | null = null
-let cachedRightSidebarEffectiveTab: AppState['rightSidebarEffectiveTab'] | undefined
-let cachedRightSidebarExplorerView: AppState['rightSidebarExplorerView'] | null = null
-let cachedGitStatusHugeByWorktree: AppState['gitStatusHugeByWorktree'] | null = null
-let cachedSshConnectionStates: AppState['sshConnectionStates'] | null = null
-let cachedFolderWorkspaces: AppState['folderWorkspaces'] | null = null
-let cachedProjectGroups: AppState['projectGroups'] | null = null
-let cachedLastVisitedAtByWorktreeId: AppState['lastVisitedAtByWorktreeId'] | undefined
+let cachedInputs: readonly unknown[] = []
 let cachedWatchedTargetsSnapshot: WatchedTargetsSnapshot = {
   targets: [],
   targetsKey: '',
@@ -139,8 +123,10 @@ export function getOpenFileWatchConsumer(
   }
 }
 
+type ConsumersByWorktreeId = Map<string, Map<string, WatchConsumer>>
+
 function addWatchConsumer(
-  consumersByWorktreeId: Map<string, Map<string, WatchConsumer>>,
+  consumersByWorktreeId: ConsumersByWorktreeId,
   worktreeId: string,
   consumer: WatchConsumer
 ): void {
@@ -152,39 +138,65 @@ function addWatchConsumer(
   consumers.set(`${consumer.owner ?? ''}::${consumer.hostId ?? ''}`, consumer)
 }
 
+/** The targets to watch now. The snapshot object stays the same until a target is added or removed. */
 export function selectEditorExternalWatchTargets(
   state: EditorExternalWatchTargetState,
   sectionTargets: readonly EditorExternalWatchTarget[] = NO_SECTION_TARGETS
 ): WatchedTargetsSnapshot {
   const explorerWatchView = getExplorerWatchView(state)
-  const runtimeEnvironmentId = state.settings?.activeRuntimeEnvironmentId?.trim() || undefined
-  const activeWorkspaceExecutionHostId = state.activeWorkspaceExecutionHostId ?? null
-  // Creation publishes no tab of its own: only one published before it still consumes a watch, never the stored fallback.
   const creationShown = selectPendingCreationShown(state)
-  if (
-    cachedSectionTargets === sectionTargets &&
-    cachedOpenFiles === state.openFiles &&
-    cachedWorktreesByRepo === selectWorktreesByRepo(state) &&
-    cachedRepos === state.repos &&
-    cachedActiveWorktreeId === state.activeWorktreeId &&
-    cachedActiveWorkspaceExecutionHostId === activeWorkspaceExecutionHostId &&
-    cachedRuntimeEnvironmentId === runtimeEnvironmentId &&
-    cachedRightSidebarOpen === state.rightSidebarOpen &&
-    cachedCreationShown === creationShown &&
-    cachedRightSidebarTab === state.rightSidebarTab &&
-    cachedRightSidebarEffectiveTab === state.rightSidebarEffectiveTab &&
-    cachedRightSidebarExplorerView === explorerWatchView &&
-    cachedGitStatusHugeByWorktree === state.gitStatusHugeByWorktree &&
-    cachedSshConnectionStates === state.sshConnectionStates &&
-    cachedFolderWorkspaces === selectFolderWorkspaces(state) &&
-    cachedProjectGroups === state.projectGroups &&
-    cachedLastVisitedAtByWorktreeId === state.lastVisitedAtByWorktreeId
-  ) {
+  // Everything the targets are worked out from. This runs on every store change, so it returns early when none changed.
+  const inputs = [
+    sectionTargets,
+    state.openFiles,
+    selectWorktreesByRepo(state),
+    state.repos,
+    state.activeWorktreeId,
+    state.activeWorkspaceExecutionHostId ?? null,
+    state.settings?.activeRuntimeEnvironmentId?.trim() || undefined,
+    state.rightSidebarOpen,
+    creationShown,
+    state.rightSidebarTab,
+    state.rightSidebarEffectiveTab,
+    explorerWatchView,
+    state.gitStatusHugeByWorktree,
+    state.sshConnectionStates,
+    selectFolderWorkspaces(state),
+    state.projectGroups,
+    state.lastVisitedAtByWorktreeId
+  ]
+  if (inputs.every((input, index) => input === cachedInputs[index])) {
     return cachedWatchedTargetsSnapshot
   }
 
-  const consumersByWorktreeId = new Map<string, Map<string, WatchConsumer>>()
-  const unwatchedConsumersByWorktreeId = new Map<string, Map<string, WatchConsumer>>()
+  const { watched, unwatched } = groupOpenFileConsumers(state, sectionTargets)
+  const sidebarConsumer = getShownSidebarConsumer(state, explorerWatchView, creationShown)
+  if (state.activeWorktreeId && sidebarConsumer) {
+    // Why: this app-level watcher owns Explorer/Source-Control subscriptions so downstream consumers don't fight over watch/unwatch IPC.
+    addWatchConsumer(watched, state.activeWorktreeId, sidebarConsumer)
+  }
+  const next = createWatchedTargetsSnapshot(
+    resolveWatchTargets(state, watched),
+    sectionTargets,
+    resolveWatchTargets(state, unwatched)
+  )
+  cachedInputs = inputs
+  if (
+    next.targetsKey !== cachedWatchedTargetsSnapshot.targetsKey ||
+    next.unwatchedTargetsKey !== cachedWatchedTargetsSnapshot.unwatchedTargetsKey
+  ) {
+    cachedWatchedTargetsSnapshot = next
+  }
+  return cachedWatchedTargetsSnapshot
+}
+
+/** Open files by workspace and execution host, matching reads/saves: same id may be open locally, over SSH and in a runtime. */
+function groupOpenFileConsumers(
+  state: EditorExternalWatchTargetState,
+  sectionTargets: readonly EditorExternalWatchTarget[]
+): { watched: ConsumersByWorktreeId; unwatched: ConsumersByWorktreeId } {
+  const watched: ConsumersByWorktreeId = new Map()
+  const unwatched: ConsumersByWorktreeId = new Map()
   const watchEligibleIds = selectWatchEligibleWorkspaceIds({
     activeWorktreeId: state.activeWorktreeId,
     sourceControlWorkspaceIds: sectionTargets.map((target) => target.worktreeId),
@@ -194,7 +206,6 @@ export function selectEditorExternalWatchTargets(
       getIndexedWorktreesById(selectWorktreesByRepo(state), id).length > 0 ||
       selectFolderWorkspaces(state).some((workspace) => folderWorkspaceKey(workspace.id) === id)
   })
-  // Key watchers by workspace and execution host, matching reads/saves: same id may be open locally, over SSH and in a runtime.
   for (const file of state.openFiles) {
     // Why: a virtual tab (CI details, chat visual) has no file in the workspace to watch.
     if (isVirtualEditorFile(file)) {
@@ -202,80 +213,64 @@ export function selectEditorExternalWatchTargets(
     }
     // Why: background workspaces drop their native watch; switching back re-verifies their tabs against disk.
     const taskId = taskWorkspaceIdOfMember(selectWorktreesByRepo(state), file.worktreeId)
-    const consumers =
+    const isEligible =
       watchEligibleIds.has(file.worktreeId) || (taskId && watchEligibleIds.has(taskId))
-        ? consumersByWorktreeId
-        : unwatchedConsumersByWorktreeId
-    addWatchConsumer(consumers, file.worktreeId, getOpenFileWatchConsumer(file))
+    addWatchConsumer(
+      isEligible ? watched : unwatched,
+      file.worktreeId,
+      getOpenFileWatchConsumer(file)
+    )
   }
-  const activeWorktreeId = state.activeWorktreeId
-  const sidebarConsumer = activeWorktreeId ? getSidebarWatchConsumer(state, activeWorktreeId) : null
-  const sourceControlCanConsumeWatch =
-    activeWorktreeId !== null &&
-    sidebarConsumer !== null &&
-    canSourceControlConsumeWatch(state, activeWorktreeId, sidebarConsumer)
-  // Why: the stored tab can be hidden for this workspace (Source Control on a folder) while Explorer renders as the fallback.
-  const shownRightSidebarTab = state.rightSidebarEffectiveTab ?? state.rightSidebarTab
-  const activeWorktreeNeedsSidebarWatch =
-    activeWorktreeId !== null &&
-    state.rightSidebarOpen &&
-    !(creationShown && !state.rightSidebarEffectiveTab) &&
-    ((shownRightSidebarTab === 'explorer' && explorerWatchView === 'files') ||
-      (shownRightSidebarTab === 'source-control' && sourceControlCanConsumeWatch))
-  if (activeWorktreeNeedsSidebarWatch && sidebarConsumer) {
-    // Why: this app-level watcher owns Explorer/Source-Control subscriptions so downstream consumers don't fight over watch/unwatch IPC.
-    addWatchConsumer(consumersByWorktreeId, activeWorktreeId, sidebarConsumer)
-  }
+  return { watched, unwatched }
+}
 
-  const targetsByKey = resolveWatchTargets(state, consumersByWorktreeId)
+/** The active workspace's Explorer or Source Control, when the right sidebar shows one that follows files. */
+function getShownSidebarConsumer(
+  state: EditorExternalWatchTargetState,
+  explorerWatchView: ReturnType<typeof getExplorerWatchView>,
+  creationShown: boolean
+): WatchConsumer | null {
+  const { activeWorktreeId, rightSidebarEffectiveTab } = state
+  // Creation publishes no tab of its own: only one published before it still consumes a watch, never the stored fallback.
+  if (
+    !activeWorktreeId ||
+    !state.rightSidebarOpen ||
+    (creationShown && !rightSidebarEffectiveTab)
+  ) {
+    return null
+  }
+  const consumer = getSidebarWatchConsumer(state, activeWorktreeId)
+  // Why: the stored tab can be hidden for this workspace (Source Control on a folder) while Explorer renders as the fallback.
+  const shownTab = rightSidebarEffectiveTab ?? state.rightSidebarTab
+  const followsFiles =
+    shownTab === 'explorer'
+      ? explorerWatchView === 'files'
+      : shownTab === 'source-control' &&
+        canSourceControlConsumeWatch(state, activeWorktreeId, consumer)
+  return followsFiles ? consumer : null
+}
+
+function createWatchedTargetsSnapshot(
+  targetsByKey: Map<string, EditorExternalWatchTarget>,
+  sectionTargets: readonly EditorExternalWatchTarget[],
+  unwatchedByKey: ReadonlyMap<string, EditorExternalWatchTarget>
+): WatchedTargetsSnapshot {
   for (const target of sectionTargets) {
     targetsByKey.set(getEditorExternalWatchTargetKey(target), target)
   }
   const unwatchedTargetKeys = new Set(
-    [...resolveWatchTargets(state, unwatchedConsumersByWorktreeId).keys()].filter(
-      (key) => !targetsByKey.has(key)
-    )
+    [...unwatchedByKey.keys()].filter((key) => !targetsByKey.has(key))
   )
-
   // Why: consumers on one host (an unqualified legacy tab and its captured sibling) collapse to one watch.
   const sortedEntries = Array.from(targetsByKey).sort(([left], [right]) =>
     left.localeCompare(right)
   )
-  const nextTargets = sortedEntries.map(([, target]) => target)
-  const targetsKey = sortedEntries.map(([key]) => key).join('|')
-  const unwatchedTargetsKey = [...unwatchedTargetKeys].sort().join('|')
-  cachedSectionTargets = sectionTargets
-  cachedOpenFiles = state.openFiles
-  cachedWorktreesByRepo = selectWorktreesByRepo(state)
-  cachedRepos = state.repos
-  cachedActiveWorktreeId = state.activeWorktreeId
-  cachedActiveWorkspaceExecutionHostId = activeWorkspaceExecutionHostId
-  cachedRuntimeEnvironmentId = runtimeEnvironmentId
-  cachedRightSidebarOpen = state.rightSidebarOpen
-  cachedCreationShown = creationShown
-  cachedRightSidebarTab = state.rightSidebarTab
-  cachedRightSidebarEffectiveTab = state.rightSidebarEffectiveTab
-  cachedRightSidebarExplorerView = explorerWatchView
-  cachedGitStatusHugeByWorktree = state.gitStatusHugeByWorktree
-  cachedSshConnectionStates = state.sshConnectionStates
-  cachedFolderWorkspaces = selectFolderWorkspaces(state)
-  cachedProjectGroups = state.projectGroups
-  cachedLastVisitedAtByWorktreeId = state.lastVisitedAtByWorktreeId
-
-  if (
-    targetsKey === cachedWatchedTargetsSnapshot.targetsKey &&
-    unwatchedTargetsKey === cachedWatchedTargetsSnapshot.unwatchedTargetsKey
-  ) {
-    return cachedWatchedTargetsSnapshot
-  }
-
-  cachedWatchedTargetsSnapshot = {
-    targets: nextTargets,
-    targetsKey,
+  return {
+    targets: sortedEntries.map(([, target]) => target),
+    targetsKey: sortedEntries.map(([key]) => key).join('|'),
     unwatchedTargetKeys,
-    unwatchedTargetsKey
+    unwatchedTargetsKey: [...unwatchedTargetKeys].sort().join('|')
   }
-  return cachedWatchedTargetsSnapshot
 }
 
 /** Source Control watch eligibility, scoped to the active worktree copy and its owning host repo. */

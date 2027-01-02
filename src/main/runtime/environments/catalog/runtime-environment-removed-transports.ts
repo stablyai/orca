@@ -6,7 +6,7 @@ import type * as TransportRetirement from '../connections/runtime-environment-tr
 const FIRST_RETRY_MS = 1_000
 const MAX_RETRY_MS = 60_000
 
-export type RemovedRuntimeEnvironmentReconcilerDeps = {
+type RemovedRuntimeEnvironmentReconcilerDeps = {
   /** The hosts this computer still keeps; null when that can't be read. */
   readKnown: () => Promise<ReadonlySet<string> | null>
   /** Ids holding anything that can dial: sockets, status owners, streams, browser routes. */
@@ -133,7 +133,10 @@ export function createRemovedRuntimeEnvironmentReconciler(
 }
 
 /** Headless hosts register no Settings handlers, so this watch is how they hear a removal. */
-export function watchRemovedRuntimeEnvironmentTransports(userDataPath: string): () => void {
+export function watchRemovedRuntimeEnvironmentTransports(
+  userDataPath: string,
+  sweepAfter: Promise<void>
+): () => void {
   let connections: typeof TransportRetirement | undefined
   const reconciler = createRemovedRuntimeEnvironmentReconciler({
     // Loaded only once the registry changes or a transport publishes, never at startup.
@@ -147,7 +150,8 @@ export function watchRemovedRuntimeEnvironmentTransports(userDataPath: string): 
   const stopWatch = watchRuntimeEnvironmentRegistry(
     userDataPath,
     reconciler.request,
-    'Removed server'
+    'Removed server',
+    { sweepAfter }
   )
   return () => {
     reconciler.stop()

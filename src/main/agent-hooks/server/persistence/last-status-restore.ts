@@ -22,6 +22,7 @@ import type { EnrichedAgentHookEventPayload } from '../rows/status-row-types'
 import {
   LAST_STATUS_FILE_VERSION,
   type LastStatusFile,
+  type PersistedAgentHookEventPayload,
   STATUS_FLUSH_BUSY_TIMEOUT_MS
 } from './last-status-file'
 import type { LastStatusStore, SavedStatus } from './last-status-store'
@@ -109,104 +110,136 @@ export class LastStatusRestore {
 
   /** False when the document is rejected whole; nothing from it is admitted then. */
   private admit(parsed: unknown): boolean {
-    if (typeof parsed !== 'object' || parsed === null) {
-      console.warn('[agent-hooks] last-status file is not an object; ignoring')
-      return false
-    }
-    const file = parsed as Partial<LastStatusFile>
-    if (file.version !== LAST_STATUS_FILE_VERSION) {
-      console.warn(
-        `[agent-hooks] last-status file version mismatch (${String(
-          file.version
-        )} != ${LAST_STATUS_FILE_VERSION}); ignoring`
-      )
-      return false
-    }
-    const entries = file.entries
-    if (typeof entries !== 'object' || entries === null) {
-      console.warn('[agent-hooks] last-status file entries missing or wrong shape; ignoring')
+    if (!isReadableStatusFile(parsed)) {
       return false
     }
     let hydrated = 0
     let dropped = 0
     const ttlCutoff = Date.now() - HYDRATE_MAX_AGE_MS
-    for (const [paneKey, rawEntry] of Object.entries(entries)) {
-      const resolvedPaneKey = this.parts.aliases.resolve(paneKey)
-      const rawResolvedEntry =
-        resolvedPaneKey === paneKey || typeof rawEntry !== 'object' || rawEntry === null
-          ? rawEntry
-          : { ...(rawEntry as Record<string, unknown>), paneKey: resolvedPaneKey }
-      const entry = sanitizeHydratedEntry(resolvedPaneKey, rawResolvedEntry)
-      const pastTtl = entry !== null && !entry.paneSleep && entry.receivedAt < ttlCutoff
-      // A placed pane's idle agent outlives the TTL; its launch authority expires with it.
-      if (entry && (!pastTtl || this.parts.placementKeepsRow(entry))) {
-        // A shared host still runs this conversation after the restart.
-        if (
-          entry.providerSession &&
-          typeof rawResolvedEntry === 'object' &&
-          rawResolvedEntry !== null &&
-          'executionHost' in rawResolvedEntry &&
-          rawResolvedEntry.executionHost === 'shared'
-        ) {
-          entry.executionHost = 'shared'
-        }
-        const launchTokenHash = pastTtl ? null : readPersistedLaunchTokenHash(rawResolvedEntry)
-        if (launchTokenHash) {
-          this.parts.authority.tokenHashes.set(resolvedPaneKey, launchTokenHash)
-          const evidence = launchAuthorityEvidence(entry, launchTokenHash)
-          if (evidence) {
-            this.parts.authority.commitments.set(resolvedPaneKey, evidence)
-          }
-        }
-        const hydratedPayload = dropHydratedIdleClaudeSubagents(entry.payload)
-        if (hydratedPayload !== entry.payload) {
-          entry.payload = hydratedPayload
-        }
-        if (entry.payload.state !== 'done') {
-          // Completion may have occurred offline; restored work needs confirmation.
-          entry.restoredUnconfirmed = true
-          if (
-            !pastTtl &&
-            typeof rawResolvedEntry === 'object' &&
-            rawResolvedEntry !== null &&
-            'turnBootId' in rawResolvedEntry &&
-            typeof rawResolvedEntry.turnBootId === 'string'
-          ) {
-            this.turnBoots.set(entry.paneKey, {
-              receivedAt: entry.receivedAt,
-              bootId: rawResolvedEntry.turnBootId
-            })
-          }
-        }
-        admitLegacyAgentStatus(
-          this.parts.state,
-          'main-status-hydration',
-          entry,
-          AGENT_STATUS_PERSISTED_HYDRATION_MODE
-        )
-        if (entry.connectionId) {
-          this.parts.connectionWatermarks.restore(entry.connectionId, entry.receivedAt)
-        }
-        // Seed child hierarchy now; provider reconciliation removes stale entries.
-        if (entry.payload.agentType === 'codex') {
-          seedCodexStateFromSnapshot(this.parts.state, resolvedPaneKey, entry.payload)
-        } else if (entry.payload.agentType === 'claude') {
-          seedClaudeLeadTurnFromPersistedStatus(this.parts.state, resolvedPaneKey, entry)
-          if (entry.payload.subagents) {
-            seedClaudeSubagentRosterFromSnapshots(
-              this.parts.state,
-              resolvedPaneKey,
-              entry.payload.subagents,
-              rawEntry.claudeTeammateTasks
-            )
-          }
-        }
+    for (const [paneKey, rawEntry] of Object.entries(parsed.entries)) {
+      if (this.admitRow(paneKey, rawEntry, ttlCutoff)) {
         hydrated += 1
       } else {
         dropped += 1
       }
     }
-    for (const exit of readPersistedAgentExits(file.agentExits, -Infinity)) {
+    this.admitExits(parsed.agentExits, ttlCutoff)
+    dropped += this.admitCommitments(parsed.authorityCommitments, ttlCutoff)
+    if (dropped > 0) {
+      console.warn(
+        `[agent-hooks] last-status hydrate dropped ${dropped} entries (kept ${hydrated})`
+      )
+    }
+    return true
+  }
+
+  private admitRow(
+    paneKey: string,
+    rawEntry: PersistedAgentHookEventPayload,
+    ttlCutoff: number
+  ): boolean {
+    const resolvedPaneKey = this.parts.aliases.resolve(paneKey)
+    const rawResolvedEntry =
+      resolvedPaneKey === paneKey || typeof rawEntry !== 'object' || rawEntry === null
+        ? rawEntry
+        : { ...(rawEntry as Record<string, unknown>), paneKey: resolvedPaneKey }
+    const entry = sanitizeHydratedEntry(resolvedPaneKey, rawResolvedEntry)
+    const pastTtl = entry !== null && !entry.paneSleep && entry.receivedAt < ttlCutoff
+    // A placed pane's idle agent outlives the TTL; its launch authority expires with it.
+    if (!entry || (pastTtl && !this.parts.placementKeepsRow(entry))) {
+      return false
+    }
+    // A shared host still runs this conversation after the restart.
+    if (
+      entry.providerSession &&
+      typeof rawResolvedEntry === 'object' &&
+      rawResolvedEntry !== null &&
+      'executionHost' in rawResolvedEntry &&
+      rawResolvedEntry.executionHost === 'shared'
+    ) {
+      entry.executionHost = 'shared'
+    }
+    if (!pastTtl) {
+      this.restoreLaunchAuthority(resolvedPaneKey, entry, rawResolvedEntry)
+    }
+    const hydratedPayload = dropHydratedIdleClaudeSubagents(entry.payload)
+    if (hydratedPayload !== entry.payload) {
+      entry.payload = hydratedPayload
+    }
+    if (entry.payload.state !== 'done') {
+      // Completion may have occurred offline; restored work needs confirmation.
+      entry.restoredUnconfirmed = true
+      if (!pastTtl) {
+        this.rememberTurnBoot(entry, rawResolvedEntry)
+      }
+    }
+    admitLegacyAgentStatus(
+      this.parts.state,
+      'main-status-hydration',
+      entry,
+      AGENT_STATUS_PERSISTED_HYDRATION_MODE
+    )
+    if (entry.connectionId) {
+      this.parts.connectionWatermarks.restore(entry.connectionId, entry.receivedAt)
+    }
+    this.seedChildHierarchy(resolvedPaneKey, entry, rawEntry)
+    return true
+  }
+
+  private restoreLaunchAuthority(
+    paneKey: string,
+    entry: EnrichedAgentHookEventPayload,
+    rawEntry: unknown
+  ): void {
+    const launchTokenHash = readPersistedLaunchTokenHash(rawEntry)
+    if (!launchTokenHash) {
+      return
+    }
+    this.parts.authority.tokenHashes.set(paneKey, launchTokenHash)
+    const evidence = launchAuthorityEvidence(entry, launchTokenHash)
+    if (evidence) {
+      this.parts.authority.commitments.set(paneKey, evidence)
+    }
+  }
+
+  private rememberTurnBoot(entry: EnrichedAgentHookEventPayload, rawEntry: unknown): void {
+    if (
+      typeof rawEntry === 'object' &&
+      rawEntry !== null &&
+      'turnBootId' in rawEntry &&
+      typeof rawEntry.turnBootId === 'string'
+    ) {
+      this.turnBoots.set(entry.paneKey, {
+        receivedAt: entry.receivedAt,
+        bootId: rawEntry.turnBootId
+      })
+    }
+  }
+
+  /** Provider reconciliation removes stale entries later. */
+  private seedChildHierarchy(
+    paneKey: string,
+    entry: EnrichedAgentHookEventPayload,
+    rawEntry: PersistedAgentHookEventPayload
+  ): void {
+    const { state } = this.parts
+    if (entry.payload.agentType === 'codex') {
+      seedCodexStateFromSnapshot(state, paneKey, entry.payload)
+    } else if (entry.payload.agentType === 'claude') {
+      seedClaudeLeadTurnFromPersistedStatus(state, paneKey, entry)
+      if (entry.payload.subagents) {
+        seedClaudeSubagentRosterFromSnapshots(
+          state,
+          paneKey,
+          entry.payload.subagents,
+          rawEntry.claudeTeammateTasks
+        )
+      }
+    }
+  }
+
+  private admitExits(agentExits: LastStatusFile['agentExits'], ttlCutoff: number): void {
+    for (const exit of readPersistedAgentExits(agentExits, -Infinity)) {
       // A row kept past the TTL keeps its exit, or the pane would read as live again.
       if (
         exit.at >= ttlCutoff ||
@@ -217,28 +250,56 @@ export class LastStatusRestore {
         recordAgentExit(this.parts.exits, exit.paneKeys, exit, exit.at)
       }
     }
-    for (const [paneKey, rawCommitment] of Object.entries(file.authorityCommitments ?? {})) {
+  }
+
+  /** Answers how many commitments were dropped. One that contradicts its row takes the row's too. */
+  private admitCommitments(
+    saved: LastStatusFile['authorityCommitments'],
+    ttlCutoff: number
+  ): number {
+    const { commitments, tokenHashes } = this.parts.authority
+    let dropped = 0
+    for (const [paneKey, rawCommitment] of Object.entries(saved ?? {})) {
       const resolvedPaneKey = this.parts.aliases.resolve(paneKey)
       const commitment = sanitizePersistedAuthorityCommitment(resolvedPaneKey, rawCommitment)
       if (!commitment || commitment.observedAt < ttlCutoff) {
         dropped += 1
         continue
       }
-      const existing = this.parts.authority.commitments.get(resolvedPaneKey)
+      const existing = commitments.get(resolvedPaneKey)
       if (existing && !authorityCommitmentsMatch(existing, commitment)) {
-        this.parts.authority.commitments.delete(resolvedPaneKey)
-        this.parts.authority.tokenHashes.delete(resolvedPaneKey)
+        commitments.delete(resolvedPaneKey)
+        tokenHashes.delete(resolvedPaneKey)
         dropped += 1
         continue
       }
-      this.parts.authority.commitments.set(resolvedPaneKey, commitment)
-      this.parts.authority.tokenHashes.set(resolvedPaneKey, commitment.launchTokenHash)
+      commitments.set(resolvedPaneKey, commitment)
+      tokenHashes.set(resolvedPaneKey, commitment.launchTokenHash)
     }
-    if (dropped > 0) {
-      console.warn(
-        `[agent-hooks] last-status hydrate dropped ${dropped} entries (kept ${hydrated})`
-      )
-    }
-    return true
+    return dropped
   }
+}
+
+function isReadableStatusFile(
+  parsed: unknown
+): parsed is Partial<LastStatusFile> & Pick<LastStatusFile, 'entries'> {
+  if (typeof parsed !== 'object' || parsed === null) {
+    console.warn('[agent-hooks] last-status file is not an object; ignoring')
+    return false
+  }
+  const file = parsed as Partial<LastStatusFile>
+  if (file.version !== LAST_STATUS_FILE_VERSION) {
+    console.warn(
+      `[agent-hooks] last-status file version mismatch (${String(
+        file.version
+      )} != ${LAST_STATUS_FILE_VERSION}); ignoring`
+    )
+    return false
+  }
+  const { entries } = file
+  if (typeof entries !== 'object' || entries === null) {
+    console.warn('[agent-hooks] last-status file entries missing or wrong shape; ignoring')
+    return false
+  }
+  return true
 }

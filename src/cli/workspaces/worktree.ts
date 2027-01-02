@@ -57,6 +57,7 @@ import {
   createWorktreeIdempotently,
   readWorktreeCreateRetryRequestFlag
 } from './worktree-create-idempotency'
+import { resolveCallerHeadBaseBranch } from './caller-head-base-branch'
 import { assertGitLabLinkFlagProjectsMatch } from './worktree-gitlab-link-context'
 import {
   assertReferenceWritesSupported,
@@ -107,7 +108,6 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     assertWorktreeParentFlagsCompatible(flags)
     assertWorkspaceTargetFlagsCompatible(flags)
     const branchNameOverride = getPresentStringFlag(flags, 'branch')
-    const baseBranch = getPresentNonBlankStringFlag(flags, 'base-branch')
     const reviewLinks = getReviewTargetLinkFlags(flags)
     const callerTerminalHandle = process.env.ORCA_TERMINAL_HANDLE || undefined
     const explicitParent = await resolveCreateParentSelector(flags, cwd, client)
@@ -155,6 +155,10 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
           }
         )
     await assertGitLabLinkFlagProjectsMatch(flags, client, repoTarget)
+    const baseFlag = getPresentNonBlankStringFlag(flags, 'base-branch')
+    const baseBranch = cwdContext.repoId
+      ? await resolveCallerHeadBaseBranch(baseFlag, cwd)
+      : baseFlag
     const linkedItems = referenceInputs
       ? await resolveReferenceInputs(context, referenceInputs)
       : undefined

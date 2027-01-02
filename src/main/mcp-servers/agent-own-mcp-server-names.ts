@@ -26,6 +26,8 @@ export const hasAgentOwnMcpConfig = (agent: string): boolean => configAgentOf(ag
 type AgentOwnMcpConfig = {
   /** Names the agent's files hold here, readable entries or not; a name may repeat. */
   names: string[]
+  /** `names` without the entries switched off in their file. */
+  enabledNames: string[]
   /** Host-list servers Orca's own bridge entries in its files already serve. */
   bridged: string[]
   /** Bridged host servers whose file entry is disabled. */
@@ -42,6 +44,7 @@ type AgentOwnMcpConfig = {
 
 const NO_CONFIG: AgentOwnMcpConfig = {
   names: [],
+  enabledNames: [],
   bridged: [],
   disabledBridged: [],
   restrictedBridged: [],
@@ -116,6 +119,7 @@ export async function agentOwnMcpConfig(
   const entries = names.filter(inFolder)
   return {
     names: entries.map(({ name }) => name),
+    enabledNames: entries.filter(({ disabled }) => !disabled).map(({ name }) => name),
     bridged,
     disabledBridged,
     restrictedBridged,

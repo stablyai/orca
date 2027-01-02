@@ -4,7 +4,10 @@ import type {
 } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 import type { JournalOperationWindowAnchors } from './journal-domain-operation-window'
-import { JOURNAL_READER_REPLY_BYTE_LIMIT } from '../sql-reader/journal-sql-reader-reply-limit'
+import {
+  JOURNAL_READER_REPLY_BYTE_LIMIT,
+  WINDOW_LIMIT_FAILURE
+} from '../sql-reader/journal-sql-reader-reply-limit'
 import { shortenedJsonSql } from '../output/journal-stored-json-bounds'
 import { JournalWindowNotIndexed, type Send } from './journal-operation-window-sends'
 import { JOURNAL_STORED_JSON_BYTES_SQL } from '../output/journal-stored-output'
@@ -102,8 +105,12 @@ export function readOperationWindowItems(
   const windowParams = submissionItemIds
     ? [...range, JSON.stringify(submissionItemIds), ...range]
     : range
-  // One ordered set of row ids keeps the earlier evidence under the same reply byte limit.
-  const byRowId = submissionItemIds !== undefined || earlier !== undefined
+  // Reusing ordered row ids keeps earlier evidence in budget and skips rescanning filtered rows.
+  const byRowId =
+    submissionItemIds !== undefined ||
+    earlier !== undefined ||
+    anchors.turnShape === true ||
+    anchors.withoutReasoning === true
   const candidateRows = !earlier
     ? windowRows
     : `FROM (
@@ -150,6 +157,9 @@ export function readOperationWindowItems(
         THEN ${JOURNAL_STORED_JSON_BYTES_SQL} END AS restored
       ${candidateRows} ${byRowId ? WINDOW_ORDER : ''}`)
     .all(...candidateParams)
+  if (sizedRows.length === 0) {
+    return []
+  }
   const sizes = sizedRows.map((row) => {
     const restored = row.restored === null ? 0 : Number(row.restored)
     return {
@@ -217,7 +227,7 @@ export function readOperationWindowItems(
   }
   if (total > JOURNAL_READER_REPLY_BYTE_LIMIT) {
     throw new Error(
-      `journal operation window (${total} bytes after cutting) exceeds ${JOURNAL_READER_REPLY_BYTE_LIMIT} bytes`
+      `${WINDOW_LIMIT_FAILURE} (${total} bytes after cutting) exceeds ${JOURNAL_READER_REPLY_BYTE_LIMIT} bytes`
     )
   }
   // A cut row whose bulk is not its output or patch comes back whole, within the total above.

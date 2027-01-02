@@ -624,19 +624,24 @@ guest can come out blank in a `--window` shot; shoot the panel itself for it.
 When no workspace is showing, a panel shot selects one of this machine's workspaces in the hidden
 window first; it fails only when Orca has none.
 
-`orca plugin dev watch . --shot ./.orca/shots` opens one panel (the first, or
+`orca plugin dev watch . --shot ./.orca/shots` opens one panel (the first sidebar panel, or
 `--shot-panel <id>`) in the right sidebar once, then after the load and after each reload that
 leaves the plugin running saves a fresh `<plugin-key>-<panel>.png` of it; with `--check`, the
 check runs first. It never switches the sidebar again: while you show another tab or close the
 sidebar it skips the shot and says so once (`shot_skipped`), and resumes when the panel is back.
 
-`orca plugin open <plugin-key> [--panel <id>]` shows a panel to you in the right sidebar, and
-`--editor <file>` opens a file in the plugin's custom editor. It never brings the window forward.
+`orca plugin open <plugin-key> [--panel <id>]` shows a panel to you in the right sidebar, or opens
+it as a full page when it sets `"placement": "page"`. `--editor <file>` opens a file in the
+plugin's custom editor. It never brings the window forward.
 
-Both need the Orca desktop app with a workspace showing; `orca serve` has no window and refuses
-them. A shot never changes the view, so while Orca shows Settings or another full page it fails
-with `no_workspace`. With `--environment`, the PNG (at most 5 MiB) comes back to the machine
-that ran the command.
+Orca cannot capture a full page yet: a panel shot of one fails with `page_capture_unsupported`, and
+`dev watch --shot` turns itself off. To see one, open it and use
+`orca plugin shot <plugin-key> --window`.
+
+These need the Orca desktop app, and all but a full page need a workspace showing; `orca serve`
+has no window and refuses them. A shot never changes the view, so while Orca shows Settings or
+another full page it fails with `no_workspace`. With `--environment`, the PNG (at most 5 MiB)
+comes back to the machine that ran the command.
 
 To keep a folder loaded without a terminal, use Settings instead:
 

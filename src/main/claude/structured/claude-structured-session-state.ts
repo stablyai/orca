@@ -5,6 +5,7 @@ import type {
   ClaudeCliFlagCheck,
   ClaudeCliFlagFact
 } from '../cli-capabilities/claude-cli-flag-support'
+import type { NewerClaudeCheck } from '../cli-capabilities/claude-newer-cli'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { StructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import type {
@@ -58,6 +59,7 @@ export type ClaudeStructuredSessionAdapterDeps = {
   namingRecord?: (sessionId: string) => AgentSessionRecord | null | undefined
   atRestCommands?: ClaudeAtRestCommandCatalog
   resolveLaunch: (input: StructuredLaunchRequest) => Promise<ClaudeStructuredLaunch>
+  newerCli?: NewerClaudeCheck
   resolveLaunchEnv?: () => Promise<Record<string, string>> | Record<string, string>
   onEvent?: (event: ClaudeStructuredSessionEvent) => void
   bindAccountRateLimits?: (
@@ -126,6 +128,8 @@ export type ClaudeSession = ClaudeHeldSendState & {
   fastModePerSessionOptIn?: boolean
   /** Mutation sequence of the last model report; newer writes outrank it. */
   reportedModelMutation: number
+  /** The new turn's input left without a known model, so its init reports even an unchanged one. */
+  turnModelOwed?: boolean
   /** A session-scope refusal fallback this process runs until an accepted model write; a pick awaits its turn. */
   modelFallback?: { model: string; replaced: string; picked?: true }
   /** The latest `/model` message, until Claude's settings answer after it ends. */

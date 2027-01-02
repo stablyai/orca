@@ -5,7 +5,10 @@ import {
   prepareAndInvokeAppRestart,
   registerRendererRestartIpcRelays
 } from './restart/renderer-restart-wiring'
-import { createUpdaterQuitAbortRelay } from '#shared/app-lifecycle/shutdown/renderer-restart-preparation'
+import {
+  createUpdaterQuitAbortRelay,
+  renewRendererRestartCheckpoint
+} from '#shared/app-lifecycle/shutdown/renderer-restart-preparation'
 import {
   formatShutdownCheckpointFailureReason,
   ORCA_NATIVE_UNLOAD_FAILED_EVENT,
@@ -111,6 +114,21 @@ function holdUpdateInput(requestId: string): void {
   }
 }
 
+const TYPING_EVENTS = ['keydown', 'keypress', 'beforeinput', 'paste', 'cut', 'drop'] as const
+
+/** Unlike `inert`, leaves the focus alone: fields that save on blur would save half-typed text. */
+function holdTyping(requestId: string): void {
+  const drop = (event: Event): void => {
+    event.preventDefault()
+    event.stopImmediatePropagation()
+  }
+  TYPING_EVENTS.forEach((type) => window.addEventListener(type, drop, true))
+  updateInputHold = {
+    requestId,
+    release: () => TYPING_EVENTS.forEach((type) => window.removeEventListener(type, drop, true))
+  }
+}
+
 function releaseUpdateInput(requestId: string): void {
   if (updateInputHold?.requestId === requestId) {
     updateInputHold.release()
@@ -132,6 +150,13 @@ ipcRenderer.on('app:prepare-native-unload', (_event, requestId: unknown, purpose
   }
   // Acknowledge before preparing so main can tell a frozen renderer from a slow save.
   ipcRenderer.send('app:native-unload-received', requestId)
+  if (purpose === 'renewal') {
+    holdTyping(requestId)
+    void renewRendererRestartCheckpoint(window, awaitBeforeUnloadCheckpoint).then(() => {
+      ipcRenderer.send('app:native-unload-prepared', { requestId, ok: true })
+    })
+    return
+  }
   const automatic = purpose === 'update' || purpose === 'recovery'
   if (automatic) {
     if (
@@ -162,7 +187,8 @@ ipcRenderer.on('app:prepare-native-unload', (_event, requestId: unknown, purpose
       },
       awaitBeforeUnloadCheckpoint,
       undefined,
-      () => !nativeUnloadRequests.has(requestId)
+      () => !nativeUnloadRequests.has(requestId),
+      purpose === 'recovery'
     )
   }
   void prepare().catch((error: unknown) => {

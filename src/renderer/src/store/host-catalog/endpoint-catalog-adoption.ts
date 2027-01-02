@@ -39,7 +39,7 @@ export type OwnedWorktreeEvent = WorktreeEventRow &
     | { executionHostId?: never; forceLocalOwner: true }
   )
 /** A worktree an endpoint just created, stamped before any listing has seen it. */
-export type CreatedWorktree = {
+type CreatedWorktree = {
   kind: 'createdWorktree'
   /** The host the caller asked for; it wins, since the endpoint was derived from it. */
   requestedHostId: ExecutionHostId | undefined

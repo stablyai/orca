@@ -71,7 +71,7 @@ export class AcpTimelineTranslator {
   beforeUpdate?: (update: SessionUpdate | undefined) => void
   /** Runs for a card this session's own agent opens live, before the card joins a turn. */
   beforeRequest?: (request: AcpSteerReadRequest) => void
-  onHeldUsageLimit?: (stillHeld: () => boolean) => void
+  onHeldFailure?: (stillHeld: () => boolean) => void
   private scheduleHoldUntil?: number
   private readonly agentTurns: AcpAgentTurns
   private readonly updateContext: AcpPreparedSessionUpdateContext
@@ -137,9 +137,16 @@ export class AcpTimelineTranslator {
   }
 
   /** The lane ends unprompted work on quiet, Stop or a send. */
-  endAgentTurn(at: number, stopReason = 'end_turn', cancel?: AcpPromptCancel) {
+  endAgentTurn(at: number, stopReason = 'end_turn', cancel?: AcpPromptCancel, durationMs?: number) {
     const turn = this.agentTurns.take(this.activeTurn, at, stopReason)
-    return turn ? this.endTurn(turn, { stopReason, at, ...(cancel ? { cancel } : {}) }) : []
+    return turn
+      ? this.endTurn(turn, {
+          stopReason,
+          at,
+          ...(cancel ? { cancel } : {}),
+          ...(durationMs === undefined ? {} : { durationMs })
+        })
+      : []
   }
 
   usageLimitWork(now: number) {
@@ -276,7 +283,7 @@ export class AcpTimelineTranslator {
     const failure = this.failures.resolveNotification(frame, this.emitStandardUpdate)
     events.push(...failure.events)
     if (failure.handled) {
-      this.reportHeldLimit(failure.held, turn, extension)
+      this.reportHeldFailure(failure.held, turn)
       return events
     }
     const end = extension?.end
@@ -307,18 +314,9 @@ export class AcpTimelineTranslator {
     }
   }
 
-  private reportHeldLimit(
-    held: true | undefined,
-    turn: string | undefined,
-    extension: AcpDialectNotification | undefined
-  ): void {
-    if (
-      held &&
-      turn !== undefined &&
-      extension?.disposition === 'map' &&
-      extension.failure?.stopReason === 'rate_limit'
-    ) {
-      this.onHeldUsageLimit?.(() => this.failures.provisional.holds(turn))
+  private reportHeldFailure(held: true | undefined, turn: string | undefined): void {
+    if (held && turn !== undefined) {
+      this.onHeldFailure?.(() => this.failures.provisional.holds(turn))
     }
   }
 

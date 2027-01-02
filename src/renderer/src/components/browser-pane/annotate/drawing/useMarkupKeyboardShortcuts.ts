@@ -61,10 +61,13 @@ export function useMarkupKeyboardShortcuts(params: MarkupKeyboardParams): void {
         return
       }
       const mod = isMac ? event.metaKey : event.ctrlKey
-      if (mod && !event.altKey && layoutLetterFromKeyEvent(event) === 'z') {
+      const letter = layoutLetterFromKeyEvent(event)
+      // Ctrl+Y is redo off macOS, like Orca's other editors.
+      const redoing = letter === 'z' ? event.shiftKey : !isMac && letter === 'y' && !event.shiftKey
+      if (mod && !event.altKey && (letter === 'z' || redoing)) {
         event.preventDefault()
         event.stopPropagation()
-        if (event.shiftKey) {
+        if (redoing) {
           redo()
         } else {
           undo()
