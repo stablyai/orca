@@ -156,9 +156,17 @@ To create one, hover the project group's header row in the sidebar and click the
 
 Folder project workspace setup and archive scripts run in the shared project folder: setup runs when creating a workspace, and archive runs before removal. The same folder is shared by its workspaces, so account for that when writing scripts.
 
-Multi-repo folder workspaces can also parent other workspaces, including workspaces on another machine. Use **Set Parent Worktree...** or drag a workspace under the folder to group related work across hosts in the sidebar.
-
 When deleting a project group, Orca also offers a checkbox to remove the group's contained projects (the underlying repo registrations) in the same action — so cleanup of a no-longer-used cluster is one confirmation, not several.
+
+### Attached worktrees
+
+Select a folder workspace in the left sidebar. In the right sidebar, hover over the two connected squares to see **Attached worktrees**. Open the tab to see the folder workspace's name and the worktrees grouped under it. Select a card to open that worktree.
+
+**No attached worktrees yet** means there are no unarchived child worktrees to show. Archived worktrees can still be attached.
+
+To attach a worktree, drag it under the folder workspace in the left sidebar. You can also right-click the worktree and open **Parent & Children**. Choose **Set Parent Worktree...** or **Change Parent Worktree...**, whichever appears, then select the folder workspace. This works across machines too.
+
+Looking for a [bot's worker](/docs/bots#find-a-worker)? Expand the bot in the left sidebar.
 
 ## Using plain git
 
