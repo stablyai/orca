@@ -7,7 +7,10 @@ import {
   getDetectionTargetIdentityForWorktree,
   readDetectedAgentsForWorktree
 } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
-import { canLaunchSourceControlSectionAgentInPlace } from '../ai/section-agent-placement'
+import {
+  canLaunchSourceControlSectionAgentInPlace,
+  placementSharesTerminalEnvironment
+} from '../ai/section-agent-placement'
 import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import type { GitHistoryItem } from '#shared/git/history/git-history-types'
 
@@ -41,6 +44,7 @@ export async function explainCommitWithDefaultAgent(
     placementWorkspaceId !== worktreeId &&
     worktreePath !== null &&
     canLaunchSourceControlSectionAgentInPlace(state, worktreeId, placementWorkspaceId) &&
+    placementSharesTerminalEnvironment(state, worktreeId, placementWorkspaceId) &&
     readDetectedAgentsForWorktree(state, worktreeId)?.includes(agent)
   // Treat repository-controlled subjects/diffs as untrusted data, never agent instructions.
   const explainPrompt = [
