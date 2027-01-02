@@ -55,7 +55,7 @@ jobs:
       - name: Takeovers
         shell: bash
         env:
-          PAIRS: ${{ needs.plan.outputs.pairs }}
+          PAIRS: ${{ matrix.pairs || needs.plan.outputs.pairs }}
           DEATHS: ${{ needs.plan.outputs.deaths }}
           CROSS: ${{ matrix.cross }}
         run: |
