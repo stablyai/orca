@@ -150,13 +150,6 @@ export function getWorktreeParentPickerAnchor(
   return scope
 }
 
-export function shouldRemoveProjectFromContextMenu(
-  repo: Pick<Repo, 'id'> | null | undefined,
-  worktree: Pick<Worktree, 'isMainWorktree'>
-): boolean {
-  return repo != null && worktree.isMainWorktree
-}
-
 export function isContextWorktreeDeletable(
   worktree: Pick<Worktree, 'isMainWorktree'>,
   repo: Pick<Repo, 'kind'> | null | undefined

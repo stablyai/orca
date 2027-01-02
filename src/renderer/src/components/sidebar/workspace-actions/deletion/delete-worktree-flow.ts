@@ -72,16 +72,8 @@ export function runWorktreeDelete(worktreeId: string, options: WorktreeDeleteOpt
   }
   const target = withShownCheckout(row, expectedIdentity)
   if (target.isMainWorktree) {
-    const repo = findRepoForHost(state.repos, target.repoId, {
-      hostId: target.hostId,
-      settings: state.settings
-    })
-    // Git cannot remove primary checkouts; offer project removal while retaining files on disk.
-    state.openModal('confirm-remove-folder', {
-      repoId: target.repoId,
-      displayName: repo?.displayName ?? target.displayName,
-      hostId: getWorktreeExecutionHostId(target, repo ?? undefined)
-    })
+    // A workspace shortcut must never escalate to removal of the entire project.
+    showNoDeletableWorkspacesToast()
     return
   }
   if (target.hostId) {

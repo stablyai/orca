@@ -186,11 +186,11 @@ export function MergedReviewActions({
   isMainWorktree: boolean
   isDeletingWorktree: boolean
   onDeleteWorktree: () => void
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const t = useTranslate()
-  const deleteLabel = isMainWorktree
-    ? t('auto.components.sidebar.RemoveFolderDialog.b79b39d865', 'Remove Project')
-    : t('auto.components.right.sidebar.HostedReviewActions.e4aca40024', 'Delete Workspace')
+  if (isMainWorktree) {
+    return null
+  }
   return (
     <Button
       type="button"
@@ -207,7 +207,7 @@ export function MergedReviewActions({
       )}
       {isDeletingWorktree
         ? t('auto.components.right.sidebar.HostedReviewActions.eefd50457e', 'Deleting...')
-        : deleteLabel}
+        : t('auto.components.right.sidebar.HostedReviewActions.e4aca40024', 'Delete Workspace')}
     </Button>
   )
 }

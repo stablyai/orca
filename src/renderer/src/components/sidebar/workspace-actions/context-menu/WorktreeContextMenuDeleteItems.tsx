@@ -1,14 +1,16 @@
+import { useId } from 'react'
 import { Trash2 } from 'lucide-react'
 import { DropdownMenuItem, DropdownMenuShortcut } from '@/components/ui/dropdown-menu'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { useTranslate } from '@/i18n/use-translate'
 import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
+import { getPrimaryWorkspaceRemovalHint } from '../deletion/delete-worktree-dialog-copy'
 import type { WorktreeContextMenuModel } from './use-worktree-context-menu-model'
 import { shouldShowWorktreeContextMenuDeleteShortcut } from './use-worktree-context-menu-delete-shortcut'
 
 export function WorktreeContextMenuDeleteItems({ model }: { model: WorktreeContextMenuModel }) {
   const t = useTranslate()
+  const primaryHintId = useId()
   const deleteShortcut = useOptionalShortcutLabel('workspace.delete')
   const {
     batchDeleteWorktrees,
@@ -18,12 +20,36 @@ export function WorktreeContextMenuDeleteItems({ model }: { model: WorktreeConte
     handleDelete,
     isMultiContext,
     lineageDescendantCount,
-    removesProject,
     repo,
     threadDeleteCount,
     worktree
   } = model
-  const projectMissing = !isMultiContext && worktree.isMainWorktree && !removesProject
+  const primary = !isMultiContext && worktree.isMainWorktree
+  const projectMissing = primary && !repo
+  if (primary && repo) {
+    const git = isGitRepoKind(repo)
+    return (
+      <>
+        <DropdownMenuItem
+          variant="destructive"
+          aria-disabled="true"
+          aria-describedby={primaryHintId}
+          onSelect={(event) => event.preventDefault()}
+        >
+          <Trash2 className="size-3.5" />
+          {git
+            ? t('auto.components.sidebar.WorktreeContextMenu.deleteWorktree', 'Delete Worktree')
+            : t('auto.components.sidebar.WorktreeContextMenu.250de158fd', 'Remove Workspace')}
+        </DropdownMenuItem>
+        <div
+          id={primaryHintId}
+          className="max-w-64 px-2 pb-1 text-xs leading-4 text-muted-foreground"
+        >
+          {getPrimaryWorkspaceRemovalHint(t)}
+        </div>
+      </>
+    )
+  }
   const label = contextDeletePending
     ? t('auto.components.sidebar.WorktreeContextMenu.b42391d8bf', 'Deleting…')
     : threadDeleteCount > 1
@@ -34,68 +60,39 @@ export function WorktreeContextMenuDeleteItems({ model }: { model: WorktreeConte
           ? deleteLabel
           : folderWorkspaceId
             ? t('auto.components.sidebar.WorktreeContextMenu.250de158fd', 'Remove Workspace')
-            : removesProject
+            : lineageDescendantCount > 0
               ? t(
-                  'auto.components.sidebar.WorktreeContextMenu.f5ac91531d',
-                  'Remove Project from Orca'
+                  'auto.components.sidebar.WorktreeContextMenu.deleteWithDescendants',
+                  'Delete with Descendants…'
                 )
-              : lineageDescendantCount > 0
-                ? t(
-                    'auto.components.sidebar.WorktreeContextMenu.deleteWithDescendants',
-                    'Delete with Descendants…'
-                  )
-                : t('auto.components.sidebar.WorktreeContextMenu.f4475537d8', 'Delete')
+              : t('auto.components.sidebar.WorktreeContextMenu.f4475537d8', 'Delete')
   return (
-    <>
-      {/* Git cannot remove primary checkouts; keep disabled Delete beside the enabled Remove Project action. Folder projects have no checkout. */}
-      {!isMultiContext && removesProject && repo && isGitRepoKind(repo) ? (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <DropdownMenuItem
-              variant="destructive"
-              disabled
-              className="data-[disabled]:pointer-events-auto"
-            >
-              <Trash2 className="size-3.5" />
-              {t('auto.components.sidebar.WorktreeContextMenu.deleteWorktree', 'Delete Worktree')}
-            </DropdownMenuItem>
-          </TooltipTrigger>
-          <TooltipContent side="right" sideOffset={8} className="max-w-[200px]">
-            {t(
-              'auto.components.sidebar.WorktreeContextMenu.primaryDeleteDisabled',
-              "Primary worktree — can't be deleted. Remove the project instead."
-            )}
-          </TooltipContent>
-        </Tooltip>
+    <DropdownMenuItem
+      variant="destructive"
+      onSelect={handleDelete}
+      disabled={
+        contextDeletePending ||
+        projectMissing ||
+        (isMultiContext && batchDeleteWorktrees.length + threadDeleteCount === 0)
+      }
+      title={
+        projectMissing
+          ? t(
+              'auto.components.sidebar.WorktreeContextMenu.e091caab15',
+              'The project could not be found'
+            )
+          : undefined
+      }
+    >
+      <Trash2 className="size-3.5" />
+      {label}
+      {shouldShowWorktreeContextMenuDeleteShortcut({
+        isMultiContext,
+        worktree,
+        batchDeleteCount: batchDeleteWorktrees.length + threadDeleteCount
+      }) && deleteShortcut ? (
+        <DropdownMenuShortcut>{deleteShortcut}</DropdownMenuShortcut>
       ) : null}
-      {/* Use Radix’s direct title prop for project-removal copy; wrapper elements break flat roving-keyboard navigation. */}
-      <DropdownMenuItem
-        variant="destructive"
-        onSelect={handleDelete}
-        disabled={
-          contextDeletePending ||
-          projectMissing ||
-          (isMultiContext && batchDeleteWorktrees.length + threadDeleteCount === 0)
-        }
-        title={
-          projectMissing
-            ? t(
-                'auto.components.sidebar.WorktreeContextMenu.e091caab15',
-                'The project could not be found'
-              )
-            : undefined
-        }
-      >
-        <Trash2 className="size-3.5" />
-        {label}
-        {shouldShowWorktreeContextMenuDeleteShortcut({
-          isMultiContext,
-          worktree,
-          batchDeleteCount: batchDeleteWorktrees.length + threadDeleteCount
-        }) && deleteShortcut ? (
-          <DropdownMenuShortcut>{deleteShortcut}</DropdownMenuShortcut>
-        ) : null}
-      </DropdownMenuItem>
-    </>
+    </DropdownMenuItem>
   )
 }
