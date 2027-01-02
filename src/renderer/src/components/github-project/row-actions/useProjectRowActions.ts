@@ -50,12 +50,19 @@ export function useProjectRowActions({
   const [slugDialog, setSlugDialog] = useState<{ origin: GitHubItemDialogProjectOrigin } | null>(
     null
   )
+  const [openDraftId, setOpenDraftId] = useState<string | null>(null)
   const [repoNotInOrca, setRepoNotInOrca] = useState<{
     owner: string
     repo: string
     host?: string
     url: string | null
   } | null>(null)
+  // Read the live row, so a draft that is removed or becomes an issue closes.
+  const openDraft =
+    table?.rows.find((row) => row.id === openDraftId && row.itemType === 'DRAFT_ISSUE') ?? null
+  if (openDraftId !== null && openDraft === null) {
+    setOpenDraftId(null)
+  }
   const activeDialogRepoItem =
     dialogRepoItem && dialogRepoItem.viewId !== viewId ? null : dialogRepoItem
   const { dialog: resolvedDialogRepoItem, repo: dialogRepo } = resolveRepoBackedProjectDialogState(
@@ -167,6 +174,10 @@ export function useProjectRowActions({
 
   const openDialog = useCallback(
     (row: GitHubProjectRow) => {
+      if (row.itemType === 'DRAFT_ISSUE') {
+        setOpenDraftId(row.id)
+        return
+      }
       const origin = buildOrigin(row)
       if (!origin) {
         if (row.content.url) {
@@ -240,6 +251,8 @@ export function useProjectRowActions({
     resolvedDialogRepoItem,
     dialogSourceContext,
     missingDialogs,
+    openDraft,
+    setOpenDraftId,
     setDialogRepoItem,
     setSlugDialog,
     setRepoNotInOrca,

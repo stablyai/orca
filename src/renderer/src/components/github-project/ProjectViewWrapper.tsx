@@ -5,6 +5,7 @@ import { projectViewCacheKeyTarget } from '@/store/github/cache/cache-identity'
 import { useTranslate } from '@/i18n/use-translate'
 import ProjectViewList from './table/ProjectViewList'
 import ProjectBoard from './board/ProjectBoard'
+import ProjectDraftSheet from './ProjectDraftSheet'
 import ProjectRoadmap from './roadmap/ProjectRoadmap'
 import ProjectItemSlugDialog from './slug-dialog/ProjectItemSlugDialog'
 import { ProjectMissingRepoDialog } from './row-actions/ProjectMissingRepoDialog'
@@ -77,6 +78,10 @@ export default function ProjectViewWrapper({
         projectOrigin={slugOrigin}
         sourceTarget={slugSourceTarget ?? tableState.sourceTarget}
         onClose={() => rowActions.setSlugDialog(null)}
+      />
+      <ProjectDraftSheet
+        draft={rowActions.openDraft}
+        onClose={() => rowActions.setOpenDraftId(null)}
       />
       <ProjectMissingRepoDialog
         missingRepo={rowActions.missingDialogs.repoNotInOrca}
