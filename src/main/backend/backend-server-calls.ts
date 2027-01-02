@@ -2,6 +2,9 @@ import { isRecord } from '#shared/validation/record'
 import { SERVER_EVENT, type ServerRequest } from '#shared/backend/backend-server-calls'
 import type { BackendPortRpc } from '#shared/backend/backend-port-rpc'
 import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
+import { sharedHostKey } from '#shared/remote-runtime/pairing/shared-host-keys'
+import { shareIdOfSharedSelector } from '#shared/workspace/identity/shared-folder-workspace-id'
+import { isTeammateViewOwner } from '#shared/workspace/identity/teammate-view-owner-name'
 import { readRegisteredPairingRevision } from '../runtime/environments/catalog/runtime-environment-registry-root'
 import { getPreferredPairedRuntimeConnection } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { ensureRemoteRuntimeSharedControlConnection } from '../runtime/environments/connections/runtime-environment-request-connections'
@@ -15,7 +18,10 @@ import {
   callRuntimeEnvironment,
   subscribeRuntimeEnvironment
 } from '../runtime/environments/requests/runtime-environment-transport-routing'
-import { teammateViewCall } from '../runtime/environments/teammate-view/teammate-view-channel'
+import {
+  refusal,
+  teammateViewCall
+} from '../runtime/environments/teammate-view/teammate-view-channel'
 import { runtimeEnvironmentRevisionFailure } from '../runtime/environments/requests/runtime-environment-revision-guard'
 
 const rangeMethods = new Set([
@@ -38,18 +44,33 @@ export async function invokeServerCall(
     if (request.incarnation !== undefined && request.incarnation !== incarnation) {
       throw new Error('The backend restarted.')
     }
+    const { method, params, timeoutMs, options } = request
+    if (
+      request.fromWindow !== true &&
+      (request.fromWindow === false ||
+        method.startsWith('clipboard.') ||
+        method.startsWith('agentSessionAttachment.'))
+    ) {
+      if (isTeammateViewOwner(selector)) {
+        return { response: refusal(`teammate-view:${method}`), incarnation }
+      }
+      throw new Error('Calling a paired server requires an Orca window.')
+    }
     if (
       !parseRelayedWslHostEnvironmentId(selector) &&
       isRuntimeEnvironmentManuallyDisconnected(selector)
     ) {
       throw new Error(runtimeEnvironmentManualDisconnectReason(selector))
     }
-    const { method, params, timeoutMs, options } = request
     const view = teammateViewCall({ selector, method, params }, request.fromWindow === true)
     if (view) {
       return { response: await view, incarnation }
     }
-    const revision = request.revision ?? (await readRegisteredPairingRevision(selector))
+    const revision =
+      request.revision ??
+      (shareIdOfSharedSelector(selector) || sharedHostKey(selector)
+        ? undefined
+        : await readRegisteredPairingRevision(selector, root))
     signal.throwIfAborted()
     const call = [root, selector, method, params, timeoutMs] as const
     const response = await callRuntimeEnvironment(...call, revision, undefined, {

@@ -2,13 +2,17 @@ import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { assertClipboardImageByteLengthWithinLimit } from '#shared/clipboard/clipboard-image'
+import { isTeammateViewOwner } from '#shared/workspace/identity/teammate-view-owner-name'
 import {
   callRuntimeEnvironment,
   type ServerPairing
 } from '../../runtime/environments/requests/runtime-environment-transport-routing'
 import { desktopServerCalls } from '../../runtime/environments/requests/desktop-server-calls'
 import { relayedWslHostCall } from '../../runtime/environments/relayed-wsl/relayed-wsl-host-calls'
-import { teammateViewCall } from '../../runtime/environments/teammate-view/teammate-view-channel'
+import {
+  refusal,
+  teammateViewCall
+} from '../../runtime/environments/teammate-view/teammate-view-channel'
 
 const CLIPBOARD_IMAGE_UPLOAD_CHUNK_BASE64_CHARS = 512 * 1024
 const CLIPBOARD_IMAGE_SAVE_TIMEOUT_MS = 30_000
@@ -39,6 +43,11 @@ function sendClipboardUploadCall(
       undefined,
       { pairing, background, wake: !background, personAsked, wakeBudget, fromWindow }
     )
+  }
+  if (!fromWindow) {
+    return isTeammateViewOwner(runtimeEnvironmentId)
+      ? Promise.resolve(refusal(`teammate-view:${method}`))
+      : Promise.reject(new Error('Calling a paired server requires an Orca window.'))
   }
   return (
     teammateViewCall({ selector: runtimeEnvironmentId, method, params }, fromWindow) ??
