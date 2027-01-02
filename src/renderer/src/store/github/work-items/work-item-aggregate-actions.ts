@@ -108,11 +108,18 @@ export const createWorkItemAggregateActions = (
     if (perProjectResults.some((result) => result === undefined)) {
       return undefined
     }
+    // Why: a repo's saved list can gain a created issue while a slower repo is still loading.
+    const latestResults = perProjectResults.map((items = [], index) => {
+      const r = repos[index]
+      const sourceContext = r.sourceContext ?? options?.sourceContext
+      const saved = get().getCachedWorkItems(r.repoId, perRepoLimit, query, r.path, sourceContext)
+      const created = saved?.filter(
+        (row) => row.namedBySearch && !items.some((item) => item.id === row.id)
+      )
+      return [...(created ?? []), ...items]
+    })
     const merged = limitWorkItems(
-      sortWorkItemsByRecency(
-        perProjectResults.flatMap((result) => result ?? []),
-        (item) => item
-      ),
+      sortWorkItemsByRecency(latestResults.flat(), (item) => item),
       displayLimit
     )
     // Why: only claim global unavailability when every eligible source failed for a reachability reason; skipped SSH repos aren't GitHub sources here.

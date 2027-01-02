@@ -7,79 +7,26 @@ import { useAppStore } from '@/store/index'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
-import { taskCreatedIssueMatchesFilter } from '#shared/work-items/task-created-issue-filter-match'
-import { buildTaskPageGitHubCreatedIssueStub } from './task-page-github-created-issue'
-import { shouldSkipLocalViewerQualifiers } from '../mutations/useTaskPageGitHubWorkItemMutation'
-import {
-  setTaskPageGitHubPendingCreatedIssue,
-  logTaskPageGitHubCreatedIssue
-} from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
-import { taskPageGitHubItemKey } from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { getTaskPresetQuery } from '#shared/work-items/task-preset-query'
+import {
+  addCreatedIssueToSavedList,
+  fillInCreatedIssue,
+  withCreatedIssueRow
+} from './created-issue-row'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-
-/**
- * GitHub search indexes lag writes, so the post-create force refresh can miss the new issue
- * (#98799). Retain the created row on page one until search returns it, but only when the
- * current filter provably includes it — an unknown qualifier means no insert.
- */
-function retainCreatedIssueInList(args: {
-  stub: GitHubWorkItem
-  selectedRepos: readonly { id: string }[]
-  targetRepoId: string
-  appliedTaskSearch: string
-  identityLogin: string | null
-  body: string
-  queryKey: string
-}): void {
-  const record = { repoId: args.stub.repoId, itemId: args.stub.id }
-  if (!args.selectedRepos.some((repo) => repo.id === args.targetRepoId)) {
-    logTaskPageGitHubCreatedIssue({ ...record, reason: 'created-skip-repo-unselected' })
-    return
-  }
-  const filter = {
-    query: args.appliedTaskSearch,
-    identityLogin: args.identityLogin,
-    body: args.body
-  }
-  const decision = taskCreatedIssueMatchesFilter({
-    ...filter,
-    state: args.stub.state,
-    title: args.stub.title,
-    labels: args.stub.labels,
-    assigneeLogins: (args.stub.assignees ?? []).map((assignee) => assignee.login)
-  })
-  logTaskPageGitHubCreatedIssue({ ...record, reason: decision.reason })
-  if (!decision.match) {
-    return
-  }
-  setTaskPageGitHubPendingCreatedIssue({
-    itemKey: taskPageGitHubItemKey(args.stub.repoId, args.stub.id),
-    repoId: args.stub.repoId,
-    itemId: args.stub.id,
-    queryKey: args.queryKey,
-    item: { ...args.stub, author: args.identityLogin },
-    filter,
-    createdAt: Date.now()
-  })
-}
-
 export function useTaskPageGitHubIssueCreation(
   groups: Pick<
     TaskPageGroups,
-    | 'githubLoad'
-    | 'codeHostDetail'
-    | 'newGitHubIssue'
-    | 'githubSearch'
-    | 'repoScope'
-    | 'githubMutations'
+    'githubSearch' | 'githubPages' | 'githubLoad' | 'codeHostDetail' | 'newGitHubIssue'
   >
 ) {
+  const { appliedTaskSearch } = groups.githubSearch
+  const { githubPerRepoPageLimit, githubResumeContextKey, githubResumeContextRef, setPages } =
+    groups.githubPages
   const { setTaskRefreshNonce } = groups.githubLoad
-  const { appliedTaskSearch, githubViewerLogin } = groups.githubSearch
-  const { selectedRepos } = groups.repoScope
-  const { githubWorkItemMutationQueryKey } = groups.githubMutations
   const { setDialogWorkItem, openGitHubDetailPage } = groups.codeHostDetail
   const {
     setNewIssueOpen,
@@ -196,36 +143,40 @@ export function useTaskPageGitHubIssueCreation(
         setNewIssueAssignees([])
         clearNewIssueDraft()
       }
-      setTaskRefreshNonce((current) => current + 1)
 
       // Open immediately from an optimistic stub, then refine it with the full work-item read.
-      const stub = buildTaskPageGitHubCreatedIssueStub({
-        number: result.number,
+      const now = new Date().toISOString()
+      const repoHostId = getRepoExecutionHostId(newIssueTargetRepo)
+      const stub: GitHubWorkItem = {
+        id: `issue:${String(result.number)}`,
         repoId: newIssueTargetRepo.id,
+        repoHostId,
+        type: 'issue',
+        number: result.number,
         title,
+        state: 'open',
         url: result.url,
         labels: newIssueLabels,
-        assignees: newIssueAssignees
-      })
+        assignees: newIssueAssignees,
+        updatedAt: now,
+        createdAt: now,
+        author: null,
+        // Why: tops a full page without pushing a row out.
+        namedBySearch: true
+      }
+      const query = appliedTaskSearch.trim()
+      // Why: GitHub's search lags a create, so refreshing the plain list now would still miss the issue.
+      if (
+        query === getTaskPresetQuery('issues') &&
+        githubResumeContextRef.current === githubResumeContextKey &&
+        addCreatedIssueToSavedList(stub, newIssueTargetRepo, githubPerRepoPageLimit, query)
+      ) {
+        setPages(([first, ...rest]) => [withCreatedIssueRow(first ?? [], stub), ...rest])
+      } else {
+        setTaskRefreshNonce((current) => current + 1)
+      }
       openGitHubDetailPage(stub)
       setDialogWorkItem(stub)
-      retainCreatedIssueInList({
-        stub,
-        selectedRepos,
-        targetRepoId: newIssueTargetRepo.id,
-        appliedTaskSearch,
-        // Why: search resolves @me and authorship through the account that creates the issue —
-        // the repo's bound login when set, else the local default the unscoped viewer read names.
-        // Through a runtime/SSH target neither is observable here, so identity stays unknown.
-        identityLogin:
-          !newIssueRuntimeTarget && !shouldSkipLocalViewerQualifiers(newIssueSourceContext)
-            ? (newIssueTargetRepo.ghAccount?.user ?? githubViewerLogin)
-            : null,
-        // Why: on a body-save warning GitHub never stored the body, so body-derived keyword
-        // matches are not provable and only title facts may justify an insert.
-        body: result.bodySaveWarning ? '' : newIssueBody,
-        queryKey: githubWorkItemMutationQueryKey
-      })
       const stubRepoId = newIssueTargetRepo.id
       const fullIssuePromise = newIssueRuntimeTarget
         ? callRuntimeRpc(
@@ -253,17 +204,16 @@ export function useTaskPageGitHubIssueCreation(
           })
       void fullIssuePromise
         .then((full) => {
+          if (!full) {
+            return
+          }
           const state = useAppStore.getState()
+          fillInCreatedIssue(stub, full, newIssueSourceContext)
           if (
-            full &&
             state.taskPageData.openGitHubWorkItem === stub &&
             state.githubTaskDrawerWorkItem === stub
           ) {
-            // Why: cast through unknown — spreading the discriminated union loses the discriminant, so { ...full, repoId } won't typecheck.
-            const withRepoId = {
-              ...full,
-              repoId: stubRepoId
-            } as unknown as GitHubWorkItem
+            const withRepoId: GitHubWorkItem = { ...full, repoId: stubRepoId, repoHostId }
             setDialogWorkItem(withRepoId)
           }
         })
@@ -273,9 +223,10 @@ export function useTaskPageGitHubIssueCreation(
     }
   }, [
     appliedTaskSearch,
-    clearNewIssueDraft,
-    githubViewerLogin,
-    githubWorkItemMutationQueryKey,
+    githubPerRepoPageLimit,
+    githubResumeContextKey,
+    githubResumeContextRef,
+    setPages,
     newIssueBody,
     newIssueAssignees,
     newIssueLabels,
@@ -285,8 +236,8 @@ export function useTaskPageGitHubIssueCreation(
     newIssueTargetRepo,
     newIssueTitle,
     openGitHubDetailPage,
-    selectedRepos,
     setDialogWorkItem,
+    clearNewIssueDraft,
     setNewIssueDraft,
     setNewIssueTitle,
     setTaskRefreshNonce,

@@ -11,6 +11,7 @@ import {
 import { acquire, release } from '../execution/github-operation-slots'
 import { extractExecError } from '../../git/command-runner/process-capture/exec-error'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
+import { forgetWorkItemSearches } from '../client/list/work-item-search-batch'
 import { codeHostFailure } from '#shared/source-control/code-host-failure-copy'
 
 function githubIssueErrorMessage(error: unknown): string {
@@ -112,6 +113,7 @@ export async function createIssue(
   } catch (err) {
     return { ok: false, error: githubIssueErrorMessage(err) }
   } finally {
+    forgetWorkItemSearches()
     release()
   }
 }
