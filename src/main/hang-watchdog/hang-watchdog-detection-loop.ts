@@ -17,11 +17,13 @@ type HangWatchdogDetectionLoopConfig = {
   /** A sleep interrupted a detected stall; its silence after this point belongs to the machine. */
   onStallEndedBySleep?: (gapMs: number) => void
   onWatchdogGap?: (gapMs: number, startedAt: number) => void
+  onUnansweredLateChecks?: (silentMs: number, startedAt: number) => void
 }
 
 type HangWatchdogDetectionLoop = {
   recordHeartbeat: () => void
   tick: () => void
+  restartLateChecks: () => void
   runBlocked: (fn: () => void) => void
 }
 
@@ -37,6 +39,8 @@ export function createHangWatchdogDetectionLoop(
   let detected: 'stall' | 'hang' | null = null
   // A heartbeat received while the tick was overdue came after the wake; the overdue tick keeps it.
   let wokeHeartbeat = false
+  // End of the first of several unanswered late checks in a row, as that one may be a sleep; Infinity once reported.
+  let lateSince: number | null = null
   const isSleepGap = (wallGap: number, monoNow: number | null): boolean => {
     if (wallGap <= sleepGapMs) {
       return false
@@ -47,6 +51,9 @@ export function createHangWatchdogDetectionLoop(
     return true
   }
   return {
+    restartLateChecks: () => {
+      lateSince = null
+    },
     runBlocked: (fn) => {
       const wallBefore = config.now()
       const monoBefore = config.monotonicNow?.() ?? null
@@ -59,6 +66,7 @@ export function createHangWatchdogDetectionLoop(
           monoBefore !== null && monoNow !== null ? Math.max(0, monoNow - monoBefore) : null
         const blockedMs = monoMs !== null ? Math.min(wallMs, monoMs) : wallMs
         lastHeartbeatAt += blockedMs
+        lateSince = lateSince === null ? null : lateSince + blockedMs
         lastTickAt += blockedMs
         if (lastTickMonotonic !== null) {
           lastTickMonotonic += blockedMs
@@ -74,6 +82,7 @@ export function createHangWatchdogDetectionLoop(
       const tickGap = now - previousTickAt
       const sleepGap = isSleepGap(tickGap, monoNow)
       lastHeartbeatAt = now
+      lateSince = null
       if (detected === 'stall' && sleepGap) {
         // Woke before the overdue tick: report and consume its gap first, in the tick's order, so it attaches to this stall.
         lastTickAt = now
@@ -111,9 +120,17 @@ export function createHangWatchdogDetectionLoop(
         if (!detected && !(wokeHeartbeat && now - lastHeartbeatAt <= sleepGapMs)) {
           lastHeartbeatAt = now
         }
+        const answered = wokeHeartbeat
         wokeHeartbeat = false
         if (tickGap > config.timeoutMs) {
+          lateSince = lateSince === Infinity ? lateSince : null
           config.onWatchdogGap?.(tickGap, now - tickGap)
+        } else if (!detected && !answered && monoNow === null) {
+          lateSince ??= now
+          if (now - lateSince > config.timeoutMs) {
+            config.onUnansweredLateChecks?.(now - lateSince, lateSince)
+            lateSince = Infinity
+          }
         }
         if (endedStall) {
           config.onStallEndedBySleep?.(tickGap)
@@ -121,6 +138,7 @@ export function createHangWatchdogDetectionLoop(
         return
       }
       wokeHeartbeat = false
+      lateSince = lateSince === Infinity ? lateSince : null
       if (detected === 'hang') {
         return
       }

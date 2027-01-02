@@ -228,6 +228,7 @@ export function runWatchdog(
         reportRecovered(id, durationMs, endedAt)
       }
     },
+    onUnansweredLateChecks: (silentMs, startedAt) => observe('watchdog-gap', silentMs, startedAt),
     onWatchdogGap: (durationMs, startedAt) => {
       const overlapping = store.findLast(
         (item) =>
@@ -276,6 +277,7 @@ export function runWatchdog(
     } else if (message.type === 'menu-bar-setting') {
       Object.assign(menuBar, message.state)
     } else if (message.type === 'power-event') {
+      loop.restartLateChecks()
       power.handlePowerEvent(message, store.find, update)
     } else if (message.type === 'shutdown') {
       // Main sent this, so it answered: a stall still open here ended in a clean quit.
