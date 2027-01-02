@@ -29093,6 +29093,8 @@
       "changed": "Das native Konto hat sich geändert. Vor dem Start von agy erneut ein gespeichertes Konto auswählen.",
       "refresh": "Konten aktualisieren",
       "saved": "Gespeichertes Google-Konto",
+      "removeTitle": "Antigravity-Konto entfernen?",
+      "removeDescription": "Orca löscht die Anmeldung, die es für dieses Konto auf {{host}} gespeichert hat. Die Anmeldung bei der Antigravity CLI bleibt erhalten. Wenn dieses Konto ausgewählt ist, wird beim nächsten Start von Antigravity mit einem Google-Konto die Anmeldung bei der Antigravity CLI verwendet.",
       "searchDescription": "Native Google-Konten von agy auf dem Ausführungshost speichern und auswählen.",
       "title": "Antigravity",
       "keyword": {
@@ -38501,6 +38503,7 @@
     "unpinned": "Anheftung von {{name}} aufgehoben",
     "undo": "Rückgängig machen",
     "openedInTab": "{{host}} in einem Browser-Tab geöffnet",
+    "openInOrcaNeedsLocalWorkspace": "Wähle einen lokalen Arbeitsbereich aus, um dies in einem Browser-Tab zu öffnen.",
     "rename": "Umbenennen"
   }
 }

@@ -28328,6 +28328,8 @@
       "changed": "La cuenta nativa cambió. Selecciona de nuevo una cuenta guardada antes de iniciar agy.",
       "refresh": "Actualizar cuentas",
       "saved": "Cuenta de Google guardada",
+      "removeTitle": "¿Quitar cuenta de Antigravity?",
+      "removeDescription": "Orca elimina el inicio de sesión que guardó para esta cuenta en {{host}}. Tu inicio de sesión de Antigravity CLI se conserva. Si esta cuenta está seleccionada, la próxima vez que inicies Antigravity con una cuenta de Google se usará el inicio de sesión de Antigravity CLI.",
       "searchDescription": "Guarda y selecciona cuentas nativas de Google de agy en el host de ejecución.",
       "title": "Antigravity",
       "keyword": {
@@ -39205,6 +39207,7 @@
     "unpinned": "{{name}} desanclado",
     "undo": "Deshacer",
     "openedInTab": "Se abrió {{host}} en una pestaña del navegador",
+    "openInOrcaNeedsLocalWorkspace": "Selecciona un espacio de trabajo local para abrir esto en una pestaña del navegador.",
     "rename": "Renombrar"
   }
 }

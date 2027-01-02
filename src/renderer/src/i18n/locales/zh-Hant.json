@@ -5297,7 +5297,7 @@
           "codebuddyUsageInvalidJson": "CodeBuddy 用量回應不是有效的 JSON",
           "codebuddyEnterpriseFieldsMissing": "CodeBuddy 未回傳企業用量欄位",
           "codebuddyUsageFailedHttp": "CodeBuddy 用量請求失敗 (HTTP {{status}})",
-          "zcodeUnsupportedRules": "ZCode 中的自訂規則讓 Orca 無法讀取您的方案。請在下方儲存方案 API 金鑰。"
+          "zcodeUnsupportedRules": "ZCode 中的自訂規則讓 Orca 無法讀取你的方案。請在下方儲存方案 API 金鑰。"
         }
       },
       "workspacePortBrowserOpen": {
@@ -29090,6 +29090,8 @@
       "changed": "原生帳戶已變更。請在啟動 agy 前重新選擇已儲存的帳戶。",
       "refresh": "重新整理帳戶",
       "saved": "已儲存的 Google 帳戶",
+      "removeTitle": "要移除 Antigravity 帳戶嗎？",
+      "removeDescription": "Orca 會刪除在 {{host}} 上為此帳戶儲存的登入資訊。你的 Antigravity CLI 登入狀態會保留。如果目前選擇的是此帳戶，下次你以 Google 帳戶啟動 Antigravity 時，將使用 Antigravity CLI 的登入資訊。",
       "searchDescription": "在執行主機上儲存並選擇 agy 的原生 Google 帳戶。",
       "title": "Antigravity",
       "keyword": {
@@ -38486,6 +38488,7 @@
     "unpinned": "已取消固定 {{name}}",
     "undo": "復原",
     "openedInTab": "已在瀏覽器分頁中開啟 {{host}}",
+    "openInOrcaNeedsLocalWorkspace": "選擇一個本機工作區，以在瀏覽器分頁中開啟此內容。",
     "rename": "重新命名"
   }
 }

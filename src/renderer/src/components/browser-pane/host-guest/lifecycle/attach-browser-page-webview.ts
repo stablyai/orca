@@ -4,18 +4,24 @@ import {
   normalizeBrowserNavigationUrl,
   redactKagiSessionToken
 } from '#shared/browser/navigation/browser-url'
+import { normalizeBrowserGuestSrc } from '#shared/browser/extensions/browser-extension-url'
 import type {
   BrowserLoadError,
   BrowserViewportPresetId
 } from '#shared/browser/workspaces/browser-workspace-types'
 import { ensureBrowserPageWebview } from './browser-page-webview'
+import { cachedBrowserGuestMetadata } from '@/lib/browser/guest/browser-guest-metadata-cache'
 import { webviewRegistry } from '@/lib/browser/guest/webview-registry'
 import { isBrowserPageMountAdmitted } from '@/store/slices/browser/pages/browser-page-mount-admission'
 import {
   applyBrowserPageViewportLayout,
   ensureBrowserPageViewport
 } from '@/lib/browser/guest/browser-page-viewport'
-import { seedLiveBrowserUrl } from '@/lib/browser/navigation/live-browser-url-registry'
+import {
+  consumeParkedBrowserPageNavigation,
+  getLiveBrowserUrl,
+  seedLiveBrowserUrl
+} from '@/lib/browser/navigation/live-browser-url-registry'
 import type { BrowserOverlayViewport } from '../../describe-page/browser-annotation-geometry'
 import { bindBrowserPageWebviewListeners } from './bind-browser-page-webview-listeners'
 import type {
@@ -115,12 +121,24 @@ export function attachBrowserPageWebview(
   args.invalidateBrowserAnnotationDocumentRef.current(true)
   const webview = ensuredWebview.webview
   const needsInitialNavigation = ensuredWebview.created
+  const previousLiveUrl = getLiveBrowserUrl(browserTabId)
+  const pendingParkedUrl = consumeParkedBrowserPageNavigation(browserTabId)
+  const normalizedStoreUrl = normalizeBrowserGuestSrc(browserTabUrlRef.current)
   seedLiveBrowserUrl(browserTabId, redactKagiSessionToken(browserTabUrlRef.current))
 
   if (!ensuredWebview.created) {
     // pointerEvents already applied inside ensureBrowserPageWebview for the reused-webview path.
-    // Why: seed from the store URL (getURL() can throw during attach) so URL sync won't force-navigate an already-correct webview.
-    lastKnownWebviewUrlRef.current = normalizeBrowserNavigationUrl(browserTabUrlRef.current) ?? null
+    if (pendingParkedUrl && normalizeBrowserGuestSrc(pendingParkedUrl) === normalizedStoreUrl) {
+      // Why: an explicit URL edit happened while parked; seed from the live guest URL so reattach won't overwrite the store and URL sync navigates in place.
+      const parkedLiveUrl = cachedBrowserGuestMetadata(webview)?.url || previousLiveUrl
+      lastKnownWebviewUrlRef.current = parkedLiveUrl
+        ? (normalizeBrowserGuestSrc(redactKagiSessionToken(parkedLiveUrl)) ?? parkedLiveUrl)
+        : null
+    } else {
+      // Why: seed from the store URL (getURL() can throw during attach) so URL sync won't force-navigate an already-correct webview.
+      lastKnownWebviewUrlRef.current =
+        normalizeBrowserNavigationUrl(browserTabUrlRef.current) ?? null
+    }
   }
 
   webviewRef.current = webview

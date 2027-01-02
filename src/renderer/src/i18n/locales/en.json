@@ -38496,6 +38496,7 @@
     "unpinned": "Unpinned {{name}}",
     "undo": "Undo",
     "openedInTab": "Opened {{host}} in a browser tab",
+    "openInOrcaNeedsLocalWorkspace": "Select a local workspace to open this in a browser tab.",
     "rename": "Rename",
     "iconUpload": "Upload image…",
     "iconCustom": "Your image",
