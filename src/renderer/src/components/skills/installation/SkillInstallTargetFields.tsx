@@ -15,7 +15,7 @@ import {
   type PublicKnownRuntimeEnvironment
 } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { useWslHostsSettingOn } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
-import { findWslHostForDistro } from '../../wsl-move/wsl-move-scope-rows'
+import { findWslHostForDistro } from '../../wsl-move/start-move/wsl-move-scope-rows'
 import { SkillInstallHostBlockNotice } from './SkillInstallHostBlockNotice'
 import type { SkillInstallHostBlock } from './use-skill-install-host-block'
 import { SkillInstallAgentPicker } from './SkillInstallAgentPicker'

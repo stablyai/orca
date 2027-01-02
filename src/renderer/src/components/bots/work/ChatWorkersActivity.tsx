@@ -3,13 +3,14 @@ import { useFocusedChatWorkers } from '@/lib/focused-chat-workers'
 import { useOpensAgentAt } from '@/lib/bots/use-bot-member-limit'
 import { openOrchestrationWorker } from '@/lib/open-orchestration-worker'
 import { canStopOrchestrationWorker } from '@/lib/stop-orchestration-worker'
-import { sessionWorkerLook } from '@/lib/orchestration-session-worker-status'
+import { sessionWorkerLook } from '@/components/bots/work/orchestration-session-worker-status'
 import {
   sessionWorkerIsRunning,
   sessionWorkerNeverStarted,
   type OrchestrationSessionWorker
 } from '#shared/orchestration-session-workers'
 import { ActivitySection, workersHeading } from './ActivitySection'
+import { resolveOrchestrationWorkerExecutionHostId } from './orchestration-worker-workspace-label'
 import { WorkerActivityRow } from './WorkerActivityRow'
 
 /** The focused chat's workers: open ones (counted only while working), then those that ended; all under "Workers" once none is open. */
@@ -34,6 +35,7 @@ export function ChatWorkersActivity(): React.JSX.Element | null {
       origin={origin}
       coordinator={chatName}
       workspaceId={worker.worktreeId}
+      workspaceExecutionHostId={resolveOrchestrationWorkerExecutionHostId(worker, target)}
       worker={worker}
       canStop={canStopOrchestrationWorker(target)}
       target={target}

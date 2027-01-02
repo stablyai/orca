@@ -7,7 +7,7 @@ export type AiVaultSessionListKeyboard = {
   handleKeyDown: (event: KeyboardEvent<HTMLElement>) => void
 }
 
-export type AiVaultSessionSelection = {
+type AiVaultSessionSelection = {
   selectedIndex: number | null
   select: (index: number) => void
   /** Moves one session up or down, clamped at the ends; returns the new row index. */

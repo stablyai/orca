@@ -31,6 +31,8 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
   skills?: readonly AgentJournalSkillRef[]
   /** Sent only when the host advertises `agent-session.queued-messages.v2`. */
   delivery?: 'queue-if-active'
+  /** Sent only when the host advertises `agent-session.send-behind-turn.v1`. */
+  writtenBehindTurn?: true
   /** Sent only when the host advertises `agent-session.send-selection.v1`. */
   selection?: Readonly<Record<string, string>>
   /** Sent only when the host advertises `agent-session.send-options.v1`. */
@@ -45,6 +47,7 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
   clientMessageId: string
   onError: MobileNativeChatSendErrorReporter
   onAccepted?: (cursor: AgentJournalCursor | undefined) => void
+  onSettledRefusal?: () => void
   /** The chat's computer's shared update line, for a refusal only an update fixes. */
   hostUpdate?: string
 }): Promise<MobileNativeChatSendOutcome> {
@@ -59,6 +62,7 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
     input.onError(
       mobileAgentSessionWriteNoticeText(AGENT_SESSION_MESSAGE_TOO_LARGE_PARTS, translate)
     )
+    input.onSettledRefusal?.()
     return 'rejected'
   }
   // Use one operation id per Send action so separate taps cannot replay each other.
@@ -72,6 +76,7 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
       body,
       ...agentSessionSendControlFields({
         delivery: input.delivery,
+        writtenBehindTurn: input.writtenBehindTurn,
         options: input.options,
         selection: input.selection,
         optionsAgent: input.optionsAgent,
@@ -89,6 +94,9 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
   }
   if (outcome.outcome === 'accepted' && result.status === 'accepted') {
     input.onAccepted?.(result.cursor)
+  }
+  if (outcome.settledRefusal) {
+    input.onSettledRefusal?.()
   }
   return outcome.outcome
 }

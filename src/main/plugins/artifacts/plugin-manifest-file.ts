@@ -21,7 +21,20 @@ export async function readPluginManifestFileBytes(rootDir: string): Promise<Buff
   return Buffer.concat(chunks, totalBytes)
 }
 
-export async function readPluginManifestText(rootDir: string): Promise<string> {
+/** The manifest text with any BOM kept, for strict checks that must reject what older Orca cannot read. */
+export async function readPluginManifestFileText(
+  rootDir: string,
+  observeBytes?: (bytes: Buffer) => void
+): Promise<string> {
+  const bytes = await readPluginManifestFileBytes(rootDir)
+  observeBytes?.(bytes)
+  return bytes.toString('utf8')
+}
+
+export async function readPluginManifestText(
+  rootDir: string,
+  observeBytes?: (bytes: Buffer) => void
+): Promise<string> {
   // Why strip here: every caller parses this text as JSON, and an editor's BOM is not a syntax error.
-  return withoutByteOrderMark((await readPluginManifestFileBytes(rootDir)).toString('utf8'))
+  return withoutByteOrderMark(await readPluginManifestFileText(rootDir, observeBytes))
 }

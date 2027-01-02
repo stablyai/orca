@@ -6,14 +6,13 @@ import type { LocalSignIns } from '#shared/bots/connectors/bot-connectors-view'
 import type { LinearSignIn } from '../../linear/accounts/linear-sign-in'
 import { linearWorksAs } from '../connectors/bot-linear-works-as'
 import { knownGhSignIn, lastGhSignIn } from '../connectors/bot-local-sign-ins'
-import { botGitHubOf } from '../github/bot-github-runtime'
+import { botGitHubOf, connectedName } from '../github/bot-github-runtime'
 import { takesAppSignIn } from '../github/bot-github-sign-in'
 
 type Host = Parameters<typeof botGitHubOf>[0]
 
-/** `agent`: the chat's own. `onServer`: `orca serve`, where a bot's gh stays the server's own.
- *  `sessionId`: a chat that already runs, which works with what it was started with. */
-type BotChat = { agent: BotAgent; onServer: boolean; sessionId?: string }
+/** `agent`: the chat's own. `sessionId`: a chat that already runs, which works with what it was started with. */
+type BotChat = { agent: BotAgent; sessionId?: string }
 
 type Read = LinearSignIn | null | undefined
 
@@ -56,7 +55,10 @@ export async function readBotOwnNames(
   chat: BotChat,
   gh: Promise<LocalSignIns['gh']>
 ): Promise<BotOwnNames | undefined> {
-  if (!botGitHubOf(host).isOn()) {
+  const gitHub = botGitHubOf(host)
+  // One that can't be read isn't known either; `gitHubName` says so.
+  await gitHub.accounts.byBot().catch(() => undefined)
+  if (!gitHub.mayName(bot)) {
     return undefined
   }
   const onTeam = host.records.shareRoles.onTeam(bot.id)
@@ -67,24 +69,27 @@ export async function readBotOwnNames(
   ])
   return {
     github: gitHubName(host, bot, chat, { read: () => signedIn, last: () => signedIn }),
-    linear: linearName(bot, onTeam, linear)
+    linear: gitHub.isOn() ? linearName(bot, onTeam, linear) : undefined
   }
 }
 
 /** As last read, and read again for the next turn; undefined while it is off. */
 export function knownBotOwnNames(host: Host, bot: Bot, chat: BotChat): BotOwnNames | undefined {
-  if (!botGitHubOf(host).isOn()) {
+  const gitHub = botGitHubOf(host)
+  if (!gitHub.mayName(bot)) {
     return undefined
   }
   const onTeam = host.records.shareRoles.onTeam(bot.id)
   const workspaces = onTeam ? [] : botLinearWorkspaces(bot)
   return {
     github: gitHubName(host, bot, chat, { read: knownGhSignIn, last: lastGhSignIn }),
-    linear: linearName(
-      bot,
-      onTeam,
-      workspaces.map(({ workspaceId }) => knownLinear(workspaceId))
-    )
+    linear: gitHub.isOn()
+      ? linearName(
+          bot,
+          onTeam,
+          workspaces.map(({ workspaceId }) => knownLinear(workspaceId))
+        )
+      : undefined
   }
 }
 
@@ -93,18 +98,40 @@ export function knownBotOwnNames(host: Host, bot: Bot, chat: BotChat): BotOwnNam
 function gitHubName(
   host: Host,
   bot: Bot,
-  { agent, onServer, sessionId }: BotChat,
+  { agent, sessionId }: BotChat,
   gh: Record<'read' | 'last', () => LocalSignIns['gh']>
 ): BotWorksAs | undefined {
   const gitHub = botGitHubOf(host)
-  if (onServer || !takesAppSignIn(agent) || !gitHub.mayWorkAsApp(bot)) {
+  const hasStandIn = !sessionId || gitHub.hasStandIn(sessionId)
+  const startedWithout = !takesAppSignIn(agent) && sessionId && gitHub.hasStandIn(sessionId)
+  if (startedWithout || gitHub.hasNoGitHub(bot, agent)) {
+    return hasStandIn ? 'none' : undefined
+  }
+  if (takesAppSignIn(agent)) {
+    const connected = gitHub.accounts.knownByBot()
+    const as = connected && connectedName({ id: bot.id, agent }, connected)
+    if (!connected || (as && !hasStandIn)) {
+      return undefined
+    }
+    if (connected.get(bot.id) === null) {
+      // Saved but unreadable: its git and gh refuse, and only connecting it again helps.
+      return 'stopped'
+    }
+    if (as) {
+      return { account: `@${as.name}`, ...(as.kind === 'stopped' ? { stopped: true } : {}) }
+    }
+  }
+  if (!takesAppSignIn(agent) || !gitHub.mayWorkAsApp()) {
     return gh.last() === 'signed-in' ? 'owner' : undefined
+  }
+  if (host.records.shareRoles.onTeam(bot.id)) {
+    return hasStandIn ? 'bot' : undefined
   }
   const signIn = gh.read()
   if (!signIn || signIn === 'signed-in') {
     return signIn && 'owner'
   }
-  return sessionId && !gitHub.hasStandIn(sessionId) ? undefined : 'bot'
+  return hasStandIn ? 'bot' : undefined
 }
 
 /** One answer for all its workspaces, or none. */

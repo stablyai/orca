@@ -24,7 +24,8 @@ const HASH_MAX_BYTES = 512 * 1024 * 1024
  * those whose age is unknown because the host cannot open their name or the checkpoint has no time.
  * A folder the checkpoint does not know that holds one is the user's, so its other older files count
  * too, even with the content of a checkpoint file. Only if the restore wrote that file back is its
- * older copy taken for the file itself, moved here by the agent.
+ * older copy taken for the file itself, moved here by the agent. Its files that were only written to
+ * since, such as a database, count as well.
  */
 export type FindOlderFiles = (files: readonly string[]) => Promise<Set<string>>
 
@@ -65,6 +66,22 @@ function mayHaveExistedBefore(
     process.platform !== 'darwin' &&
     !wslDistro &&
     stats.nlink === 1 &&
+    stats.birthtimeMs > 0 &&
+    stats.birthtimeMs < capturedAtMs
+  )
+}
+
+/** Made before the checkpoint but written to since. Alone it may be a tracked file the agent moved and edited. */
+function wasWrittenSince(
+  stats: FileStats,
+  capturedAtMs: number | null,
+  wslDistro: string | undefined
+): boolean {
+  return (
+    stats.isFile() &&
+    capturedAtMs !== null &&
+    !wslDistro &&
+    stats.mtimeMs >= capturedAtMs &&
     stats.birthtimeMs > 0 &&
     stats.birthtimeMs < capturedAtMs
   )
@@ -303,30 +320,36 @@ export function createOlderFilesFinder(input: {
   return async (files) => {
     await yieldToEventLoop()
     const unknown = files.filter((file) => !found.has(file))
-    const older = (
-      await statFiles(
-        topTarget.cwd,
-        unknown.map((file) => `${pathPrefix}${file}`),
-        (relPath) => found.add(relPath.slice(pathPrefix.length))
-      )
-    ).filter(({ stats }) => mayHaveExistedBefore(stats, capturedAtMs, wslDistro))
+    const stated = await statFiles(
+      topTarget.cwd,
+      unknown.map((file) => `${pathPrefix}${file}`),
+      (relPath) => found.add(relPath.slice(pathPrefix.length))
+    )
+    const older: StatedFile[] = []
+    const keptInUserFolders: string[] = []
+    await forEachFile(stated, (entry) => {
+      if (mayHaveExistedBefore(entry.stats, capturedAtMs, wslDistro)) {
+        older.push(entry)
+      } else if (wasWrittenSince(entry.stats, capturedAtMs, wslDistro)) {
+        keptInUserFolders.push(entry.relPath.slice(pathPrefix.length))
+      }
+    })
     const { copies, moved } = await findCheckpointCopies(older)
-    const copiesOfUnmoved: string[] = []
     await forEachFile(older, (entry) => {
       const file = entry.relPath.slice(pathPrefix.length)
       if (!copies.has(entry)) {
         found.add(file)
       } else if (!moved.has(entry)) {
-        copiesOfUnmoved.push(file)
+        keptInUserFolders.push(file)
       }
     })
-    if (copiesOfUnmoved.length > 0 && found.size > 0) {
+    if (keptInUserFolders.length > 0 && found.size > 0) {
       const { folders } = await ctx.readCheckpointBlobs()
       const userFolders = new Set<string | undefined>()
       await forEachFile(found, (file) =>
         userFolders.add(newFolderOf(`${pathPrefix}${file}`, folders))
       )
-      await forEachFile(copiesOfUnmoved, (file) => {
+      await forEachFile(keptInUserFolders, (file) => {
         const folder = newFolderOf(`${pathPrefix}${file}`, folders)
         if (folder !== undefined && userFolders.has(folder)) {
           found.add(file)

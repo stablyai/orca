@@ -3,7 +3,7 @@ export type LocalRepoCatalogFetchOutcome =
   | { status: 'fulfilled' }
   | { status: 'rejected'; reason: unknown }
 
-export const latestLocalRepoCatalogFetchByStore = new WeakMap<
+const latestLocalRepoCatalogFetchByStore = new WeakMap<
   () => AppState,
   Promise<LocalRepoCatalogFetchOutcome>
 >()

@@ -112,8 +112,7 @@ export async function hashPluginTree(
   root: string,
   options: {
     fileDigests?: Map<string, string>
-    /** Limit individual digests without excluding files from the tree hash. */
-    digestFilter?: (path: string) => boolean
+    fileDigestPaths?: Pick<ReadonlySet<string>, 'has'>
     devFolder?: boolean
     manifestPaths?: ReadonlySet<string>
     only?: ReadonlySet<string>
@@ -157,7 +156,7 @@ export async function hashPluginTree(
       hash.update(rel, 'utf8')
       hashLength(hash, file.size)
       const fileHash =
-        options.fileDigests && (!options.digestFilter || options.digestFilter(rel))
+        options.fileDigests && (!options.fileDigestPaths || options.fileDigestPaths.has(rel))
           ? createHash('sha256')
           : null
       await hashFileBounded(hash, file, fileHash)
@@ -186,7 +185,7 @@ export async function hashPluginSourceTree(
   const fileDigests = new Map<string, string>()
   const result = await hashPluginTree(root, {
     fileDigests,
-    digestFilter: (path) => path.toLowerCase() === PLUGIN_MANIFEST_FILENAME,
+    fileDigestPaths: { has: (path) => path.toLowerCase() === PLUGIN_MANIFEST_FILENAME },
     include: pluginInstallFiles(manifest)?.includes
   })
   if (!result.ok) {
