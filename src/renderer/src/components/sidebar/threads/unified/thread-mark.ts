@@ -75,17 +75,12 @@ export function threadCornerMark(
 }
 
 function rank(mark: ThreadMark): number {
-  switch (mark) {
-    case 'unread':
-    case 'woke':
-      return AGENT_LIST_STATUS_RANK.monitoring - 0.5
-    case 'asked':
-      return AGENT_LIST_STATUS_RANK.failed + 0.5
-    case 'limited':
-      return AGENT_LIST_STATUS_RANK.failed
-    default:
-      return AGENT_LIST_STATUS_RANK[mark]
+  if (mark === 'asked') {
+    return AGENT_LIST_STATUS_RANK.failed + 0.5
   }
+  return mark === 'unread' || mark === 'woke'
+    ? AGENT_LIST_STATUS_RANK.monitoring - 0.5
+    : AGENT_LIST_STATUS_RANK[mark === 'limited' ? 'failed' : mark]
 }
 
 export function worstThreadMark(
