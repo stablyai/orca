@@ -6,6 +6,9 @@ import { assertTeamAllowsBots } from '../../../../bots/access/bot-team-policy'
 import type { RuntimeClientSettingsUpdate } from '../../../client/settings/runtime-client-settings-shape'
 import { PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS } from '../../../../../shared/settings/host-owned-settings'
 import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
+import { requirePersonInteractionCaller } from '../structured-sessions/conversation/structured-agent-session-prompt-response'
+
+export const CHANGE_AGENT_LAUNCH = 'change the permission or arguments agents start with'
 
 export const isPairedDesktopPerson = (ctx: RpcContext): boolean =>
   ctx.callerScope?.kind === 'runtime-paired' &&
@@ -42,6 +45,13 @@ export async function assertSettingsWriteAllowed(
   // Redirecting the workspace root changes where host worktrees live, so only a person may change it.
   if (params.workspaceDir !== undefined && (plugin || isAgentRpcCaller(caller))) {
     throw new InvalidArgumentError('Change the workspace folder from Orca Settings.')
+  }
+  if (
+    params.nativeChatPermissionMode !== undefined ||
+    params.agentDefaultArgs !== undefined ||
+    params.agentDefaultEnv !== undefined
+  ) {
+    requirePersonInteractionCaller(context, CHANGE_AGENT_LAUNCH)
   }
   if (params.botWorkIntro !== undefined && isAgentRpcCaller(caller)) {
     throw new InvalidArgumentError('Orca keeps what it told your owner itself.')

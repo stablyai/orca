@@ -10,6 +10,7 @@ import { isPersonCaller } from '../orchestration/access/worker-approval-access'
 import { resolveWorkspaceStatusInput } from '#shared/workspace/status/workspace-status-warning'
 import { defineMethod, type RpcContext } from '../../core'
 import { rememberClientWrite } from '../client-writes/client-write-answers'
+import { requirePersonForStartupPermission } from '../../callers/person-permission-gate'
 import { resolveRpcWorkspaceCreatorProvenance } from '../../callers/workspace-creator-context'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
 import { assertNotBotGroupHomeFolderWorkspace } from '../../../../bots/groups/bot-group-runtime'
@@ -86,6 +87,7 @@ export const FOLDER_WORKSPACE_METHODS = [
       ) {
         throw new Error('folder_workspace_project_group_not_found')
       }
+      requirePersonForStartupPermission(context, params)
       const viewerSupported = terminalImageViewerSupported(context)
       return rememberClientWrite('folderWorkspace.create', clientWriteId, context, () =>
         context.runtime.createFolderWorkspace({

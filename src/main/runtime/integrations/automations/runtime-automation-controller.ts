@@ -269,7 +269,9 @@ export class RuntimeAutomationController {
     const owner = current.bot ? { botId: current.bot.botId, current } : null
     return await this.webhooks.save(owner, patch.on, async (on) => {
       // Checked with the write, so a pass that read it earlier never overwrites a newer edit.
-      assertBotPlacesUnchanged(this.show(id), options?.unchangedSince)
+      const latest = this.show(id)
+      assertBotPlacesUnchanged(latest, options?.unchangedSince)
+      options?.assertMayReplace?.(latest)
       assertAutomationBotAtWrite(store, updates.bot)
       const automation = store.updateAutomation(id, on ? { ...patch, on } : patch, {
         ...options,

@@ -1,4 +1,8 @@
-import { assertSettingsWriteAllowed, isPairedDesktopPerson } from './settings-write-access'
+import {
+  assertSettingsWriteAllowed,
+  CHANGE_AGENT_LAUNCH,
+  isPairedDesktopPerson
+} from './settings-write-access'
 import type { HostUiReply } from '#shared/rpc-contract/client-ui/client-ui-rpc-results'
 import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import { normalizeJiraQuickFilterState } from '../../../../../shared/jira/jira-quick-filters'
@@ -22,6 +26,7 @@ import { botsBlockedByTeam } from '../../../../bots/access/bot-team-policy'
 import { withoutSendCheckedEffortPicks } from '../../../../native-chat/agent-session-wire/options/send-checked-effort-picks'
 import { isHostOwnPhone } from '../../callers/host-own-phone'
 import { omitChatNamingForNonDesktopCaller } from '../../../client/settings/runtime-client-settings-shape'
+import { requirePersonInteractionCaller } from '../structured-sessions/conversation/structured-agent-session-prompt-response'
 import {
   NativeChatSessionOptionsMutation,
   PRBotAuthorOverrideUpdate,
@@ -130,12 +135,15 @@ export const CLIENT_UI_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: AgentLaunchSettingsMutation,
-    handler: async (
-      params,
-      { runtime }
-    ): Promise<RpcResultByMethod['settings.mutateAgentLaunch']> => ({
-      settings: await runtime.parts.commands.clientSettings.mutateAgentLaunch(params)
-    })
+    handler: async (params, context): Promise<RpcResultByMethod['settings.mutateAgentLaunch']> => {
+      // A seed only replaces the untouched product default, which is already Full access.
+      if (!['default', 'availability', 'seed-permission'].includes(params.type)) {
+        requirePersonInteractionCaller(context, CHANGE_AGENT_LAUNCH)
+      }
+      return {
+        settings: await context.runtime.parts.commands.clientSettings.mutateAgentLaunch(params)
+      }
+    }
   }),
   defineMethod({
     name: 'settings.get',

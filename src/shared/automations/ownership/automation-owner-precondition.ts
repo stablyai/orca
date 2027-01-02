@@ -42,6 +42,8 @@ export type AutomationUpdatePreconditions = {
   expectedWorkspaceMode?: 'new_per_run'
   /** Writes only if its rules and bot target are still these; the runtime controller checks it. */
   unchangedSince?: Pick<Automation, 'on' | 'bot'>
+  /** The caller's own check of the record this edit replaces; the runtime controller runs it with the write. */
+  assertMayReplace?: (latest: Automation) => void
 }
 
 export type AutomationOwnerFenceOperation = 'read' | 'mutate' | 'execute'

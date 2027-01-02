@@ -21,6 +21,7 @@ import {
   removalPlaces
 } from './agent-start-stopped-distro'
 import { resolvePairedCallerHostId } from '../pairing/paired-caller-host-id'
+import { requirePersonForStartupPermission } from '../../callers/person-permission-gate'
 import { resolveRpcWorkspaceCreatorProvenance } from '../../callers/workspace-creator-context'
 import {
   WorktreeCreate,
@@ -139,9 +140,10 @@ export const WORKTREE_METHODS = [
       teammate: { class: 'scoped', hostWindow: 'activatesOnlyForCaller' }
     },
     params: WorktreeCreate,
-    handler: async (params, context) =>
+    handler: async (params, context) => {
+      requirePersonForStartupPermission(context, params)
       // Mobile and CLI retries share clientMutationId; return the same pending/created worktree. Callers without keys run plainly.
-      context.runtime.parts.workspaceCreation.dedupeWorktreeCreate(
+      return context.runtime.parts.workspaceCreation.dedupeWorktreeCreate(
         worktreeCreateDedupeOptions(params, context.pairedDeviceId),
         async () => {
           const { runtime } = context
@@ -195,6 +197,7 @@ export const WORKTREE_METHODS = [
         },
         (result) => result.worktree.id
       )
+    }
   }),
   WORKTREE_PROVISIONED_ROOT_METHOD,
   defineMethod({

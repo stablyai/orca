@@ -19,7 +19,7 @@ import { RespondToQuestionParams } from '../../../../../../shared/rpc-contract/s
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
 
-function requirePersonInteractionCaller(ctx: RpcContext, action: string): void {
+export function requirePersonInteractionCaller(ctx: RpcContext, action: string): void {
   if (!isPersonRpcCaller(ctx) || ctx.orchestrationCaller !== undefined) {
     throw new InvalidArgumentError(`Only a person using Orca desktop or mobile can ${action}.`)
   }

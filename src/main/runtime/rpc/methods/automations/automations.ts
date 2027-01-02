@@ -1,4 +1,5 @@
 import { AUTOMATION_OWNER_FENCING_RUNTIME_CAPABILITY } from '../../../../../shared/automations/automation-runtime-capabilities'
+import type { Automation } from '#shared/automations/automation-definition'
 import type { AutomationListResult } from '#shared/automations/ownership/automation-list-scope'
 import type { AutomationOwnerPrecondition } from '../../../../../shared/automations/ownership/automation-owner-precondition'
 import { remoteRpcContentBudget } from '../../../../../shared/remote-runtime/rpc/remote-rpc-content-budget'
@@ -25,6 +26,7 @@ import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { recordAutomationSavedCard } from '../../../automation-saved-card'
 import { deleteAutomationRecordingCancelledWait } from '../../../../bots/automations/bot-wait-cancel'
+import { requirePersonForAutomationPermission } from '../../callers/person-permission-gate'
 import { LOOK_AROUND_REFUSAL } from '../../../../bots/bot-look-around-policy'
 import { automationForClient, rulesFromClient } from '../../automation-rules-for-client'
 import {
@@ -163,6 +165,7 @@ export const AUTOMATION_METHODS = [
       context
     ): Promise<RpcResultByMethod['automation.create']> => {
       refuseFromLookAround(callerSessionId, context)
+      requirePersonForAutomationPermission(context, params)
       const caller = chatOfCaller(callerSessionId, context)
       if (!params.bot && params.precheck) {
         await refuseCheckFromAnother(context, caller)
@@ -208,6 +211,9 @@ export const AUTOMATION_METHODS = [
       const expectedOwner = mutationOwner(params.id, params.expectedOwner, context)
       const current = context.runtime.parts.commands.automations.show(params.id, expectedOwner)
       await assertBotGroupRoomAutomationCaller(current.bot, caller, context)
+      const assertMayReplace = (latest: Automation) =>
+        requirePersonForAutomationPermission(context, params.updates, latest)
+      assertMayReplace(current)
       const automation = await context.runtime.parts.commands.automations.update(
         params.id,
         {
@@ -225,7 +231,8 @@ export const AUTOMATION_METHODS = [
           expectedOwner,
           destination: params.destination,
           expectedWorkspaceMode: params.expectedWorkspaceMode,
-          unchangedSince: current
+          unchangedSince: current,
+          assertMayReplace
         }
       )
       recordAutomationSavedCard(caller, 'updated', automation)
