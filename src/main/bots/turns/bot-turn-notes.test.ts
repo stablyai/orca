@@ -571,7 +571,7 @@ it('shifts lastRemindedTurn down by 1 when an earlier silent turn is withdrawn a
 
   // Withdrawing Turn A lowers turns from 5 to 4 AND shifts lastRemindedTurn from 5 to 4.
   const unsaid = turnA?.unsay?.()
-  expect(counts.get(OWNER_CHAT)).toEqual({
+  expect(counts.get(OWNER_CHAT)).toMatchObject({
     turns: 4,
     lastRemindedAt: NOW + 5_000,
     lastRemindedTurn: 4
@@ -602,6 +602,49 @@ it('shifts lastRemindedTurn down by 1 when an earlier silent turn is withdrawn a
     { now: NOW + 5 * hour + 10_000, cooldownMs: 4 * hour }
   )
   expect(fifthAfter?.text).toBe('[Orca: unanswered]')
+})
+
+it('clears the reminder cooldown when an earlier silent turn and its following reminder turn are both withdrawn sequentially', () => {
+  const hour = 60 * 60 * 1000
+  const counts = new Map<string, BotPersonTurnsState>()
+  let saved: string | undefined
+  for (let turn = 1; turn <= 3; turn += 1) {
+    const note = botUnansweredQuestionNote(counts, OWNER_CHAT, true, saved, '[Orca: unanswered]', {
+      now: NOW + turn * 1_000,
+      cooldownMs: 4 * hour
+    })
+    note?.given()
+    saved = note?.turns
+  }
+
+  // Commit silent turn 4, then reminder turn 5.
+  const turn4 = botUnansweredQuestionNote(counts, OWNER_CHAT, true, saved, '[Orca: unanswered]', {
+    now: NOW + 4_000,
+    cooldownMs: 4 * hour
+  })
+  expect(turn4?.text).toBe('')
+  turn4?.given()
+
+  const turn5 = botUnansweredQuestionNote(
+    counts,
+    OWNER_CHAT,
+    true,
+    turn4?.turns,
+    '[Orca: unanswered]',
+    { now: NOW + 5_000, cooldownMs: 4 * hour }
+  )
+  expect(turn5?.text).toBe('[Orca: unanswered]')
+  turn5?.given()
+
+  // Withdraw turn 4 then turn 5 sequentially (as structured-agent-session-unrun-context does).
+  const unsaid4 = turn4?.unsay?.()
+  expect(unsaid4?.personTurns).toBe(`4@${(NOW + 5_000).toString(36)}`)
+
+  const unsaid5 = turn5?.unsay?.()
+  expect(counts.get(OWNER_CHAT)?.turns).toBe(3)
+  expect(counts.get(OWNER_CHAT)?.lastRemindedAt).toBeNull()
+  expect(counts.get(OWNER_CHAT)?.lastRemindedTurn).toBe(0)
+  expect(unsaid5?.personTurns).toBe('3')
 })
 
 it.each(['worker', 'automation'])(

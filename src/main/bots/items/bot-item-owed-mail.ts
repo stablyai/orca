@@ -3,7 +3,7 @@ import type { BotItemMail } from './bot-items-schema'
 
 /** Send every page of owed item mail, moving past a mail that fails so the rest still go. */
 export async function sendOwedBotItemMailOnce(
-  store: BotItemsRemote,
+  store: Pick<BotItemsRemote, 'owedMail' | 'markMailSent'>,
   sendMail: (mail: BotItemMail) => Promise<boolean>,
   onError: (error: unknown) => void
 ): Promise<void> {

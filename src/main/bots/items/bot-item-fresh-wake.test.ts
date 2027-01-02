@@ -8,11 +8,13 @@ import { BotSchema } from '#shared/bot-types'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import {
+  disposeFreshItemWakes,
   formatFreshContextSystemWakePrompt,
   sendRoutineItemWakeInFreshContext,
   shouldRouteItemWakeToFreshContext,
   wasFreshItemWakeSent
 } from './bot-item-fresh-wake'
+import { sendOwedBotItemMailOnce } from './bot-item-owed-mail'
 import { BOT_ITEM_WAITING_CHECK_BACK_WHY } from './bot-item-waiting-check-back'
 import { BotItemsStore } from './bot-items-store'
 
@@ -157,12 +159,14 @@ describe('fresh-context routine item check-back delivery and crash recovery', ()
         payloadHash: `${bot.id}:${owed.id}`,
         receipt: priorSessionId
       })
+      disposeFreshItemWakes(firstDb)
       firstDb.close()
       firstDb = null
 
       secondDb = new OrchestrationDb(dbPath)
       const startedSessions: string[] = []
-      const sent = await sendRoutineItemWakeInFreshContext({
+      const settledMark = Promise.withResolvers<readonly number[]>()
+      const returned = await sendRoutineItemWakeInFreshContext({
         runtime: makeRuntime(),
         db: secondDb,
         bot,
@@ -189,19 +193,28 @@ describe('fresh-context routine item check-back delivery and crash recovery', ()
         waitForHandover: async () => ({
           kind: 'found',
           submission: { dispatchState: 'accepted', handoverRecorded: true, handedOverAt: T0 + 10 }
-        })
+        }),
+        markMailSent: async (ids) => settledMark.resolve(ids)
       })
-      expect(sent).toBe(true)
+      // Drain returns immediately while the detached observer settles handover and marks mail sent.
+      expect(returned).toBe(false)
+      expect(await settledMark.promise).toEqual([41])
       expect(startedSessions).toHaveLength(1)
       expect(startedSessions[0]).not.toBe(priorSessionId)
       expect(wasFreshItemWakeSent(secondDb, messageId)).toBe(true)
     } finally {
-      firstDb?.close()
-      secondDb?.close()
+      if (firstDb) {
+        disposeFreshItemWakes(firstDb)
+        firstDb.close()
+      }
+      if (secondDb) {
+        disposeFreshItemWakes(secondDb)
+        secondDb.close()
+      }
     }
   })
 
-  it('recovers when Orca restarts in Window 2 (after startConversation/registration, before handover)', async () => {
+  it('recovers when Orca restarts in Window 2 and never calls a duplicate starter while live pending', async () => {
     const dbPath = join(dir, 'window2.sqlite')
     let firstDb: OrchestrationDb | null = new OrchestrationDb(dbPath)
     let secondDb: OrchestrationDb | null = null
@@ -213,6 +226,10 @@ describe('fresh-context routine item check-back delivery and crash recovery', ()
 
       // First process starts chat, prompt stays queued without handover when process stops.
       const startedSessions: string[] = []
+      const holdFirst = Promise.withResolvers<{
+        kind: 'found'
+        submission: { dispatchState: 'pending'; handoverRecorded: true }
+      }>()
       const firstResult = await sendRoutineItemWakeInFreshContext({
         runtime: makeRuntime(),
         db: firstDb,
@@ -225,17 +242,17 @@ describe('fresh-context routine item check-back delivery and crash recovery', ()
           startedSessions.push(input.sessionId ?? '')
           return { sessionId: input.sessionId ?? '', clientMessageId: messageId, fingerprint: 'fp' }
         },
-        waitForHandover: async () => ({
-          kind: 'found',
-          submission: { dispatchState: 'pending', handoverRecorded: true }
-        })
+        waitForHandover: () => holdFirst.promise
       })
       // Mail stays owed while prompt has not reached handover.
       expect(firstResult).toBe(false)
       expect(wasFreshItemWakeSent(firstDb, messageId)).toBe(false)
       expect(startedSessions).toHaveLength(1)
 
-      // Same-process retry sees the session still queued and waits on it instead of launching a second chat.
+      // Same-process retry sees the session still queued and NEVER calls the duplicate starter.
+      const duplicateStarter = vi.fn(async () => {
+        throw new Error('must not start a duplicate chat in the same process')
+      })
       const sameProcessRetry = await sendRoutineItemWakeInFreshContext({
         runtime: makeRuntime(),
         db: firstDb,
@@ -248,21 +265,19 @@ describe('fresh-context routine item check-back delivery and crash recovery', ()
           kind: 'found',
           submission: { dispatchState: 'pending', handoverRecorded: true }
         }),
-        waitForHandover: async () => ({
-          kind: 'found',
-          submission: { dispatchState: 'pending', handoverRecorded: true }
-        }),
-        startConversation: async () => {
-          throw new Error('must not start a duplicate chat in the same process')
-        }
+        waitForHandover: () => holdFirst.promise,
+        startConversation: duplicateStarter
       })
       expect(sameProcessRetry).toBe(false)
+      expect(duplicateStarter).not.toHaveBeenCalled()
       expect(startedSessions).toHaveLength(1)
 
       // Simulate restart before handover: earlier process's queued prompt will never be handed over.
+      disposeFreshItemWakes(firstDb)
       firstDb.close()
       firstDb = null
       secondDb = new OrchestrationDb(dbPath)
+      const replayMark = Promise.withResolvers<readonly number[]>()
       const replayResult = await sendRoutineItemWakeInFreshContext({
         runtime: makeRuntime(),
         db: secondDb,
@@ -282,14 +297,22 @@ describe('fresh-context routine item check-back delivery and crash recovery', ()
         waitForHandover: async () => ({
           kind: 'found',
           submission: { dispatchState: 'accepted', handoverRecorded: true, handedOverAt: T0 + 20 }
-        })
+        }),
+        markMailSent: async (ids) => replayMark.resolve(ids)
       })
-      expect(replayResult).toBe(true)
+      expect(replayResult).toBe(false)
+      expect(await replayMark.promise).toEqual([42])
       expect(startedSessions).toHaveLength(2)
       expect(wasFreshItemWakeSent(secondDb, messageId)).toBe(true)
     } finally {
-      firstDb?.close()
-      secondDb?.close()
+      if (firstDb) {
+        disposeFreshItemWakes(firstDb)
+        firstDb.close()
+      }
+      if (secondDb) {
+        disposeFreshItemWakes(secondDb)
+        secondDb.close()
+      }
     }
   })
 
@@ -317,7 +340,7 @@ describe('fresh-context routine item check-back delivery and crash recovery', ()
       lookup: { kind: 'unreadable' as const }
     }
   ])(
-    'dedupes without starting a second chat when prior submission is $label',
+    'dedupes without starting a second chat or scheduling retry when prior submission is $label',
     async ({ lookup }) => {
       const dbPath = join(dir, 'dedup.sqlite')
       let firstDb: OrchestrationDb | null = new OrchestrationDb(dbPath)
@@ -341,11 +364,17 @@ describe('fresh-context routine item check-back delivery and crash recovery', ()
           payloadHash: `${bot.id}:${owed.id}`,
           receipt: 'prior-handed-over-session'
         })
+        disposeFreshItemWakes(firstDb)
         firstDb.close()
         firstDb = null
 
         secondDb = new OrchestrationDb(dbPath)
-        let starts = 0
+        const duplicateStarter = vi.fn(async () => ({
+          sessionId: 'dup',
+          clientMessageId: messageId,
+          fingerprint: 'fp'
+        }))
+        const triggerDrain = vi.fn(async () => undefined)
         const replayed = await sendRoutineItemWakeInFreshContext({
           runtime: makeRuntime(),
           db: secondDb,
@@ -355,18 +384,216 @@ describe('fresh-context routine item check-back delivery and crash recovery', ()
           messageId,
           isFor: OWNER_ACTS_FOR,
           readSubmission: async () => lookup,
-          startConversation: async () => {
-            starts += 1
-            return { sessionId: 'dup', clientMessageId: messageId, fingerprint: 'fp' }
-          }
+          startConversation: duplicateStarter,
+          triggerDrain
         })
         expect(replayed).toBe(true)
-        expect(starts).toBe(0)
+        expect(duplicateStarter).not.toHaveBeenCalled()
+        expect(triggerDrain).not.toHaveBeenCalled()
         expect(wasFreshItemWakeSent(secondDb, messageId)).toBe(true)
       } finally {
-        firstDb?.close()
-        secondDb?.close()
+        if (firstDb) {
+          disposeFreshItemWakes(firstDb)
+          firstDb.close()
+        }
+        if (secondDb) {
+          disposeFreshItemWakes(secondDb)
+          secondDb.close()
+        }
       }
     }
   )
+
+  it('does NOT block subsequent owner comments in the serial mail drain while routine handover is pending', async () => {
+    const db = new OrchestrationDb(':memory:')
+    try {
+      const bot = makeBot()
+      const { owed: routineMail } = makeOwed(60)
+      const { owed: ownerMail } = makeOwed(61)
+      const pendingHandover = Promise.withResolvers<{
+        kind: 'found'
+        submission: { dispatchState: 'accepted'; handoverRecorded: true; handedOverAt: number }
+      }>()
+      const backgroundMarked = Promise.withResolvers<readonly number[]>()
+      const delivered: number[] = []
+      const markedSent: number[][] = []
+      const startConversation = vi.fn(async (_t: typeof bot, input: { sessionId?: string }) => ({
+        sessionId: input.sessionId ?? '',
+        clientMessageId: 'msg_item_60',
+        fingerprint: 'fp'
+      }))
+      let pageRead = 0
+      const store = {
+        owedMail: async () => {
+          pageRead += 1
+          return pageRead === 1
+            ? { mails: [routineMail, ownerMail], through: 2 }
+            : { mails: [], through: null }
+        },
+        markMailSent: async (ids: readonly number[]) => {
+          markedSent.push([...ids])
+        }
+      }
+
+      // Drain finishes immediately while routineMail's handover promise stays unresolved!
+      await sendOwedBotItemMailOnce(
+        store,
+        async (mail) => {
+          if (mail.id === routineMail.id) {
+            return sendRoutineItemWakeInFreshContext({
+              runtime: makeRuntime(),
+              db,
+              bot,
+              owed: routineMail,
+              mail: { subject: 'Orca checked back', body: '- Item 1' },
+              messageId: 'msg_item_60',
+              isFor: OWNER_ACTS_FOR,
+              startConversation,
+              waitForHandover: () => pendingHandover.promise,
+              markMailSent: async (ids) => {
+                markedSent.push([...ids])
+                backgroundMarked.resolve(ids)
+              }
+            })
+          }
+          delivered.push(mail.id)
+          return true
+        },
+        (error) => {
+          throw error
+        }
+      )
+      expect(delivered).toEqual([ownerMail.id])
+      expect(markedSent).toEqual([[ownerMail.id]])
+      expect(startConversation).toHaveBeenCalledTimes(1)
+      expect(wasFreshItemWakeSent(db, 'msg_item_60')).toBe(false)
+
+      // A repeated drain while handover is still pending must NOT launch a duplicate chat.
+      const secondStarter = vi.fn(async () => {
+        throw new Error('must not start a duplicate chat')
+      })
+      expect(
+        await sendRoutineItemWakeInFreshContext({
+          runtime: makeRuntime(),
+          db,
+          bot,
+          owed: routineMail,
+          mail: { subject: 'Orca checked back', body: '- Item 1' },
+          messageId: 'msg_item_60',
+          isFor: OWNER_ACTS_FOR,
+          readSubmission: async () => ({
+            kind: 'found',
+            submission: { dispatchState: 'pending', handoverRecorded: true }
+          }),
+          startConversation: secondStarter,
+          waitForHandover: () => pendingHandover.promise
+        })
+      ).toBe(false)
+      expect(secondStarter).not.toHaveBeenCalled()
+      expect(startConversation).toHaveBeenCalledTimes(1)
+
+      // Once handover completes in the background, receipt completes and owed mail is marked sent.
+      pendingHandover.resolve({
+        kind: 'found',
+        submission: { dispatchState: 'accepted', handoverRecorded: true, handedOverAt: T0 + 100 }
+      })
+      expect(await backgroundMarked.promise).toEqual([routineMail.id])
+      expect(wasFreshItemWakeSent(db, 'msg_item_60')).toBe(true)
+    } finally {
+      disposeFreshItemWakes(db)
+      db.close()
+    }
+  })
+
+  it('schedules automatic backoff retry after pre-handover rejection and after late post-timeout rejection', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const db = new OrchestrationDb(':memory:')
+    try {
+      const bot = makeBot()
+      const { owed } = makeOwed(70)
+      const mail = { subject: 'Orca checked back', body: '- Item 1' }
+      const messageId = 'msg_item_70'
+
+      let attempt = 0
+      let waitCalls = 0
+      const markedSent: number[][] = []
+      const runDrain = async (): Promise<void> => {
+        await sendRoutineItemWakeInFreshContext({
+          runtime: makeRuntime(),
+          db,
+          bot,
+          owed,
+          mail,
+          messageId,
+          isFor: OWNER_ACTS_FOR,
+          retryBaseMs: 500,
+          observeDelayMs: 200,
+          startConversation: async (_t, input) => {
+            attempt += 1
+            return {
+              sessionId: input.sessionId ?? '',
+              clientMessageId: messageId,
+              fingerprint: 'fp'
+            }
+          },
+          waitForHandover: async () => {
+            waitCalls += 1
+            // Attempt 1: stays queued past initial handover wait (call 1), then transitions to rejected (call 2)!
+            if (attempt === 1) {
+              return waitCalls === 1
+                ? {
+                    kind: 'found',
+                    submission: { dispatchState: 'pending', handoverRecorded: true }
+                  }
+                : {
+                    kind: 'found',
+                    submission: {
+                      dispatchState: 'rejected',
+                      handoverRecorded: true,
+                      answeredInTurn: null,
+                      rejection: agentSessionFailureFact('providerStartFailed', {
+                        neverReachedAgent: true
+                      })
+                    }
+                  }
+            }
+            // Attempt 2 (triggered automatically by backoff retry): reaches handover!
+            return {
+              kind: 'found',
+              submission: {
+                dispatchState: 'accepted',
+                handoverRecorded: true,
+                handedOverAt: T0 + 50
+              }
+            }
+          },
+          markMailSent: async (ids) => {
+            markedSent.push([...ids])
+          },
+          triggerDrain: runDrain
+        })
+      }
+
+      // First attempt starts and stays queued past its initial handover wait.
+      await runDrain()
+      expect(attempt).toBe(1)
+      expect(wasFreshItemWakeSent(db, messageId)).toBe(false)
+
+      // Advance past observeDelayMs so the detached observer sees the late rejection and schedules retry.
+      await vi.advanceTimersByTimeAsync(250)
+      expect(waitCalls).toBe(2)
+      expect(attempt).toBe(1)
+      expect(wasFreshItemWakeSent(db, messageId)).toBe(false)
+
+      // Advance past retryBaseMs (500ms) -> backoff retry automatically runs attempt 2 and delivers!
+      await vi.advanceTimersByTimeAsync(550)
+      expect(attempt).toBe(2)
+      expect(markedSent).toEqual([[owed.id]])
+      expect(wasFreshItemWakeSent(db, messageId)).toBe(true)
+    } finally {
+      disposeFreshItemWakes(db)
+      db.close()
+      vi.useRealTimers()
+    }
+  })
 })

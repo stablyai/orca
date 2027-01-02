@@ -38,6 +38,7 @@ import type { BotsDbWorkerClient } from '../db-worker/bots-db-worker-client'
 import { BotItemUsageLimitWaits } from './bot-item-usage-limit-wait'
 import { BotItemWaitingCheckBacks } from './bot-item-waiting-check-back'
 import { sendOwedBotItemMailOnce } from './bot-item-owed-mail'
+import { disposeFreshItemWakes } from './bot-item-fresh-wake'
 import { localItemCards } from './bot-item-local-cards'
 import type { BotItemSlackDrain } from './bot-item-slack-drain'
 import { BotItemWriteRevisions } from './bot-item-write-revisions'
@@ -200,6 +201,7 @@ export class BotItemsHost {
     this.listRevisions.clear()
     this.usageLimitWaits.stop()
     this.waitingCheckBacks.reset()
+    disposeFreshItemWakes(this)
     this.stores.clear()
   }
 

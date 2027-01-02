@@ -16,6 +16,8 @@ export type BotPersonTurnsState = {
   turns: number
   lastRemindedAt: number | null
   lastRemindedTurn: number
+  /** In-memory identity of the reminder at `lastRemindedAt`; survives turn-index adjustments. */
+  reminderId?: symbol
 }
 
 /** Parses `personTurns` (`"5"`, `"5@<base36>"`, or `"7@<base36>:5"`). */
@@ -76,8 +78,9 @@ export function botUnansweredQuestionNote(
     cooldownMs !== null &&
     (before.lastRemindedAt === null || cooldownMs <= 0 || now - before.lastRemindedAt >= cooldownMs)
   const emit = turnsDue && cooldownReady
+  const reminderId = emit ? Symbol('unanswered-reminder') : before.reminderId
   const nextState: BotPersonTurnsState = emit
-    ? { turns: nextTurns, lastRemindedAt: now, lastRemindedTurn: nextTurns }
+    ? { turns: nextTurns, lastRemindedAt: now, lastRemindedTurn: nextTurns, reminderId }
     : { ...before, turns: nextTurns }
   const remember = (state: BotPersonTurnsState): void => {
     counts.delete(sessionId)
@@ -86,28 +89,39 @@ export function botUnansweredQuestionNote(
       counts.delete(counts.keys().next().value ?? '')
     }
   }
+  let wasGiven = false
+  let wasUnsaid = false
   return {
     text: emit ? noteText : '',
     turns: encodePersonTurnsState(nextState),
-    given: () => remember(nextState),
+    given: () => {
+      wasGiven = true
+      remember(nextState)
+    },
     unsay: () => {
+      if (wasUnsaid) {
+        return undefined
+      }
+      wasUnsaid = true
       const current = counts.get(sessionId)
+      if (!wasGiven) {
+        return { personTurns: encodePersonTurnsState(current ?? before) }
+      }
       if (!current || current === nextState) {
         remember(before)
         return { personTurns: encodePersonTurnsState(before) }
       }
-      const sameReminder =
-        emit &&
-        current.lastRemindedAt === nextState.lastRemindedAt &&
-        current.lastRemindedTurn === nextState.lastRemindedTurn
+      const sameReminder = emit && reminderId !== undefined && current.reminderId === reminderId
+      const restoredTurns = Math.max(0, current.turns - 1)
       const restored: BotPersonTurnsState = {
-        turns: Math.max(before.turns, current.turns - 1),
+        turns: restoredTurns,
         lastRemindedAt: sameReminder ? before.lastRemindedAt : current.lastRemindedAt,
         lastRemindedTurn: sameReminder
-          ? before.lastRemindedTurn
+          ? Math.min(restoredTurns, before.lastRemindedTurn)
           : current.lastRemindedTurn >= nextState.turns
             ? Math.max(before.lastRemindedTurn, current.lastRemindedTurn - 1)
-            : current.lastRemindedTurn
+            : current.lastRemindedTurn,
+        reminderId: sameReminder ? before.reminderId : current.reminderId
       }
       remember(restored)
       return { personTurns: encodePersonTurnsState(restored) }

@@ -16,9 +16,11 @@ import type { BotItemMail } from './bot-items-schema'
 const FRESH_WAKE_CALLER = 'orca:bot-item-fresh-wake'
 const FRESH_WAKE_METHOD = 'bot.itemFreshWake'
 const FRESH_WAKE_HANDOVER_WAIT_MS = 30_000
-
-const inFlightFreshWakes = new WeakMap<object, Set<string>>()
-const livePendingFreshWakes = new WeakMap<object, Map<string, string>>()
+const FRESH_WAKE_OBSERVE_DELAY_MS = 1_000
+const FRESH_WAKE_MAX_OBSERVE_CYCLES = 20
+const FRESH_WAKE_RETRY_BASE_MS = 5_000
+const FRESH_WAKE_RETRY_MAX_MS = 60_000
+const FRESH_WAKE_MAX_RETRIES = 5
 
 type FreshWakeDb = Pick<OrchestrationDb, 'mutationReceipts'>
 type StartFreshConversation = ReturnType<typeof runtimeBotAutomationSessions>['startConversation']
@@ -36,7 +38,8 @@ type ReadFreshWakeSubmission = (
 ) => Promise<FreshWakeSubmissionLookup>
 type WaitFreshWakeHandover = (
   sessionId: string,
-  messageId: string
+  messageId: string,
+  signal: AbortSignal
 ) => Promise<FreshWakeSubmissionLookup>
 type FreshWakeReceiptParams = {
   callerFingerprint: string
@@ -44,6 +47,17 @@ type FreshWakeReceiptParams = {
   method: string
   payloadHash: string
 }
+type FreshWakeRetryState = { attempts: number; timer: ReturnType<typeof setTimeout> | null }
+type FreshWakeDbState = {
+  inFlight: Set<string>
+  livePending: Map<string, string>
+  observers: Map<string, () => void>
+  retries: Map<string, FreshWakeRetryState>
+  disposed: boolean
+}
+
+const statesByDb = new WeakMap<object, FreshWakeDbState>()
+const statesByHost = new WeakMap<object, Set<FreshWakeDbState>>()
 
 /** True when every event in `changes` is an automated Orca 3-day Waiting check-back. */
 export function isRoutineItemCheckBack(changes: BotItemMail['changes']): boolean {
@@ -80,6 +94,37 @@ export function formatFreshContextSystemWakePrompt(mail: {
 /** Durable SQLite check: true once a fresh-context check-back prompt reached handover (or unknown outcome). */
 export function wasFreshItemWakeSent(db: FreshWakeDb, messageId: string): boolean {
   return db.mutationReceipts.getMutationReceipt(FRESH_WAKE_CALLER, messageId)?.state === 'completed'
+}
+
+function disposeState(state: FreshWakeDbState): void {
+  state.disposed = true
+  for (const cancel of state.observers.values()) {
+    cancel()
+  }
+  state.observers.clear()
+  for (const entry of state.retries.values()) {
+    if (entry.timer !== null) {
+      clearTimeout(entry.timer)
+    }
+  }
+  state.retries.clear()
+  state.livePending.clear()
+  state.inFlight.clear()
+}
+
+/** Cancels active background handover observers and retry timers for a runtime host or DB. */
+export function disposeFreshItemWakes(hostOrDb: object): void {
+  const byDb = statesByDb.get(hostOrDb)
+  if (byDb) {
+    disposeState(byDb)
+  }
+  const linked = statesByHost.get(hostOrDb)
+  if (linked) {
+    for (const state of linked) {
+      disposeState(state)
+    }
+    linked.clear()
+  }
 }
 
 /** Classifies a fresh check-back's opening submission: retry only when non-delivery is proven. */
@@ -135,7 +180,8 @@ async function readDefaultFreshWakeSubmission(
 async function waitDefaultFreshWakeHandover(
   sessionId: string,
   messageId: string,
-  readSubmission: ReadFreshWakeSubmission
+  readSubmission: ReadFreshWakeSubmission,
+  signal: AbortSignal
 ): Promise<FreshWakeSubmissionLookup> {
   const host = getStructuredAgentSessionHost()
   if (!host) {
@@ -144,69 +190,223 @@ async function waitDefaultFreshWakeHandover(
   try {
     const settled = await host.waitForSendSettlement(sessionId, messageId, {
       until: 'handed-over',
-      budgetMs: FRESH_WAKE_HANDOVER_WAIT_MS
+      budgetMs: FRESH_WAKE_HANDOVER_WAIT_MS,
+      signal
     })
     if (settled && 'submission' in settled.value) {
       return { kind: 'found', submission: settled.value.submission }
     }
   } catch {
-    // Fall back to reading the durable journal submission state.
+    // Fall back to reading the durable journal submission state unless cancelled.
+    if (signal.aborted) {
+      return { kind: 'found', submission: { dispatchState: 'pending', handoverRecorded: true } }
+    }
   }
   return readSubmission(sessionId, messageId)
 }
 
-function dbTracking(db: FreshWakeDb): {
-  inFlight: Set<string>
-  livePending: Map<string, string>
-} {
-  let inFlight = inFlightFreshWakes.get(db)
-  if (!inFlight) {
-    inFlight = new Set()
-    inFlightFreshWakes.set(db, inFlight)
+function dbState(runtime: OrcaRuntimeService, db: FreshWakeDb): FreshWakeDbState {
+  let state = statesByDb.get(db)
+  if (!state) {
+    state = {
+      inFlight: new Set(),
+      livePending: new Map(),
+      observers: new Map(),
+      retries: new Map(),
+      disposed: false
+    }
+    statesByDb.set(db, state)
   }
-  let livePending = livePendingFreshWakes.get(db)
-  if (!livePending) {
-    livePending = new Map()
-    livePendingFreshWakes.set(db, livePending)
+  const host = runtime.parts?.bots?.botItems
+  if (host) {
+    let linked = statesByHost.get(host)
+    if (!linked) {
+      linked = new Set()
+      statesByHost.set(host, linked)
+    }
+    linked.add(state)
   }
-  return { inFlight, livePending }
+  return state
 }
 
-async function settlePendingFreshWake(
-  db: FreshWakeDb,
-  livePending: Map<string, string>,
-  receiptParams: FreshWakeReceiptParams,
-  priorSessionId: string | null,
-  readSubmission: ReadFreshWakeSubmission,
-  waitHandover: WaitFreshWakeHandover
-): Promise<'claimed' | 'already-sent' | 'still-pending'> {
-  if (priorSessionId) {
-    const fromPriorProcess = livePending.get(receiptParams.requestId) !== priorSessionId
-    let verdict = classifyFreshWakeSubmission(
-      await readSubmission(priorSessionId, receiptParams.requestId),
-      { fromPriorProcess }
-    )
-    if (verdict === 'pending') {
-      verdict = classifyFreshWakeSubmission(
-        await waitHandover(priorSessionId, receiptParams.requestId),
-        { fromPriorProcess: false }
+function cancelObserver(state: FreshWakeDbState, messageId: string): void {
+  const cancel = state.observers.get(messageId)
+  if (cancel) {
+    state.observers.delete(messageId)
+    cancel()
+  }
+}
+
+function clearRetryTimer(state: FreshWakeDbState, messageId: string): void {
+  const entry = state.retries.get(messageId)
+  if (entry?.timer) {
+    clearTimeout(entry.timer)
+    entry.timer = null
+  }
+}
+
+function waitAbortableDelay(ms: number, signal: AbortSignal): Promise<boolean> {
+  if (signal.aborted) {
+    return Promise.resolve(false)
+  }
+  return new Promise((resolve) => {
+    const onAbort = (): void => {
+      clearTimeout(timer)
+      resolve(false)
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort)
+      resolve(true)
+    }, ms)
+    timer.unref?.()
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
+}
+
+type FreshWakeBackgroundHooks = {
+  db: FreshWakeDb
+  state: FreshWakeDbState
+  receiptParams: FreshWakeReceiptParams
+  eventIds: readonly number[]
+  waitSub: WaitFreshWakeHandover
+  markSent: (eventIds: readonly number[]) => Promise<void>
+  triggerDrain: () => Promise<void>
+  observeDelayMs: number
+  retryBaseMs: number
+}
+
+function scheduleFreshWakeRetry(hooks: FreshWakeBackgroundHooks): void {
+  const { state, receiptParams, triggerDrain, retryBaseMs } = hooks
+  const messageId = receiptParams.requestId
+  if (state.disposed) {
+    return
+  }
+  const entry = state.retries.get(messageId) ?? { attempts: 0, timer: null }
+  state.retries.set(messageId, entry)
+  if (entry.timer !== null || entry.attempts >= FRESH_WAKE_MAX_RETRIES) {
+    return
+  }
+  const delay = Math.min(FRESH_WAKE_RETRY_MAX_MS, retryBaseMs * 2 ** entry.attempts)
+  entry.attempts += 1
+  const timer = setTimeout(() => {
+    entry.timer = null
+    if (!state.disposed) {
+      void triggerDrain().catch((error) =>
+        console.warn('[bots] fresh-context check-back retry drain failed', error)
       )
     }
-    if (verdict === 'sent') {
-      db.mutationReceipts.completeMutationReceipt({ ...receiptParams, receipt: priorSessionId })
-      livePending.delete(receiptParams.requestId)
-      return 'already-sent'
-    }
-    if (verdict === 'pending') {
-      return 'still-pending'
-    }
-  }
-  // Proven unwritten (missing, rejected before agent, or queued by a dead prior process): reclaim.
+  }, delay)
+  timer.unref?.()
+  entry.timer = timer
+}
+
+function completeFreshWakeReceipt(
+  db: FreshWakeDb,
+  state: FreshWakeDbState,
+  receiptParams: FreshWakeReceiptParams,
+  sessionId: string
+): void {
+  db.mutationReceipts.completeMutationReceipt({ ...receiptParams, receipt: sessionId })
+  state.livePending.delete(receiptParams.requestId)
+  clearRetryTimer(state, receiptParams.requestId)
+  state.retries.delete(receiptParams.requestId)
+  cancelObserver(state, receiptParams.requestId)
+}
+
+function discardFreshWakeReceipt(
+  db: FreshWakeDb,
+  state: FreshWakeDbState,
+  receiptParams: FreshWakeReceiptParams
+): void {
   db.mutationReceipts.discardPendingMutationReceipt(
     receiptParams.callerFingerprint,
     receiptParams.requestId
   )
-  livePending.delete(receiptParams.requestId)
+  state.livePending.delete(receiptParams.requestId)
+  cancelObserver(state, receiptParams.requestId)
+}
+
+/** Detached handover observer: settles the receipt and marks mail sent or schedules backoff retry. */
+function ensureFreshWakeObserver(sessionId: string, hooks: FreshWakeBackgroundHooks): void {
+  const { db, state, receiptParams, eventIds, waitSub, markSent, observeDelayMs } = hooks
+  const messageId = receiptParams.requestId
+  if (state.disposed || state.observers.has(messageId)) {
+    return
+  }
+  const controller = new AbortController()
+  const cancel = (): void => controller.abort()
+  state.observers.set(messageId, cancel)
+
+  void (async () => {
+    try {
+      for (let cycle = 0; cycle < FRESH_WAKE_MAX_OBSERVE_CYCLES; cycle += 1) {
+        if (
+          controller.signal.aborted ||
+          state.disposed ||
+          state.livePending.get(messageId) !== sessionId
+        ) {
+          return
+        }
+        const lookup = await waitSub(sessionId, messageId, controller.signal)
+        if (
+          controller.signal.aborted ||
+          state.disposed ||
+          state.livePending.get(messageId) !== sessionId
+        ) {
+          return
+        }
+        const verdict = classifyFreshWakeSubmission(lookup, { fromPriorProcess: false })
+        if (verdict === 'sent') {
+          completeFreshWakeReceipt(db, state, receiptParams, sessionId)
+          await markSent(eventIds).catch((error) =>
+            console.warn('[bots] could not mark fresh-context check-back mail sent', error)
+          )
+          return
+        }
+        if (verdict === 'retry') {
+          discardFreshWakeReceipt(db, state, receiptParams)
+          scheduleFreshWakeRetry(hooks)
+          return
+        }
+        if (!(await waitAbortableDelay(observeDelayMs, controller.signal))) {
+          return
+        }
+      }
+    } catch (error) {
+      if (!controller.signal.aborted && !state.disposed) {
+        console.warn('[bots] fresh-context check-back handover observer failed', error)
+      }
+    } finally {
+      if (state.observers.get(messageId) === cancel) {
+        state.observers.delete(messageId)
+      }
+    }
+  })()
+}
+
+async function resolvePendingFreshWake(
+  hooks: FreshWakeBackgroundHooks,
+  priorSessionId: string | null,
+  readSub: ReadFreshWakeSubmission
+): Promise<'claimed' | 'already-sent' | 'still-pending'> {
+  const { db, state, receiptParams } = hooks
+  const messageId = receiptParams.requestId
+  if (priorSessionId) {
+    const fromPriorProcess = state.livePending.get(messageId) !== priorSessionId
+    const verdict = classifyFreshWakeSubmission(await readSub(priorSessionId, messageId), {
+      fromPriorProcess
+    })
+    if (verdict === 'sent') {
+      completeFreshWakeReceipt(db, state, receiptParams, priorSessionId)
+      return 'already-sent'
+    }
+    if (verdict === 'pending') {
+      ensureFreshWakeObserver(priorSessionId, hooks)
+      return 'still-pending'
+    }
+  }
+  // Proven unwritten (missing, rejected before agent, or queued by a dead prior process): reclaim.
+  discardFreshWakeReceipt(db, state, receiptParams)
   const retry = db.mutationReceipts.beginMutationReceipt(receiptParams)
   if (retry.disposition === 'completed') {
     return 'already-sent'
@@ -225,47 +425,22 @@ type SendFreshItemWakeInput = {
   startConversation?: StartFreshConversation
   readSubmission?: ReadFreshWakeSubmission
   waitForHandover?: WaitFreshWakeHandover
+  markMailSent?: (eventIds: readonly number[]) => Promise<void>
+  triggerDrain?: () => Promise<void>
+  observeDelayMs?: number
+  retryBaseMs?: number
 }
 
-function applyFreshWakeVerdict(
-  db: FreshWakeDb,
-  livePending: Map<string, string>,
-  receiptParams: FreshWakeReceiptParams,
-  sessionId: string,
-  verdict: 'sent' | 'retry' | 'pending'
-): boolean {
-  if (verdict === 'sent') {
-    db.mutationReceipts.completeMutationReceipt({ ...receiptParams, receipt: sessionId })
-    livePending.delete(receiptParams.requestId)
-    return true
-  }
-  if (verdict === 'retry') {
-    db.mutationReceipts.discardPendingMutationReceipt(
-      receiptParams.callerFingerprint,
-      receiptParams.requestId
-    )
-    livePending.delete(receiptParams.requestId)
-  }
-  return false
-}
-
-/** Starts one lightweight background chat for a routine check-back digest, marking sent only after handover. */
-export async function sendRoutineItemWakeInFreshContext({
-  runtime,
-  db,
-  bot,
-  owed,
-  mail,
-  messageId,
-  isFor,
-  startConversation,
-  readSubmission,
-  waitForHandover
-}: SendFreshItemWakeInput): Promise<boolean> {
-  const { inFlight, livePending } = dbTracking(db)
-  if (inFlight.has(messageId)) {
+/** Enqueues one fresh background chat without blocking the serial mail drain on handover settlement. */
+export async function sendRoutineItemWakeInFreshContext(
+  input: SendFreshItemWakeInput
+): Promise<boolean> {
+  const { runtime, db, bot, owed, mail, messageId, isFor } = input
+  const state = dbState(runtime, db)
+  if (state.disposed || state.inFlight.has(messageId)) {
     return false
   }
+  clearRetryTimer(state, messageId)
   const receiptParams: FreshWakeReceiptParams = {
     callerFingerprint: FRESH_WAKE_CALLER,
     requestId: messageId,
@@ -273,35 +448,50 @@ export async function sendRoutineItemWakeInFreshContext({
     payloadHash: `${bot.id}:${owed.id}`
   }
   const readSub: ReadFreshWakeSubmission =
-    readSubmission ?? ((sid, mid) => readDefaultFreshWakeSubmission(runtime, sid, mid))
+    input.readSubmission ?? ((sid, mid) => readDefaultFreshWakeSubmission(runtime, sid, mid))
   const waitSub: WaitFreshWakeHandover =
-    waitForHandover ?? ((sid, mid) => waitDefaultFreshWakeHandover(sid, mid, readSub))
+    input.waitForHandover ??
+    ((sid, mid, signal) => waitDefaultFreshWakeHandover(sid, mid, readSub, signal))
+  const hooks: FreshWakeBackgroundHooks = {
+    db,
+    state,
+    receiptParams,
+    eventIds: owed.changes.map(({ event }) => event.id),
+    waitSub,
+    markSent:
+      input.markMailSent ??
+      (async (ids) => {
+        await runtime.parts?.bots?.botItems?.openedStore()?.markMailSent(ids)
+      }),
+    triggerDrain:
+      input.triggerDrain ??
+      (async () => {
+        await runtime.parts?.bots?.botItems?.sendOwedMail()
+      }),
+    observeDelayMs: input.observeDelayMs ?? FRESH_WAKE_OBSERVE_DELAY_MS,
+    retryBaseMs: input.retryBaseMs ?? FRESH_WAKE_RETRY_BASE_MS
+  }
 
-  inFlight.add(messageId)
+  state.inFlight.add(messageId)
   try {
     const first = db.mutationReceipts.beginMutationReceipt(receiptParams)
     if (first.disposition === 'completed') {
+      state.retries.delete(messageId)
       return true
     }
     if (first.disposition === 'pending') {
-      const settled = await settlePendingFreshWake(
-        db,
-        livePending,
-        receiptParams,
-        first.row.receipt,
-        readSub,
-        waitSub
-      )
+      const settled = await resolvePendingFreshWake(hooks, first.row.receipt, readSub)
       if (settled !== 'claimed') {
         return settled === 'already-sent'
       }
     }
     const sessionId = randomUUID()
     db.mutationReceipts.checkpointPendingMutationReceipt({ ...receiptParams, receipt: sessionId })
-    livePending.set(messageId, sessionId)
+    state.livePending.set(messageId, sessionId)
     const start =
-      startConversation ??
-      ((target, input) => runtimeBotAutomationSessions(runtime).startConversation(target, input))
+      input.startConversation ??
+      ((target, options) =>
+        runtimeBotAutomationSessions(runtime).startConversation(target, options))
     try {
       await start(bot, {
         sessionId,
@@ -314,17 +504,23 @@ export async function sendRoutineItemWakeInFreshContext({
       const verdict = classifyFreshWakeSubmission(await readSub(sessionId, messageId), {
         fromPriorProcess: false
       })
-      const sent = applyFreshWakeVerdict(db, livePending, receiptParams, sessionId, verdict)
-      if (!sent) {
-        console.warn('[bots] could not start fresh-context chat for routine item check-back', error)
+      if (verdict === 'sent') {
+        completeFreshWakeReceipt(db, state, receiptParams, sessionId)
+        return true
       }
-      return sent
+      if (verdict === 'pending') {
+        ensureFreshWakeObserver(sessionId, hooks)
+      } else {
+        discardFreshWakeReceipt(db, state, receiptParams)
+        scheduleFreshWakeRetry(hooks)
+      }
+      console.warn('[bots] could not start fresh-context chat for routine item check-back', error)
+      return false
     }
-    const verdict = classifyFreshWakeSubmission(await waitSub(sessionId, messageId), {
-      fromPriorProcess: false
-    })
-    return applyFreshWakeVerdict(db, livePending, receiptParams, sessionId, verdict)
+    // Handover settles asynchronously outside the serial mail drain so owner mail never waits.
+    ensureFreshWakeObserver(sessionId, hooks)
+    return false
   } finally {
-    inFlight.delete(messageId)
+    state.inFlight.delete(messageId)
   }
 }
