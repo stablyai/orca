@@ -20,6 +20,8 @@ export type LinkedBotItem = {
   chatTitle: string | null
   /** Set only when the item isn't the caller's own. */
   otherBotOwner?: BotItem['owner']
+  /** Set only when the caller's own item stays Needs you because a question is still open. */
+  openQuestion?: string
 }
 
 /** The checked origin to record, `bot-item:<uid>`, and the item it links; refused for anything else. */
@@ -63,6 +65,13 @@ export async function checkedWorkerOrigin(
   if (!linked) {
     assertBotItemLinkRoom(links.length)
   }
+  const ownItem = item.ownerBotId === writer.bot.id
+  const openQuestion =
+    ownItem &&
+    item.status === 'needs_you' &&
+    Boolean((await store.viewRows([item.uid], true)).waitingAsks[item.uid])
+      ? `Item ${item.number} stays Needs you while a question is open; if this work supersedes it, run \`orca bot item set ${item.number} --status in-progress\`.`
+      : undefined
   return {
     origin: `${BOT_ITEM_ORIGIN_PREFIX}${item.uid}`,
     itemUid: item.uid,
@@ -71,14 +80,12 @@ export async function checkedWorkerOrigin(
       : {}),
     // An implicit follow-up inherits the same origin, but only an explicit one takes up this wait.
     itemWaitEvent:
-      linked && item.status === 'waiting' && item.ownerBotId === writer.bot.id
-        ? (item.waitEvent ?? undefined)
-        : undefined,
+      linked && item.status === 'waiting' && ownItem ? (item.waitEvent ?? undefined) : undefined,
     linkedItem: {
       number: item.number,
       title: item.title,
       chatTitle: context.runtime.parts.bots.botItems.owningChat(item).title,
-      ...(item.ownerBotId === writer.bot.id
+      ...(ownItem
         ? {}
         : {
             otherBotOwner: {
@@ -87,7 +94,8 @@ export async function checkedWorkerOrigin(
                 context.runtime.parts.bots.records.list().find((bot) => bot.id === item.ownerBotId)
                   ?.name ?? null
             }
-          })
+          }),
+      ...(openQuestion ? { openQuestion } : {})
     }
   }
 }

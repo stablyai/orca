@@ -751,3 +751,39 @@ describe('full-output printer', () => {
     expect(errors).toEqual(['warning: w: m'])
   })
 })
+
+describe('worker-start --item open question hint', () => {
+  it('prints linkedItem.openQuestion in default text, --full text, and --json receipts', async () => {
+    const hint =
+      'Item 7 stays Needs you while a question is open; if this work supersedes it, run `orca bot item set 7 --status in-progress`.'
+    script['orchestration.workerStart'] = () =>
+      receiptReply({
+        dispatchId: 'ctx_open_ask',
+        taskId: 'task_open_ask',
+        state: 'ready',
+        linkedItem: {
+          number: 7,
+          title: 'Draft release notes',
+          chatTitle: 'Home Chat',
+          openQuestion: hint
+        }
+      })
+
+    const baseArgs = ['worker-start', '--item', '7', '--spec', 'Revise draft', '--from', 'term_1']
+    const defaultText = await run(baseArgs)
+    expect(defaultText.exitCode).toBeUndefined()
+    expect(defaultText.out.join('\n')).toContain(
+      `Linked to item 7 "Draft release notes" (owned by chat "Home Chat")\n${hint}`
+    )
+
+    const fullText = await run([...baseArgs, '--full'])
+    expect(fullText.exitCode).toBeUndefined()
+    expect(fullText.out.join('\n')).toContain(
+      `Linked to item 7 "Draft release notes" (owned by chat "Home Chat")\n${hint}`
+    )
+
+    const jsonResult = await run([...baseArgs, '--json'])
+    expect(jsonResult.exitCode).toBeUndefined()
+    expect(at(jsonResult.json(), 'result', 'linkedItem', 'openQuestion')).toBe(hint)
+  })
+})

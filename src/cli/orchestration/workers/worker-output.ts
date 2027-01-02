@@ -16,7 +16,11 @@ export function formatLinkedItem(item: NonNullable<WorkerStartReceipt['linkedIte
     ...(item.chatTitle ? [`chat ${JSON.stringify(item.chatTitle)}`] : [])
   ]
   const owned = owners.length > 0 ? ` (owned by ${owners.join(', ')})` : ''
-  return `Linked to item ${item.number} ${JSON.stringify(item.title)}${owned}`
+  const line = `Linked to item ${item.number} ${JSON.stringify(item.title)}${owned}`
+  const openQuestion = item.openQuestion
+    ? toSafeDisplayLine(stripAnsiEscapeSequences(item.openQuestion))
+    : ''
+  return openQuestion ? `${line}\n${openQuestion}` : line
 }
 
 export function formatWorkerStart(value: WorkerStartReceipt): string {
