@@ -70,12 +70,13 @@ function retainedPickFields(
   selection: ClientSessionTabSelection,
   keepsSelection: boolean
 ): Pick<ClientSessionTabSelection, 'selectedAt' | 'selectedAtReplaced'> {
-  if (!keepsSelection || selection.selectedAt === undefined) {
+  if (selection.selectedAt === undefined) {
     return {}
   }
+  const replaced = !keepsSelection || selection.selectedAtReplaced === true
   return {
     selectedAt: selection.selectedAt,
-    ...(selection.selectedAtReplaced === true ? { selectedAtReplaced: true } : {})
+    ...(replaced ? { selectedAtReplaced: true } : {})
   }
 }
 
