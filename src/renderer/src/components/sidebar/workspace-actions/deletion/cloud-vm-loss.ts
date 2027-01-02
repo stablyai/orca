@@ -15,9 +15,9 @@ import type { WorkspaceCleanupCandidate } from '#shared/workspace-cleanup/worksp
 import { getWorkspaceCleanupCandidateHostId } from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
 import type { Worktree } from '#shared/worktree/types'
 
-export type CloudVmDeleteTarget = Pick<Worktree, 'id' | 'hostId'>
+type CloudVmDeleteTarget = Pick<Worktree, 'id' | 'hostId'>
 /** Undefined when the VM couldn't answer in time. */
-export type VmWorkspaceListing = RpcResultByMethod['worktree.list'] | undefined
+type VmWorkspaceListing = RpcResultByMethod['worktree.list'] | undefined
 
 // Delete, or a skipped question, waits this long for the VM; then the question warns.
 const ANSWER_LIMIT_MS = 2_000
@@ -27,7 +27,7 @@ export function toCloudVmDeleteTarget(candidate: WorkspaceCleanupCandidate): Clo
 }
 
 /** Hosts of the VMs these deletions can destroy: Orca destroys a VM only through the workspace that owns it. */
-export function cloudVmsAtRisk(
+function cloudVmsAtRisk(
   vms: AppState['destroyableVms'],
   targets: readonly CloudVmDeleteTarget[]
 ): ExecutionHostId[] {
@@ -46,7 +46,7 @@ export function cloudVmsAtRisk(
   return [...new Set(hosts)]
 }
 
-export async function listVmWorkspaces(hostId: ExecutionHostId): Promise<VmWorkspaceListing> {
+async function listVmWorkspaces(hostId: ExecutionHostId): Promise<VmWorkspaceListing> {
   const host = parseExecutionHostId(hostId)
   if (host?.kind !== 'runtime') {
     return undefined
@@ -64,7 +64,7 @@ export async function listVmWorkspaces(hostId: ExecutionHostId): Promise<VmWorks
 }
 
 /** True unless the VM names a workspace these deletions leave on it. */
-export function isCloudVmLost(
+function isCloudVmLost(
   hostId: ExecutionHostId,
   listing: VmWorkspaceListing,
   targets: readonly CloudVmDeleteTarget[]
