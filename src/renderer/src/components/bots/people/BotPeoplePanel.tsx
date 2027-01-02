@@ -463,6 +463,18 @@ function PeopleList({
             </p>
           ) : null}
         </BotConnectorList>
+        {bot.shareViewer?.role === 'member' ? (
+          <p className="px-2 pt-2 text-xs leading-5 text-pretty text-muted-foreground">
+            {t(
+              'bots.member.ownChatsOnly',
+              'You see only your own chats. To see all chats or change {{bot}}, ask {{owner}} to make you an Admin.',
+              {
+                bot: bot.name,
+                owner: bot.shareViewer.ownerName ?? t('bots.member.itsOwner', 'its owner')
+              }
+            )}
+          </p>
+        ) : null}
       </section>
       {manage?.dialog}
     </div>
