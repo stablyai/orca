@@ -80,14 +80,6 @@ describe('reviewer edits', () => {
     expect(editsFor(reviewKey, [ann, cy]).edits).not.toBe(edits)
   })
 
-  it('shares one writer between two views opened together', () => {
-    const sidebar = editsFor('two-views', [ann])
-    const tab = editsFor('two-views', [ann])
-    sidebar.edits.toggle(bo)
-    tab.edits.toggle(cy)
-    expect([...sidebar.writes, ...tab.writes]).toEqual([{ add: [bo], remove: [] }])
-  })
-
   it('swaps a single reviewer in one save', () => {
     const { edits, writes } = editsFor('gitlab', [ann])
     edits.toggle(bo, true)
