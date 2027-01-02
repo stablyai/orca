@@ -43,8 +43,7 @@ export function planWorktreeMetaUpdate({
   worktree: Worktree | undefined
   mutation: Partial<WorktreeMeta> & WorkspaceAttachmentMutation
   linkedPullRequest: LinkedPullRequestTarget | null
-  /** The branch a newly linked review belongs to, when it may not be the one shown. */
-  linkedOnBranch?: string | null
+  linkedOnBranch?: string
   repos: Parameters<typeof resolveReviewRepository>[0]
   now: number
 }): WorktreeMetaUpdatePlan {
@@ -53,17 +52,16 @@ export function planWorktreeMetaUpdate({
     worktree?.linkedPR
   )
   const linksReview = worktree !== undefined && linksNewHostedReview(requested, worktree)
-  const owner =
-    worktree && branchNameOf({ branch: (linksReview && linkedOnBranch) || worktree.branch })
+  const owner = branchNameOf({ branch: (linksReview && linkedOnBranch) || worktree?.branch || '' })
   const changesReview =
     worktree !== undefined && hasChangedHostedReviewLinkUpdates(requested, worktree)
   return {
     updates: {
       ...requested,
       ...renameFields(requested),
-      ...pushTargetFields(worktree, requested, linkedPullRequest, owner ?? ''),
+      ...pushTargetFields(worktree, requested, linkedPullRequest, owner),
       // For a switch made while Orca is closed, before the push target is known.
-      ...(linksReview ? { reviewLinkBranch: (linkedOnBranch !== null && owner) || undefined } : {}),
+      ...(linksReview ? { reviewLinkBranch: owner || undefined } : {}),
       // Why: bump on comment edits so the time-decay sort doesn't drop a just-touched worktree, but only
       // until the host owns the stamps: then a comment edit is not a Recent event.
       ...('comment' in requested && !ORCA_SIDEBAR_INPUTS_IS_MAIN ? { lastActivityAt: now } : {})

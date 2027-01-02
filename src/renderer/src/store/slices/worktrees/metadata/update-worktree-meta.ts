@@ -63,13 +63,13 @@ export function createUpdateWorktreeMeta(
     if (workspaceScope?.type === 'folder') {
       return updateFolderMeta(get, workspaceScope.folderWorkspaceId, mutation, executionHostId)
     }
-    let linkedOnBranch: string | null | undefined = options?.reviewBranch
+    let linkedOnBranch = options?.reviewBranch
     if (!linkedOnBranch && existingWorktree && linksReviewByHand(existingWorktree, mutation)) {
       linkedOnBranch = await showCheckedOutBranch(get, existingWorktree, executionHostId)
     }
-    // A replaced target, or one for a branch only the paired computer can name, is restored after the save.
-    const deferred = existingWorktree?.pushTarget || linkedOnBranch === null
-    const current = deferred ? undefined : findKnownWorktreeById(get(), worktreeId, executionHostId)
+    // A replaced target is restored after the save.
+    const replaced = existingWorktree?.pushTarget
+    const current = replaced ? undefined : findKnownWorktreeById(get(), worktreeId, executionHostId)
     const lookup = linkedPullRequestLookup(get(), current, mutation, {
       workspaceId: worktreeId,
       ...(executionHostId ? { hostId: executionHostId } : {})

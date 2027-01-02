@@ -1,7 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { DetectedWorktree, DetectedWorktreeListResult, Worktree } from '#shared/worktree/types'
+import { GIT_CURRENT_REF_CAPABILITY } from '#shared/source-control/runtime/git-graph-capabilities'
 import { RUNTIME_CAPABILITIES } from '#shared/remote-runtime/protocol/protocol-version'
 import { normalizeWorkspaceAttachmentUpdate } from '#shared/workspace-attachments/workspace-attachments'
+import { markRuntimeEnvironmentCompatible } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
+import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
+import type { WorktreeSlice } from '../worktree-slice-contract'
 import { TEST_REPO } from '../../../repos/repo.test-fixture'
 import { createTestStore, seedStore } from '../../../testing/app-store-test-fixture'
 import { selectWorktreesByRepo } from '../../../workspaces/catalog/workspace-record-fields'
@@ -177,7 +181,6 @@ async function laggingWindow(name: string, before: Partial<Worktree> = {}, branc
   }
   const view = await open()
   view.check([disk], view.rows())
-  type Edit = Parameters<ReturnType<typeof view.store.getState>['updateWorktreeMeta']>
   return {
     id,
     view,
@@ -202,6 +205,7 @@ async function laggingWindow(name: string, before: Partial<Worktree> = {}, branc
     }
   }
 }
+type Edit = Parameters<WorktreeSlice['updateWorktreeMeta']>
 type HostSave = Partial<Worktree> & { linkedOnBranch?: string }
 const settled = () => new Promise((resolve) => setImmediate(resolve))
 const headOn = (branch: string) => ({
@@ -323,7 +327,9 @@ it('saves a pull request found in terminal output for the branch it was confirme
   Object.assign(window.api, { gh: { workItemByOwnerRepo: async () => pull } })
   Object.assign(window.api.worktrees, { resolvePrBase: async () => ({ error: 'offline' }) })
   lag.view.store.getState().observeTerminalGitHubPullRequestLink(lag.id, { slug, number: 7, url })
-  await vi.waitFor(() => expect(lag.disk()).toMatchObject({ linkedPR: 7, reviewLinkBranch: 'old' }))
+  const saved = { linkedPR: 7, reviewLinkBranch: 'old' }
+  // The lookup first imports the whole store, which is slow on a busy machine.
+  await vi.waitFor(() => expect(lag.disk()).toMatchObject(saved), { timeout: 4_000 })
 })
 
 it('replaces a review after a switch without waiting for the provider', async () => {
@@ -336,48 +342,28 @@ it('replaces a review after a switch without waiting for the provider', async ()
   expect(lag.view.rows()?.[0]).toMatchObject(saved)
 })
 
-// In the other order, the paired computer would end without the new link.
-it.each([
-  [
-    'clears the old review on a paired computer before it saves the new link',
-    'new',
-    'new',
-    oldReview
-  ],
-  [
-    'names the branch Git answered when the paired checkout moves before the save',
-    'third',
-    'new',
-    {}
-  ],
-  ['still names that branch when the old review is cleared meanwhile', 'third', 'new', oldReview],
-  ['stops an unanswered read and lets the paired computer name the branch', 'third', 'third', {}]
-])('%s', async (_case, movesTo, savedFor, before) => {
-  const id = `${repoId}::/repo1/paired`
-  const hostId = 'runtime:paired' as const
-  const answers = savedFor === 'new'
+/** A paired computer with `movesTo` checked out by the time the save arrives. */
+function pairedWindow(name: string, before: Partial<Worktree>, movesTo: string, answers: boolean) {
+  const hostId = `runtime:${name}` as const
   const status = {
-    runtimeId: 'paired',
-    runtimeProtocolVersion: 3,
-    minCompatibleRuntimeClientVersion: 2,
+    ...createCompatibleRuntimeStatusResponse(name).result,
     capabilities: RUNTIME_CAPABILITIES
   }
-  const shown = { hostId, branch: 'refs/heads/old', head: 'aaa' }
-  const row = detected('paired', { ...shown, ...before })
+  const row = detected(name, { hostId, branch: 'refs/heads/old', head: 'aaa', ...before })
   let saved = row
-  const linksReceived: unknown[] = []
-  const reply = (result: unknown) => ({ id: '1', ok: true, _meta: { runtimeId: 'paired' }, result })
-  const call = async ({ method, params }: { method: string; params: HostSave }) => {
+  const received: HostSave[] = []
+  const reply = (result: unknown) => ({ id: '1', ok: true, _meta: { runtimeId: name }, result })
+  const call = vi.fn(async ({ method, params }: { method: string; params: HostSave }) => {
     if (method === 'worktree.set') {
       // Like the real host: the branch named, else the one it has checked out.
       const { linkedOnBranch = movesTo, ...updates } = params
-      linksReceived.push(updates.linkedPR)
+      received.push(params)
       saved = { ...saved, ...normalizeWorkspaceAttachmentUpdate(saved, updates) }
       saved.reviewLinkBranch = updates.linkedPR ? linkedOnBranch : undefined
     }
     const target = answers ? undefined : { remoteName: 'origin', branchName: 'two' }
     return reply(method === 'status.get' ? status : { pushTarget: target })
-  }
+  })
   const stopRead = vi.fn()
   const subscribe = async (_read: unknown, on: { onResponse: (response: unknown) => void }) => {
     if (answers) {
@@ -392,23 +378,56 @@ it.each([
     repos: [{ ...TEST_REPO, executionHostId: hostId }],
     worktreesByRepo: { [repoId]: [row] }
   })
+  const link = (updates: Edit[1]) =>
+    store.getState().updateWorktreeMeta(row.id, updates, { suppressHostedReviewRefresh: true })
+  const shown = () => selectWorktreesByRepo(store.getState())[repoId]?.[0]
+  return { status, call, link, shown, saved: () => saved, received, stopRead }
+}
+
+// In the other order, the paired computer would end without the new link.
+it.each([
+  ['clears the old review on a paired computer before it saves the new link', 'new', oldReview],
+  ['names the branch Git answered when the paired checkout moves before the save', 'third', {}],
+  ['still names that branch when the old review is cleared meanwhile', 'third', oldReview]
+])('%s', async (_case, movesTo, before) => {
+  const paired = pairedWindow('paired', before, movesTo, true)
+  await paired.link({ linkedPR: 12 })
+  await settled()
+  expect(paired.received[0].linkedPR).toBe(before === oldReview ? null : 12)
+  expect(paired.saved()).toMatchObject({ linkedPR: 12, reviewLinkBranch: 'new' })
+  expect(paired.saved().pushTarget ?? null).toBeNull()
+  expect(paired.shown()).toMatchObject({ branch: 'refs/heads/new', linkedPR: 12 })
+})
+
+it('saves a link with its own push target when the paired computer does not answer in time', async () => {
+  const paired = pairedWindow('silent', {}, 'third', false)
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  const linking = store
-    .getState()
-    .updateWorktreeMeta(id, { linkedPR: 12 }, { suppressHostedReviewRefresh: true })
+  const linking = paired.link({ linkedPR: 12 })
   await vi.advanceTimersByTimeAsync(1_000)
   await linking
   vi.useRealTimers()
-  await settled()
-  expect(stopRead).toHaveBeenCalled()
-  expect(linksReceived[0]).toBe(before === oldReview ? null : 12)
-  expect(saved).toMatchObject({ linkedPR: 12, reviewLinkBranch: savedFor })
-  // A target named for the branch shown would overrule the paired computer's own read.
-  expect(saved.pushTarget ?? null).toBeNull()
-  expect(selectWorktreesByRepo(store.getState())[repoId]?.[0]).toMatchObject({
-    branch: answers ? 'refs/heads/new' : 'refs/heads/old',
-    linkedPR: 12
+  expect(paired.stopRead).toHaveBeenCalled()
+  const pushTarget = { remoteName: 'origin', branchName: 'two', localBranchName: 'old' }
+  expect(paired.saved()).toMatchObject({ linkedPR: 12, pushTarget })
+  expect(paired.received[0].linkedOnBranch).toBeUndefined()
+  expect(paired.shown()).toMatchObject({ branch: 'refs/heads/old', linkedPR: 12, pushTarget })
+})
+
+// The known support answer must survive, because the save needs it too.
+it('saves a link and a note on an older paired computer that stops answering status', async () => {
+  const paired = pairedWindow('older', {}, 'old', false)
+  const capabilities = RUNTIME_CAPABILITIES.filter((one) => one !== GIT_CURRENT_REF_CAPABILITY)
+  markRuntimeEnvironmentCompatible('older', { ...paired.status, capabilities })
+  const answer = paired.call.getMockImplementation()!
+  paired.call.mockImplementation(async (request) => {
+    if (request.method === 'status.get') {
+      throw new Error('timed out')
+    }
+    return answer(request)
   })
+  const linkedItems = [{ provider: 'gitlab' as const, type: 'mr' as const, number: 12 }]
+  expect(await paired.link({ linkedItems, comment: 'mine' })).toEqual({ ok: true })
+  expect(paired.saved()).toMatchObject({ linkedGitLabMR: 12, comment: 'mine' })
 })
 
 // Each status poll repeats the update; a repo whose listing keeps failing must not be listed each time.

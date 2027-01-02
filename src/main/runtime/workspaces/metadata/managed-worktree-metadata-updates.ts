@@ -48,9 +48,8 @@ export class ManagedWorktreeMetadataUpdates {
     if (!this.store) {
       throw new Error('runtime_unavailable')
     }
-    const { linkedOnBranch, ...updates } = ownsHostReadMarks(writer)
-      ? requested
-      : { ...requested, isUnread: undefined }
+    const { linkedOnBranch, ...asked } = requested
+    const updates = ownsHostReadMarks(writer) ? asked : { ...asked, isUnread: undefined }
     // A folder workspace takes its workspace link and its read state; other fields stay git-only as before.
     const { lineage, handedOverBotOwner, ...rest } = updates
     const { isUnread, ...gitOnly } = rest
