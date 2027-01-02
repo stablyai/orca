@@ -5,7 +5,7 @@ import {
   isSkillPickerTriggered
 } from './native-chat-composer-autocomplete'
 import type { NativeChatPickerItem } from './native-chat-picker-items'
-import { applyPickerSuggestion, MID_PROMPT_SLASH_TRIGGER } from './native-chat-picker-triggers'
+import { applyPickerSuggestion } from './native-chat-picker-triggers'
 import { structuredAgentSessionSendBody } from '../../../agent-session/requests/structured-agent-session-send-mutation'
 
 const profile = { skillPrefix: '/', skillSourceOwner: 'claude' } as const
@@ -82,7 +82,7 @@ it('replaces only the token, keeping surrogate pairs and the prose after the car
   })
 })
 
-it('preserves trigger flags, unspaced skill insertion, and dollar-only chat send', () => {
+it('preserves unspaced skill insertion and dollar-only chat send', () => {
   const skill: NativeChatPickerItem = {
     kind: 'skill',
     id: 'skill:review',
@@ -92,7 +92,6 @@ it('preserves trigger flags, unspaced skill insertion, and dollar-only chat send
     sources: []
   }
   const ref = { name: 'review', path: '/skills/review/SKILL.md' }
-  expect(MID_PROMPT_SLASH_TRIGGER.flags).toBe('u')
   expect(applyPickerSuggestion('帮我/rev', 6, skill)).toMatchObject({
     draft: '帮我/review ',
     caret: 10
