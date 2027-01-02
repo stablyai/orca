@@ -21,7 +21,6 @@ import { isFolderRepo } from '#shared/repository/repo-kind'
 import {
   filterOwnWorkspaceKeys,
   isOwnWorkspaceKey,
-  ownWorkspaceEntries,
   ownWorkspaceKeys
 } from '@/lib/workspace/ownership/own-workspace-entries'
 import { findWslMovedProjectForWorkspace } from '../../../repos/wsl-moved-projects'
@@ -87,11 +86,6 @@ function protectedWorkspaceIds(
   { coveredOwners, keptIds }: WorktreeListingCoverage
 ): ReadonlySet<string> {
   const ids = new Set<string>([FLOATING_TERMINAL_WORKTREE_ID, PINNED_WEBSITES_OWNER_ID, ...keptIds])
-  for (const [key, tabs] of ownWorkspaceEntries(state.tabsByWorktree ?? {})) {
-    if (isEphemeralSetupTerminalWorktreeId(key) && tabs.length > 0) {
-      ids.add(key)
-    }
-  }
   for (const workspace of selectFolderWorkspaces(state) ?? []) {
     ids.add(folderWorkspaceKey(workspace.id))
   }
@@ -147,6 +141,13 @@ export function findStaleWorkspaceIds(
       return
     }
     const worktreeId = scope?.type === 'worktree' ? scope.worktreeId : key
+    if (
+      protectedIds.has(worktreeId) ||
+      (isEphemeralSetupTerminalWorktreeId(worktreeId) &&
+        (state.tabsByWorktree?.[worktreeId]?.length ?? 0) > 0)
+    ) {
+      return
+    }
     const sessionHost = state.restoredRuntimeHostIdByWorkspaceSessionKey?.[key]
     // Worktrees at other paths can be hidden by a kind change while their saved sessions still exist.
     const outsideFolderCatalog = folderReposById
@@ -157,7 +158,6 @@ export function findStaleWorkspaceIds(
           !repoCatalogCoversWorktree(repo, worktreeId)
       )
     if (
-      protectedIds.has(worktreeId) ||
       unlistedRepoIds.has(getRepoIdFromWorktreeId(worktreeId)) ||
       outsideFolderCatalog ||
       // Why: a WSL-moved project may keep its chats under the `worktree:` alias.
