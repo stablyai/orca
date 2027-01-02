@@ -44,7 +44,6 @@ export type ChecksTabActionContext = {
   committedChecksContextOwnerRef: { current: GitHubChecksContextOwner }
   nextChecksRefreshRequestIdRef: { current: number }
   activeChecksRefreshRequestIdRef: { current: number | null }
-  nextCheckDetailsRequestIdRef: { current: number }
   setChecksState: React.Dispatch<React.SetStateAction<GitHubChecksTabState>>
   setRefreshingOwner: React.Dispatch<
     React.SetStateAction<{ contextOwner: GitHubChecksContextOwner; requestId: number } | null>

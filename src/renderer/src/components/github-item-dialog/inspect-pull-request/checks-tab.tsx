@@ -45,7 +45,8 @@ import {
   refreshGitHubChecksTab,
   rerunGitHubChecksTab
 } from './checks-tab-actions'
-import { requestGitHubCheckDetails } from './checks-tab-request-details'
+import { requestPRCheckDetails } from '@/components/github/pr-check-details-request'
+import { CHECK_REQUEST_TEXTS } from './checks-tab-request-texts'
 import { ChecksTabActions, ChecksTabCompactHeader } from './checks-tab-header'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -144,7 +145,6 @@ export function ChecksTab({
           committedChecksContextOwnerRef,
           nextChecksRefreshRequestIdRef,
           activeChecksRefreshRequestIdRef,
-          nextCheckDetailsRequestIdRef,
           setChecksState,
           setRefreshingOwner,
           setRerunningOwner,
@@ -186,7 +186,6 @@ export function ChecksTab({
           committedChecksContextOwnerRef,
           nextChecksRefreshRequestIdRef,
           activeChecksRefreshRequestIdRef,
-          nextCheckDetailsRequestIdRef,
           setChecksState,
           setRefreshingOwner,
           setRerunningOwner,
@@ -239,40 +238,26 @@ export function ChecksTab({
 
   const requestCheckDetails = useCallback(
     (check: PRCheckDetail, key: string): void => {
-      requestGitHubCheckDetails(
-        {
-          canUseChecksRepoContext,
-          runtimeHost,
-          sourceContext,
-          repoId,
-          repoPath,
-          item,
-          onOwnerUpdated,
-          itemNumber: item.number,
-          itemRepoId: item.repoId,
-          headSha,
-          prRepo,
-          mountedRef,
-          committedChecksContextOwnerRef,
-          nextChecksRefreshRequestIdRef,
-          activeChecksRefreshRequestIdRef,
-          nextCheckDetailsRequestIdRef,
-          setChecksState,
-          setRefreshingOwner,
-          setRerunningOwner,
-          onChecksUpdated
-        },
+      requestPRCheckDetails({
+        texts: CHECK_REQUEST_TEXTS,
+        canUseChecksRepoContext,
         check,
-        key
-      )
+        key,
+        nextCheckDetailsRequestIdRef,
+        mountedRef,
+        setChecksState,
+        runtimeHost,
+        sourceContext,
+        repoId,
+        repoPath,
+        item,
+        prRepo
+      })
     },
     [
       canUseChecksRepoContext,
-      headSha,
       item,
       mountedRef,
-      onChecksUpdated,
-      onOwnerUpdated,
       runtimeHost,
       prRepo,
       repoId,

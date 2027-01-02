@@ -40,7 +40,8 @@ import {
 } from '@/lib/work-items/github/github-source-runtime-context'
 import { refreshPullRequestChecks } from './refresh'
 import { rerunPullRequestChecks } from './rerun'
-import { requestPullRequestCheckDetails } from './details-request'
+import { requestPRCheckDetails } from '@/components/github/pr-check-details-request'
+import { CHECK_REQUEST_TEXTS } from './request-texts'
 import { fixBrokenPullRequestChecks } from './fix-launch'
 import { ChecksCompactHeader, buildChecksToolbar } from './toolbar'
 import { CheckRow } from './row'
@@ -208,7 +209,8 @@ export function ChecksTab({
 
   const requestCheckDetails = useCallback(
     (check: PRCheckDetail, key: string): void => {
-      requestPullRequestCheckDetails({
+      requestPRCheckDetails({
+        texts: CHECK_REQUEST_TEXTS,
         canUseChecksRepoContext,
         check,
         key,
