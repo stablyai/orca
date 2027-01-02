@@ -8,6 +8,7 @@ import {
 } from '@tanstack/react-virtual'
 import { recomputeOn } from '@/lib/recompute-on'
 import type { ProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
+import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
 import { measureVirtualRowRetainingHiddenSize } from '@/lib/list-interaction/virtualized-hidden-row-measurement'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 import { getDiffSectionRowEstimatedHeight } from '../../diff/sections/diff-section-layout'
@@ -20,6 +21,7 @@ export function useCombinedDiffVirtualizer({
   programmaticScrollMarks,
   renderedIndicesRef,
   rowKeys,
+  scrollAnchorRef,
   scrollContainerRef,
   scrollMargin,
   scrollOffsetRef,
@@ -31,6 +33,7 @@ export function useCombinedDiffVirtualizer({
   programmaticScrollMarks: ProgrammaticScrollMarks
   renderedIndicesRef: React.RefObject<Set<number>>
   rowKeys: readonly string[]
+  scrollAnchorRef: React.RefObject<VirtualizedScrollAnchor>
   scrollContainerRef: React.RefObject<HTMLDivElement | null>
   /** Height of the content above the rows. */
   scrollMargin: number
@@ -51,9 +54,10 @@ export function useCombinedDiffVirtualizer({
       getCombinedDiffRenderRange(
         range,
         estimateSize,
-        scrollContainerRef.current?.clientHeight ?? 0
+        scrollContainerRef.current?.clientHeight ?? 0,
+        sections.findIndex(({ key }) => key === scrollAnchorRef.current?.key)
       ),
-    [estimateSize, scrollContainerRef]
+    [estimateSize, scrollAnchorRef, scrollContainerRef, sections]
   )
   // Prebuild keys per section change because TanStack requests every key on each measurement pass.
   // Change callback identity with estimateSize so unmeasured rows re-estimate without dropping cached measurements.

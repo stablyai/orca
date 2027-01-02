@@ -25,7 +25,7 @@ type DiffCommentDraftCardProps = {
   onBodyChange?: (body: string) => void
   onCancel: () => void
   onSubmit: (body: string) => Promise<boolean>
-  onContentResize?: () => void
+  onContentResize?: (typed?: boolean) => void
 }
 
 const MIN_FIELD_HEIGHT_PX = 60
@@ -234,7 +234,7 @@ export function DiffCommentDraftCard({
           onChange={(e) => {
             images.change(e.target.value)
             if (fitNoteField(e.currentTarget, MIN_FIELD_HEIGHT_PX)) {
-              onContentResizeRef.current?.()
+              onContentResizeRef.current?.(true)
             }
           }}
           onKeyDown={handleKeyDown}

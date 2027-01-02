@@ -159,7 +159,7 @@ type DiffCommentDraftCardContext = {
   submittingLabel?: string
   initialBody?: string
   onBodyChange?: (body: string) => void
-  resizeZone: () => void
+  resizeZone: (typed?: boolean) => void
   onCancel: () => void
   onSubmit: (body: string) => Promise<boolean>
 }
