@@ -21,14 +21,19 @@ export function withoutCardAnswerSteers(
 
 /** Words of the person's own beside or instead of a pick still steer. */
 function picksOnlyOptions(userText: string, replies: readonly string[]): boolean {
-  const unread = replies.reduce((rest, reply) => {
-    if (rest.startsWith(reply)) {
-      return rest.slice(reply.length)
-    }
-    // The send stores its trimEnd, so a picked option's trailing space survives only inside a
-    // multi-question reply: as the last segment it is gone, and nothing of the person's is left.
-    const picked = reply.trimEnd()
-    return rest.startsWith(picked) && rest.slice(picked.length).trim() === '' ? '' : rest
-  }, `${userText}\n\n`)
+  const unread = replies
+    .map(trimLineEnds)
+    .reduce(
+      (rest, reply) => (rest.startsWith(reply) ? rest.slice(reply.length) : rest),
+      trimLineEnds(`${userText}\n\n`)
+    )
   return unread === ''
+}
+
+/** Sending drops the space an option's label can end with. */
+function trimLineEnds(text: string): string {
+  return text
+    .split('\n')
+    .map((line) => line.trimEnd())
+    .join('\n')
 }

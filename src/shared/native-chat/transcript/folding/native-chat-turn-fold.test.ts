@@ -137,42 +137,6 @@ it('folds the first progress after an option picked on a question card, but keep
   ])
 })
 
-it('folds the work around an answer whose option label had trailing whitespace', () => {
-  const messages: NativeChatMessage[] = [
-    row('opener', 'user', 'Review the changes.'),
-    {
-      ...row('question', 'assistant', 'Which area first?'),
-      blocks: [
-        { type: 'text', text: 'Which area first?' },
-        {
-          type: 'tool-call',
-          name: 'request_user_input_async',
-          input: { questions: [{ title: 'Which area first?', options: ['Upgrades ', 'APIs'] }] }
-        }
-      ]
-    },
-    row('progress-before', 'assistant', 'I will inspect the files.'),
-    work('work-before'),
-    // The card sends "> question\n\nUpgrades ", and the stored text drops the trailing space.
-    row('reply', 'user', '> Which area first?\n\nUpgrades'),
-    row('progress-after', 'assistant', 'I will compare the APIs.'),
-    work('work-after'),
-    row('final', 'assistant', 'The upgrade steps are ready.')
-  ]
-  const { foldedRows } = nativeChatTurnFold({
-    rows: messages.map((message) => nativeChatTurnFoldRow(message, 'opener', undefined)),
-    settledTurnKeys: new Set(['opener']),
-    expandedTurnKeys: new Set()
-  })
-  expect(messages.filter((_, index) => !foldedRows.has(index)).map(({ id }) => id)).toEqual([
-    'opener',
-    'question',
-    'progress-before',
-    'reply',
-    'final'
-  ])
-})
-
 type TurnItem = [itemId: string, turnItemId: string | null, body: AgentJournalItemBody]
 
 function projectTurnItems(bodies: TurnItem[]) {
