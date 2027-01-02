@@ -238,8 +238,10 @@ fn dispose_all_sessions(sessions: &Arc<Mutex<HashMap<u32, Arc<PtySession>>>>) {
 fn start_spawn_workers(state: &Arc<HostState>) {
     let emit_data: DataCallback = {
         let hub_ref = Arc::clone(&state.hub);
-        Arc::new(move |pty_id: u32, fg_pgid: i32, bytes: &[u8]| {
-            hub_ref.emit_data(pty_id, fg_pgid, bytes);
+        Arc::new(move |session: &PtySession, fg_pgid: i32, bytes: &[u8]| {
+            hub_ref.emit_data(session.pty_id, fg_pgid, bytes, || {
+                session.can_pause_reader()
+            });
         })
     };
 

@@ -1,4 +1,4 @@
-use crate::pty_session::{HostEvent, SessionSummary};
+use crate::pty_session::{HostEvent, SessionSummary, READ_BUF_SIZE};
 use crate::wire;
 use serde::Serialize;
 use std::collections::{HashMap, VecDeque};
@@ -10,6 +10,10 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const MAX_RECONNECT_BUFFER_BYTES: usize = 4 * 1024 * 1024;
 pub const REPLAY_RING_BUFFER_BYTES: usize = 512 * 1024;
+// Even the read crossing the threshold must fit in a replay requested before resume.
+const HANDOVER_PAUSE_BYTES: usize = REPLAY_RING_BUFFER_BYTES - READ_BUF_SIZE;
+// Bound a lost controller's pause from prepare, including claim retries.
+const HANDOVER_PAUSE_LIMIT: Duration = Duration::from_secs(30);
 const UNACKED_EXIT_ORPHAN_TTL: Duration = Duration::from_secs(300);
 const WRITER_BUF_BYTES: usize = 64 * 1024 + 64;
 
@@ -248,6 +252,7 @@ impl HandoverWindow {
 struct ServerHubState {
     controller_epoch: u64,
     handover: HandoverWindow,
+    handover_pause_until: Option<Instant>,
     active: Option<ActiveController>,
     pending: HashMap<u32, SessionReconnectBuffer>,
     replay_buffers: HashMap<u32, ReplayRingBuffer>,
@@ -262,6 +267,17 @@ struct ServerHubState {
 }
 
 impl ServerHubState {
+    fn should_pause_reader(&self, pty_id: u32) -> bool {
+        self.handover_pause_until.is_some_and(|deadline| {
+            !self.shutting_down
+                && self
+                    .pending
+                    .get(&pty_id)
+                    .is_some_and(|buf| buf.data_bytes >= HANDOVER_PAUSE_BYTES)
+                && Instant::now() < deadline
+        })
+    }
+
     /// Evicts the controller after a failed write; with no handover open, its PTYs become orphans.
     fn evict_broken_controller(&mut self) -> Option<Arc<dyn Fn() + Send + Sync>> {
         let old = self.active.take()?;
@@ -286,6 +302,7 @@ enum HubInner {
     Server {
         state: Box<Mutex<ServerHubState>>,
         data_writers: Mutex<()>,
+        handover_drained: Condvar,
         shutdown_flag: Arc<AtomicBool>,
         shutdown_cvar: Arc<(Mutex<bool>, Condvar)>,
         shutdown_wake: Arc<dyn Fn() + Send + Sync>,
@@ -433,9 +450,11 @@ impl OutboundHub {
     ) -> Arc<Self> {
         Arc::new(Self(HubInner::Server {
             data_writers: Mutex::new(()),
+            handover_drained: Condvar::new(),
             state: Box::new(Mutex::new(ServerHubState {
                 controller_epoch: 0,
                 handover: HandoverWindow::Closed,
+                handover_pause_until: None,
                 active: None,
                 pending: HashMap::new(),
                 replay_buffers: HashMap::new(),
@@ -466,7 +485,7 @@ impl OutboundHub {
         }
     }
 
-    pub fn emit_data(&self, pty_id: u32, fg_pgid: i32, bytes: &[u8]) {
+    pub fn emit_data(&self, pty_id: u32, fg_pgid: i32, bytes: &[u8], can_pause: impl Fn() -> bool) {
         match &self.0 {
             HubInner::Stdio(out) => {
                 let mut guard = out.lock().unwrap_or_else(|e| e.into_inner());
@@ -475,10 +494,11 @@ impl OutboundHub {
             HubInner::Server {
                 state,
                 data_writers,
+                handover_drained,
                 ..
             } => {
                 // Only one PTY writer competes with controller commands for state at a time.
-                let _writer = data_writers.lock().unwrap_or_else(|e| e.into_inner());
+                let writer = data_writers.lock().unwrap_or_else(|e| e.into_inner());
                 let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
                 if guard.retain_replay_buffers && !bytes.is_empty() {
                     guard.replay_buffers.entry(pty_id).or_default().push(bytes);
@@ -500,6 +520,13 @@ impl OutboundHub {
                     .entry(pty_id)
                     .or_default()
                     .push_data(fg_pgid, bytes);
+                drop(writer);
+                while guard.should_pause_reader(pty_id) && can_pause() {
+                    // Exit and disposal must still drain the PTY even without a controller.
+                    (guard, _) = handover_drained
+                        .wait_timeout(guard, Duration::from_millis(20))
+                        .unwrap_or_else(|e| e.into_inner());
+                }
             }
         }
     }
@@ -598,6 +625,10 @@ impl OutboundHub {
                             cancel();
                         }
                     } else {
+                        if !guard.handover.accepts(handover_id.as_deref()) {
+                            guard.handover_pause_until =
+                                Some(Instant::now() + HANDOVER_PAUSE_LIMIT);
+                        }
                         guard.handover = match handover_id {
                             Some(id) => HandoverWindow::Fenced(id),
                             None => HandoverWindow::LegacyPrepared,
@@ -615,7 +646,12 @@ impl OutboundHub {
     }
 
     pub fn flush_and_resume(&self, target_epoch: u64, id: Option<u64>) {
-        if let HubInner::Server { state, .. } = &self.0 {
+        if let HubInner::Server {
+            state,
+            handover_drained,
+            ..
+        } = &self.0
+        {
             let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
             if !guard
                 .active
@@ -626,6 +662,7 @@ impl OutboundHub {
             }
             // Abort and resume both end the claim window under the registration lock.
             guard.handover = HandoverWindow::Closed;
+            guard.handover_pause_until = None;
             let pending = std::mem::take(&mut guard.pending);
             let mut dropped_bytes_by_pty = HashMap::new();
             for (&pty_id, buf) in &pending {
@@ -687,6 +724,7 @@ impl OutboundHub {
                     guard.replay_buffers.remove(&pty_id);
                 }
             }
+            handover_drained.notify_all();
         } else {
             self.send_reply(target_epoch, id, Ok(serde_json::json!({ "resumed": true })));
         }
@@ -894,6 +932,7 @@ impl OutboundHub {
             }
             if !reg.claim_controller {
                 guard.handover = HandoverWindow::Closed;
+                guard.handover_pause_until = None;
             }
             if let Some(old) = guard.active.take() {
                 evicted_cancel = Some(old.cancel);
@@ -1260,7 +1299,7 @@ mod tests {
     fn a_crash_found_by_a_failed_write_records_orphans() {
         let hub = server_hub();
         let epoch = register(&hub, Box::new(FailingWriter));
-        hub.emit_data(1, 0, b"busy");
+        hub.emit_data(1, 0, b"busy", || true);
         hub.disconnect_epoch(epoch, vec![1]);
         assert_eq!(hub.due_crash_orphans(Duration::ZERO), vec![1]);
     }
@@ -1269,7 +1308,7 @@ mod tests {
     fn a_successor_hello_records_the_broken_controllers_ptys_and_its_late_disconnect_records_none() {
         let hub = server_hub();
         let broken = register(&hub, Box::new(FailingWriter));
-        hub.emit_data(1, 0, b"busy");
+        hub.emit_data(1, 0, b"busy", || true);
         let summary = SessionSummary {
             pty_id: 1,
             pid: 4242,

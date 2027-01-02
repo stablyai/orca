@@ -26,7 +26,7 @@ use std::time::Instant;
 #[cfg(unix)]
 use std::os::unix::io::{AsRawFd, RawFd};
 
-const READ_BUF_SIZE: usize = 64 * 1024;
+pub(crate) const READ_BUF_SIZE: usize = 64 * 1024;
 // Gathering reads speeds up typing beside a flood on macOS but slows it on Linux.
 #[cfg(target_os = "macos")]
 const READ_BATCH_BYTES: usize = 16 * 1024;
@@ -124,7 +124,7 @@ pub enum HostEvent {
     InputClosed { pty_id: u32, reason: String },
 }
 
-pub type DataCallback = Arc<dyn Fn(u32, i32, &[u8]) + Send + Sync>;
+pub type DataCallback = Arc<dyn Fn(&PtySession, i32, &[u8]) + Send + Sync>;
 pub type EventCallback = Arc<dyn Fn(HostEvent) + Send + Sync>;
 
 #[cfg(unix)]
@@ -983,6 +983,13 @@ impl PtySession {
         Ok(())
     }
 
+    pub fn can_pause_reader(&self) -> bool {
+        // Darwin can lose the unread tail on close. ConPTY can block shutdown on pipe drainage.
+        cfg!(target_os = "linux")
+            && self.is_alive.load(Ordering::Acquire)
+            && !self.disposed.load(Ordering::Acquire)
+    }
+
     pub fn set_paused(&self, paused: bool) {
         let (lock, condvar) = &self.pause_gate;
         let mut state = lock.lock().unwrap_or_else(|e| e.into_inner());
@@ -1643,7 +1650,7 @@ impl PtySession {
                                 process_inspect::foreground_pgrp(Some(read_fd)).unwrap_or(0);
                             #[cfg(target_os = "macos")]
                             if pending > 0 && pgid != fg_pgid {
-                                emit_data(self.pty_id, pgid, &buf[..pending]);
+                                emit_data(self, pgid, &buf[..pending]);
                                 buf.copy_within(pending..pending + n, 0);
                                 pending = 0;
                             }
@@ -1656,7 +1663,7 @@ impl PtySession {
                                 pgid = fg_pgid;
                             }
                             #[cfg(not(target_os = "macos"))]
-                            emit_data(self.pty_id, fg_pgid, &buf[..n]);
+                            emit_data(self, fg_pgid, &buf[..n]);
                             if !self.is_alive.load(Ordering::Acquire) {
                                 let now = Instant::now();
                                 let hard = *post_exit_hard_deadline
@@ -1676,7 +1683,7 @@ impl PtySession {
                                 } {
                                     continue;
                                 }
-                                emit_data(self.pty_id, pgid, &buf[..pending]);
+                                emit_data(self, pgid, &buf[..pending]);
                                 pending = 0;
                             }
                             if !self.wait_while_paused() {
@@ -1694,7 +1701,7 @@ impl PtySession {
                 }
                 #[cfg(target_os = "macos")]
                 if pending != 0 {
-                    emit_data(self.pty_id, pgid, &buf[..pending]);
+                    emit_data(self, pgid, &buf[..pending]);
                 }
                 if eof {
                     break;
@@ -1726,7 +1733,7 @@ impl PtySession {
                         }
                     }
                     if !self.disposed.load(Ordering::Acquire) {
-                        emit_data(self.pty_id, 0, &buf[..n]);
+                        emit_data(self, 0, &buf[..n]);
                     }
                 }
                 Err(ref err) if err.kind() == io::ErrorKind::Interrupted => continue,
