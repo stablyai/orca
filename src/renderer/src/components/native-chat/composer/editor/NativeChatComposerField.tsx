@@ -368,6 +368,7 @@ export function NativeChatComposerField({
                       ? 'min-h-7 pointer-coarse:min-h-11'
                       : 'min-h-12 pointer-coarse:min-h-14'),
                   'overflow-y-auto scrollbar-sleek',
+                  sendPending && 'opacity-50',
                   // Why: the editor is a contenteditable, which `:disabled` never matches.
                   '[&[contenteditable=false]]:cursor-not-allowed [&[contenteditable=false]]:opacity-50'
                 )}

@@ -97,6 +97,10 @@ export function useNativeChatSideChatCommand(args: {
       if (!structuredTransport || !sideChat || !command || isPickedSkill(draft)) {
         return false
       }
+      // The composer already shows the fork opening; a repeat Send does nothing.
+      if (sideChat.opening) {
+        return true
+      }
       const { onError, sessionId } = structuredTransport
       const draftScopeKey = structuredAgentSessionDraftScopeKey(sessionId)
       const submitted = readNativeChatComposerDraft(draftScopeKey)
