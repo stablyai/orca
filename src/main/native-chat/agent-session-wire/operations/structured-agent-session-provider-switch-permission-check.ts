@@ -1,12 +1,17 @@
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionChangeOrigin } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
-import type { ProviderSwitchSource } from './structured-agent-session-provider-switch-commit'
+import type {
+  BotDefaultPolicy,
+  ProviderSwitchSource
+} from './structured-agent-session-provider-switch-commit'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
 import { queuedPickPermissionMode } from './structured-agent-session-provider-handoff'
 
 export type ProviderSwitchCommitTarget = {
+  checkCurrent?: () => void
+  botDefaultPolicy?: BotDefaultPolicy
   provider: string
   accountHome: AgentSessionAccountHome
   options?: Record<string, string>
@@ -31,6 +36,7 @@ export function providerSwitchPermissionCheck(
   target: ProviderSwitchCommitTarget
 ): () => void {
   return () => {
+    target.checkCurrent?.()
     const latest = deps.store.getRecord(sessionId)
     if (
       !latest ||

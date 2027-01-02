@@ -62,6 +62,7 @@ import type {
   EarlierOperationsResult,
   SendRecordedResult
 } from './structured-agent-session-send-recorded-params'
+import type { SetAgentResult } from './structured-agent-session-set-agent-params'
 
 export type AgentSessionRevealReply =
   | {
@@ -156,6 +157,7 @@ export type AgentSessionRpcResults = {
   'agentSession.rewindCheckpoint': AgentSessionRewindCheckpointAvailability
   'agentSession.send': AgentSessionMutationResult<AgentSessionSendResult>
   'agentSession.sendRecorded': SendRecordedResult
+  'agentSession.setAgent': SetAgentResult
   'agentSession.setOption': AgentSessionMutationResult<AgentSessionOptionResult>
   'agentSession.setTargetSelection': AgentSessionMutationResult<AgentSessionTargetSelectionResult>
   'agentSession.signInEnv': AgentSessionSignInEnv

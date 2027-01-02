@@ -99,6 +99,114 @@ function switchRecord(
 }
 
 describe('bot composer harness switch default sync', () => {
+  it('requires consent for a Home switch and keeps a Side switch out of the saved bot defaults', async () => {
+    const initial = makeTestBot({
+      id: 'bot-1',
+      agent: 'claude',
+      folderWorkspaceId: 'home-bot-1',
+      chatSessionId: 'owner-home',
+      chatAgent: 'claude'
+    })
+    const env = await createBotHarness(initial)
+    for (const scenario of ['side', 'moved', 'home']) {
+      const home = scenario !== 'side'
+      const sessionId = home ? 'owner-home' : 'owner-side'
+      const rig = await createQueuedMessageTestRig({
+        agent: 'claude',
+        sessionId,
+        restartable: true,
+        location: {
+          ...HOST_TEST_LOCATION,
+          workspaceId: folderWorkspaceKey(initial.folderWorkspaceId),
+          workspaceKind: 'folder'
+        },
+        hostDeps: {
+          resolveSwitchAccountHome: async () => ({
+            variable: 'CODEX_HOME',
+            path: '/private-fixture/codex'
+          }),
+          onProviderSwitched: env.wiring.onProviderSwitched
+        }
+      })
+      try {
+        const request = {
+          sessionId,
+          agent: 'codex',
+          model: 'gpt-5.4',
+          effort: 'high',
+          operationId: 'switch'
+        }
+        const authority = {
+          checkOwner: () => {
+            if (scenario === 'moved' && rig.store.getRecord(sessionId)?.provider === 'codex') {
+              throw new Error('Home changed after the chat commit')
+            }
+          },
+          ownerHome: home,
+          defaultMatches: () => {
+            const bot = env.bot()
+            return (
+              bot.agent === 'codex' &&
+              bot.chatAgent === 'codex' &&
+              bot.launch?.model === 'gpt-5.4' &&
+              bot.launch.options?.effort === 'high'
+            )
+          },
+          readCatalog: async () => ({
+            origin: 'probe' as const,
+            fetchedAt: 1,
+            models: [
+              {
+                id: 'gpt-5.4',
+                label: 'GPT',
+                isDefault: true,
+                efforts: [
+                  { value: 'high', label: 'High' },
+                  { value: 'low', label: 'Low' }
+                ]
+              }
+            ]
+          })
+        }
+        await expect(
+          rig.host.mutations.setAgent({ ...request, updateBotDefault: !home }, authority)
+        ).rejects.toThrow(/--update-bot-default/)
+        expect(rig.store.getRecord(sessionId)?.provider).toBe('claude')
+        expect(env.bot().agent).toBe('claude')
+        const result = await rig.host.mutations.setAgent(
+          { ...request, updateBotDefault: home },
+          authority
+        )
+        expect(result.botDefault).toBe(
+          scenario === 'moved' ? 'unconfirmed' : home ? 'updated' : 'unchanged'
+        )
+        if (scenario === 'home') {
+          const edit = { ...request, effort: 'low', operationId: 'edit' }
+          await expect(
+            rig.host.mutations.setAgent({ ...edit, updateBotDefault: true }, authority)
+          ).rejects.toThrow(/--update-bot-default/)
+          expect(rig.store.getRecord(sessionId)?.options?.effort).toBe('high')
+          await expect(rig.host.mutations.setAgent(edit, authority)).resolves.toMatchObject({
+            botDefault: 'unchanged',
+            current: { effort: 'low' }
+          })
+        }
+        expect(rig.store.getRecord(sessionId)?.provider).toBe('codex')
+        const saved = await localBotHomeFilesystem.readText(
+          join(env.botsRoot, initial.id, 'bot.json')
+        )
+        expect(JSON.parse(saved ?? '{}')).toMatchObject({
+          agent: scenario === 'home' ? 'codex' : 'claude'
+        })
+        expect(env.bot().launch).toEqual(
+          scenario === 'home' ? { model: 'gpt-5.4', options: { effort: 'high' } } : initial.launch
+        )
+      } finally {
+        await rig.dispose()
+      }
+    }
+  })
+
   it('syncs bot.agent, bot.launch, chatAgent, bot.json, and automations on owner Home Chat switch and lands on computer-wide account with no launchedAccount/acquiredAccount', async () => {
     const initial = makeTestBot({
       id: 'bot-1',

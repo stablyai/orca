@@ -38,6 +38,38 @@ type SwitchLookup = {
   session: StructuredAgentSessionHostSession
 } & ({ state: 'pending' } | SettledLookup)
 
+export async function releaseOutgoingAgent(
+  ctx: ProviderSwitchHostContext,
+  sessionId: string,
+  session: StructuredAgentSessionHostSession,
+  { recovering = false, onlyIf }: { recovering?: boolean; onlyIf?: () => boolean } = {}
+) {
+  if (session.child) {
+    await ctx.stopAgent(sessionId, {
+      cause: 'evict',
+      evictedBy: 'agent-switch',
+      resting: true,
+      ...(onlyIf ? { onlyIf } : {})
+    })
+  }
+  if (ctx.deps.store.isSessionUnreadable?.(sessionId)) {
+    return 'unreadable'
+  }
+  const latest = ctx.deps.store.getRecord(sessionId)
+  if (
+    !latest ||
+    latest.rewind?.phase === 'prepared' ||
+    latest.rewind?.phase === 'provider-succeeded' ||
+    session.child !== null ||
+    latest.lease.ownerProcess !== null ||
+    latest.lease.claimStatus !== 'released' ||
+    (await sessionOwesWorkForProviderSwitch(ctx, sessionId, session, recovering))
+  ) {
+    return null
+  }
+  return latest
+}
+
 function switchTarget(
   deps: ProviderSwitchHostContext['deps'],
   r: AgentSessionRecord,
@@ -247,23 +279,12 @@ export function createHostSwitchHandoverHooks(
         const cause = existing.state === 'failed' ? existing.cause : 'noAccount'
         return failSwitch(ctx, sessionId, session, record, submission, target.agent, cause)
       }
-      if (session.child) {
-        await ctx.stopAgent(sessionId, { cause: 'evict', evictedBy: 'agent-switch', resting: true })
-      }
-      if (ctx.deps.store.isSessionUnreadable?.(sessionId)) {
+      const latest = await releaseOutgoingAgent(ctx, sessionId, session, { recovering })
+      if (latest === 'unreadable') {
         lookups.delete(sessionId)
         return 'stop'
       }
-      const latest = ctx.deps.store.getRecord(sessionId)
-      if (
-        !latest ||
-        latest.rewind?.phase === 'prepared' ||
-        latest.rewind?.phase === 'provider-succeeded' ||
-        session.child !== null ||
-        latest.lease.ownerProcess !== null ||
-        latest.lease.claimStatus !== 'released' ||
-        (await sessionOwesWorkForProviderSwitch(ctx, sessionId, session, recovering))
-      ) {
+      if (!latest) {
         return 'stop'
       }
       if (dynamic || recovering) {
