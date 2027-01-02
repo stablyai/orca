@@ -8,7 +8,7 @@ const { toastError, callRuntimeRpc } = vi.hoisted(() => ({
   toastError: vi.fn(),
   callRuntimeRpc: vi.fn(async () => ({ deleted: true }))
 }))
-vi.mock('sonner', () => ({ toast: { error: toastError } }))
+vi.mock('sonner', () => ({ toast: { error: toastError, dismiss: vi.fn() } }))
 vi.mock('@/runtime/repo-hooks/ensure-hooks-confirmed', async (original) => ({
   ...(await original<object>()),
   ensureHooksApproved: async () => ({ decision: 'run' })

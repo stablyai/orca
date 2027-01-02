@@ -4,8 +4,8 @@ import { translate } from '@/i18n/i18n'
 import type { DeleteWorktreeFailureToastOptions } from './delete-worktree-failure-toast'
 import {
   DELETE_WORKTREE_FAILURE_TOAST_MS,
-  deleteWorktreeFailureToastId,
-  getDeleteWorktreeToastCopy
+  getDeleteWorktreeToastCopy,
+  replaceDeleteWorktreeFailureToast
 } from './delete-worktree-toast'
 
 function plainToastAction(
@@ -44,7 +44,7 @@ function showPlainDeleteWorktreeFailureToast(options: DeleteWorktreeFailureToast
   )
   const showToast = copy.isDestructive ? toast.error : toast.info
   showToast(copy.title, {
-    id: deleteWorktreeFailureToastId({
+    id: replaceDeleteWorktreeFailureToast({
       id: options.worktreeId,
       executionHostId: options.executionHostId ?? null
     }),

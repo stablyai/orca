@@ -11,14 +11,20 @@ import type { OtherWindowTabOverview } from '#shared/window-ownership/window-own
 import { runWorktreeDeleteWithToast } from './run-worktree-delete-with-toast'
 
 const sonner = vi.hoisted(() => {
-  const shown: { title?: React.ReactNode; description?: React.ReactNode; duration?: number } = {}
+  const shown: {
+    id?: string
+    title?: React.ReactNode
+    description?: React.ReactNode
+    duration?: number
+  } = {}
   return {
     shown,
     dismiss: vi.fn(),
     show: (
       title: React.ReactNode,
-      options?: { description?: React.ReactNode; duration?: number }
+      options?: { id?: string; description?: React.ReactNode; duration?: number }
     ) => {
+      shown.id = options?.id
       shown.title = title
       shown.description = options?.description
       shown.duration = options?.duration
@@ -32,6 +38,7 @@ vi.mock('sonner', () => ({
 afterEach(() => {
   cleanup()
   sonner.dismiss.mockClear()
+  sonner.shown.id = undefined
   sonner.shown.title = undefined
   sonner.shown.description = undefined
   sonner.shown.duration = undefined
@@ -154,6 +161,7 @@ it('names the workspace and stays open when Delete Anyway is refused without ano
     'web-feature'
   )
   const first = render(<>{sonner.shown.description}</>)
+  const closingId = sonner.shown.id
   removeWorktree.mockImplementationOnce(async () => {
     mark('script may still run', false)
     return { ok: false as const, error: 'script may still run' }
@@ -162,6 +170,9 @@ it('names the workspace and stays open when Delete Anyway is refused without ano
   fireEvent.click(screen.getByRole('button', { name: 'Delete Anyway' }))
   await waitFor(() => expect(sonner.shown.title).toBeDefined())
   first.unmount()
+  // A notice that reuses the closing one's ID disappears with it.
+  expect(sonner.dismiss).toHaveBeenCalledWith(closingId)
+  expect(sonner.shown.id).not.toBe(closingId)
 
   const { container } = render(
     <TooltipProvider>
