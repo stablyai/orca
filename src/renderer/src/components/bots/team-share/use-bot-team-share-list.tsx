@@ -15,12 +15,14 @@ import { botErrorMessage } from '../core/bot-presentation'
 import {
   listedOwnLevel,
   teamSharePeople,
+  teamSharePersonWaiting,
+  type TeamSharePerson
+} from '#shared/bots/sharing/bot-share-people'
+import {
   teamShareSuggestions,
   teamSharePersonLabel,
   teamSharePersonName,
-  teamSharePersonWaiting,
   type TeamShareOwner,
-  type TeamSharePerson,
   type TeamShareSuggestion
 } from './bot-team-share-people'
 import { addBotTeamShare, resendBotTeamShare, setBotTeamShareLevel } from './bot-team-share-rpc'
