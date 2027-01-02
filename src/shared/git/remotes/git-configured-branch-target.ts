@@ -1,5 +1,6 @@
 import { gitRefTargetsBranchOnRemote, splitRemoteBranchName } from './git-remote-branch-name'
 import { findGitRemoteNameByFetchUrl } from './git-remote-url-index'
+import { trimGitSpace } from '../refs/git-ref-text'
 import { errorMessage } from '../../errors/error-message'
 
 type GitCommandRunner = (args: string[]) => Promise<{ stdout: string }>
@@ -27,7 +28,7 @@ export async function getGitConfigValue(
 ): Promise<string | null> {
   try {
     const { stdout } = await runGit(['config', '--get', key])
-    const value = stdout.trim()
+    const value = trimGitSpace(stdout)
     return value || null
   } catch {
     return null
@@ -58,7 +59,7 @@ async function readRemoteDefaultBranch(
   const prefix = `refs/remotes/${remoteName}/`
   try {
     const { stdout } = await runGit(['symbolic-ref', '--quiet', `${prefix}HEAD`])
-    const ref = stdout.trim()
+    const ref = trimGitSpace(stdout)
     return ref.startsWith(prefix) ? ref.slice(prefix.length) : null
   } catch {
     return null
@@ -89,7 +90,7 @@ export async function readLiveRemoteDefaultBranch(
   try {
     const { stdout } = await runGit(['ls-remote', '--symref', '--', repository, 'HEAD'])
     for (const line of stdout.split(/\r?\n/)) {
-      const match = /^ref:\s+refs\/heads\/(.+?)\s+HEAD$/.exec(line.trim())
+      const match = /^ref:\s+refs\/heads\/(.+?)[ \t]+HEAD$/.exec(line.trim())
       if (match?.[1]) {
         return match[1]
       }
@@ -197,14 +198,14 @@ export async function remoteTrackingRefExists(
       '--',
       fullRef
     ])
-    return stdout.trim() === fullRef
+    return trimGitSpace(stdout) === fullRef
   } catch (error) {
     throw new GitTrackingRefReadError(fullRef, error)
   }
 }
 
 function hasBaseRefOnDifferentRemote(baseRef: string | null, remoteName: string): boolean {
-  const trimmed = baseRef?.trim()
+  const trimmed = trimGitSpace(baseRef ?? '')
   if (!trimmed || (trimmed.startsWith('refs/') && !trimmed.startsWith('refs/remotes/'))) {
     return false
   }

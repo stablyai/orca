@@ -1,4 +1,5 @@
 import { resolveWorktreeAddBaseRef } from '../../worktree/base-refs/base-ref'
+import { trimGitSpace } from '../refs/git-ref-text'
 import { gitHistoryRefFromFullName } from './git-history-log-parser'
 import type { GitHistoryExecutor, GitHistoryItemRef } from './git-history-types'
 
@@ -36,12 +37,7 @@ async function resolveSymbolicFullName(
       cwd
     )
     // --symbolic-full-name echoes --end-of-options; skip it or branches/tags fall through ref-prefix checks as commits.
-    return (
-      stdout
-        .trim()
-        .split(/\r?\n/)
-        .find((line) => line && line !== '--end-of-options') ?? null
-    )
+    return stdout.split(/\r?\n/).find((line) => line && line !== '--end-of-options') ?? null
   } catch {
     return null
   }
@@ -52,7 +48,7 @@ export async function resolveNamedRef(
   cwd: string,
   ref: string | null | undefined
 ): Promise<GitHistoryItemRef | undefined> {
-  const normalized = ref?.trim()
+  const normalized = trimGitSpace(ref ?? '')
   if (!normalized || normalized.startsWith('-')) {
     return undefined
   }
@@ -73,7 +69,7 @@ export async function resolveBranchPageBaseRef(
     return named
   }
   // A tag can shadow the branch's short name; qualify it as branch compare does so both use one base.
-  const typed = ref.trim()
+  const typed = trimGitSpace(ref)
   const qualified = await resolveWorktreeAddBaseRef(
     typed,
     async (candidate) => (await resolveCommit(git, cwd, candidate)) !== null

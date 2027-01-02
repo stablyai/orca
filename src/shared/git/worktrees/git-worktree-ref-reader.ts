@@ -3,6 +3,7 @@ import { lstat, open, readlink, type FileHandle } from 'node:fs/promises'
 import path from 'node:path'
 import { waitForPromiseWithSignal } from '../../concurrency/abort-signal-reason'
 import { isDefinitiveAbsence } from '../../errors/definitive-filesystem-absence'
+import { trimGitSpace } from '../refs/git-ref-text'
 
 const MAX_REF_FILE_BYTES = 4096
 const MAX_UPDATE_REFS_BYTES = 256 * 1024
@@ -46,10 +47,6 @@ export async function tryReadOrFallback<T>(
     }
     return onError
   }
-}
-
-export function trimGitSpace(text: string): string {
-  return text.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '')
 }
 
 function normalizeGitHeadText(text: string): string {

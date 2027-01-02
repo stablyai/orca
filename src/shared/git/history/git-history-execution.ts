@@ -16,6 +16,7 @@ import {
   type GitHistoryResult
 } from './git-history-types'
 import { getGitCurrentBranchName } from '../refs/git-current-branch'
+import { trimGitSpace } from '../refs/git-ref-text'
 import { GIT_COMMITTED_DIFF_OPTIONS } from '../diff/git-change-list'
 import { isBaseOfItself, resolveBranchRange } from './git-history-branch-range'
 import { resolveBranchPageBaseRef, resolveCommit, resolveNamedRef } from './git-history-named-refs'
@@ -76,8 +77,8 @@ async function resolveUpstreamRef(
       cwd
     )
     const [fullName, shortName] = stdout.split('\0')
-    const upstreamRef = fullName?.trim()
-    const upstreamShortName = shortName?.trim()
+    const upstreamRef = trimGitSpace(fullName ?? '')
+    const upstreamShortName = trimGitSpace(shortName ?? '')
     if (!upstreamRef || !upstreamShortName) {
       return undefined
     }

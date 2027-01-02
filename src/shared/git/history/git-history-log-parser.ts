@@ -1,5 +1,6 @@
 import type { GitHistoryItem, GitHistoryItemRef } from './git-history-types'
 import { iterateNulDelimitedFields } from '../commands/nul-delimited-fields'
+import { trimGitSpace } from '../refs/git-ref-text'
 
 const GIT_HISTORY_DECORATION_SEPARATOR = '\x1f'
 const GIT_HISTORY_LEGACY_DECORATION_SEPARATOR = ', '
@@ -34,8 +35,8 @@ function parseGitDecorationRefs(
   const parts = raw.split(separator)
 
   for (const part of parts) {
-    const ref = part.trim()
-    if (!ref || ref === 'HEAD' || /^refs\/remotes\/[^/]+\/HEAD(?:\s|$)/.test(ref)) {
+    const ref = trimGitSpace(part)
+    if (!ref || ref === 'HEAD' || /^refs\/remotes\/[^/]+\/HEAD(?: |$)/.test(ref)) {
       continue
     }
 
