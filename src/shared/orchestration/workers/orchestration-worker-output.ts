@@ -44,6 +44,7 @@ type OrchestrationWorkerTranscriptPage = {
   messages: NativeChatMessage[]
   nextCursor: string
   limited: boolean
+  hasMore?: boolean
   returnedMessageCount: number
 }
 

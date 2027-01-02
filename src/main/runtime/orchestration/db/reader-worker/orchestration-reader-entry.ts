@@ -36,6 +36,7 @@ import {
   readAutomationRunsDailyOutcomes,
   readOrchestrationDailyOutcomes
 } from '../telemetry/orchestration-outcomes-daily-read'
+import { readFederationArchiveSnapshot } from '../archives/federation-archive-read-snapshot'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import type {
   OrchestrationReaderRequest,
@@ -178,6 +179,8 @@ function runRead(
       return readOrchestrationDailyOutcomes(connection, request.args)
     case 'automationRunsDailyOutcomes':
       return readAutomationRunsDailyOutcomes(connection.db, request.args)
+    case 'federationArchiveReadSnapshot':
+      return readFederationArchiveSnapshot(connection, request.args)
   }
 }
 

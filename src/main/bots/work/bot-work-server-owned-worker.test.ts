@@ -11,6 +11,7 @@ function row(overrides: Partial<ServerOwnedWorkerRow> = {}): ServerOwnedWorkerRo
     status: 'dispatched',
     worker_state: null,
     agent: 'codex',
+    worktree_id: null,
     task_settled_here: 0,
     progress_note: null,
     progress_updated_at: null,
@@ -21,6 +22,7 @@ function row(overrides: Partial<ServerOwnedWorkerRow> = {}): ServerOwnedWorkerRo
     display_name: null,
     link_state: null,
     server_name: null,
+    peer_fingerprint: null,
     ...overrides
   }
 }

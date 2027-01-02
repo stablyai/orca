@@ -320,6 +320,7 @@ function pageMessages(input: {
       messages: page.messages,
       nextCursor,
       limited: input.limited || page.limited,
+      hasMore: end < input.messages.length,
       returnedMessageCount: page.messages.length
     },
     cursor: nextCursor,
