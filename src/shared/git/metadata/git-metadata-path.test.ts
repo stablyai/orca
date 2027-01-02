@@ -59,6 +59,15 @@ describe('resolveGitMetadataPath', () => {
 })
 
 describe('resolveWorktreeHostPath', () => {
+  it.each([' ', '\u3000'])('preserves trailing %j in a WSL directory', (space) => {
+    expect(
+      resolveWorktreeHostPath(`/home/dev/feature${space}`, {
+        platform: 'win32',
+        wslDistro: 'Ubuntu'
+      })
+    ).toBe(`\\\\wsl.localhost\\Ubuntu\\home\\dev\\feature${space}`)
+  })
+
   // Gitfile payloads end with newlines; directory-name whitespace is real and must survive.
   it.each(['/repo/my feature ', ' /repo/my feature'])(
     'keeps whitespace that belongs to the directory name (%j)',
