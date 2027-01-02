@@ -35658,7 +35658,8 @@
         "stillTeam": "{{firstName}}, {{agent}} ajanını ekip üzerinden yeniden alabilir.",
         "title": "{{name}} adlı kişinin erişimi kaldırılsın mı?",
         "body": "{{firstName}} artık {{agent}} ajanına erişemeyecek ve cihazlarının bağlantısı kesilecek. Bilgisayarınızdaki çalışma alanı terminalleriyle birlikte kapanacak ve bu kişi için oluşturulan otomasyonlar duraklatılacak. Sohbetleri kalacak.",
-        "confirm": "Erişimi kaldır"
+        "confirm": "Erişimi kaldır",
+        "bodyOf": "{{firstName}} artık {{agent}} ajanına erişemeyecek ve cihazlarının bağlantısı kesilecek. Sahibinin ({{owner}}) bilgisayarındaki çalışma alanı terminalleriyle birlikte kapanacak ve bu kişi için oluşturulan otomasyonlar duraklatılacak. Sohbetleri kalacak."
       },
       "addPlaceholderOrca": "E-posta veya Orca hesabı",
       "namesAnd": " ve ",
@@ -35680,7 +35681,12 @@
         "memberAccounts": "GitHub ve Google gibi hesaplarınızla hazırlanan yanıtlar alabilir",
         "memberChats": "Yalnızca kendi sohbetlerini görebilir",
         "memberWarning": "{{name}} adlı botu üye olarak kullanacaklar. Yalnızca bu bilgisayarı emanet edebileceğiniz kişilerle paylaşın.",
-        "memberChatsShared": "Kendi sohbetlerini ve onlarla paylaşılan sohbetleri görebilir"
+        "memberChatsShared": "Kendi sohbetlerini ve onlarla paylaşılan sohbetleri görebilir",
+        "titleOneOf": "{{name}} için {{person}} adlı kişiye erişim verilsin mi?",
+        "titleManyOf": "{{name}} için {{count}} kişiye erişim verilsin mi?",
+        "memberFilesOf": "Komut çalıştırabilen ve sahibinin ({{owner}}) dosyalarını değiştirebilen {{name}} adlı bota sorabilir",
+        "memberAccountsOf": "Sahibinin ({{owner}}) GitHub ve Google gibi hesaplarıyla hazırlanan yanıtlar alabilir",
+        "memberWarningOf": "{{name}} adlı botu üye olarak kullanacaklar. Yalnızca sahibinin ({{owner}}) bilgisayarını emanet edebileceğiniz kişilerle paylaşın."
       },
       "teammate": "Ekip arkadaşı",
       "everyone": {
@@ -35707,7 +35713,10 @@
         "admin": "Yönetici",
         "memberLineShared": "{{agent}} ile kendi sohbetleri ve onlarla paylaşılan sohbetler."
       },
-      "accessWarningLevels": "{{name}} her zaman sizin planınızı, dosyalarınızı ve hesaplarınızı kullanır."
+      "accessWarningLevels": "{{name}} her zaman sizin planınızı, dosyalarınızı ve hesaplarınızı kullanır.",
+      "addedBy": "Ekleyen: {{name}}",
+      "theOwner": "bot sahibi",
+      "accessWarningOf": "{{name}} her zaman sahibinin ({{owner}}) planını, dosyalarını ve hesaplarını kullanır."
     },
     "sharingPage": {
       "teammates": "Ekip arkadaşları",

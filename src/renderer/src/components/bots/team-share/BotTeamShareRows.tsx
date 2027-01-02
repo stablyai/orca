@@ -19,6 +19,7 @@ import { EveryoneLevelMenu, PersonLevelMenu } from './BotTeamShareLevels'
 import type { BotTeamEveryoneRow } from './use-bot-team-everyone'
 import { teamSharePersonWaiting, type TeamSharePerson } from '#shared/bots/sharing/bot-share-people'
 import {
+  addedByLabel,
   teamSharePersonLabel,
   teamSharePersonName,
   teamShareResendable,
@@ -211,7 +212,9 @@ export function TeamShareOwnerRow({
   return (
     <RowShell
       avatar={letters ? <PersonLetters name={owner.name} /> : <PersonAvatar />}
-      name={t('bots.teamShare.you', '{{name}} (you)', { name: owner.name })}
+      name={
+        owner.notYou ? owner.name : t('bots.teamShare.you', '{{name}} (you)', { name: owner.name })
+      }
       subline={owner.email}
       trailing={
         <span className="pr-1 text-xs text-muted-foreground">
@@ -226,25 +229,30 @@ export function TeamSharePersonRow({
   agent,
   person,
   label,
+  addedBy,
   ...actions
 }: TeamSharePersonActions & {
   agent: string
   person: TeamSharePerson
   /** Their name, with the email where somebody else on the list has the same. */
   label: string
+  /** Who added them, told apart the same way. */
+  addedBy?: string
 }): React.JSX.Element {
-  const { onSetLevel, onRemove, onResend, onShareAgain } = actions
+  const { showsLevels, onRemove, onResend, onShareAgain } = actions
   const t = useTranslate()
   const name = teamSharePersonName(person)
   // Someone with access shows their email; anyone else where they stand, and their email if a namesake is listed.
-  const subline = !teamSharePersonWaiting(person)
-    ? person.email
-    : label === name
-      ? teamShareWaitingStatus(person, t)
-      : `${teamShareWaitingStatus(person, t)} · ${person.email}`
+  const subline = [
+    teamSharePersonWaiting(person) ? teamShareWaitingStatus(person, t) : person.email,
+    teamSharePersonWaiting(person) && label !== name ? person.email : '',
+    addedBy ? t('bots.teamShare.addedBy', 'Added by {{name}}', { name: addedBy }) : ''
+  ]
+    .filter(Boolean)
+    .join(' · ')
   const removeLabel = t('bots.teamShare.remove', 'Remove')
   const answer = person.kind === 'account' ? (person.answer ?? 'accepted') : null
-  const trailing = onSetLevel ? (
+  const trailing = showsLevels ? (
     <PersonLevelMenu {...actions} agent={agent} person={person} label={label} />
   ) : answer === 'pending' || answer === 'declined' ? (
     <DropdownMenu>
@@ -318,18 +326,18 @@ export function TeamSharePersonRow({
   return (
     <RowShell
       avatar={
-        onSetLevel ? (
+        showsLevels ? (
           <PersonLetters name={name} invite={person.kind === 'invite'} />
         ) : (
           <PersonAvatar />
         )
       }
-      name={name}
+      name={person.you ? t('bots.teamShare.you', '{{name}} (you)', { name }) : name}
       subline={subline}
       trailing={trailing}
       muted={teamSharePersonWaiting(person)}
       // Cut, the email that tells them apart could be gone.
-      wrap={label !== name}
+      wrap={label !== name || addedBy !== undefined}
     />
   )
 }
@@ -340,6 +348,7 @@ export function TeamSharePeopleList({
   owner,
   people,
   onSetLevel,
+  showsLevels,
   savingLevels,
   onRemove,
   onResend,
@@ -357,14 +366,18 @@ export function TeamSharePeopleList({
   }
   return (
     <ul data-inset-row={inset ? '' : undefined} className={className}>
-      {owner ? <TeamShareOwnerRow owner={owner} letters={!!onSetLevel} /> : null}
+      {owner ? <TeamShareOwnerRow owner={owner} letters={showsLevels} /> : null}
       {people.map((person) => (
         <TeamSharePersonRow
           key={person.key}
           agent={agent}
           person={person}
-          label={onSetLevel ? teamSharePersonLabel(person, people) : teamSharePersonName(person)}
+          label={showsLevels ? teamSharePersonLabel(person, people) : teamSharePersonName(person)}
+          addedBy={
+            showsLevels && person.addedBy ? addedByLabel(person.addedBy, people, owner) : undefined
+          }
           onSetLevel={onSetLevel}
+          showsLevels={showsLevels}
           savingLevels={savingLevels}
           onRemove={onRemove}
           onResend={onResend}

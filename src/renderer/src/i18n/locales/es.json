@@ -36569,7 +36569,8 @@
         "stillTeam": "{{firstName}} puede volver a obtener {{agent}} a través del equipo.",
         "title": "¿Quitar el acceso de {{name}}?",
         "body": "{{firstName}} pierde acceso a {{agent}} y sus dispositivos se desconectan de él. Su espacio de trabajo en tu equipo se cierra, incluidas sus terminales, y las automatizaciones creadas para esta persona se pausan. Sus chats se conservan.",
-        "confirm": "Quitar acceso"
+        "confirm": "Quitar acceso",
+        "bodyOf": "{{firstName}} pierde acceso a {{agent}} y sus dispositivos se desconectan de él. Su espacio de trabajo en el equipo de {{owner}} se cierra, incluidas sus terminales, y las automatizaciones creadas para esta persona se pausan. Sus chats se conservan."
       },
       "addPlaceholderOrca": "Correo o cuenta de Orca",
       "namesAnd": " y ",
@@ -36591,7 +36592,12 @@
         "memberAccounts": "Obtener respuestas hechas con tus cuentas, como GitHub y Google",
         "memberChats": "Ver solo sus propios chats",
         "memberWarning": "Usarán {{name}} como miembros. Comparte solo con personas a las que confiarías este equipo.",
-        "memberChatsShared": "Ver sus propios chats y los que se compartan con ellos"
+        "memberChatsShared": "Ver sus propios chats y los que se compartan con ellos",
+        "titleOneOf": "¿Dar a {{person}} acceso a {{name}}?",
+        "titleManyOf": "¿Dar a {{count}} personas acceso a {{name}}?",
+        "memberFilesOf": "Preguntar a {{name}}, que puede ejecutar comandos y modificar los archivos de {{owner}}",
+        "memberAccountsOf": "Obtener respuestas hechas con las cuentas de {{owner}}, como GitHub y Google",
+        "memberWarningOf": "Usarán {{name}} como miembros. Comparte solo con personas a las que confiarías el equipo de {{owner}}."
       },
       "teammate": "Compañero",
       "everyone": {
@@ -36618,7 +36624,10 @@
         "admin": "Administrador",
         "memberLineShared": "Sus propios chats con {{agent}} y los que se compartan con ellos."
       },
-      "accessWarningLevels": "{{name}} siempre usa tu plan, tus archivos y tus cuentas."
+      "accessWarningLevels": "{{name}} siempre usa tu plan, tus archivos y tus cuentas.",
+      "addedBy": "Añadido por {{name}}",
+      "theOwner": "la persona propietaria",
+      "accessWarningOf": "{{name}} siempre usa el plan, los archivos y las cuentas de {{owner}}."
     },
     "sharingPage": {
       "teammates": "Compañeros",

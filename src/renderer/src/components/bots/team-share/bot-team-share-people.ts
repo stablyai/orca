@@ -13,8 +13,10 @@ import {
 
 /** What a row's menu does. */
 export type TeamSharePersonActions = {
-  /** Absent while the agent's computer knows no levels. */
+  /** The owner's alone, and absent while the agent's computer knows no levels. */
   onSetLevel?: (person: TeamSharePerson, level: BotShareLevel) => void
+  /** The agent's computer knows levels, so each row says its own; only the owner also sets them. */
+  showsLevels: boolean
   /** Share ids whose level is being saved. */
   savingLevels: ReadonlySet<string>
   onRemove: (person: TeamSharePerson) => void
@@ -29,6 +31,8 @@ export type TeamShareSuggestion = { kind: 'invite'; key: string; email: string }
 export type TeamShareOwner = {
   name: string
   email: string
+  /** An Admin looks at the list, not the owner. */
+  notYou?: true
 }
 
 /** An invite, or an account not in yet whose invite email never went out. */
@@ -94,10 +98,29 @@ export function teamSharePersonLabel(
     : name
 }
 
+/** Who added somebody; with the email where somebody else here has the same name. */
+export function addedByLabel(
+  { name, email }: NonNullable<TeamSharePerson['addedBy']>,
+  people: readonly TeamSharePerson[],
+  owner: TeamShareOwner | null
+): string {
+  const same = foldSearchText(name)
+  const others = [
+    ...(owner ? [owner] : []),
+    ...people.map((person) => ({ name: teamSharePersonName(person), email: person.email })),
+    ...people.flatMap(({ addedBy }) => addedBy ?? [])
+  ]
+  return name !== email &&
+    others.some((other) => other.email !== email && foldSearchText(other.name) === same)
+    ? nameWithEmail(name, email)
+    : name
+}
+
 /** What the Add field offers: an invite for a typed email not on the list yet, else no match. */
 export function teamShareSuggestions(
   query: string,
-  shares: readonly BotShare[] | undefined
+  shares: readonly BotShare[] | undefined,
+  byAdmin = false
 ): TeamShareSuggestion[] | null {
   const email = normalizeShareEmail(query)
   if (email === '') {
@@ -106,8 +129,8 @@ export function teamShareSuggestions(
   if (!BotShareEmailSchema.safeParse(email).success) {
     return []
   }
-  // Who has it through the team can still be given full access.
-  return (shares ?? []).some((share) => share.email === email && listedOwnLevel(share))
+  // Who has it through the team can still be given their own level, by the owner.
+  return (shares ?? []).some((share) => share.email === email && (byAdmin || listedOwnLevel(share)))
     ? []
     : [{ kind: 'invite', key: email, email }]
 }

@@ -35949,7 +35949,8 @@
         "stillTeam": "{{firstName}} はチームを通じて再び {{agent}} を使えるようになります。",
         "title": "{{name}} のアクセス権を削除しますか？",
         "body": "{{firstName}} は {{agent}} へのアクセス権を失い、デバイスは切断されます。このコンピュータ上のワークスペースとターミナルは閉じられ、作成したオートメーションは一時停止されます。チャット履歴は残ります。",
-        "confirm": "アクセス権を削除"
+        "confirm": "アクセス権を削除",
+        "bodyOf": "{{firstName}} は {{agent}} へのアクセス権を失い、デバイスは切断されます。{{owner}} のコンピュータ上のワークスペースとターミナルは閉じられ、作成したオートメーションは一時停止されます。チャット履歴は残ります。"
       },
       "addPlaceholderOrca": "メールアドレスまたは Orca アカウント",
       "namesAnd": "、",
@@ -35971,7 +35972,12 @@
         "memberAccounts": "GitHub や Google など、あなたのアカウントを使った回答を受け取る",
         "memberChats": "自分のチャットだけを見る",
         "memberWarning": "{{name}} をメンバーとして使います。このコンピュータを任せられる人とだけ共有してください。",
-        "memberChatsShared": "自分のチャットと、共有されたチャットを見る"
+        "memberChatsShared": "自分のチャットと、共有されたチャットを見る",
+        "titleOneOf": "{{name}} へのアクセス権を {{person}} に付与しますか？",
+        "titleManyOf": "{{name}} へのアクセス権を {{count}} 人に付与しますか？",
+        "memberFilesOf": "コマンドを実行し、{{owner}} のファイルを変更できる {{name}} に依頼する",
+        "memberAccountsOf": "GitHub や Google など、{{owner}} のアカウントを使った回答を受け取る",
+        "memberWarningOf": "{{name}} をメンバーとして使います。{{owner}} のコンピュータを任せられる人とだけ共有してください。"
       },
       "teammate": "チームメイト",
       "everyone": {
@@ -35998,7 +36004,10 @@
         "admin": "管理者",
         "memberLineShared": "{{agent}} との自分のチャットと、共有されたチャット。"
       },
-      "accessWarningLevels": "{{name}} は常にあなたのプラン、ファイル、アカウントを使います。"
+      "accessWarningLevels": "{{name}} は常にあなたのプラン、ファイル、アカウントを使います。",
+      "addedBy": "{{name}} が追加",
+      "theOwner": "オーナー",
+      "accessWarningOf": "{{name}} は常に {{owner}} のプラン、ファイル、アカウントを使います。"
     },
     "sharingPage": {
       "teammates": "チームメイト",

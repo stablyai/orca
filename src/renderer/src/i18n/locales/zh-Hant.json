@@ -35741,7 +35741,8 @@
         "stillTeam": "{{firstName}} 仍可透過團隊再次取得 {{agent}}。",
         "title": "要移除 {{name}} 的存取權限嗎？",
         "body": "{{firstName}} 將失去對 {{agent}} 的存取權限，對方的裝置也會與其中斷連線。對方在你電腦上的工作區（包含其中的終端機）將會關閉，為對方建立的自動化也會暫停。對方的聊天會保留。",
-        "confirm": "移除存取權限"
+        "confirm": "移除存取權限",
+        "bodyOf": "{{firstName}} 將失去對 {{agent}} 的存取權限，對方的裝置也會與其中斷連線。對方在 {{owner}} 電腦上的工作區（包含其中的終端機）將會關閉，為對方建立的自動化也會暫停。對方的聊天會保留。"
       },
       "addPlaceholderOrca": "電子郵件或 Orca 帳戶",
       "namesAnd": " 和 ",
@@ -35763,7 +35764,12 @@
         "memberAccounts": "取得使用你的帳戶（例如 GitHub 和 Google）產生的回答",
         "memberChats": "只能看到自己的聊天",
         "memberWarning": "對方將以成員身分使用 {{name}}。請只與你放心讓其使用這台電腦的人分享。",
-        "memberChatsShared": "能看到自己的聊天，以及分享給他們的聊天"
+        "memberChatsShared": "能看到自己的聊天，以及分享給他們的聊天",
+        "titleOneOf": "要讓 {{person}} 存取 {{name}} 嗎？",
+        "titleManyOf": "要讓 {{count}} 位人員存取 {{name}} 嗎？",
+        "memberFilesOf": "向 {{name}} 提問，它可以執行指令並變更 {{owner}} 的檔案",
+        "memberAccountsOf": "取得使用 {{owner}} 的帳戶（例如 GitHub 和 Google）產生的回答",
+        "memberWarningOf": "對方將以成員身分使用 {{name}}。請只與你放心讓其使用 {{owner}} 電腦的人分享。"
       },
       "teammate": "隊友",
       "everyone": {
@@ -35790,7 +35796,10 @@
         "admin": "管理員",
         "memberLineShared": "自己與 {{agent}} 的聊天，以及分享給他們的聊天。"
       },
-      "accessWarningLevels": "{{name}} 一律使用你的方案、檔案和帳戶。"
+      "accessWarningLevels": "{{name}} 一律使用你的方案、檔案和帳戶。",
+      "addedBy": "由 {{name}} 新增",
+      "theOwner": "擁有者",
+      "accessWarningOf": "{{name}} 一律使用 {{owner}} 的方案、檔案和帳戶。"
     },
     "sharingPage": {
       "teammates": "隊友",
