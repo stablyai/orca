@@ -420,6 +420,13 @@ export type AcpDialect = AcpDialectBase & {
   sessionInOtherFolder?(error: AcpAgentError, sessionId: string, cwd: string): boolean
   /** Reopen refusal (such as an already-active session) that must fail instead of starting a replacement chat. */
   reopenRefusedKeepSession?(error: AcpAgentError): boolean
+  /** Why the saved model a reopen refusal names may work again, so the chat keeps its saved session;
+   *  undefined lets the replacement session, which listed these models, stand. */
+  savedModelMayReturn?(
+    error: AcpAgentError,
+    listedModelIds: readonly string[],
+    pickedModel: string | undefined
+  ): 'listed' | 'signedOut' | undefined
   /** Reopening moves a session into the folder it is reopened from, so reopen it where it is listed. */
   reopenMovesSession?: true
   /** A permission-mode write refused only because the session is mid-turn; it applies once idle. */

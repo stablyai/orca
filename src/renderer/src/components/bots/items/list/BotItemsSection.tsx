@@ -15,7 +15,7 @@ import {
 } from '../../../../../../shared/bots/bot-item-groups'
 import { BotItemsAllClear } from './BotItemsAllClear'
 import { BotItemsList } from './BotItemsList'
-import { BotItemsLoading } from './BotItemsLoading'
+import { BotItemsLoading, BotItemsLoadingStatus } from './BotItemsLoading'
 import { BotItemsReadFailed } from './BotItemsReadFailed'
 import type { BotItemsSearchResult } from '../../../../../../shared/bots/items/bot-items-search'
 import type { BotItemsShownList } from './use-bot-items-shown-list'
@@ -199,6 +199,7 @@ export function BotItemsSection({
         enterTargetUid={search?.enterTargetUid ?? null}
         numberItems={shown}
       />
+      <BotItemsLoadingStatus loading={!read && botRead.state !== 'failed'} />
       {itemsNote()}
     </>
   )

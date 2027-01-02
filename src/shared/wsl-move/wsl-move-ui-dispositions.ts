@@ -86,6 +86,10 @@ export const UI_STATE_DISPOSITIONS = {
   hiddenWslMovedProjectKeys: notApplicableDisposition(
     38,
     'Names already-moved projects by the ids a move keeps; pruned once a project is no longer moved.'
+  ),
+  pinnedProjectIds: notApplicableDisposition(
+    38,
+    'Project ids are kept; only a pin on one of several same-host checkouts names its host and must be set again.'
   )
 } as const satisfies Partial<Record<keyof PersistedUIState, WslMoveFieldDisposition>>
 
