@@ -313,6 +313,36 @@ describe('the seed the app ships', () => {
     expect(await fs.readText(`${active.directory}/font.woff2`)).toBe('FONT')
     expect(await fs.readText(`${active.directory}/icon.webp`)).toBe('ICON')
   })
+
+  it('is given up for every download that had planned on it, not only the one that failed', async () => {
+    const { fs, seedUri } = await phoneWithSeed([seedEntry('FONT')])
+    const copyFile = async (from: string, to: string) =>
+      from.startsWith(seedUri) ? Promise.reject(new Error('copy failed')) : fs.copyFile(from, to)
+    const store = createGenerationStore({ fileSystem: { ...fs, copyFile }, seedUri })
+    const bothPlanned = Promise.withResolvers<void>()
+    let planned = 0
+    const download = (hostKey: string) => {
+      const host = bundleHost(files)
+      return fetchAndStageGeneration({
+        store,
+        hostKey,
+        manifest: host.manifest,
+        fetch: async (reusable) => {
+          const fetched = await fetchMobileWebBundle({ client: host.client, reusable })
+          if (++planned === 2) {
+            bothPlanned.resolve()
+          }
+          await bothPlanned.promise
+          return fetched
+        }
+      })
+    }
+
+    const staged = await Promise.all([download(HOST_KEY), download('0'.repeat(HOST_KEY.length))])
+    for (const { directory } of staged) {
+      expect(await fs.readText(`${directory}/font.woff2`)).toBe('FONT')
+    }
+  })
 })
 
 describe('unfinished windows', () => {

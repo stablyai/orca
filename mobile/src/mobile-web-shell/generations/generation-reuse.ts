@@ -95,7 +95,7 @@ export function reusableAssetsOf(
           throw new Error(`the reused asset ${asset.path} did not copy whole`)
         }
       })
-      if (seed?.has(asset) === true) {
+      if (seed?.lists(asset) === true) {
         copies.push(() => seed.copyTo(asset, target))
       }
       for (const copy of copies) {

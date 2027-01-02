@@ -15,6 +15,8 @@ const seedIndexSchema = z.object({
 // manifest names every asset, and nothing is used until it hashes to that manifest's entry.
 export type GenerationSeed = {
   has(asset: MobileWebBundleAssetRead): boolean
+  // Still true once a failed copy has turned the seed off: a download may have planned on it before.
+  lists(asset: MobileWebBundleAssetRead): boolean
   check(asset: MobileWebBundleAssetRead): Promise<boolean>
   copyTo(asset: MobileWebBundleAssetRead, target: string): Promise<void>
 }
@@ -32,24 +34,30 @@ async function openGenerationSeed(
     return null
   }
   const lengths = new Map(index.data.assets.map((asset) => [asset.sha256, asset.byteLength]))
-  const has = (asset: MobileWebBundleAssetRead): boolean =>
+  let off = false
+  const lists = (asset: MobileWebBundleAssetRead): boolean =>
     lengths.get(asset.sha256) === asset.byteLength
+  const has = (asset: MobileWebBundleAssetRead): boolean => !off && lists(asset)
   const hashesTo = async (uri: string, asset: MobileWebBundleAssetRead): Promise<boolean> =>
     (await fs.sha256(uri)) === asset.sha256
   return {
     has,
+    lists,
     // Hashed here, during the download, so a damaged seed file is fetched rather than failing the stage.
     check: async (asset) =>
       has(asset) && (await hashesTo(joinUri(seedUri, asset.sha256), asset).catch(() => false)),
     copyTo: async (asset, target) => {
       try {
+        if (off) {
+          throw new Error(`the seed no longer supplies ${asset.path}`)
+        }
         await fs.copyFile(joinUri(seedUri, asset.sha256), target)
         if (!(await hashesTo(target, asset))) {
           throw new Error(`the seed copy of ${asset.path} does not match the manifest`)
         }
       } catch (error) {
         // Its check passed, so the other files may fail alike; until relaunch, every one is fetched.
-        lengths.clear()
+        off = true
         throw new GenerationSeedCopyError(errorMessage(error), { cause: error })
       }
     }
