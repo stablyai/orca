@@ -87,6 +87,19 @@ async function rollbackMaterialized(
   await fs.rm(taskRootPath, { recursive: true, force: true }).catch(() => undefined)
 }
 
+function looseFilesWarning(failure: 'cross-device' | 'other'): string {
+  const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
+  return failure === 'cross-device'
+    ? translate(
+        'newWorkspace.looseFilesAcrossDrives',
+        'Orca couldn’t link some files outside Git across drives. Open them in the project folder or create a workspace on the same drive as the project.'
+      )
+    : translate(
+        'newWorkspace.looseFilesUnavailable',
+        'Orca couldn’t link some files outside Git to this workspace. Open them in the project folder.'
+      )
+}
+
 /**
  * Materializes a plain-folder-rooted multi-repo TaskFolder:
  * - Creates aligned Git worktrees for each Git member (preserving relative paths under the plain anchor)
@@ -129,28 +142,23 @@ export async function materializePlainFolderTaskFolder(args: {
       await fs.mkdir(path.dirname(checkoutPath), { recursive: true })
 
       if (companion.kind === 'folder') {
+        let folderPath = checkoutPath
         try {
           const symlinkType = process.platform === 'win32' ? 'junction' : 'dir'
           await fs.symlink(companion.sourcePath, checkoutPath, symlinkType)
           rollbacks.push({ kind: 'symlink', targetPath: checkoutPath })
-          members.push({
-            memberId: companion.memberId,
-            displayName: companion.displayName,
-            kind: 'folder',
-            sourcePath: companion.sourcePath,
-            checkoutPath,
-            relativePath
-          })
         } catch {
-          members.push({
-            memberId: companion.memberId,
-            displayName: companion.displayName,
-            kind: 'folder',
-            sourcePath: companion.sourcePath,
-            checkoutPath: companion.sourcePath,
-            relativePath
-          })
+          // Without a link the task uses the folder where it is.
+          folderPath = companion.sourcePath
         }
+        members.push({
+          memberId: companion.memberId,
+          displayName: companion.displayName,
+          kind: 'folder',
+          sourcePath: companion.sourcePath,
+          checkoutPath: folderPath,
+          relativePath
+        })
         extraRoots.push(companion.sourcePath)
         continue
       }
@@ -207,18 +215,7 @@ export async function materializePlainFolderTaskFolder(args: {
     )
 
     if (failure) {
-      const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
-      warnings.push(
-        failure === 'cross-device'
-          ? translate(
-              'newWorkspace.looseFilesAcrossDrives',
-              'Orca couldn’t link some files outside Git across drives. Open them in the project folder or create a workspace on the same drive as the project.'
-            )
-          : translate(
-              'newWorkspace.looseFilesUnavailable',
-              'Orca couldn’t link some files outside Git to this workspace. Open them in the project folder.'
-            )
-      )
+      warnings.push(looseFilesWarning(failure))
     }
 
     const now = Date.now()
