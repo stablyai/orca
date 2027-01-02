@@ -36,6 +36,10 @@ import type {
   AgentStatusEntry,
   AgentType
 } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 
 /** Copy modern child views verbatim; convert legacy host task lists and retain the legacy live-agent roster. */
 function childWorkFor(summary: AgentSessionStatusSummary): {
@@ -64,6 +68,7 @@ function projectFailedStart(
 ): void {
   const store = transaction.getState()
   const current = store.agentStatusByPaneKey.get(paneKey)
+  const mirroredFromHostId = rowMirroredFromHostId(tab)
   if (
     current?.state === 'done' &&
     agentMainAgentVerdict(current) === 'failure' &&
@@ -72,7 +77,8 @@ function projectFailedStart(
     current.agentType === tab.agentSessionAgent &&
     current.terminalTitle === tab.label &&
     current.tabId === tab.id &&
-    current.worktreeId === tab.worktreeId
+    current.worktreeId === tab.worktreeId &&
+    current.mirroredFromHostId === mirroredFromHostId
   ) {
     return
   }
@@ -93,9 +99,18 @@ function projectFailedStart(
     terminalTitle: tab.label,
     // Keep failure dating across restart, replacing even newer pane rows without refreshing its age.
     timing: { updatedAt: failedAt, allowOlderTimestamp: true, stateStartedAt: failedAt },
-    routing: { tabId: tab.id, worktreeId: tab.worktreeId },
+    routing: {
+      tabId: tab.id,
+      worktreeId: tab.worktreeId,
+      mirroredFromHostId: mirroredFromHostId ?? null
+    },
     metadata: { terminalResumeEligible: false }
   })
+}
+
+/** A bot's tabless chat has no tab in the store to name its paired server, so its row does. */
+function rowMirroredFromHostId({ executionHostId }: StructuredTab): ExecutionHostId | undefined {
+  return executionHostId === LOCAL_EXECUTION_HOST_ID ? undefined : executionHostId
 }
 
 /** Match host continuity: monitoring/working labels are distinct states and must restart their own clocks.
@@ -131,6 +146,7 @@ export function projectStructuredSessionSummaryFields(
     childWork: children ?? summary.backgroundTasks,
     turnOutcome: summary.turnOutcome,
     ...(summary.stopping ? { stopping: summary.stopping } : {}),
+    ...(summary.retrying ? { retrying: summary.retrying } : {}),
     ...(summary.awaitsAnswer ? { awaitsAnswer: summary.awaitsAnswer } : {}),
     ...(summary.attentionAsksOnlyQuestions
       ? { attentionAsksOnlyQuestions: summary.attentionAsksOnlyQuestions }
@@ -200,6 +216,7 @@ export function projectStatus(
     return
   }
   const current = store.agentStatusByPaneKey.get(paneKey)
+  const mirroredFromHostId = rowMirroredFromHostId(tab)
   const desired = projectStructuredSessionSummaryFields(
     summary,
     tab.agentSessionAgent,
@@ -217,8 +234,7 @@ export function projectStatus(
     shallow(current.pendingPromptIds, desired.pendingPromptIds) &&
     current.turnFaultId === desired.turnFaultId &&
     current.agentType === desired.agentType &&
-    // A row keeps the last model it was told about, so only a reported one can differ.
-    (summary.model === undefined || current.model === summary.model) &&
+    current.model === desired.model &&
     current.toolName === summary.toolName &&
     current.toolInput === summary.toolInput &&
     current.lastAssistantMessage === summary.lastAssistantMessage &&
@@ -233,6 +249,7 @@ export function projectStatus(
     current.worktreeId === tab.worktreeId &&
     current.terminalResumeEligible === false &&
     current.structuredHostOwned === summary.hostExecutionOwned &&
+    current.mirroredFromHostId === mirroredFromHostId &&
     agentProviderSessionsEqual(effectiveAgent, current.providerSession, summary.providerSession)
   ) {
     return
@@ -252,7 +269,11 @@ export function projectStatus(
       // Child-only work outlives the lead’s journal clock; date its evidence by local observation, as host ingest does.
       evidenceObservedAt: isAgentStatusHeldOpenByChildWork(desired) ? Date.now() : summary.updatedAt
     },
-    routing: { tabId: tab.id, worktreeId: tab.worktreeId },
+    routing: {
+      tabId: tab.id,
+      worktreeId: tab.worktreeId,
+      mirroredFromHostId: mirroredFromHostId ?? null
+    },
     metadata: {
       ...(summary.providerSession ? { providerSession: summary.providerSession } : {}),
       terminalResumeEligible: false,

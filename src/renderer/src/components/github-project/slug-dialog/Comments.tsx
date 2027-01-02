@@ -7,17 +7,23 @@ import { Button } from '@/components/ui/button'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 import { gitHubEmojiMarkdown } from '@/components/github/github-emoji-shortcodes'
 import { HiddenCommentFold } from '@/components/github/HiddenCommentFold'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { gitHubSlugApiForTarget } from '@/runtime/repository-github/github-slug-owner-api'
 import { getCommentBodySubmitState } from '@/lib/source-control/review/comments/comment-body-submit-state'
 import type { PRComment } from '../../../../../shared/github/comments/comment-types'
-import { useUnsentReviewText } from '@/lib/source-control/review/comments/use-unsent-review-text'
+import {
+  savedReviewTextKey,
+  useUnsentReviewText
+} from '@/lib/source-control/review/comments/use-unsent-review-text'
 import { projectViewSourceScope } from '@/store/github/cache/cache-identity'
 import { githubWorkItemTargetKey } from '#shared/github/work-items/work-item-target'
 import type { GitHubWorkItemProjectOrigin } from '@/components/github/github-work-item-identity'
 import { useTranslate } from '@/i18n/use-translate'
 import { projectViewErrorMessage } from '../auth-errors/project-view-error-copy'
+import { rejectedProjectEdit } from '../auth-errors/rejected-project-edit'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import { useCountUnsavedEdit } from './use-count-unsaved-edit'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 
 export function CommentsList({
   owner,
@@ -37,6 +43,7 @@ export function CommentsList({
   onChange: (update: (current: PRComment[]) => PRComment[]) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const confirm = useConfirmationDialog()
   return (
     <div className="flex flex-col gap-3">
       {comments.length === 0 ? (
@@ -52,13 +59,27 @@ export function CommentsList({
             comment={c}
             unsavedEditsRef={unsavedEditsRef}
             onDelete={async () => {
-              const res = await gitHubSlugApiForTarget(sourceTarget).deleteIssueCommentBySlug({
-                owner,
-                repo,
-                ...(host ? { host } : {}),
-                commentId: c.id,
-                wakeWslDistro: true
+              const confirmed = await confirm({
+                title: t('common.delete', 'Delete'),
+                description: t(
+                  'auto.components.skills.SkillDelete.confirmPermanent',
+                  'This cannot be undone.'
+                ),
+                confirmLabel: t('common.delete', 'Delete'),
+                confirmVariant: 'destructive'
               })
+              if (!confirmed) {
+                return
+              }
+              const res = await gitHubSlugApiForTarget(sourceTarget)
+                .deleteIssueCommentBySlug({
+                  owner,
+                  repo,
+                  ...(host ? { host } : {}),
+                  commentId: c.id,
+                  wakeWslDistro: true
+                })
+                .catch(rejectedProjectEdit)
               if (!res.ok) {
                 toast.error(projectViewErrorMessage(res.error))
                 return
@@ -139,6 +160,7 @@ function CommentRow({
         <div className="flex flex-col gap-2">
           <textarea
             autoFocus
+            data-project-item-editor
             disabled={saving}
             aria-label={t(
               'auto.components.github.project.slug.dialog.Comments.editCommentLabel',
@@ -146,13 +168,23 @@ function CommentRow({
             )}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && !isImeOwnedKeyboardEvent(e) && !saving) {
+                e.preventDefault()
+                setEditing(false)
+              }
+            }}
             className="min-h-[80px] w-full rounded border border-border/50 bg-background p-2 text-sm"
           />
           <div className="flex gap-2">
             <Button
               size="sm"
-              disabled={saving}
+              disabled={saving || !draft.trim()}
               onClick={() => {
+                if (draft === comment.body) {
+                  setEditing(false)
+                  return
+                }
                 setSaving(true)
                 void onEdit(draft).then((saved) => {
                   setSaving(false)
@@ -170,7 +202,12 @@ function CommentRow({
           </div>
         </div>
       ) : (
-        <CommentMarkdown content={comment.body} extension={gitHubEmojiMarkdown} />
+        <CommentMarkdown
+          content={comment.body}
+          bodyImageUrls={comment.bodyImageUrls}
+          extension={gitHubEmojiMarkdown}
+          variant="document"
+        />
       )}
     </div>
   )
@@ -200,7 +237,10 @@ export function NewCommentForm({
     sending: submitting,
     send
   } = useUnsentReviewText(
-    `github-project\0${projectViewSourceScope(sourceTarget)}\0${item}\0comment`
+    savedReviewTextKey(
+      `github-project\0${projectViewSourceScope(sourceTarget)}\0${item}`,
+      'comment'
+    )
   )
   const field = useCommentField(draft)
   const draftLabel = t(
@@ -229,14 +269,16 @@ export function NewCommentForm({
               return
             }
             await send(async () => {
-              const res = await gitHubSlugApiForTarget(sourceTarget).addIssueCommentBySlug({
-                owner,
-                repo,
-                ...(host ? { host } : {}),
-                number,
-                body: bodyState.body,
-                wakeWslDistro: true
-              })
+              const res = await gitHubSlugApiForTarget(sourceTarget)
+                .addIssueCommentBySlug({
+                  owner,
+                  repo,
+                  ...(host ? { host } : {}),
+                  number,
+                  body: bodyState.body,
+                  wakeWslDistro: true
+                })
+                .catch(rejectedProjectEdit)
               if (!res.ok) {
                 toast.error(projectViewErrorMessage(res.error))
                 return false

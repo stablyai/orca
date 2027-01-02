@@ -26,7 +26,7 @@ function nextSettle(session: ClaudeSession): { settled: Promise<void>; forget: (
   return { settled, forget: () => set.delete(wake) }
 }
 
-export async function awaitClaudeRequestEnd(session: ClaudeSession, ms: number): Promise<void> {
+async function awaitClaudeRequestEnd(session: ClaudeSession, ms: number): Promise<void> {
   let elapsed = false
   let timer: ReturnType<typeof setTimeout> | undefined
   const budget = new Promise<void>((resolve) => {

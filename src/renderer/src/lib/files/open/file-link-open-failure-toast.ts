@@ -5,7 +5,7 @@ import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
 import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { wslBridgeOfflineRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import type { WslMovedProject } from '#shared/wsl-move/wsl-moved-project'
-import { isUncHostAccessCancelledError } from '../../../../../shared/file-access/local-file-access'
+import { isUncHostAccessCancelledError } from '#shared/file-access/local-file-access'
 import {
   showFileLinkFolderUnavailableToast,
   showFileLinkMovedProjectToast,

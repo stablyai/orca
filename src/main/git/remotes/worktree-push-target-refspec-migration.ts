@@ -7,8 +7,9 @@ import {
   remoteHasUrl,
   wildcardForkFetchRefspec
 } from '../refs/fork-remotes/fork-remote-refspec'
-import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
-import { parseGitRemoteFetchUrls } from '../../../shared/git/remotes/git-remote-url-index'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { parseGitRemoteFetchUrls } from '#shared/git/remotes/git-remote-url-index'
+import { iterateProcessOutputLines } from '#shared/process-observation/process-output-field-scanner'
 import {
   listBranchRemoteConfig,
   remoteHasOrcaProvenance,
@@ -60,6 +61,25 @@ function collectProvenBranchesByRemote(
   return branchesByRemote
 }
 
+async function listBranchUpstreams(
+  execGit: GitRemoteExec,
+  repoPath: string
+): Promise<Map<string, Set<string>>> {
+  const { stdout } = await execGit(
+    ['for-each-ref', '--format=%(upstream:remotename)%00%(upstream:remoteref)', 'refs/heads/'],
+    repoPath
+  )
+  const upstreams = new Map<string, Set<string>>()
+  for (const row of iterateProcessOutputLines(stdout)) {
+    const [remote, ref] = row.split('\0')
+    if (ref?.startsWith('refs/heads/')) {
+      const branches = upstreams.get(remote) ?? new Set<string>()
+      upstreams.set(remote, branches.add(ref.slice('refs/heads/'.length)))
+    }
+  }
+  return upstreams
+}
+
 /** Return rewritten remotes after narrowing and best-effort local ref pruning. */
 export async function migrateForkRemoteRefspecsWithExec(
   repoPath: string,
@@ -92,6 +112,7 @@ export async function migrateForkRemoteRefspecsWithExec(
     }
   }
   const migrated: string[] = []
+  let upstreams: Map<string, Set<string>> | undefined
   for (const remoteName of candidateNames) {
     if (NEVER_MIGRATE_REMOTE_NAMES.has(remoteName)) {
       continue
@@ -102,6 +123,13 @@ export async function migrateForkRemoteRefspecsWithExec(
     const branches = branchesByRemote.get(remoteName) ?? new Set<string>()
     const before = await getRemoteFetchRefspecs(execGit, repoPath, remoteName)
     const wasWide = before.includes(wildcardForkFetchRefspec(remoteName))
+    // A preserved local branch can track a differently named PR head after its workspace is gone.
+    if (wasWide && before.length === 1 && branches.size > 0) {
+      upstreams ??= await listBranchUpstreams(execGit, repoPath)
+      for (const branch of upstreams.get(remoteName) ?? []) {
+        branches.add(branch)
+      }
+    }
     try {
       if (branches.size === 0) {
         // Unpinned stock-wide remotes can stop fetching without removal; preserve custom refspecs on user-configured remotes.

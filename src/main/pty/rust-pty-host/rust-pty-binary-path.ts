@@ -32,7 +32,7 @@ function appImageGenerationHostPath(): string | null {
   return generation && join(generation.rootPath, 'resources/bin', binaryName())
 }
 
-export function rustPtyHostCandidates(
+function everyHostCandidate(
   layout: WorkerEntryLayout = currentWorkerEntryLayout(__dirname)
 ): string[] {
   const binName = binaryName()
@@ -87,10 +87,20 @@ export function rustPtyHostCandidates(
     ...devCandidates
   ]
 
-  // A detached host outlives its daemon, so it must never run from a mount that goes away.
-  return [...new Set(candidates)].filter(
-    (candidate) => process.platform !== 'linux' || appImageEphemeralRootOf(candidate) === null
-  )
+  return [...new Set(candidates)]
+}
+
+const isInAppImageMount = (candidate: string): boolean =>
+  process.platform === 'linux' && appImageEphemeralRootOf(candidate) !== null
+
+/** A detached host outlives its daemon, so it must never run from a mount that goes away. */
+export function rustPtyHostCandidates(layout?: WorkerEntryLayout): string[] {
+  return everyHostCandidate(layout).filter((candidate) => !isInAppImageMount(candidate))
+}
+
+/** Only to copy from, never to run. */
+export function rustPtyHostMountCandidates(layout?: WorkerEntryLayout): string[] {
+  return everyHostCandidate(layout).filter(isInAppImageMount)
 }
 
 export function isRustPtyHostEnabled(): boolean {

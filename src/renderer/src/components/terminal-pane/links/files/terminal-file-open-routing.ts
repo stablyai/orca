@@ -22,7 +22,7 @@ import {
 import {
   LOCAL_EXECUTION_HOST_ID,
   getConnectionExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type { HostWorkspaceFile } from '@/lib/files/open/terminal-host-workspace-file'
 import { captureEditorOpenLinkIntent } from '@/store/slices/editor/tabs/editor-open-target-group'
 import { beginLinkOpenRequest as reserveDetectedFilePathOpenTurn } from '@/lib/links/link-open-request'
@@ -297,7 +297,9 @@ export function openDetectedFilePath(
       sourceRuntimeOwnerId,
       hostExecutionHostId: hostWorkspaceFile?.executionHostId,
       granted: hostGrant !== null,
-      escapesWorktree: statResult.escapesWorktree
+      escapesWorktree: statResult.escapesWorktree,
+      confined: deps.confineTo !== undefined,
+      explicitSourceGroup: explicitGroupRequest
     })
 
     if (

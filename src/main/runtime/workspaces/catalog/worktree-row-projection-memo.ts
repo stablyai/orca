@@ -4,7 +4,7 @@ import type { WorktreeMeta } from '#shared/worktree/meta-types'
 /** Everything a projected git-worktree row is computed from. Metadata objects are replaced on
  *  write; the only in-place edits (read-time identity migration, SSH target reassignment, rename
  *  history) set `instanceId`, `hostId` or `priorWorktreeIds`, so those are compared too. */
-export type WorktreeRowProjectionInput = {
+type WorktreeRowProjectionInput = {
   repoId: string
   repoDisplayName: string | undefined
   expectedHostId: string
@@ -32,6 +32,7 @@ function sameGit(a: GitWorktreeInfo, b: GitWorktreeInfo): boolean {
     a.prunable === b.prunable &&
     a.prunableReason === b.prunableReason &&
     a.uncheckedInWslDistro === b.uncheckedInWslDistro &&
+    a.checkoutId === b.checkoutId &&
     a.isMainWorktree === b.isMainWorktree &&
     a.removalError === b.removalError &&
     a.removing === b.removing &&

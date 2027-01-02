@@ -1,14 +1,15 @@
 import type { ThreadsChangeResult, ThreadsListResult } from '#shared/threads/thread-wire'
-import type { ThreadsChangeRequest } from '#shared/rpc-contract/threads/threads-params'
+import type {
+  ThreadsChangeRequest,
+  ThreadsSyncRequest
+} from '#shared/rpc-contract/threads/threads-params'
+import type { ThreadsSyncResult } from '#shared/threads/thread-sync-wire'
+import { syncWithDesktop } from './desktop-thread-reports'
 import { closeThreadPane } from './close-thread-pane'
 import { activityMarkRegistryForStore } from '../client/activity-marks/activity-mark-registry'
 import { threadsAskedByWorker, workerQuestions } from './worker-questions'
 import { ThreadChanges, type LocatedThread } from './thread-changes'
-import {
-  chatPaneAddressTabId,
-  chatPaneKey,
-  chatPaneKeySessionId
-} from '#shared/agent-session/view/chat-pane-address'
+import { chatPaneKey, chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import { getAgentRowPrimaryText } from '#shared/agent-status/presentation/agent-row-primary-text'
 import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
@@ -42,10 +43,17 @@ import {
   buildRuntimeWorktreeSummaryPathIndex,
   createRuntimeWorktreePsSummaryLookup
 } from '../workspaces/process-listing/runtime-worktree-summary-paths'
-import { closedThreads, loosePath } from './closed-thread-list'
+import { adoptingChatLookup } from './adopted-terminal-threads'
+import { closedThreads, closedThreadTitles, loosePath } from './closed-thread-list'
 import { openThreadState, placedAt, runningPanes, withChatFacts } from './open-thread-states'
 import { ThreadRecordStore } from './thread-record-store'
-import { readThreadTabs, threadOfRow, type NamedRow, type ThreadTabs } from './thread-tabs'
+import {
+  readThreadTabs,
+  threadOfRow,
+  threadStillRuns,
+  type NamedRow,
+  type ThreadTabs
+} from './thread-tabs'
 import type { Threads, ThreadsDeps } from './threads-contract'
 
 const MAX_TITLE_CHARS = 200
@@ -103,6 +111,7 @@ export class ThreadsPart implements Threads {
     this.store.onChanged(() => {
       const botIds = bots.agentListChangedBotIds(new Set())
       events.emitClientEvent({ type: 'agentListChanged', ...(botIds ? { botIds } : {}) })
+      events.notifyThreadsChanged()
     })
   }
 
@@ -231,8 +240,14 @@ export class ThreadsPart implements Threads {
   /** Saves how an open thread looks, for the list to show should its agent not outlive this server. */
   keepLook(paneKey: string): void {
     const [row] = this.deps.agents.readAgentStatusOfPanes([paneKey])
-    if (row) {
-      this.captureOpen(row)
+    const thread = row && threadOfRow(row)
+    if (!thread) {
+      return
+    }
+    this.captureOpen(row)
+    if (!findThreadRecord(this.store.records(), thread) && row.executionHost !== 'shared') {
+      // A chat's looks are its own, but desktops learn of its snooze from its record.
+      this.store.put(thread)
     }
   }
 
@@ -298,6 +313,7 @@ export class ThreadsPart implements Threads {
       this.captureChat(chat, row)
     } else if (row.executionHost !== 'shared') {
       this.capture(row)
+      this.dropAdoptedTerminals()
     }
     this.openLooks.delete(row.paneKey)
     this.lastSeen.delete(row.paneKey)
@@ -305,7 +321,7 @@ export class ThreadsPart implements Threads {
   }
 
   async listClosed(revision?: string): Promise<ThreadsListResult> {
-    const { host, catalog } = this.deps
+    const { host, catalog, mail } = this.deps
     const tabs = readThreadTabs(this.deps)
     const quiet = this.chatsWithoutRow().filter((chat) => !tabs.isShown(chat))
     const listed = new Set(quiet.map(threadKey))
@@ -341,13 +357,31 @@ export class ThreadsPart implements Threads {
       isOpen: (record) =>
         tabs.isShown(record) ||
         (tabs.panesOf(record).length > 0 && !this.store.isChosen(record)) ||
-        this.stillRuns(record),
-      titleOf: this.titles(),
+        threadStillRuns(this.deps, record),
+      titleOf: closedThreadTitles(mail.orchestrationSenderNames.agentRowNamer()),
       paneOf: (record) => this.asleepIn(tabs, record)[0],
       snoozeOf: (record) => this.store.snoozeState(record, undefined, now)
     })
     const next = contentSnapshotId(jsonWithoutCountdowns(threads))
     return next === revision ? { revision: next, unchanged: true } : { revision: next, threads }
+  }
+
+  dropDeletedChats(): void {
+    this.changes.dropDeletedChats(getStructuredAgentSessionHost()?.deps.store.deletedChats)
+  }
+
+  dropAdoptedTerminals(): void {
+    this.changes.dropAdoptedTerminals(adoptingChatLookup(this.deps, (pane) => this.isWorker(pane)))
+  }
+
+  sync(request: ThreadsSyncRequest): ThreadsSyncResult {
+    // Also clears the threads of chats that an older Orca deleted.
+    this.dropDeletedChats()
+    return syncWithDesktop(request, this.store, this.deps, {
+      keepLook: (pane) => this.keepLook(pane),
+      // Older Orcas kept these rows, and a desktop can report its own copy.
+      reported: () => this.dropAdoptedTerminals()
+    })
   }
 
   change(request: ThreadsChangeRequest): Promise<ThreadsChangeResult> {
@@ -451,23 +485,6 @@ export class ThreadsPart implements Threads {
     return { ...thread, ...(choice ? { choice } : {}), last: { title: prompt ?? '', at } }
   }
 
-  /** Its row can be gone from the lists while it still has its tab. */
-  private stillRuns({ chat, pane, provider }: ThreadRecord): boolean {
-    if (chat) {
-      const chats = getStructuredAgentSessionHost()?.deps.store
-      return !!chats && !chats.getConversation(chat)
-    }
-    const { agents, records } = this.deps
-    const identity = agents.readPaneAgentIdentity(pane)
-    return (
-      !!identity &&
-      !identity.ended &&
-      // A Claude that moved to the background goes on as another session, which the pane only shows.
-      (identity.status.providerSession?.id === provider || identity.executionHost === 'shared') &&
-      records.hasLiveTerminalForPaneKey(pane)
-    )
-  }
-
   /** As worktree.ps nests its rows. */
   private isWorker(paneKey: string): boolean {
     return this.deps.bots.agentOrchestrationByPaneKey()?.[paneKey] !== undefined
@@ -504,7 +521,7 @@ export class ThreadsPart implements Threads {
     const title = seen?.title || getAgentRowPrimaryText({ prompt: row.prompt })
     this.store.put({
       ...identity,
-      ...(prior && !deleted ? { choice: prior } : {}),
+      ...(deleted ? { reopenedAt: Date.now() } : prior ? { choice: prior } : {}),
       last: unchanged ?? {
         title: (title || record?.last?.title || formatAgentTypeLabel(identity.agent)).slice(
           0,
@@ -542,19 +559,5 @@ export class ThreadsPart implements Threads {
     })
     const worker = agents.getAgentStatusOrchestrationContextForPaneKey(paneKey) !== undefined
     this.lastSeen.set(paneKey, { title, worker })
-  }
-
-  /** A chat can be renamed after it closed. */
-  private titles(): (record: ThreadRecord) => string {
-    const nameOf = this.deps.mail.orchestrationSenderNames.agentRowNamer()
-    return ({ chat, workspace, agent, pane, last }) =>
-      (chat &&
-        nameOf({
-          paneKey: pane,
-          tabId: chatPaneAddressTabId(chat),
-          worktreeId: workspace,
-          agentType: agent
-        })) ||
-      (last?.title ?? '')
   }
 }

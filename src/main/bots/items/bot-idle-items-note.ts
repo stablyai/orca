@@ -1,9 +1,11 @@
-// The notes a bot chat's turn carries beside its files, and the one on items nothing runs for.
-import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { parseBotItemEventId } from '#shared/bots/items/bot-items'
-import type { BotIdleItemInChat } from '../chats/bot-active-work'
+// The notes a bot chat's turn carries beside its files, and the one on an item with nothing behind it.
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { ReadStoppedItem } from './bot-stopped-item'
 
 const IDLE_MEMO_MAX = 500
+const STOP_CHARS = 4
+/** What the chat's record keeps in one key. */
+const SAVED_CHARS_MAX = 128
 
 /** A note for a turn, and what to record once the turn has it. */
 export type BotTurnNote = {
@@ -11,15 +13,18 @@ export type BotTurnNote = {
   idleKey?: string
   turns?: string
   given: () => void
-  /** The turn it was given to never ran. */
-  unsay?: () => void
+  /** The turn it was given to never ran; returns the `idleKey` that leaves, if it had one. */
+  unsay?: () => string | undefined
 }
 
 /** A chat's notes for the turn starting now; `message` the person's message that opens it, if any. */
 export type BotTurnNoteRead = (
   sessionId: string,
   botId: string,
-  message?: Pick<AgentJournalMessageItem, 'typedBy' | 'automationRun' | 'from' | 'command'>,
+  message?: Pick<
+    AgentJournalMessageItem,
+    'typedBy' | 'automationRun' | 'memorySource' | 'from' | 'command'
+  >,
   clientMessageId?: string,
   recorded?: { idleItems?: string | null; personTurns?: string | null }
 ) => Promise<BotTurnNote | null>
@@ -35,67 +40,53 @@ export function withNoteGiven<A extends unknown[]>(
   }
 }
 
-function parseIdleMemo(raw?: string | null): Map<number, string> {
-  try {
-    const entries: unknown = raw ? JSON.parse(raw) : []
-    const valid = (e: unknown): e is [number, string] =>
-      Array.isArray(e) && typeof e[0] === 'number' && typeof e[1] === 'string'
-    return Array.isArray(entries) ? new Map(entries.filter(valid)) : new Map()
-  } catch {
-    return new Map()
-  }
-}
+/** Stops as the chat's record keeps them, newest first: three bytes of each event id. An empty key
+ *  would read as damaged. */
+const savedKey = (stops: readonly number[]): string =>
+  stops
+    .slice(0, SAVED_CHARS_MAX / STOP_CHARS)
+    .map((stop) => Buffer.from([stop >> 16, stop >> 8, stop]).toString('base64url'))
+    .join('') || '[]'
 
-/** The note on idle items this chat hasn't heard of since they went In progress; null when none. `memo`
- *  holds, per chat, each idle item's newest event when last said, recorded only once the note is delivered. */
-export function botIdleItemsNote(
-  memo: Map<string, Map<number, string>>,
+/** None from what an older build saved, JSON, which likewise reads these as none. */
+const savedStops = (saved: string | null | undefined): number[] =>
+  (saved?.match(/^(?:[\w-]{4})+$/) ? (saved.match(/.{4}/g) ?? []) : []).map((chars) =>
+    Buffer.from(chars, 'base64url').readUIntBE(0, 3)
+  )
+
+/** The note on this chat's item with nothing behind it, the longest stopped not yet said: each stop is
+ *  said once, one a turn. `memo` holds, per chat, the stops said, recorded only once the note is
+ *  delivered. For a turn Orca started: under a person's words the line would be lost. */
+export async function botIdleItemsNote(
+  memo: Map<string, readonly number[]>,
   sessionId: string,
-  idle: readonly BotIdleItemInChat[],
-  sessionForChat: (chatId: string) => string | null,
   recordedIdle: string | null | undefined,
-  /** Its last way out: how this bot asks its owner. */
-  askOwner: string
-): BotTurnNote | null {
-  const own = idle.filter((item) => sessionForChat(item.chatId) === sessionId)
-  const said = memo.get(sessionId) ?? parseIdleMemo(recordedIdle)
-  const fresh = own
-    .filter(({ number, since }) => (parseBotItemEventId(said.get(number) ?? '') ?? -1) < since)
-    .map((item) => item.number)
-  if (fresh.length === 0) {
-    return null
-  }
-  const itemArg = fresh.length === 1 ? String(fresh[0]) : '<n>'
-  const fix = `Otherwise start the work, set Waiting with what wakes you, or ${askOwner}. If an agent already running in a terminal is doing it, link that agent with \`worker-start --terminal <handle> --item ${itemArg} --spec '...'\`.`
-  const text =
-    fresh.length === 1
-      ? `[Orca: Item ${fresh[0]} is In progress with no live worker or wake-up linked. If you are doing it in this chat, carry on. ${fix}]`
-      : `[Orca: Items ${fresh.join(', ')} are In progress with no live worker or wake-up linked. If you are doing them in this chat, carry on. ${fix}]`
-  const next = new Map([...said, ...own.map((item) => [item.number, item.key] as const)])
-  // Keep the longest suffix that fits the persisted context key.
-  let suffix = ''
-  for (let entries = [...next], i = entries.length - 1; i >= 0; i--) {
-    const candidate = JSON.stringify(entries[i]) + (suffix ? `,${suffix}` : '')
-    if (candidate.length + 2 > 128) {
-      break
-    }
-    suffix = candidate
-  }
-  const given = (): void => {
+  read: ReadStoppedItem
+): Promise<BotTurnNote | null> {
+  const remember = (stops: readonly number[]): void => {
     memo.delete(sessionId)
-    memo.set(sessionId, next)
+    memo.set(sessionId, stops)
     if (memo.size > IDLE_MEMO_MAX) {
       memo.delete(memo.keys().next().value ?? '')
     }
   }
-  const unsay = (): void => {
-    const now = memo.get(sessionId)
-    if (now) {
-      memo.set(
-        sessionId,
-        new Map([...now].filter(([n, key]) => !fresh.includes(n) || next.get(n) !== key))
-      )
+  const before = memo.get(sessionId) ?? savedStops(recordedIdle)
+  const { next, again } = await read(before)
+  // What another turn recorded meanwhile stays: this read may have been given up on.
+  const said = (memo.get(sessionId) ?? before).filter((stop) => !again.includes(stop))
+  remember(said)
+  if (!next) {
+    return null
+  }
+  const now = [next.stop, ...said]
+  return {
+    text: `[Orca: Item ${next.number} ${next.title} is ${next.status} with no live worker or wake-up linked.]`,
+    idleKey: savedKey(now),
+    given: () => remember(now),
+    unsay: () => {
+      const left = (memo.get(sessionId) ?? said).filter((stop) => stop !== next.stop)
+      remember(left)
+      return savedKey(left)
     }
   }
-  return { text, ...(suffix ? { idleKey: `[${suffix}]` } : {}), given, unsay }
 }

@@ -12,6 +12,7 @@ import {
   type NativeChatNoticeTone
 } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
 import type { NativeChatBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
+import { parseAgentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { readWholeAgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
 import { isAgentSessionSetupFailureKind } from '../../../../../../src/shared/agent-session/failures/agent-session-visible-failures'
 import { agentSessionFailureDetails } from '../../../../../../src/shared/agent-session/failures/agent-session-start-problem-words'
@@ -36,6 +37,7 @@ import {
   mobileNativeChatDividerStylesSheet
 } from '../MobileNativeChatDivider'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
+import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
 import type { MobilePalette } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../../../../theme/themed-styles'
@@ -80,7 +82,8 @@ export function MobileNativeChatNoticeRow({
   fontScale,
   onLongPress,
   cardId,
-  timestamp
+  timestamp,
+  speaker
 }: {
   blocks: readonly NativeChatBlock[]
   fontScale: number
@@ -88,6 +91,8 @@ export function MobileNativeChatNoticeRow({
   /** The row's message id, for a bot card's fold and answer. */
   cardId?: string
   timestamp?: number | null
+  /** The group bot a line is about, before its sentence. */
+  speaker?: string
 }): React.JSX.Element | null {
   const colors = useMobileColors()
   const styles = useThemedStyles(mobileNativeChatNoticeStylesSheet)
@@ -349,10 +354,13 @@ export function MobileNativeChatNoticeRow({
     case 'line': {
       const session = mobileNativeChatSessionContinuation(failure?.kind)
       if (session) {
+        const writer = cardId ? parseAgentJournalItemKey(cardId) : null
         return (
           <MobileNativeChatSessionDivider
             kind={session}
-            agentName={names.agentName}
+            agentName={
+              writer?.provider === 'legacy' ? mobileTuiAgentLabel(writer.agent) : names.agentName
+            }
             sentence={lineText}
             timestamp={timestamp}
             fontScale={fontScale}
@@ -374,6 +382,10 @@ export function MobileNativeChatNoticeRow({
         continuation !== undefined &&
         notice.orcaStop?.turnItemId !== undefined &&
         notice.orcaStop.turnItemId === continuation.offeredTurnItemId
+      // A move says elsewhere why the reply stopped; only its Continue needs the row.
+      if (notice.orcaStop?.cause === 'move' && !continueOffered) {
+        return null
+      }
       const verify = muted
         ? null
         : antigravityVerificationAction(notice, look.tone, names.agentName, t)
@@ -411,7 +423,7 @@ export function MobileNativeChatNoticeRow({
           }
           tone={look.tone === 'error' ? 'red' : look.tone === 'warning' ? 'amber' : 'neutral'}
           muted={muted}
-          text={shownText}
+          text={speaker ? `${speaker} · ${shownText}` : shownText}
           action={action}
           actionNote={verify && action === verify.action ? verify.site : null}
           details={details}

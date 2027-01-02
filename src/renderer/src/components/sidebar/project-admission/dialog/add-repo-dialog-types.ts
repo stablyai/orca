@@ -1,5 +1,4 @@
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
-import type { WslHostWindowsDriveRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
 
 export type AddRepoDialogStep = 'add' | 'clone' | 'remote' | 'server-path' | 'create' | 'nested'
 
@@ -18,18 +17,6 @@ export type AddRepoDialogEntryRequest =
       kind: 'picked-local-paths'
       paths: readonly string[]
       hostId: ExecutionHostId
-    }
-  | {
-      id: number
-      kind: 'picked-wsl-host-path'
-      hostId: ExecutionHostId
-      path: string
-    }
-  | {
-      id: number
-      kind: 'wsl-windows-drive-refusal'
-      hostId: ExecutionHostId
-      refusal: WslHostWindowsDriveRefusal
     }
 
 export function defaultProjectGroupNameForPath(path: string): string {

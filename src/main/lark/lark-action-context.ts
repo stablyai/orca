@@ -1,5 +1,6 @@
 // Thin REST helpers, host/app resolution, ownership verification, and waking-thread checks for `orca lark`.
-import { botLarkApps, type Bot, type BotLarkLink } from '../../shared/bot-types'
+import { botLarkApps, type Bot, type BotLarkLink } from '#shared/bot-types'
+import { larkAppOfKey } from '#shared/connector-bot-lark-contract'
 import {
   abortedLocalAction,
   resolveLocalActionHost,
@@ -14,7 +15,7 @@ import type { ParsedLarkRef } from './lark-action-refs'
 
 const enc = encodeURIComponent
 
-export type LarkReactionRecord = {
+type LarkReactionRecord = {
   reactionId: string
   emojiType: string
   operatorId: string
@@ -182,7 +183,9 @@ export function isOwnLarkMessage(
   if (!msg.senderId) {
     return false
   }
-  return msg.senderId === appId || (Boolean(botOpenId) && msg.senderId === botOpenId)
+  // Read directly, the id is the server's own; through the client it is Orca's.
+  const sameApp = msg.senderId === appId || msg.senderId === larkAppOfKey(appId).appId
+  return sameApp || (Boolean(botOpenId) && msg.senderId === botOpenId)
 }
 
 /** Checks whether a resolved Lark destination targets the exact conversation/thread that woke this run. */
@@ -202,10 +205,10 @@ export function matchesParsedWaking(
     thread?.threadId ?? (wakingContainerId.startsWith('omt_') ? wakingContainerId : undefined)
   if (wakingThreadId) {
     if (dest.kind === 'thread') {
-      // A topic opened after a quota pause is known only by the message it began under.
+      // A thread opened on a chain's question is known only by that message.
       return (
         dest.threadId === wakingThreadId ||
-        (!!fetchedMessage && fetchedMessage.messageId === thread?.rootMessageId)
+        (!!fetchedMessage && fetchedMessage.messageId === wakingThreadId)
       )
     }
     if (dest.kind === 'message') {

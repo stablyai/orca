@@ -11,8 +11,16 @@ import {
 import { withAgentModelCatalogVerification } from './agent-model-catalog-hydration'
 import type { AgentModelCatalogPersistence } from './agent-model-catalog-persistence'
 
+/** These recheck on the host without adding a manual relist to the picker. */
+function expiresOnHostOnly(agent: string): boolean {
+  return agent === 'hermes' || agent === 'kilo'
+}
+
 export function agentModelListingExpired(entry: AgentModelCatalogEntry, now: number): boolean {
-  if (!expiresAgentModelListing(entry.agent) || !entry.discovered) {
+  if (
+    !entry.discovered ||
+    !(expiresOnHostOnly(entry.agent) || expiresAgentModelListing(entry.agent))
+  ) {
     return false
   }
   const age = now - (entry.verifiedAt ?? entry.discovered.at)
@@ -25,7 +33,12 @@ function agentModelCatalogEntryIsDoubted(
   due: boolean,
   now: number
 ): boolean {
-  return due || !entry.discovered || now >= (entry.seen?.relistAfter ?? Infinity)
+  return (
+    due ||
+    !!entry.hermesRetention?.restored ||
+    !entry.discovered ||
+    now >= (entry.seen?.relistAfter ?? Infinity)
+  )
 }
 
 export function agentModelCatalogEntryIsStale(
@@ -89,10 +102,34 @@ export function recordAgentModelCatalogListingFailure(
   if (error instanceof AgentModelCatalogListingDeferredError && !onlyExpired()) {
     return
   }
+  // Recording unavailability invalidates verification, hiding an age-only refresh.
+  const hermes = agent === 'hermes' ? state.entries.get(fingerprint) : undefined
+  const holdHermesRetry =
+    hermes && (onlyExpired() || (hermes.hermesRetention && !state.dueEntries.has(fingerprint)))
+  const kiloExpired = agent === 'kilo' && onlyExpired()
   state.partialAttempts.delete(fingerprint)
   recordAgentModelCatalogProbeFailure(state, fingerprint, agent, error)
-  if (state.entries.has(fingerprint) && !onlyExpired()) {
+  const failure = state.failures.get(fingerprint)
+  if (holdHermesRetry) {
+    if (failure) {
+      failure.holdMs = EXPIRING_AGENT_MODEL_LISTING_TTL_MS
+      if (failure.unavailable) {
+        const unverified = state.entries.get(fingerprint)
+        const retry =
+          hermes.hermesRetention ??
+          (hermes.inputStamp && { stamp: hermes.inputStamp, at: hermes.fetchedAt })
+        if (unverified && retry) {
+          state.entries.set(
+            fingerprint,
+            carryHermesRetry(hermes, unverified, { ...retry, recovery: true })
+          )
+        }
+      }
+    }
+  } else if (state.entries.has(fingerprint) && !onlyExpired()) {
     state.dueEntries.add(fingerprint)
+  } else if (kiloExpired && failure) {
+    failure.holdMs = EXPIRING_AGENT_MODEL_LISTING_TTL_MS
   }
 }
 
@@ -126,4 +163,15 @@ export function claudePartialAttemptHeld(
     attempts.delete(fingerprint)
   }
   return false
+}
+
+export function carryHermesRetry(
+  previous: AgentModelCatalogEntry | undefined,
+  rebuilt: AgentModelCatalogEntry,
+  retained?: AgentModelCatalogEntry['hermesRetention']
+): AgentModelCatalogEntry {
+  const retry =
+    retained ??
+    (previous?.discovered === rebuilt.discovered ? previous?.hermesRetention : undefined)
+  return retry ? { ...rebuilt, hermesRetention: retry } : rebuilt
 }

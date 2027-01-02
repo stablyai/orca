@@ -4,6 +4,7 @@ import type { ShellPathExistence } from '../../../shared/file-access/path-existe
 import type {
   ShellOpenExternalEditorRequest,
   ShellOpenExternalEditorResult,
+  ShellOpenFilePathResult,
   ShellOpenFileResult,
   ShellOpenLocalPathResult
 } from '../../../shared/shell/opening/shell-open-types'
@@ -33,7 +34,7 @@ export type ShellApi = {
     ownerHostId: ExecutionHostId,
     location?: RuntimeFileOpenPosition,
     options?: { directoryOnly?: boolean; htmlHash?: string }
-  ) => Promise<boolean>
+  ) => Promise<ShellOpenFilePathResult>
   openFileUri: (uri: string, ownerHostId: ExecutionHostId) => Promise<ShellOpenFileResult>
   pathsExist?: (paths: string[]) => Promise<ShellPathExistence[]>
   /** `wakeWslDistro`: a click, a user act that may start a stopped WSL distro. */

@@ -4,10 +4,16 @@ import {
 } from '../../cli/orca-cli-invocations'
 import type { AgentJournalCursor } from '../../agent-session/journal/agent-session-journal-identity'
 import type { AgentChildWorkRecord } from './agent-status-child-work'
-import { isLiveChildWork } from './agent-status-child-work-liveness'
+import { isAgentChildWorkKind, isLiveChildWork } from './agent-status-child-work-liveness'
+import type { AgentChildWorkView } from './agent-status-child-work-view'
 
 /** `launch` is the tool call that started the work, when known. `start` is the journal position it was first seen at; absent when unknown, as for a restarted run or a start not saved yet. */
-type BlockingWork = { launch: string; start?: AgentJournalCursor }
+type BlockingWork = {
+  launch: string
+  start?: AgentJournalCursor
+  seenAt: number
+  awaitsMail: boolean
+}
 export type LiveBackgroundWorkSummary = BackgroundTaskAnswers & {
   count: number
   blocking: boolean
@@ -15,7 +21,7 @@ export type LiveBackgroundWorkSummary = BackgroundTaskAnswers & {
 }
 type FirstSeen = ReadonlyMap<string, AgentJournalCursor>
 export type LiveBackgroundWorkListener = (id: string, summary: LiveBackgroundWorkSummary) => void
-export const EMPTY_LIVE_BACKGROUND_WORK: LiveBackgroundWorkSummary = {
+const EMPTY_LIVE_BACKGROUND_WORK: LiveBackgroundWorkSummary = {
   count: 0,
   blocking: false,
   blockers: []
@@ -28,10 +34,15 @@ export function summarizeLiveBackgroundWork(
 ): LiveBackgroundWorkSummary {
   let count = 0
   const blockers: BlockingWork[] = []
-  const block = (r: AgentChildWorkRecord): void => {
+  const block = (r: AgentChildWorkRecord, awaitsMail = false): void => {
     const start =
       r.startUnsaved || r.previousInvocations?.length ? undefined : firstSeen?.get(r.childWorkId)
-    blockers.push({ launch: r.invocation.invocationId, start })
+    blockers.push({
+      launch: r.invocation.invocationId,
+      start,
+      seenAt: r.firstObservedAt,
+      awaitsMail
+    })
   }
   for (const r of records ?? []) {
     if (
@@ -55,11 +66,11 @@ export function summarizeLiveBackgroundWork(
     ) {
       continue
     }
-    block(r)
-    if (
-      r.kind === 'agent' ||
-      (!runsOrcaOrchestrationWait(r.operation?.input) && !runsOrcaOrchestrationWait(r.description))
-    ) {
+    const awaitsMail =
+      r.kind !== 'agent' &&
+      (runsOrcaOrchestrationWait(r.operation?.input) || runsOrcaOrchestrationWait(r.description))
+    block(r, awaitsMail)
+    if (!awaitsMail) {
       count += 1
     }
   }
@@ -79,6 +90,40 @@ export function hasBackgroundWorkSince(
         (!start || !opened || start.epoch !== opened.epoch || start.sequence >= opened.sequence)
     ) === true
   )
+}
+
+/** Work that runs longer than this is taken for a server or a hang, which brings no answer. */
+const BACKGROUND_ANSWER_MS = 30 * 60_000
+
+/** How much longer this work may wake its agent with something to answer: 0 for none, `Infinity`
+ *  for ended work the agent has not reacted to yet, whose own expiry ends that. */
+export function backgroundAnswerWaitMs(work: LiveBackgroundWorkSummary, now: number): number {
+  // A clock set back must not make work look younger than new.
+  const waits = work.blockers.map(({ seenAt, awaitsMail }) =>
+    awaitsMail ? 0 : BACKGROUND_ANSWER_MS - Math.max(0, now - seenAt)
+  )
+  return work.owedTo ? Infinity : Math.max(0, ...waits)
+}
+
+/** The same wait for an agent that starts its own turn once a subagent ends but never reports that
+ *  turn as owed: a subagent that ended since its last turn counts for `wakeMs` more. */
+export function subagentAnswerWaitMs(
+  children: readonly AgentChildWorkView[],
+  turnEndedAt: number | undefined,
+  wakeMs: number,
+  now: number
+): number {
+  const waits = children.map(({ kind, state, firstObservedAt, settledAt }) => {
+    if (!isAgentChildWorkKind(kind)) {
+      return 0
+    }
+    if (isLiveChildWork({ kind, state })) {
+      return BACKGROUND_ANSWER_MS - Math.max(0, now - firstObservedAt)
+    }
+    const wakeDue = settledAt !== undefined && settledAt > (turnEndedAt ?? -Infinity)
+    return wakeDue ? wakeMs - Math.max(0, now - settledAt) : 0
+  })
+  return Math.max(0, ...waits)
 }
 
 function sameBlockers(a: readonly BlockingWork[], b: readonly BlockingWork[]): boolean {

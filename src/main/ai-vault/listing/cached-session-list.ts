@@ -12,11 +12,11 @@ import {
   isAiVaultScanCancelledError,
   type AiVaultListArgs,
   type AiVaultListResult
-} from '../../../shared/ai-vault/contracts/ai-vault-types'
+} from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   aiVaultLocalScanKey,
   aiVaultLocalScanScopeKey
-} from '../../../shared/ai-vault/scanning/ai-vault-local-scan-key'
+} from '#shared/ai-vault/scanning/ai-vault-local-scan-key'
 import { AiVaultScanCoordinator } from '../scan-lifecycle/ai-vault-scan-coordinator'
 import {
   resetAiVaultSessionSourcesForTests,
@@ -26,7 +26,7 @@ import {
   archivedWorkerThreadsRevision,
   readArchivedWorkerThreadIds
 } from '../../codex/history/archive/codex-archived-worker-threads'
-import { cursorChatAcpSessions } from '../structured-sessions/cursor-chat-acp-sessions'
+import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   attachAiVaultScopeCwdAliases,
   resolveAiVaultScopeRealPaths
@@ -40,8 +40,8 @@ import {
   requestedAiVaultSessionDepth,
   truncateAiVaultListResult,
   type AiVaultSessionDepth
-} from '../../../shared/ai-vault/scanning/ai-vault-session-depth'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/ai-vault/scanning/ai-vault-session-depth'
+import { errorMessage } from '#shared/errors/error-message'
 
 // Desktop and runtime RPC share this cache to avoid duplicate scans when mobile and desktop open together.
 const AI_VAULT_CACHE_TTL_MS = 60_000
@@ -147,7 +147,11 @@ export async function listAiVaultSessions(
           scopeOnly: args?.scopeOnly,
           ...roots,
           // Listing only: search has no conversation to index in these sessions.
-          cursorAcpSessions: cursorChatAcpSessions(),
+          cursorAcpSessions: getStructuredAgentSessionHost()
+            ? (
+                await import('../structured-sessions/cursor-chat-acp-sessions')
+              ).cursorChatAcpSessions()
+            : undefined,
           archivedCodexThreadIds
         },
         scanSignal,

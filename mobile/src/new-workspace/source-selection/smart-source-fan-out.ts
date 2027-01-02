@@ -1,18 +1,18 @@
 import { translate } from '../../i18n/mobile-i18n'
-import { linearIssueReadFailureMessage } from '../../../../src/shared/secure-storage/integration-credential-errors'
-import type { GitHubWorkItem } from '../../../../src/shared/github/work-items/work-item-types'
-import type { GitLabWorkItem } from '../../../../src/shared/gitlab/gitlab-types'
-import type { LinearIssue } from '../../../../src/shared/linear/issue-types'
-import type { BaseRefSearchResult } from '../../../../src/shared/repository/repo-types'
+import { mobileLinearIssueReadFailure } from '../../tasks/providers/linear/linear-issue-read-failure'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { GitLabWorkItem } from '#shared/gitlab/gitlab-types'
+import type { LinearIssue } from '#shared/linear/issue-types'
+import type { BaseRefSearchResult } from '#shared/repository/repo-types'
 import {
   isSmartWorkspaceSourceQueryWithinLimit,
   type SmartNameMode
-} from '../../../../src/shared/new-workspace/smart-workspace-source-results'
-import { wslStoppedRefusalWithoutRetry } from '../../../../src/shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+} from '#shared/new-workspace/smart-workspace-source-results'
+import { wslStoppedRefusalWithoutRetry } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { isGitHubWorkItemsSshRemoteRequiredError } from '../../../../src/shared/github/work-items/work-item-ssh-error'
+import { isGitHubWorkItemsSshRemoteRequiredError } from '#shared/github/work-items/work-item-ssh-error'
 import type { MrStateFilter } from './mobile-composer-source-types'
-import type { JiraIssue, JiraSiteSelection } from '../../../../src/shared/jira/jira-types'
+import type { JiraIssue, JiraSiteSelection } from '#shared/jira/jira-types'
 import {
   searchBranches,
   searchGitHubItems,
@@ -111,7 +111,7 @@ export async function fanOutSmartSearch(args: FanOutArgs): Promise<SmartFanOutRe
   }
   const [github, gitlab, linear, jira, branches] = await Promise.allSettled([
     tasks.github ?? Promise.resolve<GitHubWorkItem[]>([]),
-    tasks.gitlab ?? Promise.resolve<GitLabWorkItem[]>([]),
+    tasks.gitlab ?? Promise.resolve({ items: [], error: null }),
     tasks.linear ?? Promise.resolve<LinearIssue[]>([]),
     tasks.jira ?? Promise.resolve<JiraIssue[]>([]),
     tasks.branches ?? Promise.resolve<BaseRefSearchResult[]>([])
@@ -138,9 +138,11 @@ export async function fanOutSmartSearch(args: FanOutArgs): Promise<SmartFanOutRe
   }
   if (gitlab.status === 'rejected') {
     fail(gitlab.reason)
+  } else if (gitlab.value.error) {
+    fail(gitlab.value.error)
   }
   if (linear.status === 'rejected') {
-    fail(new Error(linearIssueReadFailureMessage(linear.reason)))
+    fail(new Error(mobileLinearIssueReadFailure(linear.reason)))
   }
   if (jira.status === 'rejected') {
     fail(jira.reason)
@@ -152,7 +154,7 @@ export async function fanOutSmartSearch(args: FanOutArgs): Promise<SmartFanOutRe
   return {
     ...EMPTY,
     githubItems: github.status === 'fulfilled' ? github.value : [],
-    gitlabItems: gitlab.status === 'fulfilled' ? gitlab.value : [],
+    gitlabItems: gitlab.status === 'fulfilled' ? gitlab.value.items : [],
     linearIssues: linear.status === 'fulfilled' ? linear.value : [],
     jiraIssues: jira.status === 'fulfilled' ? jira.value : [],
     branches: branches.status === 'fulfilled' ? branches.value : [],

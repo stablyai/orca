@@ -11,7 +11,7 @@ import {
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   isHostWorkspaceRoot,
   revealHostWorkspaceRoot,
@@ -25,7 +25,7 @@ import {
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { appStoreActions } from '@/store/actions'
 import { chatScratchFileAddress } from '@/runtime/files/addressing/runtime-chat-scratch-file-address'
-import { isFloatingWorkspaceId } from '../../../../../../shared/workspace/identity/floating-workspace-worktree'
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 
 /** The explorer only reveals inside the worktree it shows, so switch to the folder's owner first. */
 function revealFolderInWorktree(
@@ -69,9 +69,10 @@ async function openFolderWithSystem(
 ): Promise<void> {
   let opened = false
   try {
-    opened = await window.api.shell.openFilePath(folderPath, owner, undefined, {
-      directoryOnly: true
-    })
+    opened =
+      (await window.api.shell.openFilePath(folderPath, owner, undefined, {
+        directoryOnly: true
+      })) === true
   } catch {
     opened = false
   }

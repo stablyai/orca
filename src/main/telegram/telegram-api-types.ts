@@ -66,9 +66,10 @@ export type TelegramMessage = {
   sender_chat?: TelegramChat
   chat: TelegramChat
   date: number
+  edit_date?: number
   is_topic_message?: boolean
   reply_to_message?: TelegramMessage
-  quote?: { text: string }
+  quote?: { text: string; position?: number }
   /** Set on a reply to another chat's message, which names none here. */
   external_reply?: unknown
   /** Set on a forwarded message, whose words are someone else's. */
@@ -93,7 +94,8 @@ export type TelegramMessage = {
   audio?: TelegramMediaFile
   video?: TelegramMediaFile
   video_note?: TelegramMediaFile
-  forum_topic_created?: { name?: string }
+  /** `is_name_implicit`: Telegram named the topic, not the person who made it. */
+  forum_topic_created?: { name?: string; is_name_implicit?: true }
   migrate_to_chat_id?: number
   migrate_from_chat_id?: number
 }

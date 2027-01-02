@@ -7,8 +7,8 @@ import {
   liftStructuredQueueRestartHold,
   markStructuredQueueReopen
 } from '../delivery/structured-agent-session-queued-pause'
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { isRootAgentJournalItem } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
 
 export async function withdrawMoveCard(journal: Journal, id: string) {
   const queue = journal.queuedMessages
@@ -55,7 +55,7 @@ export async function moveTurnState(journal: Journal, turn: MoveTurn, fence: num
   return body.outcome ?? body.state
 }
 
-export function containsCards(
+function containsCards(
   ids: readonly string[] | undefined,
   required: readonly string[] | undefined
 ) {

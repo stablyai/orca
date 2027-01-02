@@ -32,7 +32,8 @@ export class WorkerThreadRequestQueue<
       onExit: (code) => this.onWorkerExit(code),
       isIdle: () => !this.active && this.queue.size === 0,
       onUnavailable: options.onUnavailable,
-      awaitRetirement: options.awaitRetirement
+      awaitRetirement: options.awaitRetirement,
+      gracefulClose: options.gracefulClose
     })
   }
 
@@ -143,6 +144,10 @@ export class WorkerThreadRequestQueue<
   /** True when a request is currently running or queued on this worker. */
   get isBusy(): boolean {
     return this.active !== null || this.queue.size > 0
+  }
+
+  isActive(signal: AbortSignal): boolean {
+    return this.active?.signal === signal
   }
 
   private peekHead(): [number, PendingCall<TRequest, TResponse>] | undefined {

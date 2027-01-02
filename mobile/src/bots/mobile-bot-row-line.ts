@@ -1,7 +1,7 @@
 // A bot row's second line on the phone: the desktop's pick (`selectBotRowLine`), read from the bot
 // home's agent rows as the phone's list reports them.
-import type { RuntimeWorktreeAgentRow } from '../../../src/shared/worktree/catalog/runtime-worktree-contracts'
-import { chatPaneKey } from '../../../src/shared/agent-session/view/chat-pane-address'
+import type { RuntimeWorktreeAgentRow } from '#shared/worktree/catalog/runtime-worktree-contracts'
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
 import {
   botRowLineText,
   botRowPreviewPaneKey,
@@ -9,26 +9,21 @@ import {
   selectBotRowLine,
   type BotRowLine,
   type BotRowLineReader
-} from '../../../src/shared/bots/sidebar/bot-row-line'
-import { compactAgentStatusLine } from '../../../src/shared/agent-status/presentation/agent-compact-status'
-import { resolveProgramStatusPresentation } from '../../../src/shared/program-status/presentation'
-import { botNeedsYouCount } from '../../../src/shared/bots/needs-you/bot-now'
-import type { BotGroup } from '../../../src/shared/bots/groups/bot-group-schema'
-import { botGroupRowLine } from '../../../src/shared/bots/sidebar/bot-sidebar-entries'
-import {
-  botRowLimit,
-  type NamedUsageLimitStop
-} from '../../../src/shared/bots/core/bot-usage-limit-stop'
-import type { BotRowStatus } from '../../../src/shared/bots/sidebar/bot-row-status'
+} from '#shared/bots/sidebar/bot-row-line'
+import { compactAgentStatusLine } from '#shared/agent-status/presentation/agent-compact-status'
+import { resolveProgramStatusPresentation } from '#shared/program-status/presentation'
+import { botNeedsYouCount } from '#shared/bots/needs-you/bot-now'
+import type { BotGroup } from '#shared/bots/groups/bot-group-schema'
+import { botGroupRowLine } from '#shared/bots/sidebar/bot-sidebar-entries'
+import { botRowLimit, type NamedUsageLimitStop } from '#shared/bots/core/bot-usage-limit-stop'
+import type { BotRowStatus } from '#shared/bots/sidebar/bot-row-status'
 import type { Translate } from '../i18n/mobile-i18n'
+import { formatMobileNativeChatActiveTurnLabel } from '../session/native-chat/transcript/messages/native-chat-turn-status-copy'
 import { agentDotState, agentRowTimeAt } from '../worktree/agent-lineage/agent-row-display'
 import type { MobileBotRowFacts } from './host-bot-row-facts'
-import {
-  botOthersWorkScope,
-  type BotOthersWork
-} from '../../../src/shared/bots/sharing/bot-others-work'
+import { botOthersWorkScope, type BotOthersWork } from '#shared/bots/sharing/bot-others-work'
 import { mobileUsageLimitStopText } from './core/mobile-usage-limit-copy'
-import { botRowMessagePreview } from '../../../src/shared/bots/chats/bot-chat-preview-text'
+import { botRowMessagePreview } from '#shared/bots/chats/bot-chat-preview-text'
 import { PREVIEW_SOURCE_CHARS } from '../components/markdown/parsing/markdown-preview-line'
 
 const phoneRows = (t: Translate): BotRowLineReader<RuntimeWorktreeAgentRow> => ({
@@ -56,7 +51,9 @@ const phoneRows = (t: Translate): BotRowLineReader<RuntimeWorktreeAgentRow> => (
       now,
       labels: {
         stopping: t('worktree.agentRowDisplay.stopping', 'Stopping…'),
-        monitoring: t('worktree.agentRowDisplay.monitoring', 'Monitoring background tasks')
+        monitoring: t('worktree.agentRowDisplay.monitoring', 'Monitoring background tasks'),
+        retrying: (kind) =>
+          formatMobileNativeChatActiveTurnLabel({ thinking: false, retry: { kind } }, t)
       }
     })
   },
@@ -147,7 +144,7 @@ export function mobileBotRowLineText(
 
 /** The usage-limit line, said in place of a quiet line; null while the bot or a worker works or
  *  asks. Its own Home Chat goes unnamed: tapping the row opens it. */
-export function mobileBotRowLimitText(
+function mobileBotRowLimitText(
   stop: NamedUsageLimitStop | null,
   line: BotRowLine | null,
   bot: {

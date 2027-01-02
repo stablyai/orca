@@ -12,7 +12,7 @@ import { dictationConverterFor } from './dictation-traditional-chinese'
 import { getCatalogModel } from './model-catalog'
 import type { ModelManager } from './model-manager'
 import { sileroVadLanded } from './speech-vad-model'
-import type { SpawnSttWorkerProcess, SttWorkerRequest } from './stt-worker-process'
+import type { SttAudioReplay, SpawnSttWorkerProcess, SttWorkerRequest } from './stt-worker-process'
 import { prewarmSttModel } from './stt-session-prewarm'
 import { startSttDictation } from './stt-session-start'
 import { createSttSessionState, sttEngineUsers, type SttSessionState } from './stt-session-state'
@@ -27,7 +27,8 @@ import {
 export type SttEvent =
   | { type: 'ready' }
   | { type: 'partial'; text?: string }
-  | { type: 'final'; text?: string }
+  | { type: 'final'; text?: string; samples?: number }
+  | { type: 'coverage' | 'replay'; samples: number }
   /** Speech was heard whose text hasn't arrived yet; only from pause-cut on-device models. */
   | { type: 'speech-pending'; pending: boolean }
   | { type: 'stopped' }
@@ -202,12 +203,16 @@ export class SttService {
   }
 
   /** Hands an active on-device session the renderer's port, so its audio skips this process. */
-  attachAudioPort(owner: string, port: MessagePortMain): boolean {
+  attachAudioPort(
+    owner: string,
+    port: MessagePortMain,
+    enableReplay?: (control: SttAudioReplay) => void
+  ): boolean {
     const session = this.state.sessions.get(owner)
     if (session?.phase !== 'active' || !session.engine) {
       return false
     }
-    return session.engine.worker.attachAudioPort(session.streamId, port)
+    return session.engine.worker.attachAudioPort(session.streamId, port, enableReplay)
   }
 
   stopDictation(owner = 'desktop', options: { discard?: boolean } = {}): Promise<void> {

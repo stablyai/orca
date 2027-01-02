@@ -7,6 +7,7 @@ import {
   openInDefaultCodeEditor,
   openPathInDefaultApp
 } from '../../external-editors/default-app-location-open'
+import { SYSTEM_OPEN_UNCONFIRMED } from '../../system-default-open-path'
 import { openHtmlFragmentInSystemBrowser } from '../../system/open-html-fragment-in-system-browser'
 import { inspectLinkedFile } from './linked-file-inspection'
 import type { ShellCorePort } from './shell-core-port'
@@ -69,6 +70,9 @@ export async function openWithSystemDefault(
       return (await openHtmlFragmentInSystemBrowser(url)) ? 'opened' : 'failed'
     }
     const errorMessage = await openPathInDefaultApp(target.path, location)
+    if (errorMessage === SYSTEM_OPEN_UNCONFIRMED) {
+      return 'unconfirmed'
+    }
     return errorMessage.length === 0 ? 'opened' : 'failed'
   } catch {
     return 'failed'

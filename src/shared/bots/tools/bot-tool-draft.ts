@@ -7,6 +7,7 @@ import {
   type BotToolDetails,
   type BotToolServer
 } from '../../bot-tools'
+import { withoutPastedWindowsPathWrapping } from '../../file-access/typed-wsl-host-path'
 import { toolInputHostCopyText } from '../../host-copy/tool-input-host-copy'
 import type { CopyTranslate } from '../../i18n/english-translate'
 import { botFailure, botFailureText } from '../core/bot-failure-copy'
@@ -105,7 +106,10 @@ export function botToolDraftError(
     const previous = saved.server
     const unchanged = remote
       ? 'url' in previous && botToolUrlOrigin(previous.url) === botToolUrlOrigin(draft.url)
-      : 'command' in previous && previous.command === draft.command
+      : // Why both: the host drops pasted "Copy as path" quotes, and an older host returns them.
+        'command' in previous &&
+        withoutPastedWindowsPathWrapping(previous.command).trim() ===
+          withoutPastedWindowsPathWrapping(draft.command).trim()
     if (!unchanged) {
       return botFailureText(botFailure('toolDestinationChanged'), t)
     }

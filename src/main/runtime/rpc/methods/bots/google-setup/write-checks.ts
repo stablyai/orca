@@ -6,12 +6,10 @@ import {
   googleSetupAwaitsKey,
   type GoogleSetupCard,
   type GoogleSetupRun
-} from '../../../../../../shared/google/google-setup-run'
-import type { GoogleStatusView } from '../../../../../../shared/google/google-connect-types'
-import {
-  googleSetupDoneRefusal,
-  googleSetupKeyBlocker
-} from '../../../../../../shared/google/google-setup-blocker'
+} from '#shared/google/google-setup-run'
+import type { GoogleStatusView } from '#shared/google/google-connect-types'
+import { googleSetupDoneRefusal, googleSetupKeyBlocker } from '#shared/google/google-setup-blocker'
+import { savedBotGoogleAccess } from '../../../../../bots/connectors/bot-google-access'
 import { resolveGoogleConnect } from '../../../../../google/google-connect-slot'
 import { markGoogleSetupFinishedOutside } from '../../../../../google/google-setup-finished-outside'
 import {
@@ -23,11 +21,11 @@ import {
 } from '../../../../../google/google-setup-runs'
 import { rewriteGoogleSetupWaitingCard } from '../../../../../google/google-setup-chat-cards'
 import { requireSetupPageInAgentWorkspace } from '../../../../../google/google-setup-page-binding'
-import type { GoogleSetupWrite } from '../../../../../../shared/rpc-contract/google-setup-params'
+import type { GoogleSetupWrite } from '#shared/rpc-contract/google-setup-params'
 import type { z } from 'zod'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { InvalidArgumentError, type RpcContext } from '../../../core'
-import { sameBotHome } from '../../../../../../shared/bots/chats/bot-home-of'
+import { sameBotHome } from '#shared/bots/chats/bot-home-of'
 import {
   callerSetupHome,
   joinRunningGoogleSetup,
@@ -105,7 +103,7 @@ export function keyMissing(
 }
 
 /** The bot marks client done only once the key reached Orca, so a missed download shows at once. */
-export async function refuseClientDoneWithoutKey(
+async function refuseClientDoneWithoutKey(
   botId: string,
   run: GoogleSetupRun | null,
   change: GoogleSetupChange
@@ -161,7 +159,10 @@ export function requireUnchangedRun(
 }
 
 /** A bot's `done` stands only once Google answers for every chosen service. */
-export async function refuseUnfinishedDone(run: GoogleSetupRun | null): Promise<void> {
+async function refuseUnfinishedDone(
+  runtime: OrcaRuntimeService,
+  run: GoogleSetupRun | null
+): Promise<void> {
   if (run?.state !== 'running') {
     return
   }
@@ -175,7 +176,9 @@ export async function refuseUnfinishedDone(run: GoogleSetupRun | null): Promise<
     connect.checkClient()
   ])
   const google = { client: await connect.client(), accounts, ...(clientKey ? { clientKey } : {}) }
-  const refusal = googleSetupDoneRefusal(markGoogleSetupFinishedOutside(run, google), google)
+  const access = savedBotGoogleAccess(runtime, run.botId)
+  const marked = markGoogleSetupFinishedOutside(run, google, access)
+  const refusal = googleSetupDoneRefusal(marked, google)
   if (refusal) {
     throw new InvalidArgumentError(`${refusal} Run done again once it's sorted.`)
   }
@@ -212,7 +215,7 @@ export async function checkGoogleSetupWrite(
   if (actor === 'bot') {
     await ownerCardOnRefusal(context.runtime, botId, async () => {
       if (params.change.action === 'done') {
-        await refuseUnfinishedDone(checked)
+        await refuseUnfinishedDone(context.runtime, checked)
       }
       await refuseClientDoneWithoutKey(botId, checked, params.change)
     })
@@ -230,7 +233,7 @@ export async function checkGoogleSetupWrite(
 
 /** A start, stamped with the caller's Home (an agent's, the chat it ran from: from outside its chats
  *  it's refused, as its cards would have no Home). A person's other change only on a run in theirs. */
-export async function startedIn(
+async function startedIn(
   context: RpcContext,
   botId: string,
   params: { change: GoogleSetupChange; callerSessionId?: string },

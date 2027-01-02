@@ -1,5 +1,5 @@
 import type { PreloadApi } from '../../../../../preload/api-types'
-import { legacyBaseRefSearchResult } from '../../../../../shared/worktree/base-refs/base-ref-search-result'
+import { legacyBaseRefSearchResult } from '#shared/worktree/base-refs/base-ref-search-result'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { getRuntimeDefaultCreateProjectParent } from '@/components/sidebar/project-admission/create/runtime-create-project-parent'
 import {

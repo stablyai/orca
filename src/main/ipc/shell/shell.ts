@@ -7,6 +7,7 @@ import { basename, extname, posix, win32 } from 'node:path'
 import type {
   ShellOpenExternalEditorRequest,
   ShellOpenExternalEditorResult,
+  ShellOpenFilePathResult,
   ShellOpenFileResult,
   ShellOpenLocalPathResult
 } from '#shared/shell/opening/shell-open-types'
@@ -152,9 +153,17 @@ export function registerShellHandlers(
       ownerHostId: unknown,
       location?: RuntimeFileOpenPosition,
       options?: { directoryOnly?: boolean; htmlHash?: unknown }
-    ): Promise<boolean> =>
-      (await openWithSystemDefault(core, filePath, ownerHostId, false, location, options)) !==
-      'failed'
+    ): Promise<ShellOpenFilePathResult> => {
+      const result = await openWithSystemDefault(
+        core,
+        filePath,
+        ownerHostId,
+        false,
+        location,
+        options
+      )
+      return result === 'unconfirmed' ? null : result !== 'failed'
+    }
   )
 
   ipc.handle(
