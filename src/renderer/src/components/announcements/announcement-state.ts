@@ -55,7 +55,9 @@ const useAnnouncements = create<{
 export function useCurrentAnnouncement(
   published: readonly RemoteAnnouncement[]
 ): RemoteAnnouncement | null {
-  const { closed, last, changedAt } = useAnnouncements()
+  const closed = useAnnouncements((state) => state.closed)
+  const last = useAnnouncements((state) => state.last)
+  const changedAt = useAnnouncements((state) => state.changedAt)
   const [clock, setClock] = useState(Date.now)
   const now = Math.max(clock, changedAt)
   let current: RemoteAnnouncement | null = null
@@ -87,11 +89,9 @@ export function useCurrentAnnouncement(
     }
   }
   useEffect(() => {
-    if (!Number.isFinite(next)) {
-      return
-    }
     // Recheck on resume because desktop sleep can suspend the deadline timer.
-    let timer: number
+    let timer: number | undefined
+    let unsubscribe: (() => void) | undefined
     const check = (): void => {
       window.clearTimeout(timer)
       if (!getWindowParkVisible()) {
@@ -104,12 +104,14 @@ export function useCurrentAnnouncement(
         timer = window.setTimeout(check, Math.min(remaining, DAY_MS))
       }
     }
-    check()
-    const unsubscribe = subscribeWindowParkVisibility(check)
-    window.addEventListener('focus', check)
+    if (Number.isFinite(next)) {
+      check()
+      unsubscribe = subscribeWindowParkVisibility(check)
+      window.addEventListener('focus', check)
+    }
     return () => {
       window.clearTimeout(timer)
-      unsubscribe()
+      unsubscribe?.()
       window.removeEventListener('focus', check)
     }
   }, [next])

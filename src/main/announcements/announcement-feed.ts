@@ -1,10 +1,9 @@
-import { app, ipcMain } from 'electron'
+import { app } from 'electron'
 import {
   matchesAnnouncementAudience,
   parseAnnouncementFeed,
   type AnnouncementFeedResult
 } from '#shared/announcements/remote-announcement'
-import type { IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
 import { mainSessionFetch } from '../network/main-session-fetch'
 import { readFetchResponseJsonWithinLimit } from '#shared/network/fetch-response-body'
 import { getActiveTeamRules } from '../orca-profiles/cloud-auth/active-team-capabilities'
@@ -44,21 +43,20 @@ async function readFeed(): Promise<AnnouncementFeedResult> {
   }
 }
 
-export function registerAnnouncementHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
-  // Concurrent callers share one request.
-  let pending: Promise<AnnouncementFeedResult> | undefined
-  ipc.handle('announcements:list', async () => {
-    // Native policy can finish loading after renderer auth. Keep the next regular check.
-    if (!getActiveTeamRules()) {
-      return []
-    }
-    if (!allowsPublicFeed()) {
-      return null
-    }
-    pending ??= readFeed().finally(() => {
-      pending = undefined
-    })
-    const feed = await pending
-    return allowsPublicFeed() ? feed : null
+// Concurrent callers share one request.
+let pending: Promise<AnnouncementFeedResult> | undefined
+
+export async function listAnnouncements(): Promise<AnnouncementFeedResult> {
+  // Native policy can finish loading after renderer auth. Keep the next regular check.
+  if (!getActiveTeamRules()) {
+    return []
+  }
+  if (!allowsPublicFeed()) {
+    return null
+  }
+  pending ??= readFeed().finally(() => {
+    pending = undefined
   })
+  const feed = await pending
+  return allowsPublicFeed() ? feed : null
 }

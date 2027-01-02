@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { selectWorkspaceListShown } from '@/components/app-rail/app-rail-layout'
 import { sidebarPreviewActive } from '#shared/settings/sidebar-sections-intro'
 import { useUnifiedIntroShowing } from '@/components/sidebar/unified-intro/launcher-intro'
+import { useSetupScriptPromptShowing } from '@/components/sidebar/setup-script-prompts/setup-script-prompt-visibility'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { useCornerCardTurn } from '@/lib/notifications/corner-card-turns'
 import { trackPromoCard, useTrackPromoCardShown } from '@/lib/notifications/promo-card-telemetry'
@@ -88,6 +89,7 @@ function SidebarAnnouncement({
   children: React.ReactNode
 }): React.JSX.Element | null {
   const introShowing = useUnifiedIntroShowing()
+  const setupPromptShowing = useSetupScriptPromptShowing()
   const shown = useAppStoreFields(
     [
       'sidebarOpen',
@@ -104,7 +106,7 @@ function SidebarAnnouncement({
       state.appRailIntroStage !== 'preview' &&
       !sidebarPreviewActive(state.settings?.sidebarSectionsIntro)
   )
-  return shown && !introShowing
+  return shown && !introShowing && !setupPromptShowing
     ? createPortal(<FloatingAnnouncement>{children}</FloatingAnnouncement>, document.body)
     : null
 }
@@ -116,7 +118,7 @@ export function FloatingAnnouncement({
 }): React.JSX.Element {
   return (
     <div
-      className="pointer-events-none fixed top-10 z-40 flex w-80 max-w-[calc(100vw-1.5rem)] flex-col justify-end [body:has([data-setup-script-prompt-layer])_&]:hidden"
+      className="pointer-events-none fixed top-10 z-40 flex w-80 max-w-[calc(100vw-1.5rem)] flex-col justify-end"
       style={{
         left: 'calc(anchor(--orca-sidebar-footer left, -100vw) + 0.75rem)',
         bottom: 'calc(anchor(--orca-sidebar-footer top, 100vh) + 0.5rem)'

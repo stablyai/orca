@@ -53,7 +53,7 @@ export function registerLazyFeedbackHandlers(): void {
 
 export function registerLazyAnnouncementHandlers(): void {
   registerLazyIpcHandleGroup(ANNOUNCEMENT_IPC_CHANNELS, async (ipc) => {
-    const { registerAnnouncementHandlers } = await import('../../announcements/announcement-feed')
+    const { registerAnnouncementHandlers } = await import('../announcements/announcements')
     registerAnnouncementHandlers(ipc)
   })
 }

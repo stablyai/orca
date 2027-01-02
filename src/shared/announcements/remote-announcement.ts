@@ -2,13 +2,12 @@ import { z } from 'zod'
 import { compareAppVersions, isValidAppVersion } from '../app-lifecycle/identity/app-version'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
-const httpsUrl = z.url({ protocol: /^https$/ }).refine((url) => /^https:\/\//i.test(url))
-const text = z.string().trim().min(1)
-const version = z.string().refine(isValidAppVersion)
-const instant = z.iso.datetime({ offset: true })
-
-const announcementSchema = lazyZodSchema(() =>
-  z.object({
+const announcementSchema = lazyZodSchema(() => {
+  const httpsUrl = z.url({ protocol: /^https$/ }).refine((url) => /^https:\/\//i.test(url))
+  const text = z.string().trim().min(1)
+  const version = z.string().refine(isValidAppVersion)
+  const instant = z.iso.datetime({ offset: true })
+  return z.object({
     /** Closing a card is remembered by id, so a new id announces again. */
     id: text,
     /** Left out, or newer than this app, the card picks its look from the content it has. */
@@ -32,7 +31,7 @@ const announcementSchema = lazyZodSchema(() =>
     maxVersion: version.optional(),
     platforms: z.array(z.string()).optional()
   })
-)
+})
 
 export type RemoteAnnouncement = z.infer<typeof announcementSchema>
 /** Null means nothing is published, so the card goes. `retry` is a passing failure and keeps it. */

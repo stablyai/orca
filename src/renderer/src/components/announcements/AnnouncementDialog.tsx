@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { ArrowUpRight, X } from 'lucide-react'
+import { ArrowUpRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
@@ -8,7 +8,7 @@ import type {
   AnnouncementDemoSlide,
   RemoteAnnouncement
 } from '#shared/announcements/remote-announcement'
-import { ON_IMAGE_CLOSE, useShowsPicture } from './AnnouncementContent'
+import { DismissIconButton, ON_IMAGE_CLOSE, useShowsPicture } from './AnnouncementContent'
 import { AnnouncementDemo } from './AnnouncementDemo'
 
 function SlideText({
@@ -18,19 +18,17 @@ function SlideText({
   demo: Pick<AnnouncementDemoSlide, 'title' | 'body'>
   active: boolean
 }) {
-  const title = 'text-lg leading-snug font-semibold'
-  const body = 'mt-1 text-sm text-muted-foreground'
   return active ? (
     <div className="[grid-area:1/1]">
-      <DialogTitle className={title}>{demo.title}</DialogTitle>
-      <DialogDescription className={demo.body ? body : 'sr-only'}>
+      <DialogTitle>{demo.title}</DialogTitle>
+      <DialogDescription className={demo.body ? 'mt-1' : 'sr-only'}>
         {demo.body ?? demo.title}
       </DialogDescription>
     </div>
   ) : (
     <div aria-hidden="true" className="invisible [grid-area:1/1]">
-      <p className={title}>{demo.title}</p>
-      {demo.body && <p className={body}>{demo.body}</p>}
+      <p className="text-lg leading-snug font-semibold break-words">{demo.title}</p>
+      {demo.body && <p className="mt-1 text-sm text-muted-foreground">{demo.body}</p>}
     </div>
   )
 }
@@ -63,8 +61,9 @@ export function AnnouncementDialog({
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent
         size="flush"
+        scrollable
         showCloseButton={false}
-        className="max-h-[calc(100dvh-4rem)] overflow-y-auto rounded-xl scrollbar-sleek sm:max-w-[520px]"
+        className="max-h-[calc(100dvh-4rem)] sm:max-w-[520px]"
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           next.current?.focus()
@@ -103,8 +102,8 @@ export function AnnouncementDialog({
               {action && (
                 <Button
                   variant="link"
-                  size="inline"
-                  className="h-auto max-w-full whitespace-normal text-xs"
+                  size="inlineText"
+                  className="max-w-full whitespace-normal"
                   onClick={onAction}
                 >
                   {action.label}
@@ -171,16 +170,11 @@ export function AnnouncementDialog({
             </div>
           </div>
         </div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs-round"
-          aria-label={t('announcements.dismiss', 'Dismiss')}
+        <DismissIconButton
+          label={t('announcements.dismiss', 'Dismiss')}
           onClick={onClose}
           className={cn('absolute top-3.5 right-3.5', showsMedia && ON_IMAGE_CLOSE)}
-        >
-          <X />
-        </Button>
+        />
       </DialogContent>
     </Dialog>
   )
