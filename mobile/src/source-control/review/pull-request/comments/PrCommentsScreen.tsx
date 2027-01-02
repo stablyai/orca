@@ -11,7 +11,6 @@ import {
   type PRCommentGroup
 } from '#shared/source-control/review-comments/pr-comment-groups'
 import { isBotPRComment } from '#shared/source-control/review-comments/pr-comment-audience'
-import { canAddRootComment } from './pr-comment-actions'
 import { buildPRCommentsResolutionPrompt } from '#shared/source-control/review-comments/pr-comments-resolution-prompt'
 import { useMobileLaunchAgentLabel } from '../../../../session/agent-launch/use-mobile-launch-agent-label'
 import { useHostProtocolGates } from '../../../../components/host-connection/host-protocol-gates-context'
@@ -128,7 +127,6 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
   const resolved = filter === 'all' ? drawn.filter(isFolded).filter(notBot) : []
   const sending = postsOnTheirWay(commentActions.pendingPosts, null, details?.comments)
   const isGitLab = provider === 'gitlab'
-  const canComment = isPr && canAddRootComment(data?.pr.state ?? null)
   const { hostCapabilities } = useHostProtocolGates()
   const hasBotFindings = unresolved.some((group) =>
     isBotPRComment(getPRCommentGroupRoot(group), tab.botAuthorOverrides)
@@ -237,11 +235,11 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
         />
       }
       footer={
-        (canComment && data) || commentActions.error ? (
+        (isPr && data) || commentActions.error ? (
           // Outside the scroll view, so it lifts over the keyboard and a failed write shows even on an empty list.
           <MotionView ref={barRef} onLayout={onBarLayout} style={[styles.composerBar, barStyle]}>
             {commentActions.error ? <Text style={styles.error}>{commentActions.error}</Text> : null}
-            {canComment && data ? (
+            {isPr && data ? (
               <PRCommentComposer
                 key={commentActions.draftKey(null)}
                 placeholder={

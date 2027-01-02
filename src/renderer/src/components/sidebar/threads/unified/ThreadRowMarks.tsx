@@ -1,5 +1,6 @@
 import { Terminal } from 'lucide-react'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
+import { getWorktreeExecutionHostId } from '#shared/execution-host/execution-host'
 import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import type { SidebarThread } from '../thread-record'
 import { ThreadRowWslMark, type ThreadWslMark } from './ThreadWslMarks'
@@ -9,7 +10,12 @@ export function ThreadAgentIcon({ thread }: { thread: SidebarThread }): React.JS
   return thread.plainTerminal ? (
     <Terminal className="size-3.5" />
   ) : (
-    <AgentTypeIcon monochrome agentType={thread.agentType} size={14} />
+    <AgentTypeIcon
+      monochrome
+      agentType={thread.agentType}
+      executionHostId={getWorktreeExecutionHostId(thread.worktree, thread.repo ?? undefined)}
+      size={14}
+    />
   )
 }
 

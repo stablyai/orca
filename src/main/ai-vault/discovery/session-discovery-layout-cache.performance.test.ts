@@ -16,21 +16,51 @@ import {
   writeFile
 } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { countIo, expectIoAtScale } from '#shared/testing/operation-count.test-support'
+import * as wslFs from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
+import Database from '../../sqlite/sync-database'
+import type * as OrcaJournalWorker from '../scanners/orca-journal/session-scanner-orca-journal-worker'
+
+vi.mock('../scanners/orca-journal/session-scanner-orca-journal-worker', async (importOriginal) => {
+  const actual = await importOriginal<typeof OrcaJournalWorker>()
+  const { handleOrcaJournalSqliteRequest } =
+    await import('../scanners/orca-journal/session-scanner-orca-journal-sqlite-dispatch')
+  const { inProcessWorker } = await import('../../worker-threads/in-process-worker.test-fixture')
+  const client = new actual.OrcaJournalSqliteWorkerClient({
+    workerFactory: inProcessWorker(handleOrcaJournalSqliteRequest).factory
+  })
+  return {
+    ...actual,
+    getOrcaJournalSqliteClient: async () => client,
+    discoverOrcaJournalRowsViaWorker: (args: Parameters<typeof client.discover>[0]) =>
+      client.discover(args),
+    parseOrcaJournalSessionViaWorker: (args: Parameters<typeof client.parse>[0]) =>
+      client.parse(args),
+    captureOrcaJournalSessionViaWorker: (args: Parameters<typeof client.capture>[0]) =>
+      client.capture(args)
+  }
+})
+
 import {
   SessionSearchDirectoryListings,
   withVerifiedDirectoryListings
 } from '../../ai-vault-search/discovery/session-search-directory-listings'
 import { retireDeletedSessionSearchSources } from '../../ai-vault-search/discovery/session-search-deleted-sources'
+import { isolatedScanRoots } from '../scanner-fixtures/session-scanner-test-fixtures'
 import { isClaudeProjectBucketDirectory } from '../scanners/claude/claude-project-dir-encoding'
+import {
+  makeRecord,
+  seedJournalDb
+} from '../scanners/orca-journal/session-scanner-orca-journal-seed.test-fixture'
 import {
   SessionDiscoveryStatCache,
   type SessionCommittedStat
 } from './session-discovery-stat-cache'
 import { directoryIdentity } from './session-file-observation'
 import { discoverFiles } from './session-scanner-discovery'
+import { discoverAiVaultSessionSources } from './session-scanner-source-discovery'
 
 const QUIET_FILE_MS = Date.parse('2026-05-01T10:00:00.000Z')
 const QUIET_CUTOFF_MS = Date.parse('2026-05-02T10:00:00.000Z')
@@ -453,6 +483,206 @@ describe('session discovery quiet directory layout cache', () => {
       statCache.endPass()
       expect(removed).toEqual([deletedFile])
       expect(retirement.unverifiable).toEqual([])
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  it('restats quiet Claude, Codex, Pi, and OMP-in-Pi chats on active journal rows', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: PASS_NOW_MS })
+    const root = await mkdtemp(join(tmpdir(), 'orca-layout-journal-bypass-'))
+    const quietDate = new Date(QUIET_FILE_MS)
+    try {
+      const roots = isolatedScanRoots(root)
+      const claudeId = '00000000-0000-4000-8000-000000000011'
+      const codexId = '01955555-1111-7222-8333-444444444411'
+      const ompId = 'omp-active-11'
+      const stamp = '2026-05-01T10-00-00'
+      const activeFiles = {
+        claude: join(roots.claudeProjectsDir, '-work-active', `${claudeId}.jsonl`),
+        codex: join(
+          roots.codexSessionsDir,
+          '2026',
+          '05',
+          '01',
+          `rollout-${stamp}-${codexId}.jsonl`
+        ),
+        pi: join(roots.piSessionsDir, '--pi-a--', `${stamp}-000Z_pi-a.jsonl`),
+        omp: join(roots.piSessionsDir, '--omp-a--', `${stamp}-000Z_${ompId}.jsonl`)
+      }
+      const quietFiles = [
+        join(roots.claudeProjectsDir, '-work-quiet', '00000000-0000-4000-8000-000000000022.jsonl'),
+        join(
+          roots.codexSessionsDir,
+          '2026',
+          '05',
+          '02',
+          `rollout-${stamp}-01955555-1111-7222-8333-444444444422.jsonl`
+        ),
+        join(roots.piSessionsDir, '--pi-q--', `${stamp}-000Z_pi-q.jsonl`),
+        join(roots.piSessionsDir, '--omp-q--', `${stamp}-000Z_omp-quiet-22.jsonl`)
+      ]
+      const watchedRoots = [roots.claudeProjectsDir, roots.codexSessionsDir, roots.piSessionsDir]
+      const committed = new Map<string, SessionCommittedStat>()
+      for (const filePath of [...Object.values(activeFiles), ...quietFiles]) {
+        await mkdir(dirname(filePath), { recursive: true })
+        await writeFile(filePath, '{"type":"user"}\n')
+        await utimes(filePath, quietDate, quietDate)
+        await recordCommittedStat(committed, filePath)
+      }
+      for (const dir of [
+        ...Object.values(activeFiles).map((p) => dirname(p)),
+        ...quietFiles.map((p) => dirname(p)),
+        join(roots.codexSessionsDir, '2026', '05'),
+        join(roots.codexSessionsDir, '2026'),
+        ...watchedRoots
+      ]) {
+        await utimes(dir, quietDate, quietDate)
+      }
+      const chat = (
+        sessionId: string,
+        provider: 'claude' | 'codex' | 'pi' | 'omp',
+        transport: 'claude-sdk' | 'codex-app-server' | 'jsonl-rpc' | 'acp',
+        nativeId: string
+      ) => ({
+        record: makeRecord({
+          sessionId,
+          provider,
+          workspaceId: 'ws-1',
+          createdAt: QUIET_FILE_MS,
+          handle: { transport, agent: provider, nativeId }
+        }),
+        lastActivityAt: QUIET_FILE_MS,
+        lastSequence: 1,
+        messages: [{ itemId: 'm1', ordinal: 1, role: 'user' as const, text: 'quiet' }]
+      })
+      seedJournalDb(roots.orcaJournalDbPath, [
+        chat('chat-claude', 'claude', 'claude-sdk', claudeId),
+        chat('chat-codex', 'codex', 'codex-app-server', codexId),
+        chat('chat-pi', 'pi', 'jsonl-rpc', activeFiles.pi),
+        chat('chat-omp', 'omp', 'acp', ompId)
+      ])
+
+      const statCache = new SessionDiscoveryStatCache((path) => committed.get(path))
+      const runPass = async (reuse: boolean) => {
+        statCache.beginPass(QUIET_CUTOFF_MS, reuse)
+        const discoveries = await discoverAiVaultSessionSources({
+          options: {
+            ...roots,
+            antigravityAppHome: root,
+            includeAntigravityIdeSessions: false,
+            statCache
+          },
+          limitPerAgent: 20,
+          issues: []
+        })
+        statCache.endPass()
+        return new Map(discoveries.flatMap((d) => d.files.map((f) => [f.path, f])))
+      }
+      await runPass(false)
+
+      const extraLine = '{"type":"assistant","text":"resumed-needle"}\n'
+      const expectedBytes = Buffer.byteLength('{"type":"user"}\n') + Buffer.byteLength(extraLine)
+      for (const filePath of Object.values(activeFiles)) {
+        await appendFile(filePath, extraLine)
+      }
+
+      const statSpy = vi.spyOn(wslFs, 'wslGatedStat')
+      const readdirSpy = vi.spyOn(wslFs, 'wslGatedReaddir')
+      const isWatched = (p: string) => watchedRoots.some((r) => p.startsWith(r))
+      const watchedFileStats = () =>
+        statSpy.mock.calls.filter(([p]) => isWatched(p) && p.endsWith('.jsonl')).map(([p]) => p)
+      const watchedReaddirs = () => readdirSpy.mock.calls.filter(([p]) => isWatched(p))
+
+      await runPass(true)
+      expect(watchedFileStats()).toHaveLength(0)
+      expect(watchedReaddirs()).toHaveLength(0)
+
+      const activeAt = QUIET_CUTOFF_MS + 1_000
+      const db = new Database(roots.orcaJournalDbPath)
+      try {
+        db.prepare('UPDATE journal_chat_state SET last_activity_at = ?').run(activeAt)
+      } finally {
+        db.close()
+      }
+      statSpy.mockClear()
+      readdirSpy.mockClear()
+      const afterActive = await runPass(true)
+      expect(watchedReaddirs()).toHaveLength(0)
+      expect(watchedFileStats().sort()).toEqual(Object.values(activeFiles).sort())
+      for (const filePath of Object.values(activeFiles)) {
+        expect(afterActive.get(filePath)?.sizeBytes).toBe(expectedBytes)
+      }
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  it('walks cached single-file dirs without blocking on pending bypassStatReuse', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: PASS_NOW_MS })
+    const root = await mkdtemp(join(tmpdir(), 'orca-layout-nonblocking-'))
+    const quietDate = new Date(QUIET_FILE_MS)
+    try {
+      const activeDir = join(root, '-Users-dev-active')
+      const quietDir = join(root, '-Users-dev-quiet')
+      const activeFile = join(activeDir, 'active.jsonl')
+      const quietFile = join(quietDir, 'quiet.jsonl')
+      const committed = new Map<string, SessionCommittedStat>()
+      for (const filePath of [activeFile, quietFile]) {
+        await mkdir(dirname(filePath), { recursive: true })
+        await writeFile(filePath, '{"v":1}\n')
+        await utimes(filePath, quietDate, quietDate)
+        await recordCommittedStat(committed, filePath)
+        await utimes(dirname(filePath), quietDate, quietDate)
+      }
+      await utimes(root, quietDate, quietDate)
+
+      const statCache = new SessionDiscoveryStatCache((path) => committed.get(path))
+      const runDiscover = (bypassStatReuse?: Promise<((path: string) => boolean) | null>) =>
+        discoverFiles({
+          rootDir: root,
+          limit: 10,
+          agent: 'claude',
+          issues: [],
+          extensions: ['.jsonl'],
+          directoryPredicate: isClaudeProjectBucketDirectory,
+          statCache,
+          bypassStatReuse
+        })
+      statCache.beginPass(QUIET_CUTOFF_MS, false)
+      await runDiscover()
+      statCache.endPass()
+
+      const extraLine = '{"v":2}\n'
+      const expectedBytes = Buffer.byteLength('{"v":1}\n') + Buffer.byteLength(extraLine)
+      await appendFile(activeFile, extraLine)
+
+      let resolveBypass!: (fn: ((path: string) => boolean) | null) => void
+      const bypassStatReuse = new Promise<((path: string) => boolean) | null>((resolve) => {
+        resolveBypass = resolve
+      })
+      const lstatSpy = vi.spyOn(wslFs, 'wslGatedLstat')
+      const statSpy = vi.spyOn(wslFs, 'wslGatedStat')
+      const readdirSpy = vi.spyOn(wslFs, 'wslGatedReaddir')
+      const bucketLstats = () =>
+        lstatSpy.mock.calls.filter(([p]) => p === activeDir || p === quietDir)
+      const fileStats = () =>
+        statSpy.mock.calls.filter(([p]) => p.endsWith('.jsonl')).map(([p]) => p)
+      statCache.beginPass(QUIET_CUTOFF_MS, true)
+      const pending = runDiscover(bypassStatReuse)
+      await vi.waitFor(() => {
+        expect(bucketLstats()).toHaveLength(2)
+      })
+      expect(fileStats()).toEqual([])
+
+      resolveBypass((path) => path === activeFile)
+      const result = await pending
+      statCache.endPass()
+      expect(readdirSpy.mock.calls.filter(([p]) => p.startsWith(root))).toHaveLength(0)
+      expect(fileStats()).toEqual([activeFile])
+      const quietBytes = committed.get(quietFile)?.sizeBytes
+      expect(result.files.find((f) => f.path === activeFile)?.sizeBytes).toBe(expectedBytes)
+      expect(result.files.find((f) => f.path === quietFile)?.sizeBytes).toBe(quietBytes)
     } finally {
       await rm(root, { recursive: true, force: true })
     }
