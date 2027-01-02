@@ -91,6 +91,7 @@ export function useMobileSessionScreenState(scope: Pick<MobileSessionGroups, 'ro
   const [customKeys, setCustomKeys] = useState<CustomKey[]>([])
   const [directionPadEnabled, setDirectionPadEnabled] = useState(true)
   const [smartRailEnabled, setSmartRailEnabled] = useState(true)
+  const [classicInput, setClassicInput] = useState(false)
   const [toolbarItemIds, setToolbarItemIds] = useState<string[] | undefined>(undefined)
   const [visibleBuiltInIds, setVisibleBuiltInIds] = useState<string[]>(
     getDefaultTerminalAccessoryBuiltInIds
@@ -165,6 +166,8 @@ export function useMobileSessionScreenState(scope: Pick<MobileSessionGroups, 'ro
       setDirectionPadEnabled,
       smartRailEnabled,
       setSmartRailEnabled,
+      classicInput,
+      setClassicInput,
       toolbarItemIds,
       setToolbarItemIds,
       visibleBuiltInIds,

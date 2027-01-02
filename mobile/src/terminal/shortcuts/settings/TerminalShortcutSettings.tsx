@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AppState, Text, View, type AppStateStatus } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import { CircleMinus } from 'lucide-react-native'
+import { useNavRail } from '../../../layout/nav-rail'
 import { useDirectionPadAvailable } from '../../../layout/use-shell-side-rail'
 import { CustomKeyModal } from './CustomKeyModal'
 import { ListRow } from '../../../components/list/ListGroup'
@@ -9,6 +10,7 @@ import { SwipeRowActions } from '../../../components/list/SwipeRowActions'
 import { Presence } from '../../../components/motion/AutoHeight'
 import { ConfirmModal } from '../../../components/sheets/ConfirmModal'
 import { PickerModal } from '../../../components/sheets/PickerModal'
+import { SwitchRow } from '../../../host-screen/workspace-options/workspace-option-rows'
 import { SettingsNote, SettingsSection } from '../../../settings/settings-screen-frame'
 import {
   loadCustomKeys,
@@ -54,7 +56,9 @@ export function TerminalShortcutSettings(props: TerminalKeySettingsProps): React
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const hasPad = useDirectionPadAvailable()
-  const showToolbar = useTerminalToolbarShown()
+  const hasToolbar = useTerminalToolbarShown()
+  // An iPhone Duo's strip always holds the toolbar, so only a plain phone can swap it.
+  const canSwapToolbar = !useNavRail() && hasToolbar
   const defaultLayout = useCallback(() => getDefaultTerminalAccessoryLayout(hasPad), [hasPad])
   const loadShortcutLayout = useCallback(() => loadTerminalAccessoryLayout(hasPad), [hasPad])
   const {
@@ -141,15 +145,33 @@ export function TerminalShortcutSettings(props: TerminalKeySettingsProps): React
 
   return (
     <>
-      <TerminalToolbarSettingsSection
-        {...props}
-        toolbarItemIds={shortcutLayout.toolbarItemIds}
-        customKeys={customKeys}
-        updateLayout={updateLayout}
-        adoptStoredCustomKeys={adoptStoredCustomKeys}
-      />
+      {canSwapToolbar ? (
+        <SettingsSection first>
+          <SwitchRow
+            label={t('components.terminalClassicInput.title', 'Show input field')}
+            detail={t(
+              'components.terminalClassicInput.subtitle',
+              'Type in a field under a scrolling key row. Replaces the toolbar.'
+            )}
+            value={shortcutLayout.classicInput === true}
+            onChange={(enabled) =>
+              updateLayout((current) => ({ ...current, classicInput: enabled }))
+            }
+          />
+        </SettingsSection>
+      ) : null}
+      {hasToolbar && !(canSwapToolbar && shortcutLayout.classicInput) ? (
+        <TerminalToolbarSettingsSection
+          {...props}
+          first={!canSwapToolbar}
+          toolbarItemIds={shortcutLayout.toolbarItemIds}
+          customKeys={customKeys}
+          updateLayout={updateLayout}
+          adoptStoredCustomKeys={adoptStoredCustomKeys}
+        />
+      ) : null}
       <SettingsSection
-        first={!showToolbar}
+        first={!hasToolbar}
         title={t('components.terminalShortcutSettings.moreKeys', 'More keys')}
         footer={
           <Presence>
@@ -262,8 +284,12 @@ export function TerminalShortcutSettings(props: TerminalKeySettingsProps): React
         confirmLabel={t('components.terminalShortcutSettings.resetKeys', 'Reset keys')}
         onConfirm={() => {
           setAskingReset(false)
-          // Resetting the keys leaves the Smart rail setting alone.
-          updateLayout((current) => ({ ...defaultLayout(), smartRail: current.smartRail }))
+          // Resetting the keys leaves the input field and Smart rail settings alone.
+          updateLayout((current) => ({
+            ...defaultLayout(),
+            smartRail: current.smartRail,
+            classicInput: current.classicInput
+          }))
         }}
         onCancel={() => setAskingReset(false)}
       />

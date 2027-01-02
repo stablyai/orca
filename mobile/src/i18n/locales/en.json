@@ -2369,6 +2369,10 @@
       "shortcuts": "Shortcuts",
       "paste": "Paste",
       "history": "History"
+    },
+    "terminalClassicInput": {
+      "title": "Show input field",
+      "subtitle": "Type in a field under a scrolling key row. Replaces the toolbar."
     }
   },
   "pullRequest": {

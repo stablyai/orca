@@ -27,6 +27,8 @@ export type TerminalAccessoryLayout = {
   directionPadEnabled?: boolean
   /** The running agent's keys on the key row and toolbar; on unless the user turns it off. */
   smartRail?: boolean
+  /** Phones only: the scrolling key row above the visible input field, in place of the toolbar. */
+  classicInput?: boolean
   /** The phone toolbar's items in order; absent means the default toolbar. */
   toolbarItemIds?: string[]
 }
@@ -123,7 +125,7 @@ export function getDefaultTerminalAccessoryLayout(
   return { orderedBuiltInIds, visibleBuiltInIds, directionPadEnabled, smartRail }
 }
 
-/** Whether Reset would change nothing; the agent keys are not part of it. */
+/** Whether Reset would change nothing; the agent keys and input field are not part of it. */
 export function isDefaultTerminalAccessoryLayout(
   layout: TerminalAccessoryLayout,
   directionPadAvailable = false
@@ -155,6 +157,7 @@ export function normalizeTerminalAccessoryLayoutPreference(
     knownBuiltInIds: 'knownBuiltInIds' in value ? value.knownBuiltInIds : undefined,
     directionPadEnabled: 'directionPadEnabled' in value ? value.directionPadEnabled : undefined,
     agentKeys: 'agentKeys' in value ? value.agentKeys : undefined,
+    classicInput: 'classicInput' in value ? value.classicInput : undefined,
     toolbarItemIds: 'toolbarItemIds' in value ? value.toolbarItemIds : undefined
   }
   const builtInSet = new Set(currentBuiltInIds)
@@ -177,6 +180,7 @@ export function normalizeTerminalAccessoryLayoutPreference(
       version: 2,
       directionPadEnabled: candidate.directionPadEnabled !== false,
       smartRail: candidate.agentKeys !== false,
+      classicInput: candidate.classicInput === true,
       orderedBuiltInIds: ordered,
       visibleBuiltInIds: ordered.filter((id) => visibleSet.has(id)),
       ...toolbarField(candidate.toolbarItemIds)
@@ -224,6 +228,7 @@ export function createTerminalAccessoryLayoutPreference(
     directionPadEnabled: layout.directionPadEnabled !== false,
     smartRail: layout.smartRail !== false,
     agentKeys: layout.smartRail !== false,
+    classicInput: layout.classicInput === true,
     orderedBuiltInIds: ordered,
     visibleBuiltInIds: ordered.filter((id) => visibleSet.has(id)),
     ...toolbarField(layout.toolbarItemIds)
@@ -241,6 +246,7 @@ export function setTerminalAccessoryBuiltInVisible(
     return {
       directionPadEnabled: preference.directionPadEnabled,
       smartRail: preference.smartRail,
+      classicInput: preference.classicInput,
       orderedBuiltInIds: preference.orderedBuiltInIds,
       visibleBuiltInIds: preference.visibleBuiltInIds,
       ...toolbarField(preference.toolbarItemIds)
@@ -255,6 +261,7 @@ export function setTerminalAccessoryBuiltInVisible(
   return {
     directionPadEnabled: preference.directionPadEnabled,
     smartRail: preference.smartRail,
+    classicInput: preference.classicInput,
     orderedBuiltInIds: preference.orderedBuiltInIds,
     visibleBuiltInIds: preference.orderedBuiltInIds.filter((builtInId) =>
       visibleSet.has(builtInId)
@@ -275,6 +282,7 @@ export function reorderTerminalAccessoryBuiltInIds(
   return {
     directionPadEnabled: preference.directionPadEnabled,
     smartRail: preference.smartRail,
+    classicInput: preference.classicInput,
     orderedBuiltInIds: preference.orderedBuiltInIds,
     visibleBuiltInIds: preference.visibleBuiltInIds,
     ...toolbarField(preference.toolbarItemIds)

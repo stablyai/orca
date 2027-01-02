@@ -100,10 +100,11 @@ export function MobileSessionCommandDock({
   // The mic and attach buttons keep the field focused, like the key row: a closing keyboard ends a held mic.
   const keepsKeyboard = useKeyboardPersistingTaps('always')
   // The installed app on a phone-class window gets the fixed bar (its sessions run as the page in
-  // its WebView, so Platform.OS is 'web' there); tablets keep the scrolling row.
+  // its WebView, so Platform.OS is 'web' there); tablets, and phones set to it, keep the scrolling row.
   const windowSize = useWindowDimensions()
   const phoneBar =
     useTerminalInInstalledApp() &&
+    !controller.keyPreferences.classicInput &&
     !getResponsiveLayoutMetrics(windowSize.width, windowSize.height).isTabletLayout
   const { insets } = controller.screenLayout
   const { liveInputHiddenRef } = controller.liveInput
