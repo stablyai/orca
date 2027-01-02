@@ -15,6 +15,11 @@ import { structuredAgentSessionIdFromTabId } from '../../../shared/agent-session
 import { resolveLineageRunningSession } from '../orchestration/addressing/session-lineage/structured-session-lineage'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import type { ResolvedAgentConversation } from './agent-conversation-address'
+import {
+  chatNativeSessionId,
+  terminalNativeSessionId,
+  type NativeSessionIdOf
+} from './agent-conversation-native-id'
 import { connectionEvidenceHostId } from '../workspaces/process-listing/runtime-worktree-summary-paths'
 import { runtimeWorktreeAgentRowNames } from '../workspaces/process-listing/runtime-worktree-agent-rows'
 import type { TerminalRecordsPart } from '../terminal/records/terminal-records-part'
@@ -27,7 +32,8 @@ import type { SavedSessionsPart } from '../workspaces/session-hosts/saved-sessio
 /** `worktree.ps` agent rows as one flat list of chats and terminal agents, oldest state first. */
 export function projectAgentConversationList(
   ps: RuntimeWorktreePsResult,
-  filter: { worktreeId?: string; state?: AgentStatusState } = {}
+  filter: { worktreeId?: string; state?: AgentStatusState } = {},
+  nativeSessionIdOf: NativeSessionIdOf = () => null
 ): AgentListResult {
   const agents: AgentConversationRow[] = []
   for (const worktree of ps.worktrees) {
@@ -38,12 +44,19 @@ export function projectAgentConversationList(
       if (filter.state && row.state !== filter.state) {
         continue
       }
+      const orcaSessionId = row.orcaSessionId ?? null
       // A chat's pane key leads with its tab id.
       const kind = structuredAgentSessionIdFromTabId(row.paneKey) === null ? 'terminal' : 'chat'
       agents.push({
-        orcaSessionId: row.orcaSessionId ?? null,
+        orcaSessionId,
         kind,
         agent: row.agentType,
+        nativeSessionId: nativeSessionIdOf({
+          kind,
+          orcaSessionId,
+          paneKey: row.paneKey,
+          ...(row.providerSessionId ? { providerSessionId: row.providerSessionId } : {})
+        }),
         state: row.state,
         ...leadTurn(row),
         ...(row.workingMode ? { workingMode: row.workingMode } : {}),
@@ -144,6 +157,10 @@ export async function agentConversationPlaces(
       orcaSessionId,
       kind: resolved.kind,
       agent: status.agentType ?? null,
+      nativeSessionId:
+        resolved.kind === 'chat'
+          ? chatNativeSessionId(resolved.store, orcaSessionId)
+          : terminalNativeSessionId([status], orcaSessionId),
       state: status.state,
       ...leadTurn(status),
       ...(status.workingMode ? { workingMode: status.workingMode } : {}),
