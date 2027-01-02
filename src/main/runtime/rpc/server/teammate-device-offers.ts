@@ -1,7 +1,7 @@
 // Teammates' devices for the bots this host shares: a device's offer after its accept, and a key for a
 // teammate's phone that their computer asks for.
 import { mintBotShareOffer, type BotShareOfferDeps } from './pairing/bot-share-offer'
-import { DeliverAgainError } from '../../../connector-cloud/connector-deliver-again'
+import { DeliverAgainError } from '#shared/connectors/deliver-again-error'
 import type { BotShareOfferMint } from '../../../bots/sharing/bot-team-share-deliveries'
 import { provisionBotSharePhone, type BotSharePhoneDeps } from './pairing/bot-share-phone'
 import type {

@@ -2,6 +2,7 @@
 // the director's edge moves (edge-relay.ts).
 import { createHash } from 'node:crypto'
 import { RELAY_DEFAULT_REGION, type RelayRegion } from '@orca-cloud/relay-contract/relay-regions'
+import { integer } from './assignment/assignment-rows.js'
 import type { SqlRow } from './database/database.js'
 import { z } from 'zod'
 import type { EdgeDeviceRow } from './edge-admin-client.js'
@@ -133,6 +134,13 @@ export class EdgeMoveDeferredError extends Error {
   }
 }
 
+// Another account holds the host on the edge. Never retried, and never at another epoch.
+export class EdgeOwnerConflictError extends Error {
+  constructor() {
+    super('relay_edge_owner_conflict')
+  }
+}
+
 export type Identity = { userId: string; relayHostId: string }
 
 type EpochSource = {
@@ -199,17 +207,6 @@ export const ExportedDeviceSchema = z
   })
   .strict()
 
-export function requestUnits(row: SqlRow): number {
-  return (
-    integer(row, 'reserved_controls') +
-    2 * integer(row, 'reserved_splices') +
-    integer(row, 'reserved_invites') +
-    integer(row, 'pending_installs') +
-    integer(row, 'pending_confirmations') +
-    integer(row, 'migration_leases')
-  )
-}
-
 export function deviceRow(row: SqlRow): EdgeDeviceRow {
   const out: Record<string, unknown> = {}
   for (const column of DEVICE_COLUMNS) {
@@ -222,20 +219,4 @@ export function deviceRow(row: SqlRow): EdgeDeviceRow {
           : value
   }
   return out as EdgeDeviceRow
-}
-
-export function integer(row: SqlRow, field: string): number {
-  const value = Number(row[field])
-  if (!Number.isSafeInteger(value)) {
-    throw new Error(`invalid_${field}`)
-  }
-  return value
-}
-
-export function text(row: SqlRow, field: string): string {
-  const value = row[field]
-  if (typeof value !== 'string') {
-    throw new Error(`invalid_${field}`)
-  }
-  return value
 }

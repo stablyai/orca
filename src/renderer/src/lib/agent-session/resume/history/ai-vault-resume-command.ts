@@ -58,6 +58,7 @@ export function buildAiVaultPreparedDropStartup(args: {
     | 'codexHome'
   >
   prepared: AiVaultPrepareSessionResumeResult
+  movedTo?: AiVaultResumeCommandSession['movedTo']
   worktreeId: string
 }): AiVaultResumeStartup | null {
   if (args.payload.sessionCwd === undefined || !args.payload.sessionFilePath) {
@@ -71,6 +72,7 @@ export function buildAiVaultPreparedDropStartup(args: {
         agent: args.payload.agent,
         sessionId: args.payload.sessionId,
         cwd: args.payload.sessionCwd,
+        movedTo: args.movedTo,
         codexHome: args.payload.codexHome ?? null,
         executionHostId: args.payload.sessionExecutionHostId,
         filePath: args.payload.sessionFilePath

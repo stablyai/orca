@@ -17,6 +17,10 @@ import {
   hasLocalPtyChildProcesses,
   inspectLocalPtyChildProcesses
 } from './local-pty-foreground-inspection'
+import {
+  readLocalPtyForegroundCommandLines as readLocalPtyForegroundCommandLinesImpl,
+  readOwnedLocalPtyForegroundCommandLines
+} from './local-pty-foreground-command-lines'
 import type { LocalPtyProviderOptions } from './local-pty-provider-types'
 import {
   steadyPollJudgesByJobMembership,
@@ -211,6 +215,16 @@ export class LocalPtyProvider implements IPtyProvider {
         hasChildProcesses: true,
         childProcessEvidence: 'unverifiable'
       }
+    }
+    if (options?.includeForegroundCommandLines === true) {
+      return await readOwnedLocalPtyForegroundCommandLines(
+        { id, proc, incarnation, foregroundProcess, childProcessEvidence },
+        {
+          readCommandLines: readLocalPtyForegroundCommandLinesImpl,
+          getProcess: (ptyId) => ptyProcesses.get(ptyId),
+          getIncarnation: (ptyId) => ptyIncarnations.get(ptyId)
+        }
+      )
     }
     return {
       foregroundProcess,

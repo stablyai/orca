@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Platform, type LayoutChangeEvent } from 'react-native'
+import type { NativeChatTurnJournal } from '#shared/native-chat/transcript/turns/native-chat-turn-membership'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type { MobileNativeChatRowToggle } from './mobile-native-chat-leave-tail-context'
 import { forgetMobileNativeChatPlace } from './use-mobile-native-chat-place-keeper'
@@ -86,7 +87,7 @@ export type MobileNativeChatTailFollow = {
   pinToTail: (event?: LayoutChangeEvent) => void
   pinToTailAfterContentResize: (_width: number, height: number) => void
   jumpToTail: () => void
-  /** Runs a send; once it lands, follows the tail unless the list pinned the sent row. */
+  /** Runs a send; once it lands, follows the tail unless the list pinned the sent row or the reader left. */
   sendWithPin: (send: () => Promise<boolean>) => Promise<boolean>
   onStructuredSendSettled: (clientMessageId: string) => void
   releaseFollow: () => void
@@ -111,14 +112,16 @@ export function useMobileNativeChatTailFollow(args: {
   scopeKey: string
   /** The agent's turn runs; a pinned send holds the view until it settles. */
   turnLive?: boolean
+  turnJournal?: NativeChatTurnJournal | null
 }): MobileNativeChatTailFollow {
-  const { hasItems, scopeKey, turnLive = false } = args
+  const { hasItems, scopeKey, turnLive = false, turnJournal } = args
   const listRef = useRef<MobileNativeChatListHandle | null>(null)
   const [showJumpToTail, setShowJumpToTail] = useState(false)
   const [readerAway, setReaderAway] = useState(false)
   // Event handlers read intent at event time, before a re-render lands.
   const followingRef = useRef(true)
   const atTailRef = useRef(true)
+  const readerLeftTailRef = useRef(false)
   const userScrollActiveRef = useRef(false)
   const userScrollSettleFrameRef = useRef<number | null>(null)
   const scopeKeyRef = useRef(scopeKey)
@@ -146,8 +149,10 @@ export function useMobileNativeChatTailFollow(args: {
     },
     [syncJumpToTail]
   )
+  const newestTurn = turnJournal?.latestTurn
   const pinned = useMobileNativeChatPinnedTurn(
     turnLive,
+    newestTurn && (newestTurn.turn.state === 'running' ? null : newestTurn.itemId),
     useCallback(() => setFollowing(true), [setFollowing])
   )
 
@@ -239,9 +244,10 @@ export function useMobileNativeChatTailFollow(args: {
   // Detach even on one-point reader moves; programmatic corrections must not alter intent.
   const onEndDistance = useCallback(
     (fromEnd: number, byReader: boolean) => {
-      pinned.sawEnd(fromEnd)
+      pinned.sawEnd(fromEnd, byReader)
       setAtTail(fromEnd <= AT_TAIL_SLOP)
       if (byReader) {
+        readerLeftTailRef.current = fromEnd > AT_TAIL_SLOP
         setFollowing(fromEnd <= 1 && !pinned.active())
         setReaderAway(fromEnd > 1)
       }
@@ -272,10 +278,19 @@ export function useMobileNativeChatTailFollow(args: {
     followTail(true)
   }, [followTail])
 
+  // A send from further up still brings its message into view.
+  const watchReaderLeaving = useCallback(() => {
+    if (!atTailRef.current) {
+      return () => false
+    }
+    readerLeftTailRef.current = false
+    return () => readerLeftTailRef.current && !atTailRef.current
+  }, [])
   const { sendWithPin, notePinned, chatChanged } = useMobileNativeChatSendWithPin({
     listRef,
     pinned,
-    jumpToTail
+    jumpToTail,
+    watchReaderLeaving
   })
 
   // The receipt belongs to the actual send, which may have waited offline.

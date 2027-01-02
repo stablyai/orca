@@ -32,13 +32,14 @@ function setup() {
       binding: {
         relayHostId: RELAY_HOST,
         relayDeviceId,
-        ownerIdentityKey: 'owner',
+        ownerIdentityKey: deps.ownerIdentityKey,
         inviteExpiresAt
       }
     }
   })
   const deps = {
     store,
+    ownerIdentityKey: 'owner',
     relay: { createPairingRelay },
     hostPublicKeyB64: Buffer.from(nacl.box.keyPair().publicKey).toString('base64'),
     bindRelay: (deviceId: string, binding: RelayDeviceBinding) =>
@@ -61,5 +62,20 @@ describe('minting a share offer', () => {
     ])
     expect(a.deviceId).toBe(b.deviceId)
     expect(store.list()).toHaveLength(1)
+  })
+
+  it('keeps a lasting pairing when asked again under another team', async () => {
+    const { store, deps } = setup()
+    const ask = { ...alice, devicePublicKey: key() }
+    const { deviceId } = await mintBotShareOffer(deps, ask)
+    const lasting = {
+      relayHostId: RELAY_HOST,
+      relayDeviceId: deviceId,
+      ownerIdentityKey: 'ada\0profile\0team-a'
+    }
+    await store.setRelayBinding(deviceId, lasting)
+    deps.ownerIdentityKey = 'ada\0profile\0team-b'
+    await mintBotShareOffer(deps, ask)
+    expect(store.get(deviceId)?.relayBinding).toEqual(lasting)
   })
 })

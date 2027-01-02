@@ -66,6 +66,20 @@ export function relativeWithinSkillFolder(
   return matches ? child.slice(prefix.length) : null
 }
 
+/** Whether `stat` is still the real folder (not a link) seen before. */
+export function isSameRealDir(
+  stat: BigIntStats | null,
+  seen: { dev: bigint; ino: bigint }
+): stat is BigIntStats {
+  return (
+    stat !== null &&
+    stat.isDirectory() &&
+    !stat.isSymbolicLink() &&
+    stat.dev === seen.dev &&
+    stat.ino === seen.ino
+  )
+}
+
 /** Checks `lstat`, distinguishing confirmed absence from unreadable permission/lock errors. */
 export async function inspectPathState(
   path: string
@@ -145,7 +159,8 @@ export async function readSortedDirectoryNames(
   return { status: 'ok', names }
 }
 
-function exceedsFileLimits(
+/** Whether the file just counted goes over the limit for files, one file's size or the total size. */
+export function exceedsFileLimits(
   entryStat: BigIntStats,
   counters: WalkCounters,
   limits: SkillCopyLimits

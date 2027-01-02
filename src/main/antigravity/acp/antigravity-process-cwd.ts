@@ -5,7 +5,7 @@ import { stripWin32LongPathPrefix } from '#shared/file-access/windows-path-acces
 
 const WINDOWS_DRIVE_PATH = /^[A-Za-z]:[\\/]/
 
-export type AntigravityProcessCwdOptions = {
+type AntigravityProcessCwdOptions = {
   platform?: NodeJS.Platform
   homedir?: () => string
   tmpdir?: () => string

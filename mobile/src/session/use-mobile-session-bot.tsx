@@ -34,7 +34,8 @@ import { botStatusLine } from '../bots/host-bot-row-facts'
 import { botHomeWorktreeId, hostBotsKey } from '../bots/core/host-bots-read'
 import { readListedHostBots } from '../bots/core/host-bot-store'
 import { readBotItemNumberTarget } from '../bots/items/bot-item-number-open'
-import { botAgentLabel, botStatusFromDots } from '../bots/core/mobile-bot-sheet-copy'
+import { botStatusFromDots, useBotAgentLabels } from '../bots/core/mobile-bot-sheet-copy'
+import { useLeaveMovedBot } from './use-leave-moved-bot'
 import { useRouteBot } from '../bots/panel/use-route-bot'
 import { useNow } from '../hooks/use-now'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -72,7 +73,7 @@ export function useMobileSessionBot(
   const { showToast } = scope.feedback
   const { getSendCompletionGeneration } = scope.nativeChat
   const { showCreateTabDrawer, botItemsPageSlot } = scope.sheets
-  const { canDockItems, activePanel, setActivePanel } = scope.screenLayout
+  const { canDockItems, dockedPanel, setActivePanel } = scope.screenLayout
   const { handlePanelTap } = scope.panelRoutes
   const executionHost = useWorkspaceExecutionHost()
   const botsOnPhone = useRouteCapability(BOTS_MOBILE_RUNTIME_CAPABILITY)
@@ -80,11 +81,18 @@ export function useMobileSessionBot(
   const itemsInFront = useBotItemsPageInFront(pageKey)
   const shown = useRouteShown()
   // Only a folder can be a bot's home, and only on a host that serves bots to phones.
+  const mayBeBotHome = isFolderWorkspaceRoute && botsOnPhone && hostId !== undefined
+  const botMoved = useLeaveMovedBot(
+    { hostId, worktreeId },
+    mayBeBotHome ? hostBotsKey(hostId, executionHost) : null,
+    visibleTabs,
+    itemsInFront
+  )
   const routeBot = useRouteBot({
     client,
     connState,
     worktreeId,
-    enabled: isFolderWorkspaceRoute && botsOnPhone && hostId !== undefined,
+    enabled: mayBeBotHome,
     // Its pushed Items page draws from this read; a chat opened over that page has its own.
     active: shown || itemsInFront,
     hostKey: hostBotsKey(hostId ?? '', executionHost)
@@ -92,11 +100,12 @@ export function useMobileSessionBot(
   // The Items page, on a host that serves items to phones.
   const itemsOnPhone = useRouteCapability(BOTS_ITEMS_RUNTIME_CAPABILITY) && routeBot !== null
   const t = useMobileTranslation()
+  const agentLabel = useBotAgentLabels(hostId ? hostBotsKey(hostId, executionHost) : undefined)
   // A bot chat refused by a computer too old for it names that computer.
   const hostUpdateLine = useHostUpdateToast().message
   // Where the docked Items page shows; a pushed one carries its own. Closed, the next opens on the list.
   const [botPanel, setBotPanel] = useState<BotPanelOpen>(ITEMS_LIST)
-  if (activePanel !== 'items' && botPanel !== ITEMS_LIST) {
+  if (dockedPanel !== 'items' && botPanel !== ITEMS_LIST) {
     setBotPanel(ITEMS_LIST)
   }
   const refreshRouteBot = routeBot?.refresh
@@ -296,7 +305,7 @@ export function useMobileSessionBot(
     // The Allow/Deny card above the composer is the one approval surface; the header keeps its connection line.
     return status === 'permission' && !routeBot.bot.paused
       ? null
-      : { status, line: botStatusLine(status, routeBot.bot.paused, t) }
+      : { status, line: botStatusLine(status, routeBot.bot, t) }
   }, [routeBot, visibleTabs, now, t])
 
   // The agents enabled on the host, as its + menu lists them, read as + opens; only the bot's own
@@ -316,15 +325,16 @@ export function useMobileSessionBot(
     if (!showCreateTabDrawer || !client || !sideChatsKey || !routeBotAgent) {
       return
     }
-    let live = true
-    void readHostNewChatAgents(client, routeBotAgent).then((agents) => {
-      if (live) {
-        setAgentChoices({ client, key: sideChatsKey, agents })
-      }
-    })
-    return () => {
-      live = false
-    }
+    const reading = new AbortController()
+    void readHostNewChatAgents(client, routeBotAgent, reading.signal).then(
+      (agents) => {
+        if (!reading.signal.aborted) {
+          setAgentChoices({ client, key: sideChatsKey, agents })
+        }
+      },
+      () => undefined
+    )
+    return () => reading.abort()
   }, [showCreateTabDrawer, client, sideChatsKey, routeBotAgent])
   const hostAgents =
     agentChoices?.client === client && agentChoices.key === sideChatsKey
@@ -403,7 +413,7 @@ export function useMobileSessionBot(
         routeBot.bot,
         hostAgents?.filter(({ agent }) => isBotAgent(agent) || agent === routeBot.bot.agent) ?? null
       ).map(({ agent, unavailable }) => {
-        const agentName = botAgentLabel(agent)
+        const agentName = agentLabel(agent)
         const unavailableLabel =
           unavailable && agent !== routeBot.bot.agent
             ? t('bots.newAgentChatUnavailable', 'Unavailable')
@@ -431,6 +441,7 @@ export function useMobileSessionBot(
 
   return {
     routeBot,
+    botMoved,
     coverBot,
     coverTitle: opensSettings
       ? t('common.loading', 'Loading…')

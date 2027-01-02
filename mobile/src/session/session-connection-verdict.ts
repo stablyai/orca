@@ -67,6 +67,10 @@ export function sessionStatusLine(args: {
 }): SessionStatusLine {
   const { verdict } = args
   // Why: errors skip the calm window, like the host header; a short drop never produces one.
+  if (verdict.kind === 'auth-failed') {
+    // Short enough for the header; the banner under it has the way on.
+    return { label: mobileSessionStatusLabel('auth-failed', args.t), withRetrySuffix: false }
+  }
   if (isSessionErrorVerdict(verdict)) {
     return { label: verdictDisplayLabel(verdict, args.t), withRetrySuffix: args.retryShown }
   }
@@ -80,6 +84,20 @@ export function sessionStatusLine(args: {
     label: mobileSessionStatusLabel(args.presentedConnState, args.t),
     withRetrySuffix: args.retryShown
   }
+}
+
+/** A chat's state in a word or two, for its header; the card above its message box says the rest. */
+export function sessionChatStatusWord(
+  verdict: ConnectionVerdict,
+  presentedConnState: ConnectionState,
+  t: Translate
+): string {
+  if (verdict.kind === 'auth-failed') {
+    return t('session.header.notPaired', 'Not paired')
+  }
+  return isConnectionOutage(verdict)
+    ? t('agents.sections.offline', 'Offline')
+    : mobileSessionStatusLabel(presentedConnState, t)
 }
 
 /** The header dot: the calmed state with no verdict during a hidden drop, else the verdict's severity. */

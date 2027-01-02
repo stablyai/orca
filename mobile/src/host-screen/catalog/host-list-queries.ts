@@ -17,6 +17,7 @@ import {
   ServerRowSnapshots,
   type ServerWorkspaces
 } from '../../worktree/execution-hosts/server-workspaces'
+import { acceptedRowWrites } from '../../worktree/catalog/accepted-row-writes'
 import {
   readWorktreeCatalogSnapshot,
   type WorktreeCatalogSnapshot
@@ -98,12 +99,19 @@ function withoutAgentState(row: Worktree): Worktree {
   return keptLine ? { ...rest, keptLine } : rest
 }
 
+/** `writesSeen`: the last accepted row write it was read after. */
+type HostWorktreeCatalog = WorktreeCatalogSnapshot & { writesSeen?: number }
+
 export const hostWorktreeCatalogQuery = defineHostQuery<
   typeof NO_HOST_LIST_INPUT,
-  WorktreeCatalogSnapshot
+  HostWorktreeCatalog
 >({
   family: 'worktree.ps',
-  fetch: (client, _target, _input, previous) => readWorktreeCatalogSnapshot(client, previous),
+  fetch: async (client, _target, _input, previous) => {
+    const writesSeen = acceptedRowWrites()
+    const catalog: HostWorktreeCatalog = await readWorktreeCatalogSnapshot(client, previous)
+    return (catalog.writesSeen ?? 0) === writesSeen ? catalog : { ...catalog, writesSeen }
+  },
   staleTime: HOST_LIST_POLL_MS,
   gcTime: 30 * 60_000,
   // A hidden page reads nothing on change events; coming back reads what it missed.
@@ -138,19 +146,22 @@ export const hostWorktreeCatalogKey = (hostId: string) =>
   hostQueryKey(hostId, hostWorktreeCatalogQuery.family, HOST_LIST_TARGET, NO_HOST_LIST_INPUT)
 
 /** The host's catalog as this JS world last read it, or null; a copy, since screens may sort it in place. */
-export function cachedHostWorktrees(
+export function cachedHostCatalog(
   queryClient: QueryClient,
   hostId: string | undefined
-): Worktree[] | null {
+): { worktrees: Worktree[]; writesSeen: number } | null {
   if (!hostId) {
     return null
   }
-  const cached =
-    queryClient.getQueryData<WorktreeCatalogSnapshot>(hostWorktreeCatalogKey(hostId)) ??
-    // Native Home's last read, for the wide layout's host list beside it; shown only, never a delta base.
-    queryClient.getQueryData<{ catalog?: WorktreeCatalogSnapshot }>(homeWorktreeCountsKey(hostId))
-      ?.catalog
-  return cached ? [...cached.worktrees] : null
+  const own = queryClient.getQueryData<HostWorktreeCatalog>(hostWorktreeCatalogKey(hostId))
+  // Native Home's last read, for the wide layout's host list beside it; shown only, never a delta base.
+  const home = queryClient.getQueryData<{ catalog?: WorktreeCatalogSnapshot; writesSeen?: number }>(
+    homeWorktreeCountsKey(hostId)
+  )
+  const worktrees = (own ?? home?.catalog)?.worktrees
+  return worktrees
+    ? { worktrees: [...worktrees], writesSeen: (own ?? home)?.writesSeen ?? 0 }
+    : null
 }
 
 const serverRowSnapshots = {
@@ -271,7 +282,7 @@ export const hostRepoCatalogQuery = defineHostQuery<typeof NO_HOST_LIST_INPUT, H
 // A relayed server's repo changes are not signalled to the phone, so its read holds no event stream.
 export const relayedHostRepoCatalogQuery = { ...hostRepoCatalogQuery, signal: undefined }
 
-/** Host badges are read only for mixed-host or SSH catalogs. */
+/** Whether the catalog alone calls for host badges: it has mixed hosts or SSH. */
 export function catalogNeedsHostLabels(catalog: readonly HostRepoCatalogRow[]): boolean {
   // Count repos, not an id-keyed map: the same repo id may exist on two hosts.
   const hostIds = new Set(catalog.map((repo) => getRepoExecutionHostId(repo)))

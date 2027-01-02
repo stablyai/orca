@@ -1,6 +1,6 @@
 import { ScanQrCode, Settings, UserRound } from 'lucide-react-native'
 import { Text, useWindowDimensions, View } from 'react-native'
-import { useRouter } from 'expo-router'
+import { useRouteHandoff } from '../../navigation/route-handoff'
 import { OrcaLogo } from '../../components/icons/OrcaLogo'
 import { MotionView } from '../../components/motion/css-transition'
 import { MOTION_ROLES } from '../../components/motion/motion-roles'
@@ -24,7 +24,7 @@ const SIGN_IN_FADE = { duration: MOTION_ROLES.contentSwap.crossfadeMs, curve: EA
 /** Home for a phone with no computer and no account. */
 export function AccountStartScreen() {
   const t = useMobileTranslation()
-  const router = useRouter()
+  const router = useRouteHandoff()
   const colors = useMobileColors()
   const text = useThemedStyles(accountTextStylesSheet)
   const styles = useThemedStyles(stylesSheet)
@@ -68,7 +68,7 @@ export function AccountStartScreen() {
           <>
             <AccountButton
               tone="primary"
-              icon={<ScanQrCode size={18} color={colors.onAccent} strokeWidth={2.2} />}
+              icon={<ScanQrCode size={18} color={colors.bgBase} strokeWidth={2.2} />}
               label={t('account.start.scan', 'Scan QR code')}
               onPress={() => router.push('/pair-scan')}
             />

@@ -35,7 +35,7 @@ export type AntigravityReconcilePlanInput = {
   check: () => void
 }
 
-export type PlanAntigravityReconcileResult =
+type PlanAntigravityReconcileResult =
   | { kind: 'plans'; plans: HistoryCatchUpPlan[] }
   | {
       kind: 'cooldown'

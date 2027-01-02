@@ -10,23 +10,24 @@ import {
 import { Button } from '@/components/ui/button'
 import type { PortForwardEntry } from '#shared/remote-runtime/ssh/ssh-types'
 import { useTranslate } from '@/i18n/use-translate'
+import { useDialogFocusReturn } from '@/components/dismiss/use-dialog-focus-return'
 import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { Input } from '@/components/ui/input'
-import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
   addPortForward,
   portForwardOwnerKey,
   updatePortForward,
   type PortForwardOwner
 } from './port-forward-owner'
-
-// Remap privileged ports to avoid EACCES when binding locally without root.
-function safeLocalPort(remotePort: number): number {
-  if (remotePort < 1024) {
-    return remotePort + 10000
-  }
-  return remotePort
-}
+import {
+  localPortAfterRemoteEdit,
+  parsePort,
+  portForwardFailure,
+  valuesForNewPortForward,
+  valuesOfPortForward,
+  type PortForwardFormError,
+  type PortForwardFormValues
+} from './port-forward-form-values'
 
 // The owner is pinned when the dialog opens so worktree navigation cannot redirect the forward.
 export type PortForwardDialogState =
@@ -38,9 +39,22 @@ export type PortForwardDialogState =
     }
   | { mode: 'edit'; owner: PortForwardOwner; entry: PortForwardEntry }
 
-function parsePort(value: string): number | null {
-  const number = Number(value)
-  return /^\d+$/.test(value.trim()) && number > 0 && number <= 65535 ? number : null
+const NO_VALUES: PortForwardFormValues = {
+  remotePort: '',
+  localPort: '',
+  remoteHost: 'localhost',
+  label: ''
+}
+
+function initialValues(state: PortForwardDialogState): PortForwardFormValues {
+  switch (state.mode) {
+    case 'edit':
+      return valuesOfPortForward(state.entry)
+    case 'add':
+      return valuesForNewPortForward(state.defaults)
+    case 'closed':
+      return NO_VALUES
+  }
 }
 
 export function SshPortForwardDialog({
@@ -51,35 +65,11 @@ export function SshPortForwardDialog({
   onClose: () => void
 }): React.JSX.Element {
   const isOpen = state.mode !== 'closed'
+  // No DialogTrigger: Radix only refocuses that, so closing would drop the keyboard on the page.
+  const returnFocus = useDialogFocusReturn(isOpen)
   const [unsaved, setUnsaved] = useState(false)
 
-  const initialRemotePort =
-    state.mode === 'edit'
-      ? state.entry.remotePort.toString()
-      : state.mode === 'add'
-        ? (state.defaults.remotePort?.toString() ?? '')
-        : ''
-
-  const initialLocalPort =
-    state.mode === 'edit'
-      ? state.entry.localPort.toString()
-      : state.mode === 'add' && state.defaults.remotePort != null
-        ? safeLocalPort(state.defaults.remotePort).toString()
-        : ''
-
-  const initialRemoteHost =
-    state.mode === 'edit'
-      ? state.entry.remoteHost
-      : state.mode === 'add'
-        ? (state.defaults.remoteHost ?? 'localhost')
-        : 'localhost'
-
-  const initialLabel =
-    state.mode === 'edit'
-      ? (state.entry.label ?? '')
-      : state.mode === 'add'
-        ? (state.defaults.label ?? '')
-        : ''
+  const initial = initialValues(state)
 
   return (
     <Dialog
@@ -95,20 +85,18 @@ export function SshPortForwardDialog({
         scrollable
         className="grid-rows-[auto_minmax(4rem,1fr)_auto]"
         onInteractOutside={preventOutsideDismissWhenDirty(() => unsaved)}
+        onCloseAutoFocus={returnFocus}
       >
         {state.mode !== 'closed' && (
           <PortForwardForm
             key={
               state.mode === 'edit'
                 ? `edit-${state.entry.id}`
-                : `add-${portForwardOwnerKey(state.owner)}-${initialRemotePort}-${initialRemoteHost}`
+                : `add-${portForwardOwnerKey(state.owner)}-${initial.remotePort}-${initial.remoteHost}`
             }
             mode={state.mode}
             editId={state.mode === 'edit' ? state.entry.id : undefined}
-            initialRemotePort={initialRemotePort}
-            initialLocalPort={initialLocalPort}
-            initialRemoteHost={initialRemoteHost}
-            initialLabel={initialLabel}
+            initial={initial}
             owner={state.owner}
             onClose={onClose}
             onUnsavedChange={setUnsaved}
@@ -122,34 +110,28 @@ export function SshPortForwardDialog({
 function PortForwardForm({
   mode,
   editId,
-  initialRemotePort,
-  initialLocalPort,
-  initialRemoteHost,
-  initialLabel,
+  initial,
   owner,
   onClose,
   onUnsavedChange
 }: {
   mode: 'add' | 'edit'
   editId?: string
-  initialRemotePort: string
-  initialLocalPort: string
-  initialRemoteHost: string
-  initialLabel: string
+  initial: PortForwardFormValues
   owner: PortForwardOwner
   onClose: () => void
   onUnsavedChange: (unsaved: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const [remotePort, setRemotePort] = useState(initialRemotePort)
-  const [localPort, setLocalPort] = useState(initialLocalPort)
-  const [remoteHost, setRemoteHost] = useState(initialRemoteHost)
-  const [label, setLabel] = useState(initialLabel)
+  const [remotePort, setRemotePort] = useState(initial.remotePort)
+  const [localPort, setLocalPort] = useState(initial.localPort)
+  const [remoteHost, setRemoteHost] = useState(initial.remoteHost)
+  const [label, setLabel] = useState(initial.label)
   const unsaved =
-    remotePort !== initialRemotePort ||
-    localPort !== initialLocalPort ||
-    remoteHost !== initialRemoteHost ||
-    label !== initialLabel
+    remotePort !== initial.remotePort ||
+    localPort !== initial.localPort ||
+    remoteHost !== initial.remoteHost ||
+    label !== initial.label
   useEffect(() => {
     onUnsavedChange(unsaved)
     return () => onUnsavedChange(false)
@@ -157,10 +139,7 @@ function PortForwardForm({
   const remoteInput = useRef<HTMLInputElement>(null)
   const localInput = useRef<HTMLInputElement>(null)
   const errorId = useId()
-  const [error, setError] = useState<{
-    field: 'remote' | 'local' | 'form'
-    message: string
-  } | null>(null)
+  const [error, setError] = useState<PortForwardFormError | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
   function portError(field: 'remote' | 'local', message: string): void {
@@ -218,27 +197,11 @@ function PortForwardForm({
         onClose()
       }
     } catch (err) {
-      const msg = readIpcErrorDetail(err) ?? String(err)
-      if (msg.includes('EADDRINUSE') || msg.includes('already in use')) {
-        portError(
-          'local',
-          t(
-            'auto.components.right.sidebar.PortsPanel.localPortInUse',
-            'Port {{port}} is already in use. Choose a different local port.',
-            { port: lPort }
-          )
-        )
-      } else if (msg.includes('EACCES') || msg.includes('permission denied')) {
-        portError(
-          'local',
-          t(
-            'auto.components.right.sidebar.PortsPanel.localPortRequiresPrivileges',
-            'Port {{port}} requires elevated privileges. Use a local port \u2265 1024.',
-            { port: lPort }
-          )
-        )
+      const failure = portForwardFailure(err, lPort, t)
+      if (failure.field === 'form') {
+        setError(failure)
       } else {
-        setError({ field: 'form', message: msg })
+        portError(failure.field, failure.message)
       }
     }
     setSubmitting(false)
@@ -297,14 +260,9 @@ function PortForwardForm({
               onChange={(e) => {
                 const value = e.target.value
                 setRemotePort(value)
-                const prev = parsePort(remotePort)
-                const cur = parsePort(localPort)
-                if (
-                  !localPort ||
-                  (prev !== null && (cur === prev || cur === safeLocalPort(prev)))
-                ) {
-                  const next = parsePort(value)
-                  setLocalPort(next === null ? '' : safeLocalPort(next).toString())
+                const followed = localPortAfterRemoteEdit({ remotePort, localPort }, value)
+                if (followed !== null) {
+                  setLocalPort(followed)
                 }
               }}
               placeholder="3000"

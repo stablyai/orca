@@ -21,11 +21,14 @@ import {
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import { errorMessage } from '#shared/errors/error-message'
 import { rethrowWslBridgeOfflineRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { readMountPoints } from '../../../filesystem/undeletable-folder'
 import { removeCompanionCheckout } from './companion-checkout-removal'
 import { companionMarkerInodeMatches } from './companion-marker-identity'
 import {
   assertCompanionMembersCleanForRemoval,
-  assertCompanionSubmodulesSafe
+  assertCompanionSubmodulesSafe,
+  assertNoWorktreeInsideCompanion,
+  ensureCompanionsDeletable
 } from './companion-removal-preflight'
 import { isTaskFolderMemberDeleted } from './deleted-task-folder-member'
 import { runTaskFolderGit } from './task-folder-git'
@@ -40,7 +43,7 @@ import {
   verifyGitMemberCheckoutDir
 } from './task-folder-symlink'
 
-export { assertCompanionMembersCleanForRemoval }
+export { assertCompanionMembersCleanForRemoval, ensureCompanionsDeletable }
 
 type WorktreeMetaStore = {
   getWorktreeMeta?: (worktreeId: string) => WorktreeMeta | undefined
@@ -64,7 +67,11 @@ export async function assertStoredWorktreeCompanionsClean(
   force?: boolean,
   hostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID,
   discardSubmoduleWork = false,
-  checkForcedChanges = false
+  options: {
+    checkForcedChanges?: boolean
+    beforeArchive?: boolean
+    mounts?: Promise<string[]>
+  } = {}
 ): Promise<void> {
   if (!store) {
     return
@@ -73,6 +80,11 @@ export async function assertStoredWorktreeCompanionsClean(
   if (!meta?.taskFolderMembers) {
     return
   }
+  const mounts = options.beforeArchive ? undefined : (options.mounts ?? readMountPoints())
+  // Before Git, whose status would wait on a drive that no longer answers.
+  if (mounts) {
+    await ensureCompanionsDeletable(meta, anchorCheckoutPath, { mounts, skipFolders: true })
+  }
   await assertCompanionMembersCleanForRemoval({
     members: meta.taskFolderMembers,
     taskFolderRoot: meta.taskFolderRoot,
@@ -80,8 +92,11 @@ export async function assertStoredWorktreeCompanionsClean(
     anchorCheckoutPath,
     force,
     discardSubmoduleWork,
-    checkForcedChanges
+    checkForcedChanges: options.checkForcedChanges
   })
+  if (mounts) {
+    await ensureCompanionsDeletable(meta, anchorCheckoutPath, { mounts })
+  }
 }
 
 export async function cleanupStoredWorktreeCompanions(
@@ -92,6 +107,7 @@ export async function cleanupStoredWorktreeCompanions(
     force?: boolean
     discardSubmoduleWork?: boolean
     keepCompanionChanges?: boolean
+    beforeCompanionDelete?: (path: string) => Promise<void>
     deleteBranch?: boolean
     hostId?: ExecutionHostId
     isRetry?: boolean
@@ -113,6 +129,7 @@ export async function cleanupStoredWorktreeCompanions(
     force: options?.force,
     discardSubmoduleWork: options?.discardSubmoduleWork,
     keepCompanionChanges: options?.keepCompanionChanges,
+    beforeCompanionDelete: options?.beforeCompanionDelete,
     deleteBranch: options?.deleteBranch,
     isRetry: options?.isRetry,
     onRemainingMembers: (remaining) => {
@@ -131,7 +148,7 @@ export async function cleanupStoredWorktreeCompanions(
   })
 }
 
-export async function cleanupCompanionMembersForWorktree(args: {
+export async function cleanupCompanionMembersForWorktree(request: {
   taskFolderRoot: string
   members: readonly TaskFolderMemberCheckout[]
   anchorCheckoutPath: string
@@ -139,11 +156,14 @@ export async function cleanupCompanionMembersForWorktree(args: {
   force?: boolean
   discardSubmoduleWork?: boolean
   keepCompanionChanges?: boolean
+  beforeCompanionDelete?: (path: string) => Promise<void>
   forceBranchDelete?: boolean
   deleteBranch?: boolean
   isRetry?: boolean
   onRemainingMembers?: (remaining: TaskFolderMemberCheckout[]) => void
 }): Promise<void> {
+  // As in the check before it, only kept changes may stop the delete of these repositories.
+  const args = { ...request, force: request.force || request.keepCompanionChanges }
   const rootIdentity = await assertRealTaskFolderRoot(args.taskFolderRoot)
   const normalizedAnchor = args.anchorCheckoutPath ? path.resolve(args.anchorCheckoutPath) : null
   const manifestPath = path.join(args.taskFolderRoot, '.orca-task-folder.json')
@@ -224,6 +244,7 @@ export async function cleanupCompanionMembersForWorktree(args: {
                 checkForcedChanges: true
               })
             : assertCompanionSubmodulesSafe(member, args))
+          await assertNoWorktreeInsideCompanion(member)
           await removeCompanionCheckout(member, checkedOutBranch, args)
         } else if (!args.force) {
           // A moved checkout can still depend on its original registration and index.

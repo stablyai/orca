@@ -13,7 +13,8 @@ export type ControlAttachment = {
   deadline: number
   challengeId?: string
   expectedProof?: string
-  hello?: { previousGeneration?: number; controlResumeSecret?: string }
+  // `assignmentEpoch` is absent on attachments from before it was kept.
+  hello?: { assignmentEpoch?: number; previousGeneration?: number; controlResumeSecret?: string }
   // Decided at hello, as the cells do: it is part of the proof transcript.
   rebind?: boolean
   generation?: number

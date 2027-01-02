@@ -26,6 +26,15 @@ final class MobileWebShellBackEdgeSwipe: NSObject, UIGestureRecognizerDelegate {
     return touch.location(in: view).x <= 20
   }
 
+  /// Every pan in the page waits: WebKit gives each sideways scroller inside it, as over code, its own.
+  func gestureRecognizer(
+    _ recognizer: UIGestureRecognizer,
+    shouldBeRequiredToFailBy other: UIGestureRecognizer
+  ) -> Bool {
+    guard let view = recognizer.view, let scroller = other.view as? UIScrollView else { return false }
+    return other === scroller.panGestureRecognizer && scroller.isDescendant(of: view)
+  }
+
   func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
     let velocity = pan.velocity(in: pan.view)
     return velocity.x > abs(velocity.y)

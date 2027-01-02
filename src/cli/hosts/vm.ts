@@ -1,8 +1,10 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { CommandHandler } from '../dispatch/dispatch'
+import { resolveCallerFilePath } from '../arguments/caller-file-path'
+import { getPresentStringFlag } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { parseOrcaYaml } from '#shared/workspace-setup/orca-yaml'
+import { parseOrcaYaml, parseOrcaYamlFile } from '#shared/workspace-setup/orca-yaml'
 import {
   getEphemeralVmRecipeResultProjectRoot,
   type EphemeralVmRecipeDoctorCheck,
@@ -28,7 +30,8 @@ export const VM_HANDLERS: Record<string, CommandHandler> = {
     if (!recipeId) {
       throw new RuntimeClientError('invalid_argument', 'Missing recipe id.')
     }
-    const repoPath = getStringFlag(flags, 'repo-path') ?? cwd
+    const repoPathFlag = getPresentStringFlag(flags, 'repo-path')
+    const repoPath = repoPathFlag ? resolveCallerFilePath(repoPathFlag, cwd) : cwd
     const shouldProvision = flags.get('provision') === true || flags.get('connect') === true
     const result = shouldProvision
       ? await doctorRecipeWithProvision(repoPath, recipeId)
@@ -62,7 +65,22 @@ function doctorRecipe(repoPath: string, recipeId: string): DoctorResult {
     }
   }
 
-  const hooks = parseOrcaYaml(readTextFile(yamlPath))
+  const hooks = parseOrcaYamlFile(readTextFile(yamlPath))
+  if (hooks === undefined) {
+    return {
+      recipeId,
+      repoPath,
+      ok: false,
+      checks: [
+        {
+          id: 'orca_yaml.parse',
+          status: 'fail',
+          message: 'orca.yaml could not be parsed.'
+        }
+      ]
+    }
+  }
+
   const parseCheck: EphemeralVmRecipeDoctorCheck = {
     id: 'orca_yaml.parse',
     status: hooks ? 'pass' : 'fail',

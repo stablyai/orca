@@ -134,7 +134,7 @@ async function confirmSlotLogin(
   return effective?.readable && !effective.grantId ? 'absent' : 'disk'
 }
 
-export type AgyUnifiedSlotMove = {
+type AgyUnifiedSlotMove = {
   epoch: number
   confirm: (
     effective: AgyLoginStoreSnapshot | undefined,

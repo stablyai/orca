@@ -40,11 +40,15 @@ export function isActiveTeamSessionUnreadable(): boolean {
 }
 
 export function areActiveTeamCapabilitiesKnown(): boolean {
-  return active?.known === true
+  return active?.known === true && !isActiveTeamSessionUnreadable()
+}
+
+export function getActiveTeamProfile(): OrcaProfileSummary | undefined {
+  return active?.profile
 }
 
 export function getActiveTeamRules(): Pick<ActiveTeamProfile, 'profile' | 'session'> | undefined {
-  if (active?.known) {
+  if (active && areActiveTeamCapabilitiesKnown()) {
     return { profile: active.profile, session: getActiveCloudSession() }
   }
   return undefined
@@ -207,6 +211,9 @@ export function observeActiveTeamProfile(root: string, profile: OrcaProfileSumma
     active = { root, profile, session: undefined, known: !profile.cloud, sessionRevision: 0 }
   } else {
     active.profile = profile
+    if (!profile.cloud) {
+      active.sessionUnreadable = false
+    }
   }
   publishChange(previous)
 }
@@ -229,7 +236,7 @@ export function observeActiveTeamSession(
         computerKey: session.computerKey
       }
     : undefined
-  active.sessionUnreadable = unreadable
+  active.sessionUnreadable = !session && unreadable
   active.sessionRevision++
   publishChange(previous, !session)
 }

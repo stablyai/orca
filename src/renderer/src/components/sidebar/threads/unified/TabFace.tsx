@@ -19,7 +19,6 @@ import { getEditorDisplayLabel } from '@/store/slices/editor/presentation/editor
 import { firstOpenFileById } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { structuredChatDisplayName } from '#shared/agent-session/view/structured-chat-row-name'
-import { agentTypeToIconAgent } from '#shared/agent-status/presentation/agent-type-icon-agent'
 import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import { disambiguatePlainShellTabTitles } from '#shared/workspace-layout/tab-groups/tab-title-resolution'
 import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
@@ -147,7 +146,13 @@ function ChatFace({ tab, children }: Props): ReactElement {
   const t = useTranslate()
   const { chatNaming, preWork } = useStructuredChatTabPresentation(tab, tab.label, false, undefined)
   return children({
-    icon: <AgentIcon agent={agentTypeToIconAgent(preWork?.agent)} className="size-full" />,
+    icon: (
+      <AgentIcon
+        agent={preWork?.agent === 'unknown' ? null : preWork?.agent}
+        executionHostId={tab.executionHostId ?? undefined}
+        className="size-full"
+      />
+    ),
     title: structuredChatDisplayName(
       tab.customLabel,
       chatNaming.name,

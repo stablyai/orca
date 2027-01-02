@@ -3,7 +3,11 @@
 // connectors, the apps Add to <bot> lists, Composio's apps, then Add by URL. A tap adds; one already on the bot
 // says Added and opens its page.
 import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/create/bot-templates'
-import { foldSearchText } from '../../../../src/shared/locale-lowercase-index'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toSearchWords
+} from '#shared/quick-open/quick-open-path-search'
 import {
   BOT_APP_CATEGORIES,
   BOT_MCP_APPS,
@@ -15,6 +19,7 @@ import { View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Plus, ListFilter, Webhook } from 'lucide-react-native'
 import { MobileNoMatchState } from '../../components/feedback/MobileStateView'
+import { AppLogo } from '../../components/icons/AppLogo'
 import { LIST_LEADING_INSET, ListRow } from '../../components/list/ListGroup'
 import { BottomSearchBar } from '../../components/nav-bar/BottomSearchBar'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
@@ -25,12 +30,9 @@ import {
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { SettingsSection } from '../../settings/settings-screen-frame'
-import { radii } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MobileConnectorLogo } from './MobileConnectorSourceIcon'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { AppLogo } from './MobileBotComposio'
 import { useComposioCatalog } from './use-composio-catalog'
 import {
   botMcpAppLine,
@@ -60,16 +62,6 @@ const CATEGORY: Record<AddConnectorOption['id'], BotAppCategory | null> = {
   linear: 'docs',
   google: 'mail',
   webhooks: null
-}
-
-/** An app's own logo, its corners rounded so a full-square logo reads as a small app tile. */
-export function AppLogoMark({ slug }: { slug: string }) {
-  const styles = useThemedStyles(stylesSheet)
-  return (
-    <View style={styles.logo}>
-      <AppLogo slug={slug} size={ICON} />
-    </View>
-  )
 }
 
 export function MobileBotAddConnector(props: {
@@ -147,7 +139,11 @@ export function MobileBotAddConnector(props: {
   }
   const mineLabel = t('bots.apps.onBot', 'On {{bot}}', { bot: props.botName })
   const listed = props.options.filter((option) => option.added || option.add)
-  const needle = foldSearchText(query.trim())
+  const searchWords = toSearchWords(query)
+  const matchesSearch = (text: string): boolean => {
+    const folded = foldSearchText(text)
+    return searchWords.every((word) => includesComposedSearchText(folded, word))
+  }
   // In Add to <bot>'s order: by category, then as listed.
   const mcpApps = BOT_APP_CATEGORIES.flatMap((category) =>
     BOT_MCP_APPS.filter((app) => app.category === category)
@@ -160,21 +156,21 @@ export function MobileBotAddConnector(props: {
   const shown = listed.filter(
     (option) =>
       (filter === null || (filter === 'mine' ? option.added : CATEGORY[option.id] === filter)) &&
-      (needle === '' ||
-        foldSearchText(`${copy[option.id].name} ${copy[option.id].line}`).includes(needle))
+      matchesSearch(`${copy[option.id].name} ${copy[option.id].line}`)
   )
   const mcpShown = mcpApps.filter(
     (app) =>
       (filter === null ||
         (filter === 'mine' ? props.apps.added.has(app.id) : app.category === filter)) &&
-      (needle === '' || foldSearchText(`${app.name} ${botMcpAppLine(app, t)}`).includes(needle))
+      matchesSearch(`${app.name} ${botMcpAppLine(app, t)}`)
   )
   const { composio } = props
   const added = (slug: string) => composio.active.includes(slug)
   // An app listed above is offered there, not again under Composio, as the desktop does.
   const direct = new Set(mcpApps.flatMap((app) => app.composio ?? []))
   // Browsing or searching with a key reads Composio's whole catalog, as the desktop's does.
-  const fromCatalog = composio.catalog !== null && (browsing || needle !== '') && filter === null
+  const fromCatalog =
+    composio.catalog !== null && (browsing || searchWords.length > 0) && filter === null
   const catalog = useComposioCatalog(
     composio.catalog?.client ?? null,
     composio.catalog?.botId ?? '',
@@ -188,10 +184,10 @@ export function MobileBotAddConnector(props: {
           // Unless signed in already: that sign-in is the bot's, listed as Added.
           (!direct.has(app.slug) || added(app.slug)) &&
           (filter === null || (filter === 'mine' && added(app.slug))) &&
-          (needle === '' ||
-            foldSearchText(`${app.name} ${composioCuratedAppLine(app, t)}`).includes(needle))
+          matchesSearch(`${app.name} ${composioCuratedAppLine(app, t)}`)
       )
-  const appsShown = fromCatalog || browsing || needle !== '' ? apps : apps.slice(0, COMPOSIO_SHOWN)
+  const appsShown =
+    fromCatalog || browsing || searchWords.length > 0 ? apps : apps.slice(0, COMPOSIO_SHOWN)
   const categories = BOT_APP_CATEGORIES.filter(
     (category) =>
       listed.some((option) => CATEGORY[option.id] === category) ||
@@ -235,11 +231,7 @@ export function MobileBotAddConnector(props: {
       <>
         <SheetHeader
           title={t('bots.apps.filter', 'Filter')}
-          trailing={{
-            label: t('common.done', 'Done'),
-            symbol: 'check',
-            onPress: () => setFiltering(false)
-          }}
+          trailing={{ label: t('common.done', 'Done'), onPress: () => setFiltering(false) }}
         />
         <SettingsSection first radioGroup>
           {choice(null, t('bots.apps.all', 'All apps'))}
@@ -251,7 +243,11 @@ export function MobileBotAddConnector(props: {
   }
 
   const nothing =
-    shown.length === 0 && mcpShown.length === 0 && apps.length === 0 && !catalog.loading
+    shown.length === 0 &&
+    mcpShown.length === 0 &&
+    apps.length === 0 &&
+    !catalog.loading &&
+    !catalog.failed
   return (
     <>
       <SheetHeader
@@ -303,7 +299,7 @@ export function MobileBotAddConnector(props: {
                   <ListRow
                     emphasis="content"
                     key={app.id}
-                    leading={<AppLogoMark slug={app.id} />}
+                    leading={<AppLogo slug={app.id} />}
                     title={app.name}
                     subtitle={botMcpAppLine(app, t)}
                     subtitleLines={1}
@@ -328,7 +324,7 @@ export function MobileBotAddConnector(props: {
                   <ListRow
                     emphasis="content"
                     key={app.slug}
-                    leading={<AppLogoMark slug={app.slug} />}
+                    leading={<AppLogo slug={app.slug} />}
                     title={app.name}
                     subtitle={own ? composioCuratedAppLine(own, t) : undefined}
                     subtitleLines={1}
@@ -348,6 +344,11 @@ export function MobileBotAddConnector(props: {
                 <ListRow
                   leading={null}
                   title={t('bots.composio.unreadShort', 'Couldn’t load Composio’s apps.')}
+                  wrapTitle
+                  subtitle={t('bots.composio.checkAgain', 'Check again')}
+                  subtitleColor={colors.accentBlue}
+                  disabled={props.disabled}
+                  onPress={catalog.retry ?? undefined}
                 />
               ) : catalog.more ? (
                 <ListRow
@@ -380,7 +381,3 @@ export function MobileBotAddConnector(props: {
     </>
   )
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  logo: { borderRadius: radii.mark, overflow: 'hidden' }
-}))

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { Editor } from '@tiptap/core'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-html'
 import { createRichMarkdownExtensions } from '../schema/rich-markdown-extensions'
 import { normalizeEmptyListItems, normalizeSoftBreaks } from '../schema/rich-markdown-normalize'
@@ -9,6 +9,10 @@ import {
   getRichMarkdownAnnotationHighlightRangesForComment,
   getRichMarkdownAnnotationTargetForAnchor
 } from '../review/rich-markdown-review-annotations'
+import {
+  createRichMarkdownEditorConfig,
+  type EditorConfigParams
+} from '../instance/rich-markdown-editor-config'
 import { mergeRichMarkdownSource } from './rich-markdown-block-source'
 import { setRichMarkdownCommittedSource } from './rich-markdown-source-blocks'
 import { createRichMarkdownEditorCodec } from './rich-markdown-source-transport'
@@ -291,6 +295,27 @@ it('keeps other blocks and cell indentation when a table with entity spaces is e
     } finally {
       reopened.destroy()
     }
+  } finally {
+    editor.destroy()
+  }
+})
+
+it('changes only the edited row of a table that is longer than one merge', () => {
+  const rows = Array.from({ length: 1_400 }, (_, id) => `| ${id} | Export -> my_file | [ ] open |`)
+  const source = ['| id | step | state |', '|---|---|---|', ...rows, ''].join('\r\n')
+  const editor = createEditor(source)
+  try {
+    const refs = {
+      originalSourceRef: { current: source },
+      baseCanonicalRef: { current: editor.getMarkdown() },
+      lastCommittedMarkdownRef: { current: source }
+    }
+
+    appendToText(editor, '7', ' and a wider cell')
+
+    expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe(
+      source.replace('| 7 |', '| 7 and a wider cell |')
+    )
   } finally {
     editor.destroy()
   }
@@ -589,5 +614,66 @@ it('keeps a note that counts serialized lines on its own occurrence of repeated 
     expect(reopened.lineNumber).toBe(3)
   } finally {
     editor.destroy()
+  }
+})
+
+it('saves text typed before the editor is ready, in order and with the file style kept', () => {
+  vi.useFakeTimers()
+  const content = '# Notes\n\n* _one_\n*\n* two\n'
+  const codec = createRichMarkdownEditorCodec()
+  const refs = {
+    originalSourceRef: { current: content },
+    baseCanonicalRef: { current: '' },
+    lastCommittedMarkdownRef: { current: content }
+  }
+  const saved: string[] = []
+  const given: Partial<EditorConfigParams> = {
+    ...refs,
+    codec,
+    content,
+    scrollCacheKey: 'notes.md',
+    rootRef: { current: null },
+    cancelAutoFocusRef: { current: null },
+    autoFocusOwnerRef: { current: true },
+    typedEmptyOrderedListMarkerRef: { current: false },
+    isInitializingRef: { current: true },
+    isApplyingProgrammaticUpdateRef: { current: false },
+    isEditingLinkRef: { current: false },
+    serializeTimerRef: { current: null },
+    pendingEditGenerationRef: { current: null },
+    onDirtyStateHintRef: { current: () => {} },
+    setSlashMenu: () => {},
+    setDocLinkMenu: () => {},
+    syncAnnotationTarget: () => {},
+    flushPendingSerialization: () => {
+      saved.push(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown)
+      return false
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: `given` has all that opening and typing read.
+  const params = given as EditorConfigParams
+  const editor = new Editor({
+    ...createRichMarkdownEditorConfig(() => params, content, {
+      ...params,
+      sourcePaste: {
+        editorProps: { transformPastedText: (text) => text, handleDrop: () => false },
+        startPaste: () => {},
+        handlePaste: () => false
+      }
+    }),
+    element: document.createElement('div'),
+    extensions: createRichMarkdownExtensions({ codec })
+  })
+  try {
+    editor.view.dispatch(editor.state.tr.insertText('Draft '))
+    vi.runAllTimers()
+    expect(saved).toEqual(['# Draft Notes\n\n* _one_\n*\n* two\n'])
+
+    editor.view.dispatch(editor.state.tr.insertText('of '))
+    vi.runAllTimers()
+    expect(saved.at(-1)).toBe('# Draft of Notes\n\n* _one_\n*\n* two\n')
+  } finally {
+    editor.destroy()
+    vi.useRealTimers()
   }
 })

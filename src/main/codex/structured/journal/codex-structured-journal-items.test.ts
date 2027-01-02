@@ -148,6 +148,55 @@ it('keeps a terminal refusal distinct from the disconnect Codex retried', () => 
   ])
 })
 
+it('keeps the running turn retrying while a finished turn still reports', () => {
+  const shown: string[] = []
+  const translator = createCodexJournalTranslator({
+    primaryThreadId: () => 't',
+    sink: {
+      appendItem: () => {},
+      appendTombstone: () => {},
+      publish: () => {},
+      setActivity: (activity) =>
+        shown.push(activity ? `${activity.turnId} ${activity.retry?.attempt ?? ''}` : 'cleared')
+    }
+  })
+  const send = (method: string, turnId: string, params: Record<string, unknown> = {}) =>
+    translator.handle({
+      type: 'notification',
+      sessionId: 's',
+      threadId: 't',
+      method,
+      params: { threadId: 't', turnId, ...params }
+    })
+  const retry = (turnId: string, attempt: number) =>
+    send('error', turnId, {
+      willRetry: true,
+      error: {
+        message: `Reconnecting... ${attempt}/5`,
+        codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: null } }
+      }
+    })
+  const command = {
+    type: 'commandExecution',
+    id: 'run-1',
+    command: 'sleep 9',
+    status: 'inProgress'
+  }
+  send('turn/started', 'turn-a', { turn: { id: 'turn-a' } })
+  send('item/started', 'turn-a', { item: command })
+  send('turn/completed', 'turn-a', { turn: { id: 'turn-a', status: 'completed' } })
+  send('turn/started', 'turn-b', { turn: { id: 'turn-b' } })
+  shown.length = 0
+
+  retry('turn-b', 2)
+  send('item/commandExecution/outputDelta', 'turn-a', { itemId: 'run-1', delta: 'tick' })
+  send('item/completed', 'turn-a', { item: { ...command, status: 'completed', exitCode: 0 } })
+  retry('turn-a', 5)
+  expect(shown).toEqual(['turn-b 2'])
+  send('item/started', 'turn-b', { item: { type: 'agentMessage', id: 'msg-b', text: '' } })
+  expect(shown).toEqual(['turn-b 2', 'turn-b '])
+})
+
 it('discards explicit-retry drafts once the next attempt streams, reusing their ordinal', () => {
   const retry = {
     willRetry: true,

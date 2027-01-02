@@ -1,8 +1,8 @@
 import { useRef, type ReactNode } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentLaunchModelList, AgentLaunchSetupPanel } from './AgentLaunchSetupPanel'
-import { AgentLaunchOpenIn, offeredSurface } from './AgentLaunchOpenIn'
-import { customChatEffort } from './custom-chat-picker'
+import { AgentLaunchOpenIn, offeredSurface } from './launch-setup/AgentLaunchOpenIn'
+import { customChatEffort } from './picker-catalog/custom-chat-picker'
 import type {
   AgentPickerChoice,
   CustomChatTab,
@@ -107,6 +107,7 @@ export function AgentLaunchPickerPane(
   }
   const panel = {
     ...props,
+    unpicked: props.blankTerminal?.checked === false && !('customChat' in entry && entry.checked),
     autoFocus: Boolean(props.focusSearch),
     searchPlaceholder,
     density: props.variant === 'switcher' ? ('switcher' as const) : ('model' as const),
@@ -176,6 +177,8 @@ function BuiltInPickerPane(
     density: 'switcher' | 'model'
     autoFocus: boolean
     searchPlaceholder?: string
+    /** The form holds a custom agent, so nothing in this pane may look picked. */
+    unpicked: boolean
   }
 ) {
   const { entry, value, agent, draftForEntry, onPick, onClose } = props
@@ -236,13 +239,10 @@ function BuiltInPickerPane(
     setup.change(draft)
     commit(close, close ? openSurface : undefined, true)
   }
-  if (!setup.ready) {
-    return props.frame(null)
-  }
   return (
     <AgentLaunchSetupPanel
       {...props}
-      browsing={browsing}
+      browsing={browsing || props.unpicked}
       draft={settled ?? setup.draft}
       getDraft={getEditDraft}
       search={{
@@ -281,7 +281,7 @@ function BuiltInPickerPane(
       {props.selectAgentOnTab || entry.textGeneration ? null : (
         <AgentLaunchOpenIn
           entry={entry}
-          surface={openSurface}
+          surface={props.unpicked ? undefined : openSurface}
           disabled={props.disabled}
           onChoose={(surface) => commit(true, surface)}
         />

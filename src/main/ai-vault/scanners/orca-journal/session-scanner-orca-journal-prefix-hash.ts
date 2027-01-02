@@ -11,7 +11,7 @@ const ORCA_JOURNAL_PREFIX_HASH_VERSION = 'orca-journal-prefix-v1'
 
 export type OrcaJournalPrefixScope = OrcaJournalVisibleMessages & {
   db: SyncDatabase
-  args: { orcaSessionId: string }
+  args: { orcaSessionId: string; isCancelled?: () => boolean }
   tailSeqColumn: string
 }
 
@@ -29,6 +29,9 @@ export function verifyOrcaJournalPrefixHash(
     .iterate(scope.args.orcaSessionId, header.epoch, ...scope.floorParams, resume.afterSequence)
   const hasher = createOrcaJournalPrefixHasher(header.epoch, scope.contextFloor)
   for (const raw of prefixRows) {
+    if (scope.args.isCancelled?.()) {
+      return null
+    }
     updateOrcaJournalPrefixHash(hasher, asRecord(raw))
   }
   return hasher.copy().digest('hex') === resume.prefixHash ? hasher : null

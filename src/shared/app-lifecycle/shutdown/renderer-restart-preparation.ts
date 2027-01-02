@@ -1,12 +1,15 @@
 import {
+  ORCA_EDITOR_CHECK_RESTART_LOSS_EVENT,
   ORCA_EDITOR_PREPARE_HOT_EXIT_EVENT,
   type EditorPrepareHotExitDetail
 } from '../../editor/saving/editor-save-events'
 import {
   consumeShutdownCheckpointFailureReason,
   ORCA_RENDERER_SHUTDOWN_CHECKPOINT_ABORTED_EVENT,
-  ORCA_RENDERER_SHUTDOWN_CHECKPOINT_FAILED_EVENT
+  ORCA_RENDERER_SHUTDOWN_CHECKPOINT_FAILED_EVENT,
+  ORCA_RENDERER_SHUTDOWN_CHECKPOINT_RENEW_EVENT
 } from './renderer-shutdown-events'
+import { withTimeoutResult } from '../../concurrency/promise-timeout-fallback'
 import type { UpdateStatus } from '../../updater/update-status-types'
 
 type AppRestartPrepOptions = {
@@ -15,6 +18,8 @@ type AppRestartPrepOptions = {
   /** Joins the durable write of the state the checkpoint staged; rejects if it failed. */
   awaitCheckpoint: () => Promise<void>
   isCanceled?: () => boolean
+  /** For a window that takes no input: its user could not answer about the text anyway. */
+  ignoreUnsavedDiffs?: boolean
 }
 
 function requestEditorHotExitBackup(eventTarget: EventTarget): Promise<void> {
@@ -43,7 +48,13 @@ function requestEditorHotExitBackup(eventTarget: EventTarget): Promise<void> {
 
 export async function prepareRendererForAppRestart(
   eventTarget: EventTarget,
-  { startedEventName, abortedEventName, awaitCheckpoint, isCanceled }: AppRestartPrepOptions
+  {
+    startedEventName,
+    abortedEventName,
+    awaitCheckpoint,
+    isCanceled,
+    ignoreUnsavedDiffs
+  }: AppRestartPrepOptions
 ): Promise<void> {
   eventTarget.dispatchEvent(new Event(startedEventName))
   let checkpointFailed = false
@@ -52,6 +63,15 @@ export async function prepareRendererForAppRestart(
     await requestEditorHotExitBackup(eventTarget)
     if (isCanceled?.()) {
       return
+    }
+    // From preload the backup request arrives with a null `detail`; canceling a plain event still reaches us.
+    if (
+      !ignoreUnsavedDiffs &&
+      !eventTarget.dispatchEvent(
+        new Event(ORCA_EDITOR_CHECK_RESTART_LOSS_EVENT, { cancelable: true })
+      )
+    ) {
+      throw new Error('Some unsaved editor changes cannot be backed up before restart.')
     }
     const markCheckpointFailed = (): void => {
       checkpointFailed = true
@@ -89,6 +109,18 @@ export async function prepareRendererForAppRestart(
     )
     throw error
   }
+}
+
+const RENEWAL_STEP_TIMEOUT_MS = 5_000
+
+/** Saves a window prepared for a restart that then had to wait. It stays prepared, whatever fails or hangs here. */
+export async function renewRendererRestartCheckpoint(
+  eventTarget: EventTarget,
+  awaitCheckpoint: () => Promise<void>
+): Promise<void> {
+  await withTimeoutResult(requestEditorHotExitBackup(eventTarget), RENEWAL_STEP_TIMEOUT_MS)
+  eventTarget.dispatchEvent(new Event(ORCA_RENDERER_SHUTDOWN_CHECKPOINT_RENEW_EVENT))
+  await withTimeoutResult(awaitCheckpoint(), RENEWAL_STEP_TIMEOUT_MS)
 }
 
 export type UpdaterQuitAbortRelay = {

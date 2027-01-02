@@ -1,5 +1,8 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
-import { BOT_WORK_KINDS } from '../../../../../shared/bots/core/bot-change-scope'
+import {
+  BOT_WORK_KINDS,
+  type BotChangeKind
+} from '../../../../../shared/bots/core/bot-change-scope'
 import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
@@ -10,6 +13,7 @@ import {
   CHAT_TREE_CAPS,
   botOwnChatTree,
   orderBotChats,
+  type BotChatTreeChat,
   type BotChatTreeRead,
   type BotChatTreeWorker
 } from '../../../../../shared/bots/chat-tree/bot-chat-tree'
@@ -83,7 +87,7 @@ export type BotChatTree = BotChatTreeRead & {
   loadMore: (chatId: string) => void
   /** Whether the chats have been read. */
   state: BotHostReadState
-  /** The chats are the last good read after a refresh failed. */
+  /** The chats are the last good read after a refresh failed, or only what the host knows without its saved ones. */
   refreshFailed: boolean
   /** A read landed since this surface opened: the chats aren't only the kept ones. */
   landed: boolean
@@ -156,10 +160,13 @@ export function useBotChatTree(bot: Bot | null): BotChatTree {
       entries.map((chat) => {
         const loaded = byChat[chat.chatId]
         const { turnDone } = chat
+        // Shared with them and not opened yet.
+        const isNew = chat.unseen === true && chat.sharedWith !== undefined
         return {
           ...chat,
           // The host can't see this client's acks, so unread is read against them here.
-          unread: turnDone ? (ackOf.get(turnDone.paneKey) ?? 0) < turnDone.at : chat.unread,
+          unread:
+            isNew || (turnDone ? (ackOf.get(turnDone.paneKey) ?? 0) < turnDone.at : chat.unread),
           ...(loaded
             ? {
                 finished: mergeShownFinished(chat.finished, loaded, runningKeys)
@@ -209,7 +216,7 @@ export function useBotChatTree(bot: Bot | null): BotChatTree {
     ...(read?.workspaceTasks ? { workspaceTasks: read.workspaceTasks } : {}),
     loadMore,
     state,
-    refreshFailed,
+    refreshFailed: refreshFailed || read?.chatsUnread === true,
     landed,
     changes,
     retry
@@ -230,6 +237,21 @@ export function useBotOwnChatTree(bot: Bot | null): BotChatTree {
     [tree.chats, tree.workspaceChats, tree.workspaceChatsByHost]
   )
   return own.chats === tree.chats ? tree : { ...tree, ...own }
+}
+
+const ONE_CHAT_KINDS: readonly BotChangeKind[] = ['bot', 'chats']
+
+/** One chat of a shared bot, by the session its tab shows; null for a bot shared with nobody. Renders for
+ *  that chat alone, and takes the list another surface already follows as it is. */
+export function useBotChatOfSession(bot: Bot | null, sessionId: string): BotChatTreeChat | null {
+  const shared = bot?.shareViewer || bot?.shares?.length ? bot : null
+  const select = useCallback(
+    (read: BotChatTreeRead) =>
+      read.chats.find((chat) => chat.chatId === sessionId || chat.liveSessionId === sessionId) ??
+      null,
+    [sessionId]
+  )
+  return useBotHostRead(chatTreeRead, shared, select, ONE_CHAT_KINDS, false)
 }
 
 export const readBotChats = (bot: Bot) => chatTreeRead.snapshot(botRefKey(bot))?.chats ?? []
