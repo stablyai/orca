@@ -1,5 +1,5 @@
 // Drawn diagram sizes by source, so after a restart a diagram holds its final height while the renderer loads.
-import { hashMarkdownContent } from '../../../../../shared/editor/markdown/mobile-markdown-document'
+import { hashMarkdownContent } from '#shared/editor/markdown/mobile-markdown-document'
 import { setWithLRU } from '@/lib/editor/view-state/editor-view-state-cache'
 
 export type MermaidDiagramSize = { width: number; height: number }

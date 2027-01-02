@@ -6,6 +6,7 @@ import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync
@@ -69,6 +70,111 @@ it('keeps an account edit saved between the sync’s read and its write', async 
     model: 'haiku',
     effort: 'high',
     theme: 'dark'
+  })
+})
+
+it('keeps a copy of an account file with a typing mistake before replacing it', async () => {
+  const source = join(dir, 'default-settings.json')
+  const target = join(dir, 'account-settings.json')
+  const record = join(dir, 'settings-sync.json')
+  const copies = () => readdirSync(dir).filter((name) => name.includes('.corrupt-'))
+  const broken = '{ "permissions": { "deny": ["Bash(git push *)"], }, "model": "opus" }'
+  writeFileSync(source, JSON.stringify({ permissions: { deny: ['Read(./private/**)'] } }))
+  writeFileSync(target, '')
+  await syncClaudeProfileSettings(source, target, record)
+  expect(copies()).toEqual([])
+
+  writeFileSync(target, broken)
+  expect(await syncClaudeProfileSettings(source, target, record)).toBe('synced')
+  // The default deny rules apply at once; the account's own can be copied back.
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({
+    permissions: { deny: ['Read(./private/**)'] }
+  })
+  expect(copies().map((name) => readFileSync(join(dir, name), 'utf8'))).toEqual([broken])
+  writeFileSync(target, broken)
+  await syncClaudeProfileSettings(source, target, record)
+  expect(copies()).toHaveLength(1)
+
+  // Repaired while Orca makes its copy: the repair stays.
+  writeFileSync(target, broken)
+  let reads = 0
+  onRead.current = (file) => {
+    if (file === target && ++reads === 2) {
+      writeFileSync(target, broken.replace('], }', '] }'))
+    }
+  }
+  await syncClaudeProfileSettings(source, target, record)
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toMatchObject({
+    permissions: { deny: ['Bash(git push *)'] },
+    model: 'opus'
+  })
+})
+
+it('merges permission rules and plugins by entry when the default home changes them', async () => {
+  const source = join(dir, 'default-settings.json')
+  const target = join(dir, 'account-settings.json')
+  const record = join(dir, 'settings-sync.json')
+  const write = (file: string, value: unknown): void => writeFileSync(file, JSON.stringify(value))
+  write(source, {
+    permissions: { allow: ['Bash(ls *)', 'Bash(demo-old *)', 'Bash(demo-unwanted *)'] },
+    enabledPlugins: { 'fmt@demo': true, 'old@demo': true }
+  })
+  await syncClaudeProfileSettings(source, target, record)
+
+  write(target, {
+    permissions: {
+      allow: ['Bash(ls *)', 'Bash(demo-old *)', 'Bash(demo-own *)'],
+      deny: ['Bash(git push *)'],
+      defaultMode: 'plan'
+    },
+    enabledPlugins: { 'fmt@demo': true, 'old@demo': true, 'lint@demo': true },
+    extraKnownMarketplaces: { demo: { source: { source: 'github', repo: 'example/demo' } } }
+  })
+  write(source, {
+    permissions: {
+      allow: ['Bash(ls *)', 'Bash(demo-unwanted *)', 'Bash(demo-new *)'],
+      deny: ['Read(./private/**)']
+    },
+    enabledPlugins: { 'fmt@demo': false, 'docs@demo': true },
+    extraKnownMarketplaces: { team: { source: { source: 'github', repo: 'example/team' } } }
+  })
+  expect(await syncClaudeProfileSettings(source, target, record)).toBe('synced')
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({
+    permissions: {
+      allow: ['Bash(ls *)', 'Bash(demo-own *)', 'Bash(demo-new *)'],
+      deny: ['Bash(git push *)', 'Read(./private/**)'],
+      defaultMode: 'plan'
+    },
+    enabledPlugins: { 'fmt@demo': false, 'lint@demo': true, 'docs@demo': true },
+    extraKnownMarketplaces: {
+      demo: { source: { source: 'github', repo: 'example/demo' } },
+      team: { source: { source: 'github', repo: 'example/team' } }
+    }
+  })
+  expect(await syncClaudeProfileSettings(source, target, record)).toBe('unchanged')
+})
+
+it('keeps account deny and ask rules when an older record has no entries', async () => {
+  const source = join(dir, 'default-settings.json')
+  const target = join(dir, 'account-settings.json')
+  const record = join(dir, 'settings-sync.json')
+  const write = (file: string, value: unknown): void => writeFileSync(file, JSON.stringify(value))
+  write(record, { permissions: digest({ allow: ['Bash(demo-old *)'] }) })
+  write(target, {
+    permissions: {
+      allow: ['Bash(demo-old *)'],
+      deny: ['Bash(git push *)'],
+      ask: ['Bash(demo-deploy *)']
+    }
+  })
+  write(source, { permissions: { allow: ['Bash(ls *)'], deny: ['Read(./private/**)'] } })
+  expect(await syncClaudeProfileSettings(source, target, record)).toBe('synced')
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({
+    permissions: {
+      allow: ['Bash(ls *)'],
+      deny: ['Bash(git push *)', 'Read(./private/**)'],
+      ask: ['Bash(demo-deploy *)']
+    }
   })
 })
 

@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto'
 import { mkdir, readdir, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { listRegisteredPtys } from '../../memory/pty-registry'
 import { writePluginFileAtomically } from '../../plugins/installation/plugin-atomic-file-write'
 import { wslAutomountRootFor } from '../../wsl/filesystem/wsl-automount-root'

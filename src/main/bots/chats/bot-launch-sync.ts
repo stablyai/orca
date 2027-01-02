@@ -1,20 +1,21 @@
 // Propagate updated bot launch settings to the bot's existing home-workspace chats and group seats.
-import type { Bot } from '../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   isExternalStagedTarget,
   type AgentSessionChangeOrigin
-} from '../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
-import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
+} from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import { botHomeSwitchKey } from '#shared/bots/settings/bot-agent-setup'
-import { botHomes } from '../../../shared/bots/chats/bot-home-of'
-import { botLaunchSeedOptions } from '../../../shared/bots/chats/bot-launch'
-import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
-import { STRUCTURED_LAUNCH_SEED_OPTION_IDS } from '../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { botHomes } from '#shared/bots/chats/bot-home-of'
+import { botLaunchSeedOptions } from '#shared/bots/chats/bot-launch'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import { STRUCTURED_LAUNCH_SEED_OPTION_IDS } from '#shared/native-chat/input/session-options/native-chat-session-option-defaults'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { LaunchOptionsStageTarget } from '../../runtime/agent-session/records/agent-session-record-options'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { workspaceConversationKeys } from '../../runtime/agent-session/records/agent-session-conversation-key-index'
+import { structuredWorkerIdentities } from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import { readBotGroupPermissionSessions } from '../groups/bot-group-permission-sessions'
 import { botHomeRootOf } from '../workspaces/bot-home-chat-name'
 import { botDefaultTarget } from './bot-provider-switch-sync'
@@ -22,7 +23,7 @@ import { botEffectiveLaunchOptions } from './bot-start-options'
 import { requireStructuredHost } from '../hosts/bot-structured-host'
 
 const SEAT_BATCH = 200
-export type BotLaunchSyncStatus = 'synced' | 'host_unavailable' | 'superseded' | 'failed'
+type BotLaunchSyncStatus = 'synced' | 'host_unavailable' | 'superseded' | 'failed'
 const launchSyncQueues = new Map<string, Promise<void>>()
 
 function excludedNonHomeRoots(
@@ -42,6 +43,12 @@ function excludedNonHomeRoots(
       .map((r) => (r && typeof r === 'object' ? Object.values(r)[0] : null))
       .filter((id): id is string => typeof id === 'string')
   )
+  // A worker already has its own launch when its chat opens, before the dispatch records its session.
+  for (const root of nonHomeRoots) {
+    if (structuredWorkerIdentities.getBySessionId(root)) {
+      excluded.add(root)
+    }
+  }
   const ownIds = runtime.parts.commands.automations
     .listForScope()
     .automations.filter((a) => a.bot?.botId === botId && a.bot.runsIn === 'new' && a.bot.agentSetup)
@@ -116,6 +123,28 @@ async function syncGroupSeats(
       host.queued.refresh(id)
     }
   }
+}
+
+/** Only the bot's group seats: a Home pick saves the bot's launch but leaves its other chats alone. */
+export function syncBotGroupSeats(
+  runtime: OrcaRuntimeService,
+  botId: string,
+  committed: Pick<Bot, 'agent' | 'launch'>,
+  previousSetup: Pick<Bot, 'agent' | 'launch'>,
+  changedBy: AgentSessionChangeOrigin
+): Promise<void> {
+  return runKeyedSerializedOperation(launchSyncQueues, botId, async () => {
+    try {
+      const host = await requireStructuredHost(runtime).catch(() => null)
+      const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
+      if (!host || bot?.agent !== committed.agent) {
+        return
+      }
+      await syncGroupSeats(runtime, host, botId, committed, previousSetup, changedBy)
+    } catch (error: unknown) {
+      console.warn("[bots] could not propagate a Home pick to bot's group seats", botId, error)
+    }
+  })
 }
 
 export function syncBotLaunchOptions(

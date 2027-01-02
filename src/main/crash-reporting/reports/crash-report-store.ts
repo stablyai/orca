@@ -12,10 +12,8 @@ import {
   type CrashReportRecord,
   type CrashReportStatus
 } from '#shared/crash-reporting/crash-reporting'
-import {
-  sanitizeCrashReportBreadcrumbs,
-  sanitizeCrashReportDetails
-} from '#shared/crash-reporting/crash-report-redaction'
+import { sanitizeCrashReportBreadcrumbs } from '#shared/crash-reporting/crash-breadcrumb-redaction'
+import { sanitizeCrashReportDetails } from '#shared/crash-reporting/crash-report-redaction'
 
 const MAX_REPORTS = 5
 const RELATED_CRASH_WINDOW_MS = 5_000

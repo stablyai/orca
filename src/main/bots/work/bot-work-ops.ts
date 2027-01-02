@@ -13,11 +13,13 @@ export const BOT_WORK_OPS = [
   'bind',
   'close',
   'closeBatch',
+  'reopenSuperseded',
+  'forgetAddress',
   'makeCurrent',
   'pruneClosed'
 ] as const satisfies readonly (keyof BotWorkStore)[]
 
-export type BotWorkOp = (typeof BOT_WORK_OPS)[number]
+type BotWorkOp = (typeof BOT_WORK_OPS)[number]
 
 /** The store as the main side reaches it: every call answered by the worker. */
 export type BotWorkRemote = {

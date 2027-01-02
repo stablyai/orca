@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
-import type { ExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
-import { getComposerRepoWorktreeBranches } from '../../../../../src/shared/new-workspace/composer-branch-selection'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { getComposerRepoWorktreeBranches } from '#shared/new-workspace/composer-branch-selection'
 import type { SmartModeAvailabilityInput } from '../../source-selection/mobile-smart-source-modes'
 import type { ComposerSourceState } from '../../source-selection/use-composer-source-state'
 import { useMobileComposerSource } from '../../source-selection/use-mobile-composer-source'
@@ -10,7 +10,7 @@ import type { useNewWorkspaceRuntimeContext } from '../runtime/use-new-workspace
 import type { useNewWorkspaceSetupScript } from '../runtime/use-new-workspace-setup-script'
 import { useLauncherFrame } from '../../launcher/launcher-frame'
 import type { useLauncherDraft } from '../../launcher/use-launcher-draft'
-import { forgetRestoredSource } from '../../launcher/launcher-restored-source'
+import { closeLauncherSource, holdLauncherSource } from '../../launcher/launcher-restored-source'
 import type { LauncherSend } from '../../launcher/launcher-sent-drafts'
 import {
   dismissFailedSends,
@@ -20,6 +20,7 @@ import {
   type WorkspaceSend,
   type WorkspaceSendResult
 } from '../../sent/sent-workspaces'
+import type { JiraIssueKeyCasing } from '#shared/ui-chrome/ui-chrome-types'
 import type { MobileWorkspaceRepo, NewWorktreeModalProps } from '../forms/new-worktree-modal-types'
 import { formHostRepos, type resolveFormHost } from './new-workspace-form-host'
 import type { useNewWorkspaceAddProject } from './use-new-workspace-add-project'
@@ -32,8 +33,10 @@ export function useNewWorkspaceComposerState(args: {
   existingWorktrees: NewWorktreeModalProps['existingWorktrees']
   group: unknown
   folderLaunch: NewWorktreeModalProps['folderLaunch']
+  draftKey: string
   /** From a create that failed after its launcher closed. */
   restoredSource: ComposerSourceState | null
+  jiraIssueKeyCasing: JiraIssueKeyCasing | undefined
   lockAutoSelection: () => void
   onError: (error: string) => void
 }) {
@@ -48,12 +51,15 @@ export function useNewWorkspaceComposerState(args: {
     client,
     selectedRepoId: selectedRepo?.id ?? null,
     worktreeBranches: selectedRepoWorktreeBranches,
+    jiraIssueKeyCasing: args.jiraIssueKeyCasing,
     onError: args.onError
   })
   const { movable } = composer
   const onShown = source?.onShown
   useEffect(() => onShown?.(movable), [movable, onShown])
-  const { restoredSource } = args
+  const { draftKey, restoredSource } = args
+  const { isEmpty } = composer
+  useLayoutEffect(() => (isEmpty ? undefined : holdLauncherSource(draftKey)), [draftKey, isEmpty])
   const restore = useRef(composer.restore)
   useLayoutEffect(() => {
     restore.current = composer.restore
@@ -168,13 +174,13 @@ export function useModalLifecycle(
   function leave() {
     if (!dismissed.current) {
       dismissed.current = true
-      forgetRestoredSource(draft.task.key)
+      closeLauncherSource(draft.task.key)
       props.onClose('cancel')
     }
   }
   function onClose() {
     if (!dismissed.current) {
-      forgetRestoredSource(draft.task.key)
+      closeLauncherSource(draft.task.key)
       props.onClose('started')
     }
   }
@@ -193,37 +199,37 @@ export function useModalLifecycle(
     }
     leave()
   }
-  // Closes at once: a card shows the workspace being made, and the draft keeps its text until then.
-  const send = props.closesOnSend
-    ? (
-        withPrompt: boolean,
-        source: ComposerSourceState | null,
-        place: SentPlace,
-        withNote = true
-      ): WorkspaceSend => {
-        // A folder's form starts with the folder's own name.
-        const kept = props.folderLaunch ? null : source
-        const sentDraft = draft.sendDraft(withPrompt, withNote, kept)
-        // A folder's screen shows its own creates.
-        const sent =
-          props.folderLaunch || !props.hostId
-            ? {
-                finish: async (result: WorkspaceSendResult) =>
-                  sentDraft?.finish(draftResult(result))
-              }
-            : trackSentWorkspace(
-                props.hostId,
-                {
-                  ...place,
-                  computer: place.computer ?? computer,
-                  task: withPrompt ? draft.prompt : ''
-                },
-                sentDraft
-              )
-        leave()
-        return sent
-      }
-    : undefined
+  // Closes at once: a tray shows what is being made, and the draft keeps its text until then.
+  function sendAndLeave(
+    withPrompt: boolean,
+    source: ComposerSourceState | null,
+    place: SentPlace,
+    withNote = true
+  ): WorkspaceSend {
+    // A folder's form starts with the folder's own name.
+    const kept = props.folderLaunch ? null : source
+    const sentDraft = draft.sendDraft(withPrompt, withNote, kept)
+    // A folder's screen shows its own creates, and a page has no tray.
+    const sent =
+      props.folderLaunch || !props.hostId || !props.closesOnSend
+        ? {
+            ask: async () => sentDraft?.ask(),
+            finish: async (result: WorkspaceSendResult) =>
+              sentDraft?.finish(draftResult(result, place))
+          }
+        : trackSentWorkspace(
+            props.hostId,
+            {
+              ...place,
+              computer: place.computer ?? computer,
+              task: withPrompt ? draft.prompt : ''
+            },
+            sentDraft
+          )
+    leave()
+    return sent
+  }
+  const send = props.closesOnSend ? sendAndLeave : undefined
   const onStarted: NonNullable<NewWorktreeModalProps['onThreadStarted']> = (...args) => {
     if (!dismissed.current) {
       onClose()
@@ -231,5 +237,5 @@ export function useModalLifecycle(
       props.onThreadStarted?.(...args)
     }
   }
-  return { cancel, send, onClose, onCreated, onStarted }
+  return { cancel, send, sendAndLeave, onClose, onCreated, onStarted }
 }

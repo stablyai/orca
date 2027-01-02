@@ -15,6 +15,7 @@ import {
 import { recomputeOn } from '@/lib/recompute-on'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { hasUsableJiraAccess } from '#shared/jira/jira-site-access'
 import type { TaskProvider } from '../../../../../shared/work-items/task-providers'
 import type { TaskProviderReadiness } from './task-source-setup-state'
 
@@ -68,7 +69,7 @@ export function useTaskSourceProviderReadiness(
   const azureDevOpsConnected =
     reviewReadyForConnection && preflightStatus?.azureDevOps?.configured === true
   const jiraChecking = jiraStatusContextKey !== providerRuntimeContextKey || !jiraStatusChecked
-  const jiraConnected = !jiraChecking && jiraStatus.connected === true
+  const jiraConnected = !jiraChecking && hasUsableJiraAccess(jiraStatus)
   const linearChecking =
     linearStatusContextKey !== providerRuntimeContextKey || !linearStatusChecked
   // Normalization returns a new array, so memoize by provider contents.

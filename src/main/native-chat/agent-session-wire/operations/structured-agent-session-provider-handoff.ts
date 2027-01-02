@@ -30,7 +30,7 @@ import {
 import { isAgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import {
-  agentChatPermissionModes,
+  structuredAgentPermissionModes,
   savableChatPermissionModes,
   savedChatPermissionMode
 } from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
@@ -151,15 +151,23 @@ export function resolveCompatiblePermissionMode(
 /** Why a pick can't move this chat: an agent with no approval modes would drop the approvals the
  *  chat asks for. Undefined when it can. */
 export function queuedPickApprovalRefusal(
+  agents: Pick<StructuredAgentRegistry, 'definition'>,
   agent: StructuredAgentId,
   current: { provider: StructuredAgentId; permissionMode?: string }
 ): string | undefined {
   // An unset mode on an agent that asks runs as Ask, so it counts as asking here too.
-  const support = agentChatPermissionModes(current.provider)
+  const supportFor = (provider: StructuredAgentId) =>
+    structuredAgentPermissionModes(provider, agents.definition(provider)?.permissionModes)
+  const support = supportFor(current.provider)
   const mode = support
     ? savedChatPermissionMode(support, current.permissionMode)
     : current.permissionMode
-  if (agentChatPermissionModes(agent) || !mode || mode === 'own' || mode === 'full-access') {
+  if (
+    !mode ||
+    mode === 'own' ||
+    mode === 'full-access' ||
+    supportFor(agent)?.modes.includes('ask')
+  ) {
     return undefined
   }
   const name = (id: StructuredAgentId) => tuiAgentDisplayName(id) ?? providerDisplayName(id)
@@ -176,9 +184,18 @@ export function queuedPickPermissionMode(
   agent: StructuredAgentId,
   pickedMode: string | undefined,
   current: AgentSessionRecord,
-  configuredMode?: ConfiguredPermissionModeReader
+  deps: {
+    agents: Pick<StructuredAgentRegistry, 'definition'>
+    configuredPermissionMode?: ConfiguredPermissionModeReader
+  }
 ): string | undefined {
-  return switchedChatPermissionMode(agent, pickedMode, current, configuredMode?.(agent, current))
+  return switchedChatPermissionMode(
+    agent,
+    pickedMode,
+    current,
+    deps.configuredPermissionMode?.(agent, current),
+    deps.agents.definition(agent)?.permissionModes
+  )
 }
 
 export async function resolveSwitchModelDisplayLabel(
@@ -325,7 +342,8 @@ export async function buildStructuredAgentSessionProviderHandoffText(
   })
   const excerpt = buildAgentSessionHandoffContext(
     excerptMessages,
-    stateHeader ? stateHeader.length + 2 : 0
+    stateHeader ? stateHeader.length + 2 : 0,
+    context.truncated
   ).trim()
   if (!excerpt && !stateHeader) {
     return null

@@ -1,4 +1,4 @@
-// Kept import-free for main/CLI project isolation; a parity test prevents drift.
+// Import-free, so app start-up doesn't load the CLI's specs; command-lists.test.ts keeps them in step.
 export const CLI_COMMAND_NAMES = [
   'account',
   'agent',
@@ -7,12 +7,14 @@ export const CLI_COMMAND_NAMES = [
   'artifacts',
   'auth',
   'automations',
+  'azure-devops',
   'back',
   'bot',
   'browser',
   'calendar',
   'capture',
   'chat',
+  'chat-app',
   'check',
   'claude-teams',
   'clear',
@@ -25,6 +27,7 @@ export const CLI_COMMAND_NAMES = [
   'dblclick',
   'diagnostics',
   'dialog',
+  'discord',
   'docs',
   'download',
   'drag',
@@ -53,7 +56,9 @@ export const CLI_COMMAND_NAMES = [
   'is',
   'keypress',
   'jira',
+  'lark',
   'linear',
+  'mcp',
   'mouse',
   'network',
   'open',
@@ -84,6 +89,8 @@ export const CLI_COMMAND_NAMES = [
   'status',
   'storage',
   'tab',
+  'teams',
+  'telegram',
   'terminal',
   'terminal-daemon',
   'type',
@@ -93,5 +100,7 @@ export const CLI_COMMAND_NAMES = [
   'vm',
   'wait',
   'webhooks',
+  'window',
+  'workspace',
   'worktree'
 ] as const

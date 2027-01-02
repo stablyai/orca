@@ -1,4 +1,5 @@
 import { isAzureDevOpsOrganizationName } from '#shared/git/remotes/azure-devops-organization-name'
+import { azureDevOpsRepositoryAt } from '#shared/git/remotes/azure-devops-repository-segment'
 import { isLocalFilesystemRemote, parseScpRemoteUrl } from '#shared/git/remotes/git-remote-identity'
 import { getPublicForgeProviderForHost } from '#shared/git/remotes/public-forge-host'
 import { decodeURIComponentOrOriginal } from '#shared/text/lenient-uri-decoding'
@@ -66,7 +67,7 @@ function parseGitHttpPath(
     return null
   }
   const project = parts[gitIndex - 1]
-  const repository = parts[gitIndex + 1]
+  const repository = azureDevOpsRepositoryAt(parts, gitIndex + 1)
   if (!project || !repository) {
     return null
   }
@@ -79,10 +80,11 @@ function parseGitHttpPath(
 
 // Azure's cloud clone URLs omit the project when the repository has the same name.
 function restoreOmittedProject(parts: string[], projectIndex: number): string[] {
-  const repository = parts[projectIndex + 1]
-  return repository && parts[projectIndex].toLowerCase() === '_git'
-    ? parts.toSpliced(projectIndex, 0, repository)
-    : parts
+  if (parts[projectIndex]?.toLowerCase() !== '_git') {
+    return parts
+  }
+  const repository = azureDevOpsRepositoryAt(parts, projectIndex + 1)
+  return repository ? parts.toSpliced(projectIndex, 0, repository) : parts
 }
 
 function makeCloudRef(
@@ -140,13 +142,15 @@ function parseVisualStudioUrl(url: URL): AzureDevOpsRepoRef | null {
   if (!organization) {
     return null
   }
+  const protocol = url.protocol.toLowerCase()
+  const origin = protocol === 'http:' || protocol === 'https:' ? url.origin : `https://${host}`
   return {
     host,
     organization,
     project: parsed.project,
     repository: parsed.repository,
-    apiBaseUrl: joinUrl(url.origin, [...parsed.prefix, parsed.project]),
-    webBaseUrl: joinUrl(url.origin, [...parsed.prefix, parsed.project, '_git', parsed.repository])
+    apiBaseUrl: joinUrl(origin, [...parsed.prefix, parsed.project]),
+    webBaseUrl: joinUrl(origin, [...parsed.prefix, parsed.project, '_git', parsed.repository])
   }
 }
 
@@ -159,7 +163,8 @@ function parseCloudSshPathParts(rawPath: string): AzureDevOpsCloudSshPath | null
   if (parts.length < 4 || parts[0].toLowerCase() !== 'v3') {
     return null
   }
-  const [, organization, project, repository] = parts
+  const [, organization, project] = parts
+  const repository = azureDevOpsRepositoryAt(parts, 3)
   if (!organization || !project || !repository) {
     return null
   }

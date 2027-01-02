@@ -4,12 +4,9 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { isWslDistroNotRunningRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
-import type {
-  GetGitLabRateLimitResult,
-  GitLabRateLimitSnapshot
-} from '../../../../shared/gitlab/gitlab-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { isWslDistroNotRunningRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import type { GetGitLabRateLimitResult, GitLabRateLimitSnapshot } from '#shared/gitlab/gitlab-types'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { formatUiNarrowDurationFromSeconds } from '@/i18n/relative-time-format'
@@ -44,7 +41,7 @@ export function toneForGitLabBucket(remaining: number, limit: number): 'ok' | 'w
   return 'ok'
 }
 
-export function useGitLabRateLimitSnapshot(
+function useGitLabRateLimitSnapshot(
   target: RuntimeClientTarget,
   options?: { autoRefresh?: boolean }
 ): {
@@ -59,6 +56,7 @@ export function useGitLabRateLimitSnapshot(
   const latestToken = useRef(0)
   const hasSnapshot = useRef(false)
   const autoRefresh = options?.autoRefresh ?? true
+  const environmentId = target.kind === 'environment' ? target.environmentId : null
 
   const refresh = useCallback(
     async (force = false): Promise<void> => {
@@ -70,8 +68,13 @@ export function useGitLabRateLimitSnapshot(
       try {
         const params = force ? { force: true } : undefined
         const res =
-          target.kind === 'environment'
-            ? await callRuntimeRpc(target, 'gitlab.rateLimit', params ?? {}, { timeoutMs: 30_000 })
+          environmentId !== null
+            ? await callRuntimeRpc(
+                { kind: 'environment', environmentId },
+                'gitlab.rateLimit',
+                params ?? {},
+                { timeoutMs: 30_000 }
+              )
             : ((await window.api.gl.rateLimit(params)) as GetGitLabRateLimitResult | undefined)
         if (token !== latestToken.current) {
           return
@@ -93,17 +96,21 @@ export function useGitLabRateLimitSnapshot(
         }
       }
     },
-    [target]
+    [environmentId]
   )
 
   useEffect(() => {
     if (!autoRefresh) {
       return
     }
-    return installWindowVisibilityInterval({
+    const stop = installWindowVisibilityInterval({
       run: () => void refresh(false),
       intervalMs: REFRESH_INTERVAL_MS
     })
+    return () => {
+      latestToken.current += 1
+      stop()
+    }
   }, [autoRefresh, refresh])
 
   return { snapshot, hasError, isFetching, refresh }

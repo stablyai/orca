@@ -19,7 +19,7 @@ import { useTranslate } from '@/i18n/use-translate'
 
 const EMPTY_RESULTS: OpenTabSearchResult[] = []
 
-export type UseOpenTabSearchOptions = {
+type UseOpenTabSearchOptions = {
   enabled: boolean
   excludedTabId?: string | null
   query: string
@@ -28,7 +28,7 @@ export type UseOpenTabSearchOptions = {
   retainedResultId?: string | null
 }
 
-export type OpenTabSearchSnapshot = {
+type OpenTabSearchSnapshot = {
   /** The query `results` describe; lags the requested query while deferred. */
   query: string
   results: OpenTabSearchResult[]

@@ -23,7 +23,6 @@ import {
   type TaskSourceContextSummary,
   type TaskSourceHostAvailability
 } from './source-selection/task-source-context-summary'
-import { TASK_SOURCE_CONTEXT_RUNTIME_CAPABILITY } from '../../../../shared/work-items/task-source-runtime-capabilities'
 import { cn } from '@/lib/class-names'
 import type { Translate } from '@/i18n/use-translate'
 export function isGitLabMRFilter(
@@ -102,18 +101,10 @@ export function getTaskSourceHostAvailabilityForHost(
   if (!host) {
     return null
   }
-  if (host.kind === 'runtime') {
-    if (!host.capabilities) {
-      return {
-        hostId,
-        reason: 'checking-task-source-capability'
-      }
-    }
-    if (!host.capabilities.includes(TASK_SOURCE_CONTEXT_RUNTIME_CAPABILITY)) {
-      return {
-        hostId,
-        reason: 'missing-task-source-capability'
-      }
+  if (host.kind === 'runtime' && !host.capabilities) {
+    return {
+      hostId,
+      reason: 'checking-task-source-capability'
     }
   }
   if (host.health === 'local' || host.health === 'available') {

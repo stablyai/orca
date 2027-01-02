@@ -16,6 +16,8 @@ import {
 } from './agent-session-context-clear'
 
 export type StructuredAgentContextUsage = {
+  /** Model the report measured, independent of the next turn's selection. */
+  reportedModel?: string
   /** Null, with the window, when the provider states only a percentage. */
   usedTokens: number | null
   windowTokens: number | null
@@ -121,6 +123,7 @@ function summarizeStructuredAgentContextFacts({
 }: AgentSessionContextUsage): StructuredAgentContextUsage | null {
   if (fact?.kind === 'report') {
     return {
+      reportedModel: fact.model === 'unknown' ? undefined : fact.model,
       usedTokens: fact.usedTokens,
       windowTokens: fact.windowTokens,
       percentage: fact.percentage,

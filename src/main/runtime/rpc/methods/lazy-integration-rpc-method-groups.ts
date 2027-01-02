@@ -86,15 +86,23 @@ export const LAZY_INTEGRATION_RPC_METHOD_GROUPS = [
     async () => (await import('./source-control/reviews/hosted-review')).HOSTED_REVIEW_METHODS
   ),
   prefixRpcMethodGroup(['linear.'], async () => {
-    const [{ LINEAR_METHODS }, { LINEAR_AGENT_ACCESS_METHODS }] = await Promise.all([
-      import('./integrations/linear/linear'),
-      import('./integrations/linear/linear-agent-access')
-    ])
-    return [...LINEAR_METHODS, ...LINEAR_AGENT_ACCESS_METHODS]
+    const [{ LINEAR_METHODS }, { LINEAR_AGENT_ACCESS_METHODS }, { refusingOwnNameBots }] =
+      await Promise.all([
+        import('./integrations/linear/linear'),
+        import('./integrations/linear/linear-agent-access'),
+        import('./integrations/linear/linear-own-name-methods')
+      ])
+    return refusingOwnNameBots([...LINEAR_METHODS, ...LINEAR_AGENT_ACCESS_METHODS])
   }),
   prefixRpcMethodGroup(
     ['jira.'],
     async () => (await import('./integrations/jira/jira')).JIRA_METHODS
+  ),
+  prefixRpcMethodGroup(
+    ['azureDevOps.'],
+    async () =>
+      (await import('./integrations/azure-devops/azure-devops-pr-review'))
+        .AZURE_DEVOPS_PR_REVIEW_METHODS
   ),
   prefixRpcMethodGroup(
     ['computer.'],

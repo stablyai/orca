@@ -12,13 +12,13 @@ import {
   readBoundChildRewind,
   type AttachAttempt
 } from './structured-agent-session-attach-publish'
-import { agentSessionLeaseAdmitsWriter } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
-import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { agentSessionLeaseAdmitsWriter } from '#shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
+import { refuse } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import { randomUUID } from 'node:crypto'
 import type {
   AgentSessionAttachResult,
   AgentSessionMutationResult
-} from '../../../../shared/agent-session/agent-session-wire'
+} from '#shared/agent-session/agent-session-wire'
 import type { AgentSessionAttachParams } from './structured-agent-session-attach'
 import { performAttach } from './structured-agent-session-attach-flow'
 import { endStructuredAgentSessionReleasedChild } from './structured-agent-session-attach-failure'
@@ -264,8 +264,9 @@ async function runAttachUnderAbort(
           },
           observeSettledTurns: (listener) =>
             context.sessions.observeSettledTurns(sessionId, journal, listener),
-          onCompacted: () => {
-            void noteStructuredAgentSessionCompacted(context.deps, sessionId, fence)
+          onCompacted: (live) => {
+            const source = live ? 'live' : undefined
+            void noteStructuredAgentSessionCompacted(context.deps, sessionId, fence, source)
           }
         })
         const bound = { acquisitionGeneration, owner, fence, journal, current, eventSink }

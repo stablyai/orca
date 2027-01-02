@@ -1,3 +1,4 @@
+import { mkdirSync, renameSync } from 'node:fs'
 import { chmod, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
@@ -434,4 +435,44 @@ it('lets a cached archived fork reclaim released Codex usage before a newly disc
       { sessionId: original, totalTokens: 100 }
     ])
   }
+})
+
+it('counts turns for the original, not its fork, when the original is archived while a scan runs', async () => {
+  const original = '00000000-0000-4000-8000-0000000000d1'
+  const fork = '00000000-0000-4000-8000-0000000000d2'
+  const day = join(root, '.codex', 'sessions', '2026', '11', '06')
+  const name = `rollout-2026-11-06T12-00-00-${original}.jsonl`
+  const first = [meta(original), ...turn('2026-11-06', 'shared', 100)]
+  const path = ['.codex', 'sessions', '2026', '11', '06', name]
+  await saveSession(path, first)
+  const before = await scanCodexUsageFiles(worktrees, [])
+  await saveSession(path, [...first, ...turn('2026-11-08', 'later', 160)])
+  await saveSession(
+    ['.codex', 'sessions', '2026', '11', '10', `rollout-2026-11-10T12-00-00-${fork}.jsonl`],
+    [
+      meta(fork),
+      ...turn('2026-11-10', 'shared', 100),
+      ...turn('2026-11-10', 'later', 160),
+      ...turn('2026-11-10', 'own', 190)
+    ]
+  )
+
+  const archive = join(root, '.codex', 'archived_sessions')
+  mkdirSync(archive, { recursive: true })
+  let archived = false
+  const scan = await scanCodexUsageFiles(worktrees, before.processedFiles, () => {
+    if (!archived) {
+      archived = true
+      renameSync(join(day, name), join(archive, name))
+    }
+  })
+  expect(scan.sessions.filter((row) => [original, fork].includes(row.sessionId))).toMatchObject([
+    { sessionId: fork, totalTokens: 30 },
+    { sessionId: original, totalTokens: 160 }
+  ])
+  expect(scan.dailyAggregates.filter((row) => /^2026-11-(06|08|10)$/.test(row.day))).toMatchObject([
+    { day: '2026-11-06', totalTokens: 100 },
+    { day: '2026-11-08', totalTokens: 60 },
+    { day: '2026-11-10', totalTokens: 30 }
+  ])
 })

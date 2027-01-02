@@ -79,8 +79,10 @@ type AzureDevOpsRequestOptions = {
   onResponse?: (response: Response) => void
   // Why: only a single-resource fetch may read 404 as absent; list 404s mean repo/access failure.
   allowNotFound?: boolean
-  method?: 'GET' | 'POST'
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH'
   body?: unknown
+  /** Work item updates take JSON Patch (`application/json-patch+json`). */
+  contentType?: string
 }
 
 function envValue(name: string): string | null {
@@ -185,14 +187,33 @@ function isUrlPathAncestor(ancestor: string, descendant: string): boolean {
   }
 }
 
+function areSiblingProjectUrls(configured: string, remote: string): boolean {
+  const configuredUrl = URL.parse(configured)
+  const remoteUrl = URL.parse(remote)
+  if (!configuredUrl || !remoteUrl || configuredUrl.origin !== remoteUrl.origin) {
+    return false
+  }
+  const configuredPath = configuredUrl.pathname.replace(/\/+$/, '')
+  const remotePath = remoteUrl.pathname.replace(/\/+$/, '')
+  const collection = remotePath.slice(0, remotePath.lastIndexOf('/'))
+  return (
+    collection.length > 0 &&
+    configuredPath !== remotePath &&
+    configuredPath.slice(0, configuredPath.lastIndexOf('/')) === collection
+  )
+}
+
 export function resolveAzureDevOpsGitApiBaseUrl(repo: AzureDevOpsRepoRef): string {
   const configured = getAzureDevOpsAuthConfig().apiBaseUrl
   if (!configured) {
     return repo.apiBaseUrl
   }
   const normalized = normalizeAzureDevOpsApiBaseUrl(configured)
-  // Git endpoints need the remote's project path, even when auth probes use a collection URL.
-  return isUrlPathAncestor(normalized, repo.apiBaseUrl) ? repo.apiBaseUrl : normalized
+  // Auth probes may target the collection or another project within it.
+  return isUrlPathAncestor(normalized, repo.apiBaseUrl) ||
+    areSiblingProjectUrls(normalized, repo.apiBaseUrl)
+    ? repo.apiBaseUrl
+    : normalized
 }
 
 function apiUrl(
@@ -212,6 +233,18 @@ function apiUrl(
   return url
 }
 
+/** A 400's own message (bad vote, unknown thread) is what lets a caller fix the request. */
+function azureDevOpsErrorReason(body: string): string | null {
+  try {
+    const parsed: unknown = JSON.parse(body)
+    const message =
+      parsed && typeof parsed === 'object' && 'message' in parsed ? parsed.message : null
+    return typeof message === 'string' && message.trim() ? message.trim().slice(0, 300) : null
+  } catch {
+    return null
+  }
+}
+
 export async function requestAzureDevOpsJsonAtBase<T>(
   baseUrl: string,
   path: string,
@@ -224,7 +257,9 @@ export async function requestAzureDevOpsJsonAtBase<T>(
       method: options.method ?? 'GET',
       headers: {
         Accept: 'application/json',
-        ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(options.body !== undefined
+          ? { 'Content-Type': options.contentType ?? 'application/json' }
+          : {}),
         ...(await resolveAzureDevOpsAuthHeaders(url.toString()))
       },
       ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
@@ -249,7 +284,10 @@ export async function requestAzureDevOpsJsonAtBase<T>(
         !recordAzureDevOpsApiVersionRejection(url, response.status, body)
       ) {
         if (throwOnFailure) {
-          throw new Error(`Azure DevOps request failed: HTTP ${response.status}`)
+          const reason = azureDevOpsErrorReason(body)
+          throw new Error(
+            `Azure DevOps request failed: HTTP ${response.status}${reason ? `: ${reason}` : ''}`
+          )
         }
         return null
       }

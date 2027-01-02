@@ -1,14 +1,17 @@
+import { CodexAccountIdentity } from '../credentials/codex-account-identity'
+import { codexLoginFields } from '../credentials/saved-codex-user'
+import { withSignInReason } from '../../telemetry/sign-in-failure'
 import { mkdirSync, readFileSync, realpathSync, writeFileSync, type Dirent } from 'node:fs'
 import { readdir, rm } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import {
   removeTree,
   WINDOWS_RM_MAX_RETRIES,
   WINDOWS_RM_RETRY_DELAY_MS
-} from '../../../shared/file-write/windows-transient-lock-removal'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
-import { parseWslUncPath, toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
+} from '#shared/file-write/windows-transient-lock-removal'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
+import { parseWslUncPath, toWindowsWslPath } from '#shared/file-access/wsl-paths'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import type {
   CodexAccountAddTarget,
@@ -107,15 +110,22 @@ export class CodexManagedHomeLifecycle {
     accountId: string,
     target?: CodexAccountAddTarget
   ): Promise<ManagedCodexHomeLocation> {
-    const wslHome = await this.tryCreateWslHome(accountId, target)
+    const wslHome = await this.tryCreateWslHome(accountId, target).catch((error) => {
+      throw withSignInReason(error, 'wsl_setup')
+    })
     if (wslHome) {
       return wslHome
     }
 
-    const managedHomePath = join(this.paths.getRoot(), accountId, 'home')
-    mkdirSync(managedHomePath, { recursive: true })
-    // Cleanup requires this ownership marker before deleting the home.
-    writeFileSync(join(managedHomePath, '.orca-managed-home'), `${accountId}\n`, 'utf-8')
+    let managedHomePath: string
+    try {
+      managedHomePath = join(this.paths.getRoot(), accountId, 'home')
+      mkdirSync(managedHomePath, { recursive: true })
+      // Cleanup requires this ownership marker before deleting the home.
+      writeFileSync(join(managedHomePath, '.orca-managed-home'), `${accountId}\n`, 'utf-8')
+    } catch (error) {
+      throw withSignInReason(error, 'storage')
+    }
     return {
       managedHomePath: await this.paths.assert(managedHomePath, accountId),
       managedHomeRuntime: 'host',
@@ -124,11 +134,7 @@ export class CodexManagedHomeLifecycle {
     }
   }
 
-  async importAuthFromHome(
-    sourceHome: string,
-    managedHomePath: string,
-    accountId: string
-  ): Promise<void> {
+  async importAuthFromHome(sourceHome: string, managedHomePath: string, accountId: string) {
     const trimmed = sourceHome.trim()
     if (!trimmed) {
       throw new Error('A Codex home directory path is required.')
@@ -147,7 +153,12 @@ export class CodexManagedHomeLifecycle {
       )
     }
     const trustedHome = await this.paths.assert(managedHomePath, accountId)
+    const loginFields = codexLoginFields(
+      CodexAccountIdentity.fromContents(sourceAuthContents),
+      Date.now()
+    )
     writeFileAtomically(join(trustedHome, 'auth.json'), sourceAuthContents, { mode: 0o600 })
+    return loginFields
   }
 
   /** Preserve an unreadable home: rollback could destroy a successful login. */

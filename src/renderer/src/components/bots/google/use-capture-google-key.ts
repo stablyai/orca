@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useState } from 'react'
-import type { GoogleSetupFileResult } from '../../../../../shared/google/google-setup-ipc-types'
-import { isPlainRecord } from '../../../../../shared/validation/plain-record'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import type { GoogleSetupFileResult } from '#shared/google/google-setup-ipc-types'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** Where the key file arrives from while the key step is open. Orca's own browser needs no watch:
  *  main takes the key as that page downloads it. */

@@ -1,8 +1,8 @@
 import type { DiffSectionBom } from './diff-section-bom-history'
-import { hasByteOrderMark } from '../../../../../../shared/text/byte-order-mark'
-import type { GitDiffResult } from '../../../../../../shared/git/diff/git-diff-compare-types'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
-import type { LargeDiffRenderLimit } from '../../../../../../shared/source-control/diff/large-diff-render-limit'
+import { hasByteOrderMark } from '#shared/text/byte-order-mark'
+import type { GitDiffResult } from '#shared/git/diff/git-diff-compare-types'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
+import type { LargeDiffRenderLimit } from '#shared/source-control/diff/large-diff-render-limit'
 import type { acquireEditorFileOperation } from '@/lib/editor/file-operations/editor-file-operation-owner'
 
 export type DiffSection = {
@@ -27,7 +27,7 @@ export type DiffSection = {
   saveConflict?: true
   /** Kept across a Git change for its unsaved edit; reload once that edit is gone. */
   baselineStale?: true
-  /** Taken over from a closed tab and not read since; a commit in between must not empty it. */
+  /** Not read since a tab was reopened or Git changed its status; a commit in between must not empty it. */
   unreadSinceReopen?: true
   diffResult: GitDiffResult | null
   encodingKey?: string

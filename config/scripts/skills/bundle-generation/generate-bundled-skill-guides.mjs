@@ -15,6 +15,7 @@ const REPO_ROOT = path.resolve(SCRIPT_DIR, '../../..', '..')
 
 const CANONICAL_GUIDE_NAMES = [
   'orca-computer-use',
+  'orca-azure-devops-pr',
   'jira-tickets',
   'linear-tickets',
   'orca-cli',
@@ -30,6 +31,7 @@ const CANONICAL_GUIDE_NAMES = [
 // Aliases preserve renamed discovery stubs; append ledger entries, never remove them.
 const GUIDE_ALIASES = {
   'orca-computer-use': skillRenames['orca-computer-use'],
+  'orca-azure-devops-pr': [],
   'jira-tickets': [],
   'linear-tickets': [],
   'orca-cli': [],
@@ -46,6 +48,7 @@ const GUIDE_ALIASES = {
 // Only add topics so older full installs can migrate to stubs.
 const STUB_TOPICS = [
   'orca-computer-use',
+  'orca-azure-devops-pr',
   'jira-tickets',
   'linear-tickets',
   'orca-cli',

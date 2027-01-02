@@ -1,6 +1,7 @@
 import type { LocalProjectGhExecOptions } from '../../workspaces/execution-host/project-runtime-git-options'
 import type { HostPRCache } from '../../github/pull-requests/refresh/host-pr-cache-backfill'
 import type { StatsCollector } from '../../stats/collector'
+import { countPR } from '../../stats/count-pr'
 import { recordGitLabProjectRecent } from '../../gitlab/projects/gitlab-project-recents'
 import type { Repo } from '#shared/repository/repo-types'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
@@ -14,6 +15,7 @@ import {
   LazyRuntimeGitLabMutationCommands,
   LazyRuntimeGitLabQueryCommands
 } from '../integrations/gitlab/lazy-runtime-gitlab-commands'
+import { LazyRuntimeAzureDevOpsReviewCommands } from '../integrations/azure-devops/lazy-runtime-azure-devops-review-commands'
 import type { RuntimeRepoSelector } from '../workspaces/catalog/runtime-repo-selector'
 import {
   LazyRuntimeGitHubRepositoryQueryCommands,
@@ -22,7 +24,7 @@ import {
 
 type HostedReviewDependencies = ConstructorParameters<typeof LazyRuntimeHostedReviewCommands>[0]
 
-export type RuntimeReviewCommandHost = {
+type RuntimeReviewCommandHost = {
   getStore: () => RuntimeStore | null
   resolveRepo: (selector: RuntimeRepoSelector) => Promise<Repo>
   getLocalGitArgs: (repo: Repo) => [] | [LocalProjectGhExecOptions]
@@ -32,7 +34,7 @@ export type RuntimeReviewCommandHost = {
   getPRCache: () => HostPRCache | null
 }
 
-/** The GitHub and GitLab commands this host serves: reviews, issues, projects and their comments. */
+/** The GitHub, GitLab and Azure DevOps commands this host serves: reviews, issues, projects and their comments. */
 export class RuntimeReviewCommands {
   readonly hostedReviews: LazyRuntimeHostedReviewCommands
   readonly gitHubRepositoryQueries: LazyRuntimeGitHubRepositoryQueryCommands
@@ -42,6 +44,7 @@ export class RuntimeReviewCommands {
   readonly gitHubReviewMutations: LazyRuntimeGitHubReviewMutationCommands
   readonly gitHubIssueComments: LazyRuntimeGitHubIssueCommentCommands
   readonly gitHubProjects = new LazyRuntimeGitHubProjectCommands()
+  readonly azureDevOpsReviews: LazyRuntimeAzureDevOpsReviewCommands
 
   constructor(host: RuntimeReviewCommandHost) {
     const { getStore, resolveRepo, getLocalGitArgs, resolveTarget } = host
@@ -52,19 +55,14 @@ export class RuntimeReviewCommands {
       getExecutionOptions: host.getExecutionOptions,
       recordCreated: (repoId, number, url) => {
         const stats = host.getStats()
-        if (!stats || stats.hasCountedPR(url)) {
-          return
+        if (stats) {
+          countPR(stats, repoId, { number, url })
         }
-        stats.record({
-          type: 'pr_created',
-          at: Date.now(),
-          repoId,
-          meta: { prNumber: number, prUrl: url }
-        })
       },
       recordPROutcome: (...args) => host.getPRCache()?.record(...args)
     })
     this.gitHubRepositoryQueries = new LazyRuntimeGitHubRepositoryQueryCommands(repo)
+    this.azureDevOpsReviews = new LazyRuntimeAzureDevOpsReviewCommands(repo)
     this.gitLabQueries = new LazyRuntimeGitLabQueryCommands({
       ...repo,
       recordProjectRecent: (projectRef) => {

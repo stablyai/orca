@@ -82,7 +82,7 @@ export type ConnectorClientHello = {
   current: boolean
 }
 
-export type ConnectorSnapshotTraceSink = (name: string, attributes: Record<string, unknown>) => void
+type ConnectorSnapshotTraceSink = (name: string, attributes: Record<string, unknown>) => void
 
 const spanSink: ConnectorSnapshotTraceSink = (name, attributes) => {
   startSpan(name, { attributes }).end()

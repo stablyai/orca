@@ -7,7 +7,7 @@ import {
 } from './foreground-activation-policy'
 
 /** macOS 27 LaunchServices routes opens to the first registered bundle instance, even an SSH-started sidecar or a server on its own profile. Hand them to a fresh desktop instance instead of revealing that profile. */
-export function handOffToDesktopApp(
+function handOffToDesktopApp(
   args: readonly string[],
   options: {
     platform?: NodeJS.Platform

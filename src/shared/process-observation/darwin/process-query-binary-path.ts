@@ -4,9 +4,9 @@ import { access, readFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { ProcessQueryError } from './process-query-protocol'
 
-export const PROCESS_QUERY_BINARY_NAME = 'orca-process-query'
+const PROCESS_QUERY_BINARY_NAME = 'orca-process-query'
 
-export type ProcessQueryPathEnv = {
+type ProcessQueryPathEnv = {
   platform?: NodeJS.Platform
   arch?: string
   execPath?: string
@@ -49,7 +49,7 @@ function repoRootFromModuleDir(moduleDir: string): string | null {
  * Ordered absolute candidate paths for `orca-process-query`.
  * Never probes `process.cwd()` so untrusted workspaces cannot plant a helper binary.
  */
-export function processQueryBinaryCandidates(options: ProcessQueryPathEnv = {}): string[] {
+function processQueryBinaryCandidates(options: ProcessQueryPathEnv = {}): string[] {
   const platform = options.platform ?? process.platform
   if (platform !== 'darwin') {
     return []

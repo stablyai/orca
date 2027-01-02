@@ -164,6 +164,7 @@ export function collectUnfilteredCatalogRows(
     rows,
     installationIdByStoreKey,
     pairedMetaByIdentity,
+    initialRowsAvailable: produced === undefined ? current !== undefined : produced !== null,
     unavailableWorktrees,
     pairedSnapshot
   }

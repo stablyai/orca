@@ -1,6 +1,7 @@
 import {
   deriveAzureDevOpsStatus,
   latestAzureDevOpsStatuses,
+  mergeAzureDevOpsStatuses,
   summarizeAzureDevOpsStatuses,
   mapAzureDevOpsPullRequest,
   mapAzureDevOpsPullRequestState,
@@ -74,22 +75,29 @@ async function getPullRequestStatuses(
     }
   }
   const root = `/_apis/git/repositories/${encodePathSegment(repoIdOrName)}`
-  const prStatuses = await read(
-    `${root}/pullRequests/${encodePathSegment(String(pr.pullRequestId))}/statuses`
-  )
-  if (prStatuses.statuses.length > 0) {
-    return { ...prStatuses, statuses: latestAzureDevOpsStatuses(prStatuses.statuses) }
-  }
   const commitId = pr.lastMergeSourceCommit?.commitId?.trim()
+  const readCommitStatuses = (sha: string) =>
+    read(`${root}/commits/${encodePathSegment(sha)}/statuses`, {
+      // Commit status history includes superseded attempts for the same check context.
+      latestOnly: 'true'
+    })
+  const state = mapAzureDevOpsPullRequestState(pr)
+  // A finished PR has no merge left to guard, so its commit stays a fallback.
+  const needsBoth = state === 'open' || state === 'draft'
+  const [prStatuses, openCommitStatuses] = await Promise.all([
+    read(`${root}/pullRequests/${encodePathSegment(String(pr.pullRequestId))}/statuses`),
+    commitId && needsBoth ? readCommitStatuses(commitId) : null
+  ])
+  const latestPrStatuses = latestAzureDevOpsStatuses(prStatuses.statuses)
+  if (latestPrStatuses.length > 0 && !openCommitStatuses) {
+    return { ...prStatuses, statuses: latestPrStatuses }
+  }
   if (!commitId) {
     return { statuses: pr.statuses ?? [], complete: false, truncated: prStatuses.truncated }
   }
-  const commitStatuses = await read(`${root}/commits/${encodePathSegment(commitId)}/statuses`, {
-    // Commit status history includes superseded attempts for the same check context.
-    latestOnly: 'true'
-  })
+  const commitStatuses = openCommitStatuses ?? (await readCommitStatuses(commitId))
   return {
-    statuses: commitStatuses.statuses,
+    statuses: mergeAzureDevOpsStatuses(latestPrStatuses, commitStatuses.statuses),
     complete: prStatuses.complete && commitStatuses.complete,
     truncated: prStatuses.truncated || commitStatuses.truncated
   }
@@ -105,8 +113,8 @@ async function normalizePullRequest(
   const status = deriveAzureDevOpsStatus(statuses)
   return mapAzureDevOpsPullRequest(
     raw,
-    // Why: unread pages may hold a failing check, so a green prefix is not green. Failed reads
-    // already fell back to commit statuses.
+    // Why: unread pages may hold a failing check, so a green prefix is not green. A failed
+    // read keeps the other list's result but drops the counts.
     truncated && status === 'success' ? 'neutral' : status,
     webBaseUrl,
     complete ? summarizeAzureDevOpsStatuses(statuses) : undefined

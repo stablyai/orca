@@ -22,6 +22,7 @@ vi.mock('../../persistence/moving-wsl-projects/startup/wsl-move-main-registratio
 }))
 
 import { registerWslMoveWiring } from './wsl-move-driver-wiring'
+import { wslMoveMainPorts } from './wsl-move-main-ports'
 
 afterEach(() => {
   setWslMoveReloadableWindows(() => [])
@@ -43,7 +44,12 @@ it('points the windows at the host copies of their projects before they reload',
   const store = { getUI: () => ({}), updateUI: () => {} } as never
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the landing uses only the window ownership.
   const runtime = { parts: { window: { windowOwnership } } } as never
-  registerWslMoveWiring(store, runtime, { list: () => null, settled: () => false })
+  registerWslMoveWiring(
+    store,
+    runtime,
+    { list: () => null, settled: () => false },
+    wslMoveMainPorts()
+  )
   const loaded: (() => void)[] = []
   setWslMoveReloadableWindows(() => [
     {

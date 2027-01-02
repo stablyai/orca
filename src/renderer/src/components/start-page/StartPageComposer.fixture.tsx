@@ -80,7 +80,11 @@ function RecentProjects({ initial = REPO.id }: { initial?: string | null }) {
           recentIds: RECENT_PROJECTS.map((item) => item.id)
         },
         ...(value === null ? { startsThread: true, placement: null, source: null } : {}),
-        noProject: { selected: value === null, onSelect: () => choose(null) }
+        noProject: {
+          selected: value === null,
+          onSelect: () => choose(null),
+          onNewChat: () => choose(null)
+        }
       }}
     />
   )
@@ -108,7 +112,7 @@ export const noProject = defineFixture({
         startsThread: true,
         placement: null,
         source: null,
-        noProject: { selected: true, onSelect: noop }
+        noProject: { selected: true, onSelect: noop, onNewChat: noop }
       }}
     />
   )

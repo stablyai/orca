@@ -1,5 +1,5 @@
 import React, { useId } from 'react'
-import type { TerminalShortcutPolicy } from '../../../../../shared/keybindings/types'
+import type { TerminalShortcutPolicy } from '#shared/keybindings/types'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsRow } from '../form-controls/SettingsFormControls'

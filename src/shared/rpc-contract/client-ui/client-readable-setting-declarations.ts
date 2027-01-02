@@ -26,6 +26,21 @@ export type ClientReadableSetting<K extends keyof GlobalSettings> = UpdateReplyC
 const ON_UNLESS_OFF = { read: (saved: boolean | undefined) => saved !== false }
 const OFF_UNLESS_ON = { read: (saved: boolean | undefined) => saved === true }
 
+import { declaredFor } from '../../settings/declared-settings'
+
+function declared<K extends string, const LeftOut extends boolean>(
+  defaults: Record<K, boolean>,
+  leftOutOfUpdateReply: LeftOut
+) {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the same keys, each with a reader for its default.
+  return Object.fromEntries(
+    Object.entries(defaults).map(([key, byDefault]) => [
+      key,
+      { ...(byDefault ? ON_UNLESS_OFF : OFF_UNLESS_ON), leftOutOfUpdateReply }
+    ])
+  ) as Record<K, typeof ON_UNLESS_OFF & { leftOutOfUpdateReply: LeftOut }>
+}
+
 /**
  * Settings a phone or paired client reads from this host, each worked out from its own saved value.
  * They are sent in this order. One that needs more than its own value belongs in
@@ -79,7 +94,13 @@ export const CLIENT_READABLE_SETTINGS = {
   },
   sourceControlCompareAgainstUpstream: { ...OFF_UNLESS_ON, leftOutOfUpdateReply: false },
   prAutoRefresh: { read: normalizePRAutoRefreshCadence },
-  diffShowWhitespace: { ...OFF_UNLESS_ON, leftOutOfUpdateReply: false },
+  // Phones name a workspace made from a Jira issue the way this desktop does.
+  jiraIssueKeyCasing: {
+    read: (saved) => (saved === 'preserve' ? 'preserve' : 'lowercase'),
+    leftOutOfUpdateReply: true
+  },
+  ...declared(declaredFor('read-and-in-update-reply'), false),
+  ...declared(declaredFor('read'), true),
   // Paired clients render the same + menu customization they can edit.
   newTabMenuLayout: { read: normalizeNewTabMenuLayout },
   floatingTerminalNewTabMenuLayout: { read: normalizeNewTabMenuLayout },

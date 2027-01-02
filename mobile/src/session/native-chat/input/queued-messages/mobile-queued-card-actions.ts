@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import { triggerSelection } from '../../../../platform/haptics/haptics'
-import { createListenerSet } from '../../../../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 /** Which control started a card's action, so that one shows it pending. */
 export type MobileQueuedCardControl = 'send' | 'more' | 'move' | 'deleteAll' | 'resume' | 'sendAll'
@@ -21,7 +21,7 @@ export type MobileQueuedCardActions = {
   ) => boolean
 }
 
-export type MobileQueuedCardActionStore = ReturnType<typeof createMobileQueuedCardActionStore>
+type MobileQueuedCardActionStore = ReturnType<typeof createMobileQueuedCardActionStore>
 
 // Owned above the list: a list remounted for the same chat still sees an action on its way, and the
 // composer's Steer queued cue reads the same guard the press does (desktop's queued-messages controller).

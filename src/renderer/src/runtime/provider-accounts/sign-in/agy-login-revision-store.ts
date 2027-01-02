@@ -1,4 +1,4 @@
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { createRevisionedHostStateStore } from '../../hosts/observations/revisioned-host-state-store'
 import { subscribeAntigravityLoginChanges } from './runtime-antigravity-accounts-client'
 

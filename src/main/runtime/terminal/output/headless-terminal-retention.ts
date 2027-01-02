@@ -1,7 +1,9 @@
+import type { PtyAttachScreen } from '../../../providers/pty/events'
 import type { RuntimeHeadlessTerminal } from '../records/runtime-terminal-state-records'
 
 /** Frees each PTY's headless model, but keeps it readable past the exit while a stream still holds it. */
 export class HeadlessTerminalRetention {
+  readonly attachScreens = new Map<string, PtyAttachScreen>()
   private readonly exitHolds = new Map<
     string,
     { count: number; exited: RuntimeHeadlessTerminal | null }
@@ -60,6 +62,7 @@ export class HeadlessTerminalRetention {
   }
 
   dispose(ptyId: string): void {
+    this.attachScreens.delete(ptyId)
     this.hydration.delete(ptyId)
     const state = this.live.get(ptyId)
     if (!state) {
