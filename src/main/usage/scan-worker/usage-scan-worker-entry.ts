@@ -5,6 +5,8 @@ import { scanCodexUsageFiles } from '../../codex-usage/scanner'
 import { scanOpenCodeUsageDatabases } from '../../opencode-usage/scanner'
 import { scanMuseUsageFiles } from '../../muse-usage/scanner'
 import { normalizeMuseUsagePersistedFiles } from '../../muse-usage/persisted-file-normalization'
+import { scanOmpUsageFiles } from '../omp/scanner'
+import { normalizeOmpUsagePersistedFiles } from '../omp/persisted-file-normalization'
 import { normalizeOpenCodeUsagePersistedDatabases } from '../../opencode-usage/persisted-database-normalization'
 import {
   readClaudeUsageSourceCache,
@@ -15,6 +17,7 @@ import {
 import type { CodexUsagePersistedFile } from '../../codex-usage/types'
 import type { OpenCodeUsagePersistedDatabase } from '../../opencode-usage/types'
 import type { MuseUsagePersistedFile } from '../../muse-usage/types'
+import type { OmpUsagePersistedFile } from '../omp/types'
 import type {
   UsageScanWorkerProgress,
   UsageScanWorkerRequest,
@@ -171,6 +174,22 @@ async function runScan(
       return {
         operation: 'scan',
         providerId: 'muse',
+        sessions: result.sessions,
+        dailyAggregates: result.dailyAggregates
+      }
+    }
+    case 'omp': {
+      const result = await scanOmpUsageFiles(
+        request.worktrees,
+        normalizeOmpUsagePersistedFiles(
+          await readUsageSourceCache<OmpUsagePersistedFile>(request.sourceCache)
+        ),
+        onFilesScanned
+      )
+      await persistSourceCache(request.sourceCache, result.processedFiles)
+      return {
+        operation: 'scan',
+        providerId: 'omp',
         sessions: result.sessions,
         dailyAggregates: result.dailyAggregates
       }
