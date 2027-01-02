@@ -29,7 +29,12 @@ import {
 import * as chatWindow from './mobile-native-chat-windowing'
 import type { MobileNativeChatListHandle } from './use-mobile-native-chat-tail-follow'
 import type { MobileNativeChatScrollRoots } from './mobile-native-chat-scroll-roots'
-import { scrollWritesStopMomentum } from './mobile-native-chat-scroll-motion'
+import {
+  consumeOwnScroll,
+  indexKeys,
+  nudgeColumnReverseScroll,
+  scrollWritesStopMomentum
+} from './mobile-native-chat-scroll-motion'
 import { useMobileNativeChatSpacerSlack } from './use-mobile-native-chat-spacer-slack'
 import type { MobileNativeChatScrollEventTarget } from './mobile-native-chat-scroll-gesture'
 import {
@@ -66,7 +71,7 @@ type Props = {
   isFollowing: () => boolean
   /** The reader left the end only by opening a row. */
   detachedByOpenRow: () => boolean
-  onEndDistance: (fromEnd: number, byReader: boolean) => void
+  onEndDistance: (fromEnd: number, byReader: boolean, touching?: boolean) => void
   /** The reader is back where they left `scope`, away from its tail. */
   onPlaceRestored: (scope: string) => void
   rows: readonly NativeChatMessage[]
@@ -170,29 +175,26 @@ export function MobileNativeChatPageList({
     () => resolveMobileNativeChatHeldRows(held, liveRows, rowKeys, runs),
     [held, liveRows, rowKeys, runs]
   )
-  const keyOf = rows === held?.rows ? held.rowKeys.keyOf : rowKeys.keyOf
-  const keys = useMemo(() => rows.map(keyOf), [rows, keyOf])
-  const indexOf = useMemo(() => {
-    const index = new Map<string, number>()
-    keys.forEach((key, at) => index.set(key, at))
-    return index
-  }, [keys])
+  const activeRowKeys = rows === held?.rows ? held.rowKeys : rowKeys
+  const keys = useMemo(() => rows.map(activeRowKeys.keyOf), [rows, activeRowKeys])
+  const indexOf = useMemo(() => indexKeys(keys), [keys])
   const n = keys.length
   const [drawn, setDrawn] = useState<MobileNativeChatDrawn>(() =>
-    chatWindow.initialMobileNativeChatDrawn(rowKeys.scope)
+    chatWindow.initialMobileNativeChatDrawn(activeRowKeys.scope)
   )
-  const kept = drawn.scope === rowKeys.scope ? drawn : savedMobileNativeChatDrawn(rowKeys.scope)
+  const kept =
+    drawn.scope === activeRowKeys.scope ? drawn : savedMobileNativeChatDrawn(activeRowKeys.scope)
   const opening = Math.max(0, n - chatWindow.FIRST_ROWS)
   const { first, last } = chatWindow.resolveMobileNativeChatWindow(
     n,
     opening,
     kept,
     indexOf,
-    rowKeys,
+    activeRowKeys,
     itemJump?.rowKey
   )
   const rowHeightsRef = useRef<chatWindow.RowHeightsState | null>(null)
-  const rowHeights = chatWindow.syncRowHeights(rowHeightsRef, rowKeys.scope, layoutKey)
+  const rowHeights = chatWindow.syncRowHeights(rowHeightsRef, activeRowKeys.scope, layoutKey)
   const resolve = useMemo(
     () => resolveHeldRowDisclosure(held, resolveRow, heldFrom, heldAt),
     [held, resolveRow, heldFrom, heldAt]
@@ -201,7 +203,7 @@ export function MobileNativeChatPageList({
   const slack = useMobileNativeChatSpacerSlack(bottomSpacerHeight)
   const own = useRef<number | null>(null)
   const scrollMotion = useRef<chatWindow.ScrollMotion>({ scope: '', top: 0, dir: 'idle', width: 0 })
-  chatWindow.syncScrollMotion(scrollMotion.current, rowKeys.scope)
+  chatWindow.syncScrollMotion(scrollMotion.current, activeRowKeys.scope)
   const ask = useRef(onNearTop)
   const askToFill = useRef(onUnderfilled)
   // Read latest committed geometry from event handlers between renders.
@@ -216,7 +218,7 @@ export function MobileNativeChatPageList({
     keys,
     indexOf,
     layoutKey,
-    rowKeys,
+    rowKeys: activeRowKeys,
     heights,
     drawn
   }
@@ -248,6 +250,7 @@ export function MobileNativeChatPageList({
     isFollowing,
     detachedByOpenRow,
     resting,
+    scrollDir: useCallback(() => scrollMotion.current.dir, []),
     write,
     setDrawn,
     onEndDistance,
@@ -401,10 +404,13 @@ export function MobileNativeChatPageList({
     }
     // Chromium keeps a touch scroll's offset from the top, so rows or a header that change above would carry the reader with them; a write hands the scroll the end-anchored offset.
     const above = `${keys[first]}:${rowsBoxRef.current?.offsetTop}`
-    if (above !== drawnAbove.current && !resting() && !scrollWritesStopMomentum()) {
-      const top = s.scrollTop
-      s.scrollTop = top - 1
-      write(s, top, top)
+    if (
+      drawnAbove.current !== '' &&
+      above !== drawnAbove.current &&
+      !resting() &&
+      !scrollWritesStopMomentum()
+    ) {
+      nudgeColumnReverseScroll(s, write)
     }
     drawnAbove.current = above
     // Track bottom-spacer shrink (not `last` index) so history prepends do not look like below-viewport mounts.
@@ -440,15 +446,9 @@ export function MobileNativeChatPageList({
       if (!s) {
         return
       }
-      const holds = sendPin.easing() || (detachedByOpenRow() && s.scrollHeight > s.clientHeight)
-      if (own.current !== null && holds) {
-        // Rows undrawn or folded shorten the chat, and the browser clamps our write to its new top.
-        own.current = Math.max(own.current, Math.min(0, s.clientHeight - s.scrollHeight))
-      }
-      const byReader = own.current === null || Math.abs(s.scrollTop - own.current) >= 1
       // RN Web repeats the last scroll event 100 ms after scrolling stops; keep our write so that repeat is ours too.
+      const byReader = consumeOwnScroll(own, s)
       if (byReader) {
-        own.current = null
         readerScrolledAt.current = Date.now()
         sendPin.interrupt()
         topTrip.readerScrolled(s.scrollTop - scrollMotion.current.top)
@@ -456,7 +456,7 @@ export function MobileNativeChatPageList({
       chatWindow.trackScrollMotion(scrollMotion.current, s.scrollTop, byReader)
       slack.landAtEnd(s, write)
       if (byReader || !sendPin.easing()) {
-        onEndDistance(Math.max(0, -s.scrollTop), byReader)
+        onEndDistance(Math.max(0, -s.scrollTop), byReader, touching.current)
       }
       if (isFollowing() && !touching.current) {
         unhold()
@@ -473,7 +473,6 @@ export function MobileNativeChatPageList({
       scroller,
       onEndDistance,
       isFollowing,
-      detachedByOpenRow,
       hold,
       unhold,
       noteScroll,

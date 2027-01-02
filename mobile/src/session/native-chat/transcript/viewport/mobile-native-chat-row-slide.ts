@@ -171,7 +171,7 @@ function createMobileNativeChatRowSlide(deps: {
   rowBox: () => HTMLElement | null
   scroller: () => HTMLElement | null
   /** A sent message's own motion: `easing` while it owns the scroll, `placing` while it reads the rows. */
-  sendPin: { easing: () => boolean; placing: () => boolean }
+  sendPin: { easing: () => boolean; placing: () => boolean; pinnedRow: () => string | null }
   isFollowing: () => boolean
 }): MobileNativeChatRowSlide {
   const glide = createMobileNativeChatFollowGlide()
@@ -265,13 +265,18 @@ function createMobileNativeChatRowSlide(deps: {
     }
     const slid = box !== null && scroller !== null && !busy && play(scroller, box)
     const following = deps.isFollowing()
-    if (busy && !following) {
-      // A sent message took over.
+    if (!following) {
       glide.stop()
     }
     const slides = motions.some(({ playState }) => playState === 'running')
     // Both glides colour the line, so one waits for the other and gives way before it.
-    const eases = !slides && !busy && !following && glide.running().length === 0
+    // Only glide the live line while a send-pin room holds space below it; scrolled up with a bottom spacer, lineGlide would cover the spacer.
+    const eases =
+      !slides &&
+      !busy &&
+      !following &&
+      deps.sendPin.pinnedRow() !== null &&
+      glide.running().length === 0
     lineGlide.play(eases, () => (scroller ? getComputedStyle(scroller).backgroundColor : ''))
     glide.layout(scroller, marks, !slid && following)
   }
@@ -295,7 +300,15 @@ function createMobileNativeChatRowSlide(deps: {
     },
     layout,
     still,
-    touch: (down) => (down ? glide.hold() : glide.release()),
+    touch: (down) => {
+      if (down) {
+        glide.hold()
+      } else if (deps.isFollowing()) {
+        glide.release()
+      } else {
+        glide.stop()
+      }
+    },
     stop: () => {
       stop()
       glide.stop()
@@ -310,6 +323,7 @@ export function useMobileNativeChatRowSlide(
   sendPin: {
     easing: () => boolean
     placing: () => boolean
+    pinnedRow: () => string | null
     fitRoom: (scroller: HTMLElement) => void
   },
   isFollowing: () => boolean

@@ -72,7 +72,7 @@ export type MobileNativeChatTailFollow = {
     ref: (list: MobileNativeChatListHandle | null) => void
     isFollowing: () => boolean
     detachedByOpenRow: () => boolean
-    onEndDistance: (fromEnd: number, byReader: boolean) => void
+    onEndDistance: (fromEnd: number, byReader: boolean, touching?: boolean) => void
     onPlaceRestored: (scope: string) => void
     pinnedTurn: () => boolean
     onSendPinned: () => void
@@ -123,6 +123,7 @@ export function useMobileNativeChatTailFollow(args: {
   const atTailRef = useRef(true)
   const userScrollActiveRef = useRef(false)
   const userScrollSettleFrameRef = useRef<number | null>(null)
+  const readerMoveRef = useRef(0)
   const scopeKeyRef = useRef(scopeKey)
   const restoredScopeRef = useRef<string | null>(null)
   // The reader opened or closed a row, so the next layout decides whether they are at the end.
@@ -183,6 +184,7 @@ export function useMobileNativeChatTailFollow(args: {
 
   // Before Orca scrolls to a row the reader asked for, so new rows cannot pull it away.
   const releaseFollow = useCallback(() => {
+    readerMoveRef.current += 1
     clearUserScrollSettle()
     userScrollActiveRef.current = false
     setFollowing(false)
@@ -242,11 +244,14 @@ export function useMobileNativeChatTailFollow(args: {
 
   // Detach even on one-point reader moves; programmatic corrections must not alter intent.
   const onEndDistance = useCallback(
-    (fromEnd: number, byReader: boolean) => {
+    (fromEnd: number, byReader: boolean, touching = false) => {
       pinned.sawEnd(fromEnd, byReader)
       setAtTail(fromEnd <= AT_TAIL_SLOP)
       if (byReader) {
-        setFollowing(fromEnd <= 1 && !pinned.active())
+        if (fromEnd > 1) {
+          readerMoveRef.current += 1
+        }
+        setFollowing(fromEnd <= 1 && !pinned.active() && !touching)
         setReaderAway(fromEnd > 1)
       }
     },
@@ -276,10 +281,12 @@ export function useMobileNativeChatTailFollow(args: {
     followTail(true)
   }, [followTail])
 
+  const readerMoveEpoch = useCallback(() => readerMoveRef.current, [])
   const { sendWithPin, notePinned, chatChanged } = useMobileNativeChatSendWithPin({
     listRef,
     pinned,
-    jumpToTail
+    jumpToTail,
+    readerMoveEpoch
   })
 
   // The receipt belongs to the actual send, which may have waited offline.
@@ -307,6 +314,7 @@ export function useMobileNativeChatTailFollow(args: {
   )
 
   const beginUserScroll = useCallback(() => {
+    readerMoveRef.current += 1
     clearUserScrollSettle()
     userScrollActiveRef.current = true
     setFollowing(false)
