@@ -11,7 +11,6 @@ import {
 import { stripAnsiEscapeSequences } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
 import { toSafeDisplayLine } from '#shared/text/display-text-safety'
 import type { MovedAwayBot } from '#shared/bots/move/bot-move'
-import type { BotController } from '../core/bot-controller'
 import type { CachedPairedBotRoster } from '../hosts/paired-bot-rosters'
 
 /** A bot takes these kinds of mail from outside itself; status is information, with no job in it. */
@@ -42,7 +41,7 @@ export function isBotRequestPurpose(type: string | undefined): type is BotReques
 /** `botNotFound` for this computer's own bots. */
 export const botNotHere = (
   name: string,
-  records: Pick<BotController, 'list' | 'departures'>,
+  records: { list: () => Bot[]; departures: { movedAway: () => MovedAwayBot[] } },
   paired?: readonly CachedPairedBotRoster[]
 ): BotRequestRefusal => botNotFound(name, records.list(), paired, records.departures.movedAway())
 
