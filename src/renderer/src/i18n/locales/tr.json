@@ -35673,7 +35673,14 @@
         "titleOne": "Bilgisayarınızdaki {{name}} için {{person}} adlı kişiye erişim verilsin mi?",
         "titleMany": "Bilgisayarınızdaki {{name}} için {{count}} kişiye erişim verilsin mi?",
         "confirm": "Erişim ver",
-        "warning": "Bu bilgisayarda sizinle aynı erişime sahip olacaklar."
+        "warning": "Bu bilgisayarda sizinle aynı erişime sahip olacaklar.",
+        "titleAdmin": "{{person}}, {{name}} için yönetici yapılsın mı?",
+        "confirmAdmin": "Yönetici yap",
+        "memberFiles": "Komut çalıştırabilen ve dosyalarınızı değiştirebilen {{name}} adlı bota sorabilir",
+        "memberAccounts": "GitHub ve Google gibi hesaplarınızla hazırlanan yanıtlar alabilir",
+        "memberChats": "Yalnızca kendi sohbetlerini görebilir",
+        "memberWarning": "{{name}} adlı botu üye olarak kullanacaklar. Yalnızca bu bilgisayarı emanet edebileceğiniz kişilerle paylaşın.",
+        "memberChatsShared": "Kendi sohbetlerini ve onlarla paylaşılan sohbetleri görebilir"
       },
       "teammate": "Ekip arkadaşı",
       "everyone": {
@@ -35687,9 +35694,20 @@
         "unreadable": "Orca şu anda {{agent}} ajanına ekip üzerinden kimlerin sahip olduğunu okuyamıyor.",
         "leftOutOne": "{{team}} ekibinden 1 kişide henüz {{agent}} yok. Bir bot en fazla {{max}} kişiyle paylaşılabilir.",
         "leftOutMany": "{{team}} ekibinden {{people}} kişide henüz {{agent}} yok. Bir bot en fazla {{max}} kişiyle paylaşılabilir.",
-        "what": "{{team}} üyeleri {{agent}} botunu kullanabilir. Yöneticileri botu değiştirebilir ve ana makineyi ({{host}}) de kullanabilir."
+        "what": "{{team}} üyeleri {{agent}} botunu kullanabilir. Yöneticileri botu değiştirebilir ve ana makineyi ({{host}}) de kullanabilir.",
+        "titleIn": "{{team}} ekibindeki herkes",
+        "whoOne": "1 kişi ve sonradan katılanlar",
+        "whoMany": "{{count}} kişi ve sonradan katılanlar"
       },
-      "member": "Üye"
+      "member": "Üye",
+      "level": {
+        "memberLine": "{{agent}} ile kendi sohbetleri.",
+        "adminLine": "{{agent}} adlı botu değiştirir ve tüm sohbetleri görür.",
+        "none": "Erişim yok",
+        "admin": "Yönetici",
+        "memberLineShared": "{{agent}} ile kendi sohbetleri ve onlarla paylaşılan sohbetler."
+      },
+      "accessWarningLevels": "{{name}} her zaman sizin planınızı, dosyalarınızı ve hesaplarınızı kullanır."
     },
     "sharingPage": {
       "teammates": "Ekip arkadaşları",

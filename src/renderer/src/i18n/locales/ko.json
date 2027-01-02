@@ -35923,7 +35923,14 @@
         "titleOne": "이 컴퓨터의 {{name}}에 대한 액세스 권한을 {{person}}에게 부여할까요?",
         "titleMany": "이 컴퓨터의 {{name}}에 대한 액세스 권한을 {{count}}명에게 부여할까요?",
         "confirm": "액세스 부여",
-        "warning": "이 컴퓨터에서 사용자와 동일한 액세스 권한을 갖게 됩니다."
+        "warning": "이 컴퓨터에서 사용자와 동일한 액세스 권한을 갖게 됩니다.",
+        "titleAdmin": "{{person}}을(를) {{name}}의 관리자로 지정할까요?",
+        "confirmAdmin": "관리자로 지정",
+        "memberFiles": "명령을 실행하고 내 파일을 변경할 수 있는 {{name}}에게 요청",
+        "memberAccounts": "GitHub, Google 등 내 계정으로 만든 답변 받기",
+        "memberChats": "자신의 채팅만 보기",
+        "memberWarning": "{{name}}을(를) 멤버로 사용합니다. 이 컴퓨터를 믿고 맡길 수 있는 사람에게만 공유하세요.",
+        "memberChatsShared": "자신의 채팅과 공유받은 채팅 보기"
       },
       "teammate": "팀원",
       "everyone": {
@@ -35937,9 +35944,20 @@
         "unreadable": "지금 Orca가 팀을 통해 {{agent}}을(를) 사용하는 사람을 읽을 수 없습니다.",
         "leftOutOne": "{{team}}의 1명에게 아직 {{agent}} 봇이 없습니다. 봇은 최대 {{max}}명과 공유할 수 있습니다.",
         "leftOutMany": "{{team}}의 {{people}}명에게 아직 {{agent}} 봇이 없습니다. 봇은 최대 {{max}}명과 공유할 수 있습니다.",
-        "what": "{{team}}의 멤버는 {{agent}} 봇을 사용할 수 있습니다. 관리자는 봇을 변경하고 {{host}}도 사용할 수 있습니다."
+        "what": "{{team}}의 멤버는 {{agent}} 봇을 사용할 수 있습니다. 관리자는 봇을 변경하고 {{host}}도 사용할 수 있습니다.",
+        "titleIn": "{{team}}의 모든 사람",
+        "whoOne": "1명과 나중에 참여하는 사람",
+        "whoMany": "{{count}}명과 나중에 참여하는 사람"
       },
-      "member": "멤버"
+      "member": "멤버",
+      "level": {
+        "memberLine": "{{agent}}와(과) 나눈 자신의 채팅.",
+        "adminLine": "{{agent}}을(를) 변경하고 모든 채팅을 봅니다.",
+        "none": "액세스 없음",
+        "admin": "관리자",
+        "memberLineShared": "{{agent}}와(과) 나눈 자신의 채팅과 공유받은 채팅."
+      },
+      "accessWarningLevels": "{{name}}은(는) 항상 내 요금제, 파일, 계정을 사용합니다."
     },
     "sharingPage": {
       "teammates": "팀원",

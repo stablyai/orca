@@ -97,6 +97,9 @@ describe('bot share list', () => {
     expect(withBotShareResolved([account!, { ...other, level: 'member' }], twice)).toEqual([
       account
     ])
+    // Share again names the level a declined row has, so it stays.
+    const declined = { ...account!, declinedAt: 2 }
+    expect(withBotShareResolved([declined, other], twice)).toEqual([declined])
   })
 
   it('reads one row for a person an older Orca gave a second one, the owner’s choice over the team’s', () => {

@@ -216,8 +216,13 @@ export const BOT_TEAM_SHARES_METHODS = [
       }
       const { records } = context.runtime.parts.bots
       const bot = await records.update(botId, ({ shares = [] }) => {
-        if (!shares.some((entry) => entry.shareId === shareId)) {
+        const share = shares.find((entry) => entry.shareId === shareId)
+        if (!share) {
           throw new InvalidArgumentError('They are no longer on the share list.')
+        }
+        // Share again names the level it gives, so it must not change while that question is open.
+        if (share.kind === 'account' && share.declinedAt !== undefined) {
+          throw new InvalidArgumentError('They declined. Share it with them again first.')
         }
         return { shares: withBotShareLevel(shares, shareId, level) }
       })

@@ -270,9 +270,11 @@ export function withBotShareResolved(
       entry.kind === 'account' && entry.accountId === resolved.accountId
   )
   if (theirs && botShareOwnLevel(theirs)) {
-    // Asked twice by the owner: the higher level counts.
+    // Asked twice by the owner: the higher level counts. One who declined is asked again at the level shown.
     const kept =
-      botShareOwnLevel(share) === 'admin' && theirs.level === 'member'
+      theirs.declinedAt === undefined &&
+      botShareOwnLevel(share) === 'admin' &&
+      theirs.level === 'member'
         ? { ...theirs, level: 'admin' as const }
         : theirs
     return shares.flatMap((entry) => (entry === share ? [] : entry === theirs ? kept : entry))

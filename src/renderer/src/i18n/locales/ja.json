@@ -35964,7 +35964,14 @@
         "titleOne": "このコンピュータの {{name}} へのアクセス権を {{person}} に付与しますか？",
         "titleMany": "このコンピュータの {{name}} へのアクセス権を {{count}} 人に付与しますか？",
         "confirm": "アクセス権を付与",
-        "warning": "このコンピュータ上でオーナーと同じアクセス権が付与されます。"
+        "warning": "このコンピュータ上でオーナーと同じアクセス権が付与されます。",
+        "titleAdmin": "{{person}} を {{name}} の管理者にしますか？",
+        "confirmAdmin": "管理者にする",
+        "memberFiles": "コマンドを実行し、あなたのファイルを変更できる {{name}} に依頼する",
+        "memberAccounts": "GitHub や Google など、あなたのアカウントを使った回答を受け取る",
+        "memberChats": "自分のチャットだけを見る",
+        "memberWarning": "{{name}} をメンバーとして使います。このコンピュータを任せられる人とだけ共有してください。",
+        "memberChatsShared": "自分のチャットと、共有されたチャットを見る"
       },
       "teammate": "チームメイト",
       "everyone": {
@@ -35978,9 +35985,20 @@
         "unreadable": "現在、Orca はチームを通じて {{agent}} を使える人を読み取れません。",
         "leftOutOne": "{{team}} の 1 人がまだ {{agent}} を使えません。ボットを共有できるのは {{max}} 人までです。",
         "leftOutMany": "{{team}} の {{people}} 人がまだ {{agent}} を使えません。ボットを共有できるのは {{max}} 人までです。",
-        "what": "{{team}} のメンバーは {{agent}} を使えます。管理者は変更したり、{{host}} を使ったりすることもできます。"
+        "what": "{{team}} のメンバーは {{agent}} を使えます。管理者は変更したり、{{host}} を使ったりすることもできます。",
+        "titleIn": "{{team}} の全員",
+        "whoOne": "1 人と、今後参加する人",
+        "whoMany": "{{count}} 人と、今後参加する人"
       },
-      "member": "メンバー"
+      "member": "メンバー",
+      "level": {
+        "memberLine": "{{agent}} との自分のチャット。",
+        "adminLine": "{{agent}} を変更でき、すべてのチャットを見られます。",
+        "none": "アクセスなし",
+        "admin": "管理者",
+        "memberLineShared": "{{agent}} との自分のチャットと、共有されたチャット。"
+      },
+      "accessWarningLevels": "{{name}} は常にあなたのプラン、ファイル、アカウントを使います。"
     },
     "sharingPage": {
       "teammates": "チームメイト",
