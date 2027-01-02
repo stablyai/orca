@@ -474,6 +474,11 @@
         "settingPath": "設定 › 實驗性 › 統一側邊欄",
         "close": "關閉",
         "failed": "無法儲存新的側邊欄設定。請再試一次。"
+      },
+      "statusTip": {
+        "title": "依狀態將討論串分組",
+        "body": "一眼看出哪些需要你處理、哪些已完成。你可以隨時在「討論串選項」中變更。",
+        "accept": "依狀態分組"
       }
     },
     "agentElsewhere": "在 {{workspace}} 中"
@@ -25854,7 +25859,11 @@
         "titleLimitHit": "帳戶已達用量上限",
         "titleModelLimitHit": "{{model}} 已達用量上限",
         "titleUnnamedModelLimitHit": "模型已達用量上限",
-        "titleIsBack": "{{agent}} 已恢復",
+        "titleSessionReset": "{{agent}} 的工作階段上限已重設",
+        "titleWeeklyReset": "{{agent}} 的每週上限已重設",
+        "titleWeeklyModelReset": "{{agent}} 的模型每週上限已重設",
+        "titleCreditsReset": "{{agent}} 的額外用量上限已重設",
+        "titleLimitReset": "{{agent}} 的上限已重設",
         "backAt": "{{time}} 恢復",
         "backOn": "{{time}} 恢復",
         "autoAt": "{{time}} 自動繼續",
@@ -26694,7 +26703,11 @@
         "claudeArtifactToolSearchTokens": "權杖",
         "claudeArtifactToolTitle": "Claude Artifacts",
         "continueInTerminalButtonTitle": "顯示「在終端機中開啟副本」按鈕",
-        "continueInTerminalButtonSearchCli": "CLI"
+        "continueInTerminalButtonSearchCli": "CLI",
+        "promptHistoryTitle": "提示詞記錄",
+        "promptHistoryCopy": "在此裝置上保留新聊天中最近送出的 50 則提示詞。關閉後會將其刪除。",
+        "promptHistorySearchRecent": "最近的提示詞",
+        "promptHistorySearchPrivacy": "隱私"
       },
       "voice": {
         "setupFailed": "無法設定聽寫。",
@@ -37010,6 +37023,7 @@
     "noMatches": "沒有符合「{{query}}」的語言。",
     "managePacks": "在外掛中瀏覽",
     "builtIn": "內建",
+    "officialPacks": "官方語言套件",
     "coverage": "已翻譯 {{percent}}%",
     "installing": "正在安裝…",
     "changing": "正在變更…",
@@ -38240,7 +38254,23 @@
       "notSent": "{{host}} 上的 Orca 已更新，但你的任務沒有傳送。請檢查任務下方的選項，然後再傳送。"
     },
     "alwaysStartNew": "一律從新工作區開始？",
-    "alwaysStartLast": "一律從上次的工作區開始？"
+    "alwaysStartLast": "一律從上次的工作區開始？",
+    "promptHistory": {
+      "clear": "清除提示詞記錄",
+      "turnOff": "關閉提示詞記錄",
+      "label": "最近的提示詞",
+      "search": "搜尋最近的提示詞",
+      "noMatches": "沒有相符的提示詞",
+      "copy": "複製提示詞",
+      "remove": "從記錄中移除",
+      "cleared": "提示詞記錄已清除",
+      "undo": "復原",
+      "turnedOff": "提示詞記錄已關閉",
+      "turnedOffDetail": "已儲存的提示詞已刪除。可在「設定 > 聊天與語音 > 聊天介面」重新開啟。",
+      "options": "提示詞記錄選項",
+      "changeFailed": "無法變更提示詞記錄",
+      "removed": "提示詞已從記錄中移除"
+    }
   },
   "tabMove": {
     "busy": "此分頁仍在啟動。請稍後再試。",

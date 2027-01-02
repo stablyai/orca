@@ -266,7 +266,11 @@ export const AgentKanbanCard = memo(
           <div className="flex w-full items-center gap-1.5">
             {/* Why: a bare <svg> flex item shrinks with the row. */}
             <span className="inline-flex shrink-0">
-              <AgentTypeIcon agentType={card.agentType} size={14} />
+              <AgentTypeIcon
+                agentType={card.agentType}
+                executionHostId={card.executionHostId}
+                size={14}
+              />
             </span>
             <span
               className={cn(

@@ -41,6 +41,7 @@ import type { MobileStructuredSendsOut } from './use-mobile-structured-stop-offe
 import { structuredSessionOperationId } from '../../agent-session/structured-session-operation-id'
 import * as sendCopy from './use-mobile-native-chat-unconfirmed-sends'
 import { timeoutForDeadline } from '../../agent-session/mobile-structured-agent-session-rpc'
+import { reportMobileMessageTooLong } from './mobile-message-too-long'
 import {
   prepareMobileStructuredSendBody,
   type StructuredMobileSendAttachment
@@ -300,7 +301,7 @@ export function useMobileStructuredSendWithOutcome(args: {
             )
           )
         } else if (prepared.reason === 'too-large') {
-          onSendError(prepared.error)
+          reportMobileMessageTooLong(onSendError)
         }
         return 'rejected'
       }

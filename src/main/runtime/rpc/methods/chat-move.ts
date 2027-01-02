@@ -319,7 +319,11 @@ async function runStep(
     if (again.stopped) {
       held.cut = undefined
     }
-    return lock(ctx, host, step, held, signal)
+    const save = () => lock(ctx, host, step, held, signal)
+    const { departures } = ctx.runtime.parts.bots.records
+    return step.botMove
+      ? ((await departures.lockChat(step.botMove, save)) ?? { reason: 'cancelled' })
+      : save()
   }
   held.locking = commit()
   const reply = await held.locking

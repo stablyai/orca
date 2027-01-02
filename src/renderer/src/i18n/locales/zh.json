@@ -23710,7 +23710,11 @@
         "titleLimitHit": "账户已达用量上限",
         "titleModelLimitHit": "{{model}} 已达用量上限",
         "titleUnnamedModelLimitHit": "模型已达用量上限",
-        "titleIsBack": "{{agent}} 已恢复",
+        "titleSessionReset": "{{agent}} 的会话上限已重置",
+        "titleWeeklyReset": "{{agent}} 的每周上限已重置",
+        "titleWeeklyModelReset": "{{agent}} 的模型每周上限已重置",
+        "titleCreditsReset": "{{agent}} 的额外用量上限已重置",
+        "titleLimitReset": "{{agent}} 的上限已重置",
         "backAt": "{{time}} 恢复",
         "backOn": "{{time}} 恢复",
         "autoAt": "{{time}} 自动继续",
@@ -25366,7 +25370,11 @@
         "bareGitHubReferencesCopy": "打开项目的议题和 PR。owner/repo#123 和完整 URL 始终会保留链接",
         "bareGitHubReferencesSearchNumber": "议题编号",
         "bareGitHubReferencesSearchAutolink": "自动链接",
-        "bareGitHubReferencesSearchPreview": "预览"
+        "bareGitHubReferencesSearchPreview": "预览",
+        "promptHistoryTitle": "提示词历史",
+        "promptHistoryCopy": "在此设备上保留新聊天中最近发送的 50 条提示词。关闭后会将其删除。",
+        "promptHistorySearchRecent": "最近的提示词",
+        "promptHistorySearchPrivacy": "隐私"
       },
       "voice": {
         "setupFailed": "无法设置听写",
@@ -27784,6 +27792,11 @@
         "settingPath": "设置 › 实验性 › 统一侧边栏",
         "close": "关闭",
         "failed": "无法保存新侧边栏设置。请重试"
+      },
+      "statusTip": {
+        "title": "按状态分组对话",
+        "body": "一眼看清哪些需要你处理、哪些已完成。你可以随时在“对话选项”中更改。",
+        "accept": "按状态分组"
       }
     },
     "agentElsewhere": "在 {{workspace}} 中"
@@ -37010,6 +37023,7 @@
     "noMatches": "没有与“{{query}}”匹配的语言",
     "managePacks": "在插件中浏览",
     "builtIn": "内置",
+    "officialPacks": "官方语言包",
     "coverage": "已翻译 {{percent}}%",
     "installing": "正在安装…",
     "changing": "正在切换…",
@@ -38244,7 +38258,23 @@
       "notSent": "{{host}} 上的 Orca 已更新，但任务未发送，请检查任务输入框下方的选项后再发送"
     },
     "alwaysStartNew": "始终从新工作区开始？",
-    "alwaysStartLast": "始终从上次工作区开始？"
+    "alwaysStartLast": "始终从上次工作区开始？",
+    "promptHistory": {
+      "clear": "清除提示词历史",
+      "turnOff": "关闭提示词历史",
+      "label": "最近的提示词",
+      "search": "搜索最近的提示词",
+      "noMatches": "没有匹配的提示词",
+      "copy": "复制提示词",
+      "remove": "从历史中移除",
+      "cleared": "提示词历史已清除",
+      "undo": "撤销",
+      "turnedOff": "提示词历史已关闭",
+      "turnedOffDetail": "已保存的提示词已删除。可在 设置 > 聊天与语音 > 聊天界面 中重新开启。",
+      "options": "提示词历史选项",
+      "changeFailed": "无法更改提示词历史",
+      "removed": "提示词已从历史中移除"
+    }
   },
   "tabMove": {
     "busy": "此标签页仍在启动。请稍后重试。",
