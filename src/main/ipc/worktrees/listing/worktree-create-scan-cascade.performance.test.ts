@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { BrowserWindow } from 'electron'
+import type { BroadcastableWindow } from '../../../host/full-window-broadcast-port'
 import type * as WorktreeListReader from '../../../git/worktrees/catalog/worktree-list-reader'
 import type { Repo } from '#shared/repository/repo-types'
 import type { Store } from '../../../persistence/loading-store/store'
@@ -129,7 +129,7 @@ const store = minimalStore as unknown as Store & RuntimeStore
 function createBaseWatch(
   path: string,
   repos: WorktreeBaseWatchTarget['repos'],
-  mainWindow: BrowserWindow
+  mainWindow: BroadcastableWindow
 ): WorktreeBaseNotificationWatch {
   return {
     key: path,
@@ -155,9 +155,11 @@ function rendererHarness() {
   const relists: Promise<void>[] = []
   // Branches in each listing the renderer fetched after a catalog change notice.
   const rendererLists: string[][] = []
-  const rendererWindow = {
+  const rendererWindow: BroadcastableWindow = {
     isDestroyed: () => false,
     webContents: {
+      id: 1,
+      isDestroyed: () => false,
       send: (channel: string) => {
         if (channel === 'worktrees:changed') {
           relists.push(
@@ -171,13 +173,11 @@ function rendererHarness() {
       }
     }
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: notifications use only isDestroyed and webContents.send.
-  const mainWindow = rendererWindow as unknown as BrowserWindow
   const watch = (path: string): WorktreeBaseNotificationWatch =>
     createBaseWatch(
       path,
       new Map([[repo.id, { repoId: repo.id, repoName: 'repo', nestWorkspaces: false }]]),
-      mainWindow
+      rendererWindow
     )
   const settle = async (ms = 300): Promise<void> => {
     await vi.advanceTimersByTimeAsync(ms)
@@ -602,17 +602,25 @@ it('keeps overlapping removal settle repo-wide, isolates shared watches, and cle
       [repoA, { repoId: repoA, repoName: 'alpha', nestWorkspaces: true }],
       [repoB, { repoId: repoB, repoName: 'beta', nestWorkspaces: true }]
     ]),
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: notifications use only isDestroyed and webContents.send.
     {
       isDestroyed: () => false,
       webContents: {
-        send: (channel: string, payload?: { repoId?: string }) => {
-          if (channel === 'worktrees:changed' && payload?.repoId) {
+        id: 1,
+        isDestroyed: () => false,
+        send: (channel: string, ...args: unknown[]) => {
+          const payload = args[0]
+          if (
+            channel === 'worktrees:changed' &&
+            typeof payload === 'object' &&
+            payload !== null &&
+            'repoId' in payload &&
+            typeof payload.repoId === 'string'
+          ) {
             sent.push(payload.repoId)
           }
         }
       }
-    } as unknown as BrowserWindow
+    }
   )
 
   let finishCreate!: () => void
@@ -753,4 +761,7 @@ it('attributes cross-platform paths, collision suffixes, root paths, and primary
   releaseAll()
   await Promise.all(holdsAll)
   await vi.advanceTimersByTimeAsync(4_000)
+  for (const repoId of [attrRepo, rootRepo, removeRepo]) {
+    expect(holdsWatchedWorktreeStructure(repoId)).toBe(false)
+  }
 })
