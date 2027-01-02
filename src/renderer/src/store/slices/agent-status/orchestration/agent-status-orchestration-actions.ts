@@ -76,11 +76,8 @@ function reconcileHostContexts(
   }
   const next = runtimeMapChanged ? reconciled : previous
   reconciledProducer.set(next, producerHost)
-  return {
-    reconciled: next,
-    runtimeMapChanged,
-    changedKeys: runtimeMapChanged ? null : EMPTY_KEY_SET
-  }
+  const changedKeys = runtimeMapChanged ? null : EMPTY_KEY_SET
+  return { reconciled: next, runtimeMapChanged, changedKeys }
 }
 
 function collectIncrementalPaneKeys(
@@ -137,7 +134,7 @@ export function createAgentStatusOrchestrationActions(
       options?: RuntimeAgentOrchestrationUpdateOptions
     ) => {
       const generatedTitleUpdates: AgentStatusEntry[] = []
-      let nextEnriched: typeof lastEnriched = null
+      const stagedEnriched: { value: typeof lastEnriched } = { value: null }
       set((s, changedPaneKeys) => {
         // Each host's contexts live apart, so one host's reply never overwrites another's same pane key.
         const local = producerHost === LOCAL_EXECUTION_HOST_ID
@@ -183,7 +180,7 @@ export function createAgentStatusOrchestrationActions(
             (local || !runtimeMapChanged)
               ? collectIncrementalPaneKeys(statusDiff, changedKeys, rows)
               : null
-          nextEnriched = {
+          stagedEnriched.value = {
             status: nextLive,
             rows,
             remoteRows,
@@ -222,8 +219,8 @@ export function createAgentStatusOrchestrationActions(
           }
         }
 
-        if (nextEnriched) {
-          nextEnriched.status = nextLive
+        if (stagedEnriched.value) {
+          stagedEnriched.value.status = nextLive
         }
         if (!runtimeMapChanged && !liveChanged) {
           return s
@@ -239,6 +236,7 @@ export function createAgentStatusOrchestrationActions(
           ...(liveChanged ? { agentStatusEpoch: s.agentStatusEpoch + 1 } : {})
         }
       })
+      const nextEnriched = stagedEnriched.value
       const committed = nextEnriched ? get() : null
       lastEnriched =
         nextEnriched &&

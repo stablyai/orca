@@ -97,6 +97,7 @@ it('reuses unchanged orchestration maps on repeated replies while enriching stat
   }
 })
 
+// #104157: unchanged and delta orchestration replies must not rescan all status rows or contexts.
 it('avoids full status scans on unchanged and delta orchestration replies at fleet scale', () => {
   vi.useFakeTimers()
   const entriesSpy = vi.spyOn(Object, 'entries')

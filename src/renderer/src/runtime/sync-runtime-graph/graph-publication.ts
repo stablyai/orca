@@ -198,7 +198,8 @@ export async function syncRuntimeGraph(): Promise<void> {
     } else if (!result?.agentSenderRevision) {
       currentState?.setAgentSenderPublication?.('local', result?.agentSenderAssociations)
     }
-    needsResync ||= applyOrchestrationReply(currentState, state, orchestrationBase, result)
+    needsResync =
+      applyOrchestrationReply(currentState, state, orchestrationBase, result) || needsResync
     for (const resolution of result?.nativeChatLaunchDraftResolutions ?? []) {
       if (currentState) {
         applyNativeChatLaunchDraftResolved(currentState, {

@@ -5,6 +5,7 @@ import '../db/messages/mailbox-routing-page'
 import '../db/dispatch-row-writer'
 import '../db/attempt-outcome-projection'
 import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 import {
   mintStructuredWorkerHandle,
   mintStructuredWorkerPaneKey,
@@ -100,12 +101,12 @@ it('preserves map identity across TTL rebuilds and keeps unchanged dispatch refe
   })
   const otherWorker = testOrcaSessionId('d44c9d15-2c4a-4f86-a0b1-5c9e2d7f3b65')
   const handleA = mintStructuredWorkerHandle()
-  const paneA = mintStructuredWorkerPaneKey(WORKER)
-  const paneB = mintStructuredWorkerPaneKey(otherWorker)
+  const paneA = chatPaneKey(WORKER)
+  const paneB = chatPaneKey(otherWorker)
   const dispatchA = db.dispatches.createDispatchContext({
     taskId: db.tasks.createTask({ runId: run.id, spec: 'Worker A' }).id,
     assigneeHandle: handleA,
-    assigneePaneKey: paneA,
+    assigneePaneKey: mintStructuredWorkerPaneKey(WORKER),
     processIncarnation: structuredWorkerProcessIncarnation(WORKER),
     creator: { kind: 'system' },
     maxDepth: 99
@@ -113,7 +114,7 @@ it('preserves map identity across TTL rebuilds and keeps unchanged dispatch refe
   db.dispatches.createDispatchContext({
     taskId: db.tasks.createTask({ runId: run.id, spec: 'Worker B' }).id,
     assigneeHandle: mintStructuredWorkerHandle(),
-    assigneePaneKey: paneB,
+    assigneePaneKey: mintStructuredWorkerPaneKey(otherWorker),
     processIncarnation: structuredWorkerProcessIncarnation(otherWorker),
     creator: { kind: 'system' },
     maxDepth: 99

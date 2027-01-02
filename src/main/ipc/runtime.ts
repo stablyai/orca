@@ -32,7 +32,7 @@ import {
 import { warmGitBashAvailabilityWithin } from '../pty/shell-startup/git-bash'
 import { MACHINE_NAME_PUBLISH_WAIT_MS } from '../runtime/hosts/platform-probe/runtime-machine-name'
 import { WindowAgentSenderDeltaEncoder } from '../../shared/orchestration/mailbox/agent-sender-publication-delta'
-import { WindowAgentOrchestrationDeltaEncoder } from '../../shared/orchestration/agent-orchestration-publication-delta'
+import { WindowAgentOrchestrationDeltaEncoder } from '#shared/orchestration/agent-orchestration-publication-delta'
 import { registerEphemeralVmLifecycleHandlers } from './ephemeral-vm/ephemeral-vm-lifecycle-handlers'
 
 export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
