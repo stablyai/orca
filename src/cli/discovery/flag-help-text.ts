@@ -10,6 +10,8 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   'agent-wait': "--agent-wait           Add each agent row's terminal wait verdict to JSON output",
   'base-branch': '--base-branch <ref>    Base branch/ref to create the worktree from',
   command: '--command <text>       Command to run in the terminal on startup',
+  'context-from':
+    '--context-from <id|handle>  Hand an agent conversation off: Orca writes the prompt from its transcript',
   comment: '--comment <text>       Comment stored in Orca metadata',
   cursor: '--cursor <n>           Line cursor from a previous read (returns only new output)',
   action: '--action <name>       Secondary accessibility action name',

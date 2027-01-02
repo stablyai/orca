@@ -1,12 +1,14 @@
 import { defineMethod } from '../../core'
 import {
   AgentListParams,
+  AgentPrepareContinuationParams,
   AgentReadParams,
   AgentSendParams,
   AgentShowParams,
   AgentWaitParams
 } from '../../../../../shared/rpc-contract/agent-conversation-params'
 import type {
+  AgentContinuationResult,
   AgentListResult,
   AgentReadResult,
   AgentSendResult,
@@ -18,6 +20,7 @@ import {
   projectAgentConversationList
 } from '../../../agent-conversations/agent-conversation-list'
 import { resolveAgentConversation } from '../../../agent-conversations/agent-conversation-address'
+import { prepareAgentContinuation } from '../../../agent-conversations/agent-conversation-continuation'
 import { readAgentConversation } from '../../../agent-conversations/agent-conversation-read'
 import { sendToAgentConversation } from '../../../agent-conversations/agent-conversation-send'
 import { waitForAgentSend } from '../../../agent-conversations/agent-conversation-wait'
@@ -79,6 +82,18 @@ export const AGENT_CONVERSATION_METHODS = [
         await resolveAgentConversation(ctx.runtime.parts.host, params.id),
         params
       )
+  }),
+  defineMethod({
+    // Starts and wakes nothing: the caller launches with the prompt through agent.launch.
+    // A handle resolves through the lookups terminal.show and terminal.agentId refuse to a phone,
+    // which has its own History hand-off.
+    name: 'agent.prepareContinuation',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: AgentPrepareContinuationParams,
+    handler: async (params, ctx): Promise<AgentContinuationResult> =>
+      prepareAgentContinuation(ctx, params.source, params.worktree)
   }),
   defineMethod({
     name: 'agent.send',

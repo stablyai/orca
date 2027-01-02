@@ -72,7 +72,12 @@ export async function withCliAgentLaunchRecovery<T>(
     const nextSteps = recovery.operationId
       ? [
           `Re-issue the exact same command from the same directory against the same execution host with --retry-launch ${recovery.operationId}. Keep that ID on every retry; never retry as a fresh launch.`,
-          'If replay reports an unknown or expired outcome, inspect the workspace and agent without sending input before deciding what to do.'
+          'If replay reports an unknown or expired outcome, inspect the workspace and agent without sending input before deciding what to do.',
+          ...(recovery.rawArgs?.some((arg) => arg.startsWith('--context-from'))
+            ? [
+                'With --context-from the replay is refused (agent_session_operation_conflict) when the hand-off prompt or the target changed meanwhile. The host keeps the first attempt on record, so do not start another: look for it in `orca agent list`.'
+              ]
+            : [])
         ]
       : [
           'Do not repeat the launch: this older host cannot prove whether it started the agent or sent the prompt.',

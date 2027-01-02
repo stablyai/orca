@@ -29,6 +29,15 @@ export const AgentReadParams = lazyZodSchema(() =>
   })
 )
 
+// An agent's Orca session ID, or a terminal handle the host resolves to the conversation it runs now.
+export const AgentPrepareContinuationParams = lazyZodSchema(() =>
+  z.object({
+    source: requiredString('Missing agent ID or terminal handle'),
+    /** The new session's workspace, when the caller names one; refused when it runs on another host. */
+    worktree: z.string().min(1).optional()
+  })
+)
+
 export const AgentSendParams = lazyZodSchema(() =>
   z.object({
     id: requiredString('Missing agent ID'),

@@ -92,6 +92,9 @@ export const AGENT_LAUNCH_DRAFT_PROMPT_RUNTIME_CAPABILITY = 'agent.launch.draft-
 export const AGENT_LAUNCH_ANTIGRAVITY_LISTED_EFFORT_RUNTIME_CAPABILITY =
   'agent.launch.antigravity-listed-effort.v1' as const
 
+// The host answers agent.prepareContinuation, so `agent launch --context-from` can hand a session off.
+export const AGENT_LAUNCH_CONTEXT_FROM_RUNTIME_CAPABILITY = 'agent.launch.context-from.v1' as const
+
 // Host-advertised: customCliAgent.launch runs Settings → Agents custom CLI agents in a terminal.
 export const AGENT_LAUNCH_CUSTOM_CLI_RUNTIME_CAPABILITY = 'agent.launch.custom-cli.v1' as const
 
@@ -126,6 +129,7 @@ export const AGENT_LAUNCH_RUNTIME_CAPABILITIES = [
   AGENT_LAUNCH_SETUP_TRUST_MISMATCH_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_DRAFT_PROMPT_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_ANTIGRAVITY_LISTED_EFFORT_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_CONTEXT_FROM_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_CUSTOM_CLI_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_CUSTOM_ACP_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_LAST_PICK_RUNTIME_CAPABILITY

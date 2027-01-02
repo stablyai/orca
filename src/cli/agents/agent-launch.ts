@@ -1,3 +1,4 @@
+import { AGENT_CONVERSATION_REFUSAL_CODES } from '#shared/agent-conversations/agent-conversation-contracts'
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
   callAgentLaunch,
@@ -7,8 +8,17 @@ import {
   readCliAgentLaunch,
   readCliCustomAcpLaunch,
   readCliCustomCliLaunch,
-  readCliLaunchSurface
+  readCliLaunchSurface,
+  readRetryLaunchFlag,
+  readSurfaceFlag
 } from './agent-launch-request'
+import {
+  continuationAgent,
+  formatContinuedAgentLaunch,
+  prepareAgentLaunchContinuation,
+  readContextFromFlag,
+  RETRY_FIRST_ATTEMPT_HINT
+} from './agent-launch-context-from'
 import {
   normalizeCustomAcpAgents,
   resolveCustomAcpAgentSelector
@@ -300,8 +310,14 @@ async function launchCustomCli(args: {
 
 export const AGENT_LAUNCH_HANDLERS: Record<string, CommandHandler> = {
   'agent launch': async ({ flags, client, cwd, json, rawArgs }) => {
-    const rawAgent = getRequiredStringFlag(flags, 'agent')
-    if (!isTuiAgent(rawAgent)) {
+    const contextFrom = readContextFromFlag(flags)
+    // Only a hand-off may leave --agent out. Its --surface and --retry-launch are still checked before
+    // any host call; --model and --effort once the source has named the agent.
+    const rawAgent =
+      contextFrom === undefined || flags.has('agent')
+        ? getRequiredStringFlag(flags, 'agent')
+        : undefined
+    if (rawAgent !== undefined && contextFrom === undefined && !isTuiAgent(rawAgent)) {
       const surface = readCliLaunchSurface(flags)
       if (client.isRemote && !flags.has('worktree')) {
         throw new RuntimeClientError(
@@ -362,21 +378,51 @@ export const AGENT_LAUNCH_HANDLERS: Record<string, CommandHandler> = {
       })
       return
     }
-    const launch = readCliAgentLaunch(flags, parseCliAgent(rawAgent), {
-      createsWorktree: false
-    })
-    if (client.isRemote && !flags.has('worktree')) {
+    const explicit =
+      rawAgent !== undefined
+        ? readCliAgentLaunch(flags, parseCliAgent(rawAgent), { createsWorktree: false })
+        : null
+    if (explicit === null) {
+      readSurfaceFlag(flags)
+      readRetryLaunchFlag(flags)
+    }
+    // A hand-off names its target first, so the host can refuse a workspace on another host before anything starts.
+    const continued =
+      contextFrom === undefined
+        ? null
+        : await prepareAgentLaunchContinuation(
+            client,
+            contextFrom,
+            flags.has('retry-launch'),
+            flags.has('worktree')
+              ? () => getRequiredWorktreeSelector(flags, 'worktree', cwd, client)
+              : undefined
+          )
+    const launch =
+      explicit ??
+      readCliAgentLaunch(flags, continuationAgent(continued!.continuation), {
+        createsWorktree: false
+      })
+    if (client.isRemote && !flags.has('worktree') && !continued) {
       throw new RuntimeClientError(
         'invalid_argument',
         'Remote agent launch requires --worktree because the client cwd cannot identify a server worktree. Run `orca worktree ps --environment <host> --json` and pass --worktree id:<worktreeId>.'
       )
     }
     const selector = flags.get('worktree')
+    if (continued && selector === undefined && !continued.continuation.worktreeId) {
+      throw new RuntimeClientError(
+        AGENT_CONVERSATION_REFUSAL_CODES.continuationNoWorkspace,
+        `No record names the workspace agent ${continued.continuation.orcaSessionId} ran in. Pass --worktree <selector> for the new session.${flags.has('retry-launch') ? ` ${RETRY_FIRST_ATTEMPT_HINT}` : ''}`
+      )
+    }
     const current = selector === undefined || selector === 'active' || selector === 'current'
-    const worktree = current
-      ? await resolveCurrentWorktreeSelector(cwd, client, { agent: launch.agent })
-      : await getRequiredWorktreeSelector(flags, 'worktree', cwd, client)
-    const capabilities = await getAgentLaunchCapabilities(client)
+    const worktree = continued
+      ? (continued.worktree ?? `id:${continued.continuation.worktreeId}`)
+      : current
+        ? await resolveCurrentWorktreeSelector(cwd, client, { agent: launch.agent })
+        : await getRequiredWorktreeSelector(flags, 'worktree', cwd, client)
+    const capabilities = continued?.capabilities ?? (await getAgentLaunchCapabilities(client))
     if (!capabilities) {
       if (launch.operationId) {
         throw new RuntimeClientError(
@@ -391,7 +437,9 @@ export const AGENT_LAUNCH_HANDLERS: Record<string, CommandHandler> = {
     }
     const result = await callAgentLaunch(
       client,
-      launch,
+      continued
+        ? { ...launch, prompt: { text: continued.continuation.prompt, delivery: 'submit' } }
+        : launch,
       {
         target: { kind: 'existing', worktree },
         presentation: flags.get('focus') === true ? 'focused' : 'background'
@@ -399,6 +447,18 @@ export const AGENT_LAUNCH_HANDLERS: Record<string, CommandHandler> = {
       capabilities,
       rawArgs
     )
-    printResult(result, json, formatAgentLaunch)
+    if (!continued) {
+      printResult(result, json, formatAgentLaunch)
+      return
+    }
+    const { orcaSessionId, agent, transcriptPath } = continued.continuation
+    printResult(
+      {
+        ...result,
+        result: { ...result.result, continuedFrom: { orcaSessionId, agent, transcriptPath } }
+      },
+      json,
+      formatContinuedAgentLaunch
+    )
   }
 }

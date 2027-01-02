@@ -190,6 +190,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'agent.launch': CALLERS_4,
   'agent.launchReplay': CALLERS_4,
   'agent.list': CALLERS_5,
+  'agent.prepareContinuation': CALLERS_0,
   'agent.read': CALLERS_1,
   'agent.send': CALLERS_1,
   'agent.show': CALLERS_1,

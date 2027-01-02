@@ -26,7 +26,8 @@ import { structuredStatusLegacyEvent } from './structured-status-event'
 export type SleepingAgentSighting = Pick<
   SleepingAgentSessionRecord,
   'agent' | 'providerSession' | 'connectionId'
->
+> &
+  Partial<Pick<SleepingAgentSessionRecord, 'worktreeId'>>
 
 /** One terminal agent conversation's own transcript, as the payload naming it reported it. */
 export type TerminalAgentTranscriptSource = {
@@ -34,6 +35,25 @@ export type TerminalAgentTranscriptSource = {
   providerSession: AgentProviderSessionMetadata
   /** The identity store generation that vouched for `key`. */
   authority: number
+  /** The workspace the naming payload belongs to, when it says. */
+  worktreeId?: string
+  /** The connection the naming payload came over: null, or the WSL relay's stamp, both this
+   *  machine, since a pane relayed over SSH gets no Orca ID. */
+  connectionId: string | null
+}
+
+function sleepingSource(
+  key: AgentProviderKey,
+  record: SleepingAgentSighting,
+  authority: number
+): TerminalAgentTranscriptSource {
+  return {
+    key,
+    providerSession: record.providerSession,
+    authority,
+    ...(record.worktreeId ? { worktreeId: record.worktreeId } : {}),
+    connectionId: record.connectionId ?? null
+  }
 }
 
 /** Finds terminal agents by their Orca id: where one runs, its transcript, and a pane's own id. */
@@ -146,14 +166,14 @@ export class TerminalAgentDirectory {
       for (const place of this.parts.agents.placesOf(id)) {
         const record = sleepingRecordOfPane(records, place.paneKey, key, windows)
         if (record?.providerSession.transcriptPath) {
-          return { key, providerSession: record.providerSession, authority }
+          return sleepingSource(key, record, authority)
         }
       }
       return live
     }
     const record = sleepingRecordOfKey(records, key, windows)
     if (record) {
-      return { key, providerSession: record.providerSession, authority }
+      return sleepingSource(key, record, authority)
     }
     return live
   }
@@ -189,7 +209,13 @@ export class TerminalAgentDirectory {
       }
     }
     return best?.row.providerSession
-      ? { key: best.key, providerSession: best.row.providerSession, authority }
+      ? {
+          key: best.key,
+          providerSession: best.row.providerSession,
+          authority,
+          ...(best.row.worktreeId ? { worktreeId: best.row.worktreeId } : {}),
+          connectionId: best.row.connectionId
+        }
       : null
   }
 
