@@ -4530,7 +4530,6 @@
       "forkOriginalLatestOnlyNamed": "{{agent}} は「{{detail}}」の最新の応答からしか分岐できません。そのチャットを開き、最新の応答が完了してから、その応答から分岐してください。",
       "accountSwitchInProgress": "このホストで {{agent}} のセットアップを変更中です。完了してからもう一度お試しください。",
       "agentCommandNotRunnable": "設定 → Agent にある {{agent}} の「コマンド」は、Orca が見つけられるプログラムで始める必要があります。変数、パイプなどのシェル構文には対応していません。変数には「環境」設定を使用してください。コマンドを変更するかリセットしてください。",
-      "agentCommandNeedsProgram": "設定 → Agent にある {{agent}} の「コマンド」は、Orca が見つけられるプログラムで始める必要があります。",
       "agentCommandFailed": "設定 → Agent にある {{agent}} の「コマンド」で {{agent}} を起動できませんでした: {{detail}}。コマンドを変更するかリセットしてください。",
       "antigravityAccountTypeUnsupported": "Antigravity は選択したアカウントの種類に対応していません。Antigravity を更新するか、設定でアカウントの種類を変更してください。",
       "antigravityCloudProjectMissing": "Google Agent Platform には Google Cloud プロジェクトが必要です。`gcloud config set project <id>` を実行するか、設定でプロジェクトを入力してください。",

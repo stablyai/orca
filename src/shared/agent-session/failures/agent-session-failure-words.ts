@@ -224,11 +224,7 @@ const FAILURE_SENTENCES = {
   historyTooLarge: (_context, _fact, _surface, say) =>
     joinSentences([say('historyTooLarge'), say('startNewChat')]),
   // A Command that failed names the program it ran and what it said.
-  agentCommandNotRunnable: (context, fact, surface, say) =>
-    quotingForAgent(
-      context.view === 'firstScreen' ? 'agentCommandNeedsProgram' : 'agentCommandNotRunnable',
-      'agentCommandFailed'
-    )(context, fact, surface, say),
+  agentCommandNotRunnable: quotingForAgent('agentCommandNotRunnable', 'agentCommandFailed'),
   launchPreparationFailed: (context, { wslOffline }, _surface, say) =>
     wslOfflineSentence(wslOffline, say) ??
     joinSentences([

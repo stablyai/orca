@@ -142,12 +142,6 @@ const PIECES: Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopy
         COPY.agentCommandNotRunnable,
         values
       ),
-    agentCommandNeedsProgram: (values) =>
-      translate(
-        'components.native-chat.failureWords.agentCommandNeedsProgram',
-        COPY.agentCommandNeedsProgram,
-        values
-      ),
     agentCommandFailed: (values) =>
       translate(
         'components.native-chat.failureWords.agentCommandFailed',
