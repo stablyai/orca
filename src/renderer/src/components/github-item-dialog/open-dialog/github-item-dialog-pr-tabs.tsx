@@ -12,6 +12,7 @@ import {
 } from '@/components/github/github-work-item-identity'
 import { canUseGitHubRepoContext } from '@/lib/work-items/github/github-source-runtime-context'
 import { useTranslate } from '@/i18n/use-translate'
+import { pullRequestFileTotal } from '#shared/github/pull-requests/pull-request-file-total'
 import type { PRComment } from '#shared/github/comments/comment-types'
 import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
 import type {
@@ -93,6 +94,7 @@ export function GitHubItemDialogPRTabs({
   const checks = details?.checks ?? []
 
   const hasFiles = canUseFilesRepoContext && files.length > 0
+  const fileTotal = pullRequestFileTotal(files.length, details?.item.changedFiles)
   const prRepo = React.useMemo(
     () => (hasFiles ? resolvePullRequestRepo(workItem, projectOrigin) : null),
     [hasFiles, workItem, projectOrigin]
@@ -145,7 +147,7 @@ export function GitHubItemDialogPRTabs({
               <FileText className="size-3.5" />
               {t('auto.components.GitHubItemDialog.999b5ad7d9', 'Files')}
               {files.length > 0 && (
-                <span className="ml-1 text-[10px] text-muted-foreground">{files.length}</span>
+                <span className="ml-1 text-[10px] text-muted-foreground">{fileTotal}</span>
               )}
             </TabsTrigger>
           </>
@@ -251,6 +253,7 @@ export function GitHubItemDialogPRTabs({
                 <PRFilesCombinedDiffViewer.WithFallback
                   fallback={filesLoading}
                   files={files}
+                  fileTotal={fileTotal}
                   comments={comments}
                   repoPath={repoPath ?? ''}
                   repoId={effectiveRepoId ?? ''}

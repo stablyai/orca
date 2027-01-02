@@ -26,11 +26,12 @@ import type { DiffSection } from '@/components/editor/diff/sections/diff-section
 import { getCombinedDiffBranchEntriesInTreeOrder } from '../../editor/combined-diff/browse-files/combined-diff-file-tree-filter'
 import type { CombinedDiffFileTreeEntry } from '../../editor/combined-diff/resolve-changes/combined-diff-section-identity'
 import { isPRFileViewed } from '@/components/github/pr-file-content-size'
+import { PRFilesListingNotice } from '@/components/github/pr-files-listing-notice'
 import {
   PR_DIFF_OVERSCAN,
-  getPRFileSectionKey,
   gitHubPRFileToBranchEntry,
   indexPRFiles,
+  unloadedPRFileSection,
   usePRFileCommentableLines,
   getPRFilesViewKey,
   type PRFilesCombinedDiffViewerProps
@@ -50,6 +51,7 @@ import { openPullRequestFileOnGitHub } from './github-file-link'
 
 export function PRFilesCombinedDiffViewer({
   files,
+  fileTotal,
   comments,
   repoPath,
   repoId,
@@ -163,22 +165,7 @@ export function PRFilesCombinedDiffViewer({
     loadingIndicesRef.current.clear()
     pendingRestoreScrollTopRef.current = prFilesDiffScrollTopCache.get(viewStateKey) ?? null
     setSections(
-      entries.map((entry) => ({
-        key: getPRFileSectionKey(entry.path),
-        path: entry.path,
-        oldPath: entry.oldPath,
-        status: entry.status,
-        added: entry.added,
-        removed: entry.removed,
-        originalContent: '',
-        modifiedContent: '',
-        collapsed: isFileViewedAtLoad(entry.path),
-        loading: true,
-        error: undefined,
-        dirty: false,
-        diffResult: null,
-        largeDiffRenderLimit: null
-      }))
+      entries.map((entry) => unloadedPRFileSection(entry, isFileViewedAtLoad(entry.path)))
     )
   }, [entries, entrySignature, setActiveTreeSectionKey, setSectionHeights, viewStateKey])
 
@@ -337,12 +324,19 @@ export function PRFilesCombinedDiffViewer({
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
       <PRFilesDiffToolbar
         files={files}
+        fileTotal={fileTotal}
         fileTreeCollapsed={fileTreeCollapsed}
         allSectionsCollapsed={allSectionsCollapsed}
         sideBySide={sideBySide}
         onFileTreeCollapsedChange={treeToggle.toggle}
         treeToggleUserInitiatedRef={treeToggle.userInitiatedRef}
         onToggleAllCollapsed={() => setAllSectionsCollapsed(!allSectionsCollapsed)}
+      />
+      <PRFilesListingNotice
+        listed={files.length}
+        total={fileTotal}
+        prUrl={prUrl}
+        className="px-6"
       />
       <div className="flex min-h-0 flex-1">
         {/* Why: below ~670px the tree would leave the diff too narrow to read; the toolbar hides its toggle too. */}

@@ -14,9 +14,9 @@ import type { GitBranchChangeEntry } from '#shared/git/diff/git-diff-compare-typ
 import { isPRFileViewed } from '@/components/github/pr-file-content-size'
 import {
   PR_DIFF_OVERSCAN,
-  getPRFileSectionKey,
   gitHubPRFileToBranchEntry,
   indexPRFiles,
+  unloadedPRFileSection,
   usePRFileCommentableLines,
   getPRFilesViewKey,
   type PRFilesCombinedDiffViewerProps
@@ -72,6 +72,7 @@ export function PRFilesCombinedDiffViewer(
 
 function PRFilesCombinedDiffSections({
   files,
+  fileTotal,
   comments,
   repoPath,
   repoId,
@@ -95,22 +96,7 @@ function PRFilesCombinedDiffSections({
     getCombinedDiffBranchEntriesInTreeOrder('commit', files.map(gitHubPRFileToBranchEntry))
   )
   const [sections, setSections] = useState<DiffSection[]>(() =>
-    entries.map((entry) => ({
-      key: getPRFileSectionKey(entry.path),
-      path: entry.path,
-      oldPath: entry.oldPath,
-      status: entry.status,
-      added: entry.added,
-      removed: entry.removed,
-      originalContent: '',
-      modifiedContent: '',
-      collapsed: false,
-      loading: true,
-      error: undefined,
-      dirty: false,
-      diffResult: null,
-      largeDiffRenderLimit: null
-    }))
+    entries.map((entry) => unloadedPRFileSection(entry, false))
   )
   const { fileByPath, viewedSectionKeys } = useMemo(() => indexPRFiles(files), [files])
   const getCommentableLineNumbers = usePRFileCommentableLines(fileByPath)
@@ -328,6 +314,8 @@ function PRFilesCombinedDiffSections({
     <PRFilesCombinedDiffBody
       imageUploadAddress={imageUploadAddress}
       files={files}
+      fileTotal={fileTotal}
+      prUrl={prUrl}
       repoPath={repoPath}
       repoId={repoId}
       draftScope={getPRFilesViewKey({ repoId, repoPath, prNumber, prRepo, sourceContext })}
