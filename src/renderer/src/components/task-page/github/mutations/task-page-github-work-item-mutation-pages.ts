@@ -14,6 +14,7 @@ import {
   releaseTaskPageGitHubCreatedIssuesSeen,
   resolveItemSourceScope
 } from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
+import { repoIssueKey } from '@/lib/work-items/github/github-task-target'
 import { taskPageGitHubItemKey } from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
 import type { PendingCreatedIssueEntry } from '@/store/github/task-records/task-page-github-work-item-registry-types'
 import type { TaskPageGitHubPatchWorkItem } from './task-page-github-work-item-mutation-types'
@@ -52,11 +53,30 @@ export function patchTaskPageGitHubWorkItemPages(
   return nextPages ?? (pages as (GitHubWorkItem[] | null)[])
 }
 
+/** A created issue has one row, on its creating computer; another copy stands in only when its own is missing. */
+function keepCreatedIssuesOnTheirComputer(
+  items: readonly GitHubWorkItem[]
+): readonly GitHubWorkItem[] {
+  const cache = useAppStore.getState().githubTaskCache
+  if (!items.some((item) => cache?.creatorHost(item))) {
+    return items
+  }
+  const rows = new Map<string | GitHubWorkItem, GitHubWorkItem>()
+  for (const item of items) {
+    const creator = cache.creatorHost(item)
+    const key = creator ? repoIssueKey(item) : item
+    if (!rows.has(key) || item.repoHostId === creator) {
+      rows.set(key, creator ? { ...item, repoHostId: creator } : item)
+    }
+  }
+  return [...rows.values()]
+}
+
 /** Match each item to pending/confirmed authority by repoId + itemId + remembered sourceScope. */
 function applyPendingTaskPageGitHubMutationsToItems(
   items: readonly GitHubWorkItem[]
 ): GitHubWorkItem[] {
-  return items.map((item) => {
+  return keepCreatedIssuesOnTheirComputer(items).map((item) => {
     const sourceScope = resolveItemSourceScope(item.repoId, item.id)
     return getRegistryMergedTaskPageGitHubWorkItem(item, sourceScope)
   })
@@ -214,9 +234,7 @@ export function pruneTaskPagePagesAfterCreatedRelease(
     if (index === fetchedPage || !page) {
       return page
     }
-    const kept = page.filter(
-      (item) => !releasedKeys.has(taskPageGitHubItemKey(item.repoId, item.id))
-    )
+    const kept = page.filter((item) => !releasedKeys.has(repoIssueKey(item)))
     return kept.length === page.length ? page : kept
   })
 }

@@ -8,12 +8,14 @@ describe('buildTaskPageGitHubCreatedIssueStub', () => {
     const stub = buildTaskPageGitHubCreatedIssueStub({
       number: 7,
       repoId: 'repo-1',
+      repoHostId: 'local',
       title: 'Login button broken',
       url: 'https://github.com/o/r/issues/7',
       labels: ['bug'],
       assignees: [{ login: 'alice', name: null, avatarUrl: '' }]
     })
     expect(stub.id).toBe('issue:7')
+    expect(stub.repoHostId).toBe('local')
     expect(stub.type).toBe('issue')
     expect(stub.state).toBe('open')
     expect(stub.author).toBeNull()

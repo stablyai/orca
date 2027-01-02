@@ -10,11 +10,11 @@ import {
   githubTaskBinding,
   type GitHubTaskObservation
 } from '@/lib/work-items/github/github-task-observation'
-import { githubTaskIdentity } from '@/lib/work-items/github/github-task-target'
+import { githubTaskIdentity, repoIssueKey } from '@/lib/work-items/github/github-task-target'
 import { getWorkItemRepo } from '@/lib/work-items/work-item-repo-row'
 import { parseGitHubIssueOrPRLink } from '#shared/github/repositories/links'
 import { mergeGitHubLabelColors } from '#shared/github/work-items/label-colors'
-import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import { nextProviderRequestId } from '../requests/request-coordination'
 import {
   isHostIdentityContinued,
@@ -40,6 +40,8 @@ export abstract class TaskRecordOwners {
     { signature: string; incarnation: BindingIncarnation; id: number }
   >()
   protected records = new TaskRecordsByEnvironment()
+  /** Issues created in this window: no search row says which computer's copy created one. */
+  private created = new Map<string, { hostId: ExecutionHostId; incarnation: BindingIncarnation }>()
   protected listeners = new Set<() => void>()
   protected projections = new WeakMap<GitHubWorkItem, { stamp: object; value: GitHubWorkItem }>()
   protected revision = 0
@@ -111,6 +113,19 @@ export abstract class TaskRecordOwners {
     for (const incarnation of reconnected) {
       this.wake(incarnation, candidates)
     }
+  }
+  recordCreated(item: GitHubWorkItem) {
+    const hostId = item.repoHostId
+    const binding = this.bindings.get(`${hostId}\0${item.repoId}`)
+    if (hostId && binding) {
+      this.created.set(repoIssueKey(item), { hostId, incarnation: binding.incarnation })
+    }
+  }
+  /** The computer that created this issue, until its repository there is removed or rebound. */
+  creatorHost(item: GitHubWorkItem): ExecutionHostId | undefined {
+    const created = this.created.size ? this.created.get(repoIssueKey(item)) : undefined
+    const binding = created && this.bindings.get(`${created.hostId}\0${item.repoId}`)
+    return binding && binding.incarnation === created.incarnation ? created.hostId : undefined
   }
   capture(repo: Repo | undefined, source?: TaskSourceContext | null): TaskBinding | undefined {
     const entry = repo && this.bindings.get(bindingKey(repo))

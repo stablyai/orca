@@ -28,6 +28,10 @@ export function githubTaskIdentity(item: Pick<GitHubWorkItem, 'url'>): string {
   const link = parseGitHubIssueOrPRLink(item.url)
   return link ? `${githubRepoIdentityKey(link.slug)}\0${link.type}:${link.number}` : item.url
 }
+/** Names one issue across a repository's copies, which can file in different GitHub repositories. */
+export function repoIssueKey(item: Pick<GitHubWorkItem, 'repoId' | 'url'>): string {
+  return `${item.repoId}\0${githubTaskIdentity(item)}`
+}
 function githubTaskContent(
   item: Pick<
     GitHubWorkItem,

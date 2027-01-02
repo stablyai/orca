@@ -4,6 +4,7 @@ import type { Repo } from '#shared/repository/repo-types'
 import { useAppStore } from '@/store'
 import {
   getTaskPageGitHubPendingCreatedIssue,
+  releaseTaskPageGitHubCreatedIssuesSeen,
   setSoftHiddenItemKeys,
   setTaskPageGitHubMutationQueryKey,
   setTaskPageGitHubPendingCreatedIssue,
@@ -15,6 +16,9 @@ import {
   overlayPendingOnTaskPagePages,
   pruneTaskPagePagesAfterCreatedRelease
 } from './task-page-github-work-item-mutation-pages'
+import { reconcileTaskPagePagesWithWorkItemsCache } from '../../task-page-cache-selectors'
+import { getWorkItemRepo } from '@/lib/work-items/work-item-repo-row'
+import { repoIssueKey } from '@/lib/work-items/github/github-task-target'
 import { taskPageGitHubItemKey } from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
 
 const QUERY = 'q-1'
@@ -212,7 +216,7 @@ describe('materializeTaskPageItemList with a created issue', () => {
         [created, workItem(20, '2026-01-01T00:00:00Z')],
         [created, workItem(40, '2026-01-02T00:00:00Z')]
       ],
-      new Set([taskPageGitHubItemKey('repo-1', 'issue:45')]),
+      new Set([repoIssueKey(created)]),
       1
     )
     expect(nextPages[0]?.map((row) => row.id)).toEqual(['issue:20'])
@@ -233,5 +237,110 @@ describe('materializeTaskPageItemList with a created issue', () => {
     })
     expect(injected.map((row) => row.id)).toEqual(['issue:20'])
     expect(getTaskPageGitHubPendingCreatedIssue('repo-1', 'issue:25')).toBeUndefined()
+  })
+
+  describe('with the repository on two computers', () => {
+    const creating: Repo = {
+      id: 'repo-1',
+      path: '/a',
+      displayName: 'a',
+      badgeColor: '',
+      addedAt: 0
+    }
+    const other: Repo = { ...creating, path: '/b', executionHostId: 'ssh:b', connectionId: 'b' }
+    const onCreating = (item: GitHubWorkItem): GitHubWorkItem => ({ ...item, repoHostId: 'local' })
+    const onOther = (item: GitHubWorkItem): GitHubWorkItem => ({ ...item, repoHostId: 'ssh:b' })
+
+    function createIssue(number: number): GitHubWorkItem {
+      useAppStore.setState({ repos: [creating, other] })
+      const created = onCreating(workItem(number, '2026-01-03T00:00:00Z'))
+      useAppStore.getState().githubTaskCache.recordCreated(created)
+      registerCreated(created)
+      return created
+    }
+    function close(item: GitHubWorkItem): void {
+      const { githubTaskCache: cache, repos } = useAppStore.getState()
+      const binding = cache.capture(getWorkItemRepo(repos, item))
+      if (!binding) {
+        throw new Error('the creating repo must be tracked')
+      }
+      cache.operation(item, binding, { state: 'closed' })(true)
+    }
+    const pageOne = (
+      networkItems: GitHubWorkItem[],
+      previousItems: GitHubWorkItem[]
+    ): GitHubWorkItem[] =>
+      materializeTaskPageItemList({ networkItems, previousItems, queryKey: QUERY, pageIndex: 0 })
+    const shown = (rows: readonly GitHubWorkItem[]): (string | undefined)[][] =>
+      rows
+        .map((row) => useAppStore.getState().githubTaskCache.projectItem(row))
+        .map((row) => [row.repoHostId, row.state, row.title])
+
+    it('keeps a closed issue closed on its computer after its wait ends', () => {
+      vi.useFakeTimers()
+      const created = createIssue(50)
+      close(created)
+      const missed = pageOne([], [created])
+      vi.advanceTimersByTime(TASK_PAGE_GITHUB_CREATED_ISSUE_RETENTION_MS + 1)
+      const rows = [onOther(created)]
+      // React StrictMode builds the list twice from the same input.
+      for (const built of [pageOne(rows, missed), pageOne(rows, missed)]) {
+        expect(shown(built)).toEqual([['local', 'closed', 'Issue 50']])
+      }
+    })
+
+    it("shows its own copy even when the other computer's is newer, in either order", () => {
+      const created = createIssue(51)
+      const own = { ...created, title: 'own' }
+      const theirs = { ...onOther(created), title: 'theirs', updatedAt: '2026-01-04T00:00:00Z' }
+      const overlay = (items: GitHubWorkItem[]) => shown(overlayPendingOnTaskPagePages([items])[0])
+      expect(overlay([own, theirs])).toEqual([['local', 'open', 'own']])
+      expect(overlay([theirs, own])).toEqual([['local', 'open', 'own']])
+      expect(overlay([theirs])).toEqual([['local', 'open', 'theirs']])
+    })
+
+    it('shows the same row after the page is redrawn from the cached lists', () => {
+      const created = createIssue(54)
+      const own = { ...created, title: 'old', updatedAt: '2026-01-01T00:00:00Z' }
+      const theirs: GitHubWorkItem = {
+        ...onOther(created),
+        title: 'new',
+        state: 'closed',
+        updatedAt: '2026-01-02T00:00:00Z'
+      }
+      for (const copies of [
+        [own, theirs],
+        [theirs, own]
+      ]) {
+        const built = pageOne(copies, [created])
+        const redrawn = reconcileTaskPagePagesWithWorkItemsCache(
+          [built],
+          copies.map((copy) => ({ data: [copy], fetchedAt: 0 }))
+        )
+        expect([built, redrawn[0] ?? []].map(shown)).toEqual([
+          [['local', 'open', 'old']],
+          [['local', 'open', 'old']]
+        ])
+      }
+    })
+
+    it("leaves another repository's issue with the same number alone", () => {
+      const created = createIssue(52)
+      const unrelated = { ...onOther(created), url: 'https://github.com/upstream/r/issues/52' }
+      const first = pageOne([unrelated], [created])
+      expect(first.map((row) => row.repoHostId)).toEqual(['ssh:b'])
+      expect(getTaskPageGitHubPendingCreatedIssue('repo-1', 'issue:52')).toBeDefined()
+      const released = releaseTaskPageGitHubCreatedIssuesSeen([created])
+      expect(pruneTaskPagePagesAfterCreatedRelease([first, [created]], released, 1)[0]).toEqual(
+        first
+      )
+    })
+
+    it('forgets the computer once its repository is removed, even if it is added again', () => {
+      const created = createIssue(53)
+      useAppStore.setState({ repos: [other] })
+      useAppStore.setState({ repos: [creating, other] })
+      expect(shown(pageOne([onOther(created)], []))).toEqual([['ssh:b', 'open', 'Issue 53']])
+    })
   })
 })
