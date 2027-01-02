@@ -9629,7 +9629,8 @@
         "issueClosed": "Cuando se cierra un issue",
         "deployFinished": "Cuando termina un despliegue",
         "securityAlert": "Al generarse una alerta de seguridad",
-        "workflowFinished": "Cuando termina una ejecución de un flujo de trabajo"
+        "workflowFinished": "Cuando termina una ejecución de un flujo de trabajo",
+        "releasePublished": "Cuando se publica una versión"
       },
       "linear": {
         "assigned": "Cuando te asignan en Linear",
