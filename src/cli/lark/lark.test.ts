@@ -139,4 +139,84 @@ describe('orca lark CLI registration', () => {
     })
     expect(call).not.toHaveBeenCalled()
   })
+
+  it('prints mentions results in orca lark post --json and human output', async () => {
+    vi.stubEnv('ORCA_AGENT_SESSION_ID', 'session-1')
+    const mentions = {
+      rendered: { count: 1, ids: ['ou_sam'] },
+      degraded: {
+        count: 1,
+        ids: ['ou_out'],
+        reasons: [{ id: 'ou_out', reason: 'not_in_chat' as const }]
+      }
+    }
+    const call = vi.fn(async () => ({
+      ok: true,
+      result: {
+        ok: true,
+        result: {
+          target: { ref: 'lark:cli_1:oc_1::om_1', label: 'Release Room' },
+          mentions
+        }
+      }
+    }))
+    const printed: string[] = []
+    vi.spyOn(console, 'log').mockImplementation((...args: unknown[]) => {
+      printed.push(args.map(String).join(' '))
+    })
+    const run = (json: boolean) =>
+      LARK_HANDLERS['lark post']({
+        flags: new Map([
+          ['ref', 'lark:cli_1:oc_1'],
+          ['text', 'hi <@ou_sam> <@ou_out>']
+        ]),
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only call and isRemote are accessed.
+        client: { call, isRemote: false } as never,
+        cwd: process.cwd(),
+        json
+      })
+
+    await run(true)
+    const parsed: unknown = JSON.parse(printed.at(-1) ?? '{}')
+    expect(parsed).toMatchObject({ result: { mentions } })
+
+    printed.length = 0
+    await run(false)
+    expect(printed.join('\n')).toContain(
+      'Mentions: 1 rendered; 1 degraded (ou_out: not in this chat).'
+    )
+  })
+
+  it('keeps the mentions result on a members_unavailable refusal error', async () => {
+    vi.stubEnv('ORCA_AGENT_SESSION_ID', 'session-1')
+    const mentions = {
+      rendered: { count: 0, ids: [] },
+      degraded: {
+        count: 1,
+        ids: ['ou_missing'],
+        reasons: [{ id: 'ou_missing', reason: 'members_unavailable' as const }]
+      }
+    }
+    const call = vi.fn(async () => ({
+      ok: true,
+      result: {
+        ok: false,
+        refusal: 'members_unavailable',
+        message: 'member list unavailable. Nothing sent.',
+        data: { mentions }
+      }
+    }))
+    await expect(
+      LARK_HANDLERS['lark post']({
+        flags: new Map([
+          ['ref', 'lark:cli_1:oc_1'],
+          ['text', 'hi <@ou_missing>']
+        ]),
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only call and isRemote are accessed.
+        client: { call, isRemote: false } as never,
+        cwd: process.cwd(),
+        json: true
+      })
+    ).rejects.toMatchObject({ code: 'members_unavailable', data: { mentions } })
+  })
 })

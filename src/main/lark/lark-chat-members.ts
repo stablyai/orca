@@ -1,6 +1,5 @@
 // Everyone in one Feishu/Lark chat, people and bots, by the open_id this app sees: cached per chat.
 import { BoundedMap } from '#shared/collections/bounded-map'
-import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import {
   asLarkRecord,
   asLarkString,
@@ -13,6 +12,7 @@ const MAX_MEMBER_PAGES = 5
 const MAX_MEMBER_SEARCH_PAGES = 100
 const MAX_CACHED_CHATS = 100
 const RETRY_AFTER_MS = 60_000
+const MENTION_MEMBER_RETRY_DELAYS_MS = [2_000, 4_000] as const
 const NO_RETRY = { maxRateLimitRetries: 0 }
 
 export type LarkChatClient = Pick<LarkRestClient, 'appId' | 'authedGet' | 'listChatMembers'>
@@ -20,14 +20,33 @@ export type LarkChatClient = Pick<LarkRestClient, 'appId' | 'authedGet' | 'listC
 /** Names by open_id: empty for someone Feishu gave no name. */
 export type LarkChatNames = ReadonlyMap<string, string>
 
+/** Who can be tagged there, and whether the full list loaded without a failure. */
+export type LarkChatMembersState = {
+  names: LarkChatNames
+  complete: boolean
+}
+
+export type LarkChatMembersLookupOptions = {
+  waitMs?: number
+  maxAgeMs?: number
+  retryDelaysMs?: readonly number[]
+  sleep?: (ms: number) => Promise<void>
+}
+
+type LoadStatus = 'loading' | 'ready' | 'failed' | 'truncated'
 type CachedNames = {
   at: number
-  failed?: boolean
+  status: LoadStatus
   /** Filled page by page. */
   soFar: LarkChatNames
   all: Promise<LarkChatNames>
 }
 const chatMembers = new BoundedMap<string, CachedNames>({ maxEntries: MAX_CACHED_CHATS })
+
+const defaultSleep = (ms: number): Promise<void> =>
+  new Promise((resolve) => {
+    setTimeout(resolve, ms).unref?.()
+  })
 
 type Page = {
   /** `appId`: a bot, by the app it belongs to. */
@@ -75,43 +94,128 @@ export async function listLarkChatMemberPage(
 }
 
 /** Who is in the chat; after `waitMs`, those read so far, while the rest still loads for next time. */
-export function larkChatMembersWithin(
+export async function larkChatMembersWithin(
   client: LarkChatClient,
   chatId: string,
   waitMs: number,
   maxAgeMs = Infinity
 ): Promise<LarkChatNames> {
-  const { all, soFar } = loadLarkChatMembers(client, chatId, maxAgeMs)
-  return withTimeout(all, waitMs, soFar)
+  return (await larkChatMembersWithinState(client, chatId, waitMs, maxAgeMs)).names
+}
+
+/** Like `larkChatMembersWithin`, also saying whether the full member list loaded in time. */
+export function larkChatMembersWithinState(
+  client: LarkChatClient,
+  chatId: string,
+  waitMs: number,
+  maxAgeMs = Infinity
+): Promise<LarkChatMembersState> {
+  const entry = loadLarkChatMembers(client, chatId, maxAgeMs)
+  return waitForLoad(entry, waitMs)
+}
+
+/**
+ * For outbound mentions: waits for a complete member list, retrying failed or timed-out loads with
+ * bounded backoff. After retries, reports what was read and `complete: false` so callers don't degrade
+ * an unresolved id as "not in the chat".
+ */
+export async function larkChatMembersForMentions(
+  client: LarkChatClient,
+  chatId: string,
+  options: LarkChatMembersLookupOptions = {}
+): Promise<LarkChatMembersState> {
+  const waitMs = options.waitMs ?? 2_000
+  const delays = options.retryDelaysMs ?? MENTION_MEMBER_RETRY_DELAYS_MS
+  const sleep = options.sleep ?? defaultSleep
+  let state: LarkChatMembersState = { names: new Map(), complete: false }
+  for (let attempt = 0; attempt <= delays.length; attempt += 1) {
+    if (attempt > 0) {
+      await sleep(delays[attempt - 1] ?? 0)
+    }
+    const entry = loadLarkChatMembers(client, chatId, options.maxAgeMs ?? Infinity, {
+      refreshUnavailable: true,
+      maxPages: MAX_MEMBER_SEARCH_PAGES
+    })
+    state = await waitForLoad(entry, waitMs)
+    if (state.complete) {
+      return state
+    }
+  }
+  return state
+}
+
+function waitForLoad(entry: CachedNames, waitMs: number): Promise<LarkChatMembersState> {
+  return new Promise((resolve) => {
+    let settled = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const finish = (state: LarkChatMembersState) => {
+      if (settled) {
+        return
+      }
+      settled = true
+      if (timer) {
+        clearTimeout(timer)
+      }
+      resolve(state)
+    }
+    timer = setTimeout(() => finish({ names: entry.soFar, complete: false }), waitMs)
+    entry.all.then(
+      (names) => finish({ names, complete: entry.status === 'ready' }),
+      () => finish({ names: entry.soFar, complete: false })
+    )
+  })
+}
+
+function cacheReusable(
+  existing: CachedNames,
+  maxAgeMs: number,
+  refreshUnavailable: boolean
+): boolean {
+  const age = Date.now() - existing.at
+  if (refreshUnavailable) {
+    return (existing.status === 'ready' || existing.status === 'loading') && age < maxAgeMs
+  }
+  const ttl = existing.status === 'failed' ? RETRY_AFTER_MS : maxAgeMs
+  return age < ttl
 }
 
 function loadLarkChatMembers(
   client: LarkChatClient,
   chatId: string,
-  maxAgeMs: number
+  maxAgeMs: number,
+  options: { refreshUnavailable?: boolean; maxPages?: number } = {}
 ): CachedNames {
   const key = `${client.appId}:${chatId}`
   const existing = chatMembers.get(key)
-  if (existing && Date.now() - existing.at < (existing.failed ? RETRY_AFTER_MS : maxAgeMs)) {
+  if (existing && cacheReusable(existing, maxAgeMs, options.refreshUnavailable === true)) {
     return existing
   }
   const names = new Map<string, string>()
+  const maxPages = options.maxPages ?? MAX_MEMBER_PAGES
+  let entry: CachedNames
   const load = async (): Promise<LarkChatNames> => {
     try {
       let page: Page | undefined
-      for (let count = 0; count < MAX_MEMBER_PAGES; count += 1) {
+      let more = false
+      for (let count = 0; count < maxPages; count += 1) {
         page = await listLarkChatMemberPage(client, chatId, page?.pageToken)
         page.items.forEach((m) => names.set(m.openId, m.name === m.openId ? '' : m.name))
         if (!page.hasMore || !page.pageToken) {
+          entry.status = 'ready'
+          more = false
           break
         }
+        more = true
+      }
+      if (more) {
+        entry.status = 'truncated'
       }
     } catch {
-      entry.failed = true
+      entry.status = 'failed'
     }
     return names
   }
-  const entry: CachedNames = { at: Date.now(), soFar: names, all: Promise.resolve().then(load) }
+  entry = { at: Date.now(), status: 'loading', soFar: names, all: Promise.resolve().then(load) }
   chatMembers.set(key, entry)
   return entry
 }

@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { LocalActionContext } from '../local-connectors/chat-actions'
 import { larkChatActions } from './lark-actions'
+import {
+  clearLarkChatMembers,
+  type LarkChatClient,
+  type LarkChatMembersLookupOptions
+} from './lark-chat-members'
 import { larkReplyAccount } from './lark-message-text'
 import { larkMentionText } from './lark-mentions'
 import {
@@ -18,7 +23,10 @@ const TENANT = ['ou_owner_ada', SAM, 'ou_teammate_lin', PIP, 'ou_lee_one']
 
 describe('Feishu/Lark tags in what a bot writes', () => {
   const tracker: TopicHarnessTracker = { dirs: [], servers: [], services: [] }
-  afterEach(() => cleanupTopicHarness(tracker))
+  afterEach(async () => {
+    await cleanupTopicHarness(tracker)
+    clearLarkChatMembers()
+  })
 
   type Refusal = { httpStatus: number; code: number; msg: string }
   type Harness = Awaited<ReturnType<typeof createTopicHarness>>
@@ -26,12 +34,14 @@ describe('Feishu/Lark tags in what a bot writes', () => {
     members: { openId: string; name: string }[] = [],
     chatMembersError?: Refusal,
     messagesById?: Record<string, Record<string, unknown>[]>,
-    replyError?: Refusal
+    replyError?: Refusal,
+    chatMembersErrors?: Refusal[]
   ) =>
     createTopicHarness(tracker, {
       scout: {
         tenantIds: TENANT,
         chatMembersError,
+        chatMembersErrors,
         messagesById,
         replyError,
         chats: [
@@ -84,23 +94,30 @@ describe('Feishu/Lark tags in what a bot writes', () => {
     return cards(h).at(-1)!
   }
 
-  const context = (h: Harness): LocalActionContext =>
+  const context = (h: Harness, mentionRetry?: LarkChatMembersLookupOptions): LocalActionContext =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fields `orca lark` reads.
     ({
       bot: h.bots[0],
       runtime: {
         parts: {
           bots: {
-            larkHost: h.service
+            larkHost: mentionRetry
+              ? {
+                  getRestClient: h.service.getRestClient,
+                  stateStore: h.service.stateStore,
+                  listAppStates: h.service.listAppStates,
+                  mentionRetry
+                }
+              : h.service
           }
         }
       },
       wakingTarget: null
     }) as unknown as LocalActionContext
-  const post = (h: Harness, text: string) =>
+  const post = (h: Harness, text: string, mentionRetry?: LarkChatMembersLookupOptions) =>
     larkChatActions.act(
       { verb: 'post', ref: `lark:${APP_SCOUT}:oc_topic_grp`, args: { text } },
-      context(h)
+      context(h, mentionRetry)
     )
 
   it('leaves outsiders and everyone as words, so the reply is never refused', async () => {
@@ -189,10 +206,182 @@ describe('Feishu/Lark tags in what a bot writes', () => {
       .flatMap((tag) => [tag, `\`${tag}\``, `\`\`\`\n${tag}\n\`\`\``, `> ${tag}`])
       .join('\n\n')
     const place = { openId: SAM }
-    const { markdown, message, plain } = await larkMentionText(lark(vi.fn()), place, text)
+    const { markdown, message, plain, mentions } = await larkMentionText(lark(vi.fn()), place, text)
     for (const sent of [markdown, message, plain]) {
       expect(sent).toContain('@all')
       expect(sent).not.toMatch(/<at\b/i)
     }
+    expect(mentions).toEqual({
+      rendered: { count: 0, ids: [] },
+      degraded: { count: 0, ids: [], reasons: [] }
+    })
+  })
+
+  const memberLark = (
+    authedGet: (path: string, options?: unknown) => Promise<unknown>
+  ): LarkChatClient =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: listing the chat's people is all it calls.
+    ({ appId: 'cli_members', authedGet, listChatMembers: vi.fn() }) as unknown as LarkChatClient
+  const membersOk = {
+    data: {
+      users: [{ member_id: SAM, name: 'Sam' }],
+      bots: [],
+      has_more: false
+    }
+  }
+  const fastLookup = (sleep: (ms: number) => Promise<void>): LarkChatMembersLookupOptions => ({
+    sleep,
+    waitMs: 50
+  })
+
+  it('retries a transient member list failure and renders the mention', async () => {
+    let calls = 0
+    const sleeps: number[] = []
+    const client = memberLark(async () => {
+      calls += 1
+      if (calls <= 2) {
+        throw new Error('member list temporarily unavailable')
+      }
+      return membersOk
+    })
+    const text = await larkMentionText(client, { chatId: 'oc_retry' }, `hi <@${SAM}>`, {
+      strictMembers: true,
+      memberLookup: fastLookup(async (ms) => {
+        sleeps.push(ms)
+      })
+    })
+    expect(calls).toBe(3)
+    expect(sleeps).toEqual([2_000, 4_000])
+    expect(text.markdown).toBe(`hi <at id=${SAM}></at>`)
+    expect(text.mentions).toEqual({
+      rendered: { count: 1, ids: [SAM] },
+      degraded: { count: 0, ids: [], reasons: [] }
+    })
+  })
+
+  it('retries a member list timeout and renders the mention once the load finishes', async () => {
+    let resolveLoad: (value: unknown) => void = () => {}
+    const slowLoad = new Promise((resolve) => {
+      resolveLoad = resolve
+    })
+    const sleeps: number[] = []
+    const client = memberLark(() => slowLoad)
+    const text = await larkMentionText(client, { chatId: 'oc_slow' }, `hi <@${SAM}>`, {
+      strictMembers: true,
+      memberLookup: {
+        waitMs: 5,
+        sleep: async (ms) => {
+          sleeps.push(ms)
+          resolveLoad(membersOk)
+        }
+      }
+    })
+    expect(sleeps).toEqual([2_000])
+    expect(text.markdown).toBe(`hi <at id=${SAM}></at>`)
+    expect(text.mentions.rendered).toEqual({ count: 1, ids: [SAM] })
+  })
+
+  it('reports unavailable members after retries and sends nothing for the post', async () => {
+    const sleeps: number[] = []
+    const client = memberLark(async () => {
+      throw new Error('member list unavailable')
+    })
+    const text = await larkMentionText(client, { chatId: 'oc_down' }, `hi <@${SAM}>`, {
+      strictMembers: true,
+      memberLookup: fastLookup(async (ms) => {
+        sleeps.push(ms)
+      })
+    })
+    expect(sleeps).toEqual([2_000, 4_000])
+    expect(text.mentions).toEqual({
+      rendered: { count: 0, ids: [] },
+      degraded: { count: 1, ids: [SAM], reasons: [{ id: SAM, reason: 'members_unavailable' }] }
+    })
+
+    const h = await start([], { httpStatus: 500, code: 1, msg: 'server error' })
+    const posted = await post(h, `hi <@${SAM}>`, {
+      sleep: async () => {},
+      retryDelaysMs: [0, 0],
+      waitMs: 50
+    })
+    expect(posted).toMatchObject({
+      ok: false,
+      refusal: 'members_unavailable',
+      message: expect.stringContaining(SAM),
+      data: {
+        mentions: {
+          degraded: {
+            count: 1,
+            ids: [SAM],
+            reasons: [{ id: SAM, reason: 'members_unavailable' }]
+          }
+        }
+      }
+    })
+    expect(h.server.ops).toHaveLength(0)
+    expect(h.server.chatMemberRequests.length).toBeGreaterThanOrEqual(3)
+  })
+
+  it('keeps an outsider as plain text without retrying or failing', async () => {
+    const h = await start()
+    const posted = await post(h, `hi <@${OUTSIDER}|Nora>`)
+    expect(posted).toMatchObject({
+      ok: true,
+      result: {
+        mentions: {
+          rendered: { count: 0, ids: [] },
+          degraded: {
+            count: 1,
+            ids: [OUTSIDER],
+            reasons: [{ id: OUTSIDER, reason: 'not_in_chat' }]
+          }
+        }
+      }
+    })
+    expect(h.server.chatMemberRequests).toHaveLength(1)
+    expect(cards(h).at(-1)!.text).toBe('hi @Nora')
+  })
+
+  it('reports rendered and degraded mentions with reasons in the post result', async () => {
+    const h = await start()
+    const posted = await post(h, `hi <@${SAM}> and <@${OUTSIDER}|Nora>`)
+    expect(posted).toMatchObject({
+      ok: true,
+      result: {
+        mentions: {
+          rendered: { count: 1, ids: [SAM] },
+          degraded: {
+            count: 1,
+            ids: [OUTSIDER],
+            reasons: [{ id: OUTSIDER, reason: 'not_in_chat' }]
+          }
+        }
+      }
+    })
+    expect(cards(h).at(-1)!.text).toBe(`hi <at id=${SAM}></at> and @Nora`)
+  })
+
+  it('reports an empty mentions result when the post has no tags', async () => {
+    const h = await start()
+    const posted = await post(h, 'plain update')
+    expect(posted).toMatchObject({
+      ok: true,
+      result: {
+        mentions: {
+          rendered: { count: 0, ids: [] },
+          degraded: { count: 0, ids: [], reasons: [] }
+        }
+      }
+    })
+    expect(h.server.chatMemberRequests).toHaveLength(0)
+  })
+
+  it('does not count @all or tags in code, quotes and links as degraded mentions', async () => {
+    const text = `\`<@${SAM}>\`\n\n> <@${SAM}>\n\n[<@${SAM}>](https://example.com) <@${SAM}> <@all>`
+    const { mentions } = await larkMentionText(lark(vi.fn()), { openId: SAM }, text)
+    expect(mentions).toEqual({
+      rendered: { count: 1, ids: [SAM] },
+      degraded: { count: 0, ids: [], reasons: [] }
+    })
   })
 })

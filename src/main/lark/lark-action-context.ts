@@ -10,6 +10,7 @@ import type { LarkHostService } from './lark-host-service'
 import { asLarkRecord, asLarkString } from './lark-http-transport'
 import { parseLarkOwnerOpenIdContainer } from './lark-message-text'
 import type { LarkListedMessage, LarkRestClient } from './lark-rest-client'
+import type { LarkChatMembersLookupOptions } from './lark-chat-members'
 import { decodeLarkMentions } from './lark-ws-events'
 import type { ParsedLarkRef } from './lark-action-refs'
 
@@ -126,6 +127,8 @@ export type LarkActionHost = Pick<
   'getRestClient' | 'stateStore' | 'listAppStates'
 > & {
   readonly bridge?: { readonly replyInThreadDisabled?: Set<string> }
+  /** Tests shorten the backoff between member-list retries. */
+  readonly mentionRetry?: LarkChatMembersLookupOptions
 }
 
 function isLarkActionHost(value: unknown): value is LarkActionHost {

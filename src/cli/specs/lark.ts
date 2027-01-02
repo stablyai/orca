@@ -69,6 +69,7 @@ export const LARK_COMMAND_SPECS: CommandSpec[] = buildChatAppCommandSpecs({
         TO_PERSON,
         `A message ref replies to that message (in thread where the group allows it). ${CHAT_WOKEN_NOTE}`,
         'Mention a person or bot in that chat with <@OPEN_ID>, the ou_… id shown beside their name or by `orca lark find @name`. Anyone outside the chat, @all, and tags in code, `>` quotes or link text stay plain text.',
+        'If the chat member list cannot be loaded after retries, the post is refused with `members_unavailable` and nothing is sent. `--json` reports `result.mentions`: rendered and degraded counts, ids, and reasons (`not_in_chat` for people outside the chat).',
         '--everyone puts @All in front and notifies the whole group: use it only when all of them need to see it. Nothing in the text does that. A group can allow it only for its owner and admins; then nothing is posted.',
         'Prints the message ref so you can reply to it, react, edit, or delete it.',
         CHAT_TEXT_FILE_NOTE

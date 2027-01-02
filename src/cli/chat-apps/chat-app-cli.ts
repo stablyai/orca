@@ -47,7 +47,14 @@ const LOCAL_FILE_TIMEOUT_MS = 600_000
 
 export type ActResponse =
   | { ok: true; result: ActionResult }
-  | { ok: false; refusal: string; message: string; reason?: string; scope?: string }
+  | {
+      ok: false
+      refusal: string
+      message: string
+      reason?: string
+      scope?: string
+      data?: unknown
+    }
 
 export type ChatActParams = {
   sessionId: string
@@ -137,7 +144,7 @@ export async function callChatAct(
     if (explained) {
       throw explained
     }
-    throw new RuntimeClientError(answer.result.refusal, answer.result.message)
+    throw new RuntimeClientError(answer.result.refusal, answer.result.message, answer.result.data)
   }
   return { ...answer, result: answer.result.result }
 }
