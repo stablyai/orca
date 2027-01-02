@@ -29,7 +29,7 @@ export function PrBasePicker({
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<string[] | null>(null)
   const [answeredQuery, setAnsweredQuery] = useState('')
-  const [failed, setFailed] = useState<{ error: unknown } | null>(null)
+  const [failed, setFailed] = useState<{ error: unknown; retrying?: boolean } | null>(null)
   const [attempt, setAttempt] = useState(0)
   const retriedAttemptRef = useRef(0)
 
@@ -43,7 +43,10 @@ export function PrBasePicker({
       return
     }
     let stale = false
-    setFailed(null)
+    // A retry keeps the failure on screen, so the sheet doesn't jump or show the current base as an answer.
+    if (!isRetry) {
+      setFailed(null)
+    }
     const run = () => {
       void searchMobilePrBaseRefs(client, worktreeId, trimmed)
         .then((refs) => {
@@ -94,7 +97,14 @@ export function PrBasePicker({
           <MobileLoadErrorState
             title={t('pullRequest.createSheet.branchSearchFailed', 'Branch search failed.')}
             error={failed.error}
-            onRetry={() => setAttempt((count) => count + 1)}
+            action={{
+              label: t('common.retry', 'Retry'),
+              disabled: failed.retrying,
+              onPress: () => {
+                setFailed({ ...failed, retrying: true })
+                setAttempt((count) => count + 1)
+              }
+            }}
           />
         ) : !options ? null : options.length === 0 ? (
           // Hidden, not removed, while a newer search runs, so the sheet keeps its height.
