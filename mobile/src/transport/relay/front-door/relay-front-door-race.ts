@@ -4,7 +4,7 @@ import type {
   RelayCredentialKind
 } from '#shared/remote-runtime/relay/client/relay-client-platform'
 import { MOBILE_RELAY_CLOSE_CODE } from '#shared/remote-runtime/relay/mobile-relay-close-codes'
-import { closeEvidence, createLeg, type Leg } from './relay-front-door-leg'
+import { closeEvidence, createLeg, retireLeg, type Leg } from './relay-front-door-leg'
 import type { RelayFrontDoorMemory } from './relay-front-door-memory'
 import { BUSY_RELAY_HELLO, isRefusedInviteHello } from './relay-refused-invite-hello'
 import { otherRelayFrontDoorUrl, relayFrontDoorHost } from './relay-front-doors'
@@ -18,6 +18,10 @@ const SILENT_OPEN_MS = 15_000
 const UNOPENED_FAILURE_MS = 5_000
 // How long one leg's refusal or cut waits for the leg that may hold the invite's try.
 const REFUSAL_HOLD_MS = 5_000
+// Once the given address has failed, how long the other may take to open before the failure is reported.
+const LAST_LEG_OPEN_MS = 5_000
+// On every upgrade to an address the phone was not given, so the edge can refuse those alone (403).
+const ADDED_ADDRESS_HEADER = { 'x-orca-relay-fallback': '1' }
 
 type OpenSocket = (
   url: string,
@@ -68,6 +72,8 @@ class FrontDoorRaceSocket implements RelayClientSocket {
   // The leading leg ended without the relay's word, so the edge may still hold an invite for it.
   private leaderUnanswered = false
   private timer: ReturnType<typeof setTimeout> | null = null
+  // The network this dial began on; a phone that moves meanwhile learns nothing about the new one.
+  private readonly network: Promise<string | null>
 
   constructor(
     private readonly urls: [string, string],
@@ -77,7 +83,8 @@ class FrontDoorRaceSocket implements RelayClientSocket {
     private readonly open: OpenSocket,
     private readonly memory: RelayFrontDoorMemory
   ) {
-    const preferred = memory.preferredHost()
+    this.network = memory.readNetwork()
+    const preferred = memory.preferredHost(this.network)
     if (preferred) {
       void preferred.then((host) => this.start(host))
     } else {
@@ -105,11 +112,11 @@ class FrontDoorRaceSocket implements RelayClientSocket {
     this.clearTimer()
     const openedHost = this.active?.host
     if (openedHost && !this.answered && Date.now() - this.openedAt >= SILENT_OPEN_MS) {
-      void this.memory.noteSilent(openedHost)
+      void this.memory.noteSilent(openedHost, this.network)
     } else if (!this.active && !this.errorReported && this.secondHadItsChance()) {
-      void this.memory.noteBothFailed()
+      void this.memory.noteBothFailed(this.network)
     }
-    this.legs.forEach((leg) => leg.socket?.close())
+    this.legs.forEach(retireLeg)
   }
 
   private start(preferredHost: string | null): void {
@@ -133,23 +140,49 @@ class FrontDoorRaceSocket implements RelayClientSocket {
     }
     this.dialingSecond = true
     // A leading leg silent for the whole stagger is what a blocked network looks like: always try.
-    const allowed = !leaderFailed || (await this.memory.mayDialSecondAtOnce())
+    const allowed =
+      !leaderFailed || this.isGiven(url) || (await this.memory.mayDialSecondAtOnce(this.network))
     this.dialingSecond = false
     if (this.closed || this.active) {
       return
     }
     if (allowed) {
-      this.dial(url, this.legs[0]?.failed ? this.headers : undefined)
+      const leaderGone = this.legs[0]?.failed === true
+      this.dial(url, leaderGone ? this.headers : undefined)
+      if (leaderGone) {
+        this.boundLastLeg()
+      }
     } else {
       this.reportIfAllFailed()
     }
   }
 
-  private dial(url: string, headers?: Record<string, string>): void {
-    const leg = createLeg(url, headers !== undefined)
+  private isGiven(url: string): boolean {
+    return url === this.urls[0]
+  }
+
+  // The phone would have waited for the given address anyway; only an added one is cut short.
+  private boundLastLeg(): void {
+    const last = this.legs.find((leg) => !leg.failed)
+    if (!last || last.given || last.opened) {
+      return
+    }
+    this.clearTimer()
+    this.timer = setTimeout(() => {
+      this.timer = null
+      last.failed = true
+      retireLeg(last)
+      this.reportIfAllFailed()
+    }, LAST_LEG_OPEN_MS)
+  }
+
+  private dial(url: string, credentialHeaders?: Record<string, string>): void {
+    const given = this.isGiven(url)
+    const leg = createLeg(url, given, credentialHeaders !== undefined)
+    const headers = given ? credentialHeaders : { ...credentialHeaders, ...ADDED_ADDRESS_HEADER }
     this.legs.push(leg)
     const whileLive = (handle: () => void): void => {
-      if (!this.closed && this.legs.includes(leg)) {
+      if (!leg.retired) {
         handle()
       }
     }
@@ -157,7 +190,7 @@ class FrontDoorRaceSocket implements RelayClientSocket {
       leg.socket = this.open(
         url,
         {
-          onOpen: () => whileLive(() => this.opened(leg)),
+          onOpen: () => (leg.retired ? leg.socket?.close() : this.opened(leg)),
           onMessage: (data) => whileLive(() => this.message(leg, data)),
           onError: () => whileLive(() => this.failed(leg)),
           onClose: (code, reason) =>
@@ -207,7 +240,7 @@ class FrontDoorRaceSocket implements RelayClientSocket {
     this.winner = leg
     const losers = this.legs.filter((other) => other !== leg)
     this.legs = [leg]
-    losers.forEach((loser) => loser.socket?.close())
+    losers.forEach(retireLeg)
   }
 
   private message(leg: Leg, data: unknown): void {
@@ -259,6 +292,9 @@ class FrontDoorRaceSocket implements RelayClientSocket {
   }
 
   private failedUndecided(leg: Leg): void {
+    if (leg === this.legs[0] && !leg.given && leg.host) {
+      void this.memory.forgetLead(leg.host, this.network)
+    }
     const rival = this.rivalOf(leg)
     if (rival?.opened) {
       this.settle(rival)
@@ -267,6 +303,8 @@ class FrontDoorRaceSocket implements RelayClientSocket {
       // The caller saw this leg open, so a leading leg that never answers must not leave it waiting.
       if (leg.opened) {
         this.hold(leg)
+      } else {
+        this.boundLastLeg()
       }
     } else {
       const refused = this.legs.find((other) => other.refused)
@@ -289,10 +327,10 @@ class FrontDoorRaceSocket implements RelayClientSocket {
       return
     }
     if (this.legs.length > 1 && !this.errorReported) {
-      void this.memory.noteBothFailed()
+      void this.memory.noteBothFailed(this.network)
     }
-    // The leading leg names the failure, as a single dial's did.
-    this.report(leader)
+    // The given address names the failure, as a single dial's did.
+    this.report(this.legs.find((leg) => leg.given) ?? leader)
   }
 
   private report(leg: Leg): void {
@@ -320,7 +358,7 @@ class FrontDoorRaceSocket implements RelayClientSocket {
       console.log('[relay] second front door won', { host: leg.host })
     }
     if (leg.host) {
-      void this.memory.noteAnswered(leg.host, this.beatenHost)
+      void this.memory.noteAnswered(leg.host, this.beatenHost, this.network)
     }
   }
 

@@ -10,15 +10,19 @@ const { openRelaySocketWithFallback } = await import('./relay-front-door-race')
 const EDGE = 'wss://edge.relay.orca.dev/v1/connect/AbCdEf0123_-xyZ9'
 const CN = 'wss://cn.relay.orca.dev/v1/connect/AbCdEf0123_-xyZ9'
 const HEADERS = { authorization: 'Bearer invite' }
+// What the edge matches on to refuse only the added address.
+const MARKER = { 'x-orca-relay-fallback': '1' }
+const REMEMBERED = () =>
+  JSON.stringify({ 'WIFI:10.0.0': { host: 'cn.relay.orca.dev', at: Date.now() } })
 const hello = (code: number) => JSON.stringify({ type: 'relay-hello', ok: false, code })
 const BUSY = hello(4429)
 
 function phone(stored: string | null = null) {
   const disk = { value: stored }
-  const place = { network: 'WIFI:10.0.0' }
+  const place: { network: string; read?: Promise<string> } = { network: 'WIFI:10.0.0' }
   const newMemory = () =>
     new RelayFrontDoorMemory({
-      readNetwork: async () => place.network,
+      readNetwork: async () => place.read ?? place.network,
       load: async () => disk.value,
       save: async (value) => {
         disk.value = value
@@ -126,7 +130,7 @@ describe('relay front door fallback', () => {
   it('gives the credential only to the leg that wins, once', async () => {
     const { legs, seen } = await phone().dial()
     await vi.advanceTimersByTimeAsync(3_500)
-    expect(legs[1]).toMatchObject({ url: CN, headers: undefined, sent: [] })
+    expect(legs[1]).toMatchObject({ url: CN, headers: MARKER, sent: [] })
     legs[0].events.onOpen()
     legs[1].events.onOpen()
     expect(legs[1]).toMatchObject({ sent: [], closed: true })
@@ -227,7 +231,7 @@ describe('relay front door fallback', () => {
     const refused = await phone().dial()
     refused.legs[0].events.onClose(1006, '')
     await vi.advanceTimersByTimeAsync(0)
-    expect(refused.legs[1].headers).toEqual(HEADERS)
+    expect(refused.legs[1].headers).toEqual({ ...HEADERS, ...MARKER })
     refused.legs[1].events.onOpen()
     refused.legs[1].events.onClose(4401, '')
     expect(refused.seen).toEqual(['open', 'error', 'close:4401'])
@@ -341,7 +345,105 @@ describe('relay front door fallback', () => {
     const p = phone(JSON.stringify({ 'WIFI:10.0.0': { host: 'cn.relay.orca.dev', at } }))
     await p.dial()
     const memory = p.memory()
-    expect(memory.preferredHost()).toBeNull()
+    expect(memory.preferredHost(memory.readNetwork())).toBeNull()
+  })
+
+  it('behaves like a single dial when the edge refuses the added address', async () => {
+    const p = phone(REMEMBERED())
+    const { legs, seen } = await p.dial()
+    expect(legs[0]).toMatchObject({ url: CN, headers: { ...HEADERS, ...MARKER } })
+    legs[0].events.onClose(1006, 'Expected HTTP 101 response but was 403 Forbidden')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(legs[1].url).toBe(EDGE)
+    expect(legs[1].headers).toEqual(HEADERS)
+    // A slow given address is waited for, and its own failure is the one reported.
+    await vi.advanceTimersByTimeAsync(9_000)
+    expect(seen).toEqual([])
+    legs[1].events.onClose(1015, '')
+    expect(seen).toEqual(['error', 'close:1015'])
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(legs).toHaveLength(2)
+    expect(p.disk.value).toBe('{}')
+    expect((await p.dial()).urls()).toEqual([EDGE])
+  })
+
+  it('reports a dead given address when the added one stays silent', async () => {
+    const { legs, seen } = await phone().dial()
+    legs[0].events.onClose(1015, '')
+    await vi.advanceTimersByTimeAsync(4_999)
+    expect(seen).toEqual([])
+    await vi.advanceTimersByTimeAsync(1)
+    expect(seen).toEqual(['error', 'close:1015'])
+    expect(legs[1].closed).toBe(true)
+    // Silent first, dead later: the added address still gets its time, and no more.
+    const later = await phone().dial()
+    await vi.advanceTimersByTimeAsync(4_000)
+    later.legs[0].events.onClose(1006, '')
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(later.seen).toEqual(['error', 'close:1006'])
+  })
+
+  it('never holds back the address the phone was given', async () => {
+    const p = phone(REMEMBERED())
+    const [first, second] = await Promise.all([p.dial(), p.dial()])
+    for (const d of [first, second]) {
+      expect(d.urls()).toEqual([CN])
+      d.legs[0].events.onClose(1006, '')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(d.urls()).toEqual([CN, EDGE])
+      d.legs[1].events.onClose(1006, '')
+      await vi.advanceTimersByTimeAsync(0)
+    }
+    for (const wait of [1_000, 2_000, 4_000, 8_000]) {
+      await vi.advanceTimersByTimeAsync(wait)
+      const d = await p.dial()
+      expect(d.urls()).toEqual([EDGE])
+      d.legs[0].events.onClose(1006, '')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(d.seen).toEqual(['error', 'close:1006'])
+    }
+  })
+
+  // Android ignores a close while connecting, so the socket opens anyway and holds a place.
+  it('closes a beaten or abandoned leg that opens after all', async () => {
+    const beaten = await phone().dial(EDGE, 'resume')
+    await vi.advanceTimersByTimeAsync(3_500)
+    beaten.legs[1].events.onOpen()
+    const abandoned = await phone().dial()
+    abandoned.socket.close()
+    for (const { legs, seen } of [beaten, abandoned]) {
+      legs[0].closed = false
+      const before = [...seen]
+      legs[0].events.onOpen()
+      expect(legs[0].closed).toBe(true)
+      expect(seen).toEqual(before)
+    }
+  })
+
+  it('learns about the network the dial began on, not the one the phone moved to', async () => {
+    const p = phone()
+    for (let dials = 0; dials < 2; dials++) {
+      p.place.network = 'WIFI:10.0.0'
+      const { legs } = await p.dial(EDGE, 'resume')
+      await vi.advanceTimersByTimeAsync(3_500)
+      p.place.network = 'CELLULAR'
+      legs[1].events.onOpen()
+      legs[1].events.onMessage('hello')
+      await vi.advanceTimersByTimeAsync(60_000)
+    }
+    expect((await p.dial()).urls()).toEqual([EDGE])
+    p.place.network = 'WIFI:10.0.0'
+    expect((await p.dial()).urls()).toEqual([CN])
+  })
+
+  it('does not hold up the first dial after launch when nothing is remembered', async () => {
+    const p = phone()
+    p.place.read = new Promise(() => {})
+    expect((await p.dial()).urls()).toEqual([EDGE])
+    p.restart()
+    await vi.advanceTimersByTimeAsync(0)
+    const memory = p.memory()
+    expect(memory.preferredHost(memory.readNetwork())).toBeNull()
   })
 
   it('ignores a remembered host that is not ours', async () => {

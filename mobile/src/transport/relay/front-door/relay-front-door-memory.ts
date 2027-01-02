@@ -42,20 +42,26 @@ export class RelayFrontDoorMemory {
   private bothFailed: { at: number; network: string | null } | null = null
   private silent: { at: number; network: string | null; host: string } | null = null
 
-  constructor(private readonly dependencies: Dependencies) {}
+  constructor(private readonly dependencies: Dependencies) {
+    void this.load()
+  }
 
   /** Synchronously null once loaded with nothing remembered, so an unaffected phone never waits. */
-  preferredHost(): Promise<string | null> | null {
-    if (this.loaded && !this.silent && Object.keys(this.preferences).length === 0) {
+  preferredHost(network: Promise<string | null>): Promise<string | null> | null {
+    if (this.loaded && this.remembersNothing()) {
       return null
     }
-    const read = this.load()
-      .then(() => this.readNetwork())
-      .then((network) => this.preferredOn(network))
+    const read = this.load().then(async () =>
+      this.remembersNothing() ? null : this.preferredOn(await network)
+    )
     return Promise.race([
       read,
       new Promise<null>((resolve) => setTimeout(() => resolve(null), NETWORK_READ_LIMIT_MS))
     ])
+  }
+
+  private remembersNothing(): boolean {
+    return !this.silent && Object.keys(this.preferences).length === 0
   }
 
   private preferredOn(network: string | null): string | null {
@@ -69,14 +75,14 @@ export class RelayFrontDoorMemory {
     return entry && !this.isExpired(entry) ? entry.host : null
   }
 
-  async mayDialSecondAtOnce(): Promise<boolean> {
+  async mayDialSecondAtOnce(dialedOn: Promise<string | null>): Promise<boolean> {
     const failed = this.bothFailed
     if (!failed || this.dependencies.now() - failed.at >= BOTH_FAILED_HOLD_MS) {
       return true
     }
     // A network read that hangs must not cost the phone its only other address.
     const network = await Promise.race([
-      this.readNetwork(),
+      dialedOn,
       new Promise<undefined>((resolve) =>
         setTimeout(() => resolve(undefined), NETWORK_READ_LIMIT_MS)
       )
@@ -84,24 +90,39 @@ export class RelayFrontDoorMemory {
     return network !== failed.network
   }
 
-  async noteBothFailed(): Promise<void> {
+  async noteBothFailed(dialedOn: Promise<string | null>): Promise<void> {
     const at = this.dependencies.now()
-    this.bothFailed = { at, network: await this.readNetwork() }
+    this.bothFailed = { at, network: await dialedOn }
   }
 
   /** A front door opened but never sent a frame. */
-  async noteSilent(host: string): Promise<void> {
+  async noteSilent(host: string, dialedOn: Promise<string | null>): Promise<void> {
     const at = this.dependencies.now()
-    this.silent = { at, network: await this.readNetwork(), host }
+    this.silent = { at, network: await dialedOn, host }
+  }
+
+  /** `host` led because of what is remembered here, and did not open (or the edge turned it away). */
+  async forgetLead(host: string, dialedOn: Promise<string | null>): Promise<void> {
+    if (this.silent && this.silent.host !== host) {
+      this.silent = null
+    }
+    const [network] = await Promise.all([dialedOn, this.load()])
+    if (network && this.preferences[network]?.host === host) {
+      await this.store(network, null)
+    }
   }
 
   /** A front door answered; `beaten` is the one that led this dial and did not. */
-  async noteAnswered(host: string, beaten: string | null): Promise<void> {
+  async noteAnswered(
+    host: string,
+    beaten: string | null,
+    dialedOn: Promise<string | null>
+  ): Promise<void> {
     this.bothFailed = null
     if (this.silent?.host === host) {
       this.silent = null
     }
-    const [network] = await Promise.all([this.readNetwork(), this.load()])
+    const [network] = await Promise.all([dialedOn, this.load()])
     if (!network) {
       return
     }
@@ -151,13 +172,13 @@ export class RelayFrontDoorMemory {
     return age < 0 || age >= PREFERENCE_TTL_MS
   }
 
-  private readNetwork(): Promise<string | null> {
+  readNetwork(): Promise<string | null> {
     return this.dependencies.readNetwork().catch(() => null)
   }
 
   private load(): Promise<void> {
-    this.loading ??= this.dependencies
-      .load()
+    this.loading ??= Promise.resolve()
+      .then(() => this.dependencies.load())
       .then((stored) => {
         const parsed = PreferencesSchema.safeParse(stored ? JSON.parse(stored) : {})
         this.preferences = Object.fromEntries(

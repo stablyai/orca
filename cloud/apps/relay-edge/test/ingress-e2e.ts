@@ -163,8 +163,9 @@ async function main(): Promise<void> {
   if (failed.length) { process.exitCode = 1 }
 }
 
-async function echoes(origin: string, relayHostId: string, credential: string): Promise<boolean> {
-  const { ws, state } = await phoneHello(origin, relayHostId, credential)
+// As a phone that added this address itself: the marker must not change how it is admitted.
+async function echoes(origin: string, relayHostId: string, credential: string, headers = {}): Promise<boolean> {
+  const { ws, state } = await phoneHello(origin, relayHostId, credential, { 'x-orca-relay-fallback': '1', ...headers })
   if (state.hello?.ok !== true) { return false }
   const sent = randomBytes(64 * 1024)
   ws.send(sent)
@@ -220,7 +221,7 @@ async function scenarios(key: KeyLike, proxy: ReturnType<typeof startProxy>): Pr
   )
   invitePhone.ws.close(4000, 'phone done')
   await waitFor(() => invitePhone.state.closed !== null, 3000)
-  record('desktop through the ingress, phone on the edge: resume admitted, frames echo', await echoes(EDGE, id, resumeToken))
+  record('desktop through the ingress, phone on the edge: resume admitted, frames echo', await echoes(EDGE, id, resumeToken, { authorization: `Bearer ${resumeToken}` }))
 
   // 3. Close codes from the edge reach the client unchanged.
   const unknown = await phoneHello(INGRESS, id, randomBytes(32).toString('base64url'))
