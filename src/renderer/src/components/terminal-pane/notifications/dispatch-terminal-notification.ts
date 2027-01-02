@@ -91,8 +91,11 @@ function hasFreshActiveHookStatus(
 }
 
 export type TerminalNotificationEvent = TerminalNotificationBinding & {
-  source: 'terminal-bell' | 'agent-task-complete'
+  source: 'terminal-bell' | 'agent-task-complete' | 'long-running-command'
   terminalTitle?: string
+  commandExitCode?: number | null
+  commandDurationMs?: number
+  attentionKey?: string
   agentStatusSnapshot?: AgentCompletionStatusSnapshot
   agentCompletionSource?: AgentCompletionDispatchMeta['source']
   /** Main delegated this hook to a fallback window while the owning main window is closed. */
@@ -137,7 +140,7 @@ export function dispatchTerminalNotification(
   const state = useAppStore.getState()
   const terminalTitle =
     event.terminalTitle ??
-    (event.source === 'terminal-bell'
+    (event.source !== 'agent-task-complete'
       ? readNotificationPaneTitle(state, worktreeId, event.paneKey)
       : null)
   // Explicit completion-title identity rejects other-agent snapshot prompts/timing as pane-reuse residue.
@@ -303,6 +306,9 @@ export function dispatchTerminalNotification(
         notificationSourceId: notificationSourceForOwner(owner, state),
         terminalTitle: terminalTitle ?? undefined,
         isActiveWorktree: request.workspaceIsActive,
+        commandExitCode: event.commandExitCode,
+        commandDurationMs: event.commandDurationMs,
+        attentionKey: event.attentionKey,
         ...(thread && { thread }),
         ...agentSnapshot
       },

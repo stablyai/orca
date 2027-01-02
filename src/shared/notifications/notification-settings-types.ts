@@ -19,6 +19,9 @@ export type NotificationSettings = {
   agentTaskComplete: boolean
   agentNeedsInput: boolean
   terminalBell: boolean
+  /** A shell command that ran at least longRunningCommandSeconds finished. Desktop only. */
+  longRunningCommand: boolean
+  longRunningCommandSeconds: number
   suppressWhenFocused: boolean
   customSoundId:
     | 'system'
@@ -65,7 +68,11 @@ export function getEffectiveNotificationSoundId(
 /** Main asks the trusted renderer to play a sound it muted a banner for. */
 export { NOTIFICATION_PLAY_SOUND_REQUESTED_CHANNEL } from './notification-channels'
 
-export type NotificationEventSource = 'agent-task-complete' | 'terminal-bell' | 'test'
+export type NotificationEventSource =
+  | 'agent-task-complete'
+  | 'terminal-bell'
+  | 'long-running-command'
+  | 'test'
 
 export type StructuredNotificationRead = StructuredAttentionRead & {
   paneKey: string
@@ -116,6 +123,9 @@ export type NotificationDispatchRequest = {
   hasMultipleActiveRepos?: boolean
   terminalTitle?: string
   isActiveWorktree?: boolean
+  /** long-running-command: the shell's best-effort exit status and how long the command ran. */
+  commandExitCode?: number | null
+  commandDurationMs?: number
   agentType?: AgentType
   agentState?: AgentStatusState
   /** Turn evidence for snoozes when this window pushes the execution host's phones. */

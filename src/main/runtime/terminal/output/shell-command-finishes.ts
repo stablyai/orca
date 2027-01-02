@@ -1,6 +1,8 @@
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { resolveTerminalTitlePolicyAgentType } from '#shared/agent-status/title/terminal-title-agent-type'
+import { isProgramStatusRow } from '#shared/program-status/program-status-row'
 import { isUserQuitExitStatus } from '#shared/terminal/shell/user-quit-exit-status'
+import type { TerminalCommandRun } from '#shared/notifications/long-running-command'
 import { titleAfterConfirmedShell } from '#shared/workspace-layout/terminal-surfaces/terminal-pane-title-reset'
 import { recordLaunchExitCode } from '../launch/launch-evidence'
 import type { PtyOutputIngestionDeps } from './pty-output-ingestion-contract'
@@ -17,7 +19,7 @@ export class ShellCommandFinishes {
       hostProvesAgent: (ptyId) => agents.launchedAgentHostProvesAgent(ptyId),
       readForeground: (ptyId, agent) => agents.readCommandMarkForeground(ptyId, agent),
       onFinishMark: (ptyId) => deps.output.terminalSideEffects.noteFinishMark(ptyId),
-      onFinished: (ptyId, exitCode, startedAt) => this.finish(ptyId, exitCode, startedAt)
+      onFinished: (ptyId, exitCode, run) => this.finish(ptyId, exitCode, run)
     })
   }
 
@@ -57,11 +59,25 @@ export class ShellCommandFinishes {
     tabs.touchMobileSessionSnapshotsForPty(ptyId)
   }
 
-  private finish(ptyId: string, exitCode: number | null, startedAt: number | undefined): void {
+  private finish(
+    ptyId: string,
+    exitCode: number | null,
+    run: TerminalCommandRun | undefined
+  ): void {
     const { orchestration, records, output, agents, input, workers } = this.deps
+    const paneKeys = [...records.collectAgentStatusPaneKeysForPty(ptyId)]
+    // An agent that reported during the command ran inside it, even one the foreground read cannot name.
+    if (
+      run &&
+      paneKeys
+        .flatMap((paneKey) => agents.getAgentStatusRowsForPane(paneKey))
+        .some((row) => row.receivedAt >= run.startedAt && !isProgramStatusRow(row))
+    ) {
+      run.agent = true
+    }
     if (isUserQuitExitStatus(exitCode)) {
-      for (const paneKey of records.collectAgentStatusPaneKeysForPty(ptyId)) {
-        orchestration.retireHookAuthority(paneKey, { userEnded: startedAt ?? 0 })
+      for (const paneKey of paneKeys) {
+        orchestration.retireHookAuthority(paneKey, { userEnded: run?.startedAt ?? 0 })
       }
     }
     // Why the agent: a title the shell or user set can name one too, and it must stay.
@@ -87,7 +103,11 @@ export class ShellCommandFinishes {
       )
     }
     input.releaseScreenIdle(ptyId, null)
-    output.terminalSideEffects.record(ptyId, { kind: 'command-finished', exitCode })
+    output.terminalSideEffects.record(ptyId, {
+      kind: 'command-finished',
+      exitCode,
+      ...(run ? { run } : {})
+    })
     agents.openCodeRunLifetime.onCommandFinished(ptyId, exitCode)
   }
 }

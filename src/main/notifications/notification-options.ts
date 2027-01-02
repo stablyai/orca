@@ -8,6 +8,8 @@ import {
 import { markdownPlainText } from '../../shared/markdown/markdown-plain-text'
 import { isExactQuietMarker, quietBotResultText } from '../../shared/bot-quiet-result'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import { englishTranslate, type CopyTranslate } from '#shared/i18n/english-translate'
+import { formatNativeChatDuration } from '#shared/native-chat/transcript/turns/native-chat-duration'
 import {
   buildAgentFailureNotificationText,
   type NotificationTranslator
@@ -51,6 +53,10 @@ export function buildNotificationOptions(
     }
   }
 
+  if (args.source === 'long-running-command') {
+    return buildLongRunningCommandNotificationOptions(args, translate)
+  }
+
   if (args.source === 'test') {
     return {
       title: translate('notifications.test.title', 'Orca notifications are on'),
@@ -64,6 +70,30 @@ export function buildNotificationOptions(
   }
 
   return buildAgentTaskCompleteFallbackNotificationOptions(args, translate)
+}
+
+function buildLongRunningCommandNotificationOptions(
+  args: NotificationDispatchRequest,
+  translate: NotificationTranslator
+): { title: string; body: string } {
+  const t: CopyTranslate = (key, fallback, values) =>
+    englishTranslate(key, translate(key, fallback), values)
+  const duration = formatNativeChatDuration((args.commandDurationMs ?? 0) / 1000, t)
+  const title = normalizeNotificationText(args.terminalTitle, NOTIFICATION_TITLE_CONTEXT_MAX_LENGTH)
+  const status =
+    typeof args.commandExitCode === 'number'
+      ? t(
+          'notifications.longRunningCommand.finishedWithExit',
+          'Command finished (exit {{exitCode}}) after {{duration}}',
+          { exitCode: args.commandExitCode, duration }
+        )
+      : t('notifications.longRunningCommand.finished', 'Command finished after {{duration}}', {
+          duration
+        })
+  return {
+    title: formatNotificationWorktreeContext(args, translate),
+    body: title ? `${title} · ${status}` : status
+  }
 }
 
 /** True only when `buildNotificationOptions` can rewrite Slack mention tokens in `agentLastAssistantMessage`. */

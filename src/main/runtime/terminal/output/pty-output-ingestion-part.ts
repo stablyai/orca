@@ -92,6 +92,7 @@ export class PtyOutputIngestionPart implements PtyOutputIngestion {
     output.outputSequences.noteGap(ptyId, droppedChars)
     screens.seedTailFromAttachScreen(ptyId)
     this.chunkTails.noteGap(ptyId)
+    this.shellCommandMarks.noteGap(ptyId)
     output.forgetScanState(ptyId)
     records.terminalCwds.dropPartialReport(ptyId)
     screens.headlessRetention.dispose(ptyId)
@@ -192,6 +193,7 @@ export class PtyOutputIngestionPart implements PtyOutputIngestion {
         programActivity
       })
       entry.commandCodeDetector?.observe(cleanData)
+      this.shellCommandMarks.noteOutput(ptyId, cleanData)
     } finally {
       entry.applyingChunk = false
       try {

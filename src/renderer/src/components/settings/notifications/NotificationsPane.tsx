@@ -11,6 +11,7 @@ import {
 } from '@/components/notifications/mac-notification-permission-card'
 import { getUnreadBadgeLabel } from './local-notifications-search'
 import { NotificationSettingToggle } from './NotificationSettingToggle'
+import { LongRunningCommandSetting } from './LongRunningCommandSetting'
 import { NotificationHostToggles } from './NotificationHostToggles'
 import { NotificationSoundSection } from './NotificationSoundSection'
 import { PerfNoticeToggles } from './PerfNoticeToggles'
@@ -183,6 +184,11 @@ export function NotificationsPane({
               terminalBell: !notificationSettings.terminalBell
             })
           }
+        />
+
+        <LongRunningCommandSetting
+          notificationSettings={notificationSettings}
+          onUpdateNotificationSettings={updateNotificationSettings}
         />
 
         <NotificationHostToggles

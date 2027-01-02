@@ -1,5 +1,9 @@
+import { captureNotificationTransportOwner } from '@/attention/notification-subject-owner'
+import type { TerminalCommandRun } from '#shared/notifications/long-running-command'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { useAppStore } from '@/store'
+import { notifyLongRunningCommandFinished } from '../../notifications/long-running-command-notification'
 import { registerTerminalSideEffectFactConsumer } from '../../pty-transport/output/terminal-side-effect-facts-handler'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PaneTerminalEvents, PaneSessionBase } from '../pane-session-field-groups'
@@ -21,6 +25,7 @@ type PaneSideEffectFactsSession = PaneSessionBase &
     ConnectPanePtySession,
     | 'mainSideEffectAuthority'
     | 'getAuthoritativePaneAgent'
+    | 'commandInferredPaneAgent'
     | 'handleCommandFinished'
     | 'agentCompletionCoordinator'
     | 'hiddenDeliveryGateActive'
@@ -30,14 +35,37 @@ type PaneSideEffectFactsSession = PaneSessionBase &
 export function bindPaneSideEffectFacts(session: PaneSideEffectFactsSession): void {
   // Main-authority facts replace byte parsers as the single policy consumer; title snapshots restore metadata without attention replay.
   session.unregisterSideEffectFactConsumer = null
+  const notifyCommandFinished = (exitCode: number | null, run?: TerminalCommandRun): void =>
+    notifyLongRunningCommandFinished(
+      session.deps.worktreeId,
+      {
+        paneKey: session.cacheKey,
+        ptyId: session.transport.getPtyId(),
+        workspaceOwner: captureNotificationTransportOwner(session.transport)
+      },
+      exitCode,
+      run,
+      session.commandInferredPaneAgent
+    )
   session.registerSideEffectFactConsumerForPty = (
     ptyId: string,
-    remoteOutputPaused = false
+    remoteOutputPaused?: boolean
   ): void => {
-    if ((!session.mainSideEffectAuthority && !remoteOutputPaused) || session.disposed) {
+    const readsBytes = !session.mainSideEffectAuthority && !remoteOutputPaused
+    // A paired pane binds before it knows whether its output is paused.
+    const undecided = remoteOutputPaused === undefined && isRemoteRuntimePtyId(ptyId)
+    if (session.disposed || (readsBytes && undecided)) {
       return
     }
     session.unregisterSideEffectFactConsumer?.()
+    if (readsBytes) {
+      // Its own bytes miss what ran while it was hidden or closed; the host measured the whole run.
+      session.unregisterSideEffectFactConsumer = registerTerminalSideEffectFactConsumer({
+        ptyId,
+        callbacks: { onCommandFinished: notifyCommandFinished }
+      })
+      return
+    }
     session.unregisterSideEffectFactConsumer = registerTerminalSideEffectFactConsumer({
       ptyId,
       getOwnerAgentType: session.getAuthoritativePaneAgent,
@@ -47,7 +75,10 @@ export function bindPaneSideEffectFacts(session: PaneSideEffectFactsSession): vo
         onAgentBecameIdle: session.onAgentBecameIdle,
         onAgentBecameWorking: session.onAgentBecameWorking,
         onAgentExited: session.onAgentExited,
-        onCommandFinished: session.handleCommandFinished,
+        onCommandFinished: (exitCode, run) => {
+          notifyCommandFinished(exitCode, run)
+          session.handleCommandFinished(exitCode)
+        },
         onForegroundChanged: () => session.agentCompletionCoordinator.observeForegroundChange(),
         onRuntimeInput: () => session.agentCompletionCoordinator.observeInputActivity(),
         onPrLink: (link) =>

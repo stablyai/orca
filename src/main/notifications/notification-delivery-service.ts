@@ -199,9 +199,11 @@ export function createNotificationDeliveryService(
         !alreadyRead &&
         deps.dispatchMobileNotification &&
         request.source !== 'test' &&
+        // Desktop-only: a phone push per finished build would be noise.
+        request.source !== 'long-running-command' &&
         !(phoneSnoozed ?? deps.isPhoneFinishSnoozed?.(request)) &&
         mobileFanout.prepare(dedupeKeyFor(request), request, desktopAllowed, deps.now())
-      if (mobile && deps.dispatchMobileNotification) {
+      if (mobile && deps.dispatchMobileNotification && request.source !== 'long-running-command') {
         const options = readNotificationOptions()
         const mobileWorktreeId = request.worktreeId
           ? unscopeSharedFolderWorkspaceKey(request.worktreeId)

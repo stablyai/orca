@@ -4,6 +4,10 @@ import type { LaunchedAgentForeground } from '../wait/launched-agent-foreground-
 import type { CommandPaintMarks } from '../input/terminal-command-paint'
 import { CommandFinishArbiter, commandMarkAgent } from './command-finish-arbiter'
 import { notifyWorktreeActivity } from '../../../workspaces/catalog/worktree-activity-signal'
+import {
+  RunningTerminalCommand,
+  type TerminalCommandRun
+} from '#shared/notifications/long-running-command'
 
 type ShellCommandMarksHost = {
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
@@ -12,14 +16,14 @@ type ShellCommandMarksHost = {
   readForeground(ptyId: string, agent: TuiAgent): Promise<LaunchedAgentForeground>
   /** A finish mark arrived; whose it is may take a foreground read to settle. */
   onFinishMark(ptyId: string): void
-  /** The shell is back in front; `startedAt` is when the finished command began, if seen. */
-  onFinished(ptyId: string, exitCode: number | null, startedAt: number | undefined): void
+  /** The shell is back in front; `run` is the finished command's, if its start was seen. */
+  onFinished(ptyId: string, exitCode: number | null, run: TerminalCommandRun | undefined): void
 }
 
 /** Follows each PTY's OSC 133 command marks and settles which finishes are the shell's own. */
 export class ShellCommandMarks {
-  /** When each PTY's running command started (OSC 133;C), until its finish mark or exit. */
-  private readonly startedAt = new Map<string, number>()
+  /** Each PTY's running command, from its OSC 133;C until its finish mark or exit. */
+  private readonly running = new Map<string, RunningTerminalCommand>()
 
   private readonly finishes = new CommandFinishArbiter({
     agentFor: (ptyId) => {
@@ -57,7 +61,19 @@ export class ShellCommandMarks {
   noteStarted(ptyId: string): void {
     this.finishes.noteCommandStarted(ptyId, 'authority')
     // After the settle above: a mark it releases belongs to the command before this one.
-    this.startedAt.set(ptyId, Date.now())
+    this.running.set(ptyId, new RunningTerminalCommand())
+  }
+
+  noteOutput(ptyId: string, data: string): void {
+    this.running.get(ptyId)?.noteOutput(data)
+  }
+
+  noteAgentTitle(ptyId: string): void {
+    this.running.get(ptyId)?.noteAgent()
+  }
+
+  noteGap(ptyId: string): void {
+    this.running.get(ptyId)?.noteGap()
   }
 
   notePaintMarks(ptyId: string, marks: CommandPaintMarks): void {
@@ -70,13 +86,18 @@ export class ShellCommandMarks {
   }
 
   forget(ptyId: string): void {
-    this.startedAt.delete(ptyId)
+    this.running.delete(ptyId)
   }
 
   private applyFinish(ptyId: string, exitCode: number | null): void {
     // Before the probe the mark starts: its status tells a user's quit from a signal (#9827).
-    const startedAt = this.startedAt.get(ptyId)
-    this.startedAt.delete(ptyId)
-    this.host.onFinished(ptyId, exitCode, startedAt)
+    const run = this.running.get(ptyId)?.finish()
+    this.running.delete(ptyId)
+    const pty = this.host.getPty(ptyId)
+    // Read before the finish retires the pane's launch evidence.
+    if (run && pty && commandMarkAgent(pty)) {
+      run.agent = true
+    }
+    this.host.onFinished(ptyId, exitCode, run)
   }
 }

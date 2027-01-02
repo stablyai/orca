@@ -1,7 +1,9 @@
 import { isAgentNeedsInputAlert } from './mobile-push-alert'
 import type { HostNotificationSettings, NotificationSettings } from './notification-settings-types'
 
-type SourceGateSettings = HostNotificationSettings
+// Phones never get long-running-command alerts, so host settings omit its switch.
+type SourceGateSettings = HostNotificationSettings &
+  Partial<Pick<NotificationSettings, 'longRunningCommand'>>
 
 /** The desktop's per-source preferences; paired phones receive an alert only when this allows it. */
 export function isNotificationSourceEnabled(
@@ -14,6 +16,9 @@ export function isNotificationSourceEnabled(
   }
   if (source === 'terminal-bell') {
     return settings.terminalBell
+  }
+  if (source === 'long-running-command') {
+    return settings.longRunningCommand === true
   }
   if (source !== 'agent-task-complete') {
     return true
