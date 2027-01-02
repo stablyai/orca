@@ -2,7 +2,10 @@ import {
   findOscTerminatorStart,
   type TerminalOscColorQueryReplyColors
 } from './terminal-osc-color-reply'
-import { MAX_APPEARANCE_OSC_BODY_CHARS } from './terminal-osc-appearance-query'
+import {
+  MAX_APPEARANCE_OSC_BODY_CHARS,
+  parseTerminalOscAppearanceQuery
+} from './terminal-osc-appearance-query'
 import {
   parseXColorSpec,
   TERMINAL_VIEW_ANSI_COLOR_COUNT,
@@ -14,6 +17,12 @@ import {
 const MAX_PENDING_OSC_CHARS = 256
 // Shell command markers can carry the command line (fish's cmdline_url); match the OSC 133 scanner's carry.
 const MAX_PENDING_OSC_133_CHARS = 4096
+// oxlint-disable-next-line no-control-regex -- BEL, CAN, SUB, ESC or ST ends an OSC.
+const OSC_END = /[\x07\x18\x1a\x1b\x9c]/
+
+function isTitle(input: string): boolean {
+  return input.startsWith('\x1b]0;') || input.startsWith('\x1b]2;')
+}
 
 type ColorSlot = 'foreground' | 'background' | 'cursor'
 
@@ -56,6 +65,7 @@ function isOsc133(input: string, bodyStart: number): boolean {
  *  changes drop overrides like the viewer does. */
 export class TerminalOscColorOverrideTracker {
   private pending = ''
+  private oversizedTitleOpen = false
   private overrides: TerminalOscColorQueryReplyColors = {}
   private cursor: TerminalViewRgb | null = null
   private readonly palette = new Map<number, TerminalViewRgb>()
@@ -72,8 +82,26 @@ export class TerminalOscColorOverrideTracker {
     this.maxPendingChars = appearance ? MAX_APPEARANCE_OSC_BODY_CHARS + 16 : MAX_PENDING_OSC_CHARS
   }
 
+  /** An echoed BEL must not commit an unfinished color SET, link or shell marker. */
+  get canFinishTitleOrColorQuery(): boolean {
+    if (this.oversizedTitleOpen) {
+      return true
+    }
+    if (!this.pending.startsWith('\x1b]') || OSC_END.test(this.pending.slice(2))) {
+      return false
+    }
+    if (isTitle(this.pending)) {
+      return true
+    }
+    const query = parseTerminalOscAppearanceQuery(`${this.pending}\x07`, 0)
+    return query.kind === 'appearance' && query.entries.every((entry) => entry.spec === '?')
+  }
+
   /** `currentBase` is read only when an app sets a colour. */
   scan(data: string, currentBase: () => TerminalOscColorQueryReplyColors): void {
+    if (this.oversizedTitleOpen && OSC_END.test(data)) {
+      this.oversizedTitleOpen = false
+    }
     const input = this.pending + data
     this.pending = ''
     let offset = input.indexOf('\x1b]')
@@ -89,6 +117,7 @@ export class TerminalOscColorOverrideTracker {
             ? MAX_PENDING_OSC_133_CHARS
             : this.maxPendingChars
         this.pending = tail.length <= maxChars ? tail : ''
+        this.oversizedTitleOpen = !this.pending && isTitle(tail) && !OSC_END.test(tail.slice(2))
         this.markerEndsInput = markerEnd === offset && this.pending !== ''
         return
       }
