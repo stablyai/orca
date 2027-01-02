@@ -8,7 +8,7 @@ import { useMobileNativeChatItemNavigation } from './transcript/viewport/use-mob
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { useCallback, useContext, useMemo } from 'react'
 import { MobileNativeChatBotIdentityContext } from './mobile-native-chat-bot-identity'
-import { MobileBotPausedContext } from './use-mobile-paused-bot'
+import { useBotHold } from './use-mobile-held-bot'
 import { nativeChatTaskListPredecessors } from '#shared/native-chat/input/task-lists/native-chat-task-list-history'
 import {
   MobileNativeChatDisclosureContext,
@@ -32,8 +32,7 @@ import { mobileNativeChatListHeader } from './transcript/viewport/mobile-native-
 import { useChatEmptyState } from './transcript/projection/mobile-native-chat-render-data'
 import { useMobileNativeChatTransientData } from './transcript/projection/use-mobile-native-chat-transient-data'
 import { useMobileNativeChatRowKeys } from './transcript/projection/mobile-native-chat-row-keys'
-import { useMobileNativeChatPinchGesture } from './transcript/viewport/mobile-native-chat-pinch-zoom'
-import { useNativeChatTextSettings } from './preferences/native-chat-text-settings'
+import { useNativeChatTextSettingsFollowingShell } from './preferences/native-chat-text-settings'
 import { useMobileNativeChatTailFollow } from './transcript/viewport/use-mobile-native-chat-tail-follow'
 import { useMobileNativeChatTurnDisclosure } from './transcript/turn-state/use-mobile-native-chat-turn-disclosure'
 import { mobileNativeChatComposerPlaceholder } from './composer/field/use-mobile-native-chat-input-lease'
@@ -178,8 +177,7 @@ export function MobileNativeChatView({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const insets = useSafeAreaInsets()
-  const { fontScale, pinchGesture } = useMobileNativeChatPinchGesture()
-  const { font, lineSpacing } = useNativeChatTextSettings()
+  const { fontScale, font, lineSpacing } = useNativeChatTextSettingsFollowingShell()
 
   const data = useMobileNativeChatTransientData(
     { folded, streaming, pending, imagePreviewsByMessageId },
@@ -217,10 +215,11 @@ export function MobileNativeChatView({
   const member = isBotGroupMemberSession(sessionId)
   const sendStructured = useMobileNativeChatSettlingSend(onSend, tail.onStructuredSendSettled)
   const sendToHost = structuredActivityUi ? sendStructured : onSend
+  const { botHeld, botMoved } = useBotHold()
   const offlineQueue = useMobileNativeChatOfflineQueue({
     scope: draftKey,
     inputLockReason: inputLockReason ?? null,
-    held: member || (structuredActivityUi ? status !== 'ready' : waitingOnYou),
+    held: member || botMoved || (structuredActivityUi ? status !== 'ready' : waitingOnYou),
     send: sendToHost,
     readTargetSelection: useCallback(() => pickedTargetSelection, [pickedTargetSelection])
   })
@@ -242,8 +241,7 @@ export function MobileNativeChatView({
   })
 
   const dictating = Boolean(micActive || micStarting || micProcessing)
-  const botPaused = useContext(MobileBotPausedContext)
-  const sendDisabled = botPaused !== null || (!structuredActivityUi && hasPrompt)
+  const sendDisabled = botHeld || (!structuredActivityUi && hasPrompt)
   const again = useMobileNativeChatSendAgain(handleSend, failedSend, {
     key: draftKey,
     followUp: sendFollowUp ?? null,
@@ -454,7 +452,7 @@ export function MobileNativeChatView({
                     turnEnds={turns.turnEnds}
                     onStepsLeft={turns.onStepsLeft}
                     {...{ roots: disclosures.roots, contentContainerStyle: styles.listContent }}
-                    {...{ itemJump, pinchGesture, promptCardState }}
+                    {...{ itemJump, promptCardState }}
                   />
                 </MobileNativeChatChangedFilesCardContext>
               </MobileWorkerApprovalReceiptsContext>

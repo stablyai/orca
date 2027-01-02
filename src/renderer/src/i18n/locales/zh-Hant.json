@@ -11809,11 +11809,6 @@
           "prAutoRefreshUnsupportedHost": "請更新 {{host}} 上的 Orca 才能變更此設定",
           "prAutoRefreshUnknownHost": "所選伺服器"
         },
-        "HiddenExperimentalGroup": {
-          "7c4e18d2f6": "在本機上啟用粗體顯示異常的擷取手勢：{{samplingShortcut}} 啟動密集取樣；{{captureShortcut}} 將窗格診斷資料擷取至磁碟。",
-          "b09f24a51d": "終端機呈現診斷",
-          "f2c81d904a": "隱藏的實驗設定"
-        },
         "InputPane": {
           "db15068196": "使用 Linux 選取剪貼簿，其他平台則使用私有緩衝區。Linux 與 macOS 預設開啟。",
           "dc26974909": "按一下滑鼠中鍵從所選內容貼上"
@@ -25477,7 +25472,8 @@
             "issue_closed": "議題已關閉",
             "deploy_finished": "部署完成",
             "security_alert": "安全性警示",
-            "workflow_finished": "工作流程執行完成"
+            "workflow_finished": "工作流程執行完成",
+            "release_published": "版本已發布"
           },
           "slack": {
             "mentioned": "提及",
@@ -26083,8 +26079,7 @@
       },
       "needsYou": {
         "tag": "需要你",
-        "answered": "已回答",
-        "count": "需要你 · {{count}}"
+        "answered": "已回答"
       },
       "botFold": {
         "count": "{{count}} 則更新",
@@ -28863,7 +28858,10 @@
       "copyUploadedPaths": "複製路徑",
       "copyUploadedPathsFailed": "無法複製已上傳檔案的路徑。",
       "skippedControlPaths": "此 Windows 終端機已略過包含控制字元的路徑。",
-      "uploadedWithoutPaste": "上傳完成，但無法將路徑貼上到終端機。"
+      "uploadedWithoutPaste": "上傳完成，但無法將路徑貼上到終端機。",
+      "skippedSymlinkOnlyFolders_one": "已略過 {{count}} 個資料夾。",
+      "skippedSymlinkOnlyFolders_other": "已略過 {{count}} 個資料夾。",
+      "skippedSymlinkOnlyFoldersDescription": "其中僅包含符號連結。"
     },
     "manualRecoveryBanner": {
       "title": "此終端機已停止回應",
@@ -32566,6 +32564,7 @@
       "worksAs": {
         "account": "以 @{{name}} 的身分工作，來自 {{host}} 上的 gh。",
         "app": "以 orca-bots 的身分工作。在 {{host}} 上執行 <code>gh auth login</code>，即可讓它以你的身分工作。",
+        "appHere": "以 orca-bots 的身分工作。執行 <code>gh auth login</code>，即可讓它以你的身分工作。",
         "appNoGh": "以 orca-bots 的身分工作。{{host}} 上需要有 gh 才能建立拉取請求。",
         "copy": "複製 {{text}}",
         "thisComputer": "這台電腦",
@@ -33547,7 +33546,15 @@
       },
       "activity": {
         "canceled": "取消了這個項目",
-        "changed": "變更了 {{field}}",
+        "edited": "編輯了這個項目",
+        "titleChanged": "變更了標題",
+        "renamed": "將標題改為 {{value}}",
+        "descriptionSet": "將說明設為 {{value}}",
+        "descriptionChanged": "變更了說明",
+        "descriptionRemoved": "移除了說明",
+        "doneMeansSet": "將完成的定義設為 {{value}}",
+        "doneMeansChanged": "變更了完成的定義",
+        "doneMeansRemoved": "移除了完成的定義",
         "closed": "將這個項目標為完成",
         "commentLabel": "{{name}}，{{time}}",
         "replyingTo": "回覆：{{question}}。前往該問題",
@@ -33659,9 +33666,7 @@
       },
       "field": {
         "chat": "聊天",
-        "description": "說明",
         "doneMeans": "完成的定義",
-        "title": "標題",
         "assignee": "負責人"
       },
       "filter": {
@@ -33723,6 +33728,7 @@
           "prReview": "PR 審查",
           "prUpdate": "PR 更新",
           "securityAlert": "安全性警示",
+          "release": "版本發布",
           "slackReaction": "Slack 表情符號回應",
           "slackReply": "Slack 回覆",
           "webhook": "Webhook"
@@ -34259,6 +34265,7 @@
         "githubDeployFinished": "當部署完成時",
         "githubSecurityAlert": "收到安全性警示時",
         "githubWorkflowFinished": "當工作流程執行完成時",
+        "githubReleasePublished": "發布新版本時",
         "linearAssigned": "當在 Linear 被指派時",
         "linearMentioned": "當在 Linear 被提及時",
         "linearIssueCreated": "當建立 Linear 議題時",
@@ -34384,7 +34391,8 @@
       "reachOwnName": "以 {{name}} 身分在 {{service}} 工作",
       "controlBriefAsApp": "對方可以讓 {{name}} 在 GitHub 上以 {{account}} 的身分工作。",
       "controlBriefIfAddedAsApp": "你新增的任何人都可以讓 {{name}} 在 GitHub 上以 {{account}} 的身分工作。",
-      "reachGitHubAs": "以 {{account}} 的身分在 GitHub 上留言、審查和推送"
+      "reachGitHubAs": "以 {{account}} 的身分在 GitHub 上留言、審查和推送",
+      "reachGitHubAsBots": "以 orca-bots 的身分在 GitHub 上工作"
     },
     "accessRequest": {
       "toast": "{{person}} 申請存取 {{name}}",
@@ -36649,8 +36657,53 @@
       "notItsOwn": "它的資料夾會保留，因為它可能還有其他用途。",
       "changed": "情況有變，因此 {{name}} 尚未刪除。",
       "agentCopies_one": "{{agents}} 會保留自己的聊天副本。",
-      "agentCopies_other": "{{agents}} 會保留自己的聊天副本。",
-      "copiesLeft": "部分聊天可能仍在 {{agents}} 中。"
+      "agentCopies_other": "{{agents}} 會保留自己的聊天副本。"
+    },
+    "move": {
+      "row": {
+        "stopped": "無法移動",
+        "moving": "正在移動到 {{computer}}…",
+        "works": "完成後移動",
+        "asks": "你回答後移動",
+        "message": "一分鐘後移動",
+        "paused": "繼續後才能移動",
+        "offline": "{{computer}} 已離線",
+        "cloud": "正在等待連線",
+        "unknown": "正在檢查所在位置…"
+      },
+      "line": {
+        "moving": "正在移動到 {{computer}}…",
+        "works": "{{name}} 仍在工作中。完成後就會移動。",
+        "asks": "{{name}} 正在等待你的回答。之後就會移動。",
+        "message": "{{name}} 收到一則訊息，會先回覆，大約一分鐘後移動。",
+        "paused": "{{name}} 已暫停，且有未讀訊息。請讓它繼續執行，讀完訊息後就會移動。",
+        "offline": "無法連線到 {{computer}}。恢復連線後，{{name}} 就會移動。",
+        "cloud": "無法連線到 Orca Cloud。恢復連線後，{{name}} 就會移動。",
+        "unknown": "目前還無法確定 {{name}} 是否已移動。Orca 會持續檢查，在確定之前 {{name}} 會先等待。"
+      },
+      "stopped": {
+        "disk": "{{name}} 無法移動：{{computer}} 的磁碟已滿。請在該電腦上釋出一些空間，然後再試一次。",
+        "account": "{{name}} 無法移動：{{from}} 和 {{to}} 登入的是不同的 Orca 帳戶。",
+        "signedOut": "{{name}} 無法移動：{{computer}} 尚未登入 Orca。請在該電腦上登入，然後再試一次。",
+        "absent": "{{name}} 無法移動：找不到它的 {{file}}。",
+        "size": "{{name}} 無法移動：它的資料夾超過 200 MB。",
+        "update": "{{name}} 無法移動：請先更新 {{computer}} 上的 Orca。",
+        "offline": "{{name}} 無法移動：{{computer}} 沒有回應。",
+        "other": "{{name}} 無法移動：發生錯誤。",
+        "notInstalled": "{{name}} 無法移動：{{agent}} 無法在 {{computer}} 上執行。請在該電腦上安裝或更新，然後再試一次。"
+      },
+      "done": {
+        "leftOut": "無法一併移動：{{list}}。",
+        "left": "在最後一刻有變更，因此只保留在 {{computer}} 上：{{list}}。",
+        "title": "{{name}} 現在位於 {{computer}}。",
+        "unchecked": "Orca 無法檢查最後一刻有哪些變更。",
+        "ok": "確定"
+      },
+      "stop": "取消",
+      "resume": "繼續",
+      "keepHere": "留在這裡",
+      "details": "詳細資料",
+      "tryAgain": "再試一次"
     },
     "wish": {
       "you": "你",
@@ -38168,6 +38221,10 @@
     "pinnedProjects": "已釘選",
     "pinProject": "釘選專案",
     "unpinProject": "取消釘選專案",
+    "manageProject": "管理專案",
+    "dropToPin": "放開以釘選",
+    "dropToUnpin": "放開以取消釘選",
+    "dragToPin": "拖曳到最前面以釘選",
     "projectOrFolder": "專案或資料夾",
     "clearProject": "不使用專案",
     "startFrom": "起始於",
@@ -38318,5 +38375,12 @@
     "notLinked": "這個 {{review}} 未連結至這個工作區。",
     "openedAt": "建立於 {{date}}",
     "refreshing": "重新整理中…"
+  },
+  "announcements": {
+    "dismiss": "關閉",
+    "open": "查看新功能",
+    "back": "返回",
+    "next": "下一步",
+    "gotIt": "知道了"
   }
 }

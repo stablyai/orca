@@ -1010,6 +1010,9 @@
       "inAnotherWindow": "Em outra janela",
       "inOtherWindows": "Em outras janelas",
       "aggregateNeedsYou": "{{count}} precisa de você",
+      "aggregateNeedsYou_one": "{{count}} precisa de você",
+      "aggregateNeedsYou_other": "{{count}} precisam de você",
+      "aggregateNeedsYou_many": "{{count}} precisam de você",
       "aggregateFailed": "{{count}} falhou",
       "aggregateWorking": "{{count}} trabalhando",
       "aggregateDone": "{{count}} concluído"
@@ -12477,11 +12480,6 @@
           "6c40c0908f": "O prefixo não pode conter espaços ou caracteres especiais como ~ ^ : ? * [ \\",
           "64d70b156a": "As branches serão nomeadas {{example}}",
           "808f9a726e": "Nenhum prefixo será aplicado"
-        },
-        "HiddenExperimentalGroup": {
-          "7c4e18d2f6": "Ativa os gestos de captura bold-glitch nesta máquina: {{samplingShortcut}} inicia uma rajada de amostragem; {{captureShortcut}} captura evidências do painel no disco.",
-          "b09f24a51d": "Diagnósticos de renderização do terminal",
-          "f2c81d904a": "Configurações experimentais ocultas"
         },
         "McpConfigFileRow": {
           "b145eb6009": "env:",
@@ -26737,7 +26735,8 @@
             "issue_closed": "Issue fechada",
             "deploy_finished": "Deploy concluído",
             "security_alert": "Alerta de segurança",
-            "workflow_finished": "Execução do workflow concluída"
+            "workflow_finished": "Execução do workflow concluída",
+            "release_published": "Versão publicada"
           },
           "slack": {
             "mentioned": "Menção",
@@ -27434,8 +27433,7 @@
       },
       "needsYou": {
         "tag": "Precisa de você",
-        "answered": "Respondida",
-        "count": "Precisa de você · {{count}}"
+        "answered": "Respondida"
       },
       "botFold": {
         "count": "{{count}} atualizações",
@@ -29413,7 +29411,11 @@
       "copyUploadedPaths": "Copiar caminhos",
       "copyUploadedPathsFailed": "Não foi possível copiar os caminhos dos arquivos enviados.",
       "skippedControlPaths": "Este terminal do Windows ignorou os caminhos que contêm caracteres de controle.",
-      "uploadedWithoutPaste": "Envio concluído, mas não foi possível colar os caminhos no terminal."
+      "uploadedWithoutPaste": "Envio concluído, mas não foi possível colar os caminhos no terminal.",
+      "skippedSymlinkOnlyFolders_one": "{{count}} pasta ignorada.",
+      "skippedSymlinkOnlyFolders_other": "{{count}} pastas ignoradas.",
+      "skippedSymlinkOnlyFolders_many": "{{count}} pastas ignoradas.",
+      "skippedSymlinkOnlyFoldersDescription": "Apenas links simbólicos foram encontrados."
     },
     "manualRecoveryBanner": {
       "title": "Este terminal parou de responder",
@@ -33087,6 +33089,7 @@
       "worksAs": {
         "account": "Trabalha como @{{name}}, pelo gh em {{host}}.",
         "app": "Trabalha como orca-bots. Execute <code>gh auth login</code> em {{host}} para que ele trabalhe como você.",
+        "appHere": "Trabalha como orca-bots. Execute <code>gh auth login</code> para que ele trabalhe como você.",
         "appNoGh": "Trabalha como orca-bots. Precisa do gh em {{host}} para abrir pull requests.",
         "copy": "Copiar {{text}}",
         "thisComputer": "este computador",
@@ -34090,7 +34093,15 @@
         "you": "Você",
         "waitingOn": "Aguardando",
         "canceled": "cancelou isto",
-        "changed": "alterou {{field}}",
+        "edited": "editou este item",
+        "titleChanged": "alterou o título",
+        "renamed": "renomeou isto para {{value}}",
+        "descriptionSet": "definiu a descrição como {{value}}",
+        "descriptionChanged": "alterou a descrição",
+        "descriptionRemoved": "removeu a descrição",
+        "doneMeansSet": "definiu o critério de conclusão como {{value}}",
+        "doneMeansChanged": "alterou o critério de conclusão",
+        "doneMeansRemoved": "removeu o critério de conclusão",
         "closed": "marcou isto como concluído",
         "commentLabel": "{{name}}, {{time}}",
         "replyingTo": "Respondendo a: {{question}}. Ir para a pergunta",
@@ -34244,6 +34255,7 @@
           "prReview": "revisão de PR",
           "prUpdate": "atualização de PR",
           "securityAlert": "alerta de segurança",
+          "release": "versão",
           "slackReaction": "reação no Slack",
           "slackReply": "resposta no Slack",
           "webhook": "webhook"
@@ -34313,9 +34325,7 @@
       },
       "field": {
         "chat": "Chat",
-        "description": "descrição",
         "doneMeans": "Concluído significa",
-        "title": "título",
         "assignee": "Responsável"
       },
       "filter": {
@@ -34601,7 +34611,8 @@
       "reachOwnName": "Trabalhar no {{service}} como {{name}}",
       "controlBriefAsApp": "Eles podem fazer {{name}} trabalhar no GitHub como {{account}}.",
       "controlBriefIfAddedAsApp": "Qualquer pessoa que você adicionar pode fazer {{name}} trabalhar no GitHub como {{account}}.",
-      "reachGitHubAs": "Comentar, revisar e fazer push no GitHub como {{account}}"
+      "reachGitHubAs": "Comentar, revisar e fazer push no GitHub como {{account}}",
+      "reachGitHubAsBots": "Trabalhar no GitHub como orca-bots"
     },
     "automations": {
       "failed": "Falhou",
@@ -34631,6 +34642,7 @@
         "githubDeployFinished": "Quando uma implantação terminar",
         "githubSecurityAlert": "Em um alerta de segurança",
         "githubWorkflowFinished": "Quando uma execução de workflow terminar",
+        "githubReleasePublished": "Quando uma versão for publicada",
         "linearAssigned": "Quando atribuído no Linear",
         "linearMentioned": "Quando mencionado no Linear",
         "linearIssueCreated": "Quando uma issue do Linear for criada",
@@ -37377,8 +37389,53 @@
       "changed": "Algo mudou, então {{name}} ainda não foi excluído.",
       "agentCopies_one": "{{agents}} mantém a própria cópia dos chats.",
       "agentCopies_other": "{{agents}} mantêm as próprias cópias dos chats.",
-      "agentCopies_many": "{{agents}} mantêm as próprias cópias dos chats.",
-      "copiesLeft": "Alguns chats ainda podem estar em {{agents}}."
+      "agentCopies_many": "{{agents}} mantêm as próprias cópias dos chats."
+    },
+    "move": {
+      "row": {
+        "stopped": "Não foi possível mover",
+        "moving": "Movendo para {{computer}}…",
+        "works": "Será movido quando terminar",
+        "asks": "Será movido após sua resposta",
+        "message": "Será movido em um minuto",
+        "paused": "Retome para mover",
+        "offline": "{{computer}} está offline",
+        "cloud": "Aguardando conexão",
+        "unknown": "Verificando onde está…"
+      },
+      "line": {
+        "moving": "Movendo para {{computer}}…",
+        "works": "{{name}} ainda está trabalhando. Será movido quando terminar.",
+        "asks": "{{name}} está aguardando sua resposta. Será movido depois disso.",
+        "message": "{{name}} recebeu uma mensagem e vai respondê-la primeiro. Será movido em cerca de um minuto.",
+        "paused": "{{name}} está em pausa e tem mensagens não lidas. Retome-o e ele será movido quando terminar de lê-las.",
+        "offline": "Não foi possível acessar {{computer}}. {{name}} será movido quando a conexão voltar.",
+        "cloud": "Não foi possível acessar o Orca Cloud. {{name}} será movido quando a conexão voltar.",
+        "unknown": "Ainda não dá para saber se {{name}} foi movido. O Orca continua verificando e, enquanto isso, {{name}} aguarda."
+      },
+      "stopped": {
+        "disk": "Não foi possível mover {{name}}: o disco de {{computer}} está cheio. Libere espaço nele e tente novamente.",
+        "account": "Não foi possível mover {{name}}: {{from}} e {{to}} estão conectados a contas diferentes do Orca.",
+        "signedOut": "Não foi possível mover {{name}}: {{computer}} não está conectado ao Orca. Entre por lá e tente novamente.",
+        "absent": "Não foi possível mover {{name}}: o arquivo {{file}} dele está ausente.",
+        "size": "Não foi possível mover {{name}}: a pasta dele tem mais de 200 MB.",
+        "update": "Não foi possível mover {{name}}: atualize o Orca em {{computer}} primeiro.",
+        "offline": "Não foi possível mover {{name}}: {{computer}} não respondeu.",
+        "other": "Não foi possível mover {{name}}: algo deu errado.",
+        "notInstalled": "Não foi possível mover {{name}}: {{agent}} não pode ser executado em {{computer}}. Instale ou atualize por lá e tente novamente."
+      },
+      "done": {
+        "leftOut": "Não foi possível levar junto: {{list}}.",
+        "left": "O que mudou no último momento ficou apenas em {{computer}}: {{list}}.",
+        "title": "{{name}} está em {{computer}} agora.",
+        "unchecked": "O Orca não conseguiu verificar o que mudou no último momento.",
+        "ok": "OK"
+      },
+      "stop": "Cancelar",
+      "resume": "Retomar",
+      "keepHere": "Manter aqui",
+      "details": "Detalhes",
+      "tryAgain": "Tentar novamente"
     },
     "wish": {
       "you": "você",
@@ -38893,6 +38950,10 @@
     "pinnedProjects": "Fixados",
     "pinProject": "Fixar projeto",
     "unpinProject": "Desafixar projeto",
+    "manageProject": "Gerenciar projeto",
+    "dropToPin": "Solte para fixar",
+    "dropToUnpin": "Solte para desafixar",
+    "dragToPin": "Arraste para o início para fixar",
     "projectOrFolder": "Projeto ou pasta",
     "clearProject": "Trabalhar sem projeto",
     "startFrom": "Começar de",
@@ -39049,5 +39110,12 @@
     "notLinked": "Este {{review}} não está vinculado a este espaço de trabalho.",
     "openedAt": "Aberto em {{date}}",
     "refreshing": "Atualizando…"
+  },
+  "announcements": {
+    "dismiss": "Dispensar",
+    "open": "Ver novidades",
+    "back": "Voltar",
+    "next": "Próximo",
+    "gotIt": "Entendi"
   }
 }

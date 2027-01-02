@@ -208,8 +208,16 @@ export async function discoverFiles(args: {
     signal: args.signal
   })
 
-  function queueNativeFile(path: string): void | Promise<void> {
-    const reused = args.excludeFile ? undefined : statCache?.reusable(path, allowZeroDevice)
+  function queueNativeFile(
+    path: string,
+    layout?: CachedDirectoryLayout,
+    entryIndex?: number
+  ): void | Promise<void> {
+    const reused = args.excludeFile
+      ? undefined
+      : layout !== undefined && entryIndex !== undefined
+        ? statCache?.reusableLayoutEntry(layout, entryIndex, path, allowZeroDevice)
+        : statCache?.reusable(path, allowZeroDevice)
     return reused ? statReuseBypass.queueReused(reused) : pushNativePath(path)
   }
 
@@ -227,7 +235,7 @@ export async function discoverFiles(args: {
           if (args.signal?.aborted) {
             break
           }
-          files.push(...(await observe(path)))
+          files.push(...(await observe(path, !args.excludeFile)))
         }
         return files
       })
@@ -235,11 +243,10 @@ export async function discoverFiles(args: {
     return observations.flat()
   }
 
-  async function observe(path: string): Promise<SessionFileObservation[]> {
-    const maybeReused = statReuseBypass.resolveReusable(
-      statCache?.reusable(path, allowZeroDevice),
-      path
-    )
+  async function observe(path: string, skipReuse = false): Promise<SessionFileObservation[]> {
+    const maybeReused = skipReuse
+      ? undefined
+      : statReuseBypass.resolveReusable(statCache?.reusable(path, allowZeroDevice), path)
     const reused = maybeReused && 'then' in maybeReused ? await maybeReused : maybeReused
     if (!reused && args.signal?.aborted) {
       return []
@@ -414,7 +421,11 @@ export async function forEachSessionFile(
 async function walkSessionDirectory(
   dirPath: string,
   options: SessionFileWalkOptions,
-  onFile: (path: string) => void | Promise<void>,
+  onFile: (
+    path: string,
+    layout?: CachedDirectoryLayout,
+    entryIndex?: number
+  ) => void | Promise<void>,
   depth: number,
   readListing?: (dirPath: string, depth: number) => Promise<DirectoryWalkListing>
 ): Promise<void> {
@@ -462,7 +473,9 @@ async function walkSessionDirectory(
     if (isFile && options.extensions.has(extname(name).toLowerCase())) {
       const fullPath = join(dirPath, name)
       if (options.filePredicate?.(fullPath) ?? true) {
-        const observation = onFile(fullPath)
+        const observation = isCachedDirectoryLayout(entries)
+          ? onFile(fullPath, entries, i)
+          : onFile(fullPath)
         if (observation) {
           await observation
         }

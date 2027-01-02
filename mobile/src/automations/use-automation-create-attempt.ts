@@ -26,9 +26,10 @@ import {
 } from './automation-editor-draft-row'
 import {
   draftEditsConflict,
-  editsSinceSent,
   existingEditsRelativeTo,
-  mergeReconciledDraft
+  mergeReconciledDraft,
+  priorDraftsForRetry,
+  reconcileSentChanges
 } from './automation-create-reconcile'
 
 const DEFINITIVE_CREATE_REFUSAL_CODES = new Set([
@@ -61,6 +62,10 @@ type SubmittedAutomationCreate = {
   firstDraft: AutomationDraft
   /** Earlier sent forms under this key (first + intermediate retries). */
   priorDrafts: AutomationDraft[]
+  /** Earlier sent history was trimmed to fit device storage. */
+  historyTrimmed?: boolean
+  /** Fields that differed from `untouched` in trimmed sent forms. */
+  trimmedFields?: string[]
   replyId?: string
 }
 
@@ -90,8 +95,7 @@ function resolvePendingCreate(
   latestDraft: AutomationDraft | null
 ): PendingCreate | null {
   const sent = submitted ? undefined : readSentAutomation(formKey)
-  const sentDraft = submitted?.draft ?? sent?.form
-  if (!sentDraft || (submitted && !creating) || !isCurrentSnapshot()) {
+  if ((!submitted && !sent) || (submitted && !creating) || !isCurrentSnapshot()) {
     return null
   }
   const creationKey = (submitted?.params ?? sent)?.creationKey
@@ -104,18 +108,18 @@ function resolvePendingCreate(
     return null
   }
   const baseline = newAutomationDraft(saved.automation)
+  const edits = readAutomationEditorDraft(formKey)
   // The saved edits, not the form on screen, which may not show them yet.
-  const current = sent
-    ? { ...sent.untouched, ...readAutomationEditorDraft(formKey) }
-    : (latestDraft ?? sentDraft)
-  const priors = submitted
-    ? submitted.priorDrafts
-    : [
-        ...(sent?.firstForm ? [sent.firstForm] : []),
-        ...(sent?.priorForms ?? []),
-        ...(sent && !sent.firstForm && !sent.priorForms?.length ? [sent.form] : [])
-      ]
-  const changes = editsSinceSent(current, sentDraft, priors, baseline)
+  const current = sent ? { ...sent.untouched, ...edits } : (latestDraft ?? submitted!.draft)
+  const changes = reconcileSentChanges(current, baseline, {
+    sentDraft: submitted?.draft ?? sent?.form,
+    priors: submitted
+      ? submitted.priorDrafts
+      : [...(sent?.firstForm ? [sent.firstForm] : []), ...(sent?.priorForms ?? [])],
+    edits,
+    trimmed: Boolean(submitted?.historyTrimmed || sent?.trimmed),
+    trimmedFields: submitted?.trimmedFields ?? sent?.trimmedFields
+  })
   return {
     submitted,
     creationKey: creationKey ?? saved.automation.id,
@@ -203,11 +207,9 @@ function buildSubmittedCreate(options: {
   existingKey: string | undefined
 }): SubmittedAutomationCreate {
   const { refused, kept, prepared, draft, targets, capabilities, existingKey } = options
-  const priorDrafts = refused
-    ? [...refused.priorDrafts, refused.draft]
-    : kept
-      ? [...(kept.firstForm ? [kept.firstForm] : []), ...(kept.priorForms ?? []), kept.form]
-      : [{ ...draft }]
+  const trimmedFields = [
+    ...new Set([...(refused?.trimmedFields ?? []), ...(kept?.trimmedFields ?? [])])
+  ].sort()
   return {
     params: automationCreateParams(
       prepared,
@@ -221,7 +223,9 @@ function buildSubmittedCreate(options: {
     draft: { ...draft },
     resumed: refused?.resumed ?? kept !== undefined,
     firstDraft: refused?.firstDraft ?? kept?.firstForm ?? kept?.form ?? { ...draft },
-    priorDrafts
+    priorDrafts: priorDraftsForRetry(refused, kept, draft),
+    historyTrimmed: Boolean(refused?.historyTrimmed || kept?.trimmed),
+    ...(trimmedFields.length > 0 ? { trimmedFields } : {})
   }
 }
 
@@ -282,6 +286,8 @@ async function submitAutomationCreate(
       form: submitted.draft,
       firstForm: submitted.firstDraft,
       priorForms: submitted.priorDrafts,
+      ...(submitted.historyTrimmed ? { trimmed: true } : {}),
+      ...(submitted.trimmedFields ? { trimmedFields: submitted.trimmedFields } : {}),
       untouched: { ...untouched }
     })
     if (!stillUnsent()) {

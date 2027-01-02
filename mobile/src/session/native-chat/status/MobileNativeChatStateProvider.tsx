@@ -5,7 +5,7 @@ import {
   MobileNativeChatUsageLimitDetails,
   useMobileNativeChatOfferedLimitRow
 } from '../transcript/notices/MobileNativeChatUsageLimitStatus'
-import { MobileBotPausedContext, type MobilePausedBot } from '../use-mobile-paused-bot'
+import { MobileHeldBotContext, type MobileHeldBot } from '../use-mobile-held-bot'
 import type { MobileNativeChatHostOutage } from './mobile-native-chat-host-outage'
 import {
   MobileNativeChatStateContext,
@@ -19,7 +19,7 @@ type Shown = {
   state: MobileNativeChatState | null
   outage: MobileNativeChatHostOutage | null
   waitingText: string
-  pausedBot: MobilePausedBot | null
+  heldBot: MobileHeldBot | null
   startFailure: NativeChatMessage | null
   limitRow: NativeChatMessage | null
   error: string | null
@@ -30,7 +30,7 @@ export const MobileNativeChatShownStateContext = createContext<Shown>({
   state: null,
   outage: null,
   waitingText: '',
-  pausedBot: null,
+  heldBot: null,
   startFailure: null,
   limitRow: null,
   error: null
@@ -54,7 +54,7 @@ export function MobileNativeChatStateProvider({
   error?: string | null
   children: ReactNode
 }): React.JSX.Element {
-  const pausedBot = useContext(MobileBotPausedContext)
+  const heldBot = useContext(MobileHeldBotContext)
   const limitRow = useMobileNativeChatOfferedLimitRow(messages)
   const outage =
     lockReason === 'disconnected' || lockReason === 'unreachable' || hostOutage?.holdsSends
@@ -62,15 +62,16 @@ export function MobileNativeChatStateProvider({
       : null
   const state = pickMobileNativeChatState({
     outage: outage !== null,
+    moving: heldBot?.state === 'moving' || heldBot?.state === 'moved',
     waiting: lockReason === 'waiting' && waitingText !== '',
-    paused: pausedBot !== null,
+    paused: heldBot?.state === 'paused',
     startFailed: startFailure !== null,
     limit: limitRow !== null,
     notSent: error !== null
   })
   const shown = useMemo(
-    () => ({ state, outage, waitingText, pausedBot, startFailure, limitRow, error }),
-    [state, outage, waitingText, pausedBot, startFailure, limitRow, error]
+    () => ({ state, outage, waitingText, heldBot, startFailure, limitRow, error }),
+    [state, outage, waitingText, heldBot, startFailure, limitRow, error]
   )
   return (
     <MobileNativeChatStateContext value={state}>

@@ -10450,11 +10450,6 @@
           "prAutoRefreshUnsupportedHost": "これを変更するには {{host}} の Orca を更新してください",
           "prAutoRefreshUnknownHost": "選択したサーバー"
         },
-        "HiddenExperimentalGroup": {
-          "7c4e18d2f6": "このマシンで太字グリッチのキャプチャジェスチャーを有効にします。{{samplingShortcut}} でサンプリングバーストを開始し、{{captureShortcut}} でペインの証拠をディスクに保存します。",
-          "b09f24a51d": "ターミナル描画診断",
-          "f2c81d904a": "隠された実験的機能の設定"
-        },
         "InputPane": {
           "db15068196": "Linux では選択クリップボード、それ以外では専用バッファーを使います。Linux と macOS ではデフォルトでオンです。",
           "dc26974909": "中クリックして「選択範囲から貼り付け」"
@@ -20569,7 +20564,7 @@
           "1c3bfd38fe": "外部オートメーションを再開",
           "0def1693bb": "外部オートメーションを一時停止",
           "cc77ba88ff": "外部オートメーションを実行",
-          "5820648765": "前回:",
+          "5820648765": "前回",
           "20fd7a3a15": "次回:",
           "c6695e6fbd": "外部オートメーション",
           "5524365227": "OpenClaw",
@@ -24324,7 +24319,8 @@
             "issue_closed": "Issue クローズ",
             "deploy_finished": "デプロイ完了",
             "security_alert": "セキュリティアラート",
-            "workflow_finished": "ワークフローの実行完了"
+            "workflow_finished": "ワークフローの実行完了",
+            "release_published": "リリース公開"
           },
           "slack": {
             "mentioned": "メンション",
@@ -24741,8 +24737,7 @@
       },
       "needsYou": {
         "tag": "対応が必要",
-        "answered": "回答済み",
-        "count": "対応が必要 · {{count}}"
+        "answered": "回答済み"
       },
       "botFold": {
         "count": "{{count}} 件の更新",
@@ -29311,7 +29306,10 @@
       "copyUploadedPaths": "パスをコピー",
       "copyUploadedPathsFailed": "アップロードしたファイルのパスをコピーできませんでした。",
       "skippedControlPaths": "この Windows ターミナルでは、制御文字を含むパスをスキップしました。",
-      "uploadedWithoutPaste": "アップロードは完了しましたが、パスをターミナルに貼り付けられませんでした。"
+      "uploadedWithoutPaste": "アップロードは完了しましたが、パスをターミナルに貼り付けられませんでした。",
+      "skippedSymlinkOnlyFolders_one": "{{count}} 件のフォルダーをスキップしました。",
+      "skippedSymlinkOnlyFolders_other": "{{count}} 件のフォルダーをスキップしました。",
+      "skippedSymlinkOnlyFoldersDescription": "シンボリックリンクのみが見つかりました。"
     },
     "manualRecoveryBanner": {
       "title": "このターミナルは応答しなくなりました",
@@ -32716,6 +32714,7 @@
       "worksAs": {
         "account": "{{host}} の gh にサインインしている @{{name}} として作業します。",
         "app": "orca-bots として作業します。あなたとして作業させるには、{{host}} で <code>gh auth login</code> を実行してください。",
+        "appHere": "orca-bots として作業します。あなたとして作業させるには、<code>gh auth login</code> を実行してください。",
         "appNoGh": "orca-bots として作業します。プルリクエストを作成するには、{{host}} に gh が必要です。",
         "copy": "「{{text}}」をコピー",
         "thisComputer": "このコンピュータ",
@@ -33802,7 +33801,15 @@
       },
       "activity": {
         "canceled": "がこれをキャンセルしました",
-        "changed": "が {{field}} を変更しました",
+        "edited": "がこの項目を編集しました",
+        "titleChanged": "がタイトルを変更しました",
+        "renamed": "がタイトルを {{value}} に変更しました",
+        "descriptionSet": "が説明を {{value}} に設定しました",
+        "descriptionChanged": "が説明を変更しました",
+        "descriptionRemoved": "が説明を削除しました",
+        "doneMeansSet": "が完了の条件を {{value}} に設定しました",
+        "doneMeansChanged": "が完了の条件を変更しました",
+        "doneMeansRemoved": "が完了の条件を削除しました",
         "closed": "がこれを完了にしました",
         "commentLabel": "{{name}}、{{time}}",
         "replyingTo": "返信先: {{question}}。質問へ移動",
@@ -33914,9 +33921,7 @@
       },
       "field": {
         "chat": "チャット",
-        "description": "説明",
         "doneMeans": "完了の条件",
-        "title": "タイトル",
         "assignee": "担当者"
       },
       "filter": {
@@ -33978,6 +33983,7 @@
           "prReview": "PR レビュー",
           "prUpdate": "PR 更新",
           "securityAlert": "セキュリティアラート",
+          "release": "リリース",
           "slackReaction": "Slack の絵文字反応",
           "slackReply": "Slack 返信",
           "webhook": "Webhook"
@@ -34541,6 +34547,7 @@
         "githubDeployFinished": "デプロイが完了したとき",
         "githubSecurityAlert": "セキュリティアラート発生時",
         "githubWorkflowFinished": "ワークフローの実行が完了したとき",
+        "githubReleasePublished": "リリースが公開されたとき",
         "linearAssigned": "Linear でアサインされたとき",
         "linearMentioned": "Linear でメンションされたとき",
         "linearIssueCreated": "Linear の Issue が作成されたとき",
@@ -34666,7 +34673,8 @@
       "reachOwnName": "{{service}} で {{name}} として作業する",
       "controlBriefAsApp": "アクセスを許可した人は GitHub で {{name}} に {{account}} として作業させることができます。",
       "controlBriefIfAddedAsApp": "追加した人は誰でも GitHub で {{name}} に {{account}} として作業させることができます。",
-      "reachGitHubAs": "{{account}} として GitHub でコメント、レビュー、プッシュをする"
+      "reachGitHubAs": "{{account}} として GitHub でコメント、レビュー、プッシュをする",
+      "reachGitHubAsBots": "orca-bots として GitHub で作業する"
     },
     "accessRequest": {
       "toast": "{{person}} が {{name}} へのアクセスをリクエストしました",
@@ -36836,8 +36844,53 @@
       "notItsOwn": "ほかでも使われている可能性があるため、フォルダーは残ります。",
       "changed": "変更があったため、{{name}} はまだ削除されていません。",
       "agentCopies_one": "{{agents}} はチャットの独自のコピーを保持します。",
-      "agentCopies_other": "{{agents}} はチャットの独自のコピーを保持します。",
-      "copiesLeft": "一部のチャットが {{agents}} に残っている可能性があります。"
+      "agentCopies_other": "{{agents}} はチャットの独自のコピーを保持します。"
+    },
+    "move": {
+      "row": {
+        "stopped": "移動できませんでした",
+        "moving": "{{computer}} に移動しています…",
+        "works": "作業が完了したら移動します",
+        "asks": "回答後に移動します",
+        "message": "約 1 分後に移動します",
+        "paused": "移動するには再開してください",
+        "offline": "{{computer}} はオフラインです",
+        "cloud": "接続を待っています",
+        "unknown": "現在の場所を確認中…"
+      },
+      "line": {
+        "moving": "{{computer}} に移動しています…",
+        "works": "{{name}} はまだ作業中です。完了したら移動します。",
+        "asks": "{{name}} は回答を待っています。回答後に移動します。",
+        "message": "{{name}} にメッセージが届いたため、先に返信します。約 1 分後に移動します。",
+        "paused": "{{name}} は一時停止中で、未読メッセージがあります。再開すると、メッセージを読み終えてから移動します。",
+        "offline": "{{computer}} に接続できません。接続が回復すると {{name}} は移動します。",
+        "cloud": "Orca Cloud に接続できません。接続が回復すると {{name}} は移動します。",
+        "unknown": "{{name}} が移動したかどうかはまだ確認できません。Orca が確認を続け、結果がわかるまで {{name}} は待機します。"
+      },
+      "stopped": {
+        "disk": "{{name}} を移動できませんでした: {{computer}} のディスクがいっぱいです。空き容量を増やしてから、もう一度お試しください。",
+        "account": "{{name}} を移動できませんでした: {{from}} と {{to}} は異なる Orca アカウントにサインインしています。",
+        "signedOut": "{{name}} を移動できませんでした: {{computer}} は Orca にサインインしていません。そのコンピュータでサインインしてから、もう一度お試しください。",
+        "absent": "{{name}} を移動できませんでした: {{file}} が見つかりません。",
+        "size": "{{name}} を移動できませんでした: フォルダーが 200 MB を超えています。",
+        "update": "{{name}} を移動できませんでした: 先に {{computer}} の Orca を更新してください。",
+        "offline": "{{name}} を移動できませんでした: {{computer}} から応答がありませんでした。",
+        "other": "{{name}} を移動できませんでした: 問題が発生しました。",
+        "notInstalled": "{{name}} を移動できませんでした: {{agent}} を {{computer}} で実行できません。そちらでインストールまたは更新してから、再試行してください。"
+      },
+      "done": {
+        "leftOut": "一緒に移動できなかったもの: {{list}}。",
+        "left": "直前に変更されたため、{{computer}} にのみ残っているもの: {{list}}。",
+        "title": "{{name}} は現在 {{computer}} にあります。",
+        "unchecked": "Orca は直前に変更された内容を確認できませんでした。",
+        "ok": "OK"
+      },
+      "stop": "キャンセル",
+      "resume": "再開",
+      "keepHere": "ここに残す",
+      "details": "詳細",
+      "tryAgain": "再試行"
     },
     "wish": {
       "you": "あなた",
@@ -38140,6 +38193,10 @@
     "pinnedProjects": "ピン留め",
     "pinProject": "プロジェクトをピン留め",
     "unpinProject": "プロジェクトのピン留めを解除",
+    "manageProject": "プロジェクトを管理",
+    "dropToPin": "ドロップしてピン留め",
+    "dropToUnpin": "ドロップしてピン留めを解除",
+    "dragToPin": "先頭にドラッグしてピン留め",
     "projectOrFolder": "プロジェクトまたはフォルダー",
     "clearProject": "プロジェクトなしで作業",
     "startFrom": "開始元",
@@ -38290,5 +38347,12 @@
     "notLinked": "この {{review}} はこのワークスペースにリンクされていません。",
     "openedAt": "{{date}} にオープン",
     "refreshing": "更新中…"
+  },
+  "announcements": {
+    "dismiss": "閉じる",
+    "open": "更新内容を見る",
+    "back": "戻る",
+    "next": "次へ",
+    "gotIt": "了解"
   }
 }

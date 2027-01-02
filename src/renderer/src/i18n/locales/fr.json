@@ -15835,11 +15835,6 @@
           "missionControlConflict": "Bloqué par Mission Control. Remappez ici ou changez-le dans Réglages Système.",
           "bindingConflict": "{{binding}} est en conflit avec {{actions}}."
         },
-        "HiddenExperimentalGroup": {
-          "7c4e18d2f6": "Arme les gestes de capture audacieux sur cette machine : {{samplingShortcut}} démarre une rafale d'échantillonnage ; {{captureShortcut}} capture les preuves du volet sur le disque.",
-          "b09f24a51d": "Diagnostic de rendu du terminal",
-          "f2c81d904a": "Paramètres expérimentaux cachés"
-        },
         "RepositoryGitHubAccountSection": {
           "unsupported": "La CLI GitHub de ce runtime est trop ancienne pour la liaison de compte (nécessite gh ≥ 2,40).",
           "capabilityUnknown": "Impossible de déterminer si la CLI GitHub de ce runtime prend en charge la liaison de compte. Réessayez.",
@@ -25256,7 +25251,8 @@
             "issue_closed": "Issue fermée",
             "deploy_finished": "Déploiement terminé",
             "security_alert": "Alerte de sécurité",
-            "workflow_finished": "Exécution de workflow terminée"
+            "workflow_finished": "Exécution de workflow terminée",
+            "release_published": "Version publiée"
           },
           "slack": {
             "mentioned": "Mention",
@@ -25807,8 +25803,7 @@
       },
       "needsYou": {
         "tag": "Vous attend",
-        "answered": "Répondue",
-        "count": "Vous attend · {{count}}"
+        "answered": "Répondue"
       },
       "botFold": {
         "count": "{{count}} mises à jour",
@@ -29884,7 +29879,11 @@
       "copyUploadedPaths": "Copier les chemins",
       "copyUploadedPathsFailed": "Impossible de copier les chemins des fichiers téléversés.",
       "skippedControlPaths": "Ce terminal Windows a ignoré les chemins contenant des caractères de contrôle.",
-      "uploadedWithoutPaste": "Téléversement terminé, mais les chemins n’ont pas pu être collés dans le terminal."
+      "uploadedWithoutPaste": "Téléversement terminé, mais les chemins n’ont pas pu être collés dans le terminal.",
+      "skippedSymlinkOnlyFolders_one": "{{count}} dossier ignoré.",
+      "skippedSymlinkOnlyFolders_other": "{{count}} dossiers ignorés.",
+      "skippedSymlinkOnlyFolders_many": "{{count}} dossiers ignorés.",
+      "skippedSymlinkOnlyFoldersDescription": "Seuls des liens symboliques ont été trouvés à l’intérieur."
     },
     "manualRecoveryBanner": {
       "title": "Ce terminal ne répond plus",
@@ -34121,7 +34120,15 @@
       },
       "activity": {
         "canceled": "· annulation de cet élément",
-        "changed": "· modification du champ « {{field}} »",
+        "edited": "· élément modifié",
+        "titleChanged": "· titre modifié",
+        "renamed": "· nouveau titre : {{value}}",
+        "descriptionSet": "· nouvelle description : {{value}}",
+        "descriptionChanged": "· description modifiée",
+        "descriptionRemoved": "· description supprimée",
+        "doneMeansSet": "· nouveau critère de fin : {{value}}",
+        "doneMeansChanged": "· critère de fin modifié",
+        "doneMeansRemoved": "· critère de fin supprimé",
         "closed": "· élément marqué comme terminé",
         "commentLabel": "{{name}}, {{time}}",
         "replyingTo": "Réponse à : {{question}}. Aller à la question",
@@ -34233,9 +34240,7 @@
       },
       "field": {
         "chat": "Chat",
-        "description": "description",
         "doneMeans": "Critère de fin",
-        "title": "titre",
         "assignee": "Responsable"
       },
       "filter": {
@@ -34276,6 +34281,7 @@
           "prReview": "revue de PR",
           "prUpdate": "mise à jour de PR",
           "securityAlert": "alerte de sécurité",
+          "release": "version",
           "slackReaction": "réaction Slack",
           "slackReply": "réponse Slack",
           "webhook": "webhook"
@@ -34643,6 +34649,7 @@
         "githubDeployFinished": "Quand un déploiement se termine",
         "githubSecurityAlert": "À chaque alerte de sécurité",
         "githubWorkflowFinished": "Quand une exécution de workflow se termine",
+        "githubReleasePublished": "Quand une version est publiée",
         "linearAssigned": "Quand une issue vous est assignée dans Linear",
         "linearMentioned": "Quand vous êtes mentionné dans Linear",
         "linearIssueCreated": "Quand une issue Linear est créée",
@@ -34756,7 +34763,8 @@
       "reachOwnName": "Travailler dans {{service}} en tant que {{name}}",
       "controlBriefAsApp": "Ces personnes peuvent faire travailler {{name}} sur GitHub en tant que {{account}}.",
       "controlBriefIfAddedAsApp": "Toute personne que vous ajoutez peut faire travailler {{name}} sur GitHub en tant que {{account}}.",
-      "reachGitHubAs": "Commenter, soumettre des revues et pousser du code sur GitHub en tant que {{account}}"
+      "reachGitHubAs": "Commenter, soumettre des revues et pousser du code sur GitHub en tant que {{account}}",
+      "reachGitHubAsBots": "Travailler sur GitHub en tant que orca-bots"
     },
     "accessRequest": {
       "toast": "{{person}} a demandé l’accès à {{name}}",
@@ -36108,6 +36116,7 @@
       "worksAs": {
         "account": "Travaille en tant que @{{name}}, via gh sur {{host}}.",
         "app": "Travaille en tant que orca-bots. Exécutez <code>gh auth login</code> sur {{host}} pour qu’il travaille en votre nom.",
+        "appHere": "Travaille en tant que orca-bots. Exécutez <code>gh auth login</code> pour qu’il travaille en votre nom.",
         "appNoGh": "Travaille en tant que orca-bots. Il a besoin de gh sur {{host}} pour ouvrir des pull requests.",
         "copy": "Copier {{text}}",
         "thisComputer": "cet ordinateur",
@@ -37470,8 +37479,53 @@
       "changed": "Quelque chose a changé. {{name}} n'a pas encore été supprimé.",
       "agentCopies_one": "{{agents}} garde sa propre copie des discussions.",
       "agentCopies_other": "{{agents}} gardent leurs propres copies des discussions.",
-      "agentCopies_many": "{{agents}} gardent leurs propres copies des discussions.",
-      "copiesLeft": "Certaines discussions sont peut-être encore dans {{agents}}."
+      "agentCopies_many": "{{agents}} gardent leurs propres copies des discussions."
+    },
+    "move": {
+      "row": {
+        "stopped": "Déplacement impossible",
+        "moving": "Déplacement vers {{computer}}…",
+        "works": "Déplacement une fois le travail terminé",
+        "asks": "Se déplace après votre réponse",
+        "message": "Se déplace dans une minute",
+        "paused": "Reprendre pour le déplacer",
+        "offline": "{{computer}} est hors ligne",
+        "cloud": "En attente d’une connexion",
+        "unknown": "Vérification de son emplacement…"
+      },
+      "line": {
+        "moving": "Déplacement vers {{computer}}…",
+        "works": "{{name}} travaille encore. Le déplacement se fera une fois le travail terminé.",
+        "asks": "{{name}} attend votre réponse. Le déplacement se fera ensuite.",
+        "message": "{{name}} a reçu un message et y répond d’abord. Son déplacement aura lieu dans une minute environ.",
+        "paused": "{{name}} est en pause et a des messages non lus. Reprenez son activité et il sera déplacé une fois qu’il les aura lus.",
+        "offline": "Impossible de joindre {{computer}}. {{name}} sera déplacé dès le retour de la connexion.",
+        "cloud": "Impossible de joindre Orca Cloud. {{name}} sera déplacé dès le retour de la connexion.",
+        "unknown": "Impossible de savoir pour l’instant si {{name}} a été déplacé. Orca poursuit ses vérifications et {{name}} reste en attente."
+      },
+      "stopped": {
+        "disk": "Impossible de déplacer {{name}} : le disque de {{computer}} est plein. Libérez-y de l’espace, puis réessayez.",
+        "account": "Impossible de déplacer {{name}} : {{from}} et {{to}} sont connectés à des comptes Orca différents.",
+        "signedOut": "Impossible de déplacer {{name}} : {{computer}} n’est pas connecté à Orca. Connectez-vous sur cet ordinateur, puis réessayez.",
+        "absent": "Impossible de déplacer {{name}} : son fichier {{file}} est manquant.",
+        "size": "Impossible de déplacer {{name}} : son dossier dépasse 200 Mo.",
+        "update": "Impossible de déplacer {{name}} : mettez d’abord Orca à jour sur {{computer}}.",
+        "offline": "Impossible de déplacer {{name}} : {{computer}} n’a pas répondu.",
+        "other": "Impossible de déplacer {{name}} : une erreur s’est produite.",
+        "notInstalled": "Impossible de déplacer {{name}} : {{agent}} ne peut pas s’exécuter sur {{computer}}. Installez-le ou mettez-le à jour sur cet ordinateur, puis réessayez."
+      },
+      "done": {
+        "leftOut": "Éléments qui n’ont pas pu suivre : {{list}}.",
+        "left": "Éléments modifiés au dernier moment et donc présents uniquement sur {{computer}} : {{list}}.",
+        "title": "{{name}} est maintenant sur {{computer}}.",
+        "unchecked": "Orca n’a pas pu vérifier ce qui a été modifié au dernier moment.",
+        "ok": "OK"
+      },
+      "stop": "Annuler",
+      "resume": "Reprendre",
+      "keepHere": "Garder ici",
+      "details": "Détails",
+      "tryAgain": "Réessayer"
     },
     "wish": {
       "you": "vous",
@@ -38877,6 +38931,10 @@
     "pinnedProjects": "Épinglés",
     "pinProject": "Épingler le projet",
     "unpinProject": "Désépingler le projet",
+    "manageProject": "Gérer le projet",
+    "dropToPin": "Déposer pour épingler",
+    "dropToUnpin": "Déposer pour désépingler",
+    "dragToPin": "Faire glisser au début pour épingler",
     "projectOrFolder": "Projet ou dossier",
     "clearProject": "Travailler sans projet",
     "startFrom": "Partir de",
@@ -39033,5 +39091,12 @@
     "notLinked": "Cette {{review}} n’est pas liée à cet espace de travail.",
     "openedAt": "Ouverte le {{date}}",
     "refreshing": "Actualisation…"
+  },
+  "announcements": {
+    "dismiss": "Ignorer",
+    "open": "Voir les nouveautés",
+    "back": "Retour",
+    "next": "Suivant",
+    "gotIt": "Compris"
   }
 }
