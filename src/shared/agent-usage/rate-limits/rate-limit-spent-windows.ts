@@ -68,12 +68,12 @@ function compareFreesAt(a: RateLimitWindow, b: RateLimitWindow): number {
 /** Each window with no usable room until a spent window in its scope frees up, mapped to that spent
  *  window. Scopes are the account-wide windows (not ZCode's MCP month) and each grouped pool. Fable
  *  is a per-model cap under the account limits, so it can be blocked but never blocks. Nothing is
- *  blocked while overage carries turns. */
+ *  blocked while overage carries turns or on hydrated readings (which omit `extraUsage`). */
 export function getBlockedUsageWindows(
   limits: ProviderRateLimits
 ): ReadonlyMap<RateLimitWindow, RateLimitWindow> {
   const blocked = new Map<RateLimitWindow, RateLimitWindow>()
-  if (overageCarriesTurns(limits.extraUsage)) {
+  if (overageCarriesTurns(limits.extraUsage) || limits.usageMetadata?.hydrated) {
     return blocked
   }
   const accountWide = [

@@ -66,7 +66,8 @@ const UsageMetadataSchema = z
     // Malformed stamps stay present as unattributed so callers never treat them as legacy unstamped readings.
     account: AntigravityUsageAccountSchema.optional().catch({ id: null, email: null }),
     unverifiableOwner: z.boolean().optional().catch(true),
-    unsupportedUsage: z.boolean().optional().catch(undefined)
+    unsupportedUsage: z.boolean().optional().catch(undefined),
+    hydrated: z.literal(true).optional().catch(undefined)
   })
   .passthrough()
 
