@@ -23,7 +23,7 @@ import {
   createPausedAppStateView,
   type AppStateView
 } from '@/store/retained-views/app-state-view'
-import { selectWorkspaceListOpen } from '@/components/app-rail/app-rail-layout'
+import { selectWorkspaceListLive } from '@/components/app-rail/app-rail-layout'
 import {
   getWorktreeExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -112,7 +112,7 @@ export default function UnifiedThreadList({
   )
   const listOpen = useAppStoreFields(
     ['activeView', 'appRailIntroStage', 'settings', 'sidebarOpen'],
-    selectWorkspaceListOpen
+    selectWorkspaceListLive
   )
   const actions = useUnifiedThreadActions()
   const view = useAppStoreKey('settings', useShallow(unifiedSidebarView))
