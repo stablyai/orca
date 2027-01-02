@@ -2,7 +2,6 @@
 // while it is away. One row per server, so a write carries one server and never replaces another's.
 import * as z from 'zod'
 import { isUploadAvatar } from '#shared/bot-avatar'
-import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   decodeDeviceStoreValue,
   DEVICE_STORE_MAX_VALUE_LENGTH,
@@ -58,7 +57,7 @@ const recordOf = (installationId: string, bots: readonly KeptMentionBot[]) => ({
   ])
 })
 
-export const mentionListingStoreKey = (execHostId: ExecutionHostId): string =>
+export const mentionListingStoreKey = (execHostId: string): string =>
   `bots.mentionListing.v1|${execHostId}`
 
 const pageStore = (hostId: string) =>
@@ -87,14 +86,14 @@ const mentionDeviceStore = async (hostId: string): Promise<KeptServerBotStore | 
 type Kept = { record: ReturnType<typeof recordOf>; text: string; generation: number }
 // What this page last saved for each server, or found already saved.
 const saved = new Map<string, Kept>()
-const pending = new Map<string, Map<ExecutionHostId, Kept>>()
+const pending = new Map<string, Map<string, Kept>>()
 const flushing = new Map<string, Promise<void>>()
 // A computer unpaired or revoked: every server is compared with the phone's copy again.
 subscribeKeptBotsFence(() => saved.clear())
 
 async function saveChanged(
   pairedHostId: string,
-  batch: ReadonlyMap<ExecutionHostId, Kept>
+  batch: ReadonlyMap<string, Kept>
 ): Promise<boolean> {
   const usable = ([, kept]: readonly [unknown, Kept]) =>
     keptBotsUsable(pairedHostId, kept.generation)
@@ -136,7 +135,7 @@ async function flush(pairedHostId: string): Promise<void> {
 /** Saves a server's complete list in the background, only when it differs from what this page last saved. */
 export function keepMentionBotListing(
   pairedHostId: string,
-  exec: ExecutionHostId,
+  exec: string,
   installationId: string,
   bots: readonly KeptMentionBot[]
 ): void {
@@ -156,8 +155,8 @@ export function keepMentionBotListing(
 /** The servers' saved lists, each only if it is from the installation asked for; null when unreadable. */
 export async function readKeptMentionBotListings(
   pairedHostId: string,
-  targets: readonly { exec: ExecutionHostId; installationId: string }[]
-): Promise<Map<ExecutionHostId, readonly KeptMentionBot[]> | null> {
+  targets: readonly { exec: string; installationId: string }[]
+): Promise<Map<string, readonly KeptMentionBot[]> | null> {
   const generation = keptBotsGeneration(pairedHostId)
   await flushing.get(pairedHostId)
   const store = await mentionDeviceStore(pairedHostId).catch(() => null)

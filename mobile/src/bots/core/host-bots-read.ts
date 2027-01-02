@@ -1,10 +1,7 @@
 import type { ExpectedRuntimeSource } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import * as z from 'zod'
 import { isRecord } from '#shared/validation/record'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  parseExecutionHostId
-} from '#shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { ConnectorCloudStatus } from '#shared/bots/connectors/connector-cloud-status'
 import {
   BOTS_CREATE_RUNTIME_CAPABILITY,
@@ -306,19 +303,12 @@ export async function readHostBots(
     }
     publishHostBots(key, read, source, verifiedInstall, listedEpoch)
     noteListedBots(client, key, read.bots)
-    // Kept for `@` while the server is away, only once its own answers match the computer's list.
+    // Kept for `@` while the server is away, once its own answers match the computer's list.
     const desktop = readViewBase(client).requestRoute?.(undefined)?.intermediary
-    const server = desktop && parseExecutionHostId(exec)
     const listed = relay?.installationId ?? relayInstall(desktop && relayHostsFeed(desktop), exec)
-    const sameRuntime = statusReply._meta?.runtimeId === listRuntime
-    if (
-      server?.kind === 'runtime' &&
-      listed &&
-      listed === installation &&
-      sameRuntime &&
-      !read.incomplete
-    ) {
-      keepMentionBotListing(key.slice(0, key.indexOf('\n')), server.id, listed, read.bots)
+    const proven = listed === installation && statusReply._meta?.runtimeId === listRuntime
+    if (desktop && listed && proven && !read.incomplete) {
+      keepMentionBotListing(key.slice(0, key.indexOf('\n')), exec, listed, read.bots)
     }
     return read
   } catch {
