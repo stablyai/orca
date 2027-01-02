@@ -35,6 +35,7 @@ import { markdownPlainText } from '#shared/markdown/markdown-plain-text'
 import { formatBotItemNumber, type BotItem } from '#shared/bots/items/bot-items'
 import {
   activityThreadRowCopy,
+  activityThreadRowIdentity,
   activityThreadStatusId,
   threadAgentStateLabel
 } from '../threads/activity-thread-presentation'
@@ -269,6 +270,13 @@ function AgentEntryRow({
     t
   )
   const where = bot ? taskTitle : workspaceLabel
+  // Why: main checkouts are mostly named "main", which doesn't say whose; other workspaces keep the width for their name.
+  const project =
+    !bot &&
+    thread.worktree.isMainWorktree &&
+    activityThreadRowIdentity(thread, 'none').showWorkspace
+      ? thread.repo?.displayName
+      : null
   const controls = useActivityInboxRowControls(entry)
   return (
     <ActivityInboxRow
@@ -282,7 +290,7 @@ function AgentEntryRow({
       contextIcon={
         <AgentStateDot state={activityThreadStatusId(thread)} size="sm" unread={thread.unread} />
       }
-      context={[threadAgentStateLabel(thread, t), where].filter(Boolean).join(' · ')}
+      context={[threadAgentStateLabel(thread, t), project, where].filter(Boolean).join(' · ')}
       contextEnd={bot ? undefined : <ThreadAgentMark thread={thread} />}
       badge={entry.todo && !entry.gone ? t('activityInbox.toDo', 'To do') : undefined}
       selected={selected}
