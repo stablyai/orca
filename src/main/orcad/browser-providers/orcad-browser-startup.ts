@@ -142,10 +142,11 @@ function createOrcadBrowserCommandProxy(
           throw browserUnavailableError()
         }
         const engine = getEngineCommands(activeProvider)
-        const result = controller.runWithActivity(activeProvider, () =>
-          explainMissingEngineTab(host, () => callBrowserCommand(engine, name, args))
+        return observeDefaultProfileCommand(controller, name, () =>
+          controller.runWithActivity(activeProvider, () =>
+            explainMissingEngineTab(host, () => callBrowserCommand(engine, name, args))
+          )
         )
-        return observeDefaultProfileChange(controller, name, result)
       }
       const forward = (args: unknown[], name: string = property): unknown => {
         if (SKIP_ENGINE_RECOVERY_COMMANDS.has(name) && !engineRunning()) {
@@ -236,52 +237,66 @@ function createOrcadBrowserCommandProxy(
   })
 }
 
-function observeDefaultProfileChange(
+function observeDefaultProfileCommand(
   controller: OrcadBrowserSidecarController,
   name: string,
-  result: unknown
+  run: () => unknown
 ): unknown {
   if (
     name !== 'browserProfileList' &&
     name !== 'browserProfileSetDefault' &&
     name !== 'browserProfileDelete'
   ) {
-    return result
+    return run()
   }
-  const apply = (value: unknown): void => {
+  const startedEpoch = name === 'browserProfileList' ? controller.getDefaultProfileEpoch() : 0
+  const setSeq = name === 'browserProfileSetDefault' ? controller.beginDefaultProfileSet() : 0
+  if (name === 'browserProfileDelete') {
+    controller.beginDefaultProfileDelete()
+  }
+  const onSuccess = (value: unknown): void => {
     if (name === 'browserProfileDelete') {
-      if (isPlainRecord(value) && value.deleted === true) {
-        controller.clearKnownDefaultProfile()
-      }
+      controller.endDefaultProfileDelete(isPlainRecord(value) && value.deleted === true)
       return
     }
-    if (isPlainRecord(value) && 'defaultProfileId' in value) {
-      controller.recordDefaultProfileId(
-        typeof value.defaultProfileId === 'string' ? value.defaultProfileId : null
-      )
-    } else if (name === 'browserProfileSetDefault') {
-      controller.clearKnownDefaultProfile()
+    const hasField = isPlainRecord(value) && 'defaultProfileId' in value
+    const profileId =
+      hasField && typeof value.defaultProfileId === 'string' ? value.defaultProfileId : null
+    if (name === 'browserProfileSetDefault') {
+      controller.recordDefaultProfileSet(setSeq, profileId, hasField)
+      return
+    }
+    if (hasField) {
+      controller.recordDefaultProfileList(startedEpoch, profileId)
     }
   }
   const onError = (): void => {
-    if (name === 'browserProfileSetDefault' || name === 'browserProfileDelete') {
-      controller.clearKnownDefaultProfile()
+    if (name === 'browserProfileSetDefault') {
+      controller.failDefaultProfileSet()
+    } else if (name === 'browserProfileDelete') {
+      controller.endDefaultProfileDelete(true)
     }
   }
-  if (result instanceof Promise) {
-    return result.then(
-      (value) => {
-        apply(value)
-        return value
-      },
-      (error: unknown) => {
-        onError()
-        throw error
-      }
-    )
+  try {
+    const result = run()
+    if (result instanceof Promise) {
+      return result.then(
+        (value) => {
+          onSuccess(value)
+          return value
+        },
+        (error: unknown) => {
+          onError()
+          throw error
+        }
+      )
+    }
+    onSuccess(result)
+    return result
+  } catch (error) {
+    onError()
+    throw error
   }
-  apply(result)
-  return result
 }
 
 function extractCallerSignal(args: unknown[]): AbortSignal | undefined {

@@ -8,7 +8,12 @@ import {
 } from '#shared/remote-runtime/serve-supervisor/orcad-browser-sidecar-config'
 import { parseArgs as parseCliArgs, validateCommandAndFlags } from '../../arguments/args'
 import { SERVE_COMMAND_SPECS } from '../../specs/serve'
-import { installServeService, type ServeServiceDeps } from '../../server/serve-service'
+import {
+  installServeService,
+  readServeServiceStatus,
+  uninstallServeService,
+  type ServeServiceDeps
+} from '../../server/serve-service'
 import { orcadServeProcessSpec } from '../serve/startup/serve-orcad-launch'
 import { serveServiceArgs } from '../serve/supervision/serve-service-unit'
 import { getOptionalServeBrowserSidecar } from './serve-browser-sidecar-flag'
@@ -178,10 +183,22 @@ describe('CLI serve browser-sidecar flags, supervisor forwarding, and service un
     )
     expect(String(renderedDefault.content)).not.toContain('--browser-sidecar')
 
-    // Invalid env fails closed.
+    // Invalid env fails closed on install.
     const envInvalid = createDryRunServiceDeps({ [ORCA_BROWSER_SIDECAR_ENV]: 'invalid' })
     await expect(
       installServeService({ command: envInvalid.command, dryRun: true }, envInvalid.deps)
     ).rejects.toThrow(/ORCA_BROWSER_SIDECAR/)
+
+    // Invalid ORCA_BROWSER_SIDECAR must NOT block service status or uninstall (only install validates it).
+    await expect(readServeServiceStatus(envInvalid.deps)).resolves.toMatchObject({
+      installed: false,
+      manager: 'systemd',
+      name: 'orca-serve.service'
+    })
+    await expect(uninstallServeService(envInvalid.deps)).resolves.toMatchObject({
+      removed: false,
+      manager: 'systemd',
+      name: 'orca-serve.service'
+    })
   })
 })

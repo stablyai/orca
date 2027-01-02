@@ -569,4 +569,249 @@ describe('orcad browser sidecar on-demand edge cases and capabilities', () => {
     expect(runtimeBrowserUnavailableCause()).not.toEqual({ reason: 'unconfigured' })
     await staleHandle.stop()
   })
+
+  it('keeps fresh lazy identity recovery available after a transient failed start while blocking terminal/off/disposed states', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(browserProviderModule, 'probeOrcadBrowserProvider').mockResolvedValue({
+      available: true,
+      kind: 'electron',
+      executablePath: '/opt/Orca/orca-ide'
+    })
+
+    const identitySnapshot: BrowserIdentityModeSnapshot = {
+      state: 'valid',
+      appliedMode: 'native',
+      configuredMode: 'native',
+      explicitSelection: false,
+      restartRequired: false
+    }
+    const identityGet = vi.fn(async () => ({ identity: identitySnapshot }))
+    let launchCount = 0
+    const stops: ReturnType<typeof vi.fn>[] = []
+
+    vi.spyOn(browserProviderModule, 'resolveOrcadBrowserProvider').mockImplementation(async () => {
+      launchCount += 1
+      if (launchCount === 2) {
+        // Transient start failure right after idle shutdown.
+        return null
+      }
+      const stop = vi.fn(async () => undefined)
+      stops.push(stop)
+      return fakeProvider(stop, {
+        kind: 'electron',
+        getOpenPageCount: () => 0,
+        identity: () => ({
+          get: identityGet,
+          set: vi.fn(async () => ({ ok: true as const, identity: identitySnapshot }))
+        })
+      })
+    })
+
+    const handle = startOrcadBrowserProvider({
+      userDataPath: '/tmp/unused-orcad-test',
+      idleTimeoutMs: 2_000,
+      environment: {}
+    })
+    await handle.ready
+
+    // 1. Start once, then let idle shutdown stop the sidecar.
+    await expect(runtimeBrowserEngineIdentity()!.get()).resolves.toEqual({
+      identity: identitySnapshot
+    })
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(stops[0]).toHaveBeenCalledTimes(1)
+
+    // 2. Fresh identity lookup triggers transient start failure.
+    await expect(runtimeBrowserEngineIdentity()!.get()).rejects.toMatchObject({
+      code: 'browser_unavailable'
+    })
+    expect(launchCount).toBe(2)
+
+    // 3. Advance past retry cooldown: a FRESH runtimeBrowserEngineIdentity() lookup (like hostIdentity()) must recover.
+    await vi.advanceTimersByTimeAsync(30_000)
+    const freshIdentity = runtimeBrowserEngineIdentity()
+    expect(freshIdentity).not.toBeNull()
+    await expect(freshIdentity!.get()).resolves.toEqual({ identity: identitySnapshot })
+    expect(launchCount).toBe(3)
+    expect(identityGet).toHaveBeenCalledTimes(2)
+
+    // 4. Disposed state returns null from fresh identity lookups.
+    await handle.stop()
+    expect(runtimeBrowserEngineIdentity()).toBeNull()
+
+    // 5. Cleanup-failed (non-retryable) state permanently returns null.
+    const cleanupError = new browserProviderModule.OrcadBrowserCleanupError(
+      [new Error('start failed'), new Error('stop failed')],
+      'orcad_browser_cleanup_failed'
+    )
+    vi.spyOn(browserProviderModule, 'resolveOrcadBrowserProvider').mockRejectedValue(cleanupError)
+    const brokenHandle = startOrcadBrowserProvider({
+      userDataPath: '/tmp/unused-orcad-test',
+      idleTimeoutMs: 2_000,
+      environment: {}
+    })
+    await brokenHandle.ready
+    await expect(runtimeBrowserEngineIdentity()!.get()).rejects.toMatchObject({
+      code: 'browser_unavailable'
+    })
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(runtimeBrowserEngineIdentity()).toBeNull()
+    await expect(brokenHandle.stop()).rejects.toBe(cleanupError)
+  })
+
+  it('prevents stale browserProfileList replies from overwriting newer browserProfileSetDefault or browserProfileDelete mutations', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(browserProviderModule, 'probeOrcadBrowserProvider').mockResolvedValue({
+      available: true,
+      kind: 'electron',
+      executablePath: '/opt/Orca/orca-ide'
+    })
+
+    let resolveStaleList!: (value: { profiles: []; defaultProfileId: string | null }) => void
+    let resolveDeleteList!: (value: { profiles: []; defaultProfileId: string | null }) => void
+    let listCalls = 0
+    let engineDefaultProfile: string | null = null
+    let launchCount = 0
+    const engineCreates: unknown[] = []
+    const stops: ReturnType<typeof vi.fn>[] = []
+
+    vi.spyOn(browserProviderModule, 'resolveOrcadBrowserProvider').mockImplementation(async () => {
+      launchCount += 1
+      const stop = vi.fn(async () => undefined)
+      stops.push(stop)
+      return fakeProvider(stop, {
+        supportsEngineCapability: () => true,
+        getOpenPageCount: () => 0,
+        getEngineDefaultProfileId: async () => engineDefaultProfile,
+        commands: {
+          browserProfileList: () => {
+            listCalls += 1
+            if (listCalls === 1) {
+              return new Promise((resolve) => {
+                resolveStaleList = resolve
+              })
+            }
+            return new Promise((resolve) => {
+              resolveDeleteList = resolve
+            })
+          },
+          browserProfileSetDefault: async (params: unknown) => {
+            const id =
+              typeof params === 'object' && params !== null && 'profileId' in params
+                ? String(params.profileId)
+                : null
+            engineDefaultProfile = id === 'default' ? null : id
+            return { defaultProfileId: engineDefaultProfile }
+          },
+          browserProfileDelete: async () => {
+            engineDefaultProfile = 'work-after-delete'
+            return { deleted: true }
+          },
+          browserTabCreate: async (params: unknown) => {
+            engineCreates.push(params)
+            return { browserPageId: `engine-page-${engineCreates.length}` }
+          }
+        }
+      })
+    })
+
+    const handle = startOrcadBrowserProvider({
+      userDataPath: '/tmp/unused-orcad-test',
+      idleTimeoutMs: 2_000,
+      environment: {}
+    })
+    await handle.ready
+
+    const { host, pairedPageCreations } = createPairedHost()
+    const commands = createRuntimeBrowserCommands(host)
+
+    // Wake sidecar first, then start deferred browserProfileList before setDefault('work').
+    await commands.browserGoto({ url: 'https://wake.test/' })
+    const staleListPromise = commands.browserProfileList()
+    await commands.browserProfileSetDefault({ profileId: 'work' })
+
+    // Now the older browserProfileList resolves with null (Default) — must NOT overwrite 'work'.
+    resolveStaleList({ profiles: [], defaultProfileId: null })
+    await staleListPromise
+
+    // Idle shutdown -> omitted profile create MUST wake engine ('work'), NOT bypass to paired desktop.
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(stops[0]).toHaveBeenCalledTimes(1)
+    await expect(
+      commands.browserTabCreate({ worktree: 'wt-1', url: 'https://after-stale-list.test/' })
+    ).resolves.toEqual({ browserPageId: 'engine-page-1' })
+    expect(launchCount).toBe(2)
+    expect(pairedPageCreations).toHaveLength(0)
+
+    // Second race: browserProfileDelete clears known default; an older browserProfileList cannot resurrect confirmed Default.
+    const staleDeleteListPromise = commands.browserProfileList()
+    await commands.browserProfileDelete({ profileId: 'work' })
+    resolveDeleteList({ profiles: [], defaultProfileId: null })
+    await staleDeleteListPromise
+
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(stops[1]).toHaveBeenCalledTimes(1)
+    await expect(
+      commands.browserTabCreate({ worktree: 'wt-1', url: 'https://after-delete.test/' })
+    ).resolves.toEqual({ browserPageId: 'engine-page-2' })
+    expect(launchCount).toBe(3)
+    expect(pairedPageCreations).toHaveLength(0)
+
+    await handle.stop()
+  })
+
+  it('tracks session.done on screencast results so active streams block idle shutdown until settled', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(browserProviderModule, 'probeOrcadBrowserProvider').mockResolvedValue({
+      available: true,
+      kind: 'electron',
+      executablePath: '/opt/Orca/orca-ide'
+    })
+
+    let finishStream!: () => void
+    const streamDone = new Promise<void>((resolve) => {
+      finishStream = resolve
+    })
+    const stop = vi.fn(async () => undefined)
+    vi.spyOn(browserProviderModule, 'resolveOrcadBrowserProvider').mockResolvedValue(
+      fakeProvider(stop, {
+        supportsEngineCapability: () => true,
+        getOpenPageCount: () => 0,
+        commands: {
+          browserScreencast: async () => ({
+            subscriptionId: 'sub-1',
+            ready: { subscriptionId: 'sub-1' },
+            flushPendingFrame: () => {},
+            startViewerEvents: () => {},
+            session: { done: streamDone, stop: () => {}, updateViewport: async () => {} }
+          })
+        }
+      })
+    )
+
+    const handle = startOrcadBrowserProvider({
+      userDataPath: '/tmp/unused-orcad-test',
+      idleTimeoutMs: 2_000,
+      environment: {}
+    })
+    await handle.ready
+
+    const { host } = createPairedHost()
+    const commands = createRuntimeBrowserCommands(host)
+
+    await commands.browserScreencast({ page: 'p1', format: 'jpeg' }, { sendBinary: () => true })
+
+    // Active screencast session.done blocks idle shutdown even when openPageCount is 0.
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(stop).not.toHaveBeenCalled()
+
+    // Once session.done settles, idle shutdown runs after idleTimeoutMs.
+    finishStream()
+    await vi.advanceTimersByTimeAsync(1_999)
+    expect(stop).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(stop).toHaveBeenCalledTimes(1)
+
+    await handle.stop()
+  })
 })

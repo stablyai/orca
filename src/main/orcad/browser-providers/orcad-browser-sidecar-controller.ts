@@ -102,7 +102,7 @@ export class OrcadBrowserSidecarController {
     return (
       this.options.mode === 'on-demand' &&
       !this.retryDisabled &&
-      !this.lastStartFailed &&
+      !this.inRetryCooldown() &&
       this.dormant.isAvailableWhileDormant()
     )
   }
@@ -116,12 +116,36 @@ export class OrcadBrowserSidecarController {
     return this.dormant.isConfirmedDefaultProfile()
   }
 
-  recordDefaultProfileId(profileId: string | null | undefined): void {
-    this.dormant.recordDefaultProfileId(profileId)
+  getDefaultProfileEpoch(): number {
+    return this.dormant.getDefaultProfileEpoch()
   }
 
-  clearKnownDefaultProfile(): void {
-    this.dormant.clearKnownDefaultProfile()
+  recordDefaultProfileList(startedEpoch: number, profileId: string | null | undefined): void {
+    this.dormant.recordDefaultProfileList(startedEpoch, profileId)
+  }
+
+  beginDefaultProfileSet(): number {
+    return this.dormant.beginDefaultProfileSet()
+  }
+
+  recordDefaultProfileSet(
+    setSeq: number,
+    profileId: string | null | undefined,
+    hasDefaultProfileField: boolean
+  ): void {
+    this.dormant.recordDefaultProfileSet(setSeq, profileId, hasDefaultProfileField)
+  }
+
+  failDefaultProfileSet(): void {
+    this.dormant.failDefaultProfileSet()
+  }
+
+  beginDefaultProfileDelete(): void {
+    this.dormant.beginDefaultProfileDelete()
+  }
+
+  endDefaultProfileDelete(deleted: boolean): void {
+    this.dormant.endDefaultProfileDelete(deleted)
   }
 
   /** Resolve the engine default profile while counting the lookup as active work against idle shutdown. */
@@ -130,15 +154,16 @@ export class OrcadBrowserSidecarController {
     if (!activeProvider) {
       return this.dormant.getKnownDefaultProfileId()
     }
+    const startedEpoch = this.dormant.getDefaultProfileEpoch()
     if (!activeProvider.getEngineDefaultProfileId) {
-      this.dormant.recordDefaultProfileId(null)
+      this.dormant.recordDefaultProfileList(startedEpoch, null)
       return null
     }
     const generation = this.providerGeneration
     return this.runAsyncWithActivity(activeProvider, async (provider) => {
       const profileId = await provider.getEngineDefaultProfileId!()
       if (this.providerGeneration === generation) {
-        this.dormant.recordDefaultProfileId(profileId)
+        this.dormant.recordDefaultProfileList(startedEpoch, profileId)
       }
       return profileId
     })
@@ -157,7 +182,7 @@ export class OrcadBrowserSidecarController {
   }
 
   getIdentity(): RuntimeBrowserIdentity | null {
-    if (!this.isAvailable()) {
+    if (this.state === 'disposed' || this.options.mode === 'off' || this.retryDisabled) {
       return null
     }
     if (this.isRunning() && this.provider) {
@@ -173,7 +198,11 @@ export class OrcadBrowserSidecarController {
           this.runAsyncWithActivity(activeProvider, () => liveIdentity.set(mode, opts))
       }
     }
-    if (this.options.mode === 'on-demand' && this.dormant.canServeLazyIdentity()) {
+    if (
+      this.options.mode === 'on-demand' &&
+      !this.inRetryCooldown() &&
+      this.dormant.canServeLazyIdentity()
+    ) {
       return {
         get: () => this.invokeLazyIdentity((identity) => identity.get()),
         set: (mode, opts) => this.invokeLazyIdentity((identity) => identity.set(mode, opts))
@@ -563,18 +592,23 @@ export class OrcadBrowserSidecarController {
     }
   }
 
+  private inRetryCooldown(): boolean {
+    return this.lastStartFailed && performance.now() < this.nextRetryAt
+  }
+
   private scheduleFailureBackoff(): void {
     this.nextRetryAt = performance.now() + this.retryDelayMs
     this.retryDelayMs = Math.min(this.retryDelayMs * 2, this.options.retryMaxDelayMs)
   }
 
   private trackStreamDone(value: unknown): void {
-    if (!isPlainRecord(value) || !(value.done instanceof Promise)) {
+    const done = extractStreamDonePromise(value)
+    if (!done) {
       return
     }
     this.activeStreams += 1
     this.clearIdleTimer()
-    void value.done.finally(() => {
+    void done.finally(() => {
       this.activeStreams = Math.max(0, this.activeStreams - 1)
       this.maybeScheduleIdleShutdown()
     })
@@ -585,6 +619,19 @@ export class OrcadBrowserSidecarController {
       notify()
     }
   }
+}
+
+function extractStreamDonePromise(value: unknown): Promise<unknown> | null {
+  if (!isPlainRecord(value)) {
+    return null
+  }
+  if (value.done instanceof Promise) {
+    return value.done
+  }
+  if (isPlainRecord(value.session) && value.session.done instanceof Promise) {
+    return value.session.done
+  }
+  return null
 }
 
 function waitForCondition(

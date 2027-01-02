@@ -1,11 +1,14 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { parseArgs as parseOrcadArgs } from './orcad-command-arguments'
 import { normalizeServeModeArgv } from '../../startup/serve-launch/serve-mode-argv'
 import { getServeOptions } from '../../startup/serve-launch/serve-options'
 import { disableServeBrowserSidecarIfOff } from '../../startup/serve-launch/serve-browser-sidecar-policy'
 import { installElectronBrowserCommands } from '../../host/electron-browser-commands'
+import * as browserHubLoader from '../../browser/hub/browser-hub-loader'
+import type { RuntimeBrowserCommandHost } from '../../runtime/browser/commands/browser-command-contracts'
 import {
   browserUnavailableError,
+  createRuntimeBrowserCommands,
   runtimeBrowserCommandsFactoryIsAvailable,
   runtimeBrowserUnavailableCause,
   setRuntimeBrowserCommandsFactory,
@@ -13,6 +16,7 @@ import {
 } from '../../runtime/browser/installation/runtime-browser-commands-factory'
 
 afterEach(() => {
+  vi.restoreAllMocks()
   setRuntimeBrowserCommandsFactory(null)
   setRuntimeBrowserUnavailableCause(null)
 })
@@ -42,15 +46,31 @@ describe('orcad and Electron serve browser-sidecar argument parsing', () => {
     ).toThrow(/--no-browser.*--browser-sidecar/)
   })
 
-  it('clears the preflight Electron browser factory when --serve disables browser mode so disabled cause surfaces', () => {
+  it('clears the preflight Electron browser factory when --serve disables browser mode so disabled cause surfaces and retained proxies do not load browser hub', async () => {
+    const loadHubSpy = vi
+      .spyOn(browserHubLoader, 'loadBrowserHub')
+      .mockRejectedValue(new Error('unexpected browser hub load'))
+
     installElectronBrowserCommands()
     expect(runtimeBrowserCommandsFactoryIsAvailable()).toBe(true)
+
+    // Retain the lazy proxy built before launchServeMode runs (mirroring RuntimeEdgeCommandController).
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test only verifies disabled gate fires before hub/host access.
+    const minimalHost = {} as unknown as RuntimeBrowserCommandHost
+    const retainedBrowser = createRuntimeBrowserCommands(minimalHost)
 
     // Without clearing the factory, runtimeBrowserUnavailableCause would report desktop_window_unavailable.
     expect(disableServeBrowserSidecarIfOff('off', false, {})).toBe(true)
     expect(runtimeBrowserCommandsFactoryIsAvailable()).toBe(false)
     expect(runtimeBrowserUnavailableCause()).toEqual({ reason: 'disabled' })
     expect(browserUnavailableError().message).toContain('Browser sidecar is disabled')
+
+    // Calling browser.profileList (or any command) on the already-retained proxy must fail with disabled BEFORE loading browser hub.
+    await expect(retainedBrowser.browserProfileList()).rejects.toMatchObject({
+      code: 'browser_unavailable',
+      message: expect.stringContaining('Browser sidecar is disabled')
+    })
+    expect(loadHubSpy).not.toHaveBeenCalled()
 
     // Launched as orcad's browser sidecar or with non-off mode must keep the Electron factory installed.
     installElectronBrowserCommands()

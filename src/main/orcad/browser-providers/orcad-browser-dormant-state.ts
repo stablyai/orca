@@ -27,7 +27,7 @@ function normalizeDefaultProfileId(profileId: string | null | undefined): string
 
 /**
  * Tracks dormant availability, engine capabilities, identity support, and configured default
- * profile across on-demand idle shutdowns while fencing stale startup probes by epoch.
+ * profile across on-demand idle shutdowns while fencing stale probes and profile reads by epoch.
  */
 export class OrcadBrowserDormantState {
   private availabilityEpoch = 0
@@ -36,6 +36,9 @@ export class OrcadBrowserDormantState {
   private lastKnownIdentitySupported: boolean | null = null
   private defaultProfileKnown = false
   private lastKnownDefaultProfileId: string | null = null
+  private defaultProfileMutationEpoch = 0
+  private defaultProfileSetSeq = 0
+  private pendingDefaultProfileDeletes = 0
 
   beginProbeEpoch(): number {
     this.availabilityEpoch += 1
@@ -71,7 +74,8 @@ export class OrcadBrowserDormantState {
     this.lastKnownCapabilities = capabilities
     this.lastKnownIdentitySupported = provider.identity ? provider.identity() !== null : false
     if (!provider.getEngineDefaultProfileId) {
-      this.recordDefaultProfileId(null)
+      this.defaultProfileKnown = true
+      this.lastKnownDefaultProfileId = null
     }
   }
 
@@ -117,12 +121,65 @@ export class OrcadBrowserDormantState {
     return this.defaultProfileKnown ? this.lastKnownDefaultProfileId : null
   }
 
-  recordDefaultProfileId(profileId: string | null | undefined): void {
+  getDefaultProfileEpoch(): number {
+    return this.defaultProfileMutationEpoch
+  }
+
+  recordDefaultProfileList(startedEpoch: number, profileId: string | null | undefined): void {
+    if (
+      this.pendingDefaultProfileDeletes > 0 ||
+      this.defaultProfileMutationEpoch !== startedEpoch
+    ) {
+      return
+    }
     this.defaultProfileKnown = true
     this.lastKnownDefaultProfileId = normalizeDefaultProfileId(profileId)
   }
 
-  clearKnownDefaultProfile(): void {
+  beginDefaultProfileSet(): number {
+    this.defaultProfileMutationEpoch += 1
+    this.defaultProfileSetSeq += 1
+    return this.defaultProfileSetSeq
+  }
+
+  recordDefaultProfileSet(
+    setSeq: number,
+    profileId: string | null | undefined,
+    hasDefaultProfileField: boolean
+  ): void {
+    this.defaultProfileMutationEpoch += 1
+    if (
+      this.pendingDefaultProfileDeletes === 0 &&
+      setSeq === this.defaultProfileSetSeq &&
+      hasDefaultProfileField
+    ) {
+      this.defaultProfileKnown = true
+      this.lastKnownDefaultProfileId = normalizeDefaultProfileId(profileId)
+      return
+    }
+    this.clearKnownDefaultProfile()
+  }
+
+  failDefaultProfileSet(): void {
+    this.defaultProfileMutationEpoch += 1
+    this.clearKnownDefaultProfile()
+  }
+
+  beginDefaultProfileDelete(): void {
+    this.defaultProfileMutationEpoch += 1
+    this.pendingDefaultProfileDeletes += 1
+    this.clearKnownDefaultProfile()
+  }
+
+  endDefaultProfileDelete(deleted: boolean): void {
+    this.pendingDefaultProfileDeletes = Math.max(0, this.pendingDefaultProfileDeletes - 1)
+    if (deleted) {
+      this.defaultProfileMutationEpoch += 1
+      this.clearKnownDefaultProfile()
+    }
+  }
+
+  private clearKnownDefaultProfile(): void {
     this.defaultProfileKnown = false
     this.lastKnownDefaultProfileId = null
   }

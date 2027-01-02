@@ -1,6 +1,12 @@
+import { isPlainRecord } from '#shared/validation/plain-record'
 import type { RuntimeBrowserCommandHost } from '../runtime/browser/commands/browser-command-contracts'
 import type { RuntimeBrowserCommands } from '../runtime/browser/commands/browser-commands'
-import { setRuntimeBrowserCommandsFactory } from '../runtime/browser/installation/runtime-browser-commands-factory'
+import { closeBrowserPageWithoutEngine } from '../runtime/browser/client-pages/browser-client-page-close'
+import {
+  browserUnavailableError,
+  runtimeBrowserCommandsFactoryIsAvailable,
+  setRuntimeBrowserCommandsFactory
+} from '../runtime/browser/installation/runtime-browser-commands-factory'
 import { setBrowserHostClientProfileResolver } from '../runtime/browser-host/profiles/browser-host-client-profile-metadata'
 import { getLoadedBrowserSessionRegistry } from '../browser/loaded-browser-singletons'
 import { setManagedBrowserProfileDeleter } from '../runtime/browser-host/profiles/managed-browser-profile-removal'
@@ -52,7 +58,23 @@ function createLazyRuntimeBrowserCommands(host: RuntimeBrowserCommandHost): Runt
       if (property === 'then' || typeof property !== 'string') {
         return undefined
       }
-      return async (...args: unknown[]) => callBrowserCommand(await load(), property, args)
+      return async (...args: unknown[]) => {
+        if (!runtimeBrowserCommandsFactoryIsAvailable()) {
+          if (property === 'browserTabClose') {
+            const raw = isPlainRecord(args[0]) ? args[0] : {}
+            return closeBrowserPageWithoutEngine(
+              host,
+              {
+                ...(typeof raw.page === 'string' ? { page: raw.page } : {}),
+                ...(typeof raw.worktree === 'string' ? { worktree: raw.worktree } : {})
+              },
+              browserUnavailableError
+            )
+          }
+          throw browserUnavailableError()
+        }
+        return callBrowserCommand(await load(), property, args)
+      }
     }
   })
 }

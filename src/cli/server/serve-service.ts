@@ -123,7 +123,7 @@ async function serviceSpec(
     pairingAddress: options.pairingAddress,
     allowPublic: options.allowPublic,
     refusePublic: options.refusePublic,
-    browserSidecar: resolveServeServiceBrowserSidecar(options.browserSidecar, deps.env)
+    browserSidecar: options.browserSidecar
   })
 }
 
@@ -168,6 +168,7 @@ export async function installServeService(
   const servicePath = resolveServicePath(deps.env)
   const spec = await serviceSpec(deps, {
     ...options,
+    browserSidecar: resolveServeServiceBrowserSidecar(options.browserSidecar, deps.env),
     command: resolveServiceCommand(options.command, deps)
   })
   if (options.dryRun) {
