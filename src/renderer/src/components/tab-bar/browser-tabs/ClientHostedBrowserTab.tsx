@@ -71,6 +71,7 @@ export default function ClientHostedBrowserTab({
           <span className={`${TAB_LABEL_WIDTH_CLASSES} mr-1`}>{label}</span>
           <button
             type="button"
+            data-tab-close-button="true"
             aria-label={t('browser.clientHosted.hostRowClose', 'Close hosted page')}
             className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-sm ${
               isActive

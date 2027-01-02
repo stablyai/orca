@@ -34,6 +34,7 @@ import {
   scrollTabStripByStep
 } from './tab-strip-scroll-controls'
 import { useRevealFocusedTabStripSlot } from './use-reveal-focused-tab-strip-slot'
+import { bindTabStripCloseWidths } from './tab-strip-close-widths'
 
 export function useTabStripOverflowNavigation({
   activeVisibleTabId,
@@ -60,6 +61,7 @@ export function useTabStripOverflowNavigation({
 } {
   const isTabDragActive = useTabDragActive()
   const tabStripRef = useRef<HTMLDivElement>(null)
+  const closeWidthsRef = useRef<ReturnType<typeof bindTabStripCloseWidths> | null>(null)
   const stripResizeListenersRef = useRef<Set<() => void>>(new Set())
   // Why first: this hook's effects below are the ones that scroll the strip.
   const commitStartScrollRef = useTabStripCommitStartScroll(tabStripRef, stripResizeListenersRef)
@@ -148,8 +150,11 @@ export function useTabStripOverflowNavigation({
     }
 
     const disconnectResizeObservers = bindTabStripContentResizeObservers(el, handleStripResize)
+    closeWidthsRef.current = bindTabStripCloseWidths(el, handleStripResize)
 
     return () => {
+      closeWidthsRef.current?.dispose()
+      closeWidthsRef.current = null
       el.removeEventListener('scroll', onScroll)
       disconnectResizeObservers()
     }
@@ -205,6 +210,7 @@ export function useTabStripOverflowNavigation({
     const tabIds: ReadonlySet<string> = new Set(slotIdsRef.current)
     prevStripRef.current = { worktreeId, tabIds }
     if (!prev || prev.worktreeId !== worktreeId) {
+      closeWidthsRef.current?.release()
       hoverDeferredRevealIdsRef.current = new Set()
       updateTabStripOverflowState()
       return
@@ -213,7 +219,10 @@ export function useTabStripOverflowNavigation({
     // Why identities, not a count: a tab that replaces another opens without the strip growing.
     const tabOpened = [...tabIds].some((id) => !prev.tabIds.has(id))
     tabClosedThisCommitRef.current = !tabOpened && [...prev.tabIds].some((id) => !tabIds.has(id))
-    if (tabClosedThisCommitRef.current) {
+    if (tabOpened) {
+      closeWidthsRef.current?.release()
+    } else if (tabClosedThisCommitRef.current) {
+      closeWidthsRef.current?.onClose()
       tabCloseGenerationRef.current += 1
     }
     const scrollToEnd = (stick: boolean): void => {
