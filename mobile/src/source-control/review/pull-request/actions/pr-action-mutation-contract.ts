@@ -12,12 +12,16 @@ export type PrActionBusyKey =
   | { kind: 'reviewer'; login: string }
   | { kind: 'rerun' }
 
+export function reviewerLoginKey(login: string): string {
+  return login.trim().toLowerCase()
+}
+
 export function busyKeyEquals(a: PrActionBusyKey | null, b: PrActionBusyKey): boolean {
   if (!a || a.kind !== b.kind) {
     return false
   }
   if (a.kind === 'reviewer' && b.kind === 'reviewer') {
-    return a.login === b.login
+    return reviewerLoginKey(a.login) === reviewerLoginKey(b.login)
   }
   return true
 }
@@ -26,7 +30,6 @@ export type PrActionsEngineConfig = {
   mutations: PrActionMutations
   provider?: PrSidebarProvider
   prNumber: number
-  headSha?: string | null
   prRepo?: GitHubPrRepoSlug | null
   gitlabProject?: GitLabProjectRef | null
   /** Re-reads what the settled action changed. */
@@ -91,6 +94,7 @@ export type PrActionMutations = {
   rerunChecks: (args: {
     prNumber: number
     headSha?: string | null
+    expectedHeadSha?: string | null
     failedOnly?: boolean
     prRepo?: GitHubPrRepoSlug | null
   }) => Promise<GitHubPrMutationOutcome>

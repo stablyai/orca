@@ -32,6 +32,7 @@ import { BotChatStatusSlot, useBotChatLabel } from '../chats/BotChatOriginIcon'
 import { BotChatPaging, BotChatRowEnd } from './BotChatRowControls'
 import { BotChatTreeWorkerRow } from './BotChatTreeWorkerRow'
 import { BotChatContextMenu, BotChatMoreButton, botChatHasMenu } from './BotChatRowMenu'
+import { BotChatShareMark } from './BotChatShareMark'
 import { openWorkspaceChatRow } from '../chats/bot-session-open'
 
 function replyStatus(t: ReturnType<typeof useTranslate>, chat: BotChatTreeChat): string {
@@ -313,6 +314,7 @@ export function BotChatTreeGroup({
               >
                 {title}
               </span>
+              <BotChatShareMark bot={bot} chat={chat} />
               {chat.unseen ? (
                 <span className="shrink-0 rounded border border-input px-1 text-[10px] leading-[14px] font-semibold text-foreground">
                   {t('bots.chats.newTag', 'New')}

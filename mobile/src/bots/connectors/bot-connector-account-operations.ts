@@ -4,7 +4,8 @@
 import * as z from 'zod'
 import {
   BotGitHubConnectStart,
-  BotGitHubConnectState
+  BotGitHubConnectState,
+  BotGitHubConnectUsed
 } from '#shared/bots/connectors/bot-github-connect'
 import { GoogleSetupStepStateSchema } from '#shared/google/google-setup-run'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
@@ -93,10 +94,7 @@ export const gitHubUnlink = operation('bots.github.unlink', result(z.unknown().o
 /** Connecting an account to one bot: a code for GitHub's page, then who signed in there. */
 export const gitHubConnectAccount = operation('bots.github.connectAccount', BotGitHubConnectStart)
 export const gitHubConnectState = operation('bots.github.connectState', BotGitHubConnectState)
-export const gitHubUseAccount = operation(
-  'bots.github.useAccount',
-  z.looseObject({ connected: z.boolean() })
-)
+export const gitHubUseAccount = operation('bots.github.useAccount', BotGitHubConnectUsed)
 export const gitHubCancelConnect = operation('bots.github.cancelConnect', z.unknown())
 export const gitHubDisconnectAccount = operation('bots.github.disconnectAccount', z.unknown())
 

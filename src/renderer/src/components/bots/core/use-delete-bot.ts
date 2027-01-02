@@ -57,6 +57,14 @@ export async function deleteConfirmedBot({
     answer = await deleteBot(bot, plan ? { confirmed: plan } : {})
     void (answer.changed && stop())
     showCopiesLeft(bot, answer.copiesLeft)
+    if (answer.deleted && answer.googleSetupCleanupUnconfirmed) {
+      toast.warning(
+        translate(
+          'bots.google.cleanupUnconfirmed',
+          'Bot deleted. Some Google setup details may still be saved on the host.'
+        )
+      )
+    }
     return !answer.changed
   }
   const home = homeOf(bot)

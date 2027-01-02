@@ -121,8 +121,8 @@
         "captionBuiltIn": "Orca 기본 제공",
         "captionRegistry": "공식 ACP 레지스트리",
         "checksumLabel": "SHA-256",
-        "checksumSidecar": "별도의 .sha256 파일로 검증됨",
-        "checksumSidecarNotice": "이 게시자는 레지스트리에 SHA-256을 직접 기재하지 않았습니다. Orca는 추가하기 전에 별도의 .sha256 파일을 확인하며, 공개된 파일이 없으면 추가를 취소합니다.",
+        "checksumSidecar": ".sha256 파일 또는 GitHub 릴리스로 검증됨",
+        "checksumSidecarNotice": "이 게시자는 레지스트리에 SHA-256을 직접 기재하지 않았습니다. Orca는 추가하기 전에 .sha256 파일 또는 GitHub 릴리스의 체크섬을 확인하며, 둘 다 공개되지 않았으면 추가를 취소합니다.",
         "chipAll": "전체",
         "chipBuiltIn": "기본 제공",
         "customHeading": "사용자 지정 에이전트 추가",
@@ -171,6 +171,7 @@
         "envHelp": "한 줄에 KEY=value 한 쌍씩 입력하세요. 에이전트 프로세스에 전달됩니다.",
         "envLabel": "환경 변수(선택 사항)",
         "envPlaceholder": "MISTRAL_API_KEY=...\nLOG_LEVEL=info",
+        "removeDescription": "Orca가 {{host}}에서 이 에이전트의 명령, 환경 변수 및 기타 설정을 삭제합니다. 이 작업은 되돌릴 수 없습니다.",
         "errorCommand": "실행할 파일 이름이나 경로를 입력하세요.",
         "errorEnv": "환경 변수 줄이 올바르지 않습니다: {{line}}. KEY=value 형식을 사용하세요.",
         "errorIconUrl": "아이콘 URL은 https://로 시작하는 유효한 URL이어야 합니다.",
@@ -2791,6 +2792,9 @@
     "waitForSettings": "설정 검색 다시 기다리기",
     "waitAgain": "다시 기다리기",
     "taskSearchLoading": "작업 검색 중…",
+    "taskAndChatSearchLoading": "작업 및 채팅 검색 중…",
+    "chatSearchLoading": "채팅 검색 중…",
+    "messageSearchSlow": "메시지 검색 중…",
     "taskSearchFailed": "일부 작업 소스를 검색할 수 없습니다",
     "taskSearchRetry": "다시 시도",
     "goToWebsite": "{{value0}}(으)로 이동",
@@ -14449,6 +14453,8 @@
         "PluginContributionActionPanel": {
           "open": "패널 열기",
           "openName": "패널 열기: {{value0}}",
+          "openPage": "페이지 열기",
+          "openPageName": "페이지 열기: {{value0}}",
           "needsWorkspace": "열린 워크스페이스가 필요합니다"
         },
         "PluginContributionActionLanguage": {
@@ -15115,6 +15121,9 @@
           "updating": "{{host}}의 Orca 업데이트 중…",
           "starting": "{{host}}의 Orca 시작 중…",
           "notServing": "Orca가 {{host}}의 서버 응답 여부를 확인하지 못했습니다.",
+          "programMissing": "{{host}}의 Orca 서버 파일이 없거나 읽을 수 없어 서버가 실행되고 있지 않습니다. 연결하면 파일을 다시 설치합니다.",
+          "hostDiskFull": "{{host}}의 디스크가 가득 차서 Orca 서버가 실행되고 있지 않습니다. 디스크 공간을 확보한 다음 다시 연결하세요.",
+          "hostNoWrite": "{{host}}에 있는 Orca 폴더에 쓸 수 없어 Orca 서버가 실행되고 있지 않습니다. 사용 중인 계정에 쓰기 권한을 부여하세요. 서버가 저절로 시작되지 않으면 다시 연결하세요.",
           "hostNewer": "이 앱보다 새로운 Orca 서버를 실행합니다. 해당 버전을 유지합니다.",
           "failureDetails": "세부 정보",
           "cause": {
@@ -15584,13 +15593,14 @@
           "typeIconTheme": "파일 아이콘 테마",
           "typeSyntax": "구문 강조",
           "typeInstructions": "에이전트 지침",
-          "typePanel": "사이드바 패널",
+          "typePanel": "패널",
           "typeWorker": "백그라운드 코드",
           "adds": "Orca에 추가되는 항목",
           "replaces": "{{value0}}의 단축키를 대체합니다",
           "changeShortcuts": "단축키에서 변경",
           "command": "명령",
           "panel": "사이드바 패널",
+          "page": "전체 페이지",
           "recipe": "머신 레시피",
           "mcpServer": "MCP 서버",
           "chatApp": "채팅 앱",
@@ -22434,11 +22444,12 @@
         "startNoAnswerStep": "과부하 상태인지 확인한 다음 메시지를 다시 보내세요.",
         "startNoAnswerHint": "Linux라면 사용자 서비스(systemd)가 응답하지 않는 것일 수 있습니다.",
         "startServiceRestarted": "이 채팅을 시작하는 동안 Orca의 백그라운드 서비스가 다시 시작되었습니다.",
+        "startModelProviderMissing": "{{agent}}에서 이 채팅의 모델 공급자를 찾을 수 없습니다. config.toml에 다시 추가하거나 새 채팅을 시작하세요.",
         "startServerLog": "자세한 내용은 그 컴퓨터의 Orca 데이터 폴더에 있는 서버 로그 logs/orcad.trace.ndjson에서 확인할 수 있습니다.",
         "mcpServerFailed": "{{server}} MCP 서버에 연결하지 못했습니다. 다시 연결하거나 제거하세요.",
         "codexSystemHomeMissing": "이 채팅을 시작하려 할 때 Codex CLI 로그인의 폴더가 없었습니다. 이 채팅을 실행하는 컴퓨터에서 이 채팅과 같은 HOME을 사용하는 터미널을 열고 지원되는 동일한 Codex 설치로 `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server`를 실행하세요. Codex가 ~/.codex를 생성하면 해당 명령을 중지하고 채팅을 다시 시도하세요.",
         "autoPermissionUnavailable": "이 컴퓨터 또는 계정에서는 {{agent}}의 ‘자동 승인’ 옵션을 사용할 수 없습니다. 다른 권한을 선택한 후 메시지를 다시 보내세요.",
-        "conversationOpenElsewhere": "다른 Codex 창, 터미널 또는 채팅에서 이 대화가 열려 있습니다. 해당 위치에서 닫고 다시 시도하세요.",
+        "conversationOpenElsewhere": "이 채팅은 다른 앱, 터미널 또는 채팅에서 열려 있습니다. 해당 위치에서 닫고 다시 시도하세요.",
         "sessionSignInChanged": "로그인 설정이 변경되어 이 채팅은 새 Antigravity 대화로 이어집니다.",
         "sessionModels": "Antigravity에서 사용 가능한 모델이 이 채팅의 이전 대화와 일치하지 않아 새 대화로 이어집니다.",
         "sessionUnreadable": "Orca가 이 Antigravity 대화의 저장된 기록을 읽지 못해 채팅이 새 대화로 이어집니다.",
@@ -23870,6 +23881,7 @@
       "botRequest": {
         "notSentTo": "전달되지 않은 대상",
         "asked": "질문 대상",
+        "answered": "답변함",
         "handedTo": "인계 대상",
         "paused": "{{bot}}이(가) 일시 중지되었습니다.",
         "botsOff": "봇이 꺼져 있습니다.",
@@ -23910,7 +23922,7 @@
       "fork": {
         "action": "이 응답에서 분기",
         "lockedAction": "채팅 분기",
-        "lockedHint": "또는 마지막 응답에서 분기한 다음 새 채팅에서 메시지를 보내세요.",
+        "lockedHint": "이 채팅은 다른 앱, 터미널 또는 채팅에서 열려 있습니다. 해당 위치에서 닫거나 분기하세요.",
         "pending": "이 채팅 분기 중…",
         "checking": "이 채팅을 분기할 수 있는지 확인 중…",
         "tooltip": "이 응답에서 분기합니다. 새 채팅에는 이 턴의 끝까지 전체 응답이 포함됩니다.",
@@ -24355,7 +24367,7 @@
         "notConnected": "연결되지 않았음",
         "pairedComputer": "페어링된 컴퓨터",
         "waitingForYou": "내 승인 대기 중",
-        "waitingOn": "{{computer}}에서 승인 대기 중"
+        "waitingForApproval": "승인 대기 중"
       },
       "dock": {
         "label": "메시지 상자와 프롬프트"
@@ -27488,6 +27500,7 @@
     },
     "loadingActivity": "활동 로드 중…",
     "loadingBots": "봇 불러오는 중…",
+    "loadingThreads": "스레드 불러오는 중…",
     "startupWorktreeRefresh": {
       "loading": "워크스페이스를 찾는 중…"
     },
@@ -29177,8 +29190,19 @@
       "switch": "전환",
       "usageOnly": "사용량만",
       "openBrowser": "브라우저 열기",
-      "approveAccess": "액세스를 허용하면 Orca에 계정이 추가됩니다.",
-      "googleCode": "Google에서 받은 코드 입력"
+      "approveAccess": "액세스를 허용하면 Orca에 계정이 추가됩니다."
+    },
+    "googleSignIn": {
+      "title": "Antigravity에 로그인",
+      "openDetail": "Google로 로그인한 다음 Google에서 제공하는 코드를 붙여넣으세요.",
+      "continue": "Google로 계속하기",
+      "opening": "Google 여는 중…",
+      "pasteTitle": "코드 붙여넣기",
+      "pasteDetail": "로그인하면 Google에서 코드를 표시합니다.",
+      "verifyDetail": "Antigravity에서 코드를 확인하고 있습니다.",
+      "openAgain": "Google 다시 열기",
+      "failedTitle": "로그인을 완료하지 못했습니다",
+      "retry": "다시 시도"
     },
     "mistralVibe": {
       "description": "vibe CLI와 같은 로그인 정보로 Vibe Code의 월간 예산을 표시합니다.",
@@ -32711,6 +32735,7 @@
         "expired": "코드가 만료되었습니다.",
         "denied": "GitHub에서 로그인이 취소되었습니다.",
         "failed": "GitHub에 연결할 수 없습니다.",
+        "notSaved": "Orca가 계정을 저장하지 못했습니다.",
         "open": "GitHub 열기",
         "newCode": "새 코드 받기",
         "copyCode": "코드 복사",
@@ -35644,6 +35669,7 @@
       }
     },
     "google": {
+      "cleanupUnconfirmed": "봇을 삭제했습니다. 일부 Google 설정 정보가 호스트에 남아 있을 수 있습니다.",
       "turnOn": {
         "title": "{{name}}에서 Google을 켤까요?",
         "confirm": "켜기"
@@ -36820,6 +36846,13 @@
       "wordsGo": "{{name}}의 “{{words}}” 문구가 사라집니다.",
       "today": "현재 문구",
       "declines": "{{name}}의 요청이 거절됩니다."
+    },
+    "chatShare": {
+      "sharedWithEveryone": "{{name}}을(를) 사용하는 모든 사람과 공유됨",
+      "everyone": "{{name}}을(를) 사용하는 모든 사람",
+      "note": "채팅 전체를 읽고 메시지를 쓸 수 있습니다.",
+      "share": "채팅 공유",
+      "failed": "이 채팅의 공유 대상을 변경하지 못했습니다"
     }
   },
   "plugins": {
@@ -37285,6 +37318,12 @@
       "workerOwed": "오케스트레이션이 아직 이 채팅을 기다리고 있습니다",
       "home": "관리형 에이전트의 홈 채팅은 삭제할 수 없습니다"
     }
+  },
+  "pluginPages": {
+    "toolbar": "플러그인 페이지",
+    "more": "플러그인 페이지 더 보기",
+    "moveOutOfMore": "‘더 보기’에서 꺼내기",
+    "description": "{{name}} 플러그인 페이지"
   },
   "activityBar": {
     "moveUp": "위로 이동",
@@ -38252,6 +38291,13 @@
     "queued": "대기 중",
     "readyForReview": "리뷰 준비 완료로 표시",
     "resolveComments": "댓글 해결",
-    "resolveConflicts": "충돌 해결"
+    "resolveConflicts": "충돌 해결",
+    "copyLink": "링크 복사",
+    "copyLinkFailed": "링크를 복사하지 못했습니다",
+    "editTitle": "제목 수정",
+    "linkCopied": "링크를 복사했습니다",
+    "notLinked": "이 {{review}}은 이 워크스페이스에 연결되어 있지 않습니다.",
+    "openedAt": "{{date}}에 열림",
+    "refreshing": "새로고침 중…"
   }
 }

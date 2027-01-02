@@ -244,6 +244,35 @@ it.each([
   }
 })
 
+it('never submits a draft the person left unsent before Orca quit, however long ago', async () => {
+  const last = await createRuntime(null, { launchAgent: 'claude' })
+  const { output, records, screens } = last.runtime.parts
+  screens.synchronizePtyOutputSequenceFromProvider(PTY_ID, { generation: 'reset', value: 0 }, 0)
+  records.terminalRunFacts.recordInput(PTY_ID, 'driving', 'do not deploy unless ')
+  await output.saveReattachedPaintLedger()
+
+  const claude = await claudeWithMail()
+  try {
+    const restoredAt = Date.now()
+    await claude.runtime.parts.output.restorePersonTyping()
+    // Idle sleep and account switches end the process, and the draft with it, unless this is recent.
+    const { lastInputAt } = claude.runtime.parts.views.getTerminalAttention(PTY_ID)
+    expect(lastInputAt).toBeGreaterThanOrEqual(restoredAt)
+    await claude.paint(claudeComposer('do not deploy unless '))
+    const deliveredAt = claude.sendMail()
+
+    await vi.advanceTimersByTimeAsync(45 * MINUTE)
+    expect(claude.write).not.toHaveBeenCalled()
+    expect(deliveredAt()).toBeNull()
+
+    await claude.paint(claudeComposer())
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(pointerCount(claude.write)).toBe(1)
+  } finally {
+    claude.db.close()
+  }
+})
+
 it('does not hold mail for an undimmed suggestion in an unfocused full-screen box', async () => {
   const claude = await claudeWithMail(unfocusedComposer)
   try {

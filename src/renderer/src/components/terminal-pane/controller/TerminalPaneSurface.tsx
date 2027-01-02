@@ -1,6 +1,7 @@
 import { useTerminalPaneEndActions } from './use-terminal-pane-end-actions'
-import { Fragment, Suspense, useState, type CSSProperties } from 'react'
-import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
+import { Fragment, useState, type CSSProperties } from 'react'
+import { lazyWithLocalRetry } from '@/app-shell/startup/lazy-with-retry'
+import { LazyOverlayBoundary } from '@/components/error-boundaries/LazyOverlayBoundary'
 import { TerminalRestoringPlaceholder } from '../mounting/TerminalRestoringPlaceholder'
 import { terminalPaneMenuAgentIdProps } from '../context-menu/terminal-pane-menu-agent-session-actions'
 import { TerminalPaneFileDropOwners } from '../input/file-drop/TerminalPaneFileDropOwner'
@@ -34,7 +35,7 @@ import { useWslHostStartCardReplacesPaneError } from '../pty-transport/recovery/
 import { terminalPaneMenuAddToChat } from '../clipboard/terminal-pane-menu-copy-actions'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 
-const TerminalContextMenu = lazy(() => import('../context-menu/TerminalContextMenu'))
+const TerminalContextMenu = lazyWithLocalRetry(() => import('../context-menu/TerminalContextMenu'))
 
 export function TerminalPaneSurface({ groups }: { groups: TerminalPaneGroups }): React.JSX.Element {
   const paneEndActions = useTerminalPaneEndActions(groups)
@@ -279,8 +280,13 @@ export function TerminalPaneSurface({ groups }: { groups: TerminalPaneGroups }):
         chatView={groups.chatView}
       />
       {Boolean(terminalManager) && (contextMenu.open || (isActive && hasOpenedContextMenu)) ? (
-        <Suspense fallback={null}>
+        <LazyOverlayBoundary
+          boundaryId="terminal.context-menu"
+          openKey={contextMenu.open}
+          onFail={() => contextMenu.setOpen(false)}
+        >
           <TerminalContextMenu
+            fallback={null}
             open={contextMenu.open}
             onOpenChange={contextMenu.setOpen}
             onRestoreTerminalFocus={contextMenu.onRestoreTerminalFocus}
@@ -328,7 +334,7 @@ export function TerminalPaneSurface({ groups }: { groups: TerminalPaneGroups }):
             onCopyPaneId={contextMenu.onCopyPaneId}
             {...terminalPaneMenuAgentIdProps(contextMenu, menuAgentIds)}
           />
-        </Suspense>
+        </LazyOverlayBoundary>
       ) : null}
       {(isActive || isVisible) && (
         <TerminalPaneHeaderOverlay

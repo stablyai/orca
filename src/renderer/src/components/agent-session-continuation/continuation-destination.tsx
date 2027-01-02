@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { DynamicAgentIcon } from '@/components/agent/icons/AgentIcon'
 import type { AgentPickerChoice } from '@/components/agent/agent-picker-search-rows'
+import { customChatFoldedWordsMatch } from '@/components/agent/picker-catalog/custom-chat-picker'
 import type {
   AgentPickerDraft,
   AgentPickerEntry
@@ -97,11 +98,8 @@ export function resolveContinuationDestination(args: {
       checked: selectedCustomAgent?.agent === custom.agent,
       icon: iconAt(14),
       iconAt,
-      matches: (query: string) => {
-        const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean)
-        const haystack = `${custom.label} ${custom.agent}`.toLowerCase()
-        return words.every((word) => haystack.includes(word))
-      },
+      matches: (query: string) =>
+        customChatFoldedWordsMatch(`${custom.label} ${custom.agent}`, query),
       onSelect: () => args.onPick(custom.agent)
     }
   })

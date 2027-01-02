@@ -19,7 +19,7 @@ type WakeRead = {
 const wakeReadsByPath = new Map<string, Set<WakeRead>>()
 
 /** Bound on how long a background read waits for a user act's read before reading anyway. */
-export const FILE_EXPLORER_WAKE_WAIT_MS = 20_000
+const FILE_EXPLORER_WAKE_WAIT_MS = 20_000
 /** A root listed this recently needs no relist when a distro-running signal arrives. */
 const FILE_EXPLORER_ROOT_FRESH_MS = 5_000
 

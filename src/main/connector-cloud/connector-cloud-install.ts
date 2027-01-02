@@ -135,10 +135,9 @@ export function createConnectorCloud({
       const chat = getStructuredAgentSessionHost()
       const lastWrite =
         worker.chatSessionId && chat
-          ? await chat.conversation(worker.chatSessionId).then(
-              (session) => session.journal.reads.lastActivityAt(),
-              () => 0
-            )
+          ? await chat
+              .readJournal(worker.chatSessionId, (reads) => reads.lastActivityAt())
+              .catch(() => 0)
           : 0
       return {
         working: worker.state === 'working',

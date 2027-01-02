@@ -42,8 +42,10 @@ export default function ProjectViewWrapper({
     [sourceHostId]
   )
   const tableState = useProjectViewTable(selectedRepoIds, sourceTarget)
+  const activeViewId = tableState.viewId ?? tableState.table?.selectedView.id ?? null
   const rowActions = useProjectRowActions({
     table: tableState.table,
+    viewId: activeViewId,
     currentCacheKey: tableState.currentCacheKey,
     selectedRepoIds
   })

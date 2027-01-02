@@ -50,6 +50,54 @@ export const splitForwardedText = (
     : { text, forwarded: [] }
 }
 
+/** The quoted excerpt, or the whole message replied to, and its files. */
+function quotedText(msg: TelegramMessage, parent: TelegramMessage | undefined): string {
+  const files = (parent ? listTelegramAttachments(parent) : []).map(
+    ({ kind, name, mimeType: type }) => ({ kind, name, type })
+  )
+  const quote = msg.quote
+  let excerpt = quote?.text
+  if (quote?.text) {
+    // A folded album keeps the first item's quote but can borrow a later item's parent.
+    const firstItem = msg.album?.[0]
+    const quoteParent = firstItem ? getRealReply(firstItem) : parent
+    const editDate = quoteParent?.edit_date
+    // Telegram's timestamps cannot order an edit and a reply sent in the same second.
+    if (editDate === undefined || editDate < msg.date) {
+      excerpt = telegramQuoteWithLinks(quote, quoteParent)
+    }
+  }
+  return [
+    excerpt || (parent && telegramTextWithLinks(parent)),
+    formatConnectorFileLines(files, null, 'telegram')
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+}
+
+/** Whether the quoted person may ask the bot; its own words need no note. */
+function quotedAccess(
+  { telegramBotId, ownerUserId }: Pick<TelegramBotRef, 'telegramBotId' | 'ownerUserId'>,
+  bot: Pick<Bot, 'members'>,
+  msg: TelegramMessage,
+  parent: TelegramMessage | undefined
+): ReturnType<typeof quotedAuthorAccess> {
+  const from = parent?.from
+  return from && String(from.id) === telegramBotId
+    ? {}
+    : quotedAuthorAccess(bot, 'telegram', telegramBotId, ownerUserId, String(msg.chat.id), {
+        id: from && String(from.id),
+        fromBot: from?.is_bot ?? false
+      })
+}
+
+function quotedAuthorName(parent: TelegramMessage | undefined): string | undefined {
+  const chat = parent?.sender_chat
+  return chat
+    ? (visibleName(chat.title) ?? visibleName(chat.username))
+    : parent?.from && displayNameOf(parent.from)
+}
+
 export function quotedTelegramContext(
   botRef: Pick<TelegramBotRef, 'telegramBotId' | 'ownerUserId'>,
   bot: Pick<Bot, 'members'>,
@@ -66,43 +114,18 @@ export function quotedTelegramContext(
   ) {
     return []
   }
-  const files = (parent ? listTelegramAttachments(parent) : []).map(
-    ({ kind, name, mimeType: type }) => ({ kind, name, type })
-  )
-  const quote = msg.quote
-  let excerpt = quote?.text
-  if (quote?.text) {
-    // A folded album keeps the first item's quote but can borrow a later item's parent.
-    const firstItem = msg.album?.[0]
-    const quoteParent = firstItem ? getRealReply(firstItem) : parent
-    const editDate = quoteParent?.edit_date
-    // Telegram's timestamps cannot order an edit and a reply sent in the same second.
-    if (editDate === undefined || editDate < msg.date) {
-      excerpt = telegramQuoteWithLinks(quote, quoteParent)
-    }
-  }
-  const text = [
-    excerpt || (parent && telegramTextWithLinks(parent)),
-    formatConnectorFileLines(files, null, 'telegram')
-  ]
-    .filter(Boolean)
-    .join('\n\n')
+  const text = quotedText(msg, parent)
   if (!text) {
     return []
   }
-  const { telegramBotId, ownerUserId } = botRef
-  const from = parent?.from
-  const access =
-    from && String(from.id) === telegramBotId
-      ? {}
-      : quotedAuthorAccess(bot, 'telegram', telegramBotId, ownerUserId, String(msg.chat.id), {
-          id: from && String(from.id),
-          fromBot: from?.is_bot ?? false
-        })
-  const chat = parent?.sender_chat
-  const author = chat
-    ? (visibleName(chat.title) ?? visibleName(chat.username))
-    : from && displayNameOf(from)
-  const name = author ? { name: author } : {}
-  return [{ kind: 'quoted', ...name, ...access, text: forwardedLabel(parent) + text }]
+  const access = quotedAccess(botRef, bot, msg, parent)
+  const author = quotedAuthorName(parent)
+  return [
+    {
+      kind: 'quoted',
+      ...(author ? { name: author } : {}),
+      ...access,
+      text: forwardedLabel(parent) + text
+    }
+  ]
 }

@@ -5,9 +5,13 @@ import { handOverCoordinatorChatRuns } from '../../../../orchestration/db/runs/r
 import { startRestingQuestionReconciler } from '../../../../orchestration/mailbox/questions/question-reconciler.test-fixture'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import { caller, DOCS_CHAT, RANGER_CHAT, WORKER } from './bot-recipient.test-fixture'
+import {
+  recordTurn,
+  setupAskedChat,
+  setupChatLeavingRunning
+} from './asked-chat-coordinator.test-fixture'
 import { workerAskNotices } from './worker-ask-notices'
 import { installQuestionReconciler } from '../../../../orchestration/mailbox/questions/question-reconciler-install'
-import { AgentHookServer } from '../../../../../agent-hooks/server/agent-hook-server'
 import { CODEX_ASYNC_QUESTION_TOOL } from '#shared/native-chat/input/questions/codex-async-question-input'
 import { importFederatedControlMessage } from '../../../../orchestration/legacy-remote/federation-control-message'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
@@ -20,10 +24,7 @@ import {
   HOST_TEST_NOW,
   HOST_TEST_THREAD
 } from '../../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
-import {
-  createQueuedMessageTestRig,
-  type QueuedMessageTestRig
-} from '../../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { createQueuedMessageTestRig } from '../../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalItemBody
@@ -467,93 +468,6 @@ it('stops holding an ask when a start never brings its coordinator back', async 
   expect(await told()).toBe('unanswered')
 })
 
-/** A send the agent took, and where its turn stands now. */
-async function recordTurn(
-  rig: QueuedMessageTestRig,
-  id: string,
-  state: 'running' | 'completed' | 'interrupted',
-  outcome?: AgentJournalTurnOutcome
-): Promise<void> {
-  await rig.journal().appendItem(
-    { provider: 'codex', threadId: HOST_TEST_THREAD, turnId: `turn-of-${id}`, ordinal: 0 },
-    {
-      kind: 'turn',
-      turnId: `turn-of-${id}`,
-      startedAt: HOST_TEST_NOW,
-      userItemId: agentJournalSubmissionKey(id),
-      ...(state === 'running' ? { state } : { state, outcome, completedAt: HOST_TEST_NOW })
-    },
-    { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-  )
-  // The agent echoes a send only after its turn started, so no idle moment shows in between.
-  await rig.settleAccepted(id, id)
-}
-
-/** A real chat that coordinates a worker and took its ask in a turn still running. */
-async function setupAskedChat({
-  receives = true,
-  ...options
-}: { receives?: boolean } & Parameters<typeof createQueuedMessageTestRig>[0] = {}) {
-  const harness = createOrchestrationRpcHarness()
-  const { db, runtime } = harness.setup(false)
-  const coordinator = caller(DOCS_CHAT)
-  const rig = await createQueuedMessageTestRig({ sessionId: coordinator.sessionId, ...options })
-  setStructuredAgentSessionHost(rig.host)
-  const duringDecision = vi.fn()
-  const { reconciler, stop } = installQuestionReconciler(db, {
-    takersBack: Promise.resolve(),
-    isShuttingDown: () => getStructuredAgentSessionHost() === null,
-    reads: {
-      liveSession: (root) => root,
-      chatReceiving: () => (receives ? DOCS_CHAT : null),
-      chatHandingOver: () => false,
-      terminal: () => null,
-      terminalHandingOver: () => false,
-      botDeleted: () => false
-    },
-    notices: async (taker) => {
-      duringDecision()
-      return workerAskNotices(runtime, taker)
-    },
-    sessionParty: (sessionId) => `session:${sessionId}`,
-    terminalOfPty: () => null,
-    terminalOfPane: () => null,
-    subscribePtys: () => () => {},
-    subscribePanes: () => () => {}
-  })
-  onTestFinished(async () => {
-    stop()
-    setStructuredAgentSessionHost(null)
-    await rig.dispose()
-    harness.cleanup()
-  })
-  const run = db.runs.createRun({
-    objective: 'Review',
-    coordinatorHandle: null,
-    coordinatorPaneKey: null,
-    coordinatorOrcaSessionId: coordinator.orcaSessionId
-  })
-  const task = db.tasks.createTask({ spec: 'Ship', runId: run.id })
-  const { message } = db.questions.createQuestion({
-    runId: run.id,
-    dispatchId: createRootDispatch(db, task.id, 'term_worker').id,
-    askerHandle: 'term_worker',
-    question: 'Ship?'
-  })
-  const told = () => db.questions.getQuestion(message.id)?.told
-  const decided = async () => {
-    await rig.host.collaboratorsForTests().clientDelivery.reobserveTurnEnd(DOCS_CHAT)
-    await reconciler.settled()
-  }
-
-  const first = await rig.workingSend()
-  await recordTurn(rig, first, 'running')
-  db.inbox.markAsRead([message.id], { kind: 'session', sessionId: DOCS_CHAT })
-  await decided()
-  expect(told()).toBeNull()
-  return { db, rig, first, message, told, decided, reconciler, duringDecision }
-}
-
 it("leaves an ask open when Orca stops during its chat coordinator's turn", async () => {
   const { told, reconciler, duringDecision } = await setupAskedChat()
   duringDecision.mockImplementationOnce(() => setStructuredAgentSessionHost(null))
@@ -624,43 +538,6 @@ it.each([
   }
 )
 
-/** A chat coordinator that took an ask and ended its turn with this work still running. */
-async function setupChatLeavingRunning(
-  description: string,
-  kind: 'command' | 'agent' | 'workflow' = 'command'
-) {
-  const server = new AgentHookServer()
-  const chat = await setupAskedChat({
-    agent: 'claude',
-    hostDeps: {
-      statusSink: {
-        publish: (summary, subject) => server.ingestStructuredStatus(summary, subject),
-        forget: (subject) => server.dropStructuredStatus(subject),
-        publishChildWork: (subject, items, provider, authority) =>
-          server.structuredChildWork.ingest(subject, items, provider, authority),
-        readChildWorkRecords: (subject) => server.structuredChildWork.records(subject)
-      }
-    }
-  })
-  const handle = { idKind: 'task_id', id: 'task-1' } as const
-  const child = {
-    handle,
-    kind,
-    residency: 'background',
-    state: 'working',
-    description,
-    stoppable: true
-  } as const
-  const publish = (
-    ...work: Parameters<QueuedMessageTestRig['host']['publishChildWorkEvidence']>[1]
-  ) => chat.rig.host.publishChildWorkEvidence(DOCS_CHAT, work)
-  publish({ type: 'live', observedAt: Date.now(), child })
-  await recordTurn(chat.rig, chat.first, 'completed', 'success')
-  await chat.decided()
-  const end = { type: 'ended', observedAt: Date.now(), handle, outcome: 'succeeded' } as const
-  return { ...chat, publish, end }
-}
-
 it("holds an ask for a check its chat coordinator left running, until the coordinator's reaction to it answers nothing", async () => {
   const { rig, told, decided, end } = await setupChatLeavingRunning('npm test')
   expect(told()).toBeNull()
@@ -694,6 +571,22 @@ it.each([
     await vi.waitFor(() => expect(told()).toBe('unanswered'))
   }
 )
+
+it("holds an ask for an OpenCode coordinator's subagent, then for the turn its end starts", async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
+  vi.setSystemTime(HOST_TEST_NOW + 1)
+  const { told, decided, publish, end } = await setupChatLeavingRunning(
+    'Review',
+    'agent',
+    'opencode'
+  )
+  expect(told()).toBeNull()
+  publish(end)
+  await decided()
+  expect(told()).toBeNull()
+  vi.advanceTimersByTime(30_000)
+  await vi.waitFor(() => expect(told()).toBe('unanswered'))
+})
 
 it('tells an ask at once when its chat coordinator only waits for mail in the background', async () => {
   const { told } = await setupChatLeavingRunning('orca orchestration check --wait')

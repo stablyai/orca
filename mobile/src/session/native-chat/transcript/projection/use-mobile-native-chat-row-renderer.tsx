@@ -1,4 +1,5 @@
 import { useCallback, useMemo } from 'react'
+import { useMobileTuiAgentLabels } from '../../../../agents/use-mobile-tui-agent-label'
 import { useHostUpdateToast } from '../../../../host-update-notice/HostUpdateNotice'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
@@ -38,9 +39,10 @@ export function useMobileNativeChatRowRenderer({
   const t = useMobileTranslation()
   // Once per chat: a notice only a newer Orca fixes names the chat's computer.
   const hostUpdateLine = useHostUpdateToast().message
+  const agentLabel = useMobileTuiAgentLabels()
   const unsent = useMemo(
-    () => mobileNativeChatUnsentNotices(turnJournal, agent, t, hostUpdateLine),
-    [turnJournal, agent, t, hostUpdateLine]
+    () => mobileNativeChatUnsentNotices(turnJournal, agent, t, hostUpdateLine, agentLabel),
+    [turnJournal, agent, t, hostUpdateLine, agentLabel]
   )
   const { resolveRow: resolveTurnRow, onToggleTurn } = turns
   const lookups = useMemo(

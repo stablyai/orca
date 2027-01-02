@@ -1,6 +1,7 @@
 // A host's GitHub sign-ins for its bots, and what a bot's chat starts with to use them.
 import { join } from 'node:path'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { sharesToolProcess } from '../../agent-acp/acp-launch-registry'
 import type { Bot } from '#shared/bot-types'
 import { BoundedMap } from '#shared/collections/bounded-map'
 import {
@@ -15,6 +16,7 @@ import {
 import type { ConnectorGitHubState } from '#shared/connector-bot-github-contract'
 import type { ConnectorGitHubInstallations } from '../../connector-cloud/connector-github-installations'
 import type { ConnectorCloud } from '../../connector-cloud/connector-cloud'
+import { missesFirstAnswer } from '../../connector-cloud/connector-first-answer'
 import { withBotsCloudClient } from '../../connector-cloud/bots-cloud-client'
 import { getMainHttpClient } from '../../network/http-client'
 import type { BotController } from '../core/bot-controller'
@@ -23,7 +25,6 @@ import {
   botWorksAsApp,
   gitHubIsHandledOutside,
   gitHubWorksAs,
-  hasNoGitHub,
   mayWorkAsApp,
   takesAppSignIn,
   type BotGitHubSignInDeps
@@ -42,11 +43,21 @@ import {
   NO_GITHUB_TOKEN
 } from '#shared/bots/connectors/bot-github-stand-in-env'
 import { prepareBotGitHubStandIn } from './bot-github-stand-in'
+import {
+  BOT_GITHUB_ACCOUNT_ENV,
+  NO_ACCOUNT,
+  noteChatStart,
+  noteStartedAccount,
+  startedAccount
+} from './started-github-account'
 
 type HostBots = {
   records: Pick<BotController, 'shareRoles' | 'list'>
   connectorGitHubInstallations?: Pick<ConnectorGitHubInstallations, 'appUser'> | null
-  getConnectorCloud: () => Pick<ConnectorCloud, 'cloudFeatures' | 'signedInAccount' | 'call'> | null
+  getConnectorCloud: () => Pick<
+    ConnectorCloud,
+    'cloudFeatures' | 'signedInAccount' | 'call' | 'awaitsFirstAnswer'
+  > | null
 }
 
 /** The app "Orca", which GitHub names when a person connects an account. Public, and it has no secret. */
@@ -71,6 +82,7 @@ export function botGitHubOf(bots: HostBots): BotGitHub {
 class BotGitHub {
   private readonly deps: BotGitHubSignInDeps
   private readonly signIns: BotGitHubSignIns
+  private firstAnswer: Promise<unknown> | null = null
   private readonly standIns = new BoundedMap<string, boolean>({ maxEntries: 500 })
   readonly accounts: GitHubAccounts
   readonly connects: GitHubAccountConnects
@@ -111,10 +123,29 @@ class BotGitHub {
     if (this.isOn() || !this.mayUseConnected()) {
       return this.isOn()
     }
+    if (
+      this.bots.getConnectorCloud()?.awaitsFirstAnswer() &&
+      this.bots.records.list().some(({ id }) => this.deps.onTeam(id))
+    ) {
+      return true
+    }
     return await this.accounts.byBot().then(
       (accounts) => accounts.size > 0,
       () => true
     )
+  }
+
+  /** A team's bot where this is on. Waits for the cloud's first answer, once; without one it counts as on. */
+  private async isTeams(bot: Pick<Bot, 'id'>): Promise<boolean> {
+    if (this.isOn() || !this.deps.onTeam(bot.id)) {
+      return this.isOn() && this.deps.onTeam(bot.id)
+    }
+    const cloud = this.bots.getConnectorCloud()
+    if (!cloud?.awaitsFirstAnswer()) {
+      return false
+    }
+    await (this.firstAnswer ??= missesFirstAnswer(cloud))
+    return this.isOn() || cloud.awaitsFirstAnswer()
   }
 
   /** Whether the bot's rules may say a name: what its chats start with decides that too. */
@@ -128,12 +159,22 @@ class BotGitHub {
     return mayWorkAsApp(this.deps)
   }
 
+  /** One that isn't its person where there is no stand-in yet: on Windows, which WSL starts from, and for
+   *  agents that aren't known to start their commands with it. Not where that would reach its person's
+   *  chats too. As last read, for a connected account. */
   hasNoGitHub(
     bot: Pick<Bot, 'id'>,
-    onServer: boolean,
-    env?: Parameters<typeof hasNoGitHub>[3]
+    agent: string,
+    isConnected = this.accounts.knownByBot()?.has(bot.id) === true,
+    isTeams = this.isOn() && this.deps.onTeam(bot.id)
   ): boolean {
-    return hasNoGitHub(this.deps, bot.id, onServer, env)
+    const isOther = !takesAppSignIn(agent)
+    return (
+      !gitHubIsHandledOutside() &&
+      !sharesToolProcess(agent) &&
+      ((isTeams && (isOther || process.platform === 'win32')) ||
+        (isOther && this.mayUseConnected() && isConnected))
+    )
   }
 
   /** Whether an account can be connected to the bot here. */
@@ -167,24 +208,19 @@ class BotGitHub {
   /** Whose name each bot works under; nothing while the account isn't on for it. */
   async worksAs(
     bots: readonly Bot[],
-    onServer: boolean,
     ghSignIn?: BotGitHubSignInDeps['ghSignIn']
   ): Promise<Pick<ConnectorGitHubState, 'worksAs'>> {
     const deps = { ...this.deps, ghSignIn }
     if (!this.isOn() || gitHubIsHandledOutside()) {
       return {}
     }
-    const none = bots
-      .filter((bot) => takesAppSignIn(bot.agent) && this.hasNoGitHub(bot, onServer))
-      .map((bot) => ({ botId: bot.id, as: { kind: 'none' as const } }))
-    if (onServer) {
-      // A server's other bots work as before.
-      return none.length > 0 ? { worksAs: none } : {}
-    }
     // Accounts that can't be read leave the name open; the person can still connect one again.
     const connected = await this.accounts.byBot().catch(() => null)
     const all = await Promise.all(
       bots.map(async (bot) => {
+        if (this.hasNoGitHub(bot, bot.agent)) {
+          return { botId: bot.id, as: { kind: 'none' as const } }
+        }
         const own = takesAppSignIn(bot.agent) ? connected?.get(bot.id) : undefined
         const isOpen = connected === null || own === null
         const as = isOpen
@@ -197,7 +233,7 @@ class BotGitHub {
         }
       })
     )
-    const worksAs = [...none, ...all.filter((bot) => bot.as || bot.mayConnect)]
+    const worksAs = all.filter((bot) => bot.as || bot.mayConnect)
     return worksAs.length > 0 ? { worksAs } : {}
   }
 
@@ -206,49 +242,94 @@ class BotGitHub {
     return this.standIns.get(sessionId) === true
   }
 
+  /** No I/O: whether any bot's account changed since the chat's agent started. */
+  mayHaveOtherAccount(sessionId: string): boolean {
+    const { account = null, revision } = startedAccount(sessionId) ?? {}
+    return account !== null && this.mayUseConnected() && revision !== this.accounts.revision
+  }
+
+  /** For a start without an account; while this is clearly off, any account counts later as a change. */
+  noteStartWithoutAccount(sessionId: string): void {
+    noteStartedAccount(
+      sessionId,
+      NO_ACCOUNT,
+      this.mayUseConnected() ? this.accounts.revision : undefined
+    )
+  }
+
+  /** Whether the chat's next start would name another account than its agent was started with. */
+  async hasOtherAccount(
+    sessionId: string,
+    botOfChat: () => Promise<Pick<Bot, 'id'> | null>
+  ): Promise<boolean> {
+    const account = startedAccount(sessionId)?.account
+    if (!account || !this.mayHaveOtherAccount(sessionId)) {
+      return false
+    }
+    const { revision } = this.accounts
+    const bot = await botOfChat()
+    if (accountNamed(bot ? await this.connectedTo(bot) : undefined) !== account) {
+      return true
+    }
+    noteStartedAccount(sessionId, account, revision)
+    return false
+  }
+
   /** What a chat's environment gains over `env`; nothing where the computer's own gh is used. */
   async launchEnv(
     sessionId: string,
     bot: Pick<Bot, 'id'> | null,
-    env: Readonly<Record<string, string | undefined>>,
-    onServer: boolean
+    agent: string,
+    env: Readonly<Record<string, string | undefined>>
   ): Promise<Record<string, string>> {
     if (gitHubIsHandledOutside(env)) {
+      this.standIns.delete(sessionId)
       return {}
     }
-    if (bot && this.hasNoGitHub(bot, onServer, env)) {
+    // Accounts that can't be read count as one: never its person's sign-in by mistake.
+    const { revision } = this.accounts
+    const connected = bot ? await this.connectedTo(bot) : undefined
+    const isConnected = connected !== undefined
+    const isApart = !sharesToolProcess(agent)
+    const isTeams = bot !== null && isApart && (await this.isTeams(bot))
+    const account = accountNamed(connected)
+    noteStartedAccount(sessionId, isApart ? account : null, revision)
+    noteChatStart(sessionId, isApart && (isConnected || isTeams))
+    const named: Record<string, string> =
+      isApart && isConnected ? { [BOT_GITHUB_ACCOUNT_ENV]: account } : {}
+    if (bot && this.hasNoGitHub(bot, agent, isConnected, isTeams)) {
       this.standIns.set(sessionId, true)
-      return {
-        GH_TOKEN: NO_GITHUB_TOKEN,
-        GITHUB_TOKEN: NO_GITHUB_TOKEN,
-        ...commitsAs(this.bots.connectorGitHubInstallations?.appUser() ?? null),
-        ...neverPersonSshEnv(env),
-        GIT_CONFIG_PARAMETERS:
-          `${env.GIT_CONFIG_PARAMETERS ?? ''} ${NO_GITHUB_GIT_PARAMETERS}`.trim()
-      }
+      const appUser = this.bots.connectorGitHubInstallations?.appUser() ?? null
+      return { ...noGitHubEnv(env, appUser), ...named }
     }
-    // A server's own gh stays what its other bots work with.
-    if (onServer) {
-      return {}
-    }
-    const added = bot ? await this.standInEnv(bot, env) : {}
+    const added =
+      bot && takesAppSignIn(agent) ? await this.standInEnv(bot, env, connected, isTeams) : {}
     const { GH_TOKEN, GITHUB_TOKEN } = { ...env, ...added }
     const isUsed = Object.keys(added).length > 0 && !GH_TOKEN && !GITHUB_TOKEN
     this.standIns.set(sessionId, isUsed)
-    return added
+    return { ...added, ...named }
+  }
+
+  /** A team's bot, and one with an account of its own: its person's gh, keys and name aren't for it. */
+  async isNeverItsPerson(bot: Pick<Bot, 'id'>): Promise<boolean> {
+    return (await this.connectedTo(bot)) !== undefined || (await this.isTeams(bot))
+  }
+
+  /** Null for one that can't be read, which isn't none: each command then asks again, and says so. */
+  private connectedTo(bot: Pick<Bot, 'id'>): Promise<ConnectedGitHubAccount | null | undefined> {
+    return this.accounts.byBot().then(
+      (accounts) => accounts.get(bot.id),
+      () => null
+    )
   }
 
   private async standInEnv(
     bot: Pick<Bot, 'id'>,
-    env: Readonly<Record<string, string | undefined>>
+    env: Readonly<Record<string, string | undefined>>,
+    connected: ConnectedGitHubAccount | null | undefined,
+    isTeams: boolean
   ): Promise<Record<string, string>> {
-    // One that can't be read isn't none: each command then asks again, and says so.
-    const connected = await this.accounts.byBot().then(
-      (accounts) => accounts.get(bot.id),
-      () => null
-    )
-    // Its person's own gh and name are nothing to a team's bot.
-    const neverPerson = connected !== undefined || (this.mayWorkAsApp() && this.deps.onTeam(bot.id))
+    const neverPerson = connected !== undefined || isTeams
     if (!neverPerson) {
       const hasItsOwnGh = GH_SETTINGS.some((name) => env[name] && env[name] !== process.env[name])
       if (!env.ORCA_CLI_COMMAND || hasItsOwnGh || !(await botWorksAsApp(this.deps, bot.id))) {
@@ -278,6 +359,27 @@ class BotGitHub {
     }
   }
 }
+
+/** Nothing where this computer's GitHub sign-in is handled outside of it. */
+export function noGitHubEnv(
+  env: Readonly<Record<string, string | undefined>>,
+  appUser: GitHubAppUser | null = null
+): Record<string, string> {
+  return gitHubIsHandledOutside(env)
+    ? {}
+    : {
+        GH_TOKEN: NO_GITHUB_TOKEN,
+        GITHUB_TOKEN: NO_GITHUB_TOKEN,
+        ...commitsAs(appUser),
+        ...neverPersonSshEnv(env),
+        GIT_CONFIG_PARAMETERS:
+          `${env.GIT_CONFIG_PARAMETERS ?? ''} ${NO_GITHUB_GIT_PARAMETERS}`.trim()
+      }
+}
+
+/** As a chat's environment names it. */
+const accountNamed = (account: ConnectedGitHubAccount | null | undefined): string =>
+  account === undefined ? NO_ACCOUNT : (account?.userId ?? 'unreadable')
 
 /** Before any name git is set to: a connected account's commits are its own, a team's bot's the app's. */
 function commitsAs(user: GitHubAppUser | null): Record<string, string> {

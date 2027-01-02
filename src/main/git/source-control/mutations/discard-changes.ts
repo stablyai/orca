@@ -10,9 +10,13 @@ import {
   gitOptionsForWorktree
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import type { GitExecOptions } from '../../command-runner/git-exec-options'
 import { invalidateGitReadCaches } from '../git-read-cache-invalidation'
 import { bulkPathspecCommands, gitReportedPath, literalPathspec } from '../git-pathspec'
-import type { BulkDiscardResult } from '../../../../shared/source-control/listing/source-control-discard-all-sequence'
+import type {
+  BulkDiscardResult,
+  RefusedDiscard
+} from '../../../../shared/source-control/listing/source-control-discard-all-sequence'
 import { encodeGitPathspecs } from '../../../../shared/git/paths/git-pathspec-stdin'
 import { redoWriteForDriveCheckoutSuspects } from '../drive-checkout/drive-checkout-suspect-writes'
 import {
@@ -89,27 +93,77 @@ export async function discardChanges(
   }
 }
 
+type FindChangedPaths = (paths: readonly string[]) => Promise<readonly string[]>
+
+type DiscardBatchGuard = {
+  findChangedPaths: FindChangedPaths
+  refused: RefusedDiscard[]
+}
+
+async function executeDiscardBatch(
+  args: string[],
+  options: GitExecOptions,
+  paths: readonly string[],
+  guard?: DiscardBatchGuard
+): Promise<void> {
+  if (!guard) {
+    await gitExecFileAsync(args, options)
+    return
+  }
+
+  // Refuse the whole invocation if a save lands while Git waits for admission.
+  const changed = new Error('A file changed on disk during staged discard.')
+  try {
+    await gitExecFileAsync(args, {
+      ...options,
+      beforeStart: async () => {
+        if ((await options.beforeStart?.()) === false) {
+          return false
+        }
+        if ((await guard.findChangedPaths(paths)).length > 0) {
+          throw changed
+        }
+        return true
+      }
+    })
+  } catch (error) {
+    if (error !== changed) {
+      throw error
+    }
+    for (const path of paths) {
+      guard.refused.push({ path, reason: changed.message })
+    }
+  }
+}
+
 async function cleanUntrackedPaths(
   worktreePath: string,
   filePaths: readonly string[],
-  options: GitRuntimeOptions = {}
+  options: GitRuntimeOptions = {},
+  guard?: DiscardBatchGuard
 ): Promise<void> {
   // Git pathspecs avoid recursive deletion through symlinked parents; empty chunks must never invoke clean.
   // A file row can become a folder at any time before Git runs, so exclude its descendants in Git itself.
+  const leadingArgs = ['clean', '-ffdx', '--']
+  const pathBySpec = new Map<string, string>()
   const commands = bulkPathspecCommands(
-    ['clean', '-ffdx', '--'],
+    leadingArgs,
     filePaths,
     worktreePath,
     options,
     (filePath) => {
       const spec = literalPathspec(filePath, worktreePath, options)
+      if (guard) {
+        pathBySpec.set(spec, filePath)
+      }
       return filePath.endsWith('/')
         ? spec
         : [spec, `:(exclude,literal)${gitReportedPath(filePath, worktreePath, options)}/`]
     }
   )
   for (const args of commands) {
-    await gitExecFileAsync(args, { ...gitOptionsForWorktree(worktreePath, options) })
+    const paths = args.slice(leadingArgs.length).flatMap((spec) => pathBySpec.get(spec) ?? [])
+    await executeDiscardBatch(args, gitOptionsForWorktree(worktreePath, options), paths, guard)
   }
 }
 
@@ -117,7 +171,7 @@ async function cleanUntrackedPaths(
 export async function bulkDiscardChanges(
   worktreePath: string,
   filePaths: string[],
-  options: GitRuntimeOptions = {},
+  options: GitRuntimeOptions & { findChangedPaths?: FindChangedPaths } = {},
   otherProjects?: readonly string[]
 ): Promise<BulkDiscardResult> {
   invalidateGitReadCaches()
@@ -148,6 +202,9 @@ export async function bulkDiscardChanges(
       options,
       otherProjects
     )
+    const batchGuard = options.findChangedPaths
+      ? { findChangedPaths: options.findChangedPaths, refused }
+      : undefined
     const refusedPaths = new Set(refused.map(({ path: refusedPath }) => refusedPath))
     const untrackedPaths = requestedUntracked.filter((filePath) => !refusedPaths.has(filePath))
     const intentToAddList = [...intentToAddPaths].filter((filePath) => !refusedPaths.has(filePath))
@@ -176,24 +233,42 @@ export async function bulkDiscardChanges(
             : []
         const pathsToClean = [...untrackedPaths, ...removedIntentToAddPaths]
         if (pathsToClean.length > 0) {
-          await cleanUntrackedPaths(worktreePath, pathsToClean, options)
+          await cleanUntrackedPaths(worktreePath, pathsToClean, options, batchGuard)
         }
       },
       async () => {
         if (restorePaths.length === 0) {
           return
         }
-        await gitExecFileAsync(
-          ['restore', '--worktree', '--pathspec-from-file=-', '--pathspec-file-nul'],
+        // Use full stat checks once; a second restore could overwrite a save after the first.
+        const restore = batchGuard
+          ? ['-c', 'core.checkStat=default', ...DISCARD_WRITE]
+          : DISCARD_WRITE
+        // Restore can clear an untracked path that blocks a tracked one.
+        const restoreGuard = batchGuard && {
+          ...batchGuard,
+          findChangedPaths: () => batchGuard.findChangedPaths(filePaths)
+        }
+        await executeDiscardBatch(
+          [...restore, '--pathspec-from-file=-', '--pathspec-file-nul'],
           {
             ...gitOptionsForWorktree(worktreePath, options),
             beforeStart,
             stdin: encodeGitPathspecs(
               restorePaths.map((filePath) => literalPathspec(filePath, worktreePath, options))
             )
-          }
+          },
+          restorePaths,
+          restoreGuard
         )
-        await redoWriteForDriveCheckoutSuspects(worktreePath, restorePaths, DISCARD_WRITE, options)
+        if (!batchGuard) {
+          await redoWriteForDriveCheckoutSuspects(
+            worktreePath,
+            restorePaths,
+            DISCARD_WRITE,
+            options
+          )
+        }
       }
     )
     return { refused }
