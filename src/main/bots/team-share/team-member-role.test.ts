@@ -616,6 +616,44 @@ describe('a level of one’s own', () => {
     expect(rolesOf(r).decides(TEAMMATE)).toBe(false)
     expect(rolesOf(r).adminNames(TEAMMATE.botId, null)).not.toContain('Mate')
   })
+
+  it('is the owner’s to pick, and new people start as Members', async () => {
+    const r = await rig()
+    await saveTeam(r, team('member'))
+    const { botId, accountId } = TEAMMATE
+    const shares = () =>
+      r.runtime.parts.bots.records.list().find((bot) => bot.id === botId)?.shares ?? []
+    const mates = () =>
+      shares().find((share) => share.kind === 'account' && share.accountId === accountId)
+    const shareId = mates()!.shareId
+    const pick = (level: string) => ({ botId, shareId, level })
+    const set = (level: string) => r.call('owner-desk', 'bots.teamShares.setLevel', pick(level))
+    await expect(set('admin')).rejects.toThrow('available yet')
+    levels.released = true
+    const mate = await matesComputer(r)
+
+    expect(await mate.call('bots.teamShares.setLevel', pick('admin'))).toMatchObject({ ok: false })
+    expect(rolesOf(r).accessOf(TEAMMATE)).toBe('member')
+    // Picked for the first time, a Member's level is theirs too, not the team's any more.
+    expect(mates()?.level).toBeUndefined()
+    await set('member')
+    expect(mates()?.level).toBe('member')
+    await set('admin')
+    expect(rolesOf(r).accessOf(TEAMMATE)).toBe('full')
+    // An Admin of it still gives no levels.
+    expect(await mate.call('bots.teamShares.setLevel', pick('member'))).toMatchObject({ ok: false })
+    // Picked by the owner, they stay when the team goes, until the owner takes them off.
+    await saveTeam(r, null)
+    expect(rolesOf(r).accessOf(TEAMMATE)).toBe('full')
+    await set('member')
+    expect(rolesOf(r).accessOf(TEAMMATE)).toBe('member')
+    await r.call('owner-desk', 'bots.teamShares.remove', { botId, shareId })
+    expect(rolesOf(r).accessOf(TEAMMATE)).toBe('none')
+
+    const add = { botId, emails: ['new@example.com'] }
+    await r.call('owner-desk', 'bots.teamShares.add', add)
+    expect(shares().find((share) => share.email === 'new@example.com')?.level).toBe('member')
+  })
 })
 
 describe('where a share’s role is kept', () => {

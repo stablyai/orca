@@ -19,7 +19,8 @@ import {
   type Rig
 } from './team-member-rig.test-support'
 import { botShareTools } from './bot-share-connector-views'
-import { TEAMMATE } from './teammate-tabs.test-support'
+import { botShareScopedView } from './bot-share-scoped-view'
+import { rig as rigByHand, TEAMMATE } from './teammate-tabs.test-support'
 
 const levels = vi.hoisted(() => ({ released: true }))
 vi.mock('#shared/bots/sharing/bot-levels-release', () => ({
@@ -313,5 +314,77 @@ describe("a shared bot's settings", () => {
     expect(listed()).toBe(0)
     levels.released = false
     expect(listed()).toBe(1)
+  })
+
+  it('shows a Member nobody’s mail address, and an Admin the people as before', async () => {
+    const r = await rigByHand()
+    await r.runtime.parts.bots.records.update(TEAMMATE.botId, ({ shares = [] }) => ({
+      shares: shares.map((share) => ({
+        ...share,
+        ...(share.kind === 'account' ? { name: undefined, acceptedAt: 1 } : {}),
+        email: `${share.shareId}@example.com`
+      }))
+    }))
+    const mate = await matesComputer(r)
+    const { botId } = TEAMMATE
+    const reads = async () => {
+      const answers = [
+        await mate.call('bots.list'),
+        await mate.call('bots.chatTree', { botId }),
+        await mate.call('bots.chats.search', { botId, query: 'e' }),
+        await mate.call('bots.items.owner.list', { botId })
+      ]
+      expect(answers.map(({ ok }) => ok)).toEqual([true, true, true, true])
+      return JSON.stringify(answers)
+    }
+    expect(await reads()).toContain('@example.com')
+    await setLevel(r, 'member')
+    expect(await reads()).not.toContain('@example.com')
+
+    const scope = { kind: 'bot-share', ...TEAMMATE, workspaceTier: true } as const
+    const google = (member: boolean) => {
+      const seen = botShareScopedView({
+        callerScope: member ? { ...scope, member } : scope,
+        runtime: r.runtime
+      })!
+      const bots = r.runtime.parts.bots.records.list()
+      const [bot] = seen['bots.list'](
+        bots.map((one) => ({ ...one, google: true, googleAccounts: ['maya@example.com'] }))
+      )
+      const status = seen['google.status'].view({
+        client: null,
+        accounts: [
+          {
+            email: 'maya@example.com',
+            status: 'connected',
+            services: [],
+            checkedAt: 1,
+            connectedAt: 1
+          }
+        ],
+        defaultAccount: 'maya@example.com',
+        bots: [{ id: TEAMMATE.botId, name: 'Scout', accounts: ['maya@example.com'] }]
+      })
+      return JSON.stringify([bot, status])
+    }
+    expect(google(false)).toContain('maya@example.com')
+    expect(google(true)).not.toContain('@')
+  })
+
+  it('counts a level only once it is saved', async () => {
+    const r = await rigByHand()
+    const roles = r.runtime.parts.bots.records.shareRoles
+    await setLevel(r, 'member')
+    const disk = Promise.withResolvers<void>()
+    const save = vi.spyOn(r.profile, 'flushPendingOrThrowAsync').mockReturnValue(disk.promise)
+    const raised = setLevel(r, 'admin')
+    await vi.waitFor(() => expect(save).toHaveBeenCalled())
+    expect(roles.accessOf(TEAMMATE)).toBe('member')
+    disk.reject(new Error('disk is full'))
+    await expect(raised).rejects.toThrow('disk is full')
+    expect(roles.accessOf(TEAMMATE)).toBe('member')
+    save.mockRestore()
+    await setLevel(r, 'admin')
+    expect(roles.accessOf(TEAMMATE)).toBe('full')
   })
 })
