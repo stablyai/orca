@@ -23,6 +23,9 @@ export type BotWriterLines = {
     message: AgentJournalMessageItem,
     joins: boolean
   ) => Promise<{ text: string; given: () => void } | null>
+  /** Who were Members when the chat's newest turn started or was added to: it stays theirs to its end,
+   *  whatever they may do meanwhile. */
+  membersAtStart: (sessionId: string) => ReadonlySet<string>
   /** The agent starts over, forgot, or may never have got the last line. */
   forget: (sessionId: string) => void
 }
@@ -30,12 +33,15 @@ export type BotWriterLines = {
 type Kind = 'member' | 'guest' | 'admin' | 'byHand' | 'unsure' | 'anyone'
 type Writers = { kind: Kind; people: [accountId: string, name: string][] }
 
+const NOBODY: ReadonlySet<string> = new Set()
+
 const keyOf = ({ kind, people }: Writers): string =>
   JSON.stringify([kind, ...people.map(([accountId]) => accountId).toSorted()])
 
 export function createBotWriterLines(runtime: OrcaRuntimeService): BotWriterLines {
   // What each running agent was last told, so a line goes once, and again when who writes changes.
   const told = new BoundedMap<string, string>({ maxEntries: 500 })
+  const membersAtStart = new BoundedMap<string, ReadonlySet<string>>({ maxEntries: 500 })
   const { records } = runtime.parts.bots
   const readTurn = async (sessionId: string, opening?: AgentJournalMessageItem) => {
     const { readBotWriteTurn } = await import('../../runtime/rpc/methods/bots/access/write-turn')
@@ -100,10 +106,20 @@ export function createBotWriterLines(runtime: OrcaRuntimeService): BotWriterLine
   }
 
   return {
+    membersAtStart: (sessionId) => membersAtStart.get(sessionId) ?? NOBODY,
     forget: (sessionId) => void told.delete(sessionId),
     line: async (sessionId, message, joins) => {
       const before = told.get(sessionId)
       const bot = botOfSession(records, sessionId)
+      if (bot) {
+        // What Orca goes on with by itself is still that turn.
+        const earlier =
+          joins || isOrcasOwnMessage(message) ? (membersAtStart.get(sessionId) ?? []) : []
+        membersAtStart.set(
+          sessionId,
+          new Set([...earlier, ...records.shareRoles.membersOf(bot.id)])
+        )
+      }
       if (!bot || (before === undefined && !records.shareRoles.hasMembers(bot.id))) {
         return null
       }
