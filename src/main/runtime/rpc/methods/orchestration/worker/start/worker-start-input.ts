@@ -57,4 +57,6 @@ export type LocalWorkerStartRequest = {
   itemWaitEvent?: number
   /** The handoff mail this worker is started for (`handoffOfWorkerStart`). */
   handoffMessageId?: string
+  /** Journal receipt for usage reporting only. Never grants authority. */
+  creatorTurn?: { sessionId: string; turnItemId: string }
 }

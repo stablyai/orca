@@ -153,7 +153,7 @@ export async function recordUnevaluableAutomation(input: {
   const failure = automationRunFailure('unevaluableSchedule')
   try {
     // Keep nextRunAt for automatic retry after repair; fold repeated failures to avoid row churn.
-    if (await input.runs.repeatSkip(automation.id, failure.error, scheduledFor)) {
+    if (await input.runs.repeatSkip(automation, failure.error, scheduledFor)) {
       return
     }
     console.error('[automations] failed to evaluate automation:', automation.id, input.error)
@@ -206,7 +206,7 @@ export async function recordMissedRun(input: {
 }): Promise<AutomationRun> {
   const { runs, automation, scheduledFor, event, failure = MISSED_RUN } = input
   const repeated = event
-    ? await runs.repeatSkip(automation.id, failure.error, scheduledFor, event)
+    ? await runs.repeatSkip(automation, failure.error, scheduledFor, event)
     : null
   if (repeated) {
     return repeated

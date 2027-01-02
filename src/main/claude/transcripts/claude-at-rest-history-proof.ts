@@ -4,7 +4,7 @@ import type { AtRestHistoryFileProof } from '../../native-chat/agent-session-wir
 import type { StructuredAgentSessionExternalHistoryAdvanceInput } from '../../native-chat/agent-session-wire/host/structured-agent-session-idle-child-history-refresh'
 import { HISTORY_CATCH_UP_MAX_OPERATIONS } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
 import { JOURNAL_HISTORY_ITEMS_LIMIT } from '../../native-chat/agent-session-journal/history/journal-history-items'
-import { claudeSourceBlockId } from '../structured/journal/claude-streamed-block-identity'
+import { claudeSourceBlockId } from '#shared/agent-session/journal/claude-source-block-id'
 import {
   agentJournalItemKey,
   boundJournalKeyComponent

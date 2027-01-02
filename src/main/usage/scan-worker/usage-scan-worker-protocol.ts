@@ -1,3 +1,4 @@
+import type { MeasuredUsage, TurnMeasurementQuery } from '../bot-requests/turn-measurements'
 import type { AutomationClaudeChatTurn } from '#shared/backend/backend-service-constants'
 import type { ClaudeUsageDailyAggregate, ClaudeUsageSession } from '../../claude-usage/types'
 import type { CodexUsageDailyAggregate, CodexUsageSession } from '../../codex-usage/types'
@@ -46,6 +47,7 @@ export type UsageScanWorkerScanBody =
 
 export type UsageScanWorkerRequestBody =
   | UsageScanWorkerScanBody
+  | ({ operation: 'turnUsage'; sourceCache: UsageSourceCacheRef } & TurnMeasurementQuery)
   | ({ operation: 'splitCacheFile' } & UsageCacheSplitRequest)
   | {
       operation: 'claudeChatTurn'
@@ -61,12 +63,14 @@ export type UsageScanWorkerScanValue =
   | {
       operation: 'scan'
       providerId: 'claude'
+      sourceGeneration?: string
       sessions: ClaudeUsageSession[]
       dailyAggregates: ClaudeUsageDailyAggregate[]
     }
   | {
       operation: 'scan'
       providerId: 'codex'
+      sourceGeneration?: string
       sessions: CodexUsageSession[]
       dailyAggregates: CodexUsageDailyAggregate[]
     }
@@ -85,6 +89,7 @@ export type UsageScanWorkerScanValue =
 
 export type UsageScanWorkerValue =
   | UsageScanWorkerScanValue
+  | ({ operation: 'turnUsage' } & MeasuredUsage)
   | ({ operation: 'splitCacheFile' } & UsageCacheSplitResult)
   | { operation: 'claudeChatTurn'; session: ClaudeUsageSession | null }
 

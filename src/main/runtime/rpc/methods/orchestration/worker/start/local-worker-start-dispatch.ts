@@ -29,6 +29,7 @@ export function createLocalWorkerStartDispatch(
     helperCreator,
     itemWaitEvent,
     handoffMessageId,
+    creatorTurn,
     followUp,
     chatLineage
   }: Parameters<typeof startLocalWorker>[0],
@@ -104,6 +105,7 @@ export function createLocalWorkerStartDispatch(
   })
   const startOptions = {
     itemWaitEvent,
+    creatorTurn,
     worktree: requestedWorktree,
     mode,
     resolvedWorktreeId: resolvedWorktreeId ?? null,

@@ -8,7 +8,7 @@ import {
   getUsageWorktreeFingerprint
 } from '../worktree-attribution/usage-worktree-refs'
 import { UsageInlineCachePreservation } from '../cache/usage-inline-cache-preservation'
-import { usageSourceCachePath } from '../cache/usage-source-cache-file'
+import { usageSourceCachePath, type UsageSourceCacheRef } from '../cache/usage-source-cache-file'
 import { readUsageCacheJson } from '../cache/usage-cache-json'
 import type {
   UsageProviderStoreState,
@@ -58,6 +58,18 @@ export abstract class UsageProviderStoreLifecycle<
   /** Resolves once persisted state is in memory; synchronous readers must wait for it first. */
   whenLoaded(): Promise<void> {
     return this.ensureLoaded()
+  }
+
+  get sourceGeneration(): string | undefined {
+    return this.state.sourceGeneration
+  }
+
+  sourceCacheRef(worktreeFingerprint = this.state.worktreeFingerprint): UsageSourceCacheRef {
+    return {
+      path: usageSourceCachePath(this.config.resolveCacheFile()),
+      schemaVersion: this.schemaVersion,
+      worktreeFingerprint
+    }
   }
 
   getScanState(): PublicUsageProviderScanState<DataPresenceKey> {
@@ -262,12 +274,9 @@ export abstract class UsageProviderStoreLifecycle<
             repoIds.map((id) => ({ id })),
             worktreesByRepo
           ),
-          {
-            path: usageSourceCachePath(this.config.resolveCacheFile()),
-            schemaVersion: this.schemaVersion,
-            worktreeFingerprint
-          }
+          this.sourceCacheRef(worktreeFingerprint)
         )
+        this.state.sourceGeneration = result.sourceGeneration
         this.state.sessions = result.sessions
         this.state.dailyAggregates = result.dailyAggregates
         this.state.worktreeFingerprint = worktreeFingerprint

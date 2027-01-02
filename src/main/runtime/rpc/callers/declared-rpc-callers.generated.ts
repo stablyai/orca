@@ -1554,6 +1554,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'updater.getStatus': CALLERS_1,
   'updater.install': CALLERS_1,
   'updater.restartImpact': CALLERS_1,
+  'usage.botRequests': CALLERS_0,
   'usage.call': CALLERS_0,
   'webhooks.call': CALLERS_0,
   'webhooks.calls': CALLERS_9,

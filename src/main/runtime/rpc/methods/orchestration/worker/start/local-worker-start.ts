@@ -5,6 +5,7 @@ import {
   keepsGitHubApart
 } from '../../../../../orchestration/workers/launch/worker-without-github-mark'
 import { startsAwayFromComputersGitHub } from '../../../../../../bots/github/worker-without-github'
+import { confirmWorkerCreator } from './worker-handoff-link'
 import { createLocalWorkerStartDispatch } from './local-worker-start-dispatch'
 import { resolveLocalWorkerStartLaunch } from './launch/worker-opencode-model-preflight'
 import { resolveDispatchCallerWorktreeId } from '../../orchestration-caller-workspace'
@@ -135,17 +136,21 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
         receipt: reusedWorkerLaunchReceipt(runtime.parts.mail, preflight.launch.receipt, terminal)
       }
     : preflight.launch
-  const { run, started, retained, effects } = createLocalWorkerStartDispatch(args, {
-    params,
-    requestedWorktree,
-    createsWorktree,
-    mode,
-    resolvedWorktreeId: resolvedWorktree?.id,
-    repoSelector: creationTarget?.repoSelector,
-    agent: workerAgent,
-    launchReceipt: launch.receipt,
-    isAway
-  })
+  const creatorTurn = args.creatorTurn && (await confirmWorkerCreator(args.creatorTurn))
+  const { run, started, retained, effects } = createLocalWorkerStartDispatch(
+    { ...args, creatorTurn },
+    {
+      params,
+      requestedWorktree,
+      createsWorktree,
+      mode,
+      resolvedWorktreeId: resolvedWorktree?.id,
+      repoSelector: creationTarget?.repoSelector,
+      agent: workerAgent,
+      launchReceipt: launch.receipt,
+      isAway
+    }
+  )
   const startEnded = markWorkerStart(started.dispatch.id)
   releaseRetriedWorkerTerminal(runtime, db, params)
   if (params.terminal) {

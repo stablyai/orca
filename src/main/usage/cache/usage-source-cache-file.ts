@@ -49,10 +49,12 @@ type UsageSourceDocument<T> = {
   worktreeFingerprint: string | null
   sources: T[]
   timeZone?: string
+  sourceGeneration?: string
 }
 
 type LoadedUsageSourceCache<T> = {
   sources: T[]
+  sourceGeneration?: string
   unchangedGzip?: Stats
 }
 
@@ -86,7 +88,14 @@ export async function loadUsageSourceCache<T>(
       parsed.worktreeFingerprint === ref.worktreeFingerprint &&
       sources.length === parsed.sources.length &&
       sources.every((source, index) => source === parsed.sources[index])
-    return { sources, unchangedGzip: unchanged ? gzip : undefined }
+    return {
+      sources,
+      sourceGeneration:
+        unchanged && typeof parsed.sourceGeneration === 'string'
+          ? parsed.sourceGeneration
+          : undefined,
+      unchangedGzip: unchanged ? gzip : undefined
+    }
   } catch {
     return { sources: [] }
   }
@@ -130,7 +139,8 @@ function isSourceRecord(source: unknown): boolean {
 
 export async function writeUsageSourceCache(
   ref: UsageSourceCacheRef,
-  sources: readonly unknown[]
+  sources: readonly unknown[],
+  sourceGeneration?: string
 ): Promise<void> {
   const encode = () =>
     encodeUsageCacheJson({
@@ -138,7 +148,8 @@ export async function writeUsageSourceCache(
       worktreeFingerprint: ref.worktreeFingerprint,
       sources,
       // After `sources`: the batched reader matches the exact text before them.
-      timeZone: ref.timeZone
+      timeZone: ref.timeZone,
+      sourceGeneration
     })
   if (!(await publishGzipUsageCache(ref.path, encode()))) {
     await writeUsageSourceCacheData(ref, encode())

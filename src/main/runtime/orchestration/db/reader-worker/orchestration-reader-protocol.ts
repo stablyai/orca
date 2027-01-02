@@ -1,4 +1,5 @@
 // Electron-free: shared by the orchestration reader thread and its client.
+import type { readUsageDispatches, readUsageLinks } from '../dispatch-context/bot-usage-links'
 import type { ConnectorWorkerCandidates } from '../connector-workers/connector-worker-candidates'
 import type {
   WorkerTerminalListPageReadArgs,
@@ -128,6 +129,14 @@ export type OrchestrationReads = {
   inboxReply: {
     args: InboxReplyArgs
     value: InboxReplyPage
+  }
+  botUsageDispatches: {
+    args: { limit: number }
+    value: ReturnType<typeof readUsageDispatches>
+  }
+  botUsageLinks: {
+    args: Parameters<typeof readUsageLinks>[1]
+    value: ReturnType<typeof readUsageLinks>
   }
   workerHandoffs: {
     args: Parameters<typeof readWorkerHandoffs>[1]

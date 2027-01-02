@@ -130,6 +130,8 @@ export type CodexUsagePersistedFile = CodexUsageProcessedFile & {
   ownedEventKeys: string[]
   /** Reparse these deferred claims if another file releases their ownership. */
   hasDeferredClaims: boolean
+  /** Byte offset where the scanner began a fresh counter history in a copied rollout. */
+  legacySourceSkipBytes?: number
   /** Absent in older caches; null disables parsing from a saved checkpoint. */
   parseResumeState?: CodexUsageParseResumeState | null
 }

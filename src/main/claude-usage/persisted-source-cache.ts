@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import type { ClaudeUsagePersistedFile, ClaudeUsagePersistedState } from './types'
 import { encodeClaudeUsagePersistedFiles } from './persisted-token-columns'
 import { writeClaudeUsageJson, readClaudeUsageJson } from './source-cache-compression'
@@ -23,6 +24,7 @@ const SOURCE_DOMAIN = 'claude-usage-sources-v1'
 
 export type ClaudeUsageLoadedSourceCache = {
   sources: ClaudeUsagePersistedFile[]
+  sourceGeneration?: string
   verifiedSources?: ClaudeUsageVerifiedSources
   unchangedSourceCache?: {
     ref: UsageSourceCacheRef
@@ -37,6 +39,7 @@ export async function readClaudeUsageSourceCache(
   try {
     const { parsed, verified } = await readClaudeUsageJson<{
       usageIntegrity?: string
+      sourceGeneration?: string
       schemaVersion: number
       worktreeFingerprint: string | null
       sources: ClaudeUsagePersistedFile[]
@@ -62,6 +65,10 @@ export async function readClaudeUsageSourceCache(
       const normalized = normalizeClaudeUsageSourceFiles(sources, new WeakSet(sources))
       return {
         sources: normalized.processedFiles,
+        sourceGeneration:
+          sameWorktrees && !normalized.invalidated && typeof parsed.sourceGeneration === 'string'
+            ? parsed.sourceGeneration
+            : undefined,
         verifiedSources: new WeakSet(normalized.processedFiles),
         unchangedSourceCache:
           sameWorktrees &&
@@ -82,10 +89,11 @@ export async function persistClaudeUsageSourceCache(
   ref: UsageSourceCacheRef,
   sources: readonly ClaudeUsagePersistedFile[],
   previous: ClaudeUsageLoadedSourceCache
-): Promise<void> {
+): Promise<string> {
   const unchanged = previous.unchangedSourceCache
   if (
     unchanged &&
+    previous.sourceGeneration &&
     ref.schemaVersion === 7 &&
     ref.path === unchanged.ref.path &&
     ref.schemaVersion === unchanged.ref.schemaVersion &&
@@ -93,14 +101,17 @@ export async function persistClaudeUsageSourceCache(
     sources.length === unchanged.sources.length &&
     sources.every((file, index) => file === unchanged.sources[index])
   ) {
-    return
+    return previous.sourceGeneration
   }
-  await writeClaudeUsageSourceCache(ref, sources)
+  const generation = randomUUID()
+  await writeClaudeUsageSourceCache(ref, sources, generation)
+  return generation
 }
 
 export async function writeClaudeUsageSourceCache(
   ref: UsageSourceCacheRef,
-  sources: readonly ClaudeUsagePersistedFile[]
+  sources: readonly ClaudeUsagePersistedFile[],
+  sourceGeneration?: string
 ): Promise<void> {
   const cacheRef = { ...ref }
   await writeClaudeUsageJson(
@@ -108,7 +119,8 @@ export async function writeClaudeUsageSourceCache(
     {
       schemaVersion: cacheRef.schemaVersion,
       worktreeFingerprint: cacheRef.worktreeFingerprint,
-      sources: encodeClaudeUsagePersistedFiles(sources)
+      sources: encodeClaudeUsagePersistedFiles(sources),
+      sourceGeneration
     },
     SOURCE_DOMAIN,
     cacheRef.schemaVersion !== 6

@@ -123,6 +123,7 @@ function read(
     case 'bot-memory-sources':
     case 'automation-result-notes':
     case 'operation-window':
+    case 'usage-turns':
     case 'turn-attribution':
     case 'prompt-item':
     case 'latest-task-list':

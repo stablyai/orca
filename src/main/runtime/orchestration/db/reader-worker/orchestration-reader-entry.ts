@@ -30,6 +30,7 @@ import {
 import { readServerOwnedWorkerRows } from '../../../../bots/work/bot-work-server-owned-worker-rows'
 import { readWorkerDockReasons } from '../../dock/worker-dock-reasons'
 import { readInboxReply } from '../messages/inbox-reply-read'
+import { readUsageDispatches, readUsageLinks } from '../dispatch-context/bot-usage-links'
 import { readRemoteWorkPending, readWorkerHandoffs } from '../bot-requests/worker-handoff-reports'
 import { readMailboxesHoldingMail } from '../messages/mailboxes-holding-mail'
 import {
@@ -168,6 +169,10 @@ function runRead(
     }
     case 'inboxReply':
       return readInboxReply(connection, request.args)
+    case 'botUsageDispatches':
+      return readUsageDispatches(connection, request.args.limit)
+    case 'botUsageLinks':
+      return readUsageLinks(connection, request.args)
     case 'workerHandoffs':
       return readWorkerHandoffs(connection, request.args)
     case 'remoteWorkPending':

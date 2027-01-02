@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { createOrchestrationRpcHarness } from '../../rpc-test-harness'
-import { botChat } from '../../federation/sending-bot-turn.test-fixture'
+import { botChat, runningTurnItems } from '../../federation/sending-bot-turn.test-fixture'
 import { setStructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
@@ -36,6 +36,7 @@ const CEDAR = testOrcaSessionId('00000002')
 const BIRCH = testOrcaSessionId('00000003')
 const CEDAR_CLEARED = testOrcaSessionId('00000004')
 
+const issued = { turnId: 'running', turnItemId: 'turn-1' }
 const h = createOrchestrationRpcHarness()
 let db: OrchestrationDb
 let runtime: OrcaRuntimeService
@@ -43,6 +44,12 @@ let runtime: OrcaRuntimeService
 let turns: Record<string, AgentJournalRenderItem[]>
 let cleared: boolean
 let handoffs = 0
+
+const newestTurn = async () => ({ turnId: issued.turnId, state: 'running' })
+function runningSource(id: string) {
+  const messages = turns[id] ?? []
+  return { turnItemId: issued.turnItemId, opener: messages[0] ?? null, messages }
+}
 
 const records = () =>
   [MAPLE, CEDAR, BIRCH, CEDAR_CLEARED].map((id) => {
@@ -60,24 +67,21 @@ const records = () =>
       : record
   })
 
+const conversations = {
+  getConversation: (id: string) => records().find((r) => r.sessionId === id) ?? null,
+  listConversations: records
+}
+
 beforeEach(() => {
   ;({ db, runtime } = h.setup(false))
   turns = {}
   cleared = false
   const host = {
-    deps: {
-      store: {
-        getConversation: (id: string) => records().find((r) => r.sessionId === id) ?? null,
-        listConversations: records
-      }
-    },
-    journalReads: async (id: string) => {
-      const [opener = null, ...later] = turns[id] ?? []
-      return {
-        newestTurn: async () => ({ turnId: 'p1', state: 'running' }),
-        turnAttribution: async () => ({ opener, messages: opener ? [opener, ...later] : [] })
-      }
-    }
+    deps: { store: conversations },
+    journalReads: async (id: string) => ({
+      newestTurn,
+      turnAttribution: async () => runningSource(id)
+    })
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the record store and the running turn are read.
   setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
@@ -116,30 +120,17 @@ function turn(session: string, ...mail: string[]) {
 }
 
 function message(itemId: string, mail: string[]): AgentJournalRenderItem {
-  const item = {
-    itemId,
-    revision: 1,
-    sequence: 1,
-    observedAt: 1,
-    body: {
-      kind: 'message',
-      role: 'user',
-      blocks: [{ type: 'text', text: 'go' }],
-      ...(mail.length > 0
-        ? {
-            from: {
-              kind: 'agent',
-              orchestration: {
-                message: 'mail-notice',
-                messages: mail.map((messageId) => ({ messageId }))
-              }
-            }
-          }
-        : {})
-    }
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a journal row with only the fields read here.
-  return item as AgentJournalRenderItem
+  const messages = mail.map((messageId) => ({ messageId }))
+  const from = mail.length
+    ? { kind: 'agent', orchestration: { message: 'mail-notice', messages } }
+    : undefined
+  const [opener] = runningTurnItems({
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text: 'go' }],
+    from
+  })
+  return { ...opener!, itemId }
 }
 
 /** A start as worker-start makes it: a follow-up or retry never reads the turn. */
@@ -153,16 +144,16 @@ async function start(
   } = {}
 ) {
   const { session = CEDAR, followUpOf, retryOf, item, named = item !== undefined } = options
-  const handoffMessageId =
+  const { handoffMessageId } =
     followUpOf || retryOf
-      ? undefined
-      : await handoffOfWorkerStart(runtime, db, session, { item, named })
+      ? {}
+      : await handoffOfWorkerStart(runtime, db, session, { item, named, issued })
   const earlier = retryOf ? db.dispatches.getDispatchContextById(retryOf) : undefined
   return db.workerStarts.createStartingWorkerDispatch({
     creator: { kind: 'session', orcaSessionId: CEDAR },
     maxDepth: 5,
     ...(earlier ? { taskId: earlier.task_id } : { taskSpec: 'Tidy' }),
-    taskRunId: earlier?.run_id ?? cedarRun().id,
+    taskRunId: earlier?.run_id ?? chatRun().id,
     startOptions: {},
     handoffMessageId,
     followUpOf,
@@ -170,12 +161,12 @@ async function start(
   }).dispatch.id
 }
 
-const cedarRun = () =>
+const chatRun = (coordinatorOrcaSessionId = CEDAR, objective = 'Garden') =>
   db.runs.createRun({
-    objective: 'Garden',
+    objective,
     coordinatorHandle: null,
     coordinatorPaneKey: null,
-    coordinatorOrcaSessionId: CEDAR
+    coordinatorOrcaSessionId
   })
 
 const settle = (dispatch: string, state: 'succeeded' | 'failed') =>
@@ -233,6 +224,20 @@ it('leaves out a worker started for a named item or question the turn’s handof
   expect(pill(MAPLE)).toEqual([[CEDAR, 1]])
 })
 
+it('keeps the issuing turn separate from the handoff and never charges a replacement turn', async () => {
+  const mail = handOver(MAPLE)
+  turn(CEDAR, mail)
+  const links = (named: boolean, receipt = issued) =>
+    handoffOfWorkerStart(runtime, db, CEDAR, { named, issued: receipt })
+  const creatorTurn = { sessionId: CEDAR, turnItemId: 'turn-1' }
+  expect(await links(false)).toEqual({ handoffMessageId: mail, creatorTurn })
+  expect(await links(true)).toEqual({ creatorTurn })
+  expect(await links(false, { ...issued, turnId: 'older' })).toEqual({})
+  expect(await links(false, { ...issued, turnItemId: 'replaced' })).toEqual({})
+  turns[CEDAR]!.push(message('u2', []))
+  expect(await links(false)).toEqual({})
+})
+
 it('never links a copy of a handoff sent to a group', async () => {
   const [copy] = db.messages.insertMessages(
     [CEDAR, BIRCH].map((to) => ({ ...handoffMail(MAPLE, to), delegation: false }))
@@ -262,7 +267,7 @@ it('keeps what a retried or continued worker had, whatever handoff the turn took
 })
 
 it('counts a worker on an item handed to this chat, through its Run too, until the item moves', async () => {
-  const run = cedarRun()
+  const run = chatRun()
   const messageId = db.messages.insertMessage({
     from: `orca_session_id:${MAPLE}`,
     to: `run:${run.id}`,
@@ -390,11 +395,10 @@ function multiTurnBotSession(session = CEDAR) {
         { kind: 'waiting-person', answer: undefined }
       ]
     }),
-    newestTurn: async () => ({ turnId: 'running', state: 'running' }),
+    newestTurn,
     turnAttribution: async (id: string) => {
-      if (id === 'running') {
-        const [opener = null, ...later] = turns[session] ?? []
-        return { opener, messages: opener ? [opener, ...later] : [] }
+      if (id === issued.turnId) {
+        return runningSource(session)
       }
       const opener = byTurn.get(id)
       return opener ? { opener, messages: [opener] } : { messages: [] }
@@ -410,8 +414,7 @@ function multiTurnBotSession(session = CEDAR) {
       store: {
         listRecords: () => [],
         getRecord: () => undefined,
-        listConversations: records,
-        getConversation: (id: string) => records().find((r) => r.sessionId === id) ?? null
+        ...conversations
       }
     },
     conversation: async () => ({
@@ -444,24 +447,8 @@ function multiTurnBotSession(session = CEDAR) {
     submissions = []
   }
   const openLink = (coordinatorOrcaSessionId: typeof CEDAR) =>
-    openRemoteRunLink(
-      db,
-      db.runs.createRun({
-        objective: 'Remote garden',
-        coordinatorHandle: null,
-        coordinatorPaneKey: null,
-        coordinatorOrcaSessionId
-      }).id,
-      REMOTE_SERVER
-    )
-  const askerRun = `run:${
-    db.runs.createRun({
-      objective: 'Maple asker',
-      coordinatorHandle: null,
-      coordinatorPaneKey: null,
-      coordinatorOrcaSessionId: MAPLE
-    }).id
-  }`
+    openRemoteRunLink(db, chatRun(coordinatorOrcaSessionId, 'Remote garden').id, REMOTE_SERVER)
+  const askerRun = `run:${chatRun(MAPLE, 'Maple asker').id}`
   return {
     openHandoffs: (turnId: string, count = 1) => {
       const ids = Array.from({ length: count }, () => {

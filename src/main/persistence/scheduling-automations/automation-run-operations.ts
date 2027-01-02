@@ -16,6 +16,10 @@ import {
   type ReadonlyAutomationRun,
   type SentAutomationRun
 } from '../../../shared/automations/history/automation-run'
+import {
+  withoutLocalBotId,
+  type StoredAutomationRun
+} from '../../automations/run-history/automation-run-bot'
 import { markAutomationRunResultIgnored } from './automation-run-ignored-results'
 import { guardAutomationRunUpdate, resultErrorCodeFields } from './automation-run-update-guard'
 import { normalizeSetupSkippedContent } from './automation-setup-skipped-content'
@@ -49,7 +53,9 @@ export type AutomationRunOperations = {
 }
 
 function normalizeRun(run: ReadonlyAutomationRun): ReadonlyAutomationRun {
-  return { ...run, precheckResult: cm.normalizeAutomationPrecheckResult(run.precheckResult) }
+  const result = withoutLocalBotId(run)
+  result.precheckResult = cm.normalizeAutomationPrecheckResult(run.precheckResult)
+  return result
 }
 
 function normalizedNewestFirst(runs: readonly AutomationRun[]): readonly ReadonlyAutomationRun[] {
@@ -141,9 +147,10 @@ export function createAutomationRun(
   const runNumber = nextAutomationRunNumber(
     (operations.state.automationRuns ?? []).filter((run) => run.automationId === automation.id)
   )
-  const run: AutomationRun = {
+  const run = {
     id,
     automationId: automation.id,
+    botIdAtAdmission: automation.bot?.botId ?? null,
     runNumber,
     runContext: automation.runContext ?? null,
     sourceContext: automation.sourceContext ?? null,
@@ -182,7 +189,7 @@ export function createAutomationRun(
       : {}),
     ...(automation.bot?.resultsTo ? { resultsTo: automation.bot.resultsTo } : {}),
     ...(startedBy ? { startedBy } : {})
-  } satisfies SentAutomationRun
+  } satisfies SentAutomationRun & StoredAutomationRun
   const prev = operations.state.automationRuns
   const next = pruneAutomationRuns([...(prev ?? []), run])
   operations.state.automationRuns = next
@@ -201,14 +208,14 @@ export function createAutomationRun(
 /** With an event, folds only into an event row, which then carries that latest event. */
 export function recordRepeatedAutomationSkip(
   operations: AutomationRunOperations,
-  automationId: string,
+  automation: Pick<Automation, 'id' | 'bot'>,
   error: string,
   scheduledFor: number,
   event?: AutomationRunEvent
 ): AutomationRun | null {
-  let latest: AutomationRun | null = null
+  let latest: StoredAutomationRun | null = null
   for (const run of operations.state.automationRuns ?? []) {
-    if (run.automationId === automationId && (!latest || run.createdAt > latest.createdAt)) {
+    if (run.automationId === automation.id && (!latest || run.createdAt > latest.createdAt)) {
       latest = run
     }
   }
@@ -220,7 +227,7 @@ export function recordRepeatedAutomationSkip(
   ) {
     return null
   }
-  return foldOccurrence(operations, latest, scheduledFor, event)
+  return foldOccurrence(operations, latest, scheduledFor, event, automation.bot?.botId ?? null)
 }
 
 export function updateAutomationRun(

@@ -7,7 +7,11 @@ import {
 } from './codex-session-file-discovery'
 import type { CodexUsageWorktreeRef } from './codex-usage-event-attribution'
 import { codexUsageAggregation } from './codex-usage-aggregation'
-import { getProcessedFileInfo, parseCodexUsageFile } from './codex-rollout-file-parse'
+import {
+  codexRolloutReplayStart,
+  getProcessedFileInfo,
+  parseCodexUsageFile
+} from './codex-rollout-file-parse'
 import { resolveCodexRolloutResume } from './codex-rollout-resume-state'
 import type {
   CodexUsageDailyAggregate,
@@ -125,6 +129,7 @@ async function scanListedCodexUsageFiles(
       // Reuse and resume both build on the cached projections, so a record missing them is reparsed.
       const hasReusableRecord =
         previous &&
+        codexRolloutReplayStart(previous) === 0 &&
         typeof previous.ctimeMs === 'number' &&
         (typeof previous.physicalFileId === 'string' || previous.physicalFileId === null) &&
         Array.isArray(previous.sessions) &&

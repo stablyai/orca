@@ -107,6 +107,12 @@ const IN_PLACE: {
   },
   inboxReply: readInboxReply,
   // Why: importing this query here would load it on main; only the thread runs it.
+  botUsageDispatches: () => {
+    throw new Error('botUsageDispatches needs an orchestration database file')
+  },
+  botUsageLinks: () => {
+    throw new Error('botUsageLinks needs an orchestration database file')
+  },
   workerHandoffs: () => {
     throw new Error('workerHandoffs needs an orchestration database file')
   },
