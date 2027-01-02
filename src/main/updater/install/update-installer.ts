@@ -83,6 +83,9 @@ export class UpdateInstaller {
       if (isCurrentTeamRestart && !isCurrentTeamRestart()) {
         preparation.cancelAutomaticInstall(pendingVersion)
         status.notifyWindow('updater:quitAndInstallAborted')
+        if (trigger === 'automatic') {
+          preparation.resumeAutomaticInstallIfEnabled(pendingVersion)
+        }
         return false
       }
       return preparation.canProceed(pendingVersion, trigger, blockers)

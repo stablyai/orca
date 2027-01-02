@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -21,6 +22,7 @@ import {
 } from '#shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
 import {
   MAX_COORDINATION_JSON_BYTES,
+  openServeBundlePark,
   readMacBundleIdentitySync,
   resolveRealMacAppBundleSync
 } from '#shared/remote-runtime/serve-supervisor/serve-bundle-park'
@@ -245,6 +247,90 @@ describe('decideMacUpdateReopenGuard', () => {
     await releaseServeSupervisorPark()
     expect(decide()).toBe('continue')
     expect(readFileSync(fixture.parkPath, 'utf8')).not.toContain('userDataDir')
+  })
+
+  it('refuses automatic installs without writing park.json when a registered serve supervisor is live, while manual installs still park it', async () => {
+    rmSync(fixture.parkPath, { force: true })
+    let now = fixture.baseNow
+    const advanceClock = async (ms: number): Promise<void> => {
+      now += ms
+    }
+    const childPid = 999_001
+    const servePark = openServeBundlePark({
+      executable: fixture.execPath,
+      label: 'com.stablyai.orca.serve',
+      platform: 'darwin',
+      userDataRoot: fixture.macUserDataRoot,
+      now: () => now
+    })
+    expect(servePark).not.toBeNull()
+    servePark!.heartbeat(childPid)
+    try {
+      // Automatic install with a registered Electron serve blocker holds before writing park.json.
+      const refusedWithBlocker = await parkServeSupervisorsForInstall(
+        fixture.execPath,
+        [childPid],
+        {
+          macUserDataRoot: fixture.macUserDataRoot,
+          listBlockers: async () => [childPid],
+          allowParkSupervisors: false,
+          now: () => now,
+          sleep: advanceClock,
+          ackWaitMs: 10
+        }
+      )
+      expect(refusedWithBlocker).toEqual({ kind: 'refused', reason: 'busy', pids: [childPid] })
+      expect(existsSync(fixture.parkPath)).toBe(false)
+      expect(servePark!.pendingPark()).toBeNull()
+      expect(servePark!.holds()).toBe(false)
+
+      // Automatic install with no NSRunningApplication blockers still holds for a live registered supervisor (e.g. orcad).
+      const refusedWithoutBlockers = await parkServeSupervisorsForInstall(fixture.execPath, [], {
+        macUserDataRoot: fixture.macUserDataRoot,
+        listBlockers: async () => [],
+        allowParkSupervisors: false,
+        now: () => now,
+        sleep: advanceClock,
+        ackWaitMs: 10
+      })
+      expect(refusedWithoutBlockers).toEqual({ kind: 'refused', reason: 'busy', pids: [childPid] })
+      expect(existsSync(fixture.parkPath)).toBe(false)
+      expect(servePark!.holds()).toBe(false)
+
+      // Manual install still parks the live registered supervisor as before.
+      let remainingBlockers = [childPid]
+      const manualParked = await parkServeSupervisorsForInstall(fixture.execPath, [childPid], {
+        macUserDataRoot: fixture.macUserDataRoot,
+        listBlockers: async () => remainingBlockers,
+        allowParkSupervisors: true,
+        now: () => now,
+        sleep: async (ms) => {
+          now += ms
+          const pending = servePark!.pendingPark()
+          if (pending) {
+            servePark!.ack(pending.attemptId)
+            remainingBlockers = []
+          }
+        },
+        ackWaitMs: 5_000
+      })
+      expect(manualParked).toEqual({ kind: 'parked' })
+      expect(existsSync(fixture.parkPath)).toBe(true)
+      await releaseServeSupervisorPark()
+      rmSync(fixture.parkPath, { force: true })
+
+      // Once the supervisor unregisters, automatic installs proceed cleanly.
+      servePark!.unregister()
+      const automaticAfterStop = await parkServeSupervisorsForInstall(fixture.execPath, [], {
+        macUserDataRoot: fixture.macUserDataRoot,
+        listBlockers: async () => [],
+        allowParkSupervisors: false,
+        now: () => now
+      })
+      expect(automaticAfterStop).toEqual({ kind: 'parked' })
+    } finally {
+      servePark!.unregister()
+    }
   })
 
   it('refreshes committedAt when deferred macOS staging finishes after 95s before quit', async () => {

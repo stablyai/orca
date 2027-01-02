@@ -58,7 +58,8 @@ export async function preflightMacInstall(
     blockers.length > 0 || settings.installMode === 'interactive'
       ? await parkServeSupervisorsForInstall(process.execPath, blockers, {
           macUserDataRoot: macCoordinationRoot(homedir()),
-          listBlockers: () => getMacUpdateRunningInstances()
+          listBlockers: () => getMacUpdateRunningInstances(),
+          allowParkSupervisors: trigger !== 'automatic'
         })
       : null
   // Registered serve supervisors can park their servers; other blockers remain refused.

@@ -121,7 +121,8 @@ export function createUpdaterCollaborators() {
     teamRules,
     handoff,
     requiredRestart,
-    onAutomaticInstallHeld: (version) => automaticIdleRestart.onHeld(version)
+    onAutomaticInstallHeld: (version) => automaticIdleRestart.onHeld(version),
+    onAutomaticInstallCancelled: (version) => automaticIdleRestart.onCancelled(version)
   })
   const installer = new UpdateInstaller({
     settings,

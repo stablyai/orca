@@ -42,6 +42,7 @@ export class InstallPreparation {
       handoff: InstallHandoff
       requiredRestart: RequiredTeamRestart
       onAutomaticInstallHeld?: (version: string) => void
+      onAutomaticInstallCancelled?: (version: string) => void
     }
   ) {}
 
@@ -145,6 +146,10 @@ export class InstallPreparation {
     const { status, handoff } = this.updater
     handoff.reset()
     status.send({ state: 'downloaded', version }, { force: true })
+  }
+
+  resumeAutomaticInstallIfEnabled(version: string): void {
+    this.updater.onAutomaticInstallCancelled?.(version)
   }
 
   async prepareRenderer(version: string): Promise<boolean> {

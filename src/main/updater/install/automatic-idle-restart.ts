@@ -72,10 +72,21 @@ export class AutomaticIdleRestart {
   }
 
   onHeld(version: string): void {
-    if (this.targetVersion !== version || !this.canStart(version)) {
+    if (this.updater.handoff.isAdmitted || !this.canStart(version)) {
       return
     }
+    if (this.targetVersion !== version) {
+      this.targetVersion = version
+      this.retryAttempts = 0
+    }
     this.scheduleRetry(version, this.generation)
+  }
+
+  onCancelled(version: string): void {
+    if (!this.canStart(version)) {
+      return
+    }
+    this.startAttempt(version, true)
   }
 
   /** Clears automatic retry timers and queued requests without aborting an in-progress install. */

@@ -29,6 +29,8 @@ export type ServeInstallParkResult =
 type ParkDeps = {
   macUserDataRoot: string
   listBlockers: () => Promise<number[]>
+  /** Automatic idle restarts hold instead of stopping registered serve supervisors. */
+  allowParkSupervisors?: boolean
   now?: () => number
   sleep?: (ms: number) => Promise<void>
   ackWaitMs?: number
@@ -98,6 +100,7 @@ export async function parkServeSupervisorsForInstall(
 ): Promise<ServeInstallParkResult> {
   const now = deps.now ?? Date.now
   const sleep = deps.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)))
+  const allowParkSupervisors = deps.allowParkSupervisors ?? true
   const appBundle = macAppBundleOf(executable)
   if (!appBundle) {
     // Supervisors never register outside an .app, so there is nothing to park.
@@ -112,8 +115,9 @@ export async function parkServeSupervisorsForInstall(
     return { kind: 'refused', reason: 'unregistered', pids: blockers }
   }
   const dir = bundleCoordinationDir(bundle, deps.macUserDataRoot)
+  const registrations = await liveRegistrations(dir, now())
   const byChild = new Map<number, ServeSupervisorRegistration>()
-  for (const registration of await liveRegistrations(dir, now())) {
+  for (const registration of registrations) {
     if (registration.childPid !== null) {
       byChild.set(registration.childPid, registration)
     }
@@ -121,6 +125,12 @@ export async function parkServeSupervisorsForInstall(
   const unregistered = blockers.filter((pid) => !byChild.has(pid))
   if (unregistered.length > 0) {
     return { kind: 'refused', reason: 'unregistered', pids: unregistered }
+  }
+  if (!allowParkSupervisors && (blockers.length > 0 || registrations.length > 0)) {
+    const supervisorBlockers = [
+      ...new Set([...blockers, ...registrations.map((entry) => entry.childPid ?? entry.pid)])
+    ]
+    return { kind: 'refused', reason: 'busy', pids: supervisorBlockers }
   }
   const existing = parseServeParkRecord(await readJson(parkRecordPath(dir)))
   if (
