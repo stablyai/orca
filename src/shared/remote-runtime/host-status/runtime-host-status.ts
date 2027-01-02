@@ -97,6 +97,10 @@ export function isRuntimeHostContactRevoked(
   return Boolean(snapshot && (snapshot.retired || snapshot.verification === 'blocked'))
 }
 
+export function isPairingRefusedReason(reason: RuntimeHostBlockedReason | undefined): boolean {
+  return reason === 'access-revoked' || reason === 'server-replaced'
+}
+
 /** The host answered and refused this pairing: only re-pairing or forgetting it helps, never a retry. */
 export function isRuntimeHostPairingRefused(
   entry:
@@ -114,7 +118,7 @@ export function isRuntimeHostPairingRefused(
     snapshot &&
     !snapshot.retired &&
     snapshot.verification === 'blocked' &&
-    (snapshot.blockedReason === 'access-revoked' || snapshot.blockedReason === 'server-replaced')
+    isPairingRefusedReason(snapshot.blockedReason)
   )
 }
 

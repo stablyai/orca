@@ -38391,5 +38391,63 @@
     "back": "Back",
     "next": "Next",
     "gotIt": "Got it"
+  },
+  "websites": {
+    "edit": "Edit website…",
+    "unpin": "Unpin website",
+    "pinAction": "Pin website…",
+    "address": {
+      "invalid": "Enter a website address, like linear.app.",
+      "blockedScheme": "Only web addresses can be pinned. This one starts with “{{scheme}}:”.",
+      "credentials": "Remove the username and password from this address.",
+      "insecure": "This address isn’t secure.",
+      "useHttps": "Use https instead",
+      "duplicate": "{{name}} is already pinned.",
+      "openIt": "Open it",
+      "label": "Address",
+      "placeholder": "Paste a link or type an address"
+    },
+    "fromHistory": "Sites you visit",
+    "icon": "Icon",
+    "iconFromSite": "The site’s own icon",
+    "iconLetter": "Letter on {{color}}",
+    "saveFailed": "Couldn’t save your pinned websites. Try again.",
+    "note": {
+      "local": "Opens on this computer. Its icon appears after your first visit.",
+      "unreached": "Orca couldn’t look this site up. You can still pin it: it may need a login or your VPN.",
+      "signIn": "Next, sign in on the page or import your login from another browser."
+    },
+    "editTitle": "Edit website",
+    "pinTitle": "Pin a website",
+    "pinDescription": "Keep any site one click away, from every workspace.",
+    "name": "Name",
+    "options": "Options",
+    "signedInAs": "Use logins from",
+    "defaultLogins": "Your browser tabs",
+    "openLinksIn": "Open new-tab links in",
+    "linksInOrca": "An Orca browser tab",
+    "linksInSystem": "Your default browser",
+    "save": "Save",
+    "pin": "Pin",
+    "signIn": {
+      "label": "Sign-in help",
+      "title": "Stay signed in to {{name}}.",
+      "onPage": "Sign in once on the page below.",
+      "either": "Sign in once below, or import your login from another browser.",
+      "import": "Import login…",
+      "dismiss": "Hide sign-in help"
+    },
+    "backToPinned": "Back to pinned page",
+    "pinThisInstead": "Pin this page instead",
+    "linkCopied": "Link copied",
+    "copyLink": "Copy link",
+    "limit": "You can pin up to {{count}} websites. Unpin one first.",
+    "unpinned": "Unpinned {{name}}",
+    "undo": "Undo",
+    "openedInTab": "Opened {{host}} in a browser tab",
+    "rename": "Rename",
+    "iconUpload": "Upload image…",
+    "iconCustom": "Your image",
+    "iconFailed": "Couldn’t use that image. Try a PNG, JPEG, WebP, SVG or ICO file up to 10 MB."
   }
 }

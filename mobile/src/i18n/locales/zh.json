@@ -3583,7 +3583,8 @@
       "useAppHostList": "请在 Orca 应用的主机列表中移除此主机。"
     },
     "routeNotice": {
-      "worktreeMissing": "该工作区在此主机上已不存在。"
+      "worktreeMissing": "该工作区在此主机上已不存在。",
+      "botMoved": "此 bot 现在位于另一台电脑上。"
     }
   },
   "hostScreen": {
@@ -9055,6 +9056,14 @@
       "failed": "无法完成设置",
       "tryAgain": "重试",
       "namesMore": "{{names}} 以及另外 {{count}} 个"
+    },
+    "move": {
+      "row": {
+        "moving": "正在移到 {{computer}}…"
+      },
+      "phone": {
+        "moving": "{{name}} 正在移到 {{computer}}。稍后你就可以在那里给它发消息。"
+      }
     },
     "accessRequest": {
       "review": "审核"
