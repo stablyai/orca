@@ -1,5 +1,5 @@
 // src/main/daemon/executable-host/linux/daemon-appimage-generation-launch.ts
-import { existsSync, readFileSync as readFileSync2 } from "node:fs";
+import { access as access2, readFile as readFile5 } from "node:fs/promises";
 import { join as join9 } from "node:path";
 
 // src/shared/file-access/cross-platform-path.ts
@@ -150,383 +150,9 @@ var ORCA_INTERNAL_CHILD_NAMES = [
 ];
 var INTERNAL_CHILD_NAME_SET = new Set(ORCA_INTERNAL_CHILD_NAMES);
 
-// src/main/cli/appimage/appimage-extraction-pruning.ts
-import {
-  lstat as lstat3,
-  lutimes,
-  readlink as readlink2,
-  readdir as readdir2,
-  rename as rename2,
-  rm as rm2,
-  rmdir,
-  symlink,
-  unlink as unlink3
-} from "node:fs/promises";
-
-// src/shared/desktop-distribution/appimage/appimage-cache-identity.ts
-import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
-var CACHE_KEY_PATTERN = /^[0-9a-f]{24}$/u;
-var LINUX_EXECUTABLE_NAME = "orca-ide";
-function isAppImageCacheKey(value) {
-  return CACHE_KEY_PATTERN.test(value);
-}
-function generationRootOfExecutable(execPath) {
-  const resolved = resolve(execPath);
-  if (basename(resolved) === LINUX_EXECUTABLE_NAME) {
-    return dirname(resolved);
-  }
-  const nodeSuffix = join("resources", ...APPIMAGE_NODE_RUNTIME_SEGMENTS);
-  return resolved.endsWith(`${sep}${nodeSuffix}`) ? resolved.slice(0, -nodeSuffix.length - 1) : null;
-}
-function resolveAppImageGenerationOfExecutable(execPath) {
-  const rootPath = generationRootOfExecutable(execPath);
-  if (!rootPath) {
-    return null;
-  }
-  const namespacePath = dirname(rootPath);
-  const generationKey = basename(rootPath);
-  const namespaceKey = basename(namespacePath);
-  if (!isAppImageCacheKey(generationKey) || !isAppImageCacheKey(namespaceKey)) {
-    return null;
-  }
-  return { cacheRootPath: dirname(namespacePath), namespaceKey, generationKey, rootPath };
-}
-
-// src/main/cli/packaged-assets/bundled-cli-launcher-path.ts
-var LINUX_CLI_COMMAND_NAME = "orca-ide";
-
-// src/main/cli/appimage/appimage-generation-lease.ts
-import { randomUUID as randomUUID2 } from "node:crypto";
-import { unlinkSync } from "node:fs";
-import { lstat as lstat2, mkdir as mkdir2, readdir, readFile as readFile2, rename, unlink as unlink2, writeFile as writeFile2 } from "node:fs/promises";
-import { basename as basename2, dirname as dirname2, join as join2, resolve as resolve2 } from "node:path";
-
-// src/main/agent-hooks/installation/locking/managed-hook-owner-identity.ts
-import { execFile } from "node:child_process";
-import { randomUUID } from "node:crypto";
-import { link, lstat, mkdir, readFile, readlink, unlink, writeFile } from "node:fs/promises";
-import { promisify } from "node:util";
-
-// src/packages/process-host/src/windows-system-binary.ts
-import { win32 as pathWin32 } from "node:path";
-var WINDOWS_DRIVE_PREFIX = /^[a-z]:[\\/]/i;
-function readCaseInsensitiveEnv(env, lowerKey) {
-  if (!env) {
-    return;
-  }
-  for (const [key, value] of Object.entries(env)) {
-    if (key.toLowerCase() === lowerKey && typeof value === "string") {
-      const trimmed = value.trim();
-      if (trimmed) {
-        return trimmed;
-      }
-    }
-  }
-  return;
-}
-function driveRootedOrUndefined(value) {
-  const trimmed = value?.trim();
-  return trimmed && WINDOWS_DRIVE_PREFIX.test(trimmed) ? trimmed : undefined;
-}
-function windowsSystemRoot(env = process.env, fallbackEnv) {
-  return driveRootedOrUndefined(readCaseInsensitiveEnv(env, "systemroot")) ?? driveRootedOrUndefined(readCaseInsensitiveEnv(env, "windir")) ?? driveRootedOrUndefined(readCaseInsensitiveEnv(fallbackEnv, "systemroot")) ?? driveRootedOrUndefined(readCaseInsensitiveEnv(fallbackEnv, "windir")) ?? "C:\\Windows";
-}
-function windowsComSpec(env = process.env, fallbackEnv) {
-  const candidate = readCaseInsensitiveEnv(env, "comspec") ?? readCaseInsensitiveEnv(fallbackEnv, "comspec");
-  if (candidate && WINDOWS_DRIVE_PREFIX.test(candidate)) {
-    return candidate;
-  }
-  return pathWin32.join(windowsSystemRoot(env, fallbackEnv), "System32", "cmd.exe");
-}
-function windowsPowerShellPath(env = process.env) {
-  return pathWin32.join(windowsSystemRoot(env), "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
-}
-function windowsSystem32Binary(fileName, env = process.env) {
-  return pathWin32.join(windowsSystemRoot(env), "System32", fileName);
-}
-
-// src/shared/errors/errno-code.ts
-function hasErrorCode(error, code) {
-  return typeof error === "object" && error !== null && "code" in error && error.code === code;
-}
-function isFileMissing(error) {
-  return hasErrorCode(error, "ENOENT");
-}
-
-// src/main/agent-hooks/installation/locking/managed-hook-owner-identity.ts
-var runtimeHostIdentity = `runtime:${randomUUID()}`;
-var runtimeProcessIdentity = `runtime:${randomUUID()}`;
-var bootIdentityPromise;
-var selfProcessIdentityPromise;
-var WINDOWS_PROCESS_IDENTITY_TIMEOUT_MS = 5000;
-function getWindowsPowerShellPath() {
-  return windowsPowerShellPath();
-}
-function parseLinuxStartTicks(statLine) {
-  const commandEnd = statLine.lastIndexOf(")");
-  if (commandEnd === -1) {
-    return null;
-  }
-  const startTicks = statLine.slice(commandEnd + 1).trim().split(/\s+/)[19];
-  return startTicks ?? null;
-}
-async function readLinuxPidNamespace(pid) {
-  try {
-    const namespace = await readlink(`/proc/${pid}/ns/pid`);
-    return namespace.trim() || undefined;
-  } catch {
-    return;
-  }
-}
-async function readBootIdentity() {
-  if (process.platform === "linux") {
-    try {
-      const bootId = (await readFile("/proc/sys/kernel/random/boot_id", "utf8")).trim();
-      return bootId || undefined;
-    } catch {
-      return;
-    }
-  }
-  if (process.platform === "darwin") {
-    try {
-      const { stdout } = await promisify(execFile)("sysctl", ["-n", "kern.bootsessionuuid"], {
-        encoding: "utf8",
-        timeout: 1000
-      });
-      const bootSessionId = stdout.trim();
-      return bootSessionId || undefined;
-    } catch {
-      return;
-    }
-  }
-  return;
-}
-async function readManagedHookProcessIdentity(pid) {
-  if (process.platform === "win32" && pid === process.pid) {
-    selfProcessIdentityPromise ??= readProcessIdentity(pid);
-    return await selfProcessIdentityPromise;
-  }
-  return await readProcessIdentity(pid);
-}
-async function readProcessIdentity(pid) {
-  if (process.platform === "linux") {
-    try {
-      const [statLine, pidNamespace, bootIdentity] = await Promise.all([
-        readFile(`/proc/${pid}/stat`, "utf8"),
-        readLinuxPidNamespace(pid),
-        bootIdentityPromise ??= readBootIdentity()
-      ]);
-      const startTicks = parseLinuxStartTicks(statLine);
-      return startTicks ? `linux:${pidNamespace ?? "unknown-namespace"}:${bootIdentity ?? "unknown-boot"}:${startTicks}` : undefined;
-    } catch (error) {
-      if (isFileMissing(error)) {
-        return null;
-      }
-      return pid === process.pid ? runtimeProcessIdentity : undefined;
-    }
-  }
-  if (process.platform === "win32") {
-    try {
-      const { stdout } = await promisify(execFile)(getWindowsPowerShellPath(), [
-        "-NoProfile",
-        "-NonInteractive",
-        "-Command",
-        `$ErrorActionPreference = 'Stop'; ` + `$p = Get-CimInstance Win32_Process -Filter "ProcessId = ${pid}"; ` + `if (!$p) { 'missing'; exit 0 }; ` + `[string]([DateTimeOffset]$p.CreationDate).ToUnixTimeMilliseconds()`
-      ], { encoding: "utf8", timeout: WINDOWS_PROCESS_IDENTITY_TIMEOUT_MS, windowsHide: true });
-      const startedAt = stdout.trim();
-      return startedAt === "missing" ? null : startedAt ? `win32:${pid}:${startedAt}` : undefined;
-    } catch {
-      try {
-        process.kill(pid, 0);
-        return pid === process.pid ? runtimeProcessIdentity : undefined;
-      } catch (error) {
-        return hasErrorCode(error, "ESRCH") ? null : undefined;
-      }
-    }
-  }
-  bootIdentityPromise ??= readBootIdentity();
-  const bootIdentity = await bootIdentityPromise;
-  try {
-    const { stdout } = await promisify(execFile)("ps", ["-o", "lstart=", "-o", "command=", "-p", String(pid)], {
-      encoding: "utf8",
-      timeout: 1000,
-      env: { ...process.env, LC_ALL: "C", LANG: "C" }
-    });
-    const startedAt = stdout.trim();
-    return startedAt ? `${process.platform}:${bootIdentity ?? "unknown-boot"}:${startedAt}` : null;
-  } catch {
-    try {
-      process.kill(pid, 0);
-      return;
-    } catch (error) {
-      if (hasErrorCode(error, "ESRCH")) {
-        return null;
-      }
-      return pid === process.pid ? runtimeProcessIdentity : undefined;
-    }
-  }
-}
-
-// src/shared/runtime/bun-compiled-executable.ts
-var BUN_VIRTUAL_PATH_RE = /^(?:\/\$bunfs\/|(?:\\\\\?\\)?[A-Za-z]:[\\/](?:~BUN|\$bunfs)[\\/])/i;
-function isBunVirtualPath(scriptPath) {
-  return typeof scriptPath === "string" && BUN_VIRTUAL_PATH_RE.test(scriptPath);
-}
-function readBunMain() {
-  return typeof Bun !== "undefined" && typeof Bun.main === "string" ? Bun.main : undefined;
-}
-function isBunCompiledExecutable(scriptPath) {
-  if (!("bun" in process.versions)) {
-    return false;
-  }
-  if (scriptPath !== undefined) {
-    return isBunVirtualPath(scriptPath);
-  }
-  return isBunVirtualPath(process.argv[1]) || isBunVirtualPath(readBunMain());
-}
-function isBunAotExecutable() {
-  return isBunCompiledExecutable() && typeof __ORCA_BUN_AOT__ === "boolean" && __ORCA_BUN_AOT__;
-}
-function isBunStandaloneRuntime() {
-  if (isBunCompiledExecutable()) {
-    return true;
-  }
-  return "bun" in process.versions && (process.env.BUN_BE_BUN === "1" || !process.env.VITEST);
-}
-
-// src/main/cli/appimage/appimage-running-generation.ts
-var ORCA_APPIMAGE_GENERATION_ROOT_ENV = "ORCA_APPIMAGE_GENERATION_ROOT";
-var ownRootPath;
-function setRunningAppImageGenerationRoot(rootPath) {
-  ownRootPath ??= rootPath;
-}
-
-// src/main/cli/appimage/appimage-generation-lease.ts
-var LEASE_DIRECTORY_NAME = "leases";
-var LEASE_SUFFIX = ".json";
-function leaseDirectory(cacheRootPath) {
-  return join2(resolve2(cacheRootPath), LEASE_DIRECTORY_NAME);
-}
-function leasePrefix(location) {
-  return `${location.namespaceKey}.${location.generationKey}.`;
-}
-
-class OwnedGenerationLeases {
-  paths = new Set;
-  add(path) {
-    if (this.paths.size === 0) {
-      process.once("exit", () => this.releaseAll());
-    }
-    this.paths.add(path);
-  }
-  releaseAll() {
-    for (const path of this.paths) {
-      try {
-        unlinkSync(path);
-      } catch {}
-    }
-  }
-}
-var ownedLeases = new OwnedGenerationLeases;
-function ownExecPath() {
-  const boundRoot = process.env[ORCA_APPIMAGE_GENERATION_ROOT_ENV];
-  if (boundRoot) {
-    return join2(boundRoot, "orca-ide");
-  }
-  const resourcesPath = isBunStandaloneRuntime() ? process.env[ORCA_APP_RESOURCES_PATH_ENV] : null;
-  return resourcesPath ? join2(resourcesPath, ...APPIMAGE_NODE_RUNTIME_SEGMENTS) : process.execPath;
-}
-async function leaseAppImageGenerationForCurrentProcess(options = {}) {
-  if ((options.platform ?? process.platform) !== "linux") {
-    return null;
-  }
-  const location = resolveAppImageGenerationOfExecutable(options.execPath ?? ownExecPath());
-  if (!location) {
-    return null;
-  }
-  const pid = options.pid ?? process.pid;
-  const reader = options.reader ?? linuxLeaseProcessReader;
-  const startTicks = await reader.readStartTicks(pid);
-  const bootId = await reader.readBootId();
-  if (startTicks.status !== "present" || !bootId) {
-    console.warn("[appimage] could not record a generation lease: process identity unavailable");
-    return null;
-  }
-  const record = { pid, linuxStartTicks: startTicks.startTicks, bootId };
-  const directory = leaseDirectory(location.cacheRootPath);
-  const leasePath = join2(directory, `${leasePrefix(location)}${pid}.${startTicks.startTicks}${LEASE_SUFFIX}`);
-  const temporaryPath = join2(directory, `.lease-${pid}-${randomUUID2()}`);
-  try {
-    await mkdir2(directory, { recursive: true, mode: 448 });
-    await writeFile2(temporaryPath, JSON.stringify(record), { mode: 384 });
-    await rename(temporaryPath, leasePath);
-  } catch (error) {
-    await unlink2(temporaryPath).catch(() => {});
-    console.warn("[appimage] could not record a generation lease:", error instanceof Error ? error.message : error);
-    return null;
-  }
-  if (pid === process.pid && process.platform === "linux") {
-    ownedLeases.add(leasePath);
-  }
-  return leasePath;
-}
-var linuxLeaseProcessReader = {
-  async readStartTicks(pid) {
-    try {
-      const startTicks = parseLinuxStartTicks(await readFile2(`/proc/${pid}/stat`, "utf8"));
-      return startTicks ? { status: "present", startTicks } : { status: "unavailable" };
-    } catch (error) {
-      return isFileMissing(error) || hasErrorCode(error, "ESRCH") ? { status: "missing" } : { status: "unavailable" };
-    }
-  },
-  readBootId: readBootIdentity
-};
-
-// src/main/filesystem/asar-transparent-fs.ts
-var __filename = "/src/src/main/filesystem/asar-transparent-fs.ts";
-
-// src/main/cli/appimage/appimage-stable-launcher.ts
-var LAUNCHER_MAX_BYTES = 16 * 1024;
-
-// src/main/cli/appimage/appimage-extraction-pruning.ts
-var APPIMAGE_EXTRACTION_TIMEOUT_MS = 300000;
-var STALE_EXTRACTION_GRACE_MS = APPIMAGE_EXTRACTION_TIMEOUT_MS * 2;
-var activeExtractionPaths = new Set;
-async function keepAppImageForProviderSpawn(rootPath) {
-  const now = new Date;
-  try {
-    await lutimes(rootPath, now, now);
-  } catch (error) {
-    if (!(error instanceof Error && ("code" in error) && error.code === "EROFS")) {
-      throw error;
-    }
-  }
-}
-
-// src/main/cli/appimage/appimage-running-copy.ts
-import { lstat as lstat6, realpath as realpath2 } from "node:fs/promises";
-import { basename as basename5, dirname as dirname5, join as join7 } from "node:path";
-
-// src/shared/concurrency/promise-timeout-fallback.ts
-function withTimeout(promise, timeoutMs, fallback) {
-  let timeout = null;
-  return new Promise((resolve) => {
-    timeout = setTimeout(() => resolve(fallback), timeoutMs);
-    promise.then((value) => resolve(value), () => resolve(fallback));
-  }).finally(() => {
-    if (timeout) {
-      clearTimeout(timeout);
-    }
-  });
-}
-
-// src/shared/errors/error-message.ts
-function errorMessage(error) {
-  return error instanceof Error ? error.message : String(error);
-}
-
-// src/main/cli/appimage/appimage-group-write-risk.ts
-import { chmod, lstat as lstat5, readFile as readFile4, stat as stat3 } from "node:fs/promises";
+// src/main/cli/appimage/appimage-extract-runner.ts
+import { lstat as lstat2, rename, rm as rm2, writeFile } from "node:fs/promises";
+import { join as join2 } from "node:path";
 
 // src/packages/process-host/src/windows-command-line.ts
 function quoteWindows(value, escapePercent) {
@@ -985,8 +611,48 @@ import { lstatSync, statSync as statSync3 } from "node:fs";
 import { win32 as win324 } from "node:path";
 
 // src/packages/process-host/src/windows-path-probe-async.ts
-import { lstat as lstat4, stat as stat2 } from "node:fs/promises";
+import { lstat, stat as stat2 } from "node:fs/promises";
 import { win32 as win323 } from "node:path";
+
+// src/packages/process-host/src/windows-system-binary.ts
+import { win32 as pathWin32 } from "node:path";
+var WINDOWS_DRIVE_PREFIX = /^[a-z]:[\\/]/i;
+function readCaseInsensitiveEnv(env, lowerKey) {
+  if (!env) {
+    return;
+  }
+  for (const [key, value] of Object.entries(env)) {
+    if (key.toLowerCase() === lowerKey && typeof value === "string") {
+      const trimmed = value.trim();
+      if (trimmed) {
+        return trimmed;
+      }
+    }
+  }
+  return;
+}
+function driveRootedOrUndefined(value) {
+  const trimmed = value?.trim();
+  return trimmed && WINDOWS_DRIVE_PREFIX.test(trimmed) ? trimmed : undefined;
+}
+function windowsSystemRoot(env = process.env, fallbackEnv) {
+  return driveRootedOrUndefined(readCaseInsensitiveEnv(env, "systemroot")) ?? driveRootedOrUndefined(readCaseInsensitiveEnv(env, "windir")) ?? driveRootedOrUndefined(readCaseInsensitiveEnv(fallbackEnv, "systemroot")) ?? driveRootedOrUndefined(readCaseInsensitiveEnv(fallbackEnv, "windir")) ?? "C:\\Windows";
+}
+function windowsComSpec(env = process.env, fallbackEnv) {
+  const candidate = readCaseInsensitiveEnv(env, "comspec") ?? readCaseInsensitiveEnv(fallbackEnv, "comspec");
+  if (candidate && WINDOWS_DRIVE_PREFIX.test(candidate)) {
+    return candidate;
+  }
+  return pathWin32.join(windowsSystemRoot(env, fallbackEnv), "System32", "cmd.exe");
+}
+function windowsPowerShellPath(env = process.env) {
+  return pathWin32.join(windowsSystemRoot(env), "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+}
+function windowsSystem32Binary(fileName, env = process.env) {
+  return pathWin32.join(windowsSystemRoot(env), "System32", fileName);
+}
+
+// src/packages/process-host/src/windows-path-probe-async.ts
 var MAX_STALLED_DIRECTORY_PROBES = 2;
 function normalizeWindowsDirKey(dir) {
   const normalized = win323.normalize(dir).replace(/[\\/]+$/, "").toLowerCase();
@@ -1024,7 +690,7 @@ async function defaultIsFileAsync(filePath) {
       return false;
     }
     try {
-      return !(await lstat4(filePath)).isDirectory();
+      return !(await lstat(filePath)).isDirectory();
     } catch {
       return false;
     }
@@ -2471,6 +2137,361 @@ function runProcess(spec, outputCapture = "head") {
   });
 }
 
+// src/shared/desktop-distribution/appimage/appimage-cache-identity.ts
+import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
+var CACHE_KEY_PATTERN = /^[0-9a-f]{24}$/u;
+var LINUX_EXECUTABLE_NAME = "orca-ide";
+function isAppImageCacheKey(value) {
+  return CACHE_KEY_PATTERN.test(value);
+}
+function generationRootOfExecutable(execPath) {
+  const resolved = resolve(execPath);
+  if (basename(resolved) === LINUX_EXECUTABLE_NAME) {
+    return dirname(resolved);
+  }
+  const nodeSuffix = join("resources", ...APPIMAGE_NODE_RUNTIME_SEGMENTS);
+  return resolved.endsWith(`${sep}${nodeSuffix}`) ? resolved.slice(0, -nodeSuffix.length - 1) : null;
+}
+function resolveAppImageGenerationOfExecutable(execPath) {
+  const rootPath = generationRootOfExecutable(execPath);
+  if (!rootPath) {
+    return null;
+  }
+  const namespacePath = dirname(rootPath);
+  const generationKey = basename(rootPath);
+  const namespaceKey = basename(namespacePath);
+  if (!isAppImageCacheKey(generationKey) || !isAppImageCacheKey(namespaceKey)) {
+    return null;
+  }
+  return { cacheRootPath: dirname(namespacePath), namespaceKey, generationKey, rootPath };
+}
+
+// src/main/cli/appimage/appimage-descriptor.ts
+var ELF_MAGIC = Buffer.from([127, 69, 76, 70]);
+var APPIMAGE_TYPE2_MAGIC = Buffer.from([65, 73, 2]);
+var openDescriptorClosers = new Set;
+
+// src/main/cli/packaged-assets/bundled-cli-launcher-path.ts
+var LINUX_CLI_COMMAND_NAME = "orca-ide";
+
+// src/main/filesystem/asar-transparent-fs.ts
+var __filename = "src/main/filesystem/asar-transparent-fs.ts";
+
+// src/main/cli/appimage/appimage-extract-runner.ts
+async function hasPayloadLauncherAsync(rootPath) {
+  try {
+    const stats = await lstat2(join2(rootPath, "resources", "bin", LINUX_CLI_COMMAND_NAME));
+    return stats.isFile() && (stats.mode & 73) !== 0;
+  } catch {
+    return false;
+  }
+}
+
+// src/main/cli/appimage/appimage-extraction-pruning.ts
+import {
+  lstat as lstat5,
+  lutimes,
+  readlink as readlink2,
+  readdir as readdir2,
+  rename as rename3,
+  rm as rm3,
+  rmdir,
+  symlink,
+  unlink as unlink3
+} from "node:fs/promises";
+
+// src/main/cli/appimage/appimage-generation-lease.ts
+import { randomUUID as randomUUID2 } from "node:crypto";
+import { unlinkSync } from "node:fs";
+import { lstat as lstat4, mkdir as mkdir2, readdir, readFile as readFile2, rename as rename2, unlink as unlink2, writeFile as writeFile3 } from "node:fs/promises";
+import { basename as basename2, dirname as dirname2, join as join3, resolve as resolve2 } from "node:path";
+
+// src/main/agent-hooks/installation/locking/managed-hook-owner-identity.ts
+import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { link, lstat as lstat3, mkdir, readFile, readlink, unlink, writeFile as writeFile2 } from "node:fs/promises";
+import { promisify } from "node:util";
+
+// src/shared/errors/errno-code.ts
+function hasErrorCode(error, code) {
+  return typeof error === "object" && error !== null && "code" in error && error.code === code;
+}
+function isFileMissing(error) {
+  return hasErrorCode(error, "ENOENT");
+}
+
+// src/main/agent-hooks/installation/locking/managed-hook-owner-identity.ts
+var runtimeHostIdentity = `runtime:${randomUUID()}`;
+var runtimeProcessIdentity = `runtime:${randomUUID()}`;
+var bootIdentityPromise;
+var selfProcessIdentityPromise;
+var WINDOWS_PROCESS_IDENTITY_TIMEOUT_MS = 5000;
+function getWindowsPowerShellPath() {
+  return windowsPowerShellPath();
+}
+function parseLinuxStartTicks(statLine) {
+  const commandEnd = statLine.lastIndexOf(")");
+  if (commandEnd === -1) {
+    return null;
+  }
+  const startTicks = statLine.slice(commandEnd + 1).trim().split(/\s+/)[19];
+  return startTicks ?? null;
+}
+async function readLinuxPidNamespace(pid) {
+  try {
+    const namespace = await readlink(`/proc/${pid}/ns/pid`);
+    return namespace.trim() || undefined;
+  } catch {
+    return;
+  }
+}
+async function readBootIdentity() {
+  if (process.platform === "linux") {
+    try {
+      const bootId = (await readFile("/proc/sys/kernel/random/boot_id", "utf8")).trim();
+      return bootId || undefined;
+    } catch {
+      return;
+    }
+  }
+  if (process.platform === "darwin") {
+    try {
+      const { stdout } = await promisify(execFile)("sysctl", ["-n", "kern.bootsessionuuid"], {
+        encoding: "utf8",
+        timeout: 1000
+      });
+      const bootSessionId = stdout.trim();
+      return bootSessionId || undefined;
+    } catch {
+      return;
+    }
+  }
+  return;
+}
+async function readManagedHookProcessIdentity(pid) {
+  if (process.platform === "win32" && pid === process.pid) {
+    selfProcessIdentityPromise ??= readProcessIdentity(pid);
+    return await selfProcessIdentityPromise;
+  }
+  return await readProcessIdentity(pid);
+}
+async function readProcessIdentity(pid) {
+  if (process.platform === "linux") {
+    try {
+      const [statLine, pidNamespace, bootIdentity] = await Promise.all([
+        readFile(`/proc/${pid}/stat`, "utf8"),
+        readLinuxPidNamespace(pid),
+        bootIdentityPromise ??= readBootIdentity()
+      ]);
+      const startTicks = parseLinuxStartTicks(statLine);
+      return startTicks ? `linux:${pidNamespace ?? "unknown-namespace"}:${bootIdentity ?? "unknown-boot"}:${startTicks}` : undefined;
+    } catch (error) {
+      if (isFileMissing(error)) {
+        return null;
+      }
+      return pid === process.pid ? runtimeProcessIdentity : undefined;
+    }
+  }
+  if (process.platform === "win32") {
+    try {
+      const { stdout } = await promisify(execFile)(getWindowsPowerShellPath(), [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        `$ErrorActionPreference = 'Stop'; ` + `$p = Get-CimInstance Win32_Process -Filter "ProcessId = ${pid}"; ` + `if (!$p) { 'missing'; exit 0 }; ` + `[string]([DateTimeOffset]$p.CreationDate).ToUnixTimeMilliseconds()`
+      ], { encoding: "utf8", timeout: WINDOWS_PROCESS_IDENTITY_TIMEOUT_MS, windowsHide: true });
+      const startedAt = stdout.trim();
+      return startedAt === "missing" ? null : startedAt ? `win32:${pid}:${startedAt}` : undefined;
+    } catch {
+      try {
+        process.kill(pid, 0);
+        return pid === process.pid ? runtimeProcessIdentity : undefined;
+      } catch (error) {
+        return hasErrorCode(error, "ESRCH") ? null : undefined;
+      }
+    }
+  }
+  bootIdentityPromise ??= readBootIdentity();
+  const bootIdentity = await bootIdentityPromise;
+  try {
+    const { stdout } = await promisify(execFile)("ps", ["-o", "lstart=", "-o", "command=", "-p", String(pid)], {
+      encoding: "utf8",
+      timeout: 1000,
+      env: { ...process.env, LC_ALL: "C", LANG: "C" }
+    });
+    const startedAt = stdout.trim();
+    return startedAt ? `${process.platform}:${bootIdentity ?? "unknown-boot"}:${startedAt}` : null;
+  } catch {
+    try {
+      process.kill(pid, 0);
+      return;
+    } catch (error) {
+      if (hasErrorCode(error, "ESRCH")) {
+        return null;
+      }
+      return pid === process.pid ? runtimeProcessIdentity : undefined;
+    }
+  }
+}
+
+// src/shared/runtime/bun-compiled-executable.ts
+var BUN_VIRTUAL_PATH_RE = /^(?:\/\$bunfs\/|(?:\\\\\?\\)?[A-Za-z]:[\\/](?:~BUN|\$bunfs)[\\/])/i;
+function isBunVirtualPath(scriptPath) {
+  return typeof scriptPath === "string" && BUN_VIRTUAL_PATH_RE.test(scriptPath);
+}
+function readBunMain() {
+  return typeof Bun !== "undefined" && typeof Bun.main === "string" ? Bun.main : undefined;
+}
+function isBunCompiledExecutable(scriptPath) {
+  if (!("bun" in process.versions)) {
+    return false;
+  }
+  if (scriptPath !== undefined) {
+    return isBunVirtualPath(scriptPath);
+  }
+  return isBunVirtualPath(process.argv[1]) || isBunVirtualPath(readBunMain());
+}
+function isBunAotExecutable() {
+  return isBunCompiledExecutable() && typeof __ORCA_BUN_AOT__ === "boolean" && __ORCA_BUN_AOT__;
+}
+function isBunStandaloneRuntime() {
+  if (isBunCompiledExecutable()) {
+    return true;
+  }
+  return "bun" in process.versions && (process.env.BUN_BE_BUN === "1" || !process.env.VITEST);
+}
+
+// src/main/cli/appimage/appimage-running-generation.ts
+var ORCA_APPIMAGE_GENERATION_ROOT_ENV = "ORCA_APPIMAGE_GENERATION_ROOT";
+var ownRootPath;
+function setRunningAppImageGenerationRoot(rootPath) {
+  ownRootPath ??= rootPath;
+}
+
+// src/main/cli/appimage/appimage-generation-lease.ts
+var LEASE_DIRECTORY_NAME = "leases";
+var LEASE_SUFFIX = ".json";
+function leaseDirectory(cacheRootPath) {
+  return join3(resolve2(cacheRootPath), LEASE_DIRECTORY_NAME);
+}
+function leasePrefix(location) {
+  return `${location.namespaceKey}.${location.generationKey}.`;
+}
+
+class OwnedGenerationLeases {
+  paths = new Set;
+  add(path) {
+    if (this.paths.size === 0) {
+      process.once("exit", () => this.releaseAll());
+    }
+    this.paths.add(path);
+  }
+  releaseAll() {
+    for (const path of this.paths) {
+      try {
+        unlinkSync(path);
+      } catch {}
+    }
+  }
+}
+var ownedLeases = new OwnedGenerationLeases;
+function ownExecPath() {
+  const boundRoot = process.env[ORCA_APPIMAGE_GENERATION_ROOT_ENV];
+  if (boundRoot) {
+    return join3(boundRoot, "orca-ide");
+  }
+  const resourcesPath = isBunStandaloneRuntime() ? process.env[ORCA_APP_RESOURCES_PATH_ENV] : null;
+  return resourcesPath ? join3(resourcesPath, ...APPIMAGE_NODE_RUNTIME_SEGMENTS) : process.execPath;
+}
+async function leaseAppImageGenerationForCurrentProcess(options = {}) {
+  if ((options.platform ?? process.platform) !== "linux") {
+    return null;
+  }
+  const location = resolveAppImageGenerationOfExecutable(options.execPath ?? ownExecPath());
+  if (!location) {
+    return null;
+  }
+  const pid = options.pid ?? process.pid;
+  const reader = options.reader ?? linuxLeaseProcessReader;
+  const startTicks = await reader.readStartTicks(pid);
+  const bootId = await reader.readBootId();
+  if (startTicks.status !== "present" || !bootId) {
+    console.warn("[appimage] could not record a generation lease: process identity unavailable");
+    return null;
+  }
+  const record = { pid, linuxStartTicks: startTicks.startTicks, bootId };
+  const directory = leaseDirectory(location.cacheRootPath);
+  const leasePath = join3(directory, `${leasePrefix(location)}${pid}.${startTicks.startTicks}${LEASE_SUFFIX}`);
+  const temporaryPath = join3(directory, `.lease-${pid}-${randomUUID2()}`);
+  try {
+    await mkdir2(directory, { recursive: true, mode: 448 });
+    await writeFile3(temporaryPath, JSON.stringify(record), { mode: 384 });
+    await rename2(temporaryPath, leasePath);
+  } catch (error) {
+    await unlink2(temporaryPath).catch(() => {});
+    console.warn("[appimage] could not record a generation lease:", error instanceof Error ? error.message : error);
+    return null;
+  }
+  if (pid === process.pid && process.platform === "linux") {
+    ownedLeases.add(leasePath);
+  }
+  return leasePath;
+}
+var linuxLeaseProcessReader = {
+  async readStartTicks(pid) {
+    try {
+      const startTicks = parseLinuxStartTicks(await readFile2(`/proc/${pid}/stat`, "utf8"));
+      return startTicks ? { status: "present", startTicks } : { status: "unavailable" };
+    } catch (error) {
+      return isFileMissing(error) || hasErrorCode(error, "ESRCH") ? { status: "missing" } : { status: "unavailable" };
+    }
+  },
+  readBootId: readBootIdentity
+};
+
+// src/main/cli/appimage/appimage-stable-launcher.ts
+var LAUNCHER_MAX_BYTES = 16 * 1024;
+
+// src/main/cli/appimage/appimage-extraction-pruning.ts
+var APPIMAGE_EXTRACTION_TIMEOUT_MS = 300000;
+var STALE_EXTRACTION_GRACE_MS = APPIMAGE_EXTRACTION_TIMEOUT_MS * 2;
+var activeExtractionPaths = new Set;
+async function keepAppImageForProviderSpawn(rootPath) {
+  const now = new Date;
+  try {
+    await lutimes(rootPath, now, now);
+  } catch (error) {
+    if (!(error instanceof Error && ("code" in error) && error.code === "EROFS")) {
+      throw error;
+    }
+  }
+}
+
+// src/main/cli/appimage/appimage-running-copy.ts
+import { lstat as lstat7, realpath as realpath2 } from "node:fs/promises";
+import { basename as basename5, dirname as dirname5, join as join8 } from "node:path";
+
+// src/shared/concurrency/promise-timeout-fallback.ts
+function withTimeout(promise, timeoutMs, fallback) {
+  let timeout = null;
+  return new Promise((resolve) => {
+    timeout = setTimeout(() => resolve(fallback), timeoutMs);
+    promise.then((value) => resolve(value), () => resolve(fallback));
+  }).finally(() => {
+    if (timeout) {
+      clearTimeout(timeout);
+    }
+  });
+}
+
+// src/shared/errors/error-message.ts
+function errorMessage(error) {
+  return error instanceof Error ? error.message : String(error);
+}
+
+// src/main/cli/appimage/appimage-group-write-risk.ts
+import { chmod, lstat as lstat6, readFile as readFile4, stat as stat3 } from "node:fs/promises";
+
 // src/shared/concurrency/deadline-settle-notifier.ts
 function monotonicNow() {
   return performance.now();
@@ -2703,7 +2724,7 @@ class LazyWorkerThreadHost {
 }
 
 // src/main/worker-threads/worker-thread-entry-path.ts
-import { basename as basename3, dirname as dirname3, isAbsolute as isAbsolute2, join as join3, posix as posix2, win32 as win325 } from "node:path";
+import { basename as basename3, dirname as dirname3, isAbsolute as isAbsolute2, join as join4, posix as posix2, win32 as win325 } from "node:path";
 var BUNDLED_BUN_AOT_WORKER_ENTRIES = {
   "usage-scan-worker-entry.js": "src/main/usage/scan-worker/usage-scan-worker-entry.js",
   "session-search-worker-entry.js": "src/main/ai-vault-search/worker/session-search-worker-entry.js",
@@ -2738,9 +2759,9 @@ function resolveWorkerThreadEntryPath(layout, entryFileName) {
     return bundledAotPath;
   }
   if (layout.isPackaged && layout.resourcesPath) {
-    return join3(layout.resourcesPath, "app.asar", "out", "main", entryFileName);
+    return join4(layout.resourcesPath, "app.asar", "out", "main", entryFileName);
   }
-  return join3(layout.moduleDir, entryFileName);
+  return join4(layout.moduleDir, entryFileName);
 }
 var SHARED_CHUNK_DIR_NAME = "chunks";
 function resolveMainBundleDir(moduleDir) {
@@ -3075,7 +3096,7 @@ class ChildProcessHelperTransport extends EventEmitter {
 import { SHARE_ENV } from "node:worker_threads";
 
 // src/main/worker-threads/worker-thread-spawn.ts
-import { basename as basename4, dirname as dirname4, join as join4 } from "node:path";
+import { basename as basename4, dirname as dirname4, join as join5 } from "node:path";
 import {
   getEnvironmentData as getEnvironmentData2,
   setEnvironmentData as setEnvironmentData2,
@@ -3243,7 +3264,7 @@ function compiledBunWorkerEntry(entry, isSource) {
 (function(exports, require, module, __filename, __dirname) {${entry}
 })`;
   }
-  return isBunVirtualPath(entry) ? entry : join4(dirname4(process.execPath), basename4(entry));
+  return isBunVirtualPath(entry) ? entry : join5(dirname4(process.execPath), basename4(entry));
 }
 function spawnWorkerThread(filename, options) {
   releaseExitedWorkers();
@@ -3281,7 +3302,7 @@ function spawnWorkerThread(filename, options) {
 }
 
 // src/main/worker-thread-child-process/child-process-worker-factory.ts
-var __dirname = "/src/src/main/worker-thread-child-process";
+var __dirname = "src/main/worker-thread-child-process";
 var CHILD_PROCESS_WORKER_ENTRY = "worker-thread-child-process-entry.js";
 function createChildProcessWorker(mode) {
   const workerPath = resolveWorkerThreadEntryPath(currentWorkerEntryLayout(__dirname), CHILD_PROCESS_WORKER_ENTRY);
@@ -3294,7 +3315,7 @@ function createChildProcessWorker(mode) {
 }
 
 // src/main/worker-thread-child-process/child-process-helper.ts
-var __dirname = "/src/src/main/worker-thread-child-process";
+var __dirname = "src/main/worker-thread-child-process";
 var MAX_HELPER_LOSSES = 3;
 var enabled = false;
 var losses = 0;
@@ -3747,7 +3768,7 @@ async function readLookup(program, args) {
 }
 async function isSssdRunning() {
   try {
-    await lstat5(SSSD_SOCKET);
+    await lstat6(SSSD_SOCKET);
     return true;
   } catch (error) {
     return !hasErrorCode(error, "ENOENT");
@@ -3800,7 +3821,7 @@ async function findGroupWriteRisk(paths) {
   }
   const directories = [];
   for (const path of paths) {
-    const entry = await lstat5(path, { bigint: true });
+    const entry = await lstat6(path, { bigint: true });
     if (!entry.isDirectory() || entry.uid !== BigInt(uid) || entry.gid !== BigInt(gid) || (entry.mode & 0o002n) !== 0n) {
       return `${path} is writable by other users (mode ${(entry.mode & 0o7777n).toString(8)})`;
     }
@@ -3819,10 +3840,10 @@ async function tightenGroupWritableCache(cachePath, groupWritableParents = []) {
 
 // src/main/cli/appimage/appimage-registration-lock.ts
 import { mkdir as mkdir4 } from "node:fs/promises";
-import { join as join6 } from "node:path";
+import { join as join7 } from "node:path";
 
 // src/shared/filesystem/file-lock.ts
-import { mkdir as mkdir3, realpath, rm as rm3, stat as stat4, utimes } from "node:fs/promises";
+import { mkdir as mkdir3, realpath, rm as rm4, stat as stat4, utimes } from "node:fs/promises";
 var DEFAULT_STALE_MS = 1e4;
 var MIN_STALE_MS = 2000;
 var MAX_TIMEOUT_MS = 2147483647;
@@ -3907,7 +3928,7 @@ async function tryAcquireDirectory(lockPath, staleMs) {
   if (Date.now() - info.mtimeMs <= staleMs) {
     return false;
   }
-  await rm3(lockPath, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 });
+  await rm4(lockPath, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 });
   try {
     await mkdir3(lockPath);
     return true;
@@ -4007,13 +4028,13 @@ async function lock(filePath, options = {}) {
     if (compromised) {
       return;
     }
-    await rm3(lockPath, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 });
+    await rm4(lockPath, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 });
   };
 }
 
 // src/main/cli/appimage/appimage-registration-lock-owner.ts
-import { readdir as readdir3, rmdir as rmdir2, stat as stat5, unlink as unlink4, utimes as utimes2, writeFile as writeFile3 } from "node:fs/promises";
-import { join as join5 } from "node:path";
+import { readdir as readdir3, rmdir as rmdir2, stat as stat5, unlink as unlink4, utimes as utimes2, writeFile as writeFile4 } from "node:fs/promises";
+import { join as join6 } from "node:path";
 var OWNER_FILE_PREFIX = "owner ";
 var OWNER_RECHECK_MS = 500;
 var OWNER_PATTERN = /^(\d+) (linux:pid:\[\d+\]:[\da-f-]{36}:)(\d+)$/;
@@ -4034,7 +4055,7 @@ async function recordLockOwner(lockPath, owner) {
   }
   try {
     const { atime, mtime } = await stat5(lockPath);
-    await writeFile3(join5(lockPath, `${OWNER_FILE_PREFIX}${owner}`), "", { mode: 384 });
+    await writeFile4(join6(lockPath, `${OWNER_FILE_PREFIX}${owner}`), "", { mode: 384 });
     await utimes2(lockPath, atime, mtime);
   } catch {}
 }
@@ -4047,7 +4068,7 @@ async function findEndedOwnerFile(lockPath, self) {
   const identity = await readManagedHookProcessIdentity(owner.pid);
   const running = identity === null ? null : parseOwner(`${owner.pid} ${identity}`);
   const isGone = identity === null || running?.system === owner.system && running.startTicks !== owner.startTicks;
-  return isGone ? join5(lockPath, name) : null;
+  return isGone ? join6(lockPath, name) : null;
 }
 async function releaseLockOfEndedOwner(lockPath, selfOwner) {
   const self = selfOwner ? parseOwner(selfOwner) : null;
@@ -4096,7 +4117,7 @@ var LOCK_RETRIES = {
 async function withAppImageRegistrationLock(cacheRootPath, operation, options = {}) {
   await mkdir4(cacheRootPath, { recursive: true, mode: 448 });
   const waitMs = Math.min(LOCK_ACQUIRE_DEADLINE_MS, options.deadlineAt === undefined ? Infinity : options.deadlineAt - Date.now());
-  const lockPath = `${join6(cacheRootPath, LOCK_TARGET_NAME)}.lock`;
+  const lockPath = `${join7(cacheRootPath, LOCK_TARGET_NAME)}.lock`;
   const owner = await describeLockOwner();
   let release;
   let stopWatching;
@@ -4105,7 +4126,7 @@ async function withAppImageRegistrationLock(cacheRootPath, operation, options = 
       throw new Error("deadline already passed");
     }
     stopWatching = await watchForEndedLockOwner(lockPath, owner);
-    release = await lock(join6(cacheRootPath, LOCK_TARGET_NAME), {
+    release = await lock(join7(cacheRootPath, LOCK_TARGET_NAME), {
       lockfilePath: lockPath,
       realpath: false,
       retries: { ...LOCK_RETRIES, maxRetryTime: waitMs },
@@ -4135,12 +4156,12 @@ function untrustedDirectory(path, entry) {
 }
 async function requirePrivateRoot(root) {
   const cache = await realpath2(dirname5(dirname5(root)));
-  const namespace = join7(cache, basename5(dirname5(root)));
-  const dir = join7(namespace, basename5(root));
+  const namespace = join8(cache, basename5(dirname5(root)));
+  const dir = join8(namespace, basename5(root));
   const uid = process.getuid?.();
   const groupWritable = [];
   for (let parent = dirname5(cache);; parent = dirname5(parent)) {
-    const entry = await lstat6(parent);
+    const entry = await lstat7(parent);
     const sticky = (entry.mode & 512) !== 0;
     if (!entry.isDirectory() || entry.uid !== 0 && entry.uid !== uid || (entry.mode & 2) !== 0 && !sticky) {
       throw untrustedDirectory(parent, entry);
@@ -4152,12 +4173,12 @@ async function requirePrivateRoot(root) {
       break;
     }
   }
-  const risk = ((await lstat6(cache)).mode & 18) !== 0 ? await tightenGroupWritableCache(cache, groupWritable) : await findGroupWriteRisk(groupWritable);
+  const risk = ((await lstat7(cache)).mode & 18) !== 0 ? await tightenGroupWritableCache(cache, groupWritable) : await findGroupWriteRisk(groupWritable);
   if (risk) {
     throw new Error(risk);
   }
   const paths = [cache, namespace, dir];
-  const dirs = await Promise.all(paths.map((path) => lstat6(path)));
+  const dirs = await Promise.all(paths.map((path) => lstat7(path)));
   const privateCache = (dirs[0].mode & 63) === 0;
   for (const [index, entry] of dirs.entries()) {
     if (!entry.isDirectory() || entry.uid !== uid || (entry.mode & (privateCache ? 2 : 18)) !== 0) {
@@ -4190,7 +4211,7 @@ async function register(root, extraction) {
       return;
     }
     const lease = await leaseAppImageGenerationForCurrentProcess({
-      execPath: join7(dir, "orca-ide")
+      execPath: join8(dir, "orca-ide")
     });
     return lease ? dir : undefined;
   });
@@ -4214,26 +4235,6 @@ async function runningAppImageCopy() {
   return dir && privateRoot(dir);
 }
 
-// src/main/cli/appimage/appimage-descriptor.ts
-var ELF_MAGIC = Buffer.from([127, 69, 76, 70]);
-var APPIMAGE_TYPE2_MAGIC = Buffer.from([65, 73, 2]);
-var openDescriptorClosers = new Set;
-
-// src/main/cli/appimage/appimage-extracted-root.ts
-import { lstatSync as lstatSync2, readlinkSync } from "node:fs";
-import { dirname as dirname6, isAbsolute as isAbsolute3, join as join8, resolve as resolve3 } from "node:path";
-function hasPayloadLauncher(rootPath) {
-  try {
-    const stats = lstatSync2(join8(rootPath, "resources", "bin", LINUX_CLI_COMMAND_NAME));
-    return stats.isFile() && (stats.mode & 73) !== 0;
-  } catch {
-    return false;
-  }
-}
-function isAppImageExtractionComplete(root) {
-  return hasPayloadLauncher(root.rootPath);
-}
-
 // src/main/daemon/executable-host/linux/daemon-appimage-generation-launch.ts
 async function resolveRunningCopyDaemonLaunch({
   entryPath,
@@ -4246,39 +4247,34 @@ async function resolveRunningCopyDaemonLaunch({
     return null;
   }
   try {
-    const root = await runningAppImageCopy();
-    if (!root || !isAppImageExtractionComplete({ rootPath: root })) {
+    const generationRoot = await runningAppImageCopy();
+    if (!generationRoot || !await hasPayloadLauncherAsync(generationRoot)) {
       return null;
     }
-    const identityPath = join9(appImagePath, entryPathInAppDir);
-    const resolved = launchFromCopy(root, entryPathInAppDir, identityPath, appVersion);
-    if ("fallback" in resolved) {
+    const nodePath = join9(generationRoot, "resources", ...APPIMAGE_NODE_RUNTIME_SEGMENTS);
+    const copiedEntryPath = join9(generationRoot, entryPathInAppDir);
+    const [packageJson] = await Promise.all([
+      readFile5(join9(copiedEntryPath, "..", "..", "package.json"), "utf8"),
+      access2(nodePath),
+      access2(copiedEntryPath)
+    ]);
+    if (parseStampedVersion(packageJson) !== appVersion) {
       return null;
     }
-    await keepAppImageForProviderSpawn(root);
+    await keepAppImageForProviderSpawn(generationRoot);
     console.log("[daemon] AppImage changed while Orca runs: starting the daemon from this build's copy");
-    return resolved;
+    const identityPath = join9(appImagePath, entryPathInAppDir);
+    return {
+      launch: { generationRoot, nodePath, entryPath: copiedEntryPath, identityPath },
+      generationRoot
+    };
   } catch {
     return null;
   }
 }
-function launchFromCopy(generationRoot, entryPathInAppDir, identityPath, appVersion) {
-  const nodePath = join9(generationRoot, "resources", ...APPIMAGE_NODE_RUNTIME_SEGMENTS);
-  if (!existsSync(nodePath)) {
-    return { fallback: "no-bundled-node", generationRoot };
-  }
-  const entryPath = join9(generationRoot, entryPathInAppDir);
-  if (!existsSync(entryPath)) {
-    return { fallback: "no-daemon-entry", generationRoot };
-  }
-  if (readStampedVersion(join9(entryPath, "..", "..", "package.json")) !== appVersion) {
-    return { fallback: "version-mismatch", generationRoot };
-  }
-  return { launch: { generationRoot, nodePath, entryPath, identityPath }, generationRoot };
-}
-function readStampedVersion(packageJsonPath) {
+function parseStampedVersion(packageJson) {
   try {
-    const parsed = JSON.parse(readFileSync2(packageJsonPath, "utf8"));
+    const parsed = JSON.parse(packageJson);
     return typeof parsed === "object" && parsed !== null && "version" in parsed && typeof parsed.version === "string" ? parsed.version : null;
   } catch {
     return null;
