@@ -15,8 +15,8 @@ import {
   NOTIFICATION_CARD_STACK_HEIGHT_VAR
 } from '@/lib/notifications/notification-card-stack-height'
 import { useNotificationCardLayoutVarReader } from '@/lib/notifications/notification-card-layout-vars'
-import { toastDurationMs } from '@/lib/notifications/toast-duration'
-import { recordToasts } from '@/lib/notifications/toast-history'
+import { toastDurationMs } from '@/lib/toasts/toast-duration'
+import { recordToasts } from '@/lib/toasts/toast-history'
 import { useToasterModalLayer } from './toaster-modal-layer'
 import { useTranslate } from '@/i18n/use-translate'
 

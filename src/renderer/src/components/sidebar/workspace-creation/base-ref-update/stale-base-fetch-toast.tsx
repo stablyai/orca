@@ -1,4 +1,4 @@
-import { showToastCard } from '@/lib/notifications/toast-history'
+import { showToastCard } from '@/lib/toasts/toast-history'
 import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'

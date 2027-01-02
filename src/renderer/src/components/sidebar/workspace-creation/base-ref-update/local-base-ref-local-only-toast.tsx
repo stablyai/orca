@@ -1,4 +1,4 @@
-import { showToastCard } from '@/lib/notifications/toast-history'
+import { showToastCard } from '@/lib/toasts/toast-history'
 import { restoredTitle } from './local-base-ref-local-only-copy'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'

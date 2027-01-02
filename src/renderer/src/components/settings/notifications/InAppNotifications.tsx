@@ -5,7 +5,7 @@ import {
 } from '#shared/notifications/notification-settings-types'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { clearToastHistory, useToastHistory } from '@/lib/notifications/toast-history'
+import { clearToastHistory, useToastHistory } from '@/lib/toasts/toast-history'
 import { Button } from '../../ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
@@ -37,7 +37,12 @@ export function InAppNotifications({
           control={
             <Select
               value={duration ?? 'default'}
-              onValueChange={(value) => onChange(value as ToastDuration)}
+              onValueChange={(value) => {
+                const option = TOAST_DURATIONS.find((choice) => choice === value)
+                if (option) {
+                  onChange(option)
+                }
+              }}
             >
               <SelectTrigger size="sm" aria-labelledby={labelId}>
                 <SelectValue />

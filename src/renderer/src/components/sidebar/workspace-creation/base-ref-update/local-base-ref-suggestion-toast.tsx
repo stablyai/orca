@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { showToastCard } from '@/lib/notifications/toast-history'
-import { translate } from '@/i18n/i18n'
-import { toastDurationMs } from '@/lib/notifications/toast-duration'
+import { showToastCard } from '@/lib/toasts/toast-history'
+import { toastDurationMs } from '@/lib/toasts/toast-duration'
 import { toast } from 'sonner'
 import { Trans } from 'react-i18next'
 import type { AppState } from '@/store/types'
@@ -13,7 +12,7 @@ import {
   KEEP_LOCAL_MAIN_UP_TO_DATE_SECTION_ID,
   getKeepLocalMainUpToDateTitle
 } from '@/store/slices/worktrees/create/keep-local-main-up-to-date-setting'
-import { i18n } from '@/i18n/i18n'
+import { i18n, translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 
 type SuggestionToastDeps = {
