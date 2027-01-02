@@ -1,3 +1,4 @@
+import { isNativeChatPromptTarget } from '@/lib/text-input/focus/editable-target'
 import type { LinkedPromptSource } from '@/lib/workspace/creation/linked-prompt-source'
 import type { AttachmentPoint } from './native-chat-prompt-text-position'
 import { formatNativeChatFileReference } from '../../../../../../shared/native-chat/input/composer/agent-image-paste'
@@ -49,7 +50,13 @@ export type NativeChatComposerInput = Pick<
   scrollCaretIntoView?: () => void
   clearValueAndResetUndoHistory?: () => void
   insertText?: (text: string) => void
-  insertSkill?: (from: number, to: number, token: string, path?: string) => void
+  insertSkill?: (
+    from: number,
+    to: number,
+    token: string,
+    path?: string,
+    previewPath?: string
+  ) => void
   /** Replaces `from`..`to` with `lead`, a picked mention's token and a space, a bot's token as its
    *  pill; an agent goes in as its own pill, whose text is the token. */
   insertMention?: (
@@ -93,6 +100,13 @@ export type NativeChatPromptEditorProps = Omit<
   onUnlinkSource?: () => void
   onChange: (input: NativeChatComposerInput) => void
   onSelect: (input: NativeChatComposerInput) => void
+}
+
+// Portal buttons own their keys except Escape, which still cancels a reply.
+export function isPromptKey({ target, key }: React.KeyboardEvent): boolean {
+  return (
+    isNativeChatPromptTarget(target) && (!(target instanceof HTMLButtonElement) || key === 'Escape')
+  )
 }
 
 export function insertNativeChatPastedText(

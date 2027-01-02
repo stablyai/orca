@@ -1,3 +1,4 @@
+import { isPromptKey } from './native-chat-composer-input'
 import { NativeChatPromptEditor } from './NativeChatPromptEditor'
 import { removeComposerAttachment } from './native-chat-attachment-removal'
 import { useNativeChatComposerTextInput } from './use-native-chat-composer-text-input'
@@ -194,6 +195,9 @@ export function NativeChatComposerField({
     suggestion == null
   const stepEffort = useRef<StepEffort | null>(null)
   const editorKeyDownCapture = useLatestHandler((event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!isPromptKey(event)) {
+      return
+    }
     noteComposerKey(event)
     noteNativeChatImeTyping(draftScopeKey, isImeOwnedKeyboardEvent(event) ? 'ime' : 'key')
     if (textInput.ownsKeyDown(event.nativeEvent)) {
@@ -252,6 +256,7 @@ export function NativeChatComposerField({
   const launch = launchPrompt !== undefined
   // Beside the text only when dictation is all there is.
   const oneRow = launch && !launchPrompt.toolbar
+  const promptClass = cn('group/suggestion relative', oneRow && 'min-w-0 flex-1')
   // A queued-message edit sits inside its queue row, so it skips the dock's strip, gutter and column.
   const docked = !launch && !editSession
   const card = useRef<HTMLDivElement>(null)
@@ -360,7 +365,7 @@ export function NativeChatComposerField({
               ))}
             </ComposerAttachmentRow>
             <div className={oneRow ? 'flex items-start' : undefined}>
-              <div className={cn('group/suggestion relative', oneRow && 'min-w-0 flex-1')}>
+              <div className={promptClass} onKeyDownCapture={editorKeyDownCapture}>
                 <NativeChatPromptEditor
                   scopeKey={draftScopeKey}
                   positionTarget={positionTarget}
@@ -373,7 +378,6 @@ export function NativeChatComposerField({
                   linkedSource={launchPrompt?.toolbar?.linkedSource}
                   onUnlinkSource={launchPrompt?.toolbar?.onUnlinkSource}
                   onChange={textInput.change}
-                  onKeyDownCapture={editorKeyDownCapture}
                   onBlur={textInput.blur}
                   onCompositionStart={textInput.compositionStart}
                   onCompositionEnd={textInput.compositionEnd}
