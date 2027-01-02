@@ -41,6 +41,13 @@ function waitForBackendConnected(
   })
 }
 
+function isRetryableRouteError(error: unknown): boolean {
+  if (error instanceof RemoteRuntimeClientError && error.code === 'remote_runtime_unavailable') {
+    return true
+  }
+  return error instanceof Error && error.message === 'Browser route superseded'
+}
+
 export function hostedSshRoute(
   backend: HostedBrowserBackend,
   targetId: string,
@@ -197,13 +204,7 @@ export function hostedSshRoute(
           throw failError()
         }
         const state = backend.getConnectionState()
-        const retryable =
-          !state.connected ||
-          (error instanceof Error &&
-            (error.message === 'Browser route superseded' ||
-              (error instanceof RemoteRuntimeClientError &&
-                error.code === 'remote_runtime_unavailable')))
-        if (!retryable || state.unavailable) {
+        if (state.unavailable || (state.connected && !isRetryableRouteError(error))) {
           throw error
         }
         if (!state.connected || generation !== before) {
@@ -228,9 +229,7 @@ export function hostedSshRoute(
             throw new Error('Browser route superseded')
           }
           const result = await handle.call<unknown>({ op: 'probe' }, combined)
-          return result === 'ok' || result === 'forwarding-blocked' || result === 'ssh-unavailable'
-            ? result
-            : 'ssh-unavailable'
+          return result === 'ok' || result === 'forwarding-blocked' ? result : 'ssh-unavailable'
         })
       } catch (error) {
         if (error instanceof Error && error.message === 'browser_local_route_target_invalid') {
@@ -247,9 +246,7 @@ export function hostedSshRoute(
       offConnection()
       closing.abort()
       const current = handle
-      handle = undefined
-      endpoint = undefined
-      opening = undefined
+      dropHandle(false)
       await current?.close().catch((e) => console.warn('[browser] Failed to close SSH route', e))
     }
   }
