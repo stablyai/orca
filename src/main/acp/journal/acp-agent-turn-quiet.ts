@@ -1,3 +1,4 @@
+import { awakeNow } from '../../power/awake-clock'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { AcpPromptCancel } from '../acp-dialects/acp-dialect'
 import type { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
@@ -6,8 +7,8 @@ import type { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
 const QUIET_MS = 20_000
 // Slow commands and unstreamed model steps; past this a running call continues as a background task.
 const SILENT_WORK_QUIET_MS = 120_000
-// A timer this late means the computer slept, and the agent with it.
-const SLEPT_MS = 60_000
+// More than the two clocks drift apart while awake.
+const SLEPT_MS = 1_000
 const PASSIVE_TURN_EVENTS = new Set(['context.usage', 'turn.end', 'session.ended'])
 
 type AcpAgentTurnLane = {
@@ -38,13 +39,15 @@ export class AcpAgentTurnQuiet {
       return
     }
     const at = this.now()
+    const armedAt = awakeNow()
     const quietMs =
       calls.running || this.lane.translator.dialect.sendsWholeMessages
         ? SILENT_WORK_QUIET_MS
         : QUIET_MS
     this.timer = setTimeout(() => {
       this.timer = null
-      if (this.now() - at > quietMs + SLEPT_MS) {
+      // The computer slept, and the agent with it, so its silence says nothing.
+      if (this.now() - at - (awakeNow() - armedAt) > SLEPT_MS) {
         this.restart()
         return
       }
