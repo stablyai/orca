@@ -227,7 +227,12 @@ const MobileBotGroupTurnBody = memo(function MobileBotGroupTurnBody({
     [turn.operationId, turn.sessionId]
   )
   const notices = useMemo(
-    () => ({ hostName: null, agentName: mobileTuiAgentLabel(turn.agent), view: 'group' as const }),
+    () => ({
+      hostName: null,
+      ...(turn.agent ? { agent: turn.agent } : {}),
+      agentName: mobileTuiAgentLabel(turn.agent),
+      view: 'group' as const
+    }),
     [turn.agent]
   )
   const { avatar, avatarColor, avatarOutfit } = turn

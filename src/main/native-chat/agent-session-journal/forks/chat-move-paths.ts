@@ -23,9 +23,9 @@ const WITHOUT_FILES: Record<Exclude<Body['kind'], FileRow['kind']>, string> = {
   turn: 'holds times and ids',
   'agent-start': 'holds words and ids',
   'agent-handoff': 'holds words and ids',
-  'automation-saved': "holds a bot's settings, and bot chats don't move",
-  'automation-run-not-started': "holds a bot's prompt, and bot chats don't move",
-  'wait-ended': "holds a bot's settings, and bot chats don't move",
+  'automation-saved': "holds a bot's settings",
+  'automation-run-not-started': "holds a bot's prompt",
+  'wait-ended': "holds a bot's settings",
   'tool-added': 'names a program or address, not a file',
   'bot-item-note': 'holds words and ids'
 }
