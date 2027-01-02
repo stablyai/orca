@@ -10642,11 +10642,6 @@
           "prAutoRefreshUnsupportedHost": "Actualiza Orca en {{host}} para cambiar esto",
           "prAutoRefreshUnknownHost": "el servidor seleccionado"
         },
-        "HiddenExperimentalGroup": {
-          "7c4e18d2f6": "Activa los gestos de captura del fallo de negrita en esta máquina: {{samplingShortcut}} inicia una ráfaga de muestreo; {{captureShortcut}} captura evidencia del panel en disco.",
-          "b09f24a51d": "Diagnósticos de renderizado del terminal",
-          "f2c81d904a": "Configuración experimental oculta"
-        },
         "InputPane": {
           "db15068196": "Usa el portapapeles de selección de Linux o un búfer privado en otras plataformas. Activado de forma predeterminada en Linux y macOS.",
           "dc26974909": "Pegar desde la selección con clic central"
@@ -29075,6 +29070,9 @@
       "inAnotherWindow": "En otra ventana",
       "inOtherWindows": "En otras ventanas",
       "aggregateNeedsYou": "{{count}} te necesita",
+      "aggregateNeedsYou_one": "{{count}} te necesita",
+      "aggregateNeedsYou_other": "{{count}} te necesitan",
+      "aggregateNeedsYou_many": "{{count}} te necesitan",
       "aggregateFailed": "{{count}} fallido",
       "aggregateWorking": "{{count}} trabajando",
       "aggregateDone": "{{count}} completado"
@@ -34406,7 +34404,15 @@
       },
       "activity": {
         "canceled": "· Elemento cancelado",
-        "changed": "· Cambio en «{{field}}»",
+        "edited": "· Elemento editado",
+        "titleChanged": "· Título modificado",
+        "renamed": "· Nuevo título: {{value}}",
+        "descriptionSet": "· Nueva descripción: {{value}}",
+        "descriptionChanged": "· Descripción modificada",
+        "descriptionRemoved": "· Descripción eliminada",
+        "doneMeansSet": "· Nuevo criterio de finalización: {{value}}",
+        "doneMeansChanged": "· Criterio de finalización modificado",
+        "doneMeansRemoved": "· Criterio de finalización eliminado",
         "closed": "· Elemento marcado como hecho",
         "commentLabel": "{{name}}, {{time}}",
         "replyingTo": "En respuesta a: {{question}}. Ir a la pregunta",
@@ -34518,9 +34524,7 @@
       },
       "field": {
         "chat": "Chat",
-        "description": "descripción",
         "doneMeans": "Criterio de finalización",
-        "title": "título",
         "assignee": "Asignado"
       },
       "filter": {
