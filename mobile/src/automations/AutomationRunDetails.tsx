@@ -286,7 +286,7 @@ export function AutomationRunDetails(props: {
 /** The run's bar: its title over its status, and ⋯ with Copy run ID. */
 export function automationRunBar(
   run: MobileAutomationRun,
-  onBack: () => void,
+  onBack: (() => void) | null,
   showToast: (message: string) => void,
   t: Translate
 ): AutomationHeaderBar {

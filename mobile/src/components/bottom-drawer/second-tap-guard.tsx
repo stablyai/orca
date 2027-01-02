@@ -50,7 +50,10 @@ export function useTapRest() {
 export function useReadBeforePress(shows = '', ms = SECOND_TAP_MS): () => boolean {
   const shownAt = useRef(Infinity)
   useLayoutEffect(() => {
-    shownAt.current = performance.now()
+    shownAt.current = Infinity
+    // The frame that draws it, which on a slow phone is late.
+    const frame = requestAnimationFrame(() => (shownAt.current = performance.now()))
+    return () => cancelAnimationFrame(frame)
   }, [shows])
   return useCallback(() => pressLandedAt() - shownAt.current >= ms, [ms])
 }

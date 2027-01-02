@@ -64,7 +64,7 @@ export default function WorktreeCreationPanel({
   const dismiss = (): void => appStoreActions.removePendingWorktreeCreation(creationId)
   const isError = entry.status === 'error'
   // Failed VM creations retain provisioning-vm phase so error and progress share the centered layout.
-  const isVmCreation = entry.phase === 'provisioning-vm'
+  const isVmCreation = entry.phase === 'provisioning-vm' && !entry.outcomeUnknown
   const title = pendingCreationTitle(entry, t)
   const elapsedLabel = formatElapsedTime(now - entry.startedAt, t)
   const checkoutProgress = getVisibleCheckoutProgress(entry)
@@ -148,7 +148,7 @@ export default function WorktreeCreationPanel({
                 <Link2 className="size-3" />
                 {t('auto.components.sidebar.HostSectionHeaderMenu.repair', 'Re-pair…')}
               </button>
-            ) : (
+            ) : entry.outcomeUnknown ? null : (
               <button
                 type="button"
                 onClick={() => retryBackgroundWorktreeCreation(creationId)}

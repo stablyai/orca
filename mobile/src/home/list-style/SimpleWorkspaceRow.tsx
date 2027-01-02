@@ -257,6 +257,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
           ) : null}
           <AgentAgedPressable
             accessibilityRole="button"
+            aria-current={beside || undefined}
             at={at ?? 0}
             spokenLabel={(when) =>
               when ? (spokenBase ? `${spokenBase}, ${when}` : when) : spokenBase

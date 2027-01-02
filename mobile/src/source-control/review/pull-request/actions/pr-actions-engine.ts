@@ -5,6 +5,7 @@ import type { GitHubPrMutationOutcome } from '../../github-operations/github-pr-
 import {
   busyKeyEquals,
   prActionsIdentity,
+  reviewerLoginKey,
   type PrActionBusyKey,
   type PrActionsEngineConfig
 } from './pr-action-mutation-contract'
@@ -26,6 +27,8 @@ export class PrActionsEngine {
   private readonly autoMergeField: OptimisticField<boolean>
   private readonly stateField: OptimisticField<PRState>
   private readonly reviewerFields = new Map<string, OptimisticField<boolean>>()
+  private reviewerReread = 0
+  private reviewersAwaitingReread: (() => void)[] = []
 
   constructor(cfg: PrActionsEngineConfig) {
     this.cfg = cfg
@@ -63,10 +66,11 @@ export class PrActionsEngine {
   }
 
   private reviewerField(login: string): OptimisticField<boolean> {
-    let f = this.reviewerFields.get(login)
+    const key = reviewerLoginKey(login)
+    let f = this.reviewerFields.get(key)
     if (!f) {
       f = createOptimisticField<boolean>(this.cfg.onChange)
-      this.reviewerFields.set(login, f)
+      this.reviewerFields.set(key, f)
     }
     return f
   }
@@ -94,6 +98,19 @@ export class PrActionsEngine {
       await this.cfg.refetch(key)
     } catch {
       // A failed reread keeps the shown PR and the write's own result.
+    }
+  }
+
+  // A newer reviewer reread cancels the one before it, so only the newest settles every pick that waits.
+  private async finishReviewer(identity: string, login: string, settle: () => void): Promise<void> {
+    if (this.identity !== identity) {
+      return
+    }
+    this.reviewersAwaitingReread.push(settle)
+    const reread = ++this.reviewerReread
+    await this.finish(identity, { kind: 'reviewer', login })
+    if (this.identity === identity && this.reviewerReread === reread) {
+      this.reviewersAwaitingReread.splice(0).forEach((settleWaiting) => settleWaiting())
     }
   }
 
@@ -125,6 +142,7 @@ export class PrActionsEngine {
     this.blocked = null
     changed = this.autoMergeField.reset() || changed
     changed = this.stateField.reset() || changed
+    this.reviewersAwaitingReread = []
     if (this.reviewerFields.size > 0) {
       this.reviewerFields.clear()
       changed = true
@@ -162,13 +180,22 @@ export class PrActionsEngine {
   async merge(
     method?: GitHubPRMergeMethod,
     expectedHeadSha?: string | null,
-    onDone?: (queued: boolean) => void
+    onDone?: (queued: boolean) => void,
+    expectedBaseRefName?: string | null,
+    methodChosen?: boolean
   ): Promise<boolean> {
     const { cfg, identity } = this
     const { prNumber, prRepo } = cfg
     this.begin({ kind: 'merge' })
     try {
-      const outcome = await cfg.mutations.mergePR({ prNumber, method, prRepo, expectedHeadSha })
+      const outcome = await cfg.mutations.mergePR({
+        prNumber,
+        method,
+        methodChosen,
+        prRepo,
+        expectedHeadSha,
+        expectedBaseRefName
+      })
       // Landing a PR is one of the few outcomes that buzzes success.
       this.settle(identity, outcome, {
         onSuccess: () => {
@@ -265,11 +292,11 @@ export class PrActionsEngine {
         prRepo: cfg.prRepo
       })
       this.settle(identity, outcome, {
-        onSuccess: () => field.settleSuccess(seq),
+        onSuccess: () => {},
         onRevert: () => field.settleFailure(seq)
       })
     } finally {
-      await this.finish(identity, { kind: 'reviewer', login })
+      await this.finishReviewer(identity, login, () => field.settleSuccess(seq))
     }
   }
 
@@ -286,22 +313,22 @@ export class PrActionsEngine {
         prRepo: cfg.prRepo
       })
       this.settle(identity, outcome, {
-        onSuccess: () => field.settleSuccess(seq),
+        onSuccess: () => {},
         onRevert: () => field.settleFailure(seq)
       })
     } finally {
-      await this.finish(identity, { kind: 'reviewer', login })
+      await this.finishReviewer(identity, login, () => field.settleSuccess(seq))
     }
   }
 
-  async rerunFailingChecks(): Promise<void> {
+  async rerunFailingChecks(heads: { headSha?: string; expectedHeadSha?: string }): Promise<void> {
     const cfg = this.cfg
     const identity = this.identity
     this.begin({ kind: 'rerun' })
     try {
       const outcome = await cfg.mutations.rerunChecks({
         prNumber: cfg.prNumber,
-        headSha: cfg.headSha,
+        ...heads,
         failedOnly: true,
         prRepo: cfg.prRepo
       })
@@ -320,7 +347,7 @@ export class PrActionsEngine {
   }
 
   resolveReviewerRequested(login: string, authoritative: boolean): boolean {
-    const f = this.reviewerFields.get(login)
+    const f = this.reviewerFields.get(reviewerLoginKey(login))
     return f ? f.resolve(authoritative) : authoritative
   }
 }

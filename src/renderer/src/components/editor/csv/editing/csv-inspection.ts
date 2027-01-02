@@ -12,18 +12,30 @@ const PLAIN_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i
 // `1,200.50` or `1,25,000.50`. A leading 0 (`0,750`) means the comma is a decimal point.
 const GROUPED_NUMBER = /^[+-]?(?:[1-9]\d{0,2}(?:,\d{3})+|[1-9]\d?(?:,\d{2})+,\d{3}|\d+)(?:\.\d+)?$/
 // Amounts that sorted by value before units could also follow: `-$5`, `12%`.
-const FORMATTED_NUMBER = /^[+-]?[$€£¥]?[+-]?[\d.,]+%?$/
+const FORMATTED_NUMBER = /^[-+−－]?[$€£¥]?[-+−－]?[\d.,]+%?$/
 // How spreadsheets write amounts: `-$5`, `$-5`, `1 250,50 €`, `(75.00)`, `12 %`, `EUR 9`, `$  5.00`.
-const UNIT = String.raw`[\p{Sc}%]|zł|kr|Kč|CHF|CNY|CN¥|EUR|GBP|USD|(?:R|US|CA|A|AU|NZ|HK)\$`
+const UNIT = String.raw`[\p{Sc}%]|zł|kr|kr\.|Kč|AUD|BRL|CAD|CHF|CNY|CN¥|CZK|DKK|EUR|GBP|HKD|JPY|NOK|NZD|PLN|SEK|USD|(?:R|US|CA|A|AU|NZ|HK)\$`
 const SPACE = '[ \\u00a0\\u2009\\u202f]'
 const GROUPED_DIGITS = String.raw`\d{1,3}(?:(?:${SPACE}\d{3})+|(?:'\d{3})+|(?:’\d{3})+)(?:[.,]\d+)?`
 const AMOUNT = new RegExp(
-  String.raw`^(\()?([-+−]?)${SPACE}*(?:(${UNIT})${SPACE}*)?(\()?([-+−]?)(${GROUPED_DIGITS}|[\d.,]*\d)${SPACE}*(${UNIT})?(\))?$`,
+  String.raw`^(\()?([-+−－]?)${SPACE}*(?:(${UNIT})${SPACE}*)?(\()?([-+−－]?)(${GROUPED_DIGITS}|[\d.,]*\d)${SPACE}*(${UNIT})?(\))?$`,
   'u'
 )
 // Skips a second parse of text such as `Smith, John`.
 const MAYBE_COMMA_NUMBER = /^[-+$€£¥\d.]*,[-+\d.,e%]*$/i
-export type CsvInspectionSort = { column: number; direction: 'ascending' | 'descending' }
+export type CsvInspectionSort = {
+  column: number
+  direction: 'ascending' | 'descending'
+  sortedBy?: CsvSortMarks
+}
+
+/** For each edited file row, the text it was sorted by: an edit must not move its row away.
+ *  Another source or delimiter can put other records in the same rows. */
+type CsvSortMarks = {
+  source: string
+  delimiter: string
+  texts: readonly (string | undefined)[]
+}
 
 /** The number in an amount without its unit, spaces or parentheses; other text comes back as it is. */
 function csvAmount(cell: string): {
@@ -35,6 +47,10 @@ function csvAmount(cell: string): {
   // Skips the slower AMOUNT pattern for ordinary numbers.
   if (/^-?\d+(?:\.\d+)?$/.test(cell)) {
     return { text: cell, unit: '' }
+  }
+  // Scientific notation bypasses AMOUNT. Normalize both signs before decimal separator detection.
+  if (/[eE][-+−－]?\d+$/.test(cell)) {
+    return { text: cell.replace(/[−－]/g, '-'), unit: '' }
   }
   const [match, open, sign, before = '', innerOpen, innerSign, digits, after = '', close] =
     AMOUNT.exec(cell) ?? []
@@ -95,16 +111,30 @@ function compareExactly(a: string, b: string): number {
   return x === y ? 0 : x < y ? -left.sign : left.sign
 }
 
+// RTL number formats add direction marks around signs and units. Never join digits across a mark.
+function amountInput(text: string): string {
+  if (!/[\u061c\u200e\u200f]/.test(text)) {
+    return text.trim()
+  }
+  return text.replace(/[\s\u061c\u200e\u200f]+/g, (gap: string, start: number) => {
+    const before = text[start - 1]
+    const after = text[start + gap.length]
+    if (before === undefined || after === undefined) {
+      return ''
+    }
+    return /\d/.test(before) && /\d/.test(after) ? gap : gap.replace(/[\u061c\u200e\u200f]/g, '')
+  })
+}
+
 // Why: numeric collation compares digit runs, so 1.5 sorts before 1.25 and -5 before -10.
 // Other cells with digits (versions, dates) keep the whole column in collation order.
 function compareNumericColumn(
-  rows: readonly string[][],
-  column: number,
+  texts: readonly string[],
   collator: Intl.Collator,
   delimiter?: string
 ): ((a: number, b: number) => number) | null {
   const units = new Set<string>()
-  const amounts = rows.map((row, index) => csvAmount(index === 0 ? '' : (row[column] ?? '').trim()))
+  const amounts = texts.map((text, index) => csvAmount(index === 0 ? '' : amountInput(text)))
   const written = amounts.map(({ text }) => text)
   // One cell that is a number only with a decimal comma (`1,25`) settles how the column is written.
   const parsed: ReturnType<typeof csvNumber>[] = []
@@ -126,7 +156,7 @@ function compareNumericColumn(
     !decimalComma &&
     amounts.some(
       ({ bracketed, unit }, index) =>
-        bracketed || (unit && !FORMATTED_NUMBER.test((rows[index]![column] ?? '').trim()))
+        bracketed || (unit && !FORMATTED_NUMBER.test(amountInput(texts[index]!)))
     ) &&
     written.some((cell) => /^-?[1-9]\d{0,2}\.\d{3}$/.test(cell)) &&
     !amounts.some(
@@ -175,49 +205,123 @@ function compareNumericColumn(
   }
 }
 
-/** One mark for each file row: edited or added rows stay in view until the filter changes.
- *  Marks of another length are out of date, such as after another program changed the file. */
-export type CsvKeptRows = readonly boolean[]
+/** One mark for each file row: edited or added rows stay in view until the filter changes. */
+export type CsvKeptRows = {
+  source: string
+  delimiter: string
+  rows: readonly boolean[]
+}
 
 /** Rows are file rows: for an insert where they end up, for a delete where they were. */
-export type CsvRowChange = { kind: 'edit' | 'insert' | 'delete'; rows: readonly number[] }
+type CsvRowEdit = { kind: 'edit' | 'insert' | 'delete'; rows: readonly number[] }
+export type CsvRowChange = CsvRowEdit | { kind: 'columns' }
 
-export function csvRowChange(mutation: CsvTableMutation): CsvRowChange | undefined {
+export function csvRowChange(mutation: CsvTableMutation): CsvRowChange {
   if (mutation.kind === 'cells') {
     return { kind: 'edit', rows: [...new Set(mutation.edits.map(({ row }) => row))] }
   }
   if (mutation.kind === 'insert-rows') {
     return { kind: 'insert', rows: mutation.rows.map((_, index) => mutation.at + index) }
   }
-  return mutation.kind === 'delete-rows' ? { kind: 'delete', rows: mutation.rows } : undefined
+  if (mutation.kind === 'delete-rows') {
+    return { kind: 'delete', rows: mutation.rows }
+  }
+  return { kind: 'columns' }
 }
 
-export function undoneCsvRowChange({ kind, rows }: CsvRowChange): CsvRowChange {
-  return { kind: kind === 'insert' ? 'delete' : kind === 'delete' ? 'insert' : kind, rows }
+export function undoneCsvRowChange(change: CsvRowChange): CsvRowChange {
+  if (change.kind === 'insert' || change.kind === 'delete') {
+    return { kind: change.kind === 'insert' ? 'delete' : 'insert', rows: change.rows }
+  }
+  return change
 }
 
-export function keepCsvRows(
-  previous: CsvKeptRows,
+/** Moves one mark for each file row along with the rows. Marks of another length are out of date,
+ *  such as after another program changed the file. */
+function moveCsvRowMarks<Mark>(
+  previous: readonly Mark[],
   rowCount: number,
-  { kind, rows }: CsvRowChange
-): CsvKeptRows {
-  const kept =
-    previous.length === rowCount ? [...previous] : Array.from({ length: rowCount }, () => false)
+  { kind, rows }: CsvRowEdit,
+  marks: { none: Mark; added: Mark; edited: (row: number, mark: Mark) => Mark }
+): Mark[] {
+  const moved =
+    previous.length === rowCount
+      ? [...previous]
+      : Array.from({ length: rowCount }, () => marks.none)
   if (kind === 'edit') {
     for (const row of rows) {
-      kept[row] = true
+      moved[row] = marks.edited(row, moved[row]!)
     }
-    return kept
+    return moved
   }
   const changed = new Set(rows)
   if (kind === 'delete') {
-    return kept.filter((_, row) => !changed.has(row))
+    return moved.filter((_, row) => !changed.has(row))
   }
   let from = 0
-  return Array.from(
-    { length: rowCount + changed.size },
-    (_, row) => changed.has(row) || kept[from++]!
+  return Array.from({ length: rowCount + changed.size }, (_, row) =>
+    changed.has(row) ? marks.added : moved[from++]!
   )
+}
+
+const EMPTY_KEPT_ROWS: readonly boolean[] = []
+
+function csvKeptRowMarks(
+  kept: CsvKeptRows | undefined,
+  source: string | undefined,
+  delimiter: string | undefined
+): readonly boolean[] {
+  return kept && kept.source === source && kept.delimiter === delimiter
+    ? kept.rows
+    : EMPTY_KEPT_ROWS
+}
+
+export function keepCsvRows(
+  previous: CsvKeptRows | undefined,
+  { rows, source, delimiter }: Pick<CsvTextDocument, 'rows' | 'source' | 'delimiter'>,
+  change: CsvRowChange,
+  changedSource: string
+): CsvKeptRows {
+  const marks = csvKeptRowMarks(previous, source, delimiter)
+  if (change.kind === 'columns') {
+    return { source: changedSource, delimiter, rows: marks }
+  }
+  const moved = moveCsvRowMarks(marks, rows.length, change, {
+    none: false,
+    added: true,
+    edited: () => true
+  })
+  return { source: changedSource, delimiter, rows: moved }
+}
+
+function csvSortTexts(
+  { sortedBy }: CsvInspectionSort,
+  source: string | undefined,
+  delimiter: string | undefined
+): CsvSortMarks['texts'] {
+  return sortedBy && sortedBy.source === source && sortedBy.delimiter === delimiter
+    ? sortedBy.texts
+    : []
+}
+
+/** The same sort, with the changed rows in the place they had. */
+export function keepCsvSortOrder(
+  sort: CsvInspectionSort,
+  { rows, source, delimiter }: Pick<CsvTextDocument, 'rows' | 'source' | 'delimiter'>,
+  change: CsvRowEdit,
+  changedSource: string
+): CsvInspectionSort {
+  const texts = moveCsvRowMarks<string | undefined>(
+    csvSortTexts(sort, source, delimiter),
+    rows.length,
+    change,
+    {
+      none: undefined,
+      added: undefined,
+      edited: (row, text) => text ?? rows[row]?.[sort.column] ?? ''
+    }
+  )
+  return { ...sort, sortedBy: { source: changedSource, delimiter, texts } }
 }
 
 export function csvInspectionRows(
@@ -226,17 +330,19 @@ export function csvInspectionRows(
   sort: CsvInspectionSort | null,
   intlLocale?: string,
   delimiter?: string,
-  kept: CsvKeptRows = []
+  kept?: CsvKeptRows,
+  source?: string
 ): number[] | null {
   if (!filter && !sort) {
     return null
   }
   const query = filter && toComposedSearchQuery(foldSearchText(filter))
+  const marks = csvKeptRowMarks(kept, source, delimiter)
   const result: number[] = []
   for (let row = 1; row < rows.length; row += 1) {
     if (
       !query ||
-      (kept.length === rows.length && kept[row]) ||
+      (marks.length === rows.length && marks[row]) ||
       rows[row]!.some((cell) => includesComposedSearchText(foldSearchText(cell), query))
     ) {
       result.push(row)
@@ -244,13 +350,13 @@ export function csvInspectionRows(
   }
   if (sort) {
     const collator = uiCollator(NUMERIC_COLLATION, intlLocale)
-    const compareNumbers = compareNumericColumn(rows, sort.column, collator, delimiter)
+    const sortedBy = csvSortTexts(sort, source, delimiter)
+    const texts = rows.map((row, index) => sortedBy[index] ?? row[sort.column] ?? '')
+    const compareNumbers = compareNumericColumn(texts, collator, delimiter)
     const direction = sort.direction === 'ascending' ? 1 : -1
     result.sort(
       (a, b) =>
-        direction *
-          (compareNumbers?.(a, b) ||
-            collator.compare(rows[a]?.[sort.column] ?? '', rows[b]?.[sort.column] ?? '')) || a - b
+        direction * (compareNumbers?.(a, b) || collator.compare(texts[a]!, texts[b]!)) || a - b
     )
   }
   return result

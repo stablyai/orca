@@ -1,4 +1,4 @@
-// A tool's words on the phone: its name, and its sign-in face as the desktop's botToolSignInWords
+// A tool's words on the phone: its name, and its sign-in face as the desktop's botToolSignInLine
 // line, Needs you line and button.
 import type { AgentType } from '../../../../src/shared/agent-status/contracts/agent-status-types'
 import { BOT_MCP_APPS } from '../../../../src/shared/bots/connectors/bot-mcp-apps'

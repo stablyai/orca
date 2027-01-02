@@ -1,6 +1,10 @@
 import { isWindowsAbsolutePathLike } from '../../file-access/cross-platform-path'
 import { parseWslUncPath } from '../../file-access/wsl-paths'
-import { extractUncShareHost, isSameUncHost } from '../../file-access/unc-host'
+import {
+  extractUncShareHost,
+  isSameUncHost,
+  isWindowsDeviceNamespacePath
+} from '../../file-access/unc-host'
 import {
   resolveTerminalFileUrlTarget,
   type TerminalFileUrlTarget
@@ -31,6 +35,9 @@ export function classifyTerminalOscLinkTarget(
   // Why: a hyperlink names its whole target, so the path is taken as written, never detected in it.
   const pathTarget = (): TerminalOscLinkTarget | null => {
     if (rawText.includes('://')) {
+      return null
+    }
+    if (isWindowsDeviceNamespacePath(rawText) && parseWslUncPath(rawText) === null) {
       return null
     }
     // Raw UNC paths in OSC 8 must respect the same external-host gate as file:// URLs; WSL stays allowed.

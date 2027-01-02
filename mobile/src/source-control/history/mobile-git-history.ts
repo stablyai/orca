@@ -210,14 +210,24 @@ type MobileCommitDetail = {
   date: string
 }
 
+export function mobileCommitBody(item: MobileGitHistoryItem): string {
+  const message = item.message ?? ''
+  const trimmed = message.trimStart()
+  // Older hosts may send a placeholder as the subject when the first line is blank.
+  const source =
+    item.subject && trimmed.split('\n', 1)[0]?.trimEnd() === item.subject ? trimmed : message
+  const newline = source.indexOf('\n')
+  return newline === -1 ? '' : source.slice(newline + 1)
+}
+
 export function buildMobileCommitDetail(
   item: MobileGitHistoryItem,
   t: Translate,
   intlLocale: string
 ): MobileCommitDetail {
-  const lines = (item.message ?? item.subject ?? '').split(/\r?\n/)
+  const lines = mobileCommitBody(item).split(/\r?\n/)
   const coAuthors: string[] = []
-  const bodyLines = lines.slice(1).filter((line) => {
+  const bodyLines = lines.filter((line) => {
     const coAuthor = CO_AUTHOR_TRAILER.exec(line)?.[1]
     if (coAuthor) {
       coAuthors.push(coAuthor)

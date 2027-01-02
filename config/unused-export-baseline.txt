@@ -186,7 +186,6 @@ terminal-usage-limit.test-fixture.ts expectRestartDatabase
 terminal-usage-limit.test-fixture.ts holdOpening
 terminal-usage-limit.test-fixture.ts observeTerminalLimit
 terminal-usage-limit.test-fixture.ts restartMover
-terminal-worker-restart-resume.ts RESTART_RESUME_REOPEN_WAIT_MS
 testing-host.ts MockHostError
 testing-panel.ts StoredValue
 testing-plugin-data.ts MockPluginData

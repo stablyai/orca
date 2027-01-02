@@ -18,7 +18,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useKeyboardLeaving } from '../../platform/keyboard/keyboard-leaving'
 import { useWindowBottomKeyboardHeight } from '../../platform/keyboard/use-window-bottom-keyboard-height'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
-import { useNavRail } from '../../layout/nav-rail'
+import { useNavRailHasRoom } from '../../layout/nav-rail'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { hostOs } from '../../platform/host-os'
@@ -33,6 +33,7 @@ import { GlassPressable } from '../controls/GlassPressable'
 import { pressFeedbackStyle } from '../controls/press-feedback'
 import { GLASS_ON, glassSurface } from '../glass/glass-surface'
 import { useMobileDictationClearance } from '../../dictation/mobile-dictation-host-context'
+import { useRouteShown } from '../../navigation/route-shown'
 import { useBottomBarSpace } from './above-tab-bar'
 import { RailSearchBar } from './RailSearchBar'
 import { useSecondTabTap } from './second-tab-tap'
@@ -120,7 +121,7 @@ export type SearchBarProps = BottomSearchBarProps & {
 
 // Search lives under the thumb on every list screen: a wide field, with a filter button and the primary action beside it.
 export function BottomSearchBar(props: BottomSearchBarProps) {
-  const inRail = useNavRail() && !props.inSheet
+  const inRail = useNavRailHasRoom() && !props.inSheet
   return inRail ? <RailSearchBar {...props} Bar={SearchBar} /> : <SearchBar {...props} />
 }
 
@@ -144,7 +145,7 @@ function SearchBar({
   inSheet = false,
   roomBelow,
   grouped = false,
-  hidden = false,
+  hidden: hiddenProp = false,
   prominent = false,
   inColumn = false,
   autoFocus = false,
@@ -155,6 +156,8 @@ function SearchBar({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const insets = useSafeAreaInsets()
+  const routeShown = useRouteShown()
+  const hidden = hiddenProp || (!inSheet && !routeShown)
   const barRef = useRef<HostInstance>(null)
   const keyboardHeight = useWindowBottomKeyboardHeight(
     aboveNavigationBar ? 0 : insets.bottom,

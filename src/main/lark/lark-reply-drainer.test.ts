@@ -58,7 +58,7 @@ function createDrainer(
     recallStatusCard: options.recallStatusCard ?? (async () => {}),
     retryBaseMs: options.retryBaseMs
   })
-  return { drainer, sent, store }
+  return { drainer, sent, store, journal }
 }
 
 describe('LarkReplyDrainer', () => {
@@ -83,6 +83,42 @@ describe('LarkReplyDrainer', () => {
     expect(sent.has(sentKey('d0000'))).toBe(true)
     expect(sent.has(sentKey('d0001'))).toBe(false)
     store.close()
+  })
+
+  it('sends a reply saved at any moment around the end of a drain, once', async () => {
+    for (let ticks = 0; ticks <= 30; ticks++) {
+      const owed: JournalConnectorReplyRow[] = []
+      const { drainer, sent, store, journal } = createDrainer(owed)
+      const read = journal.readOwed
+      const markSent = vi.spyOn(journal, 'sent')
+      const saved = Promise.withResolvers<void>()
+      journal.readOwed = async (...args) => {
+        const page = await read(...args)
+        if (owed.length === 0) {
+          journal.readOwed = read
+          void (async () => {
+            for (let tick = 0; tick < ticks; tick++) {
+              await Promise.resolve()
+            }
+            owed.push(quietRow(0))
+            void drainer.drain(APP)
+            saved.resolve()
+          })()
+        }
+        return page
+      }
+
+      void drainer.drain(APP)
+      await saved.promise
+      await new Promise((resolve) => setImmediate(resolve))
+      expect({ ticks, sent: [...sent], marks: markSent.mock.calls.length }).toEqual({
+        ticks,
+        sent: [sentKey('d0000')],
+        marks: 1
+      })
+      drainer.stop()
+      store.close()
+    }
   })
 
   it("drains another app's row that shares a delivery id with one in flight", async () => {

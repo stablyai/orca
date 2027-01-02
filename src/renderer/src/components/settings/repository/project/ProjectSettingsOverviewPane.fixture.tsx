@@ -1,5 +1,6 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import type { Project, ProjectHostSetup } from '#shared/project/project-types'
+import { getRepoHostIdentity } from '#shared/repository/repo-host-identity'
 import type { Repo } from '#shared/repository/repo-types'
 import { SettingsHeader } from '../../navigation/SettingsHeader'
 import { SettingsSection } from '../../section-layout/SettingsSection'
@@ -102,12 +103,12 @@ const projects: Project[] = [
   makeProject(repos[5])
 ]
 
-const projectByRepoId = new Map<string, Project>([
-  ['orca', projects[0]],
-  ['design-system', projects[1]],
-  ['notes', projects[2]],
-  ['api-local', projects[3]],
-  ['web-app', projects[4]]
+const projectByRepoKey = new Map([
+  [getRepoHostIdentity(repos[0]), projects[0]],
+  [getRepoHostIdentity(repos[1]), projects[1]],
+  [getRepoHostIdentity(repos[2]), projects[2]],
+  [getRepoHostIdentity(repos[3]), projects[3]],
+  [getRepoHostIdentity(repos[5]), projects[4]]
 ])
 
 const repoSections: SettingsProjectNavSection[] = [
@@ -221,7 +222,7 @@ export const populated = defineFixture({
             projectTree={projectTree}
             repoSections={repoSections}
             repos={repos}
-            projectByRepoId={projectByRepoId}
+            projectByRepoKey={projectByRepoKey}
             onSelectSection={() => {}}
           />
         </SettingsSection>

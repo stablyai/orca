@@ -2,6 +2,7 @@
 // one write, so a slow admission never holds the pull: an ask from an always-allowed server is
 // admitted after the acknowledgment; one from any other server (unset or switch off) waits behind
 // that server's prompt; one for no active agent is declined.
+import { sharedHostOwner } from './paired-server-display-name'
 import { z } from 'zod'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RuntimeHostPart } from '../../../construction/runtime-host-part'
@@ -41,12 +42,6 @@ export type PulledItem = {
   kind?: string
   payload: string
 }
-
-export const PAIRED_SERVER_ITEM_KINDS: ReadonlySet<string> = new Set([
-  'client_ask',
-  'client_reply',
-  'client_ask_withdraw'
-])
 
 function isSettled(db: OrchestrationDb, conversationId: string, messageId: string): boolean {
   return (
@@ -285,6 +280,8 @@ export async function importPairedServerItem(
           threadId: threadId ?? undefined,
           peerFingerprint: asks.pairing,
           environmentId: asks.environmentId,
+          // A reply here answers what this agent wrote back, never a request of its own.
+          ...(asks.sharedHost ? { teammateAsker: sharedHostOwner(asks.environmentId) } : {}),
           senderSnapshot: peerMailSenderSnapshot(mail.senderLabel, sender, {
             ownInstallationId: getPublishedHostDescriptor(runtime.parts.host.getRuntimeId())
               ?.installationId,

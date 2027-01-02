@@ -4,6 +4,13 @@ import { isIP, type LookupFunction } from 'node:net'
 import { PassThrough, type Duplex } from 'node:stream'
 import { connect as tlsConnect, type ConnectionOptions as TlsConnectionOptions } from 'node:tls'
 import { unrefTimer } from '../../timers/unref-timer'
+import {
+  dialSignal,
+  dialWithSystemTrust,
+  mayUseSystemTrust,
+  SystemTrustHttpsAgent,
+  whenSecure
+} from '../system-trust-fallback'
 import { decodeURIComponentOrOriginal } from '../../text/lenient-uri-decoding'
 
 const DEFAULT_PROXY_CONNECT_TIMEOUT_MS = 15_000
@@ -11,6 +18,7 @@ const TARGET_TLS_KEYS = ['ca', 'cert', 'key', 'passphrase', 'pfx', 'checkServerI
 
 export type ConnectRequestOptions = ClientRequestArgs & {
   servername?: string
+  connectSignal?: AbortSignal
   rejectUnauthorized?: boolean
   ca?: TlsConnectionOptions['ca']
   cert?: TlsConnectionOptions['cert']
@@ -79,11 +87,48 @@ export function buildProxyAuthorizationHeader(proxyUrl: URL): string | null {
   return `Basic ${Buffer.from(credentials).toString('base64')}`
 }
 
+function connectTarget(
+  { targetHost, options }: HttpConnectTunnelParams,
+  socket: Duplex,
+  trust?: Pick<TlsConnectionOptions, 'secureContext'>
+): ReturnType<typeof tlsConnect> {
+  const servername = options.servername || targetHost
+  return tlsConnect({
+    socket,
+    // Pass host so IP-literal targets verify against their IP SAN instead of falling back to localhost.
+    host: targetHost,
+    servername: isIP(servername) ? '' : servername,
+    ...targetTlsOptions(options),
+    ...trust
+  })
+}
+
 export function openHttpConnectTunnel(
   params: HttpConnectTunnelParams,
   callback: (err: Error | null, stream: Duplex) => void
 ): () => void {
-  const { proxyUrl, isSecure, targetHost, targetPort, options, signal } = params
+  if (!params.isSecure || !mayUseSystemTrust(params.options)) {
+    return openTunnel(params, callback)
+  }
+  const cancel = new AbortController()
+  const connectSignal = params.signal ?? params.options.connectSignal
+  const signal = dialSignal({ connectSignal, timeout: params.timeoutMs }, cancel.signal)
+  dialWithSystemTrust<Duplex>((secureContext, done, fail) => {
+    // Only the target's own certificate is tried again: the proxy's had its second try in there.
+    openTunnel({ ...params, isSecure: false, signal }, (error, socket) =>
+      error
+        ? fail(error, socket)
+        : whenSecure(connectTarget(params, socket, { secureContext }), done, signal)
+    )
+  }, callback)
+  return () => cancel.abort()
+}
+
+function openTunnel(
+  params: HttpConnectTunnelParams,
+  callback: (err: Error | null, stream: Duplex) => void
+): () => void {
+  const { proxyUrl, isSecure, targetHost, targetPort, signal } = params
   if (!targetHost || /[\s\r\n]/.test(targetHost) || !isValidPort(targetPort)) {
     invokeConnectError(callback, new Error('Invalid proxy target'))
     return () => undefined
@@ -112,10 +157,12 @@ export function openHttpConnectTunnel(
     agent: false,
     lookup: params.proxyLookup
   }
+  const proxyAgent = new SystemTrustHttpsAgent()
   const proxyRequest =
     proxyUrl.protocol === 'https:'
       ? httpsRequest({
           ...requestOptions,
+          agent: proxyAgent,
           servername: isIP(proxyHost) ? '' : proxyHost,
           ...(params.proxyCa !== undefined ? { ca: params.proxyCa } : {})
         })
@@ -142,6 +189,7 @@ export function openHttpConnectTunnel(
     signal?.removeEventListener('abort', onSignalAbort)
     socket?.destroy()
     proxyRequest.destroy()
+    proxyAgent.destroy()
     invokeConnectError(callback, error)
   }
 
@@ -181,19 +229,9 @@ export function openHttpConnectTunnel(
       callback(null, socket)
       return
     }
-    const rawServername =
-      typeof options.servername === 'string' && options.servername.length > 0
-        ? options.servername
-        : targetHost
     let tlsSocket: Duplex
     try {
-      tlsSocket = tlsConnect({
-        socket,
-        // Pass host so IP-literal targets verify against their IP SAN instead of falling back to localhost.
-        host: targetHost,
-        servername: isIP(rawServername) ? '' : rawServername,
-        ...targetTlsOptions(options)
-      })
+      tlsSocket = connectTarget(params, socket)
     } catch (error) {
       socket.destroy()
       invokeConnectError(callback, error instanceof Error ? error : new Error(String(error)))

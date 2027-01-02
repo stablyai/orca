@@ -11,7 +11,10 @@ import {
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { prepareDevCliTerminalWrappers } from './dev-cli-terminal-wrapper.mjs'
+import {
+  prepareDevCliTerminalWrappers,
+  DEV_CLI_NOT_BUILT_HINT
+} from './dev-cli-terminal-wrapper.mjs'
 
 const projectDir = path.resolve(import.meta.dirname, '../../../..')
 const nodeExecutable = process.env.ORCA_TEST_NODE_EXECUTABLE ?? process.execPath
@@ -136,4 +139,80 @@ describe('dev-cli-terminal-wrapper quoting and shim ownership', { timeout: 60_00
     expect(run.stderr).not.toContain('\r')
     expect(run.stderr).toContain('\\x1b[31m\\x0a\\x0d\\x9b2J')
   })
+
+  it.skipIf(process.platform !== 'win32')(
+    'switches Windows .cmd wrappers to UTF-8 and restores code page for non-ASCII paths',
+    () => {
+      const unicodeCheckout = path.join(root, '开源贡献 Jörg')
+      const unicodeProfile = path.join(root, 'profile-开源')
+      const cliEntry = path.join(unicodeCheckout, 'out', 'cli', 'index.js')
+      mkdirSync(path.dirname(cliEntry), { recursive: true })
+      writeFileSync(
+        cliEntry,
+        'process.stdout.write(JSON.stringify({ argv: process.argv.slice(2), userData: process.env.ORCA_USER_DATA_PATH }))'
+      )
+
+      const { userDataBinDir } = prepareDevCliTerminalWrappers({
+        repoRoot: unicodeCheckout,
+        userDataPath: unicodeProfile,
+        electronExecutable: nodeExecutable
+      })
+      const wrapper = path.join(userDataBinDir, 'orca.cmd')
+      writeFileSync(
+        path.join(unicodeCheckout, 'chcp.cmd'),
+        '@echo CWD_CHCP_HIJACKED\r\n@exit /b 99\r\n',
+        'utf8'
+      )
+      const runWithCp437 = () =>
+        spawnSync(
+          'cmd.exe',
+          [
+            '/d',
+            '/v:on',
+            '/c',
+            `""%SystemRoot%\\System32\\chcp.com" 437 >nul & call "${wrapper}" status --json & set "E=!errorlevel!" & echo. & echo AFTER_EXIT=!E! & "%SystemRoot%\\System32\\chcp.com""`
+          ],
+          {
+            cwd: unicodeCheckout,
+            encoding: 'utf8',
+            env: {
+              ...homeEnv,
+              PATH: `${path.dirname(nodeExecutable)}${path.delimiter}${process.env.PATH ?? ''}`,
+              ORCA_RESTORE_CODE_PAGE: '" & echo CMD_INJECTED_MARKER & "'
+            },
+            windowsHide: true,
+            windowsVerbatimArguments: true
+          }
+        )
+
+      const ok = runWithCp437()
+      expect(ok.stderr).toBe('')
+      expect(ok.stdout).not.toContain('CMD_INJECTED_MARKER')
+      expect(ok.stdout).not.toContain('CWD_CHCP_HIJACKED')
+      const [payloadLine, ...okRest] = ok.stdout.split(/\r?\n/)
+      expect(JSON.parse(payloadLine)).toEqual({
+        argv: ['status', '--json'],
+        userData: unicodeProfile
+      })
+      expect(okRest.join('\n')).toMatch(/AFTER_EXIT=0\b/)
+      expect(okRest.join('\n')).toMatch(/:\s*437\b/)
+
+      rmSync(cliEntry)
+      const missing = runWithCp437()
+      expect(missing.stderr).toContain(DEV_CLI_NOT_BUILT_HINT)
+      expect(missing.stdout).toMatch(/AFTER_EXIT=1\b/)
+      expect(missing.stdout).toMatch(/:\s*437\b/)
+
+      const inheritedMissing = spawnSync('cmd.exe', ['/d', '/c', wrapper, 'status'], {
+        encoding: 'utf8',
+        env: {
+          ...homeEnv,
+          PATH: `${path.dirname(nodeExecutable)}${path.delimiter}${process.env.PATH ?? ''}`,
+          ERRORLEVEL: '0'
+        },
+        windowsHide: true
+      })
+      expect(inheritedMissing.status).toBe(1)
+    }
+  )
 })

@@ -49,6 +49,7 @@ import { useMobileBrowserStream } from './screencast/use-mobile-browser-stream'
 import { useMobileBrowserPagePrompts } from './page-interaction/use-mobile-browser-page-prompts'
 import { useBrowserBinaryScreencastGrant } from './screencast/use-browser-binary-screencast-grant'
 import type { MobileBrowserHostSupport } from './mobile-browser-host-support'
+import { useRouteShown } from '../navigation/route-shown'
 import { useRouteRelaysCapability } from '../worktree/execution-hosts/workspace-server-context'
 import {
   BROWSER_MOBILE_STOP_RUNTIME_CAPABILITY,
@@ -131,6 +132,7 @@ export function MobileBrowserPane({
     AppState.currentState === 'active' ? 0 : null
   )
   const foregroundVisitCountRef = useRef(0)
+  const routeShown = useRouteShown()
   const streamGenerationRef = useRef(0)
   const layoutRef = useRef<BrowserTouchLayout | null>(null)
   const frameMetadataRef = useRef<BrowserScreencastFrameMetadata | null>(
@@ -208,7 +210,7 @@ export function MobileBrowserPane({
     connected: connState === 'connected',
     frameMetadata,
     frameMetadataRef,
-    foregroundVisit,
+    foregroundVisit: routeShown ? foregroundVisit : null,
     hostName,
     onToast,
     initialFrameUri: cachedInitialFrame?.uri ?? null,

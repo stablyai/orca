@@ -1,4 +1,8 @@
-import { findLocalSymbolImport, normalizePythonImportText } from './import-path-resolver'
+import {
+  findLocalSymbolImport,
+  normalizePythonImportText,
+  PYTHON_MODULE_SPECIFIER_PATTERN
+} from './import-path-resolver'
 import type { LanguageFamilyId } from './language-grammar-registry'
 import {
   findPhpLocalSymbolImport,
@@ -13,7 +17,10 @@ import {
 } from './polyglot-import-resolvers'
 import type { DefinitionSearchHost } from './symbol-definition-resolver'
 
-const PYTHON_STAR_IMPORT = /^[^\S\r\n]*from\s+[.\w]+\s+import\s+\*/m
+const PYTHON_STAR_IMPORT = new RegExp(
+  String.raw`^[^\S\r\n]*from\s+${PYTHON_MODULE_SPECIFIER_PATTERN}\s+import\s+\*`,
+  'mu'
+)
 const BLADE_TEMPLATE_PATH = /\.blade\.php$/i
 
 /**

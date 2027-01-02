@@ -13,7 +13,7 @@ import {
   serverTabCount
 } from '@/store/workspace-layout/frames/frame-drawn-desktop-created-tabs'
 
-export type TabGroupPanelGeometryEntry = {
+type TabGroupPanelGeometryEntry = {
   groupId: string
   panelRect: DOMRect
   bodyRect: DOMRect
@@ -46,7 +46,7 @@ function getTabGroupBodyElement(groupId: string, worktreeId: string): HTMLElemen
   )
 }
 
-export function getTabGroupPanelRect(groupId: string, worktreeId: string): DOMRect | null {
+function getTabGroupPanelRect(groupId: string, worktreeId: string): DOMRect | null {
   return getTabGroupBodyElement(groupId, worktreeId)?.parentElement?.getBoundingClientRect() ?? null
 }
 
