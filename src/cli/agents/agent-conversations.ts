@@ -10,7 +10,7 @@ import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import { getOptionalWorktreeSelector } from '../workspace-selection/workspace-selector'
-import { oneLine } from '../workspaces/worktree-ps-format'
+import { agentOutcomeSuffix, oneLine } from '../workspaces/worktree-ps-format'
 import { normalizeAgentReference } from '../tab-reference/copied-tab-reference'
 import {
   annotateOmittedHostScope,
@@ -27,6 +27,7 @@ import {
   type AgentShowResult
 } from '#shared/agent-conversations/agent-conversation-contracts'
 import { AGENT_STATUS_STATES } from '#shared/agent-status/contracts/agent-status-types'
+import { formatNativeChatRetryLabel } from '#shared/native-chat/transcript/turns/native-chat-retry-status'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
 import {
   AGENT_SESSION_UNATTACHED_REFUSAL_CODE,
@@ -126,8 +127,13 @@ function address(row: { orcaSessionId: string | null }): string {
 }
 
 function formatAgentRow(row: AgentConversationRow): string {
+  const { state, mainAgentState = state, mainAgentOutcome } = row
+  const suffix = agentOutcomeSuffix({
+    state,
+    mainAgent: { state: mainAgentState, outcome: mainAgentOutcome }
+  })
   return [
-    `${row.repo ? `${row.repo} › ` : ''}${row.workspace} · ${row.agent ?? 'agent'} ${row.kind} · ${row.state}`,
+    `${row.repo ? `${row.repo} › ` : ''}${row.workspace} · ${row.agent ?? 'agent'} ${row.kind} · ${state}${suffix}`,
     `  id: ${address(row)}`,
     ...(row.title ? [`  title: ${row.title}`] : []),
     ...(row.lastAssistantMessage?.trim()
@@ -174,8 +180,13 @@ function formatAgentRead(result: AgentReadResult): string {
   )
   if (result.limited) {
     lines.push('[Some conversation content was omitted or shortened; open it in Orca to see more.]')
-  } else if (lines.length === 0) {
+  } else if (lines.length === 0 && !result.retry) {
     lines.push('Nothing new.')
+  }
+  if (result.retry) {
+    const reason = result.retry.reason?.replaceAll('_', ' ')
+    const label = formatNativeChatRetryLabel(result.retry)
+    lines.unshift(reason ? `${label} — ${reason}` : label)
   }
   if (result.state) {
     lines.unshift(`state: ${result.state}`)

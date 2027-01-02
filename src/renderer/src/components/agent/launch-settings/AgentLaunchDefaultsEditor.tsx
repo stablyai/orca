@@ -4,7 +4,7 @@ import { Input } from '../../ui/input'
 import { Textarea } from '../../ui/textarea'
 import { useTranslate } from '@/i18n/use-translate'
 import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
-import { useResetUndo } from '@/lib/notifications/reset-undo'
+import { useResetUndo } from '@/components/settings/form-controls/reset-undo'
 import {
   parseAgentDefaultEnvDraft,
   stringifyAgentDefaultEnvDraft,

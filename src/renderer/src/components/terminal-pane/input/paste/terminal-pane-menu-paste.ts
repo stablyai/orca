@@ -25,7 +25,7 @@ import { recordTerminalUserInputForLeaf } from '../terminal-input-activity'
 import { recordRecentTerminalImage } from '../recent-terminal-images'
 import { requestNativePasteForUnreadWindowsClipboard } from './terminal-unread-clipboard-native-paste'
 
-export type TerminalPaneMenuPasteContext = {
+type TerminalPaneMenuPasteContext = {
   managerRef: React.RefObject<PaneManager | null>
   paneTransportsRef: React.RefObject<Map<number, PtyTransport>>
   tabId: string

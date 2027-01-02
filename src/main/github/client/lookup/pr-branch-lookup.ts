@@ -12,10 +12,8 @@ import {
 } from '../../repositories/github-repository-host'
 
 import type { GhExecOptions } from './../github-exec-scope'
-import { isNoPullRequestError, isRepositoryInaccessibleError } from './../gh-error-predicates'
+import { isRepositoryInaccessibleError } from './../gh-error-predicates'
 import {
-  PR_LOOKUP_JSON_FIELDS,
-  normalizePullRequestLookupData,
   PR_BRANCH_LIST_JSON_FIELDS,
   mapRestPullRequest,
   pullRequestMatchesHeadRepository,
@@ -24,11 +22,10 @@ import {
   type RestPullRequest
 } from './pull-request-lookup-data'
 import { getPRByNumber } from './pr-number-lookup'
-import { hydratePullRequestLookupData } from './pull-request-lookup-hydration'
+import { lookupPRInFolder } from './folder-pr-lookup'
 import type { PRProviderReadOptions } from './shared-pr-provider-reads'
 import { revalidateGitHubRestJson } from '../../api/github-rest-revalidation'
 import { noteRepositoryRateLimitSpend } from '../../api/rate-limit'
-import { ownerRepoFromPullRequestUrl } from '../github-exec-scope'
 
 const BRANCH_PR_LOOKUP_PAGE_SIZE = 10
 
@@ -46,7 +43,7 @@ function parseBranchList<T extends { state: string; number: number }>(stdout: st
   return parsed
 }
 
-export async function getRestPRForBranch(
+async function getRestPRForBranch(
   prRepo: GitHubApiRepository,
   headOwner: string,
   branchName: string,
@@ -70,7 +67,7 @@ export async function getRestPRForBranch(
   return pr ? mapRestPullRequest(pr) : null
 }
 
-export async function getFallbackPRListForBranch(
+async function getFallbackPRListForBranch(
   prRepo: GitHubApiRepository,
   branchName: string,
   ghOptions: ReturnType<typeof ghRepoExecOptions>
@@ -107,7 +104,7 @@ export async function getFallbackPRListForBranch(
   return pr ? { ...pr, statusCheckRollup: [], checksUnavailable: true } : null
 }
 
-export async function hydrateBranchLookupWithExactPR(
+async function hydrateBranchLookupWithExactPR(
   ownerRepo: OwnerRepo,
   branchData: PullRequestLookupData | null,
   ghOptions: GhExecOptions,
@@ -132,7 +129,7 @@ export async function hydrateBranchLookupWithExactPR(
   }
 }
 
-export async function lookupPRByBranchName(args: {
+type BranchLookupArgs = {
   candidates: OwnerRepo[]
   headRepo: OwnerRepo | null
   branchName: string
@@ -140,7 +137,30 @@ export async function lookupPRByBranchName(args: {
   executionScope: string
   policy?: PullRequestLookupPolicy
   reads?: PRProviderReadOptions
-}): Promise<{
+}
+
+/** The candidate's PR with exact details, or null when the caller's rules or its head repository rule it out. */
+async function hydrateAcceptedPR(
+  args: BranchLookupArgs,
+  candidate: OwnerRepo,
+  branchData: PullRequestLookupData | null
+): Promise<PullRequestLookupData | null> {
+  // Cheap branch discovery needs exact hydration for review, queue and auto-merge metadata.
+  const data = await hydrateBranchLookupWithExactPR(
+    candidate,
+    branchData,
+    args.ghOptions,
+    args.executionScope,
+    args.reads
+  )
+  return data &&
+    (!args.policy || (await args.policy.accepts(data, candidate))) &&
+    pullRequestMatchesHeadRepository(data, candidate, args.headRepo)
+    ? data
+    : null
+}
+
+export async function lookupPRByBranchName(args: BranchLookupArgs): Promise<{
   data: PullRequestLookupData | null
   dataRepo: OwnerRepo | null
   pendingError?: unknown
@@ -165,19 +185,8 @@ export async function lookupPRByBranchName(args: {
               args.ghOptions
             )
           : await getFallbackPRListForBranch(candidate, args.branchName, args.ghOptions)
-        // Cheap branch discovery needs exact hydration for review, queue and auto-merge metadata.
-        const data = await hydrateBranchLookupWithExactPR(
-          candidate,
-          branchData,
-          args.ghOptions,
-          args.executionScope,
-          args.reads
-        )
-        if (
-          data &&
-          (!args.policy || (await args.policy.accepts(data, candidate))) &&
-          pullRequestMatchesHeadRepository(data, candidate, args.headRepo)
-        ) {
+        const data = await hydrateAcceptedPR(args, candidate, branchData)
+        if (data) {
           return { data, dataRepo: candidate, ...(hasPendingError ? { pendingError } : {}) }
         }
       } catch (err) {
@@ -199,18 +208,8 @@ export async function lookupPRByBranchName(args: {
             args.branchName,
             args.ghOptions
           )
-          const data = await hydrateBranchLookupWithExactPR(
-            candidate,
-            branchData,
-            args.ghOptions,
-            args.executionScope,
-            args.reads
-          )
-          if (
-            data &&
-            (!args.policy || (await args.policy.accepts(data, candidate))) &&
-            pullRequestMatchesHeadRepository(data, candidate, args.headRepo)
-          ) {
+          const data = await hydrateAcceptedPR(args, candidate, branchData)
+          if (data) {
             return { data, dataRepo: candidate }
           }
         } catch (retryErr) {
@@ -227,35 +226,5 @@ export async function lookupPRByBranchName(args: {
       : { data: null, dataRepo: null }
   }
 
-  try {
-    noteRepositoryRateLimitSpend(null, 'graphql', 1, args.ghOptions)
-    const { stdout } = await ghExecFileAsync(
-      ['pr', 'view', args.branchName, '--json', PR_LOOKUP_JSON_FIELDS],
-      args.ghOptions
-    )
-    const parsedData: PullRequestLookupData = JSON.parse(stdout)
-    const repository = ownerRepoFromPullRequestUrl(parsedData.url)
-    const data = repository
-      ? await hydratePullRequestLookupData(
-          repository,
-          { ...parsedData, checksUnavailable: true },
-          args.ghOptions,
-          args.executionScope,
-          args.reads
-        )
-      : {
-          ...normalizePullRequestLookupData(parsedData),
-          statusCheckRollup: [],
-          checksUnavailable: true
-        }
-    const lookup = { data, dataRepo: null }
-    return !args.policy || (await args.policy.accepts(lookup.data, null))
-      ? lookup
-      : { data: null, dataRepo: null }
-  } catch (err) {
-    if (isNoPullRequestError(err)) {
-      return { data: null, dataRepo: null }
-    }
-    throw err
-  }
+  return lookupPRInFolder(args.branchName, args)
 }

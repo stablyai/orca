@@ -11,6 +11,7 @@
  * rebinds it: a manifest taken before Sleep would carry scrollback Sleep then rewrites.
  */
 import { wslMoveErrorCode } from '#shared/wsl-move/wsl-move-error-code'
+import { wslMoveHostErrorCode } from '#shared/wsl-move/wsl-move-reset-detail'
 import type { WslMoveRequest, WslMoveResult } from '#shared/wsl-move/wsl-move-driver-types'
 import {
   wslMoveRewriteDrives,
@@ -330,6 +331,7 @@ async function putBack(
   const failed = {
     migrationId,
     errorCode: wslMoveErrorCode(cause),
+    ...wslMoveHostErrorCode(cause),
     ...dropped
   }
   unlockWslMoveWindowsWithoutCommit(migrationId)

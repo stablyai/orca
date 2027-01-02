@@ -70,7 +70,7 @@ export function newestStructuredAgentSessionTurnBySequence(
 }
 
 /** For unordered items, new rows join the running turn or the conversation if none runs. */
-export function liveStructuredAgentSessionTurnScope(
+function liveStructuredAgentSessionTurnScope(
   items: Iterable<AgentJournalRenderItem>
 ): AgentJournalTurnScope {
   const running = runningStructuredAgentSessionTurnItemBySequence(items)

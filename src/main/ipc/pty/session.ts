@@ -50,6 +50,7 @@ export type PtyIpcSession = {
   pendingOverflowMarkedPtys: Set<string>
   trustedTerminalHandleEnv: Set<string>
   flushTimer: ReturnType<typeof setTimeout> | null
+  flushDueAtMs: number
   pendingDataFlushActive: boolean
   pendingDataCreditReleasedDuringFlush: boolean
   rendererInFlightTotalChars: number
@@ -200,6 +201,7 @@ export function createPtyIpcSession(args: {
     pendingOverflowMarkedPtys: new Set(),
     trustedTerminalHandleEnv: new Set(),
     flushTimer: null,
+    flushDueAtMs: 0,
     pendingDataFlushActive: false,
     pendingDataCreditReleasedDuringFlush: false,
     rendererInFlightTotalChars: 0,

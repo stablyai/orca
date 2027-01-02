@@ -35,12 +35,17 @@ const OVER_HTTPS = GITHUB_ADDRESSES_OVER_HTTPS.flatMap((address) => [
   `url.https://github.com/.pushInsteadOf=${address}`
 ])
 const OTHER_GITHUB_HOSTS = ['https://*.github.com', 'http://github.com', 'http://*.github.com']
+// Git sends such a header beside its own sign-in; empty clears those the person has set.
+const NO_PERSONS_HEADERS = ['https://github.com', ...OTHER_GITHUB_HOSTS].map(
+  (host) => `http.${host}.extraHeader=`
+)
 // The person's key would sign a commit that isn't theirs, or ask them for it.
 const UNSIGNED = ['commit.gpgSign=false', 'tag.gpgSign=false']
 
 /** Beside BOT_GIT_PARAMETERS, for a bot that is never its person. */
 export const NEVER_PERSON_GIT_PARAMETERS = asParameters([
   ...OTHER_GITHUB_HOSTS.flatMap((host) => loginHelper(host, ORCAS_HELPER)),
+  ...NO_PERSONS_HEADERS,
   ...OVER_HTTPS,
   ...UNSIGNED
 ])
@@ -52,6 +57,7 @@ const REFUSES =
   '!f() { echo "This bot is not able to work on GitHub on this computer yet. After its task, start this chat again to go on with your own sign-in." >&2; echo quit=1; }; f'
 export const NO_GITHUB_GIT_PARAMETERS = asParameters([
   ...['https://github.com', ...OTHER_GITHUB_HOSTS].flatMap((host) => loginHelper(host, REFUSES)),
+  ...NO_PERSONS_HEADERS,
   ...OVER_HTTPS,
   ...UNSIGNED
 ])

@@ -27,6 +27,7 @@ import { readJournalDomainDispatchItem } from '../dispatch/journal-domain-dispat
 import { writeJournalDomainCurrentItem } from '../items/journal-domain-current-item'
 import { insertJournalDomainQueueRow, journalDomainQueueRow } from '../journal-domain-queue-rows'
 import { ensureAgentSessionAttachmentClaimTables } from '../../agent-session-attachments/agent-session-attachment-claims'
+import { applyJournalDomainGenerationSettlement } from '../item-lifecycle/journal-domain-generation-settlement'
 import type { JournalWriterOperation } from '../writing/journal-writer-command'
 import type { ResolveDispatchInput } from '../journal-store-contracts'
 
@@ -259,6 +260,52 @@ it('fronts current unlinked sends while preserving an explicit linked card and r
   f.restart()
   f.recover({ kind: 'hold-unsent', fence: 1, hold: { cause: 'hostRestarted' } }, f.head())
   expect(order()).toEqual(['A', 'B', 'H', 'C'])
+})
+
+it('returns sends from separate failed starts in accepted order, ahead of waiting cards', () => {
+  const f = fixture()
+  f.seed('waiting')
+  const failStart = (id: string) =>
+    f.transaction(() =>
+      applyJournalDomainGenerationSettlement(
+        f.db,
+        target,
+        {
+          kind: 'start-failure-settle',
+          input: { startKey: id, clientMessageId: id, fence: 1, ...failure }
+        },
+        now + 20
+      )
+    )
+  const place = (id: string, position: number) =>
+    f.db.prepare('UPDATE journal_queue_cards SET position=? WHERE message_id=?').run(position, id)
+  const order = () =>
+    f.db
+      .prepare('SELECT message_id FROM journal_queue_cards ORDER BY position,message_id')
+      .all()
+      .map((row) => row.message_id)
+  for (const id of ['A', 'B', 'C']) {
+    f.admit(id)
+    failStart(id)
+  }
+  expect(order()).toEqual(['A', 'B', 'C', 'waiting'])
+
+  // An older host left no room in front of the queue, and the person dragged C behind it.
+  for (const [position, id] of ['B', 'A', 'waiting', 'C'].entries()) {
+    place(id, position)
+  }
+  f.admit('D')
+  f.admit('E')
+  failStart('E')
+  failStart('D')
+  expect(order()).toEqual(['B', 'A', 'D', 'E', 'waiting', 'C'])
+
+  f.admit('F')
+  f.admit('G')
+  f.recover({ kind: 'hold-unsent', fence: 1, hold: { cause: 'chatClosed' } })
+  f.admit('H')
+  f.recover({ kind: 'hold-unsent', fence: 1, hold: { cause: 'chatClosed' } })
+  expect(order()).toEqual(['B', 'A', 'D', 'E', 'F', 'G', 'H', 'waiting', 'C'])
 })
 
 it('keeps only admitted personal input or commands and never defaults an unknown source to personal', () => {

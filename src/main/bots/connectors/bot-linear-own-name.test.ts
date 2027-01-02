@@ -64,6 +64,7 @@ const ACME = { workspaceId: 'org-1', workspaceName: 'Acme' }
 let mail: ReturnType<typeof setupBotMail>
 let features: Set<string> | null
 let onTeam: boolean
+let canAnswer: boolean
 const asked = vi.fn()
 
 beforeEach(() => {
@@ -71,6 +72,7 @@ beforeEach(() => {
   host.unverified = false
   features = new Set(['bots.ownName'])
   onTeam = false
+  canAnswer = true
   asked.mockReset()
   asked.mockResolvedValue({ ok: true, value: { ok: true, result: { teams: [] } } })
   mail = setupBotMail(harness)
@@ -79,7 +81,7 @@ beforeEach(() => {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the calls below read only these of the cloud.
   const cloud = {
     cloudFeatures: () => features,
-    isIdle: () => false,
+    awaitsFirstAnswer: () => features === null && canAnswer,
     status: () => 'ok',
     call: asked
   } as never
@@ -234,6 +236,14 @@ it("waits for the cloud's first answer before a team's bot would use its owner's
     features = new Set(['bots.ownName'])
   }, 300)
   expect(await usedBy(RANGER_CHAT)).toMatchObject({ workspaceId: 'org-1' })
+  asked.mockClear()
+  // No answer will come, and it may become known only during the wait.
+  features = null
+  setTimeout(() => {
+    canAnswer = false
+  }, 300)
+  expect(await usedBy(RANGER_CHAT)).toBe("the computer's Linear")
+  expect(await usedBy(RANGER_CHAT)).toBe("the computer's Linear")
 })
 
 it('takes nobody named in an app this computer serves itself for the owner', async () => {

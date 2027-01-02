@@ -19,7 +19,7 @@ import { runWithFinally } from '@/lib/run-with-finally'
 import { unwrapIpcErrorMessage } from '@/runtime/errors/ipc-error'
 
 // Slow polls idle for their own duration; explicit mutation/base/manual refreshes remain immediate.
-export const BRANCH_REFRESH_INTERVAL_MS = 30_000
+const BRANCH_REFRESH_INTERVAL_MS = 30_000
 const BRANCH_REFRESH_IDLE_MULTIPLIER = 1
 const BRANCH_REFRESH_MAX_INTERVAL_MS = 5 * 60_000
 
