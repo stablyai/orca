@@ -55,6 +55,8 @@ class WorkerDockFeed {
   private retry: ReturnType<typeof setTimeout> | undefined
   private aging: ReturnType<typeof setTimeout> | undefined
   private generation = 0
+  private streamEpoch = 0
+  private snapshotEpoch = 0
   private active = false
   private clockOffsetMs = 0
   get unused(): boolean {
@@ -95,8 +97,16 @@ class WorkerDockFeed {
     available: boolean,
     retryingInitialStartup = false
   ): void {
-    if (snapshot && this.state.snapshot && snapshot.revision < this.state.snapshot.revision) {
+    if (
+      snapshot &&
+      this.state.snapshot &&
+      this.snapshotEpoch === this.streamEpoch &&
+      snapshot.revision < this.state.snapshot.revision
+    ) {
       return
+    }
+    if (snapshot) {
+      this.snapshotEpoch = this.streamEpoch
     }
     // Hosts predating currentOnly still include settled entries in the same snapshot.
     if (snapshot && !snapshot.currentOnly) {
@@ -147,7 +157,7 @@ class WorkerDockFeed {
         }
       }
     }
-    this.live = this.active
+    this.live = this.active && (snapshot !== null || available)
     this.state = {
       snapshot: snapshot ?? this.state.snapshot,
       available,
@@ -174,6 +184,7 @@ class WorkerDockFeed {
         return
       }
       ++this.generation
+      ++this.streamEpoch
       this.active = false
       this.live = false
       this.stop?.()
@@ -206,6 +217,13 @@ class WorkerDockFeed {
             lose({ code: 'invalid_runtime_response' })
           }
         },
+        onLost: () => {
+          if (!live()) {
+            return
+          }
+          ++this.streamEpoch
+          this.publish(null, false)
+        },
         onError: lose,
         onClose: lose
       }
@@ -221,6 +239,7 @@ class WorkerDockFeed {
     const detailed = this.details.size > 0
     if (detailed !== this.detailed) {
       ++this.generation
+      ++this.streamEpoch
       this.active = false
       this.stop?.()
       this.stop = undefined
@@ -273,6 +292,7 @@ class WorkerDockFeed {
   }
   private async readWindow(anchor: string): Promise<void> {
     const generation = this.generation
+    const streamEpoch = this.streamEpoch
     const revision = this.state.snapshot?.revision
     try {
       const result = await callRuntimeRpc(this.target, 'orchestration.workerDockRead', {
@@ -281,11 +301,19 @@ class WorkerDockFeed {
         anchor,
         currentOnly: true
       })
-      if (generation === this.generation && this.listeners.size) {
+      if (
+        generation === this.generation &&
+        streamEpoch === this.streamEpoch &&
+        this.listeners.size
+      ) {
         this.publish(this.onClientClock(WorkerDockSnapshot.parse(result)), true)
       }
     } catch {
-      if (generation === this.generation && this.state.snapshot?.revision === revision) {
+      if (
+        generation === this.generation &&
+        streamEpoch === this.streamEpoch &&
+        this.state.snapshot?.revision === revision
+      ) {
         this.publish(null, false)
       }
     }

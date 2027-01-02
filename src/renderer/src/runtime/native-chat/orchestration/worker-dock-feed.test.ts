@@ -394,4 +394,46 @@ describe('WorkerDockFeed paired slow-startup resilience', () => {
     reopened?.onClose()
     expect(feedB.read()).toMatchObject({ available: false, retryingInitialStartup: false })
   })
+
+  it('accepts a lower revision from a restarted host after one stream loss', async () => {
+    // Backend restart resets in-memory activity counters, so the new host can open at a lower revision.
+    let handlers: RuntimeRpcSubscriptionHandlers | undefined
+    subscribeRuntimeRpcMock.mockImplementationOnce(async (_target, _method, _params, next) => {
+      handlers = next
+      return { unsubscribe: vi.fn() }
+    })
+    const feed = getOrCreateWorkerDockFeed(LOCAL_TARGET, '11111111-1111-4111-8111-111111111120', {
+      revision: 'local-restart:1',
+      open: true
+    })!
+    cleanups.push(feed.subscribe(() => {}, true))
+    await flushMicrotasks()
+
+    handlers?.onEvent(makeSnapshot(50, ['w1']))
+    expect(feed.read().snapshot?.revision).toBe(50)
+    // Within one stream epoch, an older revision is still ignored.
+    handlers?.onEvent(makeSnapshot(49, ['stale']))
+    expect(feed.read().snapshot?.identities.map((row) => row.id)).toEqual(['w1'])
+
+    // After port loss + renewal, a lower revision from the restarted host is accepted.
+    handlers?.onLost?.()
+    expect(feed.read().available).toBe(false)
+    expect(feed.live).toBe(false)
+    handlers?.onEvent(makeSnapshot(10, ['w2']))
+    expect(feed.read().available).toBe(true)
+    expect(feed.read().snapshot?.revision).toBe(10)
+    expect(feed.read().snapshot?.identities.map((row) => row.id)).toEqual(['w2'])
+
+    // After a full close + timer reopen, a lower revision is accepted too.
+    let reopened: RuntimeRpcSubscriptionHandlers | undefined
+    subscribeRuntimeRpcMock.mockImplementationOnce(async (_target, _method, _params, next) => {
+      reopened = next
+      return { unsubscribe: vi.fn() }
+    })
+    handlers?.onClose()
+    await vi.advanceTimersByTimeAsync(5_000)
+    reopened?.onEvent(makeSnapshot(3, ['w3']))
+    expect(feed.read().snapshot?.revision).toBe(3)
+    expect(feed.read().snapshot?.identities.map((row) => row.id)).toEqual(['w3'])
+  })
 })

@@ -1,6 +1,7 @@
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { subscribeRuntimeRpc } from '../rpc/subscriptions/runtime-rpc-subscribe'
 import {
   readLocalRuntimeCapabilityObservation,
   refreshLocalRuntimeCapabilities,
@@ -224,34 +225,47 @@ export async function startLocalStructuredSessionTabsSync(args: {
     activeHandle = null
     updateCoalescer.cancel()
     let handle: { unsubscribe: () => void } | null = null
-    handle = await window.api.runtime.subscribe(
-      { method: 'session.tabs.subscribeAll', params: { scope: 'agent-sessions' } },
-      (response) => {
-        if (!isCurrent() || generation !== subscriptionGeneration) {
-          return
-        }
-        if (!response.ok) {
-          // Streaming errors can precede handle resolution; fence that generation and retry.
-          detachAndRetry(handle, false)
-          return
-        }
-        const event = response.result as SessionTabsEvent
-        if (event.type === 'snapshots') {
-          hasSubscribed = true
-          connectedAt = Date.now()
-          updateCoalescer.cancel()
-          applyStructuredSessionTabSnapshots(event.snapshots, undefined, {
-            ...REPAIR_DROPPED_EPOCHS,
-            authoritative: event.authoritative === true
-          })
-          // Each subscription opens with one census: the host is reachable again.
-          recheckUnconfirmedStructuredAgentLaunches(LOCAL_EXECUTION_HOST_ID)
-        } else if (event.type === 'snapshot' || event.type === 'updated') {
-          updateCoalescer.push(event)
-        } else if (event.type === 'end' && generation === subscriptionGeneration) {
-          // Reattach with one refresh so a runtime-restart boundary cannot strand stale tabs.
-          detachAndRetry(handle, true)
-        }
+    const onFailure = (): void => {
+      if (!isCurrent() || generation !== subscriptionGeneration) {
+        return
+      }
+      // Streaming errors can precede handle resolution; fence that generation and retry.
+      detachAndRetry(handle, false)
+    }
+    handle = await subscribeRuntimeRpc(
+      { kind: 'local' },
+      'session.tabs.subscribeAll',
+      { scope: 'agent-sessions' },
+      {
+        onEvent: (result) => {
+          if (!isCurrent() || generation !== subscriptionGeneration) {
+            return
+          }
+          const event = result as SessionTabsEvent
+          if (event.type === 'snapshots') {
+            hasSubscribed = true
+            connectedAt = Date.now()
+            updateCoalescer.cancel()
+            applyStructuredSessionTabSnapshots(event.snapshots, undefined, {
+              ...REPAIR_DROPPED_EPOCHS,
+              authoritative: event.authoritative === true
+            })
+            // Each subscription opens with one census: the host is reachable again.
+            recheckUnconfirmedStructuredAgentLaunches(LOCAL_EXECUTION_HOST_ID)
+          } else if (event.type === 'snapshot' || event.type === 'updated') {
+            updateCoalescer.push(event)
+          } else if (event.type === 'end' && generation === subscriptionGeneration) {
+            // Reattach with one refresh so a runtime-restart boundary cannot strand stale tabs.
+            detachAndRetry(handle, true)
+          }
+        },
+        onLost: () => {
+          if (isCurrent() && generation === subscriptionGeneration) {
+            updateCoalescer.cancel()
+          }
+        },
+        onError: onFailure,
+        onClose: onFailure
       }
     )
     if (!isCurrent() || generation !== subscriptionGeneration) {

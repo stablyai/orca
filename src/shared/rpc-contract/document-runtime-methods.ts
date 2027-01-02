@@ -30,6 +30,15 @@ const streams: ReadonlySet<string> = new Set<RpcMethodName>([
   'accounts.antigravityLoginSubscribe'
 ])
 
+export function isDocumentRuntimeStream(method: unknown): boolean {
+  return typeof method === 'string' && streams.has(method)
+}
+
+// Direct streams that renew with the same params after port loss; chat resumes from a moving cursor.
+export function isRenewableDocumentStream(method: unknown): boolean {
+  return typeof method === 'string' && streams.has(method) && method !== 'agentSession.subscribe'
+}
+
 export function isDocumentRuntimeMethod(operation: string, method: unknown): boolean {
   if (typeof method !== 'string') {
     return false

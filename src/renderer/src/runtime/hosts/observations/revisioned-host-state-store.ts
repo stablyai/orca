@@ -18,8 +18,10 @@ type Entry<Subject, S> = {
   observers: number
   /** Bumped by every subscribe and every loss; a frame from another generation is stale. */
   generation: number
-  /** The generation the shown state came from: revisions only order one subscription's frames. */
-  shownGeneration: number
+  /** Bumped on subscribe, close and port loss so a restarted host's revisions start at 0 again. */
+  epoch: number
+  /** The epoch the shown state came from: revisions only order one stream instance's frames. */
+  shownEpoch: number
   stream: { unsubscribe: () => void } | null
   retry: ReturnType<typeof setTimeout> | null
   failures: number
@@ -62,7 +64,8 @@ export function createRevisionedHostStateStore<Subject, S extends { revision: nu
         snapshot: UNKNOWN,
         observers: 0,
         generation: 0,
-        shownGeneration: 0,
+        epoch: 0,
+        shownEpoch: 0,
         stream: null,
         retry: null,
         failures: 0
@@ -72,14 +75,14 @@ export function createRevisionedHostStateStore<Subject, S extends { revision: nu
     return entry
   }
 
-  const accept = (entry: Entry<Subject, S>, state: S, generation: number): void => {
+  const accept = (entry: Entry<Subject, S>, state: S, epoch: number): void => {
     // A new subscription may reach a restarted host whose revisions start again at 0.
     if (
       entry.snapshot.kind !== 'known' ||
-      generation !== entry.shownGeneration ||
+      epoch !== entry.shownEpoch ||
       entry.snapshot.state.revision < state.revision
     ) {
-      entry.shownGeneration = generation
+      entry.shownEpoch = epoch
       setSnapshot(entry, { kind: 'known', state })
     }
   }
@@ -92,6 +95,7 @@ export function createRevisionedHostStateStore<Subject, S extends { revision: nu
 
   const close = (entry: Entry<Subject, S>): void => {
     entry.generation += 1
+    entry.epoch += 1
     entry.stream?.unsubscribe()
     entry.stream = null
     if (entry.retry) {
@@ -122,7 +126,16 @@ export function createRevisionedHostStateStore<Subject, S extends { revision: nu
         onEvent: (result) => {
           if (current() && isState(result)) {
             entry.failures = 0
-            accept(entry, result, generation)
+            accept(entry, result, entry.epoch)
+          }
+        },
+        onLost: () => {
+          if (!current()) {
+            return
+          }
+          entry.epoch += 1
+          if (entry.snapshot.kind !== 'known') {
+            setSnapshot(entry, { kind: 'readFailed' })
           }
         },
         onError: lost,
@@ -169,11 +182,11 @@ export function createRevisionedHostStateStore<Subject, S extends { revision: nu
     /** Shows an action's reply, ordered by revision with the subscription's frames. */
     applyReply: async (subject: Subject, request: () => Promise<S>): Promise<void> => {
       const entry = entryFor(subject)
-      const { generation } = entry
+      const { epoch } = entry
       const state = await request()
-      // A reply that crossed a resubscribe is stale; the new subscription's snapshot governs.
-      if (entry.generation === generation) {
-        accept(entry, state, generation)
+      // A reply that crossed a resubscribe or port loss is stale; the new subscription's snapshot governs.
+      if (entry.epoch === epoch) {
+        accept(entry, state, epoch)
       }
     },
     subscribe: (listener: () => void): (() => void) => {

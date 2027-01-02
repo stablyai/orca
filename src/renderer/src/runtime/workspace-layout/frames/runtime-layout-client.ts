@@ -206,6 +206,17 @@ export function subscribeRuntimeLayout(
     try {
       const opened = await subscribeRuntimeRpc(target, 'layout.subscribe', subscribeParams, {
         onEvent: (result, runtimeId) => receive(streamGeneration, result, runtimeId),
+        onLost: () => {
+          if (streamGeneration !== generation) {
+            return
+          }
+          epoch = undefined
+          lastSeq = undefined
+          setStatus({ state: 'lost' })
+          if (streamGeneration === generation) {
+            setStatus({ state: 'connecting' })
+          }
+        },
         onError: (error) => lose(streamGeneration, error),
         onClose: () => lose(streamGeneration)
       })
