@@ -24,3 +24,21 @@ Value of a runner = mean(`bun`, `bun2`) - mean(`node`, `node2`). Noise of a runn
 Needed: 10 whole runners of 12 and 5 of 6; a runner needs all four arms in all three moments. A runner GitHub loses is replaced once. A fault of the script is named and the run is done again whole. Missing and failed arms are reported. One run, judged once, no limit changes afterwards. Trials only check the script; their numbers are not used.
 
 Seen before this was written (1.4.330 hourly without the new list, daemon and its helpers only): equal private memory, about 9 MB more shared and 11 MB more commit on Bun after heavy output with 20 terminals.
+
+# Change after the trials and before any counted run
+
+Windows takes pages away from idle programs within minutes, with 12 GB free and with two Orcas open just as with four (53299009288). Users get that too, so a resident number after it is right but depends on the minute it is read: two identical Bun Orcas were 34 MB apart. Chosen on the differences between identical arms alone:
+
+| same program, two copies, 6 pairs of readings each way | typical difference (root mean square) |
+| --- | --- |
+| resident app memory | 16 MB |
+| commit + file pages | 6 MB |
+
+- THE DECIDING NUMBER is now COMMIT + FILE PAGES: private bytes of every process (resident or in the page file) + every resident shared file page once. It takes the place of APP MEMORY in the verdict; every limit above stays: below -5 MB with its whole interval, in all three moments, at 5 terminals, and never clearly higher at 20.
+- COMMIT alone keeps its limit (upper end at or below +5 MB).
+- Resident APP MEMORY is reported beside it and can only speak against: if its whole interval is above +5 MB in any moment at 5 terminals, it is not a saving.
+- The noise limits (-5..+5 MB) apply to the deciding number and to COMMIT.
+- Four Orcas at once stay, so Node and Bun are always compared on the same machine, twice, in rotated order.
+
+Runners 1 to 8 with 5 terminals start first, the others when machines are free; nothing is judged or read between, except whether a job finished.
+What was seen before this: the trial's rows were printed whole while the script was checked, Node against Bun too (at rest both about 520 MB resident and 495 MB commit). The choice above uses only the identical arms.

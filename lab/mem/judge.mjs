@@ -16,6 +16,7 @@ const show = (v) => `${v.m.toFixed(1)} [${v.lo.toFixed(1)}, ${v.hi.toFixed(1)}]`
 const MOMENTS = ['rest', 'output', 'helpers']
 const ARMS = ['node', 'node2', 'bun', 'bun2']
 const KEYS = {
+  deciding: (r) => r.commit + r.fileOnce,
   app: (r) => r.app,
   commit: (r) => r.commit,
   private: (r) => r.priv,
@@ -66,17 +67,18 @@ for (const n of [5, 20]) {
 const g = (n, w, k) => result[`${n} ${w} ${k}`]
 if (result[5] >= 10 && result[20] >= 5) {
   const quiet = (w, k) => g(5, w, k).noise.lo >= -5 && g(5, w, k).noise.hi <= 5
-  const answered = MOMENTS.every((w) => quiet(w, 'app') && quiet(w, 'commit'))
+  const answered = MOMENTS.every((w) => quiet(w, 'deciding') && quiet(w, 'commit'))
   const costs = MOMENTS.some((w) =>
-    ['app', 'commit'].some((k) => quiet(w, k) && g(5, w, k).value.lo > 5)
+    ['deciding', 'commit'].some((k) => quiet(w, k) && g(5, w, k).value.lo > 5)
   )
   const saves =
     answered &&
     MOMENTS.every(
       (w) =>
-        g(5, w, 'app').value.hi < -5 &&
+        g(5, w, 'deciding').value.hi < -5 &&
+        g(5, w, 'app').value.lo <= 5 &&
         g(5, w, 'commit').value.hi <= 5 &&
-        g(20, w, 'app').value.lo <= 0 &&
+        g(20, w, 'deciding').value.lo <= 0 &&
         g(20, w, 'commit').value.lo <= 0
     )
   console.log(

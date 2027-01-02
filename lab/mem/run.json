@@ -1,1 +1,1 @@
-{"jobs":[{"trial":"full","terminals":5,"runner":1},{"trial":"full","terminals":5,"runner":2,"arms":"node bun"}]}
+{"jobs": [{"terminals": 5, "runner": 1}, {"terminals": 5, "runner": 2}, {"terminals": 5, "runner": 3}, {"terminals": 5, "runner": 4}, {"terminals": 5, "runner": 5}, {"terminals": 5, "runner": 6}, {"terminals": 5, "runner": 7}, {"terminals": 5, "runner": 8}]}
