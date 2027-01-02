@@ -5018,7 +5018,9 @@
     },
     "selectionQuote": {
       "action": "Quote",
-      "hint": "Adds the selected text to your message as a quote"
+      "hint": "Adds the selected text to your message as a quote",
+      "reply": "Reply",
+      "replyHint": "Quotes the selected text in your message and opens the keyboard"
     },
     "botCards": {
       "request": {
