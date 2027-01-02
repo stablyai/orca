@@ -5,12 +5,7 @@ import type { GitStatusEntry } from '#shared/git/status/git-status-types'
 import type { BulkDiscardResult } from '#shared/source-control/listing/source-control-discard-all-sequence'
 import type { ConflictResolution } from '#shared/source-control/listing/source-control-entry-actions'
 import {
-  editorFileHoldKey,
-  pathMutationHoldKeys
-} from '@/components/editor/autosave/editor-autosave-holds'
-import {
   notifyEditorExternalFileChange,
-  requestEditorFileSave,
   requestEditorSaveQuiesce
 } from '@/lib/editor/autosave/editor-autosave'
 import { sourceControlConnectionId, useSourceControlScope } from '../panel/worktree-scope'
@@ -33,7 +28,8 @@ import {
 import { runWithFinally } from '@/lib/run-with-finally'
 import {
   runGitPathMutationWithEditorsHeld,
-  saveEditorsBeforeStage
+  saveEditorsBeforeStage,
+  saveEditorsOfPaths
 } from './git-path-mutation-editor-hold'
 
 export function useSourceControlEntryMutations({
@@ -150,14 +146,16 @@ export function useSourceControlEntryMutations({
       }
       const resolve = async (context: RuntimeGitContext, filePath: string): Promise<void> => {
         if (resolution !== 'keep_deletion') {
-          // Same view match as autosave holds: every workspace's view of this physical file, not another host's.
-          const current = useAppStore.getState()
-          const keys = pathMutationHoldKeys(current, editorTarget)
-          const dirtyFiles = current.openFiles.filter(
-            (file) => file.isDirty && keys.has(editorFileHoldKey(current, file))
-          )
           // Stage what the user sees: an unsaved resolution must reach disk before git add reads it.
-          await Promise.all(dirtyFiles.map((file) => requestEditorFileSave({ fileId: file.id })))
+          await saveEditorsOfPaths(
+            {
+              worktreeId: activeWorktreeId,
+              worktreePath,
+              repoTarget: activeRepoTarget,
+              connectionId: context.connectionId
+            },
+            [filePath]
+          )
           await resolveRuntimeGitConflict(context, filePath, resolution)
           return
         }

@@ -60,9 +60,17 @@ export async function saveEditorsBeforeStage(
     )
     .map((entry) => entry.path)
     .filter((path) => !absentPaths.has(path) && (staged === null || staged.has(path)))
-  if (savedPaths.length === 0) {
-    return
+  if (savedPaths.length > 0) {
+    await saveEditorsOfPaths(scope, savedPaths)
   }
+}
+
+/** Saves the unsaved edits of these files in every window, so that git add reads what the user sees. */
+export async function saveEditorsOfPaths(
+  scope: GitPathMutationEditorScope & { connectionId: string | undefined },
+  savedPaths: readonly string[]
+): Promise<void> {
+  const state = useAppStore.getState()
   const { worktreeId, worktreePath, repoTarget } = scope
   const runtimeEnvironmentId = repoTarget?.kind === 'environment' ? repoTarget.environmentId : null
   // From Git's own connection: a workspace id that two hosts share resolves to no host.
