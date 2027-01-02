@@ -31,7 +31,8 @@ import { applyCreatedWorktree } from './created-worktree-state-merge'
 import {
   localCompanionSetupApprovals,
   type CreateWorktreeCall,
-  type WorktreeCreateRequest
+  type WorktreeCreateRequest,
+  type WorktreeCreateDelivery
 } from './worktree-create-payload'
 import { holdCreatedSidebarWorkspace } from '@/store/workspaces/sidebar-feed/sidebar-pending-layer'
 import { resolveCreateCrossStoreParent } from './worktree-create-cross-store-parent'
@@ -59,6 +60,8 @@ export function createCreateWorktree(
     const request: WorktreeCreateRequest = { ...call, setupDecision }
     // Reads before the first await use the call-time store, as when this body was eager.
     let parentState = callState
+    const { creationId } = call
+    const delivery = earlierDelivery(callState, creationId)
     try {
       // Why: manual sort is user-authored order; stamp new workspaces at the top rather than relying on sortOrder fallback.
       const manualOrder = callState.sortBy === 'manual' ? Date.now() : undefined
@@ -145,6 +148,7 @@ export function createCreateWorktree(
       ) {
         throw new Error("The provisioned root's host does not match the workspace host.")
       }
+      const parentWorkspace = namesNoParent(delivery) ? undefined : parent.parentWorkspace
       for (let attempt = 0; attempt < CLIENT_WORKTREE_CREATE_MAX_ATTEMPTS; attempt += 1) {
         try {
           const outcome = await runCreateAttempt(
@@ -157,14 +161,18 @@ export function createCreateWorktree(
               branchNameOverride: branchNameOverride
                 ? getClientWorktreeCreateCandidate(branchNameOverride, attempt)
                 : undefined,
-              parentWorkspace: parent.parentWorkspace,
+              parentWorkspace,
               ...crossStoreParent,
-              manualOrder
+              manualOrder,
+              delivery
             },
             target,
             pickClientWorktreeCreateSettings(get().settings)
           )
-          if (lostRequestedParent(outcome, parent, target)) {
+          if (
+            parentWorkspace !== parent.parentWorkspace ||
+            lostRequestedParent(outcome, parent, target)
+          ) {
             warnParentDroppedOnce()
           }
           const adoptedWorktree = applyCreatedWorktree(set, repoId, outcome.result, creationHostId)
@@ -204,6 +212,22 @@ export function createCreateWorktree(
     } catch (err) {
       console.error('Failed to create worktree:', err)
       throw err
+    } finally {
+      if (creationId) {
+        get().updatePendingWorktreeCreation(creationId, { delivery })
+      }
     }
   }
+}
+
+function earlierDelivery(
+  state: Pick<AppState, 'pendingWorktreeCreations'>,
+  creationId: string | undefined
+): WorktreeCreateDelivery {
+  const pending = creationId ? state.pendingWorktreeCreations[creationId] : undefined
+  return { mayExist: false, ...pending?.delivery }
+}
+
+function namesNoParent({ mayExist, withoutParent }: WorktreeCreateDelivery): boolean {
+  return mayExist && withoutParent === true
 }

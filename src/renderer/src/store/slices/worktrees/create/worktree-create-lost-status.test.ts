@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { RUNTIME_CAPABILITIES } from '#shared/remote-runtime/protocol/protocol-version'
 import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { createWorktreeOnRuntimeHost } from './host-planned-agent-launch'
+import type { WorktreeCreateDelivery } from './worktree-create-payload'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -94,4 +95,65 @@ it('never takes lost status answers for an older host', async () => {
     revisions: [1],
     lastCheck
   })
+})
+
+const LOST = { code: 'remote_runtime_unavailable', message: 'closed' }
+const UNSENT = { ...LOST, data: { requestSent: false } }
+const FAILED = { code: 'runtime_error', message: 'disk full' }
+
+/** One creation retried through each host answer: whether each send could only look it up. */
+async function lookups(
+  environmentId: string,
+  answers: readonly object[],
+  capabilities: readonly string[]
+): Promise<boolean[]> {
+  replaceRuntimeEnvironmentRevisions([{ id: environmentId, createdAt: 1, pairingRevision: 1 }])
+  const sent: boolean[] = []
+  const call = async ({ method, params }: { method: string; params: Record<string, unknown> }) => {
+    const reply = { id: '1', _meta: { runtimeId: environmentId } }
+    if (method !== 'status.get') {
+      sent.push(params.clientMutationReplayOnly === true)
+      return { ...reply, ok: false, error: answers[sent.length - 1] }
+    }
+    const result = {
+      runtimeId: environmentId,
+      runtimeProtocolVersion: 3,
+      minCompatibleRuntimeClientVersion: 2,
+      capabilities
+    }
+    return { ...reply, ok: true, result }
+  }
+  vi.stubGlobal('window', { api: { runtimeEnvironments: { call } } })
+  const delivery: WorktreeCreateDelivery = { mayExist: false }
+  for (const _ of answers) {
+    await createWorktreeOnRuntimeHost(
+      environmentId,
+      { repoId: 'r', name: 'n', creationId: 'c' },
+      { name: 'n', delivery },
+      {}
+    ).catch(() => {})
+  }
+  return sent
+}
+
+// A second create here is a second workspace, with a second agent on the same prompt.
+it('only looks up a create whose answer was lost, until the host says it failed', async () => {
+  const gone = { code: 'retry_not_replayable', message: 'gone' }
+  expect(await lookups('lost', [LOST, UNSENT, gone, LOST], RUNTIME_CAPABILITIES)).toEqual([
+    false,
+    true,
+    true,
+    true
+  ])
+  expect(await lookups('failed', [LOST, FAILED, LOST], RUNTIME_CAPABILITIES)).toEqual([
+    false,
+    true,
+    false
+  ])
+  expect(await lookups('unsent', [UNSENT, FAILED, LOST], RUNTIME_CAPABILITIES)).toEqual([
+    false,
+    false,
+    false
+  ])
+  expect(await lookups('before-lookups', [LOST, LOST], [])).toEqual([false, false])
 })

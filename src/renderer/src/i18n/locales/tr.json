@@ -27734,6 +27734,7 @@
       "fileMoveFailed": "“{{name}}” taşınamadı.",
       "fileRenameFailed": "“{{name}}” yeniden adlandırılamadı.",
       "orcaRestartedMayBeDone": "Orca bunu doğrulayamadan yeniden başlatıldı. İşlem yapılmış olabilir.",
+      "workspaceMayExist": "Bu çalışma alanı oluşturulmuş olabilir. Yenisini oluşturmadan önce çalışma alanlarınızı kontrol edin.",
       "worktreeCreateFailed": "Worktree oluşturulamadı.",
       "missingBaseBranchHelp": "İlk commit’i oluşturun (örneğin main üzerinde) veya “Şuradan Oluştur” alanından mevcut bir branch'i seçip yeniden deneyin.",
       "baseBranchLookupFailedTitle": "Temel branch belirlenemedi",

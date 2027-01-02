@@ -26318,6 +26318,7 @@
       "fileMoveFailed": "「{{name}}」を移動できませんでした。",
       "fileRenameFailed": "「{{name}}」の名前を変更できませんでした。",
       "orcaRestartedMayBeDone": "確認する前に Orca が再起動しました。すでに実行されている可能性があります。",
+      "workspaceMayExist": "このワークスペースは作成された可能性があります。別のワークスペースを作成する前に、ワークスペース一覧を確認してください。",
       "worktreeCreateFailed": "ワークツリーを作成できませんでした。",
       "missingBaseBranchHelp": "初回コミットを作成する（例: main 上で）か、「作成元」で既存のブランチを選択してから、もう一度お試しください。",
       "baseBranchLookupFailedTitle": "ベースブランチを確認できませんでした",

@@ -99,6 +99,7 @@ export default function PendingNativeChatCreation({
   const { composerError, reportComposerError } = useNativeChatComposerError(NO_COMMAND_CAUSES)
   const status = entry?.status
   const outcomeUnknown = entry?.outcomeUnknown === true
+  const error = entry?.error
   const handedOff = entry?.chatInputHandedOff === true
   const heldMessage = entry ? pendingCreationHeldChatMessage(entry) : null
   const held = heldMessage !== null
@@ -124,7 +125,7 @@ export default function PendingNativeChatCreation({
           )
         : status === 'error'
           ? outcomeUnknown
-            ? outcomeUnknownText(t)
+            ? (error ?? outcomeUnknownText(t))
             : t(
                 'auto.components.worktree.creation.PendingNativeChatCreation.sendBlockedFailed',
                 'Retry creating the worktree to send'
@@ -195,6 +196,7 @@ export default function PendingNativeChatCreation({
   }, [
     agent,
     creationId,
+    error,
     handedOff,
     options.harnessSwitch,
     options.snapshot,

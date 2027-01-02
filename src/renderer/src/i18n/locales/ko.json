@@ -26234,6 +26234,7 @@
       "fileMoveFailed": "'{{name}}'을(를) 이동하지 못했습니다.",
       "fileRenameFailed": "'{{name}}'의 이름을 바꾸지 못했습니다.",
       "orcaRestartedMayBeDone": "Orca가 이 작업을 확인하기 전에 다시 시작되었습니다. 이미 완료되었을 수 있습니다.",
+      "workspaceMayExist": "이 워크스페이스가 만들어졌을 수 있습니다. 다른 워크스페이스를 만들기 전에 워크스페이스 목록을 확인하세요.",
       "worktreeCreateFailed": "워크트리를 만들지 못했습니다.",
       "missingBaseBranchHelp": "초기 커밋을 만들거나(예: main), ‘다음에서 만들기’에서 기존 브랜치를 선택한 뒤 다시 시도하세요.",
       "baseBranchLookupFailedTitle": "기준 브랜치를 확인할 수 없음",

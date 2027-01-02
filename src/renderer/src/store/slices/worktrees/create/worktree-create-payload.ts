@@ -134,6 +134,15 @@ export type WorktreeCreateAttempt = {
   manualOrder?: number
   /** The host refused this creation's retry key, so the create goes out without one. */
   withoutRetryKey?: true
+  /** Kept up to date as the create is sent; its caller hands it to the next Retry. */
+  delivery?: WorktreeCreateDelivery
+}
+
+export type WorktreeCreateDelivery = {
+  /** A create under this key may have reached the host, so a Retry may only look it up. */
+  mayExist: boolean
+  /** That create named no parent; naming one again would read as a different create. */
+  withoutParent?: boolean
 }
 
 /** Fields both transports spell the same way; one builder keeps IPC and RPC payloads from drifting. */

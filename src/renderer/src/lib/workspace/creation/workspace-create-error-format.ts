@@ -1,4 +1,5 @@
 import { isBackendOutcomeUnknown } from '#shared/backend/backend-document-ipc'
+import { RETRY_NOT_REPLAYABLE_CODE } from '#shared/orchestration/orchestration-retry-request-id'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 export type WorkspaceCreateErrorDisplay = {
@@ -15,6 +16,13 @@ const MISSING_BASE_REF_ANCHOR = 'could not resolve a default base ref'
 const BASE_REF_LOOKUP_FAILED_ANCHOR = 'could not look up the default base branch'
 
 export function formatWorkspaceCreateError(error: unknown): WorkspaceCreateErrorDisplay {
+  if (error instanceof Error && 'code' in error && error.code === RETRY_NOT_REPLAYABLE_CODE) {
+    const mayExist = translate(
+      'components.toastFallbacks.workspaceMayExist',
+      'This workspace may have been created. Check your workspaces before creating another.'
+    )
+    return { title: mayExist, message: mayExist, outcomeUnknown: true }
+  }
   const message =
     readIpcErrorDetail(error) ??
     translate('components.toastFallbacks.worktreeCreateFailed', 'Failed to create worktree.')
