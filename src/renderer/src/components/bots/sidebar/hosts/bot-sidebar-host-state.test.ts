@@ -7,11 +7,16 @@ import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.
 import { readSidebarRevealTarget } from '@/components/sidebar/sidebar-reveal-target-state'
 import { BOT_FOLDER_KEY } from '@/components/bots/folders/bot-folder-preference'
 import { saveBotPins } from '@/components/bots/sidebar/ordering/bot-pins'
+import { installSharedBotHostCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import type { Bot } from '#shared/bot-types'
 import { DEFAULT_BOT_SIDEBAR_VIEW } from '#shared/bots/sidebar/bot-sidebar-view'
+import type { SharedBotHostsState } from '#shared/bots/shared-with-me/shared-bot-hosts'
 import type { PublicKnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { createGlobalSettingsFixture } from '#shared/settings/global-settings-test-fixture'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { canRevealBotSidebarEntry, revealBotSidebarRow } from '../reveal-bot-sidebar-row'
+import { isCreatedBotHostVisible } from '../use-sidebar-bot-creation'
+import * as botSidebarHostState from './bot-sidebar-host-state'
 import {
   readEffectiveBotsVisibleHostIds,
   resolveBotHostSectionKeyForReveal
@@ -85,6 +90,7 @@ describe('bot-sidebar-host-state and reveal integration', () => {
     saveBotPins(() => ({ keys: [], folded: false }))
     setBotHostListing({ hosts: [], updateNeeded: [] }, undefined, true)
     retainListedBotGroupHosts()
+    vi.restoreAllMocks()
     vi.unstubAllGlobals()
   })
 
@@ -407,5 +413,228 @@ describe('bot-sidebar-host-state and reveal integration', () => {
     expect(collapsedAfter.has('bot-host:runtime:m4')).toBe(false)
     expect(collapsedAfter.has('bot-host:ssh:m4')).toBe(false)
     expect(collapsedAfter.has('bot-host:runtime:linux')).toBe(true)
+  })
+
+  it('uses the effective host filter when checking created-bot visibility in a folder', () => {
+    const localBot = makeLocalBot('local-bot')
+    const remoteBot = makeLocalBot('remote-bot')
+    const localHome = makeFolderWorkspace({
+      id: localBot.folderWorkspaceId,
+      projectGroupId: 'bots',
+      name: localBot.name,
+      folderPath: '/bots/local-bot',
+      executionHostId: 'local'
+    })
+    const remoteHome = makeFolderWorkspace({
+      id: remoteBot.folderWorkspaceId,
+      projectGroupId: 'bots',
+      name: remoteBot.name,
+      folderPath: '/bots/remote-bot',
+      executionHostId: 'runtime:m4'
+    })
+    setBotHostListing(
+      {
+        hosts: [
+          { hostId: 'local', state: 'live' },
+          { hostId: 'runtime:m4', state: 'live' }
+        ],
+        updateNeeded: []
+      },
+      undefined,
+      true
+    )
+    publishBots([localBot], { threadReplies: false, webhooks: undefined }, 'local')
+    publishBots([], { threadReplies: false, webhooks: undefined }, 'runtime:m4')
+    publishBotGroups([], 'local')
+    publishBotGroups([], 'runtime:m4')
+
+    useAppStore.setState({
+      folderWorkspaces: [localHome],
+      runtimeEnvironments: [makeRuntimeEnv('m4', 'Work Mac')],
+      botSidebarView: DEFAULT_BOT_SIDEBAR_VIEW,
+      botsVisibleHostIds: ['runtime:m4']
+    })
+
+    // Remote host has no bots, so effective filter falls back to All and local creation stays visible.
+    expect(isCreatedBotHostVisible({ id: localBot.id, hostId: 'local' })).toBe(true)
+
+    // Once runtime:m4 has a resolved bot, the stored remote filter actively hides local creations.
+    publishBots([remoteBot], { threadReplies: false, webhooks: undefined }, 'runtime:m4')
+    useAppStore.setState({ folderWorkspaces: [localHome, remoteHome] })
+    expect(isCreatedBotHostVisible({ id: localBot.id, hostId: 'local' })).toBe(false)
+    expect(isCreatedBotHostVisible({ id: remoteBot.id, hostId: 'runtime:m4' })).toBe(true)
+  })
+
+  it('caches effective Bots host scope across unrelated store writes and invalidates on relevant host, list, or shared-host changes', () => {
+    const localBot = makeLocalBot('local-bot')
+    const remoteBot = makeLocalBot('remote-bot')
+    const localHome = makeFolderWorkspace({
+      id: localBot.folderWorkspaceId,
+      projectGroupId: 'bots',
+      name: localBot.name,
+      folderPath: '/bots/local-bot',
+      executionHostId: 'local'
+    })
+    const remoteHome = makeFolderWorkspace({
+      id: remoteBot.folderWorkspaceId,
+      projectGroupId: 'bots',
+      name: remoteBot.name,
+      folderPath: '/bots/remote-bot',
+      executionHostId: 'runtime:m4'
+    })
+    const sharedListeners: ((state: SharedBotHostsState) => void)[] = []
+    vi.stubGlobal('api', {
+      ui: { set: vi.fn().mockResolvedValue(undefined) },
+      sharedBotHosts: {
+        list: vi.fn().mockResolvedValue({ sharing: true, hosts: [], requests: [] }),
+        onChanged: vi.fn((cb: (state: SharedBotHostsState) => void) => {
+          sharedListeners.push(cb)
+          return () => {
+            const index = sharedListeners.indexOf(cb)
+            if (index !== -1) {
+              sharedListeners.splice(index, 1)
+            }
+          }
+        })
+      }
+    })
+    const uninstallShared = installSharedBotHostCatalog()
+    try {
+      setBotHostListing(
+        {
+          hosts: [
+            { hostId: 'local', state: 'live' },
+            { hostId: 'runtime:m4', state: 'live' }
+          ],
+          updateNeeded: []
+        },
+        undefined,
+        true
+      )
+      publishBots([localBot], { threadReplies: false, webhooks: undefined }, 'local')
+      publishBots([remoteBot], { threadReplies: false, webhooks: undefined }, 'runtime:m4')
+      publishBotGroups([], 'local')
+      publishBotGroups([], 'runtime:m4')
+
+      useAppStore.setState({
+        sidebarOpen: true,
+        activeView: 'terminal',
+        activeWorktreeId: folderWorkspaceKey(localHome.id),
+        activeWorkspaceKey: folderWorkspaceKey(localHome.id),
+        activeWorkspaceExecutionHostId: 'local',
+        collapsedGroups: new Set(),
+        folderWorkspaces: [localHome, remoteHome],
+        runtimeEnvironments: [makeRuntimeEnv('m4', 'Work Mac')],
+        botSidebarView: DEFAULT_BOT_SIDEBAR_VIEW,
+        botsVisibleHostIds: ['runtime:m4']
+      })
+
+      const resolveSpy = vi.spyOn(botSidebarHostState, 'readEffectiveBotsVisibleHostIds')
+
+      const hidden = readSidebarRevealTarget()
+      expect(hidden).toEqual({ section: 'none', reason: 'bot-hidden' })
+      expect(resolveSpy).toHaveBeenCalledTimes(1)
+
+      // Unrelated store writes must hit the cache and avoid recomputing the host scope.
+      useAppStore.setState({ sidebarOpen: false })
+      expect(readSidebarRevealTarget()).toEqual({ section: 'none', reason: 'bot-hidden' })
+      useAppStore.setState({ sidebarOpen: true })
+      expect(readSidebarRevealTarget()).toEqual({ section: 'none', reason: 'bot-hidden' })
+      expect(resolveSpy).toHaveBeenCalledTimes(1)
+
+      // Removing remoteHome changes resolved entries -> cache invalidates and falls back to All.
+      useAppStore.setState({ folderWorkspaces: [localHome] })
+      const fallback = readSidebarRevealTarget()
+      expect(fallback.section).toBe('bots')
+      expect(resolveSpy).toHaveBeenCalledTimes(2)
+
+      // Flipping listsRead false -> true invalidates cache cleanly.
+      setBotHostListing(
+        {
+          hosts: [
+            { hostId: 'local', state: 'live' },
+            { hostId: 'runtime:m4', state: 'live' }
+          ],
+          updateNeeded: []
+        },
+        undefined,
+        false
+      )
+      expect(readSidebarRevealTarget()).toEqual({ section: 'none', reason: 'bot-hidden' })
+      expect(resolveSpy).toHaveBeenCalledTimes(3)
+
+      setBotHostListing(
+        {
+          hosts: [
+            { hostId: 'local', state: 'live' },
+            { hostId: 'runtime:m4', state: 'live' }
+          ],
+          updateNeeded: []
+        },
+        undefined,
+        true
+      )
+      expect(readSidebarRevealTarget().section).toBe('bots')
+      expect(resolveSpy).toHaveBeenCalledTimes(4)
+
+      // Restoring remoteHome, then mutating host registry inputs and shared hosts invalidates cache.
+      useAppStore.setState({ folderWorkspaces: [localHome, remoteHome] })
+      expect(readSidebarRevealTarget()).toEqual({ section: 'none', reason: 'bot-hidden' })
+      expect(resolveSpy).toHaveBeenCalledTimes(5)
+
+      useAppStore.setState({ runtimeEnvironments: [makeRuntimeEnv('m4', 'Work Mac 2')] })
+      readSidebarRevealTarget()
+      expect(resolveSpy).toHaveBeenCalledTimes(6)
+
+      useAppStore.setState({ repos: [] })
+      readSidebarRevealTarget()
+      expect(resolveSpy).toHaveBeenCalledTimes(7)
+
+      useAppStore.setState({ sshTargetLabels: new Map() })
+      readSidebarRevealTarget()
+      expect(resolveSpy).toHaveBeenCalledTimes(8)
+
+      useAppStore.setState({ sshConnectionStates: new Map() })
+      readSidebarRevealTarget()
+      expect(resolveSpy).toHaveBeenCalledTimes(9)
+
+      useAppStore.setState({ runtimeStatusByEnvironmentId: new Map() })
+      readSidebarRevealTarget()
+      expect(resolveSpy).toHaveBeenCalledTimes(10)
+
+      useAppStore.setState({ settings: createGlobalSettingsFixture() })
+      readSidebarRevealTarget()
+      expect(resolveSpy).toHaveBeenCalledTimes(11)
+
+      // Marking runtime:m4 as a shared bot host invalidates cache so it is excluded from own hosts.
+      for (const notifyShared of sharedListeners) {
+        notifyShared({
+          sharing: true,
+          hosts: [
+            {
+              shareId: 'share-1',
+              environmentId: 'm4',
+              botId: remoteBot.id,
+              botName: remoteBot.name,
+              ownerName: 'Teammate',
+              link: 'live',
+              placedAt: 1,
+              holds: false,
+              held: []
+            }
+          ],
+          requests: []
+        })
+      }
+      expect(readSidebarRevealTarget().section).toBe('bots')
+      expect(resolveSpy).toHaveBeenCalledTimes(12)
+
+      // Returning to All hosts (null) takes the fast path without invoking the resolver.
+      useAppStore.setState({ botsVisibleHostIds: null })
+      expect(readSidebarRevealTarget().section).toBe('bots')
+      expect(resolveSpy).toHaveBeenCalledTimes(12)
+    } finally {
+      uninstallShared()
+    }
   })
 })
