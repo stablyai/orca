@@ -13,10 +13,10 @@ import { orcadNodeRuntimeExecutable } from '#shared/remote-runtime/orcad-distrib
 import { nodeDistMirrorUrl } from '#shared/node-runtime/node-dist-mirror'
 import { configuredNodeDistMirror } from './node-dist-mirror-setting'
 import {
-  NODE_RUNTIME_PIN,
+  nodeRuntimeAssetUrl,
+  nodeRuntimeAssetVersion,
   pinnedNodeRuntimeAsset,
   nodeRuntimeExecutablePath,
-  nodeRuntimeReleaseUrl,
   type NodeRuntimeTarget
 } from '#shared/node-runtime/node-runtime-pin'
 import { errorMessage } from '#shared/errors/error-message'
@@ -216,7 +216,7 @@ function nodeRuntimeArchive(target: NodeRuntimeTarget): PinnedRuntimeArchive {
   const asset = pinnedNodeRuntimeAsset(target)
   return {
     label: 'Node',
-    url: nodeRuntimeReleaseUrl(asset.source, asset.archive),
+    url: nodeRuntimeAssetUrl(asset),
     archiveSha256: asset.archiveSha256
   }
 }
@@ -233,7 +233,7 @@ async function withNodeDistMirror<T>(
   if (!mirror) {
     return run(archive, options)
   }
-  const mirrorUrl = nodeDistMirrorUrl(mirror, NODE_RUNTIME_PIN.version, asset.archive)
+  const mirrorUrl = nodeDistMirrorUrl(mirror, nodeRuntimeAssetVersion(asset), asset.archive)
   try {
     // Do not delay official fallback with mirror retries.
     return await run({ ...archive, url: mirrorUrl }, { ...options, retryDelaysMs: [] })

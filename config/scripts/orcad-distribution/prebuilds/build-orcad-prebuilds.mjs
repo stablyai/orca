@@ -61,6 +61,7 @@ const WORK_DIR = join(ROOT, 'out', 'orcad-prebuild-work')
 export const MATRIX_SLOTS = [
   'linux-x64-glibc',
   'linux-arm64-glibc',
+  'linux-riscv64-glibc',
   'linux-x64-musl',
   'linux-arm64-musl',
   'darwin-x64',

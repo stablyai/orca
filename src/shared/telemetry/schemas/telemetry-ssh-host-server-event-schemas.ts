@@ -115,7 +115,7 @@ export const SSH_HOST_SERVER_FAILURE_VALUES = [
 
 const createHostFields = () => ({
   host_os: z.enum(['linux', 'darwin', 'win32', 'unknown']),
-  host_arch: z.enum(['x64', 'arm64', 'unknown']),
+  host_arch: z.enum(['x64', 'arm64', 'riscv64', 'unknown']),
   // unknown until this session probes; the decision itself never probes.
   host_libc: z.enum(['glibc', 'musl', 'none', 'unknown'])
 })

@@ -64,7 +64,13 @@ export function isCompatSlot(slot) {
 /** The symbol-floor profile a glibc slot is gated at; the desktop keeps its own 2.31 floor. */
 export function slotGlibcFloor(slot) {
   const floors = require('../../native-build/linux/verify-linux-glibc-floor.cjs')
-  return isCompatSlot(slot) ? floors.COMPAT_SLOT_GLIBC_FLOOR : floors.SERVER_SLOT_GLIBC_FLOOR
+  if (isCompatSlot(slot)) {
+    return floors.COMPAT_SLOT_GLIBC_FLOOR
+  }
+  // The pinned riscv64 Node already needs glibc 2.38, so the x64/arm64 2.28 floor buys nothing there.
+  return slot.startsWith('linux-riscv64-')
+    ? floors.RISCV64_SLOT_GLIBC_FLOOR
+    : floors.SERVER_SLOT_GLIBC_FLOOR
 }
 
 /** Refuses a compat slot label on a host that cannot produce it, e.g. arm64 or musl. */

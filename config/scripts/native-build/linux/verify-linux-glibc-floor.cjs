@@ -43,6 +43,15 @@ const COMPAT_SLOT_GLIBC_FLOOR = glibcFloorProfile(
   [1, 3, 7]
 )
 
+// riscv64 slots: the unofficial riscv64 Node itself needs GLIBC_2.38 / GLIBCXX_3.4.32, so no host below this
+// floor can run the runtime; older riscv64 ports (glibc 2.35-2.36) are unreachable regardless of slot bytes.
+const RISCV64_SLOT_GLIBC_FLOOR = glibcFloorProfile(
+  'glibc 2.38 (Ubuntu 24.04 / Debian 13 riscv64, libstdc++ GLIBCXX_3.4.32)',
+  [2, 38],
+  [3, 4, 32],
+  [1, 3, 13]
+)
+
 // VER_FLG_WEAK needs may resolve null and use fallback; they must not raise required floor.
 const VER_FLG_WEAK = 0x2
 
@@ -122,10 +131,13 @@ function findFloorViolations(needs, glibcFloor = DESKTOP_GLIBC_FLOOR) {
 
 // Ubuntu20.04 keeps openpty/forkpty in libutil until glibc2.34 merge: require DT_NEEDED even when newer libc compat aliases satisfy link-time floor.
 // Pins node-pty’s -l:libutil.so.1; omit pthread_sigmask because Node/Electron already loads libpthread.
+// riscv64 is the exception: its glibc port (2.27) always exported openpty/forkpty from libc and its libutil.so.1
+// has neither, so a terminal host linked there resolves them without a libutil dependency on every glibc release.
 const RELOCATED_SYMBOL_PROVIDERS = Object.freeze({
   openpty: 'libutil.so.1',
   forkpty: 'libutil.so.1'
 })
+const ARCHS_WITH_PTY_SYMBOLS_IN_LIBC = new Set(['riscv64'])
 
 // Require providing DSO in DT_NEEDED for relocated imports that newer build host could resolve from libc alias.
 function findMissingProviderDeps(importedSymbols, neededLibraries) {
@@ -139,8 +151,8 @@ function findMissingProviderDeps(importedSymbols, neededLibraries) {
 }
 
 // ELF e_machine values for the Linux slices we package. Names match electron-builder's Arch enum.
-const ELF_MACHINE_BY_ARCH = Object.freeze({ x64: 0x3e, arm64: 0xb7 })
-const ARCH_BY_ELF_MACHINE = Object.freeze({ 0x3e: 'x64', 0xb7: 'arm64' })
+const ELF_MACHINE_BY_ARCH = Object.freeze({ x64: 0x3e, arm64: 0xb7, riscv64: 0xf3 })
+const ARCH_BY_ELF_MACHINE = Object.freeze({ 0x3e: 'x64', 0xb7: 'arm64', 0xf3: 'riscv64' })
 
 // Read little-endian ELF machine separately: cross-build can ship host-arch addon whose symbol floors pass but target cannot load.
 function readElfMachine(filePath) {
@@ -166,8 +178,14 @@ function readElfMachine(filePath) {
 }
 
 // Arch tokens that appear in vendored per-architecture package/directory names.
-const ARCH_TOKEN_PATTERN = /(?:^|[^a-z0-9])(arm64|aarch64|x64|x86_64)(?:[^a-z0-9]|$)/i
-const ARCH_BY_TOKEN = Object.freeze({ arm64: 'arm64', aarch64: 'arm64', x64: 'x64', x86_64: 'x64' })
+const ARCH_TOKEN_PATTERN = /(?:^|[^a-z0-9])(arm64|aarch64|x64|x86_64|riscv64)(?:[^a-z0-9]|$)/i
+const ARCH_BY_TOKEN = Object.freeze({
+  arm64: 'arm64',
+  aarch64: 'arm64',
+  x64: 'x64',
+  x86_64: 'x64',
+  riscv64: 'riscv64'
+})
 
 // Judge multi-arch vendored binaries by declared path architecture; valid arm64 watcher may intentionally ship inside x64 slice.
 function declaredArchFromPath(filePath) {
@@ -193,6 +211,12 @@ function findArchViolation(filePath, targetArch, rootDir) {
     expectedArch,
     declared: declared !== null
   }
+}
+
+// The libc-openpty exception belongs to the binary's own ELF machine (the desktop scan also sees the riscv64 terminal
+// host inside the shipped template); an unreadable machine keeps the provider check active.
+function ptyProviderCheckApplies(filePath) {
+  return !ARCHS_WITH_PTY_SYMBOLS_IN_LIBC.has(ARCH_BY_ELF_MACHINE[readElfMachine(filePath)])
 }
 
 function isElfFile(filePath) {
@@ -352,6 +376,13 @@ function readImportedSymbols(filePath, objdumpPath) {
   return parseImportedSymbols(runObjdump(objdumpPath, '-T', filePath))
 }
 
+// The embedded deployment template ships beside the desktop's own binaries: its riscv64 target carries the riscv64 slot
+// floor (the unofficial riscv64 Node needs GLIBC_2.38), everything else keeps the caller's floor.
+function floorForBinary(filePath, rootDir, defaultFloor) {
+  const declared = declaredArchFromPath(rootDir ? relative(rootDir, filePath) : filePath)
+  return declared === 'riscv64' ? RISCV64_SLOT_GLIBC_FLOOR : defaultFloor
+}
+
 // Gate all native binaries under root with selected/default desktop floor; missing objdump on Linux must throw rather than silently skip.
 function verifyLinuxGlibcFloor(rootDir, options = {}) {
   const binaries = collectNativeBinaries(rootDir)
@@ -394,27 +425,29 @@ function verifyLinuxGlibcFloor(rootDir, options = {}) {
 
   const offenders = []
   for (const filePath of binaries) {
+    const floor = floorForBinary(filePath, rootDir, glibcFloor)
     const { versionNeeds, neededLibraries, isStatic } = readDynamicInfo(filePath, objdumpPath)
     const isMuslTarget = isMuslElfBinary(neededLibraries, versionNeeds)
     // Remote musl payloads use their host's C++ runtime, not Ubuntu's libstdc++ or libutil.
-    const floorViolations = findFloorViolations(versionNeeds, glibcFloor).filter(
+    const floorViolations = findFloorViolations(versionNeeds, floor).filter(
       (need) => !isMuslTarget || !isLibstdcxxNode(need.name)
     )
     // Inspect dynamic symbols only if relocated provider is absent from DT_NEEDED; healthy case avoids extra objdump.
     const providerViolations =
       !isStatic &&
       !isMuslTarget &&
+      ptyProviderCheckApplies(filePath) &&
       Object.values(RELOCATED_SYMBOL_PROVIDERS).some((library) => !neededLibraries.has(library))
         ? findMissingProviderDeps(readImportedSymbols(filePath, objdumpPath), neededLibraries)
         : []
     if (floorViolations.length > 0 || providerViolations.length > 0) {
-      offenders.push({ filePath, floorViolations, providerViolations })
+      offenders.push({ filePath, floor, floorViolations, providerViolations })
     }
   }
 
   if (offenders.length > 0) {
     const detail = offenders
-      .map(({ filePath, floorViolations, providerViolations }) => {
+      .map(({ filePath, floor, floorViolations, providerViolations }) => {
         const reasons = []
         if (floorViolations.length > 0) {
           const nodes = [...new Set(floorViolations.map((v) => v.name))].sort()
@@ -426,19 +459,27 @@ function verifyLinuxGlibcFloor(rootDir, options = {}) {
         for (const { symbol, library } of providerViolations) {
           reasons.push(`imports ${symbol} but ${library} is not in DT_NEEDED`)
         }
-        return `  ${relative(rootDir, filePath) || filePath} ${reasons.join('; ')}`
+        return `  ${relative(rootDir, filePath) || filePath} [${floor.label}] ${reasons.join('; ')}`
       })
       .join('\n')
     throw new Error(
       `[verify-linux-glibc-floor] ${offenders.length} bundled native binar${offenders.length === 1 ? 'y' : 'ies'} ` +
-        `will not load on ${glibcFloor.label}, so the app will crash on startup there:\n${detail}\n` +
+        `will not load on their glibc floors (${[...new Set(offenders.map(({ floor }) => floor.label))].join('; ')}), ` +
+        `so the app will crash on startup there:\n${detail}\n` +
         'See docs/reference/linux-glibc-compatibility.md — rebuild the offending module against an older ' +
         'toolchain or pin the relocated symbols (as config/patches/node-pty@1.1.0.patch does).'
     )
   }
 
+  const floorsUsed = [
+    ...new Set(binaries.map((filePath) => floorForBinary(filePath, rootDir, glibcFloor).label))
+  ]
+  const floorSummary =
+    floorsUsed.length === 1
+      ? `${floorsUsed[0]} requirements`
+      : `glibc-floor requirements (${floorsUsed.join('; ')})`
   console.log(
-    `[verify-linux-glibc-floor] OK — ${binaries.length} bundled native binaries meet applicable ${glibcFloor.label} requirements`
+    `[verify-linux-glibc-floor] OK — ${binaries.length} bundled native binaries meet applicable ${floorSummary}`
   )
 }
 
@@ -447,12 +488,15 @@ module.exports = {
   ELF_MACHINE_BY_ARCH,
   readElfMachine,
   declaredArchFromPath,
+  floorForBinary,
+  ptyProviderCheckApplies,
   findArchViolation,
   VERSION_FLOORS,
   FLOOR_LABEL,
   DESKTOP_GLIBC_FLOOR,
   SERVER_SLOT_GLIBC_FLOOR,
   COMPAT_SLOT_GLIBC_FLOOR,
+  RISCV64_SLOT_GLIBC_FLOOR,
   RELOCATED_SYMBOL_PROVIDERS,
   parseGlibcVersion,
   compareGlibcVersions,

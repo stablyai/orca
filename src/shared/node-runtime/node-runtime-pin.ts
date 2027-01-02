@@ -5,6 +5,7 @@ export const SERVER_TARGETS = [
   'darwin-arm64',
   'darwin-x64',
   'linux-arm64-glibc',
+  'linux-riscv64-glibc',
   'linux-x64-glibc',
   'linux-arm64-musl',
   'linux-x64-musl',
@@ -51,6 +52,15 @@ export type NodeRuntimeAsset = {
   archiveSha256: string
   executableSha256: string
   executableSize: number
+  /** Set only when a target pins a newer build of the pin's Node line (riscv64: nodejs/node#67655). */
+  version?: string
+}
+
+export function nodeRuntimeAssetVersion(
+  asset: NodeRuntimeAsset,
+  pin: NodeRuntimePin = NODE_RUNTIME_PIN
+): string {
+  return asset.version ?? pin.version
 }
 
 // @generated-begin by config/scripts/node-runtime/archive-identity/update-node-runtime-pin.mjs
@@ -95,6 +105,14 @@ export const NODE_RUNTIME_ASSETS: Record<ServerTarget, NodeRuntimeAsset> = {
     archiveSha256: '261af2af250dfd7e9f25cf151d1b2713a0adf8f10a9ad116c4947f68627affe8',
     executableSha256: '8f9c2a55879e9705cb285b6cdd649d95df642c6720f052cb30f300d2677da99f',
     executableSize: 123446736
+  },
+  'linux-riscv64-glibc': {
+    source: 'unofficial',
+    archive: 'node-v24.24.0-linux-riscv64.tar.gz',
+    archiveSha256: '6874917367d1acfa8ac0f1c8b4cdbf87ee425a14fcfec837eef840b304341e98',
+    executableSha256: 'cf49c07e729b33d1ebbf9dcc16593dac65f2662c0baef7afe2c91bcc2d23a596',
+    executableSize: 116919888,
+    version: '24.24.0'
   },
   'linux-x64-glibc': {
     source: 'official',
@@ -177,6 +195,11 @@ export function nodeRuntimeAsset(target: string): NodeRuntimeAsset | undefined {
 const NODE_RUNTIME_BASE_URLS: Record<NodeRuntimeAssetSource, string> = {
   official: 'https://nodejs.org/dist',
   unofficial: 'https://unofficial-builds.nodejs.org/download/release'
+}
+
+/** The release URL of an asset; a target version override selects its own release directory. */
+export function nodeRuntimeAssetUrl(asset: NodeRuntimeAsset): string {
+  return nodeRuntimeReleaseUrl(asset.source, asset.archive, nodeRuntimeAssetVersion(asset))
 }
 
 export function nodeRuntimeReleaseUrl(

@@ -1,5 +1,9 @@
 import { randomUUID } from 'node:crypto'
-import { ORCAD_NODE_RUNTIME_IDENTITY } from '#shared/remote-runtime/orcad-distribution/orcad-node-runtime-identity'
+import {
+  ORCAD_PINNED_NODE_RUNTIME_IDENTITIES,
+  orcadNodeRuntimeIdentity
+} from '#shared/remote-runtime/orcad-distribution/orcad-node-runtime-identity'
+import type { NodeRuntimeTarget } from '#shared/node-runtime/node-runtime-pin'
 import { ORCAD_NODE_RUNTIME_MARKER_FILENAME } from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import { ORCAD_STANDALONE_POSIX_EXECUTABLE } from '#shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
 import {
@@ -78,6 +82,8 @@ export async function preflightInstalledOrcad(options: {
   /** POSIX only: the candidate records its startup qualification once its full check passes. */
   recordStartupQualification?: boolean
   fullVersion: string
+  /** The slot's server target; names the Node build the candidate must run when the caller knows it. */
+  target?: NodeRuntimeTarget
   /** Override for cross-version updates whose bundled Node differs from the running build's pin. */
   expectedRuntimeIdentity?: OrcadPreflightRuntimeIdentity
   signal?: AbortSignal
@@ -101,7 +107,9 @@ export async function preflightInstalledOrcad(options: {
     output,
     nonce,
     options.expectedRuntimeIdentity ?? [
-      ORCAD_NODE_RUNTIME_IDENTITY,
+      ...(options.target
+        ? [orcadNodeRuntimeIdentity(options.target)]
+        : ORCAD_PINNED_NODE_RUNTIME_IDENTITIES),
       { runtime: 'bun', runtimeVersion: '*' }
     ],
     options.fullVersion

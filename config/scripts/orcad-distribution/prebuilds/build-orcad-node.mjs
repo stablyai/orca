@@ -5,7 +5,7 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import {
   NODE_RUNTIME_ASSETS,
-  NODE_RUNTIME_PIN,
+  nodeRuntimeAssetVersion,
   SERVER_TARGETS
 } from '../../../../src/shared/node-runtime/node-runtime-pin.ts'
 import { orcadNodeRuntimeRelativePath } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
@@ -42,9 +42,10 @@ async function placeRuntime(outputDir, target) {
     chmodSync(destination, 0o755)
   }
   const version = runProcessSync({ program: destination, args: ['--version'] })
-  if (version.code !== 0 || version.stdout.trim() !== `v${NODE_RUNTIME_PIN.version}`) {
+  const expectedVersion = nodeRuntimeAssetVersion(NODE_RUNTIME_ASSETS[target])
+  if (version.code !== 0 || version.stdout.trim() !== `v${expectedVersion}`) {
     throw new Error(
-      `Expected Node v${NODE_RUNTIME_PIN.version} at ${destination}, got ${version.stdout.trim() || version.stderr.trim()}`
+      `Expected Node v${expectedVersion} at ${destination}, got ${version.stdout.trim() || version.stderr.trim()}`
     )
   }
   return destination

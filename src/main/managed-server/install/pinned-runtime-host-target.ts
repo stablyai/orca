@@ -2,6 +2,7 @@
 import {
   COMPAT_SERVER_TARGET_BASES,
   isCompatServerTarget,
+  isNodeRuntimeTarget,
   pinnedNodeRuntimeAsset,
   type CompatServerTarget,
   type NodeRuntimeTarget,
@@ -11,6 +12,17 @@ import type { GlibcVersion } from '../../node-runtime/linux-libc-probe'
 
 /** Official linux builds of the pinned Node need glibc 2.28. */
 export const PINNED_NODE_GLIBC_FLOOR: GlibcVersion = { major: 2, minor: 28 }
+
+/** The unofficial riscv64 build carries non-weak GLIBC_2.38 / GLIBCXX_3.4.32 needs; no slot can lower them. */
+export const RISCV64_NODE_GLIBC_FLOOR: GlibcVersion = { major: 2, minor: 38 }
+
+const TARGET_GLIBC_FLOORS: Partial<Record<NodeRuntimeTarget, GlibcVersion>> = {
+  'linux-riscv64-glibc': RISCV64_NODE_GLIBC_FLOOR
+}
+
+export function pinnedNodeGlibcFloor(target: NodeRuntimeTarget): GlibcVersion {
+  return TARGET_GLIBC_FLOORS[target] ?? PINNED_NODE_GLIBC_FLOOR
+}
 
 type CompatNodeRuntime = {
   runtimeTarget: CompatServerTarget
@@ -33,17 +45,22 @@ export function isGlibcBelow(version: GlibcVersion, floor: GlibcVersion): boolea
   )
 }
 
-/** Null when no runtime serves the host; an unreadable glibc keeps the host target. */
+/** Null when no runtime serves the host (an unpinned arch/libc pair, or glibc below every floor); an unreadable glibc keeps the host target. */
 export function pinnedRuntimeTargetForHost(facts: {
-  target: ServerTarget
+  target: string
   glibc: GlibcVersion | null
 }): NodeRuntimeTarget | null {
   const { glibc } = facts
-  if (glibc === null || !isGlibcBelow(glibc, PINNED_NODE_GLIBC_FLOOR)) {
-    return facts.target
+  if (!isNodeRuntimeTarget(facts.target)) {
+    return null
+  }
+  const target = facts.target
+  // Refuse before download and staging: a host under the target's own floor cannot run any runtime for it.
+  if (glibc === null || !isGlibcBelow(glibc, pinnedNodeGlibcFloor(target))) {
+    return target
   }
   const compat = COMPAT_NODE_RUNTIMES.find(
-    (runtime) => runtime.hostTarget === facts.target && !isGlibcBelow(glibc, runtime.glibcFloor)
+    (runtime) => runtime.hostTarget === target && !isGlibcBelow(glibc, runtime.glibcFloor)
   )
   return compat?.runtimeTarget ?? null
 }

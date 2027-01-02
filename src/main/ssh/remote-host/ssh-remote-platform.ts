@@ -1,6 +1,7 @@
 export type RelayPlatform =
   | 'linux-x64'
   | 'linux-arm64'
+  | 'linux-riscv64'
   | 'darwin-x64'
   | 'darwin-arm64'
   | 'win32-x64'
@@ -29,12 +30,16 @@ export function parseUnameToRelayPlatform(os: string, arch: string): RelayPlatfo
     relayArch = 'x64'
   } else if (normalizedArch === 'aarch64' || normalizedArch === 'arm64') {
     relayArch = 'arm64'
+  } else if (normalizedArch === 'riscv64' && relayOs === 'linux') {
+    // Only Linux ships a riscv64 server; another OS on riscv64 has no PLATFORM_INFO entry.
+    relayArch = 'riscv64'
   }
 
   if (!relayOs || !relayArch) {
     return null
   }
-  return `${relayOs}-${relayArch}` as RelayPlatform
+  const platform = `${relayOs}-${relayArch}` as RelayPlatform
+  return Object.hasOwn(PLATFORM_INFO, platform) ? platform : null
 }
 
 export type RemotePathFlavor = 'posix' | 'windows'
@@ -43,7 +48,7 @@ type RemoteCommandDialect = 'posix' | 'powershell'
 
 type RemoteOperatingSystem = 'linux' | 'darwin' | 'win32'
 
-type RemoteArchitecture = 'x64' | 'arm64'
+type RemoteArchitecture = 'x64' | 'arm64' | 'riscv64'
 
 export type WindowsShellEvidence = 'mingw_msys' | 'powershell_fallback' | 'unknown'
 
@@ -72,6 +77,15 @@ const PLATFORM_INFO: Record<RelayPlatform, RemoteHostPlatform> = {
     relayPlatform: 'linux-arm64',
     os: 'linux',
     arch: 'arm64',
+    pathFlavor: 'posix',
+    commandDialect: 'posix',
+    pathSeparator: '/',
+    pathDelimiter: ':'
+  },
+  'linux-riscv64': {
+    relayPlatform: 'linux-riscv64',
+    os: 'linux',
+    arch: 'riscv64',
     pathFlavor: 'posix',
     commandDialect: 'posix',
     pathSeparator: '/',

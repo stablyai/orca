@@ -5,6 +5,7 @@ import {
   NODE_RUNTIME_PIN,
   isWindowsServerTarget,
   nodeRuntimeAsset,
+  nodeRuntimeAssetUrl,
   nodeRuntimeExecutablePath,
   nodeRuntimeHeadersUrl,
   nodeRuntimeReleaseUrl
@@ -101,7 +102,7 @@ export async function ensurePinnedNodeExecutable({ target, cacheDir = pinnedNode
     return executable
   }
   const archive = await fetchPinnedFile({
-    url: nodeRuntimeReleaseUrl(asset.source, asset.archive),
+    url: nodeRuntimeAssetUrl(asset),
     destination: join(cacheDir, asset.archive),
     sha256: asset.archiveSha256
   })

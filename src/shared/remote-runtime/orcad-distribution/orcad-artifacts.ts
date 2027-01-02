@@ -158,6 +158,7 @@ export const ORCAD_COMPUTER_USE_RUNTIME_ARTIFACTS = [
 export const ORCAD_RIPGREP_ARTIFACTS = [
   'ripgrep/linux-x64/rg',
   'ripgrep/linux-arm64/rg',
+  'ripgrep/linux-riscv64/rg',
   'ripgrep/darwin-x64/rg',
   'ripgrep/darwin-arm64/rg',
   'ripgrep/win32-x64/rg.exe',

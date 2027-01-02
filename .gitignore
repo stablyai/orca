@@ -124,6 +124,8 @@ docs/**
 !docs/mobile-terminal-shortcut-bar.md
 !docs/connectors/
 !docs/connectors/**
+!docs/riscv64/
+!docs/riscv64/**
 
 .stably/*
 !.stably/docs/

@@ -33,9 +33,9 @@ import {
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-standalone-artifacts.ts'
 import { ORCAD_LOCAL_SERVE_SELECTION_ENTRY } from '../../../../src/shared/remote-runtime/serve-supervisor/orcad-local-serve-selection.ts'
 import {
-  NODE_RUNTIME_PIN,
+  nodeRuntimeAssetUrl,
+  nodeRuntimeAssetVersion,
   nodeRuntimeExecutablePath,
-  nodeRuntimeReleaseUrl,
   pinnedNodeRuntimeAsset
 } from '../../../../src/shared/node-runtime/node-runtime-pin.ts'
 import {
@@ -240,7 +240,7 @@ async function copyNodeLicense(target, destination) {
   const asset = pinnedNodeRuntimeAsset(target)
   const cacheDir = pinnedNodeCacheDir()
   const archive = await fetchPinnedFile({
-    url: nodeRuntimeReleaseUrl(asset.source, asset.archive),
+    url: nodeRuntimeAssetUrl(asset),
     destination: join(cacheDir, asset.archive),
     sha256: asset.archiveSha256
   })
@@ -308,7 +308,9 @@ export async function packOrcaServerArtifact({
   const selectionEntry = join(staging, 'out', 'main', `${ORCAD_LOCAL_SERVE_SELECTION_ENTRY}.js`)
   mkdirSync(dirname(selectionEntry), { recursive: true })
   writeFileSync(selectionEntry, selectionEntryScript(standalone))
-  const runtimeLine = standalone ? 'runtime standalone-bun' : `node ${NODE_RUNTIME_PIN.version}`
+  const runtimeLine = standalone
+    ? 'runtime standalone-bun'
+    : `node ${nodeRuntimeAssetVersion(pinnedNodeRuntimeAsset(target))}`
   // A host that failed on one Bun version is never offered it again, so the client must know it.
   const bunVersionLine = bunVersion ? `bun ${bunVersion}\n` : ''
   writeFileSync(

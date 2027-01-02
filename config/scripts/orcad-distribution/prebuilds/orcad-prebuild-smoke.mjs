@@ -2,7 +2,11 @@
 import { chmodSync, cpSync, existsSync, mkdirSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
-import { NODE_RUNTIME_PIN } from '../../../../src/shared/node-runtime/node-runtime-pin.ts'
+import {
+  NODE_RUNTIME_PIN,
+  nodeRuntimeAsset,
+  nodeRuntimeAssetVersion
+} from '../../../../src/shared/node-runtime/node-runtime-pin.ts'
 import {
   COMPAT_SLOT_ADDONS,
   findSlotProblems,
@@ -56,6 +60,9 @@ export async function runOrcadPrebuildSmoke({ slot, prebuildsDir }) {
     throw new Error(`[orcad-prebuilds] cannot smoke ${slot}: ${problems.join('; ')}`)
   }
   const node = await ensurePinnedNodeExecutable({ target: slot })
+  // A target may pin its own Node version (riscv64 does); the child's strict check must expect that one.
+  const asset = nodeRuntimeAsset(slot)
+  const pinnedVersion = asset ? nodeRuntimeAssetVersion(asset) : NODE_RUNTIME_PIN.version
   const stageDir = join(prebuildsDir, '..', 'orcad-prebuild-smoke', slot)
   const nodePtyDir = stageSmokeNodePty({
     slotDir: join(prebuildsDir, slot),
@@ -66,7 +73,7 @@ export async function runOrcadPrebuildSmoke({ slot, prebuildsDir }) {
     args: [
       join(import.meta.dirname, 'orcad-prebuild-smoke-child.cjs'),
       nodePtyDir,
-      NODE_RUNTIME_PIN.version,
+      pinnedVersion,
       ...compatAddonPaths(slot, nodePtyDir)
     ],
     timeoutMs: 60_000
@@ -75,7 +82,7 @@ export async function runOrcadPrebuildSmoke({ slot, prebuildsDir }) {
   process.stderr.write(result.stderr)
   if (result.code !== 0) {
     throw new Error(
-      `[orcad-prebuilds] ${slot} smoke failed under pinned Node ${NODE_RUNTIME_PIN.version} (exit ${result.code}${result.timedOut ? ', timed out' : ''})`
+      `[orcad-prebuilds] ${slot} smoke failed under pinned Node ${pinnedVersion} (exit ${result.code}${result.timedOut ? ', timed out' : ''})`
     )
   }
   if (slotNeedsProviderExec(slot)) {
@@ -96,9 +103,7 @@ export async function runOrcadPrebuildSmoke({ slot, prebuildsDir }) {
   if (orcadTargetShipsProcessQuery(slot)) {
     smokeProcessQuery(slot, join(prebuildsDir, slot, ...ORCAD_PROCESS_QUERY_SLOT_FILE.split('/')))
   }
-  console.log(
-    `[orcad-prebuilds] ${slot} loads and spawns under pinned Node ${NODE_RUNTIME_PIN.version}`
-  )
+  console.log(`[orcad-prebuilds] ${slot} loads and spawns under pinned Node ${pinnedVersion}`)
 }
 
 function smokeTerminalHost(source, stageDir) {

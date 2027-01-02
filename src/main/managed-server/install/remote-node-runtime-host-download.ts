@@ -6,8 +6,8 @@ import {
   type NodeDistMirrorAttempt
 } from '#shared/node-runtime/node-dist-mirror'
 import {
-  NODE_RUNTIME_PIN,
-  nodeRuntimeReleaseUrl,
+  nodeRuntimeAssetUrl,
+  nodeRuntimeAssetVersion,
   pinnedNodeRuntimeAsset,
   type NodeRuntimeTarget
 } from '#shared/node-runtime/node-runtime-pin'
@@ -40,8 +40,7 @@ const HOST_NODE_DOWNLOAD_NOT_PINNED =
   'the file is not the pinned release (a proxy or filter may have replaced it, or the host lacks sha256sum and shasum)'
 
 export function hostNodeRuntimeUrl(target: NodeRuntimeTarget): string {
-  const asset = pinnedNodeRuntimeAsset(target)
-  return nodeRuntimeReleaseUrl(asset.source, asset.archive)
+  return nodeRuntimeAssetUrl(pinnedNodeRuntimeAsset(target))
 }
 
 /** Accept only a pinned archive; exit 0 with a status marker even when downloading fails. */
@@ -62,7 +61,7 @@ export function hostDownloadNodeRuntimeCommand(
   const official = asset.source === 'official'
   const desktopMirror =
     official && args.mirror
-      ? nodeDistMirrorUrl(args.mirror, NODE_RUNTIME_PIN.version, asset.archive)
+      ? nodeDistMirrorUrl(args.mirror, nodeRuntimeAssetVersion(asset), asset.archive)
       : null
   const sources = [
     desktopMirror

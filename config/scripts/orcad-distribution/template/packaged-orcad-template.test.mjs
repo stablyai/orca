@@ -48,6 +48,9 @@ function sha256(bytes) {
   return createHash('sha256').update(bytes).digest('hex')
 }
 
+// e_machine for the stub ELF each target's natives use; keyed like native-binary-format.mjs.
+const ELF_MACHINE_BY_ARCH = { x64: 62, arm64: 183, riscv64: 243 }
+
 function minimalNativeBinary(target) {
   const [platform, arch] = target.split('-')
   if (platform === 'darwin') {
@@ -61,7 +64,7 @@ function minimalNativeBinary(target) {
     const buf = Buffer.alloc(64)
     buf.set([0x7f, 0x45, 0x4c, 0x46, 2, 1], 0)
     buf.writeUInt16LE(2, 16)
-    buf.writeUInt16LE(arch === 'arm64' ? 183 : 62, 18)
+    buf.writeUInt16LE(ELF_MACHINE_BY_ARCH[arch] ?? 62, 18)
     buf.writeBigUInt64LE(1n, 24)
     return buf
   }

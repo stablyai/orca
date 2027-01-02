@@ -47,6 +47,12 @@ import {
 import { buildWorktreeCowClone } from '../../native-build/build-worktree-cow-clone.mjs'
 import { computeOrcadFullVersion } from './orcad-artifact-version.mjs'
 import { detectBunAotSupport, detectHostLinuxLibc } from './orcad-bun-host-support.mjs'
+import {
+  BUN_STANDALONE_SERVER_TARGETS,
+  SERVER_TARGET_TO_BUN_TARGET,
+  bunTargetForServerTarget
+} from './orcad-bun-targets.mjs'
+import { SERVER_TARGETS } from '../../../../src/shared/node-runtime/node-runtime-pin.ts'
 import { findOrcadNativeHelper } from './orcad-native-helper-lookup.mjs'
 import { assertSafeOrcadBunOutDir } from './orcad-bun-out-dir-guard.mjs'
 import { stageOrcadMacosSqlite, verifyOrcadSqlite } from './orcad-bundled-sqlite.mjs'
@@ -72,19 +78,15 @@ function argValue(flag) {
   return index !== -1 && index + 1 < argv.length ? argv[index + 1] : null
 }
 
-const SERVER_TARGET_TO_BUN_TARGET = {
-  'darwin-arm64': 'bun-darwin-arm64',
-  'darwin-x64': 'bun-darwin-x64-baseline',
-  'linux-arm64-glibc': 'bun-linux-arm64',
-  'linux-x64-glibc': 'bun-linux-x64-baseline',
-  'linux-arm64-musl': 'bun-linux-arm64-musl',
-  'linux-x64-musl': 'bun-linux-x64-musl-baseline',
-  'win32-arm64': 'bun-windows-arm64',
-  'win32-x64': 'bun-windows-x64-baseline'
-}
-
 const rawTarget = argValue('--target') ?? process.env.ORCAD_BUN_TARGET ?? null
 const bunTarget = rawTarget ? (SERVER_TARGET_TO_BUN_TARGET[rawTarget] ?? rawTarget) : null
+// riscv64 ships as a Node-mode slot: refuse a server target Bun cannot build instead of passing its name through.
+if (SERVER_TARGETS.includes(rawTarget) && bunTargetForServerTarget(rawTarget) === null) {
+  throw new Error(
+    `[build-orcad-bun] Bun cannot build ${rawTarget}; it ships as a Node-mode slot ` +
+      `(pnpm build:orcad-template --targets ${rawTarget}). Standalone Bun targets: ${BUN_STANDALONE_SERVER_TARGETS.join(', ')}.`
+  )
+}
 const bunExecutable = process.env.ORCAD_BUN_EXECUTABLE || 'bun'
 const explicitDisableAot = argv.includes('--no-aot') || process.env.ORCAD_BUN_AOT === '0'
 const explicitEnableAot =

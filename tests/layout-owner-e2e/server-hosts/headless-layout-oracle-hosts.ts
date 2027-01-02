@@ -41,7 +41,7 @@ export function orcadNodeExecutable(): string | null {
   }
   const packaged = resolveBundledOrcadRuntime(ORCAD_SLOT)
   if (packaged) {
-    return packaged
+    return packaged.runtime
   }
   const dir = `node-v${NODE_RUNTIME_PIN.version}-${process.platform}-${process.arch}`
   const bin =
