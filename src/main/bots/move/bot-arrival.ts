@@ -250,7 +250,8 @@ export function botArrivals(
         if (made && home?.copy) {
           const moved = Object.fromEntries(chats.map((c) => [c.sessionId, c.targetSessionId]))
           const records = join(copyIn(path, home.copy), 'records')
-          await deps().writeMovedRecords?.(move, records, moved)
+          // The home is made, so its chats find a bot; its settings are saved with it below.
+          made = { ...made, ...(await deps().writeMovedRecords?.(move, records, moved)) }
         }
         // Outside the bots queue: a chat's own start may ask for bots. No bot: it was deleted here.
         left = here ? await installChats(deps(), path, chats, here.folderWorkspaceId) : []
@@ -258,6 +259,10 @@ export function botArrivals(
       // The bot before its files go: a later try then needs only the chats that are left.
       await queue(async (store) => {
         const bot = made && { ...made, name: nameHere(store, made.name) }
+        if (bot) {
+          // Again, with its settings and the name it gets.
+          await writeBotHome(deps().filesystem, botHomeFolder(bot, deps().botsRoot()), bot)
+        }
         await save(store, { move, state, path, ...(left.length ? { chats: left } : {}) }, bot)
         if (bot) {
           deps().notifyBotsWritten(true)
