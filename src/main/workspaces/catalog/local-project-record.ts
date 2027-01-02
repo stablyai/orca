@@ -6,7 +6,7 @@ export function createLocalProjectRecord(input: {
   path: string
   kind: RepoKind
   displayName: string
-  detected?: Pick<Repo, 'repoIcon' | 'gitRemoteIdentity' | 'upstream'>
+  detected?: Partial<Pick<Repo, 'repoIcon' | 'badgeColor' | 'gitRemoteIdentity' | 'upstream'>>
 }): Repo {
   return {
     id: randomUUID(),

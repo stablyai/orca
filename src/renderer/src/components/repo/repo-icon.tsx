@@ -24,6 +24,7 @@ import {
   type LucideIcon
 } from 'lucide-react'
 import type { RepoIcon } from '../../../../shared/repository/appearance/repo-icon'
+import { isRepoLucideIconName } from '#shared/repository/appearance/repo-lucide-icon-names'
 import { cn } from '@/lib/class-names'
 import { softMarkColors } from '../../../../shared/repository/appearance/repo-badge-color'
 import { monogramFontScale } from '../../../../shared/repository/appearance/repo-monogram'
@@ -133,6 +134,9 @@ export function getRepoLucideIcon(name: string | null | undefined): LucideIcon {
   // The seeded home-folder mark is omitted from the picker.
   if (name === 'House') {
     return House
+  }
+  if (!name || !isRepoLucideIconName(name)) {
+    return Folder
   }
   return getRepoLucideIconOptions().find((option) => option.name === name)?.icon ?? Folder
 }

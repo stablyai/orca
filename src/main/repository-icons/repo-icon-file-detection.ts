@@ -104,7 +104,7 @@ export async function readLocalIconFile(
   }
 }
 
-async function readLocalImageIcon(
+export async function readLocalImageIcon(
   repoPath: string,
   relativePath: string
 ): Promise<RepoIcon | null> {

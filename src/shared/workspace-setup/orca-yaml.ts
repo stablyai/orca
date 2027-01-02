@@ -21,6 +21,7 @@ import {
 import { parseEphemeralVmRecipeTimeoutSeconds } from '../remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-timeouts'
 import { parseRecipePassEnv } from '../remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-env'
 import { asPlainRecord } from '../validation/plain-record'
+import { normalizeRepoBadgeColor } from '../repository/appearance/repo-badge-color'
 
 function asTrimmedString(value: unknown): string | undefined {
   if (typeof value !== 'string' || !isOrcaYamlFieldWithinLimit(value)) {
@@ -247,6 +248,8 @@ export function parseOrcaYamlFile(content: string): OrcaHooks | null | undefined
     (policy) => policy === record.setupAgentStartupPolicy
   )
   const issueCommand = asTrimmedString(record.issueCommand)
+  const icon = asTrimmedString(record.icon)
+  const badgeColor = normalizeRepoBadgeColor(record.badgeColor) ?? undefined
   const defaultTabs = normalizeDefaultTabs(record.defaultTabs)
   const commands = normalizeProjectCommands(record.commands)
   const secrets = normalizeSecretDeclarations(record.secrets)
@@ -265,6 +268,8 @@ export function parseOrcaYamlFile(content: string): OrcaHooks | null | undefined
     !refresh &&
     !archive &&
     !issueCommand &&
+    !icon &&
+    !badgeColor &&
     !setupAgentStartupPolicy &&
     defaultTabs.length === 0 &&
     commands.length === 0 &&
@@ -278,6 +283,8 @@ export function parseOrcaYamlFile(content: string): OrcaHooks | null | undefined
   }
 
   return {
+    ...(icon ? { icon } : {}),
+    ...(badgeColor ? { badgeColor } : {}),
     scripts: {
       ...(setup ? { setup } : {}),
       ...(initialize ? { initialize } : {}),
