@@ -1,10 +1,9 @@
-import { type ComposedSearchQuery, toSearchWords } from '#shared/quick-open/quick-open-path-search'
+import { toSearchWords } from '#shared/quick-open/quick-open-path-search'
 import type { Section, Worktree } from '../../worktree/workspace-list/workspace-list-types'
-import { matchesSearchWords } from '../../worktree/workspace-list/workspace-list-search'
-import { shortBranchName } from '../../worktree/row-presentation/worktree-display-name'
-
-const matchesRow = (row: Worktree, words: readonly ComposedSearchQuery[]): boolean =>
-  matchesSearchWords(`${row.displayName}\n${shortBranchName(row.branch)}\n${row.repo}`, words)
+import {
+  matchesSearchWords,
+  rowMatchesSearchWords
+} from '../../worktree/workspace-list/workspace-list-search'
 
 const rowIdentity = (row: Worktree): string => `${row.hostId ?? ''}\0${row.worktreeId}`
 
@@ -64,7 +63,7 @@ export function narrowFeedSections(
         matchedGroupDepth = depth
         return true
       }
-      return matchesRow(item.row, searchWords)
+      return rowMatchesSearchWords(item.row, searchWords)
     })
   }
   const narrowed = (

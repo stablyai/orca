@@ -28,6 +28,27 @@ const HIDE_IN_PRINT_FUNCTION = `function () {
   };
 }`
 
+const IS_FRAME_VISIBLE_FUNCTION = `function () {
+  const view = this.ownerDocument?.defaultView ?? globalThis;
+  const style = view.getComputedStyle(this);
+  if (
+    style.display === 'none' ||
+    style.visibility === 'hidden' ||
+    style.visibility === 'collapse' ||
+    Number.parseFloat(style.opacity) === 0
+  ) {
+    return false;
+  }
+  if (
+    typeof this.checkVisibility === 'function' &&
+    !this.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+  ) {
+    return false;
+  }
+  const rect = this.getBoundingClientRect();
+  return this.getClientRects().length > 0 && rect.width > 0 && rect.height > 0;
+}`
+
 function hasOtherProcessFrame({ mainFrame }: WebContents): boolean {
   try {
     return mainFrame.framesInSubtree.some((frame) => frame.processId !== mainFrame.processId)
@@ -37,22 +58,63 @@ function hasOtherProcessFrame({ mainFrame }: WebContents): boolean {
   }
 }
 
+type PrintPageToPdfResult = {
+  data: Buffer
+  omittedFrames: number
+}
+
+type MaskedFrame = {
+  undoObjectId: string
+  visible: boolean
+}
+
+async function isFrameVisible(send: GuestSessionCdpSender, objectId: string): Promise<boolean> {
+  try {
+    const probe = await send('Runtime.callFunctionOn', {
+      objectId,
+      functionDeclaration: IS_FRAME_VISIBLE_FUNCTION,
+      returnByValue: true
+    })
+    if (readRecord(probe, 'exceptionDetails')) {
+      return true
+    }
+    const value = readRecord(probe, 'result')?.value
+    return typeof value === 'boolean' ? value : true
+  } catch {
+    return true
+  }
+}
+
 async function hideFrameInPrint(
   send: GuestSessionCdpSender,
   frameId: string
-): Promise<string | null> {
+): Promise<MaskedFrame | null> {
   try {
     const owner = await send('DOM.getFrameOwner', { frameId })
+    const backendNodeId = isPlainRecord(owner) ? owner.backendNodeId : undefined
+    if (typeof backendNodeId !== 'number') {
+      return null
+    }
     const element = await send('DOM.resolveNode', {
-      backendNodeId: isPlainRecord(owner) ? owner.backendNodeId : undefined,
+      backendNodeId,
       objectGroup: PRINT_OBJECT_GROUP
     })
+    const objectId = readString(readRecord(element, 'object'), 'objectId')
+    if (!objectId) {
+      return null
+    }
+    // Check visibility before attaching the print rule in case print media is already emulated.
+    const visible = await isFrameVisible(send, objectId)
     const undo = await send('Runtime.callFunctionOn', {
-      objectId: readString(readRecord(element, 'object'), 'objectId'),
+      objectId,
       functionDeclaration: HIDE_IN_PRINT_FUNCTION,
       objectGroup: PRINT_OBJECT_GROUP
     })
-    return readString(readRecord(undo, 'result'), 'objectId')
+    if (readRecord(undo, 'exceptionDetails')) {
+      return null
+    }
+    const undoObjectId = readString(readRecord(undo, 'result'), 'objectId')
+    return undoObjectId ? { undoObjectId, visible } : null
   } catch {
     // The frame is another page's, or sits inside a frame that is already left out.
     return null
@@ -63,28 +125,30 @@ async function hideFrameInPrint(
 export async function printPageToPdf(
   webContents: WebContents,
   options: PrintToPDFOptions
-): Promise<Buffer> {
+): Promise<PrintPageToPdfResult> {
   if (webContents.getType() !== 'webview' || !hasOtherProcessFrame(webContents)) {
-    return webContents.printToPDF(options)
+    return { data: await webContents.printToPDF(options), omittedFrames: 0 }
   }
   const { release } = acquireElectronDebugger(webContents)
   const send: GuestSessionCdpSender = (method, params, sessionId) =>
     webContents.debugger.sendCommand(method, params, sessionId)
   try {
     const frames = await crossSiteFrameTargets(webContents, send, { refresh: true })
-    const undos = await Promise.all([...frames.keys()].map((id) => hideFrameInPrint(send, id)))
+    const results = await Promise.all([...frames.keys()].map((id) => hideFrameInPrint(send, id)))
+    const masked = results.filter((entry): entry is MaskedFrame => entry !== null)
     try {
-      return await webContents.printToPDF(options)
+      return {
+        data: await webContents.printToPDF(options),
+        omittedFrames: masked.filter((entry) => entry.visible).length
+      }
     } finally {
       await Promise.allSettled(
-        undos
-          .filter((objectId) => objectId !== null)
-          .map((objectId) =>
-            send('Runtime.callFunctionOn', {
-              objectId,
-              functionDeclaration: 'function () { this() }'
-            })
-          )
+        masked.map(({ undoObjectId }) =>
+          send('Runtime.callFunctionOn', {
+            objectId: undoObjectId,
+            functionDeclaration: 'function () { this() }'
+          })
+        )
       )
       await send('Runtime.releaseObjectGroup', { objectGroup: PRINT_OBJECT_GROUP }).catch(() => {})
     }

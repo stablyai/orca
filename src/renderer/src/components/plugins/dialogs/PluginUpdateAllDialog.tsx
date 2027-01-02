@@ -1,23 +1,47 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { Button } from '../../ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../../ui/dialog'
-import {
-  CandidateRow,
-  isCurrent,
-  updateNeedsApproval,
-  type UpdateCandidate
-} from '../review/PluginUpdateCandidate'
+import { CandidateRow, type UpdateCandidate } from '../review/PluginUpdateCandidate'
+import { pluginUpdateChoice, updatesToInstall } from '../review/plugin-update-choice'
 import { PluginUpdateReview } from '../review/PluginUpdateReview'
-import { installUpdates, loadUpdate, requiredNewerOrca } from '../state/plugin-update-approval'
+import { installUpdates } from '../state/plugin-update-approval'
+import { usePluginUpdatePicks } from '../state/use-plugin-update-picks'
 import type { PluginListEntry } from '../list/plugin-list-entries'
 
-/** Updates that change access or repository; they land only through their own review. */
-function needsOwnApproval(candidate: UpdateCandidate): boolean {
-  return candidate.preview !== null && updateNeedsApproval(candidate.preview)
+/** Names the plugin or the count the review is about, else how many updates were opened. */
+function dialogTitle(
+  {
+    alone,
+    approvals,
+    rows,
+    opened
+  }: {
+    alone: UpdateCandidate | null
+    approvals: number
+    rows: number
+    opened: number
+  },
+  t: Translate
+): string {
+  if (alone) {
+    return t('auto.components.settings.PluginUpdateReview.title', 'Review update to {{value0}}', {
+      value0: alone.entry.name
+    })
+  }
+  if (rows === 0 && approvals > 1) {
+    return t('auto.components.settings.PluginUpdateReview.titleMany', 'Review {{value0}} updates', {
+      value0: approvals
+    })
+  }
+  return opened === 1
+    ? t('auto.components.settings.PluginUpdateAllDialog.updateOne', 'Update 1 plugin')
+    : t('auto.components.settings.PluginUpdateAllDialog.updateMany', 'Update {{value0}} plugins', {
+        value0: opened
+      })
 }
 
 function failureMessage(failed: readonly string[], updatedCount: number): string {
@@ -55,80 +79,19 @@ export function PluginUpdateAllDialog({
   onUpdated: (pluginKeys: string[]) => Promise<void>
 }): React.JSX.Element {
   const t = useTranslate()
-  const [candidates, setCandidates] = useState<UpdateCandidate[] | null>(null)
-  const [skipped, setSkipped] = useState<ReadonlySet<string>>(() => new Set())
   const [updated, setUpdated] = useState<ReadonlySet<string>>(() => new Set())
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
   // Why frozen: each update reloads the list mid-run; the rows belong to the set the user opened.
   const [plugins] = useState(entries)
-  const orcaVersionRef = useRef(orcaVersion)
-  useLayoutEffect(() => {
-    orcaVersionRef.current = orcaVersion
-  })
+  const { candidates, skipped, setPicked } = usePluginUpdatePicks({ open, plugins, orcaVersion })
 
-  useEffect(() => {
-    if (!open) {
-      return
-    }
-    let stale = false
-    void Promise.all(
-      plugins.map(async (entry): Promise<UpdateCandidate> => {
-        try {
-          const { preview, installedManifest } = await loadUpdate(entry.pluginKey)
-          return {
-            entry,
-            preview,
-            error: false,
-            needsOrca: requiredNewerOrca(preview, orcaVersionRef.current),
-            installedManifest
-          }
-        } catch (cause) {
-          console.warn('[plugins] update preview failed:', cause)
-          return { entry, preview: null, error: true, needsOrca: null, installedManifest: null }
-        }
-      })
-    ).then((next) => {
-      if (!stale) {
-        setCandidates(next)
-        // Why unticked beside plain updates: those tick by default, and a grant needs a deliberate yes.
-        if (next.some((candidate) => !needsOwnApproval(candidate))) {
-          setSkipped(
-            new Set(next.filter(needsOwnApproval).map((candidate) => candidate.entry.pluginKey))
-          )
-        }
-      }
-    })
-    return () => {
-      stale = true
-    }
-  }, [open, plugins])
-
-  const installable = (candidate: UpdateCandidate): boolean =>
-    Boolean(candidate.preview) &&
-    !candidate.preview?.blockedByKillList &&
-    !isCurrent(candidate.entry, candidate.preview) &&
-    !candidate.needsOrca &&
-    !updated.has(candidate.entry.pluginKey)
-  const approvals = (candidates ?? []).filter(
-    (candidate) => installable(candidate) && needsOwnApproval(candidate)
+  const { installable, picked, approvals, rows, chosen, alone } = pluginUpdateChoice(
+    candidates ?? [],
+    skipped,
+    updated
   )
-  const rows = (candidates ?? []).filter((candidate) => !approvals.includes(candidate))
-  const picked = (candidate: UpdateCandidate): boolean =>
-    installable(candidate) && !skipped.has(candidate.entry.pluginKey)
-  const chosen = (candidates ?? []).filter(picked)
   const approving = approvals.some(picked)
-  const alone = approvals.length === 1 && rows.length === 0 ? approvals[0] : null
-  const setPicked = (pluginKey: string, checked: boolean): void =>
-    setSkipped((current) => {
-      const next = new Set(current)
-      if (checked) {
-        next.delete(pluginKey)
-      } else {
-        next.add(pluginKey)
-      }
-      return next
-    })
 
   const update = async (): Promise<void> => {
     setBusy(true)
@@ -136,17 +99,7 @@ export function PluginUpdateAllDialog({
     await runWithFinally(
       async () => {
         const { approved, held, failed } = await installUpdates(
-          chosen.flatMap(({ entry, preview }) =>
-            preview
-              ? [
-                  {
-                    preview,
-                    name: entry.name,
-                    reviewed: approvals.some((item) => item.entry === entry)
-                  }
-                ]
-              : []
-          )
+          updatesToInstall({ chosen, approvals })
         )
         const done = [...approved, ...held].map(({ preview }) => preview.pluginKey)
         setUpdated((current) => new Set([...current, ...done]))
@@ -168,23 +121,10 @@ export function PluginUpdateAllDialog({
     )
   }
 
-  const title = alone
-    ? t('auto.components.settings.PluginUpdateReview.title', 'Review update to {{value0}}', {
-        value0: alone.entry.name
-      })
-    : rows.length === 0 && approvals.length > 1
-      ? t('auto.components.settings.PluginUpdateReview.titleMany', 'Review {{value0}} updates', {
-          value0: approvals.length
-        })
-      : plugins.length === 1
-        ? t('auto.components.settings.PluginUpdateAllDialog.updateOne', 'Update 1 plugin')
-        : t(
-            'auto.components.settings.PluginUpdateAllDialog.updateMany',
-            'Update {{value0}} plugins',
-            {
-              value0: plugins.length
-            }
-          )
+  const title = dialogTitle(
+    { alone, approvals: approvals.length, rows: rows.length, opened: plugins.length },
+    t
+  )
   const grouped = approvals.length > 0 && rows.length > 0
 
   return (
