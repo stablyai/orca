@@ -265,6 +265,7 @@ function MobileFoldedMailItemRow({
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ expanded: bodyOpen }}
+          aria-expanded={bodyOpen}
           onPress={() => setBodyOpen((current) => !current)}
           onLongPress={onLongPress}
           style={({ pressed }) => [pressed && pressedStyle]}
