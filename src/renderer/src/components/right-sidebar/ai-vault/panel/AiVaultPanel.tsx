@@ -156,6 +156,7 @@ export default function AiVaultPanel({
     searchSort,
     group,
     sessionKind,
+    historyFilters,
     hideEmptySessions,
     sessionLimit,
     setSort,
@@ -306,6 +307,7 @@ export default function AiVaultPanel({
   })
   // The Session History picker always hides empty sessions, so the sidebar's empty-session setting does not apply.
   const alwaysHideEmptySessions = resumeHere !== undefined
+  const sidebarFilters = alwaysHideEmptySessions ? undefined : historyFilters
   const viewAdjustmentCount = countAiVaultViewAdjustments({
     agents: effectiveAgents,
     availableAgents: allAvailableAgents,
@@ -314,6 +316,7 @@ export default function AiVaultPanel({
     hideEmptySessions: alwaysHideEmptySessions
       ? DEFAULT_AI_VAULT_HIDE_EMPTY_SESSIONS
       : hideEmptySessions,
+    historyFilters: sidebarFilters,
     sessionLimit
   })
 
@@ -332,6 +335,10 @@ export default function AiVaultPanel({
       projectLabelByKey,
       hideEmptySessions,
       sessionKind,
+      historyFilters: sidebarFilters,
+      isStructuredSessionOpen: paneActions.isStructuredSessionOpen,
+      getSessionResumeState,
+      getSessionResumeInChat,
       alwaysHideEmptySessions,
       searchHits,
       titleFallback,
@@ -391,6 +398,7 @@ export default function AiVaultPanel({
         agents={effectiveAgents}
         availableAgents={allAvailableAgents}
         group={group}
+        historyFilters={sidebarFilters}
         hideEmptySessions={hideEmptySessions}
         sessionLimit={sessionLimit}
         adjustmentCount={viewAdjustmentCount}
@@ -447,6 +455,8 @@ export default function AiVaultPanel({
               // Preserve title matches on an empty reply; a different filter or hit list starts at the top.
               resultsKey={JSON.stringify([
                 sessionKind,
+                sidebarFilters?.resumableOnly,
+                sidebarFilters?.hideGeneratedTitles,
                 listMode === 'search-hits' ? search.resultsKey : null
               ])}
               stale={stale}

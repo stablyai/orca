@@ -63,6 +63,7 @@ function withAiVaultHistoryPreviews(
     const hydrated = sameFile
       ? {
           ...withAiVaultSessionCwdAliases(hitSession, row),
+          ...(row.title === hitSession.title && row.titleKind ? { titleKind: row.titleKind } : {}),
           subagentSource: row.subagentSource ?? hitSession.subagentSource,
           // The index doesn't know where the chat last ran.
           ...(row.latestCwd && hitSession.updatedAt === row.updatedAt
