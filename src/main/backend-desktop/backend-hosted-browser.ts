@@ -44,10 +44,11 @@ export function hostedAutomation(backend: Pick<Backend, 'callRuntimeControl'>) {
   )
 }
 
-type Backend = Pick<
+export type HostedBrowserBackend = Pick<
   BackendSupervisor,
   'callRuntimeControl' | 'onConnectionStateChanged' | 'getConnectionState'
 >
+type Backend = HostedBrowserBackend
 type WithoutId<T> = T extends unknown ? Omit<T, 'id'> : never
 type Receiver = (event: HostedEvent) => unknown
 const receivers = new Map<string, Receiver>()
@@ -115,7 +116,7 @@ function disconnected() {
   return new RemoteRuntimeClientError('remote_runtime_unavailable', 'Browser host disconnected')
 }
 
-function openHostedHandle(backend: Backend, receive: Receiver, lost: () => void) {
+export function openHostedHandle(backend: Backend, receive: Receiver, lost: () => void) {
   const id = randomUUID()
   receivers.set(id, receive)
   const live = () => receivers.has(id)

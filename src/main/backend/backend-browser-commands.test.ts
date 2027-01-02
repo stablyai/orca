@@ -420,3 +420,164 @@ it('refuses a hosted action if the page was replaced while the backend admitted 
     main.close()
   }
 })
+
+function fakeSshBackend(
+  connected: boolean,
+  call: (call: { op: string; targetId?: string }) => Promise<unknown>
+) {
+  let state: {
+    connected: boolean
+    unavailable: boolean
+    phase: 'starting' | 'ready'
+    incarnation: string | null
+  } = {
+    connected,
+    unavailable: false,
+    phase: connected ? 'ready' : 'starting',
+    incarnation: connected ? 'inc-1' : null
+  }
+  const listeners = new Set<(next: typeof state) => void>()
+  return {
+    setConn: (next: Partial<typeof state>) => {
+      state = { ...state, ...next }
+      listeners.forEach((l) => l(state))
+    },
+    backend: {
+      getConnectionState: () => state,
+      onConnectionStateChanged: (listener: (next: typeof state) => void) => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+      callRuntimeControl: async (_method: string, params: unknown) => {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Private hosted browser call shape in test.
+        const req = params as { op: string; targetId?: string }
+        return req.op === 'close' ? null : call(req)
+      }
+    }
+  }
+}
+
+it('discards stale SSH route replies, isolates hosts, and clears only confirmed removals', async () => {
+  const { hostedSshRoute } = await import('../backend-desktop/backend-hosted-ssh-route')
+  const cert = (ch: string) => `sha256/${ch.repeat(43)}=`
+  const staleSent = Promise.withResolvers<void>()
+  const staleReply = Promise.withResolvers<unknown>()
+  let callsA = 0
+  const { setConn, backend } = fakeSshBackend(true, async (req) => {
+    if (req.targetId === 'host-a') {
+      callsA += 1
+      if (callsA === 1) {
+        staleSent.resolve()
+        return staleReply.promise
+      }
+      return { host: '127.0.0.1', port: 41002, certificate: cert('B') }
+    }
+    if (req.targetId === 'host-b') {
+      return { host: '127.0.0.1', port: 41003, certificate: cert('C') }
+    }
+    return req.targetId === 'missing'
+      ? { gone: true }
+      : Promise.reject(new Error('SSH target registry unavailable'))
+  })
+  const appliedA: number[] = []
+  const gone = { a: 0, unavailable: 0, missing: 0 }
+  const noop = async () => {}
+  const routeA = hostedSshRoute(backend, 'host-a', {
+    onEndpoint: async (ep) => {
+      appliedA.push(ep.port)
+    },
+    onGone: () => {
+      gone.a += 1
+    }
+  })
+  const routeB = hostedSshRoute(backend, 'host-b', { onEndpoint: noop, onGone: () => {} })
+  const routeUnavail = hostedSshRoute(backend, 'unavail', {
+    onEndpoint: noop,
+    onGone: () => {
+      gone.unavailable += 1
+    }
+  })
+  const routeMissing = hostedSshRoute(backend, 'missing', {
+    onEndpoint: noop,
+    onGone: () => {
+      gone.missing += 1
+    }
+  })
+  try {
+    const openingA = routeA.listen()
+    await staleSent.promise
+    setConn({ connected: false, incarnation: null })
+    staleReply.resolve({ host: '127.0.0.1', port: 41001, certificate: cert('A') })
+    setConn({ connected: true, incarnation: 'inc-2' })
+    const [epA, epB] = await Promise.all([openingA, routeB.listen()])
+    expect([epA.port, epB.port, appliedA]).toEqual([41002, 41003, [41002]])
+    await expect(routeUnavail.listen()).rejects.toThrow('SSH target registry unavailable')
+    await expect(routeMissing.listen()).rejects.toThrow('browser_local_route_target_invalid')
+    expect(gone).toEqual({ a: 0, unavailable: 0, missing: 1 })
+  } finally {
+    await Promise.all([routeA.close(), routeB.close(), routeUnavail.close(), routeMissing.close()])
+  }
+})
+
+it('waits or fails closed when the backend is away and pins replacement proxy certificates', async () => {
+  const { hostedSshRoute } = await import('../backend-desktop/backend-hosted-ssh-route')
+  const { setBrowserRouteProxy, verifyBrowserRouteProxy } =
+    await import('../browser/routing/sessions/browser-route-session-policy')
+  const cert1 = `sha256/${'D'.repeat(43)}=`
+  const cert2 = `sha256/${'E'.repeat(43)}=`
+  let rules = ''
+  let bypass = ''
+  const certCheck: {
+    fn?: (
+      r: { hostname: string; certificate: { fingerprint: string } },
+      cb: (c: number) => void
+    ) => void
+  } = {}
+  const session = {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Test inspects only the installed cert verifier.
+    setCertificateVerifyProc: ((verify: typeof certCheck.fn) => {
+      certCheck.fn = verify
+    }) as Electron.Session['setCertificateVerifyProc'],
+    setProxy: async (cfg: { proxyRules: string; proxyBypassRules: string }) => {
+      rules = cfg.proxyRules
+      bypass = cfg.proxyBypassRules
+    },
+    closeAllConnections: async () => {},
+    resolveProxy: async () => rules.replace('https://', 'HTTPS ')
+  }
+  let boot = 0
+  const { setConn, backend } = fakeSshBackend(false, async () => {
+    boot += 1
+    return boot === 1
+      ? { host: '127.0.0.1', port: 42001, certificate: cert1 }
+      : { host: '127.0.0.1', port: 42002, certificate: cert2 }
+  })
+  const route = hostedSshRoute(backend, 'host-a', {
+    onEndpoint: async (ep) => {
+      await setBrowserRouteProxy(session, ep, 'own-computer')
+      await verifyBrowserRouteProxy(session, ep, 'own-computer')
+    },
+    onGone: () => {}
+  })
+  try {
+    const waiting = route.listen()
+    setConn({ connected: true, phase: 'ready', incarnation: 'inc-1' })
+    await expect(waiting).resolves.toMatchObject({ port: 42001, certificate: cert1 })
+    setConn({ connected: false, incarnation: null })
+    setConn({ connected: true, incarnation: 'inc-2' })
+    await vi.waitFor(() => expect(rules).toBe('https://orca-browser-proxy.invalid:42002'))
+    expect(bypass).toBe('<-loopback>')
+    const codes: number[] = []
+    for (const fingerprint of [cert1, cert2]) {
+      certCheck.fn?.(
+        { hostname: 'orca-browser-proxy.invalid', certificate: { fingerprint } },
+        (c) => codes.push(c)
+      )
+    }
+    expect(codes).toEqual([-2, 0])
+    setConn({ connected: false, unavailable: true, incarnation: null })
+    await expect(route.listen()).rejects.toThrow('browser_local_route_ssh_unavailable')
+  } finally {
+    await route.close()
+  }
+})

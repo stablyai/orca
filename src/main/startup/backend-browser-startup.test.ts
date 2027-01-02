@@ -75,6 +75,7 @@ vi.mock('../browser/hub/browser-hub-loader', () => ({
   loadBrowserHub: () => mocks.loadHub()
 }))
 vi.mock('../browser/routing/partitions/browser-route-partition-files', () => ({
+  BINDING_FILE_NAME: 'browser-route-partition-bindings.json',
   hasBrowserRoutePartitionMaintenance: async () => false
 }))
 vi.mock('../orca-profiles/profile-storage-paths', () => ({
@@ -149,7 +150,17 @@ function setupMain(callRuntimeControl = vi.fn().mockRejectedValue(new Error('dis
     orcaProfileId: 'default',
     profileDirectory: '/tmp/orca-test/profiles/default',
     nativeSettings: settings,
-    backend: { callRuntimeControl, readRuntimeControl: callRuntimeControl }
+    backend: {
+      callRuntimeControl,
+      readRuntimeControl: callRuntimeControl,
+      getConnectionState: () => ({
+        connected: true,
+        unavailable: false,
+        phase: 'ready',
+        incarnation: '1'
+      }),
+      onConnectionStateChanged: () => () => {}
+    }
   })
   const hub: Hub = {
     initializeBrowserSessionsForApp: vi.fn(async () => {}),
