@@ -89,30 +89,33 @@ export function useCurrentAnnouncement(
     }
   }
   useEffect(() => {
+    if (!Number.isFinite(next)) {
+      return
+    }
     // Recheck on resume because desktop sleep can suspend the deadline timer.
+    let stopped = false
     let timer: number | undefined
-    let unsubscribe: (() => void) | undefined
-    const check = (): void => {
+    function check(): void {
       window.clearTimeout(timer)
-      if (!getWindowParkVisible()) {
+      if (stopped || !getWindowParkVisible()) {
         return
       }
       const remaining = next - Date.now()
       if (remaining <= 0) {
         setClock(Date.now())
       } else {
-        timer = window.setTimeout(check, Math.min(remaining, DAY_MS))
+        timer = window.setTimeout(() => check(), Math.min(remaining, DAY_MS))
       }
     }
-    if (Number.isFinite(next)) {
-      check()
-      unsubscribe = subscribeWindowParkVisibility(check)
-      window.addEventListener('focus', check)
-    }
+    const onResume = (): void => check()
+    check()
+    const unsubscribe = subscribeWindowParkVisibility(onResume)
+    window.addEventListener('focus', onResume)
     return () => {
+      stopped = true
       window.clearTimeout(timer)
-      unsubscribe?.()
-      window.removeEventListener('focus', check)
+      unsubscribe()
+      window.removeEventListener('focus', onResume)
     }
   }, [next])
   return current
