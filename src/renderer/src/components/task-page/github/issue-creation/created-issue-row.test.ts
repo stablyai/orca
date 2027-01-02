@@ -1,0 +1,131 @@
+import { beforeEach, expect, it, vi } from 'vitest'
+import { useAppStore } from '@/store/index'
+import type { Repo } from '#shared/repository/repo-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import { getTaskPageRepoSourceContext } from '@/lib/work-items/task-repo-source-context'
+import { getTaskPageGitHubRepoArgs } from '../../task-page-source-context'
+import { addCreatedIssueToSavedList } from './created-issue-row'
+
+const QUERY = 'is:issue is:open'
+const LIMIT = 36
+
+const makeRepo = (id: string, extra: Partial<Repo> = {}): Repo => ({
+  id,
+  path: `/tmp/${id}`,
+  displayName: id,
+  badgeColor: '#000',
+  addedAt: 0,
+  kind: 'git',
+  ...extra
+})
+
+const makeIssue = (
+  repoId: string,
+  number: number,
+  extra: Partial<GitHubWorkItem> = {}
+): GitHubWorkItem => ({
+  id: `issue:${number}`,
+  repoId,
+  type: 'issue',
+  number,
+  title: `Issue ${number}`,
+  state: 'open',
+  url: `https://github.com/acme/${repoId}/issues/${number}`,
+  labels: [],
+  assignees: [],
+  createdAt: new Date(Date.UTC(2026, 0, 1, 0, number)).toISOString(),
+  updatedAt: '2026-01-01T00:00:00Z',
+  author: null,
+  ...extra
+})
+
+const answer = (repoId: string, numbers: number[]) => {
+  const source = { owner: 'acme', repo: repoId }
+  return {
+    items: numbers.map((number) => makeIssue(repoId, number)),
+    sources: { issues: source, prs: source, originCandidate: source, upstreamCandidate: null }
+  }
+}
+
+const alpha = makeRepo('alpha')
+const beta = makeRepo('beta')
+const alphaOnSsh = makeRepo('alpha', { connectionId: 'box', executionHostId: 'ssh:box' })
+const created = makeIssue('alpha', 50, { namedBySearch: true })
+const listWorkItems = vi.fn<(args: { repoId: string }) => Promise<unknown>>()
+
+const fetchList = (repos: Repo[], force = false) =>
+  useAppStore
+    .getState()
+    .fetchWorkItemsAcrossRepos(getTaskPageGitHubRepoArgs(repos, new Set()), LIMIT, 72, QUERY, {
+      force
+    })
+
+const savedList = (repo: Repo) =>
+  useAppStore
+    .getState()
+    .getCachedWorkItems(
+      repo.id,
+      LIMIT,
+      QUERY,
+      repo.path,
+      getTaskPageRepoSourceContext(repo, 'github')
+    )
+
+beforeEach(() => {
+  listWorkItems.mockReset()
+  vi.stubGlobal(
+    'window',
+    Object.assign(globalThis.window ?? {}, { api: { gh: { listWorkItems } } })
+  )
+  useAppStore.setState({ repos: [alpha, beta, alphaOnSsh], workItemsCache: {} })
+})
+
+it('keeps a created issue that search does not return yet, in its own list only (#98799)', async () => {
+  const fullPage = Array.from({ length: LIMIT }, (_, index) => LIMIT - index)
+  listWorkItems.mockImplementation(async ({ repoId }) =>
+    answer(repoId, repoId === 'alpha' ? fullPage : [3])
+  )
+  await fetchList([alpha, beta])
+  await fetchList([alphaOnSsh])
+  const otherLists = [savedList(beta), savedList(alphaOnSsh)]
+
+  expect(addCreatedIssueToSavedList(created, alpha, LIMIT, QUERY)).toBe(true)
+  expect(addCreatedIssueToSavedList(created, alpha, LIMIT, QUERY)).toBe(true)
+
+  expect(savedList(alpha)?.map((item) => item.number)).toEqual([50, ...fullPage])
+  expect([savedList(beta), savedList(alphaOnSsh)]).toEqual(otherLists)
+})
+
+it('never makes a list holding only the created issue', () => {
+  expect(addCreatedIssueToSavedList(created, alpha, LIMIT, QUERY)).toBe(false)
+  expect(useAppStore.getState().workItemsCache).toEqual({})
+})
+
+it.each(['answers', 'fails and shows its saved list'])(
+  'keeps a created issue when its repo %s before a slower repo does',
+  async (alphaOutcome) => {
+    const slowBeta = Promise.withResolvers<unknown>()
+    listWorkItems.mockImplementation(async () => answer('alpha', [1]))
+    await fetchList([alpha])
+    listWorkItems.mockImplementation(({ repoId }) => {
+      if (repoId === 'beta') {
+        return slowBeta.promise
+      }
+      return alphaOutcome === 'answers'
+        ? Promise.resolve(answer('alpha', [2, 1]))
+        : Promise.reject(new Error('offline'))
+    })
+
+    const loading = fetchList([alpha, beta], true)
+    const alphaRows = alphaOutcome === 'answers' ? [2, 1] : [1]
+    await vi.waitFor(() => {
+      expect(listWorkItems).toHaveBeenCalledTimes(3)
+      expect(savedList(alpha)?.map((item) => item.number)).toEqual(alphaRows)
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    addCreatedIssueToSavedList(created, alpha, LIMIT, QUERY)
+    slowBeta.resolve(answer('beta', [9]))
+
+    expect((await loading)?.items.map((item) => item.number)).toEqual([50, 9, ...alphaRows])
+  }
+)

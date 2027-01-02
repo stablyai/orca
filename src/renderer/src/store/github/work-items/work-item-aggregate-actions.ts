@@ -56,16 +56,19 @@ export const createWorkItemAggregateActions = (
     let requestFailureCount = 0
     let unavailableFailureCount = 0
     let skippedSourceCount = 0
+    const answeredRepos = new Set<GitHubWorkItemRepoArg>()
     const perProjectResults = await Promise.all(
       repos.map(async (r) => {
         try {
           if (r.hostUnreachable) {
             throw knownUnreachableRuntimeHostError('github.listWorkItems')
           }
-          return await fetchWorkItems(r.repoId, r.path, perRepoLimit, query, {
+          const items = await fetchWorkItems(r.repoId, r.path, perRepoLimit, query, {
             ...options,
             sourceContext: r.sourceContext ?? options?.sourceContext
           })
+          answeredRepos.add(r)
+          return items
         } catch (err) {
           // Why: fall back to any cache entry (stale or not) before declaring this repo failed; only count as failed when it has nothing to contribute.
           // Why: use perRepoLimit (not displayLimit) so the cache key matches what fetchWorkItems wrote.
@@ -97,6 +100,7 @@ export const createWorkItemAggregateActions = (
           const cached = get().workItemsCache[key]?.data
           if (cached && options?.allowStaleFallback !== false) {
             console.warn(`[workItems] ${r.repoId} failed, serving cached:`, err)
+            answeredRepos.add(r)
             return cached
           }
           console.warn(`[workItems] ${r.repoId} failed:`, err)
@@ -108,9 +112,17 @@ export const createWorkItemAggregateActions = (
     if (perProjectResults.some((result) => result === undefined)) {
       return undefined
     }
+    // Why: a repo's saved list can gain a created issue while a slower repo is still loading.
+    const latestResults = perProjectResults.map((items, index) => {
+      const r = repos[index]
+      const sourceContext = r.sourceContext ?? options?.sourceContext
+      return answeredRepos.has(r)
+        ? (get().getCachedWorkItems(r.repoId, perRepoLimit, query, r.path, sourceContext) ?? items)
+        : items
+    })
     const merged = limitWorkItems(
       sortWorkItemsByRecency(
-        perProjectResults.flatMap((result) => result ?? []),
+        latestResults.flatMap((result) => result ?? []),
         (item) => item
       ),
       displayLimit
