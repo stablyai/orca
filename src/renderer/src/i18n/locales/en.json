@@ -493,6 +493,11 @@
         "settingPath": "Settings › Experimental › Unified sidebar",
         "close": "Close",
         "failed": "Could not save the new sidebar. Try again."
+      },
+      "statusTip": {
+        "title": "Group threads by status",
+        "body": "See at a glance what needs you and what’s done. Change it anytime in Thread options.",
+        "accept": "Group by status"
       }
     },
     "agentElsewhere": "in {{workspace}}"
