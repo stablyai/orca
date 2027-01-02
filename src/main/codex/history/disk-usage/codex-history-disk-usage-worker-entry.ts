@@ -1,8 +1,8 @@
 import { lstatSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { parentPort } from 'node:worker_threads'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import type { CodexHistoryDiskUsage } from '../../../../shared/workspace-cleanup/codex-history-disk-usage'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import type { CodexHistoryDiskUsage } from '#shared/workspace-cleanup/codex-history-disk-usage'
 import { installWorkerSendLedger } from '../../../worker-threads/worker-send-ledger'
 import {
   assertOwnedHostCodexManagedHomePath,
@@ -13,8 +13,8 @@ import type {
   CodexHistoryDiskUsageWorkerRequest,
   CodexHistoryDiskUsageWorkerResponse
 } from './codex-history-disk-usage-worker-protocol'
-import { openDirectorySync } from '../../../../shared/open-directory'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { openDirectorySync } from '#shared/open-directory'
+import { errorMessage } from '#shared/errors/error-message'
 
 // Sync calls on purpose: this file runs only on its worker thread, and per-file async stats would
 // cost ~50x more and occupy the libuv pool Electron main shares.

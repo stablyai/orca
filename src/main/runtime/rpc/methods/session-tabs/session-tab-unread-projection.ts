@@ -12,7 +12,7 @@ import { withFallbackActivity } from '../../../workspaces/process-listing/runtim
 
 type SessionTab = RuntimeMobileSessionTabsResult['tabs'][number]
 
-export type SessionTabUnreadRuntime = {
+type SessionTabUnreadRuntime = {
   parts: {
     agents: Pick<PaneAgentsPart, 'readAgentStatusOfPanes'>
     events: Pick<RuntimeEvents, 'agentList' | 'readWindowlessMarks'>

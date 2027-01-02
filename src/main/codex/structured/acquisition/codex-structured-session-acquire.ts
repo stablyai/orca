@@ -18,8 +18,10 @@ import * as sessionState from '../session-lifecycle/codex-structured-session-sta
 import type { CodexStructuredSessionTeardown } from '../session-lifecycle/codex-structured-session-teardown'
 import type { CodexStructuredNotificationRetry } from '../session-lifecycle/codex-structured-notification-retry'
 import type { deliverCodexServerRequest } from '../session-lifecycle/codex-structured-provider-events'
+import type { CodexAcquisitionEvent } from './codex-structured-acquisition-window'
 import { codexAcquisitionNotificationHandler } from './codex-structured-acquisition-notification'
 import * as startupOutcome from '../../app-server/codex-startup-outcome'
+import { providerRelayHandedOffAtQuit } from '../../../provider-relay/app-provider-relays'
 import { codexEchoedSend } from '../journal/codex-structured-journal-translation-turns'
 import * as authRetirement from '../launch/codex-auth-retirement'
 
@@ -32,7 +34,7 @@ export async function acquireCodexStructuredSession(input: {
   deliver: (
     acquisition: sessionState.CodexAcquisitionAttempt['window'],
     sessionId: string,
-    event: () => unknown,
+    event: CodexAcquisitionEvent,
     retainedBytes?: number
   ) => void
   handleServerRequest: (
@@ -154,7 +156,16 @@ export async function acquireCodexStructuredSession(input: {
           input.deliver(
             acquisition,
             sessionId,
-            () => input.handleUnhandledFrame(sessionId, kind, payload),
+            (unopened) =>
+              unopened
+                ? unopened.handle({
+                    type: 'provider-frame',
+                    sessionId,
+                    threadId: primaryThreadId ?? '',
+                    kind,
+                    payload
+                  })
+                : input.handleUnhandledFrame(sessionId, kind, payload),
             Buffer.byteLength(JSON.stringify(payload ?? null), 'utf8')
           ),
         onSpawned: spawnIdentity.onSpawned,
@@ -246,7 +257,11 @@ export async function acquireCodexStructuredSession(input: {
       disposed = true
       unbindReadingControl?.()
       acquisition.prompts.clear()
-      acquisition.drain()
+      const received = acquisition.drain()
+      // An agent its daemon keeps replays this output at the next open.
+      if (translator && !providerRelayHandedOffAtQuit(sessionId)) {
+        received.forEach((event) => event(translator))
+      }
       translator?.dispose()
     }
     const launchAccount = accounts.codexRunAccount(launch, connection)
@@ -271,6 +286,7 @@ export async function acquireCodexStructuredSession(input: {
           acquisitions,
           attempt,
           connection,
+          sharedServer: sharedServer(),
           translator,
           dispatchEchoes,
           subagentExecutions,

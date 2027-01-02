@@ -1,3 +1,4 @@
+import type { ClaudeAssistantFailures } from './claude-assistant-failures'
 import type { AgentCliOwner } from '../../../agent-cli-update/agent-cli-own-install'
 import type { ClaudeAccountOverrideNotice } from '../startup/claude-account-override-notice'
 import type { ClaudeFullAccessRefusalNotice } from '../permissions/claude-full-access-refusal-notice'
@@ -38,6 +39,8 @@ export type ClaudeJournalTranslatorDeps = {
   fallbackIdPrefix?: string
   onBackgroundTaskJournalFailure?: (error: Error) => void
   account?: () => AgentSessionAccountKind | undefined
+  /** Where the launched Claude keeps its commands' output, when this host can read it. */
+  commandOutputPlace?: () => { root: string; cwd: string } | null
   model?: () => string | undefined
   /** True when Claude routes via a custom endpoint, 3P provider, or external credential. */
   externalAuth?: () => boolean
@@ -113,12 +116,15 @@ export type ClaudeJournalTranslator = {
   /** Defer context estimates until a model change yields a new window. */
   modelMayHaveChanged: () => void
   /** Size interim estimates with the applied model until its window is measured. */
+  refusedModel: ClaudeAssistantFailures['refusedModel']
   modelWritten: (model: string) => void
   /** Continue what a kept agent was running when the last app quit: its turn and tool calls. */
   adoptKept: (kept: {
     turn: ClaudeCurrentTurn | null
     tools: readonly ClaudeToolUse[]
     backgroundTasks: readonly ClaudeBackgroundTaskRow[]
+    /** Every task still open or just ended, when the last app said so: another saved command is over. */
+    openTaskIds?: ReadonlySet<string>
     /** Each saved subagent's launching call, by its task id. */
     subagentLaunches: ReadonlyMap<string, string>
   }) => void

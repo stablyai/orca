@@ -3,7 +3,7 @@ import type { RemovalPtyStopOptions } from '../catalog/runtime-worktree-selectio
 import { killAllProcessesForWorktree, type WorktreeTeardownRuntime } from './lazy-worktree-teardown'
 import { bindCallerStop, type RemovalPtyStop } from './reply-before-caller-stop'
 
-export type WorktreeRemovalPtyStopHost = {
+type WorktreeRemovalPtyStopHost = {
   readonly runtime: WorktreeTeardownRuntime
   getLocalProvider(): IPtyProvider | null
   getOnPtyStopped(): ((ptyId: string) => void) | null

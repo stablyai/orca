@@ -5,15 +5,12 @@ import {
   composioUserOfBot,
   type ComposioAppSignIn,
   type ComposioConnection
-} from '../../shared/composio/composio-apps'
-import type {
-  ComposioSetupApp,
-  ComposioSetupCardRef
-} from '../../shared/composio/composio-setup-card'
-import type { COMPOSIO_SETUP_STARTED_FROM } from '../../shared/rpc-contract/bots-composio-params'
+} from '#shared/composio/composio-apps'
+import type { ComposioSetupApp, ComposioSetupCardRef } from '#shared/composio/composio-setup-card'
+import type { COMPOSIO_SETUP_STARTED_FROM } from '#shared/rpc-contract/bots-composio-params'
 import type { ComposioBots } from './composio-bots'
 
-export type ComposioSetupStartedFrom = (typeof COMPOSIO_SETUP_STARTED_FROM)[number]
+type ComposioSetupStartedFrom = (typeof COMPOSIO_SETUP_STARTED_FROM)[number]
 
 const FROM_LABEL: Record<ComposioSetupStartedFrom, string> = {
   'add-connector': 'Add connector',
@@ -52,7 +49,7 @@ const ownSetUpNote = (app: ComposioSetupApp) =>
 const appLabel = (app: ComposioSetupApp) => `${app.name} (${app.slug})`
 
 /** The line the bot reads when its owner starts a setup. */
-export function composioSetupStartLine(
+function composioSetupStartLine(
   from: ComposioSetupStartedFrom,
   app: ComposioSetupApp | undefined
 ): string {
@@ -63,7 +60,7 @@ export function composioSetupStartLine(
   return `Composio setup started by your owner from ${FROM_LABEL[from]}, ${what}. ${next}`
 }
 
-export function composioSetupAnswerLine(card: string, answer: string): string {
+function composioSetupAnswerLine(card: string, answer: string): string {
   return `Card composio-setup/${card} answered: ${answer}`
 }
 

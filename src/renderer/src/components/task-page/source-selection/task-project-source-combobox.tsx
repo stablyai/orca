@@ -9,8 +9,8 @@ import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { projectHostCountLabel } from '../../host-picker/project-host-count-label'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { TaskProjectPickerGroup } from '../../../../../shared/work-items/task-repo-selection'
+import type { Repo } from '#shared/repository/repo-types'
+import type { TaskProjectPickerGroup } from '#shared/work-items/task-repo-selection'
 import {
   getSelectedTaskProjectSource,
   hasMultipleTaskProjectHosts,
@@ -133,7 +133,11 @@ export default function TaskProjectSourceCombobox({
     if (!trimmed) {
       return groups
     }
-    return groups.filter((group) => searchRepos(group.sources, trimmed).length > 0)
+    // Why per word: name and path are separate fields, so a person may type them in any order.
+    const words = trimmed.split(/\s+/)
+    return groups.filter((group) =>
+      words.every((word) => searchRepos(group.sources, word).length > 0)
+    )
   }, [groups, query])
   const showHostLabels = useMemo(() => hasMultipleTaskProjectHosts(groups), [groups])
   const allSelected =

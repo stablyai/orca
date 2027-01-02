@@ -73,13 +73,13 @@ async function readWorkspaceStatuses(call: PluginRuntimeRpc): Promise<WorkspaceS
   }
 }
 
-export const PLUGIN_WORKSPACE_STATUS_TTL_MS = 1000
+const PLUGIN_WORKSPACE_STATUS_TTL_MS = 1000
 // Why shared: `worktree.ps` refreshes every terminal host, so plugins polling together share one
 // listing in flight, however long it takes, and its answer for a second after it lands. Keyed by
 // the runtime RPC it came from.
 type StatusRead = { read: Promise<WorkspaceStatuses>; settledAt: number | null }
 /** What the shared status listing is keyed by: the runtime RPC, or the services without one. */
-export type PluginStatusListingOwner =
+type PluginStatusListingOwner =
   | NonNullable<PluginHostServices['runtimeRpc']>
   | PluginHostServices
   | PluginRuntimeRpc

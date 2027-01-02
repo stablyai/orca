@@ -19,7 +19,7 @@ import { stopViewportTransform } from './viewport/viewport-transform'
 import { startWebglRecovery, stopWebglRecovery } from './engine/webgl-recovery'
 import type { TerminalDocumentScope } from './document-scope'
 import type { TerminalDocument, TerminalDocumentHost } from './document-host-seams'
-import { errorMessage } from '../../../../src/shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 // Own scope per document so overlapping mounts and stale callbacks cannot share state.
 // Start in dependency order, stop in reverse, and cancel frames after every stop that could still hold one.
@@ -30,6 +30,7 @@ export function createTerminalDocument(host: TerminalDocumentHost = {}): Termina
     send: (message) => {
       handleMsg(scope, message)
     },
+    shownTerminal: () => scope.committedTerm,
     stop: () => {
       stopTerminalDocument(scope)
     }

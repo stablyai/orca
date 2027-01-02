@@ -1,6 +1,7 @@
 import { captureWorkspaceTerminalNoticeRemoval } from '../../../terminals/retirement/terminal-notice-removal'
 import type { WorktreeSlice } from '../worktree-slice-contract'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
+import { PINNED_WEBSITES_OWNER_ID } from '#shared/browser/pinned-websites'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { getTerminalActivationSpawnSuppression } from '../../../terminals/pty/terminal-activation-spawn-suppression'
 import { findKnownWorktreeById } from '../listing/detected-worktree-meta'
 import { buildWorktreePurgeState } from '../teardown/purge/worktree-purge-state'
@@ -144,7 +145,7 @@ export function createPurgeWorktreeTerminalState(
   return (worktreeTargets) => {
     const purgeableWorktreeTargets = worktreeTargets.filter((target) => {
       const worktreeId = typeof target === 'string' ? target : target.id
-      return worktreeId !== FLOATING_TERMINAL_WORKTREE_ID
+      return worktreeId !== FLOATING_TERMINAL_WORKTREE_ID && worktreeId !== PINNED_WEBSITES_OWNER_ID
     })
     if (purgeableWorktreeTargets.length === 0) {
       return

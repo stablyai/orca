@@ -74,6 +74,7 @@ export class StructuredStatusIngest {
       childWork,
       turnOutcome: summary.turnOutcome,
       ...(summary.stopping ? { stopping: summary.stopping } : {}),
+      ...(summary.retrying ? { retrying: summary.retrying } : {}),
       ...(summary.awaitsAnswer ? { awaitsAnswer: summary.awaitsAnswer } : {}),
       ...(summary.attentionAsksOnlyQuestions
         ? { attentionAsksOnlyQuestions: summary.attentionAsksOnlyQuestions }

@@ -11,7 +11,7 @@ import { BrowserExtensionApiError } from '../api-runtime/browser-extension-names
 import {
   BROWSER_EXTENSION_POPUP_MAX,
   anchorToScreen,
-  clampBrowserExtensionPopupSize,
+  browserExtensionPopupWindowSize,
   placeBrowserExtensionPopup
 } from './browser-extension-popup-geometry'
 import { watchBrowserExtensionPopupDismissal } from './browser-extension-popup-dismissal'
@@ -72,7 +72,7 @@ export function consumeBrowserExtensionPopupToggle(
   )
 }
 
-export type BrowserExtensionPopupOptions = {
+type BrowserExtensionPopupOptions = {
   session: Electron.Session
   profileId: string
   extensionId: string
@@ -150,7 +150,11 @@ export function openBrowserExtensionPopup(options: BrowserExtensionPopupOptions)
       () => generation === watchGeneration && !window.isDestroyed(),
       (size) =>
         window.setBounds(
-          placeBrowserExtensionPopup(anchor, clampBrowserExtensionPopupSize(size), workArea)
+          placeBrowserExtensionPopup(
+            anchor,
+            browserExtensionPopupWindowSize(size, contents.getZoomFactor(), workArea),
+            workArea
+          )
         )
     )
   }

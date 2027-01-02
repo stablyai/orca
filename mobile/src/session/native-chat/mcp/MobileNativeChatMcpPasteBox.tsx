@@ -4,7 +4,7 @@ import { Text, View } from 'react-native'
 import type {
   AgentSessionMcpOperation,
   AgentSessionMcpSignIn
-} from '../../../../../src/shared/agent-session/options/protocol/agent-session-mcp'
+} from '#shared/agent-session/options/protocol/agent-session-mcp'
 import { TextField } from '../../../components/composer-input/TextField'
 import { composerInputStylesSheet } from '../../../components/composer-input/composer-input-styles'
 import type { Translate } from '../../../i18n/mobile-i18n'

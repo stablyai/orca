@@ -1,6 +1,7 @@
-import React, { createContext, useContext, useEffect, useRef } from 'react'
+import React, { createContext, useContext } from 'react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { selectAntigravitySummaryBuckets } from '#shared/agent-usage/rate-limits/antigravity-usage-buckets'
 import { getBlockedUsageWindows } from '#shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import { usageResetTimes } from '#shared/agent-usage/rate-limits/without-reset-windows'
 import { usageAfterReset } from '#shared/agent-usage/display/usage-after-reset'
@@ -46,7 +47,10 @@ function ResetTime({
   const reason = blockedReason?.(now)
   return (
     <>
-      <span aria-hidden={Boolean(reason)} className="min-w-[6ch] text-right tabular-nums">
+      <span
+        aria-hidden={Boolean(reason)}
+        className="min-w-[6ch] whitespace-nowrap text-right tabular-nums"
+      >
         {formatLocalizedResetDuration(at, now, locale)}
       </span>
       {reason ? <span className="sr-only">{reason}</span> : null}
@@ -56,15 +60,58 @@ function ResetTime({
 
 const AccountDisplay = createContext<UsagePercentageDisplay>('used')
 
+/** Until the person scrolls, readings that arrive leave the keyboard's row in view, or else the account in use. */
+function keepRowInView(list: HTMLDivElement | null): (() => void) | undefined {
+  const rows = list?.firstElementChild
+  if (!list || !rows) {
+    return undefined
+  }
+  let placedAt = list.scrollTop
+  const keep = (): void => {
+    const row =
+      list.querySelector<HTMLElement>('[role=menuitem]:focus-visible') ??
+      list.querySelector<HTMLElement>('[data-current=true]')
+    if (row) {
+      const below = row.offsetTop + row.offsetHeight - list.clientHeight
+      list.scrollTop = Math.min(row.offsetTop, Math.max(list.scrollTop, below))
+    }
+    placedAt = list.scrollTop
+  }
+  const resized = new ResizeObserver(keep)
+  const onFocus = ({ target }: FocusEvent): void => {
+    // A key scrolls to the row it focuses, but only after this event. The pointer focuses rows too.
+    if (target instanceof Element && target.matches(':focus-visible')) {
+      queueMicrotask(keep)
+    }
+  }
+  const stop = (): void => {
+    resized.disconnect()
+    list.style.overflowAnchor = ''
+    list.removeEventListener('focusin', onFocus)
+    list.removeEventListener('scroll', onScroll)
+  }
+  // Any other scroll came from the person.
+  const onScroll = (): void => {
+    if (Math.abs(list.scrollTop - placedAt) > 1) {
+      stop()
+    }
+  }
+  // The browser's own correction for growing rows would look like the person's scroll.
+  list.style.overflowAnchor = 'none'
+  resized.observe(list)
+  resized.observe(rows)
+  list.addEventListener('focusin', onFocus)
+  list.addEventListener('scroll', onScroll, { passive: true })
+  return stop
+}
+
 export function AccountUsageList({
   readings,
   display,
-  listed,
   children
 }: {
   readings: readonly (ProviderRateLimits | null | undefined)[]
   display: UsagePercentageDisplay
-  listed: boolean
   children: React.ReactNode
 }): React.JSX.Element {
   const resets = React.useMemo(
@@ -78,28 +125,16 @@ export function AccountUsageList({
     [resets]
   )
   const countdown = useResetCountdownClock(boundaries)
-  const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => {
-      const list = ref.current
-      const row = list?.querySelector<HTMLElement>('[data-current=true]')
-      if (list && row) {
-        const below = row.offsetTop + row.offsetHeight - list.clientHeight
-        list.scrollTop = Math.min(row.offsetTop, below)
-      }
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [listed])
   const listTime = Math.max(expiry, countdown)
   return (
     <AccountDisplay value={display}>
       <AccountExpiry value={expiry}>
         <AccountListTime value={listTime}>
           <div
-            ref={ref}
+            ref={keepRowInView}
             className="@container/accounts relative max-h-[min(400px,50vh)] min-h-0 overflow-y-auto pb-1 scrollbar-sleek"
           >
-            {children}
+            <div>{children}</div>
           </div>
         </AccountListTime>
       </AccountExpiry>
@@ -137,7 +172,12 @@ const AccountReading = React.memo(function AccountReading({
   const fullWhenSpent = useContext(FullSpentBarContext)
   const fetching = fetchingOverride === undefined ? reading.status === 'fetching' : fetchingOverride
   const limits = usageAfterReset(reading, resetThrough)
-  const sections = getWindowSections(limits, t)
+  const sections = getWindowSections(
+    limits.provider === 'antigravity' && limits.buckets
+      ? { ...limits, buckets: [...selectAntigravitySummaryBuckets(limits.buckets)] }
+      : limits,
+    t
+  )
   const { buckets } = reading
   const pools = React.useMemo(() => createPoolGroupLabelIndex(buckets ?? []), [buckets])
   if (fetching && !hasUsageData(limits)) {
@@ -162,48 +202,49 @@ const AccountReading = React.memo(function AccountReading({
   const blocked = getBlockedUsageWindows(limits)
   return (
     <div className={fetching ? 'animate-pulse motion-reduce:animate-none' : undefined}>
-      {sections.map(({ window, label }) => {
-        if (!window) {
-          return null
-        }
-        const blocker = blocked.get(window)
-        const reset = blocker ? blocker.resetsAt : window.resetsAt
-        const dimmed = isUsageDimmed(window.usedPercent, Boolean(blocker), fullWhenSpent)
-        const name = isGroupedUsagePool(window) ? formatPoolRosterLabel(window, pools, t) : label
-        const reason = blocker
-          ? (time: number) => formatBlockedUsageReason(limits, blocker, time, t, pools)
-          : undefined
-        return (
-          <UsageReadingTooltip
-            key={label}
-            account
-            read={() =>
-              formatUsageReading(
-                limits,
-                { label, window },
-                display,
-                t,
-                reason?.(Date.now()) ?? null
-              )
-            }
-          >
-            <div className="grid min-h-5 grid-cols-[minmax(0,1fr)_minmax(36px,1fr)_auto] items-center gap-x-1">
-              <span className="truncate text-muted-foreground">{name}</span>
-              <UsageBar
-                usedPercent={window.usedPercent}
-                display={display}
-                tone={dimmed ? 'plain' : 'health'}
-                trackClassName={STRONG_USAGE_TRACK_CLASS}
-                className={dimmed ? 'h-1 w-full opacity-50' : 'h-1 w-full'}
-              />
-              <span className="sr-only">
-                {formatUsagePercentageLabel(window.usedPercent, display, t)}
-              </span>
-              <ResetTime at={reset} blockedReason={reason} />
-            </div>
-          </UsageReadingTooltip>
-        )
-      })}
+      <div className="grid grid-cols-[minmax(0,max-content)_minmax(24px,1fr)_auto] gap-x-1">
+        {sections.map(({ window, label }) => {
+          if (!window) {
+            return null
+          }
+          const blocker = blocked.get(window)
+          const reset = blocker ? blocker.resetsAt : window.resetsAt
+          const dimmed = isUsageDimmed(window.usedPercent, Boolean(blocker), fullWhenSpent)
+          const name = isGroupedUsagePool(window) ? formatPoolRosterLabel(window, pools, t) : label
+          const reason = blocker
+            ? (time: number) => formatBlockedUsageReason(limits, blocker, time, t, pools)
+            : undefined
+          return (
+            <UsageReadingTooltip
+              key={label}
+              read={() =>
+                formatUsageReading(
+                  limits,
+                  { label, window },
+                  display,
+                  t,
+                  reason?.(Date.now()) ?? null
+                )
+              }
+            >
+              <div className="col-span-full grid min-h-5 grid-cols-subgrid items-center">
+                <span className="min-w-12 truncate text-muted-foreground">{name}</span>
+                <UsageBar
+                  usedPercent={window.usedPercent}
+                  display={display}
+                  tone={dimmed ? 'plain' : 'health'}
+                  trackClassName={STRONG_USAGE_TRACK_CLASS}
+                  className={dimmed ? 'h-1 w-full opacity-50' : 'h-1 w-full'}
+                />
+                <span className="sr-only">
+                  {formatUsagePercentageLabel(window.usedPercent, display, t)}
+                </span>
+                <ResetTime at={reset} blockedReason={reason} />
+              </div>
+            </UsageReadingTooltip>
+          )
+        })}
+      </div>
       {limits.extraUsage ? (
         <ProviderExtraUsageSection
           balance={limits.extraUsage}

@@ -1,5 +1,5 @@
-import { isLoopbackEndpoint } from '../../../src/shared/network/loopback-address'
-import type { PairingOffer } from '../../../src/shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+import { isLoopbackEndpoint } from '#shared/network/loopback-address'
+import type { PairingOffer } from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import type { ConnectOptions, connect } from '../transport/rpc/direct-rpc-connect'
 import { isUnreachableFromPhone } from '../transport/connection/undialable-direct-endpoint'
 import {
@@ -43,7 +43,8 @@ export async function racePairingWithLastResort(
   try {
     return await racePairingCandidates(candidates)
   } catch (error) {
-    if (!lastResort || error instanceof PairingCodeRejectedError || isDisposed()) {
+    const refused = error instanceof PairingCodeRejectedError && error.byDesktop
+    if (!lastResort || refused || isDisposed()) {
       throw error
     }
     try {

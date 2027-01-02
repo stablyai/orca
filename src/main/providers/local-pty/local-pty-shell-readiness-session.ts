@@ -1,6 +1,6 @@
 import type * as pty from 'node-pty'
-import type { PtyStartupIngress } from '../../../shared/terminal/pty/ingress/pty-startup-ingress'
-import { readPtySlavePath } from '../../../shared/terminal/pty/native-process/pty-slave-line-discipline-echo'
+import type { PtyStartupIngress } from '#shared/terminal/pty/ingress/pty-startup-ingress'
+import { readPtySlavePath } from '#shared/terminal/pty/native-process/pty-slave-line-discipline-echo'
 import {
   createShellPromptReadinessProbe,
   type ShellPromptReadinessProbe
@@ -19,7 +19,7 @@ import {
 } from './local-pty-shell-ready-startup-command'
 import type { PtySpawnOptions } from '../pty/provider-contract'
 
-export type LocalPtyShellReadinessSession = {
+type LocalPtyShellReadinessSession = {
   shellReadyPromise: Promise<ShellReadySignal>
   acceptData(rawData: string): void
   /** The startup command will be typed, unless `cleanup` runs first. */

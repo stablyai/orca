@@ -7,9 +7,14 @@ import {
   checkpointWslDistro,
   NO_UNTRACKED_CACHE,
   runCheckpointGit,
+  type CheckpointGitResult,
   type CheckpointGitTarget
 } from './git-checkpoint-env'
-import { isGitAutocrlfActive, lastGitConfigValue } from './git-checkpoint-capture-config'
+import {
+  isGitAutocrlfActive,
+  lastGitConfigValue,
+  readCaptureConfig
+} from './git-checkpoint-capture-config'
 import { disableLfsFilterConfigArgs, listLfsFilterNames } from './git-checkpoint-lfs-filters'
 import { hasFlaggedIndexEntries } from './git-checkpoint-repo-probe'
 import { commitCheckpointTree } from './git-checkpoint-tree'
@@ -25,19 +30,11 @@ export type CleanHeadCapture = {
 
 /** HEAD commit and configured LFS filters when the working tree matches HEAD with zero modifications, untracked, or flagged entries. */
 export async function resolveCleanHead(
-  target: CheckpointGitTarget
+  target: CheckpointGitTarget,
+  knownConfig?: CheckpointGitResult
 ): Promise<CleanHeadCapture | null> {
   const wslDistro = checkpointWslDistro(target.cwd, target.wslDistro)
-  const config = await runCheckpointGit(
-    target,
-    [
-      'config',
-      '--null',
-      '--get-regexp',
-      '^(core\\.autocrlf|filter\\..*\\.(clean|process|smudge))$'
-    ],
-    { allowNonZeroExit: true }
-  )
+  const config = knownConfig ?? (await readCaptureConfig(target))
   // Under active core.autocrlf, HEAD stores LF while disk may hold CRLF; skip the HEAD^{tree} shortcut so raw bytes match restore.
   if (isGitAutocrlfActive(lastGitConfigValue(config.stdout, 'core.autocrlf'))) {
     return null

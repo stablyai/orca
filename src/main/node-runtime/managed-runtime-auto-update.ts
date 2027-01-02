@@ -14,7 +14,7 @@ import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retr
 import { runtimeReleaseId, type ManagedRuntimePin } from './managed-runtime-release'
 
 /** Automatic attempts per release; after that only Update fetches it. */
-export const MAX_AUTOMATIC_ATTEMPTS = 3
+const MAX_AUTOMATIC_ATTEMPTS = 3
 const RETRY_MS = 60 * 60_000
 const RECORD_MAX_BYTES = 4 * 1024
 
@@ -48,7 +48,7 @@ export function autoUpdateRecordFile(root: string): string {
 
 /** The pinned release, when it is newer than the whole copy launches run; never a first install,
  *  a downgrade, or a damaged or republished copy of the same version, which Update repairs. */
-export function pinnedReleaseAhead(
+function pinnedReleaseAhead(
   pin: ManagedRuntimePin | null,
   { installedVersion, installedCurrent }: InstalledRelease
 ): string | null {

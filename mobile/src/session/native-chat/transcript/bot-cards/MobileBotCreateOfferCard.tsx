@@ -59,7 +59,8 @@ import {
 } from '../../../../bots/create/new-bot-host-reads'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import type { BotAgent } from '../../../../../../src/shared/bot-types'
-import { botAgentLabel } from '../../../../bots/core/mobile-bot-sheet-copy'
+import { useBotAgentLabels } from '../../../../bots/core/mobile-bot-sheet-copy'
+import { useMobileBotOfferDestinationHostScope } from './mobile-bot-offer-destination-host'
 import { MobileBotOfferRunMetadata, MobileRemoteBotOfferCard } from './MobileBotOfferRunMetadata'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../src/shared/execution-host/execution-host'
 import { errorMessage } from '../../../../../../src/shared/errors/error-message'
@@ -199,6 +200,10 @@ function MobileSameHostBotOfferCard({
     !teammate && asked && (state?.kind === 'open' || state?.kind === 'nameTaken') ? client : null,
     read
   )
+  const destinationHostId = useMobileBotOfferDestinationHostScope(
+    asked ? offer.proposal.destination : undefined
+  )
+  const agentLabel = useBotAgentLabels(destinationHostId)
   if (!proposer || !state || !host) {
     return (
       <MobileBotCardFallback
@@ -225,7 +230,7 @@ function MobileSameHostBotOfferCard({
           view.open && !teammate
             ? offerAgentCheck(asked, choices, t, host.hostLabel)
             : { kind: 'ready' },
-          botAgentLabel,
+          agentLabel,
           say,
           created,
           mobileNativeChatSessionOptionSay(t)
@@ -372,7 +377,8 @@ function MobileSameHostBotOfferCard({
           ))}
         </View>
         <MobileBotOfferRunMetadata
-          host={remote ? host.hostLabel : undefined}
+          host={offer.proposal.destination?.label ?? (remote ? host.hostLabel : undefined)}
+          agentHostId={destinationHostId}
           runs={runs}
           fontScale={1}
         />

@@ -4,7 +4,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { basename } from '@/lib/path'
 import { cn } from '@/lib/class-names'
-import { isAgentInlineImagePath } from '../../../../../shared/native-chat/input/composer/agent-inline-image-types'
+import { isAgentInlineImagePath } from '#shared/native-chat/input/composer/agent-inline-image-types'
 import { NativeChatImageAttachmentPreview } from '../attachments/chips/NativeChatImageAttachmentPreview'
 
 export function NativeChatQuestionAttachButton({
@@ -26,7 +26,8 @@ export function NativeChatQuestionAttachButton({
           aria-label={label}
           disabled={disabled}
           onClick={onAttach}
-          className="shrink-0"
+          // As tall as one line of text, so it does not push the answer off center; the hit area stays 24px.
+          className="-my-0.5 shrink-0"
         >
           <Paperclip className="size-3.5" />
         </Button>

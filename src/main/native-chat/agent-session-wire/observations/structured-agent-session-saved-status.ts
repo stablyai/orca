@@ -1,21 +1,21 @@
-import { isAgentSessionInteractionMode } from '../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
+import { isAgentSessionInteractionMode } from '#shared/agent-session/options/permissions/agent-session-interaction-mode'
 import type {
   StructuredAgentSessionSinkStatus,
   StructuredAgentSessionStatusPublisher,
   StructuredAgentSessionStatusSink
 } from './structured-agent-session-status-ownership'
-import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import {
   AGENT_SESSION_TURN_PREVIEW_CHARS,
   type AgentSessionLastTurn
-} from '../../../../shared/agent-session/lifecycle/records/agent-session-last-turn'
+} from '#shared/agent-session/lifecycle/records/agent-session-last-turn'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { StatusPublication } from './structured-agent-session-status-feed-deps'
-import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionExecutionLocation } from '#shared/agent-session/lifecycle/agent-session-record'
 import type {
   AgentSessionStatusEvent,
   AgentSessionStatusSummary
-} from '../../../../shared/agent-session/agent-session-wire'
+} from '#shared/agent-session/agent-session-wire'
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
 import {
   structuredSummaryConversationNaming,
@@ -25,12 +25,12 @@ import { agentSessionPinnedLaunchDirectory } from '../../../runtime/agent-sessio
 import {
   normalizeOptionalField,
   AGENT_MODEL_MAX_LENGTH
-} from '../../../../shared/agent-status/contracts/agent-status-field-normalization'
+} from '#shared/agent-status/contracts/agent-status-field-normalization'
 
-import { isAgentChatPermissionMode } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import { isBotGroupMemberSession } from '../../../../shared/bots/groups/bot-group'
-import { quietBotResultText } from '../../../../shared/bot-quiet-result'
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
+import { isAgentChatPermissionMode } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
+import { quietBotResultText } from '#shared/bot-quiet-result'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 export function savedStructuredAgentSessionStatus(
   record: AgentSessionConversationView,
@@ -49,6 +49,7 @@ export function savedStructuredAgentSessionStatus(
     sessionId: record.sessionId,
     workspaceId: record.location.workspaceId,
     agent: record.provider,
+    providerSwitchedAtFence: record.providerSwitchedAtFence ?? 0,
     status: turn || markerAt !== undefined ? 'idle' : null,
     latestPrompt: turn?.prompt ?? '',
     runtimePermission: null,
@@ -98,7 +99,8 @@ export class StructuredAgentSessionSavedStatus {
   private readonly pending = new Set<Promise<void>>()
 
   constructor(
-    private readonly deps: () => Pick<StructuredAgentSessionHostDeps, 'store' | 'logger'>
+    private readonly deps: () => Pick<StructuredAgentSessionHostDeps, 'store' | 'logger'>,
+    private readonly onSaved: (sessionId: string) => void
   ) {}
 
   observe = (summary: StructuredAgentSessionSinkStatus): void => {
@@ -152,16 +154,14 @@ export class StructuredAgentSessionSavedStatus {
     this.queued.set(sessionId, entry)
     const write = this.deps()
       .store.updateRecord(sessionId, { kind: 'last-turn', lastTurn })
-      .then(
-        () => {},
-        (error: unknown) => {
-          this.deps().logger.warn('saving chat status failed', {
-            scope: 'saved-status',
-            sessionId,
-            error
-          })
-        }
-      )
+      .then(() => this.onSaved(sessionId))
+      .catch((error: unknown) => {
+        this.deps().logger.warn('saving chat status failed', {
+          scope: 'saved-status',
+          sessionId,
+          error
+        })
+      })
     this.pending.add(write)
     void write.finally(() => {
       this.pending.delete(write)
@@ -179,13 +179,11 @@ export class StructuredAgentSessionSavedStatus {
   }
 }
 
-export type SavedStructuredStatusPublisher = (
+type SavedStructuredStatusPublisher = (
   record: AgentSessionConversationView,
   markerAt?: number
 ) => void
-export type SavedStructuredStatusGroup = (
-  visit: (publish: SavedStructuredStatusPublisher) => void
-) => void
+type SavedStructuredStatusGroup = (visit: (publish: SavedStructuredStatusPublisher) => void) => void
 
 export function createSavedStructuredStatusGroup(
   readDeps: () => {

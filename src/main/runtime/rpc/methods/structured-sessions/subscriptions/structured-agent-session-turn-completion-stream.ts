@@ -1,6 +1,6 @@
 // Emit future turn completions and opted-in prompts only; unlike status snapshots, missed edges never replay.
 
-import { SHARE_SCOPED } from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
+import { SHARE_SCOPED } from '#shared/bots/sharing/bot-share-rpc-methods'
 import { defineMethod, defineStreamingMethod } from '../../../core'
 import {
   requireStructuredCapability,
@@ -9,7 +9,7 @@ import {
 import {
   AcknowledgeAttentionParams,
   SubscribeTurnCompletionsParams
-} from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
+} from '#shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import { structuredAgentSessionTurnCompletionSubscriptionId } from './structured-agent-session-subscription-id'
 import { bindStructuredAgentSessionStream } from './structured-agent-session-status-stream'
 import { clientReadsStructuredSessionAgent } from '../structured-agent-session-policy'

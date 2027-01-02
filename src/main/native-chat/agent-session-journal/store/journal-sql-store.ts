@@ -5,12 +5,12 @@ import type { JournalSqlForkCopy } from '../forks/journal-sql-fork-copy'
 import type { AgentSessionJournalOptions } from '../journal-store-contracts'
 import * as automatic from '../submissions/journal-sql-automatic-submission'
 import { JournalGoalAttachmentInverse } from '../writing/journal-goal-attachment-inverse'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   AgentJournalItemIdentity,
   AgentJournalCursor,
   AgentSessionJournalIdentity
-} from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+} from '#shared/agent-session/journal/agent-session-journal-identity'
 import { readJournalSqlWorkAnswer } from '../current-work/journal-sql-work-answer'
 import { JournalEpochReplacements } from '../context-epochs/journal-epoch-replacements'
 import { journalWroteBeforeOpen, sameJournalCursor } from '../replay/journal-cursor'
@@ -26,6 +26,7 @@ import type {
   JournalStagedReceipt
 } from '../writing/journal-row-writer'
 import { AgentSessionJournalError } from '../writing/journal-write-guards'
+import { recordCutChatSends } from '../../../telemetry/native-chat-cut-sends'
 import { SqlJournalQueuedMessages, type JournalSqlQueueWrite } from './journal-sql-queued-messages'
 import { SqlJournalReopenMarks } from '../queued-messages/journal-sql-reopen-marks'
 import type { JournalQueueReopenCause } from '../queued-messages/queued-message-pause-marks'
@@ -42,7 +43,7 @@ import type { JournalDomainEditLeaseOutcome } from '../queued-messages/journal-d
 /** Every writer command a live handle sends; the open command belongs to the database. */
 export type JournalSqlStoreOperation = Exclude<JournalWriterOperation, { kind: 'open' }>
 
-export type JournalSqlStorePreparation = automatic.JournalAutomaticAnswers & {
+type JournalSqlStorePreparation = automatic.JournalAutomaticAnswers & {
   forkInstall?: JournalForkInstall
   facts?: Omit<JournalWriterHostFacts, 'identity'>
   receipt?: JournalOperationReceipt
@@ -81,7 +82,8 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
     readonly identity: AgentSessionJournalIdentity,
     private target: JournalWriterTarget,
     private readonly now: () => number,
-    opened: JournalWriterCommit
+    opened: JournalWriterCommit,
+    readonly locked: boolean
   ) {
     super()
     this.stateDirectory = database.stateDirectory
@@ -111,26 +113,22 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
     this.queuedMessages.editLeases.adoptDeadline(opened.publication?.editDeadline ?? null)
   }
 
-  static async open(
-    options: Pick<
-      AgentSessionJournalOptions,
-      'database' | 'identity' | 'now' | 'recover' | 'keptWriter' | 'onRecoveryFailure' | 'signal'
-    >
-  ): Promise<SqlAgentSessionJournal> {
+  static async open(options: AgentSessionJournalOptions): Promise<SqlAgentSessionJournal> {
     const { database, identity } = options
     const now = options.now ?? Date.now
     const { target, commit } = await database.openSession(
       identity,
       now(),
-      options.keptWriter ? 'keptWriter' : options.recover,
+      options.locked ? 'locked' : options.keptWriter ? 'keptWriter' : options.recover,
       options.signal
     )
     for (const failure of commit.openRecovery?.failures ?? []) {
       options.onRecoveryFailure?.(failure)
     }
+    recordCutChatSends(commit.openRecovery?.cutSends)
     // The database drains admitted writes on close. An opening command takes no edit leases.
     options.signal?.throwIfAborted()
-    return new SqlAgentSessionJournal(database, identity, target, now, commit)
+    return new SqlAgentSessionJournal(database, identity, target, now, commit, !!options.locked)
   }
 
   /** The immutable physical position this handle opened at; never the reopen floor. */
@@ -167,6 +165,11 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
     operation: JournalSqlStoreOperation,
     prepare?: JournalSqlStorePrepare
   ): Promise<JournalWriterCommit> {
+    if (this.locked) {
+      return Promise.reject(
+        new AgentSessionJournalError('journal_read_only', 'Chat is read-only during a move')
+      )
+    }
     const written = this.admit(async (writer) => {
       const savedAt = this.now()
       const context: JournalReceiptStage = { savedAt, row: receiptRow(operation) }
@@ -284,7 +287,7 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
       const source = {
         ...move,
         path,
-        assets: await receiveAssets(stateDirectory, target.sessionId, path, move.file)
+        assets: await receiveAssets(stateDirectory, target.sessionId, path, move.file, move.botMove)
       }
       return await this.admit((writer) =>
         stageMovedChat(writer, { ...input, target, identity, source })
@@ -360,7 +363,9 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
       return this.closing
     }
     this.queuedMessages.editLeases.dispose()
-    const released = this.write({ kind: 'edit-lease', operation: { kind: 'release-owner' } })
+    const released = this.locked
+      ? Promise.resolve()
+      : this.write({ kind: 'edit-lease', operation: { kind: 'release-owner' } })
     this.closed = true
     return (this.closing = released.then(() => undefined))
   }

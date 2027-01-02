@@ -2,9 +2,10 @@
 // limits are the same as on Slack.
 import type { InboundMessage } from './admission'
 
-export const MAX_BOT_ASKS_IN_A_ROW = 6
-export const MAX_BOT_STARTS = 20
-export const BOT_START_WINDOW_MS = 5 * 60_000
+/** Only stops a runaway loop: a writer and a reviewer need more than a few rounds. */
+export const MAX_BOT_ASKS_IN_A_ROW = 20
+const MAX_BOT_STARTS = 20
+const BOT_START_WINDOW_MS = 5 * 60_000
 const MAX_KEYS = 2_000
 
 function setNewest<T>(map: Map<string, T>, key: string, value: T): void {

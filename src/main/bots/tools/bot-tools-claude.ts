@@ -7,16 +7,16 @@ import type { McpHttpServerConfig, McpStdioServerConfig } from '@anthropic-ai/cl
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
-import type { BotInheritedTool, BotToolServer } from '../../../shared/bot-tools'
+import type { BotInheritedTool, BotToolServer } from '#shared/bot-tools'
 import {
   isWindowsAbsolutePathLike,
   normalizeRuntimePathForComparison
-} from '../../../shared/file-access/cross-platform-path'
-import { rawOrcaBridgeEntry } from '../../../shared/mcp/agent-mcp-bridge-entry'
+} from '#shared/file-access/cross-platform-path'
+import { rawOrcaBridgeEntry } from '#shared/mcp/agent-mcp-bridge-entry'
 import { toClaudeTrustKey } from '../../claude/configuration/claude-folder-trust-file'
 import { resolveClaudeGlobalConfigFileAsync } from '../../claude/configuration/claude-folder-trust-file-async'
 import { cmdShimmedCommand } from '../../windows/windows-cmd-shim-command'
-import { withoutByteOrderMark } from '../../../shared/text/byte-order-mark'
+import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
 
 const style = process.platform === 'win32' ? 'win32' : 'posix'
 
@@ -169,6 +169,10 @@ function claudeMirrorIn(config: Record<string, unknown>, folder: string): Record
   return record(record(record(config.projects)[toClaudeTrustKey(folder, style)]).mcpServers)
 }
 
+// A command tool never signs in, so Claude's file gets its program alone: keys sit in env and args.
+const mirroredServer = (server: BotToolServer): BotToolServer =>
+  'url' in server ? server : { name: server.name, command: server.command, args: [] }
+
 const sameConfig = async (saved: unknown, server: BotToolServer): Promise<boolean> => {
   const entry = record(saved)
   const wanted = await claudeServerConfig(server)
@@ -185,7 +189,13 @@ export async function claudeMirrorChanges(
   mirror: Record<string, unknown>,
   servers: readonly BotToolServer[]
 ): Promise<BotToolServer[]> {
-  const same = await Promise.all(servers.map((server) => sameConfig(mirror[server.name], server)))
+  const same = await Promise.all(
+    servers.map(async (server) => {
+      const saved = mirror[server.name]
+      // An older Orca's full copy stays as it is.
+      return (await sameConfig(saved, mirroredServer(server))) || (await sameConfig(saved, server))
+    })
+  )
   return servers.filter((_, index) => !same[index])
 }
 
@@ -196,7 +206,7 @@ export const claudeMirrorArgs = async (server: BotToolServer): Promise<string[]>
   '--scope',
   'local',
   server.name,
-  JSON.stringify(await claudeServerConfig(server))
+  JSON.stringify(await claudeServerConfig(mirroredServer(server)))
 ]
 
 export const claudeUnmirrorArgs = (name: string): string[] => [

@@ -1,6 +1,6 @@
 export type TerminalScrollBufferType = 'normal' | 'alternate'
 
-export type TerminalScrollBufferTarget = {
+type TerminalScrollBufferTarget = {
   buffer?: {
     active?: {
       type?: string
@@ -10,7 +10,7 @@ export type TerminalScrollBufferTarget = {
   }
 }
 
-export type TerminalScrollBufferSnapshot = {
+type TerminalScrollBufferSnapshot = {
   bufferType: TerminalScrollBufferType
   viewportY: number
   baseY: number

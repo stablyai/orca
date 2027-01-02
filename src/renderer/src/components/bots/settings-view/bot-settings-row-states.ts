@@ -1,17 +1,15 @@
 // Row states for a bot's settings: the short value at a Settings row's end, and the longer lines its pages show.
 import { translate } from '@/i18n/i18n'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
-import type { BotTools } from '../../../../../shared/bot-tools'
-import type {
-  BotLookAround,
-  LookAroundEvery
-} from '../../../../../shared/bots/look-around/bot-look-around'
+import type { BotTools } from '#shared/bot-tools'
+import type { BotLookAround, LookAroundEvery } from '#shared/bots/look-around/bot-look-around'
 import {
   botLookAroundLine,
   type BotSettingsLineWords
-} from '../../../../../shared/bots/settings/bot-settings-row-lines'
-import type { BotTidyUp } from '../../../../../shared/bots/soul-memory/bot-tidy-up'
-import { botToolsLine } from '../../../../../shared/bots/tools/bot-tool-labels'
+} from '#shared/bots/settings/bot-settings-row-lines'
+import type { BotTidyUp } from '#shared/bots/soul-memory/bot-tidy-up'
+import { botToolsLine } from '#shared/bots/tools/bot-tool-labels'
+import { everyLabel } from '../automations/bot-upcoming-copy'
 
 const none = (): string => translate('bots.settingsPage.none', 'None')
 
@@ -26,9 +24,9 @@ const LINE_WORDS: BotSettingsLineWords = {
   format: (at, options) => uiDateTimeFormat(options).format(at)
 }
 
-/** "Every 4 hours, 8 AM to 8 PM · last looked 12:04 PM". */
+/** "8 AM to 8 PM, every 4 hours · last looked 12:04 PM". */
 export function lookAroundLine(setting: BotLookAround, lastLookedAt: number | undefined): string {
-  return botLookAroundLine(setting, lastLookedAt, LINE_WORDS)
+  return botLookAroundLine(setting, lastLookedAt, { ...LINE_WORDS, lookEvery: everyLabel })
 }
 
 /** "7 files": MEMORY.md and its topic files; null before the folder is read. */

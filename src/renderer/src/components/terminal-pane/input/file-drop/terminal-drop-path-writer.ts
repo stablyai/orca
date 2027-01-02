@@ -1,17 +1,10 @@
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
-import { separateImagePasteFromFollowingText } from '../../../../../../shared/terminal/input/image-paste-following-text'
-import { hasControlByte } from '../../../../../../shared/shell/launch/startup-command-submission'
-import {
-  shellEscapePath,
-  type TerminalTargetShell
-} from '../../../../../../shared/shell/launch/shell-path-quoting'
+import { separateImagePasteFromFollowingText } from '#shared/terminal/input/image-paste-following-text'
+import { hasControlByte } from '#shared/shell/launch/startup-command-submission'
+import { shellEscapePath, type TerminalTargetShell } from '#shared/shell/launch/shell-path-quoting'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
-import { wrapTerminalBracketedPasteText } from '../../../../../../shared/terminal/input/terminal-bracketed-paste-text'
-import {
-  canPasteImageDropPathRaw,
-  formatImageDropPasteText,
-  isImageDropPath
-} from '../../../../../../shared/terminal/input/image-path-paste'
+import { wrapTerminalBracketedPasteText } from '#shared/terminal/input/terminal-bracketed-paste-text'
+import { formatImageDropPasteText, isImageDropPath } from '#shared/terminal/input/image-path-paste'
 import {
   type CapturedTerminalDropTarget,
   getCurrentTerminalDropTransport
@@ -109,23 +102,15 @@ export async function writeTerminalDropPathsToCapturedTarget({
       return result(true, 'draft-typed')
     }
     // TUIs detect image attachments from bracketed paths (like clipboard screenshots). Paste safe paths raw and shell-sensitive paths escaped; agents undo escapes. Control-byte paths that framing would alter, and non-images, stay typed and shell-escaped.
-    // Separate adjacent paths unless both are raw image frames: TUIs self-delimit those, but shells ignore frame boundaries and need a separator for escaped paths.
+    // Shells ignore paste frame boundaries, so every path needs a separator before the next one.
     const imagePasteText = isImageDropPath(path)
       ? formatImageDropPasteText(path, targetShell)
       : null
-    const pathIsRawPasteImage = imagePasteText === path
-    const nextPath = pending[position + 1]?.path
-    const nextPathIsRawPasteImage =
-      nextPath !== undefined &&
-      isImageDropPath(nextPath) &&
-      canPasteImageDropPathRaw(nextPath, targetShell)
-    const needsSeparatorAfterImage =
-      nextPath !== undefined && !(pathIsRawPasteImage && nextPathIsRawPasteImage)
     const payload =
       imagePasteText !== null
         ? separateImagePasteFromFollowingText(
             wrapTerminalBracketedPasteText(imagePasteText),
-            needsSeparatorAfterImage
+            position < pending.length - 1
           )
         : `${formatDroppedPathForShell(path, targetShell)} `
     // A path held for a reconnect that never delivers it missed its terminal; the terminal did not refuse it.

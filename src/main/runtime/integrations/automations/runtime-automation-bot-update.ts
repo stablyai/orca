@@ -4,10 +4,11 @@ import type {
   Automation,
   AutomationBotTarget,
   AutomationUpdateInput
-} from '../../../../shared/automations/automation-definition'
+} from '#shared/automations/automation-definition'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import { botAutomationSetup } from '../../../../shared/bots/settings/bot-agent-setup'
+import { botAutomationSetup } from '#shared/bots/settings/bot-agent-setup'
 import { resultPlaceApp } from '../../../bots/runs/bot-result-place'
+import { assertCodeAccess } from '../../../automations/github-code-access'
 import { withPatchPlaceRefs } from '../../../automations/bot-automation-place-refs'
 import {
   assertCloudTakesTriggers,
@@ -18,8 +19,9 @@ import type {
   RuntimeAutomationCreateInput,
   RuntimeAutomationUpdateInput
 } from './runtime-automation-run-context'
-import type { Bot } from '../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
+  assertBotAutomationAgentExists,
   assertBotHearsEventTriggers,
   assertNoBotOwnedSettings,
   botAutomationAgent,
@@ -49,6 +51,7 @@ type BotAutomationLookups = Pick<
   | 'triggerPeople'
   | 'localTriggerRefs'
   | 'cloudTriggers'
+  | 'gitHubState'
   | 'placeRefs'
   | 'resultPlaces'
   | 'botChat'
@@ -69,6 +72,7 @@ export async function botAutomationCreateRules(
           github2: true,
           workflows: true,
           ciFinished: true,
+          releases: true,
           except: true,
           project: true
         },
@@ -86,6 +90,9 @@ export async function botAutomationCreateRules(
         (...asked) => lookups.resultPlaces(bot, input.askers, ...asked)
       )
     : {}
+  if (bot) {
+    await assertCodeAccess(lookups.gitHubState, bot, placed.on)
+  }
   return { on: placed.on ?? rules, bot: placed.bot ?? inChat }
 }
 
@@ -107,6 +114,9 @@ export async function patchBotAutomationUpdate(
     : patch.bot
       ? botAutomationAgent(patch.bot, bot)
       : botAutomationSetup(current.bot, bot).agent
+  if (patch.bot) {
+    assertBotAutomationAgentExists(store, patch.bot, current.bot)
+  }
   assertNoBotOwnedSettings(updates, agent)
   patch.bot &&= await withCheckedBotChat(
     withSavedHome(patch.bot, current.bot),
@@ -134,6 +144,16 @@ export async function patchBotAutomationUpdate(
       bot && ((...asked) => lookups.resultPlaces(bot, updates.askers, ...asked))
     )
   )
+  if (bot) {
+    // Another bot can listen in other accounts, so what was saved for the last one says nothing of it.
+    const moved = bot.id !== current.bot.botId
+    await assertCodeAccess(
+      lookups.gitHubState,
+      bot,
+      patch.on ?? (moved ? current.on : undefined),
+      moved ? [] : current.on
+    )
+  }
   // Whoever changes what is posted there must see the place, also one the edit keeps; outside Slack
   // another bot must reach it too.
   const place = patch.bot?.resultsTo ?? current.bot.resultsTo

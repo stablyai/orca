@@ -11,7 +11,7 @@ const OUTPUT_IN_FLIGHT_MAX_BYTES = 512 * 1024
 const OUTPUT_PENDING_MAX_BYTES = 256 * 1024
 const INITIAL_PENDING_MAX_BYTES = 256 * 1024
 
-export type TerminalPreviewOutputMeta = {
+type TerminalPreviewOutputMeta = {
   seq?: number
   rawLength?: number
   transformed?: boolean

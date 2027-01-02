@@ -1,5 +1,5 @@
-import type { BotRowLine } from '../../../../src/shared/bots/sidebar/bot-row-line'
-import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
+import type { BotRowLine } from '#shared/bots/sidebar/bot-row-line'
+import type { ConnectorAccessRequest } from '#shared/connector-bot-access-contract'
 import type { MobileBotAvatarSource } from '../../bots/host-bot-row-facts'
 import { areStructurallyEqual } from '../../worktree/catalog/structural-equality'
 import type { HomeBotRow } from './home-bot-row-views'
@@ -63,6 +63,8 @@ function sameBotRowLine(a: BotRowLine | null, b: BotRowLine | null): boolean {
     return false
   }
   switch (a.kind) {
+    case 'moving':
+      return b.kind === 'moving' && a.text === b.text
     case 'paused':
     case 'permissionNeeded':
     case 'reading':

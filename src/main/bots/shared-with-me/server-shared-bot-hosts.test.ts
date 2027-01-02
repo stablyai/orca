@@ -3,8 +3,8 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
-import type { ConnectorShareAcceptRequest } from '#shared/connector-share-contract'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { ConnectorShareAcceptRequest } from '#shared/connectors/connector-share-contract'
 import { sealBotTeamShareOffer } from '#shared/bots/sharing/bot-team-share-seal'
 import { NODE_PAIRED_E2EE_PRIMITIVES } from '#shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
 import {
@@ -13,7 +13,6 @@ import {
   sharedHostKey,
   sharedHostsReady
 } from '#shared/remote-runtime/pairing/shared-host-keys'
-import { createOrcadPairedEnvironmentOptions } from '../../orcad/host-runtime/orcad-paired-environment-options'
 import { initializeActiveTeamProfile } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import { personWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 import { teammateViewOwner } from '#shared/workspace/identity/teammate-view-owner-name'
@@ -21,6 +20,11 @@ import { withTeamSharingOn } from '../team-share/team-sharing-switch.test-fixtur
 import { keepServerSharedBotHosts } from './server-shared-bot-hosts'
 import { SHARED_BOT_HOSTS_FILENAME } from './shared-bot-host-store'
 import type { MineShare } from './shared-bot-pairing'
+
+import { setAllWindowBroadcaster } from '../../host/full-window-broadcast-port'
+import { registerSharedBotHostsHandlers } from '../../ipc/shared-bot-hosts'
+import { setSharedHostsOwner } from './runtime-environment-shared-hosts'
+import { remoteRuntimeSubscriptions as streams } from '../../runtime/environments/saved-runtime-environments'
 
 const b64 = (bytes: Uint8Array): string => Buffer.from(bytes).toString('base64')
 const HOST_KEY = b64(NODE_PAIRED_E2EE_PRIMITIVES.generateKeyPair().publicKey)
@@ -53,15 +57,15 @@ const ivy = (state: MineShare['state']): MineShare => ({
 /** Orca Cloud and the sharer, as one server's connector reaches them. */
 function cloud(shares: Record<string, MineShare[]>, first: string | null = 'bea') {
   const world = { account: first, reachable: true, accepts: 0, shares }
-  let switched = (): void => {}
+  const switched = new Set<(account: string | null) => void>()
   let signingOut = false
   const mine = () => world.shares[world.account ?? ''] ?? []
   const connector = {
     origin: () => 'https://cloud.example',
     isSigningOut: () => signingOut,
     invites: { up: true, listen: () => () => true, releaseShares: () => {} },
-    onAccountSwitched: (listener: typeof switched) => {
-      switched = listener
+    onAccountSwitched: (listener: (account: string | null) => void) => {
+      switched.add(listener)
     },
     readShares: async () =>
       world.account === null
@@ -110,13 +114,13 @@ function cloud(shares: Record<string, MineShare[]>, first: string | null = 'bea'
     signIn: (dir: string, account: string | null) => {
       world.account = account
       openProfile(dir, account)
-      return () => switched()
+      return () => switched.forEach((listener) => listener(account))
     },
     /** The connector leaves first; the profile names the account until the cloud heard of it. */
     startSignOut: () => {
       world.account = null
       signingOut = true
-      switched()
+      switched.forEach((listener) => listener(null))
     }
   }
 }
@@ -355,10 +359,79 @@ describe("a server's shared agents", () => {
     expect(listed()).toEqual([])
     expect(saved(dir)).not.toContain(again)
   })
+})
 
-  it("leaves the file to the window's process in the desktop's backend", async () => {
-    expect(createOrcadPairedEnvironmentOptions(null).sharedHosts).toBeNull()
+function backend(dir: string, { connector, world }: ReturnType<typeof cloud>) {
+  // Another file in this worker may have left its window broadcast behind.
+  setAllWindowBroadcaster(null)
+  const lifetime = new AbortController()
+  const account = () => world.account
+  const backendCloud = { ...connector, knownAccount: account, signedInAccount: account }
+  const bots = {
+    getConnectorCloud: () => backendCloud,
+    onBotShareHostKeyReady: () => () => {},
+    notifySharedBotsChanged: () => {}
+  }
+  cleanups.push(() => {
+    lifetime.abort()
+    setSharedHostsOwner(null)
+  })
+  type Options = Parameters<typeof registerSharedBotHostsHandlers>[0]
+  return registerSharedBotHostsHandlers({
+    userDataPath: dir,
+    backendLifetime: lifetime.signal,
+    registrar: { handle: () => {} },
+    onFocus: () => {},
+    isFenced: () => lifetime.signal.aborted,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the connector and host key are used.
+    runtime: { parts: { bots, host: {} } } as unknown as Options['runtime'],
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: no local agents or legacy homes.
+    store: { getBots: () => [], getFolderWorkspaces: () => [] } as unknown as Options['store']
+  })
+}
+
+describe('backend shared agents', () => {
+  it('withdraws the old account’s list and signing keys even when offline', async () => {
+    const dir = folder()
+    const bea = cloud({ bea: [ivy('ready')] })
+    const seed = serve(dir, bea)
+    await paired(seed)
+    seed.stop()
+    bea.world.reachable = false
+    const hosts = backend(dir, bea)
     await sharedHostsReady()
+    expect(listed()).toEqual(['Ivy'])
+    bea.signIn(dir, 'cy')()
     expect(listed()).toEqual([])
+    await hosts.refresh()
+    expect(listed()).toEqual([])
+  })
+
+  it('closes remote teammate streams on account change and sharing off', async () => {
+    const dir = folder()
+    const bea = cloud({})
+    backend(dir, bea)
+    await sharedHostsReady()
+    const hold = () =>
+      streams.set(VIEW, {
+        requestId: VIEW,
+        environmentId: VIEW,
+        ownerWebContentsId: 1,
+        setupController: new AbortController(),
+        disposeRendererLifetime: () => {},
+        notifyClosed: () => {},
+        close: () => {},
+        sendBinary: () => false
+      })
+    cleanups.push(() => streams.delete(VIEW))
+    hold()
+    bea.signIn(dir, 'cy')()
+    expect.soft(streams.has(VIEW)).toBe(false)
+    hold()
+    vi.stubEnv('ORCA_TEST_TEAM_SHARING', '0')
+    openProfile(dir, null)
+    await Promise.resolve()
+    vi.unstubAllEnvs()
+    expect(streams.has(VIEW)).toBe(false)
   })
 })

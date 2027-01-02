@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { SidebarActivityBadge, useSidebarActivitySummary } from './sidebar-activity-badge'
 import { activityThreadStatusId } from '@/components/activity/threads/activity-thread-presentation'
-import { agentListStatusNeedsYou } from '../../../../../shared/agent-status/presentation/agent-list-status'
+import { agentListStatusNeedsYou } from '#shared/agent-status/presentation/agent-list-status'
 import { Collapse } from '@/components/ui/collapse'
 import { Input } from '@/components/ui/input'
 import { useAppStore } from '@/store'
@@ -19,7 +19,7 @@ import { ActivityThreadOptionsMenu } from '@/components/activity/thread-list/act
 import type {
   ActivityGroupBy,
   ThreadReadFilter
-} from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
+} from '#shared/agent-status/presentation/agents-view-thread-filters'
 import {
   selectDetectedWorktreesByRepo,
   selectFolderWorkspaces,

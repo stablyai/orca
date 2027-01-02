@@ -1,5 +1,5 @@
-import { ClaudeSessionContinuationTracker } from '#shared/agent-hook-listener/claude-session-continuation'
-import { isClaudeSessionId } from '#shared/agent-hook-listener/claude-job-state'
+import { ClaudeSessionContinuationTracker } from '#shared/agent-hook-listener/providers/claude/session-continuation/claude-session-continuation'
+import { isClaudeSessionId } from '#shared/agent-hook-listener/providers/claude/session-continuation/claude-job-state'
 import { normalizeAgentProviderSession } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV } from '#shared/agent-launch/startup/setup-agent-sequencing'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'

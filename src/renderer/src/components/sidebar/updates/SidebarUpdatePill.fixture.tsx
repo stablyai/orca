@@ -1,10 +1,16 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { SidebarUpdatePill } from './SidebarUpdatePill'
 
-export const appUpdateAvailable = defineFixture({
+export const readyManualWithCardMinimized = defineFixture({
   width: 280,
   store: {
-    updateStatus: { state: 'available', version: '1.5.0', changelog: null }
+    updateStatus: {
+      state: 'error',
+      message: 'Quit Orca. Reopen after installation.',
+      version: '1.5.0',
+      installOnQuit: true
+    },
+    updateCardCollapsed: true
   },
   render: () => (
     <div className="bg-worktree-sidebar py-2">

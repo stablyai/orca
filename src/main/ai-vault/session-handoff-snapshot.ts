@@ -72,7 +72,9 @@ async function readCapturedSqliteHandoffText(
     ...row,
     agent,
     platform: process.platform,
-    signal
+    signal,
+    // The new agent needs what others said in the room, which search leaves out.
+    keepOrcaContext: true
   })
   if (incomplete) {
     return ''

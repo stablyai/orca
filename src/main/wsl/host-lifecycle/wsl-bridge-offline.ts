@@ -14,18 +14,18 @@ import {
   wslHostMovableDistroOfPath,
   wslUncPathSubject,
   type WslUncPathSubject
-} from '../../../shared/file-access/wsl-paths'
-import { wslMappedDrivePathToShare } from '../../../shared/wsl-move/wsl-mapped-drive-share-path'
+} from '#shared/file-access/wsl-paths'
+import { wslMappedDrivePathToShare } from '#shared/wsl-move/wsl-mapped-drive-share-path'
 import { wslMappedDriveLastKnownWslShare } from '../filesystem/wsl-mapped-drive-last-known-read'
-import { splitWorktreeId, splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
+import { splitWorktreeId, splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import {
   WSL_BRIDGE_OFFLINE_CODE,
   wslBridgeOfflineMessage
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+} from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 
 let offline = false
 let tellBackOnline: (() => void) | null = null

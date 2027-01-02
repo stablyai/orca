@@ -18,7 +18,7 @@ import type { SenderRole } from '../../local-connectors/sender-role'
 import type { ChatAppFiles } from './chat-app-files'
 import { forwardedContext } from './chat-app-forwards'
 import type { ChatAppInboxAccount } from './chat-app-inbox'
-import { tagNote, type NameOf } from './chat-app-tags'
+import { tagNote, withoutAgentTags, type NameOf } from './chat-app-tags'
 
 const QUOTE_MAX_CHARS = 8_000
 
@@ -43,60 +43,74 @@ export type Asked = {
   role: SenderRole
 }
 
+type AccessOf = (author?: Partial<Sender>) => { noAccess?: true }
+
+/** The words of the message that this one is about, with its files. */
+function aboutText(about: ChatIncoming['replyTo'], fileLines: string[] = []): string {
+  return formatInboundPromptWithAttachments(
+    [sliceAtCodeUnitLimit(about?.text?.trim() ?? '', QUOTE_MAX_CHARS)],
+    fileLines
+  )
+}
+
+function saidBefore(
+  said: readonly { sender?: Partial<Sender>; text: string }[],
+  me: string,
+  access: AccessOf
+): ConnectorContextItem[] {
+  return said.map(({ sender: author, text }) =>
+    author?.id === me
+      ? { kind: 'bot', ...(author.name ? { name: author.name } : {}), text }
+      : localConnectorContextItem(
+          { userId: author?.id ?? '', name: author?.name, text },
+          access(author).noAccess ? null : 'member'
+        )
+  )
+}
+
+function quotedContext(
+  author: Partial<Sender> | undefined,
+  text: string,
+  access: AccessOf
+): ConnectorContextItem {
+  return {
+    kind: 'quoted',
+    ...(author?.name ? { name: author.name } : {}),
+    ...access(author),
+    text
+  }
+}
+
 /** What the assistant gets of a message. */
 export function startInputOf(
   asked: Asked,
   key: { source: 'plugin'; externalId: string },
   /** `nameOf`: of somebody whom the app may tag there; left out if it tags nobody. */
-  {
-    access,
-    nameOf
-  }: { access: (author?: Partial<Sender>) => { noAccess?: true }; nameOf?: NameOf },
+  { access, nameOf }: { access: AccessOf; nameOf?: NameOf },
   files?: ChatAppFiles
 ): ConnectorStartInput {
   const { account, bot, message, quoted, opening, isGroup, earlier, role } = asked
-  const forwarded = forwardedContext(message)
   const hasForwarded = Boolean(message.forwarded?.length)
   const text = formatInboundPromptWithAttachments(
     [asked.text || (hasForwarded ? 'Forwarded message.' : '')],
     files?.lines[0] ?? []
   )
   const { chat, sender } = message
-  const quote = formatInboundPromptWithAttachments(
-    [sliceAtCodeUnitLimit(quoted?.text?.trim() ?? '', QUOTE_MAX_CHARS)],
-    files?.lines[1] ?? []
-  )
-  const first = formatInboundPromptWithAttachments(
-    [sliceAtCodeUnitLimit(opening?.text?.trim() ?? '', QUOTE_MAX_CHARS)],
-    files?.lines[2] ?? []
-  )
+  const quote = aboutText(quoted, files?.lines[1])
+  const first = aboutText(opening, files?.lines[2])
   const before = earlier.filter(
     ({ id }) => (!quote || id !== quoted?.id) && (!first || id !== opening?.id)
   )
   const context: ConnectorContextItem[] = [
-    ...(first ? [{ sender: opening?.sender, text: first }] : []),
-    ...before
-  ].map(({ sender: author, text: words }) =>
-    author?.id === account.me
-      ? { kind: 'bot', ...(author.name ? { name: author.name } : {}), text: words }
-      : localConnectorContextItem(
-          { userId: author?.id ?? '', name: author?.name, text: words },
-          access(author).noAccess ? null : 'member'
-        )
-  )
-  if (asked.isCut) {
-    context.push({ kind: 'unreadable' })
-  }
-  if (quote) {
-    const { name } = quoted?.sender ?? {}
-    context.push({
-      kind: 'quoted',
-      ...(name ? { name } : {}),
-      ...access(quoted?.sender),
-      text: quote
-    })
-  }
-  context.push(...forwarded)
+    ...saidBefore(
+      [...(first ? [{ sender: opening?.sender, text: first }] : []), ...before],
+      account.me,
+      access
+    ),
+    ...(asked.isCut ? [{ kind: 'unreadable' as const }] : []),
+    ...(quote ? [quotedContext(quoted?.sender, quote, access)] : []),
+    ...forwardedContext(message)
+  ]
   const asker: ConnectorAsker = {
     userId: sender.id,
     ...(sender.name ? { name: sender.name } : {}),
@@ -126,6 +140,34 @@ export function startInputOf(
     prompt: text,
     asker: { ...asker, ...(note ? { note } : {}) },
     ...(files ? { images: files.images } : {}),
+    ...(hasForwarded || !asked.text ? { notAnAnswer: true as const } : {}),
     reply: { account: localReplyAccount(key)!, bindingId: account.binding }
+  }
+}
+
+/** `isLinked`: the chat has read the start of its thread already. */
+export function aboutWhat(
+  { replyTo, threadStart, forwarded = [] }: ChatIncoming,
+  isLinked: boolean
+) {
+  const start = isLinked ? undefined : threadStart
+  const isSame = replyTo?.id === start?.id
+  const quoted =
+    isSame && start
+      ? {
+          ...start,
+          sender: start.sender ?? replyTo?.sender,
+          text: start.text ?? replyTo?.text,
+          files: start.files ?? replyTo?.files
+        }
+      : (replyTo ?? start)
+  const plain = <Q extends { text?: string }>(quote: Q | undefined) =>
+    quote?.text ? { ...quote, text: withoutAgentTags(quote.text) } : quote
+  return {
+    quoted: plain(quoted),
+    opening: isSame || !replyTo ? undefined : plain(start),
+    hasWords: [quoted, start, ...forwarded].some(
+      (words) => words?.text?.trim() || words?.files?.length
+    )
   }
 }

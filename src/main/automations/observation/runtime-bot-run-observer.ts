@@ -1,12 +1,9 @@
 // Reattaches a retained bot automation run after restart so it watches its turn and delivers its result.
-import type {
-  Automation,
-  AutomationBotResultsTo
-} from '../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import type { Bot } from '../../../shared/bot-types'
-import { botAutomationSetup, botOnSetup } from '../../../shared/bots/settings/bot-agent-setup'
-import { LINEAR_ISSUE_KEY_PATTERN } from '../../../shared/connector-bot-linear-contract'
+import type { Automation, AutomationBotResultsTo } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import type { Bot } from '#shared/bot-types'
+import { botAutomationSetup, botOnSetup } from '#shared/bots/settings/bot-agent-setup'
+import { LINEAR_ISSUE_KEY_PATTERN } from '#shared/connector-bot-linear-contract'
 import { runtimeBotAutomationSessions } from '../../bots/runs/bot-automation-sessions'
 import { runtimeBotRunResults } from '../../bots/runs/bot-run-results'
 import type { BotRunSend } from '../../bots/runs/bot-run-turn-watch'
@@ -19,6 +16,7 @@ import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-w
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { watchAndDeliverBotRun } from '../bot-run-watch-delivery'
+import { eventHasNoThread } from '../launch/automation-launch'
 import type { AutomationRunCompletionObservation } from './run-completion-watcher'
 import { resolveAutomationChatRunMessageId } from './runtime-chat-run-observer'
 
@@ -46,6 +44,9 @@ export function resolveReattachedBotRunDeliveryTarget(
   const { event } = run
   if (run.trigger !== 'event') {
     return { runsIn, resultsTo: 'none', ownsConversation: runsIn === 'new' }
+  }
+  if (eventHasNoThread(event)) {
+    return { runsIn, resultsTo: 'chat', ownsConversation: runsIn === 'new' }
   }
   if (runsIn === 'chat' && event?.conversation) {
     return {

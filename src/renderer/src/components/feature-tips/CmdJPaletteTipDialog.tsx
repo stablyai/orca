@@ -1,5 +1,5 @@
 import type { JSX } from 'react'
-import type { FeatureTip } from '../../../../shared/feature-education/feature-tips'
+import type { FeatureTip } from '#shared/feature-education/feature-tips'
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { formatShortcutLabel, useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { CmdJPaletteFeatureTipVisual } from './CmdJPaletteFeatureTipVisual'

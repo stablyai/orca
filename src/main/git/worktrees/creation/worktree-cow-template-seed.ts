@@ -27,7 +27,7 @@ import {
   verifyWorktreePreparationLockAtPath
 } from './worktree-preparation-lock'
 
-export type CowTemplateSeedOutcome = 'seeded' | 'fallback' | 'target-exists'
+type CowTemplateSeedOutcome = 'seeded' | 'fallback' | 'target-exists'
 
 const GITATTRIBUTES_DIFF_TIMEOUT_MS = 5_000
 

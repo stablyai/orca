@@ -5,6 +5,7 @@ import { getRelativePathInsideRoot, joinPath } from '@/lib/path'
 import { getWorkspaceFilePreviewPlan } from '@/lib/browser/documents/file-preview'
 import type { AppState } from '@/store/types'
 import { parseLocalFileUrl } from '../../../../../shared/file-links/html-file-url'
+import { withoutPastedWindowsPathWrapping } from '#shared/file-access/typed-wsl-host-path'
 import { authorityKey } from '../../../../../shared/execution-host/host-authority'
 import { resolveOwner } from '../../workspace/ownership/resolve-owner'
 import { translate } from '@/i18n/i18n'
@@ -15,7 +16,7 @@ function workspaceHostKey(state: AppState, workspaceId: string): string | null {
   return match.kind === 'resolved' ? authorityKey(match.owner) : null
 }
 
-export type WorkspaceDocAddressTarget =
+type WorkspaceDocAddressTarget =
   | { status: 'workspace-doc'; docLocation: BrowserPageDocLocation }
   | { status: 'unsupported'; message: string }
   | { status: 'not-a-workspace-doc' }
@@ -92,7 +93,11 @@ export function resolveTypedWorkspaceDocAddress(
   currentWorktreeId: string,
   typed: string
 ): WorkspaceDocAddressTarget {
-  return resolveWorkspaceDocAddressTarget(state, currentWorktreeId, stripDocFragment(typed.trim()))
+  // Explorer's "Copy as path" puts a Windows path in quotes.
+  const unwrapped = withoutPastedWindowsPathWrapping(typed.trim())
+  // Windows writes ./a/b as .\a\b
+  const address = unwrapped.startsWith('.\\') ? unwrapped.replaceAll('\\', '/') : unwrapped
+  return resolveWorkspaceDocAddressTarget(state, currentWorktreeId, stripDocFragment(address))
 }
 
 /** Resolve previewable documents before URL handling turns paths into local file:// that client guests refuse or remote hosts misresolve. Absolute paths try current then known roots; ./ paths use current only. Bare relative text is hostname-ambiguous and stays a URL. */

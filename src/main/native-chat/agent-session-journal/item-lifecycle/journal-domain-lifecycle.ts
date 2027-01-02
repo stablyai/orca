@@ -2,7 +2,7 @@ import { assertJournalDomainItemAuthority } from '../items/journal-domain-item'
 import { applyJournalDomainLifecycleDispatches } from './journal-domain-lifecycle-dispatch'
 import { isDeepStrictEqual } from 'node:util'
 import type Database from '../../../sqlite/sync-database'
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalLifecycleBatchInput } from '../journal-store-contracts'
 import type { JournalWriterPublication } from '../writing/journal-writer-changes'
 import type { JournalWriterCoordinate } from '../journal-writer-effects'
@@ -13,7 +13,8 @@ import {
   removeJournalDomainItem,
   journalDomainEventItem
 } from '../items/journal-domain-item-removal'
-import { agentJournalLinkageFields } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
+import { withSavedToolCallEnd } from '#shared/agent-session/journal/agent-journal-tool-call-lifecycle'
+import { agentJournalLinkageFields } from '#shared/agent-session/journal/agent-session-journal-producer'
 import { journalLifecycleMutationItemId } from '../writing/journal-lifecycle-mutation'
 import {
   partitionJournalLifecycleMutations,
@@ -166,7 +167,10 @@ export function applyJournalDomainLifecycle(
         (mutation.kind === 'tombstone'
           ? tombstone
           : previous &&
-            isDeepStrictEqual(previous.item.body, mutation.body) &&
+            isDeepStrictEqual(
+              previous.item.body,
+              withSavedToolCallEnd(previous.item.body, mutation.body)
+            ) &&
             (!Object.hasOwn(mutation, 'echoOf') ||
               db
                 .prepare(

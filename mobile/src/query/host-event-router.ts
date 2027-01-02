@@ -11,7 +11,7 @@ import {
   subscribeSharedClientEvents,
   type SharedClientEvent
 } from '../transport/connection/shared-client-events'
-import type { RuntimeClientEventStreamMessage } from '../../../src/shared/remote-runtime/session-graph/runtime-client-events'
+import type { RuntimeClientEventStreamMessage } from '#shared/remote-runtime/session-graph/runtime-client-events'
 import { hostScopeKey, type HostQueryKey } from './host-query-key'
 import { invalidateHostSettingsCache } from './host-settings-query'
 
@@ -88,6 +88,26 @@ export function refetchHostQueryAfterInFlight(queryClient: QueryClient, query: Q
   }
   if (query.isActive() && !query.isStatic()) {
     void query.fetch().catch(() => {})
+  }
+}
+
+/**
+ * Marks one target's answers in a family old, for a change this phone made. They are read again when a screen next
+ * enables or mounts them; an answer on its way may predate the change, so it is followed by another read.
+ */
+export function markHostQueriesStale(
+  queryClient: QueryClient,
+  hostId: string,
+  family: string,
+  target: HostQueryKey[3]
+): void {
+  for (const query of queryClient
+    .getQueryCache()
+    .findAll({ queryKey: [...hostScopeKey(hostId), family, target] })) {
+    query.invalidate()
+    if (query.state.fetchStatus === 'fetching') {
+      refetchHostQueryAfterInFlight(queryClient, query)
+    }
   }
 }
 

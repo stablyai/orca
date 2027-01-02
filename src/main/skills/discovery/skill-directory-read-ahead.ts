@@ -8,7 +8,7 @@ const MAX_IN_FLIGHT_DIRECTORY_READS = 3
 // Finished listings the walk has not claimed yet; bounds memory on wide trees.
 const MAX_UNCLAIMED_DIRECTORY_READS = 512
 
-export type DirectoryRead = { resolvedPath: string | null; entries: Dirent[] | null }
+type DirectoryRead = { resolvedPath: string | null; entries: Dirent[] | null }
 
 /** A directory's place in the walk: entry indexes from the root. Lexical order is walk order. */
 export type WalkOrder = readonly number[]
@@ -41,7 +41,7 @@ async function readDirectory(ticket: Ticket, strict: boolean): Promise<Directory
   return { resolvedPath, entries }
 }
 
-export type DirectoryReadAhead = {
+type DirectoryReadAhead = {
   /** The listing the walk needs now; a read started ahead is reused. */
   claim: (dirPath: string, order: WalkOrder) => Promise<DirectoryRead>
   /** The walk will not enter this directory's children; stop reading them ahead. */

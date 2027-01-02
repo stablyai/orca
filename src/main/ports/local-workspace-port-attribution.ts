@@ -1,11 +1,11 @@
 import path from 'node:path'
-import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { WorkspacePortPathIndex } from './workspace-port-path-index'
 import type {
   WorkspacePort,
   WorkspacePortOwner,
   WorkspacePortProbe
-} from '../../shared/workspace/ports/workspace-ports'
+} from '#shared/workspace/ports/workspace-ports'
 import type { CachedAdvertisedUrl } from './advertised-url-cache-update'
 import type { AdvertisedUrlWatcher } from './advertised-url-watcher'
 import { connectHostForBindHost } from './local-workspace-port-address'
@@ -260,9 +260,7 @@ function inferProtocol(port: number): 'http' | 'https' | 'unknown' {
   return HTTP_PORTS.has(port) ? 'http' : 'unknown'
 }
 
-export function isContainerProcess(
-  port: Pick<RawListeningPort, 'processName' | 'commandLine'>
-): boolean {
+function isContainerProcess(port: Pick<RawListeningPort, 'processName' | 'commandLine'>): boolean {
   const haystack = `${port.processName ?? ''} ${port.commandLine ?? ''}`.toLowerCase()
   return /\b(com\.[\w.-]+\.backend|com\.container\w*|container\w*)\b/.test(haystack)
 }

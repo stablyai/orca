@@ -1,16 +1,16 @@
-import { sortWorkItemsByRecency } from '../../../../src/shared/work-items/work-item-order'
+import { sortWorkItemsByRecency } from '#shared/work-items/work-item-order'
 import {
   CROSS_REPO_DISPLAY_LIMIT,
   PER_REPO_FETCH_LIMIT,
   getTaskPagePerRepoLimit
-} from '../../../../src/shared/work-items/work-item-pagination'
+} from '#shared/work-items/work-item-pagination'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 
 /** Rows one page asks each repo for. */
 export const githubRowsPerRepo = (repoCount: number): number =>
   getTaskPagePerRepoLimit(repoCount, PER_REPO_FETCH_LIMIT, CROSS_REPO_DISPLAY_LIMIT)
 
-export type GitHubTaskItem = Extract<TaskItem, { provider: 'github' }>
+type GitHubTaskItem = Extract<TaskItem, { provider: 'github' }>
 
 const repoOf = (item: GitHubTaskItem) => item.source.repoId
 const createdAt = (item: GitHubTaskItem) => Date.parse(item.source.createdAt ?? '')

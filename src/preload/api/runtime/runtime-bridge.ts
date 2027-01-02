@@ -39,14 +39,15 @@ export const runtimeApi = {
       : ipcRenderer.invoke('runtime:call', args),
   subscribe: async (
     args: { method: string; params?: unknown },
-    callback: (response: RuntimeRpcResponse<unknown>) => void
+    callback: (response: RuntimeRpcResponse<unknown>) => void,
+    onLost?: () => void
   ): Promise<RuntimeEnvironmentSubscriptionHandle> => {
     const subscriptionId = `desktop-${crypto.randomUUID()}`
     if (
       documentIpcEnabled &&
       isDocumentRuntimeMethod(BACKEND_RUNTIME_SUBSCRIBE_METHOD, args.method)
     ) {
-      return subscribeRuntime(subscriptionId, args, callback)
+      return subscribeRuntime(subscriptionId, args, callback, onLost)
     }
     const channel = `runtime:subscription:${subscriptionId}`
     const listener = (_event: Electron.IpcRendererEvent, response: RuntimeRpcResponse<unknown>) =>
@@ -181,5 +182,9 @@ export const runtimeApi = {
   onMcpServersChanged: (callback: () => void): (() => void) => {
     const listener = (): void => callback()
     return subscribeToIpc('runtime:mcpServersChanged', listener)
+  },
+  onThreadsChanged: (callback: () => void): (() => void) => {
+    const listener = (): void => callback()
+    return subscribeToIpc('runtime:threadsChanged', listener)
   }
 } satisfies PreloadApi['runtime']

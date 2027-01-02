@@ -1,5 +1,5 @@
 import type { PreloadApi } from '../../../preload/api-types'
-import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import { noopUnsubscribe } from './preload-api/web-storage'
 import { createWebE2EApi } from './preload-api/app/web-e2e-api'
 import {

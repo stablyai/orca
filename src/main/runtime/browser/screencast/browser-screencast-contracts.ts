@@ -1,7 +1,7 @@
 import type {
   BrowserScreencastPointer,
   BrowserScreencastResult
-} from '../../../../shared/browser/runtime/runtime-browser-contracts'
+} from '#shared/browser/runtime/runtime-browser-contracts'
 import type {
   BrowserScreencastFrameBudget,
   BrowserScreencastLane,

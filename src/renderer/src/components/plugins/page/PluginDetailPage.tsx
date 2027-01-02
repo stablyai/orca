@@ -1,5 +1,5 @@
 import { SettingsBackButton } from '@/components/settings/navigation/SettingsBackButton'
-import { pluginDisplayText } from '../../../../../shared/plugins/plugin-display-text'
+import { pluginDisplayText } from '#shared/plugins/plugin-display-text'
 import { Fragment, useEffect, useMemo, useRef } from 'react'
 import { BadgeCheck } from 'lucide-react'
 import { translate } from '@/i18n/i18n'

@@ -43,6 +43,29 @@ describe('Removing the accounts of a chat app', () => {
     }
   )
 
+  it('is no doing of whoever connected it, when it goes later', async () => {
+    world.bot = makeTestBot({ id: 'bot-1' })
+    const { keeper } = await world.startOrca()
+    const { runWithActiveRpcCaller, getActiveRpcActor } =
+      await import('../../runtime/rpc/callers/active-call')
+    const by: ReturnType<typeof getActiveRpcActor>[] = []
+    world.onListed = () => void by.push(getActiveRpcActor())
+    const input = { ...APP, botId: 'bot-1', login: { token: 'first' } }
+    const connect = () => keeper.connect(input)
+    await runWithActiveRpcCaller(
+      { kind: 'desktop' },
+      connect,
+      undefined,
+      undefined,
+      false,
+      undefined,
+      'usr_cleo'
+    )
+    await keeper.forgetPlugin('acme.my-app')
+    await vi.waitFor(() => expect(world.bot?.pluginAccounts).toEqual([]))
+    expect([by[0], by.at(-1)]).toEqual([{ kind: 'teammate', accountId: 'usr_cleo' }, undefined])
+  })
+
   it('leaves nothing of a first login that cannot be saved', async () => {
     const { keeper, store } = await world.startOrca()
     const input = { ...APP, botId: 'bot-1', login: { token: 'first' } }
@@ -159,7 +182,8 @@ describe('Removing the accounts of a chat app', () => {
       getSettings: () => ({}),
       getFolderWorkspaces: () => [],
       getProjectGroups: () => [],
-      flushPendingOrThrowAsync: async (): Promise<void> => undefined
+      flushPendingOrThrowAsync: async (): Promise<void> => undefined,
+      parts: { bots: { getBotOfferRow: () => undefined } }
     }
     const messaging: Partial<BotMessagingHosts> = {}
     const runtime = {
@@ -167,6 +191,7 @@ describe('Removing the accounts of a chat app', () => {
         bots: Object.assign(messaging, {
           notifyBotsChanged: vi.fn(),
           records: {
+            list: () => [],
             update: (...input: Parameters<BotController['update']>) => controller.update(...input)
           }
         }),
@@ -415,6 +440,55 @@ describe('Removing the accounts of a chat app', () => {
     expect(await disconnect('a')).toEqual(off)
     expect(await call('people', { accountId: 'a', query: '' })).toEqual(off)
     expect(bots[0]!.pluginAccounts).toEqual([listed])
+  })
+
+  // Else whoever connects it next would become its owner.
+  it('keeps an account whose login is lost, with its owner, while others come and go', async () => {
+    const { bots, connect, disconnect } = await startApp()
+    const lost = {
+      id: 'samples.my-app/my-app/chat.example.com/lost',
+      pluginKey: 'samples.my-app',
+      appName: 'My App',
+      owner: { id: 'maya' }
+    }
+    bots[0] = { ...bots[0]!, pluginAccounts: [lost] }
+    await connect('first')
+    const listed = () => bots[0]!.pluginAccounts!.map(({ id }) => id.split('/').at(-1))
+    await vi.waitFor(() => expect(listed()).toEqual(['first', 'lost']))
+    expect(bots[0].pluginAccounts).toContainEqual(lost)
+    await disconnect(bots[0].pluginAccounts![0]!.id)
+    await vi.waitFor(() => expect(listed()).toEqual(['lost']))
+    await disconnect(lost.id)
+    expect(listed()).toEqual([])
+  })
+
+  it('does not bring back an account that is removed during a try with a new login', async () => {
+    const { bots, call, disconnect, file, host } = await startApp()
+    await host().ensureStarted()
+    const lost = 'samples.my-app/my-app/chat.example.com/lost'
+    bots[0] = {
+      ...bots[0]!,
+      pluginAccounts: [{ id: lost, pluginKey: 'samples.my-app', appName: 'My App' }]
+    }
+    const [reached, held] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+    world.plugin.me = { id: 'lost', name: 'lost' }
+    world.plugin.onConnect = () => {
+      reached.resolve()
+      return held.promise
+    }
+    const login = { token: 'new' }
+    const again = call('connect', {
+      pluginKey: 'samples.my-app',
+      app: 'my-app',
+      login,
+      accountId: lost
+    })
+    await reached.promise
+    await disconnect(lost)
+    held.resolve()
+    expect(await again).toMatchObject({ value: { status: 'refused', reason: 'gone' } })
+    expect(bots[0].pluginAccounts).toEqual([])
+    await vi.waitFor(() => expect(existsSync(file)).toBe(false))
   })
 
   it('tells two accounts of one name apart', async () => {

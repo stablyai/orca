@@ -23,11 +23,12 @@ trap 'exit 143' TERM
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    --version) [ "$#" -ge 2 ] || fail "--version requires a value."; requested_version="$2"; shift 2 ;;
+    --version= | --install-dir= | --bin-dir=) fail "${1%=} requires a value." ;;
+    --version) [ -n "${2:-}" ] || fail "--version requires a value."; requested_version="$2"; shift 2 ;;
     --version=*) requested_version="${1#--version=}"; shift ;;
-    --install-dir) [ "$#" -ge 2 ] || fail "--install-dir requires a value."; install_root="$2"; shift 2 ;;
+    --install-dir) [ -n "${2:-}" ] || fail "--install-dir requires a value."; install_root="$2"; shift 2 ;;
     --install-dir=*) install_root="${1#--install-dir=}"; shift ;;
-    --bin-dir) [ "$#" -ge 2 ] || fail "--bin-dir requires a value."; bin_dir="$2"; shift 2 ;;
+    --bin-dir) [ -n "${2:-}" ] || fail "--bin-dir requires a value."; bin_dir="$2"; shift 2 ;;
     --bin-dir=*) bin_dir="${1#--bin-dir=}"; shift ;;
     -h | --help) printf 'Usage: install-orca-server.sh [--version <vX.Y.Z>] [--install-dir <dir>] [--bin-dir <dir>]\n'; exit 0 ;;
     *) fail "Unknown option: $1 (run with --help for usage)." ;;

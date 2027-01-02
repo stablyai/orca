@@ -1,11 +1,12 @@
 import * as z from 'zod'
-import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
-import type { MobileRelayHost } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { MobileRelayHost } from '#shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { ReadCrossedReconnectError } from '../../query/host-query-errors'
 import { hostConnectionEpoch } from '../../query/host-status-query'
 import { readViewBase } from '../../query/host-read-client'
 import { relayHostsFeed } from './relay-hosts-feed'
+import { isPairingRefusedReason } from '#shared/remote-runtime/host-status/runtime-host-status'
 import {
   relayHostWorktreeSnapshotRead,
   relayHostWorktreesRead
@@ -17,11 +18,14 @@ import {
 } from '../catalog/worktree-catalog-snapshot-client'
 import { withoutEmptyChats } from '../row-presentation/worktree-host-row-identity'
 import type { Worktree } from '../workspace-list/workspace-list-types'
+import { acceptedRowWrites } from '../catalog/accepted-row-writes'
 import { areWorktreeListsEqual } from '../catalog/worktree-list-snapshot'
 
 export type ServerWorkspaces = {
   hosts: readonly (MobileRelayHost & { rowReturn?: number })[]
   worktrees: readonly Worktree[]
+  /** The last row write this phone had accepted when each server's rows were asked for. */
+  writesSeen?: Readonly<Record<string, number>>
   /** Servers this phone paired with directly when this was read: a restored reply hides them until
    *  the relay list is read again, so they never flash under the desktop on launch. */
   hiddenHostIds?: readonly string[]
@@ -220,6 +224,7 @@ export class ServerRowSnapshots {
 }
 
 export type FetchedServerWorkspaces = {
+  writesSeen: number
   hosts: readonly MobileRelayHost[]
   rows: readonly (readonly Worktree[] | null)[]
   hiddenHostIds: readonly string[]
@@ -229,6 +234,7 @@ export async function fetchServerWorkspaces(
   client: RpcClient,
   snapshots: ServerRowSnapshots
 ): Promise<FetchedServerWorkspaces | null> {
+  const writesSeen = acceptedRowWrites()
   // Every server: an open folder route resolves members on one this phone also pairs with directly.
   const feed = relayHostsFeed(client)
   const epoch = hostConnectionEpoch(client)
@@ -247,10 +253,10 @@ export async function fetchServerWorkspaces(
   if (epoch !== hostConnectionEpoch(client)) {
     throw new ReadCrossedReconnectError()
   }
-  return { hosts: sent, rows, hiddenHostIds }
+  return { hosts: sent, rows, hiddenHostIds, writesSeen }
 }
 
-// Keep rows when their server read failed; drop them only when the desktop drops the server.
+// Keep rows when their server read failed; drop them when the desktop drops the server or it refuses the pairing.
 // Preserve identity on unchanged polls so consumers avoid rebuilding.
 export function applyServerWorkspaces(
   previous: ServerWorkspaces,
@@ -272,8 +278,11 @@ export function applyServerWorkspaces(
     }
     return previousByHost.get(hostId) ?? []
   }
+  const readRows = fetched.hosts.map((host, index) =>
+    isPairingRefusedReason(host.blockedReason) ? [] : fetched.rows[index]
+  )
   const worktrees = fetched.hosts.flatMap((host, index) => {
-    const rows = fetched.rows[index]
+    const rows = readRows[index]
     return rows && host.relay === 'ready' && host.sleepAwareEmptyChats
       ? rows
       : (rows ?? previousRows(host.hostId)).map(withoutEmptyChats)
@@ -287,13 +296,23 @@ export function applyServerWorkspaces(
     fetched.hiddenHostIds.join('\n') === (previous.hiddenHostIds ?? []).join('\n')
       ? previous.hiddenHostIds
       : fetched.hiddenHostIds
+  // Rows kept from an earlier read have seen no newer write.
+  const writesSeen = Object.fromEntries(
+    fetched.hosts.map(({ hostId }, index) => [
+      hostId,
+      readRows[index] ? fetched.writesSeen : (previous.writesSeen?.[hostId] ?? 0)
+    ])
+  )
   const unchanged =
     hosts === previous.hosts &&
     hiddenHostIds === previous.hiddenHostIds &&
+    fetched.hosts.every(
+      ({ hostId }) => writesSeen[hostId] === (previous.writesSeen?.[hostId] ?? 0)
+    ) &&
     areWorktreeListsEqual(worktrees, previous.worktrees)
   return unchanged
     ? previous
-    : { hosts, worktrees, ...(hiddenHostIds?.length ? { hiddenHostIds } : {}) }
+    : { hosts, worktrees, writesSeen, ...(hiddenHostIds?.length ? { hiddenHostIds } : {}) }
 }
 
 // Per reply: the same reply and listing give the same rows, so a list does not rebuild every poll.
@@ -325,6 +344,7 @@ export function listedServerWorkspaces(
       : {
           hosts: workspaces.hosts.filter((host) => isShown(host.hostId)),
           worktrees: workspaces.worktrees.filter((row) => !row.hostId || isShown(row.hostId)),
+          writesSeen: workspaces.writesSeen,
           unlistedHostIds: unlistedIds,
           lineageHosts: workspaces.hosts
         }

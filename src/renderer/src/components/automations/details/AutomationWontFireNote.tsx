@@ -4,7 +4,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/class-names'
 import { manageConnectors } from '@/components/bots/connectors/bot-connector-descriptions'
 import { useTranslate } from '@/i18n/use-translate'
-import { useBots, useBotsEnabled, useBotWebhooks } from '@/lib/bot-catalog'
+import { useBots, useBotsEnabled, useBotTeamsEvents, useBotWebhooks } from '@/lib/bot-catalog'
 import type { Automation } from '../../../../../shared/automations/automation-definition'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -14,7 +14,7 @@ import { useOrcaCloudSignedOut } from '../../bots/connectors/orca-cloud-signed-o
 
 type WontFireProps = { automation: Pick<Automation, 'bot' | 'on' | 'dtstart'> }
 
-/** The host of the automation's bot, whose Orca Cloud says whether webhooks run. */
+/** The host of the automation's bot, whose Orca Cloud says whether webhooks and Teams events run. */
 function automationBotHost(
   automation: WontFireProps['automation'],
   bots: readonly Bot[]
@@ -27,12 +27,14 @@ export function AutomationWontFireMark({
   automation,
   bots
 }: WontFireProps & { bots: readonly Bot[] }): React.JSX.Element | null {
-  const webhooks = useBotWebhooks(automationBotHost(automation, bots))
+  const hostId = automationBotHost(automation, bots)
+  const webhooks = useBotWebhooks(hostId)
   const wontFire = automationWontFire(
     automation,
     useBotsEnabled() ? bots : [],
     webhooks,
-    useOrcaCloudSignedOut()
+    useOrcaCloudSignedOut(),
+    useBotTeamsEvents(hostId)
   )
   if (!wontFire) {
     return null
@@ -62,11 +64,13 @@ export function AutomationWontFireNote({
 }: WontFireProps & { className?: string }): React.JSX.Element {
   const t = useTranslate()
   const bots = useBots(useBotsEnabled())
+  const hostId = automationBotHost(automation, bots)
   const wontFire = automationWontFire(
     automation,
     bots,
-    useBotWebhooks(automationBotHost(automation, bots)),
-    useOrcaCloudSignedOut()
+    useBotWebhooks(hostId),
+    useOrcaCloudSignedOut(),
+    useBotTeamsEvents(hostId)
   )
   return (
     <Collapse open={Boolean(wontFire)}>

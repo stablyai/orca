@@ -11,7 +11,7 @@ import {
 
 /** A picture the element presented: its file, its own media time, the playhead it was presented
  *  at, how many seeks had begun by then, and when it was presented. */
-export type NativeChatVideoPicture = {
+type NativeChatVideoPicture = {
   readonly src: string
   readonly time: number
   readonly at: number

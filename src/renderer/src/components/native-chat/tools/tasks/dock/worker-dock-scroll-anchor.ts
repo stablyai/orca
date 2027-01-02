@@ -59,7 +59,7 @@ export function workerDockScrollAnchorAt(
 }
 
 /** The row Up, Down, Home or End moves focus to; past the last row is `length` (the pill below). */
-export function workerDockRowKeyTarget(key: string, index: number, length: number): number | null {
+function workerDockRowKeyTarget(key: string, index: number, length: number): number | null {
   switch (key) {
     case 'ArrowDown':
       return index + 1

@@ -1,19 +1,17 @@
 import { useCommentField } from '@/components/diff-comments/use-comment-field'
 import React, { useCallback, useState } from 'react'
-import { LoaderCircle, Send } from 'lucide-react'
 import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { CommentSendButton } from '@/components/github/comment-send-button'
 import { cn } from '@/lib/class-names'
 import { GitHubMarkdownComposer } from '@/components/github/GitHubMarkdownComposer'
 import { githubCommentImageUploadAddress } from '@/components/github/github-comment-image-upload-address'
 import { getCommentBodySubmitState } from '@/lib/source-control/review/comments/comment-body-submit-state'
 import { addIssueCommentForRepo } from '@/components/github/github-work-item-comment-mutations'
 import { useUnsentGitHubText } from '@/components/github/use-unsent-github-text'
-import type { PRComment } from '../../../../../shared/github/comments/comment-types'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import type { PRComment } from '#shared/github/comments/comment-types'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
@@ -119,27 +117,12 @@ export function GHCommentComposer({
           onSubmitShortcut={() => void handleSubmit()}
         />
       </div>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            type="button"
-            size="icon-sm"
-            onClick={handleSubmit}
-            disabled={!field.canSubmit || submitting || uploading}
-            className="absolute bottom-3 right-3 shadow-sm"
-            aria-label={t('auto.components.GitHubItemDialog.0a73f59e85', 'Send comment')}
-          >
-            {submitting ? (
-              <LoaderCircle className="size-4 animate-spin" />
-            ) : (
-              <Send className="size-4" />
-            )}
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>
-          {t('auto.components.GitHubItemDialog.0a73f59e85', 'Send comment')}
-        </TooltipContent>
-      </Tooltip>
+      <CommentSendButton
+        label={t('auto.components.GitHubItemDialog.0a73f59e85', 'Send comment')}
+        sending={submitting}
+        disabled={!field.canSubmit || submitting || uploading}
+        onSend={handleSubmit}
+      />
     </div>
   )
 }

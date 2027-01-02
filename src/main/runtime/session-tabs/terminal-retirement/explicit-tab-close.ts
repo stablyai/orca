@@ -12,7 +12,7 @@ import type { RuntimeTerminalClose } from '#shared/terminal/runtime/runtime-term
 import type { RuntimePtyTabCloseAuthority } from '../../terminal/records/runtime-terminal-state-records'
 import { describeMobileSessionTabCloseRefusal } from '../../session-lifecycle/close/mobile-session-tab-close-refusal-message'
 
-export type ExplicitTabCloseHost = {
+type ExplicitTabCloseHost = {
   closeHostTab(
     worktreeSelector: string,
     tabId: string,

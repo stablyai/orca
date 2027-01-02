@@ -4,12 +4,12 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import {
   AGENT_SESSION_HOST_STATUS_COPY as HOST_STATUS_COPY,
   type AgentSessionHostStatusPresentation
-} from '../../../../../../shared/agent-session/view/agent-session-host-status-rows'
-import { AGENT_CLI_UPDATE_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-launch/installation/agent-cli-update'
+} from '#shared/agent-session/view/agent-session-host-status-rows'
+import { AGENT_CLI_UPDATE_RUNTIME_CAPABILITY } from '#shared/agent-launch/installation/agent-cli-update'
 import {
   lastVerifiedRuntimeStatus,
   type RuntimeEnvironmentStatus
-} from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
+} from '#shared/remote-runtime/host-status/runtime-host-status'
 import {
   modelCliTooOldWords,
   modelCliUpdateState,

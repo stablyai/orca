@@ -10,6 +10,22 @@ import { splitPathHeadForElision } from '@/lib/path-display/path-head-elision'
 import { COMBOBOX_MENU_ROW } from '../type-ahead/type-ahead-combobox-styles'
 import { translateProjectOptionDetail } from './project-combobox-localized-copy'
 
+/** Every row keeps the check's place, so shortcuts line up whichever project is current. */
+export function ProjectRowTrailing({
+  current,
+  children
+}: {
+  current: boolean
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <span className="flex h-4 shrink-0 items-center gap-1.5">
+      {children}
+      <Check className={cn('size-3.5', !current && 'invisible')} />
+    </span>
+  )
+}
+
 /** Identity mark shared by the field and every row, so a project reads the same in both. */
 export function ProjectOptionMark({
   option
@@ -19,10 +35,11 @@ export function ProjectOptionMark({
   if (option.kind === 'project-group') {
     return <FolderOpen className="size-3.5 shrink-0 text-muted-foreground" />
   }
-  return option.repo ? <RepoMark repo={option.repo} /> : <RepoBadgeMark color={option.badgeColor} />
+  const markRepo = option.iconRepo ?? option.repo
+  return markRepo ? <RepoMark repo={markRepo} /> : <RepoBadgeMark color={option.badgeColor} />
 }
 
-export function MatchedText({
+function MatchedText({
   text,
   hits,
   className
@@ -121,7 +138,7 @@ export function ProjectOptionRow({
     <div
       role="option"
       id={optionId}
-      aria-selected={armed}
+      aria-selected={current}
       data-armed={armed || undefined}
       data-current={current ? 'true' : undefined}
       onMouseDown={(event) => event.preventDefault()}
@@ -192,7 +209,7 @@ export function ChatOption({
     <div
       role="option"
       id={armed ? `${listId}-armed` : undefined}
-      aria-selected={armed}
+      aria-selected={current}
       data-armed={armed || undefined}
       data-current={current || undefined}
       onMouseDown={(event) => event.preventDefault()}
@@ -204,8 +221,7 @@ export function ChatOption({
         <MessageCircle className="size-3.5" />
       </span>
       <span className="flex-1">{t('agentPicker.surfaceChat', 'Chat')}</span>
-      {shortcut}
-      {current ? <Check className="size-3.5" /> : null}
+      <ProjectRowTrailing current={current}>{shortcut}</ProjectRowTrailing>
     </div>
   )
 }

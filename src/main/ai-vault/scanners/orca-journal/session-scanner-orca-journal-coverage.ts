@@ -2,15 +2,17 @@ import { basename } from 'node:path'
 import { splitOpenCodeSqliteCandidate } from '#shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
 import type { AiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
 import { isCursorAcpSessionStorePath } from '#shared/ai-vault/session-display/cursor-acp-session-path'
+import { parseCodexRolloutThreadId } from '../../../codex/history/rollouts/codex-rollout-thread-id'
 import type { SessionFileDiscovery } from '../../session-scanner-types'
 import { antigravityConversationIdFromTranscriptPath } from '../antigravity/session-scanner-antigravity-paths'
 
-export type NativePathIndex = {
+type NativePathIndex = {
   hashIds: Set<string>
   segments: Set<string>
   basenames: string[]
   // Streamed paths are matched in place so a huge history adds no copied names; stems index by hash.
   streamedPaths: string[]
+  streamedFallbackPaths: string[]
   streamedStems: Map<number, number | number[]>
 }
 
@@ -33,6 +35,7 @@ export function nativeSearchableCoverage(
         segments: new Set(),
         basenames: [],
         streamedPaths: [],
+        streamedFallbackPaths: [],
         streamedStems: new Map()
       }
       indexByAgent.set(agent, index)
@@ -41,12 +44,15 @@ export function nativeSearchableCoverage(
   }
   for (const discovery of nativeDiscoveries) {
     const index = indexFor(discovery.agent)
-    for (const file of [...discovery.files, ...(discovery.scopeFiles ?? [])]) {
-      // Cursor ACP store.db rows have no searchable text; Orca's journal supplies it.
-      if (discovery.agent === 'cursor' && isCursorAcpSessionStorePath(file.path)) {
-        continue
+    const lists = discovery.scopeFiles ? [discovery.files, discovery.scopeFiles] : [discovery.files]
+    for (const files of lists) {
+      for (const file of files) {
+        // Cursor ACP store.db rows have no searchable text; Orca's journal supplies it.
+        if (discovery.agent === 'cursor' && isCursorAcpSessionStorePath(file.path)) {
+          continue
+        }
+        recordNativePath(discovery.agent, index, file.path, false)
       }
-      recordNativePath(discovery.agent, index, file.path, false)
     }
     const exhausted =
       unlimited || (discovery.files.length < limitPerAgent && !discovery.scopeFiles?.length)
@@ -79,6 +85,13 @@ function recordNativePath(
     index.hashIds.add(sqlite.sessionId)
     return
   }
+  if (agent === 'codex' && addCodexNativePath(index, path)) {
+    return
+  }
+  if (agent === 'claude') {
+    addClaudeNativePath(index, path, streamed)
+    return
+  }
   if (streamed) {
     addStreamedNativePath(index, path)
   } else {
@@ -94,6 +107,50 @@ function addAntigravityNativePath(index: NativePathIndex, path: string): void {
   }
 }
 
+// Canonical Codex rollouts embed their thread/segment UUIDs; indexing them avoids O(N*M) basename scans.
+function addCodexNativePath(index: NativePathIndex, path: string): boolean {
+  const name = path.slice(basenameStart(path))
+  const rollout = parseCodexRolloutThreadId(name)
+  if (!rollout) {
+    return false
+  }
+  const extLength = name.slice(-10).toLowerCase() === '.jsonl.zst' ? 10 : 6
+  const segmentEnd = name.length - extLength
+  const segmentStart = segmentEnd - rollout.segmentId.length
+  const rawSegment = name.slice(segmentStart, segmentEnd)
+  const rawThread = rawSegment.slice(0, rollout.threadId.length)
+  addSegmentWithLowercase(index.segments, rawThread, rollout.threadId)
+  if (rawSegment.length > rawThread.length) {
+    addSegmentWithLowercase(index.segments, rawSegment, rollout.segmentId)
+    const rawRollout = rawSegment.slice(rawThread.length + 1)
+    addSegmentWithLowercase(
+      index.segments,
+      rawRollout,
+      rollout.segmentId.slice(rawThread.length + 1)
+    )
+  }
+  return true
+}
+
+function addSegmentWithLowercase(segments: Set<string>, raw: string, lower: string): void {
+  segments.add(raw)
+  if (lower !== raw) {
+    segments.add(lower)
+  }
+}
+
+// Claude transcripts are `<bucket>/<sessionId>.jsonl`; exact stem matching avoids scanning uncovered rows.
+function addClaudeNativePath(index: NativePathIndex, path: string, streamed: boolean): void {
+  if (streamed) {
+    addStreamedStem(index, path)
+    return
+  }
+  const [start, end] = stemRange(path)
+  if (end > start) {
+    index.segments.add(path.slice(start, end))
+  }
+}
+
 function addNativePath(index: NativePathIndex, path: string): void {
   const name = basename(path)
   index.basenames.push(name)
@@ -106,8 +163,7 @@ function addNativePath(index: NativePathIndex, path: string): void {
   }
 }
 
-// A file-name segment or stem match is also a basename substring match, so only folders need segments.
-function addStreamedNativePath(index: NativePathIndex, path: string): void {
+function addStreamedStem(index: NativePathIndex, path: string): number {
   const at = index.streamedPaths.push(path) - 1
   const [start, end] = stemRange(path)
   const stem = stemHash(path, start, end)
@@ -117,6 +173,13 @@ function addStreamedNativePath(index: NativePathIndex, path: string): void {
   } else {
     index.streamedStems.set(stem, known === undefined ? at : [known, at])
   }
+  return start
+}
+
+// A file-name segment or stem match is also a basename substring match, so only folders need segments.
+function addStreamedNativePath(index: NativePathIndex, path: string): void {
+  const start = addStreamedStem(index, path)
+  index.streamedFallbackPaths.push(path)
   const folders = path.slice(0, start).split(/[\\/]/)
   for (const segment of folders) {
     if (segment) {
@@ -140,8 +203,14 @@ function stemHash(value: string, start: number, end: number): number {
 }
 
 function streamedStemMatches(index: NativePathIndex, nativeId: string): boolean {
+  if (index.streamedStems.size === 0) {
+    return false
+  }
   const known = index.streamedStems.get(stemHash(nativeId, 0, nativeId.length))
-  return (typeof known === 'number' ? [known] : (known ?? [])).some((at) => {
+  if (known === undefined) {
+    return false
+  }
+  return (typeof known === 'number' ? [known] : known).some((at) => {
     const path = index.streamedPaths[at]
     const [start, end] = stemRange(path)
     return end - start === nativeId.length && path.startsWith(nativeId, start)
@@ -149,8 +218,7 @@ function streamedStemMatches(index: NativePathIndex, nativeId: string): boolean 
 }
 
 function basenameStart(path: string): number {
-  const posix = path.lastIndexOf('/')
-  return Math.max(posix, process.platform === 'win32' ? path.lastIndexOf('\\') : -1) + 1
+  return Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1
 }
 
 export function nativePathsCoverSession(
@@ -169,6 +237,6 @@ export function nativePathsCoverSession(
   }
   return (
     index.basenames.some((name) => name.includes(nativeId)) ||
-    index.streamedPaths.some((path) => path.includes(nativeId, basenameStart(path)))
+    index.streamedFallbackPaths.some((path) => path.includes(nativeId, basenameStart(path)))
   )
 }
