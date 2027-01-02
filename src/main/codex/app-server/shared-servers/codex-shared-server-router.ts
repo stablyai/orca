@@ -7,7 +7,10 @@ import {
   field,
   type CodexSharedServerFrame
 } from './codex-shared-server-frames'
-import type { CodexSharedServerLease } from './codex-shared-server-lease'
+import {
+  CODEX_SHARED_LEASE_MAX_QUEUED_FRAMES,
+  type CodexSharedServerLease
+} from './codex-shared-server-lease'
 import { CodexSharedServerUnrouted } from './codex-shared-server-unrouted'
 import type { CodexSharedServerRequests } from './codex-shared-server-requests'
 
@@ -295,6 +298,18 @@ export class CodexSharedServerRouter {
     }
     if (frame.kind !== 'notification' || !SERVER_WIDE_NOTIFICATIONS.has(frame.method)) {
       console.warn('[codex-shared-server] threadless frame reached no chat', frameMethod(frame))
+      return
+    }
+    const message = frame.method === 'warning' ? field(frame.params, 'message') : null
+    if (typeof message === 'string' && message.startsWith('Codex could not update marketplace `')) {
+      const open = [...this.leases()].filter(
+        (lease) =>
+          lease.open &&
+          !lease.handedOff &&
+          lease.queue.pending < CODEX_SHARED_LEASE_MAX_QUEUED_FRAMES
+      )
+      const recipient = open.find((lease) => lease.reading) ?? open[0]
+      recipient?.deliver(frame)
       return
     }
     for (const lease of this.leases()) {

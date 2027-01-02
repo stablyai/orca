@@ -34,6 +34,30 @@ describe('shared Codex app-servers', () => {
     expect(servers[0]!.requests.filter((r) => r.method === 'initialize')).toHaveLength(1)
   })
 
+  it('sends each marketplace failure to one reader and keeps thread warnings with their owner', async () => {
+    const { servers, pool } = fakeCodex()
+    const a = chat()
+    const b = chat()
+    const connA = await pool.open(launch(), a.handlers, { sessionId: 'a', skillRoots: [] })
+    const connB = await pool.open(launch(), b.handlers, { sessionId: 'b', skillRoots: [] })
+    const threadId = await startThread(connA)
+    await startThread(connB)
+    connA.pauseReading?.()
+    const message = 'Codex could not update marketplace `demo`: git ls-remote failed'
+    const { handlers } = servers[0]!
+    const failure = { threadId: null, message }
+    handlers.onNotification?.('warning', failure)
+    handlers.onNotification?.('warning', failure)
+    handlers.onNotification?.('warning', { threadId, message })
+    connA.resumeReading?.()
+
+    expect(a.notifications.slice(1)).toEqual([{ method: 'warning', params: { threadId, message } }])
+    expect(b.notifications.slice(1)).toEqual([
+      { method: 'warning', params: failure },
+      { method: 'warning', params: failure }
+    ])
+  })
+
   it('closing a chat interrupts its running turn and unsubscribes its thread, leaving the server up', async () => {
     const { servers, pool } = fakeCodex()
     const a = chat()
