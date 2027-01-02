@@ -7,6 +7,7 @@ import { NativeChatCopyButton } from './NativeChatCopyButton'
 import { NativeChatReplyAction } from './NativeChatReplyAction'
 import { NativeChatReplyBotContext } from '../../composer/reply/native-chat-reply-context'
 import { NativeChatMessageTimestamp } from '../rows/NativeChatMessageTimestamp'
+import { NativeChatReadAloudButton } from './NativeChatReadAloudButton'
 import { withoutNativeChatVisualDirectiveLines } from '../../../../../../shared/native-chat/visuals/native-chat-visual-directive'
 
 // Row actions sit a step paler than faint text (about 3:1), so they read as chrome under the reply.
@@ -62,6 +63,9 @@ export function NativeChatAgentControls({
         />
       ) : null}
       {action}
+      {markdown.length > 0 ? (
+        <NativeChatReadAloudButton text={withoutNativeChatVisualDirectiveLines(markdown)} />
+      ) : null}
       <Tooltip>
         <TooltipTrigger asChild aria-describedby={undefined}>
           <button
