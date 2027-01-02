@@ -9,10 +9,6 @@ import { CsvCellValue } from './CsvCellValue'
 import { csvCellIsSelected, type CsvCellSelection } from './csv-cell-selection'
 import type { CsvGridInteraction } from './csv-grid-interaction'
 
-function focusCellInput(node: HTMLTextAreaElement | null): void {
-  node?.focus({ preventScroll: true })
-}
-
 type CellInteraction = {
   setColumnWidth?: (index: number, width?: number) => void
   onEdit?: CsvGridInteraction['edit']
@@ -109,7 +105,7 @@ const CsvGridCell = memo(function CsvGridCell({
     >
       {editor?.editing ? (
         <Textarea
-          ref={focusCellInput}
+          ref={editor.inputRef}
           variant="cell"
           rows={1}
           aria-label={t('csv.editCell', 'Edit row {{row}}, column {{column}}', {

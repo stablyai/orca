@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { csvGridKeyDown } from './csv-grid-keyboard'
 import type { CsvCellEditSession, CsvGridInteraction } from '../grid/csv-grid-interaction'
 import {
@@ -84,7 +84,23 @@ export function useCsvTableEditor({
   const setCellEditing = (next: CsvCellEditSession | null): void => {
     editingRef.current = next
     setEditing(next)
+    if (!next) {
+      openInput.current = null
+    }
   }
+  const openInput = useRef<HTMLTextAreaElement | null>(null)
+  const inputRef = useCallback((node: HTMLTextAreaElement | null): void => {
+    if (!node) {
+      return
+    }
+    const moved = openInput.current
+    openInput.current = node
+    node.focus({ preventScroll: true })
+    // A moved row draws a new input; typing must go on at the same place.
+    if (moved) {
+      node.setSelectionRange(moved.selectionStart, moved.selectionEnd, moved.selectionDirection)
+    }
+  }, [])
   /** The open cell's place in the view: its row moves when the file changes. */
   const cellPosition = ({ opened, sourceRow, position }: CsvCellEditSession): CsvCellPosition => {
     const row =
@@ -264,6 +280,7 @@ export function useCsvTableEditor({
         editing: editing && { value: editing.value, position: cellPosition(editing) },
         focusVersion,
         ownerId,
+        inputRef,
         select,
         edit,
         change: (value) => {
