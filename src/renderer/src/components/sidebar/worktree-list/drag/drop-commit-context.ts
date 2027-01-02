@@ -33,6 +33,7 @@ export type WorktreeReorderArgs = {
   draggedKeys: readonly string[]
   dropIndex: number
   draggedCopies?: DraggedWorktreeCopies
+  retainedParentIdentities?: ReadonlySet<string>
 }
 
 export type WorktreeDropCommitContext = {

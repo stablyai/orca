@@ -1,168 +1,183 @@
 import { describe, expect, it } from 'vitest'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
-import { PINNED_GROUP_KEY as PIN } from '#shared/sidebar-list/sections/group-keys'
+import { PINNED_GROUP_KEY } from '#shared/sidebar-list/sections/group-keys'
 import {
-  buildManualOrderUpdatesForGroupDrop as buildDrop,
-  buildManualOrderUpdatesForVisibleGroups as buildReorder,
-  expandDraggedWorktreeIdsForVisibleLineage as expandLineage,
+  buildManualOrderUpdatesForGroupDrop,
+  buildManualOrderUpdatesForVisibleGroups,
+  expandDraggedWorktreeIdsForVisibleLineage,
   type WorktreeDragGroup
 } from './worktree-manual-order'
-import { getReorderUnnestRows } from './worktree-lineage-drag-drop'
 import { getWorktreeLineageDragRows } from './use-session'
 
-const byRank = (
-  ids: readonly string[],
-  updates: ReadonlyMap<string, { manualOrder: number }>,
-  base: ReadonlyMap<string, number> = new Map()
-): string[] => {
-  const rank = (id: string): number => updates.get(id)?.manualOrder ?? base.get(id)!
+type Group = WorktreeDragGroup
+type RankMap = ReadonlyMap<string, number>
+type OrderResult = { updates: ReadonlyMap<string, { manualOrder: number }> }
+type Opts = { all?: readonly string[]; ranks?: RankMap; retained?: ReadonlySet<string> }
+
+const byRank = (ids: readonly string[], res: OrderResult, base: RankMap = new Map()): string[] => {
+  const rank = (id: string): number => res.updates.get(id)?.manualOrder ?? base.get(id)!
   return [...ids].sort((a, b) => rank(b) - rank(a))
 }
+const group = (key: string, worktreeIds: string[], parents?: Record<string, string>): Group =>
+  parents
+    ? { key, worktreeIds, parentByWorktreeId: new Map(Object.entries(parents)) }
+    : { key, worktreeIds }
+const pinned = (ids: string[], parents?: Record<string, string>) =>
+  group(PINNED_GROUP_KEY, ids, parents)
+const allIds = (gs: readonly Group[]) => [...new Set(gs.flatMap((g) => g.worktreeIds))]
+const rankMap = (ids: readonly string[]) =>
+  new Map(ids.map((id, i): [string, number] => [id, (ids.length - i) * 1000]))
 
-const g = (key: string, worktreeIds: string[], nested?: string[]): WorktreeDragGroup =>
-  nested ? { key, worktreeIds, nestedWorktreeIds: new Set(nested) } : { key, worktreeIds }
-
-const idsOf = (gs: readonly WorktreeDragGroup[]) => [...new Set(gs.flatMap((x) => x.worktreeIds))]
-
-const move = (
-  groups: WorktreeDragGroup[],
-  sourceGroupKey: string,
-  draggedIds: string[],
-  dropIndex: number,
-  allWorktreeIds = idsOf(groups),
-  rankByWorktreeId?: ReadonlyMap<string, number>
-) =>
-  buildReorder({
+const reorder = (groups: Group[], src: string, ids: string[], at: number, opts: Opts = {}) =>
+  buildManualOrderUpdatesForVisibleGroups({
     groups,
-    sourceGroupKey,
-    draggedIds,
-    dropIndex,
+    sourceGroupKey: src,
+    draggedIds: ids,
+    dropIndex: at,
     now: 100_000,
-    rankByWorktreeId,
-    allWorktreeIds
+    rankByWorktreeId: opts.ranks,
+    allWorktreeIds: opts.all ?? allIds(groups),
+    retainedParentIdentities: opts.retained
   })
 
-const drop = (
-  groups: WorktreeDragGroup[],
-  targetGroupKey: string,
-  draggedIds: string[],
-  dropIndex: number,
-  allWorktreeIds = idsOf(groups)
-) => buildDrop({ groups, targetGroupKey, draggedIds, dropIndex, now: 100_000, allWorktreeIds })
+const dropIn = (groups: Group[], dst: string, ids: string[], at: number, all?: string[]) =>
+  buildManualOrderUpdatesForGroupDrop({
+    groups,
+    targetGroupKey: dst,
+    draggedIds: ids,
+    dropIndex: at,
+    now: 100_000,
+    allWorktreeIds: all ?? allIds(groups)
+  })
 
 describe('pinned drag reorder with duplicated groups', () => {
-  it('handles sparse middle/open-end overlap reorders and dense-gap reindex', () => {
+  it('avoids midpoint rank collisions, bounds open ends, and reindexes dense gaps', () => {
     const all = ['u0', 'p1', 'u1', 'p2', 'u2', 'p3', 'u3']
-    const groups = [g(PIN, ['p1', 'p2', 'p3']), g('repo:a', all)]
-    const ranks = new Map(all.map((id, i): [string, number] => [id, (all.length - i) * 1000]))
-
-    const mid = move(groups, PIN, ['p3'], 1, all, ranks)
+    const groups = [pinned(['p1', 'p2', 'p3']), group('repo:a', all)]
+    const ranks = rankMap(all)
+    const mid = reorder(groups, PINNED_GROUP_KEY, ['p3'], 1, { all, ranks })
     expect([...mid.updates.keys()]).toEqual(['p3'])
-    expect(mid.updates.get('p3')?.manualOrder).toBe(5000)
+    expect(mid.updates.get('p3')?.manualOrder).not.toBe(ranks.get('u1'))
+    expect(byRank(['p1', 'p2', 'p3'], mid, ranks)).toEqual(['p1', 'p3', 'p2'])
+    const rest = all.filter((id) => id !== 'p3')
+    expect(byRank(rest, mid, ranks)).toEqual(rest)
 
-    const top = move(groups, PIN, ['p3'], 0, all, ranks)
-    expect(top.updates.get('p3')?.manualOrder).toBe(6500)
-    expect(byRank(all, top.updates, ranks)).toEqual(['u0', 'p3', 'p1', 'u1', 'p2', 'u2', 'u3'])
-    expect(move(groups, PIN, ['p1'], 3, all, ranks).updates.get('p1')?.manualOrder).toBe(1500)
-
-    const reindexed = move(groups, PIN, ['p3'], 0, all, new Map(ranks).set('u0', 6001))
-    expect(reindexed.updates.size).toBe(7)
-    expect(byRank(all, reindexed.updates)).toEqual(['u0', 'p3', 'p1', 'u1', 'p2', 'u2', 'u3'])
+    const top = reorder(groups, PINNED_GROUP_KEY, ['p3'], 0, { all, ranks })
+    expect(byRank(all, top, ranks)).toEqual(['u0', 'p3', 'p1', 'u1', 'p2', 'u2', 'u3'])
+    const bottom = reorder(groups, PINNED_GROUP_KEY, ['p1'], 3, { all, ranks })
+    expect(byRank(all, bottom, ranks)).toEqual(['u0', 'u1', 'p2', 'u2', 'p3', 'p1', 'u3'])
+    const denseRanks = new Map(ranks).set('u0', 6001)
+    const dense = reorder(groups, PINNED_GROUP_KEY, ['p3'], 0, { all, ranks: denseRanks })
+    expect(dense.updates.size).toBe(7)
+    expect(byRank(all, dense)).toEqual(['u0', 'p3', 'p1', 'u1', 'p2', 'u2', 'u3'])
   })
 
-  it('reindexes non-Manual transitions without stale-follower teleportation', () => {
+  it('reindexes non-Manual transitions without stale-follower teleportation or repo flips', () => {
     const all = ['u0', 'p1', 'u1', 'p2', 'u2', 'p3', 'u3']
-    const res = move([g(PIN, ['p1', 'p2', 'p3']), g('r', all)], PIN, ['p3'], 0, all.toReversed())
-    expect(byRank(['p1', 'p2', 'p3'], res.updates)).toEqual(['p3', 'p1', 'p2'])
-    expect(byRank(all, res.updates)).toEqual(['u0', 'p3', 'p1', 'u1', 'p2', 'u2', 'u3'])
+    const groups = [pinned(['p1', 'p2', 'p3']), group('repo:a', all)]
+    const res = reorder(groups, PINNED_GROUP_KEY, ['p3'], 0, { all: all.toReversed() })
+    expect(byRank(['p1', 'p2', 'p3'], res)).toEqual(['p3', 'p1', 'p2'])
+    expect(byRank(all, res)).toEqual(['u0', 'p3', 'p1', 'u1', 'p2', 'u2', 'u3'])
 
-    const lanes = [g(PIN, ['p1', 'p2']), g('t', ['t0', 'p1', 't1']), g('d', ['d0', 'p2', 'd1'])]
-    const status = drop(lanes, 'd', ['p1'], 2, ['d1', 'p2', 'd0', 't1', 'p1', 't0'])
-    expect(byRank(['d0', 'p2', 'p1', 'd1'], status.updates)).toEqual(['d0', 'p2', 'p1', 'd1'])
-    expect(byRank(['t0', 't1'], status.updates)).toEqual(['t0', 't1'])
+    const cross = [pinned(['p1', 'b2', 'b1']), group('a', ['a0', 'p1']), group('b', ['b1', 'b2'])]
+    const repoDrag = reorder(cross, 'a', ['a0'], 2)
+    expect(byRank(['p1', 'a0'], repoDrag)).toEqual(['p1', 'a0'])
+    expect(byRank(['b1', 'b2'], repoDrag)).toEqual(['b1', 'b2'])
+
+    const lanes = [pinned(['p1', 'p2']), group('t', ['t0', 'p1', 't1']), group('d', ['d0', 'p2'])]
+    const status = dropIn(lanes, 'd', ['p1'], 2, ['p2', 'd0', 't1', 'p1', 't0'])
+    expect(byRank(['d0', 'p2', 'p1'], status)).toEqual(['d0', 'p2', 'p1'])
+    expect(byRank(['t0', 't1'], status)).toEqual(['t0', 't1'])
   })
 
-  it('avoids false cycles on nested pinned children and resets moved-root runs', () => {
-    const nested = move([g(PIN, ['w', 'c', 'x']), g('r', ['p', 'c', 'w'], ['c'])], PIN, ['x'], 0)
-    expect(byRank(['w', 'c', 'x'], nested.updates)).toEqual(['x', 'w', 'c'])
-    expect(byRank(['p', 'w'], nested.updates)).toEqual(['p', 'w'])
+  it('separates siblings by parent across grandchildren, moved roots, and folders', () => {
+    const deepP = { c1: 'p', gc1: 'c1', c2: 'p' }
+    const deepG = [pinned(['c2', 'gc1', 'x']), group('r', ['p', 'c1', 'gc1', 'c2'], deepP)]
+    const deep = reorder(deepG, PINNED_GROUP_KEY, ['x'], 0)
+    expect(byRank(['c2', 'gc1', 'x'], deep)).toEqual(['x', 'c2', 'gc1'])
+    expect(byRank(['c1', 'c2'], deep)).toEqual(['c1', 'c2'])
 
-    const rootGroups = [g(PIN, ['a', 'a1', 'p', 'd'], ['a1', 'd']), g('r2', ['d', 'a1'])]
-    const moved = move(rootGroups, PIN, ['p'], 0)
-    expect(byRank(['d', 'a1'], moved.updates)).toEqual(['d', 'a1'])
-    expect(byRank(['p', 'a'], moved.updates)).toEqual(['p', 'a'])
+    const p = { c1: 'f1', c2: 'f1', d1: 'f2' }
+    const fl = [pinned(['d1', 'c1', 'c2', 'x']), group('folder-lane:1', ['c1', 'c2', 'd1'], p)]
+    const flRes = reorder(fl, PINNED_GROUP_KEY, ['x'], 0)
+    expect(byRank(['d1', 'c1', 'c2', 'x'], flRes)).toEqual(['x', 'd1', 'c1', 'c2'])
+
+    const mv = [pinned(['a', 'a1', 'p', 'd'], { a1: 'a', d: 'p' }), group('r2', ['d', 'a1'])]
+    const mvRes = reorder(mv, PINNED_GROUP_KEY, ['p'], 0)
+    expect(byRank(['d', 'a1'], mvRes)).toEqual(['d', 'a1'])
+    expect(byRank(['p', 'a'], mvRes)).toEqual(['p', 'a'])
   })
 
-  it('splices by stratum for nested reorders and root drops below subtrees', () => {
-    const nested = [g(PIN, ['w0', 'c1', 'c2']), g('r', ['p1', 'c1', 'c2', 'p2'], ['c1', 'c2'])]
-    const down = move(nested, 'r', ['c1'], 3)
-    expect(byRank(['w0', 'c1', 'c2'], down.updates)).toEqual(['w0', 'c2', 'c1'])
-    expect(byRank(['p1', 'p2'], down.updates)).toEqual(['p1', 'p2'])
+  it('handles depth-2 siblings, unnesting, root bottom drops, and unpinned-parent drags', () => {
+    const p = { c1: 'p1', c2: 'p1', gc2: 'c2', c3: 'p2' }
+    const repo = group('r', ['p1', 'c1', 'c2', 'gc2', 'p2', 'c3'], p)
+    const tree = [pinned(['w0', 'c1', 'c2', 'gc2']), repo]
+    const sib = reorder(tree, 'r', ['c1'], 4, { retained: new Set(['p1']) })
+    expect(byRank(['c1', 'c2'], sib)).toEqual(['c2', 'c1'])
+    expect(byRank(['p1', 'p2'], sib)).toEqual(['p1', 'p2'])
+    const bound = reorder(tree, 'r', ['c1'], 4, { retained: new Set() })
+    expect(byRank(['p1', 'c1', 'p2'], bound)).toEqual(['p1', 'c1', 'p2'])
+    expect(byRank(['p1', 'p2', 'c1'], reorder(tree, 'r', ['c1'], 6))).toEqual(['p1', 'p2', 'c1'])
 
-    const roots = [g(PIN, ['c2', 'p1', 'p2']), g('r', ['p1', 'p2', 'c2'], ['c2'])]
-    const bottom = move(roots, 'r', ['p1'], 3)
-    expect(byRank(['p1', 'p2'], bottom.updates)).toEqual(['p2', 'p1'])
-    expect(byRank(['c2', 'p1', 'p2'], bottom.updates)).toEqual(['c2', 'p2', 'p1'])
+    const roots = [pinned(['c2', 'p1', 'p2']), group('r', ['p1', 'p2', 'c2'], { c2: 'p2' })]
+    expect(byRank(['c2', 'p1', 'p2'], reorder(roots, 'r', ['p1'], 3))).toEqual(['c2', 'p2', 'p1'])
+
+    const all = ['w0', 'c1', 'w1', 'p1', 'p2']
+    const unpinned = [pinned(['w0', 'c1', 'w1']), group('r', ['p1', 'c1', 'p2'], { c1: 'p1' })]
+    const ranks = rankMap(all)
+    const sparse = reorder(unpinned, 'r', ['p1', 'c1'], 3, { all, ranks })
+    expect([...sparse.updates.keys()]).toEqual(['p1'])
+    expect(byRank(['p1', 'p2'], sparse, ranks)).toEqual(['p2', 'p1'])
+    expect(byRank(['w0', 'c1', 'w1'], sparse, ranks)).toEqual(['w0', 'c1', 'w1'])
+    const fallback = reorder(unpinned, 'r', ['p1', 'c1'], 3, { all })
+    expect(byRank(['p1', 'p2'], fallback)).toEqual(['p2', 'p1'])
+    expect(byRank(['w0', 'c1', 'w1'], fallback)).toEqual(['w0', 'c1', 'w1'])
   })
 
   it('preserves Pinned order on group drops and skips no-op status drops', () => {
-    const lanes = [g(PIN, ['p1', 'p2', 'p3']), g('t', ['p2', 't1']), g('d', ['d1', 'p1', 'p3'])]
-    const moved = drop(lanes, 'd', ['t1'], 2)
-    expect(byRank(['p1', 'p2', 'p3'], moved.updates)).toEqual(['p1', 'p2', 'p3'])
-    expect(byRank(['d1', 'p1', 't1', 'p3'], moved.updates)).toEqual(['d1', 'p1', 't1', 'p3'])
-
-    const noop = drop([g(PIN, ['p1', 'p2']), g('d', ['p1', 'd1'])], 'd', ['p1'], 0)
+    const lanes = [pinned(['p1', 'p2', 'p3']), group('t', ['p2', 't1']), group('d', ['p1', 'p3'])]
+    const moved = dropIn(lanes, 'd', ['t1'], 1)
+    expect(byRank(['p1', 'p2', 'p3'], moved)).toEqual(['p1', 'p2', 'p3'])
+    expect(byRank(['p1', 't1', 'p3'], moved)).toEqual(['p1', 't1', 'p3'])
+    const noop = dropIn([pinned(['p1', 'p2']), group('d', ['p1', 'd1'])], 'd', ['p1'], 0)
     expect(noop.changed).toBe(false)
     expect(noop.updates.size).toBe(0)
   })
 
-  it('never unnests flat depth-0 pinned copies during reorder', () => {
-    const flat = { id: 'c1', hostId: 'local' as const }
-    const nested = { id: 'c2', hostId: 'local' as const }
-    const base = {
-      folderParentOf: () => undefined,
-      workspaceParentOf: () => 'local|p1',
-      keepsParent: () => false
-    }
-    expect(getReorderUnnestRows({ ...base, pickedCopies: [flat] })).toEqual([])
-    const nestedIds = new Set(['local|c2'])
-    expect(
-      getReorderUnnestRows({ ...base, pickedCopies: [flat, nested], nestedWorktreeIds: nestedIds })
-    ).toEqual([nested])
-  })
-
-  it('scopes lineage drag rows by host group and blocks folder-row swallows', () => {
+  it('inserts depth-0 barriers across hosts, folders, and skipped roots', () => {
     const groupKeyByRowKey = new Map<string, string>()
-    const rows: Parameters<typeof getWorktreeLineageDragRows>[0]['rows'][number][] = []
-    const add = (hostId: ExecutionHostId, sectionKey: string, id: string, depth = 0) => {
+    type InputRow = Parameters<typeof getWorktreeLineageDragRows>[0]['rows'][number]
+    const item = (hostId: ExecutionHostId, sectionKey: string, id: string, depth = 0): InputRow => {
       const rowKey = `${hostId}:${sectionKey}:${id}`
       groupKeyByRowKey.set(rowKey, `host:${hostId}|${sectionKey}`)
-      rows.push({ type: 'item', rowKey, sectionKey, worktree: { id, hostId }, depth })
+      return { type: 'item', rowKey, sectionKey, worktree: { id, hostId }, depth }
     }
-    add('ssh:h1', PIN, 'p')
-    add('ssh:h1', PIN, 'c', 1)
-    add('ssh:h1', 'r', 'p')
-    add('ssh:h1', 'r', 'c', 1)
-    add('ssh:h1', 'r', 'o')
-    add('ssh:h1', 'r', 'oc', 1)
-    rows.push({ type: 'folder-workspace', key: 'folder-workspace:ssh:h1|folder:f1' })
-    add('ssh:h1', 'folder-lane:g1', 'fc1', 1)
-    add('ssh:h2', PIN, 'p')
-    add('ssh:h2', 'r', 'p')
-    add('ssh:h2', 'r', 'c2', 1)
-
+    const rows: InputRow[] = [
+      { type: 'host-header' },
+      item('ssh:h1', PINNED_GROUP_KEY, 'p'),
+      item('ssh:h1', PINNED_GROUP_KEY, 'c', 1),
+      { type: 'header' },
+      item('ssh:h1', 'r', 'u'),
+      item('ssh:h1', 'r', 'p'),
+      item('ssh:h1', 'r', 'c_unpinned', 1),
+      { type: 'folder-workspace' },
+      item('ssh:h1', 'folder-lane:g', 'fc1', 1),
+      { type: 'host-header' },
+      item('ssh:h2', PINNED_GROUP_KEY, 'p'),
+      item('ssh:h2', PINNED_GROUP_KEY, 'orphan', 1),
+      item('ssh:h2', 'r', 'p'),
+      item('ssh:h2', 'r', 'c2', 1)
+    ]
     const scoped = getWorktreeLineageDragRows({
       rows,
       groupKeyByRowKey,
       sourceGroupKey: 'host:ssh:h1|pinned',
       byHostIdentity: true
     })
-    const dragged = ['ssh:h1|p', 'ssh:h1|o', 'ssh:h1|folder:f1', 'ssh:h2|p']
-    const expected = 'ssh:h1|p,ssh:h1|c,ssh:h1|o,ssh:h1|oc,ssh:h2|p,ssh:h2|c2,ssh:h1|folder:f1'
-    expect(expandLineage(scoped, dragged)).toEqual(expected.split(','))
-    expect(expandLineage(getWorktreeLineageDragRows({ rows, groupKeyByRowKey }), ['o'])).toEqual([
-      'o',
-      'oc'
-    ])
+    const expand = expandDraggedWorktreeIdsForVisibleLineage
+    expect(expand(scoped, ['ssh:h1|u'])).toEqual(['ssh:h1|u'])
+    const both = expand(scoped, ['ssh:h1|p', 'ssh:h2|p'])
+    expect(both).toEqual(['ssh:h1|p', 'ssh:h1|c', 'ssh:h2|p', 'ssh:h2|c2'])
+    expect(expand(getWorktreeLineageDragRows({ rows, groupKeyByRowKey }), ['u'])).toEqual(['u'])
   })
 })

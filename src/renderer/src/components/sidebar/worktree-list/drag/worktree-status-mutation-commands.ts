@@ -197,7 +197,8 @@ export function reorderWorktrees(
     dropIndex: reorderArgs.dropIndex,
     now: Date.now(),
     rankByWorktreeId: sortBy === 'manual' ? manualOrderCatalog.rankByKey : undefined,
-    allWorktreeIds: manualOrderCatalog.orderedKeys
+    allWorktreeIds: manualOrderCatalog.orderedKeys,
+    retainedParentIdentities: reorderArgs.retainedParentIdentities
   })
   const updates = collectDropWrites({
     rowsFor: dropWriteRows(useAppStore.getState(), reorderArgs.draggedCopies),

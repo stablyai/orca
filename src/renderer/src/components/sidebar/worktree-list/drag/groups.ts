@@ -2,6 +2,7 @@ import {
   ALL_GROUP_KEY,
   PINNED_GROUP_KEY
 } from '../../../../../../shared/sidebar-list/sections/group-keys'
+import { getFolderWorkspaceHostIdentity } from '#shared/folder-workspaces/folder-workspace-worktree'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 import type { WorktreeDragGroup } from './worktree-manual-order'
@@ -33,19 +34,7 @@ export function getDragGroupSectionKey(groupKey: string): string {
 type MutableWorktreeDragGroup = {
   key: string
   worktreeIds: string[]
-  nestedWorktreeIds?: Set<string>
-}
-
-function appendDragGroupMember(
-  group: MutableWorktreeDragGroup,
-  worktreeKey: string,
-  depth: number
-): void {
-  group.worktreeIds.push(worktreeKey)
-  if (depth > 0) {
-    group.nestedWorktreeIds ??= new Set<string>()
-    group.nestedWorktreeIds.add(worktreeKey)
-  }
+  parentByWorktreeId?: Map<string, string>
 }
 
 /** Group members are host identities: same-id copies on two machines are separate cards to reorder.
@@ -57,6 +46,22 @@ export function getWorktreeDragGroups(rows: HostSectionRow[]): WorktreeDragGroup
   let currentKey: string | null = null
   let currentGroup: MutableWorktreeDragGroup | null = null
   let folderLaneGroups: Map<string, MutableWorktreeDragGroup> | undefined
+  const lineageStack: { depth: number; identity: string }[] = []
+  const pushLineage = (depth: number, identity: string): string | undefined => {
+    while (lineageStack.length > 0 && lineageStack.at(-1)!.depth >= depth) {
+      lineageStack.pop()
+    }
+    const parent = depth > 0 ? lineageStack.at(-1)?.identity : undefined
+    lineageStack.push({ depth, identity })
+    return parent
+  }
+  const pushMember = (group: MutableWorktreeDragGroup, id: string, parent?: string): void => {
+    group.worktreeIds.push(id)
+    if (parent !== undefined) {
+      group.parentByWorktreeId ??= new Map<string, string>()
+      group.parentByWorktreeId.set(id, parent)
+    }
+  }
 
   for (let i = 0; i < rows.length; i += 1) {
     const row = rows[i]
@@ -64,23 +69,30 @@ export function getWorktreeDragGroups(rows: HostSectionRow[]): WorktreeDragGroup
       hostHeaderKey = row.key
       currentKey = null
       currentGroup = null
+      lineageStack.length = 0
       continue
     }
     if (row.type === 'header') {
       currentKey = hostScopedDragGroupKey(row.key, hostHeaderKey)
       currentGroup = null
+      lineageStack.length = 0
+      continue
+    }
+    if (row.type === 'folder-workspace') {
+      pushLineage(row.depth, getFolderWorkspaceHostIdentity(row.folderWorkspace))
       continue
     }
     if (
       row.type === 'imported-worktrees-card' ||
       row.type === 'new-external-worktrees-inbox' ||
       row.type === 'pending-creation' ||
-      row.type === 'folder-workspace' ||
       row.type === 'project-window-marker'
     ) {
+      lineageStack.length = 0
       continue
     }
     const worktreeKey = getWorktreeHostIdentity(row.worktree)
+    const parentIdentity = pushLineage(row.depth, worktreeKey)
     if (isFolderLaneSectionKey(row.sectionKey)) {
       const laneKey = hostScopedDragGroupKey(row.sectionKey, hostHeaderKey)
       folderLaneGroups ??= new Map<string, MutableWorktreeDragGroup>()
@@ -90,7 +102,7 @@ export function getWorktreeDragGroups(rows: HostSectionRow[]): WorktreeDragGroup
         folderLaneGroups.set(laneKey, laneGroup)
         groups.push(laneGroup)
       }
-      appendDragGroupMember(laneGroup, worktreeKey, row.depth)
+      pushMember(laneGroup, worktreeKey, parentIdentity)
       continue
     }
     const targetKey =
@@ -99,7 +111,7 @@ export function getWorktreeDragGroups(rows: HostSectionRow[]): WorktreeDragGroup
       currentGroup = { key: targetKey, worktreeIds: [] }
       groups.push(currentGroup)
     }
-    appendDragGroupMember(currentGroup, worktreeKey, row.depth)
+    pushMember(currentGroup, worktreeKey, parentIdentity)
   }
 
   return groups

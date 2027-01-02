@@ -142,34 +142,47 @@ function renderHostHeaderVirtualRow(
   )
 }
 
-function getDragAnchorScopeKey(
-  row: RenderRow,
-  groupKeyByRowKey: ReadonlyMap<string, string>
-): string | null {
-  if (row.type === 'item') {
-    return groupKeyByRowKey.get(row.rowKey) ?? row.rowKey
-  }
-  return row.type === 'folder-workspace' ? workspaceRowKey(row) : null
-}
-
 function isRowInHiddenDragRange(ctx: WorktreeVirtualRowContext, rowIndex: number): boolean {
-  const { sourceGroupKey } = ctx.worktreeDragState
+  const { sourceGroupKey, dropGroupKey, previewOffsetsByWorktreeId } = ctx.worktreeDragState
   if (sourceGroupKey === null) {
     return false
   }
+  const dropScope = dropGroupKey && previewOffsetsByWorktreeId.size > 0 ? dropGroupKey : null
   for (const { start, end } of ctx.hiddenDragRanges) {
     if (rowIndex < start || rowIndex > end) {
       continue
     }
-    const anchorRow = ctx.renderRows[start]
-    if (
-      anchorRow &&
-      getDragAnchorScopeKey(anchorRow, ctx.item.groupKeyByRowKey) === sourceGroupKey
-    ) {
+    const anchor = ctx.renderRows[start]
+    const scope =
+      anchor?.type === 'item'
+        ? (ctx.item.groupKeyByRowKey.get(anchor.rowKey) ?? anchor.rowKey)
+        : anchor?.type === 'folder-workspace'
+          ? workspaceRowKey(anchor)
+          : null
+    if (scope !== null && (scope === sourceGroupKey || scope === dropScope)) {
       return true
     }
   }
   return false
+}
+
+function getItemDragPreviewOffset(
+  ctx: WorktreeVirtualRowContext,
+  row: RenderRow,
+  index: number
+): number {
+  const { previewOffsetsByWorktreeId, dropGroupKey, sourceGroupKey } = ctx.worktreeDragState
+  if (row.type !== 'item' || previewOffsetsByWorktreeId.size === 0) {
+    return 0
+  }
+  if (ctx.item.groupKeyByRowKey.get(row.rowKey) !== (dropGroupKey ?? sourceGroupKey)) {
+    return 0
+  }
+  return (
+    previewOffsetsByWorktreeId.get(
+      ctx.dragUnitsByRow.get(index)?.identity ?? getWorktreeHostIdentity(row.worktree)
+    ) ?? 0
+  )
 }
 
 function folderLineageToggle(
@@ -256,15 +269,7 @@ export function renderWorktreeVirtualRow(
       ? getWorkspaceStatus(row.worktree, ctx.workspaceStatuses)
       : null
   const sourceHidden = isRowInHiddenDragRange(ctx, vItem.index)
-  const itemPreviewOffset =
-    !folder &&
-    ctx.worktreeDragState.previewOffsetsByWorktreeId.size > 0 &&
-    ctx.item.groupKeyByRowKey.get(row.rowKey) ===
-      (ctx.worktreeDragState.dropGroupKey ?? ctx.worktreeDragState.sourceGroupKey)
-      ? (ctx.worktreeDragState.previewOffsetsByWorktreeId.get(
-          ctx.dragUnitsByRow.get(vItem.index)?.identity ?? getWorktreeHostIdentity(row.worktree)
-        ) ?? 0)
-      : 0
+  const itemPreviewOffset = getItemDragPreviewOffset(ctx, row, vItem.index)
   const activeFamily = ctx.activeFamilyRoots.has(frame.root)
   const familyHidden = isRowInHiddenDragRange(ctx, frame.root)
 
@@ -373,15 +378,7 @@ function renderActiveFamilyBackdrops(
     const top = first.start
     const height = Math.max(0, last.end - top - (includesBottom ? lastFrame.after : 0))
     const familyHidden = isRowInHiddenDragRange(ctx, root)
-    const rootPreviewOffset =
-      rootRow.type === 'item' &&
-      ctx.worktreeDragState.previewOffsetsByWorktreeId.size > 0 &&
-      ctx.item.groupKeyByRowKey.get(rootRow.rowKey) ===
-        (ctx.worktreeDragState.dropGroupKey ?? ctx.worktreeDragState.sourceGroupKey)
-        ? (ctx.worktreeDragState.previewOffsetsByWorktreeId.get(
-            ctx.dragUnitsByRow.get(root)?.identity ?? getWorktreeHostIdentity(rootRow.worktree)
-          ) ?? 0)
-        : 0
+    const rootPreviewOffset = getItemDragPreviewOffset(ctx, rootRow, root)
     const familyVariant =
       isWorkspaceItemRow(rootRow) &&
       isActiveSidebarWorkspace(

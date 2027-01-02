@@ -1,7 +1,5 @@
 import {
-  appendWorktreeIds,
   buildGroupManualOrderUpdates,
-  insertWorktreeIds,
   type WorktreeManualOrderUpdate
 } from './worktree-manual-order-ranks'
 
@@ -9,8 +7,8 @@ export type WorktreeDragGroup = {
   key: string
   /** Host identities: same-id copies on two hosts are separate cards. */
   worktreeIds: readonly string[]
-  /** Host identities rendered at depth > 0 in this group; omitted on flat groups. */
-  nestedWorktreeIds?: ReadonlySet<string>
+  /** Visible parent identity for each depth > 0 member in this group; omitted on flat groups. */
+  parentByWorktreeId?: ReadonlyMap<string, string>
 }
 
 type WorktreeDragLineageRow = {
@@ -20,6 +18,19 @@ type WorktreeDragLineageRow = {
 
 function arraysEqual(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((value, index) => value === b[index])
+}
+
+function appendWorktreeIds(target: string[], ids: readonly string[]): void {
+  // Large workspace fleets can exceed V8’s push(...ids) argument limit.
+  for (const id of ids) {
+    target.push(id)
+  }
+}
+
+function insertWorktreeIds(target: string[], index: number, ids: readonly string[]): void {
+  const tail = target.splice(index)
+  appendWorktreeIds(target, ids)
+  appendWorktreeIds(target, tail)
 }
 
 export function expandDraggedWorktreeIdsForVisibleLineage(
@@ -111,6 +122,7 @@ export function buildManualOrderUpdatesForVisibleGroups(args: {
   now: number
   rankByWorktreeId?: ReadonlyMap<string, number>
   allWorktreeIds: readonly string[]
+  retainedParentIdentities?: ReadonlySet<string>
 }): {
   changed: boolean
   orderedIds: string[]
@@ -152,7 +164,8 @@ export function buildManualOrderUpdatesForVisibleGroups(args: {
       movedIds: args.draggedIds.filter((id) => sourceIds.has(id)),
       rankByWorktreeId: args.rankByWorktreeId,
       allWorktreeIds: args.allWorktreeIds,
-      now: args.now
+      now: args.now,
+      retainedParentIdentities: args.retainedParentIdentities
     })
   }
 }

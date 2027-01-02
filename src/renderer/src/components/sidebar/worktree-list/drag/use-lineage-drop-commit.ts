@@ -77,13 +77,13 @@ export function useWorktreeLineageDropCommit(args: {
       sourceGroupKey: string
     ) => {
       const parents = new Set<string>()
-      const nestedWorktreeIds = getWorktreeDragGroups().find(
+      const parentByWorktreeId = getWorktreeDragGroups().find(
         (group) => group.key === sourceGroupKey
-      )?.nestedWorktreeIds
-      if (nestedWorktreeIds?.size) {
+      )?.parentByWorktreeId
+      if (parentByWorktreeId?.size) {
         for (const copy of pickedCopies) {
           const identity = getWorktreeHostIdentity(copy)
-          if (!nestedWorktreeIds.has(identity)) {
+          if (!parentByWorktreeId.has(identity)) {
             continue
           }
           // Why: rows move after the reorder, so measure either parent kind's card before it.
@@ -214,13 +214,13 @@ export function useWorktreeLineageDropCommit(args: {
       const sourceGroup = getWorktreeDragGroups().find(
         (group) => group.key === unnestArgs.sourceGroupKey
       )
-      if (!sourceGroup?.nestedWorktreeIds?.size) {
+      if (!sourceGroup?.parentByWorktreeId?.size) {
         return
       }
       const rowsByIdentity = getCachedRowsByIdentity(worktrees)
       const rows = getReorderUnnestRows({
         pickedCopies: unnestArgs.pickedCopies ?? [],
-        nestedWorktreeIds: sourceGroup.nestedWorktreeIds,
+        parentByWorktreeId: sourceGroup.parentByWorktreeId,
         folderParentOf,
         workspaceParentOf,
         keepsParent: (parent) => keepsParent(parent, unnestArgs.dropPoint)
