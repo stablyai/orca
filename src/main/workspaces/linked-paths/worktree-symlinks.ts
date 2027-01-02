@@ -18,7 +18,7 @@ import {
 import { isDescendantOrEqualExact } from '../../filesystem/local-file-io/filesystem-path-containment'
 import { getSafeRelativePath } from '../../git/worktrees/content-paths/worktree-symlink-detection'
 import { copyPath } from '#shared/copy-path'
-import { isFileMissing } from '#shared/errors/errno-code'
+import { hasErrorCode, isFileMissing } from '#shared/errors/errno-code'
 import { realpathAcrossWslDriveMount } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { resolveContainedTargetParent } from './worktree-target-containment'
 
@@ -376,16 +376,19 @@ export async function createWorktreeSharedPaths(
     .linkedDirectories
 }
 
+export type RemovedWorktreeLink = { path: string; linkText: string; toDirectory: boolean }
+
 /** Unlinks configured symlinks before Git removal, so they do not look untracked; regular files stay. */
 export async function removeWorktreeLinkedPaths(
   worktreePath: string,
   paths: readonly string[]
-): Promise<void> {
+): Promise<RemovedWorktreeLink[]> {
+  const removed: RemovedWorktreeLink[] = []
   const canonicalWorktreeRoot = await realpathAcrossWslDriveMount(worktreePath)
     .then((p) => resolve(p))
     .catch(() => null)
   if (!canonicalWorktreeRoot) {
-    return
+    return removed
   }
   for (const rawPath of paths) {
     const safePath = getSafeRelativePath(rawPath)
@@ -403,11 +406,33 @@ export async function removeWorktreeLinkedPaths(
     try {
       const s = await lstat(target)
       if (s.isSymbolicLink()) {
+        const linkText = await readlink(target)
+        const toDirectory = await stat(target).then(
+          (source) => source.isDirectory(),
+          () => false
+        )
         await unlink(target)
+        removed.push({ path: target, linkText, toDirectory })
       }
     } catch (error) {
       if (!isFileMissing(error)) {
         console.error(`[worktree-symlinks] Failed to remove "${safePath.rel}" (${target}):`, error)
+      }
+    }
+  }
+  return removed
+}
+
+/** Puts back links a refused removal took out; a path that is in use again stays as it is. */
+export async function restoreWorktreeLinkedPaths(
+  removed: readonly RemovedWorktreeLink[]
+): Promise<void> {
+  for (const { path, linkText, toDirectory } of removed) {
+    try {
+      await symlinkWorktreePath(linkText, path, toDirectory, process.platform)
+    } catch (error) {
+      if (!hasErrorCode(error, 'EEXIST')) {
+        console.error(`[worktree-symlinks] Failed to restore "${path}":`, error)
       }
     }
   }

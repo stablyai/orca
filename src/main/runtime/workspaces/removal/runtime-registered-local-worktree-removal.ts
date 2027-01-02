@@ -297,7 +297,10 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
         stopSignal,
         () => prepared.verifyBeforeDelete(stopSignal),
         guard.markerOptions
-      )
+      ).catch(async (error: unknown) => {
+        await prepared.restoreLinkedPaths(stopSignal)
+        throw error
+      })
     if (!background) {
       const { result } = await runFinish()
       args.publish()
@@ -324,7 +327,10 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
         return withArchiveFields(result, settledArchiveFields)
       },
       publish: () => args.publish(),
-      admissionFailed: () => gate.finish(false)
+      admissionFailed: async () => {
+        await prepared.restoreLinkedPaths()
+        await gate.finish(false)
+      }
     })
     await waitForWorktreeRemovalAcceptance(args.target.id)
     return { removing: true, ...acceptedFields }
