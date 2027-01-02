@@ -76,7 +76,7 @@ type LoginEdits = {
     usernameFieldName: string | null
     passwordFieldName: string | null
   }
-  invalidated?: boolean
+  invalidated?: 'retry' | 'sticky'
   unsubmitted?: {
     field: WeakRef<HTMLInputElement>
     reportedRoot?: WeakRef<BrowserPasswordFormRoot>
@@ -91,7 +91,7 @@ function recordSubmission(
   payload: BrowserPasswordGuestSubmitted
 ): boolean {
   if (!readBrowserPasswordSubmitted(payload)) {
-    edits.invalidated = true
+    edits.invalidated = 'sticky'
     return false
   }
   if (payload.password || payload.newPassword) {
@@ -102,7 +102,7 @@ function recordSubmission(
       usernameFieldName: payload.usernameFieldName,
       passwordFieldName: payload.passwordFieldName
     }
-    edits.invalidated = false
+    edits.invalidated = undefined
     edits.unsubmitted = undefined
   }
   if (form.root instanceof HTMLFormElement) {
@@ -114,17 +114,27 @@ function recordSubmission(
 function recordEdit(
   edits: LoginEdits,
   input: HTMLInputElement,
-  capture: BrowserPasswordGuestCapture | null
+  capture: BrowserPasswordGuestCapture | null,
+  watch: { hasActiveWatch: boolean; watchesField: boolean },
+  isPasswordField: (input: HTMLInputElement) => boolean
 ): void {
   const last = edits.submittedLogin
+  const root = last?.root.deref()
   if (!capture?.password && !capture?.newPassword) {
-    if (last && input.type === 'password' && credentialFieldKind(input) === 'credential') {
-      edits.invalidated = true
+    if (
+      last &&
+      !watch.watchesField &&
+      isPasswordField(input) &&
+      credentialFieldKind(input) === 'credential'
+    ) {
+      const sameForm =
+        root instanceof HTMLFormElement && root.isConnected && root === formRootOf(input)
+      edits.invalidated =
+        sameForm && !watch.hasActiveWatch ? (edits.invalidated ?? 'retry') : 'sticky'
     }
     return
   }
   const reported = !!readBrowserPasswordCapture(capture)
-  const root = last?.root.deref()
   // Only a still-mounted form has a stable identity. Formless inputs all share the document.
   const retry =
     !!last &&
@@ -138,8 +148,11 @@ function recordEdit(
   if (expired) {
     edits.submittedLogin = undefined
   }
-  if (reported && (!last || retry || expired)) {
-    edits.invalidated = false
+  if (!reported && last && !expired && !watch.watchesField) {
+    edits.invalidated = 'sticky'
+  }
+  if (reported && (!last || expired || (retry && edits.invalidated !== 'sticky'))) {
+    edits.invalidated = undefined
   }
   edits.unsubmitted = {
     field: new WeakRef(input),
@@ -166,17 +179,21 @@ function departureInput(
   return { source, native, input, reported, sameForm }
 }
 
-function reportOnDeparture(
-  port: BrowserPasswordGuestPort,
-  event: NavigateEvent,
-  pending: BrowserPasswordGuestCapture | undefined,
-  typedInput: HTMLInputElement | null,
-  edits: LoginEdits,
+function reportOnDeparture(args: {
+  port: BrowserPasswordGuestPort
+  event: NavigateEvent
+  pending: BrowserPasswordGuestCapture | undefined
+  watchedEdited: boolean
+  typedInput: HTMLInputElement | null
+  edits: LoginEdits
+  isPasswordField: (input: HTMLInputElement) => boolean
   readEdit: (input: HTMLInputElement | null) => {
     capture: BrowserPasswordGuestCapture | null
     hasForm: boolean
   }
-): void {
+}): void {
+  const { port, event, pending, watchedEdited, typedInput, edits, isPasswordField, readEdit } = args
+  const invalidated = Boolean(edits.invalidated || watchedEdited)
   const { unsubmitted, submittedLogin } = edits
   const { source, native, input, reported, sameForm } = departureInput(
     event,
@@ -186,7 +203,7 @@ function reportOnDeparture(
   )
   const { capture, hasForm } = readEdit(input)
   // A form with only a verification code can complete the preceding login.
-  if (!hasForm && native && !edits.invalidated && credentialFieldKind(native) === 'verification') {
+  if (!hasForm && native && !invalidated && credentialFieldKind(native) === 'verification') {
     return
   }
   const newerInput = native && native === typedInput && !!capture
@@ -201,16 +218,16 @@ function reportOnDeparture(
     (input === typedInput || input !== reported) &&
     (capture
       ? !samePasswordInput(pending, capture)
-      : input.type === 'password' && credentialFieldKind(input) === 'credential')
+      : isPasswordField(input) && credentialFieldKind(input) === 'credential')
   const unrelated =
     !pending &&
     (native
       ? (unsubmitted && !sameForm) || ((submittedLogin || unsubmitted) && newerInput)
       : unsubmitted && submittedLogin && (source || !unsubmitted.retry))
-  if (!name && !changed && !unrelated && !edits.invalidated) {
+  if (!name && !changed && !unrelated && !invalidated) {
     return
   }
-  const action = edits.invalidated ? null : webEndpoint(capture?.action)
+  const action = invalidated ? null : webEndpoint(capture?.action)
   // A later listener may cancel the navigation or handle it in the same document.
   const entry = window.navigation.currentEntry
   const onLeave = (leaving: BeforeUnloadEvent): void => {
@@ -263,7 +280,13 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
     }
     const { capture } = readEdit(typedInput)
     if (typedInput) {
-      recordEdit(edits, typedInput, capture)
+      recordEdit(
+        edits,
+        typedInput,
+        capture,
+        submits.watchStateFor(typedInput),
+        scanner.isPasswordField
+      )
     }
     typedInput = null
     if (capture) {
@@ -285,10 +308,9 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
         matches: false
       })
     }
-    if (trackedValues.get(input) !== input.value && submits.editedSubmission(input)) {
-      edits.invalidated = true
-    }
+    const changedValue = trackedValues.get(input) !== input.value
     trackedValues.set(input, input.value)
+    const editState = changedValue ? submits.editedSubmission(input, input.value) : null
     if (input.form && typedInput !== input) {
       edits.forms.set(input.form, new WeakRef(input))
     }
@@ -296,6 +318,10 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
       flushTyped()
     }
     typedInput = input
+    if (editState === 'restored') {
+      flushTyped()
+      return
+    }
     if (typedTimer !== null) {
       clearTimeout(typedTimer)
     }
@@ -307,8 +333,17 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
     port,
     scanner,
     captureOf,
-    reportNavigationInput: (event, pending) =>
-      reportOnDeparture(port, event, pending, typedInput, edits, readEdit),
+    reportNavigationInput: (event, pending, watchedEdited) =>
+      reportOnDeparture({
+        port,
+        event,
+        pending,
+        watchedEdited: Boolean(watchedEdited),
+        typedInput,
+        edits,
+        isPasswordField: scanner.isPasswordField,
+        readEdit
+      }),
     onSubmitted(form, payload) {
       const accepted = recordSubmission(edits, form, payload)
       if (picker && accepted && payload.username) {
@@ -319,6 +354,9 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
           picker = null
         }
       }
+    },
+    onEditedDiscarded(reason) {
+      edits.invalidated = reason === 'sticky' ? 'sticky' : (edits.invalidated ?? 'retry')
     },
     flushTyped,
     onNavigate: () => {
