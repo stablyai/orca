@@ -98,6 +98,7 @@ export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMe
   } catch {
     // The reservation may already be durable; recovery decides whether redrive is safe.
     args.settle(ptyId, flight)
+    args.deps.armDeliveryRecheck(ptyId, true)
     return
   }
   // The watermark must not outlive its DB reservation or concurrent delivery stays parked.

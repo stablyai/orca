@@ -41,8 +41,9 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
   }
 
   deliverForHandle(handle: string, reservedTypes?: ReadonlySet<string>): void {
+    let terminal: OrchestrationMailboxTerminal | null = null
     try {
-      const terminal = this.deps.deliveryTarget.resolveTerminal(handle)
+      terminal = this.deps.deliveryTarget.resolveTerminal(handle)
       this.deps.wakeSleepingRecipient?.(handle, reservedTypes)
       // Skip ownership resolution, and the reconciliation it schedules, for a terminal deliver() would refuse.
       if (!terminal || !isMailboxTerminalTakingInput(terminal)) {
@@ -53,7 +54,10 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
         this.deliver(terminal, { mailboxHandle, reservedTypes })
       }
     } catch {
-      // Persisted mail remains available to explicit check or the terminal's next input edge.
+      // Persisted mail remains available to explicit check, and an idle agent is offered it again.
+      if (terminal) {
+        this.deps.armDeliveryRecheck(terminal.ptyId, true)
+      }
     }
   }
 

@@ -45,7 +45,7 @@ type PointerSubmitDependencies = {
   canResumeDeferredEnter: (ptyId: string) => boolean
   readTypedInputRevision: (ptyId: string) => number
   verifyDeferredPointerInComposer: (ptyId: string, pointer: string) => DeferredPointerComposerState
-  armDeliveryRecheck: (ptyId: string) => void
+  armDeliveryRecheck: (ptyId: string, writeFailed?: boolean) => void
   writePty: (ptyId: string, data: string) => WriteSettlement | Promise<WriteSettlement>
   readSubmitInput: (ptyId: string) => Promise<string>
   settle: (
@@ -248,7 +248,7 @@ function deferEnter(
   deps: PointerSubmitDependencies,
   input: PointerSubmitInput,
   outcome: PointerSubmitOutcome,
-  unreadableResumes = input.unreadableResumes ?? 0
+  { unreadableResumes = input.unreadableResumes ?? 0, writeFailed = false } = {}
 ): void {
   deps.state.deferFlightUntilIdle(input.ptyId)
   input.flight.submitEnter = () =>
@@ -258,7 +258,7 @@ function deferEnter(
       unreadableResumes
     })
   outcome.deferredUntilIdle = true
-  deps.armDeliveryRecheck(input.ptyId)
+  deps.armDeliveryRecheck(input.ptyId, writeFailed)
 }
 
 function deferUnreadableEnter(
@@ -272,7 +272,7 @@ function deferUnreadableEnter(
     outcome.clear = 'without-redrive'
     return
   }
-  deferEnter(deps, input, outcome, nextUnreadableResumes)
+  deferEnter(deps, input, outcome, { unreadableResumes: nextUnreadableResumes })
 }
 
 /** Records the coming Enter before it is pressed; false when it must not be. */
@@ -281,12 +281,21 @@ function claimEnter(
   input: PointerSubmitInput,
   outcome: PointerSubmitOutcome
 ): boolean {
-  outcome.preserveAmbiguousDelivery = true
   const db = deps.getDb()
   const messageIds = messageIdsOf(input)
-  if (
-    db?.mailboxPointers.markMailboxPointerEnterAttempted(messageIds, reservationTargetOf(input))
-  ) {
+  let recorded: boolean | undefined
+  try {
+    recorded = db?.mailboxPointers.markMailboxPointerEnterAttempted(
+      messageIds,
+      reservationTargetOf(input)
+    )
+  } catch {
+    // Not recorded, so not pressed: the notice waits in the box until it can be.
+    deferEnter(deps, input, outcome, { writeFailed: true })
+    return false
+  }
+  outcome.preserveAmbiguousDelivery = true
+  if (recorded) {
     outcome.expectedPhase = MAILBOX_POINTER_ENTER_ATTEMPTED
     return true
   }

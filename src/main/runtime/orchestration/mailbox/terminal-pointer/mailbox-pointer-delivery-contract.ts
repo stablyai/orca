@@ -70,5 +70,5 @@ export type OrchestrationPointerPty = {
   /** Remembers the notice about to be typed, which a delivery that ends with no Enter leaves behind. */
   noteTypedNotice: (ptyId: string, notice: string) => void
   /** Re-arms delivery recheck when Enter is deferred so title-silent panes cannot strand a flight. */
-  armDeliveryRecheck: (ptyId: string) => void
+  armDeliveryRecheck: (ptyId: string, writeFailed?: boolean) => void
 } & OrchestrationPointerSubmitCheck

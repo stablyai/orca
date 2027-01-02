@@ -7,6 +7,8 @@ import type { PtyDeliveryHold } from './terminal-delivery-hold'
 import { TUI_IDLE_QUIESCENCE_MS } from './terminal-idle-policy'
 
 const DIALOG_HOLD_RECHECK_MS = 2000
+// Nothing announces that a full disk has room again, and each try at a locked database blocks for seconds.
+const FAILED_WRITE_RECHECK_MS = 30_000
 type Reserved = DeferredReservedTypesByMailbox
 
 type TerminalDeliveryRecheckHost = {
@@ -91,10 +93,11 @@ export class TerminalDeliveryRecheck {
     }
   }
 
-  arm(ptyId: string, reserved?: Reserved): void {
+  /** `writeFailed`: the terminal took the offer, but the database could not record it. */
+  arm(ptyId: string, reserved?: Reserved, writeFailed = false): void {
     const armed = this.timersByPtyId.has(ptyId)
     // Refusal can lift without another edge (hook deadlines, foreground recognition), but only waiting work needs the retry.
-    if (!armed && !this.host.hasDeliverableMail(ptyId, reserved)) {
+    if (!armed && !writeFailed && !this.host.hasDeliverableMail(ptyId, reserved)) {
       return
     }
     const prior = this.reservedByPtyId.get(ptyId)
@@ -102,16 +105,19 @@ export class TerminalDeliveryRecheck {
     if (armed) {
       return
     }
-    // As a tui-idle wait does: a reattached idle agent prints nothing, so ask for the paint that settles it.
-    this.host.requestRepaint(ptyId)
-    this.host.requestProviderScreen(ptyId, () => this.host.deliver(ptyId))
+    if (!writeFailed) {
+      // As a tui-idle wait does: a reattached idle agent prints nothing, so ask for the paint that settles it.
+      this.host.requestRepaint(ptyId)
+      this.host.requestProviderScreen(ptyId, () => this.host.deliver(ptyId))
+    }
     // Schedule just beyond the quiet window and re-arm from fresher output if still streaming.
     const outputAt = this.host.readOutputClockAt(ptyId)
     const quietRemainingMs =
       outputAt === null ? 0 : TUI_IDLE_QUIESCENCE_MS - (Date.now() - outputAt)
     // A dialog or draft lifts only when the user acts, so poll it slowly rather than at 20 Hz.
-    const delay =
-      this.host.getHold(ptyId) !== null || quietRemainingMs <= 0
+    const delay = writeFailed
+      ? FAILED_WRITE_RECHECK_MS
+      : this.host.getHold(ptyId) !== null || quietRemainingMs <= 0
         ? DIALOG_HOLD_RECHECK_MS
         : quietRemainingMs + 50
     const timer = setTimeout(() => {
