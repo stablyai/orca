@@ -12,7 +12,7 @@ import {
   releaseOrcadActivationFence,
   withOrcadActivationLock
 } from '../activation/orcad-activation-lock'
-import { orcadLivenessProvenExited } from '../install/orcad-remote-launch'
+import { orcadLivenessProvenExited } from '../install/launch/orcad-remote-launch'
 import { readBoundedOrcadRemoteRecord } from '../install/orcad-remote-record-file'
 import { orcadActivationFenceLockDir } from '../activation/orcad-activation-transaction'
 import { joinRemotePath } from '../../ssh/remote-host/ssh-remote-platform'
@@ -27,7 +27,6 @@ import {
   orcadSlotDir,
   resolveOrcadSlotIdentity,
   slotLiveness,
-  type OrcadSlotIdentity,
   type OrcadSlotOptions
 } from '../activation/orcad-recovery-slot'
 
@@ -217,9 +216,10 @@ async function wakeAfterPrior(
       if (!mayLaunch()) {
         return { outcome: 'launch-refused' }
       }
-      const identity = await resolveOrcadSlotIdentity(options, active)
-      onStarting()
-      return { outcome: 'started', readiness: await startRepairingOnce(options, identity) }
+      return {
+        outcome: 'started',
+        readiness: await startRepairingOnce(options, active, onStarting)
+      }
     },
     (): OrcadManagedWake => ({ outcome: 'fenced' })
   )
@@ -228,20 +228,25 @@ async function wakeAfterPrior(
 /** Still under the fence, so no other desktop starts or changes this server meanwhile. */
 async function startRepairingOnce(
   options: OrcadSlotOptions,
-  identity: OrcadSlotIdentity
+  version: string,
+  onStarting: () => void
 ): Promise<ServeReadiness> {
+  const start = async (): Promise<ServeReadiness> => {
+    // The launcher itself may be the file a repair replaced, so its hash is read for each start.
+    const identity = await resolveOrcadSlotIdentity(options, version)
+    onStarting()
+    return ensureOrcadSlotServing(options, identity)
+  }
   try {
-    return await ensureOrcadSlotServing(options, identity)
-  } catch (failure) {
+    return await start()
+  } catch (error) {
+    const { nameUnusableNode } = await import('./orcad-unusable-node')
+    const failure = await nameUnusableNode(options, version, error)
     const { repairAlteredOrcadSlot } = await import('./orcad-altered-slot-repair')
-    if (!(await repairAlteredOrcadSlot(options, identity, failure))) {
+    if (!(await repairAlteredOrcadSlot(options, version, failure))) {
       throw failure
     }
-    // The launcher itself may have been the altered file, so its hash is read again.
-    return ensureOrcadSlotServing(
-      options,
-      await resolveOrcadSlotIdentity(options, identity.version)
-    )
+    return start()
   }
 }
 

@@ -9,6 +9,9 @@ import { NavBar, NavBarRefreshLine } from '../components/nav-bar/NavBar'
 import { useRefreshHint } from '../query/refresh-hint'
 import { asNavBarButton, NavBarButton } from '../components/nav-bar/NavBarButton'
 import { useRedial } from '../components/host-connection/use-redial'
+import { sessionChatStatusWord } from './session-connection-verdict'
+import { pickMobileNativeChatState } from './native-chat/status/mobile-native-chat-state'
+import { useMobileNativeChatLimitReached } from './native-chat/status/use-mobile-native-chat-usage-limit'
 import { mobileSessionStatusLabel } from '../transport/connection/mobile-session-connection-copy'
 import {
   MobileSessionHeaderMoreMenu,
@@ -36,9 +39,12 @@ import type { MobileSessionSidebar } from './tabs/use-mobile-session-sidebar'
 import type { SessionPageMotion } from './motion/use-session-page-motion'
 import { mobileForkAccessibleName } from './fork/mobile-fork-marked-name'
 import { stylesSheet } from './mobile-session-styles'
+import { useTerminalRailGround } from '../terminal/session/accessory-keys/terminal-rail-ground'
 import { useThemedStyles } from '../theme/themed-styles'
+import { AppColorScheme } from '../theme/AppColorScheme'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useSessionHeaderActions } from './use-session-header-actions'
+import { useIsStepping, useOpensBeside } from '../navigation/open-beside'
 import { useHostSidebarReveal } from '../layout/host-sidebar-reveal'
 import { RouteBesideHostListContext } from '../navigation/route-shown'
 import { useNavRail, useNavRailRoomOverKeyboard } from '../layout/nav-rail'
@@ -81,7 +87,11 @@ const AgentViewButton = asNavBarButton(function AgentViewButton({
   const { nativeChatController, nativeChatTranscriptIsLocalReadable } = controller.nativeChat
   const { sessionViewReady, showNativeChat, setTabView } = nativeChatController
   const overKeyboard = useNavRailRoomOverKeyboard() !== null
+  // With Feed's steps or the work beside a chat in the strip there is no room, and ⋯ has it too.
+  const stepping = useIsStepping()
+  const crowded = useOpensBeside() && (stepping || controller.screenLayout.canDockPanel)
   if (
+    crowded ||
     // The strip then holds Back and what the message needs, one button each.
     (overKeyboard && showNativeChat) ||
     !sessionViewReady ||
@@ -130,13 +140,44 @@ function useOpeningTab(
   return tabs.find((row) => row.tab.id === tab?.id)
 }
 
+/** What is wrong with the open chat, in a word and as the header's line; null while nothing is. */
+function useChatState(
+  { bot, nativeChat, presentation, workspace }: MobileSessionHeaderController,
+  inChat: boolean,
+  { connectionIssue, paused }: { connectionIssue: boolean; paused: boolean }
+): { word: string; line: string } | null {
+  const t = useMobileTranslation()
+  const { nativeChatUsageLimit, nativeChatStartFailureId } = nativeChat.nativeChatController
+  const state = pickMobileNativeChatState({
+    outage: connectionIssue,
+    paused,
+    startFailed: nativeChatStartFailureId !== null,
+    limit: useMobileNativeChatLimitReached(nativeChatUsageLimit)
+  })
+  // A failed start or send changes nothing about the chat itself.
+  const word =
+    state === 'outage'
+      ? sessionChatStatusWord(presentation.connectionVerdict, presentation.presentedConnState, t)
+      : state === 'paused'
+        ? bot.botStatus?.line
+        : state === 'limit'
+          ? t('session.header.limitReached', 'Limit reached')
+          : undefined
+  if (!inChat || !word) {
+    return null
+  }
+  const place = bot.routeBot?.bot.name ?? workspace.worktreeName
+  return { word, line: place ? `${place} · ${word}` : word }
+}
+
 /** The open tab and workspace share one bar with navigation and session actions. */
 export function MobileSessionHeader({
   controller,
   summaries,
   sidebar,
   motion,
-  connectionIssue
+  connectionIssue,
+  paused
 }: {
   controller: MobileSessionHeaderController
   summaries: MobileSessionTabSummaryChannel
@@ -144,6 +185,8 @@ export function MobileSessionHeader({
   motion: SessionPageMotion
   /** Something is wrong with the connection, so the subtitle says what instead of the workspace. */
   connectionIssue: boolean
+  /** The open chat is one of a paused bot's own. */
+  paused: boolean
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -156,7 +199,10 @@ export function MobileSessionHeader({
   const { redialing, redial } = useRedial(() => void forceReconnectHost(hostId))
   // The tap shows at once, before the link itself reports a dial.
   const answering = presentation.showConnectionRetry && redialing
-  const showConnectionRetry = presentation.showConnectionRetry && !answering
+  // A chat has the state in a word here and the way on above its message box.
+  const inChat = controller.nativeChat.showNativeChat && !pendingTab
+  const chat = useChatState(controller, inChat, { connectionIssue, paused })
+  const showConnectionRetry = presentation.showConnectionRetry && !answering && !inChat
   const terminalSummary = answering
     ? mobileSessionStatusLabel('reconnecting', t)
     : presentation.terminalSummary
@@ -171,6 +217,8 @@ export function MobileSessionHeader({
     (catchingUp || pendingTab !== null) && connState === 'connected'
   )
   const inRail = useNavRail()
+  // A terminal's keys fill the side strip, so all but Back stays in the bar.
+  const terminalGround = useTerminalRailGround(controller)
   const overKeyboard = useNavRailRoomOverKeyboard() !== null
   const titleRef = useRef<HostInstance>(null)
   const revealSidebar = useHostSidebarReveal()
@@ -206,7 +254,7 @@ export function MobileSessionHeader({
     }
   }
   const { trailing, menu, openMenu } = useSessionHeaderActions(
-    { controller, tabs, sidebar, inRail, titleRef },
+    { controller, tabs, sidebar, inRail: inRail && terminalGround === null, titleRef },
     press
   )
   const workspace = routeBot
@@ -214,7 +262,8 @@ export function MobileSessionHeader({
     : worktreeName || t('session.header.terminalTitle', 'Terminal')
   // A bot's place line says how it's doing (Paused, Working…), as its header always has.
   const place = routeBot && botStatus ? `${routeBot.bot.name} · ${botStatus.line}` : workspace
-  const tabStatus = connectionIssue ? terminalSummary : place
+  const tabStatus = chat?.line ?? (connectionIssue ? terminalSummary : place)
+  const headerDot = connectionIssue && !inChat ? statusDot : null
   const tabSubtitle =
     workerLabel === 'header'
       ? `${t('session.workerAutoClose.badge', 'Worker')} · ${tabStatus}`
@@ -236,12 +285,14 @@ export function MobileSessionHeader({
       onPress={press(handleBack)}
     />
   ) : null
+  const viewSwitch =
+    !routeBot && !pendingTab ? <AgentViewButton controller={controller} press={press} /> : null
   // The side strip starts with Back on every screen.
   const leading = (
     <>
       {inRail ? back : reveal}
       {inRail ? reveal : back}
-      {!routeBot && !pendingTab ? <AgentViewButton controller={controller} press={press} /> : null}
+      {terminalGround === null ? viewSwitch : null}
     </>
   )
   // The tab is the title; with none open, the workspace is.
@@ -252,7 +303,7 @@ export function MobileSessionHeader({
         <MobileSessionTabMark row={{ tab: pendingTab, agentId: pendingTab.agentId }} size={16} />
       }
       subtitle={tabStatus}
-      status={connectionIssue ? statusDot : null}
+      status={headerDot}
       accessibilityLabel={pendingTab.title}
       showConnectionRetry={showConnectionRetry}
       onRetry={press(redial)}
@@ -264,8 +315,9 @@ export function MobileSessionHeader({
       forked={isForkedChatTab(titled.tab)}
       leading={sessionTitleTabMark(titled, routeBot?.avatar)}
       swipeBotAvatar={routeBot?.avatar}
+      endsInState={chat !== null}
       subtitle={tabSubtitle}
-      status={connectionIssue ? statusDot : null}
+      status={headerDot}
       accessibilityLabel={[
         isForkedChatTab(titled.tab) ? mobileForkAccessibleName(titled.title, t) : titled.title,
         ...(workerLabel ? [t('session.workerAutoClose.badgeTooltip', 'Orchestration worker')] : [])
@@ -279,8 +331,11 @@ export function MobileSessionHeader({
     <MobileSessionTitleBlock
       title={workspace}
       leading={routeBot ? <MobileBotAvatar avatar={routeBot.avatar} size={18} /> : undefined}
-      subtitle={routeBot && botStatus && !connectionIssue ? botStatus.line : terminalSummary}
-      status={connectionIssue ? statusDot : null}
+      subtitle={
+        chat?.word ?? (routeBot && botStatus && !connectionIssue ? botStatus.line : terminalSummary)
+      }
+      endsInState={chat !== null}
+      status={headerDot}
       accessibilityLabel={workspace}
       showConnectionRetry={showConnectionRetry}
       onRetry={press(redial)}
@@ -294,6 +349,7 @@ export function MobileSessionHeader({
             style={[
               // Every tab is one ground from the top: the header sits on the canvas, with no line under it.
               styles.sessionChrome,
+              terminalGround !== null && { backgroundColor: terminalGround },
               topChrome.space && {
                 paddingLeft: topChrome.space.left,
                 paddingRight: topChrome.space.right,
@@ -305,14 +361,29 @@ export function MobileSessionHeader({
             <NavBar
               leading={leading}
               center={title}
-              trailing={trailing}
-              style={barStyles.inChrome}
+              trailing={
+                terminalGround === null ? (
+                  trailing
+                ) : (
+                  <>
+                    {viewSwitch}
+                    {trailing}
+                  </>
+                )
+              }
+              trailingInBar={terminalGround !== null}
+              style={[
+                barStyles.inChrome,
+                terminalGround !== null && { backgroundColor: terminalGround }
+              ]}
             />
             {showRefreshLine ? <NavBarRefreshLine /> : null}
           </SafeAreaView>
         </View>
       </GestureDetector>
-      <MobileSessionHeaderMoreMenu controller={controller} tabs={tabs} {...menu} />
+      <AppColorScheme>
+        <MobileSessionHeaderMoreMenu controller={controller} tabs={tabs} {...menu} />
+      </AppColorScheme>
     </View>
   )
 }

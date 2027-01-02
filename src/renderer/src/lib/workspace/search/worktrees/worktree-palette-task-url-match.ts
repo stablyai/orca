@@ -321,7 +321,7 @@ export function matchWorktreePaletteTaskUrl(args: {
     return worktreeMatchesGitLabUrl(worktree, intent.link, repo, review)
       ? buildResult(
           intent.link.type === 'mr' ? 'mr' : 'issue',
-          `${intent.link.type === 'mr' ? 'MR' : 'Issue'} #${intent.link.number}`
+          `${intent.link.type === 'mr' ? 'MR !' : 'Issue #'}${intent.link.number}`
         )
       : null
   }

@@ -7,7 +7,7 @@ import {
   type BotFailure
 } from '../../../../../shared/bots/core/bot-failure-copy'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
-import { translate } from '@/i18n/i18n'
+import { getIntlLocale, translate } from '@/i18n/i18n'
 import { BOT_AVATAR_TOO_BUSY } from '../../../../../shared/bots/avatars/bot-avatar-square'
 import { refusedForOlderHostPurposeLimit } from '../../../../../shared/bots/create/bot-proposal'
 import { UNSAVED_DRAFTS_REMOVAL_REFUSAL } from '../../../../../shared/worktree/removal/removal'
@@ -31,6 +31,9 @@ export function botAgentLabel(agent: string): string {
     ? translate('bots.new.agentClaude', 'Claude Code')
     : getAgentLabel(agent)
 }
+
+export const botAgentNames = (agents: readonly string[]): string =>
+  new Intl.ListFormat(getIntlLocale(), { type: 'conjunction' }).format(agents.map(botAgentLabel))
 
 const IS_WINDOWS = navigator.userAgent.includes('Windows')
 

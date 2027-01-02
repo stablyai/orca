@@ -14,12 +14,12 @@ import { agentStateLabel } from '../../worktree/agent-lineage/agent-row-display'
 import { mobileAgentAskLine } from '../tabs/mobile-session-tab-rows'
 
 /** A thread by its own name; a bot's Home chat, named alike for every bot, by the bot's. */
-function sessionThreadTitle({ title, entry }: AgentListRow): string {
+export function sessionThreadTitle({ title, entry }: AgentListRow): string {
   return title === BOT_HOME_NAME ? entry.workspaceName : markdownPreviewLine(title) || title
 }
 
 /** What a waiting thread asks for, else what it does or last said. */
-function sessionThreadLine(row: AgentListRow, t: Translate): string {
+export function sessionThreadLine(row: AgentListRow, t: Translate): string {
   if (row.stale) {
     return row.entry.workspaceName
   }
@@ -47,11 +47,13 @@ export function SessionThreadRow({
   const styles = useThemedStyles(stylesSheet)
   const title = sessionThreadTitle(row)
   const line = sessionThreadLine(row, t)
+  // Its WSL or server, by name; the computer itself needs none.
+  const server = row.entry.executionHost?.label
   const group = row.stale ? null : agentStatusGroup(row.dotState)
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${title}, ${line}`}
+      accessibilityLabel={[title, server, line].filter(Boolean).join(', ')}
       accessibilityState={{ selected: open }}
       aria-current={open}
       onPress={onPress}
@@ -75,6 +77,7 @@ export function SessionThreadRow({
           ]}
           numberOfLines={1}
         >
+          {server ? <Text style={styles.server}>{`${server} · `}</Text> : null}
           {line}
         </Text>
       </View>
@@ -98,6 +101,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   title: { ...type.rowTitle, flex: 1, minWidth: 0, fontWeight: '500', color: colors.textPrimary },
   time: { ...type.meta, flexShrink: 0, color: colors.textMuted },
   line: { ...type.rowSubtitle, color: colors.textSecondary },
+  server: { color: colors.textSecondary },
   asks: { color: colors.agentQuestionText },
   failed: { color: colors.statusRed }
 }))

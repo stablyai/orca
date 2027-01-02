@@ -19,10 +19,12 @@ import {
   BotItemOpenContext,
   BotPanelOpenContext
 } from '../bots/items/bot-item-open'
+import { useMobilePausedBot } from './native-chat/use-mobile-paused-bot'
 import { openBotChatTab, type BotChatTabScope } from './bot-chat-tab-open'
 import { KeyboardYieldingHeader } from '../components/nav-bar/KeyboardYieldingHeader'
 import { useNavRail } from '../layout/nav-rail'
 import { useResponsiveLayout } from '../layout/responsive-layout'
+import { useIsBesideHome, useOpensBeside } from '../navigation/open-beside'
 import {
   MobileSessionSidebar,
   type MobileSessionSidebarController
@@ -34,6 +36,8 @@ import {
   MobileSessionTabSummariesContext,
   useMobileSessionTabSummaryChannel
 } from './tabs/use-mobile-session-tab-summaries'
+import { useTerminalRailGround } from '../terminal/session/accessory-keys/terminal-rail-ground'
+import { TerminalRailScheme } from '../terminal/session/accessory-keys/TerminalRailScheme'
 import { SessionStepStage } from './motion/SessionStepStage'
 import { useSessionPageMotion } from './motion/use-session-page-motion'
 import { SessionThreads, type SessionThreadsController } from './threads/SessionThreads'
@@ -68,6 +72,8 @@ export function MobileSessionSurface({
   const { setMobileSessionRootRef } = controller.accessorySelection
   const layout = useResponsiveLayout()
   const inRail = useNavRail()
+  // Enter is last in the strip there.
+  const keysInRail = useTerminalRailGround(controller) !== null
   const { itemsOnPhone, openBotPanel, routeBot, openItemNumber } = controller.bot
   const { rememberChat } = controller.fileActions.chatReturn
   const latestChatTabScope: BotChatTabScope = {
@@ -106,6 +112,7 @@ export function MobileSessionSurface({
       closeSidebar()
     }
   }, [paneRequest])
+  const pausedBot = useMobilePausedBot(controller)
   const connectionIssue =
     controller.presentation.presentedConnState !== 'connected' ||
     controller.presentation.connectionEscalated ||
@@ -133,6 +140,14 @@ export function MobileSessionSurface({
         : null,
     [itemsOnPhone, routeBotId, openBotPanel, automationIds]
   )
+  // With Home's list folded away a lone chat stays as wide as reads well, in the middle.
+  const besideHome = useIsBesideHome()
+  const opensBeside = useOpensBeside()
+  const alone = !sidebarOpen && controller.screenLayout.activePanel === null
+  const margin =
+    besideHome && alone && controller.nativeChat.showNativeChat
+      ? Math.max(0, (layout.width - layout.contentMaxWidth) / 2)
+      : 0
   return (
     <View ref={setMobileSessionRootRef} style={styles.container}>
       <MobileSessionSidebarStage
@@ -158,14 +173,21 @@ export function MobileSessionSurface({
           tabId={controller.tabState.activeSessionTabId}
           step={controller.fileActions.chatReturn.stepRef}
         >
-          <KeyboardYieldingHeader column={columnRef} keeps={controller.screenLayout.insets.top}>
-            <MobileSessionHeader
-              controller={controller}
-              summaries={summaries}
-              sidebar={sidebar}
-              motion={motion}
-              connectionIssue={connectionIssue}
-            />
+          <KeyboardYieldingHeader
+            column={columnRef}
+            keeps={controller.screenLayout.insets.top}
+            margin={margin}
+          >
+            <TerminalRailScheme controller={controller}>
+              <MobileSessionHeader
+                controller={controller}
+                summaries={summaries}
+                sidebar={sidebar}
+                motion={motion}
+                connectionIssue={connectionIssue}
+                paused={pausedBot !== null}
+              />
+            </TerminalRailScheme>
           </KeyboardYieldingHeader>
           <MobileWorkerAutoCloseStrip controller={controller} />
           {/* A chat's item chips and `item:<n>` links open the item's page in the bot panel. */}
@@ -179,8 +201,10 @@ export function MobileSessionSurface({
                       <MobileSessionContentRow
                         controller={controller}
                         columnRef={columnRef}
+                        margin={margin}
                         motion={motion}
                         connectionIssue={connectionIssue}
+                        pausedBot={pausedBot}
                       />
                     </MobileSessionTabSummariesContext.Provider>
                   </SidebarPageDragContext.Provider>
@@ -190,7 +214,10 @@ export function MobileSessionSurface({
           </BotItemOpenContext.Provider>
         </SessionStepStage>
       </MobileSessionSidebarStage>
-      {inRail ? <SessionThreads controller={controller} /> : null}
+      {/* On an opened iPhone Duo Home's list and tabs are right here. */}
+      {inRail && !keysInRail && !opensBeside ? (
+        <SessionThreads controller={controller} covered={sidebar.open && !sidebar.docked} />
+      ) : null}
       <MobileSessionSheets
         controller={controller}
         onShowNote={() => {

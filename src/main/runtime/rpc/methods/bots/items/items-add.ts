@@ -13,6 +13,10 @@ import {
   uniqueBotItemLinks,
   type BotItemLinkInput
 } from '../../../../../bots/items/bot-items-input'
+import {
+  failureHeldChat,
+  heldChatWaitsUntil
+} from '../../../../../bots/chats/bot-held-chat-request'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import type { RpcContext } from '../../../core'
@@ -26,6 +30,7 @@ import { botChatAddress } from '../../orchestration/messaging/bot-chat-address'
 import { sendToBot } from '../../orchestration/messaging/bot-request-send'
 import {
   botNamed,
+  assertLinkedItemsExist,
   itemLinkInBotFolder,
   parseItemLink,
   parseWritableItemLink,
@@ -52,6 +57,7 @@ export async function addItem(
       itemLinkInBotFolder(parseWritableItemLink(ref, '<n>'), target)
     )
   )
+  await assertLinkedItemsExist(store, typed)
   const { startedIn, actsFor, slackOrigin } = await turnStart(context, writer)
   const workIsFor = await startedWorkIsFor(runtime, writer.sessionId)
   const links = uniqueBotItemLinks(startedIn ? withOrigin(typed, startedIn) : typed)
@@ -91,6 +97,8 @@ export async function addItem(
     ...botItemRequestMail({ uid, ...fields, doneMeans: params.doneMeans ?? null })
   })
   try {
+    const home = sent.landed === target.chatSessionId
+    const held = home ? await failureHeldChat(runtime, sent.landed, home) : null
     const chatId = runtime.parts.bots.botItems.chatRootOf(sent.landed)
     const title = runtime.parts.bots.botItems.chatTitleOf(chatId)
     const actsForAccounts = botItemPeopleOfChat(runtime, chatId)
@@ -111,7 +119,9 @@ export async function addItem(
       },
       writer.actor
     )
-    return await writeResult(context, outcome, writer)
+    const result = await writeResult(context, outcome, writer)
+    const waits = heldChatWaitsUntil(target.name, held)
+    return waits ? { ...result, waits } : result
   } finally {
     sent.nudge()
   }

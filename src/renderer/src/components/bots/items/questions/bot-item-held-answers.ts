@@ -2,7 +2,7 @@
 // on its card, until the host has the comment that sent them. What a held answer is, and how it is
 // stored, is the shared model's (src/shared/bots/items/bot-item-held-answers).
 import { useCallback, useEffect, useMemo } from 'react'
-import { botRefKey, type BotRef } from '@/lib/bot-hosts'
+import type { BotRef } from '@/lib/bot-hosts'
 import type { Translate } from '@/i18n/use-translate'
 import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import type { BotItemQuestionShape } from '#shared/bots/items/bot-item-ask'
@@ -31,8 +31,9 @@ import { returnMessageToComposer } from '@/lib/agent-session/messaging/structure
 const NOT_COMPOSING = (): boolean => false
 const heldStagedInputsByBox = new Map<string, Map<string, NativeChatStagedInput>>()
 
+/** Not by bot, as the ask's other drafts: they stay with the item when it goes to another one. */
 export function botItemHeldAnswersScope(bot: BotRef, itemUid: string, askId: string): string {
-  return `bot-item-answers:${botRefKey(bot)}:${itemUid}:${askId}`
+  return `bot-item-answers:${bot.hostId}:${itemUid}:${askId}`
 }
 
 function heldStagedInput(answers: BotItemHeldAnswers): NativeChatStagedInput {

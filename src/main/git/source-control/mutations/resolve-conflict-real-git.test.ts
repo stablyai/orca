@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import {
   existsSync,
   mkdirSync,
@@ -205,6 +206,33 @@ describe('resolveConflict on a real merge conflict', () => {
       writeScript('fixed')
       await resolveConflict(repoPath, 'deploy.ps1', 'mark_resolved')
       expect(git('show', ':deploy.ps1')).toBe('param()\n$target = "fixed"\n')
+    }
+  )
+
+  it.each([
+    ['UD', 'keep_deletion', [1, 2]],
+    ['DD', 'keep_deletion', [1]]
+  ] as const)(
+    'keeps the work inside a submodule that a %s conflict deletes',
+    async (_xy, resolution, stages) => {
+      const { repoPath, git } = createMergeConflicts()
+      git('reset', '--quiet', '--hard')
+      git('init', '--quiet', 'engine')
+      writeFileSync(join(repoPath, 'engine', 'work.txt'), 'unsaved\n')
+      const oid = git('rev-parse', 'HEAD').toString().trim()
+      for (const stage of stages) {
+        execFileSync('git', ['update-index', '--index-info'], {
+          cwd: repoPath,
+          input: `160000 ${oid} ${stage}\tengine\n`
+        })
+      }
+
+      const entry = (await getStatus(repoPath)).entries.find((e) => e.conflictKind)
+      expect(entry && getConflictResolutions(entry)).toContain(resolution)
+      await resolveConflict(repoPath, 'engine', resolution)
+
+      expect(readFileSync(join(repoPath, 'engine', 'work.txt'), 'utf8')).toBe('unsaved\n')
+      expect(git('ls-files', '--stage', 'engine').toString()).toBe('')
     }
   )
 })

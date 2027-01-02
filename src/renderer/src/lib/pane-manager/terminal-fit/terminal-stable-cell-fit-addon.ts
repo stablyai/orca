@@ -90,7 +90,12 @@ export class StableCellFitAddon extends FitAddon {
     return this.proposeFor(this.measurement?.())
   }
 
-  private proposeFor(mode?: PaneCellMeasurement): ITerminalDimensions | undefined {
+  /** The columns that fit once the box is this many pixels narrower. */
+  public proposeColsNarrowedBy(lostWidth: number): number | undefined {
+    return this.proposeFor(this.measurement?.(), lostWidth)?.cols
+  }
+
+  private proposeFor(mode?: PaneCellMeasurement, lostWidth = 0): ITerminalDimensions | undefined {
     const terminal = this.stableCellTerminal
     const parent = terminal?.element?.parentElement
     if (!terminal?.element || !parent) {
@@ -108,7 +113,7 @@ export class StableCellFitAddon extends FitAddon {
     const style = view.getComputedStyle(terminal.element)
     return terminalGridSizeForBox(
       {
-        width: Number.parseInt(parentStyle.getPropertyValue('width'), 10) || 0,
+        width: (Number.parseInt(parentStyle.getPropertyValue('width'), 10) || 0) - lostWidth,
         height: Number.parseInt(parentStyle.getPropertyValue('height'), 10) || 0
       },
       {

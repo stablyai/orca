@@ -1,7 +1,6 @@
-// Whether a teammate opened a tab since this window last showed their workspace, and when their list
-// last changed. Read from watched streams (which write nothing) while the People panel is open, and
-// kept in memory only: the first list seen is the baseline, and showing their workspace takes its
-// tabs as seen.
+// Whether a teammate opened a tab since this window last showed their workspace. Read from watched
+// streams (which write nothing) while the People panel is open, and kept in memory only: the first
+// list seen is the baseline, and showing their workspace takes its tabs as seen.
 import { useEffect, useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -21,22 +20,16 @@ import { createListenerSet } from '../../../../shared/collections/listener-set'
 const WATCH_RETRY_MS = 2_000
 const seenByKey = new Map<PersonWorkspaceKey, ReadonlySet<string>>()
 const freshKeys = new Set<PersonWorkspaceKey>()
-const changedAtByKey = new Map<PersonWorkspaceKey, number>()
 const listeners = createListenerSet()
 const LOCAL: RuntimeClientTarget = { kind: 'local' }
 
-type TeammateTabChanges = {
-  /** Those with a tab opened since this window last showed their workspace. */
-  fresh: ReadonlySet<PersonWorkspaceKey>
-  /** When each list last gained or lost a tab, as their host stamps it; absent from older hosts. */
-  changedAt: ReadonlyMap<PersonWorkspaceKey, number>
-}
-
-/** What readers see: a fresh object per change, so a render keeps the one it read. */
-let published: TeammateTabChanges = { fresh: new Set(), changedAt: new Map() }
+/** Those with a tab opened since this window last showed their workspace: a new set per change, so a
+ *  render keeps the one it read. */
+const NONE: ReadonlySet<PersonWorkspaceKey> = new Set()
+let published = NONE
 
 function publish(): void {
-  published = { fresh: new Set(freshKeys), changedAt: new Map(changedAtByKey) }
+  published = new Set(freshKeys)
   listeners.notify()
 }
 
@@ -44,32 +37,19 @@ function isViewed(key: PersonWorkspaceKey): boolean {
   return useAppStore.getState().activeWorktreeId === key
 }
 
-function observe(
-  key: PersonWorkspaceKey,
-  tabIds: ReadonlySet<string>,
-  changedAt: number | undefined
-): void {
+function observe(key: PersonWorkspaceKey, tabIds: ReadonlySet<string>): void {
   const seen = seenByKey.get(key)
   const looking = isViewed(key)
   if (!seen || looking) {
     seenByKey.set(key, tabIds)
   }
   const fresh = !looking && seen !== undefined && [...tabIds].some((id) => !seen.has(id))
-  let changed = changedAt !== changedAtByKey.get(key)
-  if (changedAt === undefined) {
-    changedAtByKey.delete(key)
-  } else {
-    changedAtByKey.set(key, changedAt)
-  }
   if (fresh !== freshKeys.has(key)) {
-    changed = true
     if (fresh) {
       freshKeys.add(key)
     } else {
       freshKeys.delete(key)
     }
-  }
-  if (changed) {
     publish()
   }
 }
@@ -145,7 +125,7 @@ function watch(key: PersonWorkspaceKey, target: RuntimeClientTarget): () => void
           ended()
         } else if (event.tabs && (event.type === 'snapshot' || event.type === 'updated')) {
           firstFrameAt ??= performance.now()
-          observe(key, new Set(event.tabs.map((tab) => tab.id)), event.tabListChangedAt)
+          observe(key, new Set(event.tabs.map((tab) => tab.id)))
         }
       },
       onTransportError: () => {},
@@ -179,11 +159,11 @@ function watch(key: PersonWorkspaceKey, target: RuntimeClientTarget): () => void
   }
 }
 
-/** Watches these workspaces while mounted. */
+/** Watches these workspaces while mounted; watching none says nothing of what was seen before. */
 export function useTeammateTabChanges(
   keys: readonly PersonWorkspaceKey[],
   target: RuntimeClientTarget
-): TeammateTabChanges {
+): ReadonlySet<PersonWorkspaceKey> {
   const joined = keys.join('\n')
   const host = target.kind === 'local' ? null : target.environmentId
   useEffect(() => {
@@ -200,5 +180,5 @@ export function useTeammateTabChanges(
       }
     }
   }, [joined, host])
-  return useSyncExternalStore(listeners.subscribe, () => published)
+  return useSyncExternalStore(listeners.subscribe, () => (joined ? published : NONE))
 }

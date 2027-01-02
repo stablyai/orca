@@ -26,7 +26,7 @@ import {
   type InactiveAntigravityCandidatesSnapshot,
   type InactiveAntigravityUsageRecordInput
 } from '../../../antigravity/accounts/native-account-inactive-usage'
-import { sweepStaleInactiveAntigravityHomes } from './antigravity-inactive-account-usage'
+import { sweepStaleInactiveAntigravityHomes } from './antigravity-inactive-homes'
 import type { AntigravityAccountService } from '../../../antigravity/accounts/native-account-service'
 import {
   resolveWslDefaultDistro,

@@ -26,7 +26,8 @@ export const UpdatePr = lazyZodSchema(() =>
   })
 )
 
-/** `expectedHeadSha`: the PR head the client reviewed; older hosts drop it and merge unfenced. */
+/** `expectedHeadSha`: the PR head the client reviewed; `expectedBaseRefName`: the branch it said this merges into.
+ *  Older hosts drop them and merge unfenced. */
 export const MergePr = lazyZodSchema(() =>
   RepoSelector.extend({
     prNumber: z.number().int().positive(),
@@ -34,7 +35,8 @@ export const MergePr = lazyZodSchema(() =>
     prRepo: SlugRepo.nullable().optional(),
     expectedHeadSha: FullGitObjectId.transform((sha) => sha.toLowerCase())
       .nullable()
-      .optional()
+      .optional(),
+    expectedBaseRefName: z.string().nullable().optional()
   })
 )
 

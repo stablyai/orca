@@ -37,6 +37,7 @@ export type ResolveDirectImportParams = {
   /** Real import statements from the syntax tree; null falls back to scanning `sourceText`. */
   importStatementsText: string | null
   passive?: boolean
+  preferJavaEnum?: boolean
   /** Lets a passive lookup answer with the module of an absolute Python import, which takes one existence batch. */
   includePythonModules?: boolean
   reexportAtCursor: LocalSymbolImport | null
@@ -265,7 +266,9 @@ export async function resolveDirectImportDefinitions(
       findDefs: params.findDefs
     })
     if (signal?.aborted || siblingHits.length > 0) {
-      return siblingHits
+      return params.preferJavaEnum
+        ? preferImportedJavaEnum(siblingHits, langImport, params)
+        : siblingHits
     }
   }
 
@@ -274,6 +277,22 @@ export async function resolveDirectImportDefinitions(
   }
 
   return []
+}
+
+async function preferImportedJavaEnum(
+  siblings: SymbolDefinitionTarget[],
+  langImport: LanguageImportMatch | null,
+  params: ResolveDirectImportParams
+): Promise<SymbolDefinitionTarget[]> {
+  if (params.signal?.aborted || params.passive || !langImport?.isWildcard) {
+    return siblings
+  }
+  const constants = siblings.filter((hit) => hit.javaEnumOwner)
+  if (constants.length) {
+    return constants
+  }
+  const hits = await resolveLanguageImportCandidates(langImport, params)
+  return hits[0]?.javaEnumOwner ? hits : siblings
 }
 
 async function resolveLanguageImportCandidates(
@@ -301,6 +320,7 @@ async function resolveLanguageImportCandidates(
     }
     const limit = Math.min(flags.length, candidates.length)
     const maxReads = params.passive ? 1 : MAX_MULTI_CANDIDATE_FILES
+    let fallback: SymbolDefinitionTarget[] | undefined
     let checked = 0
     for (let i = 0; i < limit && checked < maxReads; i += 1) {
       if (signal?.aborted) {
@@ -335,10 +355,14 @@ async function resolveLanguageImportCandidates(
         return []
       }
       if (sites.length > 0) {
-        return sites.map((site) => ({ filePath, relativePath: relPath, ...site }))
+        const targets = sites.map((site) => ({ filePath, relativePath: relPath, ...site }))
+        if (!params.preferJavaEnum || sites[0].javaEnumOwner) {
+          return targets
+        }
+        fallback ??= targets
       }
     }
-    return []
+    return fallback ?? []
   }
 
   const resolved = await resolveFirstExistingCandidatePaths(

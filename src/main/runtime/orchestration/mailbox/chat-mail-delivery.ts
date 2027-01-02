@@ -1,7 +1,6 @@
 import { isNewWorkPaused } from '#shared/settings/new-work-pause'
 import { botItemOwnerOfMail } from '../../../bots/items/bot-item-owner-admission'
 import { botItemOfReport } from '../../../bots/items/bot-item-report-fact'
-import { botChatWorkChoiceTexts } from '../../../bots/chats/bot-chat-work-choice-texts'
 import { chatMailPlace } from '../../../external-conversations/external-conversation-links'
 import { lazyBotMailOwner } from '../../construction/lazy-bot-runtime-hosts'
 import { chatReplyFollowUp } from '../../rpc/methods/orchestration/messaging/reply-follow-up'
@@ -37,9 +36,6 @@ export function createChatMailDelivery(
     replyFollowUp: chatReplyFollowUp(host.service),
     reportItem: botItemOfReport(bots.botItems),
     itemOwner: botItemOwnerOfMail(() => bots.records.list()),
-    statusRule: (sessionId) =>
-      botChatWorkChoiceTexts(bots.records, sessionId, () => orchestration.openedDb).questions
-        .agentStatus,
     conversationPlace: (sessionId, from) =>
       host.store ? chatMailPlace(host.store, sessionId, from) : null,
     senderSnapshotReader: () => parts.senderNames.snapshotReader(),

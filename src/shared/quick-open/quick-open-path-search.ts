@@ -18,7 +18,7 @@ import {
 } from './quick-open-result-heap'
 
 export const QUICK_OPEN_RESULT_LIMIT = 50
-export const QUICK_OPEN_QUERY_MAX_BYTES = 2 * 1024
+const QUICK_OPEN_QUERY_MAX_BYTES = 2 * 1024
 export const QUICK_OPEN_REMOTE_QUERY_MAX_CODE_UNITS = 256
 export const QUICK_OPEN_SEARCH_VERSION = 3
 const LITERAL_PATH_SCORE = Number.MIN_SAFE_INTEGER
@@ -256,6 +256,14 @@ function scoreQuickOpenFile(
   }
   if (exactPath === file.lowerPath) {
     return QUICK_OPEN_EXACT_PATH_SCORE
+  }
+  // Why: a typed multiword filename (`Release Notes.md`) must beat fuzzy hits like release-v1-notes.md.
+  if (
+    exactPath !== undefined &&
+    exactPath === file.lowerFilename &&
+    !file.lowerPath.endsWith('/')
+  ) {
+    return QUICK_OPEN_EXACT_PATH_SCORE + 1
   }
   let score = 0
   for (const { text: term, withoutSeparators, insideScore } of terms) {

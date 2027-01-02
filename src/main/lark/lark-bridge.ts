@@ -24,7 +24,7 @@ import { isLarkSendPermissionError } from './lark-send-permission'
 import { prepareLarkDispatchInput } from './lark-quoted-message'
 import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
 import { sendLarkFiles } from './lark-outbound-files'
-import { asLarkAsker, noteLarkRequest } from './lark-own-answers'
+import { asLarkAsker } from './lark-own-answers'
 import {
   answerLarkPrompt,
   handleLarkPromptSeamEvent,
@@ -270,7 +270,6 @@ export class LarkBridge {
       })
     if (delivery.outcome === 'accepted' && !delivery.answered) {
       markAccepted()
-      noteLarkRequest(externalId, messageId)
       this.turns.quiet.arm(externalId, mentioned ? [] : [messageId])
       if (card && !turn) {
         void ((await this.turns.joined(card, messageId)) || (await openTurn()))

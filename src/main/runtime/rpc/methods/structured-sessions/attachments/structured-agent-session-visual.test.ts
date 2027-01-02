@@ -1,5 +1,5 @@
 import { agentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -8,6 +8,7 @@ import {
   agentSessionLeaseFixture,
   agentSessionRecordFixture
 } from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { collectNativeChatVisualFiles } from '#shared/native-chat/visuals/native-chat-visual-directive'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { nativeChatScratchFolderFor } from '../../../../../native-chat/conversation-files/native-chat-scratch-folder'
 import { copyNativeChatScratchFolder } from '../../../../../native-chat/conversation-files/native-chat-scratch-folder-copy'
@@ -198,4 +199,28 @@ describe('agentSession.readVisual', () => {
       await expect(readFile(join(childDir, absent))).rejects.toThrow()
     }
   })
+
+  it.each([
+    { visuals: 2, files: 256, bytes: 1024 },
+    { visuals: 64, files: 2, bytes: 1024 }
+  ])(
+    'copies the most recently shown visuals into a fork within $visuals/$files',
+    async (limits) => {
+      const shown = new Set<string>()
+      for (const file of ['report.html', 'old.html', 'new.html', 'report.html']) {
+        await writeVisual(file, file)
+        collectNativeChatVisualFiles(`::orca-visual{file="${file}"}`, shown)
+      }
+      await copyNativeChatScratchFolder(
+        stateDirectory,
+        SESSION,
+        'fork-child',
+        shown,
+        undefined,
+        limits
+      )
+      const copied = await readdir(nativeChatScratchFolderFor(stateDirectory, 'fork-child'))
+      expect(copied.toSorted()).toEqual(['new.html', 'report.html'])
+    }
+  )
 })

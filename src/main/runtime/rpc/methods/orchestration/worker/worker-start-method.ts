@@ -97,7 +97,7 @@ export async function startWorker(
     ? runtime.parts.orchestration
         .getOrchestrationDb()
         .dispatchBriefs.workersActedFor(startFollowUp.takesMailOf, startFollowUp.of)
-    : await startedWorkIsFor(runtime, sessionCallerOf(orchestrationCaller)?.sessionId)
+    : await startedWorkIsFor(runtime, sessionCallerOf(orchestrationCaller)?.sessionId, true)
   const checked =
     startParams.origin !== undefined
       ? await checkedWorkerOrigin(startParams.origin, ctx, startFollowUp?.of)
@@ -316,6 +316,7 @@ export async function prepareWorkerStart(
       reopen,
       reopensTerminal,
       retainedChat,
+      assertReusable,
       earlierWork,
       ...launchPlacement
     } = placement
@@ -323,7 +324,7 @@ export async function prepareWorkerStart(
       .filter(Boolean)
       .join('\n\n')
     params = { ...params, worktree: `id:${worktreeId}`, ...launchPlacement, spec }
-    followUp = { ...followUp, reopen, reopensTerminal, retainedChat, earlierWork }
+    followUp = { ...followUp, reopen, reopensTerminal, retainedChat, assertReusable, earlierWork }
     await assertWorkerStartTaskSpecWithinPromptBudget(spec)
   } else {
     params = await withRetryWorkerLaunchDefaults(runtime, db, existingTask?.id, params)

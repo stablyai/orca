@@ -14,7 +14,7 @@ import {
   refreshBotLinear,
   useBotLinear,
   useLinearAwait
-} from '@/lib/bot-linear-state'
+} from '@/lib/bots/connectors/bot-linear-state'
 import { cancelConnectorConnect } from '@/lib/bots/connectors/connector-connect-state'
 import { useResumeAfterConnect } from '@/lib/bots/connectors/use-resume-after-connect'
 import { botLinearCalls } from '@/lib/bot-connector-host-calls'

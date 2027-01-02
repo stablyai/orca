@@ -1617,19 +1617,7 @@ export function createRemoteRuntimePtyTransport(
         }
       }
     })
-    if (
-      transportClosed ||
-      !openings.owns(opening) ||
-      !streamLink.isCurrent(generation) ||
-      (recoveryEpoch !== undefined &&
-        !(subscriptionAttached
-          ? recovery.ownsEpoch(recoveryEpoch)
-          : recovery.isCurrent(recoveryEpoch))) ||
-      bound.destroyed ||
-      !bound.connected ||
-      bound.handle !== subscribedHandle ||
-      bound.ptyId !== subscribedPtyId
-    ) {
+    if (!isCurrentSubscription()) {
       nextStream.close()
       // Late subscribe success is discarded after deadline like failure; retain a parked retry for online/resume (#9092).
       if (
@@ -2010,6 +1998,22 @@ export function createRemoteRuntimePtyTransport(
     }
   }
 
+  /** Ends every wait and retry of this pane, and sends what was typed while the terminal is still bound. */
+  function stopAllWork(): void {
+    settleSignInConnectWait()
+    userWake.spend()
+    openings.leave()
+    typing.leave()
+    creation.cancelWait()
+    recovery.cancel()
+    handleReplacement.reset()
+    sameHandleFlaps.reset()
+    clearPublishedHandleWait()
+    typing.flushLast()
+    viewport.flushQueued()
+    outputProcessor.clearAccumulatedState()
+  }
+
   const transport: PtyTransport = {
     connect: connectHoldingRestoredInput,
 
@@ -2021,20 +2025,7 @@ export function createRemoteRuntimePtyTransport(
     },
 
     disconnect() {
-      settleSignInConnectWait()
-
-      userWake.spend()
-
-      openings.leave()
-      typing.leave()
-      creation.cancelWait()
-      recovery.cancel()
-      handleReplacement.reset()
-      sameHandleFlaps.reset()
-      clearPublishedHandleWait()
-      typing.flushLast()
-      viewport.flushQueued()
-      outputProcessor.clearAccumulatedState()
+      stopAllWork()
       if (!bound.connected && !bound.handle) {
         return
       }
@@ -2057,20 +2048,7 @@ export function createRemoteRuntimePtyTransport(
       pairing.dispose()
       // Drop the processor gauge before detach callbacks/batcher flush can throw; the successor already owns the PTY.
       outputProcessor.disposePendingSideEffectGauge()
-      settleSignInConnectWait()
-
-      userWake.spend()
-
-      openings.leave()
-      typing.leave()
-      creation.cancelWait()
-      recovery.cancel()
-      handleReplacement.reset()
-      sameHandleFlaps.reset()
-      clearPublishedHandleWait()
-      typing.flushLast()
-      viewport.flushQueued()
-      outputProcessor.clearAccumulatedState()
+      stopAllWork()
       shutdownOutput.unregister(bound.ptyId)
       bound.goOffline()
       bound.stopOpening()

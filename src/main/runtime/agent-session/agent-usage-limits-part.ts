@@ -87,6 +87,11 @@ export class AgentUsageLimitsPart implements AgentUsageLimits {
       isWorkspaceAsleep: (...workspace) => ptyHost.terminalLeases.isSleepHeld(...workspace),
       isSupersededRun: createSupersededRunCheck(() => host.store?.getAutomationRunsSnapshot()),
       automaticSwitchAdapters: adapters,
+      savedAntigravityUsage: (id) =>
+        host.accounts
+          .usageRateLimits()
+          ?.cachedAntigravityAccounts()
+          ?.find((a) => a.accountId === id)?.rateLimits,
       ...accountSources
     }
   }
