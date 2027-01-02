@@ -26,6 +26,7 @@ export const ROOT_HELP_SECTIONS = [
   'Computer Use',
   'Linear',
   'Jira',
+  'Azure DevOps',
   'Mobile Emulator (iOS Simulator / Android)',
   'Browser Automation'
 ] as const

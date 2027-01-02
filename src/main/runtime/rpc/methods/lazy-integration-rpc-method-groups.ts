@@ -99,6 +99,12 @@ export const LAZY_INTEGRATION_RPC_METHOD_GROUPS = [
     async () => (await import('./integrations/jira/jira')).JIRA_METHODS
   ),
   prefixRpcMethodGroup(
+    ['azureDevOps.'],
+    async () =>
+      (await import('./integrations/azure-devops/azure-devops-pr-review'))
+        .AZURE_DEVOPS_PR_REVIEW_METHODS
+  ),
+  prefixRpcMethodGroup(
     ['computer.'],
     async () => (await import('./computer/computer')).COMPUTER_METHODS
   ),

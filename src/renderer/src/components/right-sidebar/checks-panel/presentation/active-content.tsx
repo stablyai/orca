@@ -20,6 +20,7 @@ import { isDetailedChecksPanelReviewProvider } from '../review-state/checks-pane
 import { ChecksPanelAgentActionDialog } from './agent-action-dialog'
 import { prCommentImageUploadAddresses } from '../comments/pr-comment-image-upload-addresses'
 import { ChecksPanelReviewHeader } from './review-header'
+import { AzureDevOpsActiveContent } from './azure-devops-active-content'
 import { ChecksPanelReviewTitle } from './review-title'
 import { SummaryOnlyHostedReviewChecks } from './summary-only-review-section'
 import type { ChecksPanelGroups } from '../panel/panel-groups'
@@ -145,6 +146,18 @@ export function ChecksPanelActiveContent({
   } = reviewActions
   if (!activeReview) {
     return null
+  }
+  if (activeReview.provider === 'azure-devops') {
+    return (
+      <AzureDevOpsActiveContent
+        workspace={workspace}
+        review={review}
+        reviewActions={reviewActions}
+        manualRefresh={manualRefresh}
+        refreshState={refreshState}
+        activeRead={activeRead}
+      />
+    )
   }
   const isDetailedReviewProvider = isDetailedChecksPanelReviewProvider(activeReview.provider)
   const reviewShortLabel = activeReview.provider === 'gitlab' ? 'MR' : 'PR'
