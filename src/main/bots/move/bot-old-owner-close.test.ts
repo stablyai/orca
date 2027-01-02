@@ -10,6 +10,7 @@ import {
 import { Store } from '../../persistence/loading-store/store'
 import { closeTestStores, createSqliteTestStore } from '../../persistence/persistence-test-harness'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { botToolsHome } from '../../runtime/rpc/methods/bots/tools/bots-tools'
 import {
   changeBotToolCredentials,
   newBotToolCredentialId,
@@ -17,6 +18,7 @@ import {
   useBotToolCredentialsRoot
 } from '../tools/bot-tool-credentials'
 import { changeBotToolServers, readBotToolServers } from '../tools/bot-tools-file'
+import { removeBotTool } from '../tools/bot-tools-removal'
 import { botHomeFolder } from '../workspaces/bot-home'
 import { composioUserOfBot } from '#shared/composio/composio-apps'
 import { saveComposioKey } from '../../composio/composio-key-store'
@@ -173,6 +175,10 @@ it('lets nobody else write its tools, and clears Claude’s folder only after al
   await expect(closeForOldOwner(runtime, bot.id, OLD)).rejects.toThrow('wiki')
   expect(cli.ran).toEqual(['mcp logout notes', 'mcp logout wiki'])
   await expect(changeBotToolServers(folder, () => [])).rejects.toThrow('unavailable')
+  // A removal by hand that began before.
+  const home = await botToolsHome(runtime, bot)
+  await expect(removeBotTool(home, 'wiki')).rejects.toThrow('unavailable')
+  expect(cli.ran).not.toContain('mcp remove --scope')
   expect(await readBotToolServers(folder)).toEqual(tools)
   cli.fails = undefined
   await closeForOldOwner(runtime, bot.id, OLD)

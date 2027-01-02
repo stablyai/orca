@@ -149,7 +149,10 @@ export function botOldOwners(
     const it = undone.get(botId)
     if (it) {
       await save(botId, it.row, it.next)
-      undone.delete(botId)
+      // A newer one may have come meanwhile.
+      if (undone.get(botId) === it) {
+        undone.delete(botId)
+      }
     }
   }
 

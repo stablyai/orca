@@ -37,8 +37,16 @@ async function signInShared(cli: BotToolsCli, server: BotToolServer | undefined)
   )
 }
 
-const unmirror = (cli: BotToolsCli, name: string) =>
-  runBotToolsCli(cli, claudeUnmirrorArgs(name), cli.signInFolder).catch(() => null)
+// Relayed (saved values or Orca's own sign-in): the CLI never signed in; removal revokes Orca's.
+const isRelayed = (server: BotToolServer | undefined) =>
+  server !== undefined && 'url' in server && server.credential !== undefined
+
+/** Only once nobody tries the sign-out again: for one that Claude doesn't know it would pass for done. */
+async function unmirror(home: BotToolsHome, name: string, server: BotToolServer | undefined) {
+  if (hasBotToolsCli(home) && home.agent === 'claude' && !isRelayed(server)) {
+    await runBotToolsCli(home, claudeUnmirrorArgs(name), home.signInFolder).catch(() => null)
+  }
+}
 
 async function signOut(
   home: BotToolsHome,
@@ -46,9 +54,8 @@ async function signOut(
   server: BotToolServer | undefined,
   mustSucceed = false
 ) {
-  // Relayed (saved values or Orca's own sign-in): the CLI never signed in; removal revokes Orca's.
   // Another agent has no CLI Orca signed it in through.
-  if ((server && 'url' in server && server.credential) || !hasBotToolsCli(home)) {
+  if (isRelayed(server) || !hasBotToolsCli(home)) {
     return
   }
   const cli = home
@@ -70,25 +77,18 @@ async function signOut(
     }
   }
   if (cli.agent === 'claude') {
-    if (
-      await access(cli.signInFolder).then(
-        () => true,
-        (error: unknown) => {
-          if (mustSucceed && !isFileMissing(error)) {
-            throw new BotToolSignOutError(name, error)
-          }
-          return false
+    const hasFolder = await access(cli.signInFolder).then(
+      () => true,
+      (error: unknown) => {
+        if (mustSucceed && !isFileMissing(error)) {
+          throw new BotToolSignOutError(name, error)
         }
-      )
-    ) {
-      // Signing out while Claude still knows the server drops its stored token.
-      if (!keepSignIn) {
-        await logOut([], cli.signInFolder)
+        return false
       }
-      // Else a later try would take it for one that was signed out of.
-      if (!mustSucceed) {
-        await unmirror(cli, name)
-      }
+    )
+    // Signing out while Claude still knows the server drops its stored token.
+    if (hasFolder && !keepSignIn) {
+      await logOut([], cli.signInFolder)
     }
   } else if (server && 'url' in server && !keepSignIn) {
     // Codex keeps a sign-in by name and URL, so a later tool of the same name would reuse it.
@@ -103,12 +103,10 @@ export async function removeBotTool(cli: BotToolsHome, name: string): Promise<vo
   // Before the sign-out, which a refused removal could not undo.
   await assertBotHomePresent(cli.folder)
   const servers = await readBotToolServers(cli.folder)
-  await signOut(
-    cli,
-    name,
-    servers.find((server) => server.name === name)
-  )
-  await keepBotTools(cli.folder, (server) => server.name !== name)
+  const server = servers.find((each) => each.name === name)
+  await signOut(cli, name, server)
+  await keepBotTools(cli.folder, (each) => each.name !== name)
+  await unmirror(cli, name, server)
 }
 
 /** The other entries go, with what is saved for them. */
@@ -117,6 +115,7 @@ export async function keepBotTools(
   isKept: (server: BotToolServer) => boolean,
   evenHeld = false
 ): Promise<void> {
+  await assertBotHomePresent(folder)
   await changeBotToolEntries(
     folder,
     (current) => current.flatMap(({ server }) => (isKept(server) ? [{ server }] : [])),
@@ -147,10 +146,8 @@ export async function forgetBotTools(
   for (const server of all) {
     await signOut(cli, server.name, server, mustSucceed && byCli.includes(server))
   }
-  if (mustSucceed && hasBotToolsCli(cli) && cli.agent === 'claude') {
-    for (const { name } of byCli) {
-      await unmirror(cli, name)
-    }
+  for (const server of all) {
+    await unmirror(cli, server.name, server)
   }
   await rm(cli.signInFolder, { recursive: true, force: true })
 }
