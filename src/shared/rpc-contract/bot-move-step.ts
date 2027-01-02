@@ -17,11 +17,30 @@ export const ArrivingBot = lazyZodSchema(() =>
   }).strict()
 )
 
+/** The tools that the new computer has to be signed in to, by name, and the programs that others start. */
+export const BotMoveTools = lazyZodSchema(() =>
+  z.strictObject({
+    tools: z.array(z.string()),
+    programs: z.array(z.string()),
+    composio: z.boolean()
+  })
+)
+export type BotMoveTools = z.infer<typeof BotMoveTools>
+
 /** One step of a bot's move, on the computer it concerns. */
 export const BotMoveStep = lazyZodSchema(() =>
   z.discriminatedUnion('action', [
     /** On each of them, before anything is sent. */
     z.strictObject({ action: z.literal('account'), installationId: z.uuid() }),
+    /** Before the question: on the old one what the bot's tools need, and on the new one which of their
+     *  programs are there. */
+    z.strictObject({ action: z.literal('tools'), installationId: z.uuid(), botId: z.uuid() }),
+    z.strictObject({
+      action: z.literal('programs'),
+      installationId: z.uuid(),
+      agent: z.string().min(1).max(64),
+      programs: z.array(z.string().min(1).max(1024)).max(256)
+    }),
     z.strictObject({ action: z.literal('look'), installationId: z.uuid(), botId: z.uuid() }),
     /** On the old computer. 'lock' refuses while the bot works; 'compare' says what changed since the last
      *  copy; 'hear' only asks how the move stands. */
@@ -47,9 +66,12 @@ export const BotMoveStepReply = lazyZodSchema(() =>
       sessionIds: z.array(z.string()),
       works: z.boolean(),
       /** It waits for the answer to a question. */
-      asks: z.boolean()
+      asks: z.boolean(),
+      paused: z.boolean()
     }),
     z.strictObject({ changed: BotMoveLeft }),
+    BotMoveTools,
+    z.strictObject({ programs: z.array(z.string()) }),
     /** Null while it is signed out. */
     z.strictObject({ account: z.string().nullable() }),
     z.strictObject({
