@@ -13,6 +13,8 @@ import {
   shutdownSharedRustPtyHostClient,
   warmDetachedRustPtyHost
 } from '../pty/rust-pty-host/pty-backend'
+import { probeRustPtyHostReadiness } from '../pty/rust-pty-host/rust-pty-binary-path'
+import { isBunStandaloneRuntime } from '#shared/runtime/bun-compiled-executable'
 import { createDaemonFileLog, createNoopDaemonFileLog } from './observability/daemon-file-log'
 import { PROTOCOL_VERSION } from './protocol/daemon-protocol-version'
 import { detectOwnCgroupScopeUnit, ownFreshDaemonScope } from './process-scopes/daemon-cgroup-scope'
@@ -55,6 +57,9 @@ import { leaseAppImageGenerationForCurrentProcess } from '../cli/appimage/appima
 import { createDaemonShutdownDeadline } from './launch/daemon-shutdown-deadline'
 import { setDaemonProcessName } from './daemon-process-name'
 import { startIdleMallocTrim } from '../memory/idle-malloc-trim'
+
+// Far below the launcher's 4 s deadline: a slow host proves nothing and must not fail the start.
+const TERMINAL_HOST_PROBE_MS = 1_000
 
 async function main(): Promise<void> {
   bootstrapHostProcess('daemon-entry')
@@ -103,6 +108,11 @@ async function main(): Promise<void> {
     setSliceHost: setTerminalScopeHost,
     log
   })
+  // Bun has no other way to open a terminal. Without the host this start must fail, so the launcher uses Node.
+  const terminalHost =
+    process.platform === 'linux' && isBunStandaloneRuntime()
+      ? probeRustPtyHostReadiness(undefined, { timeoutMs: TERMINAL_HOST_PROBE_MS })
+      : null
   // The terminal host's socket has to leave a filesystem that refused this daemon's.
   await loadDaemonSocketBindRefusal(runtimeDir)
   configureDetachedRustPtyHost(runtimeDir, {
@@ -235,6 +245,9 @@ async function main(): Promise<void> {
         })
       : null
 
+  if ((await terminalHost) === 'unavailable') {
+    throw new Error('orca-terminal-host is missing or cannot run')
+  }
   daemon = await startDaemon({
     socketPath,
     tokenPath,

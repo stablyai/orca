@@ -175,6 +175,10 @@ function filterWorkers(row: AgentListRow, shown: (worker: AgentListRow) => boole
 
 /** With workers off, as desktop: a live worker, or one without a verdict that needs the user. */
 function listsAlone(row: AgentListRow): boolean {
+  // Detached or woken restored-lineage threads keep their own place even if desktop folds them.
+  if (row.thread && (row.depth === 0 || row.thread.state === 'woke')) {
+    return true
+  }
   const verdict = listedAgentVerdict(row.entry.agent)
   // One under a cleared coordinator, whose computer lists it on its own.
   if (verdict && row.depth > 0 && !verdict.childOf) {
@@ -339,9 +343,11 @@ export function buildAgentList(
               ? [filterWorkers(root, inProject)]
               : root.workers.filter(inProject).map(asTopLevel)
           )
-    // A worker that needs the user, or failed where no heading says so, can't hide inside a folded coordinator.
+    // Waiting, woken, or unheaded failed workers cannot stay hidden inside a folded coordinator.
     const surfaces = (row: AgentListRow) =>
-      rowNeedsYou(row) || (view.groupBy === 'none' && agentStatusGroup(row.dotState) === 'failed')
+      rowNeedsYou(row) ||
+      row.thread?.state === 'woke' ||
+      (view.groupBy === 'none' && agentStatusGroup(row.dotState) === 'failed')
     const surfaced = roots.flatMap((root) => root.workers.filter(surfaces).map(asTopLevel))
     const rows = [...roots, ...surfaced]
     if (!view.unreadOnly) {

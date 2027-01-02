@@ -18,6 +18,8 @@ import { bareHourReadsAsTime } from '../../i18n/bare-hour'
 export type BotRowPlace = { source: ConnectorSource | null; label: string }
 
 export type BotRowLine =
+  /** It is on its way to another computer, and this says how that stands. */
+  | { kind: 'moving'; text: string }
   | { kind: 'paused' }
   /** A paired server's agents wait for the owner to let them message its agents. */
   | { kind: 'permissionNeeded' }
@@ -74,6 +76,7 @@ export type BotRowLineReader<R> = {
 }
 
 export type BotRowLineInput<R> = {
+  moving?: string | null
   paused: boolean
   /** It shows a paired server's prompt in its Home chat. */
   pairedServerAsk?: boolean
@@ -115,6 +118,9 @@ export function selectBotRowLine<R>(
   input: BotRowLineInput<R>,
   read: BotRowLineReader<R>
 ): BotRowLine | null {
+  if (input.moving) {
+    return { kind: 'moving', text: input.moving }
+  }
   if (input.paused) {
     return { kind: 'paused' }
   }
@@ -269,6 +275,8 @@ export function botRowLineText(
   waitTime: (by: number) => string
 ): string {
   switch (line.kind) {
+    case 'moving':
+      return line.text
     case 'paused':
       return t('bots.row.paused', 'Paused')
     case 'permissionNeeded':
