@@ -36653,8 +36653,7 @@
       "notItsOwn": "Sein Ordner bleibt, weil ihn vielleicht noch etwas anderes benutzt.",
       "changed": "Etwas hat sich geändert. {{name}} wurde noch nicht gelöscht.",
       "agentCopies_one": "{{agents}} behält eine eigene Kopie der Chats.",
-      "agentCopies_other": "{{agents}} behalten eigene Kopien der Chats.",
-      "copiesLeft": "Einige Chats sind möglicherweise noch in {{agents}}."
+      "agentCopies_other": "{{agents}} behalten eigene Kopien der Chats."
     },
     "wish": {
       "you": "dir",
