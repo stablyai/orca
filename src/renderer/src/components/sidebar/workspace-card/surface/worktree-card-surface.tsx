@@ -14,6 +14,8 @@ import type { WorktreeCardController } from '../controller/use-worktree-card-con
 import { DEFAULT_WORKSPACE_CARD_TEMPLATE } from '../template/default-workspace-card'
 import { renderWorkspaceCardTemplate } from '../template/render-workspace-card-template'
 import { WorktreeCardTitleStatusProvider } from './worktree-card-title-status'
+import { IndexShortcutBadge } from '@/components/ui/IndexShortcutBadge'
+import { useWorktreeShortcutKeys } from '../../worktree-list/listing/use-worktree-shortcut-digit'
 import { SharedHomeThreads, useSplitsIntoThreads } from '../../threads/unified/SharedHomeThreads'
 import { TabCards } from '../../threads/unified/TabCards'
 import { useCardThreadRows } from '../../threads/unified/use-card-thread-rows'
@@ -134,6 +136,7 @@ function CardSurface({ card }: CardSurfaceProps): React.JSX.Element {
   const nothingToWake =
     !!tabs?.length && tabs.every(({ contentType }) => contentType !== 'terminal')
   const isSleeping = useIsSleepingWorktree(worktree.id) && !isWindowMarker && !nothingToWake
+  const shortcutKeys = useWorktreeShortcutKeys(worktree.id, worktree.hostId)
   const { newCardStyleV2 } = card
   const geometryFor = (statusLane: boolean) =>
     getWorktreeCardFrameGeometry({
@@ -226,6 +229,7 @@ function CardSurface({ card }: CardSurfaceProps): React.JSX.Element {
       aria-busy={isDeleting}
       style={cardStyle}
     >
+      <IndexShortcutBadge keys={shortcutKeys} />
       {isDeleting && (
         <div className="absolute inset-0 z-10 flex items-center justify-center rounded-lg bg-background/50 backdrop-blur-[1px]">
           <div className="inline-flex items-center gap-1.5 rounded-full bg-background px-3 py-1 text-[11px] font-medium text-foreground shadow-sm border border-border/50">

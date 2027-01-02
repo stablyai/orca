@@ -17,6 +17,7 @@ import {
   WindowMarkerBadge
 } from '@/components/window-ownership/WindowMarkerBadge'
 import { useTranslate } from '@/i18n/use-translate'
+import { IndexShortcutBadge } from '@/components/ui/IndexShortcutBadge'
 import { cn } from '@/lib/class-names'
 import {
   focusWindowByKey,
@@ -30,6 +31,7 @@ import type {
   ProjectWindowMarkerWorktreeRef
 } from '#shared/sidebar-list/row-types'
 import { selectWorktreeActivityStatus } from '../../workspace-card/activity/use-worktree-activity-status'
+import { useWorktreeShortcutKeys } from '../listing/use-worktree-shortcut-digit'
 import { getVirtualRowTransform } from '../viewport/virtual-rows'
 import {
   getProjectGroupHeaderPaddingLeft,
@@ -236,6 +238,8 @@ export const ProjectWindowMarkerRowView = React.memo(function ProjectWindowMarke
   readonly row: ProjectWindowMarkerRow
 }): React.JSX.Element {
   const t = useTranslate()
+  // Marker rows are numbered targets keyed by row.key with no host (buildShortcutTargetsFromRenderedRows).
+  const shortcutKeys = useWorktreeShortcutKeys(row.key, undefined)
 
   const handleFocusWindow = (): void => {
     void focusWindowByKey(row.windowKey).catch((error: unknown) => {
@@ -270,7 +274,7 @@ export const ProjectWindowMarkerRowView = React.memo(function ProjectWindowMarke
           data-project-window-repo-id={row.repoId}
           data-window-number={row.windowNumber}
           className={cn(
-            'mx-1 flex min-h-8 cursor-pointer flex-col justify-center gap-1 rounded-lg border border-transparent py-1.5 pr-2 text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-worktree-sidebar-ring',
+            'relative mx-1 flex min-h-8 cursor-pointer flex-col justify-center gap-1 rounded-lg border border-transparent py-1.5 pr-2 text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-worktree-sidebar-ring',
             WINDOW_MARKER_ROW_SURFACE_CLASS_NAME
           )}
           style={{ paddingLeft: Math.max(8, paddingLeft - 4) }}
@@ -282,6 +286,7 @@ export const ProjectWindowMarkerRowView = React.memo(function ProjectWindowMarke
             }
           }}
         >
+          <IndexShortcutBadge keys={shortcutKeys} />
           <div className="flex min-w-0 items-center gap-1.5">
             <div
               data-window-marker-avatar=""

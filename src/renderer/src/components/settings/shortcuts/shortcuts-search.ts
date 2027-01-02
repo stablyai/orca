@@ -27,6 +27,32 @@ export const getTerminalShortcutPolicySearchEntry = createLocalizedCatalog(
   })
 )
 
+export const getAlwaysShowIndexShortcutHintsSearchEntry = createLocalizedCatalog(
+  (): SettingsSearchEntry => ({
+    title: translate(
+      'auto.components.settings.shortcuts.search.alwaysShowIndexShortcutHints.title',
+      'Always show workspace and tab shortcuts'
+    ),
+    description: translate(
+      'auto.components.settings.shortcuts.search.alwaysShowIndexShortcutHints.description',
+      'Label the first nine workspaces and tabs with the shortcut that selects them, instead of only while you hold its modifier keys.'
+    ),
+    keywords: searchKeywords([
+      ['auto.components.settings.shortcuts.search.ca6a0c2df7', 'shortcut'],
+      ['auto.components.settings.shortcuts.search.alwaysShowIndexShortcutHints.hint', 'hint'],
+      ['auto.components.settings.shortcuts.search.alwaysShowIndexShortcutHints.number', 'number'],
+      ['auto.components.settings.shortcuts.search.alwaysShowIndexShortcutHints.digit', 'digit'],
+      ['auto.components.settings.shortcuts.search.alwaysShowIndexShortcutHints.badge', 'badge'],
+      ['auto.components.settings.shortcuts.search.alwaysShowIndexShortcutHints.label', 'label'],
+      ['auto.components.settings.shortcuts.search.alwaysShowIndexShortcutHints.tab', 'tab'],
+      [
+        'auto.components.settings.shortcuts.search.alwaysShowIndexShortcutHints.workspace',
+        'workspace'
+      ]
+    ])
+  })
+)
+
 const getShortcutDefinitionSearchEntries = createLocalizedCatalog(() =>
   KEYBINDING_DEFINITIONS.map(localizeKeybindingDefinition).map((item) => ({
     actionId: item.id,
@@ -65,6 +91,7 @@ export function getShortcutsPaneSearchEntries(options?: {
           (includeWorkspaceBoard || actionId !== 'workspace.openBoard')
       )
       .map(({ searchEntry }) => searchEntry),
-    getTerminalShortcutPolicySearchEntry()
+    getTerminalShortcutPolicySearchEntry(),
+    getAlwaysShowIndexShortcutHintsSearchEntry()
   ]
 }

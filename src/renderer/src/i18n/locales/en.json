@@ -12595,6 +12595,10 @@
             "notFound": "Keybindings file was not found.",
             "openFailed": "Could not open keybindings file.",
             "saveFailed": "Failed to save shortcut."
+          },
+          "alwaysShowIndexShortcutHints": {
+            "label": "Always show workspace and tab shortcuts",
+            "description": "Label the first nine workspaces and tabs with the shortcut that selects them. Off: labels appear while you hold the modifier keys."
           }
         },
         "SourceControlAiActionRecipeDefaults": {
@@ -14567,7 +14571,18 @@
             "7e3fc707aa": "terminal",
             "0ecba9aa5f": "keyboard",
             "ebd7d81e1d": "Choose who handles a shortcut when both Orca and the terminal use it.",
-            "d6b5c7dd6d": "Terminal shortcuts"
+            "d6b5c7dd6d": "Terminal shortcuts",
+            "alwaysShowIndexShortcutHints": {
+              "title": "Always show workspace and tab shortcuts",
+              "description": "Label the first nine workspaces and tabs with the shortcut that selects them, instead of only while you hold its modifier keys.",
+              "hint": "hint",
+              "number": "number",
+              "digit": "digit",
+              "badge": "badge",
+              "label": "label",
+              "tab": "tab",
+              "workspace": "workspace"
+            }
           }
         },
         "ssh": {

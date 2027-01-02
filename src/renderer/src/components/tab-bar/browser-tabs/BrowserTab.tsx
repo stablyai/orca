@@ -39,6 +39,7 @@ const LazyBrowserTabContextMenu = lazyWithLocalRetry(
 
 import { browserTabPreview, getBrowserTabLabel } from './browser-tab-label'
 import { isBlankBrowserUrl } from '@/lib/browser/palette/browser-palette-search'
+import { TabShortcutDigitBadge } from '../strip/TabShortcutDigitBadge'
 import { appStoreActions } from '@/store/actions'
 import { TabCloseGlyph } from '../strip/TabCloseGlyph'
 
@@ -237,6 +238,7 @@ export default function BrowserTab({
             handleMenuOpenChange(true)
           }}
         >
+          <TabShortcutDigitBadge tabId={dragData.unifiedTabId} />
           {menuOpen ? (
             tabRoot
           ) : (
