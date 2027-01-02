@@ -80,6 +80,8 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   /** When the caller's timeout runs out; a structured preamble waits on its agent until then. */
   readinessDeadline: number
   effects: WorkerEffect[]
+  /** Opens a reopened chat's tab once the chat may have the task. */
+  openTab?: () => Promise<void>
   terminalRevealWarning: string | undefined
   /** Keeps the caller's failure receipt naming the stage that actually failed. */
   onStage: (stage: 'dispatch_input' | 'turn_observation') => void
@@ -117,6 +119,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
         reusedProcess: args.reusedProcess,
         bindReusedTerminal: args.bindReusedTerminal,
         wokenAgent: args.wokenAgent,
+        openTab: args.openTab,
         readinessTimeoutMs: Math.max(0, args.readinessDeadline - Date.now())
       })
   const warning = joinWorkerStartWarnings(

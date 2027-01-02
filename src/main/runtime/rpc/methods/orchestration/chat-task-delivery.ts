@@ -38,6 +38,8 @@ export async function sendChatTask(args: {
   /** Who the task is from (`dispatchTaskSource`), shown on the chat's card or turn. */
   from: AgentMessageSource
   preamble: string
+  /** This task reopens its worker's closed chat. */
+  reopens?: boolean
 }): Promise<ChatTaskDelivery> {
   const sessionId = args.dispatch.assignee_orca_session_id
   const host = getStructuredAgentSessionHost()
@@ -45,10 +47,14 @@ export async function sendChatTask(args: {
     sessionId && host
       ? observeChatAssignee(sessionId, args.db, conversationRecordReader(host.deps.store))
       : null
-  if (!host || observed?.status !== 'live') {
+  const session =
+    observed?.status === 'live' || (observed?.status === 'exited' && args.reopens)
+      ? observed.session
+      : null
+  if (!host || !observed || !session) {
     throw new OrchestrationError(
       'dispatch_preamble_undelivered',
-      `The task was not delivered: ${observed && observed.status !== 'live' ? observed.reason : 'the chat cannot be reached here.'}`
+      `The task was not delivered: ${observed && 'reason' in observed ? observed.reason : 'the chat cannot be reached here.'}`
     )
   }
   const body: AgentJournalMessageItem = {
@@ -60,14 +66,14 @@ export async function sendChatTask(args: {
   const outcome = await sendAgentTurn({
     kind: 'structured-session',
     host,
-    sessionId: observed.session.sessionId,
+    sessionId: session.sessionId,
     callerKey: structuredPointerCallerKey(args.dispatch.id),
     turn: {
       body,
       // As a person's message is: a busy chat queues it as a card, sent when the queue reaches it.
       delivery: 'queue',
       operationId: chatTaskOperationId(args.dispatch),
-      expectedRuntimeFence: observed.session.currentFence
+      expectedRuntimeFence: session.currentFence
     }
   })
   switch (outcome.kind) {

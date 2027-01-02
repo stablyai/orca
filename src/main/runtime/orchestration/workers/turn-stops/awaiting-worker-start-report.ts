@@ -1,3 +1,14 @@
+import { conversationRecordReader } from '../../addressing/session-lineage/structured-session-lineage'
+import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  publishChatTabInBackground,
+  type ChatTabPublishing
+} from '../../../session-tabs/chat/background-chat-tab-publication'
+import { sessionTabPlaceCheck } from '../../mailbox/routing/structured-session-mail-address'
+import {
+  resolveStructuredWorkerIdentity,
+  structuredWorkerSession
+} from '../../terminal-authority/structured-sessions/structured-worker-authority'
 import { parseDispatchBriefContext } from '../../db/dispatch-context/dispatch-brief'
 import type { RuntimeTerminalWaitBlockedReason } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { RuntimeHostPart } from '../../../construction/runtime-host-part'
@@ -136,7 +147,7 @@ export function settleRestartCutStart(
   db: OrchestrationDb,
   dispatchId: string,
   runtime: StructuredChatCloseRuntime & {
-    parts: { host: Pick<RuntimeHostPart, 'getRuntimeId'> }
+    parts: { host: Pick<RuntimeHostPart, 'getRuntimeId'>; chats: ChatTabPublishing }
   },
   mail: Pick<AgentMailPart, 'notifyMessageArrived'>
 ): WorkerDispatchRow | undefined {
@@ -169,6 +180,9 @@ export function settleRestartCutStart(
         : 'Orca restarted before this worker had a terminal or chat, so its agent never started.'
     )
   }
+  if (cut && worker.stage === 'dispatch_input' && dispatchFollowsUp(db, dispatchId)) {
+    showCutReopenedChat(worker, runtime, db)
+  }
   if (!worker || !isWorkerAwaitingAgent(worker) || worker.runtime_epoch === runtimeId) {
     return settleRestartCutWorkerStart(db, dispatchId, runtimeId)
   }
@@ -184,6 +198,42 @@ export function settleRestartCutStart(
     mail.notifyMessageArrived(handle, type)
   )
   return failed
+}
+
+const dispatchFollowsUp = (db: OrchestrationDb, dispatchId: string): boolean =>
+  Boolean(db.dispatches.getDispatchContextById(dispatchId)?.follow_up_of_dispatch_id)
+
+/** The restart came before a reopened chat got its tab, and the chat may have its task: show it. */
+function showCutReopenedChat(
+  worker: WorkerDispatchRow,
+  runtime: StructuredChatCloseRuntime & { parts: { chats: ChatTabPublishing } },
+  db: OrchestrationDb
+): void {
+  const identity = resolveStructuredWorkerIdentity(worker.agent_terminal_handle ?? '', db)
+  if (!identity) {
+    return
+  }
+  void runtime.parts.chatHost
+    .ensureStructuredAgentSessionHost()
+    .then(async () => {
+      const host = getStructuredAgentSessionHost()
+      const running = structuredWorkerSession(identity)
+      if (
+        host &&
+        running.kind === 'here' &&
+        sessionTabPlaceCheck(conversationRecordReader(host.deps.store))(running.sessionId) ===
+          'closed'
+      ) {
+        await publishChatTabInBackground(runtime.parts.chats, host, running.sessionId)
+      }
+    })
+    .catch((error: unknown) => {
+      console.warn(
+        '[orchestration] a restart-cut worker chat got no tab',
+        identity.sessionId,
+        error
+      )
+    })
 }
 
 /** A cut structured start's chat would wait idle with no task: close it, as a failed start does. */
