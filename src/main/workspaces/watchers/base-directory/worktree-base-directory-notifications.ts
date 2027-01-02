@@ -365,7 +365,7 @@ function armWorktreeBaseNotification(watch: WorktreeBaseNotificationWatch): void
     }
     const ownEchoActions = new Map<string, 'settled' | 'changed'>()
     let hasSuppressedOwnCreate = false
-    for (const repoId of [...watch.pendingStructureRepoIds]) {
+    for (const repoId of watch.pendingStructureRepoIds) {
       const ownHoldId = !nonOwnEcho?.has(repoId) ? ownEchoHolds?.get(repoId) : undefined
       if (ownHoldId === undefined) {
         continue
