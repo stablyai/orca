@@ -4,19 +4,14 @@ import type {
   SearchResult
 } from '../../../../../shared/file-search/code-search-types'
 import { normalizeRelativePath } from '#shared/file-access/cross-platform-path'
+import { createCandidateFiles, MAX_CANDIDATE_FILES } from './definition-candidate-files'
 import {
   buildRipgrepExcludePattern,
   createTimedLruCache,
-  declarationSearches,
-  mapWithBoundedConcurrency,
-  selectRankedCrossFileCandidates
+  declarationSearches
 } from './definition-candidate-ranking'
 import { resolveDirectImportDefinitions } from './direct-import-definition-resolver'
-import {
-  isImportedDirectory,
-  isNamedByVersionFolder,
-  type GoPackageQualifier
-} from './go-package-qualifier'
+import { isNamedByVersionFolder, type GoPackageQualifier } from './go-package-qualifier'
 import { toModuleStartTarget } from './import-candidate-paths'
 import {
   extractImportSpecifierAtColumn,
@@ -32,8 +27,6 @@ import {
 import { resolveModuleMember } from './module-member-resolver'
 import { findNamedReexportAtCursor } from './named-reexport-specifiers'
 import {
-  canDeclareInGoPackage,
-  directoryOf,
   narrowGoPackageDefinitions,
   resolvePackageSiblingDefinitions
 } from './package-sibling-resolver'
@@ -50,7 +43,7 @@ import {
   scanSameFileDefinitions
 } from './navigation-worker-client'
 import { withLineContent } from './parsed-source-lines'
-import { MAX_PARSE_BYTES, type SymbolDefinitionSite } from './tree-sitter-runtime'
+import type { SymbolDefinitionSite } from './tree-sitter-runtime'
 
 export type SymbolDefinitionTarget = SymbolDefinitionSite & {
   filePath: string
@@ -98,8 +91,6 @@ export type ResolveDefinitionRequest = {
 }
 
 const MAX_RIPGREP_RESULTS = 200
-const MAX_CANDIDATE_FILES = 24
-const READ_CONCURRENCY = 6
 const CACHE_MAX_ENTRIES = 64
 const CACHE_TTL_MS = 5_000
 const PARSED_IMPORT_TEXT_FAMILIES: ReadonlySet<LanguageFamilyId> = new Set([
@@ -331,72 +322,11 @@ export async function resolveSymbolDefinitions(
     maxResults: MAX_RIPGREP_RESULTS,
     searchLane: 'navigation'
   }
-  let hadReadFailure = false
-  const readCandidates = new Set<string>()
-  const isInImportedDirectory = (file: SearchFileResult): boolean =>
-    goPackage !== null &&
-    isImportedDirectory(
-      goPackage,
-      directoryOf(normalizeRelativePath(file.relativePath, request.worktreePath))
-    )
-  const rankCandidates = (files: SearchFileResult[]) =>
-    selectRankedCrossFileCandidates(
-      files,
-      request.filePath,
-      request.relativePath,
-      request.worktreePath,
-      grammar.family,
-      request.symbolName,
-      MAX_CANDIDATE_FILES
-    )
-  const findInFiles = async (
-    files: SearchFileResult[],
-    canDeclare: (fileText: string) => boolean = () => true
-  ): Promise<SymbolDefinitionTarget[]> => {
-    const unread = files.filter((file) => !readCandidates.has(file.filePath))
-    // Files nearer the caller can fill the candidate cap, so the imported directory goes first.
-    const candidates = [
-      ...rankCandidates(unread.filter(isInImportedDirectory)),
-      ...rankCandidates(unread.filter((file) => !isInImportedDirectory(file)))
-    ].slice(0, MAX_CANDIDATE_FILES)
-    const perCandidateResults = await mapWithBoundedConcurrency(
-      candidates,
-      READ_CONCURRENCY,
-      async (candidate): Promise<SymbolDefinitionTarget[]> => {
-        if (request.signal?.aborted) {
-          return []
-        }
-        readCandidates.add(candidate.filePath)
-        const fileData = await host.readFile(candidate.filePath).catch(() => {
-          hadReadFailure = true
-          return null
-        })
-        if (
-          !fileData ||
-          fileData.isBinary ||
-          fileData.content.length > MAX_PARSE_BYTES ||
-          request.signal?.aborted
-        ) {
-          return []
-        }
-        if (
-          !canDeclare(fileData.content) ||
-          !canDeclareInGoPackage(goPackage, request, candidate.relativePath, fileData.content)
-        ) {
-          return []
-        }
-        const sites = await findDefs(candidate.grammar.id, fileData.content, request.symbolName)
-        return sites.map((site) => ({
-          filePath: candidate.filePath,
-          relativePath: candidate.relativePath,
-          ...site
-        }))
-      }
-    )
-    const hits = perCandidateResults.flat()
-    const constants = owners && hits.filter((hit) => hit.javaEnumOwner)
-    return constants?.length ? constants : hits
-  }
+  const candidateFiles = createCandidateFiles(request, host, grammar, {
+    goPackage,
+    owners,
+    findDefs
+  })
 
   const mentions = await host.searchFiles(textSearch, request.signal).catch(() => null)
   if (!mentions || mentions.files.length === 0 || request.signal?.aborted) {
@@ -419,15 +349,15 @@ export async function resolveSymbolDefinitions(
         mentions.files,
         reachedCap,
         searchDeclarations,
-        findInFiles
+        candidateFiles.findIn
       )
     : []
   if (importedTypes.length > 0) {
     return remember(importedTypes)
   }
-  readCandidates.clear()
+  candidateFiles.forgetRead()
 
-  let results = await findInFiles(mentions.files)
+  let results = await candidateFiles.findIn(mentions.files)
   for (const options of searches) {
     if (results.length || request.signal?.aborted) {
       break
@@ -438,12 +368,14 @@ export async function resolveSymbolDefinitions(
       if (!declarations) {
         return []
       }
-      results = await findInFiles(declarations.files)
+      results = await candidateFiles.findIn(declarations.files)
     } else if (!javaImport && mentions.files.length > MAX_CANDIDATE_FILES) {
       // The file cap can hide declarations already visible in the search snippets.
-      const unread = mentions.files.filter((file) => !readCandidates.has(file.filePath))
+      const unread = mentions.files.filter(candidateFiles.isUnread)
       const declaringPaths = await findDeclaringFilePaths(unread, options.query)
-      results = await findInFiles(unread.filter((file) => declaringPaths.includes(file.filePath)))
+      results = await candidateFiles.findIn(
+        unread.filter((file) => declaringPaths.includes(file.filePath))
+      )
     }
   }
 
@@ -455,7 +387,7 @@ export async function resolveSymbolDefinitions(
   if (request.signal?.aborted) {
     return []
   }
-  if (results.length > 0 || !hadReadFailure) {
+  if (results.length > 0 || !candidateFiles.hadReadFailure()) {
     resolutionCache.set(cacheKey, results)
   }
   return results
