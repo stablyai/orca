@@ -308,7 +308,7 @@ const FLAGS = MAC
       '--password-store=basic',
       ...(process.env.NO_SANDBOX ? ['--no-sandbox'] : [])
     ]
-if (CAPTURE) {
+if (CAPTURE || process.env.FEED) {
   FLAGS.push('--ignore-certificate-errors')
 }
 // Which build each start ran. The file is read past the page cache, so the check does not warm what is measured.
