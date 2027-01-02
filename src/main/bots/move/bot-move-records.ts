@@ -161,7 +161,7 @@ export async function writeMovedRecords(
   const ids = idsHere(old, { old: work.workspace, here: workspace })
   const home = stores.store.getFolderWorkspaces().find(({ id }) => id === workspace)!.folderPath
   await filesHere(stores, move.botId, renamed(files, ids), home)
-  const keep = workHere(stores, renamed(work, ids), workspace)
+  const keep = workHere(stores, move.botId, renamed(work, ids), workspace)
   const live = () => stores.webhooks?.arrived()
   if (!items) {
     return { settings: settingsHere(settings, moved, 0), keep, live }

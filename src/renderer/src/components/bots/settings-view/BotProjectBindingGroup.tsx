@@ -19,6 +19,8 @@ import type { ProjectSecretDeclaration } from '#shared/project/project-config-ty
 import type { Project } from '#shared/project/project-types'
 import { composeQuickOpenText } from '#shared/quick-open/quick-open-path-search'
 import { useBotHostHas } from '@/lib/bot-host-status'
+import { useBotWorkSaves } from '@/lib/bot-catalog'
+import { botWorkSaveKey, readBotWorkSaves } from '@/lib/bot-catalog-snapshot'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
@@ -56,12 +58,14 @@ function BotProjectSecretGrantRows({
   granted,
   atLimit,
   disabled,
+  saving,
   onToggle
 }: {
   secrets: readonly ProjectSecretDeclaration[]
   granted: ReadonlySet<string>
   atLimit: boolean
   disabled: boolean
+  saving: boolean
   onToggle: (name: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -84,7 +88,9 @@ function BotProjectSecretGrantRows({
               size="compact"
               checked={granted.has(decl.name)}
               disabled={disabled || botProjectSecretGrantAtLimit(granted, decl.name)}
+              aria-disabled={saving}
               aria-label={decl.name}
+              pending={saving ? 'saving' : undefined}
               onCheckedChange={() => onToggle(decl.name)}
             />
           }
@@ -107,6 +113,7 @@ function BotProjectPickerPopover({
   open,
   onOpenChange,
   disabled,
+  saving,
   standalone,
   boundIds,
   availableProjects,
@@ -117,6 +124,7 @@ function BotProjectPickerPopover({
   open: boolean
   onOpenChange: (open: boolean) => void
   disabled: boolean
+  saving: boolean
   standalone: boolean
   boundIds: readonly string[]
   availableProjects: readonly PickerProject[]
@@ -128,7 +136,7 @@ function BotProjectPickerPopover({
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>
-        <Button variant="outline" size="xs" disabled={disabled}>
+        <Button variant="outline" size="xs" disabled={disabled} aria-disabled={saving}>
           <Plus className="size-3.5" />
           <span>
             {standalone
@@ -191,6 +199,12 @@ export function BotProjectBindingGroup({
 }: BotProjectBindingGroupProps): React.JSX.Element {
   const t = useTranslate()
   const controlsOff = useContext(SettingsControlsOffContext)
+  const [open, setOpen] = useState(false)
+  const saveKey = botWorkSaveKey(bot, 'project')
+  const saving = useBotWorkSaves().has(saveKey)
+  if (saving && open) {
+    setOpen(false)
+  }
   const shared = useSharedBotProjects(bot)
   // Choices and binding metadata come from the bot's own host: a twin project on this computer
   // can share the id with a different name and different secret declarations.
@@ -210,7 +224,6 @@ export function BotProjectBindingGroup({
   const ready = (shared?.state ?? catalog.status) === 'ready'
   // Not while loading: the controls would flash dimmed each time the page opens.
   const disabled = controlsOff || (shared === null && catalog.status === 'unavailable')
-  const [open, setOpen] = useState(false)
   const [pendingIds, setPendingIds] = useState<string[] | null>(null)
   const pendingSeq = useRef(0)
   const boundIds = pendingIds ?? botProjectIds(bot)
@@ -246,7 +259,7 @@ export function BotProjectBindingGroup({
   const grantLimitReached = grantedSet.size >= BOT_MAX_PROJECT_SECRET_GRANTS
 
   const applyProjectIds = (nextIds: string[]): void => {
-    if (controlsOff) {
+    if (controlsOff || readBotWorkSaves().has(saveKey)) {
       return
     }
     const addedIds = nextIds.filter((id) => !boundIds.includes(id))
@@ -281,7 +294,12 @@ export function BotProjectBindingGroup({
   }
 
   const handleToggleSecretGrant = (name: string): void => {
-    if (controlsOff || !ready || botProjectSecretGrantAtLimit(grantedSet, name)) {
+    if (
+      controlsOff ||
+      !ready ||
+      readBotWorkSaves().has(saveKey) ||
+      botProjectSecretGrantAtLimit(grantedSet, name)
+    ) {
       return
     }
     const next = grantedSet.has(name)
@@ -322,9 +340,10 @@ export function BotProjectBindingGroup({
         wrapEnd="select"
         end={
           <BotProjectPickerPopover
-            open={open}
-            onOpenChange={setOpen}
+            open={open && !saving}
+            onOpenChange={(next) => setOpen(next && !saving)}
             disabled={disabled}
+            saving={saving}
             standalone={standalone}
             boundIds={boundIds}
             availableProjects={availableProjects}
@@ -359,6 +378,7 @@ export function BotProjectBindingGroup({
               variant="ghost"
               size="icon-sm"
               disabled={disabled}
+              aria-disabled={saving}
               aria-label={t('bots.new.removeProject', 'Remove project')}
               title={t('bots.new.removeProject', 'Remove project')}
               onClick={() => applyProjectIds(boundIds.filter((id) => id !== row.id))}
@@ -373,6 +393,7 @@ export function BotProjectBindingGroup({
         granted={grantedSet}
         atLimit={grantLimitReached}
         disabled={disabled}
+        saving={saving}
         onToggle={handleToggleSecretGrant}
       />
     </>

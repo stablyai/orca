@@ -176,6 +176,7 @@ export async function runBunAotBootPreparation(options: {
   appVersion: string
   resourcesPath: string | undefined
   isPackaged: boolean
+  linuxPackageTypeKnown: Promise<void>
 }): Promise<PreparedBunAotBootOutcome> {
   const { state, store, userDataPath, appVersion, resourcesPath, isPackaged } = options
   const policy = isPackaged
@@ -210,6 +211,7 @@ export async function runBunAotBootPreparation(options: {
     state.breaker.trip()
   }
   if (decision.enrollment !== 'off') {
+    await options.linuxPackageTypeKnown
     await prepareStagedBunAotHelpers({
       userDataPath,
       appVersion,

@@ -122,7 +122,7 @@ export function applySingleWorkspaceBrowserLayout(
   updateBrowserPages?: (
     pages: WorkspaceSessionState['browserPagesByWorkspace']
   ) => WorkspaceSessionState['browserPagesByWorkspace'],
-  options?: { browserTabsOnly?: boolean }
+  options?: { browserTabsOnly?: boolean; equalizeGroupSplits?: boolean }
 ): WorkspaceSessionState | null {
   // Shared or unplaced terminal rows may belong to another workspace; fall back to a whole load so ownership stays exact.
   if (hasSharedOrUnplacedTerminalRow(session, worktreeId)) {
@@ -131,7 +131,8 @@ export function applySingleWorkspaceBrowserLayout(
     const applied = applyLayoutCommand(loaded.layout, command, {
       mintId: randomUUID,
       mintLeafId: randomUUID,
-      now: () => now
+      now: () => now,
+      equalizeGroupSplits: options?.equalizeGroupSplits
     })
     if (!applied.ok) {
       return null
@@ -151,7 +152,8 @@ export function applySingleWorkspaceBrowserLayout(
   const applied = applyLayoutCommand(loaded.layout, command, {
     mintId: randomUUID,
     mintLeafId: randomUUID,
-    now: () => now
+    now: () => now,
+    equalizeGroupSplits: options?.equalizeGroupSplits
   })
   if (!applied.ok) {
     return null
