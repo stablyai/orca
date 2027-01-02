@@ -1,6 +1,7 @@
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { exitingPtyIdsOf } from '../../adoption/unshown-live-terminal-placement'
+import { noteLocalTerminalInventoryAnswered } from '../../../workspaces/removal/active-workspace-liveness-binding'
 import { buildControllerTerminalIdentities } from '../build-controller-terminal-identities'
 import type { PtyControllerListings } from '../pty-controller-listings'
 import type { PtyHost, PtyHostDeps } from '../pty-host-contract'
@@ -54,6 +55,9 @@ export class PtyInventoryReader {
     })
     this.deps.pruning().pruneDisconnectedPtyRecords()
     this.deps.records.followExportedPaneKeys()
+    if (census.queriedHostIds.has(LOCAL_EXECUTION_HOST_ID)) {
+      noteLocalTerminalInventoryAnswered()
+    }
     return {
       livePtyIds: census.livePtyIds,
       allLivePtyIds: census.allLivePtyIds,

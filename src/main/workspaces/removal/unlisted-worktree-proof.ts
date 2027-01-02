@@ -13,6 +13,10 @@ import {
   localWorktreePathPresence
 } from '../catalog/local-worktree-path-presence'
 import { readWorktreeRecordPlaces, worktreeRecordPlaceKey } from './worktree-record-places'
+import {
+  noteRepoAwaitingActivityAnswer,
+  workspaceActivityVerdict
+} from './active-workspace-liveness'
 import { wasWorkspaceRemovedInOrca } from './workspaces-removed-in-orca'
 
 type Presence = typeof localWorktreePathPresence
@@ -69,6 +73,14 @@ export async function worktreesNotProvenRemoved(
       const parsed = splitWorktreeId(id)
       if (parsed?.repoId !== repo.id || wasWorkspaceRemovedInOrca(LOCAL_EXECUTION_HOST_ID, id)) {
         return false
+      }
+      const activity = workspaceActivityVerdict(id)
+      if (activity === 'yes') {
+        return true
+      }
+      if (activity === 'unknown') {
+        noteRepoAwaitingActivityAnswer(repo.id)
+        return true
       }
       const path = parsed.worktreePath
       if (isWslBackedPath(path)) {

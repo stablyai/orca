@@ -119,11 +119,9 @@ export async function removeUnregisteredWorktree({
       // The other repositories are still on disk even though this checkout is gone.
       await verifyLocalWorktreeCompanions(context, args, worktreePath, removalHostId)
     }
-    if (args.requireMissingCheckout) {
-      await stopWorktreePtys(removal)
-      if (!(await isCheckoutRootAbsent(removal))) {
-        return { replacementCheckoutAtPath: true }
-      }
+    await stopWorktreePtys(removal)
+    if (args.requireMissingCheckout && !(await isCheckoutRootAbsent(removal))) {
+      return { replacementCheckoutAtPath: true }
     }
     if (isUnforcedDeleteWithoutRow(removal)) {
       // Any companions listed by now belong to a replacement checkout.

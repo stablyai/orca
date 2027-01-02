@@ -67,6 +67,8 @@ export type GitWorktreeInfo = {
   isMainWorktree: boolean
   /** Local delete failed after Git deregistration; list the leftover so Delete can retry. */
   removalError?: string
+  /** Checkout folder is missing on disk; kept visible while an agent or terminal runs in it. */
+  folderMissing?: true
   removing?: true
   /** The owning host durably recorded this pending deletion. Older hosts omit it. */
   removalRecorded?: true

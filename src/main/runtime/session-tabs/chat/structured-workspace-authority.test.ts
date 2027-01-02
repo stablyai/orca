@@ -1,5 +1,11 @@
-import { rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import {
+  registerTerminalActivitySource,
+  resetActiveWorkspaceLivenessForTests
+} from '../../../workspaces/removal/active-workspace-liveness'
 import type { Repo } from '#shared/repository/repo-types'
 import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
@@ -48,6 +54,7 @@ describe('prepareStructuredWorkspaceAuthority', () => {
   const realPlatform = process.platform
   const tempDirs: string[] = []
   afterEach(() => {
+    resetActiveWorkspaceLivenessForTests()
     Object.defineProperty(process, 'platform', { configurable: true, value: realPlatform })
     for (const dir of tempDirs.splice(0)) {
       rmSync(dir, { recursive: true, force: true })
@@ -121,5 +128,56 @@ describe('prepareStructuredWorkspaceAuthority', () => {
     } finally {
       seeded.cleanup()
     }
+  })
+
+  it('opens a chat in a missing-folder workspace while something still runs there, and refuses once nothing runs', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-auth-missing-'))
+    tempDirs.push(dir)
+    const repoDir = join(dir, 'repo')
+    mkdirSync(repoDir)
+    const missingPath = join(dir, 'gone-wt')
+    const workspaceId = `repo-1::${missingPath}`
+    const repo: Repo = {
+      id: 'repo-1',
+      path: repoDir,
+      displayName: 'repo',
+      badgeColor: '',
+      addedAt: 0
+    }
+    const store = storeWithRepos([repo], { [workspaceId]: { instanceId: 'inst-1' } })
+    const scanRepo = async () => ({
+      ok: true as const,
+      worktrees: [
+        {
+          path: repoDir,
+          head: 'a',
+          branch: 'refs/heads/main',
+          isBare: false,
+          isMainWorktree: true
+        }
+      ]
+    })
+    let live = true
+    registerTerminalActivitySource({
+      isReady: () => true,
+      hasLive: (id) => live && id === workspaceId,
+      listActiveForRepo: () => (live ? [workspaceId] : [])
+    })
+
+    const active = await prepareStructuredWorkspaceAuthority(
+      store,
+      { executionHostId: 'local', wslDistro: null, workspaceId, workspaceKind: 'git-worktree' },
+      scanRepo
+    )
+    active.release()
+
+    live = false
+    const refused = await prepareStructuredWorkspaceAuthority(
+      store,
+      { executionHostId: 'local', wslDistro: null, workspaceId, workspaceKind: 'git-worktree' },
+      scanRepo
+    ).catch((error: unknown) => error)
+    expect(refused).toBeInstanceOf(StructuredWorkspaceUnavailable)
+    expect((refused as StructuredWorkspaceUnavailable).reason).toBe('removed')
   })
 })

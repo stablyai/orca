@@ -105,7 +105,7 @@ function sameGitPrunablePaths(
 function listedIds(repo: Repo, gitWorktrees: readonly GitWorktreeInfo[]): Set<string> {
   return new Set(
     gitWorktrees
-      .filter((worktree) => !worktree.prunable || worktree.removalError)
+      .filter((worktree) => !worktree.prunable || worktree.removalError || worktree.folderMissing)
       .map((worktree) => composeWorktreeId(repo.id, worktree.path))
   )
 }

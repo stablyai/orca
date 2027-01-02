@@ -35,6 +35,7 @@ function sameGit(a: GitWorktreeInfo, b: GitWorktreeInfo): boolean {
     a.checkoutId === b.checkoutId &&
     a.isMainWorktree === b.isMainWorktree &&
     a.removalError === b.removalError &&
+    a.folderMissing === b.folderMissing &&
     a.removing === b.removing &&
     a.removalRecorded === b.removalRecorded
   )

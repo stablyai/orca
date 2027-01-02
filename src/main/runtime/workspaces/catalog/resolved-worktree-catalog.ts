@@ -292,7 +292,8 @@ export class ResolvedWorktreeCatalog {
             ok: true,
             worktrees: await withUnregisteredRemovalCheckouts(
               repo.id,
-              withoutInFlightWorktreeCreates(repo.id, scan.worktrees)
+              withoutInFlightWorktreeCreates(repo.id, scan.worktrees),
+              { repo, store }
             )
           }
         : { ...scan, worktrees: withoutInFlightWorktreeCreates(repo.id, scan.worktrees) }

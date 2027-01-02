@@ -72,6 +72,24 @@ let listing: Promise<void> | null = null
 let firstListing: Promise<void> | null = null
 let launchListed = false
 let listedClientNonces = new WeakMap<DaemonClient, string>()
+const launchListingListeners = new Set<() => void>()
+
+export function hasLaunchProviderRelayListingSettled(): boolean {
+  return launchListed
+}
+
+export function onLaunchProviderRelayListingSettled(listener: () => void): () => void {
+  launchListingListeners.add(listener)
+  return () => void launchListingListeners.delete(listener)
+}
+
+function notifyLaunchListingSettled(): void {
+  for (const listener of launchListingListeners) {
+    try {
+      listener()
+    } catch {}
+  }
+}
 /** After a daemon didn't answer the launch pass, it is asked again no sooner than this. */
 let retryAt = 0
 const RETRY_AFTER_MS = 30_000
@@ -171,6 +189,7 @@ export function listKeptProviderRelays(clients: () => Promise<DaemonClient[]>): 
         })
       } else {
         launchListed = true
+        notifyLaunchListingSettled()
       }
       listing = null
     })()

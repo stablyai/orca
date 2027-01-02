@@ -115,6 +115,7 @@ export function useWorktreeGitStatusObservation(
     enabled &&
     !!activeWorktreeId &&
     !!worktreePath &&
+    !activeWorktree?.folderMissing &&
     activeRepoSupportsGit &&
     pollingAllowed &&
     isActiveConnectionReady

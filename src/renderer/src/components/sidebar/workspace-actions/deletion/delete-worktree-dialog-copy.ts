@@ -95,6 +95,8 @@ export function getDeleteWorktreeDialogCopy(
     worktreeCount: number
     folderWorkspaceDeleteCount: number
     isFolderWorkspaceDelete: boolean
+    isFolderMissing?: boolean
+    isPrunable?: boolean
     hasTaskFolder?: boolean
   },
   t: Translate = translate
@@ -120,10 +122,20 @@ export function getDeleteWorktreeDialogCopy(
               'auto.components.sidebar.DeleteWorktreeDialog.removeSingleFolderFromOrca',
               'Removes it from Orca. The folder on disk is kept.'
             )
-          : t(
-              'auto.components.sidebar.DeleteWorktreeDialog.deleteSingleWorktreeAndBranch',
-              'Deletes this workspace from disk. Merged branches are deleted too.'
-            ),
+          : args.isFolderMissing
+            ? args.isPrunable
+              ? t(
+                  'worktree.delete.missingFolderPrunableDescription',
+                  'Closes tabs and stops running tasks. Merged branches are deleted too.'
+                )
+              : t(
+                  'worktree.delete.missingFolderDescription',
+                  'Closes tabs and stops running tasks.'
+                )
+            : t(
+                'auto.components.sidebar.DeleteWorktreeDialog.deleteSingleWorktreeAndBranch',
+                'Deletes this workspace from disk. Merged branches are deleted too.'
+              ),
     mainWorktreeBlocker: args.isFolderWorkspaceDelete
       ? t(
           'auto.components.sidebar.DeleteWorktreeDialog.removeFolderProjectInstead',
