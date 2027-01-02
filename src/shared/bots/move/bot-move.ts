@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { Bot } from '../../bot-types'
+import type { ChatMoveCreateParams } from '../../rpc-contract/chat-move/chat-move-params'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 /** One move of a bot between two computers. `moveId` is never used again. */
@@ -19,6 +20,10 @@ export type BotMoveIdentity = z.infer<typeof BotMoveIdentity>
 export type BotArrivalState = {
   move: BotMoveIdentity
   state: 'arriving' | 'arrived' | 'cancelled'
-  /** What is not finished yet: the bot, the folder it waits in, and that one's name among the bots. */
-  home?: { path: string; bot: Omit<Bot, 'folder' | 'folderWorkspaceId'>; folder?: string }
+  /** The move's own folder, here as long as something is left to do: the bot's home and its chats. */
+  path?: string
+  /** The bot until it is saved as one, and its folder's name among the bots once that is chosen. */
+  home?: { bot: Omit<Bot, 'folder' | 'folderWorkspaceId'>; folder?: string }
+  /** Its chats not installed yet, each with the file in the move's folder that holds it. */
+  chats?: ChatMoveCreateParams[]
 }

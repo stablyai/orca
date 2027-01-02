@@ -179,7 +179,10 @@ export function useLinkBubble(
     cancelHoverBubble()
     setIsEditingLink(false)
     setLinkBubble(null)
-    editor?.commands.focus()
+    if (editor && !editor.isDestroyed && editor.view.dom.isConnected) {
+      // Focus synchronously before the edit input unmounts so typing immediately lands in the editor.
+      editor.view.focus()
+    }
   }, [cancelHoverBubble, editor, setIsEditingLink, setLinkBubble])
 
   const toggleLinkFromToolbar = useCallback(() => {
