@@ -20,6 +20,8 @@ import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '../../section-layout/SettingsGr
 import { getProjectMembersSearchEntry } from './project-configuration-search-entries'
 import { ProjectMembersAddMenu } from './ProjectMembersAddMenu'
 import { ProjectMemberCard } from './ProjectMemberCard'
+import { ConvertFolderProjectToGitButton } from './ConvertFolderProjectToGitButton'
+import { useOpenFolderProjectAsGit } from './use-open-folder-project-as-git'
 
 type ProjectMembersSectionProps = {
   repo: Repo
@@ -43,7 +45,14 @@ function defaultMemberForRepo(repo: Repo): ProjectMember {
 }
 
 function membersOf(project: Project | null | undefined, repo: Repo): ProjectMember[] {
-  return project?.members?.length ? project.members : [defaultMemberForRepo(repo)]
+  // Why: a conversion updates the repo row before the project row, and a save in between must not write Folder back.
+  return project?.members?.length
+    ? project.members.map((member) =>
+        member.repoId === repo.id && member.kind === 'folder' && !isFolderRepo(repo)
+          ? { ...member, kind: 'git' }
+          : member
+      )
+    : [defaultMemberForRepo(repo)]
 }
 
 function memberPathsOnHost(member: ProjectMember, hostRepos: Repo[], hostId: string): string[] {
@@ -118,6 +127,8 @@ export function ProjectMembersSection({
     [hostRepos, members, repoHostId]
   )
 
+  const { canOpenAsGit, openAsGit } = useOpenFolderProjectAsGit(repo)
+
   const availableRepos = useMemo(
     () =>
       hostRepos.filter(
@@ -137,6 +148,13 @@ export function ProjectMembersSection({
     return () => setPendingOperations((count) => count - 1)
   }
 
+  // Member controls stay disabled while the host converts, and the switch queues with member saves,
+  // so a member save can't write back the Folder kind.
+  const openAsGitWhileSaving = (): Promise<string | null> => {
+    const endOperation = beginOperation()
+    return runKeyedSerializedOperation(pendingWrites, project.id, openAsGit).finally(endOperation)
+  }
+
   const persistMembers = (
     change: (current: ProjectMember[]) => ProjectMember[],
     memberId?: string
@@ -144,7 +162,10 @@ export function ProjectMembersSection({
     const endOperation = beginOperation()
     return runKeyedSerializedOperation(pendingWrites, project.id, async () => {
       const latest = useAppStore.getState().projects.find((entry) => entry.id === project.id)
-      const current = membersOf(latest, repo)
+      const latestRepo = useAppStore
+        .getState()
+        .repos.find((entry) => entry.id === repo.id && getRepoExecutionHostId(entry) === repoHostId)
+      const current = membersOf(latest, latestRepo ?? repo)
       const next = change(current)
       return next === current ? undefined : updateProject(project.id, { members: next })
     })
@@ -185,6 +206,7 @@ export function ProjectMembersSection({
 
   const handleBrowseFromDisk = (): void => {
     setSaveError(null)
+    const endOperation = beginOperation()
     void window.api.repos
       .pickFolder()
       .then(async (pickedPath) => {
@@ -217,6 +239,7 @@ export function ProjectMembersSection({
       .catch((error: unknown) => {
         setSaveError({ text: errorMessage(error) })
       })
+      .finally(endOperation)
   }
 
   const handleRefreshFolderRepositories = (): void => {
@@ -332,6 +355,14 @@ export function ProjectMembersSection({
                 cannotRemove={isAnchor || members.length <= 1}
                 saving={saving}
                 onRemove={() => handleRemoveMember(member.id)}
+                action={
+                  isAnchor && canOpenAsGit ? (
+                    <ConvertFolderProjectToGitButton
+                      onOpen={openAsGitWhileSaving}
+                      disabled={saving}
+                    />
+                  ) : undefined
+                }
                 onUpdateDefaults={(updates) => {
                   setSaveError(null)
                   return persistMembers(
