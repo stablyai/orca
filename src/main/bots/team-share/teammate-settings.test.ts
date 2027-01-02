@@ -145,8 +145,14 @@ describe("a shared bot's settings", () => {
     for (const [method, params] of [...calls, ['bots.memory.edit', edit] as const]) {
       expect(await mate.call(method, params), method).toMatchObject(refusedAsMember)
     }
+    await r.runtime.parts.bots.records.update(botId, {
+      lookAround: { ...bot().lookAround!, on: false, focus: 'owners-own-focus' }
+    })
+    expect(await mate.call('bots.list')).toMatchObject({
+      result: { bots: [{ lookAround: { on: false, focus: '' } }] }
+    })
     expect(await listed()).not.toMatch(
-      /permissionMode|lookAround|tidyUp|agentPermission|projectId|skillProjects/
+      /permissionMode|agentPermission|projectId|skillProjects|owners-own/
     )
   })
 

@@ -9,7 +9,7 @@ import {
   savedBotShare,
   type BotShare
 } from './bot-team-shares'
-import { botShareOwnLevel } from './bot-share-role'
+import { isTeamShareId } from './bot-share-role'
 import { isPlainRecord } from '../../validation/plain-record'
 
 /** Fields an earlier preview kept on the agent record; they move here once, on load. */
@@ -27,9 +27,9 @@ type BotShareEntry = {
   rest: Record<string, unknown>
 }
 
-/** Lowest first: what the owner picked for a person counts over a share their team gives. */
+/** Lowest first: the level the owner picked for a person counts over a row without one. */
 const rowRank = (share: BotShare): number =>
-  ({ member: 0, admin: 1, team: 2 })[botShareOwnLevel(share) ?? 'team']
+  ['member', 'admin', undefined].indexOf(share.level) + (isTeamShareId(share.shareId) ? 0.5 : 0)
 
 /** Somebody has two rows once an older Orca, which can't read a Member's, gave them another: one counts. */
 function countsForPerson(share: BotShare, shares: readonly BotShare[]): boolean {
