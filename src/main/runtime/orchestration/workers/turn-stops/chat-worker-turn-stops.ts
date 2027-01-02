@@ -195,6 +195,10 @@ export function chatWorkerTurnStopReporter(
       let approval: AgentJournalApprovalItem | null = null
       let coordinator: ApprovalCoordinator | null = null
       let fullMessage: string | undefined
+      const finishWords = (preview?: string) => ({
+        chat: true as const,
+        lastOutput: stop.withoutAssistantMessage ? undefined : (fullMessage ?? preview)
+      })
       const deliver = (): void => {
         try {
           if (lifetime.signal.aborted) {
@@ -257,17 +261,11 @@ export function chatWorkerTurnStopReporter(
                 rest: {
                   from,
                   reason: stop.reason,
-                  ...(chatFinish ? { chat: true as const } : {}),
                   // Unknown when no prior turn or working edge bounded this turn: a duplicate alert beats hiding a stall.
                   ...seen.get(dispatch.id),
                   // The payload names the prompt; the agent's prose before it adds nothing.
-                  lastOutput: payload
-                    ? undefined
-                    : chatFinish
-                      ? stop.withoutAssistantMessage
-                        ? undefined
-                        : (fullMessage ?? status?.lastAssistantMessage)
-                      : status?.lastAssistantMessage,
+                  lastOutput: payload ? undefined : status?.lastAssistantMessage,
+                  ...(chatFinish ? finishWords(status?.lastAssistantMessage) : {}),
                   ...(stop.awaitsReply ? { awaitsReply: true } : {}),
                   ...(payload ? { approval: payload } : {})
                 }
