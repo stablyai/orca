@@ -29,7 +29,10 @@ export type ConnectedPtyEvidence = {
 
 /** Join only the host-owned summary of this exact chat, never a remote pane with a similar id. */
 function publishedStructuredSummary(
-  entry: AgentStatusIpcPayload,
+  entry: Pick<
+    AgentStatusIpcPayload,
+    'tabId' | 'paneKey' | 'worktreeId' | 'connectionId' | 'structuredHost'
+  >,
   read: ((sessionId: string) => AgentSessionStatusSummary | undefined) | undefined
 ) {
   const tabId = entry.tabId
@@ -42,6 +45,17 @@ function publishedStructuredSummary(
   }
   const summary = read(sessionId)
   return summary?.workspaceId === entry.worktreeId ? summary : undefined
+}
+
+/** The model the agent itself reported. A chat row's `model` may be the saved pick, so only its
+ *  summary can say; a terminal row's comes from the agent's own hooks. */
+export function agentReportedModel(
+  entry: Parameters<typeof publishedStructuredSummary>[0] & Pick<AgentStatusIpcPayload, 'model'>,
+  read: Parameters<typeof publishedStructuredSummary>[1]
+): string | undefined {
+  return entry.structuredHost
+    ? (publishedStructuredSummary(entry, read)?.reportedModel ?? undefined)
+    : entry.model
 }
 
 /** Admit hook-server rows using their execution-host evidence. */
@@ -88,6 +102,7 @@ export function collectRuntimeWorktreePtyAgentSources(args: {
     }
     const hookPayload = pickParsedAgentStatusPayload(entry)
     const published = publishedStructuredSummary(entry, args.readStructuredSummary)
+    const model = agentReportedModel(entry, args.readStructuredSummary)
     const children = published ? (published.children ?? []) : undefined
     const chatSessionId =
       entry.structuredHost && entry.connectionId === null && entry.tabId
@@ -110,6 +125,7 @@ export function collectRuntimeWorktreePtyAgentSources(args: {
       state: entry.state,
       ...(entry.workingMode ? { workingMode: entry.workingMode } : {}),
       agentType: entry.agentType ?? null,
+      ...(model ? { model } : {}),
       ...(entry.providerSession?.id ? { providerSessionId: entry.providerSession.id } : {}),
       ...(orcaSessionId ? { orcaSessionId } : {}),
       prompt: entry.prompt,

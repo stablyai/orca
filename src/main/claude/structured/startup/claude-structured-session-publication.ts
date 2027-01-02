@@ -4,6 +4,8 @@ import { CLAUDE_STRUCTURED_AGENT } from '../claude-structured-agent-definition'
 import { keptClaudeAgentRelay } from '../../relay/claude-kept-agent-connection'
 import { randomUUID } from 'node:crypto'
 import { refreshClaudeStructuredSessionOptions } from '../launch/claude-structured-session-options'
+import { StructuredAgentSessionModelEvidence } from '../../../native-chat/agent-session-wire/options/structured-agent-session-model-evidence'
+import { claudeReportedModel } from '../turns/claude-structured-execution-observations'
 import type {
   AgentSessionAcquisition,
   StructuredAgentSessionAcquireInput
@@ -202,6 +204,7 @@ export function createClaudeSessionPublication(input: {
       capabilities: [],
       reportedOptions: {},
       reportedModelMutation: 0,
+      modelEvidence: new StructuredAgentSessionModelEvidence(),
       confirmedOptions: new Set(),
       // Only options included at launch can skip their first control write.
       appliedInputOptions: new Map(
@@ -248,7 +251,9 @@ export function reportClaudeOptions(
           sessionId,
           fence: session.fence,
           acquisitionGeneration: session.acquisitionGeneration,
-          reportedOptions: options.current
+          reportedOptions: options.current,
+          // `current` may name a pick Claude has not run yet.
+          reportedModel: claudeReportedModel(session)
         })
       ),
     (settings) => {

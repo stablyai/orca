@@ -54,6 +54,7 @@ import {
   isCodexSessionAuthRetired,
   isCodexSessionAuthSwitched
 } from '../launch/codex-auth-retirement'
+import * as reportedModel from '../catalog/codex-structured-reported-model'
 
 export class CodexStructuredSessionAdapter implements SessionAdapter {
   private readonly sessions = new Map<string, CodexSession>()
@@ -179,6 +180,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
       }
       cliFreshness.observeCodexNotificationModelNotFound(session, event.method, event.params)
     }
+    const shown = session.appliedSettings?.modelEvidence.value
     const admission = session.translator?.handle(event) ?? { accepted: true }
     if (!admission.accepted) {
       return admission
@@ -196,6 +198,11 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
     }
     requestEndWait.settleCodexRequestEndWaiters(session)
     this.deps.onEvent?.(event)
+    const modelReport =
+      event.type === 'notification' && reportedModel.codexFrameModelReport(session, event, shown)
+    if (modelReport) {
+      this.deps.onEvent?.(modelReport)
+    }
     return admission
   }
 
@@ -255,16 +262,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
         ),
         this.deps.requestTimeoutMs
       )
-      this.deps.onEvent?.({
-        type: 'options-reported',
-        sessionId: input.sessionId,
-        fence: session.fence,
-        acquisitionGeneration: session.acquisitionGeneration,
-        reportedOptions: {
-          model: '',
-          reportedPermissionMode: session.reportedOptions.reportedPermissionMode
-        }
-      })
+      this.deps.onEvent?.(reportedModel.codexModelReport(session, input.sessionId))
       return outcome
     } finally {
       session.dispatchPending = false

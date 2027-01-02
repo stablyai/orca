@@ -165,8 +165,13 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
     this.sessions.get(sessionId)?.prompts.bindJournalItemId(journalItemId, promptKey)
 
   dispatch: StructuredAgentSessionAdapter['dispatch'] = withInputOffer((input) =>
-    dispatchClaudeMessage(this.session(input.sessionId), input, this.deps)
+    dispatchClaudeMessage(this.session(input.sessionId), input, {
+      ...this.deps,
+      onModelSwitched: this.modelSwitchReport(input.sessionId)
+    })
   )
+  private modelSwitchReport = (id: string) =>
+    claudeOptions.claudeModelSwitchReport(this.sessions, id, this.emit.bind(this))
 
   forkForRewind = claudeForkForRewind
   copyConversation: NonNullable<StructuredAgentSessionAdapter['copyConversation']> = async (
@@ -253,7 +258,8 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
     claudeOptions.setClaudeStructuredSessionOption(
       this.session(input.sessionId),
       input,
-      this.deps.requestTimeoutMs
+      this.deps.requestTimeoutMs,
+      this.modelSwitchReport(input.sessionId)
     )
   open: NonNullable<StructuredAgentSessionAdapter['open']> = (request) =>
     openClaudeStart({

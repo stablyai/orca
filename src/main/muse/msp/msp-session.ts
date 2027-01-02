@@ -33,7 +33,8 @@ import {
 } from './msp-connection'
 import { museProcessLaunchFromResolved, type MuseMspResolvedLaunch } from './msp-launch'
 import { mapMuseSkillsToCommands } from './msp-model-catalog'
-import { applyMuseMspOption, buildMuseReportedOptions } from './msp-options'
+import { StructuredAgentSessionModelEvidence } from '../../native-chat/agent-session-wire/options/structured-agent-session-model-evidence'
+import { applyMuseMspOption, museOptionsReport } from './msp-options'
 import { MuseMspSessionApprovalMode } from './msp-session-approval-mode'
 import {
   mspSessionEffectiveApprovalMode,
@@ -96,6 +97,8 @@ export class MuseMspSession {
   private timeline: MuseMspTimeline = undefined!
   private catalogEntries: MspModelCatalogEntry[] = []
   private currentModel: string | undefined
+  /** Muse's own reports, never a pick or the catalog's default. */
+  private readonly modelEvidence = new StructuredAgentSessionModelEvidence()
   private currentEffort: string | undefined
   private readonly approval: MuseMspSessionApprovalMode
   private _mspSessionId: string | null = null
@@ -191,10 +194,9 @@ export class MuseMspSession {
 
     this._mspSessionId = sessionSnapshot.sessionId
     this._viewCursor = viewCursor
-    this.currentModel =
-      mspSessionEffectiveModelId(sessionSnapshot) ??
-      catalog?.activeModelId ??
-      catalog?.defaultModelId
+    const runningModel = mspSessionEffectiveModelId(sessionSnapshot)
+    this.modelEvidence.report(runningModel)
+    this.currentModel = runningModel ?? catalog?.activeModelId ?? catalog?.defaultModelId
     this.currentEffort = sessionSnapshot.reasoningEffort ?? undefined
     const effectiveApproval = mspSessionEffectiveApprovalMode(sessionSnapshot)
     this.approval.observe(effectiveApproval)
@@ -256,6 +258,7 @@ export class MuseMspSession {
     this._openedLink = link
     return {
       ...result,
+      reportedModel: this.modelEvidence.value,
       startupPermissionMode: this.approval.current ?? 'unconfirmed'
     }
   }
@@ -280,6 +283,7 @@ export class MuseMspSession {
       onTurnEnded: () => this.persistCursorBestEffort(),
       onModelChanged: (modelId) => {
         this.currentModel = modelId
+        this.modelEvidence.report(modelId)
         this.publishOptions()
       },
       onEffortChanged: (effort) => {
@@ -384,6 +388,7 @@ export class MuseMspSession {
       key,
       value,
       entries: this.catalogEntries,
+      modelEvidence: this.modelEvidence,
       signal
     })
     if (key === 'model') {
@@ -474,10 +479,7 @@ export class MuseMspSession {
       sessionId: this.input.identity.sessionId,
       fence: this.input.fence,
       acquisitionGeneration: this.generation,
-      reportedOptions: buildMuseReportedOptions({
-        model: this.currentModel,
-        effort: this.currentEffort
-      })
+      ...museOptionsReport(this.currentModel, this.currentEffort, this.modelEvidence.value)
     })
   }
 

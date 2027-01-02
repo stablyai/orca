@@ -38,7 +38,8 @@ function emitOptionsReported(
       ...(session.spec.agent === 'omp' ? { fallbackModel: session.options.answering?.model } : {})
     },
     ...(steering ? { steering } : {}),
-    catalogListing: session.options.modelListing.update()
+    catalogListing: session.options.modelListing.update(),
+    reportedModel: session.options.reportedModel()
   })
 }
 
@@ -130,6 +131,16 @@ export function reportAcpModelOptionSwitch(
   }
   if (session.options.dialect.effortChangesModel || session.options.dialect.probesModelEfforts) {
     emitOptionsReported(session, onEvent)
+  } else {
+    // The other agents' menus stand, but their last model report may not.
+    onEvent?.({
+      type: 'options-reported',
+      sessionId: session.sessionId,
+      fence: session.fence,
+      acquisitionGeneration: session.acquisitionGeneration,
+      reportedOptions: {},
+      reportedModel: session.options.reportedModel()
+    })
   }
 }
 

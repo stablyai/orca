@@ -5,6 +5,7 @@ import {
   providerDiagnostic,
   withProviderDiagnostic
 } from '../../../shared/agent-session/failures/agent-session-failure'
+import { StructuredAgentSessionModelEvidence } from '../../native-chat/agent-session-wire/options/structured-agent-session-model-evidence'
 import type { AgentSessionOptionsResult } from '../../../shared/agent-session/options/protocol/agent-session-options-result'
 import type { AgentSessionSlashCommand } from '../../../shared/agent-session/agent-session-wire'
 import { AgentSessionAcquisitionRefusal } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
@@ -19,7 +20,8 @@ import { piModelOptionId } from './options/rpc-model-options'
 import {
   applyPiRpcSessionOption,
   readPiRpcCommands,
-  readPiRpcSessionOptions
+  readPiRpcSessionOptions,
+  type PiRpcModelSwitchAnswer
 } from './options/rpc-options'
 import { piRpcStateSchema, type PiRpcState } from './rpc-protocol'
 import type { PiRpcConnection, PiRpcSessionDeps } from './rpc-session-contracts'
@@ -33,6 +35,9 @@ const PICKED_MODEL_TIMEOUT_MS = 2_000
 
 export class PiRpcSessionStartup {
   commands?: AgentSessionSlashCommand[]
+  readonly modelEvidence = new StructuredAgentSessionModelEvidence()
+  private switchesPending = 0
+  private overlappingSwitchLanded = false
   /** Continue capture only from a claim reconciled to Pi's current leaf. */
   historyAnchor?: PiHistoryAnchor
 
@@ -154,17 +159,52 @@ export class PiRpcSessionStartup {
     await this.readCommands()
   }
 
+  /** Pi runs overlapping switches at once and may answer them out of order, so one that lands
+   *  beside another and disagrees leaves the model unknown until Pi's next state. */
+  beginModelSwitch(generation: string, picked: string): (answer: PiRpcModelSwitchAnswer) => void {
+    if (this.switchesPending === 0) {
+      this.overlappingSwitchLanded = false
+    }
+    this.switchesPending += 1
+    return ({ model, refused }) => {
+      this.switchesPending -= 1
+      if (refused) {
+        return
+      }
+      const inForce = model ? piModelOptionId(model.provider, model.id) : picked
+      const shown = this.modelEvidence.value
+      if (inForce !== shown) {
+        if (model && !this.overlappingSwitchLanded) {
+          this.modelEvidence.report(inForce)
+        } else {
+          this.modelEvidence.withdraw()
+        }
+      }
+      this.overlappingSwitchLanded = true
+      if (
+        this.modelEvidence.value !== shown &&
+        !this.failedCause() &&
+        !this.connection.closed &&
+        this.isCurrent()
+      ) {
+        this.reportOptions(generation, {})
+      }
+    }
+  }
+
   reportOptions(
     generation: string,
     reportedOptions: AgentSessionOptionsResult['current'],
     catalogListing?: ReturnType<typeof withLiveCatalogListing>['catalogListing']
   ): void {
+    this.modelEvidence.report(reportedOptions.model)
     this.deps.onLifecycle({
       type: 'options-reported',
       sessionId: this.input.identity.sessionId,
       fence: this.input.fence,
       acquisitionGeneration: generation,
       reportedOptions,
+      reportedModel: this.modelEvidence.value,
       ...(catalogListing ? { catalogListing } : {})
     })
   }

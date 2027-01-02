@@ -49,6 +49,8 @@ export function codexAcquisitionNotificationHandler(input: {
         (typeof settings.effort === 'string' || settings.effort === null)
       ) {
         input.acquisition.appliedSettings.observe(settings)
+      } else if (typeof settings.model === 'string') {
+        input.acquisition.appliedSettings.modelEvidence.report(settings.model)
       }
     }
     const preparation =

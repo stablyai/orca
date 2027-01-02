@@ -48,6 +48,8 @@ export class AcpStructuredOptions {
   // Only new sessions resolve configured defaults; loaded sessions retain their saved choices.
   private resolvesConfig = false
   private needsModelPin = false
+  /** `set_model` answers nothing, so its model is a pick until the agent reports one. */
+  private modelOnlyPicked = false
   readonly picked = new Set<string>()
   readonly appliedInput = new Map<string, string>()
   readonly applied = new Map<string, string>()
@@ -102,8 +104,11 @@ export class AcpStructuredOptions {
       models?: SessionModelState | null
       modes?: SessionModeState | null
     },
-    origin: 'new' | 'loaded' = 'loaded'
+    origin: 'new' | 'loaded' = 'loaded',
+    /** A `set_model` pick a kept session's start answer was rewritten to carry. */
+    keptPick: string | null = null
   ): void {
+    this.modelOnlyPicked = keptPick !== null && response.models?.currentModelId === keptPick
     this.configOptions = response.configOptions ?? []
     this.models = response.models ?? null
     this.modes = this.dialect.interactionModes?.useSetMode ? (response.modes ?? null) : null
@@ -306,6 +311,7 @@ export class AcpStructuredOptions {
 
   adoptModel(modelId: string): void {
     if (this.models) {
+      this.modelOnlyPicked ||= modelId !== this.models.currentModelId
       this.models = { ...this.models, currentModelId: modelId }
     }
   }
@@ -369,6 +375,11 @@ export class AcpStructuredOptions {
       ...(current.model ? { model: current.model } : {}),
       ...(current.effort ? { effort: current.effort } : {})
     }
+  }
+
+  /** The model the agent itself named; `default` when a pick it never echoed replaced that one. */
+  reportedModel(): string {
+    return this.modelOnlyPicked && !this.select('model') ? 'default' : (this.currentModel() ?? '')
   }
 
   observedCurrent(values?: Readonly<Partial<Record<string, string>>>) {

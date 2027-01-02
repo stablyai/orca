@@ -173,7 +173,8 @@ export async function acquireClaudeSession(
               reportedOptions: {
                 ...modelReport,
                 reportedPermissionMode: observedOptions.reportedPermissionMode
-              }
+              },
+              reportedModel: liveSession.modelEvidence.value
             })
           }
           callbacks.emit(liveSession, input.events, {

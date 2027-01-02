@@ -22,6 +22,14 @@ export function claudeExecutionObservations(session: ClaudeSession): Record<stri
   }
 }
 
+/** The model to show as Claude's own report. After a refusal fallback only its frames name it. */
+export function claudeReportedModel(session: ClaudeSession): string {
+  if (!session.modelFallback) {
+    session.modelEvidence.report(claudeExecutionObservations(session).model)
+  }
+  return session.modelEvidence.value
+}
+
 /** Retire affected evidence before a control can change the child, even if its answer is lost. */
 export function beginClaudeOptionMutation(session: ClaudeSession, key: string): number {
   const previous = session.optionMutationSequence++
@@ -55,6 +63,7 @@ function observeClaudeExecutionModel(
   if (previous !== model) {
     delete session.appliedOptions
   }
+  session.modelEvidence.report(model)
   session.reportedOptions.model = model
   session.reportedModelMutation = session.optionMutationSequence
   return previous !== model ? { model } : null
@@ -80,6 +89,7 @@ function observeClaudeModelFallback(
   // The input Orca sends, which may be an alias of the resolved id Claude names.
   const replaced = session.appliedInputOptions.get('model') ?? swap.replaced
   session.modelFallback = { model: swap.model, replaced }
+  session.modelEvidence.report(swap.model)
   return true
 }
 
@@ -89,9 +99,11 @@ export function observeClaudeFrameModels(
   frame: Record<string, unknown>,
   initModel: string | null | undefined
 ): { model?: string; fallbackModel: string | undefined } | null {
+  const shown = session?.modelEvidence.value
   const execution = observeClaudeExecutionModel(session, initModel)
   const fallbackChanged = observeClaudeModelFallback(session, frame)
-  return session && (execution || fallbackChanged)
+  // A settings read can prove the model before the host hears of it.
+  return session && (execution || fallbackChanged || session.modelEvidence.value !== shown)
     ? { ...execution, fallbackModel: claudeShownFallbackModel(session) }
     : null
 }

@@ -14,6 +14,7 @@ import type {
 } from '../claude-stream-json-connection'
 import type { ClaudeStructuredLaunch } from './launch/claude-structured-launch-resolution'
 import type { ClaudeLiveFullAccess } from './permissions/claude-structured-inbound-control'
+import type { StructuredAgentSessionModelEvidence } from '../../native-chat/agent-session-wire/options/structured-agent-session-model-evidence'
 import type { StructuredLaunchRequest } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
 import type { ClaudeJournalTranslator } from './journal/claude-journal-translator-contract'
 import type { ClaudePromptRegistry } from './permissions/claude-prompt-registry'
@@ -128,6 +129,11 @@ export type ClaudeSession = ClaudeHeldSendState & {
   fastModePerSessionOptIn?: boolean
   /** Mutation sequence of the last model report; newer writes outrank it. */
   reportedModelMutation: number
+  /** What the host was told Claude reported. A refused write keeps it, though it retires the
+   *  execution proof `reportedModelMutation` guards. */
+  modelEvidence: StructuredAgentSessionModelEvidence
+  /** The latest accepted model switch, whose settings read alone may settle `modelEvidence`. */
+  modelSwitch?: symbol
   /** A session-scope refusal fallback this process runs until an accepted model write; a pick awaits its turn. */
   modelFallback?: { model: string; replaced: string; picked?: true }
   /** The latest `/model` message, until Claude's settings answer after it ends. */

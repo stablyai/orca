@@ -31,6 +31,8 @@ const NODE_RUNTIME_INCLUDE = [
   'src/main/network/node-env-proxy-fetch.test.ts',
   'src/shared/network/system-trust-fallback.test.ts',
   'src/main/network/node-env-proxy-fetch.performance.test.ts',
+  // Uses node:sqlite through the row cache; Bun's SQLite binding cannot open this test's temp DB.
+  'src/main/runtime/push/notifications/structured-question-recovery.performance.test.ts',
   // Exercises the packaged Node transport and a blocked Node fs stream close.
   'src/main/managed-server/install/orcad-local-host-transport.test.ts',
   'src/main/managed-server/install/orcad-local-install.test.ts',

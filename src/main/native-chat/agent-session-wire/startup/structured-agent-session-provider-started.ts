@@ -203,7 +203,8 @@ function settleReady(
         current.child,
         event.reportedOptions,
         true,
-        event.steering
+        event.steering,
+        event.reportedModel
       )
       context.publishStatus?.(event.sessionId)
       await noteStructuredAgentSessionReportedOptions(
@@ -333,7 +334,13 @@ export async function settleStructuredAgentSessionOptionsReported(
   ) {
     return
   }
-  noteStructuredAgentSessionRuntimeOptions(child, event.reportedOptions, false, event.steering)
+  noteStructuredAgentSessionRuntimeOptions(
+    child,
+    event.reportedOptions,
+    false,
+    event.steering,
+    event.reportedModel
+  )
   const change = event.commandSelection
   const saving =
     change && child.phase === 'ready' && readAgentSessionExecutionOptions(change.next)

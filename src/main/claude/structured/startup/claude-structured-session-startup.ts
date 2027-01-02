@@ -31,7 +31,10 @@ import {
   readClaudeFastModeFacts,
   observeClaudeSettingsEffort
 } from '../launch/claude-structured-session-options'
-import { claudeExecutionObservations } from '../turns/claude-structured-execution-observations'
+import {
+  claudeExecutionObservations,
+  claudeReportedModel
+} from '../turns/claude-structured-execution-observations'
 import {
   claudeExitForReport,
   claudeStartupAnswerAfterExit
@@ -54,7 +57,10 @@ import type {
   ClaudeStructuredSessionEvent
 } from '../lifecycle/claude-structured-session-event'
 
-export type ClaudeOpenFacts = Pick<StructuredAgentSessionProviderOpenResult, 'reportedOptions'>
+export type ClaudeOpenFacts = Pick<
+  StructuredAgentSessionProviderOpenResult,
+  'reportedOptions' | 'reportedModel'
+>
 
 export type ClaudeStartupReport = {
   type: 'options-reported'
@@ -213,19 +219,17 @@ function applyClaudeSettingsFacts(
 }
 
 /** Do not persist display-only effort: that would pin an unchosen default across later starts. */
-function claudeStartedReportedOptions(
-  session: ClaudeSession,
-  catalog: unknown[]
-): Pick<ClaudeOpenFacts, 'reportedOptions'> {
+function claudeStartedReportedOptions(session: ClaudeSession, catalog: unknown[]): ClaudeOpenFacts {
   const { current } = claudeStructuredSessionOptionsFrom(session, catalog)
   const { model: _projected, ...rest } = current
   const model = claudeExecutionObservations(session).model
   const observed = { ...rest, ...(model ? { model } : {}) }
+  const reportedModel = claudeReportedModel(session)
   if (session.options.has('effort')) {
-    return { reportedOptions: observed }
+    return { reportedOptions: observed, reportedModel }
   }
   const { effort: _displayOnly, ...persisted } = observed
-  return { reportedOptions: persisted }
+  return { reportedOptions: persisted, reportedModel }
 }
 
 export async function openClaudeSession(input: {
@@ -322,7 +326,6 @@ async function settleClaudeStartupSettings(
   applyClaudeSettingsFacts(session, facts, writtenSinceRead)
   input.report({
     type: 'options-reported',
-    reportedOptions: claudeStartedReportedOptions(session, readClaudeModels(facts.initialization))
-      .reportedOptions
+    ...claudeStartedReportedOptions(session, readClaudeModels(facts.initialization))
   })
 }

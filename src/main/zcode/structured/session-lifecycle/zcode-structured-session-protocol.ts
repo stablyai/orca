@@ -109,7 +109,10 @@ export function handleZcodeServerRequest(
   ctx.connection.respondWithError(id, -32601, `Orca does not implement ZCode request "${method}"`)
 }
 
-function reportOptions(ctx: ZcodeSessionProtocolContext): void {
+export function reportZcodeOptions(ctx: ZcodeSessionProtocolContext): void {
+  if (ctx.isClosedOrExited()) {
+    return
+  }
   const catalogListing = ctx.options.catalogListing()
   ctx.onLifecycle({
     type: 'options-reported',
@@ -117,6 +120,7 @@ function reportOptions(ctx: ZcodeSessionProtocolContext): void {
     fence: ctx.fence,
     acquisitionGeneration: ctx.generation,
     reportedOptions: ctx.options.reportedOptions(),
+    reportedModel: ctx.options.modelEvidence.value,
     ...(catalogListing ? { catalogListing } : {})
   })
 }
@@ -134,7 +138,7 @@ function adoptSessionMode(
     return
   }
   ctx.options.modes.adopt(mode, payload.planEnabled)
-  reportOptions(ctx)
+  reportZcodeOptions(ctx)
 }
 
 export function handleZcodeNotification(
@@ -210,7 +214,7 @@ export function handleZcodeNotification(
       if (usageEvents.length > 0) {
         lane.applyAll(usageEvents)
       }
-      reportOptions(ctx)
+      reportZcodeOptions(ctx)
     }
   }
 }

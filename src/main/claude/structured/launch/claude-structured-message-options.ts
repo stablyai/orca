@@ -60,7 +60,8 @@ export async function applyClaudeMessageOptions(
   session: ClaudeSession,
   options: AgentSessionExecutionOptions,
   timeoutMs: number | undefined,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  onModelSwitched?: () => void
 ): Promise<void> {
   throwIfSignalAborted(signal)
   const model = options.model
@@ -75,7 +76,12 @@ export async function applyClaudeMessageOptions(
         (model === commanded?.model || !commanded?.replaced.includes(model))))
   ) {
     await waitForPromiseWithSignal(
-      setClaudeStructuredOption(session, { key: 'model', value: model }, timeoutMs),
+      setClaudeStructuredOption(
+        session,
+        { key: 'model', value: model },
+        timeoutMs,
+        onModelSwitched
+      ),
       signal
     )
   }
@@ -291,7 +297,13 @@ export async function dispatchClaudeMessage(
       const messageOptions = freshTurn ? input.executionOptions : undefined
       // Claude's refusal mode is no choice of the chat's, so any input moves it to the fallback.
       await (messageOptions !== undefined
-        ? applyClaudeMessageOptions(session, messageOptions, timeoutMs, input.signal)
+        ? applyClaudeMessageOptions(
+            session,
+            messageOptions,
+            timeoutMs,
+            input.signal,
+            deps?.onModelSwitched
+          )
         : // A steer too: no input goes out in a looser mode than the one picked.
           waitForPromiseWithSignal(applyKeptClaudeModeOwed(session, timeoutMs), input.signal).then(
             () => applyClaudeFullAccessFallback(session, timeoutMs, input.signal)

@@ -139,7 +139,11 @@ export async function initializeAcpStructuredSession(
       // Refuse the response before the connection binds future requests to this session.
       throw new AcpConversationBackendChanged()
     }
-    options.adoptSession(accepted.response, accepted.kind === 'new' ? 'new' : 'loaded')
+    options.adoptSession(
+      accepted.response,
+      accepted.kind === 'new' ? 'new' : 'loaded',
+      connection.kept?.modelPick
+    )
   }
   if (resume && (resume.poisoned || input.poisoned?.has(resume.sessionId))) {
     deps.logger?.warn(ACP_REOPEN_FAILED, {
@@ -331,6 +335,7 @@ export async function initializeAcpStructuredSession(
       ? { promptAfterCompaction: 'opening' as const }
       : {}),
     reportedOptions: options.observedCurrent(child.permissionModes),
+    reportedModel: options.reportedModel(),
     ...((spec.dialect.steerCommand && options.hasSteerCommand) || steering?.live
       ? { steering: 'inject' as const }
       : {}),

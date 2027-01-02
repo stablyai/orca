@@ -9,6 +9,7 @@ import {
   readNonEmptyString as readString
 } from '../../app-server/zcode-json-record'
 import { ZcodeCollaborationModes } from './zcode-collaboration-modes'
+import { StructuredAgentSessionModelEvidence } from '../../../native-chat/agent-session-wire/options/structured-agent-session-model-evidence'
 
 export type ZcodeModelRef = {
   providerId: string
@@ -126,6 +127,8 @@ export function parseZcodeAvailableModels(
 export class ZcodeStructuredOptions {
   readonly modes = new ZcodeCollaborationModes()
   private currentModel: string | undefined
+  /** ZCode's own reports, never a pick. */
+  readonly modelEvidence = new StructuredAgentSessionModelEvidence()
   private currentEffort: string | undefined
   private availableEfforts: string[] = []
   private defaultEffort: string | undefined
@@ -171,12 +174,16 @@ export class ZcodeStructuredOptions {
     }
 
     const modelRec = asRecord(settings.model)
-    const currentRef =
-      parseZcodeModelSelection(modelRec?.current) ??
-      parseZcodeModelSelection(modelRec?.lastUsed) ??
-      parseZcodeModelSelection(sessionRec?.model)
+    const current = parseZcodeModelSelection(modelRec?.current)
+    const sessionModel = parseZcodeModelSelection(sessionRec?.model)
+    const currentRef = current ?? parseZcodeModelSelection(modelRec?.lastUsed) ?? sessionModel
     if (currentRef) {
       this.currentModel = formatZcodeModelId(currentRef)
+    }
+    // The last used model may be the one a switch just left.
+    const reportedRef = current ?? sessionModel
+    if (reportedRef) {
+      this.modelEvidence.report(formatZcodeModelId(reportedRef))
     }
 
     const parsedModels = parseZcodeAvailableModels(settings, {
@@ -285,12 +292,14 @@ export class ZcodeStructuredOptions {
       if (!selection) {
         throw new Error(`Invalid ZCode model identifier "${value}"; expected "providerId/modelId"`)
       }
+      const switched = this.modelEvidence.beginSwitch()
       const result = await connection.request(
         'session/setModel',
         { sessionId, model: selection },
         { timeoutMs, signal }
       )
       this.currentModel = formatZcodeModelId(selection)
+      switched(this.currentModel)
       this.adoptSnapshot(result)
       return {
         model: this.currentModel,

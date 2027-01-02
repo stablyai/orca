@@ -16,7 +16,11 @@ import { mayBeWindowsSessionEnd } from './rpc-exit-classification'
 import { PiRpcJoinedTurns } from './rpc-joined-turns'
 import { PI_RPC_PEER_OPTIONS } from './prompts/rpc-prompt'
 import { PiRpcDialogCallbacks } from './rpc-dialog-callbacks'
-import { PiRpcOptionObservations, type PiRpcOptionWrite } from './options/rpc-options'
+import {
+  applyPiRpcSessionOption,
+  PiRpcOptionObservations,
+  type PiRpcOptionWrite
+} from './options/rpc-options'
 import type { PiRpcResolvedLaunch } from './launch/rpc-launch-resolution'
 import type { StructuredAgentSessionProviderOpenResult } from '../../native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract'
 import type { AgentSessionProviderHandleLink } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -229,6 +233,7 @@ export class PiRpcSession {
       )
     }
     this.openedLink = result.link ?? null
+    this.startup.modelEvidence.report(result.reportedOptions.model)
     this.history.start(this.startup.historyAnchor)
     this.startup.reportAfterOpen(this.generation, result.reportedOptions)
     return result
@@ -237,6 +242,34 @@ export class PiRpcSession {
   /** A read projects this child's held observations and successful controls. */
   async readOptions() {
     return this.optionObservations.read()
+  }
+
+  applyOption(
+    key: string,
+    value: string,
+    signal?: AbortSignal
+  ): Promise<Readonly<Record<string, string>>> {
+    return applyPiRpcSessionOption(
+      this.connection,
+      this.selected,
+      key,
+      value,
+      {
+        signal,
+        modelSwitching: () => {
+          const answered = this.startup.beginModelSwitch(this.generation, value)
+          return (answer) => {
+            if (answer.model) {
+              this.turns.usage.modelInForce(answer.model)
+            }
+            if (!this.requestedClose) {
+              answered(answer)
+            }
+          }
+        }
+      },
+      this.optionProof
+    )
   }
 
   async close(requested = true): ReturnType<PiRpcConnection['close']> {

@@ -47,10 +47,8 @@ afterEach(() => {
   }
 })
 
-type RpcCall = { method: string; params: unknown }
-
 function fakeConnection(handler: (method: string, params: unknown) => unknown) {
-  const calls: RpcCall[] = []
+  const calls: { method: string; params: unknown }[] = []
   const connection: ZcodeAppServerConnection = {
     pid: 1234,
     closed: false,
@@ -384,6 +382,7 @@ describe('ZCode structured session follow-ups (STA-37720)', () => {
         workspacePath: dir,
         options,
         lane: testLane(providerSessionId),
+        onModelSwitched: () => {},
         dispatch: {
           ...userDispatch('image', [{ type: 'text', text }, image]),
           executionOptions: { interactionMode },
