@@ -8,6 +8,7 @@ describe('buildTaskPageGitHubCreatedIssueStub', () => {
     const stub = buildTaskPageGitHubCreatedIssueStub({
       number: 7,
       repoId: 'repo-1',
+      repoHostId: 'local',
       title: 'Login button broken',
       url: 'https://github.com/o/r/issues/7',
       labels: ['bug'],

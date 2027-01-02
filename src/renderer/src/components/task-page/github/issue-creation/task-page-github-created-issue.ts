@@ -1,3 +1,4 @@
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
 
@@ -9,6 +10,7 @@ import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-req
 export function buildTaskPageGitHubCreatedIssueStub(args: {
   number: number
   repoId: string
+  repoHostId: ExecutionHostId
   title: string
   url: string
   labels: string[]
@@ -18,6 +20,7 @@ export function buildTaskPageGitHubCreatedIssueStub(args: {
   return {
     id: `issue:${String(args.number)}`,
     repoId: args.repoId,
+    repoHostId: args.repoHostId,
     type: 'issue',
     number: args.number,
     title: args.title,

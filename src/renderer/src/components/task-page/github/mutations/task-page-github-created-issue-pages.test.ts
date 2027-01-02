@@ -234,4 +234,57 @@ describe('materializeTaskPageItemList with a created issue', () => {
     expect(injected.map((row) => row.id)).toEqual(['issue:20'])
     expect(getTaskPageGitHubPendingCreatedIssue('repo-1', 'issue:25')).toBeUndefined()
   })
+
+  it.each([
+    {
+      name: 'created on the first copy, only the second returned',
+      createdHost: 'local' as const,
+      returnedHosts: ['ssh:remote'] as const,
+      expectPending: true
+    },
+    {
+      name: 'created on the first copy, both returned, then refreshed again',
+      createdHost: 'local' as const,
+      returnedHosts: ['local', 'ssh:remote'] as const,
+      expectPending: false,
+      refreshAgain: true
+    },
+    {
+      name: 'created on the second copy, only the first returned',
+      createdHost: 'ssh:remote' as const,
+      returnedHosts: ['local'] as const,
+      expectPending: true
+    }
+  ])(
+    'keeps a created issue on its creating host when two copies share a repo id ($name)',
+    ({ createdHost, returnedHosts, expectPending, refreshAgain }) => {
+      const created = { ...workItem(51, '2026-01-07T00:00:00Z'), repoHostId: createdHost }
+      registerCreated(created)
+      const networkItems = returnedHosts.map((repoHostId) => ({
+        ...workItem(51, '2026-01-07T00:00:00Z'),
+        repoHostId,
+        title: `Search row from ${repoHostId}`
+      }))
+      const firstRefresh = materializeTaskPageItemList({
+        networkItems,
+        previousItems: [created],
+        queryKey: QUERY,
+        pageIndex: 0
+      })
+      expect(firstRefresh.map((row) => row.repoHostId)).toEqual([createdHost])
+      expect(Boolean(getTaskPageGitHubPendingCreatedIssue('repo-1', 'issue:51'))).toBe(
+        expectPending
+      )
+      if (refreshAgain) {
+        expect(firstRefresh[0]?.title).toBe(`Search row from ${createdHost}`)
+        const secondRefresh = materializeTaskPageItemList({
+          networkItems,
+          previousItems: firstRefresh,
+          queryKey: QUERY,
+          pageIndex: 0
+        })
+        expect(secondRefresh.map((row) => row.repoHostId)).toEqual([createdHost])
+      }
+    }
+  )
 })

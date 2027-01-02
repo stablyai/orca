@@ -118,7 +118,6 @@ export function materializeTaskPageItemList(args: {
   pageIndex?: number
 }): GitHubWorkItem[] {
   const overlaid = applyPendingTaskPageGitHubMutationsToItems(args.networkItems)
-  const byKey = new Map(overlaid.map((item) => [taskPageGitHubItemKey(item.repoId, item.id), item]))
   // Adoption is visible in raw search rows on any page: release retention wherever they land.
   releaseTaskPageGitHubCreatedIssuesSeen(args.networkItems)
   // Why page zero only: the created row stands in for page one of the current query until search catches up.
@@ -129,6 +128,22 @@ export function materializeTaskPageItemList(args: {
         )
       : []
   const createdKeys = new Set(createdEntries.map((entry) => entry.itemKey))
+  // Two copies of a repository return the same issue; its row stays on the copy already shown.
+  const shownHosts = new Map(
+    [...args.previousItems, ...createdEntries.map((entry) => entry.item)].map((item) => [
+      taskPageGitHubItemKey(item.repoId, item.id),
+      item.repoHostId
+    ])
+  )
+  const byKey = new Map<string, GitHubWorkItem>()
+  for (const item of overlaid) {
+    const k = taskPageGitHubItemKey(item.repoId, item.id)
+    const isOtherCopy = shownHosts.has(k) && shownHosts.get(k) !== item.repoHostId
+    // An unreturned created issue has no row from its own copy yet, so the other copy's must not take its place.
+    if (!isOtherCopy || (!byKey.has(k) && !createdKeys.has(k))) {
+      byKey.set(k, item)
+    }
+  }
   // Created rows come last so a copy already on the page, with its later edits, wins.
   for (const item of [...args.previousItems, ...createdEntries.map((entry) => entry.item)]) {
     const k = taskPageGitHubItemKey(item.repoId, item.id)

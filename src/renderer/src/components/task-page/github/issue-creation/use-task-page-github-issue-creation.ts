@@ -6,6 +6,7 @@ import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-metho
 import { useAppStore } from '@/store/index'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import { taskCreatedIssueMatchesFilter } from '#shared/work-items/task-created-issue-filter-match'
 import { buildTaskPageGitHubCreatedIssueStub } from './task-page-github-created-issue'
@@ -202,6 +203,7 @@ export function useTaskPageGitHubIssueCreation(
       const stub = buildTaskPageGitHubCreatedIssueStub({
         number: result.number,
         repoId: newIssueTargetRepo.id,
+        repoHostId: getRepoExecutionHostId(newIssueTargetRepo),
         title,
         url: result.url,
         labels: newIssueLabels,
@@ -226,7 +228,6 @@ export function useTaskPageGitHubIssueCreation(
         body: result.bodySaveWarning ? '' : newIssueBody,
         queryKey: githubWorkItemMutationQueryKey
       })
-      const stubRepoId = newIssueTargetRepo.id
       const fullIssuePromise = newIssueRuntimeTarget
         ? callRuntimeRpc(
             newIssueRuntimeTarget,
@@ -262,7 +263,8 @@ export function useTaskPageGitHubIssueCreation(
             // Why: cast through unknown — spreading the discriminated union loses the discriminant, so { ...full, repoId } won't typecheck.
             const withRepoId = {
               ...full,
-              repoId: stubRepoId
+              repoId: stub.repoId,
+              repoHostId: stub.repoHostId
             } as unknown as GitHubWorkItem
             setDialogWorkItem(withRepoId)
           }

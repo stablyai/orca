@@ -4,6 +4,7 @@ import {
   getLastConfirmedClientValue,
   setLastConfirmedClientValue as storeLastConfirmedClientValue
 } from './task-page-github-confirmed-client-values'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
 import type {
@@ -304,7 +305,7 @@ export function listFreshTaskPageGitHubPendingCreatedIssues(
  * Returns the released item keys so callers can prune stale copies from other pages.
  */
 export function releaseTaskPageGitHubCreatedIssuesSeen(
-  items: readonly { repoId: string; id: string }[]
+  items: readonly { repoId: string; id: string; repoHostId?: ExecutionHostId }[]
 ): ReadonlySet<string> {
   const released = new Set<string>()
   if (pendingCreatedIssueByKey.size === 0) {
@@ -313,7 +314,11 @@ export function releaseTaskPageGitHubCreatedIssuesSeen(
   for (const item of items) {
     const itemKey = taskPageGitHubItemKey(item.repoId, item.id)
     const entry = pendingCreatedIssueByKey.get(itemKey)
-    if (!entry || (mutationQueryKey !== null && entry.queryKey !== mutationQueryKey)) {
+    if (
+      !entry ||
+      (mutationQueryKey !== null && entry.queryKey !== mutationQueryKey) ||
+      entry.item.repoHostId !== item.repoHostId
+    ) {
       continue
     }
     pendingCreatedIssueByKey.delete(itemKey)
