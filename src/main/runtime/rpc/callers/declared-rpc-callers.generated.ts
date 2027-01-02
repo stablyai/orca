@@ -1334,6 +1334,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'project.listSecretBindings': CALLERS_0,
   'project.readInlineIcons': CALLERS_0,
   'project.setSecretBinding': CALLERS_0,
+  'project.suggestMembers': CALLERS_1,
   'project.update': CALLERS_0,
   'projectGroup.checkHooks': CALLERS_0,
   'projectGroup.create': CALLERS_0,

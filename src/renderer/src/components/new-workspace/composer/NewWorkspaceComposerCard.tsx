@@ -361,6 +361,15 @@ export default function NewWorkspaceComposerCard(
       projectId={selectedProjectId ?? selectedRepoProjectId}
       repoId={repoId}
       executionHostId={selectedRepoExecutionHostId}
+      detectedAgentIds={props.detectedAgentIds}
+      disabledTuiAgents={props.disabledTuiAgents}
+      taskContext={{
+        workspaceName: props.name,
+        branchName: props.branchNameOverride,
+        note: props.note,
+        workItemTitle: props.linkedWorkItem?.title ?? props.smartNameSelection?.label,
+        workItemSummary: props.linkedWorkItem?.linkedContext?.renderedText
+      }}
     />
   )
   const advancedSection = (

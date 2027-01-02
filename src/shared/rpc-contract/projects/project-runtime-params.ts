@@ -274,3 +274,17 @@ export const ProjectList = lazyZodSchema(() =>
 export const ProjectReadInlineIcons = lazyZodSchema(() =>
   z.object({ ids: z.array(z.string().min(1).max(64)).min(1).max(MAX_CATALOG_ICONS_PER_READ) })
 )
+
+export const ProjectSuggestMembers = lazyZodSchema(() =>
+  z.object({
+    projectId: requiredString('Missing project ID'),
+    requiredMemberId: OptionalString,
+    candidateMemberIds: z.array(z.string().min(1).max(128)).min(1).max(128).optional(),
+    prompt: OptionalPlainString,
+    workspaceName: OptionalPlainString,
+    branchName: OptionalPlainString,
+    note: OptionalPlainString,
+    workItemTitle: OptionalPlainString,
+    workItemSummary: OptionalPlainString
+  })
+)
