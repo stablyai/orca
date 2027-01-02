@@ -20,7 +20,11 @@ import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-ch
 import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import { configureSshSigning } from '../../ssh-signing-real-git.test-fixture'
 
-import { readOperationInProgress } from '../../source-control/mutations/git-conflict-operation'
+import {
+  abortMerge,
+  abortRebase,
+  readOperationInProgress
+} from '../../source-control/mutations/git-conflict-operation'
 import { applyCommit, recoverSequencer } from './commit-actions'
 
 const execFileAsync = promisify(execFile)
@@ -100,6 +104,36 @@ describe('paused cherry-pick sequence against the real Git binary', () => {
     expect(await readFile(join(repoPath, '.git', 'sequencer', 'todo'), 'utf8')).toMatch(
       /^pick \S+ side b\n/
     )
+  })
+})
+
+describe('abort over an ignored local file against the real Git binary', () => {
+  it.each([
+    ['merge', 'side', abortMerge],
+    ['rebase', 'side', abortRebase],
+    ['cherry-pick', 'HEAD..side', (path: string) => recoverSequencer(path, 'cherry-pick', 'abort')]
+  ] as const)('keeps it when a %s is aborted', async (operation, target, abort) => {
+    await commitFile('local.env', 'template\n', 'track env')
+    await commitFile('a.txt', 'base\n', 'base')
+    await git(['checkout', '-q', '-b', 'side'])
+    await git(['rm', '-q', 'local.env'])
+    await commitFile('.gitignore', 'local.env\n', 'untrack env')
+    await commitFile('a.txt', 'side\n', 'side')
+    await git(['checkout', '-q', '-'])
+    const head = await commitFile('a.txt', 'main\n', 'main')
+    await expect(git([operation, target])).rejects.toThrow()
+    await writeFile(join(repoPath, 'local.env'), 'SECRET=1\n')
+
+    await expect(abort(repoPath)).rejects.toThrow(
+      'Abort would overwrite an ignored file (local.env).'
+    )
+    expect(await readFile(join(repoPath, 'local.env'), 'utf8')).toBe('SECRET=1\n')
+    expect(await readOperationInProgress(repoPath)).toBe(operation)
+
+    await unlink(join(repoPath, 'local.env'))
+    await abort(repoPath)
+    expect(await readFile(join(repoPath, 'local.env'), 'utf8')).toBe('template\n')
+    expect(await git(['rev-parse', 'HEAD'])).toBe(head)
   })
 })
 

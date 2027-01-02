@@ -22840,22 +22840,14 @@
         "expires": "連結將於 {{when}} 到期",
         "ArtifactPublishButton": {
           "a4a49da6af": "分享為成品",
-          "confirmTitle": "分享為成品",
-          "confirmDescription": "這會發布目前檔案，任何取得連結的人都能檢視。",
-          "accountTitle": "Orca 帳戶",
-          "accountDescription": "登入以建立及管理此連結。",
-          "signInAgain": "重新登入",
-          "signIn": "登入",
           "publishingOffTitle": "成品分享已停用",
           "publishingOffDescription": "瞭解公開連結，並在「設定」中啟用分享。",
           "openSettings": "開啟成品設定",
-          "sharing": "正在分享…",
-          "sharePublicLink": "產生連結",
           "shareAnyway": "仍要分享",
-          "publishedDescription": "任何取得此連結的人都能檢視分享的檔案。",
           "checkingLink": "正在檢查是否已有連結…",
           "checkFailed": "無法檢查是否已有連結。",
-          "tryAgain": "重試"
+          "tryAgain": "重試",
+          "shareAndCopy": "分享為成品並複製公開連結"
         },
         "artifact-publish-flow": {
           "9a078a0c65": "無法使用成品分享功能",
@@ -22871,10 +22863,17 @@
           "29a406be09": "成品必須包含文字。"
         },
         "ArtifactPublishedLinkPanel": {
-          "copyLink": "複製連結",
           "openLink": "開啟連結",
-          "updating": "正在更新…",
-          "update": "更新分享內容"
+          "copied": "已複製",
+          "updateAndCopy": "更新並複製連結",
+          "manage": "管理成品",
+          "publishing": "正在發布…",
+          "shared": "此檔案已分享",
+          "live": "連結已上線",
+          "updated": "連結已是最新",
+          "copiedDescription": "已複製。任何取得連結的人都能檢視。",
+          "publicDescription": "任何取得連結的人都能檢視。",
+          "copy": "複製"
         },
         "ArtifactDetailDrawer": {
           "description": "預覽及管理此分享成品。"
@@ -22917,6 +22916,16 @@
           "clear": "清除",
           "selected_other": "已選取 {{count}} 項",
           "selected_one": "已選取 {{count}} 項"
+        },
+        "ArtifactSharePrompt": {
+          "turnOnAndGet": "開啟分享並取得連結",
+          "getLink": "取得連結",
+          "signInAndGet": "登入並取得連結",
+          "noticeTitle": "部分圖片不會包含在內",
+          "title": "用連結分享此檔案",
+          "description": "任何取得連結的人都能在瀏覽器中開啟，無須 Orca 帳戶。",
+          "signInStep": "請在瀏覽器中登入。保持此視窗開啟以取得連結。",
+          "turnOnStep": "在這部裝置上啟用分享。代理程式和 orca CLI 也將可以發布公開連結。從「成品」中刪除前，連結會持續公開。"
         }
       },
       "native": {
@@ -38191,6 +38200,9 @@
     "baseBranchLookupFailedHelp": "請再試一次，或在選項中選擇其他起始分支。",
     "missingBaseBranchHelp": "請先建立初始提交（例如在 main 上），或在選項中選擇其他起始分支後再試一次。",
     "moreProjects": "另有 {{count}} 個",
+    "pinnedProjects": "已釘選",
+    "pinProject": "釘選專案",
+    "unpinProject": "取消釘選專案",
     "projectOrFolder": "專案或資料夾",
     "clearProject": "不使用專案",
     "startFrom": "起始於",

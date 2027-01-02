@@ -22618,22 +22618,14 @@
         "expires": "Le lien expire {{when}}",
         "ArtifactPublishButton": {
           "a4a49da6af": "Partager comme artifact",
-          "confirmTitle": "Partager comme artifact",
-          "confirmDescription": "Ceci publie le fichier actuel à un lien consultable par toute personne disposant de l'URL.",
-          "accountTitle": "Compte Orca",
-          "accountDescription": "Connectez-vous pour créer et gérer ce lien.",
-          "signInAgain": "Se reconnecter",
-          "signIn": "Se connecter",
           "publishingOffTitle": "Le partage d'artifacts est désactivé",
           "publishingOffDescription": "Découvrez les liens publics et activez le partage dans les paramètres.",
           "openSettings": "Ouvrir les paramètres Artefacts",
-          "sharing": "Partage…",
-          "sharePublicLink": "Générer un lien",
           "shareAnyway": "Partager quand même",
-          "publishedDescription": "Toute personne disposant de ce lien peut consulter le fichier partagé.",
           "checkingLink": "Recherche d'un lien existant…",
           "checkFailed": "Impossible de rechercher un lien existant.",
-          "tryAgain": "Réessayer"
+          "tryAgain": "Réessayer",
+          "shareAndCopy": "Partager comme artifact et copier le lien public"
         },
         "artifact-publish-flow": {
           "9a078a0c65": "Le partage d'artifacts est indisponible",
@@ -22649,10 +22641,17 @@
           "29a406be09": "Les artifacts doivent contenir du texte."
         },
         "ArtifactPublishedLinkPanel": {
-          "copyLink": "Copier le lien",
           "openLink": "Ouvrir le lien",
-          "updating": "Mise à jour…",
-          "update": "Mettre à jour le contenu partagé"
+          "copied": "Copié",
+          "updateAndCopy": "Mettre à jour et copier le lien",
+          "manage": "Gérer les artifacts",
+          "publishing": "Publication…",
+          "shared": "Ce fichier est partagé",
+          "live": "Votre lien est en ligne",
+          "updated": "Votre lien est à jour",
+          "copiedDescription": "Copié. Toute personne disposant du lien peut le consulter.",
+          "publicDescription": "Toute personne disposant du lien peut le consulter.",
+          "copy": "Copier"
         },
         "ArtifactDetailDrawer": {
           "description": "Prévisualisez et gérez cet artifact partagé."
@@ -22696,6 +22695,16 @@
           "selected_one": "{{count}} sélectionné",
           "selected_other": "{{count}} sélectionnés",
           "selected_many": "{{count}} sélectionnés"
+        },
+        "ArtifactSharePrompt": {
+          "turnOnAndGet": "Activer le partage et obtenir le lien",
+          "getLink": "Obtenir le lien",
+          "signInAndGet": "Se connecter et obtenir le lien",
+          "noticeTitle": "Certaines images ne seront pas incluses",
+          "title": "Partagez ce fichier avec un lien",
+          "description": "Toute personne disposant du lien peut l'ouvrir dans un navigateur. Aucun compte Orca requis.",
+          "signInStep": "Connectez-vous dans votre navigateur. Laissez ceci ouvert pour obtenir votre lien.",
+          "turnOnStep": "Active le partage sur cet appareil. Les agents et la CLI orca pourront aussi publier des liens publics. Les liens restent publics jusqu’à leur suppression dans Artefacts."
         }
       },
       "NativeChatResumeOnRestartModal": {
@@ -38900,6 +38909,9 @@
     "baseBranchLookupFailedHelp": "Réessayez ou choisissez une autre branche de départ dans les options.",
     "missingBaseBranchHelp": "Créez un commit initial (par exemple sur main) ou choisissez une autre branche de départ dans les options, puis réessayez.",
     "moreProjects": "+{{count}} de plus",
+    "pinnedProjects": "Épinglés",
+    "pinProject": "Épingler le projet",
+    "unpinProject": "Désépingler le projet",
     "projectOrFolder": "Projet ou dossier",
     "clearProject": "Travailler sans projet",
     "startFrom": "Partir de",

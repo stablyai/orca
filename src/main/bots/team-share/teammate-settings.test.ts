@@ -348,14 +348,27 @@ describe("a shared bot's settings", () => {
     expect(await reads()).not.toContain('@example.com')
 
     const scope = { kind: 'bot-share', ...TEAMMATE, workspaceTier: true } as const
-    const google = (member: boolean) => {
+    const accounts = (member: boolean) => {
       const seen = botShareScopedView({
         callerScope: member ? { ...scope, member } : scope,
         runtime: r.runtime
       })!
       const bots = r.runtime.parts.bots.records.list()
       const [bot] = seen['bots.list'](
-        bots.map((one) => ({ ...one, google: true, googleAccounts: ['maya@example.com'] }))
+        bots.map((one) => ({
+          ...one,
+          members: [
+            { id: 'U7', name: 'maya@example.com' },
+            { id: 'R1', name: '@Support', kind: 'role' },
+            { id: 'R2', name: '@Teammate', kind: 'role' }
+          ],
+          google: true,
+          googleAccounts: ['maya@example.com'],
+          pluginAccounts: [
+            { id: 'p1', pluginKey: 'acme.app', appName: 'App', name: 'maya@example.com' },
+            { id: 'p2', pluginKey: 'acme.app', appName: 'App', name: 'Team line' }
+          ]
+        }))
       )
       const status = seen['google.status'].view({
         client: null,
@@ -371,10 +384,45 @@ describe("a shared bot's settings", () => {
         defaultAccount: 'maya@example.com',
         bots: [{ id: TEAMMATE.botId, name: 'Scout', accounts: ['maya@example.com'] }]
       })
-      return JSON.stringify([bot, status])
+      const plugin = seen['bots.plugin.state']({
+        apps: [],
+        accounts: ['maya@example.com', 'Maya'].map((name, at) => ({
+          id: `p${at}`,
+          botId: TEAMMATE.botId,
+          state: 'connected',
+          owner: { id: name, name }
+        }))
+      })
+      const ownerName = 'maya@example.com'
+      const installed = { state: 'installed', teamId: 'T1', appId: 'A1', botUserId: 'U1' } as const
+      const slack = seen['bots.slack.state']({
+        ...installed,
+        installerUserId: 'U2',
+        installerName: ownerName,
+        poster: { name: ownerName }
+      })
+      const telegram = seen['bots.telegram.state']({
+        bots: [
+          {
+            telegramBotId: '1',
+            botId: TEAMMATE.botId,
+            botUsername: 'scout',
+            ownerName,
+            pollState: 'connected'
+          }
+        ]
+      })
+      const lark = seen['bots.lark.state']({
+        apps: [
+          { appId: 'a', region: 'lark', botId: TEAMMATE.botId, ownerName, wsState: 'connected' }
+        ]
+      })
+      return JSON.stringify([bot, status, plugin, slack, telegram, lark])
     }
-    expect(google(false)).toContain('maya@example.com')
-    expect(google(true)).not.toContain('@')
+    expect(accounts(false).match(/"name":"maya@example.com"/g)).toHaveLength(4)
+    expect(accounts(false).match(/(owner|installer)Name":"maya@example.com"/g)).toHaveLength(3)
+    expect(accounts(true).match(/[^"]*@[^"]*/g)).toEqual(['@Support', '@Teammate'])
+    expect(accounts(true)).toMatch(/"name":"Team line".*"name":"Maya"/)
   })
 
   it('counts a level only once it is saved', async () => {
@@ -493,15 +541,19 @@ describe('who has the bot', () => {
         { kind: 'invite', shareId: 'asked', email: 'asked@example.com', addedAt: 1 }
       ]
     }))
+    // Offered to her through the team; she has not answered yet.
+    const ann = { accountId: 'usr_ann', email: 'ann@example.com', role: 'admin' as const }
+    await saveTeam(r, { ...team(null), people: [ann] })
     const before = shares()
     const mate = await matesComputer(r)
-    const listed = before.map(({ email }) => email)
+    const listed = [...before, ann].map(({ email }) => email)
     const add = (emails: string[]) => mate.call('bots.teamShares.add', { botId, emails })
     // The owner's sign-in loads on first use, as right after a start.
     const status = () => ({ state: 'signed-in', email: 'Owner@example.com' })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the add reads only the status.
     const signIn = { status, dispose: () => undefined } as unknown as OrcaServerSignIn
     installOrcaServerSignIn(async () => signIn)
+    expect(await add([ann.email])).toMatchObject({ ok: false })
     expect(await add([...listed, 'owner@example.com'])).toMatchObject({ ok: false })
     expect(await add([...listed, 'new@example.com'])).toMatchObject({ ok: true })
     expect(shares().slice(0, -1)).toEqual(before)
@@ -511,5 +563,24 @@ describe('who has the bot', () => {
       expect(await mate.call(`bots.teamShares.${method}`, team)).toMatchObject({ ok: false })
     }
     expect(shares().slice(0, -1)).toEqual(before)
+
+    // Told of somebody by hand whom the team has too, and of nobody else in it.
+    await records.update(botId, ({ shares: saved = [] }) => ({
+      shares: [
+        ...saved,
+        { ...row, shareId: 'mia', accountId: 'usr_mia', email: 'mia@example.com', level: 'member' }
+      ]
+    }))
+    const mia = { accountId: 'usr_mia', email: 'mia@acme.example', role: 'member' as const }
+    await saveTeam(r, { ...team(null), people: [ann, mia] })
+    const listing = JSON.stringify(await mate.call('bots.list'))
+    expect(listing).toContain('"teamHasToo":["mia"]')
+    expect(listing).not.toContain(ann.accountId)
+    // An Admin's chats-only phone gets neither the list nor whom the team has too.
+    const phone = botShareScopedView({
+      callerScope: { kind: 'bot-share', ...TEAMMATE },
+      runtime: r.runtime
+    })!['bots.list'](records.list())[0]?.shareViewer
+    expect([phone?.role, phone?.people, phone?.teamHasToo]).toEqual(['admin', undefined, undefined])
   })
 })

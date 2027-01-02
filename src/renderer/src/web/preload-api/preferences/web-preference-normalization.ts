@@ -30,6 +30,7 @@ import { normalizeTerminalCursorStyleDefault } from '../../../../../shared/termi
 import { normalizeDisabledTuiAgents } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { normalizeUiLanguage } from '../../../../../shared/i18n/ui-language'
 import { migratePortugueseUiLanguageOnLoad } from '#shared/settings/portuguese-ui-language-migration'
+import { upgradedPaneHeaderPins } from '#shared/workspace-layout/pane-header-buttons'
 import { normalizeNewTabMenuLayout } from '../../../../../shared/new-tab-menu/new-tab-menu-layout'
 
 /** A browser-saved settings blob with each load-time migration applied. */
@@ -37,6 +38,11 @@ export function migrateStoredWebSettings(
   stored: Partial<GlobalSettings> & RetiredWebSettings
 ): Partial<GlobalSettings> {
   const current = stripRetiredWebChatSettings(stored)
+  if (current.paneHeaderOverflowMigrated !== true) {
+    // The browser never auto-enabled terminal copy, so keep its explicit switch.
+    current.paneHeaderPinnedButtons = upgradedPaneHeaderPins(current)
+    current.paneHeaderOverflowMigrated = true
+  }
   return {
     ...current,
     ...carryChatUiChoices(stored),

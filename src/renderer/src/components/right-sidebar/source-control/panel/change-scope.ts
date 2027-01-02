@@ -113,22 +113,33 @@ export function provesPickedCommitGone(
     : !scope.pickedFromBranchPage
 }
 
+const SEARCH_WORD_SEPARATOR = /\s+/
+
 /** Subjects, authors or pasted queries can be NFD (macOS file names); match either spelling. */
 export function filterHistoryCommits(
   items: readonly GitHistoryItem[],
   rawQuery: string
 ): readonly GitHistoryItem[] {
-  const query = rawQuery.trim()
-  if (!query) {
+  const foldedQuery = foldSearchText(rawQuery.trim())
+  if (!foldedQuery) {
     return items
   }
-  const folded = toComposedSearchQuery(foldSearchText(query))
-  return items.filter(
-    (item) =>
-      includesComposedSearchText(foldSearchText(item.subject), folded) ||
-      item.id.startsWith(folded.lower) ||
-      (item.author !== undefined && includesComposedSearchText(foldSearchText(item.author), folded))
-  )
+  const words = [...new Set(foldedQuery.split(SEARCH_WORD_SEPARATOR))]
+    .filter(Boolean)
+    .map(toComposedSearchQuery)
+  if (words.length === 0) {
+    return items
+  }
+  return items.filter((item) => {
+    const subject = foldSearchText(item.subject)
+    const author = item.author !== undefined ? foldSearchText(item.author) : ''
+    return words.every(
+      (word) =>
+        includesComposedSearchText(subject, word) ||
+        item.id.startsWith(word.lower) ||
+        (author !== '' && includesComposedSearchText(author, word))
+    )
+  })
 }
 
 export function shortCommitId(item: GitHistoryItem): string {

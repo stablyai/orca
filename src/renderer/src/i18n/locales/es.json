@@ -21784,22 +21784,14 @@
         },
         "ArtifactPublishButton": {
           "a4a49da6af": "Compartir como artefacto",
-          "confirmTitle": "Compartir como artefacto",
-          "confirmDescription": "Esto publica el archivo actual en un enlace que cualquier persona con la URL puede ver.",
-          "accountTitle": "Cuenta de Orca",
-          "accountDescription": "Inicia sesión para crear y gestionar este enlace.",
-          "signInAgain": "Iniciar sesión de nuevo",
-          "signIn": "Iniciar sesión",
           "publishingOffTitle": "El uso compartido de artefactos está desactivado",
           "publishingOffDescription": "Obtén más información sobre los enlaces públicos y activa el uso compartido en Ajustes.",
           "openSettings": "Abrir los ajustes de artefactos",
-          "sharing": "Compartiendo…",
-          "sharePublicLink": "Generar enlace",
           "shareAnyway": "Compartir de todos modos",
-          "publishedDescription": "Cualquier persona con este enlace puede ver el archivo compartido.",
           "checkingLink": "Comprobando si existe un enlace…",
           "checkFailed": "No se pudo comprobar si existe un enlace.",
-          "tryAgain": "Reintentar"
+          "tryAgain": "Reintentar",
+          "shareAndCopy": "Compartir como artefacto y copiar enlace público"
         },
         "artifact-publish-flow": {
           "9a078a0c65": "El uso compartido de artefactos no está disponible",
@@ -21815,10 +21807,17 @@
           "29a406be09": "Los artefactos deben contener texto."
         },
         "ArtifactPublishedLinkPanel": {
-          "copyLink": "Copiar enlace",
           "openLink": "Abrir enlace",
-          "updating": "Actualizando…",
-          "update": "Actualizar el contenido compartido"
+          "copied": "Copiado",
+          "updateAndCopy": "Actualizar y copiar enlace",
+          "manage": "Gestionar artefactos",
+          "publishing": "Publicando…",
+          "shared": "Este archivo está compartido",
+          "live": "Tu enlace ya está activo",
+          "updated": "Tu enlace está actualizado",
+          "copiedDescription": "Copiado. Cualquier persona con el enlace puede verlo.",
+          "publicDescription": "Cualquier persona con el enlace puede verlo.",
+          "copy": "Copiar"
         },
         "copyLink": "Copiar enlace",
         "ArtifactDetailHeader": {
@@ -21886,7 +21885,17 @@
         "ArtifactsPageSkeleton": {
           "loading": "Cargando artefactos"
         },
-        "expiredCompact": "Caducado"
+        "expiredCompact": "Caducado",
+        "ArtifactSharePrompt": {
+          "turnOnAndGet": "Activar uso compartido y obtener enlace",
+          "getLink": "Obtener enlace",
+          "signInAndGet": "Iniciar sesión y obtener enlace",
+          "noticeTitle": "Algunas imágenes no se incluirán",
+          "title": "Comparte este archivo con un enlace",
+          "description": "Cualquier persona con el enlace puede abrirlo en un navegador. No hace falta una cuenta de Orca.",
+          "signInStep": "Inicia sesión en tu navegador. Deja esto abierto para obtener tu enlace.",
+          "turnOnStep": "Activa el uso compartido en este dispositivo. Los agentes y la CLI orca también podrán publicar enlaces públicos. Los enlaces siguen siendo públicos hasta que se eliminen en Artefactos."
+        }
       },
       "ComposerParentWorktreePicker": {
         "searchPlaceholder": "Buscar espacios de trabajo...",
@@ -28791,7 +28800,7 @@
         "branch": "Rama",
         "folderPath": "Ruta de carpeta",
         "branchOrPath": "Rama / ruta",
-        "issues": "Incidencias",
+        "issues": "Issues",
         "ports": "Puertos",
         "notes": "Notas"
       },
@@ -38900,6 +38909,9 @@
     "baseBranchLookupFailedHelp": "Inténtalo de nuevo o elige otra rama de partida en Opciones.",
     "missingBaseBranchHelp": "Crea un commit inicial (por ejemplo, en main) o elige otra rama de partida en Opciones y vuelve a intentarlo.",
     "moreProjects": "+{{count}} más",
+    "pinnedProjects": "Fijados",
+    "pinProject": "Fijar proyecto",
+    "unpinProject": "Desfijar proyecto",
     "projectOrFolder": "Proyecto o carpeta",
     "clearProject": "Trabajar sin proyecto",
     "startFrom": "Empezar desde",
