@@ -69,6 +69,8 @@ export const BOT_MEMORY_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: FULL_ACCESS_SCOPED },
+    memberRefusalHint:
+      "Ask for it with `orca bot change memory --old '<its line>' --title '<2 to 4 words>' --why '<who wants it and what for>'`.",
     params: BotMemoryForget,
     handler: async (params, context) => {
       context.runtime.parts.bots.records.assertEnabled()

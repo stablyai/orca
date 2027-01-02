@@ -151,10 +151,7 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
       )
       // Names nobody: the bot may repeat it where people outside the team read.
       const data = { reason: BOT_MEMBER_REFUSED, admins: [] }
-      const refusal =
-        method.name === 'bots.memory.forget'
-          ? `${botMemberRefusalText([])} Ask for it with \`orca bot change memory --old '<its line>' --title '<2 to 4 words>' --why '<who wants it and what for>'\`.`
-          : botMemberRefusalText([])
+      const refusal = [botMemberRefusalText([]), method.memberRefusalHint].filter(Boolean).join(' ')
       return refuses
         ? refuses.then((refused) =>
             refused ? reject(errorResponse(request.id, meta, 'forbidden', refusal, data)) : admitted
