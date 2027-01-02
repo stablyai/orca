@@ -22,7 +22,7 @@ import {
 } from '../../../shared/agent-launch/choices/structured-native-chat-launch-route'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { REGISTERED_STRUCTURED_AGENTS } from '../../agent-launch/agent-launch-support-place'
+import { REGISTERED_STRUCTURED_AGENTS } from '../../runtime/agent-session/installation/structured-agent-runtime-metadata'
 import type { Store } from '../../persistence/loading-store/store'
 import { isWslHostOrcadProcessAsync } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import { hermesLaunchNeedsPlugin } from '../../hermes/hermes-arguments-profile'

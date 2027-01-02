@@ -122,6 +122,41 @@ describe('writeHooksJson', () => {
     expect(readFileSync(createdPath, 'utf-8')).toBe(racedContent)
     expect(readdirSync(tmpDir)).toEqual(['created.json'])
   })
+
+  it('skips .bak when backup is false, enforces defaultMode when preserveMode is false, and refuses computedFrom mismatch even on identical bytes', () => {
+    const initial = '{"existing":true}\n'
+    writeFileSync(configPath, initial, { mode: 0o644 })
+
+    expect(
+      writeHooksJson(
+        configPath,
+        { existing: true, added: 1 },
+        {
+          backup: false,
+          preserveMode: false,
+          defaultMode: 0o600,
+          computedFrom: initial
+        }
+      )
+    ).toBe(true)
+    expect(readdirSync(tmpDir)).toEqual(['settings.json'])
+    if (process.platform !== 'win32') {
+      expect(statSync(configPath).mode & 0o777).toBe(0o600)
+    }
+
+    const updated = readFileSync(configPath, 'utf-8')
+    expect(
+      writeHooksJson(
+        configPath,
+        { existing: true, added: 1 },
+        {
+          backup: false,
+          computedFrom: initial
+        }
+      )
+    ).toBe(false)
+    expect(readFileSync(configPath, 'utf-8')).toBe(updated)
+  })
 })
 
 const paneEnv = { ...process.env, ORCA_PANE_KEY: 'tab-1:leaf-1' }

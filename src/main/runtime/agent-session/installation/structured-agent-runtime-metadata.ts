@@ -252,6 +252,9 @@ export const STRUCTURED_AGENT_RUNTIME_CATALOG: readonly StructuredAgentRuntimeCa
 export const STRUCTURED_AGENT_RUNTIME_METADATA: readonly StructuredAgentRuntimeMetadata[] =
   STRUCTURED_AGENT_RUNTIME_CATALOG.map(({ metadata }) => metadata)
 
+export const REGISTERED_STRUCTURED_AGENTS: readonly string[] =
+  STRUCTURED_AGENT_RUNTIME_METADATA.map(({ definition }) => definition.agent)
+
 const customMetadataCache = new WeakMap<AcpLaunchSpec, StructuredAgentRuntimeMetadata>()
 
 function cachedCustomAcpMetadata(spec: AcpLaunchSpec): StructuredAgentRuntimeMetadata {
