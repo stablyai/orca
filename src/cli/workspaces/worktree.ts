@@ -29,8 +29,8 @@ import {
   resolveWorktreeCreateCwdContext,
   resolveCurrentWorktreeSelector
 } from '../workspace-selection/workspace-selector'
-import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
-import { parseCliAgent, readCliAgentLaunch } from '../agents/agent-launch-request'
+import { readCliAgentLaunch } from '../agents/agent-launch-request'
+import { getOptionalStartupAgent } from './worktree-create-startup-agent'
 import { createWorktreeWithAgent } from './worktree-create-agent-launch'
 import { memberResolutionError } from './worktree-create-capabilities'
 import { printLineageSummary, printSetParentLine } from './worktree-lineage-summary'
@@ -52,6 +52,7 @@ import {
 } from './worktree-create-parent-selector'
 import { getOptionalLinearIssueLinkFlag } from './worktree-linear-issue-link'
 import { getWorktreeReadFlags } from './worktree-unread-flag'
+import { muteAfterSet, muteCreated, muteOnlySet } from './worktree-notification-mute'
 import { getReviewTargetLinkFlags } from './worktree-review-link-flags'
 import {
   createWorktreeIdempotently,
@@ -63,20 +64,6 @@ import {
   getCreateReferenceInputs,
   resolveReferenceInputs
 } from '../references/reference-input'
-
-function getOptionalStartupAgent(flags: Map<string, string | boolean>): TuiAgent | undefined {
-  const agent = getPresentStringFlag(flags, 'agent')
-  if (agent === undefined) {
-    const needsAgent = ['prompt', 'model', 'effort', 'surface', 'retry-launch'].find((name) =>
-      flags.has(name)
-    )
-    if (needsAgent) {
-      throw new RuntimeClientError('invalid_argument', `--${needsAgent} requires --agent`)
-    }
-    return undefined
-  }
-  return parseCliAgent(agent)
-}
 
 export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
   'worktree ps': runWorktreePs,
@@ -205,7 +192,10 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     })
     const created = {
       ...result,
-      result: await withFolderSetupSupportWarning(client, result.result, create)
+      result: {
+        ...(await muteCreated(client, result.result.worktree?.id, flags)),
+        ...(await withFolderSetupSupportWarning(client, result.result, create))
+      }
     }
     printHookWarning(created.result, json)
     printLineageSummary(created.result, json)
@@ -223,6 +213,9 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       allowNull: true
     })
     const worktree = await getRequiredWorktreeSelector(flags, 'worktree', cwd, client)
+    if (await muteOnlySet(client, flags, worktree, json)) {
+      return
+    }
     if (await setIfFolderWorkspace(client, flags, worktree, json)) {
       return
     }
@@ -246,6 +239,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
         ? worktreeSetSelectorNextSteps(worktree, parentSelector, flags)
         : []
     )
+    Object.assign(result.result, await muteAfterSet(client, flags, result.result.worktree.id))
     if (!json) {
       for (const warning of result.result.warnings ?? []) {
         console.error(`warning: ${warning.message}`)
