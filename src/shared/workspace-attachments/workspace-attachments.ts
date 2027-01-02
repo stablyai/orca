@@ -222,16 +222,18 @@ export function normalizeWorkspaceAttachmentUpdate(
       ...requested,
       ...synchronizeSelection(existing, merged, items, requested)
     }
+    // A saved target goes with its review, or Push would still follow the removed one.
     const deselected = reviewSlots.some(
       ([slot]) => existing?.[slot] != null && normalized[slot] !== existing[slot]
     )
-    if (
-      Object.hasOwn(updates, 'pushTarget')
-        ? preserveSelection &&
-          reviewSlots.some(([slot]) => (normalized[slot] ?? null) !== (updates[slot] ?? null))
-        : deselected
+    if (!Object.hasOwn(updates, 'pushTarget')) {
+      if (deselected) {
+        normalized.pushTarget = undefined
+      }
+    } else if (
+      preserveSelection &&
+      reviewSlots.some(([slot]) => (normalized[slot] ?? null) !== (updates[slot] ?? null))
     ) {
-      // A saved target goes with its review, or Push would still follow the removed one.
       normalized.pushTarget = deselected ? undefined : existing?.pushTarget
     }
     return normalized
