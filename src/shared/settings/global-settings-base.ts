@@ -190,7 +190,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     /** New profiles wait for the first upgrade before showing the sidebar shortcut. */
     sidebarSectionsIntro?: SidebarSectionsIntro
     /** Ordered agents a bot chat moves to when its agent hits a usage limit; empty or absent is
-     *  none. Bots follow it unless they set their own list; see readSharedFallbackAgents. */
+     *  none. Bots follow it unless they set their own list; see readSharedFallbackEntries. */
     sharedFallbackAgents?: string[]
     /** sharedFallbackAgents with each entry's model and effort; counts only while its agents match
      *  that list, which older hosts keep reading. See readSharedFallbackEntries. */

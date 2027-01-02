@@ -16,7 +16,7 @@ import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agen
 import type { HostUnresponsiveCut } from '../../agent-session-journal/journal-sql-unresponsive-cut'
 
 /** Opens the next agent's first turn when the chat's agent never took a send; the held send follows. */
-export const FALLBACK_REFUSED_SEND_MESSAGE =
+const FALLBACK_REFUSED_SEND_MESSAGE =
   'This chat moved to you because its previous agent could not start. The message it could not take comes next.'
 
 /** Opens the next agent's first turn with the send its previous agent never took, carried after it. */

@@ -253,7 +253,7 @@ export function readSharedFallbackEntries(
 }
 
 /** Whether workers have their own saved list; until then they read the bot-chat list. */
-export function hasSavedWorkerFallbackList(
+function hasSavedWorkerFallbackList(
   settings: SharedFallbackEntriesSettings | null | undefined
 ): boolean {
   return Array.isArray(settings?.sharedWorkerFallbackAgents)
@@ -354,7 +354,7 @@ export function sharedFallbackSettingWrite(updates: SharedFallbackEntriesSetting
 }
 
 /** What a worker list write saves; see fallbackListWrite. */
-export function sharedWorkerFallbackSettingWrite(updates: SharedFallbackEntriesSettings): {
+function sharedWorkerFallbackSettingWrite(updates: SharedFallbackEntriesSettings): {
   sharedWorkerFallbackAgents: string[]
   sharedWorkerFallbackEntries: FallbackAgentEntry<string>[]
 } {

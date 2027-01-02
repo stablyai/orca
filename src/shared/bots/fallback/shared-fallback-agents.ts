@@ -9,33 +9,6 @@ export type FallbackAgentId = (typeof FALLBACK_AGENT_CHOICES)[number]
  *  chain, so the list itself bounds the hops. */
 export const FALLBACK_AGENTS_MAX = 5
 
-/** `list` as saved: known agents only, first mention kept, at most five. Unknown ids (a newer host's
- *  agent) are dropped rather than refused, so mixed versions still read the rest. */
-export function normalizeFallbackAgentList(list: unknown): FallbackAgentId[]
-export function normalizeFallbackAgentList<T extends string>(
-  list: unknown,
-  allowed: readonly T[]
-): T[]
-export function normalizeFallbackAgentList(
-  list: unknown,
-  allowed: readonly string[] = FALLBACK_AGENT_CHOICES
-): string[] {
-  const kept: string[] = []
-  if (!Array.isArray(list)) {
-    return kept
-  }
-  for (const agent of list) {
-    if (kept.length >= FALLBACK_AGENTS_MAX) {
-      break
-    }
-    const known = allowed.find((entry) => entry === agent)
-    if (known !== undefined && !kept.includes(known)) {
-      kept.push(known)
-    }
-  }
-  return kept
-}
-
 export type SharedFallbackAgentsSettings = {
   sharedFallbackAgents?: readonly string[]
   /** The same list with each entry's model and effort; see readSharedFallbackEntries. */
@@ -43,19 +16,4 @@ export type SharedFallbackAgentsSettings = {
   /** Workers' own list; null or absent until saved, when it reads as the chat list. */
   sharedWorkerFallbackAgents?: readonly string[] | null
   sharedWorkerFallbackEntries?: readonly unknown[]
-}
-
-/** The shared bot-chat list a host acts on; empty (the default) means no fallback. */
-export function readSharedFallbackAgents(
-  settings: SharedFallbackAgentsSettings | null | undefined
-): FallbackAgentId[]
-export function readSharedFallbackAgents<T extends string>(
-  settings: SharedFallbackAgentsSettings | null | undefined,
-  allowed: readonly T[]
-): T[]
-export function readSharedFallbackAgents(
-  settings: SharedFallbackAgentsSettings | null | undefined,
-  allowed: readonly string[] = FALLBACK_AGENT_CHOICES
-): string[] {
-  return normalizeFallbackAgentList(settings?.sharedFallbackAgents, allowed)
 }

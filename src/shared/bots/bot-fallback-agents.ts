@@ -25,7 +25,7 @@ export const BOT_FALLBACK_AGENTS_MAX = FALLBACK_AGENTS_MAX
 export const BOT_FALLBACK_MODES = ['shared', 'own', 'off'] as const
 export type BotFallbackMode = (typeof BOT_FALLBACK_MODES)[number]
 
-export type BotFallbackFields = {
+type BotFallbackFields = {
   agent: BotAgent
   launch?: { model?: string } | undefined
   fallbackMode?: BotFallbackMode | undefined
@@ -46,7 +46,7 @@ const primaryOf = (bot: Pick<BotFallbackFields, 'agent' | 'launch'>) => ({
 })
 
 /** `list` without the primary agent on its model: that is already the first one the bot runs on. */
-export function normalizeBotFallbackEntries(
+function normalizeBotFallbackEntries(
   bot: Pick<BotFallbackFields, 'agent' | 'launch'>,
   list: unknown
 ): BotFallbackEntry[] {
@@ -121,7 +121,7 @@ export function botFallbackFields(
   }
 }
 
-export type ParsedBotFallback =
+type ParsedBotFallback =
   | { mode: 'shared' | 'off' }
   | { mode: 'own'; entries: BotFallbackEntry[] }
   | { error: string; unknown?: string }
