@@ -268,6 +268,27 @@ it('keeps the queued prompt of another event from the same second', async () => 
   ])
 })
 
+it("withdraws an earlier failed start's queued prompt when the owner runs the automation manually", async () => {
+  const { current, automation, endTurn, launchRetry, run } = await queuedRun()
+  const manual = {
+    ...run,
+    id: 'manual-rerun',
+    trigger: 'manual' as const,
+    createdAt: run.createdAt + 1,
+    scheduledFor: run.scheduledFor + 60_000
+  }
+
+  await launchRetry(automation, manual)
+  await endTurn()
+
+  await eventually(async () => expect(await current.drafts()).toEqual([]))
+  const page = await current.host.history({ sessionId: bot.chatSessionId!, direction: 'tail' })
+  const sent = page.ok ? page.page.items.map(({ body }) => body) : []
+  expect(
+    sent.flatMap((body) => (body.kind === 'message' ? body.automationRun?.runId : []) ?? [])
+  ).toEqual(['manual-rerun'])
+})
+
 it("withdraws a reused chat's queued prompt, but not one a person has since edited", async () => {
   const { current } = await busyChat()
   const chatId = bot.chatSessionId!

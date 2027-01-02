@@ -39,6 +39,7 @@ import { AutomationWakeGate } from './dispatch/automation-wake-settle'
 import type { AutomationsChangedPayload } from '../../shared/remote-runtime/session-graph/runtime-client-events'
 import type { AutomationRunEvent } from '../../shared/automation-event-triggers'
 import { errorMessage } from '../../shared/errors/error-message'
+import { onceDeliveryFailed } from '#shared/automation-once'
 import {
   runForEvent,
   type AutomationOnceEffects,
@@ -251,6 +252,7 @@ export class AutomationService {
     result: ObservedAutomationDispatchResult,
     onAccepted?: (run: AutomationRun) => void
   ): Promise<AutomationRun> {
+    const before = this.onceDeliveryFailedByRunId(result.runId)
     const { run, committed } = await this.runs.commitRun(result, onAccepted)
     if (!committed) {
       return run
@@ -262,6 +264,7 @@ export class AutomationService {
       }
       return run
     }
+    this.notifyOnceDeliveryFailedIfNew(run.automationId, before)
     this.completionWatcher?.forget(run.id)
     // Duplicate completion effects must not recalculate usage with a later attribution window.
     if (run.usage) {
@@ -365,6 +368,29 @@ export class AutomationService {
     })
   }
 
+  private onceDeliveryFailedByRunId(runId: string): boolean {
+    const run = this.store.getAutomationRunsSnapshot().find((entry) => entry.id === runId)
+    const automation = run
+      ? this.store.listAutomations().find((entry) => entry.id === run.automationId)
+      : undefined
+    return automation?.once
+      ? onceDeliveryFailed(automation, this.store.listAutomationRuns(automation.id))
+      : false
+  }
+
+  private notifyOnceDeliveryFailedIfNew(automationId: string, wasFailed: boolean): void {
+    if (wasFailed) {
+      return
+    }
+    const automation = this.store.listAutomations().find((entry) => entry.id === automationId)
+    if (
+      automation?.once &&
+      onceDeliveryFailed(automation, this.store.listAutomationRuns(automation.id))
+    ) {
+      this.opts.onRunNotLaunched?.(automation)
+    }
+  }
+
   private requestDispatch(
     automation: Automation,
     run: AutomationRun,
@@ -374,7 +400,11 @@ export class AutomationService {
     return this.runInAutomationLane(automation.id, async () => {
       const { requestAutomationDispatch, runAutomationRequestPrecheck } =
         await import('./dispatch/automation-dispatch-request')
-      return requestAutomationDispatch(
+      const wasFailed = automation.once
+        ? onceDeliveryFailed(automation, this.store.listAutomationRuns(automation.id))
+        : false
+      let timedOut = false
+      const settled = await requestAutomationDispatch(
         {
           store: this.store,
           runs: this.runs,
@@ -387,7 +417,10 @@ export class AutomationService {
               : null,
           resolveTarget: this.resolveTarget,
           ...(this.opts.onRunRefused ? { onRunRefused: this.opts.onRunRefused } : {}),
-          onLaunchTimedOut: () => this.opts.onRunNotLaunched?.(automation),
+          onLaunchTimedOut: () => {
+            timedOut = true
+            this.opts.onRunNotLaunched?.(automation)
+          },
           runPrecheck: (signal) => {
             const abort = new AbortController()
             this.precheckingRuns.set(automation.id, { runId: run.id, abort })
@@ -412,6 +445,10 @@ export class AutomationService {
         run,
         target
       )
+      if (!timedOut && isFinalAutomationRunStatus(settled.status)) {
+        this.notifyOnceDeliveryFailedIfNew(automation.id, wasFailed)
+      }
+      return settled
     })
   }
 }

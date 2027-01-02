@@ -190,11 +190,16 @@ function externalEntryHostStableKey(entry: ExternalAutomationListEntry): string 
   })
 }
 
-/** Waits run once and are listed in their bot's sidebar, never with automations; they stay selectable. */
+/** Waits run once and are listed in their bot's sidebar, never with automations — unless their
+ *  delivery failed, in which case they stay listed with their run history so they can be rerun. */
 export function listedAutomationRows(
   rows: readonly AutomationListRow[]
 ): readonly AutomationListRow[] {
-  return rows.some((row) => row.automation.once) ? rows.filter((row) => !row.automation.once) : rows
+  return rows.some((row) => row.automation.once)
+    ? rows.filter(
+        (row) => !row.automation.once || row.usageSummary?.lastRunStatus === 'dispatch_failed'
+      )
+    : rows
 }
 
 /** The attribute filter over catalog rows; identity-stable when the filter is inactive. A bot filter
