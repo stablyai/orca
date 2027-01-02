@@ -175,7 +175,11 @@ export function observeWorker(
     // Nothing else tells of this rest again, so a full disk or a locked database must not lose it.
     deps.retryRestReport?.(dispatchId, async () => {
       const worker = deps.getDb() === db ? currentWorkerTarget(db, dispatchId, false) : null
-      return worker !== null && owesReport(worker, readPresence())
+      const stillOwed = worker !== null && owesReport(worker, readPresence())
+      if (sent && rest.approval) {
+        deps.markApprovalReported?.(rest.approval.approvalId)
+      }
+      return stillOwed
     })
   }
   // One report per approval: an approval already reported under another rest is in mail too.

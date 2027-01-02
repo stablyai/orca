@@ -132,6 +132,8 @@ export type WorkerTurnStopReportDeps = {
   /** Tries again to report a rest that could not be saved, until the worker does something new. */
   retryRestReport?: (dispatchId: string, retry: () => Promise<boolean>) => void
   dropRestReport?: (dispatchId: string) => void
+  /** A retried report of a terminal's approval went out, so its close owes a closing line. */
+  markApprovalReported?: (approvalId: string) => void
   /** Whether a mailbox reaches a chat coordinator, whose user sees the approval card; unknown reads as no. */
   isChatMailbox?: (mailbox: string) => boolean
   /** The coordinator open here that a mailbox reaches; unknown reads as none. */
