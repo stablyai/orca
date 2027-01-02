@@ -57,8 +57,8 @@ export type DeleteWorktreeFailureToastOptions = {
   worktreeName: string
   nestedRemovalTarget?: WorktreeRemovalTarget
   onNestedDeleted?: () => void
-  /** Delete all stopped partway: its notice shows the host's words and offers it again. */
-  nestedRemovalFailed?: { toastId: string }
+  /** Delete all stopped partway: its notice, if still open, shows the host's words and offers it again. */
+  nestedRemovalFailed?: { toastId?: string }
   /** The workspace is inside an offline distro: Orca can only forget it. */
   onRemoveFromOrca?: () => void
   /** Dismiss once the store no longer lists the workspace. */
@@ -319,6 +319,8 @@ export function showDeleteWorktreeFailureToast(options: DeleteWorktreeFailureToa
       id: worktreeId,
       executionHostId: executionHostId ?? null
     })
+  // A closing notice would take the message with it.
+  let closed = false
   // A proven session refusal is the whole diagnosis; nested or lock text in its path must not add to it.
   const sessionRefusal = isStructuredSessionForceDeleteReason(forceDeleteReason)
   const nestedTarget =
@@ -363,7 +365,7 @@ export function showDeleteWorktreeFailureToast(options: DeleteWorktreeFailureToa
           showDeleteWorktreeFailureToast({
             ...options,
             error: failure,
-            nestedRemovalFailed: { toastId: id }
+            nestedRemovalFailed: closed ? {} : { toastId: id }
           })
         }
         onRemoveFromOrca={onRemoveFromOrca}
@@ -378,6 +380,9 @@ export function showDeleteWorktreeFailureToast(options: DeleteWorktreeFailureToa
       onRemoveFromOrca
         ? Infinity
         : DELETE_WORKTREE_FAILURE_TOAST_MS,
-    dismissible: true
+    dismissible: true,
+    onDismiss: () => {
+      closed = true
+    }
   })
 }

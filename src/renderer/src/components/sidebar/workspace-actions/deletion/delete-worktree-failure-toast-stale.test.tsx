@@ -14,13 +14,12 @@ import {
 import { runWorktreeDeleteWithToast } from './run-worktree-delete-with-toast'
 
 const sonner = vi.hoisted(() => {
-  const shown: { id?: string; description?: React.ReactNode } = {}
+  const shown: { id?: string; description?: React.ReactNode; onDismiss?: () => void } = {}
   return {
     shown,
     dismiss: vi.fn(),
-    show: (_title: string, options: { id?: string; description?: React.ReactNode }) => {
-      shown.id = options.id
-      shown.description = options.description
+    show: (_title: string, options: typeof shown) => {
+      Object.assign(shown, options)
     }
   }
 })
@@ -83,19 +82,18 @@ it('closes a folder refusal when another window, the phone or the CLI removes th
   expect(sonner.dismiss).toHaveBeenCalledWith(sonner.shown.id)
 })
 
-// A second Delete all during the first one's refresh would lose its rows' deleting marks.
-it('keeps Delete all busy until the list has refreshed after it stops partway', async () => {
+/** Confirms Delete all in the notice; the removal and the list refresh wait for the test. */
+async function confirmDeleteAll() {
   const nested = { path: `${row.path}/nested`, head: 'a', branch: 'refs/heads/nested' }
   const parent = { path: row.path, head: 'b', branch: 'refs/heads/w3' }
+  const stopped = Promise.withResolvers<{ ok: false; error: string }>()
   const refreshed = Promise.withResolvers<[]>()
   vi.stubGlobal('api', { worktrees: { previewNestedRemoval: async () => [nested, parent] } })
   useAppStore.setState({
-    removeWorktree: async (_target, _force, options) => ({
-      ok: false,
-      error: options?.approvedNestedWorktrees
-        ? 'It is busy. Already deleted: nested.'
-        : `${NESTED_WORKTREE_REMOVAL_PREFIX} ${nested.path}`
-    }),
+    removeWorktree: async (_target, _force, options) =>
+      options?.approvedNestedWorktrees
+        ? stopped.promise
+        : { ok: false, error: `${NESTED_WORKTREE_REMOVAL_PREFIX} ${nested.path}` },
     fetchAllWorktrees: () => refreshed.promise,
     worktreesByRepo: { 'repo-a': [row] },
     deleteStateByWorktreeId: {}
@@ -109,10 +107,33 @@ it('keeps Delete all busy until the list has refreshed after it stops partway', 
   fireEvent.click(await screen.findByRole('button', { name: 'Delete all' }))
   await screen.findByText(nested.path)
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Delete' })))
-  view.rerender(notice())
+  return {
+    stop: async () => {
+      await act(async () =>
+        stopped.resolve({ ok: false, error: 'It is busy. Already deleted: nested.' })
+      )
+      view.rerender(notice())
+    },
+    refresh: () => act(async () => refreshed.resolve([]))
+  }
+}
 
+// A second Delete all during the first one's refresh would lose its rows' deleting marks.
+it('keeps Delete all busy until the list has refreshed after it stops partway', async () => {
+  const run = await confirmDeleteAll()
+  await run.stop()
   await screen.findByText('It is busy. Already deleted: nested.')
   expect(screen.getByRole('button', { name: 'Deleting…' }).hasAttribute('disabled')).toBe(true)
-  await act(async () => refreshed.resolve([]))
+  await run.refresh()
   expect(screen.getByRole('button', { name: 'Delete all' }).hasAttribute('disabled')).toBe(false)
+})
+
+it('says what Delete all already deleted in a new notice when its own was just closed', async () => {
+  const run = await confirmDeleteAll()
+  const closing = sonner.shown.id
+  sonner.shown.onDismiss?.()
+  await run.stop()
+  expect(sonner.shown.id).not.toBe(closing)
+  await screen.findByText('It is busy. Already deleted: nested.')
+  await run.refresh()
 })
