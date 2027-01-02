@@ -296,8 +296,10 @@ export function useMobileSessionDiffComments(
 
   const clearDeliveredDiffComments = useCallback(
     async (delivered: readonly DiffComment[]): Promise<void> => {
-      // A reconnect may still be loading notes that the host holds as unsent.
-      await notesSync.queue
+      // A reconnect empties the list until the host's notes load again.
+      if (diffCommentsRef.current.length === 0) {
+        await notesSync.queue
+      }
       const previous = diffCommentsRef.current
       const next = removeDeliveredMobileDiffComments(previous, delivered)
       if (next.length === previous.length) {
