@@ -10,7 +10,6 @@ import expo.modules.interfaces.permissions.Permissions
 class ExpoTwoWayAudioModule : Module() {
     companion object {
         private const val ON_MIC_DATA_EVENT = "onMicrophoneData"
-        private const val ON_INPUT_VOLUME_LEVEL_EVENT = "onInputVolumeLevelData"
         private const val ON_RECORDING_CHANGE_EVENT = "onRecordingChange"
         private const val ON_AUDIO_INTERRUPTION_EVENT = "onAudioInterruption"
         var audioEngine: AudioEngine? = null
@@ -132,7 +131,6 @@ class ExpoTwoWayAudioModule : Module() {
 
         Events(
             ON_MIC_DATA_EVENT,
-            ON_INPUT_VOLUME_LEVEL_EVENT,
             ON_RECORDING_CHANGE_EVENT,
             ON_AUDIO_INTERRUPTION_EVENT,
             SPEECH_TEXT_EVENT,
@@ -145,9 +143,6 @@ class ExpoTwoWayAudioModule : Module() {
         audioEngine?.apply {
             onMicDataCallback = { data ->
                 sendEvent(ON_MIC_DATA_EVENT, bundleOf("data" to data))
-            }
-            onInputVolumeCallback = { level ->
-                sendEvent(ON_INPUT_VOLUME_LEVEL_EVENT, bundleOf("data" to level))
             }
             onAudioInterruptionCallback = { data ->
                 sendEvent(ON_AUDIO_INTERRUPTION_EVENT, bundleOf("data" to data))

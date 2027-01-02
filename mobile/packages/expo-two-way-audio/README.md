@@ -6,7 +6,6 @@ The following features are provided:
 
 - Request audio recording permissions
 - Get clean (applying Acoustic Echo Cancelling) microphone samples in PCM format (1 channel 16 bit at 16kHz)
-- Provide the input volume level. Float between 0 and 1.
 - [iOS only] Get microphone mode and prompt user to select a microphone mode.
 
 ## Installation

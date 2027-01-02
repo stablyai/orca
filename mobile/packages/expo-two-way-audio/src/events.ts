@@ -5,10 +5,6 @@ export interface MicrophoneDataEvent {
   data: Uint8Array
 }
 
-export interface VolumeLevelEvent {
-  data: number
-}
-
 export interface RecordingChangeEvent {
   data: boolean
 }
@@ -19,7 +15,6 @@ export interface AudioInterruptionEvent {
 
 export interface ExpoTwoWayAudioEventMap {
   onMicrophoneData: MicrophoneDataEvent
-  onInputVolumeLevelData: VolumeLevelEvent
   onRecordingChange: RecordingChangeEvent
   onAudioInterruption: AudioInterruptionEvent
   onSpeechText: SpeechTextEvent
@@ -28,7 +23,6 @@ export interface ExpoTwoWayAudioEventMap {
 }
 
 export type MicrophoneDataCallback = (event: MicrophoneDataEvent) => void
-export type VolumeLevelCallback = (event: VolumeLevelEvent) => void
 export type RecordingChangeCallback = (event: RecordingChangeEvent) => void
 export type AudioInterruptionCallback = (event: AudioInterruptionEvent) => void
 

@@ -24,14 +24,11 @@ class AudioEngine {
     private var sessionOwner: UInt64?
 
     public var onMicDataCallback: ((Data) -> Void)?
-    public var onInputVolumeCallback: ((Float) -> Void)?
     public var onAudioInterruptionCallback: ((String) -> Void)?
 
     private let recordingLock = NSLock()
     private var recording = false
     private var generation: UInt64 = 0
-    private var inputBuffer = [Float](repeating: 0, count: 2048)
-    private var inputBufferIndex = 0
 
     private var activeRecording: UInt64? {
         recordingLock.withLock { recording ? generation : nil }
@@ -286,25 +283,19 @@ class AudioEngine {
         let frameCount = Int(buffer.frameLength)
         var int16Samples = [Int16](repeating: 0, count: frameCount)
 
-        let volume = recordingLock.withLock { () -> Float? in
+        let accepted = recordingLock.withLock { () -> Bool in
             // Stop can race an in-flight tap, including during resampling.
-            guard recording, generation == session else { return nil }
+            guard recording, generation == session else { return false }
             for i in 0..<frameCount {
                 let floatSample = max(-1.0, min(1.0, channelData[i]))
                 int16Samples[i] = Int16(floatSample * Float(Int16.max))
-
-                inputBuffer[inputBufferIndex] = floatSample
-                inputBufferIndex = (inputBufferIndex + 1) % inputBuffer.count
             }
-            return calculateRMSLevel(from: inputBuffer)
+            return true
         }
-        guard let volume else { return }
+        guard accepted else { return }
 
         let data = Data(bytes: int16Samples, count: frameCount * MemoryLayout<Int16>.size)
         onMicDataCallback?(data)
-        if activeRecording == session {
-            onInputVolumeCallback?(volume)
-        }
     }
 
     func bypassVoiceProcessing(_ bypass: Bool) {
@@ -346,9 +337,6 @@ class AudioEngine {
             }
         }
         setRecording(val)
-        if !val {
-            onInputVolumeCallback?(0)
-        }
         print("Recording \(isRecording ? "started" : "stopped")")
 
         return isRecording
@@ -582,24 +570,7 @@ class AudioEngine {
             recording = enabled && !tornDown
             if !enabled {
                 generation &+= 1
-                inputBuffer = [Float](repeating: 0, count: 2048)
             }
         }
-    }
-
-    private func calculateRMSLevel(from buffer: [Float]) -> Float {
-        let epsilon: Float = 1e-5 // To avoid log(0)
-        let rmsValue = sqrt(buffer.reduce(0) { $0 + $1 * $1 } / Float(buffer.count))
-
-        let dbValue = 20 * log10(max(rmsValue, epsilon))
-
-        // Normalize the assumed audible range [-80, 0] dB.
-        let minDb: Float = -80.0
-        let normalizedValue = max(0.0, min(1.0, (dbValue - minDb) / abs(minDb)))
-
-        let expFactor: Float = 2.0
-        let adjustedValue = pow(normalizedValue, expFactor)
-
-        return adjustedValue
     }
 }

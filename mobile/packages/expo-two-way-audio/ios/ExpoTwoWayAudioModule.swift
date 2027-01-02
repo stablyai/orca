@@ -2,7 +2,6 @@ import ExpoModulesCore
 import AVFoundation
 
 let ON_MIC_DATA_EVENT_NAME = "onMicrophoneData"
-let ON_INPUT_VOLUME_LEVEL_EVENT_NAME = "onInputVolumeLevelData"
 let ON_RECORDING_CHANGE_EVENT_NAME = "onRecordingChange"
 let ON_AUDIO_INTERRUPTION_EVENT_NAME = "onAudioInterruption"
 
@@ -44,7 +43,6 @@ public class ExpoTwoWayAudioModule: Module {
                 }
                 self.audioEngine = try AudioEngine()
                 self.setupMicrophoneCallback()
-                self.setupInputAudioLevelCallback()
                 self.setupAudioInterruptionCallback()
                 return true
             } catch {
@@ -182,7 +180,6 @@ public class ExpoTwoWayAudioModule: Module {
 
         Events([
             ON_MIC_DATA_EVENT_NAME,
-            ON_INPUT_VOLUME_LEVEL_EVENT_NAME,
             ON_RECORDING_CHANGE_EVENT_NAME,
             ON_AUDIO_INTERRUPTION_EVENT_NAME,
             ON_SPEECH_TEXT_EVENT_NAME,
@@ -202,16 +199,6 @@ public class ExpoTwoWayAudioModule: Module {
                 ON_MIC_DATA_EVENT_NAME,
                 [
                     "data": data
-                ])
-        }
-    }
-
-    private func setupInputAudioLevelCallback() {
-        audioEngine?.onInputVolumeCallback = { [weak self] level in
-            self?.sendEvent(
-                ON_INPUT_VOLUME_LEVEL_EVENT_NAME,
-                [
-                    "data": level
                 ])
         }
     }

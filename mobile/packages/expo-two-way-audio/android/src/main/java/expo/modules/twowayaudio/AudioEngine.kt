@@ -16,7 +16,6 @@ import android.os.PowerManager
 import android.util.Log
 import androidx.annotation.RequiresApi
 import java.util.concurrent.Executors
-import kotlin.math.pow
 
 
 // The microphone rate; on-device speech requires it too.
@@ -45,7 +44,6 @@ class AudioEngine (context: Context) {
     var isRecording = false
 
     var onMicDataCallback: ((ByteArray) -> Unit)? = null
-    var onInputVolumeCallback: ((Float) -> Unit)? = null
     var onAudioInterruptionCallback: ((String) -> Unit)? = null
 
     init {
@@ -249,8 +247,6 @@ class AudioEngine (context: Context) {
                         micEvents += 1
                         micBytes += data.size.toLong()
                         flushBridgeStats("mic")
-                        val micVolume = calculateRMSLevel(data)
-                        onInputVolumeCallback?.invoke(micVolume)
                         onMicDataCallback?.invoke(data)
                     }
                 }
@@ -272,7 +268,6 @@ class AudioEngine (context: Context) {
             audioRecord.stop()
             audioRecord.release()
         }
-        onInputVolumeCallback?.invoke(0.0F)
     }
 
     // Stop for good and let JS finish with what was heard; reopening later would splice a silent gap into the dictation.
@@ -332,31 +327,4 @@ class AudioEngine (context: Context) {
         abandonAudioFocus()
         executorServiceMicrophone.shutdownNow()
     }
-
-
-    private fun calculateRMSLevel(buffer: ByteArray): Float {
-        val epsilon = 1e-5f // To avoid log(0)
-        val sampleCount = buffer.size / 2
-        var sumSquares = 0.0f
-        for (i in 0 until sampleCount) {
-            // Preserve signed-byte decoding without allocating a sample array per audio buffer.
-            val sample = (buffer[i * 2].toInt() or (buffer[i * 2 + 1].toInt() shl 8)).toShort()
-            val normalizedSample = sample / 32768.0f
-            sumSquares += normalizedSample * normalizedSample
-        }
-
-        val rmsValue = kotlin.math.sqrt(sumSquares / sampleCount)
-
-        val dbValue = 20 * kotlin.math.log10(maxOf(rmsValue, epsilon))
-
-        // Normalize the assumed audible range [-80, 0] dB.
-        val minDb = -80.0f
-        val normalizedValue = maxOf(0.0f, minOf(1.0f, (dbValue - minDb) / kotlin.math.abs(minDb)))
-
-        val expFactor = 2.0f
-        val adjustedValue = normalizedValue.pow(expFactor)
-
-        return adjustedValue
-    }
-
 }
