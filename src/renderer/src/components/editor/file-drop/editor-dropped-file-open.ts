@@ -7,6 +7,7 @@ import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/work
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
 import { joinPath } from '@/lib/path'
 import { importExternalPathsToRuntime } from '@/runtime/files/imports/runtime-file-import-client'
+import { showUploadProgressToast } from '@/lib/files/upload/upload-progress-toast'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { translate } from '@/i18n/i18n'
 import { describeSharedDropFailureReason } from '@/lib/files/drop/drop-skip-reason-copy'
@@ -236,14 +237,17 @@ async function uploadAndOpenDroppedFiles(
     return
   }
   try {
+    const transfer = opener.runtimeEnvironmentId
+      ? showUploadProgressToast(upload.length)
+      : undefined
     const { results } = await importExternalPathsToRuntime(
       fileContext,
       upload,
       joinPath(worktreePath, DROP_STAGING_RELATIVE_DIR),
-      { ensureDestinationDir: true, nameExtensionlessImages: true }
-    )
-    // Rechecked per result, so it also covers the wait for the upload itself.
-    for (const result of results) {
+      { ensureDestinationDir: true, nameExtensionlessImages: true, transfer }
+    ).finally(() => transfer?.close())
+    // Rechecked per result, so it also covers the wait for the upload itself. Cancel all opens nothing.
+    for (const result of transfer?.signal.aborted ? [] : results) {
       if (!canOpenEditorFileDrop(context, destination)) {
         return
       }

@@ -29,18 +29,20 @@ import type {
   ImportItemResult,
   ResolveDroppedPathsResult
 } from '#shared/file-import/filesystem-import-result'
-import type {
-  StagedRuntimeUploadSource as StagedExternalImportSource,
-  RuntimeUploadFileStreamRequest
-} from '#shared/file-import/runtime-upload-staging-contract'
-import { importOneSource } from '../imports/filesystem-import-local'
 import {
   stagedRuntimeUploadByteLength,
-  stageOneSourceForRuntimeUpload
-} from '../imports/filesystem-runtime-upload-staging'
+  type StagedRuntimeUploadSource as StagedExternalImportSource,
+  type RuntimeUploadFileStreamRequest
+} from '#shared/file-import/runtime-upload-staging-contract'
+import { importOneSource } from '../imports/filesystem-import-local'
+import { stageOneSourceForRuntimeUpload } from '../imports/filesystem-runtime-upload-staging'
 import { streamExternalFileToRuntime } from '../../runtime-transfers/runtime-upload-file-stream'
 import { abortWhenRendererGone } from '../../renderer-requests/renderer-lifetime-abort'
 import { sweepAbandonedRuntimeUploadTempPath } from '../../runtime-transfers/runtime-upload-temp-sweep'
+import {
+  cancelRuntimeUpload,
+  trackRuntimeUpload
+} from '../../runtime-transfers/runtime-upload-tracking'
 import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import { windowsFsPath } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
@@ -190,6 +192,9 @@ export function registerFilesystemMutationHandlers(store: Store, ipc: IpcHandleR
     async (event, args: RuntimeUploadFileStreamRequest): Promise<{ byteLength: number }> => {
       const userDataPath = getAppEnvironment().getPath('userData')
       const lifetime = abortWhenRendererGone(event.sender)
+      // Register before the first await so a cancel invoked right after this call finds it.
+      const tracking =
+        typeof args.uploadId === 'string' ? trackRuntimeUpload(event.sender, args.uploadId) : null
       let request: RuntimeUploadFileStreamRequest | undefined
       try {
         request = {
@@ -202,7 +207,9 @@ export function registerFilesystemMutationHandlers(store: Store, ipc: IpcHandleR
         return await streamExternalFileToRuntime({
           ...request,
           userDataPath,
-          signal: lifetime.signal
+          signal: lifetime.signal,
+          cancelSignal: tracking?.signal,
+          onProgress: tracking?.reportProgress
         })
       } catch (error) {
         if (lifetime.signal.aborted && request) {
@@ -211,10 +218,22 @@ export function registerFilesystemMutationHandlers(store: Store, ipc: IpcHandleR
         }
         throw error
       } finally {
+        tracking?.end()
         lifetime.dispose()
       }
     }
   )
+
+  ipc.handle('fs:cancelRuntimeUpload', (event, args: unknown): void => {
+    if (
+      typeof args === 'object' &&
+      args !== null &&
+      'uploadId' in args &&
+      typeof args.uploadId === 'string'
+    ) {
+      cancelRuntimeUpload(event.sender.id, args.uploadId)
+    }
+  })
 
   // Terminal drops reference local paths in place; explorer imports copy into a picked destination.
   ipc.handle(

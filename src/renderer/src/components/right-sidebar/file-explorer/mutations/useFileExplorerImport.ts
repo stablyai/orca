@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { importExternalPathsToRuntime } from '@/runtime/files/imports/runtime-file-import-client'
+import { showUploadProgressToast } from '@/lib/files/upload/upload-progress-toast'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   createOsFileDropSequence,
@@ -129,6 +130,10 @@ export function useFileExplorerImport({
       try {
         const { destinationDir, guard } = destination
         guard.assertCurrent()
+        const transfer =
+          guard.route.target.kind === 'environment'
+            ? showUploadProgressToast(prepared.paths.length)
+            : undefined
         const { results } = await importExternalPathsToRuntime(
           {
             target: guard.route.target,
@@ -141,8 +146,8 @@ export function useFileExplorerImport({
           },
           prepared.paths,
           destinationDir,
-          { assertCurrent: guard.assertCurrent, wake: true }
-        )
+          { assertCurrent: guard.assertCurrent, wake: true, transfer }
+        ).finally(() => transfer?.close())
 
         const imported = results.filter((r) => r.status === 'imported')
         if (imported.length > 0) {

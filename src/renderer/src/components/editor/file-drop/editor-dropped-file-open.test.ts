@@ -51,6 +51,8 @@ const opened = () => useAppStore.getState().openFiles.map((file) => file.filePat
 
 beforeEach(() => {
   vi.stubGlobal('navigator', { userAgent: 'Windows NT 10.0' })
+  // Closing the upload toast schedules a frame, which this node environment lacks.
+  vi.stubGlobal('requestAnimationFrame', () => 0)
   statOnHost.mockResolvedValue({ size: 1, isDirectory: false, mtime: 1 })
   uploadToHost.mockResolvedValue({ results: [] })
   useAppStore.setState({

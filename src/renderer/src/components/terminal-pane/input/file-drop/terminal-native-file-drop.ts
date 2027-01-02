@@ -2,6 +2,7 @@ import { toast } from 'sonner'
 
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { stageClientFilesForAgent } from '@/runtime/files/imports/agent-file-staging'
+import { showUploadProgressToast } from '@/lib/files/upload/upload-progress-toast'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
 import { hasControlByte } from '#shared/shell/launch/startup-command-submission'
@@ -151,13 +152,7 @@ async function uploadRuntimeDropPaths(
     targetShell: TerminalTargetShell
   }
 ): Promise<void> {
-  const pending = toast.loading(
-    translate(
-      'auto.components.terminal.pane.terminal.drop.handler.uploadingFiles',
-      'Uploading {{count}} files to runtime…',
-      { count: args.dataPaths.length, defaultValue_one: 'Uploading {{count}} file to runtime…' }
-    )
-  )
+  const progress = showUploadProgressToast(args.dataPaths.length)
   try {
     const { staged, skipped, failed } = await stageClientFilesForAgent(
       {
@@ -170,18 +165,24 @@ async function uploadRuntimeDropPaths(
         expectedSshConnectionGeneration: args.expectedSshConnectionGeneration
       },
       args.dataPaths,
-      args.assertCurrent
+      args.assertCurrent,
+      { transfer: progress }
     )
-    await pasteResolvedDropPaths({
-      ...args,
-      paths: staged.map(({ hostPath }) => hostPath),
-      uploaded: true
-    })
+    // The upload is over, so Cancel can no longer apply mid-paste.
+    progress.close()
+    // Cancel all puts nothing in the terminal, even when some files finished first.
+    if (!progress.signal.aborted) {
+      await pasteResolvedDropPaths({
+        ...args,
+        paths: staged.map(({ hostPath }) => hostPath),
+        uploaded: true
+      })
+    }
     reportTerminalDropUploadSkipsAndFailures(skipped, failed)
   } catch (err) {
     toast.error(terminalFileDropErrorMessage(err, 'upload'))
   } finally {
-    toast.dismiss(pending)
+    progress.close()
   }
 }
 

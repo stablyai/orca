@@ -266,6 +266,9 @@ export const fsApi = {
   uploadExternalFileToRuntime: (
     args: RuntimeUploadFileStreamRequest
   ): Promise<{ byteLength: number }> => ipcRenderer.invoke('fs:uploadExternalFileToRuntime', args),
+  cancelRuntimeUpload: (args: { uploadId: string }): Promise<void> =>
+    ipcRenderer.invoke('fs:cancelRuntimeUpload', args),
+  onRuntimeUploadProgress: (callback) => subscribeCore('fs:runtimeUploadProgress', callback),
   resolveDroppedPathsForAgent: (
     args: {
       paths: string[]

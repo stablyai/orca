@@ -27,6 +27,17 @@ export type StagedRuntimeUploadSource =
   | { sourcePath: string; status: 'skipped'; reason: RuntimeUploadSkipReason }
   | { sourcePath: string; status: 'failed'; reason: string }
 
+/** Bytes this source contributes to the drop budget; 0 unless it staged. */
+export function stagedRuntimeUploadByteLength(source: StagedRuntimeUploadSource): number {
+  if (source.status !== 'staged') {
+    return 0
+  }
+  return source.entries.reduce(
+    (total, entry) => (entry.kind === 'file' ? total + entry.byteLength : total),
+    0
+  )
+}
+
 /** Renderer → main request to pump one staged file's bytes to the runtime. */
 export type RuntimeUploadFileStreamRequest = {
   environmentId: string
@@ -41,4 +52,12 @@ export type RuntimeUploadFileStreamRequest = {
   relativePath: string
   expectedEnvironmentPairingRevision?: number
   expectedEnvironmentRuntimeId?: string
+  /** Set to receive progress events and allow cancel; unique per file upload. */
+  uploadId?: string
 } & SshMutationExpectation
+
+/** How a cancelled upload rejects; IPC keeps only an error's text. */
+export const RUNTIME_UPLOAD_CANCELED_MESSAGE = 'Upload canceled'
+
+/** Main → renderer: bytes of one file the runtime has acknowledged. */
+export type RuntimeUploadProgressEvent = { uploadId: string; sentBytes: number }

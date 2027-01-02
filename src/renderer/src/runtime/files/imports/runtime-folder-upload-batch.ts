@@ -1,3 +1,5 @@
+import { isAbortSignalReason } from '#shared/concurrency/abort-signal-reason'
+
 const MAX_FILES = 4
 // Overlapping files share one request timeout on a slow link; a larger file goes alone.
 const MAX_BYTES = 192 * 1024
@@ -8,6 +10,10 @@ export class RuntimeFolderUploadBatch {
   private activeBytes = 0
   private started = 0
   private failure: { order: number; error: unknown } | null = null
+  /** Kept apart from `failure`, so a cancelled file never hides another file's real failure. */
+  cancelled = false
+
+  constructor(private readonly signal?: AbortSignal) {}
 
   async add(byteLength: number, upload: () => Promise<void>): Promise<void> {
     while (
@@ -21,7 +27,9 @@ export class RuntimeFolderUploadBatch {
     this.activeBytes += byteLength
     const running = upload()
       .catch((error: unknown) => {
-        if (!this.failure || order < this.failure.order) {
+        if (isAbortSignalReason(this.signal, error)) {
+          this.cancelled = true
+        } else if (!this.failure || order < this.failure.order) {
           this.failure = { order, error }
         }
       })

@@ -193,6 +193,8 @@ export function createFileApi(): NonNullable<Partial<PreloadApi>['fs']> {
     uploadExternalFileToRuntime: async () => {
       throw new Error('Uploading local files is not supported in the web client')
     },
+    cancelRuntimeUpload: () => Promise.resolve(),
+    onRuntimeUploadProgress: () => noopUnsubscribe,
     resolveDroppedPathsForAgent: async () => ({ resolvedPaths: [], skipped: [], failed: [] }),
     uploadPathsToAgentSessionAttachments: uploadBrowserFilesToWebAgentSessionAttachments,
     abortAgentSessionAttachmentUpload: abortWebAgentSessionAttachmentUpload,

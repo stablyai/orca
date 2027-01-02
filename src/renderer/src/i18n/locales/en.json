@@ -37485,6 +37485,16 @@
     },
     "fileMutationOwnership": {
       "sshOwnerChanged": "Couldn't verify the SSH connection. Reconnect the host and try again."
+    },
+    "uploadProgress": {
+      "lessThanMinuteLeft": "Less than a minute remaining",
+      "timeLeft": "About {{duration}} remaining",
+      "sentOfTotal": "{{sent}} of {{total}}",
+      "waiting": "Waiting",
+      "cancelled": "Cancelled",
+      "failed": "Failed",
+      "cancelFile": "Cancel {{name}}",
+      "cancelAll": "Cancel all"
     }
   },
   "workspaceCleanup": {

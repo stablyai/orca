@@ -3,7 +3,9 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { createCompatibleRuntimeStatusResponse } from '../../rpc/testing/runtime-compatibility-test-fixture'
 import { readRuntimeHostContact } from '../../hosts/connections/runtime-host-contact-regained'
+import { getRuntimeEnvironmentStatus } from '../../rpc/compatibility/runtime-compatibility-probe'
 import { replaceRuntimeEnvironmentRevisions } from '../../rpc/environment-revisions/runtime-environment-revision'
+import { importExternalPathsToRuntime } from '../imports/runtime-file-import-client'
 import { uploadRuntimeFileWithoutClobber } from '../imports/runtime-file-upload-client'
 import { removeRuntimeTempFile } from './runtime-temp-file-removal'
 
@@ -122,4 +124,213 @@ it('asks nothing of a host that was paired again, also when the old pairing retu
   pair(1)
   hostAnswers(true)
   expect(call).not.toHaveBeenCalled()
+})
+
+const canceledInMain = () =>
+  new Error("Error invoking remote method 'fs:uploadExternalFileToRuntime': Error: Upload canceled")
+const identity = { byteLength: 1, inode: 1, deviceId: 1, modifiedAtMs: 1 }
+const droppedFile = (name: string) => ({
+  sourcePath: `/local/${name}`,
+  status: 'staged',
+  name,
+  kind: 'file',
+  entries: [{ relativePath: '', kind: 'file', ...identity }]
+})
+
+/** Imports `sources` into a fake host; `onRequest` sees each request, as a click landing during it would. */
+async function importDrop(
+  sources: object[],
+  onRequest: (request: string, cancel: (index: number) => void) => void | Promise<void>
+) {
+  const host = new Set<string>()
+  const requests: string[] = []
+  const cancels = sources.map(() => new AbortController())
+  const request = (method: string, path = ''): void | Promise<void> => {
+    requests.push(`${method} ${path}`)
+    return onRequest(`${method} ${path}`, (index) => cancels[index].abort())
+  }
+  vi.stubGlobal('api', {
+    fs: {
+      stageExternalPathsForRuntimeUpload: async () => ({ sources }),
+      onRuntimeUploadProgress: () => () => {},
+      cancelRuntimeUpload: async () => {},
+      uploadExternalFileToRuntime: async (args: {
+        sourceRootPath: string
+        entryRelativePath: string
+      }) =>
+        request('upload', [args.sourceRootPath, args.entryRelativePath].filter(Boolean).join('/'))
+    },
+    runtimeEnvironments: {
+      call: async (call: {
+        method: string
+        params?: { relativePath?: string; finalRelativePath?: string }
+      }) => {
+        const path = call.params?.relativePath ?? call.params?.finalRelativePath ?? ''
+        try {
+          await request(call.method, path)
+        } catch (error) {
+          return { id: call.method, ok: false, error }
+        }
+        if (call.method === 'files.stat' && !host.has(path)) {
+          return { id: 'stat', ok: false, error: { code: 'not_found', message: 'ENOENT' } }
+        }
+        if (call.method === 'files.createDirNoClobber') {
+          host.add(path)
+        } else if (call.method === 'files.delete') {
+          host.forEach((held) => held.startsWith(path) && host.delete(held))
+        }
+        return createCompatibleRuntimeStatusResponse('runtime-1')
+      }
+    }
+  })
+  const { results } = await importExternalPathsToRuntime(
+    {
+      target: { kind: 'environment', environmentId: 'server' },
+      worktreeId: 'repo::/srv/app',
+      worktreePath: '/srv/app'
+    },
+    [],
+    '/srv/app',
+    {
+      transfer: {
+        signal: new AbortController().signal,
+        sourceSignal: (index) => cancels[index].signal,
+        onStart: () => {},
+        onProgress: () => {},
+        onDone: () => {}
+      }
+    }
+  )
+  return { host, requests, results }
+}
+
+it('leaves nothing of a folder cancelled mid-create and asks nothing for a file that waited', async () => {
+  const folder = {
+    sourcePath: '/local/photos',
+    status: 'staged',
+    name: 'photos',
+    kind: 'directory',
+    entries: ['', 'raw', 'raw/2026'].map((relativePath) => ({ relativePath, kind: 'directory' }))
+  }
+  const { host, requests, results } = await importDrop(
+    [folder, droppedFile('waiting.bin')],
+    (request, cancel) => {
+      if (request === 'files.createDirNoClobber photos/raw') {
+        cancel(0)
+        cancel(1)
+      }
+    }
+  )
+  expect([...host]).toEqual([])
+  expect(requests.filter((request) => /waiting|2026/.test(request))).toEqual([])
+  expect(results).toEqual([])
+})
+
+it('drops a cancelled file from the results but keeps a failure that lands after the click', async () => {
+  const { results } = await importDrop(
+    [droppedFile('stopped.bin'), droppedFile('broken.bin')],
+    (request, cancel) => {
+      if (request === 'upload /local/stopped.bin') {
+        cancel(0)
+        throw canceledInMain()
+      }
+      if (request === 'upload /local/broken.bin') {
+        cancel(1)
+        throw new Error('No space left on device')
+      }
+    }
+  )
+  expect(results).toEqual([
+    { sourcePath: '/local/broken.bin', status: 'failed', reason: 'No space left on device' }
+  ])
+})
+
+it('commits nothing when the cancel lands while the commit waits on a status probe', async () => {
+  let probing = false
+  const { requests, results } = await importDrop(
+    [droppedFile('clip.bin')],
+    async (request, cancel) => {
+      if (request.startsWith('upload')) {
+        probing = true
+        void getRuntimeEnvironmentStatus('server')
+      } else if (probing && request.startsWith('status.get')) {
+        probing = false
+        await new Promise((resolve) => setTimeout(resolve))
+        cancel(0)
+      }
+    }
+  )
+  expect(requests.filter((request) => request.startsWith('files.commitUpload'))).toEqual([])
+  expect(requests.at(-1)).toContain('files.delete .orca-upload-')
+  expect(results).toEqual([])
+})
+
+it('reports a folder whose commit fails after the cancel stopped an earlier file', async () => {
+  const folder = {
+    sourcePath: '/local/photos',
+    status: 'staged',
+    name: 'photos',
+    kind: 'directory',
+    entries: [
+      { relativePath: '', kind: 'directory' },
+      { relativePath: 'a.bin', kind: 'file', ...identity },
+      { relativePath: 'b.bin', kind: 'file', ...identity }
+    ]
+  }
+  const stopped = Promise.withResolvers<void>()
+  const { host, results } = await importDrop([folder], async (request, cancel) => {
+    if (request === 'upload /local/photos/a.bin') {
+      await stopped.promise
+      throw canceledInMain()
+    }
+    if (request === 'files.commitUpload photos/b.bin') {
+      cancel(0)
+      stopped.resolve()
+      await new Promise((resolve) => setTimeout(resolve))
+      throw Object.assign(new Error('No space left on device'), { code: 'runtime_error' })
+    }
+  })
+  expect([...host]).toEqual([])
+  expect(results).toEqual([
+    { sourcePath: '/local/photos', status: 'failed', reason: 'No space left on device' }
+  ])
+})
+
+it('reports a cancelled file the host refuses to remove, not one it will be asked for again', async () => {
+  const refusals = [
+    Object.assign(new Error('EACCES: permission denied'), { code: 'runtime_error' }),
+    Object.assign(new Error('Could not connect.'), { code: 'remote_runtime_unavailable' })
+  ]
+  const { results } = await importDrop(
+    [droppedFile('refused.bin'), droppedFile('offline.bin')],
+    (request, cancel) => {
+      if (request.startsWith('upload')) {
+        cancel(request.endsWith('refused.bin') ? 0 : 1)
+        throw canceledInMain()
+      }
+      if (request.startsWith('files.delete')) {
+        throw refusals.shift()
+      }
+    }
+  )
+  expect(refusals).toEqual([])
+  expect(results).toEqual([
+    { sourcePath: '/local/refused.bin', status: 'failed', reason: 'EACCES: permission denied' }
+  ])
+})
+
+it('reports a cancelled file this window refuses to remove while the host stays connected', async () => {
+  const ownerChanged = new Error("Couldn't determine which host owns this workspace.")
+  await expect(
+    removeRuntimeTempFile(
+      {
+        target: { kind: 'environment', environmentId: 'server' },
+        expectedEnvironmentPairingRevision: undefined
+      },
+      { worktree: 'id:folder:app', relativePath: '.orca-upload-1', recursive: false },
+      readRuntimeHostContact('server'),
+      () => Promise.reject(ownerChanged),
+      true
+    )
+  ).rejects.toBe(ownerChanged)
 })

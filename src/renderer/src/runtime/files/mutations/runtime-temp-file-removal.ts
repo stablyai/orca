@@ -19,12 +19,15 @@ type TempFileHost = {
   expectedEnvironmentPairingRevision: number | undefined
 }
 
-/** Runs `remove` for a transfer's temp file; a host it did not reach is asked once it is back. */
+/** Runs `remove` for a transfer's temp file; a host it did not reach is asked once it is back.
+ *  A refusal is final: `reportRefusal` throws it, or this window's own refusal to ask, for a caller
+ *  with no other failure to show. */
 export async function removeRuntimeTempFile(
   host: TempFileHost,
   params: { worktree: string; relativePath: string; recursive: boolean },
   contactAtStart: RuntimeHostContact,
-  remove: () => Promise<unknown>
+  remove: () => Promise<unknown>,
+  reportRefusal = false
 ): Promise<void> {
   try {
     await remove()
@@ -35,6 +38,9 @@ export async function removeRuntimeTempFile(
       getRuntimeEnvironmentRevision(environmentId) === host.expectedEnvironmentPairingRevision
     // Nothing else is an answer: with the host lost, this window itself refuses to send.
     if (!pairingHeld() || (error instanceof RuntimeRpcCallError && !hostNotReached(error))) {
+      if (reportRefusal) {
+        throw error
+      }
       return
     }
     const removeLate = async (): Promise<void> => {
@@ -52,6 +58,8 @@ export async function removeRuntimeTempFile(
     const stopWaiting = subscribeRuntimeHostContactRegained(environmentId, () => void removeLate())
     if (runtimeHostContactRegainedSince(contactAtStart, environmentId)) {
       void removeLate()
+    } else if (reportRefusal && !hostNotReached(error)) {
+      throw error
     }
   }
 }
