@@ -137,7 +137,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   let archiveHookRan = false
   let archiveHookSkipped: ArchiveHookSkipped | undefined
   const hostId = getRepoExecutionHostId(repo)
-  const assertCompanionsClean = (): Promise<void> =>
+  const assertCompanionsClean = (beforeArchive = false): Promise<void> =>
     assertStoredWorktreeCompanionsClean(
       args.store,
       args.target.id,
@@ -145,7 +145,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
       args.force,
       hostId,
       args.allowUnverifiedPtyStop,
-      args.keepCompanionChanges
+      { checkForcedChanges: args.keepCompanionChanges, beforeArchive }
     )
   const isCheckoutMissing = async (): Promise<boolean> =>
     (await nativeWindowsMarkerMissing(canonicalPath, localOptions)) ||
@@ -162,7 +162,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     await assertNoUnshownChanges(unshownCheck, args.allowFailedArchiveHook)
   }
   if (args.keepCompanionChanges && args.runHooks && hooks?.scripts.archive) {
-    await assertCompanionsClean()
+    await assertCompanionsClean(true)
   }
   if (archiveUnreadable && args.runHooks && !(await isCheckoutMissing())) {
     assertArchiveApproved(args.approvedArchiveHash)
@@ -270,7 +270,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
 
   const background = removesInBackground(canonicalPath, localOptions)
   const prepare = async (): Promise<RemoveWorktreeResult> => {
-    const gate = await args.acquireWatcherRemoval(canonicalPath)
+    const gate = prepared.restoreLinksOnRefusal(await args.acquireWatcherRemoval(canonicalPath))
     let accepted = false
     try {
       await prepared.verifyUnlocked()

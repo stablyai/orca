@@ -43,7 +43,10 @@ export function standingRefusals(
     const slot = { accountId: id, runtime: 'host' as const, wslDistro: null }
     const r = obs && getObservedAccountUsage(obs, slot)
     const fresh =
-      r?.status === 'ok' && r.updatedAt > turnEndedAt && r.usageMetadata?.source !== 'live-session'
+      r?.status === 'ok' &&
+      !r.usageMetadata?.hydrated &&
+      r.updatedAt > turnEndedAt &&
+      r.usageMetadata?.source !== 'live-session'
     const current = fresh && withoutResetWindows(r, now)
     // Codex readings round window lengths, so match its session and week by kind.
     if (current && (p === 'codex' || !cut.blockers?.length)) {

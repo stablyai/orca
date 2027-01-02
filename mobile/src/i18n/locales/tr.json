@@ -1053,7 +1053,11 @@
       "switchAccount": "Hesap değiştir",
       "accounts": "Hesaplar",
       "accountUnavailable": "Bu sohbet başka bir hesaba taşınamaz. Bunun yerine sohbeti başka bir ajana devredin.",
-      "metaReset": "Sıfırlandı",
+      "sessionHasReset": "{{agent}} oturum sınırı sıfırlandı",
+      "weeklyHasReset": "{{agent}} haftalık sınırı sıfırlandı",
+      "weeklyModelHasReset": "{{agent}} haftalık model sınırı sıfırlandı",
+      "creditsHasReset": "{{agent}} ek kullanım sınırı sıfırlandı",
+      "limitHasReset": "{{agent}} sınırı sıfırlandı",
       "metaResets": "Sıfırlanma zamanı: {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
       "autoContinue": "Otomatik devam et",
@@ -1180,7 +1184,9 @@
     },
     "selectionQuote": {
       "action": "Alıntıla",
-      "hint": "Seçili metni mesaja alıntı olarak ekler"
+      "hint": "Seçili metni mesaja alıntı olarak ekler",
+      "reply": "Yanıtla",
+      "replyHint": "Seçili metni mesajda alıntılar ve klavyeyi açar"
     },
     "messageTime": {
       "today": "Bugün {{time}}",
@@ -4628,7 +4634,10 @@
       "codexSystemHomeMissing": "Bu sohbet başlatılmaya çalışıldığında Codex CLI oturumunun klasörü yoktu. Bu sohbeti çalıştıran bilgisayarda aynı HOME değerine sahip bir terminal açıp aynı desteklenen Codex kurulumuyla `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` komutunu çalıştırın. Codex ~/.codex klasörünü oluşturduktan sonra bu komutu durdurup sohbeti yeniden deneyin.",
       "conversationOpenElsewhere": "Bu sohbet başka bir uygulamada, terminalde veya sohbette açık. Orada kapatıp yeniden deneyin.",
       "permissionCheckUnavailable": "{{agent}} araç izinlerini kontrol edemedi. Bazı işlemler çalıştırılmadı. Bu sohbette devam edebilirsiniz.",
-      "antigravityAuthUnreachable": "Antigravity, oturumunuzu doğrulamak için Google'a ulaşamadı."
+      "antigravityAuthUnreachable": "Antigravity, oturumunuzu doğrulamak için Google'a ulaşamadı.",
+      "promptAnswerInvalidDate": "\"{{field}}\" için geçerli bir tarih (YYYY-MM-DD) gerekiyor.",
+      "promptAnswerInvalidDateTime": "\"{{field}}\" için saat dilimi farkı içeren geçerli bir tarih ve saat (YYYY-MM-DDTHH:MM:SSZ) gerekiyor.",
+      "promptAnswerInvalidValue": "\"{{field}}\" geçerli bir yanıt değil."
     },
     "fileReader": {
       "copyReviewNotes": "İnceleme notlarını kopyala",
@@ -5085,7 +5094,7 @@
       "historyUnusable": "Bu sohbet yüklenemiyor.",
       "hostReconciling": "Orca yeniden başlatma sonrasında bu sohbeti hâlâ kontrol ediyor.",
       "messageNotSaved": "Mesajınız kaydedilemedi.",
-      "messageTooLarge": "Tek mesaj için 256 KB sınırını aşıyor.",
+      "messageTooLarge": "Mesaj çok uzun.",
       "messagesUnsettled": "Daha önce gönderdiğiniz bir mesajın iletildiği henüz doğrulanmadı.",
       "notAvailable": "Bu özellik bu sohbette kullanılamıyor.",
       "notDoneAnswer": "Yanıtınız gönderilemedi.",
@@ -5119,7 +5128,7 @@
       "savedByNewerOrca": "Sohbetler daha yeni bir Orca sürümüyle kaydedildi.",
       "sendOutcomeLost": "Orca mesajınızın ajana ulaştığını doğrulayamadı. Sohbeti kontrol edip gerekirse yeniden gönderin.",
       "settleEarlierMessage": "Önceki mesajınızın iletilmesini bekleyin veya yeniden deneyin.",
-      "shortenMessage": "Kısaltın veya bölün, ardından yeniden gönderin.",
+      "shortenMessage": "Kısaltın veya bölün.",
       "shrinkQueue": "Kuyruktaki bir mesajı silin veya birinin gönderilmesini bekleyin, ardından yeniden deneyin.",
       "startNewChat": "Devam etmek için yeni bir sohbet başlatın.",
       "terminalAgentHoldsChat": "Bu sohbet bir terminal ajanında hâlâ açık.",
@@ -5140,7 +5149,8 @@
       "pickDropsApprovals": "Bu ajan işlem yapmadan önce onay isteyemiyor ve bu sohbet onay gerektiriyor; bu nedenle sohbet kendi ajanıyla devam ediyor.",
       "pickUnavailable": "Bu ajan, sohbetin çalıştığı bilgisayarda kullanılamıyor; bu nedenle sohbet kendi ajanıyla devam ediyor. Ajanı o bilgisayara yükleyin veya başka bir ajan seçin.",
       "workerTaskOpen": "Bu sohbette hâlâ açık bir çalışan görevi var.",
-      "waitForWorkerTask": "Bu görev bittikten sonra tekrar deneyin."
+      "waitForWorkerTask": "Bu görev bittikten sonra tekrar deneyin.",
+      "promptAnswerInvalid": "Bu yanıt geçerli değil."
     },
     "workerAutoClose": {
       "changeFailed": "Otomatik kapatma değiştirilemedi. Yeniden deneyin.",
@@ -5555,8 +5565,12 @@
     },
     "nativeChatText": {
       "heading": "Metin",
-      "footer": "Sohbette iki parmakla metin boyutunu değiştirin.",
+      "footer": "Metin boyutu her sohbetin menüsünde de var.",
       "size": "Metin boyutu",
+      "smaller": "Daha küçük metin",
+      "larger": "Daha büyük metin",
+      "sizeReset": "Sıfırla",
+      "sizeEverywhere": "Tüm sohbetlerinize uygulanır.",
       "sizeDefault": "Varsayılan",
       "sizePoints": "{{size}} nk",
       "sizeSpoken": "{{size}} nokta",
@@ -7053,6 +7067,10 @@
       "discardChangesMessage": "Bu otomasyondaki kaydedilmemiş düzenlemeler kaybolacak.",
       "discard": "Değişiklikleri at",
       "keepEditing": "Düzenlemeye devam et",
+      "replaceUnsavedEditsTitle": "Kaydedilmemiş düzenlemeler değiştirilsin mi?",
+      "replaceUnsavedEditsMessage": "“{{name}}” zaten oluşturuldu ve kaydedilmemiş başka düzenlemeler içeriyor. Yeni taslağınızı açmak çakışan düzenlemeleri değiştirecek.",
+      "replaceEdits": "Düzenlemeleri değiştir",
+      "openExistingEdits": "Mevcut düzenlemeleri aç",
       "on": "Açık",
       "repeats": "Tekrar",
       "moreActions": "Diğer işlemler",
@@ -7692,6 +7710,7 @@
       "reachSlack": "Slack'te {{name}} olarak mesaj gönderme",
       "reachGitHub": "GitHub’da sizin adınıza yorum yapma, değişiklikleri inceleme ve kod gönderme",
       "reachGitHubAs": "GitHub’da {{account}} olarak yorum yapma, değişiklikleri inceleme ve kod gönderme",
+      "reachGitHubAsBots": "GitHub’da orca-bots olarak çalışma",
       "reachGoogleEmail": "E-postalarınızı okuma ve sizin adınıza e-posta gönderme",
       "reachGoogleCalendar": "Takviminizi kullanma",
       "reachGoogleDrive": "Drive dosyalarınızı kullanma",
@@ -10255,7 +10274,8 @@
         "issueClosed": "Bir sorun kapatıldığında",
         "deployFinished": "Dağıtım tamamlandığında",
         "securityAlert": "Güvenlik uyarısı geldiğinde",
-        "workflowFinished": "İş akışının çalışması sona erdiğinde"
+        "workflowFinished": "İş akışının çalışması sona erdiğinde",
+        "releasePublished": "Bir sürüm yayımlandığında"
       },
       "linear": {
         "assigned": "Linear’da size görev atandığında",
@@ -10350,6 +10370,7 @@
       "backToBots": "Botlara dön",
       "newChat": "Yeni sohbet",
       "yourChats": "Sohbetleriniz",
+      "backLabel": "Botlar",
       "reconnecting": "{{owner}} kullanıcısının bilgisayarına yeniden bağlanılıyor…"
     },
     "newAgentChatUnavailable": "Kullanılamıyor",

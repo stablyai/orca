@@ -10,6 +10,7 @@ import {
   PERSONS_SSH_ENV
 } from '#shared/bots/connectors/bot-github-stand-in-env'
 import { errorMessage } from '#shared/errors/error-message'
+import { gitCredentialPromptGuardEnv } from '#shared/git/commands/git-credential-prompt-env'
 import type { AskSignIn } from './bot-gh'
 import { repositoryNamed } from './gh-command'
 
@@ -134,6 +135,7 @@ function refuse(message: string): void {
   process.stdout.write('quit=1\n')
 }
 
+/** Their login for `fill`, if a helper has one; none may open a window or ask for a password. */
 async function personsGit(
   operation: 'fill' | 'approve' | 'reject',
   request: string
@@ -147,16 +149,17 @@ async function personsGit(
     .trim()
   const asked = await runProcess({
     program: 'git',
-    args: ['credential', operation],
+    args: ['-c', 'credential.interactive=false', 'credential', operation],
     input: request,
-    // A person's helper may wait for them, as it does without Orca.
     timeoutMs: null,
-    env: {
+    env: gitCredentialPromptGuardEnv({
       ...env,
       ...(own ? { GIT_CONFIG_PARAMETERS: own } : {}),
       [ASKS_PERSONS_GIT]: '1',
-      GIT_TERMINAL_PROMPT: '0'
-    }
+      // Even an askpass program of the person's own is a window.
+      GIT_ASKPASS: '',
+      SSH_ASKPASS: ''
+    })
   })
   return asked.code === 0 && /^password=./m.test(asked.stdout) ? asked.stdout : null
 }

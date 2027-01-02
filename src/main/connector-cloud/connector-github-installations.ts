@@ -12,7 +12,12 @@ const STALE_MS = 10 * 60_000
 
 const LIST_CHANGING_ERRORS = new Set([BOT_GITHUB_OFF, BOT_SLACK_DESKTOP_ERRORS.signedOut])
 
-type Known = { account: string; ids: string[]; app: GitHubAppUser | null; at: number }
+type Known = {
+  account: string
+  ids: string[]
+  app: GitHubAppUser | null
+  at: number
+}
 
 export class ConnectorGitHubInstallations {
   private known: Known | null = null
@@ -50,6 +55,17 @@ export class ConnectorGitHubInstallations {
   /** For a hello: the signed-in account's installation ids, or none until the cloud has answered for it. */
   ids(): string[] {
     return this.lastAnswer()?.ids ?? []
+  }
+
+  /** The state as the cloud has it now, so a right just approved or taken back counts; null where it
+   *  can't say, or a read sent after this one answered first. */
+  async latest(): Promise<ConnectorGitHubState | null> {
+    const account = this.deps.account()
+    const reading = this.track(account, this.deps.fetchState)
+    const request = this.sent
+    const result = await reading
+    const newest = account !== null && account === this.deps.account() && this.applied === request
+    return result.ok && newest ? result.value : null
   }
 
   /** The app's own user, as the cloud last named it to the signed-in account. */
@@ -115,7 +131,12 @@ export class ConnectorGitHubInstallations {
       result.ok && gitHubOn(result.value)
         ? result.value.installations.map((installation) => installation.installationId)
         : []
-    this.known = { account, ids, app: (result.ok && result.value.app) || null, at: this.now() }
+    this.known = {
+      account,
+      ids,
+      app: (result.ok && result.value.app) || null,
+      at: this.now()
+    }
     if (ids.join(',') !== before.join(',')) {
       this.listeners.forEach((listener) => listener())
     }

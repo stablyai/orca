@@ -2,6 +2,7 @@ import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { routeAppViewToMainWindow } from '@/lib/workspace/ownership/route-app-view-to-main-window'
 import type { UISlice } from './ui-slice-contract'
 import { rewindHistoryIndexPastView, viewOfHistoryEntry } from './workspace-navigation-history'
+import { historyIndexAfterClosingTo } from './closed-page-history-index'
 import { isAutomationsHistoryEntry } from './automations-page-location'
 import { appendAutomationsPageEntry } from './automations-page-history'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
@@ -105,7 +106,11 @@ export function createUiViewActions(set: AppStoreSet, get: AppStoreGet): Partial
       set((state) => ({
         activeView: state.previousViewBeforeAutomations,
         automationsPageBotFilterRequest: null,
-        worktreeNavHistoryIndex: rewindHistoryIndexPastView(state, 'automations'),
+        worktreeNavHistoryIndex: historyIndexAfterClosingTo(
+          state,
+          state.previousViewBeforeAutomations,
+          rewindHistoryIndexPastView(state, 'automations')
+        ),
         automationsPageNextVisitMode: 'push'
       })),
     openSpacePage: () => {
@@ -143,7 +148,11 @@ export function createUiViewActions(set: AppStoreSet, get: AppStoreGet): Partial
     closeSkillsPage: () =>
       set((state) => ({
         activeView: state.previousViewBeforeSkills,
-        worktreeNavHistoryIndex: rewindHistoryIndexPastView(state, 'skills')
+        worktreeNavHistoryIndex: historyIndexAfterClosingTo(
+          state,
+          state.previousViewBeforeSkills,
+          rewindHistoryIndexPastView(state, 'skills')
+        )
       })),
     botTemplateSelected: null,
     selectBotTemplate: (templateId) => set({ botTemplateSelected: templateId }),
@@ -188,7 +197,11 @@ export function createUiViewActions(set: AppStoreSet, get: AppStoreGet): Partial
     closeArtifactsPage: () =>
       set((state) => ({
         activeView: state.previousViewBeforeArtifacts,
-        worktreeNavHistoryIndex: rewindHistoryIndexPastView(state, 'artifacts')
+        worktreeNavHistoryIndex: historyIndexAfterClosingTo(
+          state,
+          state.previousViewBeforeArtifacts,
+          rewindHistoryIndexPastView(state, 'artifacts')
+        )
       })),
     openMobilePage: () => {
       if (!isMainWindow()) {
@@ -224,7 +237,11 @@ export function createUiViewActions(set: AppStoreSet, get: AppStoreGet): Partial
         // Back can replay a visit older than the recorded opener; then only history knows what was behind it.
         const opener = cursor === history.length - 1 ? pluginsOpener(state) : null
         const landed = index === cursor ? 'terminal' : viewOfHistoryEntry(history[index])
-        return { activeView: opener ?? landed, worktreeNavHistoryIndex: index }
+        const activeView = opener ?? landed
+        return {
+          activeView,
+          worktreeNavHistoryIndex: historyIndexAfterClosingTo(state, activeView, index)
+        }
       })
   }
 }

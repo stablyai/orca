@@ -15,9 +15,11 @@ import { ClaudeThemeSyncOfferHost } from '../../components/terminal-pane/provide
 import { FeatureTipCornerCards } from './FeatureTipCornerCards'
 import { LanguagePackDiscoveryHost } from '../../components/languages/LanguagePackDiscoveryHost'
 import { AppRailIntroHost } from '../../components/app-rail/intro/AppRailIntroHost'
+import { AnnouncementGate } from '../../components/announcements/AnnouncementGate'
 import { BotWorkIntroHost } from '../../components/bot-work-intro/BotWorkIntroHost'
 import { SidebarSectionsIntroHost } from '../../components/sidebar/sections-intro/SidebarSectionsIntroHost'
 import { UnifiedSidebarIntroHost } from '../../components/sidebar/unified-intro/UnifiedSidebarIntroHost'
+import { ThreadsStatusTipHost } from '../../components/sidebar/threads/status-tip/ThreadsStatusTipHost'
 import { useCornerCardTurn } from '@/lib/notifications/corner-card-turns'
 import { NotificationCardStack } from '../../components/notifications/NotificationCardStack'
 import { StarNagCard } from '../../components/star-nag/StarNagCard'
@@ -161,6 +163,9 @@ export function AppNotificationCards({
             <OverlayBoundary boundaryId="overlay.feature-tip-corner-card" resetKey={activeView}>
               <FeatureTipCornerCards dueTipIds={dueFeatureTipIds} />
             </OverlayBoundary>
+            <OverlayBoundary boundaryId="overlay.threads-status-tip" resetKey={activeView}>
+              <ThreadsStatusTipHost nudgesAllowed={nudgesAllowed} />
+            </OverlayBoundary>
             <OverlayBoundary boundaryId="overlay.language-pack-discovery" resetKey={activeView}>
               <LanguagePackDiscoveryHost nudgesAllowed={nudgesAllowed} />
             </OverlayBoundary>
@@ -168,6 +173,14 @@ export function AppNotificationCards({
               <ClaudeThemeSyncOfferHost nudgesAllowed={nudgesAllowed} />
             </OverlayBoundary>
           </>
+        ) : null}
+        {mainWindow &&
+        nudgesAllowed &&
+        typeof onboardingClosedAt === 'number' &&
+        !isPairedWebClientWindow() ? (
+          <OverlayBoundary boundaryId="overlay.announcement" resetKey={activeView}>
+            <AnnouncementGate joinedAt={onboardingClosedAt} />
+          </OverlayBoundary>
         ) : null}
         {autoUpdateTurn ? (
           <Suspense fallback={null}>

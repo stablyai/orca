@@ -1148,7 +1148,11 @@
       "switchAccount": "Changer de compte",
       "accounts": "Comptes",
       "accountUnavailable": "Ce chat ne peut pas passer à un autre compte. Transférez-le plutôt à un autre agent.",
-      "metaReset": "Limite réinitialisée",
+      "sessionHasReset": "{{agent}} : limite de session réinitialisée",
+      "weeklyHasReset": "{{agent}} : limite hebdomadaire réinitialisée",
+      "weeklyModelHasReset": "{{agent}} : limite hebdomadaire du modèle réinitialisée",
+      "creditsHasReset": "{{agent}} : limite d’utilisation supplémentaire réinitialisée",
+      "limitHasReset": "{{agent}} : limite réinitialisée",
       "metaResets": "Réinitialisation : {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
       "autoContinue": "Continuer automatiquement",
@@ -1301,7 +1305,9 @@
     },
     "selectionQuote": {
       "action": "Citer",
-      "hint": "Ajoute le texte sélectionné au message sous forme de citation"
+      "hint": "Ajoute le texte sélectionné au message sous forme de citation",
+      "reply": "Répondre",
+      "replyHint": "Cite le texte sélectionné dans le message et ouvre le clavier"
     },
     "botCards": {
       "step": {
@@ -4833,7 +4839,10 @@
       "conversationOpenElsewhere": "Ce chat est ouvert dans une autre application, un autre terminal ou un autre chat. Fermez-le là-bas et réessayez.",
       "conversationHeldByOrcaServer": "Le serveur Codex propre à Orca maintient encore cette conversation ouverte. Fermez vos autres chats Codex, attendez environ deux minutes, puis réessayez.",
       "permissionCheckUnavailable": "{{agent}} n’a pas pu vérifier les autorisations d’outils. Certaines actions n’ont pas été exécutées. Vous pouvez continuer dans ce chat.",
-      "antigravityAuthUnreachable": "Antigravity n’a pas pu joindre Google pour vérifier votre connexion."
+      "antigravityAuthUnreachable": "Antigravity n’a pas pu joindre Google pour vérifier votre connexion.",
+      "promptAnswerInvalidDate": "\"{{field}}\" nécessite une date valide (YYYY-MM-DD).",
+      "promptAnswerInvalidDateTime": "\"{{field}}\" nécessite une date et une heure valides avec un décalage horaire (YYYY-MM-DDTHH:MM:SSZ).",
+      "promptAnswerInvalidValue": "\"{{field}}\" n'est pas une réponse valide."
     },
     "fileReader": {
       "copyReviewNotes": "Copier les notes de revue",
@@ -5284,7 +5293,7 @@
       "historyUnusable": "Impossible de charger ce chat.",
       "hostReconciling": "Orca vérifie encore ce chat après son redémarrage.",
       "messageNotSaved": "Impossible d'enregistrer votre message.",
-      "messageTooLarge": "Votre message dépasse la limite de 256 Ko.",
+      "messageTooLarge": "Message trop long.",
       "messagesUnsettled": "Un message que vous avez envoyé plus tôt n'est pas encore confirmé.",
       "notAvailable": "Ceci n'est pas disponible dans ce chat.",
       "notDoneAnswer": "Votre réponse n'a pas été envoyée.",
@@ -5319,7 +5328,7 @@
       "savedByNewerOrca": "Les chats ont été enregistrés par une version plus récente d'Orca.",
       "sendOutcomeLost": "Orca n'a pas pu confirmer que votre message est parvenu à l'agent. Vérifiez le chat, puis renvoyez-le si nécessaire.",
       "settleEarlierMessage": "Attendez que votre message précédent soit transmis, ou renvoyez-le.",
-      "shortenMessage": "Raccourcissez-le ou divisez-le, puis renvoyez-le.",
+      "shortenMessage": "Raccourcissez-le ou divisez-le.",
       "shrinkQueue": "Supprimez un message de la file, ou attendez qu'un message soit transmis, puis réessayez.",
       "startNewChat": "Démarrez un nouveau chat pour continuer.",
       "terminalAgentHoldsChat": "Ce chat est encore ouvert dans un agent de terminal.",
@@ -5339,7 +5348,8 @@
       "pickDropsApprovals": "Cet agent ne peut pas demander d’autorisation avant d’agir, et ce chat demande votre approbation ; il conserve donc son agent actuel.",
       "pickUnavailable": "Cet agent n’est pas disponible sur l’ordinateur qui exécute ce chat ; ce chat conserve donc son agent actuel. Installez-le là-bas ou choisissez un autre agent.",
       "workerTaskOpen": "Ce chat a encore une tâche de worker ouverte.",
-      "waitForWorkerTask": "Réessayez une fois cette tâche terminée."
+      "waitForWorkerTask": "Réessayez une fois cette tâche terminée.",
+      "promptAnswerInvalid": "Cette réponse n'est pas valide."
     },
     "workerAutoClose": {
       "changeFailed": "Impossible de modifier la fermeture automatique. Réessayez.",
@@ -5669,8 +5679,12 @@
     },
     "nativeChatText": {
       "heading": "TEXTE",
-      "footer": "Pincez le chat pour ajuster le texte.",
+      "footer": "La taille du texte est aussi dans le menu de chaque chat.",
       "size": "Taille du texte",
+      "smaller": "Texte plus petit",
+      "larger": "Texte plus grand",
+      "sizeReset": "Réinitialiser",
+      "sizeEverywhere": "S’applique à tous vos chats.",
       "sizeDefault": "Par défaut",
       "sizePoints": "{{size}} pt",
       "sizeSpoken": "{{size}} points",
@@ -7293,6 +7307,10 @@
       "discardChangesMessage": "Les modifications non enregistrées de cette automatisation seront perdues.",
       "discard": "Abandonner",
       "keepEditing": "Continuer la modification",
+      "replaceUnsavedEditsTitle": "Remplacer les modifications non enregistrées ?",
+      "replaceUnsavedEditsMessage": "« {{name}} » a déjà été créée et contient d’autres modifications non enregistrées. L’ouverture de votre nouveau brouillon remplacera les modifications en conflit.",
+      "replaceEdits": "Remplacer les modifications",
+      "openExistingEdits": "Ouvrir les modifications existantes",
       "on": "Activée",
       "repeats": "Répétition",
       "moreActions": "Plus d'actions",
@@ -9093,6 +9111,7 @@
       "reachSlack": "Publier dans Slack en tant que {{name}}",
       "reachGitHub": "Commenter, relire et pousser sur GitHub en votre nom",
       "reachGitHubAs": "Commenter, soumettre des revues et pousser du code sur GitHub en tant que {{account}}",
+      "reachGitHubAsBots": "Travailler sur GitHub en tant que orca-bots",
       "reachGoogleEmail": "Lire et envoyer vos e-mails",
       "reachGoogleCalendar": "Utiliser votre agenda",
       "reachGoogleDrive": "Utiliser vos fichiers Drive",
@@ -9611,7 +9630,8 @@
         "issueClosed": "Quand une issue est fermée",
         "deployFinished": "Quand un déploiement se termine",
         "securityAlert": "À chaque alerte de sécurité",
-        "workflowFinished": "Quand une exécution de workflow se termine"
+        "workflowFinished": "Quand une exécution de workflow se termine",
+        "releasePublished": "Quand une version est publiée"
       },
       "linear": {
         "assigned": "Quand une issue vous est assignée dans Linear",
@@ -10763,6 +10783,7 @@
       "backToBots": "Retour aux bots",
       "newChat": "Nouveau chat",
       "yourChats": "Vos chats",
+      "backLabel": "Bots",
       "reconnecting": "Reconnexion à l’ordinateur de {{owner}}…"
     },
     "newAgentChatUnavailable": "Indisponible",

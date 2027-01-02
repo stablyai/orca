@@ -2,7 +2,7 @@
 // wait as chips until Share adds them through its host, which emails each invite as its signed-in
 // account (the owner row); removes and re-sends too. Only Orca people: Slack and GitHub people are
 // each connector's Who can ask. Every share asks Give access first, here, whoever draws the list.
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
@@ -70,6 +70,10 @@ export type BotTeamShareList = {
   beyondTeam: boolean
   /** Makes somebody a Member, or an Admin once asked; absent while the host knows no levels. */
   onSetLevel?: (person: TeamSharePerson, level: BotShareLevel) => Promise<boolean>
+  /** The agent's computer knows levels, so each row says its own. */
+  showsLevels: boolean
+  /** On an Admin's list: the owner, whose computer and accounts the agent uses. */
+  ownersName?: string
   /** Whose level is being saved, by share id: it can't be changed until that is through. */
   savingLevels: ReadonlySet<string>
 }
@@ -96,10 +100,21 @@ export function useBotTeamShareList(
   const [granting, setGranting] = useState(0)
   const sharing = granting > 0
   const [savingLevels, setSavingLevels] = useState<ReadonlySet<string>>(new Set())
-  const account = useBotHostOrcaAccount(bot.hostId)
+  const account = useBotHostOrcaAccount(bot.hostId, !bot.shareViewer)
   const everyone = useBotTeamEveryone(bot, readsTeam)
   const levels = useBotShareLevels(bot)
-  const removal = useRemoveTeammateAccess(bot, everyone?.roles)
+  // An Admin's list: its host sends it one, and the computer and accounts are the owner's.
+  const viewer = bot.shareViewer
+  const shares = viewer ? (levels ? viewer.people : undefined) : bot.shares
+  const ownersName = viewer
+    ? (viewer.ownerName ?? t('bots.teamShare.theOwner', 'the owner'))
+    : undefined
+  const roles = everyone?.roles
+  const teamHasToo = useMemo(
+    () => (viewer ? viewer.teamHasToo : roles && Object.keys(roles)),
+    [viewer, roles]
+  )
+  const removal = useRemoveTeammateAccess(bot, teamHasToo, ownersName)
   const askingTeam = useRef(false)
   // Once somebody from the team is in, turning it off ends their work, so it asks.
   const confirmTeamOff = async (): Promise<void> => {
@@ -142,14 +157,19 @@ export function useBotTeamShareList(
       everyone?.onSwitch(on)
     }
   }
-  const owner =
-    account?.state === 'signed-in' && account.email
+  const owner: TeamShareOwner | null = viewer
+    ? {
+        name: viewer.ownerName ?? t('bots.teamShare.owner', 'Owner'),
+        email: '',
+        notYou: true
+      }
+    : account?.state === 'signed-in' && account.email
       ? { name: botAccountDisplayName(account) ?? account.email, email: account.email }
       : null
   const failed = (error: unknown) => toast.error(botErrorMessage(error))
   const stagedKeys = new Set(staged.map((suggestion) => suggestion.key))
   const suggestions =
-    teamShareSuggestions(query, bot.shares)?.filter(
+    teamShareSuggestions(query, shares, viewer !== undefined)?.filter(
       (suggestion) => !stagedKeys.has(suggestion.key)
     ) ?? null
   const askGive = (ask: GiveAccessAsk): Promise<boolean> => {
@@ -163,14 +183,14 @@ export function useBotTeamShareList(
       surface: 'security',
       ...giveAccessWords(t, bot.name, ask),
       media: <GiveAccessTile />,
-      details: <GiveAccessFacts t={t} agent={bot.name} level={ask.level} />,
+      details: <GiveAccessFacts t={t} agent={bot.name} level={ask.level} owner={ask.owner} />,
       confirmVariant: 'destructive'
     })
   }
   // Every grant, a first share or Share again, asks Give access, then saves. In place, the ask stays
   // up (busy) until the save settles, so the dialog closes straight from it.
   const grant = async (ask: GiveAccessAsk, save: () => Promise<unknown>): Promise<boolean> => {
-    if (!(await askGive(ask))) {
+    if (!(await askGive(ownersName ? { ...ask, owner: ownersName } : ask))) {
       return false
     }
     setGranting((count) => count + 1)
@@ -229,8 +249,17 @@ export function useBotTeamShareList(
     everyone.on &&
     everyone.readable &&
     !everyone.paused
-  const people = teamSharePeople(bot.shares).filter((person) => {
-    if (person.kind !== 'account' || !person.fromTeam) {
+  const ownId = shares?.find(
+    (share) => share.kind === 'account' && share.accountId === viewer?.accountId
+  )?.shareId
+  const listed = teamSharePeople(shares).map((person): TeamSharePerson => ({
+    ...person,
+    ...(viewer && (person.level === 'admin' || person.fromTeam) ? { fixed: true } : {}),
+    ...(person.key === ownId ? { you: true } : {})
+  }))
+  const people = listed.filter((person) => {
+    // An Admin sees everybody who can't be added again.
+    if (viewer || person.kind !== 'account' || !person.fromTeam) {
       return true
     }
     // Who declined is listed only to be asked again, once the host says they can be; who was asked
@@ -295,6 +324,8 @@ export function useBotTeamShareList(
         () => resendBotTeamShare(bot, person.key, false)
       ),
     savingLevels,
-    ...(levels ? { onSetLevel: setLevel } : {})
+    showsLevels: levels,
+    ...(ownersName ? { ownersName } : {}),
+    ...(levels && !viewer ? { onSetLevel: setLevel } : {})
   }
 }

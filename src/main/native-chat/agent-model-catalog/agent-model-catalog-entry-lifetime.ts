@@ -202,16 +202,16 @@ function retainHermesModels(
   }
 }
 
-/** `kilo models` exits cleanly without the models of a provider it could not reach, so a timed
- *  recheck only adds models; a changed setup or an outdated list still replaces them. */
-function keepKiloModels(
+/** `kilo models` and `mimo models` exit cleanly without the models of a provider they could not
+ *  reach, so a timed recheck only adds models; a changed setup or an outdated list still replaces them. */
+function keepForkModels(
   state: AgentModelCatalogSuccessState,
   standing: AgentModelCatalogEntry | undefined,
   success: AgentModelCatalogSuccess
 ): AgentModelCatalogSuccess {
   const now = state.now()
   if (
-    standing?.agent !== 'kilo' ||
+    (standing?.agent !== 'kilo' && standing?.agent !== 'mimo-code') ||
     success.unavailable ||
     !agentModelListingExpired(standing, now) ||
     !agentModelCatalogEntryIsVerified(state, standing, now)
@@ -237,7 +237,7 @@ function recordOfflineFallback(
   state.failures.probeFailed(
     fingerprint,
     agent,
-    new Error('codex model listing fell back to bundled catalog')
+    new Error(`${agent} model listing fell back to bundled catalog`)
   )
 }
 
@@ -338,7 +338,7 @@ function writeAgentModelCatalogSuccess(
     success.complete !== true &&
     standing?.discovered?.complete === true
   if (source === 'discovery') {
-    success = keepKiloModels(state, standing, success)
+    success = keepForkModels(state, standing, success)
   }
   const fallback = source === 'discovery' && success.offlineFallback === true
   const reading = {

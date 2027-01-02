@@ -23,6 +23,7 @@ import type { BotTeamShareList } from '../team-share/use-bot-team-share-list'
 import type { TeamSharePerson } from '#shared/bots/sharing/bot-share-people'
 import {
   nameWithEmail,
+  shareLevelName,
   teamSharePersonName,
   teamShareResendable,
   teamShareWaitingStatus
@@ -77,12 +78,15 @@ export function WaitingPersonRow({
           </span>
         ) : undefined
       }
-      description={[teamShareWaitingStatus(person, t), level?.value.name ?? '']}
+      description={[
+        teamShareWaitingStatus(person, t),
+        list.showsLevels && !declined ? shareLevelName(t, person.level ?? 'member') : ''
+      ]}
       email={email}
       onOpen={null}
       muted
       level={level}
-      actions={[...(ask ? [ask] : []), ...(person.fromTeam ? [] : [remove])]}
+      actions={person.fixed ? [] : [...(ask ? [ask] : []), ...(person.fromTeam ? [] : [remove])]}
     />
   )
 }

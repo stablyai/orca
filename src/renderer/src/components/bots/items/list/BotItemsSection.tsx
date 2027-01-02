@@ -18,7 +18,7 @@ import { BotItemsView } from './BotItemsBoard'
 import { showBotItemsToolbar } from './bot-items-view-state'
 import { useBotItemsViewMode } from './use-bot-items-view-mode'
 import { botRefKey } from '@/lib/bot-hosts'
-import { BotItemsLoading } from './BotItemsLoading'
+import { BotItemsLoading, BotItemsLoadingStatus } from './BotItemsLoading'
 import { BotItemsReadFailed } from './BotItemsReadFailed'
 import type { BotItemsSearchResult } from '../../../../../../shared/bots/items/bot-items-search'
 import type { BotItemsShownList } from './use-bot-items-shown-list'
@@ -211,6 +211,7 @@ export function BotItemsSection({
       enterTargetUid={search?.enterTargetUid ?? null}
       numberItems={shown}
     >
+      <BotItemsLoadingStatus loading={!read && botRead.state !== 'failed'} />
       {itemsNote()}
     </BotItemsView>
   )

@@ -30,6 +30,9 @@ export const BUN_AOT_STAGED_HELPERS = [
   'macos-computer-sidecar',
   'terminal-daemon',
   'linux-daemon-v4',
+  // AppImages, which ramp apart from deb and rpm, and by chip.
+  'linux-daemon-appimage-v4',
+  'linux-daemon-appimage-arm64-v4',
   // Read by 1.4.325 only, on both chips; it lacks a ready Node copy to fall back to.
   'macos-daemon-v4',
   'macos-daemon-v5',
@@ -53,6 +56,8 @@ export const BUN_AOT_HELPERS_OFF_WITHOUT_POLICY: ReadonlySet<BunAotStagedHelper>
   'macos-daemon',
   'terminal-daemon',
   'linux-daemon-v4',
+  'linux-daemon-appimage-v4',
+  'linux-daemon-appimage-arm64-v4',
   'macos-daemon-v4',
   'macos-daemon-v5',
   'macos-daemon-v5-x64',
