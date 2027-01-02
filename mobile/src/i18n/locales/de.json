@@ -9169,10 +9169,10 @@
     },
     "move": {
       "row": {
-        "moving": "Wird auf {{computer}} verschoben…"
+        "moving": "Wird nach {{computer}} verschoben…"
       },
       "phone": {
-        "moving": "{{name}} wird auf {{computer}} verschoben. Du kannst dem Bot dort gleich schreiben."
+        "moving": "{{name}} wird nach {{computer}} verschoben. Du kannst dem Bot dort gleich schreiben."
       }
     },
     "accessRequest": {
