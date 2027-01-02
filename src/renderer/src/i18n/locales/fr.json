@@ -824,6 +824,11 @@
     "refreshingDetails": "Actualisation des détails de la vérification…"
   },
   "settings": {
+    "projectHeaderSize": {
+      "title": "Taille des titres de projet",
+      "default": "Par défaut",
+      "large": "Grande"
+    },
     "sidebarSections": {
       "title": "Sections de la barre latérale",
       "hide": "Masquer cette section",

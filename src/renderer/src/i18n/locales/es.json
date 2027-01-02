@@ -40,6 +40,11 @@
     "refreshingDetails": "Actualizando los detalles de la comprobación…"
   },
   "settings": {
+    "projectHeaderSize": {
+      "title": "Tamaño de los títulos de proyecto",
+      "default": "Predeterminado",
+      "large": "Grande"
+    },
     "sidebarSections": {
       "title": "Secciones de la barra lateral",
       "hide": "Ocultar esta sección",

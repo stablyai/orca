@@ -94,6 +94,7 @@ const PORTABLE_SETTINGS = {
   showArtifactsButton: setting('sidebar.showArtifacts', bool),
   showSkillsButton: setting('sidebar.showSkills', bool),
   showPinnedWorktreesInGroups: setting('sidebar.keepPinnedInLists', bool),
+  largeProjectHeaders: setting('sidebar.largeProjectHeaders', bool),
   compactWorktreeCards: setting('sidebar.compactCards', bool),
 
   // Terminal

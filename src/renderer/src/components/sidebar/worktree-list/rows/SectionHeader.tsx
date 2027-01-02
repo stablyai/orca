@@ -100,6 +100,7 @@ export function renderWorktreeSectionHeaderRow(
     badgeColor: iconRepo?.badgeColor
   })
   const folderBackedProjectGroup = folderBackedProjectGroupOf(row, isProjectGroupHeader)
+  const largeTitle = ctx.largeProjectHeaders && (isRepoHeader || folderBackedProjectGroup !== null)
   const projectGroupPathStatus = folderBackedProjectGroupPathStatus(ctx, folderBackedProjectGroup)
   const collapseKey = row.collapseKey ?? row.key
   const isHeaderCollapsed = ctx.collapsedGroups.has(collapseKey)
@@ -173,6 +174,7 @@ export function renderWorktreeSectionHeaderRow(
             data-workspace-pin-drop-target={isPinnedHeader ? '' : undefined}
             className={cn(
               'group relative flex h-7 w-full items-center gap-1.5 pr-2 text-left transition-all',
+              largeTitle && 'pt-1',
               drag.isDraggable && 'select-none',
               canToggle && !drag.isDraggable && 'cursor-pointer',
               ctx.highlightedRevealRowKey === row.key &&
@@ -252,7 +254,13 @@ export function renderWorktreeSectionHeaderRow(
 
               <div className="min-w-0 flex-1">
                 <div className="flex min-w-0 items-center gap-1.5">
-                  <div className={cn('min-w-0 truncate text-[13px] leading-4', headerTitleTone)}>
+                  <div
+                    className={cn(
+                      'min-w-0 truncate',
+                      largeTitle ? 'text-[15px] leading-5' : 'text-[13px] leading-4',
+                      headerTitleTone
+                    )}
+                  >
                     {label}
                   </div>
                   {isPinnedHeader || ctx.foldBesideTitle ? collapseAffordance : null}

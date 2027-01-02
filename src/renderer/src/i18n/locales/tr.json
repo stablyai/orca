@@ -1394,6 +1394,11 @@
       "keyboardShortcuts": "Klavye kısayolları",
       "privacySecurity": "Gizlilik ve güvenlik"
     },
+    "projectHeaderSize": {
+      "title": "Proje başlığı boyutu",
+      "default": "Varsayılan",
+      "large": "Büyük"
+    },
     "sidebarSections": {
       "title": "Kenar çubuğu bölümleri",
       "hide": "Bu bölümü gizle",

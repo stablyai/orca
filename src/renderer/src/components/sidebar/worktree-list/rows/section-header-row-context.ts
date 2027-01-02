@@ -10,6 +10,7 @@ import type { RepoHeaderProjectActions } from './repo-header-project-actions'
 
 export type SectionHeaderRowContext = {
   groupBy: WorktreeGroupBy
+  largeProjectHeaders: boolean
   projectHeaderHostContexts?: ReadonlyMap<string, ProjectHeaderHostContext>
   collapsedGroups: Set<string>
   /** Unified sidebar: the fold arrow follows the name instead of joining the hover actions. */

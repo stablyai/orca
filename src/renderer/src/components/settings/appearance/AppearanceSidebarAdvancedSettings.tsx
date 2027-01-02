@@ -9,7 +9,11 @@ import {
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroupSubsection } from '../section-layout/SettingsGroup'
-import { getShowPinnedWorktreesInGroupsEntry, getSidebarEntries } from './appearance-sidebar-search'
+import {
+  getProjectHeaderSizeEntry,
+  getShowPinnedWorktreesInGroupsEntry,
+  getSidebarEntries
+} from './appearance-sidebar-search'
 
 export function AppearanceSidebarAdvancedSettings({
   settings,
@@ -23,12 +27,30 @@ export function AppearanceSidebarAdvancedSettings({
 }): React.JSX.Element {
   const t = useTranslate()
   const sidebarEntries = getSidebarEntries(t)
+  const headerSize = getProjectHeaderSizeEntry(t)
   const pinnedInGroupsEntry = getShowPinnedWorktreesInGroupsEntry(t)
 
   return (
     <SettingsGroupSubsection
       title={t('auto.components.settings.AppearancePane.dc29f3cc0d', 'Sidebar')}
     >
+      <SearchableSetting {...headerSize}>
+        <SettingsRow
+          label={headerSize.title}
+          control={
+            <SettingsSegmentedControl
+              value={settings.largeProjectHeaders === true ? 'large' : 'default'}
+              onChange={(value) => updateSettings({ largeProjectHeaders: value === 'large' })}
+              ariaLabel={headerSize.title}
+              options={[
+                { value: 'default', label: t('settings.projectHeaderSize.default', 'Default') },
+                { value: 'large', label: t('settings.projectHeaderSize.large', 'Large') }
+              ]}
+            />
+          }
+        />
+      </SearchableSetting>
+
       {workspaceCardLayoutEntry ? (
         <SearchableSetting
           title={workspaceCardLayoutEntry.title}

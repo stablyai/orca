@@ -1382,6 +1382,11 @@
     "refreshingDetails": "Refreshing check details…"
   },
   "settings": {
+    "projectHeaderSize": {
+      "title": "Project header size",
+      "default": "Default",
+      "large": "Large"
+    },
     "sidebarSections": {
       "title": "Sidebar sections",
       "hide": "Hide this section",

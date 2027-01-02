@@ -68,6 +68,11 @@
       "keyboardShortcuts": "键盘快捷键",
       "privacySecurity": "隐私与安全"
     },
+    "projectHeaderSize": {
+      "title": "项目标题大小",
+      "default": "默认",
+      "large": "大"
+    },
     "sidebarSections": {
       "title": "侧边栏分区",
       "hide": "隐藏此分区",

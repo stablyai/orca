@@ -1363,6 +1363,11 @@
     "refreshingDetails": "正在重新整理檢查詳情…"
   },
   "settings": {
+    "projectHeaderSize": {
+      "title": "專案標題大小",
+      "default": "預設",
+      "large": "大"
+    },
     "sidebarSections": {
       "title": "側邊欄區塊",
       "hide": "隱藏此區塊",

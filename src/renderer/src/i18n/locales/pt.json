@@ -2877,6 +2877,11 @@
         "traffic": "tráfego"
       }
     },
+    "projectHeaderSize": {
+      "title": "Tamanho dos títulos dos projetos",
+      "default": "Padrão",
+      "large": "Grande"
+    },
     "sidebarSections": {
       "title": "Seções da barra lateral",
       "hide": "Ocultar esta seção",
