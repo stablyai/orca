@@ -18,6 +18,7 @@ import type { PersistedHostFamily } from '../../query/host-query-persistence'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   botItemAskCardDraftsClock,
+  nextBotItemListReadSeq,
   retireClosedBotItemAskCardDrafts
 } from './bot-item-ask-card-drafts'
 import { useHeldBotItemMoves } from './bot-item-held-moves'
@@ -160,11 +161,26 @@ export function usePhoneBotItems({
     }
     let current = true
     const askedAt = botItemAskCardDraftsClock()
+    const readSeq = nextBotItemListReadSeq()
     void readBotItems(client, botId, { chatIds }).then((answer) => {
       if (answer.kind === 'read') {
         const counts = chatIds === null && allPeople ? answer.value.counts : undefined
-        retireClosedBotItemAskCardDrafts(hostKey, botId, answer.value.items, askedAt, counts)
-        retireClosedPhoneBotItemHeldAnswers(hostKey, botId, answer.value.items, askedAt, counts)
+        retireClosedBotItemAskCardDrafts(
+          hostKey,
+          botId,
+          answer.value.items,
+          askedAt,
+          counts,
+          readSeq
+        )
+        retireClosedPhoneBotItemHeldAnswers(
+          hostKey,
+          botId,
+          answer.value.items,
+          askedAt,
+          counts,
+          readSeq
+        )
       }
       if (!current) {
         return
@@ -310,6 +326,7 @@ async function readClosedPages(
   let next = cursor
   for (let page = 0; page < depth && next; page++) {
     const askedAt = botItemAskCardDraftsClock()
+    const readSeq = nextBotItemListReadSeq()
     const answer = await readBotItems(client, botId, {
       closedCursor: next,
       closedOnly: true,
@@ -318,8 +335,22 @@ async function readClosedPages(
     if (answer.kind !== 'read') {
       return null
     }
-    retireClosedBotItemAskCardDrafts(hostKey, botId, answer.value.items, askedAt)
-    retireClosedPhoneBotItemHeldAnswers(hostKey, botId, answer.value.items, askedAt)
+    retireClosedBotItemAskCardDrafts(
+      hostKey,
+      botId,
+      answer.value.items,
+      askedAt,
+      undefined,
+      readSeq
+    )
+    retireClosedPhoneBotItemHeldAnswers(
+      hostKey,
+      botId,
+      answer.value.items,
+      askedAt,
+      undefined,
+      readSeq
+    )
     items.push(
       ...answer.value.items.filter((item) => item.status === 'done' || item.status === 'canceled')
     )

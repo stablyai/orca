@@ -27,6 +27,7 @@ import {
 import { durableDraftRowKey } from '../../drafts/durable-draft-rows'
 import { pairedHostIdOfBotsKey } from '../core/host-bots-read'
 import {
+  acceptBotItemListReadSeq,
   botItemListRetirer,
   bumpBotItemDraftClock,
   clearAbsentOnRead,
@@ -49,12 +50,14 @@ type OffPageHeldRow = { itemKey: string; uid: string; askId: string; at: number 
 
 const offPageHeldRows = new Map<string, Map<string, OffPageHeldRow>>()
 const absentHeldOnce = new Map<string, Set<string>>()
+const latestHeldReadSeq = new Map<string, number>()
 
 function dropOffPageHeldRow(bot: string, row: string): void {
   clearAbsentOnRead(absentHeldOnce, bot, row)
   const rows = offPageHeldRows.get(bot)
   if (rows?.delete(row) && rows.size === 0) {
     offPageHeldRows.delete(bot)
+    latestHeldReadSeq.delete(bot)
   }
 }
 
@@ -111,12 +114,17 @@ export function retireClosedPhoneBotItemHeldAnswers(
   botId: string,
   items: readonly ListedBotItem[],
   askedAt: number,
-  counts?: Partial<Record<BotItemStatus, number>>
+  counts?: Partial<Record<BotItemStatus, number>>,
+  readSeq?: number
 ): void {
   const bot = `${hostKey}\0${botId}`
   const rows = offPageHeldRows.get(bot)
   if (!rows) {
     clearAbsentOnRead(absentHeldOnce, bot)
+    latestHeldReadSeq.delete(bot)
+    return
+  }
+  if (!acceptBotItemListReadSeq(latestHeldReadSeq, bot, readSeq)) {
     return
   }
   const { openComplete, classify } = botItemListRetirer(items, counts)

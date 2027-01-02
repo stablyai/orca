@@ -62,7 +62,9 @@ const drafts = new Map<string, Map<string, Draft>>()
 /** Cards on an open item page, whose own read gives their words back as it drops them. */
 const onPage = new Set<string>()
 const absentCardsOnce = new Map<string, Set<string>>()
+const latestCardReadSeq = new Map<string, number>()
 let clock = 0
+let listReadSeq = 0
 
 function botCardsKey(hostKey: string, botId: string): string {
   return `${hostKey}\0${botId}`
@@ -90,6 +92,7 @@ function dropDraft(itemKey: string): void {
   const cards = drafts.get(bot)
   if (cards?.delete(uid) && cards.size === 0) {
     drafts.delete(bot)
+    latestCardReadSeq.delete(bot)
   }
   saveCard(itemKey, '')
   if (!onPage.has(itemKey)) {
@@ -156,6 +159,11 @@ export function useSavedBotItemAskCard(itemKey: string): number {
 /** Taken before a list read is asked: cards saved after it are newer than what the read says. */
 export function botItemAskCardDraftsClock(): number {
   return clock
+}
+
+/** Monotonic id taken before a list read is sent so late replies older than a newer read drop. */
+export function nextBotItemListReadSeq(): number {
+  return ++listReadSeq
 }
 
 /** Advances the shared read-order clock for sibling item draft stores. */
@@ -332,6 +340,23 @@ export type ListedBotItem = Pick<BotItem, 'uid' | 'status'> & Partial<Pick<BotIt
 
 type BotItemListRetireReason = 'closed' | 'absent' | 'replaced' | null
 
+/** Ignores list replies older than the newest sequence already applied for `bot`. */
+export function acceptBotItemListReadSeq(
+  latestReadSeq: Map<string, number>,
+  bot: string,
+  readSeq?: number
+): boolean {
+  if (readSeq === undefined) {
+    return true
+  }
+  const latest = latestReadSeq.get(bot)
+  if (latest !== undefined && readSeq <= latest) {
+    return false
+  }
+  latestReadSeq.set(bot, readSeq)
+  return true
+}
+
 /** Tracks keys missing from one `openComplete` read; returns true on the 2nd consecutive miss. */
 export function confirmAbsentOnRead(
   absentOnce: Map<string, Set<string>>,
@@ -424,12 +449,17 @@ export function retireClosedBotItemAskCardDrafts(
   botId: string,
   items: readonly ListedBotItem[],
   askedAt: number,
-  counts?: Partial<Record<BotItemStatus, number>>
+  counts?: Partial<Record<BotItemStatus, number>>,
+  readSeq?: number
 ): void {
   const bot = botCardsKey(hostKey, botId)
   const cards = drafts.get(bot)
   if (!cards) {
     clearAbsentOnRead(absentCardsOnce, bot)
+    latestCardReadSeq.delete(bot)
+    return
+  }
+  if (!acceptBotItemListReadSeq(latestCardReadSeq, bot, readSeq)) {
     return
   }
   const { openComplete, classify } = botItemListRetirer(items, counts)

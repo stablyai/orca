@@ -17,6 +17,7 @@ import {
   botItemAskCardDraftsClock,
   botItemAskCardKey,
   captureBotItemAnswer,
+  nextBotItemListReadSeq,
   readBotItemAskCardDraft,
   retireClosedBotItemAskCardDrafts,
   saveBotItemAskCardDraft,
@@ -149,16 +150,11 @@ it('retires replaced needs_you drafts only without words and preserves reply tar
   expect(readBotItemAskCardDraft(key('prose'), 'e10')).toBeDefined()
 })
 
-it('retires loaded off-page held answers only when closed, not when replaced', async () => {
-  const hostKey = 'host-3\nlocal'
-  const botId = 'bot-3'
-  const itemKey = botItemAskCardKey(hostKey, botId, 'legacy')
-  const target = botItemReplyTargetKey(itemKey)
-  const decisions = [
-    { question: 'Env?', replies: [{ label: 'Prod', recommended: false }] },
-    { question: 'Tag?', replies: [{ label: 'v1', recommended: false }] }
-  ]
-  const shape: BotItemQuestionShape = { body: '', decisions }
+async function holdOffPageAnswers(
+  itemKey: string,
+  askId: string,
+  decisions: BotItemQuestionShape['decisions']
+): Promise<void> {
   const holdRef: { current: ((answers: BotItemHeldAnswers) => void) | null } = { current: null }
   let renderer!: ReturnType<typeof create>
   let mounted = false
@@ -166,8 +162,8 @@ it('retires loaded off-page held answers only when closed, not when replaced', a
     await act(async () => {
       renderer = create(
         createElement(HeldHarness, {
-          scopeKey: botItemHeldAnswersScope(itemKey, 'e10'),
-          shape,
+          scopeKey: botItemHeldAnswersScope(itemKey, askId),
+          shape: { body: '', decisions },
           holdRef
         })
       )
@@ -177,7 +173,6 @@ it('retires loaded off-page held answers only when closed, not when replaced', a
     await act(async () => {
       holdRef.current?.([botItemHeldAnswer('Custom'), null])
     })
-    sessionBotItemReplyTargets.write(target, REPLY_TARGET)
     await act(async () => renderer.unmount())
     mounted = false
   } finally {
@@ -185,6 +180,19 @@ it('retires loaded off-page held answers only when closed, not when replaced', a
       await act(async () => renderer.unmount())
     }
   }
+}
+
+it('retires loaded off-page held answers only when closed, not when replaced', async () => {
+  const hostKey = 'host-3\nlocal'
+  const botId = 'bot-3'
+  const itemKey = botItemAskCardKey(hostKey, botId, 'legacy')
+  const target = botItemReplyTargetKey(itemKey)
+  const decisions = [
+    { question: 'Env?', replies: [{ label: 'Prod', recommended: false }] },
+    { question: 'Tag?', replies: [{ label: 'v1', recommended: false }] }
+  ]
+  await holdOffPageAnswers(itemKey, 'e10', decisions)
+  sessionBotItemReplyTargets.write(target, REPLY_TARGET)
   expect(readPhoneBotItemHeldAnswers(itemKey, 'e10')).not.toBe('')
 
   const askedAt = botItemAskCardDraftsClock()
@@ -198,4 +206,59 @@ it('retires loaded off-page held answers only when closed, not when replaced', a
   retireClosedPhoneBotItemHeldAnswers(hostKey, botId, closed, askedAt, { done: 1 })
   expect(readPhoneBotItemHeldAnswers(itemKey, 'e10')).toBe('')
   expect(sessionBotItemReplyTargets.read(target)).toBe('')
+})
+
+it('ignores stale list replies older than a newer applied read', async () => {
+  const hostKey = 'host-4\nlocal'
+  const botId = 'bot-4'
+  const cardKey = botItemAskCardKey(hostKey, botId, 'reopenedCard')
+  const cardTarget = botItemReplyTargetKey(cardKey)
+  const heldKey = botItemAskCardKey(hostKey, botId, 'reopenedHeld')
+  const heldTarget = botItemReplyTargetKey(heldKey)
+  const decisions = [
+    { question: 'Env?', replies: [{ label: 'Prod', recommended: false }] },
+    { question: 'Tag?', replies: [{ label: 'v1', recommended: false }] }
+  ]
+
+  saveBotItemAskCardDraft(cardKey, 'e10', { '0': { picks: [ASK_OTHER_PICK], other: 'Keep me' } })
+  sessionBotItemReplyTargets.write(cardTarget, REPLY_TARGET)
+  await holdOffPageAnswers(heldKey, 'e10', decisions)
+  sessionBotItemReplyTargets.write(heldTarget, REPLY_TARGET)
+
+  const askedAt = botItemAskCardDraftsClock()
+  const stale1 = nextBotItemListReadSeq()
+  const stale2 = nextBotItemListReadSeq()
+  const fresh = nextBotItemListReadSeq()
+  const openRows: ListedBotItem[] = [
+    { uid: 'reopenedCard', status: 'needs_you' },
+    { uid: 'reopenedHeld', status: 'needs_you' }
+  ]
+
+  // Newer read shows both items open; two earlier misses arriving late must not retire them.
+  retireClosedBotItemAskCardDrafts(hostKey, botId, openRows, askedAt, { needs_you: 2 }, fresh)
+  retireClosedPhoneBotItemHeldAnswers(hostKey, botId, openRows, askedAt, { needs_you: 2 }, fresh)
+  retireClosedBotItemAskCardDrafts(hostKey, botId, [], askedAt, ZERO_OPEN_COUNTS, stale1)
+  retireClosedBotItemAskCardDrafts(hostKey, botId, [], askedAt, ZERO_OPEN_COUNTS, stale2)
+  retireClosedPhoneBotItemHeldAnswers(hostKey, botId, [], askedAt, ZERO_OPEN_COUNTS, stale1)
+  retireClosedPhoneBotItemHeldAnswers(hostKey, botId, [], askedAt, ZERO_OPEN_COUNTS, stale2)
+
+  expect(readBotItemAskCardDraft(cardKey, 'e10')).toBeDefined()
+  expect(sessionBotItemReplyTargets.read(cardTarget)).toBe(REPLY_TARGET)
+  expect(readPhoneBotItemHeldAnswers(heldKey, 'e10')).not.toBe('')
+  expect(sessionBotItemReplyTargets.read(heldTarget)).toBe(REPLY_TARGET)
+
+  // Two fresh consecutive open-complete misses still retire both and clear reply targets.
+  const next1 = nextBotItemListReadSeq()
+  const next2 = nextBotItemListReadSeq()
+  retireClosedBotItemAskCardDrafts(hostKey, botId, [], askedAt, ZERO_OPEN_COUNTS, next1)
+  retireClosedPhoneBotItemHeldAnswers(hostKey, botId, [], askedAt, ZERO_OPEN_COUNTS, next1)
+  expect(readBotItemAskCardDraft(cardKey, 'e10')).toBeDefined()
+  expect(readPhoneBotItemHeldAnswers(heldKey, 'e10')).not.toBe('')
+
+  retireClosedBotItemAskCardDrafts(hostKey, botId, [], askedAt, ZERO_OPEN_COUNTS, next2)
+  retireClosedPhoneBotItemHeldAnswers(hostKey, botId, [], askedAt, ZERO_OPEN_COUNTS, next2)
+  expect(readBotItemAskCardDraft(cardKey, 'e10')).toBeUndefined()
+  expect(sessionBotItemReplyTargets.read(cardTarget)).toBe('')
+  expect(readPhoneBotItemHeldAnswers(heldKey, 'e10')).toBe('')
+  expect(sessionBotItemReplyTargets.read(heldTarget)).toBe('')
 })
