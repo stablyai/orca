@@ -300,14 +300,24 @@ class BrowserSessionRegistry {
       if (!profilesRead && !fileMissing) {
         return false
       }
-      if (Object.keys(meta.pendingCookieImports).length > 0) {
+      // Only replay staged imports into partitions Chromium has not opened yet; live partitions stay pending until next startup.
+      const deferredPendingCookieImports = Object.fromEntries(
+        Object.entries(meta.pendingCookieImports).filter(
+          ([partition]) =>
+            this.profiles.idForPartition(partition) === null || this.lazyInit.isDeferred(partition)
+        )
+      )
+      if (Object.keys(deferredPendingCookieImports).length > 0) {
         const staging = await import('../../cookies/staging/browser-session-cookie-staging')
         await staging
           .applyPendingBrowserCookieImports({
             metadataPath,
             defaultPartition,
             activeOrcaProfileId,
-            snapshot
+            snapshot: {
+              ...snapshot,
+              meta: { ...meta, pendingCookieImports: deferredPendingCookieImports }
+            }
           })
           .catch((error: unknown) =>
             console.warn('[browser-session] Pending cookie replay failed:', error)

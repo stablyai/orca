@@ -197,8 +197,12 @@ export function createBrowserProfileListActions(
       const isLatest = (): boolean => latestListingByHost.get(hostId) === entry
       const keep = (profiles: BrowserSessionProfile[]) =>
         removed.size ? profiles.filter((profile) => !removed.has(profile.id)) : profiles
-      // Follow the superseding chain even after the winner leaves the active map, so callers receive its result.
+      // Prefer any currently active superseding listing; fall back to the historical successor if it already settled.
       const followSuperseding = (): Promise<ProfileListFetchResult> | null => {
+        const active = latestListingByHost.get(hostId)
+        if (active && active !== entry) {
+          return active.promise
+        }
         let next = entry.supersededBy
         while (next?.supersededBy) {
           next = next.supersededBy

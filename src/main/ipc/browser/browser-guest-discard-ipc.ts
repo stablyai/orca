@@ -115,9 +115,9 @@ export function registerBrowserGuestDiscardHandlers(registrar: IpcHandleRegistra
     if (
       isRoute &&
       !browserRouteSessionRegistry.isAllowedPartition(args.partition) &&
-      !isLocalSshBrowserPartition(args.partition) &&
-      (await browserSessionRegistry.retryHydrateIfIncomplete())
+      !isLocalSshBrowserPartition(args.partition)
     ) {
+      await browserSessionRegistry.retryHydrateIfIncomplete()
       isRoute = browserSessionRegistry.profileIdForPartition(args.partition) === null
     }
     if (
