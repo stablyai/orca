@@ -1,5 +1,4 @@
 import { WorktreeCreateCollisionError } from '#shared/new-workspace/worktree-create-collision'
-import { isGeneratedWorktreeCreateName } from '#shared/new-workspace/worktree-create-retry-policy'
 import { createRetiredNameLookup } from '#shared/worktree/naming/retired-name-registry'
 import type { BranchConflictKind } from '../../../git/refs/resolution/repo-branch-conflict'
 import { getLocalGitHubPrForBranch } from '../../../github/client/lookup/local-worktree-branch-pr'
@@ -24,7 +23,11 @@ import { exactNameTakenError } from '../worktree-create-exact-name'
 import { getRetiredNameRegistryForRepo } from '../../removal/retirement/worktree-name-retirement'
 import { assertNoPendingWorktreeRemovalConflict } from '../../removal/worktree-removal-table'
 import type { LocalCreateBase } from './local-create-base'
-import { localCreatePath, type LocalWorktreeCreate } from './local-create-context'
+import {
+  localCreatePath,
+  shouldRetireLocalCreateName,
+  type LocalWorktreeCreate
+} from './local-create-context'
 import type { ReusedBranch } from './local-create-reused-branch'
 
 export type LocalCreateName = {
@@ -61,10 +64,6 @@ export async function assertNoPendingRemovalOfLocalCreate(
         create.gitOptions
       ))
   })
-}
-
-export function shouldRetireLocalCreateName({ args, sanitizedName }: LocalWorktreeCreate): boolean {
-  return args.nameWasGenerated === true && isGeneratedWorktreeCreateName(sanitizedName)
 }
 
 /** Tries name candidates in order until one has a free branch and a claimed path. */

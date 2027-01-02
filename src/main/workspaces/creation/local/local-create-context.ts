@@ -1,4 +1,6 @@
 import type { Repo } from '../../../../shared/repository/repo-types'
+import { isGeneratedWorktreeCreateName } from '#shared/new-workspace/worktree-create-retry-policy'
+import { getWorktreeFolderNameParts } from '../worktree-create-candidates'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type {
   CreateWorktreeArgs,
@@ -84,13 +86,31 @@ export function openLocalWorktreeCreate(request: LocalWorktreeCreateRequest): Lo
   }
 }
 
+type LocalCreateNaming = {
+  readonly args: Pick<CreateWorktreeArgs, 'nameWasGenerated'>
+  readonly sanitizedName: string
+}
+
+export function shouldRetireLocalCreateName({ args, sanitizedName }: LocalCreateNaming): boolean {
+  return args.nameWasGenerated === true && isGeneratedWorktreeCreateName(sanitizedName)
+}
+
+/** A typed name's `-N` retry suffix becomes the folder pattern's {salt}. */
 export function localCreatePath(
-  { repo, pathSettings }: LocalWorktreeCreate,
+  create: LocalCreateNaming & {
+    readonly repo: Pick<Repo, 'path'>
+    readonly pathSettings: LocalWorktreeCreate['pathSettings']
+  },
   workspaceRoot: string,
-  sanitizedName: string
+  candidate: string
 ): string {
+  const { name, salt } = getWorktreeFolderNameParts(
+    create.sanitizedName,
+    candidate,
+    shouldRetireLocalCreateName(create)
+  )
   return ensurePathWithinWorkspace(
-    computeWorktreePath(sanitizedName, repo.path, pathSettings, workspaceRoot),
+    computeWorktreePath(name, create.repo.path, create.pathSettings, workspaceRoot, salt),
     workspaceRoot
   )
 }

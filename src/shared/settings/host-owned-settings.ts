@@ -4,6 +4,7 @@ import {
 } from './automatic-account-switching'
 import * as z from 'zod'
 import type { GlobalSettings } from './global-settings-types'
+import { DEFAULT_WORKTREE_FOLDER_NAME_PATTERN } from '../worktree/paths/worktree-folder-name-pattern'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { resolveAutomaticUpdateMode } from '../updater/automatic-update-mode'
 import { HOST_OWNED_INTEGRATIONS, type HostOwnedIntegration } from './host-owned-integrations'
@@ -170,6 +171,7 @@ const HOST_OWNED_SETTINGS = {
   branchPrefixCustom: hostSetting(() => z.string(), ''),
   workspaceDir: hostSetting(() => z.string(), ''),
   nestWorkspaces: hostSwitch(true),
+  worktreeFolderNamePattern: hostSetting(() => z.string(), DEFAULT_WORKTREE_FOLDER_NAME_PATTERN),
   refreshLocalBaseRefOnWorktreeCreate: hostSwitch(false),
   localBaseRefSuggestionDismissed: hostSwitch(false),
   codexShareHistoryAcrossAccounts: hostSwitch(true),

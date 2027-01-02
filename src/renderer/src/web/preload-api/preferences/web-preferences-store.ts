@@ -2,6 +2,7 @@ import type { HostSettingsReply } from '#shared/rpc-contract/client-ui/client-se
 import * as chatSettings from './web-native-chat-settings'
 import type { PreloadApi } from '../../../../../preload/api-types'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import { DEFAULT_WORKTREE_FOLDER_NAME_PATTERN } from '#shared/worktree/paths/worktree-folder-name-pattern'
 import { normalizeWorktreeVisibilityDefaults } from '#shared/worktree/visibility/external-worktree-visibility'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
@@ -178,17 +179,26 @@ export async function getRuntimeBackedStoredSettings(): Promise<GlobalSettings> 
       webRuntimeState.zcodePlanSiteRuntimeValue =
         site === 'zai' || site === 'bigmodel' ? site : null
     }
+    const pairingStillActive = prefNorm.isSameRuntimeEnvironment(
+      currentEnvironment,
+      requestedEnvironment
+    )
     Object.assign(
       runtimeSettings,
       hostSettingsKeptByBrowser(
         result.settings,
         requestedEnvironment.id,
         currentEnvironment?.id === requestedEnvironment.id,
-        prefNorm.isSameRuntimeEnvironment(currentEnvironment, requestedEnvironment)
+        pairingStillActive
       )
     )
     chatSettings.publish(requestedEnvironment, result.settings)
-    return settingsForActiveVisibilityOwner(settleRuntimeSettings(runtimeSettings))
+    const settled = settingsForActiveVisibilityOwner(settleRuntimeSettings(runtimeSettings))
+    // Older hosts omit worktreeFolderNamePattern; don't show stale browser storage or write a fallback to shared storage.
+    if (pairingStillActive && typeof result.settings.worktreeFolderNamePattern !== 'string') {
+      return { ...settled, worktreeFolderNamePattern: DEFAULT_WORKTREE_FOLDER_NAME_PATTERN }
+    }
+    return settled
   } catch {
     // Why: unpaired/offline web clients keep a local settings fallback.
     return settingsForActiveVisibilityOwner(getStoredSettings())
