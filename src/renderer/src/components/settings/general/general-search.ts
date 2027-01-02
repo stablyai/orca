@@ -18,6 +18,7 @@ import {
   getUpdateDelaySearchEntry
 } from '../updates/updates-search'
 import { getDefaultWorktreeHostSearchEntry } from './default-worktree-host-search'
+import { getSystemTrayEntries } from '../appearance/appearance-system-presence-search'
 
 export const getGeneralWorkspaceSearchDescriptors = createLocalizedCatalog(() => [
   generalSetting(GENERAL_SETTING_ANCHORS.folder, {
@@ -226,6 +227,7 @@ export function getGeneralPaneSearchEntries(
       ? []
       : [getDefaultWorktreeHostSearchEntry()]),
     ...getGeneralNavigationSearchEntries(),
+    ...getSystemTrayEntries(),
     ...Object.values(getGeneralConfirmationSearchEntries()),
     ...getGeneralDestinationSearchEntries(),
     ...(options.includeUpdatesHeading === false ? [] : getGeneralUpdatesHeadingSearchEntries()),

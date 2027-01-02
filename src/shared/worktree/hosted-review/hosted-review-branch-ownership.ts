@@ -3,14 +3,18 @@ import {
   CLEARED_HOSTED_REVIEW_LINK_UPDATES,
   CLEARED_HOSTED_REVIEW_SELECTION_UPDATES,
   HOSTED_REVIEW_LINK_KEYS,
-  canonicalHostedReviewBranchIdentity
+  canonicalHostedReviewBranchIdentity,
+  hasHostedReviewLink
 } from './hosted-review-links'
 import type { WorktreeMeta } from '../meta-types'
 import { getWorkspaceReferenceIdentity } from '../../workspace-attachments/workspace-reference-identity'
 import { WORKSPACE_ATTACHMENT_NUMBER_SLOTS } from '../../workspace-attachments/workspace-attachment-legacy'
 
 export type HostedReviewContext = Partial<
-  Pick<Worktree, (typeof HOSTED_REVIEW_LINK_KEYS)[number] | 'pushTarget' | 'linkedWorkItem'>
+  Pick<
+    Worktree,
+    (typeof HOSTED_REVIEW_LINK_KEYS)[number] | 'pushTarget' | 'reviewLinkBranch' | 'linkedWorkItem'
+  >
 >
 
 type HostedReviewSelectionSignature = { links: string; source: string | null }
@@ -19,10 +23,6 @@ export type HostedReviewOwner = {
   branch: string
   selection: HostedReviewSelectionSignature
   push: string
-}
-
-function hasSelection(context: HostedReviewContext): boolean {
-  return HOSTED_REVIEW_LINK_KEYS.some((key) => context[key] != null)
 }
 
 /** The selected review's source identity; titles and status refreshes do not change it. */
@@ -65,6 +65,19 @@ export function branchHostedReviewOwner(
   }
 }
 
+/** The owner saved with the push target or link, for a switch made while Orca was not watching. */
+export function savedHostedReviewOwner(
+  context: HostedReviewContext
+): HostedReviewOwner | undefined {
+  const branch = context.pushTarget?.localBranchName ?? context.reviewLinkBranch
+  return branch ? branchHostedReviewOwner(branch, context) : undefined
+}
+
+/** Linked on another branch, so this one owns neither the link nor its push target. */
+export function belongsToAnotherBranch(context: HostedReviewContext, branch: string): boolean {
+  return hostedReviewClearUpdates(savedHostedReviewOwner(context), branch, context) !== null
+}
+
 export type HostedReviewClearUpdates = Partial<
   Pick<WorktreeMeta, (typeof HOSTED_REVIEW_LINK_KEYS)[number] | 'pushTarget'>
 >
@@ -78,7 +91,7 @@ export function hostedReviewClearUpdates(
   if (!owner || branch === '' || owner.branch === canonicalHostedReviewBranchIdentity(branch)) {
     return null
   }
-  const selected = hasSelection(context)
+  const selected = hasHostedReviewLink(context)
   const pushed = context.pushTarget !== undefined
   const selection = hostedReviewSelectionSignature(context)
   const clearSelection =

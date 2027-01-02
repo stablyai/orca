@@ -9,6 +9,7 @@ const FRAME_MS = 16
 /** How long streamed text waits to merge: longer once drawing the last update took over a frame. */
 export function useStreamedTextPace(drawn: unknown): {
   applied: (live: boolean) => void
+  committed: () => void
   ms: () => number
 } {
   const [pace] = useState(() => {

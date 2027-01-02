@@ -369,7 +369,6 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
       touchAction: props.onAcceptSuggestion !== undefined ? 'pan-y' : ''
     })
     field.style.setProperty('--mobile-skill-token', colors.skillToken)
-    field.style.setProperty('--mobile-skill-surface', colors.skillTokenSurface)
     field.setAttribute('aria-label', props.accessibilityLabel ?? placeholder ?? '')
     field.setAttribute('aria-readonly', String(editable === false))
     if (props.accessibilityHint) {

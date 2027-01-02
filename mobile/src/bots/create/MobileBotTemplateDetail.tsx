@@ -1,7 +1,6 @@
 // A template's detail, pushed inside the templates sheet as the desktop panel shows it; Use template… prefills New bot.
 import { useRef } from 'react'
 import { ScrollView, Text, View, type ScrollViewInstance } from 'react-native'
-import { SheetTopFade } from '../../components/bottom-drawer/sheet-top-fade'
 import {
   LIST_ROW_PADDING,
   ListGroup,
@@ -46,7 +45,6 @@ export function MobileBotTemplateDetail(props: {
           onPress: props.onBack
         }}
       />
-      <SheetTopFade list={page} />
       <ScrollView ref={page} style={styles.scroll} showsVerticalScrollIndicator={false}>
         <View style={styles.picture}>
           <MobileBotAvatar avatar={{ kind: 'mascot', id: template.mascot }} size={BOT_HERO_FACE} />

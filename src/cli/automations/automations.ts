@@ -128,7 +128,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     }
     if (bot) {
       const saved = await createBotAutomation(client, flags, bot, schedule, on, once)
-      printSavedAutomation(saved, json, on)
+      await printSavedAutomation(client, saved, json, on)
       return
     }
     const target = await resolveDefaultTarget(flags, cwd, client)
@@ -233,7 +233,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       },
       ...callerChat()
     })
-    printSavedAutomation(result, json, on, current)
+    await printSavedAutomation(client, result, json, on, current)
     const pinned = result.result.automation.bot?.agentSetup
     // Only a setup taken from the bot's current agent is a pin; another agent was asked for.
     if (liveBot && pinned?.agent === liveBot.agent && !json) {

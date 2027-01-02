@@ -24,11 +24,13 @@ import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import {
   gateFolderWorkspaceRemovalOnArchiveHook,
+  refuseMountedCompanions,
   removeFolderWorkspaceRunnerFiles
 } from '../../../workspaces/removal/folder-workspace-archive-hook'
 import {
   assertCompanionMembersCleanForRemoval,
-  cleanupCompanionMembersForWorktree
+  cleanupCompanionMembersForWorktree,
+  ensureCompanionsDeletable
 } from '../task-folder/project-worktree-companion-cleanup'
 import { invalidateAuthorizedRootsCache } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import type { RuntimeEvents } from '../../events/runtime-events-contract'
@@ -185,6 +187,7 @@ export async function removeOrphanOrFolderWorktree({
       })
     }
   }
+  await refuseMountedCompanions(repo, existingMeta, archive.runHooks)
   await assertCompanionsClean()
   // Archive failure must refuse before watcher, PTY or metadata teardown (#19334).
   const archiveHookOverride = await gateFolderWorkspaceRemovalOnArchiveHook({
@@ -200,6 +203,7 @@ export async function removeOrphanOrFolderWorktree({
     ...(keepCompanionChanges ? { afterArchive: assertCompanionsClean } : {}),
     runtimeTarget: () => getLocalProjectWorktreeGitOptions(store, repo)
   })
+  await ensureCompanionsDeletable(existingMeta)
   // Without --run-hooks, look at the folder only to warn, and never start its stopped WSL distro for that.
   const archiveSkipped =
     !archive.runHooks &&

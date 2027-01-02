@@ -110,7 +110,8 @@ const modelCatalogRelistSchema = lazyZodSchema(() =>
         'wait_expired',
         'unfinished',
         'failed'
-      ])
+      ]),
+      after_timeout: z.boolean()
     })
     .strict()
 )
@@ -122,6 +123,9 @@ export const nativeChatEventSchemas = {
   native_chat_picker_item_accepted: nativeChatPickerItemAcceptedSchema,
   native_chat_picker_accepts_daily: nativeChatPickerAcceptsDailySchema,
   native_chat_switch_outcome: nativeChatSwitchOutcomeSchema,
+  native_chat_send_cut: lazyZodSchema(() =>
+    z.object({ result: z.enum(['returned', 'in_doubt']) }).strict()
+  ),
   claude_added_model_refused: claudeAddedModelRefusedSchema,
   managed_agent_update: managedAgentUpdateSchema,
   model_catalog_relist: modelCatalogRelistSchema

@@ -1,3 +1,4 @@
+import { isFirstShowing } from '@/lib/notifications/corner-card-turns'
 import { normalizeAgentDefaultSurface } from '#shared/native-chat/settings/native-chat-providers'
 import { isChatUiLaunchTipTargeted } from '#shared/feature-education/feature-tips'
 import { track } from '@/diagnostics/telemetry/telemetry'
@@ -90,21 +91,23 @@ export function shouldSuppressAutomaticChatUiLaunchTip(
 export function trackChatUiFeatureTipExposure(
   variant: ChatUiLaunchTipVariant,
   settings: Pick<GlobalSettings, 'telemetry' | 'agentDefaultSurface'> | null
-): void {
-  if (variant !== 'none') {
-    track('chat_ui_feature_tip_exposure', {
-      launch_tip_experiment_version: CHAT_UI_LAUNCH_TIP_EXPERIMENT_VERSION,
-      variant: CHAT_UI_TIP_TELEMETRY_VARIANT[variant],
-      launch_tip_cohort:
-        settings?.telemetry?.chatUiLaunchTipRolloutCohort ??
-        settings?.telemetry?.chatUiLaunchTipCohort ??
-        'unassigned',
-      shown: !shouldSuppressAutomaticChatUiLaunchTip(settings),
-      ...(settings?.telemetry?.chatUiLaunchTipTargeting
-        ? { targeting: settings.telemetry.chatUiLaunchTipTargeting.mode }
-        : {})
-    })
+): boolean {
+  if (variant === 'none' || !isFirstShowing('chat-ui-here')) {
+    return false
   }
+  track('chat_ui_feature_tip_exposure', {
+    launch_tip_experiment_version: CHAT_UI_LAUNCH_TIP_EXPERIMENT_VERSION,
+    variant: CHAT_UI_TIP_TELEMETRY_VARIANT[variant],
+    launch_tip_cohort:
+      settings?.telemetry?.chatUiLaunchTipRolloutCohort ??
+      settings?.telemetry?.chatUiLaunchTipCohort ??
+      'unassigned',
+    shown: !shouldSuppressAutomaticChatUiLaunchTip(settings),
+    ...(settings?.telemetry?.chatUiLaunchTipTargeting
+      ? { targeting: settings.telemetry.chatUiLaunchTipTargeting.mode }
+      : {})
+  })
+  return true
 }
 
 export function trackAgentDefaultSurfaceChanged(

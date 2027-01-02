@@ -32,7 +32,7 @@ export const styles = themedStyleSheet((colors) => ({
     marginVertical: spacing.xs,
     paddingHorizontal: LIST_ROW_PADDING,
     paddingVertical: spacing.sm,
-    borderRadius: radii.group,
+    borderRadius: radii.surface,
     backgroundColor: colors.sheetGroup
   },
   foldedAskIcon: { width: 14, alignItems: 'center', justifyContent: 'center' },
@@ -58,7 +58,11 @@ export const styles = themedStyleSheet((colors) => ({
   line: { fontSize: typography.bodySize, lineHeight: 20, color: colors.textMuted },
   none: { paddingHorizontal: LIST_ROW_PADDING, paddingTop: spacing.xs },
   actor: { fontWeight: '500', color: colors.textSecondary },
-  inline: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  edits: { gap: spacing.xs },
+  inline: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.xs },
+  inlineText: { flexShrink: 1, minWidth: 0 },
+  // One text line tall, so it stays by the first line of a long title.
+  chevron: { height: 20, justifyContent: 'center' },
   chevronClosed: { transform: [{ rotate: '-90deg' }] },
   diff: {
     marginTop: 2,

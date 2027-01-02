@@ -1,8 +1,10 @@
 import type { Repo } from '#shared/repository/repo-types'
 import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
 import {
+  includesComposedSearchText,
   matchComposedSearchText,
   toComposedSearchQuery,
+  toSearchWords,
   type ComposedSearchQuery
 } from '#shared/quick-open/quick-open-path-search'
 import { foldSearchText } from '#shared/locale-lowercase-index'
@@ -20,10 +22,13 @@ export function isRepoSearchQueryTooLarge(
   return isClipboardTextByteLengthOverLimit(query, maxBytes)
 }
 
-export type RepoSearchQuery = ComposedSearchQuery
+export type RepoSearchQuery = ComposedSearchQuery & { words: readonly ComposedSearchQuery[] }
 
 export function toRepoSearchQuery(rawQuery: string): RepoSearchQuery {
-  return toComposedSearchQuery(foldSearchText(rawQuery.trim()))
+  return {
+    ...toComposedSearchQuery(foldSearchText(rawQuery.trim())),
+    words: toSearchWords(rawQuery)
+  }
 }
 
 // The index is only a ranking score (fallback hits index the composed text).
@@ -54,13 +59,22 @@ export function repoSearchScore(
   }
   // Name hits outrank paths (#379); paths only disambiguate fallback matches.
   const pathIndex = lowestMatchIndex(paths, query)
-  return pathIndex === null ? null : PATH_SCORE_OFFSET + pathIndex
+  if (pathIndex !== null) {
+    return PATH_SCORE_OFFSET + pathIndex
+  }
+  const text = foldSearchText([...names, ...paths].join('\n'))
+  return query.words.every((word) => includesComposedSearchText(text, word))
+    ? PATH_SCORE_OFFSET * 2
+    : null
 }
 
-export function searchRepos(repos: readonly Repo[], rawQuery: string): readonly Repo[] {
+export function searchRepos<T extends Pick<Repo, 'displayName'> & { path?: string }>(
+  repos: readonly T[],
+  rawQuery: string
+): readonly T[] {
   return searchByNameAndPath(repos, rawQuery, (repo) => ({
     names: [repo.displayName],
-    paths: [repo.path]
+    paths: repo.path ? [repo.path] : []
   }))
 }
 

@@ -88,6 +88,24 @@ export class BotGroupStore {
     this.backend.replyIntents.deleteBotGroupReplyIntent(order)
   }
 
+  reserveRemoteHandOff(
+    ...args: Parameters<BotGroupDb['mail']['reserveBotGroupRemoteHandOff']>
+  ): void {
+    this.backend.mail.reserveBotGroupRemoteHandOff(...args)
+  }
+
+  hasRemoteHandOff(mailId: string): boolean {
+    return this.backend.mail.hasBotGroupRemoteHandOff(mailId)
+  }
+
+  pendingRemoteHandOffs(afterId: number) {
+    return this.backend.mail.listBotGroupRemoteHandOffs(afterId)
+  }
+
+  deleteRemoteHandOff(mailId: string): void {
+    this.backend.mail.deleteBotGroupRemoteHandOff(mailId)
+  }
+
   /**
    * Keeps the newer of this and the saved post; true when it was kept. Order is the room's
    * message sequence: a post is at its own, a reply just after the newest post stored when it

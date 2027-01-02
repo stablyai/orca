@@ -11,7 +11,7 @@ export function ListStepMark({ n, done }: { n: number; done: boolean }) {
   return (
     <View style={[styles.step, done && styles.stepDone]}>
       {done ? (
-        <Check size={13} color={colors.onAccent} strokeWidth={3} />
+        <Check size={13} color={colors.bgBase} strokeWidth={3} />
       ) : (
         <Text style={styles.stepNumber}>{n}</Text>
       )}
@@ -29,6 +29,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
     // bgRaised is the group's own colour in dark; the translucent fill shows on both.
     backgroundColor: colors.translucentFill
   },
-  stepDone: { backgroundColor: colors.accentBlue },
+  stepDone: { backgroundColor: colors.textPrimary },
   stepNumber: { fontSize: 12, fontWeight: '600', color: colors.textSecondary }
 }))

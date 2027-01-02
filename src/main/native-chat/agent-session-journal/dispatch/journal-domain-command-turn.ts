@@ -189,7 +189,7 @@ export function applyJournalDomainCommandTurn(
               ownerFence: stored?.ownerFence ?? dispatch.fence,
               turnScope: mutation.turnScope
             },
-            item: stored ? journalItemRevisionValue(stored.item, next) : next,
+            item: stored ? journalItemRevisionValue(stored.item, next, savedAt) : next,
             ...(stored ? { previous: stored } : {}),
             stopSettle,
             hidden: stored?.hidden ?? false,

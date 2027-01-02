@@ -239,7 +239,7 @@ export function MobileSessionBotItemsHost({
       leaveBotItemsPage(pageKey)
     }
     if (current && hostId) {
-      actionsRef.current.hostRouter.replace(hostStackHostRoute(hostId))
+      actionsRef.current.hostRouter.dismissTo(hostStackHostRoute(hostId))
     }
   }, [hostId, pageKey])
   const home = useMemo(
@@ -305,8 +305,9 @@ export function MobileSessionBotItemsHost({
   const connected = connState === 'connected'
   // A drop the link heals by itself dims nothing and takes no field away.
   const online = connected || presentedConnState === 'connected'
-  const hostName =
-    (server ? server.name : controllerHostName) || t('bots.items.thisComputer', 'The computer')
+  const knownHostName = server ? server.name : controllerHostName
+  const hostNameKnown = Boolean(knownHostName)
+  const hostName = knownHostName || t('bots.items.thisComputer', 'The computer')
   const hostKey = hostId ? hostBotsKey(hostId, executionHost) : ''
   // Drawn by the page, inside this session's dictation and Connect trips; memoized so unrelated session renders do not republish.
   const page = useMemo<BotItemsPageHost | null>(() => {
@@ -330,6 +331,7 @@ export function MobileSessionBotItemsHost({
             connected={connected}
             online={online}
             hostName={hostName}
+            hostNameKnown={hostNameKnown}
             hostId={hostId}
             executionHost={executionHost}
             worktreeId={worktreeId}
@@ -372,6 +374,7 @@ export function MobileSessionBotItemsHost({
     connected,
     online,
     hostName,
+    hostNameKnown,
     worktreeId,
     hostKey,
     openChatBeside,

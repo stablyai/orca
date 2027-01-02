@@ -4,31 +4,56 @@ import { findNameNodeAtCursor } from './lexical-name-scope'
 /** Function parameters and locals are not visible past these, not even in a nested `fn`. */
 const ITEM_TYPE = /(?:_item|_definition|_declaration)$/
 
-/** The parameter or local variable that the plain name at the 1-based cursor means or declares. */
-export function findRustLocalDeclaration(
+/** Resolve Self::Item only in the trait that declares it. `#[cfg]` can declare it there more than once. */
+function findTraitTypes(user: Node, name: string): Node[] {
+  const path = user.parent
+  if (path?.type !== 'scoped_type_identifier' || path.childForFieldName('path')?.text !== 'Self') {
+    return []
+  }
+  let body = path.parent
+  while (body && body.type !== 'declaration_list') {
+    body = body.parent
+  }
+  if (body?.parent?.type !== 'trait_item') {
+    return []
+  }
+  const declared = body.namedChildren.flatMap((member) => {
+    const isType = /^(?:associated_type|type_item)$/.test(member?.type ?? '')
+    const declaredName = isType ? member?.childForFieldName('name') : null
+    return declaredName && isNamed(declaredName, name) ? [declaredName] : []
+  })
+  // The definition query already lists `type Item = u8;`, and hover needs it from there.
+  return declared.some(({ parent }) => parent?.type === 'associated_type') ? declared : []
+}
+
+/** The local declarations that the name at the 1-based cursor can refer to. */
+export function findRustLocalDeclarations(
   tree: Tree,
   symbolName: string,
   lineNumber: number,
   column: number
-): Node | null {
+): Node[] {
   const user =
     findNameNodeAtCursor(tree, symbolName, lineNumber, column) ??
     findNameNodeAtCursor(tree, `r#${symbolName}`, lineNumber, column)
+  if (user?.type === 'type_identifier') {
+    return findTraitTypes(user, symbolName)
+  }
   if (!user || !/^(?:shorthand_field_)?identifier$/.test(user.type) || !isPlainName(user)) {
-    return null
+    return []
   }
   for (let node = user; node.parent; node = node.parent) {
     const { parent } = node
     const declared = findVisibleNames(parent, node, symbolName)
     if (declared.length > 0) {
-      return declared.find(({ id }) => id === user.id) ?? declared[0]
+      return [declared.find(({ id }) => id === user.id) ?? declared[0]]
     }
     const isItem = ITEM_TYPE.test(parent.type) && parent.type !== 'let_declaration'
     if (isItem || (parent.type === 'block' && declaresItem(parent, symbolName))) {
-      return null
+      return []
     }
   }
-  return null
+  return []
 }
 
 /** `r#opts` and `opts` are the same name. */

@@ -133,7 +133,11 @@ export default function TaskProjectSourceCombobox({
     if (!trimmed) {
       return groups
     }
-    return groups.filter((group) => searchRepos(group.sources, trimmed).length > 0)
+    // Why per word: name and path are separate fields, so a person may type them in any order.
+    const words = trimmed.split(/\s+/)
+    return groups.filter((group) =>
+      words.every((word) => searchRepos(group.sources, word).length > 0)
+    )
   }, [groups, query])
   const showHostLabels = useMemo(() => hasMultipleTaskProjectHosts(groups), [groups])
   const allSelected =

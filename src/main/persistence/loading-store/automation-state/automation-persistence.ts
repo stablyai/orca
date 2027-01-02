@@ -35,6 +35,10 @@ import {
   type AutomationDefinitionOperations
 } from '../../scheduling-automations/automation-definition-operations'
 import { deleteAutomation as deleteAutomationOperation } from '../../scheduling-automations/automation-definition-removal'
+import {
+  automationClocks,
+  putMovedAutomations as putMovedAutomationsOperation
+} from '../../scheduling-automations/automation-moved-with-bot'
 import { foldAutomationEvent as foldAutomationEventOperation } from '../../scheduling-automations/automation-run-occurrence-folding'
 import { moveAutomationRunChat as moveAutomationRunChatOperation } from '../../scheduling-automations/automation-run-chat-move'
 import {
@@ -67,6 +71,7 @@ import {
   listAutomationsForScope as listAutomationsForScopeOperation
 } from '../../scheduling-automations/automation-owner-projection'
 
+import { departureOf } from '#shared/bots/move/bot-move'
 import type { StoreRuntimeState } from '../store-runtime-state'
 import type { WriteFlushBarrierOperations } from '../profile-writing/write-flush-barriers'
 import type { ProfilePreferences } from '../profile-preferences/profile-preferences'
@@ -85,6 +90,16 @@ export class AutomationPersistence {
     private readonly flushBarriers: WriteFlushBarrierOperations,
     private readonly preferences: ProfilePreferences
   ) {}
+
+  /** Its bot is on its way to another computer or owner: it stays due, here or there. */
+  leavesWithBot({ bot }: Pick<Automation, 'bot'>): boolean {
+    const { state } = this.runtime
+    return (
+      bot !== undefined &&
+      (departureOf(state, bot.botId) ?? Reflect.get(state, `botOldOwner:${bot.botId}`)) !==
+        undefined
+    )
+  }
 
   listAutomations(): Automation[] {
     return listAutomationsOperation(this.runtime.state)
@@ -185,6 +200,14 @@ export class AutomationPersistence {
 
   deleteAutomation(id: string, options?: { expectedOwner?: AutomationOwnerPrecondition }): void {
     deleteAutomationOperation(this.getAutomationDefinitionOperations(), id, options)
+  }
+
+  automationClocks(automations: readonly Automation[]): Record<string, number> {
+    return automationClocks(automations, this.getAutomationDefinitionOperations().storageAuthority)
+  }
+
+  putMovedAutomations(...args: ArgsAfterOperations<typeof putMovedAutomationsOperation>): void {
+    putMovedAutomationsOperation(this.getAutomationDefinitionOperations(), ...args)
   }
 
   createAutomationRun(...args: ArgsAfterOperations<typeof createAutomationRunOperation>) {

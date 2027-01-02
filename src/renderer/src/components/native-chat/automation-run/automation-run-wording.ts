@@ -112,6 +112,8 @@ const KEYS: Record<AutomationRunCopyKey, string> = {
   'what.github.security_alert': 'components.native-chat.automationRun.what.github.security_alert',
   'what.github.workflow_finished':
     'components.native-chat.automationRun.what.github.workflow_finished',
+  'what.github.release_published':
+    'components.native-chat.automationRun.what.github.release_published',
   'what.slack.mentioned': 'components.native-chat.automationRun.what.slack.mentioned',
   'what.slack.message': 'components.native-chat.automationRun.what.slack.message',
   'what.slack.reaction': 'components.native-chat.automationRun.what.slack.reaction',
