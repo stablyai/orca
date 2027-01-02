@@ -3344,7 +3344,19 @@
         "targetHost": "Liaisons sur l’hôte",
         "checkShort": "Vérifier",
         "emptyState": "Aucun secret pour le moment",
-        "hostUnsupported": "Mettez à jour Orca sur {{host}} pour y gérer les secrets."
+        "hostUnsupported": "Mettez à jour Orca sur {{host}} pour y gérer les secrets.",
+        "saveAgain": "Orca n’a reçu aucune réponse. Enregistrez à nouveau le secret par précaution.",
+        "clearAgain": "Orca n’a reçu aucune réponse. Effacez à nouveau la valeur par précaution.",
+        "reconnectToRetry": "Reconnectez l’ordinateur, puis réessayez.",
+        "saveFailedHere": "Impossible d’enregistrer {{name}} sur cet appareil.",
+        "saveFailedOnHost": "Impossible d’enregistrer {{name}} sur {{host}}.",
+        "clearFailedHere": "Impossible d’effacer {{name}} sur cet appareil.",
+        "clearFailedOnHost": "Impossible d’effacer {{name}} sur {{host}}.",
+        "saveUnsureHere": "{{name}} n’est peut-être pas enregistré sur cet appareil.",
+        "saveUnsureOnHost": "{{name}} n’est peut-être pas enregistré sur {{host}}.",
+        "clearUnsureHere": "{{name}} est peut-être encore enregistré sur cet appareil.",
+        "clearUnsureOnHost": "{{name}} est peut-être encore enregistré sur {{host}}.",
+        "updateToRetry": "Mettez à jour Orca sur cet ordinateur, puis réessayez."
       },
       "hub": {
         "general": "Général",
@@ -34058,7 +34070,6 @@
     },
     "row": {
       "deleteTitle": "Supprimer {{name}} ?",
-      "deleteDescription": "Son dossier reste à {{path}}, avec son âme et sa mémoire.",
       "deleteConfirm": "Supprimer le bot",
       "rename": "Renommer",
       "resume": "Reprendre le bot",
@@ -34083,8 +34094,7 @@
       "waitingForUntil": "Attend {{label}} · jusqu’à {{time}}",
       "connecting": "Connexion…",
       "share": "Partager…",
-      "permissionNeeded": "Autorisation requise",
-      "deleteDescriptionNoPath": "Son dossier reste sur {{host}}, avec son âme et sa mémoire."
+      "permissionNeeded": "Autorisation requise"
     },
     "items": {
       "chatDeletedFallback": "Le chat d’origine a été supprimé. Ouvre Home Chat à la place.",
@@ -37449,6 +37459,7 @@
       "changed": "Quelque chose a changé. {{name}} n'a pas encore été supprimé.",
       "agentCopies_one": "{{agents}} garde sa propre copie des discussions.",
       "agentCopies_other": "{{agents}} gardent leurs propres copies des discussions.",
+      "botOnly": "{{name}} sera supprimé définitivement. Ses discussions et fichiers restent.",
       "agentCopies_many": "{{agents}} gardent leurs propres copies des discussions."
     },
     "move": {
@@ -38389,9 +38400,6 @@
   "sidebarPill": {
     "avail": "Mise à jour d’Orca",
     "details": "Détails",
-    "dl": "Téléchargement à {{p}} %",
-    "orcaFail": "Échec de la mise à jour d’Orca",
-    "prep": "Préparation…",
     "ready": "Orca prêt",
     "readyTitle": "Orca v{{v}} prêt"
   },
@@ -39127,6 +39135,38 @@
     "limit": "Vous pouvez épingler jusqu’à {{count}} sites web. Désépinglez-en d’abord un.",
     "iconUpload": "Importer une image…",
     "iconCustom": "Votre image",
-    "iconFailed": "Impossible d’utiliser cette image. Essayez avec un fichier PNG, JPEG, WebP, SVG ou ICO de 10 Mo maximum."
+    "iconFailed": "Impossible d’utiliser cette image. Essayez avec un fichier PNG, JPEG, WebP, SVG ou ICO de 10 Mo maximum.",
+    "unpinFromRail": "Désépingler de la barre d’application",
+    "pinToRail": "Épingler à la barre d’application",
+    "pinHost": "Épingler {{host}} à la barre d’application",
+    "pinHostDescription": "Ouvrez-le depuis n’importe quel espace de travail",
+    "searchDescription": "Site web épinglé · {{address}}",
+    "addWebsite": "Site web…",
+    "groupTitle": "Sites web",
+    "pinned": "{{name}} épinglé",
+    "open": "Ouvrir",
+    "editShort": "Modifier",
+    "unpin": "Désépingler le site web",
+    "pinAction": "Épingler un site web…",
+    "saveFailed": "Impossible d’enregistrer vos sites web épinglés. Réessayez.",
+    "pinTitle": "Épingler un site web",
+    "pinDescription": "Gardez n’importe quel site à portée de clic, depuis tous les espaces de travail.",
+    "options": "Options",
+    "signedInAs": "Utiliser les connexions de",
+    "save": "Enregistrer",
+    "pin": "Épingler",
+    "signIn": {
+      "label": "Aide à la connexion",
+      "title": "Restez connecté à {{name}}.",
+      "onPage": "Connectez-vous une fois sur la page ci-dessous.",
+      "either": "Connectez-vous une fois ci-dessous ou importez votre connexion depuis un autre navigateur.",
+      "import": "Importer la connexion…",
+      "dismiss": "Masquer l’aide à la connexion"
+    },
+    "pinThisInstead": "Épingler plutôt cette page",
+    "unpinned": "{{name}} désépinglé",
+    "undo": "Annuler",
+    "openedInTab": "{{host}} ouvert dans un onglet du navigateur",
+    "rename": "Renommer"
   }
 }

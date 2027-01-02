@@ -75,7 +75,8 @@ export function installMainWindowShortcutRouting(args: {
         keybindings: options.keybindings,
         matchOptions: focusedShortcutContext,
         isAutoRepeat,
-        target: mainWindow.webContents
+        target: mainWindow.webContents,
+        hasActiveWorkspace: focus.hasActiveWorkspace()
       })
     ) {
       return true
