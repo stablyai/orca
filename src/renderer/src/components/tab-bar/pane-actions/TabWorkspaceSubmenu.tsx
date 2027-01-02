@@ -32,7 +32,7 @@ export function TabWorkspaceSubmenu(props: Props): React.JSX.Element {
     <ContextMenuSub>
       <ContextMenuSubTrigger className="[&>svg:last-child]:size-3.5">
         <FolderInput className="size-3.5 shrink-0" />
-        {t('tabMove.menuItem', 'Move to Workspace')}
+        {t('tabMove.menuItem', 'Workspace')}
       </ContextMenuSubTrigger>
       <ContextMenuSubContent
         animation="none"

@@ -14,12 +14,16 @@ import {
   prepareWorktreePushTargetWithExec,
   remoteAlreadyMatchesUrl,
   restoreUpstreamAfterMaterialize,
-  trackReusedForkBranch
+  trackReusedForkBranch,
+  type ForkRemoteConfigQueue
 } from './worktree-push-target-setup'
 import {
   buildNarrowForkFetchRefspec,
   forkRemoteTrackingRefExists
 } from '../refs/fork-remotes/fork-remote-refspec'
+import { dedupeInFlightRun } from '#shared/concurrency/in-flight-run-dedupe'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import { findEnclosingGitDir } from '../source-control/resolve-git-dir'
 import { migrateForkRemoteRefspecs } from './worktree-push-target-refspec-migration'
 import { isWslMoveWorktreeBlocked } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 import type { HostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
@@ -29,9 +33,30 @@ import { readAllWorktreeMetaForHost } from '../../persistence/host-qualified-wor
 const DEFERRED_PUSH_TARGET_FETCH_TIMEOUT_MS = 60_000
 // Coalesce spawn/sync materialization so competing remote adds cannot strand duplicates.
 const worktreePushTargetMaterializeInflight = new Map<string, Promise<GitPushTarget>>()
+const forkBranchFetchInflight = new Map<string, Promise<void>>()
 
-function worktreePushTargetMaterializeKey(repoPath: string, remoteName: string): string {
-  return `${repoPath}::${remoteName}`
+// Linked worktrees share one config file, so its writes take turns. Fetches stay outside: a hung one must not hold up siblings.
+const forkRemoteConfigQueues = new Map<string, Promise<void>>()
+
+async function resolveForkRemoteConfigKey(
+  repoPath: string,
+  gitOptions: { wslDistro?: string }
+): Promise<string> {
+  return (await findEnclosingGitDir(repoPath, gitOptions))?.commonDir ?? repoPath
+}
+
+function forkRemoteConfigQueue(configKey: string): ForkRemoteConfigQueue {
+  return (write) => runKeyedSerializedOperation(forkRemoteConfigQueues, configKey, write)
+}
+
+// Bound only network fetch; local remote/config probes retain normal untimed behavior.
+function forkRemoteGitExec(gitOptions: { wslDistro?: string }): GitRemoteExec {
+  return (args, cwd) =>
+    gitExecFileAsync(args, {
+      cwd,
+      ...gitOptions,
+      ...(args[0] === 'fetch' ? { timeout: DEFERRED_PUSH_TARGET_FETCH_TIMEOUT_MS } : {})
+    })
 }
 
 export async function prepareWorktreePushTarget(
@@ -44,14 +69,9 @@ export async function prepareWorktreePushTarget(
   hostId?: ExecutionHostId
 ): Promise<GitPushTarget> {
   await validateGitPushTarget(repoPath, target, gitOptions)
+  const queueConfig = forkRemoteConfigQueue(await resolveForkRemoteConfigKey(repoPath, gitOptions))
   const prepared = await prepareWorktreePushTargetWithExec(
-    // Bound only network fetch; local remote/config probes retain normal untimed behavior.
-    (args, cwd) =>
-      gitExecFileAsync(args, {
-        cwd,
-        ...gitOptions,
-        ...(args[0] === 'fetch' ? { timeout: DEFERRED_PUSH_TARGET_FETCH_TIMEOUT_MS } : {})
-      }),
+    forkRemoteGitExec(gitOptions),
     repoPath,
     target,
     (existingRemote) =>
@@ -63,11 +83,12 @@ export async function prepareWorktreePushTarget(
             hostId
           )
         : false,
-    (host) => isGitHubHostAuthenticated(host, repoPath, null, gitOptions)
+    (host) => isGitHubHostAuthenticated(host, repoPath, null, gitOptions),
+    queueConfig
   )
   // Narrow legacy fork remotes opportunistically without adding migration latency to creation.
   if (store && repoId) {
-    void migrateForkRemoteRefspecs(repoPath, repoId, store, gitOptions)
+    void migrateForkRemoteRefspecs(repoPath, repoId, store, gitOptions, queueConfig)
   }
   return prepared
 }
@@ -83,35 +104,44 @@ export async function materializeWorktreePushTargetRemote(
   if (!target.remoteUrl || target.remoteCreated) {
     return target
   }
-  const execGit: GitRemoteExec = (args, cwd) => gitExecFileAsync(args, { cwd, ...gitOptions })
-  if (await remoteAlreadyMatchesUrl(execGit, repoPath, target.remoteName, target.remoteUrl)) {
-    return runForkRemoteAdoption(repoPath, target, () =>
-      adoptExistingForkRemoteForBranch(
-        execGit,
-        repoPath,
-        target,
-        gitOptions,
-        store,
-        repoId,
-        worktree
-      )
-    )
-  }
-  const key = worktreePushTargetMaterializeKey(repoPath, target.remoteName)
+  const execGit = forkRemoteGitExec(gitOptions)
+  const { remoteName, branchName, remoteUrl } = target
+  const configKey = await resolveForkRemoteConfigKey(repoPath, gitOptions)
+  const queueConfig = forkRemoteConfigQueue(configKey)
+  const reused = await queueConfig(async () => {
+    if (!(await remoteAlreadyMatchesUrl(execGit, repoPath, remoteName, remoteUrl))) {
+      return false
+    }
+    await trackReusedForkBranch(execGit, repoPath, remoteName, branchName)
+    return true
+  })
+  // Two forks can share a preferred remote name.
+  const key = `${configKey}::${remoteUrl}::${remoteName}::${branchName}`
   const existing = worktreePushTargetMaterializeInflight.get(key)
   if (existing) {
-    // Join the remote mint, then adopt this caller's branch; failed mints roll back, so propagate rather than writing ghost config.
+    // Join even when the remote already exists: a failed mint rolls it back, so its error must reach this caller.
     await existing
-    return runForkRemoteAdoption(repoPath, target, () =>
-      adoptExistingForkRemoteForBranch(
-        execGit,
-        repoPath,
-        target,
-        gitOptions,
-        store,
-        repoId,
-        worktree
-      )
+    return materializeWorktreePushTargetRemote(
+      repoPath,
+      target,
+      store,
+      repoId,
+      gitOptions,
+      worktree
+    )
+  }
+  if (reused) {
+    await dedupeInFlightRun(forkBranchFetchInflight, key, () =>
+      fetchMissingForkBranch(execGit, repoPath, target)
+    )
+    return adoptExistingForkRemoteForBranch(
+      execGit,
+      repoPath,
+      target,
+      store,
+      repoId,
+      worktree,
+      queueConfig
     )
   }
   const promise = prepareWorktreePushTarget(
@@ -122,9 +152,11 @@ export async function materializeWorktreePushTargetRemote(
     gitOptions,
     worktree?.hostId
   )
-    .then((prepared) => restoreUpstreamAfterMaterialize(execGit, repoPath, prepared))
+    .then((prepared) =>
+      queueConfig(() => restoreUpstreamAfterMaterialize(execGit, repoPath, prepared))
+    )
     .then((prepared) => {
-      persistMaterializedPushTargetIfChanged(store, worktree, prepared, target.remoteName)
+      persistMaterializedPushTargetIfChanged(store, worktree, prepared, remoteName)
       return prepared
     })
     .finally(() => {
@@ -136,38 +168,33 @@ export async function materializeWorktreePushTargetRemote(
   return promise
 }
 
+// Config widening imports no refs; fetch missing tracking refs before upstream assignment while repeat calls stay local.
+async function fetchMissingForkBranch(
+  execGit: GitRemoteExec,
+  repoPath: string,
+  { remoteName, branchName }: GitPushTarget
+): Promise<void> {
+  if (!(await forkRemoteTrackingRefExists(execGit, repoPath, remoteName, branchName))) {
+    await fetchDespiteSubmoduleFailure(
+      ['fetch', '--no-tags', remoteName, buildNarrowForkFetchRefspec(remoteName, branchName)],
+      (args) => execGit(args, repoPath)
+    )
+  }
+}
+
 // Remote reuse still needs this branch's refspec, tracking ref and upstream, including after the initial materialization.
 async function adoptExistingForkRemoteForBranch(
   execGit: GitRemoteExec,
   repoPath: string,
   target: GitPushTarget,
-  gitOptions: { wslDistro?: string },
   store: WorktreePushTargetStore | null | undefined,
   repoId: string | undefined,
-  worktree: HostWorktreeTarget | undefined
+  worktree: HostWorktreeTarget | undefined,
+  queueConfig: ForkRemoteConfigQueue
 ): Promise<GitPushTarget> {
-  await trackReusedForkBranch(execGit, repoPath, target.remoteName, target.branchName)
-  // Config widening imports no refs; fetch missing tracking refs before upstream assignment while repeat calls stay local.
-  if (
-    !(await forkRemoteTrackingRefExists(execGit, repoPath, target.remoteName, target.branchName))
-  ) {
-    // Bound this network fetch like the full-mint path.
-    await fetchDespiteSubmoduleFailure(
-      [
-        'fetch',
-        '--no-tags',
-        target.remoteName,
-        buildNarrowForkFetchRefspec(target.remoteName, target.branchName)
-      ],
-      (args) =>
-        gitExecFileAsync(args, {
-          cwd: repoPath,
-          ...gitOptions,
-          timeout: DEFERRED_PUSH_TARGET_FETCH_TIMEOUT_MS
-        })
-    )
-  }
-  const restored = await restoreUpstreamAfterMaterialize(execGit, repoPath, target)
+  const restored = await queueConfig(() =>
+    restoreUpstreamAfterMaterialize(execGit, repoPath, target)
+  )
   // Persist inherited Orca ownership for orphan cleanup; derive repo ID because IPC and runtime callers supply different context.
   const ownerRepoId = repoId ?? (worktree ? getRepoIdFromWorktreeId(worktree.id) : undefined)
   const owned =
@@ -178,30 +205,6 @@ async function adoptExistingForkRemoteForBranch(
   const adopted = owned ? { ...restored, remoteCreated: true } : restored
   persistMaterializedPushTargetIfChanged(store, worktree, adopted, target.remoteName)
   return adopted
-}
-
-// Serialize per-remote adoption: concurrent git config writes can fail locks or duplicate refspecs.
-const forkRemoteAdoptionQueue = new Map<string, Promise<unknown>>()
-
-function runForkRemoteAdoption<T>(
-  repoPath: string,
-  target: GitPushTarget,
-  run: () => Promise<T>
-): Promise<T> {
-  const key = worktreePushTargetMaterializeKey(repoPath, target.remoteName)
-  const previous = forkRemoteAdoptionQueue.get(key)
-  const next = previous ? previous.then(run, run) : run()
-  const settled = next.then(
-    () => undefined,
-    () => undefined
-  )
-  forkRemoteAdoptionQueue.set(key, settled)
-  void settled.finally(() => {
-    if (forkRemoteAdoptionQueue.get(key) === settled) {
-      forkRemoteAdoptionQueue.delete(key)
-    }
-  })
-  return next
 }
 
 // Deferred creation bypasses create-time metadata writes; persist ownership or reused remote names for cleanup and status.

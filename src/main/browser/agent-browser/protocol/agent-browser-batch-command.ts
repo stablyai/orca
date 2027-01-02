@@ -26,6 +26,7 @@ export type AgentBrowserRunOptions = {
   cliArgv?: boolean
   onDispatch?: () => void
   onFreshLaunch?: (step: number) => void
+  onWarning?: (warning: string) => void
 }
 
 export type OnBrowserLaunch = (relaunched: boolean, step?: number) => void
@@ -35,7 +36,7 @@ type AgentBrowserBatchEntry = { result?: unknown }
 /** Parses --json output; Orca's own one-command batch reply becomes the single-command envelope. */
 export function parseAgentBrowserJsonOutput(
   stdout: string,
-  { cliArgv = false, onFreshLaunch }: AgentBrowserRunOptions = {},
+  { cliArgv = false, onFreshLaunch, onWarning }: AgentBrowserRunOptions = {},
   onBrowserLaunch?: OnBrowserLaunch
 ): AgentBrowserEnvelope {
   const parsed = JSON.parse(stdout)
@@ -53,6 +54,9 @@ export function parseAgentBrowserJsonOutput(
     }
   }
   const [entry] = parsed
+  if (typeof entry?.warning === 'string') {
+    onWarning?.(entry.warning)
+  }
   return withoutDaemonLifecycle(
     {
       success: entry?.success,
@@ -90,6 +94,11 @@ function withoutLifecycle(
     }
   }
   return rest
+}
+
+/** agent-browser reports success with this warning when the page kept the element's state; warnings are joined by newlines. */
+export function isAgentBrowserNoEffectWarning(warning: string): boolean {
+  return /^effect_not_observed:/m.test(warning)
 }
 
 /** Every snapshot form (plain, --full, --delta) answers with `snapshot`; annotated screenshots with `annotations`. */

@@ -23,6 +23,7 @@ import {
 import { useHeldBotItemMoves } from './bot-item-held-moves'
 import { readBotItems } from './bot-item-operations'
 import { useHeldItemCloses, withHeldClose } from './needs-you-held-answers'
+import { retireClosedPhoneBotItemHeldAnswers } from './use-phone-bot-item-question-steps'
 
 export type PhoneBotItems = {
   /** The last good read, with any Closed pages read past it; null until one lands. It may be an earlier
@@ -158,8 +159,8 @@ export function usePhoneBotItems({
     const askedAt = botItemAskCardDraftsClock()
     void readBotItems(client, botId, { chatIds }).then((answer) => {
       if (answer.kind === 'read') {
-        // Whether shown or not, the host said these items closed.
         retireClosedBotItemAskCardDrafts(hostKey, botId, answer.value.items, askedAt)
+        retireClosedPhoneBotItemHeldAnswers(hostKey, botId, answer.value.items, askedAt)
       }
       if (!current) {
         return
@@ -302,6 +303,7 @@ async function readClosedPages(
       return null
     }
     retireClosedBotItemAskCardDrafts(hostKey, botId, answer.value.items, askedAt)
+    retireClosedPhoneBotItemHeldAnswers(hostKey, botId, answer.value.items, askedAt)
     items.push(
       ...answer.value.items.filter((item) => item.status === 'done' || item.status === 'canceled')
     )

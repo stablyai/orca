@@ -13,7 +13,7 @@ import {
 import type { WorktreeCatalogObservation } from '../../../workspaces/catalog/repo-worktree-catalog-observation'
 import { skipsOversizedAdminProbe } from './repo-worktree-admin-fingerprint'
 import {
-  isWorktreeAdminWatchLive,
+  isWorktreeAdminWatchCovering,
   WORKTREE_SCAN_ADMIN_RECONCILE_INTERVAL_MS
 } from './worktree-scan-admin-budget'
 
@@ -109,7 +109,7 @@ export function watchedOversizedWorktreeScanTtlMs(
     !known?.current ||
     known.latestScanFailed ||
     !skipsOversizedAdminProbe(known.observation) ||
-    !isWorktreeAdminWatchLive(repo.id)
+    !isWorktreeAdminWatchCovering(repo.id, known.observation.watchCoverageToken)
   ) {
     return baseTtlMs
   }

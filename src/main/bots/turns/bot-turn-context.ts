@@ -49,10 +49,19 @@ import type { BotRulesOwner } from './bot-preamble'
 import { botTurnFirstRunRules, carriesBotFirstRunRules } from './bot-turn-first-run'
 import type { BotHomeFilesystem } from '../workspaces/bot-home'
 import { type BotMemoryRecord, createBotMemoryRecord } from '../soul-memory/bot-memory-record'
+import type { BotSoulRecord } from '../soul-memory/bot-soul-record'
 
 export type { BotTurnContext } from './bot-turn-context-types'
 
 const NO_FIRST_RUN: BotFirstRun = { active: () => false, turnReplied: () => null }
+
+type BotTurnFileRecords = {
+  memory: Pick<
+    BotMemoryRecord,
+    'started' | 'version' | 'changedBesides' | 'removedSince' | 'after' | 'noted' | 'history'
+  >
+  soul?: Pick<BotSoulRecord, 'hears' | 'look' | 'wrote'>
+}
 
 export function createBotTurnContext(
   fs: Pick<BotHomeFilesystem, 'readText' | 'replaceText' | 'writeText'> &
@@ -66,11 +75,10 @@ export function createBotTurnContext(
     sessionId: string,
     message: AgentJournalMessageItem
   ) => Promise<string | null> = async () => null,
-  /** Each bot's MEMORY.md as Orca last recorded it, which Forget also updates. */
-  record: Pick<
-    BotMemoryRecord,
-    'started' | 'version' | 'changedBesides' | 'removedSince' | 'after' | 'noted' | 'history'
-  > = createBotMemoryRecord(fs),
+  /** Each bot's MEMORY.md as Orca last recorded it, which Forget also updates, and who looks at its SOUL.md. */
+  { memory: record, soul }: BotTurnFileRecords = {
+    memory: createBotMemoryRecord(fs)
+  },
   linkedSkills: BotTurnLinkedSkills = NO_BOT_TURN_LINKED_SKILLS,
   /** The chats and live work visible to this turn. */
   recentChats: BotTurnNotes['recentChats'] = async () => null,
@@ -168,6 +176,7 @@ export function createBotTurnContext(
     update(sessionId, rewoundBotTurnFiles(stored, held, context))
     const recorded = given.get(sessionId) ?? stored
     const receiptVersion = record.version(stored.botId)
+    soul?.look(stored.botId, stored.folder)
     const noteId = personTurn ? id : undefined
     const [entry, files, topics, work, recent, unanswered] = await Promise.all([
       relinked(sessionId, stored),
@@ -243,6 +252,7 @@ export function createBotTurnContext(
         firstRunEnd.clear(sessionId)
       }
       record.started(botId, files.memory)
+      soul?.look(botId, folder)
       given.set(
         sessionId,
         launchedBotTurnGiven({
@@ -333,7 +343,7 @@ export function createBotTurnContext(
     },
     turnEnded: (sessionId, turnId, readItems, writeNote, _ended, recordBotContextKeys) => {
       const done = endBotTurnMemory(
-        { fs, chats, record, given, update, readTopics, compactionGeneration },
+        { fs, chats, record, soul, given, update, readTopics, compactionGeneration },
         sessionId,
         turnId,
         readItems,

@@ -98,6 +98,8 @@ let snapshot: Snapshot = {
   settings: { size: BASE_TEXT_SIZE, font: DEFAULT_FONT, lineSpacing: 'default' },
   stored: false
 }
+// The size being picked, shown but not saved yet.
+let previewed: number | null = null
 // A change made while a read is in flight wins over that older read.
 let changeCount = 0
 let writes: Promise<void> = Promise.resolve()
@@ -148,7 +150,7 @@ function reloadNativeChatTextSettings(): Promise<void> {
     .catch(() => undefined)
 }
 
-// A page's pinch lands in the app's mirror, which keeps Settings current; our own writes are already adopted.
+// A size picked in a page's chat lands in the app's mirror, which keeps Settings current; our own writes are already adopted.
 subscribeMirroredKey(NATIVE_CHAT_TEXT_KEY, (raw, source) => {
   if (source === 'page') {
     changeCount += 1
@@ -159,7 +161,12 @@ subscribeMirroredKey(NATIVE_CHAT_TEXT_KEY, (raw, source) => {
 function adoptStored(raw: string | null): void {
   const stored = parseSettings(raw)
   pickedFont = stored?.font ?? null
-  adopt(stored?.settings ?? null)
+  const settings = stored?.settings ?? null
+  adopt(
+    previewed === null
+      ? settings
+      : { ...(settings ?? defaultNativeChatTextSettings()), size: previewed }
+  )
 }
 // Read on load: a page's chat chunk loads after its storage arrives, so the first frame has the saved size.
 // An edit waits for this read, so it never merges into the defaults and overwrites what was saved.
@@ -183,6 +190,7 @@ function persist(
 ): Promise<void> {
   changeCount += 1
   const change = changeCount
+  previewed = null
   pickedFont = font
   adopt(settings)
   // Queue writes so a slower earlier save cannot land after a newer one.
@@ -203,6 +211,19 @@ export function updateNativeChatTextSettings(
 ): Promise<void> {
   const save = () => persist({ ...snapshot.settings, ...change }, change.font ?? pickedFont)
   return hydrated ? save() : hydration.then(save)
+}
+
+/** Shows a size in the chats as it is being picked; `updateNativeChatTextSettings` saves the pick. */
+export function previewNativeChatTextSize(size: number): void {
+  previewed = clampNativeChatTextSize(size)
+  adopt({ ...snapshot.settings, size: previewed })
+}
+
+/** Saves a size still only shown: a drag the system cut short never said it ended. */
+export function saveNativeChatTextSizePreview(): void {
+  if (previewed !== null) {
+    void updateNativeChatTextSettings({ size: previewed })
+  }
 }
 
 /** Puts the defaults back; returns what puts the person's choices back, or null when there are none. */
@@ -226,21 +247,24 @@ export function useNativeChatTextSettings(): NativeChatTextSettings {
 }
 
 /** For the chat view: an open page rereads the settings each time the app republishes its storage. */
-export function useNativeChatTextSettingsFollowingShell(): NativeChatTextSettings {
+export function useNativeChatTextSettingsFollowingShell(): NativeChatTextSettings & {
+  fontScale: number
+} {
   const shellStorage = useShellStorage()
   useEffect(() => {
     if (shellStorage !== null) {
       void reloadNativeChatTextSettings()
     }
   }, [shellStorage])
-  return useNativeChatTextSettings()
+  const settings = useNativeChatTextSettings()
+  return { ...settings, fontScale: nativeChatFontScale(settings.size) }
 }
 
 export function nativeChatFontScale(size: number): number {
   return size / BASE_TEXT_SIZE
 }
 
-/** The saved text size as a scale, for what sits outside the transcript's pinch. */
+/** The text size as a scale. */
 export function useNativeChatFontScale(): number {
   return nativeChatFontScale(useNativeChatTextSettings().size)
 }

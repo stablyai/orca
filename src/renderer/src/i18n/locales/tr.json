@@ -477,6 +477,11 @@
         "settingPath": "Ayarlar › Deneysel › Birleşik kenar çubuğu",
         "close": "Kapat",
         "failed": "Yeni kenar çubuğu kaydedilemedi. Yeniden deneyin."
+      },
+      "statusTip": {
+        "title": "İleti dizilerini duruma göre gruplandırın",
+        "body": "Nelerin sizi beklediğini ve nelerin tamamlandığını bir bakışta görün. Bunu istediğiniz zaman İleti dizisi seçenekleri bölümünde değiştirebilirsiniz.",
+        "accept": "Duruma göre gruplandır"
       }
     },
     "agentElsewhere": "{{workspace}} içinde"
@@ -2182,6 +2187,10 @@
       "approveForMe": "benim yerime onayla",
       "agentStatusHooks": {
         "wslDescription": "Ajanların çalıştığını, beklediğini veya tamamladığını gösterin. Kapatmak bu WSL ana bilgisayarındaki Orca durum kancalarını durdurur; Windows köprüsüyle paylaşılan kanca girdileri yerinde kalır."
+      },
+      "codexAppVisibility": {
+        "title": "Codex sohbetlerini ChatGPT uygulamasında gizle",
+        "description": "Bot ve worker sohbetleri gibi yeni Codex sohbetleri de Codex ve ChatGPT uygulamalarının sohbet listelerinde görünmez. Codex 0.169 veya sonrası gerekir."
       },
       "codexHistorySharing": {
         "title": "Codex geçmişini hesaplar arasında paylaş",
@@ -7352,8 +7361,8 @@
             "b4cdd9314e": "Ekranı Temizle",
             "resetTerminal": "Terminali Sıfırla",
             "8c17d6786d": "Bölmeyi kapat",
-            "copyTerminalId": "Terminal Kimliğini Kopyala",
-            "2cf85a6a55": "Bölme kimliğini kopyala",
+            "copyTerminalId": "Terminal Kimliği",
+            "2cf85a6a55": "Bölme Kimliği",
             "06c2b0f043": "Bölme boyutlarını eşitle",
             "98bccf4fa2": "Bölmeyi Aşağı Böl",
             "20e565d865": "Bölmeyi Sağa Böl",
@@ -7765,9 +7774,7 @@
             "cb3eadefd2": "Mavi",
             "20baa43c05": "Yok",
             "60f958ec75": "Sekmeyi Sabitle",
-            "417722e9c2": "Sekme Sabitlemesini Kaldır",
-            "splitTerminalRight": "Bölmeyi sağa böl",
-            "splitTerminalDown": "Bölmeyi aşağı böl"
+            "417722e9c2": "Sekme Sabitlemesini Kaldır"
           },
           "TabBar": {
             "b1a132357f": "Yeni sekme",
@@ -7870,13 +7877,10 @@
             "left": "Sol",
             "down": "Aşağı",
             "up": "Yukarı",
-            "moveToPaneColumn": "Sekmeyi Bölüme Taşı"
+            "moveToPaneColumn": "Bölüm"
           },
           "EditorFileTabCloseButton": {
             "4655cf570e": "Sekmeyi kapat"
-          },
-          "TerminalTabSplitMenuSection": {
-            "splitTerminal": "Terminali böl"
           },
           "TerminalTabLeadingIcon": {
             "7ab2964bea": "Okunmamış ajan tamamlanması"
@@ -23796,7 +23800,10 @@
         "agentSwitchDropsApprovals": "{{targetAgent}} işlem yapmadan önce onay isteyemiyor; bu nedenle onay istenirken sohbet {{agent}} ile devam ediyor.",
         "agentSwitchFailed": "Ajan değiştirilemediği için bu sohbet {{agent}} ile devam ediyor.",
         "permissionCheckUnavailable": "{{agent}} araç izinlerini kontrol edemedi. Bazı işlemler çalıştırılmadı. Bu sohbette devam edebilirsiniz.",
-        "antigravityAuthUnreachable": "Antigravity, oturumunuzu doğrulamak için Google'a ulaşamadı."
+        "antigravityAuthUnreachable": "Antigravity, oturumunuzu doğrulamak için Google'a ulaşamadı.",
+        "promptAnswerInvalidDate": "\"{{field}}\" için geçerli bir tarih (YYYY-MM-DD) gerekiyor.",
+        "promptAnswerInvalidDateTime": "\"{{field}}\" için saat dilimi farkı içeren geçerli bir tarih ve saat (YYYY-MM-DDTHH:MM:SSZ) gerekiyor.",
+        "promptAnswerInvalidValue": "\"{{field}}\" geçerli bir yanıt değil."
       },
       "writeNotice": {
         "notDoneReadHistory": "Bu sohbetin geçmişi yüklenemedi.",
@@ -23884,7 +23891,8 @@
         "pickDropsApprovals": "Bu ajan işlem yapmadan önce onay isteyemiyor ve bu sohbet onay gerektiriyor; bu nedenle sohbet kendi ajanıyla devam ediyor.",
         "pickUnavailable": "Bu ajan, sohbetin çalıştığı bilgisayarda kullanılamıyor; bu nedenle sohbet kendi ajanıyla devam ediyor. Ajanı o bilgisayara yükleyin veya başka bir ajan seçin.",
         "workerTaskOpen": "Bu sohbette hâlâ açık bir çalışan görevi var.",
-        "waitForWorkerTask": "Bu görev bittikten sonra tekrar deneyin."
+        "waitForWorkerTask": "Bu görev bittikten sonra tekrar deneyin.",
+        "promptAnswerInvalid": "Bu yanıt geçerli değil."
       },
       "taskList": {
         "title": "Görevler",
@@ -25500,7 +25508,8 @@
             "issue_closed": "Sorun kapatıldı",
             "deploy_finished": "Dağıtım tamamlandı",
             "security_alert": "Güvenlik uyarısı",
-            "workflow_finished": "Workflow çalıştırması tamamlandı"
+            "workflow_finished": "Workflow çalıştırması tamamlandı",
+            "release_published": "Sürüm yayımlandı"
           },
           "slack": {
             "mentioned": "Bahsetme",
@@ -25855,7 +25864,11 @@
         "titleCanContinueNow": "{{agent}} şimdi devam edebilir",
         "turnOnAutoContinue": "Sınır sıfırlandığında otomatik olarak devam et",
         "titleLimitHit": "Hesap kullanım sınırına ulaşıldı",
-        "titleIsBack": "{{agent}} yeniden kullanılabilir",
+        "titleSessionReset": "{{agent}} oturum sınırı sıfırlandı",
+        "titleWeeklyReset": "{{agent}} haftalık sınırı sıfırlandı",
+        "titleWeeklyModelReset": "{{agent}} haftalık model sınırı sıfırlandı",
+        "titleCreditsReset": "{{agent}} ek kullanım sınırı sıfırlandı",
+        "titleLimitReset": "{{agent}} sınırı sıfırlandı",
         "backAt": "Yeniden kullanılabilir: {{time}}",
         "backOn": "Yeniden kullanılabilir: {{time}}",
         "autoAt": "Otomatik devam: {{time}}",
@@ -26194,8 +26207,7 @@
         "BrowserTab": {
           "closeOthers": "Diğerlerini Kapat",
           "muteTab": "Sessize al",
-          "unmuteTab": "Sesi aç",
-          "moveToSplit": "Bölüme taşı"
+          "unmuteTab": "Sesi aç"
         },
         "EditorFileTabContextMenu": {
           "closeOthers": "Diğerlerini Kapat"
@@ -26480,11 +26492,11 @@
     },
     "terminalPane": {
       "TerminalContextMenu": {
-        "copySessionId": "Oturum Kimliğini Kopyala",
+        "copySessionId": "Oturum Kimliği",
         "copySessionIdSuccess": "Oturum Kimliği kopyalandı",
         "copySessionIdError": "Oturum kimliği kopyalanamadı",
         "copySessionIdUnavailable": "Kopyalanacak oturum kimliği yok",
-        "copyOrcaSessionId": "Orca Oturum Kimliğini Kopyala",
+        "copyOrcaSessionId": "Orca Oturum Kimliği",
         "orcaSessionIdTooltip": "Orca’nın bu ajana verdiği kimliktir. Ajanın CLI'sindeki oturum kimliğinden ayrıdır. Ajanlar Orca üzerinden birbirlerine başvururken bu kimliği kullanır.",
         "orcaSessionIdCopied": "Orca oturum kimliği kopyalandı",
         "orcaSessionIdCopyFailed": "Orca oturum kimliği kopyalanamıyor",
@@ -26693,7 +26705,11 @@
         "bareGitHubReferencesCopy": "Projenin sorunlarını ve pull request'lerini açar. owner/repo#123 ve tam URL'ler her zaman bağlantılı kalır.",
         "bareGitHubReferencesSearchNumber": "sorun numarası",
         "bareGitHubReferencesSearchAutolink": "otomatik bağlantı",
-        "bareGitHubReferencesSearchPreview": "önizleme"
+        "bareGitHubReferencesSearchPreview": "önizleme",
+        "promptHistoryTitle": "İstem geçmişi",
+        "promptHistoryCopy": "Yeni sohbetlerdeki son 50 isteminizi bu cihazda saklar. Kapatıldığında silinirler.",
+        "promptHistorySearchRecent": "son istemler",
+        "promptHistorySearchPrivacy": "gizlilik"
       },
       "voice": {
         "setupFailed": "Dikte ayarlanamadı.",
@@ -33098,6 +33114,7 @@
           "prReview": "PR incelemesi",
           "prUpdate": "PR güncellemesi",
           "securityAlert": "güvenlik uyarısı",
+          "release": "sürüm",
           "slackReaction": "Slack tepkisi",
           "slackReply": "Slack yanıtı",
           "webhook": "webhook"
@@ -33499,6 +33516,7 @@
         "githubDeployFinished": "Dağıtım tamamlandığında",
         "githubSecurityAlert": "Güvenlik uyarısı geldiğinde",
         "githubWorkflowFinished": "İş akışının çalışması sona erdiğinde",
+        "githubReleasePublished": "Bir sürüm yayımlandığında",
         "linearAssigned": "Linear’da size görev atandığında",
         "linearMentioned": "Linear’da sizden bahsedildiğinde",
         "linearIssueCreated": "Bir Linear sorunu oluşturulduğunda",
@@ -36529,8 +36547,7 @@
       "notItsOwn": "Başka bir şey kullanıyor olabileceği için klasörü kalır.",
       "changed": "Bir şey değişti, bu yüzden {{name}} henüz silinmedi.",
       "agentCopies_one": "{{agents}}, sohbetlerin kendi kopyasını tutar.",
-      "agentCopies_other": "{{agents}}, sohbetlerin kendi kopyasını tutar.",
-      "copiesLeft": "Bazı sohbetler hâlâ {{agents}} içinde olabilir."
+      "agentCopies_other": "{{agents}}, sohbetlerin kendi kopyasını tutar."
     },
     "wish": {
       "you": "siz",
@@ -36883,6 +36900,7 @@
     "noMatches": "“{{query}}” ile eşleşen dil yok.",
     "managePacks": "Eklentiler bölümünde göz at",
     "builtIn": "Yerleşik",
+    "officialPacks": "Resmi dil paketleri",
     "coverage": "%{{percent}} çevrildi",
     "installing": "Yükleniyor…",
     "changing": "Değiştiriliyor…",
@@ -37693,8 +37711,8 @@
     "claimFailed": "Yüzen terminal bu pencereye taşınamadı."
   },
   "tabWindow": {
-    "moveToNewWindow": "Yeni Pencereye Taşı",
-    "moveToWindow": "Pencereye Taşı",
+    "moveToNewWindow": "Yeni Pencere",
+    "moveToWindow": "Pencere",
     "moveGroupToNewWindow": "Grubu Yeni Pencereye Taşı",
     "moveGroupToWindow": "Grubu Pencereye Taşı",
     "busy": "Bu çalışma alanı zaten pencereler arasında taşınıyor.",
@@ -38250,16 +38268,33 @@
     "chooseDraftHost": "Bu taslağı göndermeden önce bir sunucu seçin.",
     "hostChanged": "Bu sunucu değişti. Göndermeden önce yeniden bir sunucu seçin.",
     "hostNeedsProject": "Proje gerekli",
-    "hostUnavailable": "Bu sunucu kullanılamıyor. Başka bir sunucu seçin."
+    "hostUnavailable": "Bu sunucu kullanılamıyor. Başka bir sunucu seçin.",
+    "promptHistory": {
+      "clear": "İstem geçmişini temizle",
+      "turnOff": "İstem geçmişini kapat",
+      "label": "Son istemler",
+      "search": "Son istemlerde ara",
+      "noMatches": "Eşleşen istem yok",
+      "copy": "İstemi kopyala",
+      "remove": "Geçmişten kaldır",
+      "cleared": "İstem geçmişi temizlendi",
+      "undo": "Geri al",
+      "turnedOff": "İstem geçmişi kapalı",
+      "turnedOffDetail": "Kayıtlı istemler silindi. Ayarlar > Sohbet ve ses > Sohbet arayüzü bölümünden yeniden açabilirsiniz.",
+      "options": "İstem geçmişi seçenekleri",
+      "changeFailed": "İstem geçmişi değiştirilemedi",
+      "removed": "İstem geçmişten kaldırıldı"
+    }
   },
   "tabMove": {
+    "moveTo": "Şuraya taşı…",
     "busy": "Bu sekme hâlâ başlatılıyor. Birazdan yeniden deneyin.",
     "stays": "Bu sekme kendi çalışma alanına ait.",
     "unsaved": "Başka bir pencereye taşımadan önce bu dosyayı kaydedin.",
     "alreadyOpen": "Bu dosya o çalışma alanında zaten açık.",
     "failed": "Sekme o çalışma alanına taşınamadı.",
     "otherHost": "Sekmeler yalnızca aynı ana makinedeki çalışma alanları arasında taşınabilir.",
-    "menuItem": "Çalışma Alanına Taşı"
+    "menuItem": "Çalışma Alanı"
   },
   "pullRequestSidebar": {
     "changes": "Değişiklikler",

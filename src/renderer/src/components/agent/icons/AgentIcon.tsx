@@ -1,18 +1,16 @@
 import type React from 'react'
-import { useId, useState, useSyncExternalStore } from 'react'
-import { getAgentCatalog, getAgentLabel } from '../../../lib/agent-catalog/agent-catalog'
+import { useId, useState } from 'react'
+import {
+  getAgentCatalog,
+  getAgentLabel,
+  resolveHostCustomAgentIcon
+} from '../../../lib/agent-catalog/agent-catalog'
 import { ClaudeIcon, DroidIcon, OpenAIIcon } from '@/components/status-bar/accounts/provider-icons'
 import { cn } from '@/lib/class-names'
 import { recomputeOn } from '@/lib/recompute-on'
-import {
-  hostStructuredAgentsVersion,
-  readRegisteredAgentIcon,
-  subscribeHostStructuredAgents
-} from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
+import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { useAppStateView } from '@/store/retained-views/app-state-view'
-import { readRuntimeStatusesForView } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { parseRoutableExecutionHostId } from '#shared/execution-host/execution-host'
 import { customAcpAgentIcon, type CustomAcpAgentIcon } from '#shared/acp/custom-acp-agent-icon'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
@@ -104,39 +102,35 @@ export function DynamicAgentIcon({
   size: number
   className?: string
 }): React.JSX.Element {
-  const agentsVersion = useSyncExternalStore(
-    subscribeHostStructuredAgents,
-    hostStructuredAgentsVersion
-  )
-  const view = useAppStateView()
-  const localConfig = useAppStoreKey('settings', (settings) =>
-    executionHostId !== undefined && parseExecutionHostId(executionHostId)?.kind !== 'local'
-      ? undefined
-      : (settings?.customAcpAgents?.find((entry) => entry.id === agent) ??
-        settings?.customCliAgents?.find((entry) => entry.id === agent))
-  )
+  const { revision, statuses } = useHostAgentCatalogRevision(executionHostId, agent)
+  const parsedHost =
+    executionHostId === undefined ? null : parseRoutableExecutionHostId(executionHostId)
+  const desktopConfig = useAppStoreKey('settings', (settings) => {
+    if (executionHostId === undefined || parsedHost?.kind === 'local') {
+      return (
+        settings?.customAcpAgents?.find((entry) => entry.id === agent) ??
+        settings?.customCliAgents?.find((entry) => entry.id === agent)
+      )
+    }
+    if (parsedHost?.kind === 'ssh') {
+      return settings?.customCliAgents?.find((entry) => entry.id === agent)
+    }
+    return undefined
+  })
   const resolvedIcon =
     icon ??
-    (localConfig
-      ? customAcpAgentIcon(localConfig)
-      : recomputeOn([agentsVersion, agent, executionHostId, view], () =>
-          readRegisteredAgentIcon(
-            agent,
-            executionHostId,
-            executionHostId !== undefined ? readRuntimeStatusesForView(view) : undefined
-          )
+    (desktopConfig
+      ? customAcpAgentIcon(desktopConfig)
+      : recomputeOn([revision, agent, executionHostId, statuses], () =>
+          resolveHostCustomAgentIcon(agent, executionHostId, statuses)
         ))
   const fallbackLetter = recomputeOn(
-    [agentsVersion, agent, executionHostId, label, localConfig?.name, view],
+    [revision, agent, executionHostId, label, desktopConfig?.name, statuses],
     () => {
       const source =
         label?.trim() ||
-        localConfig?.name?.trim() ||
-        getAgentLabel(
-          agent,
-          executionHostId,
-          executionHostId !== undefined ? readRuntimeStatusesForView(view) : undefined
-        ).trim()
+        desktopConfig?.name?.trim() ||
+        getAgentLabel(agent, executionHostId, statuses).trim()
       return Array.from(source)[0]?.toUpperCase() ?? '?'
     }
   )
