@@ -105,6 +105,17 @@ export async function handleStructuredAgentSessionCreate(
     })
   }
   if ('worktree' in params && params.forkFrom) {
+    if (
+      params.forkFrom.continueFromWorkspaceId !== undefined &&
+      (ctx.caller?.kind !== 'desktop' ||
+        params.firstMessage ||
+        params.options ||
+        params.optionsMode)
+    ) {
+      throw agentSessionRefusalError('agent_session_operation_invalid', {
+        reason: 'requestMalformed'
+      })
+    }
     await ensureHostInstalled(ctx, params.agent)
     return requireHost(ctx, params.agent).serializeCreateIntent(
       callerFor(ctx).callerKey,

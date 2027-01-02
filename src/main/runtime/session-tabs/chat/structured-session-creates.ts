@@ -139,6 +139,25 @@ export class StructuredSessionCreates {
       ? await resolveStructuredAgentSessionForkIntent({
           ...input,
           forkFrom: input.forkFrom,
+          resolveDestinationHome: async (location) => {
+            const resolveHome = this.host.accounts.homes.resolverFor(
+              input.agent,
+              input.worktree,
+              'launch',
+              hostLaunchDirectory
+            )
+            if (!resolveHome) {
+              throw agentSessionRefusalError('structured_agent_session_unsupported', {
+                reason: 'hostUnsupported'
+              })
+            }
+            await this.host.accounts.prepareLaunch(input.agent)
+            const launchEnv = this.host.accounts.launchEnv(
+              input.agent,
+              this.host.workspaces.requireStore().getSettings()
+            )
+            return resolveHome({ launchEnv, location }, 'ask')
+          },
           host: getStructuredAgentSessionHost(),
           location: await this.host.workspaces.locations.resolve(input.worktree)
         })

@@ -69,7 +69,7 @@ type NativeChatSideQuestionDelivery = 'sent' | 'failed' | 'unconfirmed'
 
 /** The chat a fork opened (or may have opened), and, for a side question, whether it went out. */
 export type NativeChatForkOutcome = {
-  chat?: { sessionId: string; executionHostId: ExecutionHostId }
+  chat?: { agent: TuiAgent; sessionId: string; executionHostId: ExecutionHostId }
   question?: NativeChatSideQuestionDelivery
 }
 
@@ -103,7 +103,7 @@ export async function launchNativeChatFork(
   const delivery = launch.promptDeliveryResult
     ? await sideQuestionDelivery(launch.promptDeliveryResult)
     : undefined
-  const chat = forkChat(launch)
+  const chat = { ...forkChat(launch), agent: request.agent }
   if (delivery === 'unconfirmed') {
     reportSideQuestion(request.agent, delivery)
     return { chat, question: delivery }
@@ -111,7 +111,10 @@ export async function launchNativeChatFork(
   if (failure && !(failure.error instanceof StructuredAgentSessionCreateAbandonedError)) {
     const unconfirmed = launch.isVisibilityUnknown()
     reportNativeChatForkFailure(request.agent, failure.error, unconfirmed)
-    return { ...(unconfirmed ? { chat } : {}), ...(delivery ? { question: delivery } : {}) }
+    return {
+      ...(unconfirmed && !request.forkFrom.continueFromWorkspaceId ? { chat } : {}),
+      ...(delivery ? { question: delivery } : {})
+    }
   }
   // The fork may have said so too, but it stays in the background.
   if (delivery === 'failed') {
