@@ -152,7 +152,7 @@ export const MANAGED_SERVER_HANDLERS: Record<string, CommandHandler> = {
           return 'To update anyway, re-run with --force --yes: any running chats end their current turns.'
         }
         return result.forceable === true && isOrcadUncountedTerminalsDeferral(result.code)
-          ? 'To update anyway, re-run with --force --yes: it goes ahead only if no terminal daemon is running, and terminals the server runs itself end.'
+          ? 'To update anyway, re-run with --force --yes: compatible terminal daemons stay running, and any terminals the server runs itself end.'
           : null
       }
     )

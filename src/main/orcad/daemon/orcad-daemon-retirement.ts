@@ -55,6 +55,7 @@ async function requestManagedIdleRetirement(
     }
     if (
       work.retained.length ||
+      work.chatOnly.length ||
       work.installed.some(({ instance, recorded }) => !instance || recorded > 0)
     ) {
       return { state: 'unverifiable' }

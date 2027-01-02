@@ -31,6 +31,24 @@ export type OrcadLiveDaemonCrossing =
   | { state: 'strands-live-terminals'; unattachable: readonly number[] }
   | { state: 'unverifiable' }
 
+type HostDaemonProtocolVerdict =
+  | { state: 'no-live-daemons' }
+  | { state: 'attachable' }
+  | { state: 'strands-live-terminals'; unattachable: readonly number[] }
+
+export function assessHostDaemonProtocols(
+  daemons: readonly number[],
+  incoming: OrcadDaemonProtocolFacts
+): HostDaemonProtocolVerdict {
+  if (daemons.length === 0) {
+    return { state: 'no-live-daemons' }
+  }
+  const unattachable = daemons.filter((protocol) => !orcadBuildCanAttachDaemon(incoming, protocol))
+  return unattachable.length === 0
+    ? { state: 'attachable' }
+    : { state: 'strands-live-terminals', unattachable }
+}
+
 /** A counted census of live terminals from a host that predates the protocol set, so it cannot name mixed generations. */
 export function censusNeedsHostDaemonProtocols(census: OrcadTerminalCensus): boolean {
   // An uncounted census is not crossed here: only force passes it, once the candidate proves no daemon alive.
