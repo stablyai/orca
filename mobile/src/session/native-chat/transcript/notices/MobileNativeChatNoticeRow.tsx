@@ -386,9 +386,7 @@ export function MobileNativeChatNoticeRow({
       if (notice.orcaStop?.cause === 'move' && !continueOffered) {
         return null
       }
-      const verify = muted
-        ? null
-        : antigravityVerificationAction(notice, look.tone, names.agentName, t)
+      const verify = muted ? null : antigravityVerificationAction(notice, look.tone, names.agent, t)
       const action = continueOffered
         ? {
             label: t('common.continue', 'Continue'),
