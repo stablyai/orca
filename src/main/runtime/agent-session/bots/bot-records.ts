@@ -44,7 +44,7 @@ export function createBotRecords(
         await import('../../rpc/methods/structured-sessions/creation/structured-agent-session-gate')
       const { deps } = await requireInstalledStructuredHost({ runtime: host.service })
       const root = agentSessionAttachmentStoreRoot(deps.journalDatabase.stateDirectory)
-      await writeMovedRecords(host.service.parts.bots.botItems, ...args, root)
+      return writeMovedRecords(host.service.parts.bots.botItems, ...args, root)
     },
     openMovedCards: async (botId) => {
       const { openMovedCards } = await import('../../../bots/move/bot-move-records')

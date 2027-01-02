@@ -509,6 +509,7 @@ describe('a bot that moves here', () => {
     const written: string[] = []
     const writeMovedRecords = async (_move: typeof move, path: string) => {
       written.push(readFileSync(path, 'utf8'))
+      return { paused: true, chatSessionId: 'its-home', avatarRevision: 2 }
     }
     // A card whose bot isn't there is given up for good.
     const opened: string[][][] = []
@@ -528,6 +529,9 @@ describe('a bot that moves here', () => {
     }
     await first.arrivals.open(move)
     expect(opened).toEqual([[[BOT_ID, 'Scout']]])
+    expect(first.bots.list()).toMatchObject([{ paused: true, chatSessionId: 'its-home' }])
+    // Else no picture can be given to it again.
+    expect(JSON.parse(textOf('bots', 'scout', 'bot.json'))).toMatchObject({ avatarRevision: 2 })
     await first.stop()
 
     const second = start()

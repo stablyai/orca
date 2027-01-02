@@ -142,7 +142,7 @@ async function packBot(
   const home = botHomeFolder(bot)
   const uploads = agentSessionAttachmentStoreRoot(root)
   const packing = holdTransfer(path, async () =>
-    packBotFolder(home, path, await readMovingRecords(botItems, botId, home, sessionIds, uploads))
+    packBotFolder(home, path, await readMovingRecords(botItems, bot, home, sessionIds, uploads))
   )
   const { leftOut, ...file } = await packing.catch(async (error: unknown) => {
     await discardChatFile(root, { id })
