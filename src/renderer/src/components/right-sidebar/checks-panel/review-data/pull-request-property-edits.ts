@@ -2,16 +2,15 @@ import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-c
 
 export type PropertyChanges<T> = { add: T[]; remove: T[] }
 
-/** What a pick settles: one label or reviewer, or all of them where only one can be on. */
-type Pick = { slot: string }
-type PropertyChange<T> = { item: T; on: boolean; pick: Pick }
+/** A pick settles its item and, when turned on, its slot; or every item where only one can be on. */
+type PropertyChange<T> = { item: T; on: boolean; pick: string[] }
 type PropertyChangeMap<T> = ReadonlyMap<string, PropertyChange<T>>
 
 /** How one kind of property, such as labels or reviewers, turns on and off. */
 export type PropertyRules<T> = {
   keyOf: (item: T) => string
   isOn: (item: T) => boolean
-  /** Shared by items that replace each other; its own key otherwise. */
+  /** Shared by items that replace each other when turned on; its own key otherwise. */
   slotOf?: (item: T) => string
   /** The item once turned on or off; null when it leaves the review. */
   turn: (item: T, on: boolean) => T | null
@@ -25,8 +24,8 @@ type PropertyEditsSnapshot<T> = {
   saving: boolean
 }
 
-/** The newest pick for each slot of each review. A Retry can be clicked long after, so it checks this. */
-const newestPicks = new Map<string, Pick>()
+/** The newest pick for each item and slot of each review. A Retry can be clicked long after, so it checks this. */
+const newestPicks = new Map<string, string[]>()
 
 export type PropertyEditsOwner<T> = {
   save: (changes: PropertyChanges<T>) => Promise<void>
@@ -115,10 +114,11 @@ class PullRequestPropertyEdits<T> {
   toggle(item: T, only = false): void {
     const { keyOf, isOn, slotOf = keyOf } = this.rules
     const key = keyOf(item)
-    const pick = { slot: JSON.stringify([this.reviewKey, only ? null : slotOf(item)]) }
-    newestPicks.set(pick.slot, pick)
     const current = this.snapshot.items
     const on = !current.some((other) => keyOf(other) === key && isOn(other))
+    const settles = only ? [null] : on ? [key, slotOf(item)] : [key]
+    const pick = settles.map((slot) => JSON.stringify([this.reviewKey, slot]))
+    pick.forEach((slot) => newestPicks.set(slot, pick))
     // Includes saved items a save under way is turning off, in case it is refused.
     const others = only && on ? [...this.saved, ...current].filter(isOn) : []
     this.waiting = new Map([
@@ -131,7 +131,8 @@ class PullRequestPropertyEdits<T> {
 
   /** Sends refused picks again, except those a newer pick has replaced. */
   private resend(refused: PropertyChangeMap<T>): void {
-    const newest = [...refused].filter(([, { pick }]) => newestPicks.get(pick.slot) === pick)
+    const isNewest = (pick: string[]): boolean => pick.every((key) => newestPicks.get(key) === pick)
+    const newest = [...refused].filter(([, { pick }]) => isNewest(pick))
     this.waiting = new Map([...this.waiting, ...newest])
     this.sendNext()
   }
