@@ -199,7 +199,6 @@ export function LinearIssueMarkdownDescriptionEditor({
       editable: !disabled,
       editorProps,
       onFocus: () => {
-        unsavedBlurRef.current = false
         mirrorMarkdownEditorFocus(true)
       },
       onBlur: ({ editor: nextEditor }) => {

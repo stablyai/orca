@@ -84,12 +84,11 @@ function useSaveTextOnClose(
   useSaveBeforeWindowClose(draftKey, saveShownFields)
   // A restart or update install skips the close guards.
   useEffect(() => {
-    const save = (): void => void saveShownFields()
-    window.addEventListener(ORCA_APP_RESTART_STARTED_EVENT, save)
-    window.addEventListener(ORCA_UPDATER_QUIT_AND_INSTALL_STARTED_EVENT, save)
+    window.addEventListener(ORCA_APP_RESTART_STARTED_EVENT, saveShownFields)
+    window.addEventListener(ORCA_UPDATER_QUIT_AND_INSTALL_STARTED_EVENT, saveShownFields)
     return () => {
-      window.removeEventListener(ORCA_APP_RESTART_STARTED_EVENT, save)
-      window.removeEventListener(ORCA_UPDATER_QUIT_AND_INSTALL_STARTED_EVENT, save)
+      window.removeEventListener(ORCA_APP_RESTART_STARTED_EVENT, saveShownFields)
+      window.removeEventListener(ORCA_UPDATER_QUIT_AND_INSTALL_STARTED_EVENT, saveShownFields)
     }
   }, [saveShownFields])
   const setTitleFocused = useCallback((focused: boolean): void => {
