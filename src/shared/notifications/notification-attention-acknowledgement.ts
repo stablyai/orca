@@ -47,10 +47,12 @@ export function notificationWasAcknowledged(
         attentionOriginWasRead(entry.origin, read)
     )
   }
-  if (isProtectedUnpositionedNotice(entry)) {
-    return false
-  }
-  if (options?.matchReadPane && typeof entry.paneKey === 'string' && entry.paneKey.length > 0) {
+  if (
+    options?.matchReadPane &&
+    !isProtectedUnpositionedNotice(entry) &&
+    typeof entry.paneKey === 'string' &&
+    entry.paneKey.length > 0
+  ) {
     const entryPaneKey = toHostSessionPaneKey(entry.paneKey)
     if (
       acknowledgement.reads.some(
