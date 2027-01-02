@@ -5545,8 +5545,12 @@
     },
     "nativeChatText": {
       "heading": "텍스트",
-      "footer": "채팅에서 두 손가락으로 글자 크기를 조절하세요.",
+      "footer": "텍스트 크기는 각 채팅의 메뉴에도 있습니다.",
       "size": "텍스트 크기",
+      "smaller": "텍스트 작게",
+      "larger": "텍스트 크게",
+      "sizeReset": "재설정",
+      "sizeEverywhere": "모든 채팅에 적용됩니다.",
       "sizeDefault": "기본값",
       "sizePoints": "{{size}}pt",
       "sizeSpoken": "{{size}}포인트",
