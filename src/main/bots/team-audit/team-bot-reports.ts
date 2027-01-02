@@ -128,6 +128,11 @@ export class TeamBotReports {
     return this.sending
   }
 
+  /** For quit: what waits is on the disk. */
+  settled(): Promise<void> {
+    return this.writer.settled()
+  }
+
   stop(): void {
     clearTimeout(this.retry)
   }

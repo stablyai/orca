@@ -80,6 +80,7 @@ function serve(options: { on?: boolean; answer?: ConnectorResult<undefined> } = 
     file: () => join(dir, 'bot-share-roles.json'),
     bots: () => bots,
     changed: () => {},
+    account: () => state.account,
     reports
   })
   const save = (before: BotShare[], after: BotShare[]) => roles.sharesSaved('bot-1', before, after)
@@ -123,6 +124,14 @@ describe('what a team’s audit log is told of its bots', () => {
       { action: 'level_changed', actor: OWNER, person: 'usr_cleo', level: 'admin' },
       { action: 'access_removed', actor: 'usr_admin', person: 'usr_cleo' },
       { action: 'access_declined', actor: 'usr_cleo' }
+    ])
+
+    // Nor for who is signed in on the owner's computer now.
+    host.state.account = 'usr_other'
+    as(undefined, () => host.save([joined], []))
+    host.state.account = OWNER
+    expect(await host.lines()).toEqual([
+      { action: 'access_removed', actor: 'usr_other', person: 'usr_cleo' }
     ])
 
     // Also where a call once started what now runs by itself.

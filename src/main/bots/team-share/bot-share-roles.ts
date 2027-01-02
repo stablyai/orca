@@ -64,12 +64,6 @@ const shareStands = (share: BotShare): boolean => share.kind === 'invite' || bot
 
 type TeamChanges = ReadonlyMap<string, BotTeam | null>
 
-/** The account whose call this is; undefined for what Orca does by itself. */
-function actorOf(team: BotTeam): string | undefined {
-  const person = getActiveRpcPerson()
-  return person && (person.teammate ?? team.ownerId)
-}
-
 export class BotShareRoles {
   private loaded: ReadonlyMap<string, BotTeam> | null = null
   /** The file is there but can't be read: whoever has a bot through a team waits. */
@@ -322,10 +316,17 @@ export class BotShareRoles {
     }
   }
 
+  /** The account whose call this is; undefined for what Orca does by itself. */
+  private actor(): string | undefined {
+    const person = getActiveRpcPerson()
+    // Another account than the bot's owner may be signed in here by now.
+    return person && (person.teammate ?? this.deps.account?.() ?? undefined)
+  }
+
   private reportShares(botId: string, before: Bot['shares'], after: Bot['shares']): void {
     const team = this.deps.reports?.isOn() ? this.teamOf(botId) : undefined
     if (team) {
-      const changes = shareListChanges(before ?? [], after ?? [], actorOf(team))
+      const changes = shareListChanges(before ?? [], after ?? [], this.actor())
       this.report(
         botId,
         undefined,
@@ -341,11 +342,8 @@ export class BotShareRoles {
   ): void {
     for (const [botId, team] of this.deps.reports?.isOn() ? switched : []) {
       const had = before.get(botId)
-      const owned = team ?? had
-      if (owned) {
-        const changes = teamSwitchChanges(had, team, this.sharesOf(botId), actorOf(owned))
-        this.report(botId, deleted, changes)
-      }
+      const changes = teamSwitchChanges(had, team, this.sharesOf(botId), this.actor())
+      this.report(botId, deleted, changes)
     }
   }
 
