@@ -172,6 +172,7 @@ async function routeServerCall(
   const db = runtime.parts.orchestration.getOrchestrationDb()
   if (request.method === 'orchestration.workerList') {
     const runId = stringField(values, 'run')
+    const live = values.live === true
     // A Run lists what it placed there, as its coordinator; no Run lists the server as a whole.
     const latest = runId ? latestRunLink(db, runId, server.environmentId) : undefined
     if (latest?.state === 'closed') {
@@ -180,26 +181,42 @@ async function routeServerCall(
     const link = latest?.state === 'open' ? latest : undefined
     if (runId && !link) {
       assertListedRunExists(db, runId)
+      if (live && values.cursor !== undefined) {
+        throw new OrchestrationError(
+          'worker_list_cursor_expired',
+          'This Run has no listing on the paired server. Restart without --cursor.'
+        )
+      }
       return {
         handled: true,
-        result: emptyWorkerListPage(numberField(values, 'limit') ?? ORCHESTRATION_FLEET_PAGE_MAX)
+        result: {
+          ...emptyWorkerListPage(numberField(values, 'limit') ?? ORCHESTRATION_FLEET_PAGE_MAX),
+          ...(live ? { live: true } : {})
+        }
       }
     }
     const forwarded = paramsForServer(access, values)
     try {
-      return {
-        handled: true,
-        result: link
-          ? await forwardToLink(runtime, { link }, request.method, access, values)
-          : await runtime.parts.orchestration.callOrchestrationWorkerServer(
-              server.environmentId,
-              request.method,
-              forwarded,
-              READ_TIMEOUT_MS,
-              undefined,
-              { expectedEnvironmentPairingRevision: server.pairingRevision }
-            )
+      const result = link
+        ? await forwardToLink(runtime, { link }, request.method, access, values)
+        : await runtime.parts.orchestration.callOrchestrationWorkerServer(
+            server.environmentId,
+            request.method,
+            forwarded,
+            READ_TIMEOUT_MS,
+            undefined,
+            { expectedEnvironmentPairingRevision: server.pairingRevision }
+          )
+      if (
+        live &&
+        !(result && typeof result === 'object' && 'live' in result && result.live === true)
+      ) {
+        throw new OrchestrationError(
+          'incompatible_runtime',
+          `The paired server ${server.name} does not support worker-list --live. Update it and retry.`
+        )
       }
+      return { handled: true, result }
     } catch (error) {
       const closed = link && getRemoteRunLink(db, link.conversation_id)?.state === 'closed'
       if (
