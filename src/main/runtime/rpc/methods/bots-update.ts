@@ -1,4 +1,5 @@
 // `bots.update`: the owner-only fields refused to anyone else, then the update and what follows it.
+import { isBotLevelsReleased } from '#shared/bots/sharing/bot-levels-release'
 import { BOT_WORK_CHOICES_REFUSAL } from '#shared/bots/settings/bot-work-choices'
 import { ownersRequestOnly } from './bots/access/owner-turn'
 import type { BotUpdateParams } from '../../../../shared/rpc-contract/bots-params'
@@ -13,6 +14,10 @@ import { stopPausedBot } from '../../../bots/chats/bot-pause-stop'
 import { releaseHeldBotMail } from '../../../bots/chats/bot-paused-mail'
 import { InvalidArgumentError, type RpcContext } from '../core'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
+import {
+  choosesOfferedProjects,
+  teammateProjectChoices
+} from '../../../bots/workspaces/bot-project-choices'
 import {
   NOT_FOR_AGENTS,
   NOT_FOR_AGENTS_REFUSAL,
@@ -36,10 +41,47 @@ import { botProjectIds, normalizeBotProjectIds, type Bot } from '#shared/bot-typ
 import { BOT_TELEGRAM_OFF } from '../../../../shared/connector-bot-telegram-contract'
 import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 
-const PROJECT_FIELDS = new Set<keyof BotUpdateParams['updates']>(['projectId', 'projectIds'])
+type BotUpdateField = keyof BotUpdateParams['updates']
+
+const PROJECT_FIELDS = new Set<BotUpdateField>([
+  'projectId',
+  'projectIds',
+  'projectSecretGrants',
+  'skillProjects'
+])
 
 function sameIds(left: readonly string[], right: readonly string[]): boolean {
   return left.length === right.length && left.every((id, index) => id === right[index])
+}
+
+/** An edit made under another project than the bot has now. An older Orca of the owner's doesn't say which
+ *  it was made under; that counts only once a teammate chose the project, which its window may not show yet. */
+function refuseMisplacedEdit(
+  { forProjectId, updates }: BotUpdateParams,
+  current: Bot,
+  isTeammate: boolean
+): void {
+  if (!isBotLevelsReleased()) {
+    return
+  }
+  if (forProjectId !== undefined && forProjectId !== (current.projectId ?? null)) {
+    throw new InvalidArgumentError('This bot’s project just changed. Try again.')
+  }
+  const project =
+    updates.projectId !== undefined
+      ? updates.projectId
+      : updates.projectIds !== undefined
+        ? (normalizeBotProjectIds(updates.projectIds ?? [])[0] ?? null)
+        : forProjectId
+  if (
+    updates.projectSecretGrants?.length &&
+    !project &&
+    (isTeammate || current.projectByTeammate)
+  ) {
+    throw new InvalidArgumentError(
+      'A teammate changed this bot’s project. Update Orca on this computer to change its secrets.'
+    )
+  }
 }
 
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
@@ -102,6 +144,14 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   let projectChanged = false
   const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }
   const updatePromise = context.runtime.parts.bots.records.update(params.botId, (current) => {
+    refuseMisplacedEdit(params, current, isTeammate)
+    if (
+      isTeammate &&
+      [...PROJECT_FIELDS].some((field) => u[field] !== undefined) &&
+      !choosesOfferedProjects(u, current, teammateProjectChoices(context.runtime, current))
+    ) {
+      throw new InvalidArgumentError('This project can’t be chosen from your computer.')
+    }
     prior.setup = { agent: current.agent, ...(current.launch ? { launch: current.launch } : {}) }
     const setupFields = preparedSetup ? preparedSetup.resolve(current) : undefined
     if (
@@ -122,7 +172,10 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
           ? normalizeBotProjectIds(normalized.projectId ? [normalized.projectId] : [])
           : null
     projectChanged = nextProjectIds !== null && !sameIds(botProjectIds(current), nextProjectIds)
-    return normalized
+    // With the project itself: an edit coming right after it already sees whose choice it was.
+    return projectChanged
+      ? { ...normalized, projectByTeammate: isTeammate ? true : undefined }
+      : normalized
   })
   const bot = await updatePromise.catch(sw.onFail)
   if (u.paused === true) {

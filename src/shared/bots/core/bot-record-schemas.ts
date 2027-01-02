@@ -300,6 +300,9 @@ export const BotSchema = lazyZodSchema(() =>
       .max(BOT_MAX_BOUND_PROJECTS)
       .optional()
       .catch(undefined),
+    /** A teammate chose `projectId`, so an edit of its secrets must name the project it was made under.
+     *  Gone once the owner chooses one. Older hosts drop it. */
+    projectByTeammate: z.literal(true).optional().catch(undefined),
     /** Explicit owner-approved subset of the bound Project's declared secret names this bot may use.
      *  Absent or malformed reads as none — never ambient inheritance. */
     projectSecretGrants: z

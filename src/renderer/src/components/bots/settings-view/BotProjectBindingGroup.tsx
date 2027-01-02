@@ -42,6 +42,9 @@ import {
   botProjectSecretGrantAtLimit,
   toggleBotProjectBinding
 } from './bot-project-binding-model'
+import { useSharedBotProjects } from './use-shared-bot-projects'
+
+type PickerProject = Pick<Project, 'id' | 'displayName' | 'badgeColor'> & Partial<Project>
 
 type BotProjectBindingGroupProps = {
   bot: Bot
@@ -116,7 +119,7 @@ function BotProjectPickerPopover({
   disabled: boolean
   standalone: boolean
   boundIds: readonly string[]
-  availableProjects: readonly Project[]
+  availableProjects: readonly PickerProject[]
   multiSupported: boolean
   onStandalone: () => void
   onToggleProject: (projectId: string) => void
@@ -188,9 +191,10 @@ export function BotProjectBindingGroup({
 }: BotProjectBindingGroupProps): React.JSX.Element {
   const t = useTranslate()
   const controlsOff = useContext(SettingsControlsOffContext)
+  const shared = useSharedBotProjects(bot)
   // Choices and binding metadata come from the bot's own host: a twin project on this computer
   // can share the id with a different name and different secret declarations.
-  const catalog = useBotHostProjectCatalog(bot.hostId)
+  const catalog = useBotHostProjectCatalog(bot.hostId, shared === null)
   const storeProjects = useAppStoreKey('projects')
   const projectHostSetups = useAppStoreKey('projectHostSetups')
   const repos = useAppStoreKey('repos')
@@ -203,18 +207,23 @@ export function BotProjectBindingGroup({
       displayName: getHostRepo(project, reposById, bot.hostId)?.displayName ?? project.displayName
     }))
   }, [bot.hostId, catalog.projects, repos])
-  const ready = catalog.status === 'ready'
+  const ready = (shared?.state ?? catalog.status) === 'ready'
   // Not while loading: the controls would flash dimmed each time the page opens.
-  const disabled = controlsOff || catalog.status === 'unavailable'
+  const disabled = controlsOff || (shared === null && catalog.status === 'unavailable')
   const [open, setOpen] = useState(false)
   const [pendingIds, setPendingIds] = useState<string[] | null>(null)
   const pendingSeq = useRef(0)
   const boundIds = pendingIds ?? botProjectIds(bot)
   const standalone = botProjectBindingIsStandalone(boundIds)
   const boundKey = boundIds.join('\0')
-  const boundRows = botProjectBindingRows(boundIds, hostProjects)
+  // A shared bot's projects are the owner's, which this computer's lists leave out.
+  const knownProjects: readonly PickerProject[] = shared?.projects ?? hostProjects
+  const boundRows = botProjectBindingRows(boundIds, knownProjects)
   const boundProjects = boundRows.flatMap((row) => (row.kind === 'project' ? [row.project] : []))
   const availableProjects = useMemo(() => {
+    if (shared?.projects) {
+      return shared.projects
+    }
     const bound = new Set(boundKey ? boundKey.split('\0') : [])
     return hostProjects
       .filter((project) => {
@@ -231,7 +240,7 @@ export function BotProjectBindingGroup({
         )
       })
       .sort((left, right) => compareDisplayName(left.displayName, right.displayName))
-  }, [bot.hostId, boundKey, hostProjects, projectHostSetups, repos])
+  }, [bot.hostId, boundKey, hostProjects, projectHostSetups, repos, shared?.projects])
   const declaredSecrets = botProjectDeclaredSecrets(boundProjects)
   const grantedSet = new Set(bot.projectSecretGrants ?? [])
   const grantLimitReached = grantedSet.size >= BOT_MAX_PROJECT_SECRET_GRANTS
@@ -274,6 +283,29 @@ export function BotProjectBindingGroup({
       ? [...grantedSet].filter((entry) => entry !== name)
       : [...grantedSet, name]
     void update({ projectSecretGrants: next })
+  }
+
+  // Never "None" for a project not read yet.
+  if (shared && shared.state !== 'ready') {
+    const failed = shared.state === 'failed'
+    return (
+      <SettingsInsetRow
+        icon={<FolderKanban />}
+        title={t('bots.settingsView.project', 'Project')}
+        detail={
+          failed
+            ? t('settings.bots.skills.projectsFailed', 'Couldn’t load this host’s projects.')
+            : t('settings.bots.skills.loadingProjects', 'Loading projects…')
+        }
+        end={
+          failed ? (
+            <Button variant="outline" size="xs" onClick={shared.retry}>
+              {t('settings.bots.retry', 'Retry')}
+            </Button>
+          ) : null
+        }
+      />
+    )
   }
 
   return (
