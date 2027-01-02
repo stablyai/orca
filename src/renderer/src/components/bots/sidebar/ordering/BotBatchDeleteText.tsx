@@ -1,11 +1,13 @@
 // What Delete says for several bots: one text for all of them.
 import type React from 'react'
 import { DialogDescription } from '@/components/ui/dialog'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { agentCopiesText } from '#shared/bots/deletion/bot-delete-copy'
 import type { Bot } from '#shared/bot-types'
 import { joinSentences } from '#shared/text/sentence-joining'
-import { botAgentNames } from '../../core/bot-presentation'
+import { botAgentLabel } from '../../core/bot-presentation'
 import { deleteQuestionText, type BotToDelete } from '../../core/use-delete-bot'
 
 type Translate = ReturnType<typeof useTranslate>
@@ -127,17 +129,37 @@ export function BotBatchDeleteText({
   soFar: BotDeleteOutcomes | null
 }): React.JSX.Element {
   const t = useTranslate()
+  const locale = useIntlLocale()
+  const hostIds = new Set(asked.map(({ bot }) => bot.hostId))
+  const singleHostId = hostIds.size === 1 ? asked[0]?.bot.hostId : undefined
+  const { revision, statuses } = useHostAgentCatalogRevision(singleHostId)
   const names = asked.map(({ bot }) => bot.name)
   // Only the text for one bot has its name, and not for one on an older Orca.
   const named = asked.length === 1 && asked[0].plan !== null
-  const agents = [...new Set(asked.flatMap(({ plan }) => plan?.agentsKeepingCopies ?? []))].sort()
-  const copies = asked.length > 1 ? agentCopiesText(t, agents, botAgentNames) : ''
+  const bodyText = recomputeOn([revision, statuses], () => {
+    const agentLabels = [
+      ...new Set(
+        asked.flatMap(({ bot, plan }) =>
+          (plan?.agentsKeepingCopies ?? []).map((agent) =>
+            botAgentLabel(agent, bot.hostId, singleHostId ? statuses : undefined)
+          )
+        )
+      )
+    ].sort()
+    const copies =
+      asked.length > 1
+        ? agentCopiesText(t, agentLabels, (labels) =>
+            new Intl.ListFormat(locale, { type: 'conjunction' }).format(labels)
+          )
+        : ''
+    return joinSentences([questionText(t, asked), copies])
+  })
   return (
     <DialogDescription asChild>
       <div className="space-y-2 break-words">
         {soFar ? <p>{deletedSoFarText(t, soFar)}</p> : null}
         {named ? null : <p>{namesText(t, names)}</p>}
-        <p>{joinSentences([questionText(t, asked), copies])}</p>
+        <p>{bodyText}</p>
       </div>
     </DialogDescription>
   )
