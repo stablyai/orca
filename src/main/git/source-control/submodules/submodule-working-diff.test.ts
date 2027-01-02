@@ -90,6 +90,12 @@ it('shows actual child edits and deletions after the submodule HEAD moves', asyn
   })
 })
 
+it('leaves files out that differ only between the two submodule commits', async () => {
+  await writeFile(join(child, 'working.txt'), 'working local edit\n')
+  const status = await getSubmoduleStatus(parent, 'vendor', { uncommittedOnly: true })
+  expect(status.entries.map((entry) => entry.path)).toEqual(['working.txt'])
+})
+
 it('keeps the rename source when a conflict replaces the submodule range row', async () => {
   await git(child, ['mv', 'range.txt', 'moved.txt'])
   await commit(child, 'rename')

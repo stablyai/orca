@@ -18,6 +18,7 @@ import type {
   TreeNode
 } from '@/lib/files/explorer/file-explorer-types'
 import { useFileExplorerShownReadError } from '../tree/use-file-explorer-shown-read-error'
+import { innerRepoNodeStatus, type InnerRepoStatuses } from '../tree/inner-repo-status'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { getFileExplorerOperationExecutionHostId } from '@/lib/files/explorer/file-explorer-operation-owner'
@@ -46,6 +47,7 @@ type FileExplorerVirtualRowsProps = NodeActions & {
   dismissInlineInput: () => void
   folderStatusByRelativePath: Map<string, GitFileStatus | null>
   statusByRelativePath: Map<string, GitFileStatus>
+  innerRepoStatuses: InnerRepoStatuses
   ignoredByRelativePath: Set<string>
   expanded: Set<string>
   canCollapseFolderSubtree?: boolean
@@ -182,6 +184,7 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
     dismissInlineInput,
     folderStatusByRelativePath,
     statusByRelativePath,
+    innerRepoStatuses,
     ignoredByRelativePath,
     expanded,
     canCollapseFolderSubtree = true,
@@ -275,9 +278,12 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
           const selected = selectedPaths.has(n.path)
           // Paths are already normalized at construction; avoid two redundant regexes per row render.
           const normalizedRelativePath = n.relativePath
-          const nodeStatus = n.isDirectory
-            ? getPathDecoration(folderStatusByRelativePath, normalizedRelativePath)
-            : getPathDecoration(statusByRelativePath, normalizedRelativePath)
+          const nodeStatus =
+            innerRepoNodeStatus(innerRepoStatuses, n) ??
+            getPathDecoration(
+              n.isDirectory ? folderStatusByRelativePath : statusByRelativePath,
+              normalizedRelativePath
+            )
           const isIgnored = shouldShowIgnoredDecoration(
             nodeStatus,
             ignoredByRelativePath,

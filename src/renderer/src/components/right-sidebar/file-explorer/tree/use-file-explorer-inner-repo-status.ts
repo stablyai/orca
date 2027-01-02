@@ -1,0 +1,213 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useAppStore } from '@/store/index'
+import { useRepoSshGate } from '@/lib/workspace/catalog/use-repo-ssh-gate'
+import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import { resolveWorktreeGitCopyNow } from '@/lib/workspace/ownership/worktree-git-copy'
+import { isWindowVisible } from '@/lib/window-activity/window-visibility-interval'
+import { getRuntimeGitSubmoduleStatus } from '@/runtime/source-control/git/runtime-git-status-client'
+import { areGitStatusEntriesEqual } from '@/store/slices/editor/git/git-status-reconciliation'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
+import type { Repo } from '#shared/repository/repo-types'
+import { useGitStatusFileWatchRefresh } from '../../source-control/sync/git-status-file-watch-refresh'
+import { useGitStatusPushSignalRefresh } from '../../source-control/sync/git-status-push-signal-refresh'
+import {
+  createGitStatusRefreshScheduler,
+  type GitStatusRefreshScheduler
+} from '../../source-control/sync/git-status-refresh-scheduler'
+import { useGitStatusTurnCompletion } from '../../source-control/sync/use-git-status-turn-completion'
+import { useGitStatusWindowPresence } from '../../source-control/sync/use-git-status-window-presence'
+import { GIT_STATUS_CADENCE } from '../../source-control/sync/use-worktree-git-status-observation'
+import { useWorktreeGitOwnerTarget } from '../../source-control/sync/worktree-git-owner-target'
+import type { FileExplorerRowProjection } from './file-explorer-row-projection'
+import {
+  createInnerRepoStatus,
+  innerReposHoldingChanges,
+  openInnerRepos,
+  type InnerRepoStatuses
+} from './inner-repo-status'
+
+type InnerRepoReader = {
+  scheduler: GitStatusRefreshScheduler
+  /** What the workspace's own status said at the last read; null to read again. */
+  reportedRow: string | null
+  /** Past the entry limit only Refresh reads it again. */
+  didHitLimit: boolean
+}
+
+const NO_STATUSES: InnerRepoStatuses = new Map()
+
+/** Passes the signals for the workspace's own status on to every open repo. */
+function createSharedScheduler(
+  readers: ReadonlyMap<string, InnerRepoReader>
+): GitStatusRefreshScheduler {
+  const each = (act: (scheduler: GitStatusRefreshScheduler) => void) => () =>
+    readers.forEach(({ scheduler }) => act(scheduler))
+  const signal = each((scheduler) => scheduler.signal())
+  return {
+    signal,
+    // A commit made in another app writes only inside .git, which the file watch leaves out.
+    retime: signal,
+    refreshNow: each((scheduler) => scheduler.refreshNow()),
+    pause: each((scheduler) => scheduler.pause()),
+    resumeSafety: each((scheduler) => scheduler.resumeSafety()),
+    suspendSafety: each((scheduler) => scheduler.suspendSafety()),
+    dispose: each((scheduler) => scheduler.dispose())
+  }
+}
+
+/** Reads the own changes of each submodule or inner repo that is open in a shown Files tree. */
+export function useFileExplorerInnerRepoStatus({
+  activeRepo,
+  activeWorktreeId,
+  entries,
+  expanded,
+  ignoreCase,
+  rowProjection,
+  worktreePath
+}: {
+  activeRepo: Repo | null
+  activeWorktreeId: string | null
+  entries: readonly GitStatusEntry[]
+  expanded: ReadonlySet<string>
+  ignoreCase: boolean
+  rowProjection: FileExplorerRowProjection
+  /** Null while the tree is hidden. */
+  worktreePath: string | null
+}): { innerRepoStatuses: InnerRepoStatuses; refreshInnerRepos: () => void } {
+  const hostId = useAppStore((state) => getExecutionHostIdForWorktree(state, activeWorktreeId))
+  const ssh = useRepoSshGate(activeRepo ?? {})
+  const canRead = worktreePath !== null && (!ssh.connectionId || ssh.status === 'connected')
+  const open = useMemo(
+    () => openInnerRepos(entries, ignoreCase, expanded, rowProjection),
+    [entries, ignoreCase, expanded, rowProjection]
+  )
+  const isReading = canRead && open.size > 0
+  const scope = `${hostId}\0${activeWorktreeId}`
+  const [shown, setShown] = useState({ scope, statuses: NO_STATUSES })
+  const [readers] = useState(() => new Map<string, InnerRepoReader>())
+  const [sharedScheduler] = useState(() => createSharedScheduler(readers))
+  const schedulerRef = useRef(sharedScheduler)
+
+  // Before the effect that starts reads: a paused scheduler ignores them.
+  useGitStatusWindowPresence(schedulerRef, isReading, null)
+
+  useEffect(
+    () => () => {
+      sharedScheduler.dispose()
+      readers.clear()
+    },
+    [readers, scope, sharedScheduler]
+  )
+  useEffect(() => {
+    if (!canRead || !activeWorktreeId) {
+      readers.forEach((reader) => (reader.reportedRow = null))
+      return
+    }
+    for (const [path, reader] of readers) {
+      if (!open.has(path)) {
+        reader.scheduler.dispose()
+        readers.delete(path)
+      }
+    }
+    // A closed folder forgets its status, so opening it again never shows an old one.
+    setShown((previous) => {
+      const isSameScope = previous.scope === scope
+      const kept = [...previous.statuses].filter(([path]) => isSameScope && open.has(path))
+      return isSameScope && kept.length === previous.statuses.size
+        ? previous
+        : { scope, statuses: new Map(kept) }
+    })
+    const read = async (path: string, signal: AbortSignal): Promise<void> => {
+      const reader = readers.get(path)
+      const copy = resolveWorktreeGitCopyNow(activeWorktreeId, hostId)
+      if (!reader || reader.didHitLimit || !copy) {
+        return
+      }
+      const result = await getRuntimeGitSubmoduleStatus(
+        {
+          target: copy.transport,
+          worktreeId: activeWorktreeId,
+          worktreePath,
+          connectionId: copy.connectionId
+        },
+        path,
+        'unstaged',
+        { uncommittedOnly: true }
+      )
+      // A failed read keeps the last rows. Without its .git, Git answers for the repo around it.
+      const isOtherRepo = result.entries.some((entry) => entry.path.startsWith('../'))
+      if (signal.aborted || result.readError !== undefined || isOtherRepo) {
+        return
+      }
+      reader.didHitLimit = result.didHitLimit === true
+      setShown((previous) => {
+        const before = previous.statuses.get(path)
+        return before && areGitStatusEntriesEqual(before.entries, result.entries)
+          ? previous
+          : {
+              scope,
+              statuses: new Map(previous.statuses).set(path, createInnerRepoStatus(result))
+            }
+      })
+    }
+    for (const [path, reportedRow] of open) {
+      const reader = readers.get(path) ?? {
+        scheduler: createGitStatusRefreshScheduler(
+          ({ signal }) => read(path, signal),
+          GIT_STATUS_CADENCE
+        ),
+        reportedRow: null,
+        didHitLimit: false
+      }
+      readers.set(path, reader)
+      if (reader.reportedRow !== reportedRow && isWindowVisible()) {
+        reader.scheduler.refreshNow()
+      }
+      reader.reportedRow = reportedRow
+    }
+  }, [activeWorktreeId, canRead, hostId, open, readers, scope, worktreePath])
+
+  useGitStatusTurnCompletion(
+    useWorktreeGitOwnerTarget(activeWorktreeId, hostId),
+    hostId,
+    activeWorktreeId,
+    isReading,
+    schedulerRef
+  )
+  useGitStatusPushSignalRefresh({
+    activeExecutionHostId: hostId,
+    activeRepoId: null,
+    activeWorktreeId,
+    activeWorktreePath: null,
+    enabled: isReading,
+    fetchStatus: sharedScheduler.signal
+  })
+  useGitStatusFileWatchRefresh({
+    activeConnectionId: null,
+    activeRepoSupportsGit: true,
+    activeWorktreeId,
+    enabled: isReading,
+    fetchStatus: (changes) =>
+      innerReposHoldingChanges(changes, worktreePath ?? '', readers.keys()).forEach((path) =>
+        readers.get(path)?.scheduler.signal()
+      ),
+    gitStatusHugeByWorktree: undefined,
+    interactiveConsumerVisible: true,
+    isConnectionReady: () => true,
+    ownerScoped: true,
+    worktreePath
+  })
+  const refreshInnerRepos = useCallback(
+    () =>
+      readers.forEach((reader) => {
+        reader.didHitLimit = false
+        reader.scheduler.refreshNow({ bypassPacing: true })
+      }),
+    [readers]
+  )
+
+  return {
+    innerRepoStatuses: shown.scope === scope ? shown.statuses : NO_STATUSES,
+    refreshInnerRepos
+  }
+}

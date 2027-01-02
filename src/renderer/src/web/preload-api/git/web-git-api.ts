@@ -84,12 +84,13 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
       webGitStatusAbortControllers.get(requestToken)?.abort()
     },
     setStatusUpstreamRefWatch: async () => {},
-    submoduleStatus: async ({ worktreePath, submodulePath, area }) => {
+    submoduleStatus: async ({ worktreePath, submodulePath, area, uncommittedOnly }) => {
       const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
       return callRuntimeResult('git.submoduleStatus', {
         worktree: toRuntimeWorktreeSelector(worktree.id),
         submodulePath,
-        area
+        area,
+        ...(uncommittedOnly ? { uncommittedOnly: true } : {})
       })
     },
     checkIgnored: async ({ worktreePath, paths }) => {

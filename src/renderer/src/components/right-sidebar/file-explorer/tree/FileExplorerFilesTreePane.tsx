@@ -69,6 +69,7 @@ export function FileExplorerFilesTreePane({
     runtimeDownloadContext,
     statusByRelativePath,
     folderStatusByRelativePath,
+    innerRepoStatuses,
     deletion,
     dragDrop,
     inlineInputState,
@@ -209,6 +210,7 @@ export function FileExplorerFilesTreePane({
           dismissInlineInput={dismissInlineInput}
           folderStatusByRelativePath={folderStatusByRelativePath}
           statusByRelativePath={statusByRelativePath}
+          innerRepoStatuses={innerRepoStatuses}
           ignoredByRelativePath={ignoredByRelativePath}
           expanded={rowExpandedPaths}
           canCollapseFolderSubtree

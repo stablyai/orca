@@ -145,6 +145,7 @@ export function registerFilesystemGitStatusHandlers(
         submodulePath: string
         connectionId?: string
         area?: GitStagingArea
+        uncommittedOnly?: boolean
       }
     ): Promise<GitStatusResult> => {
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
@@ -156,7 +157,8 @@ export function registerFilesystemGitStatusHandlers(
         (worktreePath, gitOptions) =>
           getSubmoduleStatus(worktreePath, args.submodulePath, {
             ...gitOptions,
-            ...(args.area === 'staged' ? { staged: true } : {})
+            ...(args.area === 'staged' ? { staged: true } : {}),
+            ...(args.uncommittedOnly === true ? { uncommittedOnly: true } : {})
           })
       )
     }

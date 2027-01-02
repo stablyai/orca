@@ -54,7 +54,9 @@ export const GitSubmoduleStatus = lazyZodSchema(() =>
           .refine((value) => !value.startsWith('-'), 'Submodule path must not start with -')
       ),
     // The Source Control row selects HEAD→index versus index→worktree gitlink ranges.
-    area: z.enum(['staged', 'unstaged', 'untracked']).optional()
+    area: z.enum(['staged', 'unstaged', 'untracked']).optional(),
+    /** Only the checkout's own changes, without line counts, upstream or a moved gitlink's range. */
+    uncommittedOnly: z.boolean().optional()
   })
 )
 

@@ -128,7 +128,8 @@ async function callLocalGitStatus(
 export async function getRuntimeGitSubmoduleStatus(
   context: RuntimeGitContext,
   submodulePath: string,
-  area: GitStagingArea = 'unstaged'
+  area: GitStagingArea = 'unstaged',
+  options: { uncommittedOnly?: true } = {}
 ): Promise<GitStatusResult> {
   const target = context.target
   if (target.kind === 'local' || !context.worktreeId) {
@@ -136,13 +137,14 @@ export async function getRuntimeGitSubmoduleStatus(
       worktreePath: resolveLocalWorktreePath(context),
       submodulePath,
       connectionId: context.connectionId,
-      area
+      area,
+      ...options
     })
   }
   return callRuntimeRpc(
     target,
     'git.submoduleStatus',
-    { worktree: toRuntimeWorktreeSelector(context.worktreeId), submodulePath, area },
+    { worktree: toRuntimeWorktreeSelector(context.worktreeId), submodulePath, area, ...options },
     { timeoutMs: 15_000 }
   )
 }
