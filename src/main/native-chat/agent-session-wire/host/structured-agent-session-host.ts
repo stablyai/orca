@@ -344,12 +344,20 @@ export class StructuredAgentSessionHost {
 
   async flushAllStreamedEvents(options?: { trigger?: 'quit' | 'update' }): Promise<void> {
     this.stopDelivery()
-    if (options?.trigger === 'update' && !this.deps.store.readOnly) {
-      await this.clientDelivery.subscribers.promptSuggestions.saveForUpdate(
-        this.deps.journalDatabase.stateDirectory,
-        (id) => (this.deps.ephemeralSession?.(id) ? undefined : this.sessions.get(id)?.journal)
-      )
-    }
+    // Capture before eviction, but let the durable chat flush proceed immediately.
+    const handoff =
+      options?.trigger === 'update' && !this.deps.store.readOnly
+        ? this.clientDelivery.subscribers.promptSuggestions.saveForUpdate(
+            this.deps.journalDatabase.stateDirectory,
+            (id) => {
+              const session = this.sessions.get(id)
+              // A provider switch retains the journal with its original agent.
+              return session?.params.provider === 'codex' && !this.deps.ephemeralSession?.(id)
+                ? session.journal
+                : undefined
+            }
+          )
+        : undefined
     await flushStructuredAgentSessionHost({
       ...this.lifetimeContext(),
       ...this.collaborators(),
@@ -357,6 +365,7 @@ export class StructuredAgentSessionHost {
       restartResume: this.restartResume,
       trigger: options?.trigger ?? 'quit'
     }).finally(() => this.clientDelivery.closeAll())
+    await handoff
   }
 
   private mutationContext = () =>

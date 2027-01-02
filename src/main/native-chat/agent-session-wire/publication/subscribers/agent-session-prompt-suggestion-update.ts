@@ -1,4 +1,4 @@
-import { rm, writeFile } from 'node:fs/promises'
+import { open, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { AgentSessionPromptSuggestion } from '#shared/agent-session/agent-session-wire'
 import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
@@ -19,11 +19,8 @@ const MAX_ENTRIES = 32
 const MAX_BYTES = 256 * 1024
 const MAX_AGE_MS = 15 * 60_000
 
-export function suggestionPosition(journal: SuggestionJournal): string | undefined {
-  const { agent, hostId, workspaceId } = journal.identity
-  if (agent !== 'codex') {
-    return undefined
-  }
+export function suggestionPosition(journal: SuggestionJournal): string {
+  const { hostId, workspaceId } = journal.identity
   const { epoch, sequence } = journal.cursor()
   return JSON.stringify([hostId, workspaceId, epoch, sequence])
 }
@@ -31,22 +28,28 @@ export function suggestionPosition(journal: SuggestionJournal): string | undefin
 export async function saveUpdateSuggestions(
   directory: string,
   suggestions: ReadonlyMap<string, AgentSessionPromptSuggestion>,
-  readJournal: (id: string) => SuggestionJournal | undefined
+  readCodexJournal: (id: string) => SuggestionJournal | undefined
 ): Promise<void> {
   const entries: SavedSuggestion[] = []
   for (const [sessionId, suggestion] of suggestions) {
-    const journal = readJournal(sessionId)
-    const position = journal && suggestionPosition(journal)
-    if (position) {
-      entries.push({ sessionId, position, suggestion })
+    const journal = readCodexJournal(sessionId)
+    if (journal) {
+      entries.push({ sessionId, position: suggestionPosition(journal), suggestion })
     }
   }
   if (!entries.length) {
     return
   }
   const data = JSON.stringify({ savedAt: Date.now(), entries: entries.slice(-MAX_ENTRIES) })
-  if (Buffer.byteLength(data) <= MAX_BYTES) {
-    await writeFile(join(directory, FILE), data, { flag: 'wx', mode: 0o600 })
+  if (Buffer.byteLength(data) > MAX_BYTES) {
+    return
+  }
+  const file = join(directory, FILE)
+  const handle = await open(file, 'wx', 0o600)
+  try {
+    await handle.writeFile(data).finally(() => handle.close())
+  } catch {
+    await rm(file, { force: true }).catch(() => {})
   }
 }
 

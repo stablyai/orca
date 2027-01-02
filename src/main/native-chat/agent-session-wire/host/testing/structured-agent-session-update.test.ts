@@ -24,9 +24,7 @@ it('keeps the pending Codex suggestion across an update without replaying it on 
     })
     rig.host.publishPromptSuggestion(SESSION, { id: 'prediction', text: 'Run the tests' })
     for (const trigger of ['update', 'quit'] as const) {
-      await rig.host.flushAllStreamedEvents({ trigger })
-      const restarted = await rig.restart()
-      await restarted.restorePromptSuggestionsAfterUpdate()
+      const restarted = await rig.restart({}, trigger)
       const result = Promise.withResolvers<string | null>()
       const close = await restarted.subscribe({
         id: 'reader',

@@ -74,7 +74,10 @@ export type RestTestRig = {
     fence: number
     acquisitionGeneration: string
   }) => Promise<void>
-  restart: (deps?: Partial<StructuredAgentSessionHostDeps>) => Promise<StructuredAgentSessionHost>
+  restart: (
+    deps?: Partial<StructuredAgentSessionHostDeps>,
+    trigger?: 'quit' | 'update'
+  ) => Promise<StructuredAgentSessionHost>
   dispose: () => Promise<void>
 }
 
@@ -184,11 +187,12 @@ export async function createRestTestRig(
     sink,
     heldStart: starts.held,
     proveStart: starts.prove,
-    restart: async (overrides = {}) => {
-      await rig.host.flushAllStreamedEvents().catch(() => undefined)
+    restart: async (overrides = {}, trigger = 'quit') => {
+      await rig.host.flushAllStreamedEvents({ trigger })
       store = await openTestAgentSessionRecordStore(root)
       rig.store = store
       rig.host = hostFor(overrides)
+      await rig.host.restorePromptSuggestionsAfterUpdate()
       rig.host.subscribeStatus({ id: 'status', emit: (event) => statusEvents.push(event) })
       return rig.host
     },

@@ -2,6 +2,7 @@ import type {
   AgentSessionPromptSuggestion,
   AgentSessionSubscribeEvent
 } from '#shared/agent-session/agent-session-wire'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import type { Subscriber } from './agent-session-subscribe-input'
 import {
   saveUpdateSuggestions,
@@ -30,16 +31,21 @@ export class AgentSessionPromptSuggestionDelivery {
   constructor(private readonly port: PromptSuggestionDeliveryPort) {}
 
   async restoreAfterUpdate(directory: string): Promise<void> {
-    for (const entry of await takeUpdateSuggestions(directory)) {
+    for (const entry of await withTimeout(takeUpdateSuggestions(directory), 250, [])) {
       this.restored.set(entry.sessionId, entry)
     }
   }
 
   saveForUpdate(
     directory: string,
-    readJournal: (id: string) => SuggestionJournal | undefined
+    readCodexJournal: (id: string) => SuggestionJournal | undefined
   ): Promise<void> {
-    return saveUpdateSuggestions(directory, this.bySession, readJournal).catch(() => {})
+    // A slow optional handoff must not hold up the installer's shutdown deadline.
+    return withTimeout(
+      saveUpdateSuggestions(directory, this.bySession, readCodexJournal),
+      250,
+      undefined
+    )
   }
 
   publish(sessionId: string, suggestion: AgentSessionPromptSuggestion | null): void {
@@ -59,11 +65,16 @@ export class AgentSessionPromptSuggestionDelivery {
     const saved = this.restored.get(subscriber.sessionId)
     if (saved && subscriber.showsPromptSuggestions) {
       this.restored.delete(subscriber.sessionId)
-      if (saved.position === suggestionPosition(journal)) {
+      if (journal.identity.agent === 'codex' && saved.position === suggestionPosition(journal)) {
         rememberLatestPerSession(this.bySession, subscriber.sessionId, saved.suggestion)
       }
     }
-    this.send(subscriber, this.bySession.get(subscriber.sessionId) ?? null)
+    const current = this.bySession.get(subscriber.sessionId)
+    if (subscriber.showsPromptSuggestions && current) {
+      // Keep a reopened chat near the front of the bounded update handoff.
+      rememberLatestPerSession(this.bySession, subscriber.sessionId, current)
+    }
+    this.send(subscriber, current ?? null)
     this.reconcile(subscriber.sessionId)
   }
 
