@@ -23,7 +23,7 @@ import { botsHomeCreateInput } from '../core/bot-home-allocation'
 import { assertBotNameFree } from '../create/bot-free-name'
 import { freeBotFolder, isFree, nameHere } from './free-bot-folder'
 import type { UnpackedHome } from './bot-move-folder'
-import { stepBotMove } from './bot-move-server'
+import { dropUnmarkedDeletion, stepBotMove } from './bot-move-server'
 import { newBotRecord } from '../create/bot-new-record'
 import { botHomeFolder, generatedBotHomeFiles, writeBotHome } from '../workspaces/bot-home'
 
@@ -110,9 +110,7 @@ async function save(
     await persistBotStore(store)
   } catch (error) {
     bots.saveBotOfferRow('botArrival', row.move.moveId, before)
-    if (bot) {
-      store.removeBot(bot)
-    }
+    void (bot && store.removeBot(bot))
     undo?.()
     if (bot) {
       bots.saveBotOfferRow('botDeparture', bot.id, left)
@@ -369,7 +367,9 @@ export function botArrivals(
     }
     assertFree(store, row.move.botId, row.home!.bot.name)
     await assertCanGoLive(home, deps().botsRoot())
-    await save(store, { ...row, ...next })
+    await save(store, { ...row, ...next }, undefined, () =>
+      dropUnmarkedDeletion(store, row.move.botId)
+    )
     return true
   }
 

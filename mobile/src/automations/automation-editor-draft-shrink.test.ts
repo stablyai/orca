@@ -9,7 +9,6 @@ import {
   encodeDeviceStoreValue
 } from '../device-store/device-store-value-codec'
 import { draftTextHash } from '../drafts/durable-draft-rows'
-import { markRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { normalizedDraftFieldHash, type AutomationDraft } from './automation-draft'
 import {
@@ -149,7 +148,7 @@ describe('automation editor draft shrink and trimmed reset regressions', () => {
           s1.api().submit(
             makeRpcClient(async (_m, params) => {
               key = readStringField(params, 'creationKey') ?? ''
-              throw markRpcDeliveryUnknown(new Error('lost reply'))
+              throw s1.session.markRpcDeliveryUnknown(new Error('lost reply'))
             }),
             d1,
             UNTOUCHED,
@@ -226,7 +225,7 @@ describe('automation editor draft shrink and trimmed reset regressions', () => {
         await expect(
           submitWith(s1, d1, async (_m, params) => {
             key = readStringField(params, 'creationKey') ?? ''
-            throw markRpcDeliveryUnknown(new Error('lost reply'))
+            throw s1.session.markRpcDeliveryUnknown(new Error('lost reply'))
           })
         ).rejects.toThrow()
 
@@ -306,7 +305,7 @@ describe('automation editor draft shrink and trimmed reset regressions', () => {
         await expect(
           submitWith(s1, d1, async (_m, params) => {
             key = readStringField(params, 'creationKey') ?? ''
-            throw markRpcDeliveryUnknown(new Error('lost reply'))
+            throw s1.session.markRpcDeliveryUnknown(new Error('lost reply'))
           })
         ).rejects.toThrow()
 
@@ -362,7 +361,7 @@ describe('automation editor draft shrink and trimmed reset regressions', () => {
         await expect(
           submitWith(s1, d1, async (_m, params) => {
             key = readStringField(params, 'creationKey') ?? ''
-            throw markRpcDeliveryUnknown(new Error('lost reply'))
+            throw s1.session.markRpcDeliveryUnknown(new Error('lost reply'))
           })
         ).rejects.toThrow()
 
@@ -424,7 +423,7 @@ describe('automation editor draft shrink and trimmed reset regressions', () => {
           await expect(
             submitWith(s1, d, async (_m, params) => {
               key = readStringField(params, 'creationKey') ?? ''
-              return { id: `req-${i}`, ok: false, error: { code: 'forbidden', message: 'Denied' } }
+              return { id: `req-${i}`, ok: false, error: { code: 'internal_error', message: '' } }
             })
           ).rejects.toThrow()
         }
@@ -482,7 +481,7 @@ describe('automation editor draft shrink and trimmed reset regressions', () => {
         await expect(
           submitWith(s1, d1, async (_m, params) => {
             key = readStringField(params, 'creationKey') ?? ''
-            throw markRpcDeliveryUnknown(new Error('lost reply'))
+            throw s1.session.markRpcDeliveryUnknown(new Error('lost reply'))
           })
         ).rejects.toThrow()
 
@@ -623,10 +622,10 @@ describe('automation editor draft shrink and trimmed reset regressions', () => {
                 return {
                   id: `req-${i}`,
                   ok: false,
-                  error: { code: 'forbidden', message: 'Denied' }
+                  error: { code: 'internal_error', message: 'Failed' }
                 }
               }
-              throw markRpcDeliveryUnknown(new Error('lost reply'))
+              throw s1.session.markRpcDeliveryUnknown(new Error('lost reply'))
             })
           ).rejects.toThrow()
         }
@@ -671,7 +670,7 @@ describe('automation editor draft shrink and trimmed reset regressions', () => {
         await expect(
           submitWith(s1, d1, async (_m, params) => {
             key = readStringField(params, 'creationKey') ?? ''
-            return { id: 'req-1', ok: false, error: { code: 'forbidden', message: 'Denied' } }
+            return { id: 'req-1', ok: false, error: { code: 'internal_error', message: 'Failed' } }
           })
         ).rejects.toThrow()
 
@@ -684,7 +683,7 @@ describe('automation editor draft shrink and trimmed reset regressions', () => {
         })
         await expect(
           submitWith(s1, d2, async () => {
-            throw markRpcDeliveryUnknown(new Error('lost reply'))
+            throw s1.session.markRpcDeliveryUnknown(new Error('lost reply'))
           })
         ).rejects.toThrow()
 
@@ -749,10 +748,10 @@ describe('automation editor draft shrink and trimmed reset regressions', () => {
                 return {
                   id: `req-${i}`,
                   ok: false,
-                  error: { code: 'forbidden', message: 'Denied' }
+                  error: { code: 'internal_error', message: 'Failed' }
                 }
               }
-              throw markRpcDeliveryUnknown(new Error('lost reply'))
+              throw s1.session.markRpcDeliveryUnknown(new Error('lost reply'))
             })
           ).rejects.toThrow()
         }
@@ -796,7 +795,7 @@ describe('automation editor draft shrink and trimmed reset regressions', () => {
         await expect(
           submitWith(s1, d1, async (_m, params) => {
             key = readStringField(params, 'creationKey') ?? ''
-            throw markRpcDeliveryUnknown(new Error('lost reply'))
+            throw s1.session.markRpcDeliveryUnknown(new Error('lost reply'))
           })
         ).rejects.toThrow()
 

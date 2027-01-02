@@ -6,6 +6,9 @@ import {
 import type { TuiAgentConfig, TuiAgentConfigSource } from './tui-agent-config-types'
 import { MINIMAX_CODE_SUBCOMMANDS } from '../../agent-status/process/minimax-code-non-interactive-command'
 
+// Names Pi 0.73.1 and 1.12.0 dispatch when they are the first argument.
+const PI_SUBCOMMANDS = ['install', 'remove', 'uninstall', 'update', 'list', 'config', 'mcp', 'auth']
+
 function resolveTuiAgentConfig(source: TuiAgentConfigSource): TuiAgentConfig {
   return {
     ...source,
@@ -141,6 +144,10 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     argvPromptSeparator: '--',
     // Why: Pi 0.84.2 and older read `--` as a flag and eat the prompt, so plain prompts keep their old launch.
     argvPromptSeparatorDashPromptsOnly: true,
+    // Why: Pi reads `@README.md summarize it` as one file name, even after `--`, and exits when it is missing.
+    argvAtPromptsAreFiles: true,
+    // Why: `pi update` updates Pi instead of sending the message.
+    argvReservedPrompts: PI_SUBCOMMANDS,
     // Pi has no prefill flag; the managed extension seeds env to avoid its long startup paste race.
     draftPromptEnvVar: 'ORCA_PI_PREFILL',
     // Why: until startup finishes, Pi puts a submitted prompt back in its editor, so an early Enter left the dispatch unsent (#54065).

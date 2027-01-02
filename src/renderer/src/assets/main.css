@@ -1993,16 +1993,19 @@ body[data-modal-overlay-open]
   margin-left: var(--shell-card-inset);
 }
 
-/* Connected directly to the open right sidebar's 1px left seam: no gap, right border, or right corner radius. */
+/* Connected directly to the open right sidebar's 1px left seam: [data-shell-card-slot] clips the overhanging right edge.
+   Four equal corners spare macOS full-card clip masks. */
 [data-shell-card] [data-workspace-shell-content][data-shell-card-right-connected] {
-  border-right: none;
-  border-top-right-radius: 0;
-  border-bottom-right-radius: 0;
+  --shell-card-overhang: max(1px, var(--shell-card-radius));
+  margin-right: calc(-1 * var(--shell-card-overhang));
+  padding-right: calc(var(--shell-card-overhang) - 1px);
 }
 
 /* Docked rail + collapsed sidebar: keep the top 36px header row (traffic lights, left controls, top tab strips) on the
    shell frame so the card edge never crosses the traffic lights, and start the rounded workspace card below it. */
 [data-shell-card] [data-workspace-shell-content][data-shell-card-below-header] {
+  margin-right: 0;
+  padding-right: 0;
   border: none;
   border-radius: 0;
   background-color: transparent;
@@ -2407,8 +2410,7 @@ body[data-modal-overlay-open]
   }
 
   &[data-shell-card-right-connected] {
-    border-top-right-radius: 0;
-    border-bottom-right-radius: 0;
+    padding-right: var(--shell-card-overhang);
   }
 }
 

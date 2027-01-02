@@ -8,7 +8,8 @@ export function ZcodePlanCredentialStatus({
   hostNamed,
   apiKeyConfigured,
   cliConfigured,
-  site
+  site,
+  ruleDiagnostic
 }: {
   /** Null for this computer. */
   hostLabel: string | null
@@ -17,6 +18,7 @@ export function ZcodePlanCredentialStatus({
   apiKeyConfigured: boolean
   cliConfigured: boolean
   site: ZcodePlanSite | undefined
+  ruleDiagnostic?: string | null
 }): React.JSX.Element {
   const t = useTranslate()
   if (apiKeyConfigured) {
@@ -87,21 +89,23 @@ export function ZcodePlanCredentialStatus({
         )}
       </p>
       <p className="text-xs text-muted-foreground">
-        {hostLabel === null
-          ? t(
-              'auto.components.settings.ZcodePlanAccountsSection.notConfiguredHelp',
-              'Save the plan API key below, or sign in with the ZCode CLI on this computer.'
-            )
-          : !hostNamed
+        {ruleDiagnostic
+          ? ruleDiagnostic
+          : hostLabel === null
             ? t(
-                'auto.components.settings.ZcodePlanAccountsSection.notConfiguredOnHostHelpNoName',
-                'Save the plan API key below, or sign in with the ZCode CLI on the remote server.'
+                'auto.components.settings.ZcodePlanAccountsSection.notConfiguredHelp',
+                'Save the plan API key below, or sign in with the ZCode CLI on this computer.'
               )
-            : t(
-                'auto.components.settings.ZcodePlanAccountsSection.notConfiguredOnHostHelp',
-                'Save the plan API key below, or sign in with the ZCode CLI on {{host}}.',
-                { host: hostLabel }
-              )}
+            : !hostNamed
+              ? t(
+                  'auto.components.settings.ZcodePlanAccountsSection.notConfiguredOnHostHelpNoName',
+                  'Save the plan API key below, or sign in with the ZCode CLI on the remote server.'
+                )
+              : t(
+                  'auto.components.settings.ZcodePlanAccountsSection.notConfiguredOnHostHelp',
+                  'Save the plan API key below, or sign in with the ZCode CLI on {{host}}.',
+                  { host: hostLabel }
+                )}
       </p>
     </>
   )
