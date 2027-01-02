@@ -212,6 +212,7 @@ export async function sendToReusableSession(
     agent: agentId,
     freshLaunch: false,
     refuseComposerDraft: true,
+    assertBeforePromptWrite: request.gate.begin,
     text,
     // Windows cannot prove which agent is foreground; refuse only a proven shell.
     unprovableHost: 'write-unless-shell'

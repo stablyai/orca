@@ -19,17 +19,23 @@ export type AutomationLaunchGate = {
   open(): boolean
   /** Throws AutomationLaunchWithdrawnError when the gate is closed. */
   check(): void
+  /** Asked right before a terminal is requested or typed into, which can't be taken back: throws
+   *  like `check`, else a step limit that runs out later waits for the answer. */
+  begin(): void
   /** The agent took the prompt: a step limit that runs out after this records this launch instead
    *  of failing the run, so optional lookups after acceptance never decide its outcome. */
   accept(launch: AutomationLaunch): void
 }
 
 /** `stillWaiting` is read synchronously; a throw counts as no longer waiting. */
-export function createAutomationLaunchGate(
-  stillWaiting: () => boolean
-): AutomationLaunchGate & { withdraw(): void; accepted(): AutomationLaunch | null } {
+export function createAutomationLaunchGate(stillWaiting: () => boolean): AutomationLaunchGate & {
+  withdraw(): void
+  begun(): boolean
+  accepted(): AutomationLaunch | null
+} {
   const controller = new AbortController()
   let accepted: AutomationLaunch | null = null
+  let begun = false
   const withdraw = (): void => {
     if (!controller.signal.aborted) {
       controller.abort(new AutomationLaunchWithdrawnError())
@@ -50,14 +56,20 @@ export function createAutomationLaunchGate(
     }
     return waiting
   }
+  const check = (): void => {
+    if (!open()) {
+      throw new AutomationLaunchWithdrawnError()
+    }
+  }
   return {
     signal: controller.signal,
     open,
-    check: () => {
-      if (!open()) {
-        throw new AutomationLaunchWithdrawnError()
-      }
+    check,
+    begin: () => {
+      check()
+      begun = true
     },
+    begun: () => begun,
     withdraw,
     accept: (launch) => {
       accepted ??= launch

@@ -26,7 +26,12 @@ import {
 import { parseWslDistroHold } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { AwakeDeadlineError, withinAwakeDeadline } from '../../power/awake-deadline'
-import { dispatchStep, precheckStep, type AutomationLaunchStep } from './automation-launch-steps'
+import {
+  dispatchStep,
+  precheckStep,
+  requestedTerminalStep,
+  type AutomationLaunchStep
+} from './automation-launch-steps'
 import { createAutomationLaunchGate } from '../launch/automation-launch-gate'
 import type { TrackRunCompletion } from '../run-history/run-writer'
 import type { ObservedAutomationDispatchResult } from '../observation/run-completion-watcher'
@@ -119,9 +124,16 @@ export async function runAutomationLaunch<Target extends RunTarget>(
   let launch: AutomationLaunch
   // The agent can finish before launch returns.
   const dispatchedAt = Date.now()
-  const handOff = dispatchStep(automation, 'bot' in target)
+  let handOff = dispatchStep(automation, 'bot' in target)
   try {
-    launch = await withinStep(ctx.dispatcher({ automation, run, target, gate }), handOff)
+    const handingOff = ctx.dispatcher({ automation, run, target, gate })
+    launch = await withinStep(handingOff, handOff).catch((error: unknown) => {
+      if (!(error instanceof AwakeDeadlineError) || gate.accepted() || !gate.begun()) {
+        throw error
+      }
+      handOff = requestedTerminalStep()
+      return withinStep(handingOff, handOff)
+    })
   } catch (error) {
     // Its own limit, or a wait inside it on one (the chat host install), ran out.
     const expired = error instanceof AwakeDeadlineError
@@ -135,9 +147,14 @@ export async function runAutomationLaunch<Target extends RunTarget>(
         error instanceof AutomationDispatchRefusedError
           ? error.failure
           : heldForStoppedWslDistro(error)
+      // Only an existing workspace's: another try at a new one could leave a spare workspace. The
+      // withdrawn gate refuses a terminal that was never requested, so no agent can start late.
+      const noTerminalOpened =
+        expired && handOff.failure.errorCode === 'terminalDidNotStart' && !gate.begun()
       const retryableStart =
         !refusal &&
         (error instanceof AutomationRetryableStartError ||
+          noTerminalOpened ||
           keptProviderRelayUnreachableWithin(error) ||
           (error instanceof BotSessionRefusedError &&
             wireRefusalIsTransientStartFailure(error.data.refusal)))

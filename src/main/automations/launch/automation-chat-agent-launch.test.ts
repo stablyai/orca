@@ -32,6 +32,7 @@ it("creates a chat run's workspace on the run's host when two hosts share a repo
       gate: {
         open: () => true,
         check: () => {},
+        begin: () => {},
         accept: () => {},
         signal: new AbortController().signal
       }

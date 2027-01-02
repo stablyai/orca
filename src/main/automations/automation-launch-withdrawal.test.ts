@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { AutomationService } from './automation-service'
+import { AgentTerminalLaunches } from '../runtime/terminal/launch/agent-terminal-launches'
 import { botChatSessions, type BotChatHost } from '../bots/chats/bot-chat-session'
 import { launchAutomationTerminalAgent } from './launch/automation-terminal-launch'
 import { STRUCTURED_AGENT_SESSION_START_WAIT_MS } from '../native-chat/agent-session-wire/delivery/structured-agent-session-send-settlement'
@@ -226,5 +227,136 @@ describe('a launch step that timed out is withdrawn', () => {
     ).toEqual([true, true, true])
     expect(readinessReads).not.toHaveBeenCalled()
     service.stop()
+  })
+
+  describe("an existing workspace's terminal", () => {
+    async function scheduledTerminal(first: 'waits to ask' | 'asks, then waits') {
+      const { store, automation } = await storeWith()
+      const slow = hold(undefined)
+      const requested: string[] = []
+      const worktree = { id: 'r1::wt1', repoId: 'r1', path: '/repo', hostId: 'local' }
+      const terminalHost = {
+        getStore: () => store,
+        createTerminal: async (
+          _selector: string,
+          options: {
+            onBeforeProviderSpawn?: () => void
+            onStartupPromptCarry?: (carried: boolean) => void
+          }
+        ) => {
+          if (first === 'waits to ask') {
+            await slow.wait()
+          }
+          options.onBeforeProviderSpawn?.()
+          requested.push('claude')
+          options.onStartupPromptCarry?.(true)
+          if (first === 'asks, then waits') {
+            await slow.wait()
+          }
+          return {
+            handle: 'term-1',
+            tabId: 'tab-1',
+            paneKey: 'tab-1:11111111-1111-4111-8111-111111111111',
+            ptyId: 'pty-1'
+          }
+        }
+      }
+      type LaunchArgs = ConstructorParameters<typeof AgentTerminalLaunches>
+      const launches = new AgentTerminalLaunches(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a launch with a resolved workspace and a carried prompt reads only these
+        terminalHost as unknown as LaunchArgs[0],
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: run facts are read only for a typed follow-up
+        {} as LaunchArgs[1]
+      )
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a launch in an existing workspace reads only these parts
+      const runtime = {
+        parts: {
+          catalog: {
+            resolveManagedTerminalWorkspaceTarget: async () => ({
+              scope: { folderWorkspace: null },
+              managedWorktree: worktree
+            })
+          },
+          launches: {
+            launchAgentTerminal: (...args: Parameters<AgentTerminalLaunches['launch']>) =>
+              launches.launch(...args)
+          }
+        }
+      } as unknown as OrcaRuntimeService
+      const service = new AutomationService(store, {
+        terminalLauncher: {
+          launch: (request) => launchAutomationTerminalAgent(runtime, { ...request, runs: [] }),
+          available: () => true
+        }
+      })
+      const latest = () => store.listAutomationRuns(automation.id)[0]
+      const spread = store.parts.automations.getAutomationScheduleSpreadMs(
+        automation,
+        automation.nextRunAt
+      )
+      vi.setSystemTime(automation.nextRunAt + spread)
+      service.start()
+      // The dispatch module loads lazily, outside fake time.
+      await vi.waitFor(() => expect(requested.length || latest()?.status).toBeTruthy(), {
+        timeout: 10_000
+      })
+      await vi.waitFor(() => expect(latest()?.status).not.toBe('pending'), { timeout: 10_000 })
+      return { service, requested, latest, answer: slow.release }
+    }
+
+    const MINUTE = 60_000
+
+    it('records a run as started when its terminal opens minutes after the limit', async () => {
+      const { service, requested, latest, answer } = await scheduledTerminal('asks, then waits')
+
+      await vi.advanceTimersByTimeAsync(8 * MINUTE)
+      expect(latest()?.status).toBe('dispatching')
+      answer()
+      await vi.advanceTimersByTimeAsync(5_000)
+
+      expect(latest()).toMatchObject({
+        status: 'dispatched',
+        terminalPaneKey: 'tab-1:11111111-1111-4111-8111-111111111111',
+        error: null
+      })
+      expect(requested).toEqual(['claude'])
+      service.stop()
+    })
+
+    it('never asks again for a terminal that never answered, since an agent may be in it', async () => {
+      const { service, requested, latest } = await scheduledTerminal('asks, then waits')
+
+      await vi.advanceTimersByTimeAsync(15 * MINUTE)
+
+      expect(latest()).toMatchObject({
+        status: 'dispatch_failed',
+        errorCode: 'terminalDidNotStart',
+        errorParams: { seconds: '600' }
+      })
+      expect(requested).toEqual(['claude'])
+      service.stop()
+    })
+
+    it('starts the slot again, once, when the limit ran out before any terminal was asked for', async () => {
+      const { service, requested, latest, answer } = await scheduledTerminal('waits to ask')
+
+      await vi.advanceTimersByTimeAsync(TERMINAL_AGENT_START_LIMIT_MS + 1_000)
+      const failed = latest()
+      expect(failed).toMatchObject({
+        status: 'dispatch_failed',
+        errorCode: 'terminalDidNotStart'
+      })
+      answer()
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(requested).toEqual([])
+      await vi.advanceTimersByTimeAsync(5 * MINUTE)
+
+      expect(latest()).toMatchObject({
+        status: 'dispatched',
+        scheduledFor: failed?.scheduledFor
+      })
+      expect(requested).toEqual(['claude'])
+      service.stop()
+    })
   })
 })
