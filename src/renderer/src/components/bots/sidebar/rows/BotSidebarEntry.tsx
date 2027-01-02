@@ -88,8 +88,7 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
   onReview?: (bot: Bot) => void
 }): React.JSX.Element {
   // A disconnected server's row keeps its place in a drag but can't start one: nothing can save it.
-  const hostOffline = useBotHostOffline(bot.hostId)
-  const offline = hostOffline || isOthersBot(bot)
+  const offline = useBotHostOffline(bot.hostId) || isOthersBot(bot)
   const homeKey = folderWorkspaceKey(home.id)
   const ownershipIndex = useWindowOwnershipIndex()
   const windowMarkerKey = getSidebarWorkspaceMarkerWindowKey(homeKey, bot.hostId, ownershipIndex)

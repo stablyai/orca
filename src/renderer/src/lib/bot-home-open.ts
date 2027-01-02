@@ -120,9 +120,6 @@ export async function openBotWorkspace(
   bot: Bot,
   options?: Omit<BotHomeOpenOptions, 'draft'>
 ): Promise<boolean> {
-  if (isOthersBot(bot)) {
-    return false
-  }
   dialSharedBotHostNow(bot.hostId)
   // A shared agent its host hasn't listed yet has no home to open: it opens once listed.
   if (isSharedBotPlaceholder(bot)) {
