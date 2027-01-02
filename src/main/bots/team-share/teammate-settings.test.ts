@@ -1,6 +1,6 @@
 // Somebody with full access changes a shared bot's settings; a Member and a connection that only chats
 // do not, and what reaches the owner stays the owner's. Through the host's real sockets and stores.
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -204,6 +204,10 @@ describe("a shared bot's settings", () => {
     expect(skillScanWithoutPaths({ projects: [project] }).projects).toEqual([
       { ...shop, skillsDir: 'skills' }
     ])
+    await rm(home, { recursive: true })
+    const failed = await mate.call('bots.skillProjects.scan', { botId, repoIds: [] })
+    expect(failed).toMatchObject({ ok: false })
+    expect(JSON.stringify(failed)).not.toContain(home)
   })
 
   it('gives somebody whose connection only chats none of those settings', async () => {
