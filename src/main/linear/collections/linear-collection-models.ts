@@ -1,4 +1,5 @@
 import { LINEAR_AUTHENTICATION_ERROR } from '../../../shared/secure-storage/integration-credential-errors'
+import { linearBlockingRelations } from '../issues/linear-blocking-relations'
 import type { LinearIssue } from '../../../shared/linear/issue-types'
 import type {
   LinearCustomViewModel,
@@ -225,6 +226,7 @@ export function mapIssueForWorkspace(
   return {
     id: issue.id,
     identifier: issue.identifier,
+    blockingRelations: linearBlockingRelations(issue),
     title: issue.title,
     branchName: issue.branchName ?? undefined,
     description: issue.description ?? undefined,

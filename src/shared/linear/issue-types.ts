@@ -9,6 +9,7 @@ export type LinearIssue = {
   branchName?: string
   description?: string
   descriptionImageUrls?: Record<string, string>
+  blockingRelations?: { blockedBy: string[]; blocks: string[]; partial: boolean }
   url: string
   state: {
     name: string

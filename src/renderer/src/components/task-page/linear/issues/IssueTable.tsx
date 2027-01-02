@@ -8,6 +8,7 @@ import { getWorktreeAttachmentLabel } from '@/lib/workspace/display/worktree-att
 import { cn } from '@/lib/class-names'
 import { LIST_TABLE_SPAN_TRACKS_CLASS } from '@/lib/list-interaction/list-table-layout'
 import { LinearPriorityIcon } from '@/components/task-page/linear/issues/linear-priority-icon'
+import { LinearBlockingIndicator } from './LinearBlockingIndicator'
 import { LinearIssueDueDate } from './linear-issue-due-date'
 import { LinearStateCell } from './task-page-linear-state-cell'
 import { IconTaskStartSplit } from '@/components/bots/send-to-bot/IconTaskStartSplit'
@@ -214,6 +215,7 @@ const LinearIssueRow = memo(function LinearIssueRow({
             <h3 className="min-w-0 truncate text-[13px] font-medium text-foreground">
               {issue.title}
             </h3>
+            <LinearBlockingIndicator issue={issue} />
           </div>
           <LinearIssueDueDate dueDate={issue.dueDate} stateType={issue.state.type} />
         </div>
