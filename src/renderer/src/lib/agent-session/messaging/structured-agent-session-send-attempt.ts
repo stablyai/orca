@@ -32,6 +32,7 @@ import { structuredAgentSessionHostSupports } from '@/runtime/native-chat/host-c
 import type { StructuredAgentSessionPendingSend } from './structured-agent-session-pending-sends'
 import { answersAsTeammateDevice } from '@/runtime/hosts/teammate-views/teammate-view-environment'
 import { SHARED_BOT_HOST_ERRORS } from '../../../../../shared/bots/shared-with-me/shared-bot-hosts'
+import { sentenceStop } from '#shared/text/sentence-joining'
 // Only agentSession.send mutates; stops during earlier local/read-only work prove the request never went out.
 
 const fences = new Map<string, number>()
@@ -95,9 +96,14 @@ function notSentParts(error: unknown): AgentSessionWriteNoticePart[] {
     return [{ text: error.message }, 'notDoneSend']
   }
   const rpcCode = error instanceof RuntimeRpcCallError ? error.code : undefined
-  return readAgentSessionErrorRefusal(error)
-    ? agentSessionWriteNoticeParts(agentSessionThrownFailure(error, rpcCode), 'composer-send')
-    : ['unreachable', ...NOT_SENT]
+  if (readAgentSessionErrorRefusal(error)) {
+    return agentSessionWriteNoticeParts(agentSessionThrownFailure(error, rpcCode), 'composer-send')
+  }
+  if (error instanceof RuntimeRpcCallError && rpcCode === RUNTIME_ENVIRONMENT_CHANGED) {
+    const { message } = error.response.error
+    return ['notDoneSend', { text: `${message}${sentenceStop(message)}` }]
+  }
+  return ['unreachable', ...NOT_SENT]
 }
 
 /** A shared agent's host that wasn't reached: held for it, or why nothing was. */
