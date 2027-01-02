@@ -94,6 +94,7 @@ export function useMobileSourceControlNextStep({
     connState,
     worktreeId,
     prNumber,
+    prHeadSha: readyPr?.pr.headSha,
     prRepo,
     gitlabProject,
     checks: readyPr?.checks,

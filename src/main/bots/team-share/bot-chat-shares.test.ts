@@ -1,5 +1,7 @@
 // A chat shared with a Member opens that chat to them and nothing else, and closes again when it is taken
 // back. What this catches is somebody reading a chat nobody shared with them, or no longer does.
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { AgentJournalTypedBy } from '#shared/agent-session/journal/agent-journal-typed-by'
 import {
@@ -16,17 +18,26 @@ import {
   rig,
   rolesOf,
   saveTeam,
+  setLevel,
   team,
   type Rig
 } from './team-member-rig.test-support'
 import { placeWorker, sessionCreator } from './home-worker-start.test-support'
 import { withTeamSharingOn } from './team-sharing-switch.test-fixture'
-import { B, O, OTHER, TEAMMATE } from './teammate-tabs.test-support'
+import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
+import { B, O, OTHER, rig as rigByHand, TEAMMATE } from './teammate-tabs.test-support'
 
 vi.mock('#shared/bots/sharing/bot-chat-sharing-release', () => ({
   isBotChatSharingReleased: () => true
 }))
+const levels = vi.hoisted(() => ({ released: false }))
+vi.mock('#shared/bots/sharing/bot-levels-release', () => ({
+  isBotLevelsReleased: () => levels.released
+}))
 withTeamSharingOn()
+afterEach(() => {
+  levels.released = false
+})
 afterEach(() => structuredWorkerIdentities.clear())
 const { botId, accountId } = TEAMMATE
 
@@ -277,6 +288,27 @@ it('takes nothing back from people who only wait for their team to be read again
   expect(await waiting()).toEqual([accountId])
   await saveTeam(r, team(null))
   await vi.waitFor(async () => expect(await waiting()).toEqual([]))
+})
+
+it('stops what an Admin has waiting once they are the bot’s first Member, its teams unreadable too', async () => {
+  levels.released = true
+  const r = await rigByHand()
+  const roles = rolesOf(r)
+  // Nobody is a Member yet, and still their messages say whose they are.
+  expect([roles.hasMembers(botId), roles.marksAuthors(botId)]).toEqual([false, true])
+  const ask = () =>
+    r.host.deps.assertQueuedMessageAllowed!(O, 'message-1', {
+      by: 'device',
+      deviceId: 'device-1',
+      accountId,
+      share: true
+    })
+  expect(ask).not.toThrow()
+  writeFileSync(join(getProfileUserDataPath(), 'bot-share-roles.json'), 'not json')
+  Reflect.set(roles, 'loaded', null)
+  await setLevel(r, 'member')
+  expect(roles.readable()).toBe(false)
+  expect(ask).toThrow(QueuedMessageNotOwedError)
 })
 
 it('shares a chat again only once what waits of the earlier time is gone', async () => {

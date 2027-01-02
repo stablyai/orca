@@ -30,6 +30,7 @@ import {
   DIR_ENTRY_DIR,
   DIR_ENTRY_FILE,
   type CachedDirectoryLayout,
+  type SessionDiscoveredFile,
   type SessionDiscoveryStatCache
 } from './session-discovery-stat-cache'
 import {
@@ -38,6 +39,7 @@ import {
   observeSessionFile,
   type SessionFileObservation
 } from './session-file-observation'
+import { StatReuseBypass, type StatReuseBypassMatcher } from './session-stat-reuse-bypass'
 
 const NATIVE_DISCOVERY_CONCURRENCY = 4
 const NATIVE_DISCOVERY_BATCH_SIZE = 16
@@ -87,6 +89,7 @@ export async function discoverFiles(args: {
   // Unlimited scans stream files past `limit` here instead of keeping them.
   overflow?: UnlimitedOverflowSink
   statCache?: SessionDiscoveryStatCache
+  bypassStatReuse?: Promise<StatReuseBypassMatcher | null>
   signal?: AbortSignal
 }): Promise<SessionFileDiscovery> {
   const { filePredicate, selectFiles } = args
@@ -97,6 +100,9 @@ export async function discoverFiles(args: {
   let paths: string[] = []
   let pending: Promise<SessionFileObservation[]> | null = null
   const native = !isWslUncPath(args.rootDir)
+  // Sidecars can change without their transcript, so agents with one always restat.
+  const statCache = args.contentDependencyPath ? undefined : args.statCache
+  const allowZeroDevice = args.agent !== 'codex'
   const source = { close: (): void => undefined }
 
   function consume(observations: readonly SessionFileObservation[]): void {
@@ -176,15 +182,7 @@ export async function discoverFiles(args: {
     }
   }
 
-  function queueNativeFile(path: string): void | Promise<void> {
-    const reused = args.excludeFile ? undefined : statCache?.reusable(path, allowZeroDevice)
-    if (reused) {
-      const deliver = () => {
-        consume([reused])
-        return args.overflow?.settle()
-      }
-      return !pending && paths.length === 0 ? deliver() : flushPending().then(deliver)
-    }
+  function pushNativePath(path: string): void | Promise<void> {
     paths.push(path)
     if (paths.length < NATIVE_DISCOVERY_BATCH_SIZE) {
       return
@@ -193,6 +191,34 @@ export async function discoverFiles(args: {
       pending = readBatch(paths)
       paths = []
     })
+  }
+
+  function deliverReused(entries: readonly SessionDiscoveredFile[]): void | Promise<void> {
+    consume(entries)
+    return args.overflow?.settle()
+  }
+
+  const statReuseBypass = new StatReuseBypass(args.bypassStatReuse, {
+    deliver: deliverReused,
+    flushDeliver: (entry) =>
+      !pending && paths.length === 0
+        ? deliverReused([entry])
+        : flushPending().then(() => deliverReused([entry])),
+    queueBypassed: pushNativePath,
+    signal: args.signal
+  })
+
+  function queueNativeFile(
+    path: string,
+    layout?: CachedDirectoryLayout,
+    entryIndex?: number
+  ): void | Promise<void> {
+    const reused = args.excludeFile
+      ? undefined
+      : layout !== undefined && entryIndex !== undefined
+        ? statCache?.reusableLayoutEntry(layout, entryIndex, path, allowZeroDevice)
+        : statCache?.reusable(path, allowZeroDevice)
+    return reused ? statReuseBypass.queueReused(reused) : pushNativePath(path)
   }
 
   async function readBatch(batch: readonly string[]): Promise<SessionFileObservation[]> {
@@ -209,7 +235,7 @@ export async function discoverFiles(args: {
           if (args.signal?.aborted) {
             break
           }
-          files.push(...(await observe(path)))
+          files.push(...(await observe(path, !args.excludeFile)))
         }
         return files
       })
@@ -217,12 +243,14 @@ export async function discoverFiles(args: {
     return observations.flat()
   }
 
-  // Sidecars can change without their transcript, so agents with one always restat.
-  const statCache = args.contentDependencyPath ? undefined : args.statCache
-  const allowZeroDevice = args.agent !== 'codex'
-
-  async function observe(path: string): Promise<SessionFileObservation[]> {
-    const reused = statCache?.reusable(path, allowZeroDevice)
+  async function observe(path: string, skipReuse = false): Promise<SessionFileObservation[]> {
+    const maybeReused = skipReuse
+      ? undefined
+      : statReuseBypass.resolveReusable(statCache?.reusable(path, allowZeroDevice), path)
+    const reused = maybeReused && 'then' in maybeReused ? await maybeReused : maybeReused
+    if (!reused && args.signal?.aborted) {
+      return []
+    }
     const seen = reused ?? (await observeSessionFile(path, args.contentDependencyPath, args.signal))
     if (!reused) {
       statCache?.observed(path, 'file' in seen ? seen : null)
@@ -252,7 +280,9 @@ export async function discoverFiles(args: {
         0,
         (path, depth) => readSessionDirectoryListing(path, depth, directoryContext)
       )
+      await statReuseBypass.drain()
     } finally {
+      statReuseBypass.clear()
       // One read batch overlaps directory traversal; commit in traversal order.
       await flushPending()
     }
@@ -391,7 +421,11 @@ export async function forEachSessionFile(
 async function walkSessionDirectory(
   dirPath: string,
   options: SessionFileWalkOptions,
-  onFile: (path: string) => void | Promise<void>,
+  onFile: (
+    path: string,
+    layout?: CachedDirectoryLayout,
+    entryIndex?: number
+  ) => void | Promise<void>,
   depth: number,
   readListing?: (dirPath: string, depth: number) => Promise<DirectoryWalkListing>
 ): Promise<void> {
@@ -439,7 +473,9 @@ async function walkSessionDirectory(
     if (isFile && options.extensions.has(extname(name).toLowerCase())) {
       const fullPath = join(dirPath, name)
       if (options.filePredicate?.(fullPath) ?? true) {
-        const observation = onFile(fullPath)
+        const observation = isCachedDirectoryLayout(entries)
+          ? onFile(fullPath, entries, i)
+          : onFile(fullPath)
         if (observation) {
           await observation
         }

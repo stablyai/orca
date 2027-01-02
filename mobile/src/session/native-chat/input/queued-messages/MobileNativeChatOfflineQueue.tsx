@@ -4,7 +4,7 @@ import { useClipboardWriter } from '../../../../platform/clipboard/clipboard'
 import { useContext, useMemo } from 'react'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import { queuedMessageCardLine } from '#shared/agent-session/view/structured-agent-session-queued-cards'
-import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
+import { useMobileTuiAgentLabels } from '../../../../agents/use-mobile-tui-agent-label'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { MobileQueuedMessageCard } from './mobile-structured-queued-message-cards'
 import type { MobileNativeChatOfflineQueue as Queue } from '../../composer/delivery/use-mobile-native-chat-offline-sends'
@@ -32,6 +32,7 @@ export function MobileNativeChatOfflineQueue({
   const { hostName } = useContext(MobileNativeChatNoticeContext)
   const member = isBotGroupMemberSession(sessionId)
   const { ready } = queue
+  const agentLabel = useMobileTuiAgentLabels()
   const waits = queue.composerLock.offline && !hostOutage?.tellsSends
   const cards = useMemo(() => {
     let prior = agent ?? undefined
@@ -67,7 +68,7 @@ export function MobileNativeChatOfflineQueue({
                 ? t('chat.offlineQueue.behind', 'Waiting — a message ahead needs attention')
                 : switchesTo
                   ? t('session.queuedMessageCardRow.switchesTo', 'Switches to {{agent}}', {
-                      agent: mobileTuiAgentLabel(switchesTo)
+                      agent: agentLabel(switchesTo)
                     })
                   : waits
                     ? hostName
@@ -96,7 +97,7 @@ export function MobileNativeChatOfflineQueue({
       })
     }
     return built
-  }, [agent, hostName, member, waits, queue.sends, ready, t])
+  }, [agent, agentLabel, hostName, member, waits, queue.sends, ready, t])
   if (cards.length === 0) {
     return null
   }

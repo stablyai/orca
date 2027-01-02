@@ -1,35 +1,22 @@
-import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { browserInitializationReceiptStale } from '../tab-projection/browser-initialization-presentation'
 import { buildWebSessionExistingTabIndex } from '../placement/web-session-existing-tab-index'
 import { resolveWebSessionVisibleTabId } from '../navigation/web-session-focus-intent'
 import { chooseTargetGroupId, buildHostGroupIdByTabId } from '../placement/tab-group-layout-tree'
-import {
-  buildMirroredBrowserTabs,
-  browserWorkspaceHasRemoteEnvironmentPage,
-  browserWorkspaceHasClientHostedEnvironmentPage
-} from '../tab-projection/mirrored-browser-tabs'
-import { browserWorkspaceOwnedByRemovedEnvironment } from '../tab-projection/removed-environment-browser-retirement'
-import { findMergedMirroredBrowserEntry } from '../tab-projection/mirrored-browser-tab-dedupe'
-import type { MirroredBrowserTab } from '../state'
+import { buildMirroredBrowserTabs } from '../tab-projection/mirrored-browser-tabs'
 import { buildMirroredEditorTabs } from '../tab-projection/tab-builders'
 import {
   buildMirroredAgentTabs,
   isReadyBrowserTab,
   isReadyEditorTab
 } from '../tab-projection/terminal-surfaces'
-import {
-  hostSnapshotAffirmsAgentSessions,
-  hostSnapshotAffirmsClientHostedPages,
-  hostSnapshotAffirmsWorktreeContents
-} from '#shared/remote-runtime/session-graph/host-session-snapshot-authority'
+import { hostSnapshotAffirmsAgentSessions } from '#shared/remote-runtime/session-graph/host-session-snapshot-authority'
 import type { prepareWebSessionTabsSnapshotBase } from './apply-preparation-base'
-import type { OpenFile } from '../../../store/slices/editor/types/open-file'
-import { holdsUnsavedEdit } from '../../../store/slices/editor/hydration/moved-project-edits'
 import {
   advanceWebSessionOpenFilesIndex,
-  sameOpenFiles,
   webSessionOpenFilesForWorktree
 } from './state-equality-files'
+import { isBrowserTabGone, matchBrowserTabsToHostTabs } from './browser-workspace-matching'
+import { giveDisplacedUnsavedTabsNewIds, reconcileOpenFiles } from './editor-file-reconciliation'
 import { shouldRetainStructuredAgentSessionLaunchTab } from '@/lib/agent-session/launch/structured-agent-session-launch-registry'
 import { executionHostIdForSessionTabsOwner } from '../../native-chat/local-sessions/local-structured-session-owner'
 import { isAgentSessionTabOfAnotherHost } from '../identity/mirror-row-ownership'
@@ -94,64 +81,22 @@ export function prepareWebSessionTabsSnapshotBrowser(
   const mirroredBrowserWorkspaceIds = new Set(
     mirroredBrowserTabs.map((entry) => entry.workspace.id)
   )
-  const mirroredEntryByPageId = new Map<string, MirroredBrowserTab>()
-  for (const entry of mirroredBrowserTabs) {
-    mirroredEntryByPageId.set(entry.page.id, entry)
-    mirroredEntryByPageId.set(entry.remotePageId, entry)
-  }
   const currentBrowserTabs = state.browserTabsByWorktree[worktreeId] ?? []
-  const mergedBrowserWorkspaceToMirrored = new Map<string, MirroredBrowserTab>()
-  if (reconcilesBrowserTabs && mirroredEntryByPageId.size > 0) {
-    for (const workspace of currentBrowserTabs) {
-      if (mirroredBrowserWorkspaceIds.has(workspace.id)) {
-        continue
-      }
-      const matched = findMergedMirroredBrowserEntry(
-        state,
-        workspace,
-        environmentId,
-        mirroredEntryByPageId
-      )
-      if (matched) {
-        mergedBrowserWorkspaceToMirrored.set(workspace.id, matched)
-      }
-    }
-  }
+  const mergedBrowserWorkspaceToMirrored = matchBrowserTabsToHostTabs(
+    state,
+    currentBrowserTabs,
+    environmentId,
+    mirroredBrowserTabs,
+    mirroredBrowserWorkspaceIds
+  )
   const removedBrowserWorkspaceIds = new Set(
     (reconcilesBrowserTabs ? currentBrowserTabs : [])
-      .filter((tab) => {
-        if (
+      .filter(
+        (tab) =>
           mirroredBrowserWorkspaceIds.has(tab.id) ||
           mergedBrowserWorkspaceToMirrored.has(tab.id) ||
-          browserWorkspaceOwnedByRemovedEnvironment(state, tab, environmentId)
-        ) {
-          return true
-        }
-        if (
-          !browserWorkspaceHasRemoteEnvironmentPage(state, tab, environmentId) ||
-          // Desktop guests survive runtime restart. Hold client-hosted rows until worktree publication or the bounded unreconciled flag clears; unpublished empty frames prove no close.
-          (!hostSnapshotAffirmsClientHostedPages(snapshot) &&
-            browserWorkspaceHasClientHostedEnvironmentPage(state, tab, environmentId))
-        ) {
-          return false
-        }
-        // Staged/restored handles predate host proof; absence cannot cull optimistic creates or recovering pages before publication.
-        if (
-          (state.browserPagesByWorkspace[tab.id] ?? []).some((page) => {
-            const handle = state.remoteBrowserPageHandlesByPageId[page.id]
-            return handle?.staged === true || handle?.restoredFromSession === true
-          })
-        ) {
-          return false
-        }
-        return !(state.browserPagesByWorkspace[tab.id] ?? []).some((page) => {
-          const handle = state.remoteBrowserPageHandlesByPageId[page.id]
-          return (
-            handle?.environmentId === environmentId &&
-            nextRemoteBrowserPageIds.has(handle.remotePageId)
-          )
-        })
-      })
+          isBrowserTabGone(state, tab, environmentId, snapshot, nextRemoteBrowserPageIds)
+      )
       .map((tab) => tab.id)
   )
   const retainedBrowserTabs = currentBrowserTabs.filter(
@@ -190,70 +135,20 @@ export function prepareWebSessionTabsSnapshotBrowser(
   }
   const mirroredEditorFileIds = new Set(mirroredEditorTabs.map((entry) => entry.file.id))
   const mirroredEditorHostTabIds = new Set(mirroredEditorTabs.map((entry) => entry.hostTabId))
-  const mirroredOpenFiles = [
-    ...new Map(mirroredEditorTabs.map((entry) => [entry.file.id, entry.file])).values()
-  ]
-  const mirroredFileRecords = new Set(mirroredOpenFiles)
-  // A host that has not published this worktree yet proves nothing about its editor tabs.
-  const reconcilesEditorFiles =
-    reconcilesNonAgentTabs && hostSnapshotAffirmsWorktreeContents(snapshot)
-  // Only host-mirrored files; locally opened tabs have no host counterpart to list them.
-  const unlistedEditorFiles = (reconcilesEditorFiles ? worktreeOpenFiles : []).filter(
-    (file) =>
-      file.runtimeEnvironmentId === environmentId &&
-      (file.mode === 'edit' || file.mode === 'markdown-preview' || file.mode === 'diff') &&
-      file.mirroredFromRuntimeSession === true &&
-      !mirroredEditorFileIds.has(file.id)
+  const { removedEditorFileIds, nextWorktreeOpenFileIds, nextOpenFiles } = reconcileOpenFiles(
+    base,
+    worktreeOpenFiles,
+    mirroredEditorTabs,
+    mirroredEditorFileIds
   )
-  // The host's close must not drop text typed here: the tab stays as this client's own.
-  const releasedEditorFiles = new Set(
-    unlistedEditorFiles.filter((file) => holdsUnsavedEdit(file, state.editorDrafts))
-  )
-  const removedEditorFileIds = new Set(
-    unlistedEditorFiles.filter((file) => !releasedEditorFiles.has(file)).map((file) => file.id)
-  )
-  const isReplacedOpenFile = (file: OpenFile): boolean =>
-    mirroredFileRecords.has(file) ||
-    (file.runtimeEnvironmentId === environmentId &&
-      (removedEditorFileIds.has(file.id) || mirroredEditorFileIds.has(file.id)))
-  const replacedOpenFileCount = worktreeOpenFiles.filter(isReplacedOpenFile).length
-  // Both consumers are worktree-scoped; use surviving IDs without walking global files.
-  const nextWorktreeOpenFileIds = new Set<string>([
-    ...worktreeOpenFiles.filter((file) => !isReplacedOpenFile(file)).map((file) => file.id),
-    ...mirroredEditorFileIds
-  ])
-  const nextOpenFiles = (() => {
-    // No drops, releases or mirrors means identical output; skip the global rebuild equality would discard.
-    if (
-      replacedOpenFileCount === 0 &&
-      mirroredOpenFiles.length === 0 &&
-      releasedEditorFiles.size === 0
-    ) {
-      return state.openFiles
-    }
-    const retained = state.openFiles
-      .filter((file) => !(file.worktreeId === worktreeId && isReplacedOpenFile(file)))
-      .map((file) =>
-        releasedEditorFiles.has(file) ? { ...file, mirroredFromRuntimeSession: undefined } : file
-      )
-    const next = [...retained, ...mirroredOpenFiles]
-    return sameOpenFiles(state.openFiles, next) ? state.openFiles : next
-  })()
   advanceWebSessionOpenFilesIndex(batchContext, nextOpenFiles, worktreeId)
-  // A host rename keeps its tab id for the new path; unsaved text of the old path moves to its own id.
-  const displacedEditorTabIds = new Map<string, string>()
-  for (const tab of currentUnifiedTabs) {
-    if (
-      (tab.contentType === 'editor' || tab.contentType === 'diff') &&
-      mirroredEditorHostTabIds.has(tab.id) &&
-      !mirroredEditorFileIds.has(tab.entityId) &&
-      worktreeOpenFiles.some(
-        (file) => file.id === tab.entityId && holdsUnsavedEdit(file, state.editorDrafts)
-      )
-    ) {
-      displacedEditorTabIds.set(tab.id, createNonSecureContextUuid())
-    }
-  }
+  const displacedEditorTabIds = giveDisplacedUnsavedTabsNewIds(
+    state,
+    currentUnifiedTabs,
+    worktreeOpenFiles,
+    mirroredEditorFileIds,
+    mirroredEditorHostTabIds
+  )
   const rekeyedUnifiedTabs =
     displacedEditorTabIds.size === 0
       ? currentUnifiedTabs

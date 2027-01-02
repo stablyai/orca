@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useMemo, useReducer, useState } from 'react'
 import { Collapse, CollapsePresence } from '@/components/ui/collapse'
 import { useBotAccess } from '@/lib/bots/use-bot-member-limit'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -47,6 +47,8 @@ import { BotSettingsView } from '../settings-view/BotSettingsView'
 import {
   BOT_ITEM_GROUP_IDS,
   botItemsByDispatch,
+  NO_BOT_ITEM_READ_MARKS,
+  withBotItemRead,
   type BotItemFilter
 } from '../../../../../shared/bots/bot-item-groups'
 import {
@@ -213,6 +215,7 @@ function BotActivityTab({ bot }: { bot: Bot }): React.JSX.Element {
   )
   const shownRead = botItemsShownReadState(shown, items)
   const seenAtOpen = useBotItemsSeenMark(bot, shown.read, shownRead.landed)
+  const [readMarks, noteRead] = useReducer(withBotItemRead, NO_BOT_ITEM_READ_MARKS)
   const list = useBotItemsShownGroups(bot, shown, filter, clock, seenAtOpen ?? '')
   const scroll = React.useRef<HTMLDivElement | null>(null)
   const canSearch = Boolean(list.read && list.items.length > 0)
@@ -336,6 +339,7 @@ function BotActivityTab({ bot }: { bot: Bot }): React.JSX.Element {
           walk={walk}
           offline={offline}
           onBack={back}
+          onRead={noteRead}
           onColdRestoreOutcome={
             walk.coldPhase === 'cold_pending' ? walk.settleColdRestore : undefined
           }
@@ -413,6 +417,7 @@ function BotActivityTab({ bot }: { bot: Bot }): React.JSX.Element {
           list={isHeld ? { ...list, loadMoreClosed: null } : list}
           listKey={`${botRefKey(bot)}:${botItemsWhoseOfPick(shownPick, bot)}`}
           seenEventId={seenAtOpen}
+          readMarks={readMarks}
           filter={filter}
           onFilter={setFilter}
           now={clock}

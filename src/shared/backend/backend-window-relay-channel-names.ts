@@ -41,6 +41,7 @@ export const BACKEND_WINDOW_RELAY_WINDOW_SEND_CHANNELS = [
   'runtime:terminalDriverChanged',
   'runtime:browserDriverChanged',
   'runtime:browserRemoteViewersChanged',
+  'runtime:clientHostedBrowserRowsChanged',
   'runtime:nativeChatLaunchDraftResolved',
   'ui:agentLaunchPaneVerdict',
   'ui:startupDraftNotPasted',

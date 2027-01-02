@@ -36,6 +36,7 @@ export const AGENT_SESSION_FAILURE_COPY = {
     '{{agent}} can only fork the latest response in "{{detail}}". Open that chat and fork its latest response once it has finished.',
   unconfirmed: "Couldn't confirm whether this was sent. It hasn't been resent.",
   providerStartFailed: '{{agent}} stopped before it finished starting.',
+  providerStoppedWhileStarting: '{{agent}} stopped while starting.',
   savedConversationMissing: "{{agent}} couldn't find this chat's saved conversation.",
   runCommandAgain: 'Run /{{command}} again.',
   sendToTryAgain: 'Send your message to try again.',
@@ -118,6 +119,8 @@ export const AGENT_SESSION_FAILURE_COPY = {
     'The Codex CLI login’s folder was missing when this chat tried to start. On the computer running this chat, use a terminal with the same HOME as this chat and run `cd "$HOME" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` with the same supported Codex installation. Once Codex has created ~/.codex, stop that command and retry the chat.',
   agentCommandNotRunnable:
     "{{agent}}'s Command in Settings → Agents must start with a program Orca can find. Variables, pipes and other shell syntax aren't supported; use the Environment setting for variables. Change it or reset it.",
+  agentCommandNotPlain:
+    "{{agent}}'s Command in Settings → Agents must be a plain program, without pipes or variables. Variables go under Environment.",
   agentCommandFailed:
     "{{agent}}'s Command in Settings → Agents didn't start {{agent}}: {{detail}}. Change it or reset it.",
   runtimeNotInstalled:
@@ -232,6 +235,10 @@ export const AGENT_SESSION_FAILURE_COPY = {
   backgroundTaskNotStopped: "The background task wasn't stopped.",
   backgroundTasksNotStopped: "The background tasks weren't stopped.",
   answerUnconfirmed: 'Your answer was recorded but the agent did not confirm it.',
+  promptAnswerInvalidDate: '"{{field}}" needs a valid date (YYYY-MM-DD).',
+  promptAnswerInvalidDateTime:
+    '"{{field}}" needs a valid date and time with a time-zone offset (YYYY-MM-DDTHH:MM:SSZ).',
+  promptAnswerInvalidValue: '"{{field}}" isn\'t a valid answer.',
   hostFault: "Orca ran into a problem, so this didn't go through.",
   hostFaultTryAgain: "Orca ran into a problem, so this didn't go through. Try again.",
   hostDiskFull: '{{agent}} stopped because the disk on the computer running this chat was full.',
@@ -302,6 +309,8 @@ export type AgentSessionFailureCopyValues = {
   seconds?: string
   /** Attachment file names, already listed for the sentence. */
   names?: string
+  /** A form field's title or key that failed validation. */
+  field?: string
 }
 
 export type AgentSessionFailureSay = (

@@ -125,6 +125,7 @@ const SESSION_GROUPS = [
     exactNames: [
       'agent.launch',
       'agent.launchReplay',
+      'customAgent.list',
       'customCliAgent.launch',
       'customAcpAgent.launch'
     ]

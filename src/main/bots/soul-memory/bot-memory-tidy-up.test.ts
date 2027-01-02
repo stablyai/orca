@@ -301,10 +301,7 @@ describe('Tidy-up chats of a bot a team has', () => {
     const journal = { items, submissions }
     const roles = {
       accessOf: ({ accountId }: { accountId: string }) => team[accountId] ?? ('none' as const),
-      teamOf: () =>
-        Object.keys(team).length > 0
-          ? { key: 't1', orgId: 'acme', teamName: 'Acme', ownerId: 'maya', readAt: 1, people: [] }
-          : undefined
+      hasMembers: () => Object.keys(team).length > 0
     }
     return ownerChatLines(journal, since, teamMemberItems(journal, roles, 'scout', since)).map(
       ({ by, text }) => `${by}: ${text}`
@@ -362,14 +359,7 @@ describe('Tidy-up chats of a bot a team has', () => {
           bots: {
             records: {
               shareRoles: {
-                teamOf: () => ({
-                  key: 't1',
-                  orgId: 'acme',
-                  teamName: 'Acme',
-                  ownerId: 'maya',
-                  readAt: 1,
-                  people: []
-                })
+                marksAuthors: () => true
               }
             }
           }
@@ -639,7 +629,7 @@ it.each([
               list: () => [bot],
               restingHere: () => [bot],
               memory: {},
-              shareRoles: { accessOf: () => 'none', teamOf: () => undefined }
+              shareRoles: { accessOf: () => 'none', hasMembers: () => false }
             },
             lookAround: {
               get: () => state,

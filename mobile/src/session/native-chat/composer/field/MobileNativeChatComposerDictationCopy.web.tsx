@@ -98,11 +98,7 @@ export function DictationCopy(props: {
       style={{ gridArea: '1 / 1', overflow: 'hidden', maxHeight, pointerEvents: 'none' }}
     >
       <div style={{ ...FIELD_TEXT_STYLE, position: 'relative', color: colors.textPrimary }}>
-        {skill ? (
-          <span style={{ color: colors.skillToken, backgroundColor: colors.skillTokenSurface }}>
-            {skill}
-          </span>
-        ) : null}
+        {skill ? <span style={{ color: colors.skillToken }}>{skill}</span> : null}
         {draft(skill.length, preview.before.length)}
         <span style={{ color: colors.textMuted }}>{preview.text}</span>
         <span ref={heard} />

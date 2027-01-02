@@ -1457,7 +1457,12 @@
       "switchAccount": "계정 전환",
       "accounts": "계정",
       "accountUnavailable": "이 채팅을 다른 계정으로 옮길 수 없습니다. 다른 에이전트에게 인계하세요.",
-      "metaReset": "초기화됨",
+      "sessionHasReset": "{{agent}} 세션 한도가 초기화되었습니다",
+      "weeklyHasReset": "{{agent}} 주간 한도가 초기화되었습니다",
+      "weeklyModelHasReset": "{{agent}} 모델별 주간 한도가 초기화되었습니다",
+      "creditsHasReset": "{{agent}} 추가 사용량 한도가 초기화되었습니다",
+      "canContinueNow": "{{agent}}이(가) 지금 계속할 수 있습니다",
+      "limitHasReset": "{{agent}} 한도가 초기화되었습니다",
       "metaResets": "{{time}}에 초기화",
       "metaLimitedAccount": "{{account}} · {{time}}",
       "autoContinue": "자동 재개",
@@ -1647,7 +1652,9 @@
     },
     "selectionQuote": {
       "action": "인용",
-      "hint": "선택한 텍스트를 메시지에 인용으로 추가합니다"
+      "hint": "선택한 텍스트를 메시지에 인용으로 추가합니다",
+      "reply": "답장",
+      "replyHint": "선택한 텍스트를 메시지에 인용하고 키보드를 엽니다"
     },
     "eventRow": {
       "running": "실행 중",
@@ -4530,6 +4537,7 @@
     "failure": {
       "accountSwitchInProgress": "이 호스트에서 {{agent}} 설정을 변경하는 중입니다. 완료된 후 다시 시도하세요.",
       "agentCommandNotRunnable": "설정 → 에이전트에서 {{agent}}의 명령은 Orca가 찾을 수 있는 프로그램으로 시작해야 합니다. 변수, 파이프 및 기타 셸 구문은 지원되지 않습니다. 변수는 환경 설정을 사용하세요. 명령을 변경하거나 초기화하세요.",
+      "agentCommandNotPlain": "설정 → 에이전트에서 {{agent}}의 명령은 파이프나 변수가 없는 단순한 프로그램이어야 합니다. 변수는 환경에 넣으세요.",
       "agentCommandFailed": "설정 → 에이전트에서 {{agent}}의 명령이 {{agent}}을(를) 시작하지 못했습니다: {{detail}}. 명령을 변경하거나 초기화하세요.",
       "antigravityAccountTypeUnsupported": "Antigravity는 선택한 계정 유형을 지원하지 않습니다. Antigravity를 업데이트하거나 설정에서 계정 유형을 변경하세요.",
       "antigravityCloudProjectMissing": "Google Agent Platform에는 Google Cloud 프로젝트가 필요합니다. `gcloud config set project <id>`를 실행하거나 설정에서 프로젝트를 입력하세요.",
@@ -4642,6 +4650,7 @@
       "providerRetrying": "{{agent}}에 일시적인 문제가 발생하여 다시 시도하고 있습니다.",
       "providerRetryingQuoted": "{{agent}}이(가) 다시 시도하고 있습니다: {{detail}}.",
       "providerStartFailed": "{{agent}}이(가) 시작을 마치기 전에 중지되었습니다.",
+      "providerStoppedWhileStarting": "{{agent}}이(가) 시작 중에 중지되었습니다.",
       "savedConversationMissing": "{{agent}}에서 이 채팅의 저장된 대화를 찾을 수 없습니다.",
       "claudeBackgroundSessionOwned": "Claude가 이미 백그라운드 세션에서 이 대화를 진행하고 있습니다. 여기에서 계속하려면 `claude agents`로 해당 세션을 찾아 중지하세요. 중지하면 진행 중인 작업이 중단됩니다.",
       "queueFull": "에이전트를 기다리는 메시지가 너무 많아 이 메시지는 전송되지 않았습니다.",
@@ -4707,7 +4716,10 @@
       "conversationOpenElsewhere": "이 채팅은 다른 앱, 터미널 또는 채팅에서 열려 있습니다. 해당 위치에서 닫고 다시 시도하세요.",
       "conversationHeldByOrcaServer": "Orca의 자체 Codex 서버가 아직 이 대화를 점유하고 있습니다. 다른 Codex 채팅을 닫고 약 2분 정도 기다린 후 다시 시도하세요.",
       "permissionCheckUnavailable": "{{agent}}이(가) 도구 권한을 확인하지 못했습니다. 일부 작업이 실행되지 않았습니다. 이 채팅에서 계속할 수 있습니다.",
-      "antigravityAuthUnreachable": "Antigravity가 Google에 연결하지 못해 로그인을 확인할 수 없습니다."
+      "antigravityAuthUnreachable": "Antigravity가 Google에 연결하지 못해 로그인을 확인할 수 없습니다.",
+      "promptAnswerInvalidDate": "\"{{field}}\"에는 유효한 날짜(YYYY-MM-DD)가 필요합니다.",
+      "promptAnswerInvalidDateTime": "\"{{field}}\"에는 시간대 오프셋이 포함된 유효한 날짜와 시간(YYYY-MM-DDTHH:MM:SSZ)이 필요합니다.",
+      "promptAnswerInvalidValue": "\"{{field}}\"은(는) 유효한 답변이 아닙니다."
     },
     "fileReader": {
       "copyReviewNotes": "리뷰 메모 복사",
@@ -5158,7 +5170,7 @@
       "historyUnusable": "이 채팅을 불러올 수 없습니다.",
       "hostReconciling": "Orca가 다시 시작된 후 이 채팅을 아직 확인하고 있습니다.",
       "messageNotSaved": "메시지를 저장할 수 없습니다.",
-      "messageTooLarge": "메시지 하나의 한도인 256KB를 초과합니다.",
+      "messageTooLarge": "메시지가 너무 깁니다.",
       "messagesUnsettled": "앞서 보낸 메시지가 아직 확인되지 않았습니다.",
       "notAvailable": "이 채팅에서는 사용할 수 없습니다.",
       "notDoneAnswer": "답변이 전송되지 않았습니다.",
@@ -5192,7 +5204,7 @@
       "savedByNewerOrca": "채팅이 최신 버전의 Orca에서 저장되었습니다.",
       "sendOutcomeLost": "Orca가 메시지가 에이전트에 전달되었는지 확인하지 못했습니다. 채팅을 확인하고 필요하면 다시 보내세요.",
       "settleEarlierMessage": "앞서 보낸 메시지가 전달될 때까지 기다리거나 다시 시도하세요.",
-      "shortenMessage": "줄이거나 나눈 다음 다시 보내세요.",
+      "shortenMessage": "줄이거나 나눠 주세요.",
       "shrinkQueue": "대기 중인 메시지를 삭제하거나 전달될 때까지 기다린 후 다시 시도하세요.",
       "startNewChat": "계속하려면 새 채팅을 시작하세요.",
       "terminalAgentHoldsChat": "이 채팅은 아직 터미널 에이전트에서 열려 있습니다.",
@@ -5211,7 +5223,8 @@
       "waitMoment": "잠시 기다리세요.",
       "mailOwnerUnconfirmed": "Orca가 이 메시지가 여전히 이 채팅을 대상으로 하는지 확인할 수 없습니다.",
       "pickDropsApprovals": "해당 에이전트는 작업 전에 승인을 요청할 수 없으며 이 채팅은 승인을 요청하므로 현재 에이전트를 계속 사용합니다.",
-      "pickUnavailable": "이 채팅을 실행하는 컴퓨터에서 해당 에이전트를 사용할 수 없어 현재 에이전트를 계속 사용합니다. 해당 컴퓨터에 설치하거나 다른 에이전트를 선택하세요."
+      "pickUnavailable": "이 채팅을 실행하는 컴퓨터에서 해당 에이전트를 사용할 수 없어 현재 에이전트를 계속 사용합니다. 해당 컴퓨터에 설치하거나 다른 에이전트를 선택하세요.",
+      "promptAnswerInvalid": "이 답변은 유효하지 않습니다."
     },
     "workerAutoClose": {
       "changeFailed": "자동 닫기 설정을 변경하지 못했습니다. 다시 시도하세요.",
@@ -5535,8 +5548,12 @@
     },
     "nativeChatText": {
       "heading": "텍스트",
-      "footer": "채팅에서 두 손가락으로 글자 크기를 조절하세요.",
+      "footer": "텍스트 크기는 각 채팅의 메뉴에도 있습니다.",
       "size": "텍스트 크기",
+      "smaller": "텍스트 작게",
+      "larger": "텍스트 크게",
+      "sizeReset": "재설정",
+      "sizeEverywhere": "모든 채팅에 적용됩니다.",
       "sizeDefault": "기본값",
       "sizePoints": "{{size}}pt",
       "sizeSpoken": "{{size}}포인트",
@@ -6659,7 +6676,8 @@
       "connectLinear": "Linear 연결",
       "source": "만들 위치",
       "linearTeamsEmpty": "Linear 팀을 찾을 수 없습니다. 컴퓨터에서 Linear 연결을 확인하세요.",
-      "linearTeamsFailed": "Linear 팀을 불러오지 못했습니다."
+      "linearTeamsFailed": "Linear 팀을 불러오지 못했습니다.",
+      "draftLoadFailed": "초안을 불러올 수 없습니다"
     },
     "workspaceAgentSelection": {
       "blankTerminal": "빈 터미널"
@@ -7124,6 +7142,10 @@
       "discardChangesMessage": "이 자동화에서 저장하지 않은 변경 사항이 사라집니다.",
       "discard": "버리기",
       "keepEditing": "계속 편집",
+      "replaceUnsavedEditsTitle": "저장하지 않은 편집 내용을 바꿀까요?",
+      "replaceUnsavedEditsMessage": "“{{name}}”은(는) 이미 생성되었으며 저장하지 않은 다른 편집 내용이 있습니다. 새 초안을 열면 충돌하는 편집 내용이 대체됩니다.",
+      "replaceEdits": "편집 내용 바꾸기",
+      "openExistingEdits": "기존 편집 내용 열기",
       "on": "사용",
       "repeats": "반복",
       "moreActions": "추가 작업",
@@ -9160,16 +9182,21 @@
       },
       "tab": "항목",
       "field": {
-        "doneMeansLower": "완료 기준",
-        "description": "설명",
-        "title": "제목",
         "status": "상태",
         "chat": "채팅",
         "doneMeans": "완료 기준",
         "snoozed": "다시 알림 예정"
       },
       "activity": {
-        "changed": "· {{field}} 변경함",
+        "edited": "· 이 항목을 수정함",
+        "titleChanged": "· 제목 변경함",
+        "renamed": "· 제목 변경함: {{value}}",
+        "descriptionSet": "· 설명 설정함: {{value}}",
+        "descriptionChanged": "· 설명 변경함",
+        "descriptionRemoved": "· 설명 삭제함",
+        "doneMeansSet": "· 완료 기준 설정함: {{value}}",
+        "doneMeansChanged": "· 완료 기준 변경함",
+        "doneMeansRemoved": "· 완료 기준 삭제함",
         "closed": "· 이 항목을 완료로 표시함",
         "canceled": "· 이 항목을 취소함",
         "reopened": "· 이 항목을 다시 열었음",
@@ -9439,6 +9466,7 @@
       "reachSlack": "Slack에서 {{name}}(으)로 게시",
       "reachGitHub": "나를 대신해 GitHub에서 댓글 작성, 리뷰 및 푸시",
       "reachGitHubAs": "GitHub에서 {{account}} 계정으로 댓글 작성, 리뷰 및 푸시",
+      "reachGitHubAsBots": "GitHub에서 orca-bots 계정으로 작업",
       "reachGoogleEmail": "내 이메일 읽기 및 보내기",
       "reachGoogleCalendar": "내 캘린더 사용",
       "reachGoogleDrive": "내 Drive 파일 사용",
@@ -9679,41 +9707,12 @@
       "generic": "문제가 발생했습니다. 다시 시도하세요."
     },
     "firstScreen": {
-      "settingUp": "{{name}} 설정 중",
-      "fewMoments": "잠시만 기다려 주세요.",
-      "stepCreate": "봇 만들기",
-      "stepReply": "첫 메시지",
       "retryFailed": "다시 시도할 수 없습니다. 잠시 후 시도하세요.",
+      "starting": "{{agent}} 시작 중…",
+      "importing": "가져오기 준비 중…",
       "failed": "설정을 마치지 못했습니다",
       "tryAgain": "다시 시도",
-      "reading": "설정을 파악하는 중…",
-      "read": "설정을 파악하는 중",
-      "namesMore": "{{names}} 외 {{count}}개",
-      "projectsReading": "프로젝트: Orca에 무엇이 있는지 확인 중…",
-      "projectsDone": "프로젝트 확인함",
-      "projectsNone": "Orca에 아직 프로젝트가 없음",
-      "projectsOne": "프로젝트 1개 찾음: {{names}}",
-      "projectsMany": "프로젝트 {{count}}개 찾음: {{names}}",
-      "githubReading": "GitHub: 열린 PR 읽는 중…",
-      "githubDone": "GitHub: 내 작업 확인함",
-      "githubOne": "GitHub: 내 열린 PR 1개",
-      "githubMany": "GitHub: 내 열린 PR {{count}}개",
-      "linearReading": "Linear: 열린 이슈 읽는 중…",
-      "linearDone": "Linear: 내 이슈 확인함",
-      "linearMore": "Linear: 나에게 할당된 열린 이슈 {{count}}개 이상",
-      "linearOne": "Linear: 나에게 할당된 열린 이슈 1개",
-      "linearMany": "Linear: 나에게 할당된 열린 이슈 {{count}}개",
-      "workspacesReading": "워크스페이스: 에이전트가 무엇을 하는지 확인 중…",
-      "workspacesDone": "워크스페이스 확인함",
-      "workspacesNone": "에이전트가 열린 워크스페이스 없음",
-      "workspacesOne": "워크스페이스: 에이전트가 열린 곳 1개",
-      "workspacesMany": "워크스페이스: 에이전트가 열린 곳 {{count}}개",
-      "toolsReading": "내 도구: MCP 서버…",
-      "toolsDone": "MCP 서버 확인함",
-      "toolsNone": "아직 MCP 서버 없음",
-      "toolsOne": "MCP 서버 1개: {{names}}",
-      "toolsMany": "MCP 서버 {{count}}개: {{names}}",
-      "startAgent": "{{agent}} 시작"
+      "namesMore": "{{names}} 외 {{count}}개"
     },
     "accessRequest": {
       "review": "리뷰"
@@ -9985,7 +9984,8 @@
         "issueClosed": "이슈가 닫힐 때",
         "deployFinished": "배포가 끝날 때",
         "securityAlert": "보안 알림이 올 때",
-        "workflowFinished": "워크플로 실행이 끝날 때"
+        "workflowFinished": "워크플로 실행이 끝날 때",
+        "releasePublished": "릴리스가 게시될 때"
       },
       "linear": {
         "assigned": "Linear에서 할당될 때",
@@ -10549,6 +10549,7 @@
       "backToBots": "봇 목록으로 돌아가기",
       "newChat": "새 채팅",
       "yourChats": "내 채팅",
+      "backLabel": "봇",
       "reconnecting": "{{owner}}의 컴퓨터에 다시 연결 중…"
     },
     "newAgentChatUnavailable": "사용할 수 없음",
@@ -10607,6 +10608,18 @@
       "agentCopies_one": "{{agents}}에는 자체 채팅 사본이 남습니다.",
       "agentCopies_other": "{{agents}}에는 자체 채팅 사본이 남습니다.",
       "copiesLeft": "일부 채팅이 아직 {{agents}}에 남아 있을 수 있습니다."
+    },
+    "people": {
+      "title": "사람",
+      "admin": "관리자",
+      "member": "멤버",
+      "declined": "거절됨",
+      "emailNotSent": "이메일이 전송되지 않음",
+      "invited": "초대됨"
+    },
+    "member": {
+      "askAdmin": "관리자만 할 수 있습니다. {{names}}에게 요청하세요.",
+      "adminOnly": "관리자만 할 수 있습니다."
     }
   },
   "sidebar": {
