@@ -24796,6 +24796,7 @@
         "reportedFor": "Last reported for {{model}}",
         "unknownModel": "Last reported usage (model unknown)",
         "onDemand": "On demand, not counted",
+        "autoCompactAt": "Compacts automatically at about {{tokens}}",
         "categories": {
           "systemPrompt": "System prompt",
           "systemTools": "System tools",

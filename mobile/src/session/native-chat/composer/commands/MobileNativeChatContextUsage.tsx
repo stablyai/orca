@@ -155,7 +155,7 @@ export function MobileNativeChatContextSection({
   if (!usage) {
     return null
   }
-  const { filled } = contextUsageRingReadout(usage)
+  const { filled, autoCompactAt } = contextUsageRingReadout(usage)
   return (
     <ListGroup>
       <ListRow
@@ -163,14 +163,27 @@ export function MobileNativeChatContextSection({
           percent: String(Math.round(filled))
         })}
         detail={
-          <View style={styles.track}>
-            <View
-              style={[
-                styles.fill,
-                { width: `${filled}%`, backgroundColor: contextTint(usage.percentage, colors) }
-              ]}
-            />
-          </View>
+          <>
+            <View style={styles.track}>
+              <View
+                style={[
+                  styles.fill,
+                  { width: `${filled}%`, backgroundColor: contextTint(usage.percentage, colors) }
+                ]}
+              />
+            </View>
+            {autoCompactAt ? (
+              <Text style={styles.autoCompact}>
+                {t(
+                  'chat.contextUsage.autoCompactAt',
+                  'Compacts automatically at about {{tokens}}',
+                  {
+                    tokens: autoCompactAt
+                  }
+                )}
+              </Text>
+            ) : null}
+          </>
         }
         accessory={
           onCompact ? (
@@ -224,6 +237,11 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderRadius: radii.pill,
     backgroundColor: colors.translucentFill,
     overflow: 'hidden'
+  },
+  autoCompact: {
+    marginTop: spacing.sm,
+    color: colors.textSecondary,
+    fontSize: typography.metaSize
   },
   fill: {
     height: '100%',

@@ -2,6 +2,7 @@ import { AcpHiddenContextReport } from '../turns/acp-hidden-context-report'
 import {
   sameAgentSessionContextUsageFacts,
   type AgentSessionContextUsage,
+  type AgentSessionContextWindow,
   type AgentSessionContextUsed
 } from '#shared/agent-session/conversation-context/agent-session-context-usage'
 import type {
@@ -118,10 +119,7 @@ export class AcpContextTimeline {
     }
     const validWindow = usage.window && usage.window.tokens > 0 ? usage.window : undefined
     this.window = validWindow ?? this.window
-    const window = this.window && {
-      ...this.window,
-      tokens: this.workingWindow?.(this.window.tokens) ?? this.window.tokens
-    }
+    const window = this.window && this.withinWorkingWindow(this.window)
     const merged: AgentSessionContextUsage = {
       ...(usage.used ? { used: usage.used } : {}),
       ...(window ? { window } : {})
@@ -138,6 +136,13 @@ export class AcpContextTimeline {
     }
     this.lastEmitted = { turn: join.turn, usage: merged }
     return [{ type: 'context.usage', usage: merged, join }]
+  }
+
+  private withinWorkingWindow(reported: AgentSessionContextWindow): AgentSessionContextWindow {
+    const tokens = this.workingWindow?.(reported.tokens) ?? reported.tokens
+    return tokens < reported.tokens
+      ? { ...reported, tokens, autoCompactAtTokens: tokens }
+      : reported
   }
 
   /** Retain only context-window information from replayed history. */

@@ -358,7 +358,7 @@ export type AcpDialect = AcpDialectBase & {
     params: unknown
   ): { sessionId: string; promptId: string; stopReason: string } | undefined
   contextWindow?(models: unknown): number | undefined
-  /** Maps a reported model window to the one the agent works within under this launch. */
+  /** Maps a reported model window to the smaller one the agent auto-compacts within under this launch. */
   workingContextWindow?(
     launch: Pick<ProviderProcessLaunch, 'env' | 'envToDelete'>,
     currentModel: () => string | undefined

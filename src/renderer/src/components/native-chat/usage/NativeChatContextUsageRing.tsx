@@ -187,7 +187,7 @@ function ContextUsageCard({
   scrollerRef: RefObject<HTMLDivElement | null>
 }): React.JSX.Element {
   const t = useTranslate()
-  const { filled, critical, tokens } = contextUsageRingReadout(usage)
+  const { filled, critical, tokens, autoCompactAt } = contextUsageRingReadout(usage)
   const rows = keyContextUsageRows(usage.rows)
   const inGroup = (group: ReturnType<typeof contextUsageRowGroup>): KeyedRow[] =>
     rows.filter(({ row }) => contextUsageRowGroup(row) === group)
@@ -252,6 +252,15 @@ function ContextUsageCard({
             />
           ) : null}
         </div>
+        {autoCompactAt ? (
+          <p className="mt-2 text-xs text-muted-foreground">
+            {t(
+              'components.native-chat.contextUsage.autoCompactAt',
+              'Compacts automatically at about {{tokens}}',
+              { tokens: autoCompactAt }
+            )}
+          </p>
+        ) : null}
       </div>
       <div
         ref={scrollerRef}
