@@ -71,6 +71,8 @@ export function OrcaHookTrustDrawer({
   const workspace = prompt?.workspace
   const questionKey = `${workspace?.id ?? ''}:${prompt?.contentHash}`
   // Repo-wide trust is ignored for a repo id on several hosts, so only per-version approval is offered.
+  const versionTrust =
+    allowAlwaysTrust && prompt?.kind === 'setup' && prompt.versionOnly && allowRunOnce
   const repoWideTrust = allowAlwaysTrust && prompt?.versionOnly !== true
   return (
     <BottomDrawer
@@ -111,10 +113,14 @@ export function OrcaHookTrustDrawer({
           {/* Keyed by workspace and script: one that changed under the finger is a new question. */}
           <ReadFirst key={`answers:${questionKey}`}>
             <ListGroup separatorInset={LIST_LEADING_INSET}>
-              {repoWideTrust ? (
+              {repoWideTrust || versionTrust ? (
                 <ListRow
                   key="always"
-                  title={t('components.setupHookTrustDrawer.alwaysTrust', 'Always trust')}
+                  title={
+                    versionTrust
+                      ? t('components.setupHookTrustDrawer.trustVersion', 'Trust this version')
+                      : t('components.setupHookTrustDrawer.alwaysTrust', 'Always trust')
+                  }
                   leading={<ShieldCheck size={22} color={colors.textPrimary} strokeWidth={1.8} />}
                   disabled={busy}
                   onPress={onAlwaysTrust}
@@ -124,9 +130,14 @@ export function OrcaHookTrustDrawer({
                 <ListRow
                   key="run"
                   title={
-                    !repoWideTrust
-                      ? t('components.setupHookTrustDrawer.runHooks', 'Run hooks')
-                      : t('components.setupHookTrustDrawer.runOnce', 'Run once')
+                    !allowRunOnce && prompt?.versionOnly
+                      ? t(
+                          'components.setupHookTrustDrawer.trustAutomationVersion',
+                          'Trust this version for this automation'
+                        )
+                      : !repoWideTrust && !versionTrust
+                        ? t('components.setupHookTrustDrawer.runHooks', 'Run hooks')
+                        : t('components.setupHookTrustDrawer.runOnce', 'Run once')
                   }
                   leading={<Play size={22} color={colors.textPrimary} strokeWidth={1.8} />}
                   disabled={busy}

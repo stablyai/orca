@@ -54,6 +54,7 @@ export function getRepositoryGitHooksSearchParts(
           ['components.settings.RepositoryHooksSection.keywordApprove', 'approve'],
           ['components.settings.RepositoryHooksSection.keywordApproval', 'approval'],
           ['components.settings.RepositoryHooksSection.keywordTrust', 'trust'],
+          ['components.settings.RepositoryHooksSection.keywordVersion', 'version'],
           ['components.settings.RepositoryHooksSection.keywordRevoke', 'revoke'],
           [
             'auto.components.settings.repository.search.8655e3387b',

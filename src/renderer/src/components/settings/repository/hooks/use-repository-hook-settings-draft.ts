@@ -229,6 +229,21 @@ export function useRepositoryHookSettingsDraft({
   )
   const updateHookSettingsPolicyDraft = useCallback(
     (updates: HookSettingsPolicyDraft) => {
+      // Trust must only change on an explicit choice. Never retry it with a later script edit.
+      if (updates.setupTrustPolicy !== undefined) {
+        const change = { setupTrustPolicy: updates.setupTrustPolicy }
+        const failed = onSaveFailedRef.current
+        void Promise.resolve(
+          persistRef.current({ ...hookSettingsDraftRef.current, ...change }, change)
+        )
+          .catch(() => false)
+          .then((saved) => {
+            if (saved === false) {
+              failed?.(change)
+            }
+          })
+        return
+      }
       const next = { ...hookSettingsDraftRef.current, ...updates }
       hookSettingsDraftRef.current = next
       Object.assign(unsavedChangeRef.current, updates)

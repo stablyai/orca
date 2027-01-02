@@ -17,7 +17,10 @@ export type LocalHookField = {
   placeholder: string
 }
 export type HookSettingsPolicyDraft = Partial<
-  Pick<RepoHookSettings, 'setupRunPolicy' | 'setupAgentStartupPolicy' | 'commandSourcePolicy'>
+  Pick<
+    RepoHookSettings,
+    'setupRunPolicy' | 'setupAgentStartupPolicy' | 'setupTrustPolicy' | 'commandSourcePolicy'
+  >
 >
 
 export function getLocalHookFields(
@@ -78,6 +81,7 @@ export function areHookSettingsDraftsEqual(a: RepoHookSettings, b: RepoHookSetti
     a.mode === b.mode &&
     a.setupRunPolicy === b.setupRunPolicy &&
     a.setupAgentStartupPolicy === b.setupAgentStartupPolicy &&
+    a.setupTrustPolicy === b.setupTrustPolicy &&
     a.commandSourcePolicy === b.commandSourcePolicy &&
     a.scripts.setup === b.scripts.setup &&
     shallow(a.scripts.devcontainerCommands, b.scripts.devcontainerCommands) &&

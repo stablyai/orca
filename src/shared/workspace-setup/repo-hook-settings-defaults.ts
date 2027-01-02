@@ -67,7 +67,7 @@ export function applyHookSettingsChange(
 ): RepoHookSettings {
   const defaults = getDefaultRepoHookSettings()
   const current = change.importedSetup ? applyImportedSetup(saved, change.importedSetup) : saved
-  const { setupRunPolicy, setupAgentStartupPolicy, commandSourcePolicy } = change
+  const { setupRunPolicy, setupAgentStartupPolicy, setupTrustPolicy, commandSourcePolicy } = change
   const scripts = { ...defaults.scripts, ...current?.scripts }
   if (change.setupScript !== undefined && change.setupScript !== scripts.setup) {
     scripts.setup = change.setupScript
@@ -80,6 +80,7 @@ export function applyHookSettingsChange(
     ...current,
     setupRunPolicy: setupRunPolicy ?? current?.setupRunPolicy ?? defaults.setupRunPolicy,
     ...(setupAgentStartupPolicy && { setupAgentStartupPolicy }),
+    ...(setupTrustPolicy && { setupTrustPolicy }),
     ...(commandSourcePolicy && { commandSourcePolicy }),
     scripts
   }
@@ -92,6 +93,7 @@ export function takeHookSettingsChange<T extends HookSettingsChange>(
   const {
     setupRunPolicy,
     setupAgentStartupPolicy,
+    setupTrustPolicy,
     commandSourcePolicy,
     setupScript,
     archiveScript,
@@ -101,6 +103,7 @@ export function takeHookSettingsChange<T extends HookSettingsChange>(
   const change = {
     setupRunPolicy,
     setupAgentStartupPolicy,
+    setupTrustPolicy,
     commandSourcePolicy,
     setupScript,
     archiveScript,
@@ -114,11 +117,12 @@ export function hasHookSettingsChange(
   saved: RepoHookSettings | undefined,
   change: HookSettingsChange
 ): boolean {
-  const { setupRunPolicy, setupAgentStartupPolicy, commandSourcePolicy } = change
+  const { setupRunPolicy, setupAgentStartupPolicy, setupTrustPolicy, commandSourcePolicy } = change
   return (
     (setupRunPolicy === undefined || saved?.setupRunPolicy === setupRunPolicy) &&
     (setupAgentStartupPolicy === undefined ||
       saved?.setupAgentStartupPolicy === setupAgentStartupPolicy) &&
+    (setupTrustPolicy === undefined || saved?.setupTrustPolicy === setupTrustPolicy) &&
     (commandSourcePolicy === undefined || saved?.commandSourcePolicy === commandSourcePolicy) &&
     (change.setupScript === undefined || saved?.scripts.setup === change.setupScript) &&
     (change.archiveScript === undefined || saved?.scripts.archive === change.archiveScript) &&

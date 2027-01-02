@@ -1,6 +1,7 @@
 import { useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { translate } from '../../../i18n/mobile-i18n'
 import type { CreatedWorkspaceWarning } from '../../../host-new-worktree-session-route'
+import type { OrcaHookTrustRepoRef } from '#shared/workspace-setup/hooks/orca-hook-trust-entries'
 import type { PersistedTrustedOrcaHooks } from '../../../../../src/shared/workspace-setup/orca-yaml-hook-types'
 import type { SetupDecision } from '../../../../../src/shared/worktree/create-types'
 import type { OrcaHookTrustPrompt } from '../../../components/hook-trust/OrcaHookTrustDrawer'
@@ -35,7 +36,7 @@ export type SheetSetupTrustPrompt = OrcaHookTrustPrompt & {
 export function useNewWorkspaceSetupTrust(args: {
   client: RpcClient | null
   selectedRepo: MobileWorkspaceRepo | null
-  repos: readonly { id: string }[]
+  repos: readonly OrcaHookTrustRepoRef[]
   trustedOrcaHooks: PersistedTrustedOrcaHooks
   setTrustedOrcaHooks: (trust: PersistedTrustedOrcaHooks) => void
   transitionDrawer: (view: Exclude<NewWorktreeDrawerView, 'transition'>) => void
@@ -101,7 +102,8 @@ export function useNewWorkspaceSetupTrust(args: {
         repos: args.repos,
         repoId: prompt.repoId,
         contentHash: prompt.contentHash,
-        alwaysTrust
+        alwaysTrust: alwaysTrust && !prompt.versionOnly,
+        saveVersion: alwaysTrust && prompt.versionOnly
       })
       setPending(null)
       if (!pending.stillConnected(client)) {
@@ -131,7 +133,7 @@ export function useNewWorkspaceSetupTrust(args: {
       args.transitionDrawer('form')
       await pending.create({
         setupOverride: 'run',
-        setupApproval: approvedCreateSetup(args.repos, prompt, alwaysTrust),
+        setupApproval: approvedCreateSetup(args.repos, prompt, alwaysTrust && !prompt.versionOnly),
         selection: prompt.selection
       })
     } catch (error) {

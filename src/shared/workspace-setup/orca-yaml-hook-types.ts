@@ -3,6 +3,7 @@ import type { ProjectSecretDeclaration } from '../project/project-config-types'
 export type SetupRunPolicy = 'ask' | 'run-by-default' | 'skip-by-default'
 export const SETUP_AGENT_STARTUP_POLICIES = ['start-immediately', 'wait-for-setup'] as const
 export type SetupAgentStartupPolicy = (typeof SETUP_AGENT_STARTUP_POLICIES)[number]
+export type SetupTrustPolicy = 'always' | 'per-version'
 export type HookCommandSourcePolicy = 'shared-only' | 'local-only' | 'run-both'
 
 export type OrcaProjectCommand = {
@@ -78,6 +79,7 @@ export type RepoHookSettings = {
   mode: 'auto' | 'override'
   setupRunPolicy?: SetupRunPolicy
   setupAgentStartupPolicy?: SetupAgentStartupPolicy
+  setupTrustPolicy?: SetupTrustPolicy
   commandSourcePolicy?: HookCommandSourcePolicy
   scripts: {
     setup: string
@@ -96,7 +98,10 @@ export type ImportedSetup = {
 
 /** The hook settings to change; the host keeps every other one as saved. */
 export type HookSettingsChange = Partial<
-  Pick<RepoHookSettings, 'setupRunPolicy' | 'setupAgentStartupPolicy' | 'commandSourcePolicy'>
+  Pick<
+    RepoHookSettings,
+    'setupRunPolicy' | 'setupAgentStartupPolicy' | 'setupTrustPolicy' | 'commandSourcePolicy'
+  >
 > & { setupScript?: string; archiveScript?: string; importedSetup?: ImportedSetup }
 
 export type PersistedTrustedOrcaHookEntry = {

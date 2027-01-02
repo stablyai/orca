@@ -13,7 +13,8 @@ import {
 import {
   HOOK_COMMAND_SOURCE_POLICIES,
   ImportedSetupSchema,
-  SETUP_RUN_POLICIES
+  SETUP_RUN_POLICIES,
+  SETUP_TRUST_POLICIES
 } from '../../workspace-setup/hooks/workspace-hook-settings-schema'
 import type { ExternalWorktreeImportBase } from '../../worktree/visibility/external-worktree-inbox'
 import { sanitizeAgentWorkspaceTrustDecision } from '../../agent-launch/permissions/agent-workspace-trust-decision'
@@ -91,6 +92,7 @@ export const REPO_UPDATE_CHECKS = {
   repoIcon: dropUnless(sanitizeRepoIcon),
   upstream: dropUnless(sanitizeRepoUpstream),
   hookSettings: null,
+  setupTrustPolicy: dropUnless(oneOf(SETUP_TRUST_POLICIES)),
   setupRunPolicy: dropUnless(oneOf(SETUP_RUN_POLICIES)),
   setupAgentStartupPolicy: dropUnless(oneOf(SETUP_AGENT_STARTUP_POLICIES)),
   commandSourcePolicy: dropUnless(oneOf(HOOK_COMMAND_SOURCE_POLICIES)),

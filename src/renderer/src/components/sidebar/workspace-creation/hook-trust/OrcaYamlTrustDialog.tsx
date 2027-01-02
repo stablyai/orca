@@ -60,6 +60,7 @@ const OrcaYamlTrustDialog = React.memo(function OrcaYamlTrustDialog() {
   const scriptContent = typeof modalData.scriptContent === 'string' ? modalData.scriptContent : ''
   const contentHash = typeof modalData.contentHash === 'string' ? modalData.contentHash : ''
   const versionOnly = modalData.versionOnly === true
+  const trustVersion = modalData.trustVersion === true
   const repoWideTrust = modalData.repoWideTrust === true
   const automation = modalData.automation === true
   const sharedFolder = typeof modalData.sharedFolder === 'string' ? modalData.sharedFolder : ''
@@ -87,13 +88,16 @@ const OrcaYamlTrustDialog = React.memo(function OrcaYamlTrustDialog() {
   const onResolve = typeof modalData.onResolve === 'function' ? modalData.onResolve : null
 
   const resolveAndClose = useCallback(
-    (decision: 'run' | 'trust' | 'skip') => {
+    (decision: 'run' | 'trust' | 'trust-version' | 'skip') => {
       let persistence: Promise<PersistedTrustedOrcaHooks | null> | undefined
       if (decision !== 'skip' && repoId) {
         const pairingOption = pairedTrustPairing ? { pairing: pairedTrustPairing } : undefined
         if (decision === 'trust') {
           persistence = markOrcaHookRepoAlwaysTrusted(repoId, hostId, pairingOption)
-        } else if (versionOnly && contentHash) {
+        } else if (
+          (decision === 'trust-version' || (versionOnly && !trustVersion)) &&
+          contentHash
+        ) {
           persistence = markOrcaHookScriptConfirmed(
             repoId,
             scriptKind,
@@ -108,6 +112,7 @@ const OrcaYamlTrustDialog = React.memo(function OrcaYamlTrustDialog() {
     },
     [
       versionOnly,
+      trustVersion,
       closeModal,
       contentHash,
       hostId,
@@ -189,16 +194,29 @@ const OrcaYamlTrustDialog = React.memo(function OrcaYamlTrustDialog() {
           </p>
         )}
 
+        {trustVersion && (
+          <p className="text-xs text-muted-foreground">
+            <Trans
+              i18n={i18n}
+              defaults={t(
+                'worktree.setupTrust.trustVersionScope',
+                'Trust this version runs matching <code>orca.yaml</code> setup in <repo/> without asking, and asks again if it changes.'
+              )}
+              components={{ code: <code />, repo: <>{repoName}</> }}
+            />
+          </p>
+        )}
+
         <DialogFooter className="min-w-0 sm:flex-wrap">
           <Button variant="ghost" onClick={() => resolveAndClose('skip')}>
             {t('auto.components.sidebar.OrcaYamlTrustDialog.43b7bec4cd', "Don't run")}
           </Button>
-          {(!hideRunOnce || versionOnly) && (
+          {(!hideRunOnce || (versionOnly && !trustVersion)) && (
             <Button
-              variant={repoWideTrust ? 'secondary' : 'default'}
+              variant={repoWideTrust || trustVersion ? 'secondary' : 'default'}
               onClick={() => resolveAndClose('run')}
             >
-              {versionOnly
+              {versionOnly && !trustVersion
                 ? t('auto.components.sidebar.OrcaYamlTrustDialog.f3e2b868fb', 'Run hooks')
                 : t('worktree.setupTrust.runOnce', 'Run once')}
             </Button>
@@ -207,6 +225,11 @@ const OrcaYamlTrustDialog = React.memo(function OrcaYamlTrustDialog() {
           {repoWideTrust && (
             <Button onClick={() => resolveAndClose('trust')}>
               {t('worktree.setupTrust.alwaysTrust', 'Always trust')}
+            </Button>
+          )}
+          {trustVersion && (
+            <Button onClick={() => resolveAndClose('trust-version')}>
+              {t('worktree.setupTrust.trustVersion', 'Trust this version')}
             </Button>
           )}
         </DialogFooter>
