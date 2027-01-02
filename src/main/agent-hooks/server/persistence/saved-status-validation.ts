@@ -208,7 +208,9 @@ export function sanitizeHydratedEntry(
 }
 
 function readSavedAgentPresence(value: unknown): AgentProcessPresence | undefined {
-  return withoutUncheckablePresenceProcess(readAgentProcessPresence(fromSavedAgentPresence(value)))
+  return withoutUncheckablePresenceProcess(
+    readAgentProcessPresence(fromSavedAgentPresence(value), { allowPriorSessions: true })
+  )
 }
 
 function readHostTurnRecord(value: unknown): HostTurnRecord | undefined {

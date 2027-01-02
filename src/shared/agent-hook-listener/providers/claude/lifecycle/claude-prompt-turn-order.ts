@@ -154,6 +154,7 @@ function orderClaudeTurn(
 
 type ClaudeHookOrder = ClaudeTurnOrder & {
   hookPayload: Record<string, unknown>
+  pluginOriginToolRequest?: true
   hostTurnSignals: Pick<AgentHookEventPayload, 'nativeTurnKey' | 'opensTurn'>
 }
 
@@ -185,16 +186,18 @@ export function orderClaudeHook(
   if (source !== 'claude') {
     return { ...order, hookPayload, hostTurnSignals }
   }
+  const resolved = withClaudeToolRequestId(
+    state,
+    paneKey,
+    order.eventName,
+    hookPayload,
+    order.opensTurn
+  )
   return {
     ...order,
     hostTurnSignals,
-    hookPayload: withClaudeToolRequestId(
-      state,
-      paneKey,
-      order.eventName,
-      hookPayload,
-      order.opensTurn
-    )
+    hookPayload: resolved.hookPayload,
+    ...(resolved.pluginOriginToolRequest ? { pluginOriginToolRequest: true as const } : {})
   }
 }
 
