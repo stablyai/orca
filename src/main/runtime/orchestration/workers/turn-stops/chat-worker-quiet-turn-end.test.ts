@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import type { AgentSessionBackgroundTask } from '#shared/agent-session/background-tasks/agent-session-background-task-wire'
 import { formatOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import { OPENCODE_REACTIVE_ACP_DIALECT } from '../../../../acp/acp-dialects/opencode-dialect'
@@ -349,10 +350,9 @@ it('keeps a silent turn end inferred when the initial running-turn lookup finish
   }
 })
 
-// The notice would call a worker stopped while the task that wakes it still runs.
-it.each([false, true])(
-  'reports a finish a command follows at once, unless a background task runs: %s',
-  (taskRuns) => {
+// A notice while a background task runs would call a worker stopped that the task wakes again.
+it('reports a finish a command follows at once, unless a background task still runs', () => {
+  const mailAfterFinish = (backgroundTasks: AgentSessionBackgroundTask[]) => {
     const { db, run, deps } = openDispatch()
     const clock = createClock()
     const reporter = chatWorkerTurnStopReporter(deps, clock.schedule)
@@ -373,18 +373,16 @@ it.each([false, true])(
           completedAt: clock.now()
         }
       },
-      () => ({
-        status: 'working',
-        commandOnly: true,
-        backgroundTasks: taskRuns ? [{ id: 'task', kind: 'command', stoppable: true }] : []
-      })
+      () => ({ status: 'working', commandOnly: true, backgroundTasks })
     )
     clock.advanceTo(clock.now() + 2 * SECOND)?.()
-    expect(
-      db.runDeliveries.getUnreadRunMailbox(run.id, 100, ['escalation']).map((mail) => mail.subject)
-    ).toEqual(taskRuns ? [] : ['Worker stopped without reporting'])
+    return db.runDeliveries
+      .getUnreadRunMailbox(run.id, 100, ['escalation'])
+      .map((mail) => mail.subject)
   }
-)
+  expect(mailAfterFinish([])).toEqual(['Worker stopped without reporting'])
+  expect(mailAfterFinish([{ id: 'task', kind: 'command', stoppable: true }])).toEqual([])
+})
 
 // #93246: a prompt left out waits unseen, since nothing raises it again.
 it.each([false, true])('reports each approval of a burst once, mail wait %s', async (waiting) => {
