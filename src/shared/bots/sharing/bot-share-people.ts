@@ -14,7 +14,7 @@ export type TeamSharePerson = {
   fromTeam?: true
   /** The Admin who added them. */
   addedBy?: BotShare['addedBy']
-  /** On an Admin's list: an Admin, whom only the owner changes. */
+  /** On an Admin's list an Admin, whom only the owner changes; on a Member's, everybody. */
   fixed?: true
   /** On an Admin's list: whoever looks at it. */
   you?: true

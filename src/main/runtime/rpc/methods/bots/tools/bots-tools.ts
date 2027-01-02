@@ -136,28 +136,36 @@ export async function scrubBotToolSecrets(rt: OrcaRuntimeService, bot: Bot, agen
 }
 
 /** Signs a bot's tools out before the bot is deleted; a CLI that can't run doesn't stop the delete.
- *  `servers`: read before its folder went, which the CLI then can't run in. */
+ *  `servers`: read before its folder went, which the CLI then can't run in. `mustSignOut`: it does stop it. */
 export async function forgetDeletedBotTools(
   runtime: OrcaRuntimeService,
   bot: Bot,
-  servers?: readonly BotToolServer[]
+  servers?: readonly BotToolServer[],
+  mustSignOut = false
 ): Promise<void> {
   const warn = (message: string) => (error: unknown) => console.warn(message, error)
+  const folder = botHomeFolder(bot)
   forgetBotToolSignIns(bot.id)
-  forgetBotToolsEpoch(botHomeFolder(bot))
-  await botToolsHome(runtime, bot)
-    .then((home) => forgetBotTools(servers ? { ...home, folder: botsRootFolder() } : home, servers))
-    .catch(warn("[bots] signing out a deleted bot's tools failed:"))
+  forgetBotToolsEpoch(folder)
+  const home = async () => ({
+    ...(await botToolsHome(runtime, bot)),
+    ...(servers ? { folder: botsRootFolder() } : {})
+  })
+  const signedOut = forgetBotTools(folder, home, servers, mustSignOut)
+  await (mustSignOut
+    ? signedOut
+    : signedOut.catch(warn("[bots] signing out a deleted bot's tools failed:")))
   // Whether or not its CLI could run, the bot's token and saved values go with it.
   await botToolRelay
     .revoke(bot.id)
     .catch(warn("[bots] a deleted bot's kept tool grant could not be removed:"))
-  revokeBotToolSignIns(await forgetBotToolCredentialsAsync(botHomeFolder(bot)))
+  revokeBotToolSignIns(await forgetBotToolCredentialsAsync(folder))
 }
 
-/** Of a bot that stays: a sign-in that another bot shares would still be this one's through its entry. */
+/** Of a bot that stays: a sign-in that another bot shares would still be this one's through its entry. It throws
+ *  before an entry goes whose sign-in couldn't be ended, as only the entry says which that is. */
 export async function removeAllBotTools(runtime: OrcaRuntimeService, bot: Bot): Promise<void> {
-  await forgetDeletedBotTools(runtime, bot)
+  await forgetDeletedBotTools(runtime, bot, undefined, true)
   await keepBotTools(botHomeFolder(bot), () => false)
 }
 

@@ -12,7 +12,10 @@ import {
 } from '@/components/sidebar/workspace-actions/deletion/delete-worktree-flow'
 import { buildCmdJQuickActionContext } from '@/components/cmd-j/quick-action-context'
 import { rankCmdJMiddleResults } from '@/components/cmd-j/palette-results'
-import { buildCmdJBrowserNavigationAction } from '@/components/cmd-j/browser-navigation-action'
+import {
+  buildCmdJBrowserNavigationAction,
+  buildPinWebsiteAddressAction
+} from '@/components/cmd-j/browser-navigation-action'
 import { useListedDomainParserReady } from '@/components/tab-bar/create-entry/tab-create-entry-url-classification'
 import { openWorkspaceBrowserTab } from '@/lib/browser/workspace/workspace-browser-tab-open'
 import { openHtmlFilePreview } from '@/lib/browser/documents/open-html-file-preview'
@@ -272,6 +275,10 @@ export function useWorktreeJumpPaletteQuickActions({
           settingsResults,
           actionResults: availableActions.actionResults
         })
+        const pinAction = buildPinWebsiteAddressAction(deferredQuery)
+        if (pinAction) {
+          results.unshift({ ...pinAction, order: 0, qualityClass: 'exact-intent' })
+        }
         const navigationAction = buildCmdJBrowserNavigationAction(deferredQuery)
         if (navigationAction?.isAvailable(availableActions.context).available) {
           results.unshift({ ...navigationAction, order: 0, qualityClass: 'exact-intent' })
