@@ -24,6 +24,7 @@ import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import {
   gateFolderWorkspaceRemovalOnArchiveHook,
+  refuseMountedCompanions,
   removeFolderWorkspaceRunnerFiles
 } from '../../../workspaces/removal/folder-workspace-archive-hook'
 import {
@@ -186,6 +187,7 @@ export async function removeOrphanOrFolderWorktree({
       })
     }
   }
+  await refuseMountedCompanions(repo, existingMeta, archive.runHooks)
   await assertCompanionsClean()
   // Archive failure must refuse before watcher, PTY or metadata teardown (#19334).
   const archiveHookOverride = await gateFolderWorkspaceRemovalOnArchiveHook({

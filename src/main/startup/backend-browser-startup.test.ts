@@ -30,9 +30,14 @@ import {
 } from '../browser/extensions/browser-extension-support'
 import { createDetachedNativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { prepareDesktopBackendBrowserHost } from '../backend/backend-browser-startup'
+import { installBackendTeamRulesFeed } from '../backend/backend-team-rules-feed'
 import { DesktopBackendSecretStore } from '../backend/desktop-backend-secret-store'
 import {
+  areActiveTeamCapabilitiesKnown,
+  getActiveTeamRules,
   initializeActiveTeamProfile,
+  isActiveTeamSessionUnreadable,
+  observeActiveTeamProfile,
   observeActiveTeamSession
 } from '../orca-profiles/cloud-auth/active-team-capabilities'
 import { initializeTeamCapabilities } from '../orca-profiles/cloud-auth/initialize-team-capabilities'
@@ -412,6 +417,94 @@ describe('backend browser startup safety', () => {
       handle.dispose()
     } finally {
       await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('keeps unreadable saved sign-in unknown after rules were known and propagates unreadable to desktop', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-team-unreadable-'))
+    const profile = cloudProfile('locked', 'org-1')
+    const governed = {
+      identity: { userId: profile.cloud!.userId, cloudProfileId: profile.cloud!.cloudProfileId },
+      capabilities: {
+        flags: { [TEAM]: true, [FLAGS.browserUse]: false },
+        teamPolicy: { orgIds: ['org-1'] },
+        refreshedAt: NOW
+      }
+    }
+    const enabled = { ...getDefaultSettings('/tmp/home'), agentBrowserUseEnabled: true }
+    const pushed: unknown[] = []
+    let stopFeed: (() => void) | undefined
+    const cleanups: (() => void)[] = []
+    try {
+      const host = prepareDesktopBackendBrowserHost((c) => {
+        cleanups.push(() => void c({ failed: false }))
+      })
+      host.bindStore({ getSettings: () => enabled })
+      const finish = initializeActiveTeamProfile(root, profile)
+      stopFeed = installBackendTeamRulesFeed(async (rules) => {
+        pushed.push(rules)
+      })
+      finish(undefined, true)
+      expect(areActiveTeamCapabilitiesKnown()).toBe(false)
+      expect(isActiveTeamSessionUnreadable()).toBe(true)
+      expect(getActiveTeamRules()).toBeUndefined()
+      expect(() => checkRpc('browser.navigate', AGENT)).toThrow(/turned off/)
+
+      observeActiveTeamSession(root, profile.id, governed)
+      await flush()
+      expect(areActiveTeamCapabilitiesKnown()).toBe(true)
+      expect(() => checkRpc('browser.navigate', AGENT)).toThrow(/turned off by your team/)
+
+      // Account change undone while saved sign-in is unreadable: rules must become unknown again.
+      observeActiveTeamSession(root, profile.id, undefined, true)
+      await flush()
+      expect(isActiveTeamSessionUnreadable()).toBe(true)
+      expect(areActiveTeamCapabilitiesKnown()).toBe(false)
+      expect(getActiveTeamRules()).toBeUndefined()
+      expect(() => checkRpc('browser.navigate', AGENT)).toThrow(/turned off/)
+      const unreadablePush = backendTeamRulesSchema.parse(pushed.at(-1))
+      expect(unreadablePush).toMatchObject({ op: 'teamRules', session: null, unreadable: true })
+
+      // Desktop receiving the unreadable update after a known session also stays fail-closed.
+      stopFeed()
+      stopFeed = undefined
+      cleanups
+        .splice(0)
+        .toReversed()
+        .forEach((fn) => fn())
+      const main = setupMain()
+      await startBackendTeamCapabilities(root, profile)
+      main.settings.applySettings(enabled)
+      main.handle.onSettingsSnapshot(enabled)
+      applyBackendTeamRules({
+        op: 'teamRules',
+        profile,
+        session: { capabilities: { flags: {}, refreshedAt: NOW } }
+      })
+      expect(() => checkUse()).not.toThrow()
+      applyBackendTeamRules(unreadablePush)
+      expect(() => checkUse()).toThrow(/turned off/)
+
+      // Key store unlocks and session returns, or user signs out: normal access resumes.
+      applyBackendTeamRules({
+        op: 'teamRules',
+        profile,
+        session: { capabilities: { flags: {}, refreshedAt: NOW } }
+      })
+      expect(() => checkUse()).not.toThrow()
+      applyBackendTeamRules(unreadablePush)
+      expect(() => checkUse()).toThrow(/turned off/)
+      const local = { ...createDefaultLocalOrcaProfile(1), id: profile.id }
+      observeActiveTeamProfile(root, local)
+      observeActiveTeamSession(root, local.id, undefined)
+      expect(areActiveTeamCapabilitiesKnown()).toBe(true)
+      expect(isActiveTeamSessionUnreadable()).toBe(false)
+      expect(() => checkUse()).not.toThrow()
+      main.handle.dispose()
+    } finally {
+      stopFeed?.()
+      cleanups.toReversed().forEach((fn) => fn())
+      await rm(root, { recursive: true, force: true })
     }
   })
 })

@@ -392,5 +392,11 @@ export const TERMINAL_AGENT_WAKE_RESULTS = ['resumed', 'shell_agent_ended', 'she
 export type TerminalAgentWakeResult = (typeof TERMINAL_AGENT_WAKE_RESULTS)[number]
 
 export const terminalAgentWakeOutcomeSchema = lazyZodSchema(() =>
-  z.object({ result: z.enum(TERMINAL_AGENT_WAKE_RESULTS), agent_kind: agentKindSchema }).strict()
+  z
+    .object({
+      result: z.enum(TERMINAL_AGENT_WAKE_RESULTS),
+      agent_kind: agentKindSchema,
+      saved_settings: z.enum(['full', 'account_only', 'none']).optional()
+    })
+    .strict()
 )
