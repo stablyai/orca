@@ -3,7 +3,8 @@ import { MobileForkMarkedName } from '../session/fork/MobileForkMarkedName'
 import { mobileForkAccessibleName } from '../session/fork/mobile-fork-marked-name'
 import { Fragment, memo, useCallback, useState, type ReactNode } from 'react'
 import { Alert, Platform, Pressable, Text, View } from 'react-native'
-import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
+import { mobileAgentHostKey } from './mobile-agent-host-context'
+import { useMobileAgentTypeLabel } from './use-mobile-tui-agent-label'
 import { AgentAgedPressable, AgentRelativeTime } from './presentation/AgentRelativeTime'
 import { AgentSpinner } from './presentation/AgentSpinner'
 import { agentRowSwipeActions, type AgentListRowHandlers } from './agent-row-swipe-actions'
@@ -180,6 +181,8 @@ function AgentListRowContent(props: AgentListRowProps) {
         : (slotWord?.text ?? stateWord)
   // Where a Threads row runs: its project, then its host, and that host's computer when several are listed.
   const { executionHost, repo } = row.entry
+  const agentHost = mobileAgentHostKey(row.hostId, executionHost?.id)
+  const agentTypeLabel = useMobileAgentTypeLabel(agent.agentType, agentHost)
   const origins =
     slot && row.depth === 0 && !row.entry.bot
       ? [
@@ -192,7 +195,7 @@ function AgentListRowContent(props: AgentListRowProps) {
   const origin = origins && (origins.join(' · ') || row.entry.workspaceName)
   const spokenTitle = (origins && markdownPreviewLine(title)) || title
   const place = [
-    props.footer === 'agent' ? formatAgentTypeLabel(agent.agentType) : row.entry.workspaceName,
+    props.footer === 'agent' ? agentTypeLabel : row.entry.workspaceName,
     ...(origins ?? [executionHost?.label, props.nameDesktop ? desktop : null])
   ]
     // A workspace can go by its project's name.
@@ -322,7 +325,7 @@ function AgentListRowContent(props: AgentListRowProps) {
                       size={13}
                     />
                   ) : agent.agentType ? (
-                    <MobileAgentIcon agentId={agent.agentType} size={13} />
+                    <MobileAgentIcon agentId={agent.agentType} hostId={agentHost} size={13} />
                   ) : null}
                   <Text style={styles.place} numberOfLines={1}>
                     {place}

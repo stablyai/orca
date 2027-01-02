@@ -231,7 +231,7 @@ async function workspaceUnderOwnName(
   const id = workspaceId === 'all' ? undefined : workspaceId
   const key = urlKey?.toLowerCase()
   const isNamed = Boolean(id ?? key)
-  if (!onTeam && !id) {
+  if (!onTeam && !id && (key || workspaceId === 'all')) {
     // Its owner's sign-ins, all of them or the one an address names, wherever it was woken.
     const { workspaces = [] } = await getStatus()
     const isMeant = (address?: string) => !key || address?.toLowerCase() === key
@@ -255,18 +255,23 @@ async function workspaceUnderOwnName(
       `${bot.name} isn't connected to ${isNamed ? 'that' : 'a'} Linear workspace. Its owner connects it under Connectors › Linear in Orca.`
     )
   }
-  for (const link of possible) {
-    const as = linearWorksAs(await readLinearSignIn(link.workspaceId), '', onTeam)
-    if (as.kind === 'account') {
-      return null
-    }
-    if (as.kind === 'stopped') {
-      const whose = as.name ? ` of ${as.name}` : ''
-      throw linearError(
-        'linear_auth_expired',
-        `The Linear sign-in${whose} stopped working. ${bot.name} does no Linear work until it is connected again, under Connectors › Linear in Orca.`
-      )
-    }
+  const signIns = await Promise.all(
+    possible.map(async (link) =>
+      // A team's bot never uses it, so one that can't be read stops none of its commands.
+      linearWorksAs(onTeam ? null : await readLinearSignIn(link.workspaceId), '', onTeam)
+    )
+  )
+  // One that works counts before one that stopped, in whichever order they are linked.
+  if (signIns.some((as) => as.kind === 'account')) {
+    return null
+  }
+  const stopped = signIns.find((as) => as.kind === 'stopped')
+  if (stopped) {
+    const whose = stopped.name ? ` of ${stopped.name}` : ''
+    throw linearError(
+      'linear_auth_expired',
+      `The Linear sign-in${whose} stopped working. ${bot.name} does no Linear work until it is connected again, under Connectors › Linear in Orca.`
+    )
   }
   if (possible.length > 1) {
     throw linearError(

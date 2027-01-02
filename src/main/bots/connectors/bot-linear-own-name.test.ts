@@ -101,13 +101,10 @@ afterEach(async () => {
   rmSync(host.home, { recursive: true, force: true })
 })
 
-const signIn = () =>
+const signIn = (workspace = { id: ACME.workspaceId, name: 'Acme', urlKey: 'acme' }) =>
   keepConnectedLinearLogin(
     { accessToken: 'a', refreshToken: 'r', expiresAt: 4_000_000_000_000, clientId: 'c' },
-    {
-      identity: { userId: 'u1', name: 'Maya', handle: 'maya' },
-      workspace: { id: ACME.workspaceId, name: 'Acme', urlKey: 'acme' }
-    }
+    { identity: { userId: 'u1', name: 'Maya', handle: 'maya' }, workspace }
   )
 
 /** What a command run in `chat` uses, and whom the cloud hears it is for. */
@@ -180,6 +177,38 @@ it("uses the owner's Linear only for their own bot, and only while it is signed 
   await saveLoginEnd(ACME.workspaceId, true)
   await expect(usedBy(RANGER_CHAT)).rejects.toThrow('The Linear sign-in of Maya stopped working')
   expect(asked).not.toHaveBeenCalled()
+})
+
+it("never takes the owner's sign-in to a workspace the bot isn't linked to, unless it is named", async () => {
+  turnBy(RANGER_CHAT, askedBy('U_DANA', 'Dana'))
+  await signIn({ id: 'org-2', name: 'Globex', urlKey: 'globex' })
+  for (const named of [{ workspaceId: 'org-2' }, { urlKey: 'globex' }, { workspaceId: 'all' }]) {
+    expect(await usedBy(RANGER_CHAT, undefined, () => named)).toBe("the computer's Linear")
+  }
+  expect(await usedBy(RANGER_CHAT)).toMatchObject({ workspaceId: 'org-1' })
+  asked.mockClear()
+  await signIn()
+  expect(await usedBy(RANGER_CHAT)).toBe("the computer's Linear")
+})
+
+it('works where it was woken, whichever other workspace of its own the owner is signed in to', async () => {
+  turnBy(RANGER_CHAT, askedBy('U_DANA', 'Dana'))
+  const initech = { workspaceId: 'org-3', workspaceName: 'Initech' }
+  Object.assign(mail.bots[0]!, { linearWorkspaces: [ACME, initech] })
+  await signIn()
+  await clearWorkspaceLogin(ACME.workspaceId)
+  await saveLoginEnd(ACME.workspaceId, true)
+  await signIn({ id: 'org-3', name: 'Initech', urlKey: 'initech' })
+  // Woken in neither: the one that works, also after one that stopped.
+  expect(await usedBy(RANGER_CHAT)).toBe("the computer's Linear")
+  const seam = mail.runtime.parts.bots.getExternalConversationSeam()
+  const key = { source: 'linear', externalId: 'org-1:session-1' }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the reply target is read.
+  const inAcme = { ...seam, replyTarget: () => ({ key, turnId: 1 }) } as never
+  vi.spyOn(mail.runtime.parts.bots, 'getExternalConversationSeam').mockReturnValue(inAcme)
+  await expect(usedBy(RANGER_CHAT)).rejects.toThrow('stopped working')
+  await saveLoginEnd(ACME.workspaceId, null)
+  expect(await usedBy(RANGER_CHAT)).toMatchObject({ workspaceId: 'org-1' })
 })
 
 it("holds its workers to the same while their task is open, and leaves a person's chat alone", async () => {
