@@ -24,7 +24,7 @@ import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 import type { SessionSenderResolver } from './session-write-trace'
 
 const LATE_SAVE_MS = 60_000
-const MAX_FUTURE_DROPS = MAX_BROWSER_HISTORY_ENTRIES + MAX_WORKSPACE_DOC_HISTORY_ENTRIES
+const MAX_FUTURE_DROPS = (MAX_BROWSER_HISTORY_ENTRIES + MAX_WORKSPACE_DOC_HISTORY_ENTRIES) * 4
 type RecentRemoval = {
   removal: BrowserHistoryRemoval
   windowKey: string
@@ -70,28 +70,45 @@ function rememberFutureDrop(
   if (row.lastVisitedAt <= entry.removal.at) {
     return
   }
+  const dropKey = futureDropKey(row, key)
   entry.droppedFuture ??= new Set()
-  if (entry.droppedFuture.size < MAX_FUTURE_DROPS) {
-    entry.droppedFuture.add(futureDropKey(row, key))
+  entry.droppedFuture.delete(dropKey)
+  entry.droppedFuture.add(dropKey)
+  if (entry.droppedFuture.size > MAX_FUTURE_DROPS) {
+    const [oldest] = entry.droppedFuture
+    entry.droppedFuture.delete(oldest)
   }
+}
+
+function matchesDropped(entry: RecentRemoval, row: BrowserHistoryRow, key = pageKey(row)): boolean {
+  const pages = 'normalizedUrl' in row ? entry.dropped?.urls : entry.dropped?.docs
+  return (
+    entry.droppedFuture?.has(futureDropKey(row, key)) === true ||
+    pages?.get(key)?.lastVisitedAt === row.lastVisitedAt
+  )
 }
 
 function capture(entry: RecentRemoval, rows: BrowserHistoryRows, now = Date.now()): void {
   const merge = <R extends BrowserHistoryRow>(
-    pages: Map<string, R>,
+    pages: Map<string, R> | undefined,
     pending: R[],
     limit: number
-  ): Map<string, R> => {
+  ): Map<string, R> | undefined => {
     for (const row of pending) {
       const key = pageKey(row)
-      const previous = pages.get(key)
-      if (
-        (!previous || row.lastVisitedAt > previous.lastVisitedAt) &&
-        removalCovers(entry.removal, row, now)
-      ) {
-        pages.set(key, row)
-        rememberFutureDrop(entry, row, key)
+      if (!removalCovers(entry.removal, row, now)) {
+        continue
       }
+      rememberFutureDrop(entry, row, key)
+      if (pages) {
+        const previous = pages.get(key)
+        if (!previous || row.lastVisitedAt > previous.lastVisitedAt) {
+          pages.set(key, row)
+        }
+      }
+    }
+    if (!pages) {
+      return undefined
     }
     return pages.size <= limit
       ? pages
@@ -100,9 +117,11 @@ function capture(entry: RecentRemoval, rows: BrowserHistoryRows, now = Date.now(
         )
   }
   const { dropped } = entry
-  if (dropped) {
-    dropped.urls = merge(dropped.urls, rows.browserUrlHistory, MAX_BROWSER_HISTORY_ENTRIES)
-    dropped.docs = merge(dropped.docs, rows.workspaceDocHistory, MAX_WORKSPACE_DOC_HISTORY_ENTRIES)
+  const urls = merge(dropped?.urls, rows.browserUrlHistory, MAX_BROWSER_HISTORY_ENTRIES)
+  const docs = merge(dropped?.docs, rows.workspaceDocHistory, MAX_WORKSPACE_DOC_HISTORY_ENTRIES)
+  if (dropped && urls && docs) {
+    dropped.urls = urls
+    dropped.docs = docs
   }
 }
 
@@ -113,14 +132,20 @@ function replayCapture(
   captured: RemovedBrowserHistory,
   now = Date.now()
 ): RemovedBrowserHistory {
-  let restored = filterBrowserHistory(captured, (row) => removalCovers(entry.removal, row, now))
+  let restored = filterBrowserHistory(
+    captured,
+    (row) => matchesDropped(entry, row) || removalCovers(entry.removal, row, now)
+  )
   for (const next of recent.slice(recent.indexOf(entry) + 1)) {
     if (!restored.browserUrlHistory.length && !restored.workspaceDocHistory.length) {
       break
     }
     if (!next.undone) {
       capture(next, restored, now)
-      restored = filterBrowserHistory(restored, (row) => !removalCovers(next.removal, row, now))
+      restored = filterBrowserHistory(
+        restored,
+        (row) => !matchesDropped(next, row) && !removalCovers(next.removal, row, now)
+      )
     }
   }
   return restored
@@ -141,22 +166,12 @@ function createVisitFilter(
     let pending: Map<RecentRemoval, BrowserHistoryRows> | undefined
     for (const row of rows) {
       // If the clock moved back, only a visit within the elapsed time could be new.
-      const removes = ({
-        removal,
-        dropped,
-        droppedFuture,
-        receivedAt,
-        receivedTick
-      }: RecentRemoval): boolean => {
+      const removes = (entry: RecentRemoval): boolean => {
         // Exact match in dropped stays removed even if the clock catches up past a future timestamp.
-        const key = pageKey(row)
-        const pages = 'normalizedUrl' in row ? dropped?.urls : dropped?.docs
-        if (
-          droppedFuture?.has(futureDropKey(row, key)) ||
-          pages?.get(key)?.lastVisitedAt === row.lastVisitedAt
-        ) {
+        if (matchesDropped(entry, row)) {
           return true
         }
+        const { removal, receivedAt, receivedTick } = entry
         if (!removalCovers(removal, row, now)) {
           return false
         }
@@ -166,13 +181,15 @@ function createVisitFilter(
             : now - row.lastVisitedAt > Math.ceil(tick - receivedTick)
         return row.lastVisitedAt > now || old
       }
+      const covering = others.find(removes)
       if (
-        !others.some(removes) ||
+        !covering ||
         ('normalizedUrl' in row && imported?.get(row.normalizedUrl) === row.lastVisitedAt)
       ) {
         kept.push(row)
         continue
       }
+      rememberFutureDrop(covering, row)
       // A reload before the Clear arrives leaves the checkpoint as the only copy for Undo.
       // A completed Clear can also match old dates on visits imported since then.
       const removed =
