@@ -26,6 +26,7 @@ import {
   getAutoRenameBranchParentSearchEntry
 } from './auto-rename-branch-search'
 import { useSettingsTargetReveal } from '../section-layout/settings-target-highlight'
+import { SettingScopeLabel } from '../host-scope/setting-scope-label'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { matchesSettingsSearch, normalizeSettingsSearchQuery } from '../search/settings-search'
 import { Trans } from 'react-i18next'
@@ -145,12 +146,15 @@ export function AutoRenameBranchFromWorkSetting({
     >
       <div ref={setSettingRootRef} className="flex items-center justify-between gap-4">
         <div className="space-y-0.5">
-          <Label>
-            {t(
-              'auto.components.settings.AutoRenameBranchFromWorkSetting.ef787db0e3',
-              'Automatically rename branches and worktrees'
-            )}
-          </Label>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Label>
+              {t(
+                'auto.components.settings.AutoRenameBranchFromWorkSetting.ef787db0e3',
+                'Automatically rename branches and worktrees'
+              )}
+            </Label>
+            <SettingScopeLabel setting="autoRenameBranchFromWork" />
+          </div>
           <p className="text-xs text-muted-foreground">
             {t(
               'auto.components.settings.AutoRenameBranchFromWorkSetting.12ea4a408d',
