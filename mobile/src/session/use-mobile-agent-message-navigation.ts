@@ -73,10 +73,10 @@ export function useMobileAgentMessageNavigation(
               .map((message) => message.messageId)
           : []
       const key = JSON.stringify([generation, sender.party, messageIds])
+      dropLaunchedSelection(pendingSelectionRef)
       if (visit.attempt?.key === key) {
         return
       }
-      dropLaunchedSelection(pendingSelectionRef)
       const sourceId = activeSessionTabIdRef.current
       if (
         !pendingSelectionRef.current &&
