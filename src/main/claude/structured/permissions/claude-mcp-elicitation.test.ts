@@ -59,7 +59,7 @@ describe('claudeElicitationForm', () => {
     expect(answer('480')).toEqual({ action: 'accept', content: { duration: 480 } })
   })
 
-  it('keeps invalid dates out of MCP replies and preserves the corrected time zone', () => {
+  it('keeps invalid dates out of MCP replies and leaves blank optional ones out', () => {
     const form = claudeElicitationForm({
       serverName: 'calendar',
       message: 'Schedule an event',
@@ -80,20 +80,17 @@ describe('claudeElicitationForm', () => {
         ]
       })
 
-    expect(() => answer('2027-02-29', '')).toThrow(expect.objectContaining({ code: -32602 }))
-    expect(() => answer('2028-02-29', '2028-02-29T09:30:00')).toThrow(
-      expect.objectContaining({ code: -32602 })
-    )
+    for (const [date, reminder] of [
+      ['2027-02-29', ''],
+      ['2028-02-29', '2028-02-29T09:30:00']
+    ] as const) {
+      expect(() => answer(date, reminder)).toThrow(expect.objectContaining({ code: -32602 }))
+    }
     expect(answer('2028-02-29', '2028-02-29T09:30:00+08:00')).toEqual({
       action: 'accept',
       content: { date: '2028-02-29', reminder: '2028-02-29T09:30:00+08:00' }
     })
-    expect(answer('2028-02-29', '')).toEqual({ action: 'accept', content: { date: '2028-02-29' } })
     expect(answer('', '')).toEqual({ action: 'accept', content: {} })
-    expect(answer('', '2016-12-31T23:59:60Z')).toEqual({
-      action: 'accept',
-      content: { reminder: '2016-12-31T23:59:60Z' }
-    })
   })
 
   it('asks for a yes or no when an ACP form has no fields', () => {

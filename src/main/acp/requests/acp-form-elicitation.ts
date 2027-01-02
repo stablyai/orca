@@ -1,5 +1,3 @@
-import type { JsonSchemaValidator } from '@modelcontextprotocol/sdk/validation'
-import { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/ajv'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import {
@@ -78,32 +76,14 @@ function isNumberField(property: Property): boolean {
   return property.type === 'number' || property.type === 'integer'
 }
 
-type DateFormat = 'date' | 'date-time'
-let dateValidators: Record<DateFormat, JsonSchemaValidator<string>> | undefined
+const isoDate = lazyZodSchema(() => z.iso.date())
+const isoDateTime = lazyZodSchema(() => z.iso.datetime({ offset: true }))
 
-function dateFormat({ type, format }: Property): DateFormat | undefined {
-  return type === 'string' && (format === 'date' || format === 'date-time') ? format : undefined
-}
-
-function dateFieldError(property: Property, text: string): string | undefined {
-  const format = dateFormat(property)
-  if (!format) {
+function dateFieldSchema({ type, format }: Property): z.ZodType<string> | undefined {
+  if (type !== 'string') {
     return undefined
   }
-  // Match the MCP server's formats, including leap seconds. Never compile a provider's schema.
-  if (!dateValidators) {
-    const mcp = new AjvJsonSchemaValidator()
-    dateValidators = {
-      date: mcp.getValidator({ type: 'string', format: 'date' }),
-      'date-time': mcp.getValidator({ type: 'string', format: 'date-time' })
-    }
-  }
-  if (dateValidators[format](text).valid) {
-    return undefined
-  }
-  return format === 'date'
-    ? 'Expected a valid date (YYYY-MM-DD)'
-    : 'Expected a date and time with a time zone, such as 2028-02-29T09:30:00Z'
+  return format === 'date' ? isoDate : format === 'date-time' ? isoDateTime : undefined
 }
 
 // Number() also accepts hexadecimal, binary and octal literals. Only decimal answers belong here.
@@ -159,9 +139,8 @@ function withinLimits<T extends string | string[]>(property: Property, answer: T
 
 function textFieldValue(property: Property, text: string): number | string {
   if (!isNumberField(property)) {
-    const error = dateFieldError(property, text)
-    if (error) {
-      throw new AcpRpcError(-32602, error)
+    if (dateFieldSchema(property)?.safeParse(text).success === false) {
+      throw outOfBounds(property)
     }
     return withinLimits(property, text)
   }
@@ -185,10 +164,9 @@ function defaultText(property: Property): { multiline?: true; initialValue?: str
     const initialValue = String(value)
     return parseNumberField(property, initialValue) === undefined ? {} : { initialValue }
   }
-  if (typeof value !== 'string' || dateFieldError(property, value)) {
-    return {}
-  }
-  return { multiline: true, initialValue: value }
+  return typeof value === 'string' && dateFieldSchema(property)?.safeParse(value).success !== false
+    ? { multiline: true, initialValue: value }
+    : {}
 }
 
 /** The card shows a few fields. An MCP server reads the answer as data, so a form with a field
@@ -353,8 +331,7 @@ export function acpFormElicitationPresentation(
       ...(!choices
         ? {
             freeTextInput: {
-              ...(isNumberField(property) ||
-              (required.has(key) && (dateFormat(property) || (property.minLength ?? 0) >= 1))
+              ...(isNumberField(property) || (required.has(key) && (property.minLength ?? 0) >= 1)
                 ? {}
                 : { allowEmpty: true }),
               ...defaultText(property),
@@ -401,11 +378,10 @@ export function acpFormElicitationPresentation(
           continue
         }
         if (!choices) {
-          const property = properties[key]!
           const text = answer.other ?? ''
-          // Even a form with only optional dates can be submitted with every field blank.
-          const omitBlank = dateFormat(property) ? !text.trim() : !text && property.minLength
-          if (!question.skippable || !omitBlank) {
+          const property = properties[key]!
+          // A blank optional field is left out when its minimum or date format rules out an empty answer.
+          if (text || !question.skippable || !(property.minLength || dateFieldSchema(property))) {
             content[key] = textFieldValue(property, text)
           }
           continue
