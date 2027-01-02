@@ -59,7 +59,7 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
   onStopTabs,
   keepsRunningOnClose,
   holdsUnsent,
-  onCurrentLayout
+  currentRowRef
 }: {
   activeSessionTabId: MobileSessionGroups['tabState']['activeSessionTabId']
   askAboutUnsavedNote: MobileSessionGroups['closeActions']['askAboutUnsavedNote']
@@ -75,7 +75,7 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
   keepsRunningOnClose: (tab: MobileSessionTabSummary['tab']) => boolean
   /** Tabs with an unsent message ask before it is deleted. */
   holdsUnsent: (tab: MobileSessionTabSummary['tab']) => boolean
-  onCurrentLayout: (row: HostInstance) => void
+  currentRowRef: (row: HostInstance | null) => void
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -183,7 +183,7 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
         row={row}
         current={row.tab.id === activeSessionTabId}
         onPick={onPick}
-        onCurrentLayout={onCurrentLayout}
+        currentRowRef={currentRowRef}
         closeRows={closeRows}
         t={t}
       />
@@ -218,7 +218,7 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
               row={row}
               current={row.tab.id === activeSessionTabId}
               onPick={onPick}
-              onCurrentLayout={onCurrentLayout}
+              currentRowRef={currentRowRef}
               iconColor={colors.textMuted}
             />
           ),

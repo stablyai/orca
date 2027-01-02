@@ -26,7 +26,7 @@ type TabProps = {
   row: MobileSessionTabRow
   current: boolean
   onPick: PickTab
-  onCurrentLayout: (row: HostInstance) => void
+  currentRowRef: (row: HostInstance | null) => void
 } & ({ pane: true; iconColor: string } | { pane?: false; closeRows: CloseRows; t: Translate })
 
 const closeLabel = (title: string, t: Translate) =>
@@ -34,7 +34,7 @@ const closeLabel = (title: string, t: Translate) =>
 
 // Keep the same button mounted when a split gains or loses its second pane.
 function TabRow(props: TabProps) {
-  const { row, current, onPick, onCurrentLayout } = props
+  const { row, current, onPick, currentRowRef } = props
   if (props.pane) {
     return (
       <SidebarRow
@@ -42,7 +42,7 @@ function TabRow(props: TabProps) {
         current={current}
         pane
         onPress={() => onPick(row.tab)}
-        onCurrentLayout={onCurrentLayout}
+        currentRowRef={currentRowRef}
       >
         <CornerDownRight size={14} color={props.iconColor} strokeWidth={2} />
         <SidebarRowText title={row.title} unread={false} />
@@ -64,7 +64,7 @@ function TabRow(props: TabProps) {
       closeLabel={row.botAvatar ? undefined : closeLabel(row.title, t)}
       onPress={() => onPick(row.tab)}
       onClose={row.botAvatar ? undefined : () => closeRows(row.tab.id, [row])}
-      onCurrentLayout={onCurrentLayout}
+      currentRowRef={currentRowRef}
     >
       <SidebarRowMark
         state={row.dotState}
