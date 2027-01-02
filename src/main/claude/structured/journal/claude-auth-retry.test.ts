@@ -1,4 +1,11 @@
-import { expect, it } from 'vitest'
+import { tmpdir } from 'node:os'
+import { expect, it, vi } from 'vitest'
+import {
+  CLAUDE_EFFORT_FLAG,
+  createClaudeCliFlagSupport
+} from '../../cli-capabilities/claude-cli-flag-support'
+import { notifyAgentCliUpdateFinished } from '../../../agent-cli-update/agent-cli-update-events'
+import { createNewerClaudeCheck } from '../../cli-capabilities/claude-newer-cli'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
@@ -43,7 +50,7 @@ function claudeChat(
     },
     true
   )
-  return { items, send }
+  return { items, send, journal }
 }
 
 // Claude refreshes the login before attempt 2; a 401 still retried at attempt 3 is the blind loop.
@@ -209,15 +216,26 @@ it("never tells people to update Orca's own Claude, or for a refusal that is not
     })
     return items.map((item) => item.body).filter((body) => body.kind === 'status')
   }
+  const live = claudeChat({ cliOwner: () => 'own' })
+  live.send({
+    type: 'system',
+    subtype: 'init',
+    model: 'claude-sonnet-5-6',
+    claude_code_version: '2.1.278'
+  })
+  const switchError =
+    'API error: 400 {"type":"error","error":{"type":"invalid_request_error","message":"Claude Code 2.1.278 does not support this model; version 2.1.280 or newer is required."}}'
+  const failure = {
+    kind: 'modelUnavailable',
+    cliTooOld: { model: 'Opus 5.5', agent: 'claude', minVersion: '2.1.280', cliVersion: '2.1.278' }
+  }
+  expect(live.journal.refusedModel(switchError, 'claude-opus-5-5[1m]')).toEqual(failure)
   expect(refusal('own', tooOld)).toEqual([
     {
       kind: 'status',
       tone: 'error',
       text: 'Opus 5.5 requires Claude Code 2.1.280 or later.',
-      failure: {
-        kind: 'modelUnavailable',
-        cliTooOld: { model: 'Opus 5.5', agent: 'claude', minVersion: '2.1.280' }
-      }
+      failure
     }
   ])
   expect(refusal('own', olderClaude)).toEqual(refusal('own', tooOld))
@@ -243,4 +261,85 @@ it("never tells people to update Orca's own Claude, or for a refusal that is not
   }
   // The model's own reply can start with the same words.
   expect(refusal('own', { text: tooOld.text }, 'claude-opus-5-5')).toEqual([])
+})
+
+it('replaces a Claude that refused a model only for a newer one, and once when that is unreadable', async () => {
+  let installed: string | null = '2.1.270'
+  let now = 0
+  const probe = vi.fn(async () => installed)
+  const cliFlags = createClaudeCliFlagSupport({
+    probe,
+    keyOf: async (command) => command,
+    budgetMs: 1_000,
+    now: () => now
+  })
+  const command = '/nowhere/claude'
+  const newer = createNewerClaudeCheck({
+    resolveCommand: () => ({ command, prefixArgs: [] }),
+    cliFlags
+  })
+  const chat = { sessionId: 'chat', cwd: tmpdir() }
+  const asks = (generation: string, version: string | null) =>
+    newer.check({ ...chat, generation, version })
+
+  expect(await asks('first', '2.1.270')).toBe(false)
+  expect(await asks('first', '2.1.271')).toBe(false)
+  expect(probe).toHaveBeenCalledTimes(1)
+  installed = '2.1.300'
+  now += 60_000
+  expect(await asks('first', '2.1.270')).toBe(true)
+  expect(await asks('second', '2.1.300')).toBe(false)
+
+  expect(await asks('second', null)).toBe(true)
+  expect(await asks('second', null)).toBe(true)
+  expect(await asks('third', 'dev')).toBe(false)
+
+  // An update can leave the script in front of Claude as it was, even while its version is read.
+  const read = Promise.withResolvers<string | null>()
+  now += 60_000
+  probe.mockReturnValueOnce(read.promise)
+  const reading = asks('third', '2.1.300')
+  await vi.waitFor(() => expect(probe).toHaveBeenCalledTimes(3))
+  installed = '2.1.332'
+  now += 1
+  notifyAgentCliUpdateFinished('claude')
+  read.resolve('2.1.300')
+  expect(await reading).toBe(true)
+  installed = '2.1.340'
+  now += 1
+  notifyAgentCliUpdateFinished('claude')
+  expect(await asks('fourth', '2.1.332')).toBe(true)
+
+  // A failed read after an update is unreadable, not the version from before it.
+  expect(await asks('fifth', '2.1.340')).toBe(false)
+  installed = null
+  now += 1
+  notifyAgentCliUpdateFinished('claude')
+  expect(await asks('fifth', '2.1.340')).toBe(true)
+  expect(await asks('sixth', '2.1.340')).toBe(false)
+  const launch = { command, prefixArgs: [], cwd: chat.cwd, env: {} }
+  expect(await cliFlags.check(CLAUDE_EFFORT_FLAG, launch)).toBe('supported')
+  newer.dispose()
+})
+
+it('never answers with an expired version while a slow read runs', async () => {
+  let now = 0
+  const slow = Promise.withResolvers<string | null>()
+  const probe = vi.fn(async (): Promise<string | null> => '2.1.270')
+  const cliFlags = createClaudeCliFlagSupport({
+    probe,
+    keyOf: async (command) => command,
+    budgetMs: 10,
+    now: () => now
+  })
+  const launch = { command: '/nowhere/claude', cwd: tmpdir(), env: {} }
+  expect(await cliFlags.installed(launch)).toMatchObject({ version: '2.1.270' })
+  now += 10_001
+  probe.mockReturnValue(slow.promise)
+  expect(await cliFlags.installed(launch)).toMatchObject({ version: null })
+  slow.resolve('2.1.300')
+  await vi.waitFor(async () =>
+    expect(await cliFlags.installed(launch)).toMatchObject({ version: '2.1.300' })
+  )
+  expect(probe).toHaveBeenCalledTimes(2)
 })

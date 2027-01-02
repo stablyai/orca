@@ -70,10 +70,17 @@ export const HOME_PREFIX = new RegExp(String.raw`^(?:${FILE_ROOT})?${HOME}(?=[\\
 const CJK_WORD = String.raw`[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\u30fc]`
 const CLAUSE_MARK = String.raw`[\u3001\u3002\uff01\uff08\uff09\uff0c\uff1a\uff1b\uff1f\u3010\u3011]`
 const CJK_MARK = String.raw`(?:${CLAUSE_MARK}|[\u3008-\u300f\u2018\u2019\u201c\u201d](?=${CLAUSE_MARK}|${CJK_WORD}))`
-const AFTER_EXTENSION = String.raw`(?<=\.\d?[A-Za-z][A-Za-z0-9]{0,15}(?:[:#][LC\d:-]{1,32})?)(?:${CJK_MARK}|[\u2014\u2026]{0,2}${CJK_WORD})`
+const EXTENSION = String.raw`\.\d?[A-Za-z][A-Za-z0-9]{0,15}`
+const FILE_NAME_END = String.raw`${EXTENSION}(?:[:#][LC\d:-]{1,32})?`
+const AFTER_EXTENSION = String.raw`(?<=${FILE_NAME_END})(?:${CJK_MARK}|[\u2014\u2026]{0,2}${CJK_WORD})`
 // Brackets around part of a folder name are not prose.
 const BRACKETED = String.raw`[\uff08\u3010\u3008\u300a\u300c\u300e\u2018\u201c][^\\/\uff08\uff09\u3008-\u3011\u2018\u2019\u201c\u201d]{0,256}[\uff09\u3011\u3009\u300b\u300d\u300f\u2019\u201d]`
 const NEXT_TARGET = String.raw`(?:${LOCAL_ROOT}${END}|https?:\/\/)`
+const BEFORE_NEXT_TARGET = String.raw`(?!${NEXT_TARGET})`
+const FOLDER_TEXT = String.raw`(?:${BEFORE_NEXT_TARGET}(?:${BRACKETED}|(?!${BRACKETED}|${CJK_MARK})[^\\/]))*`
+// A mark in a folder name: one per folder and none in the file name, or it is prose. A Latin word, a dot or a port before the separator means a relative path or a host.
+const MARKED_FOLDER_TEXT = String.raw`(?<!${FILE_NAME_END})${CJK_MARK}(?!\/\/)${FOLDER_TEXT}(?<![A-Za-z][\w.:-]{0,255}|\.|\d:\d{1,5})`
+const MARK_IN_FOLDER = String.raw`${MARKED_FOLDER_TEXT}(?:${BEFORE_NEXT_TARGET}[\\/]${FOLDER_TEXT}(?:${MARKED_FOLDER_TEXT})?)*${BEFORE_NEXT_TARGET}[\\/]${FOLDER_TEXT}(?<=${EXTENSION})(?![\w\\/-]|\.\w)`
 const ACCOUNT_PARENT = String.raw`(?:${USERS}|(?<!\$)${HOME_DIR}|User Profiles|Home Folders|${DOCS_AND_SETTINGS})`
 const IN_ACCOUNT_NAME = String.raw`(?<=(?:(?:${ACCOUNT_PARENT}|[\\/]\.\.?)[\\/]+[^\\/]{0,255}|~[A-Za-z_][A-Za-z0-9._-]{0,63}[\\/])[\\/.,;:!?]*)`
 const OWN_HOME = String.raw`^(?:${FILE_ROOT})?${HOME}`
@@ -81,7 +88,7 @@ const OWN_HOME = String.raw`^(?:${FILE_ROOT})?${HOME}`
 const pathBefore = (prose: string): RegExp => {
   const stop = String.raw`(?:(?=${prose})(?:(?!${IN_ACCOUNT_NAME})|(?<=${OWN_HOME}[\\/]+))|(?=${CJK_MARK}(?:$|${NEXT_TARGET}))(?<=${OWN_HOME}))`
   return new RegExp(
-    String.raw`^(?:[\0-\x7f]|(?!${stop})(?:${BRACKETED}|(?!${BRACKETED})[^\0-\x7f]))+(?=${stop})`,
+    String.raw`^(?:[\0-\x7f]|(?!${stop})(?:${BRACKETED}|(?!${BRACKETED})[^\0-\x7f])|${MARK_IN_FOLDER})+(?=${stop}|$)`,
     'u'
   )
 }

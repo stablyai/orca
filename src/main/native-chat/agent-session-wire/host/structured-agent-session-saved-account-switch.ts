@@ -26,9 +26,7 @@ type SwitchHost = Parameters<typeof releaseIdleChatsOnOtherAccount>[0] &
     reads: Pick<StructuredAgentSessionHost['reads'], 'childAccountKey'>
   }
 
-export function agentAccountSwitchRow(
-  notice: AgentAccountSwitchNotice
-): AgentJournalPlainStatusItem {
+function agentAccountSwitchRow(notice: AgentAccountSwitchNotice): AgentJournalPlainStatusItem {
   return {
     kind: 'status',
     text: agentAccountSwitchText(notice),

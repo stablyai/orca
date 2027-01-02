@@ -50,7 +50,11 @@ export async function retireRuntimeBrowserClientPage(
     clientPage.placement
   )
   // Retained tabs outlive placements; requiring an absent host would make them impossible to dismiss.
-  if (!initializing && authority.getPlacement(clientPage.browserPageId)) {
+  if (
+    !initializing &&
+    authority.getPlacement(clientPage.browserPageId) &&
+    !authority.queueAwayPageClose(clientPage.browserPageId, clientPage.placement)
+  ) {
     await closeRuntimeBrowserClientPage(authority, {
       browserPageId: clientPage.browserPageId,
       placement: clientPage.placement

@@ -9,7 +9,6 @@ import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
 import { callRememberedRuntimeWrite } from '../../../runtime/rpc/calls/remembered-runtime-write'
 import { setReactionOnSubject } from '@/lib/source-control/review/comments/pr-comment-reactions'
 import { prCommentsCacheSuffix, sourceScopedRepoCacheKey } from '../cache/cache-identity'
-import { withBoundedCacheEntry } from '../cache/cache-policy'
 import { hasUsableCommentPayload, mergePRCommentIntoList } from './pr-comment-cache'
 import {
   inflightCommentsRequests,
@@ -101,11 +100,18 @@ export const createCommentMutationActions = (
       }
       set((s) => {
         const entry = s.commentsCache[cacheKey]
+        // Never create a partial cache entry when no full list is loaded.
+        if (!entry?.data) {
+          return s
+        }
         return {
-          commentsCache: withBoundedCacheEntry(s.commentsCache, cacheKey, {
-            data: mergePRCommentIntoList(entry?.data, comment),
-            fetchedAt: Date.now()
-          })
+          commentsCache: {
+            ...s.commentsCache,
+            [cacheKey]: {
+              ...entry,
+              data: mergePRCommentIntoList(entry.data, comment)
+            }
+          }
         }
       })
       inflightCommentsRequests.get(cacheKey)?.postedComments.push(comment)

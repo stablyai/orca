@@ -1,11 +1,12 @@
 import type { Stats } from 'node:fs'
-import { stat } from 'node:fs/promises'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import {
+  BACKGROUND_WORKTREE_FS_CONCURRENCY,
   BACKGROUND_WORKTREE_FS_PRIORITY,
   withBackgroundWorktreeFsSlot
 } from '../lib/worktree-background-fs-semaphore'
 import { onSystemResume } from '../power/system-power-lifecycle'
+import { spawnWorkerThread } from '../worker-threads/worker-thread-spawn'
 import { forgetMissingGitPath } from '../workspaces/watchers/stat-worker/worktree-stat-client'
 
 export function isUnavailablePathError(error: unknown): boolean {
@@ -13,7 +14,8 @@ export function isUnavailablePathError(error: unknown): boolean {
   return isDefinitiveAbsence(error) || code === 'ENODEV' || code === 'ENXIO' || code === 'ESTALE'
 }
 
-type Request = { ready: () => void; accepts: (stats: Stats) => boolean }
+type FoundPath = Pick<Stats, 'isDirectory' | 'isFile'>
+type Request = { ready: () => void; accepts: (found: FoundPath) => boolean }
 type PendingPath = {
   path: string
   requests: Set<Request>
@@ -33,12 +35,55 @@ const DEAD_PATH_DELAY_MS = 60_000
 // Outstanding stats cannot be canceled.
 const MAX_OUTSTANDING_PROBES = 16
 const MAX_QUEUE_VISITS = 32
+// statSync blocks only the thread it runs on; an async stat would hold one of the app's four file threads.
+const LOOK_SOURCE = `const { parentPort } = require('node:worker_threads'), { statSync } = require('node:fs')
+parentPort.on('message', (path) => {
+  let kind = null
+  try {
+    const stats = statSync(path)
+    kind = stats.isDirectory() ? 'directory' : stats.isFile() ? 'file' : 'other'
+  } catch {}
+  parentPort.postMessage(kind)
+})`
 const pendingByPath = new Map<string, PendingPath>()
 const signaledPaths = new Set<PendingPath>()
 let backstop: ReturnType<typeof setTimeout> | undefined
 let immediateBackstop = false
 let checksInFlight = 0
 let lastSignalAt = 0
+const idleLookers = new Set<ReturnType<typeof spawnWorkerThread>>()
+
+function spawnLooker(): ReturnType<typeof spawnWorkerThread> {
+  const looker = spawnWorkerThread(LOOK_SOURCE, { eval: true, name: 'orca-missing-path-look' })
+  looker.on('error', (error) => console.warn('[filesystem] folder look failed', error))
+  looker.once('exit', () => idleLookers.delete(looker))
+  return looker
+}
+
+async function lookOnOwnThread(path: string): Promise<FoundPath | null> {
+  const looker = idleLookers.values().next().value ?? spawnLooker()
+  idleLookers.delete(looker)
+  const kind = await new Promise<string | null>((resolve) => {
+    const ended = (): void => resolve(null)
+    looker.once('exit', ended)
+    looker.once('message', (answer: string | null) => {
+      looker.off('exit', ended)
+      // Two looks run at a time; more threads exist only while some hang.
+      if (pendingByPath.size > 0 && idleLookers.size < BACKGROUND_WORKTREE_FS_CONCURRENCY) {
+        idleLookers.add(looker)
+      } else {
+        void looker.terminate()
+      }
+      resolve(answer)
+    })
+    // A message listener makes the thread keep the app open again.
+    looker.unref()
+    looker.postMessage(path)
+  })
+  return kind === null
+    ? null
+    : { isDirectory: () => kind === 'directory', isFile: () => kind === 'file' }
+}
 
 function enqueueProbe(entry: PendingPath): void {
   entry.nextProbe = 0
@@ -55,7 +100,7 @@ async function probe(entry: PendingPath): Promise<void> {
         const startedAt = Date.now()
         // A signal during this look sets it to 0, which asks for one more look.
         entry.nextProbe = Infinity
-        const found = await stat(entry.path).catch(() => null)
+        const found = await lookOnOwnThread(entry.path).catch(() => null)
         const endedAt = Date.now()
         const took = endedAt - startedAt
         const bothTook = Math.min(took, entry.lastTook)
@@ -163,6 +208,8 @@ function removeRequest(entry: PendingPath, request: Request): void {
   if (pendingByPath.size === 0) {
     clearTimeout(backstop)
     backstop = undefined
+    idleLookers.forEach((looker) => void looker.terminate())
+    idleLookers.clear()
   }
 }
 
@@ -170,7 +217,7 @@ function removeRequest(entry: PendingPath, request: Request): void {
 export function watchForPathAvailability(
   path: string,
   ready: () => void,
-  accepts: (stats: Stats) => boolean = () => true
+  accepts: (found: FoundPath) => boolean = () => true
 ): () => void {
   if (!pendingByPath.has(path)) {
     lastSignalAt = Date.now()

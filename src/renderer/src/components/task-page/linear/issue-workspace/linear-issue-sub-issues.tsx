@@ -125,6 +125,18 @@ export function LinearIssueSubIssues({
     if (submitInFlightRef.current || !titleField.validate()) {
       return
     }
+    const reportFailure = (reason?: string): void => {
+      const failed = translate(
+        'auto.components.LinearIssueWorkspace.b25e453c9d',
+        'Failed to create sub-issue'
+      )
+      if (mountedRef.current) {
+        toast.error(reason || failed)
+      } else {
+        // The form is gone, so the toast carries the only copy of the typed title.
+        toast.error(failed, { description: [trimmed, reason].filter(Boolean).join(' · ') })
+      }
+    }
     submitInFlightRef.current = true
     setSubmitting(true)
     void linearCreateSubIssue(providerSettings, {
@@ -135,10 +147,9 @@ export function LinearIssueSubIssues({
       projectId: issue.project?.id ?? null
     })
       .then((result) => {
-        if (!mountedRef.current) {
-          return
-        }
-        if (result.ok) {
+        if (!result.ok) {
+          reportFailure(taskProviderErrorMessage(result))
+        } else if (mountedRef.current) {
           const child = {
             id: result.id,
             identifier: result.identifier,
@@ -161,21 +172,10 @@ export function LinearIssueSubIssues({
           )
           setTitle('')
           setOpen(false)
-        } else {
-          toast.error(taskProviderErrorMessage(result))
         }
       })
       .catch((error) => {
-        if (mountedRef.current) {
-          toast.error(
-            error instanceof Error
-              ? taskProviderErrorText(error.message)
-              : translate(
-                  'auto.components.LinearIssueWorkspace.b25e453c9d',
-                  'Failed to create sub-issue'
-                )
-          )
-        }
+        reportFailure(error instanceof Error ? taskProviderErrorText(error.message) : undefined)
       })
       .finally(() => {
         submitInFlightRef.current = false

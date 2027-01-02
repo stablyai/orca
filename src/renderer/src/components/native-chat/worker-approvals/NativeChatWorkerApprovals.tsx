@@ -9,7 +9,9 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
+import { useDialogFocusReturn } from '@/components/dismiss/use-dialog-focus-return'
 import { useWorkerDockStructuralValue } from '../tools/tasks/dock/NativeChatWorkerDockFrame'
+import { nativeChatComposerDestinationIn } from '@/store/native-chat/mounted-composers/native-chat-composer-destination'
 import { useNativeChatViewState } from '../pane/ownership/native-chat-view-memory'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
@@ -37,6 +39,7 @@ import {
   isOrcaSessionId
 } from '#shared/agent-session/identity/orca-session-address'
 import type { WorkerApprovalAnswerDecision } from '#shared/orchestration/approvals/worker-approval-payload'
+import { useChatOpensAgentAt } from '@/lib/bots/use-bot-member-limit'
 import { errorMessage } from '#shared/errors/error-message'
 
 // The person's own Deny: the worker gets this, word for word where its agent takes a message.
@@ -53,12 +56,15 @@ export function NativeChatWorkerApprovalReceipt({
   target: RuntimeClientTarget
 }): React.JSX.Element {
   const t = useTranslate()
+  const opensWorkers = useChatOpensAgentAt()()
   const { approval } = entry
   return (
     <div data-native-chat-worker-approval-receipt={approval.approvalId}>
       <NativeChatApprovalRecord
         line={workerApprovalRecordLine(approval, entry.worker.label, entry.at, t)}
-        onOpenWorker={() => void openOrchestrationCrewAgent(entry.worker, target)}
+        onOpenWorker={
+          opensWorkers ? () => void openOrchestrationCrewAgent(entry.worker, target) : undefined
+        }
       />
     </div>
   )
@@ -77,6 +83,7 @@ export function NativeChatWorkerApprovalStack({
   isVisible?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const opensWorkers = useChatOpensAgentAt()()
   const seenPrompts = useRef(new Set<string>())
   const [announcement, setAnnouncement] = useState<{ id: string; text: string } | null>(null)
   useEffect(() => {
@@ -103,15 +110,17 @@ export function NativeChatWorkerApprovalStack({
   }, [liveApprovals, t])
   const approvals = useWorkerDockStructuralValue(liveApprovals)
   const root = useRef<HTMLDivElement>(null)
+  const paneRef = useRef<HTMLElement | null>(null)
   const [short, setShort] = useState(false)
   const [selected, setSelected] = useState<string | null>(null)
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set())
   const hasApprovals = approvals.length > 0
   useEffect(() => {
-    const pane = root.current?.closest('[data-native-chat-root]')
+    const pane = root.current?.closest<HTMLElement>('[data-native-chat-root]')
     if (!pane) {
       return
     }
+    paneRef.current = pane
     const observer = new ResizeObserver(() => setShort(pane.getBoundingClientRect().height < 520))
     observer.observe(pane)
     return () => observer.disconnect()
@@ -180,6 +189,17 @@ export function NativeChatWorkerApprovalStack({
         })
       )
   }
+  const compact = short
+  const selectedEntry = selected
+    ? open.find((entry) => entry.approval.approvalId === selected)
+    : undefined
+  const returnFocus = useDialogFocusReturn(compact && selectedEntry !== undefined, {
+    // An answered prompt takes its Show button with it.
+    fallback: () =>
+      (paneRef.current && nativeChatComposerDestinationIn(paneRef.current))?.element.querySelector(
+        '[contenteditable="true"]'
+      ) ?? null
+  })
   if (approvals.length === 0) {
     return (
       <span key={announcement?.id} className="sr-only" role="status" aria-live="polite">
@@ -187,10 +207,6 @@ export function NativeChatWorkerApprovalStack({
       </span>
     )
   }
-  const compact = short
-  const selectedEntry = selected
-    ? open.find((entry) => entry.approval.approvalId === selected)
-    : undefined
   const shown = compact
     ? undefined
     : (selectedEntry ?? open.find((entry) => !folded.has(entry.approval.approvalId)))
@@ -216,7 +232,9 @@ export function NativeChatWorkerApprovalStack({
         submittingOption={submitting.get(approval.approvalId)}
         worker={{
           name: entry.worker.label,
-          onOpen: () => void openOrchestrationCrewAgent(entry.worker, target)
+          ...(opensWorkers
+            ? { onOpen: () => void openOrchestrationCrewAgent(entry.worker, target) }
+            : {})
         }}
         countdown={
           left
@@ -323,7 +341,7 @@ export function NativeChatWorkerApprovalStack({
             }
           }}
         >
-          <DialogContent surface="security" scrollable>
+          <DialogContent surface="security" scrollable onCloseAutoFocus={returnFocus}>
             <DialogHeader className="sr-only">
               <DialogTitle>{selectedEntry.approval.summary.title}</DialogTitle>
               <DialogDescription>{selectedEntry.worker.label}</DialogDescription>

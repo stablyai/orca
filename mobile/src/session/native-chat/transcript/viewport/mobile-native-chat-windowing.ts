@@ -54,7 +54,7 @@ const FETCH_REACH_SCREENS = 10
 const FETCH_AHEAD_MS = 1_000
 const MOTION_IDLE_MS = 150
 
-export type WindowStepGate = {
+type WindowStepGate = {
   allow: (fromLayout: boolean, resume: () => void, preferYield?: boolean) => boolean
   reset: () => void
 }

@@ -624,6 +624,24 @@
     color: var(--word-ink);
   }
 }
+@media (prefers-reduced-motion: no-preference) {
+  .rich-markdown-page-starter-preview :is(label, .rich-markdown-cell-checkbox) {
+    animation: rich-markdown-page-starter-word 400ms ease-out both;
+  }
+  .rich-markdown-page-starter-preview li::marker {
+    animation: rich-markdown-page-starter-marker 400ms ease-out both;
+    animation-delay: inherit;
+  }
+}
+/* ::marker ignores opacity, so its colour fades instead. */
+@keyframes rich-markdown-page-starter-marker {
+  0% {
+    color: transparent;
+  }
+  15% {
+    color: color-mix(in srgb, currentcolor 55%, transparent);
+  }
+}
 
 .rich-markdown-editor summary.is-empty::before {
   content: attr(data-placeholder);

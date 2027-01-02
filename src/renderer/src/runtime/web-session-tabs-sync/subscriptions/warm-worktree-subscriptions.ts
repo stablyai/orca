@@ -10,7 +10,11 @@ import {
   subscribeAppStoreWithStatuses,
   type RuntimeStatuses
 } from '../../../store/slices/runtime-status/views/runtime-status-owner'
-import { getRuntimeEnvironmentRevision } from '../../rpc/environment-revisions/runtime-environment-revision'
+import {
+  getRuntimeEnvironmentRevision,
+  listedRuntimeEnvironmentRevision
+} from '../../rpc/environment-revisions/runtime-environment-revision'
+import { subscribeSharedBotHosts } from '../../hosts/shared-bot-hosts/shared-bot-host-catalog'
 import type {
   ActiveSessionTabsSubscription,
   ActiveSubscriptionArgs,
@@ -67,7 +71,7 @@ function currentStreamIdentity(
   return streamIdentity(
     status?.connectionGeneration ?? 0,
     lastVerifiedRuntimeStatus(status)?.runtimeId ?? null,
-    environment ? (environment.pairingRevision ?? environment.createdAt) : undefined
+    listedRuntimeEnvironmentRevision(environment, environmentId)
   )
 }
 
@@ -124,6 +128,16 @@ export function createWarmWorktreeSessionSubscriptions(
       }
     }
   )
+
+  // A share taken away or dismissed changes neither list above. This hears it before the streams held for
+  // its host, which would take the missing row for a host they may follow.
+  const unsubscribeSharedHosts = subscribeSharedBotHosts(() => {
+    for (const [key, entry] of entries) {
+      if (getRuntimeEnvironmentRevision(entry.environmentId) !== entry.pairingRevision) {
+        drop(key)
+      }
+    }
+  })
 
   return {
     select: (args, runtimeId) => {
@@ -188,6 +202,7 @@ export function createWarmWorktreeSessionSubscriptions(
     },
     dispose: () => {
       unsubscribeStore()
+      unsubscribeSharedHosts()
       unsubscribeVisibility()
       selectedKey = null
       for (const key of entries.keys()) {

@@ -7,6 +7,7 @@ import {
   type NativeChatPaneShortcut
 } from '../routing/native-chat-pane-shortcut'
 import type { NativeChatSurfaceMenu } from '../../use-native-chat-surface'
+import { runChatPaneCommand } from '../routing/chat-pane-navigation'
 import { runNativeChatSplitTarget } from '../routing/native-chat-layout-actions'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
@@ -21,7 +22,7 @@ export function useStructuredNativeChatPaneCommands({
   rewind
 }: {
   pane: Omit<NativeChatStructuredViewProps, 'mode'>
-  sessionContext: { messages: readonly NativeChatMessage[]; epoch: string | null }
+  sessionContext: { readMessages: () => readonly NativeChatMessage[]; epoch: string | null }
   ownerWorktreeId: string | null
   composerRef: React.RefObject<NativeChatComposerHandle | null>
   handOff: NativeChatSurfaceMenu['handOff']
@@ -42,15 +43,17 @@ export function useStructuredNativeChatPaneCommands({
       if (terminalPaneActions) {
         return runNativeChatTerminalPaneShortcut(shortcut, terminalPaneActions)
       }
-      // Tab groups have no equalize command; only terminal panes do.
-      return groupId && shortcut !== 'equalize'
+      if (!groupId || shortcut === 'equalize') {
+        return false
+      }
+      return shortcut === 'right' || shortcut === 'down'
         ? runNativeChatSplitTarget(
             { kind: 'workspace-tab', unifiedTabId: tabId, groupId },
             shortcut
           )
-        : false
+        : !!ownerWorktreeId && runChatPaneCommand(ownerWorktreeId, groupId, tabId, shortcut)
     },
-    [groupId, tabId, terminalPaneActions]
+    [ownerWorktreeId, groupId, tabId, terminalPaneActions]
   )
   const menu: NativeChatSurfaceMenu = {
     rewind,

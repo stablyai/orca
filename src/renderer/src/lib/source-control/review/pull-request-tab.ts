@@ -81,7 +81,7 @@ function getPullRequestTabLabel(
       )
       const hosted = state.hostedReviewCache[hostedKey]?.data
       if (hosted) {
-        return `${hosted.provider === 'gitlab' ? 'MR' : 'PR'} #${hosted.number}`
+        return `${hosted.provider === 'gitlab' ? 'MR !' : 'PR #'}${hosted.number}`
       }
       const prKey = getGitHubPRCacheKey(
         repo.path,
@@ -98,7 +98,7 @@ function getPullRequestTabLabel(
       }
     }
     if (worktree.linkedGitLabMR != null) {
-      return `MR #${worktree.linkedGitLabMR}`
+      return `MR !${worktree.linkedGitLabMR}`
     }
     const linked =
       worktree.linkedPR ??

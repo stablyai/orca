@@ -1,7 +1,7 @@
 import { ArrowUpFromLine, X } from 'lucide-react-native'
 import { Pressable, Text, View } from 'react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { radii, spacing, type } from '../theme/mobile-theme'
+import { radii, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 
@@ -58,7 +58,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexDirection: 'row',
     alignItems: 'center',
     marginTop: spacing.lg,
-    borderRadius: radii.group,
+    borderRadius: radii.surface,
     backgroundColor: colors.sheetGroup,
     overflow: 'hidden'
   },
@@ -72,20 +72,20 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingVertical: spacing.md
   },
   cardPressed: { backgroundColor: colors.translucentFill },
-  title: { ...type.rowTitle, flex: 1, minWidth: 0, color: colors.textPrimary, fontWeight: '600' },
+  title: { flex: 1, minWidth: 0, color: colors.textPrimary, fontSize: 15, fontWeight: '600' },
   updateButton: {
-    minHeight: 36,
+    minHeight: 32,
     justifyContent: 'center',
     paddingHorizontal: spacing.md,
-    borderRadius: radii.button,
+    borderRadius: radii.control,
     backgroundColor: colors.translucentFill
   },
   updateLabel: { color: colors.accentBlue, fontSize: 15, fontWeight: '600' },
   dismissButton: {
-    width: 44,
-    height: 44,
+    width: 40,
+    height: 40,
     marginHorizontal: spacing.xs,
-    borderRadius: radii.button,
+    borderRadius: radii.control,
     alignItems: 'center',
     justifyContent: 'center'
   },
