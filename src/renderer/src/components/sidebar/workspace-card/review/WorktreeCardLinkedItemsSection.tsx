@@ -68,6 +68,7 @@ export function WorktreeCardLinkedItemsSection({
   filter,
   onManage,
   onOpen,
+  renderReviewLabels,
   renderReviewActions,
   taskMenu
 }: {
@@ -84,6 +85,7 @@ export function WorktreeCardLinkedItemsSection({
   onManage?: (event: React.MouseEvent) => void
   onOpen?: (url: string, event: React.MouseEvent) => void
   taskMenu?: { actions: WorktreeCardTaskActionHandlers; onOpenChange: (open: boolean) => void }
+  renderReviewLabels?: (item: WorkspaceAttachment) => React.ReactNode
   renderReviewActions?: (row: WorkspaceLinkedItemRow) => React.ReactNode
 }): React.JSX.Element | null {
   const t = useTranslate()
@@ -157,6 +159,9 @@ export function WorktreeCardLinkedItemsSection({
                     <WorktreeCardReferenceItem key={key} referenceKey={key}>
                       <WorktreeCardReferenceRow
                         review={live}
+                        reviewLabels={
+                          item.type === 'pr' ? renderReviewLabels?.({ ...item, url }) : null
+                        }
                         kind={item.type}
                         title={detail?.title || item.title || (live?.url ? live.title : label)}
                         label={label}

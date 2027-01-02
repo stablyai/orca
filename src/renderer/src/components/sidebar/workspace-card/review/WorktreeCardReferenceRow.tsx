@@ -72,6 +72,7 @@ export function WorktreeCardReferenceItem({
 
 export function WorktreeCardReferenceRow({
   review,
+  reviewLabels,
   kind,
   title,
   label,
@@ -87,6 +88,7 @@ export function WorktreeCardReferenceRow({
   actions
 }: {
   review: WorktreeCardPrDisplay | null
+  reviewLabels?: ReactNode
   kind: 'pr' | 'mr' | 'issue'
   title: string
   label: string
@@ -190,7 +192,7 @@ export function WorktreeCardReferenceRow({
                   </span>
                 </>
               ) : null}
-              {labels?.length ? <ReferenceLabels labels={labels} /> : null}
+              {labels?.length ? <ReferenceLabels labels={labels} /> : reviewLabels}
             </div>
           </div>
           {origins || actions ? (
@@ -209,7 +211,7 @@ export function WorktreeCardReferenceRow({
 }
 
 // Why: one chip plus a count (only the count when narrow) stays legible; the tooltip lists all.
-function ReferenceLabels({ labels }: { labels: readonly string[] }): React.JSX.Element {
+export function ReferenceLabels({ labels }: { labels: readonly string[] }): React.JSX.Element {
   const t = useTranslate()
   const list = labels.join(', ')
   return (

@@ -12,6 +12,7 @@ import { useWorkspaceReferenceLinkActions } from '../review/use-workspace-refere
 import { WorktreeCardLinkedItemsSection } from '../review/WorktreeCardLinkedItemsSection'
 import { WorktreeCardLinkedReviewActions } from '../review/WorktreeCardReviewActions'
 import { WorktreeCardReviewDetailSection } from '../review/WorktreeCardReviewDetailSection'
+import { getReviewLabels } from '../review/WorktreeCardReviewLabels'
 import { WorktreeCardTaskDetailSection } from '../review/WorktreeCardTaskDetailSection'
 import { useWslHostOffForRepo } from '../review/use-wsl-host-off-review'
 import { getWorktreeCardTaskActions } from '../review/worktree-card-task-actions'
@@ -92,6 +93,7 @@ export function WorktreeCardHoverContent({
 }: WorktreeCardHoverContentProps): React.JSX.Element {
   const t = useTranslate()
   const hostOff = useWslHostOffForRepo(repo)
+  const reviewRepo = hostOff ? undefined : repo
   const stayed = useStayedWorkspace(workspace?.id, { withClosed: true })
   const { reviewMenuOpen, handleIssueMenuOpenChange, handleReviewMenuOpenChange, closeHover } =
     detailsHoverControl
@@ -176,6 +178,7 @@ export function WorktreeCardHoverContent({
               >
                 <div className={hasPrecedingReviewContent ? 'pt-2' : undefined}>
                   <WorktreeCardReviewDetailSection
+                    reviewLabels={getReviewLabels(reviewRepo, review)}
                     review={review}
                     stale={hostOff}
                     onManageLinks={onManageLinks ? dismissAndRun(onManageLinks) : undefined}
@@ -212,6 +215,7 @@ export function WorktreeCardHoverContent({
             </>
           ) : null}
           <WorktreeCardLinkedItemsSection
+            renderReviewLabels={(item) => getReviewLabels(reviewRepo, review, item)}
             workspace={workspace}
             referenceDetails={referenceDetails}
             review={review}
