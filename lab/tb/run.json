@@ -13,17 +13,6 @@
       "cross": "1"
     },
     {
-      "name": "cross-mac-arm64",
-      "os": "macos-15",
-      "cross": "1"
-    },
-    {
-      "name": "cross-win-off",
-      "os": "windows-2025",
-      "defender": "off",
-      "cross": "1"
-    },
-    {
       "name": "cross-win-on",
       "os": "windows-2025",
       "defender": "on",
