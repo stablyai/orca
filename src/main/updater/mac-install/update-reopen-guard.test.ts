@@ -32,7 +32,8 @@ import {
   commitServeSupervisorParkOnQuit,
   parkServeSupervisorsForInstall,
   pendingServeSupervisorQuitCommit,
-  releaseServeSupervisorPark
+  releaseServeSupervisorPark,
+  ServeSupervisorParkCommitRefusedError
 } from '../lifecycle/serve-supervisor-install-park'
 import {
   decideMacUpdateReopenGuard,
@@ -344,6 +345,48 @@ describe('decideMacUpdateReopenGuard', () => {
       expect(servePark!.stopsRunningChild?.()).toBe(true)
       await releaseServeSupervisorPark()
       rmSync(fixture.parkPath, { force: true })
+
+      // commitServeSupervisorPark throws typed ServeSupervisorParkCommitRefusedError on probe failure, late blockers, or expiry.
+      for (const scenario of [
+        {
+          list: async () => {
+            throw new Error('osascript timeout')
+          },
+          commitAt: now,
+          reason: 'probe_failed',
+          pids: []
+        },
+        {
+          list: async () => [7777],
+          commitAt: now,
+          reason: 'running_instances',
+          pids: [7777]
+        },
+        {
+          list: async () => [],
+          commitAt: now + 2 * 60_000,
+          reason: 'expired',
+          pids: []
+        }
+      ]) {
+        await parkServeSupervisorsForInstall(fixture.execPath, [], {
+          macUserDataRoot: fixture.macUserDataRoot,
+          listBlockers: async () => [],
+          allowParkSupervisors: false,
+          now: () => now
+        })
+        const caught = await commitServeSupervisorPark(
+          scenario.list,
+          () => scenario.commitAt
+        ).catch((error: unknown) => error)
+        expect(caught).toBeInstanceOf(ServeSupervisorParkCommitRefusedError)
+        expect(caught).toMatchObject({
+          reason: scenario.reason,
+          pids: scenario.pids
+        })
+        expect(servePark!.holds()).toBe(false)
+        rmSync(fixture.parkPath, { force: true })
+      }
 
       // Race: a supervisor registers between the initial registration snapshot and writing park.json.
       let nowCalls = 0

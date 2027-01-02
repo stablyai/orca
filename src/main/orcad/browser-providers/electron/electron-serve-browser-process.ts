@@ -14,7 +14,10 @@ import { isProcessAlive } from '#shared/remote-runtime/serve-supervisor/serve-bu
 import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import { sendOrcadSidecarRequest } from '../orcad-sidecar-runtime-client'
 import { browserWaitRequestTimeoutMs } from '#shared/browser/automation/browser-wait-timeout'
-import { launchElectronSidecarRuntime } from './electron-sidecar-launch'
+import {
+  ElectronSidecarSpawnHeldError,
+  launchElectronSidecarRuntime
+} from './electron-sidecar-launch'
 import {
   launchOnElectronSidecarProfile,
   stopAnsweringElectronSidecar,
@@ -83,9 +86,12 @@ export class ElectronServeBrowserProcess {
     await launchOnElectronSidecarProfile(
       this.orcadUserDataPath,
       (profile) => this.launch(profile, signal, options?.isSpawnHeld),
-      // Retry only an app that exited on its own, after this attempt is cleaned up.
-      async () =>
-        this.pid() === null && !signal?.aborted && !(await options?.isSpawnHeld?.())
+      // Retry only an app that exited on its own, after this attempt is cleaned up; never treat a held launch as profile damage.
+      async (error) =>
+        !(error instanceof ElectronSidecarSpawnHeldError) &&
+        this.pid() === null &&
+        !signal?.aborted &&
+        !(await options?.isSpawnHeld?.())
           ? this.stop().then(() => true)
           : false
     )

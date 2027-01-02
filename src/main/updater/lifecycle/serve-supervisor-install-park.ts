@@ -219,6 +219,20 @@ export async function parkServeSupervisorsForInstall(
 /** Margin so a supervisor polling at the park deadline cannot resume while commit is written. */
 const COMMIT_DEADLINE_MARGIN_MS = 5_000
 
+type ServeSupervisorParkCommitRefusalReason = 'probe_failed' | 'running_instances' | 'expired'
+
+/** Commit refused before native install because the final blocker check failed, found a late blocker, or expired. */
+export class ServeSupervisorParkCommitRefusedError extends Error {
+  constructor(
+    readonly reason: ServeSupervisorParkCommitRefusalReason,
+    message: string,
+    readonly pids: readonly number[] = []
+  ) {
+    super(message)
+    this.name = 'ServeSupervisorParkCommitRefusedError'
+  }
+}
+
 export type DesktopRestartCommitMetadata = {
   sourceVersion: string
   targetVersion: string
@@ -238,13 +252,20 @@ export async function commitServeSupervisorPark(
   const blockers = await listBlockers().catch(() => null)
   if (blockers === null || blockers.length > 0) {
     await releaseServeSupervisorPark()
-    throw new Error('An Orca server started again before the install began.')
+    throw new ServeSupervisorParkCommitRefusedError(
+      blockers === null ? 'probe_failed' : 'running_instances',
+      'An Orca server started again before the install began.',
+      blockers ?? []
+    )
   }
   const nowMs = now()
   if (nowMs + COMMIT_DEADLINE_MARGIN_MS >= activePark.record.parkDeadlineAt) {
     // Expired holds may have restarted servers that block ShipIt; abort installation.
     await releaseServeSupervisorPark()
-    throw new Error('Paused Orca serve services resumed before the install began.')
+    throw new ServeSupervisorParkCommitRefusedError(
+      'expired',
+      'Paused Orca serve services resumed before the install began.'
+    )
   }
   // Commit only runs after verifying zero blockers; drop blockNewOnly so late-started helpers are stopped.
   const { blockNewOnly: _blockNewOnly, ...parkRecord } = activePark.record

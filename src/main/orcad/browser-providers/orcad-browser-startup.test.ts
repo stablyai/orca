@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -23,6 +23,7 @@ import {
   setRuntimeBrowserCommandsFactory,
   setRuntimeBrowserUnavailableCause
 } from '../../runtime/browser/installation/runtime-browser-commands-factory'
+import { ElectronServeBrowserProcess } from './electron/electron-serve-browser-process'
 import {
   ElectronSidecarSpawnHeldError,
   launchElectronSidecarRuntime
@@ -316,6 +317,26 @@ describe('orcad browser startup recovery', () => {
         })
       ).rejects.toBeInstanceOf(ElectronSidecarSpawnHeldError)
       expect(onSpawn).not.toHaveBeenCalled()
+
+      // If the hold ends right after ElectronSidecarSpawnHeldError is thrown, start() must propagate
+      // the held error rather than falling back to a temporary profile.
+      // Use a short /tmp root on POSIX so the persistent profile socket path passes unixSocketPathFits.
+      const orcadDataDir = mkdtempSync(
+        join(process.platform === 'win32' ? tmpdir() : '/tmp', 'orca-bp-')
+      )
+      tempDirs.push(orcadDataDir)
+      let holdActive = true
+      const isSpawnHeld = vi.fn(() => {
+        const result = holdActive
+        holdActive = false
+        return result
+      })
+      const sidecarProcess = new ElectronServeBrowserProcess(execPath, orcadDataDir)
+      await expect(sidecarProcess.start(undefined, { isSpawnHeld })).rejects.toBeInstanceOf(
+        ElectronSidecarSpawnHeldError
+      )
+      expect(isSpawnHeld).toHaveBeenCalledTimes(1)
+      expect(existsSync(join(orcadDataDir, 'browser-sidecar-profile.json'))).toBe(false)
     } finally {
       await watcher.close()
     }

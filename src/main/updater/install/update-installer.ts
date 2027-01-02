@@ -10,7 +10,8 @@ import {
 } from '../lifecycle/install-failure-message'
 import {
   commitServeSupervisorPark,
-  refreshDesktopRestartCommit
+  refreshDesktopRestartCommit,
+  ServeSupervisorParkCommitRefusedError
 } from '../lifecycle/serve-supervisor-install-park'
 import type { UpdateStatusPublisher } from '../lifecycle/update-status-publisher'
 import * as installerSessionRelease from '../lifecycle/updater-installer-session-release'
@@ -240,11 +241,37 @@ export class UpdateInstaller {
                   : undefined
               })()
             : undefined
-        await commitServeSupervisorPark(
-          () => getMacUpdateRunningInstances(),
-          Date.now,
-          desktopRestart
-        )
+        try {
+          await commitServeSupervisorPark(
+            () => getMacUpdateRunningInstances(),
+            Date.now,
+            desktopRestart
+          )
+        } catch (error) {
+          if (
+            error instanceof ServeSupervisorParkCommitRefusedError &&
+            runState.trigger === 'automatic'
+          ) {
+            handoff.reset()
+            status.notifyWindow('updater:quitAndInstallAborted')
+            preparation.holdAutomaticInstall(pendingVersion)
+            recordUpdaterLifecycle(
+              error.reason === 'probe_failed'
+                ? 'macos_running_instances_check_failed'
+                : 'macos_install_blocked_by_running_instances',
+              error.reason === 'probe_failed'
+                ? undefined
+                : {
+                    pids: error.pids.slice(0, 10).join(', '),
+                    count: error.pids.length,
+                    reason: error.reason
+                  }
+            )
+            this.recordOutcome('deferred', 'running_instances')
+            return
+          }
+          throw error
+        }
         // Deferred staging begins inside the native install call below.
         await (quitTimeInstall.isMacStagingDeferred() ? prepareRestart() : null)
         let blockers: InstallBlockers | undefined

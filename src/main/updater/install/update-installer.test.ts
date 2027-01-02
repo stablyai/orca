@@ -3,6 +3,7 @@ import type { AppUpdateOutcome } from '#shared/telemetry/schemas/telemetry-app-e
 import type { AutomaticUpdateMode } from '#shared/updater/automatic-update-mode'
 import type * as MeteredNetwork from '../lifecycle/metered-network'
 import type * as ServeSupervisorInstallPark from '../lifecycle/serve-supervisor-install-park'
+import { ServeSupervisorParkCommitRefusedError } from '../lifecycle/serve-supervisor-install-park'
 import type * as PrereleaseFeed from '../releases/updater-prerelease-feed'
 import { createUpdaterCollaborators } from '../updater-collaborators'
 import {
@@ -37,6 +38,9 @@ const nativeMocks = await vi.hoisted(async () => {
   >(async () => ({
     kind: 'parked'
   }))
+  const commitServeSupervisorPark = vi.fn<
+    typeof ServeSupervisorInstallPark.commitServeSupervisorPark
+  >(async () => {})
   const getMacUpdateRunningInstances = vi.fn<() => Promise<number[]>>(async () => [])
   return {
     bus,
@@ -44,6 +48,7 @@ const nativeMocks = await vi.hoisted(async () => {
     downloadUpdate,
     checkForUpdates,
     parkServeSupervisorsForInstall,
+    commitServeSupervisorPark,
     getMacUpdateRunningInstances
   }
 })
@@ -89,16 +94,22 @@ vi.mock('../linux-package/linux-update-package-type', () => ({
   getLinuxPackageType: () => 'non-root',
   isExternallyManagedLinuxInstall: async () => false
 }))
-vi.mock('../lifecycle/serve-supervisor-install-park', () => ({
-  commitServeSupervisorPark: async () => {},
-  parkServeSupervisorsForInstall: (
-    ...args: Parameters<typeof ServeSupervisorInstallPark.parkServeSupervisorsForInstall>
-  ) => nativeMocks.parkServeSupervisorsForInstall(...args),
-  refreshDesktopRestartCommit: async () => {},
-  releaseServeSupervisorPark: async () => {},
-  serveInstallRefusalMessage: (result: { pids: number[] }) =>
-    `Close the other Orca instances (${result.pids.join(', ')})`
-}))
+vi.mock('../lifecycle/serve-supervisor-install-park', async (importOriginal) => {
+  const actual = await importOriginal<typeof ServeSupervisorInstallPark>()
+  return {
+    ...actual,
+    commitServeSupervisorPark: (
+      ...args: Parameters<typeof ServeSupervisorInstallPark.commitServeSupervisorPark>
+    ) => nativeMocks.commitServeSupervisorPark(...args),
+    parkServeSupervisorsForInstall: (
+      ...args: Parameters<typeof ServeSupervisorInstallPark.parkServeSupervisorsForInstall>
+    ) => nativeMocks.parkServeSupervisorsForInstall(...args),
+    refreshDesktopRestartCommit: async () => {},
+    releaseServeSupervisorPark: async () => {},
+    serveInstallRefusalMessage: (result: { pids: number[] }) =>
+      `Close the other Orca instances (${result.pids.join(', ')})`
+  }
+})
 vi.mock('../lifecycle/updater-installer-session-release', () => ({
   freezeWindowListForInstaller: vi.fn(),
   releaseSessionsForInstaller: () => 0,
@@ -139,6 +150,7 @@ afterEach(() => {
   nativeMocks.quitAndInstall.mockReset()
   nativeMocks.downloadUpdate.mockReset().mockResolvedValue([])
   nativeMocks.parkServeSupervisorsForInstall.mockReset().mockResolvedValue({ kind: 'parked' })
+  nativeMocks.commitServeSupervisorPark.mockReset().mockResolvedValue(undefined)
   nativeMocks.getMacUpdateRunningInstances.mockReset().mockResolvedValue([])
   vi.clearAllTimers()
   vi.useRealTimers()
@@ -961,4 +973,97 @@ it('retries automatic restarts when macOS running-instance check fails while kee
     retryAction: 'install',
     messageCode: 'runningInstancesCheckFailed'
   })
+})
+
+it('retries automatic restarts when commitServeSupervisorPark refuses while keeping manual errors', async () => {
+  vi.useFakeTimers()
+  Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true })
+  const outcomes: AppUpdateOutcome[] = []
+  setUpdaterOutcomeSink((outcome) => outcomes.push(outcome))
+
+  const makeCommitRefusal = (reason: 'probe_failed' | 'running_instances', pids: number[] = []) =>
+    new ServeSupervisorParkCommitRefusedError(
+      reason,
+      'An Orca server started again before the install began.',
+      pids
+    )
+
+  // 1) Automatic restart where final commit instance probe fails -> holds and retries.
+  nativeMocks.commitServeSupervisorPark
+    .mockRejectedValueOnce(makeCommitRefusal('probe_failed'))
+    .mockRejectedValueOnce(makeCommitRefusal('running_instances', [7777]))
+    .mockResolvedValueOnce(undefined)
+
+  const auto = createUpdaterCollaborators()
+  const autoNotifySpy = vi.spyOn(auto.status, 'notifyWindow')
+  auto.settings.connect({
+    getAutomaticUpdateMode: () => 'auto',
+    getAutoRestartAfterUpdateWhenIdle: () => true
+  })
+  auto.quitTimeInstall.setSupported(true)
+  auto.available.offer('2.0.0')
+  auto.available.beginDownload('2.0.0', true)
+  auto.downloads.publishProgress({ state: 'downloaded', version: '2.0.0' })
+  await vi.advanceTimersByTimeAsync(QUIT_AND_INSTALL_DELAY_MS)
+
+  expect(autoNotifySpy).toHaveBeenCalledWith('updater:quitAndInstallAborted')
+  expect(nativeMocks.quitAndInstall).not.toHaveBeenCalled()
+  expect(auto.status.current).toMatchObject({
+    state: 'downloaded',
+    version: '2.0.0',
+    automaticInstallHeld: true
+  })
+  expect(outcomes).toContainEqual({
+    stage: 'install',
+    trigger: 'background',
+    result: 'deferred',
+    reason: 'running_instances'
+  })
+
+  // First retry hits a late blocker at commit -> still holds and backs off.
+  await vi.advanceTimersByTimeAsync(AUTO_RESTART_IDLE_RETRY_INITIAL_MS + QUIT_AND_INSTALL_DELAY_MS)
+  expect(nativeMocks.quitAndInstall).not.toHaveBeenCalled()
+  expect(auto.status.current).toMatchObject({
+    state: 'downloaded',
+    version: '2.0.0',
+    automaticInstallHeld: true
+  })
+
+  // Second retry succeeds cleanly.
+  await vi.advanceTimersByTimeAsync(
+    AUTO_RESTART_IDLE_RETRY_INITIAL_MS * 2 + QUIT_AND_INSTALL_DELAY_MS
+  )
+  expect(nativeMocks.quitAndInstall).toHaveBeenCalledTimes(1)
+  expect(nativeMocks.quitAndInstall).toHaveBeenCalledWith(true, true)
+
+  // 2) Manual restart where commitServeSupervisorPark refuses still publishes state: 'error'.
+  nativeMocks.quitAndInstall.mockReset()
+  nativeMocks.commitServeSupervisorPark.mockRejectedValueOnce(makeCommitRefusal('probe_failed'))
+  const manual = createUpdaterCollaborators()
+  manual.available.offer('2.0.0')
+  manual.status.send({ state: 'downloaded', version: '2.0.0' })
+  manual.installs.request('manual')
+  await vi.advanceTimersByTimeAsync(QUIT_AND_INSTALL_DELAY_MS)
+  expect(manual.status.current).toMatchObject({ state: 'error' })
+
+  // 3) Automatic attempt promoted to manual during commit still publishes state: 'error'.
+  let rejectCommit!: (error: Error) => void
+  nativeMocks.commitServeSupervisorPark.mockImplementationOnce(
+    () => new Promise<void>((_resolve, reject) => (rejectCommit = reject))
+  )
+  const promoted = createUpdaterCollaborators()
+  promoted.settings.connect({
+    getAutomaticUpdateMode: () => 'auto',
+    getAutoRestartAfterUpdateWhenIdle: () => true
+  })
+  promoted.quitTimeInstall.setSupported(true)
+  promoted.available.offer('2.0.0')
+  promoted.available.beginDownload('2.0.0', true)
+  promoted.downloads.publishProgress({ state: 'downloaded', version: '2.0.0' })
+  await vi.advanceTimersByTimeAsync(QUIT_AND_INSTALL_DELAY_MS)
+  expect(promoted.installs.request('manual')).toEqual({ accepted: true, deferred: true })
+
+  rejectCommit(makeCommitRefusal('running_instances', [7777]))
+  await vi.advanceTimersByTimeAsync(0)
+  expect(promoted.status.current).toMatchObject({ state: 'error' })
 })
