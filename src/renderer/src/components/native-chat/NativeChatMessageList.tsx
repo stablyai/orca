@@ -7,7 +7,7 @@ import { NativeChatNewRowsAnnouncement } from './viewport/new-rows/NativeChatNew
 import { useNativeChatNewRowsMarker } from './viewport/new-rows/native-chat-new-rows-marker'
 import { useNativeChatRowTypography } from './viewport/virtualization/use-native-chat-row-typography'
 import { useNativeChatShownRows } from './conversation/slots/use-native-chat-shown-rows'
-import { useCallback, useMemo, useRef } from 'react'
+import { useMemo, useRef } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { nativeChatShowsTurnDiffSummary } from '#shared/native-chat/settings/native-chat-appearance-settings'
 import { useNativeChatTranscriptProjection } from './conversation/projection/use-native-chat-transcript-projection'
@@ -66,11 +66,7 @@ import {
   useNativeChatNavigationRequest
 } from './viewport/navigation/use-native-chat-transcript-navigation'
 import {
-  readerGestureDirection,
-  type ReaderGesture
-} from './viewport/scroll/native-chat-autoscroll'
-import {
-  handleHistoryScrollIntent,
+  useNativeChatHistoryScrollInput,
   useNativeChatReaderScrollInput
 } from './viewport/scroll/native-chat-reader-scroll-input'
 import { useNativeChatMessageListHandle } from './messages/actions/use-native-chat-reveal-latest'
@@ -361,29 +357,13 @@ export function NativeChatMessageList({
   })
   const { askForOlder } = historyRetention
   const { onTopScrollIntent } = olderHistory
-  const onReaderScroll = useCallback(
-    (gesture?: ReaderGesture): boolean => {
-      navigation.beginNavigation(gesture === undefined)
-      transcriptScroll.recordReaderScroll()
-      const handled = handleHistoryScrollIntent(
-        gesture,
-        scrollRef.current,
-        askForOlder,
-        onTopScrollIntent
-      )
-      if (
-        gesture &&
-        readerGestureDirection(gesture) === 1 &&
-        !transcriptScroll.isFollowingEnd() &&
-        transcriptScroll.readerAtEnd()
-      ) {
-        // A downward gesture after a clamp may have no pixels left to scroll.
-        transcriptScroll.scrollToBottom()
-      }
-      return handled
-    },
-    [navigation, transcriptScroll, askForOlder, onTopScrollIntent]
-  )
+  const onReaderScroll = useNativeChatHistoryScrollInput({
+    navigation,
+    transcriptScroll,
+    scrollRef,
+    askForOlder,
+    onTopScrollIntent
+  })
   const readerInput = useNativeChatReaderScrollInput(scrollRef, {
     onReaderScroll,
     onTakeScroll: transcriptWindow.cancelAlign,
