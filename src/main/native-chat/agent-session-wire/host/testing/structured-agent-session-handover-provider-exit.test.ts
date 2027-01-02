@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import {
   agentJournalSubmissionKey,
   parseAgentJournalItemKey
 } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { PROVIDER_EXIT_ROW_PREFIX } from '#shared/agent-session/lifecycle/stopping/agent-session-stop-row-identity'
+import { withNativeChatCutTurnNotices } from '#shared/native-chat/transcript/turns/native-chat-cut-turn-notice'
 import { agentSubmissionNeverHandedOver } from '#shared/agent-session/requests/agent-did-not-start'
 import { dispatchRejectedByTransientStartFailure } from '#shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import type { StructuredAgentSessionRequestFailure } from '../../observations/structured-agent-session-request-failures'
@@ -222,5 +224,53 @@ describe('pre-dispatch handover provider exit', () => {
     expect(dispatchRejectedByTransientStartFailure(sub)).toBe(false)
     expect(failures).toEqual([])
     expect(await exitRows(rig)).toEqual([])
+  })
+
+  it('writes the toolFreeRunStopped status row for an already-accepted prompt when exit lands after interrupt', async () => {
+    rig = await createQueuedMessageTestRig()
+    const { fence, generation } = await openReadyChild(rig)
+
+    const accepted = await rig.workingSend()
+    await rig.settleAccepted(accepted, 'tidy-up')
+    await rig.journal().appendItem(
+      { provider: 'codex', threadId: THREAD, turnId: 'turn-tidy-up', ordinal: 0 },
+      {
+        kind: 'turn',
+        turnId: 'turn-tidy-up',
+        state: 'interrupted',
+        startedAt: HOST_TEST_NOW,
+        completedAt: HOST_TEST_NOW
+      },
+      { fence, turnScope: { kind: 'thread' } }
+    )
+
+    await rig.host.handleAdapterEvent({
+      type: 'ended',
+      sessionId: SESSION,
+      fence,
+      acquisitionGeneration: generation,
+      cause: 'unexpected-exit',
+      closedByOrca: true,
+      observedAt: HOST_TEST_NOW + 50,
+      reason: 'Orca stopped Codex: it tried to use a tool in a run that needs none',
+      failure: agentSessionFailureFact('toolFreeRunStopped')
+    })
+
+    const rows = await exitRows(rig)
+    expect(rows).toHaveLength(1)
+    expect(rows[0]!.body).toMatchObject({
+      kind: 'status',
+      tone: 'error',
+      failure: { kind: 'toolFreeRunStopped' },
+      text: 'Orca stopped Codex because it tried to use a tool in a run without tools.'
+    })
+
+    const page = await rig.host.history({ sessionId: SESSION, direction: 'tail' })
+    if (!page.ok) {
+      throw new Error('history refused')
+    }
+    expect(withNativeChatCutTurnNotices(page.page.items, { agentName: 'Codex' })).toBe(
+      page.page.items
+    )
   })
 })
