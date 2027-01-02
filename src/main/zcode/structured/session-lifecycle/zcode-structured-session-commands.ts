@@ -182,6 +182,17 @@ async function waitForZcodeMcpServersReady(input: {
   }
 }
 
+/** Whether the permission to return to after Plan mode differs from the session's own. */
+function planNeedsPermissionWrite(
+  options: ZcodeStructuredOptions,
+  pickedPermission: AgentChatPermissionChoice
+): boolean {
+  const desiredBase = zcodeModeOfPermissionMode(pickedPermission)
+  return (
+    !!desiredBase && desiredBase !== options.modes.currentBaseMode && !options.modes.isLegacyPlan
+  )
+}
+
 async function applyResumedPermissionMode(input: {
   connection: ZcodeAppServerConnection
   providerSessionId: string
@@ -193,20 +204,12 @@ async function applyResumedPermissionMode(input: {
   const { connection, providerSessionId, options, launch, pickedPermission, signal } = input
   if (launch.initialInteractionMode === 'plan') {
     const wasPlan = options.modes.isPlan
-    const desiredBase =
-      pickedPermission && pickedPermission !== 'own'
-        ? zcodeModeOfPermissionMode(pickedPermission)
-        : undefined
-    if (
-      desiredBase &&
-      desiredBase !== options.modes.currentBaseMode &&
-      !options.modes.isLegacyPlan
-    ) {
+    if (pickedPermission && planNeedsPermissionWrite(options, pickedPermission)) {
       await options.modes.write(
         connection,
         providerSessionId,
         'permissionMode',
-        pickedPermission!,
+        pickedPermission,
         OPTION_TIMEOUT_MS,
         signal
       )
@@ -257,6 +260,13 @@ async function applyResumedPermissionMode(input: {
   )
 }
 
+function initialModelSelection(launch: ZcodeStructuredResolvedLaunch) {
+  const model = launch.initialModel ? parseZcodeModelSelection(launch.initialModel) : null
+  return model && launch.initialEffort
+    ? { ...model, options: { reasoningLevel: launch.initialEffort } }
+    : model
+}
+
 export async function openZcodeProviderSession(input: {
   connection: ZcodeAppServerConnection
   launch: ZcodeStructuredResolvedLaunch
@@ -275,12 +285,7 @@ export async function openZcodeProviderSession(input: {
     launch.initialInteractionMode === 'plan'
       ? 'plan'
       : (zcodeModeOfPermissionMode(pickedPermission) ?? 'build')
-  const initialModelRef = launch.initialModel ? parseZcodeModelSelection(launch.initialModel) : null
-  const initialModelSelection = initialModelRef
-    ? launch.initialEffort
-      ? { ...initialModelRef, options: { reasoningLevel: launch.initialEffort } }
-      : initialModelRef
-    : null
+  const initialModel = initialModelSelection(launch)
   const toolAllowlist = launch.readOnly ? zcodeReadOnlyToolAllowlist(launch.readOnly) : undefined
   const mcpServers = launch.mcpServers.length > 0 ? launch.mcpServers : undefined
   const workspace = { workspaceKey: `local:${launch.cwd}`, workspacePath: launch.cwd }
@@ -292,14 +297,17 @@ export async function openZcodeProviderSession(input: {
   let snapshot: Record<string, unknown>
   let newConversation = false
   let deferredInitialModel: string | null = null
+  const sessionSetup = {
+    ...(launch.initialEffort ? { thoughtLevel: launch.initialEffort } : {}),
+    ...(mcpServers ? { mcpServers } : {}),
+    ...(toolAllowlist !== undefined ? { toolAllowlist } : {})
+  }
   const baseCreatePayload = {
     workspace,
     mode: initialMode,
     // ZCode persists a draft before entering the v4 input ledger on its first turn.
     persistence: 'deferred',
-    ...(launch.initialEffort ? { thoughtLevel: launch.initialEffort } : {}),
-    ...(mcpServers ? { mcpServers } : {}),
-    ...(toolAllowlist !== undefined ? { toolAllowlist } : {})
+    ...sessionSetup
   }
   const createSession = async (): Promise<Record<string, unknown>> => {
     try {
@@ -307,7 +315,7 @@ export async function openZcodeProviderSession(input: {
         'session/create',
         {
           ...baseCreatePayload,
-          ...(initialModelSelection ? { model: initialModelSelection } : {})
+          ...(initialModel ? { model: initialModel } : {})
         },
         { timeoutMs: OPEN_TIMEOUT_MS, signal }
       )
@@ -315,7 +323,7 @@ export async function openZcodeProviderSession(input: {
       // Models that declare optionSpecs.reasoningLevel reject a bare {providerId, modelId}; create with the
       // default model first so the snapshot reveals the model's valid reasoning levels, then switch via setModel.
       if (
-        initialModelSelection &&
+        initialModel &&
         !launch.initialEffort &&
         error instanceof Error &&
         /reasoning level is required/iu.test(error.message)
@@ -338,9 +346,7 @@ export async function openZcodeProviderSession(input: {
           {
             sessionId: launch.resumeSessionId,
             workspace,
-            ...(launch.initialEffort ? { thoughtLevel: launch.initialEffort } : {}),
-            ...(mcpServers ? { mcpServers } : {}),
-            ...(toolAllowlist !== undefined ? { toolAllowlist } : {})
+            ...sessionSetup
           },
           { timeoutMs: OPEN_TIMEOUT_MS, signal }
         )
@@ -400,20 +406,12 @@ export async function openZcodeProviderSession(input: {
       signal
     })
   } else if (launch.initialInteractionMode === 'plan') {
-    const desiredBase =
-      pickedPermission && pickedPermission !== 'own'
-        ? zcodeModeOfPermissionMode(pickedPermission)
-        : undefined
-    if (
-      desiredBase &&
-      desiredBase !== options.modes.currentBaseMode &&
-      !options.modes.isLegacyPlan
-    ) {
+    if (pickedPermission && planNeedsPermissionWrite(options, pickedPermission)) {
       await options.modes.write(
         connection,
         providerSessionId,
         'permissionMode',
-        pickedPermission!,
+        pickedPermission,
         OPTION_TIMEOUT_MS,
         signal
       )

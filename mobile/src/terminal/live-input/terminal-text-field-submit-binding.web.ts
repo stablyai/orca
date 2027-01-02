@@ -10,6 +10,35 @@ import type { TerminalTextFieldSubmitBindingOptions } from './terminal-text-fiel
 // Plain caret keys reach onKeyPress, which keeps them in the field while it holds text.
 const FIELD_CARET_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'Home', 'End'])
 
+/** An input method, the browser or the system takes it first. */
+function keyBelongsElsewhere(event: KeyboardEvent, os: ReturnType<typeof hostOs>): boolean {
+  return (
+    event.defaultPrevented ||
+    event.isComposing ||
+    event.keyCode === 229 ||
+    event.metaKey ||
+    event.getModifierState('AltGraph') ||
+    (event.ctrlKey && event.altKey) ||
+    (os === 'ios' && event.altKey && event.key.length === 1) ||
+    (event.ctrlKey && event.key === ' ')
+  )
+}
+
+function fieldTakesKey(event: KeyboardEvent, isSpecialKey: boolean): boolean {
+  const { key, ctrlKey, altKey, shiftKey } = event
+  if (key === 'Enter') {
+    // Only Shift+Enter and Ctrl+Enter are captured as chords; other Enters submit the field.
+    return altKey || shiftKey === ctrlKey
+  }
+  if (key === 'Backspace' || key === 'Delete') {
+    return true
+  }
+  if (FIELD_CARET_KEYS.has(key) && !ctrlKey && !altKey && !shiftKey) {
+    return true
+  }
+  return !isSpecialKey && !(key.length === 1 && (ctrlKey || altKey))
+}
+
 // RN Web skips composing Enter keydowns; beforeinput line breaks recover those submits.
 // Submitted keydowns are cancelled, preventing duplicates; candidate acceptance emits insertCompositionText and remains untouched.
 // A commit's last input event still reports composing and none follows compositionend, so report the commit here.
@@ -77,31 +106,11 @@ export function bindTerminalTextFieldSubmit(
     if (!(event instanceof KeyboardEvent)) {
       return
     }
-    if (
-      !captureHardwareChords ||
-      !onKeyChord ||
-      event.defaultPrevented ||
-      composing ||
-      event.isComposing ||
-      event.keyCode === 229 ||
-      event.metaKey ||
-      event.getModifierState('AltGraph') ||
-      (event.ctrlKey && event.altKey) ||
-      (os === 'ios' && event.altKey && event.key.length === 1) ||
-      (event.ctrlKey && event.key === ' ')
-    ) {
+    if (!captureHardwareChords || !onKeyChord || composing || keyBelongsElsewhere(event, os)) {
       return
     }
     const specialKey = event.key === 'Enter' ? 'enter' : getTerminalLiveSpecialKeyId(event.key)
-    // Only Shift+Enter and Ctrl+Enter are captured as chords; other Enters submit the field.
-    const encodedEnter = event.shiftKey !== event.ctrlKey && !event.altKey
-    if (
-      (event.key === 'Enter' && !encodedEnter) ||
-      event.key === 'Backspace' ||
-      event.key === 'Delete' ||
-      (FIELD_CARET_KEYS.has(event.key) && !event.ctrlKey && !event.altKey && !event.shiftKey) ||
-      (!specialKey && !(event.key.length === 1 && (event.ctrlKey || event.altKey)))
-    ) {
+    if (fieldTakesKey(event, Boolean(specialKey))) {
       return
     }
     const input = createTerminalKeyChordInput({

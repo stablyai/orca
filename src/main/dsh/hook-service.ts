@@ -230,10 +230,14 @@ function matchesManagedHooksPath(pointer: string | undefined, managedHooksPath: 
 
 /** Strip pre-#102994 Orca blocks from a legacy relative DSH_HOME before deleting dsh-hooks.json. */
 async function removeLegacyRelativeDshPatch(
+  canonicalConfigPath: string,
   managedHooksPath: string
 ): Promise<AgentHookInstallStatus | null> {
   const target = resolveLegacyRelativeDshTarget()
-  if (!target) {
+  if (
+    !target ||
+    normalizePathForCompare(target.configPath) === normalizePathForCompare(canonicalConfigPath)
+  ) {
     return null
   }
   const legacyRead = await readLegacyRelativeDshPatch(target)
@@ -275,6 +279,48 @@ async function removeLegacyRelativeDshPatch(
     throw error
   }
   return null
+}
+
+/** Detect surviving pre-#102994 Orca blocks in a legacy relative DSH_HOME while dsh-hooks.json remains on disk. */
+async function readLegacyRelativeDshStatus(
+  canonicalConfigPath: string,
+  managedHooksPath: string,
+  managedText: string
+): Promise<AgentHookInstallStatus | null> {
+  const target = resolveLegacyRelativeDshTarget()
+  if (
+    !target ||
+    normalizePathForCompare(target.configPath) === normalizePathForCompare(canonicalConfigPath)
+  ) {
+    return null
+  }
+  const legacyRead = await readLegacyRelativeDshPatch(target)
+  if (legacyRead.kind === 'skip') {
+    return null
+  }
+  if (legacyRead.kind === 'unreadable') {
+    return unreadablePatch(target.configPath)
+  }
+  const pointer = readManagedDshHooksConfigPath(legacyRead.text)
+  if (!matchesManagedHooksPath(pointer, managedHooksPath)) {
+    return null
+  }
+  const present = readManagedDshHookEvents(
+    parseJsonOrNull(managedText),
+    getDshManagedCommandMatcher()
+  )
+  if (present.size === 0) {
+    return null
+  }
+  const missing = DSH_HOOK_EVENTS.filter((event) => !present.has(event))
+  return missing.length === 0
+    ? status(target.configPath, 'installed', null, true)
+    : status(
+        target.configPath,
+        'partial',
+        `Managed hook missing for events: ${missing.join(', ')}`,
+        true
+      )
 }
 
 const FLOW_STYLE_DETAIL =
@@ -359,13 +405,25 @@ export class DshHookService {
       return unreadablePatch(configPath)
     }
     const managedHooksPath = getDshManagedHooksPath()
-    return await buildStatus(
+    const managedText = readTextOrAbsent(managedHooksPath)
+    const canonical = await buildStatus(
       patchText,
       managedHooksPath,
-      readTextOrAbsent(managedHooksPath),
+      managedText,
       configPath,
       checkPackages
     )
+    if (
+      canonical.state !== 'error' &&
+      readManagedDshHooksConfigPath(patchText) !== managedHooksPath &&
+      managedText
+    ) {
+      const legacy = await readLegacyRelativeDshStatus(configPath, managedHooksPath, managedText)
+      if (legacy) {
+        return legacy
+      }
+    }
+    return canonical
   }
 
   async install(options?: {
@@ -440,7 +498,7 @@ export class DshHookService {
       writePatchText(configPath, nextText)
     }
     const managedHooksPath = getDshManagedHooksPath()
-    const legacyError = await removeLegacyRelativeDshPatch(managedHooksPath)
+    const legacyError = await removeLegacyRelativeDshPatch(configPath, managedHooksPath)
     if (legacyError) {
       return legacyError
     }
