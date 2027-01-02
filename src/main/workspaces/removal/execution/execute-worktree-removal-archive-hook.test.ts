@@ -238,7 +238,7 @@ describe.skipIf(process.platform === 'win32')(
         const first = queued(one).catch((error: Error) => error.message)
         await queued(two)
         expect(existsSync(two)).toBe(false)
-        expect(await first).toContain(`${share} is a mounted drive, so Orca deleted nothing.`)
+        expect(await first).toContain(`${share} is a mounted drive, so Orca left it in place.`)
         expect(existsSync(share)).toBe(true)
       }
     )

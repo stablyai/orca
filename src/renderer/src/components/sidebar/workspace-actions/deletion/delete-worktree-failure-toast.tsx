@@ -11,7 +11,7 @@ import {
   replaceDeleteWorktreeFailureToast
 } from './delete-worktree-toast'
 import { isSameWorktreeInstance } from './worktree-delete-request'
-import { outcomeUnknownText } from '@/runtime/errors/ipc-error'
+import { localizeWorktreeRemovalWarning, outcomeUnknownText } from '@/runtime/errors/ipc-error'
 import { useTranslate } from '@/i18n/use-translate'
 import { WorktreeForceDeleteButton } from './WorktreeForceDeleteButton'
 import { folderIdOfSelector } from '#shared/workspace/identity/workspace-scope'
@@ -57,6 +57,8 @@ export type DeleteWorktreeFailureToastOptions = {
   worktreeName: string
   nestedRemovalTarget?: WorktreeRemovalTarget
   onNestedDeleted?: () => void
+  /** Delete all stopped partway: shows the host's words and offers it again. */
+  nestedRemovalFailed?: boolean
   /** The workspace is inside an offline distro: Orca can only forget it. */
   onRemoveFromOrca?: () => void
   /** Dismiss once the store no longer lists the workspace. */
@@ -182,6 +184,7 @@ function DeleteWorktreeFailureToastBody({
   nestedRemovalTarget,
   worktreeName,
   onNestedDeleted,
+  onNestedFailed,
   onRemoveFromOrca
 }: {
   worktreeId: string
@@ -200,6 +203,7 @@ function DeleteWorktreeFailureToastBody({
   nestedRemovalTarget?: WorktreeRemovalTarget
   worktreeName: string
   onNestedDeleted?: () => void
+  onNestedFailed: (error: string) => void
   onRemoveFromOrca?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -243,6 +247,7 @@ function DeleteWorktreeFailureToastBody({
               target={nestedRemovalTarget}
               worktreeName={worktreeName}
               onDeleted={onNestedDeleted}
+              onFailed={onNestedFailed}
               dismissToast={() => toast.dismiss(toastId)}
             />
           </React.Suspense>
@@ -277,34 +282,36 @@ function DeleteWorktreeFailureToastBody({
   )
 }
 
-export function showDeleteWorktreeFailureToast({
-  error,
-  canForceDelete,
-  forceDeleteReason,
-  lockReason,
-  hasKnownChanges,
-  canWaiveArchiveHook,
-  onViewChanges,
-  onForceDelete,
-  onAlwaysForceDelete,
-  onDeleteAnyway,
-  worktreeId,
-  executionHostId,
-  worktreeName,
-  nestedRemovalTarget,
-  onNestedDeleted,
-  onRemoveFromOrca,
-  dismissWhenRowRemoved,
-  instanceId,
-  staysOpen
-}: DeleteWorktreeFailureToastOptions): void {
+export function showDeleteWorktreeFailureToast(options: DeleteWorktreeFailureToastOptions): void {
+  const {
+    error,
+    canForceDelete,
+    forceDeleteReason,
+    lockReason,
+    hasKnownChanges,
+    canWaiveArchiveHook,
+    onViewChanges,
+    onForceDelete,
+    onAlwaysForceDelete,
+    onDeleteAnyway,
+    worktreeId,
+    executionHostId,
+    worktreeName,
+    nestedRemovalTarget,
+    onNestedDeleted,
+    nestedRemovalFailed,
+    onRemoveFromOrca,
+    dismissWhenRowRemoved,
+    instanceId,
+    staysOpen
+  } = options
   const toastCopy = getDeleteWorktreeToastCopy(
     worktreeName,
     forceDeleteReason,
     error,
     lockReason ?? null
   )
-  const showToast = toastCopy.isDestructive ? toast.error : toast.info
+  const showToast = toastCopy.isDestructive || nestedRemovalFailed ? toast.error : toast.info
   const id = replaceDeleteWorktreeFailureToast({
     id: worktreeId,
     executionHostId: executionHostId ?? null
@@ -312,7 +319,13 @@ export function showDeleteWorktreeFailureToast({
   // A proven session refusal is the whole diagnosis; nested or lock text in its path must not add to it.
   const sessionRefusal = isStructuredSessionForceDeleteReason(forceDeleteReason)
   const nestedTarget =
-    !sessionRefusal && isNestedWorktreeRemovalError(error) ? nestedRemovalTarget : undefined
+    nestedRemovalFailed || (!sessionRefusal && isNestedWorktreeRemovalError(error))
+      ? nestedRemovalTarget
+      : undefined
+  // Shorter copy for a known reason would leave out what is already deleted.
+  const description = nestedRemovalFailed
+    ? localizeWorktreeRemovalWarning(error)
+    : toastCopy.description
 
   // Custom content gives multiline errors their own line instead of squeezing them into Sonner’s action/title row.
   const mayBeDone = error === outcomeUnknownText()
@@ -324,7 +337,7 @@ export function showDeleteWorktreeFailureToast({
         executionHostId={executionHostId}
         dismissWhenRowRemoved={dismissWhenRowRemoved === true}
         instanceId={instanceId}
-        description={mayBeDone ? worktreeName : toastCopy.description}
+        description={mayBeDone ? worktreeName : description}
         canForceDelete={canForceDelete}
         canWaiveArchiveHook={canWaiveArchiveHook === true}
         showViewChanges={
@@ -341,6 +354,9 @@ export function showDeleteWorktreeFailureToast({
         nestedRemovalTarget={nestedTarget}
         worktreeName={worktreeName}
         onNestedDeleted={onNestedDeleted}
+        onNestedFailed={(failure) =>
+          showDeleteWorktreeFailureToast({ ...options, error: failure, nestedRemovalFailed: true })
+        }
         onRemoveFromOrca={onRemoveFromOrca}
       />
     ),

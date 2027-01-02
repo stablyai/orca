@@ -20,6 +20,7 @@ import {
 } from '../../../git/worktrees/removal/missing-worktree-registration-removal'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import { errorMessage } from '#shared/errors/error-message'
+import { withoutDeletedNothingClaim } from '#shared/worktree/removal/removal'
 import { rethrowWslBridgeOfflineRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { readMountPoints } from '../../../filesystem/undeletable-folder'
 import { removeCompanionCheckout } from './companion-checkout-removal'
@@ -293,7 +294,9 @@ export async function cleanupCompanionMembersForWorktree(request: {
       }
     } catch (error) {
       remainingMembers.push(member)
-      failedMembers.push(`${member.displayName} (${errorMessage(error)})`)
+      // The main checkout is already gone here.
+      const reason = withoutDeletedNothingClaim(errorMessage(error))
+      failedMembers.push(`${member.displayName} (${reason})`)
     }
   }
 

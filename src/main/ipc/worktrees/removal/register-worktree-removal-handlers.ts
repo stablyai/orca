@@ -23,7 +23,7 @@ import {
 import { settleTerminalServiceForRemoval } from '../../../workspaces/removal/execution/worktree-removal-ownership'
 import { resolveRepoForExecutionHost } from '../../../workspaces/removal/repo-host-ownership'
 import {
-  withNestedBranchContext,
+  withNestedDeletionContext,
   type NestedWorktreeChildrenRemovalResult
 } from '../../../workspaces/removal/nested-worktree-removal-plan'
 import {
@@ -130,7 +130,10 @@ export function registerWorktreeRemovalHandlers(
           : runSerializedWorktreeRemovalAcceptance(repo.path, accept))
         result = await finishAcceptedWorktreeRemoval(accepted, args.worktreeId, removalHostId)
       } catch (error) {
-        throw withNestedBranchContext(error, nested)
+        const nestedPaths = (args.approvedNestedWorktrees ?? [])
+          .map((item) => item.path)
+          .filter((path) => !areWorktreePathsEqual(path, worktreePath))
+        throw withNestedDeletionContext(error, nested, nestedPaths)
       }
       if (!accepted.removing && !result.replacementCheckoutAtPath) {
         options?.onWorktreeLifecycle?.({

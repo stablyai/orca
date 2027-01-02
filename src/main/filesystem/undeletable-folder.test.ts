@@ -29,7 +29,7 @@ describe.skipIf(process.platform === 'win32')('ensureCheckoutDeletable', () => {
     const failure = Object.assign(new Error('EIO: i/o error, lstat'), { code: 'EIO' })
     vi.mocked(transparentFs.lstat).mockRejectedValue(failure)
     await expect(ensureCheckoutDeletable('/checkout')).rejects.toThrow(
-      '/checkout could not be read (EIO), so Orca deleted nothing.'
+      '/checkout could not be read (EIO), so Orca left it in place.'
     )
   })
 
@@ -63,7 +63,7 @@ describe.skipIf(process.platform === 'win32')('ensureCheckoutDeletable', () => {
 
     list(mountPoint)
     await expect(ensureCheckoutDeletable(join(scratch, 'linked', 'feature'))).rejects.toThrow(
-      `${mountPoint} is a mounted drive, so Orca deleted nothing.`
+      `${mountPoint} is a mounted drive, so Orca left it in place.`
     )
     list(join(scratch, 'real', 'feature-2'))
     await ensureCheckoutDeletable(join(scratch, 'linked', 'feature'))

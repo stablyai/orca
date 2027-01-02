@@ -3,6 +3,8 @@ import {
   classifyWorktreeRemovalFailure,
   isLockedWorktreeRemovalError,
   createLockedWorktreeRemovalError,
+  isUncheckedWorktreeRemovalRefusal,
+  UNCHECKED_REMOVAL_REFUSAL,
   RUNNING_AGENT_SESSION_REMOVAL_PREFIX,
   STILL_LIVE_DETAIL_PREFIX,
   SUBMODULE_REMOVAL_REFUSAL,
@@ -17,6 +19,7 @@ import {
   STRUCTURED_SESSION_TEARDOWN_REFUSAL_KIND
 } from '#shared/worktree/removal/structured-session-teardown-refusal'
 import {
+  ARCHIVE_HOOK_FAILED_REMOVAL_CODE,
   ARCHIVE_HOOK_FAILED_REMOVAL_PREFIX,
   formatArchiveHookFailure,
   WorktreeArchiveHookFailedError
@@ -31,7 +34,7 @@ import { formatWorktreeRemovalError } from '../paths/worktree-logic'
 import { deleteLostContact } from '../../runtime/workspaces/lifecycle/workspace-lifecycle-commands'
 import {
   removeNestedWorktreePlanChildren,
-  withNestedBranchContext
+  withNestedDeletionContext
 } from './nested-worktree-removal-plan'
 
 const STRICT = { force: false, allowUnverifiedPtyStop: false }
@@ -157,11 +160,15 @@ describe('structured-session teardown refusal provenance', () => {
 
   it("keeps proof only for the target's own refusal through nesting", async () => {
     const own = new StructuredSessionTeardownRefusedError(refusalMessage('/w/parent'), 'live')
-    const suffixed = withNestedBranchContext(own, {
-      nestedPreservedBranches: [
-        { worktreeId: 'repo-1::/w/parent/child', branchName: 'child', head: '1111111' }
-      ]
-    })
+    const suffixed = withNestedDeletionContext(
+      own,
+      {
+        nestedPreservedBranches: [
+          { worktreeId: 'repo-1::/w/parent/child', branchName: 'child', head: '1111111' }
+        ]
+      },
+      ['/w/parent/child']
+    )
     if (!(suffixed instanceof StructuredSessionTeardownRefusedError)) {
       throw new Error('the suffix wrapper dropped the refusal class')
     }
@@ -178,5 +185,33 @@ describe('structured-session teardown refusal provenance', () => {
     )
     await expect(childRefusal).rejects.toThrow(`Could not delete nested worktree ${child.path}`)
     await expect(childRefusal).rejects.not.toBeInstanceOf(StructuredSessionTeardownRefusedError)
+  })
+
+  it("tells a paired client what is already deleted and keeps the target's own refusal code", () => {
+    const own = new WorktreeArchiveHookFailedError({
+      worktreePath: '/w/parent',
+      outcome: 'exited',
+      exitCode: 1,
+      output: ''
+    })
+    const failure = withNestedDeletionContext(own, {}, ['/w/parent/a', '/w/parent/x/b'])
+    expect(failure).toMatchObject({
+      code: ARCHIVE_HOOK_FAILED_REMOVAL_CODE,
+      data: own.data,
+      message: expect.stringMatching(/^Archive hook failed .* Already deleted: a, b\.$/)
+    })
+    expect(withNestedDeletionContext(own, {}, [])).toBe(own)
+  })
+
+  it('keeps an unchecked parent recognizable once "deleted nothing" is untrue', () => {
+    const failure = withNestedDeletionContext(new Error(UNCHECKED_REMOVAL_REFUSAL), {}, ['/w/p/a'])
+    const message = failure instanceof Error ? failure.message : ''
+    expect(message).not.toContain('deleted nothing')
+    for (const text of [message, UNCHECKED_REMOVAL_REFUSAL]) {
+      expect(isUncheckedWorktreeRemovalRefusal(text)).toBe(true)
+      expect(classifyWorktreeRemovalFailure(text, STRICT, null).forceDeleteReason).toBe(
+        'submodules'
+      )
+    }
   })
 })
