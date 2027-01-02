@@ -22,7 +22,8 @@ export type BotSoulChange = { botId: string; before: string; after: string } & P
 export const SOUL_SETTLES_MS = 1_000
 
 export class BotSoulRecord {
-  private readonly known = new Map<string, string>()
+  /** For one time a bot is shared: what changed before that, or in between, is no team's. */
+  private readonly known = new Map<string, { team: string; text: string }>()
   private readonly saves = new Map<string, Save[]>()
   private readonly looks = new Map<string, Promise<void>>()
   onChanged: (change: BotSoulChange) => void = () => {}
@@ -32,6 +33,11 @@ export class BotSoulRecord {
     /** Whose call this is, for a bot whose team hears of it; any other bot is never looked at. */
     private readonly auditOf: (botId: string, atTheWindow?: boolean) => BotAuditCall | undefined
   ) {}
+
+  /** Whether any of this is done for the bot: not for a private one, nor while it is off. */
+  hears(botId: string): boolean {
+    return this.auditOf(botId) !== undefined
+  }
 
   wrote(botId: string, folder: string, by: BotSoulAuthor, text?: Save['text']): void {
     const audit = this.auditOf(botId, by.kind === 'editor')
@@ -64,14 +70,20 @@ export class BotSoulRecord {
       return
     }
     // Before the read, which then shows what they wrote.
-    const saves = [...earlier, ...(this.saves.get(botId) ?? [])]
+    const saves = [...earlier, ...(this.saves.get(botId) ?? [])].filter(
+      (save) => save.audit.team === audit.team
+    )
     this.saves.delete(botId)
     const after =
       (await this.fs.readText(path)) ?? ((await this.fs.fileMissing(path)) ? '' : undefined)
-    if (after === undefined) {
+    if (after === undefined || this.auditOf(botId)?.team !== audit.team) {
       return
     }
-    const before = this.known.get(botId) ?? saves.find(({ text }) => text)?.text?.before ?? after
+    const known = this.known.get(botId)
+    const before =
+      known?.team === audit.team
+        ? known.text
+        : (saves.find(({ text }) => text)?.text?.before ?? after)
     const save = saves.find(({ text }) =>
       text ? text.before === before && text.after === after : saves.length === 1
     )
@@ -79,7 +91,7 @@ export class BotSoulRecord {
       await new Promise((resolve) => setTimeout(resolve, SOUL_SETTLES_MS).unref())
       return this.compare(botId, path, saves, true)
     }
-    this.known.set(botId, after)
+    this.known.set(botId, { team: audit.team, text: after })
     if (before !== after) {
       this.onChanged({ botId, before, after, audit, ...save })
     }

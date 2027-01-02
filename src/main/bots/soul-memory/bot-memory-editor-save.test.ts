@@ -38,7 +38,7 @@ const host = (botsRoot: string) => {
       botsRoot: () => botsRoot,
       fs: localBotHomeFilesystem,
       record: { change, started: () => {} },
-      soul: { wrote: () => {} }
+      soul: { hears: () => false, wrote: () => {} }
     }
   }
 }

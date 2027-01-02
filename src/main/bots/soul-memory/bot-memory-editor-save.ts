@@ -57,7 +57,7 @@ export async function botHomeEditorSave(
     botsRoot: () => string
     fs: Pick<BotHomeFilesystem, 'readText' | 'fileMissing'>
     record: Pick<BotMemoryRecord, 'change' | 'started'>
-    soul: Pick<BotSoulRecord, 'wrote'>
+    soul: Pick<BotSoulRecord, 'hears' | 'wrote'>
     /** Never the owner's memory change, which only the owner makes. */
     byTeammate?: boolean
   }
@@ -67,9 +67,13 @@ export async function botHomeEditorSave(
     return null
   }
   const { fs, record, soul } = host
+  const bots = isSoul ? host.bots().filter(({ id }) => soul.hears(id)) : host.bots()
+  if (bots.length === 0) {
+    return null
+  }
   const botsRoot = host.botsRoot()
   // A bot home, or the bots root above it, may be a symlink; the save gets the resolved path.
-  const bot = await botForHomeFile(path, host.bots(), botsRoot)
+  const bot = await botForHomeFile(path, bots, botsRoot)
   const read = bot ? await fs.readText(path).catch(() => null) : null
   // A soul that was deleted comes back as all new; a file that can't be read says nothing.
   const replaced = isSoul && bot && read === null && (await fs.fileMissing(path)) ? '' : read
