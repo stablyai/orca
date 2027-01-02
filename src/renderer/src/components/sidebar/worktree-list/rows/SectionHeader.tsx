@@ -47,6 +47,7 @@ export function renderWorktreeSectionHeaderRow(
     ctx: SectionHeaderRowContext
     row: GroupHeaderRow
     vItem: VirtualItem
+    inset: number
     isActiveStickyHeader: boolean
     hasStickyHost: boolean
     stickyPush: StickyPushRange | null
@@ -188,10 +189,12 @@ export function renderWorktreeSectionHeaderRow(
             )}
             style={{
               // Why: non-project headers like "All" are flat-list labels; don't reserve project hierarchy indent.
+              // The inset is padding so a sticky header's background still covers the full row width.
               paddingLeft:
-                isRepoHeader || isProjectGroupHeader
+                args.inset +
+                (isRepoHeader || isProjectGroupHeader
                   ? getProjectGroupHeaderPaddingLeft(row.projectGroupDepth ?? 0)
-                  : sectionPaddingLeft
+                  : sectionPaddingLeft)
             }}
             onDragOver={
               isPinnedHeader

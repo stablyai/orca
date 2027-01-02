@@ -1,4 +1,6 @@
 export const SIDEBAR_TREE_INDENT = 18
+/** How far a host section's rows sit in from their host header. */
+export const HOST_SECTION_INSET = 16
 // Why: keeps project-grouped cards reading as children after the surface inset is subtracted.
 const PROJECT_WORKTREE_CARD_EXTRA_INDENT = 2
 // Why: seats full-row flush-card content under the group header; smaller pullback = more indent.
