@@ -96,18 +96,12 @@ export function getTaskPageGitHubDuplicateCandidates(
   currentIssueNumber: number,
   query: string
 ): GitHubWorkItem[] {
-  const words = toSearchWords(query)
+  const searchWords = toSearchWords(query)
   return items.filter((candidate) => {
     if (candidate.type !== 'issue' || candidate.number === currentIssueNumber) {
       return false
     }
-    if (words.length === 0) {
-      return true
-    }
-    const title = foldSearchText(candidate.title)
-    const number = `#${candidate.number}`
-    return words.every(
-      (word) => includesComposedSearchText(title, word) || number.includes(word.lower)
-    )
+    const text = foldSearchText(`#${candidate.number} ${candidate.title}`)
+    return searchWords.every((word) => includesComposedSearchText(text, word))
   })
 }
