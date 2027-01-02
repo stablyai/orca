@@ -144,6 +144,7 @@ export class BrowserPageViewports {
         attempt.device = options.device.live ? 'live' : 'deferred'
         attempt.identity = options.device.identity
         attempt.touch = options.device.live ? cdp.readSettingsEpoch() : undefined
+        attempt.mouse = options.device.live ? cdp.readSettingsEpoch() : undefined
         this.userAgents.forgetOverride(guest.id)
       }
       // A rejected replacement can leave the old preset in place without its device UA.

@@ -4,7 +4,7 @@ import { errorMessage } from '#shared/errors/error-message'
 import { noteViewportOnlyDebuggerAttach } from '../../../cdp/debugger/electron-debugger-lease'
 import * as viewport from '../../../cdp/debugger/guest-cdp-command'
 import * as cdp from '../../../cdp/debugger/guest-cdp-metrics'
-import { touchEmulationParams } from '../../../cdp/input/guest-touch-emulation'
+import { applyViewportTouchSettings } from '../../../cdp/input/guest-touch-emulation'
 import { sendDebuggerCommand } from '../../../cdp/screencast/browser-screencast-debugger-command'
 import { assertRemoteCliBrowserAccess } from '../../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import type { BrowserPendingNavigations } from '../navigation/browser-pending-navigations'
@@ -99,7 +99,6 @@ export class BrowserViewportEmulation {
       return false
     }
 
-    const touch = touchEmulationParams(override?.mobile === true)
     const current = (): boolean => this.guests.guestIdByPageId.get(browserTabId) === webContentsId
     const step = (name: string, send: () => Promise<unknown>): Promise<boolean> =>
       current() ? this.runStep(browserTabId, name, send, errors) : Promise.resolve(false)
@@ -122,13 +121,13 @@ export class BrowserViewportEmulation {
     }
     assertRemoteCliBrowserAccess(webContentsId)
     const settingOptions = this.records.withDeferredSettingFailure(browserTabId, guest, options)
-    const touchApplied =
-      metricsApplied &&
-      (await cdp.applyViewportSetting(guest, 'touch', settingOptions, () =>
-        step('touch emulation', () =>
-          sendDebuggerCommand(guest.debugger, 'Emulation.setTouchEmulationEnabled', touch)
+    const { touchApplied, mouseApplied } = metricsApplied
+      ? await applyViewportTouchSettings(override?.mobile === true, (kind, name, method, params) =>
+          cdp.applyViewportSetting(guest, kind, settingOptions, () =>
+            step(name, () => sendDebuggerCommand(guest.debugger, method, params))
+          )
         )
-      ))
+      : { touchApplied: false, mouseApplied: false }
     if (!current()) {
       return false
     }
@@ -147,7 +146,7 @@ export class BrowserViewportEmulation {
             : this.userAgents.retarget(guest, url)
         })
       ))
-    const applied = metricsApplied && touchApplied && identityApplied && current()
+    const applied = metricsApplied && touchApplied && mouseApplied && identityApplied && current()
     this.records.recordViewportRecoveryOutcome(
       browserTabId,
       guest,
@@ -155,7 +154,8 @@ export class BrowserViewportEmulation {
       metricsApplied,
       touchApplied,
       identityApplied,
-      applied
+      applied,
+      mouseApplied
     )
     return applied
   }

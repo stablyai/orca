@@ -6,6 +6,7 @@ import {
 import * as cdp from '../../../cdp/debugger/guest-cdp-metrics'
 import type { BrowserGuestLookup } from '../registration/browser-guest-directory'
 import type { BrowserViewportEmulation } from './browser-viewport-emulation'
+import { settingRollbacks } from './browser-viewport-recovery'
 import type { ApplyViewportOptions, BrowserViewportRecords } from './browser-viewport-records'
 
 /** Queues one size change; when it fails or loses its right to the page, puts the settings it touched back. */
@@ -74,8 +75,8 @@ export class BrowserRevertibleViewportOps {
                 // A late retry can finish a newer desktop preset whose metrics timed out.
                 rollback: finishPreset
                   ? finishLegacy
-                    ? { touch: start, identity: start, ...attempt, ...(device ? { device } : {}) }
-                    : { ...attempt, touch: stale?.touch, identity: stale?.identity, device }
+                    ? { ...settingRollbacks(start), ...attempt, ...(device ? { device } : {}) }
+                    : { ...attempt, ...settingRollbacks(stale), device }
                   : device
                     ? { ...attempt, device }
                     : attempt,
@@ -86,7 +87,8 @@ export class BrowserRevertibleViewportOps {
               appliedEpoch !== undefined &&
               cdp.canRestoreGuestMetrics(guest, appliedEpoch, () => retry, 'command')
             const retry = (): void => {
-              const all = kind === 'transient' && attempt.touch !== undefined
+              const all =
+                kind === 'transient' && (attempt.touch !== undefined || attempt.mouse !== undefined)
               const reapply = async (): Promise<boolean> =>
                 ownsMetrics() && restore(all ? undefined : 'only')
               void this.emulation.enqueue(browserTabId, reapply).catch(() => {})
@@ -94,7 +96,10 @@ export class BrowserRevertibleViewportOps {
             // A live device is already active even if the duplicate hold fails.
             if (revoked || attempt.device !== 'live') {
               late = () => runOutsideRemoteCliBrowserScope(retry)
-              const mutated = attempt.touch !== undefined || attempt.identity !== undefined
+              const mutated =
+                attempt.touch !== undefined ||
+                attempt.mouse !== undefined ||
+                attempt.identity !== undefined
               if (
                 (revoked || attempt.device || mutated) &&
                 (kind === 'held' || appliedEpoch !== undefined)
