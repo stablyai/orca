@@ -78,7 +78,13 @@ export type AccountBoundLinks = {
     /** Whose Google accounts are connected here, as far as it can tell. */
     google: (ownerEmail: string | undefined) => Promise<'theirs' | 'some' | undefined>
     begin: (
-      old: { accountId: string; name: string; orgId: string; to: string },
+      old: {
+        accountId: string
+        name: string
+        orgId: string
+        orgName?: string | undefined
+        to: string
+      },
       named: readonly string[]
     ) => Promise<(isSignedIn: boolean) => Promise<void>>
   }
@@ -181,12 +187,19 @@ export class OrcaAccountService {
   private takingOver() {
     let end: ((isSignedIn: boolean) => Promise<void>) | undefined
     let orgId: string | undefined
-    const beforeCommit: CloudSessionCommitGuards['beforeCommit'] = async ({ cloud, takeOver }) => {
-      if (takeOver && takeOver.ownerId !== cloud.userId) {
+    const beforeCommit: CloudSessionCommitGuards['beforeCommit'] = async (
+      { cloud, organizations, takeOver },
+      profileId
+    ) => {
+      const links = this.accountBoundLinks
+      // Another profile's bots may be here by now; `mayCommit` then refuses.
+      const isItsProfile = links?.profileId() === profileId
+      if (takeOver && takeOver.ownerId !== cloud.userId && isItsProfile) {
         const { ownerId: accountId, owner: name, botIds } = takeOver
         orgId = takeOver.orgId
-        const old = { accountId, name, orgId, to: cloud.userId }
-        end = await this.accountBoundLinks?.takeOver?.begin(old, botIds)
+        const orgName = organizations?.find((org) => org.orgId === takeOver.orgId)?.name
+        const old = { accountId, name, orgId, orgName, to: cloud.userId }
+        end = await links.takeOver?.begin(old, botIds)
       }
     }
     const over = async (result: ConnectCurrentOrcaProfileResult) => {
