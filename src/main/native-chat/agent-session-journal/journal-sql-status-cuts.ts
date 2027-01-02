@@ -276,7 +276,7 @@ function matchesLimit(
   return resetsAt !== undefined && tag === usageLimitContinueTag({ turnItemId, resetsAt })
 }
 
-const BLOCK_SCAN_LIMIT = 12
+const BLOCK_SCAN_LIMIT = 14
 
 /** Derive this account's unbroken usage-limit block across Continues, released mail, person retries and legacy rows. */
 export function readUsageLimitBlock(
@@ -299,6 +299,7 @@ export function readUsageLimitBlock(
     return row && (!floor || row.sequence > floor) ? row.body : null
   })
   let [startedAt, earlyTries, auto, upper, n] = [ended, 0, isAuto(root?.userItemId), pos, 0]
+  let seen = 0
   const cap = budget ? Math.min(BLOCK_SCAN_LIMIT, budget.remaining) : BLOCK_SCAN_LIMIT
   const prevs = state.select({
     kind: 'turns',
@@ -311,33 +312,34 @@ export function readUsageLimitBlock(
     if (!consumeJournalCutRow(budget)) {
       return null
     }
+    if (++seen > BLOCK_SCAN_LIMIT) {
+      return { startedAt: 0, earlyTries: Math.max(earlyTries, 2) }
+    }
     if (cmds.has(prev.item.itemId)) {
       continue
     }
+    const acct = usageLimitAccountKey(state.itemLaunchAccount(prev.item.itemId))
+    if (target !== undefined && acct !== undefined && acct !== target) {
+      continue
+    }
     const t = readAgentJournalTurn(prev.item.body)
-    const ok =
-      t &&
-      agentTurnVerdict({ state: t.state, outcome: readAgentJournalTurnOutcome(t) }) === 'failure'
-    if (!ok) {
+    const v = t && agentTurnVerdict({ state: t.state, outcome: readAgentJournalTurnOutcome(t) })
+    if (!t || v === 'success') {
       break
+    }
+    if (v !== 'failure') {
+      continue
     }
     if (!consumeJournalCutRow(budget)) {
       return null
     }
     const lim = readJournalSqlTurnUsageLimitBetween(state, prev.item.itemId, prev.position, upper)
     upper = prev.position
-    const acct = usageLimitAccountKey(state.itemLaunchAccount(prev.item.itemId))
-    if (!lim) {
-      break
-    }
-    if (target !== undefined && acct !== undefined && acct !== target) {
+    const at = t.completedAt ?? prev.item.recoveredAt
+    if (!lim || at === undefined) {
       continue
     }
-    const at = t.completedAt ?? prev.item.recoveredAt
-    if (
-      at === undefined ||
-      effectiveCutCooldownResetAt({ ...lim, turnEndedAt: at }, ended) <= ended
-    ) {
+    if (effectiveCutCooldownResetAt({ ...lim, turnEndedAt: at }, ended) <= ended) {
       break
     }
     ;[earlyTries, startedAt, auto] = [
@@ -345,10 +347,7 @@ export function readUsageLimitBlock(
       Math.min(startedAt, at),
       isAuto(t.userItemId)
     ]
-    if (++n >= BLOCK_SCAN_LIMIT) {
-      earlyTries = Math.max(earlyTries, 2)
-      break
-    }
+    n++
   }
   return n > 0 || chain > 0 ? { startedAt, earlyTries } : undefined
 }

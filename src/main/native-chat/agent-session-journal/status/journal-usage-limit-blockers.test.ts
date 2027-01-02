@@ -327,3 +327,121 @@ it('derives usage-limit block across legacy rows, person retries, and carries co
     db.close()
   }
 })
+
+it('ends the block only on same-account success or elapsed reset, and marks truncated scans conservatively', () => {
+  // Pattern symbols: P=client quota on A, C=host Continue on A, M=host mail on A,
+  // B=client quota on B, s=success on B, S=success on A, X=non-quota failure on A, K=cancelled on A.
+  const evalPattern = (pattern: string) => {
+    const db = new Database(':memory:')
+    const target = { sessionId: 'chat', epoch: 'epoch' }
+    const acct = (id: string) => ({
+      fence: 1,
+      route: 'managed' as const,
+      accountId: id,
+      accountHome: { variable: 'CODEX_HOME' as const, path: `/${id}` }
+    })
+    try {
+      migrateJournalDomainSchema(db)
+      let seq = 0
+      const putItem = (
+        itemId: string,
+        body: AgentJournalItemBody,
+        turnScope: { kind: 'thread' } | { kind: 'turn'; turnItemId: string },
+        launch?: ReturnType<typeof acct>
+      ) =>
+        writeJournalDomainCurrentItem(db, target, {
+          item: { itemId, sequence: ++seq, revision: 1, observedAt: at, turnScope, body },
+          hidden: false,
+          ownerFence: 1,
+          ...(launch && { launchAccountJson: JSON.stringify(launch) })
+        })
+      runJournalTransaction(db, () => {
+        db.prepare(
+          `INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
+          VALUES('chat','workspace','epoch',0,1)`
+        ).run()
+        for (let i = 0; i < pattern.length; i++) {
+          const [ch, id] = [pattern[i]!, `t${i}`]
+          const msgId =
+            ch === 'C'
+              ? usageLimitContinueMessageId(
+                  at + i,
+                  usageLimitContinueTag({ turnItemId: `t${i - 1}`, resetsAt: reset }),
+                  '0123456789abcdef'
+                )
+              : `m${i}`
+          const itemId = agentJournalSubmissionKey(msgId)
+          const sub: AgentJournalSubmission = {
+            clientMessageId: msgId,
+            fence: 1,
+            payloadFingerprint: msgId,
+            dispatchState: 'accepted',
+            providerItemId: null,
+            reason: null,
+            submittedAt: at,
+            resolvedAt: at,
+            origin: ch === 'C' || ch === 'M' ? 'host' : 'client'
+          }
+          db.prepare(
+            `INSERT INTO journal_submission_attempts(
+              session_id,epoch,message_id,attempt_sequence,attempt_index,current,item_id,ordinal,submitted_at,fingerprint,dispatch_state,payload_json
+            ) VALUES('chat','epoch',?,?,0,1,?,?,?,?,'accepted',?)`
+          ).run(msgId, seq + 1, itemId, i + 1, at, msgId, JSON.stringify(sub))
+          putItem(
+            itemId,
+            { kind: 'message', role: 'user', blocks: [{ type: 'text', text: msgId }] },
+            { kind: 'thread' }
+          )
+          const launch = acct(ch === 'B' || ch === 's' ? 'b' : 'a')
+          const outcome =
+            ch === 'S' || ch === 's' ? 'success' : ch === 'K' ? 'cancellation' : 'failure'
+          putItem(
+            id,
+            {
+              kind: 'turn',
+              turnId: id,
+              state: 'completed',
+              outcome,
+              completedAt: at + i,
+              userItemId: itemId
+            },
+            { kind: 'thread' },
+            launch
+          )
+          if (ch === 'P' || ch === 'C' || ch === 'M' || ch === 'B') {
+            putItem(
+              `${id}-s`,
+              {
+                kind: 'status',
+                tone: 'warning',
+                ...agentSessionFailureWords(
+                  { kind: 'usageLimitReached', usageLimit: { resetsAt: reset } },
+                  { provider: 'codex', agentName: 'Codex', surface: 'row' }
+                )
+              },
+              { kind: 'turn', turnItemId: id }
+            )
+          }
+        }
+        db.prepare(
+          `UPDATE journal_chat_state SET last_sequence=? WHERE session_id='chat' AND epoch='epoch'`
+        ).run(seq)
+      })
+      const cut = readJournalSqlUsageLimitCut(
+        new JournalSqlStatusContext(new JournalSqlScope(db, 'chat', 'epoch'))
+      )
+      return cut?.block
+    } finally {
+      db.close()
+    }
+  }
+
+  expect(evalPattern('PCPBMP')).toEqual({ startedAt: at, earlyTries: 2 })
+  expect(evalPattern('PCMXP')).toEqual({ startedAt: at, earlyTries: 2 })
+  expect(evalPattern('PCMKP')).toEqual({ startedAt: at, earlyTries: 2 })
+  expect(evalPattern('PCMsP')).toEqual({ startedAt: at, earlyTries: 2 })
+  expect(evalPattern('PCMSPCMSP')).toBeUndefined()
+  expect(evalPattern('P'.repeat(14))).toEqual({ startedAt: at, earlyTries: 0 })
+  expect(evalPattern(`PCM${'B'.repeat(13)}P`)).toEqual({ startedAt: 0, earlyTries: 2 })
+  expect(evalPattern(`PCM${'P'.repeat(15)}`)).toEqual({ startedAt: 0, earlyTries: 2 })
+})

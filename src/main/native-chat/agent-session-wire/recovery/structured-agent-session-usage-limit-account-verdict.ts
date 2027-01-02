@@ -105,11 +105,12 @@ export const usageLimitUnmetered = (
 // Recheck only the population main rechecks: a Codex chain-1 date-only refusal after a named window.
 function staleRefusalAt(
   cut: UsageLimitHoldCut,
-  reading: ProviderRateLimits,
-  cur: ProviderRateLimits | null | undefined
+  cur: ProviderRateLimits | null | undefined,
+  demand: demandEval.AccountQuotaDemand | undefined,
+  now: number
 ) {
   const e =
-    reading.provider === 'codex' && !cut.window && !cut.blockers?.length && cut.chain === 1
+    cur?.provider === 'codex' && !cut.window && !cut.blockers?.length && cut.chain === 1
       ? cut.refused?.[0]
       : undefined
   const win = e?.window === 'session' || e?.window === 'weekly' ? e.window : undefined
@@ -119,11 +120,18 @@ function staleRefusalAt(
     acct !== undefined &&
     e!.id === acct &&
     e!.resetsAt !== undefined &&
+    !cut.codexModelLimit &&
+    !cut.resetFromSwitch &&
+    cut.turnEndedAt !== undefined &&
+    now < cut.resetsAt &&
+    usageLimitBlock(cut, now).earlyTries < MAX_EARLY_TRIES_PER_BLOCK &&
     Math.abs(cut.resetsAt - e!.resetsAt) <= TEXT_RESET_ROUNDING_MS
   return same &&
-    cur?.[win] &&
-    reading.updatedAt > e!.turnEndedAt &&
-    reading.updatedAt <= cut.turnEndedAt!
+    (cur![win]?.usedPercent ?? 100) <= 50 &&
+    cur!.usageMetadata?.source !== 'live-session' &&
+    cur!.updatedAt > e!.turnEndedAt &&
+    cur!.updatedAt <= cut.turnEndedAt! &&
+    demandEval.demandReadingShowsRoom(cur!, demand, now)
     ? cut.turnEndedAt
     : undefined
 }
@@ -136,7 +144,7 @@ function earlyContinueCheck(
   scope: UsageLimitAccountScope | undefined,
   hold: UsageLimitAccountHold,
   now: number
-): { sameAccountRoom: boolean; staleRefusalAt?: number } {
+): boolean {
   const p = reading?.provider ?? demand?.provider
   if (
     cut.resetFromSwitch ||
@@ -146,7 +154,7 @@ function earlyContinueCheck(
     usageLimitBlock(cut, now).earlyTries >= MAX_EARLY_TRIES_PER_BLOCK ||
     usageLimitUnmetered(cut, cur)
   ) {
-    return { sameAccountRoom: false }
+    return false
   }
   const fable =
     p === 'claude' &&
@@ -160,11 +168,9 @@ function earlyContinueCheck(
     !demandEval.demandReadingClear(reading, stopped, now) ||
     (next && next.scope !== 'unknown' && !demandEval.demandReadingClear(reading, next, now))
   ) {
-    return { sameAccountRoom: false }
+    return false
   }
   return reading.updatedAt > Math.max(cut.turnEndedAt, hold.spentSeenAt ?? Number.NEGATIVE_INFINITY)
-    ? { sameAccountRoom: true }
-    : { sameAccountRoom: false, staleRefusalAt: staleRefusalAt(cut, reading, cur) }
 }
 
 export function accountHoldVerdict({
@@ -272,12 +278,9 @@ export function accountHoldVerdict({
       hold.unknownReset = false
     }
   }
-  // One rule for all agents: a newer reading with every current limit for the model below 100%.
-  const early =
-    !noEarly && !movedCut && !relaunched
-      ? earlyContinueCheck(cut, reading, currentReading, demand, scope, hold, now)
-      : { sameAccountRoom: false }
-  const { sameAccountRoom } = early
+  const canEarly = !noEarly && !movedCut && !relaunched
+  const sameAccountRoom =
+    canEarly && earlyContinueCheck(cut, reading, currentReading, demand, scope, hold, now)
   // Room too old to schedule from never replaces the reset; the normal reading wait asks again.
   const room =
     !relaunched &&
@@ -316,7 +319,7 @@ export function accountHoldVerdict({
       now < waitFrom + READING_WAIT_MS,
     awaitingRoom: awaitingRoom && room === undefined,
     releasedByRoom,
-    staleRefusalAt: early.staleRefusalAt,
+    staleRefusalAt: canEarly ? staleRefusalAt(cut, currentReading, demand, now) : undefined,
     ...(roomReleases && sameAccountRoom
       ? { early: cut.window || cut.blockers?.length ? 'named' : 'unnamed' }
       : {})

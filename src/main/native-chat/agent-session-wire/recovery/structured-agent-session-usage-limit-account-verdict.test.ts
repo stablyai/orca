@@ -149,7 +149,8 @@ it('guards partial legacy history, manual-pick start, and recheck requests', () 
     provider: 'codex' | 'claude',
     chain: number,
     refused: NonNullable<Parameters<typeof accountHoldVerdict>[0]['cut']['refused']>,
-    updatedAt = now - 30_000
+    updatedAt = now - 30_000,
+    usedPercent = 60
   ) => {
     let requests = 0
     const cut = { chain, turnItemId: 't', turnEndedAt, resetsAt, launchAccount, refused }
@@ -167,7 +168,7 @@ it('guards partial legacy history, manual-pick start, and recheck requests', () 
           error: null,
           updatedAt,
           session: null,
-          weekly: usageWindow(60, 10_080, resetsAt)
+          weekly: usageWindow(usedPercent, 10_080, resetsAt)
         })
       }
     }
@@ -196,11 +197,23 @@ it('guards partial legacy history, manual-pick start, and recheck requests', () 
 
   // Finding 2: partial legacy refused history cannot permit a third early Continue.
   expect(run('codex', 2, [prev]).status).toBe('reading_spent')
-  // Finding 3: date-only after date-only (and Claude) never adds a provider refresh request.
-  expect(run('codex', 1, [prev], turnEndedAt - 30_000).requests).toBe(0)
-  expect(run('claude', 1, [{ ...prev, window: 'weekly' }], turnEndedAt - 30_000).requests).toBe(0)
-  // Codex chain-1 date-only after a named weekly window still rechecks once as on main.
-  expect(run('codex', 1, [{ ...prev, window: 'weekly' }], turnEndedAt - 30_000).requests).toBe(1)
+  // Finding 3 & R1: recheck matches main's exact population (Codex chain-1 named window <= 50% only).
+  expect(run('codex', 1, [prev], turnEndedAt - 30_000, 50).requests).toBe(0)
+  expect(run('claude', 1, [{ ...prev, window: 'weekly' }], turnEndedAt - 30_000, 50).requests).toBe(
+    0
+  )
+  for (const [percent, expected] of [
+    [50, 1],
+    [51, 0],
+    [60, 0],
+    [99, 0],
+    [100, 0]
+  ] as const) {
+    expect(
+      run('codex', 1, [{ ...prev, window: 'weekly' }], turnEndedAt - 30_000, percent).requests,
+      `codex recheck at ${percent}%`
+    ).toBe(expected)
+  }
   // Finding 4: missing launch data on a predecessor cannot move block start past a pick floor.
   expect(run('codex', 1, []).start).toBeLessThanOrEqual(turnEndedAt - 40_000)
 })
