@@ -1,11 +1,10 @@
 import { pluginCatalogGitCopy } from '../presentation/plugin-catalog-git-copy'
 import { useSubmitAttempt, useFieldError } from '@/components/ui/field-error'
 import { useRef, useState } from 'react'
-import { Loader2, RefreshCw, Trash2 } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import type { PluginMarketplaceHostSourceState } from '../../../../../preload/api/plugins/plugin-host-api'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../ui/button'
-import { Badge } from '../../ui/badge'
 import {
   Dialog,
   DialogContent,
@@ -16,7 +15,8 @@ import {
 } from '../../ui/dialog'
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
-import { managedCatalogLabel } from '../presentation/plugin-author'
+import { PluginMarketplaceNoSources } from './PluginMarketplaceNoSources'
+import { PluginMarketplaceSourceRow } from './PluginMarketplaceSourceRow'
 
 type PluginMarketplaceSourceDialogProps = {
   open: boolean
@@ -220,124 +220,20 @@ export function PluginMarketplaceSourceDialog({
             {t('auto.components.settings.PluginMarketplaceSourceDialog.configured', 'Sources')}
           </p>
           {sources.length === 0 ? (
-            loading ? (
-              <p
-                role="status"
-                className="flex items-center justify-center gap-2 rounded-lg border border-dashed border-border px-4 py-5 text-center text-sm text-muted-foreground"
-              >
-                <Loader2 className="size-3 animate-spin" />
-                {t('common.loading', 'Loading…')}
-              </p>
-            ) : loadError ? (
-              <p
-                role="alert"
-                className="rounded-lg border border-dashed border-border px-4 py-5 text-center text-sm text-destructive"
-              >
-                {loadError}
-              </p>
-            ) : (
-              <p className="rounded-lg border border-dashed border-border px-4 py-5 text-center text-sm text-muted-foreground">
-                {t(
-                  'auto.components.settings.PluginMarketplaceSourceDialog.empty',
-                  'No sources yet'
-                )}
-              </p>
-            )
+            <PluginMarketplaceNoSources loading={loading} loadError={loadError} />
           ) : (
             <div className="overflow-hidden rounded-lg border border-border">
-              {sources.map((source) => {
-                const refreshing = busyAction === `refresh:${source.id}`
-                const removing = busyAction === `remove:${source.id}`
-                return (
-                  <div
-                    key={source.id}
-                    className="flex items-start gap-3 px-3.5 py-3 [&+&]:border-t [&+&]:border-border/60"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium">
-                        {source.marketplace?.name ?? source.source.url}
-                        {source.managed ? (
-                          <Badge variant="outline" className="ml-2 align-middle">
-                            {managedCatalogLabel(source.managedByTeams ?? [], t)}
-                          </Badge>
-                        ) : source.official ? (
-                          <Badge variant="outline" className="ml-2 align-middle">
-                            {t(
-                              'auto.components.settings.PluginMarketplaceSourceDialog.official',
-                              'Official'
-                            )}
-                          </Badge>
-                        ) : null}
-                      </p>
-                      {source.marketplace ? (
-                        <p className="text-xs text-muted-foreground">
-                          {t(
-                            'auto.components.settings.PluginMarketplaceSourceDialog.owner',
-                            'Owner: {{value0}}',
-                            { value0: source.marketplace.owner }
-                          )}
-                        </p>
-                      ) : null}
-                      <p className="mt-1 truncate font-mono text-xs text-muted-foreground">
-                        {source.source.url}#{source.source.ref}
-                      </p>
-                      {source.marketplace ? (
-                        <p
-                          className="truncate font-mono text-[11px] text-muted-foreground"
-                          title={source.marketplace.resolvedCommit}
-                        >
-                          {t(
-                            'auto.components.settings.PluginMarketplaceSourceDialog.pinnedCommit',
-                            'Pinned at {{value0}}',
-                            { value0: source.marketplace.resolvedCommit.slice(0, 10) }
-                          )}
-                        </p>
-                      ) : null}
-                      {source.stale ? (
-                        <p className="mt-1 text-xs text-destructive">
-                          {pluginCatalogGitCopy(source.error, t) ??
-                            t(
-                              'auto.components.settings.PluginMarketplaceSourceDialog.stale',
-                              'Couldn’t refresh. May be out of date.'
-                            )}
-                        </p>
-                      ) : null}
-                    </div>
-                    <Button
-                      variant="ghost"
-                      size="icon-xs"
-                      disabled={Boolean(busyAction)}
-                      aria-label={t(
-                        'auto.components.settings.PluginMarketplaceSourceDialog.refreshLabel',
-                        'Refresh {{value0}}',
-                        { value0: source.marketplace?.name ?? source.source.url }
-                      )}
-                      onClick={() => void refresh(source.id)}
-                    >
-                      <RefreshCw className={refreshing ? 'animate-spin' : undefined} />
-                    </Button>
-                    {!source.official && !source.managed ? (
-                      <Button
-                        variant="ghost"
-                        size="icon-xs"
-                        disabled={Boolean(busyAction)}
-                        aria-label={t(
-                          'auto.components.settings.PluginMarketplaceSourceDialog.removeLabel',
-                          'Remove {{value0}}',
-                          { value0: source.marketplace?.name ?? source.source.url }
-                        )}
-                        onClick={() => void remove(source.id)}
-                      >
-                        {removing ? (
-                          <Loader2 className="animate-spin" />
-                        ) : (
-                          <Trash2 className="text-destructive" />
-                        )}
-                      </Button>
-                    ) : null}
-                  </div>
-                )
-              })}
+              {sources.map((source) => (
+                <PluginMarketplaceSourceRow
+                  key={source.id}
+                  source={source}
+                  busy={Boolean(busyAction)}
+                  refreshing={busyAction === `refresh:${source.id}`}
+                  removing={busyAction === `remove:${source.id}`}
+                  onRefresh={() => void refresh(source.id)}
+                  onRemove={() => void remove(source.id)}
+                />
+              ))}
             </div>
           )}
         </div>
