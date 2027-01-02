@@ -157,16 +157,18 @@ const round = async (r) => {
   await open(r, 'updated')
   await d.quit()
 }
-const plan = TRIAL
-  ? [{ harm: 'replaced', end: 'killed' }]
-  : [
-      ...Array.from({ length: +ROUNDS }, () =>
-        ['replaced', 'moved', 'deleted'].flatMap((harm) =>
-          ['killed', 'button'].map((end) => ({ harm, end }))
-        )
-      ).flat(),
-      { harm: 'replaced', end: 'killed', nocopy: true }
-    ]
+// TRIAL 1: one round. 2: one of each, and the one without a copy.
+const plan =
+  TRIAL === '1'
+    ? [{ harm: 'replaced', end: 'killed' }]
+    : [
+        ...Array.from({ length: TRIAL ? 1 : +ROUNDS }, () =>
+          ['replaced', 'moved', 'deleted'].flatMap((harm) =>
+            ['killed', 'button'].map((end) => ({ harm, end }))
+          )
+        ).flat(),
+        { harm: 'replaced', end: 'killed', nocopy: true }
+      ]
 let broken = 0
 for (let i = 0; i < plan.length && broken < 4; i++) {
   const r = { n: i + 1, ...plan[i], at: [] }

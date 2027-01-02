@@ -19,3 +19,5 @@ A round that breaks before the harm is not counted, is listed and is repeated; m
 
 Shown, not judged: one round per build with a cache that can't be written, so that the app never had a copy. Expected the same on both: window's mount, terminals lost.
 One short trial (one round of replaced and killed per build, x64, not counted) may come first. No limit changes after that.
+
+Added 2 January after the first trial (53320674741, replaced and killed only) and before any counted run: a second trial, also not counted, one round of each of the 6 pairs and the one without a copy, both chips. The rest of the driver had never run. No limit changes.
