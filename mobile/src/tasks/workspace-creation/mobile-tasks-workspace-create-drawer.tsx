@@ -84,11 +84,7 @@ export function renderMobileTasksWorkspaceCreateDrawer(
             <SheetHeader
               title={t('tasks.workspaceCreateDrawer.createWorkspace', 'Create workspace')}
               subtitle={target.item.title}
-              leading={{
-                label: t('common.cancel', 'Cancel'),
-                symbol: 'close',
-                onPress: closeDrawer
-              }}
+              leading={{ label: t('common.cancel', 'Cancel'), onPress: closeDrawer }}
             />
           </View>
           <RouteOfflineBanner />

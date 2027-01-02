@@ -9,6 +9,8 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { botAgentLabel } from '@/components/bots/core/bot-presentation'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { firstLookArea } from '#shared/bots/look-around/bot-first-look'
 import type { Bot } from '#shared/bot-types'
@@ -209,6 +211,7 @@ function SignInHelp({
 /** What a failed setup offers: its details, and the one thing that gets it going again. */
 function SetupFailure({
   bot,
+  agent,
   firstScreen,
   detail,
   recovery,
@@ -216,6 +219,8 @@ function SetupFailure({
   signIn
 }: {
   bot: Bot
+  /** Its agent by the name its own computer gives it. */
+  agent: string
   firstScreen: NativeChatFirstScreen
   /** The agent's own words, behind Details. */
   detail: string | undefined
@@ -223,7 +228,6 @@ function SetupFailure({
   recovery: NativeChatComposerNotice['failure']
 } & ReturnType<typeof useBotSetupInstall>): React.JSX.Element {
   const t = useTranslate()
-  const agent = botAgentLabel(bot.agent)
   const setup = useNativeChatHostSetupView()
   const owed = nativeChatFirstScreenSignIn(firstScreen)
   const signInWhere = useBotSignInWhere(bot.hostId, agent, owed !== null)
@@ -279,6 +283,10 @@ function NewBot({
   isVisible
 }: { bot: Bot } & React.ComponentProps<typeof BotFirstScreen>): React.JSX.Element {
   const t = useTranslate()
+  const { revision, statuses } = useHostAgentCatalogRevision(bot.hostId)
+  const agent = recomputeOn([revision, statuses], () =>
+    botAgentLabel(bot.agent, bot.hostId, statuses)
+  )
   const failed = firstScreen.phase === 'failed'
   const area = useMemo(() => firstLookArea(firstScreen.turn), [firstScreen.turn])
   const agentReady =
@@ -303,13 +311,13 @@ function NewBot({
       nativeChatFailureNoticeText({
         text: status.detail,
         failure: firstScreen.refused?.failure ?? status.notice?.failure,
-        agentName: botAgentLabel(bot.agent),
+        agentName: agent,
         view: 'firstScreen',
         hostLabel,
         remoteHost: bot.hostId !== LOCAL_EXECUTION_HOST_ID || isPairedWebClientWindow(),
         t
       })
-  const line = botSetupLine(status, area, botAgentLabel(bot.agent), t)
+  const line = botSetupLine(status, area, agent, t)
   return (
     <div className="scrollbar-sleek absolute inset-0 flex flex-col items-center justify-center-safe overflow-y-auto px-4 py-5">
       <div className="flex w-96 max-w-full shrink-0 flex-col items-center gap-2 text-center">
@@ -331,6 +339,7 @@ function NewBot({
         {failed ? (
           <SetupFailure
             bot={bot}
+            agent={agent}
             firstScreen={firstScreen}
             detail={startFailure ? startFailure.details : status.providerDetail}
             recovery={

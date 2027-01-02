@@ -103,15 +103,19 @@ export function releaseUnattemptedMailboxPointerFlight(
   if (!flight.stagedMessageIds.length) {
     return
   }
-  if (db && flight.processIncarnation) {
-    // Release only phases that provably never sent Enter; an attempted Enter may already have landed.
-    db.mailboxPointers.releaseMailboxPointerEnter(
-      flight.stagedMessageIds,
-      { ptyId, processIncarnation: flight.processIncarnation },
-      [MAILBOX_POINTER_RESERVED, MAILBOX_POINTER_WRITE_ATTEMPTED]
-    )
-  } else {
-    db?.inbox.markAsUndelivered(flight.stagedMessageIds)
+  try {
+    if (db && flight.processIncarnation) {
+      // Release only phases that provably never sent Enter; an attempted Enter may already have landed.
+      db.mailboxPointers.releaseMailboxPointerEnter(
+        flight.stagedMessageIds,
+        { ptyId, processIncarnation: flight.processIncarnation },
+        [MAILBOX_POINTER_RESERVED, MAILBOX_POINTER_WRITE_ATTEMPTED]
+      )
+    } else {
+      db?.inbox.markAsUndelivered(flight.stagedMessageIds)
+    }
+  } catch {
+    // The reservation names this process, so the mailbox's next terminal releases it.
   }
 }
 
