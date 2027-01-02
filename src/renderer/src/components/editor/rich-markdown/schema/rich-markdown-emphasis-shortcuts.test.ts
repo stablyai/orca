@@ -115,6 +115,26 @@ it('never saves emphasis around code that would reopen as visible asterisks', ()
   }
 })
 
+it('keeps every delimiter typed or pasted between the backticks of inline code', () => {
+  for (const code of [
+    'from __future__ import annotations',
+    'SELECT *, count(*) FROM t',
+    'a ~~b~~'
+  ]) {
+    const line = `Use \`${code}\` and **this**`
+    expect(savedAfterTyping(line)).toBe(line)
+    const pasted = savedAfter((view) => {
+      typeText(view, 'Use `')
+      view.pasteText(code)
+      typeText(view, '` and **this**')
+    })
+    expect(pasted).toBe(line)
+  }
+  for (const line of ['don`t do *this*', '**Ctrl + `** opens *this*']) {
+    expect(savedAfterTyping(line)).toBe(line)
+  }
+})
+
 it('never marks the words between two pairs when an earlier pair stays text', () => {
   for (const line of [
     '使用React**组件**进行**处理**数据',
