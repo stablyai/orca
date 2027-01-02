@@ -324,27 +324,34 @@ def moved_record(case):
         case.note('record-moved', at=at, tried=tried(d), started_since=len(case.servers()) - number, alive=[s[:2] for s in case.servers() if s[3]])
     guarded(case, body)
 
-def reuse(case):
-    """Gives the number of the server that ended itself to an unrelated process of the same user."""
-    while not case.over.is_set() and os.path.exists(f'/proc/{case.pid}'):
+def reuse(case, gap=3.0):
+    """Gives the number of a server that has ended to an unrelated process of the same user, `gap` seconds or more after the last refresh of its lock."""
+    lock, path = f'{case.data}/orcad.lock', f'/proc/{case.pid}'
+    while not case.over.is_set() and os.path.exists(path):
         time.sleep(0.01)
-    for tried in range(3000):
-        if case.over.is_set() or os.path.exists(f'/proc/{case.pid}'): break
+    refreshed, tries, taken = os.stat(lock).st_mtime, 0, 0
+    time.sleep(max(0, refreshed + gap - time.time()))
+    end = time.time() + 120
+    while time.time() < end and not case.over.is_set():
+        if os.path.exists(path):
+            # Somebody else has it just now.
+            taken += 1; time.sleep(0.01); continue
         with open('/proc/sys/kernel/ns_last_pid', 'w') as f:
             f.write(str(case.pid - 1))
+        at, tries = time.time(), tries + 1
         other = subprocess.Popen(['sleep', '9000'], user=case.own.pw_uid, group=case.own.pw_gid, extra_groups=[])
         if other.pid == case.pid:
             case.other = (other, started(other.pid))
-            return case.note('reused', pid=other.pid, tries=tried + 1, at=time.time())
+            return case.note('reused', pid=other.pid, tries=tries, taken=taken, at=at, refreshed=refreshed, gap=round(at - refreshed, 2), lock_same=os.stat(lock).st_mtime == refreshed)
         other.kill(); other.wait()
-    case.note('reused', pid=None)
+    case.note('reused', pid=None, tries=tries, taken=taken)
 
 def hung(case, when, how, misses, names=('a',), idle=0, reused=False, late=None):
     """`before`: the desktops had been connected, and one click on Connect started the server that then hung.
     `new`: nobody had been connected; the desktop comes up against the server that hangs. Nobody asks after that."""
     # The slow pace: up to 300 s to the next try in place of the minimum age and 60 s.
     # A reused number counts as free only once the dead server's lock is 5 minutes old.
-    limit = (480 if reused else 240 if how == 'gaveup' else 540 if late is not None else 480) + 75 * misses + (60 if len(names) > 1 else 0)
+    limit = (485 if reused else 240 if how == 'gaveup' else 540 if late is not None else 480) + 75 * misses + (60 if len(names) > 1 else 0)
     def body():
         case.prepare()
         case.first_server()

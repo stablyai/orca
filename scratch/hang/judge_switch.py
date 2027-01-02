@@ -1,6 +1,6 @@
 """Applies the part "Two desktops, two kinds of ssh" of RULE.md to the raw files. Usage: judge_switch.py <dir>"""
 import glob, json, os, sys
-from judge import rows
+from judge import finish, rows
 from steps import STEPS
 
 def judge(directory):
@@ -34,6 +34,9 @@ def judge(directory):
     return 'FAIL' if lost else 'INVALID' if bad else 'PASS', {'moves': sum(a[1] != b[1] for a, b in zip(seen, seen[1:])), 'not met': lost, 'bad': bad, 'seen': seen}
 
 if __name__ == '__main__':
+    verdicts = {}
     for d in sorted(glob.glob(sys.argv[1] + '/switch_*')):
         verdict, facts = judge(d)
+        verdicts[os.path.basename(d)] = verdict
         print(f'{verdict:8} {os.path.basename(d):28} {json.dumps(facts)}')
+    finish(verdicts, sys.argv[2:])

@@ -1,6 +1,6 @@
 """Applies the part "The desktop's own retry" of RULE.md to the raw files. Usage: judge_retry.py <dir> [--json]"""
 import glob, json, os, re, sys
-from judge import rows, terminals
+from judge import finish, rows, terminals
 
 def one(events, kind):
     return next((e for e in events if e['kind'] == kind), None)
@@ -85,7 +85,13 @@ def judge(directory):
             demands['it ended itself'] = gone is not None and 55 <= gone - second['began'] <= 95 and not any(e['kind'] == 'exec' and e['what'] == 'kill' for d in desks.values() for e in d)
         if kind == 'reused':
             took, after = one(events, 'reused'), one(events, 'reused-after')
-            if not took or took['pid'] != second['pid']: bad.append('the number was not reused')
+            if not took or took['pid'] != second['pid'] or not took['lock_same']: bad.append('the number was not reused')
+            else:
+                let_go = takers[0]['t'] if takers else None
+                facts |= {'gap': took['gap'], 'taken at': round(took['at'] - second['began'], 1), 'lock age when let go': round(let_go - took['refreshed'], 1) if let_go else None}
+                if took['gap'] < 3: bad.append('the number was taken less than 3 s after the last refresh')
+                if let_go and let_go < took['at']: bad.append('the desktop had acted before the number was taken')
+                elif let_go: demands['lock 5 minutes old when let go'] = let_go - took['refreshed'] >= 300
             demands['the other process untouched'] = bool(after and after['alive'])
         if kind.startswith('late'):
             facts['lock taken over'] = [[round(e['t'] - second['began'], 1), e['what']] for e in desks['a'] if e['kind'] == 'exec' and e['what'].startswith('fence-')]
@@ -194,3 +200,4 @@ if __name__ == '__main__':
         raise SystemExit
     for name, verdict, facts in everything:
         print(f'{verdict:8} {name:28} {json.dumps(facts)}')
+    finish({name: verdict for name, verdict, _ in everything}, sys.argv[2:])

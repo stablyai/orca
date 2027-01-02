@@ -13,6 +13,17 @@ def rows(path):
     except FileNotFoundError:
         return []
 
+def finish(verdicts, args):
+    """Ends the job red unless every planned case is there and passed. args: <rows> <rounds> <first>"""
+    if not args:
+        return
+    names, rounds, first = args[0].split('+'), int(args[1]), int(args[2])
+    planned = [f'{row}-{n}' for row in names for n in range(first, first + rounds)]
+    short = [p for p in planned if not any(name == p or name.endswith('_' + p) for name in verdicts)]
+    wrong = {n: v for n, v in verdicts.items() if v != 'PASS'}
+    print('NOT JUDGED', short, 'NOT PASSED', wrong)
+    raise SystemExit(1 if short or wrong or not verdicts else 0)
+
 def window(raw, begin, end, server):
     """Increases per process between the last sample before `begin` and the last one before `end`."""
     last, out, looks, states, samples, odd, hit = {}, {}, set(), {}, 0, {}, set()

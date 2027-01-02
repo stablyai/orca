@@ -57,17 +57,26 @@ def case(kind, n):
         os.kill(c.pid, signal.SIGCONT)
         fresh = wait(lambda: time.time() - os.stat(c.lock).st_mtime < 30, 90)
         c.note('resumed', fresh=fresh, same=started(c.pid) == c.ticks, **c.drive('signin', c.pairing))
-        # Long enough for the beat to be the last thing it did.
         os.kill(c.pid, signal.SIGKILL)
-        c.other = None
-        reuse(c)
-        if not c.other: raise RuntimeError('the number was not reused')
+        def take(gap):
+            c.other = None
+            reuse(c, gap)
+            if not c.other: raise RuntimeError('the number was not reused')
+        take(0)
+        c.ask('dead, number reused at once, fresh lock', 'LIVE')
+        c.other[0].kill(); c.other[0].wait()
+        take(3.0)
+        taken = time.time()
         c.ask('dead, number reused, fresh lock', 'LIVE')
         wait(lambda: time.time() - os.stat(c.lock).st_mtime > 302, 320)
         c.ask('dead, number reused, past the window', 'CLEAR')
         c.ask_shifted('dead, number reused, asked from another time namespace')
         c.damaged('dead, number reused')
         c.ask('dead, number reused, lock whole again', 'CLEAR')
+        at = os.stat(c.lock).st_mtime
+        os.utime(c.lock, (taken - 1, taken - 1))
+        c.ask('dead, number reused 1 s after a refresh', 'LIVE')
+        os.utime(c.lock, (at, at))
         wake = c.drive('wake', '1')['wakes'][0]
         time.sleep(3)
         c.note('started-again', outcome=wake['outcome'], error=wake.get('error'), alive=[s[:2] for s in c.servers() if s[3]], other=started(c.other[0].pid) == c.other[1], **c.drive('signin', c.pairing))

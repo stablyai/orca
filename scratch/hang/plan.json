@@ -1,22 +1,51 @@
 [
   {
     "arch": "x64",
-    "part": "pilot-f",
-    "rows": "late_after+late_before+reused+fence_slow+fence_journal+fence_paused",
+    "part": "pilot-i1",
+    "rows": "reused",
     "rounds": 1,
     "first": 1
   },
   {
     "arch": "x64",
-    "part": "pilot-g",
-    "script": "switch",
-    "rows": "builtin-first+system-first",
+    "part": "pilot-i2",
+    "rows": "reused",
+    "rounds": 1,
+    "first": 2
+  },
+  {
+    "arch": "x64",
+    "part": "pilot-j1",
+    "script": "owner",
+    "rows": "bun+node",
     "rounds": 1,
     "first": 1
   },
   {
     "arch": "x64",
-    "part": "pilot-h",
+    "part": "pilot-j2",
+    "script": "owner",
+    "rows": "bun+node",
+    "rounds": 1,
+    "first": 2
+  },
+  {
+    "arch": "arm64",
+    "part": "pilot-i1",
+    "rows": "reused",
+    "rounds": 1,
+    "first": 1
+  },
+  {
+    "arch": "arm64",
+    "part": "pilot-i2",
+    "rows": "reused",
+    "rounds": 1,
+    "first": 2
+  },
+  {
+    "arch": "arm64",
+    "part": "pilot-j1",
     "script": "owner",
     "rows": "bun+node",
     "rounds": 1,
@@ -24,25 +53,10 @@
   },
   {
     "arch": "arm64",
-    "part": "pilot-f",
-    "rows": "late_after+late_before+reused+fence_slow+fence_journal+fence_paused",
-    "rounds": 1,
-    "first": 1
-  },
-  {
-    "arch": "arm64",
-    "part": "pilot-g",
-    "script": "switch",
-    "rows": "builtin-first+system-first",
-    "rounds": 1,
-    "first": 1
-  },
-  {
-    "arch": "arm64",
-    "part": "pilot-h",
+    "part": "pilot-j2",
     "script": "owner",
     "rows": "bun+node",
     "rounds": 1,
-    "first": 1
+    "first": 2
   }
 ]

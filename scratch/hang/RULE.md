@@ -351,3 +351,25 @@ Who owns the profile (`owner_*`), 45 questions per case, each put to both copies
 `late_*` besides: the lock was taken over from the closed desktop.
 
 Known limit: a number reused by a process of another user reads as a living owner, because its namespace cannot be read.
+
+## After pilot 53301092181 (not counted), written after seeing its results and before the next run
+
+No product code changed. The repeat uses the servers built by that run.
+
+Results, both chips alike: `late_after`, `late_before`, `fence_slow`, `fence_journal` and both `switch_*` PASS. `reused` and `fence_paused` FAIL. `owner_bun` on both chips and `owner_node` on x64 FAIL; `owner_node` on arm64 INVALID.
+
+- `owner_*`: no wrong CLEAR, but no CLEAR at all. The script took the number 0.6 to 0.7 s after the lock's last refresh. The product lets go only if the other process started over 1.5 s after it, so that stays LIVE for good. This is a known limit and is not changed.
+- `reused`: most likely the same. The server ends itself at 60 s, when its first refresh is due, and the number was taken at once. The lock's time was not recorded. The Bun server that appeared at 602 s was started by this script's own request after the time limit, not by the retry.
+- `owner_node`, arm64: another process had the number for a moment and the script gave up. Script fault.
+- `fence_paused`: the lock's holder ended about 500 s into the pause, and the lock was taken about 110 s after that. Why the holder ended is not known. Not part of the repeat.
+
+Script changes:
+
+- The number is taken once 3 s have passed since the lock's last refresh, and the gap is recorded. If another process has it, the script waits for it, up to 120 s. Under 3 s the case is INVALID.
+- `owner_*` has 47 questions, two more, both with LIVE expected: the number taken at once after the end, and a lock refreshed 1 s before the number was taken, past the 5 minutes (the lock's file time is set for this one).
+- `reused`: INVALID if the desktop acted before the number was taken. FAIL if it let go before the lock was 5 minutes old.
+- The job ends red unless every planned case is there and is PASS. Before, it was green whatever the judge said.
+
+Changed limit: `reused` 480 s -> **485 s**. 61 for the server to end and its last refresh, 300 for the lock's age, 62 to the next try and through it (the pace is 60 s by then), 2 for its first steps, 25 for the start, 35 for the rest.
+
+The repeat, not counted: `reused`, `owner_bun` and `owner_node`, two cases each per chip.
