@@ -402,9 +402,16 @@ function rowOfSameCsvRecord(
   return only !== undefined && second === undefined && wasOnly ? only : -1
 }
 
-/** Whether no other row has the same cells, so that the record can be told apart. */
-export function isOnlyCsvRecord({ rows }: CsvTextDocument, index: number): boolean {
-  return index === 0 || rows.every((row, at) => at === index || !sameCells(row, rows[index]))
+/** Whether every row equal to this one is still where it was, so that they cannot be mixed up. */
+export function equalCsvRowsStayed(
+  before: CsvTextDocument,
+  after: CsvTextDocument,
+  index: number
+): boolean {
+  const record = before.rows[index]
+  return before.rows.every(
+    (row, at) => sameCells(row, record) === sameCells(after.rows[at], record)
+  )
 }
 
 /** Changing the delimiter can split a quoted multiline record or merge fields. */

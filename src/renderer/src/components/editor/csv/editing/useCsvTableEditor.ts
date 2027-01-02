@@ -11,7 +11,7 @@ import { useCsvClipboard } from './clipboard/useCsvClipboard'
 import {
   csvRowChange,
   csvSourceRow,
-  isOnlyCsvRecord,
+  equalCsvRowsStayed,
   remapCsvInspectionSelection,
   type CsvInspectionView,
   type CsvRowChange
@@ -81,8 +81,9 @@ function movedCsvCellEdit(
   )
   // A selection may stay on one of several equal rows; typed text must not land in the wrong one.
   if (
+    sourceRow === draft.sourceRow &&
     !unchangedToRowEnd &&
-    !(isOnlyCsvRecord(before, draft.sourceRow) && isOnlyCsvRecord(after.document, sourceRow))
+    !equalCsvRowsStayed(before, after.document, sourceRow)
   ) {
     return null
   }
