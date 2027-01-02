@@ -6,10 +6,10 @@ import type { BotAutomationRow } from '#shared/bots/automations/bot-automation-r
 import { botLookAround, lookAroundSupported } from '#shared/bots/look-around/bot-look-around'
 import { botTidyUp } from '#shared/bots/soul-memory/bot-tidy-up'
 
-/** `on`: its own switch is on and its bot isn't paused. */
+/** `on`: its own switch is on and its bot isn't paused; `off` on a built-in means its own switch is off. */
 export type BotUpcomingRow = { key: string; on: boolean } & (
-  | { kind: 'look-around' }
-  | { kind: 'tidy-up' }
+  | { kind: 'look-around'; off: boolean }
+  | { kind: 'tidy-up'; off: boolean }
   | { kind: 'automation'; row: BotAutomationRow }
   | { kind: 'wait'; row: BotAutomationRow }
 )
@@ -27,11 +27,18 @@ export function botUpcomingRows(
   const runs = ({ automation }: BotAutomationRow): boolean =>
     automation.enabled && !automationPausedBot(automation, [bot])
   if (tidyUpSupported(bot.agent)) {
-    rows.push({ kind: 'tidy-up', key: 'tidy-up', on: !bot.paused && botTidyUp(bot).on })
+    const tidyUpOn = botTidyUp(bot).on
+    rows.push({ kind: 'tidy-up', key: 'tidy-up', on: !bot.paused && tidyUpOn, off: !tidyUpOn })
   }
   // Look around runs only for agents Orca can hold to reads.
   if (lookAroundSupported(bot.agent)) {
-    rows.push({ kind: 'look-around', key: 'look-around', on: !bot.paused && botLookAround(bot).on })
+    const lookAroundOn = botLookAround(bot).on
+    rows.push({
+      kind: 'look-around',
+      key: 'look-around',
+      on: !bot.paused && lookAroundOn,
+      off: !lookAroundOn
+    })
   }
   for (const row of [...activity.automations].sort(byCreation)) {
     rows.push({ kind: 'automation', key: `automation:${row.key}`, row, on: runs(row) })

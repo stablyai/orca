@@ -9,7 +9,7 @@ import { shownNextRunAt } from '#shared/automations/scheduling/automation-schedu
 import { botTidyUp, parseTidyUpTime } from '#shared/bots/soul-memory/bot-tidy-up'
 import { botUpcomingRows, type BotUpcomingRow } from './bot-upcoming-rows'
 
-/** Automations shown before "All N automations"; Look around, Tidy memory and waits always show. */
+/** Automations shown before "All N automations"; active built-ins and waits always show. */
 export const AUTOMATION_CARD_CAP = 5
 
 /** What a row says of its newest run; null says nothing. */
@@ -165,8 +165,8 @@ function rankAutomationCardRows(rows: readonly BotAutomationCardRow[]): BotAutom
     .map(({ row }) => row)
 }
 
-/** Five automations show; built-ins and waits always do, since the Automations page that "All N"
- *  opens lists only automations, so N counts what it shows filtered to this bot. */
+/** Five automations show; built-ins in `ordered` and waits always do, since the Automations page
+ *  that "All N" opens lists only automations, so N counts what it shows filtered to this bot. */
 export function botAutomationCardView(ordered: readonly BotAutomationCardRow[]): {
   shown: BotAutomationCardRow[]
   /** What the Automations page lists for this bot: its automations, not its waits. */
@@ -200,10 +200,18 @@ type OrderFacts = { runFacts: string; running: boolean; nextAt: number | null }
 
 const NO_KEYS: ReadonlySet<string> = new Set()
 
+function isTurnedOffBuiltIn(row: BotAutomationCardRow): boolean {
+  return (
+    (row.kind === 'look-around' || row.kind === 'tidy-up') && row.off && !row.running && !row.failed
+  )
+}
+
 /**
  * The card's order, re-ranked only when rows come or go or their run facts change: a switch flipped
- * here, and the host's refresh after it, leave its row in place until the panel next opens. Rows that
- * leave only because they were deleted here (`hiddenKeys`) leave the rest where they are.
+ * here, and the host's refresh after it, leave its row in place until the panel next opens. Built-ins
+ * already turned off on open stay hidden (re-enable them in Bot Settings); one turned off during this
+ * visit stays in place until leaving the panel. Rows that leave only because they were deleted here
+ * (`hiddenKeys`) leave the rest where they are.
  */
 export function useAutomationCardOrder(
   rows: readonly BotAutomationCardRow[],
@@ -214,8 +222,11 @@ export function useAutomationCardOrder(
     /** What each row's ranking last read. */
     facts: ReadonlyMap<string, OrderFacts>
   } | null>(null)
+  const visible = rows.filter(
+    (row) => !isTurnedOffBuiltIn(row) || Boolean(order?.facts.has(row.key))
+  )
   const facts = new Map(
-    rows.map((row): [string, OrderFacts] => [
+    visible.map((row): [string, OrderFacts] => [
       row.key,
       {
         runFacts: row.runFacts,
@@ -235,16 +246,16 @@ export function useAutomationCardOrder(
   }
   const left = order ? [...order.facts.keys()].filter((key) => !facts.has(key)) : []
   const onlyHiddenLeft =
-    left.length > 0 && left.every((key) => hiddenKeys.has(key)) && !rows.some(factsChanged)
+    left.length > 0 && left.every((key) => hiddenKeys.has(key)) && !visible.some(factsChanged)
   let keys = order?.keys ?? []
   if (order && onlyHiddenLeft) {
     keys = order.keys.filter((key) => facts.has(key))
     setOrder({ keys, facts })
-  } else if (!order || order.facts.size !== rows.length || rows.some(factsChanged)) {
-    keys = rankAutomationCardRows(rows).map((row) => row.key)
+  } else if (!order || order.facts.size !== visible.length || visible.some(factsChanged)) {
+    keys = rankAutomationCardRows(visible).map((row) => row.key)
     setOrder({ keys, facts })
   }
-  const byKey = new Map(rows.map((row) => [row.key, row]))
+  const byKey = new Map(visible.map((row) => [row.key, row]))
   return keys.flatMap((key) => {
     const row = byKey.get(key)
     return row ? [row] : []

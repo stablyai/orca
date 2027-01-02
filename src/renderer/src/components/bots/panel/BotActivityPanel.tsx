@@ -31,6 +31,7 @@ import {
   botAutomationCardRows,
   botNextRun,
   botRunningRow,
+  useAutomationCardOrder,
   type BotAutomationCardRow
 } from '../automations/bot-automation-card'
 import type { BotNeedsYouAsks } from '../needs-you/BotNeedsYouSection'
@@ -296,6 +297,8 @@ function BotActivityTab({ bot }: { bot: Bot }): React.JSX.Element {
     () => botAutomationCardRows(bot, activity, clock),
     [bot, activity, clock]
   )
+  // Kept above the search and item-pane switches so inline-paused rows stay in place for this visit.
+  const orderedAutomationRows = useAutomationCardOrder(automationRows, hiddenCardKeys)
   const stoppedForSignIn = useMemo(
     () =>
       now.stoppedForSignIn.flatMap((row) =>
@@ -451,8 +454,7 @@ function BotActivityTab({ bot }: { bot: Bot }): React.JSX.Element {
             ) : null}
             <BotUpcomingSection
               bot={bot}
-              rows={automationRows}
-              hiddenKeys={hiddenCardKeys}
+              rows={orderedAutomationRows}
               deletion={deletion}
               panelFallback={scroll}
               upNext={activity.upNext?.state}
