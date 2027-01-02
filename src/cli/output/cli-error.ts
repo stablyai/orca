@@ -24,6 +24,8 @@ import { computerSidecarExitRecovery } from '../computer/computer-sidecar-exit-r
 import { isPathOutsideAllowedDirectoriesError } from '#shared/file-access/local-file-access'
 import { errorMessage } from '#shared/errors/error-message'
 import { FILE_OPEN_SYMLINK_HINT } from '../specs/file'
+import { PROJECT_SETUP_SERVER_FOLDER_HINT } from '../specs/project'
+import { SERVER_SSH_PROJECT_ADD_UNAVAILABLE_MESSAGE } from '#shared/project/host-setup/project-host-setup-target'
 import { terminalHandleRecovery } from '../terminals/terminal-handle-recovery'
 import { repoListNextStep } from '../projects/repo-list-next-step'
 import { formatOrchestrationErrorLine } from './orchestration-error-line'
@@ -45,6 +47,16 @@ function contextRecovery(error: unknown, context: CliErrorContext): ContextRecov
   }
   if (code === 'linear_not_connected') {
     return linearNotConnectedRecovery(context.remoteServer)
+  }
+  if (
+    context.commandPath?.join(' ') === 'project setup-existing-folder' &&
+    error instanceof RuntimeClientError &&
+    (error.message === SERVER_SSH_PROJECT_ADD_UNAVAILABLE_MESSAGE ||
+      (context.remoteServerSelected &&
+        code === 'invalid_argument' &&
+        error.message === 'Missing required --host'))
+  ) {
+    return { nextSteps: [PROJECT_SETUP_SERVER_FOLDER_HINT] }
   }
   const bareOpen = context.commandPath?.join(' ') === 'file open' && errorData(error) === undefined
   if (bareOpen && isPathOutsideAllowedDirectoriesError(error)) {

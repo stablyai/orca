@@ -1,6 +1,9 @@
 import type { CommandSpec } from '../discovery/command-spec'
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '#shared/cli/cli-argument-boundary'
 
+export const PROJECT_SETUP_SERVER_FOLDER_HINT =
+  'If the folder is on a server listed by `orca environment list`, use --environment <server-id> --host local and give --path the absolute path on that server.'
+
 export const PROJECT_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['project', 'list'],
@@ -38,13 +41,14 @@ export const PROJECT_COMMAND_SPECS: CommandSpec[] = [
       'orca project setup-existing-folder --project <id> --host <host> --path <path> [--kind git|folder] [--display-name <name>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'project', 'host', 'path', 'kind', 'display-name'],
     notes: [
-      'For remote runtimes, --path must be an absolute path on the remote server.',
-      '--host takes local, ssh:<target-id>, runtime:<environment-id>, or the bare host name `orca host list` prints for any of them.',
-      'SSH targets are set up through the desktop UI because the desktop client owns SSH connections.',
+      PROJECT_SETUP_SERVER_FOLDER_HINT,
+      'This also works when Orca connects to that server through an SSH tunnel. --host ssh:<target-id> asks the server to reach a separate SSH target. Use the desktop app for that.',
+      '--host also accepts runtime:<environment-id> or a unique host name from `orca host list`.',
       "--project takes a project id or an existing project's name. A remote-backed Git folder's project id usually comes from its remote: github:owner/repo, github:<host>/owner/repo for GitHub Enterprise, or git:<host>/<path> for other remotes."
     ],
     examples: [
       'orca project setup-existing-folder --project github:stablyai/orca --host local --path ~/orca',
+      'orca project setup-existing-folder --project github:stablyai/orca --environment build-box --host local --path /srv/orca --json',
       'orca project setup-existing-folder --project github:stablyai/orca --host runtime:03ef704c-b180-4b10-998d-e28fbd5de9a3 --path /home/me/orca --kind git --json'
     ]
   },
