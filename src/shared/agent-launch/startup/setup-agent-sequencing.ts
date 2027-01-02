@@ -160,7 +160,8 @@ function buildPosixStartupScript(
   const startupSuccessCommand = buildPosixStartupSuccessCommand(startupCommand)
   // Keep the interactive wrapper one line to avoid visible quote-continuation prompts.
   const script = [
-    `deadline=$((SECONDS + ${timeout}));`,
+    // Counts passes, not clock time: a sleeping computer makes none, so the sleep uses up no wait.
+    'waited=0;',
     `echo ${quotePosixShellUnlessPlainNoAt(SETUP_WAIT_MESSAGE)} >&2;`,
     'while :; do',
     `if [ -f ${marker} ]; then`,
@@ -174,11 +175,12 @@ function buildPosixStartupScript(
     'exit "${status:-1}";',
     'fi;',
     'fi;',
-    'if [ "$SECONDS" -ge "$deadline" ]; then',
+    `if [ "$waited" -ge ${timeout} ]; then`,
     `echo ${quotePosixShellUnlessPlainNoAt(SETUP_WAIT_TIMEOUT_MESSAGE)} >&2;`,
     'exit 124;',
     'fi;',
     'sleep 1;',
+    'waited=$((waited + 1));',
     'done'
   ].join(' ')
 
@@ -290,7 +292,7 @@ function buildWindowsStartupCommand(
     '}',
     '$tmp = $marker + ".tmp"',
     `$nonce = ${quotePowerShellLiteral(nonce)}`,
-    `$deadline = (Get-Date).AddSeconds(${timeout})`,
+    '$waited = 0',
     `[Console]::Error.WriteLine(${quotePowerShellLiteral(SETUP_WAIT_MESSAGE)})`,
     'while ($true) {',
     '  if (Test-Path -LiteralPath $marker) {',
@@ -318,11 +320,12 @@ function buildWindowsStartupCommand(
     '      exit 0',
     '    }',
     '  }',
-    '  if ((Get-Date) -ge $deadline) {',
+    `  if ($waited -ge ${timeout}) {`,
     `    [Console]::Error.WriteLine(${quotePowerShellLiteral(SETUP_WAIT_TIMEOUT_MESSAGE)})`,
     '    exit 124',
     '  }',
     '  Start-Sleep -Seconds 1',
+    '  $waited += 1',
     '}'
   ]
     .map((line) => line.trimStart())

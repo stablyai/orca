@@ -167,3 +167,24 @@ export function getSystemAwakeClock(): AwakeClock {
 export function awakeNow(): number {
   return getSystemAwakeClock().now()
 }
+
+/** `setTimeout` in awake time; a single long timer would come due at the wake. Returns its cancel. */
+export function setAwakeTimeout(callback: () => void, ms: number): () => void {
+  const deadlineAt = awakeNow() + ms
+  let timer: ReturnType<typeof setTimeout>
+  const arm = (left: number): void => {
+    timer = setTimeout(
+      () => {
+        const stillLeft = deadlineAt - awakeNow()
+        if (stillLeft > 0) {
+          arm(stillLeft)
+        } else {
+          callback()
+        }
+      },
+      Math.ceil(Math.min(left, AWAKE_CLOCK_HEARTBEAT_MS))
+    )
+  }
+  arm(ms)
+  return () => clearTimeout(timer)
+}

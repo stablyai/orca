@@ -1,4 +1,5 @@
 import { SETUP_WAIT_GATE_MAX_MS } from '#shared/agent-launch/startup/setup-wait-output-gate'
+import { setAwakeTimeout } from '../../../../../../../power/awake-clock'
 import type { SetupEndWatch } from './worker-setup-end-watch'
 
 const READY_DEADLINE_MS = 10 * 60_000
@@ -31,12 +32,12 @@ export type ReadyClock = {
 export function readyClock(setupEnd: SetupEndWatch | null, launchedAt: number): ReadyClock {
   let expire = new AbortController()
   let deadline = 0
-  let timer: ReturnType<typeof setTimeout> | undefined
+  let cancel = (): void => {}
   let failed = false
   const arm = (at: number): void => {
     deadline = at
-    clearTimeout(timer)
-    timer = setTimeout(() => expire.abort(), Math.max(0, at - Date.now()))
+    cancel()
+    cancel = setAwakeTimeout(() => expire.abort(), Math.max(0, at - Date.now()))
   }
   if (!setupEnd) {
     arm(launchedAt + workerStartReadyDeadlineMs())
@@ -62,7 +63,7 @@ export function readyClock(setupEnd: SetupEndWatch | null, launchedAt: number): 
     setupFailed: () => failed,
     readyBy: () => deadline,
     dispose: () => {
-      clearTimeout(timer)
+      cancel()
       setupEnd?.dispose()
     }
   }
