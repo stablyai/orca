@@ -288,9 +288,6 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
     }
     const searchWords = toSearchWords(text)
     const met = (await this.deps.inbox.people(id)).filter((person) => {
-      if (searchWords.length === 0) {
-        return true
-      }
       const folded = foldSearchText(
         [person.name, person.handle, person.id].filter(Boolean).join('\n')
       )
