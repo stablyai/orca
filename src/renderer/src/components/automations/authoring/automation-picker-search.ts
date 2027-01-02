@@ -156,7 +156,7 @@ export function filterAutomationProjectBots<T extends { name: string }>(
       return searchWords.every((word) => includesComposedSearchText(foldedName, word))
     },
     (bot) => {
-      const foldedName = foldPickerSearchText(bot.name)
+      const foldedName = foldSearchText(foldPickerSearchText(bot.name))
       return foldedWords.every((word) => includesComposedSearchText(foldedName, word))
     }
   )
