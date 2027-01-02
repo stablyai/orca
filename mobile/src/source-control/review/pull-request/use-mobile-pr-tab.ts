@@ -132,7 +132,6 @@ export function useMobilePrTab(input: Input) {
     connState,
     worktreeId,
     prNumber,
-    headSha: input.headSha,
     prRepo,
     gitlabProject,
     checks: readyChecks,

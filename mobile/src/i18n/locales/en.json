@@ -2121,6 +2121,7 @@
       },
       "botRequest": {
         "asked": "Asked",
+        "answered": "answered",
         "handedTo": "Handed to"
       },
       "clientAsk": {
@@ -3232,7 +3233,9 @@
       "sourceControl": "Source control",
       "itemsNeedYou": "Items, {{count}} need you",
       "items": "Items",
-      "tabsAndFiles": "Tabs and files"
+      "tabsAndFiles": "Tabs and files",
+      "notPaired": "Not paired",
+      "limitReached": "Limit reached"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Agent history",
@@ -3786,6 +3789,7 @@
       "startNoAnswerStep": "Check whether it is overloaded, then send your message again.",
       "startNoAnswerHint": "On Linux, its user service (systemd) may not be answering.",
       "startServiceRestarted": "Orca's background service restarted while this chat was starting.",
+      "startModelProviderMissing": "{{agent}} can't find this chat's model provider. Add it back to config.toml, or start a new chat.",
       "startServerLog": "The server's log has more: logs/orcad.trace.ndjson in Orca's data folder on that computer.",
       "mcpServerFailed": "The {{server}} MCP server failed to connect. Reconnect it or remove it.",
       "cliTooOld": "{{agent}} {{installedVersion}} is too old for chats. Update to {{minimumVersion}} or newer.",
@@ -3838,7 +3842,7 @@
       "botToolsGatewayOutdated": "{{agent}}'s gateway is still running an older copy of Orca's plugin, so this bot's tools can't act as the bot. Run `hermes gateway stop`, then start a new chat.",
       "launchPreparationFailed": "Orca couldn't prepare {{agent}} to start on the computer running this chat.",
       "wslDriveWorkspaceOffline": "This workspace is inside {{distro}}, which Orca no longer opens from Windows. On your computer, remove it from Orca (its files stay in {{distro}}), or open it from a WSL terminal.",
-      "conversationOpenElsewhere": "Another Codex window, terminal or chat has this conversation open. Close it there and try again.",
+      "conversationOpenElsewhere": "This chat is open in another app, terminal or chat. Close it there and try again.",
       "conversationHeldByOrcaServer": "Orca's own Codex server still holds this conversation. Close your other Codex chats, wait about two minutes, then try again.",
       "conversationOpenInTerminal": "{{agent}} is already running this conversation in another terminal. Quit {{agent}} there or close that terminal to continue here.",
       "chooseClaudeAccount": "Choose or add one in Claude Accounts settings.",
@@ -5028,7 +5032,6 @@
         "notConnected": "Wasn’t connected",
         "declined": "Declined",
         "waitingOn": "Waiting for approval on {{computer}}",
-        "couldNotReach": "Couldn’t reach {{name}}",
         "waiting": "Waiting for an answer"
       },
       "offer": {
@@ -5647,6 +5650,12 @@
       "download": "One-time {{size}} MB download. It's shared by {{agent}} chats on the computer running this chat.",
       "downloadNoSize": "One-time download. It's shared by {{agent}} chats on the computer running this chat.",
       "downloadShort": "{{size}} MB download"
+    },
+    "stateCard": {
+      "paused": "{{bot}} takes no messages until you resume it.",
+      "unpaired": "{{host}} no longer accepts this phone.",
+      "savedAt": "Chat from {{time}}",
+      "sentence": "{{text}}. "
     }
   },
   "sourceControl": {
@@ -6410,7 +6419,8 @@
       "connectLinear": "Connect Linear",
       "source": "Create in",
       "linearTeamsFailed": "Couldn't load Linear teams.",
-      "linearTeamsEmpty": "No Linear teams found. Check the Linear connection on your computer."
+      "linearTeamsEmpty": "No Linear teams found. Check the Linear connection on your computer.",
+      "draftLoadFailed": "Couldn’t load your draft"
     },
     "filterPickers": {
       "switchWorkspaceFailed": "Failed to switch workspace",
@@ -9480,6 +9490,7 @@
         "expired": "The code expired.",
         "denied": "The sign-in was cancelled on GitHub.",
         "failed": "GitHub couldn’t be reached.",
+        "notSaved": "Orca couldn’t save the account.",
         "newCode": "Get a new code",
         "disconnectTitle": "Disconnect @{{login}}?",
         "disconnectNote": "{{bot}} no longer works on GitHub as @{{login}}.",
