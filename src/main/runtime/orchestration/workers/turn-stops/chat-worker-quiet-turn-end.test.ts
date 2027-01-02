@@ -154,6 +154,8 @@ async function startWorker(botHome = false) {
   if (!child?.generation || !sink) {
     throw new Error('expected the attached provider')
   }
+  const lastMessageReads = vi.spyOn(rig.host.reads, 'lastAssistantMessage')
+  let completions = 0
   const reporter = chatWorkerTurnStopReporter(
     { ...deps, chatTurnEndInferred: watch.turnEndInferred },
     clock.schedule
@@ -162,7 +164,10 @@ async function startWorker(botHome = false) {
   rig.host.subscribeTurnCompletions({
     id: 'turn-attention',
     includePrompts: true,
-    emit: (event) => void reporter.onTurnAttention(event, rig.host.readStatusSummary)
+    emit: (event) => {
+      void reporter.onTurnAttention(event, rig.host.readStatusSummary)
+      completions += event.type === 'completion' ? 1 : 0
+    }
   })
   const lane = new AcpStructuredLane({
     sink,
@@ -192,7 +197,7 @@ async function startWorker(botHome = false) {
   }
   // The first status a chat is seen in is its baseline: a turn that ended before it is never reported.
   await settle()
-  return {
+  const worker = {
     db,
     run,
     dispatch,
@@ -220,6 +225,20 @@ async function startWorker(botHome = false) {
       await settle()
     },
     now: clock.now,
+    /** Ends a turn and lets the reporter finish reading its last message before the clock moves. */
+    endTurn: async (turn: string) => {
+      const before = completions
+      await worker.apply({
+        type: 'turn.end',
+        turn,
+        state: 'completed',
+        outcome: 'success',
+        at: clock.now()
+      })
+      await eventually(() => expect(completions).toBeGreaterThan(before))
+      await Promise.all(lastMessageReads.mock.results.map(({ value }) => value))
+      await new Promise(setImmediate)
+    },
     report: (subject: string) =>
       db.messages.insertMessage({
         from: `dispatch:${dispatch.id}`,
@@ -253,6 +272,7 @@ async function startWorker(botHome = false) {
         .map(({ subject }) => subject),
     escalations: () => db.runDeliveries.getUnreadRunMailbox(run.id, 100, ['escalation'])
   }
+  return worker
 }
 
 // #78936: OpenCode sends no end for a turn it starts itself, so a silent model looks finished.
@@ -498,15 +518,7 @@ it('reports a chat turn end with its whole last message after a reply, once per 
       join: { turn },
       body: { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text }] }
     })
-    await worker.apply({
-      type: 'turn.end',
-      turn,
-      state: 'completed',
-      outcome: 'success',
-      at: worker.now()
-    })
-    // Let the journal read kicked off on turn.end finish before jumping the fake clock 2s.
-    await worker.host.reads.lastAssistantMessage(SESSION)
+    await worker.endTurn(turn)
     await worker.advance(2 * SECOND)
   }
 
@@ -619,14 +631,7 @@ it('sends the last message whole when a tool call and a background task follow i
         blocks: [{ type: 'text', text: 'Background command "gh pr checks" finished' }]
       }
     })
-    await worker.apply({
-      type: 'turn.end',
-      turn,
-      state: 'completed',
-      outcome: 'success',
-      at: worker.now()
-    })
-    await worker.host.reads.lastAssistantMessage(SESSION)
+    await worker.endTurn(turn)
     await worker.advance(2 * SECOND)
   }
   const capability = `dcap_${'k'.repeat(40)}`
