@@ -47,7 +47,8 @@ export const BotMoveStepReply = lazyZodSchema(() =>
       sessionIds: z.array(z.string()),
       works: z.boolean(),
       /** It waits for the answer to a question. */
-      asks: z.boolean()
+      asks: z.boolean(),
+      paused: z.boolean()
     }),
     z.strictObject({ changed: BotMoveLeft }),
     /** Null while it is signed out. */
