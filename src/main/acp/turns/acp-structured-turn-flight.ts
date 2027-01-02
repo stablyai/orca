@@ -83,7 +83,7 @@ export class AcpTurnFlight {
       send.answeringFor = send.promptSelection()
     }
     const entry = this.begin(send)
-    const opened = openAcpPromptTurn(this.ctx.deps.lane, send)
+    const opened = openAcpPromptTurn(this.ctx.deps, send)
     this.send(entry, opened.promptId)
     this.advanceActive(entry)
   }

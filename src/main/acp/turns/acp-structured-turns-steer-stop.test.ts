@@ -33,6 +33,27 @@ function expectAllStopped(h: Harness, ids: string[]): void {
   expect(h.turns.stopped).toBe(false)
 }
 
+// A wrong turn here lets the idle sweep end the agent with a stopped turn's work still running.
+it('takes only a message the agent ran to its end as the last finished turn', async () => {
+  const h = await createAgyHarness({ answersEarlier: false })
+  const finishes = async (id: string, text: string, stopReason: string): Promise<boolean> => {
+    // Prepared while an earlier turn ran, whose answer must not pass for this one's.
+    h.send(id, text, {
+      prompt: ['', text].map((text) => ({ type: 'text', text })),
+      requestedAt: 0
+    })
+    await tick()
+    h.agent.reply(h.prompts.at(-1)!, { stopReason })
+    await tick()
+    expect(h.lastTurn()!.sentAt).toBeGreaterThan(0)
+    return h.lastTurn()!.endedAt < Infinity
+  }
+  expect(await finishes('m1', 'question', 'end_turn')).toBe(true)
+  expect(await finishes('m2', 'question', 'cancelled')).toBe(false)
+  expect(await finishes('m3', '/skill:review', 'end_turn')).toBe(true)
+  expect(await finishes('m4', '/retry', 'end_turn')).toBe(false)
+})
+
 describe('Stop with messages waiting to be read', () => {
   it.each([[['m2']], [['m2', 'm3', 'm4']]])(
     'the reply answering first re-issues the cancel and waits for the newest (%j)',
