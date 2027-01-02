@@ -9,6 +9,7 @@ import {
   encodeModifyOtherKeysEnter,
   encodeTerminalCtrlEnter,
   encodeTerminalShiftEnter,
+  TERMINAL_CSI_U_CTRL_M_INPUT,
   TERMINAL_CTRL_BACKSPACE_INPUT,
   TERMINAL_WINDOWS_CMD_CTRL_BACKSPACE_INPUT
 } from '#shared/terminal/protocol/input-modes/terminal-modified-enter-encoding'
@@ -238,6 +239,14 @@ function resolveCtrlEditingKey(
         ? TERMINAL_WINDOWS_CMD_CTRL_BACKSPACE_INPUT
         : TERMINAL_CTRL_BACKSPACE_INPUT
     )
+  }
+  if (
+    (event.key === 'm' || event.key === 'M') &&
+    kittyFlags(context) === 0 &&
+    context.hasCtrlMCsiUAuthority?.() === true
+  ) {
+    // Why: Grok skips Kitty negotiation under xterm.js 6.0 and decodes CSI-u Ctrl+M to toggle multiline (#9736).
+    return sendInput(TERMINAL_CSI_U_CTRL_M_INPUT)
   }
   // Mac reserves Ctrl+Arrow and binds no Ctrl+Delete.
   if (context.isMac) {

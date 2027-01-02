@@ -25,6 +25,8 @@ export type TerminalShortcutContext = {
   terminalShortcutPolicy?: TerminalShortcutPolicy
   // Why: query-only Droid/Grok consumers need CSI-u even when the live kitty flags remain inactive.
   hasCtrlEnterCsiUAuthority?: () => boolean
+  // Why: Grok skips Kitty negotiation under xterm.js 6.0 and decodes CSI-u Ctrl+M instead of legacy CR (#9736).
+  hasCtrlMCsiUAuthority?: () => boolean
 
   // Terminal previews omit every reader below because their card relays none of these facts.
 

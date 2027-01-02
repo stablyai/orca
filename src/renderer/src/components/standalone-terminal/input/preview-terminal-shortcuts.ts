@@ -1,6 +1,9 @@
-import { resolveTerminalShortcutAction } from '@/components/terminal-pane/input/keyboard/terminal-shortcut-policy'
+import {
+  resolveTerminalShortcutAction,
+  type TerminalShortcutAction,
+  type TerminalShortcutEvent
+} from '@/components/terminal-pane/input/keyboard/terminal-shortcut-policy'
 import type { MacOptionAsAlt } from '@/components/terminal-pane/input/keyboard/terminal-option-shortcut-policy'
-import type { TerminalShortcutAction } from '@/components/terminal-pane/input/keyboard/terminal-shortcut-policy'
 import { getLayoutCharacterForCode } from '@/lib/keyboard-layout/layout-base-character'
 import type { OptionKeyLocationState } from '@/lib/keyboard-layout/option-key-location-state'
 import type { DashboardCardTerminalInput } from '#shared/agent-status/presentation/dashboard-snapshot'
@@ -23,7 +26,7 @@ export type PreviewShortcutContext = {
 
 /** Use pane input policy for preview bytes; return pane actions for caller handling and leave deferred TUI chords to xterm. */
 export function resolvePreviewShortcutAction(
-  event: KeyboardEvent,
+  event: TerminalShortcutEvent,
   context: PreviewShortcutContext
 ): TerminalShortcutAction | null {
   const isMac = context.clientPlatform === 'darwin'
@@ -44,6 +47,7 @@ export function resolvePreviewShortcutAction(
     isWindowsTerminalHost: () => hostPlatform === 'win32',
     // Preserve terminal-first tab.close aliases such as Ctrl+W word-kill, matching the pane.
     terminalShortcutPolicy: normalizeTerminalShortcutPolicy(context.terminalShortcutPolicy),
-    hasCtrlEnterCsiUAuthority: () => context.terminalInput?.ctrlEnterCsiU === true
+    hasCtrlEnterCsiUAuthority: () => context.terminalInput?.ctrlEnterCsiU === true,
+    hasCtrlMCsiUAuthority: () => context.terminalInput?.ctrlMCsiU === true
   })
 }

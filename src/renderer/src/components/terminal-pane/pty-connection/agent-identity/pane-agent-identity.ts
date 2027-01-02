@@ -272,7 +272,9 @@ export function installPaneAgentIdentity(session: PaneAgentIdentitySession): voi
     }
     const usesShiftEnter = TUI_AGENT_CONFIG[foreground.agent].windowsShiftEnterEncoding === 'csi-u'
     const usesLocalCtrlEnter =
-      TUI_AGENT_CONFIG[foreground.agent].ctrlEnterEncoding === 'csi-u' && isLocalWindowsConptyPane()
+      (TUI_AGENT_CONFIG[foreground.agent].ctrlEnterEncoding === 'csi-u' ||
+        TUI_AGENT_CONFIG[foreground.agent].ctrlMEncoding === 'csi-u') &&
+      isLocalWindowsConptyPane()
     if (!usesShiftEnter && !usesLocalCtrlEnter) {
       return
     }

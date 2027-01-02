@@ -157,6 +157,8 @@ export type DashboardCardTerminalInput = {
   windowsInputRecordPasteNewline?: 'alt-enter' | 'csi-u'
   /** Trusted query-only consumer accepts Ctrl+Enter CSI-u without active flags. */
   ctrlEnterCsiU: boolean
+  /** Pane-scoped consumer decodes Ctrl+M CSI-u without active kitty flags (e.g. Grok); optional for older preloads. */
+  ctrlMCsiU?: boolean
   /** False withholds the kitty (CSI-u) advertisement, as ConPTY panes do. */
   kittyKeyboardAdvertised: boolean
 }

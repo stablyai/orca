@@ -17,7 +17,11 @@ export function agentUsesWindowsConptyCsiURouting(agent: string | null | undefin
     return false
   }
   const config = TUI_AGENT_CONFIG[agent]
-  return config.ctrlEnterEncoding === 'csi-u' || config.windowsShiftEnterEncoding === 'csi-u'
+  return (
+    config.ctrlEnterEncoding === 'csi-u' ||
+    config.ctrlMEncoding === 'csi-u' ||
+    config.windowsShiftEnterEncoding === 'csi-u'
+  )
 }
 
 function isHookRoutingCooldownActive(

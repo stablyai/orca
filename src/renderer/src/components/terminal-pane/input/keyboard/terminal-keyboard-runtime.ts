@@ -31,6 +31,7 @@ import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime
 import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { resolveWindowsShiftEnterEncodingForPane } from './terminal-windows-shift-enter'
 import { hasCtrlEnterCsiUAuthorityForPane } from './terminal-ctrl-enter'
+import { hasCtrlMCsiUAuthorityForPane } from './terminal-ctrl-m'
 import { resolveKittyCmdArrowEncodingForPane } from './terminal-command-arrow'
 import { resolveCtrlDeleteEncodingForPane } from './terminal-ctrl-delete'
 import { titleHasExplicitAgentIdentity } from '../../titles/title-agent-identity'
@@ -240,6 +241,8 @@ export function createTerminalKeyboardRuntime(options: RuntimeOptions) {
       isWindowsTerminalHost: isActivePaneWindowsTerminalHost,
       terminalShortcutPolicy,
       hasCtrlEnterCsiUAuthority: hasActivePaneCtrlEnterCsiUAuthority,
+      hasCtrlMCsiUAuthority: () =>
+        hasCtrlMCsiUAuthorityForPane(useAppStore.getState(), tabId, getActivePane()),
       getModifyOtherKeysActivePane,
       isActivePaneNonAgentFullScreen,
       isWindowsCmdPromptPane,

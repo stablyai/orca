@@ -277,6 +277,7 @@ function isDashboardTerminalInput(value: unknown): boolean {
       (typeof input.windowsInputRecordPasteNewline === 'string' &&
         WINDOWS_INPUT_RECORD_PASTE_NEWLINES.has(input.windowsInputRecordPasteNewline))) &&
     typeof input.ctrlEnterCsiU === 'boolean' &&
+    (input.ctrlMCsiU === undefined || typeof input.ctrlMCsiU === 'boolean') &&
     typeof input.kittyKeyboardAdvertised === 'boolean'
   )
 }

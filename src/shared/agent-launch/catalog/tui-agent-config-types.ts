@@ -84,6 +84,8 @@ export type TuiAgentConfig = {
   windowsInputRecordPasteNewline?: 'alt-enter' | 'csi-u'
   /** Ctrl+Enter encoding for agents that consume CSI-u without active kitty flags. */
   ctrlEnterEncoding?: 'csi-u'
+  /** Ctrl+M encoding for agents that consume CSI-u without active kitty flags. */
+  ctrlMEncoding?: 'csi-u'
   /** Ctrl+Delete encoding for agents that misread xterm's CSI 3;5~; others keep it. */
   ctrlDeleteEncoding?: 'esc-d'
   /** Cmd+Left/Right encoding under kitty flags for agents that bind Home/End to app actions; others get Home/End. */
