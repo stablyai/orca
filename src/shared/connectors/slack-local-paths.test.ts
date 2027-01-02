@@ -77,6 +77,25 @@ describe('redactLocalPaths', () => {
     expect(redactLocalPaths(text)).toBe(text)
   })
 
+  it('keeps /users API routes, but no private path', () => {
+    const text =
+      "`GET /users/octocat/repos`, GET /users/42, | DELETE | `/users/me` |, /users?page=2, get('/users/:id'), /orgs/{org}/users/{id}/x"
+    expect(redactLocalPaths(text)).toBe(text)
+    expect(
+      redactLocalPaths(
+        'DELETE /Users/ada, DELETE /home/ada, GET /home/ada/x, GET /users/ada/x.ts, -v /users:/home/ada/y'
+      )
+    ).toBe('DELETE ~, DELETE ~, GET x, GET x.ts, -v y')
+    expect(
+      redactLocalPaths('GET /private/home/ada/clients, POST /volumes/acme/pay, /users/1234567/acme')
+    ).toBe('GET clients, POST pay, acme')
+    expect(
+      redactLocalPaths('GET /users/ada/../acme/a, GET /users/ada/~/acme/b, /users/:id/../acme/c')
+    ).toBe('GET a, GET b, c')
+    expect(redactLocalPaths('GET /users/ada\\acme\\a, /users/:id/acme/b.txt')).toBe('GET a, b.txt')
+    expect(redactLocalPaths(`GET /users/ada/${'folder/'.repeat(40)}x.txt`)).toBe('GET x.txt')
+  })
+
   it('keeps a web page at /home, but no folder in /home', () => {
     const text = "`/home`, /home/, /home?tab=2. router.push('/home') 首页是 /home。 Open “/home”."
     expect(redactLocalPaths(text)).toBe(text)

@@ -45,6 +45,14 @@ const QUOTED_PATH = String.raw`(?<=["'])(?:${LOCAL_ROOT}|${UNC_SLASH_BARE})${END
 const LABEL_ATOM = String.raw`(?:\\[^\n]|[^\\[\]\n])`
 const LABEL = String.raw`(?:${LABEL_ATOM}|\[${LABEL_ATOM}{0,1000}\]){0,1000}`
 const DESTINATION = String.raw`(?:[^()\n]|\([^()\n]{0,4096}\)){0,4096}`
+// Paths with "\", "..", "~", a second path after ":" or a spaced folder name stay local, and so do ones too long to check.
+const NOT_LOCAL = String.raw`(?![^\s\x60"']{257}|[^\s\x60"']{0,256}(?:\\|\.\.|(?<!~)~(?!~)|~[\\/\p{L}\p{N}_]|:(?!\/\/)[\\/]|${FOLDER_SPACE}))`
+// Not a route: a path to a file name, or one side of a folder mapping like "/users:ro".
+const TO_FILE = String.raw`[^\s?#()<>\[\]{}\x60"'|*]{0,256}\.[\p{L}\p{N}]`
+const NOT_FILE = String.raw`(?!:\S|${TO_FILE})`
+// Lowercase /users is also an API route: alone or before a placeholder, and before any name after an HTTP verb.
+const USERS_ROUTE = String.raw`\/users(?:\/(?=:(?!${TO_FILE})|[<\[]|\$?\{(?!USER\b)|$|[\s?#,;!)\x60"'|*])|(?![^\s?#()<>\[\]{}\x60"'|*]*[\\/])${END}${NOT_FILE})${NOT_LOCAL}`
+const VERB_ROUTE = String.raw`(?<=\b(?:GET|POST|PUT|PATCH|DELETE|OPTIONS)[ \t\x60*|]{1,6})\/users${END}${NOT_FILE}${NOT_LOCAL}`
 const REMOTE = String.raw`(?<![\w.+-])(?!${FILE_SCHEME})${URL_SCHEME}`
 // Whole references first; remote URL targets are skipped before looking for another reference.
 // The guard is checked before each character of a bare path.
@@ -56,7 +64,7 @@ const referenceWith = (guard: string): RegExp =>
       String.raw`\[(?<label>${LABEL})\]\((?<link>${DESTINATION})(?<!\\)\)`,
       String.raw`<(?<slack>[^<>|\n]{1,4096})(?:\|(?<slackLabel>[^<>\n]{0,1000}))?>`,
       String.raw`(?<remote>${REMOTE})`,
-      String.raw`(?<bare>${BARE_BOUNDARY}(?:${wslPath(guard)}|${QUOTED_PATH}|(?:${LOCAL_ROOT}|${UNC_SLASH_BARE})${END}${pathChars(guard)}))`
+      String.raw`(?<bare>${BARE_BOUNDARY}(?!${USERS_ROUTE}|${VERB_ROUTE})(?:${wslPath(guard)}|${QUOTED_PATH}|(?:${LOCAL_ROOT}|${UNC_SLASH_BARE})${END}${pathChars(guard)}))`
     ].join('|'),
     'gu'
   )
