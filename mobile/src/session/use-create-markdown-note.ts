@@ -14,13 +14,21 @@ import { interpretOrThrowRefusalMessage } from '../transport/rpc/rpc-refusal-mes
 export function useCreateMarkdownNote(
   scope: Pick<
     MobileSessionGroups,
-    'route' | 'connection' | 'creation' | 'feedback' | 'tabReconciliation'
+    | 'route'
+    | 'connection'
+    | 'creation'
+    | 'feedback'
+    | 'selection'
+    | 'tabState'
+    | 'tabReconciliation'
   >
 ) {
   const { worktreeId } = scope.route
   const { client } = scope.connection
   const { creatingMarkdown, setCreatingMarkdown, setCreateError } = scope.creation
   const { scheduleDelayedAction, showToast } = scope.feedback
+  const { switchSessionTabRef } = scope.selection
+  const { sessionTabsRef, tabSwitchSeqRef } = scope.tabState
   const { fetchSessionTabs } = scope.tabReconciliation
   const hostUpdate = useHostUpdateToast()
   return async function handleCreateMarkdownNote() {
@@ -30,6 +38,21 @@ export function useCreateMarkdownNote(
 
     setCreatingMarkdown(true)
     setCreateError('')
+    const switchSeq = ++tabSwitchSeqRef.current
+    // The phone keeps its own tab when the computer opens one, so it picks the note itself, unless the
+    // person went to another tab meanwhile.
+    const showNote = async (relativePath: string): Promise<void> => {
+      if (tabSwitchSeqRef.current !== switchSeq) {
+        return
+      }
+      await fetchSessionTabs()
+      const note = sessionTabsRef.current.find(
+        (tab) => tab.type === 'markdown' && tab.relativePath === relativePath
+      )
+      if (note && tabSwitchSeqRef.current === switchSeq) {
+        switchSessionTabRef.current?.(note)
+      }
+    }
 
     try {
       const worktree = `id:${worktreeId}`
@@ -61,7 +84,10 @@ export function useCreateMarkdownNote(
           { timeoutMs: 15_000 }
         )
         interpretOrThrowRefusalMessage(() => sourceFileOpenRun.interpret(openResponse), '')
-        scheduleDelayedAction(() => void fetchSessionTabs(), 300)
+        // The computer lists the tab a moment after its answer.
+        for (const delayMs of [300, 900, 1800]) {
+          scheduleDelayedAction(() => void showNote(relativePath), delayMs)
+        }
         return
       }
       throw new Error(
