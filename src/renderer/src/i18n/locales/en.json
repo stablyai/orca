@@ -1257,6 +1257,20 @@
         "sourceMissingDescription": "Choose where to refresh from.",
         "chooseSource": "Choose source…"
       }
+    },
+    "agentPreview": {
+      "region": "Agent browser preview",
+      "next": "Show the next page",
+      "unpin": "Let previews close when idle",
+      "pin": "Keep previews open",
+      "open": "Open this page",
+      "expand": "Expand preview",
+      "collapse": "Collapse preview",
+      "close": "Close preview",
+      "waiting": "Waiting for the first frame…",
+      "errorTitle": "The browser preview hit an error.",
+      "errorDescription": "Retry the preview; the agent keeps working in its browser tab.",
+      "untitled": "Agent browsing"
     }
   },
   "editor": {

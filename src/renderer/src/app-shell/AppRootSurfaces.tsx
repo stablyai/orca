@@ -32,6 +32,7 @@ import { OrcaYamlTrustDialogHost } from '../components/sidebar/workspace-creatio
 import { HookQuestionOverComposer } from '../components/sidebar/workspace-creation/hook-trust/HookQuestionOverComposer'
 import { MacosUpdateRequirementHost } from '../components/macos-update-requirement/MacosUpdateRequirementHost'
 import { shouldRenderPetOverlay } from '../components/pet/pet-overlay-visibility'
+import { BrowserAgentPreviewHost } from '../components/browser-pane/agent-preview/BrowserAgentPreviewHost'
 import {
   isSecondaryAppWindow,
   useWindowSupportsStatusBar
@@ -219,6 +220,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
           </ModalBoundary>
         ) : null}
         <AgentCliUpdateFailedDialogHost />
+        <BrowserAgentPreviewHost />
         <AgentHookNotices />
         {/* The viewer must outlive the virtualized chat row that opened it. */}
         {activeModal === 'diagram-viewer' ? (

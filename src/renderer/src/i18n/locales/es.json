@@ -27804,6 +27804,20 @@
     },
     "popup": {
       "unknownOrigin": "desconocido"
+    },
+    "agentPreview": {
+      "region": "Vista previa del navegador del agente",
+      "next": "Mostrar la página siguiente",
+      "unpin": "Dejar que las vistas previas se cierren en reposo",
+      "pin": "Mantener las vistas previas abiertas",
+      "open": "Abrir esta página",
+      "expand": "Desplegar la vista previa",
+      "collapse": "Plegar la vista previa",
+      "close": "Cerrar la vista previa",
+      "waiting": "Esperando el primer fotograma…",
+      "errorTitle": "La vista previa del navegador ha fallado.",
+      "errorDescription": "Vuelve a intentarlo; el agente sigue trabajando en su pestaña del navegador.",
+      "untitled": "Agente navegando"
     }
   },
   "runtimeRpc": {

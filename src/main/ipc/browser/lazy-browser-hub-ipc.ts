@@ -54,6 +54,7 @@ export const BROWSER_HUB_IPC_CHANNELS = [
   'browser:insertDictationText',
   'browser:setGrabMode',
   'browser:captureCleanPage',
+  'browser:captureAgentPreview',
   'browser:awaitGrabSelection',
   'browser:setGrabLabelAvoidArea',
   'browser:grabPickedElementPresent',

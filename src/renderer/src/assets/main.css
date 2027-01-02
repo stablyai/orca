@@ -210,6 +210,7 @@
   --color-terminal-pane-title-on-light-input-bg: var(--terminal-pane-title-on-light-input-bg);
   --color-terminal-pane-title-on-light-separator: var(--terminal-pane-title-on-light-separator);
   --color-ai-action-accent: var(--ai-action-accent);
+  --color-agent-preview-accent: var(--agent-preview-accent);
   --color-status-success: var(--status-success);
   --color-status-success-background: var(--status-success-background);
   --color-status-success-border: var(--status-success-border);
@@ -426,6 +427,8 @@
   --ring: #a1a1a1;
   --terminal-pane-locate: var(--color-blue-600);
   --ai-action-accent: var(--color-violet-500);
+  /* The floating agent browser preview's working state: Orca's agent terracotta. */
+  --agent-preview-accent: #d97757;
   /* Use one question hue across surfaces, distinct from working-yellow. */
   --agent-question: var(--color-orange-600);
   /* The working-state yellow every agent working/monitoring glyph paints. */
@@ -635,6 +638,7 @@
   --ring: #737373;
   --terminal-pane-locate: var(--color-blue-400);
   --ai-action-accent: var(--color-violet-400);
+  --agent-preview-accent: #e08a6b;
   --agent-question: var(--color-orange-500);
   --agent-working-text: var(--color-yellow-400);
   --agent-question-text: var(--color-orange-300);
@@ -6680,6 +6684,42 @@ body[data-tab-create-menu-open] [data-contextual-tour-overlay='workspace-agent-s
 /* The descendant pause above doesn't reach pseudo-elements. */
 [data-animation-offscreen] .browser-agent-cursor-glow::before {
   animation-play-state: paused;
+}
+
+/* The floating agent preview's header rule: a terracotta sweep while the agent acts. */
+.browser-agent-preview-shimmer {
+  overflow: hidden;
+}
+
+.browser-agent-preview-shimmer::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 42%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--agent-preview-accent) 85%, transparent),
+    transparent
+  );
+  animation: browser-agent-preview-sweep 1.45s ease-in-out infinite;
+}
+
+@keyframes browser-agent-preview-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(240%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .browser-agent-preview-shimmer::before {
+    width: 100%;
+    animation: none;
+    opacity: 0.5;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
