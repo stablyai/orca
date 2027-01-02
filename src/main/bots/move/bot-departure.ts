@@ -6,6 +6,7 @@ import type { BotDeparture, BotMoveIdentity } from '#shared/bots/move/bot-move'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import type { BotControllerDependencies } from '../core/bot-controller'
 import { persistBotStore, requireBotStore, type BotStore } from '../core/bot-controller-store'
+import type { BotShareRoles } from '../team-share/bot-share-roles'
 import { stepBotMove } from './bot-move-server'
 
 const ASK_AGAIN_MS = 3_000
@@ -17,7 +18,7 @@ type Ended = 'here' | 'gone'
 type Move = Pick<BotMoveIdentity, 'botId' | 'moveId'>
 
 export function botDepartures(
-  deps: () => BotControllerDependencies,
+  deps: () => BotControllerDependencies & { shareRoles?: Pick<BotShareRoles, 'saveTeams'> },
   /** The bots queue: one change of a bot at a time. */
   queue: <T>(work: (store: BotStore) => Promise<T>) => Promise<T>,
   wait: (ms: number) => Promise<void> = (ms) => new Promise((done) => setTimeout(done, ms).unref())
@@ -66,6 +67,12 @@ export function botDepartures(
           saved.updateFolderWorkspace(bot.folderWorkspaceId, { isArchived: false })
         }
         throw error
+      }
+      if (bot) {
+        // Its team went along: nobody's access changed, and a bot that comes back brings its own.
+        await deps()
+          .shareRoles?.saveTeams(new Map([[botId, null]]), botId)
+          .catch((error: unknown) => console.warn('[bots] a moved bot’s team stayed', error))
       }
       if (bot || !row || !before) {
         // Lists say that it moves. The connection to the cloud may have stayed only for this move.
