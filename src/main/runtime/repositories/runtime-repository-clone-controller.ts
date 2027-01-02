@@ -12,7 +12,7 @@ import type { CloneTargetArgs, CloneTargetCheck } from '#shared/git/clone/clone-
 import { admitClonePath } from '../../wsl/host-lifecycle/wsl-offline-project-admission'
 import { errorMessage } from '#shared/errors/error-message'
 import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
-import { ensureDirectory } from '../../filesystem/ensure-directory'
+import { ensureDirectory, withoutStrayTrailingSpace } from '../../filesystem/ensure-directory'
 import { getRepoName } from '../../git/repositories/repository-name'
 import { prepareLocalWorktreeRootForRepo } from '../../workspaces/creation/worktree-root-preparation'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
@@ -92,7 +92,11 @@ export class RuntimeRepositoryCloneController {
       import('../../git/repositories/cloning/repo-clone-path')
     ])
     return checkCloneTarget(
-      { ...args, url: args.url.trim(), destination: args.destination.trimStart() },
+      {
+        ...args,
+        url: args.url.trim(),
+        destination: await withoutStrayTrailingSpace(args.destination.trimStart())
+      },
       (pathKeys) =>
         findRegistrationCandidateAt(store, pathKeys, getClonePathComparisonKey, executionHostId),
       LOCAL_EXECUTION_HOST_ID
@@ -111,7 +115,9 @@ export class RuntimeRepositoryCloneController {
     if (!store) {
       throw new Error('runtime_unavailable')
     }
-    const trimmedDestination = withoutWin32Namespace(destination.trimStart())
+    const trimmedDestination = await withoutStrayTrailingSpace(
+      withoutWin32Namespace(destination.trimStart())
+    )
     if (!trimmedDestination) {
       throw new Error('Clone destination is required')
     }
