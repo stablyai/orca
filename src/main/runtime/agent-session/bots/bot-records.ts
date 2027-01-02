@@ -17,6 +17,7 @@ export function createBotRecords(
     forget: (botId: string) => Promise<void>
     forgetLogins: (botId: string) => Promise<void>
     servedProfileId: () => string | null
+    teamBotReports: BotControllerDependencies['teamBotReports']
   }
 ): BotController {
   const listAutomations = () => host.store?.listAutomations() ?? []
@@ -54,6 +55,10 @@ export function createBotRecords(
         }
       }
     },
+    releaseHeldMail: (id) =>
+      void import('../../../bots/chats/bot-paused-mail')
+        .then(({ releaseHeldBotMail }) => releaseHeldBotMail(host.service, { id }))
+        .catch((error: unknown) => console.warn('[bots] could not resume a bot that stays', error)),
     connectorCloud: () => host.service.parts.bots.getConnectorCloud(),
     openMovedCards: async (botId) => {
       const { openMovedCards } = await import('../../../bots/move/bot-move-records')
@@ -64,14 +69,24 @@ export function createBotRecords(
       await installBotChat({ runtime: host.service }, ...args)
     },
     unlockDepartedChats: async ({ moveId }) => {
-      const { unlockBotChats } = await import('../../rpc/methods/chat-move')
-      await unlockBotChats({ runtime: host.service }, moveId)
+      const { endBotChats } = await import('../../rpc/methods/chat-move')
+      await endBotChats({ runtime: host.service }, moveId, 'cancelled')
+    },
+    changedInDepartingBot: async (move) => {
+      const { changedInMovingBot } = await import('../../rpc/methods/bot-move-copy')
+      return changedInMovingBot({ runtime: host.service }, move)
+    },
+    endDepartedChats: async ({ moveId, botId }) => {
+      await parts.leaveGroups(botId)
+      const { endBotChats } = await import('../../rpc/methods/chat-move')
+      await endBotChats({ runtime: host.service }, moveId, 'arrived')
     },
     forgetLogins: parts.forgetLogins,
     leaveBotGroups: parts.leaveGroups,
     botsRoot: () => botsRootFolder(),
     slackIconsRoot: () => join(getProfileUserDataPath(), 'bot-slack-icons'),
     shareRolesFile: () => join(getProfileUserDataPath(), 'bot-share-roles.json'),
+    teamBotReports: parts.teamBotReports,
     filesystem: localBotHomeFilesystem,
     accountUserId: () => {
       const profileId = parts.servedProfileId()

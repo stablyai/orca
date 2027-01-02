@@ -44,6 +44,9 @@ const bundle = await build({
   ],
   build: { write: false, lib: { entry: fixture, formats: ['iife'], name: 'ChromeFixture' } }
 })
+if (process.argv.includes('--build-only')) {
+  process.exit()
+}
 assert.ok(Array.isArray(bundle))
 const { output } = bundle[0]
 const css = output.find((file) => file.type === 'asset' && file.fileName.endsWith('.css'))

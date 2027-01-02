@@ -120,6 +120,8 @@ export type AcpModelDiscovery =
       ): Promise<AgentSessionModelOption[]>
       listingNamesConfiguredModel: boolean
       listsInChatFolder?: true
+      /** The agent answered with built-in rows because it couldn't reach its model server. */
+      isOfflineFallback?(initialized: InitializeResponse): boolean
     }
   | {
       kind: 'command'

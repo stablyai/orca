@@ -123,6 +123,7 @@ function opened(more: Partial<ConstructorParameters<typeof BotWishes>[0]> = {}):
       }
     },
     memory,
+    soul: { wrote: () => {} },
     changed: () => {},
     onTeam: (botId) => shareRoles.hasMembers(botId),
     ownerName: () => 'Maya Lind',

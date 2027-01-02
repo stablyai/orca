@@ -9,8 +9,12 @@ import { persistBotStore, requireBotStore, type BotStore } from '../core/bot-con
 import { stepBotMove } from './bot-move-server'
 
 const ASK_AGAIN_MS = 3_000
+/** Longer than the cloud takes to hand out again what was turned away. */
+const COMES_AGAIN_MS = 60_000
 
 type Ended = 'here' | 'gone'
+/** A step of an earlier move changes nothing in a later one of the same bot. */
+type Move = Pick<BotMoveIdentity, 'botId' | 'moveId'>
 
 export function botDepartures(
   deps: () => BotControllerDependencies,
@@ -20,6 +24,7 @@ export function botDepartures(
 ) {
   const lanes = new Map<string, Promise<void>>()
   const calledOff = new Map<string, Promise<Ended>>()
+  const turnedAwayAt = new Map<string, number>()
   const store = () => requireBotStore(deps().getStore())
   const rowOf = (botId: string) => store().parts.bots.getBotOfferRow('botDeparture', botId)
   /** The steps of one bot's move, one at a time. */
@@ -41,6 +46,7 @@ export function botDepartures(
         // Deleted meanwhile, so it goes nowhere any more.
         saved.parts.bots.saveBotOfferRow('botDeparture', botId)
         await persistBotStore(saved)
+        deps().notifyBotsWritten(false)
         throw new Error('bot_move_changed')
       }
       const bot = row?.state === 'gone' ? listed : undefined
@@ -58,14 +64,16 @@ export function botDepartures(
         }
         throw error
       }
-      if (bot) {
-        deps().notifyBotsWritten(true)
+      if (bot || !row) {
+        // The connection to the cloud may have stayed only for this move.
+        deps().notifyBotsWritten(bot !== undefined)
       }
     })
 
   const stay = async (botId: string, { move }: BotDeparture): Promise<Ended> => {
     await deps().unlockDepartedChats?.(move)
     await save(botId, undefined)
+    deps().releaseHeldMail?.(botId)
     return 'here'
   }
   /** Tried again at every start until it worked. */
@@ -83,17 +91,27 @@ export function botDepartures(
       console.warn('[bots] could not end the chats of a bot that moved away', error)
     )
   const leave = async (botId: string, { move }: BotDeparture): Promise<Ended> => {
-    await save(botId, { move, state: 'gone' })
+    const compare = async () => (await deps().changedInDepartingBot?.(move)) ?? null
+    const left = await compare().catch((error: unknown) => {
+      console.warn('[bots] could not compare a bot that moved away with its copy', error)
+      return null
+    })
+    const isWhole = left && left.files.length + left.records.length === 0
+    await save(botId, { move, state: 'gone', ...(isWhole ? {} : { left }) })
     await endedChats(botId)
     return 'gone'
   }
 
   /** Null while nobody knows. `cancel`: calls the move off unless the other computer was first. */
-  const ask = (botId: string, step?: 'open' | 'cancel') =>
+  const ask = ({ botId, moveId }: Move, step?: 'open' | 'cancel') =>
     inLane(botId, async (): Promise<Ended | 'open' | { refused: string } | null> => {
       let row = rowOf(botId)
-      if (!row || row.state === 'gone') {
-        return row ? 'gone' : 'here'
+      const earlier = row
+      if (row?.move.moveId !== moveId) {
+        return 'here'
+      }
+      if (row.state === 'gone') {
+        return 'gone'
       }
       const cloud = deps().connectorCloud?.()
       const account = cloud?.signedInAccount() ?? undefined
@@ -106,8 +124,19 @@ export function botDepartures(
         row = { ...row, state: 'open', account }
         await save(botId, row)
       }
+      const { move } = row
+      // Waiting for the connection takes a while, in which another account can sign in.
+      const send = async () =>
+        cloud?.signedInAccount() === account ? stepBotMove(cloud!, store(), move, step) : 'unsent'
+      // The cloud knows only the bots that a hello listed. The connection then stays until the bot went or stays.
       const answer =
-        cloud && account === row.account ? await stepBotMove(cloud, store(), row.move, step) : null
+        cloud && account === row.account
+          ? await (step === 'open' ? cloud.withConnection(send, { attended: true }) : send())
+          : null
+      if (answer === 'unsent') {
+        await (earlier?.state === 'locked' && save(botId, earlier))
+        return null
+      }
       if (!answer || ('refused' in answer && answer.refused === 'unreachable')) {
         return null
       }
@@ -124,14 +153,14 @@ export function botDepartures(
     })
 
   /** Ends with the bot at work here, or with the other computer: whoever was first at the cloud. */
-  const callOff = (botId: string): Promise<Ended> => {
-    const running = calledOff.get(botId)
+  const callOff = (move: Move): Promise<Ended> => {
+    const running = calledOff.get(move.moveId)
     if (running) {
       return running
     }
     const run = (async () => {
       for (;;) {
-        const ended = await ask(botId, 'cancel').catch((error: unknown) => {
+        const ended = await ask(move, 'cancel').catch((error: unknown) => {
           console.warn('[bots] could not call off a move; trying again', error)
           return null
         })
@@ -140,18 +169,31 @@ export function botDepartures(
         }
         await wait(ASK_AGAIN_MS)
       }
-    })().finally(() => calledOff.delete(botId))
-    calledOff.set(botId, run)
+    })().finally(() => calledOff.delete(move.moveId))
+    calledOff.set(move.moveId, run)
     return run
   }
 
   return {
     /** The bots that are being moved and are not decided. */
     leaving: (): ReadonlySet<string> => deps().getStore()?.parts.bots.getLeavingBots() ?? new Set(),
+    /** Whether a message that comes in for this bot isn't taken now, as the bot is being moved or went. The
+     *  caller confirms nothing, so it comes again. It ends the move, which waits until the bot has answered. */
+    turnsAway: (botId: string): boolean => {
+      const row = deps().getStore()?.parts.bots.getBotOfferRow('botDeparture', botId)
+      if (row && row.state !== 'gone') {
+        turnedAwayAt.set(botId, Date.now())
+        void callOff(row.move)
+      }
+      return row !== undefined
+    },
     lock: (move: BotMoveIdentity) =>
       inLane(move.botId, async () => {
         if (rowOf(move.botId)) {
           throw new Error('bot_move_changed')
+        }
+        if (Date.now() - (turnedAwayAt.get(move.botId) ?? 0) < COMES_AGAIN_MS) {
+          throw new Error('bot_move_busy')
         }
         // One without an account, or whose cloud knows no moves, could never be opened or called off.
         const cloud = deps().connectorCloud?.()
@@ -161,14 +203,26 @@ export function botDepartures(
         }
         await save(move.botId, { move, state: 'locked' })
       }),
+    /** Runs `save`, which locks a chat, while the move still holds its bot: calling it off waits for that, and
+     *  then finds the lock. Null once the move holds it no more. */
+    lockChat: async <T>(moveId: string, save: () => Promise<T>): Promise<T | null> => {
+      const held = () =>
+        store()
+          .parts.bots.getBotDepartures()
+          .find(([, { move, state }]) => move.moveId === moveId && state === 'locked')?.[0]
+      const botId = held()
+      return botId === undefined ? null : inLane(botId, async () => (held() ? save() : null))
+    },
     /** Says that the other computer may take it, and later how that stands. */
-    open: (botId: string) => ask(botId, 'open'),
-    hear: (botId: string) => ask(botId),
+    open: (move: Move) => ask(move, 'open'),
+    hear: (move: Move) => ask(move),
+    /** What the other computer doesn't have of a bot that went. */
+    leftBehind: (botId: string) => rowOf(botId)?.left,
     callOff,
     /** At start, when nothing copies any more: the move is called off unless the bot went. */
     resume: (): void => {
-      for (const [botId, { state }] of store().parts.bots.getBotDepartures()) {
-        void (state === 'gone' ? inLane(botId, () => endedChats(botId)) : callOff(botId))
+      for (const [botId, { state, move }] of store().parts.bots.getBotDepartures()) {
+        void (state === 'gone' ? inLane(botId, () => endedChats(botId)) : callOff(move))
       }
     }
   }

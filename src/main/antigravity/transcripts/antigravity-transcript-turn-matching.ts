@@ -47,6 +47,8 @@ export type AntigravityAssistantText = {
 
 export type AntigravityTranscriptTurn = AntigravityAssistantText & {
   user: DecodedAntigravityStep | null
+  /** Every model step, with those agy discarded. */
+  steps: readonly DecodedAntigravityStep[]
   assistants: DecodedAntigravityStep[]
   /** Set when agy discarded steps, which the turn's own text still counts. `steps` are those a later reply replaced. */
   discards?: { steps: readonly DecodedAntigravityStep[]; keptText: AntigravityAssistantText }

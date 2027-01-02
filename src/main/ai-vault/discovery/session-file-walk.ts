@@ -47,7 +47,11 @@ export async function forEachSessionFile(
 export async function walkSessionDirectory(
   dirPath: string,
   options: SessionFileWalkOptions,
-  onFile: (path: string) => void | Promise<void>,
+  onFile: (
+    path: string,
+    layout?: CachedDirectoryLayout,
+    entryIndex?: number
+  ) => void | Promise<void>,
   depth: number,
   readListing?: (dirPath: string, depth: number) => Promise<DirectoryWalkListing>
 ): Promise<void> {
@@ -95,7 +99,9 @@ export async function walkSessionDirectory(
     if (isFile && options.extensions.has(extname(name).toLowerCase())) {
       const fullPath = join(dirPath, name)
       if (options.filePredicate?.(fullPath) ?? true) {
-        const observation = onFile(fullPath)
+        const observation = isCachedDirectoryLayout(entries)
+          ? onFile(fullPath, entries, i)
+          : onFile(fullPath)
         if (observation) {
           await observation
         }

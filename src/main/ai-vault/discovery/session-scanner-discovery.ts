@@ -26,6 +26,7 @@ import {
   openAiVaultScanSource
 } from '../scan-lifecycle/ai-vault-scan-progress'
 import type {
+  CachedDirectoryLayout,
   SessionDiscoveredFile,
   SessionDiscoveryStatCache
 } from './session-discovery-stat-cache'
@@ -200,8 +201,16 @@ export async function discoverFiles(args: {
     signal: args.signal
   })
 
-  function queueNativeFile(path: string): void | Promise<void> {
-    const reused = args.excludeFile ? undefined : statCache?.reusable(path, allowZeroDevice)
+  function queueNativeFile(
+    path: string,
+    layout?: CachedDirectoryLayout,
+    entryIndex?: number
+  ): void | Promise<void> {
+    const reused = args.excludeFile
+      ? undefined
+      : layout !== undefined && entryIndex !== undefined
+        ? statCache?.reusableLayoutEntry(layout, entryIndex, path, allowZeroDevice)
+        : statCache?.reusable(path, allowZeroDevice)
     return reused ? statReuseBypass.queueReused(reused) : pushNativePath(path)
   }
 
@@ -219,7 +228,7 @@ export async function discoverFiles(args: {
           if (args.signal?.aborted) {
             break
           }
-          files.push(...(await observe(path)))
+          files.push(...(await observe(path, !args.excludeFile)))
         }
         return files
       })
@@ -227,11 +236,10 @@ export async function discoverFiles(args: {
     return observations.flat()
   }
 
-  async function observe(path: string): Promise<SessionFileObservation[]> {
-    const maybeReused = statReuseBypass.resolveReusable(
-      statCache?.reusable(path, allowZeroDevice),
-      path
-    )
+  async function observe(path: string, skipReuse = false): Promise<SessionFileObservation[]> {
+    const maybeReused = skipReuse
+      ? undefined
+      : statReuseBypass.resolveReusable(statCache?.reusable(path, allowZeroDevice), path)
     const reused = maybeReused && 'then' in maybeReused ? await maybeReused : maybeReused
     if (!reused && args.signal?.aborted) {
       return []

@@ -300,7 +300,11 @@ export function createAcpModelCatalogProbe(
                 assertStructuredAgentResolutionCurrent(operation)
                 observeAcpForkSupport(spec.agent, initialized)
                 gate.sessionStarted()
-                return listing.read(initialized, connection, workspace || undefined)
+                const listed = await listing.read(initialized, connection, workspace || undefined)
+                if (listing.isOfflineFallback?.(initialized)) {
+                  coverage.offlineFallback = true
+                }
+                return listed
               },
               run
             )
