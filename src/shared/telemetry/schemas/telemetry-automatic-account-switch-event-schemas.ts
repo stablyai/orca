@@ -268,7 +268,7 @@ export const automaticAccountSwitchContinuedSchema = lazyZodSchema(() =>
 export const automaticAccountSwitchLimitReachedSchema = lazyZodSchema(() =>
   z
     .object({
-      provider: automaticAccountSwitchProviderSchema,
+      provider: z.enum([...AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS, 'cursor']),
       surface: automaticAccountSwitchSurfaceSchema,
       runtime: automaticAccountSwitchRuntimeSchema,
       repeat_account: z.literal(true).optional(),

@@ -10,6 +10,10 @@ import type {
   AutomaticSwitchProvider,
   AutomaticSwitchTerminalLimit
 } from '../../../../providers/accounts/automatic-switch-adapter'
+import {
+  detectCursorTerminalUsageLimit,
+  type CursorTerminalScreen
+} from '../../../terminal/recovery/cursor-terminal-usage-limit'
 import { failureRequestError } from './chat-worker-error-words'
 import { redactFailure } from './worker-turn-stop-wording'
 import type { WorkerRequestError } from './worker-turn-stop-report'
@@ -20,12 +24,32 @@ export type TerminalAdapterLimitMatch = {
   limit: AutomaticSwitchTerminalLimit
 }
 
+type TerminalRequestErrorOptions = {
+  adapterLimit?: TerminalAdapterLimitMatch | null
+  reasonText?: string
+  screen?: CursorTerminalScreen
+  cursorRow?: AgentStatusIpcPayload
+}
+
+function cursorStopLimit(row: AgentStatusIpcPayload, options?: TerminalRequestErrorOptions) {
+  if (row.agentType !== 'cursor' || options?.adapterLimit) {
+    return null
+  }
+  const cursorRow = options?.cursorRow?.agentType === 'cursor' ? options.cursorRow : row
+  return detectCursorTerminalUsageLimit(
+    cursorRow,
+    cursorRow.mainAgent?.stateStartedAt ?? row.mainAgent?.stateStartedAt ?? Date.now(),
+    options?.screen
+  )
+}
+
 /** The typed failure a terminal agent's turn ended on; null when it named none Orca words. */
 export function terminalRequestError(
   row: AgentStatusIpcPayload,
-  options?: { adapterLimit?: TerminalAdapterLimitMatch | null; reasonText?: string }
+  options?: TerminalRequestErrorOptions
 ): WorkerRequestError | null {
   const adapterLimit = options?.adapterLimit
+  const cursorLimit = cursorStopLimit(row, options)
   // A time-only reset is read against when the turn stopped: a pane restored later keeps that day.
   const fact = adapterLimit
     ? agentSessionFailureFact('usageLimitReached', {
@@ -36,13 +60,18 @@ export function terminalRequestError(
       })
     : row.agentType === 'claude'
       ? claudeStopFailureFact(row.mainAgent?.failure, row.mainAgent?.stateStartedAt ?? Date.now())
-      : null
+      : cursorLimit
+        ? agentSessionFailureFact('usageLimitReached', {
+            usageLimit: cursorLimit.limit,
+            detail: providerDiagnostic(cursorLimit.detail, 'person')
+          })
+        : null
   if (!fact) {
     return null
   }
-  const provider = adapterLimit?.provider ?? 'claude'
+  const provider = adapterLimit?.provider ?? (cursorLimit ? 'cursor' : 'claude')
   const words = agentSessionFailureWords(fact, {
-    agentName: adapterLimit?.label ?? 'Claude',
+    agentName: adapterLimit?.label ?? (cursorLimit ? 'Cursor' : 'Claude'),
     ...(provider === 'claude' || provider === 'codex' ? { provider } : {}),
     surface: 'row'
   })
