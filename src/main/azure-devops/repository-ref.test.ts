@@ -133,3 +133,45 @@ it('parses Azure DevOps SCP SSH remotes with spaces in project or repository nam
     expect(parseAzureDevOpsRepoRef(invalid), invalid).toBeNull()
   }
 })
+
+it('skips _full and _optimized segments in Azure DevOps limited-refs clone URLs', () => {
+  expect(
+    parseAzureDevOpsRepoRef('https://contoso.visualstudio.com/Project/_git/_full/Repo')
+  ).toEqual({
+    host: 'contoso.visualstudio.com',
+    organization: 'contoso',
+    project: 'Project',
+    repository: 'Repo',
+    apiBaseUrl: 'https://contoso.visualstudio.com/Project',
+    webBaseUrl: 'https://contoso.visualstudio.com/Project/_git/Repo'
+  })
+  expect(parseAzureDevOpsRepoRef('https://dev.azure.com/contoso/_git/_full/Repo')).toEqual({
+    host: 'dev.azure.com',
+    organization: 'contoso',
+    project: 'Repo',
+    repository: 'Repo',
+    apiBaseUrl: 'https://dev.azure.com/contoso/Repo',
+    webBaseUrl: 'https://dev.azure.com/contoso/Repo/_git/Repo'
+  })
+  expect(
+    parseAzureDevOpsRepoRef('git@ssh.dev.azure.com:v3/contoso/Project/_optimized/Repo')
+  ).toEqual({
+    host: 'dev.azure.com',
+    organization: 'contoso',
+    project: 'Project',
+    repository: 'Repo',
+    apiBaseUrl: 'https://dev.azure.com/contoso/Project',
+    webBaseUrl: 'https://dev.azure.com/contoso/Project/_git/Repo'
+  })
+  expect(parseAzureDevOpsRepoRef('https://dev.azure.com/contoso/Project/_git/_full')).toEqual({
+    host: 'dev.azure.com',
+    organization: 'contoso',
+    project: 'Project',
+    repository: '_full',
+    apiBaseUrl: 'https://dev.azure.com/contoso/Project',
+    webBaseUrl: 'https://dev.azure.com/contoso/Project/_git/_full'
+  })
+  expect(
+    parseAzureDevOpsRepoRef('https://dev.azure.com/contoso/Project/_git/_full/pullrequest/42')
+  ).toBeNull()
+})

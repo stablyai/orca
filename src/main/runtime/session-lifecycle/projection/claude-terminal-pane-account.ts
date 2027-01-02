@@ -29,7 +29,7 @@ export function claudeTerminalPaneAccount(
   }
   const rows = rt
     .getAgentStatusRowsForPane(pane.paneKey)
-    .filter((c) => conversationAgentOf(c.agentType) === 'claude')
+    .filter((c) => conversationAgentOf(c.agentType, c.harness) === 'claude')
   if (
     rows.some((row) => row.providerSessionOnly) ||
     // Only the new conversation's own hook proves which folder it runs in.

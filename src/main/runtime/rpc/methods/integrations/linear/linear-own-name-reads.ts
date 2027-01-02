@@ -33,7 +33,10 @@ import {
   collectionMeta,
   pickSearchIssue
 } from '../../../../../linear/issues/context/issue-context-graphql'
-import { linearError } from '../../../../../linear/issues/context/linear-access-errors'
+import {
+  LinearAgentAccessError,
+  linearError
+} from '../../../../../linear/issues/context/linear-access-errors'
 import {
   issueContextResult,
   linearIssueReference
@@ -48,31 +51,51 @@ import type { OrcaRuntimeService } from '../../../../orca-runtime'
 
 type OwnNameIssue = z.infer<typeof LinearOwnNameIssue>['issue']
 
+const placeOf = ({ workspace: { id, name } }: LinearOwnName) => ({ id, name })
+
 const shown = (issue: OwnNameIssue) => ({
   ...issue,
   priorityLabel: linearPriorityLabel(issue.priority)
 })
+
+/** The issue a request names, in the workspace the bot works in and no other. */
+export async function issueNamed(
+  own: LinearOwnName,
+  request: Parameters<typeof linearIssueReference>[0],
+  runtime: OrcaRuntimeService
+): ReturnType<typeof linearIssueReference> {
+  const named = await linearIssueReference(request, (context) =>
+    runtime.linearResolveCurrentIssue(context)
+  )
+  const { currentLink, organizationUrlKey: urlKey } = named
+  const isElsewhere = currentLink?.workspaceId
+    ? currentLink.workspaceId !== own.workspace.id
+    : Boolean(urlKey && own.workspace.urlKey) &&
+      urlKey?.toLowerCase() !== own.workspace.urlKey?.toLowerCase()
+  if (isElsewhere) {
+    throw linearError(
+      'linear_invalid_workspace',
+      `That issue is in another Linear workspace than ${own.workspace.name}.`
+    )
+  }
+  if (urlKey && !own.workspace.urlKey && !currentLink?.workspaceId) {
+    // A link kept by an older Orca doesn't say its address, but the issue itself does.
+    const { issue } = await own.ask({ op: 'issue', issue: named.identifier }, LinearOwnNameIssue)
+    assertResolvedIssueMatchesOrganization({ organizationUrlKey: urlKey }, issue, {})
+  }
+  return named
+}
 
 export async function issueUnderOwnName(
   own: LinearOwnName,
   request: LinearIssueRequest,
   runtime: OrcaRuntimeService
 ): Promise<LinearIssueContextResult> {
-  const { identifier, organizationUrlKey, currentLink } = await linearIssueReference(
-    request,
-    (context) => runtime.linearResolveCurrentIssue(context)
-  )
-  if (currentLink?.workspaceId && currentLink.workspaceId !== own.workspace.id) {
-    throw linearError(
-      'linear_invalid_workspace',
-      `That issue is in another Linear workspace: pass --workspace ${currentLink.workspaceId}.`
-    )
-  }
+  const { identifier, currentLink } = await issueNamed(own, request, runtime)
   const { issue, comments, olderComments } = await own.ask(
     { op: 'issue', issue: identifier, ...(request.include.comments ? { comments: true } : {}) },
     LinearOwnNameIssue
   )
-  assertResolvedIssueMatchesOrganization({ organizationUrlKey }, issue, {})
   return issueContextResult(
     {
       issue: shown(issue),
@@ -120,7 +143,7 @@ export async function searchUnderOwnName(
     LinearOwnNameIssues
   )
   return {
-    issues: issues.map((issue) => ({ ...pickSearchIssue(shown(issue)), workspace: own.workspace })),
+    issues: issues.map((issue) => ({ ...pickSearchIssue(shown(issue)), workspace: placeOf(own) })),
     truncated: more,
     meta: {
       query: request.query,
@@ -146,22 +169,24 @@ export async function issueListUnderOwnName(
   const issues: LinearMcpIssueListResult['issues'] = []
   let after = resolveIssueListCursor(request).linearCursor
   let hasMore = true
+  let failure: LinearAgentAccessError | undefined
   const deadline = linearUncappedReadDeadline()
   // As with a person's sign-in: every match without --limit, as far as the time goes.
   while (hasMore && (limit === null || issues.length < limit) && Date.now() < deadline) {
     const first = Math.min((limit ?? Infinity) - issues.length, LINEAR_ISSUE_API_PAGE_SIZE_MAX)
     const work = { op: 'search' as const, query, team, limit: first, after }
-    const page = await own.ask(work, LinearOwnNameIssues).catch((error: unknown) => {
-      // What was read stays, with the place to go on from.
-      if (issues.length === 0) {
+    let page: z.infer<typeof LinearOwnNameIssues>
+    try {
+      page = await own.ask(work, LinearOwnNameIssues)
+    } catch (error) {
+      // What was read stays, with why it ends there and the place to go on from.
+      if (issues.length === 0 || !(error instanceof LinearAgentAccessError)) {
         throw error
       }
-      return null
-    })
-    if (!page) {
+      failure = error
       break
     }
-    issues.push(...page.issues.map((issue) => ({ ...shown(issue), workspace: own.workspace })))
+    issues.push(...page.issues.map((issue) => ({ ...shown(issue), workspace: placeOf(own) })))
     hasMore = page.more
     if (!page.next) {
       after = undefined
@@ -179,8 +204,10 @@ export async function issueListUnderOwnName(
       ...(hasMore && after ? { nextCursor: encodeIssueListCursor(own.workspace.id, after) } : {}),
       orderBy: 'updatedAt',
       workspaceId: own.workspace.id,
-      partial: false,
-      workspaceErrors: []
+      partial: failure !== undefined,
+      workspaceErrors: failure
+        ? [{ workspace: placeOf(own), code: failure.code, message: failure.message }]
+        : []
     }
   }
 }
@@ -188,7 +215,7 @@ export async function issueListUnderOwnName(
 export async function teamsUnderOwnName(own: LinearOwnName): Promise<LinearTeamListResult> {
   const { teams } = await own.ask({ op: 'teams' }, LinearOwnNameTeams)
   return {
-    teams: teams.map((team) => ({ ...team, workspace: own.workspace })),
+    teams: teams.map((team) => ({ ...team, workspace: placeOf(own) })),
     meta: {
       workspaceId: own.workspace.id,
       returned: teams.length,

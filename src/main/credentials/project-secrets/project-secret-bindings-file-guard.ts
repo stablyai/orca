@@ -1,6 +1,8 @@
 import fs from 'node:fs/promises'
+import path from 'node:path'
 import type { HostProjectSecretBinding } from '#shared/project/secrets/project-secret-types'
 import { isPlainRecord } from '#shared/validation/plain-record'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { foldLegacyRemoteBindings } from './bitbucket-binding-fold'
 
 export type PersistedSecretBindingsFile = {
@@ -47,10 +49,12 @@ export async function readBindingsForWrite(filePath: string): Promise<PersistedS
   try {
     raw = await fs.readFile(filePath, 'utf8')
   } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+    if (isDefinitiveAbsence(error)) {
       return emptyBindingsFile()
     }
-    throw error
+    throw new Error(`Could not read ${path.basename(filePath)}, so no secrets were changed.`, {
+      cause: error
+    })
   }
   const parsed: unknown = JSON.parse(raw)
   const bindings = isPlainRecord(parsed) ? (parsed.bindings ?? []) : null

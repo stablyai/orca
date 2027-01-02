@@ -29,17 +29,47 @@ export const STANDALONE_BEARER = new RegExp(
 export const bearerAfterEscape = (space: string): string =>
   String.raw`Bearer(?<=${ESCAPE}Bearer)(?<![\\/][^\s\\/:,;!?"'\x60<>)=]{0,100}%[\da-f]{2,8}Bearer)${space}+`
 const MARKER = String.raw`\[redacted:[\w-]+\]`
-// With a digit, so prose stays. Not when it may hold the start of a label, address or path, which the rules for
-// those would then miss.
+// Not when it may hold the start of a label, address or path, which the rules for those would then miss.
+const NO_LABEL = '(?<!(?:key|token|secret|pass(?:word|wd|phrase)?|pwd|bearer|authorization))'
+const SLASH = String.raw`(?<=[A-Za-z0-9./])\/(?!(?:Users|home)\/)`
+const JOINED_ON = String.raw`:\S|\\\/|(?<=~)\\|["']\w`
+// With a digit, so prose stays.
 export const bearerValue = (length: number): string =>
   String.raw`(?=(?:[A-Za-z._~+/-]|${MARKER}){0,200}\d)` +
-  String.raw`(?:[A-Za-z0-9._~+-]|(?<=[A-Za-z0-9./])\/(?!(?:Users|home)\/)|${MARKER}){${length},}` +
-  String.raw`(?<!(?:key|token|secret|pass(?:word|wd|phrase)?|pwd|bearer|authorization))=*` +
-  String.raw`(?![A-Za-z0-9._~+/=-]|:\S|\\\/|(?<=~)\\|["']\w)`
+  String.raw`(?:[A-Za-z0-9._~+-]|${SLASH}|${MARKER}){${length},}` +
+  String.raw`${NO_LABEL}=*(?![A-Za-z0-9._~+/=-]|${JOINED_ON})`
 /** Keep group 1, the word and its space: the rules that run later then find the same text before the value. */
 export const bearerValueAfterEscape = (space: string, length: number): RegExp =>
   new RegExp(`(${bearerAfterEscape(space)})${bearerValue(length)}`, 'gi')
 const BEARER_VALUE_AFTER_ESCAPE = bearerValueAfterEscape(String.raw`\s`, 1)
+
+// A percent sign, also when it is encoded again.
+const PERCENT = '%(?:25){0,3}'
+// After a whole escape or no letter or digit. Not in the user part of a URL, which has its own rules.
+const BEARER_WORD =
+  String.raw`Bearer(?<=(?:(?<![A-Za-z0-9])|${ESCAPE})Bearer)` +
+  String.raw`(?<!:\/\/[^\s\/?#&,;"'\x60]{0,100}Bearer)`
+/**
+ * The value alone after `Bearer%20`, `Bearer+` or `Bearer\u0020`, with a digit and at least `length` long.
+ * Run it after the other rules, so it takes nothing from them. Another pass may follow: the limits on what
+ * is joined on keep the labels, addresses and paths it looks for.
+ */
+export function bearerValueAfterEncodedSpace(length: number): RegExp {
+  const valueAfter = (space: string, plus: string): string => {
+    const more = String.raw`${PERCENT}(?:2[BF]|3D|7E)|\[redacted(?::[\w-]+|[_-]secret)?\]`
+    const char = String.raw`(?:[\w.~${plus}-]|${SLASH}|${more})`
+    return (
+      String.raw`(?<=${BEARER_WORD}${space})(?!\/)(?=(?:(?!\d)${char}){0,200}\d)` +
+      String.raw`${char}{${length - 1},}(?!\.)${char}${NO_LABEL}=*` +
+      String.raw`(?!\.*(?:[\w~${plus}/=-]|${more})|[.%+]*(?:(?:%\w*)?@|\\{1,4}u002[bf]|${JOINED_ON}))`
+    )
+  }
+  // Where a plus is the space, it ends the value. After another space it is part of it.
+  const afterPlus = valueAfter(String.raw`\+`, '')
+  const afterCode = valueAfter(String.raw`(?:${PERCENT}20|\\{1,4}u0020)`, '+')
+  return new RegExp(`${afterPlus}|${afterCode}`, 'gi')
+}
+export const BEARER_VALUE_AFTER_ENCODED_SPACE = bearerValueAfterEncodedSpace(16)
 
 // Strip both user:pass@ and token@ while retaining host/path diagnostics.
 // After user: a raw delimiter still belongs to the password; before it, it ends the authority.

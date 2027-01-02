@@ -296,21 +296,30 @@ export function useMobileSessionDiffComments(
 
   const clearDeliveredDiffComments = useCallback(
     async (delivered: readonly DiffComment[]): Promise<void> => {
-      const previous = diffCommentsRef.current
-      const next = removeDeliveredMobileDiffComments(previous, delivered)
-      if (next.length === previous.length) {
-        return
+      const clearShown = async (): Promise<void> => {
+        const previous = diffCommentsRef.current
+        const next = removeDeliveredMobileDiffComments(previous, delivered)
+        if (next.length === previous.length) {
+          return
+        }
+        setDiffCommentBusy(true)
+        try {
+          await saveDiffComments(next, DELIVERED_CLEANUP_REQUEST_OPTIONS)
+        } catch {
+          // saveDiffComments already restored the delivered notes.
+        } finally {
+          setDiffCommentBusy(false)
+        }
       }
-      setDiffCommentBusy(true)
-      try {
-        await saveDiffComments(next, DELIVERED_CLEANUP_REQUEST_OPTIONS)
-      } catch {
-        // saveDiffComments already restored the delivered notes.
-      } finally {
-        setDiffCommentBusy(false)
+      const shownIds = new Set(diffCommentsRef.current.map(({ id }) => id))
+      await clearShown()
+      // A reconnect's reload or a failed deletion can bring back a delivered note hidden until now.
+      if (delivered.some(({ id }) => !shownIds.has(id))) {
+        await notesSync.queue
+        await clearShown()
       }
     },
-    [saveDiffComments]
+    [notesSync, saveDiffComments]
   )
   return {
     loadDiffComments,

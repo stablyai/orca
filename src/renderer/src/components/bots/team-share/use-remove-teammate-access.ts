@@ -28,7 +28,9 @@ export type TeammateAccessRemoval = {
 export function useRemoveTeammateAccess(
   bot: Pick<Bot, 'id' | 'hostId' | 'name'>,
   /** By share, whom the team that has the agent has too: it offers it to them again. */
-  teamRoles?: Readonly<Record<string, TeamRole>>
+  teamRoles?: Readonly<Record<string, TeamRole>>,
+  /** An Admin removes them: whose computer it is, by name. */
+  owner?: string
 ): TeammateAccessRemoval {
   const t = useTranslate()
   const confirm = useConfirmationDialog()
@@ -40,11 +42,17 @@ export function useRemoveTeammateAccess(
           name: person.name
         }),
         description: [
-          t(
-            'bots.teamShare.removeAccess.body',
-            '{{firstName}} loses access to {{agent}} and their devices are disconnected from it. Their workspace on your computer closes, including its terminals, and automations made for them are paused. Their chats stay.',
-            { firstName, agent: bot.name }
-          ),
+          owner
+            ? t(
+                'bots.teamShare.removeAccess.bodyOf',
+                '{{firstName}} loses access to {{agent}} and their devices are disconnected from it. Their workspace on {{owner}}’s computer closes, including its terminals, and automations made for them are paused. Their chats stay.',
+                { firstName, agent: bot.name, owner }
+              )
+            : t(
+                'bots.teamShare.removeAccess.body',
+                '{{firstName}} loses access to {{agent}} and their devices are disconnected from it. Their workspace on your computer closes, including its terminals, and automations made for them are paused. Their chats stay.',
+                { firstName, agent: bot.name }
+              ),
           teamRoles?.[person.shareId]
             ? t(
                 'bots.teamShare.removeAccess.stillTeam',
@@ -58,7 +66,7 @@ export function useRemoveTeammateAccess(
         confirmLabel: t('bots.teamShare.removeAccess.confirm', 'Remove access')
       }
     },
-    [bot.name, t, teamRoles]
+    [bot.name, owner, t, teamRoles]
   )
   const remove = useCallback(
     (person: RemovableTeammate, dontAskAgain = false): Promise<boolean> => {

@@ -1,10 +1,11 @@
 import type { AppMenuSelectionAction } from '#shared/ui-chrome/app-menu-selection-action'
+import { decodeBase64Bytes } from '#shared/text/base64-bytes'
 import { beginWebClipboardWrite, noteClipboardWrite } from '@/lib/clipboard/clipboard-copy-order'
 import { holdBrowserAttachmentFiles } from '@/lib/files/drop/browser-attachment-files'
 import { seedCommittedAttachmentImageBlob } from '@/components/editor/document-images/local-image-src-seed'
 import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { generatedNoteImageRowsDecode } from '#shared/native-chat/media-notes/generated-note-image-rows'
-import { decodeBase64Bytes, encodeBase64Bytes } from '@/lib/base64-bytes'
+import { encodeBase64Bytes } from '@/lib/base64-bytes'
 import {
   agentSessionPastedImageName,
   type AgentSessionAttachmentClipboardTarget

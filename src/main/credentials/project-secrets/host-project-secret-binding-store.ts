@@ -215,7 +215,7 @@ export class HostProjectSecretBindingStore {
 
   deleteBinding(projectId: string, name: string): Promise<boolean> {
     return this.runSerializedWrite(async () => {
-      const data = await this.readFile()
+      const data = await readBindingsForWrite(this.getFilePath())
       const taken = takeBindingWithShadows(data.bindings, projectId, name)
       if (taken.removed.length === 0) {
         return false

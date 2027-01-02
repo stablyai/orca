@@ -137,6 +137,7 @@ export function createSharedOrcaRuntime(
   if (options.ptyHost?.areFreshLocalPtysPersistent) {
     setFreshLocalPtysPersistentCheck(runtime, options.ptyHost.areFreshLocalPtysPersistent)
   }
+  void runtime.parts.output.restorePersonTyping()
   return { runtime, observedPaneIdentities }
 }
 

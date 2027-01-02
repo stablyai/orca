@@ -6,7 +6,7 @@ const MAC_NO_DNS_CONFIGURATION_RE = /\bNo DNS configuration available\b/i
 const MAC_DNS_CONFIGURATION_RE = /^DNS configuration\b/m
 const MAC_NAMESERVER_RE = /nameserver\[\d+\]\s*:/m
 
-export function classifyMacSystemResolverHealth(scutilOutput: string): SystemResolverHealth {
+function classifyMacSystemResolverHealth(scutilOutput: string): SystemResolverHealth {
   if (MAC_NO_DNS_CONFIGURATION_RE.test(scutilOutput)) {
     return 'unhealthy'
   }

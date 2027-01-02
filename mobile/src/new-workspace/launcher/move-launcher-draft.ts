@@ -7,6 +7,7 @@ import {
 } from '../../drafts/durable-draft-fields'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { durableDraftRowKey } from '../../drafts/durable-draft-rows'
+import { flushLauncherStart, forgetClearedLauncherStart } from './launcher-start-id'
 import { forgetRestoredSource, hasRestoredSource } from './launcher-restored-source'
 
 /** The files line said of each computer, as worded then: the app's language can change. */
@@ -138,6 +139,8 @@ export async function moveLauncherDraft(
   for (const { field, text } of moved) {
     updateDurableDraftField(source, field, (current) => (current === text ? '' : current), from)
   }
+  forgetClearedLauncherStart(source)
+  await flushLauncherStart(source)
   if (origin.notice) {
     updateDurableDraftField(
       source,

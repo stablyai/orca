@@ -60,7 +60,7 @@ export type BotWhoCanAskService = {
   /** The service, e.g. "Linear", while the bot works there under its own name, not as the owner. */
   ownNameIn?: string
   /** The account the bot works as on GitHub, where its host says. */
-  gitHubAs?: string
+  gitHubAs?: string | null
   /** Its state is still being read, so `ownNameIn` isn't known yet: a review waits. */
   loading?: boolean
   /** Named in the access confirmation, e.g. "Slack" and its workspace. */
@@ -280,6 +280,7 @@ export function BotWhoCanAskList({
           others={others}
           brief
           outsiders={service.outsiders}
+          gitHubAs={service.gitHubAs}
           ownNameIn={service.ownNameIn}
           className="mt-2 text-xs leading-5 text-muted-foreground"
         />

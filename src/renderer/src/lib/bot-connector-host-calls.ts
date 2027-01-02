@@ -6,7 +6,8 @@ import {
   isSharedBotHost,
   sharedBotHostOf
 } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
-import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { isRuntimeRequestUnsent, RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { BotRequestUnsent } from '#shared/bots/connectors/bot-github-connect-run'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   BOT_SLACK_DESKTOP_ERRORS,
@@ -179,6 +180,32 @@ export function botGitHubCalls(hostId: ExecutionHostId) {
     unlink: (args: { userId?: string } = {}) => call(hostId, 'bots.github.unlink', args),
     setDefaultBot: (args: { botId: string | null; userId?: string }) =>
       call(hostId, 'bots.github.setDefaultBot', args)
+  }
+}
+
+/** Hears of the send itself: before it, the computer's version is asked, which fails in the same ways. */
+async function unlessUnsent<Result>(
+  call: (options: { beforeSend: () => void }) => Promise<Result>
+): Promise<Result> {
+  let wasSent = false
+  return await call({ beforeSend: () => (wasSent = true) }).catch((error: unknown) => {
+    throw !wasSent || isRuntimeRequestUnsent(error) ? new BotRequestUnsent() : error
+  })
+}
+
+/** Connecting an account to one bot; each call fails as the host's refusal or its absence does. */
+export function botGitHubConnectCalls(hostId: ExecutionHostId, botId: string) {
+  const target = botHostTarget(hostId)
+  return {
+    start: () =>
+      unlessUnsent((sent) => callRuntimeRpc(target, 'bots.github.connectAccount', { botId }, sent)),
+    state: (connectId: string) => callRuntimeRpc(target, 'bots.github.connectState', { connectId }),
+    use: (connectId: string) =>
+      unlessUnsent((sent) => callRuntimeRpc(target, 'bots.github.useAccount', { connectId }, sent)),
+    cancel: (connectId: string) =>
+      callRuntimeRpc(target, 'bots.github.cancelConnect', { connectId }),
+    disconnect: (login: string) =>
+      callRuntimeRpc(target, 'bots.github.disconnectAccount', { botId, login })
   }
 }
 

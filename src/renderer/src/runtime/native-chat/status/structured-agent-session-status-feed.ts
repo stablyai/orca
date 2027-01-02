@@ -102,7 +102,7 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
       places.apply(event, [], runtimeId)
       return
     }
-    const touched = new Set<string>()
+    const touched = dispatch.hasReaders() ? new Set<string>() : null
     let wholeHost = false
     if (event.type === 'snapshot') {
       // Naming metadata precedes the full status snapshot and says nothing about Sleep.
@@ -115,13 +115,15 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
         const next = new Set(event.namingActiveSessionIds)
         const moved = membershipChanges(namingActiveSessionIds, next)
         wholeHost ||= moved === null
-        moved?.forEach((sessionId) => touched.add(sessionId))
+        moved?.forEach((sessionId) => touched?.add(sessionId))
         namingActiveSessionIds = next
       }
       // Paired-host frames are unchecked; the names fold ignores a malformed list, so must this.
-      for (const note of Array.isArray(event.conversationNames) ? event.conversationNames : []) {
+      for (const note of touched && Array.isArray(event.conversationNames)
+        ? event.conversationNames
+        : []) {
         if (typeof note?.sessionId === 'string') {
-          touched.add(note.sessionId)
+          touched?.add(note.sessionId)
         }
       }
       for (const session of event.sessions) {
@@ -156,9 +158,11 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
       }
     }
     for (const sessionId of applyAgentSessionStatusEvent(snapshot, event)) {
-      touched.add(sessionId)
+      touched?.add(sessionId)
     }
-    emit(wholeHost ? null : touched)
+    if (touched) {
+      emit(wholeHost ? null : touched)
+    }
     places.apply(event, renamed, runtimeId)
   }
   const active = (candidate: number): boolean => activations.size > 0 && candidate === generation
@@ -189,16 +193,19 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
     }, delay)
   }
   // Lost contact revokes verified execution, never proves exit or settles sessions.
-  const loseConnection = (candidate: number): void => {
-    if (candidate !== generation) {
-      return
-    }
-    generation += 1
+  const revokeLive = (): void => {
     places.cutList()
     namingActiveSessionIds = null
     confirmedSessions.clear()
     revokeAgentSessionStatusLiveInPlace(snapshot)
     emit(null)
+  }
+  const loseConnection = (candidate: number): void => {
+    if (candidate !== generation) {
+      return
+    }
+    generation += 1
+    revokeLive()
     dropHandle()
     scheduleReconnect(generation)
   }
@@ -223,6 +230,12 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
       () => {
         if (active(candidate)) {
           loseConnection(candidate)
+        }
+      },
+      () => {
+        if (active(candidate)) {
+          associations.renew()
+          revokeLive()
         }
       }
     )

@@ -1,6 +1,7 @@
 import type { Bot } from '../../../../shared/bot-types'
 import { splitBotsByOlderBuildSupport } from '../../../../shared/bots/sharing/bot-older-build-support'
 import {
+  assertMembersKept,
   removeBotShares,
   splitBotShares,
   withStoredBotShares,
@@ -15,6 +16,7 @@ import type { StoreRuntimeState } from '../store-runtime-state'
 import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
 import { revokeAgentSessionPublicationFences } from '../../../runtime/agent-session/agent-session-publication-fence'
 import type { BotOfferRows } from '../../../../shared/rpc-contract/bot-remote-offer-params'
+import type { BotArrivalState } from '#shared/bots/move/bot-move'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 type BotRuntime = Pick<StoreRuntimeState, 'state'>
@@ -85,6 +87,15 @@ export class BotPersistence {
     return state[`${kind}:${key}`] as BotOfferRows[K] | undefined
   }
 
+  /** The moves here that still have something to do. */
+  getBotArrivals(): BotArrivalState[] {
+    return Object.keys(this.runtime.state).flatMap((domain) => {
+      const [kind, key] = domain.split(':')
+      const row = kind === 'botArrival' && key ? this.getBotOfferRow(kind, key) : undefined
+      return row?.home ? [row] : []
+    })
+  }
+
   saveBotOfferRow<K extends keyof BotOfferRows>(kind: K, key: string, row?: BotOfferRows[K]): void {
     const { runtime, scheduling } = this
     const domain = `${kind}:${key}`
@@ -113,6 +124,16 @@ export class BotPersistence {
     const bots = this.getBots()
     const drafts = this.runtime.state.botOfferDrafts
     return drafts ? bots.concat(Object.values(drafts)) : bots
+  }
+
+  /** Also by a saved bot this version can't read, which a later one may bring back. */
+  hasBotId(botId: string): boolean {
+    const { botsUnreadable } = this.runtime.state
+    return (
+      this.getBotsIncludingPending().some((bot) => bot.id === botId) ||
+      (Array.isArray(botsUnreadable) &&
+        botsUnreadable.some((raw) => isPlainRecord(raw) && raw.id === botId))
+    )
   }
 
   getBots(): Bot[] {
@@ -224,11 +245,19 @@ export class BotPersistence {
   /** Replaces each by id in place, or appends, in one write: the cloud's older hello takes the
    *  first bots in this order. */
   saveBot(...saved: Bot[]): void {
+    const before = this.getBots()
+    for (const bot of saved) {
+      assertMembersKept(
+        before.find(({ id }) => id === bot.id),
+        bot,
+        this.runtime.state.botShares
+      )
+    }
     revokeAgentSessionPublicationFences(saved.map((bot) => JSON.stringify(['bot', bot.id])))
     const { runtime, scheduling } = this
     const byId = new Map(saved.map((bot) => [bot.id, bot]))
     const added = new Map(byId)
-    const bots = this.getBots().map((entry) => {
+    const bots = before.map((entry) => {
       added.delete(entry.id)
       return byId.get(entry.id) ?? entry
     })

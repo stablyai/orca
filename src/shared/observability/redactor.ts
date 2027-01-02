@@ -6,6 +6,7 @@ import {
 } from './credential-assignment-redaction'
 import { redactEnvironmentLines } from './environment-line-redaction'
 import {
+  BEARER_VALUE_AFTER_ENCODED_SPACE,
   redactProviderAndKnownSecrets,
   redactRebuiltKnownSecrets,
   STANDALONE_BEARER,
@@ -14,7 +15,12 @@ import {
 } from './provider-secret-redaction'
 import { isServerPathKey, redactServerPaths } from './server-path-redaction'
 
-export { bearerAfterEscape, bearerValue, bearerValueAfterEscape } from './provider-secret-redaction'
+export {
+  bearerAfterEscape,
+  bearerValue,
+  bearerValueAfterEncodedSpace,
+  bearerValueAfterEscape
+} from './provider-secret-redaction'
 
 // Apply idempotent redaction at sink write, bundle collection and server ingest.
 // Server mode also strips product-telemetry identity keys.
@@ -81,6 +87,7 @@ export function redactProviderTokens(input: string): string {
       .replace(STANDALONE_BEARER, '[redacted:labeled-kv]')
       .replace(URL_USERINFO, '$1[redacted]@')
       .replace(URL_PASSWORD, '$1[redacted]@')
+      .replace(BEARER_VALUE_AFTER_ENCODED_SPACE, '[redacted:labeled-kv]')
   )
 }
 
@@ -102,7 +109,10 @@ export function redactString(input: string, mode: RedactorMode = 'client'): stri
 
   // Last, so no rewrite above can leave a remembered value rebuilt from its mask.
   return redactRebuiltKnownSecrets(
-    redactCredentialFlags(mode === 'server' ? redactServerPaths(out) : out)
+    redactCredentialFlags(mode === 'server' ? redactServerPaths(out) : out).replace(
+      BEARER_VALUE_AFTER_ENCODED_SPACE,
+      '[redacted:labeled-kv]'
+    )
   )
 }
 

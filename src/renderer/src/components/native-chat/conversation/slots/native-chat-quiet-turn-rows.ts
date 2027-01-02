@@ -1,4 +1,7 @@
-import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import {
+  isBackgroundTaskBlock,
+  type NativeChatMessage
+} from '#shared/native-chat/native-chat-types'
 import {
   drawsOnlyQuietMarker,
   nativeChatQuietTurns as quietTurns
@@ -165,11 +168,7 @@ export function nativeChatShownRows(
   imageSources: NativeChatMarkdownImageSources
 ): { quiet: QuietTurns; leaving: LeavingTurns; messages: readonly NativeChatMessage[] } {
   const { turnKeys, turnDiffs, openedPullRequests, workers = [], paintedCut } = input
-  const notes = foldBotItemNotes(
-    input.messages,
-    turnKeys,
-    input.isWorking || input.lifecycleWorking ? input.liveTurnKey : undefined
-  )
+  const notes = foldBotItemNotes(input.messages)
   const rows = nativeChatGeneratedImageAnswers(notes, turnKeys, settledTurnKeys, imageSources)
   const { quiet, leaving } = nativeChatQuietTurns(input, rows)
   const timedAnchors = input.botChat ? nativeChatBotTimedAnchors(rows, input.timedRows) : undefined
@@ -196,7 +195,7 @@ export function nativeChatShownRows(
 }
 
 /** A new bot's first turn when it only greeted: the intro already shows its start time, so its
- *  bar and response actions don't draw. One that ran tools (an import) or failed keeps them. */
+ *  bar and response actions don't draw. Keep the bar to open folded work or show a failure. */
 export function nativeChatBotIntroTurn(
   input: Pick<NativeChatTranscriptSlotsInput, 'turnKeys' | 'turnStatuses'>,
   messages: readonly NativeChatMessage[]
@@ -210,7 +209,8 @@ export function nativeChatBotIntroTurn(
   const verdict = turnStatuses.completedByTurn[key]?.verdict
   const ranTools = messages.some(
     (message, index) =>
-      turnKeys[index] === key && message.blocks.some((block) => block.type === 'tool-call')
+      turnKeys[index] === key &&
+      message.blocks.some((block) => block.type === 'tool-call' || isBackgroundTaskBlock(block))
   )
   return ranTools || (verdict !== undefined && verdict !== 'success') ? undefined : key
 }

@@ -3,6 +3,7 @@ import {
   type LocalGitExecOptions
 } from '../../repositories/github-repository-identity'
 import { githubRepositoryWebHost } from '../../repositories/github-repository-host'
+import { normalizePRCheckHeadSha } from '#shared/github/checks/pr-check-head'
 import { resolveRerunCheckTarget } from '#shared/github/checks/rerun-check-target'
 import type {
   GitHubRerunPRCheckInput,
@@ -16,7 +17,7 @@ import { extractExecError } from '../../../git/command-runner/process-capture/ex
 import { classifyRerunChecksError } from '../../api/gh-error-classification'
 import { resolveGitHubRepoExecution } from '../../repositories/github-api-repository'
 import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
-import { getPRChecks } from './get-pr-checks'
+import { getPRChecksObservation } from './get-pr-checks'
 import { parseActionsRunId } from './check-detail-field-mapping'
 import type { ClassifiedError } from '#shared/errors/classified-error'
 import { codeHostFailure, classifiedFailure } from '#shared/source-control/code-host-failure-copy'
@@ -25,6 +26,8 @@ export async function rerunPRChecks(
   prNumber: number,
   options: {
     headSha?: string
+    /** The commit whose checks the user saw. Older phones send only the worktree HEAD as headSha. */
+    expectedHeadSha?: string
     failedOnly?: boolean
     prRepo?: GitHubApiRepository | null
   } = {},
@@ -42,7 +45,8 @@ export async function rerunPRChecks(
       return codeHostFailure('github.repoUnresolved')
     }
 
-    const checks = await getPRChecks(
+    const expected = normalizePRCheckHeadSha(options.expectedHeadSha)
+    const observation = await getPRChecksObservation(
       repoPath,
       prNumber,
       options.headSha,
@@ -51,11 +55,23 @@ export async function rerunPRChecks(
       connectionId,
       localGitOptions
     )
-    const candidates = options.failedOnly
-      ? checks.filter((check) =>
-          ['failure', 'cancelled', 'timed_out'].includes(check.conclusion ?? '')
-        )
-      : checks
+    const { checks } = observation
+    const observedSummaryHead = normalizePRCheckHeadSha(observation.summary?.headSha)
+    let sawDifferentHead = Boolean(
+      expected && observedSummaryHead && observedSummaryHead !== expected
+    )
+    const candidates = checks.filter((check) => {
+      const observed = normalizePRCheckHeadSha(check.observedHeadSha) ?? observedSummaryHead
+      // The gh pr checks fallback has no commit to compare.
+      if (expected && observed && observed !== expected) {
+        sawDifferentHead = true
+        return false
+      }
+      return (
+        !options.failedOnly ||
+        ['failure', 'cancelled', 'timed_out'].includes(check.conclusion ?? '')
+      )
+    })
     const workflowRunIds = new Set(
       candidates
         .map((check) => check.workflowRunId ?? parseActionsRunId(check.url))
@@ -69,6 +85,9 @@ export async function rerunPRChecks(
     )
 
     if (workflowRunIds.size === 0 && checkRunIds.size === 0) {
+      if (sawDifferentHead) {
+        return codeHostFailure('github.checksHeadChanged')
+      }
       return codeHostFailure(
         options.failedOnly ? 'github.noFailedChecks' : 'github.noRerunnableChecks'
       )
