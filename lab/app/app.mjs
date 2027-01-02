@@ -36,6 +36,7 @@ await step('session', async (n) => {
   n.groups = { app: k.cg(d.app.child.pid), daemon: k.cg(n.daemon.pid) }; must(n.groups.app.startsWith(k.U) && n.groups.daemon.startsWith(k.U), `outside the group ${JSON.stringify(n.groups)}`)
 }, F)
 await step('rest', rest, F)
+await step('first key after the first rest', (n) => use(n))
 await step('use after rests', async (n) => { for (let i = 0; i < 6; i++) { await sleep(90000 * S); await use(n) } })
 await step('typing beside a flood', async (n) => {
   await d.pick((await d.tabs().count()) - 1); await type('yes flood'); await sleep(1500); await d.pick(0); await d.run('clear')

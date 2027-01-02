@@ -37,3 +37,36 @@ runners (a runner lost to the service itself is replaced once). One run, judged 
 **Seen before this was written:** deb whole-app run 53118279295 (Bun without the list, rest: x64 +18.4 MB, arm64 +24.4 MB);
 daemon alone 53253295080; daemon alone from an extracted 1.4.329 AppImage on one x64 machine, two runs: Node 78.6 / 78.6 MB,
 Bun 59.7 / 60.4 MB.
+
+
+# Changes before the first counted run, 2 January (nothing counted yet)
+
+**Order: AppImage x64 and arm64 first**, each by itself. deb and rpm later, by the text above plus 1 to 6 below.
+1. **Noise.** The no-change value of a runner is the mean of (`node2` - `node`) and (`bun2` - `bun`): two same-program differences, built like the
+   real value. For memory its whole 95 % interval must lie inside -5..+5 MB, else that line is unanswered, whatever the real value says.
+   Same for speed and CPU with their own limits. This replaces "a control whose mean is outside".
+2. **Two memory answers, both reported.** "Not worse": upper end at or below +5 MB (needed to pass). "Saves memory": whole interval below 0.
+   An AppImage combination passes only if it is not worse in all three moments AND saves memory in all three.
+3. **Arms for AppImage:** `node node2 bun bun2`, all from one published hourly that holds the order list; `bun` is the `list` arm above, and there is no
+   `extra`. A runner's value is mean(`bun`, `bun2`) - mean(`node`, `node2`). 10 runners per chip, 8 at once; 9 complete ones are needed.
+   Order rotated over the runners. The daemon must be the copy's `orca-runtime` or the copy's Node, else the session is invalid.
+   The hourly may know the switch under its old name; the started program and its start are the same.
+4. **Added to speed:** time to print 1,000,000 lines (median of 6): limit 10 %. Daemon start is the median of 6 starts, the key beside a flood has 120 keys.
+   CPU limit as above, over the first rest and over those 6 prints, daemon and terminal helper together.
+5. The first key after 6.5 min is pressed after both long rests, mean of the two; the screen draws every 17 ms, so one key alone says little. The limit stays.
+6. A key that is not drawn in 20 s counts as 20 s and is listed.
+
+**Part 2, what people do with an AppImage** (`user.mjs`; x64 and arm64, Node and Bun, the same steps; released 1.4.329 as the older version):
+| Step | Passes when Bun does what Node does, and |
+| - | - |
+| Update while terminals run, app closed, new file over the old | the shells keep their pids, the counter never stops, text and a shell variable are still there, a new terminal works |
+| The same again after closing once more; then back to the old version | the same |
+| The daemon's copy deleted while it runs | the same, before and after a 65 s rest, and after the app is closed and opened |
+| Copy missing, cannot be made, without Node, or with a missing, cut, unreadable or zero-filled runtime, or without the terminal helper | a terminal opens, on Node, and the next start is on Node where Bun failed; time to the first terminal is shown |
+| Bun daemon killed by SIGSEGV | terminals end or come back as on Node, a new one works, the next daemon is Node, one marker |
+Any lost shell, lost text, missing terminal or Bun start after a counted failure that Node does not show fails the chip.
+
+**Seen before this was written:** one shortened trial on x64 (53269265334, hourly without the list, one session per arm, 39 s rests): whole app 639.9 MB on Node and
+614.3 on Bun at rest, 721.4 and 627.6 after output, 679.5 and 653.2 with helpers. Service alone, three runs per chip, in 53264545572: Node 72 (x64) and 73 (arm64), list 43 and 47 MB.
+One trial of part 2 on x64 (53270528146): all steps as on Node except one: without `orca-terminal-host` in the copy Bun opens no terminal at all, Node does.
+Going back to the old version was hidden by a tips window on both (driver fixed since).

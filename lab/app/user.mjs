@@ -21,7 +21,7 @@ const left = async () => {
 }
 const works = async () => { const n = await d.tabs().count(), t = Date.now(); await d.newTerminal(0); await d.until('prompt', async () => /\$/.test(await d.screen()), 30000, 20); const ms = Date.now() - t; await d.run('seq 1 20000 | tail -1', 20000); await type('exit'); await d.until('tab gone', async () => (await d.tabs().count()) === n, 20000, 50); return ms }
 const notices = async () => (await d.app.page.evaluate(() => [...document.querySelectorAll('[data-sonner-toast], [role=alert], [role=dialog], [role=alertdialog]')].filter((e) => e.checkVisibility()).map((e) => e.innerText.slice(0, 300)))).filter(Boolean)
-const again = async (n, name) => { await d.start(); await d.term().waitFor({ timeout: 60000 }); await sleep(6000); n[name] = await left(); n[`${name} works`] = await works(); n[`${name} notices`] = await notices(); n[`${name} copies`] = k.copies().map((c) => c.split('/').slice(-2).join('/')); n.log = d.daemonLines() }
+const again = async (n, name) => { await d.start(); await d.term().waitFor({ timeout: 60000 }); await sleep(6000); n[`${name} windows`] = await notices(); await d.clear(); n[name] = await left(); n[`${name} works`] = await works(); n[`${name} notices`] = await notices(); n[`${name} copies`] = k.copies().map((c) => c.split('/').slice(-2).join('/')); n.log = d.daemonLines() }
 d.sh('rm -f /tmp/tick /tmp/held /tmp/m[a-z0-9]*', false)
 install(SCEN === 'update' ? OLD : NEW)
 await step(`${SCEN}: first run`, async (n) => Object.assign(n, await k.firstRun()), F)
@@ -53,8 +53,10 @@ if (SCEN === 'damaged') {
     'terminal helper missing': () => fs.rmSync(`${c}/resources/bin/orca-terminal-host`), 'Node missing': () => fs.rmSync(N), 'copy missing': () => fs.rmSync(c, { recursive: true }),
     'no room for a copy': () => { fs.rmSync(k.CACHE, { recursive: true }); fs.writeFileSync(k.CACHE, '') }
   }
+  if (process.env.RUNTIME && ARM === 'bun') { fs.copyFileSync(process.env.RUNTIME, R); fs.chmodSync(R, 0o755) }
   d.sh(`cp -a ${c} ${kept}`)
   for (const [name, harm] of Object.entries(cases)) await step(`damaged: ${name}`, async (n) => {
+    if (d.app.child?.exitCode === null && d.app.child.signalCode === null) await d.quit()
     d.stopDaemon(); d.sh(`rm -rf ${k.CACHE}/* ${d.UD}/runtime/bun-aot-failures; [ -f ${k.CACHE} ] && rm ${k.CACHE}; mkdir -p ${c}; rm -rf ${c}; cp -a ${kept} ${c}`, false)
     harm(); n.ms = await k.usable(); n.daemons = who(); n.markers = d.markers(); n.log = d.daemonLines(); n.works = await works(); await d.quit()
     if (ARM === 'bun') { n.next = await k.usable(); n.nextDaemons = who(); await d.quit() }
