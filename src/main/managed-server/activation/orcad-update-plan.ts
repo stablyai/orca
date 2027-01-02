@@ -37,7 +37,7 @@ export type OrcadUpdateDecision =
       reason: string
       /** Full force may pass this: an answered, uncounted census, once the candidate proves no daemon. */
       forceable?: true
-      /** Counted live terminals the update would carry across; only on a terminals-running deferral. */
+      /** Live terminals counted at deferral, including on hosts too old to report chats. */
       liveTerminals?: number
       firstBlockingChatTitle?: string
     }
@@ -181,11 +181,14 @@ function chatDeferral(
   // Hosts predating chat counts can still upgrade when their daemon is idle.
   const predatesChatCounts = chats === undefined
   if (chats === null || (predatesChatCounts && (census.liveSessions ?? 0) > 0)) {
+    const terminals = predatesChatCounts ? countOrcadTerminals(census) : null
     return {
       action: 'defer',
       code: ORCAD_UPDATE_CHATS_UNCOUNTED_CODE,
-      reason:
-        'Orca could not verify that chats would survive this restart. Try again when the host is idle.'
+      ...(terminals ? { liveTerminals: terminals } : {}),
+      reason: terminals
+        ? 'This server can’t tell if chats are running. Let chats finish, then save your work and close all Orca terminals on this host, including idle shells. Try updating again.'
+        : 'Orca could not verify that chats would survive this restart. Try again when the host is idle.'
     }
   }
   return null

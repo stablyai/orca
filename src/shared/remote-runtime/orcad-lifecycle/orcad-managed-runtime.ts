@@ -25,7 +25,7 @@ export type OrcadManagedDeferral = {
   reason: string
   /** False when force cannot make the rejected lifecycle transition safe. */
   forceable?: boolean
-  /** Counted live terminals Update anyway carries across; absent when uncounted. */
+  /** Live terminals counted at deferral. Only a counted Update anyway can promise to keep them. */
   liveTerminals?: number
   firstBlockingChatTitle?: string
 }

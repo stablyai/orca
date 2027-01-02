@@ -193,6 +193,7 @@ export function managedServerOutcomeLabel(
     outcome: string
     code?: string
     verdict?: string
+    liveTerminals?: number
     firstBlockingChatTitle?: string
   },
   t: Translate = translate
@@ -253,6 +254,12 @@ export function managedServerOutcomeLabel(
     )
   }
   if (code === ORCAD_UPDATE_CHATS_UNCOUNTED_CODE) {
+    if ((result.liveTerminals ?? 0) > 0) {
+      return t(
+        'auto.components.settings.managedServers.outcome.chatsUncountedWithTerminals',
+        'This server can’t tell if chats are running. Let chats finish, then save your work and close all terminals in this host’s workspaces, including idle shells. When “Running terminals” shows 0, select Update again.'
+      )
+    }
     return t(
       'auto.components.settings.managedServers.outcome.chatsUncounted',
       'Orca couldn’t tell whether a restart would interrupt a chat. Try updating again when this host is idle.'
