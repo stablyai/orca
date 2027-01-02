@@ -1,4 +1,5 @@
 import { openSwitchTracker, type AntigravityLaunchRestore } from '../accounts/native-account-drift'
+import type { AgyQuotaRefusal } from '../accounts/agy-quota-group'
 import type { AntigravityLoginReader } from '../accounts/native-account-login-view'
 import type {
   AntigravityAccountVault,
@@ -7,7 +8,11 @@ import type {
 import type { AntigravityUsageReadDeps } from '../accounts/native-account-usage-reading'
 import type { AntigravityNativeCredential } from './native-credential-codec'
 import { antigravityOAuthGrant } from '../accounts/native-account-usage-schema'
-import { ANTIGRAVITY_CREDENTIAL_CONFLICT, markPublishedError } from './native-file-credential-stage'
+import {
+  ANTIGRAVITY_CREDENTIAL_CONFLICT,
+  AntigravityCredentialWriteRefused,
+  markPublishedError
+} from './native-file-credential-stage'
 import { AntigravityKeychainAccessError, withBriefKeychainAccess } from './native-macos-credentials'
 export type AntigravityAccountSwitchDetails = {
   /** Native saved account displaced by the write, or null when unsigned/unsaved. */
@@ -83,12 +88,15 @@ export function isDefinitePrePublishFailure(error: unknown): boolean {
     !(error instanceof Error && 'published' in error && error.published === true) &&
     (error instanceof AntigravitySelectionSuperseded ||
       error instanceof AntigravityKeychainAccessError ||
+      error instanceof AntigravityCredentialWriteRefused ||
       (error instanceof Error && error.message === ANTIGRAVITY_CREDENTIAL_CONFLICT))
   )
 }
 export type AntigravitySelectionGuard = {
   source: string
   kind?: AntigravitySelectionKind
+  /** The limit that moves the host off `source`; only its saved reading uses this. */
+  refusal?: AgyQuotaRefusal
   prepare: () => Promise<(() => void) | undefined>
 }
 export type AntigravityCredentialBackend = AntigravityUsageReadDeps['backend'] & {

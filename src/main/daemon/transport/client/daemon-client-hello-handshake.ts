@@ -43,6 +43,7 @@ export type DaemonClientOptions = {
 
 export type DaemonControlCapabilities = {
   readonly visibleProjectionSnapshots: boolean
+  readonly numberedInput: boolean
   readonly inputFocusClaim: boolean
 }
 
@@ -142,6 +143,7 @@ export function sendDaemonHello(request: DaemonHelloRequest): Promise<DaemonHell
             capabilities: {
               visibleProjectionSnapshots:
                 role === 'control' && response.visibleProjectionSnapshots === true,
+              numberedInput: role === 'control' && response.numberedInput === true,
               inputFocusClaim: role === 'control' && response.inputFocusClaim === true
             },
             remainder

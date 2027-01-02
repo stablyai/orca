@@ -1,5 +1,6 @@
 import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { afterEach, describe, expect, it } from 'vitest'
+import { UNSET_BOT_SESSION_HOOKS } from '../bots/chats/bot-session-hooks-unset'
 import { createAutomationLaunchGate } from './launch/automation-launch-gate'
 import type { Automation, AutomationBotTarget } from '#shared/automations/automation-definition'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
@@ -64,7 +65,13 @@ const db = {
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stamping reads the agent list and these records.
 const runtime = {
   parts: {
-    bots: { records: { list: () => [bot], shareRoles: { teamOf: () => undefined } } },
+    bots: {
+      botSessions: UNSET_BOT_SESSION_HOOKS,
+      records: {
+        list: () => [bot],
+        shareRoles: { hasMembers: () => false, mayHaveMembers: () => false }
+      }
+    },
     orchestration: {
       getOrchestrationDb: () => db,
       getExistingOrchestrationDb: () => db

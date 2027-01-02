@@ -25,20 +25,22 @@ import { hasReachedAppVersion } from '#shared/app-lifecycle/identity/app-version
 import { isRemoteServerCurrentButOlderThanClient } from '#shared/remote-runtime/host-updates/remote-server-version-skew'
 import {
   discardHostOrcaUpdate,
-  downloadHostOrcaUpdate,
-  prepareHostOrcaUpdateSheet,
   readHostOrcaUpdateState,
-  recheckHostOrcaUpdate,
-  restartHostOrcaUpdate,
   settleHostOrcaUpdate,
   type HostOrcaUpdate
 } from './host-orca-update'
 import { hostOrcaUpdateRowValue } from './host-orca-update-row-value'
 import { HostOrcaUpdateSheet } from './HostOrcaUpdateSheet'
 import { HostServerUpdateFailedRow } from './HostServerUpdateFailedRow'
-import { hostOrcaUpdateKey } from './host-orca-update-transport'
+import { hostOrcaUpdateKey, hostOrcaUpdateTarget } from './host-orca-update-transport'
+import { mobileAgentHostKey } from '../../../agents/mobile-agent-host-context'
 import { offeredOrcaVersion } from './host-orca-update-snapshot'
-import { useDueHostOrcaUpdateKeys, useHostOrcaUpdate } from './use-host-orca-update'
+import { hostOrcaUpdateSheetActions, openHostOrcaUpdate } from './host-orca-update-run'
+import {
+  useDueHostOrcaUpdateKeys,
+  useHostOrcaUpdate,
+  useHostOrcaUpdateWaiting
+} from './use-host-orca-update'
 import {
   environmentIdOf,
   relaysServerUpdates,
@@ -101,6 +103,7 @@ function RelayedServerRow(props: {
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
+  const waiting = useHostOrcaUpdateWaiting(props.updateKey)
   const installed = props.update.snapshot?.appVersion ?? ''
   const offered = offeredOrcaVersion(props.update.snapshot)
   const latest =
@@ -149,7 +152,7 @@ function RelayedServerRow(props: {
       title={props.host.label}
       leading={<Server size={18} color={colors.textPrimary} />}
       subtitle={t('host.updates.versions', '{{installed}} → {{latest}}', { installed, latest })}
-      {...hostOrcaUpdateRowValue(props.update, t, colors)}
+      {...hostOrcaUpdateRowValue(props.update, t, colors, waiting)}
       disabled={!props.online}
       onPress={() => props.onOpenSheet(props.updateKey, props.host.label)}
     />
@@ -357,13 +360,14 @@ export function useHostServerUpdates(props: {
   const dueHosts = listed.filter((host) => due.has(keyOf(host)))
   const [open, setOpen] = useState<{ key: string; name: string } | null>(null)
   const sheetUpdate = useHostOrcaUpdate(open?.key ?? '')
+  const sheetWaiting = useHostOrcaUpdateWaiting(open?.key ?? '')
   const openSheet = (key: string, name: string) => {
     // A failure the server has since moved past would hide the newer offer this row shows.
     if (failureReached(readHostOrcaUpdateState(key))) {
       discardHostOrcaUpdate(key)
     }
     setOpen({ key, name })
-    prepareHostOrcaUpdateSheet(connections, key, name)
+    openHostOrcaUpdate(connections, key, name)
   }
   const close = () => {
     if (open && sheetUpdate.entry?.phase === 'updated') {
@@ -379,6 +383,10 @@ export function useHostServerUpdates(props: {
     }
     setOpen(null)
   }
+  const openTarget = open ? hostOrcaUpdateTarget(open.key) : null
+  const openHostScope = openTarget
+    ? mobileAgentHostKey(openTarget.hostId, openTarget.server)
+    : undefined
   return {
     anyDue: dueHosts.length > 0,
     rows: dueHosts.map((host) => (
@@ -398,15 +406,15 @@ export function useHostServerUpdates(props: {
     sheet: (
       <HostOrcaUpdateSheet
         visible={open !== null}
+        hostId={openHostScope}
         hostName={open?.name ?? ''}
         update={sheetUpdate}
         online={online}
         clientVersion={props.computerVersion}
         clientName={props.computerName}
         onClose={close}
-        onDownload={() => open && void downloadHostOrcaUpdate(connections, open.key, open.name)}
-        onRecheck={() => open && void recheckHostOrcaUpdate(connections, open.key, open.name)}
-        onRestart={() => open && void restartHostOrcaUpdate(connections, open.key)}
+        waiting={sheetWaiting}
+        {...hostOrcaUpdateSheetActions(connections, open?.key ?? '', open?.name ?? '')}
       />
     )
   }

@@ -1,6 +1,6 @@
 import { mockBrowserManager } from '../browser/agent-browser/testing/agent-browser-bridge-test-harness'
 import { MessageChannel, type MessagePort } from 'node:worker_threads'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { BackendPortRpc, type BackendPort } from '#shared/backend/backend-port-rpc'
 import {
   BACKEND_BROWSER_HOST,
@@ -284,6 +284,138 @@ it('stops a capture that finishes starting after its viewer cancelled', async ()
     await stopped.promise
   } finally {
     finish.resolve()
+    backend.close()
+    main.close()
+  }
+})
+
+it('never arms a picker that was cancelled during its workspace lookup', async () => {
+  const armed: unknown[] = []
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The channel invokes only these two commands.
+  const commands = {
+    browserGrabSetMode: async ({ requestId }: { requestId?: string }) => {
+      armed.push(requestId)
+      return { ok: true }
+    },
+    browserGrabCancel: async () => ({ cancelled: false })
+  } as unknown as RuntimeBrowserCommands
+  const lookup = Promise.withResolvers<{ id: string }>()
+  const { main, backend } = connect(commands)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the workspace lookup is used.
+  const host = {
+    getRuntimeId: () => 'core',
+    resolveWorkspaceSelector: () => lookup.promise,
+    readBrowserTabBar: () => []
+  } as never
+  const proxy = backendBrowserCommands(backend, new AbortController().signal, host)
+  const target = { page: 'p', worktree: 'id:w' }
+  try {
+    const enable = proxy.browserGrabSetMode({ ...target, enabled: true, requestId: 'early' })
+    const cancel = proxy.browserGrabCancel({ ...target, requestId: 'early' })
+    lookup.resolve({ id: 'w' })
+    expect(await cancel).toEqual({ cancelled: true })
+    expect(await enable).toMatchObject({ ok: false })
+    await proxy.browserGrabSetMode({ ...target, enabled: true, requestId: 'next' })
+    expect(armed).toEqual(['next'])
+  } finally {
+    backend.close()
+    main.close()
+  }
+})
+
+it('forgets a server released between bootstrap and the first lease attach', async () => {
+  const { createHostedBrowserAdapters, hostedBrowserServers } =
+    await import('../backend-desktop/backend-hosted-browser')
+  const { createHostedBrowserSockets } = await import('./backend-hosted-browser')
+  const { port1, port2 } = new MessageChannel()
+  const desktop = new BackendPortRpc(wrap(port1), 'desktop', async () => null)
+  const core: BackendPortRpc = new BackendPortRpc(
+    wrap(port2),
+    'core',
+    async (method, params, signal) => (method === 'barrier' ? null : sockets.invoke(params, signal))
+  )
+  let state: {
+    connected: boolean
+    unavailable: boolean
+    phase: 'starting' | 'ready'
+    incarnation: string | null
+  } = {
+    connected: false,
+    unavailable: false,
+    phase: 'starting',
+    incarnation: null
+  }
+  const listeners = new Set<(next: typeof state) => void>()
+  const adapters = createHostedBrowserAdapters({
+    callRuntimeControl: (method, params, signal) => desktop.call(method, params, signal),
+    getConnectionState: () => state,
+    onConnectionStateChanged: (listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    }
+  })
+  const release = adapters.registerHostedServer('server')
+  const held = hostedBrowserServers()
+  const sockets = createHostedBrowserSockets('', core, async () => false, held)
+  try {
+    expect([...sockets.heldBrowserEnvironments()]).toEqual(['server'])
+    release()
+    state = { connected: true, unavailable: false, phase: 'ready', incarnation: 'inc-1' }
+    listeners.forEach((listener) => listener(state))
+    await desktop.call('barrier')
+    expect([...sockets.heldBrowserEnvironments()]).toEqual([])
+  } finally {
+    desktop.close()
+    core.close()
+    await sockets.dispose()
+  }
+})
+
+it('refuses a hosted action if the page was replaced while the backend admitted it', async () => {
+  const { hostedAutomation } = await import('../backend-desktop/backend-hosted-browser')
+  const { hostedAutomationId } =
+    await import('../runtime/browser/client-pages/hosted-automation-id')
+  const browserGet = vi.fn(async () => 'replacement')
+  const readBrowserTabBar = vi.fn(() => [])
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only browserGet can reach this command host.
+  const { main, backend } = connect({ browserGet } as never)
+  const proxy = backendBrowserCommands(
+    backend,
+    new AbortController().signal,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only runtimeId and tab-bar reads are inspected here.
+    { getRuntimeId: () => 'core', readBrowserTabBar } as never,
+    new Map()
+  )
+  let current = true
+  const execute = hostedAutomation({
+    callRuntimeControl: async (_, call) => {
+      if (!call || typeof call !== 'object' || !('id' in call) || typeof call.id !== 'string') {
+        throw new Error('missing automation id')
+      }
+      current = false
+      const result = await hostedAutomationId.run(call.id, () =>
+        proxy.browserGet({ page: 'p', what: 'title' })
+      )
+      return { ok: true, result }
+    }
+  })
+  try {
+    await expect(
+      execute(
+        'browser.get',
+        { page: 'p', what: 'title' },
+        true,
+        new AbortController().signal,
+        () => {
+          if (!current) {
+            throw new Error('page replaced')
+          }
+        }
+      )
+    ).rejects.toThrow('page replaced')
+    expect(browserGet).not.toHaveBeenCalled()
+    expect(readBrowserTabBar).not.toHaveBeenCalled()
+  } finally {
     backend.close()
     main.close()
   }

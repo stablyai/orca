@@ -36,6 +36,8 @@ export type MobileNextStepBarView =
   | { kind: 'composer' }
   | {
       kind: 'button'
+      /** What a press does and to which pull request, whatever its label says. */
+      id: string
       label: string
       icon: MobileNextStepIcon
       tone: MobileNextStepTone
@@ -45,7 +47,7 @@ export type MobileNextStepBarView =
       accessibilityHint?: string
       onPress: () => void
     }
-  | { kind: 'auto_merge_on'; loading: boolean; disabled: boolean; onCancel: () => void }
+  | { kind: 'auto_merge_on'; id: string; loading: boolean; disabled: boolean; onCancel: () => void }
   | { kind: 'merged'; baseRef: string | null }
 
 type MobileNextStepHandlers = {
@@ -127,6 +129,7 @@ export function buildMobileNextStepBar(args: BuildMobileNextStepBarArgs): Mobile
       return remoteButton(args.primaryAction)
     case 'complete_merge':
       return button({
+        id: step.kind,
         label: busy.completingMerge
           ? t('sourceControl.branchCard.completingMerge', 'Completing…')
           : t('sourceControl.branchCard.completeMerge', 'Complete merge'),
@@ -137,6 +140,7 @@ export function buildMobileNextStepBar(args: BuildMobileNextStepBarArgs): Mobile
       })
     case 'resolve_conflicts':
       return button({
+        id: `${step.kind}:${step.scope}:${args.pr?.number}`,
         label: t('sourceControl.nextStep.resolveWithAgent', 'Resolve with {{agent}}', {
           agent
         }),
@@ -149,6 +153,7 @@ export function buildMobileNextStepBar(args: BuildMobileNextStepBarArgs): Mobile
       return createReviewButton(args.createPrAction, step.pushFirst, t)
     case 'fix_checks':
       return button({
+        id: `${step.kind}:${args.pr?.number}`,
         label: t('sourceControl.nextStep.fixWithAgent', 'Fix with {{agent}}', { agent }),
         icon: 'agent',
         disabled: busy.agentLaunch || busy.agentUnavailable,
@@ -158,6 +163,7 @@ export function buildMobileNextStepBar(args: BuildMobileNextStepBarArgs): Mobile
       })
     case 'merge_when_ready':
       return button({
+        id: `${step.kind}:${args.pr?.number}`,
         label: t('sourceControl.nextStep.mergeWhenReady', 'Merge when ready'),
         icon: 'merge',
         tone: 'secondary',
@@ -169,6 +175,7 @@ export function buildMobileNextStepBar(args: BuildMobileNextStepBarArgs): Mobile
     case 'auto_merge_on':
       return {
         kind: 'auto_merge_on',
+        id: `${step.kind}:${args.pr?.number}`,
         loading: busy.autoMerge,
         disabled: busy.prMutationsBlocked,
         onCancel: () => handlers.setAutoMerge(false)
@@ -182,6 +189,7 @@ export function buildMobileNextStepBar(args: BuildMobileNextStepBarArgs): Mobile
 }
 
 function button(view: {
+  id: string
   label: string
   icon: MobileNextStepIcon
   tone?: MobileNextStepTone
@@ -205,6 +213,7 @@ function remoteButton(action: MobileSourceControlPrimaryAction): MobileNextStepB
   const icon: MobileNextStepIcon =
     action.kind === 'pull' ? 'pull' : action.kind === 'sync' ? 'sync' : 'push'
   return button({
+    id: action.requiresForceWithLease ? 'force_push' : action.kind,
     label: action.label,
     icon,
     disabled: action.disabled,
@@ -222,6 +231,7 @@ function createReviewButton(
   t: Translate
 ): MobileNextStepBarView {
   return button({
+    id: pushFirst ? 'push_and_create_review' : 'create_review',
     label: pushFirst
       ? t('sourceControl.nextStep.pushAndCreateReview', 'Push & create {{review}}', {
           review: action.reviewLabel
@@ -245,6 +255,7 @@ function mergeButton(args: BuildMobileNextStepBarArgs, ready: boolean): MobileNe
   const method = resolveGitHubPRMergeMethods(pr.mergeMethodSettings ?? null).defaultMethod
   const merge = presentPrMerge(pr, method, t, provider)
   return button({
+    id: ready ? `merge:${pr.number}:${method}` : 'merge_blocked',
     label: ready ? merge.label : t('sourceControl.nextStep.merge', 'Merge'),
     icon: 'merge',
     tone: 'merge',

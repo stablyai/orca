@@ -1,5 +1,5 @@
 import { useSubmitAttempt, useFieldError } from '@/components/ui/field-error'
-import React, { useId, useRef, useState } from 'react'
+import React, { useEffect, useId, useRef, useState } from 'react'
 import { ExternalLink } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
@@ -37,6 +37,7 @@ export function SlackConfigTokenForm({
   inlineSubmit = false,
   autoFocusField = false,
   onTokenChange,
+  onUnsavedChange,
   browser
 }: {
   submitLabel: string
@@ -55,6 +56,8 @@ export function SlackConfigTokenForm({
   autoFocusField?: boolean
   /** Told each time the field's token changes, typed, pasted, read off the clipboard or sent. */
   onTokenChange?: (token: string) => void
+  /** Whether closing now loses a token. */
+  onUnsavedChange: (unsaved: boolean) => void
   browser?: {
     bot: BotRef
     draft?: string
@@ -75,6 +78,11 @@ export function SlackConfigTokenForm({
   }
   const [accessPasted, setAccessPasted] = useState(false)
   const trimmed = token.trim()
+  const unsaved = trimmed !== ''
+  useEffect(() => {
+    onUnsavedChange(unsaved)
+    return () => onUnsavedChange(false)
+  }, [unsaved, onUnsavedChange])
   const [attempted, setAttempted] = useSubmitAttempt()
   const tokenError = useFieldError(attempted && !trimmed)
   // The access token only gets a pointer to the other one.

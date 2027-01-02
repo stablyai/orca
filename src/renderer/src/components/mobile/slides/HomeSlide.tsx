@@ -104,7 +104,7 @@ export function HomeSlide({ tapping }: { tapping: boolean }): React.JSX.Element 
           </div>
           <div className="mp-home-action-row is-tall-only">
             <PlusIcon />
-            {t('auto.components.mobile.slides.HomeSlide.aefd110ea5', 'Pair a desktop')}
+            {t('auto.components.mobile.slides.HomeSlide.aefd110ea5', 'Pair a computer')}
           </div>
         </div>
 

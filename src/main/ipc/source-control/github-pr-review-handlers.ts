@@ -102,7 +102,7 @@ export function registerGitHubPRReviewHandlers(
         repoPath: repo.path,
         prNumber: args.prNumber,
         commentId: args.commentId,
-        body: args.body.trim(),
+        body: args.body,
         threadId: args.threadId,
         path: args.path,
         line: args.line,
@@ -168,7 +168,7 @@ export function registerGitHubPRReviewHandlers(
         path: args.path,
         line: args.line,
         startLine: args.startLine,
-        body: args.body.trim(),
+        body: args.body,
         connectionId: getGitHubRepoConnectionId(repo),
         localGitOptions: getGitHubLocalGitOptionArgs(store, repo)[0]
       })

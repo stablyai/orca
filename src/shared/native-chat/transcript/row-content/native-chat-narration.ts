@@ -15,6 +15,13 @@ export function isNativeChatNarration(
   )
 }
 
+/** Whether a row draws as the agent's own prose, where its visual lines are cards. */
+export function isNativeChatAgentProse(
+  message: Pick<NativeChatMessage, 'role' | 'blocks'>
+): boolean {
+  return message.role === 'assistant' || isNativeChatNarration(message)
+}
+
 /** Whether a row draws as a thought. */
 export function isNativeChatThought(message: Pick<NativeChatMessage, 'role' | 'blocks'>): boolean {
   return message.role === 'reasoning' && !isNativeChatNarration(message)

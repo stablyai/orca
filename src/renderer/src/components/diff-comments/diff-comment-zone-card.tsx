@@ -59,6 +59,7 @@ function getSingleCommentSendScopes(
 
 // Callbacks arrive as refs so the rendered props keep the decorator's identity semantics.
 type DiffCommentZoneCardContext = {
+  line: number
   owner: DiffCommentOwner | null
   worktreeId: string
   filePath: string
@@ -74,6 +75,7 @@ export function renderDiffCommentZoneCard(
   root: Root,
   comment: DecoratedDiffComment,
   {
+    line,
     owner,
     worktreeId,
     filePath,
@@ -91,8 +93,12 @@ export function renderDiffCommentZoneCard(
       <TooltipProvider>
         <DiffCommentCard
           editKey={diffCommentEditKey(owner, comment.id)}
-          lineNumber={comment.lineNumber}
-          startLine={comment.startLine}
+          lineNumber={line}
+          startLine={
+            comment.startLine === undefined
+              ? undefined
+              : comment.startLine + line - comment.lineNumber
+          }
           body={comment.body}
           sentAt={comment.sentAt}
           author={comment.author}

@@ -1,5 +1,6 @@
 import { PassThrough, Writable } from 'node:stream'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { AcpSessionRuntime } from '../protocol/acp-session-runtime'
 import { AcpJsonRpcPeer, type AcpPeerHandlers } from './acp-json-rpc-peer'
 import type { AcpPeerOptions } from './acp-peer-limits'
 import {
@@ -122,6 +123,30 @@ describe('ACP JSON-RPC peer', () => {
     const contradictory = expect(peer.request('wait', {})).rejects.toMatchObject({ code: -32603 })
     agent.stdout.write('{"jsonrpc":"2.0","id":2,"result":"x","error":{"code":1,"message":"y"}}\n')
     await contradictory
+  })
+
+  // ACP's last release with models on the session has `models?: SessionModelState | null`.
+  it('opens a session whose agent sends null models', async () => {
+    for (const resumePreference of [undefined, 'load', 'resume'] as const) {
+      const agent = new AcpScriptedAgent()
+      agents.push(agent)
+      agent.on('initialize', (frame) =>
+        agent.reply(frame, {
+          protocolVersion: 1,
+          agentCapabilities: { loadSession: true, sessionCapabilities: { resume: {} } }
+        })
+      )
+      for (const method of ['session/new', 'session/load', 'session/resume']) {
+        agent.on(method, (frame) => agent.reply(frame, { sessionId: 'agent-1', models: null }))
+      }
+      const runtime = new AcpSessionRuntime(agent.stdout, agent.stdin)
+      const saved = resumePreference ? { sessionId: 'agent-1', resumePreference } : {}
+      expect(await runtime.start({ cwd: '/', mcpServers: [], ...saved })).toMatchObject({
+        kind: resumePreference ?? 'new',
+        response: { models: null }
+      })
+      await runtime.close()
+    }
   })
 
   it('aborts an in-flight incoming hook on close and never writes its late response', async () => {

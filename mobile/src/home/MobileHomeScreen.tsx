@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Alert, View } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useHasBeside } from '../navigation/open-beside'
 import { useBackClaim } from '../navigation/use-back-claim'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { startsWithSignIn, usePhoneAccountState } from '../account/phone-account'
@@ -31,6 +32,7 @@ import { mobileConnectionPathLabel } from '../transport/connection/mobile-connec
 import { newWorkspaceOverlayHref } from '../new-workspace/new-workspace-overlay-route'
 import { openPairingWithCode } from '../pairing/open-pairing-with-code'
 import { useMobileHomeData } from './use-mobile-home-data'
+import { useOfferNewTask } from './new-task-offer'
 import {
   usePhoneComputersState,
   useRemoveQuestion
@@ -88,7 +90,10 @@ export function MobileHomeScreen() {
   const [automationTarget, setAutomationTarget] = useState<HomeAutomationTarget | null>(null)
   const [newBotOpen, setNewBotOpen] = useState(false)
   const [botsSubViewOpen, setBotsSubViewOpen] = useState(false)
-  const { openBot, openingBot, cancelBot, focused } = useHomeBotOpening(data.router)
+  const { openBot, openingBot, cancelBot, focused } = useHomeBotOpening(
+    data.router,
+    data.botsList.onDemandHosts
+  )
   const cancelOpening = openingBot ? cancelBot : null
   const selectTab = useCallback(
     (next: HomeTabId) => {
@@ -111,9 +116,13 @@ export function MobileHomeScreen() {
   const agentActions = useAgentListRowActions(data, focused && tab === 'agents')
   useShowPutAside(focused, agentActions.showPutAside)
 
+  const hasBeside = useHasBeside()
   // Android Back from another tab returns to Feed before it leaves the app.
   useBackClaim(
-    focused && !atStart && (openingBot || (tab !== 'feed' && !(tab === 'bots' && botsSubViewOpen)))
+    focused &&
+      !atStart &&
+      !hasBeside &&
+      (openingBot || (tab !== 'feed' && !(tab === 'bots' && botsSubViewOpen)))
       ? () => {
           if (openingBot) {
             cancelBot()
@@ -218,6 +227,21 @@ export function MobileHomeScreen() {
         { resume: data.sortedHostCatalog.length > 1 }
       )
     )
+
+  useOfferNewTask(
+    data.connectedHosts.length > 0 ? newWorkspace : null,
+    // Only when every computer has said so.
+    !data.activePending &&
+      data.connectedHosts.every(({ id }) => data.answers.answering.has(id)) &&
+      !data.needsYou.loading &&
+      data.bots.firstListed &&
+      data.bots.unavailable.length === 0 &&
+      // A kept copy, of a computer away or still answering, says nothing of what waits.
+      !data.bots.awaiting &&
+      data.bots.computers.every(({ mode }) => mode === 'live') &&
+      !data.answers.refused &&
+      data.needsYou.asks.length + data.needsYou.awayAsks.length + data.needsYou.unfetchedAsks === 0
+  )
 
   if (atStart) {
     return <AccountStartScreen />

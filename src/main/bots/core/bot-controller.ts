@@ -1,5 +1,5 @@
 import { sameBotAgentSetup } from '#shared/bots/settings/bot-agent-setup'
-import { withBotSharesEmailed } from '#shared/bots/sharing/bot-team-shares'
+import { withBotSharesEmailed, withShareLevelsOf } from '#shared/bots/sharing/bot-team-shares'
 import { botWorkChoices, type BotWorkChoices } from '#shared/bots/settings/bot-work-choices'
 import { notifyLocalBotOwnershipGone } from '../../persistence/window-ownership-item-gone'
 import { BotShareNameChanges } from '../sharing/bot-share-name-changes'
@@ -32,8 +32,10 @@ import {
   type BotCreateParams,
   type BotDeleteParams
 } from '../../../shared/rpc-contract/bots-params'
+import type { ChatMoveCreateParams } from '#shared/rpc-contract/chat-move/chat-move-params'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { botOfferCreation } from '../requests/bot-offer-creation'
+import { botArrivals } from '../move/bot-arrival'
 import {
   assertBotOwnsHome,
   type BotHomeFilesystem,
@@ -56,6 +58,7 @@ import { withoutBotHandover } from '../runs/bot-side-chat-handover'
 import { suspendBotOwnSkillsSync } from '../skills/bot-own-skills-suspend'
 import { newBotRecord } from '../create/bot-new-record'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
+import type { BotMoveIdentity } from '#shared/bots/move/bot-move'
 import type { BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
 
 /** Where a new bot came from, kept on its record. */
@@ -76,6 +79,17 @@ export type BotControllerDependencies = {
   botAgentChanged?: (bot: Bot) => void
   /** Writes down that its chat app logins go; while the bot is being deleted, no new one is let in. */
   forgetLogins?: (botId: string) => Promise<void>
+  /** Writes what a bot that moves here has in Orca's own files, and returns its settings as they are here.
+   *  Safe to repeat. */
+  writeMovedRecords?: (
+    move: BotMoveIdentity,
+    path: string,
+    moved: Readonly<Record<string, string>>
+  ) => Promise<Partial<Bot>>
+  /** Opens a moved bot's question cards here, once it is saved. Safe to repeat. */
+  openMovedCards?: (botId: string) => Promise<void>
+  /** Installs a chat of a bot that moved here from its kept file. */
+  installArrivedChat?: (chat: ChatMoveCreateParams, file: string, worktree: string) => Promise<void>
   /** Takes the bot out of every group room, as removing it from each would. */
   leaveBotGroups?: (botId: string) => Promise<void>
   botsRoot: () => string
@@ -95,6 +109,8 @@ export class BotController {
   // One change at a time: two creates must never write the same home folder.
   private tail: Promise<unknown> = Promise.resolve()
   private sharesWrite: Promise<void> | null = null
+  /** The bot whose share list `sharesWrite` saves, as it was before. */
+  private beforeSharesWrite: Bot | null = null
   private readonly avatarUploads: BotAvatarUploadGate<BotStore>
 
   /** Each bot's MEMORY.md as Orca last recorded it: turn ends restore against it, Forget edits it. */
@@ -111,8 +127,9 @@ export class BotController {
     this.memory = hostBotMemoryRecord(deps.filesystem)
     this.shareRoles = new BotShareRoles({
       file: deps.shareRolesFile,
-      bots: () => this.list(),
-      changed: () => deps.notifyBotsWritten(false)
+      bots: () => this.listAsSaved(),
+      changed: () => deps.notifyBotsWritten(false),
+      ...(deps.accountUserId ? { account: deps.accountUserId } : {})
     })
     this.slackIcons = botSlackIconsOf(this, deps, (work) => this.serialize(work))
     this.avatarUploads = new BotAvatarUploadGate(
@@ -143,6 +160,14 @@ export class BotController {
 
   list(): Bot[] {
     return this.deps.getStore()?.getBots() ?? []
+  }
+
+  /** The list with the levels that are on the disk: one still being saved gives nobody anything yet. */
+  private listAsSaved(): Bot[] {
+    const { beforeSharesWrite: before } = this
+    return before
+      ? this.list().map((bot) => (bot.id === before.id ? withShareLevelsOf(bot, before) : bot))
+      : this.list()
   }
 
   /** A fresh Generate can recover a lost profile save. A concurrent catalog change keeps its original guard. */
@@ -209,6 +234,12 @@ export class BotController {
   })
   readonly createFromOffer = this.offers.local
 
+  /** Bots that move here from another computer. */
+  readonly arrivals = botArrivals(
+    () => this.deps,
+    (work) => this.serialize(() => work(requireBotStore(this.deps.getStore())))
+  )
+
   /** The new bot with its home written, not yet saved; run inside the queue. */
   private async makeBot(
     store: BotStore,
@@ -247,6 +278,10 @@ export class BotController {
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
       const stored = requireStoredBot(store, botId)
+      // Saving writes its folder again, which may be in the Trash by now.
+      if (stored.deleting) {
+        throw new Error('bot_not_found')
+      }
       const home = await readBotHomePicture(this.deps, stored)
       const updates = typeof edit === 'function' ? edit(home.bot) : edit
       if (updates === null) {
@@ -289,6 +324,7 @@ export class BotController {
       store.saveBot(next)
       if (updates.shares) {
         await this.persistShares(store, stored)
+        this.shareRoles.sharesSaved(bot.id, bot.shares, next.shares)
       }
       this.shareNames.saved(bot, next)
       this.deps.notifyBotsWritten(next.name !== bot.name)
@@ -311,6 +347,7 @@ export class BotController {
   private async persistShares(store: BotStore, before: Bot): Promise<void> {
     const write = Promise.withResolvers<void>()
     this.sharesWrite = write.promise
+    this.beforeSharesWrite = before
     try {
       await persistBotStore(store)
     } catch (error) {
@@ -318,6 +355,7 @@ export class BotController {
       throw error
     } finally {
       this.sharesWrite = null
+      this.beforeSharesWrite = null
       write.resolve()
     }
   }
@@ -381,6 +419,16 @@ export class BotController {
   /** Not a user edit: the mode each of Default bots' Home chats now follows, by bot. */
   setHomePermissionFollowed(changes: ReadonlyMap<string, BotHomeFollowChanges>): Promise<void> {
     return this.serialize(async () => saveHomePermissionFollowed(this.deps, changes))
+  }
+
+  /** For a delete: in the record only and on the disk, as its folder may be another bot's or gone. */
+  setDeleting(botId: string, state: Pick<Bot, 'paused' | 'deleting'>): Promise<void> {
+    return this.serialize(async () => {
+      const store = requireBotStore(this.deps.getStore())
+      store.saveBot({ ...requireStoredBot(store, botId), ...state, updatedAt: Date.now() })
+      this.deps.notifyBotsWritten(false)
+      await persistBotStore(store)
+    })
   }
 
   /** Its owner's first turn in its Chat is handled, so first-run rules end; a no-op for a bot not in them. */

@@ -16,31 +16,36 @@ import { noClientBrowserPages } from '../../runtime/rpc/testing/no-client-browse
 import { makeTestBot } from '../core/bot.test-fixture'
 
 const LEA = 'acct-lea'
-const leaInSlack: BotRequestAsker = {
+const leaInSlack = {
   kind: 'person',
   source: 'slack',
   userId: 'U_LEA',
   workspaceId: 'T1',
   viaAccount: LEA,
   role: 'member'
-}
+} as const satisfies BotRequestAsker
+const leaOnGitHub = { ...leaInSlack, source: 'github', userId: '77', workspaceId: 'acme' } as const
+const { viaAccount: _via, ...leaByHand } = { ...leaInSlack, sharedAccount: LEA }
 const target = { botId: 'scout', runsIn: 'new', resultsTo: 'none' } as const
 const SAVED: Record<string, Partial<AutomationBotTarget> | undefined> = {
   leas: { home: LEA },
   'leas-from-slack': { isFor: leaInSlack },
+  'leas-from-github': { isFor: leaOnGitHub },
+  'leas-added-by-hand': { isFor: leaByHand },
   sams: { home: 'acct-sam' },
   owners: {},
   'leas-on-another-bot': { botId: 'ranger', home: LEA },
   'owners-project': undefined
 }
 const theirs = ['leas', 'leas-from-slack']
+const theirsOnTeam = ['leas', 'leas-added-by-hand', 'leas-from-github', 'leas-from-slack']
 
 const unused = async () => {
   throw new Error('unexpected lookup')
 }
 
 /** The app's calls, against the real store and its writes. */
-function host(member: boolean) {
+function host(member: boolean, onTeam = false) {
   const bots = ['scout', 'ranger'].map((id) => makeTestBot({ id, folderWorkspaceId: 'home' }))
   const store = createStore()
   vi.spyOn(store, 'getBots').mockReturnValue(bots)
@@ -86,6 +91,7 @@ function host(member: boolean) {
           shareRoles: {
             accessOf: () => access,
             roleOf: () => undefined,
+            hasMembers: () => onTeam,
             adminNames: () => []
           }
         },
@@ -170,6 +176,15 @@ it.each([
       expect(await answers(id)).toEqual(gone)
       expect(app.saved(id).prompt).toBe('Read the guide')
     }
+  }
+})
+
+it('finds on a team’s bot what they had made in any app', async () => {
+  const app = host(true, true)
+  expect(await listedIds(app)).toEqual(theirsOnTeam)
+  for (const id of theirsOnTeam) {
+    const updates = { prompt: 'Read the map' }
+    expect(await app.call('automation.update', { id, updates }), id).toMatchObject({ ok: true })
   }
 })
 

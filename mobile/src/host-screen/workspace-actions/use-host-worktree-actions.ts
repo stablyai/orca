@@ -220,9 +220,13 @@ export function useHostWorktreeActions(args: {
           onPhase
         }
       )
+      // An empty name goes back to one only the computer knows.
+      if (displayName) {
+        onRowPatched?.(item, { displayName })({ displayName })
+      }
       void fetchWorktrees()
     },
-    [mutateWorkspaceName, hostCapabilities, fetchWorktrees]
+    [mutateWorkspaceName, hostCapabilities, fetchWorktrees, onRowPatched]
   )
 
   const worktreeDelete = useHostWorktreeDelete({
