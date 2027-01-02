@@ -9,7 +9,7 @@ import { probeDaemonSocket } from './daemon-launch-paths'
 import { classifyDaemonGeneration } from './daemon-generation-liveness'
 import { claimAndUnlinkDaemonPidFile } from './daemon-pid-cleanup'
 import { getDaemonPidPath, getDaemonSocketPath, getDaemonTokenPath } from './daemon-spawner'
-import type { AsideChatDaemon } from './daemon-spawner-types'
+import type { AsideChatDaemon, NotMovedAsideReason } from './daemon-spawner-types'
 import { errorMessage } from '#shared/errors/error-message'
 import { isFileMissing } from '#shared/errors/errno-code'
 
@@ -17,8 +17,8 @@ const CONNECT_TIMEOUT_MS = 3_000
 const REBIND_TIMEOUT_MS = 5_000
 
 type MoveAsideResult =
-  | { aside: AsideChatDaemon }
-  | { aside: null; reason: 'no_free_address' | 'not_moved' }
+  | { aside: AsideChatDaemon; reason?: undefined }
+  | { aside: null; reason: NotMovedAsideReason }
 
 const endpointAt = (runtimeDir: string, protocolVersion: number) => ({
   protocolVersion,
@@ -64,11 +64,17 @@ async function findFreeAddress(runtimeDir: string): Promise<number | null> {
  */
 export async function moveChatDaemonAside(
   runtimeDir: string,
-  incumbent: Pick<DaemonClient, 'request' | 'disconnect' | 'getDaemonIdentity'>
+  incumbent: Pick<DaemonClient, 'request' | 'disconnect' | 'getDaemonIdentity'>,
+  /** On macOS the successor needs a launchd slot beside the moved daemon's. */
+  hasLaunchSlot?: () => Promise<boolean>
 ): Promise<MoveAsideResult> {
   const launchNonce = incumbent.getDaemonIdentity()?.launchNonce
   if (!launchNonce) {
     return { aside: null, reason: 'not_moved' }
+  }
+  if (hasLaunchSlot && !(await hasLaunchSlot())) {
+    console.warn('[daemon] No free macOS launch slot for a successor; the running daemon stays')
+    return { aside: null, reason: 'no_launch_slot' }
   }
   const protocolVersion = await findFreeAddress(runtimeDir)
   if (protocolVersion === null) {

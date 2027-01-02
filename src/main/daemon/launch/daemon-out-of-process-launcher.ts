@@ -243,7 +243,7 @@ export function createOutOfProcessLauncher(
           return generation && 'launch' in generation ? generation.launch : null
         }
         // A relaunch while the app runs does not scan for older daemons, so nothing would fetch its terminals.
-        const scansForOlder = !getKnownOwner && restartOwner === undefined && !replaceReason
+        const mayMoveAside = !getKnownOwner && restartOwner === undefined && !replaceReason
         const incumbentIsMacLaunchd = macFork.isMacLaunchdIncumbentIdentity(
           adoptionIdentity,
           launchParams.userDataPath
@@ -257,14 +257,10 @@ export function createOutOfProcessLauncher(
                 tokenPath,
                 pidPath,
                 leaseHandle,
-                // On macOS the successor needs a launchd slot beside the moved daemon's.
-                mayMoveAside: async () =>
-                  scansForOlder &&
-                  (!incumbentIsMacLaunchd ||
-                    (await hasFreeMacDaemonSlot(
-                      launchParams.userDataPath,
-                      policy.macLaunchdLabelSuffix
-                    ))),
+                mayMoveAside,
+                hasLaunchSlot: async () =>
+                  !incumbentIsMacLaunchd ||
+                  hasFreeMacDaemonSlot(launchParams.userDataPath, policy.macLaunchdLabelSuffix),
                 launchStaged: async (sPath, tPath, pPath, launchOpts) => {
                   if (policy.beforeDaemonSpawn) {
                     await policy.beforeDaemonSpawn()

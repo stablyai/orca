@@ -45,6 +45,8 @@ export type DaemonProcessHandle = {
 /** Which daemon start moved, and to which address; several may be aside at once. */
 export type AsideChatDaemon = { protocolVersion: number; launchNonce: string }
 
+export type NotMovedAsideReason = 'no_launch_slot' | 'no_free_address' | 'not_moved'
+
 type LiveHandoverAttemptResult =
   | { status: 'handed-over'; handle: DaemonProcessHandle }
   | { status: 'incumbent-exited' }

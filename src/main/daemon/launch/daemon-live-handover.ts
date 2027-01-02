@@ -8,7 +8,6 @@ import {
   RUST_PTY_HANDOVER_PROTOCOL_VERSION
 } from '../protocol/daemon-protocol-version'
 import {
-  classifyHandoverFailureDetail,
   confirmHandoverIncumbentExited,
   describeHandoverDeclineReason,
   liveHandoverDeclineReason,
@@ -21,6 +20,7 @@ import {
   rebindCanonicalEndpoint,
   reportHandoverSucceeded,
   requestHandoverImport,
+  sameProtocolFailureDetail,
   sameProtocolIncumbentDeclineReason,
   stagingEndpointsFor,
   trackExportDeclined,
@@ -31,6 +31,7 @@ import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import type {
   AsideChatDaemon,
   DaemonProcessHandle,
+  NotMovedAsideReason,
   SameProtocolHandoverAttemptFn
 } from './daemon-spawner-types'
 import { errorMessage } from '#shared/errors/error-message'
@@ -107,7 +108,8 @@ export async function trySameProtocolDaemonHandover(params: {
   onIncumbentExitedBeforeConnect?: () => void
   onIncumbentRetiring?: () => void
   /** Only app startup scans for older daemons, so only it may leave one at the other address. */
-  mayMoveAside?: () => Promise<boolean>
+  mayMoveAside?: boolean
+  hasLaunchSlot?: () => Promise<boolean>
   onMovedAside?: (aside: AsideChatDaemon) => void
   launchStaged: StagedDaemonLaunchFn
 }): Promise<DaemonProcessHandle | null> {
@@ -164,6 +166,7 @@ export async function trySameProtocolDaemonHandover(params: {
   let rebound = false
   let incumbentConnected = false
   let exportDirty = false
+  let notMoved: NotMovedAsideReason | undefined
   let stage: 'connect' | 'staged_launch' | 'export' | 'import' | 'rebind' = 'connect'
 
   const keepBorrowedIncumbent = (): boolean =>
@@ -206,9 +209,10 @@ export async function trySameProtocolDaemonHandover(params: {
       }
       return null
     }
-    const moved = (await params.mayMoveAside?.())
-      ? await moveChatDaemonAside(runtimeDir, incumbent)
+    const moved = params.mayMoveAside
+      ? await moveChatDaemonAside(runtimeDir, incumbent, params.hasLaunchSlot)
       : null
+    notMoved = moved?.reason
     if (moved?.aside) {
       incumbent.disconnect()
       params.onMovedAside?.(moved.aside)
@@ -243,7 +247,7 @@ export async function trySameProtocolDaemonHandover(params: {
     if (!exported?.ok) {
       exportDirty = false
       logKeepingRunningDaemon(describeHandoverDeclineReason(exported?.reason))
-      trackExportDeclined(exported?.reason, moved?.reason === 'no_free_address')
+      trackExportDeclined(exported?.reason, notMoved)
       await abortStaged()
       return null
     }
@@ -324,7 +328,7 @@ export async function trySameProtocolDaemonHandover(params: {
       return null
     }
     logKeepingRunningDaemon(errorMessage(error))
-    trackHandover('fallback_node', classifyHandoverFailureDetail(error, stage))
+    trackHandover('fallback_node', sameProtocolFailureDetail(error, stage, notMoved))
     return null
   }
 }
