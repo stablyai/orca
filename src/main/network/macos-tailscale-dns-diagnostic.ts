@@ -22,7 +22,7 @@ const MAGIC_DNS_HINT =
   'macOS is using Tailscale MagicDNS (100.100.100.100) as the only global DNS resolver; add an upstream DNS server to the active network service or configure Tailscale global nameservers, then retry.'
 
 /** Probe admission and hint display must share eligibility so genuine DNS failures retain diagnostics. */
-export function isMacTailscaleDnsHintCandidate(message: string, detail?: string | null): boolean {
+function isMacTailscaleDnsHintCandidate(message: string, detail?: string | null): boolean {
   // Avoid matching the hint’s own DNS text on repeated wrapping.
   if (message.endsWith(MAGIC_DNS_HINT)) {
     return false
@@ -35,7 +35,7 @@ function globalDnsSection(scutilOutput: string): string {
   return scopedStart !== -1 ? scutilOutput.slice(0, scopedStart) : scutilOutput
 }
 
-export function parseMacTailscaleDnsDiagnostic(scutilOutput: string): DnsDiagnostic | null {
+function parseMacTailscaleDnsDiagnostic(scutilOutput: string): DnsDiagnostic | null {
   const globalSection = globalDnsSection(scutilOutput)
   const nameservers = [
     ...new Set(

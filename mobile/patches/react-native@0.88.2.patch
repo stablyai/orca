@@ -237,3 +237,280 @@ index 2eccf43..b5dfad2 100644
              break;
            case 'blob':
              data = BlobManager.createFromOptions(ev.data);
+diff --git a/React/Fabric/RCTScheduler.mm b/React/Fabric/RCTScheduler.mm
+--- a/React/Fabric/RCTScheduler.mm
++++ b/React/Fabric/RCTScheduler.mm
+@@ -23,11 +23,16 @@
+ using namespace facebook::react;
+
+-class SchedulerDelegateProxy : public SchedulerDelegate {
++class SchedulerDelegateProxy : public SchedulerDelegate, public std::enable_shared_from_this<SchedulerDelegateProxy> {
+  public:
+-  SchedulerDelegateProxy(void *scheduler) : scheduler_(scheduler) {}
++  SchedulerDelegateProxy(RCTScheduler *scheduler) : scheduler_(scheduler) {}
++
++  std::shared_ptr<SchedulerDelegate> delegateForRenderingUpdate() override
++  {
++    return shared_from_this();
++  }
+
+   void schedulerDidFinishTransaction(const std::shared_ptr<const MountingCoordinator> &mountingCoordinator) override
+   {
+-    RCTScheduler *scheduler = (__bridge RCTScheduler *)scheduler_;
++    RCTScheduler *scheduler = scheduler_;
+     [scheduler.delegate schedulerDidFinishTransaction:mountingCoordinator];
+   }
+@@ -35,5 +40,5 @@
+   void schedulerShouldRenderTransactions(const std::shared_ptr<const MountingCoordinator> &mountingCoordinator) override
+   {
+-    RCTScheduler *scheduler = (__bridge RCTScheduler *)scheduler_;
++    RCTScheduler *scheduler = scheduler_;
+     [scheduler.delegate schedulerShouldRenderTransactions:mountingCoordinator];
+   }
+@@ -41,5 +46,5 @@
+   void schedulerShouldMergeReactRevision(SurfaceId surfaceId) override
+   {
+-    RCTScheduler *scheduler = (__bridge RCTScheduler *)scheduler_;
++    RCTScheduler *scheduler = scheduler_;
+     [scheduler.delegate schedulerShouldMergeReactRevision:surfaceId];
+   }
+@@ -56,5 +61,5 @@
+       const folly::dynamic &args) override
+   {
+-    RCTScheduler *scheduler = (__bridge RCTScheduler *)scheduler_;
++    RCTScheduler *scheduler = scheduler_;
+     [scheduler.delegate schedulerDidDispatchCommand:shadowView commandName:commandName args:args];
+   }
+@@ -63,5 +68,5 @@
+       override
+   {
+-    RCTScheduler *scheduler = (__bridge RCTScheduler *)scheduler_;
++    RCTScheduler *scheduler = scheduler_;
+     [scheduler.delegate schedulerDidSetIsJSResponder:isJSResponder
+                                 blockNativeResponder:blockNativeResponder
+@@ -71,5 +76,5 @@
+   void schedulerDidSendAccessibilityEvent(const ShadowView &shadowView, const std::string &eventType) override
+   {
+-    RCTScheduler *scheduler = (__bridge RCTScheduler *)scheduler_;
++    RCTScheduler *scheduler = scheduler_;
+     [scheduler.delegate schedulerDidSendAccessibilityEvent:shadowView eventType:eventType];
+   }
+@@ -77,5 +82,5 @@
+   void schedulerShouldSynchronouslyUpdateViewOnUIThread(facebook::react::Tag tag, const folly::dynamic &props) override
+   {
+-    RCTScheduler *scheduler = (__bridge RCTScheduler *)scheduler_;
++    RCTScheduler *scheduler = scheduler_;
+     [scheduler.delegate schedulerDidSynchronouslyUpdateViewOnUIThread:tag props:props];
+   }
+@@ -106,5 +111,6 @@
+
+  private:
+-  void *scheduler_;
++  // A queued update can outlive RCTScheduler. Drop it when its owner is gone.
++  __weak RCTScheduler *scheduler_;
+ };
+
+@@ -189,5 +195,5 @@
+   std::unique_ptr<Scheduler> _scheduler;
+   std::shared_ptr<LayoutAnimationDriver> _animationDriver;
+-  std::unique_ptr<SchedulerDelegateProxy> _delegateProxy;
++  std::shared_ptr<SchedulerDelegateProxy> _delegateProxy;
+   std::shared_ptr<LayoutAnimationDelegateProxy> _layoutAnimationDelegateProxy;
+   std::unique_ptr<const PlatformRunLoopObserver> _uiRunLoopObserver;
+@@ -197,5 +203,5 @@
+ {
+   if (self = [super init]) {
+-    _delegateProxy = std::make_unique<SchedulerDelegateProxy>((__bridge void *)self);
++    _delegateProxy = std::make_shared<SchedulerDelegateProxy>(self);
+
+     if (ReactNativeFeatureFlags::enableLayoutAnimationsOnIOS()) {
+diff --git a/ReactCommon/react/renderer/scheduler/SchedulerDelegate.h b/ReactCommon/react/renderer/scheduler/SchedulerDelegate.h
+--- a/ReactCommon/react/renderer/scheduler/SchedulerDelegate.h
++++ b/ReactCommon/react/renderer/scheduler/SchedulerDelegate.h
+@@ -23,4 +23,15 @@
+ class SchedulerDelegate {
+  public:
++#ifdef __APPLE__
++  // iOS overrides this to keep the proxy alive until the runtime drains the update.
++  virtual std::shared_ptr<SchedulerDelegate> delegateForRenderingUpdate() {
++    return {std::shared_ptr<void>{}, this};
++  }
++#else
++  SchedulerDelegate *delegateForRenderingUpdate() {
++    return this;
++  }
++#endif
++
+   /*
+    * Called right after Scheduler computed (and laid out) a new updated version
+diff --git a/ReactCommon/react/renderer/scheduler/Scheduler.cpp b/ReactCommon/react/renderer/scheduler/Scheduler.cpp
+--- a/ReactCommon/react/renderer/scheduler/Scheduler.cpp
++++ b/ReactCommon/react/renderer/scheduler/Scheduler.cpp
+@@ -304,5 +304,5 @@
+       runtimeScheduler_->scheduleRenderingUpdate(
+           surfaceId,
+-          [delegate = delegate_,
++          [delegate = delegate_->delegateForRenderingUpdate(),
+            mountingCoordinator = std::move(mountingCoordinator)]() {
+             delegate->schedulerShouldRenderTransactions(mountingCoordinator);
+@@ -330,5 +330,5 @@
+     runtimeScheduler_->scheduleRenderingUpdate(
+         shadowNode->getSurfaceId(),
+-        [delegate = delegate_,
++        [delegate = delegate_->delegateForRenderingUpdate(),
+          shadowView = std::move(shadowView),
+          commandName,
+diff --git a/Libraries/Pressability/Pressability.js b/Libraries/Pressability/Pressability.js
+index 0be465bec546dc321a1d37d258bdc39d7721f880..809ecbb9d7c33597e9dbaab05c1d02f8cc61ef69 100644
+--- a/Libraries/Pressability/Pressability.js
++++ b/Libraries/Pressability/Pressability.js
+@@ -18,6 +18,7 @@ import type {
+ 
+ import * as ReactNativeFeatureFlags from '../../src/private/featureflags/ReactNativeFeatureFlags';
+ import SoundManager from '../Components/Sound/SoundManager';
++import RCTDeviceEventEmitter from '../EventEmitter/RCTDeviceEventEmitter';
+ import UIManager from '../ReactNative/UIManager';
+ import {type RectOrSize, normalizeRect} from '../StyleSheet/Rect';
+ import {type PointerEvent} from '../Types/CoreEventTypes';
+@@ -266,6 +267,90 @@ const DEFAULT_MIN_PRESS_DURATION = 130;
+ const DEFAULT_LONG_PRESS_DEACTIVATION_DISTANCE = 10;
+ let longPressDeactivationDistance = DEFAULT_LONG_PRESS_DEACTIVATION_DISTANCE;
+ 
++// Orca: the second half of a double tap lands on whatever has just slid, opened or closed under the finger,
++// so a press this close after the last one, in time and place, is ignored on another control. The page's
++// half, with the reasons, is src/platform/repeat-tap.web.ts.
++const DOUBLE_TAP_MS = 350;
++const TOO_SOON_TO_ANSWER_MS = 200;
++const DOUBLE_TAP_DISTANCE = 40;
++type LastPress = {
++  // Null for a tap that a page took: the app never saw where.
++  host: ?HostInstance,
++  pageX: number,
++  pageY: number,
++  until: number,
++};
++let lastPress: ?LastPress = null;
++
++// Counted from the first frame that can show what the press did.
++function notePress(press: LastPress, startedAt: number): void {
++  lastPress = press;
++  requestAnimationFrame(() => {
++    press.until = Math.max(
++      startedAt + DOUBLE_TAP_MS,
++      performance.now() + TOO_SOON_TO_ANSWER_MS,
++    );
++  });
++}
++
++// Sent by note-page-tap.ts as a tap in a page opens one of the app's own screens, where its second half lands.
++RCTDeviceEventEmitter.addListener('orcaPageTap', () => {
++  notePress({host: null, pageX: 0, pageY: 0, until: Infinity}, performance.now());
++});
++
++function isAt(host: HostInstance, x: number, y: number): boolean {
++  const {left, right, top, bottom} = host.getBoundingClientRect();
++  return left <= x && x <= right && top <= y && y <= bottom;
++}
++
++// The next key of a row or pad: the last one is still where it was pressed, and this one is not over it.
++function isBeside(
++  host: HostInstance,
++  lastHost: HostInstance,
++  last: LastPress,
++): boolean {
++  const parent = host.parentNode;
++  const lastParent = lastHost.parentNode;
++  return (
++    parent != null &&
++    lastParent != null &&
++    (parent === lastParent ||
++      parent.parentNode === lastParent ||
++      parent === lastParent.parentNode) &&
++    isAt(lastHost, last.pageX, last.pageY) &&
++    !isAt(host, last.pageX, last.pageY)
++  );
++}
++
++function isRepeatPress(event: GestureResponderEvent): boolean {
++  const last = lastPress;
++  const now = performance.now();
++  const host = event.currentTarget;
++  if (
++    last == null ||
++    now >= last.until ||
++    host == null ||
++    typeof host === 'number' ||
++    last.host?.contains(host) === true ||
++    event.nativeEvent.touches?.length > 1
++  ) {
++    return false;
++  }
++  const {pageX, pageY} = getTouchFromPressEvent(event);
++  if (
++    last.host != null &&
++    (Math.hypot(pageX - last.pageX, pageY - last.pageY) > DOUBLE_TAP_DISTANCE ||
++      isBeside(host, last.host, last))
++  ) {
++    return false;
++  }
++  // Not after a page's tap, which any press here would then keep going.
++  if (last.host != null) {
++    last.until = Math.max(last.until, now + DOUBLE_TAP_MS);
++  }
++  return true;
++}
++
+ /**
+  * Pressability implements press handling capabilities.
+  *
+@@ -390,6 +475,7 @@ export default class Pressability {
+   }>;
+   _touchActivateTime: ?number;
+   _touchState: TouchState = 'NOT_RESPONDER';
++  _grantedAt: number = 0;
+ 
+   constructor(config: PressabilityConfig) {
+     this.configure(config);
+@@ -445,9 +531,9 @@ export default class Pressability {
+     };
+ 
+     const responderEventHandlers = {
+-      onStartShouldSetResponder: (): boolean => {
++      onStartShouldSetResponder: (event: GestureResponderEvent): boolean => {
+         const {disabled} = this._config;
+-        return !disabled ?? true;
++        return (!disabled ?? true) && !isRepeatPress(event);
+       },
+ 
+       onResponderGrant: (event: GestureResponderEvent): void | boolean => {
+@@ -456,6 +542,7 @@ export default class Pressability {
+         this._cancelPressOutDelayTimeout();
+ 
+         this._responderID = event.currentTarget;
++        this._grantedAt = performance.now();
+         this._touchState = 'NOT_RESPONDER';
+         this._receiveSignal('RESPONDER_GRANT', event);
+ 
+@@ -754,6 +841,7 @@ export default class Pressability {
+           if (Platform.OS === 'android' && android_disableSound !== true) {
+             SoundManager.playTouchSound();
+           }
++          this._notePress(event);
+           onPress(event);
+         }
+       }
+@@ -762,6 +850,14 @@ export default class Pressability {
+     this._cancelPressDelayTimeout();
+   }
+ 
++  _notePress(event: GestureResponderEvent): void {
++    const host = this._responderID;
++    if (host != null && typeof host !== 'number') {
++      const {pageX, pageY} = getTouchFromPressEvent(event);
++      notePress({host, pageX, pageY, until: Infinity}, this._grantedAt);
++    }
++  }
++
+   _activate(event: GestureResponderEvent): void {
+     const {onPressIn} = this._config;
+     const {pageX, pageY} = getTouchFromPressEvent(event);

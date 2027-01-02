@@ -1,3 +1,4 @@
+import { withInputOffer } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 // StructuredAgentSessionAdapter implementation for Muse Code over native MSP (`muse serve`).
 
 import { randomUUID } from 'node:crypto'
@@ -27,6 +28,7 @@ import {
 import { listMuseMspMcpServers, runMuseMspMcpOperation } from './msp-mcp'
 import { isMspRecord, mintMspCommandId, mspSessionResumeResultSchema } from './msp-protocol'
 import { MuseMspSession, type MuseMspSessionDeps } from './msp-session'
+import { museResumeCursor } from './msp-session-lifecycle'
 
 const GENERATE_TEXT_TIMEOUT_MS = 45_000
 const FORK_TIMEOUT_MS = 30_000
@@ -55,7 +57,7 @@ function resolveMuseForkTurnId(providerSessionId: string, turnId?: string): stri
   }
 }
 
-export type MuseMspSessionAdapterDeps = MuseMspSessionDeps & {
+type MuseMspSessionAdapterDeps = MuseMspSessionDeps & {
   resolveLaunch: (input: {
     identity: StructuredAgentSessionAcquireInput['identity']
     spawnToken: string
@@ -149,10 +151,10 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
     })
   }
 
-  dispatch: StructuredAgentSessionAdapter['dispatch'] = async (input) => {
+  dispatch = withInputOffer(async (input) => {
     const session = this.requireSession(input.sessionId, input.fence)
     return session.dispatch(input)
-  }
+  })
 
   compact: NonNullable<StructuredAgentSessionAdapter['compact']> = async (input) => {
     const session = this.requireSession(input.sessionId, input.fence)
@@ -328,7 +330,7 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
       return {
         agent: 'muse',
         sessionId: parsed.session.sessionId,
-        resumeCursor: parsed.viewCursor
+        ...museResumeCursor(parsed.viewCursor)
       }
     } finally {
       if (ephemeral) {

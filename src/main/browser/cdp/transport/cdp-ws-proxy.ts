@@ -1,7 +1,7 @@
 import { WebSocket, WebSocketServer } from 'ws'
 import { createServer, type Server } from 'node:http'
 import { randomBytes } from 'node:crypto'
-import type { WebContents } from 'electron'
+import type { WebContents, WebFrameMain } from 'electron'
 import { CdpClientResponseWriter } from './cdp-client-response-writer'
 import { CdpSyntheticSessionRegistry } from './cdp-synthetic-session-registry'
 import { CdpTargetDiscovery } from './cdp-target-discovery'
@@ -20,7 +20,11 @@ import {
   assertRemoteCliPageAccess,
   runUnderRemoteCliPageAdmission
 } from '../../routing/input-ownership/remote-cli-page-admission'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+
+const FRAME_STEP_TIMEOUT_MS = 2_000
 
 export class CdpWsProxy {
   private httpServer: Server | null = null
@@ -40,6 +44,8 @@ export class CdpWsProxy {
   private readonly pageCapture: CdpPageCaptureCommands
   private readonly input: CdpPageInputCommands
   private pointAtNextResolvedNode = false
+  /** A cancelled command may leave the helper connected without the frames. */
+  framesOwed = false
   readonly elementCapture = new CdpElementCapture()
 
   constructor(
@@ -86,6 +92,36 @@ export class CdpWsProxy {
 
   hasActiveClient(): boolean {
     return !this.stopped && this.clientUsed && this.client?.readyState === WebSocket.OPEN
+  }
+
+  /** Whether the helper is about to connect to a page that already shows frames of other sites. */
+  missesFrames(): boolean {
+    return (this.framesOwed || !this.hasActiveClient()) && this.otherSiteFrames().length > 0
+  }
+
+  /** Attaches the page's frames again: the helper starts to listen only after its own attach has reported them. */
+  async announceFrames(signal?: AbortSignal): Promise<void> {
+    // The helper waits for every frame it knows, so one that hangs would hold up each snapshot.
+    const probes = this.otherSiteFrames().map((frame) => frame.executeJavaScript('0'))
+    const answers = withTimeout(Promise.allSettled(probes), FRAME_STEP_TIMEOUT_MS, null)
+    if (!(await waitForPromiseWithSignal(answers, signal))) {
+      return
+    }
+    // A blocked page or stale debugger may never answer.
+    const reattached = withTimeout(this.reattachFrames(), FRAME_STEP_TIMEOUT_MS, undefined)
+    await waitForPromiseWithSignal(reattached, signal)
+  }
+
+  /** Runs to the end even when the caller stops waiting, so auto-attach is not left off. */
+  private async reattachFrames(): Promise<void> {
+    const params = { flatten: true, waitForDebuggerOnStart: false }
+    const send = (autoAttach: boolean): Promise<unknown> =>
+      this.debuggerChannel.sendDebuggerCommand('Target.setAutoAttach', { ...params, autoAttach })
+    try {
+      await send(false)
+    } finally {
+      await send(true)
+    }
   }
 
   withDevicePreset<T>(run: () => Promise<T>): Promise<DevicePresetResult<T>> {
@@ -187,6 +223,24 @@ export class CdpWsProxy {
 
   getEndpoint(): string {
     return `ws://127.0.0.1:${this.port}/${this.token}`
+  }
+
+  private otherSiteFrames(): WebFrameMain[] {
+    if (this.webContents.isDestroyed()) {
+      return []
+    }
+    try {
+      const { mainFrame } = this.webContents
+      if (mainFrame.isDestroyed()) {
+        return []
+      }
+      // A crashed frame stays listed, and reading its process throws.
+      return mainFrame.framesInSubtree.filter(
+        (frame) => !frame.isDestroyed() && frame.processId !== mainFrame.processId
+      )
+    } catch {
+      return []
+    }
   }
 
   private closeClient(): void {

@@ -1,9 +1,9 @@
 // On-demand file download handler for `orca telegram read <messageRef> --download <fileId>`.
-import { botTelegramBots } from '../../shared/bot-types'
+import { botTelegramBots } from '#shared/bot-types'
 import type {
   ConnectorActionArgs,
   ConnectorActionResponse
-} from '../../shared/connector-action-contract'
+} from '#shared/connector-action-contract'
 import { classifyDownloadedAttachment } from '../external-conversations/connector-inbound-attachments'
 import { quotedAuthorAccess } from '../local-connectors/sender-role'
 import { abortedLocalAction, type LocalActionContext } from '../local-connectors/chat-actions'
@@ -12,7 +12,10 @@ import { readTelegramRef, type TelegramActionHost } from './telegram-action-refs
 import { TELEGRAM_MAX_INBOUND_FILE_BYTES } from './telegram-bot-api'
 import { downloadTelegramFile, mapTelegramDownloadError } from './telegram-media'
 
-const refuse = (refusal: string, message: string): ConnectorActionResponse => ({
+const refuse = (
+  refusal: string,
+  message: string
+): Extract<ConnectorActionResponse, { ok: false }> => ({
   ok: false,
   refusal,
   message
@@ -21,12 +24,13 @@ const GONE =
   'That Telegram file is no longer in memory (Orca restarted or newer messages pushed it out). Ask the sender to send it again.'
 const TOO_LARGE = 'That Telegram file is over the 20 MB download limit.'
 
-export async function handleTelegramRead(
+/** The file the ref and id name, once this bot and the file's sender may have it; else the refusal. */
+function downloadableFile(
   host: TelegramActionHost | null,
   rawRef: string | undefined,
   args: ConnectorActionArgs,
   context: LocalActionContext
-): Promise<ConnectorActionResponse> {
+) {
   if (!host) {
     return refuse('not_connected', 'Telegram is not running on this host.')
   }
@@ -76,17 +80,35 @@ export async function handleTelegramRead(
   if (!item) {
     return refuse('not_found', GONE)
   }
-  const limit = TELEGRAM_MAX_INBOUND_FILE_BYTES
-  if (item.sizeBytes !== undefined && item.sizeBytes > limit) {
+  if (item.sizeBytes !== undefined && item.sizeBytes > TELEGRAM_MAX_INBOUND_FILE_BYTES) {
     return refuse('too_large', TOO_LARGE)
   }
+  return { ok: true as const, client, item }
+}
+
+export async function handleTelegramRead(
+  host: TelegramActionHost | null,
+  rawRef: string | undefined,
+  args: ConnectorActionArgs,
+  context: LocalActionContext
+): Promise<ConnectorActionResponse> {
+  const file = downloadableFile(host, rawRef, args, context)
+  if (!file.ok) {
+    return file
+  }
+  const { client, item } = file
   const store = getAgentSessionAttachmentStore()
   if (!store) {
     return refuse('unavailable', "Orca's attachment store isn't ready; couldn't save that file.")
   }
   let bytes: Buffer
   try {
-    bytes = await downloadTelegramFile(client, item.key, limit, context.signal)
+    bytes = await downloadTelegramFile(
+      client,
+      item.key,
+      TELEGRAM_MAX_INBOUND_FILE_BYTES,
+      context.signal
+    )
   } catch (error) {
     return (
       abortedLocalAction(context.signal, 'Nothing downloaded.') ??

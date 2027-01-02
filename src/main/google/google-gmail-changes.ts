@@ -4,18 +4,20 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { mapWithConcurrencyUntilFailure } from '#shared/concurrency/map-with-concurrency'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import { parseGoogleJson, type GoogleApi } from './google-api-client'
 import { header, MessageSchema, sentAt, type Message } from './google-gmail-message'
 import { gmailSenderCheck } from './google-gmail-sender-check'
 import { htmlToText } from './google-html-text'
 
 const GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me'
-// A check reads at most this many new messages; a flood past it is skipped, never queued.
-export const MAX_NEW_MAIL_PER_CHECK = 50
 const MAX_HISTORY_PAGES = 5
 const MESSAGE_READS_AT_ONCE = 10
 // Mail no rule should ever start on: the owner's own, unsent, junk or deleted.
 const IGNORED_LABELS = new Set(['SENT', 'DRAFT', 'SPAM', 'TRASH', 'CHAT'])
+
+const isIgnored = ({ labelIds }: { labelIds: string[] }) =>
+  labelIds.some((label) => IGNORED_LABELS.has(label))
 
 const ProfileSchema = lazyZodSchema(() => z.object({ historyId: z.string() }))
 const HistorySchema = lazyZodSchema(() =>
@@ -61,16 +63,16 @@ export type NewMail = {
   senderVerified: boolean
 }
 
-export type GmailChanges =
+type GmailChanges =
   | { kind: 'seeded'; historyId: string }
-  | { kind: 'changes'; historyId: string; mail: NewMail[]; skipped: number }
+  | { kind: 'changes'; historyId: string; added: string[] }
 
 /** Where history starts now: the mailbox's current point. */
 export async function gmailHistoryNow(api: GoogleApi): Promise<string> {
   return (await api.get('gmail', `${GMAIL}/profile`, parseGoogleJson(ProfileSchema))).historyId
 }
 
-/** Mail added since `historyId`, oldest first; re-seeded (and nothing fired) when Gmail lost the point. */
+/** Ids of mail added since `historyId`, oldest first; re-seeded (and nothing fired) when Gmail lost the point. */
 export async function gmailChangesSince(api: GoogleApi, historyId: string): Promise<GmailChanges> {
   const added = new Map<string, { id: string; labelIds: string[] }>()
   let latest = historyId
@@ -98,11 +100,16 @@ export async function gmailChangesSince(api: GoogleApi, historyId: string): Prom
       break
     }
   }
-  const wanted = [...added.values()].filter(
-    (entry) => !entry.labelIds.some((label) => IGNORED_LABELS.has(label))
-  )
-  const kept = wanted.slice(-MAX_NEW_MAIL_PER_CHECK)
-  const read = await mapWithConcurrencyUntilFailure(kept, MESSAGE_READS_AT_ONCE, async ({ id }) => {
+  return {
+    kind: 'changes',
+    historyId: latest,
+    added: [...added.values()].filter((entry) => !isIgnored(entry)).map(({ id }) => id)
+  }
+}
+
+/** What the rules match on; mail deleted or moved to an ignored label since it arrived is left out. */
+export async function readNewMail(api: GoogleApi, ids: readonly string[]): Promise<NewMail[]> {
+  const read = await mapWithConcurrencyUntilFailure(ids, MESSAGE_READS_AT_ONCE, async (id) => {
     const url = new URL(`${GMAIL}/messages/${id}`)
     url.searchParams.set('format', 'metadata')
     for (const name of ['From', 'To', 'Cc', 'Subject', 'Authentication-Results']) {
@@ -111,22 +118,18 @@ export async function gmailChangesSince(api: GoogleApi, historyId: string): Prom
     // A message deleted since it arrived is gone, not an error.
     return api.find('gmail', url.toString(), parseGoogleJson(MessageSchema))
   })
-  const mail = read
+  return read
     .flatMap((message) => (message ? [newMailOf(message)] : []))
-    .filter((entry) => !entry.labelIds.some((label) => IGNORED_LABELS.has(label)))
-    .sort((a, b) => a.at - b.at)
-  return {
-    kind: 'changes',
-    historyId: latest,
-    mail,
-    skipped: wanted.length - kept.length
-  }
+    .filter((entry) => !isIgnored(entry))
 }
 
-/** Label names (lowercased) to ids, for rules that name a label. */
+/** Label names to ids, exact and folded; an exact name wins over another label folded to it. */
 export async function gmailLabelIds(api: GoogleApi): Promise<Map<string, string>> {
   const { labels } = await api.get('gmail', `${GMAIL}/labels`, parseGoogleJson(LabelsSchema))
-  return new Map(labels.map((label) => [label.name.toLowerCase(), label.id]))
+  return new Map([
+    ...labels.map((label): [string, string] => [foldSearchText(label.name), label.id]),
+    ...labels.map((label): [string, string] => [label.name.toLowerCase(), label.id])
+  ])
 }
 
 function newMailOf(message: Message): NewMail {

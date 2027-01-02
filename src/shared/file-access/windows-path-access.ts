@@ -11,7 +11,7 @@ export type WindowsPathAccess = {
   fromWindows(windowsPath: string): string | null
 }
 
-export type WindowsPathAccessContext = {
+type WindowsPathAccessContext = {
   platform: NodeJS.Platform | null
   /** The distro behind a WSL host's runtime environment; null for every other environment. */
   wslDistroForEnvironment: (environmentId: string) => string | null | undefined

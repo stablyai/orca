@@ -1,10 +1,11 @@
 import * as z from 'zod'
-import { salvagedOptional, salvagingArray } from '../../../../../src/shared/validation/zod-salvage'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../src/shared/execution-host/execution-host'
+import { salvagedOptional, salvagingArray } from '#shared/validation/zod-salvage'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { BRIDGE_MAX_HOST_FIELD_CHARS, BRIDGE_MAX_ROUTE_PARAM_CHARS } from '../protocol/bridge-caps'
 import { BridgeAppSettingsSchema } from './bridge-app-settings'
 import { DICTATION_ENGINE_PREFERENCES } from '../native-capabilities/bridge-speech-verbs'
 import { BRIDGE_STORE_MAX_KEYS } from '../native-capabilities/bridge-store-verb'
+import { ThreadPutAsideNoticeSchema } from '../page-lifecycle/bridge-thread-put-aside'
 import { BridgeInitHostSchema } from '../protocol/bridge-init-host'
 
 export { BRIDGE_APP_PAGE_GRANT, BRIDGE_APP_VERB } from './bridge-app-page-names'
@@ -37,6 +38,7 @@ const sentWorkspaceSchema = z.object({
     .optional(),
   computer: sentNameSchema.optional(),
   task: sentNameSchema.optional(),
+  thread: z.literal(true).optional(),
   leaving: z.literal(true).optional(),
   state: z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('creating') }),
@@ -44,7 +46,9 @@ const sentWorkspaceSchema = z.object({
       kind: z.literal('ready'),
       worktreeId: sentNameSchema,
       name: sentNameSchema,
-      warning: sentNameSchema.optional()
+      warning: sentNameSchema.optional(),
+      paneKey: sentNameSchema.optional(),
+      expectedPeerFingerprint: sentNameSchema.optional()
     }),
     z.object({ kind: z.literal('failed'), message: sentNameSchema, uncertain: z.boolean() })
   ])
@@ -65,7 +69,14 @@ export const BridgeAppFactsSchema = z.object({
   returns: z.number().int().nonnegative().catch(0),
   /** Where the user tapped the picture this launch opened with, in the page's px. */
   launchTap: salvagedOptional('launchTap', z.object({ x: z.number(), y: z.number() })).optional(),
-  sentWorkspaces: salvagingArray(sentWorkspaceSchema).optional()
+  sentWorkspaces: salvagingArray(sentWorkspaceSchema).optional(),
+  /** The tab another screen went back to Home for. */
+  homeTab: salvagedOptional(
+    'homeTab',
+    z.object({ tab: z.string().min(1).max(64), at: z.number() })
+  ).optional(),
+  /** What was last put away in a session, for the Home it goes back to. */
+  putAside: salvagedOptional('putAside', ThreadPutAsideNoticeSchema).optional()
 })
 export type BridgeAppFacts = z.infer<typeof BridgeAppFactsSchema>
 
@@ -98,13 +109,17 @@ export const appActParamsSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('dismiss-update'), version: versionSchema }),
   z.strictObject({ action: z.literal('check-update') }),
   z.strictObject({ action: z.literal('dismiss-sent-workspace'), id: z.number().int() }),
+  // The page showed `putAside`, so no other screen shows it again.
+  z.strictObject({ action: z.literal('put-aside-shown'), expect: z.string() }),
+  // Home went to the tab `homeTab` asked for, so a page that restarts doesn't go there again.
+  z.strictObject({ action: z.literal('home-tab-shown'), at: z.number() }),
   z.strictObject({
     action: z.literal('set-appearance'),
     value: z.enum(['system', 'light', 'dark'])
   }),
   z.strictObject({ action: z.literal('set-language'), value: z.string().min(1).max(16) }),
   z.strictObject({ action: z.literal('retry-credential-cleanup') }),
-  // Something on this screen is dragged sideways, so only a swipe from the edge may go back.
+  // Only apps up to 0.0.89 act on it; later ones always go back from the edge alone.
   z.strictObject({ action: z.literal('back-from-edge-only'), on: z.boolean() }),
   z.strictObject({ action: z.literal('notification-permission'), request: z.boolean() }),
   z.strictObject({

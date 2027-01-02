@@ -1,6 +1,6 @@
-import type { AddRepoExistingWorkspaceSource } from '../../../../../../shared/telemetry/schemas/telemetry-property-schemas'
-import type { EventProps } from '../../../../../../shared/telemetry/telemetry-event-classification'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { AddRepoExistingWorkspaceSource } from '#shared/telemetry/schemas/telemetry-property-schemas'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
+import type { Worktree } from '#shared/worktree/types'
 
 type ExistingWorkspacesDetectedProps = EventProps<'add_repo_existing_workspaces_detected'>
 

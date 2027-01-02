@@ -1,7 +1,7 @@
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 
-export type LooseRefCount = {
+type LooseRefCount = {
   /** Loose ref files seen, never above `budget`. */
   count: number
   /** The walk stopped early, so `count` is a floor rather than the total. */

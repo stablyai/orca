@@ -1,9 +1,9 @@
 import { useCallback, useRef } from 'react'
 import { requireGitOwnerTarget } from '../sync/worktree-git-owner-target'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
-import type { BulkDiscardResult } from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
-import type { ConflictResolution } from '../../../../../../shared/source-control/listing/source-control-entry-actions'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
+import type { BulkDiscardResult } from '#shared/source-control/listing/source-control-discard-all-sequence'
+import type { ConflictResolution } from '#shared/source-control/listing/source-control-entry-actions'
 import {
   editorFileHoldKey,
   pathMutationHoldKeys
@@ -27,6 +27,7 @@ import {
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 import {
   dismissSourceControlEntryFailureToast,
+  getShownSourceControlEntryFailure,
   showSourceControlEntryFailureToast
 } from './source-control-entry-failure-toast'
 import { runWithFinally } from '@/lib/run-with-finally'
@@ -57,6 +58,7 @@ export function useSourceControlEntryMutations({
       if (!worktreePath) {
         return
       }
+      const earlierFailure = getShownSourceControlEntryFailure(activeWorktreeId)
       try {
         const connectionId = sourceControlConnectionId(scope, activeWorktreeId ?? null)
         await mutate(
@@ -85,8 +87,8 @@ export function useSourceControlEntryMutations({
         await refreshActiveGitStatusAfterMutation()
         return
       }
-      // Clear only this worktree's failure slot; another worktree may have filled it while this attempt ran.
-      dismissSourceControlEntryFailureToast(activeWorktreeId)
+      // An overlapping attempt may have failed while this one ran; leave its error up.
+      dismissSourceControlEntryFailureToast(earlierFailure)
       // Refresh outside the mutation catch so its errors cannot be mislabeled as stage failures.
       await refreshActiveGitStatusAfterMutation()
     },

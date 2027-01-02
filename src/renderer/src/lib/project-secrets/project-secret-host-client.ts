@@ -1,11 +1,8 @@
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type {
-  ProjectConfig,
-  ProjectSecretDeclaration
-} from '../../../../shared/project/project-config-types'
-import type { ProjectSecretBindingSummary } from '../../../../shared/project/secrets/project-secret-types'
-import type { ProjectSecretsReadinessResponse } from '../../../../shared/rpc-contract/projects/project-rpc-results'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { ProjectConfig, ProjectSecretDeclaration } from '#shared/project/project-config-types'
+import type { ProjectSecretBindingSummary } from '#shared/project/secrets/project-secret-types'
+import type { ProjectSecretsReadinessResponse } from '#shared/rpc-contract/projects/project-rpc-results'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { getProjectSetupRuntimeTarget } from '@/store/projects/project-host-routing'
 
@@ -13,9 +10,7 @@ export function isProjectSecretsMethodUnsupportedError(error: unknown): boolean 
   return isMethodMissing(error, HOSTS_BEFORE.v1_4_292)
 }
 
-export type ProjectSecretBindingWriteArgs = Parameters<
-  typeof window.api.projects.setSecretBinding
->[0]
+type ProjectSecretBindingWriteArgs = Parameters<typeof window.api.projects.setSecretBinding>[0]
 
 function resolveTarget(hostId?: ExecutionHostId) {
   return hostId ? getProjectSetupRuntimeTarget(hostId) : ({ kind: 'local' } as const)

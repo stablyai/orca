@@ -1,6 +1,6 @@
 import type { PreloadApi } from '../../../../../preload/api-types'
-import { EMPTY_PTY_MAIN_DELIVERY_DIAGNOSTICS } from '../../../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
-import type { SshTarget } from '../../../../../shared/remote-runtime/ssh/ssh-types'
+import { EMPTY_PTY_MAIN_DELIVERY_DIAGNOSTICS } from '#shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import { translate } from '@/i18n/i18n'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import { requireActiveEnvironmentOrNull } from '../../runtime/client/web-runtime-session'
@@ -50,6 +50,7 @@ export function createPtyApi(): NonNullable<Partial<PreloadApi>['pty']> {
     // Why: paired web panes cannot provide a local post-boundary process scan.
     confirmForegroundProcess: () => Promise.resolve(null),
     confirmMouseTrackingStale: () => Promise.resolve(false),
+    isPromptEditorOpen: () => Promise.resolve(false),
     // Why: a paired client's terminals belong to the host, whose Codex settings this client does not own.
     isCodexOnSharedServer: () => Promise.resolve({ joined: false }),
     disableCodexSharedServerAutoStart: () => Promise.resolve(false),
@@ -130,6 +131,7 @@ export function createPtyApi(): NonNullable<Partial<PreloadApi>['pty']> {
       // Why: the host daemon's /proc evidence is not reachable from a web client.
       severedDaemon: () => Promise.resolve({ severed: null }),
       unkeptTerminals: () => Promise.resolve({ unkept: false }),
+      confirmSilentRestart: () => Promise.resolve(null),
       restartSeveredDaemon: () =>
         Promise.resolve({ status: 'refused' as const, reason: 'not-severed' as const })
     }

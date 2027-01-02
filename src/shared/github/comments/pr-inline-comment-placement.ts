@@ -1,6 +1,6 @@
 import type { PRComment } from './comment-types'
 
-export type PRInlineCommentPlacement = {
+type PRInlineCommentPlacement = {
   path: string
   line: number
   startLine: number | undefined

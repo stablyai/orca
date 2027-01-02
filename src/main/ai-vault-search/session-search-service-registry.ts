@@ -21,6 +21,7 @@ import {
   AI_VAULT_SEARCH_NAMED_SESSIONS_MAX,
   type AiVaultSearchNamedSession
 } from '../../shared/ai-vault/search/ai-vault-search-title-match'
+import { readChatFolderMoves, withMovedChatFolders } from '../ai-vault/scope/moved-chat-folders'
 import { isValidCustomAcpAgentId } from '#shared/acp/custom-acp-agents'
 import { AI_VAULT_AGENTS } from '../../shared/ai-vault/contracts/ai-vault-types'
 import { compatibleSearchAgents } from '../../shared/ai-vault/search/ai-vault-search-agent-compatibility'
@@ -116,6 +117,11 @@ export async function searchSessionService(
   if (result.kind !== 'results') {
     return result
   }
+  const found = await withMovedChatFolders(
+    result.hits.filter((hit) => acceptsAgent(hit.agent)),
+    await readChatFolderMoves(),
+    (hit) => hit.source
+  )
   const shouldRedact = options?.redact !== false
   const { debug, ...fields } = result
   return {
@@ -123,9 +129,7 @@ export async function searchSessionService(
     ...(!includesUnfilteredCustomAcp && compatibleAgents.length === 0
       ? { page: { cursor: null, hasMore: false } }
       : {}),
-    hits: result.hits
-      .filter((hit) => acceptsAgent(hit.agent))
-      .map((hit) => (shouldRedact ? redactForTransport(hit, transport) : hit)),
+    hits: shouldRedact ? found.map((hit) => redactForTransport(hit, transport)) : found,
     truncated: {
       ...result.truncated,
       candidates: result.truncated.candidates || namesCut,

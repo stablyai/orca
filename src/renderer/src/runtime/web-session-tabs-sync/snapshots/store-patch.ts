@@ -1,18 +1,19 @@
+import { applyTabListsWatched } from './applied-tab-lists'
 import { retireRemovedNativeChatTabs } from '@/runtime/native-chat/tab-retirement/native-chat-removed-tab-retirement'
 import {
   markStructuredAgentSessionLaunchesPublished,
   publishedStructuredSessions
 } from '@/lib/agent-session/launch/structured-agent-session-launch-publication'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import type { AppState } from '../../../store/types'
 import { useAppStore } from '../../../store/index'
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   pickHostTurnEnd,
   pickParsedAgentStatusPayload
-} from '../../../../../shared/agent-status/contracts/agent-status-types'
+} from '#shared/agent-status/contracts/agent-status-types'
 import { threadMessageIdentity, workingPromptId } from '#shared/notifications/thread-snooze'
-import { normalizeTurnCompletedAtField } from '../../../../../shared/agent-status/contracts/agent-status-field-normalization'
+import { normalizeTurnCompletedAtField } from '#shared/agent-status/contracts/agent-status-field-normalization'
 import { isSeenHostReplay } from '@/hooks/ipc-events/agent-status/agent-status-routing'
 import { isClientAuthoritativeAgentStatusPane } from '@/lib/agent-status/ownership/renderer-owned-agent-status-registry'
 import { observeAgentHookCompletionForNotification } from '@/components/terminal-pane/agent-completion/hook-lane/agent-hook-completion-notifications'
@@ -244,7 +245,9 @@ export function applyWebSessionTabsStorePatch(
     return patch
   }
 
-  useAppStore.getState().updateAgentStatusState(runStorePatch)
+  applyTabListsWatched(hostMirrorVerdict.frames, () =>
+    useAppStore.getState().updateAgentStatusState(runStorePatch)
+  )
 
   for (const { environmentId, source, decision } of hostMirrorVerdict.frames) {
     if (decision.apply && source) {

@@ -1,5 +1,5 @@
 import { useDeferredValue, useEffect, useMemo, useRef } from 'react'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { resolveAutomationListSearchQuery } from './automation-list-search-query'
 import type { AutomationListRow } from './automation-list-row-identity'
 import {
@@ -22,6 +22,8 @@ import {
 } from './automation-list-view'
 import { findAutomationListSelectionIndex } from './automation-list-keyboard-navigation'
 import type { AutomationListBotHost } from './automation-list-bot-host'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 
 /** Counts the empty-state view consumes, so it never recomputes what search already knows. */
 export type AutomationListSearchCounts = {
@@ -49,7 +51,8 @@ export function useAutomationSearchSelection({
   selectedRowKey,
   selectedExternalKey,
   selectAutomationRow,
-  selectExternalKey
+  selectExternalKey,
+  onAutoSelect
 }: {
   searchActive: boolean
   /** Final display order, after sort and grouping. */
@@ -59,6 +62,8 @@ export function useAutomationSearchSelection({
   selectedExternalKey: string | null
   selectAutomationRow: (rowKey: string | null) => void
   selectExternalKey: (externalKey: string | null) => void
+  /** Called just before search replaces a selection that left the results. */
+  onAutoSelect?: () => void
 }): void {
   useEffect(() => {
     if (!searchActive) {
@@ -71,6 +76,7 @@ export function useAutomationSearchSelection({
     if (!first) {
       return
     }
+    onAutoSelect?.()
     if (first.kind === 'local') {
       if (selectedExternalKey !== null) {
         selectExternalKey(null)
@@ -88,6 +94,7 @@ export function useAutomationSearchSelection({
     visibleItems,
     selectAutomationRow,
     selectExternalKey,
+    onAutoSelect,
     selectedExternalKey,
     selectedRowKey
   ])
@@ -100,7 +107,8 @@ export function useAutomationListSearch({
   rows: catalogRows,
   externalAutomationEntries: hostExternalEntries,
   repoMap,
-  worktreeMap
+  worktreeMap,
+  needsMigration
 }: {
   listSearchQuery: string
   /** Applied before the query; the host counts stay what the host has, so an emptied view names the filter. */
@@ -111,6 +119,7 @@ export function useAutomationListSearch({
   externalAutomationEntries: readonly ExternalAutomationListEntry[]
   repoMap: ReadonlyMap<string, Repo>
   worktreeMap?: AutomationWorkspaceNameLookup
+  needsMigration?: (row: AutomationListRow) => boolean
 }): {
   isListSearchQueryTooLarge: boolean
   filteredRows: readonly AutomationListRow[]
@@ -145,9 +154,13 @@ export function useAutomationListSearch({
     [hostExternalEntries, listFilter]
   )
 
+  const agentsVersion = useHostStructuredAgentsVersion()
   const automationSearchSources = useMemo(
-    () => buildAutomationSearchRowSources(rows, { repoMap, worktreeMap }),
-    [rows, repoMap, worktreeMap]
+    () =>
+      recomputeOn([agentsVersion], () =>
+        buildAutomationSearchRowSources(rows, { repoMap, worktreeMap, needsMigration })
+      ),
+    [rows, repoMap, worktreeMap, needsMigration, agentsVersion]
   )
   const automationSearchRows = useAutomationSearchRows(automationSearchSources)
 

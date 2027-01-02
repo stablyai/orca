@@ -17,10 +17,13 @@ import { resolveZcodeAppServer } from '../launch/zcode-app-server-launch'
 import { zcodeRuntimePreferences } from '../launch/zcode-runtime-preferences'
 
 const FORK_TIMEOUT_MS = 30_000
+const DISCARD_TIMEOUT_MS = 5_000
 
 type ZcodeMessageEntry = {
   id: string
   role: string
+  hidden: boolean
+  createdAt: number | null
 }
 
 function extractMessages(raw: unknown): ZcodeMessageEntry[] {
@@ -33,10 +36,6 @@ function extractMessages(raw: unknown): ZcodeMessageEntry[] {
       continue
     }
     const info = asJsonRecord(rec.info)
-    // ZCode records hidden runtime reminders as user messages inside a single turn.
-    if (asJsonRecord(info?.semantics)?.transcriptVisibility === 'hidden') {
-      continue
-    }
     const id =
       readNonEmptyString(info?.messageId) ??
       readNonEmptyString(info?.id) ??
@@ -44,17 +43,121 @@ function extractMessages(raw: unknown): ZcodeMessageEntry[] {
       readNonEmptyString(rec.id) ??
       ''
     const role = readNonEmptyString(info?.role) ?? readNonEmptyString(rec.role) ?? ''
+    const createdAt = asJsonRecord(info?.time)?.created
     if (id && role) {
-      result.push({ id, role })
+      result.push({
+        id,
+        role,
+        hidden: asJsonRecord(info?.semantics)?.transcriptVisibility === 'hidden',
+        createdAt: typeof createdAt === 'number' ? createdAt : null
+      })
     }
   }
   return result
 }
 
-export type ZcodeConversationCopyDeps = {
+type ZcodeConnection = ReturnType<typeof createZcodeAppServerConnection>
+
+/** `all` includes ZCode's hidden runtime reminders, which it records as user messages inside a turn. */
+async function readZcodeMessages(conn: ZcodeConnection, sessionId: string, signal?: AbortSignal) {
+  const all = extractMessages(
+    await conn.request('session/messages', { sessionId }, { timeoutMs: FORK_TIMEOUT_MS, signal })
+  )
+  return { all, visible: all.filter((message) => !message.hidden) }
+}
+
+async function requestZcodeFork(
+  conn: ZcodeConnection,
+  sessionId: string,
+  messageId: string,
+  signal?: AbortSignal
+): Promise<string> {
+  const forked = await conn.request<{
+    forkedSessionId?: string
+    session?: { sessionId?: string }
+    sessionId?: string
+  }>(
+    'session/fork',
+    { sessionId, target: { kind: 'message', messageId } },
+    { timeoutMs: FORK_TIMEOUT_MS, signal }
+  )
+  const forkedSessionId = forked?.forkedSessionId ?? forked?.session?.sessionId ?? forked?.sessionId
+  if (!forkedSessionId) {
+    throw new Error('ZCode session/fork did not return a forked sessionId')
+  }
+  return forkedSessionId
+}
+
+/** A fork gives its messages new IDs but keeps their order, role and creation time. */
+function copiedMessageId(
+  source: readonly ZcodeMessageEntry[],
+  copy: readonly ZcodeMessageEntry[],
+  messageId: string
+): string | undefined {
+  const original = source.find((message) => message.id === messageId)
+  if (!original || original.createdAt === null) {
+    return undefined
+  }
+  const matches = (message: ZcodeMessageEntry) =>
+    message.role === original.role &&
+    message.hidden === original.hidden &&
+    message.createdAt === original.createdAt
+  return copy.filter(matches)[source.filter(matches).indexOf(original)]?.id
+}
+
+/**
+ * Fork through `messageId` without touching the workspace. ZCode's `session/fork` also undoes on disk
+ * every file change made after its target. A full copy has nothing to undo and carries no file
+ * history, so cutting that copy leaves the files alone.
+ */
+async function forkZcodeConversationOnly(
+  conn: ZcodeConnection,
+  input: {
+    sessionId: string
+    messageId: string
+    messages: readonly ZcodeMessageEntry[]
+    workspacePath: string
+    signal?: AbortSignal
+  }
+): Promise<string> {
+  const { sessionId, messageId, messages, workspacePath, signal } = input
+  const lastId = messages.at(-1)!.id
+  const fullCopyId = await requestZcodeFork(conn, sessionId, lastId, signal)
+  if (messageId === lastId) {
+    return fullCopyId
+  }
+  try {
+    const copied = await readZcodeMessages(conn, fullCopyId, signal)
+    const copiedId = copiedMessageId(messages, copied.all, messageId)
+    if (!copiedId) {
+      throw new Error('ZCode copied the conversation without the fork point')
+    }
+    return await requestZcodeFork(conn, fullCopyId, copiedId, signal)
+  } finally {
+    // Best effort: ZCode 3.11 only closes it, which leaves an extra chat in ZCode's own list.
+    await conn
+      .request(
+        'v4/command',
+        {
+          workspace: { workspaceKey: `local:${workspacePath}`, workspacePath },
+          commandId: randomUUID(),
+          clientId: 'orca',
+          sessionId: fullCopyId,
+          type: 'deleteSession',
+          issuedAt: Date.now(),
+          payload: {}
+        },
+        { timeoutMs: DISCARD_TIMEOUT_MS }
+      )
+      .catch(() => {})
+  }
+}
+
+type ZcodeConversationCopyDeps = {
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
   resolveEnvironment: () => Promise<Record<string, string>>
   resolveCommandSettings?: () => StructuredAgentCommandSettings
+  openConnection?: typeof createZcodeAppServerConnection
 }
 
 async function withDisposableZcodeBackend<T>(
@@ -62,7 +165,7 @@ async function withDisposableZcodeBackend<T>(
   workspacePath: string,
   accountHome: AgentSessionAccountHome,
   signal: AbortSignal | undefined,
-  run: (conn: ReturnType<typeof createZcodeAppServerConnection>) => Promise<T>
+  run: (conn: ZcodeConnection) => Promise<T>
 ): Promise<T> {
   const baseEnv = await deps.resolveEnvironment()
   const commandSettings = deps.resolveCommandSettings?.() ?? {}
@@ -77,7 +180,8 @@ async function withDisposableZcodeBackend<T>(
 
   const env = { ...serverEnv, ...zcodeSessionStorage(accountHome, baseEnv) }
 
-  const connection = createZcodeAppServerConnection(
+  const connect = deps.openConnection ?? createZcodeAppServerConnection
+  const connection = connect(
     {
       command,
       args,
@@ -92,7 +196,7 @@ async function withDisposableZcodeBackend<T>(
           return
         }
         if (method === 'session/readReplyLanguage') {
-          connection.respond(id, { language: 'en' })
+          connection.respond(id, { language: null })
           return
         }
         if (method === 'interaction/requestProviderRuntimeHeaders') {
@@ -134,12 +238,11 @@ export function createZcodeConversationCopier(
         },
         { timeoutMs: FORK_TIMEOUT_MS, signal }
       )
-      const messagesResult = await conn.request(
-        'session/messages',
-        { sessionId: input.providerSessionId },
-        { timeoutMs: FORK_TIMEOUT_MS, signal }
+      const { all, visible: messages } = await readZcodeMessages(
+        conn,
+        input.providerSessionId,
+        signal
       )
-      const messages = extractMessages(messagesResult)
 
       let messageId: string | undefined
       if (input.checkpoint?.beforeMessage?.uuid) {
@@ -190,31 +293,23 @@ export function createZcodeConversationCopier(
         messageId = messages[endIdx]!.id
       } else if (input.checkpoint) {
         throw new Error('ZCode fork checkpoint has no provider message')
-      } else if (messages.length > 0) {
-        messageId = messages.at(-1)!.id
+      } else {
+        messageId = messages.at(-1)?.id
+      }
+      if (!messageId) {
+        throw new Error('ZCode conversation has no messages to fork')
       }
 
-      const forked = await conn.request<{
-        forkedSessionId?: string
-        session?: { sessionId?: string }
-        sessionId?: string
-      }>(
-        'session/fork',
-        {
-          sessionId: input.providerSessionId,
-          target: messageId ? { kind: 'message', messageId } : { kind: 'latestCheckpoint' }
-        },
-        { timeoutMs: FORK_TIMEOUT_MS, signal }
-      )
-      const forkedSessionId =
-        forked?.forkedSessionId ?? forked?.session?.sessionId ?? forked?.sessionId
-      if (!forkedSessionId) {
-        throw new Error('ZCode session/fork did not return a forked sessionId')
-      }
-
-      const keptIds = messageId
-        ? messages.slice(0, messages.findIndex((m) => m.id === messageId) + 1).map((m) => m.id)
-        : messages.map((m) => m.id)
+      const forkedSessionId = await forkZcodeConversationOnly(conn, {
+        sessionId: input.providerSessionId,
+        messageId,
+        messages: all,
+        workspacePath,
+        signal
+      })
+      const keptIds = messages
+        .slice(0, messages.findIndex((m) => m.id === messageId) + 1)
+        .map((m) => m.id)
 
       return {
         sessionId: forkedSessionId,
@@ -260,12 +355,7 @@ export function createZcodeForkForRewind(deps: ZcodeConversationCopyDeps) {
             },
             { timeoutMs: FORK_TIMEOUT_MS }
           )
-          const messagesResult = await conn.request(
-            'session/messages',
-            { sessionId: head.nativeId },
-            { timeoutMs: FORK_TIMEOUT_MS }
-          )
-          const messages = extractMessages(messagesResult)
+          const { all, visible: messages } = await readZcodeMessages(conn, head.nativeId)
           const targetIdx = messages.findIndex((m) => m.id === input.beforeMessage.uuid)
           if (targetIdx === -1) {
             return { ok: false as const, reason: 'invalid-target' as const }
@@ -298,23 +388,12 @@ export function createZcodeForkForRewind(deps: ZcodeConversationCopyDeps) {
           }
 
           const keepThroughId = messages[targetIdx - 1]!.id
-          const forked = await conn.request<{
-            forkedSessionId?: string
-            session?: { sessionId?: string }
-            sessionId?: string
-          }>(
-            'session/fork',
-            {
-              sessionId: head.nativeId,
-              target: { kind: 'message', messageId: keepThroughId }
-            },
-            { timeoutMs: FORK_TIMEOUT_MS }
-          )
-          const forkedSessionId =
-            forked?.forkedSessionId ?? forked?.session?.sessionId ?? forked?.sessionId
-          if (!forkedSessionId) {
-            return { ok: false as const, reason: 'provider-refused' as const }
-          }
+          const forkedSessionId = await forkZcodeConversationOnly(conn, {
+            sessionId: head.nativeId,
+            messageId: keepThroughId,
+            messages: all,
+            workspacePath
+          })
           return {
             ok: true as const,
             fork: {

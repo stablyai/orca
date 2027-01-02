@@ -1,10 +1,15 @@
-import type { AgentJournalTypedBy } from '../../../../shared/agent-session/journal/agent-journal-typed-by'
+import type { AgentJournalTypedBy } from '#shared/agent-session/journal/agent-journal-typed-by'
 import type { RuntimeHostPart } from '../../construction/runtime-host-part'
 import type { ConnectorCloud } from '../../../connector-cloud/connector-cloud'
 import type { DeviceSelfRpcContext, RpcContext } from '../core'
 import { isAgentRpcCaller, type RpcCallerIdentity } from './rpc-caller-identity'
 import type { RpcCallerScope } from './rpc-caller-scope'
-import { isOwnersView, viewerDeviceOfView } from '../../../bots/team-share/teammate-view-caller'
+import {
+  actingShareScopeOf,
+  isOwnersView,
+  viewerDeviceOfView
+} from '../../../bots/team-share/teammate-view-caller'
+import type { BotShareRoles } from '../../../bots/team-share/bot-share-roles'
 
 /** Where a message was typed, from the transport alone; unknown callers stamp nothing. A paired
  *  device keeps the account it claims as of now (a desktop's from its own connection; a phone's from
@@ -19,7 +24,10 @@ export function typedByOf(context: {
   runtime: {
     parts: {
       host: Pick<RuntimeHostPart, 'pairedDeviceAccount'>
-      bots: { getConnectorCloud?: () => Pick<ConnectorCloud, 'signedInAccount'> | null }
+      bots: {
+        getConnectorCloud?: () => Pick<ConnectorCloud, 'signedInAccount'> | null
+        records?: { shareRoles?: Pick<BotShareRoles, 'marksAuthors'> }
+      }
     }
   }
 }): AgentJournalTypedBy | undefined {
@@ -47,9 +55,12 @@ export function typedByOf(context: {
     : null
   const own =
     claim && hostAccountId ? { own: claim.id === hostAccountId } : viewer ? { own: true } : {}
+  const share = actingShareScopeOf(context.callerScope)
+  const ofTeam = share && context.runtime.parts.bots.records?.shareRoles?.marksAuthors(share.botId)
+  const mark = ofTeam ? { share: true as const } : {}
   // An agent's CLI over a device's pairing is still that device's: whom it acts for reads it.
   if (isAgentRpcCaller(caller)) {
-    return { by: 'agent', deviceId, ...own }
+    return { by: 'agent', deviceId, ...own, ...mark }
   }
   if (!claim) {
     return { by: 'device', deviceId, ...own }
@@ -61,6 +72,7 @@ export function typedByOf(context: {
     accountId: claim.id,
     ...own,
     ...(claim.computer ? { computer: claim.computer } : {}),
-    ...(claim.phone ? { phone: claim.phone } : {})
+    ...(claim.phone ? { phone: claim.phone } : {}),
+    ...mark
   }
 }

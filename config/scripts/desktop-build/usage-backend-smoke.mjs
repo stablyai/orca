@@ -1,11 +1,54 @@
 import { spawn } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { writeRecordedCodexSession } from './recorded-codex-session.mjs'
+
+/** Everyday queries for the order recorder; the plain smoke only proves that a scan works. */
+const RECORDED_USAGE_CALLS = [
+  { method: 'claudeUsage:refresh', params: { force: true } },
+  { method: 'codexUsage:setEnabled', params: { enabled: true } },
+  { method: 'codexUsage:refresh', params: { force: true } },
+  ...['claudeUsage', 'codexUsage'].flatMap((usage) => [
+    ...['7d', '30d', 'all'].map((range) => ({
+      method: `${usage}:getSnapshot`,
+      params: { scope: 'all', range }
+    })),
+    ...['model', 'project'].map((kind) => ({
+      method: `${usage}:getBreakdown`,
+      params: { scope: 'all', range: 'all', kind }
+    }))
+  ])
+]
+
+const isCompletedScan = (state) => !state?.lastScanError && Boolean(state?.lastScanCompletedAt)
+
+/** Enough history that the saved usage cache is compressed, as it is for real histories. */
+function writeRecordedClaudeHistory(projects) {
+  for (let session = 0; session < 40; session++) {
+    const sessionId = `recorded-${session}`
+    const rows = Array.from({ length: 40 }, (_, turn) =>
+      JSON.stringify({
+        type: 'assistant',
+        sessionId,
+        timestamp: new Date(Date.now() - session * 86_400_000 - turn * 60_000).toISOString(),
+        cwd: `/repo/app-${session % 7}`,
+        requestId: `request-${session}-${turn}`,
+        message: {
+          id: `message-${session}-${turn}`,
+          model: turn % 3 === 0 ? 'claude-opus-4-6' : 'claude-sonnet-4-6',
+          usage: { input_tokens: 17, output_tokens: 3, cache_read_input_tokens: 5000 }
+        }
+      })
+    )
+    writeFileSync(join(projects, `${sessionId}.jsonl`), `${rows.join('\n')}\n`)
+  }
+}
 
 export async function smokeUsageBackend({
   buildBinPath,
   isolatedCwd,
   cliVersion,
+  recordOrder,
   orderEnv,
   probeTimeoutMs,
   waitForChildExit
@@ -30,6 +73,9 @@ export async function smokeUsageBackend({
       }
     })}\n`
   )
+  if (recordOrder) {
+    writeRecordedCodexSession(join(home, '.codex', 'sessions'))
+  }
   const env = { ...process.env }
   for (const key of Object.keys(env)) {
     if (['HOME', 'USERPROFILE', 'CLAUDE_CONFIG_DIR'].includes(key.toUpperCase())) {
@@ -87,6 +133,15 @@ export async function smokeUsageBackend({
       ['usage.claudeProfileDirs', []],
       ['usage.telemetry.enabled', false]
     ])
+    const remaining = recordOrder ? [...RECORDED_USAGE_CALLS] : []
+    const sendNextRecorded = () => {
+      const call = remaining.shift()
+      if (call) {
+        send({ id: 'recorded', ...call })
+      } else {
+        settle('SIGTERM')
+      }
+    }
     const fail = (reason) =>
       settle('SIGKILL', new Error(`backend-entry ${reason}. stderr=${stderr}`))
     child.on('message', (raw) => {
@@ -120,16 +175,15 @@ export async function smokeUsageBackend({
       }
       send({ ack: data.id })
       if (!data.ok) {
-        fail(`${data.id} failed: ${data.error?.message ?? 'unknown error'}`)
+        fail(`${stage} failed: ${data.error?.message ?? 'unknown error'}`)
       } else if (data.id === 'enable') {
         send({ id: 'scan', method: 'claudeUsage:refresh', params: { force: true } })
+      } else if (stage.endsWith(':refresh') && !isCompletedScan(data.result)) {
+        // A failed scan still answers ok.
+        fail(
+          `${stage} did not complete: ${data.result?.lastScanError ?? 'missing completion time'}`
+        )
       } else if (data.id === 'scan') {
-        if (data.result?.lastScanError || !data.result?.lastScanCompletedAt) {
-          fail(
-            `usage scan did not complete: ${data.result?.lastScanError ?? 'missing completion time'}`
-          )
-          return
-        }
         send({
           id: 'snapshot',
           method: 'claudeUsage:getSnapshot',
@@ -146,7 +200,12 @@ export async function smokeUsageBackend({
           fail('unexpected usage totals')
           return
         }
-        settle('SIGTERM')
+        if (recordOrder) {
+          writeRecordedClaudeHistory(projects)
+        }
+        sendNextRecorded()
+      } else if (data.id === 'recorded') {
+        sendNextRecorded()
       }
     })
     child.once('exit', (code) => {

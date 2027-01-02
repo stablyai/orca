@@ -1,24 +1,24 @@
 import { resolveRepoSlug } from '@/lib/workspace/catalog/repo-slug-index'
 import { readRepoSlugCache, repoSlugCacheKey } from '@/lib/workspace/catalog/repo-slug-cache'
-import type { GitHubIssueOrPRLink } from '../../../../../../shared/github/repositories/links'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { GitHubIssueOrPRLink } from '#shared/github/repositories/links'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   getRepoExecutionHostId,
   getRepoSshConnectionId,
   toSshExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   authorityKey,
   parseHostAuthorityKey,
   type HostAuthorityKey
-} from '../../../../../../shared/execution-host/host-authority'
+} from '#shared/execution-host/host-authority'
 import {
   githubHostFromIdentityKey,
   githubRepoIdentityKey,
   repoUpstreamIdentityKey
-} from '../../../../../../shared/github/repositories/repository-identity-key'
+} from '#shared/github/repositories/repository-identity-key'
 
-export type RepoWithOriginKey = { repo: Repo; originKey: string | null }
+type RepoWithOriginKey = { repo: Repo; originKey: string | null }
 
 export function githubPreviewRepoAuthorityKey(repo: Repo): HostAuthorityKey | null {
   const authority = parseHostAuthorityKey(getRepoExecutionHostId(repo))
@@ -76,7 +76,7 @@ export function readGitHubPreviewRouteRepo(
 
 /** The repo to ask about a link when the chat has no repo on its GitHub host: the linked repo's own
  *  clone first, else any repo with a remote on that host, whose sign-in main lets a preview use. */
-export function pickGitHubPreviewRouteRepo(
+function pickGitHubPreviewRouteRepo(
   candidates: readonly RepoWithOriginKey[],
   link: GitHubIssueOrPRLink
 ): Repo | null {

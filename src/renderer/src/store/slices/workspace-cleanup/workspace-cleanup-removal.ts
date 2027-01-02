@@ -1,17 +1,17 @@
 import type { AppState, AppStoreSet } from '../../types'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 import {
   type WorkspaceCleanupCandidate,
   type WorkspaceCleanupUnverifiedRemovalConsent,
   shouldForceWorkspaceCleanupRemoval
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup'
+} from '#shared/workspace-cleanup/workspace-cleanup'
 import {
   getWorkspaceCleanupCandidateIdentity,
   getWorkspaceCleanupHostIdentity
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
-import type { PreservedBranchCleanup } from '../../../../../shared/git/branches/preserved-branch-cleanup'
-import { keptCheckoutCertainty } from '../../../../../shared/worktree/create-types'
+} from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
+import type { PreservedBranchCleanup } from '#shared/git/branches/preserved-branch-cleanup'
+import { keptCheckoutCertainty } from '#shared/worktree/create-types'
 import {
   preflightWorkspaceCleanupCandidates,
   resolveWorkspaceCleanupRemovalTargets,
@@ -64,6 +64,8 @@ export type WorkspaceCleanupRemoveResult = {
 }
 export type WorkspaceCleanupRemoveOptions = {
   approvedCandidates?: readonly WorkspaceCleanupCandidate[]
+  /** For deletes dispatched after their batch ended: work to discard must be confirmed again. */
+  approvalExpired?: boolean
   snapshotPruneBatchId?: string
   unverifiedRemovalConsent?: WorkspaceCleanupUnverifiedRemovalConsent
   getConsentAttemptId?: (identity: string) => string | undefined
@@ -106,6 +108,7 @@ export async function removeWorkspaceCleanupCandidates(
       return enrichWorkspaceCleanupCandidates(candidates, state, { applyDismissals: false })
     },
     {
+      approvalExpired: options?.approvalExpired,
       unverifiedRemovalConsent: options?.unverifiedRemovalConsent,
       getConsentAttemptId: options?.getConsentAttemptId
     }
@@ -130,7 +133,11 @@ export async function removeWorkspaceCleanupCandidates(
     ...withoutScheduledSurvivors(scheduled)
   ].sort((a, b) => b.candidate.path.length - a.candidate.path.length)) {
     const result = await get().removeWorktree(
-      { id: candidate.worktreeId, executionHostId: target.executionHostId },
+      {
+        id: candidate.worktreeId,
+        executionHostId: target.executionHostId,
+        checkoutId: target.approvedCandidate?.checkoutId ?? candidate.checkoutId ?? null
+      },
       shouldForceWorkspaceCleanupRemoval(candidate),
       // Why: cleanup reports outcomes in its own summary toasts; per-row
       // preserved-branch warnings would stack one toast per removed row.

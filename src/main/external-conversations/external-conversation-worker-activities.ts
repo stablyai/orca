@@ -1,16 +1,16 @@
 // Stateless activity read for conversations' orchestration workers and live background tasks.
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import {
   sessionWorkerIsRunning,
   sessionWorkerIsWorking,
   type OrchestrationSessionWorker
-} from '../../shared/orchestration-session-workers'
+} from '#shared/orchestration-session-workers'
 import type { ConversationBots } from './external-conversation-bots'
 
 /** What the chat's workers are doing, by the execution host's verdict; `idle` when every open one
  *  waits (on its coordinator or an answer), `none` when none is open. */
-export type ConversationWorkerActivity = 'working' | 'unverifiable' | 'idle' | 'none'
-export type WorkersCounts = { open: number; active: number; tasks: number }
+type ConversationWorkerActivity = 'working' | 'unverifiable' | 'idle' | 'none'
+type WorkersCounts = { open: number; active: number; tasks: number }
 export type WorkersSnapshot = { workersRunning?: boolean; workers?: WorkersCounts }
 type WorkerFact = Pick<
   OrchestrationSessionWorker,

@@ -29,6 +29,7 @@ import { reactNativeSvgWebPlugin } from './react-native-svg-web-plugin.mjs'
 import { packageBuildPlugin } from './one-package-build-plugin.mjs'
 import {
   catalogKeyFilter,
+  englishRuntimeScopePlugin,
   localeCatalogScopePlugin,
   pageCatalogKeyEvidence,
   readLocaleCatalogs
@@ -51,11 +52,13 @@ import {
 } from './mobile-web-source-maps.mjs'
 import { renameOutputsByContent, routeChunkNames } from './mobile-web-app-output-names.mjs'
 import {
+  DIRECT_EVAL_MODULES,
   ROUTE_ENTRY_NAMESPACE,
   appScreenOutputs,
   chunksToAbsorb,
   entryStaticClosure,
   isScriptOutput,
+  routeScriptsInRunOrder,
   sharedModulesToMerge
 } from './mobile-web-app-chunk-grouping.mjs'
 
@@ -143,6 +146,7 @@ const PAGE_ASYNC_STORAGE_MODULE = join(
 
 // nodePaths cannot override shared modules’ root Zod resolution. Alias mobile’s package to match tsconfig and salvage/container instances; esbuild picks its ESM module entry.
 const MOBILE_ZOD_PACKAGE = join(mobileDir, 'node_modules', 'zod')
+const MOBILE_REACT_DOM_PACKAGE = join(mobileDir, 'node_modules', 'react-dom')
 
 const ROUTE_MANIFEST_PLUGIN_NAME = 'orca-route-manifest'
 const LUCIDE_PLUGIN_NAME = 'orca-lucide-barrel-provider'
@@ -270,9 +274,14 @@ export function mobileWebAppBuildOptions(routes, catalogKeep = null) {
     metafile: true,
     logLevel: 'silent',
     jsx: 'automatic',
-    // Fallback mobile nodePaths shares React but cannot override already-resolved shared imports; Zod needs its own alias.
     nodePaths: [join(mobileDir, 'node_modules')],
     alias: {
+      // Linked packages can resolve their own React before nodePaths. Hooks and the renderer must share it.
+      react: join(mobileDir, 'node_modules', 'react'),
+      // An absolute package alias bypasses esbuild's browser export conditions for these subpaths.
+      'react-dom/server': join(MOBILE_REACT_DOM_PACKAGE, 'server.browser.js'),
+      'react-dom/static': join(MOBILE_REACT_DOM_PACKAGE, 'static.browser.js'),
+      'react-dom': MOBILE_REACT_DOM_PACKAGE,
       'react-native': 'react-native-web',
       '@react-native-async-storage/async-storage': PAGE_ASYNC_STORAGE_MODULE,
       zod: MOBILE_ZOD_PACKAGE,
@@ -282,6 +291,7 @@ export function mobileWebAppBuildOptions(routes, catalogKeep = null) {
     },
     plugins: [
       ...(catalogKeep ? [localeCatalogScopePlugin(localeCatalogDir, catalogKeep)] : []),
+      englishRuntimeScopePlugin(mobileDir),
       routeManifestPlugin(renderMobileWebAppRouteManifest(routes), routes),
       lucideBarrelPlugin,
       expoTypeGlobalsPlugin,
@@ -424,7 +434,7 @@ function entryOutput(metafile) {
 // page's modules can name (catalog contents never steer the module graph); a second merges those
 // chunks and scopes each locale catalog to those keys. `catalogKeep` is that scope.
 export async function buildMobileWebAppScripts(routes) {
-  const chunks = { lazyRouteModule: ROUTE_MANIFEST_MODULE }
+  const chunks = { lazyRouteModule: ROUTE_MANIFEST_MODULE, evalModules: DIRECT_EVAL_MODULES }
   const split = await buildWithRolldown(mobileWebAppBuildOptions(routes), chunks)
   const entryOutputPath = entryOutput(split.metafile)
   const sharedModules = sharedModulesToMerge(split.metafile, entryOutputPath)
@@ -457,6 +467,11 @@ export async function bundleMobileWebApp({ appDir = defaultAppDir } = {}) {
   const closure = entryStaticClosure(result.metafile, entryOutputPath)
   const catalogOutputs = localeCatalogOutputs(result.metafile)
   const appOutputs = appScreenOutputs(result.metafile, routes, entryOutputPath)
+  const scriptsOf = routeScriptsInRunOrder(result.metafile, entryOutputPath)
+  const pageRoutes = routes.filter(
+    ({ key }) => key.startsWith('./h/') && routePathnameFromKey(key) !== null
+  )
+  const aheadScripts = [...new Set(pageRoutes.flatMap(({ module }) => scriptsOf.get(module)))]
   return {
     script: entry.bytes,
     sourceMaps,
@@ -474,6 +489,17 @@ export async function bundleMobileWebApp({ appDir = defaultAppDir } = {}) {
     chunkCount: pageScriptCount(result.metafile),
     routeKeys: routes.map((route) => route.key),
     routeChunks: routeChunkNames(result.metafile, routes, renamed),
+    // The page loads a next screen's scripts ahead one at a time, so it needs their names. Each route lists positions
+    // in `names`, because most scripts are shared and the page has a size budget.
+    routeScripts: {
+      names: aheadScripts.map((path) => renamed.get(basename(path)).name),
+      routes: Object.fromEntries(
+        pageRoutes.map(({ key, module }) => [
+          routePathnameFromKey(key),
+          scriptsOf.get(module).map((path) => aheadScripts.indexOf(path))
+        ])
+      )
+    },
     catalogKeep: result.catalogKeep
   }
 }
@@ -523,6 +549,7 @@ export async function buildMobileWebAppBundle({
       appFiles,
       routeKeys,
       catalogKeep,
+      routeScripts,
       ...scriptFacts
     },
     scrollbarStyle
@@ -553,6 +580,7 @@ export async function buildMobileWebAppBundle({
     // Empty favicon prevents repeated unmanifested /favicon.ico requests/403s; WebView needs no tab icon asset.
     '<link rel="icon" href="data:," />\n' +
     `<title>Orca</title>\n${MOBILE_WEB_APP_ROOT_RESET}\n${MOBILE_WEB_APP_NATIVE_PARITY_STYLE}\n<style id="orca-scrollbars">${scrollbarStyle}</style>\n</head>\n<body>\n<div id="root"></div>\n` +
+    `<script type="application/json" id="orca-route-scripts">${JSON.stringify(routeScripts)}</script>\n` +
     `<script type="module" src="/${scriptAsset.path}"></script>\n</body>\n</html>\n`
   const indexBytes = Buffer.from(html, 'utf8')
   const indexAsset = {

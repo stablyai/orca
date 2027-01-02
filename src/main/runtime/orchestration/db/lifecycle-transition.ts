@@ -91,7 +91,7 @@ const LEGAL_TRANSITIONS: Record<LifecycleEntity, Record<string, readonly string[
     start_unknown: ['start_unknown', 'ready', 'failed', 'stopping', 'stopped', 'abandoned'],
     ready: ['ready', 'succeeded', 'failed', 'stopping', 'abandoned'],
     stopping: ['stopping', 'stopped', 'stop_unknown', 'ready', 'failed', 'abandoned'],
-    stop_unknown: ['stop_unknown', 'ready', 'failed', 'stopped', 'abandoned'],
+    stop_unknown: ['stop_unknown', 'stopping', 'ready', 'failed', 'stopped', 'abandoned'],
     succeeded: ['succeeded'],
     failed: ['failed'],
     stopped: ['stopped'],
@@ -100,7 +100,11 @@ const LEGAL_TRANSITIONS: Record<LifecycleEntity, Record<string, readonly string[
 }
 
 // Every settle (report, stop, abandon, failure) ends here.
-const SETTLED_DISPATCH_STATES = new Set(['completed', 'failed', 'circuit_broken'])
+export const SETTLED_DISPATCH_STATES: ReadonlySet<string> = new Set([
+  'completed',
+  'failed',
+  'circuit_broken'
+])
 
 // Keep this allow-list narrow: projection values are bound parameters, while
 // column names are interpolated into SQL.

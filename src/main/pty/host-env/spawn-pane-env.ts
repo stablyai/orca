@@ -8,7 +8,7 @@ import { applyScrubSafeAgentEnvAliases } from '#shared/agent-hook-listener/trans
 import { isTerminalLeafId, makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { isValidTerminalTabId } from '#shared/workspace-layout/terminal-surfaces/terminal-tab-id'
 
-export type PtySpawnPane = {
+type PtySpawnPane = {
   paneKey: string
   tabId: string | undefined
   worktreeId: string | undefined

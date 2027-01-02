@@ -1,4 +1,15 @@
 // Electron-free read-only creator query shared by the orchestration reader thread and OrchestrationDb.
+import type {
+  SqliteStatement,
+  SqliteBindings,
+  SqliteRow
+} from '../../../../sqlite/sqlite-statement'
+import {
+  SESSION_DISPATCHES,
+  projectSessionDispatches,
+  type SessionDispatches
+} from '../remote-owned/remote-session-workers'
+import { REMOTE_WORKER_DOCK_SOURCES_SQL } from '../remote-owned/remote-worker-dock-candidate'
 import type { DispatchContextRow } from '../orchestration-records'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 
@@ -38,37 +49,83 @@ export const DISPATCHES_CREATED_BY_ANY_SQL = `
   )
   ORDER BY rowid DESC`
 
-/** In one query: every unsettled Dispatch these chats or panes created, and their newest `recentLimit` of any status, newest first. */
+export type DispatchCreators =
+  | { orcaSessionIds: readonly string[]; paneKeys: readonly string[] }
+  | { remoteDockSessions: readonly string[] }
+export type StreamSessionRows = (
+  statement: SqliteStatement,
+  ...args: SqliteBindings
+) => Iterable<SqliteRow>
+type SessionCreator = { session: string; connectorOnly: boolean; stream?: StreamSessionRows }
+
 export function listDispatchesCreatedByAny(
   connection: OrchestrationDbConnection,
-  creators: { orcaSessionIds: readonly string[]; paneKeys: readonly string[] },
+  creators: SessionCreator,
   recentLimit: number
-): CreatedDispatch[] {
-  if (creators.orcaSessionIds.length === 0 && creators.paneKeys.length === 0) {
+): SessionDispatches
+/** Every unsettled Dispatch these chats or panes created and their newest Dispatches of any status. */
+export function listDispatchesCreatedByAny(
+  connection: OrchestrationDbConnection,
+  creators: DispatchCreators,
+  recentLimit: number
+): CreatedDispatch[]
+export function listDispatchesCreatedByAny(
+  connection: OrchestrationDbConnection,
+  creators: DispatchCreators | SessionCreator,
+  recentLimit: number
+): CreatedDispatch[] | SessionDispatches {
+  if (
+    'paneKeys' in creators &&
+    creators.orcaSessionIds.length === 0 &&
+    creators.paneKeys.length === 0
+  ) {
     return []
   }
-  const rows = connection.db
-    .prepare(DISPATCHES_CREATED_BY_ANY_SQL)
-    .all(JSON.stringify(creators.orcaSessionIds), JSON.stringify(creators.paneKeys), recentLimit)
-  return rows.flatMap((row) =>
-    typeof row === 'object' && row !== null && 'id' in row && typeof row.id === 'string'
-      ? [
-          {
-            id: row.id,
-            creatorOrcaSessionId:
-              'creator_orca_session_id' in row && typeof row.creator_orca_session_id === 'string'
-                ? row.creator_orca_session_id
-                : null,
-            creatorPaneKey:
-              'creator_pane_key' in row && typeof row.creator_pane_key === 'string'
-                ? row.creator_pane_key
-                : null,
-            creatorTurnSource:
-              'creator_turn_source' in row && row.creator_turn_source === 'connector'
-                ? 'connector'
-                : null
+  const query =
+    'session' in creators
+      ? {
+          sql: SESSION_DISPATCHES,
+          args: [creators.session, recentLimit, Number(creators.connectorOnly)]
+        }
+      : 'remoteDockSessions' in creators
+        ? {
+            sql: REMOTE_WORKER_DOCK_SOURCES_SQL,
+            args: [JSON.stringify(creators.remoteDockSessions)]
           }
-        ]
-      : []
-  )
+        : {
+            sql: DISPATCHES_CREATED_BY_ANY_SQL,
+            args: [
+              JSON.stringify(creators.orcaSessionIds),
+              JSON.stringify(creators.paneKeys),
+              recentLimit
+            ]
+          }
+  const statement = connection.db.prepare(query.sql)
+  const rows =
+    'session' in creators && creators.stream
+      ? creators.stream(statement, ...query.args)
+      : statement.all(...query.args)
+  if ('session' in creators) {
+    return projectSessionDispatches(rows)
+  }
+  const dispatches: CreatedDispatch[] = []
+  for (const row of rows) {
+    if (typeof row !== 'object' || row === null || !('id' in row) || typeof row.id !== 'string') {
+      continue
+    }
+    dispatches.push({
+      id: row.id,
+      creatorOrcaSessionId:
+        'creator_orca_session_id' in row && typeof row.creator_orca_session_id === 'string'
+          ? row.creator_orca_session_id
+          : null,
+      creatorPaneKey:
+        'creator_pane_key' in row && typeof row.creator_pane_key === 'string'
+          ? row.creator_pane_key
+          : null,
+      creatorTurnSource:
+        'creator_turn_source' in row && row.creator_turn_source === 'connector' ? 'connector' : null
+    })
+  }
+  return dispatches
 }

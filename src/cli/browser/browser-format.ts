@@ -1,9 +1,10 @@
-import { readBrowserActionEffects } from '../../shared/browser/automation/browser-action-effects'
-import { formatBrowserPasskeyRequest } from '../../shared/browser/prompts/browser-passkey-request'
+import { readBrowserActionEffects } from '#shared/browser/automation/browser-action-effects'
+import { formatBrowserPasskeyRequest } from '#shared/browser/prompts/browser-passkey-request'
 import { writeCliScreenshotTempFile } from '../screenshots/cli-screenshot-temp-file'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { formatBrowserAnnotationsAsMarkdown } from '../../shared/browser/annotations/browser-annotation-output'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { formatBrowserAnnotationsAsMarkdown } from '#shared/browser/annotations/browser-annotation-output'
 import type {
+  BrowserActionEffects,
   BrowserAuthNotice,
   BrowserPasskeyRequest,
   BrowserProfileListResult,
@@ -16,7 +17,7 @@ import type {
   BrowserTabProfileCloneResult,
   BrowserTabProfileShowResult,
   BrowserTabShowResult
-} from '../../shared/browser/runtime/runtime-browser-contracts'
+} from '#shared/browser/runtime/runtime-browser-contracts'
 
 export function formatSnapshot(result: BrowserSnapshotResult): string {
   // Older runtimes leave url and title unset.
@@ -97,7 +98,7 @@ function formatSnapshotBody(snapshot: BrowserSnapshotResult['snapshot']): string
   return [`${summary}; replace ${range} with:`, ...change.lines].join('\n')
 }
 
-export type SavedBrowserScreenshot = Omit<BrowserScreenshotResult, 'data'> & {
+type SavedBrowserScreenshot = Omit<BrowserScreenshotResult, 'data'> & {
   path?: string
   expiresAt?: string
 }
@@ -163,9 +164,20 @@ export function formatTabList(
       const unloaded = t.loaded === false ? '  (not loaded)' : ''
       const status =
         t.httpStatus !== undefined && t.httpStatus >= 400 ? `  [HTTP ${t.httpStatus}]` : ''
-      return `${marker}[${t.index}] ${t.browserPageId}  ${t.title} — ${t.url}${profile}${popup}${unloaded}${status}`
+      const owner = tabOwnerLabels(t)
+        .map((label) => `  (${label})`)
+        .join('')
+      return `${marker}[${t.index}] ${t.browserPageId}  ${t.title} — ${t.url}${profile}${popup}${unloaded}${status}${owner}`
     })
     .join('\n')
+}
+
+function tabOwnerLabels(tab: BrowserTabListResult['tabs'][number]): string[] {
+  return [
+    ...(tab.openedBy === 'you' ? ['opened by you'] : []),
+    ...(tab.openedBy === 'agent' ? ['opened by another agent'] : []),
+    ...(tab.userCurrent ? ["the user's current tab"] : [])
+  ]
 }
 
 export function formatBrowserProfileList(result: BrowserProfileListResult): string {
@@ -196,7 +208,8 @@ export function formatTabShow(result: BrowserTabShowResult | BrowserTabCurrentRe
     `active: ${tab.active}`,
     `worktree: ${tab.worktreeId ?? 'unknown'}`,
     `profile: ${tab.profileLabel ?? tab.profileId ?? 'unknown'}`,
-    ...(tab.openerBrowserPageId ? [`popup opened by: ${tab.openerBrowserPageId}`] : [])
+    ...(tab.openerBrowserPageId ? [`popup opened by: ${tab.openerBrowserPageId}`] : []),
+    ...tabOwnerLabels(tab)
   ].join('\n')
 }
 
@@ -269,28 +282,35 @@ export function formatBrowserActionEffects(result: unknown): string {
       `${effects.blockedPrint.origin} tried to open the system print dialog, which Orca blocked so it wouldn't take over the user's screen. To save the page as a PDF, run \`pdf\`.`
     )
   }
-  if (effects.loading) {
-    lines.push('Still loading; run `wait --load load`, then `snapshot`.')
-  } else if (effects.page === undefined) {
-    lines.push("Couldn't read the page; run `snapshot`.")
-  } else if (effects.page === 'unchanged') {
-    lines.push('(no changes)')
-  } else if (effects.page) {
-    lines.push(effects.page.full ? 'Page:' : 'Page changes:')
-    lines.push(...effects.page.lines.map((line) => `  ${line}`))
-    if (!effects.page.full && effects.page.removedLines > 0) {
-      lines.push(
-        `  (${effects.page.removedLines} ${effects.page.removedLines === 1 ? 'line' : 'lines'} removed)`
-      )
-    }
-    if (effects.page.truncated) {
-      lines.push('  … run `snapshot` for the rest')
-    }
-  }
+  lines.push(...pageLines(effects))
   if (!effects.settled && !effects.loading) {
     lines.push('The page was still changing when this was read.')
   }
   return lines.length > 0 ? `\n${lines.join('\n')}` : ''
+}
+
+/** What the page looks like after the action. */
+function pageLines({ loading, page }: BrowserActionEffects): string[] {
+  if (loading) {
+    return ['Still loading; run `wait --load load`, then `snapshot`.']
+  }
+  if (page === undefined) {
+    return ["Couldn't read the page; run `snapshot`."]
+  }
+  if (page === 'unchanged') {
+    return ['(no changes)']
+  }
+  if (!page) {
+    return []
+  }
+  const lines = [page.full ? 'Page:' : 'Page changes:', ...page.lines.map((line) => `  ${line}`)]
+  if (!page.full && page.removedLines > 0) {
+    lines.push(`  (${page.removedLines} ${page.removedLines === 1 ? 'line' : 'lines'} removed)`)
+  }
+  if (page.truncated) {
+    lines.push('  … run `snapshot` for the rest')
+  }
+  return lines
 }
 
 /** Servers name the pages a paired desktop renders, which this host's setting never reaches. */

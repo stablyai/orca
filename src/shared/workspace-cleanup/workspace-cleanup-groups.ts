@@ -4,7 +4,7 @@ import {
   type WorkspaceCleanupCandidate
 } from './workspace-cleanup'
 
-export const WORKSPACE_CLEANUP_GROUPS = ['nothing-local', 'local-files', 'cannot-delete'] as const
+const WORKSPACE_CLEANUP_GROUPS = ['nothing-local', 'local-files', 'cannot-delete'] as const
 
 export type WorkspaceCleanupGroup = (typeof WORKSPACE_CLEANUP_GROUPS)[number]
 

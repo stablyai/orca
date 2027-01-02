@@ -3,7 +3,7 @@ import type { Context } from 'hono'
 import { RelayAssignmentRowBusyError } from '../assignment/assignment-locks.js'
 import { ReservePaceError } from '../assignment/reserve-placement/reserve-assignment.js'
 import { isRelayDatabaseTransientError } from '../database/relay-database-transient-error.js'
-import type { AssignmentAdmissionLane } from '../observability/relay-observability.js'
+import type { AssignmentAdmissionLane } from '../observability/relay-runtime-observer.js'
 import { logAssignmentRejection } from './assignment-rejection-log.js'
 import {
   ASSIGNMENT_ROW_BUSY_RETRY_AFTER_SECONDS,

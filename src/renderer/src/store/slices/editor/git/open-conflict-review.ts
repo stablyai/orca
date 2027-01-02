@@ -3,7 +3,7 @@ import { buildEditorActiveResult } from '../tabs/editor-open-target-group'
 import type { EditorSlice } from '../types/editor-slice'
 import { joinGitFilePath } from '@/lib/path'
 import type { OpenFile } from '../types/open-file'
-import type { ConflictReviewState } from '../../../../../../shared/editor/views/editor-tab-view-types'
+import type { ConflictReviewState } from '#shared/editor/views/editor-tab-view-types'
 import { toOpenConflictMetadata } from './git-status-reconciliation'
 import { openWorkspaceEditorItem } from '../tabs/workspace-editor-item'
 import { noteUserFilePick } from '@/lib/workspace/activation/workspace-switch-user-act'
@@ -46,7 +46,7 @@ export function createOpenConflictReview(
         conflictFileId = fileId
         intent.register(fileId)
         const existing = s.openFiles.find((f) => f.id === fileId)
-        const conflict = toOpenConflictMetadata(entry, existing)
+        const conflict = toOpenConflictMetadata(entry, existing?.isDirty)
         const nextTracked =
           entry.conflictStatus === 'unresolved' && entry.conflictKind
             ? {

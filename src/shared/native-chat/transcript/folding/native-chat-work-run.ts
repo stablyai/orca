@@ -9,7 +9,7 @@ import type { NativeChatBlock, NativeChatMessage } from '../../native-chat-types
 
 /** `lead`: the agent's words with calls already folded under them, which may head a run but
  *  never join one. */
-export type NativeChatWorkRunMember = 'lead' | 'tool' | 'thought'
+type NativeChatWorkRunMember = 'lead' | 'tool' | 'thought'
 
 const memberFacts = new WeakMap<NativeChatMessage, NativeChatWorkRunMember | null>()
 
@@ -35,20 +35,34 @@ export function nativeChatWorkRunMember(
 }
 
 function deriveWorkRunMember(message: NativeChatMessage): NativeChatWorkRunMember | null {
-  const content = deriveNativeChatRowContent(message.blocks)
-  if (
-    message.role !== 'assistant' ||
-    content.tools.length === 0 ||
-    content.subagentGroups.length > 0 ||
-    content.backgroundTasks.length > 0 ||
-    message.blocks.some(
-      (block) => isStoppedBeforeStartBlock(block) || (block.type === 'text' && block.providerFrame)
-    ) ||
-    content.tools.some(isNativeChatAskCall)
-  ) {
+  const { hasText, hasImages, tools } = deriveNativeChatRowContent(message.blocks)
+  if (tools.length === 0 || !holdsOnlyWordsAndCalls(message)) {
     return null
   }
-  return content.hasText || content.hasImages ? 'lead' : 'tool'
+  return hasText || hasImages ? 'lead' : 'tool'
+}
+
+function holdsOnlyWordsAndCalls(message: NativeChatMessage): boolean {
+  const { subagentGroups, backgroundTasks, tools } = deriveNativeChatRowContent(message.blocks)
+  return (
+    message.role === 'assistant' &&
+    subagentGroups.length === 0 &&
+    backgroundTasks.length === 0 &&
+    !message.blocks.some(
+      (block) => isStoppedBeforeStartBlock(block) || (block.type === 'text' && block.providerFrame)
+    ) &&
+    !tools.some(isNativeChatAskCall)
+  )
+}
+
+/** Whether a failed call kept right below the row (`keptFailures`) joins it, so the row's actions close
+ *  both. Words without calls of their own head a run only here. */
+export function nativeChatRowTakesKeptFailure(
+  message: NativeChatMessage,
+  hasReceipt: boolean
+): boolean {
+  const { hasText, hasImages } = deriveNativeChatRowContent(message.blocks)
+  return !hasReceipt && (hasText || hasImages) && holdsOnlyWordsAndCalls(message)
 }
 
 /** One row of a transcript as the run boundaries read it. */
@@ -118,7 +132,7 @@ export function nativeChatWorkRunSpans(
   return spans
 }
 
-export type NativeChatWorkRunEntries = {
+type NativeChatWorkRunEntries = {
   /** Every member's tool blocks, in order: the run's one block list. */
   blocks: NativeChatBlock[]
   /** Thoughts drawn just before a block, keyed by that block. */

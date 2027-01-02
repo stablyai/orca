@@ -11,9 +11,9 @@ import type { WslHookRelayManagerDeps } from './wsl-hook-relay-deps'
 import type { WslRelayRecovery } from './wsl-hook-relay-recovery'
 import type { DaemonWslSessionVerdict } from './wsl-daemon-pane-sessions'
 
-export const WSL_RELAY_IDLE_STOP_MS = 5 * 60_000
+const WSL_RELAY_IDLE_STOP_MS = 5 * 60_000
 
-export type WslRelayIdleStopDeps = {
+type WslRelayIdleStopDeps = {
   idleMs?: number
   states: Map<string, WslRelayDistroState>
   livePtyCount: (distro: string) => number

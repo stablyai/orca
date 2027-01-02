@@ -23,7 +23,6 @@ import type {
   NativeChatComposerDraft,
   NativeChatComposerDraftImage
 } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
-import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type {
   ComposerPageSections,
   NewWorkspaceComposerCardProps
@@ -33,6 +32,7 @@ import { getComposerMemberDraft } from '@/lib/workspace/creation/composer-member
 import { linkedReviewNote } from '@/lib/workspace/creation/linked-review-note'
 import { focusOpenStartPage } from '@/lib/workspace/creation/start-page-field-focus'
 import { useStartPageContactPicker } from './start-page-contact-choices'
+import { BotWorkspaceChatRoom } from '../bots/chats/use-bot-chat-composer-room'
 import { StartPageNotices } from './StartPageNotices'
 import { StartPageOptionsFields } from './StartPageOptionsPanel'
 import { StartPageQuickOpen } from './StartPageQuickOpen'
@@ -47,7 +47,7 @@ import './start-page.css'
 
 function createActionLabel(
   createsWorkspace: boolean,
-  agent: TuiAgent | null,
+  agent: string | null,
   hasTask: boolean,
   t: Translate
 ): string {
@@ -103,6 +103,7 @@ function workspaceOptions(props: NewWorkspaceComposerCardProps, startsThread: bo
     (choosesBase || (props.canReuseSelectedBranch && !props.reuseSelectedBranch)) ? (
       <ComposerBaseRefPicker
         repoId={props.repoId}
+        repo={props.selectedRepo}
         baseBranch={props.baseBranch}
         onBaseBranchChange={props.onBaseBranchChange}
         resetHint={null}
@@ -178,6 +179,7 @@ export function StartPageComposer({
   const t = useTranslate()
   const disabledReasonId = useId()
   const { quickAgent, createDisabled, creating, onCreate, smartNameSelection } = props
+  const { worktreeId, botMentionHostId = null } = task
   const submitting = creating || starting
   const busy = submitting || uploading
   // One that is not listed yet still gets a box, so what was written to it shows.
@@ -198,6 +200,7 @@ export function StartPageComposer({
     contact,
     draftScopeKey,
     noProject: props.noProject,
+    projectCount: props.projectChips?.ranked.length || (props.projectOptions?.length ?? 0),
     disabled: busy || Boolean(disabledReason || props.projectLocked)
   })
   const pickAgent = useLatestHandler((...pick: Parameters<typeof props.onQuickAgentChange>) => {
@@ -242,7 +245,7 @@ export function StartPageComposer({
     readDestination: () =>
       JSON.stringify([
         props.noProject?.selected ? null : props.repoId,
-        startsThread ? (props.noProject?.selected ? null : (task.worktreeId ?? null)) : 'new',
+        startsThread ? (props.noProject?.selected ? null : (worktreeId ?? null)) : 'new',
         quickAgent,
         props.agentPickerDraft,
         contacts.pickedKey,
@@ -339,10 +342,10 @@ export function StartPageComposer({
     <NativeChatPaneFileDropSurface className="relative flex min-w-0 flex-col gap-2">
       <h1
         className={cn(
-          'text-center text-2xl leading-tight font-semibold tracking-tight text-balance text-foreground transition-opacity duration-150 md:text-[1.75rem]',
-          contact || props.projectLocked ? 'pb-7' : 'pb-8',
-          // A one-line menu or the dictation pill would cut the headline in half.
-          '[[data-dictation-open]_&]:opacity-0',
+          'text-center text-2xl leading-tight font-semibold tracking-tight text-balance text-foreground transition-[opacity,translate] duration-150 motion-reduce:transition-opacity md:text-[1.75rem]',
+          // Without the project row, the dictation pill rises past pb-7; lift the headline clear of it.
+          contact || props.projectLocked ? 'pb-7 [[data-dictation-open]_&]:-translate-y-6' : 'pb-8',
+          // A one-line menu would cut the headline in half.
           source?.menu && 'opacity-0'
         )}
       >
@@ -354,6 +357,7 @@ export function StartPageComposer({
       <div
         ref={box}
         data-start-page-box=""
+        data-native-chat-notes-root=""
         onKeyDownCapture={sources.onKeyDownCapture}
         className="@container rounded-xl border border-chat-composer-border bg-chat-composer-surface shadow-xs"
       >
@@ -386,26 +390,30 @@ export function StartPageComposer({
           </div>
         ) : null}
         {taskAgent !== null ? (
-          task.render({
-            disabled: createDisabled || submitting,
-            agent: taskAgent,
-            contactName: contact?.name,
-            worktreeId: task.worktreeId,
-            hostId: task.hostId,
-            holdsFiles: task.holdsFiles,
-            handle: task.box,
-            agentPicker,
-            stepEffortRef,
-            attach: sources.attach,
-            findsSources: canFindSources,
-            linkedSource: source?.inTask ?? null,
-            onUnlinkSource: sources.unlink,
-            onCaret: sources.onCaret,
-            primary,
-            onUploadingChange: task.onUploadingChange,
-            onUploadFailed: task.onUploadFailed,
-            onSend: send
-          })
+          <BotWorkspaceChatRoom workspaceId={worktreeId} hostId={botMentionHostId} sessionId={null}>
+            {task.render({
+              disabled: createDisabled || submitting,
+              agent: taskAgent,
+              contactName: contact?.name,
+              worktreeId,
+              skillHostId: task.skillHostId,
+              skillRepoId: task.skillRepoId,
+              hostId: task.hostId,
+              holdsFiles: task.holdsFiles,
+              handle: task.box,
+              agentPicker,
+              stepEffortRef,
+              attach: sources.attach,
+              findsSources: canFindSources,
+              linkedSource: source?.inTask ?? null,
+              onUnlinkSource: sources.unlink,
+              onCaret: sources.onCaret,
+              primary,
+              onUploadingChange: task.onUploadingChange,
+              onUploadFailed: task.onUploadFailed,
+              onSend: send
+            })}
+          </BotWorkspaceChatRoom>
         ) : (
           <div className="p-1.5">
             {command ? (

@@ -100,23 +100,15 @@ describe('erasure index writes from the director assign', () => {
     expect(e.hostState().kv.has(USER_INDEX_PENDING_KEY)).toBe(false)
   })
 
-  it('an account switch after a legacy overwrite removes both the indexed owner and the row owner', async () => {
-    const e = edge(DIRECTOR_VARS)
+  it("another account's ask leaves the owner indexed, so erasing the owner still finds the host", async () => {
+    const e = edge()
     await e.assign('user-1')
     await e.fire()
-    // The legacy director gave the host to user-2, and the backfill indexed that row.
-    await e
-      .host()
-      .adminAssign({ userId: 'user-2', relayHostId: HOST, cellId: 'edge', assignmentEpoch: 2 })
-    await e.users.namespace.get('user-2').add(HOST)
-    await e.assign('user-3')
-    expect(e.hostState().kv.get(USER_INDEX_PENDING_KEY)).toMatchObject({
-      ops: { 'user-1': 'remove', 'user-2': 'remove', 'user-3': 'add' }
-    })
+    await e.assign('user-2')
+    expect(e.hostState().kv.has(USER_INDEX_PENDING_KEY)).toBe(false)
     await e.fire()
-    expect(await e.listed('user-1')).toEqual([])
+    expect(await e.listed('user-1')).toEqual([HOST])
     expect(await e.listed('user-2')).toEqual([])
-    expect(await e.listed('user-3')).toEqual([HOST])
   })
 
   it('a failed write stays pending and is retried from the alarm with backoff until acknowledged', async () => {
@@ -136,13 +128,10 @@ describe('erasure index writes from the director assign', () => {
     const calls = e.control.calls
     await e.fire()
     expect(e.control.calls).toBe(calls)
-    // An account switch while still failing: both users' writes wait, the earlier add is replaced.
-    await e.assign('user-2')
     e.control.failing = false
     vi.setSystemTime(Date.now() + USER_INDEX_RETRY_MIN_MS)
     await e.fire()
-    expect(await e.listed('user-1')).toEqual([])
-    expect(await e.listed('user-2')).toEqual([HOST])
+    expect(await e.listed('user-1')).toEqual([HOST])
     expect(e.hostState().kv.has(USER_INDEX_PENDING_KEY)).toBe(false)
   })
 })

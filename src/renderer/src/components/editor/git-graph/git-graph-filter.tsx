@@ -5,14 +5,11 @@ import { Input } from '@/components/ui/input'
 import { Checkbox } from '@/components/ui/checkbox'
 import { getRuntimeGitRefs } from '@/runtime/source-control/git/runtime-git-status-client'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
-import { GIT_HISTORY_REFS_CAPABILITY } from '../../../../../shared/source-control/runtime/git-graph-capabilities'
+import { GIT_HISTORY_REFS_CAPABILITY } from '#shared/source-control/runtime/git-graph-capabilities'
 import { gitGraphScope, useGitGraphScope } from '@/lib/source-control/graph/git-graph-tab'
 import { useTranslate } from '@/i18n/use-translate'
-import type {
-  GitHistoryItemRef,
-  GitHistoryRefs
-} from '../../../../../shared/git/history/git-history-types'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { GitHistoryItemRef, GitHistoryRefs } from '#shared/git/history/git-history-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { readGitCommandFailureMessage } from '@/components/right-sidebar/source-control/commit/git-command-failure-message'
 
@@ -147,6 +144,7 @@ function GitGraphFilterForOwner({
     }
     setDraft(undefined)
     setSearch(undefined)
+    setQuery('')
   }
   const searchRefsLabel = t('gitGraph.searchRefs', 'Search branches and tags')
   return (
@@ -177,6 +175,7 @@ function GitGraphFilterForOwner({
             event.preventDefault()
             setDraft(undefined)
             setSearch(undefined)
+            setQuery('')
           }}
         >
           <div className="space-y-2">

@@ -1,5 +1,5 @@
 import React from 'react'
-import type { AgentChildRowModel } from '../../../../../shared/agent-status/presentation/agent-child-row-model'
+import type { AgentChildRowModel } from '#shared/agent-status/presentation/agent-child-row-model'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
