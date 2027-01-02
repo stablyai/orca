@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { removeTreeSync } from '#shared/file-write/windows-transient-lock-removal'
 import { _resetSecretStoreForTests, setSecretStore } from '#shared/secure-storage/secret-store'
+import { decideBrowserPasswordSave } from './browser-password-save-decision'
 import { BrowserPasswordStore } from './browser-password-store'
 
 const SEAL_PREFIX = 'sealed:'
@@ -145,5 +146,86 @@ describe('BrowserPasswordStore', () => {
     const reopened = newStore()
     expect(reopened.getPassword(evilId)).toMatchObject({ ok: false, reason: 'unavailable' })
     expect(reopened.getPassword(bankId)).toEqual({ ok: true, value: 'bank-pw' })
+  })
+})
+
+describe('decideBrowserPasswordSave', () => {
+  const saved = [
+    { id: 'alice-id', username: 'alice', password: 'old-alice-pw' },
+    { id: 'bob-id', username: 'bob', password: 'bob-pw' }
+  ]
+
+  it('updates the uniquely matching account on a username-less change-password form', () => {
+    expect(
+      decideBrowserPasswordSave({
+        username: null,
+        password: 'new-alice-pw',
+        currentPassword: 'old-alice-pw',
+        formKind: 'change',
+        saved
+      })
+    ).toEqual({
+      kind: 'update',
+      entryId: 'alice-id',
+      username: 'alice',
+      password: 'new-alice-pw'
+    })
+
+    // Changing alice's password to bob's password still updates alice instead of ignoring the change.
+    expect(
+      decideBrowserPasswordSave({
+        username: null,
+        password: 'bob-pw',
+        currentPassword: 'old-alice-pw',
+        formKind: 'change',
+        saved
+      })
+    ).toEqual({
+      kind: 'update',
+      entryId: 'alice-id',
+      username: 'alice',
+      password: 'bob-pw'
+    })
+
+    // Submitting the same password as both current and new does not prompt.
+    expect(
+      decideBrowserPasswordSave({
+        username: null,
+        password: 'old-alice-pw',
+        currentPassword: 'old-alice-pw',
+        formKind: 'change',
+        saved
+      })
+    ).toEqual({ kind: 'none', usedEntryId: 'alice-id' })
+  })
+
+  it('falls back to saving when multiple saved accounts share the current password, and still updates a sole saved account', () => {
+    expect(
+      decideBrowserPasswordSave({
+        username: null,
+        password: 'new-pw',
+        currentPassword: 'shared-old-pw',
+        formKind: 'change',
+        saved: [
+          { id: 'alice-id', username: 'alice', password: 'shared-old-pw' },
+          { id: 'bob-id', username: 'bob', password: 'shared-old-pw' }
+        ]
+      })
+    ).toEqual({ kind: 'save', username: '', password: 'new-pw' })
+
+    expect(
+      decideBrowserPasswordSave({
+        username: null,
+        password: 'new-pw',
+        currentPassword: 'different-old-pw',
+        formKind: 'change',
+        saved: [{ id: 'alice-id', username: 'alice', password: 'stale-pw' }]
+      })
+    ).toEqual({
+      kind: 'update',
+      entryId: 'alice-id',
+      username: 'alice',
+      password: 'new-pw'
+    })
   })
 })
