@@ -88,6 +88,8 @@ export type BundledSkillOp = {
   reason?: BundledSkillLeaveReason
   /** Whether Replace / `--force` may back this up and put Orca's copy in its place. */
   replaceable?: boolean
+  /** Handled only in the folder list. Never counts as a setup action or a stale copy. */
+  manualRestore?: true
   /** Path of an earlier op that must succeed first. */
   requires?: string
   cleanup: readonly BundledSkillCleanup[]

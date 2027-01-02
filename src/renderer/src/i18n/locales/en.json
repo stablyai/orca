@@ -27839,6 +27839,11 @@
     "paneHeader": {
       "split": "Split",
       "buttons": "Header buttons"
+    },
+    "skills": {
+      "SkillUpdateRow": {
+        "restoreOlder": "This may restore an older version."
+      }
     }
   },
   "dashboardPopout": {

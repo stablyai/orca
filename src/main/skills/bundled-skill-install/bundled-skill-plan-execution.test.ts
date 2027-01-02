@@ -1,7 +1,12 @@
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { bundledSkillNudgeEntries } from '#shared/skills/bundled/bundled-skill-summary'
+import { recordBundledSkillDigestWritten } from './bundled-skill-written-digests'
+import { bundledSkillTextDigest } from './bundled-skill-classification'
+import {
+  bundledSkillInstallAction,
+  bundledSkillNudgeEntries
+} from '#shared/skills/bundled/bundled-skill-summary'
 
 import {
   nativeBundledSkillFilesystem,
@@ -211,7 +216,41 @@ describe('cross-drive backup refusal', () => {
   })
 })
 
-describe('a copy the skills updater installed from the main branch', () => {
+describe('other builds and copies from the main branch', () => {
+  it('keeps another build quiet until that folder is selected and backs up its original bytes', async () => {
+    const home = await makeSkillHome()
+    const input = serviceInput(home, { installedOnly: true })
+    const text = NEW_TEXT.replace('New body', 'Dev build')
+    await writeCopy(home.shared, text)
+    await recordBundledSkillDigestWritten(
+      nativeBundledSkillFilesystem,
+      home.home,
+      NAME,
+      bundledSkillTextDigest(Buffer.from(text))
+    )
+    const kept = await previewBundledSkillInstall(input)
+    expect(bundledSkillNudgeEntries(kept)).toHaveLength(0)
+    expect(bundledSkillInstallAction(kept)).toEqual({ kind: 'none' })
+    expect(kept.skills[0].ops[0]).toMatchObject({
+      kind: 'leave',
+      reason: 'other-build',
+      replaceable: false,
+      manualRestore: true
+    })
+    const selected = { ...input, force: [home.shared] }
+    const preview = await previewBundledSkillInstall(selected)
+    expect(preview.skills[0].ops[0]).toMatchObject({ kind: 'replace', manualRestore: true })
+    expect(await readFile(join(home.shared, 'SKILL.md'), 'utf8')).toBe(text)
+    const result = await installBundledSkills(selected, preview.planDigest)
+    const op = result.skills[0].ops[0]
+    expect(op.status).toBe('done')
+    if (!op.backupPath) {
+      throw new Error('Expected the original copy to be backed up')
+    }
+    expect(await readFile(join(op.backupPath, 'SKILL.md'), 'utf8')).toBe(text)
+    expect(await readFile(join(home.shared, 'SKILL.md'), 'utf8')).toBe(NEW_TEXT)
+  })
+
   it('is not offered a downgrade until someone edits it', async () => {
     const home = await makeSkillHome()
     const published = `---\nname: ${NAME}\ndescription: Published\n---\n\nPublished body\n`
@@ -219,6 +258,7 @@ describe('a copy the skills updater installed from the main branch', () => {
     const planned = async (text: string) => {
       await writeCopy(home.shared, text)
       const plan = await previewBundledSkillInstall(input)
+      expect(plan.skills[0].ops[0].manualRestore).toBeUndefined()
       return { reason: plan.skills[0].ops[0].reason, asks: bundledSkillNudgeEntries(plan).length }
     }
     const lock = (source: string) =>
