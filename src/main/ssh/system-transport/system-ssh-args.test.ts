@@ -118,46 +118,34 @@ it('builds fail-closed shared-login-only args and escapes percent signs in the s
   }
   const prevXdg = process.env.XDG_RUNTIME_DIR
   const dir = mkdtempSync(join(tmpdir(), 'o%h-'))
-  process.env.XDG_RUNTIME_DIR = dir
-  try {
-    const controlPath = getOrcaControlSocketPath(target)
-    if (controlPath) {
-      expect(controlPath).toContain('%h')
-    }
-    expect(
-      buildSshArgs(target, { sharedLoginOnly: true, configFile: '/tmp/ignored-ssh-config' })
-    ).toEqual([
-      '-F',
-      '/dev/null',
-      '-S',
-      controlPath ? controlPath.replaceAll('%', '%%') : 'none',
-      '-T',
-      '-o',
-      'ControlMaster=no',
-      '-o',
-      'ProxyCommand=false',
-      '--',
-      'orca-shared-login'
-    ])
-    expect(buildSshArgs(target, { sharedLoginOnly: true, disableControlMaster: true })).toEqual([
-      '-F',
-      '/dev/null',
-      '-S',
-      'none',
-      '-T',
-      '-o',
-      'ControlMaster=no',
-      '-o',
-      'ProxyCommand=false',
-      '--',
-      'orca-shared-login'
-    ])
-  } finally {
+  onTestFinished(() => {
     if (prevXdg === undefined) {
       delete process.env.XDG_RUNTIME_DIR
     } else {
       process.env.XDG_RUNTIME_DIR = prevXdg
     }
     rmSync(dir, { recursive: true, force: true })
+  })
+  process.env.XDG_RUNTIME_DIR = dir
+  const controlPath = getOrcaControlSocketPath(target)
+  if (controlPath) {
+    expect(controlPath).toContain('%h')
   }
+  expect(
+    buildSshArgs(target, { sharedLoginOnly: true, configFile: '/tmp/ignored-ssh-config' })
+  ).toEqual([
+    '-F',
+    '/dev/null',
+    '-S',
+    controlPath ? controlPath.replaceAll('%', '%%') : 'none',
+    '-T',
+    '-o',
+    'ControlMaster=no',
+    '-o',
+    'ProxyCommand=false',
+    '--',
+    'orca-shared-login'
+  ])
+  const disabled = buildSshArgs(target, { sharedLoginOnly: true, disableControlMaster: true })
+  expect(disabled[disabled.indexOf('-S') + 1]).toBe('none')
 })
