@@ -4,7 +4,7 @@ import { Text, View } from 'react-native'
 import type { BotGoogleAccess } from '#shared/google/google-bot-accounts'
 import type { GoogleSetupBlocker } from '#shared/google/google-setup-blocker'
 import type { GoogleSetupCard, GoogleSetupRun } from '#shared/google/google-setup-run'
-import { errorMessage } from '#shared/errors/error-message'
+import { botCardErrorText } from '../../../../bots/core/bot-failure-message'
 import { MobileConnectorLogo } from '../../../../bots/connectors/MobileConnectorSourceIcon'
 import { spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
@@ -43,7 +43,7 @@ export function useMobileGoogleSetupAnswer(scope: MobileGoogleSetupScope): {
       await work()
       return true
     } catch (caught) {
-      setError(errorMessage(caught))
+      setError(botCardErrorText(caught))
       return false
     } finally {
       setBusy(false)
