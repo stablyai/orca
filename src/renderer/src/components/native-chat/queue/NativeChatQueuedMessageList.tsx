@@ -381,6 +381,7 @@ function useNativeChatQueueReading(
   listShown: boolean,
   listFocused: boolean
 ) {
+  const hasCards = cards.length > 0
   const newestIsPersons = newest !== undefined && !newest.from
   const readingQueue = useRef(false)
   const shownIds = useRef<ReadonlySet<string> | null>(null)
@@ -418,7 +419,7 @@ function useNativeChatQueueReading(
     })
     observer.observe(list)
     return () => observer.disconnect()
-  }, [listShown, listRef])
+  }, [listShown, listRef, hasCards])
   return useCallback(({ currentTarget }: React.UIEvent<HTMLUListElement>) => {
     readingQueue.current =
       currentTarget.scrollHeight - currentTarget.clientHeight - currentTarget.scrollTop > 1

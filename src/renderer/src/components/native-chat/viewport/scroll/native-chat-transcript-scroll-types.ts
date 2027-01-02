@@ -45,5 +45,6 @@ export type NativeChatTranscriptScroll = {
   /** Stops following without browsing older history; the result follows again if the end is still there. */
   holdPlace: () => () => void
   isFollowingEnd: () => boolean
+  readerNavigationToken: () => symbol
   forwardedGesture: (gesture: ReaderGesture) => void
 }

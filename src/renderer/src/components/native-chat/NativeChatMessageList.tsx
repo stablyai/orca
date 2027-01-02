@@ -373,6 +373,7 @@ export function NativeChatMessageList({
     scrollMessageToTop
   })
   useNativeChatMessageListHandle(ref, {
+    readerNavigationToken: transcriptScroll.readerNavigationToken,
     readerAtEnd,
     navigation,
     scrollToBottom,

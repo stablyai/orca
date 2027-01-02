@@ -118,12 +118,14 @@ export function useNativeChatMessageListHandle(
   ref: React.Ref<NativeChatMessageListHandle> | undefined,
   {
     readerAtEnd,
+    readerNavigationToken,
     navigation,
     scrollToBottom,
     onSent,
     revealFindMatch,
     slots
   }: Pick<NativeChatMessageListHandle, 'readerAtEnd' | 'revealFindMatch'> & {
+    readerNavigationToken: () => symbol
     /** `returnToLive` is set while an older window shows: a send goes back to the live tail. */
     navigation: {
       beginNavigation: () => void
@@ -137,7 +139,11 @@ export function useNativeChatMessageListHandle(
     slots: readonly NativeChatTranscriptSlot[]
   }
 ): void {
-  const { beginNavigation, navigationToken, revealItem, returnToLive } = navigation
+  const { beginNavigation, revealItem, returnToLive } = navigation
+  const navigationToken = useCombinedNavigationToken(
+    navigation.navigationToken,
+    readerNavigationToken
+  )
   const revealLatest = useCallback(
     (readerWasAtEnd = readerAtEnd()) => {
       onSent()
@@ -165,4 +171,16 @@ export function useNativeChatMessageListHandle(
     }),
     [navigationToken, readerAtEnd, revealLatest, revealFindMatch, revealItem, slots]
   )
+}
+
+function useCombinedNavigationToken(navigation: () => symbol, reader: () => symbol): () => symbol {
+  const last = useRef<{ navigation?: symbol; reader?: symbol; token: symbol }>({ token: Symbol() })
+  return useCallback(() => {
+    const currentNavigation = navigation()
+    const currentReader = reader()
+    if (last.current.navigation !== currentNavigation || last.current.reader !== currentReader) {
+      last.current = { navigation: currentNavigation, reader: currentReader, token: Symbol() }
+    }
+    return last.current.token
+  }, [navigation, reader])
 }

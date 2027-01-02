@@ -61,6 +61,7 @@ export function useNativeChatTranscriptScroll({
   )
   const { performApplicationScroll, observeVisibility, readerAtEnd } = readerReturn
   const clampedTop = useRef<ClampedPosition | null>(null)
+  const readerNavigationRef = useRef(Symbol())
   const detachedScrollTopRef = useRef<number | null>(null)
   const isVisibleRef = useRef(isVisible)
   const previousIsVisibleRef = useRef(isVisible)
@@ -184,6 +185,7 @@ export function useNativeChatTranscriptScroll({
         settling
       })
       if (wasFollowing && !followingRef.current) {
+        readerNavigationRef.current = Symbol()
         clearForwardedScroll()
         onLeaveEnd?.()
       }
@@ -358,6 +360,7 @@ export function useNativeChatTranscriptScroll({
       }
     },
     isFollowingEnd: readerReturn.isFollowingEnd,
+    readerNavigationToken: useCallback(() => readerNavigationRef.current, []),
     forwardedGesture
   }
 }
@@ -422,7 +425,9 @@ function captureClampedPosition(
     container.querySelectorAll<HTMLElement>(
       '[data-native-chat-window] > [data-index], [data-native-chat-waiting-index]'
     )
-  ).find((row) => row.getBoundingClientRect().bottom > top)
+  ).find(
+    (row) => row.getBoundingClientRect().bottom > top + previous.scrollTop - geometry.scrollTop
+  )
   return anchor
     ? {
         anchor,
