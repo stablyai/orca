@@ -1,8 +1,8 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { track } from '@/diagnostics/telemetry/telemetry'
-import { tuiAgentToAgentKind } from '../../../../../../shared/agent-status/identity/agent-kind'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+import { tuiAgentToAgentKind } from '#shared/agent-status/identity/agent-kind'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 
 export function showAutomationPromptNotSentToast(agent: TuiAgent): void {
   toast.message(

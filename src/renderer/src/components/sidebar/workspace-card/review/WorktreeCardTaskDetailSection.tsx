@@ -2,7 +2,7 @@ import type { MouseEvent } from 'react'
 import { Copy, Globe, ListTodo, MonitorUp, Pencil } from 'lucide-react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
+import type { WorkspaceAttachment } from '#shared/worktree/types'
 import {
   WorktreeCardDetailSection,
   WorktreeCardDetailSectionContent
@@ -152,6 +152,7 @@ export function WorktreeCardTaskDetailSection({
   issue,
   linearIssue,
   jiraIssue,
+  stale,
   actions,
   onMenuOpenChange,
   onOpenLink,
@@ -160,6 +161,8 @@ export function WorktreeCardTaskDetailSection({
   issue?: WorktreeCardIssueDisplay | null
   linearIssue?: WorktreeCardLinearIssueDisplay | null
   jiraIssue?: WorktreeCardJiraIssueDisplay | null
+  /** Each state is the last known one. */
+  stale?: boolean
   actions: WorktreeCardTaskActionHandlers
   onMenuOpenChange: (open: boolean) => void
   onOpenLink: (url: string, event: MouseEvent) => void
@@ -188,6 +191,7 @@ export function WorktreeCardTaskDetailSection({
               label={workspaceAttachmentLabel(item)}
               provider={workspaceAttachmentProviderLabel(item)}
               source={getWorkspaceAttachmentSourceLabel(item)}
+              stale={stale}
               taskState={state}
               labels={labels}
               url={item.url}

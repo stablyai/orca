@@ -1,34 +1,74 @@
-import type { PRCheckRunDetails } from '../../../../shared/github/checks/check-types'
-import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
+import type { PRCheckRunDetails } from '#shared/github/checks/check-types'
 import { acquire, release } from '../../execution/github-operation-slots'
 import type { LocalGitExecOptions } from '../../repositories/github-repository-identity'
 import { resolveGitHubRepoExecution } from '../../repositories/github-api-repository'
-import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
-import {
-  GITHUB_CHECK_DETAILS_HOST_TIMEOUT_MS,
-  GITHUB_CHECK_DETAILS_TIMEOUT_MESSAGE
-} from '../../../../shared/github/checks/check-details-deadline'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
 import type { GhExecOptions } from './../github-exec-scope'
+import { isNotFoundGhError } from './../gh-error-predicates'
 import {
+  nullableNumber,
   nullableString,
-  mapCheckAnnotations,
   mapWorkflowJobs,
   getWorkflowRunIdFromCheckRun,
   parseActionsJobId
 } from './check-detail-field-mapping'
+import { createCheckAnnotationReader } from './check-annotation-pages'
 import { readWorkflowJobs } from './check-workflow-jobs'
-import {
-  createCheckDetailsAbortError,
-  rethrowCheckDetailsAbort,
-  waitForCheckDetailsResolution
-} from './check-details-abort'
+import { rethrowCheckDetailsAbort, waitForCheckDetailsResolution } from './check-details-abort'
 import { attachFailedJobLogTails } from './check-job-log-tails'
-import {
-  createCheckDetailsAdmissionLifetime,
-  runCheckDetailsCall
-} from './check-details-admission-lifetime'
+import { startCheckDetailsDeadline } from './check-details-request-deadline'
+import { createCheckMetadataReader, type CheckMetadataReader } from './check-metadata-reader'
+import { createCheckDetailsAdmissionLifetime } from './check-details-admission-lifetime'
 import { snapshotCheckJobLogExecution } from './check-job-log-execution'
 import { isCheckRunsPermissionDenied } from './rest-pr-check-pages'
+
+type CheckRunRead = {
+  checkRun: Record<string, unknown> | null
+  output: Record<string, unknown> | null
+  annotations: PRCheckRunDetails['annotations']
+  /** Absent when GitHub refused the check run and its job was read instead. */
+  annotationReader?: ReturnType<typeof createCheckAnnotationReader>
+}
+
+async function readCheckRun(
+  metadata: CheckMetadataReader,
+  repoApiPath: string,
+  checkRunId: number,
+  signal: AbortSignal
+): Promise<CheckRunRead> {
+  const checkRunPath = `${repoApiPath}/check-runs/${checkRunId}`
+  let readRefused = false
+  const { stdout } = await metadata.fetch(['api', checkRunPath]).catch((err: unknown) => {
+    if (!isCheckRunsPermissionDenied(err)) {
+      throw err
+    }
+    // Why: fine-grained tokens can't read check runs, but a job's id is its check run's id.
+    readRefused = true
+    return metadata.fetch(['api', `${repoApiPath}/actions/jobs/${checkRunId}`])
+  })
+  const parsed: unknown = JSON.parse(stdout)
+  const checkRun: Record<string, unknown> | null =
+    parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? Object.fromEntries(Object.entries(parsed))
+      : null
+  const output: Record<string, unknown> | null =
+    checkRun?.output && typeof checkRun.output === 'object'
+      ? Object.fromEntries(Object.entries(checkRun.output))
+      : null
+  if (readRefused) {
+    await metadata.waitPrevious()
+    return { checkRun, output, annotations: [] }
+  }
+  const annotationReader = createCheckAnnotationReader(
+    (query, pageSignal) =>
+      metadata.fetch(['api', `${checkRunPath}/annotations?${query}`], pageSignal),
+    checkRun?.status === 'completed' ? nullableNumber(output?.annotations_count) : null,
+    signal
+  )
+  const annotations = await annotationReader.readFirstPage()
+  await metadata.waitPrevious()
+  return { checkRun, output, annotations, annotationReader }
+}
 
 export async function getPRCheckDetails(
   repoPath: string,
@@ -43,120 +83,70 @@ export async function getPRCheckDetails(
   localGitOptions: LocalGitExecOptions = {},
   callerSignal?: AbortSignal
 ): Promise<PRCheckRunDetails | null> {
-  const controller = new AbortController()
-  let hostDeadlineExpired = false
-  const forwardCallerAbort = (): void => controller.abort(callerSignal?.reason)
-  if (callerSignal?.aborted) {
-    forwardCallerAbort()
-  } else {
-    callerSignal?.addEventListener('abort', forwardCallerAbort, { once: true })
-  }
-  const deadlineAt = Date.now() + GITHUB_CHECK_DETAILS_HOST_TIMEOUT_MS
-  const hostDeadline = setTimeout(() => {
-    hostDeadlineExpired = true
-    controller.abort(new Error(GITHUB_CHECK_DETAILS_TIMEOUT_MESSAGE))
-  }, GITHUB_CHECK_DETAILS_HOST_TIMEOUT_MS)
+  const deadline = startCheckDetailsDeadline(callerSignal)
+  const { signal } = deadline
   let admission: ReturnType<typeof createCheckDetailsAdmissionLifetime> | undefined
   try {
     const resolved = await waitForCheckDetailsResolution(
       resolveGitHubRepoExecution(repoPath, args.prRepo, connectionId, localGitOptions),
-      controller.signal
+      signal
     )
     if (!resolved.ownerRepo) {
       return null
     }
     const ownerRepo = resolved.ownerRepo
     const snapshot = snapshotCheckJobLogExecution(ownerRepo, resolved.ghOptions)
-    const ghOptions: GhExecOptions = { ...snapshot.ghOptions, signal: controller.signal }
-    await acquire(controller.signal)
+    const ghOptions: GhExecOptions = { ...snapshot.ghOptions, signal }
+    await acquire(signal)
     admission = createCheckDetailsAdmissionLifetime(release)
     const retainUntil = admission.retainUntil
-    let previous: Promise<void> = Promise.resolve()
-    const waitPrevious = (): Promise<void> =>
-      waitForCheckDetailsResolution(previous, controller.signal)
-    const fetchMetadata = async (argv: string[]): Promise<{ stdout: string; stderr: string }> => {
-      await waitPrevious()
-      const call = runCheckDetailsCall(
-        (hooks) => ghExecFileAsync(argv, ghOptions, hooks),
-        controller.signal,
-        retainUntil
-      )
-      previous = call.terminated
-      return call.result
-    }
-    let checkRun: Record<string, unknown> | null = null
-    let output: Record<string, unknown> | null = null
-    let annotations: PRCheckRunDetails['annotations'] = []
-    let checkRunReadRefused = false
-    if (args.checkRunId) {
-      const checkRunPath = `repos/${ownerRepo.owner}/${ownerRepo.repo}/check-runs/${args.checkRunId}`
-      const { stdout } = await fetchMetadata(['api', checkRunPath]).catch((err: unknown) => {
-        if (!isCheckRunsPermissionDenied(err)) {
-          throw err
-        }
-        // Why: fine-grained tokens can't read check runs, but a job's id is its check run's id.
-        checkRunReadRefused = true
-        return fetchMetadata([
-          'api',
-          `repos/${ownerRepo.owner}/${ownerRepo.repo}/actions/jobs/${args.checkRunId}`
-        ])
-      })
-      const parsed: unknown = JSON.parse(stdout)
-      checkRun =
-        parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-          ? Object.fromEntries(Object.entries(parsed))
-          : null
-      output =
-        checkRun?.output && typeof checkRun.output === 'object'
-          ? Object.fromEntries(Object.entries(checkRun.output))
-          : null
-      if (
-        !checkRunReadRefused &&
-        (checkRun?.status !== 'completed' || output?.annotations_count !== 0)
-      ) {
-        try {
-          const annotationsResult = await fetchMetadata([
-            'api',
-            `repos/${ownerRepo.owner}/${ownerRepo.repo}/check-runs/${args.checkRunId}/annotations?per_page=20`
-          ])
-          annotations = mapCheckAnnotations(JSON.parse(annotationsResult.stdout))
-        } catch (err) {
-          rethrowCheckDetailsAbort(controller.signal, err)
-          console.warn('getPRCheckDetails', 'annotations_failed')
-        }
-      }
-      await waitPrevious()
-    }
+    const metadata = createCheckMetadataReader(ghOptions, signal, retainUntil)
+    const repoApiPath = `repos/${ownerRepo.owner}/${ownerRepo.repo}`
+    const opened = args.checkRunId
+      ? await readCheckRun(metadata, repoApiPath, args.checkRunId, signal)
+      : undefined
+    const checkRun = opened?.checkRun ?? null
+    const output = opened?.output ?? null
+    let annotations = opened?.annotations ?? []
 
     const workflowRunId = args.workflowRunId ?? getWorkflowRunIdFromCheckRun(checkRun)
     const detailsUrl = nullableString(checkRun?.details_url) ?? args.url ?? null
-    let jobs: PRCheckRunDetails['jobs'] = []
+    let jobs: PRCheckRunDetails['jobs'] | undefined
     if (workflowRunId) {
       try {
         // Why: a refused check-run read already fetched the opened job itself.
-        jobs = checkRunReadRefused
-          ? mapWorkflowJobs({ jobs: [checkRun] })
-          : await readWorkflowJobs(
-              async (path) => JSON.parse((await fetchMetadata(['api', path])).stdout),
-              `repos/${ownerRepo.owner}/${ownerRepo.repo}`,
-              workflowRunId,
-              {
-                checkRunId: args.checkRunId,
-                checkName: args.checkName,
-                linkedJobId: parseActionsJobId(detailsUrl, workflowRunId)
-              }
-            )
-        await waitPrevious()
+        jobs =
+          opened && !opened.annotationReader
+            ? mapWorkflowJobs({ jobs: [checkRun] })
+            : await readWorkflowJobs(
+                async (path) => JSON.parse((await metadata.fetch(['api', path])).stdout),
+                repoApiPath,
+                workflowRunId,
+                {
+                  checkRunId: args.checkRunId,
+                  checkName: args.checkName,
+                  linkedJobId: parseActionsJobId(detailsUrl, workflowRunId)
+                }
+              )
+        await metadata.waitPrevious()
         await attachFailedJobLogTails(jobs, ownerRepo, ghOptions, {
-          deadlineAt,
+          deadlineAt: deadline.deadlineAt,
           executionScope: snapshot.executionScope,
           retainUntil
         })
       } catch (err) {
-        rethrowCheckDetailsAbort(controller.signal, err)
+        rethrowCheckDetailsAbort(signal, err)
+        // A 404 is final: the run was deleted, or the status links to another repository's run.
+        if (!checkRun && jobs === undefined && !isNotFoundGhError(err)) {
+          throw err
+        }
         console.warn('getPRCheckDetails', 'workflow_jobs_failed')
       }
-      await waitPrevious()
+      await metadata.waitPrevious()
+    }
+
+    if (opened?.annotationReader) {
+      annotations = await opened.annotationReader.readLaterPages(deadline.extraPagesSignal)
     }
 
     return {
@@ -171,23 +161,12 @@ export async function getPRCheckDetails(
       summary: nullableString(output?.summary),
       text: nullableString(output?.text),
       annotations,
-      jobs
+      jobs: jobs ?? []
     }
   } catch {
-    console.warn(
-      'getPRCheckDetails',
-      hostDeadlineExpired ? 'deadline' : callerSignal?.aborted ? 'cancelled' : 'request_failed'
-    )
-    if (hostDeadlineExpired && !callerSignal?.aborted) {
-      throw new Error(GITHUB_CHECK_DETAILS_TIMEOUT_MESSAGE)
-    }
-    if (callerSignal?.aborted) {
-      throw createCheckDetailsAbortError()
-    }
-    throw new Error('Could not load check details.')
+    throw deadline.logFailure()
   } finally {
-    clearTimeout(hostDeadline)
-    callerSignal?.removeEventListener('abort', forwardCallerAbort)
+    deadline.stop()
     admission?.finish()
   }
 }

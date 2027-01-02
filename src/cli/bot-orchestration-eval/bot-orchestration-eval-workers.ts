@@ -1,7 +1,7 @@
 // The stand-in's workers: starting one, a report settling it, and its terminal closing on its own
 // once the runtime's grace passes, in the runtime's receipt shapes.
 import { RuntimeClientError } from '../runtime/connection/types'
-import { composeWorktreeId } from '../../shared/worktree/id'
+import { composeWorktreeId } from '#shared/worktree/id'
 import { EVAL_BOT, type EvalHostState } from '../bot-automation-eval/bot-automation-eval-host'
 
 /** A worker as the stand-in keeps it; list and show answer from it in the runtime's shapes. */
@@ -29,7 +29,7 @@ export type WorkerStartVerdict =
 /** The run every stand-in worker joins; scenarios address woken-turn mail to it. */
 export const EVAL_RUN_ID = 'run_eval_1'
 const FINISHED = ['succeeded', 'failed'] as const
-export const EVAL_RUN = { id: EVAL_RUN_ID, objective: 'Bot hand-offs', created: false }
+const EVAL_RUN = { id: EVAL_RUN_ID, objective: 'Bot hand-offs', created: false }
 // The runtime's receipt `next` line.
 const AWAIT_WAKE = "Orca wakes you when workers report; end your turn when you're done."
 
@@ -163,6 +163,7 @@ export function workerStart(
       id: worktreeId,
       name
     })
+    const now = Date.now()
     ;(state.worktrees ??= []).push({
       workspaceKind: 'git',
       worktreeId,
@@ -174,13 +175,20 @@ export function workerStart(
       displayName: name,
       parentWorktreeId: 'folder:bot-home',
       bot: state.bots.find((bot) => bot.id === EVAL_BOT.id)?.name ?? EVAL_BOT.name,
-      lastActivityAt: Date.now(),
+      lastActivityAt: now,
       isArchived: false,
       liveTerminalCount: 1,
       hasAttachedPty: true,
       unverifiableTerminalCount: 0,
       status: 'active',
-      agents: [{ state: 'working', agentType: params.agent ?? 'claude', prompt: params.spec }]
+      agents: [
+        {
+          state: 'working',
+          updatedAt: now,
+          agentType: params.agent ?? 'claude',
+          prompt: params.spec
+        }
+      ]
     })
   }
   const worker = addWorker(state, {
@@ -202,7 +210,7 @@ function existingWorktree(state: EvalHostState, placement: string) {
   return (state.worktrees ?? []).find((row) => row.worktreeId === id)
 }
 
-export function findWorker(state: EvalHostState, dispatchId: unknown): StandInWorker | undefined {
+function findWorker(state: EvalHostState, dispatchId: unknown): StandInWorker | undefined {
   return (state.workers ?? []).find((worker) => worker.dispatchId === dispatchId)
 }
 

@@ -3,13 +3,15 @@ import {
   TerminalStreamOpcode,
   decodeTerminalStreamFrame,
   decodeTerminalStreamText
-} from '../../../../../../shared/terminal/stream/terminal-stream-protocol'
-import { toRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+} from '#shared/terminal/stream/terminal-stream-protocol'
+import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import {
   createRemoteRuntimeTransportMocks,
   installFakeServerPaneHost
 } from '../remote/remote-runtime-pty-transport-test-harness'
 import type { MultiplexSubscriptionCallbacks } from '../remote/remote-runtime-pty-transport-stream-fixtures'
+import { captureTerminalDropTarget } from '../../input/file-drop/terminal-drop-target'
+import { writeTerminalDropPathsToCapturedTarget } from '../../input/file-drop/terminal-drop-path-writer'
 
 vi.mock('@/store/index', () => ({ useAppStore: { getState: vi.fn(), setState: vi.fn() } }))
 
@@ -18,6 +20,7 @@ let resolvedPaneHandle = 'terminal-1'
 
 const {
   runtimeCall,
+  runtimeSubscribe,
   subscriptionSendBinary,
   latestSubscribePayload,
   emitSnapshot,
@@ -293,6 +296,31 @@ describe('a server pane against a host that sleeps it', () => {
     expect(fake.received('terminal-2')).toBe('echo A\recho B\recho C\r')
     expect(fake.received('terminal-1')).toBe('')
   })
+
+  it('withdraws a dropped path when the terminal wakes as another one, but keeps the typing', async () => {
+    const transport = await mountedPaneWhoseTerminalSlept()
+    const release = fake.gateUserActivations()
+    // All before the drop: typing after it would withdraw it without the wake.
+    type(transport, 'echo A B\r')
+    const pane = { id: 1, leafId: 'pane:1' }
+    const written = writeTerminalDropPathsToCapturedTarget({
+      dropTarget: captureTerminalDropTarget(pane, transport),
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the writer only lists the manager's panes.
+      manager: { getPanes: () => [pane] } as never,
+      paneTransports: new Map([[pane.id, transport]]),
+      paths: ['/drops/a.txt'],
+      targetShell: 'posix',
+      waitsForReconnect: true
+    })
+    release()
+    expect(await advanceUntil(() => showsTerminal(transport, 'terminal-2'))).toBe(true)
+    await expect(written).resolves.toMatchObject({
+      writtenIndices: [],
+      failureReason: 'target-stale'
+    })
+    await advanceUntil(() => fake.received('terminal-2').length >= 9, 5_000)
+    expect(fake.received('terminal-2')).toBe('echo A B\r')
+  })
 })
 
 describe('a bound server pane whose terminal is replaced while it reconnects', () => {
@@ -550,4 +578,42 @@ describe('a bound server pane whose terminal is replaced while it reconnects', (
       expect(onTypingDiscardedAtReplacement).toHaveBeenCalledTimes(1)
     }
   )
+
+  it('retries the stream when subscribing to the replacement of an expired SSH terminal fails', async () => {
+    const transport = await createServerPaneTransport()
+    const answer = runtimeCall.getMockImplementation()!
+    runtimeCall.mockImplementation(async (request: { method: string }) => {
+      if (request.method === 'terminal.recoverPane') {
+        resolvedPaneHandle = 'terminal-2'
+        return { ok: true, result: { terminal: { handle: 'terminal-2' } } }
+      }
+      return answer(request)
+    })
+    transport.attach({
+      existingPtyId: toRemoteRuntimePtyId('terminal-1', 'env-1'),
+      cols: 80,
+      rows: 24,
+      callbacks: {}
+    })
+    await completeSubscribe(1)
+    await vi.waitFor(() => expect(transport.isConnected()).toBe(true))
+
+    runtimeSubscribe.mockRejectedValueOnce(
+      Object.assign(new Error('The host is not available.'), {
+        code: 'remote_runtime_unavailable'
+      })
+    )
+    subscriptionCallbacks?.onResponse({
+      ok: true,
+      result: {
+        type: 'error',
+        streamId: latestSubscribePayload().streamId,
+        message: 'SSH_SESSION_EXPIRED: pty-1'
+      }
+    })
+    await completeSubscribe(2)
+    await vi.waitFor(() => expect(transport.isConnected()).toBe(true))
+
+    expect(latestSubscribePayload().terminal).toBe('terminal-2')
+  })
 })

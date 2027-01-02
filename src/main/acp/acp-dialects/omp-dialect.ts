@@ -6,7 +6,7 @@ import type { AcpCompactionReply, AcpDialect } from './acp-dialect'
 import { ACP_EXTENSION_SESSION_STEERING } from './acp-steering-dialect'
 import type { AcpModelCommandReply } from './acp-model-command-dialect'
 import { ompAsyncInputSchema, ompToolBackgroundState, ompToolIdleWork } from './omp-idle-work'
-import { readOmpContextReport } from './omp-context-report'
+import { OMP_CONTEXT_REPORT } from './omp-context-report'
 import { ompFailureNotification, ompPromptFailure } from './omp-rate-limit'
 import type { AgentSessionCompactionTokens } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
 
@@ -171,8 +171,34 @@ export function reportsNoApiKey(error: AcpAgentError): boolean {
   )
 }
 
+const MODEL_NOT_RESTORED = 'Could not restore model '
+// A saved selector may pin an upstream and a thinking level (`id@upstream:high`); `:free` is part of the id.
+const SAVED_MODEL_QUALIFIERS =
+  /^(?:@[^:]+)?(?::(?:off|auto|minimal|low|medium|high|xhigh|max|persistent))?$/
+
+// session/load fails alike for a signed-out provider and a removed model, but OMP lists only
+// signed-in providers' models, so the list tells them apart.
+const savedModelMayReturn: AcpDialect['savedModelMayReturn'] = (error, listed, picked) => {
+  const details = errorDetails(error)
+  if (!details?.startsWith(MODEL_NOT_RESTORED)) {
+    return undefined
+  }
+  const saved = details.slice(MODEL_NOT_RESTORED.length)
+  const provider = saved.split('/', 1)[0]
+  if (listed.some((id) => id.startsWith(`${provider}/`))) {
+    return listed.some(
+      (id) => saved.startsWith(id) && SAVED_MODEL_QUALIFIERS.test(saved.slice(id.length))
+    )
+      ? 'listed'
+      : undefined
+  }
+  // Picking a listed model from another provider is the user's choice to go on there.
+  return picked !== undefined && listed.includes(picked) ? undefined : 'signedOut'
+}
+
 export const OMP_ACP_DIALECT: AcpDialect = {
-  sessionSteering: ACP_EXTENSION_SESSION_STEERING,
+  // OMP 18.12.6+ advertises `_meta.steering.supported`; older supported versions stay queue-only.
+  sessionSteering: { ...ACP_EXTENSION_SESSION_STEERING, live: true },
   // OMP resolves any thinking level against the selected model (model-controls.ts setThinkingLevel).
   clampsUnlistedEffort: true,
   // OMP offers its `ask` tool and extension dialogs only to clients that answer forms.
@@ -187,7 +213,7 @@ export const OMP_ACP_DIALECT: AcpDialect = {
   promptBusy: (error) => error.code === -32003 && busyDataSchema.safeParse(error.data).success,
   compactionReply,
   compactionReplyTokens,
-  contextReport: { name: 'context', read: readOmpContextReport },
+  contextReport: OMP_CONTEXT_REPORT,
   // Skills arrive as `skill:<name>` when `skills.enableSkillCommands` is enabled.
   skillDescription: ({ name, description }) =>
     name.startsWith('skill:') && name.length > 'skill:'.length ? (description ?? '') : null,
@@ -204,6 +230,7 @@ export const OMP_ACP_DIALECT: AcpDialect = {
   notification: ompFailureNotification,
   promptFailure: ompPromptFailure,
   authenticationRequired: reportsNoApiKey,
+  savedModelMayReturn,
   // A timed-out cancel cleanup closes the session; later prompts get "Unsupported ACP session".
   sessionLost: (error, sessionId) => {
     const details = errorDetails(error)

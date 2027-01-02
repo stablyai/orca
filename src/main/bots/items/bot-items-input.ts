@@ -28,6 +28,8 @@ export type BotItemLinkInput = {
   ref: string
   /** A pasted PR URL that earlier versions stored verbatim. Used only for matching. */
   legacyUrl?: string
+  /** Other ways an item may name this file: its full paths, or as it was typed. Used only for matching. */
+  legacyPaths?: readonly string[]
 }
 
 export type BotItemCloseOptions = {
@@ -71,8 +73,8 @@ export function prepareBotItemClose(
   note: string | undefined,
   options?: BotItemCloseOptions
 ): { closeNote: string | null; forceReason?: string } {
-  assertBotItemText('note', note)
-  assertBotItemText('note', options?.reason)
+  assertBotItemText(to === 'canceled' ? 'reason' : 'note', note)
+  assertBotItemText('reason', options?.reason)
   assertBotItemCloseForceArgs({
     to,
     note: to === 'done' ? note : undefined,
@@ -121,6 +123,8 @@ export type BotItemAddInput = {
   slackOrigin?: BotItemSlackOrigin
   /** Whom the adding turn acted for, when its read was firm; a close keeps it (see `madeActsFor`). */
   actsFor?: readonly BotRequestAsker[]
+  /** Whom the adding turn's work is for (`startedWorkIsFor`): mail about the item keeps to it. */
+  workIsFor?: readonly BotRequestAsker[]
 }
 
 /** A chat's async question (its journal row) that a bot's item ask carries. */
@@ -158,6 +162,9 @@ export type BotItemSetInput = {
   /** Set by the host, never a client: the chat whose conversation's turn asked `ask`, so the
    *  owner's answer goes back to that conversation. */
   askedInConversation?: string
+  /** Set by the host, never a client: whom the turn that asks is for, whoever opened it first. The
+   *  answer's work stays theirs. */
+  askedFor?: readonly BotRequestAsker[]
   /** Set by the host, never a client: the asking chat's open async question, which the owner's
    *  answer to this ask (or to a later ask replacing it) settles in that chat. */
   chatQuestion?: BotItemChatQuestion
@@ -178,6 +185,8 @@ export type BotItemWriteOutcome = {
   unchanged?: boolean
   /** It moved the item to Needs you. */
   asked?: true
+  /** What to tell the bot about the item it wrote on. */
+  advice?: { codes: string[]; tip: string }
 }
 
 const TEXT_LIMITS = {
@@ -185,6 +194,7 @@ const TEXT_LIMITS = {
   description: BOT_ITEM_LIMITS.description,
   doneMeans: BOT_ITEM_LIMITS.doneMeans,
   note: BOT_ITEM_LIMITS.text,
+  reason: BOT_ITEM_LIMITS.text,
   text: BOT_ITEM_LIMITS.text
 } as const
 
@@ -245,7 +255,11 @@ export function uniqueBotItemLinks(
   const seen = new Set(existing.map(linkWords))
   return links.filter((link) => {
     const key = linkWords(link)
-    if (seen.has(key) || (link.legacyUrl && seen.has(`url:${link.legacyUrl}`))) {
+    if (
+      seen.has(key) ||
+      (link.legacyUrl && seen.has(`url:${link.legacyUrl}`)) ||
+      link.legacyPaths?.some((path) => seen.has(`file:${path}`))
+    ) {
       return false
     }
     seen.add(key)

@@ -1,20 +1,17 @@
 import { mkdir, mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import {
-  compareAppVersions,
-  isValidAppVersion
-} from '../../../shared/app-lifecycle/identity/app-version'
+import { compareAppVersions, isValidAppVersion } from '#shared/app-lifecycle/identity/app-version'
 import {
   ORCAD_NODE_RUNTIME_DIR_PREFIX,
   ORCAD_NODE_RUNTIME_MARKER_FILENAME,
   ORCAD_NODE_RUNTIME_POSIX_EXECUTABLE,
   ORCAD_RUNTIMES_DIRNAME,
   ORCAD_VERSION_FILENAME
-} from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+} from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import {
   ORCAD_REMOTE_DIRNAME,
   parseOrcadServerTarballManifest
-} from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
+} from '#shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import {
   fetchWithVerifiedRedirects,
   orcadLinuxServerAssetName,
@@ -30,7 +27,7 @@ const SHA256_PATTERN = /^[a-f0-9]{64}$/
 const FULL_VERSION_PATTERN = /^\d+\.\d+\.\d+\+[a-f0-9]{12}$/
 
 /** Where a Bun release keeps the Node server of the same version. */
-export const ORCAD_RELEASE_FALLBACK_DIRNAME = 'orcad-node'
+const ORCAD_RELEASE_FALLBACK_DIRNAME = 'orcad-node'
 
 export type ExtractedNodeOrcad = {
   runtime: 'node'

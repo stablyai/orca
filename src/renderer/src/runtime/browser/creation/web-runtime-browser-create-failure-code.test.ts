@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { toBrowserClientHostPrepareIpcError } from '../../../../../shared/browser/client-hosting/browser-client-host-prepare-error-code'
+import { toBrowserClientHostPrepareIpcError } from '#shared/browser/client-hosting/browser-client-host-prepare-error-code'
 import {
   browserCreateErrorForLog,
   browserCreateFailureCode

@@ -1,13 +1,13 @@
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import type { CodexJournalTranslator } from '../journal/codex-structured-journal-contracts'
-import type { AgentJournalBoundedPayload } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalBoundedPayload } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import {
   agentJournalItemKey,
   parseAgentJournalItemKey
-} from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type { StructuredAgentSessionHistoryJournal } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
-import { jsonObject } from '../../../../shared/json-stream/json-value-property'
+import { jsonObject } from '#shared/json-stream/json-value-property'
 import {
   codexNonMessageIdentity,
   type CodexThreadItem,
@@ -172,42 +172,18 @@ export function restateKeptCodexBackgroundWork(
       params: { turnId, item }
     })
   spawns.forEach(announce)
-  const returned = new Set(
-    turns.flatMap(({ threadId, items }) => items.map(({ id }) => `${threadId}\u0000${id}`))
-  )
-  // Carried commands from turns history didn't return (an earlier turn's) still read running; they
-  // go first so the end of their thread's latest turn backgrounds them.
-  for (const [threadId, itemId] of open) {
-    if (threadId && itemId && !returned.has(`${threadId}\u0000${itemId}`)) {
-      const item = { type: 'commandExecution', id: itemId, status: 'inProgress' }
-      tracker.observe({ method: 'item/started', threadId, params: { item } })
-    }
-  }
+  restateUnreturnedCommands(tracker, turns, open)
   const primaryTurn = turns.find(({ threadId }) => threadId === tracker.primaryThreadId)
   const endedHere = new Set(ended.map(([threadId, itemId]) => `${threadId}\u0000${itemId}`))
   const carriedHere = new Set(open.map(([threadId, itemId]) => `${threadId}\u0000${itemId}`))
-  for (const { threadId, turnId, status, items, completedAt, settledBefore } of turns) {
-    const turn = { id: turnId, status: status ?? 'inProgress' }
-    // A child that finished during the chat's latest turn (while no app was attached, say) is seen
-    // working first, so its end settles its row and card as a live end does. One that finished
-    // earlier was retired with the turn it ran in and is left so.
+  for (const turn of turns) {
+    const { threadId, turnId, status, items } = turn
+    const finished = status !== 'inProgress'
     const current = executions?.find(threadId)?.execution
     const superseded = current !== null && current !== undefined && current.turnId !== turnId
-    const endedChild =
-      status !== 'inProgress' &&
-      threadId !== tracker.primaryThreadId &&
-      !superseded &&
-      !settledBefore &&
-      endedLately(primaryTurn?.startedAt, completedAt)
     // A helper's older run never takes back a card its newer live run already holds.
-    if ((status === 'inProgress' && !superseded) || endedChild) {
-      const started = { id: turnId, status: 'inProgress' }
-      tracker.observe({ method: 'turn/started', threadId, params: { turn: started } })
-    }
-    // Its final message too (only that: each one is a store write), so its end carries it.
-    const final = endedChild ? items.findLast((item) => codexChildMessageText(item)) : undefined
-    if (final) {
-      tracker.observe({ method: 'item/completed', threadId, params: { turnId, item: final } })
+    if (!superseded) {
+      restateTurnStart(tracker, turn, primaryTurn?.startedAt)
     }
     for (const item of items) {
       if (item.type === CODEX_COLLAB_AGENT_TOOL_CALL_ITEM_TYPE) {
@@ -217,18 +193,67 @@ export function restateKeptCodexBackgroundWork(
       const carried = carriedHere.has(`${threadId}\u0000${item.id}`)
       // A command outlives its finished turn, superseded or not (one whose end the window drained
       // stays ended); a still-running superseded turn's may have ended unseen, so only carried ones.
-      const live = item.status === 'inProgress' && !(superseded && status === 'inProgress')
+      const live = item.status === 'inProgress' && (finished || !superseded)
       if (item.type === 'commandExecution' && (live || endedDetached || carried)) {
         const running = item.status === 'inProgress' ? item : { ...item, status: 'inProgress' }
         tracker.observe({ method: 'item/started', threadId, params: { turnId, item: running } })
       }
     }
     // A finished turn's live commands are its background work, as when the turn ended live.
-    if (status !== 'inProgress') {
-      tracker.observe({ method: 'turn/completed', threadId, params: { turn } })
+    if (finished) {
+      const ending = { id: turnId, status: status ?? 'inProgress' }
+      tracker.observe({ method: 'turn/completed', threadId, params: { turn: ending } })
     }
   }
   tracker.publishChildWork()
+}
+
+/**
+ * Carried commands from turns history didn't return (an earlier turn's) still read running; they
+ * go first so the end of their thread's latest turn backgrounds them.
+ */
+function restateUnreturnedCommands(
+  tracker: Pick<CodexBackgroundTaskTracker, 'observe'>,
+  turns: readonly KeptCodexTurn[],
+  open: readonly (readonly string[])[]
+): void {
+  const returned = new Set(
+    turns.flatMap(({ threadId, items }) => items.map(({ id }) => `${threadId}\u0000${id}`))
+  )
+  for (const [threadId, itemId] of open) {
+    if (threadId && itemId && !returned.has(`${threadId}\u0000${itemId}`)) {
+      const item = { type: 'commandExecution', id: itemId, status: 'inProgress' }
+      tracker.observe({ method: 'item/started', threadId, params: { item } })
+    }
+  }
+}
+
+/**
+ * A running turn starts again. A child that finished during the chat's latest turn (while no app
+ * was attached, say) is seen working first, so its end settles its row and card as a live end
+ * does. One that finished earlier was retired with the turn it ran in and is left so.
+ */
+function restateTurnStart(
+  tracker: Pick<CodexBackgroundTaskTracker, 'observe' | 'primaryThreadId'>,
+  { threadId, turnId, status, items, completedAt, settledBefore }: KeptCodexTurn,
+  chatTurnStartedAt: number | null | undefined
+): void {
+  const running = status === 'inProgress'
+  const endedChild =
+    !running &&
+    threadId !== tracker.primaryThreadId &&
+    !settledBefore &&
+    endedLately(chatTurnStartedAt, completedAt)
+  if (!running && !endedChild) {
+    return
+  }
+  const started = { id: turnId, status: 'inProgress' }
+  tracker.observe({ method: 'turn/started', threadId, params: { turn: started } })
+  // Its final message too (only that: each one is a store write), so its end carries it.
+  const final = endedChild ? items.findLast((item) => codexChildMessageText(item)) : undefined
+  if (final) {
+    tracker.observe({ method: 'item/completed', threadId, params: { turnId, item: final } })
+  }
 }
 
 /** Ended at or after the chat's latest turn started; unknown times count as late. */

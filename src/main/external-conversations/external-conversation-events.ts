@@ -1,6 +1,7 @@
+import { cardShown, expectCard } from './external-conversation-late-cards'
 import { setPromptPublication } from './external-conversation-prompt-publication'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
-import type { ConnectorActsFor } from '../../shared/connectors/connector-cloud-contract'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
+import type { ConnectorActsFor } from '#shared/connectors/connector-cloud-contract'
 import { isAsyncQuestionPrompt } from './external-conversation-async-questions'
 import { chatPaneKey, liveLinkAgent } from './external-conversation-chat'
 import { ChatTurns } from './external-conversation-chat-turns'
@@ -9,7 +10,7 @@ import { writeLinkFact } from './external-conversation-link-writes'
 import { AnsweredPrompts } from './external-conversation-answered-prompts'
 import { ShownPrompts } from './external-conversation-snapshot-prompts'
 import { ConversationTurnActivity } from './external-conversation-turn-activity'
-import { connectorReplyStampsOf } from '../../shared/agent-session/journal/journal-connector-reply-turn'
+import { connectorReplyStampsOf } from '#shared/agent-session/journal/journal-connector-reply-turn'
 import { stampedRequests } from './external-conversation-turn-opener'
 import { conversationPane, replyTargetOf, type ReplyTarget } from './external-conversation-types'
 import type {
@@ -65,6 +66,11 @@ export class ConversationEvents {
         const sid = this.linkedFor(paneKey)?.link.sessionId
         this.shown.forgetPane(paneKey, sid ? this.deps.openAsyncQuestionId(sid) : null)
         this.activity.forget(paneKey)
+      },
+      turnNews: (end, link) => {
+        const open = this.deps.openAsyncQuestionId(link.sessionId)
+        const shown = !open || open === this.confirmedAsync.get(link.paneKey)
+        return shown ? end.news : expectCard(end, link, open)
       },
       shownAsyncPromptIds: (paneKey) => {
         const id = this.confirmedAsync.get(paneKey)
@@ -135,6 +141,7 @@ export class ConversationEvents {
   /** Records that a connector posted an interactive card for `promptId` in `paneKey`. */
   confirmAsyncShown(paneKey: string, promptId: string): void {
     this.confirmedAsync.set(paneKey, promptId)
+    cardShown(promptId)
   }
 
   /** A delivery an already linked chat took. */

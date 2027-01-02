@@ -10,6 +10,8 @@ import {
 } from './lark-group-regex-matcher'
 
 export const LARK_GROUP_REGEX_MAX_RULES = 100
+// Fits composite self-hosted keys (`cli_<16hex>@<host>~<port>`, aligned with BotLarkAppId max 256).
+const LARK_GROUP_REGEX_APP_ID_MAX_LENGTH = 256
 export const LARK_GROUP_REGEX_CHAT_ID_MAX_LENGTH = 128
 export const LARK_GROUP_REGEX_CHAT_NAME_MAX_LENGTH = 120
 
@@ -49,7 +51,7 @@ const nonBlankId = (max: number) =>
 /** One persisted per-group main-chat regex trigger on a bot's Feishu/Lark app. */
 export const LarkGroupRegexTriggerRuleSchema = lazyZodSchema(() =>
   z.object({
-    appId: nonBlankId(64),
+    appId: nonBlankId(LARK_GROUP_REGEX_APP_ID_MAX_LENGTH),
     chatId: nonBlankId(LARK_GROUP_REGEX_CHAT_ID_MAX_LENGTH),
     chatName: z.string().trim().max(LARK_GROUP_REGEX_CHAT_NAME_MAX_LENGTH).optional(),
     ruleId: nonBlankId(64).optional(),
@@ -63,7 +65,7 @@ export type LarkGroupRegexTriggerRule = z.infer<typeof LarkGroupRegexTriggerRule
 /** Atomic host mutation: `rule: null` clears `(appId, chatId)`, partial updates preserve omitted fields and guard stale edits/adds/clears. */
 export const LarkGroupRegexTriggerUpdateSchema = lazyZodSchema(() =>
   z.object({
-    appId: nonBlankId(64),
+    appId: nonBlankId(LARK_GROUP_REGEX_APP_ID_MAX_LENGTH),
     chatId: nonBlankId(LARK_GROUP_REGEX_CHAT_ID_MAX_LENGTH),
     chatName: z.string().trim().max(LARK_GROUP_REGEX_CHAT_NAME_MAX_LENGTH).optional(),
     expectedRuleId: nonBlankId(64).optional(),

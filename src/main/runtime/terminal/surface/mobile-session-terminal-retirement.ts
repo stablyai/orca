@@ -2,14 +2,16 @@ import type {
   RuntimeMobileSessionRetiredTerminalSurface,
   RuntimeMobileSessionTabGroup,
   RuntimeMobileSessionTabsSnapshot
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   RuntimeMobileSessionSnapshotTab,
   RuntimeMobileSessionTerminalTab
-} from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type { TabGroupLayoutNode } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import { appendRetiredTerminalSurfaceProofs } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-retirement-proof-ledger'
-import { retireLeavesFromTerminalLayout } from '../../../../shared/workspace-layout/terminal-topology/terminal-layout-leaf-retirement'
+} from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import { balanceChangedGroupRuns } from '#shared/workspace-layout/tab-groups/tab-group-balance'
+import type { TabGroupLayoutNode } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
+import { appendRetiredTerminalSurfaceProofs } from '#shared/workspace-layout/terminal-surfaces/terminal-retirement-proof-ledger'
+import { retireLeavesFromTerminalLayout } from '#shared/workspace-layout/terminal-topology/terminal-layout-leaf-retirement'
 
 export type RetiredTerminalSurface = {
   worktreeId: string
@@ -22,8 +24,15 @@ export type RetiredTerminalSurface = {
 
 export function pruneTabGroupLayoutAfterRetirement(
   layout: TabGroupLayoutNode | undefined,
-  retainedGroupIds: ReadonlySet<string>
+  retainedGroupIds: ReadonlySet<string>,
+  equalize = false
 ): TabGroupLayoutNode | undefined {
+  if (equalize) {
+    return balanceChangedGroupRuns(
+      layout,
+      pruneTabGroupLayoutAfterRetirement(layout, retainedGroupIds)
+    )
+  }
   if (!layout) {
     return undefined
   }
@@ -76,7 +85,7 @@ export function repairMobileSessionTabGroupsAfterRetirement(
 }
 
 /** A tab group lists a terminal by its parent tab, every other tab by its own id. */
-export function topLevelTabId(tab: RuntimeMobileSessionSnapshotTab): string {
+function topLevelTabId(tab: RuntimeMobileSessionSnapshotTab): string {
   return tab.type === 'terminal' ? tab.parentTabId : tab.id
 }
 
@@ -125,6 +134,7 @@ export function retireTerminalSurfacesFromSnapshot(args: {
   snapshot: RuntimeMobileSessionTabsSnapshot
   ptyId: string
   exactSurfaces?: readonly Pick<RetiredTerminalSurface, 'parentTabId' | 'leafId'>[]
+  equalize?: boolean
   exactOnly?: boolean
   retirementProofs?: readonly RuntimeMobileSessionRetiredTerminalSurface[]
 }): { snapshot: RuntimeMobileSessionTabsSnapshot; retired: RetiredTerminalSurface[] } | null {
@@ -140,11 +150,28 @@ export function retireTerminalSurfacesFromSnapshot(args: {
     return null
   }
 
-  const retiredLeafIdsByParent = new Map<string, Set<string>>()
+  const byParent = new Map<
+    string,
+    {
+      leafIds: Set<string>
+      fallback?: TerminalLayoutSnapshot
+      wasActive: boolean
+      remaining: Map<TerminalLayoutSnapshot, TerminalLayoutSnapshot | null>
+    }
+  >()
   for (const tab of retiredTabs) {
-    const leafIds = retiredLeafIdsByParent.get(tab.parentTabId) ?? new Set<string>()
-    leafIds.add(tab.leafId)
-    retiredLeafIdsByParent.set(tab.parentTabId, leafIds)
+    let parent = byParent.get(tab.parentTabId)
+    if (!parent) {
+      parent = {
+        leafIds: new Set(),
+        fallback: tab.parentLayout,
+        wasActive: false,
+        remaining: new Map()
+      }
+      byParent.set(tab.parentTabId, parent)
+    }
+    parent.leafIds.add(tab.leafId)
+    parent.wasActive ||= tab.isActive
   }
   const retiredIds = new Set(retiredTabs.map((tab) => tab.id))
   let tabs = args.snapshot.tabs.filter((tab) => !retiredIds.has(tab.id))
@@ -152,22 +179,21 @@ export function retireTerminalSurfacesFromSnapshot(args: {
     if (tab.type !== 'terminal') {
       return tab
     }
-    const retiredLeafIds = retiredLeafIdsByParent.get(tab.parentTabId)
-    if (!retiredLeafIds) {
+    const parent = byParent.get(tab.parentTabId)
+    if (!parent) {
       return tab
     }
-    const sourceLayout =
-      tab.parentLayout ??
-      retiredTabs.find((retired) => retired.parentTabId === tab.parentTabId)?.parentLayout
-    const parentLayout = sourceLayout
-      ? retireLeavesFromTerminalLayout(sourceLayout, retiredLeafIds)
-      : undefined
+    // Sibling rows can share a layout. Keep distinct snapshots' per-pane records separate.
+    const sourceLayout = tab.parentLayout ?? parent.fallback
+    let parentLayout = sourceLayout && parent.remaining.get(sourceLayout)
+    if (sourceLayout && parentLayout === undefined) {
+      parentLayout = retireLeavesFromTerminalLayout(sourceLayout, parent.leafIds, args.equalize)
+      parent.remaining.set(sourceLayout, parentLayout)
+    }
     return {
       ...tab,
       ...(parentLayout ? { parentLayout } : {}),
-      isActive:
-        tab.isActive ||
-        retiredTabs.some((retired) => retired.parentTabId === tab.parentTabId && retired.isActive)
+      isActive: tab.isActive || parent.wasActive
     }
   })
 
@@ -210,7 +236,8 @@ export function retireTerminalSurfacesFromSnapshot(args: {
         ? {
             tabGroupLayout: pruneTabGroupLayoutAfterRetirement(
               args.snapshot.tabGroupLayout,
-              retainedGroupIds
+              retainedGroupIds,
+              args.equalize
             )
           }
         : {}),

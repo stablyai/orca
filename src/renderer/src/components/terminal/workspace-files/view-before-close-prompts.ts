@@ -1,4 +1,5 @@
 import type { AppState } from '@/store/types'
+import { runAsAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
 import {
   captureWorkspaceSelection,
   isWorkspaceSelected,
@@ -46,6 +47,6 @@ export function restoreViewBeforeClosePrompts(
   const selection = captureWorkspaceSelection(beforeFirstPrompt)
   // Selecting a workspace again would respawn its dead terminals.
   if (!isWorkspaceSelected(state, selection)) {
-    restoreWorkspaceSelection(state, selection)
+    runAsAutomaticWorkspaceOpen(() => restoreWorkspaceSelection(state, selection))
   }
 }

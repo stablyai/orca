@@ -1,7 +1,7 @@
 // Slash-command feedback and transcript boundaries stay separate from optimistic user-send pruning.
 
-import type { NativeChatMessage } from '../../../../../../../shared/native-chat/native-chat-types'
-import { setBoundedScopeCacheEntry } from '../../../../../../../shared/native-chat/input/composer/native-chat-scope-cache'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { setBoundedScopeCacheEntry } from '#shared/native-chat/input/composer/native-chat-scope-cache'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { NativeChatLiveSession } from '../read/native-chat-live-session-contract'
@@ -17,7 +17,7 @@ export type NativeChatCommandMarker = {
   output?: string
 }
 
-export type NativeChatCommandMarkerScope = {
+type NativeChatCommandMarkerScope = {
   paneKey: string
   agent: string
   sessionId: string | null

@@ -9,9 +9,9 @@ import { buildWorkspaceSessionPayload } from '@/lib/workspace/persistence/worksp
 import { beginPendingTab } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { useAppStore } from '@/store/index'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
-import { ORCA_RENDERER_UNLOAD_PREVENTED_EVENT } from '../../../../../shared/app-lifecycle/shutdown/renderer-shutdown-events'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { ORCA_RENDERER_UNLOAD_PREVENTED_EVENT } from '#shared/app-lifecycle/shutdown/renderer-shutdown-events'
 import { useTerminalController } from '../workbench/use-terminal-controller'
 
 const nativeAnswers: string[] = []
@@ -288,5 +288,65 @@ it.each([
   expect(writeIssueCommand.mock.calls).toEqual(
     saved ? [[expect.objectContaining({ content: saved })]] : []
   )
-  expect(nativeAnswers).toEqual(['close'])
+  // Typed text the refused read could not save stops the first close; the next one goes through.
+  expect(nativeAnswers).toEqual(saved ? ['close'] : ['cancel'])
+})
+
+it('keeps the window open once when saving an issue command fails on close', async () => {
+  const writeIssueCommand = vi.fn(() => Promise.reject(new Error('write failed')))
+  vi.stubGlobal('api', {
+    ...window.api,
+    hooks: {
+      readIssueCommand: () => Promise.resolve({ status: 'ok', localContent: 'old' }),
+      writeIssueCommand
+    }
+  })
+  const { result } = renderHook(() =>
+    useRepositoryIssueCommand({
+      repoId: 'repo-1',
+      repoHostIdentity: 'local repo-1',
+      selectedHostId: 'local'
+    })
+  )
+  await settled(() => {})
+  await settled(() => result.current.setIssueCommandDraft('typed'))
+
+  await settled(() => void dispatchWindowCloseRequest({ isQuitting: true }))
+  expect(writeIssueCommand).toHaveBeenCalledWith(
+    expect.objectContaining({ repoId: 'repo-1', content: 'typed' })
+  )
+  expect(nativeAnswers).toEqual(['cancel'])
+
+  await settled(() => void dispatchWindowCloseRequest({ isQuitting: true }))
+  expect(nativeAnswers).toEqual(['cancel', 'close'])
+})
+
+it('sends an issue command revert before the first edit finishes writing', async () => {
+  const firstWrite = Promise.withResolvers<void>()
+  const writeIssueCommand = vi.fn((_args: { content: string }) => firstWrite.promise)
+  vi.stubGlobal('api', {
+    ...window.api,
+    hooks: {
+      readIssueCommand: () => Promise.resolve({ status: 'ok', localContent: 'old' }),
+      writeIssueCommand
+    }
+  })
+  const { result, unmount } = renderHook(() =>
+    useRepositoryIssueCommand({
+      repoId: 'repo-1',
+      repoHostIdentity: 'local repo-1',
+      selectedHostId: 'local'
+    })
+  )
+  await settled(() => {})
+  for (const draft of ['typed', 'old']) {
+    await settled(() => {
+      result.current.setIssueCommandDraft(draft)
+      void result.current.commitIssueCommand()
+    })
+  }
+  unmount()
+
+  expect(writeIssueCommand.mock.calls.map(([args]) => args.content)).toEqual(['typed', 'old'])
+  firstWrite.resolve()
 })

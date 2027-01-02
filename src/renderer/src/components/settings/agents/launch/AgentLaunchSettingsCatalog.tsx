@@ -72,11 +72,18 @@ import {
 } from '@/runtime/native-chat/agent-catalogs/chat-provider-agents'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { useTranslate } from '@/i18n/use-translate'
-import { ResetUndoSessionContext, useResetUndoSession } from '@/lib/notifications/reset-undo'
+import {
+  ResetUndoSessionContext,
+  useResetUndoSession
+} from '@/components/settings/form-controls/reset-undo'
 import { chatProgramInstalled } from '../../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 
 export type AgentPermissionsRenderer = (props: AgentPermissionsSettingProps) => React.ReactNode
-
+export type AgentCatalogSlots = {
+  installedExtraCount?: number
+  installedAction?: React.ReactNode
+  installedFooter?: React.ReactNode
+}
 export function AgentLaunchSettingsCatalog({
   settings,
   mutate,
@@ -88,6 +95,7 @@ export function AgentLaunchSettingsCatalog({
   choicesSupported = true,
   nativeChatPermissionsSupported = false,
   chatOwnSupported = false,
+  catalogSlots,
   local
 }: {
   settings: AgentLaunchSettings
@@ -100,6 +108,7 @@ export function AgentLaunchSettingsCatalog({
   choicesSupported?: boolean
   nativeChatPermissionsSupported?: boolean
   chatOwnSupported?: boolean
+  catalogSlots?: AgentCatalogSlots
   local?: {
     settings: GlobalSettings
     saveEnvironment: (agent: TuiAgent, value: Record<string, string>) => Promise<void>
@@ -389,6 +398,7 @@ export function AgentLaunchSettingsCatalog({
           refreshSettings?.()
         }}
         getRowProps={rowProps}
+        {...catalogSlots}
       />
     </ResetUndoSessionContext>
   )

@@ -2,7 +2,7 @@
 // Values: y/n/q/i/u/d are numbers, x/t bigints, b booleans, s/o/g strings, ay a Buffer, other arrays JS
 // arrays, dicts arrays of [key, value], structs arrays, and variants [signature, value] (written) or the bare value (read).
 
-export type DbusMessageType = 1 | 2 | 3 | 4
+type DbusMessageType = 1 | 2 | 3 | 4
 
 export type DbusMessage = {
   type: DbusMessageType

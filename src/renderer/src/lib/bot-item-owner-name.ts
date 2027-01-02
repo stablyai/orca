@@ -1,12 +1,9 @@
 // Per-bot primitive owner-name selector for desktop item-answer cards and settled item notes.
 import { useCallback, useContext, useSyncExternalStore } from 'react'
-import type { Bot } from '../../../shared/bot-types'
-import {
-  resolveBotItemOwnerName,
-  type BotItemOwner
-} from '../../../shared/bots/items/bot-item-owner'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import type { RuntimeClientTarget } from '../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { Bot } from '#shared/bot-types'
+import { resolveBotItemOwnerName, type BotItemOwner } from '#shared/bots/items/bot-item-owner'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { NativeChatVisualOwnerContext } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { ownBotHost } from './bot-hosts'

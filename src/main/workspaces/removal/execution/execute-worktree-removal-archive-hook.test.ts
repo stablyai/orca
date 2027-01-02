@@ -1,15 +1,25 @@
 // Real Git + real shell hook execution for worktree removal archive-hook outcomes (#44907).
 import { execFile } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, realpath, writeFile } from 'node:fs/promises'
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rename,
+  symlink,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
-import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import { WorktreeArchiveHookFailedError } from '../../../../shared/worktree/removal/archive-hook-removal-gate'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
+import type { Repo } from '#shared/repository/repo-types'
+import { WorktreeArchiveHookFailedError } from '#shared/worktree/removal/archive-hook-removal-gate'
 import {
   closeWorktreeRemovalRecords,
   failedWorktreeRemovals,
@@ -21,6 +31,7 @@ import {
 } from '../worktree-background-removal'
 import type { WorktreeRemovalContext } from './worktree-removal-request'
 import { executeWorktreeRemoval } from './execute-worktree-removal'
+import { runSerializedWorktreeRemovalAcceptance } from '../worktree-removal-acceptance-queue'
 
 const execFileAsync = promisify(execFile)
 installRealWorkerThreadChildProcesses()
@@ -68,7 +79,7 @@ async function setupFixture(
 }
 
 function makeCtx(
-  opts: { onGateFinish?: () => Promise<void>; hasMeta?: boolean } = {}
+  opts: { onGateFinish?: () => Promise<void>; hasMeta?: boolean; others?: Repo[] } = {}
 ): WorktreeRemovalContext {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: supplies only members read by executeWorktreeRemoval.
   return {
@@ -77,27 +88,35 @@ function makeCtx(
       getWorktreeMeta: () => (opts.hasMeta ? { displayName: 'orphan', createdAt: 1 } : undefined),
       removeWorktreeMeta: noop,
       getAllWorktreeMeta: () => ({}),
-      getRepos: () => [repo],
+      getAllWorktreeMetaForHost: () => ({}),
+      getFolderWorkspaces: () => [],
+      getRepos: () => [repo, ...(opts.others ?? [])],
       getRepo: () => repo,
       getProjectHostSetups: () => [],
       getProfileStorageDirectory: () => scratchDir
     },
     runtime: {
-      clearOptimisticReconcileToken: noop,
       parts: {
+        browser: { releaseRemovedWorktreeHostSessions: noop },
         commands: {
           acquireFileWatcherRemoval: async () => ({ finish: opts.onGateFinish ?? asyncNoop }),
           closeFileWatchersForRemoval: asyncNoop
         },
+        ptyHost: { getPtyLivenessVerdict: () => null },
         stops: { stopTerminalsForWorktree: async () => ({ stopped: 0 }) },
+        workspaces: { clearOptimisticReconcileToken: noop },
         workspaceRemoval: { publishWorktreeRemovalChange: noop }
-      },
-      releaseRemovedWorktreeHostSessions: noop
+      }
     }
   } as unknown as WorktreeRemovalContext
 }
 
-type RmOpts = { force?: boolean; skipArchive?: boolean; allowFailedArchiveHook?: boolean }
+type RmOpts = {
+  force?: boolean
+  skipArchive?: boolean
+  allowFailedArchiveHook?: boolean
+  approvedArchiveHash?: string
+}
 const removeWt = (wt: string, opts: RmOpts = {}, ctx = makeCtx()) =>
   executeWorktreeRemoval(
     ctx,
@@ -138,6 +157,72 @@ describe.skipIf(process.platform === 'win32')(
       const expected = { worktreePath: wt, outcome: 'exited', exitCode: 7, overridden: true }
       expect(res.archiveHookOverride).toMatchObject(expected)
       expect(existsSync(wt)).toBe(false)
+    })
+
+    it.skipIf(process.getuid?.() === 0).each([
+      ['readable', 0o755, false],
+      ['unreadable', 0, false],
+      ['spelled past the link its workspace was moved behind', 0o755, true]
+    ])('keeps another project inside the worktree, even forced: %s', async (_, mode, moved) => {
+      const [wt] = await setupFixture('', ['base/outer'])
+      const base = join(scratchDir, 'wt-base')
+      const target = moved ? join(scratchDir, 'moved') : base
+      if (moved) {
+        await rename(base, target)
+        await symlink(target, base)
+      }
+      const parent = join(target, 'outer', 'parent')
+      const inner = join(parent, 'inner')
+      await git(['clone', '-q', repo.path, inner], scratchDir)
+      await chmod(parent, mode)
+      const ctx = makeCtx({ others: [{ ...repo, id: 'inner', path: inner }] })
+      const outcome = await removeWt(wt, { force: true }, ctx)
+        .then((accepted) => finishAcceptedWorktreeRemoval(accepted, `repo::${wt}`, 'local'))
+        .catch((error: unknown) => error)
+      await chmod(parent, 0o755).catch(noop)
+      expect(existsSync(join(inner, 'seed.txt'))).toBe(true)
+      expect(outcome).toMatchObject({
+        message: `Refusing to delete worktree because it contains another registered worktree: ${inner}`
+      })
+    })
+
+    it('runs only the approved archive script when it changes between two queued deletes', async () => {
+      const log = join(scratchDir, 'ran.log')
+      const next = join(scratchDir, 'next.yaml')
+      const archive = (script: string) => `scripts:\n  archive: ${script}\n`
+      const sha256 = (text: string) => createHash('sha256').update(text).digest('hex')
+      // The first delete's script replaces itself, so the file changes while the second one waits.
+      const first = `echo first >> '${log}' && cp '${next}' '${join(scratchDir, 'repo', 'orca.yaml')}'`
+      const second = `echo second >> '${log}'`
+      const [one, two, unpinned] = await setupFixture(
+        archive(first),
+        ['one', 'two', 'unpinned'],
+        SHARED_AUTO
+      )
+      await writeFile(next, archive(second))
+      const queued = (wt: string, approvedArchiveHash?: string) =>
+        runSerializedWorktreeRemovalAcceptance(repo.path, () =>
+          finishWt(wt, { approvedArchiveHash })
+        )
+
+      const [ran, refused] = await Promise.allSettled([
+        queued(one, sha256(first)),
+        queued(two, sha256(first))
+      ])
+      expect(ran).toMatchObject({ status: 'fulfilled', value: { archiveHookRan: true } })
+      expect(refused).toMatchObject({
+        status: 'rejected',
+        reason: { message: expect.stringContaining('orca.yaml changed after you approved it') }
+      })
+      expect(await readFile(log, 'utf8')).toBe('first\n')
+      expect([existsSync(one), existsSync(two)]).toEqual([false, true])
+
+      await queued(two, sha256(second))
+      expect(await readFile(log, 'utf8')).toBe('first\nsecond\n')
+      expect(existsSync(two)).toBe(false)
+      // Clients that send no hash keep running whatever the file holds.
+      await queued(unpinned)
+      expect(await readFile(log, 'utf8')).toBe('first\nsecond\nsecond\n')
     })
   }
 )

@@ -28,6 +28,10 @@ export class PendingProfileWork {
     return this.snapshotFiles
   }
 
+  get hasOpenFlush(): boolean {
+    return this.openFlushes.size > 0
+  }
+
   get flushes(): Iterable<Promise<void>> {
     return this.openFlushes
   }

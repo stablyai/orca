@@ -1,10 +1,9 @@
 import {
   ANTIGRAVITY_VERIFICATION_REQUIRED,
   antigravityVerificationTarget
-} from '../../../../../../src/shared/agent-accounts/antigravity/antigravity-account-verification'
-import { agentSessionSetupFor } from '../../../../../../src/shared/agent-session/lifecycle/launch/agent-session-setup-commands'
-import type { NativeChatTextBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
-import type { NativeChatNoticeTone } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
+} from '#shared/agent-accounts/antigravity/antigravity-account-verification'
+import type { NativeChatTextBlock } from '#shared/native-chat/native-chat-types'
+import type { NativeChatNoticeTone } from '#shared/native-chat/transcript/notices/native-chat-notice'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { openExternalLink } from '../../../../platform/external-links/external-link'
 import type { MobileNativeChatCardAction } from '../kit/MobileNativeChatCardButton'
@@ -13,11 +12,11 @@ import type { MobileNativeChatCardAction } from '../kit/MobileNativeChatCardButt
 export function antigravityVerificationAction(
   notice: NativeChatTextBlock,
   tone: NativeChatNoticeTone | null,
-  agentName: string | undefined,
+  agent: string | undefined,
   t: Translate
 ): { action: MobileNativeChatCardAction; site: string } | null {
   if (
-    agentSessionSetupFor(agentName)?.agent !== 'antigravity' ||
+    agent !== 'antigravity' ||
     tone !== 'error' ||
     notice.text !== ANTIGRAVITY_VERIFICATION_REQUIRED
   ) {

@@ -11,6 +11,8 @@ export type ServeOrcaAppArgs = {
   refusePublic?: boolean
   recipeJson?: boolean
   projectRoot?: string | null
+  /** For an Electron server only; orcad ignores them. */
+  chromiumSwitches?: string[]
   /** Starts Electron serve despite a remembered macOS startup abort in this environment. */
   force?: boolean
   /** Restart the server under a service manager instead of exiting with it; never inferred. */
@@ -35,6 +37,17 @@ export function serveOptionArgs(args: ServeOrcaAppArgs, prefix: '--' | '--serve-
       ? [`${prefix}recipe-json`, `${prefix}project-root`, args.projectRoot]
       : [])
   ]
+}
+
+/** Replacement args for cutover candidates and later foreground generations without conflicting pairing flags. */
+export function foregroundReplacementServeArgs(args: ServeOrcaAppArgs): ServeOrcaAppArgs {
+  return {
+    ...args,
+    force: false,
+    noPairing: true,
+    mobilePairing: false,
+    grantDesktopControl: false
+  }
 }
 
 /** `bindHost` exists for tests, which must not listen on every interface. */

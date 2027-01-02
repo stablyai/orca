@@ -6,13 +6,13 @@ import {
   botGroupTurnItems,
   isBotGroupMemberSession,
   type BotGroupMessage
-} from '../../../shared/bots/groups/bot-group'
-import { isQuietBotResult } from '../../../shared/bot-quiet-result'
+} from '#shared/bots/groups/bot-group'
+import { isQuietBotResult } from '#shared/bot-quiet-result'
 import { botWorkAllowed, botWorkAttempt } from '../../runtime/construction/bot-work-allowed'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { BotGroupReplyIntent } from '../../runtime/orchestration/db/bot-groups/bot-group-reply-intents-db'
 import { isHostShuttingDown } from '../../host/host-shutdown-state'
-import { botGroupAnsweredOperation } from '../../../shared/bots/groups/bot-group-turn-operations'
+import { botGroupAnsweredOperation } from '#shared/bots/groups/bot-group-turn-operations'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { requireStructuredHost } from '../chats/bot-chat-session'
 import { runtimeBotGroups, type BotGroupRuntime } from './bot-group-runtime'
@@ -21,7 +21,7 @@ import {
   reserveLiveReply,
   type ReplyOwnerVerified
 } from './bot-group-write-retry'
-import { handOffGroupMentions } from './bot-group-mention-handoffs'
+import { handOffGroupMentions, handOffRemoteAnswerMentions } from './bot-group-mention-handoffs'
 import { settleContinuedGroupTurns } from './bot-group-continued-turns'
 import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
 import { saveGroupTurnEnd } from './bot-group-late-answer'
@@ -85,14 +85,18 @@ export async function noteBotGroupMemberReply(
         groups.store.deleteReplyIntent(intent.reply)
       }
     } catch (error) {
-      const owner = owners.get(groups)
-      if (owner) {
-        void resumeBotGroupReplies(groups, owner, false).catch(console.warn)
-      }
+      retryBotGroupReplies(groups)
       throw error
     }
   }
   return settle(false)
+}
+
+export function retryBotGroupReplies(groups: BotGroupRuntime): void {
+  const owner = owners.get(groups)
+  if (owner) {
+    void resumeBotGroupReplies(groups, owner, false).catch(console.warn)
+  }
 }
 
 export async function resumeBotGroupReplies(
@@ -116,9 +120,16 @@ export async function resumeBotGroupReplies(
       drain.retry = drain.lost = false
       try {
         if (lost) {
-          await noteLostGroupEnds(groups, () => current(groups))
+          await noteLostGroupEnds(
+            groups,
+            () => current(groups),
+            () => drainReplies(groups)
+          )
         }
-        drain.retry ||= await drainReplies(groups)
+        // Always drains: a save may have asked for a retry meanwhile.
+        const failed = await drainReplies(groups)
+        const remoteFailed = current(groups) ? await drainRemoteHandOffs(groups) : false
+        drain.retry ||= failed || remoteFailed
       } catch (error) {
         if (!isGroupStorageBusy(error)) {
           throw error
@@ -172,6 +183,31 @@ async function drainReplies(groups: BotGroupRuntime): Promise<boolean> {
   return failed
 }
 
+async function drainRemoteHandOffs(groups: BotGroupRuntime): Promise<boolean> {
+  let afterId = 0
+  let failed = false
+  while (current(groups)) {
+    const intents = groups.store.pendingRemoteHandOffs(afterId)
+    if (!intents.length) {
+      return failed
+    }
+    for (const candidate of intents) {
+      if (!current(groups)) {
+        return failed
+      }
+      afterId = candidate.id
+      try {
+        const isCurrent = botWorkAttempt(() => current(groups) && groups.ownsDatabase())
+        await handOffRemoteAnswerMentions(groups, candidate, isCurrent)
+      } catch (error) {
+        failed = true
+        console.warn('[bot-groups] could not recover a remote answer handoff', error)
+      }
+    }
+  }
+  return failed
+}
+
 /** In the room's queue, so a post being sent and this end each see the other whole. */
 async function settleReply(...end: Parameters<typeof saveEnd>): Promise<void> {
   const [groups, { groupId }] = end
@@ -194,6 +230,8 @@ async function saveEnd(
   const read = async () => {
     const host = await requireStructuredHost(groups.runtime, { refuseDuringShutdown: true })
     return (await host.journalReads(sessionId)).operationWindow({
+      caller: 'bot-group-latest',
+      includeUnansweredHistory: true,
       turnIds: [turnId],
       // The post a cut answer belongs to can be a few of Orca's own turns back.
       latestTurns: 6,

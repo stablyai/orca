@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto'
 import type { Dirent } from 'node:fs'
 import { realpath, rmdir, symlink } from 'node:fs/promises'
 import { join } from 'node:path'
-import { renameFileWithWindowsRetryAsync } from '../../../../shared/file-write/windows-retry-file-operations'
-import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
+import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import {
   MERGE_PENDING_SUFFIX,
   lstatIfPresent,
@@ -20,7 +20,7 @@ import { ensureDirectory } from '../../../filesystem/ensure-directory'
 // Codex's memory pipeline rejects a symlinked root (memories, memories_vN, memories_extensions).
 const MEMORY_DIRECTORY = /^memories(?:_v\d+|_extensions)?$/
 // Starts with `.orca` so sharing never links the staging folder into the store.
-export const MEMORIES_MIGRATION_DIR = '.orca-memories-migration'
+const MEMORIES_MIGRATION_DIR = '.orca-memories-migration'
 const TMP_SUFFIX = '.tmp'
 const TMP_STAGE = /^(memories(?:_v\d+|_extensions)?)(?:\.[^.]+)?\.tmp$/
 const READY_SUFFIX = '.ready'

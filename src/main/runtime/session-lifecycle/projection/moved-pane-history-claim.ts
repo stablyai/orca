@@ -1,7 +1,7 @@
 import { join } from 'node:path'
-import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
-import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { HistoryReader } from '../../../daemon/history/restoration/history-reader'
 import { paneHistorySessionId } from '../../../persistence/migrating-orcad-catalog/terminal-history/orcad-terminal-history-installer'
 import { snapshotReadPaths } from '../../../pty/scrollback/terminal-scrollback-snapshots'
@@ -14,7 +14,7 @@ type SessionEditCommit = (
   edit: (session: WorkspaceSessionState) => WorkspaceSessionState | null
 ) => Promise<void>
 
-export type MovedPaneHistoryClaimResult = {
+type MovedPaneHistoryClaimResult = {
   sessionId: string | undefined
   /** Persists installed sibling restore ids so release builds find unstarted split panes from saved state. */
   persistSiblingRestoreBindings: () => Promise<void>

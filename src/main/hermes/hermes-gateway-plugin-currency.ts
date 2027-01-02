@@ -5,8 +5,8 @@ import { createHash } from 'node:crypto'
 import { readdir, readFile, realpath, rm, stat } from 'node:fs/promises'
 import { connect } from 'node:net'
 import { basename, dirname, join, resolve } from 'node:path'
-import { compareAppVersions } from '../../shared/app-lifecycle/identity/app-version'
-import { SHARED_TOOL_PROCESS_BOT_FIELD } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
+import { SHARED_TOOL_PROCESS_BOT_FIELD } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { durableWriteTempPath, writeFileDurable } from '../filesystem/durable-file-write'
 import { inSessionFileTurn } from './hermes-session-file-queue'
 import {
@@ -25,7 +25,7 @@ const IDENTIFY_TIMEOUT_MS = 2_000
 export const HERMES_SESSION_ENV_MINIMUM = '0.23.1'
 const MAX_RESPONSE_BYTES = 512 * 1024
 
-export type HermesGatewayPluginState = 'current' | 'noGateway' | 'stale'
+type HermesGatewayPluginState = 'current' | 'noGateway' | 'stale'
 
 const checks = new Map<string, Promise<HermesGatewayPluginState>>()
 /** Each profile's gateway already sent a reload of this build's plugin this run: one that still

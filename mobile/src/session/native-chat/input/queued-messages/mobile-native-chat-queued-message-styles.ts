@@ -74,6 +74,7 @@ export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
   },
   headerFold: {
     flex: 1,
+    alignSelf: 'stretch',
     minWidth: 0,
     minHeight: QUEUE_HEADER_HEIGHT,
     flexDirection: 'row',
@@ -83,7 +84,7 @@ export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
   },
   foldChevron: {
     width: QUEUE_ICON_COLUMN,
-    minHeight: QUEUE_HEADER_HEIGHT,
+    minHeight: MIN_TOUCH_TARGET,
     alignItems: 'center',
     justifyContent: 'center'
   },
@@ -139,7 +140,7 @@ export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
     justifyContent: 'center',
     gap: spacing.xs,
     paddingHorizontal: spacing.sm,
-    borderRadius: radii.control
+    borderRadius: radii.button
   },
   card: {
     minHeight: MIN_TOUCH_TARGET
@@ -172,6 +173,8 @@ export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
     paddingLeft: 0,
     gap: 6
   },
+  // A card still being sent has no grip yet; its text must not move when it gets one.
+  gripSlot: { width: 18 + 2 * spacing.xs },
   divided: {
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.composerBorder
@@ -217,7 +220,9 @@ export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
-    gap: spacing.xs
+    gap: spacing.xs,
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.sm
   },
   captionReturned: {
     color: colors.statusRed
@@ -262,6 +267,6 @@ export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
   },
   // The lit row's Send fills like the composer's primary (orca #40820).
   litAction: {
-    backgroundColor: colors.surfaceBright
+    backgroundColor: colors.accentBlue
   }
 }))

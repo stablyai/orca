@@ -1,3 +1,8 @@
+import { TerminalAgentTurnNews } from '../../push/notifications/terminal-agent-turn-news'
+import { createHookListenerState } from '#shared/agent-hook-listener/listener-state'
+import { normalizeClaudeEvent } from '#shared/agent-hook-listener/providers/claude/claude-events'
+import { TerminalWorkerTurnStops } from '../../orchestration/workers/turn-stops/terminal-worker-turn-stops'
+import { startUnrefTimeout } from '#shared/timers/unref-timeout'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { expect, vi } from 'vitest'
 import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automatic-switch-adapter'
@@ -11,11 +16,15 @@ import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic
 import { TerminalUsageLimit } from './terminal-usage-limit'
 import { coldCases, type restartCases } from './terminal-usage-limit-restart-cases.test-fixture'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
+import type { StatusRowMutationListener } from '../../../agent-hooks/server/rows/status-subscribers'
+import {
+  AgentTransitionDetector,
+  type AgentPaneChange
+} from '../../../agent-hooks/observations/agent-transition-detector'
 import type { AutomaticTerminalRuntime } from '../../session-lifecycle/projection/automatic-terminal-adapters'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 
-export const PANE_KEY = 'tab-1:leaf-1'
+export const PANE_KEY = 'tab-1:11111111-1111-4111-8111-111111111111'
 export const PTY_ID = 'pty-1'
 export const NOW = Date.UTC(2026, 11, 8, 18, 0, 0)
 
@@ -194,7 +203,7 @@ export function restartMover(
   })
   const openAt = (step: (typeof coldCases)[number][0]) => {
     if (scenario === step) {
-      runtime.getExistingOrchestrationDbForReceipts()
+      runtime.parts.orchestration.getExistingOrchestrationDbForReceipts()
     }
   }
   return { mover, openAt }
@@ -286,4 +295,197 @@ export function observeTerminalLimit(
     trigger.observe(movedToDone({ paneKey }))
   }
   return () => trigger.awaitLimitSwitch(paneKey, row.stateStartedAt)
+}
+
+export const makeCompletedTurn = (prompt: string) =>
+  makeRow({
+    prompt,
+    mainAgent: { state: 'done', stateStartedAt: NOW },
+    stateStartedAt: NOW,
+    turnStartedAt: NOW - 10,
+    turnEndedAt: NOW
+  })
+
+export const makeEarlyLimit = () =>
+  makeRow({
+    turnStartedAt: NOW,
+    turnEndedAt: NOW,
+    turnEndDisposition: 'identified',
+    observation: {
+      origin: 'hook',
+      kind: 'transition',
+      boundary: true,
+      observedAt: NOW,
+      authorityId: 'test',
+      incarnation: 1,
+      revision: 1
+    }
+  })
+
+export async function observeLimitThenMove(
+  row: AgentStatusIpcPayload,
+  trigger: TerminalUsageLimit,
+  observeWorker: (change: AgentPaneChange) => void
+) {
+  const detector = new AgentTransitionDetector({
+    resolveTabWorktreeId: () => 'wt-1',
+    subscribeToPtyExit: () => () => {},
+    now: () => NOW
+  })
+  let emit!: StatusRowMutationListener
+  detector.attach({
+    getStatusSnapshot: () => [],
+    getStatusSnapshotForPane: (key) => (key === row.paneKey ? [row] : []),
+    subscribeStatusRowMutations: (listener) => {
+      emit = listener
+      return () => {}
+    }
+  })
+  detector.subscribe((change) => {
+    trigger.observe(change)
+    observeWorker(change)
+  })
+  emit({ before: null, after: { paneKey: row.paneKey } })
+  await trigger.awaitLimitSwitch(row.paneKey, row.stateStartedAt)
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  const before = { paneKey: row.paneKey }
+  row.paneKey = row.paneKey.replace('tab-1:', 'tab-2:')
+  emit({ before, after: { paneKey: row.paneKey } })
+  trigger.reconcileHydratedPane(row.paneKey)
+  await trigger.awaitLimitSwitch(row.paneKey, row.stateStartedAt)
+  await new Promise<void>((resolve) => setImmediate(resolve))
+}
+
+export function heldLimit(extra?: string) {
+  const state = createHookListenerState()
+  normalizeClaudeEvent(state, 'UserPromptSubmit', 'start', PANE_KEY, { prompt: 'start' })
+  const status = normalizeClaudeEvent(state, 'StopFailure', '', PANE_KEY, {
+    error: 'rate_limit',
+    last_assistant_message: "You've hit your limit · resets 8pm (UTC)",
+    background_tasks: [
+      { id: 'server', type: 'local_bash', command: 'serve', status: 'running' },
+      ...(extra && extra !== 'cron' ? [{ id: 'other', type: extra, status: 'running' }] : [])
+    ],
+    session_crons: extra === 'cron' ? [{ id: 'schedule' }] : []
+  })
+  if (!status?.mainAgent) {
+    throw new Error('Expected a lead turn verdict')
+  }
+  return makeRow({ ...status, mainAgent: { ...status.mainAgent, stateStartedAt: NOW - 1000 } })
+}
+
+export const heldEnd = {
+  kind: 'observed',
+  phase: 'working',
+  paneKey: PANE_KEY,
+  workspace: movedToDone().workspace,
+  at: NOW,
+  heldFailure: true
+} as const
+
+export function terminalLimitWorker(
+  db: OrchestrationDb,
+  h: { trigger: TerminalUsageLimit; currentPtyId: () => string },
+  readHookRow: () => AgentStatusIpcPayload | null,
+  attached: boolean
+) {
+  const run = db.runs.createRun({
+    objective: 'collect a report',
+    coordinatorHandle: 'coordinator',
+    coordinatorPaneKey: 'coordinator-tab:coordinator-leaf'
+  })
+  const task = db.tasks.createTask({ spec: 'inspect a file', runId: run.id })
+  const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
+    creator: { kind: 'system' },
+    maxDepth: 10,
+    taskId: task.id,
+    startOptions: { topology: 'current', agent: 'claude' }
+  })
+  db.workerAuthority.prepareStartingWorkerAuthority({
+    dispatchId: dispatch.id,
+    handle: PTY_ID,
+    paneKey: PANE_KEY,
+    processIncarnation: `incarnation:${PTY_ID}`,
+    worktreeId: 'wt-1',
+    terminalOwnership: 'created',
+    effects: [],
+    setupState: 'not_applicable'
+  })
+  db.workerDispatches.markWorkerDispatchReady(dispatch.id)
+  const stops = new TerminalWorkerTurnStops({
+    getDb: () => (attached ? db : null),
+    getHandle: h.currentPtyId,
+    getProcessIncarnation: (handle) => `incarnation:${handle}`,
+    readHookRow,
+    awaitLimitSwitch: (key, startedAt) => h.trigger.awaitLimitSwitch(key, startedAt),
+    classifyLimit: (status, now) => h.trigger.classifyLimit(status, now),
+    readScreen: vi.fn().mockRejectedValue(new Error('No original stop screen')),
+    setTimer: startUnrefTimeout,
+    takeOpenApproval: async () => null,
+    markApprovalReported: () => {},
+    isWaitingForMail: () => false,
+    notify: () => {}
+  })
+  const reports = () => db.runDeliveries.getUnreadRunMailbox(run.id, 20, ['escalation'])
+
+  return {
+    stops,
+    dispatch,
+    reports,
+    attach: () => {
+      attached = true
+    }
+  }
+}
+
+export function endHeldCommand(trigger: TerminalUsageLimit, row: AgentStatusIpcPayload) {
+  row.state = 'done'
+  row.stateStartedAt = NOW
+  trigger.observe(movedToDone(), row)
+  return trigger.awaitLimitSwitch(PANE_KEY, NOW)
+}
+
+export const workerStopCases = [
+  'early',
+  'refused',
+  'timeout',
+  'adopted',
+  'accepted',
+  'off',
+  'queued',
+  'hook',
+  'title',
+  'held accepted',
+  'held cold accepted',
+  'held refused',
+  'held exhausted'
+]
+
+export async function observeLimitAlerts(
+  trigger: TerminalUsageLimit,
+  row: AgentStatusIpcPayload,
+  pane: string
+) {
+  const alerts: number[] = []
+  let current = makeRow({ state: 'working', mainAgent: undefined })
+  const news = new TerminalAgentTurnNews({
+    readHookRow: () => trigger.withLimitSwitch(current),
+    prepare: () => null,
+    deliver: () => alerts.push(Date.now() - NOW),
+    setTimer: startUnrefTimeout
+  })
+  try {
+    news.observe({ ...heldEnd, heldFailure: undefined })
+    current = row
+    trigger.observe(heldEnd, row)
+    news.observe(heldEnd)
+    await vi.advanceTimersByTimeAsync(3_000)
+    await endHeldCommand(trigger, row)
+    news.observe(movedToDone(pane === 'closed' ? { to: 'rest', transition: null } : {}))
+    await vi.advanceTimersByTimeAsync(10_000)
+    return { alerts, finished: news['finishedTurnByPane'].size }
+  } finally {
+    news.dispose()
+    vi.useRealTimers()
+  }
 }

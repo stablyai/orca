@@ -7,7 +7,7 @@ import {
 import { initDaemonPtyProvider } from '../../daemon/providers/lifecycle/daemon-provider-init'
 import { WINDOWS_DAEMON_STARTUP_TIMEOUT_MS } from '../../daemon/launch/daemon-startup-timeout'
 import { resolveTerminalSpawnAdmissionMode } from '../../daemon/admission/terminal-spawn-admission-mode'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   OrcadTerminalsNotDurableError,
   takeOrcadServeSupervision
@@ -20,12 +20,14 @@ type OrcadDaemonStartup =
 
 /** Serve without a daemon only when unsupervised; never claim terminal persistence without one. */
 export async function startOrcadDaemon(
-  platform: NodeJS.Platform = process.platform
+  platform: NodeJS.Platform = process.platform,
+  beforeDaemonSpawn?: () => Promise<void>
 ): Promise<OrcadDaemonStartup> {
   // Taken before the daemon launches so neither it nor its terminals pass it on.
   const supervised = takeOrcadServeSupervision()
   // Daemons must survive SSH logout; macOS GUI-session retirement would kill their terminals.
   const policy = {
+    beforeDaemonSpawn,
     macosLoginSessionWatch: false,
     spawnAdmission: resolveTerminalSpawnAdmissionMode(),
     // First Windows execution of uploaded Node/conpty may exceed 10 seconds under antivirus.

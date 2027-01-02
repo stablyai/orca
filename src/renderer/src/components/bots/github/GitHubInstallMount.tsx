@@ -1,6 +1,9 @@
 import React, { Suspense, useEffect } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import { resumeGitHubInstall, useGitHubInstallRecord } from '@/lib/bot-github-install-record'
+import {
+  resumeGitHubInstall,
+  useGitHubInstallRecord
+} from '@/lib/bots/connectors/bot-github-install-record'
 
 const GitHubInstallSurface = lazyWithRetry(
   () =>

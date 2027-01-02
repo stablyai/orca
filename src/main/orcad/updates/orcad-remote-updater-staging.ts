@@ -1,8 +1,8 @@
 import { rm } from 'node:fs/promises'
-import { compareAppVersions } from '../../../shared/app-lifecycle/identity/app-version'
-import { errorMessage } from '../../../shared/errors/error-message'
-import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
-import { orcadCandidateAwaitsCommit } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
+import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
+import { errorMessage } from '#shared/errors/error-message'
+import type { OrcadTerminalCensus } from '#shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+import { orcadCandidateAwaitsCommit } from '#shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import { withOrcadActivationLock } from '../../managed-server/activation/orcad-activation-lock'
 import { readOrcadActivationRecordStrict } from '../../managed-server/activation/orcad-activation-record-store'
 import type { OrcadDaemonProtocolFacts } from '../../managed-server/activation/orcad-daemon-protocol-crossing'
@@ -12,14 +12,14 @@ import { installOrcadBundle } from '../../managed-server/install/orcad-remote-in
 import {
   OrcadPreflightUnansweredError,
   preflightInstalledOrcad
-} from '../../managed-server/install/orcad-remote-preflight'
+} from '../../managed-server/install/launch/orcad-remote-preflight'
 import { ORCAD_INSTALL_MODEL } from '../../managed-server/install/remote-install-model'
 import { computeRemoteInstallDir } from '../../managed-server/install/remote-versioned-install'
 import type { RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import {
   mayRunOrcadOnBun,
   orcadRuntimePairOf
-} from '../../../shared/remote-runtime/orcad-distribution/orcad-runtime-fallback'
+} from '#shared/remote-runtime/orcad-distribution/orcad-runtime-fallback'
 import {
   noteOrcadBunFailure,
   readOrcadRuntimeFallbackState,

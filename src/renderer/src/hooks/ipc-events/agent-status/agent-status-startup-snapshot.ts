@@ -1,5 +1,5 @@
-import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import { chatPaneKeySessionId } from '#shared/agent-session/view/structured-agent-session-projection'
 import { clearAgentHookCompletionCoordinator } from '../../../components/terminal-pane/agent-completion/hook-lane/agent-hook-completion-notifications'
 import { useAppStore } from '../../../store/index'
 import { resolveAgentPaneAuthorityKey } from '../../../store/slices/agent-status/pane-authority/agent-pane-authority'

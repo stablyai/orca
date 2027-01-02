@@ -1,13 +1,13 @@
 // Google's own client file format, read and written only on the host that keeps the client: what an
 // admin downloads (a "Desktop app" client), and what `orca google client export` hands a teammate.
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { hostCopyEnglish, type HostCopyCode } from '../../shared/host-copy/host-copy'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { hostCopyEnglish, type HostCopyCode } from '#shared/host-copy/host-copy'
 import {
   GOOGLE_CLIENT_FILE_MAX_BYTES,
   GOOGLE_CREDENTIALS_PAGE,
   type GoogleClientConfig
-} from '../../shared/google/google-client-config'
+} from '#shared/google/google-client-config'
 
 // Sent beside each refusal, so its English reads whole; readers put in their own steps.
 const DESKTOP_CLIENT_STEPS = hostCopyEnglish('desktopClientSteps', {
@@ -25,7 +25,7 @@ const InstalledClient = lazyZodSchema(() =>
   })
 )
 
-export type ParsedGoogleClient =
+type ParsedGoogleClient =
   | { ok: true; clientId: string; clientSecret: string; projectId?: string }
   /** `message` is the English; `messageCode` and `messageParams` let a client show it in its own language. */
   | { ok: false; message: string; messageCode: HostCopyCode; messageParams: Record<string, string> }

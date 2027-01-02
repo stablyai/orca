@@ -2,9 +2,9 @@
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
-import { cancelConnectorConnect } from '@/lib/connector-connect-state'
-import type { Bot } from '../../../../../shared/bot-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { cancelConnectorConnect } from '@/lib/bots/connectors/connector-connect-state'
+import type { Bot } from '#shared/bot-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { ORCA_CONNECTED, ORCA_SIGNED_OUT, orcaSignIn } from './orca-sign-in.test-fixture'
 import { webhookSummaryFixture } from '../webhooks/webhook-summary.test-fixture'
 

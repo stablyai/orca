@@ -2,7 +2,8 @@ import { botTidyUp, patchTidyUp } from '../bots/soul-memory/bot-tidy-up'
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import {
-  BOT_AGENTS,
+  BotAgentSchema,
+  botLinearWorkspaces,
   botMemberSource,
   botSlackApps,
   withoutBotMember,
@@ -20,6 +21,7 @@ import {
 } from '../bots/automations/bot-cancelled-waits'
 import { withUnrecordedBotHomeAgents } from '../bots/chats/bot-home-of'
 import { OptionalBoolean, OptionalString, requiredString } from './rpc-param-primitives'
+import { Identifier } from './structured-agent-session/structured-agent-session-identifiers'
 import type { BotCreate, BotDelete, BotUpdate } from './bots-lifecycle-params'
 import { syncBotLarkGroupRegexTriggers } from '../lark/lark-group-regex-rules'
 
@@ -146,6 +148,16 @@ export const BotChatsClose = lazyZodSchema(() =>
   })
 )
 
+/** Shares one of the caller's chats with exactly these people who have the bot; nobody, to stop. */
+export const BotChatsShare = lazyZodSchema(() =>
+  z.object({
+    botId: requiredString('Missing bot id'),
+    chatId: requiredString('Missing chat id'),
+    everyone: z.boolean(),
+    accountIds: z.array(z.string().min(1)).max(100)
+  })
+)
+
 /** Every bot with what it is for; run from a bot's chat, that bot is marked as itself. */
 /** `allComputers`: the paired servers' bots too, after this host's own; `withoutChats`: no Chats
  *  line, so no bot's chats are read. */
@@ -159,11 +171,11 @@ export const BotRoster = lazyZodSchema(() =>
 )
 
 /** A new conversation with the bot; `agent` runs it on another of the agents a bot can be.
- *  `newChatId`: a shared teammate's id for this new chat, so their start and their message held while
- *  the host was away open the same one; the owner's starts ignore it. */
+ *  `newChatId` keeps starts with a first message separate until delivery and identifies retries. */
 export const BotSessionStart = lazyZodSchema(() =>
   BotChat.extend({
-    agent: z.enum(BOT_AGENTS).optional(),
+    agent: BotAgentSchema.optional(),
+    tabGroupId: Identifier('Invalid group id').optional(),
     newChatId: z.string().min(1).max(128).optional()
   })
 )
@@ -186,14 +198,16 @@ export type BotHostUpdates = Omit<BotUpdateParams['updates'], 'setupEdit'> &
   Pick<
     Bot,
     | 'acceptedOffers'
-    | 'codeWorkTip'
     | 'handedPairedWorkspaces'
     | 'itemsSeen'
     | 'itemsCleared'
     | 'itemActivityMarks'
     | 'shares'
     | 'slackPending'
+    | 'slackRemoved'
     | 'teamsCompanies'
+    | 'pluginAccounts'
+    | 'projectByTeammate'
   > & {
     /** Host-only: a wait of this bot's was cancelled. */
     cancelledWait?: BotCancelledWait
@@ -261,9 +275,16 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     cancelledWait,
     lookAtRevision,
     lookAtEpoch,
+    codeWork,
+    questions,
     ...rest
   } = updates
-  const next: Bot = { ...bot, ...rest }
+  const next: Bot = {
+    ...bot,
+    ...rest,
+    ...(codeWork !== undefined ? { codeWork: codeWork ?? undefined } : {}),
+    ...(questions !== undefined ? { questions: questions ?? undefined } : {})
+  }
   if (projectId === null) {
     delete next.projectId
   } else if (projectId !== undefined) {
@@ -316,6 +337,18 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     next.linearWorkspaces = rest.linear ? [rest.linear] : []
   }
   // People go with their server, company or app, as Slack's go with their workspace.
+  if (rest.linearWorkspaces || rest.linear !== undefined) {
+    const workspaceIds = botLinearWorkspaces(next).map((workspace) => workspace.workspaceId)
+    next.members = membersStillIn(next.members, 'linear', workspaceIds)
+  }
+  if (rest.github !== undefined) {
+    const removedIds = rest.github?.removedInstallationIds ?? []
+    next.members = next.members.filter(
+      (member) =>
+        botMemberSource(member) !== 'github' ||
+        (rest.github !== null && !removedIds.includes(member.workspaceId ?? ''))
+    )
+  }
   if (rest.discordServers) {
     const guildIds = rest.discordServers.map((server) => server.guildId)
     next.members = membersStillIn(next.members, 'discord', guildIds)
@@ -324,6 +357,10 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     // On every update, as Slack's: an add that lands after a disconnect lets nobody in later.
     const companyIds = next.teamsCompanies.map((company) => company.companyId)
     next.members = membersStillIn(next.members, 'teams', companyIds)
+  }
+  if (next.pluginAccounts) {
+    const accountIds = next.pluginAccounts.map((account) => account.id)
+    next.members = membersStillIn(next.members, 'plugin', accountIds)
   }
   if (rest.telegramBots) {
     const telegramBotIds = rest.telegramBots.map((entry) => entry.telegramBotId)

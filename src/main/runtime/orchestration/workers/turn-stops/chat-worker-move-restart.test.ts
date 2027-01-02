@@ -1,10 +1,14 @@
-import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import * as runtime from '../../../agent-session/records/agent-session-runtime-attribution'
 import { continueStructuredAgentSessionsAtLaunch } from '../../../agent-session/lifecycle/structured-agent-session-launch-continuation'
 import { workerRestartChats } from './interrupted-chat-worker'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { worker } from './chat-worker-move.test-fixture'
+import {
+  allowWorkerTerminalAutoClose,
+  keepWorkerTerminalOpen
+} from '../../db/worker-terminal/worker-terminal-user-keep'
 import { rig } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-manual-account-move.test-fixture'
 import {
   HOST_TEST_SESSION as id,
@@ -21,6 +25,12 @@ import {
   relayed
 } from '../../../../native-chat/agent-session-wire/host/testing/provider-relay-kept-run.test-fixture'
 import { installProviderRelayRoute } from '../../../../provider-relay/app-provider-relays'
+
+// A released Codex worker's thread is archived by the real CLI.
+vi.mock(import('../../../../codex/history/archive/codex-thread-archive'), async (original) => ({
+  ...(await original()),
+  archiveCodexThreadSoon: vi.fn()
+}))
 
 let incarnation = 0
 function nextRuntime() {
@@ -110,6 +120,136 @@ it.each(['reassigned', 'still running in the daemon'])(
       status: 'dispatched',
       failure_count: 0
     })
+    expect(w.mail()).toEqual([])
+  }
+)
+
+function readStop({ db, dispatch }: Awaited<ReturnType<typeof worker>>) {
+  const { status, failure_count } = db.dispatches.getDispatchContextById(dispatch.id)!
+  return {
+    status,
+    failure_count,
+    worker: db.workerDispatches.getWorkerDispatch(dispatch.id)?.state
+  }
+}
+
+/** Production settles the ended run's leases before it continues or reports any chat. */
+const reconcileLeases = () => rig.host.reconcileRestartLeases()
+
+it.each(['stopping', 'stop_unknown'])(
+  'settles a stop left %s once its agent is proven gone',
+  async (state) => {
+    const w = await worker({ resting: true, durable: true })
+    w.db.messages.insertMessage({
+      from: 'term_coordinator',
+      to: `dispatch:${w.dispatch.id}`,
+      subject: 'More work',
+      body: 'more',
+      type: 'status'
+    })
+    w.db.workerStops.beginWorkerStop(w.dispatch.id, 'ended-runtime')
+    if (state === 'stop_unknown') {
+      w.db.workerStops.markWorkerStopUnknown(w.dispatch.id, 'The close was not proven.')
+    }
+    await restart(w, reconcileLeases)
+    await restart(w, reconcileLeases)
+    expect(readStop(w)).toEqual({ status: 'failed', failure_count: 0, worker: 'stopped' })
+    expect(w.mail()).toHaveLength(1)
+  }
+)
+
+async function stopLeftInVisibleChat() {
+  const w = await worker({ resting: true, durable: true })
+  await rig.store.setSessionTabVisibility(id, true)
+  w.db.messages.insertMessage({
+    from: 'term_coordinator',
+    to: `dispatch:${w.dispatch.id}`,
+    subject: 'More work',
+    body: 'more',
+    type: 'status'
+  })
+  w.db.workerStops.beginWorkerStop(w.dispatch.id, 'ended-runtime')
+  return w
+}
+
+it('closes the visible chat of a stop cut off by a restart and releases its archived worker', async () => {
+  const w = await stopLeftInVisibleChat()
+  const { db, dispatch } = w
+  const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatch.id)!
+  db.terminalArchives.storeWorkerTerminalArchive({
+    dispatchId: dispatch.id,
+    resourceId: resource.id,
+    kind: 'transcript_pin',
+    content: '{}'
+  })
+  await restart(w, reconcileLeases)
+  await restart(w, reconcileLeases)
+  expect(readStop(w)).toEqual({ status: 'failed', failure_count: 0, worker: 'stopped' })
+  expect(rig.host.tabs.getSessionTabId(id)).toBeNull()
+  expect(db.workerTerminals.getWorkerTerminalResourceByOwner(dispatch.id)?.release_state).toBe(
+    'released'
+  )
+  expect(w.mail()).toHaveLength(1)
+})
+
+it.each(['a person wrote since', 'the user keeps its chat open', 'closing its chat fails'])(
+  'keeps a cut-off stop retryable when %s',
+  async (scenario) => {
+    const w = await stopLeftInVisibleChat()
+    await restart(w, async () => {
+      await reconcileLeases()
+      if (scenario === 'closing its chat fails') {
+        vi.spyOn(rig.host, 'close').mockRejectedValue(new Error('close failed'))
+        return
+      }
+      if (scenario === 'the user keeps its chat open') {
+        const { db, dispatch } = w
+        const pane = db.dispatches.getDispatchContextById(dispatch.id)!.assignee_pane_key!
+        expect(keepWorkerTerminalOpen(db, pane)).toBe(1)
+        return
+      }
+      vi.spyOn(rig.host.deps.journalDatabase.readers, 'point').mockResolvedValue({
+        kind: 'latest-person-accepted-at',
+        at: Number.MAX_SAFE_INTEGER
+      })
+    })
+    expect(readStop(w)).toEqual({ status: 'dispatched', failure_count: 0, worker: 'stopping' })
+    expect(rig.host.tabs.getSessionTabId(id)).not.toBeNull()
+    expect(w.mail()).toEqual([])
+    const { db } = w
+    allowWorkerTerminalAutoClose(
+      db,
+      db.dispatches.getDispatchContextById(w.dispatch.id)!.assignee_pane_key!,
+      () => null
+    )
+    expect(db.workerStops.beginWorkerStop(w.dispatch.id, 'restarted').disposition).toBe('stopping')
+  }
+)
+
+it.each(['reassigned', 'still running in the daemon', 'being stopped again'])(
+  'leaves the undecided stop of a worker %s alone',
+  async (scenario) => {
+    const w = await worker({ resting: true, durable: true })
+    w.db.workerStops.beginWorkerStop(w.dispatch.id, 'ended-runtime')
+    await restart(w, async () => {
+      await reconcileLeases()
+      if (scenario === 'still running in the daemon') {
+        keepAgentInDaemon()
+        return
+      }
+      // Lands while the exit proof is awaited.
+      const { host } = rig
+      const read = host.reads.agentRunning
+      vi.spyOn(host.reads, 'agentRunning').mockImplementationOnce((key) => {
+        queueMicrotask(() =>
+          scenario === 'reassigned'
+            ? w.reassign()
+            : w.db.workerStops.beginWorkerStop(w.dispatch.id, 'restarted')
+        )
+        return read(key)
+      })
+    })
+    expect(readStop(w)).toEqual({ status: 'dispatched', failure_count: 0, worker: 'stopping' })
     expect(w.mail()).toEqual([])
   }
 )

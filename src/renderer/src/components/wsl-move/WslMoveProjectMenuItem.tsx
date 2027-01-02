@@ -2,24 +2,24 @@ import React from 'react'
 import { FolderInput } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { WslMoveRowRef } from '../../../../shared/wsl-move/wsl-move-driver-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WslMoveRowRef } from '#shared/wsl-move/wsl-move-driver-types'
 import {
   OfflineWslFolderWorkspace,
   OfflineWslRepo,
   type WslBridgeOfflineProject
-} from './OfflineWslProject'
-import { useLocalFolderWorkspace } from './use-local-folder-workspace'
-import { useWslBridgeOfflineStep } from './use-wsl-bridge-offline-step'
+} from './distro-offline/OfflineWslProject'
+import { useLocalFolderWorkspace } from './distro-offline/use-local-folder-workspace'
+import { useWslBridgeOfflineStep } from './distro-offline/use-wsl-bridge-offline-step'
 import { useWslBridgeDistroRegistryWatch } from './wsl-bridge-distro-registry'
-import { useWslBridgeOfflineActions } from './wsl-bridge-offline-actions'
-import { useWslMoveRefusesRepo } from './use-wsl-move-refuses-repo'
-import { wslMoveSeeWhyNotLabel } from './wsl-move-scope-refusal-copy'
+import { useWslBridgeOfflineActions } from './distro-offline/wsl-bridge-offline-actions'
+import { useWslMoveRefusesRepo } from './start-move/use-wsl-move-refuses-repo'
+import { wslMoveSeeWhyNotLabel } from './move-dialog/wsl-move-scope-refusal-copy'
 import {
   openWslMoveDialogFor,
   useWslMoveTargetForPath,
   useWslMoveTargetForRepo
-} from './wsl-move-entry'
+} from './start-move/wsl-move-entry'
 
 function MoveItem({
   target,
@@ -54,8 +54,9 @@ function OfflineStepItem({
   useWslBridgeDistroRegistryWatch()
   const { step } = useWslBridgeOfflineStep(project)
   const action = useWslBridgeOfflineActions(step, project).at(0)
-  return action ? (
-    <DropdownMenuItem onSelect={() => void action.run()}>
+  // The menus around this item already move the project out of its window.
+  return action && action.id !== 'mainWindow' ? (
+    <DropdownMenuItem disabled={action.disabled} onSelect={() => void action.run()}>
       <FolderInput className="size-3.5" />
       {action.label}
     </DropdownMenuItem>

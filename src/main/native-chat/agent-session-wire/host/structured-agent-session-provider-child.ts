@@ -1,7 +1,7 @@
 // Match child endings by generation/fence so stale exits cannot end newer children; conversation state outlives them.
 
-import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
@@ -118,6 +118,11 @@ export function recordProviderChildEnd(
   const child = matchingChild(session, ended)
   if (!child) {
     return false
+  }
+  if (ended.rootGone && ended.cause === 'evict' && child.close?.onEvicted) {
+    const report = child.close.onEvicted
+    child.close.onEvicted = undefined
+    report()
   }
   child.catalogSource?.release?.()
   session.lastEndedChild = {

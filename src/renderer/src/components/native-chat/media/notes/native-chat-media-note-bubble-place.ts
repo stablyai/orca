@@ -11,6 +11,8 @@ type Stage = {
   toolbar: number
   /** The picture, or null when it isn't shown. */
   picture: { left: number; top: number; width: number; height: number } | null
+  /** The note's number, or null while it isn't drawn (a video still moving to its frame). */
+  badge: { left: number; top: number; width: number } | null
 }
 type Place = { left: number; top: number }
 
@@ -24,15 +26,20 @@ const viewportOf = (inside: HTMLElement): HTMLElement | null =>
   inside.parentElement?.querySelector<HTMLElement>('[data-native-chat-media-viewport]') ??
   null
 
-function readStage(viewport: HTMLElement): Stage {
+export const nativeChatNoteNumber = (viewport: HTMLElement, id: string): HTMLElement | null =>
+  viewport.querySelector<HTMLElement>(`[data-native-chat-note="${CSS.escape(id)}"]`)
+
+function readStage(viewport: HTMLElement, id: string): Stage {
   const { left, top, width, height } = viewport.getBoundingClientRect()
   const picture = viewport.querySelector('[data-native-chat-note-layer]')?.getBoundingClientRect()
   const toolbar = viewport.parentElement
     ?.querySelector('[data-native-chat-media-dock] > :not([aria-hidden])')
     ?.getBoundingClientRect()
+  const badge = nativeChatNoteNumber(viewport, id)?.getBoundingClientRect()
   return {
     width,
     height,
+    badge: badge ? { left: badge.left - left, top: badge.top - top, width: badge.width } : null,
     toolbar: toolbar ? toolbar.top - top : height - MEDIA_VIEWER_PAN_INSETS.bottom,
     picture: picture
       ? {
@@ -49,7 +56,7 @@ function readStage(viewport: HTMLElement): Stage {
  *  that leave the marked spot in view first. */
 function besideNumber(
   mark: NativeChatNoteMark,
-  { width, height, toolbar, picture }: Stage,
+  { width, height, toolbar, picture, badge }: Stage,
   box: { width: number; height: number }
 ): Place {
   const maxLeft = Math.max(EDGE, width - EDGE - box.width)
@@ -58,12 +65,11 @@ function besideNumber(
     return { left: maxLeft / 2, top: (MIN_TOP + maxTop) / 2 }
   }
   const boxed = mark.kind === 'box'
-  // The number's own 20px square, as NativeChatMediaMarks draws it.
-  const x = picture.left + mark.x * picture.width + (boxed ? -8 : 2)
-  const y = picture.top + mark.y * picture.height + (boxed ? -8 : -24)
+  const x = badge?.left ?? picture.left + mark.x * picture.width
+  const y = badge?.top ?? picture.top + mark.y * picture.height - 24
   const level = Math.min(maxTop, Math.max(MIN_TOP, y - 5))
   const along = Math.min(maxLeft, Math.max(EDGE, x - 5))
-  const right = { left: x + 20 + GAP, top: level }
+  const right = { left: x + (badge?.width ?? 20) + GAP, top: level }
   const left = { left: x - GAP - box.width, top: level }
   const above = { left: along, top: y - GAP - box.height }
   const below = { left: along, top: y + 20 + GAP }
@@ -78,12 +84,15 @@ function besideNumber(
 
 /** Puts a note's box beside its number, straight on the element, so pointing and typing render
  *  nothing twice. `--note-room` is the height its words may take in a low window. */
-export function placeNativeChatNoteBox(box: HTMLElement, mark: NativeChatNoteMark): void {
+export function placeNativeChatNoteBox(
+  box: HTMLElement,
+  { id, mark }: Pick<NativeChatMediaNote, 'id' | 'mark'>
+): void {
   const viewport = viewportOf(box)
   if (!viewport) {
     return
   }
-  const stage = readStage(viewport)
+  const stage = readStage(viewport, id)
   // Less this box's own edges and row of buttons.
   box.style.setProperty('--note-room', `${Math.max(20, stage.toolbar - MIN_TOP - 48)}px`)
   const place = besideNumber(mark, stage, { width: box.offsetWidth, height: box.offsetHeight })
@@ -93,17 +102,21 @@ export function placeNativeChatNoteBox(box: HTMLElement, mark: NativeChatNoteMar
   box.style.top = `${place.top - (origin?.top ?? 0)}px`
 }
 
-/** Pans a picture larger than the window until the mark is in view, moving only the way it is out,
+/** Pans a picture larger than the room between the bars until the mark is in view, moving only the way it is out,
  *  through the viewport's own wheel handling, which keeps the picture in bounds. */
-export function showNativeChatNoteMark(inside: HTMLElement, mark: NativeChatNoteMark): void {
+export function showNativeChatNoteMark(
+  inside: HTMLElement,
+  { id, mark }: Pick<NativeChatMediaNote, 'id' | 'mark'>
+): void {
   const viewport = viewportOf(inside)
   if (!viewport) {
     return
   }
   // Focus on a number out of view scrolls the clipped viewport itself, which would shift it all.
   viewport.scrollTo(0, 0)
-  const { width, height, toolbar, picture } = readStage(viewport)
-  if (!picture || (picture.width <= width && picture.height <= height)) {
+  const { width, height, toolbar, picture } = readStage(viewport, id)
+  const { top, bottom } = MEDIA_VIEWER_PAN_INSETS
+  if (!picture || (picture.width <= width && picture.height <= height - top - bottom)) {
     return
   }
   const x = picture.left + mark.x * picture.width
@@ -135,7 +148,7 @@ export function useShowOpenNativeChatNote(
       canvas.clientHeight === viewport.height
     ) {
       shown.current = note.id
-      showNativeChatNoteMark(canvas, note.mark)
+      showNativeChatNoteMark(canvas, note)
     }
   }, [canvas, note, viewport])
 }

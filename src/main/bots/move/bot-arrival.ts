@@ -1,0 +1,434 @@
+// A bot that moves here. Until the move is decided it is no bot and no workspace, only a folder beside
+// the bots folder under an id made here, and the move's record. The decision is on disk before anything
+// follows from it, so a restart does the steps still missing and never decides again.
+import { randomUUID } from 'node:crypto'
+import { lstat, mkdir, realpath, rename, rmdir } from 'node:fs/promises'
+import { basename, dirname, join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
+import type { z } from 'zod'
+import type { Bot } from '#shared/bot-types'
+import { BOT_NAME_MAX_LENGTH, BotNameSchema, BotSchema } from '#shared/bots/core/bot-record-schemas'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { BotMoveIdentity, type BotArrivalState } from '#shared/bots/move/bot-move'
+import { botFolderName } from '#shared/bots/folders/bot-folder-name'
+import { BotCreate } from '#shared/rpc-contract/bots-params'
+import {
+  isSameChatMove,
+  type ChatMoveAnswer
+} from '#shared/rpc-contract/chat-move/chat-move-params'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { BotControllerDependencies } from '../core/bot-controller'
+import { persistBotStore, requireBotStore, type BotStore } from '../core/bot-controller-store'
+import { botsHomeCreateInput } from '../core/bot-home-allocation'
+import { assertBotNameFree } from '../create/bot-free-name'
+import type { UnpackedHome } from './bot-move-folder'
+import { newBotRecord } from '../create/bot-new-record'
+import { botHomeFolder, generatedBotHomeFiles, writeBotHome } from '../workspaces/bot-home'
+
+const ArrivingBot = lazyZodSchema(() =>
+  BotCreate.pick({
+    name: true,
+    agent: true,
+    launch: true,
+    permissionMode: true,
+    avatar: true,
+    avatarColor: true,
+    avatarOutfit: true
+  }).strict()
+)
+
+type MovedRecords = Awaited<ReturnType<NonNullable<BotControllerDependencies['writeMovedRecords']>>>
+type Home = NonNullable<BotArrivalState['home']>
+type ArrivedChat = NonNullable<BotArrivalState['chats']>[number]
+
+/** Each copy of the bot's files has its own folder, with the home and the records. */
+const copyIn = (path: string, copy: number) => join(path, `copy-${copy}`)
+/** Null until the bot's files are here. */
+const homeIn = (path: string, { copy }: Home) => (copy ? join(copyIn(path, copy), 'home') : null)
+const chatIn = (path: string, { file }: ArrivedChat) => join(path, 'chats', file.id)
+
+function assertFree(store: BotStore, botId: string, name: string): void {
+  if (store.parts.bots.hasBotId(botId)) {
+    throw new Error('bot_move_bot_exists')
+  }
+  assertBotNameFree(store.getBotsIncludingPending(), name, null)
+}
+
+/** Arrived only once the bot is saved here; until then an ask finishes it and a cancel comes too late. */
+const answerOf = (row: BotArrivalState | undefined): ChatMoveAnswer =>
+  !row || row.state === 'arriving' || (row.state === 'arrived' && row.home) ? 'absent' : row.state
+
+/** A name taken only after the decision, when it is too late to refuse, gets a number. */
+function nameHere(store: BotStore, name: string): string {
+  const taken = new Set(store.getBotsIncludingPending().map((bot) => bot.name.toLowerCase()))
+  let free = name
+  for (let n = 2; taken.has(free.toLowerCase()); n++) {
+    free = `${name.slice(0, BOT_NAME_MAX_LENGTH - 8)} ${n}`
+  }
+  return free
+}
+
+/** Nothing is there, not even a link that leads nowhere. */
+const isFree = (path: string) =>
+  lstat(path).then(
+    () => false,
+    (error: unknown) => {
+      // A folder that can't be read is no answer; a search for a free name would never end.
+      if (!isDefinitiveAbsence(error)) {
+        throw error
+      }
+      return true
+    }
+  )
+
+/** What a go-live cannot get past, now or at any later start, is refused while nothing is decided. */
+async function assertCanGoLive(path: string, botsRoot: string): Promise<void> {
+  const isFolder = async (at: string) => (await lstat(at)).isDirectory()
+  const memory = join(path, 'memory')
+  if (!(await isFolder(path)) || !((await isFree(memory)) || (await isFolder(memory)))) {
+    throw new Error('bot_move_folder_unusable')
+  }
+  // Another disk, or a folder nothing can be added to, refuses this rename as it would the real one.
+  const probe = join(dirname(path), randomUUID())
+  const there = join(botsRoot, basename(probe))
+  await mkdir(probe)
+  await rename(probe, there).catch(async (cause: unknown) => {
+    await rmdir(probe)
+    throw new Error('bot_move_folder_unusable', { cause })
+  })
+  await rmdir(there)
+}
+
+/** On disk, or as it was. The queue lets nobody read what is in between. */
+async function save(
+  store: BotStore,
+  next: BotArrivalState,
+  bot?: Bot,
+  /** Writes what may only be here with the bot; a later try writes it again. */
+  keep?: () => () => void
+): Promise<void> {
+  const { bots } = store.parts
+  const { moveId } = next.move
+  const before = bots.getBotOfferRow('botArrival', moveId)
+  let undo: (() => void) | undefined
+  try {
+    bots.saveBotOfferRow('botArrival', moveId, next)
+    if (bot) {
+      store.saveBot(bot)
+    }
+    undo = keep?.()
+    await persistBotStore(store)
+  } catch (error) {
+    bots.saveBotOfferRow('botArrival', moveId, before)
+    if (bot) {
+      store.removeBot(bot)
+    }
+    undo?.()
+    await persistBotStore(store).catch(() => undefined)
+    throw error
+  }
+}
+
+function readMove(store: BotStore, input: BotMoveIdentity) {
+  const move = BotMoveIdentity.parse(input)
+  const row = store.parts.bots.getBotOfferRow('botArrival', move.moveId)
+  if (row && !isDeepStrictEqual(row.move, move)) {
+    throw new Error('bot_move_conflict')
+  }
+  return { move, row }
+}
+
+/** The chats that could not be installed. They stay here, and the old computer keeps them locked. */
+async function installChats(
+  deps: BotControllerDependencies,
+  path: string,
+  chats: ArrivedChat[],
+  folderWorkspaceId: string
+) {
+  const worktree = `id:${folderWorkspaceKey(folderWorkspaceId)}`
+  const left: ArrivedChat[] = []
+  for (const chat of chats) {
+    try {
+      await deps.installArrivedChat?.(chat, chatIn(path, chat), worktree)
+    } catch (error) {
+      console.warn('[bots] could not install a chat of a bot that moved here', error)
+      left.push(chat)
+    }
+  }
+  return left
+}
+
+export function botArrivals(
+  deps: () => BotControllerDependencies,
+  /** The bots queue: one move, or one change of a bot, at a time. */
+  queue: <T>(work: (store: BotStore) => Promise<T>) => Promise<T>
+) {
+  const lanes = new Map<string, Promise<void>>()
+  /** Everything one move does, one thing at a time. */
+  const inLane = <T>(moveId: string, work: () => Promise<T>) =>
+    runKeyedSerializedOperation(lanes, moveId, work)
+
+  /** In the queue, so never a state whose save may still fail. */
+  const rowOf = (moveId: string) =>
+    queue(async (store) => store.parts.bots.getBotOfferRow('botArrival', moveId))
+
+  /** Renames the home into the bots folder. Once it is gone from its first place, it is the saved one. */
+  const putInPlace = async (
+    store: BotStore,
+    row: BotArrivalState,
+    path: string,
+    home: Home
+  ): Promise<string> => {
+    const from = homeIn(path, home)
+    if (!from || (await isFree(from))) {
+      if (home.folder) {
+        return home.folder
+      }
+      throw new Error('bot_move_folder_missing')
+    }
+    const root = deps().botsRoot()
+    const slug = botFolderName(home.bot.name)
+    // Also the folder of a bot whose folder is missing: it is still that bot's.
+    const taken = new Set(store.getBotsIncludingPending().map((bot) => bot.folder))
+    let folder = slug
+    for (let n = 2; taken.has(folder) || !(await isFree(join(root, folder))); n++) {
+      folder = `${slug}-${n}`
+    }
+    await save(store, { ...row, home: { ...home, folder } })
+    await rename(from, join(root, folder))
+    return folder
+  }
+
+  /** Every step finds what an earlier, cut try already did. */
+  const makeHome = async (
+    store: BotStore,
+    row: BotArrivalState,
+    path: string,
+    home: Home
+  ): Promise<Bot> => {
+    const folder = await putInPlace(store, row, path, home)
+    const { botsRoot, filesystem, createFolderWorkspace } = deps()
+    // After a stop the folder may have been deleted, and its name taken.
+    if (store.getBotsIncludingPending().some((other) => other.folder === folder)) {
+      throw new Error('bot_move_folder_missing')
+    }
+    const folderPath = botHomeFolder({ folder }, botsRoot())
+    const name = nameHere(store, home.bot.name)
+    const bot = { ...home.bot, name, folder, folderWorkspaceId: '', updatedAt: Date.now() }
+    for (const file of generatedBotHomeFiles(bot)) {
+      // Made new: one that came along may be a link out of this folder.
+      await filesystem.removeTree(join(folderPath, file.path))
+    }
+    await writeBotHome(filesystem, folderPath, bot)
+    const create = botsHomeCreateInput(store, botsRoot(), { name, folderPath, agent: bot.agent })
+    const made = store
+      .getFolderWorkspaces()
+      .find(
+        (entry) =>
+          !entry.connectionId &&
+          entry.projectGroupId === create.projectGroupId &&
+          entry.folderPath === folderPath
+      )
+    // The name may have been taken since.
+    if (made) {
+      store.updateFolderWorkspace(made.id, { name })
+    }
+    const { id: folderWorkspaceId } = made ?? (await createFolderWorkspace(create))
+    // Before any chat names it: the chats save on their own.
+    await persistBotStore(store)
+    return { ...bot, folderWorkspaceId }
+  }
+
+  /** What a decided move still has to do; what fails here is done at the next ask or start. */
+  const settle = async (moveId: string) => {
+    const row = await rowOf(moveId)
+    if (!row?.path || row.state === 'arriving') {
+      return
+    }
+    const { move, state, path, home, chats = [] } = row
+    try {
+      let left: ArrivedChat[] = []
+      let made: Bot | undefined
+      let here: Bot | undefined
+      let its: MovedRecords | undefined
+      if (state === 'arrived') {
+        const live = await queue(async (store) =>
+          store.getBots().find(({ id }) => id === move.botId)
+        )
+        made = live || !home ? undefined : await queue((store) => makeHome(store, row, path, home))
+        here = live ?? made
+        if (made && home?.copy) {
+          const moved = Object.fromEntries(chats.map((c) => [c.sessionId, c.targetSessionId]))
+          const records = join(copyIn(path, home.copy), 'records')
+          // The home is made, so its chats find a bot; its settings are saved with it below.
+          const { folderWorkspaceId } = made
+          its = await deps().writeMovedRecords?.(move, records, moved, folderWorkspaceId)
+          made = { ...made, ...its?.settings }
+        }
+        // Outside the bots queue: a chat's own start may ask for bots. No bot: it was deleted here.
+        left = here ? await installChats(deps(), path, chats, here.folderWorkspaceId) : []
+      }
+      // The bot before its files go: a later try then needs only the chats that are left.
+      await queue(async (store) => {
+        const bot = made && { ...made, name: nameHere(store, made.name) }
+        if (bot) {
+          // Again, with its settings and the name it gets.
+          await writeBotHome(deps().filesystem, botHomeFolder(bot, deps().botsRoot()), bot)
+        }
+        await save(
+          store,
+          { move, state, path, ...(left.length ? { chats: left } : {}) },
+          bot,
+          its?.keep
+        )
+        if (bot) {
+          deps().notifyBotsWritten(true)
+          its?.live()
+        }
+      })
+      if (!left.length) {
+        if (here) {
+          // Only now: a card whose chat isn't here is given up for good.
+          await deps().openMovedCards?.(move.botId)
+        }
+        await deps().filesystem.removeTree(path)
+        await queue((store) => save(store, { move, state }))
+      }
+    } catch (error) {
+      console.warn('[bots] could not finish a move here; the next start tries again', error)
+    }
+  }
+
+  const decide = (input: BotMoveIdentity, state: 'arrived' | 'cancelled') =>
+    inLane(input.moveId, async (): Promise<ChatMoveAnswer> => {
+      await queue(async (store) => {
+        const { move, row } = readMove(store, input)
+        if (row && row.state !== 'arriving') {
+          return
+        }
+        if (state === 'arrived') {
+          const home = row?.path && row.home && homeIn(row.path, row.home)
+          if (!home || (await isFree(home))) {
+            return
+          }
+          assertFree(store, move.botId, row.home!.bot.name)
+          await assertCanGoLive(home, deps().botsRoot())
+        }
+        await save(store, { ...row, move, state })
+      })
+      await settle(input.moveId)
+      return answerOf(await rowOf(input.moveId))
+    })
+
+  return {
+    /** Makes room for the bot's files and chats until the move is decided. */
+    arrive: (
+      input: BotMoveIdentity,
+      settings: z.input<typeof ArrivingBot>
+    ): Promise<ChatMoveAnswer> =>
+      queue(async (store) => {
+        const { move, row } = readMove(store, input)
+        if (row && row.state !== 'arriving') {
+          return answerOf(row)
+        }
+        if (!row?.path) {
+          if (deps().accountUserId?.() === null) {
+            // Only Orca Cloud moves the bot's connections, so nothing is sent first.
+            throw new Error('bot_move_signed_out')
+          }
+          const { firstRun: _, ...made } = newBotRecord(ArrivingBot.parse(settings), Date.now())
+          const bot = { ...made, id: move.botId, name: BotNameSchema.parse(made.name) }
+          // The next start drops a bot it can't read.
+          BotSchema.parse({ ...bot, folder: botFolderName(bot.name), folderWorkspaceId: 'new' })
+          assertFree(store, bot.id, bot.name)
+          if (store.parts.bots.getBotArrivals().some((other) => other.move.botId === move.botId)) {
+            throw new Error('bot_move_bot_exists')
+          }
+          const { botsRoot, filesystem } = deps()
+          await filesystem.makeDirectory(botsRoot())
+          // Beside the real bots folder, which may be a link to another disk.
+          const beside = dirname(await realpath(botsRoot()))
+          const path = join(beside, 'arriving-bots', randomUUID())
+          await save(store, { move, state: 'arriving', path, home: { bot } })
+        }
+        return 'absent'
+      }),
+    /** Every later ask answers the same, whichever of the two came first. */
+    open: (move: BotMoveIdentity) => decide(move, 'arrived'),
+    cancel: (move: BotMoveIdentity) => decide(move, 'cancelled'),
+    decision: (move: BotMoveIdentity) =>
+      queue(async (store) => answerOf(readMove(store, move).row)),
+    /** Takes the bot's files, or a newer copy of them, which `unpack` puts where it is told. */
+    keepHome: <T>(
+      input: BotMoveIdentity,
+      copy: number,
+      unpack: (home: string, records: string, earlier?: UnpackedHome) => Promise<T>
+    ) =>
+      inLane(input.moveId, async () => {
+        const { row } = await queue(async (store) => readMove(store, input))
+        const { path, state, home } = row ?? {}
+        if (!path || !home || state !== 'arriving' || copy <= (home.copy ?? 0)) {
+          throw new Error('bot_move_changed')
+        }
+        const to = copyIn(path, copy)
+        const { filesystem } = deps()
+        // What an earlier, cut try left.
+        await filesystem.removeTree(to)
+        await filesystem.makeDirectory(to)
+        try {
+          const before = homeIn(path, home)
+          const earlier = home.copy && before ? { copy: home.copy, home: before } : undefined
+          const unpacked = await unpack(join(to, 'home'), join(to, 'records'), earlier)
+          // The save switches to the new folder.
+          await queue((store) => save(store, { ...row!, home: { ...home, copy } }))
+          const older = home.copy && copyIn(path, home.copy)
+          await (older && filesystem.removeTree(older).catch(() => undefined))
+          return unpacked
+        } catch (error) {
+          await filesystem.removeTree(to).catch(() => undefined)
+          throw error
+        }
+      }),
+    /** Takes a chat or its newer copy, whose file `take` puts where it is told; once the bot is here,
+     *  only the same copy of a chat still missing, whose file may be lost or damaged. */
+    keepChat: (moveId: string, chat: ArrivedChat, take: (to: string) => Promise<void>) =>
+      inLane(moveId, async () => {
+        const row = await rowOf(moveId)
+        const { path, state, chats = [] } = row ?? {}
+        const kept = chats.find(({ sessionId }) => sessionId === chat.sessionId)
+        const others = chats.filter((other) => other !== kept)
+        const { copy } = chat
+        const newer = state === 'arriving' && (copy ?? 0) >= (kept?.copy ?? 0)
+        if (
+          !path ||
+          !(kept ? isSameChatMove(newer ? { ...kept, copy } : kept, chat) : newer) ||
+          state === 'cancelled' ||
+          others.some(({ file }) => file.id === chat.file.id)
+        ) {
+          throw new Error('bot_move_changed')
+        }
+        const at = chatIn(path, chat)
+        // Sent again once the bot is here, the kept file is no good, whatever it looks like.
+        const same = state === 'arriving' && isDeepStrictEqual(kept?.file, chat.file)
+        if (!same || (await isFree(at))) {
+          await take(at)
+        }
+        // The save switches to the new file; the older one goes with the folder.
+        await queue((store) => save(store, { ...row!, chats: [...others, chat] }))
+      }),
+    /** Tries what is missing again, and says whether the bot is live here. */
+    settled: (moveId: string) =>
+      inLane(moveId, async () => {
+        await settle(moveId)
+        return answerOf(await rowOf(moveId)) === 'arrived'
+      }),
+    /** At start: a decided move that a stop cut. */
+    resume: async () => {
+      for (const { move } of requireBotStore(deps().getStore()).parts.bots.getBotArrivals()) {
+        await inLane(move.moveId, () => settle(move.moveId))
+      }
+    }
+  }
+}

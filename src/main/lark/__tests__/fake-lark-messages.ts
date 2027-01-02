@@ -84,6 +84,7 @@ export function handleFakeListMessages(params: {
 
 export type FakeLarkChat = {
   chatId: string
+  mode?: 'p2p'
   name?: string
   chatMode?: 'group' | 'topic' | 'p2p'
   groupMessageType?: 'chat' | 'thread'
@@ -292,7 +293,9 @@ export function handleFakeHistoryHttp(params: {
     params.sendJson(
       params.res,
       chat ? 200 : 400,
-      chat ? { code: 0, data: { name: chat.name } } : { code: 232011, msg: 'not in chat' }
+      chat
+        ? { code: 0, data: { name: chat.name, chat_mode: chat.mode ?? 'group' } }
+        : { code: 232011, msg: 'not in chat' }
     )
     return true
   }

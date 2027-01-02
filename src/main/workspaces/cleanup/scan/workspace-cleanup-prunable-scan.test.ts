@@ -1,10 +1,21 @@
 // Real Git: scanning, evaluating, and unregistering prunable worktrees whose directories were removed outside Orca.
 import { execFile } from 'node:child_process'
-import { chmod, mkdir, mkdtemp, readFile, realpath, rm, unlink, writeFile } from 'node:fs/promises'
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  unlink,
+  utimes,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { promisify } from 'node:util'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import type { Repo } from '#shared/repository/repo-types'
 import type { WorktreeMeta } from '#shared/worktree/meta-types'
@@ -83,16 +94,17 @@ function createRemovalContext(repo: Repo): WorktreeIpcContext {
       getProfileStorageDirectory: () => scratchDir
     },
     runtime: {
-      clearOptimisticReconcileToken: noop,
       parts: {
+        browser: { releaseRemovedWorktreeHostSessions: noop },
         commands: {
           acquireFileWatcherRemoval: () => Promise.resolve({ finish: () => resolved }),
           closeFileWatchersForRemoval: () => resolved
         },
+        ptyHost: { getPtyLivenessVerdict: () => null },
         stops: { stopTerminalsForWorktree: () => Promise.resolve({ stopped: 0 }) },
+        workspaces: { clearOptimisticReconcileToken: noop },
         workspaceRemoval: { publishWorktreeRemovalChange: noop }
-      },
-      releaseRemovedWorktreeHostSessions: noop
+      }
     },
     worktreeRemovalsInFlight: new Map(),
     options: {}
@@ -103,6 +115,7 @@ beforeEach(async () => {
   scratchDir = await realpath(await mkdtemp(join(tmpdir(), 'orca-cleanup-prunable-')))
 })
 afterEach(async () => {
+  vi.restoreAllMocks()
   await Promise.all(
     restoreChmodPaths
       .splice(0)
@@ -235,6 +248,35 @@ it('judges a multi-repo workspace by every repo and lists its companion only onc
 
   await git(['worktree', 'remove', join(scratchDir, 'beta', 'web')], web.path)
   expect(await scan()).toEqual([alpha, own, ['beta/api', ['unchanged'], [], []]])
+})
+
+it('dates a multi-repo workspace by its most recently used checkout', async () => {
+  const { api, store } = await createMultiRepoWorkspaces(['alpha'])
+  const now = Date.now() + 40 * 24 * 60 * 60 * 1000
+  vi.spyOn(Date, 'now').mockReturnValue(now)
+  const lastUse = async () => {
+    const { candidates } = await scanWorkspaceCleanup(store, {
+      worktreeIds: [`web::${join(scratchDir, 'alpha', 'web')}`],
+      refreshActivity: true
+    })
+    return candidates.map(({ reasons, lastActivityAt, activityUnreadable }) => [
+      reasons.includes('inactive'),
+      lastActivityAt === now,
+      activityUnreadable
+    ])
+  }
+  expect(await lastUse()).toEqual([[true, false, undefined]])
+
+  // Its project can be a plain folder by now; the checkout's cut-off reflog still counts.
+  api.kind = 'folder'
+  const reflog = join(api.path, '.git', 'worktrees', 'api', 'logs', 'HEAD')
+  const savedReflog = await readFile(reflog, 'utf8')
+  await writeFile(reflog, `${savedReflog}${'a'.repeat(40)} `)
+  expect(await lastUse()).toEqual([[true, false, true]])
+  await writeFile(reflog, savedReflog)
+
+  await utimes(join(api.path, '.git', 'worktrees', 'api', 'HEAD'), now / 1000, now / 1000)
+  expect(await lastUse()).toEqual([[false, true, undefined]])
 })
 
 it('keeps a companion checkout hidden while its workspace repo cannot be read', async () => {
@@ -446,4 +488,100 @@ describe('workspace cleanup scan and guarded unregistration for missing prunable
     )
     expect(await isRegistered(detachedWt)).toBe(false)
   })
+
+  // Renaming the contents away leaves the empty folder an unmounted drive leaves.
+  it.each([
+    { origin: 'created on', later: false },
+    // Git for Windows records no device, so a filled parent counts as proof there.
+    ...(process.platform === 'win32'
+      ? []
+      : [
+          { origin: 'created on', later: true },
+          { origin: 'moved to', later: true }
+        ])
+  ])(
+    'keeps a worktree $origin an unmounted drive registered (another created there since: $later)',
+    async ({ origin, later }) => {
+      const repoPath = join(scratchDir, 'repo')
+      await initRepo(repoPath)
+      const mount = join(scratchDir, 'mount')
+      const wt = join(mount, 'ws')
+      await mkdir(mount)
+      if (origin === 'created on') {
+        await addWt(repoPath, wt, 'feat/away')
+      } else {
+        await addWt(repoPath, join(scratchDir, 'inside'), 'feat/away')
+        await rename(join(scratchDir, 'inside'), wt)
+        await git(['worktree', 'repair', wt], repoPath)
+      }
+      await writeFile(join(wt, 'seed.txt'), 'edited\n')
+      const index = join(await git(['rev-parse', '--absolute-git-dir'], wt), 'index')
+      if (origin === 'created on') {
+        // The only entry's st_dev: a device this folder is not on.
+        const bytes = await readFile(index)
+        bytes.writeUInt32BE(0xabcdef, 28)
+        await writeFile(index, bytes)
+      }
+      const indexBefore = await readFile(index)
+      const registered = (await listWorktreesStrict(repoPath)).find(
+        (row) => row.branch === 'refs/heads/feat/away'
+      )!
+      await rename(wt, join(scratchDir, 'unmounted'))
+      if (later) {
+        await addWt(repoPath, join(mount, 'later'), 'feat/later')
+      }
+
+      const repo = makeRepo(repoPath)
+      const worktreeId = `${repo.id}::${registered.path}`
+      const { candidates, scannedAt } = await scanWorkspaceCleanup(createScanStore(repo), {
+        worktreeIds: [worktreeId]
+      })
+      const policy: ResolvedWorkspaceCleanupPolicy = {
+        source: 'global',
+        inactiveActionSupported: true,
+        rules: {
+          ...getDefaultWorkspaceCleanupRules(),
+          inactive: { enabled: true, afterDays: 30, action: 'delete' }
+        }
+      }
+      expect(evaluateWorkspaceCleanup(candidates[0], policy, scannedAt)).toEqual({
+        action: 'keep',
+        cause: 'git-unknown',
+        reason: 'inactive'
+      })
+      // The scan can predate the unmount, so removal has to check too.
+      expect(
+        await executeWorktreeRemoval(
+          createRemovalContext(repo),
+          { worktreeId, force: false, requireMissingCheckout: true },
+          repo,
+          repo.id,
+          registered.path,
+          'local'
+        )
+      ).toEqual({ replacementCheckoutAtPath: true, replacementCheckoutUnconfirmed: true })
+
+      await rename(join(scratchDir, 'unmounted'), wt)
+      const indexAfter = await readFile(index)
+      expect(indexAfter.length).toBe(indexBefore.length)
+      expect(indexAfter.equals(indexBefore)).toBe(true)
+      expect(await git(['status', '--short'], wt)).toBe('M seed.txt')
+    }
+  )
+
+  // Git for Windows records no device, so an empty parent there stays unproven.
+  it.skipIf(process.platform === 'win32')(
+    'still cleans up a hand-deleted worktree that leaves its parent folder empty',
+    async () => {
+      const repo = makeRepo(join(scratchDir, 'repo'))
+      await initRepo(repo.path)
+      const wt = join(scratchDir, 'workspaces', 'only')
+      await addWt(repo.path, wt, 'feat/only')
+      await rmDir(wt)
+      const { candidates } = await scanWorkspaceCleanup(createScanStore(repo), {
+        worktreeIds: [`${repo.id}::${wt}`]
+      })
+      expect(candidates[0].git).toMatchObject({ missingCheckout: true, clean: true })
+    }
+  )
 })

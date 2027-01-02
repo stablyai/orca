@@ -4,7 +4,7 @@ import { OrcaRuntimeService } from '../../orca-runtime'
 import {
   _resetHiddenRendererPtyDeliveryGateForTest,
   markHiddenRendererPty
-} from '../../../ipc/pty/delivery/pty-hidden-delivery-gate'
+} from '../../../pty/delivery/pty-hidden-delivery-gate'
 import { _resetTerminalModelQueryAuthorityForTest } from './terminal-model-query-authority'
 import {
   _resetTerminalViewAttributesForTest,
@@ -13,9 +13,9 @@ import {
 import type {
   TerminalViewAttributes,
   TerminalViewRgb
-} from '../../../../shared/terminal/protocol/queries/terminal-view-attributes'
+} from '#shared/terminal/protocol/queries/terminal-view-attributes'
 import { partialRuntimeStore } from '../../construction/test-context/runtime-store-partial-fixture'
-import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
+import type { TerminalInputKind } from '#shared/terminal/input/terminal-input-kind'
 
 const QUERY_BATCH = '\x1b[c\x1b]11;?\x07\x1b[?996n'
 
@@ -57,7 +57,7 @@ function createResponderRuntime(opts: { rendererBuffer?: RendererBufferStub } = 
   const runtime = new OrcaRuntimeService(store)
   const replies: { ptyId: string; data: string }[] = []
   const inputKinds: TerminalInputKind[] = []
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: (ptyId, data, inputKind) => {
       replies.push({ ptyId, data })
       inputKinds.push(inputKind)
@@ -117,9 +117,9 @@ describe('reply ownership matrix', () => {
     const { runtime, replies } = createResponderRuntime()
     setTerminalViewAttributes(viewAttributes())
     markHiddenRendererPty('pty-r')
-    const releaseA = runtime.registerRemoteTerminalViewSubscriber('pty-r')
-    const releaseB = runtime.registerRemoteTerminalViewSubscriber('pty-r')
-    expect(runtime.hasRemoteTerminalViewSubscriber('pty-r')).toBe(true)
+    const releaseA = runtime.parts.views.registerRemoteTerminalViewSubscriber('pty-r')
+    const releaseB = runtime.parts.views.registerRemoteTerminalViewSubscriber('pty-r')
+    expect(runtime.parts.views.hasRemoteTerminalViewSubscriber('pty-r')).toBe(true)
 
     runtime.parts.ingestion.onPtyData('pty-r', QUERY_BATCH, Date.now())
     await settle(runtime, 'pty-r')
@@ -127,13 +127,13 @@ describe('reply ownership matrix', () => {
 
     releaseA()
     releaseA()
-    expect(runtime.hasRemoteTerminalViewSubscriber('pty-r')).toBe(true)
+    expect(runtime.parts.views.hasRemoteTerminalViewSubscriber('pty-r')).toBe(true)
     runtime.parts.ingestion.onPtyData('pty-r', QUERY_BATCH, Date.now())
     await settle(runtime, 'pty-r')
     expect(replies).toEqual([])
 
     releaseB()
-    expect(runtime.hasRemoteTerminalViewSubscriber('pty-r')).toBe(false)
+    expect(runtime.parts.views.hasRemoteTerminalViewSubscriber('pty-r')).toBe(false)
     runtime.parts.ingestion.onPtyData('pty-r', QUERY_BATCH, Date.now())
     await settle(runtime, 'pty-r')
     expect(replies.map((reply) => reply.data)).toEqual([
@@ -280,7 +280,7 @@ describe('restore color state (#58726)', () => {
     expect(
       runtime.parts.screens.readHeadlessTerminalColorState(
         'pty-restore',
-        runtime.getPtyOutputSequence('pty-restore')
+        runtime.parts.output.getPtyOutputSequence('pty-restore')
       )
     ).toEqual({
       ansiReset: true,
@@ -304,7 +304,7 @@ describe('restore color state (#58726)', () => {
     expect(
       runtime.parts.screens.readHeadlessTerminalColorState(
         'pty-lag',
-        runtime.getPtyOutputSequence('pty-lag')
+        runtime.parts.output.getPtyOutputSequence('pty-lag')
       )
     ).toBeUndefined()
   })

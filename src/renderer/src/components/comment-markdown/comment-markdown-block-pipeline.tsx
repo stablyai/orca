@@ -2,8 +2,7 @@ import type { Root } from 'mdast'
 import React from 'react'
 import remend from 'remend'
 import Markdown from 'react-markdown'
-import { unified, type Processor } from 'unified'
-import remarkParse from 'remark-parse'
+import { maskCodexFileCitations } from '#shared/native-chat/file-access/codex-file-citation'
 import type { CommentMarkdownExtension } from './CommentMarkdown'
 import { useChatMathRendering } from './chat-markdown-math-rendering'
 import { rehypeWordFade } from './comment-markdown-word-fade'
@@ -11,6 +10,11 @@ import {
   CommentMarkdownClosingFenceContext,
   createClosingFenceCheck
 } from './comment-markdown-code-fence'
+import {
+  sharedRehypePlugin,
+  sharedRemarkPlugin,
+  sharedRemarkProcessor
+} from './comment-markdown-processors'
 import {
   repairStreamingBlock,
   splitMarkdownTopLevelBlocks,
@@ -80,9 +84,13 @@ export const MemoizedMarkdown = React.memo(function DeferredMarkdown({
   ...props
 }: MemoizedMarkdownProps) {
   const renderMath = useChatMathRendering(math)
+  // Only text that arrives in steps renders often enough to keep a processor for its plugins.
+  const repeats = block !== undefined || fadeFrom !== undefined
   const plugins = React.useMemo<RehypePlugins>(
     () => [
-      ...(props.rehypePlugins ?? []),
+      ...(props.rehypePlugins && repeats
+        ? [sharedRehypePlugin(props.rehypePlugins)]
+        : (props.rehypePlugins ?? [])),
       ...(math ? [renderMath] : []),
       ...(fadeFrom === undefined
         ? []
@@ -99,24 +107,15 @@ export const MemoizedMarkdown = React.memo(function DeferredMarkdown({
             ] satisfies RehypePlugins[number]
           ])
     ],
-    [props.rehypePlugins, math, renderMath, fadeFrom, fadeHoldFrom, fadeHoldTo, fadeBase]
+    [props.rehypePlugins, repeats, math, renderMath, fadeFrom, fadeHoldFrom, fadeHoldTo, fadeBase]
   )
   const parsedPlugins = React.useMemo<RemarkPlugins>(() => {
-    if (!block?.tree) {
+    if (!props.remarkPlugins || !repeats) {
       return props.remarkPlugins ?? []
     }
-    const tree = block.tree
-    const source = markdownBlockContent(block)
-    // Transforms mutate mdast; each render owns a fresh copy of the pristine parse.
-    function reuseParsedBlock(this: Processor): void {
-      const parse = this.parser
-      if (!parse) {
-        return
-      }
-      this.parser = (value, file) => (value === source ? structuredClone(tree) : parse(value, file))
-    }
-    return [...(props.remarkPlugins ?? []), reuseParsedBlock]
-  }, [block, props.remarkPlugins])
+    const parsed = block?.tree && { source: markdownBlockContent(block), tree: block.tree }
+    return [sharedRemarkPlugin(props.remarkPlugins, parsed)]
+  }, [block, repeats, props.remarkPlugins])
   const drawn = props.children ?? ''
   const checkClosingFence = React.useMemo(
     () =>
@@ -145,7 +144,7 @@ export function useMarkdownBlocks(
   extension?: CommentMarkdownExtension,
   rendersAsText?: HtmlRendersAsText
 ) {
-  const parser = React.useMemo(() => unified().use(remarkParse).use(plugins), [plugins])
+  const parser = sharedRemarkProcessor(plugins)
   const blocks = useBlockSplit(content, growing, math, parser, extension, rendersAsText)
   const last = blocks.at(-1)
   // Keep the authored block for the next split and for fade and fence offsets.
@@ -153,10 +152,12 @@ export function useMarkdownBlocks(
     if (!growing || !last || last.literalMath) {
       return
     }
-    const text = remend(last.text, {
+    const masked = math ? maskCodexFileCitations(last.text) : null
+    const closed = remend(masked?.text ?? last.text, {
       linkMode: 'text-only',
       ...(math ? { katex: false, inlineKatex: false } : {})
     })
+    const text = masked?.restore(closed) ?? closed
     if (text === last.text) {
       return
     }

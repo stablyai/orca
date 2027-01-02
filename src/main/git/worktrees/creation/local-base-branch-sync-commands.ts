@@ -1,4 +1,4 @@
-import { normalizeRuntimePathForLocalPlatform } from '../../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForLocalPlatform } from '#shared/file-access/cross-platform-path'
 import {
   reconcileUncertainSync,
   syncLocalBaseBranchToRemote,
@@ -6,8 +6,8 @@ import {
   type LocalBaseBranchSyncRequest,
   type LocalBaseBranchSyncResult,
   type LocalBaseBranchUndoResult
-} from '../../../../shared/worktree/base-refs/local-base-branch-sync'
-import type { LocalBaseBranchGit } from '../../../../shared/worktree/base-refs/local-base-branch-fast-forward'
+} from '#shared/worktree/base-refs/local-base-branch-sync'
+import type { LocalBaseBranchGit } from '#shared/worktree/base-refs/local-base-branch-fast-forward'
 import { runWithGitReadCacheInvalidation } from '../../source-control/git-read-cache-invalidation'
 import type { GitWorktreeExecOptions } from '../worktree-operation-options'
 import { gitCommonDirPath, localBaseBranchGit } from './worktree-base-refresh'
@@ -75,7 +75,7 @@ function pruneReceipts(now: number): void {
 
 /** The repository's identity: a linked checkout prints an absolute (under WSL, Linux) path, the main one a relative one.
  *  Byte-exact on Linux, where names that differ only in Unicode form are different repositories. */
-export async function localBaseBranchCommonDir(
+async function localBaseBranchCommonDir(
   git: Pick<LocalBaseBranchGit, 'exec'>,
   repoPath: string,
   options: Pick<GitWorktreeExecOptions, 'wslDistro'>,

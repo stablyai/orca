@@ -1,13 +1,13 @@
 // A shared agent's workspaces on this host: its home and every workspace its lineage nests under it
 // (its workers' worktrees and theirs), by the same parent rules that name a `worktree.ps` row's bot.
-import { folderWorkspaceToWorktree } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { folderWorkspaceToWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
 import {
   folderWorkspaceKey,
   workspaceKeyOfRow,
   worktreeWorkspaceKey,
   type WorkspaceKey
-} from '../../../../shared/workspace/identity/workspace-scope'
-import type { Worktree } from '../../../../shared/worktree/types'
+} from '#shared/workspace/identity/workspace-scope'
+import type { Worktree } from '#shared/worktree/types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { botHomeLookup } from './runtime-worktree-ps-summaries'
 
@@ -18,6 +18,8 @@ export type AgentWorkspaceSet = {
   repoIds: ReadonlySet<string>
   /** The project groups its repos and folders sit in. */
   groupIds: ReadonlySet<string>
+  /** The one its Home sits in. */
+  homeGroupId?: string
 }
 
 /** Null when the bot is not on this host. */
@@ -55,7 +57,8 @@ export function collectAgentWorkspaceSet(
       groupIds.add(repo.projectGroupId)
     }
   }
-  return { homeKey, keys, repoIds, groupIds }
+  const homeGroupId = store?.getFolderWorkspace?.(bot.folderWorkspaceId)?.projectGroupId
+  return { homeKey, keys, repoIds, groupIds, homeGroupId }
 }
 
 /** Whether `id` (a row id, a bare worktree id or a workspace key) is one of the agent's workspaces. */

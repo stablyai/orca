@@ -1,16 +1,17 @@
 // Local workspace probes and PR-only git-HEAD reads for BotWorkRuntime.
 import { access } from 'node:fs/promises'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
-import { isFolderWorkspaceInstanceId, splitWorktreeId } from '../../../shared/worktree/id'
-import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
-import { readWorkspaceReviewPR } from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
-import { getGitHubPRCacheKeyCandidates } from '../../../shared/github/cache/github-cache-key'
+} from '#shared/execution-host/execution-host'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import { isFolderWorkspaceInstanceId, splitWorktreeId } from '#shared/worktree/id'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import { readWorkspaceReviewPR } from '#shared/sidebar-list/feed-facts/workspace-review-facts'
+import { getGitHubPRCacheKeyCandidates } from '#shared/github/cache/github-cache-key'
 import { canonicalWorktreePath } from '../../git/worktrees/catalog/worktree-path-comparison'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { ScopedWorktreeReads } from '../../runtime/workspaces/catalog/scoped-worktree-row-resolution'
@@ -67,15 +68,6 @@ export function repoMatchesPrCacheKeys(repo: BotWorkRepo, keys: readonly string[
   return keys.some((key) => active.some((prefix) => key.startsWith(prefix)))
 }
 
-async function pathExists(targetPath: string): Promise<boolean> {
-  try {
-    await access(targetPath)
-    return true
-  } catch {
-    return false
-  }
-}
-
 /** `check`'s answer under `key`, asked once per batch (in-flight calls coalesce). */
 function existsOnce(
   key: string,
@@ -106,14 +98,21 @@ export async function isLocalWorkspaceGone(
   if (
     await existsOnce(
       `worktree:${parsed.worktreePath}`,
-      () => pathExists(parsed.worktreePath),
+      () =>
+        access(parsed.worktreePath).then(
+          () => true,
+          (error) => !isDefinitiveAbsence(error)
+        ),
       exists
     )
   ) {
     return false
   }
   // Probe the repo path fresh on a missing worktree so a volume lost mid-batch never closes rows.
-  return pathExists(repo.path)
+  return access(repo.path).then(
+    () => true,
+    () => false
+  )
 }
 
 function toBotWorkPullRequest(pr: CachedPr): NonNullable<BotWorkWorkspace['pullRequest']> {

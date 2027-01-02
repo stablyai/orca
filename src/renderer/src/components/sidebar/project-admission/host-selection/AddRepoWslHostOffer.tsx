@@ -5,7 +5,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { addOnThisComputerLabel } from '@/lib/workspace/creation/wsl-host-windows-drive-refusal-toast'
 import { useAppStore } from '@/store/index'
-import type { AddRepoExistingWorkspaceSource } from '../../../../../../shared/telemetry/schemas/telemetry-property-schemas'
+import { appStoreActions } from '@/store/actions'
+import type { AddRepoExistingWorkspaceSource } from '#shared/telemetry/schemas/telemetry-property-schemas'
 import { addWslHostDistro } from '@/runtime/hosts/wsl/add-wsl-host-distro'
 import { wslHostAddRefusalMessage } from '@/runtime/hosts/wsl/wsl-host-failure-text'
 import {
@@ -14,10 +15,13 @@ import {
   runWslDistroAsHost,
   type WslHostOffer
 } from '@/runtime/hosts/wsl/wsl-host-offer-actions'
-import { moveWslHostOfferProject } from '../../../wsl-move/wsl-host-offer-move'
+import { moveWslHostOfferProject } from '../../../wsl-move/start-move/wsl-host-offer-move'
+import { WslHostSetupFailureButtons } from '../../../wsl-move/WslHostSetupFailureButtons'
+import type { WslHostAddResult } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { runWithFinally } from '@/lib/run-with-finally'
-import { isWslHostsSettingOn } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
+import { useWslHostAddProgressText } from '@/runtime/hosts/wsl/use-wsl-host-add-progress-text'
+import { isWslHostsSettingOn } from '#shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 
 /** Inline in the add-project flow: run the `\\wsl.localhost` path's distro as a host instead. */
 export function AddRepoWslHostOffer({
@@ -34,12 +38,15 @@ export function AddRepoWslHostOffer({
 }): React.JSX.Element {
   const t = useTranslate()
   const [busy, setBusy] = useState<'accept' | 'decline' | null>(null)
+  const progress = useWslHostAddProgressText(busy === 'accept' ? offer.distro : null)
   const [error, setError] = useState<string | null>(null)
+  const [failure, setFailure] = useState<Extract<WslHostAddResult, { ok: false }> | null>(null)
   const { distro } = offer
 
   const accept = async (): Promise<void> => {
     setBusy('accept')
     setError(null)
+    setFailure(null)
     await runWithFinally(
       async () => {
         try {
@@ -61,6 +68,7 @@ export function AddRepoWslHostOffer({
               })
           if (refusal) {
             setError(wslHostAddRefusalMessage(refusal))
+            setFailure(refusal)
           } else {
             await addOnNewHost?.()
           }
@@ -105,16 +113,26 @@ export function AddRepoWslHostOffer({
       </p>
       {busy === 'accept' ? (
         <p className="text-2xs text-muted-foreground" aria-live="polite">
-          {t(
-            'auto.components.sidebar.AddWslHostFormPanel.addingHint',
-            'Installing and starting the Orca server in the distro. The first time can take a minute.'
-          )}
+          {progress ??
+            t(
+              'auto.components.sidebar.AddWslHostFormPanel.addingHint',
+              'Installing and starting the Orca server in the distro. The first time can take a minute.'
+            )}
         </p>
       ) : null}
       {error ? (
         <p role="alert" className="text-2xs text-destructive wrap-anywhere">
           {error}
         </p>
+      ) : null}
+      {failure ? (
+        <WslHostSetupFailureButtons
+          refusal={failure}
+          onLeave={(openSettings) => {
+            appStoreActions.closeModal()
+            openSettings()
+          }}
+        />
       ) : null}
       <div className="flex flex-wrap gap-2">
         <Button size="sm" onClick={() => void accept()} disabled={busy !== null}>

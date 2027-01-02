@@ -1,7 +1,7 @@
-import { deriveAccountQuotaDemand } from '../../../../shared/agent-accounts/next-account-in-order'
+import { deriveAccountQuotaDemand } from '#shared/agent-accounts/next-account-in-order'
 import type { PaneRestartWorker } from '../lifecycle/pane-restart-worker'
-import { awaitWithinDeadline } from '../../../../shared/concurrency/promise-timeout-fallback'
-import { cutCooldownResetAt } from '../../../../shared/settings/host-owned-settings'
+import { awaitWithinDeadline } from '#shared/concurrency/promise-timeout-fallback'
+import { cutCooldownResetAt } from '#shared/settings/host-owned-settings'
 import { UNNAMED_LOGIN } from '../../../antigravity/login/agy-login-key'
 import { automaticSwitchCutIdentity } from '../../../providers/accounts/automatic-account-switch'
 import { trackTerminalSwitchContinued } from '../../../telemetry/automatic-account-switch-telemetry'
@@ -193,6 +193,7 @@ export async function continueLimitedTerminal(
     deps: TerminalUsageLimitDeps
     now: number
     deadline: number
+    atRest: () => boolean
     canContinue: () => boolean
   }
 ): Promise<TerminalLimitSwitchOutcome> {
@@ -253,7 +254,7 @@ export async function continueLimitedTerminal(
     return UNMOVED
   }
   const denied = prediction || onward?.cause === 'quota'
-  const reason = terminalSwitchReasonOutcome(switched.value, adapter, denied)
+  const reason = terminalSwitchReasonOutcome(switched.value, adapter.label, denied)
   const freshLimit = recordOffHost()
   if (
     reason &&
@@ -265,12 +266,25 @@ export async function continueLimitedTerminal(
   if (agy && !ackFollow()) {
     return UNMOVED
   }
+  const moved = switched.value && !('reasons' in switched.value) ? switched.value : undefined
+  const hop = moved?.hop ?? 0
   const outcome = await moveLimitedTerminalPane({
     ...args,
     mover: deps.paneMover(),
     originalCut,
+    hop,
     originalId
   })
-  trackTerminalSwitchContinued(adapter.provider, switched.value, outcome, deps.now() - turnEndedAt)
-  return outcome
+  if (moved || outcome.outcome === 'moved') {
+    trackTerminalSwitchContinued(
+      adapter.provider,
+      hop,
+      outcome.outcome === 'moved' && outcome.continued,
+      outcome.reason,
+      deps.now() - turnEndedAt,
+      adapter.provider === 'codex' ? undefined : args.row.state === 'working'
+    )
+  }
+  const { reason: _telemetry, ...result } = outcome
+  return result
 }

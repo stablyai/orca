@@ -1,5 +1,5 @@
 import { ipcMain, webContents, type WebContents } from 'electron'
-import { BROWSER_CLIENT_PAGE_RENDERER_REPLY_CHANNEL } from '../../../../shared/browser/client-hosting/browser-client-page-renderer-protocol'
+import { BROWSER_CLIENT_PAGE_RENDERER_REPLY_CHANNEL } from '#shared/browser/client-hosting/browser-client-page-renderer-protocol'
 import { registerRendererDocumentNavigation } from '../../../window/security/renderer-document-navigation'
 import { browserRouteWebContentsRegistry } from '../../routing/sessions/browser-route-session-runtime'
 import type { BrowserClientPageRenderer } from './browser-client-page-renderer-contract'
@@ -10,7 +10,7 @@ let rendererBridges: BrowserClientPageRendererBridgeRegistry | null = null
 const rendererWaiters = new Set<() => void>()
 const earlyAttachHooks = new WeakMap<WebContents, () => void>()
 
-export function attachBrowserClientPageRenderer(
+function attachBrowserClientPageRenderer(
   renderer: BrowserClientPageRendererEndpoint,
   options?: { primary?: boolean; ifUnattached?: boolean }
 ): void {
@@ -36,9 +36,7 @@ export function whenBrowserClientPageRendererAvailable(listener: () => void): vo
   }
 }
 
-export function retireBrowserClientPageRenderer(
-  renderer: BrowserClientPageRendererEndpoint
-): boolean {
+function retireBrowserClientPageRenderer(renderer: BrowserClientPageRendererEndpoint): boolean {
   return rendererBridges?.retireRenderer(renderer) ?? false
 }
 

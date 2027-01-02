@@ -1,4 +1,4 @@
-import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '../../../../../../../shared/orchestration/orchestration-session-caller-codes'
+import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '#shared/orchestration/orchestration-session-caller-codes'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import {
@@ -7,12 +7,7 @@ import {
 } from '../../../../../orchestration/workers/archives/worker-output-archive'
 import type { WorkerTerminalResourceRow } from '../../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
 import type { WorkerReleaseReceipt } from './worker-release-completion'
-import { releaseUnknownRecovery } from './worker-release-unknown-recovery'
-import {
-  archiveSummary,
-  receiptForUnchangedRelease,
-  unknownWriteApplied
-} from './worker-terminal-resource-presentation'
+import { leaveReleaseUnknown } from './worker-release-unknown-recovery'
 import { captureWorkerResumeSession } from '../follow-up/worker-resume-session-capture'
 
 /** Record where release output lives; unverifiable structured sessions finish release_unknown instead of retrying forever as requested. A fresh request may retry. */
@@ -31,24 +26,7 @@ export function captureWorkerReleaseArchive(
     if (!capture.structuredWorker || !isUnverifiableSessionRefusal(error)) {
       throw error
     }
-    const unknown = db.terminalArchives.markWorkerTerminalReleaseUnknown(
-      resource.id,
-      error.message,
-      dispatchId
-    )
-    if (!unknownWriteApplied(unknown, dispatchId)) {
-      return { receipt: receiptForUnchangedRelease(dispatchId, unknown) }
-    }
-    return {
-      receipt: {
-        dispatchId,
-        state: 'release_unknown',
-        processAction: 'none',
-        archive: archiveSummary(unknown),
-        lastError: unknown.release_error ?? error.message,
-        recovery: releaseUnknownRecovery(dispatchId)
-      }
-    }
+    return { receipt: leaveReleaseUnknown(db, dispatchId, resource.id, error.message) }
   }
 }
 

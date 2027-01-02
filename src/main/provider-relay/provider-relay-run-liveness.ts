@@ -1,8 +1,8 @@
 export { unroutedProviderRelayRunLiveness } from './provider-relay-unrouted-run-liveness'
-import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
-import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
-import type { AgentSessionDeathEvidence } from '../../shared/agent-session/lifecycle/leases/agent-session-death-evidence'
-import type { AgentSessionProcessIdentity } from '../../shared/agent-session/lifecycle/agent-session-record'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { AgentSessionDeathEvidence } from '#shared/agent-session/lifecycle/leases/agent-session-death-evidence'
+import type { AgentSessionProcessIdentity } from '#shared/agent-session/lifecycle/agent-session-record'
 import { providerRelayChannel, providerRelayChannelBound } from './provider-relay-channel'
 import { hasAttachedProviderRelayId } from './provider-relay-attached-agents'
 import { retainProviderRelayObservation, settleProviderRelay } from './provider-relay-ownership'
@@ -232,18 +232,21 @@ async function decide(
   }
   // Its daemon start can't answer: only proven process exit ends the run. A daemon can lose its
   // endpoint and keep its agents, and a supervised agent may outlive its daemon for a grace.
-  const proven = await processesProvenGone(
-    record,
-    ask === null
-      ? null
-      : {
-          chatKey: record.sessionId,
-          current: () => providerRelayRunAskAwaitsProof(record.sessionId, ask)
-        },
-    placement,
-    waitMs,
-    requireTreeCloseProof
-  )
+  const proven =
+    placement.idleStopped && !requireTreeCloseProof
+      ? 'agent-gone'
+      : await processesProvenGone(
+          record,
+          ask === null
+            ? null
+            : {
+                chatKey: record.sessionId,
+                current: () => providerRelayRunAskAwaitsProof(record.sessionId, ask)
+              },
+          placement,
+          waitMs,
+          requireTreeCloseProof
+        )
   if (
     proven !== 'unproven' &&
     (ask === null || providerRelayRunAskAwaitsProof(record.sessionId, ask))

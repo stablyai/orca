@@ -18,6 +18,8 @@ vi.mock('../images/native-chat-image-visibility', () => ({
 }))
 
 vi.mock('./native-chat-visual-read-client', () => ({
+  nativeChatVisualKey: (id: { sessionId: string; file: string }) =>
+    JSON.stringify(['local', id.sessionId, id.file]),
   peekCachedNativeChatVisual: (id: { file: string }) => ({
     path: `/repo/${id.file}`,
     html: '<p>chart</p>',

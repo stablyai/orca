@@ -1,5 +1,5 @@
-import { describeUnconfirmedAgentStop } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { describeUnconfirmedAgentStop } from '#shared/terminal/pty/lifecycle/pty-liveness-verdict'
+import { errorMessage } from '#shared/errors/error-message'
 import type { RemoteDispatchAttachmentRow } from '../db/orchestration-records'
 import type {
   WorkerTerminalArchiveRow,
@@ -72,7 +72,7 @@ async function requestRemoteAttachmentRelease(
 > {
   const { runtime, attachment } = args
   const { dispatch_id: dispatchId } = attachment
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   let storedArchive
   try {
     storedArchive = db.terminalArchives.getWorkerTerminalArchive(dispatchId)
@@ -147,7 +147,7 @@ async function completeRemoteAttachmentRelease(
 ): Promise<RemoteReleaseReceipt> {
   const { runtime, attachment, observation } = args
   const { dispatch_id: dispatchId } = attachment
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const { terminalArchives: archives } = db
   if (!observation.exact || !observation.terminal) {
     if (args.mode !== 'recovery') {

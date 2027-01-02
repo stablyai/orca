@@ -12,8 +12,8 @@ import {
   normalizeWorkspaceId,
   normalizeWorkspaceSelection
 } from './ipc-args'
-import { clampLinearIssueListLimit } from '../../../shared/linear/issue-read-limits'
-import type { LinearWorkspaceSelection } from '../../../shared/linear/workspace-types'
+import { clampLinearIssueListLimit } from '#shared/linear/issue-read-limits'
+import type { LinearWorkspaceSelection } from '#shared/linear/workspace-types'
 
 export function registerLinearProjectHandlers(ipc: IpcHandleRegistrar): void {
   ipc.handle(

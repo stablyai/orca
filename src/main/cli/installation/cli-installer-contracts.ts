@@ -1,4 +1,4 @@
-import type { CliInstallMethod } from '../../../shared/cli/cli-install-types'
+import type { CliInstallMethod } from '#shared/cli/cli-install-types'
 import type { WindowsUserPathReadResult } from '../command-paths/windows-user-path-registry'
 
 export type CliInstallerOptions = {
@@ -10,6 +10,7 @@ export type CliInstallerOptions = {
   appPath?: string
   homePath?: string
   localAppDataPath?: string
+  shellPath?: string
   processPathEnv?: string | null
   commandPathOverride?: string | null
   /** Override the default macOS path to test fallback when /usr/local/bin is absent. */
