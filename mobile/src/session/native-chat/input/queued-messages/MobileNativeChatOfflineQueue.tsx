@@ -8,6 +8,7 @@ import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { MobileQueuedMessageCard } from './mobile-structured-queued-message-cards'
 import type { MobileNativeChatOfflineQueue as Queue } from '../../composer/delivery/use-mobile-native-chat-offline-sends'
+import type { MobileNativeChatHostOutage } from '../../status/mobile-native-chat-host-outage'
 import { MobileNativeChatQueuedMessages } from './MobileNativeChatQueuedMessages'
 import { MobileNativeChatNoticeContext } from '../../transcript/notices/mobile-native-chat-notice-context'
 
@@ -17,18 +18,21 @@ const PAUSED = { reason: 'failed' } as const
 export function MobileNativeChatOfflineQueue({
   queue,
   agent,
-  sessionId
+  sessionId,
+  hostOutage
 }: {
   queue: Queue
   agent?: string | null
   sessionId: string | null
+  /** What the card under it says, which can be when these send. */
+  hostOutage?: MobileNativeChatHostOutage | null
 }): React.JSX.Element | null {
   const t = useMobileTranslation()
   const clipboard = useClipboardWriter()
   const { hostName } = useContext(MobileNativeChatNoticeContext)
   const member = isBotGroupMemberSession(sessionId)
   const { ready } = queue
-  const { offline } = queue.composerLock
+  const waits = queue.composerLock.offline && !hostOutage?.tellsSends
   const agentGone = queue.lockReason === 'agent-exited'
   const cards = useMemo(() => {
     let prior = agent ?? undefined
@@ -71,7 +75,7 @@ export function MobileNativeChatOfflineQueue({
                         'chat.offlineQueue.waitingForAgent',
                         'Sends when the agent is running again'
                       )
-                    : offline
+                    : waits
                       ? hostName
                         ? t('chat.offlineQueue.waitingFor', 'Sends when {{host}} is back', {
                             host: hostName
@@ -98,7 +102,7 @@ export function MobileNativeChatOfflineQueue({
       })
     }
     return built
-  }, [agent, agentGone, hostName, member, offline, queue.sends, ready, t])
+  }, [agent, agentGone, hostName, member, waits, queue.sends, ready, t])
   if (cards.length === 0) {
     return null
   }

@@ -30,22 +30,6 @@ export const stylesSheet = themedStyleSheet((colors, scheme) => ({
     paddingHorizontal: spacing.lg,
     paddingBottom: spacing.xs
   },
-  sendError: {
-    alignItems: 'center',
-    paddingHorizontal: spacing.md,
-    paddingBottom: spacing.xs
-  },
-  sendErrorRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm
-  },
-  sendErrorText: {
-    ...type.chatMeta,
-    flexShrink: 1,
-    color: colors.statusRed,
-    fontWeight: '600'
-  },
   floatingControls: {
     position: 'absolute',
     right: spacing.md,
@@ -102,23 +86,6 @@ export const stylesSheet = themedStyleSheet((colors, scheme) => ({
   },
   retryPillPressed: {
     opacity: feedback.pressedOpacity
-  },
-  agentNoticeActions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.xs
-  },
-  primaryPill: {
-    backgroundColor: colors.surfaceBright,
-    borderColor: colors.surfaceBright
-  },
-  primaryPillLabel: {
-    color: colors.bgBase
-  },
-  pillDisabled: {
-    opacity: 0.5
   },
   retryPillLabel: {
     ...type.chatMeta,

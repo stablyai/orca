@@ -3233,7 +3233,9 @@
       "sourceControl": "Source control",
       "itemsNeedYou": "Items, {{count}} need you",
       "items": "Items",
-      "tabsAndFiles": "Tabs and files"
+      "tabsAndFiles": "Tabs and files",
+      "notPaired": "Not paired",
+      "limitReached": "Limit reached"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Agent history",
@@ -5685,6 +5687,12 @@
       "download": "One-time {{size}} MB download. It's shared by {{agent}} chats on the computer running this chat.",
       "downloadNoSize": "One-time download. It's shared by {{agent}} chats on the computer running this chat.",
       "downloadShort": "{{size}} MB download"
+    },
+    "stateCard": {
+      "paused": "{{bot}} takes no messages until you resume it.",
+      "unpaired": "{{host}} no longer accepts this phone.",
+      "savedAt": "Chat from {{time}}",
+      "sentence": "{{text}}. "
     }
   },
   "sourceControl": {
@@ -6448,7 +6456,8 @@
       "connectLinear": "Connect Linear",
       "source": "Create in",
       "linearTeamsFailed": "Couldn't load Linear teams.",
-      "linearTeamsEmpty": "No Linear teams found. Check the Linear connection on your computer."
+      "linearTeamsEmpty": "No Linear teams found. Check the Linear connection on your computer.",
+      "draftLoadFailed": "Couldn’t load your draft"
     },
     "filterPickers": {
       "switchWorkspaceFailed": "Failed to switch workspace",
@@ -9817,6 +9826,18 @@
       "agentCopies_one": "{{agents}} keeps its own copy of the chats.",
       "agentCopies_other": "{{agents}} keep their own copies of the chats.",
       "copiesLeft": "Some chats may still be in {{agents}}."
+    },
+    "people": {
+      "title": "People",
+      "admin": "Admin",
+      "member": "Member",
+      "declined": "Declined",
+      "emailNotSent": "Email not sent",
+      "invited": "Invited"
+    },
+    "member": {
+      "askAdmin": "Only an Admin can do this. Ask {{names}}.",
+      "adminOnly": "Only an Admin can do this."
     }
   },
   "mobileWebShell": {

@@ -5310,7 +5310,6 @@
         "48565a32bc": "다운로드 다시 시도",
         "933c6fdf5b": "활성화 및 다시 시작",
         "1339b82cee": "HTTP/2 다운로드가 차단됨",
-        "7274ef6e59": "도움말 닫기",
         "a726967bd3": "닫기",
         "e944c2de43": "업데이트 확인이 차단됨",
         "5b309b19f3": "업데이트가 설치되지 않음",
@@ -21769,6 +21768,7 @@
       "ZoomOverlay": {
         "uiZoom": "UI 확대/축소",
         "editorZoom": "편집기 확대/축소",
+        "chatZoom": "채팅 확대/축소",
         "terminalZoom": "터미널 확대/축소"
       },
       "issueCopy": {
@@ -25207,8 +25207,8 @@
     },
     "settings": {
       "TerminalInteraction": {
-        "animateSplits": "터미널 분할 애니메이션",
-        "animateSplitsDescription": "터미널을 분할하거나 닫을 때 창 크기를 부드럽게 조정합니다.",
+        "animateSplits": "창 변경 애니메이션",
+        "animateSplitsDescription": "창을 분할, 확대, 복원하거나 터미널을 닫을 때 창 크기를 부드럽게 조정합니다.",
         "equalizeSplits": "터미널 분할 균등화",
         "equalizeSplitsDescription": "창을 분할하거나 닫을 때 행 또는 열의 공간을 균등하게 공유합니다.",
         "balance": "균형",
@@ -25389,7 +25389,7 @@
         "promptSuggestionsPredictorDisabledNote": "{{agent}}이(가) 비활성화되었습니다. 다시 활성화하거나 다른 제안 생성 에이전트를 선택할 때까지 추가 요청 제안이 일시 중지됩니다.",
         "promptSuggestionsPredictorDisabledRemoteNote": "{{host}}에서 {{agent}}이(가) 비활성화되었습니다. 다시 활성화하거나 다른 제안 생성 에이전트를 선택할 때까지 추가 요청 제안이 일시 중지됩니다.",
         "promptSuggestionsSearchAgents": "ACP Antigravity OpenCode Grok",
-        "bareGitHubReferencesTitle": "채팅에서 #123을(를) GitHub에 연결",
+        "bareGitHubReferencesTitle": "채팅에서 #123을 GitHub에 연결",
         "bareGitHubReferencesCopy": "프로젝트의 이슈와 PR을 엽니다. owner/repo#123 및 전체 URL은 항상 링크로 유지됩니다.",
         "bareGitHubReferencesSearchNumber": "이슈 번호",
         "bareGitHubReferencesSearchAutolink": "autolink",
@@ -27816,8 +27816,7 @@
         "backTitle": "언제든지 다시 전환할 수 있습니다",
         "settingPath": "설정 › 실험 기능 › 통합 사이드바",
         "close": "닫기",
-        "failed": "새 사이드바를 저장하지 못했습니다. 다시 시도하세요.",
-        "laterTitle": "언제든지 스레드 보기를 사용해 보세요"
+        "failed": "새 사이드바를 저장하지 못했습니다. 다시 시도하세요."
       }
     },
     "agentElsewhere": "{{workspace}}에서"
@@ -27995,6 +27994,7 @@
       "cta": "세션 검색 켜기"
     },
     "eyebrowNew": "새 기능",
+    "showMe": "살펴보기",
     "eyebrowTip": "팁",
     "orcaCli": {
       "title": "Orca CLI로 에이전트가 Orca를 제어하게 하세요",
@@ -28507,6 +28507,10 @@
     "stalledDetail": "Orca는 충돌 후 창을 다시 로드했지만 로드가 완료되지 않았습니다.",
     "crashLoopDetail": "Orca는 {{recoveryCount}}회 연속 복구를 시도했지만 성공하지 못했습니다.",
     "driverFallback": "그래도 도움이 되지 않으면 일반적으로 원인은 그래픽 드라이버입니다.",
+    "childrenEndedDetail": "보안 소프트웨어나 Orca를 연 앱이 Orca 프로세스를 종료하고 있을 수 있습니다.",
+    "childrenEndedRestart": "Orca를 다시 시작하세요. 그래도 해결되지 않으면 Orca를 종료하고 시작 메뉴에서 여세요. 다시 시작하면 모든 Orca 창이 닫힙니다.",
+    "childrenEndedRestartFailed": "Orca를 다시 시작하지 못했습니다. Orca를 종료한 다음 시작 메뉴에서 여세요.",
+    "childrenEndedReopen": "Orca를 종료한 다음 시작 메뉴에서 여세요.",
     "genericDetail": "이는 종종 그래픽 드라이버 또는 설치 문제입니다. 새로고침하여 다시 시도하거나 Orca를 종료하고 다시 시작하세요.",
     "title": "Orca가 계속 로드되지 않습니다.",
     "stalledMessage": "충돌 후 다시 로드하는 동안 앱 창이 응답을 멈췄습니다.",
@@ -31286,7 +31290,7 @@
       "exportIncompletePreview": "이 프로젝트의 일부 저장된 상태를 아직 이동할 수 없습니다:",
       "tooLarge": "이 프로젝트에 저장된 상태가 너무 많아 한 번에 이동할 수 없습니다. 한 번에 더 적은 프로젝트를 이동하세요.",
       "pauseFailed": "Orca가 이 프로젝트의 터미널을 일시 중지하지 못해 아무것도 이동하지 않았습니다. 일시 중지된 터미널은 열면 다시 시작됩니다. 다시 시도하세요.",
-      "terminalsStillOpen": "다음 터미널이 프로젝트 폴더에 아직 열려 있어 아무것도 이동하지 않았습니다: {{names}}. 닫은 다음 다시 시도하세요.",
+      "terminalsStillOpen": "열려 있는 다음 터미널이 프로젝트에 속해 있거나 프로젝트 폴더에 있었던 적이 있어 아무것도 이동하지 않았습니다: {{names}}. 터미널에서 하던 작업을 마치거나 저장하고 닫은 다음 다시 시도하세요.",
       "unknownTerminalsNamed": "다음 터미널이 어느 폴더에 있는지 Orca가 확인할 수 없어 아무것도 이동하지 않았습니다: {{names}}. 닫은 다음 다시 시도하세요.",
       "unknownTerminals": "열려 있는 일부 터미널이 어느 폴더에 있는지 Orca가 확인할 수 없어 아무것도 이동하지 않았습니다. 플로팅, 설정 및 로그인 터미널을 닫은 다음 다시 시도하세요.",
       "outsideTerminalsNamed": "다음 터미널이 어느 폴더에 있는지 Orca가 확인할 수 없어 아무것도 이동하지 않았습니다: {{names}}. 직접 닫거나 Orca를 다시 시작하여 닫은 다음 다시 시도하세요.",
@@ -31420,7 +31424,7 @@
         "hostUpdate": "먼저 호스트를 업데이트해야 합니다",
         "attemptsExhausted": "여러 번 시도했지만 완료되지 않았습니다"
       },
-      "openAtLastTry": "마지막 시도 때 프로젝트 폴더에서 다음 터미널이 열려 있었습니다: {{names}}. 아직 열려 있는 터미널이 있으면 닫은 후 다시 시도하세요.",
+      "openAtLastTry": "마지막 시도 때 열려 있던 다음 터미널은 프로젝트에 속해 있거나 프로젝트 폴더에 있었던 적이 있습니다: {{names}}. 아직 열려 있는 터미널이 있으면 작업을 마치거나 저장하고 닫은 다음 다시 시도하세요.",
       "finishPending": "{{distro}} 호스트로의 이전 이동은 호스트에서 완료되었습니다. Orca가 다시 시작할 때 또는 지금 다시 확인을 누르면 여기에서 마무리합니다.",
       "pathConflict": "{{distro}} 호스트로의 프로젝트 이동이 일시 중지되었습니다: {{path}}이(가) 이미 다른 프로젝트로 호스트에 있습니다. 둘 중 하나를 제거한 다음 다시 확인을 선택하세요.",
       "pathConflictUnnamed": "{{distro}} 호스트로의 프로젝트 이동이 일시 중지되었습니다: 한 프로젝트가 이미 다른 프로젝트로 호스트에 있습니다. 둘 중 하나를 제거한 다음 다시 확인을 선택하세요.",
@@ -31866,6 +31870,7 @@
         "autoMergeAlreadyMergeable": "이 PR은 이미 병합할 수 있습니다. 자동 병합 대신 '병합'을 사용하세요.",
         "noFailedChecks": "다시 실행할 실패한 GitHub Actions 체크가 없습니다.",
         "noRerunnableChecks": "다시 실행할 수 있는 체크를 찾을 수 없습니다.",
+        "checksHeadChanged": "PR이 새 커밋으로 업데이트되었습니다. 다시 실행하기 전에 최신 체크를 확인하세요.",
         "stackMergeInvalidResponse": "GitHub가 잘못된 스택 병합 응답을 반환했습니다.",
         "stackMergePending": "GitHub에서 아직 이 스택을 병합 중입니다. 새로고침하여 상태를 확인하세요.",
         "rateLimited": "GitHub 속도 제한에 도달했습니다. 몇 분 후 다시 시도하세요.",
@@ -32567,9 +32572,9 @@
         "account": "이 컴퓨터의 Linear 로그인 계정인 {{name}}(으)로 작업합니다.",
         "accountOnHost": "{{host}}의 Linear 로그인 계정인 {{name}}(으)로 작업합니다.",
         "stopped": "{{name}}의 로그인이 더 이상 작동하지 않습니다. 다시 연결할 때까지 {{bot}}은(는) Linear에서 작업하지 않습니다.",
-        "bot": "{{bot}} (via Orca)(으)로 작업합니다.",
+        "bot": "{{bot}} (via Orca)로 작업합니다.",
         "stoppedConnect": "{{name}}의 로그인이 더 이상 작동하지 않습니다. 다시 연결할 때까지 {{bot}}은(는) Linear에서 작업하지 않습니다. <action>다시 연결</action>",
-        "botSignIn": "{{bot}} (via Orca)(으)로 작업합니다. 내 계정으로 작업하게 하려면 <action>Linear에 로그인</action>하세요."
+        "botSignIn": "{{bot}} (via Orca)로 작업합니다. 내 계정으로 작업하게 하려면 <action>Linear에 로그인</action>하세요."
       }
     },
     "github": {
@@ -32699,7 +32704,7 @@
       "worksAs": {
         "account": "{{host}}의 gh에 로그인된 @{{name}} 계정으로 작업합니다.",
         "app": "orca-bots 계정으로 작업합니다. 내 계정으로 작업하게 하려면 {{host}}에서 <code>gh auth login</code>을 실행하세요.",
-        "appNoGh": "orca-bots 계정으로 작업합니다. 풀 리퀘스트를 열려면 {{host}}에 gh가 필요합니다.",
+        "appNoGh": "orca-bots 계정으로 작업합니다. PR을 열려면 {{host}}에 gh가 필요합니다.",
         "copy": "{{text}} 복사",
         "thisComputer": "이 컴퓨터",
         "connected": "@{{name}} 계정으로 작업합니다.",
@@ -34794,7 +34799,7 @@
       "hostNeedsUpdate": "{{bot}}이(가) 이 작업을 하려면 Orca를 업데이트해야 합니다.",
       "errors": {
         "notFound": "이 웹훅은 삭제되었습니다.",
-        "goneOrNotShared": "이 웹훅은 삭제되었거나 귀하와 공유되지 않았습니다.",
+        "goneOrNotShared": "이 웹훅은 삭제되었거나 나와 공유되지 않았습니다.",
         "unavailable": "지금은 웹훅을 사용할 수 없습니다.",
         "signedOut": "Orca에서 로그아웃되어 일시 중지되었습니다."
       },
@@ -35483,6 +35488,8 @@
       "openFileFailed": "{{name}}의 폴더를 열지 못했습니다.",
       "accountChecking": "확인 중…",
       "noHome": "여기서는 {{name}}의 소울과 메모리를 열 수 없습니다. 소울과 메모리는 {{path}}의 봇 폴더에 그대로 있습니다.",
+      "noHomeShared": "여기서는 {{name}}의 소울과 메모리를 열 수 없습니다.",
+      "notYours": "{{name}}의 설정을 변경할 수 없습니다.",
       "unreadOffline": "{{host}}이(가) 다시 연결되면 {{file}}이(가) 열립니다.",
       "itemsStale": {
         "days": "{{days}}일",
@@ -35948,7 +35955,8 @@
         "stillTeam": "{{firstName}}은(는) 팀을 통해 {{agent}}을(를) 다시 받을 수 있습니다.",
         "title": "{{name}}의 액세스 권한을 제거할까요?",
         "body": "{{firstName}}은(는) {{agent}}에 대한 액세스 권한을 잃게 되며 해당 기기의 연결이 해제됩니다. 이 컴퓨터에 있는 해당 사용자의 워크스페이스와 터미널이 닫히고, 그 사용자를 위해 만든 자동화는 일시 중지됩니다. 채팅은 유지됩니다.",
-        "confirm": "액세스 제거"
+        "confirm": "액세스 제거",
+        "bodyOf": "{{firstName}}은(는) {{agent}}에 대한 액세스 권한을 잃게 되며 해당 기기의 연결이 해제됩니다. {{owner}}의 컴퓨터에 있는 해당 사용자의 워크스페이스와 터미널이 닫히고, 그 사용자를 위해 만든 자동화는 일시 중지됩니다. 채팅은 유지됩니다."
       },
       "addPlaceholderOrca": "이메일 또는 Orca 계정",
       "namesAnd": " 및 ",
@@ -35963,7 +35971,19 @@
         "titleOne": "이 컴퓨터의 {{name}}에 대한 액세스 권한을 {{person}}에게 부여할까요?",
         "titleMany": "이 컴퓨터의 {{name}}에 대한 액세스 권한을 {{count}}명에게 부여할까요?",
         "confirm": "액세스 부여",
-        "warning": "이 컴퓨터에서 사용자와 동일한 액세스 권한을 갖게 됩니다."
+        "warning": "이 컴퓨터에서 사용자와 동일한 액세스 권한을 갖게 됩니다.",
+        "titleAdmin": "{{person}}을(를) {{name}}의 관리자로 지정할까요?",
+        "confirmAdmin": "관리자로 지정",
+        "memberFiles": "명령을 실행하고 내 파일을 변경할 수 있는 {{name}}에게 요청",
+        "memberAccounts": "GitHub, Google 등 내 계정으로 만든 답변 받기",
+        "memberChats": "자신의 채팅만 보기",
+        "memberWarning": "{{name}}을(를) 멤버로 사용합니다. 이 컴퓨터를 믿고 맡길 수 있는 사람에게만 공유하세요.",
+        "memberChatsShared": "자신의 채팅과 공유받은 채팅 보기",
+        "titleOneOf": "{{name}}에 대한 액세스 권한을 {{person}}에게 부여할까요?",
+        "titleManyOf": "{{name}}에 대한 액세스 권한을 {{count}}명에게 부여할까요?",
+        "memberFilesOf": "명령을 실행하고 {{owner}}의 파일을 변경할 수 있는 {{name}}에게 요청",
+        "memberAccountsOf": "GitHub, Google 등 {{owner}}의 계정으로 만든 답변 받기",
+        "memberWarningOf": "{{name}}을(를) 멤버로 사용합니다. {{owner}}의 컴퓨터를 믿고 맡길 수 있는 사람에게만 공유하세요."
       },
       "teammate": "팀원",
       "everyone": {
@@ -35977,9 +35997,23 @@
         "unreadable": "지금 Orca가 팀을 통해 {{agent}}을(를) 사용하는 사람을 읽을 수 없습니다.",
         "leftOutOne": "{{team}}의 1명에게 아직 {{agent}} 봇이 없습니다. 봇은 최대 {{max}}명과 공유할 수 있습니다.",
         "leftOutMany": "{{team}}의 {{people}}명에게 아직 {{agent}} 봇이 없습니다. 봇은 최대 {{max}}명과 공유할 수 있습니다.",
-        "what": "{{team}}의 멤버는 {{agent}} 봇을 사용할 수 있습니다. 관리자는 봇을 변경하고 {{host}}도 사용할 수 있습니다."
+        "what": "{{team}}의 멤버는 {{agent}} 봇을 사용할 수 있습니다. 관리자는 봇을 변경하고 {{host}}도 사용할 수 있습니다.",
+        "titleIn": "{{team}}의 모든 사람",
+        "whoOne": "1명과 나중에 참여하는 사람",
+        "whoMany": "{{count}}명과 나중에 참여하는 사람"
       },
-      "member": "멤버"
+      "member": "멤버",
+      "level": {
+        "memberLine": "{{agent}}와(과) 나눈 자신의 채팅.",
+        "adminLine": "{{agent}}을(를) 변경하고 모든 채팅을 봅니다.",
+        "none": "액세스 없음",
+        "admin": "관리자",
+        "memberLineShared": "{{agent}}와(과) 나눈 자신의 채팅과 공유받은 채팅."
+      },
+      "accessWarningLevels": "{{name}}은(는) 항상 내 요금제, 파일, 계정을 사용합니다.",
+      "addedBy": "{{name}} 님이 추가",
+      "theOwner": "소유자",
+      "accessWarningOf": "{{name}}은(는) 항상 {{owner}}의 요금제, 파일, 계정을 사용합니다."
     },
     "sharingPage": {
       "teammates": "팀원",
@@ -36834,7 +36868,8 @@
       "everyone": "{{name}}을(를) 사용하는 모든 사람",
       "note": "채팅 전체를 읽고 메시지를 쓸 수 있습니다.",
       "share": "채팅 공유",
-      "failed": "이 채팅의 공유 대상을 변경하지 못했습니다"
+      "failed": "이 채팅의 공유 대상을 변경하지 못했습니다",
+      "ended": "“{{title}}”이(가) 더 이상 나와 공유되지 않습니다."
     }
   },
   "plugins": {

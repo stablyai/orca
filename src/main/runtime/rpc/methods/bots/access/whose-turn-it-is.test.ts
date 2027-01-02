@@ -498,3 +498,63 @@ it('lists for a helper outside the bot’s home what whoever it works for sees',
   }
   expect([await listed('lea'), await listed('ben')]).toEqual([[true, false], null])
 })
+
+it('holds a Member, and who Orca doesn’t know, on a bot without a team once somebody is a Member', async () => {
+  const { records } = runtime.parts.bots
+  await records.shareRoles.saveTeams(new Map(records.list().map(({ id }) => [id, null])))
+  const bot = records.list().find(({ id }) => id === 'ranger')!
+  const byHand = (bot.shares ?? []).map((share) => ({ ...share, shareId: `hand-${share.shareId}` }))
+  const refusedFor = async (wrote: Body) => {
+    journals[RANGER_THREAD] = [message('m1', wrote)]
+    return await refused()
+  }
+  const held = [typed('lea'), slack('U_LEA', 'lea'), slack('U_DANA')]
+  Object.assign(bot, { shares: byHand })
+  for (const wrote of held) {
+    expect(await refusedFor(wrote), JSON.stringify(wrote)).toBe(false)
+  }
+  Object.assign(bot, {
+    shares: byHand.map((share, at) => (at === 0 ? { ...share, level: 'member' } : share))
+  })
+  for (const wrote of held) {
+    expect(await refusedFor(wrote), JSON.stringify(wrote)).toBe(true)
+  }
+  // The owner from Slack too, and an Admin by a linked login.
+  const owner = slack('U_MAYA', undefined, { role: 'owner' })
+  for (const wrote of [typed(), owner, typed('ana'), slack('U_ANA', 'ana')]) {
+    expect(await refusedFor(wrote), JSON.stringify(wrote)).toBe(false)
+  }
+  // The last Member loses the bot while their turn runs: it stays a Member's to its end, and no other.
+  const { shares } = bot
+  const writerLines = createBotWriterLines(runtime)
+  vi.spyOn(runtime.parts.bots, 'botSessions', 'get').mockReturnValue({
+    ...runtime.parts.bots.botSessions,
+    writerLines
+  })
+  const change = { file: 'soul', old: '', next: 'Be brief.', title: 'brief', why: 'asked' } as const
+  const make = vi.spyOn(runtime.parts.bots.botWishes, 'make')
+  make.mockResolvedValue({ id: 'w1', again: false })
+  const running = message('t1', {
+    kind: 'turn',
+    turnId: 'p1',
+    state: 'running',
+    userItemId: 'm1'
+  })
+  const nobodyNamed = { origin: 'connector' }
+  for (const wrote of [typed('lea'), slack('U_LEA', 'lea'), nobodyNamed]) {
+    for (const after of [byHand.slice(1), byHand]) {
+      Object.assign(bot, { shares })
+      await writerLines.line(RANGER_THREAD, asMessage(message('m1', wrote).body), false)
+      Object.assign(bot, { shares: after })
+      expect(await refusedFor(wrote), JSON.stringify(wrote)).toBe(true)
+      journals[RANGER_THREAD].push(running)
+      const orchestrationCaller = caller(RANGER_THREAD)
+      const asked = await askForBotChange(change, { runtime, orchestrationCaller })
+      expect(asked.kind).toBe('asked')
+      expect(await chatsOfMembersTurn(runtime, RANGER_THREAD, 'ranger')).not.toBeNull()
+      // The next turn goes by what they may do then.
+      await writerLines.line(RANGER_THREAD, asMessage(message('m1', wrote).body), false)
+      expect(await refusedFor(wrote), JSON.stringify(wrote)).toBe(false)
+    }
+  }
+})
