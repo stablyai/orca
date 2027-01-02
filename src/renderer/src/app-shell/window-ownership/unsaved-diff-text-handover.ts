@@ -4,6 +4,13 @@ import { editorViewPlacement } from '@/store/slices/editor/tabs/editor-view-plac
 import { editorPlacementIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { useAppStore } from '@/store/index'
+import {
+  diffTextPlace,
+  hasUnsavedViewAllText,
+  viewAllTextPlaces,
+  type TypedText,
+  type TypedTextPlace
+} from './typed-diff-text'
 import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import type { WorkspaceIdentity } from '#shared/window-ownership/window-claims'
 import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
@@ -13,10 +20,9 @@ import {
 } from '#shared/worktree/host-qualified-identity'
 
 type HandedText = {
-  readonly diffId: string
+  readonly place: TypedTextPlace
+  readonly typed: TypedText
   readonly editId: string
-  readonly text: string
-  readonly diffDiskSignature: string | undefined
   readonly editDiskSignature: string | undefined
   readonly workspace: WorkspaceIdentity
 }
@@ -37,15 +43,19 @@ function isFileOnHostOf(workspace: WorkspaceIdentity, file: OpenFile): boolean {
 /** Main keeps the unsaved text of edit tabs only: a moving diff hands its own to one. */
 export function createUnsavedDiffTextHandover() {
   const handedByTransferId = new Map<string, readonly HandedText[]>()
+  /** Also tabs without unsaved text: one may be typed in until the move. */
+  const viewAllTabIdsByTransferId = new Map<string, readonly string[]>()
 
   /** False when the text has no edit tab to go to. */
   async function handTextToEditTab(
     transferId: string,
-    diff: OpenFile,
+    place: TypedTextPlace,
     tab: Tab | undefined,
     workspace: WorkspaceIdentity
   ): Promise<boolean> {
-    const { filePath, relativePath, worktreeId, language, runtimeEnvironmentId } = diff
+    const { diff } = place
+    const { filePath, relativePath, language } = place.file
+    const { worktreeId, runtimeEnvironmentId } = diff
     const { targetGroupId, executionHostId } = editorViewPlacement(
       useAppStore.getState(),
       diff,
@@ -69,8 +79,8 @@ export function createUnsavedDiffTextHandover() {
     }
     const state = useAppStore.getState()
     const editTab = state.openFiles.find((file) => file.id === editId)
-    const text = state.editorDrafts[diff.id]
-    if (text === undefined) {
+    const typed = place.read()
+    if (!typed) {
       return true
     }
     // A CSV preview or read-only tab refuses text.
@@ -82,22 +92,22 @@ export function createUnsavedDiffTextHandover() {
       return false
     }
     if (editTab.isDirty) {
-      return state.editorDrafts[editTab.id] === text
+      if (state.editorDrafts[editTab.id] !== typed.text) {
+        return false
+      }
+      typed.clear()
+      return true
     }
-    // A save that ended during the open has moved the baseline.
-    const liveDiff = state.openFiles.find((file) => file.id === diff.id) ?? diff
-    state.setLastKnownDiskSignature(editTab.id, liveDiff.lastKnownDiskSignature)
-    state.setEditorDraft(editTab.id, text)
+    state.setLastKnownDiskSignature(editTab.id, typed.diskSignature)
+    state.setEditorDraft(editTab.id, typed.text)
     state.markFileDirty(editTab.id, true)
-    state.clearEditorDraft(diff.id)
-    state.markFileDirty(diff.id, false)
+    typed.clear()
     handedByTransferId.set(transferId, [
       ...handed,
       {
-        diffId: diff.id,
+        place,
+        typed,
         editId: editTab.id,
-        text,
-        diffDiskSignature: liveDiff.lastKnownDiskSignature,
         editDiskSignature: editTab.lastKnownDiskSignature,
         workspace
       }
@@ -136,21 +146,44 @@ export function createUnsavedDiffTextHandover() {
             : [movingWorkspaceOf(file.worktreeId, file)]
         const [workspace] = moving
         // A diff that also stays here keeps its text.
-        return workspace && moving.every(Boolean) ? [{ file, tab: tabs[0], workspace }] : []
+        return workspace && moving.every(Boolean)
+          ? [{ place: diffTextPlace(file), tab: tabs[0], workspace }]
+          : []
       })
-      if (leaving.length > 0) {
+      // Each tab of View all has text of its own.
+      const viewAllTabs = openFiles
+        .filter((file) => file.mode === 'diff' && !canAutoSaveOpenFile(file))
+        .flatMap((file) =>
+          [...(tabIdsByEntityId.get(file.id) ?? [])].flatMap((tabId) => {
+            const tab = tabById.get(tabId)
+            const workspace =
+              tab && isInScope(tab)
+                ? movingWorkspaceOf(workspaceByTabId.get(tabId), file)
+                : undefined
+            return tab && workspace ? [{ file, tab, workspace }] : []
+          })
+        )
+      viewAllTabIdsByTransferId.set(
+        transferId,
+        viewAllTabs.map(({ tab }) => tab.id)
+      )
+      const leavingInViewAll = viewAllTabs.flatMap(({ file, tab, workspace }) =>
+        viewAllTextPlaces(file, tab.id).map((place) => ({ place, tab, workspace }))
+      )
+      const texts = [...leaving, ...leavingInViewAll]
+      if (texts.length > 0) {
         handedByTransferId.set(transferId, [])
       }
-      return leaving.map(({ file, tab, workspace }) =>
-        handTextToEditTab(transferId, file, tab, workspace)
+      return texts.map(({ place, tab, workspace }) =>
+        handTextToEditTab(transferId, place, tab, workspace)
       )
     },
 
     /** Typed after the handover, so the saved session does not have it. */
     hasNewText(transferId: string): boolean {
-      const { editorDrafts } = useAppStore.getState()
-      return (handedByTransferId.get(transferId) ?? []).some(
-        ({ diffId }) => editorDrafts[diffId] !== undefined
+      return (
+        (handedByTransferId.get(transferId) ?? []).some(({ place }) => place.read()) ||
+        (viewAllTabIdsByTransferId.get(transferId) ?? []).some(hasUnsavedViewAllText)
       )
     },
 
@@ -158,19 +191,12 @@ export function createUnsavedDiffTextHandover() {
     takeBack(transferId: string): void {
       const handed = handedByTransferId.get(transferId) ?? []
       handedByTransferId.delete(transferId)
-      for (const { diffId, editId, text, diffDiskSignature, editDiskSignature } of handed) {
+      viewAllTabIdsByTransferId.delete(transferId)
+      for (const { typed, editId, editDiskSignature } of handed) {
         const state = useAppStore.getState()
-        const diff = state.openFiles.find((file) => file.id === diffId)
-        if (
-          state.editorDrafts[editId] !== text ||
-          state.editorDrafts[diffId] !== undefined ||
-          !diff ||
-          diff.lastKnownDiskSignature !== diffDiskSignature
-        ) {
+        if (state.editorDrafts[editId] !== typed.text || !typed.giveBack()) {
           continue
         }
-        state.setEditorDraft(diffId, text)
-        state.markFileDirty(diffId, true)
         state.clearEditorDraft(editId)
         state.markFileDirty(editId, false)
         state.setLastKnownDiskSignature(editId, editDiskSignature)
