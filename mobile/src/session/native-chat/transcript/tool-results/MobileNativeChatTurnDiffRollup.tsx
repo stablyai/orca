@@ -174,10 +174,8 @@ export function MobileNativeChatTurnDiffRollup({
   // Open until folded: the card is how a turn shows what it changed.
   const [open, setOpen] = useMobileNativeChatDisclosure(`turn-diff-open:${turnKey}`, true)
   const [showAll, setShowAll] = useMobileNativeChatDisclosure(`turn-diff-files:${turnKey}`, false)
-  const { visible: files, hiddenCount: remaining } = visibleWithOverflow(
-    diff.files,
-    showAll ? diff.files.length : NATIVE_CHAT_TURN_DIFF_FILE_LIMIT
-  )
+  const collapsed = visibleWithOverflow(diff.files, NATIVE_CHAT_TURN_DIFF_FILE_LIMIT)
+  const files = showAll ? diff.files : collapsed.visible
   const type = toolType(fontScale)
   const focusFirstRevealedRef = useRef(false)
   const focusFirstRevealed = (node: unknown) => {
@@ -232,19 +230,22 @@ export function MobileNativeChatTurnDiffRollup({
               t={t}
             />
           ))}
-          {remaining > 0 ? (
+          {collapsed.hiddenCount > 0 ? (
             <Pressable
               accessibilityRole="button"
+              aria-expanded={showAll}
               style={({ pressed }) => [styles.file, pressed && pressedStyle]}
               onPress={() => {
-                focusFirstRevealedRef.current = true
-                setShowAll(true)
+                focusFirstRevealedRef.current = !showAll
+                setShowAll(!showAll)
               }}
             >
               <Text style={[styles.note, chatMetaType(fontScale)]}>
-                {t('components.native-chat.turnDiff.showMoreFiles', 'Show {{count}} more', {
-                  count: remaining
-                })}
+                {showAll
+                  ? t('components.native-chat.turnDiff.showLess', 'Show less')
+                  : t('components.native-chat.turnDiff.showMoreFiles', 'Show {{count}} more', {
+                      count: collapsed.hiddenCount
+                    })}
               </Text>
             </Pressable>
           ) : null}

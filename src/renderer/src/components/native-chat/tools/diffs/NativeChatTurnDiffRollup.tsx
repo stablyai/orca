@@ -116,10 +116,8 @@ export function NativeChatTurnDiffRollup({
     `turn-diff-files:${diff.files[0]?.edits[0]?.target.messageId}`,
     false
   )
-  const { visible: files, hiddenCount: remaining } = visibleWithOverflow(
-    diff.files,
-    showAll ? diff.files.length : NATIVE_CHAT_TURN_DIFF_SHOWN_FILES
-  )
+  const collapsed = visibleWithOverflow(diff.files, NATIVE_CHAT_TURN_DIFF_SHOWN_FILES)
+  const files = showAll ? diff.files : collapsed.visible
   const hideButton = (
     <NativeChatCardHideButton
       updates={{ nativeChatTurnDiffSummary: false }}
@@ -161,11 +159,18 @@ export function NativeChatTurnDiffRollup({
             hideButton={single ? hideButton : undefined}
           />
         ))}
-        {remaining > 0 ? (
-          <Button variant="ghost" size="xs" onClick={() => setShowAll(true)}>
-            {t('components.native-chat.turnDiff.showMoreFiles', 'Show {{count}} more', {
-              count: remaining
-            })}
+        {collapsed.hiddenCount > 0 ? (
+          <Button
+            variant="ghost"
+            size="xs"
+            aria-expanded={showAll}
+            onClick={() => setShowAll(!showAll)}
+          >
+            {showAll
+              ? t('components.native-chat.turnDiff.showLess', 'Show less')
+              : t('components.native-chat.turnDiff.showMoreFiles', 'Show {{count}} more', {
+                  count: collapsed.hiddenCount
+                })}
           </Button>
         ) : null}
       </div>
