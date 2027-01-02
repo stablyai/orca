@@ -7,6 +7,7 @@ import { getAppIconPath } from './desktop-integration/app-icon'
 import { getLoadedBrowserHub, whenBrowserHubLoaded } from '../browser/hub/browser-hub-loader'
 import { flushStartedBrowserSessionCookiesBeforeExit } from '../browser/loaded-browser-singletons'
 import { resolveWindowMaterial } from '#shared/app-lifecycle/windows/window-material'
+import { dictationShortcutMode } from '#shared/speech/dictation/dictation-shortcut-mode'
 import { fullWindowChromeOptions, fullWindowPreloadArguments } from './full-window-options'
 import { rememberWindowMaterial } from './presentation/window-material-suppression'
 import { usesNativeTitleBarOverlay } from './presentation/window-title-bar-overlay'
@@ -261,13 +262,21 @@ export function createMainWindow(
       mainWindow.webContents.send('ui:dictationKeyDown')
     }
   })
-  const initialVoice = nativeSettings?.getSettings().voice
-  globalDictationShortcut.sync({
-    enabled: initialVoice?.enabled === true && initialVoice.dictationMode !== 'hold',
-    accelerator: resolveGlobalDictationAccelerator(
-      nativeSettings?.getSettings().keybindings?.['voice.dictation'],
-      process.platform
-    )
+  const syncGlobalDictationShortcut = (): void => {
+    const voice = nativeSettings?.getSettings().voice
+    globalDictationShortcut.sync({
+      enabled: voice?.enabled === true && dictationShortcutMode(voice) === 'toggle',
+      accelerator: resolveGlobalDictationAccelerator(
+        opts?.getKeybindings?.()?.['voice.dictation'],
+        process.platform
+      )
+    })
+  }
+  syncGlobalDictationShortcut()
+  const unsubscribeGlobalDictationSettings = nativeSettings?.onSettingsChanged((updates) => {
+    if ('voice' in updates) {
+      syncGlobalDictationShortcut()
+    }
   })
   const closeLifecycle = installMainWindowCloseLifecycle({
     focus,
@@ -288,6 +297,7 @@ export function createMainWindow(
     closeDashboardPopout()
     closeWorkspaceSpaceWindow()
     state.clearInitialRevealFallbackTimer()
+    unsubscribeGlobalDictationSettings?.()
     globalDictationShortcut.dispose()
     closeLifecycle.dispose()
     activity.dispose()

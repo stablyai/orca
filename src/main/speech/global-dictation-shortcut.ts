@@ -1,3 +1,5 @@
+import { parseKeybinding } from '#shared/keybindings/parser'
+
 export type GlobalShortcutApi = {
   register: (accelerator: string, callback: () => void) => boolean
   unregister: (accelerator: string) => void
@@ -16,6 +18,27 @@ const MODIFIER_KEYS = new Set([
   'shift'
 ])
 
+const ELECTRON_KEY_ALIASES: Record<string, string> = {
+  ArrowUp: 'Up',
+  ArrowDown: 'Down',
+  ArrowLeft: 'Left',
+  ArrowRight: 'Right',
+  NumpadAdd: 'numadd',
+  NumpadSubtract: 'numsub',
+  Comma: ',',
+  Period: '.',
+  Slash: '/',
+  Backslash: '\\',
+  Semicolon: ';',
+  Quote: "'",
+  Backquote: '`',
+  BracketLeft: '[',
+  BracketRight: ']',
+  Minus: '-',
+  Equal: '=',
+  Underscore: '_'
+}
+
 /**
  * Converts an Orca keybinding chord (e.g. `Mod+E`) to an Electron `globalShortcut`
  * accelerator string, or `null` when the binding cannot be registered globally
@@ -27,6 +50,10 @@ export function toElectronAccelerator(
 ): string | null {
   const trimmed = binding.trim()
   if (!trimmed || trimmed.includes(' ') || trimmed.toLowerCase().startsWith('double:')) {
+    return null
+  }
+  const parsed = parseKeybinding(trimmed)
+  if (parsed?.doubleTapModifier) {
     return null
   }
 
@@ -47,9 +74,7 @@ export function toElectronAccelerator(
       modifiers.push('CommandOrControl')
     } else if (lower === 'ctrl' || lower === 'control') {
       modifiers.push('Control')
-    } else if (lower === 'cmd' || lower === 'command') {
-      modifiers.push('Command')
-    } else if (lower === 'meta' || lower === 'super') {
+    } else if (lower === 'cmd' || lower === 'command' || lower === 'meta' || lower === 'super') {
       modifiers.push(platform === 'darwin' ? 'Command' : 'Super')
     } else if (lower === 'alt' || lower === 'option') {
       modifiers.push('Alt')
@@ -59,7 +84,7 @@ export function toElectronAccelerator(
       if (key !== null) {
         return null
       }
-      key = part.length === 1 ? part.toUpperCase() : part
+      key = ELECTRON_KEY_ALIASES[part] ?? (part.length === 1 ? part.toUpperCase() : part)
     }
   }
 

@@ -13,8 +13,16 @@ describe('toElectronAccelerator', () => {
   it('normalizes modifier aliases and single-letter keys', () => {
     expect(toElectronAccelerator('Ctrl+Shift+space', 'win32')).toBe('Control+Shift+space')
     expect(toElectronAccelerator('Option+d', 'darwin')).toBe('Alt+D')
+    expect(toElectronAccelerator('Cmd+E', 'darwin')).toBe('Command+E')
+    expect(toElectronAccelerator('Cmd+E', 'win32')).toBe('Super+E')
     expect(toElectronAccelerator('Meta+E', 'darwin')).toBe('Command+E')
     expect(toElectronAccelerator('Meta+E', 'win32')).toBe('Super+E')
+  })
+
+  it('maps canonical key names to Electron accelerator tokens', () => {
+    expect(toElectronAccelerator('Mod+ArrowUp', 'win32')).toBe('CommandOrControl+Up')
+    expect(toElectronAccelerator('Mod+Comma', 'win32')).toBe('CommandOrControl+,')
+    expect(toElectronAccelerator('Mod+NumpadAdd', 'win32')).toBe('CommandOrControl+numadd')
   })
 
   it('returns null for unsupported, empty, modifier-only, or double-tap bindings', () => {
@@ -22,6 +30,7 @@ describe('toElectronAccelerator', () => {
     expect(toElectronAccelerator('   ')).toBeNull()
     expect(toElectronAccelerator('Mod+Shift')).toBeNull()
     expect(toElectronAccelerator('double:Meta')).toBeNull()
+    expect(toElectronAccelerator('DoubleTap+Ctrl')).toBeNull()
     expect(toElectronAccelerator('Mod+K Mod+E')).toBeNull()
     expect(toElectronAccelerator('Mod+A+B')).toBeNull()
   })

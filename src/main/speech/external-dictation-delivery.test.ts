@@ -73,4 +73,45 @@ describe('deliverDictationToExternalWindow', () => {
     scheduled?.()
     expect(clipboard.get()).toBe('user copied this')
   })
+
+  it('invalidates earlier restore callbacks when a later delivery uses the same text', async () => {
+    const clipboard = createMemoryClipboard('previous')
+    let scheduled: (() => void) | undefined
+
+    await deliverDictationToExternalWindow('same', {
+      clipboard,
+      pasteToActiveWindow: async () => true,
+      restoreClipboard: true,
+      schedule: (fn) => {
+        scheduled = fn
+      }
+    })
+
+    const fallbackResult = await deliverDictationToExternalWindow('same', {
+      clipboard,
+      pasteToActiveWindow: async () => false
+    })
+    expect(fallbackResult).toEqual({ status: 'clipboard-fallback' })
+
+    scheduled?.()
+    expect(clipboard.get()).toBe('same')
+  })
+
+  it('preserves non-text clipboard content without overwriting it', async () => {
+    const clipboard = {
+      ...createMemoryClipboard(''),
+      availableFormats: vi.fn(() => ['image/png'])
+    }
+    const onFallbackNotify = vi.fn()
+
+    const result = await deliverDictationToExternalWindow('dictated text', {
+      clipboard,
+      pasteToActiveWindow: async () => true,
+      onFallbackNotify
+    })
+
+    expect(result).toEqual({ status: 'clipboard-fallback' })
+    expect(clipboard.writeText).not.toHaveBeenCalled()
+    expect(onFallbackNotify).toHaveBeenCalledWith('dictated text')
+  })
 })

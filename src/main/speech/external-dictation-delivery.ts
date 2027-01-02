@@ -1,6 +1,31 @@
 export type ClipboardTextApi = {
   readText: () => string
   writeText: (text: string) => void
+  availableFormats?: () => string[]
+}
+
+const PLAIN_TEXT_FORMATS = new Set([
+  'text/plain',
+  'public.utf8-plain-text',
+  'utf8_string',
+  'string',
+  'text',
+  'cf_text',
+  'cf_unicodetext'
+])
+
+const latestDeliveryIds = new WeakMap<ClipboardTextApi, number>()
+
+function hasNonTextFormat(clipboard: ClipboardTextApi): boolean {
+  if (!clipboard.availableFormats) {
+    return false
+  }
+  try {
+    const formats = clipboard.availableFormats()
+    return formats.some((format) => !PLAIN_TEXT_FORMATS.has(format.toLowerCase()))
+  } catch {
+    return false
+  }
 }
 
 export type ExternalDictationDeliveryResult =
@@ -32,6 +57,15 @@ export async function deliverDictationToExternalWindow(
     return { status: 'empty' }
   }
 
+  const deliveryId = (latestDeliveryIds.get(deps.clipboard) ?? 0) + 1
+  latestDeliveryIds.set(deps.clipboard, deliveryId)
+
+  // Avoid clobbering images or other non-text clipboard content.
+  if (hasNonTextFormat(deps.clipboard)) {
+    deps.onFallbackNotify?.(text)
+    return { status: 'clipboard-fallback' }
+  }
+
   let previousClipboard: string | null = null
   try {
     previousClipboard = deps.clipboard.readText()
@@ -59,8 +93,12 @@ export async function deliverDictationToExternalWindow(
   if (shouldRestore) {
     const restore = (): void => {
       try {
-        // Only restore if the user has not copied something else in the meantime.
-        if (deps.clipboard.readText() === text) {
+        // Only restore if this delivery still owns the clipboard and the user
+        // has not copied something else in the meantime.
+        if (
+          latestDeliveryIds.get(deps.clipboard) === deliveryId &&
+          deps.clipboard.readText() === text
+        ) {
           deps.clipboard.writeText(previousClipboard)
         }
       } catch {
