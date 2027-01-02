@@ -15,6 +15,7 @@ import {
 } from './structured-agent-session-host-test-data.test-fixture'
 import { liveInputNotDelivered } from '../../providers/structured-agent-session-dispatch-input'
 import { publishedQueue } from './structured-agent-session-usage-limit-relaunched-chat.test-fixture'
+import * as relays from '../../../../provider-relay/app-provider-relays'
 import { stageTarget } from './structured-agent-session-staged-target.test-fixture'
 import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
 import {
@@ -142,7 +143,12 @@ async function refusedCard(
     carried: { model: 'claude-opus-5-5' }
   })
   expect(await result).toMatchObject({ ok: true, value: { queued: { messageId: id } } })
-  const cliTooOld = { model: 'Opus 5.5', agent: 'claude' as const, minVersion: '2.1.280' }
+  const cliTooOld = {
+    model: 'Opus 5.5',
+    agent: 'claude' as const,
+    minVersion: '2.1.280',
+    cliVersion: '2.1.278'
+  }
   current.dispatch.mockResolvedValueOnce({
     state: 'rejected',
     ...agentSessionFailureWords(agentSessionFailureFact('modelUnavailable', { cliTooOld }), {
@@ -153,6 +159,64 @@ async function refusedCard(
   await eventually(async () => expect(await card(current, id)).toMatchObject({ state: 'returned' }))
   return { current, id }
 }
+
+it.each(
+  ['attached', 'not attached yet'].flatMap((kept) => [
+    { kept, installed: '2.1.278', holds: false },
+    { kept, installed: null, holds: false },
+    { kept, installed: '2.1.280', holds: true }
+  ])
+)('reopened with a kept Claude $kept, $installed installed: holds=$holds', async (row) => {
+  const probe = vi.fn(async () => row.installed)
+  const newer = createNewerClaudeCheck({
+    resolveCommand: () => ({ command: '/nowhere/claude', prefixArgs: [] }),
+    cliFlags: createClaudeCliFlagSupport({
+      probe,
+      keyOf: async (command) => command,
+      budgetMs: 1_000,
+      now: () => 0
+    })
+  })
+  const chat = () => rig!.host.collaboratorsForTests().sessions.get(SESSION)!
+  const { current } = await refusedCard({
+    hostDeps: { createWorkspacePathResolver: () => async () => tmpdir() },
+    // A reattached Claude names its version only with its next turn.
+    newerCliInstalled: async (_chat, saved) => {
+      const generation = chat().child?.generation ?? undefined
+      const cwd = generation ? tmpdir() : saved?.cwd
+      const version = saved?.version ?? null
+      return cwd ? newer.check({ sessionId: SESSION, generation, version, cwd }) : 'unknown'
+    }
+  })
+  const launchFence = current.store.getRecord(SESSION)!.lease.runtimeFence
+  await current.crashRestartHostFromDisk()
+  await current.host.history({ sessionId: SESSION, direction: 'tail' })
+  const getRecord = current.store.getRecord.bind(current.store)
+  vi.spyOn(current.store, 'getRecord').mockImplementation((id) => {
+    const agent = { hostId: 'local', pid: 2, processStartTimeMs: 1, spawnToken: 'kept' }
+    const daemon = { instance: 'daemon', pid: 1, startedAtMs: 1 }
+    const fence = chat().child?.fence ?? launchFence
+    const run = { kind: 'relayed', fence, launchFence, relayId: 'kept', daemon, agent } as const
+    return { ...getRecord(id)!, lastRunPlacement: run }
+  })
+  if (row.kept === 'attached') {
+    await current.settleAccepted(await current.workingSend(), 'attached')
+    const handle = { idKind: 'task_id', id: 'command' } as const
+    const child = { handle, kind: 'command', residency: 'background', state: 'working' } as const
+    current.host.publishChildWorkEvidence(SESSION, [
+      { type: 'live', observedAt: 1, child: { ...child, stoppable: true } }
+    ])
+  }
+  using _kept = vi.spyOn(relays, 'providerRelayRunLiveness').mockResolvedValue('kept')
+  const { id, result } = current.send('Once more', 'queue-if-active', {
+    carried: { model: 'claude-opus-5-5' }
+  })
+  expect(await result).toMatchObject({
+    ok: true,
+    value: row.holds ? { queued: { messageId: id } } : { submission: { clientMessageId: id } }
+  })
+  newer.dispose()
+})
 
 it('sends a card its model refused once after the update, however many devices pressed it', async () => {
   const { current, id } = await refusedCard()

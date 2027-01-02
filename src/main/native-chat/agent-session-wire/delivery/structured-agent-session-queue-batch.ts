@@ -1,3 +1,4 @@
+import { holdRefusedModels } from '../operations/structured-agent-session-provider-switch-owed-work'
 import {
   QueuedMessageAdmissionUnavailableError,
   QueuedMessageNotOwedError
@@ -140,6 +141,7 @@ export function sendAllQueuedStructuredAgentMessages(
           return invalid(QUEUE_BATCH_BLOCK_COPY.working)
         }
       }
+      await holdRefusedModels(context, ctx.sessionId)
       const picksApply =
         context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
       let switchesAgent = false

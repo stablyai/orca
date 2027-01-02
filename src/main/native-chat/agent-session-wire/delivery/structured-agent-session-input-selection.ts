@@ -12,7 +12,12 @@ export const unsavedHandover = new WeakMap<AgentSessionJournal, string>()
 export async function selectedStructuredSubmission(
   journal: AgentSessionJournal
 ): Promise<AgentJournalSubmission | undefined> {
-  return (await journal.reads.input({ kind: 'first-queued' })).submission
+  return (
+    await journal.reads.input({
+      kind: 'first-queued',
+      held: journal.queuedMessages.heldSubmissions
+    })
+  ).submission
 }
 
 export async function selectableStructuredSubmission(

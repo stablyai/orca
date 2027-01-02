@@ -6,7 +6,7 @@ import type {
 
 /** One named input-evidence population; each answer is a plain record of the same kind. */
 export type JournalInputSingleRead =
-  | { kind: 'first-queued' }
+  | { kind: 'first-queued'; held?: readonly string[] }
   | { kind: 'latest-submission'; fence: number }
   | { kind: 'entered-submissions' }
   | { kind: 'sending-submissions' }

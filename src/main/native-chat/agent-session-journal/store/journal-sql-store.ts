@@ -195,6 +195,8 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
         }
         const queue = this.queuedMessages
         facts.releasedMailTurn = queue.releasedMailTurn
+        facts.heldModels = queue.heldModels
+        facts.heldSubmissions = queue.heldSubmissions
         const command = {
           target: this.target,
           operation,

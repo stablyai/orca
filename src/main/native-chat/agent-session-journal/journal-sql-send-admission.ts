@@ -7,7 +7,10 @@ import { JournalSqlScope } from './chat-reads/journal-sql-scope'
 import { journalDomainSubmission } from './status/journal-domain-status-inputs'
 import { journalDomainLinkedInputs } from './input-order/journal-domain-input-populations'
 import { journalDomainQueueRow } from './journal-domain-queue-rows'
-import { nextJournalDomainQueueCard } from './submissions/journal-domain-submission-consume'
+import {
+  nextJournalDomainQueueCard,
+  queuedCardAsksModel
+} from './submissions/journal-domain-submission-consume'
 import {
   journalFailureHoldsSend,
   journalRoomPostWaits,
@@ -180,6 +183,8 @@ export function applyJournalSqlSendAdmission(
         queueBehindFailure: operation.queueBehindFailure,
         steer: false,
         mail: facts.mail,
+        heldModels: facts.heldModels,
+        chat: eligibility.record,
         // Unclaimed mail must not supersede a continuation of the turn that held it.
         releasedMailTurn: operation.continuationOfTurnItemId ? undefined : facts.releasedMailTurn
       })
@@ -193,6 +198,10 @@ export function applyJournalSqlSendAdmission(
   // Orca's own continue, sent for nobody, goes ahead of a group's posts.
   const post =
     (input.origin !== 'host' || input.source) && !orchestrationMailNotice(input.body.from)
+  const asked = { ...input, optionsAgent: eligibility.record?.provider }
+  queue ||=
+    (operation.fromPerson || operation.fromAgent) &&
+    queuedCardAsksModel(facts.heldModels, asked, eligibility.record)
   queue ||= operation.owesWork === true || (!!post && journalRoomPostWaits(db, scope, facts))
   if (failedTurn && queue) {
     return staleCard

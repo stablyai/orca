@@ -36,6 +36,8 @@ import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 export type JournalSqlQueueFacts = {
   reopenFloor: JournalReopenFloor | null
   releasedMailTurn?: string
+  heldModels?: readonly string[]
+  heldSubmissions?: readonly string[]
   mail?: JournalMailCustody
 }
 

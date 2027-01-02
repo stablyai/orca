@@ -48,6 +48,7 @@ type QueuedMessageDrainDeps = {
     journal: SqlAgentSessionJournal
   ) => Promise<JournalAutomaticSelection>
   wakeDelivery: (sessionId: string) => void
+  holdRefusedModels?: (sessionId: string) => Promise<unknown>
   /** A check ended: mail left out of the published queue while it ran is due. */
   publishLeftOut?: (sessionId: string) => void
   /** The daemon still holds this chat's agent from the last run; its attach writes and wakes the drain. */
@@ -157,6 +158,7 @@ export class StructuredAgentSessionQueuedMessageDrain {
     if (journal.queuedMessages.waitingCount() === 0 && journal.reopenFloor() === null) {
       return
     }
+    await this.deps.holdRefusedModels?.(sessionId)
     const fence = this.deps.conversationFence(sessionId)
     if (isBotGroupMemberSession(sessionId) && this.deps.restartContinued?.()) {
       await liftStructuredQueueRestartHold(journal, fence)

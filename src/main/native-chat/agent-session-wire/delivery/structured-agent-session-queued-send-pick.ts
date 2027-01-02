@@ -1,3 +1,5 @@
+import { asksRefusedModel } from '#shared/agent-session/options/model-catalog/model-id-label'
+import { holdRefusedModels } from '../operations/structured-agent-session-provider-switch-owed-work'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import {
   refuse,
@@ -171,7 +173,7 @@ export async function queuedCardFit(
   picksOtherAgent: boolean,
   picksApply: boolean
 ): Promise<{
-  kind: 'send' | 'join' | 'wait' | 'new-turn'
+  kind: 'send' | 'join' | 'wait' | 'new-turn' | 'new-agent'
   options?: Record<string, string>
   targetSelection?: QueuedMessageRow['targetSelection']
 }> {
@@ -184,6 +186,10 @@ export async function queuedCardFit(
   const sentRow = returned
     ? { ...row, ...(options && { options }), ...(targetSelection && { targetSelection }) }
     : row
+  const held = picksOtherAgent ? [] : await holdRefusedModels(context, sessionId)
+  if (asksRefusedModel(held, options)) {
+    return { kind: queuedSendBusy(work) ? 'new-turn' : 'new-agent', ...sent }
+  }
   const child = context.sessions.get(sessionId)?.child
   const needsNewTurn =
     !picksOtherAgent &&
@@ -250,6 +256,9 @@ export async function prepareQueuedSendDispatch(args: {
     picksOtherAgent,
     picksApply
   )
+  if (kind === 'new-agent') {
+    return { kind: 'refused', refusal: owedSwitchWorkRefusal('backgroundTasksRunning') }
+  }
   if (kind === 'join') {
     markPickedSteer(journal, submissionId)
   } else if (kind === 'send') {

@@ -1,9 +1,13 @@
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import { afterEach, expect, it, vi } from 'vitest'
 import {
   createQueuedMessageTestRig,
   type QueuedMessageTestRig
 } from './structured-agent-session-queued-message-rig.test-fixture'
-import { HOST_TEST_SESSION as SESSION } from './structured-agent-session-host-test-data.test-fixture'
+import {
+  HOST_TEST_SESSION as SESSION,
+  hostTestMessage
+} from './structured-agent-session-host-test-data.test-fixture'
 import { queuedImageReaderEvent } from '../../publication/history/agent-session-queued-image-reader'
 import { childRecord } from '../../recovery/testing/structured-agent-session-restart-resume.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
@@ -145,4 +149,151 @@ it('names a switch held by an open worker task only while background work runs, 
   expect(sent[0]).toContain('first')
   expect(sent[1]).toContain('second')
   expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+})
+
+it('keeps a send queued through a manual Send until the outdated Claude finishes its command', async () => {
+  let newer = false
+  const current = (rig = await createQueuedMessageTestRig({
+    agent: 'claude',
+    restartable: true,
+    newerCliInstalled: async () => newer
+  }))
+  const opening = await current.workingSend()
+  await current.settleAccepted(opening, 'opening')
+  const session = current.host.collaboratorsForTests().sessions.get(SESSION)!
+  const child = session.child!
+  child.refusedModels = ['Opus 5.5']
+  const handle = { idKind: 'task_id', id: 'command' } as const
+  current.host.publishChildWorkEvidence(SESSION, [
+    {
+      type: 'live',
+      observedAt: 1,
+      child: { handle, kind: 'command', residency: 'background', state: 'working', stoppable: true }
+    }
+  ])
+  const opus = { carried: { model: 'claude-opus-5-5' } }
+  const unchanged = current.send('no newer Claude yet', 'queue-if-active', opus)
+  expect(await unchanged.result).toMatchObject({
+    value: { submission: { dispatchState: 'pending' } }
+  })
+  await eventually(() => expect(current.dispatch.mock.calls.length).toBe(2))
+  await current.settleAccepted(unchanged.id, 'unchanged')
+  expect(session.child).toBe(child)
+  newer = true
+  const { id, result } = current.send('after the command', 'queue-if-active', opus)
+  expect(await result).toMatchObject({ ok: true, value: { queued: { messageId: id } } })
+  expect(await current.sendNow(id)).toMatchObject({
+    ok: false,
+    refusal: { details: { reason: 'backgroundTasksRunning' } }
+  })
+  const other = current.send('on the running Claude', 'queue-if-active', {
+    carried: { model: 'claude-sonnet-5-6' }
+  })
+  expect(await other.result).toMatchObject({ value: { submission: { dispatchState: 'pending' } } })
+  await eventually(() => expect(current.dispatch.mock.calls.length).toBe(3))
+  await current.settleAccepted(other.id, 'other')
+  await current.host.queued.refresh.andDeliver(SESSION)
+  expect(await current.handoff(id)).toBeUndefined()
+  expect(session.child).toBe(child)
+  current.host.publishChildWorkEvidence(SESSION, [
+    { type: 'ended', observedAt: 2, handle, outcome: 'succeeded' }
+  ])
+  await eventually(async () => expect((await current.handoff(id))?.handedOverAt).toBeDefined())
+  expect(session.child!.fence).toBeGreaterThan(child.fence)
+})
+
+it.each(['before admission', 'at delivery'])(
+  'waits for kept Claude replay when an upgrade appears %s',
+  async (when) => {
+    const replay = Promise.withResolvers<void>()
+    let pending = true
+    let newer = when === 'before admission'
+    const current = (rig = await createQueuedMessageTestRig({
+      agent: 'claude',
+      restartable: true,
+      newerCliInstalled: async () => newer,
+      wrapAdapter: (adapter) => ({
+        ...adapter,
+        pendingReplay: () => (pending ? replay.promise : undefined),
+        keptLaunchOutgrown: async () => (pending ? false : undefined)
+      })
+    }))
+    await current.settleAccepted(await current.workingSend(), 'opening')
+    const { sessions, conversationDelivery } = current.host.collaboratorsForTests()
+    const session = sessions.get(SESSION)!
+    const child = session.child!
+    child.refusedModels = ['Opus 5.5']
+    const reads = session.journal.reads
+    const read = reads.outgrownChild.bind(reads)
+    const checks = vi.spyOn(reads, 'outgrownChild').mockImplementation((input) => {
+      newer = true
+      return read(input)
+    })
+    const retry = current.send('retry', 'queue-if-active', {
+      carried: { model: 'claude-opus-5-5' }
+    })
+    expect(await retry.result).toMatchObject({ ok: true })
+    if (when === 'at delivery') {
+      await eventually(() => expect(checks).toHaveBeenCalled())
+      await eventually(() => expect(conversationDelivery.loop.isRunning(SESSION)).toBe(false))
+      expect(checks).toHaveBeenCalledTimes(1)
+    }
+    const other = current.send('other', 'queue-if-active', {
+      carried: { model: 'claude-sonnet-5-6' }
+    })
+    expect(await other.result).toMatchObject({ ok: true })
+    await eventually(() =>
+      expect(current.dispatch.mock.calls[1]?.[0]).toMatchObject({
+        body: { blocks: [{ text: 'other' }] },
+        executionOptions: { model: 'claude-sonnet-5-6' }
+      })
+    )
+    await current.settleAccepted(current.dispatch.mock.calls[1]![0].clientMessageId, 'other')
+    expect(session.child).toBe(child)
+    expect(current.dispatch.mock.calls.map(([call]) => call.clientMessageId)).not.toContain(
+      retry.id
+    )
+    expect(await current.handoff(retry.id)).toBeUndefined()
+    pending = false
+    replay.resolve()
+    await eventually(() => expect(session.child?.fence).toBeGreaterThan(child.fence))
+    await eventually(() =>
+      expect(current.dispatch.mock.calls.at(-1)?.[0]).toMatchObject({
+        body: { blocks: [{ text: 'retry' }] },
+        executionOptions: { model: 'claude-opus-5-5' }
+      })
+    )
+  }
+)
+
+it('rejects the failed delivery and preserves the earlier held submission', async () => {
+  rig = await createQueuedMessageTestRig()
+  const { sessions, runtimeState, conversationDelivery } = rig.host.collaboratorsForTests()
+  const { journal } = sessions.get(SESSION)!
+  await rig.host.serialize(SESSION, async () => {
+    journal.queuedMessages.heldSubmissions = ['held']
+    for (const clientMessageId of ['held', 'next']) {
+      const body = hostTestMessage(clientMessageId)
+      await journal.write({
+        kind: 'submission',
+        input: {
+          clientMessageId,
+          body,
+          fence: 1,
+          origin: 'client',
+          handoverRecorded: true,
+          payloadFingerprint: agentSessionSendBodyFingerprint(SESSION, body)
+        }
+      })
+    }
+    vi.spyOn(runtimeState.deliveryOrder, 'beforeSend').mockImplementationOnce(() => {
+      throw new Error('delivery failed')
+    })
+  })
+  await conversationDelivery.loop.wake(SESSION)
+
+  expect([
+    (await journal.reads.submission('held'))?.dispatchState,
+    (await journal.reads.submission('next'))?.dispatchState
+  ]).toEqual(['pending', 'rejected'])
 })

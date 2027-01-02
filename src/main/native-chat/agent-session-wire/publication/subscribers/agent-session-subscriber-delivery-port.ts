@@ -131,6 +131,7 @@ function frameQueueKey(
     journal.physicalCursor(),
     journal.queuedMessages.revision(),
     journal.queuedMessages.releasedMailTurn,
+    journal.queuedMessages.heldModels,
     journal.reopenFloor()
   ])
 }
