@@ -12,14 +12,14 @@ import { imessageConnectorOn } from '../../imessage/imessage-switch'
 import { refreshSharedHosts } from '../shared-with-me/runtime-environment-shared-hosts'
 import { ghLoginNow } from '../connectors/bot-local-sign-ins'
 import { linksOf } from '../../external-conversations/external-conversation-link-parser'
-import { removeWebhookCallFiles } from '../../webhooks/webhook-call-file'
 import { botHomeFolder } from '../workspaces/bot-home'
 import { comesToNewOwner } from './bot-new-owner'
 
 export async function closeForOldOwner(
   runtime: OrcaRuntimeService,
   botId: string,
-  { orgId, orgName = '', to }: Pick<BotOldOwner, 'orgId' | 'orgName' | 'to'>
+  { orgId, orgName = '', to }: Pick<BotOldOwner, 'orgId' | 'orgName' | 'to'>,
+  removeWebhookCallFiles: (botFolder: string) => Promise<void>
 ): Promise<void> {
   const { bots } = runtime.parts
   const bot = bots.records.list().find(({ id }) => id === botId)

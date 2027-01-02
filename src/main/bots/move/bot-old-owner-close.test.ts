@@ -22,7 +22,7 @@ import { removeBotTool } from '../tools/bot-tools-removal'
 import { botHomeFolder } from '../workspaces/bot-home'
 import { composioUserOfBot } from '#shared/composio/composio-apps'
 import { saveComposioKey } from '../../composio/composio-key-store'
-import { webhookCallFileIn } from '../../webhooks/webhook-call-file'
+import { removeWebhookCallFiles, webhookCallFileIn } from '../../webhooks/webhook-call-file'
 import { setMainHttpClient } from '../../network/http-client'
 import { readGhSignIn } from '../connectors/bot-local-sign-ins'
 import { closeForOldOwner } from './bot-old-owner-close'
@@ -163,7 +163,7 @@ it('leaves the new owner none of the sign-ins and keys the bot had', async () =>
   store.parts.automations.createAutomationRun(mine, 2, 'manual')
   const ledger = await bots.records.create({ name: 'Ledger', agent: 'claude' })
   ran(rule(ledger.id), 'webhook')
-  await closeForOldOwner(runtime, bot.id, OLD)
+  await closeForOldOwner(runtime, bot.id, OLD, removeWebhookCallFiles)
   const closed = async () => {
     const left = store.getAutomationRunsSnapshot()
     const words = left.map(({ automationId, event }) => [automationId === mine.id, event?.text])
@@ -187,7 +187,7 @@ it('leaves the new owner none of the sign-ins and keys the bot had', async () =>
   expect(set).toHaveBeenCalledWith(bot.id, { orgId: 'org_acme', ownerId: 'lea' }, true, 'Acme')
   // Once more after a cut, when somebody else may be signed in to gh.
   gh.login = 'lea-gh'
-  await closeForOldOwner(runtime, bot.id, OLD)
+  await closeForOldOwner(runtime, bot.id, OLD, removeWebhookCallFiles)
   await closed()
   expect(now().pastOwners?.[0]?.gh).toBe('maya-gh')
 })
@@ -203,7 +203,7 @@ it.each(['codex', 'claude'] as const)(
       mkdirSync(join(getProfileUserDataPath(), 'bot-tool-sign-in', bot.id), { recursive: true })
       await changeBotToolServers(folder, () => [tool])
       cli.ran = []
-      await closeForOldOwner(runtime, bot.id, OLD)
+      await closeForOldOwner(runtime, bot.id, OLD, removeWebhookCallFiles)
       expect(await readBotToolServers(folder)).toEqual([])
       return cli.ran[0]
     }
@@ -232,7 +232,9 @@ it('lets nobody else write its tools, and clears Claude’s folder only after al
   mkdirSync(join(getProfileUserDataPath(), 'bot-tool-sign-in', bot.id), { recursive: true })
   rest(bot.id)
   Object.assign(cli, { ran: [], fails: 'wiki' })
-  await expect(closeForOldOwner(runtime, bot.id, OLD)).rejects.toThrow('wiki')
+  await expect(closeForOldOwner(runtime, bot.id, OLD, removeWebhookCallFiles)).rejects.toThrow(
+    'wiki'
+  )
   expect(cli.ran).toEqual(['mcp logout notes', 'mcp logout wiki'])
   await expect(changeBotToolServers(folder, () => [])).rejects.toThrow('unavailable')
   // A removal by hand that began before.
@@ -241,7 +243,7 @@ it('lets nobody else write its tools, and clears Claude’s folder only after al
   expect(cli.ran).not.toContain('mcp remove --scope')
   expect(await readBotToolServers(folder)).toEqual(tools)
   cli.fails = undefined
-  await closeForOldOwner(runtime, bot.id, OLD)
+  await closeForOldOwner(runtime, bot.id, OLD, removeWebhookCallFiles)
   expect(await readBotToolServers(folder)).toEqual([])
 })
 
@@ -264,7 +266,7 @@ it('ends the bot’s own connections at Composio, whose user stays the same, and
   })
   setMainHttpClient({ fetch, proxySession: () => null })
   await saveComposioKey('mayas-key')
-  await closeForOldOwner(runtime, bot.id, OLD)
+  await closeForOldOwner(runtime, bot.id, OLD, removeWebhookCallFiles)
   expect(gone).toEqual([
     `trigger-${composioUserOfBot(bot.id)}`,
     `mail-${composioUserOfBot(bot.id)}`
@@ -272,7 +274,7 @@ it('ends the bot’s own connections at Composio, whose user stays the same, and
   expect(gone.join()).not.toContain(other.id)
   // A failure keeps the bot at rest until it is done.
   fetch.mockImplementation(async () => Response.json({}, { status: 500 }))
-  await expect(closeForOldOwner(runtime, bot.id, OLD)).rejects.toThrow()
+  await expect(closeForOldOwner(runtime, bot.id, OLD, removeWebhookCallFiles)).rejects.toThrow()
 })
 
 it('keeps the bot’s team under its key, as the new owner’s', async () => {
@@ -291,7 +293,7 @@ it('keeps the bot’s team under its key, as the new owner’s', async () => {
     ]
   }
   await shareRoles.saveTeams(new Map([[bot.id, team]]))
-  await closeForOldOwner(runtime, bot.id, OLD)
+  await closeForOldOwner(runtime, bot.id, OLD, removeWebhookCallFiles)
   const { notOnItSince: _since, ...rest } = team
   expect(shareRoles.teamOf(bot.id)).toEqual({
     ...rest,

@@ -70,6 +70,7 @@ beforeEach(async () => {
         team = body.orgId
         return reply(200, { cloud: cloudUser(team), organizations: teams, capabilities })
       }
+      // ast-grep-ignore: test-no-wall-clock -- the sign-in code compares it with the live clock
       return reply(200, { connectorToken: `for:${team}`, expiresAt: Date.now() + 300_000 })
     }
     asked.push(`${path[0]} ${body.step ?? req.method}`)
@@ -118,6 +119,7 @@ function signedIn(activeTeam: string) {
   signInCloudSession(profile.id, root, {
     accessToken: 'access',
     refreshToken: 'refresh',
+    // ast-grep-ignore: test-no-wall-clock -- the sign-in code compares it with the live clock
     expiresAt: Date.now() + 3_600_000,
     cloud: user,
     organizations: teams,

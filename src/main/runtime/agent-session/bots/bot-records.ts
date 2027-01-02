@@ -82,7 +82,8 @@ export function createBotRecords(
       await records.ownerOffers.end(botId)
       await parts.forgetLogins(botId)
       const { closeForOldOwner } = await import('../../../bots/move/bot-old-owner-close')
-      await closeForOldOwner(host.service, botId, old)
+      const { removeWebhookCallFiles } = await import('../../../webhooks/webhook-call-file')
+      await closeForOldOwner(host.service, botId, old, removeWebhookCallFiles)
     },
     openMovedCards: async (botId) => {
       const { openMovedCards } = await import('../../../bots/move/bot-move-records')
