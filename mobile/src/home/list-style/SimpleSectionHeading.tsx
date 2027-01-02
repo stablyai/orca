@@ -50,6 +50,7 @@ export function SimpleMoreRow(props: {
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ expanded: props.open }}
+      aria-expanded={props.open}
       onPress={props.onPress}
       style={({ pressed }) => [
         styles.more,

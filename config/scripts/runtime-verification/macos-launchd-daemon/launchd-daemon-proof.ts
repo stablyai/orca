@@ -11,6 +11,7 @@ import { explainMemory, measurePerformance } from './launchd-performance-proof'
 import { proveDelivery, proveTrust } from './launchd-jit-delivery-proof'
 import { proveKilledStart, proveOneCrash, proveOneStrike } from './launchd-one-strike-proof'
 import { recordPrivacy } from './launchd-privacy-proof'
+import { proveSlots } from './launchd-slots-proof'
 import {
   check,
   codeIdentity,
@@ -230,6 +231,8 @@ async function main(): Promise<void> {
     await measureColdLaunch('node')
   } else if (phase === 'cold-bun-jit') {
     await measureColdLaunch('bun-jit')
+  } else if (phase.startsWith('slots-')) {
+    await proveSlots(Number(phase.slice('slots-'.length)))
   } else if (phase === 'trust') {
     await proveTrust()
   } else if (phase === 'delivery') {

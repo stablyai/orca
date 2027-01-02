@@ -23,14 +23,43 @@ export function isRemovedBrowserProfilePartition(
   )
 }
 
+export function isConfirmedRemovedLocalBrowserProfile({
+  reason,
+  sessionProfileId,
+  partition,
+  localProfiles,
+  localProfilesComplete
+}: {
+  reason: BrowserPageAttachFailureReason
+  sessionProfileId: string | null
+  partition: string | null | undefined
+  localProfiles: readonly BrowserSessionProfile[] | undefined
+  localProfilesComplete: boolean
+}): boolean {
+  if (reason === 'profile_deleted') {
+    return true
+  }
+  if (
+    reason !== 'partition_unavailable' ||
+    !localProfilesComplete ||
+    !isRemovedBrowserProfilePartition(sessionProfileId, partition)
+  ) {
+    return false
+  }
+  return (
+    Boolean(localProfiles?.some((profile) => profile.id === 'default')) &&
+    !localProfiles?.some((profile) => profile.id === sessionProfileId)
+  )
+}
+
 export function describeBrowserPageAttachFailure(
   reason: BrowserPageAttachFailureReason,
   profile?: BrowserSessionProfile,
   context?: { isPinnedWebsite?: boolean; removedProfile?: boolean }
 ): string {
-  if (reason === 'partition_unavailable') {
-    if (context?.removedProfile) {
-      return context.isPinnedWebsite
+  if (reason === 'profile_deleted' || reason === 'partition_unavailable') {
+    if (reason === 'profile_deleted' || context?.removedProfile) {
+      return context?.isPinnedWebsite
         ? translate(
             'browser.guestRecovery.pinnedWebsiteProfileRemoved',
             'The browser profile for this website was removed. Open Edit website… to choose another profile.'

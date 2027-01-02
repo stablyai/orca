@@ -201,7 +201,7 @@ describe('browser guest discard protection across subframes', () => {
 })
 
 describe('browserPageAttachFailureReason', () => {
-  it('classifies partition-unavailable and deleted-profile errors as partition_unavailable', () => {
+  it('classifies partition-unavailable and deleted-profile errors distinctly', () => {
     expect(
       browserPageAttachFailureReason(
         new Error(
@@ -213,7 +213,7 @@ describe('browserPageAttachFailureReason', () => {
       'partition_unavailable'
     )
     expect(browserPageAttachFailureReason(new Error('browser_profile_deleted'))).toBe(
-      'partition_unavailable'
+      'profile_deleted'
     )
   })
 })

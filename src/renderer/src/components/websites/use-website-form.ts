@@ -19,7 +19,8 @@ import {
   resolveProfileIdForNewWebsite,
   resolveVerifiedProfileIdForNewWebsite
 } from '@/store/pinned-website-browsers'
-import { useAppStoreEntry, useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { hasCompleteBrowserProfilesForHost } from '@/store/slices/browser/hosts/browser-host-state'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   parsePinnedWebsiteAddress,
@@ -140,15 +141,17 @@ function useIconUpload(choose: (choice: WebsiteChoices) => void) {
 
 export function useWebsiteForm(request: WebsiteDialogRequest) {
   const sites = useAppStoreKey('settings', (settings) => settings?.pinnedWebsites) ?? NO_WEBSITES
-  const localProfiles = useAppStoreEntry('browserSessionProfilesByHostId', LOCAL_EXECUTION_HOST_ID)
-  const localProfilesLoaded = Boolean(localProfiles?.some((profile) => profile.id === 'default'))
+  const localProfilesLoaded = useAppStoreFields(
+    ['browserSessionProfilesByHostId', 'browserSessionProfilesCompleteByHostId'],
+    (state) => hasCompleteBrowserProfilesForHost(state, LOCAL_EXECUTION_HOST_ID)
+  )
   useEffect(() => {
     if (!localProfilesLoaded) {
       void appStoreActions.fetchBrowserSessionProfiles(LOCAL_EXECUTION_HOST_ID)
     }
   }, [localProfilesLoaded])
   const defaultProfileId = useAppStoreFields(
-    ['settings', 'browserSessionProfilesByHostId'],
+    ['settings', 'browserSessionProfilesByHostId', 'browserSessionProfilesCompleteByHostId'],
     resolveProfileIdForNewWebsite
   )
   const editedId = request.kind === 'edit' ? request.websiteId : null

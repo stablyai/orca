@@ -5,7 +5,8 @@ import { findFirstIndexedWorktree } from '../../../../lib/workspace/ownership/wo
 import { getResourceExecutionHostIdForWorktree } from '../../../../lib/workspace/ownership/worktree-runtime-owner'
 import {
   getBrowserProfileHostId,
-  getDefaultBrowserProfileForHost
+  getDefaultBrowserProfileForHost,
+  hasCompleteBrowserProfilesForHost
 } from '../hosts/browser-host-state'
 import {
   selectFolderWorkspaces,
@@ -96,10 +97,10 @@ export function getRepoBrowserProfileId(
     return null
   }
   const profiles = state.browserSessionProfilesByHostId[profileHostId]
-  // A deleted pick would load nowhere, so it falls back; only a real listing (it always has Default) proves deletion.
+  // A deleted pick would load nowhere, so it falls back; only a complete listing proves deletion.
   if (
-    profiles?.some((profile) => profile.id === 'default') &&
-    !profiles.some((profile) => profile.id === profileId)
+    hasCompleteBrowserProfilesForHost(state, profileHostId) &&
+    !profiles?.some((profile) => profile.id === profileId)
   ) {
     return undefined
   }
