@@ -9,6 +9,7 @@ import type {
   AddWorktreeResult,
   VerifiedWorktreeBase
 } from '../../git/worktrees/worktree-operation-options'
+import { pushTargetWithLocalBranch } from '../../git/remotes/worktree-push-target-ownership'
 import { resolveCreatedWorktree } from './created-worktree-reconciliation'
 import { runOrcaWorktreeMutation } from '../catalog/orca-worktree-mutation-echo'
 import type { RemoteTrackingBase } from '../../runtime/repositories/runtime-remote-fetch-controller'
@@ -111,7 +112,15 @@ export async function addLocalWorktreeCheckout(
   if (listingComplete) {
     timing.recordWorktreeCount(worktrees.length)
   }
-  return { addResult, configuredPushTarget, created, worktrees, listingComplete }
+  return {
+    addResult,
+    // macOS Git composes the name it is given, so save the one it stored.
+    configuredPushTarget:
+      configuredPushTarget && pushTargetWithLocalBranch(configuredPushTarget, created.branch),
+    created,
+    worktrees,
+    listingComplete
+  }
 }
 
 async function runWorktreeAdd(args: LocalWorktreeCheckoutArgs): Promise<AddWorktreeResult> {

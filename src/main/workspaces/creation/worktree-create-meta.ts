@@ -6,7 +6,6 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import type { CreateWorktreeArgs } from '../../../shared/worktree/create-types'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import type { GitPushTarget } from '../../../shared/worktree/types'
-import { pushTargetWithLocalBranch } from '../../git/remotes/worktree-push-target-ownership'
 import { resolveWorktreeCreateDisplayNameMeta } from './worktree-display-name'
 import { getWorktreeCreationLayout } from '../paths/worktree-logic'
 import type { WorktreeMetaCreateMutation } from '../../persistence/loading-store/worktree-metadata/worktree-meta-write-normalization'
@@ -83,9 +82,7 @@ export function buildCreatedWorktreeMeta(args: {
     ...(args.checkoutExistingBranch || request.branchIntent === 'open-existing-v2'
       ? { preserveBranchOnDelete: true }
       : {}),
-    ...(args.pushTarget
-      ? { pushTarget: pushTargetWithLocalBranch(args.pushTarget, branchName) }
-      : {}),
+    ...(args.pushTarget ? { pushTarget: args.pushTarget } : {}),
     ...resolveWorktreeCreateDisplayNameMeta(
       args.displayName.requested,
       branchName,

@@ -1,10 +1,11 @@
+import { execFileSync } from 'node:child_process'
 import { mkdir, mkdtemp, realpath, writeFile } from 'node:fs/promises'
 
 import { tmpdir } from 'node:os'
 
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Repo } from '#shared/repository/repo-types'
 import type { CreateWorktreeArgs } from '#shared/worktree/create-types'
 import { resolveConfiguredGitPushTarget } from '#shared/git/remotes/git-push-target-resolution'
@@ -13,6 +14,7 @@ import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { addWorktree } from '../../../git/worktrees/creation/worktree-add'
 import { resolveLocalWorktreeCreateBase } from '../../../workspaces/creation/local-worktree-create-base'
 import { fetchMissingCreateBase } from '../../../workspaces/creation/missing-create-base-fetch'
+import { addLocalWorktreeCheckout } from '../../../workspaces/creation/worktree-create-checkout'
 import { openWorktreeCreatePathClaim } from '../../../workspaces/creation/worktree-create-in-flight'
 import {
   exactNameLateCollision,
@@ -30,6 +32,7 @@ import { resolveRuntimeLocalWorktreeCreateCandidate } from './runtime-local-work
 
 const roots: string[] = []
 afterEach(async () => {
+  vi.unstubAllEnvs()
   await removeTempDirs(roots.splice(0))
 })
 
@@ -531,4 +534,59 @@ describe('derived branch namespace conflicts with real Git', () => {
       'feature/nested'
     )
   })
+})
+
+describe('push target owner with real Git', () => {
+  it.skipIf(process.platform === 'win32')(
+    'saves the branch name macOS Git stored instead of the one requested',
+    async () => {
+      const f = await fixture()
+      if (process.platform !== 'darwin') {
+        // macOS Git composes every argument before reading it; do the same here.
+        const realGit = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim()
+        const bin = join(f.root, 'bin')
+        await mkdir(bin)
+        await writeFile(
+          join(bin, 'git'),
+          `#!${process.execPath}
+const args = process.argv.slice(2).map((arg) => arg.normalize('NFC'))
+const run = require('node:child_process').spawnSync(${JSON.stringify(realGit)}, args, { stdio: 'inherit' })
+process.exit(run.status ?? 1)
+`,
+          { mode: 0o755 }
+        )
+        vi.stubEnv('PATH', `${bin}${delimiter}${process.env.PATH}`)
+      }
+      const worktreePath = join(f.root, 'review')
+      const requested = 'cafe\u0301'
+      const { configuredPushTarget } = await addLocalWorktreeCheckout({
+        repo: { id: 'repo', path: f.repoPath, displayName: 'Repo', badgeColor: '', addedAt: 0 },
+        store: { addRetiredWorktreeName: () => {} },
+        settings: {
+          workspaceDir: f.workspaceRoot,
+          nestWorkspaces: false,
+          refreshLocalBaseRefOnWorktreeCreate: false
+        },
+        workspaceRoot: f.workspaceRoot,
+        worktreePath,
+        branchName: requested,
+        branchIntent: undefined,
+        checkoutExistingBranch: false,
+        baseBranch: f.initialTip,
+        remoteTrackingBase: null,
+        verifiedBase: undefined,
+        sparseDirectories: [],
+        pushTarget: { remoteName: 'origin', branchName: requested },
+        generatedNameToRetire: undefined,
+        gitOptions: {},
+        onCheckoutProgress: undefined,
+        allowPreparedCheckout: false,
+        pathExists: runtimePathExists,
+        rearm: { fire: () => {} },
+        timing: createWorktreeCreateTimingRecorder()
+      })
+      expect(configuredPushTarget?.localBranchName).toBe('caf\u00e9')
+      expect(await git(worktreePath, 'symbolic-ref', '--short', 'HEAD')).toBe('caf\u00e9')
+    }
+  )
 })
