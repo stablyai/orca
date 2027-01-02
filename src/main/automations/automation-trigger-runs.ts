@@ -31,7 +31,10 @@ export type AutomationOnceEffects = {
 export type AutomationTriggerRunContext = {
   store: Pick<Store, 'listAutomations' | 'listAutomationRuns' | 'getSshTarget'> &
     StorePartsPick<{
-      automations: 'getLatestAutomationOccurrence' | 'getAutomationScheduleSpreadMs'
+      automations:
+        | 'getLatestAutomationOccurrence'
+        | 'getAutomationScheduleSpreadMs'
+        | 'leavesWithBot'
     }> &
     Partial<Pick<Store, 'listAutomationRunsByAutomation'>>
   runs: AutomationRunWriter
@@ -59,6 +62,12 @@ export type AutomationTriggerRunContext = {
   ): void
   once: AutomationOnceEffects | null
 }
+
+export const isAutomationHeld = (
+  { store }: Pick<AutomationTriggerRunContext, 'store'>,
+  automation: Automation
+): boolean =>
+  isAutomationMovingToWsl(automation) || store.parts.automations.leavesWithBot(automation)
 
 export async function runScheduledOccurrence(
   ctx: AutomationTriggerRunContext,
@@ -96,7 +105,7 @@ export async function runScheduledOccurrence(
   const target = ctx.resolveTarget(automation)
   const refusal = await ctx.describeRefusal(target, automation, 'scheduled')
   // The move can have locked the project during that check.
-  if (isAutomationMovingToWsl(automation)) {
+  if (isAutomationHeld(ctx, automation)) {
     return
   }
   // Once WSL owns the schedule, avoid churning skips on the retained local copy.
@@ -146,7 +155,7 @@ export async function retryScheduledStart(
   // A refusal records nothing: the failed run already shows, and a later tick asks again.
   if (
     (await ctx.describeRefusal(target, automation, 'scheduled')) ||
-    isAutomationMovingToWsl(automation)
+    isAutomationHeld(ctx, automation)
   ) {
     return
   }

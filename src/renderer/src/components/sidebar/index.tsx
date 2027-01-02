@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { LargeWorkingDots } from '@/components/agent/status/AgentWorkingBraille'
 import SidebarHeader from './chrome/SidebarHeader'
 import SidebarNav from './chrome/SidebarNav'
 import { ScopedWindowSidebarHost } from './chrome/TabWindowSidebarHost'
@@ -294,7 +295,7 @@ function Sidebar({
         >
           {/* Keep one history owner across sidebar toggles, including clients without IndexedDB. */}
           {(rowsMounted || sections.threads.enabled) && (
-            <>
+            <LargeWorkingDots.Provider value>
               <SidebarSectionDragArea sidebarStyle={leftSidebarStyle}>
                 <SidebarContentViewport>
                   {secondarySidebar ? (
@@ -355,7 +356,7 @@ function Sidebar({
 
               {/* Popped-out windows omit setup prompts, update pills, and the bottom settings/footer bar. */}
               {!rowsMounted || setScoped ? null : (
-                <div className="relative mt-auto shrink-0">
+                <div className="relative mt-auto shrink-0 [anchor-name:--orca-sidebar-footer]">
                   <LazySetupScriptPromptCard />
                   <SidebarUpdatePillGate />
 
@@ -368,7 +369,7 @@ function Sidebar({
                   />
                 </div>
               )}
-            </>
+            </LargeWorkingDots.Provider>
           )}
 
           {!setScoped && sidebarOpen && affordance.visible ? (

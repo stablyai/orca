@@ -41,6 +41,7 @@ import {
 import { openBotAutomation } from './bot-automation-open'
 import { botAutomationWhen } from './bot-automation-when'
 import { botErrorMessage } from '../core/bot-presentation'
+import { useBotAccess } from '@/lib/bots/use-bot-member-limit'
 import { botMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import { openBotSettings } from '@/lib/bots/settings/bot-settings-open'
 import { ranText, upcomingAt } from './bot-upcoming-copy'
@@ -64,12 +65,14 @@ import {
 } from './bot-automation-row-controls'
 
 function TidyUpRow({ bot, folded }: { bot: Bot; folded: boolean }): React.JSX.Element | null {
+  // An older host lets a teammate pause it, not open its settings.
+  const canOpen = useBotAccess(bot) !== 'use'
+  const canPause = botMemberReason(bot) === null
   const t = useTranslate()
   if (folded) {
     return null
   }
   const setting = botTidyUp(bot)
-  const canChange = botMemberReason(bot) === null
   const rowState = pausedState(t, setting.on, bot.paused ? bot : null)
   const time = formatTidyUpTime(setting.at, (date, options) =>
     uiDateTimeFormat(options).format(date)
@@ -93,21 +96,23 @@ function TidyUpRow({ bot, folded }: { bot: Bot; folded: boolean }): React.JSX.El
           }
         ]
       }}
-      onOpen={canChange ? () => openBotSettings(bot, 'tidy-up') : undefined}
+      onOpen={canOpen ? () => openBotSettings(bot, 'tidy-up') : undefined}
       actions={
-        canChange ? (
+        canPause ? (
           <>
             <PauseResumeButton item={toggle} />
             <BotRowMoreMenu
               groups={[
                 [toggle],
-                [
-                  {
-                    icon: <Settings />,
-                    label: t('bots.upcoming.tidySettings', 'Tidy memory settings'),
-                    onSelect: () => openBotSettings(bot, 'tidy-up')
-                  }
-                ]
+                canOpen
+                  ? [
+                      {
+                        icon: <Settings />,
+                        label: t('bots.upcoming.tidySettings', 'Tidy memory settings'),
+                        onSelect: () => openBotSettings(bot, 'tidy-up')
+                      }
+                    ]
+                  : []
               ]}
             />
           </>

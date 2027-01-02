@@ -1,3 +1,4 @@
+import type { RemoveWorktreeResult } from '../../worktree/create-types'
 import { splitWorktreeId } from '../../worktree/id'
 import { normalizeRuntimePathForComparison } from '../../file-access/cross-platform-path'
 import {
@@ -42,6 +43,19 @@ function runtimeOwnsWorkspace(runtime: EphemeralVmRuntimeRecord, workspaceId: st
     getEphemeralVmRecipeResultCheckoutMode(result) === 'provisioned-root' &&
     normalizeRuntimePathForComparison(path) ===
       normalizeRuntimePathForComparison(getEphemeralVmRecipeResultProjectRoot(result))
+  )
+}
+
+/** Only the final reply can report a commit that no longer has a ref for the VM to check. */
+export function needsVmForCommitRecovery(result: RemoveWorktreeResult | undefined): boolean {
+  const nested = result?.nestedBranchRecoveries
+  return Boolean(
+    result?.commitRecoveryUnknown ||
+    result?.removing ||
+    result?.unsavedDetachedHead ||
+    (result?.branchRecovery && result.branchRecovery.status !== 'restored') ||
+    (nested !== undefined &&
+      (!Array.isArray(nested) || nested.some((branch) => branch?.status !== 'restored')))
   )
 }
 

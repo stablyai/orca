@@ -206,7 +206,8 @@ export function setupLimitEvents() {
       parts: {
         automations: {
           getLatestAutomationOccurrence: () => null,
-          getAutomationScheduleSpreadMs: () => 0
+          getAutomationScheduleSpreadMs: () => 0,
+          leavesWithBot: () => false
         }
       }
     },

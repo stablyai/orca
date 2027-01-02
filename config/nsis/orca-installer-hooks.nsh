@@ -197,11 +197,14 @@
     !insertmacro ORCA_STOP_DAEMON_HOSTS
     ; The daemons ended above did not crash; sync with src/main/daemon/launch/bun-daemon-run-record.ts.
     Delete "$APPDATA\${APP_FILENAME}\daemon\bun-daemon-run-*.json"
+    Delete "$APPDATA\${APP_FILENAME}\daemon\node-daemon-run-*.json"
     !ifdef APP_PRODUCT_FILENAME
       Delete "$APPDATA\${APP_PRODUCT_FILENAME}\daemon\bun-daemon-run-*.json"
+      Delete "$APPDATA\${APP_PRODUCT_FILENAME}\daemon\node-daemon-run-*.json"
     !endif
     !ifdef APP_PACKAGE_NAME
       Delete "$APPDATA\${APP_PACKAGE_NAME}\daemon\bun-daemon-run-*.json"
+      Delete "$APPDATA\${APP_PACKAGE_NAME}\daemon\node-daemon-run-*.json"
     !endif
     StrCpy $1 ""
     StrCpy $2 ""
