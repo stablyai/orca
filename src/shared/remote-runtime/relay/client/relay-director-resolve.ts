@@ -7,6 +7,48 @@ import { lazyZodSchema } from '../../../schema/lazy-zod-schema'
 const MAX_RESPONSE_BYTES = 16 * 1024
 // Cap director pacing so one header cannot park recovery indefinitely.
 export const RELAY_DIRECTOR_RETRY_AFTER_MAX_MS = 120_000
+// A director that never answered stays unreachable briefly. Try the last cell front door first so
+// each recovery attempt does not pay another resolve timeout; any refusal there still asks the
+// director, so a moved host is never pinned to a stale cell for long.
+const DIRECTOR_FAILURE_TTL_MS = 60_000
+const MAX_REMEMBERED_DIRECTOR_FAILURES = 16
+type RecentDirectorFailure = { at: number; reason: 'timeout' | 'network' }
+const directorFailures = new Map<string, RecentDirectorFailure>()
+
+function directorFailureKey(relay: MobileRelayEndpoint): string {
+  return `${relay.directorUrl}\n${relay.relayHostId}`
+}
+
+function isRecentDirectorFailure(key: string, now: number): boolean {
+  const failure = directorFailures.get(key)
+  if (!failure) {
+    return false
+  }
+  const age = now - failure.at
+  if (age >= 0 && age < DIRECTOR_FAILURE_TTL_MS) {
+    return true
+  }
+  directorFailures.delete(key)
+  return false
+}
+
+function rememberDirectorFailure(key: string, now: number, error: unknown): void {
+  directorFailures.delete(key)
+  directorFailures.set(key, {
+    at: now,
+    reason: error instanceof RelayDirectorResolveTimeoutError ? 'timeout' : 'network'
+  })
+  if (directorFailures.size > MAX_REMEMBERED_DIRECTOR_FAILURES) {
+    const oldest = directorFailures.keys().next().value
+    if (oldest !== undefined) {
+      directorFailures.delete(oldest)
+    }
+  }
+}
+
+export function clearRelayDirectorFailuresForTests(): void {
+  directorFailures.clear()
+}
 
 // Honor bounded director Retry-After pacing instead of redialing overloaded service on local backoff.
 export class RelayDirectorHttpError extends Error {
@@ -68,8 +110,19 @@ export async function resolveRelayEndpoint(args: {
   resumeToken: string
   fetchImpl?: (url: string, init: RequestInit) => Promise<Response>
   timeoutMs?: number
+  now?: () => number
 }): Promise<MobileRelayEndpoint> {
   const fetchImpl = args.fetchImpl ?? fetch
+  const now = args.now ?? Date.now
+  const failureKey = directorFailureKey(args.relay)
+  const fallback = frontDoorFallbackOrigin(args.relay)
+  let firstFrontDoor: FrontDoorResult | undefined
+  if (fallback && isRecentDirectorFailure(failureKey, now())) {
+    firstFrontDoor = await resolveAtFrontDoor({ ...args, fetchImpl }, fallback)
+    if (firstFrontDoor.ok) {
+      return firstFrontDoor.relay
+    }
+  }
   let answered = false
   const directorFetch = async (url: string, init: RequestInit): Promise<Response> => {
     const response = await fetchImpl(url, init)
@@ -77,36 +130,65 @@ export async function resolveRelayEndpoint(args: {
     return response
   }
   try {
-    return await postResolve({ ...args, fetchImpl: directorFetch }, args.relay.directorUrl)
+    const resolved = await postResolve(
+      { ...args, fetchImpl: directorFetch },
+      args.relay.directorUrl
+    )
+    directorFailures.delete(failureKey)
+    return resolved
   } catch (error) {
-    const fallback = frontDoorFallbackOrigin(args.relay)
     // Only when the director never answered (network failure or timeout), never after a status.
-    if (answered || !fallback) {
+    if (answered) {
+      directorFailures.delete(failureKey)
       throw error
     }
+    if (!fallback) {
+      throw error
+    }
+    rememberDirectorFailure(failureKey, now(), error)
     // Where the director's hostname is unreachable (mainland China), the cell origin the host was
     // last handed is often its front door, which answers resolve for hosts on the edge. The cell
     // already receives this resume token on every dial. Only an answer naming that origin itself
     // is used; a pause it asks for (429/503 Retry-After) is honoured; any other refusal keeps the
     // director's error, so it can never read as a refused credential.
-    let resolved: MobileRelayEndpoint
-    try {
-      resolved = await postResolve({ ...args, fetchImpl }, fallback)
-    } catch (fallbackError) {
-      if (
-        fallbackError instanceof RelayDirectorHttpError &&
-        (fallbackError.status === 429 || fallbackError.status === 503) &&
-        fallbackError.retryAfterMs !== null
-      ) {
-        throw fallbackError
+    const frontDoor = firstFrontDoor ?? (await resolveAtFrontDoor({ ...args, fetchImpl }, fallback))
+    if (!frontDoor.ok) {
+      if (isRetryAfterPause(frontDoor.error)) {
+        throw frontDoor.error
       }
       throw error
     }
-    if (resolved.cellUrl !== fallback) {
-      throw error
-    }
-    return resolved
+    return frontDoor.relay
   }
+}
+
+type FrontDoorResult = { ok: true; relay: MobileRelayEndpoint } | { ok: false; error: Error }
+
+async function resolveAtFrontDoor(
+  args: {
+    relay: MobileRelayEndpoint
+    resumeToken: string
+    fetchImpl: (url: string, init: RequestInit) => Promise<Response>
+    timeoutMs?: number
+  },
+  fallback: string
+): Promise<FrontDoorResult> {
+  try {
+    const resolved = await postResolve(args, fallback)
+    return resolved.cellUrl === fallback
+      ? { ok: true, relay: resolved }
+      : { ok: false, error: new Error('relay front door named another cell') }
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error : new Error(String(error)) }
+  }
+}
+
+function isRetryAfterPause(error: Error): boolean {
+  return (
+    error instanceof RelayDirectorHttpError &&
+    (error.status === 429 || error.status === 503) &&
+    error.retryAfterMs !== null
+  )
 }
 
 function frontDoorFallbackOrigin(relay: MobileRelayEndpoint): string | null {
