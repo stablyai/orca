@@ -18,9 +18,10 @@ import { getE2ECompletedOnboardingProfile } from '../desktop/electron-fixtures/e
 import { getElectronProcessForE2E } from '../desktop/electron-fixtures/electron-process-handle'
 import { createRestartSession } from '../desktop/electron-fixtures/orca-restart'
 import { readPersistedProfileState } from '../desktop/electron-fixtures/persisted-profile-state'
+import { ISOLATED_GIT_CONFIG } from '../global-setup'
 import {
-  getFirstWslDistro,
-  keepFirstWslDistroRunning
+  keepFirstWslDistroRunning,
+  readFirstWslDistro
 } from '../remote/wsl-hosts/wsl-golden-stub-agent'
 
 const BRANCH = 'moving-branch'
@@ -35,20 +36,21 @@ function run(program: string, args: string[], cwd?: string): string {
   }).trim()
 }
 
-const windowsGit = (cwd: string, ...args: string[]): string => run('git', args, cwd)
+const windowsGit = (cwd: string, ...args: string[]): string =>
+  run('git', [...ISOLATED_GIT_CONFIG, ...args], cwd)
 const inDistro = (distro: string, ...command: string[]): string =>
   run('wsl.exe', buildWslExecArgs(distro, command))
+const distroGit = (distro: string, cwd: string, ...args: string[]): string =>
+  inDistro(distro, 'git', ...ISOLATED_GIT_CONFIG, '-C', cwd, ...args)
 
 const commitAs = ['-c', 'user.name=Orca E2E', '-c', 'user.email=e2e@example.invalid', 'commit']
 
-function createProject(): string {
-  const repo = mkdtempSync(path.join(realpathSync.native(os.tmpdir()), 'orca-e2e-wsl-move-'))
+function fillProject(repo: string): void {
   windowsGit(repo, 'init', '-b', 'main')
   writeFileSync(path.join(repo, 'tracked.txt'), 'first\n')
   writeFileSync(path.join(repo, '.gitignore'), 'cache/\n')
   windowsGit(repo, 'add', '.')
   windowsGit(repo, ...commitAs, '-m', 'first')
-  return repo
 }
 
 /** The project as WSL users have it: on a Windows drive, run in the distro. */
@@ -155,46 +157,45 @@ test.describe('a project on a Windows drive that runs in WSL', () => {
 
   // oxlint-disable-next-line no-empty-pattern -- Playwright requires a destructured first argument.
   test('moves its worktree out of the distro @wsl-project-move-golden', async ({}, testInfo) => {
-    const releaseDistro = await keepFirstWslDistroRunning()
-    const repo = createProject()
-    const mainCommit = windowsGit(repo, 'rev-parse', 'HEAD')
-    const session = createRestartSession(testInfo)
-    const profile = getE2ECompletedOnboardingProfile()
-    // The offer of the new sidebar would lie over this small window.
-    writeFileSync(
-      path.join(session.userDataDir, 'orca-data.json'),
-      JSON.stringify({
-        ...profile,
-        settings: { ...profile.settings, unifiedSidebarIntro: 'dismissed' }
-      })
-    )
+    const distro = readFirstWslDistro()!
+    test.skip(!distro, 'No WSL distro is available on this Windows host')
     let app: ElectronApplication | undefined
-    const cleanUps: (() => unknown)[] = [
-      () => rmSync(repo, { recursive: true, force: true, maxRetries: 5 }),
-      releaseDistro
-    ]
+    const cleanUps: (() => unknown)[] = []
     try {
-      const first = await session.launch()
-      app = first.app
-      const { page } = first
-      await page.waitForFunction(() => window.__store?.getState().workspaceSessionReady === true)
-      const found = await getFirstWslDistro(page)
-      test.skip(!found, 'No WSL distro is available on this Windows host')
-      const distro = found!
+      cleanUps.push(await keepFirstWslDistroRunning())
+      const repo = mkdtempSync(path.join(realpathSync.native(os.tmpdir()), 'orca-e2e-wsl-move-'))
+      cleanUps.push(() => rmSync(repo, { recursive: true, force: true, maxRetries: 5 }))
+      fillProject(repo)
+      const mainCommit = windowsGit(repo, 'rev-parse', 'HEAD')
 
       const distroFolder = inDistro(distro, 'mktemp', '-d', '/var/tmp/orca-e2e-wsl-move-XXXXXX')
       cleanUps.push(() => inDistro(distro, 'rm', '-rf', distroFolder))
       const oldFolder = `${distroFolder}/moving`
-      const oldGit = (...args: string[]): string =>
-        inDistro(distro, 'git', '-C', oldFolder, ...args)
+      const oldGit = (...args: string[]): string => distroGit(distro, oldFolder, ...args)
       const repoInDistro = inDistro(distro, 'wslpath', '-a', repo.replaceAll('\\', '/'))
-      inDistro(distro, 'git', '-C', repoInDistro, 'worktree', 'add', '-b', BRANCH, oldFolder)
+      distroGit(distro, repoInDistro, 'worktree', 'add', '-b', BRANCH, oldFolder)
       inDistro(
         distro,
         'sh',
         '-c',
         `cd ${oldFolder} && mkdir cache && echo ignored > cache/note.txt && echo second >> tracked.txt && echo new > new.txt`
       )
+
+      const session = createRestartSession(testInfo)
+      cleanUps.push(() => session.dispose(app))
+      const profile = getE2ECompletedOnboardingProfile()
+      // The offer of the new sidebar would lie over this small window.
+      writeFileSync(
+        path.join(session.userDataDir, 'orca-data.json'),
+        JSON.stringify({
+          ...profile,
+          settings: { ...profile.settings, unifiedSidebarIntro: 'dismissed' }
+        })
+      )
+      const first = await session.launch()
+      app = first.app
+      const { page } = first
+      await page.waitForFunction(() => window.__store?.getState().workspaceSessionReady === true)
 
       const repoId = await addProjectInWsl(page, repo, distro)
       await nameWorkspace(page, repoId)
@@ -285,7 +286,6 @@ test.describe('a project on a Windows drive that runs in WSL', () => {
         'The saved project uses Git for Windows and stays in its distro'
       ).toEqual({ kind: 'wsl', distro, git: 'windows-host' })
     } finally {
-      cleanUps.push(() => session.dispose(app))
       for (const cleanUp of cleanUps.toReversed()) {
         // Thrown from here, it would hide why the test failed.
         await Promise.resolve()
