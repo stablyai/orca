@@ -100,13 +100,14 @@ export class HeadlessTerminalSnapshots {
       : undefined
   }
 
-  /** Never awaits writeChain either; an image still in a parse backlog stays blank. */
-  readPlaceholderImageCommands(
+  /** Awaits a seed's images but no later output; an image still in a parse backlog stays blank. */
+  async readPlaceholderImageCommands(
     ptyId: string,
     imageIds: ReadonlySet<number>,
     screen: TerminalBufferKind,
     paintedSeq?: number
-  ): string[] {
+  ): Promise<string[]> {
+    await this.live.get(ptyId)?.imagesSeeded
     return (
       this.live.get(ptyId)?.placeholderImages.replayCommands(imageIds, screen, paintedSeq) ?? []
     )

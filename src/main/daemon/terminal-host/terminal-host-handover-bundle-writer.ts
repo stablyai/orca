@@ -24,8 +24,13 @@ async function writeAllHandoverText(handle: BundleHandle, text: string): Promise
   }
 }
 
-function withoutKeptOutput(record: HandoverSessionRecord): HandoverSessionRecord {
-  return { ...record, output: { ...record.output, pendingOutputParts: undefined } }
+type KeptOutput = Pick<HandoverSessionRecord['output'], 'pendingOutputParts' | 'images'>
+
+function withKeptOutput(record: HandoverSessionRecord, kept: KeptOutput): HandoverSessionRecord {
+  return {
+    ...record,
+    output: { ...record.output, pendingOutputParts: undefined, images: undefined, ...kept }
+  }
 }
 
 /** Resolves null when a session cannot be exported. */
@@ -45,14 +50,23 @@ export async function writeHandoverBundle(
         if (!record) {
           return false
         }
-        const plain = JSON.stringify(withoutKeptOutput(record))
+        const { pendingOutputParts, images } = record.output
+        const plain = JSON.stringify(withKeptOutput(record, {}))
         let line = plain
-        if (record.output.pendingOutputParts && performance.now() < keepUntil) {
-          const full = JSON.stringify(record)
+        // Text before pictures, when both do not fit.
+        for (const kept of [
+          ...(images ? [{ pendingOutputParts, images }] : []),
+          ...(pendingOutputParts ? [{ pendingOutputParts }] : [])
+        ]) {
+          if (performance.now() >= keepUntil) {
+            break
+          }
+          const full = JSON.stringify(withKeptOutput(record, kept))
           const extra = Buffer.byteLength(full) - Buffer.byteLength(plain)
           if (keptBytes + extra <= maxKeptBytes) {
             keptBytes += extra
             line = full
+            break
           }
         }
         await writeAllHandoverText(handle, `${line}\n`)

@@ -1,8 +1,13 @@
 import { inspect } from 'node:util'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { TerminalBufferKind } from '#shared/terminal/predictive-echo/contracts'
-import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
+import { HeadlessEmulator } from './headless-emulator'
 import { KittyPlaceholderImages } from './kitty-placeholder-images'
+import { SessionEmulatorSlot } from '../sessions/session-emulator-slot'
+import {
+  buildOutputPlaneHandoverState,
+  hydrateOutputPlaneHandoverState
+} from '../sessions/session-handover-state'
 
 const MIB = 1024 * 1024
 /** Every image a cell can name in these tests. */
@@ -11,7 +16,7 @@ const open: KittyPlaceholderImages[] = []
 
 function createTerminal() {
   const emulator = new HeadlessEmulator({ cols: 80, rows: 24 })
-  const images = new KittyPlaceholderImages(emulator)
+  const images = KittyPlaceholderImages.of(emulator)
   open.push(images)
   return {
     images,
@@ -164,5 +169,46 @@ describe('KittyPlaceholderImages', () => {
       await createTerminal().print(`a=T,U=1,i=1;${sixMib}`)
     }
     expect(holdsPayload(images, 'SENTINEL')).toBe(false)
+  })
+
+  it('survives suspension, a daemon handover and an app restart', async () => {
+    const recreateOptions = { scrollback: 100 }
+    const slotOptions = { recreateOptions, canSuspend: () => true, idleSuspendMs: null }
+    const slot = new SessionEmulatorSlot({
+      emulator: new HeadlessEmulator({ cols: 80, rows: 24, ...recreateOptions }),
+      ...slotOptions
+    })
+    slot.writeFireAndForget(
+      'one\r\n\x1b_Ga=T,U=1,i=7,p=2,f=100,c=9,r=4,m=1;AAAA\x1b\\\x1b_Gm=0;BBBB\x1b\\' +
+        '\x1b[5;3H\x1b_Ga=T,i=9,f=100,c=10,r=4,C=1;CCCC\x1b\\'
+    )
+    expect(slot.suspendNow()).toBe(true)
+    slot.writeFireAndForget('\x1b[24;1H\n\n')
+    const state = buildOutputPlaneHandoverState({
+      checkpoint: slot.exportCheckpoint(),
+      images: slot.saveImages(),
+      outputSequence: 0,
+      streamOpened: true,
+      pendingOutputRecords: [],
+      pendingOutputSeq: 0,
+      pendingOutputOverflowed: false
+    })
+    slot.dispose()
+    const handed = hydrateOutputPlaneHandoverState(JSON.parse(JSON.stringify(state)))
+    const successor = new SessionEmulatorSlot({
+      initialCheckpoint: handed.checkpoint,
+      initialImages: handed.images,
+      ...slotOptions
+    })
+    const { images, write } = createTerminal()
+    await write(successor.getSnapshot()!.snapshotAnsi)
+    images.restore(successor.saveImages())
+    successor.dispose()
+    expect(images.replayCommands(ANY, 'normal')).toEqual([
+      '\x1b_Ga=t,i=7,f=100,q=2,m=0;AAAABBBB\x1b\\',
+      '\x1b_Ga=p,U=1,q=2,i=7,p=2,c=9,r=4\x1b\\',
+      '\x1b_Ga=t,i=9,f=100,q=2,m=0;CCCC\x1b\\',
+      '\x1b_Ga=p,C=1,R=3,L=3,q=2,i=9,c=10,r=4\x1b\\'
+    ])
   })
 })

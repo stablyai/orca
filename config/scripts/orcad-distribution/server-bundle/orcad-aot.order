@@ -13252,7 +13252,7 @@ M 5061 src/main/runtime/terminal/output/codex-notice-terminal-status.ts
 F 5061 0 b0 - 1:1
 M 5062 src/main/runtime/terminal/output/headless-terminal-live-output.ts
 F 5062 0 b0 - 1:1
-M 5063 src/main/runtime/terminal/output/kitty-placeholder-images.ts
+M 5063 src/main/daemon/emulation/kitty-placeholder-images.ts
 F 5063 0 b0 - 1:1
 M 5064 src/main/runtime/terminal/query/pty-shell-ownership-mirror.ts
 F 5064 0 b0 - 1:1

@@ -1,6 +1,10 @@
+import { setTimeout as delay } from 'node:timers/promises'
 import { resumeParserTail } from '../../../daemon/protocol/terminal-snapshot'
 import type { PtyAttachScreen } from '../../../providers/pty/events'
-import type { HeadlessSeedMetadata } from '../records/runtime-terminal-state-records'
+import type {
+  HeadlessSeedMetadata,
+  RuntimeHeadlessTerminal
+} from '../records/runtime-terminal-state-records'
 import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
 import type { HeadlessTerminalRetention } from './headless-terminal-retention'
 import type { HeadlessTerminalModels } from './headless-terminal-models'
@@ -16,6 +20,9 @@ type HeadlessTerminalSeedsHost = {
   getTrackedTitle(ptyId: string): string | null
   applySeededTitle(ptyId: string, title: string): void
 }
+
+/** Output waits behind this, so a stuck daemon costs the images rather than the screen. */
+const IMAGE_SEED_TIMEOUT_MS = 1_000
 
 /** Fills a new headless model with the history a daemon or a mounted renderer still holds. */
 export class HeadlessTerminalSeeds {
@@ -194,8 +201,30 @@ export class HeadlessTerminalSeeds {
           alternateScreen: state.emulator.isAlternateScreen
         })
         this.host.providerPreferred.delete(ptyId)
+        await this.seedImages(ptyId, state, seededSequence)
       })
       // Live writes continue even if snapshot replay failed.
       .then(finish, finish)
+    state.imagesSeeded = state.writeChain
+  }
+
+  /** The seed's text names images whose pixels only the daemon still has once the app restarts. */
+  private async seedImages(
+    ptyId: string,
+    state: RuntimeHeadlessTerminal,
+    paintedSeq: number
+  ): Promise<void> {
+    const reading = this.host.getController()?.readProviderImages?.(ptyId, paintedSeq)
+    if (!reading) {
+      return
+    }
+    const waiting = new AbortController()
+    const saved = await Promise.race([
+      reading,
+      delay(IMAGE_SEED_TIMEOUT_MS, [], { ref: false, signal: waiting.signal })
+    ]).finally(() => waiting.abort())
+    if (this.models.live.get(ptyId) === state) {
+      state.placeholderImages.restore(saved)
+    }
   }
 }
