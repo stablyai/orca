@@ -20,9 +20,6 @@ import {
   type TerminalExitCause,
   resolveProcessExitCause
 } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
-import { restoreCodexShellFunctionBinary } from '#shared/agent-launch/startup/codex-shell-function-launch'
-import { CODEX_SHELL_FUNCTION_BINARY_ENV } from '#shared/shell/launch/agents/codex-shell-function'
-import { shellWrapsCodexLaunch } from '../../pty/host-env/remote-viewer-clipboard-env'
 import { POSIX_SHELL_STARTUP_COMMAND_ENV } from '../../pty/shell-startup/posix-shell-startup-command'
 import { getAgentForegroundContextPaths } from '../foreground/context-paths'
 import { getSpawnedShellName } from './local-pty-launch-context'
@@ -248,14 +245,9 @@ export function activateLocalPtySession(args: {
         shellName: spawnedShellName,
         waitsForShellReady: plan.shellReadyLaunch?.supportsReadyMarker === true
       })
-    let startupCommand =
-      windowsAttemptStartupCommand(plan.windowsFallbackAttempts, plan.shellPath) ?? spawn.command
-    const codexBinary = spawn.env?.[CODEX_SHELL_FUNCTION_BINARY_ENV]
-    if (process.platform !== 'win32' && codexBinary && !shellWrapsCodexLaunch(plan.shellPath)) {
-      startupCommand = restoreCodexShellFunctionBinary(startupCommand, codexBinary, 'posix')
-    }
     staging = stageStartupCommand({
-      command: startupCommand,
+      command:
+        windowsAttemptStartupCommand(plan.windowsFallbackAttempts, plan.shellPath) ?? spawn.command,
       shellPath: plan.shellPath,
       orcaBuiltLine: spawn.launchAgent !== undefined,
       userWroteCommand: spawn.userWroteCommand

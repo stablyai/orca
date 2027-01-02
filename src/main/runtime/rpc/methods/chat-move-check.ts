@@ -6,7 +6,14 @@ import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floati
 import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group-member-session'
 import { botOfSession } from '../../../bots/chats/bot-session-tabs'
+import { readDispatchWorkers } from './orchestration/worker/session-workers-method'
+import { isWorkerStarting } from './orchestration/worker/start/readiness/worker-start-waits'
 import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
+import {
+  observeStructuredSession,
+  structuredWorkerSession
+} from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
+import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { chatWorkerDispatches } from '../../orchestration/workers/turn-stops/chat-worker-error-escalation'
 import { isRepoOnCatalogHost, LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { getProjectIdentityKey } from '#shared/project/host-setup/project-host-setup-projection'
@@ -95,7 +102,7 @@ export async function sourceRefusal(
   if (chatWorkerDispatches(sessionId, db).length) {
     return 'task'
   }
-  // A bot leaves its workers here; what they report waits in their Run.
+  // A bot's move waits for those that run here. What the others report waits in their Run.
   if (
     !botMove &&
     db.dispatches.listDispatchesCreatedByAny({ orcaSessionIds: [root], paneKeys: [] }, 0).length
@@ -113,6 +120,49 @@ export async function sourceRefusal(
     return 'command'
   }
   return null
+}
+
+/** Whether a worker that one of these chats started runs on this computer: it is being brought up, or its agent
+ *  is there now, however long it was silent. Any other could hold a bot here for ever. */
+export async function hasRunningWorkers(
+  { runtime }: Pick<RpcContext, 'runtime'>,
+  roots: string[],
+  signal: AbortSignal
+): Promise<boolean> {
+  await orchestrationDbClassLoading()
+  const { dispatches } = runtime.parts.orchestration.getOrchestrationDb()
+  const open = dispatches.listDispatchesCreatedByAny({ orcaSessionIds: roots, paneKeys: [] }, 0)
+  const workers = await readDispatchWorkers(
+    runtime,
+    open.map(({ id }) => id),
+    { signal }
+  )
+  const { agents } = runtime.parts
+  const isThere = async (worker: (typeof workers)[number]) => {
+    const { dispatchId, state, host, chatSessionId, address, startedAt } = worker
+    if (host !== 'local' || (state !== 'working' && state !== 'unverifiable')) {
+      return false
+    }
+    // Its Setup can run for minutes before there is an agent.
+    if (isWorkerStarting(dispatchId)) {
+      return true
+    }
+    if (!address) {
+      return false
+    }
+    if (chatSessionId) {
+      // One at rest says 'working' too, until somebody writes to it.
+      const running = structuredWorkerSession({ sessionId: chatSessionId })
+      return (
+        running.kind === 'here' &&
+        (observeStructuredSession(running.sessionId).status === 'live' ||
+          getStructuredAgentSessionHost()?.reads.agentStarting(running.sessionId) === true)
+      )
+    }
+    const seen = await agents.checkTerminalAgentPresence(address, startedAt).catch(() => null)
+    return seen === 'live' || (seen !== 'exited' && agents.isTerminalRunningAgent(address))
+  }
+  return (await Promise.all(workers.map(isThere))).includes(true)
 }
 
 const trialFolder = (host: Host) =>

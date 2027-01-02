@@ -1,4 +1,12 @@
+import { execFileSync } from 'node:child_process'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import {
+  unwrapCodexStartupImageCommand,
+  withCodexStartupImageCommand
+} from './codex-startup-image-command'
 import { buildAgentDraftLaunchPlan, buildAgentStartupPlan } from './tui-agent-startup'
 import { buildAgentResumeStartupPlan } from './tui-agent-resume-startup'
 import { tokenizeStartupCommand, type AgentStartupShell } from './tui-agent-startup-shell'
@@ -242,4 +250,126 @@ describe('quoted executable override head (#62791)', () => {
       expect(launch(shell, override)?.launchCommand).toBe(override)
     }
   })
+})
+
+describe('withCodexStartupImageCommand clipboard marker (#103899)', () => {
+  it('scopes the clipboard marker and -c hide arg for full-path PowerShell Codex launches and leaves cmd/bare codex untouched', () => {
+    const exeCmd = '"C:\\Program Files\\Codex\\codex.exe" --model gpt-5'
+    const wrappedExe = withCodexStartupImageCommand(exeCmd, 'powershell')
+    expect(wrappedExe).toContain(
+      "$orcaClip = $env:ORCA_REMOTE_VIEWER_CLIPBOARD -eq '1' -and -not (Test-Path Env:SSH_CONNECTION) -and -not (Test-Path Env:SSH_CLIENT) -and -not (Test-Path Env:SSH_TTY)"
+    )
+    expect(wrappedExe).toContain("$env:SSH_CONNECTION = '127.0.0.1 0 127.0.0.1 0'")
+    expect(wrappedExe).toContain(`@('-c', "shell_environment_policy.set.SSH_CONNECTION=''")`)
+    expect(wrappedExe).toContain(
+      'try { & "C:\\Program Files\\Codex\\codex.exe" @orcaClipArgs --model gpt-5 } finally {'
+    )
+    expect(wrappedExe).toContain('if ($orcaClip) { Remove-Item Env:SSH_CONNECTION -ea 0 }')
+    expect(unwrapCodexStartupImageCommand(wrappedExe)).toBe(`& ${exeCmd}`)
+
+    const cmdShim = "& 'C:\\Program Files\\Codex\\codex.cmd' --model gpt-5"
+    const wrappedShim = withCodexStartupImageCommand(cmdShim, 'powershell')
+    expect(wrappedShim).toContain(`@('-c', '"shell_environment_policy.set.SSH_CONNECTION=''''"')`)
+    expect(wrappedShim).toContain(
+      "try { & 'C:\\Program Files\\Codex\\codex.cmd' @orcaClipArgs --model gpt-5 } finally {"
+    )
+    expect(unwrapCodexStartupImageCommand(wrappedShim)).toBe(cmdShim)
+
+    const sharedServer = withCodexStartupImageCommand(
+      '"C:\\Program Files\\Codex\\codex.exe" agents',
+      'powershell'
+    )
+    expect(sharedServer).toContain("$env:SSH_CONNECTION = '127.0.0.1 0 127.0.0.1 0'")
+    expect(sharedServer).not.toContain('@orcaClipArgs')
+    expect(unwrapCodexStartupImageCommand(sharedServer)).toBe(
+      '& "C:\\Program Files\\Codex\\codex.exe" agents'
+    )
+
+    expect(withCodexStartupImageCommand(exeCmd, 'cmd')).toBe(exeCmd)
+    expect(withCodexStartupImageCommand('codex --model gpt-5', 'powershell')).toBe(
+      'codex --model gpt-5'
+    )
+    expect(withCodexStartupImageCommand('codex --model gpt-5', 'posix')).toBe('codex --model gpt-5')
+  })
+
+  it.skipIf(process.platform === 'win32').each(['/bin/bash', '/bin/zsh'])(
+    'scopes SSH_CONNECTION and -c hide arg in live %s for a full path with a space',
+    (shellBin) => {
+      const root = mkdtempSync(join(tmpdir(), 'orca-codex-clip-'))
+      try {
+        const binDir = join(root, 'Codex With Space')
+        mkdirSync(binDir, { recursive: true })
+        const fakeCodex = join(binDir, 'codex')
+        writeFileSync(
+          fakeCodex,
+          [
+            '#!/bin/sh',
+            'printf "SSH=%s\\n" "${SSH_CONNECTION-__UNSET__}"',
+            'printf "KITTY=%s\\n" "${KITTY_WINDOW_ID-__UNSET__}"',
+            'for a in "$@"; do printf "ARG=%s\\n" "$a"; done'
+          ].join('\n')
+        )
+        chmodSync(fakeCodex, 0o755)
+        const rawCommand = `'${fakeCodex}' --model gpt-5 'fix it'`
+        const wrapped = withCodexStartupImageCommand(rawCommand, 'posix')
+        expect(unwrapCodexStartupImageCommand(wrapped)).toBe(rawCommand)
+
+        const run = (extraEnv: Record<string, string>) =>
+          execFileSync(
+            shellBin,
+            ['-c', `${wrapped}; printf "PARENT_SSH=%s\\n" "\${SSH_CONNECTION-__UNSET__}"`],
+            {
+              env: { PATH: process.env.PATH ?? '/usr/bin:/bin', ...extraEnv },
+              encoding: 'utf8'
+            }
+          )
+            .trim()
+            .split('\n')
+
+        const baseArgs = ['ARG=--model', 'ARG=gpt-5', 'ARG=fix it']
+        const hideArgs = [
+          'ARG=-c',
+          "ARG=shell_environment_policy.set.SSH_CONNECTION=''",
+          ...baseArgs
+        ]
+        for (const [env, ssh, args, parentSsh] of [
+          [{ ORCA_REMOTE_VIEWER_CLIPBOARD: '1' }, '127.0.0.1 0 127.0.0.1 0', hideArgs, '__UNSET__'],
+          [{}, '__UNSET__', baseArgs, '__UNSET__'],
+          [
+            { ORCA_REMOTE_VIEWER_CLIPBOARD: '1', SSH_CONNECTION: '10.0.0.1 54321 10.0.0.2 22' },
+            '10.0.0.1 54321 10.0.0.2 22',
+            baseArgs,
+            '10.0.0.1 54321 10.0.0.2 22'
+          ],
+          [
+            { ORCA_REMOTE_VIEWER_CLIPBOARD: '1', SSH_CLIENT: '10.0.0.1 54321 22' },
+            '__UNSET__',
+            baseArgs,
+            '__UNSET__'
+          ],
+          [
+            { ORCA_REMOTE_VIEWER_CLIPBOARD: '1', SSH_TTY: '/dev/pts/0' },
+            '__UNSET__',
+            baseArgs,
+            '__UNSET__'
+          ],
+          [
+            { SSH_CONNECTION: '127.0.0.1 0 127.0.0.1 0' },
+            '127.0.0.1 0 127.0.0.1 0',
+            hideArgs,
+            '127.0.0.1 0 127.0.0.1 0'
+          ]
+        ] as const) {
+          expect(run(env)).toEqual([
+            `SSH=${ssh}`,
+            'KITTY=__UNSET__',
+            ...args,
+            `PARENT_SSH=${parentSsh}`
+          ])
+        }
+      } finally {
+        rmSync(root, { recursive: true, force: true })
+      }
+    }
+  )
 })

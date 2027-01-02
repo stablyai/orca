@@ -13,7 +13,6 @@ import type { GlobalSettings } from '../../../../shared/settings/global-settings
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { withCodexStartupImageCommand } from '../../../../shared/agent-launch/startup/codex-startup-image-command'
 import { prepareOpenCodePtyLaunch } from '../../../opencode/opencode-pty-launch'
-import { applyCodexShellFunctionLaunch } from '../../../pty/host-env/codex-shell-function-launch-env'
 import { planCodexNoDaemonLaunch } from '../../../pty/shell-startup/codex-no-daemon-launch-command'
 import { applyAgentWorkspaceTrustToSpawn } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
 import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
@@ -217,32 +216,21 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
   if (!connectionId && !input.isDaemonHostSpawn) {
     spawnOptions.codexHomePathOverride = { value: input.selectedCodexHomePath }
   }
-  const effectiveLaunchCommand = applyCodexShellFunctionLaunch({
-    connectionId,
-    codexRuntime: input.codexRuntime,
-    expectedWslDistro: input.expectedWslDistro,
-    effectiveWindowsShell,
-    effectiveShellOverride,
-    defaultShell: settings?.terminalDefaultShell,
-    shell,
-    launchCommand,
-    env,
-    envToDelete: input.envToDelete
-  })
   const noDaemonLaunch = planCodexNoDaemonLaunch({
-    command: effectiveLaunchCommand,
+    command: launchCommand,
     executesOnThisHost: !connectionId && input.codexRuntime !== 'wsl',
     shellOverride: effectiveShellOverride,
     env,
     envToDelete: input.envToDelete,
     cwd: input.cwd
   })
-  const command = noDaemonLaunch ? await noDaemonLaunch : effectiveLaunchCommand
+  const command = noDaemonLaunch ? await noDaemonLaunch : launchCommand
   if (command !== undefined) {
-    spawnOptions.command =
-      !connectionId && inlineImagesEnabled && !input.envToDelete.includes('KITTY_WINDOW_ID')
-        ? withCodexStartupImageCommand(command, shell)
-        : command
+    spawnOptions.command = !connectionId
+      ? withCodexStartupImageCommand(command, shell, {
+          includeImageHint: inlineImagesEnabled && !input.envToDelete.includes('KITTY_WINDOW_ID')
+        })
+      : command
   }
   if (args.startupCommandDelivery !== undefined) {
     spawnOptions.startupCommandDelivery = args.startupCommandDelivery

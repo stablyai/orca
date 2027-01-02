@@ -18,7 +18,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
-import { getRepositoryLocalCommandsSectionId } from '../repository-settings-targets'
+import { getRepositoryLocalCommandsSectionId } from '@/lib/settings/repository-settings-targets'
 import { getLocalHookFields, type HookYamlPresentation } from './repository-hook-settings-draft'
 import { repositoryHookPolicyView, repositoryYamlHooksState } from './repository-hooks-section-view'
 import {

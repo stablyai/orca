@@ -15,9 +15,6 @@ import {
   runPtySpawnHealthProbe
 } from './spawn-preflight'
 import { createDaemonPtySubprocessHandle } from './subprocess-handle'
-import { restoreCodexShellFunctionBinary } from '#shared/agent-launch/startup/codex-shell-function-launch'
-import { CODEX_SHELL_FUNCTION_BINARY_ENV } from '#shared/shell/launch/agents/codex-shell-function'
-import { shellWrapsCodexLaunch } from '../../pty/host-env/remote-viewer-clipboard-env'
 import { windowsAttemptStartupCommand } from '../../providers/shell-launch/windows/shell-fallback-chain'
 import { noteTerminalRuntimeReleaseUser } from '../../node-runtime/managed-runtime-release-users'
 import type { StartupCommandDelivery } from '../../../shared/agent-launch/startup/codex-startup-delivery'
@@ -141,19 +138,10 @@ export async function createPtySubprocess(opts: PtySubprocessOptions): Promise<S
       // Claimed here, synchronously with the handle's own subscription, so no event falls between.
       ...(spawned.claimStartupEvents ? { startupEvents: spawned.claimStartupEvents() } : {})
     })
-    const windowsStartupCommand = windowsAttemptStartupCommand(
+    const startupCommand = windowsAttemptStartupCommand(
       launch.windowsFallbackAttempts,
       spawned.shellPath
     )
-    const unixCodexBinary =
-      process.platform !== 'win32' ? opts.env?.[CODEX_SHELL_FUNCTION_BINARY_ENV] : undefined
-    const restoredUnixCommand =
-      unixCodexBinary && opts.command && !shellWrapsCodexLaunch(spawned.shellPath)
-        ? restoreCodexShellFunctionBinary(opts.command, unixCodexBinary, 'posix')
-        : undefined
-    const startupCommand =
-      windowsStartupCommand ??
-      (restoredUnixCommand !== opts.command ? restoredUnixCommand : undefined)
     return startupCommand === undefined ? handle : { ...handle, startupCommand }
   } finally {
     await work.finish()

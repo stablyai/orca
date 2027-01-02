@@ -543,3 +543,26 @@ it('leaves an unchanged reader on disk across launches', async () => {
   await launchPi('pi')
   expect((await stat(path)).mtimeMs).toBe(1000)
 })
+
+it('wraps full-path Codex launches for the clipboard marker even without inline images and leaves cmd untouched', async () => {
+  stubPlatform('win32')
+  gitBash.setGitBashAvailabilityCacheForTests(false)
+  const fullPath = '"C:\\Program Files\\Codex\\codex.exe" --model gpt-5'
+  const headlessPs = await assemble({
+    args: { cols: 80, rows: 24, launchAgent: 'codex' },
+    launchCommand: fullPath,
+    headlessHost: true,
+    getSettings: () => hooksOff
+  })
+  expect(headlessPs.spawnOptions.command).toContain('$orcaClip')
+  expect(headlessPs.spawnOptions.command).not.toContain('$orcaKitty')
+
+  const cmdLaunch = await assemble({
+    args: { cols: 80, rows: 24, launchAgent: 'codex' },
+    launchCommand: fullPath,
+    shellOverride: 'cmd.exe',
+    headlessHost: true,
+    getSettings: () => hooksOff
+  })
+  expect(cmdLaunch.spawnOptions.command).toBe(fullPath)
+})

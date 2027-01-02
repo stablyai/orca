@@ -2,7 +2,6 @@ import type { TuiAgent } from '../catalog/tui-agent'
 import { getTuiAgentDetectCommands, TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
 import { unwrapAgentCommandSlice } from '../startup/agent-command-setup-prefix'
 import { findAgentExecutableIndex, isAgentExecutableToken } from '../startup/agent-executable-args'
-import { CODEX_SHELL_FUNCTION_HELPER_NAME } from '../../shell/launch/agents/codex-shell-function'
 import {
   quoteStartupArg,
   tokenizeStartupCommand,
@@ -76,10 +75,7 @@ function agentExecutableIndex(
   tokens: readonly string[],
   shell: AgentStartupShell
 ): number {
-  const names =
-    agent === 'codex'
-      ? [...getTuiAgentDetectCommands(TUI_AGENT_CONFIG[agent]), CODEX_SHELL_FUNCTION_HELPER_NAME]
-      : getTuiAgentDetectCommands(TUI_AGENT_CONFIG[agent])
+  const names = getTuiAgentDetectCommands(TUI_AGENT_CONFIG[agent])
   return findAgentExecutableIndex(tokens, shell, (token) => isAgentExecutableToken(token, names))
 }
 

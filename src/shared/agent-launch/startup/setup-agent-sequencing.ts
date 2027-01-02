@@ -16,7 +16,6 @@ import {
 import { createNonSecureContextUuid } from '../../identifiers/non-secure-context-uuid'
 import { quotePowerShellLiteral } from '../../shell/launch/powershell-native-argument'
 import { setupCompletionMarkerPrefix } from './setup-completion-marker'
-import { routeCodexLaunchThroughShellFunction } from './codex-shell-function-launch'
 import { escapeWindowsPowerShellPrompt } from './windows-powershell-prompt-quotes'
 
 export const SETUP_AGENT_WAIT_TIMEOUT_SECONDS = 2 * 60 * 60
@@ -72,10 +71,6 @@ export function createSequencedSetupAgentCommands(args: {
   const waitTimeoutSeconds = args.waitTimeoutSeconds ?? SETUP_AGENT_WAIT_TIMEOUT_SECONDS
 
   if (resolution.shell === 'windows' && !posixGateForWindowsRunner) {
-    // Route full-path Codex before 5.1 prompt escaping so the PowerShell wrapper escapes once, not twice.
-    const routedCodex = routeCodexLaunchThroughShellFunction(args.startupCommand, 'powershell', {
-      inlineBinaryEnv: true
-    })
     return {
       setupCommand: buildWindowsSetupCommand(
         resolution.runnerScriptPathForShell,
@@ -86,13 +81,11 @@ export function createSequencedSetupAgentCommands(args: {
       startupCommand: buildWindowsStartupCommand(markerPath, nonce, waitTimeoutSeconds),
       startupEnv: {
         // The gate always runs Windows PowerShell 5.1, whatever shell the pane uses.
-        [SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]:
-          routedCodex?.command ??
-          escapeWindowsPowerShellPrompt(
-            args.startupCommand,
-            args.launchAgent,
-            POWERSHELL_AGENT_WRAPPER_NAMES
-          ),
+        [SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]: escapeWindowsPowerShellPrompt(
+          args.startupCommand,
+          args.launchAgent,
+          POWERSHELL_AGENT_WRAPPER_NAMES
+        ),
         // Why env: inlined, the wrappers push the encoded gate past the pane's command-line budget.
         [SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV]: getPowerShellAgentWrappers()
       }

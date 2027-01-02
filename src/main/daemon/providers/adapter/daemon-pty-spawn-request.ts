@@ -18,16 +18,9 @@ import type { DaemonPtyClosure } from './daemon-pty-closure'
 import type { DaemonPtyFocusTracker } from './daemon-pty-focus-tracker'
 import { isDaemonGoneError } from '../../endpoint/identity/daemon-endpoint-errors'
 import {
-  CODEX_FULL_PATH_SHELL_FUNCTION_DAEMON_PROTOCOL_VERSION,
   HISTORY_SEED_TRANSFER_PROTOCOL_VERSION,
   supportsPtyStartupIngress
 } from '../../protocol/daemon-protocol-version'
-import { restoreCodexShellFunctionBinary } from '#shared/agent-launch/startup/codex-shell-function-launch'
-import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV } from '#shared/agent-launch/startup/setup-agent-sequencing'
-import { CODEX_SHELL_FUNCTION_BINARY_ENV } from '#shared/shell/launch/agents/codex-shell-function'
-import { isWslShellName } from '#shared/shell/launch/local-windows-terminal-runtime'
-import { isWindowsGitBashShell } from '#shared/shell/launch/windows-terminal-shell'
-import { isWindowsGitBashShellPath } from '../../../pty/shell-startup/git-bash'
 import type { ColdRestoreInfo } from '../../history/restoration/terminal-history-cold-restore-info'
 import { NdjsonLineTooLongError } from '#shared/json-stream/main-process-ndjson-framer'
 import {
@@ -50,48 +43,6 @@ function daemonSpawnEnv({ env, envToDelete }: PtySpawnOptions): PtySpawnOptions[
     envToDelete?.includes('ORCA_CODEX_HOME')
     ? { ...env, ORCA_CODEX_HOME: '' }
     : env
-}
-
-/** Older draining daemons lack `__orca_codex_launch` and `ORCA_CODEX_BINARY` support; restore the literal path. */
-function downgradeCodexShellFunctionForOlderDaemon(args: {
-  protocolVersion: number
-  command: string | undefined
-  env: Record<string, string> | undefined
-  shellOverride: string | undefined
-  wslDistro: string | undefined
-}): { command: string | undefined; env: Record<string, string> | undefined } {
-  if (args.protocolVersion >= CODEX_FULL_PATH_SHELL_FUNCTION_DAEMON_PROTOCOL_VERSION) {
-    return { command: args.command, env: args.env }
-  }
-  const binary = args.env?.[CODEX_SHELL_FUNCTION_BINARY_ENV]
-  if (!binary) {
-    return { command: args.command, env: args.env }
-  }
-  const shell: 'posix' | 'powershell' =
-    process.platform !== 'win32' ||
-    Boolean(args.wslDistro) ||
-    isWslShellName(args.shellOverride) ||
-    isWindowsGitBashShell(args.shellOverride ?? '') ||
-    isWindowsGitBashShellPath(args.shellOverride ?? '') ||
-    binary.startsWith('/')
-      ? 'posix'
-      : 'powershell'
-  const nextEnv = { ...args.env }
-  delete nextEnv[CODEX_SHELL_FUNCTION_BINARY_ENV]
-  const sequenced = nextEnv[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]
-  if (sequenced) {
-    nextEnv[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV] = restoreCodexShellFunctionBinary(
-      sequenced,
-      binary,
-      shell
-    )
-  }
-  return {
-    command: args.command
-      ? restoreCodexShellFunctionBinary(args.command, binary, shell)
-      : args.command,
-    env: nextEnv
-  }
 }
 
 /** A daemon kept running across an update trusts `interactive` even for a claimed resume. */
@@ -160,16 +111,6 @@ export class DaemonPtySpawnRequest {
       if (opts.signal?.aborted) {
         throw new Error('client_disconnected')
       }
-      const baseEnv = daemonSpawnEnv(opts)
-      const downgraded = context.attachOnly
-        ? { command: undefined, env: baseEnv }
-        : downgradeCodexShellFunctionForOlderDaemon({
-            protocolVersion: this.parts.client.protocolVersion,
-            command: opts.command,
-            env: baseEnv,
-            shellOverride: shellRequest?.shellOverride ?? opts.shellOverride,
-            wslDistro: context.wslDistro ?? opts.terminalWindowsWslDistro ?? undefined
-          })
       const payload = {
         sessionId: context.sessionId,
         xtermFastPath: isNodeXtermFastPathOn(),
@@ -177,9 +118,9 @@ export class DaemonPtySpawnRequest {
         rows: context.effectiveRows,
         ...(!context.attachOnly && !context.restoreInfo && opts.cell ? { cell: opts.cell } : {}),
         cwd: context.effectiveCwd,
-        env: downgraded.env,
+        env: daemonSpawnEnv(opts),
         envToDelete: opts.envToDelete,
-        command: downgraded.command,
+        command: context.attachOnly ? undefined : opts.command,
         ...(!context.attachOnly && opts.startupNotice ? { startupNotice: opts.startupNotice } : {}),
         startupCommandDelivery: context.attachOnly ? undefined : opts.startupCommandDelivery,
         ...(!context.attachOnly && opts.userWroteCommand

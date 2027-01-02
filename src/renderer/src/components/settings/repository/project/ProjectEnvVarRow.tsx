@@ -3,6 +3,7 @@ import { Check, Pencil, Trash2, X } from 'lucide-react'
 import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
+import { runOnFieldLeave } from '../../../ui/run-on-field-leave'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
 import { IgnoredEnvVarNote } from './IgnoredEnvVarNote'
 import { ProjectKeyValueRow } from './ProjectKeyValueRow'
@@ -66,9 +67,9 @@ export function ProjectEnvVarRow({
               onValueChange={onEditingValueChange}
               onSubmit={() => void saveEdit()}
               onCancel={onCancelEdit}
-              onBlur={() => {
+              onBlur={(event) => {
                 if (!isSaving) {
-                  void saveEdit()
+                  runOnFieldLeave(event.currentTarget, () => void saveEdit())
                 }
               }}
             />

@@ -8,6 +8,7 @@ import { canonicalWorktreePath } from '../catalog/worktree-path-comparison'
 import type { WorktreePreparationOperation } from './worktree-preparation-operation'
 import { lstat, readFile, realpath, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join, posix, win32 } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
 import {
   resolveGitMetadataPath,
@@ -236,6 +237,23 @@ export async function unlockWorktreePreparationAtPath(
   await (operation ? operation.trackWriter(writing) : writing).catch((error: unknown) => {
     throw new WorktreePreparationLockOwnershipError(error)
   })
+}
+
+/** Once its branch is attached, a folder stays hidden only while the lock is still ours. */
+export async function releaseAttachedWorktreePreparation(
+  ...args: Parameters<typeof unlockWorktreePreparationAtPath>
+): Promise<void> {
+  const unlock = (): Promise<void> =>
+    unlockWorktreePreparationAtPath(...args).catch((error: unknown) => {
+      const ours =
+        !(error instanceof WorktreePreparationLockOwnershipError) ||
+        !(error.replaced || getErrorCode(error.cause) === 'ENOENT')
+      if (ours) {
+        throw error
+      }
+    })
+  // Windows can hold the lock file for a moment.
+  await unlock().catch(() => delay(1_000, undefined, { signal: args[2] }).then(unlock))
 }
 
 export async function verifyWorktreePreparationLock(

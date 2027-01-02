@@ -7,8 +7,8 @@ import type {
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { useAppStore } from './index'
+import type { AppState } from './types'
 import { destroyWorkspaceWebviews } from './slices/browser/cleanup/browser-webview-cleanup'
-import { getDefaultBrowserProfileForHost } from './slices/browser/hosts/browser-host-state'
 import {
   buildBrowserPage,
   buildWorkspaceFromPage
@@ -32,9 +32,46 @@ export const pageKeyOfWebsiteBrowser = (target: {
 export const websiteBrowserPage = (websiteId: string): BrowserPage | undefined =>
   useAppStore.getState().browserPagesByWorkspace[websiteBrowserId(websiteId)]?.[0]
 
-/** A new pin keeps the logins that new browser tabs have now, so a later switch of profile signs no website out. */
-export const profileIdForNewWebsite = (): string | null =>
-  getDefaultBrowserProfileForHost(useAppStore.getState(), LOCAL_EXECUTION_HOST_ID)
+const hasLoadedLocalProfiles = (state: Pick<AppState, 'browserSessionProfilesByHostId'>): boolean =>
+  Boolean(
+    state.browserSessionProfilesByHostId[LOCAL_EXECUTION_HOST_ID]?.some(
+      (candidate) => candidate.id === 'default'
+    )
+  )
+
+/** A new pin keeps the logins of a personal default profile, never a repo/workspace-owned or removed one. */
+export function resolveProfileIdForNewWebsite(
+  state: {
+    settings: Pick<NonNullable<AppState['settings']>, 'browserDefaultProfileIdByHostId'> | null
+    browserSessionProfilesByHostId: AppState['browserSessionProfilesByHostId']
+  },
+  options?: { requireLoaded?: boolean }
+): string | null {
+  const rawDefault = state.settings?.browserDefaultProfileIdByHostId?.[LOCAL_EXECUTION_HOST_ID]
+  const defaultProfileId = typeof rawDefault === 'string' ? rawDefault : null
+  if (!defaultProfileId || defaultProfileId === 'default') {
+    return null
+  }
+  const localProfiles = state.browserSessionProfilesByHostId[LOCAL_EXECUTION_HOST_ID]
+  const profile = localProfiles?.find((candidate) => candidate.id === defaultProfileId)
+  if (profile?.owner) {
+    return null
+  }
+  const loaded = hasLoadedLocalProfiles(state)
+  // A real listing always includes Default; avoid dropping a valid profile when only an adopted managed profile is cached.
+  if (!profile && (loaded || options?.requireLoaded)) {
+    return null
+  }
+  return defaultProfileId
+}
+
+/** Loads the local profile list before persisting an inferred default, falling back to Default if unverifiable. */
+export async function resolveVerifiedProfileIdForNewWebsite(): Promise<string | null> {
+  if (!hasLoadedLocalProfiles(useAppStore.getState())) {
+    await useAppStore.getState().fetchBrowserSessionProfiles(LOCAL_EXECUTION_HOST_ID)
+  }
+  return resolveProfileIdForNewWebsite(useAppStore.getState(), { requireLoaded: true })
+}
 
 export function ensureWebsiteBrowser(site: PinnedWebsite): void {
   const id = websiteBrowserId(site.id)

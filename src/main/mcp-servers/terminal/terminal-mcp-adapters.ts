@@ -7,11 +7,6 @@ import {
   isAgentExecutableToken,
   unwrapAgentCommandSlice
 } from '#shared/agent-launch/startup/agent-executable-args'
-import { extractInlineCodexShellFunctionBinary } from '#shared/agent-launch/startup/codex-shell-function-launch'
-import {
-  CODEX_SHELL_FUNCTION_BINARY_ENV,
-  CODEX_SHELL_FUNCTION_HELPER_NAME
-} from '#shared/shell/launch/agents/codex-shell-function'
 import { tokenizeStartupCommand } from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import { codexTerminalMcpArgs } from './codex-terminal-mcp-args'
 import {
@@ -153,7 +148,7 @@ async function codexWslInterop(
 
 const codex: TerminalMcpAdapter = {
   agent: 'codex',
-  executables: ['codex', CODEX_SHELL_FUNCTION_HELPER_NAME],
+  executables: ['codex'],
   wsl: true,
   async deliver(launch, executable) {
     const relayed = launch.servers.some((server) => 'url' in server && server.headers)
@@ -226,13 +221,5 @@ export function terminalMcpExecutable(
   if (adapter.launcher) {
     return parsed.tokens[index + 1] === adapter.launcher.subcommand ? adapter.launcher.runs : null
   }
-  const executable = parsed.tokens[index]
-  if (executable === CODEX_SHELL_FUNCTION_HELPER_NAME) {
-    return (
-      extractInlineCodexShellFunctionBinary(launch.command, launch.shell) ??
-      launch.env[CODEX_SHELL_FUNCTION_BINARY_ENV] ??
-      'codex'
-    )
-  }
-  return executable ?? null
+  return parsed.tokens[index] ?? null
 }

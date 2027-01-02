@@ -65,6 +65,7 @@ export function automaticSwitchMovedTurnItemIds(
 ): ReadonlySet<string> {
   const moved = new Set<string>()
   let retries: ReturnType<typeof automaticRetries> | undefined
+  let destinations: Map<string, string> | undefined
   let previousRoot: string | undefined
   let opener: AgentJournalRenderItem | undefined
   let turn: AgentJournalRenderItem | AgentSessionLatestTurn | undefined
@@ -95,7 +96,10 @@ export function automaticSwitchMovedTurnItemIds(
     }
     if (note.move) {
       moved.add(note.turnItemId)
-      if (note.onward && turn) {
+      if (scope) {
+        destinations ??= new Map()
+        destinations.set(scope, note.turnItemId)
+      } else if (note.onward && turn) {
         retries ??= automaticRetries(submissions)
         const anchor = anchors.get(turn.itemId)
         const id =
@@ -117,7 +121,30 @@ export function automaticSwitchMovedTurnItemIds(
     previousRoot = note.turnItemId
     turn = undefined
   }
+  if (destinations) {
+    foldRefusedRetries(moved, destinations, anchors, retries ?? automaticRetries(submissions))
+  }
   return moved
+}
+
+/** Back from each turn that worked, its note's scope, to the stopped turn the note names, which
+ *  an older page may hold. */
+function foldRefusedRetries(
+  moved: Set<string>,
+  destinations: ReadonlyMap<string, string>,
+  anchors: ReadonlyMap<string, string>,
+  retries: ReadonlyMap<string, string | null>
+): void {
+  let stopped: string | undefined
+  for (const [id, openerId] of [...anchors].toReversed()) {
+    if (destinations.has(id)) {
+      stopped = destinations.get(id)
+    } else if (id === stopped) {
+      stopped = undefined
+    } else if (stopped && retries.has(openerId)) {
+      moved.add(id)
+    }
+  }
 }
 
 /** The limit a row reports, when it is a usage-limit row. */
