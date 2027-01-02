@@ -5,6 +5,7 @@ import { useCallback, useLayoutEffect, useRef } from 'react'
 import { mobileStructuredAgentSessionWorking } from '../../agent-session/mobile-structured-agent-session-working'
 import { agentSessionVisibleFailureFacts } from '../../../../../../src/shared/agent-session/failures/agent-session-visible-failures'
 import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
+import { useMobileAgentHostScope } from '../../../../agents/mobile-agent-host-context'
 import type {
   StructuredAgentSessionSendControl,
   StructuredAgentSessionTargetSelection
@@ -147,6 +148,7 @@ export function useMobileStructuredSendWithOutcome(args: {
   intent?: MobileNativeChatSendIntent
 ) => Promise<MobileNativeChatSendOutcome> {
   const hostUpdate = useHostUpdateToast().message
+  const contextHost = useMobileAgentHostScope()
   const { client: originClient, sessionId: originSessionId } = args
   const argsRef = useRef(args)
   useLayoutEffect(() => {
@@ -253,7 +255,9 @@ export function useMobileStructuredSendWithOutcome(args: {
           fence,
           pending: commandPending,
           controller: { agent: agent ?? undefined, ...controller, sessionCommands },
-          agentName: agent ? mobileTuiAgentLabel(agent) : undefined,
+          agentName: agent
+            ? mobileTuiAgentLabel(agent, client?.getHostScope?.() ?? contextHost)
+            : undefined,
           holds: () =>
             mobileStructuredCommandHolds(stateRef.current, queueSendsNext, sendsOut.sending()),
           startFailures: () => agentSessionVisibleFailureFacts(stateRef.current.items),
@@ -361,6 +365,6 @@ export function useMobileStructuredSendWithOutcome(args: {
       }
       return outcome
     },
-    [hostUpdate, originClient, originSessionId]
+    [contextHost, hostUpdate, originClient, originSessionId]
   )
 }
