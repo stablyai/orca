@@ -122,7 +122,8 @@ function hitLimitMeter(trimmed: string): string | undefined | null {
 function claudeResetAt(text: string, now: number): number | undefined {
   const quota = QUOTA_LIMIT.exec(text)
   if (quota) {
-    return Date.parse(`${quota[1]}T${quota[2]}${quota[3]}`)
+    // No reset in the line parses as NaN.
+    return Date.parse(`${quota[1]}T${quota[2]}${quota[3]}`) || undefined
   }
   const match = RESET.exec(text)
   if (!match) {
