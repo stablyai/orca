@@ -175,6 +175,11 @@ describe('Feishu/Lark tags in what a bot writes', () => {
       `[ask [@Sam]](https://example.com/@Sam) ${NATIVE}`
     ],
     [
+      'a local link',
+      `[${TAG}](file:///a.md) <file:///a/%3C%40${SAM}%3E> ${TAG}`,
+      `@Sam @Sam ${NATIVE}`
+    ],
+    [
       'an HTML link',
       `<a href='https://example.com'>${NATIVE}</a> ${TAG}`,
       `<a href='https://example.com'>@Sam</a> ${NATIVE}`

@@ -161,8 +161,6 @@ export async function noteLarkPost(
   }
 }
 
-const everyoneFirst = (markdown: string): string => `<at id=all></at>\n\n${markdown}`
-
 export async function handleLarkPost(
   host: LarkActionHost,
   dest: ParsedLarkRef,
@@ -206,12 +204,8 @@ export async function handleLarkPost(
     const text = everyone
       ? {
           ...words,
-          markdown: everyoneFirst(words.markdown),
-          plain: `@All ${words.plain}`,
-          ifRefused: words.ifRefused && {
-            ...words.ifRefused,
-            markdown: everyoneFirst(words.ifRefused.markdown)
-          }
+          markdown: `<at id=all></at>\n\n${words.markdown}`,
+          plain: `@All ${words.plain}`
         }
       : words
     const delivery = await prepareAnswerDelivery(text)

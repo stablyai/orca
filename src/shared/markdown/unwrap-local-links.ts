@@ -103,7 +103,7 @@ function needsAngleBrackets(rawUrl: string): boolean {
   return depth !== 0
 }
 
-function unwrapOutsideFences(segment: string): string {
+function unwrapOutsideFences(segment: string, words: (shown: string) => string): string {
   const preserved: string[] = []
   const stash = (value: string): string => {
     const idx = preserved.length
@@ -124,7 +124,7 @@ function unwrapOutsideFences(segment: string): string {
           return isImage ? stash(restore(raw)) : raw
         }
         const restoredLabel = restore(label)
-        return shortenedPathLabel(restoredLabel, url) ?? label
+        return words(shortenedPathLabel(restoredLabel, url) ?? label)
       },
       { includeImages: true, allowEmptyLabel: true, allowSpacedFileDestinations: true }
     )
@@ -133,30 +133,33 @@ function unwrapOutsideFences(segment: string): string {
     }
     text = next
   }
-  text = text.replace(FILE_AUTOLINK_RE, (_match, url: string) => fileNameFromTarget(url))
+  text = text.replace(FILE_AUTOLINK_RE, (_match, url: string) => words(fileNameFromTarget(url)))
   return restore(text)
 }
 
-/** Unwraps non-web Markdown links and `<file://...>` / `<sandbox:/...>` autolinks outside fenced code blocks and code spans. */
-export function unwrapLocalLinks(markdown: string): string {
+/** Unwraps non-web Markdown links and `<file://...>` / `<sandbox:/...>` autolinks outside fenced code blocks and code spans. `words` rewrites what is left of each. */
+export function unwrapLocalLinks(
+  markdown: string,
+  words: (shown: string) => string = (shown) => shown
+): string {
   if (!markdown.includes('](') && !/file:\/\/|sandbox:\//i.test(markdown)) {
     return markdown
   }
   const ranges = getMarkdownFenceRanges(markdown)
   if (ranges.length === 0) {
-    return unwrapOutsideFences(markdown)
+    return unwrapOutsideFences(markdown, words)
   }
   const parts: string[] = []
   let cursor = 0
   for (const [start, end] of ranges) {
     if (start > cursor) {
-      parts.push(unwrapOutsideFences(markdown.slice(cursor, start)))
+      parts.push(unwrapOutsideFences(markdown.slice(cursor, start), words))
     }
     parts.push(markdown.slice(start, end))
     cursor = end
   }
   if (cursor < markdown.length) {
-    parts.push(unwrapOutsideFences(markdown.slice(cursor)))
+    parts.push(unwrapOutsideFences(markdown.slice(cursor), words))
   }
   return parts.join('')
 }
