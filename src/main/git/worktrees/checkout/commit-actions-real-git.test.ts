@@ -189,12 +189,20 @@ describe('abort with an autostash that holds an ignored file, against the real G
     }
   )
 
-  it.each(['files', 'reftable'])(
+  it.for(['files', 'reftable'])(
     'refuses a merge abort that restores the file from a %s repository',
-    async (format) => {
+    async (format, context) => {
       if (format === 'reftable') {
         repoPath = join(scratchDir, format)
-        await git(['init', '-q', `--ref-format=${format}`, repoPath], scratchDir)
+        try {
+          await git(['init', '-q', '--ref-format=reftable', repoPath], scratchDir)
+        } catch (error) {
+          // Git before 2.45 lacks the option or the format.
+          if (/unknown (?:option|ref storage format)/.test(String(error))) {
+            return context.skip()
+          }
+          throw error
+        }
         await git(['config', 'user.email', 'commit-actions@example.invalid'])
         await git(['config', 'user.name', 'Commit Actions'])
       }
