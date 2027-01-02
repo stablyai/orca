@@ -302,14 +302,13 @@ export class RuntimeAutomationController {
 
   async delete(id: string, expectedOwner?: AutomationOwnerPrecondition) {
     const before = this.show(id)
-    const result = await AutomationDelete.deleteRuntimeAutomation(
+    return await AutomationDelete.deleteRuntimeAutomation(
       this.store,
       before,
       this.promptsWithdrawn,
-      expectedOwner
+      expectedOwner,
+      () => this.changed(before, null)
     )
-    this.changed(before, null)
-    return result
   }
 
   async withdrawFailedStarts(

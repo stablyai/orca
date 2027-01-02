@@ -240,7 +240,8 @@ it('tells of each write as it is made, also if a save fails, and of a repeated c
       rrule: '0 9 * * *',
       dtstart: 1
     })
-  vi.spyOn(store, 'flushPendingOrThrowAsync').mockRejectedValueOnce(new Error('disk full'))
+  const flush = vi.spyOn(store, 'flushPendingOrThrowAsync')
+  flush.mockRejectedValueOnce(new Error('disk full'))
   await expect(create()).rejects.toThrow('disk full')
   const [one, same] = await Promise.all([create(), create()])
   const again = await create()
@@ -255,4 +256,9 @@ it('tells of each write as it is made, also if a save fails, and of a repeated c
     ['Write the notes', 'Write less'],
     ['Write less', 'Write less']
   ])
+  told.mockClear()
+  flush.mockRejectedValueOnce(new Error('disk full'))
+  await expect(automations.delete(one.id)).rejects.toThrow('disk full')
+  await expect(automations.delete(one.id)).rejects.toThrow('not found')
+  expect(told.mock.calls.map(([before, after]) => [before.id, after])).toEqual([[one.id, null]])
 })
