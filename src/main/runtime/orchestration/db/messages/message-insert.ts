@@ -16,7 +16,10 @@ import { notifyPeerMailQueued } from '../../federation/peer-mail/peer-mail-waite
 import { ORCHESTRATION_UNBOUND_RUN_ID as UNBOUND_RUN_ID } from '#shared/orchestration/orchestration-rpc-contract'
 import { MESSAGE_COLUMN_LIST } from '../row-column-lists'
 import { callerMailProvenance, type OrcaAuthoredMail } from './message-orca-provenance'
-import { BACKGROUND_WAKE_SENDER } from '#shared/orchestration/mailbox/background-wake-sender'
+import {
+  BACKGROUND_WAKE_SENDER,
+  RUN_COORDINATOR_NOTICE_SENDER
+} from '#shared/orchestration/mailbox/background-wake-sender'
 import {
   clearWorkerMailCutoff,
   recordWorkerMailCutoff,
@@ -118,6 +121,8 @@ export class MessageStore extends OrchestrationStore {
       }
       // Heartbeats and pre-handled receipts stay on record without reaching a mailbox or waking it.
       const handled = type === 'heartbeat' || msg.handled ? 1 : 0
+      // Passive coordinator notices stay pre-delivered so push, outage, and redrive paths never wake an idle coordinator.
+      const delivered = handled === 1 || msg.from === RUN_COORDINATOR_NOTICE_SENDER ? 1 : 0
       const stmt = this.db.prepare(`
       INSERT INTO messages (
         id, run_id, delivery_contract, from_handle, to_handle, subject, body,
@@ -142,7 +147,7 @@ export class MessageStore extends OrchestrationStore {
         msg.answerSenderSnapshot ?? null,
         msg.replyTo ?? null,
         handled,
-        handled,
+        delivered,
         msg.redirectedDispatchId ?? null
       )
       if (outboundDispatch && !isUsageLimitReminder(id, payload)) {
