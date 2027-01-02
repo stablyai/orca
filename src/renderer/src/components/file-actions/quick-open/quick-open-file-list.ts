@@ -22,6 +22,7 @@ import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { errorMessage } from '#shared/errors/error-message'
 import {
   cappedNameFilter,
+  hasCappedListingMatch,
   isRemoteFileListingNearByteLimit,
   nextCappedLocalListing,
   useCappedListingHostSearch,
@@ -385,8 +386,8 @@ export function useRuntimeFileListForWorktree({
 
   const visibleLoadError =
     isRemoteHost && cappedHostSearch.query
-      ? currentListing.files.length === 0
-        ? (hostSearch.error ?? null)
+      ? hostSearch.error && !hasCappedListingMatch(cappedHostSearch.query, currentListing.files)
+        ? hostSearch.error
         : null
       : loadError
 

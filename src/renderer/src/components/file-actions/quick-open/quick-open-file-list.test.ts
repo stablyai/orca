@@ -362,3 +362,108 @@ it('filters a complete remote list locally, still asks the host when cut, empty,
   expect(emptyList.result.current.hostSearch?.matches).toEqual(['src/beta.ts'])
   expect(emptyList.result.current.truncated).toBe(false)
 })
+
+it('surfaces a failed remote host search on a capped listing when nothing in the loaded part matches', async () => {
+  vi.useFakeTimers()
+  seedRemoteWorktree()
+
+  const cappedFiles = Array.from(
+    { length: QUICK_OPEN_LISTING_MAX_RESULTS },
+    (_, index) => `src/file-${String(index).padStart(5, '0')}.ts`
+  )
+  const missingFile = 'src/only-past-cap.ts'
+  let searchError: Error | null = new Error('search timed out')
+
+  runtimeCall.mockImplementation(({ method, params }: RpcRequest) => {
+    if (method === 'files.listAll') {
+      return Promise.resolve(ok(cappedFiles))
+    }
+    if (method === 'files.searchPaths') {
+      if (searchError) {
+        return Promise.reject(searchError)
+      }
+      const rawQuery =
+        typeof params === 'object' && params !== null && 'query' in params ? params.query : ''
+      const match =
+        String(rawQuery ?? '') === 'only-past-cap'
+          ? { relativePath: missingFile, basename: 'only-past-cap.ts', kind: 'text' }
+          : null
+      return Promise.resolve(
+        ok({
+          worktree: WORKTREE_ID,
+          rootPath: WORKTREE_PATH,
+          files: match ? [match] : [],
+          totalCount: match ? 1 : 0,
+          quickOpenSearchVersion: QUICK_OPEN_SEARCH_VERSION,
+          truncated: false
+        })
+      )
+    }
+    return Promise.reject(new Error(`Unexpected RPC ${method}`))
+  })
+
+  const view = renderHook(
+    ({ query }) =>
+      useRuntimeFileListForWorktree({
+        enabled: true,
+        worktreeId: WORKTREE_ID,
+        query,
+        whenCapped: 'search-host'
+      }),
+    { initialProps: { query: '' } }
+  )
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0)
+  })
+  expect(view.result.current.truncated).toBe(true)
+
+  // Nothing in the loaded part matches and host search fails: surface the error instead of a false empty state.
+  view.rerender({ query: 'only-past-cap' })
+  expect(view.result.current.hostSearch?.pending).toBe(true)
+  expect(view.result.current.loadError).toBeNull()
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(200)
+  })
+  expect(view.result.current.loadError).toBe('search timed out')
+  expect(view.result.current.truncated).toBe(false)
+
+  // Typing a newer query clears the old error while the new search is pending.
+  view.rerender({ query: 'other-missing' })
+  expect(view.result.current.hostSearch?.pending).toBe(true)
+  expect(view.result.current.loadError).toBeNull()
+
+  // A query that matches the loaded part keeps its local results and truncation notice even when host search fails.
+  view.rerender({ query: 'file-00001' })
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(200)
+  })
+  expect(view.result.current.loadError).toBeNull()
+  expect(view.result.current.truncated).toBe(true)
+
+  // A git-diff prefixed path matching a loaded file also stays on the loaded result.
+  view.rerender({ query: 'a/src/file-00001.ts' })
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(200)
+  })
+  expect(view.result.current.loadError).toBeNull()
+  expect(view.result.current.truncated).toBe(true)
+
+  // Clearing the query clears the error, and a later successful search returns host matches.
+  view.rerender({ query: 'only-past-cap' })
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(200)
+  })
+  expect(view.result.current.loadError).toBe('search timed out')
+  view.rerender({ query: '' })
+  expect(view.result.current.loadError).toBeNull()
+  expect(view.result.current.truncated).toBe(true)
+
+  searchError = null
+  view.rerender({ query: 'only-past-cap' })
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(200)
+  })
+  expect(view.result.current.loadError).toBeNull()
+  expect(view.result.current.hostSearch?.matches).toEqual([missingFile])
+  expect(view.result.current.truncated).toBe(false)
+})

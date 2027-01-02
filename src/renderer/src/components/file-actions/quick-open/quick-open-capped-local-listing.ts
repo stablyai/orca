@@ -1,6 +1,11 @@
 import { useEffect, useState } from 'react'
 import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
-import { QUICK_OPEN_RESULT_LIMIT } from '#shared/quick-open/quick-open-path-search'
+import {
+  getPreparedQuickOpenFiles,
+  QUICK_OPEN_RESULT_LIMIT,
+  rankQuickOpenFiles
+} from '#shared/quick-open/quick-open-path-search'
+import { findQuickOpenDiffTarget } from '#shared/quick-open/quick-open-query-target'
 import { splitFileNameFilterTokens } from '#shared/file-listing/file-name-filter-tokens'
 import { REMOTE_RPC_MAX_CONTENT_BYTES } from '#shared/remote-runtime/rpc/remote-rpc-content-budget'
 import { getUtf8ByteLength } from '#shared/text/utf8-byte-limits'
@@ -58,6 +63,14 @@ export function cappedNameFilter(
   return listing && listing.failedListingKey !== listingKey
     ? splitFileNameFilterTokens(query).join(' ')
     : ''
+}
+
+export function hasCappedListingMatch(query: string, files: readonly string[]): boolean {
+  return (
+    files.length > 0 &&
+    (rankQuickOpenFiles(query, getPreparedQuickOpenFiles(files), 1).length > 0 ||
+      findQuickOpenDiffTarget(query, { pathQuery: query }, files) !== null)
+  )
 }
 
 export type CappedListingHostSearch = {
@@ -136,7 +149,7 @@ export function useCappedListingHostSearch({
         signal: controller.signal
       })
     )
-    // Why: a failed host scan leaves the capped listing's own results, or surfaces the error when empty.
+    // Why: a failed host scan leaves matching capped-listing results, or surfaces the error when none match.
     void request.then(
       (result) => settle({ ...result, error: '' }),
       (error: unknown) =>
