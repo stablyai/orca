@@ -1,4 +1,3 @@
-import { receiptFeed } from '../status/receipt-feed'
 import {
   assertUniqueSubscriptionId,
   runtimeEnvironmentSubscriptionId,
@@ -12,7 +11,7 @@ import type { DocumentDeliveryEndpoint } from '#shared/backend/document-delivery
 import { getRuntimeEnvironmentTransportGeneration } from '../connections/runtime-environment-transport-generation'
 import { subscribeRuntimeEnvironment } from '../requests/runtime-environment-transport-routing'
 import { registerDocumentClientEventsStream } from './shared-runtime-client-events'
-import { scopeSharedHostWindowResponse } from '../shared-host-folder-scope'
+import { deliverToWindow, type WindowStream } from './runtime-environment-window-delivery'
 import {
   parseRelayedWslHostEnvironmentId,
   relayedWslExecutionHost
@@ -35,15 +34,19 @@ export async function subscribeRuntimeEnvironmentForDocument(
   const setupController = new AbortController()
   const rendererLifetime = document.watchRetirement()
   let closeOperation = (): void => {}
+  const isPending = (): boolean => pendingSubscriptions.get(subscriptionId) === pending
+  const forgetPending = (): void => {
+    if (isPending()) {
+      pendingSubscriptions.delete(subscriptionId)
+    }
+  }
   const pending = {
     ownerWebContentsId: document.hostId,
     environmentId: args.selector,
     close: (): void => {
       setupController.abort()
       rendererLifetime.dispose()
-      if (pendingSubscriptions.get(subscriptionId) === pending) {
-        pendingSubscriptions.delete(subscriptionId)
-      }
+      forgetPending()
       closeOperation()
     }
   }
@@ -90,6 +93,15 @@ export async function subscribeRuntimeEnvironmentForDocument(
       args.method === 'runtime.clientEvents.subscribe' && !relayed
         ? registerDocumentClientEventsStream(environment.id, transportGeneration)
         : undefined
+    const stream: WindowStream = {
+      document,
+      subscriptionId,
+      environmentId: environment.id,
+      args,
+      associationObserver,
+      sharedClientEvents,
+      recordLayoutFrame: relayed ? undefined : recordLayoutFrame
+    }
     let rendererGone = document.isGone()
     let subscription: RemoteRuntimeTransportSubscription | null = null
     const disposeRendererLifetime = (): void => {
@@ -101,9 +113,7 @@ export async function subscribeRuntimeEnvironmentForDocument(
     const closeSubscription = (): void => {
       rendererGone = true
       setupController.abort()
-      if (pendingSubscriptions.get(subscriptionId) === pending) {
-        pendingSubscriptions.delete(subscriptionId)
-      }
+      forgetPending()
       const retained = remoteRuntimeSubscriptions.get(subscriptionId) ?? null
       if (retained?.setupController === setupController) {
         remoteRuntimeSubscriptions.delete(subscriptionId)
@@ -139,7 +149,7 @@ export async function subscribeRuntimeEnvironmentForDocument(
           onEvent: (payload) => {
             if (
               rendererGone ||
-              (pendingSubscriptions.get(subscriptionId) !== pending &&
+              (!isPending() &&
                 remoteRuntimeSubscriptions.get(subscriptionId)?.setupController !== setupController)
             ) {
               return
@@ -150,47 +160,7 @@ export async function subscribeRuntimeEnvironmentForDocument(
               return
             }
             if (transportIsCurrent() && !document.isGone()) {
-              const windowPayload =
-                payload.type === 'response'
-                  ? {
-                      ...payload,
-                      response: scopeSharedHostWindowResponse(
-                        args.selector,
-                        args.method,
-                        payload.response
-                      )
-                    }
-                  : payload
-              const result =
-                payload.type === 'response' && payload.response.ok && payload.response.result
-              if (
-                sharedClientEvents &&
-                result &&
-                typeof result === 'object' &&
-                'type' in result &&
-                result.type === 'agentCliUpdateFinished'
-              ) {
-                receiptFeed.finished?.(environment.id)
-              }
-              document.send('runtimeEnvironments:subscriptionEvent', {
-                subscriptionId,
-                ...windowPayload
-              })
-              // Main-side observers stay on raw host responses.
-              if (payload.type === 'response' && payload.response.ok) {
-                try {
-                  associationObserver?.observe(payload.response.result)
-                } catch (error) {
-                  console.warn('[ai-vault] association observation failed', error)
-                }
-              }
-              // After the send, so recording never delays or changes what the window gets.
-              if (payload.type === 'response') {
-                sharedClientEvents?.onResponse(payload.response)
-                if (!relayed) {
-                  recordLayoutFrame(environment.id, args.method, payload.response)
-                }
-              }
+              deliverToWindow(stream, payload)
             }
           },
           onClose: () => {
@@ -214,14 +184,12 @@ export async function subscribeRuntimeEnvironmentForDocument(
         relayed ? relayedWslExecutionHost(relayed) : undefined
       )
     } catch (error) {
-      if (pendingSubscriptions.get(subscriptionId) === pending) {
-        pendingSubscriptions.delete(subscriptionId)
-      }
+      forgetPending()
       disposeRendererLifetime()
       throw error
     }
     try {
-      if (pendingSubscriptions.get(subscriptionId) !== pending || setupController.signal.aborted) {
+      if (!isPending() || setupController.signal.aborted) {
         subscription.close()
         return { subscriptionId, requestId: subscription.requestId }
       }
@@ -234,7 +202,7 @@ export async function subscribeRuntimeEnvironmentForDocument(
         subscription
       )
       if (
-        pendingSubscriptions.get(subscriptionId) !== pending ||
+        !isPending() ||
         setupController.signal.aborted ||
         rendererGone ||
         !document.isCurrent() ||
@@ -258,18 +226,14 @@ export async function subscribeRuntimeEnvironmentForDocument(
         }
       })
     } finally {
-      if (pendingSubscriptions.get(subscriptionId) === pending) {
-        pendingSubscriptions.delete(subscriptionId)
-      }
+      forgetPending()
     }
     return { subscriptionId, requestId: subscription.requestId }
   } catch (error) {
     pending.close()
     throw error
   } finally {
-    if (pendingSubscriptions.get(subscriptionId) === pending) {
-      pendingSubscriptions.delete(subscriptionId)
-    }
+    forgetPending()
     if (remoteRuntimeSubscriptions.get(subscriptionId)?.setupController !== setupController) {
       rendererLifetime.dispose()
     }
