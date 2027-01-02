@@ -21,7 +21,7 @@ import { spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { toolChangeErrorText } from '../core/bot-failure-message'
-import { botAgentLabel } from '../core/mobile-bot-sheet-copy'
+import { useBotAgentLabel } from '../core/mobile-bot-sheet-copy'
 import { botToolRemove, type PhoneOwnTool } from './bot-tool-operations'
 import { MobileBotToolSignInPage } from './MobileBotToolSignInPage'
 import {
@@ -55,6 +55,7 @@ export function MobileBotToolPage(props: {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
   const { client, bot, tool, problem } = props
+  const agent = useBotAgentLabel(bot.agent)
   const name = botToolAppName(tool.name)
   const [signingIn, setSigningIn] = useState(props.signInFirst)
   const [removing, setRemoving] = useState(false)
@@ -171,7 +172,6 @@ export function MobileBotToolPage(props: {
     const signInAction =
       botToolSignInActionLabel(face, t) ??
       (face === 'signed-in' ? t('bots.tools.face.signInAgain', 'Sign in again') : null)
-    const agent = botAgentLabel(bot.agent)
     const app = BOT_MCP_APPS.find((entry) => entry.id === tool.name)
     const signInDetail = tool.signIn
       ? null

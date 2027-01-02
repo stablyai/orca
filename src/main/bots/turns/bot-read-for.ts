@@ -51,7 +51,7 @@ export function whomByAccess(
   return whomPeopleAreFor(
     people,
     (accountId) => shareRoles.accessOf({ botId, accountId }) === 'full',
-    toChange && shareRoles.teamOf(botId) !== undefined
+    toChange && shareRoles.hasMembers(botId)
   )
 }
 

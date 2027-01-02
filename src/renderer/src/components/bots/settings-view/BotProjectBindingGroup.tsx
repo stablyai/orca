@@ -246,7 +246,12 @@ export function BotProjectBindingGroup({
   const grantLimitReached = grantedSet.size >= BOT_MAX_PROJECT_SECRET_GRANTS
 
   const applyProjectIds = (nextIds: string[]): void => {
-    if (controlsOff || !ready) {
+    if (controlsOff) {
+      return
+    }
+    const addedIds = nextIds.filter((id) => !boundIds.includes(id))
+    // Leaving a Project works while the list loads; adding one needs the host's own catalog.
+    if (addedIds.some((id) => !ready || !availableProjects.some((project) => project.id === id))) {
       return
     }
     const seq = ++pendingSeq.current

@@ -198,11 +198,17 @@ export class TerminalFocus {
     })
   }
 
-  async revealPane(target: TerminalRevealTarget): Promise<RuntimeTerminalReveal> {
+  async revealPane(
+    target: TerminalRevealTarget,
+    options?: { signal?: AbortSignal }
+  ): Promise<RuntimeTerminalReveal> {
     const notifier = this.host.getNotifier()
     if (!notifier) {
       throw new Error('renderer_unavailable')
     }
-    return { ...target, navigated: await notifier.revealTerminalPane(target) }
+    const navigated = options
+      ? await notifier.revealTerminalPane(target, options)
+      : await notifier.revealTerminalPane(target)
+    return { ...target, navigated }
   }
 }
