@@ -136,9 +136,15 @@ function watchLivePluginPages(): void {
     if (fetchStatus !== 'ready') {
       return
     }
-    const live = collectPluginPages(plugins).map((page) => page.tabKey)
-    if (live.join(',') !== useAppStore.getState().livePluginPages?.join(',')) {
-      useAppStore.setState({ livePluginPages: live })
+    const pages = collectPluginPages(plugins)
+    const live = pages.map((page) => page.tabKey)
+    const besideList = pages.filter((page) => page.keepsWorkspaceList).map((page) => page.tabKey)
+    const { livePluginPages, livePluginPagesBesideList } = useAppStore.getState()
+    if (
+      live.join(',') !== livePluginPages?.join(',') ||
+      besideList.join(',') !== livePluginPagesBesideList.join(',')
+    ) {
+      useAppStore.setState({ livePluginPages: live, livePluginPagesBesideList: besideList })
     }
   }
   sync(usePluginPanelsStore.getState())

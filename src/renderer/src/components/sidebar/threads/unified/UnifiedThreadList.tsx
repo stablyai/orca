@@ -23,7 +23,7 @@ import {
   createPausedAppStateView,
   type AppStateView
 } from '@/store/retained-views/app-state-view'
-import { selectWorkspaceListOpen } from '@/components/app-rail/app-rail-layout'
+import { RAIL_PAGE_FIELDS, selectWorkspaceListOpen } from '@/components/app-rail/app-rail-layout'
 import {
   getWorktreeExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -111,10 +111,7 @@ export default function UnifiedThreadList({
     (state) => Boolean(state.pendingRevealWorktree || state.pendingRevealSidebarRow),
     false
   )
-  const listOpen = useAppStoreFields(
-    ['activeView', 'appRailIntroStage', 'settings', 'sidebarOpen'],
-    selectWorkspaceListOpen
-  )
+  const listOpen = useAppStoreFields([...RAIL_PAGE_FIELDS, 'sidebarOpen'], selectWorkspaceListOpen)
   const actions = useUnifiedThreadActions()
   const view = useAppStoreKey('settings', useShallow(unifiedSidebarView))
   const drawn = visible || revealing

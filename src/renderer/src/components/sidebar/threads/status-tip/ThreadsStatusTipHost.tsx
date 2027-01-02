@@ -1,7 +1,7 @@
 import { Suspense, useEffect } from 'react'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
-import { selectWorkspaceListShown } from '@/components/app-rail/app-rail-layout'
+import { RAIL_PAGE_FIELDS, selectWorkspaceListShown } from '@/components/app-rail/app-rail-layout'
 import { selectSidebarShowingAgents } from '@/lib/activity-center-enabled'
 import { useCornerCardTurn } from '@/lib/notifications/corner-card-turns'
 import { PromoCardImpression, trackPromoCard } from '@/lib/notifications/promo-card-telemetry'
@@ -39,14 +39,7 @@ export function ThreadsStatusTipHost({
     (settings) => unifiedSidebarView(settings)?.threadGroupBy === 'agent-status'
   )
   const listShown = useAppStoreFields(
-    [
-      'settings',
-      'orcaProfileAuthStatus',
-      'activeView',
-      'sidebarOpen',
-      'sidebarBody',
-      'appRailIntroStage'
-    ],
+    [...RAIL_PAGE_FIELDS, 'orcaProfileAuthStatus', 'sidebarOpen', 'sidebarBody'],
     (s) => selectWorkspaceListShown(s) && selectProjectsListed(s) && !selectSidebarShowingAgents(s)
   )
   const busy = useAppStoreFields(

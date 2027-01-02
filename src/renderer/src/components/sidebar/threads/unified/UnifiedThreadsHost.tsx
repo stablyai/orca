@@ -8,7 +8,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'reac
 import { directCopyIdentity } from '#shared/remote-runtime/relay/relayed-wsl-listed-copies'
 import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { useRelayedWslCopies } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-copies-in-use'
-import { selectWorkspaceListShown } from '@/components/app-rail/app-rail-layout'
+import { RAIL_PAGE_FIELDS, selectWorkspaceListShown } from '@/components/app-rail/app-rail-layout'
 import { selectSidebarShowingAgents } from '@/lib/activity-center-enabled'
 import { selectSidebarProjectsShown } from '../../worktree-list/navigation/sidebar-keyboard-cycle-state'
 import { CLOSE_WORKSPACE_BOARD_EVENT } from '../../workspace-board/surface/useWorkspaceBoardPanel'
@@ -78,15 +78,7 @@ function closeWorkspaceBoard() {
 
 function useUnifiedThreadSources() {
   const visible = useAppStoreFields(
-    [
-      'activeView',
-      'sidebarOpen',
-      'sidebarBody',
-      'settings',
-      'appRailIntroStage',
-      'orcaProfileAuthStatus',
-      'collapsedGroups'
-    ],
+    [...RAIL_PAGE_FIELDS, 'sidebarOpen', 'sidebarBody', 'orcaProfileAuthStatus', 'collapsedGroups'],
     (state) =>
       selectWorkspaceListShown(state) &&
       !selectSidebarShowingAgents(state) &&

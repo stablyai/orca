@@ -109,6 +109,10 @@ export const PLUGIN_PANEL_WHEN_HIDDEN = ['close', 'keep'] as const
 const PLUGIN_PANEL_PLACEMENTS = ['sidebar', 'page'] as const
 /** First release that reads panel `placement`. */
 export const PLUGIN_PANEL_PLACEMENT_SINCE = '1.4.330'
+/** Whether the workspace list stays beside an open page; an enum so a later mode is additive. */
+const PLUGIN_PAGE_WORKSPACE_LIST = ['hide', 'keep'] as const
+/** First release that reads panel `workspaceList`. */
+export const PLUGIN_PAGE_WORKSPACE_LIST_SINCE = '1.4.331'
 const COMPONENTS_PANEL_ENTRY = /\.(?:m?js|tsx?|mts|jsx)$/i
 
 /** A built-in icon name, or (format 2) one inline SVG path drawn in the theme color. */
@@ -174,6 +178,16 @@ export const pluginPanelContributionSchema = z
           'Where the panel opens. `sidebar` (default) is a tab in the right sidebar; `page` is a full-width page in the main window, with an icon Orca adds to its navigation and an entry in Back and Forward. A plugin can have one page. A page closes when the person leaves it, so `whenHidden` has no effect on it.',
           PLUGIN_PANEL_PLACEMENT_SINCE,
           ['page']
+        )
+      ),
+    workspaceList: z
+      .enum(PLUGIN_PAGE_WORKSPACE_LIST)
+      .optional()
+      .meta(
+        pluginFieldDoc(
+          "What a page does with the workspace list while it is open. `hide` (default) gives the page the full width, as Orca's own pages have; `keep` leaves the list beside the page as the person has it, open or collapsed. Has no effect on a `sidebar` panel, or while the app rail is off, where the list stays beside every page.",
+          PLUGIN_PAGE_WORKSPACE_LIST_SINCE,
+          ['keep']
         )
       )
   })

@@ -282,7 +282,10 @@ export async function buildPluginList(
           ...projectPluginPanelIcon(panel.icon),
           tabKey: pluginPanelTabKey(plugin.pluginKey, panel.id),
           ...projectPluginPanelRetention(panel),
-          ...(panel.placement === 'page' ? { placement: 'page' as const } : {})
+          ...(panel.placement === 'page' ? { placement: 'page' as const } : {}),
+          ...(panel.placement === 'page' && panel.workspaceList === 'keep'
+            ? { keepsWorkspaceList: true as const }
+            : {})
         })),
         customEditors: plugin.manifest.contributes.customEditors.map((editor, index) => ({
           id: editor.id,

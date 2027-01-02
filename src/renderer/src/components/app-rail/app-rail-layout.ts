@@ -3,6 +3,8 @@ import type { Translate } from '@/i18n/use-translate'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { TopLevelView } from '../../../../shared/ui-chrome/ui-chrome-types'
 import type { UISlice } from '@/store/slices/ui/ui-slice-contract'
+import { selectOpenPluginPage } from '@/store/open-plugin-page'
+import type { AppState } from '@/store/types'
 import type { AppRailIntroStage } from '@/store/slices/ui/ui-slice-contract-contextual'
 
 /** Matches the right sidebar's side activity bar. */
@@ -69,12 +71,30 @@ export function railDestinationLabel(id: AppRailDestinationId, t: Translate): st
   }
 }
 
-type AppRailPageState = AppRailOnState & Pick<UISlice, 'activeView'>
+/** Store fields that say whether an open rail page hides the workspace list. */
+export const RAIL_PAGE_FIELDS = [
+  'settings',
+  'appRailIntroStage',
+  'activeView',
+  'worktreeNavHistory',
+  'worktreeNavHistoryIndex',
+  'livePluginPagesBesideList'
+] as const
+type AppRailPageState = AppRailOnState &
+  Pick<AppState, Exclude<(typeof RAIL_PAGE_FIELDS)[number], keyof AppRailOnState>>
 
-/** A rail destination is open with the rail on: the page fills the width and the workspace list body collapses. */
+function openPluginPageKeepsWorkspaceList(state: AppRailPageState): boolean {
+  const page = selectOpenPluginPage(state)
+  return page !== null && state.livePluginPagesBesideList.includes(page.tabKey)
+}
+
+/** A rail destination is open with the rail on: the page fills the width and the workspace list body collapses,
+ *  unless it is a plugin's page that keeps the list. */
 export function selectRailPageHidesWorkspaceList(state: AppRailPageState): boolean {
   return (
-    selectAppRailVisible(state) && APP_RAIL_DESTINATION_IDS.some((id) => id === state.activeView)
+    selectAppRailVisible(state) &&
+    APP_RAIL_DESTINATION_IDS.some((id) => id === state.activeView) &&
+    !openPluginPageKeepsWorkspaceList(state)
   )
 }
 

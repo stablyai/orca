@@ -12,7 +12,7 @@ import { sidebarPreviewActive } from '#shared/settings/sidebar-sections-intro'
 import { showsThreadListOnly } from '#shared/settings/unified-sidebar-view'
 import { offersUnifiedSidebar } from '#shared/settings/unified-sidebar-intro'
 import { openWorkspaceCreationComposerWithTourHandoff } from '../../contextual-tours/workspace-creation-tour-handoff'
-import { selectWorkspaceListShown } from '@/components/app-rail/app-rail-layout'
+import { RAIL_PAGE_FIELDS, selectWorkspaceListShown } from '@/components/app-rail/app-rail-layout'
 import { useCornerCardTurn } from '@/lib/notifications/corner-card-turns'
 import { PromoCardImpression, trackPromoCard } from '@/lib/notifications/promo-card-telemetry'
 import {
@@ -71,12 +71,10 @@ export function UnifiedSidebarIntroHost(): React.JSX.Element | null {
   )
   const optionsButtonShown = useAppStoreFields(
     [
-      'settings',
+      ...RAIL_PAGE_FIELDS,
       'orcaProfileAuthStatus',
-      'activeView',
       'sidebarOpen',
       'sidebarBody',
-      'appRailIntroStage',
       'worktreeCardsIntroKeptHintOpen'
     ],
     (s) =>

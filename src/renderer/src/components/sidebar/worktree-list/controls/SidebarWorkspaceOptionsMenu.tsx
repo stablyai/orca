@@ -5,7 +5,7 @@ import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
-import { selectWorkspaceListShown } from '@/components/app-rail/app-rail-layout'
+import { RAIL_PAGE_FIELDS, selectWorkspaceListShown } from '@/components/app-rail/app-rail-layout'
 import { showsThreadListOnly } from '#shared/settings/unified-sidebar-view'
 import { closeOutro, useLauncherIntro } from '../../unified-intro/launcher-intro'
 import { SidebarOptionsPopover } from './SidebarOptionsPopover'
@@ -68,7 +68,7 @@ const SidebarWorkspaceOptionsMenu = React.memo(function SidebarWorkspaceOptionsM
   const touring = useAppStoreKey('activeContextualTourId', (id) => id !== null)
   const underDialog = useAppStoreKey('activeModal', (modal) => modal !== 'none')
   const listShown = useAppStoreFields(
-    ['settings', 'appRailIntroStage', 'activeView', 'sidebarOpen'],
+    [...RAIL_PAGE_FIELDS, 'sidebarOpen'],
     selectWorkspaceListShown
   )
   const hintsAllowed = unified && !keptHintOpen && !touring && !underDialog && listShown

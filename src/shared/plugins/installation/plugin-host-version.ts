@@ -18,7 +18,10 @@ import {
   PLUGIN_STATUS_BAR_ALIGNMENT_SINCE,
   PLUGIN_STATUS_BAR_SINCE
 } from '../contributions/plugin-status-bar-item-contribution'
-import { PLUGIN_PANEL_PLACEMENT_SINCE } from '../contributions/plugin-panel-contribution'
+import {
+  PLUGIN_PAGE_WORKSPACE_LIST_SINCE,
+  PLUGIN_PANEL_PLACEMENT_SINCE
+} from '../contributions/plugin-panel-contribution'
 import { PLUGIN_COMMAND_REPLACES_SINCE } from '../contributions/plugin-command-contribution'
 import { PLUGIN_APPEARANCE_SINCE } from '../workers/plugin-host-api-appearance'
 import { PLUGIN_CHAT_APPS_ENABLED } from '../contributions/plugin-chat-app-contribution'
@@ -41,6 +44,7 @@ export const PLUGIN_SCHEMA_NEWEST_SINCE = [
   PLUGIN_PANEL_PATH_ICON_SINCE,
   PLUGIN_PANEL_WHEN_HIDDEN_SINCE,
   PLUGIN_PANEL_PLACEMENT_SINCE,
+  PLUGIN_PAGE_WORKSPACE_LIST_SINCE,
   PLUGIN_COMPONENTS_CATALOG_2_SINCE,
   PLUGIN_COMPONENTS_CATALOG_4_SINCE,
   PLUGIN_EDITOR_FRAME_SINCE,
