@@ -99,11 +99,12 @@ function DetailPropertySection({
   )
 }
 
-function formatGrace(minutes: number, t: Translate = translate): string {
+export function formatGrace(minutes: number, t: Translate = translate): string {
   if (minutes <= 0) {
     return t('auto.components.automations.AutomationDetail.noGrace', 'No grace')
   }
-  if (minutes < 60) {
+  // Why: a CLI-saved grace like 61 minutes would otherwise read as fractional hours.
+  if (minutes < 60 || minutes % 60 !== 0) {
     return t('auto.components.automations.AutomationDetail.graceMinutes', '{{count}} minutes', {
       count: minutes,
       defaultValue_one: '{{count}} minute'

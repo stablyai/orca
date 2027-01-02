@@ -21804,7 +21804,9 @@
           "51e28cdad9": "30 sec",
           "bb2dfb3629": "Timeout",
           "99a577306c": "gh pr list --json number -q '.[0].number'",
-          "c2a762a180": "Precheck"
+          "c2a762a180": "Precheck",
+          "timeoutMinutes": "{{count}} min",
+          "timeoutSeconds": "{{count}} sec"
         },
         "AutomationRunHistory": {
           "402651bfb6": "No runs yet.",
