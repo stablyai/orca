@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { showToastCard } from '@/lib/toasts/toast-history'
+import { toastDurationMs } from '@/lib/toasts/toast-duration'
 import { toast } from 'sonner'
 import { Trans } from 'react-i18next'
 import type { AppState } from '@/store/types'
@@ -10,7 +12,7 @@ import {
   KEEP_LOCAL_MAIN_UP_TO_DATE_SECTION_ID,
   getKeepLocalMainUpToDateTitle
 } from '@/store/slices/worktrees/create/keep-local-main-up-to-date-setting'
-import { i18n } from '@/i18n/i18n'
+import { i18n, translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 
 type SuggestionToastDeps = {
@@ -276,7 +278,14 @@ export function showLocalBaseRefUpdateSuggestionToast(
   }
 
   const showConfirmed = (): void => {
-    toast.custom(
+    showToastCard(
+      {
+        title: translate(
+          'auto.components.sidebar.local.base.ref.suggestion.toast.confirmedTitle',
+          'Auto-sync is on'
+        ),
+        description: suggestion.localBranch
+      },
       () => (
         <SuggestionToastConfirmedCard
           suggestion={suggestion}
@@ -287,7 +296,9 @@ export function showLocalBaseRefUpdateSuggestionToast(
       {
         id,
         className: 'w-[var(--width)]',
-        duration: CONFIRMATION_TOAST_DURATION_MS,
+        duration:
+          toastDurationMs(deps.getSettings()?.notifications?.toastDuration) ??
+          CONFIRMATION_TOAST_DURATION_MS,
         closeButton: false,
         dismissible: true,
         onDismiss: undefined

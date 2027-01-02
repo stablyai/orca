@@ -3161,6 +3161,19 @@
       "planChanged": "The uninstall plan changed. Review it and confirm again."
     },
     "notifications": {
+      "inApp": {
+        "title": "In-app notifications",
+        "duration": "Display duration",
+        "hint": "Applies to in-app messages without a custom timeout.",
+        "default": "Default (4 seconds)",
+        "manual": "Until dismissed",
+        "seconds": "{{seconds}} seconds",
+        "history": "Notification history",
+        "scope": "The last 50 text notifications in this window. Reloading or closing the window clears them.",
+        "clear": "Clear history",
+        "empty": "No notifications yet",
+        "toast": "toast"
+      },
       "dockUnreadBadge": {
         "label": "Unread count on Dock icon",
         "taskbarLabel": "Unread count on taskbar icon",

@@ -3,7 +3,10 @@ import type {
   OnboardingOutcome,
   OnboardingState
 } from '../../../shared/onboarding/onboarding-state-types'
-import type { NotificationSettings } from '../../../shared/notifications/notification-settings-types'
+import {
+  TOAST_DURATIONS,
+  type NotificationSettings
+} from '../../../shared/notifications/notification-settings-types'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import { getDefaultNotificationSettings } from '../../../shared/notifications/notification-settings-defaults'
 import { normalizeVisibleExecutionHostIds } from '../../../shared/execution-host/execution-host'
@@ -44,6 +47,7 @@ export function normalizeNotificationSettings(value: unknown): NotificationSetti
           : typeof candidate.customSoundPath === 'string'
             ? 'custom'
             : defaults.customSoundId
+  const toastDuration = TOAST_DURATIONS.find((value) => value === candidate.toastDuration)
   const rawVolume = candidate.customSoundVolume
   const customSoundVolume =
     typeof rawVolume === 'number' && Number.isFinite(rawVolume)
@@ -52,7 +56,7 @@ export function normalizeNotificationSettings(value: unknown): NotificationSetti
   // Validate fields individually: spreading disk JSON can admit truthy strings and invalid paths.
   const booleanOr = (raw: unknown, fallback: boolean): boolean =>
     typeof raw === 'boolean' ? raw : fallback
-  const extras = splitKnownKeys(value, defaults)?.extras ?? {}
+  const extras = splitKnownKeys(value, { ...defaults, toastDuration })?.extras ?? {}
   return {
     ...extras,
     enabled: booleanOr(candidate.enabled, defaults.enabled),
@@ -69,6 +73,7 @@ export function normalizeNotificationSettings(value: unknown): NotificationSetti
       typeof candidate.customSoundPath === 'string'
         ? candidate.customSoundPath
         : defaults.customSoundPath,
+    ...(toastDuration ? { toastDuration } : {}),
     customSoundVolume,
     mutedNotificationSourceIds: normalizeMutedNotificationSourceIds(
       candidate.mutedNotificationSourceIds

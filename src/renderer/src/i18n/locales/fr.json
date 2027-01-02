@@ -2095,6 +2095,19 @@
           "memory": "mémoire"
         }
       },
+      "inApp": {
+        "title": "Notifications intégrées",
+        "duration": "Durée d’affichage",
+        "hint": "S’applique aux messages de l’application sans durée spécifique.",
+        "default": "Par défaut (4 secondes)",
+        "manual": "Jusqu’à la fermeture manuelle",
+        "seconds": "{{seconds}} secondes",
+        "history": "Historique des notifications",
+        "scope": "Les 50 dernières notifications textuelles de cette fenêtre. L’historique est effacé au rechargement ou à la fermeture de la fenêtre.",
+        "clear": "Effacer l’historique",
+        "empty": "Aucune notification pour le moment",
+        "toast": "notification éphémère"
+      },
       "dockUnreadBadge": {
         "label": "Nombre de non-lus sur l’icône du Dock",
         "taskbarLabel": "Nombre de non-lus sur l’icône de la barre des tâches",

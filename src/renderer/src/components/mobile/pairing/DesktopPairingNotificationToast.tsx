@@ -1,12 +1,15 @@
 import { useState } from 'react'
 import { Check, Loader2 } from 'lucide-react'
+import { showToastCard } from '@/lib/toasts/toast-history'
+import { toastDurationMs } from '@/lib/toasts/toast-duration'
+import { useAppStore } from '@/store/index'
 import { toast } from 'sonner'
 import { Trans } from 'react-i18next'
 import type { DesktopPairingNotification } from '#shared/remote-runtime/pairing/desktop-pairing-notification'
 import { isPlaceholderRuntimeLinkName } from '#shared/remote-runtime/host-catalog/runtime-access-grants'
 import { isPlaceholderMobileDeviceLabel } from '#shared/remote-runtime/pairing/mobile-device-label'
 import type { AppState } from '@/store/types'
-import { i18n } from '@/i18n/i18n'
+import { i18n, translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../ui/button'
 import { NoticeCloseButton } from '../../ui/notice-close-button'
@@ -278,7 +281,17 @@ export function showDesktopPairingNotificationToast(
     const result = await deps.revokeDevice({ deviceId: notification.deviceId })
     const revokedOrAlreadyGone = result.revoked || result.alreadyRevoked === true
     if (revokedOrAlreadyGone) {
-      toast.custom(
+      showToastCard(
+        {
+          title: translate(
+            'auto.components.mobile.DesktopPairingNotificationToast.revokedTitle',
+            'Access revoked'
+          ),
+          description: translate(
+            'auto.components.mobile.DesktopPairingNotificationToast.revokedOfferBody',
+            'This pairing link can no longer be used.'
+          )
+        },
         () => (
           <DesktopPairingNotificationCard
             key={`${notification.kind}:revoked`}
@@ -292,7 +305,9 @@ export function showDesktopPairingNotificationToast(
         {
           id,
           className: 'w-[var(--width)]',
-          duration: REVOKED_TOAST_DURATION_MS,
+          duration:
+            toastDurationMs(useAppStore.getState().settings?.notifications?.toastDuration) ??
+            REVOKED_TOAST_DURATION_MS,
           closeButton: false,
           dismissible: true
         }

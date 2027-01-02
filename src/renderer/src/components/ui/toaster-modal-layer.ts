@@ -7,7 +7,7 @@ import {
   type RefObject,
   type SyntheticEvent
 } from 'react'
-import { useSonner } from 'sonner'
+import type { ToastT } from 'sonner'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import {
   MODAL_OVERLAY_CHILD_SELECTOR,
@@ -89,7 +89,10 @@ function liveToastAt(wrapper: HTMLElement, x: number, y: number): boolean {
  * that isn't. A press on a dimmed toast, or a toast raised while the modal is open, brings the
  * stack forward; from then on its actions run above the modal as an explicit escape hatch.
  */
-export function useToasterModalLayer(wrapperRef: RefObject<HTMLDivElement | null>): {
+export function useToasterModalLayer(
+  wrapperRef: RefObject<HTMLDivElement | null>,
+  toasts: ToastT[]
+): {
   raised: RaisedLayer | null
   trackActionOverModal: (event: SyntheticEvent) => void
 } {
@@ -109,7 +112,6 @@ export function useToasterModalLayer(wrapperRef: RefObject<HTMLDivElement | null
     noLayer
   )
 
-  const { toasts } = useSonner()
   const toastIdsBeforeModalRef = useRef<Set<string | number> | null>(null)
   // Layout effect: a toast raised by the modal's own flow (e.g. its error) never paints dimmed.
   useLayoutEffect(() => {

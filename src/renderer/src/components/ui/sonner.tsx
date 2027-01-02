@@ -5,8 +5,8 @@ import {
   OctagonXIcon,
   TriangleAlertIcon
 } from 'lucide-react'
-import { useRef, type SyntheticEvent } from 'react'
-import { Toaster as Sonner, type ToasterProps } from 'sonner'
+import { useEffect, useRef, type SyntheticEvent } from 'react'
+import { Toaster as Sonner, useSonner, type ToasterProps } from 'sonner'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { MODAL_OVERLAY_CHILD_SELECTOR } from '@/lib/overlay-interaction/body-overlay-attributes'
 import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
@@ -15,6 +15,8 @@ import {
   NOTIFICATION_CARD_STACK_HEIGHT_VAR
 } from '@/lib/notifications/notification-card-stack-height'
 import { useNotificationCardLayoutVarReader } from '@/lib/notifications/notification-card-layout-vars'
+import { toastDurationMs } from '@/lib/toasts/toast-duration'
+import { recordToasts } from '@/lib/toasts/toast-history'
 import { useToasterModalLayer } from './toaster-modal-layer'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -68,7 +70,10 @@ const Toaster = ({ toastOptions, ...props }: ToasterProps) => {
   const theme = useAppStoreKey('settings', (settings) => settings?.theme) || 'system'
   const wrapperRef = useRef<HTMLDivElement>(null)
   useNotificationCardLayoutVarReader(wrapperRef)
-  const { raised, trackActionOverModal } = useToasterModalLayer(wrapperRef)
+  const duration = useAppStoreKey('settings', (settings) => settings?.notifications?.toastDuration)
+  const { toasts } = useSonner()
+  useEffect(() => recordToasts(toasts), [toasts])
+  const { raised, trackActionOverModal } = useToasterModalLayer(wrapperRef, toasts)
   // Lowered behind a modal, toasts keep #32065's close-only gate; raised, their actions run.
   const gateModalToastInteraction = (event: SyntheticEvent): void => {
     if (raised) {
@@ -107,6 +112,7 @@ const Toaster = ({ toastOptions, ...props }: ToasterProps) => {
       <Sonner
         theme={theme as ToasterProps['theme']}
         position="bottom-right"
+        duration={toastDurationMs(duration)}
         // Clear the status bar, then any notification cards in this corner, at both breakpoints.
         offset={TOASTER_OFFSET}
         mobileOffset={TOASTER_OFFSET}

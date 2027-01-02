@@ -7,6 +7,30 @@ import type { SettingsSearchEntry } from '../search/settings-search'
 import { searchKeywords } from '../search/settings-search-keywords'
 import { createHiddenWorkspacesSearchEntry } from './hidden-workspaces-search'
 
+export function getInAppNotificationEntries(
+  t: Translate
+): [SettingsSearchEntry, SettingsSearchEntry] {
+  return [
+    {
+      settingsSearchTargetId: 'in-app-notification-duration',
+      title: t('settings.notifications.inApp.duration', 'Display duration'),
+      description: t(
+        'settings.notifications.inApp.hint',
+        'Applies to in-app messages without a custom timeout.'
+      ),
+      keywords: searchKeywords([['settings.notifications.inApp.toast', 'toast']])
+    },
+    {
+      settingsSearchTargetId: 'in-app-notification-history',
+      title: t('settings.notifications.inApp.history', 'Notification history'),
+      description: t(
+        'settings.notifications.inApp.scope',
+        'The last 50 text notifications in this window. Reloading or closing the window clears them.'
+      )
+    }
+  ]
+}
+
 const getLocalNotificationsCatalog = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
     title: translate('auto.components.settings.notifications.search.machines', 'Machines'),
@@ -128,7 +152,8 @@ const getLocalNotificationsCatalog = createLocalizedCatalog((): SettingsSearchEn
       ['auto.components.settings.notifications.search.ca8faa40d7', 'notifications'],
       ['auto.components.settings.notifications.search.aa288005c3', 'test']
     ])
-  }
+  },
+  ...getInAppNotificationEntries(translate)
 ])
 
 export function getUnreadBadgeLabel(t: Translate): string {

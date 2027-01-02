@@ -2583,6 +2583,19 @@
           "memory": "bellek"
         }
       },
+      "inApp": {
+        "title": "Uygulama içi bildirimler",
+        "duration": "Gösterim süresi",
+        "hint": "Özel süresi olmayan uygulama içi iletiler için geçerlidir.",
+        "default": "Varsayılan (4 saniye)",
+        "manual": "Elle kapatılana kadar",
+        "seconds": "{{seconds}} saniye",
+        "history": "Bildirim geçmişi",
+        "scope": "Bu penceredeki son 50 metin bildirimi. Pencere yenilendiğinde veya kapatıldığında geçmiş silinir.",
+        "clear": "Geçmişi temizle",
+        "empty": "Henüz bildirim yok",
+        "toast": "geçici bildirim"
+      },
       "dockUnreadBadge": {
         "label": "Dock simgesinde okunmamış sayısı",
         "taskbarLabel": "Görev çubuğu simgesinde okunmamış sayısı",

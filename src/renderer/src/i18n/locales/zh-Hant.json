@@ -2999,6 +2999,19 @@
           "memory": "記憶體"
         }
       },
+      "inApp": {
+        "title": "應用程式內通知",
+        "duration": "顯示時間",
+        "hint": "適用於未另行設定顯示時間的應用程式內提示。",
+        "default": "預設（4 秒）",
+        "manual": "手動關閉",
+        "seconds": "{{seconds}} 秒",
+        "history": "通知歷程記錄",
+        "scope": "保留此視窗最近 50 則文字提示。重新載入或關閉視窗後清除。",
+        "clear": "清除記錄",
+        "empty": "目前沒有通知",
+        "toast": "快顯提示"
+      },
       "dockUnreadBadge": {
         "label": "Dock 圖示上的未讀數量",
         "taskbarLabel": "工作列圖示上的未讀數量",

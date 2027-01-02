@@ -1304,6 +1304,19 @@
           "memory": "memoria"
         }
       },
+      "inApp": {
+        "title": "Notificaciones en la aplicación",
+        "duration": "Duración en pantalla",
+        "hint": "Se aplica a los mensajes de la aplicación sin duración propia.",
+        "default": "Predeterminada (4 segundos)",
+        "manual": "Hasta cerrar manualmente",
+        "seconds": "{{seconds}} segundos",
+        "history": "Historial de notificaciones",
+        "scope": "Las últimas 50 notificaciones de texto de esta ventana. Se borran al recargar o cerrar la ventana.",
+        "clear": "Borrar historial",
+        "empty": "Aún no hay notificaciones",
+        "toast": "aviso emergente"
+      },
       "dockUnreadBadge": {
         "label": "Recuento de no leídos en el icono del Dock",
         "taskbarLabel": "Recuento de no leídos en el icono de la barra de tareas",

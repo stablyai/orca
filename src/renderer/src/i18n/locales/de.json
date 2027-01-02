@@ -2811,6 +2811,19 @@
           "memory": "Arbeitsspeicher"
         }
       },
+      "inApp": {
+        "title": "In-App-Benachrichtigungen",
+        "duration": "Anzeigedauer",
+        "hint": "Gilt für Meldungen in der App ohne eigene Anzeigedauer.",
+        "default": "Standard (4 Sekunden)",
+        "manual": "Bis zum Schließen",
+        "seconds": "{{seconds}} Sekunden",
+        "history": "Benachrichtigungsverlauf",
+        "scope": "Die letzten 50 Textmeldungen in diesem Fenster. Beim Neuladen oder Schließen des Fensters wird der Verlauf gelöscht.",
+        "clear": "Verlauf löschen",
+        "empty": "Noch keine Benachrichtigungen",
+        "toast": "Toast"
+      },
       "dockUnreadBadge": {
         "label": "Zähler für Ungelesenes auf dem Dock-Symbol",
         "taskbarLabel": "Zähler für Ungelesenes auf dem Taskleistensymbol",

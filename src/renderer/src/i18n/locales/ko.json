@@ -1241,6 +1241,19 @@
           "memory": "메모리"
         }
       },
+      "inApp": {
+        "title": "앱 내 알림",
+        "duration": "표시 시간",
+        "hint": "표시 시간이 따로 지정되지 않은 앱 내 메시지에 적용됩니다.",
+        "default": "기본값(4초)",
+        "manual": "직접 닫을 때까지",
+        "seconds": "{{seconds}}초",
+        "history": "알림 기록",
+        "scope": "이 창의 최근 텍스트 알림 50개입니다. 창을 새로 고치거나 닫으면 기록이 지워집니다.",
+        "clear": "기록 지우기",
+        "empty": "아직 알림이 없습니다",
+        "toast": "토스트"
+      },
       "dockUnreadBadge": {
         "label": "Dock 아이콘에 읽지 않은 항목 수 표시",
         "taskbarLabel": "작업 표시줄 아이콘에 읽지 않은 항목 수 표시",
