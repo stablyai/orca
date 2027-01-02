@@ -9,7 +9,7 @@ import { useBotSidebarList } from './use-bot-sidebar-list'
 import { useReviewFolder } from '../sharing/use-review-folder'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { Bot } from '#shared/bot-types'
-import React, { useRef, useState } from 'react'
+import React, { useLayoutEffect, useRef, useState } from 'react'
 import { WorktreeSidebarDropIndicator } from '@/components/sidebar/worktree-list/drag/WorktreeSidebarDropIndicator'
 import { selectActiveBotGroupRoomId } from '@/lib/bot-group-catalog'
 import { useTranslate } from '@/i18n/use-translate'
@@ -33,7 +33,8 @@ import { findBotGroupRoom, type BotGroup } from '../../../../../shared/bots/grou
 import { BotSidebarSectionHeader } from './BotSidebarSectionHeader'
 
 import { LazyBotGroupMembersDialog, LazyBotCreationDialog } from '../create/lazy-bot-dialogs'
-import { summarizeBotPreview } from '../../../../../shared/bots/sidebar/bot-collapsed-preview'
+import { rankBotsForPreview, summarizeBotPreview } from '../../../../../shared/bots/sidebar/bot-collapsed-preview'
+import { botSidebarEntryKey } from '@/components/bots/hosts/bot-sidebar-entry-keys'
 import { BotSidebarSearchHost } from './BotSidebarSearch'
 import { observeBotActiveLine } from './bot-auto-unfold-memory'
 import * as pending from '../../sidebar/worktree-list/navigation/pending-reveal-inputs'
@@ -52,6 +53,7 @@ import {
 } from '../hosts/bot-window-scope'
 import { appStoreActions } from '@/store/actions'
 import * as cycle from './ordering/bots-keyboard-cycle-publication'
+import { setVisibleBotShortcutTargets } from '@/lib/keyboard/bot-number-shortcuts'
 
 const BotEntry = lazyWithPreload(
   () => import('./rows/BotSidebarEntry').then((module) => ({ default: module.BotSidebarEntry })),
@@ -169,6 +171,30 @@ export function SidebarBotsSectionContent({
   const showNoFolder =
     draggingId && grouped && drag.draggedKeys.some((key) => grouped.byKey.has(key))
   const listShown = !collapsed && rows.length > 0
+  // Publish the drawn order so Ctrl+1–9 addresses exactly what this section shows. Folded, the header preview ranks bots itself, so mirror its inputs.
+  const collapsedTargets = React.useMemo(() => {
+    if (!collapsed) {
+      return null
+    }
+    const factByKey = new Map(facts.map((fact) => [botSidebarEntryKey(fact.bot), fact]))
+    const pinnedFacts =
+      list.pinned?.reached.flatMap(({ id }) => factByKey.get(id) ?? []) ?? []
+    return rankBotsForPreview(facts, pinnedFacts).map((fact) => ({
+      kind: 'bot' as const,
+      bot: fact.bot
+    }))
+  }, [collapsed, facts, list.pinned])
+  useLayoutEffect(() => {
+    setVisibleBotShortcutTargets(
+      collapsedTargets ??
+        entries.map((entry) =>
+          entry.kind === 'bot'
+            ? { kind: 'bot', bot: entry.bot }
+            : { kind: 'group', group: entry.group }
+        )
+    )
+    return () => setVisibleBotShortcutTargets(null)
+  }, [entries, collapsedTargets])
   // Previous/Next workspace reaches the bot rows on screen, and a held key previews them as in Projects.
   cycle.useBotsKeyboardCyclePublication({ entries, listRef, listShown, onOpenBot })
   const { keyboardPreview, isActiveHome } = cycle.useBotsActiveHome(botWorkspaceId, entries)

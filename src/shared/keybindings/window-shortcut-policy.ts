@@ -52,6 +52,7 @@ export type WindowShortcutAction =
   | { type: 'switchRecentTab' }
   | { type: 'jumpToWorktreeIndex'; index: number }
   | { type: 'jumpToTabIndex'; index: number }
+  | { type: 'jumpToBotIndex'; index: number }
   | { type: 'worktreeHistoryNavigate'; direction: 'back' | 'forward' }
   | { type: 'dictationKeyDown' }
 
@@ -284,6 +285,18 @@ export function resolveWindowShortcutAction(
     return { type: 'jumpToWorktreeIndex', index: worktreeIndex }
   }
 
+  // Bots take the workspace range's old Ctrl+1–9 on Windows/Linux; match after workspaces so macOS stays unchanged.
+  const botIndex = matchKeybindingDigitIndex(
+    'bot.selectByIndex',
+    input,
+    platform,
+    keybindings,
+    options
+  )
+  if (botIndex !== null) {
+    return { type: 'jumpToBotIndex', index: botIndex }
+  }
+
   const tabIndex = matchKeybindingDigitIndex(
     'tab.selectByIndex',
     input,
@@ -310,7 +323,9 @@ export function isPunctuationIndexJump(
   platform: NodeJS.Platform
 ): boolean {
   return (
-    (action.type === 'jumpToWorktreeIndex' || action.type === 'jumpToTabIndex') &&
+    (action.type === 'jumpToWorktreeIndex' ||
+      action.type === 'jumpToTabIndex' ||
+      action.type === 'jumpToBotIndex') &&
     digitFromInput(input, platform) === null
   )
 }
@@ -357,6 +372,8 @@ export function getWindowShortcutActionId(action: WindowShortcutAction): Keybind
       return 'workspace.selectByIndex'
     case 'jumpToTabIndex':
       return 'tab.selectByIndex'
+    case 'jumpToBotIndex':
+      return 'bot.selectByIndex'
   }
 }
 

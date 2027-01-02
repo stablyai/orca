@@ -164,6 +164,9 @@ export async function saveFolders(
 
 export const readBotFolders = (): readonly BotFolder[] => read().layout.folders
 
+/** The saved folder layout for code outside React (the Bots shortcut fallback). */
+export const readBotFolderLayout = (): FolderLayout => read().layout
+
 /** Main's fold is part of the shared layout; every other window folds for itself. */
 export function toggleBotFolder({ id, folded }: BotFolder): void {
   if (isSecondaryAppWindow()) {

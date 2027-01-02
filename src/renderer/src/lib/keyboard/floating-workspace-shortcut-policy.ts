@@ -75,7 +75,8 @@ export function matchFloatingWorkspacePanelShortcut(
   }
   const index =
     matchKeybindingDigitIndex('workspace.selectByIndex', event, platform, keybindings, options) ??
-    matchKeybindingDigitIndex('tab.selectByIndex', event, platform, keybindings, options)
+    matchKeybindingDigitIndex('tab.selectByIndex', event, platform, keybindings, options) ??
+    matchKeybindingDigitIndex('bot.selectByIndex', event, platform, keybindings, options)
   if (index !== null) {
     return { kind: 'index', index }
   }

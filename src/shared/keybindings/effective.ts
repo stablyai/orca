@@ -268,6 +268,7 @@ const MAIN_PROCESS_INTERCEPTED_ACTIONS: Partial<
   'tab.previousRecent': 'beforeBrowserChords',
   'workspace.selectByIndex': 'afterBrowserChords',
   'tab.selectByIndex': 'afterBrowserChords',
+  'bot.selectByIndex': 'afterBrowserChords',
   'tab.openQuickCommandsMenu': 'afterBrowserChords'
 }
 

@@ -164,12 +164,21 @@ function sendOrcaAction(
     renderer.send('ui:openNewWorkspace', action.startInChat)
     return true
   }
-  if (action?.type === 'jumpToWorktreeIndex' || action?.type === 'jumpToTabIndex') {
+  if (
+    action?.type === 'jumpToWorktreeIndex' ||
+    action?.type === 'jumpToTabIndex' ||
+    action?.type === 'jumpToBotIndex'
+  ) {
+    // A floating guest's index digits address its own tabs, never the main workspace's bots.
     if (isFloatingGuest) {
       renderer.send('ui:selectFloatingIndex', { index: action.index })
     } else {
       renderer.send(
-        action.type === 'jumpToTabIndex' ? 'ui:jumpToTabIndex' : 'ui:jumpToWorktreeIndex',
+        action.type === 'jumpToTabIndex'
+          ? 'ui:jumpToTabIndex'
+          : action.type === 'jumpToBotIndex'
+            ? 'ui:jumpToBotIndex'
+            : 'ui:jumpToWorktreeIndex',
         action.index
       )
     }
@@ -264,6 +273,7 @@ export function forwardGuestShortcutInput(
       dictates ||
       action?.type === 'toggleLeftSidebar' ||
       action?.type === 'openNewWorkspace' ||
+      action?.type === 'jumpToBotIndex' ||
       replaysInRenderer()
     if (claimsRepeat) {
       event.preventDefault()

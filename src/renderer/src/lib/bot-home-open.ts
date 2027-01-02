@@ -122,8 +122,15 @@ export async function openBotWorkspace(
   dialSharedBotHostNow(bot.hostId)
   // A shared agent its host hasn't listed yet has no home to open: it opens once listed.
   if (isSharedBotPlaceholder(bot)) {
-    return rememberSharedBotOpen(bot, (listed, current) =>
-      openBotWorkspace(listed, { ...options, current })
+    if (options?.current?.() === false) {
+      return false
+    }
+    // Why: the pending-click predicate replaces `current`, so keep the caller's own staleness check alongside it.
+    return rememberSharedBotOpen(bot, (listed, pendingCurrent) =>
+      openBotWorkspace(listed, {
+        ...options,
+        current: () => pendingCurrent() && options?.current?.() !== false
+      })
     )
   }
   cancelPendingBotThreadOpen()
@@ -181,10 +188,18 @@ export async function openBotWorkspace(
  */
 export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Promise<boolean> {
   dialSharedBotHostNow(bot.hostId)
+  // Why: a stale caller must stop before cancelPendingBotThreadOpen/watchChatOpenIntent would cancel a newer open.
+  if (options?.current?.() === false) {
+    return false
+  }
   // A shared agent its host hasn't listed yet has no home to open: it opens once listed.
   if (isSharedBotPlaceholder(bot)) {
-    return rememberSharedBotOpen(bot, (listed, current) =>
-      openBotHomeTab(listed, { ...options, current })
+    // Why: the pending-click predicate replaces `current`, so keep the caller's own staleness check alongside it.
+    return rememberSharedBotOpen(bot, (listed, pendingCurrent) =>
+      openBotHomeTab(listed, {
+        ...options,
+        current: () => pendingCurrent() && options?.current?.() !== false
+      })
     )
   }
   cancelPendingBotThreadOpen()
@@ -337,11 +352,18 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
 }
 
 /** Reads the host's list first when nothing has loaded it yet. False for no such bot. */
-export async function openBotHomeTabById(ref: BotRef): Promise<boolean> {
+export async function openBotHomeTabById(
+  ref: BotRef,
+  options?: Pick<BotHomeOpenOptions, 'current'>
+): Promise<boolean> {
   const find = (): Bot | undefined => readHostBots(ref.hostId).find((bot) => bot.id === ref.id)
   if (!find()) {
     await refreshBotHost(ref.hostId)
   }
+  // A newer selection owns the open by now; don't replace it with this one.
+  if (options?.current?.() === false) {
+    return false
+  }
   const bot = find()
-  return bot ? openBotHomeTab(bot) : false
+  return bot ? openBotHomeTab(bot, options) : false
 }

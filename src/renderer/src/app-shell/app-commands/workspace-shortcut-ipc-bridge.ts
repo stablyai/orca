@@ -1,6 +1,7 @@
 import { TOGGLE_QUICK_COMMANDS_MENU_EVENT } from '@/lib/terminal/quick-commands/quick-commands-menu-events'
 import { TOGGLE_WORKSPACE_BOARD_EVENT } from '@/components/sidebar/workspace-board/surface/useWorkspaceBoardPanel'
 import { activateTabNumberShortcut } from '@/lib/keyboard/tab-number-shortcuts'
+import { activateBotNumberShortcut } from '@/lib/keyboard/bot-number-shortcuts'
 import { emitCmdJRowIndexJump } from '@/lib/workspace/search/palette/cmd-j-row-index-jump'
 import { getVisibleWorktreeShortcutTargets } from '@/components/sidebar/worktree-list/listing/visible-worktrees'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
@@ -114,6 +115,17 @@ export function jumpToTabIndexFromShortcut(index: number): void {
   activateTabNumberShortcut(index)
 }
 
+export function jumpToBotIndexFromShortcut(index: number): void {
+  const store = useAppStore.getState()
+  // Why: main already consumed the key, so drop it while Cmd+J or any modal covers the bots.
+  if (store.activeModal === 'worktree-palette' || isModalBackdropShown()) {
+    return
+  }
+  void activateBotNumberShortcut(index).catch((error: unknown) => {
+    console.error('Failed to open the bot:', error)
+  })
+}
+
 export function navigateWorktreeHistoryFromShortcut(direction: 'back' | 'forward'): void {
   const store = useAppStore.getState()
   // Why: mirror the title-bar arrows and in-renderer shortcut availability across all platforms.
@@ -153,6 +165,7 @@ export function registerWorkspaceShortcutIpcBridge(unsubs: (() => void)[]): void
   unsubs.push(window.api.ui.onOpenTasks(openTasksFromShortcut))
   unsubs.push(window.api.ui.onJumpToWorktreeIndex(jumpToWorktreeIndexFromShortcut))
   unsubs.push(window.api.ui.onJumpToTabIndex(jumpToTabIndexFromShortcut))
+  unsubs.push(window.api.ui.onJumpToBotIndex(jumpToBotIndexFromShortcut))
   unsubs.push(window.api.ui.onWorktreeHistoryNavigate(navigateWorktreeHistoryFromShortcut))
 
   unsubs.push(window.api.ui.onMoveActiveTabToNewWindow(moveActiveTabToNewWindow))
