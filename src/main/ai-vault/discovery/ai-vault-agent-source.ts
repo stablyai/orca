@@ -13,6 +13,8 @@ export type AiVaultAgentSource = {
   selectFiles?: (files: readonly FileWithMtime[]) => FileWithMtime[]
   // Sidecar stats affect freshness and recency; async resolution supports non-derived paths.
   contentDependencyPath?: (filePath: string) => string | undefined | Promise<string | undefined>
+  // Pure sync predicate for mixed sources; files returning false may reuse quiet stats.
+  hasContentDependency?: (filePath: string) => boolean
   // Return false to skip a directory; depth 0 is a child of the root.
   directoryPredicate?: (name: string, depth: number) => boolean
   // Share the per-agent limit across alternate roots for one install.
