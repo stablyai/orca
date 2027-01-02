@@ -97,16 +97,22 @@ class LinearGraphQLClient {
   >(
     query: string,
     variables?: Variables,
-    headers?: RequestInit['headers']
+    headers?: RequestInit['headers'],
+    signal?: AbortSignal
   ): Promise<LinearRawResponse<Data>> {
     const mergedHeaders = new Headers(this.baseHeaders)
     if (headers) {
       new Headers(headers).forEach((value, key) => mergedHeaders.set(key, value))
     }
+    const requestSignal =
+      this.requestInit.signal && signal
+        ? AbortSignal.any([this.requestInit.signal, signal])
+        : (signal ?? this.requestInit.signal)
     let response: Response
     try {
       response = await mainSessionFetch(this.apiUrl, {
         ...this.requestInit,
+        ...(requestSignal ? { signal: requestSignal } : {}),
         method: this.requestInit.method ?? 'POST',
         headers: mergedHeaders,
         body:
@@ -158,9 +164,10 @@ class LinearGraphQLClient {
   rawRequest<Data, Variables extends Record<string, unknown> = Record<string, unknown>>(
     query: string,
     variables?: Variables,
-    headers?: RequestInit['headers']
+    headers?: RequestInit['headers'],
+    signal?: AbortSignal
   ): Promise<LinearRawResponse<Data>> {
-    return this.executeRawRequest<Data, Variables>(query, variables, headers)
+    return this.executeRawRequest<Data, Variables>(query, variables, headers, signal)
   }
 
   async request<Data, Variables extends Record<string, unknown> = Record<string, unknown>>(

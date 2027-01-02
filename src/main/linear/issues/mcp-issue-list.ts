@@ -178,25 +178,59 @@ async function readIssueListWorkspace(
   let hasMore = false
   let nextCursor: string | undefined
   for (let page = 0; page < LIST_ISSUES_MAX_PAGES; page += 1) {
+    const remainingMs = deadline - Date.now()
+    if (remainingMs <= 0) {
+      if (issues.length > 0) {
+        hasMore = true
+        nextCursor = after
+        break
+      }
+      throw readDeadlineError()
+    }
     // ISSUE_FIELDS includes labels(first: 50), multiplying the complexity of each issue page.
     const first =
       limit === null
         ? LINEAR_ISSUE_API_PAGE_SIZE_MAX
         : Math.min(limit - issues.length, LINEAR_ISSUE_API_PAGE_SIZE_MAX)
-    // Each page takes its own concurrency slot so a long walk cannot starve other reads.
-    const connection = await withLinearRead(async () => {
-      const raw = await entry.client.client.rawRequest<
-        RawListIssuesResponse,
-        Record<string, unknown>
-      >(LIST_ISSUES_QUERY, {
-        first,
-        after,
-        filter,
-        orderBy,
-        includeArchived: request.includeArchived ?? false
-      })
-      return raw.data?.issues
-    })
+    const controller = new AbortController()
+    const timer = setTimeout(() => {
+      controller.abort(readDeadlineError())
+    }, remainingMs)
+    let connection: RawListIssuesResponse['issues']
+    try {
+      // Each page takes its own concurrency slot so a long walk cannot starve other reads.
+      connection = await withLinearRead(
+        async () => {
+          const raw = await entry.client.client.rawRequest<
+            RawListIssuesResponse,
+            Record<string, unknown>
+          >(
+            LIST_ISSUES_QUERY,
+            {
+              first,
+              after,
+              filter,
+              orderBy,
+              includeArchived: request.includeArchived ?? false
+            },
+            undefined,
+            controller.signal
+          )
+          return raw.data?.issues
+        },
+        undefined,
+        controller.signal
+      )
+    } catch (error) {
+      if (controller.signal.aborted && issues.length > 0) {
+        hasMore = true
+        nextCursor = after
+        break
+      }
+      throw error
+    } finally {
+      clearTimeout(timer)
+    }
     for (const issue of connection?.nodes ?? []) {
       issues.push({
         ...mapIssue(issue),
@@ -217,6 +251,10 @@ async function readIssueListWorkspace(
     after = nextCursor
   }
   return { issues, hasMore, nextCursor }
+}
+
+function readDeadlineError(): DOMException {
+  return new DOMException('Linear read timed out before completing.', 'TimeoutError')
 }
 
 function resolveLimit(limit: number | undefined): number | null {
