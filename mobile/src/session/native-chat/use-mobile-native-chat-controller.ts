@@ -103,6 +103,7 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
     getComposerEditGeneration: getChatComposerEditGeneration,
     appendComposerText,
     pending: chatPending,
+    landedEchoes: chatLandedEchoes,
     imagePreviewsByMessageId: chatImagePreviewsByMessageId,
     captureSendOrigin,
     readSeededLaunchDraft,
@@ -313,6 +314,7 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
     setChatComposerText,
     getChatComposerEditGeneration,
     chatPending: placedChatPending,
+    chatLandedEchoes,
     withdrawChatSend: withdrawSend,
     chatImagePreviewsByMessageId: activeChatStructured
       ? structuredNativeChat.imagePreviewsByMessageId

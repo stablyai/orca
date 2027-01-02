@@ -193,6 +193,17 @@ export function matchMobileNativeChatPending(
   current: MobileNativeChatPendingMessage[]
 ) {
   const matches = current.length ? matchNativeChatPendingSends(current, messages) : []
-  const next = current.filter((item, index) => !matches[index]?.retired || item.images?.length)
-  return { visiblePending: next.length === current.length ? current : next, matches }
+  let landedEchoes: Map<string, string> | undefined
+  const next = current.filter((item, index) => {
+    const match = matches[index]
+    if (!match?.retired || item.images?.length) {
+      return true
+    }
+    if (match.matchedRowId) {
+      landedEchoes ??= new Map()
+      landedEchoes.set(item.id, match.matchedRowId)
+    }
+    return false
+  })
+  return { visiblePending: next.length === current.length ? current : next, matches, landedEchoes }
 }

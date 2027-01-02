@@ -25,7 +25,7 @@ type Room = {
   key: string
   messageId?: string
   content: Box
-  count: number
+  fallbackCount: number | null
   answered: boolean
   height: number
 }
@@ -45,8 +45,8 @@ export type MobileNativeChatSendPin<
 > = {
   /** Before a send: the next newer user row the list draws is the one sent. */
   expect: () => void
-  /** The send failed: no row is coming. */
-  forget: () => void
+  /** A failed or superseded send no longer owns the next row. */
+  forget: (reason: 'failed' | 'keep-place') => void
   /** The send was answered: if its row leaves the chat now, as for a queue, its room goes too. */
   answered: (messageId?: string) => boolean
   /** Each layout before paint; true while an ease owns the scroll, so the place keeper stands aside. */
@@ -84,7 +84,13 @@ function sentRoom(
   const answered =
     row?.pendingSend !== undefined ||
     (row !== undefined && expected?.settledIds?.has(row.id) === true)
-  return { key, messageId: row?.id, content, count: userRowCount(cur), answered, height: 0 }
+  return { key, messageId: row?.id, content, fallbackCount: userRowCount(cur), answered, height: 0 }
+}
+
+// A second, unpinned send can replace the queued echo without changing the user row count.
+// Only trust a matching row key after that, not the newest row.
+function mayBeRenamed(room: Room, cur: CommittedChatRows): boolean {
+  return room.fallbackCount !== null && userRowCount(cur) >= room.fallbackCount
 }
 
 /** A shortened chat clamps the scroll; go on from there so regrowth cannot throw the ease back up. */
@@ -135,7 +141,7 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
       return { key, el }
     }
     // A mid-reply send's echo goes before its row returns under a new key: until then the newest is an earlier message.
-    if (room && userRowCount(cur) < room.count) {
+    if (room && !mayBeRenamed(room, cur)) {
       return null
     }
     const newest = newestUserRow(cur)
@@ -151,14 +157,23 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
   }
 
   // The room keeps the key it was pinned under; a saved message has since taken a new one.
-  const pinnedRow = (): string | null =>
-    room && (deps.latest().rowKeys.current(room.key) ?? room.key)
+  const pinnedRow = (): string | null => {
+    if (!room) {
+      return null
+    }
+    const { keys, rowKeys } = deps.latest()
+    const next = rowKeys.current(room.key)
+    // A touch hold still draws the echo even after the live transcript has replaced it.
+    return next && next !== room.key && !keys.includes(room.key) ? next : room.key
+  }
 
   const fitRoom = (s: S): void => {
     const box = deps.rowBox()
     if (!room || !box) {
       return
     }
+    // A row redirect lasts one render. Remember it even while the row is off screen.
+    room.key = pinnedRow() ?? room.key
     const found = find(box, room.key)
     if (!found) {
       // Cut from above the window: the room was measured with rows no longer drawn, and would show empty.
@@ -315,7 +330,7 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
     const cur = deps.latest()
     const answered = room?.answered && deps.resting() ? room : null
     // Ask the list, not the page: a row far from the reader is not drawn, yet still in the chat.
-    if (!answered || userRowCount(cur) >= answered.count || cur.keys.includes(pinnedRow() ?? '')) {
+    if (!answered || mayBeRenamed(answered, cur) || cur.keys.includes(pinnedRow() ?? '')) {
       return false
     }
     const gliding = ease?.kind === 'row'
@@ -363,8 +378,11 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
         scope: cur.rowKeys.scope
       }
     },
-    forget: () => {
+    forget: (reason) => {
       expected = null
+      if (room && reason === 'keep-place') {
+        room.fallbackCount = null
+      }
     },
     answered: (messageId) => {
       // A card and a typed send can settle out of order before the jump draws either row.

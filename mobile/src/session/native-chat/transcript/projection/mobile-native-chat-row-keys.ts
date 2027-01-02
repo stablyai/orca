@@ -1,5 +1,7 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import { setBoundedScopeCacheEntry } from '../../../../../../src/shared/native-chat/input/composer/native-chat-scope-cache'
+import { NATIVE_CHAT_PENDING_SEND_LIMIT } from '#shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
+import { imageSourceFoldTargets } from '../../composer/drafts/mobile-native-chat-draft-reconcile'
 import { MAX_CACHED_TRANSCRIPTS } from '../persistence/mobile-native-chat-transcript-cache'
 import {
   distinctMobileNativeChatRunIdentities,
@@ -202,11 +204,51 @@ function assignMobileNativeChatRowKeys(
   return { keyById, moved, ...(now ? { sources: now } : {}) }
 }
 
+// The hold may outlast the render that retires a terminal echo. Keep a bounded
+// set of confirmed redirects in this chat, separate from the physical row keys.
+function confirmedEchoKeys(
+  previous: ReadonlyMap<string, string> | undefined,
+  landed: ReadonlyMap<string, string> | undefined,
+  { keyById, moved }: ReturnType<typeof assignMobileNativeChatRowKeys>,
+  messages: readonly NativeChatMessage[]
+): ReadonlyMap<string, string> | undefined {
+  if (!landed && (!previous?.size || !moved.size)) {
+    return previous
+  }
+  const echoes = new Map(previous)
+  let folded: Map<string, string> | undefined
+  for (const [id, key] of previous ?? []) {
+    if (!moved.has(key)) {
+      continue
+    }
+    // A source-only photo row can fold into its caption after the preview has landed.
+    const next =
+      moved.get(key) ?? keyById.get((folded ??= imageSourceFoldTargets(messages)).get(key) ?? '')
+    if (next) {
+      echoes.set(key, next)
+      echoes.set(id, next)
+    } else {
+      echoes.delete(id)
+    }
+  }
+  landed?.forEach((rowId, id) => {
+    const key = keyById.get(rowId)
+    if (key) {
+      echoes.set(id, key)
+    }
+  })
+  while (echoes.size > NATIVE_CHAT_PENDING_SEND_LIMIT) {
+    echoes.delete(echoes.keys().next().value!)
+  }
+  return echoes
+}
+
 export function useMobileNativeChatRowKeys(
   rows: readonly NativeChatMessage[],
   messages: readonly NativeChatMessage[],
   scope: string,
-  presentation?: MobileNativeChatRunPresentation
+  presentation?: MobileNativeChatRunPresentation,
+  landedEchoes?: ReadonlyMap<string, string>
 ): MobileNativeChatRowKeys & {
   runOwners: ReadonlyMap<string, string>
 } {
@@ -218,6 +260,7 @@ export function useMobileNativeChatRowKeys(
       Assigned &
         MobileNativeChatRunHistory & {
           scope: string
+          echoes?: ReadonlyMap<string, string>
           displayed: Assigned & { distinct: boolean }
           serial: number
         }
@@ -265,12 +308,13 @@ export function useMobileNativeChatRowKeys(
       messages,
       prepareSources,
       ...physical,
+      echoes: confirmedEchoKeys(previous?.echoes, landedEchoes, physical, messages),
       displayed,
       serial,
       presentation,
       runs
     }
-  }, [rows, messages, scope, presentation])
+  }, [rows, messages, scope, presentation, landedEchoes])
   useLayoutEffect(() => {
     setBoundedScopeCacheEntry(committed.current, assigned.scope, assigned, MAX_CACHED_TRANSCRIPTS)
   }, [assigned])
@@ -281,7 +325,8 @@ export function useMobileNativeChatRowKeys(
       scope: assigned.scope,
       messages: assigned.messages,
       keyOf: (message: NativeChatMessage) => assigned.keyById.get(message.id) ?? message.id,
-      current: (key: string) => (assigned.moved.has(key) ? assigned.moved.get(key) : key),
+      current: (key: string) =>
+        assigned.echoes?.get(key) ?? (assigned.moved.has(key) ? assigned.moved.get(key) : key),
       placement: (key: string) =>
         (idByKey ??= new Map(Array.from(assigned.keyById, ([id, k]) => [k, id]))).get(key) ?? key
     }

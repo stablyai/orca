@@ -53,8 +53,10 @@ export type MobileNativeChatListHandle = {
   easeToEnd?: () => void
   /** Lists that pin a sent message to the top note which row is newest before the send. */
   expectSentRow?: () => void
-  /** That send failed, so no row is coming. */
+  /** Stop looking for a sent row after a failure or a scroll away from the end. */
   forgetSentRow?: () => void
+  /** Cancel a pending pin or stop its glide at the current reading position. */
+  keepPlaceOnSend?: () => void
   /** The pinned send was answered: its row may leave the chat, as when it goes to the queue. */
   sentRowAnswered?: (messageId?: string) => void
   /** Lists anchored at their end keep the reader's place only once it is noted. */
@@ -112,9 +114,10 @@ export function useMobileNativeChatTailFollow(args: {
   scopeKey: string
   /** The agent's turn runs; a pinned send holds the view until it settles. */
   turnLive?: boolean
+  keepPlaceOnSend?: boolean
   turnJournal?: NativeChatTurnJournal | null
 }): MobileNativeChatTailFollow {
-  const { hasItems, scopeKey, turnLive = false, turnJournal } = args
+  const { hasItems, scopeKey, turnLive = false, turnJournal, keepPlaceOnSend = false } = args
   const listRef = useRef<MobileNativeChatListHandle | null>(null)
   const [showJumpToTail, setShowJumpToTail] = useState(false)
   const [readerAway, setReaderAway] = useState(false)
@@ -278,7 +281,7 @@ export function useMobileNativeChatTailFollow(args: {
     followTail(true)
   }, [followTail])
 
-  // A send from further up still brings its message into view.
+  // Watch a departure during the send separately from a send that started further up.
   const watchReaderLeaving = useCallback(() => {
     if (!atTailRef.current) {
       return () => false
@@ -290,7 +293,8 @@ export function useMobileNativeChatTailFollow(args: {
     listRef,
     pinned,
     jumpToTail,
-    watchReaderLeaving
+    watchReaderLeaving,
+    shouldKeepPlace: useCallback(() => keepPlaceOnSend && !followingRef.current, [keepPlaceOnSend])
   })
 
   // The receipt belongs to the actual send, which may have waited offline.

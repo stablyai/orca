@@ -12,13 +12,7 @@ import {
   type ReactElement,
   type Ref
 } from 'react'
-import type {
-  NativeScrollEvent,
-  NativeSyntheticEvent,
-  StyleProp,
-  ViewStyle,
-  ScrollViewInstance
-} from 'react-native'
+import type { ScrollViewProps, StyleProp, ViewStyle, ScrollViewInstance } from 'react-native'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import type { MobileNativeChatRowKeys } from '../projection/mobile-native-chat-row-keys'
 import { MobileNativeChatPageScroll } from './MobileNativeChatPageScroll'
@@ -84,7 +78,7 @@ type Props = {
   header: ReactElement | null
   footer: ReactElement | null
   emptyStateView: ReactElement | null
-  onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void
+  onScroll: NonNullable<ScrollViewProps['onScroll']>
   onNearTop?: () => void
   /** The loaded rows don't fill the screen. */
   onUnderfilled?: () => void
@@ -345,6 +339,7 @@ export function MobileNativeChatPageList({
     scroller,
     write,
     sendPin,
+    onEndDistance,
     latest,
     setDrawn,
     touching,
@@ -433,8 +428,8 @@ export function MobileNativeChatPageList({
     }
   }, [scroller, roots, settleLayout, redraw])
 
-  const scrolled = useCallback(
-    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+  const scrolled = useCallback<Props['onScroll']>(
+    (event) => {
       onScroll(event)
       const s = scroller()
       if (!s) {

@@ -5468,6 +5468,11 @@
       "privacyPolicy": "隱私權政策",
       "support": "支援"
     },
+    "chatScroll": {
+      "heading": "捲動",
+      "keepPlace": "傳送後保留閱讀位置",
+      "footer": "查看先前的訊息時，傳送訊息不會跳到最新回覆。"
+    },
     "nativeChatText": {
       "heading": "文字",
       "footer": "每個聊天的選單中也有「文字大小」。",

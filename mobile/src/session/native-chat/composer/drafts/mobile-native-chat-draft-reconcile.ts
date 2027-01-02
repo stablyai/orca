@@ -58,7 +58,9 @@ export function mergeSentImagePreviews(
 }
 
 // Image-source row id -> the prompt row id it folds into.
-function imageSourceFoldTargets(messages: readonly NativeChatMessage[]): Map<string, string> {
+export function imageSourceFoldTargets(
+  messages: readonly NativeChatMessage[]
+): Map<string, string> {
   const targets = new Map<string, string>()
   for (const unit of nativeChatImageTranscriptGroups(messages)) {
     const prompt = imageTranscriptUnitPrompt(unit)

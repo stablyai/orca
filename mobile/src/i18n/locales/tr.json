@@ -5563,6 +5563,11 @@
       "saveFailed": "Seçiminiz kaydedilmedi. Yeniden deneyin.",
       "downloadFailed": "Dil indirilemedi. Bağlantınızı kontrol edip yeniden deneyin."
     },
+    "chatScroll": {
+      "heading": "Kaydırma",
+      "keepPlace": "Gönderince konumumu koru",
+      "footer": "Önceki mesajları okurken mesaj gönderdiğinizde sohbet son yanıta kaymaz."
+    },
     "nativeChatText": {
       "heading": "Metin",
       "footer": "Metin boyutu her sohbetin menüsünde de var.",

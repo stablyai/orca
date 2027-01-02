@@ -10,10 +10,7 @@ import { useCallback, useContext, useMemo } from 'react'
 import { MobileNativeChatBotIdentityContext } from './mobile-native-chat-bot-identity'
 import { MobileBotPausedContext } from './use-mobile-paused-bot'
 import { nativeChatTaskListPredecessors } from '#shared/native-chat/input/task-lists/native-chat-task-list-history'
-import {
-  MobileNativeChatDisclosureContext,
-  useMobileNativeChatDisclosures
-} from './transcript/viewport/mobile-native-chat-disclosure-store'
+import * as disclosure from './transcript/viewport/mobile-native-chat-disclosure-store'
 import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native'
 import { MobileNativeChatReadMark } from './status/MobileNativeChatReadMark'
 import { useMobileNativeChatSendAgain } from './composer/delivery/use-mobile-native-chat-send-again'
@@ -33,6 +30,7 @@ import { useChatEmptyState } from './transcript/projection/mobile-native-chat-re
 import { useMobileNativeChatTransientData } from './transcript/projection/use-mobile-native-chat-transient-data'
 import { useMobileNativeChatRowKeys } from './transcript/projection/mobile-native-chat-row-keys'
 import { useNativeChatTextSettingsFollowingShell } from './preferences/native-chat-text-settings'
+import { useKeepPlaceOnSend } from './preferences/keep-place-on-send'
 import { useMobileNativeChatTailFollow } from './transcript/viewport/use-mobile-native-chat-tail-follow'
 import { useMobileNativeChatTurnDisclosure } from './transcript/turn-state/use-mobile-native-chat-turn-disclosure'
 import { mobileNativeChatComposerPlaceholder } from './composer/field/use-mobile-native-chat-input-lease'
@@ -109,6 +107,7 @@ export function MobileNativeChatView({
   getSendCompletionGeneration,
   getComposerEditGeneration,
   pending,
+  landedEchoes,
   onWithdrawPending,
   imagePreviewsByMessageId,
   draftKey,
@@ -183,9 +182,11 @@ export function MobileNativeChatView({
     { folded, streaming, pending, imagePreviewsByMessageId },
     sendSurfaceId
   )
+  const keepPlaceOnSend = useKeepPlaceOnSend()
   const tail = useMobileNativeChatTailFollow({
     hasItems: data.length > 0,
     scopeKey: sendSurfaceId,
+    keepPlaceOnSend,
     turnLive: agentWorking === true,
     turnJournal
   })
@@ -292,8 +293,10 @@ export function MobileNativeChatView({
   })
 
   const workerReceipts = useMobileWorkerApprovalReceiptPlacement(turns, workerApprovals?.receipts)
-  const rowKeys = useMobileNativeChatRowKeys(folded, messages, sendSurfaceId, turns.presentation)
-  const disclosures = useMobileNativeChatDisclosures(sendSurfaceId)
+  const { presentation } = turns
+  const echoes = keepPlaceOnSend ? landedEchoes : undefined
+  const rowKeys = useMobileNativeChatRowKeys(folded, messages, sendSurfaceId, presentation, echoes)
+  const disclosures = disclosure.useMobileNativeChatDisclosures(sendSurfaceId)
   const taskListPredecessors = useMemo(() => nativeChatTaskListPredecessors(data), [data])
   const renderItem = useMobileNativeChatRowRenderer({
     scope: sendSurfaceId,
@@ -433,7 +436,7 @@ export function MobileNativeChatView({
       <MobileBotFirstScreen firstScreen={firstScreen} />
     ) : (
       <LoadedContent style={styles.listWrap}>
-        <MobileNativeChatDisclosureContext.Provider value={disclosures}>
+        <disclosure.MobileNativeChatDisclosureContext.Provider value={disclosures}>
           <MobileBotCardContexts
             typed={handleSend}
             {...{ sessionId, fontScale }}
@@ -458,7 +461,7 @@ export function MobileNativeChatView({
               </MobileWorkerApprovalReceiptsContext>
             </MobileNativeChatScrollRootsBoundary>
           </MobileBotCardContexts>
-        </MobileNativeChatDisclosureContext.Provider>
+        </disclosure.MobileNativeChatDisclosureContext.Provider>
         <MobileNativeChatFloatingControls
           canvasFades
           {...{ showJumpToTail: tail.showJumpToTail, onJumpToTail: jumpToTail }}

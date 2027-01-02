@@ -5537,6 +5537,11 @@
       "privacyPolicy": "プライバシーポリシー",
       "support": "サポート"
     },
+    "chatScroll": {
+      "heading": "スクロール",
+      "keepPlace": "送信後も読んでいる位置を保つ",
+      "footer": "過去のメッセージを読んでいるときに送信しても、最新の返信に移動しません。"
+    },
     "nativeChatText": {
       "heading": "テキスト",
       "footer": "テキストサイズは各チャットのメニューにもあります。",
