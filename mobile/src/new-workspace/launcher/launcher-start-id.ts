@@ -30,14 +30,6 @@ type SavedStart = z.infer<typeof savedStartSchema>
 /** `again`: this task went out under the id before, and its answer never came. */
 export type LauncherStartId = { id: string; again: boolean; name?: string }
 
-/** Still uncertain the second time, the computer can't tell: the next start is a new one.
- *  A repeat that never went out says nothing about the first. */
-export const isStartIdSpent = (
-  { again }: LauncherStartId,
-  launchSent: boolean,
-  uncertain: boolean
-): boolean => (again ? launchSent : !uncertain)
-
 function readSavedStart(saved: string | undefined): SavedStart | null {
   try {
     return saved ? savedStartSchema.parse(JSON.parse(saved)) : null
