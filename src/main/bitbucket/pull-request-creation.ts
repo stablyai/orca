@@ -154,6 +154,6 @@ export async function createBitbucketPullRequest(
     }
     return await findCreatedPullRequest(findPullRequest)
   } catch (error) {
-    return withExistingPullRequest(classifyCreateError(error), findPullRequest)
+    return withExistingPullRequest(classifyCreateError(error), error, findPullRequest)
   }
 }
