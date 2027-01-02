@@ -4,6 +4,7 @@ import type { SenderSnapshotResolver } from '../senders/agent-message-sender'
 import type { OrchestrationMessageWaiter } from '../terminal-pointer/mailbox-pointer-eligibility'
 import { BOT_ITEM_MAIL_SENDER } from '#shared/bots/items/bot-item-mail-sender'
 import { parseBotItemMailOwner } from '#shared/bots/items/bot-item-owner'
+import { isBotWishMail } from '#shared/bots/wishes/bot-wish-mail-id'
 import { botItemMailImageBlocks } from '../structured-mail/bot-item-mail-images'
 import { foldsWhileWorking, isFyi } from '../structured-mail/structured-mail-coalesce'
 import type { StructuredMailAdmissionCache } from './structured-mail-admission-cache'
@@ -29,7 +30,7 @@ function offered(message: MessageRow): boolean {
 function sameFoldGroup(a: MessageRow, b: MessageRow): boolean {
   const aItem = a.from_handle === BOT_ITEM_MAIL_SENDER
   const bItem = b.from_handle === BOT_ITEM_MAIL_SENDER
-  if (offered(a) !== offered(b) || aItem !== bItem) {
+  if (offered(a) !== offered(b) || aItem !== bItem || isBotWishMail(a.id) !== isBotWishMail(b.id)) {
     return false
   }
   if (!aItem) {
@@ -41,17 +42,53 @@ function sameFoldGroup(a: MessageRow, b: MessageRow): boolean {
   )
 }
 
-/** What the batch's first card can carry: up to the first message that goes as its own card or is
- *  of a different fold group. */
+/** Where the first message after `at` that matches stands, or the end of the batch. */
+function nextAfter(
+  batch: readonly MessageRow[],
+  at: number,
+  matches: (message: MessageRow) => boolean
+): number {
+  let index = at + 1
+  while (index < batch.length && !matches(batch[index]!)) {
+    index++
+  }
+  return index
+}
+
+/** Whether mail goes in another card than `head`: as its own card, or in a different fold group. */
+function needsOtherCard(message: MessageRow, head: MessageRow): boolean {
+  return solo(message) || !sameFoldGroup(message, head)
+}
+
+/** What the batch's first card can carry. */
 function firstFoldable(batch: readonly MessageRow[]): readonly MessageRow[] {
   const head = batch[0]!
   if (solo(head)) {
     return [head]
   }
-  const end = batch.findIndex(
-    (message, index) => index > 0 && (solo(message) || !sameFoldGroup(message, head))
+  const end = nextAfter(batch, 0, (message) => needsOtherCard(message, head))
+  return end === batch.length ? batch : batch.slice(0, end)
+}
+
+/** Mail a queued card waits for: never past an escalation, so each message is read once however many
+ *  handovers it waits through. */
+function awaitedWhileQueued(batch: readonly MessageRow[], at: number): readonly MessageRow[] {
+  return batch.slice(
+    at + 1,
+    nextAfter(batch, at, (message) => message.type === 'escalation')
   )
-  return end === -1 ? batch : batch.slice(0, end)
+}
+
+/** Mail an FYI waits for: up to the first message that needs action, and never past one that goes in
+ *  another card. */
+function awaitedBehindFyi(
+  batch: readonly MessageRow[],
+  at: number,
+  head: MessageRow
+): readonly MessageRow[] {
+  const otherCard = nextAfter(batch, at, (message) => needsOtherCard(message, head))
+  const action = nextAfter(batch, at, (message) => !isFyi(message))
+  return batch.slice(at + 1, Math.min(otherCard, action + 1))
 }
 
 /** A pass's selected mail, in queue order. Each card goes as soon as its first message is ready, as
@@ -114,32 +151,17 @@ export async function admitStructuredMailBatch<TWaiter extends OrchestrationMess
         at + 1 < batch.length &&
         (holdMode || (first && (idleNow ?? (await idle().catch(() => false)))))
       if (fold && holdMode && head.type !== 'escalation') {
-        // Its card waits its turn anyway: it waits for the guidance of what may fold, never past an
-        // escalation, so each message is read once however many handovers it waits through.
-        const urgent = batch.findIndex(
-          (message, index) => index > at && message.type === 'escalation'
-        )
-        await settled(batch.slice(at + 1, urgent === -1 ? batch.length : urgent))
+        // Its card waits its turn anyway: it waits for the guidance of what may fold.
+        await settled(awaitedWhileQueued(batch, at))
       } else if (fold && !holdMode && isFyi(head)) {
-        // Behind an FYI, wait for the guidance of what may fold: up to the first message that needs
-        // action, and never past one that goes in another card.
-        const boundary = batch.findIndex(
-          (message, index) => index > at && (solo(message) || !sameFoldGroup(message, head))
-        )
-        const action = batch.findIndex((message, index) => index > at && !isFyi(message))
-        const through = Math.min(
-          boundary === -1 ? batch.length : boundary,
-          action === -1 ? batch.length : action + 1
-        )
-        await settled(batch.slice(at + 1, through))
+        await settled(awaitedBehindFyi(batch, at, head))
         fold = await idle().catch(() => false)
       }
       let end = at + 1
       while (
         fold &&
         end < batch.length &&
-        !solo(batch[end]!) &&
-        sameFoldGroup(batch[end]!, head) &&
+        !needsOtherCard(batch[end]!, head) &&
         ready(batch[end]!.id)
       ) {
         end++

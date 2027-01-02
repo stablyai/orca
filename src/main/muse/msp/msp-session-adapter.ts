@@ -1,3 +1,4 @@
+import { withInputOffer } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 // StructuredAgentSessionAdapter implementation for Muse Code over native MSP (`muse serve`).
 
 import { randomUUID } from 'node:crypto'
@@ -12,7 +13,6 @@ import type {
   StructuredAgentSessionAcquireInput,
   StructuredAgentSessionAdapter
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import type { StructuredAgentSessionAtRestCommands } from '../../native-chat/agent-session-wire/options/structured-agent-session-at-rest-commands'
 import type { StructuredAgentCommandSettings } from '../../native-chat/agent-launch/structured-agent-command-resolution'
 import { providerSpawnedProcessIdentity } from '../../provider-process/provider-spawned-process-identity'
 import { supportsSupervisedProviderChildLocation } from '../../provider-process/supervised-provider-child-location'
@@ -68,17 +68,13 @@ type MuseMspSessionAdapterDeps = MuseMspSessionDeps & {
   resolveCommandSettings?: () => StructuredAgentCommandSettings
   refreshEnvironmentAfterMiss?: (askedAt: number) => Promise<void>
   readProcessStartTime?: (pid: number) => Promise<number | null>
-  atRestCommands?: StructuredAgentSessionAtRestCommands
 }
 
 export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
   private readonly sessions = new Map<string, MuseMspSession>()
   private readonly acquiring = new Set<string>()
-  readonly atRestCommands: StructuredAgentSessionAtRestCommands | undefined
 
-  constructor(private readonly deps: MuseMspSessionAdapterDeps) {
-    this.atRestCommands = deps.atRestCommands
-  }
+  constructor(private readonly deps: MuseMspSessionAdapterDeps) {}
 
   supportsLocation = supportsSupervisedProviderChildLocation
 
@@ -150,10 +146,10 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
     })
   }
 
-  dispatch: StructuredAgentSessionAdapter['dispatch'] = async (input) => {
+  dispatch = withInputOffer(async (input) => {
     const session = this.requireSession(input.sessionId, input.fence)
     return session.dispatch(input)
-  }
+  })
 
   compact: NonNullable<StructuredAgentSessionAdapter['compact']> = async (input) => {
     const session = this.requireSession(input.sessionId, input.fence)
@@ -471,10 +467,7 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
   async closeAll(): Promise<void> {
     const live = [...this.sessions.values()]
     this.sessions.clear()
-    await Promise.allSettled([
-      ...live.map((session) => session.close(true)),
-      ...(this.atRestCommands?.closeAll ? [this.atRestCommands.closeAll()] : [])
-    ])
+    await Promise.allSettled(live.map((session) => session.close(true)))
   }
 
   private requireSession(sessionId: string, fence: number): MuseMspSession {

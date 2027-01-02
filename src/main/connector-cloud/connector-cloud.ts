@@ -1,4 +1,5 @@
 // This host's link to the Orca Cloud connector, as whichever Orca account it is signed in to.
+import { orcaCloudNeedsSignIn } from '#shared/bots/hosts/host-orca-sign-in'
 import { listsTeams } from '#shared/connector-cloud-features'
 import { connectorOutboundBody } from './connector-item-links'
 import { previewTriggerOmissions } from './connector-trigger-preview'
@@ -138,14 +139,16 @@ export class ConnectorCloud {
     return (await this.client?.sharesHeld(shareIds)) ?? []
   }
 
-  /** The desktop signed in, switched accounts or refreshed its sign-in. */
+  /** The desktop signed in, switched accounts or teams, or refreshed its sign-in. */
   accountChanged(): void {
     // A new sign-in may lift a stop the cloud made; a fresh client asks again.
     if (this.clientStop) {
       this.stopClient()
     }
+    this.transport?.transport.forgetToken()
     this.noteAccount()
     this.reconcile()
+    this.options.onAccountChanged?.()
     this.options.onStatusChanged?.()
   }
 
@@ -360,6 +363,13 @@ export class ConnectorCloud {
 
   /** What the cloud's last hello answer listed; null until one arrives or while no client runs. */
   readonly cloudFeatures = (): ReadonlySet<string> | null => this.client?.cloudFeatures ?? null
+
+  /** Whether the cloud hasn't answered yet and still can: not once it stopped this client for good. */
+  readonly awaitsFirstAnswer = (): boolean =>
+    this.cloudFeatures() === null &&
+    this.clientStop === null &&
+    !this.isIdle() &&
+    !orcaCloudNeedsSignIn(this.status())
 
   /** Asks the cloud now what it offers, rather than at the next hello; false when it couldn't be asked. */
   readonly refreshCloudFeatures = async (): Promise<boolean> =>

@@ -1,5 +1,8 @@
+import { createHash } from 'node:crypto'
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
+import { claudeWindowsLoginFingerprint } from '../../claude-accounts/runtime-auth/claude-windows-credentials'
 import { agentModelCatalogInputStamp } from '../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
 
 export async function claudeModelCatalogInputStamp(
@@ -52,5 +55,10 @@ export async function claudeModelCatalogInputStamp(
     input.onSettings?.('')
   }
   settings.forEach((text) => input.onSettings?.(text ?? ''))
-  return stamp
+  const login = await claudeWindowsLoginFingerprint({
+    credentialsFileConfigDir: input.configDir,
+    keychainConfigDir: readEnvironmentVariable(input.env, 'CLAUDE_CONFIG_DIR'),
+    launchEnv: async () => input.env
+  })
+  return login ? createHash('sha256').update(`${stamp}\0${login}`).digest('hex') : stamp
 }

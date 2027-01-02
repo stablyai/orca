@@ -13,6 +13,7 @@ import {
   claudeTeammateIdMatchesName,
   isClaudeChildTurnEndEvent
 } from '#shared/agent-hook-listener/providers/claude/lifecycle/claude-subagent-roster'
+import { statusHarnessOf } from '#shared/agent-status/contracts/agent-status-types'
 import { isAskUserQuestionTool } from '#shared/agent-status/lifecycle/agent-question-answered-intent'
 import { mainAgentStatusEqual } from '#shared/agent-status/lifecycle/main-agent-status'
 import { leadReplyOf, withAcceptedReply } from '../rows/accepted-reply'
@@ -79,10 +80,11 @@ export function shouldKeepClaudePermissionVisible(
     return false
   }
   if (
-    previous?.payload.agentType !== 'claude' ||
+    previous === undefined ||
+    statusHarnessOf(previous.payload) !== 'claude' ||
     previous.payload.state !== 'waiting' ||
     previous.hookEventName !== 'PermissionRequest' ||
-    next.payload.agentType !== 'claude' ||
+    statusHarnessOf(next.payload) !== 'claude' ||
     next.payload.state !== 'working'
   ) {
     return false
@@ -119,8 +121,9 @@ export function withPermissionSettlement(
   settledByPerson: boolean
 ): AgentHookEventPayload {
   const settled =
-    previous?.payload.agentType === 'claude' &&
-    next.payload.agentType === 'claude' &&
+    previous !== undefined &&
+    statusHarnessOf(previous.payload) === 'claude' &&
+    statusHarnessOf(next.payload) === 'claude' &&
     next.payload.state === 'working' &&
     (previous.payload.state === 'waiting'
       ? settledByPerson || isDepartedClaudePermissionSettled(state, previous, next)
@@ -172,48 +175,40 @@ function isClaudePermissionResumingApprovedTool(
   const nextToolUseId = next.toolUseId?.trim() || undefined
   const previousAgentId = previous.toolAgentId?.trim() || undefined
   const nextAgentId = next.toolAgentId?.trim() || undefined
-  const hasAgentId = previousAgentId !== undefined || nextAgentId !== undefined
   const previousAgentType = previous.toolAgentType?.trim() || undefined
   const nextAgentType = next.toolAgentType?.trim() || undefined
-  const hasMatchingConcreteAgentId =
-    previousAgentId !== undefined && previousAgentId === nextAgentId
-  const hasSameExplicitAgentType =
-    !hasAgentId && previousAgentType !== undefined && previousAgentType === nextAgentType
-  const sameToolName =
-    previous.payload.toolName !== undefined && previous.payload.toolName === next.payload.toolName
-  const sameKnownToolInput =
-    previous.payload.toolInput !== undefined &&
-    previous.payload.toolInput === next.payload.toolInput
-  const sameUnknownInputFromConcreteAgent =
-    hasMatchingConcreteAgentId &&
-    previous.payload.toolInput === undefined &&
-    next.payload.toolInput === undefined
-  const hasMatchingToolUseId =
-    previousToolUseId !== undefined && previousToolUseId === nextToolUseId
-  const hasConflictingToolUseId =
-    previousToolUseId !== undefined &&
-    nextToolUseId !== undefined &&
-    previousToolUseId !== nextToolUseId
-  const sameUnknownInputFromToolUseId =
-    hasMatchingToolUseId &&
-    previous.payload.toolInput === undefined &&
-    next.payload.toolInput === undefined
+  const sameToolUse = previousToolUseId !== undefined && previousToolUseId === nextToolUseId
+  const sameAgent = previousAgentId !== undefined && previousAgentId === nextAgentId
 
   // Failure clears tool name/input; require the exact request and owner.
   if (next.hookEventName === 'PostToolUseFailure') {
-    return (
-      hasMatchingToolUseId && previousAgentId === nextAgentId && previousAgentType === nextAgentType
-    )
+    return sameToolUse && previousAgentId === nextAgentId && previousAgentType === nextAgentType
+  }
+  if (next.hookEventName !== 'PreToolUse' && next.hookEventName !== 'PostToolUse') {
+    return false
+  }
+  if (!nextToolUseId || (previousToolUseId && !sameToolUse)) {
+    return false
   }
 
+  const { toolName, toolInput } = previous.payload
+  if (
+    toolName === undefined ||
+    toolName !== next.payload.toolName ||
+    toolInput !== next.payload.toolInput
+  ) {
+    return false
+  }
+  if (sameToolUse || sameAgent) {
+    return true
+  }
+  // Subagents share agent_type, so it names the owner only without agent ids and with a known input.
   return (
-    (next.hookEventName === 'PreToolUse' || next.hookEventName === 'PostToolUse') &&
-    nextToolUseId !== undefined &&
-    !hasConflictingToolUseId &&
-    // Subagents share agent_type; concrete agent or tool-use IDs distinguish them.
-    (hasMatchingConcreteAgentId || hasSameExplicitAgentType || hasMatchingToolUseId) &&
-    sameToolName &&
-    (sameKnownToolInput || sameUnknownInputFromConcreteAgent || sameUnknownInputFromToolUseId)
+    !previousAgentId &&
+    !nextAgentId &&
+    previousAgentType !== undefined &&
+    previousAgentType === nextAgentType &&
+    toolInput !== undefined
   )
 }
 
@@ -222,13 +217,14 @@ function shouldInheritClaudeToolUseIdForPermission(
   next: AgentHookEventPayload
 ): boolean {
   if (
-    previous?.restoredUnconfirmed ||
-    previous?.payload.agentType !== 'claude' ||
+    previous === undefined ||
+    previous.restoredUnconfirmed ||
+    statusHarnessOf(previous.payload) !== 'claude' ||
     previous.payload.state !== 'working' ||
     previous.hookEventName !== 'PreToolUse' ||
     typeof previous.toolUseId !== 'string' ||
     previous.toolUseId.trim().length === 0 ||
-    next.payload.agentType !== 'claude' ||
+    statusHarnessOf(next.payload) !== 'claude' ||
     next.payload.state !== 'waiting' ||
     next.hookEventName !== 'PermissionRequest' ||
     next.toolUseId !== undefined

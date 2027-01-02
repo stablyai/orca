@@ -6,8 +6,8 @@ import { isUnconfirmedSshCommandTermination } from '../../../ssh/remote-exec/rem
 import {
   probeInstallLockExistsCommand,
   tryCreateInstallLockCommand
-} from '../remote-install-lock-commands'
-import { stealInstallLock } from '../remote-install-lock-steal'
+} from '../install-lock/remote-install-lock-commands'
+import { stealInstallLock } from '../install-lock/remote-install-lock-steal'
 import { removeRemoteTreeCommand } from '../../../ssh/remote-exec/ssh-remote-commands'
 import { powerShellCommand } from '../../../ssh/remote-exec/ssh-remote-powershell'
 import { quotePowerShellLiteral as powerShellLiteral } from '#shared/shell/launch/powershell-native-argument'

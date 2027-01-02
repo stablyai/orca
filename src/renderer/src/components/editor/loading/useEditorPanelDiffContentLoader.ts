@@ -77,7 +77,7 @@ function inFlightDiffKey(
   return `${connectionId ?? ''}::${source ?? ''}::${compareAgainstHead ? 'head' : 'default'}::${file.filePath}::${file.branchOldPath ?? ''}::${branch}::${commit}::${pullRequest}`
 }
 
-function buildDiffContentRead({
+export function buildDiffContentRead({
   file,
   effectiveDiffSource,
   compareAgainstHead,

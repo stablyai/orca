@@ -26,8 +26,6 @@ export type UpdateErrorCardModel = {
   variant?: 'default' | 'http1Compatibility' | 'security' | 'waiting'
   blockers?: UpdateInstallBlocker[]
   deferLabel?: string
-  /** 'dismiss' for cards with no status-bar entry to minimize to. */
-  closeKind?: 'minimize' | 'dismiss'
   /** Label-width actions aligned to the end, with the defer action before the primary. */
   compactActions?: boolean
   title: string
@@ -73,7 +71,7 @@ export function UpdateErrorCardContent({
   variant = 'default',
   blockers,
   deferLabel,
-  closeKind = 'minimize',
+  closeKind,
   compactActions = false,
   title,
   summary,
@@ -84,7 +82,7 @@ export function UpdateErrorCardContent({
   primaryAction,
   footnote,
   onClose
-}: UpdateErrorCardModel & { onClose: () => void }) {
+}: UpdateErrorCardModel & { closeKind: 'minimize' | 'dismiss' | 'none'; onClose: () => void }) {
   const t = useTranslate()
   // Lead with the summary; raw diagnostics stay collapsed.
   const [showDetails, setShowDetails] = useState(false)
@@ -121,19 +119,21 @@ export function UpdateErrorCardContent({
           <h3 className="text-sm font-semibold">{title}</h3>
           <p className="text-sm leading-relaxed text-muted-foreground">{summary}</p>
         </div>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="shrink-0 min-w-[44px] min-h-[44px] -m-2"
-          onClick={onClose}
-          aria-label={
-            closeKind === 'dismiss'
-              ? t('auto.components.UpdateCard.a726967bd3', 'Dismiss')
-              : t('auto.components.UpdateCard.8acbdd3961', 'Minimize to status bar')
-          }
-        >
-          {closeKind === 'dismiss' ? <X className="size-3.5" /> : <Minus className="size-3.5" />}
-        </Button>
+        {closeKind !== 'none' ? (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="shrink-0 min-w-[44px] min-h-[44px] -m-2"
+            onClick={onClose}
+            aria-label={
+              closeKind === 'dismiss'
+                ? t('auto.components.UpdateCard.a726967bd3', 'Dismiss')
+                : t('auto.components.UpdateCard.8acbdd3961', 'Minimize to status bar')
+            }
+          >
+            {closeKind === 'dismiss' ? <X className="size-3.5" /> : <Minus className="size-3.5" />}
+          </Button>
+        ) : null}
       </div>
 
       {explainer ? (
@@ -167,7 +167,7 @@ export function UpdateErrorCardContent({
       )}
 
       {/* Keep raw diagnostics behind disclosure so the summary leads. */}
-      {detail ? (
+      {detail && detail !== summary ? (
         <div className="flex flex-col">
           <Button
             type="button"

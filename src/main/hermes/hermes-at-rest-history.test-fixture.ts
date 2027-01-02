@@ -1,0 +1,298 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { agentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
+import { AcpStructuredSessionAdapter } from '../acp/session/acp-structured-session-adapter'
+import type {
+  closeTestAgentSessionDatabase,
+  openTestAgentSessionDatabase
+} from '../runtime/agent-session/records/agent-session-record-store-test-harness'
+import { openStructuredAgentSessionConversationJournal } from '../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
+import { refreshOpenStructuredAgentSessionAtRestHistory } from '../native-chat/agent-session-wire/host/structured-agent-session-at-rest-history-refresh'
+import type { StructuredAgentSessionHostSession } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
+import { recordingStructuredAgentSessionLogger } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-logger.test-fixture'
+import type { StructuredAgentRegistration } from '../native-chat/agent-session-wire/providers/structured-agent-registry'
+import SyncDatabase from '../sqlite/sync-database'
+import { HERMES_LAUNCH_SPEC } from './hermes-acp-launch-spec'
+
+const NOW = 1_800_000_000_000
+export const BASE_TS = 1_797_190_000
+
+const cleanupPaths: string[] = []
+const cleanupClosers: (() => Promise<void>)[] = []
+
+export async function cleanupHermesAtRestHarnesses(
+  closeDb: typeof closeTestAgentSessionDatabase
+): Promise<void> {
+  for (const close of cleanupClosers.splice(0)) {
+    await close()
+  }
+  for (const root of cleanupPaths.splice(0)) {
+    await closeDb(join(root, 'state'))
+    await rm(root, { recursive: true, force: true })
+  }
+}
+
+function createHermesStateDb(dbPath: string): SyncDatabase {
+  const db = new SyncDatabase(dbPath)
+  db.exec(`
+    PRAGMA journal_mode = WAL;
+    CREATE TABLE sessions (
+      id TEXT PRIMARY KEY,
+      source TEXT NOT NULL,
+      model_config TEXT,
+      parent_session_id TEXT,
+      started_at REAL NOT NULL,
+      ended_at REAL,
+      end_reason TEXT,
+      title TEXT
+    );
+    CREATE TABLE messages (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      session_id TEXT NOT NULL,
+      role TEXT NOT NULL,
+      content TEXT,
+      tool_call_id TEXT,
+      tool_calls TEXT,
+      reasoning TEXT,
+      reasoning_content TEXT,
+      timestamp REAL NOT NULL,
+      active INTEGER NOT NULL DEFAULT 1,
+      compacted INTEGER NOT NULL DEFAULT 0,
+      display_order INTEGER,
+      message_uid TEXT
+    );
+  `)
+  return db
+}
+
+function buildHermesRecord(
+  sessionId: string,
+  hermesHome: string,
+  providerSessionId: string
+): AgentSessionRecord {
+  return {
+    schemaVersion: 2,
+    sessionId,
+    location: {
+      executionHostId: 'local',
+      wslDistro: null,
+      workspaceId: 'workspace-1',
+      workspaceKind: 'git-worktree'
+    },
+    provider: 'hermes',
+    providerHandleChain: [
+      {
+        linkId: 'link-1',
+        handle: {
+          agent: 'hermes',
+          transport: 'acp',
+          nativeId: providerSessionId
+        },
+        origin: 'adopted',
+        mintedAtFence: 1,
+        observedAt: NOW
+      }
+    ],
+    accountHome: { variable: 'HERMES_HOME', path: hermesHome },
+    lease: {
+      sessionId,
+      runtimeKind: 'native',
+      runtimeFence: 1,
+      handoffStage: null,
+      provenHandleLinkId: null,
+      ownerProcess: null,
+      reservedSpawnToken: null,
+      leaseDeadlineAt: NOW,
+      lastRenewedAt: NOW,
+      handoffOperationId: null,
+      claimKeyId: 'key-1',
+      claimStatus: 'released',
+      unreconciled: false,
+      deathEvidence: null
+    },
+    createdAt: NOW,
+    updatedAt: NOW
+  }
+}
+
+export async function listAllJournalBodies(
+  journal: StructuredAgentSessionHostSession['journal']
+): Promise<AgentJournalItemBody[]> {
+  const bodies: AgentJournalItemBody[] = []
+  await journal.reads.visitItems(
+    { kinds: ['message', 'tool-call', 'turn', 'status'] },
+    (_, __, body) => {
+      bodies.push(body)
+    }
+  )
+  return bodies
+}
+
+export function bodyText(body: AgentJournalItemBody): string {
+  if (body.kind !== 'message') {
+    return body.kind
+  }
+  return body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
+}
+
+function buildHermesRegistration(dataDirectory: string): StructuredAgentRegistration {
+  const unexpected = () => Promise.reject(new Error('unexpected ACP child start'))
+  const adapter = new AcpStructuredSessionAdapter({
+    spec: HERMES_LAUNCH_SPEC,
+    dataDirectory,
+    resolveLaunch: unexpected,
+    readLaunch: unexpected,
+    connect: () => {
+      throw new Error('unexpected ACP child start')
+    }
+  })
+  return {
+    definition: {
+      agent: 'hermes',
+      handleTransport: 'acp',
+      accountHomeVariable: 'HERMES_HOME',
+      instructionsEachStart: true,
+      capabilities: {
+        rewind: false,
+        compact: true,
+        threadGoal: false,
+        contextUsage: true,
+        imagePrompts: true,
+        steering: 'queue',
+        approvalEnforcement: 'orca'
+      },
+      restingOptions: {
+        acceptsKey: () => false,
+        fallbackModels: () => null,
+        effortDefaultsToModel: false
+      }
+    },
+    adapter
+  }
+}
+
+async function setupHermesHarness(
+  sessionId: string,
+  providerSessionId: string,
+  openDb: typeof openTestAgentSessionDatabase
+) {
+  const root = await mkdtemp(join(tmpdir(), 'orca-hermes-reconcile-'))
+  cleanupPaths.push(root)
+  const dbPath = join(root, 'state.db')
+  const db = createHermesStateDb(dbPath)
+  cleanupClosers.push(async () => {
+    HERMES_LAUNCH_SPEC.forgetAtRestHistory?.(sessionId)
+    db.close()
+  })
+
+  const record = buildHermesRecord(sessionId, root, providerSessionId)
+  const view = agentSessionConversationView(record)
+  const journalDatabase = await openDb(join(root, 'state'))
+  const { logger } = recordingStructuredAgentSessionLogger()
+  const store = {
+    getConversation: () => view,
+    replacedRuntime: () => undefined,
+    usageLimitContinueCancelReceipt: () => undefined
+  }
+  const registration = buildHermesRegistration(join(root, 'data'))
+  const agents = {
+    registration: (agent: string) => (agent === 'hermes' ? registration : null)
+  }
+
+  const openAtRest = async () => {
+    const opened = (
+      await openStructuredAgentSessionConversationJournal({ journalDatabase, logger, store }, view)
+    ).session
+    cleanupClosers.push(async () => {
+      await opened.journal.close()
+    })
+    return opened
+  }
+
+  const refresh = async (opened: StructuredAgentSessionHostSession, signal?: AbortSignal) => {
+    const sessions = new Map<string, StructuredAgentSessionHostSession>([[sessionId, opened]])
+    await refreshOpenStructuredAgentSessionAtRestHistory(
+      {
+        deps: {
+          store,
+          logger,
+          agents
+        },
+        sessions,
+        isStarting: () => false,
+        ...(signal ? { signal } : {})
+      },
+      sessionId
+    )
+  }
+
+  return { db, dbPath, openAtRest, refresh, root }
+}
+
+export function insertRow(db: SyncDatabase, session: string, n: number): void {
+  db.prepare(
+    `INSERT INTO messages (session_id, role, content, reasoning, timestamp, display_order, message_uid)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    session,
+    n % 2 === 1 ? 'user' : 'assistant',
+    `message ${n}`,
+    n === 4 ? 'reasoning 4' : null,
+    BASE_TS + n,
+    n,
+    `uid-${n}`
+  )
+}
+
+/** In-place compaction: archives every live row, then carries the last two under new row ids. */
+export function compactInPlace(db: SyncDatabase, session: string): void {
+  db.prepare(
+    'UPDATE messages SET active = 0, compacted = 1 WHERE session_id = ? AND active = 1'
+  ).run(session)
+  insertRow(db, session, 3)
+  insertRow(db, session, 4)
+}
+
+/** A chat whose journal holds `saved`: the row ids and texts (or bodies) its first import stored. */
+export async function adoptedChatWithDb(
+  openDb: typeof openTestAgentSessionDatabase,
+  sessionId: string,
+  saved: readonly (readonly [string, string | AgentJournalItemBody])[]
+) {
+  const providerSessionId = `20261213_220000_${sessionId}`
+  const harness = await setupHermesHarness(sessionId, providerSessionId, openDb)
+  const { db } = harness
+  db.prepare(`INSERT INTO sessions (id, source, started_at) VALUES (?, 'tui', ?)`).run(
+    providerSessionId,
+    BASE_TS
+  )
+  const opened = await harness.openAtRest()
+  await opened.journal.write({
+    kind: 'epoch-replace',
+    reason: 'legacy_import',
+    fence: 1,
+    items: saved.map(([row, content]) => ({
+      identity: {
+        provider: 'legacy',
+        agent: 'hermes',
+        sessionId: providerSessionId,
+        recordId: `${providerSessionId}:${row}`
+      },
+      body:
+        typeof content === 'string'
+          ? { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: content }] }
+          : content,
+      observedAt: BASE_TS * 1000,
+      ownerFence: 0
+    }))
+  })
+  return {
+    db,
+    providerSessionId,
+    opened,
+    refresh: (signal?: AbortSignal) => harness.refresh(opened, signal)
+  }
+}

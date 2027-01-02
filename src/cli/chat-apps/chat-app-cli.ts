@@ -17,6 +17,7 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import {
   localFile,
   newPostId,
+  refuseOutWithoutDownload,
   saveDownload,
   uploadArgs,
   uploadFile
@@ -141,6 +142,48 @@ export async function callChatAct(
   return { ...answer, result: answer.result.result }
 }
 
+function formatAttachResult<ExtraVerb extends string>(
+  reg: ChatAppCliRegistration<ExtraVerb>,
+  result: ActionResult
+): string {
+  return reg.formatResult
+    ? reg.formatResult('attach', result)
+    : formatCoreActionResult('attach', result, { formatFindLine: reg.formatFindLine })
+}
+
+function oldAppDownloadError(command: string): RuntimeClientError {
+  return new RuntimeClientError(
+    'incompatible_runtime',
+    `The running Orca app is too old for \`orca ${command} read --download\`; update Orca and try again.`
+  )
+}
+
+/** Saves the file an answer points to, and prints the answer without the address and ticket it came by. */
+async function saveDownloadAndPrint(
+  app: { source: ChatAppSource; command: string },
+  answer: Awaited<ReturnType<typeof callChatAct>>,
+  download: NonNullable<ActionResult['download']>,
+  {
+    cwd,
+    json,
+    out,
+    isLocal
+  }: { cwd: string; json: boolean; out: string | undefined; isLocal: boolean }
+): Promise<void> {
+  const { data: _data, url: _url, ticket: _ticket, filePath: _path, ...file } = download
+  const savedTo = await saveDownload(
+    cwd,
+    out,
+    // Only an app this computer talks to itself may name a file on it.
+    isLocal ? download : { ...download, filePath: undefined },
+    undefined,
+    { command: app.command, label: CHAT_APPS[app.source].label }
+  )
+  printResult({ ...answer, result: { ...answer.result, download: file, savedTo } }, json, () =>
+    formatSaved(file, savedTo)
+  )
+}
+
 function directUploadAttach<ExtraVerb extends string>(
   reg: ChatAppCliRegistration<ExtraVerb>
 ): CommandHandler {
@@ -181,11 +224,7 @@ function directUploadAttach<ExtraVerb extends string>(
       },
       { command: reg.command, explainRefusal: reg.explainRefusal }
     )
-    printResult(posted, json, (value) =>
-      reg.formatResult
-        ? reg.formatResult('attach', value)
-        : formatCoreActionResult('attach', value, { formatFindLine: reg.formatFindLine })
-    )
+    printResult(posted, json, (value) => formatAttachResult(reg, value))
   }
 }
 
@@ -225,11 +264,7 @@ function localFileAttach<ExtraVerb extends string>(
         timeoutMs: LOCAL_FILE_TIMEOUT_MS
       }
     )
-    printResult(posted, json, (value) =>
-      reg.formatResult
-        ? reg.formatResult('attach', value)
-        : formatCoreActionResult('attach', value, { formatFindLine: reg.formatFindLine })
-    )
+    printResult(posted, json, (value) => formatAttachResult(reg, value))
   }
 }
 
@@ -247,6 +282,7 @@ export function createChatAppHandlers<ExtraVerb extends string = never>(
         : getRequiredStringFlag(flags, refFlag)
       // find takes a name, and a channel may be called ENG-42.
       refuseWrongSource(reg.source, ref, { findsNames: verb === 'find' })
+      refuseOutWithoutDownload(flags)
       const out = getPresentStringFlag(flags, 'out')
       const args = reg.actionArgs
         ? await reg.actionArgs(verb, flags, cwd)
@@ -260,11 +296,6 @@ export function createChatAppHandlers<ExtraVerb extends string = never>(
           `Downloading ${CHAT_APPS[reg.source].label} files only works on the machine running the Orca host.`
         )
       }
-      const oldAppDownloadError = () =>
-        new RuntimeClientError(
-          'incompatible_runtime',
-          `The running Orca app is too old for \`orca ${reg.command} read --download\`; update Orca and try again.`
-        )
       const answer = await callChatAct(
         client,
         { sessionId, source: reg.source, verb, ...(ref ? { ref } : {}), args },
@@ -276,32 +307,18 @@ export function createChatAppHandlers<ExtraVerb extends string = never>(
             params.verb === 'read' &&
             params.args.download &&
             failure.refusal === 'unsupported'
-              ? oldAppDownloadError()
+              ? oldAppDownloadError(reg.command)
               : null)
         }
       )
       const { result } = answer
       if (result.download) {
-        const {
-          data: _data,
-          url: _url,
-          ticket: _ticket,
-          filePath: _path,
-          ...file
-        } = result.download
-        const download = isLocal ? result.download : { ...result.download, filePath: undefined }
-        const savedTo = await saveDownload(cwd, out, download, undefined, {
-          command: reg.command,
-          label: CHAT_APPS[reg.source].label
-        })
-        printResult({ ...answer, result: { ...result, download: file, savedTo } }, json, () =>
-          formatSaved(file, savedTo)
-        )
+        await saveDownloadAndPrint(reg, answer, result.download, { cwd, json, out, isLocal })
         return
       }
       if (args.download) {
         throw isLocal
-          ? oldAppDownloadError()
+          ? oldAppDownloadError(reg.command)
           : new RuntimeClientError(
               'cloud_lacks_direct_files',
               "Orca Cloud didn't send the file; nothing was saved."

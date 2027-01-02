@@ -14,7 +14,10 @@ import {
 import { hasJournalLookupIndex, hasJournalTableIndex } from '../database/journal-sql-index-presence'
 import { readJournalDomainSourceItems } from '../items/journal-domain-source-items'
 import type { JournalSqlScope } from './journal-sql-scope'
-import { JOURNAL_ENDED_TURN_COUNTS } from '../database/journal-ended-turn-counts'
+import {
+  hasJournalEndedTurnCounts,
+  JOURNAL_ENDED_TURN_COUNTS
+} from '../database/journal-ended-turn-counts'
 
 /** The oldest or newest root prompt (a user message that is not a command). */
 export function readJournalDomainPromptItem(
@@ -94,7 +97,7 @@ export function readJournalDomainLatestPersonAcceptedAt(scope: JournalSqlScope):
  *  rows carry (its turn row and a legacy status of it) counts once. One row from the counts the
  *  journal's writes keep; a file opened read-only without them is counted. */
 export function readJournalDomainEndedTurnCount(scope: JournalSqlScope): number {
-  if (!hasEndedTurnCounts(scope)) {
+  if (!hasJournalEndedTurnCounts(scope.db)) {
     const row = scope.db
       .prepare(`SELECT COUNT(DISTINCT turn_id) AS count FROM journal_items INDEXED BY journal_items_turn_marker
       WHERE session_id=? AND epoch=? AND hidden=0 AND turn_marker=1 AND context_clear=0
@@ -106,23 +109,6 @@ export function readJournalDomainEndedTurnCount(scope: JournalSqlScope): number 
     .prepare(`SELECT count FROM ${JOURNAL_ENDED_TURN_COUNTS} WHERE session_id=? AND epoch=?`)
     .get(...scope.prefix)
   return Number(row?.count ?? 0)
-}
-
-// Once a connection sees the counts they stay: nothing drops them.
-const connectionsWithCounts = new WeakSet<object>()
-
-function hasEndedTurnCounts(scope: JournalSqlScope): boolean {
-  if (connectionsWithCounts.has(scope.db)) {
-    return true
-  }
-  const found =
-    scope.db
-      .prepare(`SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?`)
-      .get(JOURNAL_ENDED_TURN_COUNTS) !== undefined
-  if (found) {
-    connectionsWithCounts.add(scope.db)
-  }
-  return found
 }
 
 /** The newest accepted send whose provider id is this row id, or whose opener row it is; a null id

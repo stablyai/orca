@@ -1,5 +1,6 @@
 import { joinPath } from '@/lib/path'
 import { getExternalFileChangeRelativePath } from '@/lib/files/explorer/file-explorer-watch-path'
+import { followsWorkingFileMove } from '@/lib/editor/file-operations/remap-open-editor-tabs-for-path-change'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { FsChangedPayload } from '#shared/file-watch/filesystem-change-event'
 import { externalChangePathKeyFor } from '@/store/slices/editor/buffers/editor-buffer-identity'
@@ -133,6 +134,10 @@ class IndexedOpenFileLookup {
       if (file.mode === 'diff') {
         if (file.diffSource === 'unstaged' || file.diffSource === 'staged') {
           const indexedDiff: IndexedOpenFile = { file, index, identity: null }
+          if (followsWorkingFileMove(file)) {
+            const identity = pathIdentity(file.filePath, allowAliases)
+            this.indexedOpenFiles.set(file.id, { file, index, identity })
+          }
           addToListMap(this.diffsByLowerCasePath, file.relativePath.toLowerCase(), indexedDiff)
           if (matchesOtherSpellings && !file.isDirty && NON_ASCII.test(file.relativePath)) {
             addToListMap(

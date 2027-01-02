@@ -5,8 +5,6 @@ import { useHostRequestStalled } from '../query/host-request-stall'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useInitialSessionTerminalAutoCreate } from '../terminal/session/creation/use-initial-session-terminal-autocreate'
 import { mobileSessionStatusLabel } from '../transport/connection/mobile-session-connection-copy'
-import { sessionCommandDockShown } from './mobile-session-command-dock-shown'
-import { useDirectionPadAvailable, useShellSideRail } from '../layout/use-shell-side-rail'
 import {
   isSessionErrorVerdict,
   sessionConnectionVerdict,
@@ -52,7 +50,7 @@ export function useMobileSessionPresentation(
   const { visibleTabs } = scope.bulkClose
   // A strip drawn from cache has no active tab until the host's snapshot lands, so the body shows a state, not an empty frame.
   const nothingActive = scope.selection.activeSessionTab === null && !activeHandle
-  const showLoadingState = connState === 'connected' && !terminalsLoaded && nothingActive
+  const showLoadingState = presentedConnState === 'connected' && !terminalsLoaded && nothingActive
   // The tab asked for stands in front until the computer's own is both open and listed.
   const pendingTabCovers = pendingTab !== null && pendingTab.fromTabId === activeSessionTabId
   const pendingTabShown =
@@ -68,7 +66,10 @@ export function useMobileSessionPresentation(
     }
   }, [pendingTabDone, setPendingTab])
   const showEmptyState =
-    connState === 'connected' && terminalsLoaded && visibleTabs.length === 0 && !activeHandle
+    presentedConnState === 'connected' &&
+    terminalsLoaded &&
+    visibleTabs.length === 0 &&
+    !activeHandle
 
   useInitialSessionTerminalAutoCreate({
     client,
@@ -128,9 +129,6 @@ export function useMobileSessionPresentation(
           })
         : statusLine.label
 
-  const [sideRail, padAvailable] = [useShellSideRail(), useDirectionPadAvailable()]
-  const dockBottomInset =
-    sessionCommandDockShown(scope) && (sideRail || padAvailable) ? 0 : insets.bottom
   return {
     presentedConnState,
     hostRequestStalled,
@@ -145,6 +143,6 @@ export function useMobileSessionPresentation(
     statusDot,
     place,
     terminalSummary,
-    dockBottomInset
+    dockBottomInset: insets.bottom
   }
 }

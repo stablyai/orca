@@ -97,6 +97,8 @@ export interface IAddImageOpts {
   cursorPos: CursorPos;
   // Kitty: erasing or overwriting text leaves the image in place.
   outlivesText?: boolean;
+  // Orca: with scrolling off, the screen cell to draw at instead of the top left corner.
+  origin?: { x: number, y: number };
 }
 
 /** One image row of a placement that outlives the text below it. */

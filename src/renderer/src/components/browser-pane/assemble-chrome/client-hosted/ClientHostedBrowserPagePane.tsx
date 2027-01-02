@@ -253,7 +253,7 @@ export function ClientHostedBrowserPagePane(props: Props) {
         settledNav &&
         (!isBlankBrowserUrl(state.url) || isBlankBrowserUrl(pending.url))
       ) {
-        noteSettledNavigation(pageHostGeneration)
+        noteSettledNavigation()
       }
       if (state.loadError) {
         loadFailureRef.current = state.loadError
@@ -268,6 +268,7 @@ export function ClientHostedBrowserPagePane(props: Props) {
         loading,
         canGoBack,
         canGoForward,
+        replacedEntry: state.kind === 'in-page' ? state.replacedEntry : undefined,
         loadError: activeLoadFailure
       })
       const current = readCurrentPage()

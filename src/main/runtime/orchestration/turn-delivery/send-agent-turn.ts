@@ -14,6 +14,7 @@ import {
   structuredAgentSessionMessageSendMutation,
   type StructuredAgentSessionTargetSelection
 } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { AgentSessionJournal } from '../../../native-chat/agent-session-journal/store/journal-store'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import {
   dispatchPreambleSendOptions,
@@ -48,8 +49,9 @@ export type StructuredSessionTurn = {
   beforeRun?: () => void
   /** A pure check asked again inside the admission write, right before it commits; throws to refuse. */
   admitting?: () => void
-  /** Called once the host admitted it, queued or sent, before waiting for the agent to take it. */
-  admitted?: () => void
+  /** Called once the host admitted it, queued or sent, before waiting for the agent to take it. The
+   *  host passes its chat's journal, and awaits this, while the send still holds the chat's lane. */
+  admitted?: (journal?: AgentSessionJournal) => void | Promise<void>
   /** A person's text relayed by the host, so recovery keeps it as theirs. */
   personsMessage?: true
 }
@@ -193,7 +195,7 @@ async function sendStructuredSessionTurn(
   if (!result.ok) {
     return { kind: 'refused', refusal: result.refusal }
   }
-  turn.admitted?.()
+  await turn.admitted?.()
   const admission = {
     clientMessageId: result.value.clientMessageId,
     commandFingerprint: message.envelope.payloadFingerprint

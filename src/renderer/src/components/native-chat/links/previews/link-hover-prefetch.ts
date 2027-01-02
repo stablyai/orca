@@ -1,4 +1,4 @@
-import { afterHoverRest } from '@/lib/hover-prefetch-rest'
+import { afterHoverRest } from '@/lib/overlay-interaction/hover-prefetch-rest'
 import { prefetchGitHubLinkPeek } from './github-hover-prefetch'
 import { githubPeekTarget } from './NativeChatGitHubLinkPeek'
 import {

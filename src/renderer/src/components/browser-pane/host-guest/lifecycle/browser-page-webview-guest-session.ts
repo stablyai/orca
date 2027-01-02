@@ -4,6 +4,7 @@ import {
   readBrowserGuestId,
   refreshBrowserGuestMetadata
 } from '@/lib/browser/guest/browser-guest-metadata-cache'
+import { PINNED_WEBSITES_OWNER_ID } from '#shared/browser/pinned-websites'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
 import type {
@@ -26,7 +27,8 @@ import {
 import { replacePersistentWebview } from '@/lib/browser/guest/browser-webview-disposal'
 import {
   browserPageExists,
-  describeBrowserPageAttachFailure
+  describeBrowserPageAttachFailure,
+  isRemovedBrowserProfilePartition
 } from '../../describe-page/browser-page-load-error'
 import { reapplyBrowserPageViewportOnLoad } from '../viewport/browser-page-viewport-load-reapply'
 import type {
@@ -199,17 +201,21 @@ export function createBrowserPageWebviewGuestSession({
     onExplicitRetry: () => markBrowserPageExplicitAttachRetry(browserTabId, webview),
     onReplacementReady: () => setGuestRecoveryGeneration((generation) => generation + 1),
     onRecoveryFailed: (reason) => {
+      const partition = webview.getAttribute('partition')
       const profile =
         reason &&
         useAppStore
           .getState()
           .browserSessionProfilesByHostId[LOCAL_EXECUTION_HOST_ID]?.find(
-            (candidate) => candidate.partition === webview.getAttribute('partition')
+            (candidate) => candidate.partition === partition
           )
       const loadError = {
         code: BROWSER_GUEST_RECOVERY_ERROR_CODE,
         description: reason
-          ? describeBrowserPageAttachFailure(reason, profile)
+          ? describeBrowserPageAttachFailure(reason, profile, {
+              isPinnedWebsite: worktreeId === PINNED_WEBSITES_OWNER_ID,
+              removedProfile: isRemovedBrowserProfilePartition(sessionProfileId, partition)
+            })
           : translate(
               'browser.guestRecovery.failed',
               'The browser page stopped unexpectedly. Retry to restore it.'

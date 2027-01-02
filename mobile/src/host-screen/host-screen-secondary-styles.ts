@@ -12,8 +12,7 @@ export const hostScreenSecondaryStylesSheet = themedStyleSheet((colors) => ({
   separator: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.borderSubtle,
-    marginLeft: WORKTREE_ROW_LAYOUT.textInset,
-    marginRight: spacing.lg
+    marginLeft: WORKTREE_ROW_LAYOUT.textInset
   },
   optionSectionGap: {
     height: spacing.xs

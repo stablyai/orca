@@ -1,18 +1,25 @@
-import { mkdir, mkdtemp, realpath, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rename, writeFile } from 'node:fs/promises'
 
 import { tmpdir } from 'node:os'
 
 import { join } from 'node:path'
 
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Repo } from '#shared/repository/repo-types'
 import type { CreateWorktreeArgs } from '#shared/worktree/create-types'
+import type { GitPushTarget } from '#shared/worktree/types'
 import { resolveConfiguredGitPushTarget } from '#shared/git/remotes/git-push-target-resolution'
 import { removeTempDirs } from '#shared/testing/remove-temp-dirs.test-support'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
+import { useMacGitNames } from '../../../git/mac-git-names.test-fixture'
+import { materializeWorktreePushTargetRemote } from '../../../git/remotes/worktree-push-target-materialization'
+import { getUpstreamStatus } from '../../../git/source-control/upstream/upstream'
 import { addWorktree } from '../../../git/worktrees/creation/worktree-add'
 import { resolveLocalWorktreeCreateBase } from '../../../workspaces/creation/local-worktree-create-base'
 import { fetchMissingCreateBase } from '../../../workspaces/creation/missing-create-base-fetch'
+import type { CompanionRepo } from '../../../workspaces/creation/worktree-create-candidates'
+import { addLocalWorktreeCheckout } from '../../../workspaces/creation/worktree-create-checkout'
+import { buildCreatedWorktreeMeta } from '../../../workspaces/creation/worktree-create-meta'
 import { openWorktreeCreatePathClaim } from '../../../workspaces/creation/worktree-create-in-flight'
 import {
   exactNameLateCollision,
@@ -30,6 +37,7 @@ import { resolveRuntimeLocalWorktreeCreateCandidate } from './runtime-local-work
 
 const roots: string[] = []
 afterEach(async () => {
+  vi.unstubAllEnvs()
   await removeTempDirs(roots.splice(0))
 })
 
@@ -62,7 +70,10 @@ async function fixture(
   const repo: Repo = { id: 'repo', path: repoPath, displayName: 'Repo', badgeColor: '', addedAt: 0 }
   const workspaceRoot = join(root, 'workspaces')
   const settings = { workspaceDir: workspaceRoot, nestWorkspaces: false, ...prefix }
-  const candidate = async (request: Partial<CreateWorktreeArgs> = {}) => {
+  const candidate = async (
+    request: Partial<CreateWorktreeArgs> = {},
+    companions: CompanionRepo[] = []
+  ) => {
     const pathClaim = openWorktreeCreatePathClaim()
     try {
       return await resolveRuntimeLocalWorktreeCreateCandidate({
@@ -82,6 +93,7 @@ async function fixture(
         baseBranch: base,
         remoteTrackingBase,
         localWorktreeGitOptions: {},
+        companions,
         pathClaim
       })
     } finally {
@@ -400,7 +412,7 @@ describe('refused worktree add with real Git', () => {
       (error: unknown) => error
     )
 
-  it('separates an add refused by an existing folder or branch from a failed own checkout', async () => {
+  it('recognizes an add refused by an existing folder or branch', async () => {
     const f = await fixture()
     const foreign = join(f.root, 'foreign')
     await mkdir(foreign)
@@ -410,29 +422,24 @@ describe('refused worktree add with real Git', () => {
     await git(f.repoPath, 'branch', 'taken')
     const free = join(f.root, 'free')
     expect(isRefusedWorktreeAdd(await failedAdd(f.repoPath, free, 'taken'))).toBe(true)
-
-    const hooks = join(f.root, 'hooks')
-    await mkdir(hooks)
-    await writeFile(join(hooks, 'post-checkout'), '#!/bin/sh\nexit 255\n', { mode: 0o755 })
-    await git(f.repoPath, 'config', 'core.hooksPath', hooks)
-    const own = join(f.root, 'own')
-    expect(isRefusedWorktreeAdd(await failedAdd(f.repoPath, own, 'hooked'))).toBe(false)
-    await expect(runtimePathExists(own)).resolves.toBe(true)
   })
 
+  // The required filter runs after Git created the branch; Git then removes the folder again.
   it.each([
-    ['only fails', 'exit 1', false, 0],
-    ['commits before it fails', 'git commit --quiet --allow-empty -m hook && exit 1', false, 1],
-    ['sounds like a refused add of an existing branch', 'git branch main || exit 1', true, 1]
-  ])('reports what is left by a hook that %s', async (_case, body, reuse, branchesLeft) => {
+    ['only fails', 'exit 1', 0],
+    [
+      'moves the branch before it fails',
+      'git update-ref refs/heads/hooked "$(git commit-tree -p main -m own main^{tree})" && exit 1',
+      1
+    ]
+  ])('reports what is left by a checkout filter that %s', async (_case, body, branchesLeft) => {
     const f = await fixture()
-    if (reuse) {
-      await git(f.repoPath, 'branch', 'hooked')
-    }
-    const hooks = join(f.root, 'hooks')
-    await mkdir(hooks)
-    await writeFile(join(hooks, 'post-checkout'), `#!/bin/sh\n${body}\n`, { mode: 0o755 })
-    await git(f.repoPath, 'config', 'core.hooksPath', hooks)
+    await writeFile(join(f.repoPath, 'filtered.txt'), 'content')
+    await git(f.repoPath, 'add', 'filtered.txt')
+    await git(f.repoPath, 'commit', '--quiet', '-m', 'filtered')
+    await writeFile(join(f.repoPath, '.git', 'info', 'attributes'), 'filtered.txt filter=own\n')
+    await git(f.repoPath, 'config', 'filter.own.smudge', body)
+    await git(f.repoPath, 'config', 'filter.own.required', 'true')
     const fetches = new RuntimeRemoteFetchController()
     const left: string[] = []
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a create that fails in its git add reads only the settings and host setups.
@@ -451,7 +458,6 @@ describe('refused worktree add with real Git', () => {
           repoSelector: 'repo',
           name: 'hooked',
           baseBranch: 'main',
-          ...(reuse ? { branchNameOverride: 'hooked', branchIntent: 'open-existing-v2' } : {}),
           onUnregisteredCheckoutLeft: () => left.push('checkout'),
           onUnregisteredBranchLeft: () => left.push('branch')
         },
@@ -471,7 +477,7 @@ describe('refused worktree add with real Git', () => {
 
     const branches = await git(f.repoPath, 'branch', '--list', 'hooked')
     expect(branches ? 1 : 0).toBe(branchesLeft)
-    await expect(runtimePathExists(join(f.workspaceRoot, 'hooked'))).resolves.toBe(reuse)
+    await expect(runtimePathExists(join(f.workspaceRoot, 'hooked'))).resolves.toBe(false)
     expect(left).toEqual(branchesLeft ? ['branch'] : [])
   })
 })
@@ -530,5 +536,149 @@ describe('derived branch namespace conflicts with real Git', () => {
     expect((await own.candidate({ ...fromOwnBase, name: 'nested' })).branchName).toBe(
       'feature/nested'
     )
+  })
+})
+
+describe('multi-repo branch name with real Git', () => {
+  // Regression: `api` could not push, and the pull Git suggests merged a colleague's commits.
+  it('skips a name that another repo has, unless that repo continues the branch', async () => {
+    const web = await fixture()
+    const api = await fixture()
+    await git(api.repoPath, 'update-ref', 'refs/remotes/origin/login', 'HEAD')
+    await git(api.repoPath, 'branch', 'login-2')
+    const pickBranch = async (baseBranch?: string) => {
+      const request = { name: 'login', branchNameOverride: undefined, branchIntent: undefined }
+      return (await web.candidate(request, [{ path: api.repoPath, baseBranch }])).branchName
+    }
+
+    expect(await pickBranch()).toBe('login-3')
+    expect(await pickBranch('origin/login')).toBe('login')
+  })
+})
+
+describe('push target owner with real Git', () => {
+  const checkoutForReview = async (
+    f: Awaited<ReturnType<typeof fixture>>,
+    worktreePath: string,
+    branchName: string,
+    pushTarget: GitPushTarget = { remoteName: 'origin', branchName }
+  ) => {
+    const repo = { id: 'repo', path: f.repoPath, displayName: 'Repo', badgeColor: '', addedAt: 0 }
+    const settings = {
+      workspaceDir: f.workspaceRoot,
+      nestWorkspaces: false,
+      refreshLocalBaseRefOnWorktreeCreate: false
+    }
+    const { configuredPushTarget, created } = await addLocalWorktreeCheckout({
+      repo,
+      store: { addRetiredWorktreeName: () => {} },
+      settings,
+      workspaceRoot: f.workspaceRoot,
+      worktreePath,
+      branchName,
+      branchIntent: undefined,
+      checkoutExistingBranch: false,
+      baseBranch: f.initialTip,
+      remoteTrackingBase: null,
+      verifiedBase: undefined,
+      sparseDirectories: [],
+      pushTarget,
+      generatedNameToRetire: undefined,
+      gitOptions: {},
+      onCheckoutProgress: undefined,
+      allowPreparedCheckout: false,
+      pathExists: runtimePathExists,
+      rearm: { fire: () => {} },
+      timing: createWorktreeCreateTimingRecorder()
+    })
+    return buildCreatedWorktreeMeta({
+      request: { linkedPR: 7 },
+      source: 'runtime',
+      repo,
+      projectHostSetups: [],
+      settings,
+      createdAt: 1,
+      taskFolder: null,
+      baseRef: f.initialTip,
+      branchName,
+      createdBranch: created.branch,
+      checkoutExistingBranch: false,
+      pushTarget: configuredPushTarget,
+      sparseDirectories: [],
+      sparsePresetId: undefined,
+      displayName: {
+        requested: undefined,
+        kind: 'generated',
+        fallback: { requestedName: branchName, sanitizedName: branchName }
+      },
+      createdWithAgent: undefined
+    })
+  }
+
+  it.skipIf(process.platform === 'win32')(
+    'saves the branch name macOS Git stored instead of the one requested',
+    async () => {
+      const f = await fixture()
+      await useMacGitNames(f.root)
+      const worktreePath = join(f.root, 'review')
+      const requested = 'cafe\u0301'
+      const meta = await checkoutForReview(f, worktreePath, requested)
+      expect(meta.pushTarget?.localBranchName).toBe('caf\u00e9')
+      expect(meta.reviewLinkBranch).toBe('caf\u00e9')
+      expect(await git(worktreePath, 'symbolic-ref', '--short', 'HEAD')).toBe('caf\u00e9')
+    }
+  )
+
+  it('keeps the requested branch as owner when a hook checks out another one', async () => {
+    const f = await fixture()
+    const hooks = join(f.root, 'hooks')
+    await mkdir(hooks)
+    await writeFile(
+      join(hooks, 'post-checkout'),
+      '#!/bin/sh\ngit -c core.hooksPath=/dev/null checkout --quiet -b hooked\n',
+      { mode: 0o755 }
+    )
+    await git(f.repoPath, 'config', 'core.hooksPath', hooks)
+    const worktreePath = join(f.root, 'review')
+    const meta = await checkoutForReview(f, worktreePath, 'fix')
+    expect(await git(worktreePath, 'symbolic-ref', '--short', 'HEAD')).toBe('hooked')
+    expect(meta.pushTarget?.localBranchName).toBe('fix')
+    expect(meta.reviewLinkBranch).toBe('fix')
+  })
+
+  it("never pushes a fork pull request's branch to the main repository", async () => {
+    const f = await fixture()
+    const [main, fork] = [join(f.root, 'acme.git'), join(f.root, 'alice.git')]
+    for (const bare of [main, fork]) {
+      await git(f.root, 'clone', '--quiet', '--bare', f.repoPath, bare)
+    }
+    await git(fork, 'branch', 'fix', 'main')
+    await git(f.repoPath, 'remote', 'set-url', 'origin', main)
+    const remoteUrl = 'https://github.com/alice/app.git'
+    await git(f.repoPath, 'config', `url.${fork}.insteadOf`, remoteUrl)
+    const worktreePath = join(f.root, 'review')
+    const target = { remoteName: 'pr-alice-app', branchName: 'fix', remoteUrl }
+    await checkoutForReview(f, worktreePath, 'fix', target)
+    expect(await getUpstreamStatus(worktreePath)).toMatchObject({ hasUpstream: false })
+    await git(worktreePath, 'fetch', '--quiet')
+    await git(worktreePath, 'rev-parse', '--verify', 'refs/remotes/origin/main')
+    const push = async () => {
+      await git(worktreePath, 'commit', '--quiet', '--allow-empty', '-m', 'agent work')
+      await git(worktreePath, 'push', '--quiet').catch(() => {})
+      expect(await git(main, 'branch', '--list', 'fix')).toBe('')
+      return git(worktreePath, 'rev-parse', 'HEAD')
+    }
+
+    await rename(fork, `${fork}.offline`)
+    await push()
+    await rename(`${fork}.offline`, fork)
+    const beforeSetup = await push()
+    expect(await git(fork, 'rev-parse', 'fix')).toBe(beforeSetup)
+
+    await materializeWorktreePushTargetRemote(worktreePath, target)
+    expect(await git(worktreePath, 'config', 'branch.fix.remote')).toBe('pr-alice-app')
+    await expect(git(worktreePath, 'config', 'branch.fix.pushRemote')).rejects.toThrow()
+    const afterSetup = await push()
+    expect(await git(fork, 'rev-parse', 'fix')).toBe(afterSetup)
   })
 })

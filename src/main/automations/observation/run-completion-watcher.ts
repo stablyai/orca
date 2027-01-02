@@ -4,16 +4,23 @@ import {
   type AutomationRun,
   type AutomationRunOutputSnapshot
 } from '../../../shared/automations/history/automation-run'
-import type { AutomationRunFailureCodeFields } from '../../../shared/automations/history/automation-run-failure-copy'
+import {
+  automationRunCodedError,
+  type AutomationRunFailure,
+  type AutomationRunFailureCodeFields
+} from '../../../shared/automations/history/automation-run-failure-copy'
 import { yieldToEventLoop } from '../../../shared/concurrency/event-loop-yield'
+import { isOperatorClosedTerminalError } from '../../runtime/terminal/wait/terminal-wait-results'
 import type { OnRunAccepted } from '../run-history/run-writer'
 import { RetainedRunReconciler } from './retained-run-reconciliation'
+import type { AutomationClaudeChatTurn } from '#shared/backend/backend-service-constants'
 
 export type AutomationRunCompletionObservation = {
   status: 'completed' | 'dispatch_failed'
   blockedReason?: string
   outputSnapshot?: AutomationRunOutputSnapshot | null
   error?: string | null
+  claudeChatTurn?: AutomationClaudeChatTurn
 } & AutomationRunFailureCodeFields
 
 export type AutomationRunTerminalObserver = {
@@ -27,24 +34,36 @@ export type AutomationRunTerminalObserver = {
   ) => Promise<AutomationRunCompletionObservation>
 }
 
-export function describeStrandedAutomationRun(run: AutomationRun): string {
+export function describeStrandedAutomationRun(run: AutomationRun): AutomationRunFailure {
   if (run.status === 'pending') {
-    return 'Orca stopped before this run could launch.'
+    return automationRunCodedError('strandedPending', 'Orca stopped before this run could launch.')
   }
   if (run.status === 'dispatching') {
-    return 'Orca stopped before this run reported that its agent started.'
+    return automationRunCodedError(
+      'strandedDispatching',
+      'Orca stopped before this run reported that its agent started.'
+    )
   }
-  return 'Orca lost the terminal for this run before it reported completion.'
+  return automationRunCodedError(
+    'strandedTerminalLost',
+    'Orca lost the terminal for this run before it reported completion.'
+  )
 }
 
 // Log transport tokens while keeping run history readable.
-function describeObservationError(error: unknown): string {
+function describeObservationError(error: unknown): AutomationRunFailure {
   console.error('[automations] run completion observation failed:', error)
-  return 'Orca stopped watching this run before it reported completion.'
+  return automationRunCodedError(
+    isOperatorClosedTerminalError(error) ? 'terminalClosedByUser' : 'observationStopped',
+    'Orca stopped watching this run before it reported completion.'
+  )
 }
 
+export type ObservedAutomationDispatchResult = AutomationDispatchResult &
+  Pick<AutomationRunCompletionObservation, 'claudeChatTurn'>
+
 type MarkWatchedDispatchResult = (
-  result: AutomationDispatchResult,
+  result: ObservedAutomationDispatchResult,
   onAccepted?: OnRunAccepted
 ) => Promise<unknown>
 
@@ -100,7 +119,7 @@ export class AutomationRunCompletionWatcher {
   private strand(run: AutomationRun): void {
     void this.finalize(run, {
       status: 'dispatch_failed',
-      error: describeStrandedAutomationRun(run)
+      ...describeStrandedAutomationRun(run)
     }).catch((error) => {
       console.error('[automations] failed to reconcile stranded run:', error)
     })
@@ -179,7 +198,7 @@ export class AutomationRunCompletionWatcher {
           return
         }
       }
-      observation = { status: 'dispatch_failed', error: describeObservationError(error) }
+      observation = { status: 'dispatch_failed', ...describeObservationError(error) }
     }
     try {
       const current = this.activeRuns().get(run.id)
@@ -226,7 +245,7 @@ export class AutomationRunCompletionWatcher {
     current: AutomationRun,
     observation: AutomationRunCompletionObservation
   ): Promise<void> {
-    const result: AutomationDispatchResult = {
+    const result = {
       runId: current.id,
       status: observation.status,
       workspaceId: current.workspaceId,
@@ -239,8 +258,9 @@ export class AutomationRunCompletionWatcher {
       error: observation.error ?? null,
       errorCode: observation.errorCode ?? null,
       errorParams: observation.errorParams ?? null,
-      providerDetail: observation.providerDetail ?? null
-    }
+      providerDetail: observation.providerDetail ?? null,
+      ...(observation.claudeChatTurn ? { claudeChatTurn: observation.claudeChatTurn } : {})
+    } satisfies ObservedAutomationDispatchResult
     await this.markDispatchResult(result, (accepted) => {
       if (
         observation.blockedReason &&

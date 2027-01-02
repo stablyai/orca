@@ -11,6 +11,11 @@ import { uncertainCreateMessage } from '../creation/runtime/new-workspace-create
 import { WORKTREE_CREATE_TIMEOUT_MS } from '../creation/workspace-create-timeout'
 import type { ComposerSourceState } from '../source-selection/use-composer-source-state'
 import { isLauncherSourceInUse, restoreLauncherSource } from './launcher-restored-source'
+import {
+  flushLauncherStart,
+  forgetEarlierLauncherStart,
+  releaseLauncherStartId
+} from './launcher-start-id'
 
 type DraftRow = { key: string; hostId: string | undefined }
 export type LauncherDraftText = { prompt: string; note: string; attachments: string }
@@ -35,7 +40,13 @@ export type LauncherSend = {
   ask: () => Promise<void>
   /** Puts back what the workspace didn't get, with what to say when the launcher next shows.
    *  `from` names the workspace it was for, said when the text can't take it back there. */
-  finish: (result: { restore?: 'all' | 'prompt'; notice?: string; from?: string }) => Promise<void>
+  finish: (result: {
+    restore?: 'all' | 'prompt'
+    notice?: string
+    from?: string
+    /** The saved start id this answer used up. */
+    spentStartId?: string
+  }) => Promise<void>
 }
 
 /** Sends this process is still waiting on; any other old one was cut off with its app or page. */
@@ -47,12 +58,102 @@ export function onLauncherProjectRestored(listener: (key: string) => void): () =
   return () => void restoredProjects.delete(listener)
 }
 
-const deferred = new Map<string, Set<() => void>>()
+type DeferredFinish = {
+  run: () => void
+  clearStart?: () => Promise<boolean>
+  retrying?: boolean
+}
 
-function applyDeferred(key: string): void {
+const deferred = new Map<string, Set<DeferredFinish>>()
+
+function deferFinish(key: string, entry: DeferredFinish): void {
+  const pending = deferred.get(key) ?? new Set()
+  pending.add(entry)
+  deferred.set(key, pending)
+}
+
+function removeDeferred(key: string, entry: DeferredFinish): boolean {
   const pending = deferred.get(key)
-  deferred.delete(key)
-  pending?.forEach((apply) => apply())
+  if (!pending?.delete(entry)) {
+    return false
+  }
+  if (pending.size === 0) {
+    deferred.delete(key)
+  }
+  return true
+}
+
+async function retryDeferredWithStartClear(row: DraftRow, entry: DeferredFinish): Promise<void> {
+  if (entry.retrying || !entry.clearStart) {
+    return
+  }
+  entry.retrying = true
+  try {
+    if (!(await entry.clearStart())) {
+      return
+    }
+    entry.clearStart = undefined
+    if (!(await loadDurableDraftFields(row.key, row.hostId, 'retry'))) {
+      return
+    }
+    if (removeDeferred(row.key, entry)) {
+      entry.run()
+      await persistDurableDraftFields(row.key)
+    }
+  } finally {
+    entry.retrying = false
+  }
+}
+
+const DEFERRED_START_RETRY_MS = 10_000
+
+function applyDeferredSync(row: DraftRow): boolean {
+  const pending = deferred.get(row.key)
+  if (!pending) {
+    return false
+  }
+  let hasPendingStartClear = false
+  for (const entry of Array.from(pending)) {
+    if (!entry.clearStart) {
+      if (removeDeferred(row.key, entry)) {
+        entry.run()
+      }
+    } else {
+      hasPendingStartClear = true
+      void retryDeferredWithStartClear(row, entry)
+    }
+  }
+  return hasPendingStartClear
+}
+
+async function applyDeferred(row: DraftRow): Promise<void> {
+  const pending = deferred.get(row.key)
+  if (!pending) {
+    return
+  }
+  for (const entry of Array.from(pending)) {
+    if (!entry.clearStart) {
+      if (removeDeferred(row.key, entry)) {
+        entry.run()
+      }
+      continue
+    }
+    if (entry.retrying) {
+      continue
+    }
+    entry.retrying = true
+    try {
+      if (!(await entry.clearStart())) {
+        continue
+      }
+      entry.clearStart = undefined
+      if (removeDeferred(row.key, entry)) {
+        entry.run()
+      }
+    } finally {
+      entry.retrying = false
+    }
+  }
 }
 
 function readSent(saved: string): SentDraft[] {
@@ -135,6 +236,9 @@ export function sendLauncherDraft(
     at: Date.now()
   }
   waiting.add(sent.id)
+  if (text.prompt.trim() || text.attachments) {
+    forgetEarlierLauncherStart(key)
+  }
   updateDurableDraftField(
     key,
     'sending',
@@ -159,6 +263,7 @@ export function sendLauncherDraft(
   let finished = false
   return {
     ask: async () => {
+      await flushLauncherStart(key)
       updateDurableDraftField(
         key,
         'sending',
@@ -172,11 +277,21 @@ export function sendLauncherDraft(
       )
       await persistDurableDraftFields(key)
     },
-    finish: async ({ restore, notice, from }) => {
+    finish: async ({ restore, notice, from, spentStartId }) => {
       if (finished) {
         return
       }
       finished = true
+      let startCleared = false
+      const clearStart = async (): Promise<boolean> => {
+        if (startCleared) {
+          return true
+        }
+        startCleared = spentStartId
+          ? await releaseLauncherStartId(key, spentStartId)
+          : await flushLauncherStart(key)
+        return startCleared
+      }
       // Another screen may have used the launcher since it closed here.
       const apply = () => {
         updateDurableDraftField(
@@ -202,13 +317,16 @@ export function sendLauncherDraft(
         }
         waiting.delete(sent.id)
       }
-      if (!(await loadDurableDraftFields(key, hostId, 'retry'))) {
-        const pending = deferred.get(key) ?? new Set()
-        pending.add(apply)
-        deferred.set(key, pending)
+      // Delete and confirm the sibling start-id row before clearing sending, so a crash never orphans it.
+      if (!(await clearStart())) {
+        deferFinish(key, { clearStart, run: apply })
         return
       }
-      applyDeferred(key)
+      if (!(await loadDurableDraftFields(key, hostId, 'retry'))) {
+        deferFinish(key, { run: apply })
+        return
+      }
+      await applyDeferred(row)
       apply()
       await persistDurableDraftFields(key)
     }
@@ -218,8 +336,7 @@ export function sendLauncherDraft(
 /** Brings back a send whose answer never came, as when the app was closed during the create. */
 export function recoverCutOffSends(row: DraftRow): number | undefined {
   const { key, hostId } = row
-  applyDeferred(key)
-  let retryIn: number | undefined
+  let retryIn: number | undefined = applyDeferredSync(row) ? DEFERRED_START_RETRY_MS : undefined
   const cutOff: SentDraft[] = []
   updateDurableDraftField(
     key,

@@ -1,3 +1,4 @@
+import { canonicalCooldownPayerId } from '#shared/agent-accounts/account-cooldown-codec'
 import { isUnnamedAgyLogin } from '../../../antigravity/login/agy-login-key'
 import {
   isSignedOutReSignInMove,
@@ -10,7 +11,10 @@ import {
 } from '../../../../shared/agent-accounts/next-account-in-order'
 import { withoutResetWindows } from '#shared/agent-usage/rate-limits/without-reset-windows'
 import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
-import type { NativeChatUsageLimitCut } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import {
+  NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS,
+  type NativeChatUsageLimitCut
+} from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
@@ -60,6 +64,25 @@ type AttributionHost = Pick<
   'launchAccountHome' | 'usageLimitAutoContinue' | 'adapter'
 > & { store: Pick<AgentSessionRecordStore, 'getRecord'> }
 
+function savedAccountScope(
+  hit: string | undefined,
+  selected: string | undefined,
+  cut: Pick<HostUsageLimitCut, 'resetsAt'> & SwitchReset,
+  nextDemand: AccountQuotaDemand | undefined,
+  read: NonNullable<AttributionHost['usageLimitAutoContinue']>['savedAntigravityUsage']
+): UsageLimitAccountScope | undefined {
+  if (!hit || hit !== selected || cut.resetsAt === undefined || cut.resetFromSwitch || !read) {
+    return
+  }
+  const id = canonicalCooldownPayerId('antigravity', hit)
+  return {
+    scope: hit,
+    nextDemand,
+    savedReading: () => read(id),
+    earlyReading: (cut, now) => (cut.chain === 0 && now < cut.resetsAt ? read(id) : undefined)
+  }
+}
+
 export class UsageLimitAccountHolds {
   private readonly holds = new Map<string, UsageLimitAccountHold>()
   private readonly scopes = new Map<string, UsageLimitAccountScope | undefined>()
@@ -78,7 +101,8 @@ export class UsageLimitAccountHolds {
 
   constructor(
     private readonly agentHasOpenWork?: UsageLimitContinueDeps['agentHasOpenWork'],
-    private isMoved?: (id: string, cut: Parameters<typeof cutRefForMovedCheck>[0]) => boolean
+    private isMoved?: (id: string, cut: Parameters<typeof cutRefForMovedCheck>[0]) => boolean,
+    private readonly startedAt = Number.NEGATIVE_INFINITY
   ) {}
 
   beginPass(now = Date.now()): void {
@@ -102,7 +126,7 @@ export class UsageLimitAccountHolds {
     const hit = usageLimitCutLaunch(
       record,
       signedOutCutFence(record, limited),
-      limited.signedOut ? undefined : limited.launchAccount
+      (limited.signedOut ?? limited).launchAccount
     )
     const auto = host.usageLimitAutoContinue
     this.auto = auto
@@ -173,6 +197,15 @@ export class UsageLimitAccountHolds {
           this.readings.set(key, reading)
           scope = await reading
         }
+        if (record.provider === 'antigravity' && !movedTo && quota && attributable) {
+          scope = savedAccountScope(
+            hitAccountId,
+            selected,
+            limited,
+            recordQuotaDemand(record),
+            auto?.savedAntigravityUsage
+          )
+        }
       }
     } catch {
       // No attributable account this pass: the cut's own reset and any hold already seen decide.
@@ -196,7 +229,9 @@ export class UsageLimitAccountHolds {
     noteAccountMove(this.movedSince, id, {
       cut,
       to: movedTo,
-      now: Math.max(now, limited.turnEndedAt ?? now),
+      now:
+        this.staleAfterRestart(limited, record?.provider) ??
+        Math.max(now, limited.turnEndedAt ?? now),
       savedMove,
       selected,
       group: demand ?? group,
@@ -239,6 +274,21 @@ export class UsageLimitAccountHolds {
       this.relaunched.forget(id)
     }
     return holds
+  }
+  staleAfterRestart(
+    cut: Pick<HostUsageLimitCut, 'resetsAt' | 'turnEndedAt' | 'signedOut'>,
+    provider?: AgentSessionRecord['provider']
+  ): number | undefined {
+    if (cut.resetsAt !== undefined || cut.signedOut?.resetsAt !== undefined) {
+      return undefined
+    }
+    const endedAt = Math.max(cut.turnEndedAt ?? 0, cut.signedOut?.at ?? 0)
+    const manual = provider ? (this.auto?.manualSwitchAt?.(provider) ?? 0) : 0
+    return endedAt > 0 &&
+      manual < this.startedAt &&
+      this.startedAt - endedAt > NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS
+      ? endedAt
+      : undefined
   }
   private caches(): Map<string, unknown>[] {
     const { holds, scopes, bindings, providers, demands, movedSince } = this
@@ -313,11 +363,14 @@ export class UsageLimitAccountHolds {
 
   /** The account's reading is recent and shows no room. */
   readsSpent(id: string, now: number): boolean {
-    const reading = this.scopes.get(id)?.account?.read()
+    const scope = this.scopes.get(id)
+    const reading = scope?.account?.read() ?? scope?.savedReading?.()
+    const demand = scope?.nextDemand ?? this.demands.get(id)
     return (
       !!reading &&
+      demand?.scope !== 'unknown' &&
       now - reading.updatedAt <= STALE_THRESHOLD_MS &&
-      demandReadingSpentUntil(withoutResetWindows(reading, now), this.demands.get(id)) !== undefined
+      demandReadingSpentUntil(withoutResetWindows(reading, now), demand) !== undefined
     )
   }
 
