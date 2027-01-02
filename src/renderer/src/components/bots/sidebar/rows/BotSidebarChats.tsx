@@ -71,7 +71,8 @@ export function BotSidebarChats({
   onToggleOlder,
   onOpen,
   onFrontRowShown,
-  onShortcutWorkersChange
+  onShortcutWorkersChange,
+  entryMarker
 }: {
   bot: Bot
   tree: BotChatTree
@@ -92,6 +93,8 @@ export function BotSidebarChats({
   /** Whether one of the rows drawn here is the chat in front. */
   onFrontRowShown?: (shown: boolean) => void
   onShortcutWorkersChange?: BotWindowEntryWorkersHandler
+  /** Host-scoped row id. Set on this node, not the page container querySelector starts from. */
+  entryMarker?: string
 }): React.JSX.Element | null {
   const { chats, workspaceChats, workspaceChatsByHost: byHost } = tree
   // Only this bot's chats' folds, so a fold anywhere else re-renders nothing here.
@@ -284,7 +287,7 @@ export function BotSidebarChats({
 
   return (
     // `contents`, so the rows stay the parent's flex children; it only watches the pointer and focus.
-    <div ref={holdRef} className="contents" {...holdHandlers}>
+    <div ref={holdRef} className="contents" data-bot-sidebar-entry={entryMarker} {...holdHandlers}>
       {rows}
       {view.stray.length > 0 ? (
         <div className="-ml-1 flex flex-col gap-1">

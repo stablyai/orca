@@ -32,6 +32,57 @@ import type { BotHomeWorkersEntry } from './ordering/use-bot-sidebar-arrangement
 /** Long enough for a paired server's chat read; past it, the bot row stands as the reveal. */
 const BOTS_REVEAL_MAX_WAIT_MS = 10_000
 
+const pageListListeners = new Set<() => void>()
+let pageListElement: HTMLElement | null = null
+
+/** The bot page's chat list, when the sidebar is no longer drawing those rows. */
+export function setBotMainConversationListElement(element: HTMLElement | null): void {
+  if (pageListElement === element) {
+    return
+  }
+  pageListElement = element
+  for (const listener of pageListListeners) {
+    listener()
+  }
+}
+
+function getBotMainConversationListElement(): HTMLElement | null {
+  return pageListElement
+}
+
+function subscribeBotMainConversationList(listener: () => void): () => void {
+  pageListListeners.add(listener)
+  return () => {
+    pageListListeners.delete(listener)
+  }
+}
+
+const revealListeners = new Set<() => void>()
+const emptyReveal: BotsRevealContextValue = { request: null, settle: () => {} }
+let publishedReveal: BotsRevealContextValue = emptyReveal
+
+/** The sidebar's live reveal, for the page list that sits outside BotsRevealProvider. */
+export function getPublishedBotsReveal(): BotsRevealContextValue {
+  return publishedReveal
+}
+
+export function subscribePublishedBotsReveal(listener: () => void): () => void {
+  revealListeners.add(listener)
+  return () => {
+    revealListeners.delete(listener)
+  }
+}
+
+function setPublishedBotsReveal(value: BotsRevealContextValue): void {
+  if (publishedReveal === value) {
+    return
+  }
+  publishedReveal = value
+  for (const listener of revealListeners) {
+    listener()
+  }
+}
+
 type LiveRequest = {
   request: BotsRevealRequest
   sourceKey: string
@@ -109,9 +160,8 @@ export function useBotsSidebarReveal(
   )
 
   const reveal = useCallback(
-    (entry: LiveRequest, element: HTMLElement, depth: 1 | 2 | 3) => {
-      const container = listRef.current
-      if (!container || live.current !== entry) {
+    (entry: LiveRequest, element: HTMLElement, depth: 1 | 2 | 3, container: HTMLElement) => {
+      if (live.current !== entry) {
         return
       }
       if (element !== entry.revealedElement) {
@@ -125,25 +175,30 @@ export function useBotsSidebarReveal(
       }
       entry.revealedDepth = depth
     },
-    [listRef]
+    []
   )
 
   // One pass over what has mounted: the deepest row wins; the bot row waits a frame for it.
   const attempt = useCallback(
     (entry: LiveRequest, last = false) => {
       const container = listRef.current
-      if (!container || live.current !== entry) {
+      const pageList = getBotMainConversationListElement()
+      if ((!container && !pageList) || live.current !== entry) {
         return
       }
       const { target } = entry.request
-      if (!entry.sought && !last) {
+      if (container && !entry.sought && !last) {
         entry.sought = seekDistantBotSidebarRow(container, target)
       }
       const wanted = wantedDepth(target)
       if (wanted > 1) {
-        const deep = findBotsRevealElement(container, target, wanted)
-        if (deep) {
-          reveal(entry, deep, wanted)
+        const sidebarDeep = container ? findBotsRevealElement(container, target, wanted) : null
+        const pageDeep =
+          !sidebarDeep && pageList ? findBotsRevealElement(pageList, target, wanted) : null
+        const deep = sidebarDeep ?? pageDeep
+        const deepContainer = sidebarDeep ? container : pageList
+        if (deep && deepContainer) {
+          reveal(entry, deep, wanted, deepContainer)
           // A worker line can move under a chat once the read lands; done only once it has.
           if (wanted === 2 || entry.settled) {
             finish(entry)
@@ -158,11 +213,14 @@ export function useBotsSidebarReveal(
         if (live.current !== entry || entry.revealedDepth > 0) {
           return
         }
+        if (!container) {
+          return
+        }
         const row = findBotsRevealElement(container, target, 1)
         if (!row) {
           return
         }
-        reveal(entry, row, 1)
+        reveal(entry, row, 1, container)
         if (wanted === 1) {
           finish(entry)
         }
@@ -288,16 +346,21 @@ export function useBotsSidebarReveal(
     return () => window.cancelAnimationFrame(frame)
   }, [pending, entries, homeWorkers])
 
+  const [pageListVersion, setPageListVersion] = useState(0)
+  useEffect(
+    () => subscribeBotMainConversationList(() => setPageListVersion((version) => version + 1)),
+    []
+  )
+
   // Rows mount as folds open and reads land: look again on each change to the list.
   useEffect(() => {
     const entry = live.current
-    const container = listRef.current
-    if (!request || !entry || entry.request.nonce !== request.nonce || !container) {
+    if (!request || !entry || entry.request.nonce !== request.nonce) {
       return
     }
     attempt(entry)
     let frame: number | null = null
-    const observer = new MutationObserver(() => {
+    const onMutate = (): void => {
       if (frame !== null) {
         return
       }
@@ -305,15 +368,25 @@ export function useBotsSidebarReveal(
         frame = null
         attempt(entry)
       })
-    })
-    observer.observe(container, { childList: true, subtree: true })
+    }
+    const sidebarObserver = new MutationObserver(onMutate)
+    const pageObserver = new MutationObserver(onMutate)
+    const sidebarContainer = listRef.current
+    const pageContainer = getBotMainConversationListElement()
+    if (sidebarContainer) {
+      sidebarObserver.observe(sidebarContainer, { childList: true, subtree: true })
+    }
+    if (pageContainer) {
+      pageObserver.observe(pageContainer, { childList: true, subtree: true })
+    }
     return () => {
-      observer.disconnect()
+      sidebarObserver.disconnect()
+      pageObserver.disconnect()
       if (frame !== null) {
         window.cancelAnimationFrame(frame)
       }
     }
-  }, [request, listShown, attempt, listRef])
+  }, [request, listShown, attempt, listRef, pageListVersion])
 
   // What is in front moved (another workspace, tab or view): the request is stale; drop it.
   useEffect(() => {
@@ -341,5 +414,10 @@ export function useBotsSidebarReveal(
     [stop]
   )
 
-  return useMemo(() => ({ request, settle }), [request, settle])
+  const value = useMemo(() => ({ request, settle }), [request, settle])
+  useLayoutEffect(() => {
+    setPublishedBotsReveal(value)
+  }, [value])
+  useLayoutEffect(() => () => setPublishedBotsReveal(emptyReveal), [])
+  return value
 }

@@ -13492,7 +13492,12 @@
             "mistralVibeUsage": "Mistral Vibe usage",
             "mistralVibeUsageDescription": "Show the Mistral Vibe monthly budget in the status bar.",
             "mistral": "mistral",
-            "vibe": "vibe"
+            "vibe": "vibe",
+            "botChatsOnMain": {
+              "title": "Bot chats on the main page",
+              "description": "Hide each bot's chats under its name. They list at the top of that bot's page instead.",
+              "conversation": "conversation"
+            }
           }
         },
         "auto": {

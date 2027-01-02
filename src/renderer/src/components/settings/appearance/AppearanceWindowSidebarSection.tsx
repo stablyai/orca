@@ -8,7 +8,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { getLayoutEntries } from './appearance-search'
-import { getSidebarEntries } from './appearance-sidebar-search'
+import { getBotChatsOnMainEntry, getSidebarEntries } from './appearance-sidebar-search'
 
 import { LeftSidebarAppearanceSetting } from './LeftSidebarAppearanceSetting'
 import { AppearanceFileExplorerSettings } from './AppearanceFileExplorerSettings'
@@ -50,10 +50,12 @@ export function AppearanceWindowSidebarSection({
   const searchQuery = useAppStoreKey('settingsSearchQuery')
   const isSearching = normalizeSettingsSearchQuery(searchQuery).length > 0
   const sidebarEntries = getSidebarEntries(t)
+  const botChatsOnMainEntry = getBotChatsOnMainEntry(t)
   const layoutEntries = getLayoutEntries(t)
   const sidebarAdvancedMatches = matchesSettingsSearch(searchQuery, [
     ...(workspaceCardLayoutEntry ? [workspaceCardLayoutEntry] : []),
-    ...sidebarEntries
+    ...sidebarEntries,
+    botChatsOnMainEntry
   ])
   const fileExplorerAdvancedMatches = matchesSettingsSearch(searchQuery, layoutEntries)
   const showSidebarAdvanced = !isSearching || sidebarAdvancedMatches
@@ -117,7 +119,7 @@ export function AppearanceWindowSidebarSection({
       <AppearanceStatusBarSetting forceVisible={forceVisiblePrimary} />
 
       {showAdvanced ? (
-        <SettingsGroupDisclosure>
+        <SettingsGroupDisclosure forceOpen={isSearching}>
           {showSidebarAdvanced ? (
             <AppearanceSidebarAdvancedSettings
               settings={settings}

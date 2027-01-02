@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useSyncExternalStore
+} from 'react'
 import { useBotHomeWorkspaces, useBots } from '@/lib/bot-catalog'
 import { readBotListsRead, subscribeToBotLists } from '@/lib/bot-lists-read'
 import { useBotGroups } from '@/lib/bot-group-list'
@@ -9,7 +16,14 @@ import {
   type VisibleWorktreeShortcutTarget
 } from '@/components/sidebar/worktree-list/listing/visible-worktrees'
 import { useWorktreeActivityStatuses } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-statuses'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStore } from '@/store/index'
+import type { AppState } from '@/store/types'
+import { getIndexedWorktreesById } from '@/store/slices/worktrees/listing/worktree-catalog-index'
+import { subscribeAppStoreKeys, useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import { walkVisibleBotLines } from '../../../../../shared/bots/work/bot-line-lanes'
@@ -21,7 +35,11 @@ import {
   workspaceIdentityOf,
   type BotWindowClaim
 } from '../../../../../shared/window-ownership/window-claims'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { getFolderWorkspaceHostIdentity } from '#shared/folder-workspaces/folder-workspace-worktree'
+import {
+  folderWorkspaceKey,
+  parseWorkspaceKey
+} from '../../../../../shared/workspace/identity/workspace-scope'
 import { getWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { botSidebarEntryKey, useHostKeyedBotSidebarEntries } from './bot-sidebar-entry-keys'
@@ -167,8 +185,91 @@ export function useBotWindowScopedLists(
 
 export type BotWindowEntryWorkersHandler = (
   entryId: string,
-  workers: readonly Worktree[] | null
+  workers: readonly Worktree[] | null,
+  /** Sidebar rows, or the bot page once chats are no longer listed under the name. */
+  source?: 'sidebar' | 'page'
 ) => void
+
+const pageShortcutListeners = new Set<() => void>()
+let pageShortcutHandler: BotWindowEntryWorkersHandler | undefined
+
+export function getBotWindowPageShortcutHandler(): BotWindowEntryWorkersHandler | undefined {
+  return pageShortcutHandler
+}
+
+export function subscribeBotWindowPageShortcutHandler(listener: () => void): () => void {
+  pageShortcutListeners.add(listener)
+  return () => {
+    pageShortcutListeners.delete(listener)
+  }
+}
+
+function setBotWindowPageShortcutHandler(handler: BotWindowEntryWorkersHandler | undefined): void {
+  if (pageShortcutHandler === handler) {
+    return
+  }
+  pageShortcutHandler = handler
+  for (const listener of pageShortcutListeners) {
+    listener()
+  }
+}
+
+function catalogStillLists(
+  worktreesByRepo: AppState['worktreesByRepo'],
+  folderWorkspaces: readonly FolderWorkspace[],
+  worker: Worktree
+): boolean {
+  const identity = getWorktreeHostIdentity(worker)
+  const scope = parseWorkspaceKey(worker.id)
+  // Folder workers are synthetic rows. They live in folderWorkspaces, not worktreesByRepo.
+  if (scope?.type === 'folder') {
+    for (let index = 0; index < folderWorkspaces.length; index += 1) {
+      const folder = folderWorkspaces[index]!
+      if (
+        folder.id === scope.folderWorkspaceId &&
+        getFolderWorkspaceHostIdentity(folder) === identity
+      ) {
+        return !folder.isArchived
+      }
+    }
+    return false
+  }
+  const rows = getIndexedWorktreesById(worktreesByRepo, worker.id)
+  for (let index = 0; index < rows.length; index += 1) {
+    const row = rows[index]!
+    if (getWorktreeHostIdentity(row) === identity) {
+      return !row.isArchived
+    }
+  }
+  return false
+}
+
+/** Drop saved rows the catalog no longer has. Survivors stay in the order the page last reported. */
+function dropDepartedWorkers(
+  worktreesByRepo: AppState['worktreesByRepo'],
+  folderWorkspaces: readonly FolderWorkspace[],
+  workersByEntryId: Map<string, readonly Worktree[]>
+): boolean {
+  let changed = false
+  for (const [entryId, workers] of workersByEntryId) {
+    let missing = false
+    for (let index = 0; index < workers.length; index += 1) {
+      if (!catalogStillLists(worktreesByRepo, folderWorkspaces, workers[index]!)) {
+        missing = true
+        break
+      }
+    }
+    if (!missing) {
+      continue
+    }
+    workersByEntryId.set(
+      entryId,
+      workers.filter((worker) => catalogStillLists(worktreesByRepo, folderWorkspaces, worker))
+    )
+    changed = true
+  }
+  return changed
+}
 
 /** Keep Cmd+1..9 and prev/next workspace cycling aligned with the ordered rows a bot window renders. */
 export function useBotWindowShortcutTargetsSync(
@@ -176,15 +277,18 @@ export function useBotWindowShortcutTargetsSync(
   entries: readonly BotSidebarEntry<Bot, BotGroup, FolderWorkspace>[],
   collapsed: boolean
 ): BotWindowEntryWorkersHandler | undefined {
+  const chatsOnMain = useAppStoreKey('settings', (settings) => settings?.botChatsOnMain === true)
   const stateRef = useRef<{
     enabled: boolean
     entries: readonly BotSidebarEntry<Bot, BotGroup, FolderWorkspace>[]
     collapsed: boolean
+    chatsOnMain: boolean
     workersByEntryId: Map<string, readonly Worktree[]>
   }>({
     enabled,
     entries,
     collapsed,
+    chatsOnMain,
     workersByEntryId: new Map()
   })
 
@@ -197,7 +301,9 @@ export function useBotWindowShortcutTargetsSync(
     for (const entry of state.entries) {
       const homeKey = folderWorkspaceKey(entry.home.id)
       if (entry.kind === 'bot') {
-        const workers = state.collapsed ? [] : (state.workersByEntryId.get(entry.id) ?? [])
+        // Folded Bots hides sidebar rows. The page list stays up, so its workers stay targets.
+        const workers =
+          state.collapsed && !state.chatsOnMain ? [] : (state.workersByEntryId.get(entry.id) ?? [])
         targets.push(...buildBotWindowShortcutTargets(homeKey, entry.bot.hostId, workers))
       } else {
         targets.push({ id: homeKey, executionHostId: entry.group.hostId })
@@ -207,10 +313,18 @@ export function useBotWindowShortcutTargetsSync(
   }, [])
 
   const onEntryWorkersChange = useCallback<BotWindowEntryWorkersHandler>(
-    (entryId, workers) => {
-      const { workersByEntryId } = stateRef.current
+    (entryId, workers, source = 'sidebar') => {
+      const state = stateRef.current
+      // The page lists the chats while the switch is on; the sidebar list does when it is off.
+      if ((state.chatsOnMain ? 'page' : 'sidebar') !== source) {
+        return
+      }
+      const { workersByEntryId } = state
       if (workers === null) {
-        workersByEntryId.delete(entryId)
+        // The page list unmounts while a worker is in front. Keep the rows it reported.
+        if (!state.chatsOnMain) {
+          workersByEntryId.delete(entryId)
+        }
       } else {
         workersByEntryId.set(entryId, workers)
       }
@@ -219,21 +333,58 @@ export function useBotWindowShortcutTargetsSync(
     [publish]
   )
 
+  useLayoutEffect(() => {
+    const current = stateRef.current
+    // Before child effects, so the list that is mounting is the one allowed to publish.
+    if (current.chatsOnMain !== chatsOnMain) {
+      current.workersByEntryId.clear()
+    }
+    current.enabled = enabled
+    current.entries = entries
+    current.collapsed = collapsed
+    current.chatsOnMain = chatsOnMain
+  }, [chatsOnMain, enabled, entries, collapsed])
+
   useEffect(() => {
-    const state = stateRef.current
-    state.enabled = enabled
-    state.entries = entries
-    state.collapsed = collapsed
+    setBotWindowPageShortcutHandler(enabled ? onEntryWorkersChange : undefined)
+    return () => setBotWindowPageShortcutHandler(undefined)
+  }, [enabled, onEntryWorkersChange])
+
+  useEffect(() => {
+    const current = stateRef.current
+    current.enabled = enabled
     if (!enabled) {
-      state.workersByEntryId.clear()
+      current.workersByEntryId.clear()
       return
     }
     publish()
     return () => {
-      state.enabled = false
+      current.enabled = false
       setVisibleWorktreeShortcutTargets(null)
     }
-  }, [enabled, entries, collapsed, publish])
+  }, [enabled, entries, collapsed, chatsOnMain, publish])
+
+  useEffect(() => {
+    if (!enabled) {
+      return
+    }
+    // Page unmount keeps the last report. A catalog departure must leave that report too.
+    return subscribeAppStoreKeys(['worktreesByRepo', 'folderWorkspaces'], () => {
+      const current = stateRef.current
+      if (!current.enabled || !current.chatsOnMain) {
+        return
+      }
+      const state = useAppStore.getState()
+      const departed = dropDepartedWorkers(
+        selectWorktreesByRepo(state),
+        selectFolderWorkspaces(state),
+        current.workersByEntryId
+      )
+      if (departed) {
+        publish()
+      }
+    })
+  }, [enabled, publish])
 
   return enabled ? onEntryWorkersChange : undefined
 }

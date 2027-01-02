@@ -9,7 +9,11 @@ import {
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroupSubsection } from '../section-layout/SettingsGroup'
-import { getShowPinnedWorktreesInGroupsEntry, getSidebarEntries } from './appearance-sidebar-search'
+import {
+  getBotChatsOnMainEntry,
+  getShowPinnedWorktreesInGroupsEntry,
+  getSidebarEntries
+} from './appearance-sidebar-search'
 
 export function AppearanceSidebarAdvancedSettings({
   settings,
@@ -24,6 +28,7 @@ export function AppearanceSidebarAdvancedSettings({
   const t = useTranslate()
   const sidebarEntries = getSidebarEntries(t)
   const pinnedInGroupsEntry = getShowPinnedWorktreesInGroupsEntry(t)
+  const botChatsOnMainEntry = getBotChatsOnMainEntry(t)
 
   return (
     <SettingsGroupSubsection
@@ -111,6 +116,19 @@ export function AppearanceSidebarAdvancedSettings({
           )}
           checked={settings.showMobileButton === true}
           onChange={() => updateSettings({ showMobileButton: settings.showMobileButton !== true })}
+        />
+      </SearchableSetting>
+
+      <SearchableSetting
+        title={botChatsOnMainEntry.title}
+        description={botChatsOnMainEntry.description}
+        keywords={botChatsOnMainEntry.keywords}
+      >
+        <SettingsSwitchRow
+          label={botChatsOnMainEntry.title}
+          description={botChatsOnMainEntry.description}
+          checked={settings.botChatsOnMain === true}
+          onChange={() => updateSettings({ botChatsOnMain: settings.botChatsOnMain !== true })}
         />
       </SearchableSetting>
 

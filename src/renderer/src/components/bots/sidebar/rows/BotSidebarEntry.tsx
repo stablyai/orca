@@ -106,14 +106,17 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
     [statusWorkspaces]
   )
   const entryKey = botSidebarEntryKey(bot)
-  const listsUnderRow = !windowMarkerKey && botListsUnderRow({ folded, hostDown: offline })
+  // Off by default: chats stay under the name. On: this row is the name only; the same list is on the bot's page.
+  const chatsOnMain = useAppStoreKey('settings', (settings) => settings?.botChatsOnMain === true)
+  const listsUnderRow =
+    !chatsOnMain && !windowMarkerKey && botListsUnderRow({ folded, hostDown: offline })
   useBotEntryShortcutWorkersLifecycle(onShortcutWorkersChange, entryKey, listsUnderRow)
   useEffect(() => {
     setBotSidebarChildren(entryKey, {
-      workspaces: workspaces.length > 0,
-      available: !offline && !windowMarkerKey
+      workspaces: !chatsOnMain && workspaces.length > 0,
+      available: !offline && !windowMarkerKey && !chatsOnMain
     })
-  }, [entryKey, workspaces.length, offline, windowMarkerKey])
+  }, [entryKey, workspaces.length, offline, windowMarkerKey, chatsOnMain])
   const statuses = useLiveWorkspaceStatuses(workspaceIds)
   const liveCounts = countLiveBotWorkspaces(statuses.values(), elsewhere)
   const lineLive = useBotLineLive(statuses)
@@ -127,7 +130,7 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
     (hideBotCreatedWorkspaces) => hideBotCreatedWorkspaces !== false
   )
   useEffect(() => {
-    if (windowMarkerKey) {
+    if (windowMarkerKey || chatsOnMain) {
       return
     }
     // Only on a change it sees: mounting again unchanged keeps a fold the owner chose (Collapse all bots).
@@ -140,7 +143,7 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
     ) {
       toggleCollapsedGroup(groupKey)
     }
-  }, [activeLineId, groupKey, listedOnlyHere, toggleCollapsedGroup, windowMarkerKey])
+  }, [activeLineId, chatsOnMain, groupKey, listedOnlyHere, toggleCollapsedGroup, windowMarkerKey])
   return (
     <BotSidebarDragFrame id={entryKey} dragIndex={dragIndex} offline={offline} rowRef={rowRef}>
       <BotRow
@@ -164,7 +167,7 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
         }
         // A popped-out bot or down host's bot is its row alone, so it has nothing to fold.
         fold={
-          alwaysExpanded || offline || windowMarkerKey
+          chatsOnMain || alwaysExpanded || offline || windowMarkerKey
             ? null
             : {
                 folded,
@@ -216,6 +219,7 @@ export function BotSidebarList({
   onOpen,
   onFrontRowShown,
   allowFold = true,
+  revealEntry = false,
   onShortcutWorkersChange
 }: {
   bot: Bot
@@ -229,6 +233,8 @@ export function BotSidebarList({
   onOpen: () => void
   onFrontRowShown: (shown: boolean) => void
   allowFold?: boolean
+  /** Host-scoped entry marker inside the page list. The registered container is not itself a match. */
+  revealEntry?: boolean
   onShortcutWorkersChange?: BotWindowEntryWorkersHandler
 }): React.JSX.Element | null {
   const t = useTranslate()
@@ -286,6 +292,7 @@ export function BotSidebarList({
         onOpen={onOpen}
         onFrontRowShown={onFrontRowShown}
         onShortcutWorkersChange={onShortcutWorkersChange}
+        entryMarker={revealEntry ? entryKey : undefined}
       />
     )
     return (
@@ -298,7 +305,7 @@ export function BotSidebarList({
   if (workspaces.length === 0 || !capped || !shown) {
     return readNote
   }
-  return (
+  const workspaceLines = (
     <>
       {/* Names the lines as workspaces, so they don't read as the bot's chat threads; clicking folds them. */}
       {allowFold && onFoldBot ? (
@@ -354,5 +361,10 @@ export function BotSidebarList({
       ) : null}
       {readNote}
     </>
+  )
+  return revealEntry ? (
+    <div data-bot-sidebar-entry={entryKey}>{workspaceLines}</div>
+  ) : (
+    workspaceLines
   )
 }

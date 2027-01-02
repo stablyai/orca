@@ -102,6 +102,24 @@ export const getShowPinnedWorktreesInGroupsEntry = createLocalizedCatalog(
   })
 )
 
+export const getBotChatsOnMainEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
+  title: translate(
+    'auto.components.settings.appearance.search.botChatsOnMain.title',
+    'Bot chats on the main page'
+  ),
+  description: translate(
+    'auto.components.settings.appearance.search.botChatsOnMain.description',
+    "Hide each bot's chats under its name. They list at the top of that bot's page instead."
+  ),
+  keywords: searchKeywords([
+    ['bots.section.title', 'Bots'],
+    ['bots.chats.title', 'Chats'],
+    ['auto.components.settings.appearance.search.5bff6a2ef0', 'sidebar'],
+    ['auto.components.settings.appearance.search.648eeada79', 'hide'],
+    ['auto.components.settings.appearance.search.botChatsOnMain.conversation', 'conversation']
+  ])
+}))
+
 export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
     title: translate('auto.components.settings.appearance.search.9bc701a4d1', 'Show Tasks button'),
@@ -158,5 +176,6 @@ export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[
     ])
   },
   getSidebarSectionsEntry(),
-  getShowPinnedWorktreesInGroupsEntry()
+  getShowPinnedWorktreesInGroupsEntry(),
+  getBotChatsOnMainEntry()
 ])
