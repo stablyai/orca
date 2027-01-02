@@ -14,7 +14,10 @@ import { runTargetLifecycle } from '../../ssh/targets/ssh-target-lifecycle-queue
 import { environmentMatchesManagedOrcadCutover } from './orcad-managed-migration-status'
 import { requireManagedOrcadInfrastructure } from './orcad-managed-runtime-context'
 import { ensureOrcadManagedTunnel } from './orcad-managed-tunnel'
-import { answeringManagedOrcadServer } from './orcad-managed-tunnel-identity'
+import {
+  answeringManagedOrcadServer,
+  type AnsweringOrcadServer
+} from './orcad-managed-tunnel-identity'
 import { commitOrcadMigrationDestination } from '../migration/cutover/orcad-migration-cutover-coordinator'
 import type { OrcadMigrationDestinationCatalog } from '../migration/catalog/orcad-migration-destination-catalog'
 import {
@@ -49,13 +52,11 @@ export type OrcadManagedConversionArgs = {
   name: string
   censusHost?: ((target: SshTarget) => ReturnType<CensusHostRelayTerminals>) | null
   isBridgedPaneLease?: OrcadMigrationPaneLeasePredicate
-  destinationFor: (environment: KnownRuntimeEnvironment) => OrcadMigrationDestinationCatalog
+  destinationFor: (server: AnsweringOrcadServer) => OrcadMigrationDestinationCatalog
   /** Link matching host paths to existing server projects. */
-  serverRepositoriesFor?: (environment: KnownRuntimeEnvironment) => Promise<OrcadServerRepository[]>
+  serverRepositoriesFor?: (server: AnsweringOrcadServer) => Promise<OrcadServerRepository[]>
   /** Link folder workspaces already present from earlier moves. */
-  serverFolderCatalogFor?: (
-    environment: KnownRuntimeEnvironment
-  ) => Promise<OrcadServerFolderCatalog>
+  serverFolderCatalogFor?: (server: AnsweringOrcadServer) => Promise<OrcadServerFolderCatalog>
   releaseDirectSession?: (sshTargetId: string) => Promise<void>
   /** Re-enables moved automations that ran on this desktop. */
   serverAutomationEnablerFor?: (environment: KnownRuntimeEnvironment) => EnableServerAutomation
