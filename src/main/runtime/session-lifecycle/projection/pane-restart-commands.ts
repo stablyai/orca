@@ -14,6 +14,7 @@ import type { TerminalLaunches } from '../../terminal/launch/terminal-launches-c
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { WorkspaceLookups } from '../../workspaces/catalog/workspace-lookups-contract'
 import { resolveRecordedFreshAntigravityRestartCommand } from './antigravity-fresh-restart-command'
+import { withAgentPaneRestartEnv } from './restart-agent-pane-launch-env'
 import type { PaneRestartSession } from './restart-agent-pane-types'
 
 type LaunchScope = Awaited<ReturnType<WorkspaceLookups['resolveTerminalWorkspaceLaunchScope']>>
@@ -116,7 +117,7 @@ export class PaneRestartCommands {
             return null
           }
         }
-        return resume
+        return resume && withAgentPaneRestartEnv(resume, session)
       })
       .catch(() => null)
   }

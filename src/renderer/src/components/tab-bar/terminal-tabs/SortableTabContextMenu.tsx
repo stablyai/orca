@@ -14,6 +14,7 @@ import { useWorkspaceMemberReason } from '@/lib/bots/use-bot-member-limit'
 import { useTranslate } from '@/i18n/use-translate'
 import { TerminalTabSplitMenuSection } from '../pane-actions/TerminalTabSplitMenuSection'
 import { TabSessionSurfaceSwitchMenuItems } from '../session-actions/TabSessionSurfaceSwitchMenuItems'
+import { ClaudeAccountMoveSubmenu } from '../../agent-session-account-move/ClaudeAccountMoveSubmenu'
 import type { NativeChatTabSession } from '../session-actions/tab-session-history-switch'
 import { CopyTabIdMenuItem } from '../pane-actions/CopyTabIdMenuItem'
 import { useAllowAutoClose } from './use-allow-auto-close'
@@ -153,6 +154,9 @@ export function SortableTabContextMenu({
           onComplete={onSessionSwitchComplete}
         />
       ) : null}
+      {nativeChat ? null : (
+        <ClaudeAccountMoveSubmenu menuKind="context" tabId={tab.id} separator="before" />
+      )}
       <ContextMenuSeparator />
       {closable && (canPin || isPinned) ? (
         <ContextMenuItem onSelect={onTogglePin}>

@@ -98,7 +98,7 @@ ${getPowerShellAgentWrappers()}
 }
 `
 
-// Strip comments, blank lines, indentation and line breaks inside braces to leave command-line space for appended startup commands (no multi-line strings).
+// Strip comments, blank lines, indentation, line breaks inside braces and the spaces PowerShell ignores to leave command-line space for appended startup commands (no multi-line strings, and none of these spaces in one).
 const POWERSHELL_OSC133_BOOTSTRAP_PAYLOAD = POWERSHELL_OSC133_BOOTSTRAP.replace(
   /^[ \t]*(?:#.*)?\n/gm,
   ''
@@ -106,6 +106,9 @@ const POWERSHELL_OSC133_BOOTSTRAP_PAYLOAD = POWERSHELL_OSC133_BOOTSTRAP.replace(
   .replace(/^[ \t]+/gm, '')
   .replace(/^(\$[\w:]+) = /gm, '$1=')
   .replace(/(?<=\{)\n|\n(?=\})/g, '')
+  .replace(/(?<=[{}]) | (?=[{}])/g, '')
+  .replace(/ (\+?=|\|) /g, '$1')
+  .replace(/\b(if|foreach) \(/g, '$1(')
 
 export function getPowerShellOsc133Bootstrap(): string {
   return POWERSHELL_OSC133_BOOTSTRAP_PAYLOAD

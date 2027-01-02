@@ -14,6 +14,9 @@ import { useRowArchive } from '@/components/sidebar/threads/unified/use-row-arch
 import { useTranslate } from '@/i18n/use-translate'
 import { isAgentRowUnvisited } from '@/components/sidebar/workspace-card/activity/worktree-card-agent-ack-inputs'
 import { CopyTabIdMenuItem } from '@/components/tab-bar/pane-actions/CopyTabIdMenuItem'
+import { ClaudeAccountMoveSubmenu } from '@/components/agent-session-account-move/ClaudeAccountMoveSubmenu'
+import { agentRowTerminalPaneKey } from '@/components/dashboard/rows/agent-row-pane-key'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { resolveAgentRowMenuTab, type AgentRowMenuTarget } from './agent-row-menu-target'
 
 export function AgentRowAwareMenuContent({
@@ -95,6 +98,8 @@ function AgentRowMenuItems({
   const { dismissAs, onArchive } = useRowArchive(agent.paneKey)
   const running = dismissAs === 'running'
   const select = (action: () => void) => () => target.thread.run(action)
+  const paneKey = agentRowTerminalPaneKey(agent)
+  const pane = paneKey ? parsePaneKey(paneKey) : null
   return (
     <>
       <DropdownMenuItem onSelect={select(target.open)}>
@@ -129,6 +134,14 @@ function AgentRowMenuItems({
             <span className="ml-auto pl-4 text-xs">{t('threads.running', 'Running')}</span>
           ) : null}
         </DropdownMenuItem>
+      ) : null}
+      {pane ? (
+        <ClaudeAccountMoveSubmenu
+          menuKind="dropdown"
+          tabId={pane.tabId}
+          leafId={pane.leafId}
+          separator="before"
+        />
       ) : null}
     </>
   )

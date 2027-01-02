@@ -11,6 +11,10 @@ import type { DeepSeekCredentialsStatus } from '../../agent-accounts/usage-crede
 import type { MiniMaxCredentialsStatus } from '../../agent-accounts/usage-credentials/minimax-credentials-status'
 import type { ZcodePlanCredentialsStatus } from '../../agent-accounts/usage-credentials/zcode-plan-sites'
 import type {
+  ClaudeSessionAccount,
+  ClaudeSessionMoveResult
+} from '../../agent-accounts/claude/claude-session-move'
+import type {
   ClaudeAccountSelectResult,
   ClaudeAccountSignIn,
   ClaudeHostRunningSessionsMove,
@@ -60,6 +64,7 @@ export type AccountRpcResults = {
   'accounts.antigravitySelect': AntigravityAccountSelectResult
   'accounts.beginClaudeSignIn': ClaudeAccountSignIn
   'accounts.cancelClaudeSignIn': Record<string, never>
+  'accounts.claudeSessionAccount': ClaudeSessionAccount
   'accounts.consumeCodexResetCredit': {
     outcome?: CodexRateLimitResetOutcome
     status?: 'rejectedBeforeProvider'
@@ -79,6 +84,7 @@ export type AccountRpcResults = {
   'accounts.minimaxCredentialsStatus': MiniMaxCredentialsStatus
   'accounts.minimaxSaveApiKey': MiniMaxCredentialsStatus
   'accounts.minimaxSaveSessionCookie': MiniMaxCredentialsStatus
+  'accounts.moveClaudeSession': ClaudeSessionMoveResult
   'accounts.removeClaude': ClaudeRateLimitAccountsState
   'accounts.removeCodex': CodexRateLimitAccountsState
   'accounts.removeData': ManagedDataAccountsState
