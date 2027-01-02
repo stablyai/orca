@@ -92,7 +92,11 @@ export function askBrowserFileChooserViewer(
     backendNodeId: opened.backendNodeId,
     sessionId: opened.sessionId
   })
-  viewer.ask({ requestId, multiple: opened.multiple })
+  viewer.ask({
+    requestId,
+    multiple: opened.multiple,
+    ...(opened.directory ? { directory: true } : {})
+  })
   return true
 }
 
