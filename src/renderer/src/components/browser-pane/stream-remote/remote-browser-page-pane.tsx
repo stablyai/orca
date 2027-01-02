@@ -191,6 +191,7 @@ export function RemoteBrowserPagePane({
     ...remotePageTarget,
     chromeShortcutScope,
     workspaceId,
+    pageUrl: browserTab.url,
     runRemoteNavigation,
     openFind: find.openFind
   })

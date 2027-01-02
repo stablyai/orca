@@ -1,7 +1,10 @@
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { issueBrowserGuestNavigation } from '@/lib/browser/guest/browser-guest-metadata-cache'
 import { useEffect, type MutableRefObject } from 'react'
+import { toast } from 'sonner'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { getLiveBrowserUrl } from '@/lib/browser/navigation/live-browser-url-registry'
+import { translate } from '@/i18n/i18n'
 import { keybindingMatchesAction } from '#shared/keybindings/matching'
 import { browserChromeShortcutOwnsEvent } from '../../describe-page/browser-overlay-shortcut-target'
 import type { BrowserChromeShortcutScope } from '../../describe-page/browser-page-types'
@@ -12,6 +15,31 @@ import {
 } from '../viewport/browser-page-zoom'
 import type { BrowserPageZoomCommand } from '#shared/browser/site-settings/browser-page-zoom'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
+
+let hasShownCopyLinkNotice = false
+
+/** Copies a browser page URL to the clipboard, toasting once per session on success. */
+// Why: announce only after the write lands — a rejected copy must leave the notice (and flag) for a later, successful attempt.
+export function copyBrowserUrlToClipboard(url: string | null | undefined): void {
+  if (!url) {
+    return
+  }
+  void window.api.ui
+    .writeClipboardText(url)
+    .then(() => {
+      if (!hasShownCopyLinkNotice) {
+        hasShownCopyLinkNotice = true
+        toast.success(translate('browser.copyLink.copied', 'URL copied'))
+      }
+    })
+    .catch(() => {
+      toast.error(translate('browser.copyLink.failed', 'Failed to copy URL.'))
+    })
+}
+
+function copyBrowserPageUrlToClipboard(browserTabId: string): void {
+  copyBrowserUrlToClipboard(getLiveBrowserUrl(browserTabId))
+}
 
 /** Handle chrome chords in the renderer and guest chords through main’s IPC; focused guests own a separate WebContents. */
 export function useBrowserPageWebviewShortcuts({
@@ -111,6 +139,40 @@ export function useBrowserPageWebviewShortcuts({
     addAppKeyListener('keydown', handleKeyDown)
     return () => removeAppKeyListener('keydown', handleKeyDown)
   }, [chromeShortcutScope, keybindings, reloadWebviewOrRecoverGuest, workspaceId])
+
+  useEffect(() => {
+    if (chromeShortcutScope === 'inactive') {
+      return
+    }
+    const shortcutPlatform = getShortcutPlatform()
+    const handleKeyDown = (e: KeyboardEvent): void => {
+      if (!keybindingMatchesAction('browser.copyLink', e, shortcutPlatform, keybindings)) {
+        return
+      }
+      if (
+        isEditableKeyboardTarget(e.target) ||
+        !browserChromeShortcutOwnsEvent(chromeShortcutScope, e, workspaceId)
+      ) {
+        return
+      }
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      copyBrowserPageUrlToClipboard(browserTabId)
+    }
+    addAppKeyListener('keydown', handleKeyDown)
+    return () => removeAppKeyListener('keydown', handleKeyDown)
+  }, [browserTabId, chromeShortcutScope, keybindings, workspaceId])
+
+  useEffect(() => {
+    if (!isActive) {
+      return
+    }
+    return window.api.ui.onCopyBrowserPageUrl(({ browserPageId }) => {
+      if (browserPageId === browserTabId) {
+        copyBrowserPageUrlToClipboard(browserTabId)
+      }
+    })
+  }, [browserTabId, isActive])
 
   useEffect(() => {
     if (!isActive) {

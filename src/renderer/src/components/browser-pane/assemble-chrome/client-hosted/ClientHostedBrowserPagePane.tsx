@@ -42,6 +42,7 @@ import { useWorkspaceDocPageFileDrop } from '../../navigate/browser-page-workspa
 import { isBlankBrowserUrl } from '@/lib/browser/palette/browser-palette-search'
 import { useBrowserPageReloadActions } from '../../navigate/use-browser-page-reload-actions'
 import { consumeBrowserPageDeferredNavigation } from '@/lib/browser/navigation/browser-page-deferred-navigation'
+import { rememberLiveBrowserUrl } from '@/lib/browser/navigation/live-browser-url-registry'
 import { getBrowserDisplayTitle } from '#shared/browser/browser-display-title'
 import type { ClientHostedBrowserPagePaneProps as Props } from '../../describe-page/browser-page-types'
 import { BROWSER_DEVTOOLS_DOCK_SPLIT_CLASS_NAME } from '@/lib/browser/guest/browser-page-viewport'
@@ -260,6 +261,9 @@ export function ClientHostedBrowserPagePane(props: Props) {
       }
       const activeLoadFailure = loadFailureRef.current
       const observeUrl = presentDocument && !activeLoadFailure && reportsGuestUrl(state.kind)
+      if (observeUrl) {
+        rememberLiveBrowserUrl(browserTab.id, redactKagiSessionToken(metadata.url))
+      }
       if (observeUrl && pending.url !== metadata.url) {
         setUrlFromGuest(browserTab.id, metadata.url, { preserveLoadError: true })
       }

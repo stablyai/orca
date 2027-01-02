@@ -27,6 +27,14 @@ export const KEYBINDING_DEFINITION_CORE_3: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings(['Mod+L'])
   },
   {
+    id: 'browser.copyLink',
+    title: 'Copy Browser Page URL',
+    group: 'Browser',
+    scope: 'browser',
+    searchKeywords: ['shortcut', 'browser', 'copy', 'link', 'url', 'address'],
+    defaultBindings: platformBindings(['Mod+Shift+C'])
+  },
+  {
     id: 'browser.grabElement',
     title: 'Grab Page Element',
     group: 'Browser',
@@ -40,12 +48,9 @@ export const KEYBINDING_DEFINITION_CORE_3: readonly KeybindingDefinition[] = [
     group: 'Browser',
     scope: 'browser',
     searchKeywords: ['shortcut', 'browser', 'annotate', 'comment', 'element'],
-    // Why: Ctrl+Shift+C is terminal copy on Linux/Windows, including web terminals in the page.
-    defaultBindings: {
-      darwin: ['Mod+Shift+C'],
-      linux: ['Alt+Shift+N'],
-      win32: ['Alt+Shift+N']
-    }
+    // Why: Ctrl+Shift+C is terminal copy on Linux/Windows and Mod+Shift+C is browser.copyLink.
+    // Note: on the macOS Polish layout Option+Shift+N types Ń, so users on that layout may rebind it.
+    defaultBindings: platformBindings(['Alt+Shift+N'])
   },
   {
     id: 'editor.find',
