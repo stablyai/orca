@@ -38,16 +38,16 @@ const IDENTITY_NEUTRAL_KEYS = new Set([
  * Null when a config cannot be parsed, so the source of its approvals is unknown.
  */
 export function readMirroredToolApprovals(
-  systemConfig: string,
+  provided: ReadonlySet<string> | null,
   nextConfig: string,
   previouslyMirrored?: ReadonlySet<string> | null
 ): ReadonlySet<string> | null {
-  const provided = readToolApprovalHeaders(systemConfig)
   const held = readToolApprovalHeaders(nextConfig)
   return provided && held && provided.union((previouslyMirrored ?? held).intersection(held))
 }
 
-function readToolApprovalHeaders(config: string): ReadonlySet<string> | null {
+/** Null when the config cannot be parsed. */
+export function readToolApprovalHeaders(config: string): ReadonlySet<string> | null {
   if (!mayHoldToolApproval(config)) {
     return new Set()
   }
@@ -96,10 +96,13 @@ export function carryToolApprovals(
 /**
  * For seeding an empty `~/.codex` from a managed home: its approvals must not reach other homes.
  * Other settings stay as written, except that an inline table around an approval becomes a table.
+ * The approvals in `except` stay.
  */
-export function withoutToolApprovals(config: string): string {
+export function withoutToolApprovals(config: string, except?: ReadonlySet<string>): string {
   const parsed = mayHoldToolApproval(config) ? parseConfig(config) : null
-  const approvals = parsed ? listToolApprovals(parsed) : []
+  const approvals = (parsed ? listToolApprovals(parsed) : []).filter(
+    ({ header }) => !except?.has(header)
+  )
   if (approvals.length === 0) {
     return config
   }

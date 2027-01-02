@@ -4713,7 +4713,10 @@
       "conversationOpenElsewhere": "이 채팅은 다른 앱, 터미널 또는 채팅에서 열려 있습니다. 해당 위치에서 닫고 다시 시도하세요.",
       "conversationHeldByOrcaServer": "Orca의 자체 Codex 서버가 아직 이 대화를 점유하고 있습니다. 다른 Codex 채팅을 닫고 약 2분 정도 기다린 후 다시 시도하세요.",
       "permissionCheckUnavailable": "{{agent}}이(가) 도구 권한을 확인하지 못했습니다. 일부 작업이 실행되지 않았습니다. 이 채팅에서 계속할 수 있습니다.",
-      "antigravityAuthUnreachable": "Antigravity가 Google에 연결하지 못해 로그인을 확인할 수 없습니다."
+      "antigravityAuthUnreachable": "Antigravity가 Google에 연결하지 못해 로그인을 확인할 수 없습니다.",
+      "promptAnswerInvalidDate": "\"{{field}}\"에는 유효한 날짜(YYYY-MM-DD)가 필요합니다.",
+      "promptAnswerInvalidDateTime": "\"{{field}}\"에는 시간대 오프셋이 포함된 유효한 날짜와 시간(YYYY-MM-DDTHH:MM:SSZ)이 필요합니다.",
+      "promptAnswerInvalidValue": "\"{{field}}\"은(는) 유효한 답변이 아닙니다."
     },
     "fileReader": {
       "copyReviewNotes": "리뷰 메모 복사",
@@ -5217,7 +5220,8 @@
       "waitMoment": "잠시 기다리세요.",
       "mailOwnerUnconfirmed": "Orca가 이 메시지가 여전히 이 채팅을 대상으로 하는지 확인할 수 없습니다.",
       "pickDropsApprovals": "해당 에이전트는 작업 전에 승인을 요청할 수 없으며 이 채팅은 승인을 요청하므로 현재 에이전트를 계속 사용합니다.",
-      "pickUnavailable": "이 채팅을 실행하는 컴퓨터에서 해당 에이전트를 사용할 수 없어 현재 에이전트를 계속 사용합니다. 해당 컴퓨터에 설치하거나 다른 에이전트를 선택하세요."
+      "pickUnavailable": "이 채팅을 실행하는 컴퓨터에서 해당 에이전트를 사용할 수 없어 현재 에이전트를 계속 사용합니다. 해당 컴퓨터에 설치하거나 다른 에이전트를 선택하세요.",
+      "promptAnswerInvalid": "이 답변은 유효하지 않습니다."
     },
     "workerAutoClose": {
       "changeFailed": "자동 닫기 설정을 변경하지 못했습니다. 다시 시도하세요.",
@@ -5541,8 +5545,12 @@
     },
     "nativeChatText": {
       "heading": "텍스트",
-      "footer": "채팅에서 두 손가락으로 글자 크기를 조절하세요.",
+      "footer": "텍스트 크기는 각 채팅의 메뉴에도 있습니다.",
       "size": "텍스트 크기",
+      "smaller": "텍스트 작게",
+      "larger": "텍스트 크게",
+      "sizeReset": "재설정",
+      "sizeEverywhere": "모든 채팅에 적용됩니다.",
       "sizeDefault": "기본값",
       "sizePoints": "{{size}}pt",
       "sizeSpoken": "{{size}}포인트",
@@ -9996,7 +10004,8 @@
         "issueClosed": "이슈가 닫힐 때",
         "deployFinished": "배포가 끝날 때",
         "securityAlert": "보안 알림이 올 때",
-        "workflowFinished": "워크플로 실행이 끝날 때"
+        "workflowFinished": "워크플로 실행이 끝날 때",
+        "releasePublished": "릴리스가 게시될 때"
       },
       "linear": {
         "assigned": "Linear에서 할당될 때",

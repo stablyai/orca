@@ -6015,8 +6015,8 @@
             "b4cdd9314e": "画面をクリア",
             "resetTerminal": "ターミナルをリセット",
             "8c17d6786d": "ペインを閉じる",
-            "copyTerminalId": "ターミナル ID をコピー",
-            "2cf85a6a55": "ペイン ID をコピー",
+            "copyTerminalId": "ターミナル ID",
+            "2cf85a6a55": "ペイン ID",
             "06c2b0f043": "ペインのサイズを均等にする",
             "98bccf4fa2": "ペインを下に分割",
             "20e565d865": "ペインを右に分割",
@@ -6428,9 +6428,7 @@
             "cb3eadefd2": "青",
             "20baa43c05": "なし",
             "60f958ec75": "タブを固定する",
-            "417722e9c2": "タブの固定を解除する",
-            "splitTerminalRight": "ペインを右に分割",
-            "splitTerminalDown": "ペインを下に分割"
+            "417722e9c2": "タブの固定を解除する"
           },
           "TabBar": {
             "b1a132357f": "新規タブ",
@@ -6533,13 +6531,10 @@
             "left": "左",
             "down": "下",
             "up": "上",
-            "moveToPaneColumn": "タブを分割ペインに移動"
+            "moveToPaneColumn": "分割ペイン"
           },
           "EditorFileTabCloseButton": {
             "4655cf570e": "タブを閉じる"
-          },
-          "TerminalTabSplitMenuSection": {
-            "splitTerminal": "ターミナルを分割"
           },
           "TerminalTabLeadingIcon": {
             "7ab2964bea": "未読の Agent 完了"
@@ -22467,7 +22462,10 @@
         "agentSwitchDropsApprovals": "{{targetAgent}} は実行前に承認を求められないため、承認が必要な設定の間はこのチャットで引き続き {{agent}} を使用します。",
         "agentSwitchFailed": "Agent を切り替えられなかったため、このチャットでは引き続き {{agent}} を使用します。",
         "permissionCheckUnavailable": "{{agent}} はツール権限を確認できませんでした。一部の操作は実行されませんでした。このチャットで続行できます。",
-        "antigravityAuthUnreachable": "Antigravity が Google に接続できなかったため、サインインを確認できませんでした。"
+        "antigravityAuthUnreachable": "Antigravity が Google に接続できなかったため、サインインを確認できませんでした。",
+        "promptAnswerInvalidDate": "「{{field}}」には有効な日付（YYYY-MM-DD）が必要です。",
+        "promptAnswerInvalidDateTime": "「{{field}}」にはタイムゾーンオフセット付きの有効な日時（YYYY-MM-DDTHH:MM:SSZ）が必要です。",
+        "promptAnswerInvalidValue": "「{{field}}」の回答は無効です。"
       },
       "writeNotice": {
         "notDoneReadHistory": "このチャットの履歴を読み込めませんでした。",
@@ -22555,7 +22553,8 @@
         "pickDropsApprovals": "その Agent は実行前に承認を求められず、このチャットでは承認が必要なため、現在の Agent を使い続けます。",
         "pickUnavailable": "このチャットを実行しているコンピュータでは選んだ Agent を利用できないため、現在の Agent を使い続けます。そのコンピュータにインストールするか、別の Agent を選んでください。",
         "workerTaskOpen": "このチャットには実行中のワーカータスクが残っています。",
-        "waitForWorkerTask": "そのタスクが終わってからもう一度お試しください。"
+        "waitForWorkerTask": "そのタスクが終わってからもう一度お試しください。",
+        "promptAnswerInvalid": "この回答は無効です。"
       },
       "composer": {
         "planMode": "計画",
@@ -24325,7 +24324,8 @@
             "issue_closed": "Issue クローズ",
             "deploy_finished": "デプロイ完了",
             "security_alert": "セキュリティアラート",
-            "workflow_finished": "ワークフローの実行完了"
+            "workflow_finished": "ワークフローの実行完了",
+            "release_published": "リリース公開"
           },
           "slack": {
             "mentioned": "メンション",
@@ -24862,8 +24862,7 @@
         "BrowserTab": {
           "closeOthers": "その他を閉じる",
           "muteTab": "ミュート",
-          "unmuteTab": "ミュート解除",
-          "moveToSplit": "分割ペインに移動"
+          "unmuteTab": "ミュート解除"
         },
         "EditorFileTabContextMenu": {
           "closeOthers": "その他を閉じる"
@@ -25129,11 +25128,11 @@
     "terminalPane": {
       "TerminalContextMenu": {
         "copyId": "ID をコピー",
-        "copySessionId": "セッション ID をコピー",
+        "copySessionId": "セッション ID",
         "copySessionIdSuccess": "セッション ID をコピーしました",
         "copySessionIdError": "セッション ID のコピーに失敗しました",
         "copySessionIdUnavailable": "コピーできるセッション ID がありません",
-        "copyOrcaSessionId": "Orca セッション ID をコピー",
+        "copyOrcaSessionId": "Orca セッション ID",
         "orcaSessionIdTooltip": "この Agent に対する Orca の ID です。Agent CLI 独自のセッション ID とは別のものです。Agent は Orca を通じて互いを指すときにこれを使います。",
         "orcaSessionIdCopied": "Orca セッション ID をコピーしました",
         "orcaSessionIdCopyFailed": "Orca セッション ID をコピーできませんでした"
@@ -33978,6 +33977,7 @@
           "prReview": "PR レビュー",
           "prUpdate": "PR 更新",
           "securityAlert": "セキュリティアラート",
+          "release": "リリース",
           "slackReaction": "Slack の絵文字反応",
           "slackReply": "Slack 返信",
           "webhook": "Webhook"
@@ -34541,6 +34541,7 @@
         "githubDeployFinished": "デプロイが完了したとき",
         "githubSecurityAlert": "セキュリティアラート発生時",
         "githubWorkflowFinished": "ワークフローの実行が完了したとき",
+        "githubReleasePublished": "リリースが公開されたとき",
         "linearAssigned": "Linear でアサインされたとき",
         "linearMentioned": "Linear でメンションされたとき",
         "linearIssueCreated": "Linear の Issue が作成されたとき",
@@ -36836,8 +36837,7 @@
       "notItsOwn": "ほかでも使われている可能性があるため、フォルダーは残ります。",
       "changed": "変更があったため、{{name}} はまだ削除されていません。",
       "agentCopies_one": "{{agents}} はチャットの独自のコピーを保持します。",
-      "agentCopies_other": "{{agents}} はチャットの独自のコピーを保持します。",
-      "copiesLeft": "一部のチャットが {{agents}} に残っている可能性があります。"
+      "agentCopies_other": "{{agents}} はチャットの独自のコピーを保持します。"
     },
     "wish": {
       "you": "あなた",
@@ -37677,8 +37677,8 @@
     "claimFailed": "フローティングターミナルをこのウィンドウへ移動できませんでした。"
   },
   "tabWindow": {
-    "moveToNewWindow": "新規ウィンドウへ移動",
-    "moveToWindow": "ウィンドウへ移動",
+    "moveToNewWindow": "新規ウィンドウ",
+    "moveToWindow": "ウィンドウ",
     "moveGroupToNewWindow": "グループを新規ウィンドウへ移動",
     "moveGroupToWindow": "グループをウィンドウへ移動",
     "busy": "このワークスペースはすでにウィンドウ間で移動中です。",
@@ -38245,13 +38245,14 @@
     }
   },
   "tabMove": {
+    "moveTo": "移動先…",
     "busy": "このタブはまだ起動中です。しばらくしてからもう一度お試しください。",
     "stays": "このタブは元のワークスペースから移動できません。",
     "unsaved": "別のウィンドウに移動する前に、このファイルを保存してください。",
     "alreadyOpen": "このファイルはそのワークスペースですでに開いています。",
     "failed": "タブをそのワークスペースに移動できませんでした。",
     "otherHost": "タブを移動できるのは同じホスト上のワークスペース間だけです。",
-    "menuItem": "ワークスペースへ移動"
+    "menuItem": "ワークスペース"
   },
   "pullRequestSidebar": {
     "changes": "変更点",

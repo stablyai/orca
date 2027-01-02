@@ -423,7 +423,13 @@ describe('refused worktree add with real Git', () => {
   it.each([
     ['only fails', 'exit 1', false, 0],
     ['commits before it fails', 'git commit --quiet --allow-empty -m hook && exit 1', false, 1],
-    ['sounds like a refused add of an existing branch', 'git branch main || exit 1', true, 1]
+    // A locked checkout is never rolled back.
+    [
+      'locks its checkout and sounds like a refused add of an existing branch',
+      'git worktree lock "$PWD" && git branch main || exit 1',
+      true,
+      1
+    ]
   ])('reports what is left by a hook that %s', async (_case, body, reuse, branchesLeft) => {
     const f = await fixture()
     if (reuse) {
