@@ -37365,6 +37365,7 @@
     }
   },
   "activityInbox": {
+    "clearedFromList": "Cleared from list",
     "accessRequest": "{{name}} asked for access",
     "accessContext": "Access request · {{source}}",
     "caughtUp": "You’re all caught up",

@@ -1,3 +1,4 @@
+import { isActivityStatusCleared } from '@/store/slices/agent-status/live-status/activity-status-cutoff'
 import { entryWithRuntimeOrchestration } from '@/store/slices/agent-status/projection/worktree-agent-row-orchestration'
 import type {
   AgentStatusEntry,
@@ -257,12 +258,15 @@ export function resolvePaneBuild(
       )
 
   const liveTimestamp = rowEntry.stateStartedAt
+  // A live snapshot can create a thread on its own after its history was cleared. A new status
+  // or tool update brings it back, but replaying the same evidence on reconnect must not.
+  const liveState = isActivityStatusCleared(rowEntry, request.clearedAt) ? null : request.liveState
   const liveMatchesCache =
     inputsUnchanged &&
-    (request.liveState === null
+    (liveState === null
       ? cached.live === null
       : cached.live !== null &&
-        cached.live.state === request.liveState &&
+        cached.live.state === liveState &&
         cached.live.timestamp === liveTimestamp)
 
   if (inputsUnchanged && liveMatchesCache) {
@@ -279,14 +283,14 @@ export function resolvePaneBuild(
     agentAlive: request.agentAlive,
     acknowledgedAt: request.acknowledgedAt,
     clearedAt: request.clearedAt,
-    liveState: request.liveState,
+    liveState,
     migrationUnsupportedPtyId: request.migrationUnsupportedPtyId
   })
   const live: ActivityLiveAgentSnapshot | null =
-    request.liveState === null
+    liveState === null
       ? null
       : {
-          state: request.liveState,
+          state: liveState,
           timestamp: liveTimestamp,
           worktree: request.worktree,
           repo: request.repo,

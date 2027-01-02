@@ -1,5 +1,6 @@
 // Activity as an inbox (app rail on): it lists what is addressed to you, requests only you can move and
 // outcomes, read or not, until you clear them; never work that is merely running. Live progress stays on workspace cards.
+import { isActivityStatusCleared } from '@/store/slices/agent-status/live-status/activity-status-cutoff'
 import type { AppState } from '@/store/types'
 import { readWebChatMark } from '@/store/slices/agent-status/structured-sessions/chat-read-mark-aliases'
 import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
@@ -159,9 +160,14 @@ export function hasActivityInboxAgentAttention(
     reportingAgentOrchestration(source.runtimeAgentOrchestrationByPaneKey)
   for (const unsupported of Object.values(source.migrationUnsupportedByPtyId)) {
     // Only a pane with a workspace row has an Activity row to show it; child workers are never listed.
-    const paneKey = migrationUnsupportedToAgentStatusEntry(unsupported)?.paneKey
+    const entry = migrationUnsupportedToAgentStatusEntry(unsupported)
+    if (!entry) {
+      continue
+    }
+    const { paneKey } = entry
+    const clearedAt = readWebChatMark(source, 'activityClearedAtByPaneKey', paneKey) ?? 0
     if (
-      paneKey &&
+      !isActivityStatusCleared(entry, clearedAt) &&
       projection.rowWorktree(paneKey) &&
       !isChildWorkerEntry(source.agentStatusByPaneKey.get(paneKey)) &&
       runtimeOrchestration?.[paneKey] === undefined
@@ -175,10 +181,11 @@ export function hasActivityInboxAgentAttention(
     if (!worktreeId || isChildWorkerEntry(entry) || runtimeOrchestration?.[paneKey] !== undefined) {
       continue
     }
-    const mutedAt = Math.max(
-      source.acknowledgedAgentsByPaneKey[paneKey] ?? 0,
-      readWebChatMark(source, 'activityClearedAtByPaneKey', paneKey) ?? 0
-    )
+    const clearedAt = readWebChatMark(source, 'activityClearedAtByPaneKey', paneKey) ?? 0
+    if (isActivityStatusCleared(entry, clearedAt)) {
+      continue
+    }
+    const mutedAt = Math.max(source.acknowledgedAgentsByPaneKey[paneKey] ?? 0, clearedAt)
     const kind = paneAttention(entry, mutedAt, now)
     // The bot and orphan checks run only for a pane that would otherwise light the dot, so they cost nothing per heartbeat.
     if (kind === 'ask') {

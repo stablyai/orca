@@ -1,6 +1,6 @@
 import type React from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { isClearableActivityThread } from './activity-clear-completed'
+import { isClearableActivityThread, type ClearActivityThreads } from './activity-clear-completed'
 import { ActivityStatusGroupHeader } from './activity-thread-controls'
 import { ActivityThreadContextMenu } from './activity-thread-context-menu'
 import { ActivityThreadRow } from './activity-thread-row'
@@ -9,6 +9,21 @@ import type { ActivityVirtualItemDescriptor } from './activity-thread-virtual-it
 import type { ActivityGroupBy } from '#shared/agent-status/presentation/agents-view-thread-filters'
 
 type ContextMenuProps = Parameters<typeof ActivityThreadContextMenu>[0]
+
+function middleClickOnCard(event: React.MouseEvent<HTMLDivElement>): boolean {
+  const target = event.target
+  // Portaled hover content also bubbles through the React tree.
+  return (
+    event.button === 1 &&
+    !event.defaultPrevented &&
+    target instanceof Element &&
+    event.currentTarget.contains(target) &&
+    !!target.closest('[role="listitem"]') &&
+    !target.closest(
+      'a, button, input, textarea, select, [role="button"], [role="link"], [contenteditable="true"]'
+    )
+  )
+}
 
 export function ActivityThreadVirtualRow({
   item,
@@ -46,7 +61,7 @@ export function ActivityThreadVirtualRow({
   onMarkThreadsRead: ContextMenuProps['onMarkManyRead']
   onMarkThreadsUnread: ContextMenuProps['onMarkManyUnread']
   onClearThread: ContextMenuProps['onClear']
-  onClearThreads: ContextMenuProps['onClearMany']
+  onClearThreads: ClearActivityThreads
   canJumpToWorkspace: (thread: AgentPaneThread) => boolean
   canMarkThreadUnread: (thread: AgentPaneThread) => boolean
   compactMode: boolean
@@ -92,7 +107,22 @@ export function ActivityThreadVirtualRow({
     >
       {(menuOpen) => (
         // Wrap the row: stacking two Radix triggers on its hover target would compose their refs.
-        <div className="pb-0.5">
+        <div
+          className="pb-0.5"
+          onMouseDown={(event) => {
+            if (middleClickOnCard(event)) {
+              // Stop Chromium from starting auto-scroll before auxclick.
+              event.preventDefault()
+            }
+          }}
+          onAuxClick={(event) => {
+            if (middleClickOnCard(event)) {
+              event.preventDefault()
+              event.stopPropagation()
+              onClearThreads(getContextMenuTargets?.(item.thread) ?? [item.thread], 'dismiss')
+            }
+          }}
+        >
           <ActivityThreadRow
             thread={item.thread}
             selected={isOpen}

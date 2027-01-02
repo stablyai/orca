@@ -37308,6 +37308,7 @@
     }
   },
   "activityInbox": {
+    "clearedFromList": "已从列表中清除",
     "accessRequest": "{{name}} 请求访问权限",
     "accessContext": "访问请求 · {{source}}",
     "caughtUp": "已全部处理",
