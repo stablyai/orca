@@ -154,7 +154,7 @@ export function botItemAskCardDraftsClock(): number {
   return clock
 }
 
-/** Advances the shared read-order clock for sibling item draft stores (legacy held answers). */
+/** Advances the shared read-order clock for sibling item draft stores. */
 export function bumpBotItemDraftClock(): number {
   return ++clock
 }
@@ -325,8 +325,7 @@ export function retireBotItemAskCardDraft(
 
 export type ListedBotItem = Pick<BotItem, 'uid' | 'status'> & Partial<Pick<BotItem, 'question'>>
 
-/** Classifies whether an item's ask draft is over from one list read; pass `counts` only on
- *  unfiltered first pages. */
+/** Classifies an item's ask from one list read; pass `counts` only on unscoped first pages. */
 export function botItemListRetirer(
   items: readonly ListedBotItem[],
   counts?: Partial<Record<BotItemStatus, number>>
@@ -335,8 +334,15 @@ export function botItemListRetirer(
   for (const item of items) {
     byUid.set(item.uid, item)
   }
+  // Empty `{}` can be BotItemsListReadSchema's `.catch({})` fallback; fail closed unless non-empty.
+  const validCounts =
+    counts !== undefined &&
+    Object.keys(counts).length > 0 &&
+    Object.values(counts).every(
+      (value) => typeof value === 'number' && Number.isFinite(value) && value >= 0
+    )
   let returnedOpen = 0
-  if (counts !== undefined) {
+  if (validCounts) {
     for (const item of byUid.values()) {
       if (isOpenBotItemStatus(item.status)) {
         returnedOpen += 1
@@ -344,7 +350,7 @@ export function botItemListRetirer(
     }
   }
   const openComplete =
-    counts !== undefined &&
+    validCounts &&
     returnedOpen ===
       BOT_ITEM_OPEN_STATUSES.reduce((total, status) => total + (counts[status] ?? 0), 0)
   return (uid, askId) => {
@@ -365,9 +371,7 @@ export function botItemListRetirer(
   }
 }
 
-/** Drops off-page cards a list read shows over: closed items, items absent from a complete
- *  unfiltered first-page open set, and open Needs you items whose newer ask with decisions leaves
- *  no unsent words to rescue. Open non-Needs-you items stay untouched. */
+/** Retires off-page cards closed, absent from a complete open set, or replaced without words. */
 export function retireClosedBotItemAskCardDrafts(
   hostKey: string,
   botId: string,
@@ -382,13 +386,15 @@ export function retireClosedBotItemAskCardDrafts(
   const retire = botItemListRetirer(items, counts)
   for (const [uid, draft] of cards) {
     const itemKey = botItemAskCardKey(hostKey, botId, uid)
-    if (draft.at > askedAt || onPage.has(itemKey)) {
+    if (draft.at > askedAt || draft.recording !== undefined || onPage.has(itemKey)) {
       continue
     }
     const reason = retire(uid, draft.askId)
     if (reason === 'closed' || (reason === 'replaced' && unsentWords(draft) === '')) {
       dropDraft(itemKey)
-      sessionBotItemReplyTargets.write(botItemReplyTargetKey(itemKey), '')
+      if (reason === 'closed') {
+        sessionBotItemReplyTargets.write(botItemReplyTargetKey(itemKey), '')
+      }
     }
   }
 }

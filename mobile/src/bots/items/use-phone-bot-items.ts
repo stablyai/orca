@@ -112,6 +112,7 @@ export function usePhoneBotItems({
   hostKey,
   botId,
   chatIds,
+  allPeople = false,
   showing,
   reads
 }: {
@@ -122,6 +123,8 @@ export function usePhoneBotItems({
   botId: string
   /** These chats' items (the filter); null for all. */
   chatIds: readonly string[] | null
+  /** True only when the host lists every person's items (owner, not shareViewer). */
+  allPeople?: boolean
   showing: boolean
   /** The route's item read count (`itemReads`): each items or workers notice, reconnect or foreground. */
   reads: number
@@ -159,8 +162,7 @@ export function usePhoneBotItems({
     const askedAt = botItemAskCardDraftsClock()
     void readBotItems(client, botId, { chatIds }).then((answer) => {
       if (answer.kind === 'read') {
-        const counts = chatIds === null ? answer.value.counts : undefined
-        // Whether shown or not, the host's read tells which cards and legacy held answers are over.
+        const counts = chatIds === null && allPeople ? answer.value.counts : undefined
         retireClosedBotItemAskCardDrafts(hostKey, botId, answer.value.items, askedAt, counts)
         retireClosedPhoneBotItemHeldAnswers(hostKey, botId, answer.value.items, askedAt, counts)
       }
@@ -181,7 +183,19 @@ export function usePhoneBotItems({
     return () => {
       current = false
     }
-  }, [client, hostKey, botId, chatIds, key, queryClient, queryKey, showing, reads, attempt])
+  }, [
+    client,
+    hostKey,
+    botId,
+    chatIds,
+    allPeople,
+    key,
+    queryClient,
+    queryKey,
+    showing,
+    reads,
+    attempt
+  ])
 
   const read = cached ?? null
   const noteSeen = useCallback(

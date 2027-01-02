@@ -68,9 +68,11 @@ function useHeldDraft(scopeKey: string): { draft: string; setDraft: (next: strin
       return
     }
     const colon = scopeKey.lastIndexOf(':')
-    const hasPrefix = scopeKey.startsWith(SCOPE_PREFIX) && colon > SCOPE_PREFIX.length
-    const itemKey = hasPrefix ? scopeKey.slice(SCOPE_PREFIX.length, colon) : ''
-    const askId = hasPrefix ? scopeKey.slice(colon + 1) : ''
+    const itemKey =
+      scopeKey.startsWith(SCOPE_PREFIX) && colon > SCOPE_PREFIX.length
+        ? scopeKey.slice(SCOPE_PREFIX.length, colon)
+        : ''
+    const askId = itemKey ? scopeKey.slice(colon + 1) : ''
     const nul = itemKey.lastIndexOf('\0')
     const bot = nul > 0 && nul < itemKey.length - 1 ? itemKey.slice(0, nul) : ''
     if (bot) {
@@ -78,7 +80,10 @@ function useHeldDraft(scopeKey: string): { draft: string; setDraft: (next: strin
     }
     return () => {
       releaseDurableDraftFieldSlot(row)
-      if (bot && askId && readDurableDraftFields(row).held) {
+      if (!bot) {
+        return
+      }
+      if (askId && readDurableDraftFields(row).held) {
         const rows = offPageHeldRows.get(bot) ?? new Map<string, OffPageHeldRow>()
         rows.set(row, {
           itemKey,
@@ -87,7 +92,7 @@ function useHeldDraft(scopeKey: string): { draft: string; setDraft: (next: strin
           at: bumpBotItemDraftClock()
         })
         offPageHeldRows.set(bot, rows)
-      } else if (bot) {
+      } else {
         dropOffPageHeldRow(bot, row)
       }
     }
@@ -95,7 +100,7 @@ function useHeldDraft(scopeKey: string): { draft: string; setDraft: (next: strin
   return { draft, setDraft }
 }
 
-/** Retires loaded off-page legacy `itemAnswers` rows shown closed, gone, or replaced. */
+/** Retires loaded off-page legacy `itemAnswers` rows only when the item is closed or gone. */
 export function retireClosedPhoneBotItemHeldAnswers(
   hostKey: string,
   botId: string,
@@ -113,7 +118,7 @@ export function retireClosedPhoneBotItemHeldAnswers(
     if (entry.at > askedAt || isBotItemAskCardOnPage(entry.itemKey)) {
       continue
     }
-    if (retire(entry.uid, entry.askId) !== null) {
+    if (retire(entry.uid, entry.askId) === 'closed') {
       updateDurableDraftField(row, 'held', '')
       releaseDurableDraftFieldSlot(row)
       dropOffPageHeldRow(bot, row)

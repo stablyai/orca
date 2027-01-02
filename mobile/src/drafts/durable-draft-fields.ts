@@ -84,6 +84,7 @@ function slotFor(key: string, hostId?: string): Slot {
           return
         }
         slot.fields = { ...Object.fromEntries(restored), ...slot.fields }
+        keepDurableDraftRow(key)
         notify(slot)
       },
       adopt: (saved, before) => {
@@ -94,6 +95,9 @@ function slotFor(key: string, hostId?: string): Slot {
           ...Object.entries(theirs).filter(([name]) => live[name] === was[name]),
           ...Object.entries(live).filter(([name, text]) => text !== was[name])
         ])
+        if (Object.keys(slot.fields).length > 0) {
+          keepDurableDraftRow(key)
+        }
         notify(slot)
       }
     })
@@ -207,7 +211,11 @@ export function releaseDurableDraftFieldSlot(key: string): void {
     return
   }
   releaseDurableDraftRow(key, () => {
-    if (slots.get(key) === slot) {
+    if (
+      slots.get(key) === slot &&
+      slot.listeners.size === 0 &&
+      Object.keys(slot.fields).length === 0
+    ) {
       slots.delete(key)
     }
   })
