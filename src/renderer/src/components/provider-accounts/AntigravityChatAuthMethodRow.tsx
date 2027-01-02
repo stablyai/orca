@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { AlertCircle, MoreHorizontal, RefreshCw } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import { Button } from '../ui/button'
 import {
   DropdownMenu,
@@ -8,6 +9,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger
 } from '../ui/dropdown-menu'
+import { LoadingSpinner } from '../ui/LoadingSpinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { AccountCard } from '../settings/accounts/account-card'
 import { joinAccountDetails } from '../settings/accounts/scope/accounts-pane-runtime'
@@ -100,6 +102,9 @@ export function AntigravityChatAuthMethodRow({
           open={open}
           onOpenChange={(next) => setOpen(next && !auth.pending)}
         >
+          <span role="status" className="sr-only">
+            {auth.pending ? t('settings.repositoryFormatter.saving', 'Saving…') : null}
+          </span>
           <Tooltip>
             <TooltipTrigger asChild>
               <DropdownMenuTrigger asChild>
@@ -109,10 +114,22 @@ export function AntigravityChatAuthMethodRow({
                   size="icon-toolbar"
                   // Not `disabled`: focus returns here when the menu closes while the switch saves.
                   aria-disabled={auth.pending || undefined}
-                  className="aria-disabled:cursor-default"
+                  // Also keeps the button in view while saving; see ACCOUNT_ROW_REVEAL_CLASS.
+                  aria-busy={auth.pending || undefined}
+                  className="relative aria-disabled:cursor-default"
                   aria-label={moreLabel}
                 >
-                  <MoreHorizontal className="size-4" />
+                  <MoreHorizontal
+                    className={cn(
+                      'size-4',
+                      auth.pending && 'opacity-0 transition-opacity delay-200 duration-0'
+                    )}
+                  />
+                  {auth.pending && (
+                    <span className="absolute inline-flex text-foreground transition-opacity delay-200 duration-0 starting:opacity-0">
+                      <LoadingSpinner className="size-4" />
+                    </span>
+                  )}
                 </Button>
               </DropdownMenuTrigger>
             </TooltipTrigger>
