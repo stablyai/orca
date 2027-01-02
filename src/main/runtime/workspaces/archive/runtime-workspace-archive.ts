@@ -2,18 +2,18 @@ import {
   getRepoExecutionHostId,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
+} from '#shared/execution-host/execution-host'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import {
   keptCheckoutCertainty,
   type RemoveWorktreeResult,
   type SetupDecision
-} from '../../../../shared/worktree/create-types'
-import { splitWorktreeId, worktreeIdentityKey } from '../../../../shared/worktree/id'
-import type { Worktree } from '../../../../shared/worktree/types'
+} from '#shared/worktree/create-types'
+import { splitWorktreeId, worktreeIdentityKey } from '#shared/worktree/id'
+import type { Worktree } from '#shared/worktree/types'
 import { invalidateAuthorizedRootsCacheForRepo } from '../../../workspaces/authorized-roots/registered-worktree-roots-scoped-invalidation'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
-import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import { assertWslMoveRepoWritable } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { findPendingWorktreeRemovalConflict } from '../../../workspaces/removal/worktree-removal-table'
 import { withProjectWorktreeCreate } from '../../../workspaces/creation/worktree-create-in-flight'
@@ -27,31 +27,31 @@ import {
   type RuntimeWorktreeLifecycleEvent
 } from '../lifecycle/worktree-lifecycle-event'
 import type { UnattendedSetupTrustContext } from '../../../workspace-hooks/effective-hook-config'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { LocalProjectGhExecOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { WORKSPACE_SELECTOR_NOT_FOUND } from '../catalog/workspace-selector-candidates'
 
-export type ArchiveManagedWorktreeResult = {
+type ArchiveManagedWorktreeResult = {
   worktreeId: string
   path: string
   branch: string
   warning?: string
 }
 
-export type RestoreArchivedWorktreeResult = {
+type RestoreArchivedWorktreeResult = {
   worktree: Worktree
   warning?: string
 }
 
-export type ArchiveManagedWorktreeOptions = Pick<
+type ArchiveManagedWorktreeOptions = Pick<
   RemoveManagedWorktreeOptions,
-  'hostId' | 'resolvedTarget' | 'beforePtyStop'
+  'hostId' | 'resolvedTarget' | 'beforePtyStop' | 'afterPtyStop'
 >
 
-export type RestoreArchivedWorktreeOptions = { hostId?: string; setupDecision?: SetupDecision }
+type RestoreArchivedWorktreeOptions = { hostId?: string; setupDecision?: SetupDecision }
 
-export type RuntimeWorkspaceArchiveHost = {
+type RuntimeWorkspaceArchiveHost = {
   requireStore(): RuntimeStore
   resolveRemovalTarget(
     selector: string,
@@ -121,7 +121,8 @@ export class RuntimeWorkspaceArchive {
           waitForBackgroundRemoval: true,
           resolvedTarget: target,
           ...(options.hostId ? { hostId: options.hostId } : {}),
-          beforePtyStop: options.beforePtyStop
+          beforePtyStop: options.beforePtyStop,
+          afterPtyStop: options.afterPtyStop
         })
         if (removal.replacementCheckoutAtPath) {
           throw new Error(

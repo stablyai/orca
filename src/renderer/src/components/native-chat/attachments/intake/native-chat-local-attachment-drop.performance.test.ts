@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { StoreLocalChatImageResult } from '../../../../../../shared/file-import/native-file-drop-preparation'
-import { countIo } from '../../../../../../shared/testing/operation-count.test-support'
+import type { StoreLocalChatImageResult } from '#shared/file-import/native-file-drop-preparation'
+import { countIo } from '#shared/testing/operation-count.test-support'
 import { clearIntakeRefusals, getIntakeRefusals } from '../uploads/native-chat-upload-refusal-copy'
 import { attachNativeChatLocalAttachmentPaths } from './native-chat-local-attachment-drop'
 

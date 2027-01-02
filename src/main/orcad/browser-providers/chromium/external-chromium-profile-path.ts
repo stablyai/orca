@@ -4,7 +4,7 @@ import { basename, join } from 'node:path'
 import { parse as parseYaml } from 'yaml'
 import type { ExternalChromiumLaunch } from './external-chromium-browser-session'
 
-export type ExternalChromiumProfileEnvironment = {
+type ExternalChromiumProfileEnvironment = {
   platform: NodeJS.Platform
   /** snapd mounts snaps at /snap, or /var/lib/snapd/snap on distros without a root /snap. */
   snapRoots: readonly string[]

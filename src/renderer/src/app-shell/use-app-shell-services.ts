@@ -18,7 +18,7 @@ import { useTeammateViewLifetime } from '../runtime/teammate-view/teammate-view-
 import { useHostStructuredAgentsSync } from '../runtime/native-chat/agent-catalogs/host-structured-agents-sync'
 import { useCodexThreadNamesRefresh } from '../components/native-chat/session/status/codex-thread-names-refresh'
 import { useHostModelCatalogSnapshotsSync } from '../runtime/native-chat/model-catalogs/host-model-catalog-snapshots-sync'
-import { useRemoteRuntimeRecoveryTriggers } from '../runtime/hosts/connections/use-remote-runtime-recovery-triggers'
+import { useRemoteRuntimeRecoveryTriggers } from '../components/terminal-pane/pty-transport/remote-runtime/recovery/use-remote-runtime-recovery-triggers'
 import { useTerminalViewerColorPublication } from '../components/terminal-pane/appearance/use-terminal-viewer-color-publication'
 import { useBotHomeTabPlacement } from '../components/bots/home-chat/bot-home-tab-placement'
 import { useUnsavedEditorHostReport } from '../runtime/workspace-cleanup/unsaved-editor-host-report'

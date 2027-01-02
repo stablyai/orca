@@ -43,6 +43,7 @@ function createFolderRemoval(options: { botHome?: boolean } = {}) {
     getStore: () => store,
     resolveRepo: vi.fn(),
     notifyReposChanged: vi.fn(),
+    assertNoLiveChildWorker: vi.fn(),
     resolveFolderConnectionId: () => null,
     teardownFolderWorkspacePtys: vi.fn(async () => {
       steps.push('stop terminals')

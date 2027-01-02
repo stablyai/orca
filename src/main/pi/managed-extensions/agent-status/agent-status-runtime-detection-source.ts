@@ -49,6 +49,8 @@ export function getPiAgentStatusRuntimeDetectionSourceLines(kind: PiAgentKind): 
     ...getPiOmpRuntimeDetectionSourceLines(`/hook/${kind}`),
     '',
     'function resolveHookPath(ompRuntime: boolean): string {',
+    '  const customPath = process.env.ORCA_CUSTOM_HOOK_PATH',
+    "  if (customPath && customPath.startsWith('/hook/custom/pi/')) return customPath",
     '  // Bare-shell OMP may run inside a configured Pi pane.',
     "  if (ompRuntime) return '/hook/omp'",
     '  return CONFIGURED_HOOK_PATH',

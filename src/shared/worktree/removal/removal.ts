@@ -1,5 +1,5 @@
 import type { ExecutionHostId } from '../../execution-host/execution-host'
-import type { GitWorktreeInfo, Worktree } from '../types'
+import type { GitWorktreeInfo } from '../types'
 import {
   ARCHIVE_HOOK_FAILED_REMOVAL_PREFIX,
   isArchiveHookRemovalError
@@ -264,13 +264,12 @@ export function isStructuredSessionForceDeleteReason(
 // The same repoId::path can exist on several hosts. Route destructive removals to the confirmed row’s required host, never the active workspace’s host (STA-4343).
 
 /** Require an explicit host claim for destructive removal. null deliberately means the confirmed legacy row declares no host. */
-export type WorktreeRemovalTarget = {
+export type WorktreeOnHost = {
   id: string
   executionHostId: ExecutionHostId | null
 }
 
-export function toWorktreeRemovalTarget(
-  worktree: Pick<Worktree, 'id' | 'hostId'>
-): WorktreeRemovalTarget {
-  return { id: worktree.id, executionHostId: worktree.hostId ?? null }
+export type WorktreeRemovalTarget = WorktreeOnHost & {
+  /** The checkout the person was shown; null when its host gave none. */
+  checkoutId: string | null
 }

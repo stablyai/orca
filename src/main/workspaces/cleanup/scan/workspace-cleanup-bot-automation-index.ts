@@ -2,9 +2,9 @@
 import type { Automation } from '#shared/automations/automation-definition'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
-import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
+import type { RuntimeEvents } from '../../../runtime/events/runtime-events-contract'
 
-export type BotAutomationRunLookup =
+type BotAutomationRunLookup =
   | { status: 'ok'; run: AutomationRun | undefined }
   | { status: 'unverified' }
 
@@ -19,7 +19,7 @@ export type BotAutomationIndex = {
   recurringBotTargetWorktreeIds?: ReadonlySet<string>
 }
 
-export type PassBotAutomationIndex = {
+type PassBotAutomationIndex = {
   read: () => BotAutomationIndex
   dispose: () => void
 }
@@ -93,20 +93,19 @@ export function buildBotAutomationIndex(store: RuntimeStore): BotAutomationIndex
  */
 export function createPassBotAutomationIndex(
   store: RuntimeStore,
-  runtime?: Pick<OrcaRuntimeService, 'onClientEvent'>
+  runtime?: { parts: { events: Pick<RuntimeEvents, 'clientEvents'> } }
 ): PassBotAutomationIndex {
   let cached: BotAutomationIndex | null = null
-  const unsubscribe =
-    typeof runtime?.onClientEvent === 'function'
-      ? runtime.onClientEvent(
-          (event) => {
-            if (event.type === 'automationsChanged') {
-              cached = null
-            }
-          },
-          { consumesTerminalSideEffects: false }
-        )
-      : null
+  const unsubscribe = runtime
+    ? runtime.parts.events.clientEvents.on(
+        (event) => {
+          if (event.type === 'automationsChanged') {
+            cached = null
+          }
+        },
+        { consumesTerminalSideEffects: false }
+      )
+    : null
   return {
     read: () => {
       cached ??= buildBotAutomationIndex(store)

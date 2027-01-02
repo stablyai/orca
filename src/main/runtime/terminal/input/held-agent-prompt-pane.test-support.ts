@@ -1,5 +1,5 @@
 import { OrcaRuntimeService } from '../../orca-runtime'
-import { AGENT_PROMPT_BRACKETED_PASTE_END } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
+import { AGENT_PROMPT_BRACKETED_PASTE_END } from '#shared/agent-launch/startup/agent-prompt-injection'
 import type { RuntimeAgentPromptWriteOptions } from './agent-prompt-write-options'
 
 type HeldPromptPaneOptions = {
@@ -23,7 +23,7 @@ export async function startHeldPromptPane(options: HeldPromptPaneOptions) {
     runtime.parts.ingestion.onPtyData(ptyId, chunk, ++now)
   }
   const bareEnters = (): number => writes.filter((chunk) => chunk === '\r').length
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: (_ptyId: string, data: string) => {
       writes.push(data)
       const screen = data.includes(AGENT_PROMPT_BRACKETED_PASTE_END)

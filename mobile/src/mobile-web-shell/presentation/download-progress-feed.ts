@@ -4,7 +4,7 @@ export type DownloadProgressFeed = {
   readonly subscribe: (listener: (fraction: number) => void) => () => void
 }
 
-export type PublishedDownloadProgressFeed = DownloadProgressFeed & {
+type PublishedDownloadProgressFeed = DownloadProgressFeed & {
   readonly publish: (fraction: number) => void
 }
 

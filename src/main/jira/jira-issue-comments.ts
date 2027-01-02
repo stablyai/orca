@@ -1,14 +1,14 @@
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import { requireStrictJiraSite } from './jira-read-failure'
-import type { JiraComment } from '../../shared/jira/jira-types'
+import type { JiraComment } from '#shared/jira/jira-types'
 import {
   JIRA_IMAGE_MAX_BYTES,
   JIRA_IMAGE_MAX_REFERENCES,
   type JiraMediaFormat
-} from '../../shared/jira/jira-attachment-image'
+} from '#shared/jira/jira-attachment-image'
 import { acquire, release } from './request-queue'
 import { apiBasePath, jiraRequest, type JiraClientForSite } from './authenticated-request'
-import { clearToken, getClients, isAuthError } from './client'
+import { getClients, isAuthError } from './client'
 import {
   adfToMarkdownText,
   collectAdfMediaAttrs,
@@ -148,7 +148,6 @@ export async function getIssueComments(
     mediaRequest = await collectCommentMediaRequest(entry, key, comments, mediaFormat)
   } catch (error) {
     if (isAuthError(error)) {
-      await clearToken(entry)
       throw error
     }
     console.warn('[jira] getIssueComments failed:', error)

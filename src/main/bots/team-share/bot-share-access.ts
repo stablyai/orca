@@ -1,5 +1,6 @@
 // What the host's share list changes for teammates' access: who is removed loses their devices, and a
 // teammate reads the shared bot without the list of whom else it is shared with.
+import { isOfAccount } from './teammate-automations'
 import type {
   Bot,
   BotDiscordLink,
@@ -10,20 +11,28 @@ import type {
   BotTelegramLink,
   BotWakeConnectionField
 } from '../../../shared/bot-types'
-import { botShareUsable, type BotShare } from '../../../shared/bots/sharing/bot-team-shares'
+import {
+  botShareJoined,
+  botShareUsable,
+  type BotShare
+} from '../../../shared/bots/sharing/bot-team-shares'
 import {
   botAccountDisplayName,
   botHome,
   botHomeStartedAt,
   type BotHomeOf
 } from '../../../shared/bots/chats/bot-home-of'
+import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type {
   BotShareProvisionedPhone,
   BotShareProvisionPhoneParams
 } from '../../../shared/bots/sharing/bot-share-phone'
 import type { BotHostUpdates } from '../../../shared/rpc-contract/bots-params'
-import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
+import {
+  teammateMayChangeBot,
+  type BotShareCallerScope
+} from '../../runtime/rpc/callers/rpc-caller-scope'
 import type { BotShareOfferMint } from '../sharing/bot-team-share-deliveries'
 import type { AccountPhone } from '../../runtime/rpc/server/pairing/device-entry'
 import type { MobilePairingOffer } from '../../runtime/rpc/server/runtime-rpc-pairing-types'
@@ -75,24 +84,49 @@ export function botSharedWithAccount(
   bots: readonly Pick<Bot, 'id' | 'shares'>[],
   grant: { botId: string; accountId: string }
 ): boolean {
-  const bot = bots.find((entry) => entry.id === grant.botId)
+  return usableShareOf(bots, grant) !== undefined
+}
+
+/** Whether a share device counts: for the share its accept was for alone, whatever its person has by
+ *  now. A row from before rows kept that stands on a share by hand. */
+export function shareDeviceGranted(
+  bots: readonly Pick<Bot, 'id' | 'shares'>[],
+  device: { botId: string; accountId: string; acceptedShareId?: string }
+): boolean {
+  const shareId = usableShareOf(bots, device)?.shareId
   return (
-    bot?.shares?.some(
-      (share) =>
-        share.kind === 'account' && share.accountId === grant.accountId && botShareUsable(share)
-    ) ?? false
+    shareId !== undefined &&
+    (device.acceptedShareId ? device.acceptedShareId === shareId : !isTeamShareId(shareId))
   )
+}
+
+/** The viewer's own role and whom a Member asks; for full access, the permission new chats start with. */
+export type BotShareViewerRole = Pick<
+  NonNullable<Bot['shareViewer']>,
+  'role' | 'ownerConnects' | 'admins' | 'agentPermission'
+>
+
+function usableShareOf(
+  bots: readonly Pick<Bot, 'id' | 'shares'>[],
+  { botId, accountId }: { botId: string; accountId: string }
+): BotShare | undefined {
+  return bots
+    .find((entry) => entry.id === botId)
+    ?.shares?.find(
+      (share) => share.kind === 'account' && share.accountId === accountId && botShareUsable(share)
+    )
 }
 
 /** The bots a teammate's share connection lists: the shared bot alone, with only what its row, avatar
  *  and chats show, their own Home Chat in the Home slot, and its people by display name (else email),
- *  as the Items filter and People tab show them (`shareViewer`); no invites. Its connectors, settings
+ *  as the Items filter and People tab show them (`shareViewer`, with the viewer's role); no invites. Its connectors, settings
  *  and the owner's chats stay on this host; the fields a Bot requires read empty, as for a shared
  *  agent whose host hasn't answered yet. */
 export function botShareListedBots(
   bots: readonly Bot[],
-  scope: Pick<BotShareCallerScope, 'botId' | 'accountId' | 'viewsOwnerList'>,
-  ownerName: string | null = null
+  scope: Omit<BotShareCallerScope, 'kind'>,
+  ownerName: string | null = null,
+  viewerRole: BotShareViewerRole = {}
 ): Bot[] {
   // Their own Home; on their view of the owner's workspace, his.
   const viewedHome: BotHomeOf = scope.viewsOwnerList ? 'owner' : { accountId: scope.accountId }
@@ -112,6 +146,8 @@ export function botShareListedBots(
       avatarRevision: bot.avatarRevision,
       avatarRevisionEpoch: bot.avatarRevisionEpoch,
       paused: bot.paused,
+      codeWork: bot.codeWork,
+      questions: bot.questions,
       createdAt: bot.createdAt,
       updatedAt: bot.updatedAt,
       notifications: { needsPermission: false, taskComplete: false, couldNotFinish: false },
@@ -127,10 +163,12 @@ export function botShareListedBots(
           }
         : {}),
       ...botShareConnectorFields(bot),
+      ...(teammateMayChangeBot(scope) ? botShareSettingsFields(bot) : {}),
       chatSessionId: botHome(bot, viewedHome),
       chatStartedAt: botHomeStartedAt(bot, viewedHome),
       shareViewer: {
         accountId: scope.accountId,
+        ...viewerRole,
         ownerName: ownerName?.trim() || null,
         ...(bot.chatSessionId
           ? { ownerHomeSessionId: bot.chatSessionId, ownerHomeStartedAt: bot.chatStartedAt }
@@ -139,6 +177,19 @@ export function botShareListedBots(
       }
     }))
 }
+
+/** The settings a teammate with full access changes, as the owner's page reads them. The owner's own
+ *  notices stay theirs. */
+const botShareSettingsFields = (bot: Bot) => ({
+  launch: bot.launch,
+  permissionMode: bot.permissionMode,
+  lookAround: bot.lookAround,
+  tidyUp: bot.tidyUp,
+  itemsStale: bot.itemsStale,
+  projectId: bot.projectId,
+  projectSecretGrants: bot.projectSecretGrants,
+  skillProjects: bot.skillProjects
+})
 
 /** Where the agent is connected and who may ask it there, as the owner's Connectors list reads it;
  *  field by field, without the account each link was made under. */
@@ -196,6 +247,12 @@ function botShareConnectorFields(bot: Bot): Pick<Bot, 'members' | 'google' | 'go
     teamsCompanies: bot.teamsCompanies?.map(teamsLink),
     telegramBots: bot.telegramBots?.map(telegramLink),
     larkApps: bot.larkApps?.map(larkLink),
+    pluginAccounts: bot.pluginAccounts?.map(({ id, pluginKey, appName, name }) => ({
+      id,
+      pluginKey,
+      appName,
+      ...(name !== undefined ? { name } : {})
+    })),
     ...(bot.google !== undefined ? { google: bot.google } : {}),
     ...(bot.googleAccounts ? { googleAccounts: [...bot.googleAccounts] } : {})
   }
@@ -207,7 +264,7 @@ type BotShareViewerTeammate = NonNullable<Bot['shareViewer']>['teammates'][numbe
  *  is set), with their Home once opened. A pending invite never reaches them. */
 function joinedTeammates(bot: Pick<Bot, 'shares'>): BotShareViewerTeammate[] {
   return (bot.shares ?? []).flatMap((share) =>
-    share.kind === 'account' && botShareUsable(share) && share.acceptedAt !== undefined
+    share.kind === 'account' && botShareJoined(share)
       ? [
           {
             accountId: share.accountId,
@@ -223,13 +280,16 @@ function joinedTeammates(bot: Pick<Bot, 'shares'>): BotShareViewerTeammate[] {
 }
 
 /** The running automations made for that teammate on the agent, which their removal pauses. */
-export function automationsOfTeammate(
+function automationsOfTeammate(
   automations: readonly Pick<Automation, 'id' | 'enabled' | 'bot'>[],
   botId: string,
-  accountId: string
+  accountId: string,
+  onTeam: boolean
 ): string[] {
   return automations.flatMap((automation) =>
-    automation.enabled && automation.bot?.botId === botId && automation.bot.home === accountId
+    automation.enabled &&
+    automation.bot?.botId === botId &&
+    (automation.bot.home === accountId || isOfAccount(automation.bot, accountId, onTeam))
       ? [automation.id]
       : []
   )
@@ -248,6 +308,8 @@ export async function removeBotShare(
       list: () => readonly Pick<Automation, 'id' | 'enabled' | 'bot'>[]
       pause: (ids: readonly string[]) => Promise<void>
     }
+    /** As in `teammateOf`: the team has or had the bot. */
+    onTeam: boolean
   },
   botId: string,
   shareId: string
@@ -258,7 +320,12 @@ export async function removeBotShare(
     return { shares: (saved.shares ?? []).filter((share) => share !== removed) }
   })
   if (removed?.kind === 'account') {
-    const theirs = automationsOfTeammate(deps.automations.list(), botId, removed.accountId)
+    const theirs = automationsOfTeammate(
+      deps.automations.list(),
+      botId,
+      removed.accountId,
+      deps.onTeam
+    )
     if (theirs.length > 0) {
       await deps.automations.pause(theirs)
     }

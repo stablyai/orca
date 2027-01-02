@@ -1,6 +1,6 @@
 // `orca bot asks` as text: one line per ask, newest first.
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
-import { BOT_CHAT_ID_PREFIX } from '../../shared/bots/chats/bot-chat-row'
+import { BOT_CHAT_ID_PREFIX } from '#shared/bots/chats/bot-chat-row'
 import { ago, oneLine } from '../workspaces/worktree-ps-format'
 
 type BotAsksResult = RpcResultByMethod['bots.asks']

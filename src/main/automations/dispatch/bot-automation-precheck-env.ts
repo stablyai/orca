@@ -11,6 +11,12 @@ export type BotPrecheckHomeOf = (
   target: Pick<AutomationBotTarget, 'chat' | 'home'>
 ) => BotHomeOf | null
 
+/** Why the person an automation is for may have no command run for it, if so. */
+export type BotPrecheckRefusal = (
+  bot: Pick<Bot, 'id' | 'shares'>,
+  target: Pick<AutomationBotTarget, 'home'>
+) => string | null
+
 type PrecheckBot = Pick<Bot, 'chatSessionId' | 'shares' | 'shareViewer' | 'folderWorkspaceId'>
 
 /** The bot chat a local precheck runs as, so `orca slack` / `orca bot …` resolve without --bot. */

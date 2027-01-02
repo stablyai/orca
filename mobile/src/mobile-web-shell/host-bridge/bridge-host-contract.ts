@@ -3,7 +3,7 @@ import type { BridgeAppFrame } from '../bridge/page-lifecycle/bridge-app-resumed
 import type {
   ConnectorLinkDeepLink,
   ConnectorLinkSource
-} from '../../../../src/shared/connectors/connector-return-link-url'
+} from '#shared/connectors/connector-return-link-url'
 import type { HostStatusReply } from '../../transport/hosts/host-status-reply-schema'
 import type {
   BridgeTerminalKeyId,
@@ -23,8 +23,10 @@ import type {
   BridgeInitHost,
   BridgeUiLocale
 } from '../bridge/protocol/bridge-envelope'
+import type { BridgeAppFacts } from '../bridge/app-page/bridge-app-page'
 import type { BridgeInitRoute } from '../bridge/protocol/bridge-init-route'
 import type { BridgeClearableRouteParam } from '../bridge/page-lifecycle/bridge-route-update'
+import type { BridgeKeyboardMove } from '../bridge/page-geometry/bridge-keyboard-inset'
 import type { BridgeSafeAreaInsets } from '../bridge/page-geometry/bridge-safe-area-insets'
 import type { BridgeChatDismissZone } from '../bridge/page-geometry/bridge-chat-dismiss-zone'
 import type { BridgeFoldDivision } from '../bridge/page-geometry/bridge-fold-division'
@@ -97,13 +99,22 @@ export type BridgeHostOptions = {
   sessionEstablished: boolean
   // Inherit the live Back claim alongside handshake state; the page is never told to re-claim after client replacement.
   sessionBack?: BridgeSessionBack
-  host: BridgeInitHost
+  /** Absent for an app page, which belongs to no computer. */
+  host?: BridgeInitHost
+  /** Computer bridges on app pages have an ID without desktop page metadata. */
+  hostId?: string
+  /** Bytes `post` adds to every frame, which native counts against its limit. */
+  frameOverheadBytes?: number
+  /** Makes this an app page: read at every `init`, so a change needs only `publishAppFacts`. */
+  readAppFacts?: () => BridgeAppFacts
   // Default to zero; publishSafeAreaInsets moves system-bar coverage later.
   safeAreaInsets?: BridgeSafeAreaInsets
   // Default to zero; publishKeyboardInset moves native keyboard height later.
   keyboardInset?: number
   // Default to dark; publishColorScheme moves the app's resolved scheme later.
   colorScheme?: BridgeColorScheme
+  /** 1 when absent; publishFontScale moves it later. */
+  fontScale?: number
   /** The fold splitting the page on a partially folded device. None when absent; moved later with
    *  `publishFoldDivision`. */
   pageGeometry?: BridgePageGeometry
@@ -169,17 +180,23 @@ export type BridgeHost = {
   publishStorage: () => void
   /** Re-sends `init` when the verdict opens or closes, so the page reads `connected` and the proven status. */
   publishHostStatus: () => void
+  /** Re-sends `init` so an app page reads the app's facts again. */
+  publishAppFacts: () => void
+  /** The `init` a page starting now would get on `route`, under `sessionId`; null before this page had one. */
+  initFor: (sessionId: string, route: BridgeInitRoute) => string | null
   receive: (json: string) => void
   // Hold same-screen param updates even when posting fails; repair from the next ready without delivery tracking. Different pathnames require remount; the page clears consumed params.
   publishRoute: (next: BridgeInitRoute) => void
   publishSafeAreaInsets: (next: BridgeSafeAreaInsets) => void
-  publishKeyboardInset: (next: number) => void
+  /** `motionMs` is how long the keyboard still takes to get there, `move` all of its way; absent when the app cannot say. */
+  publishKeyboardInset: (next: number, motionMs?: number, move?: BridgeKeyboardMove) => void
   /** Hands this session a moved fold over the same re-sent `init`. */
   publishPageGeometry: (next: BridgePageGeometry) => void
   publishFoldDivision: (next: BridgeFoldDivision | null) => void
   /** Tells this session the shell's key rail shows or hides, over the same re-sent `init`. */
   publishTerminalKeyRail: (next: BridgeTerminalKeyRail) => void
   publishColorScheme: (next: BridgeColorScheme) => void
+  publishFontScale: (next: number) => void
   publishUiLocale: (next: BridgeUiLocale) => void
   /**
    * Hands the page one press on the key rail. False when this session was not granted the rail,

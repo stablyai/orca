@@ -1,21 +1,21 @@
-import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
+import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-terminal-create-contract'
 import {
   classifyTerminalCreationFailure,
   readTerminalStartFailure,
   terminalExitError
-} from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
+} from '#shared/terminal/pty/lifecycle/terminal-start-failure'
 /** Fresh-launch signals require shell handoff plus dialog/provisional-header vetoes; shells also enable bracketed paste.
  * Captured-marker agents wait for their marker; others may fall back to tui-idle within the remaining budget.
  * Readiness alone never authorizes writing: the foreground guard must still admit the agent. */
 
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { RuntimeTerminalWait } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import { resolveDraftPasteReadyTimeoutMs } from '../../../../shared/agent-launch/startup/readiness/draft-paste-ready-timeout'
-import { TUI_AGENT_CONFIG } from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import { draftPasteReadySignalHasMarker } from '../../../../shared/agent-launch/startup/readiness/draft-paste-ready-scanner'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { RuntimeTerminalWait } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import { resolveDraftPasteReadyTimeoutMs } from '#shared/agent-launch/startup/readiness/draft-paste-ready-timeout'
+import { TUI_AGENT_CONFIG } from '#shared/agent-launch/catalog/tui-agent-config'
+import { draftPasteReadySignalHasMarker } from '#shared/agent-launch/startup/readiness/draft-paste-ready-scanner'
 import { nameOnlyIdleNeedsCorroboration } from './tui-idle-evidence'
-import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { AgentResumePart } from '../../agent-session/lifecycle/agent-resume-part'
+import type { PtyHostPart } from '../lifecycle/pty-host-part'
 import type { TerminalOutputPart } from '../output/terminal-output-part'
 import type { StartupPromptsPart } from '../../workspaces/startup/startup-prompts-part'
 import { failOnLaunchedAgentExit, launchedAgentExitMessage } from './launched-agent-exit-watch'
@@ -34,10 +34,11 @@ export function getLaunchedAgentReadinessLane(agent: TuiAgent): LaunchedAgentRea
 export type LaunchedAgentReadinessRuntime = LaunchTuiIdleRuntime & {
   parts: {
     output: Pick<TerminalOutputPart, 'readExitedLaunchOutput' | 'readRecentTerminalOutput'>
+    ptyHost: Pick<PtyHostPart, 'getPtyLivenessVerdict'>
     startupPrompts: Pick<StartupPromptsPart, 'waitForFreshWorkerComposer'>
     resume: Pick<AgentResumePart, 'wakeSleptAgentHandle'>
   }
-} & Partial<Pick<OrcaRuntimeService, 'getPtyLivenessVerdict'>>
+}
 
 export type TerminalReadinessCreation = Pick<
   RuntimeTerminalCreate,
@@ -68,7 +69,7 @@ function readinessFailure(
     return error
   }
   const ptyId = freshLaunchPtyId(handle, creation)
-  const verdict = ptyId ? runtime.getPtyLivenessVerdict?.(ptyId) : null
+  const verdict = ptyId ? runtime.parts.ptyHost.getPtyLivenessVerdict(ptyId) : null
   if (
     !ptyId ||
     !creation?.incarnationId ||

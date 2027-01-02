@@ -1,3 +1,4 @@
+import type { HeadlessTerminalSeeds } from './headless-terminal-seeds'
 import type { TerminalCursorContext } from '#shared/terminal/input/terminal-composer-draft'
 import type { PaneAgents } from '../../agent-session/status/pane-agents-contract'
 import type { RuntimeHost } from '../../construction/runtime-host-contract'
@@ -27,6 +28,8 @@ import type { TrustedTerminalScreens } from './trusted-terminal-screens'
 
 /** Main's own model of every terminal screen. */
 export type HeadlessScreens = {
+  seedHeadlessTerminal(...args: Parameters<HeadlessTerminalSeeds['seed']>): void
+  seedTailFromAttachScreen(ptyId: string): void
   readonly headlessTerminals: ReadonlyMap<string, RuntimeHeadlessTerminal>
   readonly providerBuffers: ProviderTerminalBuffers
   readonly terminalScreens: TerminalScreens
@@ -71,7 +74,7 @@ export type HeadlessScreensDeps = {
   >
   views: Late<TerminalViews, 'shouldForwardTerminalQueryReply'>
   input: Late<TerminalInput, 'waitBlockedChecks'>
-  tabs: Late<SessionTabLists, 'touchMobileSessionSnapshotsForPty'>
+  tabs: Late<SessionTabLists, 'mobileSessionTabsByWorktree' | 'touchMobileSessionSnapshotsForPty'>
   workers: Late<AgentWorkers, 'settleLostAgentSession'>
   recovery: Late<WorkerRecovery, 'legacyWorkerRecovery'>
   ingestion: Late<PtyOutputIngestion, 'seededTitles'>

@@ -16,7 +16,7 @@ import {
   systemPowerGeneration
 } from '../power/system-power-lifecycle'
 import { isHostStoppingOrShuttingDown } from '../host/host-shutdown-state'
-import { track } from './client'
+import { isRoutineCleanupFilteringActive, track } from './client'
 import { HEALTH_SAMPLE_RATE } from './event-sampling'
 
 type CleanupRunProps = EventProps<'chat_history_cleanup_run'>
@@ -113,6 +113,16 @@ export function reportChatHistoryCleanupRun(run: {
   const claude = agents?.claude ?? EMPTY_AGENT_TOTALS
   const codex = agents?.codex ?? EMPTY_AGENT_TOTALS
   const otherAgents = agents?.otherAgents ?? EMPTY_AGENT_TOTALS
+  const deleted = orcaChats.deleted + claude.deleted + codex.deleted + otherAgents.deleted
+  const hasFailure =
+    orcaChats.failed > 0 || claude.failed > 0 || codex.failed > 0 || otherAgents.failed > 0
+  if (
+    run.outcome === 'completed' &&
+    !hasFailure &&
+    (deleted <= 0 || isRoutineCleanupFilteringActive())
+  ) {
+    return
+  }
   track('chat_history_cleanup_run', {
     trigger: run.trigger,
     outcome: run.outcome,
@@ -169,7 +179,7 @@ function sqlitePrimaryErrcode(error: unknown): number | null {
 }
 
 /** Classifies discard failures from error classes and codes only, never message text. */
-export function classifyDeletedChatsDiscardFailure(
+function classifyDeletedChatsDiscardFailure(
   stage: DeletedChatsDiscardStage,
   error: unknown
 ): DeletedChatsDiscardFailureReason {

@@ -1,4 +1,7 @@
-import { diffCommentOwnerKey } from '@/store/slices/diff-comments/diff-comment-owner'
+import {
+  diffCommentEditKey,
+  diffCommentOwnerKey
+} from '@/store/slices/diff-comments/diff-comment-owner'
 import { cloneElement, isValidElement, useCallback, useMemo } from 'react'
 import { toast } from 'sonner'
 import { Check, Copy, Plus } from 'lucide-react'
@@ -8,8 +11,13 @@ import {
   formatMarkdownReviewCardQuote,
   getMarkdownReviewCardQuote,
   getMarkdownReviewHighlightedText,
+  getMarkdownReviewCardText,
   type MarkdownReviewNote
 } from '@/lib/editor/markdown/review-notes/markdown-review-notes'
+import {
+  discardUnsentReviewText,
+  isSendingReviewText
+} from '@/lib/source-control/review/comments/use-unsent-review-text'
 import { DiffCommentCard } from '../../../diff-comments/DiffCommentCard'
 import {
   MarkdownPreviewAnnotationComposer,
@@ -46,9 +54,15 @@ export function useMarkdownPreviewAnnotationRenderers({
     sourceWorktree,
     sourceRelativePath,
     activeAnnotationBlockKey,
-    setActiveAnnotationBlockKey,
-    annotationSelection,
-    setAnnotationSelection,
+    activeAnnotationId,
+    activeAnnotationText,
+    lostAnnotationText,
+    lostAnnotationQuote,
+    annotationTakesFocusRef,
+    annotationTextKey,
+    openAnnotation,
+    keepAnnotationQuote,
+    closeAnnotation,
     activeReviewCommentId,
     attentionReviewCommentId,
     addDiffComment,
@@ -79,17 +93,20 @@ export function useMarkdownPreviewAnnotationRenderers({
       const commentsForBlock = getMarkdownCommentsForRange(range)
       const startLine = range.startLine === range.endLine ? undefined : range.startLine
       const activeSelectedText =
-        annotationSelection?.blockKey === blockKey ? annotationSelection.selectedText : undefined
+        activeAnnotationBlockKey === blockKey ? activeAnnotationText : undefined
 
       const getBlockText = (): string =>
         getMarkdownReviewHighlightedText(content, { startLine, lineNumber: range.endLine })
       const blockText =
         annotationQuote?.isCut && commentsForBlock.length > 0 ? getBlockText() : undefined
+      const isLost = activeAnnotationBlockKey === blockKey && lostAnnotationText !== undefined
+      const noteQuote = isLost ? lostAnnotationQuote : annotationQuote
+      const getNoteText = (): string => (isLost ? lostAnnotationText : getBlockText())
 
       const handleSubmit = async (body: string): Promise<boolean> => {
         // A complete quote stays rendered text, which the rich editor needs to highlight the note.
-        const completeQuote = annotationQuote?.isCut ? undefined : annotationQuote?.cardText
-        const selectedText = activeSelectedText ?? completeQuote ?? getBlockText()
+        const completeQuote = noteQuote?.isCut ? undefined : noteQuote?.cardText
+        const selectedText = activeSelectedText ?? completeQuote ?? getNoteText()
         const result = await addDiffComment(commentOwner, {
           worktreeId: sourceWorktree.id,
           filePath: sourceRelativePath,
@@ -101,7 +118,7 @@ export function useMarkdownPreviewAnnotationRenderers({
           side: 'modified'
         })
         if (result) {
-          setActiveAnnotationBlockKey((current) => (current === blockKey ? null : current))
+          closeAnnotation(activeAnnotationId)
           return true
         }
         // The composer keeps the draft for retry.
@@ -128,23 +145,31 @@ export function useMarkdownPreviewAnnotationRenderers({
               const selectedText = block
                 ? getMarkdownAnnotationSelectedText(block, window.getSelection())
                 : undefined
-              setAnnotationSelection(selectedText ? { blockKey, selectedText } : null)
-              setActiveAnnotationBlockKey((current) => (current === blockKey ? null : blockKey))
+              if (activeAnnotationBlockKey !== blockKey) {
+                openAnnotation(blockKey, selectedText)
+              } else if (!isSendingReviewText(annotationTextKey)) {
+                discardUnsentReviewText(annotationTextKey)
+                closeAnnotation(activeAnnotationId)
+              }
             }}
           >
             <Plus className="size-3" />
           </button>
           {activeAnnotationBlockKey === blockKey ? (
             <MarkdownPreviewAnnotationComposer
-              key={diffCommentOwnerKey(commentOwner)}
+              key={annotationTextKey}
+              textKey={annotationTextKey}
+              takesFocusRef={annotationTakesFocusRef}
               lineNumber={range.endLine}
               startLine={startLine}
               quote={
                 formatMarkdownReviewCardQuote(activeSelectedText) ??
-                annotationQuote?.cardText ??
-                getMarkdownReviewCardQuote(content, { startLine, lineNumber: range.endLine })
+                noteQuote?.cardText ??
+                formatMarkdownReviewCardQuote(getNoteText())
               }
-              onCancel={() => setActiveAnnotationBlockKey(null)}
+              blockQuote={annotationQuote}
+              onBlockQuoteShown={isLost ? undefined : keepAnnotationQuote}
+              onCancel={() => closeAnnotation(activeAnnotationId)}
               onSubmit={handleSubmit}
             />
           ) : null}
@@ -158,13 +183,13 @@ export function useMarkdownPreviewAnnotationRenderers({
                 } ${attentionReviewCommentId === comment.id ? 'is-attention' : ''}`.trim()}
               >
                 <DiffCommentCard
-                  editKey={`${diffCommentOwnerKey(commentOwner)}:${comment.id}`}
+                  editKey={diffCommentEditKey(commentOwner, comment.id)}
                   lineNumber={comment.lineNumber}
                   startLine={comment.startLine}
                   label={null}
                   quote={
                     (comment.selectedText === blockText ? annotationQuote?.cardText : undefined) ??
-                    formatMarkdownReviewCardQuote(comment.selectedText) ??
+                    formatMarkdownReviewCardQuote(getMarkdownReviewCardText(content, comment)) ??
                     annotationQuote?.cardText ??
                     getMarkdownReviewCardQuote(content, comment)
                   }
@@ -239,11 +264,18 @@ export function useMarkdownPreviewAnnotationRenderers({
     },
     [
       activeAnnotationBlockKey,
+      activeAnnotationId,
+      activeAnnotationText,
+      lostAnnotationText,
+      lostAnnotationQuote,
       activeReviewCommentId,
       attentionReviewCommentId,
       addDiffComment,
-      annotationSelection,
-      setAnnotationSelection,
+      annotationTakesFocusRef,
+      annotationTextKey,
+      closeAnnotation,
+      keepAnnotationQuote,
+      openAnnotation,
       clearDeliveredDiffComments,
       copiedReviewNoteId,
       deleteDiffComment,
@@ -253,7 +285,6 @@ export function useMarkdownPreviewAnnotationRenderers({
       markdownAnnotationsEnabled,
       content,
       renderedContent,
-      setActiveAnnotationBlockKey,
       sourceRelativePath,
       commentOwner,
       sourceWorktree,

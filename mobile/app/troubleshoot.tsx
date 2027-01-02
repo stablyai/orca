@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router'
+import { useRouteHandoff } from '../src/navigation/route-handoff'
 import { MobileWebBundleProbeRow } from '../src/diagnostics/mobile-web-bundle-probe-row'
 import { MobileWebShellUpdateFailureRow } from '../src/diagnostics/mobile-web-shell-update-failure-row'
 import { TroubleshootView } from '../src/diagnostics/troubleshoot-view'
@@ -9,7 +9,7 @@ import { useTroubleshootDiagnostics } from '../src/diagnostics/use-troubleshoot-
 const isDevelopmentBuild = typeof __DEV__ !== 'undefined' && __DEV__
 
 export default function NativeTroubleshootRoute() {
-  const router = useRouter()
+  const router = useRouteHandoff()
   const { rootRef, diagnosticStatus, checks, hostEndpoints, runDiagnostics } =
     useTroubleshootDiagnostics()
   return (

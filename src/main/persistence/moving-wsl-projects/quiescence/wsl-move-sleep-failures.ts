@@ -12,6 +12,7 @@ import type { WorkspaceSleepOutcome } from '#shared/workspace/lifecycle/workspac
 import type { WslMovePauseReason } from '#shared/wsl-move/wsl-move-pause-reason'
 import { WORKSPACE_SELECTOR_NOT_FOUND } from '../../../runtime/workspaces/catalog/workspace-selector-candidates'
 import type { WslMoveSleepResult } from './wsl-move-quiesce'
+import { wslMoveTerminalStopCause } from './wsl-move-terminal-stop-cause'
 import {
   wslMoveRemovedWorkspaces,
   type WslMoveRemovedWorkspaceFacts
@@ -37,7 +38,7 @@ export async function wslMoveSleepFailures(
   facts: WslMoveSleepFacts
 ): Promise<WslMoveSleepResult> {
   const outcomes = await Promise.all(slept.map((outcome) => withChatsChecked(outcome, facts)))
-  const removed = await wslMoveRemovedWorkspaces(
+  const verdicts = await wslMoveRemovedWorkspaces(
     outcomes.filter(onlyMissing).map((outcome) => outcome.worktreeId),
     facts,
     [
@@ -46,7 +47,7 @@ export async function wslMoveSleepFailures(
     ]
   )
   const failed = outcomes.filter(
-    (outcome) => stayedAwake(outcome) && !removed.has(outcome.worktreeId)
+    (outcome) => stayedAwake(outcome) && verdicts.get(outcome.worktreeId) !== 'removed'
   )
   const unprovenChatIds = outcomes.flatMap(({ receipts }) =>
     receipts.flatMap((receipt) => receipt.unprovenSessionIds ?? [])
@@ -56,10 +57,24 @@ export async function wslMoveSleepFailures(
     return { failedWorktreeIds: [], ...unproven }
   }
   const reasons = new Set(failed.flatMap(failureReasons))
+  const pauseReason = REASON_ORDER.find((reason) => reasons.has(reason)) ?? 'other'
+  const [missing] = failed.flatMap(({ worktreeId }) => verdicts.get(worktreeId) ?? [])
   return {
     ...unproven,
     failedWorktreeIds: failed.map((outcome) => outcome.worktreeId),
-    pauseReason: REASON_ORDER.find((reason) => reasons.has(reason)) ?? 'other'
+    pauseReason,
+    ...(pauseReason === 'terminal_stop'
+      ? {
+          terminalStopCause: wslMoveTerminalStopCause(
+            failed.flatMap((outcome) =>
+              failureReasons(outcome).includes('terminal_stop') ? (outcome.failure ?? []) : []
+            )
+          )
+        }
+      : {}),
+    ...(pauseReason === 'workspace_not_found' && missing && missing !== 'removed'
+      ? { missingWorkspaceReason: missing }
+      : {})
   }
 }
 

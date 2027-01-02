@@ -1,11 +1,15 @@
-import { ipcMain, type BrowserWindow, type IpcMainEvent } from 'electron'
+import type { BrowserWindow, IpcMainEvent } from 'electron'
 import {
   PROJECT_MOVE_PAUSE_PROTOCOL,
   projectMovePauseResponseSchema,
   type ProjectMovePauseRequest,
   type ProjectMovePauseResponse
 } from '#shared/project/move/project-move-pause'
-import { addFanoutListener, addFanoutListeners } from '../../runtime/events/event-listener-fanout'
+import {
+  addFanoutListener,
+  addFanoutListeners,
+  type FanoutEventSource
+} from '../../runtime/events/event-listener-fanout'
 
 export type ProjectMovePauseWindow = {
   window: BrowserWindow
@@ -33,6 +37,7 @@ export type ProjectMovePauseChannel = {
 
 /** One window's side of a pause: it answers only for itself, and is lost once its page goes. */
 export function openProjectMovePauseChannel(
+  replies: FanoutEventSource,
   { window }: ProjectMovePauseWindow,
   requestId: string
 ): ProjectMovePauseChannel {
@@ -64,7 +69,7 @@ export function openProjectMovePauseChannel(
   const listeners = unavailable
     ? []
     : [
-        addFanoutListener(ipcMain, 'ui:projectMovePauseResponse', onResponse),
+        addFanoutListener(replies, 'ui:projectMovePauseResponse', onResponse),
         addFanoutListener(window, 'closed', onUnavailable),
         addFanoutListeners(webContents, ['destroyed', 'render-process-gone'], onUnavailable),
         addFanoutListener(webContents, 'did-start-navigation', onNavigation)

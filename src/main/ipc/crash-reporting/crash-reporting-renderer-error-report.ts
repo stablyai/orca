@@ -5,6 +5,7 @@ import type {
   ReactErrorBoundaryReportResult
 } from '#shared/crash-reporting/crash-reporting'
 import {
+  reactLoopCode,
   CRASH_REPORT_ATTRIBUTION_DETAIL_KEY,
   CRASH_REPORT_ATTRIBUTION_NOTE_DETAIL_KEY,
   UNRELIABLE_BOUNDARY_ATTRIBUTION,
@@ -16,7 +17,7 @@ import { rendererCrashBreadcrumbOrigin } from '#shared/crash-reporting/crash-bre
 import { getCrashBreadcrumbSnapshot } from '../../crash-reporting/breadcrumbs/crash-breadcrumb-store'
 import { recordDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 
-export const recentRendererErrorReportKeys = new Map<string, number>()
+const recentRendererErrorReportKeys = new Map<string, number>()
 
 const RENDERER_ERROR_DEDUPE_MS = 10 * 60 * 1000
 const MAX_RENDERER_ERROR_KEY_AGE_MS = RENDERER_ERROR_DEDUPE_MS * 2
@@ -159,6 +160,7 @@ export async function recordRendererErrorReport(
 
   const origin =
     webContentsId === undefined ? undefined : rendererCrashBreadcrumbOrigin(webContentsId)
+  const loopCode = reactLoopCode(normalized.errorMessage)
   const report = await store.record({
     source: 'renderer',
     processType: 'react-render',
@@ -175,6 +177,7 @@ export async function recordRendererErrorReport(
       surface: normalized.surface,
       error_name: normalized.errorName,
       error_message: normalized.errorMessage,
+      ...(loopCode ? { react_loop_code: loopCode } : {}),
       ...(normalized.errorStack ? { error_stack: normalized.errorStack } : {}),
       ...(normalized.componentStack ? { component_stack: normalized.componentStack } : {}),
       ...(normalized.attribution
@@ -204,6 +207,7 @@ export async function recordRendererErrorReport(
       surface: normalized.surface,
       error_name: normalized.errorName,
       error_message: normalized.errorMessage,
+      ...(loopCode ? { react_loop_code: loopCode } : {}),
       ...(normalized.componentStack ? { component_stack: normalized.componentStack } : {})
     },
     undefined,

@@ -1,26 +1,26 @@
 import type { AppState } from '../types'
-import type { WslMovedProject } from '../../../../shared/wsl-move/wsl-moved-project'
+import type { WslMovedProject } from '#shared/wsl-move/wsl-moved-project'
 import {
   getRepoExecutionHostId,
   getWorktreeExecutionHostId,
   toRuntimeExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/folder-workspace-host-id'
-import { rebasePathInsideRoot } from '../../../../shared/file-access/cross-platform-path'
-import { windowsDrivePathToLinux } from '../../../../shared/file-access/wsl-paths'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/execution-host/execution-host'
+import { getFolderWorkspaceHostId } from '#shared/folder-workspaces/folder-workspace-host-id'
+import { rebasePathInsideRoot } from '#shared/file-access/cross-platform-path'
+import { windowsDrivePathToLinux } from '#shared/file-access/wsl-paths'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '../workspaces/catalog/workspace-record-fields'
 import { wslMovedPathInDistro, wslMovedProjectHostEnvironment } from './wsl-moved-project-host-row'
 
-export type WslMovedHostCatalog = Pick<
+type WslMovedHostCatalog = Pick<
   AppState,
   'repos' | 'worktreesByRepo' | 'folderWorkspaces' | 'projectGroups' | 'runtimeEnvironments'
 >
 
-export type WslMovedHostWorkspace = {
+type WslMovedHostWorkspace = {
   environmentId: string
   /** Asked about the old folder's files; null while the host lists no workspace of the project. */
   workspace: { key: string; path: string } | null

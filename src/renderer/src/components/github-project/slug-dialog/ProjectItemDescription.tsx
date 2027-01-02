@@ -3,8 +3,9 @@ import { Button } from '@/components/ui/button'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 import { gitHubEmojiMarkdown } from '@/components/github/github-emoji-shortcodes'
 import { useTranslate } from '@/i18n/use-translate'
-import type { GitHubWorkItemDetails } from '../../../../../shared/github/work-items/work-item-types'
+import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
 import type { useProjectItemBodyEdit } from './use-project-item-text-edit'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 
 export function ProjectItemDescription({
   body,
@@ -22,10 +23,17 @@ export function ProjectItemDescription({
     <div className="flex flex-col gap-2">
       <textarea
         autoFocus
+        data-project-item-editor
         aria-label={t('auto.components.GitHubItemDialog.52b20b56f7', 'Description')}
         disabled={edit.saving}
         value={edit.draft}
         onChange={(e) => edit.setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && !isImeOwnedKeyboardEvent(e) && !edit.saving) {
+            e.preventDefault()
+            edit.cancel()
+          }
+        }}
         className="min-h-[140px] w-full rounded border border-border/50 bg-background p-2 text-sm"
       />
       <div className="flex gap-2">

@@ -59,7 +59,29 @@ export function agentPickerEffectiveChoices(
   return resolved
 }
 
-export function agentPickerLaunchChoices(draft: AgentPickerDraft) {
+/** The model a chat opened from this pick runs, also when only its effort was picked; undefined while the host has not said. */
+export function agentPickerChatModel(
+  draft: AgentPickerDraft | undefined,
+  entry: AgentPickerEntry | undefined
+): string | undefined {
+  if (!draft || !entry || entry.structuredDefaultsPending || entry.structuredDefaultsUnread) {
+    return draft?.choices.model
+  }
+  return agentPickerEffectiveChoices(entry, { ...draft, surface: 'chat' }).model
+}
+
+/** Whether Arguments may set this choice: a launch runs what the draft names over a flag copied into it. */
+export function agentPickerArgumentsMaySet(draft: AgentPickerDraft, key: string): boolean {
+  const named =
+    key === 'model'
+      ? draft.choices.model
+      : key === 'permissionMode'
+        ? draft.choices.permissionMode
+        : draft.choices.options?.[key]
+  return named === undefined || draft.literalKeys?.includes(key) === true
+}
+
+function agentPickerLaunchChoices(draft: AgentPickerDraft) {
   if (draft.surface !== 'terminal' || draft.arguments === undefined) {
     return { choices: draft.choices, userArgs: draft.arguments }
   }
@@ -68,12 +90,16 @@ export function agentPickerLaunchChoices(draft: AgentPickerDraft) {
     userArgs: draft.arguments ?? '',
     choices: draft.choices,
     mode: 'arguments-edit',
-    keys: new Set([
-      'model',
-      'permissionMode',
-      ...Object.keys(draft.choices.options ?? {}),
-      ...agentPickerOptions(draft.agent, draft.choices.model, 'terminal').map((option) => option.id)
-    ])
+    keys: new Set(
+      [
+        'model',
+        'permissionMode',
+        ...Object.keys(draft.choices.options ?? {}),
+        ...agentPickerOptions(draft.agent, draft.choices.model, 'terminal').map(
+          (option) => option.id
+        )
+      ].filter((key) => agentPickerArgumentsMaySet(draft, key))
+    )
   })
   const literal = new Set(draft.literalKeys)
   // Inline boolean Settings keep their existing typed domain projection and JSON siblings.

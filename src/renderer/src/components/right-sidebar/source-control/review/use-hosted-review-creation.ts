@@ -1,5 +1,5 @@
 import { useAppStore } from '@/store'
-import { resolveSourceControlAiPrCreationDefaults } from '../../../../../../shared/source-control/ai/source-control-ai-operation-policy'
+import { resolveSourceControlAiPrCreationDefaults } from '#shared/source-control/ai/source-control-ai-operation-policy'
 import { useCallback } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -7,7 +7,7 @@ import {
   hostedReviewBaseMatchesHead,
   normalizeHostedReviewHeadRef,
   normalizeHostedReviewBaseRef as stripBaseRef
-} from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
+} from '#shared/source-control/hosted-review/hosted-review-refs'
 import { resolveBlockedCreateReviewNoticeMessage } from './source-control-create-review-blocked-action'
 import {
   localizedCreateFailure,
@@ -145,12 +145,13 @@ export function useSourceControlHostedReviewCreation({
       }
 
       setCreatePrIntentNotice(operationStore, null)
+      const startedInForeground = createdReviewIsForeground(activeWorktreeId)
       const createdContext = (): HostedReviewCreatedContext => ({
         repoPath: activeRepo.path,
         repoId: activeRepo.id,
         branch: branchName,
         worktreeId: activeWorktreeId,
-        openChecks: createdReviewIsForeground(activeWorktreeId)
+        openChecks: startedInForeground && createdReviewIsForeground(activeWorktreeId)
       })
       try {
         const createInput = {
@@ -179,7 +180,11 @@ export function useSourceControlHostedReviewCreation({
             },
             context
           )
-          if (context.openChecks && currentDefaults.openAfterCreate) {
+          if (
+            context.openChecks &&
+            currentDefaults.openAfterCreate &&
+            createdReviewIsForeground(context.worktreeId)
+          ) {
             openAppHttpLink(result.url, { worktreeId: activeWorktreeId })
           }
           return
@@ -188,7 +193,7 @@ export function useSourceControlHostedReviewCreation({
         if ('existingReview' in result && result.existingReview?.url) {
           const number = result.existingReview.number
           toast.success(
-            number
+            number && hostedReviewCreateProvider !== 'gitlab'
               ? translate(
                   'auto.components.right.sidebar.SourceControl.eef5446523',
                   '{{value0}} #{{value1}} is already open',
@@ -197,7 +202,7 @@ export function useSourceControlHostedReviewCreation({
               : translate(
                   'auto.components.right.sidebar.SourceControl.d6fb1df5fe',
                   '{{value0}} is already open',
-                  { value0: hostedReviewCreateCopy.titleLabel }
+                  { value0: `${hostedReviewCreateCopy.titleLabel}${number ? ` !${number}` : ''}` }
                 ),
             {
               action: {

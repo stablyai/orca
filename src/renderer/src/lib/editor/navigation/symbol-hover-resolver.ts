@@ -1,6 +1,12 @@
 import { areSameFilePaths } from './definition-candidate-ranking'
 import { extractPrecedingDocComment } from './hover-doc-comment'
-import { countOpenParens, findParameterListEnd } from './hover-signature-parens'
+import { extractPythonDocstring } from './hover-python-docstring'
+import {
+  blankNonCode,
+  countOpenParens,
+  findSignatureHeaderBounds,
+  stripNonCode
+} from './hover-signature-parens'
 import { extractImportSpecifierAtColumn } from './import-path-resolver'
 import { resolveGrammarForFile, type LanguageFamilyId } from './language-grammar-registry'
 import {
@@ -10,9 +16,9 @@ import {
   type SymbolDefinitionTarget
 } from './symbol-definition-resolver'
 import { isIdentifierAtPosition } from './navigation-worker-client'
-import { ellipsizeCodeUnits } from '../../../../../shared/text/surrogate-safe-text-slice'
+import { ellipsizeCodeUnits } from '#shared/text/surrogate-safe-text-slice'
 
-export type SymbolHoverPreview = {
+type SymbolHoverPreview = {
   /** Declaration signature snippet (without body). */
   signature: string
   /** Optional preceding doc comment / JSDoc / docstring lines. */
@@ -27,6 +33,28 @@ const MAX_SIGNATURE_LINES = 6
 const MAX_SIGNATURE_CHARS = 600
 const MAX_PARAMETER_LIST_LINES = 40
 const MAX_PARAMETER_LIST_CHARS = 2000
+const EXTENDS_OR_IMPLEMENTS_CLAUSE = /^[ \t]*(?:extends|implements)\s/
+const WHERE_CLAUSE = /^[ \t]*where\s/
+const HEADER_CLAUSE: Partial<Record<LanguageFamilyId, RegExp>> = {
+  ecmascript: EXTENDS_OR_IMPLEMENTS_CLAUSE,
+  java: EXTENDS_OR_IMPLEMENTS_CLAUSE,
+  php: EXTENDS_OR_IMPLEMENTS_CLAUSE,
+  rust: WHERE_CLAUSE,
+  csharp: WHERE_CLAUSE
+}
+const HEADER_END = /[;{}]$/
+const LEADING_ATTRIBUTES = /^\s*(?:(?:#?\[[^\]]*\]|@[\w.]+(?:\([^)]*\))?)\s*)+/
+const SINGLE_LINE_CLAUSE_HEADER: Partial<Record<LanguageFamilyId, RegExp>> = {
+  ecmascript: /^[ \t]*(?:(?:export|default|declare|abstract)\s+)*(?:class(?:\s|$)|interface\s)/,
+  java: /^[ \t]*(?:(?:public|protected|private|abstract|static|final|sealed|non-sealed|strictfp)\s+)*(?:class|interface|enum|record)\s/,
+  php: /^[ \t]*(?:(?:abstract|final|readonly)\s+)*(?:class|interface|enum)\s/,
+  rust: /^[ \t]*(?:(?:pub(?:\([^)]*\))?|default|const|async|unsafe|extern)\s+)*(?:fn|struct|enum|trait|type|union)\s/,
+  csharp:
+    /^[ \t]*(?:(?:public|private|protected|internal|static|abstract|sealed|partial|readonly|ref|unsafe|new|file)\s+)*(?:class|struct|interface|record|delegate)\s/
+}
+const CSHARP_NON_DECLARATION =
+  /^(?:return|throw|yield|await|from|join|let|var|const|case|if|while|for|foreach|switch|catch)\b/
+const CSHARP_GENERIC_METHOD_NAME = /[ \t][\p{L}_@][\p{L}\p{N}_.@]*<[\p{L}\p{N}_,\s@[\]]+>$/u
 // Why: in C-family and JS/TS files `#` starts a directive or a private field, never a comment.
 const HASH_COMMENT_FAMILIES: ReadonlySet<LanguageFamilyId> = new Set([
   'python',
@@ -35,33 +63,98 @@ const HASH_COMMENT_FAMILIES: ReadonlySet<LanguageFamilyId> = new Set([
   'php'
 ])
 
+/** Offset where the 1-based `line` starts, or null past the end of the text. */
+function lineStartOffset(sourceText: string, line: number): number | null {
+  if (line < 1) {
+    return null
+  }
+  let start = 0
+  for (let i = 1; i < line; i++) {
+    const lf = sourceText.indexOf('\n', start)
+    if (lf === -1) {
+      return null
+    }
+    start = lf + 1
+  }
+  return start
+}
+
+/** Cuts `line` after the `=>` that directly follows its parameters, so an arrow's body stays out. */
+function cutAfterArrow(line: string, parametersEnd: number): string {
+  const arrow = line.slice(parametersEnd).match(/^\s*=>/)
+  return arrow ? line.slice(0, parametersEnd + arrow[0].length) : line
+}
+
+type SignatureLine = {
+  text: string
+  isFirst: boolean
+  hasOpenGeneric: boolean
+  closedGeneric: boolean
+  /** Where the next line starts in the source. */
+  nextLineStart: number
+}
+
+function continuesOnNextLine(
+  line: SignatureLine,
+  sourceText: string,
+  family: LanguageFamilyId
+): boolean {
+  const { text, isFirst, closedGeneric, nextLineStart } = line
+  return (
+    text.endsWith('(') ||
+    text.endsWith(',') ||
+    text.endsWith('=') ||
+    text.endsWith('|') ||
+    (closedGeneric && text.endsWith('&')) ||
+    ((closedGeneric || isFirst) &&
+      hasFollowingHeaderClause(text, !closedGeneric, sourceText, nextLineStart, family))
+  )
+}
+
+/** Whether the declaration's header ends with `line`, the last of `signatureLines`. */
+function endsDeclarationHeader(
+  line: SignatureLine,
+  signatureLines: readonly string[],
+  sourceText: string,
+  family: LanguageFamilyId
+): boolean {
+  const { text, isFirst, hasOpenGeneric, closedGeneric } = line
+  const continues = continuesOnNextLine(line, sourceText, family)
+  if (hasOpenGeneric || countOpenParens(signatureLines.join('\n'), family) !== 0) {
+    return false
+  }
+  return (
+    stripNonCode(text, family).trimEnd().endsWith('{') ||
+    text.endsWith(';') ||
+    text.endsWith(':') ||
+    text.endsWith('=>') ||
+    (!!HEADER_CLAUSE[family]?.test(text) &&
+      HEADER_END.test(stripNonCode(text, family).trimEnd())) ||
+    ((isFirst || closedGeneric) && !continues)
+  )
+}
+
 /** Extracts a concise, bounded declaration signature + preceding doc comment at `line` (1-based). */
 export function extractDeclarationSnippet(
   sourceText: string,
   line: number,
   family: LanguageFamilyId = 'ecmascript'
 ): { signature: string; docComment: string | null } | null {
-  if (line < 1) {
+  const declarationStart = lineStartOffset(sourceText, line)
+  if (declarationStart === null) {
     return null
-  }
-  let declarationStart = 0
-  for (let i = 1; i < line; i++) {
-    const lf = sourceText.indexOf('\n', declarationStart)
-    if (lf === -1) {
-      return null
-    }
-    declarationStart = lf + 1
   }
 
   // Collect declaration signature lines up to the body opening (`{`, `=>`, or balanced `)`).
   const sigLines: string[] = []
   let totalChars = 0
-  const parameterListEnd =
-    declarationStart +
-    findParameterListEnd(
+  const { genericListEnd: genericListLength, parameterListEnd: parameterListLength } =
+    findSignatureHeaderBounds(
       sourceText.slice(declarationStart, declarationStart + MAX_PARAMETER_LIST_CHARS),
       family
     )
+  const genericListEnd = genericListLength > 0 ? declarationStart + genericListLength : 0
+  const parameterListEnd = parameterListLength > 0 ? declarationStart + parameterListLength : 0
 
   let pos = declarationStart
   for (let i = 0; i < MAX_PARAMETER_LIST_LINES && pos <= sourceText.length; i += 1) {
@@ -69,11 +162,20 @@ export function extractDeclarationSnippet(
     if (i >= MAX_SIGNATURE_LINES && !isInParameterList) {
       break
     }
+    const lineStart = pos
     const lf = sourceText.indexOf('\n', pos)
     const end = lf === -1 ? sourceText.length : lf
-    const trimmed = sourceText.slice(pos, end).trimEnd()
+    let trimmed = sourceText.slice(pos, end).trimEnd()
+    if (
+      family === 'ecmascript' &&
+      pos < genericListEnd &&
+      genericListEnd < end &&
+      genericListEnd === parameterListEnd
+    ) {
+      trimmed = cutAfterArrow(trimmed, genericListEnd - pos)
+    }
     pos = end + 1
-    if (i > 0 && trimmed.trim() === '') {
+    if (i > 0 && lineStart >= genericListEnd && trimmed.trim() === '') {
       break
     }
     const maxChars = isInParameterList ? MAX_PARAMETER_LIST_CHARS : MAX_SIGNATURE_CHARS
@@ -85,19 +187,19 @@ export function extractDeclarationSnippet(
     sigLines.push(bounded)
     totalChars += bounded.length
 
-    const continuesNextLine =
-      bounded.endsWith('(') ||
-      bounded.endsWith(',') ||
-      bounded.endsWith('=') ||
-      bounded.endsWith('|')
-    const closesHeader =
-      countOpenParens(sigLines.join('\n'), family) === 0 &&
-      (bounded.endsWith('{') ||
-        bounded.endsWith(';') ||
-        bounded.endsWith(':') ||
-        bounded.endsWith('=>') ||
-        (i === 0 && !continuesNextLine))
-
+    const hasOpenGeneric = end < genericListEnd
+    const closesHeader = endsDeclarationHeader(
+      {
+        text: bounded,
+        isFirst: i === 0,
+        hasOpenGeneric,
+        closedGeneric: genericListEnd > 0 && lineStart < genericListEnd && !hasOpenGeneric,
+        nextLineStart: pos
+      },
+      sigLines,
+      sourceText,
+      family
+    )
     if (closesHeader || totalChars >= maxChars) {
       break
     }
@@ -111,13 +213,70 @@ export function extractDeclarationSnippet(
     return null
   }
 
-  const docComment = extractPrecedingDocComment(
-    sourceText,
-    declarationStart,
-    HASH_COMMENT_FAMILIES.has(family),
-    family
-  )
+  const docComment =
+    (family === 'python' ? extractPythonDocstring(sourceText, declarationStart) : null) ??
+    extractPrecedingDocComment(
+      sourceText,
+      declarationStart,
+      HASH_COMMENT_FAMILIES.has(family),
+      family
+    )
   return { signature: dedentedSig, docComment }
+}
+
+function isCSharpGenericMethodHeader(code: string): boolean {
+  if (!code.endsWith(')')) {
+    return false
+  }
+  let depth = 0
+  let open = -1
+  for (let i = code.length - 1; i >= 0; i -= 1) {
+    if (code[i] === ')') {
+      depth += 1
+    } else if (code[i] === '(') {
+      depth -= 1
+      if (depth === 0) {
+        open = i
+        break
+      }
+    }
+  }
+  if (open <= 0) {
+    return false
+  }
+  const beforeParams = code.slice(0, open).trim()
+  return (
+    beforeParams.endsWith('>') &&
+    !CSHARP_NON_DECLARATION.test(beforeParams) &&
+    !/[=;"'{}]/.test(beforeParams) &&
+    CSHARP_GENERIC_METHOD_NAME.test(beforeParams)
+  )
+}
+
+function hasFollowingHeaderClause(
+  line: string,
+  checkSingleLineHeader: boolean,
+  sourceText: string,
+  nextPos: number,
+  family: LanguageFamilyId
+): boolean {
+  const clause = HEADER_CLAUSE[family]
+  if (!clause || nextPos >= sourceText.length) {
+    return false
+  }
+  const code = stripNonCode(line, family).trimEnd().replace(LEADING_ATTRIBUTES, '')
+  if (HEADER_END.test(code) || code.lastIndexOf('{') > code.lastIndexOf('}')) {
+    return false
+  }
+  if (
+    checkSingleLineHeader &&
+    !SINGLE_LINE_CLAUSE_HEADER[family]?.test(code) &&
+    !(family === 'csharp' && isCSharpGenericMethodHeader(code))
+  ) {
+    return false
+  }
+  const withNextLine = `${line}\n${sourceText.slice(nextPos, nextPos + 64)}`
+  return clause.test(blankNonCode(withNextLine, family).slice(line.length + 1))
 }
 
 function dedentLines(lines: readonly string[]): string[] {
@@ -230,7 +389,9 @@ export async function resolveSymbolHoverPreview(
   }
 
   return {
-    signature: snippet.signature,
+    signature: primary.javaEnumOwner
+      ? ellipsizeCodeUnits(`${primary.javaEnumOwner}.${request.symbolName}`, MAX_SIGNATURE_CHARS)
+      : snippet.signature,
     docComment: snippet.docComment,
     locationLabel: `${primary.relativePath}:${primary.line}`,
     fenceLanguage: detectFenceLanguage(primary.relativePath)

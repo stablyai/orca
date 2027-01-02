@@ -1,8 +1,6 @@
-import type {
-  SshConfigHostResolution,
-  SshTarget
-} from '../../../../shared/remote-runtime/ssh/ssh-types'
-import { isRemoteCliControlAllowed } from '../../../../shared/remote-runtime/ssh/ssh-remote-cli-control'
+import type { SshConfigHostResolution, SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
+import { isRemoteCliControlAllowed } from '#shared/remote-runtime/ssh/ssh-remote-cli-control'
+import { withoutPastedWindowsPathWrapping } from '#shared/file-access/typed-wsl-host-path'
 
 export type EditingTarget = {
   label: string
@@ -77,11 +75,15 @@ export function getEditingTargetFromSshConfigHost(host: SshConfigHostResolution)
   }
 }
 
-export type ParsedSshHostInput = {
+type ParsedSshHostInput = {
   host: string
   username?: string
   port?: number
   invalidPort?: boolean
+}
+
+export function getSshCommandBody(input: string): string | undefined {
+  return /^\s*(?:\$\s+)?ssh\s+(\S.*)$/s.exec(input)?.[1]
 }
 
 export function parseSshHostInput(rawInput: string): ParsedSshHostInput | null {
@@ -98,7 +100,8 @@ export function parseSshHostInput(rawInput: string): ParsedSshHostInput | null {
   const username = atIndex > 0 ? input.slice(0, atIndex).trim() : undefined
   const hostPort = atIndex > 0 ? input.slice(atIndex + 1).trim() : input
   const parsed = parseHostAndOptionalPort(hostPort)
-  if (!parsed.host) {
+  // Why: a whole ssh command is no address, but a bad port in it must still block saving.
+  if (!parsed.host || (!parsed.invalidPort && getSshCommandBody(input) !== undefined)) {
     return null
   }
 
@@ -154,6 +157,11 @@ export function getSshTargetDraftConnectionFields(
     username,
     port
   }
+}
+
+/** Explorer's "Copy as path" adds quotes that ssh would read as part of the file name. */
+export function getSshTargetDraftIdentityFile(draft: EditingTarget): string | undefined {
+  return withoutPastedWindowsPathWrapping(draft.identityFile).trim() || undefined
 }
 
 /** Without an alias, a non-default port is the only thing telling hosts on one gateway apart. */
@@ -295,7 +303,7 @@ function parseHostAndOptionalPort(input: string): {
   return { host: input }
 }
 
-function parsePort(value: string): number | undefined {
+export function parsePort(value: string): number | undefined {
   if (!/^\d+$/.test(value)) {
     return undefined
   }

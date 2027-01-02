@@ -5,7 +5,14 @@
 
 import type { Terminal } from '@xterm/xterm';
 import type { ISearchOptions } from '@xterm/addon-search';
-import type { SearchLineCache } from './SearchLineCache';
+import type { LineCacheEntry, SearchLineCache } from './SearchLineCache';
+
+interface IHighlightPass {
+  rewindFrom: number;
+  rewindTo: number;
+  source?: LineCacheEntry;
+  text: string;
+}
 
 /**
  * Represents the position to start a search from.
@@ -13,6 +20,7 @@ import type { SearchLineCache } from './SearchLineCache';
 interface ISearchPosition {
   startCol: number;
   startRow: number;
+  pass?: IHighlightPass;
 }
 
 /**
@@ -41,7 +49,9 @@ const enum Constants {
 // every match after it off the buffer columns. Folding it to i keeps the lowercase line as long.
 function toLowerCaseSameLength(text: string): string {
   const lower = text.toLowerCase();
-  return lower.length === text.length ? lower : text.replace(/\u0130/g, 'i').toLowerCase();
+  const folded = lower.length === text.length ? lower : text.replace(/\u0130/g, 'i').toLowerCase();
+  // Orca: the Σ in ΚΟΣ lowercases to ς on its own but σ in ΚΟΣΜΟΣ.
+  return folded.includes('\u03c2') ? folded.replace(/\u03c2/g, '\u03c3') : folded;
 }
 
 /**
@@ -63,9 +73,10 @@ export class SearchEngine {
    * @param startRow The row to start searching from.
    * @param startCol The column to start searching from.
    * @param searchOptions Search options.
+   * @param pass Shared by successive matches in one highlight pass.
    * @returns The search result if found, undefined otherwise.
    */
-  public find(term: string, startRow: number, startCol: number, searchOptions?: ISearchOptions): ISearchResult | undefined {
+  public find(term: string, startRow: number, startCol: number, searchOptions?: ISearchOptions, pass?: IHighlightPass): ISearchResult | undefined {
     if (!term || term.length === 0) {
       this._terminal.clearSelection();
       return undefined;
@@ -73,12 +84,17 @@ export class SearchEngine {
     if (startCol >= this._terminal.cols) {
       throw new Error(`Invalid col: ${startCol} to search in terminal of ${this._terminal.cols} cols`);
     }
+    // Orca: a match in the last cell resumes past the buffer, where a full ring wraps to the first row.
+    if (startRow >= this._terminal.buffer.active.length) {
+      return undefined;
+    }
 
     this._lineCache.initLinesCache();
 
     const searchPosition: ISearchPosition = {
       startRow,
-      startCol
+      startCol,
+      pass
     };
 
     // Search startRow
@@ -314,9 +330,20 @@ export class SearchEngine {
       // A loop rather than recursion: one frame per wrapped row overflows the stack on a line long
       // enough to fill the scrollback. Bounded at row 0 because after a reflow the buffer's ring
       // holds stale entries at negative indices, so `getLine(-1)` answers with a wrapped line.
+      const { startRow, pass } = searchPosition;
       while (searchPosition.startRow > 0 && this._terminal.buffer.active.getLine(searchPosition.startRow)?.isWrapped) {
+        // Orca: this synchronous highlight pass already walked from here to the line start.
+        if (searchPosition.startRow === pass?.rewindFrom) {
+          searchPosition.startCol += (pass.rewindFrom - pass.rewindTo) * this._terminal.cols;
+          searchPosition.startRow = pass.rewindTo;
+          break;
+        }
         searchPosition.startRow--;
         searchPosition.startCol += this._terminal.cols;
+      }
+      if (pass && searchPosition.startRow !== startRow) {
+        pass.rewindFrom = startRow;
+        pass.rewindTo = searchPosition.startRow;
       }
     }
     const row = searchPosition.startRow;
@@ -332,9 +359,18 @@ export class SearchEngine {
     const offset = this._bufferColsToStringOffset(row, col, offsets);
     let searchTerm = term;
     let searchStringLine = stringLine;
-    if (!searchOptions.regex) {
-      searchTerm = searchOptions.caseSensitive ? term : toLowerCaseSameLength(term);
-      searchStringLine = searchOptions.caseSensitive ? stringLine : toLowerCaseSameLength(stringLine);
+    if (!searchOptions.regex && !searchOptions.caseSensitive) {
+      searchTerm = toLowerCaseSameLength(term);
+      const folded = searchPosition.pass;
+      if (folded?.source === cache) {
+        searchStringLine = folded.text;
+      } else {
+        searchStringLine = toLowerCaseSameLength(stringLine);
+        if (folded && offsets.length > 1) {
+          folded.source = cache;
+          folded.text = searchStringLine;
+        }
+      }
     }
 
     let resultIndex = -1;

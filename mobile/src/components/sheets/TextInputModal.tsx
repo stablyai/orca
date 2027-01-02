@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Text, View, type KeyboardTypeOptions } from 'react-native'
 import type { LucideIcon } from 'lucide-react-native'
 import { spacing } from '../../theme/mobile-theme'
@@ -7,6 +7,7 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { SettingsNote, settingsScreenStylesSheet } from '../../settings/settings-screen-frame'
 import { BottomDrawer } from '../bottom-drawer/BottomDrawer'
+import { ReadFirst } from '../bottom-drawer/ReadFirst'
 import { TextField } from '../composer-input/TextField'
 import { groupFieldStylesSheet } from '../composer-input/composer-input-styles'
 import { SheetHeader } from '../nav-bar/SheetHeader'
@@ -27,7 +28,11 @@ type SheetProps = {
   /** Part of the text selected when the field opens, e.g. a file's name without its extension; wins over selectTextOnFocus. */
   initialSelection?: { start: number; end: number }
   allowEmpty?: boolean
+  /** A name gets capitals and spell check; code (a file, a link, a pairing code) is left as typed. */
+  kind?: 'name' | 'code'
   keyboardType?: KeyboardTypeOptions
+  /** A control in the field, after the text. */
+  trailing?: ReactNode
   /** Shown under the field; the text stays so the user can retry. */
   error?: string | null
   /** A save in flight: Save is disabled so it can't be sent twice. */
@@ -36,13 +41,15 @@ type SheetProps = {
   notice?: { icon: LucideIcon; text: string } | null
   /** Save is off for a reason the notice gives; the text stays editable. */
   submitBlocked?: boolean
+  /** Someone else asks, such as a web page: its buttons wait until the question could be read. */
+  readFirst?: boolean
   onSubmit: (value: string) => void
   onCancel: () => void
 }
 
 type Props = Omit<
   SheetProps,
-  'value' | 'onChangeText' | 'error' | 'busy' | 'notice' | 'submitBlocked'
+  'value' | 'onChangeText' | 'error' | 'busy' | 'notice' | 'readFirst'
 > & {
   visible: boolean
   defaultValue?: string
@@ -72,7 +79,12 @@ export function TextInputModal({
   }
 
   return (
-    <BottomDrawer visible={visible} onClose={onCancel} onAfterClose={onAfterClose}>
+    <BottomDrawer
+      visible={visible}
+      dismissible={value === defaultValue}
+      onClose={onCancel}
+      onAfterClose={onAfterClose}
+    >
       <TextInputSheetContent
         {...sheetProps}
         value={value}
@@ -96,11 +108,14 @@ export function TextInputSheetContent({
   selectTextOnFocus = false,
   initialSelection,
   allowEmpty = false,
+  kind = 'code',
   keyboardType,
+  trailing,
   error,
   busy = false,
   notice,
   submitBlocked = false,
+  readFirst = false,
   onSubmit,
   onCancel
 }: SheetProps) {
@@ -122,30 +137,40 @@ export function TextInputSheetContent({
     }
   }
 
+  const header = (
+    <SheetHeader
+      title={title}
+      {...(subtitle !== undefined ? { subtitle } : {})}
+      leading={{
+        label: cancelLabel ?? t('common.cancel', 'Cancel'),
+        symbol: 'close',
+        onPress: onCancel
+      }}
+      trailing={{
+        label: submitLabel ?? t('common.save', 'Save'),
+        // A word of its own, e.g. Retry, says more than the tick.
+        ...(submitLabel === undefined && { symbol: 'check' as const }),
+        onPress: handleSubmit,
+        disabled: !filled,
+        busy
+      }}
+    />
+  )
   return (
     <>
-      <SheetHeader
-        title={title}
-        {...(subtitle !== undefined ? { subtitle } : {})}
-        leading={{ label: cancelLabel ?? t('common.cancel', 'Cancel'), onPress: onCancel }}
-        trailing={{
-          label: submitLabel ?? t('common.save', 'Save'),
-          onPress: handleSubmit,
-          disabled: !filled,
-          busy
-        }}
-      />
+      {readFirst ? <ReadFirst>{header}</ReadFirst> : header}
       <TextField
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
         autoFocus
-        autoCapitalize="none"
-        autoCorrect={false}
+        autoCapitalize={kind === 'name' ? 'sentences' : 'none'}
+        autoCorrect={kind === 'name'}
         selectTextOnFocus={selectTextOnFocus && !initialSelection}
         selection={selection}
         onSelectionChange={selection ? () => setSelection(undefined) : undefined}
         keyboardType={keyboardType}
+        trailing={trailing}
         returnKeyType="done"
         onSubmitEditing={handleSubmit}
         style={groupFieldStyles.underHeader}

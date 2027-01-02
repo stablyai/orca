@@ -7,6 +7,8 @@ import { computeAgentLaunchFingerprint } from '../../../../../shared/agent-launc
 import type { AgentLaunchResult } from '../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import { agentSessionOperationKey } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
 import { executeAgentLaunch } from '../../../../agent-launch/agent-launch-executor'
+import { AgentLaunchSurfaceUnavailableError } from '../../../../agent-launch/agent-launch-surface-refusal'
+import { WslBridgeOfflineError } from '../../../../wsl/host-lifecycle/wsl-bridge-offline'
 import {
   trackTerminalSpawnDispatch,
   trackWorktreeCreateRefusal
@@ -33,6 +35,8 @@ import {
   AgentLaunchReplay,
   type AgentLaunchParams
 } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
+import { refuseCommandLaunchInMissingFolder } from './agent-launch-missing-folder'
+import { refuseAgentLaunchInStoppedDistro } from './agent-launch-stopped-distro'
 import { agentLaunchSurfaceFactory } from './agent-launch-surfaces'
 import { prepareAgentHandoffCard } from './agent-launch-handoff-card'
 import {
@@ -58,6 +62,9 @@ import {
 } from './agent-launch-tab-publication'
 import { legacyAgentLaunchCreateDedupeOptions } from '../../../workspaces/creation/worktree-create-idempotency'
 import { activeAgentLaunchesFor } from './agent-launch-active'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { CUSTOM_CLI_AGENT_METHODS } from './custom-cli-agent-methods'
+import { CUSTOM_ACP_AGENT_METHODS } from './custom-acp-agent-methods'
 
 async function runAgentLaunch(
   { intent, decidedMode }: Awaited<ReturnType<typeof resolveUnlaunchedIntent>>,
@@ -114,17 +121,30 @@ async function resolveCallerIntent(
   return listedEfforts ? { ...resolved, intent: { ...resolved.intent, listedEfforts } } : resolved
 }
 
+async function refuseUnreachableFolder(
+  params: AgentLaunchParams,
+  context: HostLaunchContext
+): Promise<void> {
+  await refuseAgentLaunchInStoppedDistro(params, context, async () => {
+    const { decidedMode } = await resolveCallerIntent(params, context, null)
+    return decidedMode.mode === 'terminal'
+  })
+  await refuseCommandLaunchInMissingFolder(params, context)
+}
+
 /** Legacy unnamed launches retain the bounded create dedupe cache; named operations use durable admission. */
 function runLegacyAgentLaunch(
   params: AgentLaunchParams,
   context: HostLaunchContext
 ): Promise<AgentLaunchResult> {
   // No early tab, as before: only a replay-safe launch shows its tab before its agent exists.
-  const execute = async () =>
-    runAgentLaunch(await resolveCallerIntent(params, context, null), context, {
+  const execute = async () => {
+    await refuseUnreachableFolder(params, context)
+    return runAgentLaunch(await resolveCallerIntent(params, context, null), context, {
       early: null,
       presentation: params.presentation
     })
+  }
   if (params.target.kind === 'create-worktree' && params.target.create.clientMutationId) {
     const createTarget = params.target
     return context.runtime.parts.workspaceCreation.dedupeWorktreeCreate(
@@ -143,6 +163,8 @@ async function executeReplaySafeAgentLaunch(
   context: HostLaunchContext,
   fingerprint: string
 ): Promise<AgentLaunchResult> {
+  // Before the tab and the record, so the same operation can run once the folder is there.
+  await refuseUnreachableFolder(params, context)
   // The tab is the host's first act: admission has a cold cost the user should not watch.
   const early = await publishEarlyTab(params, context)
   let admission: Awaited<ReturnType<typeof admitAgentLaunchOperation>>
@@ -187,6 +209,15 @@ async function executeAdmittedAgentLaunch(
   try {
     resolved = await resolveCallerIntent(params, context, view.early)
   } catch (error) {
+    if (
+      params.target.kind === 'existing' &&
+      params.surface === 'chat' &&
+      error instanceof WslBridgeOfflineError
+    ) {
+      const refusal = new AgentLaunchSurfaceUnavailableError(error.message)
+      await settleQuietly(admission.fail(refusal.code, refusal))
+      throw new AgentLaunchExecutionError(refusal, refusal.code)
+    }
     await settleQuietly(admission.fail(agentLaunchFailureCode(error), error))
     throw error
   }
@@ -285,9 +316,11 @@ export const AGENT_LAUNCH_METHODS = [
       teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
     },
     params: AgentLaunch,
-    handler: (params, context) =>
+    handler: (params, context): Promise<RpcResultByMethod['agent.launch']> =>
       launchAgentOnHost(params, context, pluginAgentLaunchPolicy(context))
-  })
+  }),
+  ...CUSTOM_CLI_AGENT_METHODS,
+  ...CUSTOM_ACP_AGENT_METHODS
 ]
 
 /** In-process schedules and RPC callers share admission, factories and prompt settlement. */

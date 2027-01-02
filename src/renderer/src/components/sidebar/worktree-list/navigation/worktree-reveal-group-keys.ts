@@ -1,20 +1,17 @@
 import type { AppState } from '@/store/types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
-import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shared/worktree/types'
-import { getHostSectionCollapseKey } from '../../../../../../shared/sidebar-list/hosts/host-section-collapse'
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import { getWorktreeLineageGroupKey } from '../../../../../../shared/sidebar-list/sections/group-keys'
-import type { ProjectGroupingModel } from '../../../../../../shared/sidebar-list/sections/project-section-grouping'
-import type {
-  PinnedWorktreeDisplayPolicy,
-  WorktreeGroupBy
-} from '../../../../../../shared/sidebar-list/row-types'
-import type { SidebarOccurrencePlan } from '../../../../../../shared/sidebar-list/hosts/sidebar-row-host'
-import { planSidebarRows } from '../../../../../../shared/sidebar-list/sidebar-row-plan'
-import type { SidebarLineageParentIdentities } from '../../../../../../shared/sidebar-list/lineage/worktree-lineage-projection'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorktreeLineage } from '#shared/worktree/lineage-types'
+import type { WorkspaceStatusDefinition, Worktree } from '#shared/worktree/types'
+import { getHostSectionCollapseKey } from '#shared/sidebar-list/hosts/host-section-collapse'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import { getWorktreeLineageGroupKey } from '#shared/sidebar-list/sections/group-keys'
+import type { ProjectGroupingModel } from '#shared/sidebar-list/sections/project-section-grouping'
+import type { PinnedWorktreeDisplayPolicy, WorktreeGroupBy } from '#shared/sidebar-list/row-types'
+import type { SidebarOccurrencePlan } from '#shared/sidebar-list/hosts/sidebar-row-host'
+import { planSidebarRows } from '#shared/sidebar-list/sidebar-row-plan'
+import type { SidebarLineageParentIdentities } from '#shared/sidebar-list/lineage/worktree-lineage-projection'
 import { createSidebarPRGroupReader } from '../grouping/pr-group-key'
 
 export function getWorktreeRevealCollapsedGroupKeys(args: {
@@ -54,7 +51,7 @@ export function getWorktreeRevealCollapsedGroupKeys(args: {
       worktreeMap: new Map(args.worktrees.map((row) => [row.id, row])),
       nestLineage: true,
       projectGroups: args.projectGroups,
-      placeholderRepoIds: new Set(),
+      placeholderRepos: new Map(),
       importedWorktreesByRepo: new Map(),
       newExternalWorktreesInboxByRepo: new Map(),
       pendingCreations: [],
