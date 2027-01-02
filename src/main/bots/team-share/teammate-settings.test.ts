@@ -535,15 +535,19 @@ describe('who has the bot', () => {
         { kind: 'invite', shareId: 'asked', email: 'asked@example.com', addedAt: 1 }
       ]
     }))
+    // Offered to her through the team; she has not answered yet.
+    const ann = { accountId: 'usr_ann', email: 'ann@example.com', role: 'admin' as const }
+    await saveTeam(r, { ...team(null), people: [ann] })
     const before = shares()
     const mate = await matesComputer(r)
-    const listed = before.map(({ email }) => email)
+    const listed = [...before, ann].map(({ email }) => email)
     const add = (emails: string[]) => mate.call('bots.teamShares.add', { botId, emails })
     // The owner's sign-in loads on first use, as right after a start.
     const status = () => ({ state: 'signed-in', email: 'Owner@example.com' })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the add reads only the status.
     const signIn = { status, dispose: () => undefined } as unknown as OrcaServerSignIn
     installOrcaServerSignIn(async () => signIn)
+    expect(await add([ann.email])).toMatchObject({ ok: false })
     expect(await add([...listed, 'owner@example.com'])).toMatchObject({ ok: false })
     expect(await add([...listed, 'new@example.com'])).toMatchObject({ ok: true })
     expect(shares().slice(0, -1)).toEqual(before)
