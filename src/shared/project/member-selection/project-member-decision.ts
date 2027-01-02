@@ -169,31 +169,52 @@ function stripReasoningBlocks(input: string): string {
   return out.trim()
 }
 
-function extractJsonCandidates(text: string): unknown[] {
-  const cleaned = stripReasoningBlocks(text)
+function stripCodeFences(input: string): string {
+  return input
+    .trim()
     .replace(/^```(?:json)?\s*/i, '')
     .replace(/\s*```$/i, '')
     .trim()
-  const results: unknown[] = []
-  const tryPush = (candidate: string): void => {
-    try {
-      results.push(JSON.parse(candidate))
-    } catch {
-      // Ignore malformed slice.
-    }
+}
+
+function collectJsonCandidates(cleaned: string): unknown[] {
+  if (!cleaned) {
+    return []
   }
-  tryPush(cleaned)
+  try {
+    return [JSON.parse(cleaned)]
+  } catch {
+    // Parse prose-wrapped JSON only if the full string is not already valid JSON.
+  }
   const firstBrace = cleaned.indexOf('{')
   const lastBrace = cleaned.lastIndexOf('}')
   if (firstBrace !== -1 && lastBrace > firstBrace) {
-    tryPush(cleaned.slice(firstBrace, lastBrace + 1))
+    try {
+      return [JSON.parse(cleaned.slice(firstBrace, lastBrace + 1))]
+    } catch {
+      // Fall through to top-level array slice when no valid object wraps it.
+    }
   }
   const firstBracket = cleaned.indexOf('[')
   const lastBracket = cleaned.lastIndexOf(']')
   if (firstBracket !== -1 && lastBracket > firstBracket) {
-    tryPush(cleaned.slice(firstBracket, lastBracket + 1))
+    try {
+      return [JSON.parse(cleaned.slice(firstBracket, lastBracket + 1))]
+    } catch {
+      // Ignore malformed array slice.
+    }
   }
-  return results
+  return []
+}
+
+function extractJsonCandidates(text: string): unknown[] {
+  const unfencedRaw = stripCodeFences(text)
+  const rawCandidates = collectJsonCandidates(unfencedRaw)
+  const stripped = stripCodeFences(stripReasoningBlocks(text))
+  if (!stripped || stripped === unfencedRaw) {
+    return rawCandidates
+  }
+  return [...rawCandidates, ...collectJsonCandidates(stripped)]
 }
 
 function sanitizeReason(reason: unknown): string | undefined {

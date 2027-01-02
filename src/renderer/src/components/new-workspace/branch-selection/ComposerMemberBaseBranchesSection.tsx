@@ -60,7 +60,7 @@ function MemberBaseBranchList({
   memberBaseBranches,
   defaultPlaceholder,
   suggestionReason,
-  onClearReason
+  onManualSelectionChange
 }: {
   form: string | null
   activeProjectId: string
@@ -72,7 +72,7 @@ function MemberBaseBranchList({
   memberBaseBranches: Readonly<Record<string, string>> | undefined
   defaultPlaceholder: string
   suggestionReason: string | null
-  onClearReason: () => void
+  onManualSelectionChange: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -86,7 +86,7 @@ function MemberBaseBranchList({
               variant="link-quiet-muted"
               size="inlineText"
               onClick={() => {
-                onClearReason()
+                onManualSelectionChange()
                 setComposerGitMembers(
                   form,
                   activeProjectId,
@@ -119,7 +119,7 @@ function MemberBaseBranchList({
                     } else {
                       next.delete(member.id)
                     }
-                    onClearReason()
+                    onManualSelectionChange()
                     setComposerGitMembers(
                       form,
                       activeProjectId,
@@ -221,6 +221,7 @@ export function ComposerMemberBaseBranchesSection({
   const activeProjectId = resolvedProject?.id ?? null
   const [expanded, setExpanded] = useState(false)
   const [suggestionReason, setSuggestionReason] = useState<string | null>(null)
+  const [selectionRevision, setSelectionRevision] = useState(0)
   const drafts = useSyncExternalStore(
     subscribeComposerMemberBaseBranches,
     () => getComposerMemberDraft(form, activeProjectId),
@@ -300,6 +301,7 @@ export function ComposerMemberBaseBranchesSection({
             detectedAgentIds={detectedAgentIds}
             disabledTuiAgents={disabledTuiAgents}
             taskContext={taskContext}
+            selectionRevision={selectionRevision}
             onSelected={(ids, reason) => {
               setComposerGitMembers(form, activeProjectId, ids)
               setSuggestionReason(reason)
@@ -320,7 +322,10 @@ export function ComposerMemberBaseBranchesSection({
           memberBaseBranches={drafts.memberBaseBranches}
           defaultPlaceholder={defaultPlaceholder}
           suggestionReason={suggestionReason}
-          onClearReason={() => setSuggestionReason(null)}
+          onManualSelectionChange={() => {
+            setSuggestionReason(null)
+            setSelectionRevision((current) => current + 1)
+          }}
         />
       </Collapse>
     </div>

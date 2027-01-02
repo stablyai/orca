@@ -121,6 +121,96 @@ describe('suggestProjectMembers', () => {
     })
   })
 
+  it('rejects incomplete Gemini decision responses instead of dropping optional repos', async () => {
+    const project = makeMultiRepoProject()
+    const fallbackTried: string[] = []
+    const result = await suggestProjectMembers(
+      {
+        listProjects: () => [project],
+        readGeminiApiKey: async () => 'test-gemini-key',
+        fetchDecision: async () =>
+          new Response(JSON.stringify({ answers: {} }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' }
+          }),
+        runPredictor: async (candidate) => {
+          fallbackTried.push(candidate.agentId)
+          return { kind: 'unavailable' }
+        }
+      },
+      {
+        projectId: 'proj-1',
+        requiredMemberId: 'mem-web',
+        prompt: 'Update Stripe invoice webhook handling'
+      }
+    )
+
+    expect(fallbackTried.length).toBeGreaterThan(0)
+    expect(result).toEqual({ available: false })
+  })
+
+  it('keeps root-only selection when Gemini returns valid negative decisions for all optional repos', async () => {
+    const project = makeMultiRepoProject()
+    const result = await suggestProjectMembers(
+      {
+        listProjects: () => [project],
+        readGeminiApiKey: async () => 'test-gemini-key',
+        fetchDecision: async () =>
+          new Response(
+            JSON.stringify({
+              answers: {
+                'mem-api': { type: 'noul', noul: 0.1 },
+                'mem-infra': { type: 'noul', noul: 0.05 }
+              }
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+      },
+      {
+        projectId: 'proj-1',
+        requiredMemberId: 'mem-web',
+        prompt: 'Update web copy in frontend-web only'
+      }
+    )
+
+    expect(result).toEqual({
+      available: true,
+      selectedGitMemberIds: ['mem-web'],
+      agentId: 'gemini',
+      model: 'gemini-decision-2'
+    })
+  })
+
+  it('stops fallback candidates when the shared request deadline expires', async () => {
+    const project = makeMultiRepoProject()
+    const tried: string[] = []
+    const result = await suggestProjectMembers(
+      {
+        listProjects: () => [project],
+        requestTimeoutMs: 25,
+        runPredictor: async (candidate, _prompt, signal) => {
+          tried.push(candidate.agentId)
+          await new Promise<void>((resolve) => {
+            if (signal?.aborted) {
+              resolve()
+              return
+            }
+            signal?.addEventListener('abort', () => resolve(), { once: true })
+          })
+          return { kind: 'cancelled' }
+        }
+      },
+      {
+        projectId: 'proj-1',
+        requiredMemberId: 'mem-web',
+        prompt: 'Update Stripe invoice webhook handling'
+      }
+    )
+
+    expect(tried).toEqual(['claude'])
+    expect(result).toEqual({ available: false })
+  })
+
   it('short-circuits without invoking predictors when no task context is supplied', async () => {
     const project = makeMultiRepoProject()
     let calls = 0

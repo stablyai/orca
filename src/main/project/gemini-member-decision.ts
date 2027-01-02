@@ -113,7 +113,15 @@ export async function tryGeminiDecisionModel(input: {
         continue
       }
       const answer = answers[member.id]
-      if (isPlainRecord(answer) && typeof answer.noul === 'number' && answer.noul >= 0.5) {
+      if (
+        !isPlainRecord(answer) ||
+        typeof answer.noul !== 'number' ||
+        !Number.isFinite(answer.noul)
+      ) {
+        input.onFailure()
+        return null
+      }
+      if (answer.noul >= 0.5) {
         selected.add(member.id)
       }
     }
@@ -131,9 +139,9 @@ export async function tryGeminiDecisionModel(input: {
       agentId: 'gemini',
       model: GEMINI_DECISION_MODEL
     }
-  } catch (error) {
+  } catch {
     if (input.signal?.aborted) {
-      throw error
+      return null
     }
     input.onFailure()
     return null

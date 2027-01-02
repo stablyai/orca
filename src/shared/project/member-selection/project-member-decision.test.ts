@@ -55,6 +55,22 @@ describe('project-member-decision', () => {
     expect(
       parseProjectMemberDecisionReply('{"selectedIds":["ghost"]}', CANDIDATES, 'mem-web')
     ).toBeNull()
+    expect(
+      parseProjectMemberDecisionReply('{"selectedIds":null,"warnings":[]}', CANDIDATES, 'mem-web')
+    ).toBeNull()
     expect(parseProjectMemberDecisionReply('not json', CANDIDATES)).toBeNull()
+  })
+
+  it('preserves literal reasoning tags inside valid JSON string values', () => {
+    const parsed = parseProjectMemberDecisionReply(
+      '{"reason":"Change <think> renderer","selectedIds":["mem-api"]}',
+      CANDIDATES,
+      'mem-web'
+    )
+
+    expect(parsed).toEqual({
+      selectedGitMemberIds: ['mem-web', 'mem-api'],
+      reason: 'Change <think> renderer'
+    })
   })
 })

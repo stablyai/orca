@@ -84,6 +84,7 @@ export function MemberAutoSelectButton({
   detectedAgentIds,
   disabledTuiAgents,
   taskContext,
+  selectionRevision,
   onSelected
 }: {
   form: string | null
@@ -95,20 +96,14 @@ export function MemberAutoSelectButton({
   detectedAgentIds?: Set<TuiAgent> | null
   disabledTuiAgents?: readonly TuiAgent[]
   taskContext?: ComposerMemberTaskContext
+  selectionRevision?: number
   onSelected: (selectedGitMemberIds: string[], reason: string | null) => void
 }): React.JSX.Element | null {
   const t = useTranslate()
   const settings = useAppStoreKey('settings')
   const [suggesting, setSuggesting] = useState(false)
-  const [unavailable, setUnavailable] = useState(false)
-  const abortRef = useRef<AbortController | null>(null)
-
-  useEffect(
-    () => () => {
-      abortRef.current?.abort()
-    },
-    []
-  )
+  const activeRequestRef = useRef<{ controller: AbortController; revision: number } | null>(null)
+  const latestRevisionRef = useRef(0)
 
   const subscribeDraftText = useCallback(
     (onStoreChange: () => void) =>
@@ -121,8 +116,36 @@ export function MemberAutoSelectButton({
     () => ''
   )
 
+  const contextFingerprint = [
+    projectId,
+    anchorId ?? '',
+    selectionRevision ?? 0,
+    draftPromptText,
+    taskContext?.workspaceName ?? '',
+    taskContext?.branchName ?? '',
+    taskContext?.note ?? '',
+    taskContext?.workItemTitle ?? '',
+    taskContext?.workItemSummary ?? ''
+  ].join('\0')
+
+  useEffect(() => {
+    latestRevisionRef.current += 1
+    activeRequestRef.current?.controller.abort()
+  }, [contextFingerprint])
+
+  useEffect(
+    () => () => {
+      latestRevisionRef.current += 1
+      activeRequestRef.current?.controller.abort()
+      activeRequestRef.current = null
+    },
+    []
+  )
+
+  const geminiEnvKey = settings?.agentDefaultEnv?.antigravity?.GEMINI_API_KEY?.trim()
   const hasAvailableDecisionModel = useMemo(() => {
-    const hasGeminiApiKey = settings?.antigravityChatAuth?.method === 'gemini-api-key'
+    const hasGeminiApiKey =
+      settings?.antigravityChatAuth?.method === 'gemini-api-key' || Boolean(geminiEnvKey)
     if (!detectedAgentIds && !hasGeminiApiKey) {
       return false
     }
@@ -142,12 +165,13 @@ export function MemberAutoSelectButton({
   }, [
     detectedAgentIds,
     disabledTuiAgents,
+    geminiEnvKey,
     settings?.antigravityChatAuth?.method,
     settings?.disabledTuiAgents,
     settings?.nativeChatPromptSuggestionPredictor
   ])
 
-  if (!hasAvailableDecisionModel || unavailable) {
+  if (!hasAvailableDecisionModel) {
     return null
   }
 
@@ -164,9 +188,10 @@ export function MemberAutoSelectButton({
     if (!hasTaskSignal || suggesting) {
       return
     }
-    abortRef.current?.abort()
+    activeRequestRef.current?.controller.abort()
     const controller = new AbortController()
-    abortRef.current = controller
+    const revision = latestRevisionRef.current
+    activeRequestRef.current = { controller, revision }
     setSuggesting(true)
     void requestSuggestedProjectMembers({
       form,
@@ -177,14 +202,14 @@ export function MemberAutoSelectButton({
       taskContext,
       signal: controller.signal,
       onDone: (result) => {
-        if (abortRef.current === controller) {
+        if (activeRequestRef.current?.controller === controller) {
+          activeRequestRef.current = null
           setSuggesting(false)
         }
-        if (controller.signal.aborted) {
+        if (controller.signal.aborted || latestRevisionRef.current !== revision) {
           return
         }
         if (!result || !result.available) {
-          setUnavailable(true)
           return
         }
         onSelected(result.selectedGitMemberIds, result.reason ?? null)

@@ -42,6 +42,7 @@ import { tryGeminiDecisionModel } from './gemini-member-decision'
 const MISSING_BINARY_TTL_MS = 60_000
 const AUTO_FAILURE_THRESHOLD = 2
 const AUTO_FAILURE_COOLDOWN_MS = 2 * 60_000
+const SUGGEST_MEMBERS_DEADLINE_MS = 10_000
 
 const missingBinaryCache = new Map<string, number>()
 const autoPredictorBreakers = new Map<string, { failures: number; openUntil: number }>()
@@ -67,6 +68,7 @@ type SuggestProjectMembersDeps = {
   generateNativeText?: StructuredAgentSessionAdapter['generateText']
   readGeminiApiKey?: () => Promise<string | null>
   fetchDecision?: (url: string, init?: RequestInit) => Promise<Response>
+  requestTimeoutMs?: number
   runPredictor?: (
     candidate: CandidatePredictor,
     prompt: string,
@@ -326,18 +328,12 @@ async function runDecisionCandidate(
   return runCliDecisionCandidate(candidate, prompt, settings, agentEnvResolvers, signal)
 }
 
-export async function suggestProjectMembers(
-  deps: SuggestProjectMembersDeps,
-  params: SuggestProjectMembersParams,
-  signal?: AbortSignal
-): Promise<ProjectMemberDecisionResult> {
-  signal?.throwIfAborted()
-  const project = deps.listProjects().find((entry) => entry.id === params.projectId)
-  if (!project) {
-    throw new Error('Project not found')
-  }
+function buildDecisionContext(
+  project: Project,
+  params: SuggestProjectMembersParams
+): ProjectMemberDecisionContext {
   const members = buildCandidates(project, params.candidateMemberIds, params.requiredMemberId)
-  const decisionContext: ProjectMemberDecisionContext = {
+  return {
     projectId: project.id,
     projectName: project.displayName,
     members,
@@ -349,69 +345,63 @@ export async function suggestProjectMembers(
     ...(params.workItemTitle ? { workItemTitle: params.workItemTitle } : {}),
     ...(params.workItemSummary ? { workItemSummary: params.workItemSummary } : {})
   }
+}
 
-  if (members.length <= 1 || !hasProjectMemberDecisionTaskSignal(decisionContext)) {
-    return { available: false }
-  }
-
-  const settings = deps.getSettings?.()
-  const predictorConfig = settings?.nativeChatPromptSuggestionPredictor
-  const isAuto = predictorConfig?.mode !== 'agent'
-  const agentEnvResolvers = deps.getAgentEnvResolvers?.()
-  const tryGemini =
-    !deps.runPredictor &&
-    (isAuto || predictorConfig?.agentId === 'antigravity') &&
-    isTuiAgentEnabled('antigravity', settings?.disabledTuiAgents) &&
-    !isBreakerOpen('local:gemini-decision')
-
-  if (tryGemini) {
-    const geminiResult = await tryGeminiDecisionModel({
-      context: decisionContext,
-      settings,
-      agentEnvResolvers,
-      readGeminiApiKey: deps.readGeminiApiKey,
-      fetchDecision: deps.fetchDecision,
-      onFailure: () => recordAutoFailure('local:gemini-decision'),
-      onSuccess: () => autoPredictorBreakers.delete('local:gemini-decision'),
-      signal
-    })
-    if (geminiResult) {
-      return geminiResult
-    }
-  }
-
-  const candidates = resolveSidecarCandidates(predictorConfig, settings?.disabledTuiAgents)
-  const prompt = buildProjectMemberDecisionPrompt(decisionContext)
-
+async function runSidecarDecisionLoop(input: {
+  decisionContext: ProjectMemberDecisionContext
+  requiredMemberId: string | undefined
+  settings: Partial<GlobalSettings> | undefined
+  isAuto: boolean
+  agentEnvResolvers: CommitMessageAgentEnvironmentResolvers | undefined
+  deps: SuggestProjectMembersDeps
+  callerSignal: AbortSignal | undefined
+  deadlineSignal: AbortSignal
+  attemptSignal: AbortSignal
+}): Promise<ProjectMemberDecisionResult> {
+  const candidates = resolveSidecarCandidates(
+    input.settings?.nativeChatPromptSuggestionPredictor,
+    input.settings?.disabledTuiAgents
+  )
+  const prompt = buildProjectMemberDecisionPrompt(input.decisionContext)
   for (const candidate of candidates) {
-    signal?.throwIfAborted()
+    input.callerSignal?.throwIfAborted()
+    if (input.deadlineSignal.aborted) {
+      return { available: false }
+    }
     const breakerKey = `local:${candidate.agentId}`
-    if (isAuto && isBreakerOpen(breakerKey)) {
+    if (input.isAuto && isBreakerOpen(breakerKey)) {
       continue
     }
 
     const outcome = await runDecisionCandidate(
       candidate,
       prompt,
-      settings,
-      agentEnvResolvers,
-      deps,
-      signal
+      input.settings,
+      input.agentEnvResolvers,
+      input.deps,
+      input.attemptSignal
     )
-    signal?.throwIfAborted()
+    input.callerSignal?.throwIfAborted()
+    if (input.deadlineSignal.aborted) {
+      return { available: false }
+    }
     if (outcome.kind === 'cancelled') {
       throw new DOMException('Aborted', 'AbortError')
     }
     if (outcome.kind !== 'ok') {
-      if (isAuto && outcome.kind === 'failed') {
+      if (input.isAuto && outcome.kind === 'failed') {
         recordAutoFailure(breakerKey)
       }
       continue
     }
 
-    const parsed = parseProjectMemberDecisionReply(outcome.output, members, params.requiredMemberId)
+    const parsed = parseProjectMemberDecisionReply(
+      outcome.output,
+      input.decisionContext.members,
+      input.requiredMemberId
+    )
     if (!parsed) {
-      if (isAuto) {
+      if (input.isAuto) {
         recordAutoFailure(breakerKey)
       }
       continue
@@ -426,6 +416,65 @@ export async function suggestProjectMembers(
       ...(parsed.reason ? { reason: parsed.reason } : {})
     }
   }
-
   return { available: false }
+}
+
+export async function suggestProjectMembers(
+  deps: SuggestProjectMembersDeps,
+  params: SuggestProjectMembersParams,
+  signal?: AbortSignal
+): Promise<ProjectMemberDecisionResult> {
+  signal?.throwIfAborted()
+  const project = deps.listProjects().find((entry) => entry.id === params.projectId)
+  if (!project) {
+    throw new Error('Project not found')
+  }
+  const decisionContext = buildDecisionContext(project, params)
+  if (decisionContext.members.length <= 1 || !hasProjectMemberDecisionTaskSignal(decisionContext)) {
+    return { available: false }
+  }
+
+  const settings = deps.getSettings?.()
+  const predictorConfig = settings?.nativeChatPromptSuggestionPredictor
+  const isAuto = predictorConfig?.mode !== 'agent'
+  const agentEnvResolvers = deps.getAgentEnvResolvers?.()
+  const deadlineSignal = AbortSignal.timeout(deps.requestTimeoutMs ?? SUGGEST_MEMBERS_DEADLINE_MS)
+  const attemptSignal = signal ? AbortSignal.any([signal, deadlineSignal]) : deadlineSignal
+  const tryGemini =
+    (!deps.runPredictor || Boolean(deps.fetchDecision)) &&
+    (isAuto || predictorConfig?.agentId === 'antigravity') &&
+    isTuiAgentEnabled('antigravity', settings?.disabledTuiAgents) &&
+    !isBreakerOpen('local:gemini-decision')
+
+  if (tryGemini) {
+    const geminiResult = await tryGeminiDecisionModel({
+      context: decisionContext,
+      settings,
+      agentEnvResolvers,
+      readGeminiApiKey: deps.readGeminiApiKey,
+      fetchDecision: deps.fetchDecision,
+      onFailure: () => recordAutoFailure('local:gemini-decision'),
+      onSuccess: () => autoPredictorBreakers.delete('local:gemini-decision'),
+      signal: attemptSignal
+    })
+    signal?.throwIfAborted()
+    if (deadlineSignal.aborted) {
+      return { available: false }
+    }
+    if (geminiResult) {
+      return geminiResult
+    }
+  }
+
+  return runSidecarDecisionLoop({
+    decisionContext,
+    requiredMemberId: params.requiredMemberId,
+    settings,
+    isAuto,
+    agentEnvResolvers,
+    deps,
+    callerSignal: signal,
+    deadlineSignal,
+    attemptSignal
+  })
 }
