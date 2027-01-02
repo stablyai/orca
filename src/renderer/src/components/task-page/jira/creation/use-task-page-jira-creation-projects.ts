@@ -4,7 +4,10 @@ import React, { useCallback, useEffect, useMemo } from 'react'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 
 import { filterJiraProjectPickerProjects } from '@/components/task-page/jira/project-selection/jira-project-picker-filter'
-import { isVisibleJiraCreateField } from '@/components/task-page/jira/creation/task-page-jira-create-fields'
+import {
+  hasValidJiraCreateFieldValue,
+  isVisibleJiraCreateField
+} from '@/components/task-page/jira/creation/task-page-jira-create-fields'
 import {
   jiraProjectDisplayLabelComparator,
   getJiraProjectSelectionKey
@@ -82,7 +85,8 @@ export function useTaskPageJiraCreationProjects(
   const hasMissingJiraCreateField = useMemo(
     () =>
       visibleJiraCreateFields.some(
-        (field) => !(newJiraIssueCustomFieldValues[field.key] ?? '').trim()
+        (field) =>
+          !hasValidJiraCreateFieldValue(field, newJiraIssueCustomFieldValues[field.key] ?? '')
       ),
     [newJiraIssueCustomFieldValues, visibleJiraCreateFields]
   )
