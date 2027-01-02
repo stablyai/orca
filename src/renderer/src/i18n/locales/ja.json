@@ -859,6 +859,10 @@
       "agentStatusHooks": {
         "wslDescription": "Agent の作業中、待機中、完了を表示します。オフにすると、この WSL ホストでの Orca の状態フックが停止します。Windows ブリッジと共有しているフックエントリはそのまま残ります。"
       },
+      "codexAppVisibility": {
+        "title": "ChatGPT アプリに Codex チャットを表示しない",
+        "description": "ボットやワーカーのチャットと同様に、新しい Codex チャットを Codex アプリと ChatGPT アプリのチャット一覧に表示しません。Codex 0.169 以降が必要です。"
+      },
       "codexHistorySharing": {
         "title": "アカウント間で Codex の履歴を共有する",
         "description": "~/.codex を含め、Codex アカウント間でチャットを再開できます。オフにしても共有履歴は残ります。",

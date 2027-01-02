@@ -40,7 +40,7 @@ export function ComposerSendButton({
       icon={
         <ArrowUp
           size={inRail ? 22 : compact ? 15 : 19}
-          color={canSend ? colors.onAccent : colors.textMuted}
+          color={canSend ? (inRail ? colors.onAccent : colors.bgBase) : colors.textMuted}
           strokeWidth={2.4}
         />
       }
@@ -53,7 +53,7 @@ export function ComposerSendButton({
       disabledStyle={
         inRail ?? (onCard ? styles.sendButtonDisabledOnCard : styles.sendButtonDisabled)
       }
-      spinnerColor={colors.onAccent}
+      spinnerColor={inRail ? colors.onAccent : colors.bgBase}
       hitSlop={compact ? COMPOSER_COMPACT_CONTROL_HIT_SLOP : COMPOSER_CONTROL_HIT_SLOP}
     />
   )

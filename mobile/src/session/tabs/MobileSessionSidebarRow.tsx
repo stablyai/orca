@@ -206,7 +206,7 @@ export const sidebarRowStylesSheet = themedStyleSheet((colors, scheme) => {
   const ground = scheme === 'dark' ? colors.bgPanel : colors.bgRaised
   return {
     row: {
-      minHeight: 52,
+      minHeight: 44,
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.md,
@@ -268,7 +268,7 @@ export const sidebarRowStylesSheet = themedStyleSheet((colors, scheme) => {
     // Every row title, place, tab or workspace, at one regular weight; only unread steps up.
     title: { ...type.rowTitle, fontWeight: '400', color: colors.textPrimary },
     titleUnread: { fontWeight: '600' },
-    detail: { ...type.rowSubtitle, color: colors.textSecondary },
+    detail: { fontSize: 13, lineHeight: 18, fontWeight: '400', color: colors.textSecondary },
     // A secondary action in the list ("3 older"): small text on the title rail.
     quietAction: {
       minHeight: 36,
