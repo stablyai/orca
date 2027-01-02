@@ -29,9 +29,14 @@ import {
 } from '../updater/lifecycle/main-window-updater'
 import {
   applyAutomaticUpdatesSetting,
+  getLoadedUpdateStatus,
   setPreSetupCheckingStatus
 } from '../updater/updater-service-slot'
-import { sendToMainWindow } from '../window/app-window-routing'
+import { mainWindow } from '../window/app-window-registry'
+import {
+  sendToAllFullWindowsOrFallback,
+  sendToOtherFullWindows
+} from '../window/app-window-routing'
 import { whenBackendTeamCapabilitiesReady } from './backend-team-capabilities'
 
 /** True while the runtime backend has never reached ready in this run and no live child holds an incarnation. */
@@ -155,12 +160,26 @@ export function scheduleBackendUpdates(
       await applyBothProxySessions(loaded)
       return
     }
-    setPreSetupCheckingStatus(true)
-    sendToMainWindow('updater:status', { state: 'checking', userInitiated: true })
-    const finishPreSetupChecking = (succeeded: boolean): void => {
+    let preSetupCheckingActive = false
+    if (getLoadedUpdateStatus().state === 'idle') {
+      preSetupCheckingActive = true
+      setPreSetupCheckingStatus(true)
+      sendToAllFullWindowsOrFallback(window, 'updater:status', {
+        state: 'checking',
+        userInitiated: true
+      })
+    }
+    const finishPreSetupChecking = (): void => {
+      if (!preSetupCheckingActive) {
+        return
+      }
+      preSetupCheckingActive = false
       setPreSetupCheckingStatus(false)
-      if (!succeeded) {
-        sendToMainWindow('updater:status', { state: 'idle' })
+      const currentStatus = getLoadedUpdateStatus()
+      if (currentStatus.state === 'idle') {
+        sendToAllFullWindowsOrFallback(window, 'updater:status', currentStatus)
+      } else {
+        sendToOtherFullWindows(mainWindow()?.webContents.id, 'updater:status', currentStatus)
       }
     }
     try {
@@ -189,7 +208,7 @@ export function scheduleBackendUpdates(
         await applyBothProxySessions(nativeSettings.getSettings())
       }
     } catch (error) {
-      finishPreSetupChecking(false)
+      finishPreSetupChecking()
       throw error
     }
     return finishPreSetupChecking
