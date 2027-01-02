@@ -31665,6 +31665,7 @@
         "autoMergeAlreadyMergeable": "Bu pull request zaten merge edilebilir. Otomatik merge yerine Merge kullanın.",
         "noFailedChecks": "Yeniden çalıştırılacak başarısız GitHub Actions kontrolü yok.",
         "noRerunnableChecks": "Yeniden çalıştırılabilir kontrol bulunamadı.",
+        "checksHeadChanged": "Pull request daha yeni bir commit ile güncellendi. Yeniden çalıştırmadan önce en son kontrolleri inceleyin.",
         "stackMergeInvalidResponse": "GitHub geçersiz bir yığın merge yanıtı döndürdü.",
         "stackMergePending": "GitHub hâlâ bu yığını merge ediyor. Durumunu kontrol etmek için yenileyin.",
         "rateLimited": "GitHub istek sınırına ulaşıldı. Birkaç dakika sonra tekrar deneyin.",

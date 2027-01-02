@@ -31758,6 +31758,7 @@
         "autoMergeAlreadyMergeable": "此 PR 已可合併。請使用「合併」而非自動合併。",
         "noFailedChecks": "沒有失敗的 GitHub Actions 檢查可重新執行。",
         "noRerunnableChecks": "找不到可重新執行的檢查。",
+        "checksHeadChanged": "PR 已更新為較新的提交。重新執行前請先檢視最新檢查。",
         "stackMergeInvalidResponse": "GitHub 傳回無效的堆疊合併回應。",
         "stackMergePending": "GitHub 仍在合併此堆疊。請重新整理以查看狀態。",
         "rateLimited": "已達 GitHub 速率限制。請稍候幾分鐘再試。",
