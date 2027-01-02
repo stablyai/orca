@@ -49,7 +49,7 @@ import type { BotRulesOwner } from './bot-preamble'
 import { botTurnFirstRunRules, carriesBotFirstRunRules } from './bot-turn-first-run'
 import type { BotHomeFilesystem } from '../workspaces/bot-home'
 import { type BotMemoryRecord, createBotMemoryRecord } from '../soul-memory/bot-memory-record'
-import { BotSoulRecord } from '../soul-memory/bot-soul-record'
+import type { BotSoulRecord } from '../soul-memory/bot-soul-record'
 
 export type { BotTurnContext } from './bot-turn-context-types'
 
@@ -60,7 +60,7 @@ type BotTurnFileRecords = {
     BotMemoryRecord,
     'started' | 'version' | 'changedBesides' | 'removedSince' | 'after' | 'noted' | 'history'
   >
-  soul?: Pick<BotSoulRecord, 'started' | 'version' | 'found' | 'isNew'>
+  soul?: Pick<BotSoulRecord, 'look' | 'wrote'>
 }
 
 export function createBotTurnContext(
@@ -75,8 +75,8 @@ export function createBotTurnContext(
     sessionId: string,
     message: AgentJournalMessageItem
   ) => Promise<string | null> = async () => null,
-  /** Each bot's MEMORY.md as Orca last recorded it, which Forget also updates, and its SOUL.md as last seen. */
-  { memory: record, soul = new BotSoulRecord(fs) }: BotTurnFileRecords = {
+  /** Each bot's MEMORY.md as Orca last recorded it, which Forget also updates, and who looks at its SOUL.md. */
+  { memory: record, soul }: BotTurnFileRecords = {
     memory: createBotMemoryRecord(fs)
   },
   linkedSkills: BotTurnLinkedSkills = NO_BOT_TURN_LINKED_SKILLS,
@@ -176,7 +176,7 @@ export function createBotTurnContext(
     update(sessionId, rewoundBotTurnFiles(stored, held, context))
     const recorded = given.get(sessionId) ?? stored
     const receiptVersion = record.version(stored.botId)
-    const soulVersion = soul.version(stored.botId)
+    soul?.look(stored.botId, stored.folder)
     const noteId = personTurn ? id : undefined
     const [entry, files, topics, work, recent, unanswered] = await Promise.all([
       relinked(sessionId, stored),
@@ -186,10 +186,6 @@ export function createBotTurnContext(
       personTurn ? recentChats(stored.botId, sessionId).catch(() => null) : null,
       turnNote(sessionId, stored.botId, message, noteId, recorded).catch(() => null)
     ])
-    if (typeof files.soul === 'string') {
-      // Between turns only somebody else can have changed it.
-      soul.found(stored.botId, files.soul, { kind: 'outside' }, soulVersion)
-    }
     const home = botTurnHomeUpdate(entry, files, topics, receiptVersion, personTurn)
     update(sessionId, home.atStart)
     const skillsNow = skillsUpdate(entry)
@@ -256,9 +252,7 @@ export function createBotTurnContext(
         firstRunEnd.clear(sessionId)
       }
       record.started(botId, files.memory)
-      if (typeof files.soul === 'string') {
-        soul.started(botId, files.soul)
-      }
+      soul?.look(botId, folder)
       given.set(
         sessionId,
         launchedBotTurnGiven({

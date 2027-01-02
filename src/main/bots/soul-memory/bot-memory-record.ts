@@ -84,7 +84,7 @@ function changeOfBoth(file: BotMemoryChange, record: BotMemoryChange): BotMemory
   }
 }
 
-/** `turnItemId`: the ended turn of the chat that wrote it, where one is known. */
+/** `turnItemId`: the chat's ended turn, where it edited MEMORY.md itself. */
 type BotMemoryListener = (
   botId: string,
   by: BotMemoryAuthor,
@@ -99,7 +99,7 @@ export function createBotMemoryRecord(
   history: BotMemoryHistory = NO_BOT_MEMORY_HISTORY
 ) {
   const bots = new Map<string, Recorded>()
-  const listeners = new Set<BotMemoryListener>()
+  let listener: BotMemoryListener = () => {}
 
   /** Runs `step` after the bot's earlier steps; what it returns is recorded, undefined keeps the
    *  record, as written by the returned writer or chat `by` (absent: anyone else). Rejects with the step's error,
@@ -142,7 +142,7 @@ export function createBotMemoryRecord(
   const noted: BotMemoryListener = (botId, by, made, turnItemId) => {
     void history.append(botId, by, made)
     if (!isEmptyBotMemoryChange(made)) {
-      listeners.forEach((listener) => listener(botId, by, made, turnItemId))
+      listener(botId, by, made, turnItemId)
     }
   }
 
@@ -255,7 +255,7 @@ export function createBotMemoryRecord(
     after,
     change,
     noted,
-    onNoted: (listener: BotMemoryListener): void => void listeners.add(listener),
+    onNoted: (next: BotMemoryListener): void => void (listener = next),
     history: (botId: string) => history.list(botId),
     historyMoved: history.moved,
     undoneKnown: (botId: string, rowId: string) => history.undoneKnown(botId, rowId),

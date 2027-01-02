@@ -99,6 +99,9 @@ export type TeamBotChange = Omit<TeamBotEvent, 'id' | 'at'>
 /** Whose call saved it; empty for what Orca saved by itself. */
 export type TeamBotCaller = Pick<TeamBotEvent, 'actor' | 'byAgent'>
 
+/** Whose call it was, and the team (`BotTeam.key`) that hears of it. */
+export type BotAuditCall = { team: string; by: TeamBotCaller }
+
 const isCall = (by: TeamBotCaller): boolean => by.actor !== undefined || by.byAgent === true
 
 export function teamBotEvent(change: TeamBotChange, at: number): TeamBotEvent {

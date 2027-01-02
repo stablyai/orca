@@ -13,7 +13,6 @@ import {
 } from '../../../../../bots/soul-memory/bot-memory-history'
 import { BotShareRoles, TEAM_UNREAD_PAUSE_MS } from '../../../../../bots/team-share/bot-share-roles'
 import { tellBotWish } from '../../../../../bots/wishes/bot-wish-mail'
-import { BotSoulRecord } from '../../../../../bots/soul-memory/bot-soul-record'
 import {
   BotWishStore,
   type BotWishAudit,
@@ -131,7 +130,7 @@ function opened(more: Partial<ConstructorParameters<typeof BotWishes>[0]> = {}):
       }
     },
     memory,
-    soul: new BotSoulRecord(localBotHomeFilesystem),
+    soul: { wrote: () => {} },
     changed: () => {},
     audit: () => undefined,
     decided: (_wish, audit) => void audits.push(audit),

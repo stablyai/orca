@@ -57,7 +57,7 @@ export type BotTurnEndMemory = {
     BotMemoryRecord,
     'started' | 'version' | 'changedBesides' | 'removedSince' | 'after' | 'noted' | 'history'
   >
-  soul: Pick<BotSoulRecord, 'version' | 'found' | 'isNew'>
+  soul?: Pick<BotSoulRecord, 'look' | 'wrote'> | undefined
   /** Per session, what the chat's agent was given. */
   given: ReadonlyMap<string, Given>
   update: (sessionId: string, fields: Partial<Omit<Given, 'botId' | 'folder'>>) => void
@@ -82,25 +82,6 @@ function notePromptEdits(entry: Given, rows: readonly AgentJournalRenderItem[]):
       memory: !files.memoryUpdated && turnMayTouchHomeFile(rows, entry.folder, 'MEMORY.md'),
       soul: !files.soulUpdated && turnMayTouchHomeFile(rows, entry.folder, 'SOUL.md')
     })
-  }
-}
-
-/** SOUL.md as this turn left it, when what is new in it is the bot's own. */
-async function noteOwnSoulEdit(
-  { fs, soul }: Pick<BotTurnEndMemory, 'fs' | 'soul'>,
-  { botId, folder }: Given,
-  turn: { sessionId: string; turnItemId?: string | undefined },
-  ended: readonly AgentJournalRenderItem[],
-  alone: () => Promise<boolean>
-): Promise<void> {
-  const version = soul.version(botId)
-  const text = await fs.readText(join(folder, 'SOUL.md'))
-  if (
-    text !== null &&
-    soul.isNew(botId, text) &&
-    (writtenHomeFileText(ended, folder, 'SOUL.md') || (await alone()))
-  ) {
-    soul.found(botId, text, { kind: 'chat', ...turn }, version)
   }
 }
 
@@ -215,8 +196,14 @@ export function endBotTurnMemory(
         if (windowEdited) {
           notePromptEdits(entry, ownRows)
         }
-        if (edited) {
-          await noteOwnSoulEdit({ fs, soul }, entry, { sessionId, turnItemId }, ended, alone)
+        if (soul && edited) {
+          // Only its edit of the file is proof: another program may have written it meanwhile.
+          if (writtenHomeFileText(ended, entry.folder, 'SOUL.md')) {
+            const itsTurn = (await alone()) ? turnItemId : undefined
+            soul.wrote(entry.botId, entry.folder, { kind: 'chat', sessionId, turnItemId: itsTurn })
+          } else {
+            soul.look(entry.botId, entry.folder)
+          }
         }
         const topics = edited ? await readTopics(entry.folder) : new Map()
         // memory/ by the MEMORY.md rule, with no record: the turn's own when it ran alone, from
@@ -355,8 +342,8 @@ export function endBotTurnMemory(
         keys = { ...ownKeys, ...(cursor ? { readThrough: readThroughKey(cursor) } : {}) }
         if (change) {
           const author = { kind: 'chat', sessionId: writer, source: by } as const
-          // An earlier turn's write is not for whoever asked this one.
-          const isItsOwn = edited && writer === sessionId
+          const isItsOwn =
+            writer === sessionId && writtenHomeFileText(ended, entry.folder, 'MEMORY.md') !== null
           record.noted(entry.botId, author, change, isItsOwn ? turnItemId : undefined)
         }
         if (!isEmptyBotMemoryChange(tagged.kept)) {

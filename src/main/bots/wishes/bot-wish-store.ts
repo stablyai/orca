@@ -65,6 +65,7 @@ const StoredWish = lazyZodSchema(() =>
   })
 )
 export type StoredWish = z.infer<typeof StoredWish>
+/** Whose answer it was, and the team that hears of it. */
 export type BotWishAudit = NonNullable<StoredWish['saving']>['audit']
 
 const isKept = ({ decided }: StoredWish): boolean =>

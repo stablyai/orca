@@ -27,6 +27,7 @@ import {
   shareListChanges,
   teamBotEvent,
   teamSwitchChanges,
+  type BotAuditCall,
   type TeamBotCaller,
   type TeamBotChange
 } from '../team-audit/team-bot-changes'
@@ -40,6 +41,7 @@ const TeamsFile = lazyZodSchema(() =>
   z.object({ v: z.literal(1), teams: z.record(z.string(), BotTeamSchema) })
 )
 
+type TeamBotWork = (team: BotTeam) => TeamBotChange | Promise<TeamBotChange>
 type SharedBots = readonly (Pick<Bot, 'id' | 'shares'> & Partial<Pick<Bot, 'name'>>)[]
 type Person = { botId: string; accountId: string }
 /** `isOpen`: this attempt itself still waits, not a newer one that took its place. `id`: for one a
@@ -331,6 +333,18 @@ export class BotShareRoles {
     }
   }
 
+  /** Whose call this is and the team that hears of it now; absent for a bot on none. */
+  auditOf(botId: string, atTheWindow = false): BotAuditCall | undefined {
+    try {
+      const team = this.deps.reports?.isOn() ? this.teamOf(botId) : undefined
+      return team && { team: team.key, by: this.caller(atTheWindow) }
+    } catch (error) {
+      // The save that asks goes on without its line.
+      console.warn('[bots] could not tell whose change of a team’s bot this is', error)
+      return undefined
+    }
+  }
+
   /** `atTheWindow`: what comes without a call is from Orca's own window on this computer. */
   private caller(atTheWindow = false): TeamBotCaller {
     const by = getActiveRpcActor() ?? (atTheWindow ? { kind: 'owner' as const } : undefined)
@@ -358,27 +372,21 @@ export class BotShareRoles {
     }
   }
 
-  /** Whose call this is and the team that hears of it, for a line that may come only later. */
-  auditOf(botId: string): { team: string; by: TeamBotCaller } | undefined {
-    const team = this.deps.reports?.isOn() ? this.teamOf(botId) : undefined
-    return team && { team: team.key, by: this.caller() }
+  /** Anything else done to a bot, told only to the team it was on then. Never fails whoever did it. */
+  reportWork(botId: string, audit: BotAuditCall | undefined, change: TeamBotWork): void {
+    if (audit) {
+      this.deps.reports?.addOnce(this.workLines(botId, audit, change))
+    }
   }
 
-  /** Anything else done to a bot. `change` is called at once, and only for a team's bot. */
-  reportWork(
-    botId: string,
-    change: (team: BotTeam, caller: TeamBotCaller) => TeamBotChange | Promise<TeamBotChange>,
-    atTheWindow = false
-  ): void {
-    const team = this.deps.reports?.isOn() ? this.teamOf(botId) : undefined
-    const bot = team && this.deps.bots().find(({ id }) => id === botId)
-    if (team && bot) {
-      const named = { id: botId, name: bot.name ?? '' }
-      const made = Promise.resolve(change(team, this.caller(atTheWindow)))
-      this.deps.reports?.addOnce(
-        made.then((one) => this.linesOf(botId, named, [{ team, change: one }]))
-      )
-    }
+  private async workLines(botId: string, audit: BotAuditCall, change: TeamBotWork) {
+    const team = this.teamOf(botId)
+    const bot = this.deps.bots().find(({ id }) => id === botId)
+    return team?.key === audit.team && bot
+      ? this.linesOf(botId, { id: botId, name: bot.name ?? '' }, [
+          { team, change: await change(team) }
+        ])
+      : []
   }
 
   private reportShares(botId: string, before: Bot['shares'], after: Bot['shares']): void {

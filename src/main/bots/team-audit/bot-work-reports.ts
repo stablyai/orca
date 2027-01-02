@@ -3,7 +3,12 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { Automation } from '#shared/automations/automation-definition'
 import type { BotMemoryChange } from '#shared/bot-memory-lines'
-import { accountOf, whoAsked, type BotRequestAsker } from '#shared/bots/access/bot-acts-for'
+import {
+  accountOf,
+  isOnePerson,
+  whoAsked,
+  type DispatchAsker
+} from '#shared/bots/access/bot-acts-for'
 import type { BotMemoryAuthor } from '#shared/bots/soul-memory/bot-memory-history'
 import {
   getActiveRpcActor,
@@ -13,8 +18,8 @@ import type { BotActingTurn } from '../access/bot-request-asker'
 import { botOfSession } from '../chats/bot-session-tabs'
 import type { BotController } from '../core/bot-controller'
 import type { BotSoulChange } from '../soul-memory/bot-soul-record'
-import type { BotWishAudit, StoredWish } from '../wishes/bot-wish-store'
-import { MAX_COUNT, type TeamBotChange } from './team-bot-changes'
+import type { StoredWish } from '../wishes/bot-wish-store'
+import { MAX_COUNT, type BotAuditCall, type TeamBotChange } from './team-bot-changes'
 
 type Lines = Pick<TeamBotChange, 'added' | 'removed'>
 
@@ -43,15 +48,19 @@ function lineCounts(before: string, after: string): Lines {
   return counts(has.length - kept, had.length - kept)
 }
 
-/** The one account these people are; absent as soon as one of them is somebody else or nobody Orca knows. */
-function oneAccount(people: readonly BotRequestAsker[], ownerId: string): string | undefined {
-  const accounts = new Set(
-    people.map((one) => {
-      const isOwner = one.kind === 'owner' || (one.kind === 'person' && one.role === 'owner')
-      return isOwner ? ownerId : one.kind === 'person' ? accountOf(one, true) : undefined
-    })
-  )
-  return accounts.size === 1 ? [...accounts][0] : undefined
+/** The one account these people are, by Orca's record; absent once anybody else may be among them. */
+function oneAccount(people: readonly DispatchAsker[], ownerId: string): string | undefined {
+  const [one] = people
+  if (!one || !isOnePerson(people)) {
+    return undefined
+  }
+  // An Admin whose work counts as the owner's is still themself.
+  const person = one.kind === 'owner' ? one.as : one
+  return !person || (person.kind === 'person' && person.role === 'owner')
+    ? ownerId
+    : person.kind === 'person'
+      ? accountOf(person, true)
+      : undefined
 }
 
 const definitionOf = ({
@@ -69,25 +78,19 @@ export class BotWorkReports {
     ) => Promise<Pick<BotActingTurn, 'turnItemId' | 'wrote'>>,
     private readonly records: Pick<BotController, 'list' | 'shareRoles' | 'soul' | 'memory'>
   ) {
-    records.soul.onChanged((change) => this.soulChanged(change))
+    records.soul.onChanged = (change) => this.soulChanged(change)
     records.memory.onNoted((...change) => this.memoryChanged(...change))
   }
 
-  private soulChanged({ botId, before, after, by }: BotSoulChange): void {
+  private soulChanged({ botId, before, after, by, audit }: BotSoulChange): void {
     // A request's own line says it.
-    if (by.kind !== 'wish') {
-      this.records.shareRoles.reportWork(
-        botId,
-        (team, caller) => {
-          const change = { action: 'soul_changed' as const, ...lineCounts(before, after) }
-          return by.kind === 'editor'
-            ? { ...change, ...caller }
-            : by.kind === 'chat'
-              ? this.byBot(change, team.ownerId, by.sessionId, by.turnItemId ?? null)
-              : change
-        },
-        by.kind === 'editor'
-      )
+    if (by?.kind !== 'wish') {
+      this.records.shareRoles.reportWork(botId, audit, (team) => {
+        const change = { action: 'soul_changed' as const, ...lineCounts(before, after) }
+        return by?.kind === 'chat'
+          ? this.byBot(change, team.ownerId, by.sessionId, by.turnItemId ?? null)
+          : { ...change, ...(by ? audit.by : {}) }
+      })
     }
   }
 
@@ -101,55 +104,52 @@ export class BotWorkReports {
     if (by.kind === 'kept' || (by.kind === 'owner' && by.approved)) {
       return
     }
-    const change = { action: 'memory_changed' as const, ...counts(added.length, removed.length) }
-    this.records.shareRoles.reportWork(
-      botId,
-      (team, caller) => {
-        if (by.kind === 'owner' || by.kind === 'undo') {
-          return { ...change, ...caller }
-        }
-        if (by.kind === 'tidy-up') {
-          return { ...change, byBot: true }
-        }
-        // No chat: another program, or one of several chats.
-        return by.sessionId
-          ? this.byBot(
-              change,
-              team.ownerId,
-              by.sessionId,
-              by.kind === 'chat' ? (turnItemId ?? null) : undefined
-            )
-          : change
-      },
-      true
-    )
+    const { shareRoles } = this.records
+    const audit = shareRoles.auditOf(botId, true)
+    shareRoles.reportWork(botId, audit, (team) => {
+      const change = { action: 'memory_changed' as const, ...counts(added.length, removed.length) }
+      if (by.kind === 'owner' || by.kind === 'undo') {
+        return { ...change, ...audit?.by }
+      }
+      if (by.kind === 'tidy-up') {
+        return { ...change, byBot: true }
+      }
+      // A chat's turn that did not edit the file itself: another program may have.
+      return by.kind === 'bot' || turnItemId
+        ? this.byBot(change, team.ownerId, by.sessionId, turnItemId)
+        : change
+    })
   }
 
   /** Told to the team the bot was on as it was answered, never to one it is on since. */
   readonly wishDecided = (
     { botId, file, people, decided }: StoredWish,
-    audit: BotWishAudit
-  ): void => {
-    const { shareRoles } = this.records
-    if (!audit || shareRoles.teamOf(botId)?.key !== audit.team) {
-      return
-    }
-    // Somebody Orca can't name wanted it too, so no one person did.
-    const asked = people.some(({ kind }) => kind === 'unknown') ? [] : whoAsked(people)
-    shareRoles.reportWork(botId, (team) => ({
+    audit: BotAuditCall | undefined
+  ): void =>
+    this.records.shareRoles.reportWork(botId, audit, (team) => ({
       action: decided?.how === 'no' ? 'request_declined' : 'request_approved',
-      ...audit.by,
+      ...audit?.by,
       file,
-      person: oneAccount(asked, team.ownerId),
+      // Somebody Orca can't name wanted it too, so no one person did.
+      person: people.some(({ kind }) => kind === 'unknown')
+        ? undefined
+        : oneAccount(whoAsked(people), team.ownerId),
       ...(decided?.text ? lineCounts(decided.text.before, decided.text.after) : {})
     }))
-  }
 
   /** What Orca does to one by itself is not told, nor an agent's own wait, which ends by itself. */
   automationChanged(before: Automation | null, after: Automation | null): void {
     const botId = (after ?? before)?.bot?.botId
-    const same = before && after && isDeepStrictEqual(definitionOf(before), definitionOf(after))
-    if (!botId || (after ?? before)?.once || same || !getActiveRpcActor()) {
+    if (before && after && before.bot?.botId !== botId) {
+      this.automationChanged(before, null)
+      this.automationChanged(null, after)
+      return
+    }
+    const { shareRoles } = this.records
+    const audit = botId && getActiveRpcActor() ? shareRoles.auditOf(botId) : undefined
+    const same =
+      audit && before && after && isDeepStrictEqual(definitionOf(before), definitionOf(after))
+    if (!botId || (after ?? before)?.once || same) {
       return
     }
     const action = !before
@@ -157,12 +157,12 @@ export class BotWorkReports {
       : after
         ? 'automation_changed'
         : 'automation_deleted'
-    this.records.shareRoles.reportWork(botId, (team, caller) => {
-      const sessionId = caller.byAgent ? getActiveRpcAgentSessionId() : undefined
-      return sessionId && botOfSession(this.records, sessionId)?.id === botId
+    const sessionId = audit?.by.byAgent ? getActiveRpcAgentSessionId() : undefined
+    shareRoles.reportWork(botId, audit, (team) =>
+      sessionId && botOfSession(this.records, sessionId)?.id === botId
         ? this.byBot({ action }, team.ownerId, sessionId)
-        : { action, ...caller }
-    })
+        : { action, ...audit?.by }
+    )
   }
 
   /** `turnItemId`: the turn that did it, null when it is not known; absent for the one running now. */

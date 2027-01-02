@@ -96,7 +96,8 @@ export function bot(memory: string, turnEndWaitMs?: number, options?: { chats?: 
       }
       files.set(path, text)
       return true
-    }
+    },
+    fileMissing: async (path: string) => path !== FOLDER && !files.has(path)
   }
   const journals = new Map<string, AgentJournalRenderItem[]>()
   const counts = { ...NO_READS }
@@ -108,9 +109,9 @@ export function bot(memory: string, turnEndWaitMs?: number, options?: { chats?: 
     bots: async () => ['bot-1']
   })
   const record = createBotMemoryRecord(fs, history)
-  const soul = new BotSoulRecord(fs)
-  const soulChanges: [before: string, after: string, by: BotSoulAuthor['kind']][] = []
-  soul.onChanged(({ before, after, by }) => soulChanges.push([before, after, by.kind]))
+  const soul = new BotSoulRecord(fs, () => ({ team: 'k1', by: {} }))
+  const soulChanges: [before: string, after: string, by?: BotSoulAuthor['kind']][] = []
+  soul.onChanged = ({ before, after, by }) => void soulChanges.push([before, after, by?.kind])
   const sourcesOfSession = (sessionId: string, after: BotMemoryAfter) => {
     const from = typeof after === 'object' ? (after?.epoch === EPOCH ? after.sequence : 0) : after
     return botMemorySourcesOf(

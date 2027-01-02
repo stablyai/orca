@@ -18,7 +18,7 @@ import {
 } from '../../runtime/rpc/callers/rpc-caller-identity'
 import { makeBot } from '../chats/bot-finished-chat-close.test-fixture'
 import { BotShareRoles } from '../team-share/bot-share-roles'
-import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
+import type { DispatchAsker } from '#shared/bots/access/bot-acts-for'
 import type { BotMemoryAuthor } from '#shared/bots/soul-memory/bot-memory-history'
 import { createBotMemoryRecord } from '../soul-memory/bot-memory-record'
 import { BotSoulRecord, type BotSoulAuthor } from '../soul-memory/bot-soul-record'
@@ -373,8 +373,8 @@ describe('what a team’s audit log is told of its bots', () => {
     const lea = { source: 'slack', workspaceId: 'T1', role: 'member' } as const
     const cleoAsks = { ...lea, kind: 'person', userId: 'U1', viaAccount: 'usr_cleo' } as const
     const guest = { ...lea, kind: 'person', userId: 'U2' } as const
-    let turn: { turnItemId: string; wrote: BotRequestAsker[] } = { turnItemId: 't1', wrote: [] }
-    const soul = new BotSoulRecord({ replaceText: async () => true })
+    let turn: { turnItemId: string; wrote: DispatchAsker[] } = { turnItemId: 't1', wrote: [] }
+    const soul = new BotSoulRecord(localBotHomeFilesystem, () => undefined)
     const memory = createBotMemoryRecord(localBotHomeFilesystem)
     const work = new BotWorkReports(async () => turn, {
       list: () => [],
@@ -382,35 +382,38 @@ describe('what a team’s audit log is told of its bots', () => {
       soul,
       memory
     })
-    const chat = { kind: 'chat', sessionId: 's1', turnItemId: 't1' } as const
-    soul.started('bot-1', 'Be kind.\nPayroll is secret.\n')
-    const edit = async (text: string, by: BotSoulAuthor) => {
-      soul.found('bot-1', text, by, soul.version('bot-1'))
+    const audit = as('usr_admin', () => host.roles.auditOf('bot-1'))!
+    const edit = async (after: string, by?: BotSoulAuthor) => {
+      const before = 'Be kind.\nPayroll is secret.\n'
+      soul.onChanged({ botId: 'bot-1', before, after, audit, ...(by ? { by } : {}) })
       await host.reports.settled()
       return host.lines()
     }
-    const soulLine = (added: number, removed: number) => ({
-      action: 'soul_changed',
-      added,
-      removed
-    })
-
-    turn.wrote = [cleoAsks]
-    expect(await edit('Be kind.\nBe short.\nAsk.\n', chat)).toEqual([
-      { ...soulLine(2, 1), byBot: true, person: 'usr_cleo' }
-    ])
-    turn.wrote = [cleoAsks, { kind: 'owner' }]
-    expect(await edit('Be kind.\n', chat)).toEqual([{ ...soulLine(0, 2), byBot: true }])
-    turn.wrote = [cleoAsks, guest]
-    expect(await edit('Ask.\n', chat)).toEqual([{ ...soulLine(1, 1), byBot: true }])
+    const soulLine = { action: 'soul_changed', added: 2, removed: 1 }
+    const chat = { kind: 'chat', sessionId: 's1', turnItemId: 't1' } as const
+    const askedFor = async (...wrote: DispatchAsker[]) => {
+      turn.wrote = wrote
+      const [line] = await edit('Be kind.\nBe short.\nAsk.\n', chat)
+      const { person, ...rest } = line ?? {}
+      expect(rest).toEqual({ ...soulLine, byBot: true })
+      return person
+    }
+    expect(await askedFor(cleoAsks)).toBe('usr_cleo')
+    expect(await askedFor({ kind: 'owner' })).toBe(OWNER)
+    // An Admin's work in the owner's chat counts as the owner's, and is not the owner's doing.
+    expect(await askedFor({ kind: 'owner', as: cleoAsks })).toBe('usr_cleo')
+    expect(await askedFor({ kind: 'owner', withOthers: true })).toBeUndefined()
+    expect(await askedFor(cleoAsks, { kind: 'owner' })).toBeUndefined()
+    expect(await askedFor(cleoAsks, guest)).toBeUndefined()
+    expect(await askedFor(cleoAsks, { kind: 'unknown' })).toBeUndefined()
     // Somebody else's turn has started since.
-    turn = { turnItemId: 't2', wrote: [cleoAsks] }
-    expect(await edit('Wait.\n', chat)).toEqual([{ ...soulLine(1, 1), byBot: true }])
-    expect(await edit('Go.\n', { kind: 'outside' })).toEqual([soulLine(1, 1)])
-    expect(await as('usr_admin', () => edit('Stop.\n', { kind: 'editor' }))).toEqual([
-      { ...soulLine(1, 1), actor: 'usr_admin' }
+    turn = { turnItemId: 't2', wrote: [] }
+    expect(await askedFor(cleoAsks)).toBeUndefined()
+    expect(await edit('Be kind.\n')).toEqual([{ ...soulLine, added: 0 }])
+    expect(await edit('Be kind.\n', { kind: 'editor' })).toEqual([
+      { ...soulLine, added: 0, actor: 'usr_admin' }
     ])
-    expect(await edit('Go.\n', { kind: 'editor' })).toEqual([{ ...soulLine(1, 1), actor: OWNER }])
+    expect(await edit('Be kind.\n', { kind: 'wish' })).toEqual([])
 
     const fact = { added: [{ line: '- Payroll is on Friday', after: null }], removed: [] }
     const learnt = async (by: BotMemoryAuthor, item?: string) => {
@@ -421,8 +424,7 @@ describe('what a team’s audit log is told of its bots', () => {
     const memoryLine = { action: 'memory_changed', added: 1, removed: 0 }
     const inChat = { kind: 'chat', sessionId: 's1', source: 'Cleo' } as const
     expect(await learnt(inChat, 't2')).toEqual([{ ...memoryLine, byBot: true, person: 'usr_cleo' }])
-    expect(await learnt(inChat)).toEqual([{ ...memoryLine, byBot: true }])
-    expect(await learnt({ ...inChat, sessionId: '' })).toEqual([memoryLine])
+    expect(await learnt(inChat)).toEqual([memoryLine])
     expect(await learnt({ kind: 'kept', sessionId: 's1' })).toEqual([])
 
     const wish: StoredWish = {
@@ -439,14 +441,13 @@ describe('what a team’s audit log is told of its bots', () => {
       people: [{ ...cleoAsks, asked: true }, guest],
       decided: { how: 'yes', by: null, at: 2, text: { before: 'a\n', after: 'a\nb\n' } }
     }
-    const audit = as('usr_admin', () => host.roles.auditOf('bot-1'))
     // Found out later, in somebody else's call.
     as(undefined, () => work.wishDecided(wish, audit))
     const alsoUnknown = [...wish.people, { kind: 'unknown' } as const]
     work.wishDecided({ ...wish, people: alsoUnknown }, audit)
     // Answered before the bot was on this team.
     work.wishDecided(wish, undefined)
-    work.wishDecided(wish, audit && { ...audit, team: 'k0' })
+    work.wishDecided(wish, { ...audit, team: 'k0' })
     await host.reports.settled()
     const approved = { action: 'request_approved', file: 'memory', actor: 'usr_admin' }
     expect(await host.lines()).toEqual([

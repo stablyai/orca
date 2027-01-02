@@ -103,7 +103,7 @@ async function launch(orchestrationDb = () => db) {
     bots: {
       endFirstRun: async () => {},
       memory: createBotMemoryRecord(localBotHomeFilesystem),
-      soul: new BotSoulRecord(localBotHomeFilesystem),
+      soul: new BotSoulRecord(localBotHomeFilesystem, () => undefined),
       setHome: async () => bot,
       homeCleared: async () => {}
     },
