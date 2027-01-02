@@ -118,11 +118,16 @@ export function hostedSshRoute(
       throw failError()
     }
     const attempt = generation
-    const owner = (handle ??= openHostedHandle(
+    handle ??= openHostedHandle(
       backend,
       () => {},
-      () => handle === owner && dropHandle(false)
-    ))
+      () => {
+        if (handle === owner) {
+          dropHandle(false)
+        }
+      }
+    )
+    const owner = handle
     const check = () => {
       if (closed || generation !== attempt || handle !== owner || !owner.live()) {
         if (owner.live()) {
@@ -176,7 +181,8 @@ export function hostedSshRoute(
     fn: (combined: AbortSignal) => Promise<T>
   ): Promise<T> {
     const combined = signal ? AbortSignal.any([closing.signal, signal]) : closing.signal
-    for (let sameGen = 0; ;) {
+    let retries = 0
+    while (true) {
       if (closed || combined.aborted) {
         throw failError()
       }
@@ -197,12 +203,16 @@ export function hostedSshRoute(
             (error.message === 'Browser route superseded' ||
               (error instanceof RemoteRuntimeClientError &&
                 error.code === 'remote_runtime_unavailable')))
-        const moved = !state.connected || generation !== before
-        if (retryable && !state.unavailable && (moved || ++sameGen <= 2)) {
-          sameGen = moved ? 0 : sameGen
-          continue
+        if (!retryable || state.unavailable) {
+          throw error
         }
-        throw error
+        if (!state.connected || generation !== before) {
+          retries = 0
+        } else if (retries < 2) {
+          retries += 1
+        } else {
+          throw error
+        }
       }
     }
   }
