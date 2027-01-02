@@ -28801,6 +28801,8 @@
       "changed": "ネイティブアカウントが変更されました。agy を起動する前に、保存したアカウントを再度選択してください。",
       "refresh": "アカウントを更新する",
       "saved": "保存された Google アカウント",
+      "removeTitle": "Antigravity アカウントを削除しますか？",
+      "removeDescription": "Orca は、{{host}} に保存したこのアカウントのサインイン情報を削除します。Antigravity CLI のログインはそのまま残ります。このアカウントが選択中の場合、次回 Google アカウントで起動する Antigravity は Antigravity CLI のログインを使用します。",
       "searchDescription": "実行ホストにネイティブの agy Google アカウントを保存して選択します。",
       "title": "Antigravity",
       "keyword": {
