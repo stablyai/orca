@@ -1,7 +1,9 @@
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { redactProviderTokens } from '#shared/observability/redactor'
 import { assertWslDistroAllowed } from '@orca/process-host/wsl-distro-allowlist'
 import { CODEX_LOGIN_CANCELLED_MESSAGE } from '#shared/agent-accounts/codex/codex-auth-errors'
 import type { WslUncPathInfo } from '#shared/file-access/wsl-paths'
+import { bareCommandAbsentFromSpawnPath } from '../../native-chat/agent-launch/structured-agent-command-resolution'
 import { runCodexAppServerSession } from '../../codex/app-server/codex-app-server-session'
 import { readRecord, readString } from '../../codex/app-server/codex-item-field-readers'
 import {
@@ -115,6 +117,18 @@ export async function copyCodexLoginLink(options: {
       throw Object.assign(new HostCopyError('codexSignInTimedOut'), { signInOutcome: 'timeout' })
     }
     if (providerExecutableMissing(error)) {
+      const needsConsole =
+        options.openAuthUrl &&
+        (await waitForPromiseWithSignal(
+          powerShellFindsCodex(command, hostEnv),
+          controller.signal
+        ).catch(() => false))
+      if (controller.signal.aborted) {
+        throw new Error(CODEX_LOGIN_CANCELLED_MESSAGE)
+      }
+      if (needsConsole) {
+        return 'console'
+      }
       const missing = isWindowsOnlyAgentCommand(command) ? command : 'codex'
       throw codexLoginSpawnError(missing)
     }
@@ -159,6 +173,17 @@ export async function copyCodexLoginLink(options: {
   } finally {
     stopWatching?.()
   }
+}
+
+/** Only PowerShell starts a `codex.ps1`, so an install with nothing else needs the console. */
+async function powerShellFindsCodex(
+  command: string,
+  hostEnv: Record<string, string>
+): Promise<boolean> {
+  const path = hostEnv.PATH ?? process.env.PATH ?? process.env.Path
+  return (
+    command === 'codex' && !(await bareCommandAbsentFromSpawnPath('codex.ps1', path, process.cwd()))
+  )
 }
 
 function isLoginRefusal(detail: string): boolean {

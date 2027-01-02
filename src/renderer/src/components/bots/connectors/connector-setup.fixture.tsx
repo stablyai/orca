@@ -6,7 +6,10 @@ import { stubBots } from '../../../component-fixtures/fixture-bots'
 import { cancelConnectorConnect } from '@/lib/bots/connectors/connector-connect-state'
 import type { Bot } from '#shared/bot-types'
 import type { ConnectorLinearWorkspace } from '#shared/connector-bot-linear-contract'
-import type { ConnectorGitHubInstallation } from '#shared/connector-bot-github-contract'
+import type {
+  ConnectorGitHubInstallation,
+  ConnectorGitHubState
+} from '#shared/connector-bot-github-contract'
 import {
   openGitHubInstall,
   resetGitHubInstallForTests,
@@ -79,7 +82,8 @@ let linearFake: Record<string, unknown> = {}
 function stubConnectors(
   linear: ConnectorLinearWorkspace[],
   installations: ConnectorGitHubInstallation[],
-  login = 'dana'
+  login = 'dana',
+  worksAs: ConnectorGitHubState['worksAs'] = undefined
 ): void {
   publishBots([triage, scout])
   linearFake = {
@@ -101,7 +105,8 @@ function stubConnectors(
         installUrl: 'https://github.com/apps/orca-ide/installations/new',
         account: { userId: '42', login },
         installations,
-        defaultBotId: null
+        defaultBotId: null,
+        worksAs
       }
     }),
     users: notAnswered,
@@ -238,6 +243,18 @@ export const gitHubDone = defineFixture({
   width: 1100,
   setup: () => {
     stubConnectors([], [orcaBotTest])
+    openGitHubSetup(scout)
+  },
+  render: () => <GitHubSetup bot={scout} />
+})
+
+/** Its computer has no signed-in gh, so the last line names the app. */
+export const gitHubDoneAsApp = defineFixture({
+  width: 1100,
+  setup: () => {
+    stubConnectors([], [orcaBotTest], 'dana', [
+      { botId: scout.id, as: { kind: 'bot', canSignIn: true } }
+    ])
     openGitHubSetup(scout)
   },
   render: () => <GitHubSetup bot={scout} />

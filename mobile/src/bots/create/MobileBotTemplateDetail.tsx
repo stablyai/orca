@@ -1,5 +1,6 @@
 // A template's detail, pushed inside the templates sheet as the desktop panel shows it; Use template… prefills New bot.
-import { ScrollView, Text, View } from 'react-native'
+import { useRef } from 'react'
+import { ScrollView, Text, View, type ScrollViewInstance } from 'react-native'
 import {
   LIST_ROW_PADDING,
   ListGroup,
@@ -31,6 +32,7 @@ export function MobileBotTemplateDetail(props: {
   const t = useMobileTranslation()
   const label = useBotTemplateCategoryLabel()
   const { template } = props
+  const page = useRef<ScrollViewInstance>(null)
   return (
     <View style={styles.page}>
       <MobileBotFormHeader
@@ -43,7 +45,7 @@ export function MobileBotTemplateDetail(props: {
           onPress: props.onBack
         }}
       />
-      <ScrollView style={styles.scroll} showsVerticalScrollIndicator={false}>
+      <ScrollView ref={page} style={styles.scroll} showsVerticalScrollIndicator={false}>
         <View style={styles.picture}>
           <MobileBotAvatar avatar={{ kind: 'mascot', id: template.mascot }} size={BOT_HERO_FACE} />
         </View>

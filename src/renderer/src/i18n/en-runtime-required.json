@@ -1359,6 +1359,7 @@
           "appImagePayloadStale": "{{commandPath}} does not point to the current Orca AppImage payload.",
           "devLauncherOnly": "Development mode uses a generated launcher for validation only.",
           "differentLauncher": "{{path}} points to a different launcher.",
+          "failedUpdateCopy": "Orca is running from a temporary folder left by a failed update. Reinstall Orca to use the CLI in other terminals.",
           "launcherMissing": "The bundled CLI launcher is missing from this Orca build.",
           "noWslDistro": "No WSL distribution is available.",
           "notOrcaLauncherScript": "{{path}} exists but is not an Orca launcher script.",
@@ -1366,7 +1367,6 @@
           "olderLauncher": "{{path}} contains an older Orca launcher.",
           "platformUnsupported": "CLI registration is not implemented on this platform.",
           "readlinkPermissionDenied": "Orca does not have permission to inspect {{path}}. Check the path and its parent directory permissions, then try again.",
-          "registeredAt": "Registered at {{path}}.",
           "registeredInDistroAt": "Registered in {{distro}} at {{path}}.",
           "registrationUnavailable": "CLI registration is unavailable on this build.",
           "unreadableSymlink": "{{path}} cannot be read. Register again to repair it.",
@@ -1712,9 +1712,13 @@
       "confirmRoleScope": "Anyone with {{roles}} in {{server}} — including people added later — can ask {{name}}.",
       "confirmWarning": "They’ll act as you on {{computer}}.",
       "controlBrief": "They can act as you here.",
+      "controlBriefAsApp": "They can have {{name}} work on GitHub as {{account}}.",
       "controlBriefIfAdded": "Anyone you add can act as you here.",
+      "controlBriefIfAddedAsApp": "Anyone you add can have {{name}} work on GitHub as {{account}}.",
       "controlBriefIfAddedOnHost": "Anyone you add can act as you on {{computer}}.",
+      "controlBriefIfAddedOwnName": "Anyone you add can have {{name}} work in {{service}}, under its own name.",
       "controlBriefOnHost": "They can act as you on {{computer}}.",
+      "controlBriefOwnName": "They can have {{name}} work in {{service}}, under its own name.",
       "controlMany": "They can use {{name}} to work on {{computer}} as you: run commands, open and change files, and use your connected accounts.",
       "controlNone": "Anyone you add can use {{name}} to work on {{computer}} as you: run commands, open and change files, and use your connected accounts.",
       "controlOne": "{{person}} can use {{name}} to work on {{computer}} as you: run commands, open and change files, and use your connected accounts.",
@@ -1740,6 +1744,7 @@
       "reachComputerDetail": "As you, as far as the permission below allows.",
       "reachDiscord": "Post in Discord as {{name}}",
       "reachGitHub": "Comment, review and push on GitHub as you",
+      "reachGitHubAs": "Comment, review and push on GitHub as {{account}}",
       "reachGoogleCalendar": "Use your calendar",
       "reachGoogleDocs": "Read and edit your Docs",
       "reachGoogleDrive": "Use your Drive files",
@@ -1749,6 +1754,7 @@
       "reachHeading": "What {{name}} can reach",
       "reachLark": "Post in Feishu / Lark as {{name}}",
       "reachLinear": "Comment on, update and create Linear issues as you",
+      "reachOwnName": "Work in {{service}} as {{name}}",
       "reachPermission": "New conversations start in {{mode}}",
       "reachPermissionUnknown": "New conversations start from Settings → Agents",
       "reachSlack": "Post in Slack as {{name}}",
@@ -1858,6 +1864,9 @@
       "moreMatches_other": "{{count}} more matches. Search for more of a name to narrow it.",
       "moreRuns_one": "{{count}} more run",
       "moreRuns_other": "{{count}} more runs",
+      "needsYouCount": "{{count}} need you",
+      "needsYouCount_one": "{{count}} needs you",
+      "needsYouCount_other": "{{count}} need you",
       "showMoreWorkers_one": "Show {{count}} more worker",
       "showMoreWorkers_other": "Show {{count}} more workers"
     },
@@ -2180,35 +2189,6 @@
     "windowMenu": {
       "openCountInNewWindow_one": "Open {{count}} Bot in New Window",
       "openCountInNewWindow_other": "Open {{count}} Bots in New Window"
-    },
-    "wish": {
-      "approve": "Approve",
-      "askAdd": "Add this line?",
-      "askChange": "Change this line?",
-      "askConflict": "Which one should stay?",
-      "askForget": "Forget this?",
-      "askGone": "What should happen?",
-      "askRemember": "Remember this?",
-      "askRemove": "Remove this line?",
-      "askSeveral": "Make this change?",
-      "close": "Close",
-      "conflict": "{{name}}’s suggestion conflicts with {{other}}’s newer change.",
-      "decline": "Decline",
-      "declines": "{{name}}’s wish is declined.",
-      "lineGone": "This line has changed or was removed since then.",
-      "list": "{{file}}: {{title}}",
-      "listConflict": "{{file}} conflict: {{title}}",
-      "memory": "Memory",
-      "original": "Original line",
-      "somebody": "Somebody",
-      "soul": "Soul",
-      "theirs": "{{name}}’s version",
-      "there": "This is already saved.",
-      "today": "Today’s line",
-      "todayFor": "{{file}} today, approved for {{name}}",
-      "unread": "{{file}} can’t be read now.",
-      "wantedBy": "Wanted by {{name}}",
-      "wordsGo": "{{name}}’s “{{words}}” goes away."
     }
   },
   "browser": {
@@ -2382,6 +2362,7 @@
         "autoMergeAlreadyMergeable": "This pull request can already be merged. Use Merge instead of auto-merge.",
         "autoMergeDisableFailed": "Failed to disable auto-merge for pull request: {{detail}}",
         "autoMergeEnableFailed": "Failed to enable auto-merge for pull request: {{detail}}",
+        "checksHeadChanged": "The pull request updated to a newer commit. Review the latest checks before rerunning.",
         "issuePermissionDenied": "You don't have permission to edit this issue. Check your GitHub token scopes.",
         "issuesDisabled": "Issues are disabled on this repository.",
         "mergeQueueAddFailed": "Failed to add pull request to the merge queue: {{detail}}",
@@ -2800,7 +2781,7 @@
         "contextFull": "Context is full.",
         "contextFullNotFreed": "Context is full, and compacting could not free enough space. Start a new chat, or shorten large instruction files such as CLAUDE.md.",
         "conversationHeldByOrcaServer": "Orca's own Codex server still holds this conversation. Close your other Codex chats, wait about two minutes, then try again.",
-        "conversationOpenElsewhere": "Another Codex window, terminal or chat has this conversation open. Close it there and try again.",
+        "conversationOpenElsewhere": "This chat is open in another app, terminal or chat. Close it there and try again.",
         "conversationOpenInTerminal": "{{agent}} is already running this conversation in another terminal. Quit {{agent}} there or close that terminal to continue here.",
         "couldNotRestart": "{{agent}} couldn't restart.",
         "couldNotStart": "{{agent}} couldn't start.",
@@ -2875,6 +2856,7 @@
         "signInThenSend": "Sign in, then send your message again.",
         "startFolderNotPrivate": "The {{folder}} folder in Orca's data folder isn't private.",
         "startFolderNotPrivateStep": "Let only the user who runs Orca own and open it, then send your message again.",
+        "startModelProviderMissing": "{{agent}} can't find this chat's model provider. Add it back to config.toml, or start a new chat.",
         "startNoAnswer": "The computer running this chat took too long.",
         "startNoAnswerHint": "On Linux, its user service (systemd) may not be answering.",
         "startNoAnswerStep": "Check whether it is overloaded, then send your message again.",
@@ -3202,6 +3184,9 @@
         "elsewhereRow_other": "{{chat}}, {{count}} workers running, opens chat",
         "elsewhereSpoken_one": "{{count}} worker running in other chats",
         "elsewhereSpoken_other": "{{count}} workers running in other chats",
+        "needsYouCount": "{{count}} need you",
+        "needsYouCount_one": "{{count}} needs you",
+        "needsYouCount_other": "{{count}} need you",
         "newQuestions_one": "{{count}} new worker question waiting on you",
         "newQuestions_other": "{{count}} new worker questions waiting on you",
         "subagentCount_one": "{{count}} subagent",
@@ -3769,6 +3754,10 @@
       "tooLargeCount_other": "This view has {{count}} items — too large to render in Orca. Narrow the view's filter on GitHub."
     }
   },
+  "pullRequestSidebar": {
+    "hiddenLines_one": "{{lines}} hidden line",
+    "hiddenLines_other": "{{lines}} hidden lines"
+  },
   "relayedWsl": {
     "errors": {
       "computerDisconnected": "The computer this WSL host runs on is disconnected."
@@ -4224,6 +4213,11 @@
     "hiddenProjects": {
       "sectionTitle_one": "Hiding {{count}} project",
       "sectionTitle_other": "Hiding {{count}} projects"
+    },
+    "windowMarker": {
+      "aggregateNeedsYou": "{{count}} need you",
+      "aggregateNeedsYou_one": "{{count}} needs you",
+      "aggregateNeedsYou_other": "{{count}} need you"
     },
     "windowMenu": {
       "andMore_one": "and {{count}} more",

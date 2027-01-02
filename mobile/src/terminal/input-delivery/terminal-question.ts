@@ -4,9 +4,13 @@ import { SECOND_TAP_MS } from '../../components/motion/sheet-motion-values'
 import { pressLandedAt } from '../../platform/repeat-tap'
 
 type Terminal = {
+  /** Any other program's menu takes its keys as they come. */
+  hasAgent: boolean
   /** Since when its agent's status tells of a question, null once it asks nothing. */
   askedAt: number | null
   promptDigest: string | null
+  /** Prompts its status named while the screen showed their question, which tells sooner that it is gone. */
+  shownPrompts: Set<string>
   /** What its screen asks as `readTerminalQuestion` has it, and since when that can be read there. */
   screen?: { asks: string | null | undefined; digest: string | null; at: number }
   /** Since when it lies in front of the person; null behind its chat. */
@@ -19,16 +23,31 @@ const terminals = new Map<string, Terminal>()
 
 function terminalOf(handle: string): Terminal {
   const known = terminals.get(handle)
-  const terminal = known ?? { askedAt: null, promptDigest: null, frontAt: 0, refusedAt: 0 }
+  const terminal = known ?? {
+    hasAgent: true,
+    askedAt: null,
+    promptDigest: null,
+    shownPrompts: new Set(),
+    frontAt: 0,
+    refusedAt: 0
+  }
   terminals.set(handle, terminal)
   return terminal
 }
 
 export function noteTerminalQuestion(handle: string, at: number | null, prompt?: string): void {
   const terminal = terminalOf(handle)
-  terminal.askedAt = at
+  const digest = prompt ? threadPromptDigest(prompt) : null
+  if (at === null) {
+    terminal.shownPrompts.clear()
+  }
+  terminal.askedAt = digest && terminal.shownPrompts.has(digest) ? null : at
   // Kept after its answer: the computer can have it on record until the agent's next report.
-  terminal.promptDigest = prompt ? threadPromptDigest(prompt) : terminal.promptDigest
+  terminal.promptDigest = digest ?? terminal.promptDigest
+}
+
+export function noteTerminalAgent(handle: string, hasAgent: boolean): void {
+  terminalOf(handle).hasAgent = hasAgent
 }
 
 export function noteTerminalInFront(handle: string, at: number | null): void {
@@ -46,6 +65,10 @@ export function noteTerminalScreen(
   const now = performance.now()
   // Scrolled away from, a question that has been read stays read.
   const turned = screen && (readable ? screen.at === Infinity : now - screen.at < SECOND_TAP_MS)
+  if (screen?.asks && screen.asks !== asks) {
+    terminal.askedAt = null
+    terminal.shownPrompts.add(terminal.promptDigest ?? '')
+  }
   if (!screen || screen.asks !== asks || turned) {
     const digest = asks ? threadPromptDigest(asks) : null
     terminal.screen = { asks, digest, at: readable ? now : Infinity }
@@ -57,8 +80,8 @@ export const forgetTerminalScreen = (handle: string): void => void delete termin
 /** Since when its question can be read, null without one. The screen knows better than the status, which names
  *  one of several at most, and not when Claude's message box still takes the keys. */
 function askedSince(handle: string): number | null {
-  const { askedAt, screen: drawn, frontAt, refusedAt } = terminalOf(handle)
-  const screen = frontAt === null ? undefined : drawn
+  const { hasAgent, askedAt, screen: drawn, frontAt, refusedAt } = terminalOf(handle)
+  const screen = hasAgent && frontAt !== null ? drawn : undefined
   const at = screen?.asks ? screen.at : askedAt
   return at === null || screen?.asks === null
     ? null

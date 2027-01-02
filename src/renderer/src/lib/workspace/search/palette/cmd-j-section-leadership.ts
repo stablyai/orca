@@ -9,7 +9,7 @@ import {
 } from '#shared/palette-match/palette-ranking'
 
 // Section scores encode incompatible list positions; compare shared match ranks first, lower leading.
-export const NO_PALETTE_QUALITY_RANK = Number.MAX_SAFE_INTEGER
+const NO_PALETTE_QUALITY_RANK = Number.MAX_SAFE_INTEGER
 
 export function paletteQualityRank(
   qualityClass: PaletteResultQualityClass | null | undefined

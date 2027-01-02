@@ -3,15 +3,15 @@ import type { ConnectorTurnActivity } from './connector-turn-activity-contract'
 // Copies, not imports: the CLI compiles src/shared with rootDir src, so it can't reach cloud files.
 import type { ConnectorPrompt } from '../connector-prompt-contract'
 export * from '../connector-prompt-contract'
-export * from '../connector-item-ask-contract'
+export * from './connector-item-ask-contract'
 export * from './connector-failure-contract'
 import type { ConnectorFailure } from './connector-failure-contract'
 import type { AgentCard } from '../bots/sharing/agent-card-contract'
 import type { ConnectorWebhookTrigger } from '../connector-webhook-contract'
-import type { ConnectorWorkLink } from '../connector-work-link-contract'
+import type { ConnectorWorkLink } from './connector-work-link-contract'
 import type { AutomationConnectorEventTrigger } from '../automation-event-triggers'
 import type { JournalConnectorReplyOutcome } from '../agent-session/journal/journal-connector-reply'
-import type { ConnectorBotShare } from '../connector-share-contract'
+import type { ConnectorBotShare } from './connector-share-contract'
 import type { ConnectorActsFor, ConnectorConversation } from './connector-cloud-schemas'
 
 export {
@@ -114,6 +114,8 @@ export type ConnectorBot = {
   sharedAppWorkspaces?: ConnectorBotWorkspace[]
   /** The Orca accounts and invited emails it is shared with; absent, it isn't shared. */
   sharedWith?: ConnectorBotShare[]
+  /** The team it is shared with everyone of; gives nobody access. */
+  sharedWithEveryoneOf?: string
   /** What it is for, shown to the people it is shared with; absent when it says nothing. */
   botPurpose?: string
   /** Its mascot and services, for the invite of someone it is shared with; absent when not shared. */

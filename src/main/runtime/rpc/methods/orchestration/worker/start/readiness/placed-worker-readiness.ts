@@ -29,6 +29,7 @@ type PlacedWorkerReadiness = {
   workerChat: boolean
   /** False for an agent opened after its worktree was made, which no wait-for-setup wrapper holds. */
   inStartupTerminal: boolean
+  briefOnResume?: boolean
   setupStage: WorkerSetupStageArgs
   readiness: WorkerReadinessWaitArgs
   reusedProcess?: AgentPromptExpectedBinding
@@ -79,7 +80,8 @@ export async function handOverWhenReady<Receipt>(
     })
     pending = hold && { blockedReason: hold }
   }
-  if (!pending) {
+  // A resume already has its pointer. A timeout leaves delivery unconfirmed, never waiting to paste.
+  if (!pending || (args.briefOnResume && !pending.blockedReason)) {
     setupEnd?.dispose()
     setupWatch?.dispose()
     try {

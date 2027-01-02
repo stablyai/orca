@@ -1,5 +1,5 @@
 // A connector conversation in a bot's home: a native chat there, checked against the bot on every delivery.
-import type { ConnectorWorkLink } from '#shared/connector-work-link-contract'
+import type { ConnectorWorkLink } from '#shared/connectors/connector-work-link-contract'
 import type {
   ConnectorAsker,
   ConnectorChoiceRef
@@ -8,13 +8,12 @@ import type {
   ExternalConversationBot,
   ExternalConversationLink
 } from '#shared/connectors/external-conversation-link'
-import { isNativeChatAgent } from '#shared/agent-launch/permissions/agent-chat-permission-support'
 import type { StructuredAgentSessionTargetSelection } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import { directCommandOf } from './external-conversation-direct-command'
 import { linkedChat, type LinkableChat } from './external-conversation-chat-delivery'
 import { findLink, type ExternalConversationLinkStore } from './external-conversation-links'
 import { writeLinkFact } from './external-conversation-link-writes'
-import type { Bot } from '#shared/bot-types'
+import { isBotAgent, type Bot } from '#shared/bot-types'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { isBotItemAskChoicePostId } from '../bots/items/bot-item-question-origin-card'
 import {
@@ -122,7 +121,7 @@ export async function botChatFor(
                   record.stagedTargetSelection === undefined
                     ? target
                     : null
-                if (picked && isNativeChatAgent(picked.agent)) {
+                if (picked && isBotAgent(picked.agent)) {
                   const baseFence = record.providerSwitchedAtFence
                   writeLinkFact(
                     store,

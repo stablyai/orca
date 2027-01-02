@@ -383,6 +383,9 @@ export type GlobalSettings = GlobalSettingsBase & {
   /** Off keeps each Codex home's history to itself: Orca links no sessions between accounts or
    *  into ~/.codex, and removes nothing already linked (#24511). Absent means on (#10770). */
   codexShareHistoryAcrossAccounts?: boolean
+  /** On keeps every new Codex chat out of the Codex and ChatGPT apps' lists (#47717); bot chats
+   *  and chat workers stay out either way. Absent means off. */
+  codexHideChatsFromCodexApp?: boolean
   /** Custom CODEX_HOME for Codex session-history discovery (defaults to ~/.codex).
    *  History-only: does not change which account/config/hooks Orca uses. */
   codexSessionSourceHome?: {
@@ -494,6 +497,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   voice?: VoiceSettings
   /** One-shot migration flag for the Auto dictation-mode default; after migration an explicit Toggle sticks. */
   voiceDictationModeDefaultedToAuto?: boolean
+  /** One-shot migration flag for the 5-minute model unload default; after migration an explicit 15 sticks. */
+  voiceModelUnloadDefaultedToFive?: boolean
   /** Transcript full-text search consent + retention. Absent means off; nothing indexes until the user opts in. */
   aiVaultSearch?: AiVaultSearchSettings
 }

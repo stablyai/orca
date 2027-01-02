@@ -1,4 +1,5 @@
 import { StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native'
+import { splitKeepingEdgeSpace } from '../text/middle-cut-split'
 
 // Paths and names differ at the end, so the end stays: "C:\Users\aleksandra.wisn…\source\repos".
 const MAX_TAIL = 24
@@ -7,7 +8,7 @@ const WIDE_TEXT =
   /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303F\u30FB\u30FC\uFF01-\uFF60]/u
 
 const graphemes =
-  typeof Intl !== 'undefined' && 'Segmenter' in Intl
+  typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function'
     ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
     : null
 
@@ -48,14 +49,19 @@ export function MiddleClippedText({
   children: string
 }) {
   const chars = textUnits(children)
-  const split = middleClipSplit(chars)
+  const cut = middleClipSplit(chars)
+  let cutOffset = 0
+  for (let i = 0; i < cut; i++) {
+    cutOffset += chars[i]!.length
+  }
+  const [head, tail] = splitKeepingEdgeSpace(children, cutOffset)
   return (
     <View style={styles.frame} accessible accessibilityLabel={children}>
       <Text style={[style, styles.head]} numberOfLines={1}>
-        {chars.slice(0, split).join('')}
+        {head}
       </Text>
       <Text style={[style, styles.tail]} numberOfLines={1}>
-        {chars.slice(split).join('')}
+        {tail}
       </Text>
     </View>
   )

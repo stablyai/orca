@@ -5,6 +5,7 @@ import {
   antigravityModelChoices
 } from './antigravity-dialect'
 import { acpConcreteModelId, acpModelMenuModels } from '../options/acp-model-menu'
+import { acpConfiguredSelection } from '../options/acp-new-session-model'
 import type { SessionConfigOption } from '../generated/acp-protocol.generated'
 import { composeAntigravityLaunchModel } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import { structuredLaunchModelSeedOptions } from '#shared/native-chat/input/session-options/native-chat-session-option-defaults'
@@ -208,4 +209,64 @@ it('resolves unambiguous agy grouped selectors and rejects ambiguous or conflict
   expect(
     acpConcreteModelId('other-alias', 'low', state, ANTIGRAVITY_ACP_DIALECT, duplicateSelectors)
   ).toBe('other-alias')
+})
+
+it('resolves configured labels from config-option catalogs without overriding ids or ambiguity', () => {
+  const modelOption: SessionConfigOption = {
+    id: 'model',
+    name: 'Model',
+    category: 'model',
+    type: 'select',
+    currentValue: 'gemini-4-carbon',
+    options: [
+      { value: 'gemini-4-carbon', name: 'Gemini Carbon' },
+      { value: 'gemini-pro-orchestrator', name: 'Orchestrator' },
+      { value: 'duplicate-a', name: 'Shared' },
+      { value: 'duplicate-b', name: 'Shared' },
+      { value: 'collision-label', name: 'Collision' },
+      { value: 'Collision', name: 'Exact id' }
+    ]
+  }
+  const listed = acpModelMenuModels({
+    dialect: ANTIGRAVITY_ACP_DIALECT,
+    modelOption,
+    effortOption: null,
+    state: null,
+    currentModel: undefined
+  })
+
+  expect(
+    acpConfiguredSelection(ANTIGRAVITY_ACP_DIALECT, 'Orchestrator', undefined, listed)
+  ).toEqual({ model: 'gemini-pro-orchestrator' })
+  expect(
+    acpConfiguredSelection(ANTIGRAVITY_ACP_DIALECT, 'gemini-pro-orchestrator', undefined, listed)
+  ).toEqual({ model: 'gemini-pro-orchestrator' })
+  expect(
+    acpConfiguredSelection(ANTIGRAVITY_ACP_DIALECT, 'Shared', undefined, listed)
+  ).toBeUndefined()
+  expect(acpConfiguredSelection(ANTIGRAVITY_ACP_DIALECT, 'Collision', undefined, listed)).toEqual({
+    model: 'Collision'
+  })
+
+  const legacy = [{ modelId: 'legacy-orchestrator', name: 'Orchestrator' }]
+  const legacyListed = acpModelMenuModels({
+    dialect: ANTIGRAVITY_ACP_DIALECT,
+    modelOption: null,
+    effortOption: null,
+    state: { currentModelId: 'legacy-orchestrator', availableModels: legacy },
+    currentModel: undefined
+  })
+  expect(
+    acpConfiguredSelection(ANTIGRAVITY_ACP_DIALECT, 'Orchestrator', legacy, legacyListed)
+  ).toEqual({
+    model: 'legacy-orchestrator'
+  })
+  expect(
+    acpConfiguredSelection(
+      ANTIGRAVITY_ACP_DIALECT,
+      'Orchestrator',
+      [{ modelId: 'other', name: 'Other' }],
+      listed
+    )
+  ).toBeUndefined()
 })

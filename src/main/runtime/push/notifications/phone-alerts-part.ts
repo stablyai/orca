@@ -26,7 +26,10 @@ export class PhoneAlertsPart implements PhoneAlerts {
         const pty = records.getPtyRecordForPaneKey(paneKey)
         return pty?.titleDisplayClear?.title ?? pty?.lastOscTitle ?? null
       },
-      readHookRow: (paneKey) => agents.agentTransitions.latestRow(paneKey),
+      readHookRow: (paneKey) => {
+        const row = agents.agentTransitions.latestRow(paneKey)
+        return row && agents.agentTransitions.withLimitSwitch(row)
+      },
       translate: (key, fallback) =>
         getRuntimeDesktopSurface().translateNotification?.(key, fallback) ?? fallback,
       dispatch: (event) => events.mobileNotifications.dispatch(event),

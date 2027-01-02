@@ -286,6 +286,7 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
   const placementFor = (scope: SendableNotesScope<TNote> | null) =>
     placement && {
       workspaceId: placement.workspaceId,
+      takesNewAgents: placement.takesNewAgents,
       prompt:
         effectiveSendMenuOpen && scope
           ? scopePrompt(scope, includeExcerpts, placement.toAgentPath)

@@ -339,6 +339,61 @@ it("keeps a file that a phone's delete sheet did not show, before and after the 
   }
 })
 
+// Data loss: a path can hold another workspace by the time a phone's delete arrives.
+it.each([
+  ['leaves another workspace alone', 'seen', 'replacement', false],
+  ['leaves a workspace without an id alone', 'seen', undefined, false],
+  ['goes on with the same workspace', 'seen', 'seen', true],
+  ['goes on when the caller names none', undefined, 'replacement', true]
+] as const)('worktree.rm %s', async (_case, requested, current, accepted) => {
+  const { scratch, path, canonicalPath, repo } = await initReplacementFixture()
+  try {
+    const withScript: Repo = {
+      ...repo,
+      hookSettings: {
+        mode: 'auto',
+        scripts: { setup: '', archive: 'echo ran>> archive.log\nexit 1' }
+      }
+    }
+    const worktreeId = `${repo.id}::${canonicalPath}`
+    const meta = { ...mergeWorktreeMetaForWrite(undefined, {}), instanceId: current }
+    const store = partialRuntimeStore({
+      getProjects: () => [],
+      getProjectHostSetups: () => [],
+      getRepos: () => [withScript],
+      getRepo: (id) => (id === repo.id ? withScript : undefined),
+      getWorktreeMeta: (id) => (id === worktreeId ? meta : undefined),
+      getAllWorktreeMeta: () => ({ [worktreeId]: meta })
+    })
+    const rpc = new RpcDispatcher({
+      runtime: new OrcaRuntimeService(store),
+      methods: WORKTREE_METHODS
+    })
+    const reply = await rpc.dispatch({
+      id: 'rm',
+      authToken: 'test',
+      method: 'worktree.rm',
+      params: {
+        worktree: `id:${worktreeId}`,
+        force: true,
+        runHooks: true,
+        waitForBackgroundRemoval: true,
+        ...(requested ? { worktreeInstanceId: requested } : {})
+      }
+    })
+    // The script fails on purpose, so an accepted delete stops right after running it.
+    expect(reply).toMatchObject({
+      ok: false,
+      error: accepted
+        ? { code: 'worktree_archive_hook_failed' }
+        : { message: expect.stringContaining('A different checkout is now at') }
+    })
+    expect((await readdir(path)).sort()).toEqual(accepted ? ['.git', 'archive.log'] : ['.git'])
+  } finally {
+    await removeTree(scratch)
+  }
+})
+
 it('refuses a nested child replaced with the same branch and HEAD after approval', async () => {
   const { scratch, repoPath, path, canonicalPath, repo, git } = await initReplacementFixture()
   try {

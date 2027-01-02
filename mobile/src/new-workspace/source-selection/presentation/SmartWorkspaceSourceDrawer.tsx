@@ -24,7 +24,6 @@ import { pressedStyle } from '../../../theme/mobile-theme'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
-import { SheetTopFade } from '../../../components/bottom-drawer/sheet-top-fade'
 import { smartWorkspaceSourceDrawerStylesSheet } from './smart-workspace-source-drawer-styles'
 import { TextField } from '../../../components/composer-input/TextField'
 import { SmartSourceModeIcon } from './SmartSourceModeIcon'
@@ -267,8 +266,8 @@ export function SmartWorkspaceSourceDrawer({
             }
             trailing={
               page
-                ? { label: t('common.cancel', 'Cancel'), symbol: 'close', onPress: () => onClose() }
-                : { label: t('common.done', 'Done'), symbol: 'check', onPress: finish }
+                ? { label: t('common.cancel', 'Cancel'), onPress: () => onClose() }
+                : { label: t('common.done', 'Done'), onPress: finish }
             }
           />
         </View>
@@ -372,7 +371,6 @@ export function SmartWorkspaceSourceDrawer({
             list={list}
             rowsPending={rowsPending}
           />
-          <SheetTopFade list={list} />
         </View>
 
         <View style={styles.dock}>

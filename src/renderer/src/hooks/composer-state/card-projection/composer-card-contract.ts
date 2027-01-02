@@ -50,7 +50,7 @@ export type ComposerCardSourceProps = Pick<ComposerGroups['composerTargetStore']
 export type ComposerCardActionProps = {
   agentRows?: ComposerAgentRows | null
   selectedRepo?: ComposerGroups['runtimeTargetSelection']['selectedRepo'] | null
-  onRepoChange: ComposerGroups['targetChangeActions']['handleRepoChange']
+  onRepoChange: ComposerGroups['targetChangeActions']['handleHostRepoChange']
   onProjectChange: ComposerGroups['projectTargetActions']['handleProjectChange']
   onProjectHostSetupChange: ComposerGroups['targetChangeActions']['handleProjectHostSetupChange']
   onEphemeralVmRecipeChange: ComposerGroups['runtimeTargetSelection']['setSelectedEphemeralVmRecipeId']

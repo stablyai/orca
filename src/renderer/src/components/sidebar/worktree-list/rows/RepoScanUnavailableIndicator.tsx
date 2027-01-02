@@ -15,8 +15,8 @@ import {
   selectRepoWslHostEnvironmentId
 } from './repo-wsl-hosts-turned-off'
 import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
-import { useWslBridgeOfflineSubject } from '@/components/wsl-move/use-wsl-bridge-offline-distro'
-import { selectWslBridgeOfflineHeaderRepo } from '@/components/wsl-move/wsl-bridge-offline'
+import { useWslBridgeOfflineSubject } from '@/components/wsl-move/distro-offline/use-wsl-bridge-offline-distro'
+import { selectWslBridgeOfflineHeaderRepo } from '@/components/wsl-move/distro-offline/wsl-bridge-offline'
 
 const LazyRepoWslDistroStoppedIndicator = lazyWithRetry(
   () =>

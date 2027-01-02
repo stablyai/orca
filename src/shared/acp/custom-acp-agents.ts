@@ -340,11 +340,11 @@ export function parseCustomAcpEnvText(input: string): {
   return { env, invalidLines }
 }
 
-export function resolveCustomAcpAgentSelector(
-  entries: readonly CustomAcpAgentConfig[],
+export function resolveCustomAcpAgentSelector<T extends { id: string; name: string }>(
+  entries: readonly T[],
   selector: string,
   foldNames = true
-): { ok: true; entry: CustomAcpAgentConfig } | { ok: false; error: string; ambiguous?: true } {
+): { ok: true; entry: T } | { ok: false; error: string; ambiguous?: true } {
   const trimmed = selector.trim()
   const matches = matchCustomAgents(entries, trimmed, foldNames)
   const [first] = matches

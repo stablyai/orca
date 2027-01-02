@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { BrowserWindow, type WebContents } from 'electron'
+import { notifyFullWindowOpened } from '../host/full-window-broadcast-port'
 
 export type FullAppWindowKind = 'main' | 'project' | 'bot' | 'workspace' | 'tab'
 export type CompanionAppWindowKind = 'dashboard' | 'space'
@@ -178,6 +179,9 @@ export function registerAppWindow(
   }
   window.once('closed', unregister)
   contents.once('destroyed', unregister)
+  if (entry.trust === 'full') {
+    notifyFullWindowOpened()
+  }
   notifyAppWindowsChanged({ type: 'registered', entry })
   return entry
 }

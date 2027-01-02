@@ -2,9 +2,14 @@
 // may do is worked out from the saved list on every call (BotShareRoles); this keeps that list new.
 import { randomUUID } from 'node:crypto'
 import type { Bot } from '#shared/bot-types'
-import { isTeamShareId, teamShareIdPrefix, type BotTeam } from '#shared/bots/sharing/bot-share-role'
+import {
+  botShareOwnLevel,
+  teamShareIdPrefix,
+  type BotTeam
+} from '#shared/bots/sharing/bot-share-role'
 import type { BotTeamEveryoneView } from '#shared/bots/sharing/bot-team-everyone'
 import type { BotController } from '../core/bot-controller'
+import { NOT_ON_TEAM_ENDS_MS } from './bot-share-roles'
 import { TeamLists, type SeenTeam, type TeamListRead } from './team-list-read'
 import { offeredTeamShares, teamInOrder } from './team-offers'
 
@@ -13,8 +18,6 @@ const READ_EVERY_MS = 5 * 60 * 1000
 /** Windows opened one after another share a read this new. */
 const WINDOW_GAP_MS = 60 * 1000
 const TICK_MS = 60 * 1000
-/** "Not on that team" ends the sharing only when it still stands after this long. */
-export const NOT_ON_TEAM_ENDS_MS = 60 * 60 * 1000
 
 export type BotTeamEveryoneDeps = {
   records: Pick<BotController, 'list' | 'update' | 'shareRoles'>
@@ -83,6 +86,7 @@ export class BotTeamEveryone {
       teamName,
       on: on !== undefined,
       readable,
+      peopleCount: people ? people.length : null,
       leftOut,
       paused: on !== undefined && shareRoles.isPaused(botId),
       roles: Object.fromEntries(
@@ -96,7 +100,7 @@ export class BotTeamEveryone {
       askAgain: shares.flatMap((share) =>
         share.kind === 'account' &&
         share.declinedAt !== undefined &&
-        isTeamShareId(share.shareId) &&
+        !botShareOwnLevel(share) &&
         offering?.some(({ accountId }) => accountId === share.accountId)
           ? [share.shareId]
           : []
@@ -223,7 +227,7 @@ export class BotTeamEveryone {
     )
   }
 
-  /** Ends the shares a team gave that it gives no more: they give nothing already, so one that fails
+  /** Ends the shares a team alone gave that it gives no more: they give nothing already, so one that fails
    *  or is cut short is ended by the next read. */
   private async dropLeftovers(bot: Bot): Promise<void> {
     const { shareRoles } = this.deps.records
@@ -236,7 +240,7 @@ export class BotTeamEveryone {
         share.kind === 'account' &&
         team?.people.some(({ accountId }) => accountId === share.accountId) &&
         share.shareId.startsWith(teamShareIdPrefix(team.key))
-      if (isTeamShareId(share.shareId) && !given) {
+      if (!botShareOwnLevel(share) && !given) {
         await this.deps.endShare(bot.id, share.shareId).catch(warn)
       }
     }

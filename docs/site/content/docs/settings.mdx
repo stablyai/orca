@@ -49,7 +49,7 @@ If you go back to an Orca version without the settings file, it starts from your
 - **Default host for new worktrees** — choose **Automatic** or a saved local, SSH, WSL, or Remote Orca Server host. Orca preselects it in **Run on** when that project is set up on the host; choose **Automatic** to keep selecting the host for each workspace.
 - **Format on save** — off by default. Enable it and configure a formatter and include patterns for each project. See [Monaco editor → Format on save](/docs/editing/monaco#format-on-save).
 - **Default Markdown view** — choose how Markdown files open. See [Rich markdown editor](/docs/editing/markdown).
-- **Include excerpts in Markdown review notes** — on by default. Turn this off to copy or send just the file path, location and your comment. Orca saves this choice in the current desktop profile. It stays local when you sync `settings.json`.
+- **Include excerpts in Markdown review notes** — on by default. Turn this off to omit the excerpt when copying or sending Markdown notes. The file path, source, location and your comment stay in the prompt. Orca saves this choice in the current desktop profile. It stays local when you sync `settings.json`.
 - **Editor font family** — opt-in (empty = follow terminal font; set a value to override file editors and diffs only).
 - **Wrap lines in the editor** — default wrap for file editors (on by default). Toggle from a file tab's **⋯** menu or `Alt+Z`. Separate from **Wrap lines in diffs**.
 - **Minimap** — editor minimap toggle.
@@ -57,6 +57,7 @@ If you go back to an Orca version without the settings file, it starts from your
 - **Line endings** — line ending for new files and files with no line breaks yet: Auto (follows the system that runs the file's workspace: LF for Linux, macOS, and WSL, CRLF for Windows), LF, or CRLF. Files with line breaks keep theirs.
 - **Preview tabs** — on by default. Turn it off to open each single-clicked file in its own tab instead of replacing the current preview tab.
 - **Collapse unchanged lines** — fold long unchanged bands in single-file diffs while keeping a little surrounding context visible. Expand a band when you need the full file; **View all** keeps its own collapsed layout.
+- **Minimize to tray on close** — on Windows and Linux, keep Orca running in the system tray when you close its window. On Linux, if Orca cannot confirm a tray host, it minimizes the window instead.
 
 ## Appearance
 
@@ -64,7 +65,6 @@ If you go back to an Orca version without the settings file, it starts from your
 - Theme, accent color, density. Search the theme pickers by name. Installed plugins can add app and terminal themes to the theme pickers; an app theme may offer its terminal colors too.
 - **UI zoom** — under **Appearance → Interface**, adjust the desktop app’s UI scale.
 - **Interface font** — font family for the UI.
-- **Minimize to tray on close** — on Windows and Linux, keep Orca running in the system tray when you close its window. On Linux, if Orca cannot confirm a tray host, it minimizes the window instead.
 - Status bar toggles, including **Resource manager** (CPU/memory/sessions, daemon controls, and workspace disk scans). With paired servers, its Resources view opens with CPU and memory for each machine; select a machine to see its workspaces and processes.
 - **Usage percentages** — show provider limits as **Used** or **Remaining** on the status-bar roster. The roster defaults to a shorter **Compact** view unless you already chose one; **Detailed** is still available from the same selector.
 - App Icon — cycle between Classic, Watercolor, and Blue for the icon shown in the Dock and window switcher.
@@ -177,7 +177,7 @@ Choose whether agents open as chats under **Settings → Chat & voice** or **Set
 - **Dictation** — requires microphone permission (macOS may open Privacy & Security). When no usable model is selected, Voice suggests an on-device model for your language; **Set up** selects and downloads it, requests microphone access, and enables dictation. Existing local model downloads may need an update; start it from Voice settings or the dictation pill before relying on offline dictation.
 - **Microphone** — pick which input device dictation uses. Defaults to the system mic; choose a specific device (for example a headset) when you do not want the OS default. If the chosen mic is unplugged or missing, Orca falls back to the system default and shows a non-blocking notice.
 - **Test** — record and play back a microphone sample. When the speech model is ready, Orca also shows its transcript.
-- **Stop after silence** — under Voice → Input, choose 30 seconds, one minute, two minutes, or Off. Orca keeps the text captured when dictation stops.
+- **Stop after silence** — choose 30 seconds, one minute, two minutes, or Off. Orca keeps the text captured when dictation stops.
 - **Mode** — **Toggle** (press shortcut to start/stop), **Hold** (hold shortcut to talk), or **Auto** (hold to talk or tap to toggle).
 - **Language** — choose the language used by Whisper, SenseVoice, and OpenAI dictation models.
 - **Speech model** — download/select an on-device model, or use cloud OpenAI models after pasting an API key:
