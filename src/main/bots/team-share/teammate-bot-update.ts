@@ -35,6 +35,7 @@ const TEAMMATES_WHO_CHANGE: Record<keyof BotUpdates, 'chats' | 'settings' | 'own
     questions: 'settings',
     members: 'owner',
     addMembers: 'owner',
+    setLarkGroupRule: 'owner',
     removeMember: 'owner',
     removeMembers: 'owner',
     permissionMode: 'owner',
@@ -65,6 +66,7 @@ const REFUSALS = {
 export const NOT_FOR_AGENTS: readonly (keyof BotUpdates)[] = [
   'members',
   'addMembers',
+  'setLarkGroupRule',
   'removeMember',
   'removeMembers',
   'permissionMode',

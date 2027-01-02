@@ -183,7 +183,21 @@ const BotDiscordLinkSchema = lazyZodSchema(() =>
   BotDiscordServerSchema.extend(createBotLinkOwner())
 )
 const BotTelegramLinkSchema = lazyZodSchema(() => BotTelegramBotSchema.extend(createBotLinkOwner()))
-const BotLarkLinkSchema = lazyZodSchema(() => BotLarkAppSchema.extend(createBotLinkOwner()))
+export const LarkGroupDefaultsSchema = lazyZodSchema(() => z.object({ allText: z.boolean() }))
+export const LarkGroupRuleSchema = lazyZodSchema(() =>
+  z.object({
+    chatId: z.string().regex(/^oc_[A-Za-z0-9_-]{4,125}$/),
+    name: z.string().max(256).optional(),
+    allText: z.boolean().optional()
+  })
+)
+const BotLarkLinkSchema = lazyZodSchema(() =>
+  BotLarkAppSchema.extend({
+    ...createBotLinkOwner(),
+    groupDefaults: LarkGroupDefaultsSchema.optional().catch(undefined),
+    groupRules: z.array(LarkGroupRuleSchema).max(100).optional()
+  })
+)
 const BotTeamsLinkSchema = lazyZodSchema(() => BotTeamsCompanySchema.extend(createBotLinkOwner()))
 
 /** Its choices in order, as Settings offers them. */

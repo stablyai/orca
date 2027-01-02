@@ -199,6 +199,40 @@ export class LarkRouter {
     return Boolean(await stop) || !toAssistant
   }
 
+  /** Only new, unaddressed human messages can opt into the normal mention path. */
+  private async withoutMentionAllowed(
+    app: LarkAppCredential,
+    event: LarkInboundMessageEvent,
+    hasContent: boolean
+  ) {
+    if (
+      event.chatType !== 'group' ||
+      event.threadId ||
+      event.parentId ||
+      event.rootId ||
+      event.senderType !== 'user' ||
+      event.writtenFor ||
+      event.mentions.length ||
+      event.msgType === 'system' ||
+      !hasContent
+    ) {
+      return false
+    }
+    const now = larkConnectionNow(this.deps, app)
+    if (!now) {
+      return false
+    }
+    const request = { ...now, event, isGroup: true, mentionedBot: true, withoutMention: true }
+    if (
+      !larkRoleNow(this.deps, request) ||
+      !(await this.deps.isFlatGroup?.(app.appId, event.chatId).catch(() => false))
+    ) {
+      return false
+    }
+    // A rule, the sender's access or the installation may have changed during the read.
+    return !!larkRoleNow(this.deps, request)
+  }
+
   private async routeAdmitted(
     receivedBy: LarkAppCredential,
     event: LarkInboundMessageEvent,
@@ -207,13 +241,20 @@ export class LarkRouter {
     isGroup: boolean,
     onQueued?: () => void
   ): Promise<void> {
-    // Read once its turn comes: people, a pause or the connection may have changed while it waited.
+    const attachments =
+      text === null ? listLarkMessageAttachments(event.msgType, event.content) : []
+    const hasContent = text !== null || attachments.some((a) => a.kind !== 'unsupported')
+    const withoutMention = await this.withoutMentionAllowed(
+      receivedBy,
+      event,
+      hasContent && text !== ''
+    )
     const now = larkConnectionNow(this.deps, receivedBy)
     if (!now) {
       return
     }
     const { app, bot } = now
-    const mentionedBot = mentionsApp(app, event)
+    const mentionedBot = withoutMention || mentionsApp(app, event)
     const thread = isGroup ? this.openThreadOf(event) : null
     const inChain = event.threadId ? null : thread
     // People also quote each other. When Lark can't say whom, it counts as neither: like a follow-up
@@ -230,8 +271,6 @@ export class LarkRouter {
         return
       }
     }
-    const attachments =
-      text === null ? listLarkMessageAttachments(event.msgType, event.content) : []
     const muteThreadId = isGroup ? (thread?.threadId ?? event.threadId ?? event.rootId) : undefined
     const decision = await this.admission.evaluateThread(bot, app.ownerOpenId, {
       accountId: app.appId,
@@ -244,7 +283,7 @@ export class LarkRouter {
       },
       author,
       text,
-      hasContent: text !== null || attachments.some((a) => a.kind !== 'unsupported'),
+      hasContent,
       mentioned: mentionedBot || quotedBot === true,
       addressedToOther: toOther || quotedBot === false,
       bufferTeammate: Boolean(thread),
@@ -292,6 +331,7 @@ export class LarkRouter {
         role: decision.role,
         isGroup,
         ...(isGroup && (thread || mentionedBot) ? { mentionedBot } : {}),
+        ...(withoutMention ? { withoutMention } : {}),
         ...(quotedBot ? { quotedBot } : {}),
         ...(thread
           ? { existingThreadId: thread.threadId, existingRootMessageId: thread.rootMessageId }

@@ -38,6 +38,7 @@ describe('LarkRouter', () => {
   function setup(
     apps: LarkAppCredential[],
     botOverrides?: {
+      isFlatGroup?: () => Promise<boolean>
       paused?: boolean
       members?: {
         id: string
@@ -68,6 +69,7 @@ describe('LarkRouter', () => {
 
     const router = new LarkRouter({
       stateStore,
+      isFlatGroup: botOverrides?.isFlatGroup,
       getApp: (id) => apps.find((a) => a.appId === id) ?? null,
       getBot: (id) => (id === bot.id ? bot : null),
       isMessageGone: async (ev) => ev.messageId === 'om_grp_recalled',
@@ -89,6 +91,7 @@ describe('LarkRouter', () => {
       now: () => nowMs
     })
     return {
+      bot,
       router,
       stateStore,
       routed,
@@ -343,6 +346,79 @@ describe('LarkRouter', () => {
       { appId: APP_A, externalId: larkConversationExternalId(APP_A, 'oc_1') }
     ])
     vi.restoreAllMocks()
+  })
+
+  it('keeps unmentioned messages behind group, sender and current permission checks', async () => {
+    const chatId = 'oc_design'
+    let flat = false
+    const { bot, router, routed, notices } = setup([makeApp({})], { isFlatGroup: async () => flat })
+    const rule = { chatId, allText: true }
+    bot.larkApps = [{ appId: APP_A, region: 'feishu', groupRules: [rule] }]
+    const event = {
+      appId: APP_A,
+      chatId,
+      chatType: 'group',
+      msgType: 'text',
+      content: JSON.stringify({ text: 'status' }),
+      senderOpenId: 'ou_member_sam',
+      senderType: 'user'
+    } as const
+    await router.handleMessage({ ...event, messageId: 'om_topic', mentions: [] })
+    flat = true
+    for (const msgType of ['system', 'sticker']) {
+      await router.handleMessage({ ...event, messageId: `om_${msgType}`, msgType, mentions: [] })
+    }
+    await router.handleMessage({
+      ...event,
+      messageId: 'om_unauthorized_forward',
+      msgType: 'merge_forward',
+      senderOpenId: 'ou_stranger',
+      mentions: []
+    })
+    await router.handleMessage({
+      ...event,
+      messageId: 'om_reply',
+      parentId: 'om_parent',
+      mentions: []
+    })
+    await router.handleMessage({ ...event, messageId: 'om_app', senderType: 'app', mentions: [] })
+    await router.handleMessage({
+      ...event,
+      messageId: 'om_empty',
+      content: JSON.stringify({ text: '   ' }),
+      mentions: []
+    })
+    await router.handleMessage({
+      ...event,
+      messageId: 'om_other',
+      mentions: [{ key: '@_user_1', openId: 'ou_other', name: 'Other' }]
+    })
+    await router.handleMessage({
+      ...event,
+      messageId: 'om_denied',
+      senderOpenId: 'ou_stranger',
+      mentions: []
+    })
+    await router.handleMessage({
+      ...event,
+      messageId: 'om_elsewhere',
+      chatId: 'oc_elsewhere',
+      mentions: []
+    })
+    await router.handleMessage({ ...event, messageId: 'om_allowed', mentions: [] })
+    expect(notices).toEqual([])
+    expect(routed.map((item) => item.event.messageId)).toEqual(['om_allowed'])
+    rule.allText = false
+    bot.larkApps[0]!.groupDefaults = { allText: true }
+    await router.handleMessage({ ...event, messageId: 'om_restricted', mentions: [] })
+    await router.handleMessage({
+      ...event,
+      chatId: 'oc_new',
+      messageId: 'om_default',
+      mentions: []
+    })
+    expect(routed.map((item) => item.event.messageId)).toEqual(['om_allowed', 'om_default'])
+    expect(router.roleNow(routed[0]!)).toBeNull()
   })
 
   it('admits group @mentions in listed groups (not DMs, not unmentioned, not unlisted groups) and refuses approval/Stop for group-only members', async () => {

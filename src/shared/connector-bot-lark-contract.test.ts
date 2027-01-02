@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BotSchema, botLarkApps } from './bot-types'
+import { effectiveLarkGroupSettings, BotSchema, botLarkApps } from './bot-types'
 import { stampBotLinkOwners } from './bot-link-owners'
 import { applyBotUpdates } from './rpc-contract/bots-params'
 
@@ -50,6 +50,36 @@ describe('Feishu / Lark contracts and bot schema', () => {
       larkApps: [{ appId: 'cli_testapp00000001', region: 'invalid-region' }]
     })
     expect(malformed.larkApps).toBeUndefined()
+  })
+
+  it('keeps explicit restrictions across default changes and serialized app updates', () => {
+    const appId = 'cli_scout'
+    const chatId = 'oc_design'
+    let bot = BotSchema.parse({
+      ...baseBotRecord(),
+      larkApps: [
+        { appId, region: 'feishu', groupRules: [{ chatId, allText: false }] },
+        { appId: 'cli_other', region: 'lark' }
+      ]
+    })
+    const read = (id: string, index = 0) => effectiveLarkGroupSettings(bot.larkApps?.[index], id)
+    expect(read('oc_new')).toEqual({ allText: false })
+    bot = applyBotUpdates(bot, {
+      larkApps: [...bot.larkApps!, { appId: 'cli_new', region: 'lark' }]
+    })
+    expect(read('oc_new', 2)).toEqual({ allText: false })
+    bot = applyBotUpdates(bot, {
+      setLarkGroupRule: { appId, defaults: { allText: true } }
+    })
+    expect(read(chatId)).toEqual({ allText: false })
+    expect(read('oc_new')).toEqual({ allText: true })
+    expect(read(chatId, 1)).toEqual({ allText: false })
+    bot = applyBotUpdates(bot, { larkApps: [{ appId, region: 'feishu' }] })
+    bot = BotSchema.parse(JSON.parse(JSON.stringify(bot)))
+    expect(read(chatId)).toEqual({ allText: false })
+    bot = applyBotUpdates(bot, { setLarkGroupRule: { appId, rule: { chatId } } })
+    expect(read(chatId)).toEqual({ allText: true })
+    expect(bot.larkApps?.[0]?.groupRules).toEqual([])
   })
 
   it('prunes Lark Who can ask members when their larkApp is removed and stamps link owners', () => {

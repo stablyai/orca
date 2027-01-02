@@ -239,14 +239,17 @@ describe('answers in the message stream of a Feishu/Lark group', () => {
         om_words: messageBy('om_words', 'ou_owner_ada', 'user', 'Nice.')
       }
     })
+    g.bots[0]!.larkApps![0]!.groupDefaults = { allText: true }
     await Promise.all([
-      g.push(APP_SCOUT, { id: 'om_one', text: '@_user_1 one' }),
+      g.say({ id: 'om_one', text: 'one' }),
       g.push(APP_SCOUT, { id: 'om_two', text: '@_user_1 two', senderOpenId: SAM })
     ])
     await vi.waitFor(() => expect(g.fake.turns).toHaveLength(2))
     expect(new Set(g.fake.turns.map((turn) => turn.externalId))).toEqual(
       new Set([chatOf('om_one'), chatOf('om_two')])
     )
+    await g.say({ id: 'om_one', text: 'one' })
+    g.bots[0]!.larkApps![0]!.groupDefaults = { allText: false }
     await g.answer('om_two', 'Two.')
     await g.answer('om_one', 'One.')
     expect(g.posted().map(({ to }) => to)).toEqual(['om_two', 'om_one'])

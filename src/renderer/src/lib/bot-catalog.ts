@@ -1,6 +1,7 @@
 // Every listed host's bots, read from its runtime; the catalog-change bridge refreshes the host that changed.
 import { useContext, useMemo, useSyncExternalStore } from 'react'
-import type { Bot } from '../../../shared/bot-types'
+import { savedLarkGroupSettings, type Bot } from '#shared/bot-types'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import type { BotMemoryHistoryView } from '../../../shared/bots/soul-memory/bot-memory-history'
 import type { BotListWait } from '../../../shared/bots/automations/bot-list-waits'
 import {
@@ -62,7 +63,7 @@ import {
   refreshBotHost,
   refreshBots
 } from './bot-host-refresh'
-import { botHostTarget, callBotRpc, ownBotHost, type BotRef } from './bot-hosts'
+import { botHostTarget, botRefKey, callBotRpc, ownBotHost, type BotRef } from './bot-hosts'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
@@ -353,6 +354,26 @@ export async function createBot(
   return stampBotHost(listedHostId, bot)
 }
 
+const larkGroupWrites = new Map<string, Promise<void>>()
+
+function publishLarkGroupSettings(target: BotRef, appId: string, saved: Bot): void {
+  const { hostId, id } = target
+  const listed = readHostBots(hostId)
+  const current = listed.find((entry) => entry.id === id)
+  const app = current?.larkApps?.find((link) => link.appId === appId)
+  if (!current || !app) {
+    return
+  }
+  // The host may go offline before bots.list. Keep unrelated edits and connections intact.
+  const settings = savedLarkGroupSettings(saved, app)
+  const larkApps = current.larkApps?.map((link) => (link === app ? { ...link, ...settings } : link))
+  publish(
+    listed.map((entry) => (entry === current ? { ...current, larkApps } : entry)),
+    undefined,
+    hostId
+  )
+}
+
 /** Shown at once, so a second change made before the first lands builds on it. */
 export async function updateBot(
   target: BotRef,
@@ -360,6 +381,28 @@ export async function updateBot(
   forProjectId?: string | null
 ): Promise<Bot> {
   const { hostId } = target
+  const groupEdit = updates.setLarkGroupRule
+  if (groupEdit) {
+    // Wait for confirmation and merge only this app's settings into the latest list.
+    const endUpdate = beginBotHostUpdate(hostId)
+    try {
+      return await runKeyedSerializedOperation(
+        larkGroupWrites,
+        `${botRefKey(target)}\0${groupEdit.appId}`,
+        async () => {
+          const { bot } = await callBotRpc(target, 'bots.update', {
+            botId: target.id,
+            ...(forProjectId !== undefined ? { forProjectId } : {}),
+            updates
+          })
+          publishLarkGroupSettings(target, groupEdit.appId, bot)
+          return stampBotHost(hostId, bot)
+        }
+      )
+    } finally {
+      await endUpdate()
+    }
+  }
   const before = readHostBots(hostId).find((entry) => entry.id === target.id)
   const after = before && reuseEqualJson(before, applyBotUpdates(before, updates))
   publish(

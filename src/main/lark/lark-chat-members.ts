@@ -155,6 +155,33 @@ export function larkChatHasMember(
 
 const groups = new BoundedMap<string, boolean>({ maxEntries: MAX_CACHED_CHATS })
 
+const pendingGroupChecks = new WeakMap<LarkChatClient, Map<string, Promise<boolean>>>()
+
+export async function isFlatLarkGroup(
+  client: LarkChatClient | undefined,
+  chatId: string
+): Promise<boolean> {
+  if (!client) {
+    return false
+  }
+  const pending = pendingGroupChecks.get(client) ?? new Map<string, Promise<boolean>>()
+  const active = pending.get(chatId)
+  if (active) {
+    return active
+  }
+  const path = `/open-apis/im/v1/chats/${encodeURIComponent(chatId)}`
+  const check = client
+    .authedGet(path, NO_RETRY)
+    .then((response) => {
+      const data = asLarkRecord(response.data)
+      return data?.chat_mode === 'group' && data.group_message_type === 'chat'
+    })
+    .finally(() => pending.delete(chatId))
+  pending.set(chatId, check)
+  pendingGroupChecks.set(client, pending)
+  return check
+}
+
 /** Whether the chat is a group, not a direct message; rejects when Lark can't say. */
 export async function larkChatIsGroup(
   client: Pick<LarkChatClient, 'appId' | 'authedGet'>,

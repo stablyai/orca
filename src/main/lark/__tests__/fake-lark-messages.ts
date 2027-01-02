@@ -269,7 +269,10 @@ export function handleFakeHistoryHttp(params: {
       params.res,
       chat ? 200 : 400,
       chat
-        ? { code: 0, data: { name: chat.name, chat_mode: chat.mode ?? 'group' } }
+        ? {
+            code: 0,
+            data: { name: chat.name, chat_mode: chat.mode ?? 'group', group_message_type: 'chat' }
+          }
         : { code: 232011, msg: 'not in chat' }
     )
     return true
