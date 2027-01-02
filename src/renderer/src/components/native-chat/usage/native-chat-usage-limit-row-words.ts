@@ -39,7 +39,7 @@ type UsageLimitRowWordsInput = {
   limitedAccount?: string
   /** Which limit it was; unset when the host did not say. */
   window?: AgentSessionUsageLimitWindow
-  /** Set when the limit is one model's own; `family` names it when the chat's model is known. */
+  /** Set when the limit is one model's own; `family` names it when the limit says which. */
   modelLimit?: { family?: string }
 }
 
