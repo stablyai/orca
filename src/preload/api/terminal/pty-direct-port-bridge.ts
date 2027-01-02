@@ -6,16 +6,19 @@ import { readWindowKindArgument } from '#shared/window-ownership/window-identity
 import { ipcRenderer } from 'electron'
 import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND as direct } from '#shared/backend/desktop-core-owner-switch'
 import {
+  backendRun,
   backendUsageTransport,
   invokeDirect,
+  isCurrentBackendRun,
   onPortOpen,
   onReconnected,
   onStream,
   sendStream,
   streamListenerCount
 } from '../../usage/backend-port-client'
+import type { PtyFencedTerminationOutcome } from '#shared/terminal/pty/lifecycle/pty-fenced-termination'
 import type { PtyApi } from './pty-api'
-import { PtyInputJournals } from './pty-input-journals'
+import { PtyInputJournals, WAIT_LIMIT_MS } from './pty-input-journals'
 import { subscribeToIpc } from '../subscribe-to-ipc'
 
 const droppedReconnectInputPtyIds = new Set<string>()
@@ -24,18 +27,25 @@ let dispatcherReadySent = false
 type InputProgress = { sent: number; settled: number; endsLine: boolean }
 const progress = new Map<string, InputProgress>()
 let portOpen = false
+let portOpenedAt = 0
 
 // A gap spans port replacement and pane reattachment. No key data survives the write.
 const interrupted = new Map<string, { gap: number; until: number }>()
 let gap = 0
-let backend = 0
 const untilInputReturns: (() => void)[] = []
 const LINE_IDLE_MS = 700
 
+// The backend run that last answered a start or attach for each terminal.
+const attachedRuns = new Map<string, string>()
+
+function isAttached(id: string): boolean {
+  const run = attachedRuns.get(id)
+  return portOpen && run !== undefined && run === backendRun()
+}
+
 // Terminals whose service numbers input. All others keep the counts and line guard below.
-const journals = new PtyInputJournals(
-  () => portOpen,
-  (id, attached) => loseInput(id, false, attached ? Date.now() + LINE_IDLE_MS : Infinity)
+const journals = new PtyInputJournals(isAttached, (id) =>
+  loseInput(id, false, isAttached(id) ? Date.now() + LINE_IDLE_MS : Infinity)
 )
 
 function endsLine(data: string): boolean {
@@ -58,16 +68,16 @@ function interruptLine(
   return first
 }
 
-function attachInterruptedLine(id: string): void {
-  const line = interrupted.get(id)
-  if (!line) {
+/** Runs after each event that can attach a terminal: an answer, a port opening, a line changing its id. */
+function resumeInput(id: string): void {
+  if (!isAttached(id)) {
     return
   }
-  if (Date.now() < line.until) {
+  const line = interrupted.get(id)
+  if (line?.until === Infinity) {
     line.until = Date.now() + LINE_IDLE_MS
-  } else {
-    interrupted.delete(id)
   }
+  journals.open(id)
 }
 
 function bindInterruptedLine(previous: string, id: string): void {
@@ -77,6 +87,7 @@ function bindInterruptedLine(previous: string, id: string): void {
     if (interrupted.get(id)?.until !== Infinity) {
       interrupted.set(id, line)
     }
+    resumeInput(id)
   }
 }
 
@@ -161,12 +172,40 @@ function hasPtyId(payload: unknown): payload is { id: string } {
   )
 }
 
-function forgetInput(payload: unknown): void {
-  if (hasPtyId(payload)) {
-    progress.delete(payload.id)
-    interrupted.delete(payload.id)
-    droppedReconnectInputPtyIds.delete(payload.id)
-    journals.ended(payload.id)
+function forgetTerminal(id: string): void {
+  attachedRuns.delete(id)
+  interrupted.delete(id)
+  journals.ended(id)
+}
+
+function forgetInput(id: string): void {
+  progress.delete(id)
+  droppedReconnectInputPtyIds.delete(id)
+  forgetTerminal(id)
+}
+
+/** An exit missed while the port was closed is not announced again, so a stop's answer counts as one. */
+export async function endInput<T extends void | false | PtyFencedTerminationOutcome>(
+  id: string,
+  stopping: Promise<T>
+): Promise<T> {
+  const answer = await stopping
+  if (answer !== false && answer?.outcome !== 'refused') {
+    forgetInput(id)
+  }
+  return answer
+}
+
+/** A backend that was here this long without taking a terminal has no pane for it. */
+function forgetUnclaimedTerminals(): void {
+  if (Date.now() - portOpenedAt < WAIT_LIMIT_MS) {
+    return
+  }
+  for (const [id, run] of attachedRuns) {
+    if (run !== backendRun() && !journals.isWaiting(id)) {
+      attachedRuns.delete(id)
+      journals.ended(id)
+    }
   }
 }
 
@@ -199,16 +238,20 @@ function startPtyDelivery(): void {
       }
       progress.clear()
       if (wasOpen) {
+        forgetUnclaimedTerminals()
         journals.connectionLost()
       }
       reportDropped()
     }
   })
-  onStream('pty:exit', forgetInput)
+  onStream('pty:exit', (payload) => {
+    if (hasPtyId(payload)) {
+      forgetInput(payload.id)
+    }
+  })
   onStream('pty:detached', (payload) => {
     if (hasPtyId(payload)) {
-      interrupted.delete(payload.id)
-      journals.ended(payload.id)
+      forgetTerminal(payload.id)
     }
   })
   ipcRenderer.on(
@@ -219,9 +262,13 @@ function startPtyDelivery(): void {
       }
     }
   )
-  globalThis.addEventListener?.('pagehide', () =>
-    journals.rememberAtReload([...interrupted.keys()].filter(isLineMarked))
-  )
+  globalThis.addEventListener?.('pagehide', () => {
+    // A pause outside an attached terminal has no attach that would end it on the next page.
+    const paused = [...interrupted].filter(
+      ([id, line]) => line.until === Infinity || (attachedRuns.has(id) && isLineMarked(id))
+    )
+    journals.rememberAtReload(paused.map(([id]) => id))
+  })
   for (const id of PtyInputJournals.takeLostAtReload()) {
     interrupted.set(id, { gap, until: Infinity })
     droppedReconnectInputPtyIds.add(id)
@@ -249,41 +296,38 @@ function startPtyDelivery(): void {
       settleInput(payload.id, state, payload.ok || paused)
     }
   })
-  onPortOpen((_replacement, restarted) => {
+  onPortOpen(() => {
     portOpen = true
-    if (restarted) {
-      backend++
-    }
+    portOpenedAt = Date.now()
     if (dispatcherReadySent) {
       sendStream({ t: 'pty', c: 'pty:rendererDispatcherReady' })
     }
-    journals.connectionOpened(restarted)
-    if (!restarted) {
-      for (const id of interrupted.keys()) {
-        if (journals.isAttached(id)) {
-          attachInterruptedLine(id)
-        }
-      }
+    for (const id of attachedRuns.keys()) {
+      resumeInput(id)
     }
     reportDropped()
     untilInputReturns.splice(0).forEach((run) => run())
   })
 }
 
-/** Takes from a start or attach reply which shell the window may number input for. */
-export async function learnInputShell<T>(pending: Promise<T>): Promise<T> {
-  const started = backend
+/** Takes from a start or attach reply which backend run has the terminal, and the shell to number input for. */
+export async function learnInputShell<T>(pending: Promise<T>, replacedId?: string): Promise<T> {
   const reply = await pending
-  if (direct && backend === started && (portOpen || gap === 0)) {
-    const attached = reply && typeof reply === 'object' && 'terminal' in reply
-    const terminal = attached ? reply.terminal : reply
-    if (hasPtyId(terminal)) {
-      const shell = 'inputShell' in terminal ? terminal.inputShell : undefined
-      journals.learn(terminal.id, typeof shell === 'string' ? shell : undefined)
-      if (portOpen) {
-        attachInterruptedLine(terminal.id)
-      }
+  const attached = reply && typeof reply === 'object' && 'terminal' in reply
+  const terminal = attached ? reply.terminal : reply
+  if (
+    hasPtyId(terminal) &&
+    'backendRun' in terminal &&
+    typeof terminal.backendRun === 'string' &&
+    isCurrentBackendRun(terminal.backendRun)
+  ) {
+    const shell = 'inputShell' in terminal ? terminal.inputShell : undefined
+    if (replacedId && replacedId !== terminal.id) {
+      forgetInput(replacedId)
     }
+    attachedRuns.set(terminal.id, terminal.backendRun)
+    journals.learn(terminal.id, typeof shell === 'string' ? shell : undefined)
+    resumeInput(terminal.id)
   }
   return reply
 }

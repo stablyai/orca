@@ -14,6 +14,7 @@ import type { SpawnIntent } from '#shared/terminal/pty/admission/spawn-admission
 import { ipcRenderer } from 'electron'
 import {
   subscribeToPty,
+  endInput,
   sendPty,
   invokePty,
   getPtyDataListenerCount,
@@ -125,7 +126,7 @@ export const ptySessionControlApi = {
     antigravityAccountNotice?: TerminalLaunchResult['antigravityAccountNotice']
     shellReadyArmed?: boolean
     effectiveShellOverride?: string
-  }> => learnInputShell(ipcRenderer.invoke('pty:spawn', opts)),
+  }> => learnInputShell(ipcRenderer.invoke('pty:spawn', opts), opts.replacesPtyId),
   attachPane: (
     request: PaneAttachRequest
   ): Promise<PaneAttachReply<Awaited<ReturnType<PtyApi['spawn']>>>> =>
@@ -227,13 +228,16 @@ export const ptySessionControlApi = {
     ipcRenderer.send('pty:terminalViewAttributes', attributes)
   },
   killFenced: (request: PtyFencedTerminationRequest): Promise<PtyFencedTerminationOutcome> =>
-    invokePty('pty:killFenced', request),
+    endInput(request.id, invokePty<PtyFencedTerminationOutcome>('pty:killFenced', request)),
   kill: (id: string, opts?: { keepHistory?: boolean; replaced?: boolean }): Promise<void | false> =>
-    invokePty('pty:kill', {
+    endInput(
       id,
-      keepHistory: opts?.keepHistory ?? false,
-      replaced: opts?.replaced ?? false
-    }),
+      invokePty<void | false>('pty:kill', {
+        id,
+        keepHistory: opts?.keepHistory ?? false,
+        replaced: opts?.replaced ?? false
+      })
+    ),
   sleepAdmitted: (
     id: string,
     paneKey: string

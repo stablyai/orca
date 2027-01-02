@@ -29,6 +29,7 @@ const credited = documentIpcEnabled || serverPreviewEnabled
 let connection: BackendPortRpc | undefined
 let transport: ReturnType<typeof demuxBackendPort> | undefined
 let lastIncarnation: string | undefined
+const replacedIncarnations = new Set<string>()
 const portOpenListeners = new Set<(replacement: boolean, restarted: boolean) => void>()
 const reconnectListeners = new Set<() => void>()
 const streamListeners = new Map<string, Set<(payload: unknown) => void>>()
@@ -149,6 +150,9 @@ function runAttempt(
       )
       const replacement = lastIncarnation !== undefined
       const restarted = replacement && lastIncarnation !== incarnation
+      if (restarted && lastIncarnation) {
+        replacedIncarnations.add(lastIncarnation)
+      }
       lastIncarnation = incarnation
       transport = next
       connection = client
@@ -292,6 +296,16 @@ export function sendStream(frame: BackendStreamFrame): boolean {
     return false
   }
   return transport.sendStream(frame)
+}
+
+/** The backend run this document's port last opened to. */
+export function backendRun(): string | undefined {
+  return lastIncarnation
+}
+
+/** A reply can name a run whose port is not open yet, but never one that was replaced. */
+export function isCurrentBackendRun(run: string): boolean {
+  return connection ? run === lastIncarnation : !replacedIncarnations.has(run)
 }
 
 export function onPortOpen(

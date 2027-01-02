@@ -1,4 +1,3 @@
-import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
 import type { InputAck, InputReply, NumberedInput } from '#shared/terminal/input/numbered-input'
 import {
   isTerminalInputPaused,
@@ -42,8 +41,7 @@ type PtyViewportClaimPayload = { id: string; cols: number; rows: number }
 
 /** The shell a window may number input for; undefined while the terminal service cannot. */
 export function numberedInputShell(id: string): string | undefined {
-  return isDesktopCoreOwnerBackend() &&
-    ptyOwnership.get(id) === LOCAL_EXECUTION_HOST_ID &&
+  return ptyOwnership.get(id) === LOCAL_EXECUTION_HOST_ID &&
     tryGetProviderForPty(id)?.supportsNumberedInput?.(id)
     ? ptyIncarnationById.get(id)
     : undefined

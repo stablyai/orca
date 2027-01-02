@@ -4,14 +4,13 @@ import { EventEmitter } from 'node:events'
 import { expect, it, vi } from 'vitest'
 import { createMockPortPair } from './backend-document-port-test-harness'
 
+type Answer = { id: string; backendRun: string; inputShell?: string }
 type WriteFrame = { c: string; p: NumberedInput & { id: string; data: string } }
 
 async function setupJournalHarness(opts?: {
   incarnations?: string[]
   storage?: Map<string, string>
-  onSpawn?: (
-    args: { sessionId?: string } | undefined
-  ) => Promise<{ id: string; inputShell?: string }>
+  onSpawn?: (args: { sessionId?: string } | undefined) => Promise<Answer>
 }) {
   vi.resetModules()
   vi.useFakeTimers()
@@ -21,7 +20,9 @@ async function setupJournalHarness(opts?: {
   const ipc = Object.assign(new EventEmitter(), {
     send: vi.fn(),
     invoke: async (_channel: string, args?: { sessionId?: string }): Promise<unknown> =>
-      opts?.onSpawn ? opts.onSpawn(args) : { id: args?.sessionId ?? 't', inputShell: 'shell-1' }
+      opts?.onSpawn
+        ? opts.onSpawn(args)
+        : { id: args?.sessionId ?? 't', backendRun: incarnations[portIndex], inputShell: 'shell-1' }
   })
   vi.stubGlobal('addEventListener', ipc.on.bind(ipc))
   if (opts?.storage) {
@@ -62,7 +63,7 @@ async function setupJournalHarness(opts?: {
         frame &&
         typeof frame === 'object' &&
         'method' in frame &&
-        frame.method === 'pty:writeAccepted' &&
+        (frame.method === 'pty:writeAccepted' || frame.method === 'pty:kill') &&
         'id' in frame &&
         typeof frame.id === 'string'
       ) {
@@ -294,8 +295,9 @@ it('delivers a key typed 700 ms or more after attach following a drop', async ()
 })
 
 it('(1) attached not-ready expiry recovers after 700 ms and never sends before attach on restart', async () => {
-  let resolveStale!: (reply: { id: string; inputShell: string }) => void
+  let resolveStale!: (reply: Answer) => void
   let holdNext = false
+  let backendRun = 'one'
   const h = await setupJournalHarness({
     incarnations: ['one', 'two', 'two'],
     onSpawn: (args) => {
@@ -306,7 +308,7 @@ it('(1) attached not-ready expiry recovers after 700 ms and never sends before a
           resolveStale = resolve
         })
       }
-      return Promise.resolve({ id, inputShell: 'shell-1' })
+      return Promise.resolve({ id, backendRun, inputShell: 'shell-1' })
     }
   })
   try {
@@ -339,7 +341,7 @@ it('(1) attached not-ready expiry recovers after 700 ms and never sends before a
     // First key on an empty restarted terminal before attach: must not send.
     h.ptyApi.write('u', 'first', 'driving')
     // Stale attach reply from the old backend arriving after reopen: must not count.
-    resolveStale({ id: 't', inputShell: 'shell-1' })
+    resolveStale({ id: 't', backendRun: 'one', inputShell: 'shell-1' })
     await staleAttach
     await vi.advanceTimersByTimeAsync(0)
     expect(h.framesByPort[1]).toEqual([])
@@ -349,6 +351,7 @@ it('(1) attached not-ready expiry recovers after 700 ms and never sends before a
     await vi.advanceTimersByTimeAsync(200)
     expect(h.framesByPort[2]).toEqual([])
 
+    backendRun = 'two'
     await h.attach('t')
     await h.attach('u')
     await vi.advanceTimersByTimeAsync(0)
@@ -432,17 +435,25 @@ it('(4) saves a terminal whose 700 ms pause is still running across a reload', a
   }
 })
 
-it('(6) drops waiting text with notice on phone takeover and never sends it after hand-back', async () => {
+it('(6) drops only waiting text with notice on phone takeover and never sends it after hand-back', async () => {
   const h = await setupJournalHarness()
   try {
     await h.attach()
+    const takeOver = () =>
+      h.ipc.emit('runtime:terminalDriverChanged', {}, { ptyId: 't', driver: { kind: 'mobile' } })
     h.ptyApi.write('t', 'rm -rf\r', 'driving')
     await vi.advanceTimersByTimeAsync(0)
+    // Sent text that only misses its confirmation gives no notice and no pause.
+    takeOver()
+    expect(h.lost).toEqual([])
+    await expect(
+      h.ptyApi.writeAccepted('t', 'v', 'driving', { requireWriteSettlement: true })
+    ).resolves.toBe(true)
     const { stream } = h.framesByPort[0][0].p
     h.settle(0, { stream, shell: 'shell-1', applied: 0, reason: 'not-ready' })
     await vi.advanceTimersByTimeAsync(0)
 
-    h.ipc.emit('runtime:terminalDriverChanged', {}, { ptyId: 't', driver: { kind: 'mobile' } })
+    takeOver()
     expect(h.lost).toEqual(['t'])
     h.ipc.emit('runtime:terminalDriverChanged', {}, { ptyId: 't', driver: { kind: 'desktop' } })
     await vi.advanceTimersByTimeAsync(10_000)
@@ -482,36 +493,112 @@ it('(7) settles earlier waiting callers on cumulative confirmation while paired 
   }
 })
 
-it('(8) clears moved terminals on pty:detached and missed exits after two losses while keeping keys typed before attach', async () => {
-  const h = await setupJournalHarness()
+it('(8) keeps a key typed after a second quick loss and before the attach', async () => {
+  const h = await setupJournalHarness({ incarnations: ['one', 'two', 'two'] })
   try {
-    await h.attach('moved')
-    await h.attach('ended')
-    await h.attach('typed')
-    expect(h.ptyApi.keepsInput?.('moved')).toBe(true)
-    expect(h.ptyApi.keepsInput?.('ended')).toBe(true)
-
-    h.ports[0].backendSide.postMessage({ t: 'pty', c: 'pty:detached', p: { id: 'moved' } })
-    await vi.advanceTimersByTimeAsync(0)
-    expect(h.ptyApi.keepsInput?.('moved')).toBe(false)
-
+    await h.attach()
     await h.disconnect()
     await h.reopen(1)
-    // Key typed between return and attach is still kept, while an ended terminal never attaches.
-    h.ptyApi.write('typed', 'k', 'driving')
-    await vi.advanceTimersByTimeAsync(0)
-    expect(h.framesByPort[1]).toEqual([])
-
     await h.disconnect()
-    expect(h.ptyApi.keepsInput?.('ended')).toBe(false)
-    expect(h.ptyApi.keepsInput?.('moved')).toBe(false)
-    expect(h.ptyApi.keepsInput?.('typed')).toBe(true)
-
     await h.reopen(2)
-    await h.attach('typed')
+    h.ptyApi.write('t', 'k', 'driving')
     await vi.advanceTimersByTimeAsync(0)
-    expect(h.framesByPort[2].map(({ p }) => [p.id, p.data])).toEqual([['typed', 'k']])
+    expect(h.framesByPort[2]).toEqual([])
+    await h.attach()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(h.framesByPort[2].map(({ p }) => [p.data, p.seq])).toEqual([['k', 1]])
   } finally {
     h.cleanup()
   }
 })
+
+it('(8) forgets terminals that moved, were stopped, or ended unseen during a restart', async () => {
+  const h = await setupJournalHarness()
+  const kept = (id: string) => h.ptyApi.keepsInput?.(id)
+  try {
+    for (const id of ['moved', 'ended', 'live', 'stopped']) {
+      await h.attach(id)
+    }
+    h.ports[0].backendSide.postMessage({ t: 'pty', c: 'pty:detached', p: { id: 'moved' } })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(kept('moved')).toBe(false)
+    await h.disconnect()
+    await h.reopen(1)
+    await h.attach('live')
+    await h.attach('stopped')
+    await vi.advanceTimersByTimeAsync(30_000)
+    await h.disconnect()
+    await h.reopen(2)
+    expect(['ended', 'live', 'stopped'].map(kept)).toEqual([false, true, true])
+    // No exit comes for a terminal that ended unseen, so the answer to its stop is the news.
+    await h.ptyApi.kill('stopped')
+    expect(['live', 'stopped'].map(kept)).toEqual([true, false])
+  } finally {
+    h.cleanup()
+  }
+})
+
+// The last port leads back to the same backend, or to another one that answers after it opens.
+it.each(['two', 'three'])(
+  '(9) sends once after an attach asked while the port was closed, next port %s',
+  async (next) => {
+    let backendRun = 'one'
+    let answer = Promise.resolve()
+    const h = await setupJournalHarness({
+      incarnations: ['one', 'two', next],
+      onSpawn: () => answer.then(() => ({ id: 't', backendRun, inputShell: 'shell-1' }))
+    })
+    try {
+      await h.attach()
+      await h.disconnect()
+      await h.reopen(1)
+      backendRun = next
+      h.ptyApi.write('t', 'k', 'driving')
+      await h.disconnect()
+      let send!: () => void
+      answer = new Promise((resolve) => (send = resolve))
+      const attached = h.attach()
+      if (next === 'two') {
+        send()
+        await attached
+      }
+      await h.reopen(2)
+      send()
+      await attached
+      h.ptyApi.write('t', 'n', 'driving')
+      await vi.advanceTimersByTimeAsync(10)
+      expect(h.framesByPort[2].map(({ p }) => p.data)).toEqual(['k', 'n'])
+    } finally {
+      h.cleanup()
+    }
+  }
+)
+
+it.each(['before', 'after'])(
+  '(10) ends a reloaded pause 700 ms after an attach answered %s the port opens, without numbered input',
+  async (answered) => {
+    const storage = new Map([['orca.terminalInputWaitingAtReload', '["t"]']])
+    const h = await setupJournalHarness({
+      incarnations: ['one', 'one'],
+      storage,
+      onSpawn: async () => ({ id: 't', backendRun: 'one' })
+    })
+    try {
+      await h.disconnect()
+      if (answered === 'before') {
+        await h.attach()
+      }
+      await h.reopen(1)
+      if (answered === 'after') {
+        await h.attach()
+      }
+      h.ptyApi.write('t', 'early', 'driving')
+      await vi.advanceTimersByTimeAsync(700)
+      h.ptyApi.write('t', 'ok', 'driving')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(h.framesByPort[1].map(({ p }) => p.data)).toEqual(['ok'])
+    } finally {
+      h.cleanup()
+    }
+  }
+)
