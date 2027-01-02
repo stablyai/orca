@@ -132,6 +132,25 @@ function leaveEndForMessage(
   })
 }
 
+export function handleHistoryScrollIntent(
+  gesture: ReaderGesture | undefined,
+  root: HTMLElement | null,
+  askForOlder: () => void,
+  onTopScrollIntent: () => boolean
+): boolean {
+  if (!gesture) {
+    return false
+  }
+  const direction = readerGestureDirection(gesture)
+  if (direction !== 1) {
+    askForOlder()
+  }
+  if (direction === -1 && root && root.scrollTop <= 1) {
+    return onTopScrollIntent()
+  }
+  return false
+}
+
 type ReaderScrollCallbacks = {
   /** No gesture when a find step scrolls for the reader. Returning true handles the gesture without leaving the end. */
   onReaderScroll: (gesture?: ReaderGesture) => boolean | void

@@ -3,8 +3,11 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NativeChatOlderPageResult } from '@/runtime/native-chat/session-read/native-chat-pagination'
-import { readerGestureDirection, type ReaderGesture } from '../scroll/native-chat-autoscroll'
-import { useNativeChatReaderScrollInput } from '../scroll/native-chat-reader-scroll-input'
+import type { ReaderGesture } from '../scroll/native-chat-autoscroll'
+import {
+  handleHistoryScrollIntent,
+  useNativeChatReaderScrollInput
+} from '../scroll/native-chat-reader-scroll-input'
 import type { NativeChatCatchUp } from './native-chat-catch-up'
 import { useNativeChatHistoryRetention } from './use-native-chat-history-retention'
 import { useNativeChatOlderHistoryAutoload } from './use-native-chat-older-history-autoload'
@@ -133,19 +136,8 @@ function renderAutoloadHarness(initialProps: HarnessProps = {}) {
       useEffect(() => sentinelRef(sentinel), [sentinelRef])
 
       const onReaderScroll = useCallback(
-        (gesture?: ReaderGesture) => {
-          if (!gesture) {
-            return false
-          }
-          const direction = readerGestureDirection(gesture)
-          if (direction !== 1) {
-            askForOlder()
-          }
-          if (direction === -1 && scrollRef.current && scrollRef.current.scrollTop <= 1) {
-            return onTopScrollIntent()
-          }
-          return false
-        },
+        (gesture?: ReaderGesture) =>
+          handleHistoryScrollIntent(gesture, scrollRef.current, askForOlder, onTopScrollIntent),
         [askForOlder, onTopScrollIntent]
       )
       const readerInput = useNativeChatReaderScrollInput(scrollRef, {
