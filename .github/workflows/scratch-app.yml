@@ -1,0 +1,49 @@
+# SCRATCH, never merged: lab/RULE-app.md
+name: scratch bun daemon whole app
+on:
+  push:
+    branches: [nwparker/scratch-bun-linux-pages]
+    paths: [lab/app.json]
+permissions: { contents: read }
+env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1', GH_TOKEN: '${{ github.token }}' }
+jobs:
+  plan:
+    runs-on: ubuntu-slim
+    outputs: { j: '${{ steps.m.outputs.j }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - id: m
+        run: echo "j=$(jq -c . lab/app.json)" >> "$GITHUB_OUTPUT"
+  app:
+    needs: [plan]
+    strategy: { fail-fast: false, max-parallel: 8, matrix: { job: '${{ fromJSON(needs.plan.outputs.j).jobs }}' } }
+    name: ${{ matrix.job.what }} ${{ matrix.job.kind }} ${{ matrix.job.arch }} ${{ matrix.job.round }}
+    runs-on: ${{ matrix.job.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 300
+    env: { ARCH: '${{ matrix.job.arch }}', KIND: '${{ matrix.job.kind }}', WHAT: '${{ matrix.job.what }}', ORDER: '${{ matrix.job.order }}', TRIAL: '${{ fromJSON(needs.plan.outputs.j).trial }}', V: '${{ fromJSON(needs.plan.outputs.j).version }}', OLDV: '${{ fromJSON(needs.plan.outputs.j).old }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - name: Prepare
+        run: |
+          set -euo pipefail
+          D=$([ $ARCH = arm64 ] && echo arm64 || echo amd64); I=$([ $ARCH = arm64 ] && echo orca-linux-arm64.AppImage || echo orca-linux.AppImage); mkdir -p ~/out ~/pkg/old ~/keep
+          gh release download v$V -R stablyai/orca-hourly -p "orca-ide_${V}_$D.deb" -D ~/pkg
+          sudo apt-get update -qq; sudo apt-get install -y -qq xvfb openbox fuse3 ~/pkg/orca-ide_${V}_$D.deb > ~/out/apt.log 2>&1
+          if [ $KIND = appimage ]; then sudo apt-get remove -y -qq orca-ide >> ~/out/apt.log 2>&1; gh release download v$V -R stablyai/orca-hourly -p $I -D ~/pkg; cp ~/pkg/$I ~/keep/Orca.AppImage; chmod +x ~/pkg/$I ~/keep/Orca.AppImage; fi
+          if [ $WHAT = user ]; then gh release download v$OLDV -R stablyai/orca -p $I -D ~/pkg/old; chmod +x ~/pkg/old/$I; echo "OLD=$HOME/pkg/old/$I" >> $GITHUB_ENV; echo "NEW=$HOME/pkg/$I" >> $GITHUB_ENV; fi
+          [ $KIND = appimage ] && echo "APPFILE=$HOME/keep/Orca.AppImage" >> $GITHUB_ENV
+          { sha256sum $(find ~/pkg -type f); lscpu; free -m; uname -r; df -h /; } | tee ~/out/host.txt
+          echo '127.0.0.1 raw.githubusercontent.com' | sudo tee -a /etc/hosts; sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo loginctl enable-linger runner; sleep 3
+          (cd lab/app; npm init -y >/dev/null; npm install --no-audit --no-fund --silent playwright-core@1.64.1); node lab/app/history.mjs /tmp/corpus
+          (Xvfb :99 -screen 0 1600x1000x24 >/dev/null 2>&1 &); sleep 2; (DISPLAY=:99 openbox >/dev/null 2>&1 &)
+      - name: Run
+        run: |
+          red=0; i=0
+          if [ $WHAT = app ]; then for a in $ORDER; do i=$((i+1)); lab/app/session.sh app $i-$a $a || red=1; done
+          else for s in $ORDER; do for a in node bun; do SCEN=$s lab/app/session.sh user $s-$a $a || red=1; done; done; fi; exit $red
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: '${{ matrix.job.what }}-${{ matrix.job.kind }}-${{ matrix.job.arch }}-${{ matrix.job.round }}', path: ~/out, retention-days: 14 }
