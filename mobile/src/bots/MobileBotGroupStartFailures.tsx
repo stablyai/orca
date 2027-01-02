@@ -38,7 +38,12 @@ function StartFailure({
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const names = useMemo(
-    () => ({ hostName: null, agentName: mobileTuiAgentLabel(agent), view: 'group' as const }),
+    () => ({
+      hostName: null,
+      ...(agent ? { agent } : {}),
+      agentName: mobileTuiAgentLabel(agent),
+      view: 'group' as const
+    }),
     [agent]
   )
   return (

@@ -1,3 +1,4 @@
+import { isRenewableDocumentStream } from '#shared/rpc-contract/document-runtime-methods'
 import {
   BACKEND_RUNTIME_CALL_METHOD,
   BACKEND_RUNTIME_SUBSCRIBE_METHOD,
@@ -5,8 +6,27 @@ import {
 } from '#shared/backend/backend-document-ipc'
 import { backendRoleMessages } from '#shared/backend/backend-service-constants'
 import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { callDocument, onStream } from '../usage/backend-port-client'
+import {
+  backendUsageTransport,
+  callDocument,
+  onPortOpen,
+  onStream
+} from '../usage/backend-port-client'
 import type { RuntimeEnvironmentSubscriptionHandle } from './runtime-environment-subscriptions'
+
+let portOpen = false
+const waiting = new Set<() => void>()
+
+backendUsageTransport.onConnectionChanged((connected) => {
+  portOpen &&= connected
+})
+
+onPortOpen(() => {
+  portOpen = true
+  const starts = Array.from(waiting)
+  waiting.clear()
+  starts.forEach((start) => start())
+})
 
 function unavailable(id: string) {
   return backendRuntimeUnavailableResponse(id, backendRoleMessages('runtime').disconnected)
@@ -24,7 +44,8 @@ export async function callRuntime(args: unknown): Promise<RuntimeRpcResponse<unk
 export function subscribeRuntime(
   subscriptionId: string,
   args: { method: string; params?: unknown },
-  callback: (response: RuntimeRpcResponse<unknown>) => void
+  callback: (response: RuntimeRpcResponse<unknown>) => void,
+  onLost?: () => void
 ): RuntimeEnvironmentSubscriptionHandle {
   const controller = new AbortController()
   const remove = onStream(subscriptionId, (payload) => {
@@ -36,6 +57,7 @@ export function subscribeRuntime(
     callback(response)
   })
   function unsubscribe(): void {
+    waiting.delete(start)
     remove()
     controller.abort()
   }
@@ -45,11 +67,24 @@ export function subscribeRuntime(
       callback(unavailable(subscriptionId))
     }
   }
-  void callDocument(
-    BACKEND_RUNTIME_SUBSCRIBE_METHOD,
-    { ...args, subscriptionId },
-    controller.signal
-  ).then(ended, ended)
+  function start(): void {
+    if (controller.signal.aborted) {
+      return
+    }
+    void callDocument(
+      BACKEND_RUNTIME_SUBSCRIBE_METHOD,
+      { ...args, subscriptionId },
+      controller.signal
+    ).then(ended, () => {
+      if (controller.signal.aborted || portOpen || !isRenewableDocumentStream(args.method)) {
+        ended()
+        return
+      }
+      waiting.add(start)
+      onLost?.()
+    })
+  }
+  start()
   return {
     unsubscribe,
     sendBinary() {

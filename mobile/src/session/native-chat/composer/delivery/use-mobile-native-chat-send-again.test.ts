@@ -87,6 +87,15 @@ describe('useMobileNativeChatSendAgain', () => {
     expect(sent).toEqual([])
   })
 
+  it('offers nothing for a command that brought its own content, though the box has the same words', async () => {
+    render(null)
+    await fail('/compact', {
+      queued: { id: 'compact', images: [], files: [], skills: [], skillOrigin: null }
+    })
+    expect(message).toBe('Message not sent')
+    expect(again.sendAgain).toBeUndefined()
+  })
+
   it('offers nothing once an attachment was added', async () => {
     render(null)
     await fail('Message A')

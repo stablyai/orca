@@ -7,6 +7,7 @@ import {
 import {
   readBrowserPasswordCapture,
   readBrowserPasswordFormSummaries,
+  readBrowserPasswordNavigationInput,
   readBrowserPasswordSubmitted,
   readBrowserPasswordToken
 } from '#shared/browser/passwords/browser-password-guest-payloads'
@@ -78,6 +79,22 @@ const crossDocNavigate = (
     t.pageForms(forms)
   }
 }
+const departAndNavigate = (
+  t: BrowserPasswordLoginTracker,
+  options?: { sourceElement?: Element | null; forms?: BrowserPasswordFormSummary[]; url?: string }
+): void => {
+  const controller = new AbortController()
+  const navEvent = new Event('navigate', { cancelable: true })
+  Object.defineProperties(navEvent, {
+    isTrusted: { value: true },
+    destination: { value: { sameDocument: false } },
+    sourceElement: { value: options?.sourceElement ?? null },
+    signal: { value: controller.signal }
+  })
+  window.navigation.dispatchEvent(navEvent)
+  dispatchTrusted(window, new Event('beforeunload'))
+  crossDocNavigate(t, options?.forms ?? [], options?.url)
+}
 
 describe('browser password login detection invariants', () => {
   let activeTracker: BrowserPasswordLoginTracker | null = null
@@ -93,6 +110,10 @@ describe('browser password login detection invariants', () => {
   beforeAll(async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+    const navigation = Object.assign(new EventTarget(), {
+      currentEntry: { id: 'entry-1' }
+    })
+    Object.defineProperty(window, 'navigation', { value: navigation, configurable: true })
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
       this: HTMLElement
     ) {
@@ -113,6 +134,9 @@ describe('browser password login detection invariants', () => {
     const readSig = (p: unknown): string | null => readBrowserPasswordToken(p, 'formSignature')
     const handlers: Record<string, (t: BrowserPasswordLoginTracker, p: unknown) => void> = {
       [ch.typed]: forward(readBrowserPasswordCapture, (t, c) => t.typed(ORIGIN, c)),
+      [ch.navigationInput]: forward(readBrowserPasswordNavigationInput, (t, n) =>
+        t.navigationInput(ORIGIN, n.username, n.action, n.formSignature)
+      ),
       [ch.submitted]: forward(readBrowserPasswordSubmitted, (t, s) => t.submitted(ORIGIN, s)),
       [ch.formGone]: forward(readSig, (t, sig) => t.formGone(sig)),
       [ch.formReturned]: forward(readSig, (t, sig) => t.formReturned(sig)),
@@ -130,6 +154,7 @@ describe('browser password login detection invariants', () => {
   })
 
   afterAll(() => {
+    Reflect.deleteProperty(window, 'navigation')
     vi.useRealTimers()
     vi.restoreAllMocks()
   })
@@ -344,5 +369,441 @@ describe('browser password login detection invariants', () => {
     crossDocNavigate(activeTracker!, [])
     await vi.advanceTimersByTimeAsync(3000)
     expect(offeredCreds()).toEqual(['alice@example.com', 'good-post'])
+  })
+
+  it('restores the save offer when in-flight edits are reverted, while still vetoing unrestored edits', async () => {
+    const app = document.body.appendChild(document.createElement('div'))
+    const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms)
+
+    // SPA: editing and restoring username still offers to save when the form disappears.
+    let form = renderLogin(app, 'named')
+    let email = form.querySelector<HTMLInputElement>('input[type="email"]')!
+    let password = form.querySelector<HTMLInputElement>('input[type="password"]')!
+    fillAndSubmit(form, 'alice@example.com', 'secret-1')
+    typeInto(email, 'alice@example.comx')
+    typeInto(email, 'alice@example.com')
+    app.innerHTML = '<main>Dashboard</main>'
+    await tick(4000)
+    expect(offeredCreds()).toEqual(['alice@example.com', 'secret-1'])
+
+    // SPA: editing both fields and restoring only one still suppresses the offer.
+    activeOffer = null
+    offers = []
+    form = renderLogin(app, 'named')
+    email = form.querySelector<HTMLInputElement>('input[type="email"]')!
+    password = form.querySelector<HTMLInputElement>('input[type="password"]')!
+    fillAndSubmit(form, 'alice@example.com', 'secret-2')
+    typeInto(email, 'bob@example.com')
+    typeInto(password, 'other-pass')
+    typeInto(email, 'alice@example.com')
+    app.innerHTML = '<main>Dashboard</main>'
+    await tick(4000)
+    expect(offers).toEqual([])
+
+    // SPA: untrusted page reset before unmount does not suppress the offer.
+    activeOffer = null
+    offers = []
+    form = renderLogin(app, 'named')
+    email = form.querySelector<HTMLInputElement>('input[type="email"]')!
+    password = form.querySelector<HTMLInputElement>('input[type="password"]')!
+    fillAndSubmit(form, 'alice@example.com', 'secret-3')
+    email.value = ''
+    password.value = ''
+    email.dispatchEvent(new Event('input', { bubbles: true }))
+    app.innerHTML = '<main>Dashboard</main>'
+    await tick(4000)
+    expect(offeredCreds()).toEqual(['alice@example.com', 'secret-3'])
+
+    // Cross-document: editing and restoring username within the 300ms debounce still offers.
+    activeOffer = null
+    offers = []
+    form = renderLogin(app, 'named')
+    email = form.querySelector<HTMLInputElement>('input[type="email"]')!
+    fillAndSubmit(form, 'alice@example.com', 'secret-4')
+    typeInto(email, 'alice@example.comx')
+    typeInto(email, 'alice@example.com')
+    departAndNavigate(activeTracker!, { sourceElement: form, url: `${ORIGIN}/dashboard` })
+    await tick(3000)
+    expect(offeredCreds()).toEqual(['alice@example.com', 'secret-4'])
+
+    // Cross-document: editing username past the 300ms debounce, restoring, and departing within 300ms still offers.
+    activeOffer = null
+    offers = []
+    form = renderLogin(app, 'named')
+    email = form.querySelector<HTMLInputElement>('input[type="email"]')!
+    fillAndSubmit(form, 'alice@example.com', 'secret-5')
+    typeInto(email, 'bob@example.com')
+    await tick(400)
+    typeInto(email, 'alice@example.com')
+    departAndNavigate(activeTracker!, { sourceElement: form, url: `${ORIGIN}/dashboard` })
+    await tick(3000)
+    expect(offeredCreds()).toEqual(['alice@example.com', 'secret-5'])
+
+    // Cross-document: clearing password past the 300ms debounce, restoring, and departing within 300ms still offers.
+    activeOffer = null
+    offers = []
+    form = renderLogin(app, 'named')
+    password = form.querySelector<HTMLInputElement>('input[type="password"]')!
+    fillAndSubmit(form, 'alice@example.com', 'secret-6')
+    typeInto(password, '')
+    await tick(400)
+    typeInto(password, 'secret-6')
+    departAndNavigate(activeTracker!, { sourceElement: form, url: `${ORIGIN}/dashboard` })
+    await tick(3000)
+    expect(offeredCreds()).toEqual(['alice@example.com', 'secret-6'])
+
+    // Cross-document: unrestored edit within 300ms still vetoes the offer, even if form unmounts first.
+    activeOffer = null
+    offers = []
+    form = renderLogin(app, 'named')
+    email = form.querySelector<HTMLInputElement>('input[type="email"]')!
+    fillAndSubmit(form, 'alice@example.com', 'secret-7')
+    typeInto(email, 'bob@example.com')
+    app.innerHTML = ''
+    departAndNavigate(activeTracker!, { url: `${ORIGIN}/dashboard` })
+    await tick(3000)
+    expect(offers).toEqual([])
+
+    // Cross-document: formaction submitter edit + restore past 300ms still respects competing actions.
+    const submitWith = (targetForm: HTMLFormElement, submitter: HTMLElement): void => {
+      const event = new Event('submit', { bubbles: true, cancelable: true })
+      Object.defineProperties(event, {
+        isTrusted: { value: true },
+        submitter: { value: submitter }
+      })
+      targetForm.dispatchEvent(event)
+    }
+    const renderCompetingFormAction = (): {
+      first: HTMLFormElement
+      second: HTMLFormElement
+      secondEmail: HTMLInputElement
+      altButton: HTMLButtonElement
+    } => {
+      app.innerHTML =
+        `<form action="${ORIGIN}/first"><input type="email" name="email" autocomplete="username"><input type="password" name="password" autocomplete="current-password"><button type="submit">First</button></form>` +
+        `<form action="${ORIGIN}/default"><input type="email" name="email" autocomplete="username"><input type="password" name="password" autocomplete="current-password"><button type="submit" formaction="${ORIGIN}/alt">Alt</button></form>`
+      const [first, second] = Array.from(app.querySelectorAll('form'))
+      return {
+        first,
+        second,
+        secondEmail: second.querySelector<HTMLInputElement>('input[type="email"]')!,
+        altButton: second.querySelector<HTMLButtonElement>('button')!
+      }
+    }
+    for (const [dest, expected] of [
+      [`${ORIGIN}/first`, []],
+      [`${ORIGIN}/alt`, ['alice@example.com', 'secret-8']]
+    ] as const) {
+      activeOffer = null
+      offers = []
+      const { first, second, secondEmail, altButton } = renderCompetingFormAction()
+      fillAndSubmit(first, 'other@example.com', 'first-pass')
+      typeInto(secondEmail, 'alice@example.com')
+      typeInto(second.querySelector<HTMLInputElement>('input[type="password"]')!, 'secret-8')
+      submitWith(second, altButton)
+      typeInto(secondEmail, 'alice@example.comx')
+      await tick(400)
+      typeInto(secondEmail, 'alice@example.com')
+      departAndNavigate(activeTracker!, { sourceElement: altButton, url: dest })
+      await tick(3000)
+      expect(expected.length ? offeredCreds() : offers).toEqual(expected)
+    }
+
+    // Cross-document: typing into Form B then editing + restoring Form A must NOT save Form A when Form B script-navigates.
+    activeOffer = null
+    offers = []
+    app.innerHTML =
+      `<form action="${ORIGIN}/first"><input type="email" name="email" autocomplete="username"><input type="password" name="password" autocomplete="current-password"><button type="submit">First</button></form>` +
+      `<form action="${ORIGIN}/second"><input type="email" name="email" autocomplete="username"><input type="password" name="password" autocomplete="current-password"><button type="submit">Second</button></form>`
+    const [formA, formB] = Array.from(app.querySelectorAll('form'))
+    const emailA = formA.querySelector<HTMLInputElement>('input[type="email"]')!
+    fillAndSubmit(formA, 'alice@example.com', 'secret-a')
+    typeInto(formB.querySelector<HTMLInputElement>('input[type="email"]')!, 'bob@example.com')
+    typeInto(formB.querySelector<HTMLInputElement>('input[type="password"]')!, 'secret-b')
+    typeInto(emailA, 'alice@example.comx')
+    typeInto(emailA, 'alice@example.com')
+    departAndNavigate(activeTracker!, { url: `${ORIGIN}/second` })
+    await tick(3000)
+    expect(offers).toEqual([])
+
+    // Oversize/rejected submission on Form B stays invalidated even after editing + restoring Form A.
+    activeOffer = null
+    offers = []
+    app.innerHTML =
+      `<form action="${ORIGIN}/first"><input type="email" name="email" autocomplete="username"><input type="password" name="password" autocomplete="current-password"><button type="submit">First</button></form>` +
+      `<form action="${ORIGIN}/second"><input type="email" name="email" autocomplete="username"><input type="password" name="password" autocomplete="current-password"><button type="submit">Second</button></form>`
+    const [validForm, oversizeForm] = Array.from(app.querySelectorAll('form'))
+    const validEmail = validForm.querySelector<HTMLInputElement>('input[type="email"]')!
+    fillAndSubmit(validForm, 'alice@example.com', 'secret-valid')
+    fillAndSubmit(oversizeForm, 'bob@example.com', 'x'.repeat(2000))
+    typeInto(validEmail, 'alice@example.comx')
+    typeInto(validEmail, 'alice@example.com')
+    departAndNavigate(activeTracker!, { url: `${ORIGIN}/dashboard` })
+    await tick(3000)
+    expect(offers).toEqual([])
+
+    // Page-prefilled (untracked) username edited and restored to the prefilled value stays vetoed.
+    activeOffer = null
+    offers = []
+    form = renderLogin(app, 'named')
+    email = form.querySelector<HTMLInputElement>('input[type="email"]')!
+    email.value = 'prefilled@example.com'
+    fillAndSubmit(form, null, 'secret-prefill')
+    typeInto(email, 'prefilled@example.comx')
+    typeInto(email, 'prefilled@example.com')
+    app.innerHTML = '<main>Dashboard</main>'
+    await tick(4000)
+    expect(offers).toEqual([])
+
+    // 2-password signup confirmPassword: unrestored edit vetoes, restored edit offers.
+    activeOffer = null
+    offers = []
+    form = renderLogin(app, 'signup-2pw')
+    const [, confirmUnrestored] = Array.from(
+      form.querySelectorAll<HTMLInputElement>('input[type="password"]')
+    )
+    fillAndSubmit(form, 'alice@example.com', 'signup-1')
+    typeInto(confirmUnrestored, 'signup-mismatch')
+    app.innerHTML = '<main>Dashboard</main>'
+    await tick(4000)
+    expect(offers).toEqual([])
+
+    activeOffer = null
+    offers = []
+    form = renderLogin(app, 'signup-2pw')
+    const [, confirmRestored] = Array.from(
+      form.querySelectorAll<HTMLInputElement>('input[type="password"]')
+    )
+    fillAndSubmit(form, 'alice@example.com', 'signup-2')
+    typeInto(confirmRestored, 'signup-mismatch')
+    typeInto(confirmRestored, 'signup-2')
+    app.innerHTML = '<main>Dashboard</main>'
+    await tick(4000)
+    expect(offeredCreds()).toEqual(['alice@example.com', 'signup-2'])
+
+    // Show-password toggle (type="text"): clearing unrestored still vetoes; restoring offers.
+    activeOffer = null
+    offers = []
+    form = renderLogin(app, 'named')
+    password = form.querySelector<HTMLInputElement>('input[type="password"]')!
+    fillAndSubmit(form, 'alice@example.com', 'toggle-1')
+    password.type = 'text'
+    typeInto(password, '')
+    departAndNavigate(activeTracker!, { sourceElement: form, url: `${ORIGIN}/dashboard` })
+    await tick(3000)
+    expect(offers).toEqual([])
+
+    activeOffer = null
+    offers = []
+    form = renderLogin(app, 'named')
+    password = form.querySelector<HTMLInputElement>('input[type="password"]')!
+    fillAndSubmit(form, 'alice@example.com', 'toggle-2')
+    password.type = 'text'
+    typeInto(password, '')
+    typeInto(password, 'toggle-2')
+    departAndNavigate(activeTracker!, { sourceElement: form, url: `${ORIGIN}/dashboard` })
+    await tick(3000)
+    expect(offeredCreds()).toEqual(['alice@example.com', 'toggle-2'])
+  })
+
+  it('keeps unrestored edits vetoed across form-gone discard and preserves formaction offers against later competing edits', async () => {
+    const app = document.body.appendChild(document.createElement('div'))
+    const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms)
+
+    // Unrestored password clear past 300ms + form unmount + sendFormGone discard + redirect before 6s must stay vetoed.
+    let form = renderLogin(app, 'named')
+    let password = form.querySelector<HTMLInputElement>('input[type="password"]')!
+    fillAndSubmit(form, 'alice@example.com', 'discard-1')
+    typeInto(password, '')
+    await tick(400)
+    app.innerHTML = '<main>Loading…</main>'
+    await tick(3200)
+    departAndNavigate(activeTracker!, { url: `${ORIGIN}/dashboard` })
+    await tick(3000)
+    expect(offers).toEqual([])
+
+    // Unrestored username edit + unmount + sendFormGone discard + redirect to form's own action must stay vetoed.
+    activeOffer = null
+    offers = []
+    app.innerHTML = `<form action="${ORIGIN}/login"><input type="email" name="email" autocomplete="username"><input type="password" name="password" autocomplete="current-password"><button type="submit">Sign in</button></form>`
+    form = app.querySelector('form')!
+    const email = form.querySelector<HTMLInputElement>('input[type="email"]')!
+    fillAndSubmit(form, 'alice@example.com', 'discard-2')
+    typeInto(email, 'bob@example.com')
+    app.innerHTML = '<main>Loading…</main>'
+    await tick(3400)
+    departAndNavigate(activeTracker!, { url: `${ORIGIN}/login` })
+    await tick(3000)
+    expect(offers).toEqual([])
+
+    // Form B password clear (including show-password toggle) and oversize unsubmitted capture stay sticky after Form A edit+restore.
+    for (const [badB, toggleText] of [
+      ['', false],
+      ['', true],
+      ['x'.repeat(2000), false]
+    ] as const) {
+      activeOffer = null
+      offers = []
+      app.innerHTML =
+        `<form action="${ORIGIN}/first"><input type="email" name="email" autocomplete="username"><input type="password" name="password" autocomplete="current-password"><button type="submit">First</button></form>` +
+        `<form action="${ORIGIN}/second"><input type="email" name="email" autocomplete="username"><input type="password" name="password" autocomplete="current-password"><button type="submit">Second</button></form>`
+      const [formA, formB] = Array.from(app.querySelectorAll('form'))
+      const emailA = formA.querySelector<HTMLInputElement>('input[type="email"]')!
+      const pwB = formB.querySelector<HTMLInputElement>('input[type="password"]')!
+      fillAndSubmit(formA, 'alice@example.com', 'sticky-a')
+      if (badB === '') {
+        typeInto(pwB, 'temp')
+        await tick(400)
+      }
+      if (toggleText) {
+        pwB.type = 'text'
+      }
+      typeInto(pwB, badB)
+      await tick(400)
+      typeInto(emailA, 'alice@example.comx')
+      typeInto(emailA, 'alice@example.com')
+      departAndNavigate(activeTracker!, { url: `${ORIGIN}/first` })
+      await tick(3000)
+      expect(offers).toEqual([])
+    }
+
+    // Form A edit (>300ms) -> Form B typed (>300ms) -> Form A restore -> Form A's own action still offers, Form B's drops.
+    for (const [useFormAction, dest, expected] of [
+      [false, `${ORIGIN}/first`, ['alice@example.com', 'interleaved-1']],
+      [false, `${ORIGIN}/second`, []],
+      [true, `${ORIGIN}/alt`, ['alice@example.com', 'interleaved-2']],
+      [true, `${ORIGIN}/second`, []]
+    ] as const) {
+      activeOffer = null
+      offers = []
+      app.innerHTML =
+        `<form action="${ORIGIN}/first"><input type="email" name="email" autocomplete="username"><input type="password" name="password" autocomplete="current-password"><button type="submit"${useFormAction ? ` formaction="${ORIGIN}/alt"` : ''}>First</button></form>` +
+        `<form action="${ORIGIN}/second"><input type="email" name="email" autocomplete="username"><input type="password" name="password" autocomplete="current-password"><button type="submit">Second</button></form>`
+      const [formA, formB] = Array.from(app.querySelectorAll('form'))
+      const emailA = formA.querySelector<HTMLInputElement>('input[type="email"]')!
+      const btnA = formA.querySelector<HTMLButtonElement>('button')!
+      const pass = useFormAction ? 'interleaved-2' : 'interleaved-1'
+      typeInto(emailA, 'alice@example.com')
+      typeInto(formA.querySelector<HTMLInputElement>('input[type="password"]')!, pass)
+      const submitEvent = new Event('submit', { bubbles: true, cancelable: true })
+      Object.defineProperties(submitEvent, {
+        isTrusted: { value: true },
+        submitter: { value: btnA }
+      })
+      formA.dispatchEvent(submitEvent)
+      typeInto(emailA, 'alice@example.comx')
+      await tick(400)
+      typeInto(formB.querySelector<HTMLInputElement>('input[type="email"]')!, 'bob@example.com')
+      typeInto(formB.querySelector<HTMLInputElement>('input[type="password"]')!, 'bob-pass')
+      await tick(400)
+      typeInto(emailA, 'alice@example.com')
+      departAndNavigate(activeTracker!, { sourceElement: btnA, url: dest })
+      await tick(3000)
+      expect(expected.length ? offeredCreds() : offers).toEqual(expected)
+    }
+
+    // formaction submit -> edit+restore -> competing Form B typed -> navigating to /alt still offers, /second drops.
+    for (const [dest, expected] of [
+      [`${ORIGIN}/alt`, ['alice@example.com', 'alt-pass']],
+      [`${ORIGIN}/second`, []]
+    ] as const) {
+      activeOffer = null
+      offers = []
+      app.innerHTML =
+        `<form action="${ORIGIN}/default"><input type="email" name="email" autocomplete="username"><input type="password" name="password" autocomplete="current-password"><button type="submit" formaction="${ORIGIN}/alt">Alt</button></form>` +
+        `<form action="${ORIGIN}/second"><input type="email" name="email" autocomplete="username"><input type="password" name="password" autocomplete="current-password"><button type="submit">Second</button></form>`
+      const [formA, formB] = Array.from(app.querySelectorAll('form'))
+      const emailA = formA.querySelector<HTMLInputElement>('input[type="email"]')!
+      const altButton = formA.querySelector<HTMLButtonElement>('button')!
+      typeInto(emailA, 'alice@example.com')
+      typeInto(formA.querySelector<HTMLInputElement>('input[type="password"]')!, 'alt-pass')
+      const submitEvent = new Event('submit', { bubbles: true, cancelable: true })
+      Object.defineProperties(submitEvent, {
+        isTrusted: { value: true },
+        submitter: { value: altButton }
+      })
+      formA.dispatchEvent(submitEvent)
+      typeInto(emailA, 'alice@example.comx')
+      await tick(400)
+      typeInto(emailA, 'alice@example.com')
+      typeInto(formB.querySelector<HTMLInputElement>('input[type="email"]')!, 'bob@example.com')
+      typeInto(formB.querySelector<HTMLInputElement>('input[type="password"]')!, 'bob-pass')
+      await tick(400)
+      departAndNavigate(activeTracker!, { sourceElement: altButton, url: dest })
+      await tick(3000)
+      expect(expected.length ? offeredCreds() : offers).toEqual(expected)
+    }
+
+    // Repeated edits to the same competing Form B before and after Form A edit+restore must not double-count Form B,
+    // whether the departure happens after or before the 300ms typing debounce.
+    for (const waitAfterSecondEdit of [true, false]) {
+      activeOffer = null
+      offers = []
+      app.innerHTML =
+        `<form action="${ORIGIN}/first"><input type="email" name="email" autocomplete="username"><input type="password" name="password" autocomplete="current-password"><button type="submit">First</button></form>` +
+        `<form action="${ORIGIN}/second"><input type="email" name="email" autocomplete="username"><input type="password" name="password" autocomplete="current-password"><button type="submit">Second</button></form>`
+      const [repeatA, repeatB] = Array.from(app.querySelectorAll('form'))
+      const repeatEmailA = repeatA.querySelector<HTMLInputElement>('input[type="email"]')!
+      const repeatEmailB = repeatB.querySelector<HTMLInputElement>('input[type="email"]')!
+      fillAndSubmit(repeatA, 'alice@example.com', 'repeat-a')
+      typeInto(repeatEmailB, 'bob@example.com')
+      typeInto(repeatB.querySelector<HTMLInputElement>('input[type="password"]')!, 'bob-pass')
+      await tick(400)
+      typeInto(repeatEmailA, 'alice@example.comx')
+      typeInto(repeatEmailA, 'alice@example.com')
+      typeInto(repeatEmailB, 'bob2@example.com')
+      if (waitAfterSecondEdit) {
+        await tick(400)
+      }
+      departAndNavigate(activeTracker!, { sourceElement: repeatA, url: `${ORIGIN}/first` })
+      await tick(3000)
+      expect(offeredCreds()).toEqual(['alice@example.com', 'repeat-a'])
+    }
+
+    // A distinct 3rd form sharing Form B's endpoint still collapses requiredAction to null on immediate departure.
+    activeOffer = null
+    offers = []
+    app.innerHTML =
+      `<form action="${ORIGIN}/first"><input type="email" name="email" autocomplete="username"><input type="password" name="password" autocomplete="current-password"><button type="submit">First</button></form>` +
+      `<form action="${ORIGIN}/second"><input type="email" name="email" autocomplete="username"><input type="password" name="password" autocomplete="current-password"><button type="submit">Second</button></form>` +
+      `<form action="${ORIGIN}/second"><input type="email" name="email" autocomplete="username"><input type="password" name="password" autocomplete="current-password"><button type="submit">Third</button></form>`
+    const [thirdA, thirdB, thirdC] = Array.from(app.querySelectorAll('form'))
+    const thirdEmailA = thirdA.querySelector<HTMLInputElement>('input[type="email"]')!
+    fillAndSubmit(thirdA, 'alice@example.com', 'third-a')
+    typeInto(thirdB.querySelector<HTMLInputElement>('input[type="email"]')!, 'bob@example.com')
+    typeInto(thirdB.querySelector<HTMLInputElement>('input[type="password"]')!, 'bob-pass')
+    await tick(400)
+    typeInto(thirdEmailA, 'alice@example.comx')
+    typeInto(thirdEmailA, 'alice@example.com')
+    typeInto(thirdC.querySelector<HTMLInputElement>('input[type="email"]')!, 'carol@example.com')
+    typeInto(thirdC.querySelector<HTMLInputElement>('input[type="password"]')!, 'carol-pass')
+    departAndNavigate(activeTracker!, { sourceElement: thirdA, url: `${ORIGIN}/first` })
+    await tick(3000)
+    expect(offers).toEqual([])
+
+    // Mutating competing Form B's action to a 3rd endpoint and reverting it collapses requiredAction to null.
+    activeOffer = null
+    offers = []
+    app.innerHTML =
+      `<form action="${ORIGIN}/first"><input type="email" name="email" autocomplete="username"><input type="password" name="password" autocomplete="current-password"><button type="submit">First</button></form>` +
+      `<form action="${ORIGIN}/second"><input type="email" name="email" autocomplete="username"><input type="password" name="password" autocomplete="current-password"><button type="submit">Second</button></form>`
+    const [mutA, mutB] = Array.from(app.querySelectorAll('form'))
+    const mutEmailA = mutA.querySelector<HTMLInputElement>('input[type="email"]')!
+    const mutEmailB = mutB.querySelector<HTMLInputElement>('input[type="email"]')!
+    fillAndSubmit(mutA, 'alice@example.com', 'mut-a')
+    typeInto(mutEmailB, 'bob@example.com')
+    typeInto(mutB.querySelector<HTMLInputElement>('input[type="password"]')!, 'bob-pass')
+    await tick(400)
+    typeInto(mutEmailA, 'alice@example.comx')
+    typeInto(mutEmailA, 'alice@example.com')
+    mutB.action = `${ORIGIN}/third`
+    typeInto(mutEmailB, 'bob2@example.com')
+    await tick(400)
+    mutB.action = `${ORIGIN}/second`
+    typeInto(mutEmailB, 'bob3@example.com')
+    await tick(400)
+    departAndNavigate(activeTracker!, { sourceElement: mutA, url: `${ORIGIN}/first` })
+    await tick(3000)
+    expect(offers).toEqual([])
   })
 })

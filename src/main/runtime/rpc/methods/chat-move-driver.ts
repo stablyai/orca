@@ -227,6 +227,10 @@ async function drive(
       if ('state' in found && found.state === 'released') {
         return { state: 'released' }
       }
+      // Only the whole bot's answer says where its chats are.
+      if ('identity' in found && found.identity.botMove) {
+        return uncertain('unsupported')
+      }
       // The source checked the rest: a lock names the one computer it goes to.
       if (!('identity' in found) || found.identity.targetInstallationId !== (to ? remote : here)) {
         return uncertain('reason' in found ? found.reason : 'wrong-host')
