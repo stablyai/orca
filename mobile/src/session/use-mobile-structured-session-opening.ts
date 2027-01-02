@@ -17,6 +17,7 @@ import { isStructuredAgentId } from '#shared/agent-session/lifecycle/provider-ha
 import { worktreeIdsEqual } from '#shared/worktree/id'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
 import {
+  dropLaunchedSelection,
   keepReturnedFile,
   pendingSelectionTabId,
   withoutPendingTabId
@@ -76,6 +77,7 @@ export function useMobileStructuredSessionOpening(
       }
       const ticket = ++attempt.current
       const switchSeq = ++scope.tabState.tabSwitchSeqRef.current
+      dropLaunchedSelection(scope.selection.pendingSelectionRef)
       const failedTabId = options?.failedTabId
       if (
         failedTabId &&

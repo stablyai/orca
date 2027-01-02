@@ -91,6 +91,13 @@ export function withoutUnansweredLaunch(
     : selection
 }
 
+/** A newer pick or open wins over a tab still being made. */
+export function dropLaunchedSelection(pending: { current: PendingSessionSelection | null }): void {
+  if (pending.current?.kind === 'launched') {
+    pending.current = null
+  }
+}
+
 export function isRecoveringChatReturn(
   selection: PendingSessionSelection | null,
   snapshot: SessionTabsResult
@@ -224,7 +231,12 @@ export function resolvePendingSelection(
   if (selection?.kind !== 'launched') {
     return { selection, landed: null }
   }
-  const landed = tabs.find((tab) => isLaunchedTab(tab, selection.surface))
+  // A phone-only draft of a removed note can have the new note's path.
+  const landed = tabs.find(
+    (tab) =>
+      isLaunchedTab(tab, selection.surface) &&
+      (tab.type !== 'markdown' || snapshot.tabs.some((listed) => listed.id === tab.id))
+  )
   if (landed) {
     return {
       selection:

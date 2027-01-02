@@ -21,6 +21,7 @@ import {
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { mobileStructuredSessionOpenMessage } from './native-chat/agent-session/mobile-structured-session-open-message'
 import { openMobileWorkerSession } from './native-chat/agent-session/open-mobile-worker-session'
+import { dropLaunchedSelection } from './tabs/pending-session-selection'
 
 export type MobileAgentMessageNavigationScope = Pick<
   MobileSessionGroups,
@@ -75,6 +76,7 @@ export function useMobileAgentMessageNavigation(
       if (visit.attempt?.key === key) {
         return
       }
+      dropLaunchedSelection(pendingSelectionRef)
       const sourceId = activeSessionTabIdRef.current
       if (
         !pendingSelectionRef.current &&
