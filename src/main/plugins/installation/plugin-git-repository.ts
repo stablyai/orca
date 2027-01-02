@@ -19,7 +19,11 @@ import { isSafePluginGitRef } from '#shared/plugins/installation/plugin-git-inst
 import { gitExecFileAsync, gitExecFileAsyncBuffer } from '../../git/command-runner/git-exec-file'
 import { offlineGitEnv } from '../../git/command-runner/git-environment/git-process-env'
 import { memoizeSuccessfulLoad } from '#shared/concurrency/memoize-successful-load'
-import { readGitCommandFailureText } from '#shared/git/commands/git-command-failure-text'
+import { errorMessage } from '#shared/errors/error-message'
+import {
+  readGitCommandFailureStderr,
+  readGitCommandFailureText
+} from '#shared/git/commands/git-command-failure-text'
 import { MAX_PLUGIN_TOTAL_BYTES } from '../artifacts/plugin-content-hash'
 import {
   materializePluginGitTree,
@@ -135,13 +139,49 @@ export const gitSupportsBlobFetch = memoizeSuccessfulLoad(() =>
   runPluginGit(['version'], tmpdir()).then(pluginGitSupportsBlobFetch)
 )
 
-/** Whether Git downloads `url` over HTTPS once the user's insteadOf rewrites apply. */
-export async function pluginGitUrlResolvesToHttps(url: string): Promise<boolean> {
+export type PluginGitBloblessDecision =
+  | { allowed: true; protocol: 'https' | 'ssh' }
+  | { allowed: false; reason: string }
+
+function describeRejectedResolvedUrl(resolved: string): string {
+  const helper = /^([a-z][a-z0-9+.-]*)::/i.exec(resolved)
+  if (helper) {
+    return `resolved URL uses unsupported remote helper "${helper[1]!.toLowerCase()}::"`
+  }
+  const scheme = /^([a-z][a-z0-9+.-]*):\/\//i.exec(resolved)
+  if (scheme) {
+    const protocol = scheme[1]!.toLowerCase()
+    return protocol !== 'https' && protocol !== 'ssh'
+      ? `resolved URL uses unsupported transport "${protocol}://"`
+      : 'resolved URL failed plugin Git URL validation'
+  }
+  if (/^(?:\/|[a-zA-Z]:[\\/]|\\\\|\.\.?[\\/])/.test(resolved)) {
+    return 'resolved URL points to a local path'
+  }
+  return 'resolved URL failed plugin Git URL validation'
+}
+
+/** Whether Git downloads `url` over an allowed HTTPS or SSH transport once insteadOf rewrites apply. */
+export async function resolvePluginGitBloblessTransport(
+  url: string
+): Promise<PluginGitBloblessDecision> {
   const parsed = parsePluginGitUrl(url)
-  return parsed
-    ? URL.parse(await runPluginGit(pluginGitResolveUrlArgs(parsed.gitUrl), tmpdir()))?.protocol ===
-        'https:'
-    : false
+  if (!parsed) {
+    return { allowed: false, reason: 'invalid plugin Git URL' }
+  }
+  const resolved = await runPluginGit(pluginGitResolveUrlArgs(parsed.gitUrl), tmpdir())
+  const resolvedParsed = parsePluginGitUrl(resolved)
+  if (!resolvedParsed) {
+    return { allowed: false, reason: describeRejectedResolvedUrl(resolved) }
+  }
+  const allowedProtocols = new Set(pluginGitAllowedProtocols().split(':').filter(Boolean))
+  if (!allowedProtocols.has(resolvedParsed.protocol)) {
+    return {
+      allowed: false,
+      reason: `resolved protocol "${resolvedParsed.protocol}" is disallowed by GIT_ALLOW_PROTOCOL`
+    }
+  }
+  return { allowed: true, protocol: resolvedParsed.protocol }
 }
 
 /** Thrown from a blobless read, or for a blob download the server refuses, to redo the read from a full download. */
@@ -184,15 +224,25 @@ export async function readPluginGitCommit<T>(
   if (ref.startsWith('refs/') && !isSafePluginGitRef(ref)) {
     throw new Error('invalid plugin Git ref')
   }
-  if (input.blobless && (await gitSupportsBlobFetch())) {
-    try {
-      return await readPluginGitCommitOnce({ ...input, url: parsedUrl.gitUrl, ref }, read, true)
-    } catch (error) {
-      // Why: a server can accept a blobless clone yet refuse fetching blobs by id or by size,
-      // and a read can need more blobs than it may fetch one round at a time.
-      if (!(error instanceof PluginGitFullDownloadRequired)) {
-        throw error
+  if (input.blobless) {
+    if (await gitSupportsBlobFetch()) {
+      try {
+        return await readPluginGitCommitOnce({ ...input, url: parsedUrl.gitUrl, ref }, read, true)
+      } catch (error) {
+        // Why: a server can accept a blobless clone yet refuse fetching blobs by id or by size,
+        // and a read can need more blobs than it may fetch one round at a time.
+        if (!(error instanceof PluginGitFullDownloadRequired)) {
+          throw error
+        }
+        const detail =
+          (error.cause ? readGitCommandFailureStderr(error.cause)?.trim() : null) ||
+          errorMessage(error.cause ?? error)
+        console.warn(`[plugins] falling back to full Git download for ${input.url}: ${detail}`)
       }
+    } else {
+      console.warn(
+        `[plugins] skipping blobless Git fetch for ${input.url}: Git 2.29 or newer is required`
+      )
     }
   }
   return readPluginGitCommitOnce({ ...input, url: parsedUrl.gitUrl, ref }, read, false)
@@ -329,13 +379,20 @@ export async function checkoutPluginGitSource(input: {
   if ((await readdir(input.destination)).length > 0) {
     throw new Error('plugin Git destination must be empty')
   }
+  let blobless = false
+  if (input.path !== undefined) {
+    const transport = await resolvePluginGitBloblessTransport(input.url)
+    blobless = transport.allowed
+    if (!transport.allowed) {
+      console.warn(`[plugins] skipping blobless Git fetch for ${input.url}: ${transport.reason}`)
+    }
+  }
   const { commit } = await readPluginGitCommit(
     {
       ...input,
       maxDownloadBytes: input.maxDownloadBytes ?? PLUGIN_GIT_DOWNLOAD_MAX_BYTES,
-      // Why only a nested source over HTTPS: the repository's other files never have to arrive,
-      // while SSH keeps one download, because a second SSH connection prompts for credentials again.
-      blobless: input.path !== undefined && (await pluginGitUrlResolvesToHttps(input.url))
+      // Why only nested sources: unrelated monorepo files never have to arrive.
+      blobless
     },
     (repository, resolved, blobFetcher) =>
       materializePluginGitTree({

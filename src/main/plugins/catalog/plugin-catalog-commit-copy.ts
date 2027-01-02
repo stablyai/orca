@@ -8,8 +8,8 @@ import type { PluginGitTreeEntry } from '../installation/plugin-git-tree'
 import {
   listCatalogBlobs,
   listCatalogObjects,
-  pluginGitFetchesBlobsOnDemand,
   readCatalogRound,
+  resolveCatalogBloblessFetch,
   type CatalogFile
 } from './plugin-catalog-fetch-round'
 
@@ -24,7 +24,7 @@ export type CatalogBlobsReader = (
 ) => Promise<{ files: ReadonlyMap<string, Buffer | null>; blobBytes: number } | null>
 
 /** Opens one catalog commit for as long as `use` reads from it; false when the catalog cannot serve
- *  single images (SSH, old Git, or a host refusing blob fetches). */
+ *  single images (unsupported transport, old Git, or a host refusing blob fetches). */
 export type CatalogCommitOpener = (
   url: string,
   commit: string,
@@ -37,7 +37,9 @@ export async function openCatalogCommit(
   commit: string,
   use: (read: CatalogBlobsReader) => Promise<boolean>
 ): Promise<boolean> {
-  if (!(await pluginGitFetchesBlobsOnDemand(url))) {
+  const decision = await resolveCatalogBloblessFetch(url)
+  if (!decision.allowed) {
+    console.warn(`[plugins] skipping on-demand catalog image fetch for ${url}: ${decision.reason}`)
     return false
   }
   let treesFetched = false

@@ -29,7 +29,7 @@ import { fillMonorepoReleaseImages } from './plugin-catalog-monorepo-images'
 import {
   catalogGitOptions,
   listCatalogObjects,
-  pluginGitFetchesBlobsOnDemand
+  resolveCatalogBloblessFetch
 } from './plugin-catalog-fetch-round'
 import { resolvePluginGitRefCommit } from '../installation/plugin-git-ref-resolution'
 import {
@@ -39,7 +39,8 @@ import {
 } from './plugin-catalog-read-state'
 import {
   PluginGitFullDownloadRequired,
-  readPluginGitCommit
+  readPluginGitCommit,
+  type PluginGitBloblessDecision
 } from '../installation/plugin-git-repository'
 import type { PluginGitObjectFetcher } from '../installation/plugin-git-tree'
 import type { PluginImageCache } from '../media/plugin-image-cache'
@@ -74,6 +75,9 @@ export async function fetchPluginMarketplace(
   options: FetchPluginMarketplaceOptions = {}
 ): Promise<PluginMarketplaceFetchResult> {
   const { url } = source.source
+  let bloblessDecision: PluginGitBloblessDecision | undefined
+  const getBloblessDecision = async (): Promise<PluginGitBloblessDecision> =>
+    (bloblessDecision ??= await resolveCatalogBloblessFetch(url))
   const cached = options.cachedSnapshot
   if (cached?.schemaVersion === 2) {
     const remoteCommit = await resolvePluginGitRefCommit({ url, ref: source.source.ref })
@@ -83,9 +87,21 @@ export async function fetchPluginMarketplace(
       // A blobless catalog's uncached images load when shown, so they need no new read.
       (read === true ||
         (await allSnapshotImagesCached(cached.marketplace, options.imageCache ?? null)) ||
-        (read === undefined && (await pluginGitFetchesBlobsOnDemand(url))))
+        (read === undefined && (await getBloblessDecision()).allowed))
     ) {
       return { marketplaceCommit: cached.marketplaceCommit, marketplace: cached.marketplace }
+    }
+  }
+  let blobless = false
+  if (catalogsWithoutSingleImages.has(url)) {
+    console.warn(
+      `[plugins] skipping blobless catalog fetch for ${url}: host previously did not support partial fetches`
+    )
+  } else {
+    const decision = await getBloblessDecision()
+    blobless = decision.allowed
+    if (!decision.allowed) {
+      console.warn(`[plugins] skipping blobless catalog fetch for ${url}: ${decision.reason}`)
     }
   }
   let readBlobless = false
@@ -96,9 +112,7 @@ export async function fetchPluginMarketplace(
       workingDirectory: tmpdir(),
       maxDownloadBytes: MARKETPLACE_DOWNLOAD_MAX_BYTES,
       // Why: preview assets dominate catalog repositories; only the blobs extraction reads are fetched.
-      // SSH, also when an insteadOf rewrite leads there, keeps one download: each blob round opens a
-      // connection, and a touch key or confirming agent prompts for every one.
-      blobless: !catalogsWithoutSingleImages.has(url) && (await pluginGitFetchesBlobsOnDemand(url))
+      blobless
     },
     async (repository, commit, blobFetcher) => {
       const read = await readMarketplaceAtCommit(repository, commit, url, blobFetcher)
@@ -129,6 +143,11 @@ async function readMarketplaceAtCommit(
   }
   // Why: a host that ignores the filter already sent every blob, and can't serve single images later.
   const blobFetcher = (await fetcher?.fetchObjects([object])) === 0 ? fetcher : undefined
+  if (fetcher && !blobFetcher) {
+    console.warn(
+      `[plugins] catalog host ignored --filter=blob:none for ${catalogUrl}; disabling on-demand blob fetches`
+    )
+  }
   const bytes = await gitExecFileAsyncBuffer(['cat-file', 'blob', object], {
     ...options,
     maxBuffer: MARKETPLACE_INDEX_MAX_BYTES
