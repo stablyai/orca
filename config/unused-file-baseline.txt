@@ -62,6 +62,7 @@
 1 src/renderer/src/components/right-sidebar/checks-panel/presentation/checks-pane-details.tsx # pull request sidebar Checks tab list, pending wiring in PR #69606
 1 src/renderer/src/components/right-sidebar/checks-panel/presentation/checks-pane-row.tsx # pull request sidebar Checks tab list, pending wiring in PR #69606
 1 src/renderer/src/components/right-sidebar/checks-panel/presentation/checks-pane.tsx # pull request sidebar Checks tab list, pending wiring in PR #69606
+1 src/renderer/src/components/right-sidebar/checks-panel/presentation/overview-pane.tsx # pull request sidebar Overview tab, pending wiring in PR #69606
 1 src/renderer/src/components/right-sidebar/checks-panel/presentation/pull-request-branch-line.tsx # pull request sidebar header, pending wiring after PR #73515
 1 src/renderer/src/components/right-sidebar/checks-panel/presentation/pull-request-description-section.tsx # the Pull request page in #69606
 1 src/renderer/src/components/right-sidebar/checks-panel/presentation/pull-request-header-menu.tsx # pull request sidebar header, pending wiring after PR #73515
@@ -77,6 +78,7 @@
 1 src/renderer/src/components/right-sidebar/checks-panel/review-actions/load-inline-diff-highlighter.ts # pull request Changes tab inline diffs, pending wiring in PR #69606
 1 src/renderer/src/components/right-sidebar/checks-panel/review-actions/open-changed-file.ts # pull request Changes tab file list, pending wiring in PRs #69606 and #90073
 1 src/renderer/src/components/right-sidebar/checks-panel/review-actions/use-changes-inline-diffs.ts # pull request Changes tab inline diffs, pending wiring in PR #69606
+1 src/renderer/src/components/right-sidebar/checks-panel/review-data/overview-properties.ts # pull request sidebar Overview tab, pending wiring in PR #69606
 1 src/renderer/src/components/right-sidebar/checks-panel/review-data/pull-request-label-edits.ts # pull request sidebar Labels row, pending wiring in PR #69606
 1 src/renderer/src/components/right-sidebar/checks-panel/review-data/pull-request-property-edits.ts # pull request sidebar Labels row, pending wiring in PR #69606
 1 src/renderer/src/components/right-sidebar/checks-panel/review-data/pull-request-reviewer-edits.ts # pull request sidebar Reviewers row, pending wiring in PR #69606

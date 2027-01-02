@@ -10,6 +10,7 @@ import {
   getHostedReviewPropertiesCacheKey,
   hasVisibleHostedReviewAccessReader,
   hostedReviewAccessCache,
+  markHostedReviewChanged,
   saveHostedReviewAccessLabels,
   startHostedReviewAccessRead,
   subscribeHostedReviewAccess,
@@ -22,6 +23,13 @@ type AccessReview = Pick<HostedReviewInfo, 'provider' | 'number' | 'url' | 'stat
   Partial<
     Pick<HostedReviewInfo, 'updatedAt' | 'headSha' | 'gitlabProject' | 'githubRepository'>
   > & { prRepo?: GitHubRepositoryIdentity }
+
+export type ExactHostedReview = {
+  /** Names the host, account and exact review, so one review's edits never reach another. */
+  reviewKey: string
+  repo: Repo
+  target: HostedReviewAccessTarget
+}
 
 const NOOP_UNSUBSCRIBE = () => {}
 
@@ -76,10 +84,17 @@ export function useHostedReviewAccess(
   visible: boolean
 ): {
   access: HostedReviewAccess | null
+  /** The exact review every read and save goes to; null when its repository is unknown. */
+  exact: ExactHostedReview | null
   /** The last read failed; `access` is then what an earlier read found, if any. */
   error: boolean
+  /** Why it failed; may be empty. */
+  errorMessage: string
   loading: boolean
+  /** Refresh or Retry: reads now, in place of a running read. */
   reload: () => void
+  /** After a save: owes one read, however often it is called before that read starts. */
+  onChanged: () => void
   setLabels: (labels: HostedReviewLabel[]) => void
 } {
   const onForge = Boolean(
@@ -118,7 +133,9 @@ export function useHostedReviewAccess(
       isNewVisit &&
       current &&
       !current.pending &&
-      (current.failed || current.access === 'legacy' || Date.now() - current.fetchedAt > CACHE_TTL)
+      (current.failed !== undefined ||
+        current.access === 'legacy' ||
+        Date.now() - current.fetchedAt > CACHE_TTL)
     const owed = !current || (current.rereadOwed && !current.pending)
     if (owed || staleVisit || didReviewMove(review, current.card)) {
       void startHostedReviewAccessRead(repo, target, review)
@@ -132,6 +149,12 @@ export function useHostedReviewAccess(
       void startHostedReviewAccessRead(repo, target, review, true)
     }
   }, [key, repo, review])
+  const onChanged = useCallback(() => {
+    const target = key && review ? resolveAccessTarget(review) : null
+    if (key && repo && target) {
+      markHostedReviewChanged(key, repo, target)
+    }
+  }, [key, repo, review])
   const setLabels = useCallback(
     (labels: HostedReviewLabel[]) => {
       if (key) {
@@ -141,14 +164,17 @@ export function useHostedReviewAccess(
     [key]
   )
 
-  const failed = Boolean(entry?.failed && !entry.pending)
+  const failed = entry?.failed !== undefined && !entry.pending
   // Without an exact address there is nothing to ask, so the writes offered today stay offered.
   const access = onForge && !key ? 'legacy' : (entry?.access ?? null)
   return {
     access,
+    exact: repo && target && key ? { reviewKey: key, repo, target } : null,
     error: failed,
+    errorMessage: entry?.failed ?? '',
     loading: Boolean(visibleKey && !access && !failed),
     reload,
+    onChanged,
     setLabels
   }
 }

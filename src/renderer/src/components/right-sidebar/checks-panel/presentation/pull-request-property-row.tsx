@@ -37,7 +37,10 @@ type PropertyEditorProps<T> = {
   isShown?: (item: T) => boolean
   renderValue: (item: T) => React.ReactNode
   loadChoices: () => Promise<PropertyChoices<T>>
+  /** Retry, after a read failed. */
   onReload: () => void
+  /** A save ended, so the review is due one more read. */
+  onChanged: () => void
 } & Pick<PropertyEditsOwner<T>, 'save' | 'onSaved'>
 
 type PropertyRead<T> = {
@@ -62,7 +65,7 @@ function PropertyEditor<T>({
     onSaved: props.onSaved,
     onFailed: (failure, retry) => {
       // A save reported as failed can still have landed.
-      props.onReload()
+      props.onChanged()
       if (!retry) {
         return
       }
@@ -144,7 +147,7 @@ function ReviewProperty<T>({
         <Button type="button" variant="link-quiet" size="inlineInherit" onClick={editor.onReload}>
           {t('common.retry', 'Retry')}
         </Button>
-        <p className="w-full text-xs wrap-anywhere">{state.message}</p>
+        {state.message ? <p className="w-full text-xs wrap-anywhere">{state.message}</p> : null}
       </div>
     )
   }

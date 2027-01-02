@@ -1,4 +1,3 @@
-import { notifyWorkItemDetailsMutation } from '@/components/github/github-work-item-comment-mutations'
 import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
 import { readHostedReviewProperties } from '@/runtime/source-control/reviews/hosted-review-properties-client'
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
@@ -85,29 +84,24 @@ export async function updateHostedReviewReviewers(
     return
   }
   const { number, prRepo } = target
-  try {
-    // Removals go first, for repositories that allow only one requested reviewer.
-    for (const [method, people] of [
-      ['removePRReviewers', changes.remove],
-      ['requestPRReviewers', changes.add]
-    ] as const) {
-      if (people.length === 0) {
-        continue
-      }
-      const reviewers = people.map((who) => (who.kind === 'team' ? who.combinedSlug : who.login))
-      const result = await callSidebarGitHub(
-        repo,
-        `github.${method}`,
-        { prNumber: number, prRepo, reviewers },
-        window.api.gh[method],
-        { ownerRepo: prRepo }
-      )
-      if (!result.ok) {
-        throw new PropertySaveError(result)
-      }
+  // Removals go first, for repositories that allow only one requested reviewer.
+  for (const [method, people] of [
+    ['removePRReviewers', changes.remove],
+    ['requestPRReviewers', changes.add]
+  ] as const) {
+    if (people.length === 0) {
+      continue
     }
-  } finally {
-    // The first of two writes can land before the second fails.
-    notifyWorkItemDetailsMutation({ repoPath: repo.path, repoId: repo.id, type: 'pr', number })
+    const reviewers = people.map((who) => (who.kind === 'team' ? who.combinedSlug : who.login))
+    const result = await callSidebarGitHub(
+      repo,
+      `github.${method}`,
+      { prNumber: number, prRepo, reviewers },
+      window.api.gh[method],
+      { ownerRepo: prRepo }
+    )
+    if (!result.ok) {
+      throw new PropertySaveError(result)
+    }
   }
 }
