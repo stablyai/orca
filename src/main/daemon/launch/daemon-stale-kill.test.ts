@@ -12,11 +12,13 @@ import { Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as evidence from '../endpoint/identity/daemon-incarnation-evidence'
 import * as incarnation from '../endpoint/identity/daemon-endpoint-incarnation'
 import type * as pidIdentity from '../endpoint/identity/daemon-pid-identity'
 import { inspectDaemonProcessIdentity } from '../endpoint/identity/daemon-pid-identity'
 import { parseDaemonPidFile } from '../endpoint/identity/daemon-pid-file-parse'
 import type { SocketProbeOutcome } from '../endpoint/publication/daemon-endpoint-probe'
+import * as endpoint from '../endpoint/publication/daemon-endpoint-probe'
 import {
   SHORT_DAEMON_SOCKET_DIR_PREFIX,
   shortDaemonSocketDir
@@ -30,6 +32,7 @@ import {
 } from './daemon-spawner'
 import { prepareDaemonReplacement } from './daemon-replacement-preflight'
 import { isPidExited } from './daemon-identified-stop'
+import { shouldPreserveDaemonWork } from './daemon-hosted-work'
 import { killStaleDaemon } from './daemon-stale-kill'
 // Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
 import './daemon-protocol-cleanup'
@@ -70,6 +73,61 @@ describe.skipIf(process.platform === 'win32')('killStaleDaemon over an empty pid
       expect(existsSync(pidPath())).toBe(true)
     }
   )
+})
+
+it('allows a reconnect to replace an exited daemon only after a conclusive endpoint probe', async () => {
+  const runtimeDir = mkdtempSync(join(tmpdir(), 'orca-reconnect-'))
+  const owner = { pid: 4_242_424, startedAtMs: 1, launchNonce: 'kept' }
+  const pidPath = getDaemonPidPath(runtimeDir)
+  const kept = { shutdown: async () => {} }
+  const prepare = (initialOwner = owner) =>
+    prepareDaemonReplacement({
+      runtimeDir,
+      socketPath: getDaemonSocketPath(runtimeDir),
+      tokenPath: getDaemonTokenPath(runtimeDir),
+      entryPath: 'daemon-entry.js',
+      recoveryDeadlineMs: 0,
+      attributedReason: null,
+      initialOwner,
+      adoptionIdentity: null,
+      releaseAdoptionClient: () => {},
+      takeAdoptionClient: () => null,
+      preserveDaemon: async () => kept,
+      adoptOnly: true,
+      launchNonce: 'replacement'
+    })
+  try {
+    const record = JSON.stringify(owner)
+    writeFileSync(pidPath, record)
+    using probe = vi.spyOn(endpoint, 'probeSocketConnect').mockResolvedValue('unknown')
+    await expect(prepare()).resolves.toBe(kept)
+    expect(readFileSync(pidPath, 'utf8')).toBe(record)
+    probe.mockRestore()
+    const live = { ...owner, pid: process.pid }
+    using identity = vi.spyOn(evidence, 'probeDaemonProcessIdentity').mockResolvedValue({
+      state: 'present',
+      reason: 'linux_identity_match',
+      evidenceSources: ['endpoint_identity']
+    })
+    writeFileSync(pidPath, JSON.stringify(live))
+    await expect(prepare(live)).resolves.toBe(kept)
+    expect(readFileSync(pidPath, 'utf8')).toBe(JSON.stringify(live))
+    // Same live PID, different process: the stale record must no longer block recovery.
+    identity.mockResolvedValue({
+      state: 'gone',
+      reason: 'linux_start_ticks_mismatch',
+      evidenceSources: ['linux_proc_stat'],
+      exactIncarnation: { identity: live }
+    })
+    await expect(prepare(live)).resolves.toBeNull()
+    expect(existsSync(pidPath)).toBe(false)
+    identity.mockRestore()
+    writeFileSync(pidPath, record)
+    await expect(prepare()).resolves.toBeNull()
+    expect(existsSync(pidPath)).toBe(false)
+  } finally {
+    rmSync(runtimeDir, { recursive: true, force: true })
+  }
 })
 
 const errno = (code: string): Error => Object.assign(new Error(code), { code })
@@ -253,6 +311,7 @@ describe.skipIf(process.platform === 'win32')('replacing a daemon that stopped a
     children = []
   })
   afterEach(() => {
+    vi.unstubAllEnvs()
     for (const { pid } of children) {
       try {
         process.kill(-pid!, 'SIGKILL')
@@ -294,6 +353,14 @@ describe.skipIf(process.platform === 'win32')('replacing a daemon that stopped a
       survives: false
     },
     {
+      running: 'a shell on a server configured to preserve work',
+      hostRuns: SHELL_IN_TERMINAL,
+      daemonRuns: '',
+      headless: true,
+      preserveWork: '1',
+      survives: true
+    },
+    {
       running: 'a shell, but closes every connection',
       hostRuns: SHELL_IN_TERMINAL,
       daemonRuns: '',
@@ -332,6 +399,7 @@ describe.skipIf(process.platform === 'win32')('replacing a daemon that stopped a
       onConnection,
       endpointGone,
       headless,
+      preserveWork,
       acceptedConnections = Infinity,
       survives
     }) => {
@@ -373,6 +441,7 @@ describe.skipIf(process.platform === 'win32')('replacing a daemon that stopped a
         return isHeld ? this : Reflect.apply(connect, this, args)
       })
 
+      vi.stubEnv('ORCA_SERVE_PRESERVE_DAEMON_WORK', preserveWork)
       const result = await prepareDaemonReplacement({
         runtimeDir: dir,
         socketPath,
@@ -381,7 +450,7 @@ describe.skipIf(process.platform === 'win32')('replacing a daemon that stopped a
         // Long enough for one full connection attempt after the 3-second health check.
         recoveryDeadlineMs: Date.now() + 5_000,
         attributedReason: null,
-        preserveUnresponsiveWork: !headless,
+        preserveUnresponsiveWork: shouldPreserveDaemonWork(headless === true),
         initialOwner: await incarnation.readDaemonPidRecordAsync(getDaemonPidPath(dir)),
         adoptionIdentity: null,
         releaseAdoptionClient: () => {},

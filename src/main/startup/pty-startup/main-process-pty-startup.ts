@@ -26,6 +26,7 @@ import {
   installServeProviderScope
 } from './daemon-provider-relay-binding'
 import { shouldDeferDesktopDaemonStartup } from './daemon-startup-probes'
+import { shouldPreserveDaemonWork } from '../../daemon/launch/daemon-hosted-work'
 import { resolveTerminalSpawnAdmissionMode } from '../../daemon/admission/terminal-spawn-admission-mode'
 import { inspectRecordedRetainedCodexPanes } from '../../codex/configuration/homes/codex-retained-pane-inspection'
 import type { CodexPaneHomeRoute } from '../../codex/configuration/homes/codex-pane-account-registry-types'
@@ -79,8 +80,7 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
         macosLoginSessionWatch: process.platform === 'darwin' && !state.isServeMode,
         // Desktop and serve share one per-machine restore budget.
         spawnAdmission: resolveTerminalSpawnAdmissionMode(),
-        // Headless serve has nobody to confirm the Restart that clears a hung daemon.
-        preserveUnresponsiveWork: !state.isServeMode,
+        preserveUnresponsiveWork: shouldPreserveDaemonWork(state.isServeMode),
         manualRestart: options.manualRestart,
         onDemand: lazy,
         restartOwner: options.restartOwner,

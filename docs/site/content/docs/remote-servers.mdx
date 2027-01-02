@@ -301,6 +301,18 @@ orca-ide serve --pairing-address 100.64.1.20
 - Orca reads them only when its terminal host process starts. That process keeps running when `orca serve` restarts, so terminals keep their old limits until it restarts too, for example after the server reboots.
 - They have no effect on macOS or Windows.
 
+### Keep work on a slow terminal daemon
+
+By default, if the terminal daemon stops answering during startup, `orca serve` can replace it after retries. Replacement disconnects Orca from the daemon's terminals and chat agents. Some processes may keep running on the host even though Orca can no longer reach them.
+
+To keep that work when the server is under load, set `ORCA_SERVE_PRESERVE_DAEMON_WORK=1` in the environment that starts `orca serve` or in its service unit. Like the desktop app, the server then keeps a silent daemon if it finds running work or can't rule it out. It can still replace an idle daemon or one whose endpoint is gone.
+
+With **orcad**, the server is unavailable during its two startup attempts. Without `--supervise`, if orcad still can't connect to the daemon it kept, it starts serving and retries the connection in the background, even if it could only connect to an older daemon. When the current daemon answers again, you can reattach to its terminals. Temporary terminals opened during recovery stay usable until the orcad process exits.
+
+With **orcad** and `--supervise`, if both attempts fail, orcad exits and the supervisor retries startup. This avoids opening temporary terminals while the daemon is silent. To allow automatic replacement again, unset `ORCA_SERVE_PRESERVE_DAEMON_WORK` and restart the server. After six failed startups within 15 minutes, the supervisor records the failure and keeps the same build stopped across restarts. To reset it outside a service, run `orca-ide serve --supervise --force` once. For an unmodified generated service, run `orca-ide serve service install` with the original installation options to reset the supervisor and restart the service.
+
+With **Electron serve**, a failed daemon launch leaves the server running, even with `--supervise`. New terminals open in the server process. Electron registers only a manual retry, so the kept daemon's terminals stay unreachable until you start a manual daemon restart. Once the daemon starts successfully, the restart ends the temporary local terminals.
+
 ### Use the GPU on a Linux server
 
 On Linux, `orca serve` turns off hardware acceleration by default, because most headless hosts have no GPU and a failing GPU process can stop the server from starting. Browser panes then render in software. If the host gives the Orca process a GPU (for example a render node such as `/dev/dri/renderD128`), set `ORCA_SERVE_GPU=1` in the environment that starts `orca serve` (or in its service unit) to keep hardware acceleration on:

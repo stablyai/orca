@@ -45,7 +45,7 @@ import {
   SOCKET_BIND_REFUSED_MARKER
 } from '../../endpoint/publication/daemon-unix-socket-path'
 import { hasLiveOrUnprovenDaemonInDir } from '../../endpoint/publication/daemon-live-endpoint-scan'
-import { createRecordingMockSubprocess } from '../testing/daemon-pty-adapter-harness.test-fixture'
+import { checkPreservedReconnect, serveDaemon } from '../testing/daemon-reconnect.test-fixture'
 import { createDaemonRestartHandler } from '../../../ipc/pty/ipc/daemon-restart-confirmation'
 import { registerDaemonManagementHandlers } from '../../../ipc/pty/ipc/pty-management'
 import { withManualRetry } from '../../../startup/pty-startup/desktop-daemon-retry'
@@ -549,6 +549,11 @@ it.each([
   60_000
 )
 
+it.each(['unavailable', 'degraded', 'restoring'] as const)(
+  'reconnects a kept daemon after %s startup without losing local terminals',
+  checkPreservedReconnect
+)
+
 it('asks again, and stops nothing, when a daemon confirmed as silent answers beside an older one', async () => {
   const fallback = getLocalPtyProvider()
   const servers: DaemonServer[] = []
@@ -589,26 +594,6 @@ async function adoptOnlyOlder(servers: DaemonServer[]): Promise<DaemonClient> {
 async function expectSessionAlive(client: DaemonClient): Promise<void> {
   const sessions = [{ sessionId: 'kept', isAlive: true }]
   await expect(client.request('listSessions', undefined)).resolves.toMatchObject({ sessions })
-}
-
-async function serveDaemon(
-  servers: DaemonServer[],
-  protocolVersion: number,
-  launchNonce: string
-): Promise<void> {
-  const dir = getDaemonRuntimeDir()
-  const server = new DaemonServer({
-    protocolVersion,
-    socketPath: getDaemonSocketPath(dir, protocolVersion),
-    tokenPath: getDaemonTokenPath(dir, protocolVersion),
-    pidPath: getDaemonPidPath(dir, protocolVersion),
-    launchNonce,
-    hostTerminalLedgerDir: join(dir, `terminals-${protocolVersion}`),
-    spawnSubprocess: () => createRecordingMockSubprocess(),
-    ptySpawnHealthCheck: async () => {}
-  })
-  servers.push(server)
-  await server.start()
 }
 
 it('keeps an older daemon terminal attached when the current daemon fails to start', async () => {

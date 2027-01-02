@@ -71,6 +71,8 @@ export type OnIncumbentReplacedCallback = (
 ) => void
 
 export type DaemonEnsureRunningOptions = {
+  /** Background reconnection must adopt unless both the endpoint and its owner are gone. */
+  adoptOnly?: boolean
   /** Intentional replacement cause forwarded directly to the launcher without global state. */
   replaceReason?: DaemonReplaceReason
   /** Clear any cached handle only after respawn throttle admission succeeds. */
@@ -116,7 +118,7 @@ export type DaemonLaunchPolicy = {
   disableRustDaemon?: boolean
   macLaunchdLabelSuffix?: string
   entryFileName?: 'daemon-entry.js' | 'daemon-relay-entry.js'
-  /** Keep a silent daemon that may still run work; only where the user can confirm a Restart. */
+  /** Keep a silent daemon that may still run work; enabled on desktop and opt-in on servers. */
   preserveUnresponsiveWork?: boolean
 }
 
@@ -164,6 +166,7 @@ export type CleanupDaemonForProtocolOptions = {
 }
 
 export type ReplacementPreflightOptions = {
+  adoptOnly?: boolean
   runtimeDir: string
   socketPath: string
   tokenPath: string

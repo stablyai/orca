@@ -80,6 +80,7 @@ function logDaemonMilestone(event: string, details: Record<string, unknown> = {}
 }
 
 export type InitDaemonPtyProviderOptions = DaemonLaunchPolicy & {
+  reconnectPreserved?: boolean
   manualRestart?: boolean
   onDemand?: boolean
   restartOwner?: DaemonEndpointIdentity
@@ -88,6 +89,15 @@ export type InitDaemonPtyProviderOptions = DaemonLaunchPolicy & {
   onCommitted?: () => void
   /** Opts into serving live older daemons alone when the current one fails to start; gets that failure. */
   onOnlyOlderDaemonsAdopted?: (error: unknown) => void
+}
+
+function followRestoredLocalSessions(provider: DaemonProvider): void {
+  if (
+    provider instanceof DegradedDaemonPtyProvider &&
+    provider.fallback instanceof LocalPtyProvider
+  ) {
+    provider.followLocalSessions(provider.fallback)
+  }
 }
 
 export async function initDaemonPtyProvider(
@@ -122,6 +132,7 @@ export async function initDaemonPtyProvider(
   }
   clearSilentDaemon()
 
+  let committed = false
   const newSpawner = new DaemonSpawner({
     runtimeDir,
     launcher: createOutOfProcessLauncher(runtimeDir, {
@@ -136,7 +147,6 @@ export async function initDaemonPtyProvider(
   let newAdapter: DaemonPtyAdapter | null = null
   let legacyAdapters: DaemonPtyAdapter[] = []
   let routedAdapter: DaemonProvider | undefined
-  let committed = false
   let startFailure: { error: unknown } | null = null
   try {
     let endpoint = newSpawner.endpoint
@@ -147,7 +157,9 @@ export async function initDaemonPtyProvider(
       // The launch can move the socket, so read the path it settled on.
       endpoint = await newSpawner.ensureRunning(
         signal,
-        options.manualRestart ? (options.restartOwner ?? null) : undefined
+        options.manualRestart ? (options.restartOwner ?? null) : undefined,
+        undefined,
+        { adoptOnly: options.reconnectPreserved }
       )
       // Reclaim superseded hosts after every adoption or spawn, retaining current and live-pinned versions.
       void pruneOldDaemonHosts(collectPinnedDaemonVersions(runtimeDir), () =>
@@ -226,12 +238,16 @@ export async function initDaemonPtyProvider(
     const requiresNewIncarnation =
       startFailure !== null || handle?.quarantine === 'host-image-severed'
     routedAdapter =
-      startFailure || handle?.mode === 'degraded-new-pty-fallback' || replacingIncumbent
+      options.reconnectPreserved ||
+      startFailure ||
+      handle?.mode === 'degraded-new-pty-fallback' ||
+      replacingIncumbent
         ? new DegradedDaemonPtyProvider({
             current: newAdapter,
             legacy: legacyAdapters,
             onLegacyRetainedForChats,
             fallback: getLocalPtyProvider(),
+            initiallyDaemonBacked: options.reconnectPreserved && !handle?.mode,
             mayUnavailableCurrentRun: startFailure
               ? () => legacyDaemonMayStillRun(runtimeDir, PROTOCOL_VERSION)
               : undefined,
@@ -272,6 +288,9 @@ export async function initDaemonPtyProvider(
       if (isInstallCanceled()) {
         return
       }
+    }
+    if (options.reconnectPreserved) {
+      followRestoredLocalSessions(routedAdapter)
     }
     installDaemonProvider(newSpawner, routedAdapter, retained)
     committed = true
