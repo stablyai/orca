@@ -45,7 +45,7 @@ function setup() {
   const runtime = {
     parts: {
       bots: {
-        records: { list: () => bots, departures: { leaving: () => leaving, turnsAway } },
+        records: { list: () => bots, departures: { moving: () => leaving, turnsAway } },
         links,
         getExternalConversationSeam() {
           return {

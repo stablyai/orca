@@ -11,7 +11,9 @@ import type { StorePartsPick } from '../../persistence/loading-store/store-parts
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 
 export type BotMarkStore = Pick<RuntimeStore, 'getBots'> &
-  StorePartsPick<{ bots: 'getBotOfferRow' | 'saveBotOfferRow' | 'getBotMarks' | 'hasBotId' }>
+  StorePartsPick<{
+    bots: 'getBotOfferRow' | 'saveBotOfferRow' | 'getBotMarks' | 'getBotOldOwners' | 'hasBotId'
+  }>
 
 /** Marks by bot. `deleted`: of those a person deleted here, each with the mark it had then. The cloud's answer
  *  has the newer `marks` of the bots listed, and the `deleted` it has read. */

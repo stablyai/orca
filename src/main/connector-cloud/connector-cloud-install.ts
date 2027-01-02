@@ -96,8 +96,19 @@ export function createConnectorCloud({
   }
   const environment = getAppEnvironment()
   // With the people of a bot's team who have not answered yet: the cloud offers it to them.
+  // Not those of another account than the one signed in here: the cloud knows them as that one's.
+  const notOurs = () => new Set(store.parts.bots.getBotOldOwners().map(([id]) => id))
+  const ourBots = () => {
+    const others = notOurs()
+    return others.size > 0 ? store.getBots().filter(({ id }) => !others.has(id)) : store.getBots()
+  }
+  const ourTriggers = () => {
+    const others = notOurs()
+    const ours = store.listAutomations().filter(({ bot }) => !bot || !others.has(bot.botId))
+    return connectorTriggers(ours, (hookId) => webhooks.pausing(hookId))
+  }
   const sharedBots = () =>
-    withTeamOffers(store.getBots(), (id) => runtime.parts.bots.records.shareRoles.offeringTeam(id))
+    withTeamOffers(ourBots(), (id) => runtime.parts.bots.records.shareRoles.offeringTeam(id))
   const purposes = new ConnectorBotPurposes({ bots: sharedBots })
   // A share or a bot's edit is a bot write; a SOUL.md edit alone is read on the next one.
   runtime.parts.bots.onBotsWritten(() => void purposes.refresh())
@@ -200,6 +211,7 @@ export function createConnectorCloud({
       cancelConnectorConnectsForAccountChange()
       botGitHubOf(runtime.parts.bots).connects.drop()
       slackDrain.resetForSwitch()
+      runtime.parts.bots.records.oldOwners.settle()
       void dropAllOffers().catch((error: unknown) =>
         console.warn('[bots] files offered in Teams stayed', error)
       )
@@ -236,8 +248,7 @@ export function createConnectorCloud({
         ])
       },
       sharesSaved: () => runtime.parts.bots.records.sharesSaved(),
-      triggers: () =>
-        connectorTriggers(store.listAutomations(), (hookId) => webhooks.pausing(hookId)),
+      triggers: ourTriggers,
       deliveriesToTake: (raws) => deliveriesToTake(runtime, raws),
       runTrigger: (delivery) =>
         runTriggerDelivery(
@@ -332,11 +343,7 @@ export function createConnectorCloud({
         }
         onHelloAnswered?.()
       },
-      wantsConnection: () =>
-        hostNeedsConnector(
-          sharedBots(),
-          connectorTriggers(store.listAutomations(), (hookId) => webhooks.pausing(hookId))
-        ),
+      wantsConnection: () => hostNeedsConnector(sharedBots(), ourTriggers()),
       onHelloInputsChanged: (listener) => {
         // One hello per write, once Google's read has what it changed.
         runtime.parts.bots.onBotsWritten(() => void google.botsWritten(listener))

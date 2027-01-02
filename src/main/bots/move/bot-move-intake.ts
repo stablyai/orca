@@ -37,7 +37,7 @@ export function deliveriesToTake(
 ): readonly unknown[] {
   const { bots } = runtime.parts
   const { departures } = bots.records
-  const leaving = departures.leaving()
+  const leaving = departures.moving()
   if (leaving.size === 0) {
     return raws
   }

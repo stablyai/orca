@@ -38,6 +38,7 @@ import { botOfferCreation } from '../requests/bot-offer-creation'
 import { botArrivals } from '../move/bot-arrival'
 import { botDepartures } from '../move/bot-departure'
 import type { stepBotMove } from '../move/bot-move-server'
+import { botOldOwners, type TakeOverCloud } from '../move/bot-old-owner'
 import {
   assertBotOwnsHome,
   type BotHomeFilesystem,
@@ -60,7 +61,7 @@ import { withoutBotHandover } from '../runs/bot-side-chat-handover'
 import { suspendBotOwnSkillsSync } from '../skills/bot-own-skills-suspend'
 import { newBotRecord } from '../create/bot-new-record'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
-import type { BotMoveIdentity } from '#shared/bots/move/bot-move'
+import type { BotMoveIdentity, BotOldOwner } from '#shared/bots/move/bot-move'
 import type { BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
 
 /** Where a new bot came from, kept on its record. */
@@ -92,7 +93,9 @@ export type BotControllerDependencies = {
   ) => Promise<{ settings: Partial<Bot>; keep: () => () => void; live: () => void }>
   /** Opens a moved bot's question cards here, once it is saved. Safe to repeat. */
   openMovedCards?: (botId: string) => Promise<void>
-  connectorCloud?: () => Parameters<typeof stepBotMove>[0] | null
+  connectorCloud?: () => (Parameters<typeof stepBotMove>[0] & Partial<TakeOverCloud>) | null
+  /** Closes what Orca holds for the old owner of a bot that got a new one. Safe to repeat. */
+  closeOldOwner?: (botId: string, old: BotOldOwner) => Promise<void>
   /** Ends the locks of a bot's chats as its move ended. Safe to repeat. */
   endDepartedChats?: (move: BotMoveIdentity) => Promise<void>
   /** The bot stays: its chats can be used here again. */
@@ -253,6 +256,12 @@ export class BotController {
 
   /** Bots that go to another computer. */
   readonly departures = botDepartures(
+    () => this.deps,
+    (work) => this.serialize(() => work(requireBotStore(this.deps.getStore())))
+  )
+
+  /** Bots on this computer that are still another account's. */
+  readonly oldOwners = botOldOwners(
     () => this.deps,
     (work) => this.serialize(() => work(requireBotStore(this.deps.getStore())))
   )

@@ -35,6 +35,19 @@ export type BotDeparture = {
   chatsEnded?: true
 }
 
+/** Whose a bot still is on a computer that somebody else signed in to, who said they take its bots over. It
+ *  rests until that is done. */
+export type BotOldOwner = {
+  accountId: string
+  name: string
+  /** The team it was shared with, whose admin takes it. */
+  orgId: string
+  /** Names this one hand-over, so asking again gets the same answer. */
+  moveId: string
+  /** The cloud has given it to the account signed in here; what Orca holds for its old owner is still open. */
+  taken?: true
+}
+
 export function departureOf(state: object, botId: string): BotDeparture | undefined {
   return Reflect.get(state, `botDeparture:${botId}`)
 }
