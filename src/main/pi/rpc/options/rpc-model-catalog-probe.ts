@@ -50,7 +50,7 @@ const discoveryStateSchema = lazyZodSchema(() =>
   })
 )
 
-// Only what the listing shows: every Pi start, this probe included, rewrites `checkedAt`.
+// Only what the listing shows: Pi's background refresh, also during this probe, rewrites `checkedAt`.
 const modelsStoreSchema = lazyZodSchema(() =>
   z.record(
     z.string(),
