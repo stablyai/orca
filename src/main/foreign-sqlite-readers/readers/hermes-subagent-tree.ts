@@ -112,30 +112,14 @@ function compareSegments(left: SubagentSessionRow, right: SubagentSessionRow): n
   )
 }
 
-// The last segment supplies the child's state. A compression link is stronger
-// evidence than timestamps, which may tie or move backwards between writes.
-function orderSegments(segments: SubagentSessionRow[]): SubagentSessionRow[] {
-  // Traversal already visits each parent before its continuation.
-  if (segments.every((row, i) => i === 0 || row.parent_session_id === segments[i - 1]!.id)) {
-    return segments
+/** Time order, except that a continuation never precedes its parent when the clock stepped back. */
+function sortSegments(segments: SubagentSessionRow[]): void {
+  const starts = new Map<string, number>()
+  // Traversal pushed each parent before its continuation, and the sort is stable.
+  for (const { id, parent_session_id: parentId, started_at: startedAt } of segments) {
+    starts.set(id, Math.max(startedAt, starts.get(parentId ?? '') ?? startedAt))
   }
-
-  // Separate attempts can share a subagent ID. Keep the time order for
-  // unrelated rows, emitting any missing ancestors before each row.
-  const pending = new Map(segments.map((row) => [row.id, row]))
-  const ordered: SubagentSessionRow[] = []
-  for (const row of segments.sort(compareSegments)) {
-    const chain: SubagentSessionRow[] = []
-    let next: SubagentSessionRow | undefined = row
-    while (next && pending.delete(next.id)) {
-      chain.push(next)
-      next = next.parent_session_id ? pending.get(next.parent_session_id) : undefined
-    }
-    while (chain.length) {
-      ordered.push(chain.pop()!)
-    }
-  }
-  return ordered
+  segments.sort((left, right) => starts.get(left.id)! - starts.get(right.id)!)
 }
 
 function compareDeferredAsc(left: DeferredChild, right: DeferredChild): number {
@@ -354,9 +338,7 @@ export function collectHermesSubagents(
   }
 
   for (const child of children) {
-    if (child.segments.length > 1) {
-      child.segments = orderSegments(child.segments)
-    }
+    sortSegments(child.segments)
   }
   children.sort((left, right) => compareSegments(left.segments[0]!, right.segments[0]!))
   return { children, activeTruncated }
