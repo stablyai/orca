@@ -36890,6 +36890,7 @@
     "noMatches": "“{{query}}” ile eşleşen dil yok.",
     "managePacks": "Eklentiler bölümünde göz at",
     "builtIn": "Yerleşik",
+    "officialPacks": "Resmi dil paketleri",
     "coverage": "%{{percent}} çevrildi",
     "installing": "Yükleniyor…",
     "changing": "Değiştiriliyor…",

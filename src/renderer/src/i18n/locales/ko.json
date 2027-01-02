@@ -37003,6 +37003,7 @@
     }
   },
   "languages": {
+    "officialPacks": "공식 언어 팩",
     "orcaOfficial": "Orca 공식",
     "search": "언어 검색",
     "searchPlaceholder": "언어 검색",

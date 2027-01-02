@@ -37013,6 +37013,7 @@
     "noMatches": "没有与“{{query}}”匹配的语言",
     "managePacks": "在插件中浏览",
     "builtIn": "内置",
+    "officialPacks": "官方语言包",
     "coverage": "已翻译 {{percent}}%",
     "installing": "正在安装…",
     "changing": "正在切换…",

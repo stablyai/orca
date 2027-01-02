@@ -37019,6 +37019,7 @@
     "noMatches": "Keine Sprache entspricht „{{query}}“.",
     "managePacks": "In Plugins durchsuchen",
     "builtIn": "Integriert",
+    "officialPacks": "Offizielle Sprachpakete",
     "coverage": "{{percent}} % übersetzt",
     "installing": "Wird installiert…",
     "changing": "Wird geändert…",
