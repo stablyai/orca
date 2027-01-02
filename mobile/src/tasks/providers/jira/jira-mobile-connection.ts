@@ -1,8 +1,10 @@
 import type { JiraSite, JiraSiteSelection } from '../../../../../src/shared/jira/jira-types'
+import { normalizeJiraSiteUrl } from '#shared/jira/jira-issue-url'
 import { isJiraAccessRefused } from '#shared/jira/jira-site-access'
 import { translate } from '../../../i18n/mobile-i18n'
 import type { UnvalidatedRpcRequestPort } from '../../../transport/rpc/unvalidated-rpc-request-port'
 import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
+import type { TrackerAccountBinding } from '../../task-list/tracker-account-host'
 import { jiraConnectionStatusSchema } from './jira-reply-schema'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import {
@@ -20,6 +22,13 @@ export type MobileJiraConnection = {
   unavailableReason: string | null
   /** The phone chose this site, so a status read already out must not put the old one back. */
   sitePicked?: true
+}
+
+type PendingJiraConnect = { siteUrl: string; email: string }
+
+export type JiraAccountBinding = TrackerAccountBinding & {
+  openingSelection: JiraSiteSelection | null
+  pending?: PendingJiraConnect
 }
 
 const DISCONNECTED: MobileJiraConnection = {
@@ -81,6 +90,49 @@ export function reconcileJiraConnection(
     (selected === 'all' || next.sites.some((site) => site.id === selected))
     ? { ...next, selection: selected }
     : next
+}
+
+export function withJiraOpeningSelection(
+  connection: MobileJiraConnection,
+  selection: JiraSiteSelection | null
+): MobileJiraConnection {
+  return connection.connected &&
+    selection !== null &&
+    (selection === 'all' || connection.sites.some((site) => site.id === selection))
+    ? { ...connection, selection }
+    : connection
+}
+
+export function jiraLoginIdentity(args: {
+  siteUrl: string
+  email: string
+}): PendingJiraConnect | null {
+  const email = args.email.trim().toLowerCase()
+  if (!email) {
+    return null
+  }
+  try {
+    return { siteUrl: normalizeJiraSiteUrl(args.siteUrl), email }
+  } catch {
+    return null
+  }
+}
+
+export function isJiraLoginUsable(
+  connection: MobileJiraConnection,
+  login: PendingJiraConnect
+): boolean {
+  return (
+    connection.connected &&
+    !connection.credentialError &&
+    connection.sites.some((site) => {
+      if (site.accessRefused === true) {
+        return false
+      }
+      const identity = jiraLoginIdentity(site)
+      return identity?.siteUrl === login.siteUrl && identity.email === login.email
+    })
+  )
 }
 
 function resolveJiraSiteSelection(

@@ -1,5 +1,10 @@
 import { replaceEqualDeep, useQueryClient } from '@tanstack/react-query'
-import { reconcileJiraConnection } from '../providers/jira/jira-mobile-connection'
+import {
+  isJiraLoginUsable,
+  reconcileJiraConnection,
+  withJiraOpeningSelection,
+  type MobileJiraConnection
+} from '../providers/jira/jira-mobile-connection'
 import { restoreStoredHostQueries } from '../../query/host-query-persistence'
 import { connectionHostStatus } from '../../query/host-status-query'
 import type { ClientSettingsActionsModel } from './use-mobile-tasks-client-settings-actions'
@@ -19,7 +24,6 @@ import {
 } from './task-queries'
 import { MOBILE_TASKS_CAPABILITY } from './mobile-tasks-capability'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { isJiraAccessRefused } from '#shared/jira/jira-site-access'
 import {
   filterAvailableTaskProviders,
   normalizeVisibleTaskProviders
@@ -139,11 +143,17 @@ export function useMobileTasksRuntimeHydration(
     setGithubProjectSettings(settings.githubProjects ?? EMPTY_GITHUB_PROJECT_SETTINGS)
   }
 
+  function applyKeptJira(jira: MobileJiraConnection): void {
+    const binding = jiraAccountBindingRef.current
+    const next = binding ? withJiraOpeningSelection(jira, binding.openingSelection) : jira
+    setJiraConnection((current) => replaceEqualDeep(current, next))
+  }
+
   // Until Tasks is ready the screen keeps the view it last had, from this document or an earlier launch.
   function applyKeptView(kept: ReturnType<typeof readKeptTaskHydration>): void {
     if (kept.hydration && !viewShownRef.current) {
       if (kept.jira) {
-        setJiraConnection(kept.jira)
+        applyKeptJira(kept.jira)
       }
       applyView(kept.hydration)
     }
@@ -240,7 +250,7 @@ export function useMobileTasksRuntimeHydration(
     ) {
       setTasksSupportState({ kind: 'supported', client })
       if (kept.jira) {
-        setJiraConnection(kept.jira)
+        applyKeptJira(kept.jira)
       }
       applyHydration(kept.hydration)
       applied = kept.hydration
@@ -280,24 +290,36 @@ export function useMobileTasksRuntimeHydration(
       setError('')
       // Jira is advisory and must not delay the other providers.
       const jiraRequestId = ++jiraStatusRequestIdRef.current
+      const recoveryBinding = jiraAccountBindingRef.current
+      const pendingJira = recoveryBinding?.pending
       void readTaskJiraStatus(queryClient, hostId, client)
         .then((connection) => {
-          if (!stale && jiraStatusRequestIdRef.current === jiraRequestId) {
-            // A refused login leaves the form open, so a token being typed to replace it stays.
-            if (
-              connection.connected &&
-              !isJiraAccessRefused(connection.sites, connection.selection)
-            ) {
-              setShowJiraConnect(false)
-            }
-            // Unchanged keeps its identity, so the list read it feeds is not restarted.
-            setJiraConnection((current) =>
-              replaceEqualDeep(
-                current,
-                current.sitePicked ? reconcileJiraConnection(current, connection) : connection
-              )
-            )
+          if (stale || jiraStatusRequestIdRef.current !== jiraRequestId) {
+            return
           }
+          const activeBinding = jiraAccountBindingRef.current
+          if (
+            pendingJira &&
+            activeBinding === recoveryBinding &&
+            activeBinding.pending === pendingJira &&
+            isJiraLoginUsable(connection, pendingJira)
+          ) {
+            jiraAccountBindingRef.current = null
+            setShowJiraConnect(false)
+            setJiraConnection((current) => replaceEqualDeep(current, connection))
+            return
+          }
+          // Unchanged keeps its identity, so the list read it feeds is not restarted.
+          setJiraConnection((current) =>
+            replaceEqualDeep(
+              current,
+              activeBinding
+                ? withJiraOpeningSelection(connection, activeBinding.openingSelection)
+                : current.sitePicked
+                  ? reconcileJiraConnection(current, connection)
+                  : connection
+            )
+          )
         })
         .catch(() => {})
       const writes = taskHydrationWrites(queryClient, hostId)

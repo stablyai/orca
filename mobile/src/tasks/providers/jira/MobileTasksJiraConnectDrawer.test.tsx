@@ -5,13 +5,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY } from '#shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
-import {
-  bindTrackerAccount,
-  type TrackerAccountBinding
-} from '../../task-list/tracker-account-host'
+import { bindTrackerAccount } from '../../task-list/tracker-account-host'
 import { useMobileTasksProviderLoadActions } from '../../task-list/use-mobile-tasks-provider-load-actions'
 import { renderMobileTasksJiraConnectDrawer } from './MobileTasksJiraConnectDrawer'
-import { saveJiraAccount } from './jira-mobile-connection'
+import { saveJiraAccount, type JiraAccountBinding } from './jira-mobile-connection'
 
 vi.mock('../../../components/sheets/ConfirmModal', () => ({
   ConfirmModal: (props: Record<string, unknown>) => createElement('ConfirmModal', props)
@@ -108,7 +105,7 @@ afterEach(() => {
 type LiveSetup = {
   client: RpcClient
   shown: { open: boolean }
-  binding: { current: TrackerAccountBinding | null }
+  binding: { current: JiraAccountBinding | null }
 }
 
 /** The drawer on the real Tasks refresh, so a moved or failed check comes from the hook itself. */
@@ -124,6 +121,13 @@ function LiveDrawer({ client, shown, binding }: LiveSetup) {
     hostId: 'desktop-a',
     keepSettings: () => {},
     jiraAccountBindingRef: binding,
+    jiraConnection: {
+      connected: false,
+      sites: [],
+      selection: null,
+      credentialError: null,
+      unavailableReason: null
+    },
     setJiraConnection: () => {},
     jiraStatusRequestIdRef: useRef(0),
     setLinearConnected: () => {},
@@ -150,7 +154,9 @@ async function saveWithFailedRefresh() {
   spoken.length = 0
   const desktop = { trackerAccountHost: 'runtime:server-a', offline: true }
   const { client, sent } = syntheticDesktop(desktop)
-  const binding: LiveSetup['binding'] = { current: bindTrackerAccount(client, CAPS, 'desktop-a') }
+  const binding: LiveSetup['binding'] = {
+    current: { ...bindTrackerAccount(client, CAPS, 'desktop-a'), openingSelection: null }
+  }
   const drawer = { client, shown: { open: true }, binding }
   const queries = { client: new QueryClient() }
   const draw = () => createElement(QueryClientProvider, queries, createElement(LiveDrawer, drawer))

@@ -73,12 +73,18 @@ export function useJiraConnectForm(model: JiraConnectFormModel, t: Translate) {
     }
   }
   const edit = (field: keyof typeof EMPTY_DRAFT) => (next: string) => {
+    if (jiraAccountBindingRef.current) {
+      jiraAccountBindingRef.current.pending = undefined
+    }
     setDraft((current) => ({ ...current, [field]: next }))
     setError('')
   }
   const connect = async () => {
     if (!ready || connecting) {
       return
+    }
+    if (jiraAccountBindingRef.current) {
+      jiraAccountBindingRef.current.pending = undefined
     }
     const attempt = ++attemptRef.current
     setConnecting(true)
