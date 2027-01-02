@@ -281,9 +281,9 @@ export function renderMobileTasksCreateTargetPicker(model: ConnectionPresentatio
     createTargetOptions,
     createTeamsRead,
     keepCreateRepoId,
+    keepCreateTeamId,
     retryCreateTeams,
     selectedCreateTarget,
-    setCreateTeamId,
     setShowCreateTargetPicker,
     showCreateTargetPicker,
     showCreateTask,
@@ -316,7 +316,7 @@ export function renderMobileTasksCreateTargetPicker(model: ConnectionPresentatio
         if (createSource === 'github' || createSource === 'gitlab') {
           keepCreateRepoId(value)
         } else {
-          setCreateTeamId(value)
+          keepCreateTeamId(value)
         }
       }}
       onClose={() => setShowCreateTargetPicker(false)}
