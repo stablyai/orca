@@ -93,18 +93,16 @@ async function needsOfTools(bot: Bot, from: RuntimeClientTarget, to: RuntimeClie
   const { programs = [] } = tools ?? {}
   const [composio, there] = await Promise.all([
     tools?.composio ? orNull(callRuntimeRpc(to, 'bots.composio.key')) : null,
-    programs.length > 0
-      ? orNull(
-          installationOf(to)
-            .then((installationId) => askStep(to, { action: 'programs', installationId, programs }))
-            .then((reply) => ('programs' in reply ? reply.programs : null))
-        )
-      : null
+    orNull(
+      installationOf(to)
+        .then((installationId) => askStep(to, { action: 'programs', installationId, programs }))
+        .then((reply) => ('keeps' in reply ? reply : null))
+    )
   ])
   return {
-    tools: tools?.tools ?? [],
+    tools: [...(tools?.tools ?? []), ...(there?.keeps ? [] : (tools?.saved ?? []))],
     composio: tools?.composio === true && composio?.key !== 'ok',
-    programs: there ? programs.filter((each) => !there.includes(each)) : []
+    programs: there ? programs.filter((each) => !there.programs.includes(each)) : []
   }
 }
 

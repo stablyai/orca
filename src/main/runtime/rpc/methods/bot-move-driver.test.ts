@@ -1,4 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest'
+import type { BotHandOver } from '#shared/bots/move/bot-move'
 import type { BotMoveProgress } from '#shared/rpc-contract/bot-move-start'
 import type { BotMoveStep, BotMoveStepReply } from '#shared/rpc-contract/bot-move-step'
 import type { RpcContext } from '../core'
@@ -82,8 +83,18 @@ const params = {
   sourceLabel: 'MacBook',
   targetLabel: 'Mac mini'
 }
+/** What is still to hand over, as it is on disk. */
+const left = new Map<string, BotHandOver>()
+const handOvers = {
+  all: () => [...left.values()],
+  save: async (moveId: string, row?: BotHandOver) =>
+    void (row ? left.set(moveId, row) : left.delete(moveId))
+}
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mocked steps read only who asks
-const ctx = { caller: { kind: 'desktop' } } as unknown as RpcContext
+const ctx = {
+  caller: { kind: 'desktop' },
+  runtime: { parts: { bots: { records: { handOvers } } } }
+} as unknown as RpcContext
 
 /** The cloud's word on the move, what each computer was asked, and the copies that were sent. */
 let cloud: 'open' | 'here' | 'gone'
@@ -94,9 +105,13 @@ let paused: () => boolean
 /** The new computer started again, and threw away what it had. */
 let lost: boolean
 let take: () => BotMoveStepReply
+/** What the new computer says to the sign-ins. */
+let keep: () => BotMoveStepReply
 let accounts: { here: string | null; there: string | null }
 beforeEach(() => {
   cloud = 'open'
+  left.clear()
+  keep = () => ({ kept: ['tools'] })
   asked = []
   sent = []
   lost = false
@@ -128,6 +143,12 @@ const there = async (step: BotMoveStep): Promise<BotMoveStepReply> => {
       return { answer: 'absent', copy: lost ? undefined : sent.at(-1)?.copy }
     case 'give-up':
       return { answer: 'cancelled' }
+    case 'sign-in-key':
+      return { key: 'for this move' }
+    case 'keep':
+      return keep()
+    case 'hand-over':
+    case 'forget':
     case 'programs':
     case 'tools':
     case 'look':
@@ -166,6 +187,12 @@ const here = async (_ctx: RpcContext, step: BotMoveStep): Promise<BotMoveStepRep
       return { state: cloud }
     case 'hear':
       return { state: cloud }
+    case 'hand-over':
+      return cloud === 'gone' ? { sealed: '…' } : { state: cloud }
+    case 'forget':
+      return { kept: [] }
+    case 'sign-in-key':
+    case 'keep':
     case 'programs':
     case 'tools':
     case 'arrive':
@@ -443,4 +470,28 @@ it('goes on without the window that began it', async () => {
     result: 'moved',
     leftOut: []
   })
+})
+
+const SIGN_INS = ['sign-in-key', 'hand-over', 'keep', 'forget']
+const signIns = () => asked.filter((action) => SIGN_INS.includes(action))
+
+// A renewal token works once: sent before the bot has gone, it would be used up for the computer that keeps it.
+it('hands nothing over of a bot that stays', async () => {
+  take = () => {
+    cloud = 'here'
+    cancelBotMove(ctx, params.botId)
+    return { refused: 'not_yet' }
+  }
+  expect(await move()).toEqual({ result: 'stayed', reason: 'cancelled' })
+  expect([signIns(), left.size]).toEqual([[], 0])
+})
+
+// Forgotten too early they would be on neither computer.
+it('forgets the sign-ins only once they are kept, and tries again until they are', async () => {
+  let fails = 2
+  keep = () => (fails-- > 0 ? { reason: 'offline' } : { kept: ['tools'] })
+  expect(await move()).toEqual({ result: 'moved', leftOut: [] })
+  await vi.waitFor(() => expect(left.size).toBe(0))
+  const one = ['sign-in-key', 'hand-over', 'keep']
+  expect(signIns()).toEqual([...one, ...one, ...one, 'forget'])
 })

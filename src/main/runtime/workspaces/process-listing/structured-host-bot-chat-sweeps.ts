@@ -4,6 +4,7 @@ import {
   createDailyQuietBotChatSweep,
   QUIET_BOT_CHAT_SWEEP_INTERVAL_MS
 } from '../../../bots/chats/bot-finished-chat-sweeps'
+import { resumeBotHandOvers } from '../../rpc/methods/bot-move'
 import { resumeBotDeletions } from '../../rpc/methods/bots/roster/delete-cleanup'
 import type { RuntimeStructuredAgentSessionHostBootstrapContext } from '../../agent-session/installation/runtime-structured-agent-session-bootstrap'
 import type { OrcaRuntimeService } from '../../orca-runtime'
@@ -23,6 +24,7 @@ export function structuredHostBotChatSweeps(
         .catch((error: unknown) => console.warn('[bots] could not read cut deletes', error))
         .then(() => runtime.parts.bots.records.arrivals.resume())
         .then(() => runtime.parts.bots.records.departures.resume())
+        .then(() => resumeBotHandOvers(runtime))
         .catch((error: unknown) => console.warn('[bots] could not read cut moves', error))
         .then(() => syncDefaultBotHomePermissions(runtime))
         .catch((error: unknown) =>

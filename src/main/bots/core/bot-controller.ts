@@ -37,6 +37,7 @@ import type { RuntimeStore } from '../../runtime/construction/runtime-store-cont
 import { botOfferCreation } from '../requests/bot-offer-creation'
 import { botArrivals } from '../move/bot-arrival'
 import { botDepartures } from '../move/bot-departure'
+import type { BotHandOver } from '#shared/bots/move/bot-move'
 import type { ConnectorCloud } from '../../connector-cloud/connector-cloud'
 import {
   assertBotOwnsHome,
@@ -248,6 +249,17 @@ export class BotController {
     () => this.deps,
     (work) => this.serialize(() => work(requireBotStore(this.deps.getStore())))
   )
+
+  /** Moves that this desktop drove, whose sign-ins may not have gone along yet. */
+  readonly handOvers = {
+    all: () => this.deps.getStore()?.parts.bots.getBotHandOvers() ?? [],
+    save: (moveId: string, row?: BotHandOver) =>
+      this.serialize(async () => {
+        const store = requireBotStore(this.deps.getStore())
+        store.parts.bots.saveBotOfferRow('botHandOver', moveId, row)
+        await persistBotStore(store)
+      })
+  }
 
   /** The bots that Orca may start something in by itself. */
   readonly restingHere = (): Bot[] => {

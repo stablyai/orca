@@ -12,6 +12,7 @@ import {
   releaseChatMoveInstall
 } from '../../../updater/lifecycle/chat-move-install-hold'
 import type { RpcContext } from '../core'
+import { endHandOver, expectHandOver, type LocalStep } from './bot-move-hand-over'
 import { hideBotMove, showBotMove } from './bot-move-runs'
 import { moveBotChats, type Local as LocalChat } from './chat-move-driver'
 import { readMove, withRemoteHost } from './chat-move-remote'
@@ -21,12 +22,6 @@ type Result = Extract<BotMoveProgress, { result: string }>
 /** Nobody here knows who has the bot. `hear` asks the old computer once more. */
 type Unknown = { hear: () => Promise<Result | null> }
 type Reason = Extract<Result, { result: 'stayed' }>['reason']
-type LocalStep = (
-  ctx: RpcContext,
-  step: BotMoveStep,
-  signal: AbortSignal
-) => Promise<BotMoveStepReply>
-
 /** "Nothing changed" is good this long: then the bot is compared again before it is given away. */
 const UNCHANGED_MS = 5_000
 const ASK_AGAIN_MS = 1_000
@@ -218,6 +213,7 @@ async function driveBotMove(
     }
     /** From here on either computer may have it. */
     const give = async () => {
+      await expectHandOver(ctx, { move, from, to, at: Date.now() })
       const opened = await call(from, { action: 'open', move }, active)
       if (!('state' in opened) || opened.state !== 'open') {
         throw 'state' in opened ? new Stopped('changed') : refusal(opened)
@@ -305,6 +301,7 @@ async function driveBotMove(
           if (!ended || !('state' in ended)) {
             return null
           }
+          await endHandOver(ctx, move.moveId, ended.state === 'gone', local.step)
           return ended.state === 'gone'
             ? ({ result: 'moved', leftOut, left: ended.left } as const)
             : ('here' as const)

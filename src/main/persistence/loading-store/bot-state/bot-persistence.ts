@@ -15,7 +15,12 @@ import type { StoreRuntimeState } from '../store-runtime-state'
 import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
 import { revokeAgentSessionPublicationFences } from '../../../runtime/agent-session/agent-session-publication-fence'
 import type { BotOfferRows } from '../../../../shared/rpc-contract/bot-remote-offer-params'
-import type { BotArrivalState, BotDeparture, BotMark } from '#shared/bots/move/bot-move'
+import type {
+  BotArrivalState,
+  BotDeparture,
+  BotHandOver,
+  BotMark
+} from '#shared/bots/move/bot-move'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 type BotRuntime = Pick<StoreRuntimeState, 'state'>
@@ -99,6 +104,11 @@ export class BotPersistence {
   /** By bot. */
   getBotDepartures(): [string, BotDeparture][] {
     return this.botOfferRows('botDeparture')
+  }
+
+  /** By move. */
+  getBotHandOvers(): BotHandOver[] {
+    return this.botOfferRows('botHandOver').map(([, row]) => row)
   }
 
   /** The bots that are being moved and are not decided. */

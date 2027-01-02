@@ -69,6 +69,12 @@ function refreshShared(key: BotToolOAuthKey): Promise<void> {
   return running
 }
 
+/** Once none of a bot's tokens is being renewed: a renewal that ends later would be lost to the other computer. */
+export async function botToolRefreshesSettled(folder: string): Promise<void> {
+  const its = [...refreshes].filter(([id]) => id.startsWith(`${folder}\0`))
+  await Promise.allSettled(its.map(([, running]) => running))
+}
+
 async function refreshOnce(key: BotToolOAuthKey): Promise<void> {
   const entry = readBotToolOAuth(key.folder, key.credentialId)
   const record = entry?.record

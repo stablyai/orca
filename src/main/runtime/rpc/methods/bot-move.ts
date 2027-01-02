@@ -14,6 +14,15 @@ import { forPerson, runStep, streamMove } from './chat-move'
 import { cancelBotMove, startBotMove } from './bot-move-driver'
 import { chatWork } from './chat-move-check'
 import { BotFolderRefused } from '../../../bots/move/bot-move-folder'
+import {
+  forgetSignIns,
+  keepSignIns,
+  sealSignIns,
+  signInKey
+} from '../../../bots/move/bot-move-sign-ins'
+import { canSeal } from '../../../bots/tools/bot-tool-credential-envelope'
+import { handOverSignIns } from './bot-move-hand-over'
+import type { OrcaRuntimeService } from '../../orca-runtime'
 import { botMoveTools } from '../../../bots/move/bot-move-tools'
 import { botHomeFolder } from '../../../bots/workspaces/bot-home'
 import { botMoveFault } from '../../../bots/move/bot-move-fault'
@@ -70,7 +79,7 @@ async function runBotStep(
 ): Promise<BotMoveStepReply> {
   const { records } = ctx.runtime.parts.bots
   const { arrivals, departures } = records
-  const isTarget = step.action === 'arrive' || step.action === 'take' || step.action === 'give-up'
+  const isTarget = ['arrive', 'take', 'give-up', 'sign-in-key', 'keep'].includes(step.action)
   const asked =
     'installationId' in step
       ? step.installationId
@@ -87,7 +96,10 @@ async function runBotStep(
     const own = createWindowsAppPathSnapshot(process.env)
     await mergePersistedWindowsPathAsync(own)
     const env = withWindowsDiscoveryPath(own)
-    return { programs: [...(await findCommandsOnLocalPath(step.programs, { env }))] }
+    return {
+      programs: [...(await findCommandsOnLocalPath(step.programs, { env }))],
+      keeps: canSeal()
+    }
   }
   const botId = 'botId' in step ? step.botId : step.move.botId
   const findBot = () => {
@@ -139,11 +151,41 @@ async function runBotStep(
     }
     case 'give-up':
       return { answer: await arrivals.cancel(step.move) }
+    case 'sign-in-key':
+      return signInKey(step.move)
+    case 'hand-over': {
+      const state = await departures.hear(step.move)
+      const bot = departures.wentWith(step.move)
+      return bot
+        ? sealSignIns(bot, step.key)
+        : typeof state === 'string'
+          ? { state }
+          : (state ?? { refused: 'bot_move_unreachable' })
+    }
+    case 'keep': {
+      const isSettled = await arrivals.settled(step.move.moveId)
+      const bot = records.list().find(({ id, deleting }) => id === botId && !deleting)
+      // Deleted there, or gone on to a third computer.
+      return bot
+        ? keepSignIns(step.move, step.sealed, bot)
+        : isSettled
+          ? { kept: [] }
+          : { reason: 'busy' }
+    }
+    case 'forget': {
+      const bot = departures.wentWith(step.move)
+      await (bot && forgetSignIns(bot, step.kept))
+      return { kept: [] }
+    }
   }
 }
 
 const answer = (ctx: RpcContext, step: BotMoveStep, signal: AbortSignal) =>
   runBotStep(ctx, step, signal).catch(refusedWith)
+
+/** At start: what a stop kept from going along. */
+export const resumeBotHandOvers = (runtime: OrcaRuntimeService): void =>
+  void handOverSignIns({ runtime }, answer)
 
 export const BOT_MOVE_METHODS = [
   defineStreamingMethod({
