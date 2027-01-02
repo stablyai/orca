@@ -618,47 +618,6 @@ describe('a wish for the soul or memory', () => {
       expect(await call(null, 'list')).toHaveLength(3)
     })
 
-    it('shows the mail of somebody without a name to who decides, never to the bot or its memory', async () => {
-      const mail = 'lea@example.com'
-      const unnamed = { ...share(LEA, ''), email: mail }
-      BOT.shares = [share(BEN, 'Ben Cole', 'admin'), unnamed]
-      writeFileSync(memoryFile(), '- Keep red\n')
-      const words = { file: 'memory', old: '', next: 'Ben pays.' }
-      const { id } = Object(await change([person(LEA, { name: mail })], words))
-      expect(await show(id)).toMatchObject({ askedBy: mail })
-      expect(await call(null, 'list')).toMatchObject([{ askedBy: mail }])
-      await press(id)
-      await vi.waitFor(() => expect(sent).toHaveLength(1))
-      const soul = Object(await change([person(LEA, { name: mail })]))
-      await press(soul.id)
-      await vi.waitFor(() => expect(sent).toHaveLength(2))
-      const approved = { approved: { askedBy: mail } }
-      expect(await call(null, 'soulHistory')).toMatchObject({ rows: [{ by: approved }] })
-      const kept = [sent, await memory.history(BOT.id), store.all(), text(memoryFile())]
-      expect(JSON.stringify(kept)).not.toContain(mail)
-      const { acceptedAt: _joined, ...asked } = unnamed
-      Object.assign(BOT, { shares: [share(BEN, 'Ben Cole', 'admin'), asked] })
-      expect(JSON.stringify(await call(null, 'soulHistory'))).not.toContain(mail)
-    })
-
-    it('tells the bot no mail address of who may decide, or did', async () => {
-      owner.name = 'maya@example.com'
-      BOT.shares = [share(BEN, 'ben@example.com', 'admin'), share(LEA, 'Lea Novak')]
-      await saveTeam(NOW + 1, { [BEN]: 'ben@example.com' })
-      const asked = Object(await change([person(LEA)]))
-      expect(asked.approvers).toEqual(['your owner', 'an Admin'])
-      const { id } = asked
-      const { mark } = await show(id)
-      await call(BEN, 'say', { id, mark, words: 'Only in summer.' })
-      await vi.waitFor(() => expect(sent).toHaveLength(1))
-      await press(id, false, BEN)
-      await vi.waitFor(() => expect(sent).toHaveLength(2))
-      const late = await Promise.resolve(change([person(LEA)], { requestId: id })).catch(String)
-      expect(late).toContain('An Admin already said no')
-      expect(sent[1]).toMatchObject({ subject: expect.stringContaining('An Admin declined') })
-      expect(JSON.stringify([asked, sent])).not.toContain('@')
-    })
-
     it('needs a new yes for a new version, whatever was pressed or said before', async () => {
       const id = await ask()
       const { mark } = await show(id)

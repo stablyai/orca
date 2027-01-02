@@ -124,17 +124,7 @@ export function botWishCard(page: BotWishPage, botName: string, t: Translate): B
   if (fit !== 'changed') {
     return {
       sentence: why,
-      texts: text
-        ? [
-            change(
-              // The bot's own sentence names nobody it knows no name of.
-              page.askedBy?.includes('@') ? botWishAbout(name, page.askedBy, t) : name,
-              text.before,
-              text.after,
-              wanted
-            )
-          ]
-        : [],
+      texts: text ? [change(name, text.before, text.after, wanted)] : [],
       question: questionOf(file, edits, t),
       answers: [approve, decline]
     }

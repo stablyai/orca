@@ -176,7 +176,7 @@ export class BotShareRoles {
     )
   }
 
-  /** Everybody beside the owner who `decides`, by name alone: an email never goes into a bot's words. */
+  /** Everybody beside the owner who `decides`, by name. */
   deciders(botId: string): { name?: string }[] {
     if (!isBotLevelsReleased()) {
       return this.teamAdmins(botId)
@@ -201,7 +201,7 @@ export class BotShareRoles {
     )
   }
 
-  /** Who a Member is sent to: the bot's owner, then the others who decide. Never by a mail address. */
+  /** Who a Member is sent to: the bot's owner, then the others who decide. */
   adminNames(botId: string, ownerName: string | null): string[] {
     const known = (name: string | null | undefined) =>
       (isBotLevelsReleased() ? nameForBot(name) : name?.trim()) || []
