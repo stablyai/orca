@@ -19,7 +19,11 @@ import {
   type SameNameWorker
 } from '../../../../../../orchestration/db/worker-dispatch/same-name-worker-start'
 import { createWorkerWorktree, type WorkerWorktreeCreationTarget } from './worker-worktree-creation'
-import { workerSurfaceFactory, type WorkerStructuredSession } from './worker-surface-factory'
+import {
+  createWorkerChat,
+  workerSurfaceFactory,
+  type WorkerStructuredSession
+} from './worker-surface-factory'
 import type { ReopenedWorker, WorkerFollowUp } from '../../follow-up/worker-follow-up-placement'
 import {
   joinWorkerStartWarnings,
@@ -49,7 +53,7 @@ export type WorkerAgentPlacement = {
   reopened?: ReopenedWorker
   /** Context the fresh agent's Task carries in place of the conversation it could not reopen. */
   extraSpec?: string
-  /** True when the Windows brief pointer rode the fresh terminal's launch command line. */
+  /** True when the brief pointer rode the launch command line. */
   startupPromptCarried?: boolean
   /** True when the agent runs in its new worktree's startup terminal, the only one wait-for-setup wraps. */
   inStartupTerminal?: boolean
@@ -113,6 +117,9 @@ export async function placeWorkerAgent(
   const reopened =
     existing && (await args.followUp?.reopen?.(args.dispatchId, args.launch.preferences))
   if (existing && reopened) {
+    if (reopened.startupPromptCarried) {
+      args.db.dispatchBriefs.recordDispatchBriefContext(args.dispatchId, { briefOnResume: true })
+    }
     args.effects.push({
       kind: 'terminal',
       role: 'agent',
@@ -127,6 +134,7 @@ export async function placeWorkerAgent(
       terminalHandle: reopened.handle,
       structuredSession: null,
       setupReceipt: EXISTING_WORKTREE_SETUP,
+      startupPromptCarried: reopened.startupPromptCarried,
       reopened
     }
   }
@@ -146,6 +154,19 @@ async function launchWorkerAgent(
   existing: PlacedWorktree | undefined,
   startupPrompt: string | undefined
 ): Promise<WorkerAgentPlacement> {
+  if (args.launch.customAcpAgent) {
+    const worktree = requirePlacement(existing)
+    args.onStage('terminal_create')
+    const session = await createWorkerChat(args, worktree.id, args.launch.customAcpAgent)
+    return {
+      mode: args.mode,
+      launch: chatWorkerReceipt(args, session.options),
+      worktree,
+      terminalHandle: session.identity.handle,
+      structuredSession: session,
+      setupReceipt: EXISTING_WORKTREE_SETUP
+    }
+  }
   const agent = requireAgent(args.agent)
   let created: Awaited<ReturnType<typeof createWorkerWorktree>> | undefined
   let sameNameWorker: SameNameWorker | undefined

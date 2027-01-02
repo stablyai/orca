@@ -15,7 +15,7 @@ export type ProducerAnswer = 'terminating' | 'exited' | 'detached'
 export type StreamStallHandler = (reason: StreamStallReason) => void
 
 // A dropped resume notification must not wedge a shell; a still-flooded client can pause it again.
-export const PRODUCER_PAUSE_FAILSAFE_MS = 5_000
+const PRODUCER_PAUSE_FAILSAFE_MS = 5_000
 
 // Bound half-open consumer stalls; shed backlog before resuming the live producer.
 const STREAM_BACKPRESSURE_STALL_WATCHDOG_MS = 60_000

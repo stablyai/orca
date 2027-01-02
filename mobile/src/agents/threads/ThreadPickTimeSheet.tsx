@@ -126,7 +126,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingHorizontal: 10,
     paddingTop: 14,
     paddingBottom: spacing.sm,
-    borderRadius: radii.group,
+    borderRadius: radii.surface,
     backgroundColor: colors.sheetGroup
   },
   month: {
@@ -153,10 +153,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
     justifyContent: 'center'
   },
   // Android draws a square when the corners come before the fill.
-  dayFacePicked: { borderRadius: radii.pill, backgroundColor: colors.accentBlue },
+  dayFacePicked: { borderRadius: radii.pill, backgroundColor: colors.surfaceBright },
   dayText: { ...type.rowTitle, fontVariant: ['tabular-nums'], color: colors.textPrimary },
   dayPast: { color: colors.textMuted, opacity: 0.5 },
-  dayTextPicked: { fontWeight: '600', color: colors.onAccent },
+  dayTextPicked: { fontWeight: '600', color: colors.bgBase },
   today: {
     position: 'absolute',
     bottom: spacing.xs,

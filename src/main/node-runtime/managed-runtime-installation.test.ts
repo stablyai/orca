@@ -16,6 +16,8 @@ import {
   type ManagedRuntimePin
 } from './managed-runtime-release'
 import { installFailureKind } from './managed-runtime-release-install'
+import { GROK_MANAGED_CLI } from '../grok/grok-managed-runtime'
+import { setMainHttpClient } from '../network/http-client'
 
 const sha256 = (bytes: Buffer | string): string => createHash('sha256').update(bytes).digest('hex')
 
@@ -48,6 +50,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   vi.useRealTimers()
+  setMainHttpClient(null)
   await rm(data, { recursive: true, force: true })
 })
 
@@ -334,4 +337,90 @@ describe('limits on automatic attempts', () => {
     expect((await settled(subject)).operation?.phase).toBe('succeeded')
     expect(existsSync(recordFile())).toBe(false)
   })
+})
+
+it('names a network failure or the space a full disk needs, so clients can translate it', async () => {
+  const failure = async (subject: ManagedRuntimeInstallation) => {
+    subject.install()
+    return (await settled(subject)).operation?.failure
+  }
+  expect(await failure(installation(refuse()))).toEqual({ code: 'network' })
+  const proxyPage = serve(Buffer.from('<html>sign in</html>'))
+  expect(await failure(installation(proxyPage))).toEqual({ code: 'network' })
+  const offline = runtime({ refreshPin: () => Promise.reject(new Error('fetch failed')) })
+  expect(await failure(installation(serve(), { runtime: offline }))).toEqual({ code: 'network' })
+  const huge = { ...PINNED.pin, archiveBytes: 2 ** 60 }
+  expect(await failure(installation(serve(), { runtime: runtime({ pin: () => huge }) }))).toEqual({
+    code: 'disk',
+    neededBytes: expect.any(Number)
+  })
+  const html = runtime({ refreshPin: async () => void JSON.parse('<html>') })
+  expect(await failure(installation(serve(), { runtime: html }))).toEqual({ code: 'network' })
+  const noBuild = runtime({ refreshPin: () => Promise.reject(new Error('no matching build')) })
+  expect(await failure(installation(serve(), { runtime: noBuild }))).toBeUndefined()
+  const wrong = serve(Buffer.alloc(PINNED.bytes.length))
+  expect(await failure(installation(wrong))).toBeUndefined()
+})
+
+// Grok 2.x has its own sign-in, so an unasked move would sign a 1.x user out.
+it("never moves Orca's 1.x Grok to 2.x by an update or a repair", async () => {
+  const unifiedLookups: string[] = []
+  setMainHttpClient({
+    proxySession: () => null,
+    fetch: async (url, init) => {
+      if (!url.startsWith('https://registry.npmjs.org/')) {
+        unifiedLookups.push(url)
+        return new Response('unavailable', { status: 503 })
+      }
+      return init?.method === 'HEAD'
+        ? new Response(null, { headers: { 'content-length': '1' } })
+        : Response.json({
+            version: '1.0.122',
+            dist: {
+              tarball: 'https://registry.npmjs.org/grok.tgz',
+              integrity: `sha512-${createHash('sha512').digest('base64')}`
+            }
+          })
+    }
+  })
+  const { runtime: grok, executable } = GROK_MANAGED_CLI
+  const release = join(grok.root(data), '1.0.100')
+  const command = executable(release)
+  await mkdir(join(release, 'bin'), { recursive: true })
+  await writeFile(command, 'grok')
+  await chmod(command, 0o755)
+  await writeRuntimeReleaseReceipt(release, {
+    version: '1.0.100',
+    url: 'https://registry.npmjs.org/old.tgz',
+    archiveSha256: sha256('old'),
+    archiveBytes: 1,
+    format: 'tar.gz',
+    executables: [command.slice(release.length + 1).replaceAll('\\', '/')]
+  })
+  const requested: string[] = []
+  const subject = installation(
+    async (url) => {
+      requested.push(url)
+      return new Response('denied', { status: 403 })
+    },
+    { runtime: grok }
+  )
+  await subject.updateIfBehind()
+  expect(await settled(subject)).toMatchObject({ installedVersion: '1.0.100', version: '1.0.122' })
+  await writeFile(join(grok.root(data), '2027-backup'), '')
+  await rm(command)
+  subject.install()
+  expect(await settled(subject)).toMatchObject({ installedVersion: null, version: '1.0.122' })
+  expect(requested).toEqual([
+    'https://registry.npmjs.org/grok.tgz',
+    'https://registry.npmjs.org/grok.tgz'
+  ])
+  expect(unifiedLookups).toEqual([])
+
+  subject.remove()
+  await vi.waitFor(async () =>
+    expect((await subject.status()).operation).toMatchObject({ kind: 'remove', phase: 'succeeded' })
+  )
+  await expect(grok.refreshPin?.()).rejects.toThrow()
+  expect(unifiedLookups).not.toEqual([])
 })

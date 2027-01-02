@@ -2,6 +2,7 @@ import type {
   BranchSwitchTarget,
   BranchSwitchCreation
 } from '../../../../shared/git/branch-switch-target'
+import { firstDisplacedSubmoduleWithIgnoredFiles } from './branch-switch-ignored-submodules'
 import {
   resolveBranchSwitchTarget,
   branchSwitchFailure,
@@ -127,7 +128,7 @@ function changedSubmoduleReason(path: string): string {
 async function readHiddenSubmoduleEdits(
   worktreePath: string,
   options: GitRuntimeOptions
-): Promise<{ trackedEdit: string | null; untrackedOnly: string[] }> {
+): Promise<{ trackedEdit: string | null; untrackedOnly: string[]; checkIgnored: boolean }> {
   const execution = gitOptionsForWorktree(worktreePath, {
     ...options,
     admissionTier: 'interactive'
@@ -141,7 +142,7 @@ async function readHiddenSubmoduleEdits(
     execution
   ).catch(() => null)
   if (index !== null && !index.stdout.split('\0').includes('160000')) {
-    return { trackedEdit: null, untrackedOnly: [] }
+    return { trackedEdit: null, untrackedOnly: [], checkIgnored: false }
   }
   const { stdout } = await gitExecFileAsync(
     [
@@ -168,11 +169,11 @@ async function readHiddenSubmoduleEdits(
       .join(' ')
       .split('\t')[0]
     if (sub[2] === 'M') {
-      return { trackedEdit: path, untrackedOnly }
+      return { trackedEdit: path, untrackedOnly, checkIgnored: true }
     }
     untrackedOnly.push(path)
   }
-  return { trackedEdit: null, untrackedOnly }
+  return { trackedEdit: null, untrackedOnly, checkIgnored: true }
 }
 
 /** Checkout deletes untracked files inside when it recurses or replaces the submodule; a failed read refuses. */
@@ -275,6 +276,7 @@ async function readRefusal(
     )
   }
   let untrackedOnly: string[] = []
+  let checkIgnored = false
   if (!creating) {
     if (status.entries.length > 0) {
       return refuse(changedFilesReason(status))
@@ -284,12 +286,32 @@ async function readRefusal(
       return refuse(changedSubmoduleReason(hidden.trackedEdit))
     }
     untrackedOnly = hidden.untrackedOnly
+    checkIgnored = hidden.checkIgnored
   }
   const agentBlocker = await deps.getAgentBlocker()
-  if (agentBlocker !== null || untrackedOnly.length === 0) {
+  if (agentBlocker !== null) {
     return refuse(agentBlocker)
   }
   // Last, because a fetch can move the target while the checks above run.
+  if (checkIgnored) {
+    try {
+      const displaced = await firstDisplacedSubmoduleWithIgnoredFiles(
+        worktreePath,
+        targetRevision,
+        options
+      )
+      if (displaced) {
+        return refuse(changedSubmoduleReason(displaced))
+      }
+    } catch (error) {
+      return refuse(
+        `Orca couldn't read this checkout's changes, so it didn't switch branches. ${errorMessage(error)}`
+      )
+    }
+  }
+  if (untrackedOnly.length === 0) {
+    return refuse(null)
+  }
   const atRisk = await firstSubmoduleAtRisk(worktreePath, untrackedOnly, targetRevision, options)
   return { ...refuse(atRisk && changedSubmoduleReason(atRisk)), leaveSubmodules: true }
 }

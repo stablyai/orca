@@ -1,13 +1,12 @@
 import { StyleSheet } from 'react-native'
-import { glassSurface } from '../../components/glass/glass-surface'
 import { feedback, radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet } from '../../theme/themed-styles'
 
 const FLOATING_CONTROLS_BOTTOM = spacing.md
 const LOAD_EARLIER_HEIGHT = 44
-const RETRY_PILL_HEIGHT = 36
+const RETRY_PILL_HEIGHT = 28
 
-export const stylesSheet = themedStyleSheet((colors, scheme) => ({
+export const stylesSheet = themedStyleSheet((colors) => ({
   // The chat's ground, for where its column has ridden up with the keyboard.
   gestureRoot: { flex: 1, backgroundColor: colors.chatCanvas },
   root: {
@@ -26,21 +25,9 @@ export const stylesSheet = themedStyleSheet((colors, scheme) => ({
     flexShrink: 1,
     color: colors.textSecondary
   },
-  sendError: {
-    alignItems: 'center',
-    paddingHorizontal: spacing.md,
+  startFailure: {
+    paddingHorizontal: spacing.lg,
     paddingBottom: spacing.xs
-  },
-  sendErrorRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm
-  },
-  sendErrorText: {
-    ...type.chatMeta,
-    flexShrink: 1,
-    color: colors.statusRed,
-    fontWeight: '600'
   },
   floatingControls: {
     position: 'absolute',
@@ -55,7 +42,6 @@ export const stylesSheet = themedStyleSheet((colors, scheme) => ({
     flex: 1,
     position: 'relative'
   },
-  listFill: { flex: 1 },
   // Clear of the edge fades at either end.
   listContent: {
     paddingTop: spacing.lg,
@@ -68,11 +54,9 @@ export const stylesSheet = themedStyleSheet((colors, scheme) => ({
     borderRadius: radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
-    ...glassSurface('control', scheme, {
-      backgroundColor: colors.bgRaised,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.borderSubtle
-    })
+    backgroundColor: colors.bgRaised,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle
   },
   loadEarlier: {
     alignItems: 'center',
@@ -93,8 +77,10 @@ export const stylesSheet = themedStyleSheet((colors, scheme) => ({
     minHeight: RETRY_PILL_HEIGHT,
     paddingVertical: spacing.xxs,
     paddingHorizontal: spacing.md,
-    borderRadius: radii.button,
-    backgroundColor: colors.translucentFill
+    borderRadius: radii.control,
+    backgroundColor: colors.bgRaised,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle
   },
   retryPillPressed: {
     opacity: feedback.pressedOpacity

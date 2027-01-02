@@ -1,8 +1,11 @@
 import { combineTransactionSteps, getChangedRanges } from '@tiptap/core'
+import { inputRegexMatch as findClosedBacktickCode } from '@tiptap/extension-code'
 import type { Mark, MarkType, Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
+import { AddMarkStep, ReplaceStep } from '@tiptap/pm/transform'
 import { find as findLinks } from 'linkifyjs'
 import { findProseUrlEnd, splitAtProseUrlTerminators } from '#shared/text/prose-url-boundary'
+import { getChangedRangesOrBounds } from '../clipboard/rich-markdown-bulk-edit'
 
 type BareLinkOptions = {
   type: MarkType
@@ -85,6 +88,21 @@ function textBefore(doc: ProseMirrorNode, pos: number): string {
   return parent.textBetween(Math.max(0, parentOffset - 2), parentOffset)
 }
 
+/** Whether text that ends at `to` with a backtick closes inline code opened before `from`. */
+function closesCodeAround(doc: ProseMirrorNode, from: number, to: number): boolean {
+  const { parent, parentOffset } = doc.resolve(to)
+  const code = findClosedBacktickCode(parent.textBetween(0, parentOffset, undefined, '\ufffc'))
+  return !!code && to - code.text.length < from
+}
+
+function isInsideCode(doc: ProseMirrorNode, pos: number): boolean {
+  const { nodeBefore, nodeAfter } = doc.resolve(pos)
+  // A line break or an image already splits the code.
+  return [nodeBefore, nodeAfter].every(
+    (node) => node?.isText && node.marks.some(({ type }) => type.spec.code)
+  )
+}
+
 function keepsDestinations(transaction: Transaction): boolean {
   return Boolean(
     // Reloaded content and undo bring back their own destinations.
@@ -96,18 +114,26 @@ function keepsDestinations(transaction: Transaction): boolean {
   )
 }
 
+function isBareLink(
+  doc: ProseMirrorNode,
+  { from, to, text, mark }: LinkRun,
+  options: BareLinkOptions
+): boolean {
+  const isOwnAddress = (label: string): boolean => {
+    const [link] = linksInWord(label, options)
+    return link?.from === 0 && link.to === label.length && link.href === mark.attrs.href
+  }
+  return (
+    !mark.attrs.title &&
+    // Undoing the code shortcut puts its closing backtick back inside the link.
+    (isOwnAddress(text) ||
+      (text.endsWith('`') && closesCodeAround(doc, from, to) && isOwnAddress(text.slice(0, -1))))
+  )
+}
+
 /** A bare URL is its own destination, so editing its text must move the link with it. */
 export function createBareLinkSyncPlugin(options: BareLinkOptions): Plugin {
   const { type } = options
-  const isBare = ({ text, mark }: LinkRun): boolean => {
-    const [link] = linksInWord(text, options)
-    return (
-      !mark.attrs.title &&
-      link?.from === 0 &&
-      link.to === text.length &&
-      link.href === mark.attrs.href
-    )
-  }
   return new Plugin({
     key: new PluginKey('richMarkdownBareLinkSync'),
     appendTransaction: (transactions, { doc: oldDoc }, { doc, storedMarks, tr }) => {
@@ -133,7 +159,7 @@ export function createBareLinkSyncPlugin(options: BareLinkOptions): Plugin {
         const before = oldDoc.textBetween(searchFrom, oldRange.from, ' ', ' ')
         const wordFrom = oldRange.from - (before.split(/\s/).at(-1) ?? '').length
         for (const run of linkRuns(oldDoc, searchFrom, searchTo, type)) {
-          if (run.to < wordFrom || run.from > oldRange.to || !isBare(run)) {
+          if (run.to < wordFrom || run.from > oldRange.to || !isBareLink(oldDoc, run, options)) {
             continue
           }
           staleStoredLink ||= storedLink?.eq(run.mark) === true
@@ -160,6 +186,14 @@ export function createBareLinkSyncPlugin(options: BareLinkOptions): Plugin {
             if (text === `${run.text})` && textBefore(doc, live.from).endsWith('](')) {
               continue
             }
+            // Likewise, a typed backtick that closes inline code is not part of the URL before it.
+            if (
+              text.startsWith(run.text) &&
+              newRange.to - newRange.from === 1 &&
+              closesCodeAround(doc, live.from, newRange.to)
+            ) {
+              continue
+            }
             tr.removeMark(live.from, live.to, type)
             for (const word of text.matchAll(/\S+/g)) {
               const start = live.from + word.index
@@ -175,6 +209,41 @@ export function createBareLinkSyncPlugin(options: BareLinkOptions): Plugin {
         return tr.setStoredMarks(type.removeFromSet(storedMarks ?? []))
       }
       return tr.docChanged && !tr.doc.eq(doc) ? tr : null
+    }
+  })
+}
+
+/** Markdown cannot link part of a code span, so a bare URL in new code becomes plain code. */
+export function createCodeUrlPlugin(options: BareLinkOptions): Plugin {
+  const { type } = options
+  return new Plugin({
+    key: new PluginKey('richMarkdownCodeUrl'),
+    appendTransaction: (transactions, { doc: oldDoc }, { doc, storedMarks, tr }) => {
+      const coded = transactions.filter(({ steps }) =>
+        steps.some((step) => step instanceof AddMarkStep && step.mark.type.spec.code)
+      )
+      if (coded.length === 0 || transactions.some(keepsDestinations)) {
+        return null
+      }
+      // The code command on a whole link keeps both. Typed or pasted backticks, deleted here, ask for plain code.
+      const fromBackticks = coded.some(({ steps }) =>
+        steps.some((step) => step instanceof ReplaceStep)
+      )
+      const transform = combineTransactionSteps(oldDoc, [...transactions])
+      for (const { newRange } of getChangedRangesOrBounds(transform)) {
+        // One more character on each side tells a URL inside a longer label from a bare one.
+        const from = Math.max(0, newRange.from - 1)
+        const to = Math.min(doc.content.size, newRange.to + 1)
+        for (const run of linkRuns(doc, from, to, type)) {
+          const splitsCode = isInsideCode(doc, run.from) || isInsideCode(doc, run.to)
+          const isCode = doc.rangeHasMark(run.from, run.to, doc.type.schema.marks.code)
+          if (isCode && (fromBackticks || splitsCode) && isBareLink(doc, run, options)) {
+            tr.removeMark(run.from, run.to, type)
+          }
+        }
+      }
+      // Changing a mark drops the stored ones, and the next typed text would join the code.
+      return tr.docChanged ? tr.setStoredMarks(storedMarks) : null
     }
   })
 }

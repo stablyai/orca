@@ -146,12 +146,16 @@ export function MobileSharedAgentChat() {
       <MobileSharedAgentNavBar
         name={params.title || t('bots.chats.untitled', 'New chat')}
         avatar={mobileBotAvatarSource(bot ?? { id: view.botId, name, avatar: null })}
-        subtitle={t('bots.shared.chatOf', '{{name}} · Shared by {{owner}}', {
-          name,
-          owner: view.ownerName
-        })}
+        subtitle={
+          page.live
+            ? t('bots.shared.chatOf', '{{name}} · Shared by {{owner}}', {
+                name,
+                owner: view.ownerName
+              })
+            : name
+        }
+        state={page.live ? undefined : t('agents.sections.offline', 'Offline')}
         onBack={back}
-        link={page.live ? 'connected' : 'disconnected'}
       />
       <View ref={chatRef} style={styles.chat}>
         {page.client ? (
@@ -169,6 +173,7 @@ export function MobileSharedAgentChat() {
                   inputLockReason={sharedAgentChatInputLock(page.live, view.holds)}
                   sendErrorMessage={chat.sendError.message}
                   onClearSendError={chat.sendError.clear}
+                  failedSend={chat.sendError}
                   sendSurfaceId={chat.scopeKey ?? ''}
                   sessionId={sessionId}
                   getSendCompletionGeneration={chat.getSendCompletionGeneration}
@@ -180,7 +185,9 @@ export function MobileSharedAgentChat() {
                     page.live
                       ? null
                       : {
-                          ...(view.holds ? { holdsSends: true as const } : {}),
+                          ...(view.holds
+                            ? { holdsSends: true as const, tellsSends: true as const }
+                            : {}),
                           text: sharedAgentOfflineText(t, view)
                         }
                   }

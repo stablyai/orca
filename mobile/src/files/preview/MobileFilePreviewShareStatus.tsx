@@ -1,7 +1,7 @@
-import { ActivityIndicator, Text, View } from 'react-native'
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
 import { MobileStateButton } from '../../components/feedback/MobileStateView'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { spacing, type, radii } from '../../theme/mobile-theme'
+import { layout, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
@@ -44,7 +44,10 @@ export function MobileFilePreviewShareStatus({
   return (
     <View accessibilityLiveRegion="polite">
       {message ? (
-        <View style={styles.row} testID="file-preview-share-status">
+        <View
+          style={[styles.row, showFailure && styles.failureRow]}
+          testID="file-preview-share-status"
+        >
           {busy ? <ActivityIndicator size="small" color={colors.textSecondary} /> : null}
           <Text style={[styles.message, showFailure && styles.error]}>{message}</Text>
           {action ? (
@@ -64,15 +67,15 @@ const stylesSheet = themedStyleSheet((colors) => ({
     // Large text: the button drops under the message instead of running off the screen.
     flexWrap: 'wrap',
     alignItems: 'center',
-    gap: spacing.md,
-    marginHorizontal: spacing.lg,
-    marginVertical: spacing.xs,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.lg,
-    borderRadius: radii.group,
-    backgroundColor: colors.translucentFill
+    gap: spacing.sm,
+    paddingHorizontal: layout.screenInset,
+    paddingVertical: spacing.sm,
+    backgroundColor: colors.bgPanel,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.borderSubtle
   },
-  message: { flex: 1, ...type.rowSubtitle, color: colors.textPrimary },
+  failureRow: { borderBottomColor: colors.statusRed },
+  message: { flex: 1, ...type.footnote, color: colors.textSecondary },
   error: { color: colors.statusRed },
   action: { maxWidth: '100%' }
 }))

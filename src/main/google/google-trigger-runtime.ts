@@ -47,18 +47,18 @@ export function bindGoogleTriggersToAutomations(
           ([
             { GoogleTriggerChecker },
             { googleApi },
-            { listGoogleAccounts, readGoogleDefaultAccount },
+            { listGoogleAccountsIfReadable, readGoogleDefaultAccount },
             { readGoogleTriggerState, writeGoogleTriggerState }
           ]) => {
             const instance = new GoogleTriggerChecker({
               automations: () => store.listAutomations(),
               bots: () => store.getBots(),
               accounts: async () =>
-                (await listGoogleAccounts()).flatMap((entry) =>
+                (await listGoogleAccountsIfReadable())?.map((entry) =>
                   'record' in entry && entry.record.status === 'connected'
-                    ? [entry.record.email]
-                    : []
-                ),
+                    ? entry.record.email
+                    : { unavailable: entry.email }
+                ) ?? null,
               defaultAccount: readGoogleDefaultAccount,
               api: (account) => googleApi(account),
               runForEvent: (automationId, event, skip) =>

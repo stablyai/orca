@@ -16,31 +16,36 @@ import { noClientBrowserPages } from '../../runtime/rpc/testing/no-client-browse
 import { makeTestBot } from '../core/bot.test-fixture'
 
 const LEA = 'acct-lea'
-const leaInSlack: BotRequestAsker = {
+const leaInSlack = {
   kind: 'person',
   source: 'slack',
   userId: 'U_LEA',
   workspaceId: 'T1',
   viaAccount: LEA,
   role: 'member'
-}
+} as const satisfies BotRequestAsker
+const leaOnGitHub = { ...leaInSlack, source: 'github', userId: '77', workspaceId: 'acme' } as const
+const { viaAccount: _via, ...leaByHand } = { ...leaInSlack, sharedAccount: LEA }
 const target = { botId: 'scout', runsIn: 'new', resultsTo: 'none' } as const
 const SAVED: Record<string, Partial<AutomationBotTarget> | undefined> = {
   leas: { home: LEA },
   'leas-from-slack': { isFor: leaInSlack },
+  'leas-from-github': { isFor: leaOnGitHub },
+  'leas-added-by-hand': { isFor: leaByHand },
   sams: { home: 'acct-sam' },
   owners: {},
   'leas-on-another-bot': { botId: 'ranger', home: LEA },
   'owners-project': undefined
 }
 const theirs = ['leas', 'leas-from-slack']
+const theirsOnTeam = ['leas', 'leas-added-by-hand', 'leas-from-github', 'leas-from-slack']
 
 const unused = async () => {
   throw new Error('unexpected lookup')
 }
 
 /** The app's calls, against the real store and its writes. */
-function host(member: boolean) {
+function host(member: boolean, onTeam = false) {
   const bots = ['scout', 'ranger'].map((id) => makeTestBot({ id, folderWorkspaceId: 'home' }))
   const store = createStore()
   vi.spyOn(store, 'getBots').mockReturnValue(bots)
@@ -81,11 +86,13 @@ function host(member: boolean) {
     parts: {
       bots: {
         records: {
+          departures: { leaving: () => new Set() },
           list: () => bots,
           enabled: () => true,
           shareRoles: {
             accessOf: () => access,
             roleOf: () => undefined,
+            hasMembers: () => onTeam,
             adminNames: () => []
           }
         },
@@ -113,7 +120,7 @@ function host(member: boolean) {
       }
     )
   const becomes = (now: 'member' | 'full') => (access = now)
-  return { call, mint, becomes, saved: (id: string) => automations.show(id) }
+  return { store, automations, call, mint, becomes, saved: (id: string) => automations.show(id) }
 }
 
 beforeEach(() => {
@@ -173,6 +180,15 @@ it.each([
   }
 })
 
+it('finds on a team’s bot what they had made in any app', async () => {
+  const app = host(true, true)
+  expect(await listedIds(app)).toEqual(theirsOnTeam)
+  for (const id of theirsOnTeam) {
+    const updates = { prompt: 'Read the map' }
+    expect(await app.call('automation.update', { id, updates }), id).toMatchObject({ ok: true })
+  }
+})
+
 it('keeps whose an automation is when they rewrite it after getting full access', async () => {
   const app = host(true)
   app.becomes('full')
@@ -208,4 +224,41 @@ it('takes from their app what it takes from them in chat: no check command, new 
     ok: false,
     error: { message: 'Automation not found.' }
   })
+})
+
+it('tells of each write as it is made, also if a save fails, and of a repeated create once', async () => {
+  const { automations, store } = host(false)
+  const told = vi.fn()
+  automations.changed = told
+  const create = () =>
+    automations.create({
+      creationKey: 'k1',
+      name: 'Weekly notes',
+      prompt: 'Write the notes',
+      agentId: 'codex',
+      bot: target,
+      rrule: '0 9 * * *',
+      dtstart: 1
+    })
+  const flush = vi.spyOn(store, 'flushPendingOrThrowAsync')
+  flush.mockRejectedValueOnce(new Error('disk full'))
+  await expect(create()).rejects.toThrow('disk full')
+  const [one, same] = await Promise.all([create(), create()])
+  const again = await create()
+  expect([same.id, again.id]).toEqual([one.id, one.id])
+  expect(told.mock.calls.map(([before, after]) => [before, after.id])).toEqual([[null, one.id]])
+  told.mockClear()
+  // The second of two at once changes nothing any more.
+  const edit = () => automations.update(one.id, { prompt: 'Write less' })
+  await Promise.all([edit(), edit()])
+  const prompts = told.mock.calls.map(([before, after]) => [before.prompt, after.prompt])
+  expect(prompts).toEqual([
+    ['Write the notes', 'Write less'],
+    ['Write less', 'Write less']
+  ])
+  told.mockClear()
+  flush.mockRejectedValueOnce(new Error('disk full'))
+  await expect(automations.delete(one.id)).rejects.toThrow('disk full')
+  await expect(automations.delete(one.id)).rejects.toThrow('not found')
+  expect(told.mock.calls.map(([before, after]) => [before.id, after])).toEqual([[one.id, null]])
 })

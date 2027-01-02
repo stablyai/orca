@@ -32,12 +32,15 @@ const listing = (
   ...fields
 })
 
-function windowWith(known: () => Promise<DetectedWorktreeListResult[]>) {
+function windowWith(
+  known: () => Promise<DetectedWorktreeListResult[]>,
+  listDetected?: () => Promise<DetectedWorktreeListResult>
+) {
   const listKnownLocal = vi.fn(known)
-  const updateMeta = vi.fn(async () => undefined)
+  const updateMeta = vi.fn(async (_args: { updates: Partial<Worktree> }): Promise<void> => {})
   vi.stubGlobal('window', {
     ...globalThis.window,
-    api: { worktrees: { listKnownLocal, updateMeta } }
+    api: { worktrees: { listKnownLocal, listDetected, updateMeta } }
   })
   const store = createTestStore()
   seedStore(store, { repos: [TEST_REPO], worktreesByRepo: {} })
@@ -88,6 +91,84 @@ it.each([
   expect(view.rows()?.[0]).toMatchObject(now)
   expect(view.updateMeta).not.toHaveBeenCalled()
 })
+
+// The switch happened while Orca was closed, so the first row already shows the new branch.
+it.each([
+  ['clears the review and push target of the branch checked out before a restart', 'cleared', null],
+  ['keeps a review another window linked after that switch', 'relinked', 99]
+])('%s', async (_case, name, relinked) => {
+  const now = { branch: 'refs/heads/new', head: 'bbb' }
+  const pushTarget = { remoteName: 'origin', branchName: 'old', localBranchName: 'old' }
+  const old = { linkedPR: 42, pushTarget }
+  const saved = relinked ? { linkedPR: relinked } : old
+  const view = windowWith(
+    async () => [listing([detected(name, { ...now, ...old })])],
+    async () => listing([detected(name, { ...now, ...saved })], { authoritative: true })
+  )
+  await view.show()
+  view.store.getState().updateWorktreeGitIdentity(`${repoId}::/repo1/${name}`, now, 'local')
+  await vi.waitFor(() => expect(view.rows()?.[0]?.linkedPR).toBe(relinked))
+  expect(view.rows()?.[0]?.pushTarget).toBeUndefined()
+  expect(view.updateMeta).toHaveBeenCalledTimes(relinked ? 0 : 1)
+})
+
+it('keeps a review linked beside the push target of the branch checked out before a restart', async () => {
+  const now = { branch: 'refs/heads/new', head: 'bbb' }
+  const pushTarget = { remoteName: 'origin', branchName: 'old', localBranchName: 'old' }
+  const id = `${repoId}::/repo1/linked`
+  let saved = detected('linked', { ...now, pushTarget })
+  const view = windowWith(
+    async () => [listing([saved])],
+    async () => listing([saved], { authoritative: true })
+  )
+  view.updateMeta.mockImplementation(async ({ updates }) => {
+    saved = { ...saved, ...updates }
+  })
+  await view.show()
+  await view.store
+    .getState()
+    .updateWorktreeMeta(id, { linkedPR: 99 }, { suppressHostedReviewRefresh: true })
+  view.store.getState().updateWorktreeGitIdentity(id, now, 'local')
+  await new Promise((resolve) => setImmediate(resolve))
+  expect(view.rows()?.[0]?.linkedPR).toBe(99)
+  expect(view.rows()?.[0]?.pushTarget).toBeUndefined()
+  expect(saved.linkedPR).toBe(99)
+})
+
+// Each status poll repeats the update; a repo whose listing keeps failing must not be listed each time.
+it.each([
+  ['cannot be trusted', 'untrusted', async () => listing([])],
+  ['is rejected', 'rejected', () => Promise.reject(new Error('listing failed'))]
+])(
+  'lists again only after a newer real listing when the re-read %s',
+  async (_case, name, failing) => {
+    const now = { branch: 'refs/heads/new', head: 'bbb' }
+    const pushTarget = { remoteName: 'origin', branchName: 'old', localBranchName: 'old' }
+    const stale = [1, 2, 3].map((index) =>
+      detected(`${name}-${index}`, { ...now, linkedPR: 42, pushTarget })
+    )
+    const listDetected = vi.fn<() => Promise<DetectedWorktreeListResult>>(failing)
+    const view = windowWith(async () => [listing(stale)], listDetected)
+    await view.show()
+    const poll = async (): Promise<void> => {
+      for (const { id } of stale) {
+        view.store.getState().updateWorktreeGitIdentity(id, now, 'local')
+      }
+      await new Promise((resolve) => setImmediate(resolve))
+    }
+    for (let count = 0; count < 20; count++) {
+      await poll()
+    }
+    expect(listDetected).toHaveBeenCalledTimes(1)
+    expect(view.rows()?.map((row) => row.linkedPR)).toEqual([42, 42, 42])
+
+    listDetected.mockImplementation(async () => listing(stale, { authoritative: true }))
+    await view.store.getState().fetchWorktrees(repoId)
+    await poll()
+    expect(listDetected).toHaveBeenCalledTimes(3)
+    expect(view.rows()?.map((row) => row.linkedPR)).toEqual([null, null, null])
+  }
+)
 
 it.each([
   ['moved to another host', { ...TEST_REPO, executionHostId: 'runtime:paired' as const }],

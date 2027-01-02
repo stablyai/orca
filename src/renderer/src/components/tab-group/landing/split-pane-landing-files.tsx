@@ -85,13 +85,16 @@ export function LandingFileResults({
               ).catch((error: unknown) => toast.error(errorMessage(error)))
             }}
           >
-            <FileTypeIcon filePath={path} className="size-4 text-muted-foreground" />
-            <span className="min-w-0 max-w-full shrink-0 truncate">{filename}</span>
-            {directory ? (
-              <span className="ml-auto min-w-0 truncate text-xs text-muted-foreground">
-                {directory}
-              </span>
-            ) : null}
+            <FileTypeIcon filePath={path} className="size-4 shrink-0 text-muted-foreground" />
+            {/* The filename's cap excludes the icon; the directory truncates first. */}
+            <span className="flex min-w-0 flex-1 items-center gap-2">
+              <span className="min-w-0 max-w-full shrink-0 truncate">{filename}</span>
+              {directory ? (
+                <span className="ml-auto min-w-0 truncate text-xs text-muted-foreground">
+                  {directory}
+                </span>
+              ) : null}
+            </span>
           </CommandItem>
         )
       })}

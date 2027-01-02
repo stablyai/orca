@@ -5,6 +5,7 @@ import {
   type PendingEditorFocusRequest,
   type PendingEditorReveal
 } from '../types/pending-editor-reveal'
+import type { OpenFile } from '../types/open-file'
 import type { AppState } from '../../../types'
 
 export let nextEditorFocusRequestToken = 0
@@ -137,4 +138,21 @@ export function scheduleEditorLineReveal(
       ...revealOptions
     })
   })
+}
+
+/** Asks an editor tab that is already in front to take the keyboard, now or once its content has loaded. */
+export function createFrontEditorFocusRequest(
+  openFiles: readonly Pick<OpenFile, 'id' | 'worktreeId'>[],
+  worktreeId: string,
+  tab: { id: string; entityId: string }
+): PendingEditorFocusRequest {
+  return {
+    ...createEditorFocusRequest({
+      fileId: tab.entityId,
+      // A tab can show a file of another workspace.
+      worktreeId: openFiles.find((file) => file.id === tab.entityId)?.worktreeId ?? worktreeId,
+      viewStateId: tab.id
+    }),
+    focusedAtOpen: null
+  }
 }

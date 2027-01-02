@@ -223,6 +223,7 @@ beforeEach(async () => {
   // Up long enough that a backdrop tap is no longer the second half of the one that opened it.
   vi.advanceTimersByTime(400)
   phone.scrolledTo = []
+  phone.spoken = []
 })
 
 afterEach(() => {
@@ -245,6 +246,23 @@ it.each([
   expect(deletes.archiveTrustRequest).toBeNull()
 })
 
+// Race: the sheet reports a close only once it has slid away, and the next question may be up by then.
+it('leaves the next question open when the close before it ends late', async () => {
+  const next = { ...row, worktreeId: 'repo-1::/w/next', displayName: 'next' }
+  await settle(() => void deletes.handleDeleteWorktree(next, true))
+  await reply(2, script('A'))
+  await reply(3, { ui: { trustedOrcaHooks: {} } })
+  await press('Run hooks')
+  await press('Dismiss drawer')
+  await reply(5, script('A'))
+  await reply(6, { ui: { trustedOrcaHooks: {} } })
+  expect(deletes.archiveTrustRequest?.item).toBe(next)
+  expect(phone.spoken).toEqual(['Run archive script from marlin?\nnext'])
+  await finishAnimations()
+  expect(deletes.archiveTrustRequest?.item).toBe(next)
+  expect(sent()).not.toContain('worktree.rm')
+})
+
 it('keeps checking when a drag springs back', async () => {
   await press('Run hooks')
   await drag(50)
@@ -259,7 +277,7 @@ it('shows and announces every changed script from its top', async () => {
   await reply(3, { ui: { trustedOrcaHooks: {} } })
   expect(deletes.archiveTrustRequest?.prompt.scriptContent).toBe('script B')
   expect(phone.scrolledTo).toEqual([0])
-  expect(phone.spoken).toEqual(["marlin's archive script changed"])
+  expect(phone.spoken).toEqual(["marlin's archive script changed\nfeature"])
   await press('Run hooks')
   await reply(4, script('C'))
   await reply(5, { ui: { trustedOrcaHooks: {} } })
@@ -267,8 +285,8 @@ it('shows and announces every changed script from its top', async () => {
   expect(phone.scrolledTo).toEqual([0, 0])
   // The same words again, or the second change would go unheard.
   expect(phone.spoken).toEqual([
-    "marlin's archive script changed",
-    "marlin's archive script changed"
+    "marlin's archive script changed\nfeature",
+    "marlin's archive script changed\nfeature"
   ])
   expect(sent()).not.toContain('worktree.rm')
 })
@@ -281,17 +299,16 @@ it('gives every changed script a fresh live region when the phone cannot speak',
     )
   const textIn = (region: ReactTestInstance) =>
     region.find(({ type }) => String(type) === 'Text').props.children
-  expect(regions()).toHaveLength(0)
   await press('Run hooks')
   await reply(2, script('B'))
   await reply(3, { ui: { trustedOrcaHooks: {} } })
   const [first] = regions()
-  expect(textIn(first)).toBe("marlin's archive script changed")
+  expect(textIn(first)).toBe("marlin's archive script changed\nfeature")
   await press('Run hooks')
   await reply(4, script('C'))
   await reply(5, { ui: { trustedOrcaHooks: {} } })
   const [second] = regions()
-  expect(textIn(second)).toBe("marlin's archive script changed")
+  expect(textIn(second)).toBe("marlin's archive script changed\nfeature")
   // Unchanged text in the same region would go unheard.
   expect(second === first).toBe(false)
 })

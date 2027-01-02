@@ -9,6 +9,7 @@ import {
 } from '@/lib/workspace/activation/worktree-activation'
 import { activateWslMovedWorkspace } from '@/lib/workspace/activation/wsl-moved-chat-activation'
 import { useAppStore } from '@/store/index'
+import type { AppState } from '@/store/types'
 import { activateTerminalTabOnOwner } from '@/lib/workspace/tabs/terminal-tab-owner-activation'
 import { activateWebRuntimeSessionTab } from '@/runtime/web-session-tabs-sync/actions/web-runtime-session-tab-lifecycle'
 import { resolveWebSessionVisibleTabId } from '@/runtime/web-session-tabs-sync/navigation/web-session-focus-intent'
@@ -19,6 +20,9 @@ import { buildAutomationRunOpenLayout } from './automation-run-pane-layout'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
 import { workspaceNavigationRequested } from '@/lib/workspace/activation/worktree-activation-outcome'
 import type { AutomationsPageActionContext } from '../automations-page-action-context'
+
+type AutomationRunTarget = ReturnType<AutomationsPageActionContext['list']['runTargetFor']>
+type PaneRef = { tabId: string; leafId: string }
 
 let cancelPendingReveal: (() => void) | undefined
 
@@ -35,6 +39,7 @@ export function createAutomationRunWorkspaceAction({
       ownerEnvironmentId,
       expectedPairingRevision,
       terminalTarget,
+      paneRebound,
       viewState: runViewState
     } = list.runTargetFor(run)
     const currentLayout = terminalTarget
@@ -46,108 +51,40 @@ export function createAutomationRunWorkspaceAction({
     }
     const paneRef = parsePaneKey(run.terminalPaneKey ?? '')
     if (!runWorktree) {
-      if (ownerEnvironmentId && paneRef) {
-        const workspaceId = run.workspaceId
-        const navigation = () => {
-          const state = useAppStore.getState()
-          return [
-            state.activeWorktreeId,
-            state.activeWorkspaceExecutionHostId,
-            state.activeModal,
-            state.activeWorktreeId
-              ? resolveWebSessionVisibleTabId(state, state.activeWorktreeId)
-              : null
-          ]
-        }
-        const origin = navigation()
-        let cancelled = false
-        const cancel = () => {
-          cancelled = true
-        }
-        cancelPendingReveal = cancel
-        const current = () =>
-          !cancelled &&
-          navigation().every((value, index) => value === origin[index]) &&
-          list.runTargetFor(run).viewState.canOpen
-        const unsubscribe = useAppStore.subscribe(() => {
-          if (!current()) {
-            cancel()
-          }
+      if (ownerEnvironmentId && paneRef && !paneRebound) {
+        void openOnOwnerThenReveal(run, {
+          appStore,
+          workspaceId: run.workspaceId,
+          ownerEnvironmentId,
+          paneRef,
+          expectedPairingRevision,
+          pending: watchPendingRunReveal(() => list.runTargetFor(run).viewState.canOpen)
         })
-        void (async () => {
-          try {
-            if (
-              !(await openRunTerminalOnOwner(
-                workspaceId,
-                ownerEnvironmentId,
-                paneRef,
-                expectedPairingRevision
-              )) ||
-              !current()
-            ) {
-              return
-            }
-            await appStore.fetchRuntimeEnvironmentRepos(ownerEnvironmentId)
-            if (!current()) {
-              return
-            }
-            await appStore.fetchAllWorktrees({
-              visibilityOwnerHostId: `runtime:${encodeURIComponent(ownerEnvironmentId)}`
-            })
-            if (!current()) {
-              return
-            }
-            if (list.runTargetFor(run).worktree) {
-              revealRunWorkspace(run, true)
-            } else {
-              toast.error(workspaceUnavailableMessage())
-            }
-          } catch {
-            if (current()) {
-              toast.error(workspaceUnavailableMessage())
-            }
-          } finally {
-            unsubscribe()
-            if (cancelPendingReveal === cancel) {
-              cancelPendingReveal = undefined
-            }
-          }
-        })()
       }
       return
     }
     // Why: a migrated run keeps its old workspace ID; the resolver already matched the current one.
     const resolvedWorkspaceId = runWorktree.id
-    const reveal = (workspaceId = resolvedWorkspaceId) => {
-      const options = {
-        executionHostId: runWorktree.hostId,
-        runtimeEnvironmentId: ownerEnvironmentId,
-        providesInitialSurface:
-          runViewState.availability === 'terminal' || runViewState.availability === 'chat'
-      }
-      const scope = parseWorkspaceKey(workspaceId)
-      const outcome =
-        scope?.type === 'folder' && runViewState.availability !== 'terminal'
-          ? activateAndRevealFolderWorkspaceWithOutcome(scope.folderWorkspaceId, options)
-          : activateAndRevealWorktreeWithOutcome(workspaceId, options)
-      return runViewState.availability === 'workspace'
-        ? workspaceNavigationRequested(outcome)
-        : 'opened' in outcome
-    }
+    const reveal = (workspaceId = resolvedWorkspaceId) =>
+      revealWorkspaceOfRun(
+        workspaceId,
+        runWorktree.hostId,
+        ownerEnvironmentId,
+        runViewState.availability
+      )
     if (runViewState.availability === 'chat' && run.chatSessionId) {
-      const sessionId = run.chatSessionId
-      const send =
-        !isBotGroupMemberSession(sessionId) &&
-        agentActionSender(run.workspaceId, runWorktree.hostId, sessionId)
-      if (send) {
-        void send({ action: 'view-run', sessionId, environmentId: ownerEnvironmentId })
-        return
-      }
-      void openRunChat(run.workspaceId, run.chatSessionId, ownerEnvironmentId, reveal)
+      showRunChat(
+        run.workspaceId,
+        run.chatSessionId,
+        runWorktree.hostId,
+        ownerEnvironmentId,
+        reveal
+      )
       return
     }
     if (runViewState.availability === 'terminal' && !terminalTarget) {
-      if (!ownerEnvironmentId || !paneRef) {
+      // The server finds a pane by leaf alone, so it would open a rebound pane's other terminal.
+      if (!ownerEnvironmentId || !paneRef || paneRebound) {
         toast.error(runViewState.statusLabel)
         return
       }
@@ -192,10 +129,134 @@ export function createAutomationRunWorkspaceAction({
     }
     toast.message(runViewState.statusLabel)
   }
+
+  /** The workspace is not listed here yet: the server opens the run, then its workspaces are fetched. */
+  async function openOnOwnerThenReveal(
+    run: AutomationRun,
+    {
+      appStore,
+      workspaceId,
+      ownerEnvironmentId,
+      paneRef,
+      expectedPairingRevision,
+      pending
+    }: {
+      appStore: AppState
+      workspaceId: string
+      ownerEnvironmentId: string
+      paneRef: PaneRef
+      expectedPairingRevision: number | undefined
+      pending: ReturnType<typeof watchPendingRunReveal>
+    }
+  ): Promise<void> {
+    try {
+      const opened = await openRunTerminalOnOwner(
+        workspaceId,
+        ownerEnvironmentId,
+        paneRef,
+        expectedPairingRevision
+      )
+      if (!opened || !pending.isCurrent()) {
+        return
+      }
+      await appStore.fetchRuntimeEnvironmentRepos(ownerEnvironmentId)
+      if (!pending.isCurrent()) {
+        return
+      }
+      await appStore.fetchAllWorktrees({
+        visibilityOwnerHostId: `runtime:${encodeURIComponent(ownerEnvironmentId)}`
+      })
+      if (!pending.isCurrent()) {
+        return
+      }
+      if (list.runTargetFor(run).worktree) {
+        revealRunWorkspace(run, true)
+      } else {
+        toast.error(workspaceUnavailableMessage())
+      }
+    } catch {
+      if (pending.isCurrent()) {
+        toast.error(workspaceUnavailableMessage())
+      }
+    } finally {
+      pending.stop()
+    }
+  }
+
   return (run: AutomationRun): void => {
     cancelPendingReveal?.()
     revealRunWorkspace(run)
   }
+}
+
+function shownPlace() {
+  const state = useAppStore.getState()
+  return [
+    state.activeWorktreeId,
+    state.activeWorkspaceExecutionHostId,
+    state.activeModal,
+    state.activeWorktreeId ? resolveWebSessionVisibleTabId(state, state.activeWorktreeId) : null
+  ]
+}
+
+/** A reveal that waits for its server stays current until the user goes elsewhere or opens another run. */
+function watchPendingRunReveal(canStillOpen: () => boolean) {
+  const origin = shownPlace()
+  let cancelled = false
+  const cancel = () => {
+    cancelled = true
+  }
+  cancelPendingReveal = cancel
+  const isCurrent = () =>
+    !cancelled && shownPlace().every((value, index) => value === origin[index]) && canStillOpen()
+  const unsubscribe = useAppStore.subscribe(() => {
+    if (!isCurrent()) {
+      cancel()
+    }
+  })
+  const stop = () => {
+    unsubscribe()
+    if (cancelPendingReveal === cancel) {
+      cancelPendingReveal = undefined
+    }
+  }
+  return { isCurrent, stop }
+}
+
+/** True when the workspace is on screen; a run without a surface of its own only has to get there. */
+function revealWorkspaceOfRun(
+  workspaceId: string,
+  executionHostId: NonNullable<AutomationRunTarget['worktree']>['hostId'],
+  runtimeEnvironmentId: string | null,
+  availability: AutomationRunTarget['viewState']['availability']
+): boolean {
+  const options = {
+    executionHostId,
+    runtimeEnvironmentId,
+    providesInitialSurface: availability === 'terminal' || availability === 'chat'
+  }
+  const scope = parseWorkspaceKey(workspaceId)
+  const outcome =
+    scope?.type === 'folder' && availability !== 'terminal'
+      ? activateAndRevealFolderWorkspaceWithOutcome(scope.folderWorkspaceId, options)
+      : activateAndRevealWorktreeWithOutcome(workspaceId, options)
+  return availability === 'workspace' ? workspaceNavigationRequested(outcome) : 'opened' in outcome
+}
+
+function showRunChat(
+  workspaceId: string,
+  sessionId: string,
+  hostId: NonNullable<AutomationRunTarget['worktree']>['hostId'],
+  environmentId: string | null,
+  reveal: (workspaceId: string) => boolean
+): void {
+  const sendToOwnerWindow =
+    !isBotGroupMemberSession(sessionId) && agentActionSender(workspaceId, hostId, sessionId)
+  if (sendToOwnerWindow) {
+    void sendToOwnerWindow({ action: 'view-run', sessionId, environmentId })
+    return
+  }
+  void openRunChat(workspaceId, sessionId, environmentId, reveal)
 }
 
 export async function openRunChat(
@@ -270,7 +331,7 @@ function workspaceUnavailableMessage(): string {
 async function openRunTerminalOnOwner(
   worktreeId: string,
   environmentId: string,
-  paneRef: { tabId: string; leafId: string },
+  paneRef: PaneRef,
   expectedPairingRevision?: number
 ): Promise<boolean> {
   const opened = await activateWebRuntimeSessionTab({

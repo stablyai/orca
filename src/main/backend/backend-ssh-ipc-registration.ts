@@ -1,3 +1,11 @@
+import { BrowserClientHostPlacementPreparationRequest } from '#shared/browser/client-hosting/browser-client-host-placement'
+import { toBrowserClientHostPrepareIpcError } from '#shared/browser/client-hosting/browser-client-host-prepare-error-code'
+import { isTeammateViewSelector } from '../bots/team-share/teammate-view-caller'
+import { prepareTeammateViewBrowserPlacement } from '../runtime/environments/teammate-view/teammate-view-browser-host'
+import {
+  prepareRuntimeEnvironmentBrowserPlacement,
+  type PlacementHost
+} from '../runtime/environments/browser-hosting/prepare-browser-placement'
 import { registerBackendWslHosts } from './backend-wsl-ipc-registration'
 import { BackendServerPreview } from './backend-server-preview'
 import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
@@ -44,6 +52,7 @@ type BackendSshOptions = Pick<
   RegisterBackendIpcRowsOptions,
   'runtime' | 'store' | 'registerCleanup' | 'userDataPath' | 'coreIpcHost' | 'hostSend' | 'callHost'
 > & {
+  placementHost: PlacementHost
   pages: BackendDocumentSenderLifecycle
   onLaunchHoldsReady: () => void
   abortSignal: AbortSignal
@@ -164,10 +173,30 @@ async function initializeBackendSsh(options: BackendSshOptions): Promise<void> {
     process.parentPort ? (id) => options.pages.fullDelivery(id) : undefined
   )
   registrar.handle('runtimeEnvironments:retryConnectionsNow', retryConnectionsNow)
-  // #90610 replaces server placement with desktop hosting in the core.
-  registrar.handle('runtimeEnvironments:prepareBrowserClientHostPlacement', () => ({
-    kind: 'server'
-  }))
+  registrar.handle(
+    'runtimeEnvironments:prepareBrowserClientHostPlacement',
+    async (event, input: unknown) => {
+      try {
+        const args = {
+          ...BrowserClientHostPlacementPreparationRequest.parse(input),
+          enabled: store.getSettings().browserClientHostedRemoteEnabled !== false
+        }
+        return await (isTeammateViewSelector(args.selector)
+          ? prepareTeammateViewBrowserPlacement(
+              args,
+              resolveBackendSenderWindow(event.sender) !== null,
+              options.placementHost
+            )
+          : prepareRuntimeEnvironmentBrowserPlacement(
+              options.userDataPath,
+              args,
+              async () => options.placementHost
+            ))
+      } catch (error) {
+        throw toBrowserClientHostPrepareIpcError(error)
+      }
+    }
+  )
   setRemovedServerStorageRetirement((environmentId, retiring) => {
     void retiring
       .catch(() => {})
@@ -180,7 +209,11 @@ async function initializeBackendSsh(options: BackendSshOptions): Promise<void> {
     store,
     {
       ipc: registrar,
-      isHostWindowDocument: (event) => resolveBackendSenderWindow(event.sender) !== null
+      isHostWindowDocument: (event) => resolveBackendSenderWindow(event.sender) !== null,
+      // Calls carry a sender window only for full app windows.
+      isFullTrustDocument: (event) => resolveBackendSenderWindow(event.sender) !== null,
+      // Companion windows are known only to Electron main, which has to check them before forwarding (#98034).
+      isAppWindowDocument: () => true
     },
     () => runtime.parts.bots.getConnectorCloud()?.knownAccount() ?? null
   )
