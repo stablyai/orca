@@ -1,0 +1,13 @@
+{
+  "pairs": 1,
+  "deaths": 1,
+  "setups": [
+    {
+      "name": "trial-win-on",
+      "os": "windows-2025",
+      "defender": "on",
+      "modes": "same chat cross released"
+    },
+    { "name": "trial-mac-arm64", "os": "macos-15", "modes": "same chat cross released" }
+  ]
+}

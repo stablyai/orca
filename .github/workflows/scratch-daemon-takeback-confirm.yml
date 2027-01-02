@@ -1,0 +1,78 @@
+name: scratch daemon takeback confirm
+on:
+  push:
+    branches: [nwparker/scratch-daemon-takeback-confirm]
+permissions:
+  contents: read
+concurrency:
+  group: scratch-daemon-takeback-confirm-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      setups: ${{ steps.p.outputs.setups }}
+      pairs: ${{ steps.p.outputs.pairs }}
+      deaths: ${{ steps.p.outputs.deaths }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: lab
+      - id: p
+        run: for k in setups pairs deaths; do echo "$k=$(jq -c .$k lab/tb/run.json)" >> "$GITHUB_OUTPUT"; done
+  run:
+    needs: plan
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.setups) }}
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      ORCA_TELEMETRY_DISABLED: '1'
+      DO_NOT_TRACK: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 50
+          persist-credentials: false
+      - if: matrix.defender
+        shell: powershell
+        run: ./lab/tb/defender.ps1 -Mode ${{ matrix.defender }}
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+      - shell: bash
+        run: |
+          set -euo pipefail
+          node config/scripts/native-build/build-orca-terminal-host.mjs
+          git fetch --no-tags --depth=1 origin 7ab6a84d2861e2ce12952b36a4c42b488b8d8674
+          bash lab/tb/build-confirm.sh 253c676b1e33 bf094b508e47 7ab6a84d2861e2ce12952b36a4c42b488b8d8674 "$(pwd)/out/tb"
+          mkdir -p out/bin
+          if [ "$RUNNER_OS" = Windows ]; then echo none > out/bin/orca-provider-exec; else cc -std=c11 -O2 native/provider-exec/provider-exec.c -o out/bin/orca-provider-exec; fi
+          ls -l native/orca-terminal-host/.build/*
+      - name: Takeovers
+        shell: bash
+        env:
+          PAIRS: ${{ needs.plan.outputs.pairs }}
+          DEATHS: ${{ needs.plan.outputs.deaths }}
+        run: |
+          HOST=$(ls -d "$(pwd)"/native/orca-terminal-host/.build/*/orca-terminal-host* | head -1)
+          PROVIDER="$(pwd)/out/bin/orca-provider-exec"
+          if [ "$RUNNER_OS" = Windows ]; then HOST=$(cygpath -w "$HOST"); PROVIDER=$(cygpath -w "$PROVIDER"); fi
+          export PROVIDER
+          bad=0
+          for m in ${{ matrix.modes }}; do
+            MODE=$m node lab/tb/confirm.mjs out/tb "$HOST" "out/rows/$m" > /dev/null || bad=1
+            node lab/tb/judge-confirm.mjs "out/rows/$m/rows.json" | tee "out/rows/$m/judged.txt" || bad=1
+          done
+          exit $bad
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: out/rows
+          if-no-files-found: ignore
