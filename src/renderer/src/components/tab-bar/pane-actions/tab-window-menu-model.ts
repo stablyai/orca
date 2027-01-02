@@ -1,4 +1,4 @@
-import { isBotChatTab } from '@/lib/bots/workspaces/bot-workspace'
+import { staysInItsWindow } from '@/lib/workspace/ownership/tab-window-moves'
 import { useAppStore } from '@/store/index'
 import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 import { isTabUnplacedByServerFrames } from '@/store/workspace-layout/frames/frame-drawn-desktop-created-tabs'
@@ -98,12 +98,12 @@ export function findMovableTabOrGroup({
   const workspaceTabs = state.unifiedTabsByWorktree[worktreeId] ?? []
   if (scope === 'tab') {
     const targetTab = workspaceTabs.find((candidate) => candidate.id === tabId)
-    if (targetTab && isBotChatTab(targetTab, state)) {
+    if (targetTab && staysInItsWindow(targetTab, state)) {
       return null
     }
   } else if (
     workspaceTabs.some(
-      (candidate) => candidate.groupId === groupId && isBotChatTab(candidate, state)
+      (candidate) => candidate.groupId === groupId && staysInItsWindow(candidate, state)
     )
   ) {
     return null

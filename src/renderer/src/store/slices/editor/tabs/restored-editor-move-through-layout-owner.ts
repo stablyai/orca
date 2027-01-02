@@ -67,7 +67,10 @@ function moveCommand(
   }
   // Main keeps only edit-mode files' records.
   const moved = renamedFile(newFileId)
-  const record = source.mode === 'edit' && moved ? restorableEditorFile(moved) : undefined
+  const record =
+    source.mode === 'edit' && source.hostBrowse !== true && moved
+      ? restorableEditorFile(moved)
+      : undefined
   if (source.worktreeId === args.targetWorktreeId) {
     const renames = new Map(moves.map((move) => [move.tab.entityId, move.newEntityId]))
     return {

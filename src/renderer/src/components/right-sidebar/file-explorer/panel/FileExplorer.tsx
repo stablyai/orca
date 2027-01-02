@@ -15,7 +15,6 @@ import {
   getExplorerDisplayDepth
 } from '../navigation/file-explorer-display-root'
 import { useExpandedDirectories } from '../navigation/use-expanded-directories'
-import { FileExplorerScopeNotice } from './FileExplorerScopeNotice'
 import { useFileExplorerRootNavigation } from '../navigation/use-file-explorer-root-navigation'
 import { useFileExplorerScopeTransition } from '../navigation/use-file-explorer-scope-transition'
 import { basename } from '@/lib/path'
@@ -27,12 +26,8 @@ import {
 } from '../navigation/file-explorer-reset'
 import { FileExplorerBackgroundMenu } from './FileExplorerBackgroundMenu'
 import { FileExplorerFilesTreePane } from '../tree/FileExplorerFilesTreePane'
-import { FileExplorerToolbar } from './FileExplorerToolbar'
 import { folderRelativePathToIncludeGlob } from '../content-search/file-search-include-pattern'
-import {
-  FileExplorerSearchPane,
-  type FileExplorerSearchControl
-} from '../combined-search/FileExplorerSearchPane'
+import type { FileExplorerSearchControl } from '../combined-search/FileExplorerSearchPane'
 import { useNameMatchRowActions } from '../combined-search/use-name-match-row-actions'
 import { useCompactFolders } from '../tree/use-compact-folders'
 import { useFileExplorerManualRefresh } from './useFileExplorerManualRefresh'
@@ -48,6 +43,12 @@ import type { OpenExplorerSearchOptions } from '../selection/file-explorer-searc
 import { useFileExplorerVisibleRowProjection } from '../tree/useFileExplorerVisibleRowProjection'
 import { useFileExplorerBackgroundMenu } from './use-file-explorer-background-menu'
 import { useFileExplorerTreePaneState } from '../tree/use-file-explorer-tree-pane-state'
+import {
+  FileExplorerHostAwareScopeNotice,
+  FileExplorerHostAwareSearchPane,
+  FileExplorerHostAwareToolbar,
+  FileExplorerHostModeProvider
+} from '../host-mode/file-explorer-host-mode-context'
 import { useWslHostUnavailableReason } from '../../../../runtime/hosts/wsl/wsl-host-availability'
 import { useWslHostReadOutage } from '../../../wsl-host-stopped/use-stopped-wsl-host'
 import { EmptyFileExplorer } from './EmptyFileExplorer'
@@ -162,9 +163,12 @@ function FileExplorerFiles({ owner }: { owner: FileExplorerOperationOwner }): Re
   const tree = useFileExplorerTree(worktreePath, effectiveExpanded, activeWorktreeId)
   const searchControlRef = useRef<FileExplorerSearchControl>(null)
   const clearSearch = useCallback(() => searchControlRef.current?.clear(), [])
+  // Set by the Host mode provider while Host mode covers the search pane.
+  const exitHostModeRef = useRef<(() => void) | null>(null)
   const refreshSearch = useCallback(() => searchControlRef.current?.refresh(), [])
   const openSearch = useCallback(
     (options?: OpenExplorerSearchOptions) => {
+      exitHostModeRef.current?.()
       setSearchOpenState({ worktreeId: activeWorktreeId, open: true })
       searchControlRef.current?.open(options)
     },
@@ -180,7 +184,7 @@ function FileExplorerFiles({ owner }: { owner: FileExplorerOperationOwner }): Re
     [activeWorktreeId]
   )
   const toggleSearch = useCallback(() => {
-    if (searchOpen) {
+    if (searchOpen && !exitHostModeRef.current) {
       searchControlRef.current?.clear()
       setSearchOpenState({ worktreeId: activeWorktreeId, open: false })
     } else {
@@ -304,7 +308,12 @@ function FileExplorerFiles({ owner }: { owner: FileExplorerOperationOwner }): Re
   }
 
   return (
-    <>
+    <FileExplorerHostModeProvider
+      activeWorktreeId={activeWorktreeId}
+      worktreePath={worktreePath}
+      showDotfiles={showDotfiles}
+      exitHostModeRef={exitHostModeRef}
+    >
       <div
         ref={setExplorerShellRef}
         tabIndex={-1}
@@ -316,7 +325,7 @@ function FileExplorerFiles({ owner }: { owner: FileExplorerOperationOwner }): Re
         }
         className="flex min-h-0 flex-1 flex-col outline-none"
       >
-        <FileExplorerToolbar
+        <FileExplorerHostAwareToolbar
           repoName={repoName}
           repoTitle={threadFolder ?? repoName}
           worktreePath={worktreePath}
@@ -340,7 +349,7 @@ function FileExplorerFiles({ owner }: { owner: FileExplorerOperationOwner }): Re
           onToggleSearch={toggleSearch}
         />
         {activeWorktree?.isSparse && (
-          <FileExplorerScopeNotice
+          <FileExplorerHostAwareScopeNotice
             rootSelect={
               rootOptions
                 ? {
@@ -361,7 +370,7 @@ function FileExplorerFiles({ owner }: { owner: FileExplorerOperationOwner }): Re
             sparse={!!activeWorktree?.isSparse}
           />
         )}
-        <FileExplorerSearchPane
+        <FileExplorerHostAwareSearchPane
           // Local worktrees share one owner key, so the draft is owned per worktree here.
           key={activeWorktreeId ?? ''}
           controlRef={searchControlRef}
@@ -412,7 +421,7 @@ function FileExplorerFiles({ owner }: { owner: FileExplorerOperationOwner }): Re
           onStartNew={inlineInputState.startNew}
         />
       )}
-    </>
+    </FileExplorerHostModeProvider>
   )
 }
 

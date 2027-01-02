@@ -51,7 +51,7 @@ function renamesOf(
     return {
       fileId: oldFileId,
       newFileId,
-      ...(old?.mode === 'edit' && renamed?.worktreeId === workspaceId
+      ...(old?.mode === 'edit' && old.hostBrowse !== true && renamed?.worktreeId === workspaceId
         ? { record: { fromFilePath: old.filePath, file: restorableEditorFile(renamed) } }
         : {}),
       ...(view ? { view } : {})

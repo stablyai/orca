@@ -17,6 +17,7 @@ import { buildPersistedUnifiedTabSessionData } from './workspace-session-unified
 import { buildLastVisitedAtByWorktreeId } from './workspace-session-focus-recency'
 import { buildSleepingAgentSessionData } from './workspace-session-sleeping-agents'
 import { buildActiveConnectionIdsAtShutdown } from './workspace-session-reconnect-targets'
+import { withoutHostBrowseTabs } from './workspace-session-host-browse-tabs'
 import { withoutUnsavedBrowserTabs } from './workspace-session-staged-browser-tabs'
 import { savedWorkspaceKey } from './workspace-session-view-routing'
 import { buildBrowserSessionData } from './workspace-session-browser-tabs'
@@ -284,7 +285,7 @@ export function buildWorkspaceSessionPayload(
   fullSnapshot: WorkspaceSessionSnapshot,
   options?: SavedTitleOptions & { keepsPairedDesktopTabs?: boolean }
 ): WorkspaceSessionState {
-  const snapshot = withoutUnsavedBrowserTabs(fullSnapshot, options)
+  const snapshot = withoutHostBrowseTabs(withoutUnsavedBrowserTabs(fullSnapshot, options))
   const terminalSessionData = buildTerminalSessionData(snapshot)
 
   const payload = {

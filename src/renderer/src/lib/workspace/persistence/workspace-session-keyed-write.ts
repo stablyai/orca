@@ -6,6 +6,7 @@ import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files
 import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import type { SessionRelevantField, WorkspaceSessionSnapshot } from './workspace-session'
 import type { WorkspaceSessionFieldEntries } from './workspace-session-acknowledged-entries'
+import { withoutHostBrowseTabs } from './workspace-session-host-browse-tabs'
 import { sanitizeTabs } from './workspace-session-sanitized-tabs'
 import { structuredLaunchSlotSignatures } from '../../agent-session/launch/structured-agent-session-launch-persistence'
 import {
@@ -128,10 +129,11 @@ function writeActiveTabTypes(
 }
 
 export function buildWorkspaceSessionKeyedWrite(
-  snapshot: WorkspaceSessionSnapshot,
+  fullSnapshot: WorkspaceSessionSnapshot,
   scopes: ReadonlyMap<SessionRelevantField, SessionFieldChangeScope>,
   unifiedTabSessionCache: UnifiedTabSessionCache
 ): WorkspaceSessionKeyedWrite | null {
+  const snapshot = withoutHostBrowseTabs(fullSnapshot)
   let globalFields: WorkspaceSessionPatch | undefined
   const entries: WorkspaceSessionFieldEntries = {}
   const removals: Record<string, string[]> = {}

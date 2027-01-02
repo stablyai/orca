@@ -1,9 +1,10 @@
-import { readdir, stat } from 'node:fs/promises'
+// Electron's patched fs lists a *.asar as a folder and holds it open on Windows.
+import { readdirWithFileTypes, stat } from '../../../filesystem/asar-transparent-fs'
 import { homedir } from 'node:os'
 import type { Dirent } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
-import type { DirEntry } from '#shared/file-listing/directory-entry'
-import type { FilesystemPathFlavor } from '#shared/file-access/filesystem-path-flavor'
+import type { HostDirectoryPageRequest } from '#shared/file-listing/host-directory-browse'
+import type { RuntimeServerDirectoryListing } from '#shared/rpc-contract/filesystem/file-rpc-results'
 
 function resolveServerBrowsePath(pathValue: string): string {
   const trimmed = pathValue.trim() || '~'
@@ -40,13 +41,8 @@ async function isBrowseEntryDirectory(dirPath: string, entry: Dirent): Promise<b
 export class RuntimeServerEnvironmentCommands {
   async browseDirectory(
     pathValue: string,
-    options: { markGitRepos?: boolean } = {}
-  ): Promise<{
-    resolvedPath: string
-    entries: (DirEntry & { isGitRepo?: true })[]
-    pathFlavor: FilesystemPathFlavor
-    isGitRepo?: boolean
-  }> {
+    options: { markGitRepos?: boolean } & Partial<HostDirectoryPageRequest> = {}
+  ): Promise<RuntimeServerDirectoryListing> {
     const { isServerDriveListRequest, listWindowsDrives } = await import('./windows-drive-listing')
     if (isServerDriveListRequest(pathValue)) {
       return listWindowsDrives()
@@ -56,7 +52,13 @@ export class RuntimeServerEnvironmentCommands {
     if (!dirStat.isDirectory()) {
       throw new Error(`${dirPath} is not a directory`)
     }
-    const entries = await readdir(dirPath, { withFileTypes: true })
+    const { filterHostBrowseEntries } = await import('#shared/file-listing/host-directory-browse')
+    const read = await readdirWithFileTypes(dirPath)
+    // Before the links are followed: one that cannot match needs no stat.
+    const entries =
+      options.limit === undefined
+        ? read
+        : filterHostBrowseEntries(read, options.query ?? '', options.hideDotfiles)
     const mapped = await Promise.all(
       entries
         .filter((entry) => entry.name !== '.' && entry.name !== '..')
@@ -69,16 +71,25 @@ export class RuntimeServerEnvironmentCommands {
     const { sortDirEntries } = await import('#shared/file-listing/file-name-sort')
     sortDirEntries(mapped)
     const pathFlavor = process.platform === 'win32' ? 'win32' : 'posix'
+    let listing: RuntimeServerDirectoryListing = {
+      resolvedPath: dirPath,
+      entries: mapped,
+      pathFlavor
+    }
+    if (options.limit !== undefined) {
+      const { dirEntryPageAfter } = await import('#shared/file-listing/file-dir-page')
+      listing = { ...listing, ...dirEntryPageAfter(mapped, options.after, options.limit) }
+    }
     if (!options.markGitRepos) {
-      return { resolvedPath: dirPath, entries: mapped, pathFlavor }
+      return listing
     }
     // Opt-in: the phone's Add project browser badges repos; other browsers skip the extra stats.
     const { hasGitMarker, markGitRepoEntries } = await import('./browse-git-repo-marker')
     const [marked, isGitRepo] = await Promise.all([
-      markGitRepoEntries(dirPath, mapped),
+      markGitRepoEntries(dirPath, listing.entries),
       hasGitMarker(dirPath, { followSymlink: true })
     ])
-    return { resolvedPath: dirPath, entries: marked, pathFlavor, isGitRepo }
+    return { ...listing, entries: marked, isGitRepo }
   }
 
   async isGitAvailable(): Promise<boolean> {

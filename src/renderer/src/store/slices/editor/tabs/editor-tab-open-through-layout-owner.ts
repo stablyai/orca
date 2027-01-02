@@ -19,6 +19,7 @@ import { restorableEditorFile } from './editor-tab-layout-owner'
 import { previewHoldsDraft } from './replaceable-preview-tab'
 import { layoutEditorViewOfOpenFile } from './open-file-layout-view'
 import { layoutFrameWorkspace } from '@/runtime/workspace-layout/frames/layout-frame-workspaces'
+import { serverLayoutApplyRoute } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
 import { editorTabFile } from '../../../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import { sameJson } from '../../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import {
@@ -54,7 +55,8 @@ export function editorTabContent(
 ): Pick<Extract<WindowLayoutCommand, { type: 'openEditorTab' }>, 'file' | 'view'> {
   const view = layoutEditorViewOfOpenFile(file, placementWorkspaceId)
   return {
-    ...(file.mode === 'edit' && placementWorkspaceId === file.worktreeId
+    // Why: main saves the record; a Host file is session-only, and main drops recordless tabs at load.
+    ...(file.mode === 'edit' && file.hostBrowse !== true && placementWorkspaceId === file.worktreeId
       ? { file: restorableEditorFile(file) }
       : {}),
     ...(view ? { view } : {})
@@ -221,6 +223,32 @@ export function sendReusedEditorTabToLayoutOwner(
     return
   }
   const keep = (): void => {}
+  const server = file.runtimeEnvironmentId
+    ? serverLayoutApplyRoute(file.runtimeEnvironmentId, tab.worktreeId)
+    : null
+  const serverLayout = server?.serverLayout?.()
+  const serverTabId = server?.serverTabId(tab.id)
+  const serverTab = serverLayout?.tabs.find((entry) => entry.id === serverTabId)
+  if (
+    content.file &&
+    !content.view &&
+    serverLayout &&
+    serverTab &&
+    !editorTabFile(serverLayout, serverTab.entityId)
+  ) {
+    // A server names a file by its record, so a tab opened without one must take the record's id too.
+    const record = { fromFilePath: file.filePath, file: content.file }
+    sendLayoutApply(
+      state,
+      tab.worktreeId,
+      {
+        type: 'renameEditorFiles',
+        renames: [{ fileId: tab.entityId, newFileId: tab.entityId, record }]
+      },
+      { apply: keep, asToday: keep }
+    )
+    return
+  }
   sendLayoutApply(
     state,
     tab.worktreeId,

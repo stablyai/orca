@@ -115,6 +115,16 @@ export async function moveEditorTabToWorkspace(
   if (inOtherWindow && source.isDirty) {
     return { failed: 'unsaved_elsewhere' }
   }
+  // Main holds no record of a Host file, or of its preview that would go along, for the other window to open.
+  if (
+    inOtherWindow &&
+    before.openFiles.some(
+      (file) =>
+        file.hostBrowse && (file.id === fileId || file.markdownPreviewSourceFileId === fileId)
+    )
+  ) {
+    return { failed: 'other_partition' }
+  }
   if (!before.setRestoredEditorOwnerMigrationPending(fileId, true)) {
     return { failed: 'tab_busy' }
   }

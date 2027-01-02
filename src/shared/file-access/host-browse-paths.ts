@@ -88,6 +88,19 @@ export function joinHostBrowsePath(
   return resolvedPath === '/' ? `/${name}` : `${resolvedPath}/${name}`
 }
 
+/** One spelling per folder for lookups: walking up writes a drive letter in upper case, a listing keeps the host's. */
+export function hostBrowsePathKey(path: string, pathFlavor: FilesystemPathFlavor): string {
+  const parts = splitBrowsePath(path, pathFlavor)
+  return parts.kind === 'drive'
+    ? driveBreadcrumbPath(parts.driveRoot, parts.segments, parts.segments.length)
+    : path
+}
+
+/** A host trims the path it is asked to list; a final separator keeps a folder name's own trailing space. */
+export function exactHostBrowsePath(path: string): string {
+  return /\s$/.test(path) ? `${path}/` : path
+}
+
 export function parentHostBrowsePath(
   p: string,
   pathFlavor: FilesystemPathFlavor = 'posix'

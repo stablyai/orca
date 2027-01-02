@@ -43,12 +43,15 @@ function editorTabViewOf(file: OpenFile): EditorTabView | null {
   }
 }
 
-/** Null for a plain edit-mode file: its saved file record already rebuilds it. */
+/** Null for a plain edit-mode file, which its saved record rebuilds, and for a Host file's tab, which nothing may rebuild. */
 export function layoutEditorViewOfOpenFile(
   file: OpenFile,
   placementWorkspaceId = file.worktreeId
 ): LayoutEditorView | null {
-  if (file.mode === 'edit' && !file.conflict && placementWorkspaceId === file.worktreeId) {
+  if (
+    file.hostBrowse ||
+    (file.mode === 'edit' && !file.conflict && placementWorkspaceId === file.worktreeId)
+  ) {
     return null
   }
   const view = editorTabViewOf(file)
