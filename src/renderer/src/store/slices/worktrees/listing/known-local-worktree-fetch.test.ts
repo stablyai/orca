@@ -112,6 +112,41 @@ it.each([
   expect(view.updateMeta).toHaveBeenCalledTimes(relinked ? 0 : 1)
 })
 
+// Each status poll repeats the update; a repo whose listing keeps failing must not be listed each time.
+it.each([
+  ['cannot be trusted', 'untrusted', async () => listing([])],
+  ['is rejected', 'rejected', () => Promise.reject(new Error('listing failed'))]
+])(
+  'lists again only after a newer real listing when the re-read %s',
+  async (_case, name, failing) => {
+    const now = { branch: 'refs/heads/new', head: 'bbb' }
+    const pushTarget = { remoteName: 'origin', branchName: 'old', localBranchName: 'old' }
+    const stale = [1, 2, 3].map((index) =>
+      detected(`${name}-${index}`, { ...now, linkedPR: 42, pushTarget })
+    )
+    const listDetected = vi.fn<() => Promise<DetectedWorktreeListResult>>(failing)
+    const view = windowWith(async () => [listing(stale)], listDetected)
+    await view.show()
+    const poll = async (): Promise<void> => {
+      for (const { id } of stale) {
+        view.store.getState().updateWorktreeGitIdentity(id, now, 'local')
+      }
+      await new Promise((resolve) => setImmediate(resolve))
+    }
+    for (let count = 0; count < 20; count++) {
+      await poll()
+    }
+    expect(listDetected).toHaveBeenCalledTimes(1)
+    expect(view.rows()?.map((row) => row.linkedPR)).toEqual([42, 42, 42])
+
+    listDetected.mockImplementation(async () => listing(stale, { authoritative: true }))
+    await view.store.getState().fetchWorktrees(repoId)
+    await poll()
+    expect(listDetected).toHaveBeenCalledTimes(3)
+    expect(view.rows()?.map((row) => row.linkedPR)).toEqual([null, null, null])
+  }
+)
+
 it.each([
   ['moved to another host', { ...TEST_REPO, executionHostId: 'runtime:paired' as const }],
   ['became a folder project', { ...TEST_REPO, kind: 'folder' as const }]

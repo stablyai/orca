@@ -55,6 +55,8 @@ export type RuntimeManagedWorktreeMetadataPorts = {
 export async function updateRuntimeManagedWorktreeMetadata(args: {
   selector: string
   updates: RequestedWorktreeMetadata
+  /** Read from Git when the listed branch may be out of date. */
+  currentBranch?: string | null
   store: RuntimeStore
   ports: RuntimeManagedWorktreeMetadataPorts
 }): Promise<Worktree> {
@@ -89,7 +91,11 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
   const linksReviewOverStaleTarget =
     metaUpdates.pushTarget === undefined &&
     HOSTED_REVIEW_LINK_KEYS.some((key) => metaUpdates[key] != null) &&
-    hostedReviewClearUpdates(savedHostedReviewOwner(worktree), worktree.branch, worktree) !== null
+    hostedReviewClearUpdates(
+      savedHostedReviewOwner(worktree),
+      args.currentBranch ?? worktree.branch,
+      worktree
+    ) !== null
   const clearPushTarget = metaUpdates.pushTarget === null || linksReviewOverStaleTarget
   const clearBaseRef = metaUpdates.baseRef === null
   const normalized: Partial<WorktreeMeta> = {

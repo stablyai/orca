@@ -30,7 +30,8 @@ import {
   type WorktreeCopyClear
 } from './worktree-copy-review-clear'
 import { persistWorktreeMeta } from './worktree-meta-persist'
-import { withRepoHostOwnership } from '../listing/worktree-host-ownership'
+import { repoHostId, withRepoHostOwnership } from '../listing/worktree-host-ownership'
+import { lastAppliedWorktreeScan, watchWorktreeScans } from '../listing/worktree-refresh-result'
 import { getRepoRegistrationHostIds } from '#shared/repository/repo-host-identity'
 import { isRuntimeSelectorNotFoundError } from '../listing/runtime-worktree-rpc-errors'
 import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
@@ -52,6 +53,7 @@ export function createUpdateWorktreeGitIdentity(
   get: AppStoreGet
 ): WorktreeSlice['updateWorktreeGitIdentity'] {
   const rereads = new Map<string, Promise<boolean>>()
+  const failedRereads = new Map<string, { lastScan: number; stopWatching: () => void }>()
 
   /** A switch made while Orca was closed shows only as a saved owner that is not checked out. */
   const clearAfterUnseenSwitch = (
@@ -70,7 +72,17 @@ export function createUpdateWorktreeGitIdentity(
       return
     }
     const repoId = getRepoIdFromWorktreeId(worktreeId)
-    const key = `${ownerHostId ?? ''}\0${repoId}`
+    const hostId = repoHostId(get(), repoId, ownerHostId)
+    const key = `${hostId}\0${repoId}`
+    const failed = failedRereads.get(key)
+    if (failed) {
+      // Status polls repeat the same evidence; only a newer real listing is worth another re-read.
+      if (lastAppliedWorktreeScan(repoId, hostId) === failed.lastScan) {
+        return
+      }
+      failed.stopWatching()
+      failedRereads.delete(key)
+    }
     // One listing covers every stale workspace of the repo.
     let reread = rereads.get(key)
     if (!reread) {
@@ -82,7 +94,15 @@ export function createUpdateWorktreeGitIdentity(
             ...(ownerHostId ? { executionHostId: ownerHostId } : {})
           })
         )
-        .finally(() => rereads.delete(key))
+        .then((listed) => {
+          rereads.delete(key)
+          if (!listed) {
+            const stopWatching = watchWorktreeScans(repoId, hostId)
+            const lastScan = lastAppliedWorktreeScan(repoId, hostId)
+            failedRereads.set(key, { lastScan, stopWatching })
+          }
+          return listed
+        })
       rereads.set(key, reread)
     }
     void reread.then((listed) => {
