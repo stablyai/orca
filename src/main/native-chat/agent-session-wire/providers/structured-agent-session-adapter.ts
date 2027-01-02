@@ -1,3 +1,4 @@
+import type { OfferedDispatchOutcome } from '../delivery/structured-agent-session-input-admission'
 import type {
   AgentJournalMcpApp,
   McpAppToolResult
@@ -30,7 +31,7 @@ import type * as pendingRepair from '../delivery/structured-agent-session-pendin
 /** `unknown` (no timely, correlated answer) skips this idle stop and asks again later. */
 export type AgentSessionIdleConfirmation = 'idle' | 'busy' | 'unknown'
 
-import type * as dispatch from './structured-agent-session-dispatch-outcome'
+import type { AgentSessionCommandAdmission } from './structured-agent-session-dispatch-outcome'
 import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import type { AgentSessionPromptResponse } from '../../../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import type {
@@ -203,9 +204,7 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   releaseAcquisition?(input: { sessionId: string }): Promise<boolean>
   hasOwnedAcquisition?(sessionId: string): boolean
   stoppedAcquisition?(sessionId: string): AcquisitionReceipt | undefined
-  dispatch(
-    input: StructuredAgentSessionDispatchInput
-  ): Promise<dispatch.AgentSessionDispatchOutcome>
+  dispatch(input: StructuredAgentSessionDispatchInput): Promise<OfferedDispatchOutcome>
   /** Narrow declared rewind per session; agent supplies the resting-session answer. */
   rewindSupport?(sessionId: string, agent?: string): rewinds.AgentSessionRewindSupport
   prepareRewind?: rewind.PrepareStructuredRewind
@@ -247,7 +246,7 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     fence: number
     executionOptions?: AgentSessionExecutionOptions
     command: StructuredAgentSessionCommandRun
-  }): Promise<dispatch.AgentSessionCommandAdmission>
+  }): Promise<AgentSessionCommandAdmission>
   /** Rejection proves refusal (goalsDisabled: the agent's config turns goals off); thrown changes have unknown effects. */
   changeThreadGoal?(input: {
     sessionId: string

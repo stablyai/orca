@@ -7,6 +7,7 @@ import { ChevronLeft, CloudOff } from 'lucide-react'
 import { BreadcrumbButton } from '@/components/ui/breadcrumb-button'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { useBotAccess } from '@/lib/bots/use-bot-member-limit'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
@@ -38,6 +39,14 @@ import { BotSettingsRoot } from './BotSettingsRoot'
 import { SettingsControlsOffContext } from './BotSettingsRows'
 import { BotSettingsSubpage } from './BotSettingsSubpage'
 import { useBotPicturePaste } from './use-bot-picture-paste'
+
+const OWNER_PAGES: ReadonlySet<BotSettingsPage> = new Set([
+  'permissions',
+  'computer',
+  'who-can-ask',
+  'skills',
+  'sharing'
+])
 
 /** Where a crumb goes: the settings root, or out of the view as Back from the root does. */
 type CrumbTarget = 'root' | 'exit'
@@ -163,7 +172,10 @@ export function BotSettingsView({
 }): React.JSX.Element {
   useResetOtherBotConnectorPage(bot)
   const botKey = botSettingsKey(bot)
-  const place = useBotSettingsPlace(host, bot)
+  const asked = useBotSettingsPlace(host, bot)
+  const owner = useBotAccess(bot) === 'owner'
+  // A link may name a page only the owner has.
+  const place = !owner && asked?.page && OWNER_PAGES.has(asked.page) ? null : asked
   const page = place?.page ?? null
   const home = useBotHome(bot)
   const offline = useBotHostOffline(bot.hostId)

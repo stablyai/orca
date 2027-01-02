@@ -32,6 +32,7 @@ import {
 import { useNativeChatTranscriptRowContext } from './conversation/slots/use-native-chat-transcript-row-context'
 import {
   nativeChatLiveBarHoldsLine,
+  nativeChatMessageFollowsRun,
   splitNativeChatSlotsWaitingBehindLiveTurn
 } from './conversation/slots/native-chat-transcript-slot-selection'
 import { parentQueueSendsNext } from './conversation/slots/native-chat-transcript-input'
@@ -400,7 +401,11 @@ export function NativeChatMessageList({
     onScrollMessageToTop: scrollMessageToTop,
     onRevealDiff: navigation.revealDiff
   })
-  const rowContext = useMemo(() => ({ ...sharedRowContext, barLine }), [sharedRowContext, barLine])
+  const settleTrailingRun = transcript.drawsQuietLine && nativeChatMessageFollowsRun(slots)
+  const rowContext = useMemo(
+    () => ({ ...sharedRowContext, barLine, settleTrailingRun }),
+    [sharedRowContext, barLine, settleTrailingRun]
+  )
 
   const list = (
     <NativeChatBotHomeScope kickoff={botHome} isVisible={isVisible}>

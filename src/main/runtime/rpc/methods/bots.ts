@@ -53,7 +53,7 @@ import {
   changedBotAnswer
 } from '../../../bots/team-share/bot-share-scoped-view'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
-import { MEMBER_FILTERED, MEMBER_SCOPED } from '../callers/rpc-method-callers'
+import { FULL_ACCESS_SCOPED, MEMBER_FILTERED, MEMBER_SCOPED } from '../callers/rpc-method-callers'
 
 /** New Home Chat: from Orca, a script, or the bot's own Home Chat, whatever started its turn. */
 async function newHomeChat(params: BotChatResetParams, context: RpcContext) {
@@ -172,7 +172,7 @@ export const BOT_METHODS = [
   defineMethod({
     name: 'bots.avatar.upload',
     ...notShared('workspace'),
-    callers: { phone: 'execution-host', teammate: 'refused' },
+    callers: { phone: 'execution-host', teammate: FULL_ACCESS_SCOPED },
     params: BotAvatarUpload,
     handler: async (params, context) =>
       changedBotAnswer(

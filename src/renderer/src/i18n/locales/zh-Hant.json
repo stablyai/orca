@@ -16972,7 +16972,7 @@
           "typeIconTheme": "檔案圖示主題",
           "typeSyntax": "語法醒目提示",
           "typeInstructions": "代理程式指示",
-          "typePanel": "側邊欄面板",
+          "typePanel": "面板",
           "typeWorker": "背景程式碼",
           "adds": "為 Orca 新增",
           "replaces": "取代你的「{{value0}}」快速鍵",
@@ -23124,6 +23124,7 @@
       "ZoomOverlay": {
         "uiZoom": "介面縮放",
         "editorZoom": "編輯器縮放",
+        "chatZoom": "聊天縮放",
         "terminalZoom": "終端機縮放"
       },
       "issueCopy": {
@@ -23809,7 +23810,7 @@
         "mcpServerFailed": "{{server}} MCP 伺服器連線失敗。請重新連線或將其移除。",
         "codexSystemHomeMissing": "此聊天嘗試啟動時，找不到 「Codex CLI 登入」的資料夾。請在執行此聊天的電腦上，開啟與此聊天使用相同 HOME 的終端機，並使用此聊天所用且受支援的 Codex 執行 `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server`。待 Codex 建立 ~/.codex 後，停止該指令，再重試此聊天。",
         "autoPermissionUnavailable": "{{agent}} 在此電腦或帳戶上不提供「替我核准」。請選擇其他權限，然後重新傳送你的訊息。",
-        "conversationOpenElsewhere": "另一個 Codex 視窗、終端機或聊天已開啟此對話。請先在該處關閉，然後再試一次。",
+        "conversationOpenElsewhere": "此聊天已在其他應用程式、終端機或聊天中開啟。請先在該處關閉，然後再試一次。",
         "conversationHeldByOrcaServer": "Orca 自己的 Codex 伺服器仍佔用此對話。請關閉其他 Codex 聊天，等待約兩分鐘後再試一次。",
         "sessionSignInChanged": "登入設定已變更，因此此聊天會在新的 Antigravity 對話中繼續。",
         "sessionModels": "Antigravity 可用的模型與此聊天先前的對話不符，因此會在新對話中繼續。",
@@ -25239,7 +25240,7 @@
       "fork": {
         "action": "從此回覆建立分支",
         "lockedAction": "建立聊天分支",
-        "lockedHint": "或者從最後一則回覆建立分支，然後在新聊天中傳送你的訊息。",
+        "lockedHint": "此聊天已在其他應用程式、終端機或聊天中開啟。請在該處關閉，或建立分支。",
         "pending": "正在從此聊天建立分支…",
         "checking": "正在檢查是否能從此聊天建立分支…",
         "tooltip": "從此回覆建立分支。新聊天將包含此回合結束前的完整回覆。",
@@ -25684,7 +25685,7 @@
         "notConnected": "未連線",
         "pairedComputer": "已配對的電腦",
         "waitingForYou": "等待你處理",
-        "waitingOn": "正在等待 {{computer}} 核准"
+        "waitingForApproval": "正在等待核准"
       },
       "dock": {
         "label": "訊息框和提示"
@@ -25909,6 +25910,7 @@
       "botRequest": {
         "notSentTo": "未傳送給",
         "asked": "已詢問",
+        "answered": "已回答",
         "handedTo": "已交給",
         "paused": "{{bot}} 已暫停。",
         "botsOff": "Bots 已關閉。",
@@ -29474,6 +29476,18 @@
       "openBrowser": "開啟瀏覽器",
       "approveAccess": "授權後，Orca 會自動新增此帳戶。"
     },
+    "googleSignIn": {
+      "title": "登入 Antigravity",
+      "openDetail": "使用 Google 登入，然後貼上 Google 提供的授權碼。",
+      "continue": "使用 Google 帳戶繼續",
+      "opening": "正在開啟 Google…",
+      "pasteTitle": "貼上授權碼",
+      "pasteDetail": "登入後，Google 會顯示授權碼。",
+      "verifyDetail": "Antigravity 正在檢查你的授權碼。",
+      "openAgain": "重新開啟 Google",
+      "failedTitle": "登入未完成",
+      "retry": "再試一次"
+    },
     "usage": {
       "otherAccount": "其他帳戶"
     },
@@ -32596,6 +32610,7 @@
         "expired": "代碼已過期。",
         "denied": "登入已在 GitHub 上取消。",
         "failed": "無法連線至 GitHub。",
+        "notSaved": "Orca 無法儲存帳戶。",
         "open": "開啟 GitHub",
         "newCode": "取得新代碼",
         "copyCode": "複製代碼",
@@ -35326,6 +35341,8 @@
       "openFileFailed": "無法開啟 {{name}} 的資料夾。",
       "accountChecking": "檢查中…",
       "noHome": "無法在這裡開啟 {{name}} 的靈魂與記憶。它們會留在其資料夾 {{path}} 中。",
+      "noHomeShared": "無法在這裡開啟 {{name}} 的靈魂與記憶。",
+      "notYours": "你無法變更 {{name}} 的設定。",
       "unreadOffline": "{{host}} 恢復連線後即可開啟 {{file}}。",
       "itemsStale": {
         "days": "{{days}} 天",
@@ -36674,7 +36691,8 @@
       "everyone": "所有擁有 {{name}} 的人",
       "note": "他們可以閱讀全部內容並在其中發言。",
       "share": "分享聊天",
-      "failed": "無法變更此聊天的分享對象"
+      "failed": "無法變更此聊天的分享對象",
+      "ended": "「{{title}}」已不再與你分享。"
     }
   },
   "plugins": {
