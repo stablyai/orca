@@ -11,7 +11,6 @@ import type { NativeChatBackgroundTaskBlock } from '#shared/native-chat/native-c
 import { nativeChatBackgroundTaskRun } from '#shared/native-chat/transcript/turns/native-chat-background-task-run'
 import { ChevronRight, CircleAlert } from 'lucide-react-native'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
-import { SheetTopFade } from '../../../../components/bottom-drawer/sheet-top-fade'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
 import { pressedStyle, radii, spacing, type, typography } from '../../../../theme/mobile-theme'
@@ -129,7 +128,6 @@ export function MobileNativeChatBackgroundTaskRun({
           onAfterClose={() => setSheet((current) => (current === 'closing' ? 'closed' : current))}
         >
           <SheetHeader title={label} subtitle={sheetSubtitle} onClose={() => setSheet('closing')} />
-          <SheetTopFade list={list} />
           <ScrollView
             ref={list}
             style={styles.sheetScroll}
