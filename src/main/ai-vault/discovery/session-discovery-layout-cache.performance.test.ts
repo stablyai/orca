@@ -585,25 +585,23 @@ describe('session discovery quiet directory layout cache', () => {
       const expectedBytes = Buffer.byteLength('{"type":"user"}\n') + Buffer.byteLength(extraLine)
       for (const filePath of Object.values(activeFiles)) {
         await appendFile(filePath, extraLine)
-        await utimes(dirname(filePath), quietDate, quietDate)
       }
 
       const statSpy = vi.spyOn(wslFs, 'wslGatedStat')
       const readdirSpy = vi.spyOn(wslFs, 'wslGatedReaddir')
       const isWatched = (p: string) => watchedRoots.some((r) => p.startsWith(r))
       const watchedFileStats = () =>
-        statSpy.mock.calls.filter(([p]) => isWatched(p) && p.endsWith('.jsonl'))
+        statSpy.mock.calls.filter(([p]) => isWatched(p) && p.endsWith('.jsonl')).map(([p]) => p)
       const watchedReaddirs = () => readdirSpy.mock.calls.filter(([p]) => isWatched(p))
 
       await runPass(true)
       expect(watchedFileStats()).toHaveLength(0)
       expect(watchedReaddirs()).toHaveLength(0)
 
+      const activeAt = QUIET_CUTOFF_MS + 1_000
       const db = new Database(roots.orcaJournalDbPath)
       try {
-        db.prepare('UPDATE journal_chat_state SET last_activity_at = ?').run(
-          QUIET_CUTOFF_MS + 1_000
-        )
+        db.prepare('UPDATE journal_chat_state SET last_activity_at = ?').run(activeAt)
       } finally {
         db.close()
       }
@@ -611,7 +609,7 @@ describe('session discovery quiet directory layout cache', () => {
       readdirSpy.mockClear()
       const afterActive = await runPass(true)
       expect(watchedReaddirs()).toHaveLength(0)
-      expect(watchedFileStats().map(([p]) => p).sort()).toEqual(Object.values(activeFiles).sort())
+      expect(watchedFileStats().sort()).toEqual(Object.values(activeFiles).sort())
       for (const filePath of Object.values(activeFiles)) {
         expect(afterActive.get(filePath)?.sizeBytes).toBe(expectedBytes)
       }
@@ -625,8 +623,10 @@ describe('session discovery quiet directory layout cache', () => {
     const root = await mkdtemp(join(tmpdir(), 'orca-layout-nonblocking-'))
     const quietDate = new Date(QUIET_FILE_MS)
     try {
-      const activeFile = join(root, '-Users-dev-active', 'active.jsonl')
-      const quietFile = join(root, '-Users-dev-quiet', 'quiet.jsonl')
+      const activeDir = join(root, '-Users-dev-active')
+      const quietDir = join(root, '-Users-dev-quiet')
+      const activeFile = join(activeDir, 'active.jsonl')
+      const quietFile = join(quietDir, 'quiet.jsonl')
       const committed = new Map<string, SessionCommittedStat>()
       for (const filePath of [activeFile, quietFile]) {
         await mkdir(dirname(filePath), { recursive: true })
@@ -656,7 +656,6 @@ describe('session discovery quiet directory layout cache', () => {
       const extraLine = '{"v":2}\n'
       const expectedBytes = Buffer.byteLength('{"v":1}\n') + Buffer.byteLength(extraLine)
       await appendFile(activeFile, extraLine)
-      await utimes(dirname(activeFile), quietDate, quietDate)
 
       let resolveBypass!: (fn: ((path: string) => boolean) | null) => void
       const bypassStatReuse = new Promise<((path: string) => boolean) | null>((resolve) => {
@@ -664,25 +663,26 @@ describe('session discovery quiet directory layout cache', () => {
       })
       const lstatSpy = vi.spyOn(wslFs, 'wslGatedLstat')
       const statSpy = vi.spyOn(wslFs, 'wslGatedStat')
+      const readdirSpy = vi.spyOn(wslFs, 'wslGatedReaddir')
+      const bucketLstats = () =>
+        lstatSpy.mock.calls.filter(([p]) => p === activeDir || p === quietDir)
+      const fileStats = () =>
+        statSpy.mock.calls.filter(([p]) => p.endsWith('.jsonl')).map(([p]) => p)
       statCache.beginPass(QUIET_CUTOFF_MS, true)
       const pending = runDiscover(bypassStatReuse)
       await vi.waitFor(() => {
-        expect(
-          lstatSpy.mock.calls.filter(([p]) => p === dirname(activeFile) || p === dirname(quietFile))
-        ).toHaveLength(2)
+        expect(bucketLstats()).toHaveLength(2)
       })
-      expect(statSpy.mock.calls.filter(([p]) => p.endsWith('.jsonl'))).toHaveLength(0)
+      expect(fileStats()).toEqual([])
 
       resolveBypass((path) => path === activeFile)
       const result = await pending
       statCache.endPass()
-      expect(statSpy.mock.calls.filter(([p]) => p.endsWith('.jsonl')).map(([p]) => p)).toEqual([
-        activeFile
-      ])
+      expect(readdirSpy.mock.calls.filter(([p]) => p.startsWith(root))).toHaveLength(0)
+      expect(fileStats()).toEqual([activeFile])
+      const quietBytes = committed.get(quietFile)?.sizeBytes
       expect(result.files.find((f) => f.path === activeFile)?.sizeBytes).toBe(expectedBytes)
-      expect(result.files.find((f) => f.path === quietFile)?.sizeBytes).toBe(
-        committed.get(quietFile)?.sizeBytes
-      )
+      expect(result.files.find((f) => f.path === quietFile)?.sizeBytes).toBe(quietBytes)
     } finally {
       await rm(root, { recursive: true, force: true })
     }

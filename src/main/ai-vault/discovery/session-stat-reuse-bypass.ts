@@ -35,15 +35,19 @@ export class StatReuseBypass {
     this.deferred.length = 0
   }
 
-  async resolveReusable(
+  resolveReusable(
     reused: SessionDiscoveredFile | undefined,
     path: string
-  ): Promise<SessionDiscoveredFile | undefined> {
+  ): SessionDiscoveredFile | undefined | Promise<SessionDiscoveredFile | undefined> {
     if (!reused) {
       return undefined
     }
-    await this.waitReady()
-    return this.matcher?.(path) ? undefined : reused
+    if (this.resolved || !this.ready) {
+      return this.hooks.signal?.aborted || this.matcher?.(path) ? undefined : reused
+    }
+    return this.ready.then(() =>
+      this.hooks.signal?.aborted || this.matcher?.(path) ? undefined : reused
+    )
   }
 
   queueReused(reused: SessionDiscoveredFile): void | Promise<void> {

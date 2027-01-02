@@ -236,10 +236,14 @@ export async function discoverFiles(args: {
   }
 
   async function observe(path: string): Promise<SessionFileObservation[]> {
-    const reused = await statReuseBypass.resolveReusable(
+    const maybeReused = statReuseBypass.resolveReusable(
       statCache?.reusable(path, allowZeroDevice),
       path
     )
+    const reused = maybeReused && 'then' in maybeReused ? await maybeReused : maybeReused
+    if (!reused && args.signal?.aborted) {
+      return []
+    }
     const seen = reused ?? (await observeSessionFile(path, args.contentDependencyPath, args.signal))
     if (!reused) {
       statCache?.observed(path, 'file' in seen ? seen : null)
