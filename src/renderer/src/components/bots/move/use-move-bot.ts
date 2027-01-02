@@ -27,15 +27,17 @@ function botMoveQuestionText(
       : tools.map(botToolTitle))
   ]
   return [
-    t('bots.move.ask.comesAlong', '{{name}}’s chats, memory and automations come along.', { name }),
+    copiesGoogle
+      ? t(
+          'bots.move.ask.comesAlongGoogle',
+          '{{name}}’s chats, memory, automations and a copy of its Google sign-in come along.',
+          { name }
+        )
+      : t('bots.move.ask.comesAlong', '{{name}}’s chats, memory and automations come along.', {
+          name
+        }),
     names.length > 0 &&
       t('bots.move.ask.signIn', 'You’ll sign in to {{apps}} again.', { apps: listed(names) }),
-    copiesGoogle &&
-      t(
-        'bots.move.ask.google',
-        'The Google accounts that it uses will be signed in on {{computer}} too, also for other bots there.',
-        { computer }
-      ),
     agent === 'missing' &&
       t(
         'bots.move.ask.agentMissing',

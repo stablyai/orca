@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { botLarkApps, botTelegramBots, type Bot } from '#shared/bot-types'
 import type { BotMoveIdentity } from '#shared/bots/move/bot-move'
 import type { BotMoveStepReply } from '#shared/rpc-contract/bot-move-step'
+import { getSecretStore } from '#shared/secure-storage/secret-store'
 import { parseJsonOrNull } from '#shared/json/parse-json-or-null'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
@@ -61,8 +62,12 @@ const LARK = 'lark:'
 /** By move, and only in memory: after a stop the new computer makes another one. */
 const keys = new Map<string, { key: ReturnType<typeof createConnectLoginKey>; parts: string[] }>()
 
+/** Whether all of them can be locked away here. Google and the chat apps would else be saved as plain text. */
+export const canKeepSignIns = (): boolean =>
+  canSeal() && getSecretStore().isEncryptionAvailable('electron-sync')
+
 export function signInKey({ moveId }: BotMoveIdentity): BotMoveStepReply {
-  if (!canSeal()) {
+  if (!canKeepSignIns()) {
     return { key: null }
   }
   const key = createConnectLoginKey()
@@ -114,12 +119,12 @@ export async function keepSignIns(
   { records, telegramHostLifecycle, larkHostLifecycle }: Apps
 ): Promise<BotMoveStepReply> {
   const held = keys.get(moveId)
-  if (!held) {
+  if (!held || part !== held.parts.length || !canKeepSignIns()) {
     return { reason: 'changed' }
   }
-  held.parts[part] = sealed
+  held.parts.push(sealed)
   if (part < of - 1) {
-    return { kept: [] }
+    return { kept: [], isWhole: false }
   }
   const text = openWithKey(held.key, held.parts.join(''))
   const signIns = SignIns.safeParse(parseJsonOrNull(text ?? '')).data
@@ -138,11 +143,11 @@ export async function keepSignIns(
     lark && (await larkHostLifecycle?.ensureStarted())
   ] as const
   if (telegram && hosts[0]?.status === 'ready') {
-    const its = await keepTelegramBots(hosts[0].host, updateBot, telegram)
+    const its = await keepTelegramBots(hosts[0].host, updateBot, bot, telegram)
     kept.push(...its.map((id) => TELEGRAM + id))
   }
   if (lark && hosts[1]?.status === 'ready') {
-    const its = await keepLarkApps(hosts[1].host, updateBot, lark)
+    const its = await keepLarkApps(hosts[1].host, updateBot, bot, lark)
     kept.push(...its.map((id) => LARK + id))
   }
   if (google) {
@@ -151,8 +156,8 @@ export async function keepSignIns(
   // The old computer forgets what it hears of, so the bot's settings have to be on disk first.
   await records.written()
   keys.delete(moveId)
-  // Where the app is off, the sign-in stays behind. One that couldn't start gets another try with all of it.
-  return hosts.some((host) => host?.status === 'failed') ? { reason: 'busy' } : { kept }
+  // Where the app is off, its sign-in stays behind. One that couldn't start gets another try.
+  return { kept, isWhole: !hosts.some((host) => host?.status === 'failed') }
 }
 
 export async function forgetSignIns(
@@ -163,12 +168,10 @@ export async function forgetSignIns(
   const its = (kind: string) =>
     kept.flatMap((each) => (each.startsWith(kind) ? [each.slice(kind.length)] : []))
   await forgetBotToolEntries(botHomeFolder(bot), its(TOOL))
-  if (its(TELEGRAM).length > 0) {
-    const host = await telegramHostLifecycle?.startIfConfigured()
-    await (host && forgetMovedTelegramBots(host, bot.id, its(TELEGRAM)))
+  if (telegramHostLifecycle && its(TELEGRAM).length > 0) {
+    await forgetMovedTelegramBots(telegramHostLifecycle, bot.id, its(TELEGRAM))
   }
-  if (its(LARK).length > 0) {
-    const host = await larkHostLifecycle?.startIfConfigured()
-    await (host && forgetMovedLarkApps(host, bot.id, its(LARK)))
+  if (larkHostLifecycle && its(LARK).length > 0) {
+    await forgetMovedLarkApps(larkHostLifecycle, bot.id, its(LARK))
   }
 }

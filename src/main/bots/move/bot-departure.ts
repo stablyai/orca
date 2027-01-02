@@ -232,11 +232,6 @@ export function botDepartures(
     /** Says that the other computer may take it, and later how that stands. */
     open: (move: Move) => ask(move, 'open'),
     hear: (move: Move) => ask(move),
-    /** The record that stayed here of a bot that went with this move. */
-    wentWith: ({ botId, moveId }: Move) => {
-      const row = rowOf(botId)
-      return row?.move.moveId === moveId && row.state === 'gone' ? row.bot : undefined
-    },
     /** What the other computer doesn't have of a bot that went. */
     leftBehind: (botId: string) => rowOf(botId)?.left,
     callOff,

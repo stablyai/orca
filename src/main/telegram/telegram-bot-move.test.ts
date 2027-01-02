@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { BotSchema, type Bot } from '#shared/bot-types'
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
 import { forgetMovedTelegramBots, keepTelegramBots, telegramBotsToMove } from './telegram-bot-move'
+import { defaultTelegramCredentialStorePath } from './telegram-credential-store'
 import { TelegramHostService } from './telegram-host-service'
 
 const TOKEN = ['777001', `TEST_ONLY_scout_${'a'.repeat(20)}`].join(':')
@@ -52,8 +53,12 @@ async function computer(name: string) {
   const update = async (_: string, edit: (saved: Bot) => Partial<Bot>) => {
     bot = { ...bot, ...edit(bot) }
   }
-  return { host, update, links: () => bot.telegramBots }
+  return { host, update, bot: () => bot }
 }
+const lifecycleOf = (host: TelegramHostService | null) => ({
+  startIfConfigured: async () => host,
+  credentialFilePath: () => defaultTelegramCredentialStorePath(join(dir, 'old'))
+})
 const write = (id: number) =>
   fake.pushUpdate(TOKEN, {
     update_id: id,
@@ -96,17 +101,17 @@ it.each([false, true])(
     await vi.waitFor(() => expect(old.host.stateStore.getOffset(ID)).toBe(11))
     old.host.leaveBot('bot-scout')
     const sent = await telegramBotsToMove(old.host, 'bot-scout', isBrief)
-    await keepTelegramBots(next.host, next.update, sent)
+    await keepTelegramBots(next.host, next.update, next.bot(), sent)
     expect(next.host.stateStore.hasClaimed(ID, 'u:10')).toBe(true)
     write(11)
     await vi.waitFor(() => expect(next.host.stateStore.getOffset(ID)).toBe(12))
     expect(old.host.stateStore.getOffset(ID)).toBe(11)
-    expect(next.links()).toMatchObject([{ telegramBotId: ID, ownerTelegramUserId: '5' }])
+    expect(next.bot().telegramBots).toMatchObject([{ telegramBotId: ID, ownerTelegramUserId: '5' }])
 
     // The answer got lost and it is asked again: what the new one did since stays.
-    await keepTelegramBots(next.host, next.update, sent)
+    await keepTelegramBots(next.host, next.update, next.bot(), sent)
     expect(next.host.stateStore.getOffset(ID)).toBe(12)
-    await forgetMovedTelegramBots(old.host, 'bot-scout', [ID])
+    await forgetMovedTelegramBots(lifecycleOf(old.host), 'bot-scout', [ID])
     expect(await old.host.credentialStore.getBot(ID)).toBeNull()
     expect(await next.host.credentialStore.getBot(ID)).not.toBeNull()
   }
@@ -123,8 +128,27 @@ it('stays on the old computer when the bot has no room for it on the new one', a
   await old.host.attachBot(CREDENTIAL)
   old.host.leaveBot('bot-scout')
   const sent = await telegramBotsToMove(old.host, 'bot-scout', false)
-  const kept = await keepTelegramBots(next.host, next.update, sent)
-  await forgetMovedTelegramBots(old.host, 'bot-scout', kept)
+  const kept = await keepTelegramBots(next.host, next.update, next.bot(), sent)
+  await forgetMovedTelegramBots(lifecycleOf(old.host), 'bot-scout', kept)
   expect(kept).toEqual([])
   expect(await old.host.credentialStore.getBot(ID)).not.toBeNull()
+})
+
+// Else it would answer from both as soon as Telegram is on again there.
+it('is forgotten on the old computer also while Telegram is off there', async () => {
+  const old = await computer('old')
+  await old.host.attachBot(CREDENTIAL)
+  old.host.leaveBot('bot-scout')
+  await forgetMovedTelegramBots(lifecycleOf(null), 'bot-scout', [ID])
+  expect(await old.host.credentialStore.getBot(ID)).toBeNull()
+})
+
+// The person may have got a new token since the bot left here.
+it('takes the place of an older copy that the new computer still has', async () => {
+  const [old, next] = [await computer('old'), await computer('new')]
+  await next.host.credentialStore.saveBot({ ...CREDENTIAL, ownerUserId: '4' })
+  await old.host.attachBot(CREDENTIAL)
+  const sent = await telegramBotsToMove(old.host, 'bot-scout', false)
+  await keepTelegramBots(next.host, next.update, next.bot(), sent)
+  expect((await next.host.credentialStore.getBot(ID))?.ownerUserId).toBe('5')
 })

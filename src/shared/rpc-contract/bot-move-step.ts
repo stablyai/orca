@@ -105,8 +105,8 @@ export const BotMoveStepReply = lazyZodSchema(() =>
     z.strictObject({ key: z.string().nullable() }),
     /** `isWhole`: false while some of them can't be read there, so it is asked again later. */
     z.strictObject({ sealed: z.string(), isWhole: z.boolean() }),
-    /** Each sign-in that is saved there now. */
-    z.strictObject({ kept: z.array(z.string()) }),
+    /** Each sign-in that is saved there now. `isWhole`: false while another one could be later. */
+    z.strictObject({ kept: z.array(z.string()), isWhole: z.boolean() }),
     /** Null while it is signed out. */
     z.strictObject({ account: z.string().nullable() }),
     z.strictObject({

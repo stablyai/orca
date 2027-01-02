@@ -86,7 +86,10 @@ it('brings what Orca signed in to, readable only for the new computer', async ()
   const sent = await sealed()
   const text = sent + Buffer.from(sent, 'base64url').toString('latin1')
   expect(text).not.toMatch(/from-old|OWNER_SECRET/)
-  expect(await keep(sent)).toEqual({ kept: ['tool:notes', 'tool:tasks'] })
+  expect(await keep(sent)).toEqual({
+    kept: ['tool:notes', 'tool:tasks'],
+    isWhole: true
+  })
   expect(tokenIn('new')).toBe('from-old')
   expect(readBotToolCredential(join(root, 'new'), 'notes')?.headers).toEqual({
     authorization: SECRET
@@ -107,9 +110,9 @@ it('keeps it on the old computer until the new one said what it kept', async () 
 // One message takes 1 MiB: what a busy bot knows of its chats is more.
 it('keeps what comes in pieces once all of them are there', async () => {
   const sent = await sealed()
-  expect(await keep(sent.slice(0, 100), 0, 2)).toEqual({ kept: [] })
+  expect(await keep(sent.slice(0, 100), 0, 2)).toMatchObject({ kept: [] })
   expect(tokenIn('new')).toBeUndefined()
-  expect(await keep(sent.slice(100), 1, 2)).toEqual({ kept: ['tool:notes', 'tool:tasks'] })
+  expect(await keep(sent.slice(100), 1, 2)).toMatchObject({ kept: ['tool:notes', 'tool:tasks'] })
   expect(tokenIn('new')).toBe('from-old')
 })
 

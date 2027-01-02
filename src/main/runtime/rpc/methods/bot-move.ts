@@ -14,8 +14,13 @@ import { forPerson, runStep, streamMove } from './chat-move'
 import { cancelBotMove, startBotMove } from './bot-move-driver'
 import { chatWork } from './chat-move-check'
 import { BotFolderRefused } from '../../../bots/move/bot-move-folder'
-import { forgetSignIns, keepSignIns, sealSignIns, signInKey } from './bot-move-sign-ins'
-import { canSeal } from '../../../bots/tools/bot-tool-credential-envelope'
+import {
+  canKeepSignIns,
+  forgetSignIns,
+  keepSignIns,
+  sealSignIns,
+  signInKey
+} from './bot-move-sign-ins'
 import { handOverSignIns } from './bot-move-hand-over'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { botMoveTools } from '../../../bots/move/bot-move-tools'
@@ -89,7 +94,7 @@ async function runBotStep(
     const env = await resolveHostStructuredAgentLaunchEnvironment(step.agent, settings)
     return {
       programs: [...(await findCommandsOnLocalPath(step.programs, { env }))],
-      keeps: canSeal()
+      keeps: canKeepSignIns()
     }
   }
   const botId = 'botId' in step ? step.botId : step.move.botId
@@ -142,31 +147,35 @@ async function runBotStep(
     }
     case 'give-up':
       return { answer: await arrivals.cancel(step.move) }
-    case 'sign-in-key':
-      return signInKey(step.move)
+    case 'sign-in-key': {
+      const isSettled = await arrivals.settled(step.move.moveId)
+      if (records.movedWith(step.move)) {
+        return signInKey(step.move)
+      }
+      // Deleted there, or gone on to a third computer.
+      const isNoMore = isSettled && !records.list().some(({ id }) => id === botId)
+      return isNoMore ? { key: null } : { reason: 'busy' }
+    }
     case 'hand-over': {
       const state = await departures.hear(step.move)
-      const bot = departures.wentWith(step.move)
+      const bot = records.movedWith(step.move)
       return bot
         ? sealSignIns(bot, step.key, ctx.runtime.parts.bots)
-        : typeof state === 'string'
+        : typeof state === 'string' && state !== 'gone'
           ? { state }
-          : (state ?? { refused: 'bot_move_unreachable' })
-    }
-    case 'keep': {
-      const isSettled = await arrivals.settled(step.move.moveId)
-      const bot = records.list().find(({ id, deleting }) => id === botId && !deleting)
-      // Deleted there, or gone on to a third computer.
-      return bot
-        ? keepSignIns(step.move, step, bot, ctx.runtime.parts.bots)
-        : isSettled
-          ? { kept: [] }
           : { reason: 'busy' }
     }
+    case 'keep': {
+      const bot = records.movedWith(step.move)
+      return bot ? keepSignIns(step.move, step, bot, ctx.runtime.parts.bots) : { reason: 'busy' }
+    }
     case 'forget': {
-      const bot = departures.wentWith(step.move)
-      await (bot && forgetSignIns(bot, step.kept, ctx.runtime.parts.bots))
-      return { kept: [] }
+      const bot = records.movedWith(step.move)
+      if (!bot) {
+        return { reason: 'busy' }
+      }
+      await forgetSignIns(bot, step.kept, ctx.runtime.parts.bots)
+      return { kept: [], isWhole: true }
     }
   }
 }
