@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
+import { evaluatePayerDemand } from '#shared/agent-accounts/next-account-in-order'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   buildUsageReadingSeriesKey,
@@ -14,6 +15,7 @@ import { UsageReadingsStore } from '../readings/usage-readings-store'
 import { RateLimitService } from './rate-limit-service'
 import { isIdenticalClaudeObservation } from './service-claude-freshness'
 import { applyStalePolicy } from './service-result-policy'
+import { STALE_THRESHOLD_MS } from './service-types'
 
 vi.mock('../providers/claude/claude-active-usage-fetch', () => ({
   fetchActiveClaudeRateLimits: vi.fn()
@@ -438,4 +440,71 @@ it('hydrates eligible inactive Claude accounts from persisted readings on start'
     weekly: { usedPercent: 96 },
     usageMetadata: { failureKind: 'network', hydrated: true }
   })
+})
+
+it('hydrates sub-100 persisted Claude readings as 99% rather than spent after restart', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'orca-claude-sub100-'))
+  const filePath = join(dir, 'orca-usage-readings.json')
+  const authAt = START - 3_600_000
+  const win = (windowMinutes: number, resetOffsetMs: number) => ({
+    usedPercent: 99.6,
+    windowMinutes,
+    resetsAt: START + resetOffsetMs,
+    resetDescription: null
+  })
+  const writer = new UsageReadingsStore(filePath, { now: () => START })
+  writer.recordProviderLimits(
+    LOCAL_USAGE_READINGS_HOST_ID,
+    {
+      provider: 'claude',
+      status: 'ok',
+      updatedAt: START - 300_000,
+      error: null,
+      session: win(300, 7_200_000),
+      weekly: win(10080, 86_400_000)
+    },
+    'acct-backup'
+  )
+  await writer.flush()
+  writer.stop()
+
+  vi.useFakeTimers()
+  vi.setSystemTime(START)
+  const store = new UsageReadingsStore(filePath, { now: () => START })
+  const service = new RateLimitService()
+  onTestFinished(() => {
+    service.stop()
+    store.stop()
+    vi.useRealTimers()
+    rmSync(dir, { recursive: true, force: true })
+  })
+  service.setProviderUsagePolicyResolver((p) => (p === 'claude' ? 'enabled' : 'disabled'))
+  service.setReadingsStore(store)
+  service.setInactiveClaudeAccountsResolver(() => [
+    { id: 'acct-backup', lastAuthenticatedAt: authAt }
+  ])
+  const hydrated = new Promise<void>((resolve) => {
+    const off = service.onUsageRevision(() => {
+      off()
+      resolve()
+    })
+  })
+  service.start({ fetchImmediately: false })
+  await hydrated
+
+  const reading =
+    (await service.getState()).inactiveClaudeAccounts.find((a) => a.accountId === 'acct-backup')
+      ?.rateLimits ?? null
+  expect(reading).toMatchObject({
+    status: 'ok',
+    session: { usedPercent: 99 },
+    weekly: { usedPercent: 99 },
+    usageMetadata: { hydrated: true }
+  })
+  expect(
+    evaluatePayerDemand({ provider: 'claude', scope: 'ordinary' }, reading, START, {
+      auth: { lastAuthenticatedAt: authAt },
+      staleMs: STALE_THRESHOLD_MS
+    })
+  ).toEqual({ status: 'unknown' })
 })

@@ -5,11 +5,11 @@ import path from 'node:path'
 import {
   normalizeAgentProviderSession,
   type AgentProviderSessionMetadata
-} from '../agent-session/lifecycle/agent-session-resume'
-import type { AgentHookEventPayload } from './listener-event'
-import { scanFileRegionsBackwardAsync } from './reverse-file-region-scan'
-import { TRANSCRIPT_CHUNK_BYTES } from './transcript-reader'
-import { isCompletedClaudeTurn } from './providers/claude/transcripts/claude-completed-turn'
+} from '../../../../agent-session/lifecycle/agent-session-resume'
+import type { AgentHookEventPayload } from '../../../listener-event'
+import { scanFileRegionsBackwardAsync } from '../../../reverse-file-region-scan'
+import { TRANSCRIPT_CHUNK_BYTES } from '../../../transcript-reader'
+import { isCompletedClaudeTurn } from '../transcripts/claude-completed-turn'
 
 const FIRST_SCAN_BYTES = 1024 * 1024
 // Why: a rescan reads only what was appended, plus enough to re-read a line split at the old end.

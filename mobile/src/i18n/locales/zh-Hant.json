@@ -4638,7 +4638,10 @@
       "conversationOpenElsewhere": "此聊天已在其他應用程式、終端機或聊天中開啟。請先在該處關閉，然後再試一次。",
       "conversationHeldByOrcaServer": "Orca 自己的 Codex 伺服器仍佔用此對話。請關閉其他 Codex 聊天，等待約兩分鐘後再試一次。",
       "permissionCheckUnavailable": "{{agent}} 無法檢查工具權限。部分操作未執行。你可以繼續在此聊天中對話。",
-      "antigravityAuthUnreachable": "Antigravity 無法連線至 Google 以驗證你的登入狀態。"
+      "antigravityAuthUnreachable": "Antigravity 無法連線至 Google 以驗證你的登入狀態。",
+      "promptAnswerInvalidDate": "「{{field}}」需要有效日期（YYYY-MM-DD）。",
+      "promptAnswerInvalidDateTime": "「{{field}}」需要含時區偏移的有效日期與時間（YYYY-MM-DDTHH:MM:SSZ）。",
+      "promptAnswerInvalidValue": "「{{field}}」不是有效的回答。"
     },
     "fileReader": {
       "copyReviewNotes": "複製審查備註",
@@ -5142,7 +5145,8 @@
       "pickDropsApprovals": "該代理程式無法在執行前詢問，而此聊天會請求核准，因此聊天會維持使用原本的代理程式。",
       "pickUnavailable": "執行此聊天的電腦無法使用所選的代理程式，因此會維持使用目前的代理程式。請在該電腦安裝該代理程式或選擇其他代理程式。",
       "workerTaskOpen": "此對話仍有未完成的工作者任務。",
-      "waitForWorkerTask": "請在該任務結束後再試一次。"
+      "waitForWorkerTask": "請在該任務結束後再試一次。",
+      "promptAnswerInvalid": "此回答無效。"
     },
     "workerAutoClose": {
       "changeFailed": "無法變更自動關閉設定。請再試一次。",
@@ -5466,8 +5470,12 @@
     },
     "nativeChatText": {
       "heading": "文字",
-      "footer": "在聊天中用雙指縮放文字。",
+      "footer": "每個聊天的選單中也有「文字大小」。",
       "size": "文字大小",
+      "smaller": "縮小文字",
+      "larger": "放大文字",
+      "sizeReset": "重設",
+      "sizeEverywhere": "套用至所有聊天。",
       "sizeDefault": "預設",
       "sizePoints": "{{size}} pt",
       "sizeSpoken": "{{size}} 點",
@@ -8877,6 +8885,7 @@
       "reachSlack": "以 {{name}} 的身分在 Slack 中傳送訊息",
       "reachGitHub": "以你的身分在 GitHub 上留言、審查和推送",
       "reachGitHubAs": "以 {{account}} 的身分在 GitHub 上留言、審查和推送",
+      "reachGitHubAsBots": "以 orca-bots 的身分在 GitHub 上工作",
       "reachGoogleEmail": "讀取和傳送你的郵件",
       "reachGoogleCalendar": "使用你的日曆",
       "reachGoogleDrive": "使用你的雲端硬碟檔案",
@@ -9563,7 +9572,8 @@
         "issueClosed": "當議題關閉時",
         "deployFinished": "當部署完成時",
         "securityAlert": "收到安全性警示時",
-        "workflowFinished": "當工作流程執行完成時"
+        "workflowFinished": "當工作流程執行完成時",
+        "releasePublished": "發布新版本時"
       },
       "linear": {
         "assigned": "當在 Linear 被指派時",

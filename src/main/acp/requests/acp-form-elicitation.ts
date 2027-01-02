@@ -5,6 +5,11 @@ import {
   isValidAgentSessionQuestionAnswers,
   legacyAgentSessionQuestionAnswers
 } from '../../../shared/agent-session/requests/prompts/agent-session-question-answer'
+import {
+  readAgentSessionPromptAnswerProblem,
+  withPromptAnswerProblem,
+  type AgentSessionPromptAnswerProblem
+} from '#shared/agent-session/failures/agent-session-prompt-answer-problem'
 import type { AgentJournalQuestion } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   MAX_JOURNAL_GROUPED_PROMPT_QUESTIONS,
@@ -79,11 +84,19 @@ function isNumberField(property: Property): boolean {
 const isoDate = lazyZodSchema(() => z.iso.date())
 const isoDateTime = lazyZodSchema(() => z.iso.datetime({ offset: true }))
 
-function dateFieldSchema({ type, format }: Property): z.ZodType<string> | undefined {
+function dateFieldFormat({ type, format }: Property): 'date' | 'date-time' | undefined {
   if (type !== 'string') {
     return undefined
   }
-  return format === 'date' ? isoDate : format === 'date-time' ? isoDateTime : undefined
+  return format === 'date' || format === 'date-time' ? format : undefined
+}
+
+function dateFieldSchema(format: 'date' | 'date-time'): z.ZodType<string> {
+  return format === 'date' ? isoDate : isoDateTime
+}
+
+function fieldLabel(key: string, property: Property): string {
+  return property.title?.trim() || key
 }
 
 // Number() also accepts hexadecimal, binary and octal literals. Only decimal answers belong here.
@@ -121,32 +134,52 @@ function hasNumberAnswer({ type, minimum, maximum }: Property): boolean {
   return integer ? Math.ceil(low) <= Math.floor(high) : low <= high
 }
 
-function outOfBounds(property: Property): AcpRpcError {
-  return new AcpRpcError(-32602, `Expected a valid ${property.type} within the requested bounds`)
+function invalidFieldAnswer(
+  property: Property,
+  problem: AgentSessionPromptAnswerProblem
+): AcpRpcError {
+  const normalized = readAgentSessionPromptAnswerProblem(problem)
+  const label = normalized ? ` for "${normalized.field}"` : ''
+  const message =
+    problem.kind === 'invalidDate'
+      ? `Expected a valid date (YYYY-MM-DD)${label}`
+      : problem.kind === 'invalidDateTime'
+        ? `Expected a valid date-time with a time-zone offset (YYYY-MM-DDTHH:MM:SSZ)${label}`
+        : `Expected a valid ${property.type} within the requested bounds${label}`
+  const error = new AcpRpcError(-32602, message)
+  return normalized ? withPromptAnswerProblem(error, normalized) : error
 }
 
-function withinLimits<T extends string | string[]>(property: Property, answer: T): T {
+function withinLimits<T extends string | string[]>(
+  property: Property,
+  answer: T,
+  field: string
+): T {
   const list = property.type === 'array'
   const min = (list ? property.minItems : property.minLength) ?? 0
   const max = (list ? property.maxItems : property.maxLength) ?? Infinity
   // Form schemas count characters rather than UTF-16 units.
   const count = Array.from<string>(answer).length
   if (count < min || count > max) {
-    throw outOfBounds(property)
+    throw invalidFieldAnswer(property, { kind: 'invalidValue', field })
   }
   return answer
 }
 
-function textFieldValue(property: Property, text: string): number | string {
+function textFieldValue(property: Property, text: string, field: string): number | string {
   if (!isNumberField(property)) {
-    if (dateFieldSchema(property)?.safeParse(text).success === false) {
-      throw outOfBounds(property)
+    const format = dateFieldFormat(property)
+    if (format && dateFieldSchema(format).safeParse(text).success === false) {
+      throw invalidFieldAnswer(property, {
+        kind: format === 'date' ? 'invalidDate' : 'invalidDateTime',
+        field
+      })
     }
-    return withinLimits(property, text)
+    return withinLimits(property, text, field)
   }
   const value = parseNumberField(property, text)
   if (value === undefined) {
-    throw outOfBounds(property)
+    throw invalidFieldAnswer(property, { kind: 'invalidValue', field })
   }
   return value
 }
@@ -329,7 +362,9 @@ export function acpFormElicitationPresentation(
       ...(!choices
         ? {
             freeTextInput: {
-              ...(isNumberField(property) || (required.has(key) && (property.minLength ?? 0) >= 1)
+              ...(isNumberField(property) ||
+              (required.has(key) &&
+                ((property.minLength ?? 0) >= 1 || dateFieldFormat(property) !== undefined))
                 ? {}
                 : { allowEmpty: true }),
               ...defaultText(property),
@@ -376,11 +411,13 @@ export function acpFormElicitationPresentation(
           continue
         }
         if (!choices) {
-          const text = answer.other ?? ''
+          const raw = answer.other ?? ''
           const property = properties[key]!
+          const isDate = dateFieldFormat(property) !== undefined
+          const text = isDate ? raw.trim() : raw
           // A blank optional field is left out when its minimum or date format rules out an empty answer.
-          if (text || !question.skippable || !(property.minLength || dateFieldSchema(property))) {
-            content[key] = textFieldValue(property, text)
+          if (text || !question.skippable || !(property.minLength || isDate)) {
+            content[key] = textFieldValue(property, text, fieldLabel(key, property))
           }
           continue
         }
@@ -396,13 +433,15 @@ export function acpFormElicitationPresentation(
         if (question.multiSelect) {
           // Companion text alone answers an optional list, which is left out when it can't be empty.
           if (values.length > 0 || !properties[key]!.minItems) {
-            content[key] = withinLimits(properties[key]!, values)
+            content[key] = withinLimits(properties[key]!, values, fieldLabel(key, properties[key]!))
           }
         } else if (values[0] !== undefined) {
           content[key] = properties[key]!.type === 'boolean' ? values[0] === 'true' : values[0]
         }
         if (otherKey && answer.other?.trim()) {
-          content[otherKey] = textFieldValue(properties[otherKey]!, answer.other)
+          const otherProperty = properties[otherKey]!
+          const otherLabel = otherProperty.title?.trim() || fieldLabel(key, properties[key]!)
+          content[otherKey] = textFieldValue(otherProperty, answer.other, otherLabel)
         }
       }
       for (const key of keys.slice(MAX_JOURNAL_GROUPED_PROMPT_QUESTIONS)) {

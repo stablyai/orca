@@ -104,36 +104,45 @@ export function useStructuredAgentSessionHistoryWindow(
     [epoch, read, shown]
   )
 
-  const loadOlder = useCallback(async (): Promise<NativeChatOlderPageResult> => {
-    const cursor = shown && oldestStructuredAgentSessionCursor(shown.state)
-    if (!shown || !cursor || !shown.state.hasOlder) {
-      return shown ? 'exhausted' : 'superseded'
-    }
-    setPending(shown.generation)
-    const result = await read(cursor).catch(() => null)
-    if (shownGeneration.current !== shown.generation) {
-      return 'superseded'
-    }
-    setPending(null)
-    if (!result?.ok) {
-      return 'failed'
-    }
-    const action = { type: 'older-page', requestedCursor: cursor, page: result.page } as const
-    const grown = reduceStructuredAgentSession(shown.state, action)
-    // One reduction: a concurrent page for this window landed first only when the state moved on.
-    setShown((current) =>
-      current?.generation !== shown.generation
-        ? current
-        : {
-            ...current,
-            state:
-              current.state === shown.state
-                ? grown
-                : reduceStructuredAgentSession(current.state, action)
-          }
-    )
-    return grown.items.length > shown.state.items.length ? 'applied' : 'exhausted'
-  }, [read, shown])
+  const loadOlder = useCallback(
+    async (bound?: { shouldStop?: () => boolean }): Promise<NativeChatOlderPageResult> => {
+      const cursor = shown && oldestStructuredAgentSessionCursor(shown.state)
+      if (!shown || !cursor || !shown.state.hasOlder) {
+        return shown ? 'exhausted' : 'superseded'
+      }
+      if (bound?.shouldStop?.()) {
+        return 'superseded'
+      }
+      setPending(shown.generation)
+      const result = await read(cursor).catch(() => null)
+      if (shownGeneration.current !== shown.generation) {
+        return 'superseded'
+      }
+      setPending(null)
+      if (bound?.shouldStop?.()) {
+        return 'superseded'
+      }
+      if (!result?.ok) {
+        return 'failed'
+      }
+      const action = { type: 'older-page', requestedCursor: cursor, page: result.page } as const
+      const grown = reduceStructuredAgentSession(shown.state, action)
+      // One reduction: a concurrent page for this window landed first only when the state moved on.
+      setShown((current) =>
+        current?.generation !== shown.generation
+          ? current
+          : {
+              ...current,
+              state:
+                current.state === shown.state
+                  ? grown
+                  : reduceStructuredAgentSession(current.state, action)
+            }
+      )
+      return grown.items.length > shown.state.items.length ? 'applied' : 'exhausted'
+    },
+    [read, shown]
+  )
 
   return {
     state: shown?.state ?? null,

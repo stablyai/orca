@@ -18,6 +18,7 @@ import {
 import type { Bot } from '#shared/bot-types'
 import {
   BOT_ACCESS_COPY,
+  gitHubReachCopy,
   ownNameCopy,
   type BotAccessCopyId
 } from '#shared/bots/access/bot-access-copy'
@@ -196,7 +197,7 @@ function reachWords(
       return {
         title:
           line.connector === 'github' && gitHubAs
-            ? copy(t, 'reachGitHubAs', { account: gitHubAs })
+            ? copy(t, gitHubReachCopy(gitHubAs), { account: gitHubAs })
             : ownNameIn
               ? copy(t, 'reachOwnName', { name: bot.name, service: ownNameIn })
               : copy(t, CONNECTOR_REACH_COPY[line.connector], { name: bot.name }),

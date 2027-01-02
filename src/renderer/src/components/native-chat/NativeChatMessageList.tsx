@@ -1,4 +1,5 @@
 import type { NativeChatMessageListProps } from './native-chat-message-list-props'
+import { nativeChatTranscriptOuterClass } from './appearance/native-chat-appearance-style'
 import { NativeChatNeedsYouIsland } from './bot-items/NativeChatNeedsYouIsland'
 import { NativeChatTranscriptViewport } from './NativeChatTranscriptViewport'
 import { useNativeChatToolRunScroll as useToolRunScroll } from './viewport/scroll/native-chat-transcript-scroll-context'
@@ -56,7 +57,6 @@ import { useNativeChatTranscriptScroll } from './viewport/scroll/use-native-chat
 import { useNativeChatOlderHistoryAutoload } from './viewport/history/use-native-chat-older-history-autoload'
 import { NativeChatOlderHistoryRow } from './viewport/history/NativeChatOlderHistoryRow'
 import { useNativeChatSelectionHoldsPlace } from './viewport/history/use-native-chat-selection-holds-place'
-import { useNativeChatEndStanding } from './viewport/history/use-native-chat-end-standing'
 import { NativeChatLatestLoadingLine } from './viewport/history/NativeChatLatestLoadingLine'
 import { useNativeChatLatestWait } from './viewport/history/use-native-chat-latest-wait'
 import { useNativeChatMessageRail } from './viewport/rail/use-native-chat-message-rail'
@@ -152,7 +152,6 @@ export function NativeChatMessageList({
   // Pending reads cannot page, and failed ones only by hand; recovery remounts the sentinel to recheck its range.
   const showOlderHistory =
     hasMore && (session.readPhase === 'ready' || catchUp === 'failed') && scope.pagesHistory
-  const endStanding = useNativeChatEndStanding(hasMore, scope, transcriptKey)
   // Ids never change with a reply's text, so the set holds while one streams.
   const saved = turnRows.structureMessages ?? messages
   const loadedMessageIds = useMemo(() => new Set(saved.map(({ id }) => id)), [saved])
@@ -309,8 +308,9 @@ export function NativeChatMessageList({
     hasMore: showOlderHistory,
     autoLoad: historyRetention.autoLoadHistory,
     pausesFill: historyRetention.selecting,
+    selectionRootRef: contentRef,
     catchUp: historyRetention.autoLoadCatchUp,
-    fillsWhileWaiting: endStanding.stands && latestWait,
+    fillsWhileWaiting: !scope.inSheet && latestWait,
     onManualLoad: readerLeavesEnd,
     loadingEarlier: paging,
     loadEarlier
@@ -454,10 +454,9 @@ export function NativeChatMessageList({
                 quiet={latestWait}
               />
             )}
-            <div className={endStanding.outerClass}>
+            <div className={nativeChatTranscriptOuterClass(scope.inSheet)}>
               <NativeChatTranscriptColumn
                 ref={measureContent}
-                className={endStanding.columnClass}
                 botFindUnfolded={transcript.botChat ? transcript.unfoldedForFind : undefined}
               >
                 {scope.lead}

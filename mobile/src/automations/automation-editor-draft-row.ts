@@ -3,6 +3,7 @@ import { canonicalJson } from '#shared/json/canonical-json'
 import {
   durableDraftRow,
   durableDraftRowKey,
+  fitsDeviceStore,
   pageDraftRowBackend,
   type DurableDraftRow
 } from '../drafts/durable-draft-rows'
@@ -48,44 +49,117 @@ const formSchema = draftSchema.partial({
 const sentSchema = z.object({
   sent: z.object({
     creationKey: z.string(),
-    form: formSchema,
+    form: formSchema.optional(),
     firstForm: formSchema.optional(),
     priorForms: z.array(formSchema).optional(),
+    trimmed: z.boolean().optional(),
     untouched: formSchema
   })
 })
 
-/** A new automation as sent under its key; `firstForm`/`priorForms` preserve earlier sends (absent in older records), and `untouched` is the form its saved edits are laid over. */
+/** A new automation as sent under its key; `firstForm`/`priorForms` preserve distinct earlier sends (omitted when equal to `form` or trimmed for storage), and `untouched` is the form its saved edits are laid over. */
 type SentAutomation = {
   creationKey: string
-  form: AutomationDraft
+  form?: AutomationDraft
   firstForm?: AutomationDraft
   priorForms?: AutomationDraft[]
+  trimmed?: boolean
   untouched: AutomationDraft
 }
 
+type SentAutomationInput = Omit<SentAutomation, 'form'> & { form: AutomationDraft }
+
 const MAX_PRIOR_SENT_FORMS = 8
 
-function collectPriorForms(previous: SentAutomation, nextForm: AutomationDraft): AutomationDraft[] {
+function normalizeSentAutomation(
+  sent: SentAutomationInput,
+  previous?: SentAutomation
+): SentAutomation {
+  const sameKey = previous?.creationKey === sent.creationKey
+  const firstCandidate = sameKey
+    ? (previous.firstForm ?? previous.form ?? sent.firstForm ?? sent.form)
+    : (sent.firstForm ?? sent.form)
+  const formJson = canonicalJson(sent.form)
+  const firstForm = canonicalJson(firstCandidate) === formJson ? undefined : firstCandidate
+  const seen = new Set<string>([formJson])
+  if (firstForm) {
+    seen.add(canonicalJson(firstForm))
+  }
   const candidates = [
-    previous.firstForm ?? previous.form,
-    ...(previous.priorForms ?? []),
-    previous.form
+    ...(sameKey
+      ? [
+          ...(previous.firstForm ? [previous.firstForm] : []),
+          ...(previous.priorForms ?? []),
+          ...(previous.form ? [previous.form] : [])
+        ]
+      : []),
+    ...(sent.firstForm ? [sent.firstForm] : []),
+    ...(sent.priorForms ?? [])
   ]
-  const nextJson = canonicalJson(nextForm)
-  const seen = new Set<string>([nextJson])
   const unique: AutomationDraft[] = []
-  for (const form of candidates) {
-    const json = canonicalJson(form)
+  for (const candidate of candidates) {
+    const json = canonicalJson(candidate)
     if (!seen.has(json)) {
       seen.add(json)
-      unique.push(form)
+      unique.push(candidate)
     }
   }
-  if (unique.length <= MAX_PRIOR_SENT_FORMS) {
-    return unique
+  const priorForms =
+    unique.length > MAX_PRIOR_SENT_FORMS ? unique.slice(-MAX_PRIOR_SENT_FORMS) : unique
+  const trimmed = Boolean(sent.trimmed) || (sameKey && Boolean(previous.trimmed))
+  return {
+    creationKey: sent.creationKey,
+    form: sent.form,
+    ...(firstForm ? { firstForm } : {}),
+    ...(priorForms.length > 0 ? { priorForms } : {}),
+    ...(trimmed ? { trimmed: true } : {}),
+    untouched: sent.untouched
   }
-  return [unique[0]!, ...unique.slice(-(MAX_PRIOR_SENT_FORMS - 1))]
+}
+
+/** Progressively trims oldest sent history so latest `edits` (and `creationKey` when room allows) stay under the store cap. */
+function shrinkAutomationEditorDraft(value: unknown): unknown {
+  if (!value || typeof value !== 'object' || Array.isArray(value) || !('sent' in value)) {
+    return null
+  }
+  const edits = editsSchema.safeParse(value)
+  if (!edits.success || Object.keys(edits.data).length === 0) {
+    return null
+  }
+  const parsedSent = sentSchema.safeParse(value)
+  if (!parsedSent.success) {
+    return edits.data
+  }
+  const { sent } = parsedSent.data
+  if (sent.priorForms && sent.priorForms.length > 0) {
+    const remaining = sent.priorForms.slice(Math.ceil(sent.priorForms.length / 2))
+    const { priorForms: _dropped, ...rest } = sent
+    return {
+      ...edits.data,
+      sent: {
+        ...rest,
+        ...(remaining.length > 0 ? { priorForms: remaining } : {}),
+        trimmed: true
+      }
+    }
+  }
+  if (sent.firstForm !== undefined) {
+    const { firstForm: _dropped, priorForms: _empty, ...rest } = sent
+    return { ...edits.data, sent: { ...rest, trimmed: true } }
+  }
+  if (sent.form !== undefined) {
+    const { form: _dropped, priorForms: _empty, ...rest } = sent
+    return { ...edits.data, sent: { ...rest, trimmed: true } }
+  }
+  return edits.data
+}
+
+function fitAutomationEditorDraft(value: unknown): unknown {
+  let kept = value
+  while (kept !== null && !fitsDeviceStore(kept)) {
+    kept = shrinkAutomationEditorDraft(kept)
+  }
+  return kept
 }
 
 type Slot = {
@@ -145,7 +219,7 @@ function slotFor(key: string): Slot {
       row: durableDraftRow(key, {
         backend: () => {
           void readTextStarts(key)
-          return pageDraftRowBackend(key)
+          return pageDraftRowBackend(key, { shrinkOverCap: shrinkAutomationEditorDraft })
         },
         snapshot: () => savedSlot(created),
         saved: (unchanged) => {
@@ -164,7 +238,12 @@ function slotFor(key: string): Slot {
         },
         // As a whole: a setup from one page and a workspace from the other wouldn't fit together.
         adopt: (saved, before) => {
-          if (canonicalJson(savedSlot(created)) === canonicalJson(before)) {
+          if (canonicalJson(savedSlot(created)) !== canonicalJson(before)) {
+            return
+          }
+          // A row past the store's cap comes back shrunk, which is no other page's doing.
+          const kept = before == null ? null : fitAutomationEditorDraft(before)
+          if (canonicalJson(saved) !== canonicalJson(kept)) {
             const replaced = created.edits ?? {}
             created.edits = editsSchema.safeParse(saved).data ?? null
             created.sent = sentSchema.safeParse(saved).data?.sent
@@ -221,18 +300,11 @@ export function saveAutomationEditorDraft(
 }
 
 /** Saved before the new automation goes out, so the same form can't make a second one after a restart. */
-export async function keepSentAutomation(key: string, sent: SentAutomation): Promise<void> {
+export async function keepSentAutomation(key: string, sent: SentAutomationInput): Promise<void> {
   const slot = slotFor(key)
   // Sent again under the same key, earlier sent forms stay: the computer may have made any of them,
   // while `form` tracks the latest retry so reverting to an earlier form still counts as an edit.
-  slot.sent =
-    slot.sent?.creationKey === sent.creationKey
-      ? {
-          ...sent,
-          firstForm: slot.sent.firstForm ?? slot.sent.form,
-          priorForms: collectPriorForms(slot.sent, sent.form)
-        }
-      : sent
+  slot.sent = normalizeSentAutomation(sent, slot.sent)
   slot.row.save('immediate')
   await slot.row.load()
 }
