@@ -1,5 +1,6 @@
 // Updates in a row with chats open, each in its own process as a real update is. Every service that
 // still holds a chat must keep its launchd slot, its agent and its address until that chat closes.
+import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -108,7 +109,8 @@ async function startChat(chat: string): Promise<void> {
 
 async function proveChatAnswers(chat: string): Promise<void> {
   const { client, relayId } = await findChat(chat)
-  const question = `${chat}-${profile.version}`
+  // Attaching replays earlier answers, so each question must be new.
+  const question = `${chat}-${randomUUID()}`
   let output = ''
   const stopListening = client.onEvent((event) => (output += JSON.stringify(event)))
   await client.request('relayAttach', { relayId, fromSeq: 1, policy: KEPT })
