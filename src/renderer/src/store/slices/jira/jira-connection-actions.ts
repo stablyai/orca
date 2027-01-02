@@ -112,7 +112,13 @@ export function createJiraConnectionActions(
           isCurrentJiraRuntimeContext(contextKey, get().settings)
         ) {
           set((state) =>
-            jiraStatusUpdate(state, contextKey, { connected: true, viewer: result.viewer })
+            jiraStatusUpdate(
+              state,
+              contextKey,
+              { connected: true, viewer: result.viewer },
+              // It lacks the saved sites, so a failed read below must not keep it.
+              { jiraStatusContextKey: null }
+            )
           )
           void get().checkJiraConnection()
         } else if (result.ok) {
