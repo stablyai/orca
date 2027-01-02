@@ -39,6 +39,7 @@ export type ThreadRecord = ThreadIdentity & {
 
 export type ThreadRecords = Readonly<Record<string, ThreadRecord>>
 
+/** Of threads, and as many bare deletes: neither may push out the other before desktops hear of it. */
 const MAX_RECORDS = 300
 const SETTLE_AFTER_MS = 7 * 24 * 60 * 60 * 1000
 
@@ -144,6 +145,9 @@ export function lastLook(
   return newTurn || (row.personSentAt ?? 0) > last.at ? undefined : last
 }
 
+const isBareDelete = ({ choice, last }: ThreadRecord): boolean =>
+  choice?.state === 'deleted' && !last
+
 /**
  * Saves a record under its final key, in place of the ones its pane had before. A snoozed one is never dropped.
  * `floor`: the time of the newest one that was.
@@ -156,15 +160,20 @@ export function putThreadRecord(
   const others = Object.entries(records)
     .filter(([key, old]) => key !== threadKey(record) && !sameThread(old, record))
     .sort(([, a], [, b]) => threadStamp(b) - threadStamp(a))
-  const past = others.slice(MAX_RECORDS - 1)
-  const dropped = past.find(([, old]) => !isSnoozed(old))
+  const dropped = [true, false].flatMap((bare) =>
+    others
+      .filter(([, old]) => isBareDelete(old) === bare)
+      .slice(isBareDelete(record) === bare ? MAX_RECORDS - 1 : MAX_RECORDS)
+      .filter(([, old]) => !isSnoozed(old))
+  )
   return {
     records: Object.fromEntries([
       [threadKey(record), record],
-      ...others.slice(0, MAX_RECORDS - 1),
-      ...past.filter(([, old]) => isSnoozed(old))
+      ...others.filter((entry) => !dropped.includes(entry))
     ]),
-    ...(dropped ? { floor: threadStamp(dropped[1]) } : {})
+    ...(dropped.length > 0
+      ? { floor: Math.max(...dropped.map(([, old]) => threadStamp(old))) }
+      : {})
   }
 }
 
