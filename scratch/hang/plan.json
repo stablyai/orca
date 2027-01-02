@@ -1,51 +1,63 @@
 [
   {
     "arch": "x64",
-    "part": "pilot-i1",
+    "part": "pilot-k",
+    "rows": "fence_open+fence_aged",
+    "rounds": 1,
+    "first": 1
+  },
+  {
+    "arch": "x64",
+    "part": "pilot-l",
+    "rows": "sleep_lock_drop+sleep_launch_drop+sleep_wait_drop",
+    "rounds": 1,
+    "first": 1
+  },
+  {
+    "arch": "x64",
+    "part": "pilot-m",
+    "rows": "sleep_lock_holder+sleep_launch_holder+sleep_wait_holder",
+    "rounds": 1,
+    "first": 1
+  },
+  {
+    "arch": "x64",
+    "part": "pilot-n",
+    "rows": "reused",
+    "rounds": 1,
+    "first": 1
+  },
+  {
+    "arch": "arm64",
+    "part": "pilot-k",
+    "rows": "fence_open+fence_aged",
+    "rounds": 1,
+    "first": 1
+  },
+  {
+    "arch": "arm64",
+    "part": "pilot-l",
+    "rows": "sleep_lock_drop+sleep_launch_drop+sleep_wait_drop",
+    "rounds": 1,
+    "first": 1
+  },
+  {
+    "arch": "arm64",
+    "part": "pilot-m",
+    "rows": "sleep_lock_holder+sleep_launch_holder+sleep_wait_holder",
+    "rounds": 1,
+    "first": 1
+  },
+  {
+    "arch": "arm64",
+    "part": "pilot-n",
     "rows": "reused",
     "rounds": 1,
     "first": 1
   },
   {
     "arch": "x64",
-    "part": "pilot-i2",
-    "rows": "reused",
-    "rounds": 1,
-    "first": 2
-  },
-  {
-    "arch": "x64",
-    "part": "pilot-j1",
-    "script": "owner",
-    "rows": "bun+node",
-    "rounds": 1,
-    "first": 1
-  },
-  {
-    "arch": "x64",
-    "part": "pilot-j2",
-    "script": "owner",
-    "rows": "bun+node",
-    "rounds": 1,
-    "first": 2
-  },
-  {
-    "arch": "arm64",
-    "part": "pilot-i1",
-    "rows": "reused",
-    "rounds": 1,
-    "first": 1
-  },
-  {
-    "arch": "arm64",
-    "part": "pilot-i2",
-    "rows": "reused",
-    "rounds": 1,
-    "first": 2
-  },
-  {
-    "arch": "arm64",
-    "part": "pilot-j1",
+    "part": "pilot-o",
     "script": "owner",
     "rows": "bun+node",
     "rounds": 1,
@@ -53,10 +65,10 @@
   },
   {
     "arch": "arm64",
-    "part": "pilot-j2",
+    "part": "pilot-o",
     "script": "owner",
     "rows": "bun+node",
     "rounds": 1,
-    "first": 2
+    "first": 1
   }
 ]

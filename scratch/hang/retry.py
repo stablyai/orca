@@ -33,10 +33,11 @@ def alive_since(pid, at):
     return ticks is not None and abs(float(read('/proc/uptime').split()[0]) - ticks / os.sysconf('SC_CLK_TCK') - (time.time() - at)) < 3
 
 class Desktop:
-    def __init__(self, case, name, number, pairing, ssh_port=None):
+    def __init__(self, case, name, number, pairing, ssh_port=None, pause=None):
         self.case, self.name, self.events = case, name, []
         env = {'PATH': os.environ['PATH'], 'HOME': f'/tmp/desk-{case.user}-{name}', 'PROBE_KEY': KEY, 'ORCA_BACKGROUND_LAUNCH': '1', 'DO_NOT_TRACK': '1',
                'ORCA_TELEMETRY_DISABLED': '1', 'PROBE_SSH_PORT': str(ssh_port or os.environ.get('PROBE_SSH_PORT', '22')), 'PROBE_ENV': f'11111111-2222-4333-8444-{number:012d}'}
+        if pause: env['PROBE_PAUSE'] = pause
         os.makedirs(env['HOME'], exist_ok=True)
         self.process = subprocess.Popen([NODE_BIN, DESKTOP, case.user, pairing, str(case.port), str(24000 + number), env['HOME'] + '/data'],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=open(f'{case.dir}/desktop-{name}.err', 'w'), text=True, env=env)
@@ -342,7 +343,7 @@ def reuse(case, gap=3.0):
         other = subprocess.Popen(['sleep', '9000'], user=case.own.pw_uid, group=case.own.pw_gid, extra_groups=[])
         if other.pid == case.pid:
             case.other = (other, started(other.pid))
-            return case.note('reused', pid=other.pid, tries=tries, taken=taken, at=at, refreshed=refreshed, gap=round(at - refreshed, 2), lock_same=os.stat(lock).st_mtime == refreshed)
+            return case.note('reused', pid=other.pid, tries=tries, taken=taken, at=at, start_ticks=case.other[1], start_by_ticks=round(time.time() - float(read('/proc/uptime').split()[0]) + case.other[1] / os.sysconf('SC_CLK_TCK'), 2), refreshed=refreshed, gap=round(at - refreshed, 2), lock_same=os.stat(lock).st_mtime == refreshed)
         other.kill(); other.wait()
     case.note('reused', pid=None, tries=tries, taken=taken)
 
@@ -457,7 +458,104 @@ def slow_line(port, delay):
     threading.Thread(target=serve, daemon=True).start()
     return door.getsockname()[1]
 
-PAUSED_FOR = 1300
+def follow_sshd(case, port):
+    """Writes down, with the time, what that ssh server logs about this case's account from now on."""
+    path = f'{OUT}/sshd-{port}.log'
+    at = os.path.getsize(path)
+    def run():
+        nonlocal at
+        rest = ''
+        while not case.over.is_set():
+            with open(path, errors='replace') as f:
+                f.seek(at); text = f.read(); at = f.tell()
+            *lines, rest = (rest + text).split('\n')
+            for line in lines:
+                if re.search(rf'\b{case.user}\b', line):
+                    case.sshd.append([time.time(), port, line[:200]])
+            time.sleep(0.2)
+    case.sshd = []
+    helper(case, run)
+
+def server(case):
+    """The server that published, of either kind."""
+    if case.node(): return case.node()
+    try:
+        pid = int(read(f'{case.slot}/.orcad-pid'))
+        ready = next(json.loads(l) for l in read(f'{case.slot}/.orcad-readiness').splitlines() if 'orca_server_ready' in l)
+        return ready if ready['health']['pid'] == pid and started(pid) else None
+    except (OSError, StopIteration, ValueError, KeyError):
+        return None
+
+def on_host(case):
+    """Everything a start, a stop or a move writes on the host: content, and the time except for the lock the server refreshes."""
+    import hashlib
+    root, out = f'{case.home}/.orca-remote', {}
+    for path in sorted(glob.glob(f'{root}/*.json') + glob.glob(f'{root}/orcad-*/.orcad-*') + glob.glob(f'{root}/.orcad-activation-transaction/**', recursive=True, include_hidden=True) + [f'{case.data}/orcad.lock']):
+        try:
+            if os.path.isfile(path): out[path.replace(case.home, '~')] = [hashlib.sha256(read_bytes(path)).hexdigest()[:16], None if path.endswith('orcad.lock') else os.stat(path).st_mtime]
+        except OSError: pass
+    return out
+
+def asleep(case, point, cause):
+    """A desktop stops dead in the middle of a start and loses its lock to another one; then it goes on. `drop`: the host closes the silent connection.
+    `holder`: only the lock's holder ends, so the connection still works and the lock's own check has to stop it."""
+    def body():
+        case.prepare()
+        case.first_server()
+        before = case.daemons()
+        d = case.desktop()
+        case.connected(d)
+        case.stop_first()
+        port = 2223 if cause == 'holder' else 2222 if point == 'wait' else 2224
+        follow_sshd(case, port)
+        if point == 'wait': case.install_hang('loop-mid')
+        number = len(case.servers())
+        other = Desktop(case, 'starter', next(NEXT) + 500, case.pairing, port, point)
+        case.procs.append(other.process)
+        if not wait(lambda: other.last('paused-at'), 240, 0.02):
+            raise RuntimeError('the other desktop never came to that point')
+        root = f'{case.home}/{FENCE}/.install-lock'
+        token, holder = read(f'{root}/.orca-fence-owner').strip(), int(read(f'{root}/.holder-pid'))
+        case.note('asleep', point=point, cause=cause, state=read(f'/proc/{other.process.pid}/stat').rpartition(') ')[2][0], token=token, holder=holder, holder_alive=bool(started(holder)),
+                  marked=read(f'{root}/.holder-flock'), started_since=len(case.servers()) - number)
+        case.fence = []
+        if point == 'wait':
+            case.second_server()
+            helper(case, lambda: case.watch('loop-mid', 0))
+        else:
+            case.ticks = -1
+            helper(case, lambda: case.watch('none', 0))
+        helper(case, lambda: follow_fence(case))
+        if cause == 'holder':
+            time.sleep(2)
+            os.kill(holder, signal.SIGKILL)
+        if not wait(lambda: not started(holder), 900):
+            raise RuntimeError('the holder never ended')
+        case.note('holder-gone', at=time.time())
+        if point != 'wait':
+            time.sleep(1)
+            case.connect(d)
+        back = wait(lambda: server(case) and d.up(), 700)
+        soon = case.terminals('look') if server(case) else {'error': 'no server'}
+        time.sleep(5)
+        was, servers, at = on_host(case), case.servers(), time.time()
+        case.note('waking', at=at, back=back, servers=servers, sshd=list(case.sshd))
+        other.process.send_signal(signal.SIGCONT)
+        time.sleep(120)
+        now = on_host(case)
+        case.note('woken', at=at, servers=case.servers(), changed=sorted(k for k in {*was, *now} if was.get(k) != now.get(k)), files=len(was), fence=list(case.fence), sshd=list(case.sshd), state=read(f'/proc/{other.process.pid}/stat').rpartition(') ')[2][0])
+        later, after = case.terminals('look'), case.processes()
+        answer, typed, up = d.ask(), case.terminals('type'), server(case)
+        case.note('back', ok=back, answer=answer)
+        case.note('terminals', soon=soon, later=later, typed=typed)
+        case.note('printed', **{n: read(f'{case.home}/{n}.log').splitlines() for n in ('fast', 'slow', 'screen')})
+        log = f'{case.home}/.orca-remote/orcad-{NODE}/orcad.log'
+        case.note('moved', seen=case.seen, daemons_before=before, daemons_after=case.daemons(), programs_before=case.programs, programs_after=after, health=(up or {}).get('health'),
+                  goal_log=[l[:300] for l in (read(log) if os.path.exists(log) else '').splitlines() if '[daemon]' in l][-10:])
+    guarded(case, body)
+
+# Past the 20 minutes after which other paths take a lock by its age, and one more try at the slow pace.
+PAUSED_FOR = 1560
 def fenced(case, how):
     """Another desktop starts the server that hangs and keeps its start lock: paused, over a slow line, or gone with an update's journal there."""
     def body():
@@ -468,8 +566,9 @@ def fenced(case, how):
         case.connected(d)
         case.stop_first()
         case.install_hang('loop-mid')
+        if how in ('open', 'aged'): follow_sshd(case, 2223)
         ssh = int(os.environ.get('PROBE_SSH_PORT', '22'))
-        other = Desktop(case, 'starter', next(NEXT) + 500, case.pairing, slow_line(ssh, 1.0) if how == 'slow' else None)
+        other = Desktop(case, 'starter', next(NEXT) + 500, case.pairing, slow_line(ssh, 1.0) if how == 'slow' else 2223 if how in ('open', 'aged') else None)
         case.procs.append(other.process)
         if not wait(lambda: len(case.servers()) > 1, 240, 0.005):
             raise RuntimeError('the other desktop started no server')
@@ -477,7 +576,10 @@ def fenced(case, how):
         case.ticks = started(case.pid)
         # Later than the launch command itself, so only the lock's own holder is left.
         time.sleep(3 if how == 'slow' else 0.5)
-        if how == 'paused': other.process.send_signal(signal.SIGSTOP)
+        if how in ('open', 'aged'): other.process.send_signal(signal.SIGSTOP)
+        if how == 'aged':
+            old = time.time() - 1500
+            os.utime(f'{case.home}/{FENCE}/.install-lock', (old, old))
         if how == 'journal':
             case.note('journal', **case.drive('journal'))
             other.process.kill()
@@ -493,10 +595,11 @@ def fenced(case, how):
             # The other desktop gives its lock back once it has waited out the start.
             wait(lambda: case.fence[-1][1] != token, 420, 0.05)
         else:
-            time.sleep(PAUSED_FOR if how == 'paused' else 480)
+            time.sleep(PAUSED_FOR if how == 'open' else 480)
         until = time.time()
-        case.note('fence', how=how, began=at, until=until, seen=list(case.fence), limit=540)
-        if how == 'paused': other.process.send_signal(signal.SIGCONT)
+        case.note('fence', how=how, began=at, until=until, seen=list(case.fence), limit=540, sshd=list(case.sshd) if how in ('open', 'aged') else None,
+                  lock_age=round(until - os.stat(f'{case.home}/{FENCE}/.install-lock').st_mtime) if how in ('open', 'aged') else None)
+        if how in ('open', 'aged'): other.process.send_signal(signal.SIGCONT)
         if how == 'slow': other.process.kill()
         if how != 'journal':
             wait(lambda: case.node(), 600)
@@ -659,6 +762,8 @@ def run(row, n):
         hung(Retry(row, n), 'before', 'loop-mid', 0, late={'after': 5, 'before': 200}[part[1]])
     elif part[0] == 'fence':
         fenced(Retry(row, n), part[1])
+    elif part[0] == 'sleep':
+        asleep(Retry(row, n), part[1], part[2])
     elif part[0] == 'moved':
         moved_record(Retry(row, n))
     elif part[0] == 'pace':

@@ -21,7 +21,13 @@ for v in 1 2; do
 done
 sudo nohup python3 -m http.server 8099 --protocol HTTP/1.1 --bind 127.0.0.1 -d /rel/web >/dev/null 2>&1 &
 sudo ssh-keygen -q -t ed25519 -N '' -C probe -f /k/id
-sudo mkdir -p /run/sshd && sudo /usr/sbin/sshd -p 2222 -o MaxStartups=200:30:400 -o MaxSessions=60
+# 2222 as the machine is set up, 2223 never drops a silent client, 2224 drops one after about a minute. Each keeps its own log.
+many='-o MaxStartups=200:30:400 -o MaxSessions=60 -o LogLevel=VERBOSE'
+sudo mkdir -p /run/sshd
+sudo /usr/sbin/sshd -p 2222 $many -E /probe-out/sshd-2222.log
+sudo /usr/sbin/sshd -p 2223 $many -o ClientAliveInterval=0 -E /probe-out/sshd-2223.log
+sudo /usr/sbin/sshd -p 2224 $many -o ClientAliveInterval=15 -o ClientAliveCountMax=3 -E /probe-out/sshd-2224.log
+sudo sh -c "sshd -T | grep -iE 'clientalive|tcpkeepalive' | tee /probe-out/sshd-settings.txt"
 # For the desktop that uses the system's ssh.
 sleep 1; sudo mkdir -p -m 700 /root/.ssh && ssh-keyscan -p 2222 127.0.0.1 2>/dev/null | sudo tee -a /root/.ssh/known_hosts | wc -l
 uname -r; nproc; free -m | head -2; df -h / | tail -1; sudo systemctl start nfs-kernel-server || sudo service nfs-kernel-server start; cat /proc/fs/nfsd/versions || true

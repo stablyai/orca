@@ -5,6 +5,10 @@ from judge import finish, rows, terminals
 def one(events, kind):
     return next((e for e in events if e['kind'] == kind), None)
 
+def ended(sent, done):
+    """Whether `done` is the end of the command `sent`."""
+    return sent['what'] == done['what'] and abs(sent['t'] - done['began']) < 0.02
+
 def checks(desktop):
     """Every run of the check that took more than its first look, with what it said."""
     return [{'from': e['began'], 'to': e['t'], 'said': e['said']} for e in desktop if e['kind'] == 'exec-done' and e['what'] == 'check' and e['t'] - e['began'] > 4]
@@ -128,6 +132,12 @@ def judge(directory):
             if first[2]: bad.append('the holder was still there')
             demands |= {'everything as it was': all(s[1] == owner and s[4:] == first[4:] for s in kept['seen']) and not taken}
         else:
+            if kept['how'] in ('open', 'aged'):
+                gone = [l for t, _, l in kept['sshd'] if t <= kept['until'] and re.search(r'Timeout|closed|Disconnect|reset|error', l, re.I)]
+                facts |= {'lock age at the end': kept['lock_age'], 'asked past 20 minutes': sum(t - kept['began'] + (1500 if kept['how'] == 'aged' else 0) > 1200 for t in asked_for), 'ssh log': [l for _, _, l in kept['sshd']][:4]}
+                if not any('Accepted' in l for _, _, l in kept['sshd']): bad.append('the ssh log does not name the connection')
+                if gone: bad.append({'the connection did not stay open': gone})
+                if kept['lock_age'] < 1200 or not facts['asked past 20 minutes']: bad.append('nobody asked once the lock was 20 minutes old')
             if first[3] != 'held' or any(not s[2] for s in kept['seen'] if s[0] < end): bad.append('the holder was not there all the time')
             if not asked_for: bad.append('nobody asked for the lock')
             up = one(events, 'moved')
@@ -138,6 +148,32 @@ def judge(directory):
             demands |= {'lock never taken from a living desktop': not taken and (kept['how'] == 'slow' or end == kept['until']), 'server kept while the lock was held': all(s[6] for s in kept['seen'] if s[0] < end),
                         'back in time': back['ok'] and back['took'] <= kept['limit'] and bool(back['answer'] and back['answer']['ok']),
                         'terminals survive': not any(v is False for v in held.values())}
+    elif kind.startswith('sleep'):
+        sleep, waking, woken, up, back = (one(events, k) for k in ('asleep', 'waking', 'woken', 'moved', 'back'))
+        if not sleep or not waking or not woken or not up:
+            return name, 'INVALID', {**facts, 'bad': bad + ['ended early']}
+        other = rows(f'{directory}/desktop-starter.jsonl')
+        after = [e for e in other if e['t'] >= waking['at'] - 0.5]
+        dropped = [l for t, _, l in waking['sshd'] if re.search(r'Timeout|closed|Disconnect|reset', l, re.I)]
+        owners = [f[1] for f in woken['fence'] if f[0] < waking['at']]
+        acts = [e for e in after if e['kind'] == 'exec' and e['what'] in ('start', 'kill')]
+        done = [e for e in after if e['kind'] == 'exec-done']
+        held = next((e for e in after if e['kind'] in ('exec-done', 'exec-failed') and e.get('held')), None)
+        alive = lambda servers: [s[:2] for s in servers if s[3]]
+        shells = terminals(up, events, up['health'] or {})
+        facts |= {'paused at': (one(other, 'paused-at') or {}).get('head', '')[:80], 'ssh log': dropped[:3], 'lock hands': len(set(owners) - {None}), 'the command it was about to send': held and {k: held.get(k) for k in ('kind', 'what', 'lost', 'text')},
+                  'afterwards': [[round(e['t'] - waking['at'], 1), e['kind'], e.get('what') or e.get('status') or e.get('verification'), e.get('lost'), (e.get('text') or '')[:110]] for e in after if e['kind'] in ('exec-failed', 'console', 'ssh', 'ssh-connect', 'status') or e.get('lost')][:14],
+                  'changed on the host': woken['changed'], 'servers': woken['servers'], 'terminals': {k: v for k, v in shells.items() if v is not True}}
+        if sleep['state'] != 'T' or not sleep['holder_alive'] or sleep['marked'] != 'held' or sleep['started_since'] != (1 if sleep['point'] == 'wait' else 0): bad.append({'not asleep at that point': sleep})
+        if not any(e['kind'] == 'resumed' for e in after): bad.append('it never went on')
+        if (sleep['cause'] == 'drop') != bool(dropped): bad.append('the ssh log does not fit')
+        if not any(o not in (None, sleep['token']) for o in owners) or sleep['token'] in owners[-1:]: bad.append('the lock never changed hands')
+        if not waking['back'] or len(alive(waking['servers'])) != 1: bad.append('the other desktop was not served')
+        if sleep['cause'] == 'holder' and not held: bad.append('its next command never ended')
+        demands |= {'started and stopped nothing': all(any(ended(e, x) and x.get('lost') for x in done) or sleep['cause'] == 'drop' and not any(ended(e, x) for x in done) for e in acts) and len(woken['servers']) == len(waking['servers']),
+                    'wrote nothing': not woken['changed'], 'the same one server': len(alive(woken['servers'])) == 1 and alive(woken['servers']) == alive(waking['servers']),
+                    'never two servers at once': all(len(s[5]) <= 1 for s in up['seen']), 'terminals survive': not any(v is False for v in shells.values()), 'the other desktop still served': bool(back['answer'] and back['answer']['ok'])}
+        if sleep['cause'] == 'holder': demands['its next command was refused on the host'] = bool(held and held.get('lost'))
     elif kind.startswith('stopped'):
         down = one(events, 'still-down')
         if not down or down['watched'] < 600 and not down['started_since']:
@@ -190,7 +226,7 @@ def judge(directory):
     lost = [k for k, v in demands.items() if not v]
     # These count against the change even when the case itself went wrong.
     worst = {'no other process called hung', 'nothing stopped before that', 'never two servers at once', 'one stop, by one desktop', 'terminals survive', 'no start', 'the other process untouched',
-             'same server all the time', 'same server, now published', 'never called hung', 'the host is as the answer says', 'everything as it was', 'lock never taken from a living desktop', 'server kept while the lock was held'}
+             'same server all the time', 'same server, now published', 'never called hung', 'the host is as the answer says', 'everything as it was', 'lock never taken from a living desktop', 'server kept while the lock was held', 'started and stopped nothing', 'wrote nothing', 'the same one server', 'its next command was refused on the host'}
     return name, 'FAIL' if lost and not bad or worst & set(lost) else 'INVALID' if bad else 'PASS', {**facts, 'not met': lost, 'bad': bad}
 
 if __name__ == '__main__':

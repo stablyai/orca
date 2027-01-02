@@ -68,6 +68,12 @@ const unwrapped = (sent: string): string => {
     : sent
 }
 type Exec = typeof Client.prototype.exec
+// Where this desktop stops itself, like a laptop that goes to sleep: before the first command under its new lock,
+// before the command that starts the server, or before it waits for that server's port.
+const pauseAt = process.env.PROBE_PAUSE
+let holderAsked = false
+let startSent = false
+let resumed = false
 const exec = Client.prototype.exec as (...args: unknown[]) => Client
 Client.prototype.exec = function (this: Client, ...args: unknown[]) {
   const command = unwrapped(String(args[0]))
@@ -83,13 +89,30 @@ Client.prototype.exec = function (this: Client, ...args: unknown[]) {
           : command.includes('HOLDER_EXITED ')
             ? 'fence-asked'
             : 'other'
+  const isHolder = command.includes('orca-install-lock-holder') && command.includes('HOLDER_READY')
+  const reached =
+    (pauseAt === 'lock' && holderAsked && !isHolder && command.includes('.orca-fence-owner')) ||
+    (pauseAt === 'launch' && holderAsked && what === 'start') ||
+    (pauseAt === 'wait' && startSent && command.includes('orcad_readiness_wait_end'))
+  holderAsked ||= isHolder
+  startSent ||= what === 'start'
+  const held = reached && !resumed
+  if (held) {
+    say('paused-at', { point: pauseAt, what, head: plain(label).slice(0, 200) })
+    process.kill(process.pid, 'SIGSTOP')
+    resumed = true
+    say('resumed')
+  }
   const at = Date.now() / 1000
-  say('exec', { what, head: what === 'other' ? plain(label).slice(0, 110) : undefined })
+  say('exec', { what, held, head: what === 'other' ? plain(label).slice(0, 110) : undefined })
   const done = args.at(-1)
-  if (what !== 'other' && typeof done === 'function') {
+  if ((what !== 'other' || resumed) && typeof done === 'function') {
     // Only looks on as the bytes arrive: a 'data' listener here would start the stream before the product listens.
     args[args.length - 1] = (error: unknown, channel?: Readable) => {
       let text = ''
+      if (error) {
+        say('exec-failed', { what, held, text: plain(String(error)) })
+      }
       if (channel) {
         const push = channel.push
         channel.push = function (this: Readable, chunk: unknown, ...more: []) {
@@ -99,6 +122,8 @@ Client.prototype.exec = function (this: Client, ...args: unknown[]) {
         channel.on('close', () =>
           say('exec-done', {
             what,
+            held,
+            lost: text.includes('__ORCAD_FENCE_LOST__'),
             began: at,
             said:
               what === 'check'

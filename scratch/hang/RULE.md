@@ -373,3 +373,23 @@ Script changes:
 Changed limit: `reused` 480 s -> **485 s**. 61 for the server to end and its last refresh, 300 for the lock's age, 62 to the next try and through it (the pace is 60 s by then), 2 for its first steps, 25 for the start, 35 for the rest.
 
 The repeat, not counted: `reused`, `owner_bun` and `owner_node`, two cases each per chip.
+
+## A desktop that falls asleep with the lock; added before the next pilot
+
+`fence_paused` is replaced: it did not say whether the connection stayed open. Three ssh servers now run, each with its own log: port 2222 as the machine is set up, 2223 never drops a silent client, 2224 drops one after about a minute. What a log says about the case's account is written down with the time.
+
+| Row, per chip          | What happens                                                                                                                                          | Pilot |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| `fence_open`           | The desktop that started the hung server is paused for 1560 s on a connection that stays open: 20 minutes and one more try at the slow pace           | 1     |
+| `fence_aged`           | The same for 480 s, with the lock's folder time set 25 minutes back at the start                                                                      | 1     |
+| `sleep_<point>_drop`   | The desktop stops itself at that point, the host closes the connection, another desktop takes the lock and brings the host up, then the first goes on | 1     |
+| `sleep_<point>_holder` | The same, but only the lock's holder on the host is killed, so the connection still works and the next command reaches the host                       | 1     |
+
+Points: `lock`, right after it has the lock; `launch`, when it is about to send the command that starts the server; `wait`, the server started and hung, when it is about to wait for the port. At `lock` and `launch` no server runs, which the retry leaves alone by design, so the other desktop clicks Connect. At `wait` its retry acts by itself. `sleep_wait_drop` uses port 2222, to see what this machine's own settings do.
+
+- `fence_open`, `fence_aged`: as `fence_paused` before. INVALID if the ssh log shows the connection ending, or if nobody asked for the lock once it was 20 minutes old.
+- `sleep_*` PASS: after it goes on, for 120 s, the first desktop starts no server and stops none, no file of the lock, the journal, the records, the slots' process and port files or the server's lock changes, the same one server runs, never two at once, the terminals survive. In `_holder` rows the command it was about to send must be refused on the host by the lock's check.
+- `sleep_*` INVALID: not stopped at that point with the lock held, the lock never changed hands, the other desktop not served, or the ssh log does not fit: a closed connection in `_drop`, none in `_holder`.
+- The terminals are looked at as soon as the host is back.
+
+`reused`, `owner_*` run once more, now with the new process's start time in the record. The gap stays 3 s and not 5: in `reused` the desktop's first try comes 3 s after the server ends and checks the number about a second later.
