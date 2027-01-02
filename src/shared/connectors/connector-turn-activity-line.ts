@@ -1,4 +1,5 @@
 import { redactBotText, withoutUnsafeText } from '../bots/sharing/bot-text-scan'
+import { englishTranslate, type CopyTranslate } from '../i18n/english-translate'
 import { isCommandToolName } from '../native-chat/tools/native-chat-tool-activity'
 import { nativeChatCommandDescription } from '../native-chat/tools/native-chat-tool-input-text'
 import { describeToolInput, toolInputCommand } from '../native-chat/tools/native-chat-tool-summary'
@@ -8,6 +9,20 @@ import {
 } from './connector-turn-activity-contract'
 import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 import { redactLocalPaths } from './slack-local-paths'
+
+const CONNECTOR_TURN_ACTIVITY_COPY = {
+  Searching: ['searching', 'Searching'],
+  'Asking a helper': ['askingHelper', 'Asking a helper'],
+  'Running a command': ['runningCommand', 'Running a command'],
+  'Updating the plan': ['updatingPlan', 'Updating the plan'],
+  'Using a tool': ['usingTool', 'Using a tool'],
+  Using: ['using', 'Using {{detail}}'],
+  Reading: ['reading', 'Reading {{detail}}'],
+  'Looking at': ['lookingAt', 'Looking at {{detail}}'],
+  Editing: ['editing', 'Editing {{detail}}'],
+  Writing: ['writing', 'Writing {{detail}}'],
+  Listing: ['listing', 'Listing {{detail}}']
+} as const satisfies Record<ConnectorOwnActivity['line'], readonly [string, string]>
 
 // What a tool is doing, in words a thread's readers follow without knowing the tool. Keys are tool
 // names lowercased with separators dropped (read_file, ReadFile and Read.File are one).
@@ -91,8 +106,14 @@ function shareableText(text: string): string {
 export const ACTIVITY_STEP_LEFT_OUT = 'Step left out: it looked like it held a secret'
 
 /** A plan step's title as a thread shows it; the agent writes steps freely, so they are filtered as tool input is. */
-export function connectorTurnActivityStepTitle(content: string): string {
-  return clipActivityText(shareableText(content)) || ACTIVITY_STEP_LEFT_OUT
+export function connectorTurnActivityStepTitle(
+  content: string,
+  translate: CopyTranslate = englishTranslate
+): string {
+  return (
+    clipActivityText(shareableText(content)) ||
+    clipActivityText(translate('bots.threadActivity.stepLeftOut', ACTIVITY_STEP_LEFT_OUT))
+  )
 }
 
 /** The agent's words for a command. A mention loses only what makes it notify; an email address keeps its @. */
@@ -105,8 +126,11 @@ function commandWords(description: string): string {
 /** A shell command a call runs, with what the agent said it is for. */
 export type ConnectorTurnCommand = { description?: string }
 
-function ownLine(line: ConnectorOwnActivity['line'], detail?: string) {
-  const text = clipActivityText(detail ? `${line} ${detail}` : line)
+function ownLine(translate: CopyTranslate, line: ConnectorOwnActivity['line'], detail?: string) {
+  const [code, fallback] = CONNECTOR_TURN_ACTIVITY_COPY[line]
+  const text = clipActivityText(
+    translate(`bots.threadActivity.${code}`, fallback, detail ? { detail } : undefined)
+  )
   return { text, own: { line, ...(detail ? { detail: clipActivityText(detail) } : {}) } }
 }
 
@@ -136,7 +160,8 @@ export function connectorTurnCommand(
 export function connectorTurnActivityLine(
   toolName: string | undefined,
   toolInput: string | undefined,
-  command?: ConnectorTurnCommand
+  command?: ConnectorTurnCommand,
+  translate: CopyTranslate = englishTranslate
 ): { text: string; own?: ConnectorOwnActivity } | undefined {
   const name = toolName?.trim()
   if (!name) {
@@ -145,16 +170,16 @@ export function connectorTurnActivityLine(
   const key = toolKey(name)
   const fixed = FIXED_LINES.get(key)
   if (fixed) {
-    return ownLine(fixed)
+    return ownLine(translate, fixed)
   }
   if (command || isCommandToolName(name)) {
     const text = clipActivityText(commandWords(command?.description ?? ''))
-    return text ? { text } : ownLine('Running a command')
+    return text ? { text } : ownLine(translate, 'Running a command')
   }
   const input = (toolInput ?? '').trim().split(/\r?\n/, 1)[0]!.trim()
   const detail = shareableText(input)
   if (PLAN_TOOLS.has(key)) {
-    return ownLine('Updating the plan')
+    return ownLine(translate, 'Updating the plan')
   }
   if (key.startsWith('mcp')) {
     // mcp__server__tool: the server is what a reader knows.
@@ -162,13 +187,13 @@ export function connectorTurnActivityLine(
     const server = rawServer ? shareableText(rawServer) : ''
     const tool = rawTool ? shareableText(rawTool.replaceAll('_', ' ')) : ''
     return server
-      ? ownLine('Using', tool ? `${server} (${tool})` : server)
-      : ownLine('Using a tool')
+      ? ownLine(translate, 'Using', tool ? `${server} (${tool})` : server)
+      : ownLine(translate, 'Using a tool')
   }
   const verb = TOOL_VERBS.get(key)
   if (verb && detail && !SERIALIZED_INPUT.test(input)) {
-    return ownLine(verb, detail)
+    return ownLine(translate, verb, detail)
   }
   const safeName = PLAIN_TOOL_NAME.test(name) ? shareableText(name) : ''
-  return safeName ? ownLine('Using', safeName) : ownLine('Using a tool')
+  return safeName ? ownLine(translate, 'Using', safeName) : ownLine(translate, 'Using a tool')
 }

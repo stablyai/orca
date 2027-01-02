@@ -32320,6 +32320,20 @@
     "openDiff": "diff 열기"
   },
   "bots": {
+    "threadActivity": {
+      "askingHelper": "도우미에게 요청 중입니다",
+      "editing": "수정 중: {{detail}}",
+      "listing": "목록 확인 중: {{detail}}",
+      "lookingAt": "살펴보는 중: {{detail}}",
+      "reading": "읽는 중: {{detail}}",
+      "runningCommand": "명령을 실행 중입니다",
+      "searching": "검색 중입니다",
+      "stepLeftOut": "민감한 정보가 포함된 것 같아 이 단계를 숨깁니다",
+      "updatingPlan": "계획을 업데이트합니다",
+      "using": "{{detail}} 사용 중",
+      "usingTool": "도구를 사용 중입니다",
+      "writing": "작성 중: {{detail}}"
+    },
     "deepLink": {
       "missing": "이 대화는 이 컴퓨터에서 열려 있지 않습니다.",
       "unreachable": "{{hosts}}에 연결할 수 없습니다. 봇이 그곳에 있을 수 있으니 다시 연결되면 링크를 다시 여세요.",
