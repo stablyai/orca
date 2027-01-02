@@ -1,10 +1,16 @@
-const ORDER = ['outage', 'waiting', 'startFailed', 'notSent'] as const
+import { createContext } from 'react'
 
-type MobileNativeChatState = (typeof ORDER)[number]
+const ORDER = ['outage', 'waiting', 'paused', 'startFailed', 'limit', 'notSent'] as const
 
-/** The one thing a chat says is the matter, the first that applies. The others wait until it is over. */
+export type MobileNativeChatState = (typeof ORDER)[number]
+
+/** The one thing a chat says is the matter, the first that applies. The others wait until it is over.
+ *  Its header, its card and its transcript all go by this. */
 export function pickMobileNativeChatState(
   applies: Partial<Record<MobileNativeChatState, boolean>>
 ): MobileNativeChatState | null {
   return ORDER.find((state) => applies[state] === true) ?? null
 }
+
+/** The state the chat around a row says; null where nothing says one. */
+export const MobileNativeChatStateContext = createContext<MobileNativeChatState | null>(null)

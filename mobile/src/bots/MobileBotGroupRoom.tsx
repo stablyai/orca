@@ -60,6 +60,7 @@ import { useCalmOnline } from '../transport/connection/calm-connection-state'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { useMobileBotGroupDraft } from './use-mobile-bot-group-draft'
 import { useMobileBotGroupRoomError, useMobileBotGroupSend } from './use-mobile-bot-group-send'
+import { MobileNativeChatStateProvider } from '../session/native-chat/status/MobileNativeChatStateProvider'
 import { MobileNativeChatComposerNotices } from '../session/native-chat/status/MobileNativeChatComposerNotices'
 import type { MobileNativeChatHostOutage } from '../session/native-chat/status/mobile-native-chat-host-outage'
 import {
@@ -377,12 +378,13 @@ export function MobileBotGroupRoom({
             fontScale={noticeScale}
           />
         ) : null}
-        <MobileNativeChatComposerNotices
+        <MobileNativeChatStateProvider
           lockReason="disconnected"
           hostOutage={(itemsOpen && itemsOnPhone) || !data ? null : outage}
           error={roomError.message}
-          onDismissError={() => setError(null)}
-        />
+        >
+          <MobileNativeChatComposerNotices onDismissError={() => setError(null)} />
+        </MobileNativeChatStateProvider>
         <MobileBotGroupDictationScope dictation={dictation} client={client}>
           <MobileNativeChatComposer
             {...dictation.mic}
