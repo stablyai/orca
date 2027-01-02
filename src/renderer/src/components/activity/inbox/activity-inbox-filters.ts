@@ -18,6 +18,7 @@ import type { ActivityInboxEntry } from './activity-inbox-entries'
 import { needsActivityInboxAttention } from './activity-inbox-entry-state'
 import { agentShownMessage } from '#shared/agent-status/presentation/agent-shown-message'
 import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
+import { markdownPlainText } from '#shared/markdown/markdown-plain-text'
 
 export type { ActivityInboxStatusFilter }
 
@@ -139,8 +140,10 @@ function matchesActivityInboxSearch(
       ])
     }
     case 'question':
-      return includesQuery(searchQuery, [
+      // The row shows the context as plain text, so match that as well as the raw markdown.
+      return includesAllWords(searchWords, [
         botItemAskText(entry.question.ask),
+        entry.question.ask.context ? markdownPlainText(entry.question.ask.context) : null,
         formatAgentTypeLabel(entry.question.agentType),
         entry.where
       ])
