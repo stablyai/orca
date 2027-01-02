@@ -119,10 +119,15 @@ it('round-trips Claude scoped and shared rejections independently of arrival ord
       types: ['seven_day_overage_included'],
       expected: { blockers: [fable], window: 'weeklyModel', resetsAt: reset }
     },
-    ...['seven_day_opus', 'seven_day_sonnet'].map((type) => ({
-      types: [type],
-      expected: { blockers: [ordinary], window: 'weeklyModel', resetsAt: reset }
+    ...['opus', 'sonnet'].map((model) => ({
+      types: [`seven_day_${model}`],
+      expected: { blockers: [{ ...ordinary, model }], window: 'weeklyModel', resetsAt: reset }
     })),
+    // Both out at once are one blocker that names neither.
+    {
+      types: ['seven_day_opus', 'seven_day_sonnet'],
+      expected: { blockers: [ordinary], window: 'weeklyModel', resetsAt: reset }
+    },
     ...[false, true].map((reverse) => ({
       types: reverse
         ? ['five_hour', 'seven_day', 'seven_day_overage_included']

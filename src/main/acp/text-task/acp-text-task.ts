@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import type { StructuredAgentSessionAdapter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { ProviderAcquisitionStarts } from '../../provider-process/provider-acquisition-starts'
+import { createPausableDeadline } from '../../provider-process/provider-child'
 import { SOURCE_CONTROL_GENERATION_TIMEOUT_MS } from '../../text-generation/execution/source-control-generation-limits'
 import { acpPrivateTempConnect } from '../launch/acp-private-temp'
 import { resolveAcpTextTaskAskWrite } from '../launch/acp-launch-permission-modes'
@@ -15,7 +16,7 @@ import * as policy from './acp-text-task-policy'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
 import { isAcpToolWork } from '../session/acp-tool-free-run'
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
-import { grokTextTaskPreservesAccount, runGrokTextTask } from '../../grok/grok-text-task'
+import { grokTextTaskPreservesAccount, runGrokTextTask } from './grok-text-task'
 import { AcpWarmSidecarPool } from './acp-warm-sidecar-pool'
 
 type TextInput = Parameters<NonNullable<StructuredAgentSessionAdapter['generateText']>>[0]
@@ -85,11 +86,9 @@ export class AcpTextTasks {
         ? input.prompt
         : conversationNameTaskPrompt(input.prompt)
     const namingPrompt = spec.dialect.escapeContextCommands?.(taskPrompt) ?? taskPrompt
-    const deadlineAt = Date.now() + SOURCE_CONTROL_GENERATION_TIMEOUT_MS
-    const deadline = new AbortController()
-    const timer = setTimeout(
-      () => deadline.abort(new Error('Chat naming timed out')),
-      SOURCE_CONTROL_GENERATION_TIMEOUT_MS
+    const deadline = createPausableDeadline(
+      SOURCE_CONTROL_GENERATION_TIMEOUT_MS,
+      () => new Error('Chat naming timed out')
     )
     const signal = AbortSignal.any([parent, deadline.signal])
     const stale = Symbol('stale naming task')
@@ -181,6 +180,7 @@ export class AcpTextTasks {
           : Promise.resolve().then(() => (checkCurrent(), spawn(this.deps.connect))),
         signal
       )
+      deadline.hold(server)
       let output = ''
       let failureNoticed = false
       unsubscribe = server.subscribe((event) => {
@@ -228,7 +228,8 @@ export class AcpTextTasks {
           prompt: namingPrompt,
           sessionId,
           signal: taskSignal,
-          timeoutMs: Math.max(1, deadlineAt - Date.now())
+          timeoutMs: deadline.remainingMs(),
+          onChild: (child) => deadline.hold(child)
         })
       }
       starting = true
@@ -289,9 +290,8 @@ export class AcpTextTasks {
       }
       throw error
     } finally {
-      clearTimeout(timer)
+      deadline.dispose()
       unsubscribe()
-      deadline.abort()
       await policy.closeAcpTextTaskConnection({
         connection,
         sessionId,

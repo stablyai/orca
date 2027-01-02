@@ -21,7 +21,8 @@ export const ROLLOUT_FLAG_NAMES = [
   'journal-stored-output-writes',
   'journal-text-tail-writes',
   'legacy-journal-delete',
-  'settings-file'
+  'settings-file',
+  'mobile-paced-frames'
 ] as const
 export type RolloutFlagName = (typeof ROLLOUT_FLAG_NAMES)[number]
 
@@ -31,8 +32,12 @@ const BAKED_ON: ReadonlySet<RolloutFlagName> = new Set([
   'journal-text-tail-writes'
 ])
 
-// Irreversible work: off on every build, prerelease included, until the block admits a share.
-const BAKED_OFF: ReadonlySet<RolloutFlagName> = new Set(['legacy-journal-delete'])
+// Off on every build, prerelease included, until the block admits a share: work that can't be undone,
+// and the encrypted send path of every relayed phone.
+const BAKED_OFF: ReadonlySet<RolloutFlagName> = new Set([
+  'legacy-journal-delete',
+  'mobile-paced-frames'
+])
 
 /** Prerelease (hourly/team) builds dogfood each flip before any stable percentage. */
 export function bakedRolloutFlag(name: RolloutFlagName, appVersion: string): boolean {
@@ -99,7 +104,7 @@ function parseRolloutPatch(payload: unknown): RolloutPatch | null {
       if (parsed.success) {
         patch[name] = parsed.data
       } else if (!BAKED_OFF.has(name)) {
-        // Irreversible work drops to its baked off instead: the entry may be a revocation.
+        // These drop to their baked off instead: the entry may be a revocation.
         patch[name] = 'keep'
       }
     }

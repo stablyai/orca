@@ -86,6 +86,7 @@ const SHOW = defineMethod({
     const query = {
       ref: params.item,
       botId: params.botId,
+      saidBy: params.saidBy,
       newest,
       before,
       after,

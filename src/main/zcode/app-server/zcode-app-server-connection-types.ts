@@ -38,6 +38,7 @@ export type ZcodeAppServerHandlers = {
 export type ZcodeAppServerConnection = {
   readonly pid: number | undefined
   readonly closed: boolean
+  readonly pendingWrite?: Promise<void>
   readonly spawned: Promise<void>
   readonly stderrTail: () => string
   request: <T = unknown>(

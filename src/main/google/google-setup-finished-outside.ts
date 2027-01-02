@@ -3,11 +3,10 @@
 // already works for the setup, Orca records it from what it reads, so the run doesn't wait on a Done
 // the person may never see; the bot still can't claim it.
 import type { GoogleStatusView } from '../../shared/google/google-connect-types'
-import { GOOGLE_CHOICE_SERVICES } from '../../shared/google/google-scopes'
+import { botMayUseGoogleAccount, type BotGoogleAccess } from '#shared/google/google-bot-accounts'
 import {
-  googleSetupAccount,
   googleSetupDoneRefusal,
-  googleSetupKeyBlocker
+  googleSetupReadyAccount
 } from '../../shared/google/google-setup-blocker'
 import {
   GOOGLE_SETUP_STEPS,
@@ -30,47 +29,32 @@ const finished = (run: GoogleSetupRun, step: GoogleSetupStep): boolean => {
 /**
  * Steps a working sign-in shows are finished, once every chosen service is ready: handed steps before
  * the key, and connect when the account signed in through this setup's key somewhere else (Settings,
- * the CLI, an offer card).
+ * the CLI, an offer card) and the bot may use it.
  */
 export function googleSetupStepsFinishedOutside(
   run: GoogleSetupRun,
-  google: SetupGoogle
+  google: SetupGoogle,
+  access: BotGoogleAccess
 ): GoogleSetupStep[] {
-  const { client } = google
-  if (run.state !== 'running' || !client || !finished(run, 'client')) {
-    return []
-  }
-  const account = googleSetupAccount(run, google.accounts)
-  const chosen = run.services ?? []
-  const ready =
-    account !== null &&
-    chosen.length > 0 &&
-    account.status === 'connected' &&
-    !googleSetupKeyBlocker(run, google) &&
-    chosen.every((choice) =>
-      GOOGLE_CHOICE_SERVICES[choice].every((service) =>
-        account.services.some((entry) => entry.service === service && entry.state === 'ready')
-      )
-    )
-  // An older host names no app: a sign-in since the key was saved went through it.
-  const throughKey =
-    account !== null &&
-    (account.app ? account.app.clientId === client.clientId : account.connectedAt >= client.savedAt)
-  const connect = finished(run, 'connect') || throughKey
-  if (!ready || !connect) {
+  const account = run.state === 'running' ? googleSetupReadyAccount(run, google) : null
+  if (!account) {
     return []
   }
   const handed = BEFORE_KEY.filter((step) => run.steps[step]?.status === 'needs-user')
-  return finished(run, 'connect') ? handed : [...handed, 'connect']
+  // Only the owner's Add lets the bot use the account, so until then its card still waits.
+  return finished(run, 'connect') || !botMayUseGoogleAccount(access, account.email)
+    ? handed
+    : [...handed, 'connect']
 }
 
 /** Records those steps on the run as stored now (a request may have moved it since `run` was read). */
 export function markGoogleSetupFinishedOutside(
   run: GoogleSetupRun,
-  google: SetupGoogle
+  google: SetupGoogle,
+  access: BotGoogleAccess
 ): GoogleSetupRun {
   const stored = googleSetupRuns().get(run.botId) ?? run
-  const steps = googleSetupStepsFinishedOutside(stored, google)
+  const steps = googleSetupStepsFinishedOutside(stored, google, access)
   return steps.length > 0
     ? googleSetupRuns().apply(stored.botId, 'owner', { action: 'finished-outside', steps })
     : stored
@@ -81,16 +65,17 @@ export function markGoogleSetupFinishedOutside(
 export function reconcileGoogleSetupFinishedOutside(
   run: GoogleSetupRun | null,
   google: SetupGoogle | null,
+  access: BotGoogleAccess,
   chatSessionId: string | undefined
 ): GoogleSetupRun | null {
   if (!run || !google) {
     return run
   }
-  const marked = markGoogleSetupFinishedOutside(run, google)
+  const marked = markGoogleSetupFinishedOutside(run, google, access)
   const outside = GOOGLE_SETUP_STEPS.some(
     (step) => marked.steps[step]?.note === GOOGLE_SETUP_FINISHED_OUTSIDE_NOTE
   )
-  if (marked.state !== 'running' || !outside || googleSetupDoneRefusal(marked, google)) {
+  if (marked.state !== 'running' || !outside || googleSetupDoneRefusal(marked, google, access)) {
     return marked
   }
   const next = googleSetupRuns().apply(marked.botId, 'owner', { action: 'done' })

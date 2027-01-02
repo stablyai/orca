@@ -61,7 +61,11 @@ function isSafeIncludePath(relativePath: string): boolean {
     return false
   }
   const segments = relativePath.split('/')
-  return !segments.includes('..') && !segments.includes('') && segments[0] !== '.git'
+  return (
+    !segments.includes('..') &&
+    !segments.includes('') &&
+    !segments.some((segment) => segment.toLowerCase() === '.git')
+  )
 }
 
 async function readWorktreeIncludeFile(repoPath: string): Promise<string | null> {

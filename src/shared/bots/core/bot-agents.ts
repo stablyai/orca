@@ -5,7 +5,7 @@ import { isValidCustomAcpAgentId } from '../../acp/custom-acp-agents'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 /** Native-chat agents a bot cannot run on yet; each waits on a live check of its preamble delivery. */
-export const BOT_HELD_BACK_AGENTS = [] as const
+const BOT_HELD_BACK_AGENTS = [] as const
 
 /** Bots run in a native chat; every native-chat agent but the held-back ones. */
 export const BOT_AGENTS = [
@@ -49,6 +49,18 @@ export function isBuiltInBotAgent(agent: string): agent is BuiltInBotAgent {
 
 export function isValidBotAgent(agent: string): agent is BotAgent {
   return isBuiltInBotAgent(agent) || isValidCustomAcpAgentId(agent)
+}
+
+/** The form alone passes any well-formed id as a custom agent's, so whoever saves one asks whether it
+ *  names an agent on this host. */
+export function unknownBotAgentRefusal(
+  agent: string,
+  customAgents: readonly { id: string }[] = []
+): string | undefined {
+  const custom = customAgents.map((entry) => entry.id)
+  return isBuiltInBotAgent(agent) || custom.includes(agent)
+    ? undefined
+    : `Bots can't run on ${agent}; use one of: ${[...BOT_AGENTS, ...custom].join(', ')}.`
 }
 
 export const BotAgentSchema = lazyZodSchema(() =>

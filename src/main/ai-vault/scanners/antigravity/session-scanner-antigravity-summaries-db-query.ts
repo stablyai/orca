@@ -83,6 +83,56 @@ export function boundedConversationIds(conversationIds: readonly string[]): stri
   return [...requested]
 }
 
+type SummaryRow = {
+  id: string
+  /** The conversation's own workspace. */
+  workspace?: string
+  /** Set only when the conversation names no workspace, so the parent's counts. */
+  parentId?: string
+}
+
+/** Reads the conversations by primary key, a chunk per statement; rows without a usable id are left out. */
+function* readSummaryRows(
+  opened: Pick<OpenedAntigravitySummaryDb, 'db' | 'hasParent' | 'selectWorkspace'>,
+  ids: readonly string[]
+): Generator<SummaryRow> {
+  const { db, hasParent, selectWorkspace } = opened
+  for (let start = 0; start < ids.length; start += ID_QUERY_CHUNK) {
+    const chunk = ids.slice(start, start + ID_QUERY_CHUNK)
+    const placeholders = chunk.map(() => '?').join(', ')
+    const query = [
+      'SELECT conversation_id,',
+      `CASE WHEN typeof(workspace_uris) = 'text' AND octet_length(workspace_uris) <= ${MAX_WORKSPACE_URIS_JSON_BYTES} THEN workspace_uris ELSE NULL END AS workspace_uris,`,
+      `CASE WHEN typeof(workspace_uris) NOT IN ('null', 'text') OR (typeof(workspace_uris) = 'text' AND octet_length(workspace_uris) > ${MAX_WORKSPACE_URIS_JSON_BYTES}) THEN 1 ELSE 0 END AS workspace_uris_invalid`,
+      hasParent
+        ? `, CASE WHEN typeof(parent_conversation_id) = 'text' AND octet_length(parent_conversation_id) <= ${MAX_ID_LENGTH} THEN parent_conversation_id ELSE NULL END AS parent_conversation_id`
+        : '',
+      `FROM ${SUMMARY_TABLE}`,
+      `WHERE conversation_id IN (${placeholders})`
+    ].join(' ')
+    const statement = db.prepare(query)
+    for (const row of statement.iterate(...chunk)) {
+      const record = asRecord(row)
+      const id = record ? extractString(record.conversation_id) : null
+      if (!record || !id || id.length > MAX_ID_LENGTH) {
+        continue
+      }
+      const parsed =
+        record.workspace_uris_invalid === 1
+          ? ({ kind: 'explicit-unresolved' } as const)
+          : parseWorkspaceUrisColumn(record.workspace_uris, selectWorkspace)
+      if (parsed.kind === 'resolved' && parsed.path.length <= MAX_PATH_LENGTH) {
+        yield { id, workspace: parsed.path }
+      } else if (parsed.kind === 'empty' && hasParent) {
+        const parentId = extractString(record.parent_conversation_id)
+        if (parentId && parentId.length <= MAX_ID_LENGTH && parentId !== id) {
+          yield { id, parentId }
+        }
+      }
+    }
+  }
+}
+
 /**
  * Look up workspaces by primary key (plus bounded ancestor hops) against an open read-only DB.
  * Uses `octet_length` in SQL so embedded NUL bytes cannot bypass field size bounds, and caches
@@ -102,7 +152,7 @@ export function queryAntigravitySummaryWorkspaces(
   if (requested.size === 0) {
     return []
   }
-  const { db, hasParent, ancestorCache } = opened
+  const { ancestorCache } = opened
   const workspaceById = new Map<string, string>()
   const parentById = new Map<string, string>()
   const referencedParents = new Set<string>()
@@ -124,48 +174,24 @@ export function queryAntigravitySummaryWorkspaces(
       queried.add(id)
     }
     const nextFrontier = new Set<string>()
-    for (let start = 0; start < frontier.length; start += ID_QUERY_CHUNK) {
-      const chunk = frontier.slice(start, start + ID_QUERY_CHUNK)
-      const placeholders = chunk.map(() => '?').join(', ')
-      const query = [
-        'SELECT conversation_id,',
-        `CASE WHEN typeof(workspace_uris) = 'text' AND octet_length(workspace_uris) <= ${MAX_WORKSPACE_URIS_JSON_BYTES} THEN workspace_uris ELSE NULL END AS workspace_uris,`,
-        `CASE WHEN typeof(workspace_uris) NOT IN ('null', 'text') OR (typeof(workspace_uris) = 'text' AND octet_length(workspace_uris) > ${MAX_WORKSPACE_URIS_JSON_BYTES}) THEN 1 ELSE 0 END AS workspace_uris_invalid`,
-        hasParent
-          ? `, CASE WHEN typeof(parent_conversation_id) = 'text' AND octet_length(parent_conversation_id) <= ${MAX_ID_LENGTH} THEN parent_conversation_id ELSE NULL END AS parent_conversation_id`
-          : '',
-        `FROM ${SUMMARY_TABLE}`,
-        `WHERE conversation_id IN (${placeholders})`
-      ].join(' ')
-      const statement = db.prepare(query)
-      for (const row of statement.iterate(...chunk)) {
-        const record = asRecord(row)
-        const id = record ? extractString(record.conversation_id) : null
-        if (!record || !id || id.length > MAX_ID_LENGTH) {
-          continue
+    for (const { id, workspace, parentId } of readSummaryRows(opened, frontier)) {
+      if (workspace) {
+        workspaceById.set(id, workspace)
+        continue
+      }
+      if (!parentId) {
+        continue
+      }
+      parentById.set(id, parentId)
+      referencedParents.add(parentId)
+      if (ancestorCache.has(parentId)) {
+        queried.add(parentId)
+        const cached = ancestorCache.get(parentId)
+        if (cached) {
+          workspaceById.set(parentId, cached)
         }
-        const parsed =
-          record.workspace_uris_invalid === 1
-            ? ({ kind: 'explicit-unresolved' } as const)
-            : parseWorkspaceUrisColumn(record.workspace_uris, opened.selectWorkspace)
-        if (parsed.kind === 'resolved' && parsed.path.length <= MAX_PATH_LENGTH) {
-          workspaceById.set(id, parsed.path)
-        } else if (parsed.kind === 'empty' && hasParent) {
-          const parentId = extractString(record.parent_conversation_id)
-          if (parentId && parentId.length <= MAX_ID_LENGTH && parentId !== id) {
-            parentById.set(id, parentId)
-            referencedParents.add(parentId)
-            if (ancestorCache.has(parentId)) {
-              queried.add(parentId)
-              const cached = ancestorCache.get(parentId)
-              if (cached) {
-                workspaceById.set(parentId, cached)
-              }
-            } else if (!queried.has(parentId)) {
-              nextFrontier.add(parentId)
-            }
-          }
-        }
+      } else if (!queried.has(parentId)) {
+        nextFrontier.add(parentId)
       }
     }
     frontier = [...nextFrontier]

@@ -55,6 +55,10 @@ export function useBotPanelAutomations(
           client={props.client}
           hostKey={props.hostKey}
           automationId={automationId}
+          changedAt={
+            activity?.automations?.find(({ automation }) => automation.id === automationId)
+              ?.automation.updatedAt
+          }
           bots={hostBots?.bots ?? [bot]}
           threadReplies={hostBots?.threadReplies ?? false}
           online={props.online}
@@ -73,5 +77,5 @@ export function useBotPanelAutomations(
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  page: { flex: 1, backgroundColor: colors.sheetSurface }
+  page: { flex: 1, backgroundColor: colors.panelPage }
 }))

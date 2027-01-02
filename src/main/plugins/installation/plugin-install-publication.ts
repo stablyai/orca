@@ -41,18 +41,17 @@ export async function publishPluginInstall(input: {
     previousContentHash === input.entry.contentHash && matchesCurrentIdentity(legacyLockEntry)
       ? legacyLockEntry
       : null
-  // Same-byte reinstalls preserve immutable provenance; interrupted source changes must not appear published.
-  const publishedEntry = existingProvenance ?? legacyCurrentEntry ?? input.entry
-  const policyError = pluginInstallPolicyError(publishedEntry)
+  const recordedEntry = existingProvenance ?? legacyCurrentEntry
+  const policyError = pluginInstallPolicyError(input.entry)
   if (policyError) {
     throw new Error(policyError)
   }
-  const nextLock = upsertPluginLock(currentLock, publishedEntry)
+  const nextLock = upsertPluginLock(currentLock, input.entry)
   // Provenance repairs crashes between pointer and global-index publication.
   if (!existingProvenance) {
-    await writePluginInstallProvenance(input.pluginDir, publishedEntry)
+    await writePluginInstallProvenance(input.pluginDir, recordedEntry ?? input.entry)
   }
-  const currentPolicyError = pluginInstallPolicyError(publishedEntry)
+  const currentPolicyError = pluginInstallPolicyError(input.entry)
   if (currentPolicyError) {
     throw new Error(currentPolicyError)
   }
@@ -69,6 +68,10 @@ export async function publishPluginInstall(input: {
       )
     }
     throw publicationError
+  }
+  // Recovery trusts provenance over the index, so replacing it last keeps the old source if any step fails.
+  if (recordedEntry) {
+    await writePluginInstallProvenance(input.pluginDir, input.entry)
   }
   // Reinstalling B must not collapse an existing A rollback into {B}.
   if (previousContentHash !== input.entry.contentHash) {

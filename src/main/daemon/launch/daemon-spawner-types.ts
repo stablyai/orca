@@ -108,6 +108,7 @@ export type DaemonSpawnerOptions = {
 
 export type DaemonLaunchPolicy = {
   beforeDaemonSpawn?: () => Promise<void>
+  onMacDaemonProgress?: (stage: string) => void
   isRestartInFlight?: () => boolean
   macosLoginSessionWatch?: boolean
   startupTimeoutMs?: number
@@ -136,6 +137,8 @@ export type CleanupDaemonForProtocolOptions = {
   isCanceled?: () => boolean
   /** Only a manual restart of this app's own authenticated launch can recover a hung hello. */
   ownedLaunchNonce?: string
+  /** Throws `SilentDaemonAnsweredError` before ending anything if the daemon answers. */
+  onlyIfSilent?: boolean
   waitForProcessExit?: boolean
   /** True when the caller already recorded exact process-exit proof for expectedOwner (survives exit-log consumption + PID reuse). */
   targetConfirmedExited?: boolean

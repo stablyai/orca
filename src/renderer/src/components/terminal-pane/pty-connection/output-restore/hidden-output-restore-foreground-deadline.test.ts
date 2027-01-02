@@ -79,8 +79,11 @@ function createRevealedPane(getMainBufferSnapshot: () => Promise<unknown>, ptyId
 }
 
 /** The same pane on a remote host, which can also push images of its own. */
-function createRemotePane(getMainBufferSnapshot: () => Promise<unknown>) {
-  const { session, writes } = createRevealedPane(getMainBufferSnapshot, 'remote:host@@terminal')
+function createRemotePane(
+  getMainBufferSnapshot: () => Promise<unknown>,
+  ptyId = 'remote:host@@terminal'
+) {
+  const { session, writes } = createRevealedPane(getMainBufferSnapshot, ptyId)
   const record = (data: string): void => {
     // oxlint-disable-next-line no-control-regex -- only the text matters here, not the resets around it.
     const text = data.replace(/\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*\x07|[ -/]*[0-~])|\x18/g, '')
@@ -521,4 +524,31 @@ it('still discloses a loss whose 35 seconds ran out while the tab was hidden', a
     expect(lines()).toBe(1)
   }
   expect(failures).toHaveLength(7)
+})
+
+it('completes an escape the snapshot cut before output that stops waiting for images', async () => {
+  const { session } = createRemotePane(
+    async () => ({ data: 'screen', seq: 100, cols: 80, rows: 24, pendingEscapeTailAnsi: '\x1b[' }),
+    LOCAL_PTY
+  )
+  let written = ''
+  session.writeReplayData = session.writePtyOutputToXterm = (data: string) => {
+    written += data
+  }
+  const images = Promise.withResolvers<string[]>()
+  Object.assign(window.api.pty, { getPlaceholderImages: () => images.promise })
+  Object.assign(session.pane.terminal, { buffer: { active: { type: 'alternate' } } })
+  session.structuralReplayCoordinator.run = async (replay, options) => {
+    await replay()
+    await options?.afterPresent?.()
+  }
+  session.markHiddenOutputRestoreNeeded()
+  session.requestHiddenOutputRestoreIfNeeded()
+  await vi.advanceTimersByTimeAsync(0)
+  session.dataCallback('31mX', { seq: 104, rawLength: 4 })
+  await vi.advanceTimersByTimeAsync(5_000)
+  images.resolve(['late image'])
+  await vi.advanceTimersByTimeAsync(100)
+  expect(written).toContain('screen')
+  expect(written.endsWith('\x1b[31mX')).toBe(true)
 })

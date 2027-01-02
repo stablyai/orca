@@ -64,7 +64,7 @@ type TerminalArtifactSaveOptions = TerminalArtifactRetryOptions & {
   isCurrent?: () => boolean
 }
 
-export function createMobileFilePreviewRequest(
+function createMobileFilePreviewRequest(
   worktreeIdOrSource: string | MobileFilePreviewSource,
   relativePath?: string
 ): MobileFilePreviewRequest {

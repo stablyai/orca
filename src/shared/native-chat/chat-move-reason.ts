@@ -28,11 +28,13 @@ export const chatMoveCheckReason = lazyZodSchema(() =>
     'invalid',
     'disk',
     'detached',
-    'files'
+    'files',
+    'absent',
+    'unreadable'
   ])
 )
 export const chatMoveReason = lazyZodSchema(() =>
-  chatMoveCheckReason.or(z.enum(['busy', 'commands', 'agent', 'cancelled', 'absent']))
+  chatMoveCheckReason.or(z.enum(['busy', 'commands', 'agent', 'cancelled', 'account']))
 )
 export const chatMoveResultSchema = lazyZodSchema(() =>
   z.strictObject({
