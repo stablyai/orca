@@ -3,6 +3,7 @@ import { getCheapProcessTableSnapshot } from '#shared/process-observation/tables
 import { LSOF_NONBLOCKING_ARGS } from '#shared/process-observation/lsof-nonblocking-args'
 import { unescapeLsofName } from '#shared/process-observation/lsof-name-unescape'
 import { runPortScanCommand } from './port-scan-command-client'
+import { compactPosixClasspathCommandLine } from './port-scan-command-line'
 import type { ProcessMetadata } from './local-workspace-port-scan-state'
 import {
   findOwningTerminalPty,
@@ -50,6 +51,8 @@ export async function loadDarwinProcessMetadata(
     }
   }
 
+  // Break V8 SlicedString references so one surviving small listener cannot pin a large ps buffer.
+  const detachCommandSlices = commandOutput.stdout.length > 8_192
   for (const line of commandOutput.stdout.split('\n')) {
     // The scan's en_US locale gives BSD ps a fixed-width lstart, e.g. Thu Sep  3 16:02:01 2026.
     const match = line.match(/^\s*(\d+)\s+(.{24})(?:\s+(.*))?$/)
@@ -58,10 +61,16 @@ export async function loadDarwinProcessMetadata(
     }
     const pid = Number.parseInt(match[1], 10)
     const creationTimeMs = Date.parse(match[2])
+    const rawCommand = match[3]?.trim()
+    const compacted = rawCommand ? compactPosixClasspathCommandLine(rawCommand) : undefined
+    const commandLine =
+      compacted && detachCommandSlices && compacted === rawCommand
+        ? Buffer.from(compacted, 'utf8').toString('utf8')
+        : compacted
     result.set(pid, {
       ...result.get(pid),
       creationTimeMs: Number.isFinite(creationTimeMs) ? creationTimeMs : undefined,
-      commandLine: match[3]?.trim() || undefined
+      commandLine
     })
   }
 

@@ -28,7 +28,7 @@ const winTestHost = vi.hoisted((): { netstatOutput: string; rows: WinProcessRow[
 
 const darwinTestHost = vi.hoisted(
   (): {
-    psRows: { pid: number; ppid: number; lstart: string; startedAtMs?: number }[]
+    psRows: { pid: number; ppid: number; lstart: string; startedAtMs?: number; command?: string }[]
     listeners: { port: number; pid: number; cwd: string }[]
   } => ({ psRows: [], listeners: [] })
 )
@@ -55,7 +55,7 @@ vi.mock('./port-scan-command-client', () => ({
       return {
         stdout: darwinTestHost.psRows
           .filter(({ pid }) => pids.includes(pid))
-          .map(({ pid, lstart }) => ` ${pid} ${lstart} node server.js\n`)
+          .map(({ pid, lstart, command }) => ` ${pid} ${lstart} ${command ?? 'node server.js'}\n`)
           .join(''),
         spawnMs: 5
       }
@@ -676,5 +676,32 @@ describe('same-terminal dev-server restarts keep PTY-owned reprinted URLs (macOS
     expect(rows.map((r) => [advertisedOrigin(r), r.protocol])).toEqual([
       ['http://localhost:3000', 'http']
     ])
+  })
+
+  it('compacts oversized macOS Java classpaths while keeping mid-command workspaces', async () => {
+    const cp = Array.from(
+      { length: 1200 },
+      (_, i) => `/Users/dev/.m2/repository/com/example/lib-${i}/lib-${i}.jar`
+    ).join(':')
+    darwinTestHost.psRows = [
+      {
+        pid: 6001,
+        ppid: 1,
+        lstart: lstart(5),
+        command: `/usr/bin/java -cp ${cp} --dir=${worktreePath} -Dextra=${cp} App`
+      }
+    ]
+    darwinTestHost.listeners = [
+      { port: 8080, pid: 6001, cwd: '/outside' },
+      { port: 8081, pid: 6001, cwd: '/outside' }
+    ]
+    const scan = await scanPlatformListeningPorts({ requireMetadata: true })
+    expect(scan.ports).toHaveLength(2)
+    expect(scan.ports[0].commandLine?.length).toBeLessThan(1_024)
+    const probes = normalizeWorkspacePortProbes([
+      { id: worktreeId, repoId: 'repo', displayName: 'app', path: worktreePath }
+    ])
+    const attributed = attributePortsToWorkspaces(scan.ports, probes)
+    expect(attributed.map((row) => row.owner?.worktreeId)).toEqual([worktreeId, worktreeId])
   })
 })

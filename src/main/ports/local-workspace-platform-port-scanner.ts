@@ -6,6 +6,7 @@ import { loadWindowsProcessMetadata } from './windows-listener-metadata'
 import { runPortScanCommand } from './port-scan-command-client'
 import { parseDarwinNetstatListeners } from './darwin-netstat-listeners'
 import { loadDarwinProcessMetadata } from './darwin-process-metadata'
+import { compactPosixClasspathCommandLine } from './port-scan-command-line'
 import {
   partitionListenersNeedingMetadata,
   recallListenerMetadata,
@@ -280,9 +281,26 @@ async function loadLinuxProcessMetadata(pid: number): Promise<ProcessMetadata> {
   return {
     processName: comm?.trim() || undefined,
     // NULs between arguments stay: a space inside one is part of its path.
-    commandLine: cmdline?.split('\0').filter(Boolean).join('\0').trim() || undefined,
+    commandLine: normalizeLinuxCommandLine(cmdline),
     cwd
   }
+}
+
+function normalizeLinuxCommandLine(cmdline: string | undefined): string | undefined {
+  if (!cmdline) {
+    return undefined
+  }
+  let end = cmdline.length
+  while (end > 0 && cmdline.charCodeAt(end - 1) === 0) {
+    end--
+  }
+  if (end === 0) {
+    return undefined
+  }
+  const bounded = compactPosixClasspathCommandLine(
+    end === cmdline.length ? cmdline : cmdline.slice(0, end)
+  )
+  return bounded.split('\0').filter(Boolean).join('\0').trim() || undefined
 }
 
 async function readTextIfAvailable(filePath: string): Promise<string | undefined> {
