@@ -116,9 +116,10 @@ it('keeps early-snapshot placement repair and prevents post-split snap-back', ()
   expect(tabGroupOf(tNew)).toBe(splitId)
   expect(groupOrderOf('G2')).toEqual([webTerminalMirroredTabId('t1')])
   expect(groupOrderOf(splitId)).toEqual([tNew])
-  expect(useAppStore.getState().layoutByWorktree[WT]).toEqual(
-    split(leaf('G0'), split(leaf('G2'), leaf(splitId)))
-  )
+  expect(useAppStore.getState().layoutByWorktree[WT]).toEqual({
+    ...split(leaf('G0'), split(leaf('G2'), leaf(splitId))),
+    ratio: 0.333
+  })
 })
 
 it('skips frame-drawn settlement snap-back after a user move', async () => {
