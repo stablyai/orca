@@ -349,7 +349,11 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
   jcode: { detectCmd: 'jcode', launchCmd: 'jcode', expectedProcess: 'jcode', promptInjectionMode: 'stdin-after-start', suppressOscColorQueryReplies: true },
   // Bare `reasonix` opens its interactive TUI; `-p`/`run` are headless one-shots.
   // prettier-ignore
-  reasonix: { detectCmd: 'reasonix', promptInjectionMode: 'stdin-after-start' }
+  reasonix: { detectCmd: 'reasonix', promptInjectionMode: 'stdin-after-start' },
+  // Codely (Tuanjie Cowork CLI, Unity China; https://codely.tuanjie.cn) follows the Gemini CLI contract:
+  // `-i/--prompt-interactive` executes the prompt and continues in interactive mode.
+  // prettier-ignore
+  codely: { detectCmd: 'codely', promptInjectionMode: 'flag-prompt-interactive' }
 }
 
 export const TUI_AGENT_CONFIG: Record<TuiAgent, TuiAgentConfig> = Object.fromEntries(
