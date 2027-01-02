@@ -149,7 +149,7 @@ export function AccountUsageList({
   const countdown = useResetCountdownClock(boundaries)
   const listTime = Math.max(expiry, countdown)
   const activeAccount = React.useMemo(
-    () => (currentAccount !== undefined && currentAccount !== null ? currentAccount : findActiveAccountElement(children)),
+    () => (currentAccount ? currentAccount : findActiveAccountElement(children)),
     [currentAccount, children]
   )
   return (

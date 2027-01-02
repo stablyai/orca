@@ -432,7 +432,7 @@ export function ClaudeSwitcherForOwner({
             ...rows.map((row) => (rosterKnown && row.showLimits ? row.reading : null))
           ]
         }
-        unlisted={live && !live.target && <UnlistedAccountUsage limits={live.limits} />}
+        unlisted={live && !live.target ? <UnlistedAccountUsage limits={live.limits} /> : null}
         rosterKnown={rosterKnown}
         onlyActiveAccount={
           rows.length === 1 && rows[0].target.active && !(chatAction && hasActiveRuntimeEnvironment)
