@@ -61,6 +61,8 @@ async function quoteIntoDraft({ page, post, settle }, reply) {
     // The Select text page is the last drawn copy of the reply.
     await select(page.getByText(reply).last(), words)
     await visible(page.getByRole('button', { name: 'Quote', disabled: false })).waitFor()
+    // The app ignores a tap on what has only just slid in, sooner than a person could read it.
+    await page.waitForTimeout(600)
   }
 
   const inChat = 'typed first\n\n> OOMKilled\n\n'
@@ -73,6 +75,11 @@ async function quoteIntoDraft({ page, post, settle }, reply) {
   await settle()
   if (await button('Select text').count()) {
     throw new Error('Holding a reply opened its sheet instead of selecting its words')
+  }
+  // A mouse hold selects nothing, so check that a finger's could.
+  const selectable = await drawn.evaluate((node) => getComputedStyle(node).webkitUserSelect)
+  if (selectable !== 'text') {
+    throw new Error(`A finger cannot select the reply's words: user-select is ${selectable}`)
   }
   const before = await drawn.boundingBox()
   await select(drawn, 'OOMKilled')

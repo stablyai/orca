@@ -12,7 +12,9 @@ import { MobileNativeChatQuietTurnContext } from '../message-content/MobileNativ
 import { MobileNativeChatReplySheetsContext } from './MobileNativeChatReplySheets'
 import { MobileNativeChatRowOverlaysContext } from './mobile-native-chat-row-overlays'
 
-const IMAGE = /!\[[^\]\n]*\]\([^)\n]*\)/g
+// Inline and reference images, and the lines that define references. Bounded, so no long line is slow.
+const IMAGE =
+  /!\[[^\]\n]{0,300}\](?:\((?:[^()\n]|\([^()\n]{0,300}\)){0,2000}\)|\[[^\]\n]{0,300}\])?|^ {0,3}\[[^\]\n]{1,300}\]:.*$/gm
 const BEYOND_RULES = /[^\s*_-]/
 
 /** False for a reply of only visuals, images or rules: with nothing to select, it keeps its sheet. */
