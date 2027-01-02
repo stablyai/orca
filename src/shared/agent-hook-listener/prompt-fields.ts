@@ -21,7 +21,7 @@ export type ExtractedPromptText = {
 }
 
 // Joins text of an Anthropic-style content-block array; returns '' when nothing textual so callers fall through to the next prompt source.
-export function contentBlockArrayText(value: unknown[]): string {
+function contentBlockArrayText(value: unknown[]): string {
   const parts: string[] = []
   for (const item of value) {
     if (typeof item === 'string') {

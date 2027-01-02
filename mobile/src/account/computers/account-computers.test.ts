@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { ComputersSchema } from '#shared/connector-computer-contract'
+import { ComputersSchema } from '#shared/connectors/connector-computer-contract'
 import {
   canRemove,
   readAccountList,

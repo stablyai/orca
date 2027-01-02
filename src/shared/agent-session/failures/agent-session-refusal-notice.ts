@@ -24,7 +24,9 @@ import {
   agentSessionRefusalReasonWords,
   type AgentSessionRefusalHolder
 } from './agent-session-refusal-reason-words'
+import type { AgentSessionFailureKind } from './agent-session-failure'
 import { expiredAttachmentsSentence } from './agent-session-attachment-failure-words'
+import { promptAnswerProblemSentence } from './agent-session-prompt-answer-words'
 import type { AgentSessionFailureSay } from './agent-session-failure-copy'
 import { agentSessionExpiredAttachmentNames } from './agent-session-expired-attachments'
 
@@ -88,113 +90,169 @@ function causeParts(
   return saysNotDone ? [cause] : [cause, NOT_DONE[write]]
 }
 
-/** The notice a named reason has of its own; undefined leaves the code's words. */
-function reasonParts(
-  failure: AgentSessionWriteRefusal & AgentSessionRefusalHolder,
+function promptAnswerRefusalParts(
+  failure: AgentSessionWriteRefusal,
+  write: AgentSessionWriteKind
+): AgentSessionWriteNoticePart[] | undefined {
+  if (failure.code !== 'agent_session_operation_invalid') {
+    return undefined
+  }
+  if (failure.details?.answerProblem) {
+    return [{ answerProblem: failure.details.answerProblem }, NOT_DONE[write]]
+  }
+  // Older hosts reused optionRejected for prompt answers; never blame a setting on an answer write.
+  if (failure.details?.reason === 'optionRejected' && write === 'answer') {
+    return causeParts('promptAnswerInvalid', write)
+  }
+  return undefined
+}
+
+const isMessageSend = (write: AgentSessionWriteKind): boolean =>
+  write === 'send' || write === 'composer-send'
+
+/** A message that could not start its agent: the too-old CLI or the launch argument at fault. */
+function startProblemParts(
+  failure: AgentSessionWriteRefusal,
   write: AgentSessionWriteKind,
   context: AgentSessionFailureWordsContext
 ): AgentSessionWriteNoticePart[] | undefined {
-  if (
-    agentSessionRefusalNamesTooOldCli(failure) &&
-    (write === 'send' || write === 'composer-send')
-  ) {
+  if (!isMessageSend(write)) {
+    return undefined
+  }
+  if (agentSessionRefusalNamesTooOldCli(failure)) {
     return [
       NOT_DONE[write],
       { failure: { kind: 'startFailed', refusal: failure }, surface: 'rejection', context }
     ]
   }
-  if (
-    failure.code === 'agent_session_operation_invalid' &&
-    failure.details?.argumentProblem &&
-    (write === 'send' || write === 'composer-send')
-  ) {
-    const argumentProblem = failure.details.argumentProblem
-    return [
-      NOT_DONE[write],
-      {
-        failure: { kind: 'startFailed', argumentProblem },
-        surface: 'rejection',
-        context: { ...context, agentName: argumentProblem.agent }
-      }
-    ]
-  }
-  if (failure.code === 'agent_session_operation_invalid' && failure.details?.expiredAttachments) {
-    const expired = failure.details.expiredAttachments
-    const names = agentSessionExpiredAttachmentNames(expired)
-    if (names.length > 0) {
-      return [
+  const argumentProblem =
+    failure.code === 'agent_session_operation_invalid'
+      ? failure.details?.argumentProblem
+      : undefined
+  return argumentProblem
+    ? [
+        NOT_DONE[write],
+        {
+          failure: { kind: 'startFailed', argumentProblem },
+          surface: 'rejection',
+          context: { ...context, agentName: argumentProblem.agent }
+        }
+      ]
+    : undefined
+}
+
+function expiredAttachmentParts(
+  failure: AgentSessionWriteRefusal,
+  write: AgentSessionWriteKind
+): AgentSessionWriteNoticePart[] | undefined {
+  const expired =
+    failure.code === 'agent_session_operation_invalid'
+      ? failure.details?.expiredAttachments
+      : undefined
+  const names = expired ? agentSessionExpiredAttachmentNames(expired) : []
+  return expired && names.length > 0
+    ? [
         { expiredAttachmentNames: names },
         NOT_DONE[write],
         expired.length > 1 ? 'reattachFiles' : 'reattachFile'
       ]
-    }
-  }
+    : undefined
+}
+
+function pickUnavailableParts(
+  failure: AgentSessionWriteRefusal,
+  write: AgentSessionWriteKind,
+  context: AgentSessionFailureWordsContext
+): AgentSessionWriteNoticePart[] | undefined {
   const pickUnavailable = agentSessionPickUnavailablePart(failure, context)
-  if (pickUnavailable) {
-    return [pickUnavailable, NOT_DONE[write]]
+  return pickUnavailable && [pickUnavailable, NOT_DONE[write]]
+}
+
+function commandWhileWorkingParts(
+  failure: AgentSessionWriteRefusal,
+  write: AgentSessionWriteKind
+): AgentSessionWriteNoticePart[] | undefined {
+  return failure.code === 'agent_session_operation_invalid'
+    ? COMMAND_WHILE_WORKING[write]?.[failure.details?.reason ?? '']
+    : undefined
+}
+
+/** A reason that is a failure with a sentence of its own; only some writes say it. */
+function failureFactParts(
+  fact: AgentSessionFailureKind,
+  failure: AgentSessionWriteRefusal,
+  write: AgentSessionWriteKind,
+  context: AgentSessionFailureWordsContext
+): AgentSessionWriteNoticePart[] | undefined {
+  if (write === 'answer' && fact === 'providerExited') {
+    // Name the ended agent and unsent answer, then give the next step.
+    return [{ failure: { kind: fact }, surface: 'answer', context }]
   }
-  const commandWhileWorking =
-    failure.code === 'agent_session_operation_invalid'
-      ? COMMAND_WHILE_WORKING[write]?.[failure.details?.reason ?? '']
-      : undefined
-  if (commandWhileWorking) {
-    return commandWhileWorking
+  if (write === 'command' && fact === 'usageLimitReached') {
+    return [{ failure: { kind: fact }, surface: 'rejection', context }]
   }
+  if (write === 'option' && fact === 'autoPermissionUnavailable') {
+    const agentContext = agentSessionRefusalAgentContext(failure, context)
+    return [{ failure: { kind: fact }, surface: 'rejection', context: agentContext }]
+  }
+  if (!isMessageSend(write)) {
+    return undefined
+  }
+  const details = failure.code === 'agent_session_operation_invalid' ? failure.details : undefined
+  const account = fact === 'notSignedIn' ? details?.account : undefined
+  const wslOffline = details?.wslOffline
+  return [
+    NOT_DONE[write],
+    {
+      failure: { kind: fact, ...(account && { account }), ...(wslOffline && { wslOffline }) },
+      surface: 'rejection',
+      context
+    }
+  ]
+}
+
+/** What the reason's own entry in the word list says for this write. */
+function listedReasonParts(
+  failure: AgentSessionWriteRefusal & AgentSessionRefusalHolder,
+  write: AgentSessionWriteKind,
+  context: AgentSessionFailureWordsContext
+): AgentSessionWriteNoticePart[] | undefined {
   const words = agentSessionRefusalReasonWords(failure)
   if (!words || 'words' in words) {
     return undefined
   }
+  // A Retry beside the words is the step for a reason whose action is to retry.
+  const retryIsTheStep = context.retryControl && words.action === 'retry'
   if ('writes' in words) {
     if (!words.writes.includes(write)) {
       return undefined
     }
-    const said: AgentSessionWriteNoticePart[] = [
-      {
-        failure: { kind: words.fact },
-        surface: 'row',
-        context: agentSessionRefusalAgentContext(failure, context)
-      }
-    ]
-    return context.retryControl && words.action === 'retry' ? said : [...said, words.step]
+    const agentContext = agentSessionRefusalAgentContext(failure, context)
+    const said = { failure: { kind: words.fact }, surface: 'row', context: agentContext } as const
+    return retryIsTheStep ? [said] : [said, words.step]
   }
   if ('fact' in words) {
-    if (write === 'answer' && words.fact === 'providerExited') {
-      // Name the ended agent and unsent answer, then give the next step.
-      return [{ failure: { kind: words.fact }, surface: 'answer', context }]
-    }
-    if (write === 'command' && words.fact === 'usageLimitReached') {
-      return [{ failure: { kind: words.fact }, surface: 'rejection', context }]
-    }
-    if (write === 'option' && words.fact === 'autoPermissionUnavailable') {
-      const refusalContext = agentSessionRefusalAgentContext(failure, context)
-      return [{ failure: { kind: words.fact }, surface: 'rejection', context: refusalContext }]
-    }
-    return write === 'send' || write === 'composer-send'
-      ? [
-          NOT_DONE[write],
-          {
-            failure: {
-              kind: words.fact,
-              ...(words.fact === 'notSignedIn' &&
-              failure.code === 'agent_session_operation_invalid' &&
-              failure.details?.account
-                ? { account: failure.details.account }
-                : {}),
-              ...(failure.code === 'agent_session_operation_invalid' && failure.details?.wslOffline
-                ? { wslOffline: failure.details.wslOffline }
-                : {})
-            },
-            surface: 'rejection',
-            context
-          }
-        ]
-      : undefined
+    return failureFactParts(words.fact, failure, write, context)
   }
   const { cause, step } = write === 'read-history' && words.history ? words.history : words
   const said = causeParts(cause, write)
-  // A Retry beside the words is the step for a reason whose action is to retry.
-  const retried = context.retryControl && words.action === 'retry'
-  return step && !retried ? [...said, step] : said
+  return step && !retryIsTheStep ? [...said, step] : said
+}
+
+/** The notice a named reason has of its own, the most specific first; undefined leaves the code's words. */
+function reasonParts(
+  failure: AgentSessionWriteRefusal & AgentSessionRefusalHolder,
+  write: AgentSessionWriteKind,
+  context: AgentSessionFailureWordsContext
+): AgentSessionWriteNoticePart[] | undefined {
+  return (
+    startProblemParts(failure, write, context) ??
+    expiredAttachmentParts(failure, write) ??
+    promptAnswerRefusalParts(failure, write) ??
+    pickUnavailableParts(failure, write, context) ??
+    commandWhileWorkingParts(failure, write) ??
+    listedReasonParts(failure, write, context)
+  )
 }
 
 /** Cause for a failed start already showing Retry; empty without a reason carrying its own wording.
@@ -305,7 +363,9 @@ export const agentSessionWriteNoticeSentences = (
         ? part.text
         : 'expiredAttachmentNames' in part
           ? expiredAttachmentsSentence(part.expiredAttachmentNames, sayFailure)
-          : agentSessionFailureSentence(part.failure, part.surface, part.context, sayFailure)
+          : 'answerProblem' in part
+            ? promptAnswerProblemSentence(part.answerProblem, sayFailure)
+            : agentSessionFailureSentence(part.failure, part.surface, part.context, sayFailure)
   )
 
 /** Word history-read refusals by code/details; unknown codes say only that history did not load. */

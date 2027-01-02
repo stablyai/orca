@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { LinearWorkspace } from '#shared/linear/workspace-types'
 import { LinearError, RateLimitedLinearError } from '../../requests/linear-graphql-errors'
+import { searchIssues } from '../linear-issue-lookups'
 import { resolveIssue } from './issue-context-resolution'
 import {
   assertResolvedIssueMatchesOrganization,
@@ -53,11 +54,15 @@ const BETA_ISSUE = {
   url: 'https://linear.app/BetaOrg/issue/ENG-123'
 }
 const acmeRequest = vi.fn<() => Promise<never>>()
+const betaSearch = vi.fn()
 
 vi.mock('../../accounts/linear-account-client', () => ({
   getStatus: async () => ({ workspaces: WORKSPACES }),
   getClients: async (id: string) =>
-    WORKSPACES.filter((workspace) => workspace.id === id).map((workspace) => ({ workspace })),
+    WORKSPACES.filter((workspace) => id === 'all' || workspace.id === id).map((workspace) => ({
+      workspace,
+      client: { client: { rawRequest: workspace.id === 'ws-acme' ? acmeRequest : betaSearch } }
+    })),
   getPublicFileUrlClient: ({ workspace }: { workspace: LinearWorkspace }) => ({
     client: {
       rawRequest:
@@ -66,6 +71,17 @@ vi.mock('../../accounts/linear-account-client', () => ({
   }),
   isAuthError: () => false
 }))
+
+describe('searchIssues', () => {
+  it('rejects an empty search when another workspace failed', async () => {
+    acmeRequest.mockRejectedValueOnce(new LinearError('Service unavailable', { status: 503 }))
+    betaSearch.mockResolvedValueOnce({ data: { searchIssues: { nodes: [] } } })
+
+    await expect(searchIssues('ENG-123', 20, 'all')).rejects.toThrow(
+      'Unable to load Linear issues. Try again.'
+    )
+  })
+})
 
 describe('resolveIssue', () => {
   it('rejects a write to an unscoped identifier when Acme is rate limited and Beta matches', async () => {

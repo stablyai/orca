@@ -1,6 +1,11 @@
 import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
+import type { EditorPathMutationTarget, SavedFileText } from '@/lib/editor/autosave/editor-autosave'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
-import { hasUnsavedEdit } from '../load-sections/combined-diff-section-load-state'
+import {
+  hasUnsavedEdit,
+  withTextSavedElsewhere
+} from '../load-sections/combined-diff-section-load-state'
 import {
   inheritClosedDiffView,
   type CombinedDiffViewSuccession,
@@ -9,13 +14,15 @@ import {
 
 export type { CombinedDiffViewSuccession }
 
-type CachedCombinedDiffViewState = {
+export type CachedCombinedDiffViewState = {
   entrySignature: string
   gitStatusSignature: string
   sections: DiffSection[]
   sectionHeights: Record<number, number>
   loadedIndices: number[]
-  /** A section reloads from disk, so a remount rebuilds the view and keeps only its unsaved sections. */
+  /** The list the tab was opened with; its rows are continued only for that same list. */
+  listSnapshot?: readonly GitStatusEntry[]
+  /** Holds only the unsaved sections of a closed duplicate view; a mount builds the other rows from disk. */
   requiresReload?: true
 }
 
@@ -174,14 +181,18 @@ export function rememberCombinedDiffView(
   trimInactiveDiffBodies()
 }
 
-/** Keeps the current sections by reference, so marking stays O(1) per reloaded section. */
-export function markCombinedDiffViewForReload(
+/** A remount reads only this row again; the other rows may be the last copy of a committed review. */
+export function markCombinedDiffSectionUnread(
   lease: CombinedDiffViewLease | null,
-  sections: DiffSection[]
+  index: number
 ): void {
   const memory = lease ? memoryByViewKey.get(lease.viewKey) : undefined
   const view = memory && memory.worktreeId === lease?.worktreeId ? memory.view : undefined
-  rememberCombinedDiffView(lease, { view: view && { ...view, sections, requiresReload: true } })
+  if (view?.loadedIndices.includes(index)) {
+    rememberCombinedDiffView(lease, {
+      view: { ...view, loadedIndices: view.loadedIndices.filter((loaded) => loaded !== index) }
+    })
+  }
 }
 
 // Dirty edits and save conflicts must survive invalidation; loading and on-demand sections hold no body to release.
@@ -223,11 +234,7 @@ function trimInactiveDiffBodies(): void {
   let retainedCharacters = 0
   for (const [viewKey, memory] of memoryByViewKey) {
     const view = isMountedViewKey(viewKey) ? undefined : memory.view
-    // A remount rebuilds a reload-marked view from disk, so its clean bodies are already dead.
-    if (view?.requiresReload && cachedBodyCharacters(view) > 0) {
-      const sections = view.sections.filter(hasUnsavedEdit)
-      memoryByViewKey.set(viewKey, { ...memory, view: { ...view, sections } })
-    } else if (view) {
+    if (view) {
       retainedCharacters += cachedBodyCharacters(view)
     }
   }
@@ -254,14 +261,19 @@ function trimInactiveDiffBodies(): void {
 // Dirty cached edits survive until their guarded save or conflict action handles disk changes.
 function invalidateCleanSections(
   view: CachedCombinedDiffViewState,
-  isStale: (section: DiffSection) => boolean
+  isStale: (section: DiffSection) => boolean,
+  saved?: SavedFileText
 ): CachedCombinedDiffViewState {
   let changed = false
   const sections = view.sections.map((section) => {
     if (!isReloadableSection(section) || !isStale(section)) {
       return section
     }
-    changed = true
+    const updated = saved ? withTextSavedElsewhere(section, saved) : null
+    changed ||= updated !== section
+    if (updated) {
+      return updated
+    }
     return {
       ...section,
       originalContent: '',
@@ -279,29 +291,35 @@ function invalidateCleanSections(
   return {
     ...view,
     sections,
-    loadedIndices: view.loadedIndices.filter((index) => sections[index] === view.sections[index])
+    loadedIndices: view.loadedIndices.filter((index) => !sections[index]?.loading)
   }
 }
 
 function invalidateCachedViews(
   matches: (memory: CombinedDiffViewMemory) => boolean,
-  isStale: (section: DiffSection) => boolean
+  isStale: (section: DiffSection) => boolean,
+  saved?: SavedFileText
 ): void {
   for (const [viewKey, memory] of memoryByViewKey) {
     if (!memory.view || !matches(memory)) {
       continue
     }
-    const view = invalidateCleanSections(memory.view, isStale)
+    const view = invalidateCleanSections(memory.view, isStale, saved)
     if (view !== memory.view) {
       memoryByViewKey.set(viewKey, { ...memory, view })
     }
   }
 }
 
-export function forgetCombinedDiffViewsShowingPath(relativePath: string): void {
+export function forgetCombinedDiffViewsShowingPath({
+  relativePath,
+  saved,
+  worktreeId
+}: EditorPathMutationTarget): void {
   invalidateCachedViews(
-    () => true,
-    (section) => section.path === relativePath
+    (memory) => !saved || memory.worktreeId === worktreeId,
+    (section) => section.path === relativePath,
+    saved
   )
 }
 

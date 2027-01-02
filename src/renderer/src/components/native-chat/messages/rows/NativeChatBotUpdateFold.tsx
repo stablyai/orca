@@ -1,5 +1,5 @@
-// Back-to-back background updates in a bot's chat as one row: a stack of up to 3 distinct kind
-// icons (most recent on top), "N updates", the newest line and a chevron. Clicking opens the
+// Back-to-back background updates in a bot's chat as one row: up to 3 distinct kind icons
+// side by side, "N updates", the newest line and a chevron. Clicking opens the
 // updates in place on a rail, where they stay until clicked again. The row is one line whatever
 // arrives, and changes calmly: at most once every 1.5s, latest wins, its number fading up and its
 // line crossfading, with no movement.
@@ -18,7 +18,6 @@ import {
   botUpdateMemberIds
 } from '../../conversation/slots/native-chat-bot-chat-folds'
 import { NativeChatAgentMessageMark } from './NativeChatAgentMessageCard'
-import { FoldedIconStack } from './NativeChatFoldedMailIcons'
 import {
   NATIVE_CHAT_TIMELINE_ROW_CLASS,
   NATIVE_CHAT_TIMELINE_ROW_INTERACTIVE_CLASS,
@@ -98,6 +97,95 @@ function UpdateMark({
   }
 }
 
+/** Apart from the open updates, so a fade ending redraws only this row. */
+function BotUpdateFoldHeader({
+  updates,
+  arriving,
+  open,
+  detailsId,
+  onToggle
+}: {
+  updates: readonly NativeChatMessage[]
+  arriving: boolean
+  open: boolean
+  detailsId: string
+  onToggle: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const count = useMemo(() => nativeChatBotFoldCount(updates), [updates])
+  const liveMarks = useMemo(() => foldMarks(updates, t), [updates, t])
+  const lineOf = useCallback(
+    (message: NativeChatMessage) => {
+      const { sender, line } = nativeChatBotUpdateLine(message, t)
+      return arriving ? '' : sender ? `${sender}: ${line}` : line
+    },
+    [arriving, t]
+  )
+  const { head, countRef, lineRef } = useNativeChatCalmFoldHead(
+    count,
+    updates.at(-1)!,
+    liveMarks,
+    lineOf
+  )
+  const countText = t('components.native-chat.botFold.count', '{{count}} updates', {
+    count: head.count
+  })
+  const lineText = lineOf(head.newest)
+  return (
+    <div
+      data-native-chat-find-skip=""
+      className={`${NATIVE_CHAT_TIMELINE_ROW_CLASS} ${NATIVE_CHAT_TIMELINE_ROW_INTERACTIVE_CLASS} group/agent-row h-7 ${arriving ? 'duration-180 ease-in-out animate-in fade-in-0' : ''}`}
+    >
+      <button
+        type="button"
+        data-native-chat-bot-fold-toggle=""
+        aria-expanded={open}
+        aria-controls={open ? detailsId : undefined}
+        className="absolute inset-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-theme-accent"
+        onClick={onToggle}
+      >
+        <span className="sr-only">{`${countText}: ${lineText}`}</span>
+      </button>
+      <span
+        aria-hidden
+        className="pointer-events-none relative flex min-h-lh shrink-0 items-center gap-1"
+      >
+        {head.marks.map((entry) => (
+          <UpdateMark key={entry.kind} message={entry.message} kind={entry.kind} />
+        ))}
+      </span>
+      <span
+        ref={countRef}
+        key={`count:${head.count}`}
+        aria-hidden
+        data-native-chat-bot-fold-count=""
+        className={`pointer-events-none shrink-0 whitespace-nowrap font-medium text-chat-foreground ${head.countChanged ? 'duration-120 animate-in fade-in-25 motion-reduce:animate-none' : ''}`}
+      >
+        {countText}
+      </span>
+      <span aria-hidden className="pointer-events-none relative min-w-0 grow basis-0">
+        {head.previousLine ? (
+          <span
+            key={`old:${head.revision}`}
+            className="native-chat-bot-fold-outgoing absolute inset-0 truncate motion-reduce:hidden"
+          >
+            {head.previousLine}
+          </span>
+        ) : null}
+        <span
+          ref={lineRef}
+          key={lineText}
+          data-native-chat-bot-fold-line=""
+          className={`block truncate ${head.previousLine ? 'duration-240 animate-in fade-in-0 motion-reduce:animate-none' : ''}`}
+        >
+          {lineText}
+        </span>
+      </span>
+      <NativeChatTimelineRightSlot kind="chevron" open={open} revealOnHover />
+    </div>
+  )
+}
+
 export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
   updates,
   renderUpdate,
@@ -114,16 +202,12 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
   arriving?: boolean
   revealedMember?: string
 }): React.JSX.Element {
-  const t = useTranslate()
   const detailsId = useId()
   const disclosureKey = foldKey
     ? nativeChatBotFoldDisclosureKey(foldKey)
     : nativeChatBotFoldKey(updates)
   const { open: disclosed, setOpen } = useNativeChatDisclosure(disclosureKey, false)
   const transcriptScroll = useContext(NativeChatTranscriptScrollContext)
-  const count = useMemo(() => nativeChatBotFoldCount(updates), [updates])
-  const liveMarks = useMemo(() => foldMarks(updates, t), [updates, t])
-  const head = useNativeChatCalmFoldHead(count, updates.at(-1)!, liveMarks)
   const [shownMember, setShownMember] = useState<string>()
   const revealKey =
     revealedMember || shownMember
@@ -152,79 +236,23 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
     ),
     [renderUpdate]
   )
-  const { sender, line } = nativeChatBotUpdateLine(head.newest, t)
-  const countText = t('components.native-chat.botFold.count', '{{count}} updates', {
-    count: head.count
-  })
-  const lineText = arriving ? '' : sender ? `${sender}: ${line}` : line
-  const previous = head.previous && nativeChatBotUpdateLine(head.previous, t)
-  const previousLine =
-    previous && (previous.sender ? `${previous.sender}: ${previous.line}` : previous.line)
-  const stackItems = useMemo(
-    () =>
-      head.marks.map((entry) => ({
-        key: entry.kind,
-        icon: <UpdateMark message={entry.message} kind={entry.kind} />
-      })),
-    [head.marks]
-  )
   return (
     <div data-native-chat-bot-fold="" className="@container/agent-row w-full">
-      <div
-        data-native-chat-find-skip=""
-        className={`${NATIVE_CHAT_TIMELINE_ROW_CLASS} ${NATIVE_CHAT_TIMELINE_ROW_INTERACTIVE_CLASS} group/agent-row h-7 ${arriving ? 'duration-180 ease-in-out animate-in fade-in-0' : ''}`}
-      >
-        <button
-          type="button"
-          data-native-chat-bot-fold-toggle=""
-          aria-expanded={open}
-          aria-controls={open ? detailsId : undefined}
-          className="absolute inset-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-theme-accent"
-          onClick={() => {
-            // Opening by hand stops following the end, so the row stays put and opens downward.
-            if (!open) {
-              transcriptScroll?.readerLeavesEnd()
-            } else {
-              setShownMember(undefined)
-            }
-            setOpen(!open)
-          }}
-        >
-          <span className="sr-only">{`${countText}: ${lineText}`}</span>
-        </button>
-        <span
-          aria-hidden
-          className="pointer-events-none relative flex min-h-lh shrink-0 items-center"
-        >
-          <FoldedIconStack items={stackItems} unit="var(--spacing)" />
-        </span>
-        <span
-          key={`count:${head.count}`}
-          aria-hidden
-          data-native-chat-bot-fold-count=""
-          className="pointer-events-none shrink-0 whitespace-nowrap font-medium text-chat-foreground duration-120 animate-in fade-in-25 motion-reduce:animate-none"
-        >
-          {countText}
-        </span>
-        <span aria-hidden className="pointer-events-none relative min-w-0 grow basis-0">
-          {previousLine && previousLine !== lineText ? (
-            <span
-              key={`old:${head.revision}`}
-              className="native-chat-bot-fold-outgoing absolute inset-0 truncate motion-reduce:hidden"
-            >
-              {previousLine}
-            </span>
-          ) : null}
-          <span
-            key={lineText}
-            data-native-chat-bot-fold-line=""
-            className="block truncate duration-240 animate-in fade-in-0 motion-reduce:animate-none"
-          >
-            {lineText}
-          </span>
-        </span>
-        <NativeChatTimelineRightSlot kind="chevron" open={open} revealOnHover />
-      </div>
+      <BotUpdateFoldHeader
+        updates={updates}
+        arriving={arriving}
+        open={open}
+        detailsId={detailsId}
+        onToggle={() => {
+          // Opening by hand stops following the end, so the row stays put and opens downward.
+          if (!open) {
+            transcriptScroll?.readerLeavesEnd()
+          } else {
+            setShownMember(undefined)
+          }
+          setOpen(!open)
+        }}
+      />
       {open ? (
         <div id={detailsId}>
           <NativeChatToolRunMembers

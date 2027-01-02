@@ -42,7 +42,7 @@ type MobileBrowserStreamArgs = {
   connected: boolean
   frameMetadata: BrowserScreencastFrameMetadata | null
   frameMetadataRef: { current: BrowserScreencastFrameMetadata | null }
-  /** Null while the app is away; each return to the foreground is a new value. */
+  /** Null while the app is away or the screen is covered; each return to the foreground is a new value. */
   foregroundVisit: number | null
   hostName: string | null
   onToast: (message: string) => void

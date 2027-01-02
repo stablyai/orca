@@ -19,18 +19,23 @@ import { invalidateReviewLookupsAfterPRMutation } from '../../github/pull-reques
 
 // Why: glab's MRCheckErrors refuses a no-op close/reopen with these fixed texts; every other
 // failure, including "has already been merged", must surface.
-const GLAB_MR_ALREADY_CLOSED = 'this merge request has been closed'
-const GLAB_MR_ALREADY_OPEN = 'this merge request is already open'
+const GLAB_MR_ALREADY_DONE = {
+  close: 'this merge request has been closed',
+  reopen: 'this merge request is already open'
+}
 
-export async function closeMR(
+type MRMutationResult = { ok: true } | { ok: false; error: string }
+
+async function closeOrReopenMR(
+  command: 'close' | 'reopen',
   repoPath: string,
   iid: number,
   preference?: IssueSourcePreference,
   connectionId?: string | null,
   projectRef?: ProjectRef | null,
   localGitOptions: LocalGitExecOptions = {}
-): Promise<{ ok: true } | { ok: false; error: string }> {
-  return withProjectRef<{ ok: true } | { ok: false; error: string }>(
+): Promise<MRMutationResult> {
+  return withProjectRef<MRMutationResult>(
     repoPath,
     preference,
     connectionId,
@@ -38,14 +43,14 @@ export async function closeMR(
     async (projectRef, repoFlag) => {
       await acquire()
       try {
-        await glabExecFileAsync(['mr', 'close', String(iid), '-R', repoFlag], {
+        await glabExecFileAsync(['mr', command, String(iid), '-R', repoFlag], {
           ...glabRepoExecOptions(repoPath, connectionId, localGitOptions),
           ...glabHostEnvOptions(projectRef)
         })
         return { ok: true }
       } catch (err) {
         const msg = errorMessage(err)
-        if (msg.toLowerCase().includes(GLAB_MR_ALREADY_CLOSED)) {
+        if (msg.toLowerCase().includes(GLAB_MR_ALREADY_DONE[command])) {
           return { ok: true }
         }
         return { ok: false, error: msg }
@@ -60,42 +65,21 @@ export async function closeMR(
   )
 }
 
-export async function reopenMR(
+type CloseOrReopenArgs = [
   repoPath: string,
   iid: number,
   preference?: IssueSourcePreference,
   connectionId?: string | null,
   projectRef?: ProjectRef | null,
-  localGitOptions: LocalGitExecOptions = {}
-): Promise<{ ok: true } | { ok: false; error: string }> {
-  return withProjectRef<{ ok: true } | { ok: false; error: string }>(
-    repoPath,
-    preference,
-    connectionId,
-    projectRef,
-    async (projectRef, repoFlag) => {
-      await acquire()
-      try {
-        await glabExecFileAsync(['mr', 'reopen', String(iid), '-R', repoFlag], {
-          ...glabRepoExecOptions(repoPath, connectionId, localGitOptions),
-          ...glabHostEnvOptions(projectRef)
-        })
-        return { ok: true }
-      } catch (err) {
-        const msg = errorMessage(err)
-        if (msg.toLowerCase().includes(GLAB_MR_ALREADY_OPEN)) {
-          return { ok: true }
-        }
-        return { ok: false, error: msg }
-      } finally {
-        release()
-        // Even a failed write may have landed; later reads must not reuse an answer from before it.
-        invalidateReviewLookupsAfterPRMutation(repoPath, connectionId)
-      }
-    },
-    codeHostFailure('gitlab.projectUnresolved'),
-    localGitOptions
-  )
+  localGitOptions?: LocalGitExecOptions
+]
+
+export function closeMR(...args: CloseOrReopenArgs): Promise<MRMutationResult> {
+  return closeOrReopenMR('close', ...args)
+}
+
+export function reopenMR(...args: CloseOrReopenArgs): Promise<MRMutationResult> {
+  return closeOrReopenMR('reopen', ...args)
 }
 
 // Why: while a pipeline runs, glab exits 0 after only enabling auto-merge; its wording differs by version.
@@ -111,11 +95,77 @@ const MR_MERGE_TOO_LATE_ERROR =
 const MR_MERGE_UNANSWERED_ERROR =
   "GitLab didn't answer in time. The merge may still have gone through, so check before you try again."
 
-/** `expectedHeadSha`: the head the caller reviewed. GitLab refuses a merge or squash past it; a rebase checks it just before. */
+type MRMergeState = {
+  sha?: string | null
+  state?: string
+  squash?: boolean
+  /** Counts the project's and the target branch's rules too. Older GitLab omits it. */
+  squash_on_merge?: boolean
+  merge_when_pipeline_succeeds?: boolean
+}
+
+type CallMR = (...args: string[]) => Promise<MRMergeState>
+
+const setSquash = (callMR: CallMR, squash: boolean): Promise<MRMergeState> =>
+  callMR('-X', 'PUT', '-f', `squash=${squash}`)
+
+/** GitLab's merge call can only turn squash on, so the merge request's own option goes off first, and back on if nothing merged. */
+async function mergeKeepingCommits(
+  callMR: CallMR,
+  rebaseHeadSha: string | null | undefined,
+  merge: () => Promise<GitLabMergeMRResult>
+): Promise<GitLabMergeMRResult> {
+  const refuseMovedHead = (mr: MRMergeState): void => {
+    if (rebaseHeadSha && mr.sha !== rebaseHeadSha) {
+      throw new Error(MR_HEAD_MOVED_MERGE_ERROR)
+    }
+  }
+  const before = await callMR().catch((err: unknown) => {
+    throw rebaseHeadSha ? new Error(`${MR_HEAD_UNCHECKED_MERGE_ERROR} (${errorMessage(err)})`) : err
+  })
+  // glab itself says "already merged".
+  if (before.state === 'merged') {
+    return merge()
+  }
+  refuseMovedHead(before)
+  if (!before.squash || before.squash_on_merge === false) {
+    return merge()
+  }
+  try {
+    let current = await setSquash(callMR, false)
+    if (current.squash_on_merge) {
+      // Squashing is required; with the option off GitLab would refuse the merge.
+      current = await setSquash(callMR, true)
+    }
+    refuseMovedHead(current)
+    return await merge()
+  } catch (err) {
+    await restoreSquash(callMR, before).catch((restoreErr: unknown) => {
+      throw new Error(`${errorMessage(err)}\n${errorMessage(restoreErr)}`)
+    })
+    throw err
+  }
+}
+
+async function restoreSquash(callMR: CallMR, before: MRMergeState): Promise<void> {
+  const now = await callMR()
+  // A failed answer can hide a merge that landed or was scheduled; that one needs squash off.
+  const untouched =
+    now.state === before.state &&
+    now.merge_when_pipeline_succeeds === before.merge_when_pipeline_succeeds
+  if (untouched && !now.squash) {
+    await setSquash(callMR, true)
+  }
+}
+
+/**
+ * `method`: undefined keeps the merge request's own squash option.
+ * `expectedHeadSha`: the head the caller reviewed. GitLab refuses a merge or squash past it; a rebase checks it just before.
+ */
 export async function mergeMR(
   repoPath: string,
   iid: number,
-  method: 'merge' | 'squash' | 'rebase' = 'merge',
+  method: 'merge' | 'squash' | 'rebase' | undefined,
   preference?: IssueSourcePreference,
   connectionId?: string | null,
   projectRef?: ProjectRef | null,
@@ -135,43 +185,44 @@ export async function mergeMR(
           method === 'squash' ? ['--squash'] : method === 'rebase' ? ['--rebase'] : []
         // --rebase replaces the head before merging, so --sha would refuse it.
         const headFlag = expectedHeadSha && method !== 'rebase' ? ['--sha', expectedHeadSha] : []
-        if (expectedHeadSha && method === 'rebase') {
-          const mayMerge = await glabExecFileAsync(
+        const merge = async (): Promise<GitLabMergeMRResult> => {
+          if (Date.now() - startedAt > GITLAB_MERGE_LATEST_START_MS) {
+            throw new Error(MR_MERGE_TOO_LATE_ERROR)
+          }
+          const { stdout } = await glabExecFileAsync(
+            ['mr', 'merge', String(iid), '-R', repoFlag, '--yes', ...methodFlag, ...headFlag],
+            {
+              ...glabRepoExecOptions(repoPath, connectionId, localGitOptions),
+              ...glabHostEnvOptions(projectRef)
+            }
+          ).catch((err: unknown) => {
+            // Only a command that had started ends this way.
+            throw errorMessage(err).endsWith(' timed out.')
+              ? new Error(MR_MERGE_UNANSWERED_ERROR)
+              : err
+          })
+          return GLAB_MR_AUTO_MERGE_SET.test(stdout) ? { ok: true, autoMerge: true } : { ok: true }
+        }
+        if (method !== 'merge' && method !== 'rebase') {
+          return await merge()
+        }
+        const callMR: CallMR = async (...args) => {
+          const { stdout } = await glabExecFileAsync(
             [
               'api',
               ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
+              ...args,
               `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}`
             ],
             glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
           )
-            .then(({ stdout }) => {
-              const { sha, state }: { sha?: string | null; state?: string } = JSON.parse(stdout)
-              // glab itself says "already merged".
-              return state === 'merged' || sha === expectedHeadSha
-            })
-            .catch((err: unknown) => {
-              throw new Error(`${MR_HEAD_UNCHECKED_MERGE_ERROR} (${errorMessage(err)})`)
-            })
-          if (!mayMerge) {
-            return { ok: false, error: MR_HEAD_MOVED_MERGE_ERROR }
-          }
+          return JSON.parse(stdout)
         }
-        if (Date.now() - startedAt > GITLAB_MERGE_LATEST_START_MS) {
-          return { ok: false, error: MR_MERGE_TOO_LATE_ERROR }
-        }
-        const { stdout } = await glabExecFileAsync(
-          ['mr', 'merge', String(iid), '-R', repoFlag, '--yes', ...methodFlag, ...headFlag],
-          {
-            ...glabRepoExecOptions(repoPath, connectionId, localGitOptions),
-            ...glabHostEnvOptions(projectRef)
-          }
-        ).catch((err: unknown) => {
-          // Only a command that had started ends this way.
-          throw errorMessage(err).endsWith(' timed out.')
-            ? new Error(MR_MERGE_UNANSWERED_ERROR)
-            : err
-        })
-        return GLAB_MR_AUTO_MERGE_SET.test(stdout) ? { ok: true, autoMerge: true } : { ok: true }
+        return await mergeKeepingCommits(
+          callMR,
+          method === 'rebase' ? expectedHeadSha : null,
+          merge
+        )
       } catch (err) {
         return { ok: false, error: errorMessage(err) }
       } finally {

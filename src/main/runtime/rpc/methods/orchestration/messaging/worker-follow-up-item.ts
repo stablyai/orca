@@ -1,11 +1,12 @@
 import { dispatchItemUid } from '../../../../../bots/items/bot-item-dispatch-facts'
 import type { BotItemsRemote } from '../../../../../bots/items/bot-items-ops'
-import { findItem, resolveItem } from '../../bots/items/write-support'
+import { callerBotId, findItem, resolveItem } from '../../bots/items/write-support'
 import { resolveWorkerLineage } from '../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { parseWorkerTerminalPriorOwnerIds } from '../../../../orchestration/db/pane-key-match'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { WorkerTerminalResourceRow } from '../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
+import { workerStartOptionsAgent } from '../../../../orchestration/workers/launch/worker-launch-observation'
 import { parseStartOptions } from '../worker/follow-up/worker-earlier-work'
 import { replacementWorkerCommand } from '../worker/start/replacement-worker-command'
 import type { FollowUpContext, WorkerFollowUpPlan } from './worker-follow-up'
@@ -128,7 +129,7 @@ export async function workingWorkerIsOnItem(args: {
     return false
   }
   const store = await ctx.runtime.parts.bots.botItems.existingStore(false)
-  const item = store ? await findItem(store, forItem) : null
+  const item = store ? await findItem(store, forItem, callerBotId(ctx)) : null
   if (store && item) {
     const lineage = resolveWorkerLineage(db, targetId)
     const starts = lineage
@@ -158,7 +159,7 @@ export async function assertSameItem(
   forItem: string
 ): Promise<void> {
   const store = ctx.runtime.parts.bots.botItems.store()
-  const item = await resolveItem(store, forItem)
+  const item = await resolveItem(store, forItem, callerBotId(ctx))
   const { elsewhere, unchecked } = await inspectWorkerLineageForItem(
     store,
     db,
@@ -175,7 +176,10 @@ export async function assertSameItem(
   const command = replacementWorkerCommand({
     item: item.number,
     workspaceId: plan.resource?.worktree_id ?? worker?.worktree_id,
-    agent: worker && parseStartOptions(worker.start_options).agent
+    agent:
+      worker &&
+      (parseStartOptions(worker.start_options).agent ??
+        workerStartOptionsAgent(worker.start_options))
   })
   const reason = elsewhere
     ? `This worker has worked for another item, so it can't take work for item ${item.number}.`

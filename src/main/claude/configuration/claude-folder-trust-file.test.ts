@@ -17,10 +17,14 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   grantClaudeFolderTrust,
+  isClaudeWorkspaceTrusted,
   resolveClaudeGlobalConfigFile,
   shouldPreferLegacyClaudeConfig
 } from './claude-folder-trust-file'
-import { resolveClaudeGlobalConfigFileAsync } from './claude-folder-trust-file-async'
+import {
+  resolveClaudeGlobalConfigFileAsync,
+  resolveLocalClaudeTrustConfigAsync
+} from './claude-folder-trust-file-async'
 import { createClaudeGlobalConfig } from './claude-global-config-creation'
 
 let root: string
@@ -150,6 +154,65 @@ describe('grantClaudeFolderTrust', () => {
       expect(readdirSync(join(root, 'dot')).sort()).toEqual(['c.json', 'claude'])
     }
   )
+})
+
+describe('isClaudeWorkspaceTrusted', () => {
+  const keyStyle = process.platform === 'win32' ? ('win32' as const) : ('posix' as const)
+  const key = (folder: string): string => folder.replaceAll('\\', '/')
+
+  it('takes trust from the folder, its checkout or a plain parent, never past a checkout root', async () => {
+    const configFile = join(root, '.claude.json')
+    const repo = join(root, 'dev', 'repo')
+    const plain = join(root, 'dev', 'plain')
+    const main = join(root, 'main')
+    mkdirSync(join(repo, '.git'), { recursive: true })
+    mkdirSync(join(repo, 'src'))
+    mkdirSync(plain)
+    const trusted = (trustedFolder: string, folder: string, extraPaths?: string[]) => {
+      writeConfig(configFile, {
+        projects: { [key(trustedFolder)]: { hasTrustDialogAccepted: true } }
+      })
+      return isClaudeWorkspaceTrusted({ configFile, keyStyle }, folder, extraPaths)
+    }
+
+    await expect(trusted(repo, repo)).resolves.toBe(true)
+    await expect(trusted(repo, join(repo, 'src'))).resolves.toBe(true)
+    await expect(trusted(join(root, 'dev'), plain)).resolves.toBe(true)
+    // Claude 2.1.358 asks in a repository cloned under a trusted folder.
+    await expect(trusted(join(root, 'dev'), repo)).resolves.toBe(false)
+    await expect(trusted(join(root, 'other'), repo)).resolves.toBe(false)
+    // A linked worktree is trusted through its main checkout alone, not a folder above that.
+    await expect(trusted(main, repo, [main])).resolves.toBe(true)
+    await expect(trusted(root, repo, [main])).resolves.toBe(false)
+
+    writeConfig(configFile, { projects: { [key(repo)]: { hasTrustDialogAccepted: false } } })
+    await expect(isClaudeWorkspaceTrusted({ configFile, keyStyle }, repo)).resolves.toBe(false)
+  })
+
+  it('reads the config of a custom CLAUDE_CONFIG_DIR, and trusts nothing when it is broken', async () => {
+    const repo = join(root, 'repo')
+    const configDir = join(root, 'account')
+    mkdirSync(repo)
+    mkdirSync(configDir)
+    writeConfig(join(root, '.claude.json'), {
+      projects: { [key(repo)]: { hasTrustDialogAccepted: true } }
+    })
+    const trusted = async (): Promise<boolean> => {
+      const target = await resolveLocalClaudeTrustConfigAsync({
+        workspacePath: repo,
+        env: { HOME: root, USERPROFILE: root, CLAUDE_CONFIG_DIR: configDir },
+        claudeAuth: null,
+        wslDistro: null
+      })
+      return isClaudeWorkspaceTrusted(target!, repo)
+    }
+    await expect(trusted()).resolves.toBe(false)
+    const file = join(configDir, '.claude.json')
+    writeConfig(file, { projects: { [key(repo)]: { hasTrustDialogAccepted: true } } })
+    await expect(trusted()).resolves.toBe(true)
+    writeFileSync(file, '{"projects": ')
+    await expect(trusted()).resolves.toBe(false)
+  })
 })
 
 describe('resolveClaudeGlobalConfigFile', () => {

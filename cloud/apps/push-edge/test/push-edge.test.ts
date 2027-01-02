@@ -40,7 +40,12 @@ it(
   { timeout: 240_000 },
   async () => {
     edge = await new EdgeHarness().start()
-    edge.providerMs = 60
+    const atProvider = new Set<string>()
+    let holding = false
+    edge.reply = (phone, seq) => {
+      atProvider.add(`${phone}:${seq}`)
+      return { status: 200, ms: holding ? 10_000 : 60 }
+    }
     const phones = Array.from({ length: 12 }, phone)
     const hosts = await Promise.all(
       [0, 1, 2, 3].map((index) => edge.host(phones.slice(index * 3, index * 3 + 3)))
@@ -63,17 +68,24 @@ it(
         }
       }
     })
-    for (let kill = 0; kill < 5; kill++) {
-      await sleep(1500 + kill * 170)
-      await edge.kill()
-      await edge.run()
+    try {
+      for (let kill = 0; kill < 5; kill++) {
+        await sleep(1500 + kill * 170)
+        // The provider stalls until accepted alerts pile up, so each kill has some that only the saved queue holds.
+        holding = true
+        const waiting = () => [...accepted].filter((key) => !atProvider.has(key)).length
+        await expect.poll(waiting, { timeout: 30_000 }).toBeGreaterThan(12)
+        await edge.kill()
+        holding = false
+        await edge.run()
+      }
+      await sleep(1500)
+    } finally {
+      running = false
+      await Promise.all(traffic)
     }
-    await sleep(1500)
-    running = false
-    await Promise.all(traffic)
     const delivered = () => new Set(edge.deliveries.map((sent) => `${sent.phone}:${sent.seq}`))
     await until(() => [...accepted].every((key) => delivered().has(key)), 60_000)
-    expect(accepted.size).toBeGreaterThan(60)
     const repeats = edge.deliveries.length - delivered().size
     console.log(`accepted ${accepted.size}, repeats ${repeats}`)
     // Only alerts sent in the last moments before a kill can repeat: at most one per phone.

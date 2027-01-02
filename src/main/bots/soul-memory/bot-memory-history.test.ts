@@ -54,7 +54,7 @@ function bot(memory: string, start = Date.UTC(2026, 10, 6)) {
   }
   const history = createBotMemoryHistory(io, () => now)
   const record = createBotMemoryRecord(fs, history)
-  const context = createBotTurnContext(fs, undefined, undefined, undefined, record)
+  const context = createBotTurnContext(fs, undefined, undefined, undefined, { memory: record })
   context.launched(
     'chat',
     'bot-1',

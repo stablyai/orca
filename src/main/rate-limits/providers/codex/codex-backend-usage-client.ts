@@ -22,6 +22,7 @@ import {
 } from './codex-rate-limit-window-mapper'
 import { mapBackendRateLimitResetCredits } from './codex-reset-credit-client'
 import { parseUsageRetryAfterMs } from '../usage-retry-after'
+import { CODEX_RATE_LIMITED_ERROR } from './codex-rpc-failure-kind'
 
 const CODEX_USAGE_URL = 'https://chatgpt.com/backend-api/wham/usage'
 
@@ -89,7 +90,7 @@ export async function requestCodexBackendUsage(
         session: null,
         weekly: null,
         updatedAt: now,
-        error: 'Codex usage is temporarily rate limited.',
+        error: CODEX_RATE_LIMITED_ERROR,
         status: 'error',
         usageMetadata: {
           source: 'web',

@@ -2,7 +2,7 @@ import type React from 'react'
 import { useId } from 'react'
 import type { StatusBarUsageFormat } from '../../../../../shared/status-bar/status-bar-usage-format'
 import { useTranslate } from '@/i18n/use-translate'
-import { useResetUndo } from '@/lib/notifications/reset-undo'
+import { useResetUndo } from '@/components/settings/form-controls/reset-undo'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
 import { getStatusBarUsageFormatEntry } from './appearance-status-bar-usage-format-search'
@@ -71,7 +71,7 @@ export function StatusBarUsageFormatSetting({
       )
     ]
   ]
-  const entry = getStatusBarUsageFormatEntry()
+  const entry = getStatusBarUsageFormatEntry(t)
   const template = format.template
   const hasTemplate = template.trim().length > 0
   const offerUndo = useResetUndo({ label: entry.title, atDefault: template === '' })

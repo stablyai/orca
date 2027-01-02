@@ -111,6 +111,7 @@ export function MobileNativeChatThreadGoalStrip({
               accessibilityRole="button"
               accessibilityLabel={toggleLabel}
               accessibilityState={{ expanded }}
+              aria-expanded={expanded}
               hitSlop={spacing.xs}
               style={({ pressed }) => [styles.chevronButton, pressed && styles.pressed]}
               onPress={toggle}
@@ -167,6 +168,7 @@ export function MobileNativeChatThreadGoalStrip({
           accessibilityLabel={`${status} ${goal.objective}, ${elapsed}${checks ? `, ${checks}` : ''}`}
           accessibilityHint={toggleLabel}
           accessibilityState={{ expanded }}
+          aria-expanded={expanded}
           style={({ pressed }) => [styles.line, pressed && styles.pressed]}
           onPress={toggle}
         >
@@ -248,7 +250,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     gap: 6,
     paddingHorizontal: spacing.md,
-    borderRadius: radii.button,
+    borderRadius: radii.control,
     backgroundColor: colors.composerControl
   },
   actionLabel: {

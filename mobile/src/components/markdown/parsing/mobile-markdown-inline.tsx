@@ -341,7 +341,10 @@ function renderPhrasing(
       )
     case 'mention':
       return (
-        <MarkdownText key={key} style={[outer, ctx.styles.mention]}>
+        <MarkdownText
+          key={key}
+          style={[outer, node.invocation ? ctx.styles.invocation : ctx.styles.mention]}
+        >
           {node.value}
         </MarkdownText>
       )

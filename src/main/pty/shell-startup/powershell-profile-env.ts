@@ -20,7 +20,7 @@ const PROFILE_FILES = ['profile.ps1', 'Microsoft.PowerShell_profile.ps1']
 const USER_SHELL_FOLDERS_KEY =
   'Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders'
 // Invalid Windows path characters prevent unevaluable values from selecting ~/.codex.
-export const UNEVALUABLE_PROFILE_VALUE = '<unevaluable>'
+const UNEVALUABLE_PROFILE_VALUE = '<unevaluable>'
 const HOME_VARIABLES = /\$(?:HOME|env:USERPROFILE)(?!\w)|\$\{(?:HOME|env:USERPROFILE)\}/gi
 
 const cache = new Map<string, string[]>()

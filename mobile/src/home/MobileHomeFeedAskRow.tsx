@@ -2,6 +2,7 @@ import { memo, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import type { AgentListRow } from '../agents/agent-list-rows'
 import { agentRowSwipeActions, type AgentListRowHandlers } from '../agents/agent-row-swipe-actions'
+import { LitRow } from '../components/list/LitRow'
 import { PressWash } from '../components/list/PressWash'
 import { SwipeRowActions } from '../components/list/SwipeRowActions'
 import type { HostProfile } from '../host-catalog/host-profile'
@@ -31,6 +32,8 @@ export const MobileHomeFeedAskRow = memo(function MobileHomeFeedAskRow(props: {
   age: string
   /** Its computer isn't answering, so this is what waited when it last did. */
   dimmed: boolean
+  /** What it asks stands beside Feed. */
+  lit: boolean
   onPress: () => void
   /** Present when the row backs a single agent chat, giving it Sessions' swipe and action menu. */
   agent?: AgentListRow
@@ -84,6 +87,7 @@ export const MobileHomeFeedAskRow = memo(function MobileHomeFeedAskRow(props: {
           ]
             .filter(Boolean)
             .join(', ')}
+          aria-current={props.lit || undefined}
           accessibilityActions={accessibilityActions.length > 0 ? accessibilityActions : undefined}
           onAccessibilityAction={
             accessibilityActions.length > 0
@@ -105,6 +109,7 @@ export const MobileHomeFeedAskRow = memo(function MobileHomeFeedAskRow(props: {
         >
           {({ pressed }) => (
             <>
+              {props.lit ? <LitRow /> : null}
               {pressed ? <PressWash /> : null}
               <View style={list.status}>{props.leading}</View>
               <View style={styles.text}>

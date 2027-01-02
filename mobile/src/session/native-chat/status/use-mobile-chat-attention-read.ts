@@ -48,7 +48,7 @@ export function useMobileChatAttentionReadState(args: {
   )
 }
 
-/** Calls once when the mark shows above what covers the list's end: on glass, rows run on under the composer. */
+/** Calls once when the mark shows above what covers the list's end: while a prompt rises, rows run on under it. */
 function onEndMarkSeen(endMark: Element, onSeen: () => void): () => void {
   const list = endMark.closest<HTMLElement>('[data-chat-end-anchored]')
   let covered = -1
@@ -72,7 +72,7 @@ function onEndMarkSeen(endMark: Element, onSeen: () => void): () => void {
     )
     observer.observe(endMark)
   }
-  // The composer's height is the list's own padding, so its growing shows as a resize.
+  // Padding that comes or goes may leave the content's size alone, so watch the whole box.
   const resized = list && typeof ResizeObserver === 'function' ? new ResizeObserver(watch) : null
   const stop = (): void => {
     observer?.disconnect()
@@ -80,7 +80,7 @@ function onEndMarkSeen(endMark: Element, onSeen: () => void): () => void {
   }
   watch()
   if (list) {
-    resized?.observe(list)
+    resized?.observe(list, { box: 'border-box' })
   }
   return stop
 }

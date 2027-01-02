@@ -12,7 +12,12 @@ import { startBasePoller } from './worktree-base-directory-marker-poller'
 import { startGitCommonWatch } from '../git-directory/worktree-git-common-watch'
 import { WORKTREE_BASE_POLL_INTERVAL_MS } from '../../catalog/worktree-base-poll-interval'
 
-export type WorktreeBasePollEvent = { type: 'create' | 'update' | 'delete'; path: string }
+export type WorktreeBasePollEvent = {
+  type: 'create' | 'update' | 'delete'
+  path: string
+  /** Synthetic resync covering a watch transition or gap; never an own-create echo. */
+  resync?: boolean
+}
 
 export type WorktreeBaseSubscription = {
   unsubscribe: () => Promise<void>
@@ -20,6 +25,8 @@ export type WorktreeBaseSubscription = {
   syncRepos?: () => void
   /** True while a native admin-dir watch covers this target without polling fallback. */
   isNativeLive?: () => boolean
+  /** Monotonic generation of the active native subscription, or null when not natively live. */
+  nativeLiveGeneration?: () => number | null
 }
 
 export type WorktreePollerWindowVisibility = {

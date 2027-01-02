@@ -6,6 +6,7 @@ import type { RuntimeCapability } from '../protocol/protocol-version'
 import { remoteRuntimeClientCapabilities } from '../remote-runtime-client-capabilities'
 import {
   formatRemoteRuntimeCloseMessage,
+  sendRemoteRuntimeHello,
   ignoreSettledRemoteRuntimeSocketError
 } from '../remote-runtime-client-handshake'
 import {
@@ -28,6 +29,7 @@ import {
   takeRemoteRuntimePreparedRequest
 } from './remote-runtime-prepared-request-admission'
 import { readSealedFrame } from '../remote-runtime-sealed-frame'
+import { captureRpcDispatchObserver } from './remote-runtime-dispatch-observation'
 import { startRemoteRuntimeRequestSocketLiveness } from './remote-runtime-request-socket-liveness'
 import { RemoteRuntimeRequestResponseRouter } from './remote-runtime-request-response-router'
 import {
@@ -76,6 +78,7 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
   onDispatched?: () => void
 ): Promise<RuntimeRpcResponse<TResult>> {
   throwIfSignalAborted(signal)
+  const noteDispatched = captureRpcDispatchObserver()
   if (!isSafeTimerDelayMs(timeoutMs) || !isSafeTimerDelayMs(responseTimeoutMs ?? timeoutMs)) {
     throw new RemoteRuntimeClientError(
       'invalid_argument',
@@ -233,6 +236,7 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
               requestSelection?.onDispatch?.()
               requestSent = true
               ws?.send(frame)
+              noteDispatched?.(method, requestId)
               onDispatched?.()
             }
           })
@@ -310,7 +314,9 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
             socketFailure: 'host_silent'
           })
         )
-        ws?.send(handshake.helloText())
+        if (ws) {
+          sendRemoteRuntimeHello(ws, handshake, onError)
+        }
       }
 
       function onError(error: Error): void {

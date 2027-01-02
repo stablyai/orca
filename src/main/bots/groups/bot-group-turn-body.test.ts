@@ -9,6 +9,7 @@ import {
   fitBotGroupContext,
   type BotGroupMessage
 } from '#shared/bots/groups/bot-group'
+import { botGroupTurnWords } from '#shared/bots/groups/bot-group-turn-words'
 import { ownerChatLines } from '../soul-memory/bot-memory-tidy-up'
 import { botGroupTurnBody } from './bot-group-turn-body'
 
@@ -131,6 +132,11 @@ describe("a room turn on an event's or an item's words never reads as the owner'
       memorySource: 'GitHub acme/app, carol',
       triggeredBy: { source: 'github', actor: 'carol' }
     })
+  })
+
+  it('can tell the text of an automation run from the room history after it', () => {
+    const [block] = turnOn(runPost, runPost).blocks
+    expect(block?.type === 'text' && botGroupTurnWords(block.text)).toBe(EVENT_TEXT)
   })
 })
 

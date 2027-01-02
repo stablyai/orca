@@ -9,6 +9,7 @@ import {
   isRpcDeliveryUnknown,
   markRpcDeliveryUnknown
 } from '../../../../transport/rpc/rpc-delivery-ambiguity'
+import { readRememberedWrite } from '../../../../transport/rpc/remembered-write'
 import type { UnvalidatedRpcRequestPort } from '../../../../transport/rpc/unvalidated-rpc-request-port'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import {
@@ -71,6 +72,8 @@ type PrCommentWriteVars = {
   gitlabProject?: GitLabProjectRef | null
   target: PrCommentTarget
   write: PrCommentWrite
+  /** The host keeps a new comment's answer under it, for a lost reply. */
+  clientWriteId: string
   /** Names the comment the write created, before its re-read. */
   onPosted?: (commentId: number) => void
 }
@@ -281,40 +284,71 @@ function acceptCommentsRead(queryClient: QueryClient, key: QueryKey, read: Comme
   )
 }
 
-// A comment write re-reads only the comments: one host GitHub call instead of the whole PR.
+/** Runs the write's request over `sendRequest`, then re-reads only the comments: one host GitHub call, not the whole PR. */
+async function settleWrite(
+  client: RpcClient,
+  vars: PrCommentWriteVars,
+  sendRequest: UnvalidatedRpcRequestPort['sendRequest']
+): Promise<CommentWriteResult> {
+  // The settle helpers report a dropped reply as a failure; keep its identity so a write the host may have
+  // applied is settled by `confirm` instead of being rolled back as refused.
+  let lost: Error | null = null
+  const outcome = await sendWrite(
+    {
+      sendRequest: (method, params, options) =>
+        sendRequest(method, params, options).catch((error: unknown) => {
+          if (
+            error instanceof Error &&
+            (isRpcDeliveryUnknown(error) || isLogicalClientCutoverError(error))
+          ) {
+            lost = error
+          }
+          throw error
+        })
+    },
+    vars
+  )
+  if (!outcome.ok) {
+    throw lost ?? new Error(outcome.error)
+  }
+  if (outcome.commentId !== undefined) {
+    vars.onPosted?.(outcome.commentId)
+  }
+  const read = await readComments(client, vars).catch(() => ({ comments: null, order: 0 }))
+  return { ...read, commentId: outcome.commentId }
+}
+
 export const prCommentWrite = defineHostMutation({
   offline: 'draft',
-  send: async (client: RpcClient, vars: PrCommentWriteVars): Promise<CommentWriteResult> => {
-    // The settle helpers report a dropped reply as a failure; keep its identity so a write the host may have
-    // applied is settled by `confirm` instead of being rolled back as refused.
-    let lost: Error | null = null
-    const outcome = await sendWrite(
-      {
-        sendRequest: (method, params, options) =>
-          client.sendRequest(method, params, options).catch((error: unknown) => {
-            if (
-              error instanceof Error &&
-              (isRpcDeliveryUnknown(error) || isLogicalClientCutoverError(error))
-            ) {
-              lost = error
-            }
-            throw error
-          })
-      },
-      vars
-    )
-    if (!outcome.ok) {
-      throw lost ?? new Error(outcome.error)
-    }
-    if (outcome.commentId !== undefined) {
-      vars.onPosted?.(outcome.commentId)
-    }
-    const read = await readComments(client, vars).catch(() => ({ comments: null, order: 0 }))
-    return { ...read, commentId: outcome.commentId }
-  },
-  // A lost reply is settled by what the host's comments show, never by sending again. Resolve, edit and delete
-  // leave a mark that can be checked; a new comment has no id yet, so its outcome stays unknown and the text stays.
+  send: (client: RpcClient, vars: PrCommentWriteVars): Promise<CommentWriteResult> =>
+    settleWrite(client, vars, (method, params, options) =>
+      client.sendRequest(
+        method,
+        writeSubject(vars.write) === null
+          ? Object.assign({ clientWriteId: vars.clientWriteId }, params)
+          : params,
+        options
+      )
+    ),
+  // A lost reply is never settled by sending again. Resolve, edit and delete leave a mark in the host's comments;
+  // for a new comment the host is asked, and one it can't answer for (older or restarted) stays unknown with its text.
   confirm: async (client: RpcClient, vars: PrCommentWriteVars): Promise<CommentWriteResult> => {
+    if (writeSubject(vars.write) === null) {
+      return settleWrite(client, vars, async (method, _params, options) => {
+        const answer = await readRememberedWrite(client, method, vars.clientWriteId, options).catch(
+          (error: unknown) => {
+            if (isLogicalClientCutoverError(error)) {
+              throw error
+            }
+            return null
+          }
+        )
+        if (!answer) {
+          throw markRpcDeliveryUnknown(unconfirmed())
+        }
+        return answer
+      })
+    }
     const read = await readComments(client, vars).catch(() => null)
     const landed = read?.comments ? writeLanded(read.comments, vars.write) : undefined
     if (landed === false) {
