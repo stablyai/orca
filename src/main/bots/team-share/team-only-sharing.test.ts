@@ -51,11 +51,15 @@ afterEach(() => {
 /** `rules`: the teams that have the rule, as the service says now; null while it can't be reached, and
  *  'unusable' for an answer without rules the app can read. */
 async function rig(shares: BotShare[] = []) {
-  const state: { rules: string[] | 'unusable' | null; members: Record<string, unknown[] | null> } =
-    {
-      rules: [],
-      members: {}
-    }
+  const state: {
+    account: typeof cloud
+    rules: string[] | 'unusable' | null
+    members: Record<string, unknown[] | null>
+  } = {
+    account: cloud,
+    rules: [],
+    members: {}
+  }
   initializeActiveTeamProfile('/team-only', profile)
   const signIn: Pick<OrcaServerSignIn, 'refreshIfSignedIn' | 'dispose'> = {
     dispose: () => {},
@@ -64,7 +68,7 @@ async function rig(shares: BotShare[] = []) {
         return false
       }
       observeActiveTeamSession('/team-only', profile.id, {
-        identity: cloud,
+        identity: state.account,
         accessToken: 'a',
         refreshToken: 'r',
         expiresAt: 1,
@@ -178,4 +182,16 @@ it('refuses without an answer only where the last known rule blocks', async () =
   r.state.rules = []
   await r.add('zoe')
   expect(r.shared()).toEqual(['ben', 'lee', 'tom', 'zoe'])
+})
+
+it('keeps the last known rule for its own account only', async () => {
+  const r = await rig()
+  r.state.rules = ['acme']
+  r.state.members.acme = [member('ben')]
+  await expect(r.add('lee')).rejects.toThrow(OUTSIDE)
+  r.state.account = { ...cloud, userId: 'acct-other', cloudProfileId: 'c2' }
+  observeActiveTeamProfile('/team-only', { ...profile, cloud: r.state.account })
+  r.state.rules = 'unusable'
+  await r.add('lee')
+  expect(r.shared()).toEqual(['lee'])
 })
