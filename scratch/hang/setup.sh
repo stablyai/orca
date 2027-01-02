@@ -14,10 +14,13 @@ for kind in bun node; do
 done
 echo "aot=$(cat /rel/bun/*/orcad/.aot)"
 for v in 1 2; do
-  sudo mkdir /rel/template$v && sudo tar -xf built/server-node$v-*/template.tar -C /rel/template$v --strip-components=1
-  gunzip -c built/server-bun$v-*/server.tar.gz > bun$v.tar && zstd -3 -T0 -q bun$v.tar
+  sudo mkdir /rel/template$v
+  sudo tar -xf built/server-node$v-*/template.tar -C /rel/template$v --strip-components=1
+  gunzip -c built/server-bun$v-*/server.tar.gz > bun$v.tar
+  zstd -3 -T0 -q bun$v.tar
   sha256sum bun$v.tar.zst bun$v.tar | tee bun$v.tar.zst.sha256
-  rm bun$v.tar && sudo mv bun$v.tar.zst* /rel/web/
+  rm bun$v.tar
+  sudo mv bun$v.tar.zst* /rel/web/
 done
 sudo nohup python3 -m http.server 8099 --protocol HTTP/1.1 --bind 127.0.0.1 -d /rel/web >/dev/null 2>&1 &
 sudo ssh-keygen -q -t ed25519 -N '' -C probe -f /k/id

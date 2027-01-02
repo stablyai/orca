@@ -8,39 +8,11 @@
     "first": 1
   },
   {
-    "arch": "x64",
-    "part": "pilot-repair",
-    "rows": "repair_bun_repair+repair_node_repair+repair_bun_promote+repair_node_promote",
-    "rounds": 2,
-    "first": 1
-  },
-  {
-    "arch": "x64",
-    "part": "pilot-publish",
-    "rows": "publish_drop+publish_holder",
-    "rounds": 2,
-    "first": 1
-  },
-  {
     "arch": "arm64",
     "part": "pilot-main",
     "side": "main/",
     "rows": "main_bun_repair+main_node_repair+main_bun_promote+main_node_promote",
     "rounds": 1,
-    "first": 1
-  },
-  {
-    "arch": "arm64",
-    "part": "pilot-repair",
-    "rows": "repair_bun_repair+repair_node_repair+repair_bun_promote+repair_node_promote",
-    "rounds": 2,
-    "first": 1
-  },
-  {
-    "arch": "arm64",
-    "part": "pilot-publish",
-    "rows": "publish_drop+publish_holder",
-    "rounds": 2,
     "first": 1
   }
 ]
