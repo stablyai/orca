@@ -53,10 +53,6 @@
   animation: update-card-shrink-away 220ms ease-in both;
 }
 
-[data-update-card-motion='enter'] [data-update-card-logo] {
-  animation: update-card-logo-glide 1s 100ms cubic-bezier(0.16, 0.8, 0.24, 1) both;
-}
-
 [data-update-card-motion='enter'] [data-update-card-logo]::after {
   animation: update-card-logo-glint 800ms 800ms ease-in-out both;
 }
@@ -71,13 +67,6 @@
 @keyframes update-card-shrink-away {
   to {
     transform: translate(-24px, 28px) scale(0.86);
-    opacity: 0;
-  }
-}
-
-@keyframes update-card-logo-glide {
-  from {
-    transform: translate(-52px, 30px) rotate(-12deg);
     opacity: 0;
   }
 }
