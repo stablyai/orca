@@ -244,11 +244,9 @@ function PromptHistoryList({
     [prompts, t]
   )
   const searchWords = toSearchWords(query)
-  const found = searchWords.length
-    ? rows.filter(({ searched }) =>
-        searchWords.every((word) => includesComposedSearchText(searched, word))
-      )
-    : rows
+  const found = rows.filter(({ searched }) =>
+    searchWords.every((word) => includesComposedSearchText(searched, word))
+  )
   // Read on the press: a long press on a touch screen opens the menu with no event of its own.
   const aimMenu = ({ target }: SyntheticEvent): void => {
     const id =
