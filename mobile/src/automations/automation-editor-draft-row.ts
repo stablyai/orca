@@ -208,12 +208,21 @@ export function loadAutomationEditorDraft(key: string): Promise<void> {
   return slotFor(key).row.load()
 }
 
+export async function loadSentAutomation(key: string): Promise<SentAutomation | undefined> {
+  await loadAutomationEditorDraft(key)
+  return readSentAutomation(key)
+}
+
 // Discarded edits, and edits the host now holds, must not come back.
 export function discardAutomationEditorDraft(key: string): void {
   const slot = slotFor(key)
   slot.dropped ||= slot.row.state() === 'pending'
   saveAutomationEditorDraft(key, null)
   slot.closed = true
+}
+
+export function isAutomationEditorDraftClosed(key: string): boolean {
+  return slotFor(key).closed
 }
 
 export function dropAutomationEditorDraft(

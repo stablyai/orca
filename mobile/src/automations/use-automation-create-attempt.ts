@@ -15,11 +15,12 @@ import {
 import type { AutomationTargets } from './automation-target-inventory'
 import {
   discardAutomationEditorDraft,
+  isAutomationEditorDraftClosed,
   keepSentAutomation,
   loadAutomationEditorDraft,
+  loadSentAutomation,
   readAutomationEditorDraft,
-  readSentAutomation,
-  type SentAutomation
+  readSentAutomation
 } from './automation-editor-draft-row'
 
 type SubmittedAutomationCreate = {
@@ -30,9 +31,42 @@ type SubmittedAutomationCreate = {
   affirmed?: boolean
   /** Not made, as far as the computer said: the next send takes the form as it is then, under the same key. */
   refused?: boolean
-  /** The form of the first send under this key, when this is a later one. */
-  firstDraft?: AutomationDraft
+  /** The form of the first send under this key. */
+  firstDraft: AutomationDraft
   replyId?: string
+}
+
+/** What the form holds that was neither sent nor is on the computer. */
+function editsSinceSent(
+  current: AutomationDraft,
+  sent: AutomationDraft,
+  first: AutomationDraft,
+  saved: AutomationDraft
+): Partial<AutomationDraft> {
+  const savedEntries = new Map(Object.entries(saved))
+  let sentEntries = new Map(Object.entries(sent))
+  // Saved although its answer was lost or refused it, the first send is what the computer has.
+  const firstEntries = Object.entries(first)
+  if (
+    firstEntries.some(
+      ([key, value]) => value !== sentEntries.get(key) && value === savedEntries.get(key)
+    )
+  ) {
+    sentEntries = new Map(firstEntries)
+  }
+  if (current.name.trim() === saved.name) {
+    // Saved without the spaces around it, which are no edit.
+    sentEntries.set('name', current.name)
+  }
+  return Object.fromEntries(
+    Object.entries(current).filter(
+      ([key, value]) =>
+        key !== 'targetEdited' &&
+        key !== 'setupDecisionEdited' &&
+        value !== sentEntries.get(key) &&
+        value !== savedEntries.get(key)
+    )
+  )
 }
 
 export function useAutomationCreateAttempt(
@@ -69,32 +103,7 @@ export function useAutomationCreateAttempt(
     const current = sent
       ? { ...sent.untouched, ...readAutomationEditorDraft(formKey) }
       : (latestDraft.current ?? sentDraft)
-    const changes: Partial<AutomationDraft> = {}
-    const savedEntries = new Map(Object.entries(baseline))
-    let submittedEntries = new Map(Object.entries(sentDraft))
-    if (current.name.trim() === baseline.name) {
-      // Saved without the spaces around it, which are no edit.
-      submittedEntries.set('name', current.name)
-    }
-    // Saved although its answer was lost or refused it, the first send is what the computer has.
-    const firstEntries = Object.entries(submitted?.firstDraft ?? {})
-    if (
-      firstEntries.some(
-        ([key, value]) => value !== submittedEntries.get(key) && value === savedEntries.get(key)
-      )
-    ) {
-      submittedEntries = new Map(firstEntries)
-    }
-    for (const [key, value] of Object.entries(current)) {
-      if (
-        key !== 'targetEdited' &&
-        key !== 'setupDecisionEdited' &&
-        value !== submittedEntries.get(key) &&
-        value !== savedEntries.get(key)
-      ) {
-        Object.assign(changes, { [key]: value })
-      }
-    }
+    const changes = editsSinceSent(current, sentDraft, submitted?.firstDraft ?? sentDraft, baseline)
     const changed = Object.keys(changes).length > 0
     // Edits made since stay in the closed form until it is opened.
     if (!creating && changed) {
@@ -148,17 +157,12 @@ export function useAutomationCreateAttempt(
       const firstSubmission = attempt.current === refused
       const generation = client.getGeneration?.()
       const sameAuthority = () => current() && generation === client.getGeneration?.()
+      // The list can settle the form while its saved copy is read or written.
+      const stillUnsent = () => sameAuthority() && !isAutomationEditorDraftClosed(formKey)
       const prepared = firstSubmission && prepare ? await prepare() : draft
-      if (!prepared || !sameAuthority()) {
+      const kept = attempt.current ? undefined : await loadSentAutomation(formKey)
+      if (!prepared || !stillUnsent()) {
         return
-      }
-      let kept: SentAutomation | undefined
-      if (!attempt.current) {
-        await loadAutomationEditorDraft(formKey)
-        if (!sameAuthority()) {
-          return
-        }
-        kept = readSentAutomation(formKey)
       }
       const submitted: SubmittedAutomationCreate = (refused ? null : attempt.current) ?? {
         params: automationCreateParams(
@@ -173,15 +177,15 @@ export function useAutomationCreateAttempt(
         ),
         draft: { ...draft },
         resumed: refused?.resumed ?? kept !== undefined,
-        firstDraft: refused?.firstDraft ?? refused?.draft ?? kept?.form
+        firstDraft: refused?.firstDraft ?? kept?.form ?? { ...draft }
       }
       if (submitted.params.creationKey) {
         await keepSentAutomation(formKey, {
           creationKey: submitted.params.creationKey,
-          form: submitted.firstDraft ?? submitted.draft,
+          form: submitted.firstDraft,
           untouched: { ...untouched }
         })
-        if (!sameAuthority()) {
+        if (!stillUnsent()) {
           return
         }
       }
