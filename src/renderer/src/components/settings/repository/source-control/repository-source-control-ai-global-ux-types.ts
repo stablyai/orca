@@ -16,4 +16,6 @@ export type UseRepositorySourceControlAiGlobalUxArgs = {
   settings: Pick<GlobalSettings, 'sourceControlAi' | 'commitMessageAi' | 'defaultTuiAgent'> | null
   source: SourceControlAiSettings
   updateRepo: (repoId: string, updates: SourceControlAiRepoUpdate) => void | Promise<boolean>
+  onDraftDirtyChange?: (dirty: boolean) => void
+  discardSignal?: number
 }
