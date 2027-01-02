@@ -142,7 +142,7 @@ it('of the computers only a repo ties to the project, reads and names just the p
   })
   const { result } = renderHook(() => useProjectSecretsState(project, null, 'runtime:build-box'))
   expect(result.current.activeHostId).toBe('runtime:build-box')
-  expect(result.current.bindingTargets.map(({ id }) => id)).toEqual(['local', 'runtime:build-box'])
+  expect(result.current.hostIds).toEqual(['local', 'runtime:build-box'])
   await waitFor(() => expect(answers).toHaveLength(1))
   expect(localReads).not.toHaveBeenCalled()
 })

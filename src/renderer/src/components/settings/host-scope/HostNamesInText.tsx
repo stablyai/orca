@@ -10,10 +10,12 @@ export function hostNameSlot(index: number): string {
 /** Text whose slots show as badges; each badge stays on one line with the word before it. */
 export function HostNamesInText({
   text,
-  names
+  names,
+  hereIndex
 }: {
   text: string
   names: readonly string[]
+  hereIndex?: number
 }): React.JSX.Element {
   return (
     <>
@@ -26,7 +28,7 @@ export function HostNamesInText({
         return (
           <span key={index} className="inline-flex max-w-full items-center gap-1 align-bottom">
             {words.trim()}
-            <HostNameBadge name={name} title={name} />
+            <HostNameBadge name={name} here={Number(index) === hereIndex} title={name} />
           </span>
         )
       })}

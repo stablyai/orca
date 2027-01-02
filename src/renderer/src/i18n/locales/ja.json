@@ -2524,7 +2524,6 @@
         "removeTitle": "{{name}} を削除しますか？",
         "removeDeletes": "保存済みの値が削除される場所: {{computers}}",
         "removeOffline": "オフライン: {{computers}}",
-        "removeHere": "このコンピュータ",
         "removeMore": "ほか {{count}} 台"
       },
       "hub": {

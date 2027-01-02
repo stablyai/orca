@@ -2524,7 +2524,6 @@
         "removeTitle": "移除 {{name}}？",
         "removeDeletes": "将删除以下位置保存的值: {{computers}}",
         "removeOffline": "离线: {{computers}}",
-        "removeHere": "本机",
         "removeMore": "另外 {{count}} 台"
       },
       "hub": {

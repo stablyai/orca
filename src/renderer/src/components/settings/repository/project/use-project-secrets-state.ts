@@ -1,10 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  parseExecutionHostId,
-  toRuntimeExecutionHostId,
-  type ExecutionHostId
-} from '#shared/execution-host/execution-host'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import type {
   Project,
   ProjectConfig,
@@ -18,9 +13,12 @@ import type { OrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
 import { useAppStore } from '@/store/index'
 import { useShallow } from '@/store/shallow'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { knownUnreachableRuntimeHostError } from '@/runtime/hosts/connections/runtime-host-connection-state'
-import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import {
+  EXECUTION_HOST_LABEL_FIELDS,
+  selectExecutionHostDisplayLabel
+} from '@/runtime/hosts/display/execution-host-display-label'
 import {
   checkProjectSecretsReadiness,
   deleteProjectSecretBinding,
@@ -33,8 +31,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
   isProjectSecretHostOffline,
-  selectProjectSecretHostIds,
-  type ProjectSecretComputer
+  readProjectSecretRemoval,
+  selectProjectSecretHostIds
 } from './project-secret-hosts'
 import { toastFailedSecretWrite } from './failed-secret-write-toast'
 import type { SecretBindingSaveInput } from './ProjectSecretBindingDialog'
@@ -43,13 +41,6 @@ import type { SecretBindingSaveInput } from './ProjectSecretBindingDialog'
 export type SecretValuesState = 'known' | 'loading' | 'offline' | 'unavailable'
 
 const NO_BINDINGS: readonly ProjectSecretBindingSummary[] = []
-/** Names here don't follow server status, which changes far more often. */
-const NO_STATUS = {
-  runtimeStatusByEnvironmentId: new Map(),
-  sshTargetLabels: new Map(),
-  removedSshTargetLabels: new Map(),
-  sshStateByEnvironment: new Map()
-}
 const EMPTY_READINESS: Record<string, ProjectSecretCheckEntry> = {}
 
 export function useProjectSecretsState(
@@ -58,7 +49,6 @@ export function useProjectSecretsState(
   pickedHostId: ExecutionHostId
 ) {
   const t = useTranslate()
-  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const [listed, setListed] = useState<ProjectSecretBindingSummary[] | 'loading' | 'unavailable'>(
     'loading'
   )
@@ -78,36 +68,12 @@ export function useProjectSecretsState(
     ['repos', 'projects', 'projectHostSetups'],
     useShallow((state) => selectProjectSecretHostIds(state, project?.id, pickedHostId))
   )
-  const hostLabels = useAppStoreFields(
-    ['settings', 'runtimeEnvironments'],
-    useShallow((state) =>
-      hostIds.map((id) =>
-        id === LOCAL_EXECUTION_HOST_ID
-          ? t('settings.project.secrets.localHost', 'This device')
-          : selectExecutionHostDisplayLabel({ ...NO_STATUS, ...state }, id, { t })
-      )
-    )
-  )
-
-  const bindingTargets = useMemo<ProjectSecretComputer[]>(
-    () =>
-      hostIds.map((id, index) => {
-        const label = hostLabels[index] ?? id
-        const ownName = runtimeEnvironments.find((e) => toRuntimeExecutionHostId(e.id) === id)?.name
-        const shared = hostLabels.filter((other) => other === label).length > 1
-        return {
-          id,
-          label: shared && ownName && ownName !== label ? `${label} (${ownName})` : label
-        }
-      }),
-    [hostIds, hostLabels, runtimeEnvironments]
-  )
-
   // An SSH machine keeps no secrets, so the page shows the project's first other computer.
   const activeHostId =
     parseExecutionHostId(pickedHostId)?.kind === 'ssh' ? hostIds[0]! : pickedHostId
-  const activeTarget = bindingTargets.find((entry) => entry.id === activeHostId)
-  const activeHostLabel = activeTarget?.label ?? activeHostId
+  const activeHostLabel = useAppStoreFields(EXECUTION_HOST_LABEL_FIELDS, (state) =>
+    selectExecutionHostDisplayLabel(state, activeHostId, { t })
+  )
   const activeHost = parseExecutionHostId(activeHostId)
   const hostName = activeHost?.kind === 'runtime' ? activeHostLabel : null
   const offline = useRuntimeHostStatusSelector(
@@ -135,11 +101,9 @@ export function useProjectSecretsState(
     return [...map.values()]
   }, [project?.config?.secretDeclarations, yamlHooks?.secrets])
 
-  // A question about a removal holds only while none of what it was built from is replaced.
-  const asked = [project, yamlHooks, bindingTargets]
-  const latest = useRef(asked)
+  const latest = useRef({ project, yamlHooks })
   useLayoutEffect(() => {
-    latest.current = asked
+    latest.current = { project, yamlHooks }
   })
 
   const bindingsSeqRef = useRef(0)
@@ -240,6 +204,13 @@ export function useProjectSecretsState(
       }
       setCheckError(readIpcErrorDetail(error) ?? String(error))
     }
+  }
+
+  /** What removing `name` is about right now; null once the page moved on. */
+  const readRemoval = (name: string) => {
+    const { project: shown, yamlHooks: yaml } = latest.current
+    const isHere = currentOwner.current === owner
+    return shown && isHere ? readProjectSecretRemoval(shown, yaml, pickedHostId, name) : null
   }
 
   const noteRemoved = (name: string): void => {
@@ -348,8 +319,7 @@ export function useProjectSecretsState(
       : 'known'
 
   return {
-    bindingTargets,
-    activeTarget,
+    hostIds,
     activeHostId,
     activeHostLabel,
     hostName,
@@ -361,8 +331,7 @@ export function useProjectSecretsState(
     checkingReadiness,
     checkError,
     hostUnsupported,
-    isCurrent: () =>
-      currentOwner.current === owner && asked.every((part, i) => part === latest.current[i]),
+    readRemoval,
     clearValueOnActiveHost,
     noteRemoved,
     saveBinding,

@@ -3,7 +3,15 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
+import { pairingEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
+import type { Project } from '#shared/project/project-types'
+import type { OrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
+import type { Translate } from '@/i18n/use-translate'
 import { isRuntimeHostKnownUnreachable } from '@/runtime/hosts/connections/runtime-host-connection-state'
+import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
+import { listedRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { useAppStore } from '@/store'
 import { getProjectHostSetupProjectionFromState } from '@/store/projects/project-host-setup-selector'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { AppState } from '@/store/types'
@@ -23,6 +31,52 @@ export function selectProjectSecretHostIds(
     .map((setup) => setup.hostId)
     .filter((id) => parseExecutionHostId(id)?.kind !== 'ssh')
   return ids.length > 0 ? [...new Set(ids)] : [LOCAL_EXECUTION_HOST_ID]
+}
+
+/** Named as the picker names them; a shared name also gets the computer's own name, then its id. */
+export function nameProjectSecretComputers(
+  ids: readonly ExecutionHostId[],
+  t: Translate
+): ProjectSecretComputer[] {
+  const state = useAppStore.getState()
+  const label = (id: ExecutionHostId, settings = state.settings): string =>
+    selectExecutionHostDisplayLabel({ ...state, settings }, id, { t })
+  let names = ids.map((id) => label(id))
+  for (const extra of [ids.map((id) => label(id, null)), ids]) {
+    names = names.map((name, index, all) =>
+      all.indexOf(name) === all.lastIndexOf(name) || name === extra[index]
+        ? name
+        : `${name} (${extra[index]})`
+    )
+  }
+  return ids.map((id, index) => ({ id, label: names[index] ?? id }))
+}
+
+/** What removing `name` is about right now; `key` stays the same through events that don't matter to it. */
+export function readProjectSecretRemoval(
+  shown: Project,
+  yamlHooks: OrcaHooks | null,
+  pickedHostId: ExecutionHostId,
+  name: string
+) {
+  const state = useAppStore.getState()
+  const project = state.projects.find((entry) => entry.id === shown.id) ?? shown
+  const hostIds = selectProjectSecretHostIds(state, project.id, pickedHostId)
+  const declared = project.config?.secretDeclarations?.find((entry) => entry.name === name)
+  const revision = (id: string): number | undefined =>
+    listedRuntimeEnvironmentRevision(runtimeEnvironmentById(state.runtimeEnvironments, id), id)
+  const pairings = hostIds.toSorted().map((id) => {
+    const host = parseExecutionHostId(id)
+    const environmentId = host?.kind === 'runtime' ? host.environmentId : ''
+    return [id, revision(environmentId), revision(pairingEnvironmentId(environmentId))]
+  })
+  const inYaml = yamlHooks?.secrets?.some((entry) => entry.name === name) ?? false
+  const key = JSON.stringify([
+    [project.id, project.createdAt, inYaml],
+    declared && [declared.required, declared.description, declared.stage],
+    pairings
+  ])
+  return { project, hostIds, key }
 }
 
 export function isProjectSecretHostOffline(hostId: ExecutionHostId): boolean {

@@ -3855,7 +3855,6 @@
         "removeTitle": "{{name}} kaldırılsın mı?",
         "removeDeletes": "Kayıtlı değerlerin silineceği yerler: {{computers}}",
         "removeOffline": "Çevrimdışı: {{computers}}",
-        "removeHere": "bu bilgisayar",
         "removeMore": "{{count}} tane daha"
       },
       "hub": {

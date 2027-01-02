@@ -9,6 +9,7 @@ import type { Project, ProjectHostSetup } from '#shared/project/project-types'
 import { uncheckedRuntimeHostStatusSnapshot } from '#shared/remote-runtime/host-status/runtime-host-status'
 import type { OrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
 import { i18n, loadRendererUiLanguage, translate } from '@/i18n/i18n'
+import { getTranslatedExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
 import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { useAppStore } from '@/store'
@@ -17,6 +18,7 @@ import { useProjectSecretsState } from './use-project-secrets-state'
 
 const deleted: string[] = []
 const saved: string[] = []
+const savedConfigs: unknown[] = []
 const initialState = useAppStore.getInitialState()
 const project: Project = {
   id: 'p',
@@ -83,6 +85,7 @@ function setOffline(environmentId: string, offline: boolean): void {
 beforeEach(() => {
   deleted.length = 0
   saved.length = 0
+  savedConfigs.length = 0
   clearRuntimeCompatibilityCache()
   useAppStore.setState({
     projects: [project],
@@ -94,7 +97,8 @@ beforeEach(() => {
   vi.stubGlobal('api', {
     projects: {
       listSecretBindings: async () => [],
-      update: async () => {
+      update: async ({ updates }: { updates: { config: unknown } }) => {
+        savedConfigs.push(updates.config)
         saved.push('local')
         return project
       },
@@ -155,7 +159,6 @@ async function remove(
       })
       return answered
     },
-    project,
     name: 'API_KEY',
     state: result.current,
     updateProject: (id, updates) =>
@@ -225,13 +228,53 @@ it.each<[string, Change]>([
   expect(failed.mock.calls).toEqual([['Could not remove secret API_KEY. Try again.']])
 })
 
+// An active server is stamped about once a minute, so a real answer would keep failing.
+it('accepts the answer after a last-use stamp, an equal re-read of the YAML and another edit', async () => {
+  await remove((_description, setYaml) => {
+    setYaml({ scripts: {} })
+    const secretDeclarations = [{ name: 'API_KEY', required: true }, { name: 'ADDED' }]
+    useAppStore.setState({
+      runtimeEnvironments: servers.map((server) => ({ ...server, lastUsedAt: 2, updatedAt: 2 })),
+      projects: [{ ...project, updatedAt: 2, config: { secretDeclarations } }]
+    })
+    return true
+  })
+  expect(deleted.sort()).toEqual(['build-box', 'local', 'staging'])
+  expect(savedConfigs).toContainEqual({ secretDeclarations: [{ name: 'ADDED' }] })
+})
+
+const localName = getTranslatedExecutionHostLabel('local')
+it.each([
+  ['Cedar', 'Cedar', [`Cedar (${localName})`, 'Cedar (Build box)']],
+  ['Cedar', 'this computer', ['Cedar', 'this computer']],
+  [undefined, localName, [localName, `${localName} (Build box)`]],
+  ['Build box', undefined, [`Build box (${localName})`, 'Build box']]
+])('tells this computer named %s from a server named %s', async (here, there, expected) => {
+  useAppStore.setState((state) => ({
+    projectHostSetups: computers.slice(0, 2).map(setup),
+    settings: {
+      ...state.settings!,
+      hostSettingOverrides: {
+        local: { displayLabel: here },
+        'runtime:build-box': { displayLabel: there }
+      }
+    }
+  }))
+  let text = ''
+  await remove((description) => {
+    text = isValidElement(description) ? renderToStaticMarkup(description) : ''
+    return false
+  })
+  expect([...text.matchAll(/title="([^"]+)"/g)].map((match) => match[1])).toEqual(expected)
+})
+
 // A computer missing from the question is still deleted from.
 it.each(['en', 'de', 'es', 'fr', 'ja', 'ko', 'pt', 'ru', 'tr', 'zh', 'zh-Hant'] as const)(
   'names all three computers in %s',
   async (language) => {
     await i18n.changeLanguage(await loadRendererUiLanguage(language))
     useAppStore.setState({ projectHostSetups: computers.slice(0, 3).map(setup) })
-    const here = translate('settings.project.secrets.removeHere', 'this computer')
+    const here = getTranslatedExecutionHostLabel('local')
     let text = ''
     await remove((description) => {
       text = isValidElement(description) ? renderToStaticMarkup(description) : ''

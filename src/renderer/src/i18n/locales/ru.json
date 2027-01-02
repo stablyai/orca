@@ -4069,7 +4069,6 @@
         "removeTitle": "Удалить {{name}}?",
         "removeDeletes": "Значения будут удалены здесь: {{computers}}",
         "removeOffline": "Не в сети: {{computers}}",
-        "removeHere": "этот компьютер",
         "removeMore": "ещё {{count}}"
       },
       "hub": {

@@ -3855,7 +3855,6 @@
         "removeTitle": "{{name}} entfernen?",
         "removeDeletes": "Löscht gespeicherte Werte auf {{computers}}",
         "removeOffline": "Offline: {{computers}}",
-        "removeHere": "diesem Computer",
         "removeMore": "{{count}} weiteren"
       },
       "hub": {

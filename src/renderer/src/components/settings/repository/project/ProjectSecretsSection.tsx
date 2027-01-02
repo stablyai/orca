@@ -68,7 +68,7 @@ export function ProjectSecretsSection({
   )
 
   // A picked computer that no longer has the project offers nothing to change.
-  if (!project || !updateProject || !state.activeTarget) {
+  if (!project || !updateProject || !state.hostIds.includes(state.activeHostId)) {
     return null
   }
 
@@ -219,7 +219,6 @@ export function ProjectSecretsSection({
                     void removeProjectSecret({
                       t,
                       confirm,
-                      project,
                       name: decl.name,
                       state,
                       updateProject

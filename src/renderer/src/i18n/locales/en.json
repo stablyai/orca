@@ -3843,7 +3843,6 @@
         "removeTitle": "Remove {{name}}?",
         "removeDeletes": "Any saved value is deleted on {{computers}}",
         "removeOffline": "Offline: {{computers}}",
-        "removeHere": "this computer",
         "removeMore": "{{count}} more"
       },
       "hub": {

@@ -3360,7 +3360,6 @@
         "removeTitle": "Retirer {{name}} ?",
         "removeDeletes": "Supprime toute valeur enregistrée sur {{computers}}",
         "removeOffline": "Hors ligne : {{computers}}",
-        "removeHere": "cet ordinateur",
         "removeMore": "{{count}} autres"
       },
       "hub": {

@@ -2502,7 +2502,6 @@
         "removeTitle": "{{name}}을(를) 제거할까요?",
         "removeDeletes": "저장된 값이 삭제되는 위치: {{computers}}",
         "removeOffline": "오프라인: {{computers}}",
-        "removeHere": "이 컴퓨터",
         "removeMore": "{{count}}대 더"
       },
       "hub": {

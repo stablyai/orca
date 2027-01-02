@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { toast } from 'sonner'
 import { errorMessage } from '#shared/errors/error-message'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
-import type { Project, ProjectUpdateArgs } from '#shared/project/project-types'
+import type { ProjectUpdateArgs } from '#shared/project/project-types'
 import { getIntlLocaleForCopy } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { ConfirmationDialogContextValue } from '@/lib/confirmation/confirmation-dialog-context'
@@ -11,17 +11,17 @@ import {
   isProjectSecretsMethodUnsupportedError
 } from '@/lib/project-secrets/project-secret-host-client'
 import { HostNamesInText, hostNameSlot } from '../../host-scope/HostNamesInText'
-import { isProjectSecretHostOffline, type ProjectSecretComputer } from './project-secret-hosts'
+import {
+  isProjectSecretHostOffline,
+  nameProjectSecretComputers,
+  type ProjectSecretComputer
+} from './project-secret-hosts'
 import type { ProjectSecretsState } from './use-project-secrets-state'
 
 /** Names up to three computers; from four, the first two and a number. */
 function listComputers(t: Translate, computers: readonly ProjectSecretComputer[]): string {
   const shown = computers.length > 3 ? computers.slice(0, 2) : computers
-  const items = shown.map(({ id }, index) =>
-    id === LOCAL_EXECUTION_HOST_ID
-      ? t('settings.project.secrets.removeHere', 'this computer')
-      : hostNameSlot(index)
-  )
+  const items = shown.map((_, index) => hostNameSlot(index))
   if (shown.length < computers.length) {
     items.push(
       t('settings.project.secrets.removeMore', '{{count}} more', {
@@ -37,7 +37,11 @@ function listComputers(t: Translate, computers: readonly ProjectSecretComputer[]
 function computersLine(text: string, computers: readonly ProjectSecretComputer[]): ReactNode {
   return (
     <span className="block">
-      <HostNamesInText text={text} names={computers.map(({ label }) => label)} />
+      <HostNamesInText
+        text={text}
+        names={computers.map(({ label }) => label)}
+        hereIndex={computers.findIndex(({ id }) => id === LOCAL_EXECUTION_HOST_ID)}
+      />
     </span>
   )
 }
@@ -46,16 +50,14 @@ function computersLine(text: string, computers: readonly ProjectSecretComputer[]
 export async function removeProjectSecret({
   t,
   confirm,
-  project,
   name,
   state,
   updateProject
 }: {
   t: Translate
   confirm: ConfirmationDialogContextValue
-  project: Project
   name: string
-  state: Pick<ProjectSecretsState, 'bindingTargets' | 'activeHostId' | 'isCurrent' | 'noteRemoved'>
+  state: Pick<ProjectSecretsState, 'activeHostId' | 'readRemoval' | 'noteRemoved'>
   updateProject: (projectId: string, updates: ProjectUpdateArgs['updates']) => unknown
 }): Promise<void> {
   const removeFailed = (): void => {
@@ -65,7 +67,8 @@ export async function removeProjectSecret({
       })
     )
   }
-  const computers = state.bindingTargets
+  const asked = state.readRemoval(name)
+  const computers = nameProjectSecretComputers(asked?.hostIds ?? [], t)
   const offline = computers.filter(({ id }) => isProjectSecretHostOffline(id))
   const reached = computers.filter((computer) => !offline.includes(computer))
   // The picked computer saves the list first, so nothing can be removed without it.
@@ -100,12 +103,15 @@ export async function removeProjectSecret({
   if (!confirmed) {
     return
   }
+  const current = state.readRemoval(name)
   if (
-    !state.isCurrent() ||
+    !current ||
+    current.key !== asked?.key ||
     computers.some((c) => isProjectSecretHostOffline(c.id) !== offline.includes(c))
   ) {
     return removeFailed()
   }
+  const { project } = current
   try {
     const secretDeclarations = (project.config?.secretDeclarations ?? []).filter(
       (declaration) => declaration.name !== name
