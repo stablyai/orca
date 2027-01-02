@@ -35,13 +35,29 @@ export function recordLaunchBundleIdentity(): void {
   }
 }
 
+export async function readInstalledBundleState(): Promise<
+  'unchanged' | 'replaced' | 'missing' | 'unknown'
+> {
+  if (!app.isPackaged) {
+    return 'unchanged'
+  }
+  if (!launchIdentity) {
+    return 'unknown'
+  }
+  const atLaunch = await launchIdentity
+  if (atLaunch === null) {
+    return 'unknown'
+  }
+  const current = await readBundleIdentity()
+  if (current === null) {
+    return 'missing'
+  }
+  return current === atLaunch ? 'unchanged' : 'replaced'
+}
+
 /** A missing bundle (install still in progress) is not reported: a restart could not relaunch. */
 export async function isInstalledBundleReplaced(): Promise<boolean> {
-  if (!launchIdentity) {
-    return false
-  }
-  const [atLaunch, current] = await Promise.all([launchIdentity, readBundleIdentity()])
-  return atLaunch !== null && current !== null && current !== atLaunch
+  return (await readInstalledBundleState()) === 'replaced'
 }
 
 const BUNDLE_SETTLE_POLL_MS = 500

@@ -10,10 +10,7 @@ import { collectChunkClosure } from './main-chunk-isolation-guard'
 type OutputChunk = Rollup.OutputChunk
 
 const INTEGRATIONS_CHUNK = `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}integrations`
-const FORBIDDEN_UNPACKED_CHUNKS = new Set([
-  `${UNPACKED_CHUNK_PREFIX}cli`,
-  `${UNPACKED_CHUNK_PREFIX}workers-zod-lazy`
-])
+const FORBIDDEN_SHARED_CHUNKS = new Set([`${UNPACKED_CHUNK_PREFIX}cli`, 'packed-workers-zod-lazy'])
 
 // GitHub/GitLab PR refresh loads this chunk at boot on any repo with a forge remote.
 export function assertIntegrationsChunkIsolated(
@@ -27,7 +24,7 @@ export function assertIntegrationsChunkIsolated(
   const leaked = collectChunkClosure(chunk, byFileName, false).filter(
     (dep) =>
       dep !== chunk &&
-      (FORBIDDEN_UNPACKED_CHUNKS.has(dep.name) ||
+      (FORBIDDEN_SHARED_CHUNKS.has(dep.name) ||
         ((dep.name.startsWith(PACKED_BACKEND_LAZY_CHUNK_PREFIX) ||
           dep.name.startsWith(PACKED_LAZY_CHUNK_PREFIX)) &&
           dep.name !== PACKED_BACKEND_AGENT_SESSION_CHUNK))

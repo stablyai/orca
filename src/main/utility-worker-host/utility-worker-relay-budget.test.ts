@@ -15,6 +15,10 @@ import {
 } from './utility-worker-relay-budget'
 import type { UtilityWorkerHostRequest } from './utility-worker-host-protocol'
 import { UtilityWorkerHost } from './utility-worker-host'
+import type {
+  UtilityWorkerBundleState,
+  UtilityWorkerHostLauncher
+} from './utility-worker-host-process'
 
 const electronMock = await vi.hoisted(async () => {
   const { EventEmitter } = await import('node:events')
@@ -227,30 +231,40 @@ describe('UtilityWorkerRelayBudget batched ack accounting', () => {
   })
 })
 
+const createStubWorkerHost = (
+  relayBudgetBytes?: number,
+  launcher?: UtilityWorkerHostLauncher
+) => {
+  const inProcess: { posted: unknown[] }[] = []
+  const host = new UtilityWorkerHost(
+    'Orca chat reader',
+    () => '/fake/utility-worker-host-entry.js',
+    () => {
+      const posted: unknown[] = []
+      const worker = Object.assign(new EventEmitter(), {
+        posted,
+        postMessage(message: unknown) {
+          posted.push(message)
+        },
+        ref() {},
+        unref() {},
+        terminate: async () => 0
+      })
+      inProcess.push(worker)
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub implements every Worker method HostedWorker invokes.
+      return worker as unknown as Worker
+    },
+    undefined,
+    undefined,
+    relayBudgetBytes,
+    'chat_reader',
+    launcher
+  )
+  return { host, inProcess }
+}
+
 describe('UtilityWorkerHost slow startup', () => {
-  const createTestHost = () => {
-    const inProcess: { posted: unknown[] }[] = []
-    const host = new UtilityWorkerHost(
-      'Orca chat reader',
-      () => '/fake/utility-worker-host-entry.js',
-      () => {
-        const posted: unknown[] = []
-        const worker = Object.assign(new EventEmitter(), {
-          posted,
-          postMessage(message: unknown) {
-            posted.push(message)
-          },
-          ref() {},
-          unref() {},
-          terminate: async () => 0
-        })
-        inProcess.push(worker)
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub implements every Worker method HostedWorker invokes.
-        return worker as unknown as Worker
-      }
-    )
-    return { host, inProcess }
-  }
+  const createTestHost = () => createStubWorkerHost()
 
   it('starts a slow worker helper once, runs waiting reads once in-process, and uses it once ready', () => {
     vi.useFakeTimers()
@@ -555,5 +569,139 @@ describe('UtilityWorkerHost replacement', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('UtilityWorkerHost bundle replacement guard', () => {
+  const reader = { filename: '/fake/reader.js', name: 'orca-journal-sql-reader' } as const
+  const flushMicrotasks = async (): Promise<void> => {
+    for (let i = 0; i < 6; i += 1) {
+      await Promise.resolve()
+    }
+  }
+  const createCheckedHost = (
+    checkBundle: () => Promise<UtilityWorkerBundleState>,
+    relayBudgetBytes?: number
+  ) => createStubWorkerHost(relayBudgetBytes, { keepThread: true, refusals: 0, checkBundle })
+
+  it('falls back on pre-ready bundle swap, ignores duplicate ready, and latches', async () => {
+    const preLaunch = Promise.withResolvers<UtilityWorkerBundleState>()
+    const onReady = Promise.withResolvers<UtilityWorkerBundleState>()
+    const gates = [preLaunch.promise, onReady.promise]
+    let checkCalls = 0
+    const { host, inProcess } = createCheckedHost(() => {
+      const next = gates[checkCalls]
+      checkCalls += 1
+      return next ?? Promise.resolve('unchanged')
+    }, 1024)
+
+    host.spawn(reader).postMessage({ id: 1 })
+    expect(checkCalls).toBe(1)
+    expect(electronMock.children).toHaveLength(0)
+
+    preLaunch.resolve('unchanged')
+    await flushMicrotasks()
+    expect(electronMock.children).toHaveLength(1)
+    const child = electronMock.children[0]!
+
+    child.emit('message', { type: 'ready' })
+    child.emit('message', { type: 'ready' })
+    host.spawn(reader).postMessage({ id: 2 })
+    expect(checkCalls).toBe(2)
+    expect(child.posted).toEqual([])
+    expect(inProcess).toHaveLength(0)
+
+    onReady.resolve('replaced')
+    await flushMicrotasks()
+    expect(child.killed).toBe(true)
+    expect(child.posted).toEqual([])
+    expect(inProcess.map((w) => w.posted)).toEqual([[{ id: 1 }], [{ id: 2 }]])
+
+    host.spawn(reader).postMessage({ id: 3 })
+    expect(checkCalls).toBe(2)
+    expect(electronMock.children).toHaveLength(1)
+    expect(inProcess.map((w) => w.posted)).toEqual([[{ id: 1 }], [{ id: 2 }], [{ id: 3 }]])
+  })
+
+  it('recovers from transient missing or rejected checks but latches unknown', async () => {
+    let calls = 0
+    const transient = createCheckedHost(() => {
+      calls += 1
+      if (calls === 1) {
+        return Promise.resolve('missing')
+      }
+      if (calls === 2) {
+        return Promise.reject(new Error('transient stat failure'))
+      }
+      return Promise.resolve('unchanged')
+    })
+
+    transient.host.spawn(reader).postMessage({ id: 1 })
+    await flushMicrotasks()
+    transient.host.spawn(reader).postMessage({ id: 2 })
+    await flushMicrotasks()
+    expect(electronMock.children).toHaveLength(0)
+    expect(transient.inProcess.map((w) => w.posted)).toEqual([[{ id: 1 }], [{ id: 2 }]])
+
+    transient.host.spawn(reader).postMessage({ id: 3 })
+    await flushMicrotasks()
+    expect(electronMock.children).toHaveLength(1)
+    const helper = electronMock.children[0]!
+    helper.emit('message', { type: 'ready' })
+    await flushMicrotasks()
+    expect(calls).toBe(4)
+    expect(helper.posted).toEqual([{ type: 'spawn', id: 3, ...reader }])
+
+    let unknownCalls = 0
+    const unknown = createCheckedHost(() => {
+      unknownCalls += 1
+      return Promise.resolve('unknown')
+    })
+    unknown.host.spawn(reader).postMessage({ id: 10 })
+    await flushMicrotasks()
+    unknown.host.spawn(reader).postMessage({ id: 11 })
+    expect(unknownCalls).toBe(1)
+    expect(electronMock.children).toHaveLength(1)
+    expect(unknown.inProcess.map((w) => w.posted)).toEqual([[{ id: 10 }], [{ id: 11 }]])
+  })
+
+  it('handles ready-timeout and will-quit during checkBundle without leaking quit', async () => {
+    vi.useFakeTimers()
+    try {
+      const pendingTimeout = Promise.withResolvers<UtilityWorkerBundleState>()
+      const timeoutHost = createCheckedHost(() => pendingTimeout.promise)
+      timeoutHost.host.spawn(reader).postMessage({ id: 1 })
+      vi.advanceTimersByTime(4_000)
+      expect(electronMock.children).toHaveLength(0)
+      expect(timeoutHost.inProcess.map((w) => w.posted)).toEqual([[{ id: 1 }]])
+
+      pendingTimeout.resolve('unchanged')
+      await flushMicrotasks()
+      expect(electronMock.children).toHaveLength(0)
+      expect(timeoutHost.inProcess).toHaveLength(1)
+    } finally {
+      vi.useRealTimers()
+    }
+
+    const pendingQuit = Promise.withResolvers<UtilityWorkerBundleState>()
+    const quittingHost = createCheckedHost(() => pendingQuit.promise)
+    const worker = quittingHost.host.spawn(reader)
+    const errors: unknown[] = []
+    const exitCodes: number[] = []
+    worker.on('error', (error) => errors.push(error))
+    worker.on('exit', (code) => exitCodes.push(code))
+
+    electronMock.appEmitter.emit('will-quit')
+    expect(errors).toEqual([])
+    expect(exitCodes).toEqual([0])
+
+    pendingQuit.resolve('unchanged')
+    await flushMicrotasks()
+    expect(electronMock.children).toHaveLength(0)
+
+    const freshHost = createCheckedHost(async () => 'unchanged')
+    freshHost.host.spawn(reader)
+    await flushMicrotasks()
+    expect(electronMock.children).toHaveLength(1)
   })
 })
