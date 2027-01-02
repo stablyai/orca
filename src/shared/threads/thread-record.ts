@@ -39,7 +39,7 @@ export type ThreadRecord = ThreadIdentity & {
 
 export type ThreadRecords = Readonly<Record<string, ThreadRecord>>
 
-/** Of threads, and as many bare deletes: neither may push out the other before desktops hear of it. */
+/** For threads and bare deletes each: a new delete must not push out an older thread. */
 const MAX_RECORDS = 300
 const SETTLE_AFTER_MS = 7 * 24 * 60 * 60 * 1000
 
@@ -157,8 +157,9 @@ export function putThreadRecord(
   record: ThreadRecord,
   isSnoozed: (record: ThreadRecord) => boolean
 ): { records: ThreadRecords; floor?: number } {
+  const ownKey = threadKey(record)
   const others = Object.entries(records)
-    .filter(([key, old]) => key !== threadKey(record) && !sameThread(old, record))
+    .filter(([key, old]) => key !== ownKey && !sameThread(old, record))
     .sort(([, a], [, b]) => threadStamp(b) - threadStamp(a))
   const dropped = [true, false].flatMap((bare) =>
     others
@@ -168,7 +169,7 @@ export function putThreadRecord(
   )
   return {
     records: Object.fromEntries([
-      [threadKey(record), record],
+      [ownKey, record],
       ...others.filter((entry) => !dropped.includes(entry))
     ]),
     ...(dropped.length > 0
