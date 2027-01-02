@@ -36777,7 +36777,6 @@
         "confirm": "Move",
         "hostTools": "The tools that it uses from {{computer}} stay there.",
         "unchecked": "Orca couldn’t check everything, so something may be missing on {{computer}}.",
-        "google": "The Google accounts that it uses will be signed in on {{computer}} too, also for other bots there.",
         "comesAlongGoogle": "{{name}}’s chats, memory, automations and a copy of its Google sign-in come along."
       }
     },

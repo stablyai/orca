@@ -2058,11 +2058,6 @@
         "confirm_other": "Cancel {{count}} stale items?"
       }
     },
-    "move": {
-      "ask": {
-        "google": "The Google accounts that it uses will be signed in on {{computer}} too, also for other bots there."
-      }
-    },
     "new": {
       "parts": {
         "automations_one": "{{count}} automation",
