@@ -9,8 +9,13 @@ import {
   isRpcDeliveryUnknown,
   markRpcDeliveryUnknown
 } from '../../../../transport/rpc/rpc-delivery-ambiguity'
-import type { UnvalidatedRpcRequestPort } from '../../../../transport/rpc/unvalidated-rpc-request-port'
+import { sendRememberedWrite } from '../../../../transport/rpc/remembered-write'
+import type {
+  SendRequestOptions,
+  UnvalidatedRpcRequestPort
+} from '../../../../transport/rpc/unvalidated-rpc-request-port'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
+import type { RpcResponse } from '../../../../transport/rpc/rpc-wire-types'
 import {
   fetchAddIssueComment,
   fetchAddPRReviewCommentReply,
@@ -281,6 +286,19 @@ function acceptCommentsRead(queryClient: QueryClient, key: QueryKey, read: Comme
   )
 }
 
+/** Posts a comment once: when its reply is lost, the host is asked what became of it. */
+async function sendNewComment(
+  client: RpcClient,
+  method: string,
+  params: unknown,
+  options?: SendRequestOptions
+): Promise<RpcResponse> {
+  const { reply } = await sendRememberedWrite(client, { method, options }, (host, clientWriteId) =>
+    host.sendRequest(method, Object.assign({ clientWriteId }, params), options)
+  )
+  return reply
+}
+
 // A comment write re-reads only the comments: one host GitHub call instead of the whole PR.
 export const prCommentWrite = defineHostMutation({
   offline: 'draft',
@@ -291,7 +309,10 @@ export const prCommentWrite = defineHostMutation({
     const outcome = await sendWrite(
       {
         sendRequest: (method, params, options) =>
-          client.sendRequest(method, params, options).catch((error: unknown) => {
+          (writeSubject(vars.write) === null
+            ? sendNewComment(client, method, params, options)
+            : client.sendRequest(method, params, options)
+          ).catch((error: unknown) => {
             if (
               error instanceof Error &&
               (isRpcDeliveryUnknown(error) || isLogicalClientCutoverError(error))
@@ -313,7 +334,7 @@ export const prCommentWrite = defineHostMutation({
     return { ...read, commentId: outcome.commentId }
   },
   // A lost reply is settled by what the host's comments show, never by sending again. Resolve, edit and delete
-  // leave a mark that can be checked; a new comment has no id yet, so its outcome stays unknown and the text stays.
+  // leave a mark that can be checked; a new comment that an older host can't answer for stays unknown with its text.
   confirm: async (client: RpcClient, vars: PrCommentWriteVars): Promise<CommentWriteResult> => {
     const read = await readComments(client, vars).catch(() => null)
     const landed = read?.comments ? writeLanded(read.comments, vars.write) : undefined
