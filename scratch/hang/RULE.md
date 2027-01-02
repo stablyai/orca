@@ -151,3 +151,9 @@ The median time from first connect to a working server is reported. The time spe
 All 16 handover cases were marked FAIL by one term only, "never `blocked`". The script closed the status owner after the first good answer; the owner's own `dispose` then publishes `blocked` with `retired`, and the script had recorded that too. `trace-status.ts` shows it: an ordinary move from the published Bun to the published Node server stays `verified` until the script closes the owner, and a wrong token is seen as `blocked` with a reason.
 
 The term stays and is now stricter: the status request is the product's own, signed in with the pairing kept from the first server; the status must end `verified` and never be `blocked`, both for 9 s after the first good answer and again 60 s later. What closing the owner publishes is recorded apart.
+
+This fix was made after seeing those results. Checked against the kept data of that pilot before the counted run: with the history saved before closing, all 16 cases pass; with a `blocked` put in before the first good answer, after it but before closing, or 60 s later, all 16 fail. The new signed-in request itself was tried only on one machine (`trace-status.ts`) before the counted run.
+
+## The counted run
+
+The run of the commit that adds this line, every part named `counted`, on fresh servers on both chips. `keep-busy` stays in it and is listed as untested if it stays under 60 s.
