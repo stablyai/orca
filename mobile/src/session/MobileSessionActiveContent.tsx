@@ -18,6 +18,7 @@ import { useMobileSessionNativeChatHostOutage } from './native-chat/status/mobil
 import { MobileAgentMessageProvider } from './native-chat/transcript/agent-messages/MobileAgentMessageProvider'
 import { MobileNativeChatForkProvider } from './MobileNativeChatForkProvider'
 import { useMobileAgentMessageNavigation } from './use-mobile-agent-message-navigation'
+import { useOpenAgentHandoff } from './use-open-agent-handoff'
 import { MobileNativeChatDictationPreviewContext } from './native-chat/composer/dictation/mobile-native-chat-dictation-preview-context'
 import { resolveMobileNativeChatSessionId } from './native-chat/conversation/mobile-native-chat-eligibility'
 import { useThemedStyles } from '../theme/themed-styles'
@@ -147,6 +148,7 @@ export function MobileSessionActiveContent(props: {
     onSignedIn: showToast,
     openAccounts: openNativeChatAccounts
   })
+  const openHandoff = useOpenAgentHandoff(controller)
   const navigateToSender = useCallback(
     (senderWorktreeId: string, paneKey: string) => {
       const execution = executionHost ? `&executionHost=${encodeURIComponent(executionHost)}` : ''
@@ -447,6 +449,7 @@ export function MobileSessionActiveContent(props: {
                         agentInstall={agentInstall}
                         onRunInTerminal={nativeChatTerminalRunner(controller)}
                         onOpenAccounts={chatAccounts.openAccounts}
+                        onOpenHandoff={openHandoff}
                         accountSignIn={chatAccounts.accountSignIn}
                         onToast={controller.feedback.showToast}
                       />

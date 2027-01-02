@@ -41,7 +41,7 @@ import { triggerError } from '../../../../platform/haptics/haptics'
 
 /** What a usage stop can offer now; `waits` while going on is up to the person. */
 function useLimitOffer(notice: NativeChatTextBlock | null) {
-  const { usageLimit, openAccounts, openAntigravityAccounts } = useContext(
+  const { usageLimit, openAccounts, openAntigravityAccounts, openHandoff } = useContext(
     MobileNativeChatNoticeContext
   )
   const failure = readWholeAgentSessionFailureFact(notice?.failure)
@@ -62,6 +62,7 @@ function useLimitOffer(notice: NativeChatTextBlock | null) {
       : null
   // The card waits until the reset it names; Continue may apply sooner, at the cut's own reset.
   const waiting = !times.shownPassed
+  const handOff = answered !== null && waiting ? (openHandoff ?? null) : null
   const continueNow = answered !== null && times.resetPassed ? answered.continueNow : null
   // Past the reset the host may still queue the send for minutes; it can be stopped until it goes.
   const auto =
@@ -69,13 +70,15 @@ function useLimitOffer(notice: NativeChatTextBlock | null) {
   const autoOn = auto ? (auto.autoContinuePending ?? auto.autoContinue === 'scheduled') : false
   const continuesItself = autoOn && continueNow === null
   const waits =
-    !continuesItself && (auto !== null || switchAccount !== null || continueNow !== null)
+    !continuesItself &&
+    (auto !== null || switchAccount !== null || handOff !== null || continueNow !== null)
   return {
     ...times,
     failure,
     limit,
     actions,
     switchAccount,
+    handOff,
     waiting,
     continueNow,
     /** Going on works before the limit's own reset. */
@@ -200,14 +203,14 @@ function UsageLimitSheet({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const limit = useLimit(notice)
-  const { auto, clock, continueNow, switchAccount } = limit
+  const { auto, clock, continueNow, switchAccount, handOff } = limit
   return (
     <MobileNativeChatDetailsSheet
       sheet={sheet}
       title={limit.title}
       subtitle={limit.refused ?? limit.meta ?? undefined}
     >
-      {continueNow || auto || switchAccount ? (
+      {continueNow || auto || switchAccount || handOff ? (
         <MobileNativeChatSheetGroups>
           <ListGroup>
             {continueNow ? (
@@ -238,6 +241,13 @@ function UsageLimitSheet({
                 title={t('chat.usageLimit.switchAccount', 'Switch account')}
                 navigates
                 onPress={() => sheet.close(switchAccount)}
+              />
+            ) : null}
+            {handOff ? (
+              <ListRow
+                title={t('agentHistory.handoff.title', 'Hand off to agent')}
+                navigates
+                onPress={() => sheet.close(handOff)}
               />
             ) : null}
           </ListGroup>
@@ -277,14 +287,25 @@ function UsageLimit({
   const state = useContext(MobileNativeChatStateContext)
   const shared = useContext(LimitDetailsContext)
   const limit = useLimit(notice)
-  const { auto, clock, continueNow, switchAccount, title, meta, hasReset, early, refused } = limit
+  const {
+    auto,
+    clock,
+    continueNow,
+    switchAccount,
+    handOff,
+    title,
+    meta,
+    hasReset,
+    early,
+    refused
+  } = limit
   // The card above the message box says it.
   const said = !docked && state === 'limit' && limit.actions !== null
   if (limit.failure?.kind !== 'usageLimitReached' || said) {
     return null
   }
   const showDetails =
-    details || auto || continueNow || switchAccount
+    details || auto || continueNow || switchAccount || handOff
       ? () => shared?.open({ notice, details })
       : undefined
   const cardText =
@@ -326,7 +347,11 @@ function UsageLimit({
               switchAccount && {
                 label: t('chat.usageLimit.switchAccount', 'Switch account'),
                 onPress: switchAccount
-              }
+              },
+            handOff && {
+              label: t('agentHistory.handoff.title', 'Hand off to agent'),
+              onPress: handOff
+            }
           ]}
         />
       ) : (
