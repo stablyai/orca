@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { BrowserWindow, type WebContents } from 'electron'
+import { notifyFullWindowOpened } from '../host/full-window-broadcast-port'
 
 export type FullAppWindowKind = 'main' | 'project' | 'bot' | 'workspace' | 'tab'
 export type CompanionAppWindowKind = 'dashboard' | 'space'
@@ -61,7 +62,9 @@ export function isSingletonAppWindowKind(kind: AppWindowKind): kind is Singleton
 const entriesByWebContentsId = new Map<number, AppWindowEntry>()
 const entriesByWindowKey = new Map<string, AppWindowEntry>()
 const crashedWebContentsIds = new Set<number>()
+const focusRankByWebContentsId = new Map<number, number>()
 const changeListeners = new Set<(event: AppWindowsChangeEvent) => void>()
+let nextFocusRank = 0
 let lastFocusedFullWebContentsId: number | null = null
 
 function notifyAppWindowsChanged(event: AppWindowsChangeEvent): void {
@@ -113,16 +116,20 @@ export function registerAppWindow(
 
   const onFocus = (): void => {
     if (entriesByWebContentsId.get(entry.webContentsId) === entry) {
+      focusRankByWebContentsId.set(entry.webContentsId, ++nextFocusRank)
+      if (entry.trust === 'full') {
+        lastFocusedFullWebContentsId = entry.webContentsId
+      }
+    }
+  }
+  if (typeof window.isFocused === 'function' && window.isFocused()) {
+    focusRankByWebContentsId.set(entry.webContentsId, ++nextFocusRank)
+    if (entry.trust === 'full') {
       lastFocusedFullWebContentsId = entry.webContentsId
     }
   }
-  if (entry.trust === 'full') {
-    if (typeof window.isFocused === 'function' && window.isFocused()) {
-      lastFocusedFullWebContentsId = entry.webContentsId
-    }
-    if (typeof window.on === 'function') {
-      window.on('focus', onFocus)
-    }
+  if (typeof window.on === 'function') {
+    window.on('focus', onFocus)
   }
 
   const onRendererGone = (): void => {
@@ -150,7 +157,8 @@ export function registerAppWindow(
       contents.off('did-finish-load', onRendererLoaded)
     }
     crashedWebContentsIds.delete(entry.webContentsId)
-    if (entry.trust === 'full' && typeof window.off === 'function') {
+    focusRankByWebContentsId.delete(entry.webContentsId)
+    if (typeof window.off === 'function') {
       window.off('focus', onFocus)
     }
     if (lastFocusedFullWebContentsId === entry.webContentsId) {
@@ -171,6 +179,9 @@ export function registerAppWindow(
   }
   window.once('closed', unregister)
   contents.once('destroyed', unregister)
+  if (entry.trust === 'full') {
+    notifyFullWindowOpened()
+  }
   notifyAppWindowsChanged({ type: 'registered', entry })
   return entry
 }
@@ -291,10 +302,17 @@ export function hasLiveFullWindowOrFallback(
   return hasFullTrustWindow() || Boolean(fallbackWindow && !fallbackWindow.isDestroyed())
 }
 
+/** Monotonic focus order for overlapping window disambiguation (0 if never focused). */
+export function appWindowFocusRank(entry: Pick<AppWindowEntry, 'webContentsId'>): number {
+  return focusRankByWebContentsId.get(entry.webContentsId) ?? 0
+}
+
 export function resetAppWindowRegistryForTests(): void {
   entriesByWebContentsId.clear()
   entriesByWindowKey.clear()
   crashedWebContentsIds.clear()
+  focusRankByWebContentsId.clear()
   changeListeners.clear()
+  nextFocusRank = 0
   lastFocusedFullWebContentsId = null
 }

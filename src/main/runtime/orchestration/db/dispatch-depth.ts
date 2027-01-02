@@ -1,12 +1,16 @@
+import { dispatchWithoutGitHub } from '../workers/launch/worker-without-github-mark'
+import { OrchestrationStore } from './orchestration-store'
 import { createDispatchCreatorEvaluation } from './dispatch-creator-evaluation'
 import { requireOrchestrationAdmission } from '../addressing/orchestration-admission'
 import { canonicalOrcaSessionId } from '../addressing/session-lineage/canonical-orca-session-id'
 
 import type { OrchestrationDb } from './orchestration-db'
+import { isOnePerson, OWNER_ACTS_FOR, type BotRequestAsker } from '#shared/bots/access/bot-acts-for'
+import { stampedActsFor } from '../../../bots/access/bot-stamped-askers'
 import {
   isOrcaSessionId,
   type OrcaSessionId
-} from '../../../../shared/agent-session/identity/orca-session-address'
+} from '#shared/agent-session/identity/orca-session-address'
 import type { DispatchContextRow, RemoteDispatchAttachmentRow } from './orchestration-records'
 import { potentiallyLiveRemoteAttachmentSql } from './federation/remote-attachment-liveness'
 import {
@@ -40,6 +44,8 @@ export type DispatchCreator = (
 ) & {
   /** Whose work a Dispatch it creates is (`DispatchStarter`), stamped on the row once. */
   starter?: string
+  /** Whom the turn that starts it is for (`startedWorkIsFor`). */
+  startedFor?: readonly BotRequestAsker[]
 }
 
 /** Creator identity to persist on a new row, so depth can later tell delegation from bookkeeping. */
@@ -50,8 +56,10 @@ export function recordedCreatorIdentity(creator: DispatchCreator): {
   creatorTurnSource: DispatchCreatorTurnSource | null
   creatorAnswerDeliveryId: string | null
   creatorStarter: string | null
+  creatorStartedFor: readonly BotRequestAsker[] | null
 } {
   const creatorStarter = creator.starter ?? null
+  const creatorStartedFor = creator.startedFor ?? null
   if (creator.kind === 'system') {
     return {
       creatorHandle: null,
@@ -59,7 +67,8 @@ export function recordedCreatorIdentity(creator: DispatchCreator): {
       creatorOrcaSessionId: null,
       creatorTurnSource: null,
       creatorAnswerDeliveryId: null,
-      creatorStarter
+      creatorStarter,
+      creatorStartedFor
     }
   }
   const creatorTurnSource = creator.turnSource ?? null
@@ -71,7 +80,8 @@ export function recordedCreatorIdentity(creator: DispatchCreator): {
       creatorOrcaSessionId: creator.orcaSessionId,
       creatorTurnSource,
       creatorAnswerDeliveryId,
-      creatorStarter
+      creatorStarter,
+      creatorStartedFor
     }
   }
   return {
@@ -80,7 +90,8 @@ export function recordedCreatorIdentity(creator: DispatchCreator): {
     creatorOrcaSessionId: creator.orcaSessionId ?? null,
     creatorTurnSource,
     creatorAnswerDeliveryId,
-    creatorStarter
+    creatorStarter,
+    creatorStartedFor
   }
 }
 
@@ -91,6 +102,7 @@ export type CreatorTurnSourcePredecessor = {
   creator_orca_session_id: string | null
   creator_turn_source: DispatchCreatorTurnSource | null
   creator_answer_delivery_id?: string | null
+  acts_for?: string | null
 }
 
 function sameCreatorParty(
@@ -109,7 +121,8 @@ function sameCreatorParty(
   return Boolean(creator.creatorHandle && creator.creatorHandle === predecessor.creator_handle)
 }
 
-/** A same-creator retry or follow-up keeps `'connector'` when the current turn has no source of its own. */
+/** A same-creator retry or follow-up keeps `'connector'` when the current turn has no source of its own,
+ *  and the request it answers while whoever asked that one goes on with it. */
 export function inheritConnectorTurnSource(
   creator: RecordedCreatorIdentity,
   predecessors: readonly (CreatorTurnSourcePredecessor | undefined)[]
@@ -124,20 +137,25 @@ export function inheritConnectorTurnSource(
     ? {
         ...creator,
         creatorTurnSource: 'connector',
-        creatorAnswerDeliveryId: inherited.creator_answer_delivery_id ?? null
+        creatorAnswerDeliveryId: isOnePerson([
+          ...(inherited.acts_for ? stampedActsFor(inherited.acts_for) : OWNER_ACTS_FOR),
+          ...(creator.creatorStartedFor ?? [])
+        ])
+          ? (inherited.creator_answer_delivery_id ?? null)
+          : null
       }
     : creator
 }
 
 /** The live Dispatch this creator is itself working on, found the way its identity is recorded. */
 function findActiveDispatchForCreator(
-  this: OrchestrationDb,
+  db: OrchestrationDb,
   creator: Exclude<DispatchCreator, { kind: 'system' }>
 ): DispatchContextRow | undefined {
   if (creator.kind === 'terminal') {
-    return this.findActiveDispatchForAssignee(creator.handle, creator.paneKey)
+    return db.dispatchLookup.findActiveDispatchForAssignee(creator.handle, creator.paneKey)
   }
-  const row = this.db
+  const row = db.db
     .prepare(
       `SELECT ${DISPATCH_CONTEXT_COLUMN_LIST} FROM dispatch_contexts
        WHERE assignee_orca_session_id = ? AND status IN ('pending', 'dispatched')
@@ -150,14 +168,14 @@ function findActiveDispatchForCreator(
 
 /** Match pane and exact incarnation; stored remote handles can lag a remint. */
 function findPotentiallyLiveAttachmentsForCreator(
-  this: OrchestrationDb,
+  db: OrchestrationDb,
   creator: Extract<DispatchCreator, { kind: 'terminal' }>
 ): RemoteDispatchAttachmentRow[] {
   if (!creator.paneKey || !creator.processIncarnation) {
     return []
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The schema-pinned attachment projection returns RemoteDispatchAttachmentRow rows; the adapter exposes unknown.
-  const rows = this.db
+  const rows = db.db
     .prepare(
       `SELECT ${REMOTE_DISPATCH_ATTACHMENT_COLUMN_LIST} FROM remote_dispatch_attachments
        WHERE process_incarnation = ?
@@ -168,58 +186,50 @@ function findPotentiallyLiveAttachmentsForCreator(
 
   return rows
 }
-
-/** Whether the creator's own live Dispatch starts its workers as chats: the row depth reads, one indexed lookup. */
-export function creatorStartsChatWorkers(this: OrchestrationDb, creator: DispatchCreator): boolean {
-  return (
-    creator.kind !== 'system' &&
-    findActiveDispatchForCreator.call(this, creator)?.chat_lineage === 1
-  )
-}
-
-export function resolveCreatorDepth(this: OrchestrationDb, creator: DispatchCreator): number {
-  return (
-    requireOrchestrationAdmission(
-      liveDispatchCreatorEvaluation(this, creator).childDepth(Infinity)
-    ) - 1
-  )
-}
-export function resolveCreatorDispatchId(
-  this: OrchestrationDb,
-  creator: DispatchCreator
-): string | null {
-  return requireOrchestrationAdmission(liveDispatchCreatorEvaluation(this, creator).creatorId())
-}
-export function resolveChildDispatchDepth(
-  this: OrchestrationDb,
-  creator: DispatchCreator,
-  maxDepth: number
-): number {
-  return requireOrchestrationAdmission(
-    liveDispatchCreatorEvaluation(this, creator).childDepth(maxDepth)
-  )
-}
 export function liveDispatchCreatorEvaluation(db: OrchestrationDb, creator: DispatchCreator) {
   return createDispatchCreatorEvaluation(creator, {
     local: () =>
-      creator.kind === 'system' ? undefined : findActiveDispatchForCreator.call(db, creator),
+      creator.kind === 'system' ? undefined : findActiveDispatchForCreator(db, creator),
     remote: () =>
-      creator.kind === 'terminal' ? findPotentiallyLiveAttachmentsForCreator.call(db, creator) : []
+      creator.kind === 'terminal' ? findPotentiallyLiveAttachmentsForCreator(db, creator) : []
   })
 }
 
-export type DispatchDepthMethods = {
-  creatorStartsChatWorkers: typeof creatorStartsChatWorkers
-  resolveCreatorDepth: typeof resolveCreatorDepth
-  resolveCreatorDispatchId: typeof resolveCreatorDispatchId
-  resolveChildDispatchDepth: typeof resolveChildDispatchDepth
-}
+export class DispatchDepthStore extends OrchestrationStore {
+  /** The row depth reads, one indexed lookup. */
+  liveDispatchOf(creator: DispatchCreator): DispatchContextRow | undefined {
+    return creator.kind === 'system'
+      ? undefined
+      : findActiveDispatchForCreator(this.orchestration, creator)
+  }
 
-export function attachDispatchDepth(ctor: { prototype: object }): void {
-  Object.assign(ctor.prototype, {
-    creatorStartsChatWorkers,
-    resolveCreatorDepth,
-    resolveCreatorDispatchId,
-    resolveChildDispatchDepth
-  })
+  /** Whether the creator's own live Dispatch starts its workers as chats. */
+  creatorStartsChatWorkers(creator: DispatchCreator): boolean {
+    return this.liveDispatchOf(creator)?.chat_lineage === 1
+  }
+
+  /** Whether the creator's own live Dispatch was ordered without GitHub. */
+  creatorIsWithoutGitHub(creator: DispatchCreator): boolean {
+    return dispatchWithoutGitHub(this.orchestration, this.liveDispatchOf(creator)?.id)
+  }
+
+  resolveCreatorDepth(creator: DispatchCreator): number {
+    return (
+      requireOrchestrationAdmission(
+        liveDispatchCreatorEvaluation(this.orchestration, creator).childDepth(Infinity)
+      ) - 1
+    )
+  }
+
+  resolveCreatorDispatchId(creator: DispatchCreator): string | null {
+    return requireOrchestrationAdmission(
+      liveDispatchCreatorEvaluation(this.orchestration, creator).creatorId()
+    )
+  }
+
+  resolveChildDispatchDepth(creator: DispatchCreator, maxDepth: number): number {
+    return requireOrchestrationAdmission(
+      liveDispatchCreatorEvaluation(this.orchestration, creator).childDepth(maxDepth)
+    )
+  }
 }

@@ -1,5 +1,11 @@
 // The skill folders a chat loads beside the agent's own: Orca's visuals skill, then each linked project's.
 
+import {
+  BOT_WORK_CHOICE_DEFAULTS,
+  type BotWorkChoices
+} from '#shared/bots/settings/bot-work-choices'
+import { botCodeWorkTexts } from '#shared/bots/settings/bot-work-choice-texts'
+
 /** One skills folder, in the shapes the agents take it. */
 export type NativeChatSkillRoot = {
   /** Holds <skill>/SKILL.md; Codex and OpenCode take this. */
@@ -20,7 +26,7 @@ export type LinkedProjectSkill = {
 }
 
 /** A project a bot links for skills, as a chat about to start loads it. */
-export type LinkedSkillProject = {
+type LinkedSkillProject = {
   name: string
   repoPath: string
   skills: readonly LinkedProjectSkill[]
@@ -33,9 +39,17 @@ export type LinkedSkillProject = {
 export type LinkedSkills = {
   root: (NativeChatSkillRoot & { linksOut: true }) | null
   projects: readonly LinkedSkillProject[]
+  /** The session is a worker in the bot's home, which does the work itself. */
+  forWorker?: boolean
+  /** Who does the bot's code work. */
+  codeWork: BotWorkChoices['codeWork']
 }
 
-export const NO_LINKED_SKILLS: LinkedSkills = { root: null, projects: [] }
+export const NO_LINKED_SKILLS: LinkedSkills = {
+  root: null,
+  projects: [],
+  codeWork: BOT_WORK_CHOICE_DEFAULTS.codeWork
+}
 
 /** A linked project's skills as a list names them. */
 export type LinkedSkillListing = Pick<LinkedSkillProject, 'name' | 'skills'>
@@ -62,7 +76,12 @@ function skillIndex(projects: readonly LinkedSkillListing[]): string[] {
         skills: project.skills.filter((skill) => (skill.manualOnly === true) === manualOnly)
       }))
       .filter((project) => project.skills.length > 0)
-    if (listed.length === 0 || !fits(intro)) {
+    if (listed.length === 0) {
+      return
+    }
+    if (!fits(intro)) {
+      const count = listed.reduce((total, project) => total + project.skills.length, 0)
+      push(`- ${count} more, only for when the user names one, not listed`)
       return
     }
     push(intro)
@@ -97,10 +116,15 @@ function skillIndex(projects: readonly LinkedSkillListing[]): string[] {
   return lines
 }
 
-/** How the bot uses linked skills, with an index of those its agent didn't load (or, `named`, the
- *  names of those it did, which a running agent's own list may not show yet); null without any. */
+/** How the bot, or a worker in its home, uses linked skills, with an index of those its agent didn't
+ *  load (or, `named`, the names of those it did, which a running agent's own list may not show yet);
+ *  null without any. */
 export function linkedSkillsSection(
-  projects: readonly LinkedSkillListing[],
+  {
+    projects,
+    forWorker,
+    codeWork
+  }: Pick<LinkedSkills, 'forWorker' | 'codeWork'> & { projects: readonly LinkedSkillListing[] },
   unloaded: readonly LinkedSkillListing[],
   named = false
 ): string | null {
@@ -109,10 +133,13 @@ export function linkedSkillsSection(
   }
   const names = projects.map((project) => project.name).join(', ')
   const index = skillIndex(unloaded)
+  const usage = forWorker
+    ? 'use them when they fit your task.'
+    : botCodeWorkTexts(codeWork).linkedSkills
   return [
     '## Skills from linked projects',
     '',
-    `Skills from ${names}: use them to plan and drive that project's work; code work still goes to a worker in that project, which has them too; name the skill in the spec.`,
+    `Skills from ${names}: ${usage}`,
     ...(named
       ? [
           '',

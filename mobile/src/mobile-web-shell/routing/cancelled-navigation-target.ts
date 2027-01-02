@@ -12,5 +12,5 @@ export function cancelledShellNavigationTarget(url: unknown): string | null {
 }
 
 // Negotiate externalNavigation so previews hide links on older shells that cancel them silently. This is a capability token, not a verb/notify; the browser initiates navigation.
-// Both native engines dispatch it, so support belongs to the app build rather than platform detection (ruling 37.1).
+// Both native engines dispatch it, so support belongs to the app build rather than platform detection.
 export const BRIDGE_EXTERNAL_NAVIGATION_GRANT = 'externalNavigation'

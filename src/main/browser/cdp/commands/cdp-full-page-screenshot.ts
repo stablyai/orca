@@ -3,17 +3,17 @@ import type { CapturePaintHold } from '../debugger/guest-paint-hold'
 import type { CaptureRect, CaptureViewport } from './cdp-capture-scale'
 import {
   captureUntilDrawn,
-  measureCaptureViewport,
   SCREENSHOT_TIMEOUT_MESSAGE,
   SCREENSHOT_TIMEOUT_MS
 } from './cdp-screenshot'
+import { measureCaptureViewport } from './cdp-capture-viewport-measurement'
 import { stitchScreenshotTilesViaWorker } from './cdp-screenshot-stitch-client'
 import { MAX_STITCH_EDGE_PX, MAX_STITCH_PIXELS } from './cdp-screenshot-stitch-worker-protocol'
 
-export const MAX_FULL_PAGE_EDGE_PX = MAX_STITCH_EDGE_PX
-export const MAX_FULL_PAGE_PIXELS = MAX_STITCH_PIXELS
+const MAX_FULL_PAGE_EDGE_PX = MAX_STITCH_EDGE_PX
+const MAX_FULL_PAGE_PIXELS = MAX_STITCH_PIXELS
 // Each tile is a capture of its own; keeps a long page in a small pane under the CLI's timeout.
-export const MAX_FULL_PAGE_TILES = 32
+const MAX_FULL_PAGE_TILES = 32
 const MAX_SHRINK_ITERATIONS = 32
 // Stops issuing tiles in time for stitching before the CLI's 60-second request timeout.
 const FULL_PAGE_TIMEOUT_MS = 50_000
@@ -22,9 +22,9 @@ const TILED_VIEWPORT_TIMEOUT_MS = 25_000
 const STITCH_BUDGET_RESERVE_MS = 4_000
 
 /** CSS pixels a tile asks for, and the device pixels it fills in the stitched image. */
-export type Span = { start: number; length: number; offset: number; size: number }
+type Span = { start: number; length: number; offset: number; size: number }
 
-export type FullPageTilePlan = {
+type FullPageTilePlan = {
   originX: number
   originY: number
   scale: number
@@ -64,32 +64,39 @@ function spans(
   return out
 }
 
+/** The factor that makes an image of this size fit one file; 1 when it already does. */
+function shrinkToOneImage(width: number, height: number): number {
+  return Math.min(
+    1,
+    MAX_FULL_PAGE_EDGE_PX / width,
+    MAX_FULL_PAGE_EDGE_PX / height,
+    Math.sqrt(MAX_FULL_PAGE_PIXELS / (width * height))
+  )
+}
+
+function fitsOneImage(width: number, height: number): boolean {
+  return (
+    width <= MAX_FULL_PAGE_EDGE_PX &&
+    height <= MAX_FULL_PAGE_EDGE_PX &&
+    width * height <= MAX_FULL_PAGE_PIXELS
+  )
+}
+
 /** Plans tiles over `rect` so each tile fits inside the drawn surface without wrapping. */
-export function planCaptureTiles(rect: CaptureRect, viewport: CaptureViewport): FullPageTilePlan {
+function planCaptureTiles(rect: CaptureRect, viewport: CaptureViewport): FullPageTilePlan {
   const totalWidth = Math.max(1, Math.ceil(rect.width))
   const totalHeight = Math.max(1, Math.ceil(rect.height))
   const surface =
     viewport.surface && viewport.surface.width >= 1 && viewport.surface.height >= 1
       ? viewport.surface
       : null
-  const imageWidth = totalWidth * viewport.pixelsPerCssPixel
-  const imageHeight = totalHeight * viewport.pixelsPerCssPixel
-  let shrink = Math.min(
-    1,
-    MAX_FULL_PAGE_EDGE_PX / imageWidth,
-    MAX_FULL_PAGE_EDGE_PX / imageHeight,
-    Math.sqrt(MAX_FULL_PAGE_PIXELS / (imageWidth * imageHeight))
+  let shrink = shrinkToOneImage(
+    totalWidth * viewport.pixelsPerCssPixel,
+    totalHeight * viewport.pixelsPerCssPixel
   )
-  let plan: FullPageTilePlan = {
-    originX: rect.x,
-    originY: rect.y,
-    scale: viewport.scale * shrink,
-    columns: [],
-    rows: []
-  }
   for (let attempt = 0; attempt < MAX_SHRINK_ITERATIONS; attempt++) {
     const pixelsPerCssPixel = viewport.pixelsPerCssPixel * shrink
-    plan = {
+    const plan: FullPageTilePlan = {
       originX: rect.x,
       originY: rect.y,
       scale: viewport.scale * shrink,
@@ -109,29 +116,20 @@ export function planCaptureTiles(rect: CaptureRect, viewport: CaptureViewport): 
     const tiles = plan.columns.length * plan.rows.length
     const outputWidth = plan.columns.reduce((sum, column) => sum + column.size, 0)
     const outputHeight = plan.rows.reduce((sum, row) => sum + row.size, 0)
-    const fitsOutputBudget =
-      outputWidth <= MAX_FULL_PAGE_EDGE_PX &&
-      outputHeight <= MAX_FULL_PAGE_EDGE_PX &&
-      outputWidth * outputHeight <= MAX_FULL_PAGE_PIXELS
+    const oneImage = fitsOneImage(outputWidth, outputHeight)
     // Without a surface the tiles stay viewport-sized whatever the scale, so shrinking cannot help.
-    if (fitsOutputBudget && (tiles <= MAX_FULL_PAGE_TILES || !surface)) {
+    if (oneImage && (tiles <= MAX_FULL_PAGE_TILES || !surface)) {
       return plan
     }
-    shrink *= !fitsOutputBudget
-      ? Math.min(
-          outputWidth > MAX_FULL_PAGE_EDGE_PX ? MAX_FULL_PAGE_EDGE_PX / outputWidth : 1,
-          outputHeight > MAX_FULL_PAGE_EDGE_PX ? MAX_FULL_PAGE_EDGE_PX / outputHeight : 1,
-          outputWidth * outputHeight > MAX_FULL_PAGE_PIXELS
-            ? Math.sqrt(MAX_FULL_PAGE_PIXELS / (outputWidth * outputHeight))
-            : 1
-        ) * 0.999
-      : Math.sqrt(MAX_FULL_PAGE_TILES / tiles) * 0.99
+    shrink *= oneImage
+      ? Math.sqrt(MAX_FULL_PAGE_TILES / tiles) * 0.99
+      : shrinkToOneImage(outputWidth, outputHeight) * 0.999
   }
   throw new Error('The page is too large to capture as one image.')
 }
 
 /** Tiles whose images fit the drawn surface: a webview guest draws only its pane and window, so a larger clip repeats it. */
-export function planFullPageTiles(viewport: CaptureViewport): FullPageTilePlan {
+function planFullPageTiles(viewport: CaptureViewport): FullPageTilePlan {
   return planCaptureTiles(
     { x: 0, y: 0, width: viewport.contentWidth, height: viewport.contentHeight },
     viewport
@@ -251,7 +249,7 @@ export async function captureFullPageScreenshot(
 
   const release = holdPaint()
   try {
-    const viewport = await measureCaptureViewport(webContents)
+    const viewport = await measureCaptureViewport(webContents, SCREENSHOT_TIMEOUT_MS)
     if (!viewport) {
       throw new Error('Unable to determine full-page screenshot bounds')
     }

@@ -4,9 +4,9 @@
  */
 import { OrcadHostUnsupportedError } from '../../orcad/diagnostics/orcad-host-unavailable'
 import { OrcadHostGlibcUnsupportedError } from '../../managed-server/lifecycle/orcad-runtime-target'
-import { RemoteNodeRuntimeSelfTestError } from '../../managed-server/install/orcad-remote-node-runtime-report'
-import { wslHostAddRefusalText } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
-import { isWslDistroNotFoundText } from '../../../shared/terminal/pty/lifecycle/wsl-distro-not-found-output'
+import { RemoteNodeRuntimeSelfTestError } from '../../managed-server/install/node-runtime/orcad-remote-node-runtime-report'
+import { wslHostAddRefusalText } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
+import { isWslDistroNotFoundText } from '#shared/terminal/pty/lifecycle/wsl-distro-not-found-output'
 
 /** Keeps OrcadHostUnsupportedError's name, so callers that classify by name still see it. */
 export class WslDistroVersion1Error extends OrcadHostUnsupportedError {

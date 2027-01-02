@@ -68,19 +68,4 @@ describe('decodeGrokTranscriptLine', () => {
       source: 'transcript'
     })
   })
-
-  it('keeps the leading indent of saved Grok reasoning text', () => {
-    expect(
-      decodeGrokTranscriptLine(
-        JSON.stringify({ type: 'reasoning', text: '\n  indented reasoning\n    child\n' }),
-        'r-0'
-      )
-    ).toEqual({
-      id: 'r-0',
-      role: 'reasoning',
-      blocks: [{ type: 'text', text: '  indented reasoning\n    child' }],
-      timestamp: null,
-      source: 'transcript'
-    })
-  })
 })

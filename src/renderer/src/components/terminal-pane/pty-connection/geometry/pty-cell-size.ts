@@ -3,12 +3,19 @@ import { onOverrideChange } from '@/lib/pane-manager/terminal-fit/mobile-fit-ove
 import {
   DESKTOP_FIT_RESIZE_SUPPRESSION_MS,
   type PtyCellSize
-} from '../../../../../../shared/terminal/pty/pty-cell-size'
+} from '#shared/terminal/pty/pty-cell-size'
 import { onPaneFitSucceeded } from '@/lib/pane-manager/terminal-fit/pane-fit-webgl-attach-signal'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase } from '../pane-session-field-groups'
+
+type PtyCellSizeSession = PaneSessionBase &
+  Pick<
+    ConnectPanePtySession,
+    'suppressStructuralReplayPtyResize' | 'viewportClaim' | 'forwardPtyResize'
+  >
 
 type Measurement = {
-  session: ConnectPanePtySession
+  session: PtyCellSizeSession
   cell?: PtyCellSize
   retry?: ReturnType<typeof setTimeout>
 }
@@ -23,7 +30,7 @@ onOverrideChange(({ mode }) => {
   }
 })
 
-export function trackPtyCellSize(session: ConnectPanePtySession): () => void {
+export function trackPtyCellSize(session: PtyCellSizeSession): () => void {
   const terminal = session.pane.terminal
   const entry: Measurement = { session }
   measurements.set(terminal, entry)
@@ -85,7 +92,7 @@ export function refreshPtyCellSize(terminal: Terminal): void {
   if (
     session.disposed ||
     session.suppressStructuralReplayPtyResize ||
-    session.suppressViewportClaimTerminalResize ||
+    session.viewportClaim.isResizingTerminal ||
     !session.transport.getPtyId() ||
     deferDuringSuppression(terminal, entry)
   ) {

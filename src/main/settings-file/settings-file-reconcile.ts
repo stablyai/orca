@@ -1,19 +1,18 @@
 import { isDeepStrictEqual } from 'node:util'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   isPortableSettingKey,
   isValidPortableSetting,
   PORTABLE_SETTING_KEYS,
   type PortableSettingKey
-} from '../../shared/settings/settings-file/portable-settings'
+} from '#shared/settings/settings-file/portable-settings'
 import type {
   PendingSettingBase,
   SettingsFileState
-} from '../../shared/settings/settings-file/settings-file-types'
+} from '#shared/settings/settings-file/settings-file-types'
+import type { SettingsFileValues } from './settings-file-names'
 
-export type SettingsFileValues = ReadonlyMap<string, unknown>
-
-export type SettingsFileReconciliation = {
+type SettingsFileReconciliation = {
   /** Values to apply in memory and to the last known copy. */
   updates: Partial<GlobalSettings>
   state: SettingsFileState
@@ -74,25 +73,6 @@ export function reconcileSettingsFile(args: {
     updates,
     state: { governed: [...PORTABLE_SETTING_KEYS], pending }
   }
-}
-
-/** Keys in the file that have no effect, to explain why. */
-export function unusedSettingsFileKeys(values: SettingsFileValues): {
-  ignoredKeys: string[]
-  invalidKeys: string[]
-} {
-  const ignoredKeys: string[] = []
-  const invalidKeys: string[] = []
-  for (const [key, value] of values) {
-    if (isPortableSettingKey(key)) {
-      if (!isValidPortableSetting(key, value)) {
-        invalidKeys.push(key)
-      }
-    } else if (key !== '$schema') {
-      ignoredKeys.push(key)
-    }
-  }
-  return { ignoredKeys, invalidKeys }
 }
 
 /** A deleted file is rebuilt from the last known values: losing the file must not lose settings. */

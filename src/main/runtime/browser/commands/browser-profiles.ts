@@ -18,7 +18,7 @@ import { browserSessionRegistry } from '../../../browser/sessions/profiles/brows
 import { browserManager } from '../../../browser/guest-lifecycle/manager/browser-manager'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import { resolveReadyBrowserTargetWindow } from '../tabs/browser-target-window'
-import { waitForTabRegistration } from '../../../ipc/browser/browser-tab-registration-wait'
+import { waitForTabRegistration } from '../../../browser/guest-lifecycle/browser-tab-registration-wait'
 import type {
   BrowserCommandTargetParams,
   RuntimeBrowserCommandHost
@@ -266,7 +266,7 @@ export class RuntimeBrowserProfiles {
   }
 
   async browserProfileDetectBrowsers(): Promise<BrowserDetectProfilesResult> {
-    const det = await import('../../../browser/cookies/sources/browser-cookie-detection')
+    const det = await import('../../../browser/cookies/sources/installed-browser-detection')
     return {
       // Expose display metadata only; retain paths/keychain identifiers on the server.
       browsers: (await det.detectInstalledBrowsers()).map((browser) => ({

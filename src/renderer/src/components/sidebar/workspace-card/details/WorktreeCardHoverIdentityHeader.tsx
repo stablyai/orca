@@ -1,5 +1,7 @@
 import React from 'react'
 import { cn } from '@/lib/class-names'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import { TabFace } from '../../threads/unified/TabFace'
 import { WorktreeTitleInlineRename } from '../identity/WorktreeTitleInlineRename'
 
 type WorktreeCardHoverIdentityHeaderProps = {
@@ -13,7 +15,21 @@ type WorktreeCardHoverIdentityHeaderProps = {
   onWorkspaceTitleEditingChange?: (editing: boolean) => void
 }
 
+/** The heading, under the tab's current name when the card stands for a tab. */
 export function WorktreeCardHoverIdentityHeader({
+  tab,
+  ...props
+}: WorktreeCardHoverIdentityHeaderProps & { tab?: Tab }): React.JSX.Element {
+  return tab ? (
+    <TabFace tab={tab}>
+      {({ title }) => <IdentityHeader {...props} workspaceTitle={title} />}
+    </TabFace>
+  ) : (
+    <IdentityHeader {...props} />
+  )
+}
+
+function IdentityHeader({
   branchName,
   workspaceTitle,
   identityNotes,
@@ -25,11 +41,8 @@ export function WorktreeCardHoverIdentityHeader({
 }: WorktreeCardHoverIdentityHeaderProps): React.JSX.Element | null {
   const branchIdentity = branchName ? (
     <div
-      className={cn(
-        // The hover panel must reveal full branch names, so wrap instead of truncating.
-        'break-words font-mono text-[11px] leading-snug text-muted-foreground',
-        identityOrder === 'workspace-first' && 'mt-1'
-      )}
+      // The hover panel must reveal full branch names, so wrap instead of truncating.
+      className="break-words font-mono text-[11px] leading-snug text-muted-foreground not-first:mt-1"
     >
       {branchName}
     </div>
@@ -66,7 +79,7 @@ export function WorktreeCardHoverIdentityHeader({
       )
     ) : null
 
-  if (!branchIdentity && !workspaceIdentity) {
+  if (!branchIdentity && !workspaceIdentity && !identityNotes?.length) {
     return null
   }
 
@@ -75,7 +88,10 @@ export function WorktreeCardHoverIdentityHeader({
     <div className="min-w-0" data-worktree-hover-identity-header="">
       {identityOrder === 'branch-first' ? branchIdentity : workspaceIdentity}
       {identityNotes?.map((note) => (
-        <div key={note} className="mt-1 break-words text-xs leading-snug text-muted-foreground">
+        <div
+          key={note}
+          className="break-words text-xs leading-snug text-muted-foreground not-first:mt-1"
+        >
           {note}
         </div>
       ))}

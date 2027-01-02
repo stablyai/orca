@@ -1,4 +1,4 @@
-import type { ConfirmationDialogContextValue } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import type { ConfirmationDialogContextValue } from '@/lib/confirmation/confirmation-dialog-context'
 import { javaScriptDialogPrompt } from '../page-prompts/browser-javascript-dialog-prompt'
 import {
   askBrowserPagePrompt,
@@ -20,7 +20,11 @@ export function remoteBrowserPagePromptAsks(
     openExternalAppLink: (url) =>
       window.api.browser?.openStreamedExternalAppLink?.(url) ?? Promise.resolve(false),
     reportPagePromptFailed: reportBrowserPagePromptFailed,
-    pickFiles: async (multiple) => {
+    pickFiles: async (multiple, directory) => {
+      if (directory) {
+        const path = await window.api.shell.pickDirectory({})
+        return path ? [path] : []
+      }
       if (multiple) {
         return window.api.shell.pickAttachments()
       }

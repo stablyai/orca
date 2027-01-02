@@ -62,13 +62,23 @@ export type TelegramMessage = {
   message_id: number
   message_thread_id?: number
   from?: TelegramUser
+  /** Set when a channel or an anonymous admin speaks, not a person. */
+  sender_chat?: TelegramChat
   chat: TelegramChat
   date: number
+  edit_date?: number
   is_topic_message?: boolean
   reply_to_message?: TelegramMessage
-  quote?: { text: string }
+  quote?: { text: string; position?: number }
+  /** Set on a reply to another chat's message, which names none here. */
+  external_reply?: unknown
   /** Set on a forwarded message, whose words are someone else's. */
-  forward_origin?: unknown
+  forward_origin?: {
+    sender_user?: TelegramUser
+    sender_user_name?: string
+    sender_chat?: TelegramChat
+    chat?: TelegramChat
+  }
   /** Set on a message the sender posted through an inline bot, which wrote its words. */
   via_bot?: TelegramUser
   text?: string
@@ -84,7 +94,8 @@ export type TelegramMessage = {
   audio?: TelegramMediaFile
   video?: TelegramMediaFile
   video_note?: TelegramMediaFile
-  forum_topic_created?: { name?: string }
+  /** `is_name_implicit`: Telegram named the topic, not the person who made it. */
+  forum_topic_created?: { name?: string; is_name_implicit?: true }
   migrate_to_chat_id?: number
   migrate_from_chat_id?: number
 }
@@ -102,6 +113,8 @@ export type TelegramUpdate = {
   edited_message?: TelegramMessage
   channel_post?: TelegramMessage
   callback_query?: TelegramCallbackQuery
+  /** Set by folding: the updates an album arrived as, in order. */
+  albumUpdates?: TelegramUpdate[]
 }
 
 export type TelegramWebhookInfo = {
@@ -127,6 +140,8 @@ export type TelegramInlineKeyboardMarkup = {
 export type TelegramChatMember = {
   status: string
   user: TelegramUser
+  /** On a `restricted` member only. */
+  is_member?: boolean
 }
 
 export type TelegramFile = {
@@ -185,6 +200,8 @@ export class TelegramApiError extends Error {
   readonly retryAfterSec: number | undefined
   readonly migrateToChatId: number | undefined
   readonly kind: TelegramApiErrorKind
+  /** Whether the connection dropped; read by `isRetryableDownloadError`. */
+  readonly retryable: boolean
 
   constructor(params: {
     method: string
@@ -194,6 +211,7 @@ export class TelegramApiError extends Error {
     retryAfterSec?: number
     migrateToChatId?: number
     kind?: TelegramApiErrorKind
+    retryable?: boolean
   }) {
     const safe = redactTelegramTokenFromText(params.description)
     super(`Telegram ${params.method} failed (${params.errorCode ?? params.httpStatus}): ${safe}`)
@@ -204,6 +222,12 @@ export class TelegramApiError extends Error {
     this.description = safe
     this.retryAfterSec = params.retryAfterSec
     this.migrateToChatId = params.migrateToChatId
+    this.retryable = params.retryable ?? false
     this.kind = params.kind ?? classifyTelegramApiError(params.httpStatus, params.errorCode, safe)
+  }
+
+  /** Sending it again won't help. */
+  get lasting(): boolean {
+    return [400, 401, 403, 404].includes(this.httpStatus)
   }
 }

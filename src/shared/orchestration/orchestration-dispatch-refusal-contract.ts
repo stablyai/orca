@@ -19,16 +19,18 @@ export function taskNotFoundRefusal(
       ...detail,
       nextSteps: [
         'Run orca orchestration task-list --json in the bound Run to find the intended Task id.',
-        'If the Task does not exist yet, create it with orca orchestration task-create --spec <text> --json.'
+        'If the Task does not exist yet, create it with `orca orchestration task-create --spec <text> --json`.'
       ]
     }
   }
 }
 
-export type TaskNotStartableDetail = {
+type TaskNotStartableDetail = {
   taskId: string
   status: string
   unmetDependencies: string[]
+  /** The Task's oldest unanswered decision gate; an older client ignores it. */
+  pendingGateId?: string
   retryOf?: string
   /** Set when the Task's circuit breaker tripped; an older client ignores it. */
   failureCount?: number
@@ -46,10 +48,16 @@ export function taskNotStartableRefusal(
 }
 
 function taskNotStartableNextSteps(detail: TaskNotStartableDetail): string[] {
+  // Answering its gate does not make a completed or dispatched Task startable.
+  if (detail.pendingGateId && !['completed', 'dispatched'].includes(detail.status)) {
+    return [
+      `Record the decision (ask the user if it is theirs) with \`orca orchestration gate-resolve --id ${detail.pendingGateId} --resolution <text>\`, then start this Task again. Do not create a new Task to get around the gate.`
+    ]
+  }
   if (detail.retryOf && detail.failureCount !== undefined) {
     return [
       `Do not retry this Task or start a replacement for it: it failed ${detail.failureCount} times. Report the failure to the user.`,
-      `Read what the last attempt showed with orca orchestration worker-read --dispatch ${detail.retryOf} --json. If its terminal is still open, it stays for the user until orca orchestration worker-release --dispatch ${detail.retryOf} --json.`
+      `Read what the last attempt showed with \`orca orchestration worker-read --dispatch ${detail.retryOf} --json\`. If its terminal is still open, it stays for the user until \`orca orchestration worker-release --dispatch ${detail.retryOf} --json\`.`
     ]
   }
   if (detail.retryOf) {
@@ -59,12 +67,12 @@ function taskNotStartableNextSteps(detail: TaskNotStartableDetail): string[] {
   }
   if (detail.unmetDependencies.length > 0) {
     return [
-      `Dependencies ${detail.unmetDependencies.join(', ')} are not completed. Wait for running ones with orca orchestration check --wait --json; retry or unblock failed ones before dispatching again.`
+      `Dependencies ${detail.unmetDependencies.join(', ')} are not completed. Wait for running ones with \`orca orchestration check --wait --json\`; retry or unblock failed ones before dispatching again.`
     ]
   }
   if (detail.status === 'dispatched') {
     return [
-      `The Task already has an active Dispatch; inspect it with orca orchestration dispatch-show --task ${detail.taskId} --json.`
+      `The Task already has an active Dispatch; inspect it with \`orca orchestration dispatch-show --task ${detail.taskId} --json\`.`
     ]
   }
   return [
@@ -78,7 +86,7 @@ const RECOGNIZED_AGENT_PROCESS_NAMES = [
   ...new Set(Object.values(TUI_AGENT_CONFIG).map((config) => config.expectedProcess))
 ].sort()
 
-export function buildInjectRejectionMessage(terminal: string): string {
+function buildInjectRejectionMessage(terminal: string): string {
   return (
     `Cannot dispatch --inject to terminal ${terminal}: no recognized agent detected. ` +
     `Orca detects these agent CLIs (${RECOGNIZED_AGENT_PROCESS_NAMES.join(', ')}). ` +

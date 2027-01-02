@@ -2,7 +2,7 @@ import type {
   GitHubReaction,
   GitHubReactionContent,
   PRComment
-} from '../../../../../../shared/github/comments/comment-types'
+} from '#shared/github/comments/comment-types'
 
 export const GITHUB_REACTION_ORDER: readonly GitHubReactionContent[] = [
   '+1',
@@ -22,7 +22,7 @@ function sortReactions(reactions: GitHubReaction[]): GitHubReaction[] {
   )
 }
 
-export function setCommentReaction(
+function setCommentReaction(
   comment: PRComment,
   content: GitHubReactionContent,
   reacted: boolean

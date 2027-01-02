@@ -20,7 +20,7 @@ import {
 export const TEXT_FONT_FAMILY =
   'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif'
 
-export function drawShape(ctx: CanvasRenderingContext2D, shape: MarkupShape): void {
+function drawShape(ctx: CanvasRenderingContext2D, shape: MarkupShape): void {
   ctx.save()
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'

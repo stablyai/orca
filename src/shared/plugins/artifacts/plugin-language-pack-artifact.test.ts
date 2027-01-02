@@ -20,6 +20,7 @@ const PERMISSION_PILL_KEYS = [
   'components.native-chat.composer.permissionAppliesNextMessage',
   'components.native-chat.composer.permissionAsk',
   'components.native-chat.composer.permissionAskDescription',
+  'components.native-chat.composer.permissionAskMiniMaxDescription',
   'components.native-chat.composer.permissionAskSharedDescription',
   'components.native-chat.composer.permissionAuto',
   'components.native-chat.composer.permissionAutoDescription',

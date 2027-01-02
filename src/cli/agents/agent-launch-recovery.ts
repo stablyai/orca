@@ -1,6 +1,6 @@
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
 import { hasNoEffects, isRequestUnsent } from '../runtime/connection/client-error-recovery'
-import { classifyAgentLaunchReplayRefusal } from '../../shared/agent-launch/contracts/agent-launch-replay-refusal'
+import { classifyAgentLaunchReplayRefusal } from '#shared/agent-launch/contracts/agent-launch-replay-refusal'
 import {
   recoverableOrchestrationArgs,
   resolveOrchestrationCliExecutable
@@ -30,11 +30,11 @@ export async function withCliAgentLaunchRecovery<T>(
     ) {
       throw error
     }
-    // A replay method's ordinary refusal proves no effects; legacy errors may follow a spawn.
+    // A replay method's ordinary refusal proves no effects; an unmarked error may follow a spawn.
     if (
       recovery.operationId &&
       error instanceof RuntimeRpcFailureError &&
-      error.code !== 'runtime_error' &&
+      (error.code !== 'runtime_error' || hasNoEffects(error.data)) &&
       classifyAgentLaunchReplayRefusal(error, recovery.replayed === true) !== 'unknown'
     ) {
       throw error

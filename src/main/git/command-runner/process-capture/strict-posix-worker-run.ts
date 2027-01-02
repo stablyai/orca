@@ -6,7 +6,8 @@ import {
 } from '@orca/process-host/process-spec'
 import {
   spawnWorkerReadyNow,
-  whenSpawnWorkerReady
+  whenSpawnWorkerReady,
+  type WorkerThreadChildProcessHost
 } from '../../../worker-thread-child-process/worker-thread-child-process'
 import {
   isSupportedPosixWorkerSpec,
@@ -21,12 +22,13 @@ function emptyStrictResult(spec: ProcessSpec, timedOut: boolean): ProcessResult 
 
 export async function waitForSpawnWorkerReady(
   timeoutMs: number | null,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  host?: WorkerThreadChildProcessHost
 ): Promise<'ready' | 'unavailable' | 'timed-out' | 'aborted'> {
   if (signal?.aborted) {
     return 'aborted'
   }
-  if (spawnWorkerReadyNow()) {
+  if (spawnWorkerReadyNow(host)) {
     return 'ready'
   }
   return new Promise((resolve) => {
@@ -47,7 +49,7 @@ export async function waitForSpawnWorkerReady(
       timer = setTimeout(() => finish('timed-out'), Math.max(0, timeoutMs))
       timer.unref?.()
     }
-    void whenSpawnWorkerReady().then(
+    void whenSpawnWorkerReady(host).then(
       (ready) => finish(ready ? 'ready' : 'unavailable'),
       () => finish('unavailable')
     )

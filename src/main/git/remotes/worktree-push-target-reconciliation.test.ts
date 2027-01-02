@@ -1,8 +1,8 @@
 import { expect, it, vi } from 'vitest'
 import type * as GitExecFileModule from '../command-runner/git-exec-file'
 import type * as WorktreeScanCacheModule from '../worktrees/catalog/worktree-scan-cache'
-import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
-import { composeWorktreeId } from '../../../shared/worktree/id'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import { composeWorktreeId } from '#shared/worktree/id'
 
 const mocks = vi.hoisted(() => ({
   strictList: vi.fn(),
@@ -47,17 +47,21 @@ function metaWithPushTarget(): WorktreeMeta {
   }
 }
 
-it('keeps the PR remote when the worktree listing fails', async () => {
-  mocks.strictList.mockRejectedValue(new Error('git worktree list timed out'))
+it.each([
+  ['fails', () => Promise.reject(new Error('git worktree list timed out'))],
+  [
+    'was read from records while a distro is stopped',
+    () => Promise.resolve([{ path: '/repo/other', uncheckedInWslDistro: 'Ubuntu' }])
+  ]
+])('keeps the PR remote when the worktree listing %s', async (_case, list) => {
+  mocks.execGit.mockReset()
+  mocks.strictList.mockImplementation(list)
   mocks.execGit.mockResolvedValue({
     stdout: `${REMOTE_NAME}\t${REMOTE_URL} (fetch)\n`,
     stderr: ''
   })
-  const store = {
-    getAllWorktreeMeta: () => ({
-      [composeWorktreeId(REPO_ID, '/repo/still-live')]: metaWithPushTarget()
-    })
-  }
+  const saved = { [composeWorktreeId(REPO_ID, '/repo/still-live')]: metaWithPushTarget() }
+  const store = { getAllWorktreeMeta: () => saved }
 
   await reconcileOrphanedPrRemotes(REPO_PATH, REPO_ID, store)
 

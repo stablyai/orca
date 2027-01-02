@@ -1,11 +1,11 @@
 import { realpathSync } from 'node:fs'
 import { realpath } from 'node:fs/promises'
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   areWorktreePathsEqual,
   dedupeWorktreesByPath
@@ -18,7 +18,7 @@ export function setFolderUpgradeBridgeOfflineCheck(check: (path: string) => bool
   bridgeOfflinePath = check
 }
 
-/** An offline bridge project (slice 10) can't be re-read over 9P; keep the recorded upgrade. */
+/** An offline bridge project can't be re-read over 9P; keep the recorded upgrade. */
 export function folderUpgradeBridgeOffline(repo: {
   path: string
   wslBridgeOffline?: boolean

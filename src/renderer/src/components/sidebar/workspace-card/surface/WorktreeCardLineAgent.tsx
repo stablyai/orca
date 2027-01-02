@@ -1,6 +1,10 @@
 import React from 'react'
-import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
+import { getWorktreeExecutionHostId } from '#shared/execution-host/execution-host'
 import { lastEnteredDoneAt } from '@/components/dashboard/rows/agent-finished-timestamp'
+import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { AgentMarkIcon } from '../activity/AgentMarkIcon'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
 import type { SlotAgentLine } from '../slots/worktree-card-slot-agent-signals'
@@ -34,25 +38,38 @@ export function lineAgent(lines: readonly SlotAgentLine[]): SlotAgentLine | null
   return best
 }
 
-/** Which agent a one-line card runs. With none known the space stays, so names line up. */
+/** Which agent a one-line card runs. With none known the space stays while a sibling's logo needs it. */
 export function WorktreeCardLineAgent({
   card,
   status
 }: {
   card: WorktreeCardController
   status: TitleStatus
-}): React.JSX.Element {
+}): React.JSX.Element | null {
+  const shown = useAppStoreKey('botSidebarView', (view) => view.workerDisplay.agentIcon)
+  const executionHostId = getWorktreeExecutionHostId(card.worktree, card.repo ?? undefined)
+  const { revision, statuses } = useHostAgentCatalogRevision(executionHostId)
+  if (!shown) {
+    return null
+  }
   const line = lineAgent(status.slotAgentSignals.lines)
   const agentType = line?.agent.agentType ?? card.worktree.createdWithAgent
-  const label = agentType && formatAgentTypeLabel(agentType)
+  const label = recomputeOn(
+    [revision, statuses],
+    () => agentType && getAgentLabel(agentType, executionHostId, statuses)
+  )
   return (
     <span
       {...(label ? { role: 'img', 'aria-label': label, title: label } : { 'aria-hidden': true })}
-      data-worktree-card-line-agent=""
+      data-worktree-card-line-agent={agentType ? 'logo' : ''}
       className="inline-flex size-3.5 shrink-0 items-center justify-center"
     >
       {agentType ? (
-        <AgentMarkIcon agentType={agentType} active={line !== null && urgency(line.signal) > 0} />
+        <AgentMarkIcon
+          agentType={agentType}
+          executionHostId={executionHostId}
+          active={line !== null && urgency(line.signal) > 0}
+        />
       ) : null}
     </span>
   )

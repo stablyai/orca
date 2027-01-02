@@ -1,13 +1,13 @@
 import {
   getSshTargetIdForExecutionHost,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import { isLocalOnlyWorktreeMetaId } from '../../../../shared/worktree/metadata/local-only-worktree-meta-ids'
-import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
+} from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import { isLocalOnlyWorktreeMetaId } from '#shared/worktree/metadata/local-only-worktree-meta-ids'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
-import { mergeWorktree } from '../../../ipc/worktrees/metadata/worktree-metadata-merge'
+import { mergeWorktree } from '../../../workspaces/catalog/worktree-metadata-merge'
 import {
   readWorktreeMetaForHost,
   resolveWorktreeMetaOwner
@@ -24,7 +24,7 @@ export function resolvedWorktreeForHost(
   hostId: ExecutionHostId
 ): ResolvedWorktree | null {
   const parsed = splitWorktreeIdForFilesystem(worktreeId)
-  const repo = parsed?.repoId ? store.getRepoForHost?.(parsed.repoId, hostId) : undefined
+  const repo = parsed?.repoId ? store.getRepoForHost(parsed.repoId, hostId) : undefined
   return repo
     ? resolvedWorktreeRow(
         worktreeId,

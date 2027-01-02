@@ -1,4 +1,3 @@
-import { Copy } from 'lucide-react'
 import { toast } from 'sonner'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
@@ -26,8 +25,7 @@ export function NativeChatProviderSessionIdMenuItem({
   }
   return (
     <DropdownMenuItem onSelect={() => void copy()}>
-      <Copy />
-      {t('components.terminalPane.TerminalContextMenu.copySessionId', 'Copy Session ID')}
+      {t('components.terminalPane.TerminalContextMenu.copySessionId', 'Session ID')}
     </DropdownMenuItem>
   )
 }

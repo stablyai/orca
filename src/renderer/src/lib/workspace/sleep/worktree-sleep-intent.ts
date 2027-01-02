@@ -3,6 +3,36 @@ const sleepingWorktreeIds = new Set<string>()
 const tearingDownWorktreeIds = new Set<string>()
 const wakeListenersByWorktreeId = new Map<string, Set<() => void>>()
 
+// A tab window keeps showing its slept workspace, so there each pane sleeps until its own resume.
+const paneKeysSleepingInView = new Set<string>()
+
+export function markPaneSleepingInView(paneKey: string): void {
+  paneKeysSleepingInView.add(paneKey)
+}
+
+export function clearPaneSleepingInView(paneKey: string): void {
+  paneKeysSleepingInView.delete(paneKey)
+}
+
+export function isPaneSleepingInView(paneKey: string): boolean {
+  return paneKeysSleepingInView.has(paneKey)
+}
+
+// Outlives the marker: a terminal started in a slept workspace wakes it, but the tabs it stopped stay dead until opened.
+const tabIdsStoppedBySleep = new Set<string>()
+
+export function noteTabStoppedBySleep(tabId: string): void {
+  tabIdsStoppedBySleep.add(tabId)
+}
+
+export function wasTabStoppedBySleep(tabId: string): boolean {
+  return tabIdsStoppedBySleep.has(tabId)
+}
+
+export function forgetTabStoppedBySleep(tabId: string): void {
+  tabIdsStoppedBySleep.delete(tabId)
+}
+
 export function markWorktreeSleepIntent(worktreeId: string): void {
   sleepingWorktreeIds.add(worktreeId)
 }

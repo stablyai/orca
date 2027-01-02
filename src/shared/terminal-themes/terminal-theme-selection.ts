@@ -27,12 +27,12 @@ import type { TerminalThemeMap } from './types'
 
 export { DEFAULT_TERMINAL_THEME_DARK, DEFAULT_TERMINAL_THEME_LIGHT }
 
-export type TerminalThemeSelectionSettings = Pick<
+type TerminalThemeSelectionSettings = Pick<
   GlobalSettings,
   'theme' | 'terminalThemeDark' | 'terminalUseSeparateLightTheme' | 'terminalThemeLight'
 >
 
-export type TerminalThemeSelection = {
+type TerminalThemeSelection = {
   mode: 'dark' | 'light'
   useLightVariant: boolean
   themeName: string
@@ -51,14 +51,14 @@ export function selectTerminalTheme(
 }
 
 /** Settings a terminal theme lookup reads; plugin switches decide whether a plugin palette paints. */
-export type TerminalThemeLookupSettings = Pick<
+type TerminalThemeLookupSettings = Pick<
   GlobalSettings,
   'terminalCustomThemes' | 'terminalPluginPalettes'
 > &
   Partial<Pick<GlobalSettings, 'pluginSystemEnabled' | 'disabledPlugins'>>
 
 /** A selection names a plugin, user-imported or built-in theme; one lookup for all three. */
-export function lookupTerminalTheme(
+function lookupTerminalTheme(
   settings: TerminalThemeLookupSettings | undefined,
   selection: string
 ): TerminalThemeMap[string] | null {
@@ -126,7 +126,24 @@ export type TerminalPaletteSettings = TerminalThemeSelectionSettings &
   TerminalThemeLookupSettings &
   TerminalColorOverrideSettings
 
-export type TerminalPalette = TerminalThemeSelection & { theme: ITheme | null }
+const TERMINAL_PALETTE_SETTING_KEYS: readonly (keyof TerminalPaletteSettings)[] = [
+  'theme',
+  'terminalThemeDark',
+  'terminalThemeLight',
+  'terminalUseSeparateLightTheme',
+  'terminalCustomThemes',
+  'terminalPluginPalettes',
+  'terminalColorOverrides',
+  'terminalColorOverridesLight',
+  'pluginSystemEnabled',
+  'disabledPlugins'
+]
+
+export function touchesTerminalPalette(updates: Partial<TerminalPaletteSettings>): boolean {
+  return TERMINAL_PALETTE_SETTING_KEYS.some((key) => key in updates)
+}
+
+type TerminalPalette = TerminalThemeSelection & { theme: ITheme | null }
 
 /** The one place a mode's terminal palette is composed: its slot's theme (or that slot's default) plus the slot's overrides. */
 export function resolveTerminalPalette(

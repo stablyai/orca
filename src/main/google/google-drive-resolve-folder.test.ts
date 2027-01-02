@@ -7,8 +7,12 @@ function folderPages(pages: Record<string, unknown>[]): GoogleApi {
   return {
     email: 'owner@example.test',
     find: async () => null,
-    get: async (_service, _url, read) => {
-      const parsed = read(pages.shift())
+    get: async (_service, url, read) => {
+      const page = pages.shift()
+      if (page && !new URL(url).searchParams.get('fields')?.includes('nextPageToken')) {
+        delete page.nextPageToken
+      }
+      const parsed = read(page)
       if (parsed === null) {
         throw new Error('Unreadable Drive search response')
       }
@@ -19,14 +23,24 @@ function folderPages(pages: Record<string, unknown>[]): GoogleApi {
   }
 }
 
-it('falls back to folder-name lookup when a 19+ char folder name is not a Drive ID', async () => {
+it('searches past an empty page and stops at the first page with a match', async () => {
   const api = folderPages([
-    { files: [{ id: '1RealFolderId00000000001', name: '2026-01-Engineering' }] }
+    { files: [], nextPageToken: 'second' },
+    { files: [{ id: 'found', name: 'Reports' }], nextPageToken: 'third' },
+    { files: [{ id: 'other', name: 'Reports' }] }
   ])
-  await expect(resolveFolder(api, '2026-01-Engineering')).resolves.toEqual({
-    id: '1RealFolderId00000000001',
-    name: '2026-01-Engineering'
+  await expect(resolveFolder(api, 'Reports', 'search')).resolves.toEqual({
+    id: 'found',
+    name: 'Reports'
   })
+})
+
+it('finds no folder when empty search pages repeat a token', async () => {
+  const api = folderPages([
+    { files: [], nextPageToken: 'second' },
+    { files: [], nextPageToken: 'second' }
+  ])
+  await expect(resolveFolder(api, 'Reports', 'search')).rejects.toThrow(/No folder named/)
 })
 
 it('refuses a destination when a partial result hides another folder with the same name', async () => {

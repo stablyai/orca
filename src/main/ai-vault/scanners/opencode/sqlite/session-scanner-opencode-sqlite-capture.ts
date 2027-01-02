@@ -2,13 +2,17 @@ import {
   OPENCODE_CAPTURE_RECORD_LIMIT,
   OPENCODE_CAPTURE_TEXT_LIMIT
 } from './opencode-transcript-capture-limits'
-import type { AiVaultSession } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import { timestampIso } from '../../../parsing/session-scanner-accumulator'
 import { asRecord } from '../../../parsing/session-record-fields'
+import { withoutOtherChats } from '../../../parsing/session-scanner-text-normalization'
 import { extractPartText, readOpenCodeSqliteSession } from './session-scanner-opencode-sqlite'
 import { openCodeToolInput, openCodeToolOutcome } from '../session-scanner-opencode-tool-state'
 import { readOpenCodeDatabase } from './session-scanner-opencode-sqlite-open'
-import { canReadOpenCodeMessageParts } from './session-scanner-opencode-sqlite-schema'
+import {
+  canReadOpenCodeMessageParts,
+  openCodeVisiblePartFilter
+} from './session-scanner-opencode-sqlite-schema'
 import type {
   TranscriptMessage,
   TranscriptMessageRole
@@ -20,6 +24,7 @@ import {
 import { zcodeVisibleMessageFilter } from '../../zcode/session-scanner-zcode-visibility'
 import { zcodeTranscriptOrder } from '../../zcode/session-scanner-zcode-order'
 import type SyncDatabase from '../../../../sqlite/sync-database'
+import { parseJsonOrNull } from '#shared/json/parse-json-or-null'
 
 // Capture shares session decoding with listing but selects the full transcript instead of the preview window.
 
@@ -65,7 +70,7 @@ function toCaptureRow(value: unknown): CaptureRow | null {
 
 /** Combine a tool call and outcome from one part using the text format shared by other providers. */
 function toolPartText(partData: string): { text: string; textTruncated: boolean } | null {
-  const part = asRecord(parseJson(partData))
+  const part = asRecord(parseJsonOrNull(partData))
   if (!part) {
     return null
   }
@@ -76,15 +81,7 @@ function toolPartText(partData: string): { text: string; textTruncated: boolean 
   return text.trim() ? { text, textTruncated: call.textTruncated } : null
 }
 
-function parseJson(value: string): unknown {
-  try {
-    return JSON.parse(value)
-  } catch {
-    return null
-  }
-}
-
-export type OpenCodeSqliteCapture = {
+type OpenCodeSqliteCapture = {
   session: AiVaultSession | null
   messages: TranscriptMessage[]
 }
@@ -105,13 +102,14 @@ function buildCaptureQuery(db: SyncDatabase, agent: 'opencode' | 'zcode'): strin
             ${zcodeVisibleMessageFilter(agent)}
             AND json_extract(m.data, '$.role') IN ('user','assistant')
             AND json_extract(p.data, '$.type') IN ${OPENCODE_CAPTURE_PART_TYPES}
+            ${openCodeVisiblePartFilter()}
           ORDER BY ${zcodeTranscriptOrder(db, agent, 'message', 'm', 'ASC')},
                    ${zcodeTranscriptOrder(db, agent, 'part', 'p', 'ASC')}
           LIMIT ?`
 }
 
 /** Join each turn’s text/reasoning into one searchable message, followed by separate tool messages. */
-export function readOpenCodeSessionMessages(
+function readOpenCodeSessionMessages(
   db: SyncDatabase,
   sessionId: string,
   agent: 'opencode' | 'zcode' = 'opencode'
@@ -187,7 +185,8 @@ export function readOpenCodeSessionMessages(
       }
       continue
     }
-    const text = extractPartText(row.partData)
+    const part = extractPartText(row.partData)
+    const text = part && openRole === 'user' ? withoutOtherChats(part) : part
     if (text) {
       openWords.push(text)
     }

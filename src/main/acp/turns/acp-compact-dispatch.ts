@@ -5,8 +5,8 @@ import type {
 import {
   agentSessionFailureFact,
   providerDiagnosticOf
-} from '../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
+} from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import { StructuredAgentSessionInputNotAdmitted } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import { isAgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
 import { acpAgentName } from '../session/acp-structured-agent-definitions'
@@ -34,14 +34,26 @@ export async function compactAcpSession(
   if (!isCurrent()) {
     return rejectedAcpDispatch(session)
   }
-  const guardCurrent = (): void => {
+  const guardCompact = (): void => {
     if (!isCurrent()) {
       throw new StructuredAgentSessionInputNotAdmitted(rejectedAcpDispatch(session))
+    }
+    if (
+      session.spec.dialect.compactCommandIsOptional &&
+      session.options.readCommands()?.some(({ name }) => name === 'compact') === false
+    ) {
+      throw new StructuredAgentSessionInputNotAdmitted({
+        state: 'rejected',
+        ...agentSessionFailureWords(agentSessionFailureFact('commandUnavailable'), {
+          surface: 'rejection',
+          agentName: acpAgentName(session.spec.agent)
+        })
+      })
     }
   }
   try {
     if (!session.spec.dialect.requiresModelWrite) {
-      return await session.turns.compact(input.command, guardCurrent)
+      return await session.turns.compact(input.command, guardCompact)
     }
     const modelOnly = input.executionOptions?.model
       ? { model: input.executionOptions.model }
@@ -60,7 +72,7 @@ export async function compactAcpSession(
       return rejectedAcpDispatch(session)
     }
     return await session.turns.compact(input.command, () => {
-      guardCurrent()
+      guardCompact()
       assertAcpConfirmedModel(session, prepared.confirmedModel)
     })
   } catch (error) {

@@ -1,14 +1,14 @@
 import { CLAUDE_IDLE } from '../agent-title-glyphs'
 
 // jcode updates emoji/session/diff/duration titles about once a second (terminal_title.rs); generated codenames are identity, not conversation names.
-// Captured provenance: docs/reference/jcode-hook-events.md.
+// Captured from jcode v0.87.1.
 // Older WebKit cannot parse lookbehind: (^|\S) restores the boundary that keeps long space runs linear, and
 // the repeat takes adjacent segments whose boundary the previous segment already consumed.
 const JCODE_TITLE_STATUS_RE =
   /^[\p{Extended_Pictographic}\u{FE0F}\u{200D}]+\s*|(^|\S)(?:\s+\u00B7\s+(?:\+\d+\s+-\d+|(?:work|last)\s+~\S+|working)(?=\s+\u00B7\s+|$))+/gu
 
 /** The jcode title with its per-session emoji and live diff/duration segments removed. */
-export function stripJcodeTitleStatus(title: string): string {
+function stripJcodeTitleStatus(title: string): string {
   return title.replace(JCODE_TITLE_STATUS_RE, '$1').trim()
 }
 

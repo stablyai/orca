@@ -6,7 +6,7 @@ import {
   getRepoExecutionHostId,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type { HostProjectGroup } from '../../../project-admission/use-host-project-groups'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { MobileWorkspaceRepo } from '../forms/new-worktree-modal-types'

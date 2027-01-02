@@ -1,8 +1,9 @@
+import { draftTextHash } from '../drafts/durable-draft-rows'
 import { automationCreateLaunchFields, type UpdateFields } from './automation-draft-launch'
 import { translate } from '../i18n/mobile-i18n'
-import { isTuiAgent } from '../../../src/shared/agent-launch/catalog/tui-agent-config'
-import { assertAutomationExtraAgentArgs } from '../../../src/shared/automations/launch/automation-extra-agent-args-record'
-import type { RpcSendParams } from '../../../src/shared/rpc-contract/rpc-send-params'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { assertAutomationExtraAgentArgs } from '#shared/automations/launch/automation-extra-agent-args-record'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import type { MobileAutomation } from './automation-reply-schema'
 import type { AutomationTargets } from './automation-target-inventory'
 import { AutomationDraftValidationError } from './automation-error'
@@ -13,9 +14,10 @@ import {
   automationSetupKey,
   workspaceMatchesSetup
 } from './automation-target-inventory'
-import { acceptsAutomationDraftSchedule } from '../../../src/shared/automations/scheduling/automation-schedule-input-gate'
-import { isValidAutomationSchedule } from '../../../src/shared/automations/scheduling/automation-schedule-parsing'
-import { MAX_AUTOMATION_PRECHECK_TIMEOUT_SECONDS } from '../../../src/shared/automations/launch/automation-precheck'
+import { canonicalAutomationSchedule } from '#shared/automations/scheduling/automation-schedule-canonical-form'
+import { acceptsAutomationDraftSchedule } from '#shared/automations/scheduling/automation-schedule-input-gate'
+import { isValidAutomationSchedule } from '#shared/automations/scheduling/automation-schedule-parsing'
+import { MAX_AUTOMATION_PRECHECK_TIMEOUT_SECONDS } from '#shared/automations/launch/automation-precheck'
 
 export type AutomationDraft = {
   targetEdited?: boolean
@@ -79,6 +81,87 @@ export function automationDraftChanged(original: AutomationDraft, draft: Automat
   return automationDraftEdits(original, draft) !== null
 }
 
+/** Wire-comparable fields of a draft (excludes local-only *Edited flags and setupTrustHash). */
+export const COMPARABLE_AUTOMATION_DRAFT_FIELDS: readonly (keyof AutomationDraft)[] = [
+  'name',
+  'prompt',
+  'agentId',
+  'surface',
+  'setupId',
+  'workspaceId',
+  'workspaceMode',
+  'rrule',
+  'timezone',
+  'baseBranch',
+  'setupDecision',
+  'reuseSession',
+  'extraAgentArgs',
+  'precheckCommand',
+  'precheckTimeout',
+  'grace'
+]
+
+/** Compact field-hash digest of a trimmed sent form so reconciliation stays exact without large strings. */
+export type TrimmedSentForm = Record<string, string>
+
+/** Normalizes a draft field to its wire-equivalent representation for reconciliation comparisons. */
+export function normalizedDraftField(key: string, value: unknown, draft: AutomationDraft): unknown {
+  if (key === 'name' && typeof value === 'string') {
+    return value.trim()
+  }
+  if (key === 'reuseSession') {
+    return draft.workspaceMode === 'existing' && Boolean(value)
+  }
+  if (key === 'baseBranch') {
+    return draft.workspaceMode === 'new_per_run' ? value : ''
+  }
+  if (key === 'setupDecision') {
+    return draft.workspaceMode === 'new_per_run' ? value : 'inherit'
+  }
+  if (key === 'precheckCommand' && typeof value === 'string') {
+    return value.trim()
+  }
+  if (key === 'precheckTimeout') {
+    return draft.precheckCommand.trim() ? value : '60'
+  }
+  if (key === 'rrule' && typeof value === 'string') {
+    return canonicalAutomationSchedule(value)
+  }
+  if (key === 'extraAgentArgs' && typeof value === 'string') {
+    return value.trim() ? value : ''
+  }
+  return value
+}
+
+export const UNDEFINED_DRAFT_FIELD_HASH = draftTextHash('\0undefined')
+
+/** 64-bit hash of a wire-normalized draft field; string fields match `draftTextHash` directly for text-start checks. */
+export function normalizedDraftFieldHash(
+  key: string,
+  value: unknown,
+  draft: AutomationDraft
+): string {
+  const normalized = normalizedDraftField(key, value, draft)
+  if (typeof normalized === 'string') {
+    return draftTextHash(normalized)
+  }
+  return normalized === undefined
+    ? UNDEFINED_DRAFT_FIELD_HASH
+    : draftTextHash(`\0${JSON.stringify(normalized)}`)
+}
+
+export function hashSentAutomationForm(form: AutomationDraft): TrimmedSentForm {
+  const entries = new Map(Object.entries(form))
+  const digest: TrimmedSentForm = {}
+  for (const key of COMPARABLE_AUTOMATION_DRAFT_FIELDS) {
+    digest[key] = normalizedDraftFieldHash(key, entries.get(key), form)
+  }
+  if (form.setupTrustHash !== undefined) {
+    digest.setupTrustHash = normalizedDraftFieldHash('setupTrustHash', form.setupTrustHash, form)
+  }
+  return digest
+}
+
 // The host checks arguments for an agent or surface this build doesn't know.
 function assertKnownExtraAgentArgs(draft: AutomationDraft): void {
   const { agentId, surface } = draft
@@ -92,7 +175,6 @@ function assertKnownExtraAgentArgs(draft: AutomationDraft): void {
 
 export function validateAutomationDraft(
   draft: AutomationDraft,
-  step: number,
   saved?: MobileAutomation
 ): string | null {
   if (!draft.name.trim() || !draft.prompt.trim() || !draft.agentId) {
@@ -123,9 +205,6 @@ export function validateAutomationDraft(
             'Check the extra agent arguments.'
           )
     }
-  }
-  if (step < 2) {
-    return null
   }
   if (
     !acceptsAutomationDraftSchedule({
@@ -178,7 +257,7 @@ export function validateAutomationDraft(
 function editableFields(draft: AutomationDraft): UpdateFields {
   return {
     name: draft.name.trim(),
-    prompt: draft.prompt.trim(),
+    prompt: draft.prompt,
     // A saved agent this build doesn't know is never written back.
     ...(isTuiAgent(draft.agentId) ? { agentId: draft.agentId } : {}),
     rrule: draft.rrule,
@@ -197,11 +276,38 @@ function editableFields(draft: AutomationDraft): UpdateFields {
   }
 }
 
+function mergeAutomationPrecheck(
+  draft: AutomationDraft,
+  original: AutomationDraft,
+  current: Pick<MobileAutomation, 'precheck'>
+): UpdateFields['precheck'] {
+  const commandEdited = draft.precheckCommand !== original.precheckCommand
+  const timeoutEdited = draft.precheckTimeout !== original.precheckTimeout
+  const saved = current.precheck
+  const command = commandEdited ? draft.precheckCommand.trim() : saved?.command
+  if (!command) {
+    return null
+  }
+  if (saved && !timeoutEdited) {
+    return { command, timeoutSeconds: saved.timeoutSeconds }
+  }
+  const rawTimeout = Number(draft.precheckTimeout)
+  return { command, timeoutSeconds: Number.isFinite(rawTimeout) ? rawTimeout : 60 }
+}
+
 export function automationDraftPatch(
   draft: AutomationDraft,
-  original: AutomationDraft
+  original: AutomationDraft,
+  current?: Pick<MobileAutomation, 'precheck'>
 ): UpdateFields {
   const fields: Record<string, unknown> = editableFields(draft)
+  if (
+    current &&
+    (draft.precheckCommand !== original.precheckCommand ||
+      draft.precheckTimeout !== original.precheckTimeout)
+  ) {
+    fields.precheck = mergeAutomationPrecheck(draft, original, current)
+  }
   const before: Record<string, unknown> = editableFields(original)
   // The host keeps the saved pin unless a write names the decision, so a re-decided save always names it.
   const patch: UpdateFields = automationSetupRedecided(draft, original)
@@ -276,7 +382,7 @@ export function automationCreateParams(
     ...automationCreateLaunchFields(draft.surface, editableFields(draft)),
     baseBranch: draft.baseBranch || undefined,
     name: draft.name.trim(),
-    prompt: draft.prompt.trim(),
+    prompt: draft.prompt,
     agentId: draft.agentId,
     creationKey,
     ...target,
@@ -293,9 +399,10 @@ export function automationUpdateParams(
   id: string,
   draft: AutomationDraft,
   original: AutomationDraft,
-  targets: AutomationTargets
+  targets: AutomationTargets,
+  currentPrecheck?: Pick<MobileAutomation, 'precheck'>
 ): Pick<RpcSendParams<'automation.update'>, 'id' | 'updates' | 'destination'> {
-  const updates = automationDraftPatch(draft, original)
+  const updates = automationDraftPatch(draft, original, currentPrecheck)
   if (
     !draft.targetEdited &&
     draft.setupId === original.setupId &&

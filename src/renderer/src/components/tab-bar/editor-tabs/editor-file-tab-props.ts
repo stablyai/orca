@@ -1,4 +1,4 @@
-import type { GitFileStatus } from '../../../../../shared/git/status/git-status-types'
+import type { GitFileStatus } from '#shared/git/status/git-status-types'
 import type { OpenFile } from '../../../store/slices/editor/types/open-file'
 import type { TabDragItemData } from '../../tab-group/drag/tab-drag-data'
 import type { DropIndicator } from '../strip/drop-indicator'

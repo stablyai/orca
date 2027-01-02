@@ -18,9 +18,9 @@ import {
   openCodeTakesConfigDirInstructions,
   writeOpenCodeInstructionsConfigDir
 } from '../../opencode/opencode-instructions-config-dir'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
-import type { AgentSessionHostStatusPresentation } from '../../../shared/agent-session/view/agent-session-host-status-rows'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
+import type { AgentSessionHostStatusPresentation } from '#shared/agent-session/view/agent-session-host-status-rows'
 
 /** What a launch adds so the agent's own system prompt carries the instructions. */
 export type AcpInstructionsLaunch = {
@@ -169,7 +169,15 @@ export const deliverOpenCodeInstructions = givenEachStart(
         await release()
         throw error
       })
-      return { env: { OPENCODE_CONFIG_DIR: configDir }, release }
+      const sourceConfigDir = readEnvironmentVariable(env, 'OPENCODE_CONFIG_DIR')
+      return {
+        env: {
+          OPENCODE_CONFIG_DIR: configDir,
+          ORCA_OPENCODE_CONFIG_DIR: configDir,
+          ...(sourceConfigDir?.trim() ? { ORCA_OPENCODE_SOURCE_CONFIG_DIR: sourceConfigDir } : {})
+        },
+        release
+      }
     }
     return deliverOpenCode1Instructions(input)
   }

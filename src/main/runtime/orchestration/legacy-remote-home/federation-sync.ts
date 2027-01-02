@@ -2,8 +2,7 @@ import { federationRelayPrefix } from '../federation/relay/federation-relay-pref
 import { federationRelayWireItem } from '../legacy-remote/federation-relay-wire'
 import type { FederationRuntime } from '../federation/federation-runtime'
 import type { FederatedLifecycleSettlement } from '../legacy-remote/federation-lifecycle-settlement'
-import '../../../../shared/remote-runtime/protocol/protocol-version'
-import { ORCHESTRATION_FEDERATION_LIFECYCLE_SETTLEMENT_PROTOCOL_VERSION } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { ORCHESTRATION_FEDERATION_LIFECYCLE_SETTLEMENT_PROTOCOL_VERSION } from '#shared/orchestration/orchestration-runtime-capabilities'
 import { OrchestrationError } from '../orchestration-error'
 import {
   acquireFederationAckLease,
@@ -54,16 +53,18 @@ async function syncFederatedDispatchPages(
   if (!isCurrent()) {
     return { imported: 0, sent: 0, acknowledgedThrough: 0 }
   }
-  const db = runtime.getOrchestrationDb()
-  const federated = db.getFederatedDispatch(dispatchId)
-  const dispatch = db.getDispatchContextById(dispatchId)
+  const db = runtime.parts.orchestration.getOrchestrationDb()
+  const federated = db.federatedDispatches.getFederatedDispatch(dispatchId)
+  const dispatch = db.dispatches.getDispatchContextById(dispatchId)
   if (!federated || !dispatch) {
     throw new OrchestrationError(
       'dispatch_not_found',
       `Federated Dispatch ${dispatchId} was not found.`
     )
   }
-  const currentServer = await runtime.resolveOrchestrationWorkerServer(federated.environment_id)
+  const currentServer = await runtime.parts.orchestration.resolveOrchestrationWorkerServer(
+    federated.environment_id
+  )
   if (currentServer.peerFingerprint !== federated.peer_fingerprint) {
     throw new OrchestrationError(
       'peer_changed',
@@ -87,7 +88,7 @@ async function syncFederatedDispatchPages(
     (federated.protocol_version >= ORCHESTRATION_FEDERATION_LIFECYCLE_SETTLEMENT_PROTOCOL_VERSION &&
       (federated.to_home_acknowledged_sequence ?? 0) < federated.to_home_imported_sequence)
 
-  const pulledResponse = await runtime.callOrchestrationWorkerServer(
+  const pulledResponse = await runtime.parts.orchestration.callOrchestrationWorkerServer(
     federated.environment_id,
     'orchestration.federationPull',
     {
@@ -126,7 +127,7 @@ async function syncFederatedDispatchPages(
       )
     }
     const message = parseRelayedMessage(item.payload)
-    const stored = db.importFederatedRelayItem({
+    const stored = db.relayImports.importFederatedRelayItem({
       dispatchId,
       sequence: item.sequence,
       message: {
@@ -172,7 +173,7 @@ async function syncFederatedDispatchPages(
     }
     cursor = item.sequence
     if (stored.message.read === 0) {
-      runtime.notifyMessageArrived(stored.message.to_handle, stored.message.type)
+      runtime.parts.mail.notifyMessageArrived(stored.message.to_handle, stored.message.type)
     }
     imported += stored.duplicate ? 0 : 1
   }
@@ -194,8 +195,7 @@ async function syncFederatedDispatchPages(
     acknowledgmentCursor >
       Math.max(getFederationAckedThrough(ackLease, ackIdentity), durableAcknowledgedThrough)
   ) {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: unchanged ack receipt cast; the gate flags it only because this diff adds the autoRelease opt-in inside its span.
-    const delivered = (await runtime.callOrchestrationWorkerServer(
+    const delivered = await runtime.parts.orchestration.callOrchestrationWorkerServer(
       federated.environment_id,
       'orchestration.federationAck',
       {
@@ -211,14 +211,14 @@ async function syncFederatedDispatchPages(
       15_000,
       { orchestrationRequestId: `relay_ack_${dispatchId}_${cursor}` },
       { expectedEnvironmentPairingRevision: currentServer.pairingRevision }
-    )) as { acknowledgedThrough: number }
+    )
     const keepRelayEligible =
       pulled.items.length === FEDERATION_PULL_PAGE_SIZE && remainingPages === 1
     const locallyAcknowledgedThrough = keepRelayEligible
       ? Math.max(0, delivered.acknowledgedThrough - 1)
       : delivered.acknowledgedThrough
     if (isCurrent()) {
-      db.recordFederatedHomeAcknowledgment({
+      db.federatedDispatches.recordFederatedHomeAcknowledgment({
         dispatchId,
         remoteRuntimeEpoch: pulled.runtimeEpoch,
         sequence: locallyAcknowledgedThrough
@@ -234,7 +234,7 @@ async function syncFederatedDispatchPages(
       federated.peer_fingerprint,
       pulled.runtimeEpoch
     )
-    db.updateFederatedDispatchRuntimeEpoch(dispatchId, pulled.runtimeEpoch)
+    db.federatedDispatches.updateFederatedDispatchRuntimeEpoch(dispatchId, pulled.runtimeEpoch)
     // Best effort: without a deadline the worker keeps manual release, as before.
     await armHomeAutoReleaseForOlderHost(
       runtime,
@@ -244,15 +244,14 @@ async function syncFederatedDispatchPages(
     ).catch(() => undefined)
   }
   const toWorker =
-    db.getWorkerDispatch(dispatchId)?.state === 'ready'
-      ? db.listPendingFederationRelay(dispatchId, 'to_worker')
+    db.workerDispatches.getWorkerDispatch(dispatchId)?.state === 'ready'
+      ? db.relayAcks.listPendingFederationRelay(dispatchId, 'to_worker')
       : []
   let outgoing = toWorker.map(federationRelayWireItem)
   let sent = 0
   while (outgoing.length > 0 && isCurrent()) {
     let sentThrough = outgoing.at(-1)!.sequence
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: federationImport returns this receipt; the acknowledgment is validated below.
-    const delivered = (await runtime.callOrchestrationWorkerServer(
+    const delivered = await runtime.parts.orchestration.callOrchestrationWorkerServer(
       federated.environment_id,
       'orchestration.federationImport',
       { dispatchId, items: outgoing },
@@ -264,7 +263,7 @@ async function syncFederatedDispatchPages(
           sentThrough = last
         })
       }
-    )) as { acknowledgedThrough: number }
+    )
     if (!isCurrent()) {
       break
     }
@@ -277,7 +276,7 @@ async function syncFederatedDispatchPages(
     if (delivered.acknowledgedThrough < outgoing[0]!.sequence) {
       break
     }
-    db.acknowledgeFederationRelay({
+    db.relayAcks.acknowledgeFederationRelay({
       dispatchId,
       direction: 'to_worker',
       throughSequence: delivered.acknowledgedThrough

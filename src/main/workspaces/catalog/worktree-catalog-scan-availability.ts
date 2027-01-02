@@ -1,12 +1,12 @@
 import { realpath } from 'node:fs/promises'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
-import { WorktreeCatalogUnavailableError } from '../../../shared/worktree/catalog/worktree-catalog-availability'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
+import { WorktreeCatalogUnavailableError } from '#shared/worktree/catalog/worktree-catalog-availability'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../shared/concurrency/abort-signal-reason'
-import { toWslExecutionSpace } from '../../../shared/file-access/wsl-paths'
-import { readGitCommandFailureText } from '../../../shared/git/commands/git-command-failure-text'
+} from '#shared/concurrency/abort-signal-reason'
+import { toWslExecutionSpace } from '#shared/file-access/wsl-paths'
+import { readGitCommandFailureText } from '#shared/git/commands/git-command-failure-text'
 import { isUnavailablePathError } from '../../filesystem/path-availability-watch'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import {
@@ -55,7 +55,7 @@ export async function listRegisteredWorktreeCatalog(
 ): Promise<GitWorktreeInfo[]> {
   return annotateSparseCheckoutStatus(
     repoPath,
-    await listRegisteredWorktreeGraph(repoPath, options, fresh),
+    await listRegisteredWorktreeGraph(repoPath, { ...options, keepDistrosStopped: true }, fresh),
     options
   )
 }

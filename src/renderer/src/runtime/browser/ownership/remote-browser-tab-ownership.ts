@@ -1,16 +1,11 @@
-import { getBrowserPageRuntimeEnvironmentId } from '../../../../../shared/browser/browser-page-runtime-owner'
+import { getBrowserPageRuntimeEnvironmentId } from '#shared/browser/browser-page-runtime-owner'
 import type { AppState } from '@/store/types'
-import type { BrowserPage } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserPage } from '#shared/browser/workspaces/browser-workspace-types'
 
 type RemoteBrowserTabOwnershipState = Pick<
   AppState,
   'browserPagesByWorkspace' | 'remoteBrowserPageHandlesByPageId'
 >
-
-export type BrowserWorkspaceRemoteOwnership =
-  | { kind: 'none' }
-  | { kind: 'exact'; environmentId: string }
-  | { kind: 'ambiguous'; environmentIds: string[] }
 
 /** The runtime environment a page runs on, or null for this desktop's own page. */
 export function getBrowserPageRemoteOwnerEnvironmentId(
@@ -42,20 +37,6 @@ export function getBrowserWorkspaceRemoteOwnerEnvironmentIds(
     }
   }
   return [...environmentIds]
-}
-
-export function getBrowserWorkspaceRemoteOwnership(
-  state: RemoteBrowserTabOwnershipState,
-  workspaceId: string
-): BrowserWorkspaceRemoteOwnership {
-  const environmentIds = getBrowserWorkspaceRemoteOwnerEnvironmentIds(state, workspaceId)
-  if (environmentIds.length === 0) {
-    return { kind: 'none' }
-  }
-  if (environmentIds.length > 1) {
-    return { kind: 'ambiguous', environmentIds }
-  }
-  return { kind: 'exact', environmentId: environmentIds[0]! }
 }
 
 export function browserWorkspaceHasRemoteOwner(

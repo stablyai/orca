@@ -1,3 +1,5 @@
+import type { SlashCommandSuggestion } from './native-chat-slash-commands'
+
 type SlashCommandTranslator = (key: string, fallback: string) => string
 
 type AntigravitySlashCommandDescriptionCopy = Record<
@@ -94,3 +96,20 @@ export function localizeAntigravitySlashCommandDescription(
     ? byDescription[description](t)
     : undefined
 }
+
+// Shown while cold agy ACP command discovery is pending; replaced once the host reports commands.
+export const ANTIGRAVITY_FALLBACK_SLASH_COMMANDS: readonly SlashCommandSuggestion[] =
+  Object.entries(ANTIGRAVITY_SLASH_COMMAND_DESCRIPTIONS).flatMap(([name, byDescription]) => {
+    const description = Object.keys(byDescription)[0]
+    // Orca adds its own compact and usage rows where the chat supports them.
+    if (!description || name === 'compact' || name === 'usage') {
+      return []
+    }
+    return [
+      {
+        name,
+        description,
+        ...(name === 'goal' ? { builtin: true as const } : {})
+      }
+    ]
+  })

@@ -1,5 +1,6 @@
 import { app, BrowserWindow, webFrameMain } from 'electron'
-import { getChromeExtensionOrigin } from '../../../../shared/browser/extensions/browser-extension-url'
+import { getChromeExtensionOrigin } from '#shared/browser/extensions/browser-extension-url'
+import { errorMessage } from '#shared/errors/error-message'
 import { getHostSessionState } from '../api-runtime/browser-extension-contexts'
 import { noteBrowserExtensionNeedsCleanStart } from '../profile-sessions/browser-extension-idle-kept-state'
 import {
@@ -40,7 +41,7 @@ type NativePort = {
   onEvent: (event: NativePortEvent) => void
 }
 
-export type NativePortHandle = { post: (json: string) => void; close: () => void }
+type NativePortHandle = { post: (json: string) => void; close: () => void }
 
 const FRAME_SWEEP_MS = 5_000
 
@@ -110,7 +111,7 @@ function finish(port: NativePort): void {
 }
 
 /** Ends matching ports without telling their (gone) contexts; their hosts are killed. */
-export function closeNativePortsWhere(matches: (port: NativePort) => boolean): void {
+function closeNativePortsWhere(matches: (port: NativePort) => boolean): void {
   for (const port of ports.values()) {
     if (matches(port)) {
       finish(port)
@@ -308,7 +309,7 @@ export async function openNativePort(
     finish(port)
     throw error instanceof BrowserExtensionApiError
       ? error
-      : new BrowserExtensionApiError(error instanceof Error ? error.message : String(error))
+      : new BrowserExtensionApiError(errorMessage(error))
   }
 }
 

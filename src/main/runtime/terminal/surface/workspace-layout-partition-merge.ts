@@ -1,15 +1,15 @@
 // Merge a partial partition reload into the previous LoadedWorkspaceLayoutRead while reusing untouched workspaces and beside maps.
 
-import { createDeltaLineage } from '../../../../shared/collections/delta-lineage'
-import { structuralValuesEqual } from '../../../../shared/collections/structural-value-equality'
-import { pickStoredFields } from '../../../../shared/workspace-layout/persistence/stored-record-fields'
-import { VIEW_SESSION_FIELDS } from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
-import { followSubsumedTabSelections } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
+import { createDeltaLineage } from '#shared/collections/delta-lineage'
+import { structuralValuesEqual } from '#shared/collections/structural-value-equality'
+import { pickStoredFields } from '#shared/workspace-layout/persistence/stored-record-fields'
+import { VIEW_SESSION_FIELDS } from '#shared/workspace-layout/persistence/workspace-layout-beside'
+import { followSubsumedTabSelections } from '#shared/workspace-layout/persistence/workspace-layout-load'
 import type {
   LoadedWorkspaceLayout,
   LoadedWorkspaceLayoutRead
-} from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-layout/persistence/workspace-layout-load-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 
 export const MAX_PARTIAL_RELOAD_DELTA_CHAIN = 64
 
@@ -117,17 +117,28 @@ export type PartitionMergeSlice = {
   >
 }
 
-/** Merge a coalesced partial slice into `previous`, using pre-collected removed row/leaf ids from `previous`. */
-export function mergePartitionSlice(
-  previous: LoadedWorkspaceLayoutRead,
-  part: PartitionMergeSlice,
-  session: WorkspaceSessionState,
-  keys: readonly string[],
-  removedRows: readonly string[],
-  removedLeaves: readonly string[],
-  rank: ReadonlyMap<string, number> | null,
+type PartitionSliceMerge = {
+  previous: LoadedWorkspaceLayoutRead
+  part: PartitionMergeSlice
+  session: WorkspaceSessionState
+  keys: readonly string[]
+  removedRows: readonly string[]
+  removedLeaves: readonly string[]
+  rank: ReadonlyMap<string, number> | null
   allSubsumed: ReadonlyMap<string, string> | null
-): LoadedWorkspaceLayoutRead {
+}
+
+/** Merge a coalesced partial slice into `previous`, using pre-collected removed row/leaf ids from `previous`. */
+export function mergePartitionSlice({
+  previous,
+  part,
+  session,
+  keys,
+  removedRows,
+  removedLeaves,
+  rank,
+  allSubsumed
+}: PartitionSliceMerge): LoadedWorkspaceLayoutRead {
   const view = {
     // Borrows the Store's read-only view maps directly; partition readers must not mutate desktopView.
     ...pickStoredFields(session, VIEW_SESSION_FIELDS),

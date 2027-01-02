@@ -1,12 +1,13 @@
+import type { AgentCliConsentReply } from '#shared/rpc-contract/host-management/agent-cli-update-rpc-results'
 import { randomUUID } from 'node:crypto'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
-import { managesUpdates } from '../../shared/orca-profiles/orca-cloud-team-policy'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { managesUpdates } from '#shared/orca-profiles/orca-cloud-team-policy'
 import {
   agentCliUpdateSettingsForMode,
   effectiveAgentCliUpdateMode,
   isAgentCliAutoUpdateByDefault,
   resolveAgentCliUpdateMode
-} from '../../shared/updater/agent-cli-update-mode'
+} from '#shared/updater/agent-cli-update-mode'
 import {
   captureAgentCliPolicy,
   getActiveAgentCliPolicy,
@@ -47,7 +48,11 @@ export function allowed(fence: Fence): boolean {
 }
 
 function consentKeys(settings: GlobalSettings) {
-  return JSON.stringify([settings.agentCliUpdateMode, settings.checkAgentCliUpdates])
+  return JSON.stringify([
+    settings.agentCliUpdateMode,
+    settings.checkAgentCliUpdates,
+    settings.agentCliAutoUpdateDefault
+  ])
 }
 
 // A reopened writer accepts only the last acknowledged SQLite revision.
@@ -56,7 +61,7 @@ async function reconcile(store: Store) {
   if (prior === undefined || writes.has(store)) {
     return
   }
-  const verified = store.verifyPersistedRevision()
+  const verified = store.parts.storage.verifyPersistedRevision()
   writes.set(store, verified)
   try {
     await verified
@@ -88,15 +93,16 @@ export async function readAgentCliConsent(owner: AgentCliConsentOwner) {
   return snapshot(owner)
 }
 
-function snapshot(owner: AgentCliConsentOwner) {
+function snapshot(owner: AgentCliConsentOwner): AgentCliConsentReply {
   const { store } = owner
   const settings = store.getSettings()
   const fence = captureAgentCliPolicy()
   const policy = getActiveAgentCliPolicy()
   const stored = resolveAgentCliUpdateMode(settings)
-  const explicit = settings.agentCliUpdateMode !== undefined
+  const hasMode = settings.agentCliUpdateMode !== undefined
+  const explicit = hasMode && !(stored === 'auto' && settings.agentCliAutoUpdateDefault === 'on')
   const canAuto = allowed(fence)
-  const key = [stored, explicit, policy, canAuto].join(':')
+  const key = [stored, hasMode, explicit, policy, canAuto].join(':')
   let current = revisions.get(store)
   if (!current || current.owner !== owner || current.fence !== fence || current.key !== key) {
     current = { owner, fence, key, revision: randomUUID() }
@@ -200,6 +206,10 @@ export function prepareAgentCliConsent(
           refused = refusal(current)
           if (!refused) {
             prior = consentKeys(current)
+            // Only a revision-checked Settings choice can confirm an already stored Auto.
+            if (mode === 'auto' && !stillWanted && (rpc || current.agentCliUpdateMode !== 'auto')) {
+              updates.agentCliAutoUpdateDefault = undefined
+            }
           }
           return !refused
         }

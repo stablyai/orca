@@ -24,8 +24,8 @@ export class FakeApp {
   tokenAnswer: ((params: URLSearchParams) => Promise<[number, unknown]>) | null = null
   issued = 0
   rotate = true
-  /** How `/register` treats a requested scope: kept, dropped from the answer, or refused. */
-  registrationScope: 'keep' | 'ignore' | 'refuse' = 'keep'
+  /** How `/register` treats a requested scope: kept, dropped from the answer, refused, or required. */
+  registrationScope: 'keep' | 'ignore' | 'refuse' | 'require' = 'keep'
   /** The scope `/register` answers with for a client that names none. */
   defaultScope = ''
   /** Tokens revoked so far; each ends its own grant only (RFC 7009). */
@@ -33,6 +33,10 @@ export class FakeApp {
   /** Rejects an authorize request for any scope the client wasn't registered with. */
   bindScopes = false
   registeredScope = ''
+  /** Answers `/register` with 400 when the client asks for a grant type the server doesn't offer. */
+  rejectUnknownGrants = false
+  /** Whether the token endpoint ever issues a refresh token. */
+  refreshTokens = true
   /** The authorization server its resource metadata names; its own origin when empty. */
   authorizationServer = ''
 
@@ -119,14 +123,25 @@ export class FakeApp {
       json(200, this.metadata)
     } else if (path === '/register') {
       const { scope, ...rest } = registration(body)
-      if (scope && this.registrationScope === 'refuse') {
+      if (this.registrationScope === (scope ? 'refuse' : 'require')) {
         json(400, { error: 'invalid_client_metadata' })
         return
       }
-      this.registeredScope = (this.registrationScope === 'keep' && scope) || this.defaultScope
+      if (this.rejectUnknownGrants) {
+        const offered = Array.isArray(this.metadata.grant_types_supported)
+          ? this.metadata.grant_types_supported
+          : ['authorization_code', 'refresh_token']
+        const asked = Array.isArray(rest.grant_types) ? rest.grant_types : []
+        if (asked.some((grant) => !offered.includes(grant))) {
+          json(400, { error: 'invalid_client_metadata' })
+          return
+        }
+      }
+      const keepsScope = this.registrationScope === 'keep' || this.registrationScope === 'require'
+      this.registeredScope = (keepsScope && scope) || this.defaultScope
       json(201, {
         ...rest,
-        ...(this.registrationScope === 'keep' && scope ? { scope } : {}),
+        ...(keepsScope && scope ? { scope } : {}),
         ...(!scope && this.defaultScope ? { scope: this.defaultScope } : {}),
         client_id: 'orca-client'
       })
@@ -166,7 +181,7 @@ export class FakeApp {
         access_token: `access-${this.issued}`,
         token_type: 'Bearer',
         expires_in: 3600,
-        ...(this.rotate || params.get('grant_type') === 'authorization_code'
+        ...(this.refreshTokens && (this.rotate || params.get('grant_type') === 'authorization_code')
           ? { refresh_token: `refresh-${this.issued}` }
           : {})
       })

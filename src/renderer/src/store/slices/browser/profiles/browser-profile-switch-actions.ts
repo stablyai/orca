@@ -1,12 +1,14 @@
-import type { BrowserSlice, BrowserSliceGet, BrowserSliceSet } from '../browser-slice-contract'
+import type { BrowserSlice } from '../browser-slice-contract'
 
+import { PINNED_WEBSITES_OWNER_ID } from '#shared/browser/pinned-websites'
 import { findWorkspace } from '../pages/browser-page-records'
 import { sendBrowserLayoutCommand } from '../tabs/browser-layout-owner-commands'
 import { reconcileBrowserProfileGuests } from './browser-profile-guest-reconciliation'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createBrowserProfileSwitchActions(
-  set: BrowserSliceSet,
-  get: BrowserSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<BrowserSlice, 'switchBrowserTabProfile'> {
   return {
     switchBrowserTabProfile: (workspaceId, profileId, sessionPartition) => {
@@ -33,10 +35,11 @@ export function createBrowserProfileSwitchActions(
         })
         reconcileBrowserProfileGuests(get, workspaceId)
       }
-      // Main switches the tab's profile; its frame shows the change.
+      // Main switches the tab's profile; its frame shows the change. It has no record of a pinned website.
       const tab = findWorkspace(get().browserTabsByWorktree, workspaceId)
       if (
         tab &&
+        tab.worktreeId !== PINNED_WEBSITES_OWNER_ID &&
         sendBrowserLayoutCommand(
           get,
           tab.worktreeId,

@@ -1,5 +1,5 @@
 import { MobileNativeChatComposerMenuReservation } from '../field/MobileNativeChatComposerAllocation'
-import { useCallback, useMemo, type RefObject } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
 import { MobileNativeChatComposerMenuLayer } from './MobileNativeChatComposerMenuLayer'
 import {
   FlatList,
@@ -12,16 +12,16 @@ import {
   type HostInstance
 } from 'react-native'
 import { AtSign, FileText, Folder, Package, Terminal } from 'lucide-react-native'
-import type { NativeChatPickerItem } from '../../../../../../src/shared/native-chat/input/composer/native-chat-picker-items'
-import { localizeSkillUnavailableReason } from '../../../../../../src/shared/native-chat/input/composer/native-chat-reported-skill'
+import type { NativeChatPickerItem } from '#shared/native-chat/input/composer/native-chat-picker-items'
+import { localizeSkillUnavailableReason } from '#shared/native-chat/input/composer/native-chat-reported-skill'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { isFolderPath } from '../../../../../../src/shared/quick-open/quick-open-folder-paths'
+import { isFolderPath } from '#shared/quick-open/quick-open-folder-paths'
 import { radii, spacing, type, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { COMPOSER_MENU_MAX_HEIGHT } from './mobile-native-chat-composer-menu-size'
 import { MENU_ROWS_PER_GROUP } from './mobile-native-chat-composer-menu'
-import type { BotChatRow } from '../../../../../../src/shared/bots/bot-chat-row'
+import type { BotChatRow } from '#shared/bots/chats/bot-chat-row'
 import type { MentionBot } from './use-mobile-native-chat-mention-bots'
 import { MobileNativeChatComposerBotRow } from './MobileNativeChatComposerBotRows'
 
@@ -101,14 +101,20 @@ export function MobileNativeChatComposerSuggestions({
   onOpenBotChats?: (row: Extract<ComposerMenuRow, { kind: 'bot' }>) => void
   nestedScrollEnabled?: boolean
 }) {
+  const open = props.rows.length > 0
+  const listed = useRef(props.rows)
+  useLayoutEffect(() => {
+    if (open) {
+      listed.current = props.rows
+    }
+  })
   return (
     <>
       <MobileNativeChatComposerMenuReservation />
-      {props.rows.length > 0 ? (
-        <MobileNativeChatComposerMenuLayer anchorRef={anchorRef}>
-          <MobileNativeChatComposerMenu {...props} />
-        </MobileNativeChatComposerMenuLayer>
-      ) : null}
+      <MobileNativeChatComposerMenuLayer anchorRef={anchorRef} open={open}>
+        {/* react-doctor-disable-next-line react-doctor/no-ref-current-in-render */}
+        <MobileNativeChatComposerMenu {...props} rows={open ? props.rows : listed.current} />
+      </MobileNativeChatComposerMenuLayer>
     </>
   )
 }

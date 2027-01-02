@@ -1,8 +1,8 @@
-// The two rows naming a session's party, for many sessions in one query: a chat list asks for every
-// chat at once, and a chat is no worker, so one lookup per chat would all miss.
+import { OrchestrationStore } from '../orchestration-store'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import { selectColumns, WORKER_TERMINAL_RESOURCE_COLUMNS } from '../row-column-lists'
-import { structuredWorkerProcessIncarnation } from '../../terminal-authority/structured-sessions/structured-worker-incarnation'
+import { CURRENT_WORKER_TERMINAL_RESOURCE_ORDER_SQL } from './worker-terminal-resource-selection'
+import { STRUCTURED_WORKER_INCARNATION_PREFIX } from '../../terminal-authority/structured-sessions/structured-worker-incarnation'
 import type { WorkerTerminalResourceRow } from '../../terminal-authority/release/worker-terminal-ownership'
 
 export type SessionPartyRows = {
@@ -11,48 +11,62 @@ export type SessionPartyRows = {
   recordedWorker: boolean
 }
 
-// Per session, as the point lookups ask: the newest terminal row for its process, and whether any
-// Dispatch recorded it as a worker (stopping at the first, however long its history).
+type SessionPartyMatch = {
+  session_index: number
+  recorded_worker: number
+} & (WorkerTerminalResourceRow | { id: null })
+
+const RECORDED_WORKER_SQL = `EXISTS (
+  SELECT 1 FROM dispatch_contexts d
+  WHERE d.assignee_orca_session_id = s.value
+    AND d.process_incarnation = '${STRUCTURED_WORKER_INCARNATION_PREFIX}' || s.value
+)`
+
+// Skip ordinary chats. Without a resource, the WHERE clause already proved the Dispatch exists.
 const SESSION_PARTY_ROWS_SQL = `
-  SELECT json_extract(s.value, '$[0]') AS session_id, ${selectColumns(WORKER_TERMINAL_RESOURCE_COLUMNS, 'r')},
-    EXISTS (
-      SELECT 1 FROM dispatch_contexts d
-      WHERE d.assignee_orca_session_id = json_extract(s.value, '$[0]')
-        AND d.process_incarnation = json_extract(s.value, '$[1]')
-    ) AS recorded_worker
+  SELECT s.key AS session_index, ${selectColumns(WORKER_TERMINAL_RESOURCE_COLUMNS, 'r')},
+    CASE WHEN r.id IS NULL THEN 1 ELSE ${RECORDED_WORKER_SQL} END AS recorded_worker
   FROM json_each(?1) AS s
   LEFT JOIN worker_terminal_resources r ON r.rowid = (
     SELECT rowid FROM worker_terminal_resources
-    WHERE process_incarnation = json_extract(s.value, '$[1]')
-    ORDER BY updated_at DESC LIMIT 1
-  )`
+    WHERE process_incarnation = '${STRUCTURED_WORKER_INCARNATION_PREFIX}' || s.value
+    ${CURRENT_WORKER_TERMINAL_RESOURCE_ORDER_SQL}
+  )
+  WHERE r.id IS NOT NULL OR ${RECORDED_WORKER_SQL}`
 
 /** For each session, what `getWorkerTerminalResourceByProcessIncarnation` and
  *  `hasRecordedStructuredWorkerSession` read for it. */
 export function readSessionPartyRows(
-  this: OrchestrationDbConnection,
+  connection: OrchestrationDbConnection,
   sessionIds: readonly string[]
 ): SessionPartyRows[] {
   const sessions = [...new Set(sessionIds)]
   if (sessions.length === 0) {
     return []
   }
-  const pairs = sessions.map((id) => [id, structuredWorkerProcessIncarnation(id)])
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: session_id and recorded_worker are added to the worker_terminal_resources columns.
-  const rows = this.db.prepare(SESSION_PARTY_ROWS_SQL).all(JSON.stringify(pairs)) as (Record<
-    string,
-    unknown
-  > & { session_id: string; recorded_worker: number; id: string | null })[]
-  return rows.map(({ session_id: sessionId, recorded_worker: recordedWorker, ...resource }) => ({
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: json_each supplies the index. A non-null id identifies a full resource row.
+  const rows = connection.db
+    .prepare(SESSION_PARTY_ROWS_SQL)
+    .all(JSON.stringify(sessions)) as SessionPartyMatch[]
+  // Keep misses in the batch so the caller won't query them again individually.
+  const result = sessions.map<SessionPartyRows>((sessionId) => ({
     sessionId,
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a joined row carries every worker_terminal_resources column.
-    resource: resource.id === null ? null : (resource as WorkerTerminalResourceRow),
-    recordedWorker: recordedWorker === 1
+    resource: null,
+    recordedWorker: false
   }))
+  for (const row of rows) {
+    const party = result[row.session_index]
+    party.recordedWorker = row.recorded_worker === 1
+    if (row.id !== null) {
+      const { session_index: _index, recorded_worker: _recorded, ...resource } = row
+      party.resource = resource
+    }
+  }
+  return result
 }
 
-export type SessionPartyRowsMethods = { readSessionPartyRows: typeof readSessionPartyRows }
-
-export function attachSessionPartyRows(ctor: { prototype: object }): void {
-  Object.assign(ctor.prototype, { readSessionPartyRows })
+export class SessionPartyStore extends OrchestrationStore {
+  readSessionPartyRows(sessionIds: readonly string[]): SessionPartyRows[] {
+    return readSessionPartyRows(this.orchestration, sessionIds)
+  }
 }

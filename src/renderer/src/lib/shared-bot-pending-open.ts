@@ -2,8 +2,8 @@
 // host names its home in that list), so the click is remembered and shown as a loading page, which is a
 // view only (no worktree, no tabs, nothing kept). The agent opens the usual way once its host lists it.
 import { useSyncExternalStore } from 'react'
-import type { Bot } from '../../../shared/bot-types'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { Bot } from '#shared/bot-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useAppStore } from '@/store'
 import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
@@ -17,28 +17,31 @@ import {
   readHostBots,
   subscribeToBotChanges
 } from './bot-catalog-snapshot'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 /** How an agent's Home opens: `draft` for its composer; `current` false once the open is no longer
  *  wanted, as when the user went elsewhere while a remembered click was handing off. */
 export type BotHomeOpenOptions = {
   draft?: string
   current?: () => boolean
+  /** Runs before a false result that needs no message: one was shown, or the user has moved on. */
+  onQuietStop?: () => void
   rpc?: Parameters<typeof callRuntimeRpc>[3]
 }
 
-export type SharedBotPendingOpen = { hostId: ExecutionHostId; botId: string }
+type SharedBotPendingOpen = { hostId: ExecutionHostId; botId: string }
 
 let pending: SharedBotPendingOpen | null = null
 let pendingRevision = 0
 let stop: (() => void) | null = null
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 
 function set(next: SharedBotPendingOpen | null): void {
   pending = next
   if (next) {
     pendingRevision += 1
   }
-  listeners.forEach((listener) => listener())
+  listeners.notify()
 }
 
 /** Forgets the click: another page was chosen, or the agent opened. */
@@ -130,13 +133,12 @@ export function readSharedBotPendingOpenRevision(): number {
   return pendingRevision
 }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-
 export function useSharedBotPendingOpen(): SharedBotPendingOpen | null {
-  return useSyncExternalStore(subscribe, readSharedBotPendingOpen, readSharedBotPendingOpen)
+  return useSyncExternalStore(
+    listeners.subscribe,
+    readSharedBotPendingOpen,
+    readSharedBotPendingOpen
+  )
 }
 
 /** The bot a remembered click waits on, as its row shows it. */

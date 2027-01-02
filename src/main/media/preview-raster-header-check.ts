@@ -1,10 +1,10 @@
 import type { FileHandle } from 'node:fs/promises'
-import type { FilePreview } from '../../shared/file-preview/file-preview-kind'
-import { rasterImageExceedsPreviewLimits } from '../../shared/file-preview/raster-image-prefix-limits'
-import { RASTER_IMAGE_PREVIEW_TOO_LARGE_ERROR } from '../../shared/file-preview/raster-image-preview-limits'
+import type { FilePreview } from '#shared/file-preview/file-preview-kind'
+import { rasterImageExceedsPreviewLimits } from '#shared/file-preview/raster-image-prefix-limits'
+import { RASTER_IMAGE_PREVIEW_TOO_LARGE_ERROR } from '#shared/file-preview/raster-image-preview-limits'
 import { MAX_PREVIEWABLE_BINARY_SIZE } from '../filesystem/local-file-io/filesystem-file-content-inspection'
 import { fileTooLargeError } from '../filesystem/local-file-io/local-regular-file-read'
-import type { RemoteFilePreviewAddress } from '../../shared/file-preview/remote-file-preview-address'
+import type { RemoteFilePreviewAddress } from '#shared/file-preview/remote-file-preview-address'
 import { readRemotePreviewRange } from './remote-file-preview-reader'
 
 /** A URL preview keeps the base64 path's guard: an image whose header proves it oversized never reaches the decoder. */
@@ -26,7 +26,7 @@ export async function assertPreviewableRasterHeader(
 }
 
 /** A local file's first bytes for the check, read from the handle that serves it. */
-export function localPrefixReader(handle: FileHandle, size: number) {
+function localPrefixReader(handle: FileHandle, size: number) {
   return async (bytes: number): Promise<Uint8Array> => {
     const buffer = Buffer.alloc(Math.min(bytes, size))
     const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0)

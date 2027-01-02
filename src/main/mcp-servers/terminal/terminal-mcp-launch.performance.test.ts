@@ -4,14 +4,14 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { changeBotToolEntries } from '../../bots/bot-tools-file'
-import type * as BotToolsFile from '../../bots/bot-tools-file'
+import { setAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { changeBotToolEntries } from '../../bots/tools/bot-tools-file'
+import type * as BotToolsFile from '../../bots/tools/bot-tools-file'
 import { currentTerminalMcpFingerprints } from './terminal-mcp-launch'
 
 const reads = vi.hoisted(() => ({ count: 0 }))
 
-vi.mock('../../bots/bot-tools-file', async (load) => {
+vi.mock('../../bots/tools/bot-tools-file', async (load) => {
   const real = await load<typeof BotToolsFile>()
   return {
     ...real,

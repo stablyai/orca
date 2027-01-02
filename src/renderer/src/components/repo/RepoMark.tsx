@@ -70,9 +70,9 @@ function glyphTileStyle(color: string): React.CSSProperties {
   }
 }
 
-// Why: a hueless tile behind a hueless glyph reads as a muddy box; draw it bare in the text color.
-export function isBareRepoMark(appearance: RepoMarkAppearance): boolean {
-  return appearance.icon.type === 'lucide' && appearance.color === DEFAULT_REPO_BADGE_COLOR
+// Why: a hueless tile reads as a muddy box behind an icon or emoji, so draw the glyph bare.
+export function isBareRepoMark({ icon, color }: RepoMarkAppearance): boolean {
+  return (icon.type === 'lucide' || icon.type === 'emoji') && color === DEFAULT_REPO_BADGE_COLOR
 }
 
 const MARK_SIZES = {

@@ -1,6 +1,6 @@
 import { clampUIZoomLevel } from '../app-lifecycle/windows/ui-zoom-level'
-import { normalizeBotChatFolds } from '../bots/bot-chat-tree'
-import { normalizeBotSidebarView } from '../bots/bot-sidebar-view'
+import { normalizeBotChatFolds } from '../bots/chat-tree/bot-chat-tree'
+import { normalizeBotSidebarView } from '../bots/sidebar/bot-sidebar-view'
 import { clampEditorFontZoomLevel } from '../editor/editor-font-zoom'
 import { clampMarkdownTocPanelWidth } from '../editor/markdown/markdown-toc-panel-width'
 import { normalizeVisibleExecutionHostIds } from '../execution-host/execution-host'
@@ -14,14 +14,11 @@ import {
   type RightSidebarTab
 } from './ui-chrome-types'
 import type { WindowChromeUIState } from './window-chrome-ui-state'
+import { isPlainRecord } from '../validation/plain-record'
 
 export const MIN_SIDEBAR_WIDTH = 220
 export const MAX_LEFT_SIDEBAR_WIDTH = 500
 export const MAX_RIGHT_SIDEBAR_WIDTH = 4000
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 export function clampSidebarWidth(value: unknown, maxWidth: number): number | undefined {
   if (typeof value !== 'number' || !Number.isFinite(value)) {

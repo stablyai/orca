@@ -3,22 +3,22 @@ import { randomUUID } from 'node:crypto'
 import {
   findTransport,
   type RuntimeMetadata
-} from '../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
+} from '#shared/remote-runtime/bootstrap/runtime-bootstrap'
 import type {
   ExpectedRuntimeSource,
   RuntimeOrchestrationEnvelope,
   RuntimeRequestSelection,
   RuntimeRpcResponse
-} from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+} from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   isKeepaliveFrame,
-  RuntimeRpcEnvelopeSchema
-} from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+  parseRuntimeRpcEnvelope
+} from '#shared/remote-runtime/rpc/runtime-rpc-envelope-parse'
 import { RuntimeClientError, RuntimeRpcFailureError } from './types'
 
-import { MAX_TIMER_DELAY_MS, isSafeTimerDelayMs } from '../../../shared/concurrency/timer-delay'
+import { MAX_TIMER_DELAY_MS, isSafeTimerDelayMs } from '#shared/concurrency/timer-delay'
 import { runtimeAccessDeniedError } from './runtime-access-denied'
-import { MAX_LOCAL_RUNTIME_RPC_MESSAGE_BYTES } from '../../../shared/remote-runtime/rpc/local-runtime-rpc-limits'
+import { MAX_LOCAL_RUNTIME_RPC_MESSAGE_BYTES } from '#shared/remote-runtime/rpc/local-runtime-rpc-limits'
 import { daemonSocketDirIsTrusted } from '../../../main/daemon/endpoint/publication/daemon-socket-endpoint-path'
 
 // Agents read these; a blip must not send them to `orca open`, which raises the window.
@@ -177,8 +177,8 @@ export async function sendRequest<TResult>(
         }
 
         // Validate the envelope at the boundary; callers remain responsible for TResult’s shape.
-        const parsed = RuntimeRpcEnvelopeSchema.safeParse(raw)
-        if (!parsed.success) {
+        const frame = parseRuntimeRpcEnvelope(raw)
+        if (!frame) {
           finish({
             ok: false,
             error: new RuntimeClientError(
@@ -189,7 +189,6 @@ export async function sendRequest<TResult>(
           return
         }
 
-        const frame = parsed.data
         if ('_keepalive' in frame) {
           timeout.refresh()
           continue
@@ -249,6 +248,7 @@ export async function sendRequest<TResult>(
           orchestrationRequestId: orchestration?.orchestrationRequestId,
           compatibilityInvocationId: orchestration?.compatibilityInvocationId,
           orchestrationCompatibilityEvidence: orchestration?.orchestrationCompatibilityEvidence,
+          memberCheckChat: orchestration?.memberCheckChat,
           expectedRuntimeSource
         })}\n`
         if (Buffer.byteLength(serialized, 'utf8') > MAX_LOCAL_RUNTIME_RPC_MESSAGE_BYTES) {

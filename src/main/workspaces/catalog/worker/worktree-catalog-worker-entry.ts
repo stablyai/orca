@@ -1,19 +1,20 @@
 import { parentPort } from 'node:worker_threads'
 import { signalHostedUtilityWorkerLoaded } from '../../../worker-threads/worker-send-ledger'
-import { composeWorktreeId } from '../../../../shared/worktree/id'
-import { automaticWorktreeDisplayName } from '../../../../shared/worktree/metadata/display-name-provenance'
-import { resolveConfiguredWorktreeBasePaths } from '../../../../shared/worktree/paths/configured-worktree-base-path'
-import { isLegacyRepoForExternalWorktreeVisibility } from '../../../../shared/worktree/visibility/external-worktree-visibility'
+import { composeWorktreeId } from '#shared/worktree/id'
+import { automaticWorktreeDisplayName } from '#shared/worktree/metadata/display-name-provenance'
+import { resolveConfiguredWorktreeBasePaths } from '#shared/worktree/paths/configured-worktree-base-path'
+import { isLegacyRepoForExternalWorktreeVisibility } from '#shared/worktree/visibility/external-worktree-visibility'
 import {
-  areRuntimePathsEqual,
   buildKnownOrcaWorkspaceLayouts,
-  classifyWorktreeOwnership
-} from '../../../../shared/worktree/visibility/ownership'
+  classifyWorktreeOwnership,
+  isSelectedCheckoutPath
+} from '#shared/worktree/visibility/ownership'
 import {
   createWorktreeVisibilitySourceMatcher,
   resolveCustomWorktreeVisibilitySources
-} from '../../../../shared/worktree/visibility/visibility-sources'
-import { shouldShowWorktree } from '../../../../shared/worktree/visibility/worktree-visibility-resolution'
+} from '#shared/worktree/visibility/visibility-sources'
+import { shouldShowWorktree } from '#shared/worktree/visibility/worktree-visibility-resolution'
+import { errorMessage } from '#shared/errors/error-message'
 import { preserveFolderUpgradeWorktreePathAsync } from '../folder-upgrade-worktree-path'
 import { collapsePathEqualWorktreeRows } from '../path-equal-worktree-rows'
 import {
@@ -84,7 +85,11 @@ export function createWorktreeCatalogWorkerProcessor() {
         knownOrcaLayouts,
         visibilitySource
       })
-      const selectedCheckout = areRuntimePathsEqual(path, repo.path)
+      const selectedCheckout = isSelectedCheckoutPath(
+        path,
+        repo.path,
+        repo.selectedCheckoutCanonicalPath
+      )
       return {
         id,
         gitWorktree,
@@ -127,7 +132,7 @@ if (parentPort) {
       send({
         type: 'listing:buildDetectedGitError',
         reqId: request.reqId,
-        message: error instanceof Error ? error.message : String(error)
+        message: errorMessage(error)
       })
     void processor.process(request).then(send, onError)
   })

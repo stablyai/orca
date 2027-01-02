@@ -16,7 +16,7 @@ import { ownerOf, ownerOfTab } from '../app-window-routing'
 import { openMainWindowIfAvailable, selectWorkspace } from './workspace-selection'
 
 export const OWNERSHIP_BOT_OPEN_CHANNEL = 'ownership:botOpen'
-export const OWNERSHIP_CONSUME_PENDING_BOT_OPEN_CHANNEL = 'ownership:consumePendingBotOpen'
+const OWNERSHIP_CONSUME_PENDING_BOT_OPEN_CHANNEL = 'ownership:consumePendingBotOpen'
 
 const PENDING_BOT_OPEN_TTL_MS = 30_000
 
@@ -139,7 +139,7 @@ async function routePoppedOutChatTab(
   }
   const tabId = structuredAgentSessionTabId(request.target.sessionId)
   const tabOwnerKey = ownerOfTab(homeIdentity, tabId)
-  // A chat popped out into its own tab window lives there rather than in the home's window (§8).
+  // A chat popped out into its own tab window lives there rather than in the home's window.
   if (tabOwnerKey === homeOwnerKey) {
     return false
   }
@@ -172,8 +172,10 @@ export async function routeBotOpenInMain(
     return true
   }
 
+  // The new owner may already have moved on while the previous window was reading the folder.
+  const forwarded = request.target.kind === 'item' && request.target.forwardedClickAt !== undefined
   return await deliverBotOpenToOwner(homeOwnerKey, request, {
-    focus: request.target.kind !== 'web' || !request.target.background,
+    focus: !forwarded && (request.target.kind !== 'web' || !request.target.background),
     beforeOpen
   })
 }

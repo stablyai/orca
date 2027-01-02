@@ -30,7 +30,7 @@ export type OrcaAccountSignInIntent = 'sign-in' | 'switch-account'
 export type OrcaAccountMachinePlatform = 'macos' | 'linux' | 'windows'
 
 /** Everything the client needs to build the authorize link; the verifier stays on the host. */
-export type OrcaAccountAuthorizeRequest = {
+type OrcaAccountAuthorizeRequest = {
   authorizeEndpoint: string
   /** The client refuses when this is not its own Orca Cloud, before spending the single-use code. */
   authorizeOrigin: string
@@ -108,44 +108,4 @@ export type OrcaAccountSignInStatus = {
   errorCode?: string
   errorParams?: Record<string, string>
   account?: OrcaAccountServerStatus
-}
-
-export type OrcaAccountSignInFrom = 'desktop' | 'terminal' | 'phone'
-
-/** Whether a host's sign-in belongs to the Orca Cloud this client signs in to. */
-export function isSameOrcaCloudOrigin(
-  request: Pick<OrcaAccountAuthorizeRequest, 'authorizeOrigin' | 'authorizeEndpoint'>,
-  clientAuthorizeEndpoint: string
-): boolean {
-  try {
-    const client = new URL(clientAuthorizeEndpoint).origin
-    return (
-      request.authorizeOrigin === client &&
-      isOnOrcaCloudOrigin(request.authorizeEndpoint, clientAuthorizeEndpoint)
-    )
-  } catch {
-    return false
-  }
-}
-
-/** The client builds the link itself and never opens one a host sends. */
-export function buildOrcaAccountAuthorizeUrl(
-  request: OrcaAccountAuthorizeRequest,
-  redirectUri: string,
-  signInFrom: OrcaAccountSignInFrom
-): string {
-  const url = new URL(request.authorizeEndpoint)
-  url.searchParams.set('client_id', request.clientId)
-  url.searchParams.set('response_type', 'code')
-  url.searchParams.set('redirect_uri', redirectUri)
-  url.searchParams.set('scope', request.scope)
-  url.searchParams.set('nonce', request.nonce)
-  url.searchParams.set('state', request.state)
-  url.searchParams.set('code_challenge', request.codeChallenge)
-  url.searchParams.set('code_challenge_method', request.codeChallengeMethod)
-  url.searchParams.set('local_profile_id', request.localProfileId)
-  url.searchParams.set('machine_label', request.machineLabel)
-  url.searchParams.set('machine_platform', request.machinePlatform)
-  url.searchParams.set('sign_in_from', signInFrom)
-  return url.toString()
 }

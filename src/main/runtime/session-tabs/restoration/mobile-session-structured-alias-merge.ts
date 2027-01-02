@@ -2,18 +2,18 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import type { Repo } from '../../../../shared/repository/repo-types'
+} from '#shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   getRepoMainWorktreeId,
   isFolderWorkspaceInstanceId,
   namesSameLocalWorktreePath,
   rewriteWorktreeIdPath,
   splitWorktreeId
-} from '../../../../shared/worktree/id'
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeMobileSessionAgentTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+} from '#shared/worktree/id'
+import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionAgentTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import { isHeadlessBuiltPublication } from '../publication/mobile-session-snapshot-equality'
 import type { MobileSessionSnapshotsByWorktree } from '../publication/mobile-session-snapshots-by-worktree'
 
@@ -29,7 +29,7 @@ function isLocalOrUnclaimedHost(hostId: WorkspaceSessionPartitionId | null): boo
 
 /** Pick the one local snapshot key matching `worktreeId` (exact first, then canonical identity),
  *  returning `null` when an existing exact snapshot is explicitly owned by another execution host. */
-export function resolveLocalStructuredSessionSnapshotDestination(
+function resolveLocalStructuredSessionSnapshotDestination(
   snapshots: Pick<MobileSessionSnapshotsByWorktree, 'has' | 'worktreeIdsForIdentity'>,
   tryGetHostId: (worktreeId: string) => WorkspaceSessionPartitionId | null,
   worktreeId: string,

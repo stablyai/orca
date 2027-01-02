@@ -1,18 +1,17 @@
 import { useCommentField } from '@/components/diff-comments/use-comment-field'
 import React, { useCallback, useState } from 'react'
-import { LoaderCircle, Send } from 'lucide-react'
 import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { CommentSendButton } from '@/components/github/comment-send-button'
 import { cn } from '@/lib/class-names'
 import { GitHubMarkdownComposer } from '@/components/github/GitHubMarkdownComposer'
 import { githubCommentImageUploadAddress } from '@/components/github/github-comment-image-upload-address'
 import { getCommentBodySubmitState } from '@/lib/source-control/review/comments/comment-body-submit-state'
 import { addIssueCommentForRepo } from '@/components/github/github-work-item-comment-mutations'
-import type { PRComment } from '../../../../../shared/github/comments/comment-types'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import { useUnsentGitHubText } from '@/components/github/use-unsent-github-text'
+import type { PRComment } from '#shared/github/comments/comment-types'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
@@ -38,8 +37,7 @@ export function GHCommentComposer({
   onCommentAdded: (comment: PRComment) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const [body, setBody] = useState('')
-  const [submitting, setSubmitting] = useState(false)
+  const { body, setBody, sending: submitting, send } = useUnsentGitHubText('comment')
   const [uploading, setUploading] = useState(false)
   const mountedRef = useMountedRef()
 
@@ -51,43 +49,35 @@ export function GHCommentComposer({
     if (bodyState.status !== 'ready') {
       return
     }
-    setSubmitting(true)
+    const reportFailure = (reason: string | undefined): void => {
+      if (mountedRef.current) {
+        toast.error(
+          reason ??
+            translate('auto.components.GitHubItemDialog.082515176a', 'Failed to add comment')
+        )
+      }
+    }
     try {
-      const result = await addIssueCommentForRepo({
-        repoPath,
-        repoId: repoId ?? undefined,
-        sourceContext,
-        number: issueNumber,
-        body: bodyState.body,
-        type: itemType,
-        prRepo
+      await send(async () => {
+        const result = await addIssueCommentForRepo({
+          repoPath,
+          repoId: repoId ?? undefined,
+          sourceContext,
+          number: issueNumber,
+          body: bodyState.body,
+          type: itemType,
+          prRepo
+        })
+        if (result.ok) {
+          // Why: use GitHub's returned comment so the optimistic row shows the real login/avatar immediately.
+          onCommentAdded(result.comment)
+        } else {
+          reportFailure(codeHostErrorText(result))
+        }
+        return result.ok
       })
-      if (result.ok) {
-        onCommentAdded(result.comment)
-      }
-      if (!mountedRef.current) {
-        return
-      }
-      if (result.ok) {
-        setBody('')
-        // Why: use GitHub's returned comment so the optimistic row shows the real login/avatar immediately.
-      } else {
-        toast.error(
-          codeHostErrorText(result) ??
-            translate('auto.components.GitHubItemDialog.082515176a', 'Failed to add comment')
-        )
-      }
     } catch (err) {
-      if (mountedRef.current) {
-        toast.error(
-          readIpcErrorDetail(err) ??
-            translate('auto.components.GitHubItemDialog.082515176a', 'Failed to add comment')
-        )
-      }
-    } finally {
-      if (mountedRef.current) {
-        setSubmitting(false)
-      }
+      reportFailure(readIpcErrorDetail(err))
     }
   }, [
     body,
@@ -99,6 +89,7 @@ export function GHCommentComposer({
     issueNumber,
     itemType,
     prRepo,
+    send,
     onCommentAdded
   ])
   const field = useCommentField(body)
@@ -126,27 +117,12 @@ export function GHCommentComposer({
           onSubmitShortcut={() => void handleSubmit()}
         />
       </div>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            type="button"
-            size="icon-sm"
-            onClick={handleSubmit}
-            disabled={!field.canSubmit || submitting || uploading}
-            className="absolute bottom-3 right-3 shadow-sm"
-            aria-label={t('auto.components.GitHubItemDialog.0a73f59e85', 'Send comment')}
-          >
-            {submitting ? (
-              <LoaderCircle className="size-4 animate-spin" />
-            ) : (
-              <Send className="size-4" />
-            )}
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>
-          {t('auto.components.GitHubItemDialog.0a73f59e85', 'Send comment')}
-        </TooltipContent>
-      </Tooltip>
+      <CommentSendButton
+        label={t('auto.components.GitHubItemDialog.0a73f59e85', 'Send comment')}
+        sending={submitting}
+        disabled={!field.canSubmit || submitting || uploading}
+        onSend={handleSubmit}
+      />
     </div>
   )
 }

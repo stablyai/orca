@@ -26,8 +26,6 @@ const SESSION_SEARCH_QUIET_FILE_MS = 24 * 60 * 60_000
 // Duplicate indexers would register competing consumers and fence each other’s writes.
 const liveIndexerPaths = new Set<string>()
 
-export type { SessionSearchIndexPhase, SessionSearchIndexStatus }
-
 /** Reconfigure by closing and constructing anew; persisted file rows determine which reads are owed. */
 export class SessionSearchIndexer {
   private roots: SessionSearchIndexerOptions['roots']

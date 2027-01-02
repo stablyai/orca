@@ -1,9 +1,9 @@
-import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
+import type { PtyCellSize } from '#shared/terminal/pty/pty-cell-size'
 import type { PosixIdlePtyGuard } from '../../pty/process-retirement/idle-pty-teardown-refusal'
-import type { PtyForegroundGroupReader } from '../../../shared/terminal/pty/ingress/pty-startup-ingress-contract'
-import type { TerminalForegroundSample } from '../../../shared/terminal/pty/lifecycle/terminal-foreground-observation'
-import type { PtyChildProcessVerdict } from '../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
-import type { TerminalExitCause } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import type { PtyForegroundGroupReader } from '#shared/terminal/pty/ingress/pty-startup-ingress-contract'
+import type { TerminalForegroundSample } from '#shared/terminal/pty/lifecycle/terminal-foreground-observation'
+import type { PtyChildProcessVerdict } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
+import type { TerminalExitCause } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 
 import type { JobTerminationOutcome } from '../../windows/windows-pty-job'
 
@@ -77,13 +77,13 @@ export type SubprocessHandle = {
   readForegroundGroupAsync?: () => Promise<number | null | undefined>
   /** POSIX slave path for reading line discipline; absent for ConPTY. */
   slavePath?: string
-  write(data: string): void
+  write(data: string): void | false
   /** Atomic foreground-PGID-fenced write for POSIX terminal query replies. */
   fencedWrite?(expectedFgPgid: number, data: string): void
   /** True once writes can no longer reach the PTY while the child may still be running. */
   isInputClosed?(): boolean
   /** Fires once when input closes for a reason other than child exit. */
-  onInputClosed?(cb: (reason: string) => void): void
+  onInputClosed?(cb: (reason: string, error?: unknown) => void): void
   resize(cols: number, rows: number, cell?: PtyCellSize): void
   /** WinPTY scrapes the console and redraws it itself on a resize, so no repaint there is the program's. */
   resizeRedrawsOwnScreen?: true

@@ -1,9 +1,9 @@
+import { OrchestrationStore } from './orchestration-store'
 import { clearWorkerMailCutoff } from './messages/worker-mail-cutoff'
 import { noteQuestionEdge } from './messages/question-edges'
 import type Database from '../../../sqlite/sync-database'
 import { workerDockSourcesFor } from './worker-dock-source-presence'
 import { OrchestrationError } from '../orchestration-error'
-import type { OrchestrationDb } from './orchestration-db'
 import { notifyPeerMailQueued } from '../federation/peer-mail/peer-mail-waiters'
 
 /** Callers own transactions so lifecycle projections and mailbox effects commit atomically together. */
@@ -91,7 +91,7 @@ const LEGAL_TRANSITIONS: Record<LifecycleEntity, Record<string, readonly string[
     start_unknown: ['start_unknown', 'ready', 'failed', 'stopping', 'stopped', 'abandoned'],
     ready: ['ready', 'succeeded', 'failed', 'stopping', 'abandoned'],
     stopping: ['stopping', 'stopped', 'stop_unknown', 'ready', 'failed', 'abandoned'],
-    stop_unknown: ['stop_unknown', 'ready', 'failed', 'stopped', 'abandoned'],
+    stop_unknown: ['stop_unknown', 'stopping', 'ready', 'failed', 'stopped', 'abandoned'],
     succeeded: ['succeeded'],
     failed: ['failed'],
     stopped: ['stopped'],
@@ -100,7 +100,11 @@ const LEGAL_TRANSITIONS: Record<LifecycleEntity, Record<string, readonly string[
 }
 
 // Every settle (report, stop, abandon, failure) ends here.
-const SETTLED_DISPATCH_STATES = new Set(['completed', 'failed', 'circuit_broken'])
+export const SETTLED_DISPATCH_STATES: ReadonlySet<string> = new Set([
+  'completed',
+  'failed',
+  'circuit_broken'
+])
 
 // Keep this allow-list narrow: projection values are bound parameters, while
 // column names are interpolated into SQL.
@@ -121,13 +125,6 @@ const PROJECTION_COLUMNS = new Set([
   'updated_at',
   'runtime_epoch'
 ])
-
-export function transitionLifecycle(
-  this: OrchestrationDb,
-  params: LifecycleTransitionParams
-): { changed: boolean } {
-  return transitionLifecycleWithDb(this.db, params)
-}
 
 /** DB-shaped variant used by low-level writers and tests. */
 export function transitionLifecycleWithDb(
@@ -216,10 +213,10 @@ export function transitionLifecycleWithDb(
   return { changed: true }
 }
 
-export type LifecycleTransitionMethods = {
-  transitionLifecycle: typeof transitionLifecycle
-}
-
-export function attachLifecycleTransition(ctor: { prototype: object }): void {
-  Object.assign(ctor.prototype, { transitionLifecycle })
+export class LifecycleStore extends OrchestrationStore {
+  transitionLifecycle(params: LifecycleTransitionParams): { changed: boolean } {
+    return this.notifyCrewAfter('transitionLifecycle', params, () =>
+      transitionLifecycleWithDb(this.db, params)
+    )
+  }
 }

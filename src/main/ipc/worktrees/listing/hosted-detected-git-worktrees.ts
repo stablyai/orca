@@ -1,10 +1,12 @@
 import { isDeepStrictEqual } from 'node:util'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import type { DetectedWorktree, GitWorktreeInfo } from '../../../../shared/worktree/types'
-import { composeWorktreeId } from '../../../../shared/worktree/id'
-import { getProjectHostSetupWorktreeMeta } from '../../../../shared/project/host-setup/project-host-setup-lookup'
-import { hasStrongOrcaMetadata } from '../../../../shared/worktree/visibility/ownership'
+import type { Repo } from '#shared/repository/repo-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import type { DetectedWorktree, GitWorktreeInfo } from '#shared/worktree/types'
+import { composeWorktreeId } from '#shared/worktree/id'
+import { getProjectHostSetupWorktreeMeta } from '#shared/project/host-setup/project-host-setup-lookup'
+import { hasStrongOrcaMetadata } from '#shared/worktree/visibility/ownership'
+import { errorMessage } from '#shared/errors/error-message'
 import type { Store } from '../../../persistence/loading-store/store'
 import { readWorktreeMetaForRepo } from '../../../persistence/host-qualified-worktree-meta'
 import { WORKTREE_METADATA_DOMAINS } from '../../../persistence/profile-save-domains'
@@ -21,22 +23,15 @@ import {
   META_FLAG_STRONG_ORCA,
   toDetectedListingRepoSnapshot
 } from '../../../workspaces/catalog/worker/worktree-catalog-worker-protocol'
-import { mergeWorktree } from '../metadata/worktree-metadata-merge'
+import { mergeWorktree } from '../../../workspaces/catalog/worktree-metadata-merge'
 import { resolveWorktreeMetaWithDiscoveryBackfill } from './worktree-discovery-metadata'
-import { countRepoOwners } from './worktree-host-ownership'
+import { countRepoOwners } from '../../../workspaces/catalog/worktree-host-ownership'
 
 const META_DOMAINS: readonly string[] = WORKTREE_METADATA_DOMAINS
 
 function createOwnedMetaReader(store: Store, repo: Repo, ownerCount: number) {
   let allMeta: Record<string, WorktreeMeta> | undefined
-  let loaded = false
-  const ensureAllMeta = () => {
-    if (!loaded) {
-      allMeta = store.getAllWorktreeMeta?.()
-      loaded = true
-    }
-    return allMeta
-  }
+  const ensureAllMeta = () => (allMeta ??= store.getAllWorktreeMeta())
   return {
     ensureAllMeta,
     read: (id: string): WorktreeMeta | undefined => {
@@ -44,10 +39,7 @@ function createOwnedMetaReader(store: Store, repo: Repo, ownerCount: number) {
       if (direct !== undefined) {
         return direct
       }
-      const snap = ensureAllMeta()
-      const legacy = snap === undefined ? store.getWorktreeMeta?.(id) : undefined
-      const map = snap ?? (legacy ? { [id]: legacy } : {})
-      return getRepoOwnedWorktreeMeta(repo, id, map, ownerCount)
+      return getRepoOwnedWorktreeMeta(repo, id, ensureAllMeta(), ownerCount)
     }
   }
 }
@@ -66,12 +58,94 @@ function needsDiscoveryBackfill(
   )
 }
 
+/** What the worker is told about each worktree's saved metadata, and the metadata it was told from. */
+function readListingMeta(store: Store, repo: Repo, gitWorktrees: readonly GitWorktreeInfo[]) {
+  const ownerCount = countRepoOwners(store, repo.id)
+  const reader = createOwnedMetaReader(store, repo, ownerCount)
+  const flagsById: Record<string, number> = {}
+  const metaById = new Map<string, WorktreeMeta>()
+  const ids = new Set<string>()
+  const paths = gitWorktrees.map((w) => w.path)
+  if (repo.folderUpgradeGitRootPath) {
+    paths.push(repo.path)
+  }
+  for (const path of paths) {
+    const id = composeWorktreeId(repo.id, path)
+    if (!ids.has(id)) {
+      ids.add(id)
+      const meta = reader.read(id)
+      if (meta !== undefined) {
+        metaById.set(id, meta)
+        flagsById[id] = computeWorktreeListingMetaFlags(meta)
+      }
+    }
+  }
+  return { ownerCount, reader, flagsById, metaById, ids }
+}
+
+const hadFlag = (flagsById: Record<string, number>, id: string, flag: number): boolean =>
+  ((flagsById[id] ?? 0) & flag) !== 0
+
+/** Counts the saves that land while the worker runs; a store that cannot say counts nothing. */
+function countStateWrites(store: Store) {
+  const writes = { meta: 0, settings: 0, repos: 0 }
+  const counted = typeof store.onStateWritten === 'function'
+  const stop = store.onStateWritten?.((domains) => {
+    if (domains === undefined || domains.some((d) => META_DOMAINS.includes(d))) {
+      writes.meta += 1
+    }
+    if (domains === undefined || domains.includes('settings')) {
+      writes.settings += 1
+    }
+    if (domains === undefined || domains.includes('repos') || domains.includes('projects')) {
+      writes.repos += 1
+    }
+  })
+  return { writes, counted, stop }
+}
+
+type ListingSettings = Pick<
+  GlobalSettings,
+  'worktreeVisibilityDefaults' | 'workspaceDir' | 'nestWorkspaces' | 'workspaceDirHistory'
+>
+
+function listingSettingsChanged(before: ListingSettings, live: ListingSettings): boolean {
+  const valueChanged = (a: unknown, b: unknown) => a !== b && !isDeepStrictEqual(a, b)
+  return (
+    live.workspaceDir !== before.workspaceDir ||
+    live.nestWorkspaces !== before.nestWorkspaces ||
+    valueChanged(live.worktreeVisibilityDefaults, before.worktreeVisibilityDefaults) ||
+    valueChanged(live.workspaceDirHistory, before.workspaceDirHistory)
+  )
+}
+
+/** Null when metadata appeared or went since the worker was told which worktrees have any. */
+function rereadListingMeta(
+  ids: ReadonlySet<string>,
+  flagsById: Record<string, number>,
+  read: (id: string) => WorktreeMeta | undefined
+): Map<string, WorktreeMeta | undefined> | null {
+  const liveMetaById = new Map<string, WorktreeMeta | undefined>()
+  for (const id of ids) {
+    const liveMeta = read(id)
+    if ((liveMeta !== undefined) !== hadFlag(flagsById, id, META_FLAG_EXISTS)) {
+      return null
+    }
+    liveMetaById.set(id, liveMeta)
+  }
+  return liveMetaById
+}
+
 /** Offloads detected git worktree classification off Electron main while merging live metadata by revision. */
 export async function buildDetectedGitWorktreesAsync(
   store: Store,
   repo: Repo,
   gitWorktrees: GitWorktreeInfo[],
-  options: { isCurrent: () => boolean; fallback: () => DetectedWorktree[] }
+  options: {
+    isCurrent: () => boolean
+    fallback: () => DetectedWorktree[]
+    selectedCheckoutCanonicalPath?: string
+  }
 ): Promise<DetectedWorktree[] | null> {
   if (!options.isCurrent()) {
     return null
@@ -87,93 +161,47 @@ export async function buildDetectedGitWorktreesAsync(
   }
   const { worktreeVisibilityDefaults, workspaceDir, nestWorkspaces, workspaceDirHistory } =
     store.getSettings()
+  const settings = { worktreeVisibilityDefaults, workspaceDir, nestWorkspaces, workspaceDirHistory }
   adoptUnicodeVariantWorktreeMeta(store, repo, gitWorktrees)
-  const preOwnerCount = countRepoOwners(store, repo.id)
-  const preReader = createOwnedMetaReader(store, repo, preOwnerCount)
-  const metaFlagsById: Record<string, number> = {}
-  const preMetaById = new Map<string, WorktreeMeta>()
-  const seenIds = new Set<string>()
-  const paths = gitWorktrees.map((w) => w.path)
-  if (repo.folderUpgradeGitRootPath) {
-    paths.push(repo.path)
-  }
-  for (const path of paths) {
-    const id = composeWorktreeId(repo.id, path)
-    if (!seenIds.has(id)) {
-      seenIds.add(id)
-      const meta = preReader.read(id)
-      if (meta !== undefined) {
-        preMetaById.set(id, meta)
-        metaFlagsById[id] = computeWorktreeListingMetaFlags(meta)
-      }
-    }
-  }
-  let metaRev = 0
-  let settingsRev = 0
-  let repoRev = 0
-  const hasRevision = typeof store.onStateWritten === 'function'
-  const unsub = store.onStateWritten?.((domains) => {
-    if (domains === undefined || domains.some((d) => META_DOMAINS.includes(d))) {
-      metaRev += 1
-    }
-    if (domains === undefined || domains.includes('settings')) {
-      settingsRev += 1
-    }
-    if (domains === undefined || domains.includes('repos') || domains.includes('projects')) {
-      repoRev += 1
-    }
-  })
+  const listing = readListingMeta(store, repo, gitWorktrees)
+  const { writes, counted, stop } = countStateWrites(store)
   try {
     const result = await requestDetectedGitWorktreesFromWorker({
-      repo: toDetectedListingRepoSnapshot(repo),
-      settings: { worktreeVisibilityDefaults, workspaceDir, nestWorkspaces, workspaceDirHistory },
+      repo: toDetectedListingRepoSnapshot(repo, options.selectedCheckoutCanonicalPath),
+      settings,
       gitWorktrees,
-      metaFlagsById,
+      metaFlagsById: listing.flagsById,
       importedExternalWorktreePaths: repo.importedExternalWorktreePaths
     })
     if (!options.isCurrent()) {
       return null
     }
-    const repoRevAfterAwait = repoRev
+    const repoWritesAfterAwait = writes.repos
+    const repoMayHaveChanged = (): boolean => !counted || writes.repos !== repoWritesAfterAwait
     const liveSettings = store.getSettings()
-    const valueChanged = (a: unknown, b: unknown) => a !== b && !isDeepStrictEqual(a, b)
-    const settingsChanged =
-      (!hasRevision || settingsRev > 0) &&
-      (liveSettings.workspaceDir !== workspaceDir ||
-        liveSettings.nestWorkspaces !== nestWorkspaces ||
-        valueChanged(liveSettings.worktreeVisibilityDefaults, worktreeVisibilityDefaults) ||
-        valueChanged(liveSettings.workspaceDirHistory, workspaceDirHistory))
-    if (settingsChanged) {
+    if ((!counted || writes.settings > 0) && listingSettingsChanged(settings, liveSettings)) {
       return options.fallback()
     }
-    const reread = !hasRevision || metaRev > 0
-    const liveOwnerCount = reread ? countRepoOwners(store, repo.id) : preOwnerCount
-    const liveReader = reread ? createOwnedMetaReader(store, repo, liveOwnerCount) : preReader
-    const liveMetaById =
-      result.collapsedDuplicates && reread ? new Map<string, WorktreeMeta | undefined>() : null
-    if (liveMetaById) {
-      for (const id of seenIds) {
-        const liveMeta = liveReader.read(id)
-        if ((liveMeta !== undefined) !== (((metaFlagsById[id] ?? 0) & META_FLAG_EXISTS) !== 0)) {
-          return options.fallback()
-        }
-        liveMetaById.set(id, liveMeta)
-      }
+    const reread = !counted || writes.meta > 0
+    const liveOwnerCount = reread ? countRepoOwners(store, repo.id) : listing.ownerCount
+    const liveReader = reread ? createOwnedMetaReader(store, repo, liveOwnerCount) : listing.reader
+    const rereadAll = result.collapsedDuplicates && reread
+    const liveMetaById = rereadAll
+      ? rereadListingMeta(listing.ids, listing.flagsById, liveReader.read)
+      : listing.metaById
+    if (!liveMetaById) {
+      return options.fallback()
     }
     const hostSetup = getProjectHostSetupWorktreeMeta(store.getProjectHostSetups(), repo)
     const liveMetas = result.rows.map((row) =>
-      liveMetaById
-        ? liveMetaById.get(row.id)
-        : reread
-          ? liveReader.read(row.id)
-          : preMetaById.get(row.id)
+      reread && !rereadAll ? liveReader.read(row.id) : liveMetaById.get(row.id)
     )
     if (
       reread &&
       result.rows.some(
         (row, i) =>
           hasStrongOrcaMetadata(liveMetas[i]) !==
-          (((metaFlagsById[row.id] ?? 0) & META_FLAG_STRONG_ORCA) !== 0)
+          hadFlag(listing.flagsById, row.id, META_FLAG_STRONG_ORCA)
       )
     ) {
       return options.fallback()
@@ -183,7 +211,7 @@ export async function buildDetectedGitWorktreesAsync(
       const row = result.rows[i]
       let meta = liveMetas[i]
       if (row.visible && needsDiscoveryBackfill(meta, hostSetup)) {
-        if ((!hasRevision || repoRev !== repoRevAfterAwait) && !options.isCurrent()) {
+        if (repoMayHaveChanged() && !options.isCurrent()) {
           return null
         }
         const all = liveReader.ensureAllMeta()
@@ -197,7 +225,7 @@ export async function buildDetectedGitWorktreesAsync(
         ...(row.visibilitySource ? { visibilitySource: row.visibilitySource } : {})
       })
     }
-    if ((!hasRevision || repoRev !== repoRevAfterAwait) && !options.isCurrent()) {
+    if (repoMayHaveChanged() && !options.isCurrent()) {
       return null
     }
     return projectWorktreeLineageWithHostPeers(store, repo, detected)
@@ -207,10 +235,10 @@ export async function buildDetectedGitWorktreesAsync(
     }
     console.warn(
       '[worktree-catalog] detected git listing host unavailable; falling back in-process:',
-      error instanceof Error ? error.message : String(error)
+      errorMessage(error)
     )
     return options.fallback()
   } finally {
-    unsub?.()
+    stop?.()
   }
 }

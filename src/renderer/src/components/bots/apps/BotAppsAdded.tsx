@@ -4,10 +4,9 @@ import React from 'react'
 import { ChevronRight, Globe, Webhook } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { botToolSubtitle, botToolTitle } from '../../../../../shared/bots/bot-tool-labels'
-import { BotAppBrandLogo } from './BotAppBrandLogo'
+import { botToolSubtitle, botToolTitle } from '../../../../../shared/bots/tools/bot-tool-labels'
 import { BotAppCaption, BotAppGrid, BotAppLogo, BotAppRow } from './BotAppRow'
-import { ManageButton, type DirectRow } from './BotAppsRows'
+import { DirectAppLogo, directRowKey, ManageButton, type DirectRow } from './BotAppsRows'
 import { directAppLine, matchesAppQuery } from './bot-app-catalog'
 import type { BotToolApp } from './bot-tool-apps'
 
@@ -35,12 +34,10 @@ function useAddedApps({ direct, byUrl, webhooks, composio }: BotAddedSources): A
   const webhooksName = t('bots.webhooks.name', 'Webhooks')
   return [
     ...direct.map((row): AddedApp => ({
-      key: `direct:${row.name}`,
+      key: `direct:${directRowKey(row)}`,
       name: row.name,
       line: directAppLine(row.app),
-      logo: (size) => (
-        <BotAppBrandLogo app={'connector' in row ? row.connector : row.app} size={size} />
-      ),
+      logo: (size) => <DirectAppLogo row={row} size={size} />,
       direct: row
     })),
     ...byUrl.map(({ tool }): AddedApp => {

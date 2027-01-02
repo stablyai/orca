@@ -20,13 +20,16 @@ export async function listSystemFontFamilies(): Promise<string[]> {
   }
 
   fontsPromise = loadSystemFontFamilies()
+    .then((fonts) => {
+      // Only cache non-empty lists so transient OS tool failures can recover on a later Settings open.
+      if (fonts.length > 0) {
+        cachedFonts = fonts
+      }
+      return fonts
+    })
     .catch((error: unknown) => {
       console.warn('[system-fonts] failed to list installed fonts:', error)
       return []
-    })
-    .then((fonts) => {
-      cachedFonts = fonts
-      return fonts
     })
     .finally(() => {
       fontsPromise = null

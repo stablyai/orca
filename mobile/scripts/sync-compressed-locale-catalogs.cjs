@@ -26,27 +26,32 @@ const RESOLVE_EXTS = [
   '.ios.tsx'
 ]
 const IMPORT_RE =
-  /(?:from\s+|import\s*\(\s*|require\s*\(\s*)['"](\.\.?\/[^'"]+)['"]|import\s+['"](\.\.?\/[^'"]+)['"]/g
+  /(?:from\s+|import\s*\(\s*|require\s*\(\s*)['"]((?:\.\.?|#shared)\/[^'"]+)['"]|import\s+['"]((?:\.\.?|#shared)\/[^'"]+)['"]/g
 const DOTTED_LITERAL_RE = /['"]([a-zA-Z][a-zA-Z0-9_-]*(?:\.[a-zA-Z0-9_-]+)+)['"]/g
 const DYNAMIC_PREFIX_RE = /`([a-zA-Z][a-zA-Z0-9_-]*(?:\.[a-zA-Z0-9_-]+)*\.)\$\{/g
 
-function resolveRelativeModules(fromFile, spec) {
-  const base = path.resolve(path.dirname(fromFile), spec)
-  const candidates = [base]
-  for (const ext of RESOLVE_EXTS) {
-    candidates.push(`${base}${ext}`)
+function moduleStat(file) {
+  try {
+    return fs.statSync(file, { throwIfNoEntry: false })
+  } catch {
+    return null
   }
-  for (const ext of RESOLVE_EXTS) {
-    candidates.push(path.join(base, `index${ext}`))
+}
+
+function resolveRelativeModules(base) {
+  const entry = moduleStat(base)
+  const found = entry?.isFile() ? [base] : []
+  // A platform variant and an index can both contribute native keys.
+  const stems = [base]
+  if (entry === null || entry?.isDirectory()) {
+    stems.push(path.join(base, 'index'))
   }
-  const found = []
-  for (const candidate of candidates) {
-    try {
-      if (fs.statSync(candidate).isFile()) {
+  for (const stem of stems) {
+    for (const ext of RESOLVE_EXTS) {
+      const candidate = stem + ext
+      if (moduleStat(candidate)?.isFile()) {
         found.push(candidate)
       }
-    } catch {
-      // Try next candidate
     }
   }
   return found
@@ -72,6 +77,7 @@ function collectNativeKeyFilter() {
   collectNativeAppEntries(path.join(mobileRoot, 'app'), queue)
 
   const visited = new Set()
+  const resolvedBases = new Set()
   const exactStrings = new Set()
   const dynamicPrefixes = new Set()
 
@@ -120,7 +126,20 @@ function collectNativeKeyFilter() {
       if (!spec || spec.includes('/locales-compressed/') || spec.includes('/locales/')) {
         continue
       }
-      for (const resolved of resolveRelativeModules(file, spec)) {
+      const isAliased = spec.startsWith('#shared/')
+      const base = isAliased
+        ? path.join(repoRoot, 'src', spec.slice(1))
+        : path.resolve(path.dirname(file), spec)
+      if (resolvedBases.has(base)) {
+        continue
+      }
+      resolvedBases.add(base)
+      const modules = resolveRelativeModules(base)
+      // An unfollowed import would silently drop its translations from the app.
+      if (isAliased && modules.length === 0) {
+        throw new Error(`Cannot resolve ${spec} from ${path.relative(repoRoot, file)}`)
+      }
+      for (const resolved of modules) {
         if (!visited.has(resolved) && !/\.web\.[tj]sx?$/.test(resolved)) {
           queue.push(resolved)
         }

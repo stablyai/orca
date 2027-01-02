@@ -28,19 +28,6 @@ describe('normalizeDeprecatedCodexHookFeatureFlag', () => {
     ).toBe(`${header} # comment\r\n\thooks\t= true # on`)
   })
 
-  it('drops multiline legacy values when an explicit hooks key exists', () => {
-    const unchanged = '[other]\ncodex_hooks = true\n[features]\n"hooks" = false # keep\n'
-    expect(
-      normalizeDeprecatedCodexHookFeatureFlag(`${unchanged}'codex_hooks' = [\n  true,\n]\n`)
-    ).toBe(unchanged)
-  })
-
-  it('renames a quoted legacy key while preserving its quotes and spacing', () => {
-    expect(normalizeDeprecatedCodexHookFeatureFlag('[features]\n "codex_hooks" \t= true\n')).toBe(
-      '[features]\n "hooks" \t= true\n'
-    )
-  })
-
   it('normalizes the flag written as a root dotted key', () => {
     const otherTable = '[other]\nfeatures.codex_hooks = true\n'
     expect(

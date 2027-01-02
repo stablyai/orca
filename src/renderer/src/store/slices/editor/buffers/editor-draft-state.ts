@@ -1,11 +1,11 @@
-import type { EditorDraft } from '../../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
-import type { AppState } from '../../../types'
-import type { EditorSet } from '../types/editor-set-get'
+import { linkRecordWrite } from '../../../record-transitions/keyed-record-transitions'
+import type { EditorDraft } from '#shared/workspace-layout/persistence/workspace-layout-beside'
+import type { AppState, AppStoreSet } from '../../../types'
 import { editorBufferSiblingViewIds, type EditorBufferViewIndex } from './editor-buffer-views'
 
-export type FrameEditorDraftBaseline = {
+type FrameEditorDraftBaseline = {
   readonly draft: EditorDraft | null
-  /** True once this window locally edited or cleared the file after receiving it (ABA guard, H5). */
+  /** True once this window locally edited or cleared the file after receiving it (ABA guard). */
   readonly locallyEdited: boolean
 }
 
@@ -60,7 +60,9 @@ function clearEditorDraftsOf<
     return s
   }
   return {
-    ...(next !== s.editorDrafts ? { editorDrafts: next } : {}),
+    ...(next !== s.editorDrafts
+      ? { editorDrafts: linkRecordWrite(next, s.editorDrafts, touchedIds) }
+      : {}),
     ...(nextBaselines !== s.frameEditorDraftsByFileId
       ? { frameEditorDraftsByFileId: nextBaselines }
       : {})
@@ -81,7 +83,7 @@ export function omitFileKeys<T>(
   return copy ?? record
 }
 
-export function createEditorDraftState(set: EditorSet): EditorDraftState {
+export function createEditorDraftState(set: AppStoreSet): EditorDraftState {
   return {
     editorDrafts: {},
     frameEditorDraftsByFileId: {},
@@ -118,7 +120,7 @@ export function createEditorDraftState(set: EditorSet): EditorDraftState {
           for (const id of viewIds) {
             next[id] = content
           }
-          patch.editorDrafts = next
+          patch.editorDrafts = linkRecordWrite(next, s.editorDrafts, viewIds)
         }
         if (nextBaselines !== s.frameEditorDraftsByFileId) {
           patch.frameEditorDraftsByFileId = nextBaselines

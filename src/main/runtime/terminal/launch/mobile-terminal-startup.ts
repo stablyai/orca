@@ -1,5 +1,11 @@
-import { OrcaRuntimeWithRunCreateMobileSessionTerminal } from './mobile-terminal-renderer-create'
+import { buildWindowsDispatchBriefPointer } from '#shared/orchestration/workers/dispatch-brief-pointer'
+import {
+  resolveTerminalOrchestrationCliCommand,
+  runtimeOrchestrationCliCommand
+} from '../../orchestration/workers/launch/orchestration-cli-command'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import { toAgentSessionOptions } from '../../session-construction/agent-session/agent-session-launch-options'
 import type { WorktreeStartupLaunch } from '../../../../shared/worktree/creation/launch-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentLaunchPreferences } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
@@ -10,6 +16,7 @@ import {
   type SleepingAgentLaunchConfig
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
+import { customAgentIdOfLaunch } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import { buildAgentResumeStartupPlan } from '../../../../shared/agent-launch/startup/tui-agent-resume-startup'
 import type { ClaudeResumeFolder } from '../../../../shared/agent-launch/startup/claude-resume-folder'
 import { nameLocalTypedLineShell } from './agent-launch-typed-line-shell'
@@ -39,7 +46,7 @@ export type MobileTerminalCommandOptions = {
 }
 
 /** What a resume reads from a recorded session; a SleepingAgentSessionRecord is one. */
-export type ResumableAgentSessionSource = {
+type ResumableAgentSessionSource = {
   agent: TuiAgent
   providerSession: AgentProviderSessionMetadata
   /** The capture's connection; undefined when the caller compared hosts itself. */
@@ -47,6 +54,7 @@ export type ResumableAgentSessionSource = {
   launchConfig?: SleepingAgentLaunchConfig
   /** Explicit launch model/effort to carry onto the resumed command (e.g. worker follow-up). */
   launchPreferences?: AgentLaunchPreferences
+  workerDispatchId?: string
 }
 
 export type MobileTerminalCommand = {
@@ -65,20 +73,33 @@ export type MobileTerminalCommand = {
 export type MobileTerminalResumeCommand = MobileTerminalCommand & {
   command: string
   resumeProviderSession: AgentProviderSessionMetadata
+  startupPromptCarried?: true
 }
 
 function normalizeOriginConnectionId(connectionId: string | null | undefined): string | null {
   return connectionId?.trim() || null
 }
 
-export abstract class OrcaRuntimeWithResolveMobileSessionTerminalCommand extends OrcaRuntimeWithRunCreateMobileSessionTerminal {
+type RuntimeMobileTerminalCommandsHost = {
+  getStore(): RuntimeStore | null
+  resolveAgentLaunchRuntime(
+    workspace: TerminalWorkspaceLaunchScope,
+    agent: TuiAgent
+  ): AgentLaunchRuntime
+}
+
+/** Builds the command line a paired client's terminal, or a restored pane, starts with. */
+export class RuntimeMobileTerminalCommands {
+  constructor(private readonly host: RuntimeMobileTerminalCommandsHost) {}
+
   /** The `--resume` launch for a pane's recorded agent session, as the host window's cold restore builds it. */
-  protected resolveMobileSessionResumeCommand(
+  resolveResume(
     workspace: TerminalWorkspaceLaunchScope,
     record: ResumableAgentSessionSource & { claudeResumeFolder?: ClaudeResumeFolder }
   ): MobileTerminalResumeCommand | null {
+    const store = this.host.getStore()
     const providerSession = normalizeAgentProviderSession(record.providerSession)
-    if (!this.store || !providerSession || !isResumableTuiAgent(record.agent)) {
+    if (!store || !providerSession || !isResumableTuiAgent(record.agent)) {
       return null
     }
     // Transcript ids belong to their capture host; another machine cannot resume them.
@@ -89,22 +110,27 @@ export abstract class OrcaRuntimeWithResolveMobileSessionTerminalCommand extends
     ) {
       return null
     }
-    const settings = this.store.getSettings()
-    if (!isTuiAgentEnabled(record.agent, settings.disabledTuiAgents)) {
+    const settings = store.getSettings()
+    // Turning off built-in Claude leaves custom agents on.
+    if (
+      !customAgentIdOfLaunch(record.launchConfig) &&
+      !isTuiAgentEnabled(record.agent, settings.disabledTuiAgents)
+    ) {
       return null
     }
-    const sessionOptions = this.toAgentSessionOptions(record.launchPreferences)
-    const launchRuntime = this.resolveAgentLaunchRuntime(workspace, record.agent)
+    const sessionOptions = toAgentSessionOptions(record.launchPreferences)
+    const launchRuntime = this.host.resolveAgentLaunchRuntime(workspace, record.agent)
     const { launchConfig } = record
     // Throws WslHostWindowsOnlyAgentError; callers choose refusal or a plain-shell restore.
     const resumeInputs = resolveWslHostAgentResumeInputs({
       agent: record.agent,
       providerSession,
       cmdOverrides: settings.agentCmdOverrides ?? {},
-      ...resolveResumeLaunchRecipe(launchConfig, record.agent, providerSession),
+      ...resolveResumeLaunchRecipe(launchConfig, record.agent, providerSession, settings),
       ...(sessionOptions
         ? {
             sessionOptions,
+            listedEfforts: record.launchPreferences?.listedEfforts,
             sessionOptionsOverrideAgentArgs: true,
             sessionOptionsOverrideRecordedCommand: true
           }
@@ -124,7 +150,19 @@ export abstract class OrcaRuntimeWithResolveMobileSessionTerminalCommand extends
         })
       })
     })
-    const startupPlan = buildAgentResumeStartupPlan(resumeInputs)
+    const workerBrief =
+      record.agent === 'codebuddy' && record.workerDispatchId
+        ? buildWindowsDispatchBriefPointer(
+            record.workerDispatchId,
+            resolveTerminalOrchestrationCliCommand({
+              connectionId: workspace.connectionId,
+              worktreeId: workspace.id,
+              isWsl: process.platform === 'win32' && resumeInputs.agentHostPlatform === 'linux',
+              runtimeCliCommand: runtimeOrchestrationCliCommand()
+            })
+          )
+        : undefined
+    const startupPlan = buildAgentResumeStartupPlan({ ...resumeInputs, workerBrief })
     if (!startupPlan) {
       return null
     }
@@ -135,11 +173,12 @@ export abstract class OrcaRuntimeWithResolveMobileSessionTerminalCommand extends
       launchAgent: record.agent,
       startupCommandDelivery: startupPlan.startupCommandDelivery,
       launchRuntime,
+      ...(workerBrief ? { startupPromptCarried: true as const } : {}),
       resumeProviderSession: providerSession
     }
   }
 
-  protected async resolveMobileSessionTerminalCommand(
+  async resolveLaunch(
     workspace: TerminalWorkspaceLaunchScope,
     opts: MobileTerminalCommandOptions
   ): Promise<MobileTerminalCommand> {
@@ -153,14 +192,15 @@ export abstract class OrcaRuntimeWithResolveMobileSessionTerminalCommand extends
         startupCommandDelivery: opts.startupCommandDelivery
       }
     }
-    if (!this.store) {
+    const store = this.host.getStore()
+    if (!store) {
       throw new Error('runtime_unavailable')
     }
-    const settings = this.store.getSettings()
+    const settings = store.getSettings()
     if (!isTuiAgentEnabled(opts.agent, settings.disabledTuiAgents)) {
       throw new Error('Selected agent is disabled. Choose an enabled agent before creating.')
     }
-    const launchRuntime = this.resolveAgentLaunchRuntime(workspace, opts.agent)
+    const launchRuntime = this.host.resolveAgentLaunchRuntime(workspace, opts.agent)
     const startupPlan = buildAgentStartupPlan({
       ...resolveWslHostAgentLaunchInputs(
         resolveAgentStartupPlanInputs({

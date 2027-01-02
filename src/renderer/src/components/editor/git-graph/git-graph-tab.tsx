@@ -66,7 +66,8 @@ export function GitGraphTab({ worktreeId, tabId }: { worktreeId: string; tabId: 
     setWidth: commitGraphWidth,
     onDraftWidthChange: setDraftGraphWidth
   })
-  const columns = `160px ${draftGraphWidth}px minmax(200px,1fr) 120px 100px`
+  const columns = `160px ${draftGraphWidth}px minmax(200px,1fr) 120px 128px`
+  const [detailsScroller, setDetailsScroller] = useState<HTMLElement | null>(null)
   const getScrollOffset = useCallback(
     () => getGitGraphViewport(controller, 'scrollOffset'),
     [controller]
@@ -145,6 +146,8 @@ export function GitGraphTab({ worktreeId, tabId }: { worktreeId: string; tabId: 
       <div className="flex min-h-0 flex-1">
         <div
           ref={scrollRef}
+          data-editor-viewer-focus=""
+          tabIndex={-1}
           className="min-w-0 flex-1 overflow-auto scrollbar-sleek"
           style={{ scrollPaddingTop: GIT_GRAPH_HEADER_HEIGHT }}
           onScroll={onScroll}
@@ -154,7 +157,7 @@ export function GitGraphTab({ worktreeId, tabId }: { worktreeId: string; tabId: 
             style={{
               height: GIT_GRAPH_HEADER_HEIGHT,
               gridTemplateColumns: columns,
-              minWidth: draftGraphWidth + 604
+              minWidth: draftGraphWidth + 632
             }}
           >
             <span>{t('gitGraph.branchTag', 'Branch / Tag')}</span>
@@ -196,7 +199,7 @@ export function GitGraphTab({ worktreeId, tabId }: { worktreeId: string; tabId: 
           </div>
           <div
             className="relative min-w-max"
-            style={{ height: virtualHeight, minWidth: draftGraphWidth + 604 }}
+            style={{ height: virtualHeight, minWidth: draftGraphWidth + 632 }}
           >
             {virtualRows.map((virtualRow) => {
               const viewModel = rows[virtualRow.index]!
@@ -239,7 +242,10 @@ export function GitGraphTab({ worktreeId, tabId }: { worktreeId: string; tabId: 
             </div>
           )}
         </div>
-        <aside className="w-80 min-w-64 shrink-0 overflow-y-auto border-l border-border scrollbar-sleek">
+        <aside
+          ref={setDetailsScroller}
+          className="w-80 min-w-64 shrink-0 overflow-y-auto border-l border-border scrollbar-sleek"
+        >
           <GitGraphCommitConfirmStrip controller={controller.actions} />
           {selected && (
             <GitGraphDetails
@@ -263,6 +269,7 @@ export function GitGraphTab({ worktreeId, tabId }: { worktreeId: string; tabId: 
                 />
               }
               actions={actions}
+              scrollElement={detailsScroller}
               onParent={(id) => void history.reveal(id)}
             />
           )}

@@ -17,7 +17,7 @@ export type WsOutboundOverflowEvidence = {
   maxFrameBytes: number
 }
 
-export type WsOutboundBackpressureQueueOptions<TFrame> = {
+type WsOutboundBackpressureQueueOptions<TFrame> = {
   /** Send only while the wire is at or below the soft cap. */
   send: (frame: TFrame, priority: WsOutboundQueuePriority) => void
   /** Serialized byte length of a frame, for cap accounting. */
@@ -73,6 +73,8 @@ export type WsOutboundBackpressureQueue<TFrame> = {
 
 export type WsOutboundEnqueueResult = {
   accepted: boolean
+  /** A synchronous send can throw after dispatch. */
+  attempted?: true
   queued: boolean
   cancel: () => boolean
 }
@@ -246,6 +248,7 @@ export function createWsOutboundBackpressureQueue<TFrame>(
     if (priority === 'high' ? canSendHighImmediately(bytes) : isIdle(bytes)) {
       return {
         accepted: sendFrame(frame, priority),
+        attempted: true,
         queued: false,
         cancel: () => false
       }

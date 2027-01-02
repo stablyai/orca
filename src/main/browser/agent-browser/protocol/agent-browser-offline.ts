@@ -1,11 +1,11 @@
 import { setImmediate } from 'node:timers/promises'
-import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { BrowserError } from '../../browser-error'
 import { UnreadableAgentBrowserReply } from './agent-browser-batch-command'
 import {
   BATCH_OPTIONS,
   parseBatchStepTokens
 } from '../observation/agent-browser-passthrough-frame-scope'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type AgentBrowserOfflineState = boolean | 'unknown'
 
@@ -19,7 +19,13 @@ export function agentBrowserOfflineCommand(
       'Offline mode is unknown. Run orca set offline --state on or --state off.'
     )
   }
-  return ['set', 'offline', String(state ?? (offline ? 'off' : 'on'))]
+  const value = String(state ?? (offline ? 'off' : 'on')).toLowerCase()
+  const isOn = value === 'on' || value === 'true'
+  // agent-browser would go offline for any other value.
+  if (!isOn && value !== 'off' && value !== 'false') {
+    throw new BrowserError('invalid_argument', `Unsupported --state: ${value} (expected on or off)`)
+  }
+  return ['set', 'offline', isOn ? 'on' : 'off']
 }
 
 function isOfflineWrite(tokens: readonly unknown[]): boolean {
@@ -33,6 +39,19 @@ function lostReply(message: unknown): boolean {
       message.startsWith('CDP command timed out:') ||
       message.includes('the command reached the daemon but no response came back'))
   )
+}
+
+export function unconfirmedAgentBrowserReply(error: unknown): boolean {
+  return (
+    error instanceof BrowserError &&
+    (error instanceof UnreadableAgentBrowserReply ||
+      error.code === 'browser_timeout' ||
+      lostReply(error.message))
+  )
+}
+
+export function unconfirmedBatchStep(step: Record<string, unknown>): boolean {
+  return step.code === 'outcome_unknown' || lostReply(step.error)
 }
 
 async function containsOfflineWrite(
@@ -65,15 +84,7 @@ export async function unconfirmedOfflineWrite(
   args: readonly string[],
   error: unknown
 ): Promise<boolean> {
-  if (
-    !(error instanceof BrowserError) ||
-    (!(error instanceof UnreadableAgentBrowserReply) &&
-      error.code !== 'browser_timeout' &&
-      !lostReply(error.message))
-  ) {
-    return false
-  }
-  return containsOfflineWrite(args)
+  return unconfirmedAgentBrowserReply(error) && containsOfflineWrite(args)
 }
 
 // Read the helper's acknowledgement. navigator.onLine also reflects host connectivity.
@@ -83,7 +94,7 @@ export async function agentBrowserOfflineChange(
   firstCurrentStep = 0
 ): Promise<AgentBrowserOfflineState | undefined> {
   if (args[0] === 'set' && args[1] === 'offline') {
-    return isRecord(result) && typeof result.offline === 'boolean' ? result.offline : undefined
+    return isPlainRecord(result) && typeof result.offline === 'boolean' ? result.offline : undefined
   }
   if (args[0] !== 'batch' || !Array.isArray(result)) {
     return undefined
@@ -96,18 +107,18 @@ export async function agentBrowserOfflineChange(
       await setImmediate()
     }
     const step: unknown = result[i]
-    if (!isRecord(step)) {
+    if (!isPlainRecord(step)) {
       continue
     }
     if (
       step.success === true &&
-      isRecord(step.result) &&
+      isPlainRecord(step.result) &&
       typeof step.result.offline === 'boolean'
     ) {
       acknowledged = step.result.offline
       break
     }
-    if (step.code === 'outcome_unknown' || lostReply(step.error)) {
+    if (unconfirmedBatchStep(step)) {
       if (Array.isArray(step.command)) {
         if (isOfflineWrite(step.command)) {
           return 'unknown'

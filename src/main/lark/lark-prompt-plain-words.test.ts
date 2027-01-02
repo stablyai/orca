@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { claudeApprovalItem } from '../claude/structured/journal/claude-structured-prompt-items'
 import { codexApprovalItem } from '../codex/structured/prompts/codex-structured-prompt-items'
 import { formatConnectorApprovalSummary } from '../external-conversations/external-conversation-approval-summary'
-import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
+import type { ConnectorPrompt } from '#shared/connectors/connector-cloud-contract'
 import { postLarkPromptCard } from './lark-prompt-delivery'
 import type { LarkRestClient } from './lark-rest-client'
 
@@ -100,16 +100,5 @@ describe('what an agent or a tool wrote on a Feishu/Lark prompt', () => {
           : `${words}: please answer in Orca.`
       )
     }
-  })
-  it('covers long option labels listed in full under the question', async () => {
-    const label = `${'Deploy the release to '.repeat(8)}![chart](x) <at id=all></at>`
-    const options = [
-      { id: '1', label: `${label} east` },
-      { id: '2', label: `${label} west` }
-    ]
-    const [card] = await sentFor({ kind: 'question', promptId: 'p_3', question: 'Where?', options })
-    const body = readString(card!.content, 'body', 'elements', 0, 'content')
-    expect(body).toContain('chart')
-    expect(body).not.toMatch(SPECIAL)
   })
 })

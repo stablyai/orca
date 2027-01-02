@@ -1,4 +1,4 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { ChevronDown, Code2, ExternalLink, FileText, FolderOpen, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -7,11 +7,13 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '../../ui/dropdown-menu'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useEditConfigFileInOrca } from '../config-file/use-edit-config-file-in-orca'
 
 function openFailureMessage(reason: string, t: Translate): string {
@@ -69,13 +71,20 @@ export function KeybindingsFileActions(): React.JSX.Element {
       })
     } catch (error) {
       toast.error(
-        error instanceof Error
-          ? error.message
-          : t(
-              'auto.components.settings.KeybindingsFileActions.dd532a01ce',
-              'Failed to open keybindings in Orca.'
-            )
+        readIpcErrorDetail(error) ??
+          t(
+            'auto.components.settings.KeybindingsFileActions.dd532a01ce',
+            'Failed to open keybindings in Orca.'
+          )
       )
+    }
+  }
+
+  const showKeybindingsFile = async (show: () => Promise<void>): Promise<void> => {
+    try {
+      await show()
+    } catch {
+      toast.error(openFailureMessage('open-failed', t))
     }
   }
 
@@ -101,12 +110,11 @@ export function KeybindingsFileActions(): React.JSX.Element {
       }
     } catch (error) {
       toast.error(
-        error instanceof Error
-          ? error.message
-          : t(
-              'auto.components.settings.KeybindingsFileActions.c5886a31cc',
-              'Failed to open external editor.'
-            )
+        readIpcErrorDetail(error) ??
+          t(
+            'auto.components.settings.KeybindingsFileActions.c5886a31cc',
+            'Failed to open external editor.'
+          )
       )
     }
   }
@@ -139,7 +147,12 @@ export function KeybindingsFileActions(): React.JSX.Element {
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem onSelect={() => void openKeybindingsFile()}>
+          {keybindingSnapshot?.path ? (
+            <DropdownMenuLabel className="max-w-xs wrap-anywhere">
+              <code>{keybindingSnapshot.path}</code>
+            </DropdownMenuLabel>
+          ) : null}
+          <DropdownMenuItem onSelect={() => void showKeybindingsFile(openKeybindingsFile)}>
             <ExternalLink className="size-3.5" />
             {t(
               'auto.components.settings.KeybindingsFileActions.4bfe7a2e43',
@@ -155,7 +168,7 @@ export function KeybindingsFileActions(): React.JSX.Element {
             {t('auto.components.settings.KeybindingsFileActions.9e24c0e858', 'Open in Cursor')}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={() => void revealKeybindingsFile()}>
+          <DropdownMenuItem onSelect={() => void showKeybindingsFile(revealKeybindingsFile)}>
             <FolderOpen className="size-3.5" />
             {t(
               'auto.components.settings.KeybindingsFileActions.c322555264',

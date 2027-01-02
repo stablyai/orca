@@ -1,8 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type SyntheticEvent } from 'react'
 import { holdLocalImageUrl } from '@/components/editor/document-images/local-image-cache-pinning'
 import {
   formatThumbnailGeometryKey,
   resolveNativeChatTileGeometry,
+  resolveThumbnailImageClassName,
+  shouldContainCoverThumbnail,
   type ThumbnailGeometry
 } from './native-chat-image-thumbnail-codec'
 import {
@@ -12,7 +14,7 @@ import {
   type ThumbnailJobResult
 } from './native-chat-image-thumbnail-queue'
 
-export { resolveNativeChatTileGeometry }
+export { resolveNativeChatTileGeometry, resolveThumbnailImageClassName }
 
 const MAX_THUMBNAIL_CACHE_ENTRIES = 128
 const MAX_THUMBNAIL_CACHE_BYTES = 16 * 1024 * 1024
@@ -84,6 +86,7 @@ function retainEntry(entry: ThumbnailCacheEntry): ThumbnailHandle {
   return {
     url: entry.url,
     blocked: entry.blocked,
+    contain: entry.contain,
     release
   }
 }
@@ -102,7 +105,7 @@ function startOrJoinJob(key: string, src: string, geometry: ThumbnailGeometry): 
     waiters: 1,
     revokedUnclaimed: false,
     abortController,
-    promise: Promise.resolve({ url: null, byteSize: 0, blocked: false })
+    promise: Promise.resolve({ url: null, byteSize: 0, blocked: false, contain: false })
   }
   created.promise = generateThumbnailWithSlot(src, geometry, abortController.signal).finally(() => {
     if (inFlightJobs.get(key) === created) {
@@ -130,7 +133,7 @@ function handleWaiterSettlement(
       activeJob.revokedUnclaimed = true
       URL.revokeObjectURL(result.url)
     }
-    return { url: null, blocked: true, release: () => {} }
+    return { url: null, blocked: true, contain: false, release: () => {} }
   }
   const cached = thumbnailCache.get(key)
   if (cached) {
@@ -161,7 +164,7 @@ export function acquireNativeChatImageThumbnail(
 } {
   if (!needsNativeChatImageInspection(src)) {
     return {
-      promise: Promise.resolve({ url: null, blocked: false, release: () => {} }),
+      promise: Promise.resolve({ url: null, blocked: false, contain: false, release: () => {} }),
       cancelWait: () => {}
     }
   }
@@ -173,13 +176,14 @@ export function acquireNativeChatImageThumbnail(
   const promise = prepareCompactThumbnailCacheKey(src, geometry, signal).then<ThumbnailHandle>(
     (key) => {
       if (signal.aborted) {
-        return { url: null, blocked: true, release: () => {} }
+        return { url: null, blocked: true, contain: false, release: () => {} }
       }
       if (!key) {
         // Insecure LAN origins lack Web Crypto. Never retain a data URL as a cache key.
         return generateThumbnailWithSlot(src, null, signal).then(({ blocked }) => ({
           url: null,
           blocked,
+          contain: false,
           release: () => {}
         }))
       }
@@ -221,7 +225,7 @@ export function useNativeChatImageThumbnail(
   active: boolean,
   geometry: ThumbnailGeometry,
   cacheKey: string | null
-): { src: string | undefined; previousSrc?: string; blocked: boolean } {
+): { src: string | undefined; previousSrc?: string; blocked: boolean; contain: boolean } {
   const identity = cacheKey ?? src
   const geometryKey = formatThumbnailGeometryKey(geometry)
   const activeHandleRef = useRef<{
@@ -287,16 +291,55 @@ export function useNativeChatImageThumbnail(
   }, [cacheKey, crop, eligible, geometryKey, src, targetHeight, targetWidth])
 
   if (!eligible) {
-    return { src: active ? src : undefined, blocked: false }
+    return { src: active ? src : undefined, blocked: false, contain: false }
   }
   if (retained && retained.src === src) {
     if (retained.blocked) {
-      return { src: undefined, blocked: true }
+      return { src: undefined, blocked: true, contain: false }
     }
-    return { src: retained.url ?? src, blocked: false }
+    return { src: retained.url ?? src, blocked: false, contain: retained.contain }
   }
   if (retained && !retained.blocked && retained.identity === identity) {
-    return { src: retained.url ?? retained.src, previousSrc: retained.src, blocked: false }
+    return {
+      src: retained.url ?? retained.src,
+      previousSrc: retained.src,
+      blocked: false,
+      contain: retained.contain
+    }
   }
-  return { src: undefined, blocked: false }
+  return { src: undefined, blocked: false, contain: false }
+}
+
+/** Tracks natural dimensions after load so SVGs, remote URLs, and pending previews also switch strips to contain. */
+export function useContainCoverImage(
+  src: string | undefined,
+  thumbnailContain: boolean,
+  enabled = true,
+  targetWidth = 1,
+  targetHeight = 1
+): {
+  contain: boolean
+  onLoad: (event: SyntheticEvent<HTMLImageElement>) => void
+} {
+  const [loaded, setLoaded] = useState<{ src: string; width: number; height: number } | null>(null)
+  const contain =
+    enabled &&
+    (thumbnailContain ||
+      (src !== undefined &&
+        loaded?.src === src &&
+        shouldContainCoverThumbnail(loaded.width, loaded.height, targetWidth, targetHeight)))
+  const onLoad = (event: SyntheticEvent<HTMLImageElement>): void => {
+    if (!enabled || !src) {
+      return
+    }
+    const { naturalWidth: width, naturalHeight: height } = event.currentTarget
+    if (width > 0 && height > 0) {
+      setLoaded((prev) =>
+        prev && prev.src === src && prev.width === width && prev.height === height
+          ? prev
+          : { src, width, height }
+      )
+    }
+  }
+  return { contain, onLoad }
 }

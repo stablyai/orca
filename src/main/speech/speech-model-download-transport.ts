@@ -1,8 +1,6 @@
-import { createHash } from 'node:crypto'
-import { createReadStream } from 'node:fs'
+import { verifySpeechModelFile } from './speech-model-file-verification'
 import { stat } from 'node:fs/promises'
-import { finished } from 'node:stream/promises'
-import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import {
   DOWNLOAD_RETRY_DELAYS_MS,
   MAX_NO_PROGRESS_ATTEMPTS,
@@ -13,19 +11,33 @@ import {
 } from './speech-model-download-response'
 import { isRetryableDownloadError, type HttpStatusError } from '../network/transient-download-error'
 import { SpeechModelHttpDownload } from './speech-model-http-download'
-import { delayUnlessAborted } from '../../shared/concurrency/abort-aware-delay'
+import { delayUnlessAborted } from '#shared/concurrency/abort-aware-delay'
+
+import type { SpeechModelDownload } from './model-download-catalog'
+import { speechModelStagingPath } from './speech-model-files'
+
+type RetriedFileDownload = {
+  url: string
+  filePath: string
+  expectedSize: number
+  modelId: string
+  isAborted: () => boolean
+  signal: AbortSignal
+  completedBytes?: number
+  modelTotalBytes?: number
+}
 
 export abstract class SpeechModelDownloadTransport extends SpeechModelHttpDownload {
-  protected async downloadFileWithRetry(
-    url: string,
-    filePath: string,
-    expectedSize: number,
-    modelId: string,
-    isAborted: () => boolean,
-    signal: AbortSignal,
+  protected async downloadFileWithRetry({
+    url,
+    filePath,
+    expectedSize,
+    modelId,
+    isAborted,
+    signal,
     completedBytes = 0,
     modelTotalBytes = expectedSize
-  ): Promise<void> {
+  }: RetriedFileDownload): Promise<void> {
     const received = async () => {
       const read = stat(filePath).catch(() => undefined)
       return (await waitForPromiseWithSignal(read, signal))?.size ?? 0
@@ -51,17 +63,17 @@ export abstract class SpeechModelDownloadTransport extends SpeechModelHttpDownlo
       }
       try {
         // Restart from the canonical URL because signed CDN redirects expire.
-        await this.downloadFile(
+        await this.downloadFile({
           url,
-          filePath,
+          dest: filePath,
           expectedSize,
           modelId,
           isAborted,
           signal,
-          0,
-          offset,
+          redirectCount: 0,
+          resumeOffset: offset,
           totals
-        )
+        })
         const receivedBytes = await received()
         if (receivedBytes === totals.totalBytes) {
           return
@@ -120,20 +132,32 @@ export abstract class SpeechModelDownloadTransport extends SpeechModelHttpDownlo
     }
   }
 
-  protected async verifyFileSha256(
-    filePath: string,
-    expectedSha256: string,
+  protected async downloadModelFiles(
+    manifest: SpeechModelDownload,
+    stagingDir: string,
+    modelId: string,
     signal: AbortSignal
   ): Promise<void> {
-    const hash = createHash('sha256')
-    const stream = createReadStream(filePath, { signal })
-    stream.on('data', (chunk: string | Buffer) => {
-      hash.update(chunk)
-    })
-    // Windows can refuse a directory swap until the verified file's descriptor closes.
-    await finished(stream, { cleanup: true })
-    if (hash.digest('hex') !== expectedSha256.toLowerCase()) {
-      throw new Error('Downloaded model file failed integrity verification')
+    if (!manifest.downloadFiles?.length || !manifest.sizeBytes) {
+      throw new Error(`Model download metadata missing: ${modelId}`)
+    }
+
+    let completedBytes = 0
+    for (const file of manifest.downloadFiles) {
+      const filePath = speechModelStagingPath(stagingDir, file.name)
+      await this.downloadFileWithRetry({
+        url: file.url,
+        filePath,
+        expectedSize: file.sizeBytes,
+        modelId,
+        isAborted: () => signal.aborted,
+        signal,
+        completedBytes,
+        modelTotalBytes: manifest.sizeBytes
+      })
+      signal.throwIfAborted()
+      await verifySpeechModelFile(filePath, file.sha256, signal)
+      completedBytes += file.sizeBytes
     }
   }
 }

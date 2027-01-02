@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { recomputeOn } from '@/lib/recompute-on'
-import type { TaskFolderMemberCheckout } from '../../../../../shared/project/task-folder/task-folder-types'
-import type { SearchEngine } from '../../../../../shared/browser/navigation/browser-url'
+import type { TaskFolderMemberCheckout } from '#shared/project/task-folder/task-folder-types'
+import type { SearchEngine } from '#shared/browser/navigation/browser-url'
 import type { RuntimeFileListState } from '../../file-actions/quick-open/quick-open-file-list'
 import { dropFileEntriesCoveredByTabResults } from './open-tab-entry-dedupe'
 import type { TabEntryOption } from './tab-create-entry-classifier'
@@ -15,7 +15,7 @@ export function useTabCreateEntryOptions(args: {
   allowAbsolutePaths: boolean
   fileList: RuntimeFileListState
   hasMatchingMenuOptions: boolean
-  localPlatform: TabEntryLocalPlatform
+  localPlatform: TabEntryLocalPlatform | undefined
   query: string
   searchEngine: SearchEngine
   tabResults: TabSearchResults

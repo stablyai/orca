@@ -1,5 +1,4 @@
 import type Database from '../../../sqlite/sync-database'
-import '../automation-runs/profile-state-automation-runs'
 import { readProfileStateAutomationRunsDocument } from '../automation-runs/profile-state-automation-runs-reader'
 import {
   assertProfileStateDocumentRevision,
@@ -16,7 +15,7 @@ import {
   type ProfileStateValidatedDocument
 } from './profile-state-document-validation'
 
-export type ReadProfileStateDocumentsOptions = {
+type ReadProfileStateDocumentsOptions = {
   /** Reuse the surrounding snapshot's revision. */
   profileRevision?: number
 }

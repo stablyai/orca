@@ -1,9 +1,6 @@
 import { useMemo, useState } from 'react'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import type {
-  NativeChatBlock,
-  NativeChatMessage
-} from '../../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatBlock, NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import type { NativeChatTranscriptRowContext } from '../../messages/rows/NativeChatTranscriptRow'
 import { buildNativeChatTranscriptSlots } from '../../conversation/slots/native-chat-transcript-slots'
 import { NativeChatTranscriptRowStack } from './NativeChatTranscriptItems'
@@ -17,7 +14,7 @@ import {
   nativeChatAppearanceStyle
 } from '../../appearance/native-chat-appearance-style'
 import { NativeChatTranscriptColumn } from '../../NativeChatTranscriptColumn'
-import { MAX_NATIVE_CHAT_FONT_SIZE } from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
+import { MAX_NATIVE_CHAT_FONT_SIZE } from '#shared/native-chat/settings/native-chat-appearance-settings'
 import {
   NativeChatWorkerChipHost,
   NativeChatWorkerChipSlot,

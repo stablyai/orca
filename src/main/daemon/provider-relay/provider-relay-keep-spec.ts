@@ -1,7 +1,7 @@
 import type { ProviderRelayKeepSpec } from '../protocol/daemon-provider-relay-protocol'
 
 const MAX_KEEP_NAMES = 8
-const MAX_KEEP_NAME_CHARS = 128
+export const MAX_KEEP_NAME_CHARS = 128
 
 const keepNames = (value: unknown): value is string[] =>
   Array.isArray(value) &&

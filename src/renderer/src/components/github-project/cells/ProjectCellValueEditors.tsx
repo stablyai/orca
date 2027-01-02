@@ -1,12 +1,11 @@
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import React, { useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Plus } from 'lucide-react'
 import { Input } from '@/components/ui/input'
-import type {
-  GitHubProjectLabel,
-  GitHubProjectUser
-} from '../../../../../shared/github/projects/project-types'
-import { chipStyle, labelChipColors } from './project-cell-chip-colors'
+import { runOnFieldLeave } from '@/components/ui/run-on-field-leave'
+import type { GitHubProjectLabel, GitHubProjectUser } from '#shared/github/projects/project-types'
+import { chipStyle, labelChipColors } from '../../github/github-chip-colors'
 
 export function EmptyProjectCell({ label }: { label: string }): React.JSX.Element {
   return (
@@ -51,9 +50,10 @@ export function ProjectTextCell({
       </button>
     )
   }
-  const commit = (): void => {
+  const commit = (input: HTMLInputElement): void => {
     setEditing(false)
-    if (draft !== value) {
+    // A number input reads '2-3' as '', which would clear the field on GitHub.
+    if (draft !== value && !input.validity.badInput) {
       onCommit(draft)
     }
   }
@@ -64,11 +64,14 @@ export function ProjectTextCell({
       type={numeric ? 'number' : 'text'}
       value={draft}
       onChange={(event) => setDraft(event.target.value)}
-      onBlur={commit}
+      onBlur={(event) => {
+        const input = event.currentTarget
+        runOnFieldLeave(input, () => commit(input))
+      }}
       onKeyDown={(event) => {
         if (event.key === 'Enter') {
           event.preventDefault()
-          commit()
+          commit(event.currentTarget)
         } else if (event.key === 'Escape') {
           event.preventDefault()
           setEditing(false)
@@ -101,10 +104,17 @@ export function ProjectDateCell({
       aria-label={label}
       value={draft}
       onChange={(event) => setDraft(event.target.value)}
-      onBlur={() => {
-        if (draft !== value) {
-          onCommit(draft)
-        }
+      onBlur={(event) => {
+        const input = event.currentTarget
+        runOnFieldLeave(input, () => {
+          // A half-typed or impossible date (02/31) reads as '', which would clear the field on GitHub.
+          if (input.validity.badInput) {
+            input.value = value
+            setDraft(value)
+          } else if (draft !== value) {
+            onCommit(draft)
+          }
+        })
       }}
       onKeyDown={(event) => {
         if (event.key === 'Enter') {
@@ -112,7 +122,8 @@ export function ProjectDateCell({
           event.currentTarget.blur()
         } else if (event.key === 'Escape') {
           event.preventDefault()
-          setDraft(value)
+          // Why: blur() runs onBlur at once; without the flush it saves the edit.
+          flushSync(() => setDraft(value))
           event.currentTarget.blur()
         }
       }}

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { detectCsvDelimiter } from './csv-delimiter-detection'
+import { detectCsvDelimiter } from '@/lib/editor/csv/csv-delimiter-detection'
 
 it.each([';', '\t'])(
   'detects %j across quoted line breaks while preserving mid-cell quotes',

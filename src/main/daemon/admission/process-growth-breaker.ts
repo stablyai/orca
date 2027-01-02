@@ -1,6 +1,6 @@
 // Clock-injected per-terminal descendant scopes permit future per-agent OS limits; host totals cover all scopes.
 
-export type ProcessGrowthSample = {
+type ProcessGrowthSample = {
   atMs: number
   /** Descendants of the whole host, or null when the table could not be read. */
   hostDescendants: number | null
@@ -33,13 +33,13 @@ export type ProcessGrowthTrip = {
 
 type RisingStreak = { since: number; samples: number }
 
-export type ProcessGrowthState = {
+type ProcessGrowthState = {
   previous: ProcessGrowthSample | null
   /** Current rising streak per scope (`''` = host). */
   streaks: Map<string, RisingStreak>
 }
 
-export type ProcessGrowthVerdict = {
+type ProcessGrowthVerdict = {
   level: 'ok' | 'elevated' | 'critical' | 'unknown'
   trips: ProcessGrowthTrip[]
   /** A rising streak is open somewhere; confirm it with short samples. */

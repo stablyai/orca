@@ -1,6 +1,6 @@
 // Local actor display-name resolution (no extra Lark scopes) and owner-pairing completion.
-import { larkMembersOf, type Bot } from '../../shared/bot-types'
-import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
+import { larkMembersOf, type Bot } from '#shared/bot-types'
+import type { ConnectorAsker } from '#shared/connectors/connector-cloud-contract'
 import { PlaceNameCache } from '../external-conversations/external-conversation-place'
 import type { LarkAppCredential } from './lark-credential-store'
 import type { LarkOwnerPairedMetadata } from './lark-host-service-types'
@@ -41,22 +41,6 @@ export function findLarkPersonName(
   }
   const seenName = stateStore.findSeenPersonName(appId, openId)
   return seenName && seenName !== openId ? seenName : null
-}
-
-/** Resolves a display name from local metadata/chat-member data only; never returns a raw open_id. */
-export function resolveLarkActorName(
-  appId: string,
-  openId: string,
-  ctx: {
-    app: LarkAppCredential | undefined
-    bots: readonly Bot[]
-    stateStore: LarkStateStore
-  }
-): string {
-  return (
-    findLarkPersonName(appId, openId, ctx) ??
-    (ctx.app?.ownerOpenId === openId ? 'the owner' : 'a member')
-  )
 }
 
 /** Resolves Feishu/Lark conversation place names (groups via shared TTL cache, DMs from local metadata). */

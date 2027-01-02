@@ -1,11 +1,5 @@
 import { z } from 'zod'
-import type {
-  JiraCreateIssueResult,
-  JiraIssueUpdate,
-  JiraMutationResult,
-  JiraProject,
-  JiraTransition
-} from '../../shared/jira/jira-types'
+import type { JiraIssueUpdate } from '../../shared/jira/jira-types'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { readCommandBody } from '../arguments/command-body-input'
 import {
@@ -18,25 +12,28 @@ import {
 import { printResult } from '../output/command-result-output'
 import { formatJiraCreate } from './jira-format'
 import { resolveJiraTarget } from './jira-target'
+import { isReplyLost } from '../runtime/connection/client-error-recovery'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 
-async function callJiraWrite<T>(
+async function callJiraWrite<
+  Method extends 'jira.addIssueComment' | 'jira.createIssue' | 'jira.updateIssue'
+>(
   context: HandlerContext,
-  method: string,
-  params: unknown
-): Promise<RuntimeRpcSuccess<T>> {
+  method: Method,
+  params: RpcSendParams<Method>
+): Promise<RuntimeRpcSuccess<RpcResultByMethod[Method]>> {
   try {
-    return await context.client.call<T>(method, params)
+    return await context.client.call<RpcResultByMethod[Method]>(method, params)
   } catch (error) {
     if (
-      error instanceof RuntimeClientError &&
-      [
-        'runtime_timeout',
-        'runtime_connection_failed',
-        'runtime_disconnected',
-        'runtime_unavailable'
-      ].includes(error.code)
+      isReplyLost(error) ||
+      (error instanceof RuntimeClientError &&
+        ['runtime_connection_failed', 'runtime_disconnected', 'runtime_unavailable'].includes(
+          error.code
+        ))
     ) {
       throw new RuntimeClientError(
         'jira_write_unverified',
@@ -55,7 +52,7 @@ async function applyUpdate(context: HandlerContext, updates: JiraIssueUpdate): P
     )
   }
   const target = await resolveJiraTarget(context, getRequiredStringFlag(context.flags, 'key'))
-  const response = await callJiraWrite<JiraMutationResult>(context, 'jira.updateIssue', {
+  const response = await callJiraWrite(context, 'jira.updateIssue', {
     key: target.key,
     siteId: target.siteId,
     updates
@@ -98,10 +95,11 @@ async function transition(context: HandlerContext): Promise<void> {
     )
   }
   const target = await resolveJiraTarget(context, getRequiredStringFlag(context.flags, 'key'))
-  const { result: transitions } = await context.client.call<JiraTransition[]>(
-    'jira.listTransitions',
-    { key: target.key, siteId: target.siteId, strict: true }
-  )
+  const { result: transitions } = await context.client.call('jira.listTransitions', {
+    key: target.key,
+    siteId: target.siteId,
+    strict: true
+  })
   const matches = transitions.filter((entry) =>
     explicit
       ? entry.id === explicit
@@ -114,7 +112,7 @@ async function transition(context: HandlerContext): Promise<void> {
       `Expected one available transition. Choose --to-id from: ${transitions.map((entry) => `${entry.id} (${entry.name} → ${entry.to.name})`).join(', ') || 'none'}`
     )
   }
-  const response = await callJiraWrite<JiraMutationResult>(context, 'jira.updateIssue', {
+  const response = await callJiraWrite(context, 'jira.updateIssue', {
     key: target.key,
     siteId: target.siteId,
     updates: { transitionId: matches[0].id }
@@ -128,6 +126,8 @@ async function transition(context: HandlerContext): Promise<void> {
   printResult(response, context.json, () => `Transitioned ${target.key} (${target.siteId})`)
 }
 
+async function readJiraBody(context: HandlerContext, required: true): Promise<string>
+async function readJiraBody(context: HandlerContext, required: false): Promise<string | undefined>
 async function readJiraBody(
   context: HandlerContext,
   required: boolean
@@ -173,7 +173,7 @@ async function create(context: HandlerContext): Promise<void> {
   const description = await readJiraBody(context, false)
   const userFieldKeys = getRepeatedStringFlag(context.flags, 'user-field')
   const target = await resolveJiraTarget(context)
-  const { result: projects } = await context.client.call<JiraProject[]>('jira.listProjects', {
+  const { result: projects } = await context.client.call('jira.listProjects', {
     siteId: target.siteId,
     strict: true
   })
@@ -187,7 +187,7 @@ async function create(context: HandlerContext): Promise<void> {
       'Project did not match exactly one project on this Jira site. Use orca jira project list.'
     )
   }
-  const response = await callJiraWrite<JiraCreateIssueResult>(context, 'jira.createIssue', {
+  const response = await callJiraWrite(context, 'jira.createIssue', {
     siteId: target.siteId,
     projectId: matches[0].id,
     issueTypeId,
@@ -210,11 +210,11 @@ export const JIRA_WRITE_HANDLERS: Record<string, CommandHandler> = {
   'jira comment add': async (context) => {
     const body = await readJiraBody(context, true)
     const target = await resolveJiraTarget(context, getRequiredStringFlag(context.flags, 'key'))
-    const response = await callJiraWrite<JiraMutationResult & { id?: string }>(
-      context,
-      'jira.addIssueComment',
-      { key: target.key, body, siteId: target.siteId }
-    )
+    const response = await callJiraWrite(context, 'jira.addIssueComment', {
+      key: target.key,
+      body,
+      siteId: target.siteId
+    })
     if (!response.result.ok) {
       throw new RuntimeClientError(
         'jira_write_failed',

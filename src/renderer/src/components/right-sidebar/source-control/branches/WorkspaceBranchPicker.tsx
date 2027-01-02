@@ -8,23 +8,20 @@ import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { worktreeGitCopyHostId } from '@/lib/workspace/ownership/worktree-git-copy'
-import {
-  getExecutionHostLabel,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { selectWorktreeAgentActivitySummary } from '@/components/sidebar/workspace-card/activity/worktree-agent-activity-summary'
+import { getExecutionHostLabel, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { selectWorktreeAgentActivitySummary } from '@/store/slices/agent-status/projection/worktree-agent-activity-summary'
 import { BranchPicker } from './BranchPicker'
 import { useWorkspaceCopyStatus } from './use-workspace-copy-status'
 
-export type WorkspaceBranchPickerProps = {
+type WorkspaceBranchPickerProps = {
   worktreeId: string
   worktreePath: string
   hostId: ExecutionHostId
   repoId: string
   target: RuntimeClientTarget
   branch: string
-  /** Replaces the generic agent notice, e.g. when the working agent is this chat's own. */
+  /** Set while this chat's own agent works, also when its status row names another workspace. */
   agentNotice?: string
   trigger?: ReactNode
   /** Reads status when the picker opens; polling already covers the selected workspace. */
@@ -79,9 +76,10 @@ export function WorkspaceBranchPicker({
     [environmentId]
   )
   const environmentName = useAppStoreKey('runtimeEnvironments', selectEnvironmentName)
-  const agentWorking = useAppStateValue(
+  const workspaceAgentWorking = useAppStateValue(
     (state) => selectWorktreeAgentActivitySummary(state, worktreeId).hasLiveWorking
   )
+  const agentWorking = workspaceAgentWorking || agentNotice !== undefined
   const showDirtyBlocker =
     statusKnown && !statusReadError && conflictOperation === 'unknown' && entries.length > 0
   const changedCount = useMemo(

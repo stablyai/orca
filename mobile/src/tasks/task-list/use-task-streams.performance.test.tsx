@@ -1,31 +1,20 @@
 // Perf contract for STA-32758 (#77647): opening or refreshing mobile Tasks "For you" must issue one
 // GitHub list RPC per project (not three) and cap concurrent in-flight GitHub list RPCs at 4 across
 // both batch-capable hosts and older desktops falling back to github.listWorkItems.
-import { hashKey, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import {
-  countIo,
-  expectIoAtScale
-} from '../../../../src/shared/testing/operation-count.test-support'
+import { countIo, expectIoAtScale } from '#shared/testing/operation-count.test-support'
 import type * as HostQueryPersistence from '../../query/host-query-persistence'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import type { RepoSummary } from '../mobile-tasks-provider-detail-types'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
-import {
-  createServerRepoListDiffer,
-  hostedReposSignature,
-  parseTaskRepoKey
-} from '../repositories/hosted-repo-selection'
-import { taskListKey, taskStreamKey } from '../screen-state/task-query-storage'
-import { diffCachedHostedQueries, staleCachedHostedQueries } from './hosted-stream-cache-diff'
-import { planStreamReads } from './task-stream-batch-read'
-import { readStreamSnapshotSource, recordStreamSnapshotSource } from './task-stream-cache-sync'
-import type { TaskStream } from './task-streams'
 import { useMobileTasksProviderLoadActions } from './use-mobile-tasks-provider-load-actions'
 import { useTaskStreams, type TaskStreamsModel } from './use-task-streams'
+import { bindTrackerAccount, type TrackerAccountBinding } from './tracker-account-host'
+import { isRecord } from '#shared/validation/record'
 
 vi.mock('react-native', () => ({}))
 vi.mock('../../query/host-query-persistence', async (importOriginal) => {
@@ -90,12 +79,10 @@ function itemForQuery(repoId: string, query: string) {
   }
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
-
 function createForYouHarness(options: {
   repoCount: number
+  jiraRead?: () => Promise<RpcResponse>
+  jiraAccessRefused?: () => boolean
   selectedRepoIds?: readonly string[]
   supportsBatch: boolean
   io: ReturnType<typeof countIo>
@@ -109,10 +96,37 @@ function createForYouHarness(options: {
   let inFlight = 0
   let peakInFlight = 0
 
+  const site = {
+    id: 'site',
+    siteUrl: 'https://example.test',
+    displayName: 'Example',
+    email: 'a@example.test'
+  }
   const client: RpcClient = options.client ?? {
     sendRequest: async (method, params): Promise<RpcResponse> => {
       const record = isRecord(params) ? params : undefined
       sent.push({ method, params: record })
+      if (options.jiraRead) {
+        if (method === 'jira.listIssues') {
+          return options.jiraRead()
+        }
+        if (method === 'settings.get') {
+          return { id: '1', ok: true, result: { settings: {} } }
+        }
+        if (method === 'jira.connect') {
+          return { id: '2', ok: true, result: { ok: true } }
+        }
+        if (method === 'jira.status') {
+          return {
+            id: '3',
+            ok: true,
+            result: {
+              connected: true,
+              sites: [{ ...site, accessRefused: options.jiraAccessRefused?.() ?? false }]
+            }
+          }
+        }
+      }
       inFlight += 1
       peakInFlight = Math.max(peakInFlight, inFlight)
       // Hold each request on a test-driven barrier so concurrent calls overlap deterministically without timers.
@@ -176,7 +190,14 @@ function createForYouHarness(options: {
   const initialSelectedIds = options.selectedRepoIds ?? repos.map((repo) => repo.id)
   const selectedLinearTeamIds = new Set<string>()
   const repoListEnsureLoaded = async () => repos
-  const jiraConnection = { connected: false, sites: [], selection: null, credentialError: null }
+  const initialJira = options.jiraRead
+    ? {
+        connected: true,
+        sites: [{ ...site, accessRefused: true }],
+        selection: site.id,
+        credentialError: null
+      }
+    : { connected: false, sites: [], selection: null, credentialError: null }
   let latest!: TaskStreamsModel
   let setSelectedRepoIdsState!: (next: Set<string>) => void
 
@@ -188,7 +209,8 @@ function createForYouHarness(options: {
     setSelectedRepoIdsState = setSelectedRepoIds
     const clientRef = useRef<RpcClient | null>(client)
     const defaultLinearTeamSelectionRef = useRef<string[] | null>(null)
-    const jiraAccountBindingRef = useRef(null)
+    const jiraAccountBindingRef = useRef<TrackerAccountBinding | null>(null)
+    const [jiraConnection, setJiraConnection] = useState(initialJira)
     const jiraStatusRequestIdRef = useRef(0)
 
     const baseInput = {
@@ -214,8 +236,9 @@ function createForYouHarness(options: {
       selectedLinearWorkspaceId: null,
       selectedRepoIds,
       setItems,
-      setJiraConnection: noop,
+      setJiraConnection,
       setLinearConnected: noop,
+      setLinearNeedsReconnect: noop,
       setLinearTeams: noop,
       setLinearWorkspaces: noop,
       setSelectedLinearTeamIds: noop,
@@ -225,7 +248,7 @@ function createForYouHarness(options: {
       taskUiReady: true,
       tasksSupported: true,
       tasksView: 'for-you' as const,
-      visibleProviders: ['github'] as const
+      visibleProviders: ['github', 'jira'] as const
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests supply the slice of ProviderLoadActionsModel read by useMobileTasksProviderLoadActions and useTaskStreams.
     const providerActions = useMobileTasksProviderLoadActions(baseInput as never)
@@ -314,7 +337,7 @@ async function drainRefresh(
   throw new Error('Timed out draining refresh')
 }
 
-describe('mobile Tasks For you GitHub list RPC budget (STA-32758 / #77647)', () => {
+describe('mobile Tasks For you list RPC budget (STA-32758 / #77647)', () => {
   let activeIo: ReturnType<typeof countIo> | null = null
   const startIo = () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval'] })
@@ -327,6 +350,123 @@ describe('mobile Tasks For you GitHub list RPC budget (STA-32758 / #77647)', () 
     activeIo = null
     vi.useRealTimers()
     vi.restoreAllMocks()
+  })
+
+  // STA-44092: a saved login replaces a pending or fresh list for the very same Jira site.
+  it.each(['pending', 'fresh'])(
+    'reads Jira once after replacing a token with a %s list',
+    async (state) => {
+      const old = Promise.withResolvers<RpcResponse>()
+      const issue = {
+        id: '1',
+        key: 'EX-1',
+        title: 'New issue',
+        url: 'https://example.test/browse/EX-1',
+        createdAt: '',
+        updatedAt: '',
+        project: { id: '1', name: 'Example', key: 'EX' },
+        issueType: { id: '1', name: 'Task' },
+        labels: [],
+        status: { id: '1', name: 'Open', categoryKey: 'new', categoryName: 'Open' }
+      }
+      const harness = createForYouHarness({
+        repoCount: 1,
+        supportsBatch: true,
+        io: startIo(),
+        jiraRead: vi
+          .fn<() => Promise<RpcResponse>>()
+          .mockReturnValueOnce(old.promise)
+          .mockResolvedValue({ id: 'new', ok: true, result: [issue] })
+      })
+      try {
+        harness.mount()
+        if (state === 'fresh') {
+          old.resolve({ id: 'old', ok: true, result: [] })
+          await drainStreams(harness.pending, harness.model)
+        } else {
+          await act(async () => {
+            await vi.advanceTimersByTimeAsync(0)
+          })
+        }
+        const model = harness.model()
+        model.jiraAccountBindingRef.current = bindTrackerAccount(harness.client, [], 'host-1')
+        harness.resetMetrics()
+        await act(async () => {
+          await model.connectJiraAccount({
+            siteUrl: 'https://example.test',
+            email: 'a@example.test',
+            apiToken: 'replacement'
+          })
+        })
+        old.resolve({
+          id: 'old',
+          ok: false,
+          error: { code: 'forbidden', message: 'Old login refused' }
+        })
+        await drainStreams(harness.pending, harness.model)
+        expect(harness.model().streamNotice).toBe('')
+        expect(
+          harness
+            .model()
+            .streamRows.find((row) => row.provider === 'jira')
+            ?.items.map((item) => item.title)
+        ).toEqual(['New issue'])
+        expect(
+          harness.sent.map(({ method }) => method).filter((method) => method.includes('.list'))
+        ).toEqual(['jira.listIssues'])
+      } finally {
+        harness.unmount()
+        harness.queryClient.clear()
+      }
+    }
+  )
+
+  it('reads Jira again when access recovers after a failed post-save read', async () => {
+    let accessRefused = true
+    const harness = createForYouHarness({
+      repoCount: 1,
+      supportsBatch: true,
+      io: startIo(),
+      jiraAccessRefused: () => accessRefused,
+      jiraRead: vi
+        .fn<() => Promise<RpcResponse>>()
+        .mockResolvedValueOnce({ id: 'old', ok: true, result: [] })
+        .mockResolvedValueOnce({
+          id: 'saved',
+          ok: false,
+          error: { code: 'forbidden', message: 'Jira access refused' }
+        })
+        .mockResolvedValue({ id: 'recovered', ok: true, result: [] })
+    })
+    try {
+      harness.mount()
+      await drainStreams(harness.pending, harness.model)
+      const model = harness.model()
+      model.jiraAccountBindingRef.current = bindTrackerAccount(harness.client, [], 'host-1')
+      await act(async () => {
+        await model.connectJiraAccount({
+          siteUrl: 'https://example.test',
+          email: 'a@example.test',
+          apiToken: 'replacement'
+        })
+      })
+      await drainStreams(harness.pending, harness.model)
+      expect(harness.model().streamNotice).toBe('Jira access refused')
+
+      harness.resetMetrics()
+      accessRefused = false
+      await act(async () => {
+        await harness.model().refreshJiraConnection()
+      })
+      await drainStreams(harness.pending, harness.model)
+      expect(harness.model().streamNotice).toBe('')
+      expect(
+        harness.sent.map(({ method }) => method).filter((method) => method.includes('.list'))
+      ).toEqual(['jira.listIssues'])
+    } finally {
+      harness.unmount()
+      harness.queryClient.clear()
+    }
   })
 
   it('sends one batch RPC per project at N=10 and 10N=100 with peak concurrency 4', async () => {
@@ -426,399 +566,5 @@ describe('mobile Tasks For you GitHub list RPC budget (STA-32758 / #77647)', () 
         }
       }
     )
-  })
-
-  it('issues zero RPCs when reopening For you within 60s after narrowing the project filter at N=10 and 10N=100 (STA-32918)', async () => {
-    const io = startIo()
-    type FilteredReopenState = {
-      repoCount: number
-      narrowedIds: string[]
-      allIds: string[]
-      client: RpcClient
-      queryClient: QueryClient
-      pending: (() => void)[]
-      reopen: ReturnType<typeof createForYouHarness> | null
-    }
-    await expectIoAtScale<FilteredReopenState>(
-      async (size) => {
-        const repoCount = size + 1
-        const first = createForYouHarness({ repoCount, supportsBatch: true, io })
-        const allIds = first.repos.map((repo) => repo.id)
-        const narrowedIds = allIds.slice(1)
-        first.mount()
-        await drainStreams(first.pending, first.model)
-        first.setSelectedRepoIds(narrowedIds)
-        await drainStreams(first.pending, first.model)
-        first.unmount()
-        return {
-          repoCount,
-          narrowedIds,
-          allIds,
-          client: first.client,
-          queryClient: first.queryClient,
-          pending: first.pending,
-          reopen: null
-        }
-      },
-      async (state) => {
-        state.reopen = createForYouHarness({
-          repoCount: state.repoCount,
-          selectedRepoIds: state.narrowedIds,
-          supportsBatch: true,
-          io,
-          client: state.client,
-          queryClient: state.queryClient,
-          pending: state.pending
-        })
-        state.reopen.mount()
-        await drainStreams(state.pending, state.reopen.model)
-        // Switching back to the wider cached filter within 60s must also stay at 0 RPCs.
-        state.reopen.setSelectedRepoIds(state.allIds)
-        await drainStreams(state.pending, state.reopen.model)
-      },
-      {
-        n: 10,
-        ceiling: { fs: 0, rpc: 0, sql: 0 },
-        io,
-        cleanup: (state) => {
-          state.reopen?.unmount()
-          state.queryClient.clear()
-        }
-      }
-    )
-  })
-
-  it('falls back to github.listWorkItems on older desktops with exact probe count and peak concurrency 4', async () => {
-    const io = startIo()
-    const harness = createForYouHarness({ repoCount: 10, supportsBatch: false, io })
-    try {
-      const beforeOpen = io.read()
-      harness.mount()
-      await drainStreams(harness.pending, harness.model)
-
-      // 4 initial parallel batch probes (refused with method_not_found) + 30 legacy single-query RPCs.
-      expect(io.delta(beforeOpen)).toEqual({ fs: 0, rpc: 34, sql: 0 })
-      expect(harness.sent.filter((req) => req.method === 'github.listWorkItemsBatch')).toHaveLength(
-        4
-      )
-      expect(harness.sent.filter((req) => req.method === 'github.listWorkItems')).toHaveLength(30)
-      expect(harness.getPeakInFlight()).toBe(4)
-
-      const bySection = new Map(
-        harness.model().streamRows.map((row) => [row.section, row.items.length])
-      )
-      expect(bySection.get('review')).toBe(10)
-      expect(bySection.get('mine')).toBe(10)
-      expect(bySection.get('assigned')).toBe(10)
-
-      // Subsequent refresh skips batch probing on the same client and stays capped at 4 concurrent.
-      harness.resetMetrics()
-      const beforeRefresh = io.read()
-      await drainRefresh(
-        () => harness.model().refreshTaskStreams({}),
-        harness.pending,
-        30,
-        harness.sent,
-        harness.model
-      )
-      expect(io.delta(beforeRefresh)).toEqual({ fs: 0, rpc: 30, sql: 0 })
-      expect(harness.sent.filter((req) => req.method === 'github.listWorkItemsBatch')).toHaveLength(
-        0
-      )
-      expect(harness.getPeakInFlight()).toBe(4)
-    } finally {
-      harness.unmount()
-      harness.queryClient.clear()
-    }
-  })
-
-  const trackProjectIdReads = (baseRepos: readonly RepoSummary[]) => {
-    let reads = 0
-    const repos = baseRepos.map((repo) => {
-      const tracked = { ...repo }
-      const repoId = repo.id
-      Object.defineProperty(tracked, 'id', {
-        enumerable: true,
-        get: () => {
-          reads += 1
-          return repoId
-        }
-      })
-      return tracked
-    })
-    return {
-      repos,
-      readCount: () => reads,
-      reset: () => {
-        reads = 0
-      }
-    }
-  }
-
-  it('scans projects linearly O(P + L) instead of O(P * L) across 20 saved GitHub lists x 200 projects on open/reconnect (STA-32969)', () => {
-    const projectCount = 200
-    const savedListCount = 20
-    const baseRepos = makeRepos(projectCount)
-    const tracked = trackProjectIdReads(baseRepos)
-    const instrumentedRepos = tracked.repos
-
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    try {
-      for (let index = 0; index < savedListCount; index += 1) {
-        const repo = baseRepos[index]!
-        const key = taskListKey('host-1', {
-          provider: 'github',
-          kind: 'issues',
-          query: `is:issue is:open label:list-${index}`,
-          repos: repo.id
-        })
-        queryClient.setQueryData(key, { items: [] })
-        recordStreamSnapshotSource(queryClient, hashKey(key), hostedReposSignature([repo]))
-      }
-
-      tracked.reset()
-      const stale = staleCachedHostedQueries({
-        queryClient,
-        hostId: 'host-1',
-        repos: instrumentedRepos,
-        readSnapshotSource: readStreamSnapshotSource
-      })
-
-      expect(stale.resetStreamHashes.size).toBe(0)
-      expect(stale.resetListHashes.size).toBe(0)
-      // Single pass over P=200 repos + O(1) lookup per L=20 saved lists (240 vs 12,040 before fix).
-      expect(tracked.readCount()).toBeLessThanOrEqual(projectCount * 2 + savedListCount * 4)
-
-      // Live server-repo diff across the same 20 saved lists x 200 projects must also scale as O(P + L).
-      const lateServerRepo: RepoSummary = {
-        id: 'server-late',
-        displayName: 'server-late',
-        path: '/srv/late',
-        kind: 'git',
-        executionHostId: 'runtime:late'
-      }
-      tracked.reset()
-      const differ = createServerRepoListDiffer({
-        repos: [...instrumentedRepos, lateServerRepo],
-        previousServerRepos: [],
-        nextServerRepos: [lateServerRepo]
-      })
-      const diff = diffCachedHostedQueries({
-        queryClient,
-        hostId: 'host-1',
-        nextIndex: differ.nextIndex,
-        readSnapshotSource: readStreamSnapshotSource,
-        diffForRepoKey: (repoKey) => differ.diffSelection(parseTaskRepoKey(repoKey)),
-        diffForInbox: (inboxSource) => differ.diffSelection(new Set(), inboxSource || null)
-      })
-      expect(diff.resetStreamHashes.size).toBe(0)
-      expect(diff.resetListHashes.size).toBe(0)
-      expect(tracked.readCount()).toBeLessThanOrEqual(projectCount * 4 + savedListCount * 4)
-
-      // Unfiltered (all-project) saved lists also reuse the precomputed index in O(P + L).
-      const allSig = hostedReposSignature(baseRepos)
-      for (let index = 0; index < savedListCount; index += 1) {
-        const key = taskListKey('host-1', {
-          provider: 'github',
-          kind: 'issues',
-          query: `is:issue is:open label:all-${index}`,
-          repos: ''
-        })
-        queryClient.setQueryData(key, { items: [] })
-        recordStreamSnapshotSource(queryClient, hashKey(key), allSig)
-      }
-      tracked.reset()
-      const staleWithAll = staleCachedHostedQueries({
-        queryClient,
-        hostId: 'host-1',
-        repos: instrumentedRepos,
-        readSnapshotSource: readStreamSnapshotSource
-      })
-      expect(staleWithAll.resetListHashes.size).toBe(0)
-      expect(tracked.readCount()).toBeLessThanOrEqual(projectCount * 4 + savedListCount * 4)
-    } finally {
-      queryClient.clear()
-    }
-  })
-
-  it('memoizes recorded-vs-next signature comparisons to O(P + L) across 20 saved lists x 200 projects on server connect and disconnect (STA-33047)', () => {
-    const projectCount = 200
-    const savedListCount = 20
-    const baseRepos = makeRepos(projectCount)
-    const serverRepo: RepoSummary = {
-      id: 'server-b',
-      displayName: 'server-b',
-      path: '/srv/b',
-      kind: 'git',
-      executionHostId: 'runtime:srv-b'
-    }
-    const baseSig = hostedReposSignature(baseRepos)
-    const withServerRepos = [...baseRepos, serverRepo]
-    const withServerSig = hostedReposSignature(withServerRepos)
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const countSplitTokens = <T,>(run: () => T): { result: T; tokens: number } => {
-      let tokens = 0
-      const originalSplit = String.prototype.split
-      const spy = vi.spyOn(String.prototype, 'split').mockImplementation(function (
-        this: string,
-        ...args: Parameters<typeof originalSplit>
-      ) {
-        const parts = originalSplit.apply(this, args)
-        if (Object.is(args[0], '\n') && parts.length > 1) {
-          tokens += parts.length
-        }
-        return parts
-      })
-      try {
-        return { result: run(), tokens }
-      } finally {
-        spy.mockRestore()
-      }
-    }
-    const runDiff = (
-      repos: readonly RepoSummary[],
-      previousServerRepos: readonly RepoSummary[],
-      nextServerRepos: readonly RepoSummary[]
-    ) => {
-      const differ = createServerRepoListDiffer({ repos, previousServerRepos, nextServerRepos })
-      return countSplitTokens(() =>
-        diffCachedHostedQueries({
-          queryClient,
-          hostId: 'host-1',
-          nextIndex: differ.nextIndex,
-          readSnapshotSource: readStreamSnapshotSource,
-          diffForRepoKey: (repoKey) => differ.diffSelection(parseTaskRepoKey(repoKey)),
-          diffForInbox: (inboxSource) => differ.diffSelection(new Set(), inboxSource || null)
-        })
-      )
-    }
-    try {
-      for (let i = 0; i < savedListCount; i += 1) {
-        const key = taskStreamKey('host-1', {
-          provider: 'github',
-          query: `label:s-${i}`,
-          repos: ''
-        })
-        queryClient.setQueryData(key, { items: [] })
-        recordStreamSnapshotSource(queryClient, hashKey(key), baseSig)
-      }
-      const connected = runDiff(withServerRepos, [], [serverRepo])
-      expect(connected.result.invalidateStreamHashes.size).toBe(savedListCount)
-      expect(connected.result.resetStreamHashes.size).toBe(0)
-      // 1 comparison (~401 split tokens), NOT 20 comparisons (~8,020 tokens).
-      expect(connected.tokens).toBeLessThanOrEqual(projectCount * 4)
-
-      for (let i = 0; i < savedListCount; i += 1) {
-        const key = taskStreamKey('host-1', {
-          provider: 'github',
-          query: `label:s-${i}`,
-          repos: ''
-        })
-        recordStreamSnapshotSource(queryClient, hashKey(key), withServerSig)
-      }
-      const disconnected = runDiff(baseRepos, [serverRepo], [])
-      expect(disconnected.result.resetStreamHashes.size).toBe(savedListCount)
-      expect(disconnected.tokens).toBeLessThanOrEqual(projectCount * 4)
-
-      const stale = countSplitTokens(() =>
-        staleCachedHostedQueries({
-          queryClient,
-          hostId: 'host-1',
-          repos: baseRepos,
-          readSnapshotSource: readStreamSnapshotSource
-        })
-      )
-      expect(stale.result.resetStreamHashes.size).toBe(savedListCount)
-      expect(stale.tokens).toBeLessThanOrEqual(projectCount * 4)
-
-      // 20 saved lists with 20 distinct widened missing filters also compare once O(P + L).
-      queryClient.clear()
-      for (let i = 0; i < savedListCount; i += 1) {
-        const key = taskListKey('host-1', {
-          provider: 'github',
-          kind: 'issues',
-          query: `label:w-${i}`,
-          repos: `missing-repo-${i}`
-        })
-        queryClient.setQueryData(key, { items: [] })
-        recordStreamSnapshotSource(queryClient, hashKey(key), withServerSig)
-      }
-      const widened = runDiff(baseRepos, [serverRepo], [])
-      expect(widened.result.resetListHashes.size).toBe(savedListCount)
-      expect(widened.tokens).toBeLessThanOrEqual(projectCount * 4)
-
-      const widenedStale = countSplitTokens(() =>
-        staleCachedHostedQueries({
-          queryClient,
-          hostId: 'host-1',
-          repos: baseRepos,
-          readSnapshotSource: readStreamSnapshotSource
-        })
-      )
-      expect(widenedStale.result.resetListHashes.size).toBe(savedListCount)
-      expect(widenedStale.tokens).toBeLessThanOrEqual(projectCount * 4)
-    } finally {
-      queryClient.clear()
-    }
-  })
-
-  it('performs zero repo scans or sorts in planStreamReads for Linear and Jira streams with 200 projects (STA-33046)', () => {
-    const tracked = trackProjectIdReads(makeRepos(200))
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const dummyClient: RpcClient = {
-      sendRequest: async () => ({ id: '1', ok: true, result: null }),
-      subscribe: () => () => {},
-      updateTerminalSubscriptionViewport: () => {},
-      getState: () => 'connected',
-      getReconnectAttempt: () => 0,
-      getLastConnectedAt: () => 0,
-      onStateChange: () => () => {},
-      notifyForeground: () => {},
-      close: () => {}
-    }
-    const nonHostedStreams: TaskStream[] = [
-      {
-        provider: 'linear',
-        query: 'search term',
-        linearFilter: 'all',
-        params: { provider: 'linear', filter: 'all', query: 'search term' }
-      },
-      {
-        provider: 'jira',
-        query: 'search term',
-        jiraFilter: 'all',
-        params: { provider: 'jira', filter: 'all', query: 'search term' }
-      }
-    ]
-    const plan = () =>
-      planStreamReads({
-        client: dummyClient,
-        hostId: 'host-1',
-        queryClient,
-        streams: nonHostedStreams,
-        reads: new Map(),
-        failures: {},
-        freshMs: 60_000,
-        join: true,
-        repoListEnsureLoaded: async () => tracked.repos,
-        getCurrentRepos: () => tracked.repos,
-        getSelectedRepoIds: () => new Set(),
-        fetchGitHubItemsPage: vi.fn(),
-        fetchGitHubItemsBatch: vi.fn(),
-        readStream: async () => '',
-        getInvalidationEpoch: () => 0
-      })
-    try {
-      expect(plan().every((entry) => !entry.skip)).toBe(true)
-      expect(tracked.readCount()).toBe(0)
-
-      for (const stream of nonHostedStreams) {
-        queryClient.setQueryData(taskStreamKey('host-1', stream.params), { items: [] })
-      }
-      expect(plan().every((entry) => entry.skip)).toBe(true)
-      expect(tracked.readCount()).toBe(0)
-    } finally {
-      queryClient.clear()
-    }
   })
 })

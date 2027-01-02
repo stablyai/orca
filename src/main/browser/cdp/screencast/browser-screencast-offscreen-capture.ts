@@ -1,6 +1,6 @@
 import type { WebContents } from 'electron'
-import { abortSignalReason } from '../../../../shared/concurrency/abort-signal-reason'
-import { sharedPromiseSettlementWaiters } from '../../../../shared/concurrency/promise-settlement-waiters'
+import { abortSignalReason } from '#shared/concurrency/abort-signal-reason'
+import { sharedPromiseSettlementWaiters } from '#shared/concurrency/promise-settlement-waiters'
 import { captureOffscreenPage } from '../../backends/offscreen-page-viewport-capture-gate'
 import { holdPaintUntilSettled, type CapturePaintHold } from '../debugger/guest-paint-hold'
 import {
@@ -39,7 +39,7 @@ export function hasActiveScreencastOffscreenCapture(webContents: WebContents): b
 }
 
 /** Tracks an offscreen capturePage on the page-wide lane with a bounded abandon deadline. */
-export function registerOffscreenNativeCapture(
+function registerOffscreenNativeCapture(
   webContents: WebContents,
   nativeCapture: Promise<unknown>,
   abandonMs: number
@@ -161,7 +161,7 @@ export async function waitForOffscreenCaptureBeforeViewportChange(
 }
 
 /** Waits until no earlier offscreen native capture is unsettled, aborting immediately on `signal`. */
-export function waitForOffscreenNativeCaptureLaneFree(
+function waitForOffscreenNativeCaptureLaneFree(
   webContents: WebContents,
   signal: AbortSignal,
   fallbackTimeoutMs: number

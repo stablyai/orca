@@ -20,7 +20,7 @@ import type {
   MobileGitStatusHostPayload,
   MobileGitStatusEntry
 } from '../git/git-status-reply-schema'
-import type { ConflictResolution } from '../../../../src/shared/source-control/listing/source-control-entry-actions'
+import type { ConflictResolution } from '#shared/source-control/listing/source-control-entry-actions'
 import {
   canOpenMobileGitStatusEntry,
   getMobileConflictResolutions,
@@ -52,26 +52,33 @@ export type MobileGitStatusEntryView = MobileGitStatusEntry & {
   conflictResolutions: ConflictResolution[]
   discardActionId: string
   resolveActionId: string
-  stageActionId: string
-  unstageActionId: string
 }
+
+// Kept per entry, so a row that did not change is not drawn again.
+const entryViews = new WeakMap<MobileGitStatusEntry, MobileGitStatusEntryView>()
 
 // File openers must use the same row canOpen rule as the list.
 export function buildMobileGitStatusEntryViews(
   entries: readonly MobileGitStatusEntry[]
 ): MobileGitStatusEntryView[] {
-  return entries.map((entry) => ({
-    ...entry,
-    canDiscard: isMobileGitDiscardableEntry(entry),
-    canOpen: canOpenMobileGitStatusEntry(entry),
-    canStage: isMobileGitStageableEntry(entry),
-    canUnstage: isMobileGitUnstageableEntry(entry),
-    conflictResolutions: getMobileConflictResolutions(entry),
-    discardActionId: `discard:${entry.path}`,
-    resolveActionId: `resolve:${entry.path}`,
-    stageActionId: `stage:${entry.path}`,
-    unstageActionId: `unstage:${entry.path}`
-  }))
+  return entries.map((entry) => {
+    const known = entryViews.get(entry)
+    if (known) {
+      return known
+    }
+    const view = {
+      ...entry,
+      canDiscard: isMobileGitDiscardableEntry(entry),
+      canOpen: canOpenMobileGitStatusEntry(entry),
+      canStage: isMobileGitStageableEntry(entry),
+      canUnstage: isMobileGitUnstageableEntry(entry),
+      conflictResolutions: getMobileConflictResolutions(entry),
+      discardActionId: `discard:${entry.path}`,
+      resolveActionId: `resolve:${entry.path}`
+    }
+    entryViews.set(entry, view)
+    return view
+  })
 }
 
 export type MobileBranchCompareState =
@@ -101,10 +108,6 @@ export const SOURCE_CONTROL_ACTION_ICONS: Record<MobileSourceControlActionIcon, 
 
 export const SELECTOR_RETRY_COUNT = 3
 export const SELECTOR_RETRY_DELAY_MS = 250
-
-export function wait(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
-}
 
 export function formatBranchLabel(
   branch: string | undefined,

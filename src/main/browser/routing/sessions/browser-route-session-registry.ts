@@ -1,4 +1,4 @@
-import { BrowserClientProfileMetadata } from '../../../../shared/browser/client-hosting/browser-client-profile-switch-protocol'
+import { BrowserClientProfileMetadata } from '#shared/browser/client-hosting/browser-client-profile-switch-protocol'
 import {
   deriveBrowserRoutePartition,
   type DerivedBrowserRoutePartition
@@ -23,6 +23,9 @@ import {
   assertBrowserRouteProxyEndpoint,
   prepareBrowserRouteSessionPolicy,
   sameBrowserRouteProxyEndpoint,
+  setBrowserRouteProxy,
+  verifyBrowserRouteProxy,
+  type BrowserRouteProxy,
   type BrowserRouteElectronSession
 } from './browser-route-session-policy'
 import type { BrowserRouteSessionRegistryDependencies } from './browser-route-session-registry-contract'
@@ -57,6 +60,74 @@ export class BrowserRouteSessionRegistry {
     this.derivePartition = dependencies.derivePartition ?? deriveBrowserRoutePartition
     this.maxLivePartitions = dependencies.maxLivePartitions ?? DEFAULT_MAX_LIVE_PARTITIONS
     this.maxPagesPerPartition = dependencies.maxPagesPerPartition ?? DEFAULT_MAX_PAGES_PER_PARTITION
+  }
+
+  async applyProxy(proxy: BrowserRouteProxy): Promise<void> {
+    const updates: Promise<void>[] = []
+    for (const state of this.live.values()) {
+      if (state.proxy === proxy && state.applied !== proxy.current) {
+        updates.push(this.applyCurrentProxy(state))
+      }
+    }
+    await Promise.all(updates)
+  }
+
+  private async applyCurrentProxy(state: PreparedPartition, verify = false): Promise<void> {
+    while (state.applied !== state.proxy.current) {
+      const target = state.proxy.current
+      if (!target.certificate) {
+        throw new Error('browser_route_partition_proxy_retarget')
+      }
+      state.applying ??= setBrowserRouteProxy(state.session, target, state.viewer)
+        .then(async () => {
+          if (verify) {
+            await verifyBrowserRouteProxy(state.session, target, state.viewer)
+          }
+          state.applied = target
+        })
+        .catch((error: unknown) => {
+          if (state.proxy.current === target) {
+            throw error
+          }
+        })
+        .finally(() => {
+          state.applying = undefined
+        })
+      await state.applying
+      if (!verify && this.live.get(state.partition) !== state) {
+        return
+      }
+    }
+  }
+
+  async restorePinnedProxies(): Promise<void> {
+    const states = [
+      ...this.live.values(),
+      ...Array.from(this.pending.values()).filter((p) => !p.admitted)
+    ]
+    await Promise.all(
+      states.map(async (state) => {
+        if (!state.proxy.current.certificate) {
+          return
+        }
+        const session =
+          'session' in state ? state.session : this.dependencies.getSession(state.partition)
+        // A round trip waits for the replacement network context to bind.
+        await session.resolveProxy('http://127.0.0.1/')
+        const current = 'session' in state ? state : await state.promise
+        // An apply started before the restart may have reached only the dead network service.
+        if (current.applying) {
+          await current.applying.catch(() => {})
+        }
+        if (
+          this.live.get(state.partition) === current ||
+          this.pending.get(state.partition) === state
+        ) {
+          current.applied = undefined
+          await this.applyCurrentProxy(current, !('session' in state))
+        }
+      })
+    )
   }
 
   /** Include preparing partitions so eviction cannot race admission. */
@@ -109,7 +180,7 @@ export class BrowserRouteSessionRegistry {
   }
 
   async preparePage(input: BrowserRoutePreparePageInput): Promise<BrowserRouteSessionHandle> {
-    assertBrowserRouteProxyEndpoint(input.proxyEndpoint)
+    assertBrowserRouteProxyEndpoint(input.proxy.current)
     assertBrowserRoutePreparedPageOwner(
       input.browserPageId,
       input.pageHostGeneration,
@@ -142,9 +213,16 @@ export class BrowserRouteSessionRegistry {
       () => rendererFence.assertCurrent(),
       metadata
     )
-    let state = this.live.get(derived.partition)
+    const state = this.live.get(derived.partition)
     if (state) {
       this.assertReusable(state, derived, input)
+      while (state.applied !== state.proxy.current) {
+        rendererFence.assertCurrent()
+        await this.applyCurrentProxy(state)
+        if (this.live.get(derived.partition) !== state) {
+          throw new Error('browser_route_partition_proxy_retarget')
+        }
+      }
       rendererFence.assertCurrent()
       return this.linkPage(
         state,
@@ -168,7 +246,7 @@ export class BrowserRouteSessionRegistry {
     const pendingState = {
       partition: derived.partition,
       bindingFingerprint: derived.bindingFingerprint,
-      proxyEndpoint: input.proxyEndpoint,
+      proxy: input.proxy,
       viewer: input.viewer ?? 'own-computer',
       promise,
       state: null,
@@ -195,6 +273,10 @@ export class BrowserRouteSessionRegistry {
     try {
       const state = await pending.promise
       pending.state = state
+      while (!pending.admitted && state.applied !== state.proxy.current) {
+        rendererFence.assertCurrent()
+        await this.applyCurrentProxy(state, true)
+      }
       rendererFence.assertCurrent()
       if (!pending.admitted) {
         this.live.set(state.partition, state)
@@ -226,9 +308,9 @@ export class BrowserRouteSessionRegistry {
   }
 
   private assertReusable(
-    state: Pick<PreparedPartition, 'bindingFingerprint' | 'proxyEndpoint' | 'viewer'>,
+    state: Pick<PreparedPartition, 'bindingFingerprint' | 'proxy' | 'viewer'>,
     derived: DerivedBrowserRoutePartition,
-    { proxyEndpoint, viewer = 'own-computer' }: BrowserRoutePreparePageInput
+    { proxy, viewer = 'own-computer' }: BrowserRoutePreparePageInput
   ): void {
     if (state.bindingFingerprint !== derived.bindingFingerprint) {
       // Re-pairing can change a live jar's owner; trust the persisted binding over its opening fingerprint.
@@ -237,7 +319,11 @@ export class BrowserRouteSessionRegistry {
       }
       state.bindingFingerprint = derived.bindingFingerprint
     }
-    if (!sameBrowserRouteProxyEndpoint(state.proxyEndpoint, proxyEndpoint)) {
+    if (
+      state.proxy !== proxy &&
+      (proxy.current.certificate ||
+        !sameBrowserRouteProxyEndpoint(state.proxy.current, proxy.current))
+    ) {
       throw new Error('browser_route_partition_proxy_retarget')
     }
     // What a partition sends through its host is set once, when it is made.
@@ -248,23 +334,26 @@ export class BrowserRouteSessionRegistry {
 
   private async preparePartition(
     derived: DerivedBrowserRoutePartition,
-    { identity, proxyEndpoint, viewer }: BrowserRoutePreparePageInput,
+    { identity, proxy, viewer }: BrowserRoutePreparePageInput,
     profileMetadata?: BrowserClientProfileMetadata
   ): Promise<PreparedPartition> {
     const { browserProfileId } = identity
+    const proxyEndpoint = proxy.current
     const session = await prepareBrowserRouteSessionPolicy({
       ...(profileMetadata ? { profileMetadata } : {}),
       partition: derived.partition,
       browserProfileId,
       proxyEndpoint,
       ...(viewer ? { viewer } : {}),
+      isCurrent: () => proxy.current === proxyEndpoint,
       dependencies: this.dependencies
     })
     return {
       partition: derived.partition,
       bindingFingerprint: derived.bindingFingerprint,
       browserProfileId,
-      proxyEndpoint,
+      proxy,
+      applied: proxyEndpoint,
       viewer: viewer ?? 'own-computer',
       session,
       pages: new BrowserRoutePreparedPageLedger(derived.partition, this.maxPagesPerPartition)

@@ -1,17 +1,26 @@
 // Page until the target renders, checking committed state after each page; stop on no progress, omission, page bound or aborted navigation.
 
 import { useCallback, useLayoutEffect, useReducer, useRef, useState } from 'react'
+import type { NativeChatCatchUp } from '../history/native-chat-catch-up'
 import type { NativeChatRailItem } from '../rail/native-chat-message-rail-items'
-import type { NativeChatOlderPageResult } from '../history/native-chat-pagination'
+import type { NativeChatOlderPageResult } from '@/runtime/native-chat/session-read/native-chat-pagination'
 
 /** Bound runaway paging beyond any expected session size. */
-export const NATIVE_CHAT_HISTORY_JUMP_MAX_PAGES = 1000
+const NATIVE_CHAT_HISTORY_JUMP_MAX_PAGES = 1000
 
 /** A rail pick, or the subagent a view shows, whose spawn may sit in older history. */
 export type NativeChatHistoryJumpTarget =
   | { kind: 'rail'; id: string }
   /** `budget` counts down the older pages it may read, shared by every try; spent, it is `budget-exhausted`. */
-  | { kind: 'item'; id: string; offset?: number; sequence?: number; budget?: { pages: number } }
+  | {
+      kind: 'item'
+      id: string
+      offset?: number
+      sequence?: number
+      budget?: { pages: number }
+      /** Open the closed turn that hides the message. */
+      unfold?: true
+    }
   | { kind: 'subagent'; agentId: string }
 
 /** What the committed transcript can do for a target now; `failed` means a page could not load, `budget-exhausted` means the page limit stopped before proving absence. */
@@ -25,7 +34,7 @@ export type HistoryJumpResult =
 
 export type NativeChatHistoryJumpStep = (
   target: NativeChatHistoryJumpTarget
-) => 'landed' | 'page' | 'stop'
+) => 'landed' | 'page' | 'stop' | 'unfolding'
 
 /** A rail pick lands once its message has a slot; an omitted one stops. */
 export function nativeChatRailJumpStep(
@@ -48,15 +57,23 @@ export function useNativeChatHistoryJump({
   step,
   sessionKey,
   readCurrent,
+  catchUp = null,
+  oldestSequence = Infinity,
   isVisible,
+  holdHistory,
   loadEarlier
 }: {
   step: NativeChatHistoryJumpStep
   /** A change abandons the jump: its target belongs to the previous session. */
   sessionKey: string
   readCurrent?: boolean
+  catchUp?: NativeChatCatchUp
+  /** The oldest loaded row; a waiting jump looks again only once older ones load, never as the tail grows. */
+  oldestSequence?: number
   /** Hiding the pane abandons the jump too: a hidden lane stops reading, so a page never lands. */
   isVisible: boolean
+  /** Keeps the pages a jump reads; called only once it reads one. */
+  holdHistory: () => void
   loadEarlier: () => Promise<NativeChatOlderPageResult>
 }): {
   pending: NativeChatHistoryJumpTarget | null
@@ -69,12 +86,26 @@ export function useNativeChatHistoryJump({
   const [pending, setPending] = useState<NativeChatHistoryJumpTarget | null>(null)
   const [, requestCommit] = useReducer((count: number) => count + 1, 0)
   const controllerRef = useRef<AbortController | null>(null)
-  const committedRef = useRef({ step, loadEarlier, readCurrent })
+  const committedRef = useRef({
+    step,
+    holdHistory,
+    loadEarlier,
+    readCurrent,
+    catchUp,
+    oldestSequence
+  })
   const commitWaitersRef = useRef(new Set<() => void>())
 
   // Read committed state; in-progress renders may be discarded.
   useLayoutEffect(() => {
-    committedRef.current = { step, loadEarlier, readCurrent }
+    committedRef.current = {
+      step,
+      holdHistory,
+      loadEarlier,
+      readCurrent,
+      catchUp,
+      oldestSequence
+    }
     const waiters = [...commitWaitersRef.current]
     commitWaitersRef.current.clear()
     for (const resolve of waiters) {
@@ -105,6 +136,7 @@ export function useNativeChatHistoryJump({
     ): Promise<HistoryJumpResult> => {
       const budget = target.kind === 'item' ? target.budget : undefined
       let retryAfterActivation = target.kind === 'subagent' || (target.kind === 'item' && !budget)
+      let unfolded = false
       let pages = 0
       for (;;) {
         if (signal.aborted) {
@@ -113,6 +145,14 @@ export function useNativeChatHistoryJump({
         const next = committedRef.current.step(target)
         if (next === 'landed') {
           return 'landed'
+        }
+        if (next === 'unfolding') {
+          if (unfolded) {
+            return 'missing'
+          }
+          unfolded = true
+          await nextCommit(signal)
+          continue
         }
         // A linked message may be newer than the warm tail, even when older history is exhausted.
         if (target.kind === 'item' && !budget && committedRef.current.readCurrent === false) {
@@ -128,9 +168,22 @@ export function useNativeChatHistoryJump({
         ) {
           return 'budget-exhausted'
         }
+        // Paging a return starts on its own must not draw older rows ahead of the newest ones.
+        if ((budget || target.kind === 'subagent') && committedRef.current.catchUp === 'waiting') {
+          const { oldestSequence: seen } = committedRef.current
+          do {
+            await nextCommit(signal, false)
+          } while (
+            !signal.aborted &&
+            committedRef.current.catchUp === 'waiting' &&
+            committedRef.current.oldestSequence >= seen
+          )
+          continue
+        }
         if (budget) {
           budget.pages -= 1
         }
+        committedRef.current.holdHistory()
         const result = await committedRef.current.loadEarlier()
         if (signal.aborted) {
           return 'aborted'

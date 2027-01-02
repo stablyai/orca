@@ -43,6 +43,7 @@ export function arrangeActivityItems<T extends { id: string; pluginKey?: string 
   return [...result, ...byId.values()]
 }
 
+/** `reordered` in the places its ids hold in `saved`; every other saved id stays put. */
 export function mergeActivityOrder(saved: string[], reordered: string[]): string[] {
   const available = new Set(reordered)
   const slots = [...new Set([...saved, ...reordered])]
