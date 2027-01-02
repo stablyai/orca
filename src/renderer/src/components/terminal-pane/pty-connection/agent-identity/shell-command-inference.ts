@@ -21,7 +21,6 @@ import type { PaneSessionBase } from '../pane-session-field-groups'
 export type ShellCommandInference = {
   reattachReplayPayloadHasCursorAgentSignal: boolean
   observeAcceptedShellCommandInput: (data: string) => void
-  shellCommandInferenceSuspendedUntilCommandEnd: boolean
   getAuthoritativePaneAgent: () => AgentType | undefined
   getPaneScopedRendererOwner: () => AgentType | undefined
   clearInferredInterruptWorkingTitle: () => void
@@ -46,12 +45,8 @@ type ShellCommandInferenceSession = PaneSessionBase &
     | 'requestKnownWindowsShiftEnterReconfirmation'
     | 'commandInferredPaneAgent'
     | 'hasFreshPaneAgentSurface'
-    | 'resetPendingShellCommandLine'
     | 'rememberCommandInferredPaneAgent'
-    | 'deletePendingShellCommandCharacter'
-    | 'deletePendingShellCommandWord'
-    | 'consumeShellCommandCsiSequence'
-    | 'appendPendingShellCommandInput'
+    | 'typedCommand'
     | 'paneStartup'
     | 'isFreshActivePaneAgentEntry'
     | 'neutralTerminalTitle'
@@ -76,32 +71,32 @@ export function installShellCommandInference(session: ShellCommandInferenceSessi
     if (session.commandInferredPaneAgent) {
       return
     }
+    const typed = session.typedCommand
     // Why: bytes typed inside a live agent TUI are prompt text, not shell
     // commands, even if they spell another agent binary name.
     if (session.hasFreshPaneAgentSurface()) {
-      session.resetPendingShellCommandLine()
+      typed.clear()
       return
     }
-    if (session.shellCommandInferenceSuspendedUntilCommandEnd) {
+    if (typed.suspended) {
       if (data.includes('\x03') || data.includes('\x15')) {
-        session.shellCommandInferenceSuspendedUntilCommandEnd = false
-        session.resetPendingShellCommandLine()
+        typed.suspended = false
+        typed.clear()
       }
       if (data.includes('\r') || data.includes('\n')) {
-        session.shellCommandInferenceSuspendedUntilCommandEnd = false
+        typed.suspended = false
       }
       return
     }
     if (data.length > MANUAL_AGENT_COMMAND_MAX_CHARS) {
-      session.resetPendingShellCommandLine()
-      session.shellCommandInferenceSuspendedUntilCommandEnd =
-        !data.includes('\r') && !data.includes('\n')
+      typed.clear()
+      typed.suspended = !data.includes('\r') && !data.includes('\n')
       return
     }
     for (let index = 0; index < data.length; index += 1) {
       const char = data[index]!
       if (char === '\r' || char === '\n') {
-        session.shellCommandInferenceSuspendedUntilCommandEnd = false
+        typed.suspended = false
         session.rememberCommandInferredPaneAgent()
         if (session.commandInferredPaneAgent) {
           return
@@ -109,33 +104,33 @@ export function installShellCommandInference(session: ShellCommandInferenceSessi
         continue
       }
       if (char === '\x7f' || char === '\b') {
-        session.deletePendingShellCommandCharacter()
+        typed.deleteCharacter()
         continue
       }
       if (char === '\x17') {
-        session.deletePendingShellCommandWord()
+        typed.deleteWord()
         continue
       }
       if (char === '\x03' || char === '\x15') {
-        session.resetPendingShellCommandLine()
+        typed.clear()
         continue
       }
       if (char === '\x1b') {
-        const nextIndex = session.consumeShellCommandCsiSequence(data, index)
+        const nextIndex = typed.consumeCsi(data, index)
         if (nextIndex !== null) {
           index = nextIndex - 1
           continue
         }
-        session.resetPendingShellCommandLine()
+        typed.clear()
         continue
       }
       if (char < ' ') {
-        session.resetPendingShellCommandLine()
+        typed.clear()
         continue
       }
       if (char >= ' ') {
-        session.appendPendingShellCommandInput(char)
-        if (session.shellCommandInferenceSuspendedUntilCommandEnd) {
+        typed.insert(char)
+        if (typed.suspended) {
           return
         }
       }

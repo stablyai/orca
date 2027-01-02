@@ -1,23 +1,16 @@
 import type { AgentStatusEntry, AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import type { AgentCompletionStatusSnapshot } from '../../agent-completion/agent-completion-coordinator-types'
 import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
+import type { TypedShellCommand } from './typed-shell-command'
 
 export type CommandInferredPaneAgent = {
   commandInferredPaneAgent: TerminalAgent | null
-  pendingShellCommandLine: string
-  pendingShellCommandCursor: number
+  typedCommand: TypedShellCommand
   commandInferredPaneAgentGeneration: number
-  resetPendingShellCommandLine: () => void
   rememberCommandInferredPaneAgent: () => void
   clearCommandInferredPaneAgent: () => void
   clearCommandInferredPaneAgentAfterPtySideEffects: () => void
-  appendPendingShellCommandInput: (text: string) => void
-  deletePendingShellCommandWord: () => void
   cancelSuspendedShellCommandInference: () => void
-  deletePendingShellCommandCharacter: () => void
-  deletePendingShellCommandCharacterAtCursor: () => void
-  movePendingShellCommandCursor: (delta: number) => void
-  consumeShellCommandCsiSequence: (data: string, index: number) => number | null
   getLivePaneAgentTitle: () => string | null
   isFreshActivePaneAgentEntry: (entry: AgentStatusEntry | undefined) => entry is AgentStatusEntry
   shouldSuppressTitleCompletionForFreshHook: (
