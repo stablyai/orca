@@ -14,11 +14,12 @@ import {
   creditAckWindow,
   releaseAckPendingHoldbackIfDrained
 } from './terminal-multiplex-ack-window'
-import type { TerminalOutputFrameChunk } from '../../terminal/terminal-output-frame-chunks'
 import {
-  markYieldedQueriesDiscardedInFrames,
-  replaySnapshotCoveredQueries
-} from './terminal-multiplex-yielded-queries'
+  dropQueuedOutputShownBySnapshot,
+  holdOutputLostAfterSnapshot,
+  noteSentImage
+} from './terminal-multiplex-recovery-image'
+import { replaySnapshotCoveredQueries } from './terminal-multiplex-yielded-queries'
 
 export function installMultiplexFlowControl(state: TerminalMultiplexConnection): void {
   const { runtime, streams } = state
@@ -31,12 +32,17 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
       stream.exitDrainTimer ||
       stream.ackRecoverySnapshotInFlight ||
       // Images bypass ACK windows, so one per drained window keeps a slow link from queueing them without bound.
-      stream.ackRecoveryAwaitedBytes > 0
+      stream.ackRecoveryAwaitedBytes > 0 ||
+      stream.recoveryRepeatTimer
     ) {
       return
     }
     stream.ackRecoverySnapshotInFlight = true
     stream.ackRecoveryImageOutdated = false
+    // The image shows all that was lost before it is taken.
+    stream.droppedThroughSeq = 0
+    const numbering = runtime.parts.output.outputSequences.numberingOf(stream.ptyId)
+    const imageBefore = stream.recoveryImage
     try {
       // Replace client history after dropped output; its retained history no longer reaches this screen.
       const carriesHistory = linkHasRoomForHistory(stream)
@@ -57,6 +63,18 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
       }
       // Overflow still queues, so batched covered output reaches the cutoff below instead of settling queries the viewer drops.
       stream.outputBatcher.flush()
+      const shown = stream.recoveryImage
+      if (
+        shown &&
+        shown !== imageBefore &&
+        shown.numbering === numbering &&
+        (serialized.seq ?? shown.seq) < shown.seq
+      ) {
+        // The viewer asked for an image meanwhile. That one is newer, and what it shows is no longer queued.
+        stream.ackPendingOutputOverflowed =
+          stream.ackRecoveryImageOutdated || holdOutputLostAfterSnapshot(state, stream, shown.seq)
+        return
+      }
       const displayMode = runtime.parts.views.getMobileDisplayMode(stream.ptyId)
       const publication = sendSnapshotFrames(
         (opcode, payload) =>
@@ -78,6 +96,10 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
             !stream.isMobile && runtime.parts.output.isMode2031Subscribed(stream.ptyId),
           truncatedByByteBudget: serialized.truncatedByByteBudget,
           scrollbackRows: serialized.scrollbackRows,
+          // The output that follows may start inside the escape sequence this image ends in.
+          pendingEscapeTailAnsi: stream.readsCoveredOutput
+            ? serialized.pendingEscapeTailAnsi
+            : undefined,
           data: serialized.data
         }
       )
@@ -91,22 +113,21 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
       if (!isMultiplexStreamAttached(state, stream)) {
         throw new Error('Remote terminal recovery snapshot stream detached.')
       }
+      let losesOutput = false
+      let escapeTail = serialized.pendingEscapeTailAnsi
       if (typeof serialized.seq === 'number') {
         const snapshotSeq = serialized.seq
-        const isCovered = (chunk: TerminalOutputFrameChunk): boolean =>
-          typeof chunk.seq === 'number' && chunk.seq <= snapshotSeq
-        markYieldedQueriesDiscardedInFrames(stream, stream.ackPendingOutput.filter(isCovered))
-        const retained = stream.ackPendingOutput.filter((chunk) => !isCovered(chunk))
-        stream.ackPendingOutput = retained
-        stream.ackPendingOutputBytes = retained.reduce(
-          (total, chunk) => total + chunk.bytes.byteLength,
-          0
-        )
-        releaseAckPendingHoldbackIfDrained(state, stream)
+        noteSentImage(state, stream, {
+          seq: snapshotSeq,
+          pendingEscapeTailAnsi: escapeTail,
+          numbering
+        })
+        escapeTail = dropQueuedOutputShownBySnapshot(state, stream, snapshotSeq)
+        losesOutput = holdOutputLostAfterSnapshot(state, stream, snapshotSeq)
       }
-      stream.ackPendingOutputOverflowed = stream.ackRecoveryImageOutdated
+      stream.ackPendingOutputOverflowed = stream.ackRecoveryImageOutdated || losesOutput
       stream.ackRecoveryHistoryOwed = !carriesHistory
-      replaySnapshotCoveredQueries(state, stream, [], serialized.seq)
+      replaySnapshotCoveredQueries(state, stream, [], serialized.seq, escapeTail)
     } catch (error) {
       if (!isMultiplexStreamAttached(state, stream) || stream.exitDrainTimer) {
         return

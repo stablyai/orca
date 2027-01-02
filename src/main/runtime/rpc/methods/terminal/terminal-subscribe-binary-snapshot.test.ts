@@ -17,7 +17,10 @@ import { buildResumeGapChunk } from './terminal-stream-replay'
 import { TerminalStreamResumeLedger } from './terminal-stream-resume-ledger'
 import { TerminalPublishedOutputRing } from '../../../terminal/output/terminal-published-output-ring'
 import { sendTerminalCreditRecoverySnapshot } from './terminal-subscribe-recovery-snapshot'
-import { publishTerminalSubscribeBinarySnapshot } from './terminal-subscribe-binary-snapshot'
+import {
+  publishTerminalSubscribeBinarySnapshot,
+  pushLiveOutput
+} from './terminal-subscribe-binary-snapshot'
 import type { TerminalOutputChunk } from './terminal-stream-types'
 import type {
   TerminalSubscribeBinaryState,
@@ -38,6 +41,12 @@ type PhonePublication = {
   pendingQuery?: TerminalReplyQuerySequence
   /** Output buffered while the snapshot was taken. */
   pendingOutput?: TerminalOutputChunk[]
+  /** Output from this position on that reaches the server only once the stream is live. */
+  lateFrom?: number
+  /** Arrives right before the other late output. */
+  lateFirst?: { data: string; rawLength: number }
+  /** Other clients of this subscription are not sent the escape their image ends in. */
+  isMobile?: boolean
 }
 
 function queryAt(data: string, startSeq: number): TerminalReplyQuerySequence {
@@ -64,14 +73,17 @@ async function publishToPhone({
   afterCut = AFTER_CUT,
   pendingQuery,
   creditRecovery,
-  pendingOutput = []
+  pendingOutput = [],
+  lateFrom,
+  lateFirst,
+  isMobile = true
 }: PhonePublication = {}): Promise<string[]> {
   const model = new HeadlessEmulator({ cols: 30, rows: 4 })
   await model.write(beforeCut)
   const snapshot = model.getSnapshot({ scrollbackRows: 0 })
   const escapeStart = beforeCut.lastIndexOf('\x1b')
   expect(snapshot.pendingEscapeTailAnsi).toBe(
-    escapeStart === -1 ? undefined : beforeCut.slice(escapeStart)
+    escapeStart === -1 || beforeCut.includes('\x07') ? undefined : beforeCut.slice(escapeStart)
   )
   const snapshotChunks: string[] = []
   const live: string[] = []
@@ -86,8 +98,9 @@ async function publishToPhone({
     pendingOutput,
     pendingOutputBytes: pendingOutput.reduce((total, chunk) => total + chunk.bytes, 0),
     pendingOutputOverflowed: false,
-    pendingQuerySequences: pendingQuery ? [pendingQuery] : [],
-    pendingQueryOverflowed: false,
+    pendingQuerySequences: pendingQuery && lateFrom === undefined ? [pendingQuery] : [],
+    // Too many queries while the snapshot was taken must not silence the late ones.
+    pendingQueryOverflowed: lateFrom !== undefined,
     lateRendererReadyPromise: null,
     abortRendererMountWait: () => {},
     outputBatcher: {
@@ -128,7 +141,7 @@ async function publishToPhone({
     clientId: undefined,
     viewer: { deviceId: undefined, followsHostRespawn: false },
     pairedDeviceId: undefined,
-    isMobile: true,
+    isMobile,
     supportsDesktopViewportClaims: false,
     supportsWriteUnavailable: false,
     missingHeadlessStateBeforeMobileFit: false,
@@ -160,7 +173,19 @@ async function publishToPhone({
     output.dispose()
   } else {
     await publishTerminalSubscribeBinarySnapshot(args, state, null)
-    live.push(afterCut)
+    if (lateFrom === undefined) {
+      live.push(afterCut)
+    } else {
+      const data = (beforeCut + afterCut).slice(lateFrom)
+      const seq = beforeCut.length + afterCut.length
+      state.pendingQuerySequences.push(...(pendingQuery ? [pendingQuery] : []))
+      const numbering = runtime.parts.output.outputSequences.numberingOf(args.ptyId)
+      if (lateFirst) {
+        const meta = { seq: lateFrom, rawLength: lateFirst.rawLength, transformed: true }
+        pushLiveOutput(state, numbering, { data: lateFirst.data, bytes: 0, meta })
+      }
+      pushLiveOutput(state, numbering, { data, bytes: 0, meta: { seq, rawLength: data.length } })
+    }
   }
   // The phone resets its xterm and writes `ESC[0m` + the snapshot, then live output.
   return [`\x1b[0m${snapshotChunks.join('')}`, ...live]
@@ -207,6 +232,59 @@ async function expectPhoneMatchesDesktop(
 }
 
 describe('phone terminal snapshot cut inside an escape', () => {
+  it.each([
+    ['nothing new', 'one\r\ntwo\r\n', '', true],
+    ['another line', 'one\r\ntwo\r\n', 'three', true],
+    ['the end of a color', BEFORE_CUT, AFTER_CUT, true],
+    ['the end of a color to a client that is no phone', BEFORE_CUT, AFTER_CUT, false]
+  ])(
+    'draws output once when the snapshot was ahead of it, and it adds %s',
+    async (_what, beforeCut, afterCut, isMobile) => {
+      const pendingQuery = queryAt('\x1b[6n', 5)
+      const { phone, cursorReplies } = await writePhone(
+        await publishToPhone({ beforeCut, afterCut, lateFrom: 5, pendingQuery, isMobile })
+      )
+      await expectPhoneMatchesDesktop(phone, beforeCut + afterCut)
+      expect(cursorReplies).toBe(1)
+    }
+  )
+
+  it.each([
+    ['a query the daemon saved', { data: '\x1b[6n', rawLength: 0 }],
+    ['output that was all taken out', { data: '', rawLength: 5 }]
+  ])('still draws late output once after %s', async (_what, lateFirst) => {
+    const { phone, cursorReplies } = await writePhone(
+      await publishToPhone({
+        beforeCut: 'one\r\ntwo\r\n',
+        afterCut: 'three',
+        lateFrom: 5,
+        lateFirst
+      })
+    )
+    await expectPhoneMatchesDesktop(phone, 'one\r\ntwo\r\nthree')
+    expect(cursorReplies).toBe(lateFirst.data ? 1 : 0)
+  })
+
+  it.each([
+    ['all of', 'one\r\n\x1b]52;c;aGk=\x07two', ' three'],
+    ['the start of', 'one\r\n\x1b]52;c;aG', 'k=\x07two three']
+  ])(
+    'writes the clipboard once when the snapshot was ahead of %s that output',
+    async (_part, beforeCut, afterCut) => {
+      const phone = createRendererParityTerminal({ cols: 30, rows: 4 })
+      const copied: string[] = []
+      phone.terminal.parser.registerOscHandler(52, (data) => {
+        copied.push(data)
+        return true
+      })
+      for (const data of await publishToPhone({ beforeCut, afterCut, lateFrom: 5 })) {
+        await writeToTerminal(phone.terminal, data)
+      }
+      expect(copied).toEqual(['c;aGk='])
+      expect(visibleRows(phone.terminal)[1]).toBe('two three')
+    }
+  )
+
   it('lets the next live chunk finish the escape instead of printing it', async () => {
     const { phone } = await writePhone(await publishToPhone())
     expect(visibleRows(phone.terminal)[1]).toBe('Error')

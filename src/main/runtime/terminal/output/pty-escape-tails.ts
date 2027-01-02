@@ -24,6 +24,11 @@ export class PtyEscapeTails {
     }
   }
 
+  /** The unfinished escape that all output so far ends in. */
+  tailOf(ptyId: string): string {
+    return this.tails.get(ptyId)?.tail ?? ''
+  }
+
   /** Advance the per-PTY partial-escape tail once and cache its boundary transition for immediate delivery handoff. */
   advance(ptyId: string, data: string): PublishedEscapeTail {
     const previous = this.tails.get(ptyId) ?? GROUND_PARTIAL_ESCAPE_TAIL_STATE

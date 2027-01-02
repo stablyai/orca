@@ -48,6 +48,7 @@ export async function initializeMultiplexStream(
     supportsEndpointLossNotice:
       request.capabilities?.writeUnavailable === 1 && request.capabilities.endpointLossNotice === 1,
     inputSessionId: request.capabilities?.inputAck === 1 ? (request.inputSessionId ?? null) : null,
+    readsCoveredOutput: request.capabilities?.coveredOutput === 1,
     supportsQueryReplyInputFlag: request.capabilities?.inputQueryReplyFlag === 1,
     unsequencedInputTail: Promise.resolve(),
     outputPaused: false,
@@ -71,6 +72,10 @@ export async function initializeMultiplexStream(
     yieldedQueries: [],
     yieldedQueryScan: EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE,
     ackRecoveryHistoryOwed: false,
+    recoveryImage: null,
+    outputBeforeQueue: null,
+    droppedThroughSeq: 0,
+    recoveryRepeats: 0,
     pendingOutput: [],
     pendingOutputBytes: 0,
     pendingOutputOverflowed: false,

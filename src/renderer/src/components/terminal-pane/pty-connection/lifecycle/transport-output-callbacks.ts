@@ -155,11 +155,12 @@ export function bindCaptureTransportOutputCallbacks(
         },
         onData: (data: string, meta?: PtyDataMeta): void => {
           if (isCurrent()) {
-            if (data.length > 0) {
+            const sentText = meta?.coveredOutput ?? data
+            if (sentText.length > 0) {
               session.startupTiming?.mark('liveData')
             }
-            processExitState.detector?.observe(data)
-            processExitState.wslDistroNotFound?.observe(data)
+            processExitState.detector?.observe(sentText)
+            processExitState.wslDistroNotFound?.observe(sentText)
             session.dataCallback(data, meta, generation)
           }
         },

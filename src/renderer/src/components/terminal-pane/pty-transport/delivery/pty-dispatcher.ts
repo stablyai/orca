@@ -45,6 +45,11 @@ export type PtyDataMeta = {
   midEscape?: true | 'unknown'
   /** A host image that arrived after this held chunk already shows the output up to here. */
   coveredThroughSeq?: number
+  /**
+   * What the program sent, where the host sent `data` instead because an image shows it. Only detectors that
+   * look for text read it: never the terminal, the history, or what acts on bells, titles and the like.
+   */
+  coveredOutput?: string
 }
 
 /** Sidecar PTY-data observers, invoked AFTER the primary handler so a side-effect-only watcher can't delay xterm rendering. */

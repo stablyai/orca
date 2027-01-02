@@ -6,7 +6,11 @@ import {
 import type { RuntimeTerminalDataMeta } from '../../../terminal/output/runtime-terminal-stream-consumers'
 import type { TerminalMultiplexConnection } from './terminal-multiplex-connection'
 import type { TerminalMultiplexStream, TerminalOutputChunk } from './terminal-stream-types'
-import type { TerminalOutputFrameChunk } from '../../terminal/terminal-output-frame-chunks'
+import {
+  cutOutputFrame,
+  standInOutputFrame,
+  type TerminalOutputFrameChunk
+} from '../../terminal/terminal-output-frame-chunks'
 import { encodeTerminalStreamText } from '#shared/terminal/stream/terminal-stream-protocol'
 import { getOutputAfterSnapshotSeq } from './terminal-stream-replay'
 
@@ -49,10 +53,13 @@ export function recordYieldedTerminalQueries(
   }
   // Why: frames split large events with per-slice seqs, so settle by each query's own end seq; transformed text can't map offsets to seq.
   const mapsToSeq = (meta.rawLength ?? data.length) === data.length
+  const isBehindImage =
+    meta.seq - (meta.rawLength ?? data.length) < (stream.recoveryImage?.seq ?? 0)
   const { queries, state } = scanTerminalReplyQuerySequences(
     data,
     meta.seq - data.length,
-    mapsToSeq ? stream.yieldedQueryScan : EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
+    mapsToSeq ? stream.yieldedQueryScan : EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE,
+    isBehindImage ? { ascii: false, anyReport: true } : undefined
   )
   stream.yieldedQueryScan = mapsToSeq ? state : EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
   const at = Date.now()
@@ -60,7 +67,7 @@ export function recordYieldedTerminalQueries(
     const seq = mapsToSeq ? query.endSeq : meta.seq
     if (isStatelessRendererReplyCsiQuery(query.data)) {
       stream.yieldedQueries.push({ seq, data: query.data, at })
-    } else if (stream.buffering && !isMode2031Change(query.data)) {
+    } else if ((stream.buffering || isBehindImage) && !isMode2031Change(query.data)) {
       stream.yieldedQueries.push({ seq, data: query.data, at, stateful: true })
     }
   }
@@ -111,9 +118,26 @@ function markYieldedQueriesDiscarded(
   }
 }
 
+/** Queries in late output that the last image already shows. The viewer's screen is still that image, so it can answer stateful ones too. */
+export function oweQueriesBehindImage(
+  stream: TerminalMultiplexStream,
+  startSeq: number,
+  throughSeq: number
+): ReplayedTerminalQuery[] {
+  const owed = stream.yieldedQueries.filter(
+    (query) => query.seq > startSeq && query.seq <= throughSeq
+  )
+  for (const query of owed) {
+    query.discarded = true
+    delete query.stateful
+  }
+  return owed.map(({ seq, data }) => ({ seq, data }))
+}
+
 /** Drop snapshot-buffered output unsent; its owed queries replay after the next covering snapshot. */
 export function discardPendingMultiplexOutput(stream: TerminalMultiplexStream): void {
   markYieldedQueriesDiscarded(stream)
+  stream.droppedThroughSeq = stream.pendingOutput.at(-1)?.meta?.seq ?? stream.droppedThroughSeq
   stream.pendingOutput.splice(0)
   stream.pendingOutputBytes = 0
   stream.pendingOutputOverflowed = false
@@ -139,6 +163,46 @@ export function markYieldedQueriesDiscardedInFrames(
   }
 }
 
+export function outputFrameText(frame: TerminalOutputFrameChunk): string {
+  return readOutputFrame(frame).data
+}
+
+function readOutputFrame(frame: TerminalOutputFrameChunk): {
+  data: string
+  coveredOutput?: string
+} {
+  // Seqs count UTF-16 units. Buffer keeps a leading byte order mark, which TextDecoder drops, shifting every position.
+  const text = Buffer.from(frame.bytes).toString('utf8')
+  return frame.opcode === undefined ? { data: text } : JSON.parse(text)
+}
+
+/** Splits a held frame where the snapshot ends; one frame can join output from both sides of it. */
+export function cutFrameAtSnapshot(
+  stream: TerminalMultiplexStream,
+  frame: TerminalOutputFrameChunk,
+  snapshotSeq: number
+): { covered: string; rest: TerminalOutputFrameChunk } {
+  // Rewritten output (OutputSpan) has no character positions to cut at.
+  if (typeof frame.seq !== 'number' || (frame.opcode !== undefined && !frame.isCutBehindImage)) {
+    return { covered: '', rest: frame }
+  }
+  let covered = snapshotSeq - (frame.seq - frame.displayLength)
+  if (covered <= 0) {
+    return { covered: '', rest: frame }
+  }
+  const { data: text, coveredOutput = '' } = readOutputFrame(frame)
+  if (/^[\ud800-\udbff][\udc00-\udfff]/.test(text.slice(covered - 1, covered + 1))) {
+    // The snapshot cannot show half a character, so the viewer still needs the whole one.
+    covered -= 1
+  }
+  markYieldedQueriesDiscarded(stream, snapshotSeq)
+  const shown = text.slice(0, covered)
+  return {
+    covered: shown,
+    rest: cutOutputFrame(text.slice(covered), coveredOutput + shown, frame.seq)
+  }
+}
+
 function isSnapshotQueryReplayFrame(frame: TerminalOutputFrameChunk): boolean {
   return frame.replayedQuery !== undefined || frame.replayedEscapeTail === true
 }
@@ -158,6 +222,73 @@ function purgeQueuedSnapshotQueryReplays(stream: TerminalMultiplexStream): void 
   markYieldedQueriesDiscardedInFrames(stream, purged)
 }
 
+export function queryReplayFrames(
+  stream: TerminalMultiplexStream,
+  replays: readonly ReplayedTerminalQuery[],
+  pendingEscapeTailAnsi: string | undefined,
+  isOutputNext = true
+): TerminalOutputFrameChunk[] {
+  // Seq-less output survives the viewer's snapshot cutoff; retain host-only settlement until actually sent.
+  const frames: TerminalOutputFrameChunk[] = replays.map((query, index) => {
+    const data = index === 0 && pendingEscapeTailAnsi ? `\x18${query.data}` : query.data
+    return { ...serverTextFrame(stream, data), replayedQuery: query }
+  })
+  if (pendingEscapeTailAnsi && isOutputNext) {
+    // Cancel only the snapshot's partial parser command around queries, then restore it for the untouched live suffix.
+    frames.push(escapeTailFrame(stream, pendingEscapeTailAnsi))
+  }
+  return frames
+}
+
+function serverTextFrame(stream: TerminalMultiplexStream, data: string): TerminalOutputFrameChunk {
+  return stream.readsCoveredOutput
+    ? standInOutputFrame(data)
+    : { bytes: encodeTerminalStreamText(data), displayLength: data.length }
+}
+
+export function escapeTailFrame(
+  stream: TerminalMultiplexStream,
+  tail: string
+): TerminalOutputFrameChunk {
+  return { ...serverTextFrame(stream, tail), replayedEscapeTail: true }
+}
+
+/** Queries in output dropped behind a snapshot the viewer asked for, which leaves the ACK queue in place: they follow it. */
+export function replayQueriesDroppedBehindRequestedSnapshot(
+  connection: TerminalMultiplexConnection,
+  stream: TerminalMultiplexStream,
+  pendingEscapeTailAnsi?: string
+): void {
+  if (stream.droppedThroughSeq > 0 && !stream.outputPaused) {
+    // Output behind the lost part must wait: only a recovery snapshot shows that part to every viewer.
+    stream.ackPendingOutputOverflowed = true
+    connection.flushAckPendingOutput(stream)
+  }
+  if (stream.ackPendingOutputOverflowed) {
+    // The recovery snapshot that is due replays them.
+    return
+  }
+  const cutoff = Date.now() - YIELDED_QUERY_MAX_AGE_MS
+  const queued = stream.ackPendingOutput
+  const lastQueuedSeq = Math.max(...queued.map(({ seq }) => seq ?? 0), 0)
+  // Everything queued still goes out, with its queries.
+  const owed = stream.yieldedQueries.filter(
+    (query) =>
+      query.discarded &&
+      !query.stateful &&
+      query.at >= cutoff &&
+      query.seq > lastQueuedSeq &&
+      !queued.some(
+        ({ replayedQuery }) => replayedQuery?.seq === query.seq && replayedQuery.data === query.data
+      )
+  )
+  const replays = owed.map(({ seq, data }) => ({ seq, data }))
+  const frames = replays.length > 0 ? queryReplayFrames(stream, replays, pendingEscapeTailAnsi) : []
+  for (const frame of frames) {
+    connection.queueOrSendOutput(stream, frame)
+  }
+}
+
 /** Snapshots preserve cells, not queries; replay covered queries through the viewer's ordered parser. */
 export function replaySnapshotCoveredQueries(
   connection: TerminalMultiplexConnection,
@@ -170,7 +301,12 @@ export function replaySnapshotCoveredQueries(
     return
   }
   purgeQueuedSnapshotQueryReplays(stream)
-  if (stream.yieldedQueries.length === 0) {
+  const signalFrames = stream.ackPendingOutput.findLastIndex(({ isSignals }) => isSignals) + 1
+  // Signals cancel the escape that the image ends in.
+  const owesEscapeTail =
+    Boolean(pendingEscapeTailAnsi) &&
+    stream.ackPendingOutput.some((frame) => frame.isSignals && frame.displayLength > 0)
+  if (stream.yieldedQueries.length === 0 && !owesEscapeTail) {
     return
   }
   const isDiscardedCovered = (query: YieldedTerminalQuery): boolean =>
@@ -215,26 +351,16 @@ export function replaySnapshotCoveredQueries(
       }
     }
   }
-  if (replays.length === 0) {
+  if (replays.length === 0 && !owesEscapeTail) {
     return
   }
-  // Seq-less output survives the viewer's snapshot cutoff; retain host-only settlement until actually sent.
-  const frames: TerminalOutputFrameChunk[] = replays.map((query, index) => {
-    const data = index === 0 && pendingEscapeTailAnsi ? `\x18${query.data}` : query.data
-    return {
-      bytes: encodeTerminalStreamText(data),
-      displayLength: data.length,
-      replayedQuery: query
-    }
-  })
-  if (pendingEscapeTailAnsi) {
-    // Cancel only the snapshot's partial parser command around queries, then restore it for the untouched live suffix.
-    frames.push({
-      bytes: encodeTerminalStreamText(pendingEscapeTailAnsi),
-      displayLength: pendingEscapeTailAnsi.length,
-      replayedEscapeTail: true
-    })
+  const image = stream.recoveryImage
+  const isOutputNext = !image || stream.ackPendingOutput.some(({ seq }) => seq !== undefined)
+  if (!isOutputNext) {
+    // More that the image shows may still arrive, so the escape waits for output past the image.
+    image.needsResume = true
   }
+  const frames = queryReplayFrames(stream, replays, pendingEscapeTailAnsi, isOutputNext)
   if (
     stream.outputPaused ||
     (stream.ackPendingOutput.length === 0 && !stream.ackPendingOutputOverflowed)
@@ -245,7 +371,7 @@ export function replaySnapshotCoveredQueries(
     return
   }
   // Snapshots bypass the ACK queue; replays must lead it to follow the snapshot, not output queued before it.
-  stream.ackPendingOutput.unshift(...frames)
+  stream.ackPendingOutput.splice(signalFrames, 0, ...frames)
   for (const frame of frames) {
     stream.ackPendingOutputBytes += frame.bytes.byteLength
   }

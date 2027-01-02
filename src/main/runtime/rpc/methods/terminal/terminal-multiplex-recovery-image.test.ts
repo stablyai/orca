@@ -1,0 +1,79 @@
+import { expect, it, vi } from 'vitest'
+import {
+  TerminalStreamOpcode,
+  decodeTerminalStreamText
+} from '#shared/terminal/stream/terminal-stream-protocol'
+import { connectionWithSixBytesOfCredit } from './terminal-multiplex-connection-fixture'
+
+const NOW = 1_000
+
+it('does not repaint with an image older than the one the viewer has', async () => {
+  const { state, events, runtime, open } = connectionWithSixBytesOfCredit()
+  state.ackTotalWindowBytes = 8 * 1024 * 1024
+  const stream = await open(1)
+  const captured = Promise.withResolvers<void>()
+  const image = (data: string, seq: number) =>
+    ({ data, cols: 80, rows: 24, seq, source: 'headless' }) as const
+  runtime.parts.ingestion.onPtyData(stream.ptyId, 'old new', NOW)
+  vi.spyOn(runtime.parts.screens, 'serializeAuthoritativeTerminalBuffer')
+    .mockImplementationOnce(async () => {
+      await captured.promise
+      return image('old', 3)
+    })
+    .mockResolvedValueOnce(image('old new', 7))
+  stream.ackPendingOutputOverflowed = true
+  const recovery = state.sendAckRecoverySnapshot(stream)
+  await state.sendRequestedSnapshot(stream, {})
+  captured.resolve()
+  await recovery
+
+  // The app skips output up to its last image, so 'new' would be gone.
+  expect(events.filter((event) => Array.isArray(event) && event[1].startsWith('old'))).toEqual([
+    [1, 'old new']
+  ])
+})
+
+// The image was taken at 500, but the server lost the connection after 300; the lost 200 never arrive.
+it.each([
+  ['reattaches to it', { value: 520, generation: 'continued', connection: 2 }],
+  ['starts another', { value: 0, generation: 'reset', connection: 2 }]
+] as const)('draws new output after the server loses its daemon and %s', async (_how, attached) => {
+  const { state, events, runtime, open, receive } = connectionWithSixBytesOfCredit()
+  state.ackTotalWindowBytes = 8 * 1024 * 1024
+  const stream = await open(1)
+  const { ingestion, output, screens } = runtime.parts
+  screens.synchronizePtyOutputSequenceFromProvider(stream.ptyId, {
+    value: 0,
+    generation: 'reset',
+    connection: 1
+  })
+  ingestion.onPtyData(stream.ptyId, 'x'.repeat(300), NOW)
+  stream.outputBatcher.flush()
+  receive(stream, TerminalStreamOpcode.Ack, { bytes: 300 })
+  vi.spyOn(screens, 'serializeAuthoritativeTerminalBuffer').mockResolvedValueOnce({
+    data: 'x'.repeat(500),
+    cols: 80,
+    rows: 24,
+    seq: 500,
+    source: 'headless'
+  })
+  stream.ackPendingOutputOverflowed = true
+  await state.sendAckRecoverySnapshot(stream)
+  output.outputSequences.noteEndpointLoss(stream.ptyId, 1)
+  screens.synchronizePtyOutputSequenceFromProvider(stream.ptyId, attached, 300)
+  const seqs: unknown[] = []
+  const { sendFrame } = state
+  state.sendFrame = (id, opcode, payload, ...rest) => {
+    if (opcode === TerminalStreamOpcode.SnapshotStart) {
+      seqs.push(JSON.parse(decodeTerminalStreamText(payload!)).seq)
+    }
+    return sendFrame(id, opcode, payload, ...rest)
+  }
+  events.length = 0
+  ingestion.onPtyData(stream.ptyId, 'NEW OUTPUT', NOW)
+  stream.outputBatcher.flush()
+
+  await vi.waitFor(() => expect(JSON.stringify(events)).toContain('NEW OUTPUT'))
+  // The app ignores output up to its last image's position, so it needs an image in the new numbering.
+  expect(seqs).toEqual([310])
+})

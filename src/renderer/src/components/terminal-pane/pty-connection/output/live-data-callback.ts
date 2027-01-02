@@ -74,6 +74,10 @@ type LiveDataCallbackSession = PaneSessionBase &
     | 'requestHiddenOutputRestoreIfNeeded'
   >
 
+function isOnlyForTextDetectors(meta: PtyDataMeta | undefined): boolean {
+  return meta?.coveredOutput !== undefined && meta.seq === undefined
+}
+
 function newerImageShowsAll(meta: PtyDataMeta): boolean {
   return meta.seq !== undefined && meta.seq <= (meta.coveredThroughSeq ?? 0)
 }
@@ -159,15 +163,16 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
       meta = placeEarlyAttachOutput(session.earlyOutput, meta)
       arrivedMeta = meta
     }
+    const sentText = meta?.coveredOutput ?? data
     // A cap sentinel carries no bytes but stands for output the PTY printed.
-    if (data.length > 0 || meta?.droppedOutput === true) {
+    if (sentText.length > 0 || meta?.droppedOutput === true) {
       session.hasReceivedPtyOutput = true
       session.restoreFlood.noteOutput()
       recordAgentHibernationPaneOutput(session.cacheKey)
       // Why: output is what arms a foreground read: an agent start always prints, and its exit redraws the prompt.
       session.agentCompletionCoordinator.observeOutputActivity()
     }
-    session.observeStartupDraftPasteReadiness(data)
+    session.observeStartupDraftPasteReadiness(sentText)
     session.resetHiddenOutputRestoreIfPtyChanged()
     session.observeLiveMode2031Chunk(data)
     // A gap before a chunk the newer image covers is healed by that image.
@@ -190,7 +195,7 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
     observeTerminalBracketedPasteModeOutput(session.pane.terminal, data)
     // Why: under main side-effect authority these facts arrive via pty:sideEffect; byte-scanning here would double-fire. Remote PTYs / kill-switch-off keep this path.
     if (!session.mainSideEffectAuthority) {
-      for (const link of session.observeTerminalGitHubPRLink(data)) {
+      for (const link of session.observeTerminalGitHubPRLink(sentText)) {
         useAppStore.getState().observeTerminalGitHubPullRequestLink(session.deps.worktreeId, link, {
           tabId: session.deps.tabId,
           paneKey: makePaneKey(session.deps.tabId, session.pane.leafId),
@@ -200,10 +205,14 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
       }
       session.commandLifecycle.handlePtyData(data)
     }
-    session.commandCodeOutputStatusDetector?.observe(data)
-    const codexBackfillNotice = session.codexBackfillErrorDetector?.observe(data)
+    session.commandCodeOutputStatusDetector?.observe(sentText)
+    const codexBackfillNotice = session.codexBackfillErrorDetector?.observe(sentText)
     if (codexBackfillNotice) {
       session.reportError(codexBackfillNotice)
+    }
+    if (!data && isOnlyForTextDetectors(meta)) {
+      session.schedulePendingStartupCommandDelivery()
+      return
     }
     // Why: split panes have visible-but-inactive panes the user watches; throttle only when the pane or whole document is hidden.
     const foreground =

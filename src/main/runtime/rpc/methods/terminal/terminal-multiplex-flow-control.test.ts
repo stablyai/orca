@@ -1,11 +1,8 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  type TerminalStreamFrame,
   TerminalStreamOpcode,
   decodeTerminalInputAck,
-  decodeTerminalStreamFrame,
   decodeTerminalStreamText,
-  encodeTerminalStreamJson,
   encodeTerminalStreamText
 } from '#shared/terminal/stream/terminal-stream-protocol'
 import {
@@ -13,102 +10,19 @@ import {
   markHiddenRendererPty
 } from '../../../../pty/delivery/pty-hidden-delivery-gate'
 import { HeadlessEmulator } from '../../../../daemon/emulation/headless-emulator'
-import { partialRuntimeStore } from '../../../construction/test-context/runtime-store-partial-fixture'
-import { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RuntimePtyController } from '../../../terminal/lifecycle/runtime-pty-controller-contract'
-import { installMultiplexCleanup } from './terminal-multiplex-cleanup'
-import type { TerminalMultiplexConnection } from './terminal-multiplex-connection'
-import { installMultiplexFlowControl } from './terminal-multiplex-flow-control'
-import { installMultiplexFrameDelivery } from './terminal-multiplex-frame-delivery'
-import { installMultiplexSlotFrames } from './terminal-multiplex-slot-frames'
-import { initializeMultiplexStream } from './terminal-multiplex-stream-initialization'
+import { publishMultiplexInitialSnapshot } from './terminal-multiplex-initial-snapshot'
 import type { TerminalMultiplexStream } from './terminal-stream-types'
+import {
+  connectionWithSixBytesOfCredit,
+  frameText,
+  isOutput
+} from './terminal-multiplex-connection-fixture'
 
 afterEach(() => {
   vi.useRealTimers()
   _resetHiddenRendererPtyDeliveryGateForTest()
 })
-
-function connectionWithSixBytesOfCredit() {
-  const events: unknown[] = []
-  const outputSeqs: number[] = []
-  const inputAck = Promise.withResolvers<TerminalStreamFrame>()
-  const runtime = new OrcaRuntimeService(partialRuntimeStore({ getSettings: () => ({}) }))
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: installers populate the connection before any frames arrive.
-  const state = {
-    runtime,
-    streams: new Map(),
-    pendingPtyWaitControllers: new Map(),
-    registerBinaryStreamHandler: () => () => {},
-    ackTotalWindowBytes: 6,
-    ackTotalInFlightBytes: 0,
-    ackTotalHoldbackBytes: 0,
-    linkEstimate: { enabled: false },
-    cursor: 1,
-    emit: (event: unknown) => events.push(event),
-    sendBinary: (bytes: Uint8Array) => {
-      const frame = decodeTerminalStreamFrame(bytes)!
-      if (frame.opcode === TerminalStreamOpcode.InputAck) {
-        inputAck.resolve(frame)
-        return true
-      }
-      outputSeqs.push(frame.seq)
-      events.push([frame.streamId, decodeTerminalStreamText(frame.payload)])
-      return true
-    }
-  } as unknown as TerminalMultiplexConnection
-  installMultiplexFrameDelivery(state)
-  installMultiplexFlowControl(state)
-  installMultiplexCleanup(state)
-  installMultiplexSlotFrames(state)
-
-  async function open(streamId: number) {
-    const terminal = `term-${streamId}`
-    const request = {
-      streamId,
-      terminal,
-      client: { id: 'desktop', type: 'desktop' },
-      inputSessionId: 'desktop-input',
-      capabilities: { ackOutput: 1, outputPause: 1, inputAck: 1 }
-    } as const
-    const stream = await initializeMultiplexStream(state, request, terminal, () => {})
-    if (!stream) {
-      throw new Error('stream did not attach')
-    }
-    stream.buffering = false
-    return stream
-  }
-
-  function receive(
-    stream: TerminalMultiplexStream,
-    opcode: TerminalStreamOpcode,
-    payload: unknown
-  ) {
-    state.handleSlotFrame(stream, {
-      streamId: stream.streamId,
-      opcode,
-      seq: 0,
-      payload: encodeTerminalStreamJson(payload)
-    })
-  }
-
-  function exitWithTail(stream: TerminalMultiplexStream) {
-    stream.outputBatcher.push('abcdef')
-    stream.outputBatcher.flush()
-    stream.outputBatcher.push('tail')
-    state.detachStream(stream.streamId, 'exited')
-  }
-  return {
-    state,
-    events,
-    outputSeqs,
-    open,
-    receive,
-    exitWithTail,
-    runtime,
-    inputAck: inputAck.promise
-  }
-}
 
 it('keeps the final output through a late pause and drains on the next ACK', async () => {
   const { receive, events, open, exitWithTail } = connectionWithSixBytesOfCredit()
@@ -303,7 +217,7 @@ it('reports exited, not an error, when the PTY exits during an overflow recovery
 
 it('sends every part of an overflowed tail without a sequence number', async () => {
   const { events, outputSeqs, stream, exit } = await openDaemonStream()
-  stream.ackWindowBytes = 0
+  stream.ackInFlightBytes = stream.ackWindowBytes
   stream.outputBatcher.push(numberedLines(0, 5_000), { seq: 500_000, rawLength: 500_000 })
   stream.outputBatcher.push('REWRITTEN', { seq: 500_020, rawLength: 20, transformed: true })
   exit()
@@ -538,4 +452,355 @@ it('tells a pane hidden meanwhile that the end of its flood was dropped', async 
 
   // Without the notice the pane reveals the old screen and never asks for a new one.
   expect(opcodes).toContain(TerminalStreamOpcode.PausedOutputDropped)
+})
+
+describe.each([
+  ['held', false],
+  ['still on its way from the daemon', true]
+])('a pushed image splits output that is %s', (_where, late) => {
+  it.each([
+    ['lines', numberedLines(0, 40), `${numberedLines(40, 45)}$ `],
+    ['wide characters', '日本語 é\r\n日本', '語 ü\r\n$ '],
+    ['an escape sequence', 'plain \x1b[3', '1mred\x1b[0m\r\n$ '],
+    ['a surrogate pair', 'smile \ud83d', '\ude00\r\n$ '],
+    ['a leading byte order mark', '\ufeffone\r\n', 'two\r\n$ ']
+  ])('shows each part once around %s', async (_what, shown, rest) => {
+    const connection = connectionWithSixBytesOfCredit()
+    const { state, runtime, receive } = connection
+    state.ackTotalWindowBytes = 8 * 1024 * 1024
+    const stream = await connection.open(1)
+    const viewer = new HeadlessEmulator({ cols: 80, rows: 24, scrollback: 1000 })
+    const expected = new HeadlessEmulator({ cols: 80, rows: 24, scrollback: 1000 })
+    let writes = Promise.resolve()
+    let escapeTail = ''
+    const { sendFrame } = state
+    state.sendFrame = (streamId, opcode, payload, ...frame) => {
+      const text = frameText(opcode, payload)
+      if (opcode === TerminalStreamOpcode.SnapshotStart) {
+        escapeTail = JSON.parse(text).pendingEscapeTailAnsi ?? ''
+      } else if (opcode === TerminalStreamOpcode.SnapshotChunk) {
+        writes = writes.then(() => viewer.write(text))
+      } else if (opcode === TerminalStreamOpcode.SnapshotEnd) {
+        writes = writes.then(() => viewer.write(escapeTail))
+      } else if (isOutput(opcode)) {
+        writes = writes.then(() => viewer.write(text))
+      }
+      return sendFrame(streamId, opcode, payload, ...frame)
+    }
+    const { screens } = runtime.parts
+    const serialize = screens.serializeAuthoritativeTerminalBuffer.bind(screens)
+    vi.spyOn(screens, 'serializeAuthoritativeTerminalBuffer').mockImplementationOnce(
+      async (...args) => {
+        if (late) {
+          const daemon = new HeadlessEmulator({ cols: 80, rows: 24, scrollback: 1000 })
+          await daemon.write(shown)
+          const { snapshotAnsi, pendingEscapeTailAnsi } = daemon.getSnapshot()
+          return {
+            data: snapshotAnsi,
+            pendingEscapeTailAnsi,
+            cols: 80,
+            rows: 24,
+            seq: shown.length,
+            source: 'headless'
+          }
+        }
+        runtime.parts.ingestion.onPtyData(stream.ptyId, shown, Date.now())
+        const image = await serialize(...args)
+        runtime.parts.ingestion.onPtyData(stream.ptyId, rest, Date.now())
+        return image
+      }
+    )
+    stream.ackPendingOutputOverflowed = true
+    await state.sendAckRecoverySnapshot(stream)
+    if (late) {
+      runtime.parts.ingestion.onPtyData(stream.ptyId, shown + rest, Date.now())
+      stream.outputBatcher.flush()
+    }
+    receive(stream, TerminalStreamOpcode.Ack, { bytes: stream.ackInFlightBytes })
+    await writes
+    await expected.write(shown + rest)
+
+    const screen = (emulator: HeadlessEmulator) =>
+      emulator.getSnapshot({ scrollbackRows: 1000 }).snapshotAnsi
+    expect(screen(viewer)).toBe(screen(expected))
+  })
+})
+
+it.each([
+  ['wholly', '$ '],
+  ['partly', '']
+])('still delivers a query in late output that a pushed image shows %s', async (_how, next) => {
+  const { state, events, runtime, open } = connectionWithSixBytesOfCredit()
+  state.ackTotalWindowBytes = 8 * 1024 * 1024
+  const stream = await open(1)
+  markHiddenRendererPty(stream.ptyId)
+  const shown = 'one\x1b[c'
+  vi.spyOn(runtime.parts.screens, 'serializeAuthoritativeTerminalBuffer').mockResolvedValueOnce({
+    data: 'one',
+    cols: 80,
+    rows: 24,
+    seq: shown.length,
+    source: 'headless'
+  })
+  stream.ackPendingOutputOverflowed = true
+  await state.sendAckRecoverySnapshot(stream)
+  events.length = 0
+  if (next) {
+    runtime.parts.ingestion.onPtyData(stream.ptyId, shown, Date.now())
+  }
+  runtime.parts.ingestion.onPtyData(stream.ptyId, next || `${shown}$ `, Date.now())
+  stream.outputBatcher.flush()
+
+  // The program waits for the viewer's one answer.
+  expect(events).toEqual([
+    [1, '\x1b[c'],
+    [1, '$ ']
+  ])
+})
+
+it('finishes the color a pushed image ends in when credit cut the query sent before it', async () => {
+  const { state, events, runtime, open, receive } = connectionWithSixBytesOfCredit()
+  // Room for the query, not for the escape after it.
+  state.ackTotalWindowBytes = 100
+  const stream = await open(1)
+  markHiddenRendererPty(stream.ptyId)
+  const parts = ['one\x1b[c', '\x1b[3']
+  vi.spyOn(runtime.parts.screens, 'serializeAuthoritativeTerminalBuffer').mockResolvedValueOnce({
+    data: 'one',
+    pendingEscapeTailAnsi: '\x1b[3',
+    cols: 80,
+    rows: 24,
+    seq: parts.join('').length,
+    source: 'headless'
+  })
+  stream.ackPendingOutputOverflowed = true
+  await state.sendAckRecoverySnapshot(stream)
+  events.length = 0
+  for (const data of [...parts, '1mred']) {
+    runtime.parts.ingestion.onPtyData(stream.ptyId, data, Date.now())
+    stream.outputBatcher.flush()
+  }
+  for (let ack = 0; ack < 5; ack += 1) {
+    receive(stream, TerminalStreamOpcode.Ack, { bytes: stream.ackInFlightBytes })
+  }
+
+  const sent = events.map((event) => (Array.isArray(event) ? event[1] : '')).join('')
+  expect(sent.endsWith('\x1b[31mred')).toBe(true)
+})
+
+it.each([
+  ['nothing waits', 8 * 1024 * 1024, 'abcdef\x1b[5n<requested image><recovery image>\x1b[c'],
+  ['older output waits', 6, 'abcdef<requested image><recovery image>\x1b[5n\x1b[c']
+])(
+  'hands back queries dropped behind a requested image once, in order, while %s',
+  async (_when, window, sent) => {
+    const { state, runtime, open, receive } = connectionWithSixBytesOfCredit()
+    state.ackTotalWindowBytes = window
+    const stream = await open(1)
+    markHiddenRendererPty(stream.ptyId)
+    const print = (text: string) =>
+      runtime.parts.ingestion.onPtyData(stream.ptyId, text, Date.now())
+    let output = ''
+    const { sendFrame } = state
+    state.sendFrame = (streamId, opcode, payload, ...rest) => {
+      if (isOutput(opcode)) {
+        output += frameText(opcode, payload)
+      } else if (opcode === TerminalStreamOpcode.SnapshotStart) {
+        const { requestId } = JSON.parse(decodeTerminalStreamText(payload!))
+        output += requestId ? '<requested image>' : '<recovery image>'
+      }
+      return sendFrame(streamId, opcode, payload, ...rest)
+    }
+    print('abcdef')
+    stream.outputBatcher.flush()
+    print('\x1b[5n')
+    const { screens } = runtime.parts
+    const serialize = screens.serializeAuthoritativeTerminalBuffer.bind(screens)
+    const duringReads = [`\x1b[c${numberedLines(0, 5_000)}`, 'kept \x1b[5n']
+    vi.spyOn(screens, 'serializeAuthoritativeTerminalBuffer').mockImplementation(
+      async (...args) => {
+        const image = await serialize(...args)
+        print(duringReads.shift() ?? '')
+        return image
+      }
+    )
+    await state.sendRequestedSnapshot(stream, { requestId: 7 })
+    print('later \x1b[c')
+    stream.outputBatcher.flush()
+    state.ackTotalWindowBytes = 8 * 1024 * 1024
+    await vi.waitFor(() => {
+      receive(stream, TerminalStreamOpcode.Ack, { bytes: stream.ackInFlightBytes })
+      expect(output.split('\x1b[')).toHaveLength(5)
+    })
+
+    expect(duringReads).toEqual([])
+    // Output behind the lost block waits for the image that shows it.
+    expect(output).toBe(`${sent}\x1b[5n\x1b[c`)
+  }
+)
+
+/** What the app takes in: not what an untagged image shows, nor the first frame after a gap, for which it asks for a new image. */
+function readAsApp(
+  { state }: ReturnType<typeof connectionWithSixBytesOfCredit>,
+  stream: TerminalMultiplexStream
+) {
+  const taken = { output: '', askedForImage: false, sawGap: false }
+  let imageSeq = 0
+  let expectedSeq = 0
+  const { sendFrame } = state
+  state.sendFrame = (streamId, opcode, payload, seq) => {
+    const text = frameText(opcode, payload)
+    if (opcode === TerminalStreamOpcode.SnapshotStart) {
+      imageSeq = expectedSeq = JSON.parse(text).seq
+      taken.askedForImage = false
+    } else if (isOutput(opcode) && !seq) {
+      taken.output += text
+    } else if (isOutput(opcode) && seq! > imageSeq) {
+      if (seq! - text.length > expectedSeq && !taken.askedForImage) {
+        taken.askedForImage = taken.sawGap = true
+        queueMicrotask(() => void state.sendRequestedSnapshot(stream, {}))
+      } else {
+        taken.output += text
+        expectedSeq = seq!
+      }
+    }
+    return sendFrame(streamId, opcode, payload, seq)
+  }
+  return taken
+}
+
+it('hands back queries and bells in queued output that the viewer drops after asking for a new image', async () => {
+  const connection = connectionWithSixBytesOfCredit()
+  const { state, runtime, open, receive } = connection
+  const stream = await open(1)
+  const taken = readAsApp(connection, stream)
+  markHiddenRendererPty(stream.ptyId)
+  const print = (text: string) => {
+    runtime.parts.ingestion.onPtyData(stream.ptyId, text, Date.now())
+    stream.outputBatcher.flush()
+  }
+  print('abcdef')
+  print('\x1b[5n')
+  print('more\x1b[c\x07')
+  await state.sendRequestedSnapshot(stream, {})
+  print('later')
+  state.ackTotalWindowBytes = 8 * 1024 * 1024
+  while (stream.ackInFlightBytes > 0) {
+    receive(stream, TerminalStreamOpcode.Ack, { bytes: stream.ackInFlightBytes })
+  }
+
+  expect(taken.output).toBe('abcdef\x18\x1b^\x1b\\\x07\x1b[5n\x1b[clater')
+})
+
+it('sends nothing past output dropped while a recovery image was on its way, and hands back its queries', async () => {
+  // Every frame holds some, so the one after the gap does too.
+  const queries = Array.from({ length: 50 }, (_, i) => (i % 2 === 0 ? '\x1b[5n' : '\x1b[c'))
+  const connection = connectionWithSixBytesOfCredit()
+  const { state, runtime, open, receive } = connection
+  state.ackTotalWindowBytes = 8 * 1024 * 1024
+  const stream = await open(1)
+  const taken = readAsApp(connection, stream)
+  markHiddenRendererPty(stream.ptyId)
+  runtime.parts.ingestion.onPtyData(stream.ptyId, '$ ', Date.now())
+  stream.outputBatcher.flush()
+  const { screens } = runtime.parts
+  const serialize = screens.serializeAuthoritativeTerminalBuffer.bind(screens)
+  vi.spyOn(screens, 'serializeAuthoritativeTerminalBuffer').mockImplementationOnce(
+    async (...args) => {
+      const image = await serialize(...args)
+      const flood = queries.map((query, i) => `${query}${numberedLines(i * 100, (i + 1) * 100)}`)
+      runtime.parts.ingestion.onPtyData(stream.ptyId, flood.join(''), Date.now())
+      return image
+    }
+  )
+  stream.ackPendingOutputOverflowed = true
+  await state.sendAckRecoverySnapshot(stream)
+  receive(stream, TerminalStreamOpcode.Ack, { bytes: stream.ackInFlightBytes })
+  await vi.waitFor(() => expect(stream.ackPendingOutputOverflowed).toBe(false))
+
+  expect(taken.sawGap).toBe(false)
+  const taking = taken.output.split('\x1b[').slice(1)
+  expect(taking.map((text) => (text.startsWith('5n') ? '\x1b[5n' : '\x1b[c'))).toEqual(queries)
+})
+
+// On a reconnect during a flood the daemon's screen already shows output that has yet to reach this process.
+describe.each([
+  ['a block it shows', 'two\r\n', '', ['two\r\n', 'three\r\n']],
+  ['the start of a word', 'Do you tr', '', ['Do you trust this?', ' yes']],
+  ['the start of a color', '\x1b[1mDo', '\x1b[3', ['\x1b[1mDo\x1b[31m you', ' trust']],
+  ['half of a character', 'smile ', '\ud83d', ['smile \ud83d\ude00', ' é']]
+])('when the first image already shows %s', (_what, drawnBefore, half, blocks) => {
+  const shown = drawnBefore + half
+  async function reconnect(readsCoveredOutput: boolean) {
+    const { state, events, readText, runtime, open } = connectionWithSixBytesOfCredit()
+    state.ackTotalWindowBytes = 8 * 1024 * 1024
+    const stream = await open(1)
+    stream.readsCoveredOutput = readsCoveredOutput
+    stream.buffering = true
+    const { ingestion, queries, records, screens } = runtime.parts
+    vi.spyOn(records, 'resolveLiveLeafForHandle').mockReturnValue({ ptyId: stream.ptyId })
+    vi.spyOn(queries, 'readTerminal').mockResolvedValue({
+      handle: stream.terminal,
+      status: 'running',
+      tail: [],
+      truncated: false,
+      nextCursor: null
+    })
+    ingestion.onPtyData(stream.ptyId, 'one\r\n', Date.now())
+    vi.spyOn(screens, 'serializeTerminalBuffer').mockResolvedValue({
+      data: `one\r\n${shown}`,
+      cols: 80,
+      rows: 24,
+      seq: 5 + shown.length,
+      source: 'headless'
+    })
+    await publishMultiplexInitialSnapshot(state, { streamId: 1, terminal: stream.terminal }, stream)
+    events.length = 0
+    readText.length = 0
+    for (const block of blocks) {
+      ingestion.onPtyData(stream.ptyId, block, Date.now())
+      stream.outputBatcher.flush()
+    }
+    const drawn = events.map((event) => (Array.isArray(event) ? event[1] : '')).join('')
+    return { drawn, readText }
+  }
+
+  it('draws only the rest, and gives text detectors the blocks as they came', async () => {
+    const { drawn, readText } = await reconnect(true)
+
+    // Half a color or character cannot be on the screen yet.
+    expect(drawn.replace('\x18\x1b^\x1b\\', '')).toBe(blocks.join('').slice(drawnBefore.length))
+    // The prompt of a starting agent can be in here; without it an older Codex never gets its draft.
+    expect(readText).toEqual(blocks)
+  })
+
+  it('sends all of it to an app that could not read what was left out', async () => {
+    const { drawn, readText } = await reconnect(false)
+
+    expect(drawn).toBe(blocks.join(''))
+    expect(readText).toEqual(blocks)
+  })
+})
+
+it('hands back a mode query between the mode changes around it when an image shows them all', async () => {
+  const { state, events, runtime, open } = connectionWithSixBytesOfCredit()
+  state.ackTotalWindowBytes = 8 * 1024 * 1024
+  const stream = await open(1)
+  markHiddenRendererPty(stream.ptyId)
+  const output = '\x1b[?2004h\x1b[?2004$p\x1b[?2004l'
+  vi.spyOn(runtime.parts.screens, 'serializeAuthoritativeTerminalBuffer').mockResolvedValueOnce({
+    data: 'one',
+    cols: 80,
+    rows: 24,
+    seq: output.length,
+    source: 'headless'
+  })
+  stream.ackPendingOutputOverflowed = true
+  await state.sendAckRecoverySnapshot(stream)
+  events.length = 0
+  runtime.parts.ingestion.onPtyData(stream.ptyId, output, Date.now())
+  stream.outputBatcher.flush()
+
+  const sent = events.map((event) => (Array.isArray(event) ? event[1] : '')).join('')
+  expect(sent.replaceAll('\x18\x1b^\x1b\\', '')).toBe(output)
 })

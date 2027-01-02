@@ -30,11 +30,13 @@ export class PtyShutdownOutputQueue {
     }
     const tailOffset = tail.events.length
     tail.events.push({ ...event, data: clamped.data })
-    if (clamped.bytes !== clamped.data.length) {
+    const coveredOutput = event.kind === 'data' ? event.meta?.coveredOutput : undefined
+    const bytes = clamped.bytes + (coveredOutput?.length ?? 0)
+    if (bytes !== clamped.data.length) {
       tail.eventBytes ??= new Uint32Array(EVENT_CHUNK_SIZE)
-      tail.eventBytes[tailOffset] = clamped.bytes
+      tail.eventBytes[tailOffset] = bytes
     }
-    this.retainedBytes += clamped.bytes
+    this.retainedBytes += bytes
     this.retainedEvents += 1
 
     while (this.length > 1 && this.retainedBytes > TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT) {

@@ -7,6 +7,7 @@ import type {
 import type { TerminalOutputBatcher } from './terminal-output-batcher'
 import type { TerminalReplyQueryScanState } from '#shared/terminal/protocol/queries/terminal-reply-query-scan'
 import type { YieldedTerminalQuery } from './terminal-multiplex-yielded-queries'
+import type { SentRecoveryImage } from './terminal-multiplex-recovery-image'
 
 export type SnapshotFrameOptions = {
   kind: 'scrollback' | 'resized'
@@ -112,6 +113,16 @@ export type TerminalMultiplexStream = {
   yieldedQueryScan: TerminalReplyQueryScanState
   /** A recovery went out screen-only while the link was saturated; history follows once it drains. */
   ackRecoveryHistoryOwed: boolean
+  /** Without this, late output goes out whole although an image shows it: the app's prompt detection needs it. */
+  readsCoveredOutput: boolean
+  recoveryImage: SentRecoveryImage | null
+  /** Where the output that was sent or dropped before the queue ends, and what it ends in. */
+  outputBeforeQueue: { seq: number; escapeTail: string } | null
+  /** End of the output that overflow dropped; an image still on its way may not show all of it. */
+  droppedThroughSeq: number
+  /** Recovery images in a row that each lost output behind them. */
+  recoveryRepeats: number
+  recoveryRepeatTimer?: ReturnType<typeof setTimeout>
   pendingOutput: TerminalOutputChunk[]
   pendingOutputBytes: number
   pendingOutputOverflowed: boolean

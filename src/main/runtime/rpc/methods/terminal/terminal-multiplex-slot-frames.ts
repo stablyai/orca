@@ -20,9 +20,11 @@ import {
 import { chainPassiveDesktopResize, updateViewportForClient } from './terminal-viewport-update'
 import { notePausedOutputDropped } from './terminal-multiplex-paused-output-drop'
 import { releaseAckPendingHoldbackIfDrained } from './terminal-multiplex-ack-window'
+import { dropQueuedOutputShownBySnapshot, noteSentImage } from './terminal-multiplex-recovery-image'
 import {
   answerUndeliveredYieldedQueries,
   discardPendingMultiplexOutput,
+  replayQueriesDroppedBehindRequestedSnapshot,
   replaySnapshotCoveredQueries
 } from './terminal-multiplex-yielded-queries'
 import {
@@ -186,6 +188,7 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
     const requestId = request.requestId
     let sentSnapshotOutputSeq: number | undefined
     let sentSnapshotEscapeTail: string | undefined
+    const numbering = runtime.parts.output.outputSequences.numberingOf(stream.ptyId)
     try {
       const scrollbackRows = normalizeMultiplexSnapshotScrollbackRows(request.scrollbackRows)
       let serialized = await serializeBudgetedRequestedSnapshot(
@@ -273,6 +276,21 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
         const pendingOutput = stream.pendingOutput.splice(0)
         if (shouldFlushPendingOutput) {
           if (typeof requestId !== 'number') {
+            if (typeof sentSnapshotOutputSeq === 'number') {
+              noteSentImage(state, stream, {
+                seq: sentSnapshotOutputSeq,
+                pendingEscapeTailAnsi: sentSnapshotEscapeTail,
+                numbering
+              })
+              if (stream.readsCoveredOutput) {
+                sentSnapshotEscapeTail = dropQueuedOutputShownBySnapshot(
+                  state,
+                  stream,
+                  sentSnapshotOutputSeq
+                )
+              }
+              stream.droppedThroughSeq = 0
+            }
             replaySnapshotCoveredQueries(
               state,
               stream,
@@ -280,6 +298,8 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
               sentSnapshotOutputSeq,
               sentSnapshotEscapeTail
             )
+          } else {
+            replayQueriesDroppedBehindRequestedSnapshot(state, stream, sentSnapshotEscapeTail)
           }
           for (const chunk of pendingOutput) {
             // Untagged snapshots reset live high-water, so suppress covered bytes; tagged side-consumer snapshots still owe live every chunk.

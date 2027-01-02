@@ -2,6 +2,7 @@ import type { RemoteTerminalViewer } from '../../../terminal/view/remote-termina
 import type { z } from 'zod'
 import type { RpcContext } from '../../core'
 import type { TerminalReplyQuerySequence } from '../../../../../shared/terminal/protocol/queries/terminal-reply-query-scan'
+import type { CoveredOutputSignals } from '#shared/terminal/output/terminal-covered-output-signals'
 import type { TerminalOutputChunk } from './terminal-stream-types'
 import type { TerminalSubscribe } from '../../../../../shared/rpc-contract/terminal/terminal-stream-params'
 import type { TerminalOutputBatcher } from './terminal-output-batcher'
@@ -45,6 +46,17 @@ export type TerminalSubscribeBinaryState = {
   pendingOutput: TerminalOutputChunk[]
   pendingOutputBytes: number
   pendingOutputOverflowed: boolean
+  /** The first image sent, until output past it arrives; a daemon's image can be ahead of the output. */
+  firstImage?: {
+    seq: number
+    /** The escape the image ends in; what follows the image needs it first. */
+    escapeTail: string
+    isEscapeTailSent: boolean
+    numbering: number
+    signals: CoveredOutputSignals
+    /** Output arrived that the image shows. */
+    hasLateOutput?: true
+  } | null
   readonly pendingQuerySequences: TerminalReplyQuerySequence[]
   pendingQueryOverflowed: boolean
   canSeedHeadlessFromRenderer?: boolean

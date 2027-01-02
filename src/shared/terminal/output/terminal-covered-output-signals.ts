@@ -1,0 +1,196 @@
+import { ownRetainedString } from '../../text/own-retained-string'
+
+/** Ends whatever sequence the image ended in, for terminals and for scanners that ignore CAN. */
+export const LEAVE_SEQUENCE = `\x18\x1b^\x1b\\`
+// Larger than any clipboard write the app accepts.
+const MAX_PENDING_CHARS = 192 * 1024
+// As JSON a control character takes six bytes, and no frame may outgrow a viewer's window. Clipboard text takes one.
+const MAX_ESCAPED_CHARS = 48 * 1024
+const GROWS_AS_JSON = /[^ !#-[\]-~]/
+const IGNORED_OSC = '\x1b]x;'
+const ST = '\x1b\\'
+/* eslint-disable no-control-regex -- terminal control sequences */
+const START = /[\x07\x1b\x90\x98\x9b\x9d-\x9f]/g
+// They execute inside an escape, which goes on after them.
+const CONTROL_IN_ESCAPE = /[\x00-\x17\x19\x1c-\x1f\x7f]/
+const STRING_END = /[\x07\x18\x1a\x1b\x9c]/g
+// A snapshot has the links, and inline images would be drawn twice.
+const DRAWING_OSC = /^(?:8;|1337;(?:File|MultipartFile|FilePart|FileEnd))/
+// Queries have their own replay, which reaches only the viewer that owns the reply.
+const OSC_QUERY = /^0*(?:4|1\d|52|7501);(?:[^]*;)?\s*\?\s*(?:;|$)/
+// Bracketed paste and meta keys show that a program is ready; 2031 asks for theme changes.
+const SIGNAL_MODES = new Set(['1034', '2004', '2031'])
+
+/**
+ * Finds what a program sent besides screen contents, in output that a snapshot already shows: bells, titles,
+ * clipboard writes, folders, shell marks, status records, colors and some modes. Text the app acts on is not
+ * among them; its detectors read the output itself.
+ */
+export class CoveredOutputSignals {
+  /** @param pending the unfinished sequence that the output before this ended in */
+  constructor(private pending = '') {}
+
+  get isInSequence(): boolean {
+    return this.pending !== ''
+  }
+
+  /** The unfinished sequence that the output read so far ends in, or '' when only a part of it is known. */
+  get openSequence(): string {
+    return this.pending.startsWith(IGNORED_OSC) || /^\x1b[PX^_]/.test(this.pending)
+      ? ''
+      : this.pending
+  }
+
+  /** Like `openSequence`; what is not known is replaced by a string that swallows the rest of it. */
+  get resumeSequence(): string {
+    const end = this.pending.endsWith('\x1b') ? '\x1b' : ''
+    if (/^\x1b[PX^_]/.test(this.pending)) {
+      return `\x1b^${end}`
+    }
+    return this.pending
+  }
+
+  /** Returns the signals in `data`, as whole sequences that draw nothing. The app rings once for a block, so one bell does. */
+  read(data: string): string {
+    const input = this.pending + data
+    this.pending = ''
+    let signals = ''
+    let hasBell = false
+    let offset = 0
+    const ring = (): void => {
+      signals += hasBell ? '' : '\x07'
+      hasBell = true
+    }
+    while (offset < input.length) {
+      START.lastIndex = offset
+      const start = START.exec(input)?.index
+      if (start === undefined) {
+        break
+      }
+      if (input[start] === '\x07') {
+        ring()
+        offset = start + 1
+        continue
+      }
+      const isEsc = input[start] === '\x1b'
+      let body = start + 1
+      while (isEsc && body < input.length && CONTROL_IN_ESCAPE.test(input[body]!)) {
+        if (input[body] === '\x07') {
+          ring()
+        }
+        body += 1
+      }
+      if (isEsc && body === input.length) {
+        this.pending = '\x1b'
+        break
+      }
+      const kind = isEsc ? input[body]! : String.fromCharCode(input.charCodeAt(start) - 0x40)
+      body += isEsc ? 1 : 0
+      if (kind === '[') {
+        const end = findCsiEnd(input, body)
+        if (end === input.length) {
+          this.pending = `\x1b[${input.slice(body)}`
+          break
+        }
+        const final = input[end]!
+        // Colors and cursor moves are most of what programs print, so do not copy them.
+        if (final === 'h' || final === 'l' || final === 'p') {
+          signals += modeSignals(input.slice(body, end), final)
+        }
+        for (let at = body; at < end; at += 1) {
+          if (input[at] === '\x07') {
+            ring()
+          }
+        }
+        offset = final === '\x1b' ? end : end + 1
+      } else if (kind === ']' || 'PX^_'.includes(kind)) {
+        const isOsc = kind === ']'
+        const end = findStringEnd(input, body, isOsc)
+        if (end === null) {
+          this.pending = isOsc
+            ? openOsc(input.slice(body))
+            : `\x1b${kind}${input.endsWith('\x1b') ? '\x1b' : ''}`
+          break
+        }
+        const text = input.slice(body, end.index)
+        if (
+          isOsc &&
+          !end.isCancelled &&
+          !isTooLarge(text) &&
+          !DRAWING_OSC.test(text) &&
+          !OSC_QUERY.test(text)
+        ) {
+          signals += `\x1b]${text}${input[end.index] === '\x07' ? '\x07' : ST}`
+        }
+        offset = end.next
+      } else {
+        // A full reset would clear the image, so send only what else it does.
+        signals += isEsc && kind === 'c' ? `\x1b[?2004l\x1b]7501;state=clear${ST}` : ''
+        offset = kind < ' ' ? body - 1 : body
+      }
+    }
+    // A slice would keep the whole block alive.
+    this.pending = ownRetainedString(this.pending)
+    return signals
+  }
+}
+
+function isTooLarge(osc: string): boolean {
+  return (
+    osc.length > MAX_PENDING_CHARS || (osc.length > MAX_ESCAPED_CHARS && GROWS_AS_JSON.test(osc))
+  )
+}
+
+function openOsc(body: string): string {
+  if (DRAWING_OSC.test(body) || isTooLarge(body)) {
+    return body.endsWith('\x1b') ? `${IGNORED_OSC}\x1b` : IGNORED_OSC
+  }
+  return `\x1b]${body}`
+}
+
+function findStringEnd(
+  input: string,
+  body: number,
+  isOsc: boolean
+): { index: number; next: number; isCancelled: boolean } | null {
+  STRING_END.lastIndex = body
+  let match = STRING_END.exec(input)
+  while (match?.[0] === '\x07' && !isOsc) {
+    match = STRING_END.exec(input)
+  }
+  if (!match || (match[0] === '\x1b' && match.index + 1 === input.length)) {
+    return null
+  }
+  const { index } = match
+  const isEsc = match[0] === '\x1b'
+  return {
+    index,
+    // Any other escape ends the string and starts the next sequence.
+    next: isEsc ? (input[index + 1] === '\\' ? index + 2 : index) : index + 1,
+    isCancelled: match[0] === '\x18' || match[0] === '\x1a'
+  }
+}
+
+/** The index of the final byte, or of the control that cancels the sequence; the length when neither came yet. */
+function findCsiEnd(input: string, body: number): number {
+  let end = body
+  while (end < input.length) {
+    const code = input.charCodeAt(end)
+    if ((code >= 0x40 && code <= 0x7e) || code === 0x18 || code === 0x1a || code === 0x1b) {
+      break
+    }
+    end += 1
+  }
+  return end
+}
+
+function modeSignals(sequence: string, final: string): string {
+  if (final === 'p') {
+    return sequence === '!' ? '\x1b[?2004l' : ''
+  }
+  const modes = sequence.startsWith('?') ? sequence.slice(1).split(';') : []
+  return modes
+    .filter((mode) => SIGNAL_MODES.has(mode))
+    .map((mode) => `\x1b[?${mode}${final}`)
+    .join('')
+}
