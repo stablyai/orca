@@ -5,6 +5,8 @@ import { openOwnedHttpLink } from './http-link-routing'
 import type { HttpLinkDestination, HttpLinkSourceOwner } from './http-link-routing'
 import { getShortcutPlatform } from '../../keyboard/shortcut-platform'
 import type { AppState } from '@/store/types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { resolveWorktreeOperationRoute } from '@/lib/workspace/ownership/worktree-operation-route'
 
 // The store registers itself so link buttons need not import it.
 let appStateAccessor: (() => AppState) | null = null
@@ -18,6 +20,8 @@ type AppHttpLinkClick = Pick<MouseEvent, 'metaKey' | 'ctrlKey' | 'shiftKey'>
 export type OpenAppHttpLinkOptions = {
   /** The workspace the link belongs to; defaults to the active one. */
   worktreeId?: string | null
+  /** Do not route a link from a known copy into a different host with the same workspace ID. */
+  executionHostId?: ExecutionHostId
   /** The click, so the setting's Shift escape modifier applies. */
   event?: AppHttpLinkClick
   /** Opens in the workspace's browser whatever the link setting says. */
@@ -47,7 +51,12 @@ export function openAppHttpLink(
   const hostWorktreeId = options.worktreeId || state?.activeWorktreeId
   const host =
     state && hostWorktreeId
-      ? resolveBrowserHost(state, hostWorktreeId, options.localSource === true)
+      ? resolveBrowserHost(
+          state,
+          hostWorktreeId,
+          options.localSource === true,
+          options.executionHostId
+        )
       : null
   if (options.destination === 'system') {
     return openOwnedHttpLink(url, {
@@ -80,8 +89,17 @@ const LOCAL_OWNER: HttpLinkSourceOwner = { kind: 'local' }
 function resolveBrowserHost(
   state: AppState,
   worktreeId: string,
-  localSource: boolean
+  localSource: boolean,
+  executionHostId?: ExecutionHostId
 ): { worktreeId: string; owner: HttpLinkSourceOwner } | null {
+  // The in-app browser opener only accepts a workspace ID. Fall back to the system browser
+  // if routing that ID could select the wrong copy.
+  if (
+    executionHostId &&
+    resolveWorktreeOperationRoute(state, worktreeId)?.executionHostId !== executionHostId
+  ) {
+    return null
+  }
   const owner = resolveNativeChatHttpLinkSourceOwner(state, worktreeId)
   // Why: a remote workspace browser browses from its host, which may not reach this computer's
   // localhost, intranet or VPN hosts.
@@ -102,7 +120,8 @@ type AppHttpLinkAnchorClick = AppHttpLinkClick &
 /** Routes plain and escape-modifier anchor clicks; other modifier clicks keep the browser default. */
 export function openAppHttpLinkFromAnchor(
   event: AppHttpLinkAnchorClick,
-  worktreeId?: string | null
+  worktreeId?: string | null,
+  executionHostId?: ExecutionHostId
 ): void {
   const anchor = event.currentTarget
   const plainClick = !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
@@ -114,5 +133,5 @@ export function openAppHttpLinkFromAnchor(
     return
   }
   event.preventDefault()
-  openAppHttpLink(anchor.href, { worktreeId, event })
+  openAppHttpLink(anchor.href, { worktreeId, executionHostId, event })
 }
