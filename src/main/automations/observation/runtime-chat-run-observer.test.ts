@@ -90,7 +90,7 @@ type Chat = {
   afterSnapshot?: () => void | Promise<void>
   afterQueued?: () => void
   failureDetail?: string | Error
-  refusedContinue?: boolean
+  refusedContinue?: 'usageLimitReached' | 'notSignedIn'
   disposition?: 'pending' | 'ended'
   continuation?: AgentJournalSnapshot['submissions'][number] | null
   wake?: () => void
@@ -146,7 +146,10 @@ function observeAfterRestart(chat: Chat, sentByRun: boolean) {
                 tone: 'error',
                 text: "Claude couldn't respond.",
                 failure: chat.refusedContinue
-                  ? agentSessionFailureFact('usageLimitReached', { usageLimit: {} })
+                  ? agentSessionFailureFact(
+                      chat.refusedContinue,
+                      chat.refusedContinue === 'usageLimitReached' ? { usageLimit: {} } : {}
+                    )
                   : agentSessionFailureFact('providerUnavailable', {
                       detail: { text: chat.failureDetail ?? '', audience: 'log' }
                     })
@@ -296,24 +299,27 @@ it('settles a run whose turn ends right after the run was read as still going', 
   expect(seen.settled?.outputSnapshot?.content.trim()).toBe('Report sent.')
 })
 
-it('keeps the real turn failure when a linked Continue never started after restart', async () => {
-  const snapshot = chatWith(derivedId, 'failure')
-  snapshot.submissions.push({
-    ...snapshot.submissions[0]!,
-    clientMessageId: 'continue',
-    continuesTurnItemId: 'turn-1',
-    dispatchState: 'rejected',
-    rejection: agentSessionFailureFact('hostStopped', {})
-  })
-  const result = await observeAfterRestart(
-    { snapshot, working: false, refusedContinue: true },
-    true
-  )
-  expect(result.status).toBe('dispatch_failed')
-  expect(result.error).toMatch(/usage limit/i)
-  expect(result.errorCode).toBe('agentUsageLimit')
-  expect(result.error).not.toMatch(/again|never received/i)
-})
+it.each([
+  { refusedContinue: 'usageLimitReached', words: /usage limit/i, errorCode: 'agentUsageLimit' },
+  { refusedContinue: 'notSignedIn', words: /not signed in/i, errorCode: 'agentAuthFailed' }
+] as const)(
+  'keeps the real turn failure when a linked Continue never started after restart: $refusedContinue',
+  async ({ refusedContinue, words, errorCode }) => {
+    const snapshot = chatWith(derivedId, 'failure')
+    snapshot.submissions.push({
+      ...snapshot.submissions[0]!,
+      clientMessageId: 'continue',
+      continuesTurnItemId: 'turn-1',
+      dispatchState: 'rejected',
+      rejection: agentSessionFailureFact('hostStopped', {})
+    })
+    const result = await observeAfterRestart({ snapshot, working: false, refusedContinue }, true)
+    expect(result.status).toBe('dispatch_failed')
+    expect(result.error).toMatch(words)
+    expect(result.errorCode).toBe(errorCode)
+    expect(result.error).not.toMatch(/again|never received/i)
+  }
+)
 
 it('settles a finished chat with its true result when Orca restarts past the 6-hour limit', async () => {
   vi.useFakeTimers({

@@ -1,4 +1,4 @@
-import { structuredAgentSessionTurnFailureLine } from '#shared/agent-session/requests/structured-agent-session-turn-failure'
+import { structuredAgentSessionTurnFailureEvidence } from '#shared/agent-session/requests/structured-agent-session-turn-failure'
 import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureSentence } from '#shared/agent-session/failures/agent-session-failure-words'
 import {
@@ -9,11 +9,9 @@ import {
 
 import type { Automation } from '#shared/automations/automation-definition'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
-import {
-  automationRunCodedError,
-  automationRunFailure
-} from '#shared/automations/history/automation-run-failure-copy'
+import { automationRunFailure } from '#shared/automations/history/automation-run-failure-copy'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { turnFailureCauseCode } from '../../bots/turns/bot-turn-failure-fields'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   observeStructuredSend,
@@ -344,16 +342,13 @@ function createChatRunReader({
               await host.journalReads(sessionId)
             ).requestFailure('turn', limit.lastTurn)
             if (current()) {
-              const error =
-                structuredAgentSessionTurnFailureLine(items, limit.lastTurn) ??
-                agentSessionFailureSentence(
-                  agentSessionFailureFact('usageLimitReached', { usageLimit: {} }),
-                  'row'
-                )
-              finish({
-                status: 'dispatch_failed',
-                ...automationRunCodedError('agentUsageLimit', error)
-              })
+              const fact = agentSessionFailureFact('usageLimitReached', { usageLimit: {} })
+              const { error, failureCause } = structuredAgentSessionTurnFailureEvidence(
+                items,
+                limit.lastTurn
+              ) ?? { error: agentSessionFailureSentence(fact, 'row'), failureCause: fact.kind }
+              const errorCode = turnFailureCauseCode(failureCause)
+              finish({ status: 'dispatch_failed', error, ...(errorCode ? { errorCode } : {}) })
             }
             continue
           }

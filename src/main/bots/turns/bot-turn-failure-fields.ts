@@ -49,6 +49,13 @@ const FAILURE_CAUSE_CODES: Partial<Record<TurnFailureCause, AutomationRunExtraFa
   rawProviderError: 'providerError'
 }
 
+/** Undefined when the cause says only that the turn failed. */
+export function turnFailureCauseCode(
+  cause: TurnFailureCause | undefined
+): AutomationRunExtraFailureCode | undefined {
+  return cause && FAILURE_CAUSE_CODES[cause]
+}
+
 const REJECTION_CATEGORY_CODES: Record<DispatchRejectionCategory, AutomationRunExtraFailureCode> = {
   withdrawn: 'sendWithdrawn',
   undelivered: 'sendUndelivered',
@@ -107,7 +114,7 @@ function botTurnFailureCode(
   if (ended.outcome === 'superseded') {
     return 'botTurnSuperseded'
   }
-  return (ended.failureCause && FAILURE_CAUSE_CODES[ended.failureCause]) ?? 'botTurnFailed'
+  return turnFailureCauseCode(ended.failureCause) ?? 'botTurnFailed'
 }
 
 /** How a run's failed turn ended beyond its outcome: cut before it recorded one, or refused before it opened. */
