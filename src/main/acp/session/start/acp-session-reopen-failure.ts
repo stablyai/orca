@@ -21,6 +21,7 @@ import {
   AcpAgentError,
   AcpAuthRequiredError,
   AcpRpcError,
+  acpAuthRequiredError,
   isAcpAuthenticateFailure,
   temporaryAcpProviderAnswer
 } from '../../transport/acp-errors'
@@ -118,17 +119,36 @@ export async function reopenAcpSession<Opened>(input: {
   }
 }
 
-/** The saved model is gone, rather than its provider signed out, when the replacement session
- *  lists other models from that provider (listed models carry usable credentials) but not it. */
-export function acpRefusedModelIsGone(model: string, listedModelIds: readonly string[]): boolean {
-  const provider = model.split('/')[0]
-  return (
-    Boolean(provider) &&
-    listedModelIds.some((id) => id.startsWith(`${provider}/`)) &&
-    !listedModelIds.some(
-      (id) => model === id || model.startsWith(`${id}:`) || id.startsWith(`${model}:`)
-    )
+// A saved OMP selector may pin an upstream and a thinking level (`id@upstream:high`); `:free` is part of the id.
+const SAVED_MODEL_QUALIFIERS =
+  /^(?:@[^:]+)?(?::(?:off|auto|minimal|low|medium|high|xhigh|max|persistent))?$/
+
+/** Refuses a replacement session unless its model list proves the saved model is gone. An agent lists
+ *  only signed-in providers' models, so that takes other models from the same provider. */
+export async function acpKeepSessionUnlessModelGone(input: {
+  refused: { model: string; error: AcpAgentError }
+  listedModelIds: readonly string[]
+  replacementSessionId: string
+  initialized: InitializeResponse
+  connection: Pick<AcpStructuredConnection, 'closeSession'>
+}): Promise<void> {
+  const { refused, listedModelIds, initialized } = input
+  const provider = refused.model.split('/', 1)[0]
+  const signedIn = listedModelIds.some((id) => id.startsWith(`${provider}/`))
+  const listed = listedModelIds.some(
+    (id) =>
+      refused.model.startsWith(id) && SAVED_MODEL_QUALIFIERS.test(refused.model.slice(id.length))
   )
+  if (signedIn && !listed) {
+    return
+  }
+  if (initialized.agentCapabilities?.sessionCapabilities?.close != null) {
+    // OMP deletes a never-prompted session only on session/close, not when its process ends.
+    await input.connection.closeSession(input.replacementSessionId, 2_000).catch(() => undefined)
+  }
+  throw signedIn
+    ? new AgentSessionStartFailure(refused.error, 'never')
+    : acpAuthRequiredError(refused.error, initialized.authMethods)
 }
 
 export async function acpReopenTakeover(
