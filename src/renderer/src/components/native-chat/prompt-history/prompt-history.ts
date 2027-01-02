@@ -121,12 +121,16 @@ export function rememberSentPrompt(
     ...(sentTo ? { sentTo } : {})
   }
   const profileId = activeProfileId()
-  const saved = change(profileId, (prompts) => [
-    sent,
-    ...prompts.filter(
-      ({ draft }) => draft.text !== text || !sameNativeChatComposerDraftImages(draft.images, images)
-    )
-  ])
+  const isSameDraft = ({ draft }: SentPrompt): boolean =>
+    draft.text === text && sameNativeChatComposerDraftImages(draft.images, images)
+  const saved = change(profileId, (prompts) => {
+    // A retry keeps the pastes read the first time: their files may be gone by now.
+    const pastedTexts = prompts.find(isSameDraft)?.pastedTexts
+    return [
+      { ...sent, ...(pastedTexts ? { pastedTexts } : {}) },
+      ...prompts.filter((prompt) => !isSameDraft(prompt))
+    ]
+  })
   if (pastedTextFiles && Object.keys(pastedTextFiles).length > 0) {
     // Read after the prompt itself is safe, which must not wait for its files.
     void Promise.all([readPastedTexts(pastedTextFiles), saved]).then(([pastedTexts]) =>
@@ -136,7 +140,7 @@ export function rememberSentPrompt(
         if (at === -1) {
           return prompts
         }
-        const full = { ...sent, pastedTexts }
+        const full = { ...sent, pastedTexts: { ...prompts[at].pastedTexts, ...pastedTexts } }
         const text = sentPromptText(full)
         // A paste used again has a new id, so only its text shows that it was sent before.
         const isSentBefore = (prompt: SentPrompt): boolean =>
