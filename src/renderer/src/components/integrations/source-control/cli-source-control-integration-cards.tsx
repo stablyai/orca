@@ -19,7 +19,7 @@ import {
 import { usePreflightHostScope } from './preflight-host-scope'
 import type { PreflightStatusHost } from '@/store/slices/preflight/preflight'
 import { translate } from '@/i18n/i18n'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 
@@ -53,7 +53,7 @@ function integrationStatusLabel(
   }
 }
 
-/** Retries a host that gave no answer, in the card's action slot. */
+/** Asks the host again, in the card's action slot. */
 export function RecheckButton({
   onClick
 }: {
@@ -240,6 +240,7 @@ export function GitLabIntegrationCard({
     usePreflightCardStatuses('glab', pickedPreflight)
   const status = unavailable ? 'unavailable' : statuses.glabStatus
   const connected = status === 'connected'
+  const intlLocale = useIntlLocale()
   const commandRowClass = useIntegrationCommandRowClass()
 
   return (
@@ -247,10 +248,19 @@ export function GitLabIntegrationCard({
       icon={<Gitlab className="size-5" />}
       name="GitLab"
       actions={
-        unreachableNote ? <RecheckButton onClick={canRecheck === false ? null : refresh} /> : null
+        unreachableNote || connected ? (
+          <RecheckButton onClick={canRecheck === false ? null : refresh} />
+        ) : null
       }
       description={
-        unreachableNote ?? (
+        unreachableNote ??
+        (statuses.glabHosts.length > 0 ? (
+          t(
+            'settings.integrations.gitlab.signedInHosts',
+            '{{hosts}} · Merge requests, issues, todos, and pipelines',
+            { hosts: new Intl.ListFormat(intlLocale).format(statuses.glabHosts) }
+          )
+        ) : (
           <>
             {t(
               'auto.components.settings.cli.source.control.integration.cards.1f2b347bd3',
@@ -264,7 +274,7 @@ export function GitLabIntegrationCard({
             </span>{' '}
             {t('auto.components.settings.cli.source.control.integration.cards.a47f71e357', 'CLI.')}
           </>
-        )
+        ))
       }
       checking={status === 'checking'}
       statusTone={connected ? 'connected' : 'attention'}

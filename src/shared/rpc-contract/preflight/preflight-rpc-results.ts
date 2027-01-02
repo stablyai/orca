@@ -13,6 +13,8 @@ export type ProviderCliStatus = {
   fromWslCache?: boolean
   authRetryAt?: number
   authTimedOut?: boolean
+  /** The servers glab named as signed in. */
+  authenticatedHosts?: string[]
 }
 
 export type PreflightStatus = {

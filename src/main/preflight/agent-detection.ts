@@ -17,8 +17,9 @@ import {
 import { defaultWslCliDistroAsync } from '../git/command-runner/host-routing/wsl-command-resolution'
 import {
   isGhAuthenticated,
-  isGlabAuthenticated,
-  probeGhAuthentication
+  probeGhAuthentication,
+  probeGlabAuthentication,
+  type HostedCliAuthResult
 } from './hosted-cli-auth-probe'
 
 import { refreshAgentCommandSearchPath } from './agent-detection-shell-path'
@@ -140,7 +141,7 @@ export async function refreshShellPathAndDetectAgents(
 
 async function readProviderCliStatus(
   command: 'gh' | 'glab',
-  isAuthenticated: (probe: CommandRuntime) => ReturnType<typeof probeGhAuthentication>,
+  isAuthenticated: (probe: CommandRuntime) => Promise<HostedCliAuthResult>,
   context: PreflightRuntimeContext | undefined,
   previous: ProviderCliStatus | undefined
 ): Promise<{ status: ProviderCliStatus; absent?: boolean }> {
@@ -294,7 +295,7 @@ async function executePreflightCheck(
       context,
       previousLocalStatus?.gh
     ),
-    readProviderCliStatus('glab', isGlabAuthenticated, context, previousLocalStatus?.glab),
+    readProviderCliStatus('glab', probeGlabAuthentication, context, previousLocalStatus?.glab),
     previousLocalStatus ? previousLocalStatus.bitbucket : getBitbucketAuthStatus(),
     previousLocalStatus ? previousLocalStatus.azureDevOps : getAzureDevOpsAuthStatus(),
     previousLocalStatus && !previousLocalStatus.gitea?.loginShellPending
