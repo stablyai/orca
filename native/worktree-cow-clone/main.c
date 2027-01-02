@@ -64,6 +64,9 @@
 #ifndef BCACHEFS_STATFS_MAGIC
 #define BCACHEFS_STATFS_MAGIC 0xca451a4eU
 #endif
+#ifndef ZFS_SUPER_MAGIC
+#define ZFS_SUPER_MAGIC 0x2fc12fc1U
+#endif
 #endif
 
 enum {
@@ -535,10 +538,11 @@ static int cmd_probe(const char *src_path, const char *dst_parent) {
     return EX_UNSUPPORTED;
   }
   uint32_t ftype = (uint32_t)s1.f_type;
-  if (ftype != BTRFS_SUPER_MAGIC && ftype != XFS_SUPER_MAGIC && ftype != BCACHEFS_STATFS_MAGIC) {
+  if (ftype != BTRFS_SUPER_MAGIC && ftype != XFS_SUPER_MAGIC && ftype != BCACHEFS_STATFS_MAGIC &&
+      ftype != ZFS_SUPER_MAGIC) {
     return EX_UNSUPPORTED;
   }
-  /* Verify real FICLONE support so XFS reflink=0 mounts fail closed instead of caching a false hit. */
+  /* Verify real FICLONE support so XFS reflink=0 and ZFS without block cloning fail closed instead of caching a false hit. */
   if (!linux_probe_ficlone_works(dst_parent)) {
     return EX_UNSUPPORTED;
   }
