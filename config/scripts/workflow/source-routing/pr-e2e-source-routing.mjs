@@ -32,10 +32,13 @@ export const PR_E2E_SOURCE_ROUTES = [
   },
   {
     id: 'native-chat.slow-paired-bot-open',
-    specs: ['tests/e2e/golden-journeys/golden-slow-paired-bot-open.spec.ts'],
+    specs: [
+      'tests/e2e/golden-journeys/golden-slow-paired-bot-open.spec.ts',
+      'tests/e2e/golden-journeys/golden-slow-paired-bot-open-loading-design.spec.ts'
+    ],
     // Covers slow paired Home Chat viewport, folds, read owner, worker dock, paired dial, upload stream, and RPC queues.
     matches: (file) =>
-      /^tests\/e2e\/(?:golden-journeys\/golden-slow-paired-bot-open\.spec\.ts$|remote\/paired-runtime\/client-hosts\/(?:slow-chat-|shaped-tcp-proxy\.ts$))/.test(
+      /^tests\/e2e\/(?:golden-journeys\/golden-slow-paired-bot-open(?:-loading-design)?\.spec\.ts$|remote\/paired-runtime\/client-hosts\/(?:slow-chat-|shaped-tcp-proxy\.ts$))/.test(
         file
       ) ||
       (isProductSource(file) &&
