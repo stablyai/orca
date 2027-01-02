@@ -29152,6 +29152,11 @@
         "settingPath": "Ajustes › Experimental › Barra lateral unificada",
         "close": "Cerrar",
         "failed": "No se pudo guardar la nueva barra lateral. Inténtalo de nuevo."
+      },
+      "statusTip": {
+        "title": "Agrupar hilos por estado",
+        "body": "Ve de un vistazo qué requiere tu atención y qué está hecho. Cámbialo cuando quieras en Opciones de hilos.",
+        "accept": "Agrupar por estado"
       }
     },
     "agentElsewhere": "en {{workspace}}"

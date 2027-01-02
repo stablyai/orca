@@ -27784,6 +27784,11 @@
         "settingPath": "设置 › 实验性 › 统一侧边栏",
         "close": "关闭",
         "failed": "无法保存新侧边栏设置。请重试"
+      },
+      "statusTip": {
+        "title": "按状态分组对话",
+        "body": "一眼看清哪些需要你处理、哪些已完成。你可以随时在“对话选项”中更改。",
+        "accept": "按状态分组"
       }
     },
     "agentElsewhere": "在 {{workspace}} 中"
