@@ -29,6 +29,8 @@ type TaskNotStartableDetail = {
   taskId: string
   status: string
   unmetDependencies: string[]
+  /** The Task's oldest unanswered decision gate; an older client ignores it. */
+  pendingGateId?: string
   retryOf?: string
   /** Set when the Task's circuit breaker tripped; an older client ignores it. */
   failureCount?: number
@@ -46,6 +48,12 @@ export function taskNotStartableRefusal(
 }
 
 function taskNotStartableNextSteps(detail: TaskNotStartableDetail): string[] {
+  // Answering its gate does not make a completed or dispatched Task startable.
+  if (detail.pendingGateId && !['completed', 'dispatched'].includes(detail.status)) {
+    return [
+      `Record the decision (ask the user if it is theirs) with \`orca orchestration gate-resolve --id ${detail.pendingGateId} --resolution <text>\`, then start this Task again. Do not create a new Task to get around the gate.`
+    ]
+  }
   if (detail.retryOf && detail.failureCount !== undefined) {
     return [
       `Do not retry this Task or start a replacement for it: it failed ${detail.failureCount} times. Report the failure to the user.`,

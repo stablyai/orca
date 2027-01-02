@@ -2,6 +2,7 @@ import type { MobileSessionGroups } from './mobile-session-groups'
 import { hostRouteWithNotice } from '../host-route-notice'
 import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
+import { mobileAgentHostKey } from '../agents/mobile-agent-host-context'
 import { botGroupRouteHref } from '../bots/bot-group-room-host'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
 import { useWorkspaceRouteHandoff } from '../navigation/workspace-route-handoff'
@@ -172,7 +173,8 @@ export function useMobileStructuredSessionOpening(
               source.kind === 'sender' ? (source.displayName ?? '') : (source.agent ?? ''),
               undefined,
               undefined,
-              hostUpdate.message
+              hostUpdate.message,
+              client.getHostScope?.() ?? mobileAgentHostKey(hostId, executionHost)
             ),
             // Only an update reopens it: the shared notice's Update.
             action: result.failure.reason === 'unsupported' ? hostUpdate.action : null
@@ -185,6 +187,7 @@ export function useMobileStructuredSessionOpening(
       owner,
       client,
       connState,
+      executionHost,
       worktreeId,
       hostId,
       hostUpdate,

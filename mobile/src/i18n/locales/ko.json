@@ -1457,7 +1457,11 @@
       "switchAccount": "계정 전환",
       "accounts": "계정",
       "accountUnavailable": "이 채팅을 다른 계정으로 옮길 수 없습니다. 다른 에이전트에게 인계하세요.",
-      "metaReset": "초기화됨",
+      "sessionHasReset": "{{agent}} 세션 한도가 초기화되었습니다",
+      "weeklyHasReset": "{{agent}} 주간 한도가 초기화되었습니다",
+      "weeklyModelHasReset": "{{agent}} 모델별 주간 한도가 초기화되었습니다",
+      "creditsHasReset": "{{agent}} 추가 사용량 한도가 초기화되었습니다",
+      "limitHasReset": "{{agent}} 한도가 초기화되었습니다",
       "metaResets": "{{time}}에 초기화",
       "metaLimitedAccount": "{{account}} · {{time}}",
       "autoContinue": "자동 재개",
@@ -1647,7 +1651,9 @@
     },
     "selectionQuote": {
       "action": "인용",
-      "hint": "선택한 텍스트를 메시지에 인용으로 추가합니다"
+      "hint": "선택한 텍스트를 메시지에 인용으로 추가합니다",
+      "reply": "답장",
+      "replyHint": "선택한 텍스트를 메시지에 인용하고 키보드를 엽니다"
     },
     "eventRow": {
       "running": "실행 중",
@@ -4707,7 +4713,10 @@
       "conversationOpenElsewhere": "이 채팅은 다른 앱, 터미널 또는 채팅에서 열려 있습니다. 해당 위치에서 닫고 다시 시도하세요.",
       "conversationHeldByOrcaServer": "Orca의 자체 Codex 서버가 아직 이 대화를 점유하고 있습니다. 다른 Codex 채팅을 닫고 약 2분 정도 기다린 후 다시 시도하세요.",
       "permissionCheckUnavailable": "{{agent}}이(가) 도구 권한을 확인하지 못했습니다. 일부 작업이 실행되지 않았습니다. 이 채팅에서 계속할 수 있습니다.",
-      "antigravityAuthUnreachable": "Antigravity가 Google에 연결하지 못해 로그인을 확인할 수 없습니다."
+      "antigravityAuthUnreachable": "Antigravity가 Google에 연결하지 못해 로그인을 확인할 수 없습니다.",
+      "promptAnswerInvalidDate": "\"{{field}}\"에는 유효한 날짜(YYYY-MM-DD)가 필요합니다.",
+      "promptAnswerInvalidDateTime": "\"{{field}}\"에는 시간대 오프셋이 포함된 유효한 날짜와 시간(YYYY-MM-DDTHH:MM:SSZ)이 필요합니다.",
+      "promptAnswerInvalidValue": "\"{{field}}\"은(는) 유효한 답변이 아닙니다."
     },
     "fileReader": {
       "copyReviewNotes": "리뷰 메모 복사",
@@ -5158,7 +5167,7 @@
       "historyUnusable": "이 채팅을 불러올 수 없습니다.",
       "hostReconciling": "Orca가 다시 시작된 후 이 채팅을 아직 확인하고 있습니다.",
       "messageNotSaved": "메시지를 저장할 수 없습니다.",
-      "messageTooLarge": "메시지 하나의 한도인 256KB를 초과합니다.",
+      "messageTooLarge": "메시지가 너무 깁니다.",
       "messagesUnsettled": "앞서 보낸 메시지가 아직 확인되지 않았습니다.",
       "notAvailable": "이 채팅에서는 사용할 수 없습니다.",
       "notDoneAnswer": "답변이 전송되지 않았습니다.",
@@ -5192,7 +5201,7 @@
       "savedByNewerOrca": "채팅이 최신 버전의 Orca에서 저장되었습니다.",
       "sendOutcomeLost": "Orca가 메시지가 에이전트에 전달되었는지 확인하지 못했습니다. 채팅을 확인하고 필요하면 다시 보내세요.",
       "settleEarlierMessage": "앞서 보낸 메시지가 전달될 때까지 기다리거나 다시 시도하세요.",
-      "shortenMessage": "줄이거나 나눈 다음 다시 보내세요.",
+      "shortenMessage": "줄이거나 나눠 주세요.",
       "shrinkQueue": "대기 중인 메시지를 삭제하거나 전달될 때까지 기다린 후 다시 시도하세요.",
       "startNewChat": "계속하려면 새 채팅을 시작하세요.",
       "terminalAgentHoldsChat": "이 채팅은 아직 터미널 에이전트에서 열려 있습니다.",
@@ -5211,7 +5220,8 @@
       "waitMoment": "잠시 기다리세요.",
       "mailOwnerUnconfirmed": "Orca가 이 메시지가 여전히 이 채팅을 대상으로 하는지 확인할 수 없습니다.",
       "pickDropsApprovals": "해당 에이전트는 작업 전에 승인을 요청할 수 없으며 이 채팅은 승인을 요청하므로 현재 에이전트를 계속 사용합니다.",
-      "pickUnavailable": "이 채팅을 실행하는 컴퓨터에서 해당 에이전트를 사용할 수 없어 현재 에이전트를 계속 사용합니다. 해당 컴퓨터에 설치하거나 다른 에이전트를 선택하세요."
+      "pickUnavailable": "이 채팅을 실행하는 컴퓨터에서 해당 에이전트를 사용할 수 없어 현재 에이전트를 계속 사용합니다. 해당 컴퓨터에 설치하거나 다른 에이전트를 선택하세요.",
+      "promptAnswerInvalid": "이 답변은 유효하지 않습니다."
     },
     "workerAutoClose": {
       "changeFailed": "자동 닫기 설정을 변경하지 못했습니다. 다시 시도하세요.",
@@ -5535,8 +5545,12 @@
     },
     "nativeChatText": {
       "heading": "텍스트",
-      "footer": "채팅에서 두 손가락으로 글자 크기를 조절하세요.",
+      "footer": "텍스트 크기는 각 채팅의 메뉴에도 있습니다.",
       "size": "텍스트 크기",
+      "smaller": "텍스트 작게",
+      "larger": "텍스트 크게",
+      "sizeReset": "재설정",
+      "sizeEverywhere": "모든 채팅에 적용됩니다.",
       "sizeDefault": "기본값",
       "sizePoints": "{{size}}pt",
       "sizeSpoken": "{{size}}포인트",
@@ -7125,6 +7139,10 @@
       "discardChangesMessage": "이 자동화에서 저장하지 않은 변경 사항이 사라집니다.",
       "discard": "버리기",
       "keepEditing": "계속 편집",
+      "replaceUnsavedEditsTitle": "저장하지 않은 편집 내용을 바꿀까요?",
+      "replaceUnsavedEditsMessage": "“{{name}}”은(는) 이미 생성되었으며 저장하지 않은 다른 편집 내용이 있습니다. 새 초안을 열면 충돌하는 편집 내용이 대체됩니다.",
+      "replaceEdits": "편집 내용 바꾸기",
+      "openExistingEdits": "기존 편집 내용 열기",
       "on": "사용",
       "repeats": "반복",
       "moreActions": "추가 작업",
@@ -10551,6 +10569,7 @@
       "backToBots": "봇 목록으로 돌아가기",
       "newChat": "새 채팅",
       "yourChats": "내 채팅",
+      "backLabel": "봇",
       "reconnecting": "{{owner}}의 컴퓨터에 다시 연결 중…"
     },
     "newAgentChatUnavailable": "사용할 수 없음",

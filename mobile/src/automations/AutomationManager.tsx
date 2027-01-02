@@ -143,19 +143,18 @@ export function AutomationManager(props: {
   )
   const missing = unlisted || stack.dropped !== null
   const createAttempt = useAutomationCreateAttempt(
-    catalog.rows,
+    catalog,
     editorOpen && editor !== null && !editor.row,
-    (saved, initialDraft) => {
+    (saved, initialDraft, openExisting) => {
       catalog.setError(null)
-      openDetail(saved)
-      if (initialDraft) {
-        openEditor({ row: saved, initialDraft })
-      } else {
-        setEditorOpen(false)
+      if (!initialDraft && !openExisting) {
+        closeOn(saved)
+        return
       }
+      openDetail(saved)
+      openEditor({ row: saved, initialDraft })
     },
-    catalog.isCurrentSnapshot,
-    automationEditorDraftKey(props.hostId, props.executionHost)
+    (id) => automationEditorDraftKey(props.hostId, props.executionHost, id)
   )
   const setupConsent = useAutomationSetupConsent(props.client, props.executionHost)
   const projectName = useAutomationProjectNames(
@@ -518,6 +517,7 @@ export function AutomationManager(props: {
           void catalog.refresh()
           closeOn(saved)
         }}
+        createConflict={createAttempt.conflict}
       >
         <OrcaHookTrustDrawer {...setupConsent.drawer} />
       </AutomationEditorSheet>
