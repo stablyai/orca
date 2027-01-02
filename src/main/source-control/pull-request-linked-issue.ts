@@ -1,12 +1,14 @@
 import {
   resolveGitHubTargetRemoteUrls,
-  resolveSameRepoGitHubLinkedIssueNumber,
-  type GitHubTargetRemoteUrls
+  resolveSameRepoGitHubLinkedIssueNumber
 } from '#shared/github/repositories/github-linked-issue-repo-match'
 import type { Repo } from '#shared/repository/repo-types'
 import type { HostedReviewProvider } from '../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { PullRequestLinkedIssue } from '../../shared/source-control/ai/generation/pull-request-generation'
-import { isLinkedIssueNumber } from '../../shared/source-control/ai/recipes/source-control-ai-action-variables'
+import {
+  commandInputTemplateReferencesLinkedIssue,
+  isLinkedIssueNumber
+} from '../../shared/source-control/ai/recipes/source-control-ai-action-variables'
 import { githubRepoIdentityKey } from '../../shared/github/repositories/repository-identity-key'
 import {
   getGitHubIssueUrlRepository,
@@ -22,12 +24,9 @@ import { getIssue as getGitHubIssue } from '../github/issues/issues'
 import { readCachedRemoteVerbose } from '../git/remotes/remote-verbose-cache'
 import { resolveGitHubApiRepositoryCandidates } from '../github/repositories/github-api-repository'
 import {
-  effectiveGitHubRemoteHost,
-  gitHubSshConfigHostAlias,
-  parseGitHubRemoteIdentity,
-  userlessScpHost
-} from '../github/repositories/github-remote-identity-parsing'
-import { resolveSshConfigHostname } from '../github/repositories/github-ssh-host-alias-resolution'
+  expandSshAliasInRemoteUrl,
+  matchesRenamedGitHubTargetRepository
+} from './github-linked-issue-rename-match'
 
 export type PullRequestLinkedIssueMeta = {
   linkedIssue?: number | null
@@ -160,169 +159,6 @@ export async function loadPullRequestLinkedIssue(
   }
 }
 
-function formatSshUrlHost(host: string): string {
-  return host.includes(':') && !host.startsWith('[') ? `[${host}]` : host
-}
-
-function parseHttpEndpointHostPort(url: string): string | null {
-  const trimmed = url.trim()
-  if (!/^https?:\/\//i.test(trimmed)) {
-    return null
-  }
-  try {
-    const parsed = new URL(trimmed)
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-      return null
-    }
-    const hostname = parsed.hostname.toLowerCase()
-    const normalizedHost = hostname === 'www.github.com' ? 'github.com' : hostname
-    const effectivePort = parsed.port || (parsed.protocol === 'https:' ? '443' : '80')
-    return `${normalizedHost}:${effectivePort}`
-  } catch {
-    return null
-  }
-}
-
-function normalizeGitHubHostKey(host?: string): string {
-  const normalized = host?.trim().toLowerCase() || 'github.com'
-  return normalized === 'www.github.com' ? 'github.com' : normalized
-}
-
-async function expandSshAliasInRemoteUrl(
-  remoteUrl: string | null,
-  repoPath: string,
-  localGitOptions?: LocalGitOptions
-): Promise<string | null> {
-  if (!remoteUrl) {
-    return null
-  }
-  const sshUrl = userlessScpHost(remoteUrl) ? `git@${remoteUrl.trim()}` : remoteUrl
-  const alias = gitHubSshConfigHostAlias(sshUrl)
-  if (!alias) {
-    return remoteUrl
-  }
-  const identity = parseGitHubRemoteIdentity(sshUrl)
-  if (!identity) {
-    return remoteUrl
-  }
-  const resolved = await resolveSshConfigHostname(alias, {
-    repoPath,
-    ...(localGitOptions?.wslDistro ? { wslDistro: localGitOptions.wslDistro } : {})
-  })
-  if (!resolved.resolved || !resolved.hostname) {
-    return remoteUrl
-  }
-  const effectiveHost = effectiveGitHubRemoteHost(identity.host, resolved.hostname)
-  return `ssh://${formatSshUrlHost(effectiveHost)}/${identity.owner}/${identity.repo}.git`
-}
-
-function collectSameHostGitHubTargets(args: {
-  linkedRepo: GitHubRepositoryIdentity
-  issueUrl?: string
-  targetRemotes?: GitHubTargetRemoteUrls
-  repo?: Pick<Repo, 'gitRemoteIdentity' | 'upstream'> | null
-}): GitHubRepositoryIdentity[] {
-  const { linkedRepo, issueUrl, targetRemotes, repo } = args
-  const linkedHost = normalizeGitHubHostKey(linkedRepo.host)
-  const issueEndpoint = issueUrl ? parseHttpEndpointHostPort(issueUrl) : null
-  const seen = new Set<string>()
-  const targets: GitHubRepositoryIdentity[] = []
-  const addTarget = (candidate: GitHubRepositoryIdentity) => {
-    if (normalizeGitHubHostKey(candidate.host) !== linkedHost) {
-      return
-    }
-    const key = githubRepoIdentityKey(candidate)
-    if (seen.has(key)) {
-      return
-    }
-    seen.add(key)
-    targets.push(candidate)
-  }
-
-  const remoteUrls = [targetRemotes?.originUrl, targetRemotes?.upstreamUrl].filter(
-    (url): url is string => typeof url === 'string' && url.trim().length > 0
-  )
-  const candidateUrls =
-    remoteUrls.length > 0
-      ? remoteUrls
-      : repo?.gitRemoteIdentity?.remoteUrl
-        ? [repo.gitRemoteIdentity.remoteUrl]
-        : []
-
-  let originIdentity: GitHubRepositoryIdentity | null = null
-  let originEndpoint: string | null = null
-  for (const remoteUrl of candidateUrls) {
-    const remoteEndpoint = parseHttpEndpointHostPort(remoteUrl)
-    const identity = parseGitHubRemoteIdentity(remoteUrl)
-    if (
-      !originIdentity &&
-      identity &&
-      (remoteUrl === targetRemotes?.originUrl ||
-        (!targetRemotes?.originUrl && remoteUrl === repo?.gitRemoteIdentity?.remoteUrl))
-    ) {
-      originIdentity = identity
-      originEndpoint = remoteEndpoint
-    }
-    if (!identity || (issueEndpoint && remoteEndpoint && issueEndpoint !== remoteEndpoint)) {
-      continue
-    }
-    addTarget(identity)
-  }
-
-  if (repo?.upstream?.owner && repo.upstream.repo) {
-    const explicitHost = repo.upstream.host?.trim()
-    const upstreamHost = explicitHost || originIdentity?.host
-    const endpointMatches =
-      Boolean(explicitHost) || !issueEndpoint || !originEndpoint || issueEndpoint === originEndpoint
-    if (upstreamHost && endpointMatches) {
-      addTarget({ owner: repo.upstream.owner, repo: repo.upstream.repo, host: upstreamHost })
-    }
-  }
-
-  return targets
-}
-
-async function matchesRenamedGitHubTargetRepository(args: {
-  repoPath: string
-  issueNumber: number
-  linkedRepo: GitHubRepositoryIdentity
-  issueUrl?: string
-  targetRemotes?: GitHubTargetRemoteUrls
-  repo?: Pick<Repo, 'gitRemoteIdentity' | 'upstream'> | null
-  localGitOptions?: LocalGitOptions
-}): Promise<boolean> {
-  const { repoPath, issueNumber, linkedRepo, issueUrl, targetRemotes, repo, localGitOptions } = args
-  const sameHostTargets = collectSameHostGitHubTargets({
-    linkedRepo,
-    issueUrl,
-    targetRemotes,
-    repo
-  })
-  if (sameHostTargets.length === 0) {
-    return false
-  }
-  const read = (repository: GitHubRepositoryIdentity): Promise<IssueInfo | null> =>
-    getGitHubIssue(repoPath, issueNumber, undefined, localGitOptions, repository).catch(() => null)
-  const issue = await read(linkedRepo)
-  const canonicalLinked = getGitHubIssueUrlRepository(issue?.url, issueNumber)
-  const linkedKeys = new Set(
-    [linkedRepo, ...(canonicalLinked ? [canonicalLinked] : [])].map(githubRepoIdentityKey)
-  )
-  if (sameHostTargets.some((target) => linkedKeys.has(githubRepoIdentityKey(target)))) {
-    return true
-  }
-  if (!issue) {
-    return false
-  }
-  for (const target of sameHostTargets) {
-    const canonicalTarget = getGitHubIssueUrlRepository((await read(target))?.url, issueNumber)
-    if (canonicalTarget && linkedKeys.has(githubRepoIdentityKey(canonicalTarget))) {
-      return true
-    }
-  }
-  return false
-}
-
 /** Resolve `{linkedIssue}` only when the linked GitHub issue belongs to this checkout's repository. */
 export async function resolveSourceControlAiSameRepoLinkedIssue(args: {
   meta: PullRequestLinkedIssueMeta | null | undefined
@@ -330,8 +166,16 @@ export async function resolveSourceControlAiSameRepoLinkedIssue(args: {
   repoId?: string | null
   repo?: Pick<Repo, 'id' | 'gitRemoteIdentity' | 'upstream'> | null
   localGitOptions?: LocalGitOptions
+  commandInputTemplate?: string
+  allowRemoteRenameLookup?: boolean
 }): Promise<number | null> {
-  const { meta, repoPath, repoId, repo, localGitOptions } = args
+  const { meta, repoPath, repoId, repo, localGitOptions, commandInputTemplate } = args
+  if (
+    commandInputTemplate !== undefined &&
+    !commandInputTemplateReferencesLinkedIssue(commandInputTemplate)
+  ) {
+    return null
+  }
   if (!meta || !isLinkedIssueNumber(meta.linkedIssue)) {
     return null
   }
@@ -372,7 +216,7 @@ export async function resolveSourceControlAiSameRepoLinkedIssue(args: {
     repo,
     targetRemotes
   })
-  if (localMatch !== null) {
+  if (localMatch !== null || args.allowRemoteRenameLookup === false) {
     return localMatch
   }
   const renamedMatch = await matchesRenamedGitHubTargetRepository({
@@ -385,4 +229,36 @@ export async function resolveSourceControlAiSameRepoLinkedIssue(args: {
     localGitOptions
   })
   return renamedMatch ? issueNumber : null
+}
+
+/** Reuse the PR issue loader's GitHub verdict for `{linkedIssue}` instead of repeating GitHub reads. */
+export async function resolvePullRequestTemplateLinkedIssue(args: {
+  meta: PullRequestLinkedIssueMeta | null | undefined
+  provider?: HostedReviewProvider | null
+  linkedIssueDetails: PullRequestLinkedIssue | null
+  commandInputTemplate?: string
+  repoPath: string
+  repoId?: string | null
+  repo?: Pick<Repo, 'id' | 'gitRemoteIdentity' | 'upstream'> | null
+  localGitOptions?: LocalGitOptions
+}): Promise<number | null> {
+  if (!commandInputTemplateReferencesLinkedIssue(args.commandInputTemplate)) {
+    return null
+  }
+  if (args.linkedIssueDetails?.provider === 'github') {
+    return args.linkedIssueDetails.number
+  }
+  const githubAlreadyChecked =
+    args.meta !== null &&
+    args.meta !== undefined &&
+    inferIssueProvider(args.meta, args.provider) === 'github'
+  return resolveSourceControlAiSameRepoLinkedIssue({
+    meta: args.meta,
+    repoPath: args.repoPath,
+    repoId: args.repoId,
+    repo: args.repo,
+    localGitOptions: args.localGitOptions,
+    commandInputTemplate: args.commandInputTemplate,
+    allowRemoteRenameLookup: !githubAlreadyChecked
+  })
 }

@@ -24,7 +24,7 @@ import { resolveSourceControlAiLinkedIssueMeta } from '../../source-control/sour
 import { resolveHostedReviewBodyForGeneration } from '../../../source-control/pull-request-template'
 import {
   loadPullRequestLinkedIssue,
-  resolveSourceControlAiSameRepoLinkedIssue
+  resolvePullRequestTemplateLinkedIssue
 } from '../../../source-control/pull-request-linked-issue'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 import {
@@ -137,16 +137,16 @@ export function registerFilesystemGitPullRequestGenerationHandlers(
         return { success: false, ...textGenerationFailure('noBranchChanges') }
       }
       const linkedIssueDetails = await linkedIssueDetailsPromise
-      const templateLinkedIssue =
-        linkedIssueDetails?.provider === 'github'
-          ? linkedIssueDetails.number
-          : await resolveSourceControlAiSameRepoLinkedIssue({
-              meta: issueMeta,
-              repoPath: worktreePath,
-              repoId: args.repoId,
-              repo: args.repoId ? store.getRepo(args.repoId) : null,
-              localGitOptions: { ...gitOptions, admissionTier: 'interactive' }
-            })
+      const templateLinkedIssue = await resolvePullRequestTemplateLinkedIssue({
+        meta: issueMeta,
+        provider: args.provider,
+        linkedIssueDetails,
+        commandInputTemplate: resolvedSettings.params.commandInputTemplate ?? '',
+        repoPath: worktreePath,
+        repoId: args.repoId,
+        repo: args.repoId ? store.getRepo(args.repoId) : null,
+        localGitOptions: { ...gitOptions, admissionTier: 'interactive' }
+      })
       context = {
         ...withLinkedIssueDraftContext(context, templateLinkedIssue),
         ...(args.provider ? { provider: args.provider } : {}),

@@ -110,7 +110,8 @@ export function registerFilesystemGitCommitGenerationHandlers(
             repoPath: worktreePath,
             repoId: args.repoId,
             repo: args.repoId ? store.getRepo(args.repoId) : null,
-            localGitOptions: { ...gitOptions, admissionTier: 'interactive' }
+            localGitOptions: { ...gitOptions, admissionTier: 'interactive' },
+            commandInputTemplate: resolvedSettings.params.commandInputTemplate ?? ''
           })
           context = withLinkedIssueDraftContext(context, sameRepoLinkedIssue)
           const localEnv = await prepareLocalCommitMessageAgentEnv(

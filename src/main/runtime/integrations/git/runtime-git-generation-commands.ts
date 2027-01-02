@@ -12,6 +12,7 @@ import { getStagedCommitContext } from '../../../git/source-control/mutations/st
 import { sshHostNotServedMessage } from '../../../providers/ssh-host-not-served-error'
 import {
   loadPullRequestLinkedIssue,
+  resolvePullRequestTemplateLinkedIssue,
   resolveSourceControlAiSameRepoLinkedIssue
 } from '../../../source-control/pull-request-linked-issue'
 import { resolveHostedReviewBodyForGeneration } from '../../../source-control/pull-request-template'
@@ -116,7 +117,8 @@ export class RuntimeGitGenerationCommands {
           repoPath: target.worktree.path,
           repoId: target.repo?.id ?? target.worktree.repoId,
           repo: target.repo ?? null,
-          localGitOptions: { ...localGitOptionsForTarget(target), admissionTier: 'interactive' }
+          localGitOptions: { ...localGitOptionsForTarget(target), admissionTier: 'interactive' },
+          commandInputTemplate: resolvedSettings.params.commandInputTemplate ?? ''
         })
         context = withLinkedIssueDraftContext(context, sameRepoLinkedIssue)
         const localEnv = await prepareLocalCommitMessageAgentEnv(
@@ -232,16 +234,16 @@ export class RuntimeGitGenerationCommands {
       return { success: false, ...textGenerationFailure('noBranchChanges') }
     }
     const linkedIssueDetails = await linkedIssueDetailsPromise
-    const templateLinkedIssue =
-      linkedIssueDetails?.provider === 'github'
-        ? linkedIssueDetails.number
-        : await resolveSourceControlAiSameRepoLinkedIssue({
-            meta: issueMeta,
-            repoPath: target.worktree.path,
-            repoId: target.repo?.id ?? target.worktree.repoId,
-            repo: target.repo ?? null,
-            localGitOptions: { ...localGitOptionsForTarget(target), admissionTier: 'interactive' }
-          })
+    const templateLinkedIssue = await resolvePullRequestTemplateLinkedIssue({
+      meta: issueMeta,
+      provider: input.provider,
+      linkedIssueDetails,
+      commandInputTemplate: resolvedSettings.params.commandInputTemplate ?? '',
+      repoPath: target.worktree.path,
+      repoId: target.repo?.id ?? target.worktree.repoId,
+      repo: target.repo ?? null,
+      localGitOptions: { ...localGitOptionsForTarget(target), admissionTier: 'interactive' }
+    })
     context = {
       ...withLinkedIssueDraftContext(context, templateLinkedIssue),
       ...(input.provider ? { provider: input.provider } : {}),

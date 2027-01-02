@@ -12,14 +12,82 @@ import {
   buildPullRequestFieldsPrompt,
   type PullRequestDraftContext
 } from '#shared/source-control/ai/generation/pull-request-generation'
+import type { CommitMessageGenerationTarget } from '../text-generation/source-control-text-generation-types'
 import {
   generateCommitMessage,
   generatePullRequestFields
 } from '../text-generation/requests/source-control-text-generation-requests'
+import { _resetRenameVerdictCache } from './github-linked-issue-rename-match'
 import {
   loadPullRequestLinkedIssue,
+  resolvePullRequestTemplateLinkedIssue,
   resolveSourceControlAiSameRepoLinkedIssue
 } from './pull-request-linked-issue'
+
+async function captureFirstLine(
+  kind: 'commit' | 'pr',
+  cwd: string,
+  linkedIssue: number | null
+): Promise<string> {
+  let captured = ''
+  const target: CommitMessageGenerationTarget = {
+    kind: 'remote',
+    cwd,
+    missingBinaryLocation: 'remote host',
+    execute: async (plan) => {
+      captured = plan.stdinPayload ?? ''
+      return {
+        exitCode: 0,
+        stdout:
+          kind === 'commit'
+            ? 'feat: update app'
+            : JSON.stringify({ title: 'Update app', body: 'Details' }),
+        stderr: '',
+        timedOut: false
+      }
+    }
+  }
+  const params = {
+    agentId: 'claude' as const,
+    model: 'haiku',
+    commandInputTemplate: 'Fixes #{linkedIssue}\n{basePrompt}'
+  }
+  const spawnAgent = () => {
+    throw new Error('remote targets never spawn locally')
+  }
+  if (kind === 'commit') {
+    const context: CommitMessageDraftContext = {
+      branch: 'fix-a-42',
+      stagedSummary: 'M src/app.ts',
+      stagedPatch: '+change'
+    }
+    await generateCommitMessage({
+      context: withLinkedIssueDraftContext(context, linkedIssue),
+      params,
+      target,
+      spawnAgent
+    })
+  } else {
+    const context: PullRequestDraftContext = {
+      branch: 'fix-a-42',
+      base: 'main',
+      branchChangedByPreparation: false,
+      currentTitle: '',
+      currentBody: '',
+      currentDraft: false,
+      commitSummary: 'abc1234 feat: update app',
+      changeSummary: 'M src/app.ts',
+      patch: '+change'
+    }
+    await generatePullRequestFields({
+      context: withLinkedIssueDraftContext(context, linkedIssue),
+      params,
+      target,
+      spawnAgent
+    })
+  }
+  return captured.split('\n')[0] ?? ''
+}
 
 let checkout: string
 
@@ -33,6 +101,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks()
+  _resetRenameVerdictCache()
   rmSync(checkout, { recursive: true, force: true })
 })
 
@@ -123,73 +192,8 @@ it('omits {linkedIssue} in commit and PR templates for cross-repo or port-mismat
       repoId: 'repo-b'
     })
     expect(crossRepoIssue).toBeNull()
-
-    let capturedCommitPrompt = ''
-    const baseCommitContext: CommitMessageDraftContext = {
-      branch: 'fix-a-42',
-      stagedSummary: 'M src/app.ts',
-      stagedPatch: '+change'
-    }
-    await generateCommitMessage({
-      context: withLinkedIssueDraftContext(baseCommitContext, crossRepoIssue),
-      params: {
-        agentId: 'claude',
-        model: 'haiku',
-        commandInputTemplate: 'Fixes #{linkedIssue}\n{basePrompt}'
-      },
-      target: {
-        kind: 'remote',
-        cwd: repoBDir,
-        missingBinaryLocation: 'remote host',
-        execute: async (plan) => {
-          capturedCommitPrompt = plan.stdinPayload ?? ''
-          return { exitCode: 0, stdout: 'feat: update app', stderr: '', timedOut: false }
-        }
-      },
-      spawnAgent: () => {
-        throw new Error('remote targets never spawn locally')
-      }
-    })
-    expect(capturedCommitPrompt.split('\n')[0]).toBe('Fixes #')
-
-    let capturedPrPrompt = ''
-    const basePrContext: PullRequestDraftContext = {
-      branch: 'fix-a-42',
-      base: 'main',
-      branchChangedByPreparation: false,
-      currentTitle: '',
-      currentBody: '',
-      currentDraft: false,
-      commitSummary: 'abc1234 feat: update app',
-      changeSummary: 'M src/app.ts',
-      patch: '+change'
-    }
-    await generatePullRequestFields({
-      context: withLinkedIssueDraftContext(basePrContext, crossRepoIssue),
-      params: {
-        agentId: 'claude',
-        model: 'haiku',
-        commandInputTemplate: 'Fixes #{linkedIssue}\n{basePrompt}'
-      },
-      target: {
-        kind: 'remote',
-        cwd: repoBDir,
-        missingBinaryLocation: 'remote host',
-        execute: async (plan) => {
-          capturedPrPrompt = plan.stdinPayload ?? ''
-          return {
-            exitCode: 0,
-            stdout: JSON.stringify({ title: 'Update app', body: 'Details' }),
-            stderr: '',
-            timedOut: false
-          }
-        }
-      },
-      spawnAgent: () => {
-        throw new Error('remote targets never spawn locally')
-      }
-    })
-    expect(capturedPrPrompt.split('\n')[0]).toBe('Fixes #')
+    expect(await captureFirstLine('commit', repoBDir, crossRepoIssue)).toBe('Fixes #')
+    expect(await captureFirstLine('pr', repoBDir, crossRepoIssue)).toBe('Fixes #')
 
     const repoADir = makeCheckout('https://github.com/acme/repo-a.git')
     const sameRepoIssue = await resolveSourceControlAiSameRepoLinkedIssue({
@@ -208,29 +212,7 @@ it('omits {linkedIssue} in commit and PR templates for cross-repo or port-mismat
       repoId: 'repo-a'
     })
     expect(sameRepoIssue).toBe(42)
-
-    let sameRepoCommitPrompt = ''
-    await generateCommitMessage({
-      context: withLinkedIssueDraftContext(baseCommitContext, sameRepoIssue),
-      params: {
-        agentId: 'claude',
-        model: 'haiku',
-        commandInputTemplate: 'Fixes #{linkedIssue}\n{basePrompt}'
-      },
-      target: {
-        kind: 'remote',
-        cwd: repoADir,
-        missingBinaryLocation: 'remote host',
-        execute: async (plan) => {
-          sameRepoCommitPrompt = plan.stdinPayload ?? ''
-          return { exitCode: 0, stdout: 'fix: resolve issue 42', stderr: '', timedOut: false }
-        }
-      },
-      spawnAgent: () => {
-        throw new Error('remote targets never spawn locally')
-      }
-    })
-    expect(sameRepoCommitPrompt.split('\n')[0]).toBe('Fixes #42')
+    expect(await captureFirstLine('commit', repoADir, sameRepoIssue)).toBe('Fixes #42')
 
     expect(
       await resolveSourceControlAiSameRepoLinkedIssue({
@@ -410,34 +392,7 @@ it('omits {linkedIssue} in commit and PR generation when issue repo A is only an
       repoId: 'repo-b'
     })
     expect(commitLinkedIssue).toBeNull()
-
-    let commitPrompt = ''
-    const commitContext: CommitMessageDraftContext = {
-      branch: 'fix-a-42',
-      stagedSummary: 'M src/app.ts',
-      stagedPatch: '+change'
-    }
-    await generateCommitMessage({
-      context: withLinkedIssueDraftContext(commitContext, commitLinkedIssue),
-      params: {
-        agentId: 'claude',
-        model: 'haiku',
-        commandInputTemplate: 'Fixes #{linkedIssue}\n{basePrompt}'
-      },
-      target: {
-        kind: 'remote',
-        cwd: dir,
-        missingBinaryLocation: 'remote host',
-        execute: async (plan) => {
-          commitPrompt = plan.stdinPayload ?? ''
-          return { exitCode: 0, stdout: 'feat: update b', stderr: '', timedOut: false }
-        }
-      },
-      spawnAgent: () => {
-        throw new Error('remote targets never spawn locally')
-      }
-    })
-    expect(commitPrompt.split('\n')[0]).toBe('Fixes #')
+    expect(await captureFirstLine('commit', dir, commitLinkedIssue)).toBe('Fixes #')
 
     const prDetails = await loadPullRequestLinkedIssue({
       meta: crossRepoMeta,
@@ -445,54 +400,16 @@ it('omits {linkedIssue} in commit and PR generation when issue repo A is only an
       repoPath: dir
     })
     expect(prDetails).toBeNull()
-    const prLinkedIssue =
-      prDetails?.provider === 'github'
-        ? prDetails.number
-        : await resolveSourceControlAiSameRepoLinkedIssue({
-            meta: crossRepoMeta,
-            repoPath: dir,
-            repoId: 'repo-b'
-          })
-    expect(prLinkedIssue).toBeNull()
-
-    let prPrompt = ''
-    const prContext: PullRequestDraftContext = {
-      branch: 'fix-a-42',
-      base: 'main',
-      branchChangedByPreparation: false,
-      currentTitle: '',
-      currentBody: '',
-      currentDraft: false,
-      commitSummary: 'abc1234 feat: update b',
-      changeSummary: 'M src/app.ts',
-      patch: '+change'
-    }
-    await generatePullRequestFields({
-      context: withLinkedIssueDraftContext(prContext, prLinkedIssue),
-      params: {
-        agentId: 'claude',
-        model: 'haiku',
-        commandInputTemplate: 'Fixes #{linkedIssue}\n{basePrompt}'
-      },
-      target: {
-        kind: 'remote',
-        cwd: dir,
-        missingBinaryLocation: 'remote host',
-        execute: async (plan) => {
-          prPrompt = plan.stdinPayload ?? ''
-          return {
-            exitCode: 0,
-            stdout: JSON.stringify({ title: 'Update b', body: 'Details' }),
-            stderr: '',
-            timedOut: false
-          }
-        }
-      },
-      spawnAgent: () => {
-        throw new Error('remote targets never spawn locally')
-      }
+    const prLinkedIssue = await resolvePullRequestTemplateLinkedIssue({
+      meta: crossRepoMeta,
+      provider: 'github',
+      linkedIssueDetails: prDetails,
+      commandInputTemplate: 'Fixes #{linkedIssue}\n{basePrompt}',
+      repoPath: dir,
+      repoId: 'repo-b'
     })
-    expect(prPrompt.split('\n')[0]).toBe('Fixes #')
+    expect(prLinkedIssue).toBeNull()
+    expect(await captureFirstLine('pr', dir, prLinkedIssue)).toBe('Fixes #')
 
     expect(
       await resolveSourceControlAiSameRepoLinkedIssue({
@@ -664,5 +581,144 @@ it('preserves {linkedIssue} across GitHub repository renames while rejecting unr
     for (const dir of dirs) {
       rmSync(dir, { recursive: true, force: true })
     }
+  }
+})
+
+it('preserves saved webOrigin endpoint when remote discovery fails', async () => {
+  vi.spyOn(githubIssues, 'getIssue').mockResolvedValue(null)
+  const nonGitDir = mkdtempSync(join(tmpdir(), 'orca-sc-ai-weborigin-'))
+  try {
+    const sshGheRepo = {
+      id: 'repo-ssh-ghe',
+      gitRemoteIdentity: {
+        canonicalKey: 'ghe.example.com/acme/app',
+        remoteName: 'origin',
+        remoteUrl: 'ssh://git@ghe.example.com/acme/app.git',
+        webOrigin: 'https://ghe.example.com:8443'
+      }
+    }
+    const check = (url: string) =>
+      resolveSourceControlAiSameRepoLinkedIssue({
+        meta: {
+          linkedIssue: 42,
+          linkedWorkItem: { provider: 'github', type: 'issue', number: 42, title: 'GHES', url }
+        },
+        repoPath: nonGitDir,
+        repoId: sshGheRepo.id,
+        repo: sshGheRepo
+      })
+    expect(await check('https://ghe.example.com/acme/app/issues/42')).toBeNull()
+    expect(await check('https://ghe.example.com:8443/acme/app/issues/42')).toBe(42)
+  } finally {
+    rmSync(nonGitDir, { recursive: true, force: true })
+  }
+})
+
+it('gates GitHub reads by {linkedIssue} template, caches definitive verdicts, and skips caching failed reads', async () => {
+  let issueReads = 0
+  let failReads = false
+  vi.spyOn(githubIssues, 'getIssue').mockImplementation(
+    async (_repoPath, issueNumber, _connectionId, _localGitOptions, repositoryOverride) => {
+      issueReads += 1
+      if (failReads || !repositoryOverride) {
+        return null
+      }
+      const canonicalRepo =
+        repositoryOverride.owner === 'acme' && repositoryOverride.repo === 'old-name'
+          ? 'repo-b'
+          : repositoryOverride.repo
+      return {
+        number: issueNumber,
+        title: `Issue ${issueNumber}`,
+        state: 'open',
+        labels: [],
+        url: `https://github.com/${repositoryOverride.owner}/${canonicalRepo}/issues/${issueNumber}`
+      }
+    }
+  )
+  const dir = mkdtempSync(join(tmpdir(), 'orca-sc-ai-cache-'))
+  try {
+    execFileSync('git', ['-C', dir, 'init', '-q'])
+    execFileSync('git', [
+      '-C',
+      dir,
+      'remote',
+      'add',
+      'origin',
+      'https://github.com/acme/repo-b.git'
+    ])
+    const crossRepoMeta = {
+      linkedIssue: 42,
+      linkedWorkItem: {
+        provider: 'github' as const,
+        type: 'issue' as const,
+        number: 42,
+        title: 'Issue in repo A',
+        url: 'https://github.com/acme/repo-a/issues/42',
+        repoId: 'repo-a'
+      }
+    }
+    const renamedMeta = {
+      linkedIssue: 42,
+      linkedWorkItem: {
+        provider: 'github' as const,
+        type: 'issue' as const,
+        number: 42,
+        title: 'Renamed repo issue',
+        url: 'https://github.com/acme/old-name/issues/42',
+        repoId: 'repo-b'
+      }
+    }
+    const resolveFor = (meta: typeof crossRepoMeta, commandInputTemplate: string) =>
+      resolveSourceControlAiSameRepoLinkedIssue({
+        meta,
+        repoPath: dir,
+        repoId: 'repo-b',
+        commandInputTemplate
+      })
+
+    // Template without {linkedIssue} makes zero GitHub reads.
+    expect(await resolveFor(crossRepoMeta, '{basePrompt}')).toBeNull()
+    expect(issueReads).toBe(0)
+
+    // Transient failed read is not cached; next call recovers and caches confirmed rename.
+    failReads = true
+    expect(await resolveFor(renamedMeta, 'Fixes #{linkedIssue}\n{basePrompt}')).toBeNull()
+    expect(issueReads).toBe(1)
+    failReads = false
+    expect(await resolveFor(renamedMeta, 'Fixes #{linkedIssue}\n{basePrompt}')).toBe(42)
+    const afterRename = issueReads
+    expect(await resolveFor(renamedMeta, 'Fixes #{linkedIssue}\n{basePrompt}')).toBe(42)
+    expect(issueReads).toBe(afterRename)
+
+    // Confirmed cross-repo negative verdict is cached across repeated generations.
+    expect(await resolveFor(crossRepoMeta, 'Fixes #{linkedIssue}\n{basePrompt}')).toBeNull()
+    const afterCrossRepo = issueReads
+    expect(afterCrossRepo).toBeGreaterThan(afterRename)
+    expect(await resolveFor(crossRepoMeta, 'Fixes #{linkedIssue}\n{basePrompt}')).toBeNull()
+    expect(issueReads).toBe(afterCrossRepo)
+
+    // PR template resolution reuses loadPullRequestLinkedIssue's rejection without extra GitHub reads.
+    _resetRenameVerdictCache()
+    const prDetails = await loadPullRequestLinkedIssue({
+      meta: crossRepoMeta,
+      provider: 'github',
+      repoPath: dir
+    })
+    expect(prDetails).toBeNull()
+    const readsAfterPrLoad = issueReads
+    expect(
+      await resolvePullRequestTemplateLinkedIssue({
+        meta: crossRepoMeta,
+        provider: 'github',
+        linkedIssueDetails: prDetails,
+        commandInputTemplate: 'Fixes #{linkedIssue}\n{basePrompt}',
+        repoPath: dir,
+        repoId: 'repo-b'
+      })
+    ).toBeNull()
+    expect(issueReads).toBe(readsAfterPrLoad)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
   }
 })
