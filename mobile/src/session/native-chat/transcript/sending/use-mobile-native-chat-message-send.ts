@@ -88,6 +88,8 @@ export function useMobileNativeChatMessageSend(args: {
     inFlightId?: string | null
   ) => void
   onSendError: MobileNativeChatSendErrorReporter
+  /** An accepted send read as chat; slash commands never call it. */
+  onMessageAccepted?: () => void
 }): MobileNativeChatMessageSend {
   const {
     client,
@@ -105,7 +107,8 @@ export function useMobileNativeChatMessageSend(args: {
     refuseSend,
     withdrawSend,
     holdUnconfirmedSend,
-    onSendError
+    onSendError,
+    onMessageAccepted
   } = args
 
   const sendMessage = useCallback(
@@ -285,6 +288,9 @@ export function useMobileNativeChatMessageSend(args: {
       if (sendsWhole) {
         clearMobileNativeChatInputStale(handle)
       }
+      if (classification === 'chat') {
+        onMessageAccepted?.()
+      }
       if (classification !== 'chat' && recordControlSend) {
         // The session-option catalog can recognize controls omitted from the
         // autocomplete catalog (for example Claude `/model` and `/fast`).
@@ -302,6 +308,7 @@ export function useMobileNativeChatMessageSend(args: {
       enabled,
       handleRef,
       holdUnconfirmedSend,
+      onMessageAccepted,
       onSendError,
       readSeededLaunchDraftSeed,
       refuseSend,
