@@ -6,6 +6,7 @@ import { isPersonTypedTerminalInput } from '#shared/terminal/input/terminal-unty
 import { paneIdentityKey } from '#shared/workspace-layout/stable-pane-id'
 import { isHostShuttingDown } from '../../../host/host-shutdown-state'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AccountUsageUpdate } from '#shared/agent-usage/rate-limits/rate-limit-usage-updates'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
 import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automatic-switch-adapter'
 import { AutomaticSwitchLimitReachedDeduper } from '../../../telemetry/automatic-account-switch-limit-telemetry'
@@ -23,6 +24,10 @@ import { takeTerminalOnward } from './terminal-usage-limit-onward'
 import { UNMOVED, type InFlightTerminalSwitch } from './terminal-usage-limit-join'
 import type { TerminalRunFactsRegister } from '../lifecycle/terminal-run-facts'
 import * as outcomes from './terminal-outcome-tracking'
+import {
+  hasClaudeUsageUpdate,
+  reconsiderIdleClaudePanesFromUsage
+} from './terminal-usage-reading-move'
 
 export type { TerminalLimitSwitchOutcome, TerminalUsageLimitDeps }
 
@@ -41,6 +46,8 @@ export class TerminalUsageLimit {
   private readonly limitReached = new AutomaticSwitchLimitReachedDeduper()
   private readonly startedAt: number
   private readonly generations = new Map<AutomaticSwitchAdapter['provider'], number>()
+  private usageMoveInFlight = false
+  private usageMoveQueued = false
   constructor(
     private readonly deps: TerminalUsageLimitDeps & {
       runFacts?: Pick<TerminalRunFactsRegister, 'onInput'>
@@ -288,6 +295,31 @@ export class TerminalUsageLimit {
       !entry.superseded
       ? { ...row, mainAgent: { ...row.mainAgent, limitSwitchRegistered: true } }
       : row
+  }
+
+  observeUsage(updates: readonly AccountUsageUpdate[]): void {
+    if (!hasClaudeUsageUpdate(updates) || !this.deps.isSwitchingEnabled('claude')) {
+      return
+    }
+    if (this.usageMoveInFlight) {
+      this.usageMoveQueued = true
+      return
+    }
+    this.usageMoveInFlight = true
+    void (async () => {
+      try {
+        do {
+          this.usageMoveQueued = false
+          await reconsiderIdleClaudePanesFromUsage(this.deps, () =>
+            this.inFlightSwitchByProvider.has('claude')
+          )
+        } while (this.usageMoveQueued)
+      } catch (error) {
+        console.warn('[runtime] failed to reconsider idle Claude panes from usage update', error)
+      } finally {
+        this.usageMoveInFlight = false
+      }
+    })()
   }
 
   awaitLimitSwitch(

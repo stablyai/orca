@@ -46,6 +46,14 @@ export class AgentUsageLimitsPart implements AgentUsageLimits {
       phaseOf: (paneKey) => agents.agentTransitions.phaseOf(paneKey),
       readCooldowns: (provider, now) =>
         this.getAutomaticSwitchRuntime().readCooldowns(provider, now),
+      readClaudeUsage: () => host.accounts.usageRateLimits()?.cachedAccountUsage('claude', true),
+      readClaudeAccount: (accountId) =>
+        accountId === null
+          ? undefined
+          : host.store
+              ?.getSettings()
+              ?.claudeManagedAccounts?.find((account) => account.id === accountId),
+      readSettings: () => host.store?.getSettings(),
       now: Date.now
     })
   }

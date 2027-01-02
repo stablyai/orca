@@ -58,6 +58,8 @@ type MoveOptions = {
   /** Replaces the idle check: a turn a limit ended rests under its background commands. */
   atRest?: () => boolean
   beforeFollowup?: (ptyId: string) => void
+  /** Default true: sends the usage-limit continuation prompt when enabled in settings. */
+  continueAfterMove?: boolean
 }
 
 export function isAgentPaneIdlePhase(phase: AgentPhase): boolean {
@@ -182,7 +184,8 @@ export class AutomaticPaneMover {
         (deadline === undefined || now() < deadline) &&
         atRest()
       const followupPrompt =
-        options?.selected || this.deps.continuesAfterUsageLimit?.(provider) === true
+        options?.continueAfterMove !== false &&
+        (options?.selected || this.deps.continuesAfterUsageLimit?.(provider) === true)
           ? NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE
           : undefined
       if (!canMoveNow()) {
