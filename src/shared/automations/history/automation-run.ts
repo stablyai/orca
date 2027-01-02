@@ -199,8 +199,12 @@ export type AutomationRun = {
   event?: AutomationRunEvent
   /** Who did the event that started it, kept as it was when later events fold in; never whom it acts for. */
   triggeredBy?: AutomationTriggeredBy
-  /** Where its result goes: the automation's choice as the run was made. Older hosts omit it. */
+  /** Where its result goes: the automation's choice as the run was made, then as it was claimed to
+   *  launch, with the prompt of that version. Older hosts omit it. */
   resultsTo?: AutomationBotResultsTo
+  /** The bot it was claimed for, which stays its bot when the automation moves to another. Absent before
+   *  the claim and from older hosts. */
+  botId?: string
   /** The chat that manually started this run, notified once if it blocks or goes quiet. */
   startedBy?: AutomationRunStarter
   /** Keys of the earlier events folded into it, oldest first, so a resend of any is known. */
@@ -242,7 +246,7 @@ export type AutomationRunsPage = {
 
 export type AutomationDispatchResult = Pick<
   AutomationRun,
-  'handledInTurn' | 'notStarted' | 'retryableStartFailure'
+  'handledInTurn' | 'notStarted' | 'retryableStartFailure' | 'resultsTo' | 'botId'
 > & {
   runId: string
   /** When set, the update requires the target run to belong to this automation. */

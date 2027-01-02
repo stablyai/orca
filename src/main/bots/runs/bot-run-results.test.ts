@@ -167,7 +167,7 @@ describe('deliverBotRunResult status table', () => {
       status: 'completed'
     },
     {
-      name: 'a deployment whose rule was changed to none before it started',
+      name: 'a deployment whose rule was changed to none since',
       kind: 'deploy_finished',
       subject: undefined,
       now: 'none',

@@ -124,7 +124,8 @@ export async function observeBotAutomationRun(
   if (!botTarget || !sessionId) {
     return null
   }
-  const rawBot = runtime.parts.bots.records.list().find((entry) => entry.id === botTarget.botId)
+  const botId = run.botId ?? botTarget.botId
+  const rawBot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
   if (!rawBot) {
     return null
   }

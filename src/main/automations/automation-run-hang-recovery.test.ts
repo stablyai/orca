@@ -311,6 +311,35 @@ describe('a run that never launches', () => {
     service.stop()
   })
 
+  it('launches a queued run with the prompt and the result place of the same version after an edit', async () => {
+    const { store, automation, service, sent, results } = await botAutomationService({
+      runsIn: 'chat',
+      resultsTo: { channel: 'C_OLD' }
+    })
+    const held = store.parts.automations.createAutomationRun(
+      automation,
+      Date.parse('2026-11-30T09:30:00Z'),
+      'scheduled'
+    )
+    const resultsTo = { channel: 'C_NEW' }
+    store.updateAutomation(automation.id, {
+      prompt: 'Check the private one',
+      bot: { botId: bot.id, runsIn: 'chat', resultsTo }
+    })
+    service.start()
+    await vi.advanceTimersByTimeAsync(61_000)
+    await vi.waitFor(() => expect(results.deliver).toHaveBeenCalledTimes(1))
+    expect(sent).toEqual(['Check the private one'])
+    expect(results.deliver).toHaveBeenCalledWith(
+      expect.objectContaining({ target: expect.objectContaining({ resultsTo }) })
+    )
+    // What a later restart reads to deliver it.
+    expect(store.listAutomationRuns(automation.id)).toMatchObject([
+      { id: held.id, botId: bot.id, resultsTo }
+    ])
+    service.stop()
+  })
+
   it('does not launch an edited prompt for a queued occurrence removed before restart', async () => {
     const { store, automation } = await storeWithAutomation()
     const held = store.parts.automations.createAutomationRun(
