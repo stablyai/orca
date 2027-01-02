@@ -1,4 +1,5 @@
 import {
+  pdfPageFromFragment,
   routeNativeChatHref,
   type NativeChatHrefRoute
 } from '#shared/native-chat/file-access/native-chat-href-routing'
@@ -19,6 +20,7 @@ export type NativeChatResolvedFileLink = {
   /** The link names a directory by its trailing separator; the popover can say "Open folder". */
   isDirectoryHint?: true
   htmlHash?: string
+  page?: number
 }
 
 function hasDirectorySeparator(pathText: string): boolean {
@@ -101,5 +103,9 @@ function resolveInChatFolder(
       : null
   }
   const target = resolvePathText(route.pathText, route.line, route.column, base)
-  return target && route.anchor ? { ...target, htmlHash: `#${route.anchor}` } : target
+  if (!target || !route.anchor) {
+    return target
+  }
+  const page = pdfPageFromFragment(route.pathText, route.anchor)
+  return page ? { ...target, page } : { ...target, htmlHash: `#${route.anchor}` }
 }

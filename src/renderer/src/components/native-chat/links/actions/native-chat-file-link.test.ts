@@ -23,6 +23,27 @@ describe('resolveNativeChatFileLink', () => {
     ])
   })
 
+  it('opens a PDF at its page and never mixes it with an HTML fragment', () => {
+    const tree = {
+      type: 'root',
+      children: [
+        { type: 'link', url: './report.pdf#page=14' },
+        { type: 'text', value: 'file:///w/report.pdf#page=14' },
+        { type: 'link', url: './report.pdf#page=0' },
+        { type: 'link', url: './x.html#page=3' }
+      ]
+    }
+    linkNativeChatFilePaths(tree, ({ pathText }) => pathText === '/w/report.pdf')
+    const context = { worktreeId: 'w', worktreePath: '/w', runtimeEnvironmentId: null }
+    const pdf = { absolutePath: '/w/report.pdf', line: null, column: null }
+    expect(tree.children.map(({ url }) => resolveNativeChatFileLink(url, context))).toEqual([
+      { ...pdf, page: 14 },
+      { ...pdf, page: 14 },
+      pdf,
+      { ...pdf, absolutePath: '/w/x.html', htmlHash: '#page=3' }
+    ])
+  })
+
   it.each(['E:\\repo', '\\\\wsl.localhost\\Ubuntu\\home\\u\\p', '\\\\nas\\share\\repo'])(
     'opens detected /E:/ text in %s where the existence check looked',
     (worktreePath) => {

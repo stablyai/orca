@@ -25,7 +25,8 @@ export function attachPdfFormDraft({
   fileId,
   view,
   baseline,
-  onDraft
+  onDraft,
+  onModified
 }: {
   doc: pdfjsLib.PDFDocumentProxy
   /** Holds the form fields; their input events tell user edits from pdf.js's own writes. */
@@ -36,6 +37,7 @@ export function attachPdfFormDraft({
   /** The bytes this document was loaded from when they already back the tab's bytes document. */
   baseline: 'tracked' | { editsAtLoad: number | undefined }
   onDraft: (draft: CustomEditorBinaryDocument) => void
+  onModified: () => void
 }): { detach: () => Promise<void> } {
   const storage = doc.annotationStorage
   let baselineRecorded: Promise<void> | null = baseline === 'tracked' ? Promise.resolve() : null
@@ -89,6 +91,7 @@ export function attachPdfFormDraft({
       unserialized ??= captureViewEditGeneration(fileId)
       held ||= holdEditorBytesEdits(fileId, view)
       if (held) {
+        onModified()
         // Why: a range read that fails after this edit would destroy the document and its values;
         // reading the whole file now leaves save and later pages nothing left to fetch.
         void recordBaseline().catch(() => {})

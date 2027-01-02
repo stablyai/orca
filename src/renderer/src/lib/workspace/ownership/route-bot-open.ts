@@ -1,6 +1,7 @@
 import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { BotOpenTarget } from '../../../../../shared/window-ownership/bot-open-request'
+import { currentLinkOpenTurn, subscribeLinkOpenRequests } from '@/lib/links/link-open-request'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import {
   hasWindowOwnershipSnapshotHydrated,
@@ -63,7 +64,30 @@ export function routeBotOpen(
   if (!openBot) {
     return false
   }
+  const ownership = window.api?.ownership
+  const pdfTurn = target.kind === 'file' && target.pdfPage ? currentLinkOpenTurn() : undefined
+  if (pdfTurn !== undefined && !ownership?.cancelPdfPageOpen) {
+    onResult?.(false)
+    return true
+  }
+  let superseded = false
+  const unsubscribe =
+    pdfTurn !== undefined
+      ? subscribeLinkOpenRequests((sourceTurn) => {
+          if (sourceTurn === pdfTurn) {
+            unsubscribe?.()
+            return
+          }
+          superseded = true
+          unsubscribe?.()
+          void ownership?.cancelPdfPageOpen?.(pdfTurn).catch(() => {})
+        })
+      : undefined
   const fail = (reason: unknown): void => {
+    unsubscribe?.()
+    if (superseded) {
+      return
+    }
     console.warn('[ownership] Failed to route bot open to owner window:', {
       botId: bot.id,
       targetKind: target.kind,
@@ -80,13 +104,17 @@ export function routeBotOpen(
     }
     onResult?.(false)
   }
-  void openBot({
+  const request = {
     hostId: bot.hostId,
     homeWorkspaceKey,
     botId: bot.id,
     target,
     ...(reviewId ? { reviewId } : {})
-  }).then((result) => (result?.ok ? onResult?.(true) : fail('owner_rejected')), fail)
+  }
+  void (pdfTurn === undefined ? openBot(request) : openBot(request, pdfTurn)).then(
+    (result) => (result?.ok ? onResult?.(true) : fail('owner_rejected')),
+    fail
+  )
   return true
 }
 

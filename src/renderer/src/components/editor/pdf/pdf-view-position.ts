@@ -1,4 +1,9 @@
-import type { PdfViewPosition } from '@/lib/editor/view-state/editor-view-state-cache'
+import {
+  pdfViewPositionCache,
+  setWithLRU,
+  type EditorTabViewStateOwner,
+  type PdfViewPosition
+} from '@/lib/editor/view-state/editor-view-state-cache'
 import { isFiniteNumber } from '#shared/validation/finite-number'
 
 /** Argument object for pdf.js `PDFViewer.scrollPageIntoView`. */
@@ -115,4 +120,17 @@ export function createPdfViewPositionRecorder({
       flush()
     }
   }
+}
+
+export function createCachedPdfViewPositionRecorder(
+  key: string | null,
+  owner?: EditorTabViewStateOwner
+) {
+  return key
+    ? createPdfViewPositionRecorder({
+        key,
+        write: (cacheKey, position) =>
+          setWithLRU(pdfViewPositionCache, cacheKey, position, undefined, owner)
+      })
+    : null
 }

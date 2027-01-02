@@ -101,6 +101,18 @@ function stripQueryAndHash(value: string): { pathText: string; hash: string } {
   return { pathText, hash }
 }
 
+export function pdfPageFromFragment(pathText: string, fragment: string): number | null {
+  const page = /\.pdf$/i.test(pathText) ? Number(/^page=(\d+)$/.exec(fragment)?.[1]) : 0
+  return page > 0 && Number.isSafeInteger(page) ? page : null
+}
+
+function viewerKeepsFragment(pathText: string, fragment: string): boolean {
+  return (
+    fragment !== '' &&
+    (isHtmlFilePath(pathText) || pdfPageFromFragment(pathText, fragment) !== null)
+  )
+}
+
 /** The `#L` fragment wins for line and column, so a `:line(:col)` path suffix leaves the path. */
 function toFileRoute(
   pathText: string,
@@ -108,7 +120,7 @@ function toFileRoute(
   hash: string,
   includeAnchor: boolean
 ): NativeChatHrefRoute {
-  const html = hash !== '' && isHtmlFilePath(pathText)
+  const keepsFragment = viewerKeepsFragment(pathText, hash)
   const requireCompleteFragment =
     includeAnchor &&
     hash !== '' &&
@@ -117,14 +129,14 @@ function toFileRoute(
         parseFileLinkLocation(encodedPathText)?.pathText ?? encodedPathText
       )
     )
-  const fragment = parseNativeChatLineFragment(hash, html || requireCompleteFragment)
+  const fragment = parseNativeChatLineFragment(hash, keepsFragment || requireCompleteFragment)
   if (!fragment) {
     return {
       kind: 'file',
       pathText,
       line: null,
       column: null,
-      ...((includeAnchor || html) && hash ? { anchor: hash } : {})
+      ...((includeAnchor || keepsFragment) && hash ? { anchor: hash } : {})
     }
   }
   return {
@@ -177,7 +189,7 @@ function routeHref(href: string | null | undefined, includeAnchor: boolean): Nat
       pathText: trimmed,
       line: null,
       column: null,
-      ...(anchor && isHtmlFilePath(trimmed) ? { anchor } : {})
+      ...(viewerKeepsFragment(trimmed, anchor) ? { anchor } : {})
     }
   }
   if (trimmed.startsWith('#')) {

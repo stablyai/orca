@@ -47,6 +47,7 @@ type ImageViewerProps = {
   src?: string
   /** The file's size when `src` hides the bytes. */
   byteSize?: number
+  fileContentReloadNonce?: number
   filePath: string
   mimeType?: string
   layout?: 'fill' | 'intrinsic'
@@ -68,6 +69,7 @@ export default function ImageViewer({
   svgSource,
   src,
   byteSize,
+  fileContentReloadNonce,
   filePath,
   mimeType = FALLBACK_IMAGE_MIME_TYPE,
   layout = 'fill',
@@ -136,6 +138,7 @@ export default function ImageViewer({
           content={cleanedContent}
           src={src}
           byteSize={byteSize}
+          fileContentReloadNonce={fileContentReloadNonce}
           filePath={filePath}
           preferenceKey={preferenceKey}
           scrollCacheKey={scrollCacheKey}

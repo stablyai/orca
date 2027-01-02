@@ -7,40 +7,27 @@ import {
 } from 'pdfjs-dist/web/pdf_viewer.mjs'
 import {
   applyPdfScalePreference,
-  zoomPdfViewerWithWheel,
   type PdfScalePreference
 } from '@/lib/editor/view-state/pdf-scale-preference'
 import {
   type EditorTabViewStateOwner,
-  pdfViewPositionCache,
-  setWithLRU
+  pdfViewPositionCache
 } from '@/lib/editor/view-state/editor-view-state-cache'
 import {
   buildPdfScrollDestination,
   clampPdfViewPosition,
-  createPdfViewPositionRecorder
+  createCachedPdfViewPositionRecorder
 } from './pdf-view-position'
 import {
   attachPdfViewerViewportLifecycle,
   CanvasTrackingPdfViewer
 } from './pdf-viewer-hidden-canvases'
-
-// Push buttons stay live: they are links, and a reset only changes this view's copy.
-const FORM_FIELD_SELECTOR =
-  '.textWidgetAnnotation, .choiceWidgetAnnotation, .checkBox, .radioButton'
-
-const USER_SCROLL_INPUT_EVENTS = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const
-
-function watchUserScrollInput(container: HTMLElement, onInput: () => void): () => void {
-  for (const type of USER_SCROLL_INPUT_EVENTS) {
-    container.addEventListener(type, onInput, { passive: true })
-  }
-  return () => {
-    for (const type of USER_SCROLL_INPUT_EVENTS) {
-      container.removeEventListener(type, onInput)
-    }
-  }
-}
+import type { PdfPageRequest } from '@/lib/editor/pdf/pdf-page-request'
+import { createPdfPageNavigation } from './pdf-page-navigation'
+import { watchUserScrollInput } from './pdf-viewer-session-input'
+import { attachPdfWheelZoom } from './pdf-viewer-wheel-zoom'
+import { handleAnnotationLayerRendered } from './pdf-viewer-session-annotations'
+import { observePdfLinkNavigation } from './pdf-link-navigation'
 
 export function createPdfViewerSession({
   container,
@@ -52,7 +39,9 @@ export function createPdfViewerSession({
   getScalePreference,
   scaleBounds,
   onScaleChanging,
-  onWheelZoom
+  onWheelZoom,
+  onUserNavigation,
+  onLinkNavigation
 }: {
   container: HTMLDivElement
   viewerDiv: HTMLDivElement
@@ -64,10 +53,14 @@ export function createPdfViewerSession({
   scaleBounds: { min: number; max: number }
   onScaleChanging: (scale: number) => void
   onWheelZoom: (scale: PdfScalePreference) => void
+  onUserNavigation?: () => void
+  onLinkNavigation?: () => void
 }): {
   viewer: InstanceType<typeof PdfJsViewer>
   eventBus: InstanceType<typeof EventBus>
   findController: InstanceType<typeof PDFFindController>
+  requestPage: (request: PdfPageRequest, onApplied: () => void) => void
+  stopFind: () => void
   dispose: () => void
 } {
   let cancelled = false
@@ -103,30 +96,10 @@ export function createPdfViewerSession({
   }
   eventBus.on('scalechanging', handleScaleChanging)
 
-  // Why: Chromium reports trackpad pinch as ctrl-wheel; unclaimed, it only scrolls the PDF.
-  container.addEventListener(
-    'wheel',
-    (event) => {
-      const preference = zoomPdfViewerWithWheel(viewer, event, scaleBounds, () => {
-        const page = viewer.getPageView(viewer.currentPageNumber - 1)
-        // Why: pdf.js's 'page-width' scale, given removePageBorders (no padding) and no spreads.
-        return page ? (container.clientWidth / page.width) * page.scale : null
-      })
-      if (preference !== null) {
-        onWheelZoom(preference)
-      }
-    },
-    { passive: false, signal: abortController.signal }
-  )
+  attachPdfWheelZoom(container, viewer, scaleBounds, onWheelZoom, abortController.signal)
 
   // Why: each displayed document owns its scroll recorder and cache key.
-  const recorder = scrollCacheKey
-    ? createPdfViewPositionRecorder({
-        key: scrollCacheKey,
-        write: (key, position) =>
-          setWithLRU(pdfViewPositionCache, key, position, undefined, viewStateOwner)
-      })
-    : null
+  const recorder = createCachedPdfViewPositionRecorder(scrollCacheKey, viewStateOwner)
 
   const viewportLifecycle = attachPdfViewerViewportLifecycle({
     container,
@@ -146,30 +119,71 @@ export function createPdfViewerSession({
 
   let restored: ReturnType<typeof buildPdfScrollDestination> | null = null
   let userMoved = false
+  let pagesInitialized = false
+  let pagesLoaded = false
+  let restoreSettled = false
+  let restoreGeneration = 0
   let detachInputWatcher: (() => void) | null = null
+  const settleRestore = (): void => {
+    restoreGeneration += 1
+    restoreSettled = true
+    detachInputWatcher?.()
+    recorder?.arm()
+  }
   const markUserMoved = (): void => {
+    onUserNavigation?.()
     userMoved = true
+    restoreSettled = true
+    restoreGeneration += 1
+    pageNavigation.cancel()
     detachInputWatcher?.()
     recorder?.arm()
   }
 
-  const handlePagesInit = (): void => {
-    // Why: pdf.js drops a preset scale set before its page views exist, leaving the PDF at 100%.
-    applyPdfScalePreference(viewer, getScalePreference(), scaleBounds)
+  const handleLinkNavigation = (): void => {
+    markUserMoved()
+    onLinkNavigation?.()
+  }
+  observePdfLinkNavigation(linkService, handleLinkNavigation, () => !cancelled)
+
+  const ensureInputWatcher = (): void => {
+    if (!detachInputWatcher) {
+      const detach = watchUserScrollInput(container, markUserMoved, () => {
+        if (!pageNavigation.hasRequest() && !restoreSettled) {
+          userMoved = true
+          settleRestore()
+        }
+      })
+      detachInputWatcher = (): void => {
+        detachInputWatcher = null
+        detach()
+      }
+    }
+  }
+
+  const beginRestore = (): void => {
+    if (!pagesInitialized || cancelled || pageNavigation.hasRequest() || userMoved) {
+      return
+    }
     const cached = scrollCacheKey ? pdfViewPositionCache.get(scrollCacheKey) : undefined
     const clamped = cached ? clampPdfViewPosition(cached, viewer.pagesCount) : null
     if (!clamped) {
+      restoreSettled = true
       recorder?.arm()
       return
     }
     restored = buildPdfScrollDestination(clamped)
     viewer.scrollPageIntoView(restored)
     // Why: provisional restore events must not overwrite the cached position.
-    const detach = watchUserScrollInput(container, markUserMoved)
-    detachInputWatcher = (): void => {
-      detachInputWatcher = null
-      detach()
-    }
+    ensureInputWatcher()
+  }
+
+  const handlePagesInit = (): void => {
+    // Why: pdf.js drops a preset scale set before its page views exist, leaving the PDF at 100%.
+    applyPdfScalePreference(viewer, getScalePreference(), scaleBounds)
+    pagesInitialized = true
+    pageNavigation.initialize()
+    beginRestore()
   }
 
   let visibilityObserver: ResizeObserver | null = null
@@ -197,6 +211,7 @@ export function createPdfViewerSession({
     if (cancelled) {
       return
     }
+    restoreSettled = true
     if (destination && !userMoved) {
       viewer.scrollPageIntoView(destination)
       // Why: recompute pdf.js's location so the next zoom preserves the intra-page offset.
@@ -207,14 +222,19 @@ export function createPdfViewerSession({
 
   // Why: restore again with real page heights unless the reader already moved.
   const handlePagesLoaded = (): void => {
+    pagesLoaded = true
     // Why: a hidden viewer cannot restore; keep its recorder disarmed until visible.
     if (container.clientHeight === 0) {
       observeVisibility()
       return
     }
     disconnectVisibilityObserver()
+    if (pageNavigation.hasRequest()) {
+      return
+    }
     const destination = restored
     restored = null
+    const generation = restoreGeneration
     if (cancelled || !destination || userMoved) {
       finishRestore(null)
       return
@@ -225,7 +245,7 @@ export function createPdfViewerSession({
       void doc
         .getPage(destination.pageNumber)
         .then((pdfPage) => {
-          if (cancelled || userMoved) {
+          if (cancelled || userMoved || generation !== restoreGeneration) {
             return
           }
           if (!targetPageView.pdfPage) {
@@ -239,22 +259,49 @@ export function createPdfViewerSession({
           finishRestore(destination)
         })
         .catch(() => {
-          finishRestore(destination)
+          if (!cancelled && !userMoved && generation === restoreGeneration) {
+            finishRestore(destination)
+          }
         })
       return
     }
     finishRestore(destination)
   }
 
-  // Why inert, not AnnotationMode.ENABLE: that mode prints a password field's value as plain text.
-  const handleAnnotationLayerRendered = (evt: {
-    source: { annotationLayer?: { div?: HTMLElement | null } | null }
-  }): void => {
-    for (const field of evt.source.annotationLayer?.div?.querySelectorAll(FORM_FIELD_SELECTOR) ??
-      []) {
-      field.setAttribute('inert', '')
+  const pageNavigation = createPdfPageNavigation(container, viewer, doc, settleRestore, () => {
+    restoreGeneration += 1
+    if (restoreSettled) {
+      finishRestore(null)
+    } else {
+      beginRestore()
+    }
+    if (pagesLoaded) {
+      handlePagesLoaded()
+    }
+  })
+
+  const requestPage = (request: PdfPageRequest, onApplied: () => void): void => {
+    restoreGeneration += 1
+    restored = null
+    userMoved = false
+    ensureInputWatcher()
+    pageNavigation.request(request, onApplied)
+  }
+
+  const handleFind = (evt: { query: string }): void => {
+    if (evt.query) {
+      markUserMoved()
     }
   }
+
+  // Why: a running search would scroll away later, and `findbarclose` alone misses one waiting for page 1's text.
+  const stopFind = (): void => {
+    if (findController.state) {
+      eventBus.dispatch('find', { source: null, type: 'again', query: '' })
+      eventBus.dispatch('findbarclose', { source: null })
+    }
+  }
+
   if (!formsEditable) {
     eventBus.on('annotationlayerrendered', handleAnnotationLayerRendered)
   }
@@ -262,7 +309,7 @@ export function createPdfViewerSession({
   eventBus.on('pagesloaded', handlePagesLoaded)
   eventBus.on('updateviewarea', handleUpdateViewArea)
   // Why: finding a match moves the reader without input on the scroll container.
-  eventBus.on('find', markUserMoved)
+  eventBus.on('find', handleFind)
 
   const dispose = (): void => {
     if (cancelled) {
@@ -272,13 +319,14 @@ export function createPdfViewerSession({
     // Why: teardown events must not overwrite the reader's final position.
     detachInputWatcher?.()
     disconnectVisibilityObserver()
+    pageNavigation.dispose()
     viewportLifecycle.dispose()
     recorder?.dispose()
     eventBus.off('annotationlayerrendered', handleAnnotationLayerRendered)
     eventBus.off('pagesinit', handlePagesInit)
     eventBus.off('pagesloaded', handlePagesLoaded)
     eventBus.off('updateviewarea', handleUpdateViewArea)
-    eventBus.off('find', markUserMoved)
+    eventBus.off('find', handleFind)
     eventBus.off('scalechanging', handleScaleChanging)
     // Why: detach cancels renders and clears the find controller before worker destruction.
     try {
@@ -300,5 +348,5 @@ export function createPdfViewerSession({
     dispose()
     throw error
   }
-  return { viewer, eventBus, findController, dispose }
+  return { viewer, eventBus, findController, requestPage, stopFind, dispose }
 }

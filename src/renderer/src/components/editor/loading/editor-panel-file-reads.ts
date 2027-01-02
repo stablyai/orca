@@ -1,7 +1,28 @@
 import type { FileContent, InFlightContentRead } from './editor-panel-content-types'
 import type { EditorPanelContentLoadOptions } from '../external-changes/useEditorPanelExternalContentEvents'
+import type { RuntimeFileReadArgs } from '@/runtime/files/runtime-file-client-types'
 
 const inFlightFileReads = new Map<string, InFlightContentRead<FileContent>>()
+
+export function completeEditorPanelFileRead(
+  result: FileContent,
+  readArgs: RuntimeFileReadArgs,
+  reloadNonce: number | undefined
+): FileContent {
+  const byteSource = result.isBinary
+    ? result.terminalArtifactGrantId
+      ? { ...readArgs, terminalArtifactGrantId: result.terminalArtifactGrantId }
+      : readArgs
+    : undefined
+  // The shared read result cannot carry a particular tab's reload generation.
+  return {
+    ...result,
+    ...(byteSource ? { byteSource } : {}),
+    ...(result.mimeType === 'application/pdf' && reloadNonce !== undefined
+      ? { fileContentReloadNonce: reloadNonce }
+      : {})
+  }
+}
 
 export function readEditorPanelFileContent(
   key: string,
