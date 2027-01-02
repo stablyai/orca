@@ -1,4 +1,5 @@
 import { createContext, useContext, useMemo } from 'react'
+import { sidebarParentIdentityReader } from '@/attention/unread/unread-badge-parent-identities'
 import { canLaunchSourceControlSectionAgentInPlace } from '@/components/right-sidebar/source-control/ai/section-agent-placement'
 import {
   getLocalWslDropTarget,
@@ -13,6 +14,10 @@ import { editorTabWorkspace } from '@/store/slices/editor/tabs/workspace-editor-
 import type { AppState } from '@/store/types'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { selectKnownWorktreeById } from '@/store/workspaces/selection/known-worktree-selection'
+import {
+  getWorktreeHostIdentity,
+  getWorktreeIdFromHostIdentity
+} from '#shared/worktree/host-qualified-identity'
 import { withoutCompanionCheckouts } from '#shared/worktree/visibility/companion-checkouts'
 
 /** The tab showing the editor; a folder workspace's tabs show its attached repos' files. */
@@ -58,15 +63,23 @@ function isWorkspaceOfItsOwn(
   )
 }
 
-/** The other workspace showing these notes; null when there is none or it is on another host. */
+/** The workspace the sidebar nests this one under. */
+function parentWorkspaceId(state: AppState, worktreeId: string): string | null {
+  const worktree = selectKnownWorktreeById(state, worktreeId)
+  const parent = worktree && sidebarParentIdentityReader(state)(getWorktreeHostIdentity(worktree))
+  return parent ? getWorktreeIdFromHostIdentity(parent) : null
+}
+
+/** The other workspace showing these notes, else the parent workspace; null when there is none or it is on another host. */
 function resolveNotesPlacement(
   state: AppState,
   worktreeId: string,
   viewTabId: string | null | undefined
 ): NotesPlacement | null {
-  const placementWorkspaceId =
-    viewTabId && editorTabWorkspace(state.unifiedTabsByWorktree, viewTabId)
-  if (!placementWorkspaceId || placementWorkspaceId === worktreeId) {
+  const viewedIn = viewTabId && editorTabWorkspace(state.unifiedTabsByWorktree, viewTabId)
+  const viewedElsewhere = Boolean(viewedIn && viewedIn !== worktreeId)
+  const placementWorkspaceId = viewedElsewhere ? viewedIn : parentWorkspaceId(state, worktreeId)
+  if (!placementWorkspaceId) {
     return null
   }
   // Absolute, because agents listed here can run in the folder or in one of its repos.
@@ -81,7 +94,8 @@ function resolveNotesPlacement(
     toAgentPath && {
       workspaceId: placementWorkspaceId,
       toAgentPath,
-      takesNewAgents: !isWorkspaceOfItsOwn(state, worktreeId, placementWorkspaceId)
+      takesNewAgents:
+        viewedElsewhere && !isWorkspaceOfItsOwn(state, worktreeId, placementWorkspaceId)
     }
   )
 }
