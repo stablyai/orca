@@ -159,14 +159,7 @@ export function nativeChatComposerSendState(
       !input.editSession &&
       (alternateSend !== undefined || !input.isWorking),
     steerInterrupts: transport?.steerInterrupts === true,
-    interruptsForMessage:
-      transport?.interruptsForMessage === true &&
-      input.messageDelivery &&
-      !input.editSession &&
-      !switchesAgent &&
-      input.goalMode !== true &&
-      hasDraft &&
-      !draftHeld,
+    interruptsForMessage: hasDraft && !draftHeld && !switchesAgent && offersInterruptSend(input),
     promptSuggestion:
       input.draft === '' &&
       input.imageAttachments.length === 0 &&
@@ -178,4 +171,19 @@ export function nativeChatComposerSendState(
         ? (transport?.promptSuggestion?.text ?? undefined)
         : undefined
   }
+}
+
+/** Only an ordinary message of this chat can end the turn: no edit, goal or command. */
+function offersInterruptSend(input: {
+  messageDelivery: boolean
+  editSession: unknown
+  goalMode?: boolean
+  structuredTransport: { interruptsForMessage?: boolean } | undefined
+}): boolean {
+  return (
+    input.structuredTransport?.interruptsForMessage === true &&
+    input.messageDelivery &&
+    !input.editSession &&
+    input.goalMode !== true
+  )
 }

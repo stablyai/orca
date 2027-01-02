@@ -18,7 +18,6 @@ import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-cata
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useStructuredLegacyLaunchStop } from '@/lib/agent-session/launch/structured-agent-session-legacy-launch-stop'
 import {
-  useStructuredAgentSessionHostCapability,
   useStructuredAgentSessionHostQueuesCommands,
   useStructuredAgentSessionHostQueuesMessagesState
 } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
@@ -49,8 +48,10 @@ import { useSharedBotHeldMessages } from './delivery/shared-bot-held-messages'
 import { hostStatesTurnScopes } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-membership'
 import { queuedMessagesBlockRewind } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
 import { useStructuredAgentSessionRewind } from '../../messages/actions/use-structured-agent-session-rewind'
-import { AGENT_SESSION_INTERRUPT_SEND_RUNTIME_CAPABILITY } from '#shared/agent-session/lifecycle/stopping/agent-session-stop-capabilities'
-import { agentInterruptsForMessage } from '#shared/agent-session/view/structured-agent-session-queued-cards'
+import {
+  interruptingSend,
+  useInterruptableTurnId
+} from './delivery/use-structured-agent-session-interrupt-send'
 import { useStructuredAgentSessionTranscript } from './use-structured-agent-session-transcript'
 import { readStreamedTranscript } from './read/streamed-reply-hold'
 
@@ -248,19 +249,6 @@ export function useStructuredAgentSession(
   })
   const monitoring = transportState.backgroundTasks.isMonitoring
   const liveQueue = transportEnabled && readCurrent && state.status === 'ready'
-  const interruptsForMessage =
-    useStructuredAgentSessionHostCapability(
-      target,
-      AGENT_SESSION_INTERRUPT_SEND_RUNTIME_CAPABILITY
-    ) &&
-    queueCapability === 'supported' &&
-    agentInterruptsForMessage(agent) &&
-    isWorking &&
-    prompts.length === 0 &&
-    // Codex would go on with its goal in a turn of its own.
-    threadGoal?.goal?.status !== 'active' &&
-    !stopControl.stopping
-  const interruptableTurnId = interruptsForMessage ? transportState.turnId : null
   const queuedController = useStructuredAgentSessionQueuedMessages({
     ...transportState,
     enabled: queueCapability === 'supported' && transportState.fence !== null,
@@ -271,7 +259,14 @@ export function useStructuredAgentSession(
     isWorking,
     chatAgent: agent,
     steerInterrupts: options.sessionSupport.steerInterrupts,
-    interruptableTurnId,
+    interruptableTurnId: useInterruptableTurnId(target, agent, {
+      queues: queueCapability === 'supported',
+      isWorking,
+      hasPendingPrompt: prompts.length > 0,
+      pursuesGoal: threadGoal?.goal?.status === 'active',
+      stopping: stopControl.stopping,
+      turnId: transportState.turnId
+    }),
     stopping: stopControl.stopping,
     transcriptShown: messages.length > 0,
     // Hidden from the transcript, a queue send on its way reads as sending among the cards.
@@ -282,24 +277,6 @@ export function useStructuredAgentSession(
     admit,
     capturePresentation
   })
-  /** An interrupting send is held as a card first, so a failure leaves it waiting, never lost. */
-  const sendOrInterrupt: typeof send = (text, attachments, request) => {
-    if (!request?.interrupt || interruptableTurnId === null) {
-      return send(text, attachments, request && { ...request, interrupt: undefined })
-    }
-    let messageId: string | undefined
-    const sent = send(text, attachments, {
-      ...request,
-      onCreated: (id) => {
-        messageId = id
-        request.onCreated?.(id)
-      }
-    })
-    if (sent !== false && messageId !== undefined) {
-      void queuedController.interruptWith?.(messageId)
-    }
-    return sent
-  }
   return {
     epoch: state.epoch,
     /** Whether a live `/clear` is fading the old transcript out, and how many this view drew. */
@@ -374,7 +351,7 @@ export function useStructuredAgentSession(
     sendsHeld: sends.held,
     /** The journal's rows for sent messages, which carry a rejected message's whole fact. */
     submissions: transcript.submissions,
-    send: sendOrInterrupt,
+    send: interruptingSend(send, queuedController.interruptWith),
     isWorking,
     sendsWait: transportState.sendsWait,
     queueSendsNext: transportState.queueSendsNext,
