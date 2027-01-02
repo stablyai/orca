@@ -137,6 +137,7 @@ export function PrCheckFailureRow({
           }}
           accessibilityRole="button"
           accessibilityState={{ expanded: open }}
+          aria-expanded={open}
           accessibilityLabel={check.name}
         >
           <View style={styles.leading}>
