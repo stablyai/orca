@@ -249,7 +249,6 @@ export function patchCachedPRReviewRequests(
       item: { ...prev.details.item, reviewRequests }
     },
     fetchedAt: prev.fetchedAt && Date.now(),
-    ...retireReadBegunBeforeWrite(prev),
     error: undefined,
     errorCode: undefined
   })
@@ -263,16 +262,8 @@ export function markUserActionWorkItemDetailsRead(
   userActionDetailsReads.add(read)
 }
 
-// A saved change drops `pending` so a read started before it settles superseded.
+// A saved body drops `pending` so a read started before it settles superseded.
 // A retired ordinary read owes one replacement; a retired Refresh read is retried by its own loop.
-function retireReadBegunBeforeWrite(
-  prev: WorkItemDetailsCacheEntry
-): Pick<WorkItemDetailsCacheEntry, 'pending' | 'rereadOwed'> {
-  const retiresOrdinaryRead =
-    prev.pending !== undefined && !userActionDetailsReads.has(prev.pending)
-  return { pending: undefined, rereadOwed: retiresOrdinaryRead ? true : prev.rereadOwed }
-}
-
 export function patchCachedWorkItemBody(
   cacheKey: string,
   body: string,
@@ -282,11 +273,14 @@ export function patchCachedWorkItemBody(
   if (!prev?.details) {
     return
   }
+  const retiresOrdinaryRead =
+    prev.pending !== undefined && !userActionDetailsReads.has(prev.pending)
   touchWorkItemDetailsCache(cacheKey, {
     ...prev,
     details: { ...prev.details, body, ...representation },
     fetchedAt: prev.fetchedAt && Date.now(),
-    ...retireReadBegunBeforeWrite(prev),
+    pending: undefined,
+    rereadOwed: retiresOrdinaryRead ? true : prev.rereadOwed,
     error: undefined,
     errorCode: undefined
   })

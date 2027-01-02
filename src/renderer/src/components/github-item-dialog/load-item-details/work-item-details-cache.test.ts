@@ -6,7 +6,6 @@ import type {
 import { summarizeProviderChecks } from '#shared/source-control/checks/provider-check-summary'
 import {
   patchCachedPRChecks,
-  patchCachedPRReviewRequests,
   patchCachedWorkItemBody,
   workItemDetailsCache
 } from './work-item-details-cache'
@@ -88,7 +87,6 @@ describe('patchCachedPRChecks', () => {
 describe('pull request reviews', () => {
   afterEach(() => workItemDetailsCache.clear())
 
-  const sam = { login: 'sam', name: 'Sam', avatarUrl: '' }
   const approved = (): GitHubWorkItemDetails => {
     const details = prDetails('body')
     return {
@@ -127,20 +125,5 @@ describe('pull request reviews', () => {
     dismissed.item = { ...dismissed.item, reviewDecision: null, latestReviews: [] }
     await startWorkItemDetailsFetch(KEY, async () => dismissed).settled
     expect(reviews()).toEqual([null, []])
-  })
-
-  it('keeps a just-requested reviewer when a read started before the request lands after it', async () => {
-    await startWorkItemDetailsFetch(KEY, async () => approved()).settled
-    const reply = Promise.withResolvers<GitHubWorkItemDetails>()
-    const stale = startWorkItemDetailsFetch(KEY, () => reply.promise)
-    await Promise.resolve()
-
-    patchCachedPRReviewRequests(KEY, [sam])
-    reply.resolve(approved())
-    await stale.settled
-
-    expect(workItemDetailsCache.get(KEY)?.details?.item.reviewRequests).toEqual([sam])
-    ensureWorkItemDetailsFetch(KEY, async () => approved())
-    expect(workItemDetailsCache.get(KEY)?.pending).toBeDefined()
   })
 })
