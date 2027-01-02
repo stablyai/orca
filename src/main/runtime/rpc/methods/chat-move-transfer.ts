@@ -452,7 +452,7 @@ export const sendBotFolder = (
     local,
     { ...move, id: randomUUID() },
     { ...route, repoId: null },
-    { action: 'pack-bot', botId: move.botId, sessionIds, moveId: move.moveId, copy, since },
+    { action: 'pack-bot', move, sessionIds, copy, since },
     (reply) =>
       'leftOut' in reply && reply.file ? { ...reply, file: reply.file, beside: 0 } : null,
     signal,
