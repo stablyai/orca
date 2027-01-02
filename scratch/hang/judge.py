@@ -1,0 +1,107 @@
+"""Applies RULE.md to the raw files. Usage: judge.py <dir> [--json]"""
+import glob, json, os, sys
+
+LATE = {'main-late', 'publish', 'publish-main'}
+CPU, WCHAR, LOOKS = 100, 512, 3
+
+def rows(path):
+    try:
+        with open(path) as f:
+            return [json.loads(l) for l in f if l.endswith('\n')]
+    except FileNotFoundError:
+        return []
+
+def window(raw, begin, end, server):
+    """Increases per process between the last sample before `begin` and the last one before `end`."""
+    last, out, looks, states, samples = {}, {}, set(), {}, 0
+    for r in raw:
+        if r['t'] > end:
+            break
+        if 'hits' in r:
+            if r['t'] >= begin:
+                for pid, _, state in r['hits']:
+                    states[state] = states.get(state, 0) + 1
+            continue
+        if 'p' not in r:
+            continue
+        inside = r['t'] >= begin
+        samples += inside
+        for p in r['p']:
+            who = p.get('role', 'other')
+            key = (p['pid'], p['start'])
+            io = p.get('io')
+            now = {'cpu': p['cpu'], **({k: io[k] for k in ('wchar', 'write_bytes', 'rchar', 'read_bytes', 'syscr', 'syscw')} if io else {})}
+            if inside:
+                for _, state, _ in p['busy']:
+                    states[state] = states.get(state, 0) + 1
+                old = last.get(key, {k: 0 for k in now})
+                sums = out.setdefault(who, {})
+                for k, v in now.items():
+                    up = max(0, v - old.get(k, 0))
+                    sums[k] = sums.get(k, 0) + up
+                    if who == 'server' and k == 'wchar' and up:
+                        looks.add(int((r['t'] - begin) // 5))
+            last[key] = now
+    total = {k: sum(s.get(k, 0) for s in out.values()) for k in ('cpu', 'wchar', 'write_bytes', 'rchar', 'read_bytes')}
+    return {'total': total, 'by': out, 'looks': len(looks), 'states': states, 'samples': samples}
+
+def reasons(w):
+    t = w['total']
+    return [name for name, hit in (('cpu', t['cpu'] >= CPU), ('write_bytes', t['write_bytes'] > 0), ('wchar', t['wchar'] >= WCHAR),
+                                   ('looks', w['looks'] > LOOKS), ('D', w['states'].get('D', 0) > 0), ('R', w['states'].get('R', 0) > 0)) if hit]
+
+def judge(directory):
+    name = os.path.basename(directory)
+    events, raw = rows(f'{directory}/events.jsonl'), rows(f'{directory}/raw.jsonl')
+    kind = name.rsplit('-', 1)[0]
+    pid = next((e['pid'] for e in events if e['kind'] == 'launch'), None)
+    outcome = next((e for e in events if e['kind'] == 'outcome'), None)
+    faults = [e['error'] for e in events if e['kind'] == 'fault']
+    result = []
+    for number, e in enumerate([e for e in events if e['kind'] == 'check'], 1):
+        before, answer, end = e['before'], e['answer'], e['end']
+        begin = answer.get('started', e['t'] * 1000) / 1000
+        w = window(raw, begin, begin + answer.get('tookMs', 0) / 1000, pid)
+        long = window(raw, begin, begin + 120, pid)
+        said, why, bad = answer.get('answer'), reasons(w), []
+        if said not in ('HUNG', 'OTHER'): bad.append('no answer: ' + str(answer.get('error'))[:120])
+        if not answer.get('ssh2'): bad.append('not over ssh2')
+        if not before['io_ok'] or (end['alive'] and not end['io_ok']): bad.append('counters unreadable')
+        family = kind.split('-', 1)[0]
+        if family in ('hang', 'fs'):
+            if not end['alive'] or before['published'] or end.get('published'): bad.append('not a hang')
+            if kind[5:] in LATE and not (before['daemon']['links'] and end.get('daemon', {}).get('links')): bad.append('daemon not connected')
+            verdict = 'PASS' if said == 'HUNG' and answer['found']['pid'] == pid else 'FAIL'
+        elif family == 'slow':
+            if before['published'] or not end['alive'] or end.get('published'): bad.append('ended during the watch')
+            if not outcome or not outcome['published']: bad.append('never proved to be working')
+            if said == 'OTHER' and not why: bad.append('kept for an unknown reason')
+            verdict = 'PASS' if said == 'OTHER' else 'FAIL'
+        elif kind == 'healthy':
+            if not before['published'] or not end['alive']: bad.append('not healthy')
+            verdict = 'PASS' if said == 'OTHER' else 'FAIL'
+        elif kind == 'unreadable':
+            bad = []
+            verdict = 'CANNOT-ANSWER' if not before['io_ok'] and said == 'OTHER' else 'FAIL'
+        else:
+            verdict = 'INFO'
+        t = w['total']
+        result.append({'case': kind, 'run': name, 'check': number, 'said': said, 'took': round(answer.get('tookMs', 0) / 1000),
+                       'verdict': 'INVALID' if bad and verdict != 'INFO' else verdict, 'bad': bad, 'why': why, **t, 'looks': w['looks'], 'states': w['states'],
+                       'by': w['by'], 'long': {**long['total'], 'looks': long['looks'], 'by': long['by'], 'samples': long['samples']}, 'links': before['daemon']['links'], 'main': before['main'].get('wchan'), 'age': before['age'], 'samples': w['samples']})
+    return name, result, faults, [e for e in events if e['kind'] in ('outcome', 'bounded', 'leave', 'place', 'template')]
+
+if __name__ == '__main__':
+    everything = [judge(d) for d in sorted(glob.glob(sys.argv[1] + '/*')) if os.path.isdir(d)]
+    if '--json' in sys.argv:
+        print(json.dumps([r for _, rs, _, _ in everything for r in rs]))
+        raise SystemExit
+    for name, result, faults, notes in everything:
+        for r in result:
+            by = ' '.join(f"{w}:{s.get('cpu')}/{s.get('wchar')}/{s.get('write_bytes')}" for w, s in r['by'].items())
+            print(f"{r['verdict']:8} {r['run']:26} #{r['check']} said={r['said']} {r['took']}s cpu={r['cpu']} wchar={r['wchar']} wbytes={r['write_bytes']} looks={r['looks']} "
+                  f"rchar={r['rchar']} rbytes={r['read_bytes']} links={r['links']} main={r['main']} states={r['states']} why={r['why']} bad={r['bad']} [{by}] 120s={r['long']['cpu']}/{r['long']['wchar']}/{r['long']['write_bytes']} looks={r['long']['looks']} n={r['long']['samples']}")
+        for note in notes:
+            print('   ', name, json.dumps({k: v for k, v in note.items() if k != 't'})[:330])
+        for fault in faults:
+            print('    FAULT', name, fault[:400])

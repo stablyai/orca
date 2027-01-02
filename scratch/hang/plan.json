@@ -1,0 +1,9 @@
+[
+  {"group": "hang", "arch": "x64", "part": "a", "rounds": 1, "names": ""},
+  {"group": "fs", "arch": "x64", "part": "a", "rounds": 1, "names": ""},
+  {"group": "slow", "arch": "x64", "part": "disk", "rounds": 1, "names": "disk-read,disk-upgrade,tmpfs-starved,lock-lease"},
+  {"group": "slow", "arch": "x64", "part": "net", "rounds": 1, "names": "nfs-read,sshfs-read,nfs-outage,sshfs-outage,sshfs-small,nfs-small,sshfs-upgrade"},
+  {"group": "healthy", "arch": "x64", "part": "a", "rounds": 1, "names": ""},
+  {"group": "hang", "arch": "arm64", "part": "a", "rounds": 1, "names": ""},
+  {"group": "fs", "arch": "arm64", "part": "a", "rounds": 1, "names": ""}
+]
