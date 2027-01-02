@@ -58,6 +58,7 @@ export class FullCyclePreparation {
       return null
     }
     const providerSignals = gate.captureAllSignals()
+    const claudeSignal = this.deps.claude.fetchSignal(signal)
     const force = options?.force === true
     const isBlocked = (p: GatedUsageProvider): boolean =>
       providerSignals[p].aborted || !gate.isEnabled(p)
@@ -230,7 +231,7 @@ export class FullCyclePreparation {
       runtime: claudeTarget.runtime,
       configDir: this.deps.claude.watchedConfigDir(claudeAuthPreparation),
       login: this.deps.claude.watchedLogin(claudeAuthPreparation),
-      signal: providerSignals.claude
+      signal: AbortSignal.any([providerSignals.claude, claudeSignal])
     }
     const codexWatch = {
       gated: codexFetchGated,
@@ -249,10 +250,10 @@ export class FullCyclePreparation {
       ...siblingGates,
       cycleSignal: signal,
       providerSignals,
-      claudeFetchSignal: AbortSignal.any([signal, this.deps.claude.signal, providerSignals.claude]),
+      claudeFetchSignal: claudeSignal,
       networkProxySettings: this.deps.networkProxySettings(),
       claudeDisabled,
-      claudeFetchGated,
+      claudeFetchGated: this.deps.claude.cycleFetchGated(claudeSignal, claudeFetchGated),
       claudeAuthPreparation,
       allowClaudePtyFallback: allowsClaudePtyFallback(claudeAuthPreparation),
       allowClaudeUsagePanelSupplement: allowsClaudeUsagePanelSupplement(),
@@ -307,7 +308,7 @@ export class FullCyclePreparation {
       miniMaxGeneration,
       zcodeConfigChanged,
       zcodeGeneration,
-      claudeFetchGated,
+      claudeFetchGated: this.deps.claude.cycleFetchGated(claudeSignal, claudeFetchGated),
       providerSignals,
       results,
       ...siblingResultPromises

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { SlidersHorizontal } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
@@ -22,23 +22,28 @@ import {
 import type { AutomaticAccountSwitchProvider } from '#shared/agent-accounts/automatic-switch-providers'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import type { AccountsPaneSectionModel } from './accounts-pane-types'
-import { ClaudeOAuthUsageSetting } from './claude/claude-oauth-usage-setting'
+import {
+  ClaudeOAuthUsageSetting,
+  type ClaudeOAuthUsageFocusState
+} from './claude/claude-oauth-usage-setting'
 import { RunningSessionSwitchSetting } from './running-session-switch-setting'
 
-function focusSettingsControl(event: Event, target: 'dialog' | 'terminals' | 'polling'): void {
+function focusSettingsControl(event: Event, target: 'dialog' | 'terminals' | 'polling'): boolean {
   if (!(event.currentTarget instanceof HTMLElement)) {
-    return
+    return false
   }
-  // An info icon that took the focus would open its tooltip over the title.
   const control = event.currentTarget.querySelector<HTMLElement>(
     target === 'polling' ? '#claude-oauth-usage' : '[role="combobox"], [role="switch"]'
   )
-  if (control) {
+  if (control && !control.matches(':disabled')) {
     event.preventDefault()
     control.focus()
+    return true
   }
+  return false
 }
 
+// oxlint-disable-next-line max-lines-per-function -- provider settings sections stay together in this dialog
 export function ProviderSettings({
   provider,
   model,
@@ -58,9 +63,48 @@ export function ProviderSettings({
     recordFeatureInteraction
   } = model
   const onHost = accountRuntime.runtime === 'host'
-  const claude = provider === 'claude' && !isRemoteAccountScope
+  const claude = provider === 'claude'
+  const claudeLocal = claude && !isRemoteAccountScope
   const agy = provider === 'antigravity' && !isRemoteAccountScope && onHost
   const [target, setTarget] = useState<'dialog' | 'terminals' | 'polling' | null>(null)
+  const dialogContentRef = useRef<HTMLDivElement>(null)
+  const pendingPollingFocusRef = useRef(false)
+  const awaitingDefaultFocusRef = useRef(false)
+  const defaultFocusedElementRef = useRef<Element | null>(null)
+  const clearPendingPollingFocus = useCallback(() => {
+    pendingPollingFocusRef.current = false
+    awaitingDefaultFocusRef.current = false
+    defaultFocusedElementRef.current = null
+  }, [])
+  const handleClaudeOAuthFocusStateChange = useCallback(
+    (state: ClaudeOAuthUsageFocusState) => {
+      if (state === 'loading' || !pendingPollingFocusRef.current) {
+        return
+      }
+      const initialFocus = defaultFocusedElementRef.current
+      clearPendingPollingFocus()
+      if (state !== 'ready') {
+        return
+      }
+      const dialog = dialogContentRef.current
+      if (!dialog) {
+        return
+      }
+      const active = document.activeElement
+      const stillOnInitialFocus =
+        initialFocus !== null
+          ? active === initialFocus
+          : active === dialog || active === document.body || active === null
+      if (!stillOnInitialFocus) {
+        return
+      }
+      const control = dialog.querySelector<HTMLElement>('#claude-oauth-usage')
+      if (control && !control.matches(':disabled')) {
+        control.focus()
+      }
+    },
+    [clearPendingPollingFocus]
+  )
   const terminals = useSettingsTargetReveal<HTMLSpanElement>(() => setTarget('terminals'))
   const polling = useSettingsTargetReveal<HTMLSpanElement>(() => setTarget('polling'))
   const label = t('accounts.directory.settings', '{{provider}} settings', {
@@ -91,8 +135,18 @@ export function ProviderSettings({
     return null
   }
   return (
-    <Dialog open={target !== null} onOpenChange={(open) => setTarget(open ? 'dialog' : null)}>
-      {(claude || agy) && <span hidden id={`accounts-${provider}-terminals`} ref={terminals} />}
+    <Dialog
+      open={target !== null}
+      onOpenChange={(open) => {
+        if (!open) {
+          clearPendingPollingFocus()
+        }
+        setTarget(open ? 'dialog' : null)
+      }}
+    >
+      {(claudeLocal || agy) && (
+        <span hidden id={`accounts-${provider}-terminals`} ref={terminals} />
+      )}
       {claude && <span hidden id="accounts-claude-polling" ref={polling} />}
       <Tooltip>
         <TooltipTrigger asChild>
@@ -107,9 +161,55 @@ export function ProviderSettings({
         </TooltipContent>
       </Tooltip>
       <DialogContent
+        ref={dialogContentRef}
         scrollable
         className="sm:max-w-xl"
-        onOpenAutoFocus={(event) => focusSettingsControl(event, target ?? 'dialog')}
+        onOpenAutoFocus={(event) => {
+          clearPendingPollingFocus()
+          if (target !== 'polling' && target !== 'terminals') {
+            return
+          }
+          if (focusSettingsControl(event, target)) {
+            return
+          }
+          if (target === 'polling') {
+            const dialog = event.currentTarget instanceof HTMLElement ? event.currentTarget : null
+            pendingPollingFocusRef.current = true
+            awaitingDefaultFocusRef.current = true
+            queueMicrotask(() => {
+              if (awaitingDefaultFocusRef.current) {
+                awaitingDefaultFocusRef.current = false
+                const active = document.activeElement
+                if (dialog && active && dialog.contains(active)) {
+                  defaultFocusedElementRef.current = active
+                }
+              }
+            })
+          }
+        }}
+        onFocusCapture={(event) => {
+          if (!pendingPollingFocusRef.current) {
+            return
+          }
+          if (awaitingDefaultFocusRef.current) {
+            awaitingDefaultFocusRef.current = false
+            defaultFocusedElementRef.current = event.target
+            return
+          }
+          if (event.target !== defaultFocusedElementRef.current) {
+            clearPendingPollingFocus()
+          }
+        }}
+        onPointerDownCapture={() => {
+          if (pendingPollingFocusRef.current) {
+            clearPendingPollingFocus()
+          }
+        }}
+        onKeyDownCapture={() => {
+          if (pendingPollingFocusRef.current) {
+            clearPendingPollingFocus()
+          }
+        }}
       >
         <DialogHeader>
           <DialogTitle>{label}</DialogTitle>
@@ -122,15 +222,21 @@ export function ProviderSettings({
           {about && <p className="py-3 text-sm">{about}</p>}
           {claude && (
             <>
-              <RunningSessionSwitchSetting
-                copy={claudeAccountSwitchCopy(t)}
-                value={settings.claudeAccountSwitchRunningSessions}
-                onChange={(value) => updateSettings({ claudeAccountSwitchRunningSessions: value })}
-              />
+              {claudeLocal && (
+                <RunningSessionSwitchSetting
+                  copy={claudeAccountSwitchCopy(t)}
+                  value={settings.claudeAccountSwitchRunningSessions}
+                  onChange={(value) =>
+                    updateSettings({ claudeAccountSwitchRunningSessions: value })
+                  }
+                />
+              )}
               <ClaudeOAuthUsageSetting
                 settings={settings}
                 updateSettings={updateSettings}
+                accountOwner={model.accountOwner}
                 recordFeatureInteraction={recordFeatureInteraction}
+                onFocusStateChange={handleClaudeOAuthFocusStateChange}
               />
             </>
           )}
