@@ -325,6 +325,9 @@ export function pruneMobileNativeChatDraftSkills(
   sigil: '$' | '/' | readonly ('$' | '/')[] = '$'
 ): void {
   const current = readMobileNativeChatDraftInputs(scope)
+  if (current.skills.length === 0) {
+    return
+  }
   const skills = pickedSkillsInText(
     text,
     current.skills,
