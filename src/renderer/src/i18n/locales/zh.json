@@ -23447,6 +23447,7 @@
       "visualShareImagesLeftOut": "部分图片无法放入分享的副本，将以占位符显示：{{names}}",
       "visualLoading": "正在加载可视化",
       "visualOpenInNewTab": "在新标签页中打开",
+      "visualOpenLarger": "放大查看",
       "promptSuggestion": {
         "accept": "接受建议"
       },
