@@ -67,9 +67,9 @@ export function createUpdateWorktreeMeta(
     if (!linkedOnBranch && existingWorktree && linksReviewByHand(existingWorktree, mutation)) {
       linkedOnBranch = await showCheckedOutBranch(get, existingWorktree, executionHostId)
     }
-    // A replaced target is restored after the save.
-    const replaced = existingWorktree?.pushTarget
-    const current = replaced ? undefined : findKnownWorktreeById(get(), worktreeId, executionHostId)
+    // Only a target present at Save skips the lookup; one arriving since is the replaced review's.
+    const latest = findKnownWorktreeById(get(), worktreeId, executionHostId)
+    const current = latest && { ...latest, pushTarget: existingWorktree?.pushTarget }
     const lookup = linkedPullRequestLookup(get(), current, mutation, {
       workspaceId: worktreeId,
       ...(executionHostId ? { hostId: executionHostId } : {})

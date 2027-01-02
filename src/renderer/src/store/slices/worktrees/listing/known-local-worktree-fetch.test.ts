@@ -384,6 +384,23 @@ function pairedWindow(name: string, before: Partial<Worktree>, movesTo: string, 
   return { status, call, link, shown, saved: () => saved, received, stopRead }
 }
 
+// Without its own target, Push could send the commit to the replaced review.
+it('saves the new push target when the old one arrives while Git is being read', async () => {
+  const { pushTarget: late, ...untargeted } = oldReview
+  const lag = await laggingWindow('lag-late-target', untargeted, 'old')
+  const pushTarget = { remoteName: 'fork', branchName: 'two' }
+  Object.assign(window.api.worktrees, { resolvePrBase: async () => ({ pushTarget }) })
+  lag.view.history.mockImplementation(async () => {
+    await lag.link({ pushTarget: late })
+    expect(lag.disk().pushTarget).toEqual(late)
+    return headOn('old')
+  })
+  await lag.link({ linkedPR: 2 })
+  const saved = { linkedPR: 2, pushTarget: { ...pushTarget, localBranchName: 'old' } }
+  expect(lag.disk()).toMatchObject(saved)
+  expect(lag.view.rows()?.[0]).toMatchObject(saved)
+})
+
 // In the other order, the paired computer would end without the new link.
 it.each([
   ['clears the old review on a paired computer before it saves the new link', 'new', oldReview],
