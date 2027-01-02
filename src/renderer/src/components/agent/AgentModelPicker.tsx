@@ -1,3 +1,4 @@
+import { isCommandInputCaretKey } from '@/lib/keyboard/command-input-caret-keys'
 import type { StepEffort } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type Ref } from 'react'
 import { Command, CommandInput, CommandList } from '@/components/ui/command'
@@ -343,7 +344,7 @@ export function AgentModelPicker({
     scroll.rest(null)
     if (movesHighlight(event)) {
       if (event.target instanceof HTMLInputElement) {
-        setKeyboardNavigation(true)
+        setKeyboardNavigation(!isCommandInputCaretKey(event) && !isImeOwnedKeyboardEvent(event))
       }
       clearTimeout(leaving.current)
       // From "Show fewer", so the next Enter picks the lit row rather than folding.
