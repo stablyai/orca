@@ -20,6 +20,7 @@ import { removeWorktreeMetadataAndTransientState } from './worktree-removal-owne
 import { teardownStops } from '../../../runtime/workspaces/removal/owned-session-teardown-policy'
 import {
   gateFolderWorkspaceRemovalOnArchiveHook,
+  refuseMountedCompanions,
   removeFolderWorkspaceRunnerFiles
 } from '../folder-workspace-archive-hook'
 import {
@@ -53,6 +54,7 @@ export async function removeFolderWorkspace(
     // A Task Folder rooted in an offline distro is read below even when forced.
     assertWslBridgePathOnline(existingMeta.taskFolderRoot)
   }
+  await refuseMountedCompanions(repo, existingMeta, !args.skipArchive)
   if (existingMeta?.taskFolderRoot && existingMeta.taskFolderMembers) {
     await assertCompanionMembersCleanForRemoval({
       taskFolderRoot: existingMeta.taskFolderRoot,

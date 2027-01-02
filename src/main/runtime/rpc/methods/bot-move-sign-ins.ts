@@ -4,7 +4,7 @@
 import { z } from 'zod'
 import { botLarkApps, botTelegramBots, type Bot } from '#shared/bot-types'
 import type { BotMoveIdentity } from '#shared/bots/move/bot-move'
-import type { BotMoveStepReply } from '#shared/rpc-contract/bot-move-step'
+import type { BotMoveStepReply, MovingChatApp } from '#shared/rpc-contract/bot-move-step'
 import { getSecretStore } from '#shared/secure-storage/secret-store'
 import { parseJsonOrNull } from '#shared/json/parse-json-or-null'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
@@ -32,6 +32,7 @@ import {
   telegramBotsToMove
 } from '../../../telegram/telegram-bot-move'
 import { botToolRefreshesSettled } from '../../../bots/tool-oauth/bot-tool-oauth-tokens'
+import { endBotToolSignIns } from '../../../bots/tool-oauth/bot-tool-sign-in-flows'
 import { canSeal, Entry } from '../../../bots/tools/bot-tool-credential-envelope'
 import {
   forgetBotToolEntries,
@@ -51,6 +52,8 @@ const SignIns = lazyZodSchema(() =>
 )
 type Apps = Pick<RuntimeBotsPart, 'records' | 'telegramHostLifecycle' | 'larkHostLifecycle'>
 
+type EnsureStarted = (options: { ifConfigured: boolean }) => Promise<{ status: string }>
+
 /** One answer takes 4 MiB, and sealed it is a third longer. */
 const MAX_BYTES = 2_500_000
 
@@ -66,6 +69,17 @@ const keys = new Map<string, { key: ReturnType<typeof createConnectLoginKey>; pa
 export const canKeepSignIns = (): boolean =>
   canSeal() && getSecretStore().isEncryptionAvailable('electron-sync')
 
+/** The chat apps that are switched off here: no sign-in of theirs leaves or arrives. */
+export async function chatAppsOff(apps: Omit<Apps, 'records'>): Promise<MovingChatApp[]> {
+  const isOff = async (host: { ensureStarted: EnsureStarted } | null) =>
+    !host || (await host.ensureStarted({ ifConfigured: true })).status === 'off'
+  const [telegram, lark] = await Promise.all([
+    isOff(apps.telegramHostLifecycle),
+    isOff(apps.larkHostLifecycle)
+  ])
+  return [...(telegram ? ['telegram' as const] : []), ...(lark ? ['lark' as const] : [])]
+}
+
 export function signInKey({ moveId }: BotMoveIdentity): BotMoveStepReply {
   if (!canKeepSignIns()) {
     return { key: null }
@@ -78,6 +92,8 @@ export function signInKey({ moveId }: BotMoveIdentity): BotMoveStepReply {
 /** `bot`: the record that stayed here. */
 export async function sealSignIns(bot: Bot, key: string, apps: Apps): Promise<BotMoveStepReply> {
   const folder = botHomeFolder(bot)
+  // One that is still open would end in a sign-in that only this computer has, and then forgets.
+  endBotToolSignIns(folder)
   await botToolRefreshesSettled(folder)
   // Where the app is off, its sign-in stays here. One that can't start now is asked for again.
   const asked = { ifConfigured: true }

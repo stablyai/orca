@@ -59,6 +59,11 @@ const preparedByIdentityKey = new Map<string, PendingLocalSshPartition>()
 const preparedByPartition = new Map<string, PreparedLocalSshPartition>()
 const latestEndpointByTarget = new Map<string, BrowserRouteProxyEndpoint>()
 const partitionBySession = new WeakMap<Session, string>()
+const targetRemovalCount = new Map<string, number>()
+
+export function localSshBrowserTargetRemovalCount(targetId: string): number {
+  return targetRemovalCount.get(targetId) ?? 0
+}
 
 export function isLocalSshBrowserPartition(partition: string): boolean {
   const prepared = preparedByPartition.get(partition)
@@ -429,6 +434,7 @@ function ensureLocalSshWebRtcGuard(): void {
 
 /** Stops guests and releases route records; the caller clears storage afterward. */
 export async function releaseLocalSshBrowserPartitionsForTarget(targetId: string): Promise<void> {
+  targetRemovalCount.set(targetId, (targetRemovalCount.get(targetId) ?? 0) + 1)
   latestEndpointByTarget.delete(targetId)
   await closeLocalSshBrowserRouteForTarget(targetId)
   await releasePreparedPartitions((pending) => pending.targetId === targetId)

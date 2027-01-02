@@ -9,6 +9,7 @@ import { findRepoForGitHubOwner } from '../repositories/repository-routing'
 import { getGitHubRepoLookupIndex } from '../repositories/github-repo-lookup-index'
 import { normalizeExecutionHostId } from '#shared/execution-host/execution-host'
 import type { Repo } from '#shared/repository/repo-types'
+import type { IssueInfo } from '#shared/github/pull-requests/pull-request-types'
 import { hostedReviewOwnerIpcArgs } from '../../slices/hosted-review/hosted-review-cache-state'
 import {
   getGitHubRepoSourceSettings,
@@ -57,7 +58,10 @@ export const createIssueActions = (
       return inflightRequest
     }
 
-    const request = (async () => {
+    let request: Promise<IssueInfo | null> | undefined
+    const isRetired = (): boolean =>
+      request !== undefined && inflightIssueRequests.get(cacheKey) !== request
+    request = (async () => {
       try {
         const requestContext = getGitHubWorkItemRequestContext(
           get(),
@@ -86,6 +90,9 @@ export const createIssueActions = (
                 sourceContext: options?.sourceContext,
                 ownerRepo: options?.ownerRepo
               })
+        if (isRetired()) {
+          return get().issueCache[cacheKey]?.data ?? null
+        }
         // An edit confirmed while this read was out is newer than its answer.
         const current = get().issueCache[cacheKey]?.data
         if (current && current !== shownBeforeRead && confirmedIssueEdits.has(current)) {
@@ -107,7 +114,7 @@ export const createIssueActions = (
         return issue
       } catch (err) {
         // A poll refused for a stopped WSL distro keeps the issue it last showed.
-        if (isWslDistroNotRunningRefusal(err)) {
+        if (isWslDistroNotRunningRefusal(err) || isRetired()) {
           return get().issueCache[cacheKey]?.data ?? null
         }
         console.error('Failed to fetch issue:', err)
@@ -127,7 +134,9 @@ export const createIssueActions = (
         }))
         return null
       } finally {
-        inflightIssueRequests.delete(cacheKey)
+        if (!isRetired()) {
+          inflightIssueRequests.delete(cacheKey)
+        }
       }
     })()
 

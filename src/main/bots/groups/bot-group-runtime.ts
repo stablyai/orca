@@ -261,7 +261,7 @@ export class BotGroupRuntime {
   }
   update = (input: z.infer<typeof BotGroupUpdate>) => updateBotGroup(this, input).then(this.named)
   delete = (groupId: string) => deleteBotGroup(this, groupId)
-  removeBot = (botId: string) => removeBotFromGroups(this, botId)
+  removeBot = (botId: string, isGone?: () => boolean) => removeBotFromGroups(this, botId, isGone)
   send = (input: z.infer<typeof BotGroupSend>, options?: SendBotGroupMessageOptions) =>
     sendBotGroupMessage(this, input, options)
   newThread = async (groupId: string, options?: BotGroupRoomTabOptions) => {
