@@ -9,6 +9,7 @@ import {
   SELECT_ALL_ELEMENT_FUNCTION,
   SELECT_OPTION_TARGET_FUNCTION
 } from '../../../browser/cdp/input/browser-element-functions'
+import { isAgentBrowserNoEffectWarning } from '../../../browser/agent-browser/protocol/agent-browser-batch-command'
 import { PASSWORD_VALUE_MASK } from '../../../browser/cdp/snapshots/password-ax-mask'
 import { typedInputSteps } from '../../../browser/cdp/input/cdp-keyboard-us-layout'
 import {
@@ -359,20 +360,11 @@ export async function runExternalChromiumPageInput(
     }
     case 'browserCheck': {
       const checked = params.checked !== false
-      // The helper reports success even when the page kept the box as it was.
-      const [toggle, state] = await session.runSteps(
-        [
-          [checked ? 'check' : 'uncheck', element],
-          ['is', 'checked', element]
-        ],
-        { bail: true }
-      )
-      stepResult(toggle)
-      const result = state?.result
-      return {
-        checked:
-          isPlainRecord(result) && typeof result.checked === 'boolean' ? result.checked : checked
-      }
+      const [step] = await session.runSteps([[checked ? 'check' : 'uncheck', element]], {
+        bail: true
+      })
+      stepResult(step)
+      return { checked: isAgentBrowserNoEffectWarning(step?.warning ?? '') ? !checked : checked }
     }
     case 'browserSelectAll':
       await selectAll(session, element)
