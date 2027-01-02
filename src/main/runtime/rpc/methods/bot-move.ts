@@ -153,7 +153,7 @@ async function runBotStep(
       const state = await departures.hear(step.move)
       const bot = departures.wentWith(step.move)
       return bot
-        ? sealSignIns(bot, step.key)
+        ? sealSignIns(bot, step.key, ctx.runtime.parts.bots)
         : typeof state === 'string'
           ? { state }
           : (state ?? { refused: 'bot_move_unreachable' })
@@ -163,14 +163,14 @@ async function runBotStep(
       const bot = records.list().find(({ id, deleting }) => id === botId && !deleting)
       // Deleted there, or gone on to a third computer.
       return bot
-        ? keepSignIns(step.move, step.sealed, bot)
+        ? keepSignIns(step.move, step, bot, ctx.runtime.parts.bots)
         : isSettled
           ? { kept: [] }
           : { reason: 'busy' }
     }
     case 'forget': {
       const bot = departures.wentWith(step.move)
-      await (bot && forgetSignIns(bot, step.kept))
+      await (bot && forgetSignIns(bot, step.kept, ctx.runtime.parts.bots))
       return { kept: [] }
     }
   }

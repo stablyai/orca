@@ -350,6 +350,29 @@ export class TelegramStateStore {
     }
   }
 
+  /** What another computer needs to go on with it. A message that says "working" stays with this one. */
+  copyBot(telegramBotId: string): string | undefined {
+    const bot = this.state.bots[telegramBotId]
+    return (
+      bot &&
+      JSON.stringify({
+        version: 1,
+        bots: { [telegramBotId]: { ...bot, pendingStatusMessages: undefined } }
+      })
+    )
+  }
+
+  async restoreBot(telegramBotId: string, copy: string): Promise<void> {
+    await this.load()
+    const read = parsePersistedTelegramState(copy)
+    const bot = read.ok ? read.state.bots[telegramBotId] : undefined
+    if (bot) {
+      this.state.bots[telegramBotId] = bot
+      this.schedulePersist()
+      await this.flush()
+    }
+  }
+
   async purgeBot(telegramBotId: string): Promise<void> {
     await this.load()
     if (telegramBotId in this.state.bots) {

@@ -12,7 +12,7 @@ import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { connectorStateFolder } from '../bots/core/profile-state-root'
 import { LarkAppFiles } from './lark-app-files'
 
-const LarkAppCredentialSchema = lazyZodSchema(() =>
+export const LarkAppCredentialSchema = lazyZodSchema(() =>
   z.object({
     appId: z.string().min(1),
     appSecret: z.string().min(1),

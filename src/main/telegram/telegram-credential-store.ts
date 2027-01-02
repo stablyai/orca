@@ -12,7 +12,7 @@ import { connectorStateFolder } from '../bots/core/profile-state-root'
 import { writeSealedConnectorCredentials } from '../connector-cloud/local-connector-host-lifecycle'
 import { CredentialRecordFile } from '../credentials/credential-record-file'
 
-const TelegramBotCredentialSchema = lazyZodSchema(() =>
+export const TelegramBotCredentialSchema = lazyZodSchema(() =>
   z
     .object({
       telegramBotId: z.string().regex(TELEGRAM_NUMERIC_ID_PATTERN),

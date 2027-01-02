@@ -248,6 +248,23 @@ export class LarkStateStore {
       .sort((a, b) => a.createdAt - b.createdAt)
   }
 
+  /** What another computer needs to go on with it. A card that says "working" stays with this one. */
+  copyApp(appId: string): string {
+    return serializeSnapshot({
+      threads: this.listThreadsForApp(appId),
+      seenPeople: this.listSeenPeople(appId),
+      seenMessages: listForApp(this.seenMessages.values(), appId, (entry) => entry.seenAt),
+      pendingStatusCards: []
+    })
+  }
+
+  async restoreApp(copy: string): Promise<void> {
+    if (this.readSnapshot(copy) === 'ok') {
+      this.schedulePersist()
+      await this.flush()
+    }
+  }
+
   purgeApp(appId: string): void {
     if (
       [this.threads, this.seenPeople, this.seenMessages, this.pendingStatusCards]

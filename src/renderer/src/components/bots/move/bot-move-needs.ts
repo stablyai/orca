@@ -80,6 +80,7 @@ async function needsOfTools(
   return {
     // What can't be locked away there stays, and it has to be signed in to again.
     tools: [...(tools?.tools ?? []), ...(there?.keeps === false ? (tools?.saved ?? []) : [])],
+    keeps: there?.keeps !== false,
     composio: composio !== null && composio.key !== 'ok',
     programs: there ? programs.filter((each) => !there.programs.includes(each)) : [],
     unchecked: !tools || !there || (tools.composio && !composio)
@@ -113,11 +114,10 @@ export async function readBotMoveNeeds(
   const noAgent = listing?.unavailable?.reason
   const apps = [
     gh && ghThere === false && 'GitHub',
-    // Its sign-in stays, and with it the bot's permission to use it.
-    botGoogleAccess(bot).kind !== 'off' && 'Google',
+    !own.keeps && botGoogleAccess(bot).kind !== 'off' && 'Google',
     linear && linearThere === false && 'Linear',
-    botTelegramBots(bot).length > 0 && 'Telegram',
-    botLarkApps(bot).length > 0 && 'Lark',
+    !own.keeps && botTelegramBots(bot).length > 0 && 'Telegram',
+    !own.keeps && botLarkApps(bot).length > 0 && 'Lark',
     imessage && 'iMessage',
     ...botPluginAccounts(bot).map(({ appName }) => appName),
     own.composio && 'Composio'
