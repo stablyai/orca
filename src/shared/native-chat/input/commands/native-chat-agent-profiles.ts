@@ -9,7 +9,7 @@ import {
 
 export type NativeChatAgentProfile = {
   skillPrefix: '$' | '/'
-  /** OpenClaude reads Claude-owned roots, so this can differ from the agent. */
+  /** Shared-root agent lines (e.g. OpenCode 2 -> OpenCode) can differ from the agent key. */
   skillSourceOwner: AgentType
   /** The agent reports and invokes each skill under this prefix, e.g. Pi's `skill:<name>`. */
   skillNamePrefix?: string
@@ -54,7 +54,7 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     // App-server has no slash parser; the model owns goal tools and receives /goal objectives as prose.
     textDrivenCommands: ['goal']
   },
-  // Claude Code loads `.claude` skill folders and plugins only; OpenClaude also reads ~/.agents/skills.
+  // Claude Code loads `.claude` skill folders and plugins only; OpenClaude loads `.openclaude`, `.claude`, and `.agents/skills`.
   claude: {
     skillPrefix: '/',
     skillSourceOwner: 'claude',
@@ -63,7 +63,8 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
   },
   openclaude: {
     skillPrefix: '/',
-    skillSourceOwner: 'claude',
+    skillSourceOwner: 'openclaude',
+    readsSkillFoldersOf: ['claude'],
     expandsSlashCommandsFromText: true
   },
   opencode: OPENCODE_PROFILE,

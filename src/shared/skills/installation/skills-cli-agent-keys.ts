@@ -6,7 +6,7 @@ export const SKILLS_CLI_AGENT_KEY_BY_TUI_AGENT = {
   claude: 'claude-code',
   'claude-agent-teams': 'claude-code',
   codebuddy: 'codebuddy',
-  // Follow native-chat skillSourceOwner (claude); Orca’s direct installer separately targets .openclaude roots.
+  // Community skills CLI has no openclaude key; target claude-code (which OpenClaude borrows) while Orca’s direct installer targets .openclaude roots.
   openclaude: 'claude-code',
   codex: 'codex',
   autohand: 'autohand-code',
