@@ -15,6 +15,12 @@ const answer = (at: number, stopReason = 'stop') =>
   row(at, { type: 'message', message: { role: 'assistant', stopReason } })
 const WOKEN = row(HOUR_AGO + 9, { type: 'custom_message', customType: 'irc:incoming' })
 const EXIT = row(HOUR_AGO, { type: 'custom', customType: 'session_exit', data: { kind: 'normal' } })
+const toolResult = (details: object) =>
+  row(HOUR_AGO - 99, { type: 'message', message: { role: 'toolResult', details } })
+const LEFT_SHELL_JOB = toolResult({ backgroundJobs: [{ id: 'node-job', label: 'node job.mjs' }] })
+const ASYNC_BASH = toolResult({ async: { state: 'running', jobId: 'build-1', type: 'bash' } })
+const ASYNC_TASK = toolResult({ async: { state: 'running', jobId: 'Grand', type: 'task' } })
+const PAST_TAIL = row(HOUR_AGO - 50, { type: 'message', text: 'x'.repeat(300 * 1024) })
 const ENDED = { '.jsonl': answer(HOUR_AGO - 9), '/Kid.jsonl': EXIT, '/Kid/Grand.jsonl': EXIT }
 const dirs: string[] = []
 
@@ -55,5 +61,14 @@ it('counts a chat’s agents as ended only when every transcript shows it', asyn
   expect(await ended({ '.jsonl': chat + WOKEN })).toBe(false)
   expect(await ended({ '.jsonl': chat + answer(HOUR_AGO + 9) })).toBe(false)
   expect(await ended({ '.jsonl': answer(HOUR_AGO - 9, 'aborted') })).toBe(false)
+  // A shell job outlives the agent that started it.
+  expect(await ended({ '/Kid.jsonl': LEFT_SHELL_JOB + PAST_TAIL + EXIT })).toBe(false)
+  expect(await ended({ '/Kid.jsonl': ASYNC_BASH + PAST_TAIL + EXIT })).toBe(false)
+  expect(await ended({ '.jsonl': LEFT_SHELL_JOB + PAST_TAIL + chat })).toBe(false)
+  // Orca follows the chat's own background commands itself.
+  expect(await ended({ '.jsonl': ASYNC_BASH + chat })).toBe(true)
+  expect(await ended({ '/Kid.jsonl': ASYNC_TASK + row(0, { text: LEFT_SHELL_JOB }) + EXIT })).toBe(
+    true
+  )
   await expect(ended({ '/Kid.jsonl': `${EXIT}{"type":"mess` })).rejects.toThrow(SyntaxError)
 })

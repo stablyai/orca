@@ -11,6 +11,11 @@ import { getSystemAwakeClock } from '../../power/awake-clock'
 const TAIL_BYTES = 256 * 1024
 /** Outlasts what a transcript can't show yet: a woken subagent's first row, or its shutdown. */
 const QUIET_MS = 5 * 60_000
+const SCAN_OVERLAP = 1024
+/** How OMP saves a shell job left running. Quotes inside a row's text are escaped, so text can't match. */
+const LEFT_JOB = /"backgroundJobs":\[\{/
+/** A subagent that shuts down also hands its background commands to its parent, still running. */
+const SUBAGENT_LEFT_JOB = /"backgroundJobs":\[\{|"async":\{"state":"running"[^{}]*"type":"bash"/
 
 type OmpRow = {
   type?: string
@@ -57,7 +62,28 @@ export async function ompSubagentsEnded(sessionId: string, turnEndedAt: number):
       return false
     }
   }
+  if (await hasRow(chat, LEFT_JOB)) {
+    return false
+  }
+  for (const name of transcripts) {
+    if (await hasRow(join(dir, name), SUBAGENT_LEFT_JOB)) {
+      return false
+    }
+  }
   return transcripts.length > 0
+}
+
+/** Reads the whole transcript: the row can be far older than its tail. */
+async function hasRow(path: string, pattern: RegExp): Promise<boolean> {
+  const { handle } = await openLocalRegularFile(path)
+  let text = ''
+  for await (const chunk of handle.createReadStream({ encoding: 'latin1' })) {
+    text = text.slice(-SCAN_OVERLAP) + chunk
+    if (pattern.test(text)) {
+      return true
+    }
+  }
+  return false
 }
 
 /** Newest row first, parsed as it is asked for: the oldest one in the tail is usually cut. */
