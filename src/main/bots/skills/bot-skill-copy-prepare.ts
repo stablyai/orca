@@ -10,7 +10,11 @@ import {
   verifyRealAgentSkillsDir,
   type DirIdentity
 } from './bot-skill-copy-staging-guard'
-import { readSkillTreeDigestFast, shouldPersistStatUpdate } from './bot-skill-copy-stat-cache'
+import {
+  readSkillTreeDigestFast,
+  shouldPersistStatUpdate,
+  type RecordedSkillTreeStat
+} from './bot-skill-copy-stat-cache'
 import { fingerprintSkillTree, inspectPathState, sameSkillPath } from './bot-skill-copy-tree'
 
 type PrepareManagedCopyResult =
@@ -52,6 +56,21 @@ export type InspectManagedCopyResult =
       liveDigest?: string
     }
 
+/** The record of an unchanged copy, with the stats that may have moved on since. */
+function refreshedCopyEntry(
+  recorded: ManagedSkillCopyEntry,
+  digest: string,
+  destStat: RecordedSkillTreeStat | undefined,
+  sourceStat: RecordedSkillTreeStat | undefined
+): ManagedSkillCopyEntry {
+  return {
+    digest,
+    ...(recorded.cleanupBackups ? { cleanupBackups: recorded.cleanupBackups } : {}),
+    ...(destStat ? { destStat } : {}),
+    ...(sourceStat ? { sourceStat } : {})
+  }
+}
+
 /** Read-only inspection via stat fast-paths; safe to run concurrently without staging scratch. */
 export async function inspectManagedSkillCopy(
   args: PrepareManagedCopyArgs
@@ -65,18 +84,14 @@ export async function inspectManagedSkillCopy(
   }
   const verifyParent = () =>
     verifyRealAgentSkillsDir(home, realHome, agentSkillsDir, agentSkillsDirIdentity)
-  let mode: 'missing' | 'replace-link' | 'replace-copy'
-  let liveDigest: string | undefined
 
   if (destState.state === 'missing') {
     if (!(await verifyParent())) {
       return { status: 'unreadable' }
     }
-    if (!createIfMissing) {
-      return { status: 'missing' }
-    }
-    mode = 'missing'
-  } else if (destState.stat.isSymbolicLink()) {
+    return createIfMissing ? { status: 'needs-stage', mode: 'missing' } : { status: 'missing' }
+  }
+  if (destState.stat.isSymbolicLink()) {
     if (!(await verifyParent())) {
       return { status: 'unreadable' }
     }
@@ -84,82 +99,70 @@ export async function inspectManagedSkillCopy(
       return { status: 'user-owned' }
     }
     const resolved = await realpath(dest).catch(() => null)
-    if (!sameSkillPath(resolved, source, platform)) {
-      return { status: 'user-owned' }
-    }
-    mode = 'replace-link'
-  } else if (destState.stat.isDirectory()) {
-    if (!recorded) {
-      return (await verifyParent()) ? { status: 'user-owned' } : { status: 'unreadable' }
-    }
-    const cleanRecord =
-      recorded.previousDigest === undefined && recorded.pendingBackup === undefined
-    const current = await readSkillTreeDigestFast({
-      dir: dest,
-      allowSkippedLinks: false,
-      expectedDigest: cleanRecord ? recorded.digest : undefined,
-      recordedStat: cleanRecord ? recorded.destStat : undefined,
-      platform
-    })
-    if (current.status === 'unreadable') {
-      return { status: 'unreadable' }
-    }
-    if (current.status === 'limit') {
-      return { status: 'limit-exceeded' }
-    }
-    if (current.status !== 'ok' || !matchesManagedCopyDigest(recorded, current.digest)) {
-      return (await verifyParent()) ? { status: 'user-owned' } : { status: 'unreadable' }
-    }
-    liveDigest = current.digest
-    const canTrustSourceStat = cleanRecord && recorded.digest === liveDigest
-    const sourceResult = await readSkillTreeDigestFast({
-      dir: source,
-      allowSkippedLinks: true,
-      expectedDigest: canTrustSourceStat ? liveDigest : undefined,
-      recordedStat: canTrustSourceStat ? recorded.sourceStat : undefined,
-      platform
-    })
-    if (sourceResult.status !== 'ok') {
-      return mapSourceFailure(sourceResult.status)
-    }
-    if (sourceResult.digest === liveDigest) {
-      const persistDest = shouldPersistStatUpdate(recorded.destStat, current.stat)
-      const persistSource = shouldPersistStatUpdate(recorded.sourceStat, sourceResult.stat)
-      if (!cleanRecord || recorded.digest !== liveDigest || persistDest || persistSource) {
-        if (!(await verifyParent())) {
-          return { status: 'unreadable' }
-        }
-        if (!sameSkillPath(await realpath(dest).catch(() => null), dest, platform)) {
-          return { status: 'user-owned' }
-        }
-        const destStat = persistDest ? current.stat : recorded.destStat
-        const sourceStat = persistSource ? sourceResult.stat : recorded.sourceStat
-        return {
-          status: 'unchanged',
-          updatedEntry: {
-            digest: liveDigest,
-            ...(recorded.cleanupBackups ? { cleanupBackups: recorded.cleanupBackups } : {}),
-            ...(destStat ? { destStat } : {}),
-            ...(sourceStat ? { sourceStat } : {})
-          }
-        }
-      }
-      return { status: 'unchanged' }
-    }
-    if (!(await verifyParent())) {
-      return { status: 'unreadable' }
-    }
-    if (!sameSkillPath(await realpath(dest).catch(() => null), dest, platform)) {
-      return { status: 'user-owned' }
-    }
-    mode = 'replace-copy'
-  } else {
-    if (!(await verifyParent())) {
-      return { status: 'unreadable' }
-    }
+    return sameSkillPath(resolved, source, platform)
+      ? { status: 'needs-stage', mode: 'replace-link' }
+      : { status: 'user-owned' }
+  }
+  if (!destState.stat.isDirectory() || !recorded) {
+    return (await verifyParent()) ? { status: 'user-owned' } : { status: 'unreadable' }
+  }
+
+  const cleanRecord = recorded.previousDigest === undefined && recorded.pendingBackup === undefined
+  const current = await readSkillTreeDigestFast({
+    dir: dest,
+    allowSkippedLinks: false,
+    expectedDigest: cleanRecord ? recorded.digest : undefined,
+    recordedStat: cleanRecord ? recorded.destStat : undefined,
+    platform
+  })
+  if (current.status === 'unreadable') {
+    return { status: 'unreadable' }
+  }
+  if (current.status === 'limit') {
+    return { status: 'limit-exceeded' }
+  }
+  if (current.status !== 'ok' || !matchesManagedCopyDigest(recorded, current.digest)) {
+    return (await verifyParent()) ? { status: 'user-owned' } : { status: 'unreadable' }
+  }
+  const liveDigest = current.digest
+  const canTrustSourceStat = cleanRecord && recorded.digest === liveDigest
+  const sourceResult = await readSkillTreeDigestFast({
+    dir: source,
+    allowSkippedLinks: true,
+    expectedDigest: canTrustSourceStat ? liveDigest : undefined,
+    recordedStat: canTrustSourceStat ? recorded.sourceStat : undefined,
+    platform
+  })
+  if (sourceResult.status !== 'ok') {
+    return mapSourceFailure(sourceResult.status)
+  }
+
+  const unchanged = sourceResult.digest === liveDigest
+  const persistDest = unchanged && shouldPersistStatUpdate(recorded.destStat, current.stat)
+  const persistSource = unchanged && shouldPersistStatUpdate(recorded.sourceStat, sourceResult.stat)
+  const recordIsCurrent =
+    cleanRecord && recorded.digest === liveDigest && !persistDest && !persistSource
+  if (unchanged && recordIsCurrent) {
+    return { status: 'unchanged' }
+  }
+  if (!(await verifyParent())) {
+    return { status: 'unreadable' }
+  }
+  if (!sameSkillPath(await realpath(dest).catch(() => null), dest, platform)) {
     return { status: 'user-owned' }
   }
-  return { status: 'needs-stage', mode, liveDigest }
+  if (!unchanged) {
+    return { status: 'needs-stage', mode: 'replace-copy', liveDigest }
+  }
+  return {
+    status: 'unchanged',
+    updatedEntry: refreshedCopyEntry(
+      recorded,
+      liveDigest,
+      persistDest ? current.stat : recorded.destStat,
+      persistSource ? sourceResult.stat : recorded.sourceStat
+    )
+  }
 }
 
 /** Stages one inspected skill copy on disk sequentially so peak scratch stays <= 64 MiB. */

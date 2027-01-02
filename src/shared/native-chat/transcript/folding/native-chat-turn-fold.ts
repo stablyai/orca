@@ -19,6 +19,7 @@ import {
   isAgentSessionWakeupBoundaryBlock
 } from '../../../agent-session/journal/agent-session-reply-boundary'
 import { isQuietBotResult } from '../../../bot-quiet-result'
+import { withoutCardAnswerSteers } from './native-chat-card-answer-steers'
 import { reportBeforeMarker } from './native-chat-report-before-marker'
 import { NATIVE_CHAT_ADVISOR_PRESENTATION } from '../notices/native-chat-notice'
 import {
@@ -34,13 +35,17 @@ import {
   normalizeBackgroundTaskKind,
   normalizeBackgroundTaskState
 } from '../../input/task-lists/native-chat-background-task-row'
-import { hasNativeChatAskCall } from '../../input/questions/native-chat-ask-row'
+import {
+  asyncAskOptionReplies,
+  hasNativeChatAskCall
+} from '../../input/questions/native-chat-ask-row'
 import type { NativeChatResolvedPrompt } from '../../input/questions/native-chat-resolution-receipt'
 import {
   isBackgroundTaskBlock,
   isInterruptedStatusMessage,
   isToolCallBlock,
   isSubagentGroupBlock,
+  isTextBlock,
   type NativeChatBlock,
   type NativeChatMessage,
   type NativeChatRole
@@ -76,6 +81,9 @@ export type NativeChatTurnFoldRow = {
   endsWordsReply: boolean
   /** The row puts a question to the person, who answers from the words that led up to it. */
   asks: boolean
+  /** The parts a card's reply can hold when it picks options of this row's async questions. */
+  optionReplies?: readonly string[]
+  userText?: string
   /** How an agent's spoken reply ends; a row draws its tool calls after its words, so `work` means work followed them. */
   replyEnd: 'words' | 'work' | undefined
   /** Words to the person stored as reasoning: never the turn's answer, but kept after a steer or before a question. */
@@ -264,7 +272,9 @@ function deriveTurnFoldRow(
     failedHook: message.blocks.some(isFailedHookBlock),
     lastCallFailed: lastCallFailed(content.tools),
     interruptsTurn: isInterruptedStatusMessage(message),
-    asks: hasNativeChatAskCall(message.blocks)
+    asks: hasNativeChatAskCall(message.blocks),
+    optionReplies: asyncAskOptionReplies(message.blocks),
+    userText: message.role === 'user' ? message.blocks.find(isTextBlock)?.text : undefined
   }
   const speaks =
     message.role === 'assistant' &&
@@ -474,7 +484,7 @@ export function nativeChatTurnFold({
   stoppedTurnKeys?: ReadonlySet<string>
   expandedTurnKeys: ReadonlySet<string>
 }): NativeChatTurnFold {
-  const answers = nativeChatTurnAnswerRows(rows, markerAnswers)
+  const answers = nativeChatTurnAnswerRows(withoutCardAnswerSteers(rows), markerAnswers)
   const lastWorkByTurn = new Map<string, number>()
   const spokenTurns = new Set<string>()
   const endingFailures = new Map<string, number>()

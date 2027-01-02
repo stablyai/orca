@@ -4,7 +4,10 @@ import {
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import type { TaskSourceContext } from '#shared/work-items/task-source-context'
+import { CLEARED_HOSTED_REVIEW_LINK_UPDATES } from '#shared/worktree/hosted-review/hosted-review-links'
 import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import type { WorkspaceAttachment } from '#shared/worktree/types'
+import { buildCreatedWorktreeMeta } from '../../../workspaces/creation/worktree-create-meta'
 import { mergeWorktreeMetaForWrite } from './worktree-meta-write-normalization'
 
 const hostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
@@ -54,8 +57,60 @@ it('keeps only what a create at a reused path supplies', () => {
   )
 })
 
+// Without the branch, a switch made while Orca is closed would push into this review.
+it('remembers the branch of a review a create names only as an attachment', () => {
+  const created = buildCreatedWorktreeMeta({
+    request: { linkedItems: [{ provider: 'gitlab', type: 'mr', number: 12 }] },
+    source: 'runtime',
+    repo: { id: 'repo', path: '/repo', displayName: 'repo', badgeColor: 'blue', addedAt: 1 },
+    projectHostSetups: [],
+    settings: { workspaceDir: '/workspaces', nestWorkspaces: true },
+    createdAt: 1,
+    taskFolder: null,
+    baseRef: 'main',
+    branchName: 'task',
+    checkoutExistingBranch: false,
+    pushTarget: undefined,
+    sparseDirectories: [],
+    sparsePresetId: undefined,
+    displayName: {
+      requested: undefined,
+      kind: 'generated',
+      fallback: { requestedName: 'task', sanitizedName: 'task' }
+    },
+    createdWithAgent: undefined
+  })
+  const saved = mergeWorktreeMetaForWrite(undefined, created)
+  expect(saved.linkedGitLabMR).toBe(12)
+  expect(saved.reviewLinkBranch).toBe('task')
+})
+
 it('keeps the row when lineage pruning rotates only the instance id', () => {
   const rotated = mergeWorktreeMetaForWrite(staleRow, { instanceId: 'pruned-instance' })
   expect(rotated.instanceId).toBe('pruned-instance')
   expect(withoutMintedFields(rotated)).toEqual(withoutMintedFields(staleRow))
+})
+
+// A reselected review gives Push its branch, so new commits land in the old pull request.
+it('never reselects the review of a branch the workspace has left', () => {
+  const oldReview: WorkspaceAttachment = { provider: 'github', type: 'pr', number: 12 }
+  const newReview: WorkspaceAttachment = { provider: 'github', type: 'pr', number: 99 }
+  const issue: WorkspaceAttachment = { provider: 'github', type: 'issue', number: 5 }
+  const edit = (meta: WorktreeMeta, linkedItems: WorkspaceAttachment[]) =>
+    mergeWorktreeMetaForWrite(meta, {
+      linkedItemsBase: meta.linkedItems,
+      linkedItems,
+      linkedItemsSelectionChanged: false
+    })
+  const switched = mergeWorktreeMetaForWrite(
+    mergeWorktreeMetaForWrite(undefined, { linkedPR: 12 }),
+    CLEARED_HOSTED_REVIEW_LINK_UPDATES
+  )
+  expect(edit(switched, [oldReview, issue]).linkedPR).toBeNull()
+  const relinked = edit(switched, [oldReview, newReview])
+  expect(relinked.linkedPR).toBe(99)
+  const pushTarget = { remoteName: 'origin', branchName: 'new-review' }
+  const unlinked = edit({ ...relinked, pushTarget }, [oldReview])
+  expect(unlinked.linkedPR).toBeNull()
+  expect(unlinked.pushTarget).toBeUndefined()
 })

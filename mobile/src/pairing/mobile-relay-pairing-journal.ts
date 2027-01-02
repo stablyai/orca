@@ -6,6 +6,7 @@ import type {
   PairingOffer
 } from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import { hashRelayCredential } from '#shared/remote-runtime/relay/relay-credential-hash'
+import { encodeBase64Url } from '#shared/text/base64-url'
 
 const Base64Url32ByteSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/)
 
@@ -103,13 +104,4 @@ export function createMobileRelayPairingJournal(args: {
       pendingResumeToken
     }
   }
-}
-
-function encodeBase64Url(value: Uint8Array | string): string {
-  const bytes = typeof value === 'string' ? new TextEncoder().encode(value) : value
-  let binary = ''
-  for (const byte of bytes) {
-    binary += String.fromCharCode(byte)
-  }
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }

@@ -5,8 +5,9 @@
 import { createHash } from 'node:crypto'
 import type { Stats } from 'node:fs'
 import type { FileHandle } from 'node:fs/promises'
-import { mkdir, readlink, realpath, symlink, writeFile } from 'node:fs/promises'
+import { link, mkdir, readlink, realpath, symlink, writeFile } from 'node:fs/promises'
 import { basename, join, posix } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
 import { CHAT_MOVE_LIMIT, type ChatMoveFile } from '#shared/rpc-contract/chat-move/chat-move-params'
 import { BOT_AGENT_SKILLS_FOLDERS, BOT_OWN_SKILLS_FOLDER } from '#shared/bots/sharing/bot-package'
@@ -46,8 +47,8 @@ type Index = z.infer<typeof Index>
 /** Why a home can't come along: known before anything is sent. */
 export class BotFolderRefused extends Error {
   constructor(
-    /** changed: it can be tried again. */
-    readonly reason: 'size' | 'invalid' | 'changed' | 'needs-update',
+    /** changed: it can be tried again. absent: without this file the bot would be another one. */
+    readonly reason: 'size' | 'invalid' | 'changed' | 'needs-update' | 'absent',
     /** The largest folder in the home, or what can't be read there, is a link, or changed. */
     readonly path: string
   ) {
@@ -118,6 +119,7 @@ export type UnpackedHome = { copy: number; home: string }
 
 // A file changed this shortly before it was listed can change again and keep the same times.
 const UNSURE_MS = 2_000
+const SAVED_MS = 1_000
 
 async function listHome(home: string, leave: (path: string) => void) {
   const index: Pick<Index, 'folders' | 'files' | 'links'> = { folders: [], files: [], links: [] }
@@ -158,7 +160,10 @@ async function listHome(home: string, leave: (path: string) => void) {
   const paths = new Set([...index.files, ...index.links].map(({ path }) => path))
   const missing = ['SOUL.md', 'MEMORY.md', 'bot.json'].find((path) => !paths.has(path))
   if (missing) {
-    throw new BotFolderRefused('changed', missing)
+    // Some programs take a file away for a moment while they save it.
+    await delay(SAVED_MS)
+    const isBack = await lstat(join(home, missing)).catch(unreadable)
+    throw new BotFolderRefused(isBack ? 'changed' : 'absent', missing)
   }
   return { index, listed }
 }
@@ -326,6 +331,14 @@ async function keptFile(
   return file
 }
 
+/** Gives a file of the earlier copy its place in this one. Written again, each would take milliseconds to get
+ *  to the disk, and the bot rests meanwhile. Null where its name is taken, false where nothing can be linked. */
+const linkKept = (from: string, at: string): Promise<boolean | null> =>
+  link(from, at).then(
+    () => true,
+    (error: unknown) => (errnoCodeOrUnknown(error) === 'EEXIST' ? null : false)
+  )
+
 /** Unpacks a received home, whose sum its last piece checked, into the new folder `to`, and its records into
  *  the file `records`. Returns what this computer can't have: names of another system, a second one that is
  *  the same here, and links on Windows. */
@@ -388,8 +401,10 @@ export async function unpackBotFolder(
       const start = same === undefined ? offset : 0
       offset += same === undefined ? size : 0
       const at = placeOf(path)
-      const output = at && (await open(at, 'wx', mode | 0o600).catch(unless(['EEXIST'])))
-      if (output) {
+      const linked = at && same !== undefined && (await linkKept(join(earlier!.home, path), at))
+      const output =
+        at && linked === false && (await open(at, 'wx', mode | 0o600).catch(unless(['EEXIST'])))
+      if (at && (linked || output)) {
         let kept: FileHandle | undefined
         try {
           kept = same === undefined ? same : await keptFile(earlier, path, size)
@@ -397,16 +412,16 @@ export async function unpackBotFolder(
           for (let done = 0; done < size; done += PIECE) {
             const bytes = await read(start + done, Math.min(PIECE, size - done), kept)
             sum.update(bytes)
-            await output.writeFile(bytes)
+            await (output && output.writeFile(bytes))
           }
           // Another file may have taken its name there, or it was changed: a whole copy is needed.
           if (same !== undefined && sum.digest('hex') !== same) {
             throw new BotFolderRefused('changed', path)
           }
-          await output.utimes(new Date(mtime), new Date(mtime))
-          await output.sync()
+          await (output && output.utimes(new Date(mtime), new Date(mtime)))
+          await (output && output.sync())
         } finally {
-          await output.close()
+          await (output && output.close())
           await kept?.close()
         }
       } else if (at) {
