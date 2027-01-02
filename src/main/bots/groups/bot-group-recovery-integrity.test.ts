@@ -53,10 +53,34 @@ it('rejects another room stored under the requested key before deletion or admis
 })
 
 it('recovers only verified rooms and preserves unreadable rows until repair', async () => {
-  const { db, groups, store, append } = setup()
+  const scout = { id: 'scout', name: 'Scout', avatar: null, agent: 'claude' as const }
+  const { db, groups, store, append } = setup({
+    bots: { records: { enabled: () => true, list: () => [scout] } }
+  })
+  const atlas = {
+    environmentId: 'env-s',
+    botId: 'atlas',
+    chatSessionId: '55555555-5555-4555-8555-555555555555',
+    computer: 'Build Box',
+    joinedAfter: 0,
+    name: 'Atlas',
+    avatar: null,
+    agent: 'claude' as const
+  }
+  const withRemote = (id: string) => ({ ...room(id), remoteMembers: [atlas] })
   for (const id of ['json', 'schema', 'copy', 'deleted', 'release']) {
-    const group = room(id)
+    const group = withRemote(id)
     const post = append(group)
+    const requestId = `q-${id}`
+    const reply = { kind: 'answer' as const, text: '@Scout check' }
+    store.update({ ...post, remoteAsks: [{ ...atlas, requestId, state: 'sent', reply }] })
+    const mail = db.messages.insertMessage({
+      from: 'Atlas',
+      to: `bot-group-room:${id}`,
+      subject: 'Re',
+      body: '@Scout check'
+    })
+    store.reserveRemoteHandOff({ mailId: mail.id, groupId: id, messageId: post.id, requestId })
     if (id === 'deleted') {
       db.db.exec("DELETE FROM bot_groups WHERE id = 'deleted'")
     }
@@ -81,7 +105,9 @@ it('recovers only verified rooms and preserves unreadable rows until repair', as
   }
   await recover()
   expect(store.message('release')?.turns[0].reply).toBe('Ready')
+  expect(store.message('handoff:q-release:scout')?.text).toBe('Atlas asked Scout')
   expect(store.pendingReplyIntents(0).map((i) => i.groupId)).toEqual(['json', 'schema', 'copy'])
+  expect(store.pendingRemoteHandOffs(0).map((i) => i.groupId)).toEqual(['json', 'schema', 'copy'])
   expect(
     store
       .pending()
@@ -90,12 +116,14 @@ it('recovers only verified rooms and preserves unreadable rows until repair', as
   ).toEqual(['copy', 'json', 'schema'])
   for (const id of ['json', 'schema', 'copy']) {
     expect(store.message(id)?.turns[0].error).toBeUndefined()
-    store.put(room(id))
+    store.put(withRemote(id))
   }
   await recover()
   expect(store.pending()).toEqual([])
   expect(store.pendingReplyIntents(0)).toEqual([])
+  expect(store.pendingRemoteHandOffs(0)).toEqual([])
   expect(store.message('json')?.turns[0].reply).toBe('Ready')
+  expect(store.message('handoff:q-json:scout')?.text).toBe('Atlas asked Scout')
 })
 
 it('reads an unreadable chat once more, then places its room by when its turns ended', async () => {
