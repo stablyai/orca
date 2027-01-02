@@ -1,6 +1,7 @@
 import type { editor } from 'monaco-editor'
 import { StatusBar, VimMode } from 'monaco-vim'
 import { defineVimDisplayLineMotions } from './vim-display-line-motions'
+import './vim-register-clipboard'
 
 export function attachVim(
   editor: editor.IStandaloneCodeEditor,

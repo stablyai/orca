@@ -28,6 +28,7 @@
               "**/terminal-styles",
               "**/i18n/i18n",
               "**/monaco-setup",
+              "**/vim-register-clipboard",
               "**/keyboard-input-modality",
               "**/desktop-shortcut-layout",
               "**/react-commit-cascade-observer",
