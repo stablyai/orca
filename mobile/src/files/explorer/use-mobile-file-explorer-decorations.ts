@@ -8,9 +8,11 @@ import {
   getPathDecoration,
   shouldShowIgnoredDecoration
 } from '#shared/git/status/git-path-decoration'
+import { innerRepoNodeStatus, openInnerRepos } from '#shared/git/status/inner-repo-status'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { defineHostQuery, useHostQueries, useHostQuery } from '../../query/host-query'
 import type { HostQueryTarget } from '../../query/host-query-key'
+import { useAppScreenFocused } from '../../navigation/use-app-screen-focus'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   gitStatusSummaryQuery,
@@ -24,6 +26,11 @@ import {
   type FileExplorerRow
 } from './file-tree'
 import { MAX_IGNORED_QUERY_PATHS, requestIgnoredPaths } from './mobile-ignored-paths-request'
+import {
+  combineInnerRepoStatuses,
+  innerRepoStatusQuery,
+  serverInnerRepoStatusQuery
+} from './mobile-inner-repo-status-query'
 
 type MobileFileDecoration = { status: GitFileStatus | null; ignored: boolean }
 export type DecorateFileRow = (relativePath: string, isDirectory: boolean) => MobileFileDecoration
@@ -76,12 +83,15 @@ export function useMobileFileExplorerDecorations(args: {
   enabled: boolean
   directoryCache: DirectoryCache
   rows: readonly FileExplorerRow[]
+  /** The open folders the tree shows; none while a search covers it. */
+  openFolders: readonly { relativePath: string }[]
 }): DecorateFileRow {
-  const { host, target, directoryCache, rows } = args
+  const { host, target, directoryCache, rows, openFolders } = args
   // Folder workspaces have no repository to read status or ignore rules from.
   const enabled = args.enabled && !target.worktree.startsWith('folder:')
+  const isLocal = target.exec === LOCAL_EXECUTION_HOST_ID
   const { data: status } = useHostQuery(
-    target.exec === LOCAL_EXECUTION_HOST_ID ? gitStatusSummaryQuery : serverGitStatusSummaryQuery,
+    isLocal ? gitStatusSummaryQuery : serverGitStatusSummaryQuery,
     host,
     target,
     {},
@@ -96,6 +106,28 @@ export function useMobileFileExplorerDecorations(args: {
   const folderStatusByPath = useMemo(
     () => buildFolderStatusMap(entries ?? [], ignoreCase),
     [entries, ignoreCase]
+  )
+
+  const innerRepos = useMemo(
+    () =>
+      [
+        ...openInnerRepos(
+          entries ?? [],
+          ignoreCase,
+          openFolders.map(({ relativePath }) => relativePath),
+          (folder) => folder
+        ).keys()
+      ].map((path) => ({ path })),
+    [entries, ignoreCase, openFolders]
+  )
+  // Without a client the last letters stay and nothing is read, so they are there when Files is uncovered.
+  const focused = useAppScreenFocused()
+  const innerRepoStatuses = useHostQueries(
+    isLocal ? innerRepoStatusQuery : serverInnerRepoStatusQuery,
+    focused ? host : { ...host, client: null },
+    target,
+    innerRepos,
+    combineInnerRepoStatuses
   )
 
   // Only a repository answers status, and only folders with rows on screen are asked about.
@@ -125,14 +157,14 @@ export function useMobileFileExplorerDecorations(args: {
 
   return useCallback(
     (relativePath, isDirectory) => {
-      const rowStatus = isDirectory
-        ? getPathDecoration(folderStatusByPath, relativePath)
-        : getPathDecoration(statusByPath, relativePath)
+      const rowStatus =
+        innerRepoNodeStatus(innerRepoStatuses, { isDirectory, relativePath }) ??
+        getPathDecoration(isDirectory ? folderStatusByPath : statusByPath, relativePath)
       const rowIgnored = shouldShowIgnoredDecoration(rowStatus, ignored, relativePath)
       return rowStatus === null && !rowIgnored
         ? NO_DECORATION
         : { status: rowStatus, ignored: rowIgnored }
     },
-    [folderStatusByPath, ignored, statusByPath]
+    [folderStatusByPath, ignored, innerRepoStatuses, statusByPath]
   )
 }

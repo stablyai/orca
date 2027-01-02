@@ -5,6 +5,8 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import type { RpcContext } from '../../../runtime/rpc/core'
+import { GIT_STATUS_METHODS } from '../../../runtime/rpc/methods/source-control/git/git-status-methods'
 import { getDiff } from '../diffs/file-diff'
 import { getSubmoduleStatus } from './submodule-status'
 
@@ -94,6 +96,24 @@ it('leaves files out that differ only between the two submodule commits', async 
   await writeFile(join(child, 'working.txt'), 'working local edit\n')
   const status = await getSubmoduleStatus(parent, 'vendor', { uncommittedOnly: true })
   expect(status.entries.map((entry) => entry.path)).toEqual(['working.txt'])
+})
+
+it('gives a phone only the uncommitted changes, whatever it asks for', async () => {
+  await writeFile(join(child, 'working.txt'), 'working local edit\n')
+  const runtime = {
+    getRuntimeGitSubmoduleStatus: (
+      _worktree: string,
+      path: string,
+      _area?: string,
+      uncommittedOnly?: boolean
+    ) => getSubmoduleStatus(parent, path, { uncommittedOnly })
+  }
+  const method = GIT_STATUS_METHODS.find(({ name }) => name === 'git.submoduleStatus')
+  const params = { worktree: 'id:w', submodulePath: 'vendor', uncommittedOnly: false }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these context fields.
+  const phone = { runtime, clientKind: 'mobile' } as unknown as RpcContext
+  const status = await method?.handler(params as never, phone as never)
+  expect(status).toMatchObject({ entries: [{ path: 'working.txt' }] })
 })
 
 it('keeps the rename source when a conflict replaces the submodule range row', async () => {

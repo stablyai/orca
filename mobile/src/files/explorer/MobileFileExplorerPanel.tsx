@@ -78,6 +78,7 @@ const SEARCH_RESULT_LIMIT = 32
 const ROW_HEIGHT = 48
 // Rows drawn at once so a kept scroll has somewhere to be; past it, the list fills in as it is measured.
 const MAX_RESTORED_ROWS = 150
+const NO_FOLDERS: readonly { relativePath: string }[] = []
 
 export function MobileFileExplorerPanel(props: {
   hostId: string
@@ -233,7 +234,8 @@ export function MobileFileExplorerPanel(props: {
     target,
     enabled: rootListed,
     directoryCache,
-    rows
+    rows,
+    openFolders: filtering ? NO_FOLDERS : folders
   })
 
   const retryDirectory = useCallback(
