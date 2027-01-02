@@ -8,7 +8,7 @@ import { canonicalOrcaSessionId } from '../../addressing/session-lineage/canonic
 import { noteQuestionEdge } from '../../db/messages/question-edges'
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
 import { observeWorker } from './worker-presence-report'
-import { START_BLOCKED_FENCE } from './awaiting-worker-start-report'
+import { isStartBlockedFence } from './awaiting-worker-start-report'
 import { WORKER_AGENT_STARTING_STAGE } from '../../db/worker-dispatch/worker-awaiting-agent-stage'
 import { RETAINED_CHAT_BEFORE_BRIEF_STAGE } from '../../db/worker-dispatch/restart-cut-worker-start'
 import { SUBMIT_WITHHELD_STAGE, type UnconfirmedStartEvidence } from './unconfirmed-start-evidence'
@@ -93,7 +93,7 @@ export function observeUnconfirmedWorkerStart(
   }
   // A resumed terminal can show the previous turn before it reads this task.
   const seen = readWorkerPresence(db, dispatchId)
-  if (seen && seen.fence !== START_UNCONFIRMED_FENCE && seen.fence !== START_BLOCKED_FENCE) {
+  if (seen && seen.fence !== START_UNCONFIRMED_FENCE && !isStartBlockedFence(seen.fence)) {
     if (seen.presence === 'gone') {
       return
     }

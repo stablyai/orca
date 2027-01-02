@@ -24,6 +24,9 @@ const FIELDS: Record<keyof Bot, 'goes' | 'chat' | 'event' | 'here' | 'made'> = {
   permissionMode: 'goes',
   launch: 'goes',
   launchRevision: 'goes',
+  fallbackAgents: 'goes',
+  fallbackEntries: 'goes',
+  fallbackMode: 'goes',
   notifications: 'goes',
   members: 'goes',
   // Their apps and links are kept by the cloud, by account and bot.
@@ -55,6 +58,8 @@ const FIELDS: Record<keyof Bot, 'goes' | 'chat' | 'event' | 'here' | 'made'> = {
   chatSessionId: 'chat',
   homePermissionFollowed: 'chat',
   shares: 'chat',
+  fallbackHolds: 'chat',
+  lastFallback: 'chat',
   itemsSeen: 'event',
   itemsCleared: 'event',
   itemsSeenBy: 'event',
@@ -115,7 +120,8 @@ export function settingsHere(
       FIELDS[field as keyof Bot] === 'event' ? eventsIn(value) : value
     ])
   )
-  const { chatSessionId, homePermissionFollowed, shares } = sent
+  const { chatSessionId, homePermissionFollowed, shares, fallbackHolds, lastFallback } = sent
+  const lastMoved = chatHere(lastFallback?.sessionId)
   return BotSchema.partial().parse({
     ...moved,
     chatSessionId: chatHere(chatSessionId) ?? null,
@@ -127,6 +133,12 @@ export function settingsHere(
           return here ? [[here, mode]] : []
         })
       ),
+    // Without its hold, a chat on a fallback agent would go back to the one at its limit.
+    fallbackHolds: fallbackHolds?.flatMap((hold) => {
+      const sessionId = chatHere(hold.sessionId)
+      return sessionId ? [{ ...hold, sessionId }] : []
+    }),
+    lastFallback: lastFallback && lastMoved ? { ...lastFallback, sessionId: lastMoved } : undefined,
     shares: shares?.map((share) => {
       if (share.kind !== 'account') {
         return share

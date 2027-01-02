@@ -7,6 +7,8 @@ import type {
   AutomaticSwitchProvider
 } from '../../../providers/accounts/automatic-switch-adapter'
 
+export type { UsageLimitProviderFallbackDeps } from './structured-agent-session-usage-limit-fallback-types'
+
 export type UsageLimitAccountSwitching = {
   savedAntigravityUsage?: (id: string) => ProviderRateLimits | undefined | null
   manualSwitchAt?: (provider: string) => number

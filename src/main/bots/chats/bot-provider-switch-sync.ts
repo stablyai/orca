@@ -8,17 +8,21 @@ import {
 import { isBotAgent, type Bot } from '../../../shared/bot-types'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import { botHomeSwitchKey } from '#shared/bots/settings/bot-agent-setup'
+import { botFallbackHoldState } from '#shared/bots/fallback/bot-fallback-holds'
 import { botHomeOfSession } from '../../../shared/bots/chats/bot-home-of'
 import { botLaunchFromChoices, BotLaunchSchema } from '../../../shared/bots/chats/bot-launch'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionTargetSelection } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { SharedFallbackAgentsSettings } from '#shared/bots/fallback/shared-fallback-agents'
 import type {
   ProviderSwitchSource,
   ProviderSwitchedHook
 } from '../../native-chat/agent-session-wire/operations/structured-agent-session-provider-switch-commit'
+import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { BotController } from '../core/bot-controller'
 import { botHomeFolder } from '../workspaces/bot-home'
+import { type BotAgentFallbackDeps, createBotAgentFallback } from '../bot-agent-fallback'
 import { linkBotOwnSkills } from '../skills/bot-own-skills'
 import { botEffectiveLaunchOptions } from './bot-start-options'
 import {
@@ -38,15 +42,25 @@ export function createBotProviderSwitchSync(
     botOfRecord: (record: AgentSessionRecord) => Bot | null
     bots: Pick<BotController, 'setHome'>
     onSessionObserved?: (record: AgentSessionRecord) => void
+    /** A usage limit moved the chat to its next agent: its bot's own agent stays as it is. */
+    fallbackSwitched?: (
+      record: AgentSessionRecord,
+      previousProvider?: string,
+      clientMessageId?: string
+    ) => Promise<boolean>
   }
 ) {
   const sync: ProviderSwitchedHook = async (
     record: AgentSessionRecord,
-    _previousProvider?: string,
+    previousProvider?: string,
     typedBy?: AgentJournalMessageItem['typedBy'],
-    source?: ProviderSwitchSource
+    source?: ProviderSwitchSource,
+    clientMessageId?: string
   ): Promise<void> => {
     deps.onSessionObserved?.(record)
+    if (await deps.fallbackSwitched?.(record, previousProvider, clientMessageId)) {
+      return
+    }
     const bot = deps.botOfRecord(record)
     if (!bot || !isBotAgent(record.provider)) {
       return
@@ -118,6 +132,8 @@ export function createBotDefaultTargetResolver(
   deps: BotProviderSwitchSyncOptions & {
     botOfRecord: (record: AgentSessionRecord) => Bot | null
     getSettings: () => Parameters<typeof botEffectiveLaunchOptions>[0]
+    /** Also knows the holds not saved on their bot yet. */
+    holdState?: ReturnType<typeof createBotAgentFallback>['holdState']
   }
 ) {
   return (record: AgentSessionRecord): StructuredAgentSessionTargetSelection | undefined => {
@@ -126,9 +142,14 @@ export function createBotDefaultTargetResolver(
       return undefined
     }
     const { sessionId } = record
+    const hold = (deps.holdState ?? botFallbackHoldState)(bot, sessionId, record.provider)
+    if (hold === 'held') {
+      return undefined
+    }
     const follows = isBotGroupMemberSession(sessionId)
       ? deps.groupMemberBotId?.(sessionId) === bot.id
-      : bot.chatAgent === record.provider &&
+      : // A fallback move leaves `chatAgent` as it was, so its released chat follows too.
+        (bot.chatAgent === record.provider || hold === 'released') &&
         botHomeOfSession(bot, sessionId, deps.rootOfSession ?? ((id) => id)) === 'owner'
     return follows ? botDefaultTarget(bot, deps.getSettings()) : undefined
   }
@@ -156,14 +177,32 @@ export function createConfiguredPermissionMode(deps: {
 export function createBotProviderSwitchWiring(
   deps: BotProviderSwitchSyncOptions & {
     botOfRecord: (record: AgentSessionRecord) => Bot | null
-    bots: Pick<BotController, 'setHome'>
-    getSettings: () => Parameters<typeof botEffectiveLaunchOptions>[0] & NewChatPermissionSettings
+    bots: Pick<BotController, 'setHome' | 'update' | 'agentChanges'>
+    getSettings: () => Parameters<typeof botEffectiveLaunchOptions>[0] &
+      NewChatPermissionSettings &
+      SharedFallbackAgentsSettings
     onSessionObserved?: (record: AgentSessionRecord) => void
+    lookAround?: BotAgentFallbackDeps['lookAround']
+    isWorker?: BotAgentFallbackDeps['isWorker']
   }
 ) {
+  const agentFallback = createBotAgentFallback({
+    ...deps,
+    chatDeleted: (sessionId) =>
+      getStructuredAgentSessionHost()?.deps.store.deletedChats.hasSession(sessionId) ?? false,
+    chatAgent: (sessionId) =>
+      getStructuredAgentSessionHost()?.deps.store.getRecord(sessionId)?.provider
+  })
   return {
-    onProviderSwitched: createBotProviderSwitchSync(deps),
-    resolveDefaultTargetSelection: createBotDefaultTargetResolver(deps),
+    usageLimitProviderFallback: agentFallback.fallback,
+    onProviderSwitched: createBotProviderSwitchSync({
+      ...deps,
+      fallbackSwitched: agentFallback.switched
+    }),
+    resolveDefaultTargetSelection: createBotDefaultTargetResolver({
+      ...deps,
+      holdState: agentFallback.holdState
+    }),
     configuredPermissionMode: createConfiguredPermissionMode(deps)
   }
 }

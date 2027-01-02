@@ -6,6 +6,7 @@ import { AWAKE_CLOCK_SLEEP_GAP_MS, awakeNow } from '../../../../power/awake-cloc
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
 import { hostJournal, type ChatModelWaitJournal } from './chat-model-wait-journal'
 import {
+  chatSleepEndAfter,
   clearChatWorkerModelWaitStalls,
   reportChatWorkerModelWaitElapsed,
   ChatWorkerRetryNote,
@@ -122,8 +123,23 @@ export class ChatWorkerModelWait {
       unsubscribe()
       return
     }
-    watch.unsubscribe = unsubscribe
+    // A busy agent's live retries are activity too, though its journal stays quiet.
+    const stopRetries = this.journal.observeRetries?.(sessionId, () =>
+      this.retried(sessionId, watch)
+    )
+    watch.unsubscribe = () => {
+      stopRetries?.()
+      unsubscribe()
+    }
     this.schedule(sessionId, watch)
+  }
+
+  private retried(sessionId: string, watch: Watch): void {
+    if (this.watches.get(sessionId) === watch) {
+      // Clears any recorded stall, so a fallback move reads none.
+      this.recordActivity(watch)
+      this.schedule(sessionId, watch)
+    }
   }
 
   dispose(): void {
@@ -263,15 +279,14 @@ export class ChatWorkerModelWait {
     }
     if (body.kind === 'status' && body.failure?.kind === 'providerRetrying') {
       watch.lastRetry = body.text
+      // A retrying provider is not a hung one, so a fallback move reads no stall.
+      clearChatWorkerModelWaitStalls(watch)
       watch.retry.record(this.deps, sessionId, watch, watch.turnKey, body.text)
       return
     }
     if (body.kind === 'tool-call' && body.state === 'running') {
       if (body.name === 'wait_agent') {
-        watch.tools.set(itemId, {
-          name: body.name,
-          waitingFor: codexCollabRowAgentIds(body.input)
-        })
+        watch.tools.set(itemId, { name: body.name, waitingFor: codexCollabRowAgentIds(body.input) })
       } else if (watch.tools.get(itemId)?.name !== body.name) {
         watch.tools.set(itemId, { name: body.name })
       }
@@ -319,8 +334,8 @@ export class ChatWorkerModelWait {
     if (this.watches.get(sessionId) !== watch) {
       return
     }
-    const sleepEnd = this.deps.chatSleepingUntil?.(sessionId) ?? 0
-    if (sleepEnd > watch.silentSince) {
+    const sleepEnd = chatSleepEndAfter(this.deps, sessionId, watch.silentSince)
+    if (sleepEnd !== undefined) {
       const now = Date.now()
       const computerSlept = now - watch.silentSince - (this.now() - watch.activityAt)
       // The agent's own sleep stood still with the computer, so its planned end is too early then.

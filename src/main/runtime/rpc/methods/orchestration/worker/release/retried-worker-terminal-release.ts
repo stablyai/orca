@@ -58,6 +58,34 @@ export function releaseRetriedWorkerTerminal(
   }
 }
 
+/** A failed start whose agent may still run (its deadline passed while it lived) closes before a
+ *  fallback agent starts in its place: true once its terminal is released, or it holds none. */
+export async function releaseFailedWorkerTerminalBeforeRetry(
+  runtime: OrcaRuntimeService,
+  db: OrchestrationDb,
+  dispatchId: string
+): Promise<boolean> {
+  try {
+    const requested = db.terminalReleases.requestWorkerTerminalRelease(dispatchId)
+    if (requested.disposition === 'retained') {
+      return requested.reason === 'no_owned_resource' && requested.resource === null
+    }
+    if (requested.disposition !== 'requested') {
+      return true
+    }
+    const receipt = await completeWorkerTerminalRelease({
+      runtime,
+      db,
+      dispatchId,
+      resource: requested.resource
+    })
+    return receipt.state === 'released' || receipt.state === 'already_released'
+  } catch (error) {
+    console.warn('[orchestration] failed worker terminal not released', dispatchId, error)
+    return false
+  }
+}
+
 /** A retry that became ready replaces the failed attempt, so the setup terminal it kept open closes. */
 export function closeFailedSetupOnceRetryReady(
   runtime: OrcaRuntimeService,

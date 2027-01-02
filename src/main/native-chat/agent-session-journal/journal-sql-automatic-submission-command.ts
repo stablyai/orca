@@ -10,6 +10,7 @@ import { applyJournalDomainSubmission } from './journal-domain-submission-admiss
 import { applyJournalDomainQueueCommand } from './queued-messages/journal-domain-queue-command'
 import { journalDomainEditLeaseDeadline } from './queued-messages/journal-domain-edit-leases'
 import { JournalSqlScope } from './chat-reads/journal-sql-scope'
+import { queuedCardPickedByPerson } from './journal-sql-turn-pick'
 import { journalSqlFailure } from './journal-sql-failure'
 import { finishJournalSqlCommand, journalSqlInputCoordinates } from './journal-sql-command-result'
 import type { JournalWriterCommand } from './writing/journal-writer-command'
@@ -130,7 +131,14 @@ export function applyJournalSqlAutomaticSubmissionCommand(
           body: card.body,
           payloadFingerprint: card.fingerprint,
           ...(submissionOptions !== undefined ? { options: submissionOptions } : {}),
-          ...(selection.cardPicksApply && targetSelection ? { targetSelection } : {})
+          ...(selection.cardPicksApply && targetSelection
+            ? {
+                targetSelection,
+                ...(queuedCardPickedByPerson(card, selection.picks?.owner)
+                  ? { personPick: true as const }
+                  : {})
+              }
+            : {})
         }
       },
       facts,
