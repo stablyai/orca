@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { recomputeOn } from '../../../hooks/recompute-on'
 import { StyleSheet } from 'react-native'
 import {
@@ -6,6 +6,8 @@ import {
   nativeChatVisualThemeMessage,
   newNativeChatVisualChannel
 } from '../../../../../src/shared/native-chat/visuals/native-chat-visual-shell'
+import { readNativeChatVisualOpenImage } from '#shared/native-chat/visuals/native-chat-visual-open-image'
+import { MobileNativeChatRowOverlaysContext } from '../transcript/message-actions/mobile-native-chat-row-overlays'
 import { MotionView } from '../../../components/motion/css-transition'
 import { MOTION_ROLES } from '../../../components/motion/motion-roles'
 import { useMotionState } from '../../../components/motion/page-motion'
@@ -79,6 +81,22 @@ function ScriptedVisualFrame({
     () => recomputeOn([html, allowExternalOrigins], () => newNativeChatVisualChannel()),
     [html, allowExternalOrigins]
   )
+  const [openImageKey] = useState(newNativeChatVisualChannel)
+  const { openImage } = useContext(MobileNativeChatRowOverlaysContext)
+
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      // The visual itself, nested in the shell's document, whose key only its shell script knows.
+      if (event.source === frameRef.current?.contentWindow?.[0]) {
+        const image = readNativeChatVisualOpenImage(event.data, openImageKey)
+        if (image) {
+          openImage?.({ uri: image.src, label: image.alt || title })
+        }
+      }
+    }
+    window.addEventListener('message', onMessage)
+    return () => window.removeEventListener('message', onMessage)
+  }, [openImageKey, openImage, title])
 
   useEffect(() => {
     if (loadedRef.current) {
@@ -105,7 +123,8 @@ function ScriptedVisualFrame({
           html,
           channel,
           theme: mobileNativeChatVisualTheme(colorScheme),
-          allowExternalOrigins
+          allowExternalOrigins,
+          openImageKey
         })
         frameRef.current?.contentWindow?.postMessage(
           mobileNativeChatVisualDocumentMessage(document, title),
