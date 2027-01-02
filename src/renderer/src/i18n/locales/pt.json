@@ -1087,8 +1087,7 @@
         "backTitle": "Volte quando quiser",
         "settingPath": "Configurações › Experimental › Barra lateral unificada",
         "close": "Fechar",
-        "failed": "Não foi possível salvar a nova barra lateral. Tente novamente.",
-        "laterTitle": "Experimente Threads quando quiser"
+        "failed": "Não foi possível salvar a nova barra lateral. Tente novamente."
       }
     },
     "agentElsewhere": "em {{workspace}}"
@@ -1174,6 +1173,7 @@
       "cta": "Ativar busca de sessões"
     },
     "eyebrowNew": "Novo",
+    "showMe": "Ver como",
     "eyebrowTip": "Dica",
     "orcaCli": {
       "title": "Deixe os agentes controlarem o Orca com o Orca CLI",
@@ -23095,7 +23095,6 @@
         "48565a32bc": "Tentar Download Novamente",
         "933c6fdf5b": "Ativar e Reiniciar",
         "1339b82cee": "Download HTTP/2 Bloqueado",
-        "7274ef6e59": "Descartar dica",
         "a726967bd3": "Descartar",
         "e944c2de43": "Verificação de Atualização Bloqueada",
         "5b309b19f3": "A Atualização Não Foi Instalada",

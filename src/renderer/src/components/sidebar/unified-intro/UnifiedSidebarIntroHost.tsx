@@ -11,6 +11,9 @@ import { sidebarPreviewActive } from '#shared/settings/sidebar-sections-intro'
 import { showsThreadListOnly } from '#shared/settings/unified-sidebar-view'
 import { offersUnifiedSidebar } from '#shared/settings/unified-sidebar-intro'
 import { openWorkspaceCreationComposerWithTourHandoff } from '../../contextual-tours/workspace-creation-tour-handoff'
+import { returnToTerminalView } from '@/components/app-rail/app-rail-navigation'
+import { useCornerCardTurn } from '@/lib/notifications/corner-card-turns'
+import { trackPromoCard, useTrackPromoCardShown } from '@/lib/notifications/promo-card-telemetry'
 import { finishLauncherIntro, showIntroSaveError, useLauncherIntro } from './launcher-intro'
 
 const UnifiedSidebarIntroCard = lazy(() =>
@@ -53,22 +56,18 @@ export function UnifiedSidebarIntroHost(): React.JSX.Element | null {
     }
   }, [open, answered])
   const blocked = useAppStoreFields(
-    [
-      'activeView',
-      'activeContextualTourId',
-      'activeModal',
-      'appRailIntroStage',
-      'worktreeCardsIntroChoice',
-      'worktreeCardsMinimalDisplayIntroOpen'
-    ],
+    ['activeView', 'activeContextualTourId', 'activeModal', 'appRailIntroStage'],
     (s) =>
-      s.activeView !== 'terminal' ||
+      s.activeView === 'settings' ||
       s.activeContextualTourId !== null ||
       s.activeModal !== 'none' ||
-      s.appRailIntroStage !== null ||
-      s.worktreeCardsIntroChoice !== null ||
-      s.worktreeCardsMinimalDisplayIntroOpen
+      s.appRailIntroStage === 'preview'
   )
+  const hasTurn = useCornerCardTurn(
+    'unified-sidebar-intro',
+    !blocked && !sectionsPreviewed && offersUnifiedSidebar(settings)
+  )
+  useTrackPromoCardShown('unified-sidebar-intro', hasTurn)
   if (outro && !blocked) {
     return (
       <Suspense fallback={null}>
@@ -76,7 +75,7 @@ export function UnifiedSidebarIntroHost(): React.JSX.Element | null {
       </Suspense>
     )
   }
-  if (blocked || sectionsPreviewed || !offersUnifiedSidebar(settings)) {
+  if (!hasTurn) {
     return null
   }
 
@@ -129,18 +128,19 @@ async function answer(accept: boolean): Promise<void> {
       showIntroSaveError()
       return
     }
+    trackPromoCard('unified-sidebar-intro', accept ? 'accepted' : 'dismissed')
     if (!accept) {
-      useLauncherIntro.setState({ outro: true })
       return
     }
     if (
       !state.settings.experimentalUnifiedSidebar ||
       state.activeModal !== 'none' ||
-      state.activeView !== 'terminal' ||
+      state.activeView === 'settings' ||
       state.activeContextualTourId !== null
     ) {
       return
     }
+    returnToTerminalView({ getState: useAppStore.getState, setState: useAppStore.setState })
     appStoreActions.setSidebarBody('workspaces')
     appStoreActions.setSidebarOpen(true)
     if (state.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY)) {
