@@ -1,10 +1,7 @@
 import {
   NotificationAttentionReadFrontiers,
-  notificationWasAcknowledged,
-  unpositionedNotificationMatchesPaneKeys,
-  unpositionedNotificationMatchesReadPane
+  notificationWasAcknowledged
 } from '#shared/notifications/notification-attention-acknowledgement'
-import { toHostSessionPaneKey } from '#shared/workspace-layout/terminal-surface-id'
 import {
   getEffectiveNotificationSoundId,
   type NotificationAttentionAcknowledgement,
@@ -297,31 +294,12 @@ export class RuntimeMobileNotificationController {
   ): void {
     this.attentionReads.accept(acknowledgement, executionHost)
     for (const delivery of this.liveDeliveries()) {
-      const announcement = { ...delivery, origin: delivery.structuredOrigin }
       if (
-        notificationWasAcknowledged(announcement, acknowledgement, executionHost) ||
-        unpositionedNotificationMatchesReadPane(announcement, acknowledgement, executionHost)
-      ) {
-        this.retireDelivery(delivery)
-      }
-    }
-  }
-
-  /** Retires already-delivered unpositioned alerts on read panes without suppressing future alerts. */
-  retireUnpositionedPaneDeliveries(
-    paneKeys: readonly string[],
-    executionHost?: MobileNotificationDispatchEvent['executionHost']
-  ): void {
-    const normalized = new Set(paneKeys.filter(Boolean).map(toHostSessionPaneKey))
-    if (normalized.size === 0) {
-      return
-    }
-    for (const delivery of this.liveDeliveries()) {
-      if (
-        unpositionedNotificationMatchesPaneKeys(
+        notificationWasAcknowledged(
           { ...delivery, origin: delivery.structuredOrigin },
-          normalized,
-          executionHost
+          acknowledgement,
+          executionHost,
+          { matchReadPane: true }
         )
       ) {
         this.retireDelivery(delivery)

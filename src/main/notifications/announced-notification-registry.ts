@@ -13,8 +13,7 @@ import type {
 } from '#shared/notifications/notification-settings-types'
 import {
   NotificationAttentionReadFrontiers,
-  notificationWasAcknowledged,
-  unpositionedNotificationMatchesReadPane
+  notificationWasAcknowledged
 } from '#shared/notifications/notification-attention-acknowledgement'
 const DEFAULT_MAX_SUBJECTS = 256
 const DEFAULT_MAX_IDS_PER_SUBJECT = 20
@@ -183,12 +182,12 @@ export function createAnnouncedNotificationRegistry(limits?: {
           (entry) =>
             // Read echoes may be this desktop's own view; only a workspace mark-read is explicit.
             (!entry.viewedPrompt || acknowledgement.worktree !== undefined) &&
-            (notificationWasAcknowledged(entry, acknowledgement, executionHost) ||
-              unpositionedNotificationMatchesReadPane(
-                { ...entry, notificationId: entry.id },
-                acknowledgement,
-                executionHost
-              ))
+            notificationWasAcknowledged(
+              { ...entry, notificationId: entry.id },
+              acknowledgement,
+              executionHost,
+              { matchReadPane: true }
+            )
         )
       )
     },

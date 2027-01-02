@@ -28,7 +28,15 @@ async function dismissMatchingPresentedPushes(
   )
 }
 
-function isIndependentActionableNotice(payload: OrcaPushPayload): boolean {
+function isAccessRequestNotice(payload: OrcaPushPayload): boolean {
+  return (
+    botAccessRequestIdOfNotice(
+      producerNotificationId(payload.notificationId, payload.executionHost)
+    ) !== null
+  )
+}
+
+function isProtectedCandidateNotice(payload: OrcaPushPayload): boolean {
   const producerId = producerNotificationId(payload.notificationId, payload.executionHost)
   return (
     isAgentSessionQuestionAttentionKey(producerId) ||
@@ -36,11 +44,31 @@ function isIndependentActionableNotice(payload: OrcaPushPayload): boolean {
   )
 }
 
+function fcmSentTime(request: { trigger?: unknown }): number | null {
+  const trigger = request.trigger
+  if (
+    trigger &&
+    typeof trigger === 'object' &&
+    'type' in trigger &&
+    trigger.type === 'push' &&
+    'remoteMessage' in trigger &&
+    trigger.remoteMessage &&
+    typeof trigger.remoteMessage === 'object' &&
+    'sentTime' in trigger.remoteMessage &&
+    typeof trigger.remoteMessage.sentTime === 'number' &&
+    Number.isFinite(trigger.remoteMessage.sentTime) &&
+    trigger.remoteMessage.sentTime > 0
+  ) {
+    return trigger.remoteMessage.sentTime
+  }
+  return null
+}
+
 function isAtOrBeforeTappedNotification(
   candidate: OrcaPushPayload,
-  candidateDate: number,
+  candidateNotification: Pick<Notifications.Notification, 'request' | 'date'>,
   tapped: OrcaPushPayload,
-  tappedDate: number
+  tappedNotification: Pick<Notifications.Notification, 'request' | 'date'>
 ): boolean {
   if (
     tapped.notificationEpoch !== undefined &&
@@ -50,12 +78,18 @@ function isAtOrBeforeTappedNotification(
   ) {
     return candidate.notificationSeq <= tapped.notificationSeq
   }
+  // On Android FCM, tapped notification.date is sentTime while presented date is postTime; keep clocks matched.
+  const candidateSent = fcmSentTime(candidateNotification.request)
+  const tappedSent = fcmSentTime(tappedNotification.request)
+  if (candidateSent !== null || tappedSent !== null) {
+    return candidateSent !== null && tappedSent !== null && candidateSent <= tappedSent
+  }
   return (
-    Number.isFinite(candidateDate) &&
-    candidateDate > 0 &&
-    Number.isFinite(tappedDate) &&
-    tappedDate > 0 &&
-    candidateDate <= tappedDate
+    Number.isFinite(candidateNotification.date) &&
+    candidateNotification.date > 0 &&
+    Number.isFinite(tappedNotification.date) &&
+    tappedNotification.date > 0 &&
+    candidateNotification.date <= tappedNotification.date
   )
 }
 
@@ -64,12 +98,7 @@ export async function dismissPresentedThreadPushNotifications(
   tapped: Pick<Notifications.Notification, 'request' | 'date'>
 ): Promise<void> {
   const target = readOrcaPushPayload(readNativeNotificationData(tapped.request))
-  if (
-    !target ||
-    target.kind === 'dismiss' ||
-    !target.paneKey ||
-    isIndependentActionableNotice(target)
-  ) {
+  if (!target || target.kind === 'dismiss' || !target.paneKey || isAccessRequestNotice(target)) {
     return
   }
   const targetPaneKey = toHostSessionPaneKey(target.paneKey)
@@ -80,8 +109,8 @@ export async function dismissPresentedThreadPushNotifications(
       candidate.executionHost === target.executionHost &&
       candidate.paneKey !== undefined &&
       toHostSessionPaneKey(candidate.paneKey) === targetPaneKey &&
-      !isIndependentActionableNotice(candidate) &&
-      isAtOrBeforeTappedNotification(candidate, notification.date, target, tapped.date)
+      !isProtectedCandidateNotice(candidate) &&
+      isAtOrBeforeTappedNotification(candidate, notification, target, tapped)
   )
 }
 

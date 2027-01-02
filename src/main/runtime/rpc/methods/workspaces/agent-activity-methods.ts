@@ -258,20 +258,6 @@ export const AGENT_ACTIVITY_METHODS = [
       )
       if (params.read && ownsHostReadMarks(context.callerScope)) {
         context.runtime.parts.threads.noteRead(params.paneKeys)
-        const latestTurnOf =
-          params.upToTimestamp === undefined
-            ? undefined
-            : agentTurnsOf(context.runtime.parts.agents, params.paneKeys)
-        const retirablePaneKeys =
-          latestTurnOf === undefined
-            ? params.paneKeys
-            : params.paneKeys.filter((key) => {
-                const turn = latestTurnOf(key)
-                return turn === undefined || turn <= params.upToTimestamp!
-              })
-        context.runtime.parts.events.mobileNotifications.retireUnpositionedPaneDeliveries(
-          retirablePaneKeys
-        )
       }
       return { applied: true }
     }
