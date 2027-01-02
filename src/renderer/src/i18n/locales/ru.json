@@ -4053,7 +4053,19 @@
         "targetHost": "Привязки на сервере",
         "checkShort": "Проверить",
         "emptyState": "Секретов пока нет",
-        "hostUnsupported": "Обновите Orca на {{host}}, чтобы управлять секретами там."
+        "hostUnsupported": "Обновите Orca на {{host}}, чтобы управлять секретами там.",
+        "saveAgain": "Ответа нет. На всякий случай сохраните секрет снова.",
+        "clearAgain": "Ответа нет. На всякий случай очистите значение снова.",
+        "reconnectToRetry": "Подключите компьютер и повторите попытку.",
+        "saveFailedHere": "Не удалось сохранить {{name}} на этом устройстве.",
+        "saveFailedOnHost": "Не удалось сохранить {{name}} на {{host}}.",
+        "clearFailedHere": "Не удалось очистить {{name}} на этом устройстве.",
+        "clearFailedOnHost": "Не удалось очистить {{name}} на {{host}}.",
+        "saveUnsureHere": "Возможно, {{name}} не сохранён на этом устройстве.",
+        "saveUnsureOnHost": "Возможно, {{name}} не сохранён на {{host}}.",
+        "clearUnsureHere": "Возможно, {{name}} ещё сохранён на этом устройстве.",
+        "clearUnsureOnHost": "Возможно, {{name}} ещё сохранён на {{host}}.",
+        "updateToRetry": "Обновите там Orca и повторите попытку."
       },
       "hub": {
         "general": "Общие",

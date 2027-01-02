@@ -4979,7 +4979,19 @@
         "targetHost": "Vínculos no host",
         "checkShort": "Verificar",
         "emptyState": "Nenhum segredo ainda",
-        "hostUnsupported": "Atualize o Orca em {{host}} para gerenciar segredos lá."
+        "hostUnsupported": "Atualize o Orca em {{host}} para gerenciar segredos lá.",
+        "saveAgain": "O Orca não recebeu resposta. Salve o segredo novamente para garantir.",
+        "clearAgain": "O Orca não recebeu resposta. Limpe o valor novamente para garantir.",
+        "reconnectToRetry": "Reconecte o computador e tente novamente.",
+        "saveFailedHere": "Não foi possível salvar {{name}} neste dispositivo.",
+        "saveFailedOnHost": "Não foi possível salvar {{name}} em {{host}}.",
+        "clearFailedHere": "Não foi possível limpar {{name}} neste dispositivo.",
+        "clearFailedOnHost": "Não foi possível limpar {{name}} em {{host}}.",
+        "saveUnsureHere": "Talvez {{name}} não tenha sido salvo neste dispositivo.",
+        "saveUnsureOnHost": "Talvez {{name}} não tenha sido salvo em {{host}}.",
+        "clearUnsureHere": "Talvez {{name}} ainda esteja salvo neste dispositivo.",
+        "clearUnsureOnHost": "Talvez {{name}} ainda esteja salvo em {{host}}.",
+        "updateToRetry": "Atualize o Orca lá e tente novamente."
       },
       "hub": {
         "general": "Geral",

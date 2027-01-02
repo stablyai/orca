@@ -3839,7 +3839,19 @@
         "targetHost": "Ana makinedeki bağlamalar",
         "checkShort": "Kontrol et",
         "emptyState": "Henüz gizli bilgi yok",
-        "hostUnsupported": "Gizli bilgileri orada yönetmek için {{host}} üzerinde Orca’yı güncelleyin."
+        "hostUnsupported": "Gizli bilgileri orada yönetmek için {{host}} üzerinde Orca’yı güncelleyin.",
+        "saveAgain": "Orca yanıt alamadı. Emin olmak için gizli bilgiyi yeniden kaydedin.",
+        "clearAgain": "Orca yanıt alamadı. Emin olmak için değeri yeniden temizleyin.",
+        "reconnectToRetry": "Bilgisayarı yeniden bağlayıp tekrar deneyin.",
+        "saveFailedHere": "{{name}} bu cihazda kaydedilemedi.",
+        "saveFailedOnHost": "{{name}}, {{host}} üzerinde kaydedilemedi.",
+        "clearFailedHere": "{{name}} bu cihazda temizlenemedi.",
+        "clearFailedOnHost": "{{name}}, {{host}} üzerinde temizlenemedi.",
+        "saveUnsureHere": "{{name}} bu cihazda kaydedilmemiş olabilir.",
+        "saveUnsureOnHost": "{{name}}, {{host}} üzerinde kaydedilmemiş olabilir.",
+        "clearUnsureHere": "{{name}} bu cihazda hâlâ kayıtlı olabilir.",
+        "clearUnsureOnHost": "{{name}}, {{host}} üzerinde hâlâ kayıtlı olabilir.",
+        "updateToRetry": "Oradaki Orca’yı güncelleyip tekrar deneyin."
       },
       "hub": {
         "general": "Genel",

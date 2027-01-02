@@ -3836,7 +3836,19 @@
         "targetHost": "主機上的繫結",
         "checkShort": "檢查",
         "emptyState": "尚無機密",
-        "hostUnsupported": "請更新 {{host}} 上的 Orca，以便管理該處的機密。"
+        "hostUnsupported": "請更新 {{host}} 上的 Orca，以便管理該處的機密。",
+        "saveAgain": "Orca 未收到回應。請重新儲存機密以確保無誤。",
+        "clearAgain": "Orca 未收到回應。請重新清除該值以確保無誤。",
+        "reconnectToRetry": "請重新連接該電腦，然後再試一次。",
+        "saveFailedHere": "無法在此裝置上儲存 {{name}}。",
+        "saveFailedOnHost": "無法在 {{host}} 上儲存 {{name}}。",
+        "clearFailedHere": "無法在此裝置上清除 {{name}}。",
+        "clearFailedOnHost": "無法在 {{host}} 上清除 {{name}}。",
+        "saveUnsureHere": "{{name}} 可能未儲存在此裝置上。",
+        "saveUnsureOnHost": "{{name}} 可能未儲存在 {{host}} 上。",
+        "clearUnsureHere": "{{name}} 可能仍儲存在此裝置上。",
+        "clearUnsureOnHost": "{{name}} 可能仍儲存在 {{host}} 上。",
+        "updateToRetry": "請更新該處的 Orca，然後再試一次。"
       },
       "hub": {
         "general": "一般",
