@@ -1,8 +1,8 @@
 // Automations in a bot's Activity panel: Tidy memory, Look around, automations and waits, failed first,
 // then running, then soonest; paused ones last. Five automations show, then "All N automations", which
-// opens the Automations page filtered to this bot. Folded, the rows
-// in trouble stay listed under the header. An automation's Delete confirms here and keeps focus near it.
-import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+// opens the Automations page filtered to this bot; waits, which it leaves out, open in place. Folded, the
+// rows in trouble stay listed under the header. An automation's Delete confirms here and keeps focus near it.
+import { Fragment, useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { ChevronRight, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -16,6 +16,8 @@ import type { UpNextState } from '#shared/bots/look-around/bot-look-around'
 import { AutomationDeleteDialog } from '../../automations/authoring/AutomationDeleteDialogs'
 import { persistConfirmationSkipPreference } from '@/lib/confirmation/confirmation-skip-preference'
 import { BotPanelSection } from '../panel/BotPanelSection'
+import { BotItemGroupPaging, useBotItemGroupPaging } from '../items/list/BotItemGroupPaging'
+import { BOT_ITEM_GROUP_ROWS } from '#shared/bots/bot-item-groups'
 import { useBotPanelFold } from '@/lib/bots/panel/use-bot-panel-fold'
 import {
   AUTOMATION_CARD_CAP,
@@ -84,7 +86,16 @@ export function BotUpcomingSection({
 }): React.JSX.Element {
   const t = useTranslate()
   const ordered = useAutomationCardOrder(rows, hiddenKeys)
-  const { shown, listed, listedPaused } = botAutomationCardView(ordered)
+  const fold = useBotPanelFold(bot.id, 'automations')
+  const waitCount = rows.filter((row) => row.kind === 'wait').length
+  const waits = useBotItemGroupPaging({
+    initialShown: BOT_ITEM_GROUP_ROWS,
+    loaded: waitCount,
+    total: waitCount,
+    onReadMore: null,
+    folded: !fold.open
+  })
+  const { shown, lastWaitKey, listed, listedPaused } = botAutomationCardView(ordered, waits.listed)
   const shownKeys = new Set(shown.map((row) => row.key))
   const foldedRows = ordered.filter(
     (row) =>
@@ -92,7 +103,6 @@ export function BotUpcomingSection({
       (row.kind === 'automation' && deletion.pending.get(row.row.automation.id)?.admittedAsTrouble)
   )
   const newLabel = t('bots.automations.new', 'New automation')
-  const fold = useBotPanelFold(bot.id, 'automations')
   const confirmButton = useRef<HTMLButtonElement | null>(null)
   const [dialogId, setDialogId] = useState(0)
   const [target, setTarget] = useState<DeleteTarget | null>(null)
@@ -271,7 +281,20 @@ export function BotUpcomingSection({
           </Tooltip>
         }
       >
-        {shown.map((row) => item(row, false))}
+        {shown.map((row) => (
+          <Fragment key={row.key}>
+            {item(row, false)}
+            {row.key === lastWaitKey ? (
+              <BotItemGroupPaging
+                closed={false}
+                more={waitCount - waits.listed}
+                moreReady={waits.moreReady}
+                onMore={waits.showMore}
+                onFewer={null}
+              />
+            ) : null}
+          </Fragment>
+        ))}
         {listed > AUTOMATION_CARD_CAP ? (
           <button
             type="button"

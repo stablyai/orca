@@ -9,7 +9,7 @@ import { shownNextRunAt } from '#shared/automations/scheduling/automation-schedu
 import { botTidyUp, parseTidyUpTime } from '#shared/bots/soul-memory/bot-tidy-up'
 import { botUpcomingRows, type BotUpcomingRow } from './bot-upcoming-rows'
 
-/** Automations shown before "All N automations"; Look around, Tidy memory and waits always show. */
+/** Automations shown before "All N automations"; Look around and Tidy memory always show. */
 export const AUTOMATION_CARD_CAP = 5
 
 /** What a row says of its newest run; null says nothing. */
@@ -139,6 +139,14 @@ export function botAutomationCardRows(
   })
 }
 
+/** A wait past its deadline but not started yet stays the soonest, never behind "Show N more"; one
+ *  switched off won't start. */
+function soonestAt(row: BotAutomationCardRow): number | null {
+  return row.kind === 'wait' && row.row.automation.enabled
+    ? (row.row.automation.once?.by ?? null)
+    : row.nextAt
+}
+
 function rank(row: BotAutomationCardRow): number {
   if (row.failed) {
     return 0
@@ -149,7 +157,7 @@ function rank(row: BotAutomationCardRow): number {
   if (!row.on) {
     return 4
   }
-  return row.nextAt === null ? 3 : 2
+  return soonestAt(row) === null ? 3 : 2
 }
 
 /** Failed, running, then soonest next; rows with no next keep their fixed order, paused ones last. */
@@ -159,24 +167,32 @@ function rankAutomationCardRows(rows: readonly BotAutomationCardRow[]): BotAutom
     .sort(
       (a, b) =>
         rank(a.row) - rank(b.row) ||
-        (a.row.nextAt ?? Infinity) - (b.row.nextAt ?? Infinity) ||
+        (soonestAt(a.row) ?? Infinity) - (soonestAt(b.row) ?? Infinity) ||
         a.index - b.index
     )
     .map(({ row }) => row)
 }
 
-/** Five automations show; built-ins and waits always do, since the Automations page that "All N"
- *  opens lists only automations, so N counts what it shows filtered to this bot. */
-export function botAutomationCardView(ordered: readonly BotAutomationCardRow[]): {
+/** Waits past `waitsShown` open in place: the Automations page that "All N" opens leaves them out. */
+export function botAutomationCardView(
+  ordered: readonly BotAutomationCardRow[],
+  waitsShown: number
+): {
   shown: BotAutomationCardRow[]
+  /** The last wait shown: every hidden one ranks after it, so "Show N more" goes here. */
+  lastWaitKey: string | null
   /** What the Automations page lists for this bot: its automations, not its waits. */
   listed: number
   listedPaused: number
 } {
   const listed = ordered.filter((row) => row.kind === 'automation')
-  const kept = new Set(listed.slice(0, AUTOMATION_CARD_CAP).map((row) => row.key))
+  const waits = ordered.filter((row) => row.kind === 'wait').slice(0, waitsShown)
+  const kept = new Set([...listed.slice(0, AUTOMATION_CARD_CAP), ...waits].map((row) => row.key))
   return {
-    shown: ordered.filter((row) => row.kind !== 'automation' || kept.has(row.key)),
+    shown: ordered.filter(
+      (row) => (row.kind !== 'automation' && row.kind !== 'wait') || kept.has(row.key)
+    ),
+    lastWaitKey: waits.at(-1)?.key ?? null,
     listed: listed.length,
     listedPaused: listed.filter((row) => !row.on).length
   }
@@ -196,7 +212,7 @@ export function botRunningRow(rows: readonly BotAutomationCardRow[]): BotAutomat
   return rankAutomationCardRows(rows).find((row) => row.running) ?? null
 }
 
-type OrderFacts = { runFacts: string; running: boolean; nextAt: number | null }
+type OrderFacts = { runFacts: string; running: boolean; soonestAt: number | null }
 
 const NO_KEYS: ReadonlySet<string> = new Set()
 
@@ -220,7 +236,7 @@ export function useAutomationCardOrder(
       {
         runFacts: row.runFacts,
         running: row.running,
-        nextAt: row.nextAt
+        soonestAt: soonestAt(row)
       }
     ])
   )
@@ -229,7 +245,7 @@ export function useAutomationCardOrder(
     return (
       !before ||
       before.running !== row.running ||
-      before.nextAt !== row.nextAt ||
+      before.soonestAt !== soonestAt(row) ||
       before.runFacts !== row.runFacts
     )
   }
