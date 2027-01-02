@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS } from '#shared/git/commands/git-write-rpc-timeout'
+import { GIT_STAGE_BRANCH_CHANGED_ERROR } from '#shared/rpc-contract/source-control/git-core-params'
 import { getRuntimePathBasename } from '#shared/file-access/cross-platform-path'
 import { sleep } from '#shared/timers/sleep'
 import { translate, type Translate } from '../../i18n/mobile-i18n'
@@ -134,20 +135,28 @@ export class StagingQueue {
       // A checkout on the computer since the tap: these files belong to the other branch.
       if (branch && moves.some((move) => move.branch && move.branch !== branch)) {
         throw new Error(
-          translate('sourceControl.staging.branchChanged', 'The branch changed on your computer.')
+          translate('sourceControl.staging.branchChanged', GIT_STAGE_BRANCH_CHANGED_ERROR)
         )
       }
+      const expectedBranch = moves.find((move) => move.branch)?.branch ?? branch
       await sendMoves(
         this.client,
         this.target.worktree ?? '',
         to,
-        moves.flatMap((move) => move.gitPaths)
+        moves.flatMap((move) => move.gitPaths),
+        expectedBranch
       )
     } catch (error) {
       const failed = new Set(moves)
       const before = this.state.failure
       const lost = lostWriteText(error)
       const offline = isOfflineRefusal(error)
+      const message =
+        error instanceof Error && error.message === GIT_STAGE_BRANCH_CHANGED_ERROR
+          ? translate('sourceControl.staging.branchChanged', GIT_STAGE_BRANCH_CHANGED_ERROR)
+          : error instanceof Error
+            ? error.message
+            : ''
       this.lostWrite = lost ?? this.lostWrite
       this.refusals += 1
       this.update({
@@ -157,10 +166,7 @@ export class StagingQueue {
             ...(before?.files ?? []),
             ...moves.map((move) => [move.path, to] as const)
           ]),
-          reason:
-            this.lostWrite !== null && offline
-              ? this.lostWrite
-              : (lost ?? (error instanceof Error ? error.message : '')),
+          reason: this.lostWrite !== null && offline ? this.lostWrite : (lost ?? message),
           link: offline || lost !== null
         }
       })
@@ -237,22 +243,28 @@ async function sendMoves(
   client: RpcClient | null,
   worktreeId: string,
   to: StagingSide,
-  filePaths: string[]
+  filePaths: string[],
+  expectedBranch?: string
 ): Promise<void> {
   if (client?.getState() !== 'connected') {
     throw new Error(offlineRefusal())
   }
   const worktree = `id:${worktreeId}`
+  const branchGuard = expectedBranch ? { expectedBranch } : {}
   const options = { responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }
   const failed = translate('sourceControl.runners.actionFailed', 'Source control action failed')
   if (filePaths.length === 1) {
     const run = to === 'staged' ? gitStageRun : gitUnstageRun
-    const reply = await run.request(client, { worktree, filePath: filePaths[0]! }, options)
+    const reply = await run.request(
+      client,
+      { worktree, filePath: filePaths[0]!, ...branchGuard },
+      options
+    )
     interpretOrThrowRefusalMessage(() => run.interpret(reply), failed)
     return
   }
   const run = to === 'staged' ? gitBulkStageRun : gitBulkUnstageRun
-  const reply = await run.request(client, { worktree, filePaths }, options)
+  const reply = await run.request(client, { worktree, filePaths, ...branchGuard }, options)
   interpretOrThrowRefusalMessage(() => run.interpret(reply), failed)
 }
 

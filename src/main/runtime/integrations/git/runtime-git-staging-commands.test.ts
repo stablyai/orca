@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { GIT_STAGE_BRANCH_CHANGED_ERROR } from '#shared/rpc-contract/source-control/git-core-params'
 import type { RuntimeGitTarget } from './runtime-git-command-target'
 import { RuntimeGitStagingCommands } from './runtime-git-staging-commands'
 
@@ -66,5 +67,40 @@ describe.skipIf(process.platform === 'win32')('RuntimeGitStagingCommands (real G
     git('reset', '-q')
     await commands().discardRuntimeGitPath('wt-1', 'a\\b.txt')
     expect([read('a\\b.txt'), read('a/b.txt')]).toEqual(['committed\n', 'edited\n'])
+  })
+
+  it('refuses stage and unstage when expectedBranch does not match HEAD', async () => {
+    const currentBranch = git('symbolic-ref', '--short', 'HEAD').trim()
+    await expect(commands().stageRuntimeGitPath('wt-1', 'a/b.txt', 'other-branch')).rejects.toThrow(
+      GIT_STAGE_BRANCH_CHANGED_ERROR
+    )
+    expect(git('diff', '--cached', '--name-only')).toBe('')
+
+    await expect(
+      commands().bulkStageRuntimeGitPaths('wt-1', ['a/b.txt'], undefined, 'other-branch')
+    ).rejects.toThrow(GIT_STAGE_BRANCH_CHANGED_ERROR)
+    expect(git('diff', '--cached', '--name-only')).toBe('')
+
+    await commands().stageRuntimeGitPath('wt-1', 'a/b.txt', currentBranch)
+    expect(git('diff', '--cached', '--name-only').trim()).toBe('a/b.txt')
+
+    await expect(
+      commands().unstageRuntimeGitPath('wt-1', 'a/b.txt', 'other-branch')
+    ).rejects.toThrow(GIT_STAGE_BRANCH_CHANGED_ERROR)
+    await expect(
+      commands().bulkUnstageRuntimeGitPaths('wt-1', ['a/b.txt'], 'other-branch')
+    ).rejects.toThrow(GIT_STAGE_BRANCH_CHANGED_ERROR)
+    expect(git('diff', '--cached', '--name-only').trim()).toBe('a/b.txt')
+
+    await commands().unstageRuntimeGitPath('wt-1', 'a/b.txt', currentBranch)
+    expect(git('diff', '--cached', '--name-only')).toBe('')
+  })
+
+  it('refuses stage on detached HEAD when expectedBranch is provided', async () => {
+    git('checkout', '-q', '--detach', 'HEAD')
+    await expect(commands().stageRuntimeGitPath('wt-1', 'a/b.txt', 'main')).rejects.toThrow(
+      GIT_STAGE_BRANCH_CHANGED_ERROR
+    )
+    expect(git('diff', '--cached', '--name-only')).toBe('')
   })
 })

@@ -58,12 +58,21 @@ export const GitSubmoduleStatus = lazyZodSchema(() =>
   })
 )
 
+export const GIT_STAGE_BRANCH_CHANGED_ERROR = 'The branch changed on your computer.'
+
 export const GitFilePath = lazyZodSchema(() =>
   WorktreeSelector.extend({
     filePath: z
       .unknown()
       .transform((v) => (typeof v === 'string' ? v : ''))
       .pipe(z.string().min(1, 'Missing file path'))
+  })
+)
+
+// Optional so older hosts strip it and older/desktop callers stay unchanged.
+export const GitStagePath = lazyZodSchema(() =>
+  GitFilePath.extend({
+    expectedBranch: z.string().min(1).optional()
   })
 )
 

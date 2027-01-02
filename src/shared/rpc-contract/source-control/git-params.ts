@@ -121,10 +121,17 @@ export const GitBulkPaths = lazyZodSchema(() =>
   })
 )
 
-// Why: optional so older hosts strip it and stage the listed `filePaths` instead.
+// Why: optional so older hosts strip it and stage/unstage the listed `filePaths` instead.
 export const GitBulkStage = lazyZodSchema(() =>
   GitBulkPaths.extend({
-    scope: z.enum(['all', 'tracked']).optional()
+    scope: z.enum(['all', 'tracked']).optional(),
+    expectedBranch: z.string().min(1).optional()
+  })
+)
+
+export const GitBulkUnstage = lazyZodSchema(() =>
+  GitBulkPaths.extend({
+    expectedBranch: z.string().min(1).optional()
   })
 )
 
