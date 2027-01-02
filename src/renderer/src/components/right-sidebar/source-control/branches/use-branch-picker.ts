@@ -117,8 +117,9 @@ export function useBranchPicker(options: BranchPickerOptions) {
     }
   }, [open, route])
   useEffect(() => {
+    // A changed checkout invalidates the previous list even if the new read fails.
+    setLocal(EMPTY_LOCAL)
     if (!open) {
-      setLocal(EMPTY_LOCAL)
       return
     }
     let stale = false
