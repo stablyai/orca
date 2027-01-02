@@ -45,7 +45,11 @@ export function useFloatingTerminalFocusLifecycle({
     if (!open || typeof document === 'undefined') {
       return
     }
-    const recordUse = (event: Event): void => recordFloatingWorkspaceUse(event.target)
+    const recordUse = (event: Event): void => {
+      // A click inside a web page or frame sends neither event and only leaves the element active.
+      recordFloatingWorkspaceUse(document.activeElement)
+      recordFloatingWorkspaceUse(event.target)
+    }
     recordFloatingWorkspaceUse(document.activeElement)
     document.addEventListener('focusin', recordUse)
     document.addEventListener('pointerdown', recordUse, true)
