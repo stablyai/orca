@@ -15,30 +15,24 @@ import {
 import type { AutomationTargets } from './automation-target-inventory'
 import {
   discardAutomationEditorDraft,
-  keepAutomationCreationKey,
+  keepSentAutomation,
   loadAutomationEditorDraft,
-  readAutomationCreationKey,
-  readAutomationEditorDraft
+  readAutomationEditorDraft,
+  readSentAutomation,
+  type SentAutomation
 } from './automation-editor-draft-row'
 
 type SubmittedAutomationCreate = {
   params: ReturnType<typeof automationCreateParams>
   draft: AutomationDraft
-  /** Under a key from before the app was closed: the computer may have made the form as it was then. */
+  /** Under a key saved by an earlier attempt: the computer may have made the form as it was then. */
   resumed: boolean
   affirmed?: boolean
   /** Not made, as far as the computer said: the next send takes the form as it is then, under the same key. */
   refused?: boolean
-  /** The form of the first send under this key that was refused. */
-  refusedDraft?: AutomationDraft
+  /** The form of the first send under this key, when this is a later one. */
+  firstDraft?: AutomationDraft
   replyId?: string
-}
-
-/** Set back to these after sending, a field is no saved edit but still a change. */
-function resettableFields() {
-  const { rrule, baseBranch, reuseSession, precheckCommand, precheckTimeout, grace } =
-    newAutomationDraft()
-  return { rrule, baseBranch, reuseSession, precheckCommand, precheckTimeout, grace }
 }
 
 export function useAutomationCreateAttempt(
@@ -56,12 +50,12 @@ export function useAutomationCreateAttempt(
   }, [])
   const reconcile = useEffectEvent(() => {
     const submitted = attempt.current
-    const creationKey = submitted
-      ? submitted.params.creationKey
-      : readAutomationCreationKey(formKey)
-    if (!(submitted ? creating : creationKey) || !isCurrentSnapshot()) {
+    const sent = submitted ? undefined : readSentAutomation(formKey)
+    const sentDraft = submitted?.draft ?? sent?.form
+    if (!sentDraft || (submitted && !creating) || !isCurrentSnapshot()) {
       return
     }
+    const creationKey = (submitted?.params ?? sent)?.creationKey
     const saved = rows.find((entry) =>
       creationKey
         ? entry.automation.creationKey === creationKey
@@ -71,34 +65,32 @@ export function useAutomationCreateAttempt(
       return
     }
     const baseline = newAutomationDraft(saved.automation)
-    // What was sent before the app was closed is unknown, and the computer fills in untouched fields itself.
-    const current =
-      submitted && !submitted.resumed
-        ? (latestDraft.current ?? submitted.draft)
-        : { ...baseline, ...resettableFields(), ...readAutomationEditorDraft(formKey) }
+    // The saved edits, not the form on screen, which may not show them yet.
+    const current = sent
+      ? { ...sent.untouched, ...readAutomationEditorDraft(formKey) }
+      : (latestDraft.current ?? sentDraft)
     const changes: Partial<AutomationDraft> = {}
     const savedEntries = new Map(Object.entries(baseline))
-    let submittedEntries = new Map(
-      submitted && !submitted.resumed ? Object.entries(submitted.draft) : savedEntries
-    )
+    let submittedEntries = new Map(Object.entries(sentDraft))
     if (current.name.trim() === baseline.name) {
       // Saved without the spaces around it, which are no edit.
       submittedEntries.set('name', current.name)
     }
-    // Refused after it was saved, the first send is what the computer has, without the edits since.
-    const refusedEntries = Object.entries(submitted?.refusedDraft ?? {})
+    // Saved although its answer was lost or refused it, the first send is what the computer has.
+    const firstEntries = Object.entries(submitted?.firstDraft ?? {})
     if (
-      refusedEntries.some(
+      firstEntries.some(
         ([key, value]) => value !== submittedEntries.get(key) && value === savedEntries.get(key)
       )
     ) {
-      submittedEntries = new Map(refusedEntries)
+      submittedEntries = new Map(firstEntries)
     }
     for (const [key, value] of Object.entries(current)) {
       if (
         key !== 'targetEdited' &&
         key !== 'setupDecisionEdited' &&
-        value !== submittedEntries.get(key)
+        value !== submittedEntries.get(key) &&
+        value !== savedEntries.get(key)
       ) {
         Object.assign(changes, { [key]: value })
       }
@@ -140,6 +132,7 @@ export function useAutomationCreateAttempt(
     submit: async (
       client: RpcClient,
       draft: AutomationDraft,
+      untouched: AutomationDraft,
       targets: AutomationTargets,
       capabilities: readonly string[],
       current: () => boolean,
@@ -159,24 +152,35 @@ export function useAutomationCreateAttempt(
       if (!prepared || !sameAuthority()) {
         return
       }
-      const keptKey = attempt.current ? undefined : readAutomationCreationKey(formKey)
+      let kept: SentAutomation | undefined
+      if (!attempt.current) {
+        await loadAutomationEditorDraft(formKey)
+        if (!sameAuthority()) {
+          return
+        }
+        kept = readSentAutomation(formKey)
+      }
       const submitted: SubmittedAutomationCreate = (refused ? null : attempt.current) ?? {
         params: automationCreateParams(
           prepared,
           targets,
           // The key of this form's last send: had that been made after all, this can't make a second.
           refused?.params.creationKey ??
-            keptKey ??
+            kept?.creationKey ??
             (capabilities.includes(AUTOMATION_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY)
               ? randomV4Uuid()
               : undefined)
         ),
         draft: { ...draft },
-        resumed: refused?.resumed ?? keptKey !== undefined,
-        refusedDraft: refused?.refusedDraft ?? refused?.draft
+        resumed: refused?.resumed ?? kept !== undefined,
+        firstDraft: refused?.firstDraft ?? refused?.draft ?? kept?.form
       }
       if (submitted.params.creationKey) {
-        await keepAutomationCreationKey(formKey, submitted.params.creationKey)
+        await keepSentAutomation(formKey, {
+          creationKey: submitted.params.creationKey,
+          form: submitted.firstDraft ?? submitted.draft,
+          untouched: { ...untouched }
+        })
         if (!sameAuthority()) {
           return
         }

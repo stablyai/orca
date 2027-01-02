@@ -288,9 +288,9 @@ export function AutomationManager(props: {
               : editing.item
           }
         }
-        await createAttempt.submit(client, draft, targets, catalog.capabilities, current, () =>
-          setupConsent.prepare(client, draft, targets, current)
-        )
+        const { capabilities } = catalog
+        const prepare = () => setupConsent.prepare(client, draft, targets, current)
+        await createAttempt.submit(client, draft, original, targets, capabilities, current, prepare)
         return null
       },
       (saved) => {
