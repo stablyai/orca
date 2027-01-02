@@ -38547,5 +38547,39 @@
     "notLinked": "Bu {{review}} bu çalışma alanına bağlı değil.",
     "openedAt": "Açıldı: {{date}}",
     "refreshing": "Yenileniyor…"
+  },
+  "gitea": {
+    "status": {
+      "added": "Eklendi",
+      "modified": "Değiştirildi",
+      "deleted": "Silindi",
+      "renamed": "Yeniden adlandırıldı",
+      "copied": "Kopyalandı",
+      "changed": "Değişti",
+      "open": "Açık",
+      "closed": "Kapalı",
+      "merged": "Merge edildi",
+      "draft": "Taslak",
+      "pending": "Beklemede",
+      "success": "Başarılı",
+      "failure": "Başarısız",
+      "error": "Hata",
+      "warning": "Uyarı",
+      "merge": "Merge",
+      "squash": "Squash et ve merge et",
+      "rebase": "Rebase et ve merge et",
+      "cancelled": "İptal edildi",
+      "skipped": "Atlandı",
+      "running": "Çalışıyor"
+    },
+    "errors": {
+      "loadPullRequest": "Bazı pull request verileri yüklenemedi."
+    },
+    "readFailed": {
+      "retry": "Yeniden dene",
+      "comments": "Yorumlar yüklenemedi.",
+      "reviewComments": "Satır yorumları yüklenemedi.",
+      "files": "Değiştirilen dosyalar yüklenemedi."
+    }
   }
 }

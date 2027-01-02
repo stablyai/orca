@@ -38532,5 +38532,39 @@
     "notLinked": "這個 {{review}} 未連結至這個工作區。",
     "openedAt": "建立於 {{date}}",
     "refreshing": "重新整理中…"
+  },
+  "gitea": {
+    "status": {
+      "added": "已新增",
+      "modified": "已修改",
+      "deleted": "已刪除",
+      "renamed": "已重新命名",
+      "copied": "已複製",
+      "changed": "已變更",
+      "open": "開啟中",
+      "closed": "已關閉",
+      "merged": "已合併",
+      "draft": "草稿",
+      "pending": "待處理",
+      "success": "成功",
+      "failure": "失敗",
+      "error": "錯誤",
+      "warning": "警告",
+      "merge": "合併",
+      "squash": "壓縮並合併",
+      "rebase": "變基並合併",
+      "cancelled": "已取消",
+      "skipped": "已略過",
+      "running": "執行中"
+    },
+    "errors": {
+      "loadPullRequest": "無法載入部分 PR 資料。"
+    },
+    "readFailed": {
+      "retry": "重試",
+      "comments": "無法載入留言。",
+      "reviewComments": "無法載入行內留言。",
+      "files": "無法載入已變更的檔案。"
+    }
   }
 }

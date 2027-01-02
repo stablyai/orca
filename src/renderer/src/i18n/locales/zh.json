@@ -38536,5 +38536,39 @@
     "notLinked": "此 {{review}} 未关联到此工作区",
     "openedAt": "创建于 {{date}}",
     "refreshing": "正在刷新…"
+  },
+  "gitea": {
+    "status": {
+      "added": "已添加",
+      "modified": "已修改",
+      "deleted": "已删除",
+      "renamed": "已重命名",
+      "copied": "已复制",
+      "changed": "已更改",
+      "open": "开放",
+      "closed": "已关闭",
+      "merged": "已合并",
+      "draft": "草稿",
+      "pending": "待办的",
+      "success": "成功",
+      "failure": "失败",
+      "error": "错误",
+      "warning": "警告",
+      "merge": "合并",
+      "squash": "压缩合并",
+      "rebase": "变基并合并",
+      "cancelled": "已取消",
+      "skipped": "已跳过",
+      "running": "运行中"
+    },
+    "errors": {
+      "loadPullRequest": "无法加载部分拉取请求数据。"
+    },
+    "readFailed": {
+      "retry": "重试",
+      "comments": "无法加载评论。",
+      "reviewComments": "无法加载行内评论。",
+      "files": "无法加载已更改的文件。"
+    }
   }
 }
