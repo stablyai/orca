@@ -7,6 +7,7 @@ import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { BrowserPage } from '#shared/browser/workspaces/browser-workspace-types'
 import { getBrowserPageRemoteOwnerEnvironmentId } from '../../browser/ownership/remote-browser-tab-ownership'
 import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import {
   isSharedFolderWorkspaceId,
   shareIdOfSharedHostEnvironment
@@ -105,6 +106,32 @@ export function isAgentSessionTabOfAnotherHost(
       canEnvironmentOwnWorkspace(host.environmentId, tab.worktreeId) &&
       isLiveEnvironment(state, host.environmentId))
   )
+}
+
+const NO_CHATS: ReadonlySet<string> = new Set()
+const pairedChatIdsByTabs = new WeakMap<readonly Tab[], ReadonlySet<string>>()
+
+/** Tab ids of paired computers' chats in the floating workspace: this window alone places them,
+ *  since this computer's saved layout never lists them. Removing a computer purges its rows. */
+export function pairedFloatingChatIds(
+  state: Partial<Pick<AppState, 'unifiedTabsByWorktree'>>,
+  workspace: string
+): ReadonlySet<string> {
+  const tabs = state.unifiedTabsByWorktree?.[workspace]
+  if (!tabs || workspace !== FLOATING_TERMINAL_WORKTREE_ID) {
+    return NO_CHATS
+  }
+  let ids = pairedChatIdsByTabs.get(tabs)
+  if (!ids) {
+    const chats = tabs.filter(
+      (tab) =>
+        tab.contentType === 'agent-session' &&
+        parseExecutionHostId(tab.executionHostId)?.kind === 'runtime'
+    )
+    ids = new Set(chats.map((tab) => tab.id))
+    pairedChatIdsByTabs.set(tabs, ids)
+  }
+  return ids
 }
 
 /** This desktop's own page or a live other runtime's; a removed runtime's page is free to reclaim (#38136). */

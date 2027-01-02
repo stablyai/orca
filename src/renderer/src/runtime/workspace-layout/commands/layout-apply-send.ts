@@ -5,6 +5,7 @@ import {
 } from '@/lib/workspace/ownership/resolve-owner'
 import { callLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-call'
 import { watchLayoutFrames } from '@/runtime/workspace-layout/frames/layout-frame-position'
+import { pairedFloatingChatIds } from '@/runtime/web-session-tabs-sync/identity/mirror-row-ownership'
 import { translateLocalGroupRatios } from './layout-apply-group-ratios'
 import { holdTabPaneTree } from '@/runtime/workspace-layout/intents/layout-owner-pane-tree-holds'
 import { holdDrawnTabs } from '@/runtime/workspace-layout/intents/layout-owner-drawn-tab-holds'
@@ -14,8 +15,10 @@ import {
   releaseLayoutApplyHolds
 } from '@/runtime/workspace-layout/commands/layout-apply-hold-release'
 import {
+  drawnGroupOrder,
   handleServerLayoutReply,
-  serverLayoutApplyFor
+  serverLayoutApplyFor,
+  serverMove
 } from '@/runtime/workspace-layout/server/server-layout-apply'
 import type { ServerMoveDrawnTabs } from '@/runtime/workspace-layout/server/server-layout-apply'
 import {
@@ -206,6 +209,35 @@ export type LayoutApplyHandlers = {
   framed?: { shows: () => boolean; act: () => void }
 }
 
+/** Null for a change only this window draws: to a paired computer's floating chat, or a move that
+ *  passes only such chats. Any other move beside one is placed among main's own tabs. A move already
+ *  drawn always goes: the drawn order cannot tell what main still has to change. */
+function localMainCommand(
+  state: Parameters<typeof sendLayoutApply>[0],
+  worktreeId: string,
+  command: WindowLayoutCommand,
+  drawn?: true
+): WindowLayoutCommand | null {
+  const paired = pairedFloatingChatIds(state, worktreeId)
+  const tabId =
+    command.type === 'closeTabs' ? command.tabIds[0] : 'tabId' in command ? command.tabId : null
+  if (tabId && paired.has(tabId)) {
+    return null
+  }
+  if (command.type !== 'moveTab' || paired.size === 0) {
+    return command
+  }
+  const order = drawnGroupOrder(state, worktreeId, command.toGroupId) ?? []
+  const own = order.filter((id) => !paired.has(id))
+  if (own.length === order.length) {
+    return command
+  }
+  const serverTabId = (id: string) => (paired.has(id) ? null : id)
+  const move = serverMove(command, command.tabId, { serverTabId }, order)
+  const passesOnlyPaired = own[move.index] === command.tabId && command.isPinned === undefined
+  return passesOnlyPaired && !drawn ? null : move
+}
+
 /** Main applies first; apply shows its result after the matching frame. Only possible paired-server ownership permits asToday (#18202); other refusals/thrown calls log and retain main’s drawing because window saves no longer persist changes. Frame-drawn paired workspaces route SERVER_ROUTED_LAYOUT_COMMANDS to their own main; other cases return false for existing caller behavior. */
 export function sendLayoutApply(
   state: Parameters<typeof runtimeEnvironmentIdUnlessTwin>[0] & ServerMoveDrawnTabs,
@@ -219,7 +251,10 @@ export function sendLayoutApply(
   const server = environmentId
     ? serverLayoutApplyFor(environmentId, worktreeId, command, state)
     : null
-  if (environmentId && !server) {
+  const sent = environmentId
+    ? server?.command
+    : localMainCommand(state, worktreeId, command, handlers.drawn)
+  if (!sent) {
     return false
   }
   const hold =
@@ -261,7 +296,7 @@ export function sendLayoutApply(
   callLayoutApply(
     target,
     server?.desktopMainWorkspace ?? worktreeId,
-    server?.command ?? translateLocalGroupRatios(worktreeId, command),
+    server ? sent : translateLocalGroupRatios(worktreeId, sent),
     answer,
     () => {
       replied()

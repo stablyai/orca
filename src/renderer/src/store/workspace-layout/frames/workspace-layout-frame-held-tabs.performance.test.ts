@@ -4,11 +4,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
+import {
+  makeLayout,
+  setupFrames
+} from '@/runtime/workspace-layout/frames/local-pty-retirement.test-fixture'
+import { LOCAL_LAYOUT_FRAMES } from '@/runtime/workspace-layout/frames/layout-frame-stream'
+import { reorderTabInGroup } from '@/runtime/workspace-layout/commands/tab-group-layout-owner-commands'
+import { layoutFrameSourceHolds } from '@/runtime/workspace-layout/frames/layout-frame-source-holds'
+import { useAppStore } from '@/store/index'
+import { FLOATING_TERMINAL_WORKTREE_ID as FLOATING } from '#shared/workspace/identity/floating-workspace-id'
 import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import {
   DESKTOP_CREATED_SERVER_TAB_HOLDS,
   forgetDesktopCreatedServerTabsOf
 } from './desktop-created-server-tabs'
+import { serverTabCount } from './frame-drawn-desktop-created-tabs'
 import { holdFrameDrawnProvisionalChatTab } from './frame-drawn-chat-tab-placement'
 import type { LayoutFrameSlices } from './workspace-layout-frame-slices'
 import { withHeldTabsAsDrawn } from './workspace-layout-frame-held-tabs'
@@ -18,6 +28,13 @@ import {
   type LayoutFrameStoreState
 } from './workspace-layout-frame-store-patch'
 import type { DroppedTabRecordsState } from './frame-dropped-terminal-tab-records'
+
+const pairedChatAsks = vi.hoisted(() => vi.fn())
+vi.mock(import('@/runtime/web-session-tabs-sync/identity/mirror-row-ownership'), async (load) => {
+  const real = await load()
+  pairedChatAsks.mockImplementation(real.pairedFloatingChatIds)
+  return { ...real, pairedFloatingChatIds: pairedChatAsks }
+})
 
 const ENV_ID = 'env-scale-1'
 const HELD_WORKTREE = 'wt-0'
@@ -286,4 +303,119 @@ it.each([300, 3000])('skips recovery and ownership work for %i unrelated files',
   const patch = buildLayoutFrameStorePatch(state, frameSlices, keys)
   expect(patch.openFiles).toBeUndefined()
   expect({ hostReads, entityReads }).toEqual({ hostReads: 0, entityReads: 0 })
+})
+
+// PR #103587: looking for paired computers' chats read every floating tab once per tab.
+it.each([100, 1000])('reads %i floating tabs once per list, and none for a project', (count) => {
+  let reads = 0
+  const tabs = Array.from({ length: count }, (_, i) => ({
+    ...unifiedTab(FLOATING, `own-${i}`, 'g', 'terminal'),
+    get contentType() {
+      reads++
+      return 'terminal' as const
+    }
+  }))
+  useAppStore.setState({ unifiedTabsByWorktree: { [FLOATING]: tabs } })
+  const ids = tabs.map((tab) => tab.id)
+  const redraw = (key: string) =>
+    layoutFrameSourceHolds(
+      LOCAL_LAYOUT_FRAMES,
+      useAppStore.getState(),
+      new Map(),
+      undefined,
+      key === FLOATING
+    )
+  reads = 0
+  redraw('project')
+  expect(serverTabCount('project', ids)).toBe(count)
+  expect(reads).toBe(0)
+  expect(serverTabCount(FLOATING, ids)).toBe(count)
+  redraw(FLOATING)
+  expect(reads).toBe(count)
+})
+
+// PR #103587: every redrawn project was asked about, twice when rebuilt.
+it.each([100, 1000])('looks for paired chats in none of %i rebuilt projects', async (count) => {
+  const { emit, store } = setupFrames(FLOATING)
+  const keys = Array.from({ length: count }, (_, i) => `repo::/work/${i}`)
+  const perProject = Object.fromEntries(keys.map((key) => [key, []]))
+  store.setState({ groupsByWorktree: perProject, unifiedTabsByWorktree: perProject })
+  const workspaces = keys.map((key) => ({ key, layout: makeLayout(key, []) }))
+  await emit({ type: 'snapshot', epoch: 'e', seq: 1, workspaces })
+  pairedChatAsks.mockClear()
+  await emit({
+    type: 'records',
+    epoch: 'e',
+    seq: 2,
+    workspaces: keys.map((key) => ({
+      change: 'records',
+      key,
+      tabs: { set: [{ ...makeLayout(key, []).tabs[0]!, color: 'red' }] }
+    }))
+  })
+  expect(store.getState().unifiedTabsByWorktree[keys[0]!]?.[0]?.color).toBe('red')
+  expect(pairedChatAsks).toHaveBeenCalledTimes(0)
+})
+
+const pairedChat = (id: string, groupId = 'g'): Tab => ({
+  ...unifiedTab(FLOATING, id, groupId, 'agent-session'),
+  executionHostId: 'runtime:studio'
+})
+
+// PR #103587: a drop this window had already decided searched every tab for a move to send main.
+it.each([100, 1000])('drops a paired chat among %i tabs in linear work', (count) => {
+  const own = Array.from({ length: count - 2 }, (_, i) =>
+    unifiedTab(FLOATING, `own-${i}`, 'g', 'terminal')
+  )
+  const ids = own.map((tab) => tab.id)
+  const group = { id: 'g', worktreeId: FLOATING, activeTabId: 'p', tabOrder: [...ids, 'p', 'q'] }
+  useAppStore.setState({
+    unifiedTabsByWorktree: { [FLOATING]: [...own, pairedChat('p'), pairedChat('q')] },
+    groupsByWorktree: { [FLOATING]: [group] }
+  })
+  const filter = vi.spyOn(Array.prototype, 'filter')
+  const tabOrder = [...ids, 'q', 'p']
+  reorderTabInGroup(FLOATING, { kind: 'reorder', tabId: 'q', groupId: 'g', tabOrder })
+  const visits = filter.mock.contexts.reduce<number>(
+    (sum, list) => sum + (Array.isArray(list) ? list.length : 0),
+    0
+  )
+  filter.mockRestore()
+  expect(useAppStore.getState().groupsByWorktree[FLOATING]?.[0]?.tabOrder).toEqual(tabOrder)
+  expect(visits).toBeLessThanOrEqual(10 * count)
+})
+
+// PR #103587: one kept chat scanned every open file, in the merge and again in the selection.
+it.each([750, 7500])('keeps a paired chat without reading %i open files', (count) => {
+  const { state, frameSlices } = buildScenario(1)
+  let reads = 0
+  state.openFiles = Array.from({ length: count }, (_, i) => ({
+    id: String(i),
+    filePath: `/outside/${i}`,
+    relativePath: String(i),
+    get worktreeId() {
+      reads++
+      return 'outside'
+    },
+    language: 'typescript',
+    mode: 'edit',
+    isDirty: false
+  }))
+  state.unifiedTabsByWorktree[FLOATING] = [pairedChat('p')]
+  state.groupsByWorktree[FLOATING] = [
+    { id: 'g', worktreeId: FLOATING, activeTabId: 'p', tabOrder: ['p'] }
+  ]
+  useAppStore.setState({ unifiedTabsByWorktree: state.unifiedTabsByWorktree })
+  const { held } = layoutFrameSourceHolds(
+    LOCAL_LAYOUT_FRAMES,
+    useAppStore.getState(),
+    new Map(),
+    undefined,
+    true
+  )
+  const built = withHeldTabsAsDrawn(state, frameSlices, [FLOATING], held)
+  const selections = heldTabSelectionsByWorktree(state, frameSlices, built, [FLOATING], held)
+  expect(built.groupsByWorktree[FLOATING]?.[0]?.tabOrder).toEqual(['p'])
+  expect(selections.size).toBe(1)
+  expect(reads).toBe(0)
 })

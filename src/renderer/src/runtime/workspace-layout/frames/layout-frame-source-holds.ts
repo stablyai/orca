@@ -13,7 +13,9 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import { pairedFloatingChatIds } from '@/runtime/web-session-tabs-sync/identity/mirror-row-ownership'
 import { eitherHeld } from '@/store/workspace-layout/frames/workspace-layout-frame-held-tabs'
 import { isTabPaneTreeHeld } from '../intents/layout-owner-pane-tree-holds'
 import { takeTabRowFields } from '../intents/layout-owner-pane-intents'
@@ -26,6 +28,14 @@ import type { LayoutFrameSource } from './layout-frame-stream'
 import type { LayoutFrameBuildHolds } from './workspace-layout-frame-builds'
 
 const WINDOW_HELD = { isTabHeld: isDrawnTabHeld, isGroupLayoutHeld: isDrawnGroupLayoutHeld }
+
+function pairedChatHolds(state: AppState) {
+  const isHeld = (workspace: string, id: string): boolean =>
+    pairedFloatingChatIds(state, workspace).has(id)
+  return pairedFloatingChatIds(state, FLOATING_TERMINAL_WORKTREE_ID).size > 0
+    ? { isTabHeld: isHeld, isGroupLayoutHeld: () => false, keepsInMainGroups: isHeld }
+    : undefined
+}
 
 /** The host of a workspace in this computer's own frames, which also carry direct SSH ones. */
 function localFrameHostId(state: AppState, key: string): ExecutionHostId | null {
@@ -61,13 +71,15 @@ export function layoutFrameSourceHolds(
   source: LayoutFrameSource,
   state: AppState,
   rowFieldsTaken: Map<string, Partial<TerminalTab>>,
-  drawnElsewhere?: DrawnFilesElsewhere
+  drawnElsewhere?: DrawnFilesElsewhere,
+  redrawsFloating = false
 ): LayoutFrameBuildHolds & { hostIdOf: (key: string) => ExecutionHostId | null } {
   const isRemote = Boolean(environmentIdOf(source))
   const hostIdOf = (key: string) => frameHostId(source, state, key)
+  const pairedChats = redrawsFloating ? pairedChatHolds(state) : undefined
   return {
     keepsTerminalLayout: isTabPaneTreeHeld,
-    held: eitherHeld(WINDOW_HELD, source.heldTabs),
+    held: eitherHeld(eitherHeld(WINDOW_HELD, pairedChats), source.heldTabs),
     hidesHosted: isRemote ? 'desktopOnly' : hostedTabsHiddenBy(source.target),
     bindsRows: isRemote,
     draftsOnArrivalOnly: isRemote,

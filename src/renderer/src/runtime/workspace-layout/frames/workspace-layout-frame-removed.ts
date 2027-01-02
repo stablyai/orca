@@ -191,6 +191,7 @@ export function createRemovedWorkspaces(store: { getState: () => AppState }) {
       const editorBufferKeepRequest = noticeRemovedUnsavedFiles(before, closed)
       return editorBufferKeepRequest ? { editorBufferKeepRequest } : {}
     },
+    has: (key: string): boolean => removed.has(key),
     clear: (): void => {
       removed.clear()
       renamed.clear()

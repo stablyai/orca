@@ -73,18 +73,18 @@ export function heldOrder(
   heldIds: ReadonlySet<string>
 ): string[] {
   const order = (built?.tabOrder ?? []).filter((id) => !heldIds.has(id))
-  const drawnOrder = existing?.tabOrder ?? []
-  drawnOrder.forEach((id, index) => {
-    if (!heldIds.has(id)) {
-      return
+  const placed = new Set(order)
+  const first: string[] = []
+  const heldAfter = new Map<string, string[]>()
+  let run = first
+  for (const id of existing?.tabOrder ?? []) {
+    if (heldIds.has(id)) {
+      run.push(id)
+    } else if (placed.has(id)) {
+      heldAfter.set(id, (run = []))
     }
-    const before = drawnOrder
-      .slice(0, index)
-      .toReversed()
-      .find((previous) => order.includes(previous))
-    order.splice(before === undefined ? 0 : order.indexOf(before) + 1, 0, id)
-  })
-  return order
+  }
+  return [...first, ...order.flatMap((id) => [id, ...(heldAfter.get(id) ?? [])])]
 }
 
 function heldGroups(
@@ -246,7 +246,9 @@ export function withHeldTabsAsDrawn(
       closedBrowsers.flatMap((id) => (next.browserPagesByWorkspace[id] ?? []).map((p) => p.id))
     )
     const drawnFiles = new Set(
-      state.openFiles.filter((file) => file.worktreeId === key).map((file) => file.id)
+      (files.size > 0 ? state.openFiles : [])
+        .filter((file) => file.worktreeId === key)
+        .map((file) => file.id)
     )
     const activeGroupIdByWorktree =
       heldGroupIds.size || !next.activeGroupIdByWorktree[key]
