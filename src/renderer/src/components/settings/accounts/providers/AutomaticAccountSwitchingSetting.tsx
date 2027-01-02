@@ -172,13 +172,16 @@ export function useAutomaticAccountSwitching({
 
 export function AutomaticAccountSwitchingSetting({
   label,
-  switching: { enabled, providers, save: saveSetting }
+  switching: { enabled, providers, save: saveSetting },
+  rotates
 }: {
   label: string
   switching: Pick<
     NonNullable<ReturnType<typeof useAutomaticAccountSwitching>>,
     'enabled' | 'providers' | 'save'
   >
+  /** Whether a provider has two or more accounts to switch between here. */
+  rotates: (provider: AutomaticAccountSwitchProvider) => boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const [saving, startTransition] = useTransition()
@@ -188,9 +191,9 @@ export function AutomaticAccountSwitchingSetting({
     'Try the next eligible account when a usage limit is reached.'
   )
   const off = providers
-    ? AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS.filter((provider) => providers.isOff(provider)).map(
-        (provider) => getAgentLabel(provider)
-      )
+    ? AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS.filter(
+        (provider) => rotates(provider) && providers.isOff(provider)
+      ).map((provider) => getAgentLabel(provider))
     : []
   const offFor =
     off.length === 0

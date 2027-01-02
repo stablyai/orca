@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, createElement, useState } from 'react'
+import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { toast, Toaster } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -25,6 +25,7 @@ import { cliLoginHint } from './cli-login-hint'
 import { readingShowsLogin } from './account-provider'
 import { ProviderAutoSwitchLine } from './provider-auto-switch-line'
 import { AutomaticAccountSwitchingSetting } from './providers/AutomaticAccountSwitchingSetting'
+import { useRotatingAccounts } from './use-rotating-accounts'
 import {
   buildCodexStatusSwitchGroups,
   getCodexStatusSelection
@@ -603,38 +604,94 @@ it.each([
   }
 )
 
-// An off with no sign of it would stop an agent from ever switching again.
-it('keeps an off agent with one account in view until it is on again', async () => {
-  const Page = () => {
-    const [off, setOff] = useState(true)
-    const providers = {
-      isOff: (provider: string) => provider === 'codex' && off,
-      save: (_provider: string, on: boolean) => setOff(!on)
-    }
-    return createElement(
-      'div',
-      null,
-      createElement(AutomaticAccountSwitchingSetting, {
-        label: 'Main',
-        switching: { enabled: true, providers, save: async () => {} }
-      }),
-      createElement(ProviderAutoSwitchLine, {
-        provider: 'codex',
-        canRotate: false,
-        model: { accountRuntime: { runtime: 'host', label: '' }, switchingProviders: providers }
-      })
-    )
+// Without the line an agent can be off with no way back; with one account there is nothing to switch.
+describe('accounts the auto-switch line counts', () => {
+  const saved = { id: 'a', email: 'a@example.com', providerAccountId: 'acct-a' }
+  const dates = { createdAt: 1, updatedAt: 1, lastAuthenticatedAt: 1 }
+  const codexAccount = { ...saved, ...dates, managedHomeRuntime: 'host' as const }
+  const claudeAccount = {
+    ...saved,
+    ...dates,
+    authMethod: 'subscription-oauth' as const,
+    managedAuthRuntime: 'host' as const
   }
-  const host = document.createElement('div')
-  const root = createRoot(host)
-  await act(async () => root.render(createElement(Page)))
-  const line = () => host.querySelector<HTMLElement>('[aria-label="Auto-switch for Codex"]')
-  expect(host.textContent).toContain('Off for Codex')
-  expect(line()?.getAttribute('aria-checked')).toBe('false')
-  await act(async () => line()?.click())
-  expect(host.textContent).not.toContain('Off for Codex')
-  expect(line()).toBeNull()
-  await act(async () => root.unmount())
+  const codexLogin = (providerAccountId: string, email: string, authKind: 'oauth' | 'api-key') => ({
+    hasAuth: true,
+    authKind,
+    email,
+    providerAccountId,
+    workspaceLabel: null
+  })
+  const other = codexLogin('acct-b', 'b@example.com', 'oauth')
+  const same = codexLogin('acct-a', 'a@example.com', 'oauth')
+  it.each([
+    ['codex', 'its CLI login', { systemDefault: other }, {}, true],
+    ['codex', 'nothing', {}, {}, false],
+    ['codex', 'the same account as CLI login', { systemDefault: same }, {}, false],
+    [
+      'codex',
+      'an API key',
+      { systemDefault: codexLogin('acct-b', 'b@example.com', 'api-key') },
+      {},
+      false
+    ],
+    ['claude', 'its CLI login', {}, { systemDefaultEmail: 'b@example.com' }, true],
+    ['claude', 'nothing', {}, {}, false],
+    ['opencode', 'its own login, which never switches', {}, {}, false]
+  ] as const)(
+    '%s with one saved account and %s',
+    async (provider, _login, codex, claude, shown) => {
+      const Page = ({ off, active }: { off: boolean; active: string | null }) => {
+        const rotates = useRotatingAccounts({
+          owner: { kind: 'local' },
+          codex: { accounts: [codexAccount], activeAccountId: active, ...codex },
+          claude: { accounts: [claudeAccount], activeAccountId: active, ...claude },
+          data: {
+            accounts: {
+              opencode: {
+                accounts: [{ id: 'a', label: 'Work', integrations: [], createdAt: 1 }],
+                activeAccountId: active
+              }
+            },
+            error: null,
+            reload: async () => {},
+            apply: () => {}
+          },
+          antigravityOff: false
+        })
+        const providers = { isOff: (entry: string) => entry === provider && off, save: () => {} }
+        return createElement(
+          'div',
+          null,
+          createElement(AutomaticAccountSwitchingSetting, {
+            label: 'Main',
+            rotates,
+            switching: { enabled: true, providers, save: async () => {} }
+          }),
+          createElement(ProviderAutoSwitchLine, {
+            provider,
+            canRotate: rotates(provider),
+            model: { accountRuntime: { runtime: 'host', label: '' }, switchingProviders: providers }
+          })
+        )
+      }
+      const host = document.createElement('div')
+      const root = createRoot(host)
+      // An off must stay in view after the other login is picked.
+      for (const [off, active] of [
+        [false, null],
+        [true, null],
+        [true, 'a'],
+        [false, 'a']
+      ] as const) {
+        await act(async () => root.render(createElement(Page, { off, active })))
+        const line = host.querySelector('[aria-label^="Auto-switch for"]')
+        expect(line?.getAttribute('aria-checked')).toBe(shown ? String(!off) : undefined)
+        expect(host.textContent?.includes('Off for')).toBe(shown && off)
+      }
+      await act(async () => root.unmount())
+    }
+  )
 })
 
 describe('cliLoginHint', () => {
