@@ -241,10 +241,6 @@ export async function refreshBots(): Promise<void> {
   await Promise.all(readLiveBotHostIds().map((hostId) => refreshBotHost(hostId)))
 }
 
-/** Whether an edit of the host's bots is still out. */
-export const botHostUpdating = (hostId: ExecutionHostId): boolean =>
-  hostRefresh(hostId).updatesInFlight > 0
-
 /** Holds the host's reads back while an edit is out; the returned end re-reads once the last one lands. */
 export function beginBotHostUpdate(hostId: ExecutionHostId): () => Promise<void> {
   const state = hostRefresh(hostId)

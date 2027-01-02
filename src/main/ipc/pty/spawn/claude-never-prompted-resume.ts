@@ -1,7 +1,10 @@
 import { lstat, readdir, realpath, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { claudeTranscriptConfigDir } from '#shared/agent-accounts/claude/claude-pane-account-folder'
-import { isClaudeSessionId, readJobState } from '#shared/agent-hook-listener/claude-job-state'
+import {
+  isClaudeSessionId,
+  readJobState
+} from '#shared/agent-hook-listener/providers/claude/session-continuation/claude-job-state'
 import { findClaudeExecutableIndex } from '#shared/agent-launch/startup/agent-resume-launch-command'
 import { dropAgentResumeArgvFromCommand } from '#shared/agent-launch/startup/agent-resume-argv-drop'
 import {

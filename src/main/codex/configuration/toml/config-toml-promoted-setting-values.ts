@@ -13,6 +13,7 @@ import { stripCodexDaemonOverride } from '../shared-server/codex-daemon-socket-p
 const PROMOTED_CODEX_SETTING_KEYS = [
   'model',
   'model_reasoning_effort',
+  'plan_mode_reasoning_effort',
   'approval_policy',
   'sandbox_mode'
 ] as const
@@ -38,7 +39,8 @@ const PROMOTED_CODEX_TABLE_SETTING_KEYS = {
     'show_tooltips',
     'vim_mode_default'
   ],
-  features: ['daemon_auto_start']
+  features: ['daemon_auto_start'],
+  memories: ['generate_memories', 'use_memories']
 } as const
 
 // Namespace table keys so baseline entries cannot collide with top-level settings.

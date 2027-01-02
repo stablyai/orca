@@ -199,6 +199,8 @@ import {
   BotSlackIconUpload,
   BotSlackIconWanted
 } from './bot-avatar-params'
+import { BotMoveCancel, BotMoveStart } from './bot-move-start'
+import { BotMoveStep } from './bot-move-step'
 import {
   BotOfferKey,
   BotRemoteOfferReceipt,
@@ -1165,7 +1167,7 @@ import {
   CreateParams,
   CreateSupportParams,
   OptionsParams,
-  QueuedMessageActionParams,
+  QueuedMessageDeleteParams,
   QueuedMessageSendParams,
   QueuedMessagesResumeParams,
   QueuedMessagesSendAllParams,
@@ -1507,7 +1509,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.mcpAppSetModelContext': AgentSessionMcpAppModelContextParams,
   'agentSession.modelCatalog': ModelCatalogParams,
   'agentSession.options': OptionsParams,
-  'agentSession.queuedMessageDelete': QueuedMessageActionParams,
+  'agentSession.queuedMessageDelete': QueuedMessageDeleteParams,
   'agentSession.queuedMessageEditHold': QueuedMessageEditHoldParams,
   'agentSession.queuedMessageMove': QueuedMessageMoveParams,
   'agentSession.queuedMessageSend': QueuedMessageSendParams,
@@ -1584,6 +1586,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'bitbucket.connect': BitbucketConnectParams,
   'bitbucket.disconnect': null,
   'bitbucket.status': null,
+  'botMove.cancel': BotMoveCancel,
+  'botMove.start': BotMoveStart,
+  'botMove.step': BotMoveStep,
   'botShare.provisionPhone': BotShareProvisionPhoneParams,
   'botShare.revokePhone': BotShareRevokePhoneParams,
   'bots.access.decide': BotAccessDecide,

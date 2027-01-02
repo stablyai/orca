@@ -26,7 +26,8 @@ import { companionMarkerInodeMatches } from './companion-marker-identity'
 import {
   assertCompanionMembersCleanForRemoval,
   assertCompanionSubmodulesSafe,
-  assertNoWorktreeInsideCompanion
+  assertNoWorktreeInsideCompanion,
+  ensureCompanionsDeletable
 } from './companion-removal-preflight'
 import { isTaskFolderMemberDeleted } from './deleted-task-folder-member'
 import { runTaskFolderGit } from './task-folder-git'
@@ -41,7 +42,7 @@ import {
   verifyGitMemberCheckoutDir
 } from './task-folder-symlink'
 
-export { assertCompanionMembersCleanForRemoval }
+export { assertCompanionMembersCleanForRemoval, ensureCompanionsDeletable }
 
 type WorktreeMetaStore = {
   getWorktreeMeta?: (worktreeId: string) => WorktreeMeta | undefined
@@ -65,7 +66,7 @@ export async function assertStoredWorktreeCompanionsClean(
   force?: boolean,
   hostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID,
   discardSubmoduleWork = false,
-  checkForcedChanges = false
+  options: { checkForcedChanges?: boolean; beforeArchive?: boolean } = {}
 ): Promise<void> {
   if (!store) {
     return
@@ -81,8 +82,11 @@ export async function assertStoredWorktreeCompanionsClean(
     anchorCheckoutPath,
     force,
     discardSubmoduleWork,
-    checkForcedChanges
+    checkForcedChanges: options.checkForcedChanges
   })
+  if (!options.beforeArchive) {
+    await ensureCompanionsDeletable(meta, anchorCheckoutPath)
+  }
 }
 
 export async function cleanupStoredWorktreeCompanions(

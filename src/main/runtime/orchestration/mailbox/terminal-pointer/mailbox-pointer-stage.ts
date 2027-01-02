@@ -95,10 +95,10 @@ export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMe
       args.redrive(args.mailboxHandle)
       return
     }
-  } catch {
+  } catch (error) {
     // The reservation may already be durable; recovery decides whether redrive is safe.
     args.settle(ptyId, flight)
-    return
+    throw error
   }
   // The watermark must not outlive its DB reservation or concurrent delivery stays parked.
   args.state.setWatermark(args.mailboxHandle, args.newestSequence, ptyId, flight)
@@ -187,6 +187,8 @@ function finishPointerWriteAndStageEnter<TWaiter extends OrchestrationMessageWai
           readTypedInputRevision: args.deps.readTypedInputRevision,
           verifyDeferredPointerInComposer: args.deps.verifyDeferredPointerInComposer,
           armDeliveryRecheck: args.deps.armDeliveryRecheck,
+          retryFailedWrite: args.deps.retryFailedWrite,
+          waitsForLock: args.deps.waitsForLock,
           writePty: args.deps.writePty,
           readSubmitInput: args.deps.readSubmitInput,
           armSubmitCheck: args.deps.armSubmitCheck,

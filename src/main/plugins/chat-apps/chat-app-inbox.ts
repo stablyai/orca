@@ -51,6 +51,7 @@ export type ChatAppInboxAccount = {
 export type ChatAppInboxDeps = {
   state: ChatAppStateStore
   bot: (botId: string) => Bot | undefined
+  turnsAway?: (botId: string) => boolean
   seam: () => ExternalConversationSeam | null
   host: () => ExternalConversationHost
   /** Where plugins write the files of messages; nothing stays there. */
@@ -133,7 +134,8 @@ export class ChatAppInbox {
     }
     const bot = botNow()
     const seam = this.deps.seam()
-    if (!bot || !seam) {
+    // One that is being moved leaves it to the chat app to bring it again.
+    if (!bot || !seam || this.deps.turnsAway?.(bot.id)) {
       throw new Error('Orca cannot take messages right now')
     }
     this.deps.questions.watch()
