@@ -163,7 +163,13 @@ export const BotGroupMessageSchema = lazyZodSchema(() =>
     parentOperationIds: z.array(z.string()).optional().catch(undefined),
     /** The member whose explicit peer request this mail turn answers; `told` when it was only status. */
     requester: z
-      .object({ id: z.string(), name: z.string(), told: z.literal(true).optional() })
+      .object({
+        id: z.string(),
+        name: z.string(),
+        told: z.literal(true).optional(),
+        /** Room-only preview of a direct question. Older rows only have the names. */
+        question: z.string().optional()
+      })
       .optional(),
     /** The member whose reply this follow-up turn reads, on the asker's own mail turn. */
     answeredBy: z.object({ id: z.string(), name: z.string() }).optional(),

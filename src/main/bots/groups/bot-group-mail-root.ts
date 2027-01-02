@@ -35,7 +35,7 @@ export const rootOf = (message: {
 type OwnRequestMail = 'items' | 'reports' | 'chat'
 
 /** A mail's request, with the turn that sent it, asked for it or started its worker, when known. */
-type GroupMailRoot = BotGroupPeerScope & { operationId?: string }
+type GroupMailRoot = BotGroupPeerScope & { operationId?: string; directQuestion?: true }
 
 /** Own-request mail's root before its line is saved: after every earlier request. */
 const ownRequestRoot = (
@@ -147,7 +147,12 @@ export function mailRoot(
     const scope = requestScope(request)
     if (scope) {
       const operationId = groups.store.peerMailOperation(mail.id) ?? peerAskTurn(groups, mail)
-      return operationId ? { ...scope, operationId } : scope
+      // A reply can inherit a question's scope through its thread, but never its preview.
+      return {
+        ...scope,
+        ...(operationId ? { operationId } : {}),
+        ...(direct?.purpose === 'question' ? { directQuestion: true } : {})
+      }
     }
     // Only the bot's own other chats send it unscoped requests; a reply on that thread must too.
     const fromOwnChat =

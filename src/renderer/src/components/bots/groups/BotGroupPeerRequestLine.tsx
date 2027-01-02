@@ -1,5 +1,6 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import { cn } from '@/lib/class-names'
 import type { BotGroupMessage } from '../../../../../shared/bots/groups/bot-group'
 import { botGroupPeerLine } from '../../../../../shared/bots/groups/bot-group-peer-line'
 
@@ -15,8 +16,15 @@ export function BotGroupPeerRequestLine({
   if (!line) {
     return null
   }
+  const question = line.kind === 'asked' ? message.requester?.question : undefined
   return (
-    <p data-group-peer-request className="text-center text-xs text-chat-foreground-faint">
+    <p
+      data-group-peer-request
+      className={cn(
+        'text-center text-xs text-chat-foreground-faint',
+        question && 'line-clamp-2 wrap-anywhere'
+      )}
+    >
       {line.kind === 'asked'
         ? t('bots.groups.peerAsked', '{{from}} asked {{to}}', line)
         : line.kind === 'told'
@@ -30,6 +38,12 @@ export function BotGroupPeerRequestLine({
                   'Paused after {{count}} hand-offs. Reply to continue.',
                   line
                 )}
+      {question ? (
+        <>
+          {' '}
+          — <bdi>{question}</bdi>
+        </>
+      ) : null}
     </p>
   )
 }

@@ -70,12 +70,14 @@ export function MobileBotGroupPeerRequestLine({
   }
   const parts = peerLineText(t, marked(line)).split(MARK)
   const [before, first, between, second, after] = parts
+  const question = line.kind === 'asked' ? message.requester?.question : undefined
+  const preview = question ? ` — ${question}` : ''
   const Icon = line.kind === 'paused' ? Pause : CornerDownRight
   return (
     <View style={messageStyles.row}>
       <MobileNativeChatEventRow
         icon={<Icon size={EVENT_GLYPH_SIZE} color={colors.textMuted} strokeWidth={2} />}
-        label={parts.join('')}
+        label={parts.join('') + preview}
         fontScale={fontScale}
         wordsLines={2}
       >
@@ -85,6 +87,7 @@ export function MobileBotGroupPeerRequestLine({
         {between}
         {second ? <MobileNativeChatEventName>{second}</MobileNativeChatEventName> : null}
         {after}
+        {preview}
       </MobileNativeChatEventRow>
     </View>
   )

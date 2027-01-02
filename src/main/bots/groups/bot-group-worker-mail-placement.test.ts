@@ -17,6 +17,7 @@ vi.mock('../hosts/bot-structured-host', async (load) => ({
 }))
 
 const SCOUT = 'bot-group-member-release'
+const READER = 'bot-group-member-reader'
 const WRITER = 'bot-group-member-writer'
 
 function releaseRoom({ threadId, elsewhere }: { threadId?: string; elsewhere?: string }) {
@@ -28,7 +29,7 @@ function releaseRoom({ threadId, elsewhere }: { threadId?: string; elsewhere?: s
     enabled: () => true,
     assertEnabled: () => {},
     list: () =>
-      ['Scout', 'Writer'].map((name) => ({
+      ['Scout', 'Writer', 'Reader'].map((name) => ({
         id: name.toLowerCase(),
         name,
         avatar: null,
@@ -37,7 +38,11 @@ function releaseRoom({ threadId, elsewhere }: { threadId?: string; elsewhere?: s
   }
   const { db, groups, store } = setup({ bots: { records: bots } })
   const group = room()
-  const members = [...group.members, { botId: 'writer', sessionId: WRITER }]
+  const members = [
+    ...group.members,
+    { botId: 'writer', sessionId: WRITER },
+    { botId: 'reader', sessionId: READER }
+  ]
   const others = members.map((member) => ({ ...member, sessionId: `${member.sessionId}-other` }))
   store.put({
     ...group,
@@ -89,19 +94,23 @@ function releaseRoom({ threadId, elsewhere }: { threadId?: string; elsewhere?: s
       subject: type,
       type
     })
-  /** Scout's running turn asks Writer, as `orca orchestration send --to bot:Writer` does. */
-  const askWriter = (operationId: string) => {
+  const mailWriter = (
+    operationId: string,
+    fromBotId: 'scout' | 'reader',
+    purpose: 'status' | 'question',
+    subject: string
+  ) => {
     const request = {
-      fromBotId: 'scout',
+      fromBotId,
       toBotId: 'writer',
-      purpose: 'question',
+      purpose,
       depth: 1
     } as const
     const group = {
       id: root.groupId,
       rootRequestId: root.id,
       rootSequence: root.sequence,
-      sourceSessionId: SCOUT,
+      sourceSessionId: fromBotId === 'scout' ? SCOUT : READER,
       targetSessionId: WRITER
     }
     const admitted = db.botRequests.admitBotRequest({
@@ -110,18 +119,20 @@ function releaseRoom({ threadId, elsewhere }: { threadId?: string; elsewhere?: s
       record: JSON.stringify({ ...request, group }),
       message: {
         runId: run.id,
-        from: `orca_session_id:${SCOUT}`,
+        from: `orca_session_id:${group.sourceSessionId}`,
         to: `orca_session_id:${WRITER}`,
-        subject: 'Notes ready?',
-        type: 'question'
+        subject,
+        type: purpose
       }
     })
     if (admitted.kind !== 'sent') {
-      throw new Error('Question not admitted')
+      throw new Error('Mail not admitted')
     }
     groups.noteMailed({ operationId }, 'writer', admitted.message.id)
     return admitted.message
   }
+  const askWriter = (operationId: string) =>
+    mailWriter(operationId, 'scout', 'question', 'Notes ready?')
   const answer = (question: MessageRow) =>
     db.messages.insertMessage({
       runId: run.id,
@@ -186,8 +197,33 @@ function releaseRoom({ threadId, elsewhere }: { threadId?: string; elsewhere?: s
     )
     return botGroupRoomTimeline(page.messages, page.replies).map((row) => row.id)
   }
-  return { groups, store, post, workerMail, askWriter, answer, wake, withdraw, finish, shown }
+  return {
+    groups,
+    store,
+    post,
+    workerMail,
+    mailWriter,
+    askWriter,
+    answer,
+    wake,
+    withdraw,
+    finish,
+    shown
+  }
 }
+
+it("stores only the named requester's question when one notice batches several members' mail", () => {
+  const { store, mailWriter, askWriter, wake } = releaseRoom({})
+  const status = mailWriter('ask', 'scout', 'status', 'Draft posted')
+  const other = mailWriter('read', 'reader', 'question', 'Which table?')
+  const id = wake(WRITER, 'writer-turn', status, other, askWriter('ask'))
+
+  expect(store.message(id)?.requester).toEqual({
+    id: 'scout',
+    name: 'Scout',
+    question: 'Notes ready?'
+  })
+})
 
 it.each([
   { place: 'the room', threadId: undefined, elsewhere: 'thread-notes' },
