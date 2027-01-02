@@ -1,0 +1,208 @@
+import net, { type AddressInfo, type Socket } from 'node:net'
+import { once } from 'node:events'
+
+export type PreAuthGateObservation = {
+  connectionId: number
+  heldMs: number
+  timedOutByClient: boolean
+}
+
+type DirectionFifo = {
+  nextAt: number
+  queue: { dueAt: number; deliver: () => void }[]
+  timer: ReturnType<typeof setTimeout> | null
+}
+
+export type ShapedTcpProxy = {
+  readonly port: number
+  setShaping: (enabled: boolean) => void
+  armPreAuthGate: () => Promise<PreAuthGateObservation>
+  releasePreAuthGate: () => void
+  getStats: () => { upstreamBytes: number; maxUpstreamWaitMs: number }
+  close: () => Promise<void>
+}
+
+export async function startShapedTcpProxy(options: {
+  targetPort: number
+  bytesPerSecond?: number
+  oneWayLatencyMs?: number
+}): Promise<ShapedTcpProxy> {
+  const { targetPort, bytesPerSecond = 350_000, oneWayLatencyMs = 110 } = options
+  const sockets = new Set<Socket>()
+  const upstream: DirectionFifo = { nextAt: 0, queue: [], timer: null }
+  const downstream: DirectionFifo = { nextAt: 0, queue: [], timer: null }
+  let shaping = false
+  let upstreamBytes = 0
+  let maxUpstreamWaitMs = 0
+  let totalConnections = 0
+  let preAuthGate: {
+    resolve: (obs: PreAuthGateObservation) => void
+    heldSocket: Socket | null
+    openedAt: number
+    connectionId: number
+    settled: boolean
+  } | null = null
+
+  const track = (s: Socket): Socket => {
+    sockets.add(s)
+    s.setNoDelay(true)
+    s.on('error', () => s.destroy())
+    s.once('close', () => sockets.delete(s))
+    return s
+  }
+
+  function drainFifo(fifo: DirectionFifo): void {
+    fifo.timer = null
+    const now = Date.now()
+    while (fifo.queue.length > 0 && fifo.queue[0]!.dueAt <= now) {
+      fifo.queue.shift()!.deliver()
+    }
+    if (fifo.queue.length > 0) {
+      const wait = Math.max(1, Math.ceil(fifo.queue[0]!.dueAt - Date.now()))
+      fifo.timer = setTimeout(() => drainFifo(fifo), wait)
+    }
+  }
+
+  const clearTimer = (fifo: DirectionFifo): void => {
+    if (fifo.timer) {
+      clearTimeout(fifo.timer)
+      fifo.timer = null
+    }
+  }
+
+  function flushFifo(fifo: DirectionFifo): void {
+    clearTimer(fifo)
+    fifo.nextAt = 0
+    while (fifo.queue.length > 0) {
+      fifo.queue.shift()!.deliver()
+    }
+  }
+
+  function enqueue(fifo: DirectionFifo, bytes: number, isUp: boolean, deliver: () => void): void {
+    if (!shaping) {
+      if (fifo.queue.length === 0) {
+        deliver()
+      } else {
+        fifo.queue.push({ dueAt: 0, deliver })
+      }
+      return
+    }
+    const now = Date.now()
+    const waitMs = Math.max(0, fifo.nextAt - now)
+    fifo.nextAt = Math.max(fifo.nextAt, now) + (bytes / bytesPerSecond) * 1000
+    if (isUp) {
+      upstreamBytes += bytes
+      maxUpstreamWaitMs = Math.max(maxUpstreamWaitMs, waitMs)
+    }
+    fifo.queue.push({ dueAt: fifo.nextAt + oneWayLatencyMs, deliver })
+    if (fifo.queue.length === 1 && fifo.timer === null) {
+      drainFifo(fifo)
+    }
+  }
+
+  function bridgeSocket(client: Socket): void {
+    const backend = track(net.connect(targetPort, '127.0.0.1'))
+    function forward(source: Socket, peer: Socket, fifo: DirectionFifo): void {
+      source.on('data', (chunk: Buffer) =>
+        enqueue(fifo, chunk.length, fifo === upstream, () => !peer.destroyed && peer.write(chunk))
+      )
+      const end = (): void => {
+        if (!peer.destroyed) {
+          enqueue(fifo, 0, fifo === upstream, () => !peer.destroyed && peer.end())
+        }
+      }
+      source.once('end', end)
+      source.once('close', () => !source.readableEnded && end())
+    }
+    forward(client, backend, upstream)
+    forward(backend, client, downstream)
+  }
+
+  function settleGate(gate: NonNullable<typeof preAuthGate>, timedOutByClient: boolean): void {
+    if (gate.settled) {
+      return
+    }
+    gate.settled = true
+    if (preAuthGate === gate) {
+      preAuthGate = null
+    }
+    gate.resolve({
+      connectionId: gate.connectionId,
+      heldMs: gate.openedAt > 0 ? Date.now() - gate.openedAt : 0,
+      timedOutByClient
+    })
+  }
+
+  const clearGate = (): void => {
+    if (preAuthGate && !preAuthGate.settled) {
+      preAuthGate.heldSocket?.destroy()
+      settleGate(preAuthGate, false)
+    }
+  }
+
+  const server = net.createServer((client) => {
+    track(client)
+    const connectionId = ++totalConnections
+    if (preAuthGate && !preAuthGate.heldSocket && !preAuthGate.settled) {
+      const gate = preAuthGate
+      gate.heldSocket = client
+      gate.connectionId = connectionId
+      gate.openedAt = Date.now()
+      // Forward HTTP 101 WebSocket upgrade so ws's 12s handshake completes, then hold E2EE frames so the 15s dial timer fires.
+      const backend = track(net.connect(targetPort, '127.0.0.1'))
+      let upgraded = false
+      let respBuf = Buffer.alloc(0)
+      client.on('data', (chunk: Buffer) => !upgraded && !backend.destroyed && backend.write(chunk))
+      backend.on('data', (chunk: Buffer) => {
+        if (upgraded) {
+          return
+        }
+        respBuf = Buffer.concat([respBuf, chunk])
+        const end = respBuf.indexOf('\r\n\r\n')
+        if (end !== -1) {
+          upgraded = true
+          if (!client.destroyed) {
+            client.write(respBuf.subarray(0, end + 4))
+          }
+        }
+      })
+      client.once('close', () => (!backend.destroyed && backend.destroy(), settleGate(gate, true)))
+      return
+    }
+    bridgeSocket(client)
+  })
+
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: listening TCP server returns AddressInfo.
+  const { port } = server.address() as AddressInfo
+
+  return {
+    port,
+    setShaping: (enabled) => {
+      shaping = enabled
+      if (!enabled) {
+        flushFifo(upstream)
+        flushFifo(downstream)
+      }
+    },
+    armPreAuthGate: () => {
+      clearGate()
+      return new Promise((resolve) => {
+        preAuthGate = { resolve, heldSocket: null, openedAt: 0, connectionId: 0, settled: false }
+      })
+    },
+    releasePreAuthGate: clearGate,
+    getStats: () => ({ upstreamBytes, maxUpstreamWaitMs: Math.round(maxUpstreamWaitMs) }),
+    async close() {
+      clearGate()
+      for (const f of [upstream, downstream]) {
+        clearTimer(f)
+        f.queue.length = 0
+      }
+      sockets.forEach((s) => s.destroy())
+      sockets.clear()
+      await new Promise<void>((resolve) => server.close(() => resolve()))
+    }
+  }
+}
