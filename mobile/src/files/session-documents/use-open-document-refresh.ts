@@ -5,12 +5,13 @@ import type { MobileSessionGroups } from '../../session/mobile-session-groups'
 import type { MobileSessionTab } from '../../session/tabs/mobile-session-tabs'
 import { gitEventNames } from '../../source-control/changes/mobile-git-status-query'
 import { subscribeSharedClientEvents } from '../../transport/connection/shared-client-events'
+import { keepMarkdownVisibleDuringRead } from './mobile-session-document-read-settlement'
 
 // A rebase or an agent's commits can signal several times a second.
 const READ_FLOOR_MS = 1_000
 
-/** Reads the open file, note or Git diff again when Git moves under the workspace, or may have while no event could say so. */
-export function useOpenDiffRefresh(
+/** Reads the open file, note or Git diff again when it may have changed unseen, and a diff also when Git moves under the workspace. */
+export function useOpenDocumentRefresh(
   scope: Pick<MobileSessionGroups, 'route' | 'connection' | 'documents'>,
   tab: MobileSessionTab | null,
   readers: Pick<MobileSessionGroups['documentReaders'], 'readFileTab' | 'readMarkdownTab'>
@@ -27,8 +28,7 @@ export function useOpenDiffRefresh(
   const readTab = useEffectEvent(async () => {
     if (openTab?.type === 'markdown') {
       // A read would take the place of words not saved yet.
-      const note = scope.documents.markdownDocsRef.current.get(openTab.id)
-      if (note?.status === 'ready' && !note.isDirty && !note.saving) {
+      if (keepMarkdownVisibleDuringRead(scope.documents.markdownDocsRef.current.get(openTab.id))) {
         await readers.readMarkdownTab(openTab)
       }
     } else if (openTab) {
@@ -36,6 +36,7 @@ export function useOpenDiffRefresh(
     }
   })
   const openTabId = openTab?.id
+  const showsDiff = openTab?.type === 'file' && openTab.diffSource !== undefined
   useEffect(() => {
     if (!client || openTabId === undefined) {
       return undefined
@@ -65,7 +66,11 @@ export function useOpenDiffRefresh(
       } else if (event.type === 'ready' && (broke || 'replayed' in event)) {
         broke = false
         void refresh()
-      } else if (event.type === 'gitStatusChanged' && gitEventNames(event, worktreeId)) {
+      } else if (
+        showsDiff &&
+        event.type === 'gitStatusChanged' &&
+        gitEventNames(event, worktreeId)
+      ) {
         void refresh()
       }
     })
@@ -79,5 +84,5 @@ export function useOpenDiffRefresh(
       stopEvents()
       stopFocus()
     }
-  }, [client, openTabId, worktreeId])
+  }, [client, openTabId, showsDiff, worktreeId])
 }

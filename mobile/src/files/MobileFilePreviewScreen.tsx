@@ -207,11 +207,14 @@ function MobileFilePreviewDocument({ route, routeKey }: Props & { routeKey: stri
       setPreview(previewError(loadRoute.ok ? '' : loadRoute.message))
       return
     }
-    const preserveDirtyDraft =
+    const savedAtStart = savedContentRef.current
+    // Words typed or saved during the read are newer than its answer.
+    const keepsDraft = () =>
       draftSourceKeyRef.current === previewSourceKey &&
-      draftContentRef.current !== savedContentRef.current
+      (draftContentRef.current !== savedContentRef.current ||
+        savedContentRef.current !== savedAtStart)
     if (!client || connState !== 'connected') {
-      if (preserveDirtyDraft) {
+      if (keepsDraft()) {
         setSaveError(translate('common.waitingForHost', 'Waiting for your computer…'))
         return
       }
@@ -225,7 +228,7 @@ function MobileFilePreviewDocument({ route, routeKey }: Props & { routeKey: stri
       })
       return
     }
-    if (!preserveDirtyDraft && !showsKeptRef.current) {
+    if (!keepsDraft() && !showsKeptRef.current) {
       setPreview({
         status: 'loading',
         message: translate('files.filePreviewScreen.loading', 'Loading preview...')
@@ -249,16 +252,12 @@ function MobileFilePreviewDocument({ route, routeKey }: Props & { routeKey: stri
         return
       }
       showsKeptRef.current = false
-      if (shouldKeepDirtyDraftOnPreviewLoadResult(preserveDirtyDraft, result)) {
+      if (shouldKeepDirtyDraftOnPreviewLoadResult(keepsDraft(), result)) {
         setSaveError(result.message)
         return
       }
-      // A refreshed preview can become truncated or binary while this editor owns a dirty draft, one typed during the read included.
-      if (
-        preserveDirtyDraft ||
-        (draftSourceKeyRef.current === previewSourceKey &&
-          draftContentRef.current !== savedContentRef.current)
-      ) {
+      // A refreshed preview can become truncated or binary while this editor owns a dirty draft.
+      if (keepsDraft()) {
         return
       }
       const loadedContent =
@@ -283,7 +282,7 @@ function MobileFilePreviewDocument({ route, routeKey }: Props & { routeKey: stri
       }
       showsKeptRef.current = false
       const message = err instanceof Error ? err.message : null
-      if (preserveDirtyDraft) {
+      if (keepsDraft()) {
         setSaveError(
           message ?? translate('files.filePreviewScreen.loadFailed', 'Unable to load preview')
         )
@@ -303,7 +302,7 @@ function MobileFilePreviewDocument({ route, routeKey }: Props & { routeKey: stri
   ])
 
   useMobileFilePreviewLoad(routeKey, preview, loadPreview, previewLoadRevisionRef, showsKeptRef)
-  // Back in the app, the file may have changed: it stays in view while it is read again.
+  // The file may have changed while the app was away.
   const readAgain = useEffectEvent(() => {
     const held = loadedPreview.status === 'ready' || loadedPreview.status === 'empty'
     if (held && !isArtifact && draftContentRef.current === savedContentRef.current) {
