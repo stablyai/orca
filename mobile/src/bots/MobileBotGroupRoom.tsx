@@ -58,10 +58,10 @@ import { MobileNativeChatRidingColumn } from '../session/native-chat/composer/me
 import { structuredAgentSessionHostSupport } from '../session/native-chat/agent-session/mobile-structured-agent-session-host-support'
 import { useCalmOnline } from '../transport/connection/calm-connection-state'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { MobileNativeChatSendErrorBanner } from '../session/native-chat/status/MobileNativeChatSendErrorBanner'
 import { useMobileBotGroupDraft } from './use-mobile-bot-group-draft'
 import { useMobileBotGroupRoomError, useMobileBotGroupSend } from './use-mobile-bot-group-send'
-import { MobileNativeChatInputLockStatus } from '../session/native-chat/composer/field/MobileNativeChatInputLockStatus'
+import { MobileNativeChatStateProvider } from '../session/native-chat/status/MobileNativeChatStateProvider'
+import { MobileNativeChatComposerNotices } from '../session/native-chat/status/MobileNativeChatComposerNotices'
 import type { MobileNativeChatHostOutage } from '../session/native-chat/status/mobile-native-chat-host-outage'
 import {
   MobileBotGroupDictationScope,
@@ -364,11 +364,6 @@ export function MobileBotGroupRoom({
             onShownSession={setShownPromptId}
           />
         ) : null}
-        <MobileNativeChatInputLockStatus
-          lockReason="disconnected"
-          waitingText=""
-          hostOutage={(itemsOpen && itemsOnPhone) || !data ? null : outage}
-        />
         {data ? (
           <MobileBotGroupStartFailures
             members={readers.map(({ sessionId, agent }) => ({
@@ -383,10 +378,13 @@ export function MobileBotGroupRoom({
             fontScale={noticeScale}
           />
         ) : null}
-        <MobileNativeChatSendErrorBanner
-          message={roomError.message}
-          onDismiss={() => setError(null)}
-        />
+        <MobileNativeChatStateProvider
+          lockReason="disconnected"
+          hostOutage={(itemsOpen && itemsOnPhone) || !data ? null : outage}
+          error={roomError.message}
+        >
+          <MobileNativeChatComposerNotices onDismissError={() => setError(null)} />
+        </MobileNativeChatStateProvider>
         <MobileBotGroupDictationScope dictation={dictation} client={client}>
           <MobileNativeChatComposer
             {...dictation.mic}
