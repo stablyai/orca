@@ -226,6 +226,9 @@ export function buildMobileWorkspacePlan({
           projectOrderBy: projectCatalog.projectOrderBy,
           activityOnlyItems
         })
+        const listedProjectSections = includeEmptyProjects
+          ? projectSections
+          : projectSections.filter(([, { items }]) => items.some((w) => !folderLane.bound.has(w)))
         const projectSection = ([
           key,
           { label, items, repo }
@@ -237,7 +240,7 @@ export function buildMobileWorkspacePlan({
           }
         }
         const tree = planProjectGroupTree({
-          entries: projectSections,
+          entries: listedProjectSections,
           catalog: projectCatalog,
           folderRowsByGroupId: folderLane.folderRowsByGroupId,
           activityOnlyItems,
