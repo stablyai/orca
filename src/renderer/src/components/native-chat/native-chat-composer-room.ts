@@ -30,8 +30,9 @@ import {
 } from './native-chat-room-context'
 import {
   recordNativeChatRecentMention,
-  useNativeChatRecentMentions
+  useNativeChatMentionRecencySnapshot
 } from './native-chat-recent-mentions'
+import { buildNativeChatMentionRecencyReasons } from './native-chat-mention-recency-reason'
 import {
   useNativeChatMentionFiles,
   type NativeChatMentionFiles
@@ -99,8 +100,16 @@ export function useNativeChatComposerMentions(
   // A group room keeps its own `@name` recipients: its members' chats are never offered there.
   const drillPicker = ownRoom ? undefined : chatPicker
   const complete = useCallback(
-    (from: number, token: string) => completeMention('', token, from),
-    [completeMention]
+    (from: number, token: string, botId?: string) => {
+      if (botId && botId !== drillPicker?.selfId) {
+        const picked = room?.mentions.find((entry) => entry.id === botId && !entry.own)
+        if (picked) {
+          recordNativeChatRecentMention(picked.recentKey ?? picked.name)
+        }
+      }
+      completeMention('', token, from)
+    },
+    [completeMention, drillPicker?.selfId, room]
   )
   const drill = useNativeChatMentionChatDrill({
     picker: drillPicker,
@@ -116,7 +125,10 @@ export function useNativeChatComposerMentions(
   useEffect(() => {
     opened?.()
   }, [opened])
-  const recent = useNativeChatRecentMentions()
+  // Keep recency order and relative-time reference clock fixed for the whole open session.
+  const recencySessionKey =
+    room !== undefined && (query !== null || drill.open !== null) ? files.terminalTabId : null
+  const recencySnapshot = useNativeChatMentionRecencySnapshot(recencySessionKey)
   // A query with a space names a bot; file names never hold one.
   const fileQuery = query !== null && /\s/.test(query) ? null : query
   const workspaceFiles = useNativeChatMentionFiles({
@@ -124,8 +136,22 @@ export function useNativeChatComposerMentions(
     query: room && !room.withFiles ? null : fileQuery
   })
   const ranked = useMemo(
-    () => (room && query !== null ? rankNativeChatRoomMembers(room.mentions, query, recent) : null),
-    [room, query, recent]
+    () =>
+      room && query !== null
+        ? rankNativeChatRoomMembers(room.mentions, query, recencySnapshot.recent)
+        : null,
+    [room, query, recencySnapshot.recent]
+  )
+  const recentReasons = useMemo(
+    () =>
+      buildNativeChatMentionRecencyReasons(
+        room,
+        ranked?.matches,
+        ranked?.recentCount ?? 0,
+        recencySnapshot,
+        t
+      ),
+    [room, ranked, recencySnapshot, t]
   )
   const pickable = useMemo(
     () => ranked?.matches.filter((match) => !match.unavailable).map((match) => match.value) ?? [],
@@ -153,7 +179,7 @@ export function useNativeChatComposerMentions(
       }
       const token = ownRoom ? undefined : botChatRoom?.token?.(value)
       const member = memberOf(room, value)
-      if (member) {
+      if (member && !member.own) {
         // Keyed the way the ranking reads it, so a member with a key but no recentKey still leads.
         recordNativeChatRecentMention(member.recentKey ?? member.name)
       }
@@ -198,11 +224,12 @@ export function useNativeChatComposerMentions(
               [],
             matches: ranked?.matches,
             recentCount: ranked?.recentCount ?? 0,
+            ...(recentReasons ? { recentReasons } : {}),
             query: query ?? '',
             ...(chats ? { chats } : {})
           }
         : null,
-    [room, replyControl, ranked, query, chats]
+    [room, replyControl, ranked, recentReasons, query, chats]
   )
 
   const handleKey = useCallback(

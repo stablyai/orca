@@ -1,7 +1,29 @@
 import { describe, expect, it } from 'vitest'
-import { collidingBotMentionNames, shouldShowBotMentionChipHost } from './bot-mention-targets'
+import {
+  collidingBotMentionNames,
+  orderActiveHostMentionBots,
+  shouldShowBotMentionChipHost
+} from './bot-mention-targets'
 
 describe('shared cross-host bot mention targets', () => {
+  it('places the current bot at the bottom when chat picks are supported and omits it otherwise', () => {
+    const bots = [{ id: 'alpha' }, { id: 'self' }, { id: 'beta' }]
+    expect(orderActiveHostMentionBots(bots, 'self', true).map((bot) => bot.id)).toEqual([
+      'alpha',
+      'beta',
+      'self'
+    ])
+    expect(orderActiveHostMentionBots(bots, 'self', false).map((bot) => bot.id)).toEqual([
+      'alpha',
+      'beta'
+    ])
+    expect(orderActiveHostMentionBots(bots, null, true).map((bot) => bot.id)).toEqual([
+      'alpha',
+      'self',
+      'beta'
+    ])
+  })
+
   it('detects cross-host mention name collisions once and checks chip host visibility in O(1)', () => {
     const noCollisionA = collidingBotMentionNames([
       { name: 'Eng Bot', hostKey: 'local' },

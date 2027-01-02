@@ -117,7 +117,7 @@ export function resolveCrossHostMentionSources<
   })
 }
 
-/** Places the chat's own bot first when chat picks are supported, omitting it otherwise, keeping peer order. */
+/** Places the chat's own bot last when chat picks are supported, omitting it otherwise, keeping peer order. */
 export function orderActiveHostMentionBots<B extends { id: string }>(
   bots: readonly B[],
   selfBotId: string | null,
@@ -132,7 +132,7 @@ export function orderActiveHostMentionBots<B extends { id: string }>(
       others.push(bot)
     }
   }
-  return own !== undefined && includeOwn ? [own, ...others] : others
+  return own !== undefined && includeOwn ? [...others, own] : others
 }
 
 export type ScopedBotLookupSlice<B extends { id: string }> = {

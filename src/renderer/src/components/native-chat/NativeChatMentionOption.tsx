@@ -48,14 +48,17 @@ function Highlighted({
 export function NativeChatMentionOption({
   value,
   member,
-  match
+  match,
+  recentReason
 }: {
   value: string
   member: NativeChatRoomMention | undefined
   match?: NativeChatRoomMemberMatch
+  recentReason?: string
 }): React.JSX.Element {
   if (member) {
     const paused = Boolean(member.unavailable)
+    const note = member.note ?? recentReason
     return (
       <>
         {member.icon}
@@ -68,7 +71,7 @@ export function NativeChatMentionOption({
           <span
             className={cn(
               'min-w-0 truncate',
-              (member.host || member.noteIcon || member.note) && 'max-w-[60%]'
+              (member.host || member.noteIcon || note) && 'max-w-[60%]'
             )}
           >
             <Highlighted text={member.name} hits={match?.nameHits} muted={paused} />
@@ -79,12 +82,12 @@ export function NativeChatMentionOption({
           {member.noteIcon ? (
             <span className="flex shrink-0 self-center">{member.noteIcon}</span>
           ) : null}
-          {member.note ? (
+          {note ? (
             <span
-              title={member.note}
-              className="min-w-0 flex-1 truncate text-xs text-muted-foreground"
+              title={note}
+              className="min-w-0 flex-1 truncate text-xs tabular-nums text-muted-foreground"
             >
-              {member.note}
+              {note}
             </span>
           ) : null}
         </span>

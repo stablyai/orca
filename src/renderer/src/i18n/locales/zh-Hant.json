@@ -24200,7 +24200,15 @@
         "searchBotChats": "搜尋聊天",
         "preparingDrop": "正在準備拖放的檔案…",
         "imageReorderHint": "拖曳以重新排序，或按住 Shift 再按向左或向右方向鍵。",
-        "imageMoved": "圖片已移至第 {{position}} 個位置，共 {{total}} 個。"
+        "imageMoved": "圖片已移至第 {{position}} 個位置，共 {{total}} 個。",
+        "recentChattedJustNow": "剛剛聊過",
+        "recentChattedMinutesAgo": "{{minutes}} 分鐘前聊過",
+        "recentChattedHoursAgo": "{{hours}} 小時前聊過",
+        "recentChattedDaysAgo": "{{days}} 天前聊過",
+        "recentMentionedJustNow": "剛剛提及",
+        "recentMentionedMinutesAgo": "{{minutes}} 分鐘前提及",
+        "recentMentionedHoursAgo": "{{hours}} 小時前提及",
+        "recentMentionedDaysAgo": "{{days}} 天前提及"
       },
       "tool": {
         "exitCode": "結束碼 {{value0}}",

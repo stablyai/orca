@@ -344,6 +344,7 @@ export const NativeChatMentionMenu = memo(function NativeChatMentionMenu({
           value={path}
           member={member}
           match={room ? matchOf(path) : undefined}
+          recentReason={index < recent ? room?.recentReasons?.get(path) : undefined}
         />
         {opens ? (
           <span className="sr-only">

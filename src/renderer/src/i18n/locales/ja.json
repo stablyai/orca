@@ -22748,7 +22748,15 @@
         "uploadNotSent": "送信されませんでした: {{host}} に接続できません。",
         "uploadHostUnreachable": "{{host}} に接続できません。",
         "uploadIncomplete": "{{name}} のアップロードが完了しませんでした。{{reason}}",
-        "searchBotChats": "チャットを検索"
+        "searchBotChats": "チャットを検索",
+        "recentChattedJustNow": "たった今チャット",
+        "recentChattedMinutesAgo": "{{minutes}} 分前にチャット",
+        "recentChattedHoursAgo": "{{hours}} 時間前にチャット",
+        "recentChattedDaysAgo": "{{days}} 日前にチャット",
+        "recentMentionedJustNow": "たった今メンション",
+        "recentMentionedMinutesAgo": "{{minutes}} 分前にメンション",
+        "recentMentionedHoursAgo": "{{hours}} 時間前にメンション",
+        "recentMentionedDaysAgo": "{{days}} 日前にメンション"
       },
       "tool": {
         "result": "結果",

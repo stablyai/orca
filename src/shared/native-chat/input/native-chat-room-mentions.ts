@@ -24,6 +24,8 @@ export type RankableMember = {
   recentKey?: string
   detail?: string
   unavailable?: string
+  /** The chat's own bot ("Your other chats"): excluded from Recent and placed at the bottom of pickable members. */
+  own?: boolean
 }
 
 type Folded = { text: string; starts: readonly number[] | null; ends: readonly number[] | null }
@@ -314,24 +316,29 @@ export function nativeChatRoomNameMatches(
  *
  *  Names match by word starts: `@eng n`, `@eng-n` and `@engn` all find "Eng - Neil". Tiers: the name
  *  equals the query, then starts with it, then a later word does; only when no pickable name
- *  matches, what each member is for. Within a tier the most recently mentioned (`recent`, member keys
- *  newest first) lead, then A–Z. Paused members always come last. Bare `@` lists up to three recent
- *  pickable members first, then everyone A–Z. */
+ *  matches, what each member is for. Within a tier the most recently interacted (`recent`, member keys
+ *  newest first) lead, then A–Z. The chat's own bot (`own`) stays out of Recent and sits at the bottom
+ *  of pickable members. Paused members always come last. Bare `@` lists up to three recent pickable
+ *  members first, then everyone else A–Z, with `own` at the bottom. */
 export function rankNativeChatRoomMembers(
   members: readonly RankableMember[],
   query: string,
   recent: readonly string[] = []
 ): { matches: NativeChatRoomMemberMatch[]; recentCount: number } {
-  const byValue = new Map<string, { p: PreparedName; r: number }>()
+  const byValue = new Map<string, { p: PreparedName; r: number; own: boolean }>()
   for (const member of members) {
-    const index = recent.indexOf(member.recentKey ?? member.name)
+    const own = Boolean(member.own)
+    const index = own ? -1 : recent.indexOf(member.recentKey ?? member.name)
     byValue.set(member.key ?? member.name, {
       p: prepareMember(member),
-      r: index === -1 ? recent.length : index
+      r: index === -1 ? recent.length : index,
+      own
     })
   }
   const byName = (a: NativeChatRoomMemberMatch, b: NativeChatRoomMemberMatch): number =>
     (byValue.get(a.value)?.p.sortKey ?? '').localeCompare(byValue.get(b.value)?.p.sortKey ?? '')
+  const isOwn = (match: NativeChatRoomMemberMatch): boolean =>
+    byValue.get(match.value)?.own === true
   const typed = prepareName(query.trim())
   const { compact } = typed.accented
   const raw = typed.accented.folded.text
@@ -342,6 +349,7 @@ export function rankNativeChatRoomMembers(
   const accentsAsTyped = new Set<string>()
   const order = (a: NativeChatRoomMemberMatch, b: NativeChatRoomMemberMatch): number =>
     Number(a.unavailable) - Number(b.unavailable) ||
+    Number(isOwn(a)) - Number(isOwn(b)) ||
     Number(accentsAsTyped.has(b.value)) - Number(accentsAsTyped.has(a.value)) ||
     a.tier - b.tier ||
     Number(literal(b)) - Number(literal(a)) ||
@@ -361,16 +369,33 @@ export function rankNativeChatRoomMembers(
   })
 
   if (raw.length === 0) {
-    const leading = recent
-      .map((key) =>
-        members.find((member) => (member.recentKey ?? member.name) === key && !member.unavailable)
+    const leading: RankableMember[] = []
+    const leadingSet = new Set<RankableMember>()
+    for (const key of recent) {
+      if (leading.length >= RECENT_SECTION) {
+        break
+      }
+      const member = members.find(
+        (candidate) =>
+          (candidate.recentKey ?? candidate.name) === key &&
+          !candidate.unavailable &&
+          !candidate.own &&
+          !leadingSet.has(candidate)
       )
-      .filter((member): member is RankableMember => member !== undefined)
-      .slice(0, RECENT_SECTION)
+      if (member) {
+        leading.push(member)
+        leadingSet.add(member)
+      }
+    }
     const rest = members
-      .filter((member) => !leading.includes(member))
+      .filter((member) => !leadingSet.has(member))
       .map((member) => entry(member, 0))
-      .sort((a, b) => Number(a.unavailable) - Number(b.unavailable) || byName(a, b))
+      .sort(
+        (a, b) =>
+          Number(a.unavailable) - Number(b.unavailable) ||
+          Number(isOwn(a)) - Number(isOwn(b)) ||
+          byName(a, b)
+      )
     return {
       matches: [...leading.map((member) => entry(member, 0)), ...rest],
       recentCount: leading.length

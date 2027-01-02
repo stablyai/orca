@@ -24203,7 +24203,15 @@
         "uploadNotSent": "Nicht gesendet: {{host}} ist nicht erreichbar.",
         "uploadHostUnreachable": "{{host}} ist nicht erreichbar.",
         "uploadIncomplete": "{{name}} wurde nicht vollständig hochgeladen. {{reason}}",
-        "searchBotChats": "Chats durchsuchen"
+        "searchBotChats": "Chats durchsuchen",
+        "recentChattedJustNow": "gerade gechattet",
+        "recentChattedMinutesAgo": "vor {{minutes}} Min. gechattet",
+        "recentChattedHoursAgo": "vor {{hours}} Std. gechattet",
+        "recentChattedDaysAgo": "vor {{days}} T. gechattet",
+        "recentMentionedJustNow": "gerade erwähnt",
+        "recentMentionedMinutesAgo": "vor {{minutes}} Min. erwähnt",
+        "recentMentionedHoursAgo": "vor {{hours}} Std. erwähnt",
+        "recentMentionedDaysAgo": "vor {{days}} T. erwähnt"
       },
       "tool": {
         "exitCode": "Rückgabecode {{value0}}",

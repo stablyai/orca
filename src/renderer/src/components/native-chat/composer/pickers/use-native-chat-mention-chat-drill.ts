@@ -54,7 +54,7 @@ export function useNativeChatMentionChatDrill({
   /** The `@` query before the caret, which may hold spaces while a bot's name matches (`@eng n`). */
   mentionQuery?: string | null
   /** Replaces `from` to the caret with `token` and a space. */
-  complete: (from: number, token: string) => void
+  complete: (from: number, token: string, botId?: string) => void
 }): NativeChatMentionChatDrill {
   const enterAddsLine = useAppStoreKey('settings', nativeChatSendShortcut) !== 'enter'
   const [drill, setDrill] = useState<DrillAt | null>(null)
@@ -123,7 +123,7 @@ export function useNativeChatMentionChatDrill({
       const token = picker.token(openBot, chat)
       setDrill(null)
       if (token) {
-        complete(live.from, token)
+        complete(live.from, token, openBot)
       }
     },
     [complete, live, openBot, picker]

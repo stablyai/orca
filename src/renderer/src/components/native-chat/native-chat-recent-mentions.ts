@@ -1,57 +1,95 @@
-import { useSyncExternalStore } from 'react'
+import { useState } from 'react'
+import {
+  CLOSED_MENTION_RECENCY_SNAPSHOT,
+  buildNativeChatMentionRecencySnapshot,
+  mergeNativeChatMentionRecencyMaps,
+  parseNativeChatMentionRecency,
+  recordNativeChatMentionRecencyEntry,
+  serializeNativeChatMentionRecency,
+  transitionNativeChatMentionRecencySnapshot,
+  type NativeChatMentionRecencyKind,
+  type NativeChatMentionRecencyMap,
+  type NativeChatMentionRecencySnapshot
+} from '#shared/native-chat/input/native-chat-mention-recency'
 
-// The last few members picked from `@` in any chat (ids, else names), newest first; they lead their
-// match tier.
-const STORAGE_KEY = 'orca.nativeChat.recentMentions'
-const LIMIT = 5
-const EMPTY: readonly string[] = []
+// Persisted user-only interaction recency (direct bot chat sends and `@` picks), shared across windows.
+export const NATIVE_CHAT_RECENT_MENTIONS_STORAGE_KEY = 'orca.nativeChat.recentMentions'
 
-let recent: readonly string[] | null = null
-const listeners = new Set<() => void>()
+let fallbackCache: NativeChatMentionRecencyMap = {}
+let unpersistedCache: NativeChatMentionRecencyMap = {}
 
-function read(): readonly string[] {
-  if (recent) {
-    return recent
-  }
+function readStorageMap(): NativeChatMentionRecencyMap {
+  let raw: string | null
   try {
-    const saved: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null')
-    recent = Array.isArray(saved)
-      ? saved.filter((name): name is string => typeof name === 'string').slice(0, LIMIT)
-      : EMPTY
+    raw = localStorage.getItem(NATIVE_CHAT_RECENT_MENTIONS_STORAGE_KEY)
   } catch {
-    recent = EMPTY
+    // Storage unavailable or blocked: keep the in-memory recency for this session.
+    return fallbackCache
   }
-  return recent
+  let parsed: NativeChatMentionRecencyMap = {}
+  if (raw) {
+    try {
+      parsed = parseNativeChatMentionRecency(JSON.parse(raw))
+    } catch {
+      // Corrupt JSON degrades cleanly to empty rather than throwing or reviving stale cache.
+      parsed = {}
+    }
+  }
+  const merged = mergeNativeChatMentionRecencyMaps(parsed, unpersistedCache)
+  fallbackCache = merged
+  return merged
 }
 
-export function recordNativeChatRecentMention(name: string): void {
-  const next = [name, ...read().filter((entry) => entry !== name)].slice(0, LIMIT)
-  recent = next
+export function readNativeChatMentionRecency(): NativeChatMentionRecencyMap {
+  return readStorageMap()
+}
+
+function recordInteraction(key: string, kind: NativeChatMentionRecencyKind, at = Date.now()): void {
+  // Always read fresh from localStorage before writing so concurrent windows never clobber each other.
+  const current = readStorageMap()
+  const next = recordNativeChatMentionRecencyEntry(current, key, kind, at)
+  if (next === current) {
+    return
+  }
+  fallbackCache = next
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
+    localStorage.setItem(
+      NATIVE_CHAT_RECENT_MENTIONS_STORAGE_KEY,
+      serializeNativeChatMentionRecency(next)
+    )
+    unpersistedCache = {}
   } catch {
-    // Storage full or blocked: the order still holds for this session.
-  }
-  listeners.forEach((listener) => listener())
-}
-
-// Another window's pick lands in storage; re-read it so this window's next pick doesn't drop it.
-function onStorage(event: StorageEvent): void {
-  if (event.key === STORAGE_KEY) {
-    recent = null
-    listeners.forEach((listener) => listener())
+    // Storage full or blocked: keep unpersisted writes so subsequent reads retain them.
+    unpersistedCache = recordNativeChatMentionRecencyEntry(unpersistedCache, key, kind, at)
   }
 }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  // Stays on after the last chat closes, as `recent` does; adding it again does nothing.
-  window.addEventListener('storage', onStorage)
-  return () => {
-    listeners.delete(listener)
-  }
+export function recordNativeChatRecentMention(key: string, at?: number): void {
+  recordInteraction(key, 'mentioned', at)
 }
 
-export function useNativeChatRecentMentions(): readonly string[] {
-  return useSyncExternalStore(subscribe, read, () => EMPTY)
+export function recordNativeChatRecentChat(key: string, at?: number): void {
+  recordInteraction(key, 'chatted', at)
+}
+
+export function resetNativeChatMentionRecencyForTest(): void {
+  fallbackCache = {}
+  unpersistedCache = {}
+}
+
+/** Snapshots recency and reference clock once when `@` opens; stays fixed while open so live updates never shift rows. */
+export function useNativeChatMentionRecencySnapshot(
+  sessionKey: string | null
+): NativeChatMentionRecencySnapshot {
+  const [snapshot, setSnapshot] = useState<NativeChatMentionRecencySnapshot>(() =>
+    sessionKey === null
+      ? CLOSED_MENTION_RECENCY_SNAPSHOT
+      : buildNativeChatMentionRecencySnapshot(readStorageMap(), Date.now(), sessionKey)
+  )
+  let current = snapshot
+  if (snapshot.sessionKey !== sessionKey) {
+    current = transitionNativeChatMentionRecencySnapshot(snapshot, sessionKey, readStorageMap)
+    setSnapshot(current)
+  }
+  return current
 }

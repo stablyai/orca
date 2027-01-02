@@ -42,12 +42,12 @@ import { useAppStore } from '@/store'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 
 /** `@` lists the owner's bots above files, each with what it is for, sent as `[Bot: <name>](bot:<id>)`
- *  so the host tells the agent how to ask them; in a bot's own chat that bot comes first, for its other
- *  chats, where chats can be picked. A chat on this computer lists its paired servers' bots too, after
- *  its own, with the server's pill, named `(bot:<id>@<encoded server>)`, which this computer reaches with
- *  `--on`; a server that is down dims its bots in place. A chat on a server lists that server's, then
- *  those of each host here paired to it (this computer, WSL, other servers), named for that host.
- *  Paused bots, and bots this computer can't message, show but can't be picked. */
+ *  so the host tells the agent how to ask them; in a bot's own chat that bot sits at the bottom of
+ *  pickable bots, for its other chats, where chats can be picked. A chat on this computer lists its
+ *  paired servers' bots too, after its own, with the server's pill, named `(bot:<id>@<encoded server>)`,
+ *  which this computer reaches with `--on`; a server that is down dims its bots in place. A chat on a
+ *  server lists that server's, then those of each host here paired to it (this computer, WSL, other
+ *  servers), named for that host. Paused bots, and bots this computer can't message, show but can't be picked. */
 function useBotChatComposerRoomState(
   workspaceId: string | undefined,
   hostId: ExecutionHostId | null,
@@ -119,7 +119,9 @@ function useBotChatComposerRoomState(
               }
             : {}),
           ...(hostOffline ? { dimmed: true as const } : {}),
-          ...(own ? { note: t('bots.chat.mentionOwnChats', 'Your other chats') } : {}),
+          ...(own
+            ? { own: true as const, note: t('bots.chat.mentionOwnChats', 'Your other chats') }
+            : {}),
           // Agent mail can't reach a paired computer's WSL host, so its agent would never be told.
           ...(bot.paused
             ? { unavailable: t('bots.chat.mentionPaused', 'Paused') }

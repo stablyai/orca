@@ -51,6 +51,7 @@ function preparedOf(bots: readonly MentionBot[]): PreparedMentionBots {
       name: bot.name,
       key: bot.key,
       recentKey: bot.key,
+      ...(bot.own ? { own: true } : {}),
       ...(bot.purpose ? { detail: bot.purpose } : {}),
       ...(bot.paused ? { unavailable: 'paused' } : {})
     })
