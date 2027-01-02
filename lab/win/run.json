@@ -1,4 +1,1 @@
-{ "jobs": [
-  { "cases": "why", "round": 1, "defender": "on", "tag": "why", "trial": "" },
-  { "cases": "why", "round": 1, "defender": "off", "tag": "why", "trial": "" }
-] }
+{ "jobs": [ { "cases": "provoke", "round": 1, "defender": "on", "tag": "provoke", "trial": "1" } ] }
