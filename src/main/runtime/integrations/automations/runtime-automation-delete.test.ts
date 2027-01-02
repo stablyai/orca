@@ -9,7 +9,9 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import type { AutomationCreateInput } from '#shared/automations/automation-definition'
 import { AutomationService } from '../../../automations/automation-service'
+import type { AutomationBotRunTarget } from '../../../automations/bot-run-target'
 import { createAutomationLaunchGate } from '../../../automations/launch/automation-launch-gate'
+import { automationRunOperationId } from '../../../automations/launch/automation-run-operation'
 import { reuseAutomationChat } from '../../../automations/launch/automation-chat-session-reuse'
 import { cancelAutomationRun } from '../../../automations/run-history/automation-run-cancel'
 import { createBotAutomationDispatcher } from '../../../automations/bot-automation-launch'
@@ -165,7 +167,12 @@ async function queuedRun(
     expect(await current.drafts()).toEqual([expect.objectContaining({ state: 'waiting' })])
   })
 
-  await service.markDispatchResult({ runId: run.id, status: 'dispatch_failed', error: 'timed out' })
+  await service.markDispatchResult({
+    runId: run.id,
+    status: 'dispatch_failed',
+    error: 'timed out',
+    retryableStartFailure: true
+  })
   service.stop()
   const endTurn = async () => {
     current
@@ -177,7 +184,7 @@ async function queuedRun(
       )
     await current.host.flushStreamedEvents(chatId)
   }
-  return { current, controller, automation, endTurn }
+  return { current, controller, automation, endTurn, dispatcher, run }
 }
 
 it('withdraws the queued prompt of a chat not opened since a restart, and frees its lane', async () => {
@@ -195,6 +202,32 @@ it('withdraws the queued prompt of a chat not opened since a restart, and frees 
 
   await eventually(async () => expect(await queuedIn()).toEqual([]))
   await expect(host.serialize(bot.chatSessionId!, async () => 'ran')).resolves.toBe('ran')
+})
+
+it('runs the prompt once when a retry follows a failed start that left its copy queued', async () => {
+  const { current, controller, automation, endTurn, dispatcher, run } = await queuedRun()
+  const retry = { ...run, id: 'retry', createdAt: run.createdAt + 1 }
+  const target: AutomationBotRunTarget = {
+    ok: true,
+    cwd: '/agent-home',
+    bot,
+    workspaceId: 'f1',
+    runsIn: 'chat'
+  }
+
+  await controller.withdrawFailedStarts(retry, async () => current.host)
+  await dispatcher({
+    automation,
+    run: retry,
+    target,
+    gate: createAutomationLaunchGate(() => true)
+  })
+
+  expect(await current.drafts()).toEqual([
+    { messageId: automationRunOperationId(retry, 'run-message'), state: 'waiting' }
+  ])
+  await endTurn()
+  await eventually(async () => expect(await current.drafts()).toEqual([]))
 })
 
 it("withdraws a reused chat's queued prompt, but not one a person has since edited", async () => {

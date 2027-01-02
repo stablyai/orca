@@ -7,6 +7,7 @@ import {
   automationPersonRefusal,
   runtimeBotAutomationSessions
 } from '../bots/runs/bot-automation-sessions'
+import { requireStructuredHost } from '../bots/hosts/bot-structured-host'
 import { recordedAutomationHome } from '../bots/access/bot-conversation-acts-for'
 import { bindLookAroundToAutomations } from '../bots/look-around/bot-look-around-runtime'
 import { bindGoogleTriggersToAutomations } from '../google/google-trigger-runtime'
@@ -30,7 +31,7 @@ export function botAutomationServiceOptions(runtime: OrcaRuntimeService) {
     if (!pendingDispatcher) {
       const pending = import('./bot-automation-launch')
         .then(({ createBotAutomationDispatcher }) => {
-          loadedDispatcher = createBotAutomationDispatcher(
+          const dispatcher = createBotAutomationDispatcher(
             runtimeBotAutomationSessions(runtime),
             runtimeBotRunResults(runtime),
             {
@@ -60,6 +61,13 @@ export function botAutomationServiceOptions(runtime: OrcaRuntimeService) {
             },
             (bot) => runtime.parts.bots.records.workChoices(bot)
           )
+          loadedDispatcher = async (request) => {
+            await runtime.parts.commands.automationController.withdrawFailedStarts(
+              request.run,
+              () => requireStructuredHost(runtime)
+            )
+            return dispatcher(request)
+          }
           return loadedDispatcher
         })
         .catch((error: unknown) => {

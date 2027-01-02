@@ -5,6 +5,7 @@ import { groupedBy } from '#shared/collections/grouped-by'
 import type { Automation } from '#shared/automations/automation-definition'
 import type { ReadonlyAutomationRun } from '#shared/automations/history/automation-run'
 import type { AutomationOwnerPrecondition } from '#shared/automations/ownership/automation-owner-precondition'
+import { isRetryableStartFailure } from '#shared/automations/scheduling/automation-start-retry'
 import { automationRunOperationId } from '../../../automations/launch/automation-run-operation'
 import type {
   AutomationQueuedCard,
@@ -84,6 +85,33 @@ export async function deleteWithdrawsRunPrompt(
   return cards.some(({ runId }) => runId === undefined || runs.some((run) => run.id === runId))
 }
 
+/** A retry sends its prompt anew, so the copies its failed starts left queued are withdrawn first. */
+export async function withdrawFailedStartPrompts(
+  host: () => Promise<StructuredAgentSessionHost>,
+  retry: Pick<ReadonlyAutomationRun, 'automationId' | 'trigger' | 'scheduledFor'>,
+  runs: readonly ReadonlyAutomationRun[],
+  withdrawn: PromptsWithdrawn
+): Promise<void> {
+  const failed = new Set(
+    runs
+      .filter(
+        (run) =>
+          run.trigger === retry.trigger &&
+          run.scheduledFor === retry.scheduledFor &&
+          isRetryableStartFailure(run)
+      )
+      .map((run) => run.id)
+  )
+  if (failed.size > 0) {
+    await withdrawFromHost(
+      await host(),
+      { automationId: retry.automationId, reuseSendIds: [] },
+      withdrawn,
+      (card) => card.runId !== undefined && failed.has(card.runId)
+    )
+  }
+}
+
 function withdrawQueuedPrompts(
   prompts: AutomationQueuedPrompts,
   withdrawn: PromptsWithdrawn
@@ -106,11 +134,12 @@ function withdrawQueuedPrompts(
 async function withdrawFromHost(
   host: StructuredAgentSessionHost,
   prompts: AutomationQueuedPrompts,
-  withdrawn: PromptsWithdrawn
+  withdrawn: PromptsWithdrawn,
+  takes: (card: AutomationQueuedCard) => boolean = () => true
 ): Promise<void> {
   try {
     const cards = groupedBy(
-      await host.deps.store.cardsQueuedByAutomation(prompts),
+      (await host.deps.store.cardsQueuedByAutomation(prompts)).filter(takes),
       (card) => card.sessionId
     )
     if (cards.size === 0) {
@@ -141,7 +170,7 @@ async function withdrawFromHost(
     await Promise.all(
       Array.from(cards, ([sessionId, queued]) =>
         withdrawFrom(sessionId, queued).catch((error: unknown) =>
-          console.warn("[automations] could not withdraw a deleted automation's queued prompt", {
+          console.warn("[automations] could not withdraw an automation's queued prompt", {
             sessionId,
             error
           })
@@ -149,6 +178,6 @@ async function withdrawFromHost(
       )
     )
   } catch (error) {
-    console.warn("[automations] could not find a deleted automation's queued prompts", error)
+    console.warn("[automations] could not find an automation's queued prompts", error)
   }
 }

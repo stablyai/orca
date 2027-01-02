@@ -298,6 +298,18 @@ export class RuntimeAutomationController {
     )
   }
 
+  async withdrawFailedStarts(
+    retry: AutomationRun,
+    host: Parameters<typeof AutomationDelete.withdrawFailedStartPrompts>[0]
+  ) {
+    await AutomationDelete.withdrawFailedStartPrompts(
+      host,
+      retry,
+      this.listRuns(retry.automationId),
+      this.promptsWithdrawn
+    )
+  }
+
   async removeEndedWait(id: string) {
     return await AutomationDelete.removeRuntimeAutomation(this.store, this.show(id))
   }
