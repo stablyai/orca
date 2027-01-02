@@ -229,7 +229,8 @@ export function projectAgentModelCatalogSnapshot(
         bound.withPublished
       )
     : null
-  const heldUnavailable = deps.store.failure(bound.fingerprint)?.unavailable
+  const failure = deps.store.failure(bound.fingerprint)
+  const heldUnavailable = failure?.unavailable
   // A running agent reports sign-in via its own start refusal and turn rows, not a folder probe.
   const unavailable =
     heldUnavailable && !(params.records?.live && heldUnavailable.reason === 'notSignedIn')
@@ -258,7 +259,8 @@ export function projectAgentModelCatalogSnapshot(
           deps.store.efforts.due(bound.fingerprint, params.selectedModel))))
       ? { listingInProgress: true as const }
       : {}),
-    ...(unavailable ? { unavailable } : {})
+    ...(unavailable ? { unavailable } : {}),
+    ...(failure && !heldUnavailable ? { probeFailed: true as const } : {})
   }
 }
 
