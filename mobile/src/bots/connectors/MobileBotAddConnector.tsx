@@ -3,11 +3,11 @@
 // connectors, the apps Add to <bot> lists, Composio's apps, then Add by URL. A tap adds; one already on the bot
 // says Added and opens its page.
 import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/create/bot-templates'
-import { foldSearchText } from '../../../../src/shared/locale-lowercase-index'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
   toSearchWords
-} from '../../../../src/shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 import {
   BOT_APP_CATEGORIES,
   BOT_MCP_APPS,
