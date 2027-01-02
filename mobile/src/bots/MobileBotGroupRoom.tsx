@@ -12,14 +12,13 @@ import type { Translate } from '../i18n/mobile-i18n'
 import { MobileBotGroupReader, useMobileBotGroupSessions } from './MobileBotGroupReader'
 import { useMemo, useRef, useState } from 'react'
 import { Keyboard, View, type HostInstance } from 'react-native'
-import { ChevronLeft, Ellipsis } from 'lucide-react-native'
+import { ChevronLeft, Ellipsis, ListTodo } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useMobileSessionKeyboardLift } from '../terminal/session/input-controls/use-mobile-session-keyboard-lift'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { useHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
 import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
-import { ItemsIcon } from '../components/icons/ItemsIcons'
 import { KeyboardYieldingHeader } from '../components/nav-bar/KeyboardYieldingHeader'
 import { NavBar } from '../components/nav-bar/NavBar'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
@@ -288,7 +287,7 @@ export function MobileBotGroupRoom({
             <>
               {itemsOnPhone ? (
                 <NavBarButton
-                  icon={ItemsIcon}
+                  icon={ListTodo}
                   active={itemsOpen}
                   accessibilityLabel={t('session.header.items', 'Items')}
                   onPress={() => setItemsOpen(true)}
