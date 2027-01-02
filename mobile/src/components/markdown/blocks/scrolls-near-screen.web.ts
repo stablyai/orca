@@ -13,7 +13,7 @@ function setScrolls(scroller: HTMLElement, near: boolean): void {
 /** Changes scrollers only while the list rests: mid-flick, Safari shows the changed one empty. */
 function connectList(list: HTMLElement): IntersectionObserver {
   const changed = new Map<HTMLElement, boolean>()
-  let touching = false
+  const fingers = new Set<number>()
   let rest: ReturnType<typeof setTimeout> | undefined
   const apply = (): void => {
     rest = undefined
@@ -22,27 +22,33 @@ function connectList(list: HTMLElement): IntersectionObserver {
   }
   const moved = (): void => {
     clearTimeout(rest)
-    rest = touching ? undefined : setTimeout(apply, REST_MS)
+    rest = fingers.size > 0 ? undefined : setTimeout(apply, REST_MS)
   }
   const passive = { passive: true, capture: true }
-  const onTouch = (event: TouchEvent): void => {
-    touching = event.touches.length > 0
-    moved()
-    if (event.type === 'touchstart') {
-      // A finger lifted off an element since removed is heard only there.
-      event.target?.addEventListener('touchend', onTouchEnd, passive)
-      event.target?.addEventListener('touchcancel', onTouchEnd, passive)
+  const onTouchStart = ({ changedTouches, target }: TouchEvent): void => {
+    for (const finger of changedTouches) {
+      fingers.add(finger.identifier)
     }
+    moved()
+    // A finger lifted off an element since removed is heard only there.
+    target?.addEventListener('touchend', onTouchEnd, passive)
+    target?.addEventListener('touchcancel', onTouchEnd, passive)
   }
   const onTouchEnd = (event: Event): void => {
-    event.target?.removeEventListener('touchend', onTouchEnd, passive)
-    event.target?.removeEventListener('touchcancel', onTouchEnd, passive)
-    if (event instanceof TouchEvent) {
-      onTouch(event)
+    if (!(event instanceof TouchEvent)) {
+      return
     }
+    for (const finger of event.changedTouches) {
+      fingers.delete(finger.identifier)
+    }
+    if (event.targetTouches.length === 0) {
+      event.target?.removeEventListener('touchend', onTouchEnd, passive)
+      event.target?.removeEventListener('touchcancel', onTouchEnd, passive)
+    }
+    moved()
   }
-  const moving = (): boolean => touching || rest !== undefined
-  list.addEventListener('touchstart', onTouch, passive)
+  const moving = (): boolean => fingers.size > 0 || rest !== undefined
+  list.addEventListener('touchstart', onTouchStart, passive)
   list.addEventListener('wheel', moved, passive)
   // A glide runs on after the finger; following a growing reply scrolls too, but starts at rest.
   list.addEventListener('scroll', () => moving() && moved(), passive)
