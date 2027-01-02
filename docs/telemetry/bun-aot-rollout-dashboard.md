@@ -316,15 +316,17 @@ These events cover helpers that fail to start, including a missing or wrong SQLi
 
 These have their own switches, in apps after 1.4.321: `config/bun-aot-policy/staged-helpers/{next,stable}.json` (`next` is release candidates). Do not add these keys to `v2`: apps up to 1.4.321 reject a file with a key they do not know, and then ignore every later change to it, including the kill switch.
 
-| Helper key               | Runs                                                                  |
-| ------------------------ | --------------------------------------------------------------------- |
-| `macos-daemon`           | The macOS terminal daemon and provider relay. Stays killed, see below |
-| `terminal-daemon`        | The Linux and Windows terminal daemon. Stays killed, see below        |
-| `macos-computer-sidecar` | The computer-use sidecar                                              |
-| `macos-daemon-v4`        | The fast macOS terminal daemon of 1.4.325. Stays at 0, see below      |
-| `macos-daemon-v5`        | The same in later builds, on Apple silicon                            |
-| `macos-daemon-v5-x64`    | The same in later builds, on Intel                                    |
-| `linux-daemon-v4`        | The fast Linux terminal daemon, see below. No entry yet, so off       |
+| Helper key                       | Runs                                                                  |
+| -------------------------------- | --------------------------------------------------------------------- |
+| `macos-daemon`                   | The macOS terminal daemon and provider relay. Stays killed, see below |
+| `terminal-daemon`                | The Linux and Windows terminal daemon. Stays killed, see below        |
+| `macos-computer-sidecar`         | The computer-use sidecar                                              |
+| `macos-daemon-v4`                | The fast macOS terminal daemon of 1.4.325. Stays at 0, see below      |
+| `macos-daemon-v5`                | The same in later builds, on Apple silicon                            |
+| `macos-daemon-v5-x64`            | The same in later builds, on Intel                                    |
+| `linux-daemon-v4`                | The fast Linux terminal daemon on deb and rpm. No entry yet, so off   |
+| `linux-daemon-appimage-v4`       | The same on AppImages, x64. No entry yet, so off                      |
+| `linux-daemon-appimage-arm64-v4` | The same on AppImages, arm64. No entry yet, so off                    |
 
 `linux-server-v2` and `linux-server-arm64-v2` run Orca's server on Bun on SSH and WSL Linux hosts. They have no entry yet, so they are off, even for people who opted in. The same names without `-v2` are retired and must never be used: the releases that read them can stop a healthy server. CI rejects them as unknown keys. `linux-server-daemon` only applies on hosts that already run that server, so it keeps its name.
 
@@ -386,10 +388,12 @@ A daemon can outlive an update. The version that started it is then the one that
 
 ### Fast terminal daemon on Linux
 
-`linux-daemon-v4` runs the terminal daemon on the `orca-runtime` that ships in the app, so there is nothing to download. Without an entry it stays off, even for people who opted in. The other helpers, the provider relay and `orca serve` ignore this switch.
+`linux-daemon-v4` and the AppImage names run the terminal daemon on the `orca-runtime` that ships in the app, so there is nothing to download. Without an entry each stays off, even for people who opted in. The other helpers, the provider relay and `orca serve` ignore these switches.
 
 - **It applies to the next daemon.** A running one stays, so the first one after someone is selected is usually still Node.
-- **AppImages run it from their extracted copy.** Until that copy exists they use Node.
+- **AppImages have their own names**, `linux-daemon-appimage-v4` on x64 and `linux-daemon-appimage-arm64-v4`, because Bun replaces a different Node daemon there. They run Bun only from a complete extracted copy of the same version; until that copy exists they use Node. Earlier apps skip both names.
+- **AppImages up to 1.4.329 read `linux-daemon-v4`**, so an entry for deb and rpm reaches those too. Give deb and rpm a new name if that is not wanted.
+- `helper_switch_name` on `bun_aot_runtime_health` says which name an install read, on Bun and on Node. An AppImage without the extracted copy does not read its name. Use `linux_package_type` and `arch` to split every row, also failures and `auto_disabled`; builds before the AppImage names do not send it on these events.
 - **One failed start turns it off** for that app version on that install. `auto_disabled` then has an `error_code` that starts with `jit_daemon_`, the role's older name. The other helpers are not affected, and their failures do not affect it. A start that hangs delays the first terminal by about 4 s, once per version.
 - **Killing it or opting out** leaves a running daemon alone. The next one is Node.
 
@@ -397,6 +401,8 @@ A daemon can outlive an update. The version that started it is then the one that
 
 ```sql
 SELECT properties.app_version AS version,
+  properties.linux_package_type AS package,
+  properties.arch AS arch,
   uniqIf(distinct_id, properties.helper_switch = 'on') AS selected,
   uniqIf(distinct_id, properties.runtime_mode = 'bun_aot' AND properties.ready_ms IS NOT NULL) AS started,
   uniqIf(distinct_id, properties.fallback_reason IS NOT NULL) AS fell_back,
@@ -408,7 +414,7 @@ WHERE event = 'bun_aot_runtime_health'
   AND properties.child_role = 'daemon'
   AND properties.daemon_kind = 'terminal'
   AND timestamp >= now() - INTERVAL 3 DAY
-GROUP BY version
+GROUP BY version, package, arch
 ORDER BY version DESC
 ```
 

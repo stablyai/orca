@@ -1,8 +1,7 @@
 import React, { useCallback, useState } from 'react'
 import { Copy, ExternalLink, Pencil, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
@@ -14,6 +13,7 @@ import {
 import type { PortForwardEntry } from '#shared/remote-runtime/ssh/ssh-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { copyPortText } from './copy-port-text'
+import { PortRowAction } from './port-row-action'
 import { removePortForward, type PortForwardOwner } from './port-forward-owner'
 
 export function SshForwardedPortRow({
@@ -47,54 +47,6 @@ export function SshForwardedPortRow({
   const handleCopy = useCallback(() => {
     void copyPortText(forwardedAddress)
   }, [forwardedAddress])
-
-  const handleOpenBrowser = useCallback(
-    (event?: React.MouseEvent<HTMLButtonElement>) => {
-      onOpenInBrowser(event)
-    },
-    [onOpenInBrowser]
-  )
-
-  const handleCopyButtonClick = useCallback(
-    (event: React.MouseEvent<HTMLButtonElement>) => {
-      handleCopy()
-      if (event.detail > 0) {
-        event.currentTarget.blur()
-      }
-    },
-    [handleCopy]
-  )
-
-  const handleOpenBrowserButtonClick = useCallback(
-    (event: React.MouseEvent<HTMLButtonElement>) => {
-      // Keyboard activations have detail=0; only pointer clicks express system-browser modifier intent.
-      handleOpenBrowser(event.detail > 0 ? event : undefined)
-      if (event.detail > 0) {
-        event.currentTarget.blur()
-      }
-    },
-    [handleOpenBrowser]
-  )
-
-  const handleEditButtonClick = useCallback(
-    (event: React.MouseEvent<HTMLButtonElement>) => {
-      onEdit()
-      if (event.detail > 0) {
-        event.currentTarget.blur()
-      }
-    },
-    [onEdit]
-  )
-
-  const handleRemoveButtonClick = useCallback(
-    (event: React.MouseEvent<HTMLButtonElement>) => {
-      void handleRemove()
-      if (event.detail > 0) {
-        event.currentTarget.blur()
-      }
-    },
-    [handleRemove]
-  )
 
   const advertisedBrowserUrl = advertisedBrowserUrlForForwardedRow(entry)
   const openBrowserLabel = t(
@@ -140,71 +92,26 @@ export function SshForwardedPortRow({
       </div>
       <TooltipProvider>
         <div className="flex items-center gap-0.5 can-hover:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost-muted"
-                size="icon-xs"
-                onClick={handleOpenBrowserButtonClick}
-                aria-label={openBrowserTitle}
-              >
-                <ExternalLink size={13} />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="top" sideOffset={4} className="max-w-80 wrap-anywhere">
-              {openBrowserTitle}
-            </TooltipContent>
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost-muted"
-                size="icon-xs"
-                onClick={handleCopyButtonClick}
-                aria-label={copyLabel}
-              >
-                <Copy size={13} />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="top" sideOffset={4}>
-              {copyLabel}
-            </TooltipContent>
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost-muted"
-                size="icon-xs"
-                onClick={handleEditButtonClick}
-                aria-label={editLabel}
-              >
-                <Pencil size={13} />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="top" sideOffset={4}>
-              {editLabel}
-            </TooltipContent>
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost-muted"
-                size="icon-xs"
-                onClick={handleRemoveButtonClick}
-                disabled={removing}
-                aria-label={removeLabel}
-              >
-                <Trash2 size={13} />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="top" sideOffset={4}>
-              {removeLabel}
-            </TooltipContent>
-          </Tooltip>
+          <PortRowAction
+            label={openBrowserTitle}
+            tooltipClassName="max-w-80 wrap-anywhere"
+            onPress={onOpenInBrowser}
+          >
+            <ExternalLink size={13} />
+          </PortRowAction>
+          <PortRowAction label={copyLabel} onPress={handleCopy}>
+            <Copy size={13} />
+          </PortRowAction>
+          <PortRowAction label={editLabel} onPress={() => onEdit()}>
+            <Pencil size={13} />
+          </PortRowAction>
+          <PortRowAction
+            label={removeLabel}
+            disabled={removing}
+            onPress={() => void handleRemove()}
+          >
+            <Trash2 size={13} />
+          </PortRowAction>
         </div>
       </TooltipProvider>
     </div>

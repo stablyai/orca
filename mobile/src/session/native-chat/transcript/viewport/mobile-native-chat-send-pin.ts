@@ -72,6 +72,8 @@ const topPadding = (content: Box): number =>
   Number.parseFloat(getComputedStyle(content).paddingTop) || 0
 const bottomPadding = (content: Box): number =>
   Number.parseFloat(getComputedStyle(content).paddingBottom) || 0
+/** A row's own top padding is its gap from the row above, so its message starts below that. */
+const messageTop = (row: Box): number => row.getBoundingClientRect().top + topPadding(row)
 
 function sentRoom(
   key: string,
@@ -172,7 +174,7 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
     room.key = found.key
     const { content } = room
     const { above } = roomAround(found.el, content)
-    const height = above + s.clientHeight - topPadding(content)
+    const height = above + topPadding(found.el) + s.clientHeight - topPadding(content)
     // The same place reads a hair apart while the chat moves; rounded, it would flip between two heights.
     if (Math.abs(height - room.height) >= 0.1) {
       room.height = height
@@ -214,7 +216,7 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
       if (found) {
         ease.key = found.key
         const y = ease.from + (ease.to - ease.from) * at
-        const now = found.el.getBoundingClientRect().top - s.getBoundingClientRect().top
+        const now = messageTop(found.el) - s.getBoundingClientRect().top
         deps.write(s, s.scrollTop + now - y)
         lift?.follow(found.el)
       }
@@ -249,7 +251,7 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
       return
     }
     const inset = topPadding(content)
-    const top = el.getBoundingClientRect().top - s.getBoundingClientRect().top
+    const top = messageTop(el) - s.getBoundingClientRect().top
     // At the end, this layout's growth already pushed the chat up: start from the last painted place, so the row glides in.
     const pushed = s.scrollTop > -1 && extent !== null ? Math.max(0, reach(s) - extent) : 0
     const from = Math.min(Math.max(top + pushed, inset), s.clientHeight)
