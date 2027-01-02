@@ -17,7 +17,7 @@ export function MobileHomeStats(props: { stats: HomeStatsSummary; first: boolean
     {
       key: 'agents',
       value: props.stats.totalAgentsSpawned.toLocaleString(locale),
-      label: t('home.stats.agentsSpawned', 'Agents spawned')
+      label: t('home.stats.agentsSpawned', 'Agent runs')
     },
     {
       key: 'time',
