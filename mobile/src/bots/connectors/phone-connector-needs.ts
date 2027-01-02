@@ -2,14 +2,18 @@
 // (bot-connector-entries) that need the owner, from the reads the Connectors page shares. Each opens
 // the connector's own page in Settings › Connectors.
 import { useMemo } from 'react'
-import { botLinearWorkspaces, botSlackApps } from '../../../../src/shared/bot-types'
-import { botConnectorTitleLine } from '../../../../src/shared/bots/connectors/bot-connector-titles'
+import { botLinearWorkspaces, botSlackApps } from '#shared/bot-types'
+import { botConnectorTitleLine } from '#shared/bots/connectors/bot-connector-titles'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useMobileComposio } from '../../session/native-chat/transcript/bot-cards/mobile-composio-store'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { PhoneBot } from '../core/host-bots-operations'
+import { botToolProblemOwnWords, botToolProblemText } from '#shared/bot-tools'
+import { botToolSignInFace } from '#shared/bots/tools/bot-tool-sign-in-face'
+import { botToolSignInLine } from '../tools/bot-tool-words'
 import {
+  composioProblemLine,
   phoneConnectorEntries,
   type PhoneConnectorEntry,
   type PhoneConnectorSources
@@ -27,7 +31,7 @@ export type PhoneConnectorNeed = {
   title: string
   /** The service alone, e.g. "Slack", for a list of them. */
   service: string
-  /** What it needs, in a few words, under its title. */
+  /** What is wrong, in the words its own row in Connectors uses. */
   need: string
   page: ConnectorPage
 }
@@ -54,8 +58,39 @@ function needPage(entry: PhoneConnectorEntry): ConnectorPage | null {
     case 'telegram':
     case 'imessage':
     case 'lark':
+    case 'plugin':
     case 'webhooks':
       return null
+  }
+}
+
+function connectorNeed(entry: PhoneConnectorEntry, hostName: string, t: Translate): string {
+  switch (entry.kind) {
+    case 'app': {
+      const { tool, problem } = entry
+      return tool.keyMissing
+        ? t('bots.tools.keyMissing', 'Saved key is missing')
+        : (botToolSignInLine(botToolSignInFace(tool, problem, false, undefined), t, hostName) ??
+            (botToolProblemOwnWords(problem) ? botToolProblemText(problem, t) : undefined) ??
+            t('bots.tools.wontStart', 'Won’t start'))
+    }
+    case 'composio':
+    case 'composio-problem':
+      return entry.problem
+        ? composioProblemLine(entry.problem, t)
+        : t('bots.tools.face.signInAgain', 'Sign in again')
+    case 'slack':
+    case 'linear':
+    case 'discord':
+    case 'teams':
+    case 'telegram':
+    case 'lark':
+    case 'plugin':
+    case 'github':
+    case 'google':
+    case 'webhooks':
+    case 'imessage':
+      return entry.need ?? t('bots.tools.face.needsSignIn', 'Needs sign-in')
   }
 }
 
@@ -71,16 +106,12 @@ export function phoneConnectorNeeds(
     if (!entry.needsOwner || !page || (entry.kind === 'google' && !googleRead)) {
       return []
     }
-    const need =
-      entry.kind === 'slack' && entry.updateNeeded
-        ? t('settings.bots.slackStatus.updateNeeded', 'Update needed')
-        : t('bots.needs.connectorFix', 'Sign in or fix it')
     return [
       {
         key: entry.key,
         title: botConnectorTitleLine(entry.title, separator),
         service: entry.title.service,
-        need,
+        need: connectorNeed(entry, sources.hostName, t),
         page
       }
     ]

@@ -21,7 +21,7 @@ export const BOT_PR_WATCH_MIGRATION_SQL = `
   CREATE INDEX IF NOT EXISTS idx_bot_pr_watches_active_bot ON bot_pr_watches(bot_id, updated_at DESC) WHERE paused_reason IS NULL;
 `
 
-export type BotPrWatchOpenCandidate = Pick<
+type BotPrWatchOpenCandidate = Pick<
   BotPrWatchRecord,
   'botId' | 'prSubject' | 'itemUid' | 'chatId'
 > & { lastEventId: number }
@@ -31,7 +31,7 @@ export type BotPrWatchArmInput = BotPrWatchOpenCandidate & {
   now: number
 }
 export type BotPrWatchSyncScope = { itemUid: string } | { botId: string | null }
-export type BotPrWatchSyncResult = {
+type BotPrWatchSyncResult = {
   subscriptionChanged: boolean
   candidates: BotPrWatchOpenCandidate[]
   updatedWatches?: BotPrWatchRecord[]
@@ -236,56 +236,74 @@ export class BotPrWatchTables {
         openOwned.push(w)
       } else if (w.pausedReason !== 'item_closed' && w.pausedReason !== 'manual_stop') {
         const sib = this.one(SIBLING_SQL, w.prSubject, w.botId, w.itemUid)
-        if (sib) {
-          const sibUid = String(sib.uid),
-            ev = Number(sib.last_event_id ?? 0)
-          let own = sibOwners.get(sibUid)
-          if (!own) {
-            const a = this.one(OWNER_AGG_SQL, sibUid, 0)
-            own = { ownerId: Number(a?.owner_id ?? 0), ownerAt: Number(a?.owner_at ?? 0) }
-            sibOwners.set(sibUid, own)
-          }
-          const newer = own.ownerAt > w.humanAt,
-            resume = newer && isSafetyPause(w.pausedReason)
-          const saved = this.save({
-            ...w,
-            ...(newer ? ZERO : {}),
-            itemUid: sibUid,
-            chatId: String(sib.chat_id),
-            pausedReason: resume ? null : w.pausedReason,
-            ownerEventId: Math.max(own.ownerId, ev),
-            scannedEventId: ev,
-            humanAt: Math.max(w.humanAt, own.ownerAt),
-            updatedAt: now
-          })
-          if (resume || isWatchActive(saved)) {
-            changed.push(saved)
-          }
-        } else {
-          const saved = this.save({
-            ...w,
-            pausedReason: 'item_closed',
-            awaitingPush: false,
-            updatedAt: now
-          })
-          if (isWatchActive(w)) {
-            changed.push(saved)
-          }
-        }
+        changed.push(
+          ...(sib ? this.moveToSibling(w, sib, now, sibOwners) : this.closeWithItem(w, now))
+        )
       }
     }
-    if (!item || openOwned.length === 0) {
-      return changed
+    return item && openOwned.length > 0
+      ? [...changed, ...this.catchUpWithItem(itemUid, item, openOwned, now)]
+      : changed
+  }
+
+  /** Follows the PR to another open item of the bot; like the next two, returns what subscribers hear of. */
+  private moveToSibling(
+    w: BotPrWatchRecord,
+    sib: Record<string, unknown>,
+    now: number,
+    sibOwners: Map<string, { ownerId: number; ownerAt: number }>
+  ): BotPrWatchRecord[] {
+    const sibUid = String(sib.uid),
+      ev = Number(sib.last_event_id ?? 0)
+    let own = sibOwners.get(sibUid)
+    if (!own) {
+      const a = this.one(OWNER_AGG_SQL, sibUid, 0)
+      own = { ownerId: Number(a?.owner_id ?? 0), ownerAt: Number(a?.owner_at ?? 0) }
+      sibOwners.set(sibUid, own)
     }
+    const newer = own.ownerAt > w.humanAt,
+      resume = newer && isSafetyPause(w.pausedReason)
+    const saved = this.save({
+      ...w,
+      ...(newer ? ZERO : {}),
+      itemUid: sibUid,
+      chatId: String(sib.chat_id),
+      pausedReason: resume ? null : w.pausedReason,
+      ownerEventId: Math.max(own.ownerId, ev),
+      scannedEventId: ev,
+      humanAt: Math.max(w.humanAt, own.ownerAt),
+      updatedAt: now
+    })
+    return resume || isWatchActive(saved) ? [saved] : []
+  }
+
+  private closeWithItem(w: BotPrWatchRecord, now: number): BotPrWatchRecord[] {
+    const saved = this.save({
+      ...w,
+      pausedReason: 'item_closed',
+      awaitingPush: false,
+      updatedAt: now
+    })
+    return isWatchActive(w) ? [saved] : []
+  }
+
+  /** The owner's new activity on the item resumes its watches; any other only moves them along. */
+  private catchUpWithItem(
+    itemUid: string,
+    item: Record<string, unknown>,
+    watches: readonly BotPrWatchRecord[],
+    now: number
+  ): BotPrWatchRecord[] {
     const chatId = String(item.chat_id),
-      stale = openOwned.filter((w) => w.scannedEventId < Number(item.last_event_id ?? 0))
+      stale = watches.filter((w) => w.scannedEventId < Number(item.last_event_id ?? 0))
     const a = stale.length
       ? this.one(OWNER_AGG_SQL, itemUid, Math.min(...stale.map((w) => w.scannedEventId)))
       : undefined
     const maxId = Number(a?.max_id ?? 0),
       ownerId = Number(a?.owner_id ?? 0),
       ownerAt = Number(a?.owner_at ?? 0)
-    for (const w of openOwned) {
+    const changed: BotPrWatchRecord[] = []
+    for (const w of watches) {
       if (ownerId > w.ownerEventId) {
         const resume = isSafetyPause(w.pausedReason)
         const saved = this.save({

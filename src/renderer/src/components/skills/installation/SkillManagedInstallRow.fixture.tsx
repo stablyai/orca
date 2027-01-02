@@ -37,6 +37,7 @@ export const uncheckedDistro = defineFixture({
           details={null}
           versionId=""
           busy={false}
+          mutating={false}
           confirmRemove={false}
           installActive={false}
           editedWarning={false}

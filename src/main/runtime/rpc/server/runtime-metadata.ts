@@ -38,7 +38,7 @@ export async function readRuntimeMetadataAsync(
   return JSON.parse(raw) as RuntimeMetadata
 }
 
-export function clearRuntimeMetadata(userDataPath: string): void {
+function clearRuntimeMetadata(userDataPath: string): void {
   rmSync(getRuntimeMetadataPath(userDataPath), { force: true })
 }
 

@@ -86,7 +86,7 @@ export function isJournalSqlMutatingCommand(command: JournalSqlRequest['command'
   )
 }
 
-export type IdleStopHost = {
+type IdleStopHost = {
   canStop: () => boolean
   isBusy: () => boolean
   currentWorker: () => JournalSqlWorkerHandle | undefined

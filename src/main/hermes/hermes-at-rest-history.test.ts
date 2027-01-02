@@ -291,6 +291,263 @@ async function adoptedChat(sessionId: string, saved: readonly (readonly [string,
 }
 
 describe('Hermes at-rest history refresh', () => {
+  it('keeps a newer subagent transcript out of an adopted chat after compression', async () => {
+    const chat = await adoptedChat('compressed', [['1', 'Before compression']])
+    const { db, providerSessionId } = chat
+    db.exec('ALTER TABLE sessions ADD COLUMN created_source TEXT')
+    db.prepare("UPDATE sessions SET end_reason = 'compression', ended_at = ? WHERE id = ?").run(
+      BASE_TS + 2,
+      providerSessionId
+    )
+    const child = db.prepare(
+      `INSERT INTO sessions (id, source, created_source, parent_session_id, started_at)
+       VALUES (?, 'tui', ?, ?, ?)`
+    )
+    child.run('continuation', 'tui', providerSessionId, BASE_TS + 3)
+    child.run('worker', 'subagent', providerSessionId, BASE_TS + 5)
+    const reply = db.prepare(
+      "INSERT INTO messages (session_id, role, content, timestamp) VALUES (?, 'assistant', ?, ?)"
+    )
+    reply.run(providerSessionId, 'Before compression', BASE_TS + 1)
+    reply.run('continuation', 'Actual continuation', BASE_TS + 4)
+    reply.run('worker', 'Worker reply', BASE_TS + 6)
+
+    await chat.refresh()
+
+    expect((await listAllJournalBodies(chat.opened.journal)).map(bodyText)).toEqual([
+      'Before compression',
+      'Actual continuation'
+    ])
+  })
+
+  it('keeps a slash command in the journal even when the skill exceeds the text limit', async () => {
+    const chat = await adoptedChat('skill-command', [['1', 'Ready']])
+    const { db, providerSessionId } = chat
+    const insert = db.prepare(
+      'INSERT INTO messages(session_id, role, content, timestamp) VALUES (?, ?, ?, ?)'
+    )
+    const header =
+      '[IMPORTANT: The user has invoked the "chart" skill, indicating they want you to follow its instructions. The full skill content is loaded below.]'
+    const marker =
+      'The user has provided the following instruction alongside the skill invocation: '
+    const footer =
+      '[Skill directory: /skills/chart]\nResolve any relative paths in this skill (e.g. `scripts/foo.js`, `templates/config.yaml`) against that directory, then run them with the terminal tool using the absolute path.'
+    const skill = `${header}\n\n${'manual '.repeat(12000)}\n\n${footer}`
+    const configBlock = '[Skill config (from ~/.hermes/config.yaml):\n  theme = dark\n]'
+    const setupBlock =
+      '[Skill setup note: Setup needed before using this skill: missing env $CHART_KEY.]'
+    const filesBlock = [
+      '[This skill has supporting files (paths relative to the skill directory above):]',
+      '- scripts/render.py',
+      '',
+      'Load any of these with skill_view(name="chart", file_path="<path>"), or run scripts directly by absolute path (e.g. `node /skills/chart/scripts/foo.js`).'
+    ].join('\n')
+    const legacyFilesBlock = [
+      '[This skill has supporting files:]',
+      '- scripts/render.py  ->  /skills/chart/scripts/render.py',
+      '',
+      'Load any of these with skill_view(name="chart", file_path="<path>"), or run scripts directly by absolute path (e.g. `node /skills/chart/scripts/foo.js`).'
+    ].join('\n')
+    const planRuntimeNote =
+      '[Runtime note: Save the markdown plan with write_file to this exact relative path inside the active workspace/backend cwd: .hermes/plans/2026-04-01_120000-chart.md]'
+    insert.run(providerSessionId, 'assistant', 'Ready', BASE_TS + 1)
+    insert.run(
+      providerSessionId,
+      'user',
+      `${skill}\n\n${configBlock}\n\n${setupBlock}\n\n${filesBlock}\n\n${marker}Summarize the trend\n[Skill directory: example]\n\n[Runtime note: keep the blue series]`,
+      BASE_TS + 2
+    )
+    // An example inside the manual is not an argument to the bare command.
+    const bare = `${header}\n\n${marker}Example only\n\n${footer}`
+    insert.run(
+      providerSessionId,
+      'user',
+      `${bare}\n\n${configBlock}\n\n${legacyFilesBlock}\n\n${planRuntimeNote}`,
+      BASE_TS + 3
+    )
+    insert.run(
+      providerSessionId,
+      'user',
+      `${bare.replace('"chart"', '"plan"')}\n\n${marker}Ship the release\n\n${planRuntimeNote}`,
+      BASE_TS + 4
+    )
+    insert.run(providerSessionId, 'user', `Quoting: ${header}`, BASE_TS + 5)
+    insert.run(providerSessionId, 'assistant', `${header}\n\nExample`, BASE_TS + 6)
+    // Hermes joins a later prompt to a turn that was never answered.
+    const joinedPrompt = `${bare}\n\nNow plot the sales for March`
+    const joinedSkill = `${bare}\n\n${bare.replace('"chart"', '"other"')}\n\n${marker}Ask of other`
+    const joinedRuntimeNote = `${bare}\n\n[Runtime note: keep the blue series]`
+    const joinedSetupNote = `${bare}\n\n[Skill setup note: keep the blue series]`
+    const joinedLooseConfig = `${bare}\n\n[Skill config (chart)\n  color\n]`
+    const joinedLooseFiles = `${bare}\n\n[This skill has supporting files\n- chart.csv\n\nLoad any of these /scripts/foo.js\`).`
+    insert.run(providerSessionId, 'user', joinedPrompt, BASE_TS + 7)
+    insert.run(providerSessionId, 'assistant', 'Done', BASE_TS + 8)
+    insert.run(providerSessionId, 'user', joinedSkill, BASE_TS + 9)
+    insert.run(providerSessionId, 'user', joinedRuntimeNote, BASE_TS + 10)
+    insert.run(providerSessionId, 'user', joinedSetupNote, BASE_TS + 11)
+    insert.run(providerSessionId, 'user', joinedLooseConfig, BASE_TS + 12)
+    insert.run(providerSessionId, 'user', joinedLooseFiles, BASE_TS + 13)
+
+    await chat.refresh()
+    expect((await listAllJournalBodies(chat.opened.journal)).map(bodyText)).toEqual([
+      'Ready',
+      '/chart Summarize the trend\n[Skill directory: example]\n\n[Runtime note: keep the blue series]',
+      '/chart',
+      '/plan Ship the release',
+      `Quoting: ${header}`,
+      `${header}\n\nExample`,
+      joinedPrompt,
+      'Done',
+      joinedSkill,
+      joinedRuntimeNote,
+      joinedSetupNote,
+      joinedLooseConfig,
+      joinedLooseFiles
+    ])
+  })
+
+  it('imports the original image prompt and keeps gateway notes out of the journal', async () => {
+    const chat = await adoptedChat('image-prompt', [['1', 'Ready']])
+    const { db, providerSessionId } = chat
+    db.exec('ALTER TABLE messages ADD COLUMN display_metadata TEXT')
+    const insert = db.prepare(
+      `INSERT INTO messages(session_id, role, content, timestamp, display_metadata)
+       VALUES (?, ?, ?, ?, ?)`
+    )
+    const user = (n: number, content: string, ask?: string) =>
+      insert.run(
+        providerSessionId,
+        'user',
+        content,
+        BASE_TS + n,
+        JSON.stringify({ typed_ask: ask })
+      )
+    const note = '[Note: the user is replying from the mobile app.]'
+    const image = { type: 'image_url', image_url: { url: 'data:image/png;base64,AA==' } }
+    insert.run(providerSessionId, 'assistant', 'Ready', BASE_TS + 1, null)
+    user(2, `Read the chart\n[screenshot detail=high]\n${note}`, 'Read the chart')
+    user(3, `\u0000json:${JSON.stringify([image, { type: 'text', text: note }])}`, '')
+    user(4, `Attachment\n[screenshot]\n${note}`, 'Compare both charts')
+    user(5, `Quoting a note\n${note}`)
+    const audio = '[audio omitted: not kept in saved history]'
+    user(6, audio, '')
+    const longAsk = 'x'.repeat(65_537)
+    const longParts = [{ type: 'text', text: longAsk }, image, { type: 'text', text: note }]
+    user(7, `\u0000json:${JSON.stringify(longParts)}`, longAsk)
+
+    await chat.refresh()
+    const texts = (await listAllJournalBodies(chat.opened.journal)).map(bodyText)
+    expect(texts.pop()?.slice(-8)).toBe('\n[image]')
+    expect(texts).toEqual([
+      'Ready',
+      'Read the chart\n[screenshot detail=high]',
+      '[image]',
+      'Compare both charts',
+      `Quoting a note\n${note}`,
+      audio
+    ])
+  })
+
+  it('imports the request in a Hermes compaction without recording the handoff as user speech', async () => {
+    const chat = await adoptedChat('handoff', [['1', 'Ready']])
+    const { db, providerSessionId } = chat
+    db.exec('ALTER TABLE messages ADD COLUMN _compressed_summary INTEGER DEFAULT 0')
+    const insert = db.prepare(
+      `INSERT INTO messages(session_id, role, content, timestamp, _compressed_summary)
+       VALUES (?, ?, ?, ?, ?)`
+    )
+    const end =
+      '--- END OF CONTEXT SUMMARY — respond to the message below, not the summary above ---'
+    const summary = `[CONTEXT COMPACTION — REFERENCE ONLY]\n\n${'a'.repeat(70000)}\n\n${end}`
+    const frame =
+      '[STILL IN PROGRESS — this is the active request, restated after the compaction boundary because it was not finished yet. Continue it; do not start over.]'
+    insert.run(providerSessionId, 'assistant', 'Ready', BASE_TS + 1, 0)
+    insert.run(providerSessionId, 'user', `${summary}\n\n${frame}\nCheck the inbox`, BASE_TS + 2, 1)
+    insert.run(providerSessionId, 'assistant', 'Done', BASE_TS + 3, 0)
+    insert.run(providerSessionId, 'user', summary, BASE_TS + 4, 1)
+    const parts = [
+      { type: 'text', text: '[PRIOR CONTEXT — for reference only; not a new message]\n' },
+      { type: 'image_url', image_url: { url: 'data:image/png;base64,YQ==' } },
+      { type: 'text', text: 'Read this too' },
+      { type: 'text', text: `\n\n[END OF PRIOR CONTEXT — COMPACTION SUMMARY BELOW]\n\n${summary}` },
+      { type: 'text', text: `\n\n${frame}\nRead this too` }
+    ]
+    const replayed = [parts[1], { type: 'text', text: `${frame}\nAnd this` }]
+    insert.run(providerSessionId, 'user', `\u0000json:${JSON.stringify(parts)}`, BASE_TS + 5, 1)
+    insert.run(providerSessionId, 'user', `\u0000json:${JSON.stringify(replayed)}`, BASE_TS + 6, 0)
+    insert.run(providerSessionId, 'user', `Quoting a marker\n\n${end}`, BASE_TS + 7, 0)
+
+    await chat.refresh()
+    expect((await listAllJournalBodies(chat.opened.journal)).map(bodyText)).toEqual([
+      'Ready',
+      'Check the inbox',
+      'Done',
+      '[image]\nRead this too',
+      '[image]\nAnd this',
+      `Quoting a marker\n\n${end}`
+    ])
+  })
+
+  it('keeps a Hermes steer with its own words, including when only the sidecar has them', async () => {
+    const chat = await adoptedChat('steer', [['1', 'Ready']])
+    const { db, providerSessionId } = chat
+    db.exec('ALTER TABLE messages ADD COLUMN display_kind TEXT')
+    db.exec('ALTER TABLE messages ADD COLUMN api_content TEXT')
+    db.exec('ALTER TABLE messages ADD COLUMN _compressed_summary INTEGER DEFAULT 0')
+    const insert = db.prepare(
+      `INSERT INTO messages(session_id, role, content, timestamp, display_kind, api_content)
+       VALUES (?, ?, ?, ?, ?, ?)`
+    )
+    const marker = (text: string) =>
+      `[OUT-OF-BAND USER MESSAGE — delivered once]\n${text}\n[/OUT-OF-BAND USER MESSAGE]`
+    const steer = (n: number, text: string, sidecar: string | null) =>
+      insert.run(providerSessionId, 'user', text, BASE_TS + n, 'steer', sidecar)
+    insert.run(providerSessionId, 'assistant', 'Ready', BASE_TS + 1, null, null)
+    insert.run(providerSessionId, 'user', 'List all messages', BASE_TS + 2, null, null)
+    steer(3, marker('Only unread'), marker('Stale'))
+    steer(4, 'List all messages', `Private prefix\n${marker('Include senders')}\nPrivate suffix`)
+    insert.run(providerSessionId, 'user', marker('Quoted'), BASE_TS + 5, null, null)
+    steer(6, 'Keep this', 'Private context')
+    const parts = [{ type: 'text', text: marker('Include dates') }]
+    steer(7, `\u0000json:${JSON.stringify(parts)}`, null)
+    const summary = `[CONTEXT COMPACTION — REFERENCE ONLY]\n\n${marker('Earlier')}\n\n--- END OF CONTEXT SUMMARY — respond to the message below, not the summary above ---\n\n`
+    steer(8, `${summary}${marker('Later')}`, null)
+    insert.run(providerSessionId, 'user', 'Sort by date', BASE_TS + 9, null, null)
+    steer(9, `${summary}Sort by date`, `${summary}Sort by date\n${marker('Newest first')}`)
+    // Older sidecar corrections inherited both the prompt's slot and its timestamp.
+    db.prepare(
+      `UPDATE messages SET display_order = 2, timestamp = ?, message_uid = 'row-' || id
+       WHERE session_id = ? AND content = 'List all messages'`
+    ).run(BASE_TS + 2, providerSessionId)
+    db.prepare('UPDATE messages SET display_order = 9 WHERE timestamp = ?').run(BASE_TS + 9)
+    // Compaction carries a copy of each correction. Hermes gave copies from before UIDs different ones.
+    db.exec('UPDATE messages SET display_order = 100 + id WHERE display_order IS NULL')
+    db.prepare(
+      `INSERT INTO messages(session_id, role, content, timestamp, display_kind, api_content, display_order, message_uid)
+       SELECT session_id, role, content, timestamp, display_kind, api_content, display_order, 'copy-' || id
+       FROM messages WHERE session_id = ? AND display_kind = 'steer' ORDER BY id`
+    ).run(providerSessionId)
+    db.prepare(
+      `UPDATE messages SET active = 0, compacted = 1
+       WHERE session_id = ? AND display_kind = 'steer' AND message_uid NOT LIKE 'copy-%'`
+    ).run(providerSessionId)
+    db.exec("UPDATE messages SET _compressed_summary = 1 WHERE content LIKE '[CONTEXT %'")
+
+    await chat.refresh()
+    expect((await listAllJournalBodies(chat.opened.journal)).map(bodyText)).toEqual([
+      'Ready',
+      'List all messages',
+      'Only unread',
+      'Include senders',
+      marker('Quoted'),
+      'Keep this',
+      'Include dates',
+      'Later',
+      'Sort by date',
+      'Newest first'
+    ])
+  })
+
   it('keeps the original tool output when a later compaction archives its shortened copy', async () => {
     const chat = await adoptedChat('tool-carry', [['1', 'message 1']])
     insertRow(chat.db, chat.providerSessionId, 1)

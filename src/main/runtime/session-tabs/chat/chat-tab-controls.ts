@@ -19,7 +19,7 @@ export type ChatTabDestinations = {
   resolveLocalStructuredSessionSnapshotDestination(worktreeId: string): string | null
 }
 
-export type ChatTabControls = {
+type ChatTabControls = {
   localChatTabs: LocalChatTabs
   personChatTabs: PersonChatTabs
   structuredSessionStartup: StructuredSessionStartup
@@ -46,7 +46,8 @@ export function createChatTabControls(
     refreshPtyRecords: () => tabs.refreshMobileSessionPtyRecords(),
     continueAfterRestoration: (restoration) =>
       recovery().continueAfterStartupRestoration(restoration),
-    restoreTabs: () => restoredChatTabs.restore()
+    restoreTabs: () => restoredChatTabs.restore(),
+    hasCutBotMove: () => host.store?.parts.bots.hasCutMove() ?? false
   })
   const workspaceChatRecords = createWorkspaceChatRecords(deps, structuredSessionStartup)
   const surfaces = chatTabSurfaces(deps, destinations)
@@ -79,6 +80,7 @@ export function createChatTabControls(
     locations: chatHost.structuredSessionLocations,
     getPublication: () => tabs.sessionTabsPublication,
     getStore: () => host.store,
+    savedAtStart: new Set(host.inputs.legacyStructuredSessionTabIds),
     hydrateSavedTabs: () => hydrateSavedTabs(deps),
     takesTabs: (workspaceId) => workspaceTakesTabs(deps, workspaceId),
     applyLayoutCommand: (command) => deps.layout().applyLayoutCommand(command),
@@ -170,6 +172,7 @@ function createWorkspaceChatRecords(
       findLocalWorktree: (worktreeId) =>
         catalog.worktreeCatalog.forHost(worktreeId, LOCAL_EXECUTION_HOST_ID) ??
         catalog.worktreeCatalog.fromId(worktreeId),
+      folderOf: (workspaceId) => catalog.resolveRuntimeWorkspacePath(workspaceId).catch(() => null),
       targetOf: (worktree) => commands().runtimeFileTargets.forWorktree(worktree),
       migrateTabSelections: (worktreeIds) => tabs.migrateClientSessionTabSelections(worktreeIds)
     },

@@ -4,7 +4,7 @@ import {
 } from '#shared/agent-status/process/agent-process-recognition'
 import type { AgentForegroundProcessResolution } from './agent-process'
 
-export type StableForegroundProcess = {
+type StableForegroundProcess = {
   processName: string | null
   /** Agent name to remember for the next degraded read; null clears the memory. */
   lastRecognizedAgent: string | null

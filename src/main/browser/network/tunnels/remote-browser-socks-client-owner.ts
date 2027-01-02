@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import type { Socket } from 'node:net'
-import { app } from 'electron'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { parseProcNetTcpEndpoint, parseProcNetTcpRow } from '../../../ports/linux-proc-net-tcp-rows'
 import {
   darwinSocketOwnerHelperAvailable,
@@ -243,7 +243,7 @@ async function verifyWindowsClientOwner(
   }
   // The browser's own network process may be sandboxed so its token can't be read; it's still ours.
   if ('error' in owner) {
-    return isOwnAppProcess(owner.pid)
+    return (await checkOwnAppProcess(owner.pid))
       ? { allowed: true, unreadableOwnProcess: `pid ${owner.pid}: ${owner.error}` }
       : { allowed: false, reason: 'lookup-failed', detail: owner.error }
   }
@@ -252,16 +252,29 @@ async function verifyWindowsClientOwner(
     : { allowed: false, reason: 'foreign-owner', owner: owner.sid }
 }
 
+let checkOwnAppProcess: (pid: number) => boolean | Promise<boolean> = isOwnAppProcess
+
+export function setDesktopAppProcessCheck(check: ((pid: number) => Promise<boolean>) | null): void {
+  checkOwnAppProcess = check ?? isOwnAppProcess
+}
+
 const OWN_APP_PIDS_TTL_MS = 1_000
 let ownAppPids: { pids: ReadonlySet<number>; readAt: number } | null = null
 
 /** Brief cache for bursts of connections; a miss re-reads so a just-started child isn't refused. */
-function isOwnAppProcess(pid: number): boolean {
+export function isOwnAppProcess(pid: number): boolean {
   const now = Date.now()
   if (ownAppPids && now - ownAppPids.readAt < OWN_APP_PIDS_TTL_MS && ownAppPids.pids.has(pid)) {
     return true
   }
-  ownAppPids = { pids: new Set(app.getAppMetrics().map((metric) => metric.pid)), readAt: now }
+  ownAppPids = {
+    pids: new Set(
+      getAppEnvironment()
+        .getAppMetrics()
+        .map((metric) => metric.pid)
+    ),
+    readAt: now
+  }
   return ownAppPids.pids.has(pid)
 }
 

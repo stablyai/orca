@@ -1,3 +1,5 @@
+import { escapeGlobPath } from '../quick-open/quick-open-filter'
+
 /** Trims whitespace but keeps an escaped trailing space, since a dangling `\` makes rg reject the glob. */
 function trimSearchGlobPattern(pattern: string): string {
   let end = pattern.length
@@ -110,23 +112,56 @@ function rootDotSlashGlob(glob: string): string {
   return rooted === rest || !rooted ? glob : `${negation}/${rooted}`
 }
 
-// Why: macOS often stores names decomposed (NFD) while typed globs are composed (NFC), and rg matches
-// glob bytes exactly; a class is left alone because renormalizing would change its members.
-export function withUnicodeSpellings(globs: string[]): string[] {
-  return globs.flatMap((glob) =>
-    glob.includes('[') ? [glob] : [...new Set([glob, glob.normalize('NFC'), glob.normalize('NFD')])]
+// rg matches bytes. A typed name may be composed (NFC) and the folder on disk decomposed (NFD).
+export function unicodeSearchSpellings(value: string, kind: 'folder' | 'glob'): string[] {
+  const normalize = (form: 'NFC' | 'NFD'): string => {
+    if (kind === 'folder' || !value.includes('[')) {
+      return value.normalize(form)
+    }
+    // Escaped brackets are literal. Keep class members intact, including a leading ']' after negation.
+    return value.replace(/(?:\\.|[^\\[])+|\[[!^]?\]?[^\]]*\]?/gsu, (part) =>
+      part.startsWith('[') ? part : part.normalize(form)
+    )
+  }
+  return [...new Set([value, normalize('NFC'), normalize('NFD')])]
+}
+
+function withUnicodeSpellings(globs: string[]): string[] {
+  return globs.flatMap((glob) => unicodeSearchSpellings(glob, 'glob'))
+}
+
+/** rg rejects a class whose range runs backwards, as `t-i` does in `[post-id]`. */
+function hasBackwardsRange(glob: string): boolean {
+  return [...glob.matchAll(/\\.|\[[!^]?([^\]]+)\]/gs)].some(([, members = '']) =>
+    [...members.matchAll(/(.)-(.)/gsu)].some(
+      ([, first, last]) => (first.codePointAt(0) ?? 0) > (last.codePointAt(0) ?? 0)
+    )
   )
 }
 
+// Why: `[slug]` in a typed path is a route folder far more often than a character class, so it selects both.
+function withLiteralBrackets(globs: string[]): string[] {
+  return globs.flatMap((glob) => {
+    const literal = glob.replace(/\\.|\[[^\]]*\]?|\]/gs, (part) =>
+      part.startsWith('\\') ? part : escapeGlobPath(part)
+    )
+    return literal === glob ? [glob] : hasBackwardsRange(glob) ? [literal] : [glob, literal]
+  })
+}
+
 export function toRgExcludeGlobs(excludePattern: string, withDescendants = false): string[] {
-  const globs = splitSearchGlobPatterns(excludePattern, 'rg').map(rootDotSlashGlob)
+  const globs = withLiteralBrackets(
+    splitSearchGlobPatterns(excludePattern, 'rg').map(rootDotSlashGlob)
+  )
   return withUnicodeSpellings(
     (withDescendants ? globs.flatMap(expandSearchGlob) : globs).map((glob) => `!${glob}`)
   )
 }
 
 export function toRgIncludeGlobs(includePattern: string, withDescendants = false): string[] {
-  const patterns = splitSearchGlobPatterns(includePattern, 'rg').map(rootDotSlashGlob)
+  const patterns = withLiteralBrackets(
+    splitSearchGlobPatterns(includePattern, 'rg').map(rootDotSlashGlob)
+  )
   const globs = patterns.flatMap((pat) => {
     if (!pat.startsWith('!')) {
       return expandSearchGlob(pat)
@@ -141,9 +176,10 @@ export function toRgIncludeGlobs(includePattern: string, withDescendants = false
   return withUnicodeSpellings(globs.map((glob) => (glob.startsWith('#') ? `\\${glob}` : glob)))
 }
 
-/** True for a glob that selects files by extension (`*.ts`, `*.{ts,tsx}`). */
+/** True for a glob that selects files by extension (`*.ts`, `*.{ts,tsx}`, `*.ts*`). */
 export function isFileExtensionGlob(glob: string): boolean {
-  return /^(?:\*\*\/)?\*\.[\w.{},-]+$/.test(glob)
+  // Why: `*.ts*` (ts and tsx) fell to a plain --glob, which lets rg bring back git-ignored files.
+  return /^(?:\*\*\/)?\*\.[\w.{},-]+\*?$/.test(glob)
 }
 
 /** File extensions with trailing exclusions, optionally scoped to one plain folder. */

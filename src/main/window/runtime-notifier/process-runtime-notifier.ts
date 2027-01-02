@@ -53,6 +53,7 @@ export function ensureProcessRuntimeNotifier(
       targets.sendToAllFull('runtime:orchestrationSessionWorkersChanged', { sessionId }),
     peerMailReturned: () => targets.sendToAllFull('runtime:peerMailReturned'),
     mcpServersChanged: () => targets.sendToAllFull('runtime:mcpServersChanged'),
+    threadsChanged: () => targets.sendToAllFull('runtime:threadsChanged'),
     workspaceCleanupRunFinished: (run) =>
       targets.sendToAllFull('workspaceCleanup:runFinished', run),
     codexHistorySizeChanged: () =>
@@ -148,12 +149,18 @@ export function ensureProcessRuntimeNotifier(
       targets.sendToWorktreeTabOwner(worktreeId, tabId, 'ui:terminalSplitEqualized'),
     focusTerminal: (tabId, worktreeId, leafId) =>
       targets.sendTabEvent('ui:focusTerminal', { tabId, worktreeId, leafId }),
-    revealTerminalPane: (target) => {
+    revealTerminalPane: (target, options) => {
       const { worktreeId, tabId, executionHostId } = target
-      const ownerWindow = targets.resolveWindowForWorktreeTab(worktreeId, tabId, executionHostId)
+      const ownerWindow = tabId
+        ? targets.resolveWindowForWorktreeTab(worktreeId, tabId, executionHostId)
+        : targets.resolveWindowForWorktree(worktreeId, executionHostId)
       return ownerWindow
-        ? revealTerminalPaneInWindow(ownerWindow, target, state.windows.replySource, () =>
-            state.windows.raiseWindow(ownerWindow)
+        ? revealTerminalPaneInWindow(
+            ownerWindow,
+            target,
+            state.windows.replySource,
+            () => state.windows.raiseWindow(ownerWindow),
+            options
           )
         : Promise.resolve(false)
     },

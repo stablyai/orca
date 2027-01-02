@@ -1,10 +1,10 @@
-import { parseTerminalAttachmentLaunchResult } from '../../../../../../shared/terminal/pty/lifecycle/terminal-attachment-launch-result'
-import type { RuntimeRpcResponse } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { TERMINAL_MULTIPLEX_STREAM_LIMIT_ERROR } from '../../../../../../shared/terminal/stream/terminal-multiplex-flow-control'
+import { parseTerminalAttachmentLaunchResult } from '#shared/terminal/pty/lifecycle/terminal-attachment-launch-result'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { TERMINAL_MULTIPLEX_STREAM_LIMIT_ERROR } from '#shared/terminal/stream/terminal-multiplex-flow-control'
 import {
   parseTerminalStreamEndVerdict,
   readChannelTerminalStreamEnd
-} from '../../../../../../shared/terminal/stream/terminal-stream-end-verdict'
+} from '#shared/terminal/stream/terminal-stream-end-verdict'
 import { shouldHoldE2eRemoteTerminalEnd } from '../diagnostics/remote-runtime-terminal-e2e-control'
 import { RemoteRuntimeTerminalFlowController } from '../flow-control/remote-runtime-terminal-flow-controller'
 import {
@@ -15,6 +15,8 @@ import {
 import { disposeRemoteTerminalStreamState } from '../remote-terminal-stream-disposal'
 import { isTerminalDriverState } from './remote-terminal-multiplex-event'
 import type { TerminalMultiplexEvent } from './remote-terminal-multiplex-event'
+import type { RemoteRuntimeMultiplexedTerminalCallbacks } from '../remote-terminal-stream-contracts'
+import type { RemoteRuntimeMultiplexedTerminalState } from '../remote-terminal-stream-state'
 import { unwrapRuntimeRpcResult } from '../../../rpc/calls/runtime-rpc-result'
 import { translate } from '@/i18n/i18n'
 
@@ -89,11 +91,7 @@ export abstract class RemoteRuntimeTerminalResponseController extends RemoteRunt
       endedOnChannel = true
       this.onSharedStreamCut?.(this.environmentId)
     }
-    const stream = this.soleTerminal
-      ? this.streams.values().next().value
-      : channelEnd // no relay renumbers its nested id
-        ? this.streams.get(channelEnd.streamId)
-        : this.eventStreamIds.find(event, event.streamId, this.streams)
+    const stream = this.streamOfEvent(event, event.streamId, channelEnd !== null)
     if (!stream) {
       return
     }
@@ -102,95 +100,132 @@ export abstract class RemoteRuntimeTerminalResponseController extends RemoteRunt
       return
     }
     if (event.type === 'subscribed') {
-      const capabilities = parseSubscribedCapabilities(event.capabilities)
-      if (
-        capabilities.ackOutputSourceRanges &&
-        typeof event.streamGeneration === 'string' &&
-        event.streamGeneration.length > 0
-      ) {
-        stream.acknowledgeOutputSourceRanges = true
-        stream.streamGeneration = event.streamGeneration
-      }
-      stream.supportsOutputPause = capabilities.outputPause
-      stream.supportsPausedOutputDropNotice = capabilities.outputPauseDropNotice
-      // Why require the ledger id: without it a runtime restart could not be told apart, and replay would run input twice.
-      stream.inputLedgerId =
-        capabilities.inputAck &&
-        typeof event.inputLedgerId === 'string' &&
-        event.inputLedgerId.length > 0
-          ? event.inputLedgerId
-          : null
-      stream.supportsInputAck = stream.inputLedgerId !== null
-      stream.supportsOutputCadence = capabilities.outputCadence
-      this.syncOutputCadence(stream)
-      if (capabilities.previewPhoneFit) {
-        stream.callbacks.onPreviewPhoneFitCapability?.()
-      }
-      if (stream.supportsOutputPause) {
-        stream.callbacks.onOutputPauseCapability?.()
-      }
-      if (!stream.initialSnapshotReceived) {
-        stream.callbacks.onSubscribeAcknowledged?.(
-          event.terminal === stream.terminal
-            ? parseTerminalAttachmentLaunchResult(event.launchResult)
-            : undefined
-        )
-      }
+      this.acceptSubscription(stream, event)
     } else if (event.type === 'end') {
-      disposeRemoteTerminalStreamState(
-        stream,
-        translate('auto.runtime.remoteTerminal.streamEnded', 'Remote terminal stream ended.')
-      )
-      this.removeStream(stream)
-      if (stream.capacityRejected) {
-        if (stream.callbacks.onTransportClose) {
-          stream.callbacks.onTransportClose({ recoverable: true, retryWithBackoff: true })
-        } else {
-          stream.callbacks.onError?.(TERMINAL_MULTIPLEX_STREAM_LIMIT_ERROR)
-        }
-      } else {
-        stream.callbacks.onEnd?.(parseTerminalStreamEndVerdict(event.verdict), endedOnChannel)
-      }
-      this.closeIfIdle()
+      this.endStream(stream, event.verdict, endedOnChannel)
     } else if (event.type === 'error') {
-      const message =
+      this.failStreamRequest(
+        stream,
         typeof event.message === 'string' ? event.message : 'Remote terminal stream failed.'
-      if (message === TERMINAL_MULTIPLEX_STREAM_LIMIT_ERROR) {
-        stream.capacityRejected = true
-        return
-      }
-      clearSnapshot(stream)
-      rejectPendingSnapshotRequest(stream, message)
-      // Binary Error can drop under backpressure; reliable errors must dispatch/release resync, never disarm watchdog with gate still shut.
-      if (stream.resyncPendingSend) {
-        this.sendDeferredResyncSnapshot(stream)
-      } else {
-        clearResyncTimer(stream)
-        stream.resyncInFlight = false
-      }
-      stream.callbacks.onError?.(message)
+      )
     } else if (event.type === 'fit-override-changed') {
-      if (
-        (event.mode !== 'mobile-fit' &&
-          event.mode !== 'remote-desktop-fit' &&
-          event.mode !== 'desktop-fit') ||
-        typeof event.cols !== 'number' ||
-        typeof event.rows !== 'number' ||
-        // Restarted hosts can publish 0x0 before learning grid; rejecting that hold prevents a one-cell pane whose keys never reach shell.
-        (event.mode !== 'desktop-fit' && (event.cols <= 0 || event.rows <= 0))
-      ) {
-        return
+      const fitOverride = readFitOverride(event)
+      if (fitOverride) {
+        stream.callbacks.onFitOverrideChanged?.(fitOverride)
       }
-      stream.callbacks.onFitOverrideChanged?.({
-        mode: event.mode,
-        cols: event.cols,
-        rows: event.rows
-      })
-    } else if (event.type === 'driver-changed') {
-      if (!isTerminalDriverState(event.driver)) {
-        return
-      }
+    } else if (event.type === 'driver-changed' && isTerminalDriverState(event.driver)) {
       stream.callbacks.onDriverChanged?.(event.driver)
     }
   }
+
+  private streamOfEvent(
+    event: TerminalMultiplexEvent,
+    streamId: number,
+    isChannelEnd: boolean
+  ): RemoteRuntimeMultiplexedTerminalState | undefined {
+    if (this.soleTerminal) {
+      return this.streams.values().next().value
+    }
+    // No relay renumbers the id nested in a channel's end.
+    return isChannelEnd
+      ? this.streams.get(streamId)
+      : this.eventStreamIds.find(event, streamId, this.streams)
+  }
+
+  private acceptSubscription(
+    stream: RemoteRuntimeMultiplexedTerminalState,
+    event: Record<string, unknown>
+  ): void {
+    const capabilities = parseSubscribedCapabilities(event.capabilities)
+    if (
+      capabilities.ackOutputSourceRanges &&
+      typeof event.streamGeneration === 'string' &&
+      event.streamGeneration.length > 0
+    ) {
+      stream.acknowledgeOutputSourceRanges = true
+      stream.streamGeneration = event.streamGeneration
+    }
+    stream.supportsOutputPause = capabilities.outputPause
+    stream.supportsPausedOutputDropNotice = capabilities.outputPauseDropNotice
+    // Why require the ledger id: without it a runtime restart could not be told apart, and replay would run input twice.
+    stream.inputLedgerId =
+      capabilities.inputAck &&
+      typeof event.inputLedgerId === 'string' &&
+      event.inputLedgerId.length > 0
+        ? event.inputLedgerId
+        : null
+    stream.supportsInputAck = stream.inputLedgerId !== null
+    stream.supportsOutputCadence = capabilities.outputCadence
+    this.syncOutputCadence(stream)
+    if (capabilities.previewPhoneFit) {
+      stream.callbacks.onPreviewPhoneFitCapability?.()
+    }
+    if (stream.supportsOutputPause) {
+      stream.callbacks.onOutputPauseCapability?.()
+    }
+    if (!stream.initialSnapshotReceived) {
+      stream.callbacks.onSubscribeAcknowledged?.(
+        event.terminal === stream.terminal
+          ? parseTerminalAttachmentLaunchResult(event.launchResult)
+          : undefined
+      )
+    }
+  }
+
+  private endStream(
+    stream: RemoteRuntimeMultiplexedTerminalState,
+    verdict: unknown,
+    endedOnChannel: boolean
+  ): void {
+    disposeRemoteTerminalStreamState(
+      stream,
+      translate('auto.runtime.remoteTerminal.streamEnded', 'Remote terminal stream ended.')
+    )
+    this.removeStream(stream)
+    if (!stream.capacityRejected) {
+      stream.callbacks.onEnd?.(parseTerminalStreamEndVerdict(verdict), endedOnChannel)
+    } else if (stream.callbacks.onTransportClose) {
+      stream.callbacks.onTransportClose({ recoverable: true, retryWithBackoff: true })
+    } else {
+      stream.callbacks.onError?.(TERMINAL_MULTIPLEX_STREAM_LIMIT_ERROR)
+    }
+    this.closeIfIdle()
+  }
+
+  private failStreamRequest(stream: RemoteRuntimeMultiplexedTerminalState, message: string): void {
+    if (message === TERMINAL_MULTIPLEX_STREAM_LIMIT_ERROR) {
+      stream.capacityRejected = true
+      return
+    }
+    clearSnapshot(stream)
+    rejectPendingSnapshotRequest(stream, message)
+    // Binary Error can drop under backpressure; reliable errors must dispatch/release resync, never disarm watchdog with gate still shut.
+    if (stream.resyncPendingSend) {
+      this.sendDeferredResyncSnapshot(stream)
+    } else {
+      clearResyncTimer(stream)
+      stream.resyncInFlight = false
+    }
+    stream.callbacks.onError?.(message)
+  }
+}
+
+type FitOverride = Parameters<
+  NonNullable<RemoteRuntimeMultiplexedTerminalCallbacks['onFitOverrideChanged']>
+>[0]
+
+function readFitOverride(event: Record<string, unknown>): FitOverride | null {
+  const { mode, cols, rows } = event
+  if (
+    (mode !== 'mobile-fit' && mode !== 'remote-desktop-fit' && mode !== 'desktop-fit') ||
+    typeof cols !== 'number' ||
+    typeof rows !== 'number'
+  ) {
+    return null
+  }
+  // Restarted hosts can publish 0x0 before learning grid; rejecting that hold prevents a one-cell pane whose keys never reach shell.
+  if (mode !== 'desktop-fit' && (cols <= 0 || rows <= 0)) {
+    return null
+  }
+  return { mode, cols, rows }
 }

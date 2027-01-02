@@ -5,16 +5,13 @@ import { translate } from '@/i18n/i18n'
 import { cn } from '@/lib/class-names'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { useStructuredAgentSessionRead } from '../../native-chat/session/structured/read/use-structured-agent-session-read'
+import { holdsEveryReply } from '../../native-chat/session/structured/read/streamed-reply-hold'
 import { projectStructuredAgentSessionMessages } from '@/runtime/native-chat/session-read/structured-agent-session-message-projection'
 import { nativeChatToolRowVerb } from '../../native-chat/tools/lines/native-chat-tool-line-label'
 import { NativeChatToolIcon } from '../../native-chat/tools/lines/NativeChatToolIcon'
-import { nativeChatToolLineLabel } from '../../../../../shared/native-chat/tools/native-chat-tool-line-label'
-import {
-  LOOK_STEPS_SHOWN,
-  lookSteps,
-  type LookStep
-} from '../../../../../shared/bots/look-around/bot-look-steps'
-import { orcaCliDisplayToolInput } from '../../../../../shared/cli/orca-cli-display-command'
+import { nativeChatToolLineLabel } from '#shared/native-chat/tools/native-chat-tool-line-label'
+import { LOOK_STEPS_SHOWN, lookSteps, type LookStep } from '#shared/bots/look-around/bot-look-steps'
+import { orcaCliDisplayToolInput } from '#shared/cli/orca-cli-display-command'
 import { GitHubIcon } from '../../icons/GitHubIcon'
 import { LinearIcon } from '../../icons/LinearIcon'
 import { SlackIcon } from '../../icons/SlackIcon'
@@ -101,7 +98,8 @@ export function BotLookSteps({
   const { state } = useStructuredAgentSessionRead({
     sessionId,
     target: botTarget(bot),
-    isViewed: false
+    isViewed: false,
+    mayHoldReply: holdsEveryReply
   })
   const steps = useMemo(
     () =>

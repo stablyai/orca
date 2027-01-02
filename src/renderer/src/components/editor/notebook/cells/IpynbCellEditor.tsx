@@ -1,3 +1,4 @@
+import { MONACO_BASE_OPTIONS } from '@/components/editor/monaco/monaco-base-options'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import type { Components } from 'react-markdown'
 import type { editor } from 'monaco-editor'
@@ -21,6 +22,7 @@ import { installIpynbSelectionScroll } from './ipynb-selection-scroll'
 import type { IpynbCell } from '@/lib/editor/notebook/ipynb-parse'
 import type { IpynbEditingCell } from '../document/useIpynbEditingCell'
 import { MarkdownPreviewBody } from '../../markdown-preview/render-tree/MarkdownPreviewBody'
+import { MarkdownPreviewTable } from '../../markdown-preview/render-tree/MarkdownPreviewTable'
 import { useMarkdownCodeCssHighlights } from '@/lib/markdown/markdown-code-css-highlights'
 import { IPYNB_MARKDOWN_CELL_COMPONENTS, IpynbCellAttachments } from './IpynbMarkdownImage'
 import { IpynbMarkdownLink } from './IpynbMarkdownLink'
@@ -28,7 +30,10 @@ import { useMonacoColorizedLines } from '../../monaco/MonacoCodeExcerpt'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import { useMonacoTheme } from '@/lib/editor/appearance/use-monaco-theme'
 
-const OUTPUT_MARKDOWN_COMPONENTS: Components = { a: IpynbMarkdownLink }
+const OUTPUT_MARKDOWN_COMPONENTS: Components = {
+  a: IpynbMarkdownLink,
+  table: MarkdownPreviewTable
+}
 // Share preview/editor box metrics to avoid shifts on activation.
 const CODE_LAYOUT = { lineHeight: 20, paddingY: 4, paddingX: 12 } as const
 // Fixed rows keep colorized blank lines one line tall; preflight gives <code> its own font.
@@ -267,7 +272,7 @@ function IpynbSourceEditor({
     // Notebook sources use \n, but on Windows Monaco starts text without line breaks on CRLF.
     model.setEOL(monaco.editor.EndOfLineSequence.LF)
     const editorInstance = monaco.editor.create(container, {
-      dropIntoEditor: { enabled: false },
+      ...MONACO_BASE_OPTIONS,
       model,
       readOnly: !cell.editable,
       automaticLayout: true,
@@ -365,16 +370,23 @@ function IpynbSourceEditor({
       }
     })
     // Escape closes an open widget first; only a bare Escape leaves the cell.
-    // Monaco's commands fire in every editor and outlive this one, so match the editor too.
-    editorInstance.addCommand(
-      monaco.KeyCode.Escape,
-      () => callbacksRef.current.onEscape(),
-      `editorId == '${editorInstance.getId()}' && !suggestWidgetVisible && !findWidgetVisible && !parameterHintsVisible`
-    )
+    // editor.addCommand can't be removed and keeps the closed editor alive. These fire in every editor, so match this one.
+    const leaveCellCommandId = `orca.leaveNotebookCell.${editorInstance.getId()}`
+    const leaveCellCommand = monaco.editor.addCommand({
+      id: leaveCellCommandId,
+      run: () => callbacksRef.current.onEscape()
+    })
+    const leaveCellKeybinding = monaco.editor.addKeybindingRule({
+      keybinding: monaco.KeyCode.Escape,
+      command: leaveCellCommandId,
+      when: `editorId == '${editorInstance.getId()}' && !suggestWidgetVisible && !findWidgetVisible && !parameterHintsVisible`
+    })
     const cleanupFindShortcut = installMonacoEditorFindShortcut(editorInstance)
     return () => {
       window.removeEventListener('focus', deactivateUnlessFocusReturned)
       cleanupFindShortcut()
+      leaveCellKeybinding.dispose()
+      leaveCellCommand.dispose()
       editorInstance.dispose()
       model.dispose()
       editorRef.current = null

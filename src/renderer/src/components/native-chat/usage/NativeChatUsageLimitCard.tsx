@@ -4,17 +4,17 @@ import { GaugeMaxIcon } from '@/components/icons/GaugeMaxIcon'
 import { Collapse } from '@/components/ui/collapse'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { getIntlLocaleForCopy } from '@/i18n/i18n'
+import { getIntlLocaleForCopy, systemHourCycle } from '@/i18n/i18n'
 import { validResetAt } from '@/components/status-bar/usage/usage-reset-caption'
 import { NativeChatDockJoinedCardFrame } from '../pane/dock/native-chat-dock-joined-card'
-import type { NativeChatTextBlock } from '../../../../../shared/native-chat/native-chat-types'
-import type { AgentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureSentence } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
+import type { NativeChatTextBlock } from '#shared/native-chat/native-chat-types'
+import type { AgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureSentence } from '#shared/agent-session/failures/agent-session-failure-words'
 import {
   formatUsageLimitResetClock,
   isUsageLimitResetToday,
   usageLimitModelFamily
-} from '../../../../../shared/agent-session/failures/agent-session-usage-limit'
+} from '#shared/agent-session/failures/agent-session-usage-limit'
 import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
 import { useNativeChatOrcaStopView } from '../messages/notices/native-chat-orca-stop-context'
 import { ProviderFrameRow } from '../messages/diagnostics/NativeChatProviderDetails'
@@ -28,6 +28,7 @@ import { useUsageLimitContinueClock, useUsageLimitLocalDay } from './use-usage-l
 import { usageLimitNoticeCopyText } from './native-chat-usage-limit-copy-text'
 import { usageLimitRowWords, type UsageLimitPhase } from './native-chat-usage-limit-row-words'
 import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
+import { cn } from '@/lib/class-names'
 import {
   restoreUsageLimitFocus,
   UsageLimitAutoContinueTool,
@@ -61,12 +62,12 @@ async function copyUsageLimitError(
 function formatCardClock(at: number, copyKey: string, short = false): string {
   const locale = getIntlLocaleForCopy(copyKey)
   return formatUsageLimitResetClock(at, undefined, locale, {
-    hour24: locale.toLowerCase().startsWith('zh'),
+    hour24: locale.toLowerCase().startsWith('zh') && systemHourCycle !== 'h12',
     short
   })
 }
 
-export type UsageLimitCardProps = {
+type UsageLimitCardProps = {
   block: NativeChatTextBlock
   failure: AgentSessionFailureFact
   agentName?: string
@@ -104,7 +105,7 @@ export function NativeChatUsageLimitCard({
   const manualAt = validResetAt(view.usageLimitContinueAt ?? limit?.resetsAt) ?? undefined
   const passed = useUsageLimitContinueClock(manualAt)
   // Continue can apply before the provider's reset (an account switch); only the reset itself
-  // says the agent has usage again. Also wake on local day/zone changes for schedule-only cards.
+  // says the limit has reset. Also wake on local day/zone changes for schedule-only cards.
   const resetAt = validResetAt(limit?.resetsAt) ?? undefined
   const resetIsManual = resetAt === manualAt
   const secondaryWakeAt =
@@ -176,6 +177,7 @@ export function NativeChatUsageLimitCard({
       sameTime,
       actionable,
       limitedAccount,
+      window: limit?.window,
       ...(limit?.window === 'weeklyModel'
         ? { modelLimit: modelFamily ? { family: modelFamily } : {} }
         : {})
@@ -299,7 +301,12 @@ export function NativeChatUsageLimitCard({
           aria-hidden="true"
           className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 leading-tight"
         >
-          <span className="max-w-full truncate font-semibold text-chat-foreground">
+          <span
+            className={cn(
+              'max-w-full font-semibold text-chat-foreground',
+              phase === 'ready' ? 'text-balance wrap-anywhere' : 'truncate'
+            )}
+          >
             {words.title}
           </span>
           {words.subline ? (
@@ -334,7 +341,11 @@ export function NativeChatUsageLimitCard({
               <>
                 {actions?.account ? <span className="contents">{actions.account}</span> : null}
                 {autoSwitchButton && shownClockAuto ? (
-                  <UsageLimitAutoSwitchButton auto={shownClockAuto} disabled={!actionable} />
+                  <UsageLimitAutoSwitchButton
+                    auto={shownClockAuto}
+                    agent={actions?.agent}
+                    disabled={!actionable}
+                  />
                 ) : shownClockAuto ? (
                   // Locally, a host still loading or yet to publish offers the setting as "off".
                   <UsageLimitAutoContinueTool
@@ -342,6 +353,7 @@ export function NativeChatUsageLimitCard({
                     autoTime={cancelAutoTime ?? autoTime}
                     ownResetTime={ownResetTime}
                     canAutoSwitch={showResumeMenu}
+                    agent={actions?.agent}
                     disabled={!actionable}
                     closing={closing}
                     portalOwnerId={portalOwnerId}

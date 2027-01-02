@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native'
 import { Check, ChevronDown, MessageSquare, Search } from 'lucide-react-native'
 import {
@@ -6,13 +6,13 @@ import {
   compactSourceControlTree,
   flattenSourceControlTree,
   type SourceControlTreeNode
-} from '../../../../../src/shared/source-control/listing/source-control-tree'
-import { STATUS_LABELS } from '../../../../../src/shared/git/status/git-status-labels'
+} from '#shared/source-control/listing/source-control-tree'
+import { STATUS_LABELS } from '#shared/git/status/git-status-labels'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery
-} from '../../../../../src/shared/quick-open/quick-open-path-search'
-import { foldSearchText } from '../../../../../src/shared/locale-lowercase-index'
+  toSearchWords
+} from '#shared/quick-open/quick-open-path-search'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import {
   mobileDiffReviewItemSubtitle,
@@ -32,6 +32,8 @@ import {
   MobileDiffLineStats,
   ViewedCheckbox
 } from './MobileDiffReviewFileSummary'
+import { dragDismissesKeyboard } from '../../../platform/keyboard/drag-dismisses-keyboard'
+import { SearchScroll } from '../../../components/list/SearchScroll'
 
 type TreeEntry = { path: string; item: MobileDiffReviewQueueItem }
 
@@ -60,15 +62,15 @@ export function MobileDiffReviewFilesSheet({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [query, setQuery] = useState('')
+  const list = useRef<FlatList<(typeof rows)[number]>>(null)
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
   const rows = useMemo(() => {
-    const composedQuery = toComposedSearchQuery(foldSearchText(query.trim()))
+    const words = toSearchWords(query)
     const entries: TreeEntry[] = queue
-      .filter(
-        (item) =>
-          !composedQuery.lower ||
-          includesComposedSearchText(foldSearchText(item.filePath), composedQuery)
-      )
+      .filter(({ filePath, oldPath }) => {
+        const text = foldSearchText(`${filePath}\n${oldPath ?? ''}`)
+        return words.every((word) => includesComposedSearchText(text, word))
+      })
       .map((item) => ({ path: item.filePath, item }))
     // Folders come first, as on desktop; files inside a folder keep the queue's next/previous order.
     const order = new Map(queue.map((item, index) => [item.key, index]))
@@ -79,7 +81,7 @@ export function MobileDiffReviewFilesSheet({
     )
     return flattenSourceControlTree(
       compactSourceControlTree(tree),
-      composedQuery.lower ? new Set() : collapsed
+      words.length > 0 ? new Set() : collapsed
     )
   }, [collapsed, query, queue])
 
@@ -108,10 +110,12 @@ export function MobileDiffReviewFilesSheet({
         style={styles.search}
       />
       <FlatList
+        ref={list}
         data={rows}
         // A path can be both staged and unstaged in the all-files queue; the queue key tells them apart.
         keyExtractor={(row) => (row.type === 'file' ? row.entry.item.key : row.key)}
         keyboardShouldPersistTaps="handled"
+        {...dragDismissesKeyboard()}
         renderItem={({ item: row }) =>
           row.type === 'directory' ? (
             <FolderRow
@@ -137,6 +141,7 @@ export function MobileDiffReviewFilesSheet({
           />
         }
       />
+      <SearchScroll query={query} list={list} />
     </View>
   )
 }
@@ -157,6 +162,7 @@ function FolderRow({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ expanded }}
+      aria-expanded={expanded}
       style={({ pressed }) => [
         styles.folderRow,
         { paddingLeft: spacing.lg + node.depth * INDENT },
@@ -201,6 +207,8 @@ function FileRow({
         // One path can be both staged and unstaged, so the label names which one this row opens.
         accessibilityLabel={`${item.filePath}, ${mobileDiffReviewItemSubtitle(item.scope, t)}`}
         accessibilityState={{ selected: current }}
+        // The page reads only the aria form.
+        aria-current={current || undefined}
         style={({ pressed }) => [styles.fileMain, pressed && pressedStyle]}
       >
         <Text style={[styles.status, { color: statusColor(item.status, colors) }]}>

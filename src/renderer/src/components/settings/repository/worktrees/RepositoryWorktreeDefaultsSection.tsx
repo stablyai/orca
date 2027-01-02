@@ -1,7 +1,7 @@
 import { useId, useRef } from 'react'
 import { toast } from 'sonner'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { Button } from '../../../ui/button'
 import { Label } from '../../../ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
@@ -9,13 +9,14 @@ import { BaseRefPicker } from '../../../source-control/BaseRefPicker'
 import { RepoSettingsDraftInput } from '../RepositorySettingsDraftInput'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { getRepositoryGitWorktreeSearchMetadata } from './repository-git-worktree-search-entries'
+import { useHostWorkspaceDirectory } from './use-host-workspace-directory'
 import { useTranslate } from '@/i18n/use-translate'
 import { typedPathForHostOrRefuse } from '@/runtime/hosts/wsl/typed-wsl-host-path-refusal'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   effectiveExternalWorktreeVisibility,
   isLegacyRepoForExternalWorktreeVisibility
-} from '../../../../../../shared/worktree/visibility/external-worktree-visibility'
+} from '#shared/worktree/visibility/external-worktree-visibility'
 
 type RepositoryWorktreeDefaultsUpdate = Pick<Repo, 'worktreeBasePath' | 'worktreeBaseRef'> & {
   externalWorktreeVisibility?: Repo['externalWorktreeVisibility'] | null
@@ -41,6 +42,7 @@ export function RepositoryWorktreeDefaultsSection({
 }: RepositoryWorktreeDefaultsSectionProps): React.JSX.Element {
   const t = useTranslate()
   const selectId = useId()
+  const hostWorkspaceDirectory = useHostWorkspaceDirectory(repo, settings)
   const editedLocationRepoRef = useRef<string | null>(null)
   const {
     identity: [externalWorktreesSearch, baseSearch, locationSearch]
@@ -67,6 +69,19 @@ export function RepositoryWorktreeDefaultsSection({
     }
     await refreshRepo(repo.id)
   }
+  const baseLabel = t('auto.components.settings.RepositoryPane.38df44846b', 'Default worktree base')
+  const locationLabel = t('auto.components.settings.RepositoryPane.5ff7788414', 'Worktree location')
+  const saveField = async (
+    updates: Partial<RepositoryWorktreeDefaultsUpdate>,
+    field: string
+  ): Promise<void> => {
+    if ((await updateRepo(repo.id, updates)) === false) {
+      // Names both, because the answer can come after its page was left.
+      toast.error(t('sessionHistory.settings.saveError', 'Could not save. Try again.'), {
+        description: `${repo.displayName} · ${field}`
+      })
+    }
+  }
   const saveLocation = async (text: string): Promise<void> => {
     // Saving makes the host create the folder, so a visit without an edit saves nothing.
     if (editedLocationRepoRef.current !== repo.id) {
@@ -81,7 +96,7 @@ export function RepositoryWorktreeDefaultsSection({
     if (worktreeBasePath === (repo.worktreeBasePath?.trim() || undefined)) {
       return
     }
-    await updateRepo(repo.id, { worktreeBasePath })
+    await saveField({ worktreeBasePath }, locationLabel)
   }
   return (
     <>
@@ -167,8 +182,8 @@ export function RepositoryWorktreeDefaultsSection({
           repoId={repo.id}
           hostId={getRepoExecutionHostId(repo)}
           currentBaseRef={repo.worktreeBaseRef}
-          onSelect={(ref) => updateRepo(repo.id, { worktreeBaseRef: ref })}
-          onUsePrimary={() => updateRepo(repo.id, { worktreeBaseRef: undefined })}
+          onSelect={(ref) => void saveField({ worktreeBaseRef: ref }, baseLabel)}
+          onUsePrimary={() => void saveField({ worktreeBaseRef: undefined }, baseLabel)}
         />
       </SearchableSetting>
 
@@ -191,7 +206,7 @@ export function RepositoryWorktreeDefaultsSection({
               type="button"
               variant="ghost"
               size="sm"
-              onClick={() => updateRepo(repo.id, { worktreeBasePath: undefined })}
+              onClick={() => void saveField({ worktreeBasePath: undefined }, locationLabel)}
             >
               {t('auto.components.settings.RepositoryPane.077dc18a4a', 'Use global')}
             </Button>
@@ -200,7 +215,7 @@ export function RepositoryWorktreeDefaultsSection({
         <RepoSettingsDraftInput
           repoId={repo.id}
           storeValue={repo.worktreeBasePath ?? ''}
-          placeholder={settings?.workspaceDir ?? ''}
+          placeholder={hostWorkspaceDirectory}
           onTextChange={() => {
             editedLocationRepoRef.current = repo.id
           }}

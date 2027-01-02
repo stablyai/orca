@@ -1,9 +1,8 @@
-import React, { Suspense, useState } from 'react'
+import React, { Suspense } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { useLanguageReadiness } from '@/i18n/language-readiness'
-import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
-import { selectOnboardingSettled } from '@/store/onboarding/onboarding-settled-gate'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 
 const LazyLanguagePackDiscoveryController = lazyWithRetry(
   () =>
@@ -14,11 +13,9 @@ const LazyLanguagePackDiscoveryController = lazyWithRetry(
 )
 
 export function LanguagePackDiscoveryHost({
-  onboardingKnown,
-  onboardingVisible
+  nudgesAllowed
 }: {
-  onboardingKnown: boolean
-  onboardingVisible: boolean
+  nudgesAllowed: boolean
 }): React.JSX.Element | null {
   const settingsEligible = useAppStoreKey(
     'settings',
@@ -27,26 +24,9 @@ export function LanguagePackDiscoveryHost({
       settings?.uiLanguage === 'system' &&
       Boolean(settings.pluginSystemEnabled)
   )
-  const persistedUIReady = useAppStoreKey('persistedUIReady')
-  // New users get this after onboarding settles; picking a language in the wizard already leaves 'system'.
-  const onboardingSettled = useAppStoreFields(
-    ['persistedUIReady', 'onboardingSettled'],
-    selectOnboardingSettled
-  )
   const detectionStatus = useLanguageReadiness((state) => state.detection?.status)
-  const [suppressedForOnboarding, setSuppressedForOnboarding] = useState(onboardingVisible)
-  if (onboardingVisible && !suppressedForOnboarding) {
-    setSuppressedForOnboarding(true)
-  }
-
-  const eligible =
-    onboardingKnown &&
-    persistedUIReady &&
-    onboardingSettled &&
-    !onboardingVisible &&
-    !suppressedForOnboarding &&
-    settingsEligible &&
-    detectionStatus === 'unsupported'
+  // Picking a language in the wizard already leaves 'system'.
+  const eligible = nudgesAllowed && settingsEligible && detectionStatus === 'unsupported'
   const shouldMount = useLatchedOpen(eligible)
 
   if (!shouldMount) {
@@ -54,11 +34,7 @@ export function LanguagePackDiscoveryHost({
   }
   return (
     <Suspense fallback={null}>
-      <LazyLanguagePackDiscoveryController
-        onboardingKnown={onboardingKnown}
-        onboardingVisible={onboardingVisible}
-        suppressedForOnboarding={suppressedForOnboarding}
-      />
+      <LazyLanguagePackDiscoveryController eligible={eligible} />
     </Suspense>
   )
 }

@@ -25,7 +25,7 @@ import {
 /** `1` or `0` replaces the host's switch, for tests and support. */
 const SERVER_BUN_DAEMON_ENV = 'ORCA_SERVER_BUN_DAEMON'
 
-export type ServerDaemonHost = {
+type ServerDaemonHost = {
   entryPath: string
   /** Runs the daemon now. */
   nodePartnerExecPath?: string

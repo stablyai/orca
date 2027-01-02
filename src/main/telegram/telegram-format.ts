@@ -1,6 +1,7 @@
 // Markdown -> Telegram HTML converter, phone-friendly table cards, and balanced 4,096-char chunker.
 import { replaceInlineCodeSpans } from '../../shared/markdown/markdown-inline-code-spans'
 import { nestEmphasisTags } from './telegram-emphasis-nesting'
+import { findTextBreak } from '../local-connectors/text-break'
 import { readFencedCodeBlock } from './telegram-markdown-code'
 import {
   decodeMarkdownAddress,
@@ -9,9 +10,11 @@ import {
   releaseMarkdownEscapes
 } from './telegram-markdown-escapes'
 import { replaceInlineLinks } from '../../shared/markdown/markdown-inline-links'
+import { markdownPlainText } from '#shared/markdown/markdown-plain-text'
 import { GLOB_DOUBLE_STAR_PATTERN } from '../../shared/markdown/markdown-glob-stars'
 
 export const TELEGRAM_MAX_MESSAGE_CHARS = 4096
+const REPLY_SUMMARY_SCAN_CHARS = 16 * 1024
 export const TELEGRAM_MAX_CAPTION_CHARS = 1024
 export const TELEGRAM_REPLY_DOCUMENT_THRESHOLD_BYTES = 12 * 1024
 export const TELEGRAM_REPLY_DOCUMENT_MAX_CHUNKS = 3
@@ -38,11 +41,20 @@ const BOLD = new RegExp(
   String.raw`(?!${GLOB_DOUBLE_STAR_PATTERN}|${MATH_STARS})\*\*(?=[^\s*])((?:${GLOB_DOUBLE_STAR_PATTERN}|(?!\*\*).)+)(?<=\S)(?!${GLOB_DOUBLE_STAR_PATTERN})\*\*`,
   'gs'
 )
+const ADDRESS = String.raw`:\/\/(?:[^\s<>"\u201C\u201D\u201E\u00AB\u00BB\u300C\u300D\u300E\u300F\u300A\u300B\u3010\u3011\uFF08\uFF09\uFF0C\u3002\u3001\uFF1B\uFF01\uFF1F\u2026\u2014\u2013]|[\u2014\u2013](?![*_]))*`
 // Italics beside a quotation mark, dash or bracket: `"*Dune*"`. They hold no quotation mark and start
 // and end with a letter or digit, so quoted globs (`"*.ts" or "test*"`) stay text. An address is matched
 // first and whole, so nothing inside it is read as italics; nor is a bracketed file name (`src/[_draft_].ts`).
 const PUNCTUATED_ITALIC = new RegExp(
-  String.raw`:\/\/(?:[^\s<>"\u201C\u201D\u201E\u00AB\u00BB\u300C\u300D\u300E\u300F\u300A\u300B\u3010\u3011\uFF08\uFF09\uFF0C\u3002\u3001\uFF1B\uFF01\uFF1F\u2026\u2014\u2013]|[\u2014\u2013](?![*_]))*|(?<=^|[\s(["'\u201C\u2018\u00AB\u201E\u2014\u2013\u2026\uFF08\u300C\u300E\u300A\u3010\uFF0C\u3002\u3001\uFF1A\uFF1B\uFF01\uFF1F])([*_])(?<![\w\\/][[(][*_])(?=[\p{L}\p{N}])((?:(?!\1)[^"\u201C\u201D\u201E'\u2018\u2019\u00AB\u00BB\u300C\u300D\u300E\u300F\u300A\u300B]|(?<=\p{L})['\u2019](?=\p{L})|(?=\1)(?<=[\p{L}\p{N}])_(?=[\p{L}\p{N}]))+)(?<=[\p{L}\p{N}])\1(?=$|[\s)\]"'\u201D\u2019\u00BB\u201C\u2014\u2013\-.,!?:;\u2026\uFF09\u300D\u300F\u300B\u3011\uFF0C\u3002\u3001\uFF1A\uFF1B\uFF01\uFF1F])`,
+  String.raw`${ADDRESS}|(?<=^|[\s(["'\u201C\u2018\u00AB\u201E\u2014\u2013\u2026\uFF08\u300C\u300E\u300A\u3010\uFF0C\u3002\u3001\uFF1A\uFF1B\uFF01\uFF1F])([*_])(?<![\w\\/][[(][*_])(?=[\p{L}\p{N}])((?:(?!\1)[^"\u201C\u201D\u201E'\u2018\u2019\u00AB\u00BB\u300C\u300D\u300E\u300F\u300A\u300B]|(?<=\p{L})['\u2019](?=\p{L})|(?=\1)(?<=[\p{L}\p{N}])_(?=[\p{L}\p{N}]))+)(?<=[\p{L}\p{N}])\1(?=$|[\s)\]"'\u201D\u2019\u00BB\u201C\u2014\u2013\-.,!?:;\u2026\uFF09\u300D\u300F\u300B\u3011\uFF0C\u3002\u3001\uFF1A\uFF1B\uFF01\uFF1F])`,
+  'gu'
+)
+// Italics inside a Chinese, Japanese or Korean sentence, which has no spaces around them. A formula is
+// built the same way, so what follows a `=`, a lone character or number, and anything across punctuation
+// or a quotation mark stay text.
+const CJK = String.raw`\p{scx=Han}\p{scx=Hira}\p{scx=Kana}\p{scx=Hang}`
+const CJK_ITALIC = new RegExp(
+  String.raw`${ADDRESS}|[=\uFF1D][^\S\n\v]*[^\s\uFF0C\u3002]*|(?<=^|[\s(\uFF08\uFF0C\uFF1A\uFF1B\uFF01\uFF1F${CJK}])\*(?!(?:.|\p{N}+)\*)(?=[\p{L}\p{N}])([^*\n"\u201C\u201D\u300A-\u300F\uFF0C\u3002\u3001\uFF1A\uFF1B\uFF01\uFF1F]+)(?<=[\p{L}\p{N}])\*(?=$|[\s).,!?:;\uFF09\uFF0C\uFF1A\uFF1B\uFF01\uFF1F${CJK}])`,
   'gu'
 )
 
@@ -95,19 +107,29 @@ function formatInlineMarkdown(raw: string): string {
   return text
 }
 
+/** Also run on bold and struck text alone, where the italics of `**_note_**` touch only the marks around them. */
+function formatItalics(text: string): string {
+  return text
+    .replace(/(^|[\s(])\*(?=\S)([^*]+)(?<=\S)\*(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
+    .replace(/(^|[\s(])_(?=\S)([^_]+)(?<=\S)_(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
+    .replace(PUNCTUATED_ITALIC, (match, _mark, italic?: string) =>
+      italic ? `<i>${italic}</i>` : match
+    )
+}
+
 function formatInlineEmphasis(raw: string): string {
   // Why: Telegram has no <br> tag; a vertical tab is whitespace that emphasis can still span.
   const lines = holdMarkdownEscapes(raw).replace(/ ?(?<!\\)<br\s*\/?> ?/gi, '\v')
   // Why after the tags: a character reference stands for text, so `<b&#114;>` is no line break.
   let out = escapeTelegramHtml(holdCharacterReferences(lines))
   // Why: CommonMark emphasis needs a delimiter that touches text, so `2 * 3 * 4` stays literal.
-  out = out.replace(BOLD, '<b>$1</b>')
-  out = out.replace(/~~(?=\S)((?:(?!~~).)+)(?<=\S)~~/gs, '<s>$1</s>')
-  out = out.replace(/(^|[\s(])\*(?=\S)([^*]+)(?<=\S)\*(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
-  out = out.replace(/(^|[\s(])_(?=\S)([^_]+)(?<=\S)_(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
-  out = out.replace(PUNCTUATED_ITALIC, (match, _mark, text?: string) =>
-    text ? `<i>${text}</i>` : match
+  out = out.replace(BOLD, (_match, text: string) => `<b>${formatItalics(text)}</b>`)
+  out = out.replace(
+    /~~(?=\S)((?:(?!~~).)+)(?<=\S)~~/gs,
+    (_match, text: string) => `<s>${formatItalics(text)}</s>`
   )
+  out = formatItalics(out)
+  out = out.replace(CJK_ITALIC, (match, text?: string) => (text ? `<i>${text}</i>` : match))
   // Why: each pass above matches on its own, so their tags can overlap.
   const nested = nestEmphasisTags(out).replaceAll('\v', '\n')
   return releaseMarkdownEscapes(nested, escapeTelegramHtml)
@@ -131,7 +153,11 @@ function isTableDelimiterRow(headerLine: string, line: string): boolean {
   )
 }
 
-function formatTableAsCards(headerLine: string, bodyLines: readonly string[]): string {
+function formatTableAsCards(
+  headerLine: string,
+  bodyLines: readonly string[],
+  layout: ReplyLayout
+): string {
   const headers = parseTableRow(headerLine).map((header) =>
     formatInlineMarkdown(header).replaceAll('\n', ' ')
   )
@@ -144,11 +170,11 @@ function formatTableAsCards(headerLine: string, bodyLines: readonly string[]): s
       if (!value) {
         continue
       }
-      const key = headers[i] ?? ''
+      // Telegram's bold sets the first cell apart; plain text needs its heading.
+      const key = i > 0 || layout === 'plain' ? headers[i] : ''
+      const label = key ? `${key}: ` : ''
       const formatted = formatInlineMarkdown(value).replaceAll('\n', '\n  ')
-      lines.push(
-        i === 0 ? `• <b>${formatted}</b>` : key ? `  ${key}: ${formatted}` : `  ${formatted}`
-      )
+      lines.push(i === 0 ? `• <b>${label}${formatted}</b>` : `  ${label}${formatted}`)
     }
     if (lines.length > 0) {
       cards.push(lines.join('\n'))
@@ -178,17 +204,21 @@ function paragraphEnd(lines: readonly string[], start: number): number {
   return end
 }
 
+/** Two spaces after `>`: other Markdown readers draw an ordinary quote, so only Telegram knows this mark. */
+const FOLDED_QUOTE = /^> {2}(?!```|~~~)(?=\S)/
+
 /** A quote's inside, formatted. Telegram allows no code block in a quote, so the quote closes around it. */
-function formatQuote(quoted: string, layout: ReplyLayout): string {
+function formatQuote(quoted: string, layout: ReplyLayout, isFolded: boolean): string {
   const html = markdownToTelegramHtml(quoted, layout, true)
   if (layout === 'plain') {
     return stripTelegramHtml(html).trim() && `<blockquote>${html}</blockquote>`
   }
+  const opening = isFolded ? '<blockquote expandable>' : '<blockquote>'
   return html
     .split(/(<pre>.*?<\/pre>)/s)
     .map((part) => part.trim())
     .filter(Boolean)
-    .map((part) => (part.startsWith('<pre>') ? part : `<blockquote>${part}</blockquote>`))
+    .map((part) => (part.startsWith('<pre>') ? part : `${opening}${part}</blockquote>`))
     .join('\n')
 }
 
@@ -227,7 +257,7 @@ export function markdownToTelegramHtml(
       }
       // Why: cards are built from filled body cells, so a table without any keeps its own lines.
       blocks.push(
-        formatTableAsCards(line, bodyLines) ||
+        formatTableAsCards(line, bodyLines, layout) ||
           [
             formatInlineMarkdown(line),
             escapeTelegramHtml(delimiterLine),
@@ -239,12 +269,14 @@ export function markdownToTelegramHtml(
     }
     // Telegram has no quote inside a quote; a deeper one keeps its `>`.
     if (!inQuote && /^\s*>\s?/.test(line)) {
+      const isFolded = layout === 'telegram' && FOLDED_QUOTE.test(line)
       const quoteLines: string[] = []
       while (i < lines.length && /^\s*>\s?/.test(lines[i] ?? '')) {
         quoteLines.push((lines[i] ?? '').replace(/^\s*>\s?/, ''))
         i += 1
       }
-      blocks.push(formatQuote(quoteLines.join('\n'), layout))
+      const quoted = quoteLines.join('\n')
+      blocks.push(formatQuote(isFolded ? quoted.slice(1) : quoted, layout, isFolded))
       continue
     }
     const heading = /^#{1,6}\s+(.+)$/.exec(line)
@@ -308,17 +340,7 @@ function findSafeSplitIndex(text: string, maxLen: number): number {
   if (text.length <= maxLen) {
     return text.length
   }
-  const minSplit = Math.floor(maxLen * 0.4)
-  let cut = text.lastIndexOf('\n\n', maxLen)
-  if (cut < minSplit) {
-    cut = text.lastIndexOf('\n', maxLen)
-  }
-  if (cut < minSplit) {
-    cut = text.lastIndexOf(' ', maxLen)
-  }
-  if (cut < minSplit) {
-    cut = maxLen
-  }
+  let cut = findTextBreak(text, maxLen)
   // Never split inside an HTML tag or entity.
   const lastOpenLt = text.lastIndexOf('<', cut - 1)
   const lastCloseGt = text.lastIndexOf('>', cut - 1)
@@ -391,6 +413,10 @@ export function stripTelegramHtml(html: string): string {
     )
 }
 
+/** Telegram counts a caption without its markup. */
+export const fitsTelegramCaption = (html: string): boolean =>
+  stripTelegramHtml(html).length <= TELEGRAM_MAX_CAPTION_CHARS
+
 export function shouldAttachReplyDocument(markdown: string, chunks: readonly string[]): boolean {
   return (
     Buffer.byteLength(markdown, 'utf8') > TELEGRAM_REPLY_DOCUMENT_THRESHOLD_BYTES ||
@@ -402,13 +428,20 @@ export function buildReplyDocumentSummary(markdown: string, maxChars = 600): str
   const lines = markdown.split(/\r\n?|\n/)
   const summaryLines: string[] = []
   let i = 0
-  while (i < lines.length) {
+  let room = REPLY_SUMMARY_SCAN_CHARS
+  let isWholeSource = true
+  while (i < lines.length && room > 0) {
     const codeBlock = readFencedCodeBlock(lines, i)
-    summaryLines.push(codeBlock ? '[code block]' : (lines[i] ?? ''))
+    const source = lines[i] ?? ''
+    const line = codeBlock ? '[code block]' : source.slice(0, room)
+    isWholeSource = codeBlock !== null || line.length === source.length
+    summaryLines.push(line)
+    room -= line.length + 1
     i = codeBlock?.nextLine ?? i + 1
   }
-  const plain = summaryLines.join(' ').replace(/\s+/g, ' ').trim()
-  if (plain.length <= maxChars) {
+  isWholeSource &&= i >= lines.length
+  const plain = markdownPlainText(summaryLines.join('\n'), { isWholeSource })
+  if (plain.length <= maxChars && isWholeSource) {
     return plain
   }
   const cut = plain.slice(0, Math.max(0, maxChars - 1)).replace(/[\uD800-\uDBFF]$/, '')

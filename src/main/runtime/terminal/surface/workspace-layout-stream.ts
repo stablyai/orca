@@ -3,9 +3,9 @@
 
 import { randomUUID } from 'node:crypto'
 import { afterRequestWrites } from '../../../persistence/request-write-scope'
-import type { WorkspaceIdentity } from '../../../../shared/window-ownership/window-claims'
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
+import type { WorkspaceIdentity } from '#shared/window-ownership/window-claims'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import type { LoadedWorkspaceLayoutRead } from '#shared/workspace-layout/persistence/workspace-layout-load-types'
 import { shownLayouts } from './shown-workspace-layouts'
 import {
   notifyLayoutStreamState,
@@ -40,7 +40,7 @@ import { OpenFilesDraftChangeTracker } from './open-files-draft-change-tracker'
 export type { WindowLayoutSubscriptionOptions } from './window-layout-subscription-pool'
 
 /** Partitions written by an operation or task; null when unscoped. */
-export type LayoutOperationCommit = { hostIds: readonly WorkspaceSessionPartitionId[] | null }
+type LayoutOperationCommit = { hostIds: readonly WorkspaceSessionPartitionId[] | null }
 
 export type WorkspaceLayoutReads = Pick<
   WorkspaceLayoutStream,
@@ -81,6 +81,7 @@ export class WorkspaceLayoutStream {
       homeHostId: deps.homeHostId,
       remoteTerminalHandle: deps.remoteTerminalHandle,
       remoteGroupIds: deps.remoteGroupIds,
+      equalizeSplits: deps.equalizeSplits,
       logFailure: this.logFailure
     })
     this.windowPool = pools.windowPool

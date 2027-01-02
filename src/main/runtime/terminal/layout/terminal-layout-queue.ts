@@ -1,6 +1,6 @@
 import type { ApplyLayoutResult, LayoutQueueEntry, PtyLayoutTarget } from './terminal-layout-state'
 
-export type TerminalLayoutQueueHost = {
+type TerminalLayoutQueueHost = {
   /** False once the PTY has exited. */
   acceptsLayout(ptyId: string): boolean
   isCurrentModeChoice(ptyId: string, modeChoice: symbol): boolean

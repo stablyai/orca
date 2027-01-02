@@ -2,8 +2,8 @@ import {
   agentSessionExecutionLocationsEqual,
   type AgentSessionExecutionLocation,
   type AgentSessionRecord
-} from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { agentSessionLeaseIsReleased } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
+} from '#shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionLeaseIsReleased } from '#shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import { setAgentSessionTabVisibility } from './agent-session-tab-table'
 import { clearSuccessor } from './agent-session-sender-identity-revision'
 import type { AgentSessionStoreState } from './agent-session-store-state'
@@ -20,7 +20,9 @@ export type AgentSessionIdleForget = {
  * When the user last started or used the chat. Not `updatedAt` or the lease's renewal: every launch's
  * lease reconciliation moves both without anyone touching the chat. The journal adds its activity.
  */
-export function agentSessionRecordLastUsedAt(record: AgentSessionRecord): number {
+export function agentSessionRecordLastUsedAt(
+  record: Pick<AgentSessionRecord, 'createdAt' | 'lastTurn'>
+): number {
   return Math.max(record.createdAt, record.lastTurn?.at ?? 0)
 }
 

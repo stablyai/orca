@@ -1,7 +1,7 @@
 // Multipart FormData payload builder and byte-limit guard for Telegram setMyProfilePhoto.
 import { TelegramApiError } from './telegram-api-types'
 
-export const TELEGRAM_MAX_PROFILE_PHOTO_BYTES = 10 * 1024 * 1024
+const TELEGRAM_MAX_PROFILE_PHOTO_BYTES = 10 * 1024 * 1024
 
 export function buildSetMyProfilePhotoForm(photo: Uint8Array, filename?: string): FormData {
   if (photo.byteLength === 0) {

@@ -31,5 +31,8 @@ export function fenceMainProcessCloudOnQuit(): void {
   // Stop share reads before they can apply the fenced connector's sign-out refusal.
   stopQuitService('shared agents', () => sharedBotHosts?.stop())
   stopQuitService('connector', () => mainProcessConnectorCloud()?.fence())
+  stopQuitService('chat app accounts', () =>
+    state.core.runtime?.parts.bots.chatAppHostLifecycle?.stop()
+  )
   stopQuitService('phone relay', () => state.core.relayHost?.stop())
 }

@@ -1,10 +1,10 @@
 import { existsSync } from 'node:fs'
 import { access } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { getDefaultPersistedState } from '../../../shared/orca-profiles/constants'
+import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
 import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { isWorkspaceBoardAvailable } from '../../../shared/settings/workspace-board-availability'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { isWorkspaceBoardAvailable } from '#shared/settings/workspace-board-availability'
 import { createInitialHomeWorkspaceState } from '../../persistence/loading-store/profile-loading/initial-home-workspace-state'
 import {
   createInitialHomeProject,
@@ -27,6 +27,7 @@ type ProfileCreatorSettings = Pick<
   | 'skillsPageAvailable'
   | 'experimentalUnifiedSidebar'
   | 'unifiedSidebarView'
+  | 'agentDefaultSurface'
 > &
   Pick<PersistedState['ui'], 'groupBy'>
 
@@ -111,7 +112,7 @@ function isMissing(path: string): Promise<boolean> {
   )
 }
 
-/** Existing users keep their pages and sidebar in each profile they create. */
+/** Existing users keep their pages, sidebar and Chat or Terminal default in each profile they create. */
 function inheritCreatorViews<T extends { settings: GlobalSettings }>(
   state: T,
   creator: ProfileCreatorSettings | undefined
@@ -126,7 +127,8 @@ function inheritCreatorViews<T extends { settings: GlobalSettings }>(
       workspaceBoardAvailable: isWorkspaceBoardAvailable(creator),
       skillsPageAvailable: creator.skillsPageAvailable === true,
       experimentalUnifiedSidebar: creator.experimentalUnifiedSidebar,
-      unifiedSidebarView: creator.unifiedSidebarView
+      unifiedSidebarView: creator.unifiedSidebarView,
+      agentDefaultSurface: creator.agentDefaultSurface
     }
   }
 }

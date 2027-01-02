@@ -3,8 +3,7 @@ import { radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet } from '../../theme/themed-styles'
 
 export const mobileBotItemPageStyles = themedStyleSheet((colors) => ({
-  page: { flex: 1, backgroundColor: colors.sheetSurface },
-  hidden: { display: 'none' },
+  page: { flex: 1 },
   // As chat caps its card: the activity stays in view and a tall card scrolls inside.
   askDock: { flexShrink: 1, minHeight: 0, maxHeight: '60%' },
   // The card's own inset is the chat's screen edge; here the page already has one, so its edge meets the groups'.

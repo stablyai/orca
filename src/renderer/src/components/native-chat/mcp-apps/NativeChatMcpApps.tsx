@@ -5,7 +5,7 @@ import type { NativeChatBlock } from '#shared/native-chat/native-chat-types'
 import type {
   McpAppSnapshot,
   NativeChatMcpAppRef
-} from '../../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
+} from '#shared/native-chat/mcp-apps/native-chat-mcp-app'
 import {
   useNativeChatVisualOwner,
   type NativeChatVisualOwner

@@ -25,7 +25,12 @@ import {
   dismissSentNotesStillListedToast,
   showSentNotesStillListedToast
 } from './sent-notes-still-listed-toast'
-import { readOwnedDiffComments, type DiffCommentOwner } from './diff-comment-owner'
+import {
+  diffCommentEditKey,
+  readOwnedDiffComments,
+  type DiffCommentOwner
+} from './diff-comment-owner'
+import { hasUnsentReviewText } from '@/lib/source-control/review/comments/use-unsent-review-text'
 
 export type DiffCommentsSlice = {
   getDiffComments: (worktreeId: string | null | undefined) => DiffComment[]
@@ -119,6 +124,7 @@ export const createDiffCommentsSlice: StateCreator<AppState, [], [], DiffComment
     }
     const comment: DiffComment = normalizeDiffComment({
       ...input,
+      ...(input.source === 'markdown' ? { countsFileLines: true } : {}),
       id: createNonSecureContextUuid(),
       createdAt: Date.now()
     })
@@ -213,10 +219,18 @@ export const createDiffCommentsSlice: StateCreator<AppState, [], [], DiffComment
       return false
     }
     // Why: some launch paths report one success twice; only unchanged notes not already being removed need the host.
-    const pending = filterRevisionsStillListed(
+    const listed = filterRevisionsStillListed(
       comments.filter((snapshot) => !cleanupsInFlight.has(diffCommentSendKey(owner, snapshot))),
       shown
     )
+    // Why: the text typed into a note's edit box is reachable only through its card, so a note being edited stays, marked sent.
+    const editing = new Set(
+      listed.filter((note) => hasUnsentReviewText(diffCommentEditKey(owner, note.id)))
+    )
+    if (editing.size > 0) {
+      markDeliveredDiffCommentsSent(set, get, owner, [...editing])
+    }
+    const pending = listed.filter((note) => !editing.has(note))
     if (pending.length === 0) {
       return true
     }
@@ -300,6 +314,7 @@ export const createDiffCommentsSlice: StateCreator<AppState, [], [], DiffComment
       await enqueueDiffCommentPersist(set, worktreeId, get, result)
     } catch (err) {
       console.error('Failed to persist diff comments:', err)
+      showClearNotesFailedToast()
     }
   },
 

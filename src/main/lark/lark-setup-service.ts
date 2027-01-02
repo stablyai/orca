@@ -268,7 +268,7 @@ export async function saveAndConnectLarkApp(
   const ownerOpenId =
     input.ownerOpenId ??
     (sameInstallation ? existing.ownerOpenId : undefined) ??
-    (await client.getApplicationCreator(input.appId))?.creatorId
+    (await client.getApplicationCreator())?.creatorId
   const tenantName = input.tenantName ?? (sameInstallation ? existing.tenantName : undefined)
   const ownerName =
     input.ownerName ??

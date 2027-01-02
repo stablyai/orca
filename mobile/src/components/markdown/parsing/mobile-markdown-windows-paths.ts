@@ -3,7 +3,7 @@ import {
   MAX_WINDOWS_PATH_LENGTH,
   MAX_WINDOWS_PATH_ROOT_LENGTH,
   windowsPathLength
-} from '../../../../../src/shared/markdown/windows-path-text'
+} from '#shared/markdown/windows-path-text'
 import { withSpacedFileDestinations } from './mobile-markdown-spaced-file-destinations'
 
 /** Where the Windows path that goes on at the backslash `at` ends; `at` itself when there is none. */

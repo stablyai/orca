@@ -4,7 +4,9 @@ type ManagedBrowserProfileDeleter = (owner: ManagedBrowserProfileOwner) => unkno
 
 let deleteProfile: ManagedBrowserProfileDeleter | null = null
 
-export function setManagedBrowserProfileDeleter(deleter: ManagedBrowserProfileDeleter): void {
+export function setManagedBrowserProfileDeleter(
+  deleter: ManagedBrowserProfileDeleter | null
+): void {
   deleteProfile = deleter
 }
 

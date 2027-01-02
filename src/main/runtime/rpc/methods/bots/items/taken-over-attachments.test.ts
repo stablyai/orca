@@ -3,10 +3,10 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { agentSessionAttachmentUploadIdOfPath } from '../../../../../../shared/agent-session/agent-session-attachments'
-import { testOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
-import { agentSessionConversationView } from '../../../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { agentSessionAttachmentUploadIdOfPath } from '#shared/agent-session/agent-session-attachments'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
+import { agentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { makeTestBot } from '../../../../../bots/core/bot.test-fixture'
 import { handOverReplacedBotChatRuns } from '../../../../../bots/chats/bot-chat-replacement'
 import { botItemCommentAttachmentBody } from '../../../../../bots/items/bot-item-comment-attachment-body'
@@ -150,6 +150,7 @@ beforeEach(async () => {
         },
         records: {
           list: () => [MAKER, FIXER],
+          enabled: () => true,
           assertEnabled: () => {},
           setHome: async () => MAKER,
           workChoices: () => BOT_WORK_CHOICE_DEFAULTS

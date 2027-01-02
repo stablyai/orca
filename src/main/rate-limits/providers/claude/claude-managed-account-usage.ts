@@ -1,17 +1,17 @@
-import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   getClaudeProfileRouter,
   getClaudeWslProfileRouter
 } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { requireRunningForReads } from '../../../claude-accounts/profiles/wsl/claude-profile-wsl-address'
-import { toWindowsWslPath } from '../../../../shared/file-access/wsl-paths'
+import { toWindowsWslPath } from '#shared/file-access/wsl-paths'
 import type { ClaudeManagedAccountUsageOptions } from './claude-usage-fetch-options'
 import type { ClaudeUsageAdmissionOutcome } from './claude-usage-holds'
 import type { ClaudeRuntimeAuthPreparation } from '../../../claude-accounts/runtime-auth/runtime-auth-types'
 import { fetchActiveClaudeRateLimits } from './claude-active-usage-fetch'
 import { claudeUsageUnavailable, makeClaudeUsageResult } from './claude-usage-result'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
-import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../../shared/agent-accounts/host-system-default-usage'
+import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '#shared/agent-accounts/host-system-default-usage'
 
 /** Derive host account folders from account ids, never stored paths. */
 export type InactiveClaudeAccount = {
@@ -19,6 +19,8 @@ export type InactiveClaudeAccount = {
   managedAuthRuntime?: 'host' | 'wsl'
   wslDistro?: string | null
   wslLinuxAuthPath?: string | null
+  lastAuthenticatedAt?: number
+  signedOutAt?: number
 }
 
 export async function fetchInactiveClaudeAccountUsage(

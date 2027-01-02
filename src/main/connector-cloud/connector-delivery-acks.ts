@@ -3,7 +3,7 @@ import {
   ConnectorDeliveryId,
   type ConnectorAck,
   type ConnectorConversation
-} from '../../shared/connectors/connector-cloud-contract'
+} from '#shared/connectors/connector-cloud-contract'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import {
@@ -105,7 +105,8 @@ export class ConnectorDeliveryAcks {
     const held = (delivery: { deliveryId: string; conversation: ConnectorConversation }) =>
       this.active.has(delivery.deliveryId) ||
       seam.receipts.known(delivery.conversation, delivery.deliveryId)
-    for (const unit of connectorDeliveryUnits(raws, held)) {
+    const taken = machine.deliveriesToTake?.(raws) ?? raws
+    for (const unit of connectorDeliveryUnits(taken, held)) {
       if ('raw' in unit) {
         this.deliver(unit.raw, msLeft, outbox)
         continue

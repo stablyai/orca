@@ -1,12 +1,12 @@
 import { translate } from '@/i18n/i18n'
-import { encodePairingQrDataUrl } from '@/lib/remote-pairing/pairing-qr-data-url'
+import { encodeMobilePairingQr } from '#shared/remote-runtime/pairing/mobile-pairing-qr'
 import type { PreloadApi } from '../../../../../preload/api-types'
 import {
   PAIRED_DESKTOP_CREATE_MOBILE_OFFER_METHOD,
   PAIRED_DESKTOP_LIST_MOBILE_METHOD,
   PAIRED_DESKTOP_REVOKE_MOBILE_METHOD,
   type PairedDesktopMobileOfferResult
-} from '../../../../../shared/remote-runtime/pairing/paired-desktop-mobile-offer-contract'
+} from '#shared/remote-runtime/pairing/paired-desktop-mobile-offer-contract'
 import { isRefusedByHost } from '#shared/older-versions/hosts-before'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import { noopUnsubscribe } from '../web-storage'
@@ -42,7 +42,7 @@ const getPairingQR: MobileApi['getPairingQR'] = async (args) => {
   if (!offer.available) {
     return offer
   }
-  const qr = await encodePairingQrDataUrl(offer.pairingUrl)
+  const qr = await encodeMobilePairingQr(offer.pairingUrl)
   return {
     available: true,
     ...qr,
@@ -71,9 +71,8 @@ const listDevices: MobileApi['listDevices'] = async () => {
 
 const revokeDevice: MobileApi['revokeDevice'] = async ({ deviceId }) => {
   const { status } = await callRuntimeResult(PAIRED_DESKTOP_REVOKE_MOBILE_METHOD, { deviceId })
-  return status === 'not_found'
-    ? { revoked: false, alreadyRevoked: true }
-    : { revoked: status === 'revoked' }
+  // 'not_found' is not "already removed": the phone may only have swapped its credential.
+  return { revoked: status === 'revoked' }
 }
 
 export function createWebMobileApi(): Partial<PreloadApi> {

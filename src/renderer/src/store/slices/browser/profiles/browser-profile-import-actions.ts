@@ -1,6 +1,6 @@
-import { browserPickerSources } from '../../../../../../shared/browser/import/firefox-profile-labels'
+import { browserPickerSources } from '#shared/browser/import/firefox-profile-labels'
 import type { BrowserSlice } from '../browser-slice-contract'
-import type { BrowserCookieImportResult } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserCookieImportResult } from '#shared/browser/workspaces/browser-workspace-types'
 import { desktopBrowserPickerSources } from '@/lib/browser/profiles/browser-picker-sources'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { translate } from '@/i18n/i18n'
@@ -17,10 +17,7 @@ import {
   clientHostCookieImportTarget,
   pageCookieImportHostId
 } from './browser-page-cookie-import-route'
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 
 function remoteCookieImportUnavailable(): BrowserCookieImportResult {
@@ -170,14 +167,14 @@ export function createBrowserProfileImportActions(
             : s
         )
       } catch {
-        set((s) => {
-          if (!isCurrent(s)) {
-            return s
-          }
-          return runtimeEnvironmentId
-            ? { detectedBrowsers: [], detectedBrowsersLoaded: true, detectedBrowsersHost: null }
-            : { detectedBrowsersLoaded: true }
-        })
+        // Unloaded makes the import dialog offer Retry; a local list already read is kept.
+        if (runtimeEnvironmentId) {
+          set((s) =>
+            isCurrent(s)
+              ? { detectedBrowsers: [], detectedBrowsersLoaded: false, detectedBrowsersHost: null }
+              : s
+          )
+        }
       } finally {
         const latest = detections.get(hostId)
         if (latest === promise) {

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BotSchema, type Bot } from '#shared/bot-types'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
-import { TelegramClaimCodes, TELEGRAM_CLAIM_CODE_TTL_MS } from './telegram-claim-codes'
+import { ClaimCodes, CLAIM_CODE_TTL_MS } from '../local-connectors/claim-codes'
 import { TelegramCredentialStore } from './telegram-credential-store'
 import { TelegramHostService } from './telegram-host-service'
 import { connectTelegramWithToken, telegramClaimState } from './telegram-token-connect'
@@ -54,6 +54,8 @@ describe('connect Telegram with a pasted token', () => {
   let logged: string[]
   let nextUpdate = 1
   let failRecordWrites = 0
+  let isMoving = false
+  let askedForMove = 0
   let pendingSettings: Promise<unknown>[]
   let trackedFetch: typeof fetch
 
@@ -109,6 +111,8 @@ describe('connect Telegram with a pasted token', () => {
     logged = []
     nextUpdate = 1
     failRecordWrites = 0
+    isMoving = false
+    askedForMove = 0
     pendingSettings = []
     trackedFetch = (input, init) => {
       const p = fetch(input, init)
@@ -145,6 +149,10 @@ describe('connect Telegram with a pasted token', () => {
     host = new TelegramHostService({
       userDataPath: dir,
       getBots: () => bots,
+      turnsAway: () => {
+        askedForMove += 1
+        return isMoving
+      },
       seam: () => seam,
       host: () => ({}),
       replyJournal: () => null,
@@ -167,6 +175,39 @@ describe('connect Telegram with a pasted token', () => {
     await rm(dir, { recursive: true, force: true })
     vi.restoreAllMocks()
   })
+
+  // A message that Telegram holds for confirmed is never read by the other computer.
+  it.each([true, false])(
+    'does not confirm what comes while its bot is being moved (then gone: %s)',
+    async (isGone) => {
+      fake.registerBot(TOKEN, WREN_INFO)
+      const res = await connect()
+      if (!res.ok || res.value.status !== 'pending') {
+        throw new Error('expected the bot to wait for its pair code')
+      }
+      await handled(dm(7001, 'Ada', res.value.code))
+      const confirmed = (id: number) =>
+        fake.recordedCalls.some((c) => c.method === 'getUpdates' && Number(c.body.offset) > id)
+      isMoving = true
+      const id = dm(7001, 'Ada', 'Check the build')
+      const before = askedForMove
+      // More often than an update that fails is tried.
+      await vi.waitFor(() => expect(askedForMove).toBeGreaterThan(before + 3), { timeout: 8_000 })
+      expect([confirmed(id), turns]).toEqual([false, []])
+      if (isGone) {
+        host.leaveBot(bots[0]!.id)
+        await vi.waitFor(() => expect(host.listBotStatuses()).toEqual([]))
+        await host.poller.stopAll()
+        expect([confirmed(id), turns]).toEqual([false, []])
+        // Its login stays saved here.
+        expect(await host.credentialStore.listBots()).toHaveLength(1)
+      } else {
+        isMoving = false
+        await handled(id)
+        expect(turns).toMatchObject([{ asker: '7001' }])
+      }
+    }
+  )
 
   it('polls at once, answers no one, and makes the sender of the code the only one who can ask', async () => {
     fake.registerBot(TOKEN, WREN_INFO)
@@ -254,7 +295,7 @@ describe('Telegram pair codes', () => {
   it('keeps one code per bot and stops reading guesses after five wrong ones in an hour', () => {
     let now = NOW_MS
     let n = 100_000
-    const codes = new TelegramClaimCodes(
+    const codes = new ClaimCodes(
       () => now,
       () => String(n++)
     )
@@ -272,7 +313,7 @@ describe('Telegram pair codes', () => {
     expect(codes.check('1', 'pair 100000')).toBe('locked')
     expect(codes.check('2', 'pair 999999')).toBe('wrong')
 
-    now += TELEGRAM_CLAIM_CODE_TTL_MS
+    now += CLAIM_CODE_TTL_MS
     expect(codes.current('1')).toBe('pair 100001')
     expect(codes.check('1', 'Pair  100001')).toBe('match')
     expect(codes.check('1', 'pair 100001')).toBe('wrong')

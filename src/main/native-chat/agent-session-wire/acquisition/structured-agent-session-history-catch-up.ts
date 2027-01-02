@@ -1,10 +1,10 @@
 // Stage bounded external-history catch-up without blocking provider open; agents supply only history/view logic.
 
 import { setImmediate } from 'node:timers/promises'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
-import { agentSessionHostStatusBody } from '../../../../shared/agent-session/view/agent-session-host-status-rows'
-import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { agentSessionHostStatusBody } from '#shared/agent-session/view/agent-session-host-status-rows'
+import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type {
   StructuredAgentSessionEventSink,
   StructuredAgentSessionSinkBarrier
@@ -25,9 +25,7 @@ export {
   type HistoryCatchUpPlan
 } from './structured-agent-session-history-catch-up-batch'
 
-export function continuedOutsideRecordId(anchor: string): string {
-  return `continued-outside:${anchor}`
-}
+export { continuedOutsideRecordId } from '../../agent-session-journal/items/continued-outside-record-id'
 
 export function continuedOutsideNotice(rewound: boolean): AgentJournalItemBody {
   return agentSessionHostStatusBody(rewound ? 'continued-outside-rewound' : 'continued-outside')

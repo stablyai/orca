@@ -1,4 +1,4 @@
-export type ZoomTargetType = 'ui' | 'editor' | 'terminal'
+type ZoomTargetType = 'ui' | 'editor' | 'terminal' | 'chat'
 
 export type ZoomLevelChangedEventDetail = {
   type: ZoomTargetType

@@ -12,7 +12,7 @@ import type { OrcadActivateTransaction } from './orcad-activation-transaction'
 import { orcadSnapshotPath } from './orcad-incumbent-recovery'
 import type { OrcadSlotOptions } from './orcad-recovery-slot'
 
-export type OrcadActivationSnapshotCapture =
+type OrcadActivationSnapshotCapture =
   | { state: 'captured' | 'empty'; snapshot: OrcadStateSnapshot | null }
   | { state: 'failed'; reason: string | null }
 

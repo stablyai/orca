@@ -87,7 +87,7 @@ function ensureRealDirectory(path: string): boolean {
   return isSafeDescendCandidate(lstatSync(path))
 }
 
-export class MimoCodeHookService {
+class MimoCodeHookService {
   clearPty(_ptyId: string): void {}
 
   /** MIMOCODE_CONFIG_DIR adds a config layer; MIMOCODE_HOME would also move auth and session data. */

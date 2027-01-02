@@ -10,13 +10,16 @@ import { callFromWindow } from '../../runtime/environments/connectivity/runtime-
 import { adoptWslHostsGate } from './wsl-host-gate'
 import type { WslHostService } from './wsl-host-service'
 import { setWslHostService } from './wsl-host-service-instance'
-import { ensureWslHostForRuntimeCall, type WslHostRuntimeCallPort } from './wsl-host-runtime-call'
+import {
+  ensureWslHostForRuntimeCall,
+  type WslHostRuntimeCallPort
+} from './connecting/wsl-host-runtime-call'
 import {
   isWslHostIdleStopped,
   noteWslHostIdleStop,
   withWslHostIdleStop
 } from './wsl-host-idle-stop'
-import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
+import type { WslOrcadConnection } from '../orcad/connection/wsl-orcad-connection-types'
 
 const DISTRO = 'Ubuntu'
 const ENVIRONMENT_ID = 'wsl:ubuntu'

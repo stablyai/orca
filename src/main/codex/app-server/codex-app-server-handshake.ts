@@ -1,4 +1,4 @@
-import { MCP_APP_MIME_TYPE } from '../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
+import { MCP_APP_MIME_TYPE } from '#shared/native-chat/mcp-apps/native-chat-mcp-app'
 import type { CodexAppServerConnection } from './codex-app-server-connection-types'
 
 /** The caller owns the bound; null leaves cancellation to its startup signal. */

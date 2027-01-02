@@ -50,6 +50,32 @@ const RULES = {
   }
 }
 
+/** Folders that may not know some other folders of their own area. Paths are prefixes. */
+const FOLDER_RULES = [
+  {
+    name: 'A helper for input, lists, focus or the clipboard',
+    folders: [
+      'src/renderer/src/lib/clipboard/',
+      'src/renderer/src/lib/dom/',
+      'src/renderer/src/lib/keyboard-layout/',
+      'src/renderer/src/lib/list-interaction/',
+      'src/renderer/src/lib/overlay-interaction/',
+      'src/renderer/src/lib/text-input/',
+      'src/renderer/src/lib/window-activity/'
+    ],
+    forbidden: ['src/renderer/src/store/', 'src/renderer/src/runtime/'],
+    advice:
+      "These helpers work for any feature, so they know neither the app's state nor its hosts. Pass in the value or a callback, or move this code next to the feature that uses it."
+  },
+  {
+    name: 'The reader of agent transcripts',
+    folders: ['src/main/native-chat/transcript-'],
+    forbidden: ['src/main/runtime/', 'src/main/bots/'],
+    advice:
+      'The transcript-* files only read the log that an agent in a terminal writes. Pass in what they need, or move this code to the file in src/main/runtime or src/main/bots that calls them.'
+  }
+]
+
 /** A path that ends in `/` stands for the whole folder. */
 const EXCEPTIONS = [
   {
@@ -109,14 +135,26 @@ function mobileImportPath(file, specifier) {
   return specifier.startsWith('.') ? sourceImportPath(file, specifier) : null
 }
 
-/** The path that `specifier` names in `file` and its area, if `file` may not import from there. */
+const startsWithAny = (path, prefixes) => prefixes.some((prefix) => path.startsWith(prefix))
+
+/** The path that `specifier` names in `file` and what forbids it, if `file` may not import from there. */
 function forbiddenTarget(file, specifier) {
   // The type checker also resolves a path written with backslashes.
   const path = specifier.replaceAll(/\\+/g, '/')
   const resolve = file.startsWith('mobile/') ? mobileImportPath : sourceImportPath
   const to = resolve(file, path)?.replace(/\.[jt]sx?$/, '')
+  const from = areaOf(file)
   const area = to && areaOf(`${to}/`)
-  return RULES[areaOf(file)].forbidden.includes(area) ? { to, area } : null
+  if (RULES[from].forbidden.includes(area)) {
+    return { to, area, rule: `${from} may not import ${area}`, advice: RULES[from].advice }
+  }
+  const folder = FOLDER_RULES.find(
+    ({ folders, forbidden }) =>
+      area && startsWithAny(file, folders) && startsWithAny(`${to}/`, forbidden)
+  )
+  return folder
+    ? { to, area, rule: `${folder.name} may not import this`, advice: folder.advice }
+    : null
 }
 
 const isImportMeta = (node) => node?.type === 'MetaProperty' && node.meta.name === 'import'
@@ -162,7 +200,7 @@ function moduleRequests(file, text) {
   return requests
 }
 
-/** Imports of `file` that its area may not have, as `{ file, line, to }`. */
+/** Imports that `file` may not have, as `{ file, line, to, rule, advice }`. */
 function forbiddenImports(file, text) {
   if (![...text.matchAll(QUOTED_PATH)].some(([, path]) => forbiddenTarget(file, path))) {
     return []
@@ -174,7 +212,8 @@ function forbiddenImports(file, text) {
     if (!target || (typeOnly && typesFrom.includes(target.area))) {
       return []
     }
-    return [{ file, line: text.slice(0, source.start).split('\n').length, to: target.to }]
+    const { to, rule, advice } = target
+    return [{ file, line: text.slice(0, source.start).split('\n').length, to, rule, advice }]
   })
 }
 
@@ -187,10 +226,12 @@ function exceptionFor({ file, to }) {
 
 export function main(root = process.cwd()) {
   const used = new Set()
+  const goneFolders = new Set(FOLDER_RULES.flatMap(({ folders }) => folders))
   const failures = []
   let count = 0
   for (const [file, text] of trackedSourceEntries(root, ['src', 'mobile'], isCheckedSource)) {
     count++
+    goneFolders.forEach((folder) => file.startsWith(folder) && goneFolders.delete(folder))
     for (const found of forbiddenImports(file, text)) {
       const exception = exceptionFor(found)
       if (exception) {
@@ -200,19 +241,23 @@ export function main(root = process.cwd()) {
       }
     }
   }
-  for (const { file, line, to } of failures) {
-    const area = areaOf(file)
+  for (const { file, line, to, rule, advice } of failures) {
     console.error(
-      `::error file=${file},line=${line}::${area} may not import ${areaOf(`${to}/`)}: ${file}:${line} imports ${to}.\n  ${RULES[area].advice}`
+      `::error file=${file},line=${line}::${rule}: ${file}:${line} imports ${to}.\n  ${advice}`
     )
   }
   const unused = EXCEPTIONS.filter((exception) => !used.has(exception))
   for (const { from, to } of unused) {
     console.error(`::error::No longer needed, so delete it from EXCEPTIONS: ${from} -> ${to}`)
   }
-  if (failures.length + unused.length > 0) {
+  for (const folder of goneFolders) {
     console.error(
-      '\nThe allowed directions are RULES in config/scripts/static-analysis/process-boundaries/check-area-direction-ratchet.mjs. If an import must stay, add it to EXCEPTIONS there and say why.'
+      `::error::No file except tests matches ${folder} in FOLDER_RULES any more. Write the new path, or delete it.`
+    )
+  }
+  if (failures.length + unused.length + goneFolders.size > 0) {
+    console.error(
+      '\nThe allowed directions are RULES and FOLDER_RULES in config/scripts/static-analysis/process-boundaries/check-area-direction-ratchet.mjs. If an import must stay, add it to EXCEPTIONS there and say why.'
     )
     return 1
   }

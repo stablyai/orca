@@ -21,7 +21,10 @@ export function dismissAgent(paneKey: string): void {
   })
 }
 
-export function useRowArchive(paneKey: string): {
+export function useRowArchive(
+  paneKey: string,
+  isWorker = false
+): {
   dismissAs: RowDismissKind
   onArchive?: (paneKey: string) => void
 } {
@@ -43,8 +46,8 @@ export function useRowArchive(paneKey: string): {
   const onArchive = useCallback((key: string) => archive?.(key, { undoToast: true }), [archive])
   const running = useThreadRunning(target?.pane === 'open' ? target.projection : null, paneKey)
   if (!target) {
-    // A missing or ambiguous thread must never turn Done into Close.
-    return { dismissAs: unified ? 'none' : 'dismiss' }
+    // A missing or ambiguous thread must never turn Done into Close. A worker never is a thread.
+    return { dismissAs: unified && !isWorker ? 'none' : 'dismiss' }
   }
   if (target.pane === 'closing') {
     return { dismissAs: 'none' }

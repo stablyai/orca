@@ -21,7 +21,7 @@ import type { LocalHookAdmission } from '../ingest/local-hook-admission'
 import { retainTmuxHookWriterTopology } from '../rows/cli-writer-observation'
 import type { EnrichedAgentHookEventPayload } from '../rows/status-row-types'
 
-export const CODEX_SUBAGENT_POLL_MS = 1_000
+const CODEX_SUBAGENT_POLL_MS = 1_000
 
 type TranscriptPoll = {
   source: AgentHookSource

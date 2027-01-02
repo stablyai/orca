@@ -11,7 +11,7 @@ import { BotAppBrandLogo, BotAppBrandMark } from '../apps/BotAppBrandLogo'
 import { BotAppLogoBadge } from '../apps/BotAppStepParts'
 
 /** How long a trip waits before its `help` shows: past a normal sign-in, short of the trip's expiry. */
-export const CONNECT_HELP_AFTER_MS = 30_000
+const CONNECT_HELP_AFTER_MS = 30_000
 
 /** The trip is in the browser: what to finish there, and a way to stop waiting (or `action` instead). */
 export function ConnectWaiting({
@@ -66,7 +66,7 @@ export function ConnectWaiting({
 }
 
 /** A link that opens the browser to add more of a service, e.g. another workspace. */
-export type ConnectorMore = { label: string; onClick: () => void }
+type ConnectorMore = { label: string; onClick: () => void }
 
 export function ConnectorMoreLink({ more }: { more: ConnectorMore }): React.JSX.Element {
   return (

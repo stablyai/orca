@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import type { AutomationListItemSelector } from '../../../../../shared/automations/ownership/automation-list-scope'
+import type { AutomationListItemSelector } from '#shared/automations/ownership/automation-list-scope'
 import { SshTargetDestructiveActions } from '../../settings/ssh/targets/SshTargetDestructiveActions'
 import { HostRemoveDialog } from './HostRemoveDialogSurface'
 

@@ -1,22 +1,24 @@
 import {
   localAccountRuntimeTargetKey,
   type LocalAccountRuntimeTarget
-} from '../../../shared/agent-accounts/local-account-runtime'
+} from '#shared/agent-accounts/local-account-runtime'
 import {
   antigravityAccountUnconfirmedUsage,
   UNATTRIBUTED_ACCOUNTS_UNREADABLE_SUFFIX
-} from '../../../shared/agent-usage/rate-limits/antigravity-unconfirmed-usage'
+} from '#shared/agent-usage/rate-limits/antigravity-unconfirmed-usage'
 import type {
   AntigravityAccountUsage,
   ProviderRateLimits,
   RateLimitRuntimeTarget
-} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type {
   AntigravityAccountUsageRecorder,
   AntigravityRecorderSnapshot
 } from '../providers/antigravity/antigravity-account-usage'
 import type { BeforeAntigravityUsageResult } from '../providers/antigravity/antigravity-usage-credential-gate'
+import { withRefusedAntigravityBucket } from '../providers/antigravity/antigravity-refused-reading'
 import type { AntigravityUsageProxySettings } from '../providers/antigravity/antigravity-usage-proxy-env'
+import type { AgyQuotaRefusal } from '../../antigravity/accounts/agy-quota-group'
 import { AntigravityAccountsUnreadableError } from '../../antigravity/accounts/native-account-usage-reading'
 import { withStrictMacOSProbeRunner } from '../../antigravity/credentials/native-macos-credentials'
 import { antigravityCredentialSlotOf } from '../../antigravity/credentials/native-credential-slot'
@@ -37,6 +39,7 @@ export type AntigravitySwitchOptions = {
   outgoingAccountId?: string | null
   awaitFetch?: boolean
   skipFetch?: boolean
+  refusal?: AgyQuotaRefusal
   origin?: AntigravityUsageRefreshOrigin
 }
 
@@ -211,16 +214,30 @@ export async function seedAndReadAntigravitySwitchSnapshot(options: {
   target: RateLimitRuntimeTarget
   outgoingId: string | null
   previous: ProviderRateLimits | null
+  refusal?: AgyQuotaRefusal
   stillOwnsTarget: () => boolean
 }): Promise<AntigravityAccountUsage[] | null> {
-  const { recorder, target, outgoingId, previous, stillOwnsTarget } = options
-  if (
-    outgoingId &&
-    previous?.status === 'ok' &&
-    previous.usageMetadata?.account?.id === outgoingId
-  ) {
+  const { recorder, target, outgoingId, previous, refusal, stillOwnsTarget } = options
+  const refused = refusal?.accountId === outgoingId ? refusal : undefined
+  const active =
+    previous?.status === 'ok' && previous.usageMetadata?.account?.id === outgoingId
+      ? previous
+      : undefined
+  if (outgoingId && (active || refused)) {
     try {
-      await recorder.seedCachedUsage(target, outgoingId, previous)
+      // Before the first active reading, the refusal still corrects the one saved earlier.
+      const reading =
+        active ??
+        (await recorder.readSnapshot(target)).accounts.find(
+          (account) => account.accountId === outgoingId
+        )?.rateLimits
+      if (reading) {
+        await recorder.seedCachedUsage(
+          target,
+          outgoingId,
+          refused ? withRefusedAntigravityBucket(reading, refused) : reading
+        )
+      }
     } catch {
       // Caching is best-effort; still refresh for the new account.
     }

@@ -1,10 +1,10 @@
 import { useCallback, useState } from 'react'
 import type { UseMobileDictationResult } from './recording/mobile-dictation-session-state'
 
-export type MobileDictationLeaveHold = {
+type MobileDictationLeaveHold = {
   holdsLeave: boolean
   // True when this leave must wait: it stops a recording so its text is inserted, and the next leave goes.
-  hold: (destination?: 'shell') => boolean
+  hold: (destination?: 'shell' | 'over') => boolean
 }
 
 // The dictation outlives its screen inside the page, but leaving the page's document ends it; that leave stops and inserts first.
@@ -22,7 +22,7 @@ export function useMobileDictationLeaveHold(
   }
   const holdsLeave = active && !held
   const hold = useCallback(
-    (destination?: 'shell') => {
+    (destination?: 'shell' | 'over') => {
       if (!holdsLeave || (destination !== 'shell' && leaveKeepsPage())) {
         return false
       }

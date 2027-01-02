@@ -3,8 +3,8 @@ import type {
   LinearCollectionMeta,
   LinearIssueSummary,
   LinearSearchIssueSummary
-} from '../../../../shared/linear/agent-result-types'
-import { linearPriorityLabel } from '../../../../shared/linear/priority-label'
+} from '#shared/linear/agent-result-types'
+import { linearPriorityLabel } from '#shared/linear/priority-label'
 import { COMMENT_AUTHOR_FIELDS, type RawCommentActors } from '../linear-comment-author'
 
 export type RawIssueResponse = {

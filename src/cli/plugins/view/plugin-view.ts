@@ -1,6 +1,9 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
-import type { PluginShotNotShown } from '#shared/plugins/view/plugin-view-replies'
+import type {
+  PluginShotNotShown,
+  PluginViewOpenResult
+} from '#shared/plugins/view/plugin-view-replies'
 import type { CommandHandler, HandlerContext } from '../../dispatch/dispatch'
 import { getOptionalPositiveIntegerFlag } from '../../arguments/flags'
 import { printPluginResult } from '../plugin-cli-output'
@@ -8,12 +11,12 @@ import { RuntimeClientError } from '../../runtime/connection/types'
 import {
   PLUGIN_SHOT_MAX_WIDTH,
   PLUGIN_SHOT_MIN_WIDTH
-} from '../../../shared/rpc-contract/plugins/plugins-params'
+} from '#shared/rpc-contract/plugins/plugins-params'
 import {
   parsePluginShotActs,
   type PluginShotAct,
   type PluginShotActResult
-} from '../../../shared/plugins/view/plugin-shot-acts'
+} from '#shared/plugins/view/plugin-shot-acts'
 import { callPlugins, requirePluginKey, resolveHostPluginPath, stringFlag } from '../plugin-runtime'
 import { defaultPluginShotsDir } from './plugin-shot-default-dir'
 import { takePluginScenarioShot } from './plugin-shot-scenario'
@@ -213,6 +216,14 @@ async function scenarioShot(ctx: HandlerContext, scenario: string): Promise<void
   printPluginResult(ctx, shot, formatPluginShot(shot, colorScheme))
 }
 
+function formatPluginOpenResult(result: PluginViewOpenResult): string {
+  if (result.kind === 'editor') {
+    return `Opened ${result.filePath} in ${result.title} (${result.pluginKey}/${result.editorId}).`
+  }
+  const where = result.placement === 'page' ? 'as a full page in Orca' : "in Orca's right sidebar"
+  return `Showing ${result.title} (${result.pluginKey}/${result.panelId}) ${where}.`
+}
+
 export const PLUGIN_VIEW_HANDLERS: Record<string, CommandHandler> = {
   'plugin open': async (ctx) => {
     const pluginKey = requirePluginKey(ctx)
@@ -226,13 +237,7 @@ export const PLUGIN_VIEW_HANDLERS: Record<string, CommandHandler> = {
       ...(panelId === undefined ? {} : { panelId }),
       ...(editor === undefined ? {} : { filePath: resolveHostPluginPath(ctx, editor) })
     })
-    printPluginResult(
-      ctx,
-      result,
-      result.kind === 'panel'
-        ? `Showing ${result.title} (${result.pluginKey}/${result.panelId}) in Orca's right sidebar.`
-        : `Opened ${result.filePath} in ${result.title} (${result.pluginKey}/${result.editorId}).`
-    )
+    printPluginResult(ctx, result, formatPluginOpenResult(result))
   },
   'plugin shot': async (ctx) => {
     const region = chromeShotRegion(ctx)

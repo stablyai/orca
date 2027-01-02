@@ -7,7 +7,7 @@ import { useTaskPageLinearTeamList } from './issues/use-task-page-linear-team-li
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
 import { useAppStore } from '@/store'
 import { useState, useMemo, useRef, useEffect } from 'react'
-import { folderWorkspaceToWorktree } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { folderWorkspaceToWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
 import { buildLinearIssueWorkspaceAttachmentIndex } from '@/lib/work-items/linear/linear-issue-workspace-attachment'
 import {
   collectLinkedLinearIssueRefsFromWorktrees,
@@ -24,15 +24,12 @@ import {
   DEFAULT_LINEAR_GROUP_BY,
   DEFAULT_LINEAR_ORDER_BY,
   LINEAR_DISPLAY_PROPERTIES
-} from '../../../../../shared/linear/issue-view-resume-state'
-import type { LinearIssue } from '../../../../../shared/linear/issue-types'
-import type { LinearCollectionResult } from '../../../../../shared/linear/workspace-types'
-import type {
-  LinearProjectSummary,
-  LinearProjectDetail
-} from '../../../../../shared/linear/project-types'
+} from '#shared/linear/issue-view-resume-state'
+import type { LinearIssue } from '#shared/linear/issue-types'
+import type { LinearCollectionResult } from '#shared/linear/workspace-types'
+import type { LinearProjectSummary, LinearProjectDetail } from '#shared/linear/project-types'
 import { LINEAR_ITEM_LIMIT } from '../task-page-source-context'
-import type { LinearIssueAttributeFilter } from '../../../../../shared/linear/issue-attribute-filter'
+import type { LinearIssueAttributeFilter } from '#shared/linear/issue-attribute-filter'
 import type {
   LinearIssueListFilterRead,
   LinearPrimaryTeamObservation
@@ -121,6 +118,7 @@ export function useTaskPageLinearViewState(
     data: linearIssues,
     loading: linearLoading,
     error: linearError,
+    partial: linearErrorIsPartial,
     hasMore: linearIssuesHasMore,
     setData: setLinearIssues,
     setLoading: setLinearLoading,
@@ -197,6 +195,7 @@ export function useTaskPageLinearViewState(
       linearLoading,
       setLinearLoading,
       linearError,
+      linearErrorIsPartial,
       setLinearError,
       linearSearchInput,
       setLinearSearchInput,
@@ -268,4 +267,4 @@ export function useTaskPageLinearViewState(
   }
 }
 
-export type LinearProjectTab = 'overview' | 'issues'
+type LinearProjectTab = 'overview' | 'issues'

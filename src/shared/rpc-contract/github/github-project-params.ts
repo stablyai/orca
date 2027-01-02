@@ -15,7 +15,7 @@ export const SlugAssignableUsers = lazyZodSchema(() =>
   })
 )
 
-export const ProjectOwnerType = lazyZodSchema(() => z.enum(['organization', 'user']))
+const ProjectOwnerType = lazyZodSchema(() => z.enum(['organization', 'user']))
 
 export const ProjectViewTable = lazyZodSchema(() =>
   z.object({
@@ -27,14 +27,16 @@ export const ProjectViewTable = lazyZodSchema(() =>
     viewId: OptionalString,
     viewNumber: z.number().int().positive().optional(),
     viewName: OptionalString,
-    queryOverride: OptionalString
+    // Empty clears the view filter; OptionalString would drop remote clears and restore the saved filter.
+    queryOverride: OptionalPlainString
   })
 )
 
 export const ProjectWorkItemDetailsBySlug = lazyZodSchema(() =>
   SlugRepo.extend({
     number: z.number().int().positive(),
-    type: z.enum(['issue', 'pr'])
+    type: z.enum(['issue', 'pr']),
+    withMergeMethods: z.boolean().optional()
   })
 )
 

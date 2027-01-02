@@ -89,7 +89,7 @@ export async function resolveAgentConversation(
     // says nothing about whether the agent exists or where.
     throw new AgentConversationRefusal(
       CODES.unavailable,
-      `Orca can't tell what ${text} names: no agent here has that ID, and this identity file can't look up provider conversation ids in the current version. Copy the agent's ID with Copy Orca Session ID, or find it with \`orca agent list\`.`
+      `Orca can't tell what ${text} names: no agent here has that ID, and this identity file can't look up provider conversation ids in the current version. Copy the agent's ID with Copy ID > Orca Session ID, or find it with \`orca agent list\`.`
     )
   }
   if (Array.isArray(linked) && linked.length > 0) {
@@ -102,7 +102,7 @@ export async function resolveAgentConversation(
       )
     : new AgentConversationRefusal(
         CODES.invalidId,
-        `${text || 'That'} is not an Orca session ID. Find agents' IDs with \`orca agent list\`, or copy one with Copy Orca Session ID.`
+        `${text || 'That'} is not an Orca session ID. Find agents' IDs with \`orca agent list\`, or copy one with Copy ID > Orca Session ID.`
       )
 }
 
@@ -122,6 +122,16 @@ function orcaSessionIdOf(text: string): OrcaSessionId | null {
     : isOrcaSessionId(bare)
       ? bare
       : null
+}
+
+export function terminalAgentSendRefusal(orcaSessionId: OrcaSessionId): AgentConversationRefusal {
+  return new AgentConversationRefusal(
+    CODES.terminalUnsupported,
+    `Agent ${orcaSessionId} is a terminal agent. Nothing was sent. ` +
+      `For a connected terminal, find \`terminalHandle\` in \`orca agent show ${ORCA_SESSION_ADDRESS_PREFIX}${orcaSessionId} --json\`. ` +
+      'From another Orca terminal, run `orca orchestration send --to <handle> --subject <topic> --body <text>`. ' +
+      'For a paired server, add `--environment <server>` to `agent show` and `--on <server>` to `orchestration send`.'
+  )
 }
 
 function providerIdRefusal(

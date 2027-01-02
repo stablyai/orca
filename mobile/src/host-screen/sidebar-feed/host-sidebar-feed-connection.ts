@@ -2,7 +2,7 @@ import {
   SidebarFeedReader,
   type SidebarFeedNotice,
   type SidebarFeedReaderRead
-} from '../../../../src/shared/sidebar-feed-client/sidebar-feed-reader'
+} from '#shared/sidebar-feed-client/sidebar-feed-reader'
 import type { UnvalidatedRpcRequestPort } from '../../transport/rpc/unvalidated-rpc-request-port'
 import { hostSidebarFeedTransport } from './host-sidebar-feed-operations'
 
