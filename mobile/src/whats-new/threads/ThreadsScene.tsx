@@ -1,6 +1,6 @@
 import { Ellipsis } from 'lucide-react-native'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Animated, {
   Easing,
@@ -12,13 +12,9 @@ import Animated, {
 } from 'react-native-reanimated'
 import { threadSwipeActions } from '../../agents/threads/thread-row-actions'
 import { transientToastStylesSheet } from '../../components/feedback/transient-toast-styles'
-import { glassSurface } from '../../components/glass/glass-surface'
 import { ListGroup } from '../../components/list/ListGroup'
-import {
-  actionsWidth,
-  SwipeActionButton,
-  useSwipedCard
-} from '../../components/list/SwipeActionButton'
+import { ActionFace, TrailingAction } from '../../components/list/SwipeFullActions'
+import { ACTION_WIDTH } from '../../components/list/swiped-row'
 import { SETTLE_SPRING } from '../../components/motion/sheet-motion-values'
 import { NAV_BAR_HEIGHT } from '../../components/nav-bar/NavBar'
 import { NAV_BAR_BUTTON_SIZE, NAV_BAR_ICON_SIZE } from '../../components/nav-bar/NavBarButton'
@@ -39,7 +35,7 @@ import { useSnoozeSample } from './use-snooze-sample'
 
 const ROW_WIDTH = 368
 const ROW_HEIGHT = 63
-const ACTIONS = actionsWidth(2)
+const ACTIONS = ACTION_WIDTH * 2
 const COMMIT = 210
 const FILL_MS = 200
 
@@ -89,7 +85,7 @@ export function ThreadsScene({ page, moving, onTouched }: AnnouncementSceneProps
         shown={page === 2 && (snoozing || !moving)}
         top={104}
         width={330}
-        radius={radii.sheet}
+        radius={radii.floating}
         background={colors.sheetSurface}
         moving={moving}
       >
@@ -224,7 +220,7 @@ function SwipeToFinish(props: {
     [onTouched, start, x, filled]
   )
   const boxStyle = useAnimatedStyle(() => ({ height: height.get() }), [height])
-  const card = useSwipedCard(x)
+  const rowStyle = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }), [x])
   const pressed = (then: () => void) => () => {
     setDemo(false)
     onTouched()
@@ -244,21 +240,18 @@ function SwipeToFinish(props: {
       <GestureDetector gesture={drag}>
         <Animated.View style={[styles.swipe, boxStyle]}>
           {actions.map((action, index) => (
-            <SwipeActionButton
+            <TrailingAction
               key={action.id}
-              action={action}
               offset={x}
               filled={filled}
-              side="trailing"
-              edge="right"
-              place={actions.length - 1 - index}
+              index={index}
               count={actions.length}
-              onPress={action.onPress}
-            />
+            >
+              <ActionFace action={action} onPress={action.onPress} />
+            </TrailingAction>
           ))}
-          <Animated.View style={[styles.swipeRow, card.rowStyle]}>
+          <Animated.View style={[styles.swipeRow, rowStyle]}>
             <SampleThreadRow thread={props.thread} />
-            <Animated.View pointerEvents="none" style={card.cardStyle} />
           </Animated.View>
         </Animated.View>
       </GestureDetector>
@@ -312,7 +305,7 @@ function SceneToast({ message }: { message: string | null }) {
   )
   return (
     <Animated.View style={[styles.toastBox, style]} pointerEvents="none">
-      <View style={[toastStyles.pill, toastStyles.withAction]}>
+      <View style={[toastStyles.toastText, toastStyles.withAction]}>
         <Text style={toastStyles.message}>{last ?? ''}</Text>
         <Text style={toastStyles.action}>{t('agents.threads.undo', 'Undo')}</Text>
       </View>
@@ -320,7 +313,7 @@ function SceneToast({ message }: { message: string | null }) {
   )
 }
 
-const stylesSheet = themedStyleSheet((colors, scheme) => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   screen: { flex: 1, paddingTop: 50 },
   header: {
     height: NAV_BAR_HEIGHT,
@@ -332,14 +325,8 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
   },
   title: { ...type.homeTabTitle, color: colors.textPrimary },
   more: {
-    ...glassSurface('bar', scheme, {
-      backgroundColor: colors.sheetGroup,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.composerBorder
-    }),
     width: NAV_BAR_BUTTON_SIZE,
     height: NAV_BAR_BUTTON_SIZE,
-    borderRadius: radii.button,
     alignItems: 'center',
     justifyContent: 'center'
   },

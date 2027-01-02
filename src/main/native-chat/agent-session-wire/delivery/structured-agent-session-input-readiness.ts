@@ -1,3 +1,4 @@
+import { settleRejectedInput } from '../operations/structured-agent-session-operation-settlement'
 import {
   staleUsageLimitRefusal,
   staleUsageLimitRejection
@@ -98,13 +99,16 @@ export async function rejectUnreadyInput(
   quitting: boolean
 ): Promise<null> {
   if (
-    !quitting ||
     outcome.rejection?.kind === 'accountSwitchInProgress' ||
     outcome.rejection === staleUsageLimitRefusal
   ) {
     await session.journal.resolveDispatch({ clientMessageId, fence, ...outcome })
-    settleRestartSelection(session, clientMessageId)
+  } else if (quitting) {
+    return null
+  } else {
+    await settleRejectedInput(session.journal, clientMessageId, fence, outcome, false)
   }
+  settleRestartSelection(session, clientMessageId)
   return null
 }
 

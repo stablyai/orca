@@ -295,6 +295,7 @@ export function isIdenticalClaudeObservation(
     am?.authProvenance === bm?.authProvenance &&
     am?.retryAtMs === bm?.retryAtMs &&
     am?.source === bm?.source &&
+    am?.hydrated === bm?.hydrated &&
     ar?.accountId === br?.accountId &&
     ar?.runtime === br?.runtime &&
     ar?.wslDistro === br?.wslDistro

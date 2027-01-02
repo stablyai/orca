@@ -86,6 +86,7 @@ export function buildCreatedWorktreeMeta(args: {
     ...(args.pushTarget
       ? { pushTarget: pushTargetWithLocalBranch(args.pushTarget, branchName) }
       : {}),
+    reviewLinkBranch: branchName,
     ...resolveWorktreeCreateDisplayNameMeta(
       args.displayName.requested,
       branchName,

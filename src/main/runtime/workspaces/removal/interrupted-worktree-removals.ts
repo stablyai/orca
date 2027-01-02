@@ -85,7 +85,7 @@ export class InterruptedWorktreeRemovals {
             options.force,
             hostId ?? LOCAL_EXECUTION_HOST_ID,
             allowUnverifiedPtyStop,
-            true
+            { checkForcedChanges: true }
           )
           await options.beforePtyStop?.()
         }

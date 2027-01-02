@@ -154,6 +154,7 @@ export type RuntimePtySpawnArgs = {
   launchToken?: string
   commandDelivery?: 'renderer' | 'provider'
   startupCommandDelivery?: StartupCommandDelivery
+  userWroteCommand?: true
   telemetry?: {
     agent_kind?: unknown
     launch_source?: unknown

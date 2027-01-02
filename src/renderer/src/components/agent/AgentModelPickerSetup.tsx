@@ -103,7 +103,7 @@ function Reasoning({
       )}
       {levels.length > 1 ? (
         <NativeChatEffortSlider
-          className="mb-1 flex-none last:mb-0"
+          className="mb-2.5 flex-none last:mb-0"
           heading={label}
           ariaLabel={label}
           stops={levels.map((level) => ({ value: level.value, label: levelName(level) }))}
@@ -223,7 +223,7 @@ function OpenIn({
   const t = useTranslate()
   const label = t('agentPicker.openIn', 'Open in')
   return (
-    <div className="mt-1 flex min-h-6 flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs first:mt-0">
+    <div className="flex min-h-6 flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs">
       {label}
       <ToggleGroup
         type="single"
@@ -338,7 +338,7 @@ export function AgentModelPickerSetup({
   return (
     <div
       data-agent-model-setup=""
-      className="flex shrink-0 flex-col px-3 py-2.5 empty:hidden"
+      className="flex shrink-0 flex-col gap-1.5 p-3 empty:hidden"
       onKeyDownCapture={(event) => handleModelPickerSetupEnter(event, onDone)}
     >
       {effort ? (
@@ -380,7 +380,7 @@ export function AgentModelPickerSetup({
         />
       ) : null}
       {modelIgnored ? (
-        <p className="pt-1 text-xs leading-4 text-muted-foreground">
+        <p className="text-xs leading-4 text-muted-foreground">
           {t(
             'agentPicker.terminalIgnoresModel',
             '{{agent}} uses its own model in the terminal. Your pick applies to chats.',

@@ -39,6 +39,7 @@ import {
   type TerminalToolbarItem,
   type TerminalToolbarModifierId
 } from '../../key-input/terminal-toolbar-items'
+import { createTerminalLiveCustomKeyInput } from '../../live-input/terminal-live-accessory-input'
 import { useDirectionPadPlacement } from './use-direction-pad-placement'
 import type { AgentSmartKey, AgentSmartKeySet } from '#shared/terminal/input/agent-smart-keys'
 import { MobileTerminalDirectionPad } from './MobileTerminalDirectionPad'
@@ -320,7 +321,11 @@ export function MobileTerminalToolbar({
         disabled={!canSend}
         onPressIn={() => touch.arm(item.id)}
         onPress={(event) =>
-          touch.fire(item.id, event, () => void handleAccessoryKey({ bytes: key.bytes }))
+          touch.fire(
+            item.id,
+            event,
+            () => void handleAccessoryKey(createTerminalLiveCustomKeyInput(key))
+          )
         }
         onLongPress={() => {
           if (touch.stillArmed(item.id)) {

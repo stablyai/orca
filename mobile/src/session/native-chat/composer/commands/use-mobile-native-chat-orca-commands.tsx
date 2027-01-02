@@ -1,5 +1,5 @@
 import { useContext, useMemo, useState, useSyncExternalStore } from 'react'
-import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
+import { useMobileTuiAgentLabels } from '../../../../agents/use-mobile-tui-agent-label'
 import { nativeChatSideChatCommandToken } from '#shared/native-chat/input/commands/native-chat-side-chat-command'
 import { translate } from '../../../../i18n/mobile-i18n'
 import { MobileNativeChatForkContext } from '../../history/use-mobile-native-chat-fork'
@@ -16,7 +16,11 @@ import {
 import type { MobileNativeChatStructuredComposer } from './mobile-native-chat-structured-composer'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
-function forkNotice(outcome: 'pending' | 'working' | 'none', agent: string | null): string {
+function forkNotice(
+  outcome: 'pending' | 'working' | 'none',
+  agent: string | null,
+  agentLabel: (agent: string) => string
+): string {
   switch (outcome) {
     case 'pending':
       return translate('components.native-chat.fork.pending', 'Forking this chat…')
@@ -24,7 +28,7 @@ function forkNotice(outcome: 'pending' | 'working' | 'none', agent: string | nul
       return translate(
         'components.native-chat.fork.commandWorking',
         'Can’t fork while {{agent}} is replying. Run /fork again when it finishes.',
-        { agent: agent ? mobileTuiAgentLabel(agent) : 'the agent' }
+        { agent: agent ? agentLabel(agent) : 'the agent' }
       )
     case 'none':
       return translate(
@@ -46,6 +50,7 @@ export function useMobileNativeChatOrcaCommands(input: {
   clearDraft: () => void
 }) {
   const { structured, agent, sendSurfaceId, editing, clearDraft } = input
+  const agentLabel = useMobileTuiAgentLabels()
   const fork = useContext(MobileNativeChatForkContext)
   const forkOffered = useSyncExternalStore(
     fork?.subscribe ?? subscribeToNothing,
@@ -112,7 +117,7 @@ export function useMobileNativeChatOrcaCommands(input: {
       }
       const outcome = fork.forkLatest()
       if (outcome !== 'started') {
-        return notice(forkNotice(outcome, agent))
+        return notice(forkNotice(outcome, agent, agentLabel))
       }
       clearDraft()
       return true

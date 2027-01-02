@@ -50,6 +50,7 @@ export function createNativeChatNoteTextHistory() {
     endRun: (): void => {
       run = null
     },
+    canRedo: (): boolean => future.length > 0,
     /** The words one step away, or null when the note has none left. */
     step: (direction: 'undo' | 'redo', shown: string): { text: string; caret: number } | null => {
       follow(shown)

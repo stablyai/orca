@@ -38,7 +38,7 @@ import {
   type LookAroundRun
 } from '../automations/bot-background-run-history'
 import { usageLimitedUntil } from '../look-around/bot-look-around-failures'
-import { botGroupTurnWords, isBotGroupTurnText } from '../groups/bot-group-turn-words'
+import { botGroupTurnWords, isBotGroupTurnText } from '#shared/bots/groups/bot-group-turn-words'
 import type { BotShareRoles } from '../team-share/bot-share-roles'
 import { isUntaggedUserMessage, itemsOfTurnsWith, ownerOnlyTurns } from '../turns/bot-turn-rows'
 import { typedInOrcaAsStamped } from '../turns/bot-typed-in-orca'
@@ -345,15 +345,15 @@ export function tidyUpChatTitle(
 }
 
 /** `ownerChatLines`' `leftOut`: every turn with a message by someone a team shares the bot with, unless
- *  they have full access to it now, and the turns after it up to a person's next. On a bot with a team
- *  the read starts at a person's first message since `since`: what is ahead may go on for anyone. */
+ *  they have full access to it now, and the turns after it up to a person's next. On a bot that may have
+ *  Members the read starts at a person's first message since `since`: what is ahead may go on for anyone. */
 export function teamMemberItems(
   journal: Pick<NativeChatTurnJournal, 'items' | 'submissions'>,
-  roles: Pick<BotShareRoles, 'accessOf' | 'teamOf'>,
+  roles: Pick<BotShareRoles, 'accessOf' | 'hasMembers'>,
   botId: string,
   since: number
 ): ReadonlySet<string> {
-  const hasTeam = roles.teamOf(botId) !== undefined
+  const hasMembers = roles.hasMembers(botId)
   const isMembers = (body: AgentJournalItemBody) => {
     const mark = teamMark(body)
     const accountId = mark?.by === 'device' && mark.accountId
@@ -361,7 +361,7 @@ export function teamMemberItems(
   }
   // Mail, a connector's or an automation's: a Member may be behind it, so behind what goes on with it.
   const isDelivery = (body: AgentJournalItemBody) =>
-    hasTeam && body.kind === 'message' && body.role === 'user' && !isUntaggedUserMessage(body)
+    hasMembers && body.kind === 'message' && body.role === 'user' && !isUntaggedUserMessage(body)
   // A room's posts carry no stamp of who typed them.
   const isPersons = (item: AgentJournalRenderItem) =>
     item.observedAt >= since && (typedInOrcaAsStamped(item) || isOwnersRoomPost(item.body))
@@ -369,7 +369,7 @@ export function teamMemberItems(
     matches: isMembers,
     mayMatch: isDelivery,
     persons: isPersons,
-    unseenStart: hasTeam
+    unseenStart: hasMembers
   })
 }
 

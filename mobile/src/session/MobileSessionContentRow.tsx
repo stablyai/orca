@@ -24,8 +24,7 @@ import {
   MobileSessionConnectionBanner,
   type MobileSessionConnectionBannerController
 } from './MobileSessionConnectionBanner'
-import { MobileSessionPausedBotBanner } from './MobileSessionPausedBotBanner'
-import { MobileBotPausedContext, useMobilePausedBot } from './native-chat/use-mobile-paused-bot'
+import { MobileBotPausedContext, type MobilePausedBot } from './native-chat/use-mobile-paused-bot'
 import { MobileDictationLiveContext } from '../dictation/mobile-dictation-live-context'
 import { useMobileDictationLive } from '../dictation/use-mobile-dictation-live'
 import { useThemedStyles } from '../theme/themed-styles'
@@ -61,7 +60,8 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
   columnRef,
   margin,
   motion,
-  connectionIssue
+  connectionIssue,
+  pausedBot
 }: {
   controller: MobileSessionContentRowController
   columnRef: RefObject<HostInstance | null>
@@ -69,12 +69,12 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
   margin: number
   motion: SessionPageMotion
   connectionIssue: boolean
+  pausedBot: MobilePausedBot | null
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { hostId, worktreeId } = controller.route
-  const pausedBot = useMobilePausedBot(controller)
   const terminalGround = useTerminalRailGround(controller)
   const { worktreeName } = controller.workspace
   const { activePanel, setActivePanel, sessionContentRowWidth, canDockPanel } =
@@ -151,7 +151,6 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
             />
           </View>
         ) : null}
-        <MobileSessionPausedBotBanner controller={controller} routeBot={pausedBot} />
         <MobileSessionColumnContext.Provider value={columnRef}>
           <MobileDictationLiveContext.Provider value={dictationLive}>
             <SessionPageStage
@@ -168,7 +167,7 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
                 />
               )}
               <MobileSessionDockOverlapContext.Provider value={dockOverlap}>
-                <MobileBotPausedContext.Provider value={pausedBot !== null}>
+                <MobileBotPausedContext.Provider value={pausedBot}>
                   <MobileSessionActiveContent
                     controller={controller}
                     onTerminalHeightChange={setTerminalHeight}
