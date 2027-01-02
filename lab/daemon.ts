@@ -30,11 +30,12 @@ res.open = []; for (let i = 0; i < 5; i++) res.open.push(await open(`s${i}`))
 const pid = child.pid!, real = readlinkSync(`/proc/${pid}/exe`)
 const look = (label: string) => { res[label] = { cached: +execFileSync('python3', ['-I', join(import.meta.dirname, 'cached.py'), real]).toString(), ...roll(pid, real), ...faults() }; if (kind !== 'node' && !process.env.NOPARTS) { const text = execFileSync('python3', ['-I', join(import.meta.dirname, 'pages.py'), String(pid), real, `${out}/pages-${label}.json`]).toString(); res[label].parts = Object.fromEntries(text.split('\n').filter((l) => /^(\.|total)/.test(l)).map((l) => { const a = l.trim().split(/\s+/); return [a[0], a.slice(1).map(Number)] })) } }
 res.warmKey = await key('s0'); client.notify('write', { sessionId: 's0', data: 'clear\r' }); await sleep(3000); look('early')
-await sleep(+rest * 1000); look('rest'); const f0 = faults()
-res.firstKey = await key('s0'); const ks: number[] = []; for (let i = 0; i < 40; i++) { ks.push(await key('s0')); await sleep(20) } ks.sort((a, b) => a - b); res.keyP50 = ks[20]; res.keyMax = ks[39]; { const f = faults(); res.keyFaults = [f.min - f0.min, f.maj - f0.maj] }
+if (process.env.AFTERREADY) execFileSync('bash', ['-c', process.env.AFTERREADY]); if (process.env.WARM2) { await sleep(+process.env.WARM2 * 1000); res.warmKey2 = await key('s0') }
+await sleep(+rest * 1000); look('rest'); const core = (n: string) => { if (process.env.CORE) execFileSync('python3', ['-I', join(import.meta.dirname, 'core.py'), real, `${out}/core-${n}`]) }; core('a'); const f0 = faults()
+res.firstKey = await key('s0'); core('b'); const ks: number[] = []; for (let i = 0; i < 40; i++) { ks.push(await key('s0')); await sleep(20) } ks.sort((a, b) => a - b); res.keyP50 = ks[20]; res.keyMax = ks[39]; { const f = faults(); core('c'); res.keyFaults = [f.min - f0.min, f.maj - f0.maj] }
 client.notify('write', { sessionId: 's0', data: '\x15' }); await sleep(200); { const a = faults(); res.open6 = await open('s6'); const b = faults(); res.openFaults = [b.min - a.min, b.maj - a.maj] }
 { const a = faults(); setTimeout(() => {}, 0); const t = performance.now(); got.s1 = ''; client.notify('write', { sessionId: 's1', data: 'seq 1 300000; echo do""ne\r' }); await until('s1', (s) => s.includes('done'), 60000); res.floodMs = Math.round(performance.now() - t); const b = faults(); res.floodFaults = [b.min - a.min, b.maj - a.maj] }
-await sleep(3000); look('used')
+await sleep(3000); look('used'); if (process.env.REST2) { await sleep(+process.env.REST2 * 1000); const a = faults(); res.key2 = await key('s0'); const b = faults(); res.key2Faults = [b.min - a.min, b.maj - a.maj] }
 if (process.env.LATER) { await sleep(+process.env.LATER * 1000); look('later') }
 writeFileSync(`${out}/result.json`, JSON.stringify(res, null, 1)); console.log(JSON.stringify(res))
 if (err) console.error('stderr', err.slice(0, 500))

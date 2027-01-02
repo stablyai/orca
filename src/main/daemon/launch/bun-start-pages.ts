@@ -10,8 +10,9 @@ const PAGE = 4096n
 const LOCAL_DISK_MAGICS = new Set([0xef53, 0x9123683e, 0x58465342])
 /** Stays this program when an update replaces the file at its path. */
 const PROGRAM = '/proc/self/exe'
-/** Long enough for the echo, the prompt and a repaint to have mapped their own pages again. */
-const EVICT_AFTER_INPUT_MS = 60_000
+/** The first key after a pause runs code no earlier key did; its pages must be mapped again first. */
+const PAUSE_MS = 60_000
+const EVICT_AFTER_PAUSE_MS = 60_000
 
 type PageCalls = {
   madvise(address: bigint, length: bigint, advice: number): number
@@ -19,6 +20,7 @@ type PageCalls = {
 }
 
 let evictStartPages: (() => void) | null = null
+let lastInputAt = 0
 
 /**
  * About half of the program pages a Bun daemon holds served only its start. Unmaps them all once it
@@ -37,6 +39,7 @@ export function releaseBunStartPages(): void {
     for (const [start, length] of cleanProgramRanges(readFileSync('/proc/self/smaps', 'utf8'))) {
       calls.madvise(start, length, MADV_DONTNEED)
     }
+    lastInputAt = performance.now()
     evictStartPages = () => {
       const fd = openSync(PROGRAM, 'r')
       // The kernel keeps every page that a process still maps.
@@ -48,10 +51,16 @@ export function releaseBunStartPages(): void {
   }
 }
 
-/** Frees the unmapped pages a minute after the first input, so typing never waits for the disk. */
+/** Frees the unmapped pages a minute after the first input that followed a pause. */
 export function noteInputAfterBunStart(): void {
   const evict = evictStartPages
   if (!evict) {
+    return
+  }
+  const now = performance.now()
+  const isAfterPause = now - lastInputAt >= PAUSE_MS
+  lastInputAt = now
+  if (!isAfterPause) {
     return
   }
   evictStartPages = null
@@ -61,7 +70,7 @@ export function noteInputAfterBunStart(): void {
     } catch {
       // As above.
     }
-  }, EVICT_AFTER_INPUT_MS).unref()
+  }, EVICT_AFTER_PAUSE_MS).unref()
 }
 
 /**
