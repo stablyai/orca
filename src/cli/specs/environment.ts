@@ -62,9 +62,11 @@ export const ENVIRONMENT_COMMAND_SPECS: CommandSpec[] = [
     usage: 'orca environment add --name <name> --pairing-code <code> [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'pairing-code', 'name'],
     notes: [
+      'Run it on the Orca that should use the other one, such as an `orca serve` server with no window. Make the code on the other Orca with `orca pair`, or in Settings → Remote Orca Servers → Share this computer.',
+      'Quote the code: unquoted, a shell such as zsh reads its ? as a file pattern.',
       'A code for a server that is already saved updates that server in place, keeping its name and id, once the server answers and accepts the code. Use this to pick up a new grant such as `orca pair --grant-desktop-control`.'
     ],
-    examples: ['orca environment add --name work-laptop --pairing-code orca://pair?code=...']
+    examples: ['orca environment add --name work-laptop --pairing-code "orca://pair?code=..."']
   },
   {
     path: ['environment', 'list'],

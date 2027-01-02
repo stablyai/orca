@@ -4,7 +4,11 @@ import { RuntimePairingCustomAddressField } from './RuntimePairingCustomAddressF
 import { RuntimePairingIntentPicker } from './RuntimePairingIntentPicker'
 import { RuntimePairingInterfacePicker } from './RuntimePairingInterfacePicker'
 import { parseServerShareAddress } from '#shared/remote-runtime/pairing/server-share-address'
-import { GeneratedUrlRow, UnavailableUrlRow } from './RuntimePairingGeneratedUrlRows'
+import {
+  GeneratedUrlRow,
+  NoWindowCommandRow,
+  UnavailableUrlRow
+} from './RuntimePairingGeneratedUrlRows'
 import {
   runtimePairingReachForIntent,
   type RuntimePairingIntent,
@@ -25,7 +29,7 @@ type RuntimePairingGeneratorFormProps = {
   isGeneratingPairing: boolean
   webClientUrl: string | null
   runtimePairingUrl: string | null
-  copiedTarget: 'web' | 'pairing' | null
+  copiedTarget: 'web' | 'pairing' | 'command' | null
   generatedAddress: string | null
   generatedReach: RuntimePairingReach | null
   grantRemoved: boolean
@@ -35,7 +39,7 @@ type RuntimePairingGeneratorFormProps = {
   onSelectedAddressChange: (address: string) => void
   onRefreshNetworkInterfaces: () => void
   onGenerate: () => void
-  onCopy: (target: 'web' | 'pairing', value: string) => void
+  onCopy: (target: 'web' | 'pairing' | 'command', value: string) => void
 }
 
 export function RuntimePairingGeneratorForm({
@@ -180,6 +184,10 @@ export function RuntimePairingGeneratorForm({
           copied={copiedTarget === 'pairing'}
           onCopy={() => onCopy('pairing', runtimePairingUrl)}
         />
+      ) : null}
+
+      {showLink && runtimePairingUrl && intent !== 'local' ? (
+        <NoWindowCommandRow link={runtimePairingUrl} copiedTarget={copiedTarget} onCopy={onCopy} />
       ) : null}
 
       {generatedIsCurrent &&

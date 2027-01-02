@@ -6,7 +6,7 @@ import {
   isSupersededClipboardWriteError
 } from '@/lib/clipboard/clipboard-write-failure'
 
-type CopyTarget = 'web' | 'pairing'
+type CopyTarget = 'web' | 'pairing' | 'command'
 
 /** Copy feedback for generated pairing URLs; the reset timer dies with the Settings surface. */
 export function useRuntimePairingUrlCopy(mountedRef: { current: boolean }): {
