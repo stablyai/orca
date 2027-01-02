@@ -47,12 +47,18 @@ export function renderListItem(
       ...helpers,
       indent: (line) => ' '.repeat(marker.length) + line,
       renderChildren: (children) => encodeEdges(helpers.renderChildren(children)),
-      renderChild: (child, index) =>
-        separateFromText(
+      renderChild: (child, index) => {
+        const previous = node.content?.[index - 1]
+        const markdown = separateFromText(
           encodeEdges(helpers.renderChild?.(child, index) ?? helpers.renderChildren([child])),
           child,
-          node.content?.[index - 1]
+          previous
         )
+        // A table starts with a blank line, which ends a bullet that has no text yet.
+        const endsBullet =
+          !isOrdered && index === 1 && child.type === 'table' && !previous?.content?.length
+        return endsBullet ? markdown.trimStart() : markdown
+      }
     },
     `${marker}${checkbox}`,
     undefined,
