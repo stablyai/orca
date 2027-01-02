@@ -29,13 +29,28 @@ function detectBufferCopier(): ((value: string) => string) | null {
   } catch {
     return null
   }
-  return (value) => {
+  const copyWide = (value: string): string => {
     if (value.length <= SCRATCH_MAX_CODE_UNITS) {
       const bytes = value.length * 2
       scratch.write(value, 0, bytes, 'utf16le')
       return scratch.toString('utf16le', 0, bytes)
     }
     return buffer.from(value, 'utf16le').toString('utf16le')
+  }
+  if (!('Bun' in globalThis)) {
+    return copyWide
+  }
+  // Why: V8 narrows a UTF-16 copy of ASCII to one byte per character; JavaScriptCore keeps two.
+  return (value) => {
+    const length = value.length
+    if (buffer.byteLength(value, 'utf8') !== length) {
+      return copyWide(value)
+    }
+    if (length <= SCRATCH_MAX_CODE_UNITS * 2) {
+      scratch.write(value, 0, length, 'latin1')
+      return scratch.toString('latin1', 0, length)
+    }
+    return buffer.from(value, 'latin1').toString('latin1')
   }
 }
 

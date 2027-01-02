@@ -7,6 +7,7 @@ import {
   shellCode,
   type NativeChatOpenedPullRequest
 } from '#shared/native-chat/tools/native-chat-opened-pull-requests'
+import { ownRetainedString } from '#shared/text/own-retained-string'
 import { isGitPushOutputLine, runsGitPush } from './git-push-update-lines'
 import type { PRActionOutput } from './pr-action-output'
 
@@ -177,7 +178,7 @@ function createRequestUrlCollector(limit: number) {
       }
       const urls = kept.filter(({ provider }) => !omitted.includes(provider))
       return {
-        urls: detached(urls.map(({ url }) => `${url}\n`).join('')),
+        urls: ownRetainedString(urls.map(({ url }) => `${url}\n`).join('')),
         ...(omitted[0] ? { omitted: omitted[0] } : {})
       }
     }
@@ -256,7 +257,7 @@ function createPushUpdateCollector(limit: number) {
         readLines(chunk, reader)
       }
     },
-    result: (): string | null => (remaining < 0 ? null : detached(kept))
+    result: (): string | null => (remaining < 0 ? null : ownRetainedString(kept))
   }
 }
 
@@ -266,11 +267,6 @@ function refSeparatorOf(line: string): string | null {
     return PUSH_REF_ARROW
   }
   return /^[ +*]\t/u.test(line) ? ':' : null
-}
-
-/** A copy that does not keep the command's whole output in memory, even when it is a single line. */
-function detached(text: string): string {
-  return Buffer.from(text, 'utf16le').toString('utf16le')
 }
 
 /** Streams a command's output down to its PR URLs and push updates; null when its script does neither. */

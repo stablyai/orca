@@ -3,6 +3,7 @@ import { collectHistoryActions } from './codex-history-action-script'
 import * as bounds from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { createHash } from 'node:crypto'
 import { setImmediate } from 'node:timers/promises'
+import { ownRetainedString } from '#shared/text/own-retained-string'
 import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import { isUtf8ByteLengthWithinLimit } from '../../../../shared/text/utf8-byte-limits'
 import type {
@@ -296,9 +297,7 @@ async function cutHistoryToolOutput(
   const head =
     unchanged && isCapCut(previous)
       ? previous.head
-      : Buffer.from(capJournalToolOutputEdges(text, text, byteLength), 'utf16le').toString(
-          'utf16le'
-        )
+      : ownRetainedString(capJournalToolOutputEdges(text, text, byteLength))
   return {
     ...item,
     ...(prefix ? { [CODEX_OUTPUT_PREFIX]: prefix } : {}),
