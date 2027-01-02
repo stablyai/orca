@@ -26509,8 +26509,8 @@
     },
     "settings": {
       "TerminalInteraction": {
-        "animateSplits": "窗格動畫",
-        "animateSplitsDescription": "分割、展開、還原窗格或關閉終端機時，平順地調整窗格大小。",
+        "animateSplits": "終端機分割動畫",
+        "animateSplitsDescription": "分割或關閉終端機時，平順地調整窗格大小。",
         "equalizeSplits": "平均分配終端機窗格大小",
         "equalizeSplitsDescription": "分割或關閉窗格時，平均分配同一列或同一欄的空間。",
         "balance": "平衡",

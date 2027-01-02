@@ -25591,8 +25591,8 @@
         "bareGitHubReferencesSearchPreview": "vista previa"
       },
       "TerminalInteraction": {
-        "animateSplits": "Animar los cambios de panel",
-        "animateSplitsDescription": "Ajusta suavemente el tamaño de los paneles al dividirlos, ampliarlos, restaurarlos o cerrar una terminal.",
+        "animateSplits": "Animar las divisiones de terminal",
+        "animateSplitsDescription": "Cambia el tamaño de los paneles de forma suave cuando divides o cierras un terminal.",
         "equalizeSplits": "Igualar las divisiones de terminal",
         "equalizeSplitsDescription": "Comparte el espacio por igual en una fila o columna cuando divides o cierras un panel.",
         "balance": "equilibrar",

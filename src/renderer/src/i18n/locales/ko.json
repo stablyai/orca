@@ -25175,8 +25175,8 @@
     },
     "settings": {
       "TerminalInteraction": {
-        "animateSplits": "창 변경 애니메이션",
-        "animateSplitsDescription": "창을 분할, 확대, 복원하거나 터미널을 닫을 때 창 크기를 부드럽게 조정합니다.",
+        "animateSplits": "터미널 분할 애니메이션",
+        "animateSplitsDescription": "터미널을 분할하거나 닫을 때 창 크기를 부드럽게 조정합니다.",
         "equalizeSplits": "터미널 분할 균등화",
         "equalizeSplitsDescription": "창을 분할하거나 닫을 때 행 또는 열의 공간을 균등하게 공유합니다.",
         "balance": "균형",
