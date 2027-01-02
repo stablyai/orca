@@ -9,7 +9,6 @@ import {
   backendRun,
   backendUsageTransport,
   invokeDirect,
-  isCurrentBackendRun,
   onPortOpen,
   onReconnected,
   onStream,
@@ -37,6 +36,7 @@ const LINE_IDLE_MS = 700
 
 // The backend run that last answered a start or attach for each terminal, a new object per answer.
 const attachedRuns = new Map<string, { run: string }>()
+const stoppingIds = new Set<string>()
 
 function isAttached(id: string): boolean {
   const run = attachedRuns.get(id)?.run
@@ -190,7 +190,8 @@ export async function endInput<T extends void | false | PtyFencedTerminationOutc
   stopping: Promise<T>
 ): Promise<T> {
   const held = attachedRuns.get(id)
-  const answer = await stopping
+  stoppingIds.add(id)
+  const answer = await stopping.finally(() => stoppingIds.delete(id))
   if (answer !== false && answer?.outcome !== 'refused' && attachedRuns.get(id) === held) {
     forgetInput(id)
   }
@@ -247,6 +248,9 @@ function startPtyDelivery(): void {
   })
   onStream('pty:exit', (payload) => {
     if (hasPtyId(payload)) {
+      if (!stoppingIds.has(payload.id)) {
+        journals.dropWaiting(payload.id)
+      }
       forgetInput(payload.id)
     }
   })
@@ -320,7 +324,7 @@ export async function learnInputShell<T>(pending: Promise<T>, replacedId?: strin
     hasPtyId(terminal) &&
     'backendRun' in terminal &&
     typeof terminal.backendRun === 'string' &&
-    isCurrentBackendRun(terminal.backendRun)
+    (!portOpen || terminal.backendRun === backendRun())
   ) {
     const shell = 'inputShell' in terminal ? terminal.inputShell : undefined
     if (replacedId && replacedId !== terminal.id) {

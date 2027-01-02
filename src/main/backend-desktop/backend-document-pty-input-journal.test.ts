@@ -625,7 +625,7 @@ it('(11) keeps waiting text of a newer start when the stop of the older one is a
   }
 })
 
-it('(12) sends nothing for an answer two backends old, which never replaces the current one', async () => {
+it('(12) sends nothing for an answer of another backend, which never replaces the current one', async () => {
   let backendRun = 'one'
   const h = await setupJournalHarness({
     onSpawn: async () => ({ id: 't', backendRun, inputShell: 'shell-1' })
@@ -638,18 +638,15 @@ it('(12) sends nothing for an answer two backends old, which never replaces the 
   try {
     await attachTo('one')
     await h.disconnect()
-    await h.reopen(1)
-    await attachTo('two')
-    await h.disconnect()
     h.ptyApi.write('t', 'k', 'driving')
     await attachTo('one')
-    await h.reopen(2)
-    expect(h.framesByPort[2]).toEqual([])
-    await attachTo('three')
+    await h.reopen(1)
+    expect(h.framesByPort[1]).toEqual([])
+    await attachTo('two')
     await attachTo('one')
     h.ptyApi.write('t', 'n', 'driving')
     await vi.advanceTimersByTimeAsync(10)
-    expect(h.framesByPort[2].map(({ p }) => p.data)).toEqual(['k', 'n'])
+    expect(h.framesByPort[1].map(({ p }) => p.data)).toEqual(['k', 'n'])
   } finally {
     h.cleanup()
   }
@@ -736,6 +733,32 @@ it('(15) keeps a paste piece without waiting for its confirmation, so later keys
     void h.ptyApi.writeAccepted('t', '\x1b[99;5u', 'driving').then((ok) => (interrupted = ok))
     await vi.advanceTimersByTimeAsync(0)
     expect(interrupted).toBeUndefined()
+  } finally {
+    h.cleanup()
+  }
+})
+
+it('(16) reports text still waiting when its terminal exits, but not sent text or a requested stop', async () => {
+  const h = await setupJournalHarness()
+  const exit = (id: string) =>
+    h.ports[1].backendSide.postMessage({ t: 'pty', c: 'pty:exit', p: { id, code: 0 } })
+  try {
+    for (const id of ['waiting', 'stopped']) {
+      await h.attach(id)
+    }
+    await h.disconnect()
+    h.ptyApi.write('waiting', 'k', 'driving')
+    h.ptyApi.write('stopped', 'k', 'driving')
+    await h.reopen(1)
+    await h.attach('sent')
+    h.ptyApi.write('sent', 'k', 'driving')
+    const stopped = h.ptyApi.kill('stopped')
+    for (const id of ['stopped', 'sent', 'waiting', 'waiting']) {
+      exit(id)
+    }
+    await stopped
+    await vi.advanceTimersByTimeAsync(0)
+    expect(h.lost).toEqual(['waiting'])
   } finally {
     h.cleanup()
   }
