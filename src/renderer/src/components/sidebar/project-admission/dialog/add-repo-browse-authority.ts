@@ -3,8 +3,6 @@ import type { ParsedExecutionHost } from '#shared/execution-host/execution-host'
 type AddRepoBrowseAuthorityActions = {
   browseLocal: () => void
   browseRuntime: () => void
-  /** Set when the runtime host is a WSL host: Windows' own folder picker reaches its distro. */
-  browseWslHost?: (() => void) | null
 }
 
 export function routeAddRepoBrowse(
@@ -12,10 +10,6 @@ export function routeAddRepoBrowse(
   actions: AddRepoBrowseAuthorityActions
 ): void {
   if (host?.kind === 'runtime') {
-    if (actions.browseWslHost) {
-      actions.browseWslHost()
-      return
-    }
     actions.browseRuntime()
     return
   }

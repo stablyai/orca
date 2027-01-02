@@ -1,9 +1,10 @@
-import { useMemo } from 'react'
-import { SEAM_TAB_MAP_FIELDS } from '@/store/workspace-layout/seam-record-fields'
-import { subscribeAppStoreKeys, useAppStoreFields } from '@/store/use-app-store-keys'
+import { useCallback, useMemo } from 'react'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
+import { useAppStateView, useAppViewExternalStore } from '@/store/retained-views/app-state-view'
 import type { AppState } from '@/store/types'
 import { hasAwakeStructuredChat } from '@/store/slices/agent-status/structured-sessions/structured-chat-slept-at'
 import { resolveWorktreeStatusParts } from '@/lib/workspace/activity/worktree-status'
+import { worktreeOwnerRowsTokenOf } from '@/lib/workspace/ownership/worktree-owner-rows-token'
 import { EMPTY_BROWSER_TABS, EMPTY_TABS } from './worktree-card-empty-inputs'
 import {
   selectLivePtyIdsForWorktree,
@@ -26,8 +27,8 @@ import {
   resolveQualifiedWorktreeExecutionOwner
 } from '@/lib/workspace/ownership/qualified-worktree-execution-owner'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
-import { agentRowFields } from './worktree-agent-host-ownership'
 import { getSharedWorktreeAgentRowsSelector } from './worktree-agent-rows-projection'
+import { subscribeWorktreeActivityFor, worktreeActivityFields } from './worktree-activity-router'
 import {
   applyAgentPaneActivityFlags,
   createAgentPaneActivityFlags,
@@ -42,16 +43,7 @@ import {
 } from '../../threads/unified/unified-threads-store'
 import { isAgentStatusFresh } from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
 
-const SEAM_BROWSER_TAB_FIELDS = ['browserTabsByWorktree'] as const
-export const worktreeActivityFields = [
-  ...agentRowFields,
-  SEAM_TAB_MAP_FIELDS[0],
-  ...SEAM_BROWSER_TAB_FIELDS,
-  'structuredChatSleptAtByPaneKey',
-  'paneForegroundAgentByPaneKey',
-  'runtimePaneTitlesByTabId',
-  'wslHostStatuses'
-] as const
+export { worktreeActivityFields }
 export type WorktreeActivityInputs = Pick<AppState, (typeof worktreeActivityFields)[number]>
 
 /** Panes the Unified sidebar archived, whose results no longer count; empty while it is off. */
@@ -116,36 +108,54 @@ type StatusMemo = {
   titleStatus: WorktreeStatus
 }
 
-// Carry only the workspaces read in the previous snapshot, regardless of how many were visible.
-let generation: {
+const STATUS_MEMO_LRU_LIMIT = 2048
+const memoByKey = new Map<string, StatusMemo>()
+
+// Dedupe repeated reads of the same snapshot while persistent LRU preserves memos across routed updates.
+let snapshotCache: {
   state: WeakRef<WorktreeActivityInputs>
   archivedPanes: ReturnType<typeof getArchivedPanes>
-  byWorktreeId: Map<string, StatusMemo>
-  carried: ReadonlyMap<string, StatusMemo> | undefined
+  resolved: Map<string, StatusMemo>
 } | null = null
+
+function resolveCachedStatusMemo(
+  statusInputs: WorktreeActivityInputs,
+  worktreeId: string,
+  hostId?: ExecutionHostId
+): StatusMemo {
+  const archivedPanes = getArchivedPanes()
+  if (
+    snapshotCache?.state.deref() !== statusInputs ||
+    snapshotCache.archivedPanes !== archivedPanes
+  ) {
+    snapshotCache = {
+      state: new WeakRef(statusInputs),
+      archivedPanes,
+      resolved: new Map()
+    }
+  }
+  const key = hostId ? composeWorktreeHostIdentity(hostId, worktreeId) : worktreeId
+  let memo = snapshotCache.resolved.get(key)
+  if (memo === undefined) {
+    const previous = memoByKey.get(key)
+    memo = resolveMemoizedStatus(statusInputs, worktreeId, previous, hostId)
+    if (previous !== undefined) {
+      memoByKey.delete(key)
+    } else if (memoByKey.size >= STATUS_MEMO_LRU_LIMIT) {
+      memoByKey.delete(memoByKey.keys().next().value!)
+    }
+    memoByKey.set(key, memo)
+    snapshotCache.resolved.set(key, memo)
+  }
+  return memo
+}
 
 export function selectWorktreeActivityStatus(
   statusInputs: WorktreeActivityInputs,
   worktreeId: string,
   hostId?: ExecutionHostId
 ): WorktreeStatus {
-  const archivedPanes = getArchivedPanes()
-  if (generation?.state.deref() !== statusInputs || generation.archivedPanes !== archivedPanes) {
-    generation = {
-      state: new WeakRef(statusInputs),
-      archivedPanes,
-      byWorktreeId: new Map(),
-      carried: generation?.byWorktreeId
-    }
-  }
-  const { byWorktreeId, carried } = generation
-  const key = hostId ? composeWorktreeHostIdentity(hostId, worktreeId) : worktreeId
-  let memo = byWorktreeId.get(key)
-  if (memo === undefined) {
-    memo = resolveMemoizedStatus(statusInputs, worktreeId, carried?.get(key), hostId)
-    byWorktreeId.set(key, memo)
-  }
-  return memo.status
+  return resolveCachedStatusMemo(statusInputs, worktreeId, hostId).status
 }
 
 /** What a workspace's terminal titles say before explicit agent rows rank over them: a failed hook on one
@@ -154,8 +164,7 @@ export function selectWorktreeTitleActivityStatus(
   statusInputs: WorktreeActivityInputs,
   worktreeId: string
 ): WorktreeStatus {
-  selectWorktreeActivityStatus(statusInputs, worktreeId)
-  return generation!.byWorktreeId.get(worktreeId)!.titleStatus
+  return resolveCachedStatusMemo(statusInputs, worktreeId).titleStatus
 }
 
 function resolveMemoizedStatus(
@@ -201,7 +210,7 @@ function resolveMemoizedStatus(
     hasArchived ? archivedPanes : undefined,
     hostId ? statusInputs.unifiedTabsByWorktree[worktreeId] : undefined,
     hostId ? statusInputs.structuredChatSleptAtByPaneKey : undefined,
-    hostId ? selectWorktreesByRepo(statusInputs) : undefined,
+    hostId ? worktreeOwnerRowsTokenOf(selectWorktreesByRepo(statusInputs)) : undefined,
     hostId ? statusInputs.repos : undefined
   ] as const
   if (memo && inputs.every((input, index) => input === memo.inputs[index])) {
@@ -298,11 +307,16 @@ function createWorktreeActivitySelector(worktreeId: string, archived: ReadonlySe
 }
 
 export function useWorktreeActivityStatus(worktreeId: string): WorktreeStatus {
+  const view = useAppStateView()
   // Archiving changes the status without an app store change.
   const archived = useArchivedPanes(worktreeId)
   const select = useMemo(
     () => createWorktreeActivitySelector(worktreeId, archived),
     [worktreeId, archived]
   )
-  return useAppStoreFields(worktreeActivityFields, select)
+  const subscribe = useCallback(
+    (listener: () => void) => subscribeWorktreeActivityFor(worktreeId, listener),
+    [worktreeId]
+  )
+  return useAppViewExternalStore(subscribe, () => select(view.getState()))
 }

@@ -103,6 +103,7 @@ function workspaceOptions(props: NewWorkspaceComposerCardProps, startsThread: bo
     (choosesBase || (props.canReuseSelectedBranch && !props.reuseSelectedBranch)) ? (
       <ComposerBaseRefPicker
         repoId={props.repoId}
+        repo={props.selectedRepo}
         baseBranch={props.baseBranch}
         onBaseBranchChange={props.onBaseBranchChange}
         resetHint={null}

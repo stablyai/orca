@@ -1,6 +1,6 @@
 // Tiny pre-whenReady leaf helpers stay isolated from the controller/menu backend-ready chunk.
 export const PRE_READY_LEAF_ROOT_SUFFIXES = [
-  '/src/main/wsl/host-lifecycle/wsl-host-early-wake.ts',
+  '/src/main/wsl/host-lifecycle/connecting/wsl-host-early-wake.ts',
   '/src/main/startup/diagnostics/event-loop-stall-probe.ts'
 ] as const
 
@@ -233,7 +233,13 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/shared/file-import/import-copy-name.ts',
   '/src/shared/file-names/bounded-filename-suffix.ts',
   // Lightweight workspace provenance helpers shared by worktree RPCs and automations.
-  '/src/main/automations/ownership/workspace-provenance.ts'
+  '/src/main/automations/ownership/workspace-provenance.ts',
+  // Shared by terminal.subscribe and agentSession.subscribe; in agent-session it pulls 340 KB into terminal-rpc.
+  '/src/main/telemetry/mobile-client-telemetry.ts',
+  // Shared by Codex delegated prompts and browser; in browser-shared it pulls 218 KB into lazy-agents.
+  '/src/shared/text/html-entities.ts',
+  // Shared by chat visual validation and browser document preview; in browser-shared it pulls 218 KB into lazy-agents.
+  '/src/shared/native-chat/visuals/native-chat-visual-image-source.ts'
 ] as const
 
 // Core plugin startup + base IPC stay isolated from marketplace/skills/capture/misc lazy domains.

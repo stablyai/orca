@@ -36,7 +36,8 @@ import {
 import { usageLimitedWorkflowNotes } from './recovery/structured-agent-session-usage-limit-workflows'
 
 type StructuredAgentSessionRideAlong = {
-  /** Claims what rides, after the pending write. A fresh agent started for this send reads the host's
+  markRead: (fence: number) => Promise<void>
+  /** Reads what rides with this message. A fresh agent started for this send reads the host's
    *  context again, so it never gets what its start already gave it. */
   claim: (fence: number, turnScope: AgentJournalTurnScope, personal?: boolean) => Promise<void>
   /** Reads and writes any owed replacement history outside the chat's serialized queue. */
@@ -82,6 +83,7 @@ export function structuredAgentSessionRideAlong(
   let results: AutomationResultNote[] = []
   let mentions: string | null = null
   let writer: { text: string; given: () => void } | null = null
+  let mailRule: { text: string; given: () => void } | null = null
   let limitedWorkflows: string[] = []
   /** The provider context the plan was read against; its receipt lands only in that one. */
   let context: string | null = null
@@ -137,10 +139,16 @@ export function structuredAgentSessionRideAlong(
       plan = read
       mentions = named ?? null
       writer = written ?? null
+      mailRule =
+        ctx.turnContext?.mailRule?.(ctx.sessionId, body, {
+          agent: record?.provider,
+          context: context ?? ''
+        }) ?? null
       limitedWorkflows = limited
       results = await carriedAutomationResults(ctx.journal, scope, submission, personal, body)
-      await markAutomationResultsRead(ctx.journal, results, submission.clientMessageId, fence)
     },
+    markRead: (fence) =>
+      markAutomationResultsRead(ctx.journal, results, submission.clientMessageId, fence),
     prepareCatchUp: async (signal) => {
       if (!replacementTarget || signal?.aborted) {
         return
@@ -180,6 +188,7 @@ export function structuredAgentSessionRideAlong(
         catchUp?.text,
         mentions,
         writer?.text,
+        mailRule?.text,
         ...limitedWorkflows,
         source && !isPromptCommand(body) ? source : null
       ].filter((part): part is string => !!part)
@@ -243,6 +252,7 @@ export function structuredAgentSessionRideAlong(
         (ctx.turnContext?.compactionGeneration?.(ctx.sessionId) ?? 0) !== compactionGen
       if (!compacted) {
         writer?.given()
+        mailRule?.given()
       }
       if (!plan) {
         return

@@ -3,7 +3,7 @@ import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
 import { joinRemotePath } from '../../ssh/remote-host/ssh-remote-platform'
 import type { OrcadSlotOptions } from '../activation/orcad-recovery-slot'
-import type { OrcadSlotProcess } from '../install/orcad-never-ready-process'
+import type { OrcadSlotProcess } from '../install/launch/orcad-never-ready-process'
 import { ORCAD_PID_FILENAME, ORCAD_READINESS_FILENAME } from '../install/orcad-remote-host-support'
 import { orcadNodeSlotRuntimeCommand } from '../install/orcad-remote-runtime'
 

@@ -13,7 +13,7 @@ import {
 import { botItemQuestionPairing } from '#shared/bots/items/bot-item-question-answers'
 import { botItemAnswerWords } from '#shared/bots/items/bot-item-answer-lines'
 import { botItemEventId } from '#shared/bots/items/bot-items'
-import type { ConnectorItemAnswerDelivery } from '#shared/connector-item-ask-contract'
+import type { ConnectorItemAnswerDelivery } from '#shared/connectors/connector-item-ask-contract'
 import { eventViewOf } from './bot-items-rows'
 import { botItemQuestionPostId } from './bot-item-question-origin-card'
 import type { BotItemBotActor } from './bot-items-input'

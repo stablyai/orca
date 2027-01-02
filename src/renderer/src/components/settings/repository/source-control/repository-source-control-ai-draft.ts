@@ -190,8 +190,11 @@ export function composeDisplayRepoAi(
     'sourceControlAi' | 'commitMessageAi' | 'defaultTuiAgent'
   > | null = null
 ): RepoSourceControlAiOverrides {
+  // The command as typed: trimmed here, a space would be gone before the next letter arrives.
   let next =
-    customCommandDraft === null ? immediate : withRepoAiCustomCommand(immediate, customCommandDraft)
+    customCommandDraft === null
+      ? immediate
+      : { ...immediate, customAgentCommand: customCommandDraft || undefined }
   for (const actionId of SOURCE_CONTROL_ACTION_IDS) {
     const draft = actionTextDrafts[actionId]
     let currentRecipe = next.actionOverrides?.[actionId]

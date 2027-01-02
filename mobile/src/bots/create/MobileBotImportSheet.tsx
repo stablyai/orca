@@ -1,8 +1,9 @@
 // Import from another app, from New bot: pick a bot OpenClaw, Hermes or OpenBot keeps on the bot's computer, or
 // the folder an old bot exported there; the new bot's first turn brings it over. The desktop's ImportBotDialog.
 import { useRef, useState, type ReactElement, type ReactNode } from 'react'
-import { ScrollView, View, type HostInstance } from 'react-native'
+import { ScrollView, View, type HostInstance, type ScrollViewInstance } from 'react-native'
 import { Ellipsis, Plus } from 'lucide-react-native'
+import { SheetTopFade } from '../../components/bottom-drawer/sheet-top-fade'
 import {
   BottomDrawer,
   OptionPager,
@@ -85,6 +86,7 @@ export function MobileBotImportSheet(props: {
   // Make a new bot instead: a pick imported before names another bot rather than updating it.
   const [copying, setCopying] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  const page = useRef<ScrollViewInstance>(null)
   const menuAnchor = useRef<HostInstance>(null)
   useBottomDrawerModalHostBackClaim(pager.page ? pager.close : null)
   useBackClaim(
@@ -183,7 +185,7 @@ export function MobileBotImportSheet(props: {
     <View style={styles.page}>
       <SheetHeader
         title={t('bots.import.title', 'Import from another app')}
-        onBack={{ label: t('common.back', 'Back'), onPress: back }}
+        onBack={{ label: t('common.back', 'Back'), onPress: back, disabled: props.creating }}
         {...(again
           ? {
               trailingButtons: (
@@ -204,7 +206,9 @@ export function MobileBotImportSheet(props: {
               }
             })}
       />
+      <SheetTopFade list={page} />
       <ScrollView
+        ref={page}
         style={styles.page}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
@@ -231,11 +235,17 @@ export function MobileBotImportSheet(props: {
             hostLabel={props.hostLabel}
             pickedKey={pick && pickKey(pick)}
             onPick={(key) => {
+              if (props.creating) {
+                return
+              }
               setPickedKey(key)
               setTypedName(null)
               setCopying(false)
             }}
             onOtherApp={() => {
+              if (props.creating) {
+                return
+              }
               setTypedName(null)
               setView('export')
             }}
@@ -283,7 +293,7 @@ export function MobileBotImportSheet(props: {
         <View style={styles.foot}>
           <SheetPrimaryButton
             label={t('bots.import.update', 'Update {{bot}}', { bot: again.name })}
-            disabled={!update}
+            disabled={!update || props.creating}
             onPress={() => update?.()}
           />
         </View>
@@ -312,6 +322,7 @@ export function MobileBotImportSheet(props: {
   return (
     <BottomDrawer
       visible={props.visible}
+      dismissible={!props.creating}
       onClose={props.onClose}
       onAfterClose={() => {
         pager.forget()

@@ -159,6 +159,10 @@ export function classifyPackedBackendLazyChunk(id: string): string {
   if (/\/src\/(?:main|shared)\/mcp-servers\//.test(normalized)) {
     return `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}agents`
   }
+  // Google setup and Workspace connectors belong with bots; in integrations they pull browser-shared setup state into GitHub PR refresh.
+  if (/\/src\/(?:main|shared)\/google\//.test(normalized)) {
+    return `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}bots`
+  }
   // Worker output reads need only the provider transcript decoders; in bots they would also load every bot module.
   if (normalized.includes('/src/main/runtime/orchestration/workers/transcripts/')) {
     return `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}agents`

@@ -11,8 +11,9 @@ import {
 } from './terminal-webgl-atlas-rebuild-interaction'
 import { paneIsCoveredByNativeChat } from '@/lib/pane-manager/pane-focus/native-chat-covered-pane'
 
-// A 4096² merged page means the shared atlas reached ~64 MiB; on Apple GPUs each context keeps its upload memory until the context is destroyed (GiBs across panes).
+// A 4096² merged page reaches ~64 MiB, and on 16-slot Apple GPUs sub-4096² pages (e.g. 3×2048² + 3×1024² + 10×512²) can sit at ~70 MiB/context without ever merging to 4096²; each context keeps its upload memory until destroyed.
 const ATLAS_REBUILD_PAGE_SIZE = 4096
+const ATLAS_REBUILD_BYTES_THRESHOLD = 32 * 1024 * 1024
 const ATLAS_REBUILD_MIN_INTERVAL_MS = 60_000
 // A rebuild recreates its atlas's contexts one per frame, so it waits for output into that atlas to pause and for user input to stop; output that never pauses keeps the memory, as before this change.
 const ATLAS_REBUILD_QUIET_MS = 2_000
@@ -25,8 +26,47 @@ const ATLAS_MEMORY_REBUILD_ENABLED =
   navigator.userAgent.includes('Macintosh') &&
   !(navigator.maxTouchPoints > 0)
 
-// xterm's shared TextureAtlas, read from the addon's private renderer: its identity, and clearTexture to empty it in place.
-type GlyphAtlas = { readonly pages: readonly unknown[]; clearTexture?: () => void }
+// xterm's shared TextureAtlas, read from the addon's private renderer: its identity, page canvases, and clearTexture to empty it in place.
+type GlyphAtlas = {
+  readonly pages: readonly unknown[]
+  readonly _overflowSizePage?: unknown
+  clearTexture?: () => void
+}
+
+function normalAtlasBytes(atlas: GlyphAtlas): number {
+  let bytes = 0
+  for (const entry of atlas.pages) {
+    if (
+      entry === atlas._overflowSizePage ||
+      typeof entry !== 'object' ||
+      entry === null ||
+      !('canvas' in entry)
+    ) {
+      continue
+    }
+    const { canvas } = entry
+    if (
+      typeof canvas !== 'object' ||
+      canvas === null ||
+      !('width' in canvas) ||
+      !('height' in canvas)
+    ) {
+      continue
+    }
+    const { width, height } = canvas
+    if (
+      typeof width === 'number' &&
+      typeof height === 'number' &&
+      width > 0 &&
+      height > 0 &&
+      width <= ATLAS_REBUILD_PAGE_SIZE &&
+      height <= ATLAS_REBUILD_PAGE_SIZE
+    ) {
+      bytes += width * height * 4
+    }
+  }
+  return bytes
+}
 type PaneFilter = (pane: ManagedPaneInternal) => boolean
 /** Rechecked on each pane's own frame: 'skip' leaves it detached until reveal, 'wait' holds it a frame. */
 export type DeferredReattachVerdict = 'now' | 'wait' | 'skip'
@@ -311,8 +351,13 @@ export function handleTerminalWebglAtlasPage(
   }
   // xterm forwards every page event to each renderer sharing the atlas, so this also completes the owner index.
   const atlas = indexOwner(pane)
-  // Exact match: the larger oversized-glyph page comes back as soon as its glyph redraws, so a rebuild can't free it.
-  if (!atlas || page.width !== ATLAS_REBUILD_PAGE_SIZE) {
+  // Ignore oversized-glyph overflow pages (>4096): they come back as soon as the glyph redraws, so a rebuild can't free them.
+  if (
+    !atlas ||
+    page.width > ATLAS_REBUILD_PAGE_SIZE ||
+    (page.width !== ATLAS_REBUILD_PAGE_SIZE &&
+      normalAtlasBytes(atlas) < ATLAS_REBUILD_BYTES_THRESHOLD)
+  ) {
     return
   }
   atlasesWithLargePage.add(atlas)
