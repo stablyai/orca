@@ -8,6 +8,7 @@ import type {
   AgentReadResult,
   AgentSendReceipt,
   AgentSendResult,
+  AgentUnsendResult,
   AgentWaitResult
 } from '../../../shared/agent-conversations/agent-conversation-contracts'
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -98,6 +99,12 @@ async function start(
     )
   const agentWait = async (requestId: string, timeoutMs = 500): Promise<AgentWaitResult> =>
     resultOf<AgentWaitResult>(await dispatch('agent.wait', { requestId, timeoutMs }))
+  const agentUnsend = async (
+    requestId: string,
+    extra: Record<string, unknown> = {},
+    options?: RpcDispatchStreamingOptions
+  ): Promise<AgentUnsendResult> =>
+    resultOf<AgentUnsendResult>(await dispatch('agent.unsend', { requestId }, extra, options))
   /** Orca quits and starts again over the same orchestration database and chat records.
    *  `whileClosed` edits the saved chat between the two, when no host holds its position. */
   const restart = async (whileClosed?: () => Promise<void>): Promise<void> => {
@@ -108,7 +115,7 @@ async function start(
     h.reopenDatabase()
     dispatcher = new RpcDispatcher({ runtime: state.runtime, methods: AGENT_CONVERSATION_METHODS })
   }
-  return { ...state, rig: current, dispatch, send, agentWait, restart }
+  return { ...state, rig: current, dispatch, send, agentUnsend, agentWait, restart }
 }
 
 function resultOf<T>(response: RpcResponse): T {
@@ -265,6 +272,99 @@ it('an edited card never completes as the message that was sent', async () => {
   ).toMatchObject({ ok: true })
 
   expect(await agentWait(REQUEST_A)).toMatchObject({ status: 'unproven', reason: 'edited' })
+})
+
+it('unsend leaves a card that was edited before it ran', async () => {
+  const { send, agentUnsend, rig: current } = await start()
+  await liveTurn(current, 'person-turn')
+  const sent = receiptOf(await send(REQUEST_A, 'original'))
+  const fields = {
+    messageId: sent.chat.operationId,
+    text: 'edited',
+    expectedBodyFingerprint: sent.chat.fingerprint
+  }
+  expect(
+    await current.host.queued.queuedMessageUpdate(QUEUED_RIG_CALLER, {
+      ...fields,
+      envelope: current.envelope(fields, 'agentSession.queuedMessageUpdate', hostTestOperationId())
+    })
+  ).toMatchObject({ ok: true })
+
+  expect(await agentUnsend(REQUEST_A)).toEqual({
+    status: 'unknown',
+    requestId: REQUEST_A,
+    orcaSessionId: CHAT,
+    reason: 'edited'
+  })
+  expect((await current.drafts()).map((card) => card.messageId)).toEqual([sent.chat.operationId])
+})
+
+it('unsend removes only the caller’s own waiting message and is safe to repeat', async () => {
+  const { send, agentUnsend, rig: current } = await start()
+  await liveTurn(current, 'person-turn')
+  const first = receiptOf(await send(REQUEST_A, 'take this back'))
+  const second = receiptOf(await send(REQUEST_B, 'keep this'))
+
+  expect(await agentUnsend(REQUEST_A)).toEqual({
+    status: 'removed',
+    requestId: REQUEST_A,
+    orcaSessionId: CHAT
+  })
+  expect((await current.drafts()).map((card) => card.messageId)).toEqual([second.chat.operationId])
+  expect(await agentUnsend(REQUEST_A)).toEqual({
+    status: 'removed',
+    requestId: REQUEST_A,
+    orcaSessionId: CHAT
+  })
+  expect((await current.drafts()).map((card) => card.messageId)).toEqual([second.chat.operationId])
+  expect((await current.journal().queuedMessages.get(first.chat.operationId))?.state).not.toBe(
+    'waiting'
+  )
+})
+
+it('unsend reports already_started and already_finished once the message leaves the queue', async () => {
+  const { send, agentUnsend, rig: current } = await start()
+  const person = await liveTurn(current, 'person-turn')
+  const sent = receiptOf(await send(REQUEST_A, 'will start soon'))
+
+  await writeTurn(current, person, 'person-turn', 'completed', 'success')
+  const handoff = await handoffOf(current, sent.chat.operationId)
+  expect(await agentUnsend(REQUEST_A)).toEqual({
+    status: 'unknown',
+    requestId: REQUEST_A,
+    orcaSessionId: CHAT,
+    reason: 'submitted'
+  })
+  await current.settleAccepted(handoff, 'sent-turn')
+  await writeTurn(current, handoff, 'sent-turn', 'running')
+  expect(await agentUnsend(REQUEST_A)).toEqual({
+    status: 'already_started',
+    requestId: REQUEST_A,
+    orcaSessionId: CHAT
+  })
+
+  await writeTurn(current, handoff, 'sent-turn', 'completed', 'success')
+  expect(await agentUnsend(REQUEST_A)).toEqual({
+    status: 'already_finished',
+    requestId: REQUEST_A,
+    orcaSessionId: CHAT
+  })
+})
+
+it('unsend cannot read another caller’s receipt or an unknown request ID', async () => {
+  const { send, agentUnsend, rig: current } = await start()
+  await liveTurn(current, 'person-turn')
+  const sent = receiptOf(await send(REQUEST_A, 'mine'))
+
+  expect(
+    await agentUnsend(REQUEST_A, {}, { authenticatedCallerFingerprint: 'other-caller' })
+  ).toEqual({ status: 'unknown', requestId: REQUEST_A, reason: 'receipt_unavailable' })
+  expect((await current.drafts()).map((card) => card.messageId)).toContain(sent.chat.operationId)
+  expect(await agentUnsend(REQUEST_B)).toEqual({
+    status: 'unknown',
+    requestId: REQUEST_B,
+    reason: 'receipt_unavailable'
+  })
 })
 
 it('a steer with only a planned turn proves nothing; the exact shared turn does', async () => {

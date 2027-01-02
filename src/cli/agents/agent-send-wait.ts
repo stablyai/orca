@@ -12,6 +12,7 @@ import {
   AGENT_WAIT_DEFAULT_MS,
   AGENT_WAIT_MAX_MS,
   type AgentSendResult,
+  type AgentUnsendResult,
   type AgentWaitResult
 } from '#shared/agent-conversations/agent-conversation-contracts'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
@@ -42,6 +43,16 @@ export const AGENT_SEND_WAIT_HANDLERS: Record<string, CommandHandler> = {
     printResult(response, json, (accepted) =>
       formatAgentSend(accepted, flags, client, params.now === true)
     )
+  },
+  'agent unsend': async ({ flags, client, json }) => {
+    const requestId = getRequiredStringFlag(flags, 'request-id')
+    const response = await client
+      .call<AgentUnsendResult>('agent.unsend', { requestId })
+      .catch((error: unknown) => {
+        throw agentMethodMissing(error, client, 'unsend', '')
+      })
+    printResult(response, json, formatAgentUnsend)
+    process.exitCode = response.result.status === 'removed' ? 0 : 1
   },
   'agent wait': async ({ flags, client, json }) => {
     const seconds = getOptionalPositiveIntegerValueFlag(flags, 'timeout')
@@ -86,7 +97,7 @@ function hostName(client: RuntimeClient): string {
 function agentMethodMissing(
   error: unknown,
   client: RuntimeClient,
-  verb: 'send' | 'wait',
+  verb: 'send' | 'unsend' | 'wait',
   tail: string
 ): unknown {
   // An older host also refuses a replay-only retry's contract before looking the method up.
@@ -148,8 +159,28 @@ function formatAgentSend(
   return [
     `Accepted by ${ORCA_SESSION_ADDRESS_PREFIX}${receipt.orcaSessionId} (${where}). That doesn't mean the agent has read it yet.`,
     `request ID: ${receipt.requestId}`,
-    `Wait for its turn: orca agent wait ${receipt.requestId}${environment}${pairingNote}`
+    `Wait for its turn: orca agent wait ${receipt.requestId}${environment}${pairingNote}`,
+    ...(receipt.delivery === 'admitted_queued' && !now
+      ? [
+          `Take it back while it waits: orca agent unsend ${receipt.requestId}${environment}${pairingNote}`
+        ]
+      : [])
   ].join('\n')
+}
+
+function formatAgentUnsend(result: AgentUnsendResult): string {
+  switch (result.status) {
+    case 'removed':
+      return `removed: ${result.requestId} was still waiting and will not be sent.`
+    case 'already_started':
+      return `already_started: the agent already took up ${result.requestId}; it was not removed.`
+    case 'already_finished':
+      return `already_finished: the turn for ${result.requestId} already ended; it was not removed.`
+    case 'unknown':
+      return result.reason === 'receipt_unavailable'
+        ? `unknown (receipt_unavailable): Orca found no \`agent send\` receipt for ${result.requestId} from this caller on this host. Pass the request ID printed by \`orca agent send\`, and run it against the same host.`
+        : `unknown (${result.reason}): Orca could not remove ${result.requestId}. Check the chat with \`orca agent read\`.`
+  }
 }
 
 /** The same `--environment` the command ran with, for the next command it suggests (never prints a pairing secret). */

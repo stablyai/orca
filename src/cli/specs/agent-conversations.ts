@@ -71,11 +71,27 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
       'For a connected terminal agent, find `terminalHandle` in `orca agent show <id> --json`. From another Orca terminal, run `orca orchestration send --to <handle> --subject <topic> --body <text>`. For a paired server, add `--environment <server>` to `agent show` and `--on <server>` to `orchestration send`.',
       'A busy chat queues the message. After a failed turn, the message waits behind any held messages. Older paired hosts can send it ahead of the queue. Update Orca on the host to keep that order. When available, choose Resume in Orca to continue in order. Use `--now` to send a separate recovery message or steer a running turn.',
       '"Accepted" means the chat took the message, not that the agent read or answered it. Follow it with `orca agent wait <request-id>`.',
+      'While the message is still queued, `orca agent unsend <request-id>` can take it back.',
       'If the reply is lost, rerun the exact command with `--retry-request <request-id>`: it only replays the earlier send, never sends twice, and refuses when the host no longer has its receipt. Replay is available while the host still retains the receipt (normally up to about 30 days), only on the same host and from the same caller.'
     ],
     examples: [
       'orca agent send orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595 "Run the tests again" --json'
     ]
+  },
+  {
+    path: ['agent', 'unsend'],
+    summary: 'Remove one queued `agent send` message by its request ID',
+    rootHelp: { section: 'Agents', summary: 'Take back a queued agent send message' },
+    usage: 'orca agent unsend <request-id> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'request-id'],
+    positionalArgs: ['request-id'],
+    notes: [
+      '<request-id> is the one `orca agent send` printed. Run it against the same host as the send (the same `--environment`) and from the same caller.',
+      'Removes the message only while it is still waiting in the queue; the running turn and other waiting messages stay as they are.',
+      'The result says which case applied: removed, already_started, already_finished, or unknown. Running it twice is safe: a message already removed before any turn still reports removed.',
+      'Exits 0 only for removed; 1 otherwise. Read the chat with `orca agent read <id>`.'
+    ],
+    examples: ['orca agent unsend 0d6f3f0e-6b0d-4b8e-9d4c-3f2a1b0c9d8e --json']
   },
   {
     path: ['agent', 'wait'],

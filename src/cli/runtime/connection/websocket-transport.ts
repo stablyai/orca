@@ -89,6 +89,7 @@ function clientCapabilitiesFor(method: string) {
   }
   return method === 'agent.read' ||
     method === 'agent.send' ||
+    method === 'agent.unsend' ||
     method === 'agent.wait' ||
     method === 'agent.launch' ||
     method === 'agent.launchReplay'
