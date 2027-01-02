@@ -36,6 +36,10 @@ import {
   ITEM_WAIT_ENDED_CAPABILITY,
   BOTS_ITEM_WAITING_CAPABILITY
 } from '../../../shared/bot-runtime-capabilities'
+import {
+  TERMINAL_QUICK_COMMAND_LARGE_LISTS_RUNTIME_CAPABILITY,
+  TERMINAL_QUICK_COMMAND_LONG_PROMPTS_RUNTIME_CAPABILITY
+} from '../../../shared/terminal/quick-commands/terminal-quick-command-capabilities'
 import { sendRemoteRuntimeRequestOnSocket } from '../../../shared/remote-runtime/requests/remote-runtime-request-socket'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { RuntimeClientError, RuntimeConnectionLostError, RuntimeNeverConnectedError } from './types'
@@ -66,7 +70,10 @@ export const CLI_CLIENT_CAPABILITIES = [
   AUTOMATION_TELEGRAM_MESSAGES_RUNTIME_CAPABILITY,
   AUTOMATION_TEAMS_MESSAGES_RUNTIME_CAPABILITY,
   // A full-page screenshot can outgrow one reply.
-  RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY
+  RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY,
+  // Without these a paired host truncates quick-command lists to 40 items and drops prompts > 6k chars.
+  TERMINAL_QUICK_COMMAND_LONG_PROMPTS_RUNTIME_CAPABILITY,
+  TERMINAL_QUICK_COMMAND_LARGE_LISTS_RUNTIME_CAPABILITY
 ] as const
 
 // The host shows the chats these requests start or reach, so they serve every chat agent.
