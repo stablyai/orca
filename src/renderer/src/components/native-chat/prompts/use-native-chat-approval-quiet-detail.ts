@@ -35,7 +35,7 @@ export function useNativeChatApprovalQuietDetail(
   )
   const [clamped, setClamped] = useState(false)
   const detail = quiet ? (approval.detail ?? null) : null
-  const { toolName, description } = approval
+  const { toolName, description, isCommand } = approval
   const textRef = useRef<HTMLDivElement>(null)
   const otherArgumentsRef = useRef<HTMLDivElement>(null)
   const shellDetail = useMemo(
@@ -63,8 +63,11 @@ export function useNativeChatApprovalQuietDetail(
     return () => observer.disconnect()
   }, [text, otherArguments, open])
   const change = useMemo(
-    () => (detail === null || shellDetail ? null : readNativeChatApprovalChange(detail)),
-    [detail, shellDetail]
+    () =>
+      detail === null || shellDetail
+        ? null
+        : readNativeChatApprovalChange(detail, { toolName, isCommand }),
+    [detail, shellDetail, toolName, isCommand]
   )
   const showsToggle = text !== null && (open || clamped || change !== null)
   return { change, text, otherArguments, textRef, otherArgumentsRef, open, setOpen, showsToggle }

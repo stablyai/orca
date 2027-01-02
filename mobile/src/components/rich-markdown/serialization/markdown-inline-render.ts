@@ -116,6 +116,34 @@ function formatCodeSpan(rawCode: string): string {
   return `<code>${escapeLiteralHtml(code)}</code>`
 }
 
+/** The image at `start`, whose alt text ends at `altEnd` and whose target ends at `end`. */
+function imageHtml(text: string, start: number, altEnd: number, end: number): string {
+  const [src, title] = linkTarget(text.slice(altEnd + 2, end))
+  return `<img ${imageSourceAttribute(src)}${title} alt="${escapeAttr(text.slice(start + 2, altEnd))}" />`
+}
+
+/** A link's opening tag, for what its parentheses hold. */
+function linkOpenTag(target: string): string {
+  const [href, title] = linkTarget(target)
+  const address = escapeAttr(href)
+  const original =
+    href.includes('(') && !href.includes(')') ? ` ${OPEN_PATH_ATTRIBUTE}="${address}"` : ''
+  return `<a href="${address}"${title}${original}${rawLinkAttribute(href, address)}>`
+}
+
+/** The link for the bare URL between `start` and `end`. */
+function bareUrlLinkHtml(text: string, start: number, end: number): string {
+  const rawUrl = text.slice(start, end)
+  // Split as shown, so a character reference is never cut in half.
+  const url = decodeMarkdownEntities(rawUrl)
+  // `<url>` gives the address exactly, however its `<` is spelled.
+  const exact = text.charCodeAt(end) === 62 && opensAngleBefore(text, start)
+  const linkEnd = exact ? url.length : bareUrlLinkEnd(url)
+  // The tail stays literal text, never delimiters: the rest of the line reads as it did with the tail in the link.
+  const source = rawUrl === url ? undefined : rawUrl
+  return bareUrlHtml(url.slice(0, linkEnd), url.slice(linkEnd), source)
+}
+
 const CLEAR_REGEXP_INPUT = /^/
 const LARGE_INPUT_THRESHOLD = 4096
 
@@ -211,10 +239,7 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
       if (!img) {
         continue
       }
-      emitBracket(start, img, () => {
-        const [src, title] = linkTarget(text.slice(img[0] + 2, img[1]))
-        return `<img ${imageSourceAttribute(src)}${title} alt="${escapeAttr(text.slice(start + 2, img[0]))}" />`
-      })
+      emitBracket(start, img, () => imageHtml(text, start, img[0], img[1]))
     } else if (code0 === 91 /* [ */) {
       if (insideLink) {
         continue
@@ -230,12 +255,8 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
         continue
       }
       emitBracket(start, link, () => {
-        const [href, title] = linkTarget(text.slice(link[0] + 2, link[1]))
-        const address = escapeAttr(href)
-        const original =
-          href.includes('(') && !href.includes(')') ? ` ${OPEN_PATH_ATTRIBUTE}="${address}"` : ''
-        const raw = rawLinkAttribute(href, address)
-        return `<a href="${address}"${title}${original}${raw}>${renderInline(text.slice(start + 1, link[0]), allowLineBreaks, true)}</a>`
+        const label = text.slice(start + 1, link[0])
+        return `${linkOpenTag(text.slice(link[0] + 2, link[1]))}${renderInline(label, allowLineBreaks, true)}</a>`
       })
     } else if (code0 === 104 /* h: https?:// */) {
       flushPlainUpTo(start)
@@ -244,19 +265,11 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
         end,
         stream?.open() ? (ch, s, e) => stream!.url(ch, s, e, underscoreId) : null
       )
-      const rawUrl = text.slice(start, urlEnd)
-      if (!insideLink && urlEnd > end) {
-        // Split as shown, so a character reference is never cut in half.
-        const url = decodeMarkdownEntities(rawUrl)
-        // `<url>` gives the address exactly, however its `<` is spelled.
-        const exact = text.charCodeAt(urlEnd) === 62 && opensAngleBefore(text, start)
-        const linkEnd = exact ? url.length : bareUrlLinkEnd(url)
-        // The tail stays literal text, never delimiters: the rest of the line reads as it did with the tail in the link.
-        const source = rawUrl === url ? undefined : rawUrl
-        appendChunk(bareUrlHtml(url.slice(0, linkEnd), url.slice(linkEnd), source))
-      } else {
-        appendChunk(escapeHtml(rawUrl))
-      }
+      appendChunk(
+        !insideLink && urlEnd > end
+          ? bareUrlLinkHtml(text, start, urlEnd)
+          : escapeHtml(text.slice(start, urlEnd))
+      )
       lastWasBreak = false
       pattern.lastIndex = lastIndex = urlEnd
     } else {
