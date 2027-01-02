@@ -6653,7 +6653,8 @@
       "connectLinear": "Linear に接続",
       "source": "作成先",
       "linearTeamsEmpty": "Linear のチームが見つかりません。コンピュータで Linear との接続を確認してください。",
-      "linearTeamsFailed": "Linear のチームを読み込めませんでした。"
+      "linearTeamsFailed": "Linear のチームを読み込めませんでした。",
+      "draftLoadFailed": "下書きを読み込めませんでした"
     },
     "workspaceAgentSelection": {
       "blankTerminal": "ブランクターミナル"
