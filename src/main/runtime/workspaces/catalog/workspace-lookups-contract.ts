@@ -37,6 +37,7 @@ import type {
 } from './runtime-resolved-worktree-cache'
 import type { ResolvedWorktree } from './runtime-worktree-path-identity'
 import type { ScopedWorktreeReads } from './scoped-worktree-row-resolution'
+import type { GitWorktreeSelectorOptions } from './workspace-selector-candidates'
 
 /** Resolves repositories, worktrees and workspace selectors. */
 export type WorkspaceLookups = {
@@ -60,7 +61,8 @@ export type WorkspaceLookups = {
   resolveGitWorktreeSelector(
     selector: string,
     requiredHostId?: ExecutionHostId,
-    reads?: ScopedWorktreeReads
+    reads?: ScopedWorktreeReads,
+    options?: GitWorktreeSelectorOptions
   ): Promise<ResolvedWorktree>
   resolveRepoSelector(selector: RuntimeRepoSelector): Promise<Repo>
   invalidateSshWorktreeScanCache(targetId: string): void
@@ -125,7 +127,7 @@ export type WorkspaceLookups = {
   showManagedWorktree(
     selector: string,
     requiredHostId?: ExecutionHostId,
-    options?: { matchFolders?: boolean }
+    options?: { matchFolders?: boolean; excludeHiddenOrcadSources?: boolean }
   ): Promise<
     ResolvedWorktree & {
       linkedItems: WorkspaceAttachment[]

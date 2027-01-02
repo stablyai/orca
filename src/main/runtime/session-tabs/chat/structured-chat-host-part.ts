@@ -26,7 +26,8 @@ export class StructuredChatHostPart implements StructuredChatHost {
   readonly structuredSessionLocations = new StructuredSessionLocations({
     getStore: () => this.deps.host.store,
     requireStore: () => this.deps.host.requireStore(),
-    resolveFileTarget: (selector) => this.deps.commands().resolveRuntimeFileTarget(selector)
+    resolveFileTarget: (selector, options) =>
+      this.deps.commands().resolveRuntimeFileTarget(selector, options)
   })
 
   readonly structuredAccountHomes = new StructuredAgentAccountHomes({

@@ -17,8 +17,8 @@ export function createWorkspaceFileTargets({
     folderToWorktree: (folder) => catalog.folderWorkspaceToResolvedWorktree(folder),
     resolveFloatingPath: () => catalog.resolveFloatingWorkspacePath(),
     floatingToWorktree: (path) => catalog.floatingWorkspaceToResolvedWorktree(path),
-    resolveGitWorktree: (selector, scopedReads) =>
-      catalog.resolveGitWorktreeSelector(selector, undefined, scopedReads),
+    resolveGitWorktree: (selector, scopedReads, options) =>
+      catalog.resolveGitWorktreeSelector(selector, undefined, scopedReads, options),
     peekListedWorktrees: (worktreeId) => {
       const snapshot = catalog.worktreeCatalog.isFresh() ? catalog.resolvedWorktrees.peek() : null
       return snapshot

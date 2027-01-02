@@ -5,6 +5,7 @@ import type { StructuredSessionLocations } from './structured-session-locations'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { RuntimeWorkspaceFileTargets } from '../../workspaces/workspace-file-session-targets'
+import type { GitWorktreeSelectorOptions } from '../../workspaces/catalog/workspace-selector-candidates'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   assertPersistedAgentSessionStoreWritable,
@@ -36,9 +37,10 @@ export class WorkspaceChatRecords {
   ) {}
 
   async attentionAcknowledgement(
-    worktreeSelector: string
+    worktreeSelector: string,
+    options?: GitWorktreeSelectorOptions
   ): Promise<NotificationAttentionAcknowledgement> {
-    const worktree = await this.locations.resolve(worktreeSelector)
+    const worktree = await this.locations.resolve(worktreeSelector, options)
     const host = getStructuredAgentSessionHost()
     const reads = host
       ? await host.reads.attentionReads.workspace(worktree)

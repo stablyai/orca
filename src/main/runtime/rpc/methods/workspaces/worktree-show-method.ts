@@ -13,7 +13,8 @@ export const WORKTREE_SHOW_METHOD = defineMethod({
       params.worktree,
       params.hostId,
       {
-        matchFolders: params.matchFolderWorkspaces === true
+        matchFolders: params.matchFolderWorkspaces === true,
+        excludeHiddenOrcadSources: true
       }
     )
     const prov = worktree.orchestrationProvenance

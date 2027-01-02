@@ -5,34 +5,79 @@ import {
 import type { RequestedWorktreeMetadata } from './requested-worktree-metadata'
 import { releaseBotHomeOwners } from './release-bot-home-owners'
 import type { WorkspaceKey } from '#shared/workspace/identity/workspace-scope'
-import { folderWorkspaceKey, parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import {
+  folderIdOfSelector,
+  folderWorkspaceKey,
+  parseWorkspaceKey
+} from '#shared/workspace/identity/workspace-scope'
 import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeGitTarget } from '../../integrations/git/runtime-git-command-target'
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import { ownsHostReadMarks } from '../../../bots/team-share/teammate-rules'
 import type { RpcCallerScope } from '../../rpc/callers/rpc-caller-scope'
-import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 import { getGitCurrentBranchName } from '#shared/git/refs/git-current-branch'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { gitReadOptionsForWorktree } from '../../../git/command-runner/git-runtime-options'
 import { pushTargetWithLocalBranch } from '../../../git/remotes/worktree-push-target-ownership'
 import { hasHostedReviewLink } from '#shared/worktree/hosted-review/hosted-review-links'
 import { assertRuntimeReadWslDistroRunning } from '../../integrations/git/runtime-wsl-background-read-gate'
+import {
+  filterVisibleOrcadWorktrees,
+  folderCatalogForSelector,
+  visibleOrcadFolderCatalogOf
+} from '../catalog/runtime-visible-catalog'
+import {
+  WORKSPACE_SELECTOR_NOT_FOUND,
+  assertUniqueFolderWorkspaceId,
+  folderCatalogOf,
+  resolveKeyedFolderWorkspaceFromStore,
+  type GitWorktreeSelectorOptions
+} from '../catalog/workspace-selector-candidates'
 
 type ManagedWorktreeMetadataUpdatesHost = {
   getStore(): RuntimeStore | null
   requireStore(): RuntimeStore
   resolveFolderWorkspace(selector: string): FolderWorkspace | null
-  resolveGitTarget(selector: string): Promise<RuntimeGitTarget>
+  resolveGitTarget(
+    selector: string,
+    options?: GitWorktreeSelectorOptions
+  ): Promise<RuntimeGitTarget>
   notifyFolderWorkspaceChanged(): void
+}
+
+import type { Worktree } from '#shared/worktree/types'
+import type { ResolvedWorkspaceParent } from '../lineage/runtime-worktree-lineage-resolution'
+import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
+
+type MetadataUpdatesPorts = Omit<
+  RuntimeManagedWorktreeMetadataPorts,
+  'resolveWorktree' | 'resolveParent' | 'showWorktree'
+> & {
+  resolveWorktree: (
+    selector: string,
+    options?: GitWorktreeSelectorOptions
+  ) => Promise<ResolvedWorktree>
+  resolveParent: (
+    selector: string,
+    options: { matchFolders: boolean } & GitWorktreeSelectorOptions
+  ) => Promise<ResolvedWorkspaceParent>
+  showWorktree: (
+    selector: string,
+    hostId?: ExecutionHostId,
+    options?: GitWorktreeSelectorOptions
+  ) => Promise<Worktree>
 }
 
 /** Writes what a workspace's record says about it: its details, its parent and the bot that owns it. */
 export class ManagedWorktreeMetadataUpdates {
   constructor(
     private readonly host: ManagedWorktreeMetadataUpdatesHost,
-    private readonly ports: RuntimeManagedWorktreeMetadataPorts
+    private readonly ports: MetadataUpdatesPorts
   ) {}
 
   private get store(): RuntimeStore | null {
@@ -43,7 +88,8 @@ export class ManagedWorktreeMetadataUpdates {
   async update(
     worktreeSelector: string,
     requested: RequestedWorktreeMetadata,
-    writer: RpcCallerScope | undefined
+    writer: RpcCallerScope | undefined,
+    options?: { excludeHiddenOrcadSources?: boolean }
   ) {
     if (!this.store) {
       throw new Error('runtime_unavailable')
@@ -55,9 +101,22 @@ export class ManagedWorktreeMetadataUpdates {
     const folder =
       (lineage?.noParent === true || handedOverBotOwner !== undefined || isUnread !== undefined) &&
       Object.values(gitOnly).every((value) => value === undefined)
-        ? this.host.resolveFolderWorkspace(worktreeSelector)
+        ? options?.excludeHiddenOrcadSources
+          ? folderIdOfSelector(worktreeSelector) !== undefined
+            ? resolveKeyedFolderWorkspaceFromStore(
+                this.store,
+                worktreeSelector,
+                undefined,
+                folderCatalogForSelector(this.store, true)
+              )
+            : null
+          : this.host.resolveFolderWorkspace(worktreeSelector)
         : null
     if (folder) {
+      // Store folder updates and lineage removals are keyed by id (last-entry-wins on duplicates).
+      if (options?.excludeHiddenOrcadSources) {
+        assertUniqueFolderWorkspaceId(folderCatalogOf(this.store), folder.id, worktreeSelector)
+      }
       if (isUnread !== undefined) {
         this.store.updateFolderWorkspace(folder.id, { isUnread })
       }
@@ -77,12 +136,12 @@ export class ManagedWorktreeMetadataUpdates {
       }
       this.ports.invalidateResolved()
       this.host.notifyFolderWorkspaceChanged()
-      return this.ports.showWorktree(worktreeSelector)
+      return this.ports.showWorktree(worktreeSelector, undefined, options)
     }
     let nextUpdates = updates
     let currentBranch: string | null = null
     if (updates.pushTarget && !updates.pushTarget.localBranchName) {
-      currentBranch = await this.readCurrentBranch(worktreeSelector)
+      currentBranch = await this.readCurrentBranch(worktreeSelector, options)
       if (currentBranch) {
         nextUpdates = {
           ...updates,
@@ -94,19 +153,67 @@ export class ManagedWorktreeMetadataUpdates {
       (hasHostedReviewLink(updates) || updates.linkedItems?.some((item) => item.type !== 'issue'))
     ) {
       // The listed branch can predate a terminal checkout.
-      currentBranch = await this.readCurrentBranch(worktreeSelector)
+      currentBranch = await this.readCurrentBranch(worktreeSelector, options)
     }
     return updateRuntimeManagedWorktreeMetadata({
       selector: worktreeSelector,
       updates: nextUpdates,
       currentBranch,
       store: this.store,
-      ports: this.ports
+      ports: options?.excludeHiddenOrcadSources
+        ? {
+            ...this.ports,
+            resolveWorktree: (selector) => this.ports.resolveWorktree(selector, options),
+            resolveParent: async (selector, parentOptions) => {
+              const parent = await this.ports.resolveParent(selector, {
+                ...parentOptions,
+                excludeHiddenOrcadSources: true
+              })
+              if (parent.type === 'folder') {
+                assertUniqueFolderWorkspaceId(
+                  folderCatalogOf(this.store),
+                  parent.folderWorkspace.id,
+                  selector
+                )
+              }
+              return parent
+            },
+            assertVisible: (worktree) => {
+              if (filterVisibleOrcadWorktrees(this.store, [worktree]).length === 0) {
+                throw new Error('selector_not_found')
+              }
+            },
+            assertParentVisible: (parent, selector) => {
+              if (parent.type === 'folder') {
+                if (
+                  !visibleOrcadFolderCatalogOf(this.store).folderWorkspaces.some(
+                    (folder) => folder.id === parent.folderWorkspace.id
+                  )
+                ) {
+                  throw new Error(WORKSPACE_SELECTOR_NOT_FOUND)
+                }
+                assertUniqueFolderWorkspaceId(
+                  folderCatalogOf(this.store),
+                  parent.folderWorkspace.id,
+                  selector
+                )
+                return
+              }
+              if (filterVisibleOrcadWorktrees(this.store, [parent.worktree]).length === 0) {
+                throw new Error(WORKSPACE_SELECTOR_NOT_FOUND)
+              }
+            },
+            showWorktree: (selector, hostId) => this.ports.showWorktree(selector, hostId, options)
+          }
+        : this.ports
     })
   }
 
-  private async readCurrentBranch(worktreeSelector: string): Promise<string | null> {
-    const target = await this.host.resolveGitTarget(worktreeSelector).catch(() => null)
+  private async readCurrentBranch(
+    worktreeSelector: string,
+    options?: GitWorktreeSelectorOptions
+  ): Promise<string | null> {
+    const target = await this.host.resolveGitTarget(worktreeSelector, options).catch(() => null)
     if (!target) {
       return null
     }

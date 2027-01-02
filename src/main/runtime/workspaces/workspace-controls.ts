@@ -99,11 +99,12 @@ function createMetadataUpdates({
       getStore: () => host.store,
       requireStore: () => host.requireStore(),
       resolveFolderWorkspace: (selector) => catalog.workspaceSelection.resolveFolder(selector),
-      resolveGitTarget: (selector) => commands.resolveRuntimeGitTarget(selector),
+      resolveGitTarget: (selector, options) => commands.resolveRuntimeGitTarget(selector, options),
       notifyFolderWorkspaceChanged: () => events.notifyFolderWorkspaceChanged()
     },
     {
-      resolveWorktree: (selector) => catalog.resolveGitWorktreeSelector(selector),
+      resolveWorktree: (selector, options) =>
+        catalog.resolveGitWorktreeSelector(selector, undefined, undefined, options),
       resolveParent: (selector, options) =>
         projects.worktreeLineage.resolveParent(selector, options),
       validateParent: (worktree, parent) =>
@@ -112,7 +113,8 @@ function createMetadataUpdates({
       invalidateResolved: () => catalog.invalidateResolvedWorktreeCache(),
       invalidateScan: (repoId) => catalog.invalidateWorktreeScanCacheForRepo(repoId),
       notifyChanged: (repoId) => events.notifyWorktreesChanged(repoId),
-      showWorktree: (selector) => catalog.showManagedWorktree(selector)
+      showWorktree: (selector, hostId, options) =>
+        catalog.showManagedWorktree(selector, hostId, options)
     }
   )
 }
