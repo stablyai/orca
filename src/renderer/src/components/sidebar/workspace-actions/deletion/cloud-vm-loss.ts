@@ -180,10 +180,10 @@ type CloudVmAnswers = {
   atRisk: readonly ExecutionHostId[]
   /** Those that do go. */
   lost: ReadonlySet<ExecutionHostId>
-  /** Until each VM has answered or run out of time, the question says nothing and Delete waits. */
+  /** Until each VM has answered or run out of time, the question says nothing. */
   checking: boolean
-  /** A pressed Delete is asking the VMs again. */
-  confirming: boolean
+  /** Delete waits: for the first answers, or because it was pressed and asks the VMs again. */
+  holdsDelete: boolean
   /** Runs a pressed Delete, or shows the warning in its place when a VM now goes that the question didn't name. */
   confirm: (remove: () => void) => void
 }
@@ -269,5 +269,5 @@ export function useLostCloudVms(
     },
     [lost, owners, targets]
   )
-  return { atRisk, lost, checking, confirming, confirm }
+  return { atRisk, lost, checking, holdsDelete: checking || confirming, confirm }
 }

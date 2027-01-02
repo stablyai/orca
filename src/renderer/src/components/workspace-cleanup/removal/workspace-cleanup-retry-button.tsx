@@ -119,7 +119,7 @@ export function WorkspaceCleanupRetryButton({
           <DialogCancel />
           <Button
             variant="destructive"
-            disabled={busy || cloudVms.checking || cloudVms.confirming}
+            disabled={busy || cloudVms.holdsDelete}
             onClick={() =>
               cloudVms.confirm(() => {
                 submitted.current = true

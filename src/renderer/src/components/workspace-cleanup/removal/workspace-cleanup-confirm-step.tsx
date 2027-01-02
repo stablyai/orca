@@ -65,7 +65,7 @@ export function WorkspaceCleanupConfirmStep({
   const t = useTranslate()
   const backButton = useRef<HTMLButtonElement>(null)
   const targets = useMemo(() => candidates.map(toCloudVmDeleteTarget), [candidates])
-  const { lost, checking, confirming, confirm } = useLostCloudVms(targets, true)
+  const { lost, checking, holdsDelete, confirm } = useLostCloudVms(targets, true)
   const sections = useMemo(
     () => splitWorkspaceCleanupConfirmSections(candidates, lost),
     [candidates, lost]
@@ -118,7 +118,7 @@ export function WorkspaceCleanupConfirmStep({
         </Button>
         <Button
           variant="destructive"
-          disabled={candidates.length === 0 || checking || confirming}
+          disabled={candidates.length === 0 || holdsDelete}
           onClick={() => confirm(onConfirm)}
         >
           {t('components.workspace.cleanup.confirm.deletePermanently', 'Delete permanently')}
