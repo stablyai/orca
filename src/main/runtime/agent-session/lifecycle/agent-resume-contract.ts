@@ -78,5 +78,5 @@ export type AgentResumeDeps = {
   restoredPanes: RestoredPanes
   launches: TerminalLaunches
 
-  workspaces: Late<RuntimeWorkspaces, 'workspaceSleep'>
+  workspaces: Late<RuntimeWorkspaces, 'workspaceLifecycle' | 'workspaceSleep'>
 }

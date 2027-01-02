@@ -58,7 +58,11 @@ export class RuntimeWorkspacesPart implements RuntimeWorkspaces {
 
   constructor(private readonly deps: RuntimeWorkspacesDeps) {
     this.workspaceSleepPlatform = deps.host.inputs.workspaceSleepPlatform
-    this.workspaceSleep = new WorkspaceSleepCoordinator(deps.host.service, deps)
+    const { catalog, queries, chatHost } = deps
+    this.workspaceSleep = new WorkspaceSleepCoordinator(
+      { parts: { catalog, queries, chatHost, workspaces: this } },
+      deps
+    )
     const controls = createWorkspaceControls(deps, {
       wakeVm: (worktreeId) => this.wakeWorkspaceVm(worktreeId),
       resolveRemovalTarget: (...args) => this.resolveWorktreeRemovalTarget(...args)
