@@ -12,6 +12,7 @@ import {
   rmSync,
   statSync
 } from 'node:fs'
+import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { ORCAD_MIGRATION_BLOB_KIND_CONTRACTS } from '#shared/orcad-migration/orcad-migration-blob-transfer'
 import type { OrcadMigrationManifest } from '#shared/orcad-migration/orcad-migration-manifest'
@@ -205,7 +206,7 @@ function paneHistoryShell(paneShellPath: () => string): OrcadMigrationShellHisto
 /** Resolve like pane spawn: host setting, SHELL, then executable fallback. */
 export function resolveNewPaneShellPath(defaultShell: string | undefined): string {
   try {
-    return resolveUnixShell(resolveUnixPaneShellPath({}, undefined, defaultShell), undefined).path
+    return resolveUnixShell(resolveUnixPaneShellPath({}, undefined, defaultShell), homedir()).path
   } catch {
     return ''
   }
