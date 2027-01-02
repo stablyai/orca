@@ -5,6 +5,7 @@ import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-metho
 import type { TypedCallRest, TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
 import { getPresentNonBlankStringFlag } from '../arguments/flags'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
+import { getPresentNonBlankStringFlag } from '../arguments/flags'
 import { printPluginResult, requirePluginPathArg } from './plugin-cli-output'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
 import {
@@ -25,9 +26,8 @@ export type PluginMethod = Extract<TypedReplyMethod, `plugins.${string}`>
 
 const APPROVAL_CODES = new Set(['approval_required', 'approval_stale'])
 
-export function stringFlag(ctx: HandlerContext, name: string): string | undefined {
-  const value = ctx.flags.get(name)
-  return typeof value === 'string' && value.trim() ? value.trim() : undefined
+export function stringFlag(ctx: Pick<HandlerContext, 'flags'>, name: string): string | undefined {
+  return getPresentNonBlankStringFlag(ctx.flags, name)
 }
 
 export function translatePluginRpcError(
