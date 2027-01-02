@@ -65,7 +65,8 @@ export function branchPickerRows(
 ): BranchPickerRow[] {
   const name = query.trim()
   const normalized = foldSearchText(name)
-  const searchWords = toSearchWords(name)
+  // The picker already turned the typed spaces into hyphens.
+  const searchWords = toSearchWords(name.replaceAll('-', ' '))
   const current: BranchPickerRow[] = []
   const exact: BranchPickerRow[] = []
   const prefix: BranchPickerRow[] = []
@@ -82,11 +83,7 @@ export function branchPickerRows(
       exact.push({ ...row, exact: true })
     } else if (label.startsWith(normalized)) {
       prefix.push(row)
-    } else if (
-      label.includes(normalized) ||
-      (searchWords.length > 0 &&
-        searchWords.every((word) => includesComposedSearchText(label, word)))
-    ) {
+    } else if (searchWords.every((word) => includesComposedSearchText(label, word))) {
       rest.push(row)
     }
   }
