@@ -1,3 +1,5 @@
+import { useAppStore } from '@/store'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { setWithLRU } from '@/lib/editor/view-state/editor-view-state-cache'
@@ -48,11 +50,7 @@ export function seedCachedDiffContents(
   return seeded
 }
 
-export function syncEditorPanelContentCache(
-  fileContents: Record<string, FileContent>,
-  diffContents: Record<string, DiffContent>,
-  openFiles: readonly OpenFile[]
-): void {
+function dropClosedContents(openFiles: readonly OpenFile[]): void {
   const openIds = openFileIndex(openFiles)
   for (const key of cachedFileContents.keys()) {
     if (!openIds.has(key)) {
@@ -64,6 +62,18 @@ export function syncEditorPanelContentCache(
       cachedDiffContents.delete(key)
     }
   }
+}
+
+// Closing the last file unmounts the panel before it can sync, which would keep that file's text.
+subscribeAppStoreKeys(['openFiles'], () => dropClosedContents(useAppStore.getState().openFiles))
+
+export function syncEditorPanelContentCache(
+  fileContents: Record<string, FileContent>,
+  diffContents: Record<string, DiffContent>,
+  openFiles: readonly OpenFile[]
+): void {
+  const openIds = openFileIndex(openFiles)
+  dropClosedContents(openFiles)
   for (const id of Object.keys(fileContents)) {
     const entry = fileContents[id]
     if (
