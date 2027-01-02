@@ -263,11 +263,13 @@ function BotActivityTab({ bot }: { bot: Bot }): React.JSX.Element {
     (hostDown === 'offline' || hostDown === 'full')
   )
   useColdRestoreReconnect(bot.hostId, walk, coldOffline)
+  // Opening a scoped or filtered view must not acknowledge items hidden in another chat.
+  const wholeList =
+    !list.scoped && !isHeld && !search.result && list.shown.length === list.items.length
   useMarkBotItemsOpened(
     bot,
-    read,
-    items.landed,
-    walk.uid === null && !hasPendingBotItemOpenRequest(bot)
+    items,
+    !offline && wholeList && walk.uid === null && !hasPendingBotItemOpenRequest(bot)
   )
   const openItem = useItemChatFollow(openUid, (uid) => {
     setReturnTo(null)
