@@ -1,5 +1,6 @@
 /** A person's view of SSH hosts driving desktop browser tabs: a once-per-host notice, Stop, and Don't allow. */
 import { ipcMain, type BrowserWindow } from 'electron'
+import { isFullTrustUIRendererMainFrame } from '../ui'
 import {
   DESKTOP_BROWSER_BRIDGE_HOST_DISALLOW_CHANNEL,
   DESKTOP_BROWSER_BRIDGE_HOST_NOTICE_CHANNEL,
@@ -83,13 +84,13 @@ export function registerDesktopBrowserBridgeHostControlIpc(
 ): void {
   ipcMain.removeHandler(DESKTOP_BROWSER_BRIDGE_HOST_STOP_CHANNEL)
   ipcMain.removeHandler(DESKTOP_BROWSER_BRIDGE_HOST_DISALLOW_CHANNEL)
-  ipcMain.handle(DESKTOP_BROWSER_BRIDGE_HOST_STOP_CHANNEL, (_event, targetId: unknown) => {
-    if (typeof targetId === 'string' && targetId) {
+  ipcMain.handle(DESKTOP_BROWSER_BRIDGE_HOST_STOP_CHANNEL, (event, targetId: unknown) => {
+    if (isFullTrustUIRendererMainFrame(event) && typeof targetId === 'string' && targetId) {
       stopDesktopBrowserBridgeHost(targetId, deps())
     }
   })
-  ipcMain.handle(DESKTOP_BROWSER_BRIDGE_HOST_DISALLOW_CHANNEL, (_event, targetId: unknown) =>
-    typeof targetId === 'string' && targetId
+  ipcMain.handle(DESKTOP_BROWSER_BRIDGE_HOST_DISALLOW_CHANNEL, (event, targetId: unknown) =>
+    isFullTrustUIRendererMainFrame(event) && typeof targetId === 'string' && targetId
       ? disallowDesktopBrowserBridgeHost(targetId, deps())
       : false
   )

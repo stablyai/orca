@@ -1,8 +1,9 @@
 // Debounced per-server JSON file shared by the paired-server overlay and last-seen stores.
 
 import { join } from 'node:path'
-import { isFileMissing } from '#shared/errors/errno-code'
+import { errnoCodeOrUnknown, isFileMissing } from '#shared/errors/errno-code'
 import { readTextFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
+import { startSpan } from '../../observability/tracer'
 import { AtomicSnapshotWriter } from '../../persistence/atomic-snapshot-writer'
 import {
   pathForUnsaved,
@@ -34,6 +35,7 @@ export class PerServerJsonFile<Entry> {
   /** Whether the disk's copy is in `entries`; before that a save could drop servers it holds. */
   private loaded = false
   private dirty = false
+  private saveFailing = false
   private flushing: Promise<void> | null = null
 
   constructor(
@@ -66,6 +68,7 @@ export class PerServerJsonFile<Entry> {
     this.filePath = filePath
     this.onLoaded = onLoaded
     this.dirty = false
+    this.saveFailing = false
     this.flushing = null
     this.loaded = false
     const generation = this.loadGeneration
@@ -113,6 +116,7 @@ export class PerServerJsonFile<Entry> {
     }
     this.writer.writeSync(() => this.serialize())
     this.dirty = false
+    this.saveFailing = false
   }
 
   assertLoaded(): void {
@@ -206,6 +210,9 @@ export class PerServerJsonFile<Entry> {
       }
       const readCopies = this.readCopies
       await writer.write(() => this.serialize())
+      if (this.writer === writer) {
+        this.saveFailing = false
+      }
       if (readCopies.length > 0 && this.readCopies === readCopies) {
         this.readCopies = []
         this.readCopies.push(...(await removeFileCopies(readCopies)))
@@ -213,6 +220,12 @@ export class PerServerJsonFile<Entry> {
     } catch (error) {
       if (this.writer === writer && this.loadGeneration === generation) {
         this.scheduleSave()
+        if (!this.saveFailing) {
+          this.saveFailing = true
+          startSpan('perServerFile.save', { attributes: { file: this.fileName } }).fail(
+            errnoCodeOrUnknown(error)
+          )
+        }
       }
       throw error
     }

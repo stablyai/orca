@@ -2,7 +2,7 @@ import type { PersistedState } from '#shared/orca-profiles/persisted-state-types
 import type { Repo } from '#shared/repository/repo-types'
 import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 
-export type RepoOrderMutationOperations = {
+type RepoOrderMutationOperations = {
   runtime: { readonly state: PersistedState }
   syncProjectHostSetupCompatibilityState: () => void
   scheduleSave: () => void

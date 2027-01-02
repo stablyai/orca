@@ -1,6 +1,6 @@
 import type { ConnectorFailure } from '../../connectors/connector-cloud-contract'
 import { isLocalChatAppSource } from '../../connectors/external-conversation-link'
-import type { ConnectorWorkLink } from '../../connector-work-link-contract'
+import type { ConnectorWorkLink } from '../../connectors/connector-work-link-contract'
 
 /** How an admitted connector request ended, as the machine that ran it says. */
 export const JOURNAL_CONNECTOR_REPLY_OUTCOMES = [

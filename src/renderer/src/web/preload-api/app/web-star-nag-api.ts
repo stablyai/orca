@@ -6,6 +6,7 @@ export function createWebStarNagApi(): Partial<PreloadApi> {
     starNag: {
       onShow: () => noopUnsubscribe,
       onHide: () => noopUnsubscribe,
+      displayed: () => Promise.resolve(),
       dismiss: () => Promise.resolve(),
       later: () => Promise.resolve(),
       complete: () => Promise.resolve(),

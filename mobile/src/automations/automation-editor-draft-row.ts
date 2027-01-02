@@ -7,6 +7,12 @@ import {
   type DurableDraftRow
 } from '../drafts/durable-draft-rows'
 import type { AutomationDraft } from './automation-draft'
+import {
+  markTextStarts,
+  readTextStarts,
+  saveTextStarts,
+  type TextStarts
+} from './automation-text-starts'
 
 // Only the fields the user changed are kept, so a field edited elsewhere since then is not reverted.
 type AutomationDraftEdits = Partial<AutomationDraft>
@@ -63,16 +69,17 @@ export function automationEditorDraftKey(
   )
 }
 
-/** Lays saved edits over the form, except on fields the user has changed since it opened. */
-export function laySavedEdits(
+/** The saved edits to lay over the form: not those of fields the user has changed since it opened. */
+export function untouchedEdits(
   form: AutomationDraft,
   original: AutomationDraft,
   edits: AutomationDraftEdits
-): AutomationDraft {
+): AutomationDraftEdits {
   const before = new Map(Object.entries(original))
   const now = new Map(Object.entries(form))
-  const untouched = Object.entries(edits).filter(([key]) => now.get(key) === before.get(key))
-  return untouched.length ? { ...form, ...Object.fromEntries(untouched) } : form
+  return Object.fromEntries(
+    Object.entries(edits).filter(([key]) => now.get(key) === before.get(key))
+  )
 }
 
 function slotFor(key: string): Slot {
@@ -85,8 +92,15 @@ function slotFor(key: string): Slot {
       onRestore: null,
       onReplace: null,
       row: durableDraftRow(key, {
-        backend: () => pageDraftRowBackend(key),
+        backend: () => {
+          void readTextStarts(key)
+          return pageDraftRowBackend(key)
+        },
         snapshot: () => created.edits,
+        saved: (unchanged) => {
+          markTextStarts(key, created.edits ?? {}, {})
+          saveTextStarts(key, unchanged)
+        },
         restore: (saved) => {
           const parsed = editsSchema.safeParse(saved)
           if (created.dropped || !parsed.success || Object.keys(parsed.data).length === 0) {
@@ -136,11 +150,16 @@ export function watchAutomationEditorDraft(
   }
 }
 
-export function saveAutomationEditorDraft(key: string, edits: AutomationDraftEdits | null): void {
+export function saveAutomationEditorDraft(
+  key: string,
+  edits: AutomationDraftEdits | null,
+  starts: TextStarts = {}
+): void {
   const slot = slotFor(key)
   if (slot.closed) {
     return
   }
+  markTextStarts(key, edits ?? {}, starts, slot.row.state() === 'pending')
   slot.edits = edits
   slot.row.save(edits ? 'deferred' : 'immediate')
 }

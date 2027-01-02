@@ -20,10 +20,12 @@ import type {
 } from '../commands/browser-client-host-command-state'
 import { PairedRuntimeBrowserHostLease } from '../leases/paired-runtime-browser-host-lease'
 import { stageBrowserHostCommandResult } from '../commands/browser-host-command-result-staging'
+import type { PairedRuntimeBrowserHostLeaseOptions } from '../leases/paired-runtime-browser-host-lease-options'
 
 type DispatcherLimits = Omit<DispatcherOptions, 'authority' | 'handler'>
 
 export type PairedRuntimeBrowserClientHostOptions = {
+  subscribe?: PairedRuntimeBrowserHostLeaseOptions['subscribe']
   environmentId?: string
   connection: PairedRuntimeConnection
   authorityRuntimeId: string
@@ -56,6 +58,7 @@ export class PairedRuntimeBrowserClientHost {
 
   constructor(private readonly options: PairedRuntimeBrowserClientHostOptions) {
     this.lease = new PairedRuntimeBrowserHostLease({
+      subscribe: options.subscribe,
       environmentId: options.environmentId,
       connection: options.connection,
       authorityRuntimeId: options.authorityRuntimeId,

@@ -48,6 +48,7 @@ import { nameRefusingComputer } from '../../../rpc/methods/orchestration/worker/
 import { refuseReplayOnly } from '../../db/mutation-receipts/replay-only-request'
 import { latestRunLink, repairedListError } from './re-paired-run-list'
 import { explainRemoteServerFailure } from './remote-server-unreachable'
+import { gitHubOfRemoteStart } from '../../../../bots/github/worker-without-github'
 import { serverOwnsPlacedWorkers, startRemoteOwnedWorker } from './remote-owned-start'
 import {
   unlinkedOnPairedComputer,
@@ -214,16 +215,23 @@ async function routeServerCall(
     request.method === 'orchestration.workerStart'
       ? request.orchestrationRequestId
       : stringField(values, 'request')
-  if (
-    holdsLocalMutationReceipt(db, ctx, requestId) ||
-    !(await serverOwnsPlacedWorkers(runtime, server).catch((error: unknown) => {
-      // Only a status read went out.
-      throw request.method === 'orchestration.workerStart'
-        ? inServerTerms(error, { server: server.name, neverSent: true })
-        : error
-    }))
-  ) {
-    // Local receipts and older paired servers stay on this Orca's ordinary path.
+  // Local receipts and older paired servers stay on this Orca's ordinary path.
+  if (holdsLocalMutationReceipt(db, ctx, requestId)) {
+    return LOCAL
+  }
+  const startsWorker = request.method === 'orchestration.workerStart'
+  // Only a status read went out.
+  const onlyAsked = (error: unknown): never => {
+    throw startsWorker ? inServerTerms(error, { server: server.name, neverSent: true }) : error
+  }
+  const gitHub = startsWorker
+    ? await gitHubOfRemoteStart(runtime, server, stringField(values, 'from'), ctx, {
+        retryOf: stringField(values, 'retryOf'),
+        task: stringField(values, 'task')
+      }).catch(onlyAsked)
+    : {}
+  // Such an order never takes the ordinary path, which would lose it.
+  if (!gitHub.withoutGitHub && !(await serverOwnsPlacedWorkers(runtime, server).catch(onlyAsked))) {
     return LOCAL
   }
   if (request.method === 'orchestration.workerStart') {
@@ -234,7 +242,8 @@ async function routeServerCall(
         runtime,
         WorkerStartParams.parse(values),
         ctx,
-        request.orchestrationRequestId
+        request.orchestrationRequestId,
+        gitHub
       )
     }
   }

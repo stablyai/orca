@@ -43,20 +43,20 @@ import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/sessi
 import { readHostStructuredAgentsForRuntime } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 import { resolveWorktreeModelDiscoveryRuntime } from '../native-chat/session/options/catalog/native-chat-session-option-discovery'
-import { agentPickerListsCliModels } from './agent-launch-picker-cli-model-catalog'
+import { agentPickerListsCliModels } from './picker-catalog/agent-launch-picker-cli-model-catalog'
 import {
   agentPickerModelCatalogReads,
   readAgentPickerLaunchSupport
-} from './agent-launch-picker-host-reads'
+} from './picker-catalog/agent-launch-picker-host-reads'
 import { AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { hostReadsSavedModelCatalogsOnly } from '#shared/agent-session/options/model-catalog/host-model-catalog-snapshot-rules'
-import { withSavedAgentPickerAnswers } from './agent-picker-saved-answers'
-import { useCustomChatModels } from './custom-chat-picker'
+import { withSavedAgentPickerAnswers } from './picker-catalog/agent-picker-saved-answers'
+import { useCustomChatModels } from './picker-catalog/custom-chat-picker'
 import {
   useClosedAgentPickerInventory,
   type ClosedAgentPickerReads
-} from './use-closed-agent-picker-inventory'
+} from './picker-catalog/use-closed-agent-picker-inventory'
 import {
   currentAgentPickerAcquisition,
   observeAgentPickerAcquisition,

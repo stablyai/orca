@@ -36,6 +36,7 @@ import { terminalFrameStyle } from '../../webview/terminal-webview-frame-styles'
 import { MobileSplitPaneHeadingContent } from '../../../session/tabs/MobileSplitPaneHeadingContent'
 import type { TerminalResumeState } from '../streaming/terminal-stream-resume'
 import { TerminalFirstOutput } from './TerminalFirstOutput'
+import { forgetTerminalScreen, noteTerminalScreen } from '../../input-delivery/terminal-question'
 
 const PANE_HEADING_HEIGHT = 44
 
@@ -128,6 +129,7 @@ export function TerminalPaneView({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   useEffect(() => () => onDocumentReleased(handle), [handle, onDocumentReleased])
+  useEffect(() => () => forgetTerminalScreen(handle), [handle])
   useLayoutEffect(() => () => onLeave(handle), [handle, onLeave])
   // A terminal that failed to load shows its own Retry there instead.
   const [failed, setFailed] = useState(false)
@@ -275,6 +277,7 @@ export function TerminalPaneView({
               onTextScaleChange={onTextScaleChange}
               onCellBoxChange={() => onCellBoxChange(handle)}
               onScrolledUpChange={setScrolledUp}
+              onQuestion={(asks, readable) => noteTerminalScreen(handle, asks, readable)}
             />
           </MotionView>
         </View>

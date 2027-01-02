@@ -4,6 +4,10 @@ import type { Translate } from '@/i18n/use-translate'
 import { JiraProjectPicker } from '../../task-page/jira/project-selection/jira-project-picker'
 import { LinearWorkspacePicker } from '../../task-page/source-selection/linear-workspace-picker'
 import { SmartWorkspaceSourceResultList } from '../source-search/SmartWorkspaceSourceResultList'
+import {
+  GitHubNumberChoiceQuestion,
+  githubRowRepository
+} from '../source-search/GitHubNumberChoiceQuestion'
 import type { SmartWorkspaceNameFieldController } from './use-smart-workspace-name-field-controller'
 
 export function SmartWorkspaceSourceResults({
@@ -27,7 +31,7 @@ export function SmartWorkspaceSourceResults({
   searching?: boolean
   loadingLabel?: string
 }): React.JSX.Element {
-  const { disabled, localInputRef, mode } = controller
+  const { disabled, githubNumberChoice, localInputRef, mode } = controller
   // A search that hasn't started yet has found nothing out, so it isn't empty.
   const searchPending =
     startPage &&
@@ -82,8 +86,14 @@ export function SmartWorkspaceSourceResults({
             ? { ...controller, loading: true, searchResultRows: [] }
             : searchPending
               ? { ...controller, loading: true }
-              : controller
+              : githubNumberChoice
+                ? { ...controller, loading: false, failedSources: [] }
+                : controller
         }
+        beforeResults={
+          githubNumberChoice ? <GitHubNumberChoiceQuestion choice={githubNumberChoice} /> : null
+        }
+        rowDetail={githubNumberChoice ? githubRowRepository : undefined}
         loadingRows={
           loadingLabel
             ? {

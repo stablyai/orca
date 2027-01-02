@@ -214,7 +214,12 @@ describe('Resume of a request its agent died in', () => {
     await openTurn(first)
     rig.send('also this', undefined, { internal: true, personsMessage: true })
     await eventually(() => expect(rig.dispatch).toHaveBeenCalledTimes(2))
+    const { clientMessageId } = rig.dispatch.mock.calls[1]![0]
     await die()
+    // The handover can still own the follow-up when the child exits.
+    await vi.waitUntil(async () => (await rig.submission(clientMessageId))?.resolvedAt != null, {
+      timeout: 10_000
+    })
     expect(await press()).toBe(true)
   })
 })

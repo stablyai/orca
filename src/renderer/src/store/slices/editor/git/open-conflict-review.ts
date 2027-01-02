@@ -46,7 +46,7 @@ export function createOpenConflictReview(
         conflictFileId = fileId
         intent.register(fileId)
         const existing = s.openFiles.find((f) => f.id === fileId)
-        const conflict = toOpenConflictMetadata(entry, existing)
+        const conflict = toOpenConflictMetadata(entry, existing?.isDirty)
         const nextTracked =
           entry.conflictStatus === 'unresolved' && entry.conflictKind
             ? {

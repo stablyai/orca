@@ -79,12 +79,17 @@ function createVisualExtension(
 
 /** Keep the structured message’s extension stable so streaming preserves its mounted visual frame. */
 export function useNativeChatVisualMarkdownExtension(
-  messageId: string | undefined
+  messageId: string | undefined,
+  /** The chat whose folder holds the pages, when it isn't the one shown. */
+  sessionId?: string
 ): CommentMarkdownExtension | undefined {
   const owner = useNativeChatVisualOwner()
   const [nonce] = useState(newNonce)
   return useMemo(
-    () => (owner && messageId ? createVisualExtension(owner, nonce) : undefined),
-    [messageId, nonce, owner]
+    () =>
+      owner && messageId
+        ? createVisualExtension(sessionId ? { ...owner, sessionId } : owner, nonce)
+        : undefined,
+    [messageId, nonce, owner, sessionId]
   )
 }
