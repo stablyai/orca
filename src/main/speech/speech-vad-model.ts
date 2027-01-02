@@ -3,10 +3,13 @@ import { join } from 'node:path'
 import { getCatalogModel } from './model-catalog'
 import { SILERO_VAD_MODEL, type SpeechModelDownload } from './model-download-catalog'
 import type { ModelManager } from './model-manager'
+import { findReadAloudVoice } from './read-aloud/read-aloud-voices'
 
-/** A catalog model, or the VAD helper the model manager downloads the same way but never lists. */
+/** A catalog model, or the VAD helper or a Read aloud voice, downloaded the same way but never listed. */
 export function speechModelDownload(modelId: string): SpeechModelDownload | undefined {
-  return modelId === SILERO_VAD_MODEL.id ? SILERO_VAD_MODEL : getCatalogModel(modelId)
+  return modelId === SILERO_VAD_MODEL.id
+    ? SILERO_VAD_MODEL
+    : (getCatalogModel(modelId) ?? findReadAloudVoice(modelId))
 }
 
 export function requireSpeechModelDownload(modelId: string): SpeechModelDownload {

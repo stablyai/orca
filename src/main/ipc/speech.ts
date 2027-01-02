@@ -3,6 +3,7 @@ import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-sw
 import { broadcastToAllWindows } from '../host/full-window-broadcast-port'
 import type { IpcMainEvent, IpcMainInvokeEvent, MessagePortMain } from 'electron'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
+import { registerReadAloudHandlers } from './read-aloud'
 import { abortWhenRendererGone } from './renderer-requests/renderer-lifetime-abort'
 import { dictationTermsFor } from '#shared/speech/dictation/dictation-dictionary'
 import { dictationTextSettingsFor } from '#shared/speech/dictation/dictation-cleanup'
@@ -15,6 +16,8 @@ import {
 } from '../speech/model-catalog'
 import { deleteLocalSpeechModel } from '../speech/speech-model-deletion'
 import type { SttAudioReplay } from '../speech/stt-worker-process'
+import { deleteReadAloudVoice } from '../speech/read-aloud/read-aloud-service'
+import { findReadAloudVoice } from '../speech/read-aloud/read-aloud-voices'
 import { getSpeechModelManager, getSpeechSttService } from '../speech/speech-runtime-service'
 import { getSupportedSpeechModels } from '../speech/speech-platform-support'
 import { reconcileUnsupportedSpeechSettings } from '../speech/speech-platform-settings'
@@ -155,6 +158,9 @@ export function registerSpeechHandlers(
   })
 
   ipc.handle('speech:deleteModel', async (_event, modelId: string) => {
+    if (findReadAloudVoice(modelId)) {
+      return deleteReadAloudVoice(getSpeechModelManager(store), modelId)
+    }
     await deleteLocalSpeechModel({
       store,
       modelManager: getSpeechModelManager(store),
@@ -163,6 +169,7 @@ export function registerSpeechHandlers(
     })
   })
 
+  registerReadAloudHandlers(store, ipc)
   return registerDictationHandlers(store, ipc, requestMicrophone)
 }
 

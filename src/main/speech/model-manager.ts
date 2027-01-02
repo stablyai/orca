@@ -3,7 +3,7 @@ import { mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { sharedPromiseSettlementWaiters } from '../../shared/concurrency/promise-settlement-waiters'
 import type { SpeechModelState, SpeechModelStatus } from '../../shared/speech/speech-types'
-import { SPEECH_MODEL_CATALOG, getCatalogModel, isLocalSpeechModel } from './model-catalog'
+import { SPEECH_MODEL_CATALOG } from './model-catalog'
 import { SILERO_VAD_MODEL } from './model-download-catalog'
 import {
   downloadSileroVadInBackground,
@@ -271,11 +271,11 @@ export class ModelManager extends SpeechModelDownloadTransport {
   }
 
   private async removeFiles(modelId: string): Promise<void> {
-    const manifest = getCatalogModel(modelId)
+    const manifest = speechModelDownload(modelId)
     if (!manifest) {
       throw new Error(`Unknown model: ${modelId}`)
     }
-    if (!isLocalSpeechModel(manifest)) {
+    if (manifest.provider !== 'local') {
       throw new Error(`Model does not support deletion: ${modelId}`)
     }
     // Migration and transfer cleanup share half of the phone's 30s request budget.

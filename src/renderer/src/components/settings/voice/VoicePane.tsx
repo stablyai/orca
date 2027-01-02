@@ -24,6 +24,7 @@ import {
   setUpDictation
 } from './first-run-setup'
 import { VoiceModelUnloadSetting } from './VoiceModelUnloadSetting'
+import { VoiceReadAloudSetting } from './VoiceReadAloudSetting'
 import { VoiceSpeechModelSection } from './VoiceSpeechModelSection'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { VoiceSpeechGpuSetting } from './VoiceSpeechGpuSetting'
@@ -378,6 +379,8 @@ export function VoicePane({
           writeSourceControlAiSettings={writeSourceControlAiSettings}
         />
       )}
+
+      <VoiceReadAloudSetting />
 
       <SettingsGroup title={t('components.settings.voice.advanced.title', 'Advanced')}>
         <VoiceSpeechGpuSetting

@@ -4,6 +4,8 @@ import type {
   DictationContext,
   OpenAiCompatibleSpeechProvider,
   OpenAiCompatibleSpeechProviderSummary,
+  ReadAloudLanguage,
+  ReadAloudVoice,
   SpeechErrorEvent,
   SpeechLifecycleEvent,
   SpeechModelManifest,
@@ -48,6 +50,14 @@ export type SpeechApi = {
     requestId: string
   ) => Promise<DictationCleanupResult>
   cancelDictationCleanup?: (requestId: string) => Promise<void>
+  getReadAloudVoices?: () => Promise<ReadAloudVoice[]>
+  /** Streams 16-bit mono 24 kHz samples; resolves false when stopped. Absent on Windows on Arm. */
+  readAloud?: (
+    language: ReadAloudLanguage,
+    text: string,
+    onSamples: (samples: Uint8Array) => void
+  ) => Promise<boolean>
+  stopReadAloud?: () => Promise<void>
   onPartialTranscript: (callback: (data: SpeechTranscriptEvent) => void) => () => void
   onFinalTranscript: (callback: (data: SpeechTranscriptEvent) => void) => () => void
   onSpeechPending: (callback: (data: SpeechPendingEvent) => void) => () => void

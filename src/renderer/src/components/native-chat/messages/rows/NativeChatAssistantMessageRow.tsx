@@ -26,6 +26,7 @@ import {
 } from '../../markdown/code/NativeChatCodeBlock'
 import { NATIVE_CHAT_ROW_LANDING_RING } from './native-chat-row-landing-ring'
 import { NativeChatAgentControls } from '../actions/NativeChatAgentControls'
+import { useNativeChatReplySpeech } from '../../read-aloud/native-chat-reply-speech'
 import { NativeChatImageAttachments } from '../../media/images/NativeChatImageAttachments'
 import { NativeChatForkAction } from '../actions/NativeChatForkAction'
 import type { useNativeChatWorkRun } from '../../tools/runs/use-native-chat-work-run'
@@ -96,6 +97,8 @@ export function NativeChatAssistantMessageRow({
   // a turn they belong to its holder, which may draw only images when folding hid its words.
   // A subagent's sheet is read-only history: its rows offer no turn actions.
   const inSheet = useContext(NativeChatInSubagentSheet)
+  // Its Stop button stays in view.
+  const beingRead = useNativeChatReplySpeech(({ reading }) => reading?.messageId === message.id)
   const showControls =
     !isSystem &&
     !isNarration &&
@@ -164,6 +167,7 @@ export function NativeChatAssistantMessageRow({
           className={cn(
             'mt-3.5 w-fit select-none',
             !latestResponse &&
+              !beingRead &&
               fork?.pendingItemId !== message.id &&
               'transition-opacity can-hover:pointer-events-none can-hover:opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 [.group:has(:focus-visible)_&]:pointer-events-auto [.group:has(:focus-visible)_&]:opacity-100'
           )}

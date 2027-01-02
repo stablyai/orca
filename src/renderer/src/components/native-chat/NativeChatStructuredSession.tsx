@@ -11,6 +11,7 @@ import { NativeChatOrcaStopContext } from './messages/notices/native-chat-orca-s
 import { useNativeChatHandOff } from './pane/actions/use-native-chat-hand-off'
 import { useNativeChatStructuredPaneNotices } from '@/components/native-chat/messages/notices/use-native-chat-structured-pane-notices'
 import { useNativeChatSessionSwapState } from './pane/ownership/use-native-chat-session-swap-state'
+import { useStopReadingOnTranscriptReset } from './read-aloud/native-chat-reply-speech'
 import { useStructuredChatLiveSession } from './session/structured/use-structured-chat-live-session'
 import { NativeChatStructuredPromptCard } from './prompts/NativeChatStructuredPromptCard'
 import { NativeChatHistoryPlaceholder } from './host-access/NativeChatHistoryPlaceholder'
@@ -112,6 +113,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   useRecheckNativeChatFileLinksWhenTurnEnds(controller.isWorking)
   const { optionPickerRequest, setOptionPickerRequest, transcriptResetCount } =
     useNativeChatSessionSwapState(props.sessionId, controller.epoch, controller.contextClear.clears)
+  useStopReadingOnTranscriptReset(transcriptResetCount)
   const historyPhase = structuredChatHistoryPhase(provisionalLaunch, controller)
   const hostOutage = useNativeChatHostOutage(props.target)
   const ownerLeavingNotice = useSharedBotOwnerLeavingNotice(props.target)

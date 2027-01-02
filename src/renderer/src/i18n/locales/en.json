@@ -26201,6 +26201,15 @@
         "website": "Opens {{agent}}'s website.",
         "orCheckCommand": "Or check its Command in Settings › Agents",
         "checkCommand": "Check its Command in Settings › Agents"
+      },
+      "readAloud": {
+        "stop": "Stop reading",
+        "start": "Read aloud",
+        "nothingToRead": "This reply has no English text to read aloud.",
+        "failed": "Couldn't read this reply aloud",
+        "downloading": "Downloading the voice, {{done}} of {{total}} MB",
+        "ready": "The voice is ready. Press Read aloud to listen.",
+        "dictating": "Finish dictating to hear a reply read aloud."
       }
     },
     "tab": {
@@ -26926,7 +26935,12 @@
           "correctionWordDescription": "Say it to take back what you just said: “at four, {{word}}, at five”.",
           "correctionWordOff": "None"
         },
-        "localOnlyNotice": "Dictate in any pane on this computer. {{host}} keeps its own settings."
+        "localOnlyNotice": "Dictate in any pane on this computer. {{host}} keeps its own settings.",
+        "readAloud": {
+          "deleteFailed": "Couldn't delete the voice",
+          "description": "Speaks chat replies on this computer, with a Kyutai Pocket TTS voice (CC BY 4.0).",
+          "searchTts": "text to speech"
+        }
       },
       "advanced": {
         "localOnlyNotice": "Compatibility settings apply to this computer only. {{host}} keeps its own settings."

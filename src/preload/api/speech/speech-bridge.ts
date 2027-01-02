@@ -15,6 +15,9 @@ import type {
   DictationContext,
   OpenAiCompatibleSpeechProvider,
   OpenAiCompatibleSpeechProviderSummary,
+  ReadAloudAudioEvent,
+  ReadAloudLanguage,
+  ReadAloudVoice,
   SpeechAudioPortMessage,
   SpeechErrorEvent,
   SpeechLifecycleEvent,
@@ -139,6 +142,24 @@ function watchRecording(sessionId: string, run: Recording): () => void {
     })
   ]
   return () => off.forEach((unsubscribe) => unsubscribe())
+}
+
+async function readAloud(
+  language: ReadAloudLanguage,
+  text: string,
+  onSamples: (samples: Uint8Array) => void
+): Promise<boolean> {
+  const readingId = crypto.randomUUID()
+  const unsubscribe = subscribeCore<ReadAloudAudioEvent>('speech:readAloudAudio', (data) => {
+    if (data.readingId === readingId) {
+      onSamples(data.samples)
+    }
+  })
+  try {
+    return await coreIpc.invoke('speech:readAloud', language, text, readingId)
+  } finally {
+    unsubscribe()
+  }
 }
 
 export const speechApi = {
@@ -343,6 +364,11 @@ export const speechApi = {
     coreIpc.invoke('speech:cleanUpDictation', { text, context, requestId }),
   cancelDictationCleanup: (requestId: string): Promise<void> =>
     coreIpc.invoke('speech:cancelDictationCleanup', requestId),
+
+  getReadAloudVoices: (): Promise<ReadAloudVoice[]> => coreIpc.invoke('speech:getReadAloudVoices'),
+  // Pocket TTS has no Windows on Arm build.
+  readAloud: process.platform === 'win32' && process.arch === 'arm64' ? undefined : readAloud,
+  stopReadAloud: (): Promise<void> => coreIpc.invoke('speech:stopReadAloud'),
 
   onPartialTranscript: (callback: (data: SpeechTranscriptEvent) => void) =>
     subscribeCore('speech:partial', callback),

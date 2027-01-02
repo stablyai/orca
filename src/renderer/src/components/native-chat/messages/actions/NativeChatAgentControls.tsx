@@ -5,6 +5,7 @@ import { cn } from '../../../../lib/class-names'
 import { useTranslate } from '../../../../i18n/use-translate'
 import { NativeChatCopyButton } from './NativeChatCopyButton'
 import { NativeChatReplyAction } from './NativeChatReplyAction'
+import { NativeChatSpeakReplyButton } from '../../read-aloud/NativeChatSpeakReplyButton'
 import { NativeChatReplyBotContext } from '../../composer/reply/native-chat-reply-context'
 import { NativeChatMessageTimestamp } from '../rows/NativeChatMessageTimestamp'
 import { withoutNativeChatVisualDirectiveLines } from '../../../../../../shared/native-chat/visuals/native-chat-visual-directive'
@@ -48,6 +49,12 @@ export function NativeChatAgentControls({
         <NativeChatCopyButton
           text={withoutNativeChatVisualDirectiveLines(markdown)}
           className={ROW_ACTION_TONE}
+        />
+      ) : null}
+      {messageId && markdown.length > 0 ? (
+        <NativeChatSpeakReplyButton
+          messageId={messageId}
+          markdown={withoutNativeChatVisualDirectiveLines(markdown)}
         />
       ) : null}
       {messageId && markdown.length > 0 ? (

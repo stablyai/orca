@@ -162,6 +162,18 @@ export const getVoicePaneSearchEntries = createLocalizedCatalog(() => [
     ])
   },
   {
+    title: translate('components.native-chat.readAloud.start', 'Read aloud'),
+    description: translate(
+      'components.settings.voice.readAloud.description',
+      'Speaks chat replies on this computer, with a Kyutai Pocket TTS voice (CC BY 4.0).'
+    ),
+    keywords: searchKeywords([
+      ['auto.components.settings.voice.pane.search.7640ed9848', 'voice'],
+      ['auto.components.settings.voice.pane.search.3d8b853963', 'speech'],
+      ['components.settings.voice.readAloud.searchTts', 'text to speech']
+    ])
+  },
+  {
     title: translate(
       'auto.components.settings.voice.pane.search.keepLoadedTitle',
       'Keep model loaded'

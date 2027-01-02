@@ -46,6 +46,9 @@ export const SPEECH_IPC_CHANNELS = [
   'speech:downloadModel',
   'speech:cancelDownload',
   'speech:deleteModel',
+  'speech:getReadAloudVoices',
+  'speech:readAloud',
+  'speech:stopReadAloud',
   'speech:startDictation',
   'speech:feedAudio',
   'speech:stopDictation',
@@ -63,7 +66,8 @@ export const SPEECH_PUSH_CHANNELS = [
   'speech:pending',
   'speech:stopped',
   'speech:error',
-  'speech:downloadProgress'
+  'speech:downloadProgress',
+  'speech:readAloudAudio'
 ] as const
 
 const invokes = new Set<string>([
@@ -71,6 +75,8 @@ const invokes = new Set<string>([
   'speech:startDictation',
   'speech:stopDictation',
   'speech:cancelDictation',
+  // On the port its samples use, so the reply can't overtake the last of them.
+  'speech:readAloud',
   ...BACKEND_EMULATOR_INVOKES,
   'git:status',
   'git:cancelStatus',
