@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import {
   NotificationAttentionReadFrontiers,
   notificationWasAcknowledged
@@ -38,6 +39,14 @@ import type {
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { unscopeSharedFolderWorkspaceKey } from '../../../../shared/workspace/identity/shared-folder-workspace-id'
 import { StructuredQuestionRecovery as Recovery } from './structured-question-recovery'
+
+// Stable across restarts, safe for APNs collapse IDs, and no plugin-supplied key in push metadata.
+function pluginNotificationId(pluginId: string, key: string): string {
+  const digest = createHash('sha256')
+    .update(JSON.stringify([pluginId, key]))
+    .digest('base64url')
+  return `plugin:${digest}`
+}
 
 /** The Machines switch covers this desktop's banners only; phones still get the notice. */
 function mutesThisComputer(settings: NotificationSettings | undefined): boolean {
@@ -327,20 +336,55 @@ export class RuntimeMobileNotificationController {
 
   reconcileStructuredQuestionAttention = this.pending.reconcile
 
+  // Socket presentations are per delivery. Target the old sequence even across runtime restarts
+  // so a late dismissal cannot remove the replacement.
+  private retirePluginDeliveries(id: string): boolean {
+    let retired = false
+    for (const delivery of this.liveDeliveries()) {
+      if (delivery.notificationId === id) {
+        this.retireDelivery(delivery)
+        retired = true
+      }
+    }
+    return retired
+  }
+
+  dismissPlugin(pluginId: string, key: string): void {
+    const id = pluginNotificationId(pluginId, key)
+    if (!this.retirePluginDeliveries(id)) {
+      this.dismiss(id)
+    }
+    getRuntimeDesktopSurface().removeNotifications?.(id, [id])
+  }
+
   async dispatchPlugin(
-    input: { pluginId: string; title: string; body?: string },
+    input: { pluginId: string; title: string; body?: string; key?: string },
     settings: NotificationSettings | undefined
   ): Promise<{ delivered: boolean }> {
     const title = `${input.pluginId}: ${input.title}`
     const body = input.body ?? ''
+    const id = input.key && pluginNotificationId(input.pluginId, input.key)
+    if (id) {
+      this.retirePluginDeliveries(id)
+    }
     let delivered: boolean | Promise<boolean> = false
     try {
-      delivered =
-        !mutesThisComputer(settings) && getRuntimeDesktopSurface().showNotification({ title, body })
+      const surface = getRuntimeDesktopSurface()
+      if (!mutesThisComputer(settings)) {
+        delivered = surface.showNotification({ title, body, ...(id ? { id } : {}) })
+      } else if (id) {
+        surface.removeNotifications?.(id, [id])
+      }
     } catch {
       // Headless runtimes still relay the notification to mobile clients.
     }
-    this.dispatch({ type: 'notification', source: 'plugin', title, body })
+    this.dispatch({
+      type: 'notification',
+      source: 'plugin',
+      title,
+      body,
+      ...(id ? { notificationId: id, attentionKey: id } : {})
+    })
     return { delivered: await delivered }
   }
 

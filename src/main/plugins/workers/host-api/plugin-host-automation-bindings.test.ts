@@ -55,6 +55,7 @@ const unusedServices: PluginHostServices = {
   listWorktreeTerminals: async () => [],
   listAgentStatuses: () => [],
   sendTerminalText: async () => ({ accepted: false }),
+  dismissPluginNotification: () => undefined,
   dispatchPluginNotification: async () => ({ delivered: false }),
   storage: {
     get: () => undefined,

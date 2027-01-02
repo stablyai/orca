@@ -94,7 +94,9 @@ export type PluginHostServices = {
     pluginId: string
     title: string
     body?: string
+    key?: string
   }): Promise<{ delivered: boolean }>
+  dismissPluginNotification(pluginId: string, key: string): void
   storage: {
     get(pluginId: string, key: string): PluginJsonValue | undefined
     set(
@@ -223,7 +225,14 @@ const HANDLERS: Record<PluginHostMethodName, BoundPluginHostMethod> = {
     return { accepted: result.accepted }
   }),
   'notifications.show': bind(api['notifications.show'], async (params, { pluginId, services }) =>
-    services.dispatchPluginNotification({ pluginId, title: params.title, body: params.body })
+    services.dispatchPluginNotification({ ...params, pluginId })
+  ),
+  'notifications.dismiss': bind(
+    api['notifications.dismiss'],
+    async ({ key }, { pluginId, services }) => {
+      services.dismissPluginNotification(pluginId, key)
+      return OK
+    }
   ),
   'storage.get': bind(api['storage.get'], async ({ key }, { pluginId, services }) => ({
     value: services.storage.get(pluginId, key) ?? null

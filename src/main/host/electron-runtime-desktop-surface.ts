@@ -30,21 +30,36 @@ import {
 import { screencastHostDisplay } from '../browser/cdp/screencast/browser-screencast-host-scale'
 import { routeBotOpenInMain } from '../window/ownership/bot-open-routing'
 
-// Shown banners about a bot's item: once it is answered they are closed here.
-const itemBanners = new Map<Notification, { paneKey: string; release: () => void }>()
+// Both bot items and keyed plugin notices can be retired while a banner is showing.
+const dismissibleBanners = new Map<Notification, { paneKey: string; release: () => void }>()
 
-function openOnClick(notification: Notification, target: OwnerNoticeClickTarget): () => void {
+function closeBanners(paneKey: string): void {
+  for (const [notification, banner] of dismissibleBanners) {
+    if (banner.paneKey === paneKey) {
+      closeDesktopNotification(notification)
+      banner.release()
+    }
+  }
+}
+
+function retainBanner(
+  notification: Notification,
+  target: OwnerNoticeClickTarget | null
+): () => void {
   const click = (): void => {
     release()
+    if (!target) {
+      return
+    }
     void (target.kind === 'bot'
       ? routeBotOpenInMain(target.request, dismissWorkspaceOverlaysIn)
       : openNotificationClickRoute(target.route))
   }
-  // Retained so the click listener outlives garbage collection until the banner leaves.
+  // Keep the native handle until a click, close, failure or explicit dismissal.
   const release = retainNotificationUntilRelease(notification, () => {
     notification.removeListener('click', click)
     notification.removeListener('failed', release)
-    itemBanners.delete(notification)
+    dismissibleBanners.delete(notification)
   })
   notification.once('click', click)
   notification.once('failed', release)
@@ -59,23 +74,27 @@ export const electronRuntimeDesktopSurface: RuntimeDesktopSurface = {
       return false
     }
     const clickTarget = resolveOwnerNoticeClickTarget({ worktreeId, paneKey, botId })
-    const itemPaneKey = botItemUidOfPaneKey(paneKey) ? paneKey : undefined
+    const pluginKey = id?.startsWith('plugin:') ? id : undefined
+    const bannerKey = pluginKey ?? (botItemUidOfPaneKey(paneKey) ? paneKey : undefined)
+    if (pluginKey) {
+      closeBanners(pluginKey)
+    }
     const chosen = resolveChosenNotificationSound(sound)
     const notification = new Notification({
       title,
       body,
       silent: chosen instanceof Promise || chosen.silent,
-      ...(itemPaneKey ? macosPaneNotificationGroup(itemPaneKey, id) : {})
+      ...(bannerKey ? macosPaneNotificationGroup(bannerKey, id) : {})
     })
-    if (clickTarget) {
-      const release = openOnClick(notification, clickTarget)
-      if (itemPaneKey) {
-        itemBanners.set(notification, { paneKey: itemPaneKey, release })
+    if (clickTarget || bannerKey) {
+      const release = retainBanner(notification, clickTarget)
+      if (bannerKey) {
+        dismissibleBanners.set(notification, { paneKey: bannerKey, release })
       }
     }
     const show = ({ silent, play }: ChosenNotificationSound): void => {
       // An answer can retire the item while macOS checks sound authorization.
-      if (clickTarget && itemPaneKey && !itemBanners.has(notification)) {
+      if (bannerKey && !dismissibleBanners.has(notification)) {
         return
       }
       if (chosen instanceof Promise) {
@@ -92,12 +111,7 @@ export const electronRuntimeDesktopSurface: RuntimeDesktopSurface = {
     return true
   },
   removeNotifications: (paneKey, ids) => {
-    for (const [notification, banner] of itemBanners) {
-      if (banner.paneKey === paneKey) {
-        closeDesktopNotification(notification)
-        banner.release()
-      }
-    }
+    closeBanners(paneKey)
     removeMacosPaneNotifications(paneKey, ids)
   },
   sendToRenderers: (channel, payload) => {
