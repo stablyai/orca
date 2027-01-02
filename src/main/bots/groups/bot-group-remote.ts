@@ -29,7 +29,7 @@ import { errorMessage } from '../../../shared/errors/error-message'
 type RemoteBots = NonNullable<z.infer<typeof BotGroupCreate>['remoteBots']>
 
 /** Asks whose mail is being handed to their computer now, by request id. */
-const sending = new Set<string>()
+const sending = new Map<string, AbortController>()
 
 /** By group: a post whose words wait for the chat host to start is not overtaken by a later one. */
 const preparingWords = new Map<string, Promise<void>>()
@@ -49,10 +49,17 @@ export function linesInFlight(
   groupId: string,
   threadId: string | undefined
 ): BotGroupMessage[] {
-  return [...sending].flatMap((requestId) => {
+  return [...sending.keys()].flatMap((requestId) => {
     const line = store.remoteAskMessage(requestId)
     return line?.groupId === groupId && line.threadId === threadId ? [line] : []
   })
+}
+
+/** Stops any in-flight file copies for these asks so nothing else is uploaded to their computer. */
+export function abortRemoteAsks(requestIds: Iterable<string>): void {
+  for (const requestId of requestIds) {
+    sending.get(requestId)?.abort()
+  }
 }
 
 // Refusals the other computer sends before it takes a request in. Its routing refusals reach this
@@ -213,9 +220,17 @@ export async function deliverRemoteAsks(
     return
   }
   for (const ask of asks) {
-    sending.add(ask.requestId)
+    sending.set(ask.requestId, new AbortController())
   }
   try {
+    for (const ask of groups.store.message(message.id)?.remoteAsks ?? []) {
+      if (ask.stopped) {
+        sending.get(ask.requestId)?.abort()
+      }
+    }
+    const isStopped = (requestId: string): boolean =>
+      sending.get(requestId)?.signal.aborted === true ||
+      storedAsk(groups, message.id, requestId)?.stopped === true
     const group = groups.store.get(message.groupId)
     const machine = groups.runtime.parts.host.readMachineName()
     const ensureHost = () =>
@@ -252,6 +267,12 @@ export async function deliverRemoteAsks(
             }
             return
           }
+          if (computerAsks.every((ask) => isStopped(ask.requestId))) {
+            for (const ask of computerAsks) {
+              await settleAsk(groups, message, ask.requestId, { state: 'failed' })
+            }
+            return
+          }
           const { server } = reached
           const conversation = groups.runtime.parts.orchestration
             .getOrchestrationDb()
@@ -264,14 +285,19 @@ export async function deliverRemoteAsks(
           try {
             for (const ask of computerAsks) {
               try {
+                if (isStopped(ask.requestId)) {
+                  await settleAsk(groups, message, ask.requestId, { state: 'failed' })
+                  continue
+                }
                 const copies = await copyFilesToRemoteChat(
                   groups.runtime,
                   server,
                   ask.chatSessionId,
-                  questions?.get(ask.requestId)?.files ?? []
+                  questions?.get(ask.requestId)?.files ?? [],
+                  sending.get(ask.requestId)?.signal
                 )
                 // Stopped while its computer was reached or its files were copied.
-                if (storedAsk(groups, message.id, ask.requestId)?.stopped) {
+                if (isStopped(ask.requestId)) {
                   await settleAsk(groups, message, ask.requestId, { state: 'failed' })
                   continue
                 }
@@ -341,12 +367,21 @@ async function settleAsk(
     groups.store.update({
       ...current,
       remoteAsks: current.remoteAsks.map((ask) =>
-        ask.requestId === requestId && !ask.reply
-          ? { ...(outcome.error ? newError(ask, outcome) : ask), state: outcome.state }
-          : ask
+        ask.requestId === requestId && !ask.reply ? settledAsk(ask, outcome) : ask
       )
     })
   })
+}
+
+function settledAsk(
+  ask: BotGroupRemoteAsk,
+  outcome: Pick<BotGroupRemoteAsk, 'state' | 'error' | 'failure'>
+): BotGroupRemoteAsk {
+  if (ask.stopped && outcome.state === 'failed') {
+    const { error: _error, failure: _failure, ...rest } = ask
+    return { ...rest, state: 'failed' }
+  }
+  return { ...(outcome.error ? newError(ask, outcome) : ask), state: outcome.state }
 }
 
 /** An ask with the outcome's error in place of its own, and the code only that error has. */
