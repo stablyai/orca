@@ -65,6 +65,53 @@ export async function collectManagedTerminalCensus(
   }
 }
 
+function censusParams(activatedAt: number, options: OrcadTerminalCensusRequestOptions) {
+  return {
+    activatedAt,
+    ...(options.releaseFinishedAutomationTerminals
+      ? { releaseFinishedAutomationTerminals: true }
+      : {}),
+    ...(options.assessChatRestart ? { assessChatRestart: true } : {}),
+    ...(options.keepRunningTurns ? { keepRunningTurns: true } : {}),
+    ...(options.pauseChatSends ? { pauseChatSends: true } : {}),
+    // Older servers safely omit both unsupported admission request and reply fields.
+    ...(options.closeAdmissionForMs === undefined
+      ? {}
+      : { closeAdmissionForMs: options.closeAdmissionForMs }),
+    ...(options.admissionFenceId ? { admissionFenceId: options.admissionFenceId } : {})
+  }
+}
+
+/** Whether an older server's restart impact can say more than its count of attached providers. */
+function canAskRestartImpact(
+  census: OrcadTerminalCensus,
+  { closeAdmissionForMs }: OrcadTerminalCensusRequestOptions
+): census is OrcadTerminalCensus & { liveSessions: number } {
+  const { chatSessions, liveSessions, liveRelays } = census
+  return (
+    chatSessions !== null &&
+    (chatSessions !== 0 || Boolean(liveRelays)) &&
+    census.inProcessSessions === 0 &&
+    liveSessions !== null &&
+    (closeAdmissionForMs === undefined ||
+      Boolean(closeAdmissionForMs && census.admissionClosedUntil))
+  )
+}
+
+/** The older server's count, with the chats its restart impact names as the ones that block. */
+function withRestartImpact(
+  census: OrcadTerminalCensus,
+  { chats }: z.infer<typeof LegacyRestartImpact>
+): OrcadTerminalCensus {
+  const title = chats.find((chat) => chat.title)?.title
+  return {
+    ...census,
+    updateBlockingChats: chats.length,
+    ...(chats.length === 0 ? { legacyChatHandoff: true as const } : {}),
+    ...(title ? { firstBlockingChatTitle: title } : {})
+  }
+}
+
 export async function requestOrcadTerminalCensus(
   connection: PairedRuntimeConnection,
   activatedAt: number,
@@ -80,20 +127,7 @@ export async function requestOrcadTerminalCensus(
     const response = await sendRemoteRuntimeRequestOnSocket<unknown>(
       connection,
       ORCAD_TERMINAL_CENSUS_METHOD,
-      {
-        activatedAt,
-        ...(options.releaseFinishedAutomationTerminals
-          ? { releaseFinishedAutomationTerminals: true }
-          : {}),
-        ...(options.assessChatRestart ? { assessChatRestart: true } : {}),
-        ...(options.keepRunningTurns ? { keepRunningTurns: true } : {}),
-        ...(options.pauseChatSends ? { pauseChatSends: true } : {}),
-        // Older servers safely omit both unsupported admission request and reply fields.
-        ...(options.closeAdmissionForMs === undefined
-          ? {}
-          : { closeAdmissionForMs: options.closeAdmissionForMs }),
-        ...(options.admissionFenceId ? { admissionFenceId: options.admissionFenceId } : {})
-      },
+      censusParams(activatedAt, options),
       timeoutMs,
       undefined,
       (status) => {
@@ -132,19 +166,12 @@ export async function requestOrcadTerminalCensus(
       return census
     }
     // Older hosts count all attached providers. Only the same runtime's quit assessment can clear that hold.
-    const { chatSessions, liveSessions, liveRelays } = census
+    const { chatSessions, liveRelays } = census
     const fallback =
       chatSessions === 0 && !liveRelays
         ? census
         : { ...census, updateBlockingChats: chatSessions || null }
-    if (
-      chatSessions === null ||
-      (chatSessions === 0 && !liveRelays) ||
-      census.inProcessSessions !== 0 ||
-      liveSessions === null ||
-      (options.closeAdmissionForMs !== undefined &&
-        (!options.closeAdmissionForMs || !census.admissionClosedUntil))
-    ) {
+    if (!canAskRestartImpact(census, options)) {
       return fallback
     }
     const impact = await legacyRestartImpact(
@@ -152,16 +179,10 @@ export async function requestOrcadTerminalCensus(
       response._meta.runtimeId,
       deadline - Date.now()
     )
-    if (!impact || (!impact.chats.length && (!liveRelays || liveSessions < liveRelays))) {
+    if (!impact || (!impact.chats.length && (!liveRelays || census.liveSessions < liveRelays))) {
       return fallback
     }
-    const title = impact.chats.find((chat) => chat.title)?.title
-    return {
-      ...census,
-      updateBlockingChats: impact.chats.length,
-      ...(impact.chats.length === 0 ? { legacyChatHandoff: true as const } : {}),
-      ...(title ? { firstBlockingChatTitle: title } : {})
-    }
+    return withRestartImpact(census, impact)
   } catch {
     return UNVERIFIABLE_ORCAD_TERMINAL_CENSUS
   }

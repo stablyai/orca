@@ -12,6 +12,7 @@ import { applyJournalDomainSubmission } from '../journal-domain-submission-admis
 import { applyJournalDomainDispatch } from '../dispatch/journal-domain-dispatch'
 import { applyJournalDomainItem } from '../items/journal-domain-item'
 import { readJournalDomainOperationWindow } from './journal-domain-operation-window'
+import { JournalWindowNotIndexed } from './journal-operation-window-sends'
 import { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 import { codexTurnLifecycleIdentity } from '../../../codex/structured/journal/codex-structured-journal-translation-turns'
 import { codexProviderHandle } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
@@ -277,21 +278,254 @@ it('reads the latest Bot reply without scanning every earlier send', () => {
 
 // #47878: an unanswered send must still place its turn without pulling in the whole chat.
 it('keeps an old prompt and its next turn without the intervening history', () => {
-  for (const turns of [20, 200]) {
+  const read = (turns: number) => {
     const db = chat(turns, undefined, 0)
     try {
-      const { snapshot, complete } = readJournalDomainOperationWindow(
-        new JournalSqlScope(db, 'chat', 'epoch'),
-        { latestTurns: 2 }
-      )
+      const scope = new JournalSqlScope(db, 'chat', 'epoch')
+      const { snapshot, complete } = readJournalDomainOperationWindow(scope, { latestTurns: 2 })
       expect(complete).toBe(false)
       expect(snapshot.items).toHaveLength(8)
       expect(snapshot.items[0]?.itemId).toBe(agentJournalSubmissionKey('m0'))
       expect(snapshot.items[1]?.body).toMatchObject({ turnId: 'turn-1' })
       expect(snapshot.submissions[0]?.dispatchState).toBe('pending')
+      return scope.work.rows
     } finally {
       db.close()
     }
+  }
+  const short = read(20)
+  const long = read(200)
+  expect(long).toBe(short)
+  expect(long).toBeLessThan(60)
+})
+
+// Guards newest-turns reads (e.g. bot-acting-turn-read) against full-chat send scans across
+// handover gaps where a prompt moved past its submitted_sequence.
+it('reads newest turns with handover without scanning earlier sends', () => {
+  const read = (turns: number) => {
+    const db = chat(turns, () => true, undefined, 0, 0, 0, 'handover')
+    try {
+      const scope = new JournalSqlScope(db, 'chat', 'epoch')
+      const { snapshot, complete } = readJournalDomainOperationWindow(scope, {
+        latestTurns: 8,
+        turnShape: true
+      })
+      return {
+        complete,
+        examined: scope.work.rows,
+        sends: snapshot.submissions.map((send) => send.clientMessageId),
+        turns: snapshot.items.flatMap((item) =>
+          item.body.kind === 'turn' ? [item.body.turnId] : []
+        )
+      }
+    } finally {
+      db.close()
+    }
+  }
+  const short = read(40)
+  const long = read(420)
+  expect(short.complete).toBe(false)
+  expect(long.complete).toBe(false)
+  expect(long.examined).toBe(short.examined)
+  expect(long.examined).toBeLessThan(100)
+  expect(long.sends).toEqual(Array.from({ length: 9 }, (_, i) => `m${411 + i}`))
+  expect(long.turns).toEqual(Array.from({ length: 9 }, (_, i) => `turn-${411 + i}`))
+})
+
+// Guards indexed-only newest-turn reads (e.g. bot-turn-origin) across handover gaps while still
+// rejecting wide shared-card families with JournalWindowNotIndexed.
+it('keeps indexed-only newest-turn reads indexed across handover gaps', () => {
+  const read = (turns: number, family: 'handover' | 'card') => {
+    const db = chat(turns, () => true, undefined, 0, 0, 0, family)
+    try {
+      const scope = new JournalSqlScope(db, 'chat', 'epoch')
+      const { snapshot } = readJournalDomainOperationWindow(scope, {
+        latestTurns: 1,
+        turnShape: true,
+        anchorsOnly: true,
+        indexedOnly: true
+      })
+      return {
+        examined: scope.work.rows,
+        sends: snapshot.submissions.map((send) => send.clientMessageId)
+      }
+    } finally {
+      db.close()
+    }
+  }
+  const short = read(40, 'handover')
+  const long = read(420, 'handover')
+  expect(long.examined).toBe(short.examined)
+  expect(long.examined).toBeLessThan(40)
+  expect(long.sends).toEqual(['m418', 'm419'])
+  expect(() => read(200, 'card')).toThrow(JournalWindowNotIndexed)
+})
+
+// Guards queued-handover newest-turns reads when visible rows sit between submitted_sequence and
+// the moved prompt sequence at the window boundary.
+it('widens boundedly when a boundary handover send has rows before its moved prompt', () => {
+  const read = (prefixTurns: number) => {
+    const db = chat(prefixTurns, () => true, undefined, 0, 0, 0, 'handover')
+    const directory = mkdtempSync(join(tmpdir(), 'orca-operation-window-gap-'))
+    directories.push(directory)
+    try {
+      let now = 1_800_001_000_000
+      const gapNoteIdentity = { provider: 'orca', clientMessageId: 'note-gap' } as const
+      const addTurn = (index: number, withGapNote: boolean) => {
+        const id = `m${index}`
+        const turn = codexTurnLifecycleIdentity('chat', `turn-${index}`)
+        const body: AgentJournalMessageItem = {
+          kind: 'message',
+          role: 'user',
+          blocks: [{ type: 'text', text: `ask ${index}` }]
+        }
+        const submission = {
+          clientMessageId: id,
+          body,
+          payloadFingerprint: agentSessionSendBodyFingerprint('chat', body),
+          fence: 1,
+          origin: 'client' as const,
+          source: { kind: 'user' as const },
+          handoverRecorded: true as const,
+          queuedMessageId: `card-${index}`
+        }
+        applyJournalDomainSubmission(
+          db,
+          directory,
+          target,
+          { kind: 'submission', input: submission },
+          facts,
+          now++
+        )
+        if (withGapNote) {
+          applyJournalDomainItem(
+            db,
+            target,
+            {
+              kind: 'item',
+              identity: gapNoteIdentity,
+              body: {
+                kind: 'message',
+                role: 'assistant',
+                blocks: [{ type: 'text', text: 'in-flight reply' }]
+              },
+              options: { turnScope: { kind: 'thread' }, fence: 1 }
+            },
+            now++
+          )
+        }
+        applyJournalDomainDispatch(
+          db,
+          target,
+          {
+            kind: 'dispatch',
+            input: {
+              clientMessageId: id,
+              fence: 1,
+              state: 'pending',
+              turnScope: { kind: 'thread' }
+            }
+          },
+          now++
+        )
+        applyJournalDomainDispatch(
+          db,
+          target,
+          {
+            kind: 'dispatch',
+            input: {
+              clientMessageId: id,
+              fence: 1,
+              state: 'accepted',
+              providerIdentity: {
+                provider: 'codex',
+                threadId: 'thread',
+                turnId: 'echo',
+                ordinal: index
+              },
+              answeredInTurn: { turn, via: 'start' }
+            }
+          },
+          now++
+        )
+        applyJournalDomainItem(
+          db,
+          target,
+          {
+            kind: 'item',
+            identity: turn,
+            body: {
+              kind: 'turn',
+              turnId: `turn-${index}`,
+              state: 'completed',
+              outcome: 'success',
+              userItemId: agentJournalSubmissionKey(id)
+            },
+            options: { turnScope: { kind: 'thread' }, fence: 1 }
+          },
+          now++
+        )
+      }
+      db.exec('BEGIN IMMEDIATE')
+      for (let offset = 0; offset < 9; offset += 1) {
+        addTurn(prefixTurns + offset, offset === 0)
+      }
+      db.exec('COMMIT')
+      const scope = new JournalSqlScope(db, 'chat', 'epoch')
+      const { snapshot, complete } = readJournalDomainOperationWindow(scope, {
+        latestTurns: 8,
+        turnShape: true
+      })
+      return {
+        complete,
+        examined: scope.work.rows,
+        firstItemId: snapshot.items[0]?.itemId,
+        expectedGapId: agentJournalItemKey(gapNoteIdentity),
+        sends: snapshot.submissions.map((send) => send.clientMessageId)
+      }
+    } finally {
+      db.close()
+    }
+  }
+  const short = read(31)
+  const long = read(411)
+  expect(short.complete).toBe(false)
+  expect(long.complete).toBe(false)
+  expect(long.firstItemId).toBe(long.expectedGapId)
+  expect(long.examined).toBe(short.examined)
+  expect(long.examined).toBeLessThan(100)
+  expect(long.sends).toEqual(Array.from({ length: 9 }, (_, i) => `m${411 + i}`))
+})
+
+// Guards turnShape windows against rescanning filtered tool-call rows during payload fetch.
+it('reuses row ids for turnShape windows to skip filtered tool calls', () => {
+  const db = chat(20, () => true, undefined, 0, 200)
+  try {
+    const prepare = db.prepare.bind(db)
+    const statements = new Set<string>()
+    db.prepare = (sql: string) => {
+      statements.add(sql)
+      return prepare(sql)
+    }
+    const { snapshot } = readJournalDomainOperationWindow(
+      new JournalSqlScope(db, 'chat', 'epoch'),
+      { latestTurns: 2, turnShape: true }
+    )
+    expect(snapshot.items).toHaveLength(6)
+    expect(snapshot.items.every((item) => item.body.kind !== 'tool-call')).toBe(true)
+    const plans = (match: (sql: string) => boolean) =>
+      [...statements].filter(match).flatMap((sql) => {
+        const rows = prepare(`EXPLAIN QUERY PLAN ${sql}`).all()
+        return rows.map((step) => String(step.detail))
+      })
+    const sizingPlan = plans((sql) => sql.includes('AS evidence_id'))
+    const payloadPlan = plans((sql) => sql.includes('AS payload_json'))
+    expect(sizingPlan.some((step) => step.includes('journal_items_visible_position'))).toBe(true)
+    expect(sizingPlan.some((step) => step.includes('TEMP B-TREE'))).toBe(false)
+    expect(payloadPlan.some((step) => step.includes('INTEGER PRIMARY KEY'))).toBe(true)
+    expect(payloadPlan.some((step) => step.includes('journal_items_visible_position'))).toBe(false)
+  } finally {
+    db.close()
   }
 })
 
