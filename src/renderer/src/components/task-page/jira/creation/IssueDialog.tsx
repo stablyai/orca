@@ -9,6 +9,7 @@ import {
   DialogFooter
 } from '@/components/ui/dialog'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { useTranslate } from '@/i18n/use-translate'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import { Button } from '@/components/ui/button'
@@ -104,6 +105,10 @@ export function TaskPageJiraIssueDialog({
       <DialogContent
         scrollable
         className="sm:max-w-lg"
+        // Title and description come back on reopening; custom fields do not.
+        onInteractOutside={preventOutsideDismissWhenDirty(() =>
+          Object.values(newJiraIssueCustomFieldValues).some((value) => value.trim() !== '')
+        )}
         onKeyDown={(event) => {
           if (isScreenSubmitShortcut(event)) {
             event.preventDefault()
