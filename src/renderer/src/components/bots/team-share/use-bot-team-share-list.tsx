@@ -2,7 +2,7 @@
 // wait as chips until Share adds them through its host, which emails each invite as its signed-in
 // account (the owner row); removes and re-sends too. Only Orca people: Slack and GitHub people are
 // each connector's Who can ask. Every share asks Give access first, here, whoever draws the list.
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
@@ -109,7 +109,12 @@ export function useBotTeamShareList(
   const ownersName = viewer
     ? (viewer.ownerName ?? t('bots.teamShare.theOwner', 'the owner'))
     : undefined
-  const removal = useRemoveTeammateAccess(bot, everyone?.roles, ownersName)
+  const roles = everyone?.roles
+  const teamHasToo = useMemo(
+    () => (viewer ? viewer.teamHasToo : roles && Object.keys(roles)),
+    [viewer, roles]
+  )
+  const removal = useRemoveTeammateAccess(bot, teamHasToo, ownersName)
   const askingTeam = useRef(false)
   // Once somebody from the team is in, turning it off ends their work, so it asks.
   const confirmTeamOff = async (): Promise<void> => {

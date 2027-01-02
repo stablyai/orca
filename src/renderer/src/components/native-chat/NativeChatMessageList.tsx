@@ -104,6 +104,7 @@ export function NativeChatMessageList({
   turnActivity,
   stopping: stopRequested = false,
   runtimeContext,
+  executionHostId,
   botHome,
   turnBot,
   structuredAttachments = false,
@@ -385,6 +386,7 @@ export function NativeChatMessageList({
 
   const sharedRowContext = useNativeChatTranscriptRowContext({
     session,
+    executionHostId,
     turnBot,
     hostWork,
     structuredAttachments,
