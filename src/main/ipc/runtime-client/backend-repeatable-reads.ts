@@ -154,6 +154,8 @@ const changesOutsideTheHold = new Set<string>([
   'worktrees:forgetLocal',
   'worktrees:forceDeletePreservedBranch',
   'folderWorkspaces:create',
+  'projects:setSecretBinding',
+  'projects:deleteSecretBinding',
   'claudeAccounts:add',
   'claudeAccounts:reauthenticate',
   'codexAccounts:add',
@@ -186,6 +188,8 @@ const answersAsValue = new Set<string>([
   'gitlab:closeMR',
   'gitlab:reopenMR',
   'gitlab:updateMR',
+  'projects:setSecretBinding',
+  'projects:deleteSecretBinding',
   'worktrees:create'
 ])
 

@@ -31,6 +31,7 @@ export function createWebUiNativeWindowApi() {
     setAgentShortcutContext: () => {},
     setShortcutRecorderFocused: () => {},
     setSandboxedFrameFocused: () => {},
+    setHasActiveWorkspace: () => {},
     onRichMarkdownContextCommand: () => noopUnsubscribe,
     onFullscreenChanged: () => noopUnsubscribe,
     minimize: () => {},

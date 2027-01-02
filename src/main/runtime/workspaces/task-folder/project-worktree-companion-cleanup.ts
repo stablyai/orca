@@ -21,6 +21,7 @@ import {
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import { errorMessage } from '#shared/errors/error-message'
 import { rethrowWslBridgeOfflineRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { readMountPoints } from '../../../filesystem/undeletable-folder'
 import { removeCompanionCheckout } from './companion-checkout-removal'
 import { companionMarkerInodeMatches } from './companion-marker-identity'
 import {
@@ -66,7 +67,11 @@ export async function assertStoredWorktreeCompanionsClean(
   force?: boolean,
   hostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID,
   discardSubmoduleWork = false,
-  options: { checkForcedChanges?: boolean; beforeArchive?: boolean } = {}
+  options: {
+    checkForcedChanges?: boolean
+    beforeArchive?: boolean
+    mounts?: Promise<string[]>
+  } = {}
 ): Promise<void> {
   if (!store) {
     return
@@ -74,6 +79,11 @@ export async function assertStoredWorktreeCompanionsClean(
   const meta = readWorktreeMetaForHost(store, worktreeId, hostId)
   if (!meta?.taskFolderMembers) {
     return
+  }
+  const mounts = options.beforeArchive ? undefined : (options.mounts ?? readMountPoints())
+  // Before Git, whose status would wait on a drive that no longer answers.
+  if (mounts) {
+    await ensureCompanionsDeletable(meta, anchorCheckoutPath, { mounts, skipFolders: true })
   }
   await assertCompanionMembersCleanForRemoval({
     members: meta.taskFolderMembers,
@@ -84,8 +94,8 @@ export async function assertStoredWorktreeCompanionsClean(
     discardSubmoduleWork,
     checkForcedChanges: options.checkForcedChanges
   })
-  if (!options.beforeArchive) {
-    await ensureCompanionsDeletable(meta, anchorCheckoutPath)
+  if (mounts) {
+    await ensureCompanionsDeletable(meta, anchorCheckoutPath, { mounts })
   }
 }
 
