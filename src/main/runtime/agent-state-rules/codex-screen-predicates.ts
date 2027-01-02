@@ -4,8 +4,8 @@ import { isUnblockedAfter } from './blocked-text-layer'
 const CODEX_HEADER_LOADING_RE = /(?:model|directory):\s+loading|^\s*loading\s*$/m
 // 0.158 has no box boundary before chat.
 const CODEX_HEADER_LINES = 6
-// Whole-line matching excludes placeholders quoted in chat/pagers.
-const CODEX_EMPTY_COMPOSER_RE = /^\u203A ask codex to do anything\s*$/
+// Whole-line matching excludes placeholders quoted in chat/pagers. At Ultra effort the prompt is `»`.
+const CODEX_EMPTY_COMPOSER_RE = /^[\u203A\u00BB] ask codex to do anything\s*$/
 // Reasoning summaries replace working; remapped interrupt keys retain this suffix.
 const CODEX_BUSY_STATUS_MARKER = 'to interrupt)'
 // Only the tip separates status from composer in the 120x40 corpus.
@@ -42,6 +42,20 @@ export function isCodexHeaderReadyScreen(screen: string): boolean {
  * tui.animations=false, tui.effects.progress=false or a tui.terminal_title without activity/spinner removes it. */
 export function isCodexComposerReadyScreen(screen: string): boolean {
   return findCodexReadyComposerRow(screen) !== null
+}
+
+// The key rows under text selected in the transcript and under an activity row in focus; the mode can follow on the right.
+const CODEX_TRANSCRIPT_KEY_ROW_RE =
+  /\besc clear\b(?! search)|\benter copy\+\u2193 \u00b7 esc\b|\benter (?:expand|collapse) \u00b7 esc back\b/i
+
+/** What the composer holds while Codex hides its cursor; null if typed text does not reach it. Codex then dims a draft like the placeholder, so only the words tell. */
+export function readUnfocusedCodexComposer(rows: readonly string[]): 'empty' | 'draft' | null {
+  const lastPrompt = rows.findLast((row) => /^[\u203A\u00BB]/.test(row)) ?? ''
+  if (CODEX_EMPTY_COMPOSER_RE.test(lastPrompt.toLowerCase())) {
+    return 'empty'
+  }
+  const keyRow = rows.findLast((row) => row.trim()) ?? ''
+  return CODEX_TRANSCRIPT_KEY_ROW_RE.test(keyRow) ? 'draft' : null
 }
 
 export function findCodexReadyComposerRow(screen: string): number | null {

@@ -28,6 +28,9 @@ const CODEX_WRAPPED_STATUS =
   '\r\n  eight-nine · LIMITTEST example\r\n  ⚠ 1 warning · f2 to view'
 const CODEX_RULE = `\x1b[38;5;244m${'─'.repeat(100)}\x1b[39m`
 const CODEX_PROMPT = '\x1b[1m›\x1b[0m '
+// Codex 0.180 at Ultra effort dims its box and hides the cursor while a person has text selected above it.
+const codexUnderSelection = (box: string) =>
+  `\x1b[?25l\x1b[2m» ${box}\x1b[0m\r\n\r\n  gpt-6.1 ultra · ~\r\n  ^c copy · enter copy & follow · esc clear  Plan mode`
 
 const at = (accountId: string) => ({
   state: { accounts: [], activeAccountId: accountId },
@@ -156,6 +159,8 @@ it('counts only text a person typed as unsent, whatever else the composer shows'
       'codex',
       '\x1b[1m!\x1b[0m \x1b7\r\n\r\n  gpt-5.4 default · ~\r\n  Shell mode\x1b8'
     ],
+    ['codex-selecting', 'codex', codexUnderSelection('retain it')],
+    ['codex-selecting-empty', 'codex', codexUnderSelection('Ask Codex to do anything')],
     ['claude-shell', 'claude', CLAUDE_SHELL],
     ['claude-tall-draft', 'claude', CLAUDE_TALL_DRAFT],
     ['codex-tall-draft', 'codex', CODEX_TALL_DRAFT],
@@ -173,6 +178,7 @@ it('counts only text a person typed as unsent, whatever else the composer shows'
     'codex-filled-full',
     'codex-shell',
     'codex-shell-empty',
+    'codex-selecting',
     'claude-shell',
     'claude-tall-draft',
     'codex-tall-draft',

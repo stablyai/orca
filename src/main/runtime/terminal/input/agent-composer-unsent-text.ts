@@ -16,6 +16,7 @@ import {
   readTerminalComposerTypedText,
   type TerminalCursorContext
 } from '#shared/terminal/input/terminal-composer-draft'
+import { readUnfocusedCodexComposer } from '../../agent-state-rules/codex-screen-predicates'
 import type { RuntimeVisibleTerminalState } from '../records/runtime-terminal-state-records'
 import { providerVisibleScreenHasComposerDraft } from './agent-composer-draft-reader'
 
@@ -33,6 +34,9 @@ export function agentComposerHoldsUnsentText(
   }
   if (context && agent === 'antigravity') {
     return antigravityComposerHoldsDraft(context)
+  }
+  if (context?.cursorHidden && agent === 'codex') {
+    return readUnfocusedCodexComposer([...context.rows, ...context.rowsBelow]) === 'draft'
   }
   const agentDraft =
     agent === 'omp'

@@ -167,19 +167,12 @@ export class TerminalInputHolds {
     return row && row.receivedAt >= (this.host.getRespawnedAt(ptyId) ?? -1) ? row : null
   }
 
+  /** A person opens menus mid-turn as well as at rest, and no status says so. */
   private isMenuOpen(ptyId: string, agent: TerminalAgent | null): boolean {
-    return agent === 'claude'
-      ? showsOpenClaudeMenu(this.screens.readRuled(ptyId) ?? this.trustedScreens.read(ptyId))
-      : this.isCodexMenuOpenAtRest(ptyId, agent)
-  }
-
-  /** An idle status, restored ones too, says nothing of a menu opened since the turn ended. */
-  private isCodexMenuOpenAtRest(ptyId: string, agent: TerminalAgent | null): boolean {
-    return (
-      agent === 'codex' &&
-      this.host.getLastAgentStatus(ptyId) === 'idle' &&
-      showsOpenCodexMenu(this.screens.readCaughtUpRuled(ptyId))
-    )
+    if (agent === 'claude') {
+      return showsOpenClaudeMenu(this.screens.readRuled(ptyId) ?? this.trustedScreens.read(ptyId))
+    }
+    return agent === 'codex' && showsOpenCodexMenu(this.screens.readRuled(ptyId))
   }
 
   /** A wrapper can hide Codex from the process list. Its hook may veto typing, never authorize it. */
