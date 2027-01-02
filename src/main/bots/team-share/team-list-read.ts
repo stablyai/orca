@@ -1,15 +1,13 @@
 // Who is on the owner's team, read from Orca Cloud's sign-in service as the bot's owner.
-import { readFileSync } from 'node:fs'
-import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import { TEAM_ROLES, type BotTeam } from '#shared/bots/sharing/bot-share-role'
 import { BotShareEmailSchema, normalizeShareEmail } from '#shared/bots/sharing/bot-team-shares'
-import { isFileMissing } from '#shared/errors/errno-code'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
-import { writeSecureFile } from '#shared/secure-storage/secure-file'
 import { mainSessionFetch } from '../../network/main-session-fetch'
 import { OrcaCloudRequestError } from '../../orca-profiles/cloud-auth/profile-cloud-request-error'
 import type { BotInviteCloudCall } from './bot-invite-email'
+import type { BotShareRoles } from './bot-share-roles'
+import type { TeamMember } from './bot-teams-file'
 
 const READ_TIMEOUT_MS = 15_000
 
@@ -34,9 +32,6 @@ const TeamMembers = lazyZodSchema(() =>
     )
   })
 )
-
-/** Somebody on a team; without an account until they first sign in to Orca. */
-export type TeamMember = { accountId: string | null; email?: string }
 
 /** `not-on-it`: the service does not see the owner on that team, or no such team. `unread`: it said
  *  nothing sure, a list without the owner, or no yes to the team's plan. `at` is when it was asked. */
@@ -105,36 +100,16 @@ export type SeenTeam = Pick<BotTeam, 'orgId' | 'ownerId'>
 
 const keyOf = ({ orgId, ownerId }: SeenTeam) => `${ownerId}\0${orgId}`
 
-const MembersFile = lazyZodSchema(() =>
-  z.record(
-    z.string(),
-    z.array(z.object({ accountId: z.string().nullable(), email: z.string().optional() }))
-  )
-)
-
-/** Without the file, or one that can't be read, nobody's team is known until it is read again. */
-function readMembersFile(file: string): Map<string, readonly TeamMember[]> {
-  try {
-    return new Map(Object.entries(MembersFile.parse(JSON.parse(readFileSync(file, 'utf8')))))
-  } catch (error) {
-    if (!isFileMissing(error)) {
-      console.warn('[bots] could not read who was on the team', error)
-    }
-    return new Map()
-  }
-}
-
 /** The one way a team is read: whoever asks while a read runs gets its answer too. */
 export class TeamLists {
   private readonly asking = new Map<string, Promise<TeamListRead>>()
   private readonly askedAt = new Map<string, number>()
   private readonly last = new Map<string, TeamListRead>()
-  private good: Map<string, readonly TeamMember[]> | null = null
 
   constructor(
     private readonly deps: {
       /** Keeps who was on each team when it was last read. */
-      membersFile: () => string
+      saved: Pick<BotShareRoles, 'lastMembers' | 'saveMembers'>
       ask: (orgId: string) => Promise<Answer | null>
       account: () => string | null
       /** Gives the answer to every bot of the team, before anybody who asked has it. */
@@ -167,23 +142,7 @@ export class TeamLists {
 
   /** Who was on it when it was last read, also before a restart, whatever a later read or its plan says. */
   lastGood(team: SeenTeam): readonly TeamMember[] | undefined {
-    return this.goodLists().get(keyOf(team))
-  }
-
-  private goodLists(): Map<string, readonly TeamMember[]> {
-    this.good ??= readMembersFile(this.deps.membersFile())
-    return this.good
-  }
-
-  private keep(team: SeenTeam, members: readonly TeamMember[]): void {
-    if (!isDeepStrictEqual(this.lastGood(team), members)) {
-      const lists = this.goodLists().set(keyOf(team), members)
-      try {
-        writeSecureFile(this.deps.membersFile(), JSON.stringify(Object.fromEntries(lists)))
-      } catch (error) {
-        console.warn('[bots] could not keep who is on the team', error)
-      }
-    }
+    return this.deps.saved.lastMembers(keyOf(team))
   }
 
   private async ask(team: SeenTeam, at: number): Promise<TeamListRead> {
@@ -201,7 +160,7 @@ export class TeamLists {
       : null
     const read = answer && asOwner() ? teamListOf(answer, ownerId, at) : null
     if (read?.members) {
-      this.keep(team, read.members)
+      await this.deps.saved.saveMembers(keyOf(team), read.members)
     }
     if (!read || read.kind === 'unread') {
       this.last.delete(keyOf(team))

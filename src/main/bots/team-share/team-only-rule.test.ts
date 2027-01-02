@@ -101,7 +101,6 @@ function rig(shares: BotShare[] = []) {
       endShare: async () => {},
       sharingOn: () => true,
       rules: {
-        membersFile: () => join(folder, 'members.json'),
         teamOnly: () => state.teamOnly?.map((orgId) => ({ ...SEEN, orgId })) ?? null,
         refresh: async () => {
           state.teamOnly = state.teamOnlySoon ?? state.teamOnly

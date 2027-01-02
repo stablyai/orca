@@ -3,10 +3,8 @@
 // fields it doesn't know when it saves a bot.
 import { readFileSync } from 'node:fs'
 import { isDeepStrictEqual } from 'node:util'
-import { z } from 'zod'
 import type { Bot } from '#shared/bot-types'
 import {
-  BotTeamSchema,
   botShareOwnLevel,
   teamShareIdPrefix,
   type BotShareAccess,
@@ -34,12 +32,7 @@ import {
 } from '../team-audit/team-bot-changes'
 import type { TeamBotReports } from '../team-audit/team-bot-reports'
 import { isFileMissing } from '#shared/errors/errno-code'
-import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
-import { writeSecureFileAsync } from '#shared/secure-storage/secure-file-async-write'
-
-const TeamsFile = lazyZodSchema(() =>
-  z.object({ v: z.literal(1), teams: z.record(z.string(), BotTeamSchema) })
-)
+import { TeamsFile, writeTeamsFile, type TeamMember, type TeamMembers } from './bot-teams-file'
 
 type TeamBotWork = (team: BotTeam) => TeamBotChange | Promise<TeamBotChange>
 type SharedBots = readonly (Pick<Bot, 'id' | 'shares'> & Partial<Pick<Bot, 'name'>>)[]
@@ -79,6 +72,7 @@ export class BotShareRoles {
   /** The file is there but can't be read: whoever has a bot through a team waits. */
   private unreadable = false
   private readAgainAt = 0
+  private members: TeamMembers = {}
   private writing: Promise<void> = Promise.resolve()
   private readonly accessListeners = new Set<(people: readonly Person[]) => void>()
   private pausedSeen = ''
@@ -295,21 +289,36 @@ export class BotShareRoles {
       const switched = new Map(real.filter((change) => !isNewer(change)))
       this.count(newer)
       const next = withChanges(this.teams(), switched)
-      const contents = JSON.stringify({ v: 1, teams: Object.fromEntries(next) }, null, 2)
-      await writeSecureFileAsync(this.deps.file(), contents, {
-        durable: true,
-        // In place, even if the folder's sync then fails: a restart reads it.
-        onPublished: () => {
-          const before = this.teams()
-          this.count(switched)
-          if (moving === undefined) {
-            this.reportSwitched(before, switched, by, deleted)
-          }
+      // In place, even if the folder's sync then fails: a restart reads it.
+      await writeTeamsFile(this.deps.file(), next, this.members, () => {
+        const before = this.teams()
+        this.count(switched)
+        if (moving === undefined) {
+          this.reportSwitched(before, switched, by, deleted)
         }
       })
     })
     this.writing = write.catch(() => {})
     await write
+  }
+
+  /** Who was on a team when it was last read, for the rule that keeps its bots inside it. */
+  lastMembers(team: string): readonly TeamMember[] | undefined {
+    this.teams()
+    return this.members[team]
+  }
+
+  async saveMembers(team: string, members: readonly TeamMember[]): Promise<void> {
+    if (!isDeepStrictEqual(this.lastMembers(team), members)) {
+      this.members = { ...this.members, [team]: members }
+      const write = this.writing.then(() =>
+        this.unreadable ? undefined : writeTeamsFile(this.deps.file(), this.teams(), this.members)
+      )
+      this.writing = write.catch((error: unknown) =>
+        console.warn('[bots] could not keep who is on the team', error)
+      )
+      await this.writing
+    }
   }
 
   /** Time, or another sign-in, pauses people by itself: this closes what they still have open. */
@@ -597,8 +606,9 @@ export class BotShareRoles {
 
   private read(): Map<string, BotTeam> {
     try {
-      const { teams } = TeamsFile.parse(JSON.parse(readFileSync(this.deps.file(), 'utf8')))
+      const { teams, members } = TeamsFile.parse(JSON.parse(readFileSync(this.deps.file(), 'utf8')))
       this.unreadable = false
+      this.members = members
       return new Map(Object.entries(teams))
     } catch (error) {
       if (!isFileMissing(error)) {

@@ -1,7 +1,5 @@
-import { join } from 'node:path'
 // The connector and what moves with it, on any host: the desktop app, Electron `orca serve` and orcad.
 import type { LocalMessageTriggers } from '../local-connectors/message-triggers'
-import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { BotAvatarSync } from './bot-avatar-sync'
 import { refreshLinearLoginsIfPresent } from './connector-linear-refresh'
 import { withBotsCloudClient } from './bots-cloud-client'
@@ -270,7 +268,6 @@ export function installConnectorHost({
     sharingOn: teamSharingOn,
     rules: {
       teamOnly: teamsSharingBotsInside,
-      membersFile: () => join(getProfileUserDataPath(), 'bot-team-members.json'),
       refresh: async () =>
         (await (await resolveOrcaServerSignIn())?.refreshIfSignedIn({ notifyUnchanged: false })) ===
         true

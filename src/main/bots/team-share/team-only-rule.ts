@@ -2,7 +2,8 @@
 // from the rule and the members last read, and nothing of it is kept on a share.
 import { BotFailureError } from '#shared/bots/core/bot-failure-copy'
 import type { BotSharePerson } from '#shared/bots/sharing/bot-team-shares'
-import type { SeenTeam, TeamLists, TeamMember } from './team-list-read'
+import type { TeamMember } from './bot-teams-file'
+import type { SeenTeam, TeamLists } from './team-list-read'
 
 /** With two such teams somebody has to be on both. Undefined while the members of one aren't known. */
 function isOutsideTeams(

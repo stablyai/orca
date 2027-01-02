@@ -33,8 +33,6 @@ export type BotTeamEveryoneDeps = {
     teamOnly: () => readonly SeenTeam[] | null
     /** Asks for the rules of the owner's teams now; false when there was no answer. */
     refresh: () => Promise<boolean>
-    /** Keeps who was on each team when it was last read. */
-    membersFile: () => string
   }
 } & Pick<ConstructorParameters<typeof TeamLists>[0], 'ask' | 'account'>
 
@@ -52,11 +50,11 @@ export class BotTeamEveryone {
   private rulesAskedAt = -Infinity
 
   constructor(private readonly deps: BotTeamEveryoneDeps) {
-    const { ask, account, rules } = deps
+    const { ask, account, records, rules } = deps
     this.lists = new TeamLists({
       ask,
       account,
-      membersFile: rules.membersFile,
+      saved: records.shareRoles,
       apply: (team, read) => this.apply(team, read)
     })
     this.teamOnly = new TeamOnlyRule({ lists: this.lists, teams: rules.teamOnly })

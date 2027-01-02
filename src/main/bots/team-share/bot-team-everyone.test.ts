@@ -114,7 +114,7 @@ function rig(shares: BotShare[] = [], bots = 1) {
           shares: saved.shares?.filter((share) => share.shareId !== shareId)
         })),
       sharingOn: () => true,
-      rules: { teamOnly: () => [], refresh: async () => true, membersFile: () => join(folder, 'm') }
+      rules: { teamOnly: () => [], refresh: async () => true }
     })
     const access = (name: string) => roles.accessOf({ botId: 'scout', accountId: `acct-${name}` })
     const offered = () =>
