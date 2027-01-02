@@ -50,6 +50,22 @@ function orcadTeamUpdatePolicy(appVersion: string): TeamUpdatePolicy | undefined
   )
 }
 
+export function orcadTeamUpdateDelayDays(appVersion: string): number {
+  const team = orcadTeamUpdatePolicy(appVersion)
+  if (!managesUpdates(team)) {
+    return 0
+  }
+  return releaseSelectionPolicy({
+    team,
+    variant: 'default',
+    version: appVersion,
+    includePrerelease: false,
+    memberChannel: null,
+    ignoreDelay: false,
+    getUpdateDelayDays: null
+  }).delayDays
+}
+
 export function watchOrcadEmergencyFloor(): () => void {
   let syncEmergencyFloor: ((governed: boolean) => void) | null = null
   const sync = (): void => {

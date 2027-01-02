@@ -234,6 +234,7 @@ const buttonVariants = cva(
         // 28px and 32px form controls in the Pull request sidebar, on its 13px text.
         'sidebar-field': 'h-7 gap-1.5 rounded-md px-2 text-[13px] font-normal',
         'sidebar-action': 'h-8 gap-1.5 rounded-md px-3 text-[13px]',
+        'sidebar-form': 'h-7 gap-1.5 rounded-md px-2 text-[13px]',
         lg: 'h-10 rounded-md px-6 has-[>svg]:px-4',
         icon: 'size-9',
         'icon-xs': "size-6 rounded-md [&_svg:not([class*='size-'])]:size-3",

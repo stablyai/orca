@@ -14,7 +14,8 @@ export function verifyLocalWorktreeCompanions(
   context: WorktreeRemovalContext,
   args: RemoveWorktreeArgs,
   path: string,
-  host: ExecutionHostId
+  host: ExecutionHostId,
+  mounts?: Promise<string[]>
 ): Promise<void> {
   return assertStoredWorktreeCompanionsClean(
     context.store,
@@ -22,7 +23,8 @@ export function verifyLocalWorktreeCompanions(
     path,
     args.force,
     host,
-    args.allowUnverifiedPtyStop
+    args.allowUnverifiedPtyStop,
+    { mounts }
   )
 }
 
