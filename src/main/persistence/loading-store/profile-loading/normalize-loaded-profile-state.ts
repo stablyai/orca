@@ -15,7 +15,8 @@ import { readBotProtection, withKeptProtection } from '#shared/bots/core/bot-pro
 import {
   moveRecordSharesToStore,
   sharesLiveInStore,
-  withoutRecordShareFields
+  withoutRecordShareFields,
+  withSavedShares
 } from '../../../../shared/bots/sharing/bot-share-store'
 import { orderBotsBySavedOrder } from '../../../../shared/bots/core/bot-lookup-index'
 import { splitLoadedBots } from './split-loaded-bots'
@@ -98,7 +99,7 @@ export function normalizeLoadedProfileState(
       : normalizedBots
   )?.map((bot) =>
     withKeptProtection(
-      sharesLiveInStore(botShares, bot.id) ? withoutRecordShareFields(bot) : bot,
+      sharesLiveInStore(botShares, bot.id) ? withoutRecordShareFields(bot) : withSavedShares(bot),
       botsProtected
     )
   )

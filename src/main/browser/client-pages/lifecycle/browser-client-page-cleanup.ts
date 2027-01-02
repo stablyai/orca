@@ -174,7 +174,7 @@ function joinCleanupAttempt(run: () => Promise<void>): () => Promise<void> {
 }
 
 type CleanupStep = (() => Promise<void>) & { succeeded(): boolean }
-export type BrowserClientPageCleanup = (() => Promise<void>) & { nativeNetworkRetired(): boolean }
+type BrowserClientPageCleanup = (() => Promise<void>) & { nativeNetworkRetired(): boolean }
 
 function cleanupStep(run: () => void | Promise<void>, retryable = true): CleanupStep {
   let succeeded = false

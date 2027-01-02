@@ -35,7 +35,10 @@ function controllerWith(initial: Bot) {
     getProjectGroups: () => [],
     createProjectGroup: vi.fn(),
     getFolderWorkspaces: () => [],
-    updateFolderWorkspace: vi.fn()
+    updateFolderWorkspace: vi.fn(),
+    parts: {
+      bots: { getBotOfferRow: () => undefined, saveBotOfferRow: vi.fn() }
+    }
   }
   const io = vi.fn()
   const filesystem: BotHomeFilesystem = {

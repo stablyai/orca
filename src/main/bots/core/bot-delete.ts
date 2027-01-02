@@ -41,7 +41,8 @@ export async function deleteStoredBot(
   { deps, forgetCached, shareRoles }: BotDeleteContext,
   params: BotDeleteParams,
   includePending: boolean,
-  unfinished = false
+  unfinished = false,
+  moved = false
 ): Promise<{ deleted: boolean }> {
   const { botId, deleteFolder } = params
   const store = requireBotStore(deps.getStore())
@@ -65,12 +66,17 @@ export async function deleteStoredBot(
       await deps.filesystem.removeTree(folderPath)
     }
     store.removeBot(bot)
+    const mark = store.parts.bots.getBotOfferRow('botMark', bot.id)
+    if (mark) {
+      // The cloud keeps a bot that ever moved until it hears that a person deleted it.
+      store.parts.bots.saveBotOfferRow('botMark', bot.id, { ...mark, deleted: true })
+    }
   })
   forgetCached(bot.id)
   await persistBotStore(store)
   notifyLocalBotOwnershipGone(bot.folderWorkspaceId)
   await shareRoles
-    .saveTeams(new Map([[bot.id, null]]))
+    .saveTeams(new Map([[bot.id, null]]), moved ? bot.id : undefined, moved ? undefined : bot)
     .catch((error: unknown) => console.warn('[bots] a deleted bot’s team stayed', error))
   await deps.forgetBot?.(bot.id)
   deps.notifyBotsWritten(true)
@@ -118,11 +124,12 @@ export function deleteBot(
   context: BotDeleteContext,
   params: BotDeleteParams,
   includePending: boolean,
-  beforeDelete?: BotBeforeDelete
+  beforeDelete?: BotBeforeDelete,
+  moved = false
 ): Promise<{ deleted: boolean }> {
   const { deps, deleting, serialize } = context
   const remove = () =>
-    serialize(() => deleteStoredBot(context, params, includePending), params.botId)
+    serialize(() => deleteStoredBot(context, params, includePending, false, moved), params.botId)
   return deleting.inTurn(params.botId, async () => {
     if (!beforeDelete) {
       return remove()

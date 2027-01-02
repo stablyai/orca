@@ -74,7 +74,7 @@ export function globalShortcutTargetYields(
   floatingWorkspaceShortcutsActive = false
 ): boolean {
   if (
-    textFieldClaimsActionKey(input, actionId) ||
+    textFieldClaimsActionKey(input, actionId, overrides) ||
     isFloatingWorkspaceTerminalInputTarget(input.target)
   ) {
     return true

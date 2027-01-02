@@ -17,6 +17,32 @@ export function agentLaunchCallerNavigationId(context: Pick<RpcContext, 'caller'
 }
 
 /** Bookkeeping, never a gate: the agent already runs, so a failure here only leaves the view as it was. */
+export async function selectCreatedLaunchTabForCaller(
+  tabEdits: Pick<SessionTabEdits, 'clientTabNavigation'>,
+  worktreeId: string,
+  selector: { tabId: string; leafId: string } | { sessionId: string },
+  clientNavigationId: string,
+  options?: { follow?: boolean }
+): Promise<boolean> {
+  try {
+    const selected = options
+      ? await tabEdits.clientTabNavigation.selectCreated(
+          worktreeId,
+          selector,
+          clientNavigationId,
+          options
+        )
+      : await tabEdits.clientTabNavigation.selectCreated(worktreeId, selector, clientNavigationId)
+    if (!selected) {
+      console.warn('[agent-launch] the launch ran; its tab was not published to select')
+    }
+    return selected
+  } catch (error) {
+    console.warn('[agent-launch] the launch ran; selecting its tab for the caller did not', error)
+    return false
+  }
+}
+
 async function selectAgentLaunchTabForCaller(
   tabEdits: Pick<SessionTabEdits, 'clientTabNavigation'>,
   surface: AgentLaunchPublishedSurface,
@@ -33,19 +59,7 @@ async function selectAgentLaunchTabForCaller(
   if (!selector) {
     return
   }
-  try {
-    if (
-      !(await tabEdits.clientTabNavigation.selectCreated(
-        surface.worktreeId,
-        selector,
-        clientNavigationId
-      ))
-    ) {
-      console.warn('[agent-launch] the launch ran; its tab was not published to select')
-    }
-  } catch (error) {
-    console.warn('[agent-launch] the launch ran; selecting its tab for the caller did not', error)
-  }
+  await selectCreatedLaunchTabForCaller(tabEdits, surface.worktreeId, selector, clientNavigationId)
 }
 
 /** Moves the view the launch asked for: the paired caller's own, or the host window's to a focused chat. */

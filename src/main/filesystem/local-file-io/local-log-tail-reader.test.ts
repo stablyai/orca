@@ -2,11 +2,12 @@ import { appendFile, mkdtemp, rename, rm, truncate, writeFile } from 'node:fs/pr
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterEach, describe, expect, it } from 'vitest'
+import { readLocalLogSnapshot } from './filesystem-file-content-inspection'
 import { readLocalLogTailRange } from './local-log-tail-reader'
 
 const tempPaths: string[] = []
 
-async function makeLog(content: string): Promise<string> {
+async function makeLog(content: string | Buffer): Promise<string> {
   const directory = await mkdtemp(join(tmpdir(), 'orca-local-log-tail-'))
   tempPaths.push(directory)
   const filePath = join(directory, 'session.jsonl')
@@ -27,6 +28,14 @@ describe('readLocalLogTailRange', () => {
     expect(result.nextByteOffset).toBe(Buffer.byteLength('first\nsecond\n'))
     expect(result.hasMore).toBe(false)
     expect(result.reset).toBe(false)
+  })
+
+  it('reads on from a snapshot whose text holds a cut-off character', async () => {
+    const filePath = await makeLog(Buffer.from('cut off: \xe9\x9b\nunfinished', 'latin1'))
+    const { contentByteLength } = await readLocalLogSnapshot(filePath)
+
+    const result = await readLocalLogTailRange(filePath, contentByteLength!)
+    expect(Buffer.from(result.contentBase64, 'base64').toString('utf8')).toBe('unfinished')
   })
 
   it('requests a reset after truncation', async () => {

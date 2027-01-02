@@ -1,4 +1,5 @@
 import type { AutomationUpdateInput } from '#shared/automations/automation-definition'
+import { hasAutomationSchedule } from '#shared/automation-event-triggers'
 import type { WorkspaceRunContext } from '#shared/work-items/task-source-context'
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
@@ -128,7 +129,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     }
     if (bot) {
       const saved = await createBotAutomation(client, flags, bot, schedule, on, once)
-      printSavedAutomation(saved, json, on)
+      printSavedAutomation(saved, json, on, bot.bot.paused)
       return
     }
     const target = await resolveDefaultTarget(flags, cwd, client)
@@ -201,10 +202,8 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       ...schedule
     } satisfies AutomationUpdateParams
     await assertAutomationFieldsSupported(client, updates)
-    const { owner: expectedOwner, automation: current } = await resolveAutomationMutationState(
-      client,
-      id
-    )
+    const before = await resolveAutomationMutationState(client, id)
+    const { owner: expectedOwner, automation: current } = before
     const precheck = resolvePrecheck(precheckFlags, current.precheck)
     const once = getOnceFlags(flags, current)
     assertAutomationSetupMode(
@@ -233,8 +232,16 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       },
       ...callerChat()
     })
-    printSavedAutomation(result, json, on, current)
-    const pinned = result.result.automation.bot?.agentSetup
+    const saved = result.result.automation
+    const showsNextRun = saved.once !== undefined || hasAutomationSchedule(saved)
+    // The host names a paused bot only for an automation that is on, so ask again after turning it on.
+    const shown =
+      !json && !liveBot && saved.bot && saved.enabled && !current.enabled && showsNextRun
+        ? await resolveAutomationMutationState(client, id).catch(() => before)
+        : before
+    const botPaused = liveBot?.paused ?? shown.pausedBotAutomationIds?.includes(saved.id) ?? false
+    printSavedAutomation(result, json, on, botPaused, current)
+    const pinned = saved.bot?.agentSetup
     // Only a setup taken from the bot's current agent is a pin; another agent was asked for.
     if (liveBot && pinned?.agent === liveBot.agent && !json) {
       writeStdoutLine(

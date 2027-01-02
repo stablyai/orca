@@ -53,7 +53,9 @@ export function claudeAtRestDiscovery(deps: AtRestDiscoveryDeps) {
         configuredArgs,
         homePath: claudeChildHomePath({ inheritedEnv: launch.env, overlay: undefined }),
         visuals: visuals && { pluginDir: plugins ? visuals.pluginDir : null },
-        linkedRoot: linked.root
+        linkedRoot: linked.root,
+        // Never load untrusted repo `.claude/settings*.json` (apiKeyHelper/env) during resting `/` discovery.
+        settingSources: ['user']
       })
     )
   }

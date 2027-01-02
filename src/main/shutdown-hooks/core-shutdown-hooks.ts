@@ -6,6 +6,7 @@ import type { AgentSessionResumeTrigger } from '#shared/agent-session/lifecycle/
 
 let botToolRelayClose: (() => void) | null = null
 let connectorTurnEventsSettled: (() => Promise<void>) | null = null
+let teamBotReportsSettled: (() => Promise<void>) | null = null
 let googleSetupRunsSettle: (() => Promise<void>) | null = null
 let structuredAgentSessionStop: ((trigger: AgentSessionResumeTrigger) => Promise<void>) | null =
   null
@@ -26,8 +27,13 @@ export function registerConnectorTurnEventsSettled(handler: () => Promise<void>)
   connectorTurnEventsSettled = handler
 }
 
-export function settleRegisteredConnectorTurnEvents(): Promise<void> {
-  return connectorTurnEventsSettled ? connectorTurnEventsSettled() : Promise.resolve()
+export function registerTeamBotReportsSettled(handler: () => Promise<void>): void {
+  teamBotReportsSettled = handler
+}
+
+/** What still waits for Orca Cloud is on the disk. */
+export async function settleRegisteredConnectorFiles(): Promise<void> {
+  await Promise.all([connectorTurnEventsSettled?.(), teamBotReportsSettled?.()])
 }
 
 export function registerGoogleSetupRunsSettle(handler: () => Promise<void>): void {

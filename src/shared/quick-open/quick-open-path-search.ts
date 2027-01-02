@@ -6,6 +6,7 @@ import {
   separatorAlignedPrefixBonus
 } from './quick-open-separator-match'
 import { isClipboardTextByteLengthOverLimit } from '../clipboard/clipboard-text'
+import { foldSearchText } from '../locale-lowercase-index'
 import {
   asciiIdentifierBoundaries,
   unicodeIdentifierBoundaries
@@ -18,7 +19,7 @@ import {
 } from './quick-open-result-heap'
 
 export const QUICK_OPEN_RESULT_LIMIT = 50
-export const QUICK_OPEN_QUERY_MAX_BYTES = 2 * 1024
+const QUICK_OPEN_QUERY_MAX_BYTES = 2 * 1024
 export const QUICK_OPEN_REMOTE_QUERY_MAX_CODE_UNITS = 256
 export const QUICK_OPEN_SEARCH_VERSION = 3
 const LITERAL_PATH_SCORE = Number.MIN_SAFE_INTEGER
@@ -196,6 +197,11 @@ export type ComposedSearchQuery = { lower: string; composed: string | null }
 export function toComposedSearchQuery(query: string): ComposedSearchQuery {
   const lower = query.toLowerCase()
   return { lower, composed: NON_ASCII.test(lower) ? lower.normalize('NFC') : null }
+}
+
+/** The distinct words of a search, folded; empty for a blank search. */
+export function toSearchWords(query: string): ComposedSearchQuery[] {
+  return [...new Set(foldSearchText(query).split(/\s+/))].filter(Boolean).map(toComposedSearchQuery)
 }
 
 // Plain match first keeps hits like 'cafe' in a decomposed 'Café'; the composed

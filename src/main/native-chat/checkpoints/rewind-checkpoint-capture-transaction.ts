@@ -5,6 +5,7 @@ import { isNotGitRepositoryError } from '../../git/worktrees/worktree-operation-
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'
 import { isLocalDirectoryAbsent, isOutsideLocalGitRepository } from './git/git-checkpoint-cleanup'
 import { checkpointWslDistro, type CheckpointGitTarget } from './git/git-checkpoint-env'
+import { probeCheckpoint, type CaptureLook } from './git/git-checkpoint-capture-look'
 import { isGitCheckpointRepository } from './git/git-checkpoint-repo-probe'
 import { captureGitCheckpoint, type CaptureGitCheckpointResult } from './git/git-checkpoint-capture'
 import { copyGitCheckpointRefIfUnchanged } from './git/git-checkpoint-restore'
@@ -185,9 +186,16 @@ async function executeRewindCheckpointCapture(input: {
     signal: input.signal,
     timeoutMs: BASELINE_CAPTURE_BUDGET_MS
   }
+  const latest = await storage
+    .read({ kind: 'latest-ready', sessionId, cwd, wslDistro }, input.signal)
+    .catch(() => null)
+  const probe = latest ? probeCheckpoint(target, latest.checkpointRef) : null
   let isRepo: boolean
   try {
-    isRepo = await isGitCheckpointRepository(target)
+    // Git names a top level only inside a working tree.
+    isRepo =
+      (await probe?.repository.catch(() => null))?.exitCode === 0 ||
+      (await isGitCheckpointRepository(target))
   } catch (error) {
     if (
       isNotGitRepositoryError(error) ||
@@ -216,10 +224,7 @@ async function executeRewindCheckpointCapture(input: {
   if (!(await saveRow({ ...baseRow, status: 'capturing' }, input.signal))) {
     return
   }
-  const latest = await storage
-    .read({ kind: 'latest-ready', sessionId, cwd, wslDistro }, input.signal)
-    .catch(() => null)
-  let differsFromHead = false
+  const look: CaptureLook = {}
   if (
     latest &&
     latest.checkpointRef !== checkpointRef &&
@@ -230,9 +235,8 @@ async function executeRewindCheckpointCapture(input: {
       latest.checkpointRef,
       checkpointRef,
       true,
-      () => {
-        differsFromHead = true
-      }
+      look,
+      probe
     ).catch(() => false))
   ) {
     timeouts.clear(lockKey)
@@ -252,9 +256,7 @@ async function executeRewindCheckpointCapture(input: {
     captured = await captureGitCheckpoint(
       { ...target, cwd: workspace?.cwd ?? cwd },
       checkpointRef,
-      {
-        differsFromHead
-      }
+      { look }
     )
   } catch (error) {
     if (
