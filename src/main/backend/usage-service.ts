@@ -37,7 +37,8 @@ const automationSchema = lazyZodSchema(() =>
         completedAt: z.number().positive()
       })
       .nullable()
-      .optional()
+      .optional(),
+    scanStartedAfter: z.number().nullable().optional()
   })
 )
 type Handler = (params: unknown) => unknown

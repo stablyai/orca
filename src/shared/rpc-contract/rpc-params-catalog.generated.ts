@@ -878,7 +878,8 @@ import {
   FederationFleetSnapshotParams,
   FederationOutputReadParams,
   FederationReadParams,
-  FederationReleaseParams
+  FederationReleaseParams,
+  FederationWorkerUsageParams
 } from './orchestration/orchestration-federation-control-params'
 import {
   FederationAckParams,
@@ -1579,6 +1580,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'automation.create': AutomationCreate,
   'automation.delete': AutomationId,
   'automation.list': AutomationList,
+  'automation.promptCacheStats': null,
   'automation.rerun': AutomationRerun,
   'automation.runNow': AutomationRunNow,
   'automation.runs': AutomationRuns,
@@ -2473,6 +2475,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.federationRetain': FederationDispatchParams,
   'orchestration.federationShow': FederationDispatchParams,
   'orchestration.federationStop': FederationDispatchParams,
+  'orchestration.federationWorkerUsage': FederationWorkerUsageParams,
   'orchestration.gateCreate': GateCreateParams,
   'orchestration.gateList': GateListParams,
   'orchestration.gateResolve': GateResolveParams,

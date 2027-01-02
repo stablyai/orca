@@ -12,6 +12,12 @@ import { agentSessionProviderHandleChainHead } from '#shared/agent-session/lifec
 import type { Store } from '../../persistence/loading-store/store'
 import { AutomationRunNotFoundError } from '../../persistence/scheduling-automations/automation-run-update-guard'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import {
+  agentUsageProvider,
+  chatCreatedAt,
+  collectAgentWindowUsage,
+  unavailableAgentUsage
+} from '../../usage/agent-window/agent-window-usage'
 import type { AutomationRunWriter } from './run-writer'
 
 /**
@@ -36,109 +42,80 @@ function resolveRunUsageSource(
   }
 }
 
-function createUnavailableAutomationUsage(
-  collectedAt: number,
-  provider: AutomationRunUsage['provider'],
-  unavailableReason: AutomationRunUsage['unavailableReason'],
-  unavailableMessage: string
-): AutomationRunUsage {
-  return {
-    status: 'unavailable',
-    provider,
-    model: null,
-    inputTokens: null,
-    outputTokens: null,
-    cacheReadTokens: null,
-    cacheWriteTokens: null,
-    reasoningOutputTokens: null,
-    totalTokens: null,
-    estimatedCostUsd: null,
-    estimatedCostSource: null,
-    providerSessionId: null,
-    attribution: null,
-    collectedAt,
-    unavailableReason,
-    unavailableMessage
-  }
-}
-
-function getAutomationUsageProvider(agent: string | undefined): AutomationRunUsage['provider'] {
-  return agent === 'codex' || agent === 'claude' ? agent : null
-}
-
 export async function collectAutomationRunUsage({
   automation,
   run,
   claudeChatTurn,
+  turnEndedAt,
   claudeUsage,
   codexUsage
 }: {
   automation: Automation | undefined
   run: AutomationRun
   claudeChatTurn?: AutomationUsageInput['claudeChatTurn']
+  turnEndedAt: number
   claudeUsage: AutomationUsageClient | null
   codexUsage: AutomationUsageClient | null
 }): Promise<AutomationRunUsage> {
   const collectedAt = Date.now()
-  const unavailable = (
-    provider: AutomationRunUsage['provider'],
-    unavailableReason: AutomationRunUsage['unavailableReason'],
-    unavailableMessage: string
-  ): AutomationRunUsage =>
-    createUnavailableAutomationUsage(collectedAt, provider, unavailableReason, unavailableMessage)
-
   if (!automation || !automationRunTurnEnded(run)) {
-    return unavailable(
-      getAutomationUsageProvider(automation?.agentId),
+    return unavailableAgentUsage(
+      collectedAt,
+      agentUsageProvider(automation?.agentId),
       'run_not_finished',
       'Usage is only collected for completed automation runs.'
     )
   }
   const { agent, providerSessionId } = resolveRunUsageSource(run, automation)
-  const provider = getAutomationUsageProvider(agent)
+  const provider = agentUsageProvider(agent)
   if (automation.executionTargetType === 'ssh') {
-    return unavailable(
+    return unavailableAgentUsage(
+      collectedAt,
       provider,
       'remote_usage_unavailable',
       'Remote automation usage is not available from local usage logs.'
     )
   }
-  if (provider === 'claude') {
-    if (!claudeUsage) {
-      return unavailable('claude', 'scan_failed', 'Claude usage store is unavailable.')
-    }
-    const requireChatTurn =
-      run.sessionKind === 'chat' && (automation.reuseSession || automation.bot?.runsIn === 'chat')
-    return claudeUsage
-      .getAutomationRunUsage({
-        worktreeId: run.workspaceId,
-        terminalSessionId: run.terminalSessionId,
-        providerSessionId,
-        startedAt: run.startedAt,
-        completedAt: collectedAt,
-        ...(requireChatTurn ? { claudeChatTurn: claudeChatTurn ?? null } : {})
-      })
-      .catch(() =>
-        unavailable('claude', 'scan_failed', 'Claude usage was unavailable when this run finished.')
-      )
+  const chatSessionId = run.sessionKind === 'chat' ? run.chatSessionId : null
+  // Grok and agy are read over a time window of the chat; in a chat that had turns before the run,
+  // a turn queued ahead of the run's would fall inside it.
+  const chatCreated = chatCreatedAt(chatSessionId)
+  if (
+    (provider === 'grok' || provider === 'antigravity') &&
+    chatCreated !== null &&
+    chatCreated < run.createdAt
+  ) {
+    return unavailableAgentUsage(
+      collectedAt,
+      provider,
+      'ambiguous_session',
+      "This run shared its chat with earlier turns, so its own tokens can't be told apart."
+    )
   }
-  if (provider === 'codex') {
-    if (!codexUsage) {
-      return unavailable('codex', 'scan_failed', 'Codex usage store is unavailable.')
-    }
-    return codexUsage
-      .getAutomationRunUsage({
-        worktreeId: run.workspaceId,
-        terminalSessionId: run.terminalSessionId,
-        providerSessionId,
-        startedAt: run.startedAt,
-        completedAt: collectedAt
-      })
-      .catch(() =>
-        unavailable('codex', 'scan_failed', 'Codex usage was unavailable when this run finished.')
-      )
-  }
-  return unavailable(null, 'provider_unsupported', 'This agent does not report usage to Orca yet.')
+  const needsClaudeTurn =
+    provider === 'claude' &&
+    run.sessionKind === 'chat' &&
+    (automation.reuseSession || automation.bot?.runsIn === 'chat')
+  const usage = await collectAgentWindowUsage(
+    agent,
+    {
+      worktreeId: run.workspaceId,
+      terminalSessionId: run.terminalSessionId,
+      providerSessionId,
+      startedAt: run.startedAt,
+      completedAt: collectedAt,
+      ...(needsClaudeTurn ? { claudeChatTurn: claudeChatTurn ?? null } : {}),
+      chatSessionId,
+      turnEndedAt
+    },
+    { claudeUsage, codexUsage }
+  )
+  // A chat run had its provider session to itself: it began within the run, or in a chat made for it.
+  // A terminal run may have been sent to an agent already running there, and a reused chat's Claude
+  // turn may continue its session, so the summary infers those from earlier runs.
+  return usage.status === 'known' && run.sessionKind === 'chat' && !needsClaudeTurn
+    ? { ...usage, continuedSession: false }
+    : usage
 }
 
 export async function writeAutomationRunUsage(input: {
@@ -146,6 +123,7 @@ export async function writeAutomationRunUsage(input: {
   runs: AutomationRunWriter
   run: AutomationRun
   claudeChatTurn?: AutomationUsageInput['claudeChatTurn']
+  turnEndedAt: number
   claudeUsage: AutomationUsageClient | null
   codexUsage: AutomationUsageClient | null
 }): Promise<AutomationRun> {
@@ -154,6 +132,7 @@ export async function writeAutomationRunUsage(input: {
     automation: store.listAutomations().find((entry) => entry.id === run.automationId),
     run,
     claudeChatTurn: input.claudeChatTurn,
+    turnEndedAt: input.turnEndedAt,
     claudeUsage: input.claudeUsage,
     codexUsage: input.codexUsage
   })

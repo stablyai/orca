@@ -16,6 +16,8 @@ const PRUNE_INTERVAL_MS = 60 * MINUTE
 // Runs examined per page, kept or not.
 const RUNS_PER_PAGE = 64
 const EXPIRED_ROWS_PER_STEP = 256
+/** How long the first retirement waits for the usage pass before it. */
+const USAGE_PASS_WAIT_MS = MINUTE
 // 4 MiB of 4 KiB pages: below this, the quit doesn't wait to return them.
 const RECLAIM_MIN_FREE_PAGES = 1024
 
@@ -63,6 +65,7 @@ export class OrchestrationDbMaintenance {
   private leftoversRemoved = false
   // This session's last prune, kept even when persisting it fails, so a failed write doesn't rescan every minute.
   private prunedAt = Number.NEGATIVE_INFINITY
+  private usagePassDone = false
 
   constructor(
     private readonly orchestrationDb: OrchestrationDb,
@@ -70,7 +73,8 @@ export class OrchestrationDbMaintenance {
     private readonly runPartyLiveness: RunPartyLiveness,
     private readonly filename?: string,
     sharedCheckpoints?: OrchestrationCheckpointThread,
-    private readonly botItemDispatchHolds?: () => BotItemDispatchHoldsReader | undefined
+    private readonly botItemDispatchHolds?: () => BotItemDispatchHoldsReader | undefined,
+    private readonly recordWorkerUsage?: () => Promise<unknown>
   ) {
     if (sharedCheckpoints) {
       this.checkpoints = sharedCheckpoints
@@ -192,6 +196,13 @@ export class OrchestrationDbMaintenance {
       }
       after = page.next
     }
+    if (!this.usagePassDone) {
+      this.usagePassDone = true
+      await this.passUsageOnce()
+      if (this.stopped.signal.aborted) {
+        return false
+      }
+    }
     try {
       if (!(await this.retireSettledRuns())) {
         return false
@@ -207,6 +218,27 @@ export class OrchestrationDbMaintenance {
     // Persisted so a restart does not rescan before the interval.
     this.recordPrune()
     return true
+  }
+
+  /** A Dispatch retired before its usage is recorded never reaches the report. Failing or hanging, this only delays retirement. */
+  private async passUsageOnce(): Promise<void> {
+    if (!this.recordWorkerUsage) {
+      return
+    }
+    let waited: NodeJS.Timeout | undefined
+    try {
+      await Promise.race([
+        this.recordWorkerUsage(),
+        new Promise<void>((resolve) => {
+          waited = setTimeout(resolve, USAGE_PASS_WAIT_MS)
+          waited.unref()
+        })
+      ])
+    } catch (error) {
+      console.warn('[orchestration] recording worker usage before retirement failed', error)
+    } finally {
+      clearTimeout(waited)
+    }
   }
 
   /** False when stopped mid-way. */

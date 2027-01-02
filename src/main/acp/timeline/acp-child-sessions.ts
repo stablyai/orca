@@ -21,6 +21,7 @@ import type {
 } from '../acp-dialects/acp-dialect'
 import type { SessionNotification } from '../generated/acp-protocol.generated'
 import { acpNotificationEnvelopeSchema, readAcpSessionEvent } from '../protocol/acp-session-events'
+import { recordBilledChatResponseUsage } from '../../usage/agent-window/chat-response-usage-ledger'
 import { AcpChildActiveCalls } from './acp-child-active-calls'
 import { parseAcpSubagentUpdate } from './acp-subagent-update'
 import { acpSubagentOutcome, type AcpSubagents } from './acp-subagents'
@@ -148,6 +149,7 @@ export class AcpChildSessions {
         method,
         params,
         session.data.sessionId,
+        extension,
         loading,
         at
       )
@@ -223,12 +225,17 @@ export class AcpChildSessions {
     method: string,
     params: unknown,
     id: string,
+    extension: AcpDialectNotification | undefined,
     loading: boolean,
     at: number
   ): ProviderTimelineEvent[] {
     const child = acpNotificationEnvelopeSchema.safeParse(params)
     if (loading || !this.subagents.has(id) || !child.success || child.data._meta?.isReplay) {
       return []
+    }
+    if (extension?.disposition === 'map') {
+      // A child bills its own responses: they count toward the root chat's run.
+      recordBilledChatResponseUsage(this.rootSessionId, at, extension.billedUsed)
     }
     if (this.acpAnnounced.has(id)) {
       const parsed = readAcpSessionEvent(params)
