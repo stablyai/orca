@@ -11,8 +11,10 @@ import {
 } from '#shared/automations/history/automation-run'
 import {
   AUTOMATION_RUN_FAILURE_COPY,
-  automationRunFailure
+  automationRunFailure,
+  type AutomationRunExtraFailureCode
 } from '#shared/automations/history/automation-run-failure-copy'
+import type { RuntimeTerminalWaitBlockedReason } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import {
   judgeHeldRunTurn,
   judgeIdleRun,
@@ -202,17 +204,43 @@ async function waitForAgentStart(
 
 export const AGENT_HOOKS_REVIEW_BLOCKED_ERROR = AUTOMATION_RUN_FAILURE_COPY.hooksReviewBlocked
 
+const BLOCKED_REASON_CODES: ReadonlyMap<string, AutomationRunExtraFailureCode> = new Map(
+  Object.entries({
+    'codex-trust-workspace': 'agentBlockedTrust',
+    'agent-trust-workspace': 'agentBlockedTrust',
+    'codex-update-prompt': 'agentBlockedUpdate',
+    'agent-update-prompt': 'agentBlockedUpdate',
+    'codex-cwd-prompt': 'agentBlockedFolder',
+    'agent-cwd-prompt': 'agentBlockedFolder',
+    'codex-model-migration-prompt': 'agentBlockedModel',
+    'codex-hooks-review-prompt': 'agentBlockedHooks',
+    'codex-interactive-prompt': 'agentBlockedInteractive',
+    'agent-interactive-prompt': 'agentBlockedInteractive',
+    'agent-approval-prompt': 'agentBlockedApproval',
+    'agent-sign-in-prompt': 'agentBlockedSignIn',
+    'agent-startup-menu-prompt': 'agentBlockedStartupMenu',
+    'agent-unexpected-composer-text': 'agentBlockedComposerText'
+  } satisfies Record<
+    Exclude<RuntimeTerminalWaitBlockedReason, 'agent-hooks-review-prompt'>,
+    AutomationRunExtraFailureCode
+  >)
+)
+
 function blockedObservation(
   blockedReason: string,
   outputSnapshot: AutomationRunOutputSnapshot | null
 ): AutomationRunCompletionObservation {
+  const errorCode = BLOCKED_REASON_CODES.get(blockedReason)
   return {
     blockedReason,
     status: 'dispatch_failed',
     outputSnapshot,
     ...(blockedReason === 'agent-hooks-review-prompt'
       ? automationRunFailure('hooksReviewBlocked')
-      : { error: `Automation agent is blocked: ${blockedReason}.` })
+      : {
+          error: `Automation agent is blocked: ${blockedReason}.`,
+          ...(errorCode ? { errorCode } : {})
+        })
   }
 }
 
