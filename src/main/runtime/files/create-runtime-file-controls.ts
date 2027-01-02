@@ -73,7 +73,7 @@ function createFileCommands(
 }
 
 function createMobileMarkdownTabs(
-  { host, catalog, sessions, tabs, orchestration }: RuntimeCommandsDeps,
+  { host, catalog, sessions, tabs, orchestration, workspaces }: RuntimeCommandsDeps,
   targets: RuntimeWorkspaceFileTargets
 ): MobileMarkdownTabs {
   return new MobileMarkdownTabs({
@@ -82,6 +82,7 @@ function createMobileMarkdownTabs(
       (await catalog.resolveWorkspaceSelector(selector)).id,
     getSnapshot: (worktreeId) => tabs.mobileSessionTabsByWorktree.get(worktreeId),
     disk: {
+      beforeEditorSave: (path) => workspaces().beforeEditorSave(path),
       requireStore: () => host.requireStore(),
       getWorkspaceSessionForWorktree: (worktreeId) =>
         sessions.getWorkspaceSessionForWorktree(worktreeId),
