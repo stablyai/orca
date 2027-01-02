@@ -32241,7 +32241,9 @@
       "agentInChat": "Agente deste chat",
       "agentInChatHelp": "Uma execução em um chat continua no agente daquele chat.",
       "agentSameAsBot": "Igual a {{name}}",
-      "sessionInChat": "Continua o chat"
+      "sessionInChat": "Continua o chat",
+      "changedSinceTyped": "O texto salvo mudou desde que você digitou isto. Salvar o substitui.",
+      "useStoredText": "Usar o texto salvo"
     },
     "results": {
       "ownerDm": "Suas mensagens diretas",

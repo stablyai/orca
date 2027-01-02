@@ -32331,7 +32331,9 @@
       "agentInChat": "Agent de ce chat",
       "agentInChatHelp": "Une exécution dans un chat se poursuit avec l’agent de ce chat.",
       "agentSameAsBot": "Identique à {{name}}",
-      "sessionInChat": "Poursuit le chat"
+      "sessionInChat": "Poursuit le chat",
+      "changedSinceTyped": "Le texte enregistré a changé depuis votre saisie. L’enregistrement le remplacera.",
+      "useStoredText": "Utiliser le texte enregistré"
     },
     "results": {
       "ownerDm": "Vos messages privés",

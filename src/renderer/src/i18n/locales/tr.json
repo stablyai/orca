@@ -31562,7 +31562,9 @@
       "agentInChat": "Bu sohbetin ajanı",
       "agentInChatHelp": "Sohbette başlatılan otomasyon, o sohbetin ajanıyla devam eder.",
       "agentSameAsBot": "{{name}} ile aynı",
-      "sessionInChat": "Sohbete devam eder"
+      "sessionInChat": "Sohbete devam eder",
+      "changedSinceTyped": "Bunu yazdığınızdan beri kayıtlı metin değişti. Kaydederseniz onun yerini alır.",
+      "useStoredText": "Kayıtlı metni kullan"
     },
     "results": {
       "ownerDm": "Size özel mesaj",

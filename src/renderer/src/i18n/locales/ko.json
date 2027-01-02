@@ -31720,7 +31720,9 @@
       "agentInChat": "이 채팅의 에이전트",
       "agentInChatHelp": "채팅에서 실행하면 해당 채팅의 에이전트로 이어집니다.",
       "agentSameAsBot": "{{name}}과(와) 동일",
-      "sessionInChat": "이 채팅 이어서 진행"
+      "sessionInChat": "이 채팅 이어서 진행",
+      "changedSinceTyped": "입력한 이후 저장된 텍스트가 변경되었습니다. 저장하면 대체됩니다.",
+      "useStoredText": "저장된 텍스트 사용"
     },
     "results": {
       "ownerDm": "내 DM",

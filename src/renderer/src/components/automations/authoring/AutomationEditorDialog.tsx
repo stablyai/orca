@@ -130,6 +130,8 @@ type AutomationEditorDialogProps = {
   allowAddProject?: boolean
   onOpenChange: (open: boolean) => void
   onDraftChange: (updater: (current: AutomationDraft) => AutomationDraft) => void
+  /** Present only while the saved instructions changed after these were typed. */
+  onUseSavedPrompt?: () => void
   onSetupDecisionTouched: () => void
   onApplyTemplate: (template: AutomationTemplate) => void
   onSave: () => void
@@ -162,6 +164,7 @@ export function AutomationEditorDialog({
   allowAddProject,
   onOpenChange,
   onDraftChange,
+  onUseSavedPrompt,
   onSetupDecisionTouched,
   onApplyTemplate,
   onSave
@@ -322,6 +325,7 @@ export function AutomationEditorDialog({
             invalid={attempted && !draft.prompt.trim()}
             draft={draft}
             onDraftChange={handleDraftChange}
+            onUseSavedPrompt={onUseSavedPrompt}
             onDismiss={() => requestOpenChange(false)}
           />
           <AutomationEditorSettingsSidebar

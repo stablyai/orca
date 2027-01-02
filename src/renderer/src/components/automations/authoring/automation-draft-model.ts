@@ -136,3 +136,19 @@ export function draftExtraAgentArgsNeedFreshSession(
       (Boolean(draft.agentArgs) || hasExtraAgentArgs(draft.extraAgentArgs)))
   return consumed && draft.workspaceMode === 'existing' && draft.reuseSession
 }
+
+/** Instructions that somebody saved while this draft was open and that saving it would replace; null without any. */
+export function changedSavedPrompt(
+  draft: AutomationDraft,
+  draftAtOpen: AutomationDraft | null,
+  saved: Pick<Automation, 'prompt'> | undefined
+): string | null {
+  const opened = draftAtOpen?.prompt
+  return saved &&
+    opened !== undefined &&
+    saved.prompt !== opened &&
+    draft.prompt !== opened &&
+    draft.prompt !== saved.prompt
+    ? saved.prompt
+    : null
+}

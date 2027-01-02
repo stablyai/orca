@@ -31671,7 +31671,9 @@
       "agentInChat": "Agent dieses Chats",
       "agentInChatHelp": "Eine Ausführung in einem Chat verwendet weiterhin den Agenten dieses Chats.",
       "agentSameAsBot": "Wie {{name}}",
-      "sessionInChat": "Setzt den Chat fort"
+      "sessionInChat": "Setzt den Chat fort",
+      "changedSinceTyped": "Der gespeicherte Text wurde geändert, seit du das eingegeben hast. Beim Speichern wird er ersetzt.",
+      "useStoredText": "Gespeicherten Text verwenden"
     },
     "results": {
       "ownerDm": "Deine Direktnachrichten",
