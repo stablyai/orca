@@ -6,9 +6,9 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
-import { removeTree } from '../../../shared/file-write/windows-transient-lock-removal'
-import type { RemoveWorktreeResult } from '../../../shared/worktree/create-types'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import type * as Hooks from '../../workspace-hooks/hooks'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { WorktreeIpcContext } from '../../ipc/worktrees/worktree-ipc-context'
@@ -100,6 +100,7 @@ function deleteThroughRuntime(
     allowUnverifiedPtyStop: false,
     deleteBranch: true,
     isArchive: false,
+    assertShown: async () => {},
     acquireWatcherRemoval: gate,
     stopPtys: async () => void calls.push('stopPtys'),
     closeWatchers: async () => {},
@@ -137,7 +138,8 @@ async function deleteThroughDesktop(
     removedMeta: undefined,
     localWorktreeGitOptions: {},
     hasLocalWorktreeGitOptions: false,
-    deleteBranch: true
+    deleteBranch: true,
+    assertShown: async () => {}
   })
 }
 

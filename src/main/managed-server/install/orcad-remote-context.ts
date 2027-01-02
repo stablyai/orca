@@ -96,7 +96,9 @@ export async function resolveOrcadRemoteContext<Target extends OrcadHostTarget =
   if (!detectedHost && !isWslOrcadHostTarget(target)) {
     clearSshHostPlatformWindowsShellEvidence(target.id)
   }
-  const host = detectedHost ?? (await detectRemoteHostPlatform(connection, { signal }))
+  const neverWindows = isWslOrcadHostTarget(target)
+  const host =
+    detectedHost ?? (await detectRemoteHostPlatform(connection, { signal, neverWindows }))
   if (!host) {
     throw new OrcadHostUnsupportedError(
       isWslOrcadHostTarget(target)
@@ -131,7 +133,7 @@ export async function resolveOrcadRemoteContext<Target extends OrcadHostTarget =
               return output
             }
             // The fallbacks run exactly as the default exec would.
-            return execCommand(connection, command, { signal })
+            return execCommand(connection, command, { signal, readOnly: true })
           }
         })
   }).catch(tagFailure)
@@ -165,7 +167,7 @@ export async function resolveOrcadRemoteContext<Target extends OrcadHostTarget =
 }
 
 /** Resolve per-machine state for shared POSIX homes; Windows and WSL retain login-home placement. */
-export async function resolveOrcadMachineHome(
+async function resolveOrcadMachineHome(
   remote: OrcadRemoteExecTarget,
   keyByMachine: boolean,
   knownLoginHome?: string

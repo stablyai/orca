@@ -10,7 +10,8 @@ import {
   type ViewStyle
 } from 'react-native'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
-import { hexToRgb } from '../../../../../src/shared/color/rgba-contrast'
+import { hexToRgb } from '#shared/color/rgba-contrast'
+import { scrollsNearScreen } from './scrolls-near-screen'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import type { MarkdownStyles } from '../mobile-markdown-styles'
 
@@ -152,6 +153,7 @@ export function MobileMarkdownEdgeFadeScroll({
   return (
     <View style={[localStyles.frame, frameStyle]}>
       <ScrollView
+        ref={scrollsNearScreen}
         horizontal
         showsHorizontalScrollIndicator={false}
         scrollEventThrottle={16}

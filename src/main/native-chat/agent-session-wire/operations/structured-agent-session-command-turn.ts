@@ -152,10 +152,15 @@ export async function handOverStructuredAgentSessionCommand(
   const { clientMessageId } = submission
   const blocked = await commandBlocked(ctx, body)
   if (blocked) {
+    const provider = blocked.kind === 'commandUnavailable' && ctx.record()?.provider
+    const agentName = provider && ctx.agents.definition(provider)?.displayName
+    const failureTextContext = agentName
+      ? { ...ctx.failureTextContext, agentName }
+      : ctx.failureTextContext
     const refused = {
       state: 'rejected' as const,
       ...agentSessionFailureWords(blocked, {
-        ...ctx.failureTextContext,
+        ...failureTextContext,
         command: STRUCTURED_AGENT_SESSION_COMPACT_COMMAND,
         surface: 'rejection'
       })
@@ -167,7 +172,7 @@ export async function handOverStructuredAgentSessionCommand(
     }
     // Queued commands need an explicit result row because no RPC waits on refusal.
     await refuseQueuedCommand(
-      ctx,
+      { ...ctx, failureTextContext },
       submission,
       blocked,
       refused,
@@ -224,15 +229,6 @@ async function openCommandTurn(
   })
 }
 
-/** Start work timing at handover, excluding waits behind commands/startup. */
-export async function structuredAgentSessionHandoverOrigin(
-  journal: AgentSessionJournal,
-  submission: AgentJournalSubmission
-): Promise<number> {
-  const handedOver = await journal.reads.submission(submission.clientMessageId)
-  return handedOver?.handedOverAt ?? submission.submittedAt
-}
-
 /** Settle the send before its turn so crashes leave recoverable running work, never ended-but-in-flight sends. */
 async function settleUnsentCommand(
   ctx: StructuredAgentSessionCommandHandoverContext,
@@ -273,7 +269,9 @@ async function commandBlocked(
   // Validate capability even if a client sends an unadvertised command or instructions.
   const capabilities = ctx.agents.capabilities(record.provider)
   if (!capabilities?.compact || (body.command.instructions && !capabilities.compactInstructions)) {
-    return agentSessionFailureFact('commandRefused')
+    return agentSessionFailureFact(
+      capabilities?.compact === false ? 'commandUnavailable' : 'commandRefused'
+    )
   }
   const childWork = () => ({ views: ctx.childWork(), open: ctx.childWorkOpen() })
   const refusal = await conversationCommandBlocked(

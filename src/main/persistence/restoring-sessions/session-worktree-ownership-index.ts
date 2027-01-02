@@ -7,7 +7,7 @@ type PlatformOwnerLookup = {
   readonly comparisonKeys: Set<string>
 }
 
-export type SessionWorktreeOwnersCache = {
+type SessionWorktreeOwnersCache = {
   readonly allOwnerKeys: Set<string>
   readonly byPlatform: Map<NodeJS.Platform, PlatformOwnerLookup>
 }

@@ -1,5 +1,5 @@
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import type { Worktree } from '#shared/worktree/types'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 
 const WORKTREE_CARD_CONTENT_TARGET_SELECTOR = '[data-worktree-card-parent-content]'
 const WORKTREE_DRAG_ROW_SELECTOR = '[data-worktree-drag-id]'
@@ -12,10 +12,7 @@ const REORDER_GUTTER_MAX_HEIGHT_PX = 8
 
 type VerticalRect = Pick<DOMRect, 'top' | 'bottom'>
 
-export function isWorktreeLineageDropZoneHit(args: {
-  pointerY: number
-  rect: VerticalRect
-}): boolean {
+function isWorktreeLineageDropZoneHit(args: { pointerY: number; rect: VerticalRect }): boolean {
   const height = Math.max(0, args.rect.bottom - args.rect.top)
   if (height <= 0) {
     return false

@@ -1,6 +1,6 @@
 import type { JournalSqlRequest } from './journal-sql-protocol'
 
-export function journalSqlTimingOp(command: JournalSqlRequest['command']): string {
+function journalSqlTimingOp(command: JournalSqlRequest['command']): string {
   switch (command.type) {
     case 'write':
       return command.command.operation.kind

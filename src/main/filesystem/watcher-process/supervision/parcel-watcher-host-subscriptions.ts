@@ -121,7 +121,7 @@ export function resolvePendingWatcherUnsubscribes(
   pendingUnsubscribes.clear()
 }
 
-export type CreateHostWatcherSubscriptionOptions = {
+type CreateHostWatcherSubscriptionOptions = {
   record: WatcherProcessSubscriptionRecord
   records: Map<number, WatcherProcessSubscriptionRecord>
   pendingUnsubscribes: Map<number, PendingWatcherUnsubscribe>

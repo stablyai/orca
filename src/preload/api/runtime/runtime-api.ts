@@ -31,7 +31,7 @@ import type {
 import type { RemoteRuntimeSharedConnectionDiagnostics } from '../../../shared/remote-runtime/control/remote-runtime-shared-control-types'
 import type { WslOrcadAccountNotAppliedEvent } from '../../../shared/remote-runtime/wsl-hosts/wsl-orcad-account-notice'
 
-export type RuntimeEnvironmentSubscriptionHandle = {
+type RuntimeEnvironmentSubscriptionHandle = {
   unsubscribe: () => void
   sendBinary: (bytes: Uint8Array<ArrayBufferLike>) => void
   trySendBinary?: (bytes: Uint8Array<ArrayBufferLike>) => Promise<boolean>
@@ -52,7 +52,8 @@ export type RuntimeApi = {
     }) => Promise<RuntimeRpcResponse<unknown>>
     subscribe: (
       args: { method: string; params?: unknown },
-      callback: (response: RuntimeRpcResponse<unknown>) => void
+      callback: (response: RuntimeRpcResponse<unknown>) => void,
+      onLost?: () => void
     ) => Promise<RuntimeEnvironmentSubscriptionHandle>
     getTerminalFitOverrides: () => Promise<
       { ptyId: string; mode: 'mobile-fit' | 'remote-desktop-fit'; cols: number; rows: number }[]
@@ -103,8 +104,10 @@ export type RuntimeApi = {
     ) => () => void
     onPeerMailReturned?: (callback: () => void) => () => void
     onMcpServersChanged?: (callback: () => void) => () => void
+    onThreadsChanged?: (callback: () => void) => () => void
   }
   runtimeEnvironments: {
+    readonly previewOnly?: true
     desktopCreatedChatIds?: () => Promise<string[]>
     getStatusSnapshots: () => Promise<RuntimeHostStatusSnapshot[]>
     onStatusChanged: (callback: (snapshot: RuntimeHostStatusSnapshot) => void) => () => void
@@ -131,6 +134,8 @@ export type RuntimeApi = {
     }) => Promise<VerifyAndAddRuntimeEnvironmentResult>
     /** Names the paired server hosting the agent of a teammate view this window opens. */
     bindTeammateView: (args: { view: string; environmentId: string }) => Promise<void>
+    restoreTeammateViews?: () => void
+    releaseTeammateView?: (view: string) => void
     resolve: (args: { selector: string }) => Promise<PublicKnownRuntimeEnvironment>
     remove: (args: { selector: string }) => Promise<RuntimeEnvironmentRemoval>
     disconnect: (args: {

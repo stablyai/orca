@@ -1,6 +1,6 @@
 import { app } from 'electron'
 import { notifyServeSupervisorReady } from '../../updater/serve-update-handoff'
-import { clearServeAbortPark } from '../../../shared/remote-runtime/serve-supervisor/serve-abort-park'
+import { clearServeAbortPark } from '#shared/remote-runtime/serve-supervisor/serve-abort-park'
 import { buildServePairingReadiness, servePublishMode } from '../../server/serve-pairing-readiness'
 import { markProfileServedByOrcaServe } from '../../wsl/host-lifecycle/orca-serve-profile-marker'
 import { serveNotices } from '../../server/serve-readiness'

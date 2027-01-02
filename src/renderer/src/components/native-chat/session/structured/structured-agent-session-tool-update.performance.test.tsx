@@ -3,19 +3,16 @@
 // transcript revision metadata so message projection does not rescan history at N and 10N.
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { agentJournalItemKey } from '../../../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   AGENT_SESSION_RESTART_CONTINUATION_MESSAGE,
   AGENT_SESSION_RESTART_CONTINUATION_NOTE
-} from '../../../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
-import { RESTART_CONTINUATION_ROW_PREFIX } from '../../../../../../shared/agent-session/lifecycle/stopping/agent-session-stop-row-identity'
-import type * as RevisedInPlaceLists from '../../../../../../shared/agent-session/view/revised-in-place-lists'
-import { noteRevisedInPlace } from '../../../../../../shared/agent-session/view/revised-in-place-lists'
-import {
-  countIo,
-  expectIoAtScale
-} from '../../../../../../shared/testing/operation-count.test-support'
+} from '#shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
+import { RESTART_CONTINUATION_ROW_PREFIX } from '#shared/agent-session/lifecycle/stopping/agent-session-stop-row-identity'
+import type * as RevisedInPlaceLists from '#shared/agent-session/view/revised-in-place-lists'
+import { noteRevisedInPlace } from '#shared/agent-session/view/revised-in-place-lists'
+import { countIo, expectIoAtScale } from '#shared/testing/operation-count.test-support'
 import * as desktopProjection from '@/runtime/native-chat/session-read/structured-agent-session-message-projection'
 import { useStructuredAgentSessionTranscript } from './use-structured-agent-session-transcript'
 
@@ -24,27 +21,24 @@ const scanProbe = vi.hoisted(() => ({
   visited: 0
 }))
 
-vi.mock(
-  '../../../../../../shared/agent-session/view/revised-in-place-lists',
-  async (importOriginal) => {
-    const actual = await importOriginal<typeof RevisedInPlaceLists>()
-    return {
-      ...actual,
-      positionsRevisedFrom: (
-        items: readonly object[],
-        previous: readonly object[]
-      ): readonly number[] | undefined => {
-        const positions = actual.positionsRevisedFrom(items, previous)
-        scanProbe.calls += 1
-        scanProbe.visited += positions ? positions.length : previous.length
-        return positions
-      }
+vi.mock('#shared/agent-session/view/revised-in-place-lists', async (importOriginal) => {
+  const actual = await importOriginal<typeof RevisedInPlaceLists>()
+  return {
+    ...actual,
+    positionsRevisedFrom: (
+      items: readonly object[],
+      previous: readonly object[]
+    ): readonly number[] | undefined => {
+      const positions = actual.positionsRevisedFrom(items, previous)
+      scanProbe.calls += 1
+      scanProbe.visited += positions ? positions.length : previous.length
+      return positions
     }
   }
-)
+})
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async () => {
-  const { wrapIo } = await import('../../../../../../shared/testing/operation-count.test-support')
+  const { wrapIo } = await import('#shared/testing/operation-count.test-support')
   return {
     callRuntimeRpc: wrapIo('rpc', async () => ({}))
   }

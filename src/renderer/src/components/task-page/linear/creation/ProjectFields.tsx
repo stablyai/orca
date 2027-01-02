@@ -6,6 +6,7 @@ import { Popover, PopoverContent } from '@/components/ui/popover'
 import { LinearPriorityIcon } from '@/components/task-page/linear/issues/linear-priority-icon'
 import { getLinearPriorityLabel } from '@/components/task-page/task-page-localized-options'
 import { UserRound, Users, Tag } from 'lucide-react'
+import { LinearAttributeLoadFailure } from './LinearAttributeLoadFailure'
 import {
   LinearProjectDateField,
   LinearProjectFieldOption,
@@ -119,6 +120,9 @@ export function TaskPageLinearProjectFields({
               <UserRound className="size-3.5 text-muted-foreground opacity-50 forced-colors:opacity-100" />
               {t('auto.components.TaskPage.cfaadb6b22', 'No lead')}
             </LinearProjectFieldOption>
+            {newLinearProjectMembers.error && newLinearProjectMembers.data.length === 0 && (
+              <LinearAttributeLoadFailure />
+            )}
             {newLinearProjectMembers.data.map((member) => (
               <LinearProjectFieldOption
                 key={member.id}
@@ -145,6 +149,9 @@ export function TaskPageLinearProjectFields({
             title={t('auto.components.TaskPage.d6cda23ef1', 'Members')}
             loading={newLinearProjectMembers.loading}
           >
+            {newLinearProjectMembers.error && newLinearProjectMembers.data.length === 0 && (
+              <LinearAttributeLoadFailure />
+            )}
             {newLinearProjectMembers.data.map((member) => {
               const selected = newLinearProjectMemberIds.includes(member.id)
               return (
@@ -178,11 +185,13 @@ export function TaskPageLinearProjectFields({
             loading={newLinearProjectLabels.loading}
           >
             {newLinearProjectLabels.data.length === 0 ? (
-              <div className="px-2 py-2 text-xs text-muted-foreground">
-                {newLinearProjectLabels.error
-                  ? t('components.native-chat.mcp.readFailed', 'Couldn’t load')
-                  : t('auto.components.TaskPage.af9e877f30', 'No labels')}
-              </div>
+              newLinearProjectLabels.error ? (
+                <LinearAttributeLoadFailure />
+              ) : (
+                <div className="px-2 py-2 text-xs text-muted-foreground">
+                  {t('auto.components.TaskPage.af9e877f30', 'No labels')}
+                </div>
+              )
             ) : (
               newLinearProjectLabels.data.map((label) => {
                 const selected = newLinearProjectLabelIds.includes(label.id)

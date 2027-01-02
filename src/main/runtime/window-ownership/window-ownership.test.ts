@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
   WINDOW_OWNERSHIP_PAYLOAD_VERSION,
@@ -11,13 +11,13 @@ import {
   type WindowClaim,
   type WindowOwnershipPayload,
   type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import type { PersistedOwnershipWindowRecord } from '../../../shared/window-ownership/window-claim-restore'
-import type { Worktree } from '../../../shared/worktree/types'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
-import type { WorkspaceLayoutStreamEvent } from '../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
-import type { WindowViewRecord } from '../../../shared/workspace-layout/persistence/window-view-record'
-import { worktreeWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+} from '#shared/window-ownership/window-claims'
+import type { PersistedOwnershipWindowRecord } from '#shared/window-ownership/window-claim-restore'
+import type { Worktree } from '#shared/worktree/types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceLayoutStreamEvent } from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import type { WindowViewRecord } from '#shared/workspace-layout/persistence/window-view-record'
+import { worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { WorkspaceLayoutStream } from '../terminal/surface/workspace-layout-stream'
 import { restoreRecord, wsClaim } from './window-ownership-service.test-fixture'
 import { WindowOwnershipService } from './window-ownership'
@@ -559,19 +559,19 @@ describe('WindowOwnershipService invariants', () => {
     expect(Object.keys(fencedView?.scrollback ?? {})).toEqual(['leaf-2'])
 
     // session:set from win-2 keeps WS_1's stored values and main's unkeyed selection, while extracting win-2's view.
-    const fullSave = fenceWindowSessionStateSave(
+    const fullSave = fenceWindowSessionStateSave({
       stored,
-      {
+      incoming: {
         ...stored,
         activeWorkspaceKey: worktreeWorkspaceKey(WS_2),
         activeWorktreeId: WS_2,
         activeRepoId: 'repo-other',
         activeGroupIdByWorktree: { [WS_1]: 'tampered', [WS_2]: 'group-2-next' }
       },
-      HOST,
-      'win-2',
+      hostId: HOST,
+      senderWindowKey: 'win-2',
       ownerOf
-    )
+    })
     expect(fullSave.state.activeWorkspaceKey).toBe(worktreeWorkspaceKey(WS_1))
     expect(fullSave.state.activeRepoId).toBe(REPO_A)
     expect(fullSave.state.activeGroupIdByWorktree).toEqual({

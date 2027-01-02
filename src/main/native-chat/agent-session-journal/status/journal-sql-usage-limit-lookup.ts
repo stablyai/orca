@@ -1,6 +1,9 @@
 import type { SqliteRow } from '../../../sqlite/sqlite-statement'
 // O(1) indexed SQLite lookups and bounded boundary merging for usage-limit status cuts.
 import type Database from '../../../sqlite/sync-database'
+import { readAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import type { AgentSessionUsageLimit } from '#shared/agent-session/failures/agent-session-usage-limit'
+import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
 import { nativeChatUsageLimitOfRow } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
@@ -85,7 +88,7 @@ export function readJournalSqlTurnUsageLimit(
   state: JournalSqlStatusContext,
   turnItemId: string,
   floor = 0
-): ReturnType<typeof nativeChatUsageLimitOfRow> | null {
+): (AgentSessionUsageLimit & { codexModelLimit?: true }) | null {
   const id = earliestUsageLimitItem(
     state.scope,
     turnItemId,
@@ -93,7 +96,17 @@ export function readJournalSqlTurnUsageLimit(
     floor ? [floor] : []
   )
   const displayed = id === null ? null : state.displayed(id)
-  return displayed && nativeChatUsageLimitOfRow(displayed)
+  const fact =
+    displayed && isRootAgentJournalItem(displayed) && displayed.body.kind === 'status'
+      ? readAgentSessionFailureFact(displayed.body.failure)
+      : undefined
+  if (fact?.kind !== 'usageLimitReached') {
+    return null
+  }
+  const limit = fact.usageLimit ?? {}
+  return fact.detail?.text.toLowerCase().includes('usage limit for ')
+    ? { ...limit, codexModelLimit: true }
+    : limit
 }
 
 /** The latest refusal for this turn, provided no later work in the same turn superseded it. */

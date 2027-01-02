@@ -5,12 +5,12 @@ import {
   type ExecutionHostId,
   type LOCAL_EXECUTION_HOST_ID,
   type ParsedExecutionHost
-} from '../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { createLocalFilesystemProvider } from './filesystem/local-provider'
 import { createLocalGitProvider } from './git/local-provider'
 import { SshHostNotServedError } from './ssh-host-not-served-error'
 
-export class UnresolvableExecutionHostError extends Error {
+class UnresolvableExecutionHostError extends Error {
   constructor(readonly hostId: string | null | undefined) {
     super(
       `Cannot route work: ${JSON.stringify(hostId ?? null)} names no execution host. ` +
@@ -35,7 +35,7 @@ type LocalFilesystemRoute = LocalRoute & { createProvider: typeof createLocalFil
 type RuntimeRoute = { kind: 'runtime'; hostId: `runtime:${string}`; environmentId: string }
 type SshRoute = { kind: 'ssh'; hostId: `ssh:${string}`; connectionId: string }
 
-export type ExecutionHostGitRoute = LocalGitRoute | RuntimeRoute | SshRoute
+type ExecutionHostGitRoute = LocalGitRoute | RuntimeRoute | SshRoute
 export type ExecutionHostFilesystemRoute = LocalFilesystemRoute | RuntimeRoute | SshRoute
 
 // Persistence/IPC supply unvalidated strings; the branded type cannot establish routing authority.

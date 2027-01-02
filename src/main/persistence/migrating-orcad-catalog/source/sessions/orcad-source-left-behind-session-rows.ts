@@ -180,7 +180,7 @@ function withoutTabs(group: TabGroup, tabIds: ReadonlySet<string>): TabGroup {
   return { ...group, tabOrder, ...(recentTabIds ? { recentTabIds } : {}), activeTabId }
 }
 
-export function isOrcaProfileBrowserDefaultPartition(partition: string): boolean {
+function isOrcaProfileBrowserDefaultPartition(partition: string): boolean {
   return (
     partition === ORCA_BROWSER_PARTITION ||
     (partition.startsWith('persist:orca-profile-') &&

@@ -11,7 +11,6 @@ import { structuredAgentSessionCommandTurn } from '../../agent-session/view/stru
 import { structuredAgentTurnAnchors } from '../../native-chat/transcript/turns/native-chat-turn-membership'
 import {
   botGroupSendOperation,
-  indexTurnTakeovers,
   rowsOfTurn,
   turnTakeovers,
   type BotGroupTakesOver,
@@ -63,21 +62,8 @@ export function botGroupTurnOperation(
   return takeovers.at(-1)?.operationId ?? botGroupSendOperation(opener)
 }
 
-/** The row of the turn this group operation's message opened, by `botGroupTurnOperation`'s rule, in one pass. */
-export function botGroupTurnOpenedBy(
-  snapshot: GroupJournal,
-  operationId: string
-): AgentJournalRenderItem | undefined {
-  const anchors = structuredAgentTurnAnchors(snapshot.items, snapshot.submissions)
-  const { openers } = indexTurnTakeovers(snapshot, anchors, undefined, true)
-  return snapshot.items.find((item) => {
-    const opener = item.body.kind === 'turn' ? openers.get(item.itemId) : undefined
-    return opener !== undefined && botGroupSendOperation(opener) === operationId
-  })
-}
-
 /** Whether the agent opened this turn: one a send opened names that send, loaded here or not. */
-export function botGroupOwnTurn(record: AgentJournalRenderItem | undefined): boolean {
+function botGroupOwnTurn(record: AgentJournalRenderItem | undefined): boolean {
   return (
     record?.body.kind === 'turn' &&
     parseAgentJournalItemKey(record.body.userItemId ?? '')?.provider !== 'orca'

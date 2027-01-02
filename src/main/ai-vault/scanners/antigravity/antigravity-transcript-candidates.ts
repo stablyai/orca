@@ -1,12 +1,7 @@
-import type { Dirent } from 'node:fs'
-import { basename, dirname, join } from 'node:path'
-import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
-import { wslGatedLstat } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
-import { WslTranscriptFsError } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
-import type { AiVaultScanIssue } from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import { isOrcaJournalSessionPath } from '../../../../shared/ai-vault/session-display/orca-journal-session-path'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import type { AiVaultScanIssue } from '#shared/ai-vault/contracts/ai-vault-types'
+import { isOrcaJournalSessionPath } from '#shared/ai-vault/session-display/orca-journal-session-path'
 import type { SessionDiscoveryStatCache } from '../../discovery/session-discovery-stat-cache'
-import { recordSessionScanIssue, scanIssueTextFromError } from '../../parsing/session-scan-issues'
 import type {
   FileWithMtime,
   SessionFileChoice,
@@ -16,8 +11,7 @@ import { observeChunkedLogsDir } from './antigravity-chunk-discovery'
 import {
   ANTIGRAVITY_FULL_TRANSCRIPT_FILE,
   ANTIGRAVITY_TRANSCRIPT_FILE,
-  antigravityLogsDirFromTranscriptPath,
-  isAntigravityChunkTranscriptPath
+  antigravityLogsDirFromTranscriptPath
 } from './session-scanner-antigravity-paths'
 
 const CHUNK_DISCOVERY_CONCURRENCY = 4
@@ -112,43 +106,6 @@ export function candidateFileTime(file: FileWithMtime | undefined): number | und
   return file?.aliasMtimeMs ?? file?.mtimeMs
 }
 
-/** Record `logs/` directories that lack monolithic transcripts so only those inspect `chunks/`. */
-export function recordChunkOnlyAntigravityLogsDir(
-  logsDirs: string[],
-  brainDir: string,
-  dirPath: string,
-  entries: readonly Dirent[]
-): void {
-  if (basename(dirPath) !== 'logs') {
-    return
-  }
-  const systemDir = dirname(dirPath)
-  const conversationDir = dirname(systemDir)
-  if (
-    basename(systemDir) !== '.system_generated' ||
-    dirPath !== join(brainDir, basename(conversationDir), '.system_generated', 'logs')
-  ) {
-    return
-  }
-  let hasMonolithic = false
-  let hasChunksDir = false
-  for (const entry of entries) {
-    if (
-      entry.isFile() &&
-      (entry.name === 'transcript.jsonl' || entry.name === 'transcript_full.jsonl')
-    ) {
-      hasMonolithic = true
-      break
-    }
-    if (entry.isDirectory() && entry.name === 'chunks') {
-      hasChunksDir = true
-    }
-  }
-  if (!hasMonolithic && hasChunksDir) {
-    logsDirs.push(dirPath)
-  }
-}
-
 /** Discover chunk-only Antigravity conversations (e.g. Desktop/IDE `chunks/transcript/*.jsonl`). */
 export async function appendChunkedAntigravityTranscripts(
   discovery: SessionFileDiscovery,
@@ -189,47 +146,4 @@ export async function appendChunkedAntigravityTranscripts(
     files: all.slice(0, limit),
     ...(keepScopeFiles ? { scopeFiles: all.slice(limit) } : {})
   }
-}
-
-/** The recency cap may retain a newer compact file but omit its older full sibling. */
-export async function completeAntigravityTranscriptPairs(
-  discovery: SessionFileDiscovery,
-  issues: AiVaultScanIssue[]
-): Promise<SessionFileDiscovery> {
-  const files = new Map(discovery.files.map((file) => [file.path, file]))
-  for (const file of discovery.files) {
-    if (isAntigravityChunkTranscriptPath(file.path)) {
-      continue
-    }
-    const sibling = join(
-      dirname(file.path),
-      file.path.endsWith('transcript_full.jsonl') ? 'transcript.jsonl' : 'transcript_full.jsonl'
-    )
-    if (files.has(sibling)) {
-      continue
-    }
-    try {
-      const observed = await wslGatedLstat(sibling, 'scan')
-      if (observed.isFile()) {
-        files.set(sibling, {
-          path: sibling,
-          mtimeMs: observed.mtimeMs,
-          modifiedAt: new Date(observed.mtimeMs).toISOString(),
-          sizeBytes: observed.size,
-          dev: observed.dev,
-          ino: observed.ino,
-          nlink: observed.nlink
-        })
-      }
-    } catch (error) {
-      if (error instanceof WslTranscriptFsError) {
-        recordSessionScanIssue(issues, {
-          agent: 'antigravity',
-          path: sibling,
-          ...scanIssueTextFromError(error)
-        })
-      }
-    }
-  }
-  return { ...discovery, files: [...files.values()] }
 }

@@ -1,6 +1,6 @@
 import type { Terminal } from '@xterm/xterm'
-import { clampTerminalViewport } from '../../../../../../shared/terminal/viewport/terminal-viewport'
-import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { clampTerminalViewport } from '#shared/terminal/viewport/terminal-viewport'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { readTerminalStableCellSize } from '@/lib/pane-manager/terminal-fit/read-terminal-stable-cell-size'
 import { remotePreviewProtectsPhoneFit } from '../transport/remote-runtime-terminal-preview-api'
 import { terminalPreviewApiFor } from '../transport/terminal-preview-api'

@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { lstat, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { spawnProcess } from '@orca/process-host'
+import { sharedPromiseSettlementWaiters } from '#shared/concurrency/promise-settlement-waiters'
 import { unixSocketPathFits } from '#shared/network/unix-socket-path-limit'
 import { redactString, redactTextTail } from '#shared/observability/redactor'
 import {
@@ -10,6 +11,7 @@ import {
   STDERR_TAIL_MAX_CHARS,
   type ProviderProcessExit
 } from '../../provider-process/managed-provider-process'
+import { awaitProviderChildSpawn } from '../../provider-process/provider-child'
 import { withProviderSpawnAbsence } from '../../provider-process/provider-executable-missing'
 import { withLostProviderOutcome } from '../../provider-process/provider-process-exit-status'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
@@ -84,7 +86,9 @@ export function createSharedServerPeer(input: {
 
 export { afterProviderOutputDrains }
 
-export function awaitSharedServerSpawn(child: AcpSharedServerProcess['child']): Promise<void> {
+export function awaitSharedServerSpawn(
+  child: AcpSharedServerProcess['child'] & { readonly ready?: Promise<void> }
+): Promise<void> {
   return new Promise((resolve) => {
     if (child.pid !== undefined) {
       resolve()
@@ -93,10 +97,15 @@ export function awaitSharedServerSpawn(child: AcpSharedServerProcess['child']): 
     const done = (): void => {
       child.removeListener('spawn', done)
       child.removeListener('error', done)
+      child.removeListener('close', done)
       resolve()
     }
     child.once('spawn', done)
     child.once('error', done)
+    child.once('close', done)
+    if (child.ready) {
+      void awaitProviderChildSpawn(child).then(done)
+    }
   })
 }
 
@@ -217,27 +226,10 @@ export async function resolveSharedServerTempRoot(
 
 /** Races `promise` against `signal` abort and always detaches the abort listener. */
 export function awaitWithAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
-  if (!signal) {
-    return promise
-  }
-  if (signal.aborted) {
-    return Promise.reject(new AcpConnectionClosedError('ACP shared server open aborted'))
-  }
-  return new Promise<T>((resolve, reject) => {
-    const onAbort = (): void => {
-      reject(new AcpConnectionClosedError('ACP shared server open aborted'))
-    }
-    signal.addEventListener('abort', onAbort, { once: true })
-    promise.then(
-      (value) => {
-        signal.removeEventListener('abort', onAbort)
-        resolve(value)
-      },
-      (error: unknown) => {
-        signal.removeEventListener('abort', onAbort)
-        reject(error)
-      }
-    )
+  return sharedPromiseSettlementWaiters(promise).wait({
+    signal,
+    deferSettled: true,
+    createAbortError: () => new AcpConnectionClosedError('ACP shared server open aborted')
   })
 }
 

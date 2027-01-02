@@ -59,6 +59,8 @@ export type NativeChatComposerFieldProps = {
   alternateSend?: NativeChatFollowUpBehavior
   /** This client's Stop request is in flight: the Stop control is disabled and says so. */
   isStopping?: boolean
+  /** Escape was pressed once: a toast says a second press stops the turn. */
+  escapeStopArmed?: boolean
   /** After Stop, describe whether the host queues the next message as a card or holds the send. */
   afterStop?: NativeChatAfterStopSend
   attachDisabled: boolean
@@ -97,6 +99,8 @@ export type NativeChatComposerFieldProps = {
   harnessSwitch?: NativeChatHarnessSwitchControl | null
   goalMode?: NativeChatComposerGoalMode
   agent?: string
+  /** Execution host owning the chat's custom agent catalog. */
+  executionHostId?: string
   launchPrompt?: { placeholder: string; toolbar?: NativeChatLaunchToolbar }
   workspaceFooter?: React.ReactNode
   /** Send opens `/btw` and `/side` drafts as side chats here. */

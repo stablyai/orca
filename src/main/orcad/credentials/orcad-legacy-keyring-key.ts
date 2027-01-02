@@ -7,7 +7,7 @@ const SERVICE = 'orca-headless-secret-store'
 // Locked keychains must not hang startup.
 const KEYRING_TIMEOUT_MS = 5_000
 
-export type OrcadLegacyKeyLookup = { key: string } | { failure: string }
+type OrcadLegacyKeyLookup = { key: string } | { failure: string }
 export type OrcadLegacyKeyringReader = (account: string) => Promise<OrcadLegacyKeyLookup>
 
 function lookupArgv(platform: NodeJS.Platform, env: NodeJS.ProcessEnv): [string, string[]] | null {

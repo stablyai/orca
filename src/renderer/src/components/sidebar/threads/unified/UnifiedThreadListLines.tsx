@@ -12,6 +12,7 @@ import type { Repo } from '#shared/repository/repo-types'
 import type { Worktree } from '#shared/worktree/types'
 import { CardHostBadge } from '../../workspace-card/host/CardHostBadge'
 import { isSharedThreadHome } from '../../worktree-list/listing/no-project-rows'
+import { useThreadsStartupPending } from '../use-threads-startup-pending'
 import { TabFace, type TabFaceParts } from './TabFace'
 import { ThreadRowFrame } from './ThreadRowFrame'
 import { WorkspaceRowHoverCard } from './WorkspaceRowHoverCard'
@@ -22,6 +23,15 @@ import { useArchivedPanes } from './unarchived-agent-rows'
 import { useUnifiedThreads } from './unified-threads-store'
 import { useIsUnnamedThread, useThreadHomeTabs, withoutSetAside } from './use-thread-home-tabs'
 import { useThreadHostName } from './use-thread-host-name'
+
+export function ThreadListEmptyLine(): React.JSX.Element | null {
+  const t = useTranslate()
+  return useThreadsStartupPending() ? null : (
+    <p className="py-1.5 pr-4 pl-3 text-[11px] text-muted-foreground">
+      {t('threads.none', 'No threads yet. Start an agent in a workspace to see it here.')}
+    </p>
+  )
+}
 
 export function ThreadListMoreLine({
   row,

@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { botTeamsCalls } from '@/lib/bot-connector-host-calls'
-import { askOfTeams, useBotTeams } from '@/lib/bot-teams-state'
+import { askOfTeams, useBotTeams } from '@/lib/bots/connectors/bot-teams-state'
 import { teamsPeopleFound } from '#shared/bots/access/bot-people-found'
 import { botConnectorTitles, teamsTitleParts } from '#shared/bots/connectors/bot-connector-titles'
 import { botTeamsCompanies, teamsMembersOf, type Bot, type BotTeamsLink } from '#shared/bot-types'

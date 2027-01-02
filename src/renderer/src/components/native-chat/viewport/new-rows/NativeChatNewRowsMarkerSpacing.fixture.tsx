@@ -1,8 +1,5 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import type {
-  NativeChatBlock,
-  NativeChatMessage
-} from '../../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatBlock, NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { buildNativeChatTranscriptSlots } from '../../conversation/slots/native-chat-transcript-slots'
 import {
   NativeChatTranscriptRow,

@@ -14,7 +14,7 @@ const execFile = promisify(execFileCallback)
 const PROCESS_READINESS_TIMEOUT_MS = 3000
 const DEFAULT_POSIX_EXEC_PATH = '/usr/bin:/bin'
 
-export type ShellProcessReadiness = {
+type ShellProcessReadiness = {
   executablePath: string
   foreground: boolean
   ttyPath: string | null

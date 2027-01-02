@@ -1,14 +1,16 @@
 // The runtime's one Look around runner, shared by the scheduler tick, Look now and a bot's onboarding.
+import { outsideActiveRpcCall } from '../../runtime/rpc/callers/active-call'
 import { onSavedAccountSelected } from '../../providers/accounts/selected-saved-account'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { AutomationService } from '../../automations/automation-service'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { botTurns, runtimeBotAutomationSessions } from '../runs/bot-automation-sessions'
 import { botBackgroundUsageLimit } from '../automations/bot-background-usage-limit'
 import { systemBackgroundRunPower } from '../automations/bot-background-run-power'
+import { readStructuredJournal } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { requireStructuredHost } from '../chats/bot-chat-session'
 import { writeInChat } from '../chats/bot-chat-status-line'
-import { lookAroundOffNoteBody } from '../../../shared/bots/look-around/bot-look-around-off-note'
+import { lookAroundOffNoteBody } from '#shared/bots/look-around/bot-look-around-off-note'
 import {
   limitedLookContinuesInItsChat,
   LOOK_FAILURES_TO_TURN_OFF,
@@ -38,7 +40,8 @@ export function runtimeLookAroundRunner(runtime: OrcaRuntimeService): BotLookAro
     return existing
   }
   const runner = new BotLookAroundRunner({
-    bots: () => (runtime.parts.bots.records.enabled() ? runtime.parts.bots.records.list() : []),
+    bots: () =>
+      runtime.parts.bots.records.enabled() ? runtime.parts.bots.records.restingHere() : [],
     unsettled: runtime.parts.bots.unsettledBotSessions,
     store: runtime.parts.bots.lookAround,
     hadConversation: async (bot) =>
@@ -50,7 +53,7 @@ export function runtimeLookAroundRunner(runtime: OrcaRuntimeService): BotLookAro
     ...botBackgroundUsageLimit(runtime),
     usageLimitContinues: async (sessionId) => {
       const host = await requireStructuredHost(runtime)
-      const cut = await (await host.journalReads(sessionId)).usageLimitCut()
+      const cut = await readStructuredJournal(host, sessionId, (reads) => reads.usageLimitCut())
       return limitedLookContinuesInItsChat({
         running: botTurns.running(sessionId),
         stillLimited: cut !== null,
@@ -65,7 +68,9 @@ export function runtimeLookAroundRunner(runtime: OrcaRuntimeService): BotLookAro
     },
     watchTurns: async () => watchBotTurnEnds(await requireStructuredHost(runtime)),
     turnOff: async (bot) => {
-      await runtime.parts.bots.records.update(bot.id, { lookAround: { on: false } })
+      await outsideActiveRpcCall(() =>
+        runtime.parts.bots.records.update(bot.id, { lookAround: { on: false } })
+      )
       writeInChat(
         bot.chatSessionId ?? undefined,
         lookAroundOffNoteBody({ botId: bot.id, count: LOOK_FAILURES_TO_TURN_OFF }),

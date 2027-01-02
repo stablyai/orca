@@ -47,7 +47,7 @@ export class TerminalRemovalInProgressError extends Error {
 
 const states = new Map<string, WatcherRemovalGateState>()
 
-export type RemovalSensitiveInstall = (() => void) & { isCurrent(): boolean }
+type RemovalSensitiveInstall = (() => void) & { isCurrent(): boolean }
 
 export function beginWatcherInstall(
   rootPath: string,

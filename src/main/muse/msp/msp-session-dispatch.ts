@@ -11,13 +11,16 @@ import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-s
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionDispatchOutcome } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import {
+  commitInputDecision,
   StructuredAgentSessionInputNotAdmitted,
-  type StructuredAgentSessionInputAdmission
+  type InputDecision
 } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import {
   assertLiveInputTurn,
   liveInputNotDelivered,
+  MAX_INPUT_PREPARATION_PASSES,
   refuseLiveInput,
+  refuseUnstableInput,
   type StructuredAgentSessionDispatchInput
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import { spellProviderTimelineKey } from '../../native-chat/agent-session-timeline/provider-timeline-identity'
@@ -32,7 +35,10 @@ import {
   mspTurnSteerResultSchema,
   type MspTurnInputPart
 } from './msp-protocol'
-import type { MuseMspSessionApprovalMode } from './msp-session-approval-mode'
+import {
+  awaitApprovalSettledOrReplace,
+  type MuseMspSessionApprovalMode
+} from './msp-session-approval-mode'
 import type { MuseMspTimeline } from './msp-timeline'
 import { attachmentRejectionOutcome, buildMspTurnInputParts } from './msp-turn-input'
 
@@ -56,25 +62,6 @@ const activeJournalTurn = (
   const mspTurnId = timeline.activeTurnId
   const expected = mspTurnId ? journalTurnKey(mspSessionId, mspTurnId) : null
   return expected && lane.openTurnId === expected ? expected : null
-}
-
-async function awaitApprovalSettledOrReplace(
-  approval: MuseMspSessionApprovalMode,
-  signal: AbortSignal | undefined,
-  liveSteer: boolean
-): Promise<void> {
-  try {
-    await approval.settled(signal)
-  } catch (error) {
-    if (isAbortSignalReason(signal, error)) {
-      throw error
-    }
-    if (liveSteer) {
-      refuseLiveInput()
-    }
-    // Muse may still run a wider mode, so a fresh process takes this message.
-    throw new StructuredAgentSessionInputNotAdmitted(undefined, 'replaced')
-  }
 }
 
 async function prepareApprovalOutsideLock(ctx: {
@@ -130,7 +117,7 @@ async function admitAndStartMuseTurn(ctx: {
   const { input, mspSessionId, connection, approval } = ctx
   let currentBody = ctx.initialBody
   let currentParts = ctx.initialParts
-  for (let attempt = 0; attempt < 8; attempt += 1) {
+  for (let attempt = 0; attempt < MAX_INPUT_PREPARATION_PASSES; attempt += 1) {
     throwIfSignalAborted(input.signal)
     if (connection.closed || (input.isCurrent && !input.isCurrent())) {
       return liveInputNotDelivered()
@@ -143,10 +130,12 @@ async function admitAndStartMuseTurn(ctx: {
     const trySend = (
       desiredMode: AgentChatPermissionChoice,
       preparedBody?: AgentJournalMessageItem
-    ): StructuredAgentSessionInputAdmission => {
-      if (connection.closed || (input.isCurrent && !input.isCurrent())) {
-        throw new StructuredAgentSessionInputNotAdmitted(liveInputNotDelivered())
-      }
+    ): InputDecision => {
+      const { readiness, canWrite } = approval.guardTurn(desiredMode, () => {
+        if (connection.closed || (input.isCurrent && !input.isCurrent())) {
+          throw new StructuredAgentSessionInputNotAdmitted(liveInputNotDelivered())
+        }
+      })
       if (
         preparedBody &&
         preparedBody !== currentBody &&
@@ -155,7 +144,6 @@ async function admitAndStartMuseTurn(ctx: {
         prepareBody = preparedBody
         return { kind: 'prepare' }
       }
-      const readiness = approval.checkReadyForTurn(desiredMode)
       if (readiness === 'acquire') {
         return { kind: 'acquire', reason: 'permission' }
       }
@@ -164,19 +152,25 @@ async function admitAndStartMuseTurn(ctx: {
         prepareSeq = approval.sequence
         return { kind: 'prepare' }
       }
-      pendingCommand = connection.command(
-        'turn/start',
-        {
-          sessionId: mspSessionId,
-          input: currentParts,
-          ifBusy: 'queue',
-          ...(input.executionOptions?.effort
-            ? { reasoningEffort: input.executionOptions.effort }
-            : {})
-        },
-        { timeoutMs: TURN_TIMEOUT_MS, signal: input.signal, onWrite: ctx.onTurnStartSent }
-      )
-      return { kind: 'sent', response: pendingCommand }
+      return {
+        kind: 'write',
+        canWrite,
+        send: () => {
+          pendingCommand = connection.command(
+            'turn/start',
+            {
+              sessionId: mspSessionId,
+              input: currentParts,
+              ifBusy: 'queue',
+              ...(input.executionOptions?.effort
+                ? { reasoningEffort: input.executionOptions.effort }
+                : {})
+            },
+            { timeoutMs: TURN_TIMEOUT_MS, signal: input.signal, onWrite: ctx.onTurnStartSent }
+          )
+          return pendingCommand
+        }
+      }
     }
 
     const admission = input.admitFreshInput
@@ -185,7 +179,7 @@ async function admitAndStartMuseTurn(ctx: {
           input.signal,
           'fresh'
         )
-      : trySend(approval.desiredChoice)
+      : commitInputDecision(trySend(approval.desiredChoice))
 
     if (admission.kind === 'sent' && pendingCommand) {
       return await pendingCommand
@@ -219,7 +213,7 @@ async function admitAndStartMuseTurn(ctx: {
       }
     }
   }
-  throw new StructuredAgentSessionInputNotAdmitted(undefined, 'replaced')
+  refuseUnstableInput()
 }
 
 async function trySteerMuseTurn(ctx: {
@@ -240,7 +234,7 @@ async function trySteerMuseTurn(ctx: {
   const liveSteer = input.liveTurnId !== undefined
   const activeJournalTurnId = () => activeJournalTurn(mspSessionId, timeline, lane)
 
-  for (let attempt = 0; attempt < 8; attempt += 1) {
+  for (let attempt = 0; attempt < MAX_INPUT_PREPARATION_PASSES; attempt += 1) {
     throwIfSignalAborted(input.signal)
     if (connection.closed || (input.isCurrent && !input.isCurrent())) {
       ctx.heldSends.delete(input.clientMessageId)
@@ -256,20 +250,20 @@ async function trySteerMuseTurn(ctx: {
     let targetMspTurnId: string | null = null
     let targetTurnIdentity: typeof lane.openTurnIdentity = null
 
-    const trySend = (
-      desiredMode: AgentChatPermissionChoice
-    ): StructuredAgentSessionInputAdmission => {
-      if (connection.closed || (input.isCurrent && !input.isCurrent())) {
-        refuseLiveInput()
-      }
+    const trySend = (desiredMode: AgentChatPermissionChoice): InputDecision => {
       const mspTurnId = timeline.activeTurnId
-      if (liveSteer) {
-        assertLiveInputTurn(input.liveTurnId, activeJournalTurnId())
-      } else if (!mspTurnId) {
+      const { readiness, canWrite } = approval.guardTurn(desiredMode, () => {
+        if (connection.closed || (input.isCurrent && !input.isCurrent())) {
+          refuseLiveInput()
+        }
+        if (liveSteer) {
+          assertLiveInputTurn(input.liveTurnId, activeJournalTurnId())
+        }
+      })
+      if (!liveSteer && !mspTurnId) {
         noActiveTurn = true
         return { kind: 'prepare' }
       }
-      const readiness = approval.checkReadyForTurn(desiredMode)
       if (readiness === 'acquire') {
         return { kind: 'acquire', reason: 'permission' }
       }
@@ -283,28 +277,34 @@ async function trySteerMuseTurn(ctx: {
         lane.openTurnId === journalTurnKey(mspSessionId, targetMspTurnId)
           ? lane.openTurnIdentity
           : null
-      pendingCommand = connection.command(
-        'turn/steer',
-        {
-          sessionId: mspSessionId,
-          expectedTurnId: targetMspTurnId,
-          input: ctx.parts,
-          ...(input.executionOptions?.effort
-            ? { reasoningEffort: input.executionOptions.effort }
-            : {})
-        },
-        {
-          timeoutMs: TURN_TIMEOUT_MS,
-          signal: input.signal,
-          onWrite: () => ctx.onRequestWritten(true)
+      return {
+        kind: 'write',
+        canWrite: () => canWrite() && timeline.activeTurnId === mspTurnId,
+        send: () => {
+          pendingCommand = connection.command(
+            'turn/steer',
+            {
+              sessionId: mspSessionId,
+              expectedTurnId: mspTurnId,
+              input: ctx.parts,
+              ...(input.executionOptions?.effort
+                ? { reasoningEffort: input.executionOptions.effort }
+                : {})
+            },
+            {
+              timeoutMs: TURN_TIMEOUT_MS,
+              signal: input.signal,
+              onWrite: () => ctx.onRequestWritten(true)
+            }
+          )
+          return pendingCommand
         }
-      )
-      return { kind: 'sent', response: pendingCommand }
+      }
     }
 
     const admission = input.admitFreshInput
       ? await input.admitFreshInput((mode) => trySend(mode), input.signal, 'steer')
-      : trySend(approval.desiredChoice)
+      : commitInputDecision(trySend(approval.desiredChoice))
 
     if (admission.kind === 'sent' && pendingCommand) {
       try {
@@ -371,10 +371,7 @@ async function trySteerMuseTurn(ctx: {
       }
     }
   }
-  if (liveSteer) {
-    refuseLiveInput()
-  }
-  throw new StructuredAgentSessionInputNotAdmitted(undefined, 'replaced')
+  refuseUnstableInput()
 }
 
 export async function dispatchMuseMspTurn(ctx: {
@@ -515,7 +512,7 @@ export async function dispatchMuseMspTurn(ctx: {
         })
     return {
       state: 'rejected',
-      ...agentSessionFailureWords(fact, { surface: 'rejection' })
+      ...agentSessionFailureWords(fact, { surface: 'rejection', agentName: 'Muse' })
     }
   }
 }

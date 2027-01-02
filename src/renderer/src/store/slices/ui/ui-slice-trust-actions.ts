@@ -1,4 +1,4 @@
-import { findLastVisitedLiveWorkspaceId } from './workspace-navigation-history'
+import { findLastVisitedLiveWorkspaceEntry } from './workspace-navigation-history'
 import type { UISlice } from './ui-slice-contract'
 import { getSetupScriptPromptDismissalKey } from '../../../runtime/repo-hooks/setup-script-prompt'
 import { createOrcaHookTrustActions } from './ui-slice-orca-hook-trust-actions'
@@ -130,10 +130,20 @@ export function createUiTrustActions(set: AppStoreSet, get: AppStoreGet): Partia
         window.api.ui.set({ worktreeCardsMinimalDisplayIntroSeen: true }).catch(console.error)
         return { worktreeCardsMinimalDisplayIntroSeen: true }
       }),
+    threadsStatusTipSeen: true,
+    markThreadsStatusTipSeen: () =>
+      set((s) => {
+        if (s.threadsStatusTipSeen) {
+          return s
+        }
+        window.api.ui.set({ threadsStatusTipSeen: true }).catch(console.error)
+        return { threadsStatusTipSeen: true }
+      }),
     appRailIntroSeen: true,
     markAppRailIntroSeen: async () => {
-      await window.api.ui.set({ appRailIntroSeen: true })
+      // First, so the card can't come back while this saves.
       set({ appRailIntroSeen: true })
+      await window.api.ui.set({ appRailIntroSeen: true })
     },
     appRailIntroStage: null,
     appRailPreview: null,
@@ -146,7 +156,7 @@ export function createUiTrustActions(set: AppStoreSet, get: AppStoreGet): Partia
                 activeView: s.activeView,
                 sidebarOpen: s.sidebarOpen,
                 sidebarBody: s.sidebarBody,
-                workspaceIdAtCursor: findLastVisitedLiveWorkspaceId(
+                workspaceEntryAtCursor: findLastVisitedLiveWorkspaceEntry(
                   s.worktreeNavHistory,
                   s.worktreeNavHistoryIndex,
                   s

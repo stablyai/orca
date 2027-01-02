@@ -1,5 +1,5 @@
-import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { FolderTree } from 'lucide-react'
+import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { cn } from '@/lib/class-names'
 import { appStoreActions } from '@/store/actions'
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
@@ -23,6 +23,7 @@ import { SectionHeaderCollapseAffordance } from '../../worktree-list/rows/Sectio
 import { SectionHeaderIcon } from '../../worktree-list/rows/SectionHeaderIcon'
 import type { ProjectGroupDialogs } from '../../worktree-list/rows/use-project-group-dialogs'
 import { FolderGroupWslBridgeOfflineIndicator } from '@/components/sidebar/worktree-list/rows/FolderGroupWslBridgeOfflineIndicator'
+import { useThreadHeadingDrag } from './ThreadListProjectDrag'
 import { ThreadHeadingWslMark } from './ThreadWslMarks'
 import { ThreadMarkGlyph } from './ThreadMarkGlyph'
 import { isSectionKey, type ThreadListHeader } from './unified-thread-rows'
@@ -33,7 +34,7 @@ const createInProjectGroup = (group: ProjectGroup): void =>
     telemetrySource: 'sidebar'
   })
 
-/** The workspace list's project heading, without its drag handle. */
+/** The workspace list's project heading. */
 export function UnifiedThreadGroupHeader({
   row,
   offline,
@@ -51,8 +52,10 @@ export function UnifiedThreadGroupHeader({
   onToggleAll: (() => void) | null
 }): React.JSX.Element {
   const { repo, projectGroup } = row
+  const drag = useThreadHeadingDrag(row)
   // Snoozed and Done stand beside the sidebar's sections, so they are titled like them.
   const isSection = isSectionKey(row.key)
+  const hasIcon = !isSection && row.visual !== null
   // Alt-click folds every project, as on the cards' headings.
   const toggle = ({ altKey }: { altKey: boolean }): void =>
     altKey && onToggleAll && !isSection
@@ -75,6 +78,9 @@ export function UnifiedThreadGroupHeader({
           role="button"
           tabIndex={0}
           data-thread-target=""
+          {...drag?.headerAttributes}
+          {...(drag?.isDraggable ? keepPaneFocusPressProps : null)}
+          onPointerDown={drag?.onPointerDown}
           aria-expanded={!row.folded}
           onClick={(event) => {
             if (!shouldIgnoreRepoHeaderToggle(event)) {
@@ -90,25 +96,28 @@ export function UnifiedThreadGroupHeader({
               toggle(event)
             }
           }}
-          className="group relative flex h-7 w-full cursor-pointer items-center gap-1.5 pr-2 text-left outline-none focus-visible:rounded-md focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring"
+          className={cn(
+            'group relative flex h-7 w-full cursor-pointer items-center gap-1.5 pr-2 text-left outline-none focus-visible:rounded-md focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring',
+            drag?.isDraggable && 'cursor-grab select-none active:cursor-grabbing',
+            drag?.isDragging && 'opacity-50'
+          )}
           style={{
-            paddingLeft: isSection
-              ? PINNED_SECTION_HEADER_PADDING_LEFT
-              : getProjectGroupHeaderPaddingLeft(row.depth)
+            paddingLeft: hasIcon
+              ? getProjectGroupHeaderPaddingLeft(row.depth)
+              : PINNED_SECTION_HEADER_PADDING_LEFT
           }}
         >
-          {row.agentStatus ? (
-            <AgentStateDot state={row.agentStatus} size="lg" title={null} />
-          ) : isSection ? null : (
+          {hasIcon ? (
             <SectionHeaderIcon
               repo={repo}
               showsRepoColor={repo !== undefined}
               visual={row.visual ?? { icon: FolderTree, tone: 'text-foreground' }}
             />
-          )}
+          ) : null}
           <div
             className={cn(
               'flex min-w-0 flex-1 items-center gap-1.5',
+              drag?.isDraggable && 'self-stretch',
               // As on the workspace cards' headings: the buttons must not cover the fold arrow.
               (repo || projectGroup) &&
                 'can-hover:group-hover:pr-12 can-hover:group-has-[:focus-visible]:pr-12 can-hover:group-has-[button[aria-expanded=true]]:pr-12'
@@ -149,6 +158,7 @@ export function UnifiedThreadGroupHeader({
                 label={row.label}
                 pinHost={row.pinHost === true}
                 hostLocalized={false}
+                startsChat
                 projectGroups={projectGroups}
                 actions={projectActions}
               />

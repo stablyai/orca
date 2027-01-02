@@ -35,11 +35,12 @@ import { normalizeWslColdRestoreCwd } from '../wsl/wsl-cold-restore-cwd'
 import { resolveWslSessionContext } from '../../pty-subprocess/wsl-session-context'
 import { resolveSafePtyDefaultCwd } from '../../../providers/working-directory/default-cwd'
 import { resolveColdRestoreStartupCwd } from './cold-restore-startup-cwd'
-import { resolveUnixShellPath } from '../../../providers/local-pty/local-pty-executable-spawn'
+import { resolveUnixShell } from '../../../providers/local-pty/local-pty-executable-spawn'
 import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { holdPassiveRestoreOfStoppedWslDistro } from '../wsl/daemon-wsl-passive-restore-hold'
 import { loadHeadlessEmulator } from '../../emulation/headless-emulator-loader'
+import { canContinueCutLog } from './daemon-cut-log-continuation'
 import type { DaemonCreateOrAttachResult as CreateOrAttachResult } from '../../protocol/daemon-create-or-attach-result'
 import type { DaemonClient } from '../../transport/client/daemon-client'
 
@@ -170,6 +171,7 @@ export class DaemonPtySessionSpawn {
     }
     const detectColdRestore = async (options?: {
       ignoreCleanEnd?: boolean
+      isRunning?: boolean
     }): Promise<ColdRestoreInfo | null> => {
       if (!this.parts.historyReader) {
         return null
@@ -187,7 +189,10 @@ export class DaemonPtySessionSpawn {
         return null
       }
       const restoreInfo = detection.status === 'restored' ? detection.restoreInfo : null
-      if (detection.status === 'restored' && detection.hasUnreadableRecovery) {
+      const continuesCutLog =
+        options?.isRunning === true &&
+        canContinueCutLog(detection, this.parts.client.protocolVersion)
+      if (detection.status === 'restored' && detection.hasUnreadableRecovery && !continuesCutLog) {
         historyRecovery.unreadableSessionId = detection.sessionId
         historyRecovery.damaged = !detection.couldNotRead
       }
@@ -245,7 +250,7 @@ export class DaemonPtySessionSpawn {
       if (isRunning) {
         restoreSkippedForLiveSession = true
         if (this.parts.historyManager && !this.parts.historyManager.hasWriter(sessionId)) {
-          runningShellHistory = await detectColdRestore()
+          runningShellHistory = await detectColdRestore({ isRunning: true })
         }
       } else {
         restoreInfo = await detectColdRestore()
@@ -263,9 +268,14 @@ export class DaemonPtySessionSpawn {
 
       // A running shell keeps the history file it started with; only a new one needs the file checks.
       const launchOpts = running ? opts : withHistoryIsolation(opts, wslDistro)
-      const barrier = resolveDaemonPtyStartupBarrier(launchOpts, wslDistro, resolveUnixShellPath)
+      const barrier = resolveDaemonPtyStartupBarrier(
+        launchOpts,
+        wslDistro,
+        (shell) => resolveUnixShell(shell, launchOpts.env?.PATH).path
+      )
       return {
         opts: barrier.opts,
+        minted,
         operation,
         historyRecovery,
         requestedSessionId,

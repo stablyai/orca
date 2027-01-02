@@ -24,7 +24,7 @@ export function awaitsGates(state: MobileWebShellSessionState): boolean {
 }
 
 // Use the same gate verdict for entry and recovery so unreadable status never masquerades as a desktop without bundle support.
-export type MobileWebShellGateVerdict =
+type MobileWebShellGateVerdict =
   // Distinguish dialling from pending status so settling the dial can restart the flow.
   | { readonly kind: 'dialling' }
   | { readonly kind: 'pending' }

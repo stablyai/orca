@@ -2,12 +2,12 @@
 // card kept, with the same run, to the chat the card is in, once ever: the first attempt spends the run
 // in the orchestration database before it sends, and any later one, from any client or after a
 // restart, is refused.
-import { BotRunSendAgainParams } from '../../../../../../shared/rpc-contract/bots-params'
-import type { AgentJournalItemBody } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalAutomationRunNotStartedItem } from '../../../../../../shared/agent-journal-orca-card-items'
-import { readAutomationRunMessage } from '../../../../../../shared/automations/automation-run-message'
-import { runKeyedSerializedOperation } from '../../../../../../shared/concurrency/keyed-serialized-operations'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import { BotRunSendAgainParams } from '#shared/rpc-contract/bots-params'
+import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalAutomationRunNotStartedItem } from '#shared/agent-journal-orca-card-items'
+import { readAutomationRunMessage } from '#shared/automations/automation-run-message'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import { errorMessage } from '#shared/errors/error-message'
 import type { StructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { requireStructuredHost, runtimeBotChats } from '../../../../../bots/chats/bot-chat-session'
 import type { BotRunFields } from '../../../../../bots/runs/bot-run-message-body'
@@ -18,10 +18,10 @@ import { defineMethod, InvalidArgumentError } from '../../../core'
 
 type NotStarted = Omit<AgentJournalAutomationRunNotStartedItem, 'kind'>
 
-export const RUN_ALREADY_SENT = 'This run was already sent again.'
+const RUN_ALREADY_SENT = 'This run was already sent again.'
 
 /** The run's card in this chat, or 'sent' once a message there carries the run. */
-export function runToSendAgain(
+function runToSendAgain(
   bodies: readonly AgentJournalItemBody[],
   runId: string
 ): NotStarted | 'sent' | null {
@@ -56,7 +56,7 @@ async function runBodies(
   ]
 }
 
-export type RunSendAgainDependencies = {
+type RunSendAgainDependencies = {
   host: Pick<StructuredAgentSessionHost, 'conversation'>
   /** Spends the run's one Send again in one durable write; false once it was ever spent. */
   claim: (runId: string, sessionId: string) => boolean
@@ -66,7 +66,7 @@ export type RunSendAgainDependencies = {
 // One Send again per run at a time, so two clicks or two clients read and claim in turn.
 const sending = new Map<string, Promise<void>>()
 
-export function sendRunAgain(
+function sendRunAgain(
   deps: RunSendAgainDependencies,
   input: { botId: string; sessionId: string; runId: string }
 ): Promise<{ sessionId: string }> {

@@ -1,19 +1,12 @@
-import { app, ipcMain, session } from 'electron'
+import { app, BrowserWindow, ipcMain, session } from 'electron'
 import { installServeSimControlOriginPolicy } from '../../emulator/serve-sim-control-origin'
-import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
+import { registerEmulatorHandlerGroup } from './emulator-handler-group'
+import { isTrustedClipboardSender } from '../../window/clipboard/clipboard-ipc-sender-trust'
 import { setAndroidHostClipboard } from '../../emulator/android/android-host-clipboard'
 import {
   setSimulatorHostClipboard,
   stopSimulatorClipboardWatches
 } from '../../emulator/simulator-host-clipboard'
-
-export const EMULATOR_IPC_CHANNELS = [
-  'emulator:frameStreamStart',
-  'emulator:frameStreamStop',
-  'emulator:videoStreamStart',
-  'emulator:videoStreamStop',
-  'emulator:scrcpyKeyboard'
-] as const
 
 export function registerLazyEmulatorHandlers(
   resolveIosVideoStreamUrl: (deviceId: string) => string | null | undefined,
@@ -46,32 +39,24 @@ export function registerLazyEmulatorHandlers(
   setAndroidHostClipboard({ enabled: androidClipboardSyncEnabled, write: writeHostClipboard })
   setSimulatorHostClipboard({ enabled: iosClipboardSyncEnabled, write: writeHostClipboard })
   onIosClipboardSyncTurnedOff(stopSimulatorClipboardWatches)
-  registerLazyIpcHandleGroup(EMULATOR_IPC_CHANNELS, async (ipc) => {
-    const [
-      { registerEmulatorFrameStreamHandlers },
-      { registerEmulatorVideoStreamHandlers },
-      { registerEmulatorScrcpyKeyboardHandler },
-      { pairedForwardAvccUrl }
-    ] = await Promise.all([
-      import('./emulator-frame-stream'),
-      import('./emulator-video-stream'),
-      import('./emulator-scrcpy-keyboard'),
-      import('../../emulator/paired-emulator-video-url')
-    ])
-    registerEmulatorFrameStreamHandlers(resolveIosDeviceForStreamUrl, ipc)
-    registerEmulatorVideoStreamHandlers(
-      (id, streamUrl) => pairedForwardAvccUrl(streamUrl) ?? resolveIosVideoStreamUrl(id),
-      ipc
-    )
-    registerEmulatorScrcpyKeyboardHandler(ipc)
-  })
+  const isWindow = (sender: Electron.WebContents) => !!BrowserWindow.fromWebContents(sender)
+  registerEmulatorHandlerGroup(
+    ipcMain,
+    { isWindow, isTrustedClipboardSender },
+    resolveIosVideoStreamUrl,
+    resolveIosDeviceForStreamUrl,
+    false
+  )
 
-  let touchHandler: ((event: Electron.IpcMainEvent, touch: unknown) => void) | null = null
-  let touchPromise: Promise<(event: Electron.IpcMainEvent, touch: unknown) => void> | null = null
+  let touchHandler: ((touch: unknown) => void) | null = null
+  let touchPromise: Promise<(touch: unknown) => void> | null = null
   ipcMain.removeAllListeners('emulator:scrcpyTouch')
   ipcMain.on('emulator:scrcpyTouch', (event, touch: unknown) => {
+    if (!isWindow(event.sender)) {
+      return
+    }
     if (touchHandler) {
-      touchHandler(event, touch)
+      touchHandler(touch)
       return
     }
     if (!touchPromise) {
@@ -86,7 +71,7 @@ export function registerLazyEmulatorHandlers(
         })
     }
     void touchPromise.then(
-      (handle) => handle(event, touch),
+      (handle) => handle(touch),
       (error: unknown) => console.warn('[emulator] failed to load scrcpy touch handler:', error)
     )
   })

@@ -10,18 +10,17 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { botAgentLabel } from '@/components/bots/core/bot-presentation'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import {
-  firstLookRows,
-  type FirstLookRow
-} from '../../../../../shared/bots/look-around/bot-first-look'
-import { firstLookRowText } from '../../../../../shared/bots/look-around/bot-first-look-words'
-import type { Bot } from '../../../../../shared/bot-types'
-import { botSetupSteps } from '../../../../../shared/bots/create/bot-setup-steps'
+import { firstLookRows, type FirstLookRow } from '#shared/bots/look-around/bot-first-look'
+import { firstLookRowText } from '#shared/bots/look-around/bot-first-look-words'
+import type { Bot } from '#shared/bot-types'
+import { botSetupSteps } from '#shared/bots/create/bot-setup-steps'
 import {
   nativeChatFirstScreenSignIn,
   type NativeChatFirstScreen
-} from '../../../../../shared/bots/create/bot-first-screen'
+} from '#shared/bots/create/bot-first-screen'
 import { useNativeChatHostSetupView } from '../../native-chat/host-access/native-chat-host-setup'
 import {
   nativeChatSignInNoticeView,
@@ -173,6 +172,7 @@ function BotSetupSteps({
   isVisible: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const { revision, statuses } = useHostAgentCatalogRevision(bot.hostId)
   const agentReady =
     useStructuredAgentSessionHostExecutionPhase(bot.chatSessionId ?? '', botTarget(bot)) === 'ready'
   const { start, reply } = botSetupSteps({
@@ -181,7 +181,9 @@ function BotSetupSteps({
     agentReady,
     refused: firstScreen.refused
   })
-  const agent = botAgentLabel(bot.agent)
+  const agent = recomputeOn([revision, statuses], () =>
+    botAgentLabel(bot.agent, bot.hostId, statuses)
+  )
   const steps = [
     {
       id: 'create',
@@ -277,6 +279,7 @@ export function BotFirstScreen({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const bot = useBotForChat(useNativeChatVisualOwner())
+  const { revision, statuses } = useHostAgentCatalogRevision(bot?.hostId)
   const failed = firstScreen.phase === 'failed'
   const rows = useMemo(() => firstLookRows(firstScreen.turn, failed), [firstScreen.turn, failed])
   if (!bot) {
@@ -300,7 +303,9 @@ export function BotFirstScreen({
             {failed
               ? t('bots.firstScreen.failed', 'Couldn’t finish setting up')
               : t('bots.firstScreen.subtitle', 'Your new bot · runs your {{agent}}', {
-                  agent: botAgentLabel(bot.agent)
+                  agent: recomputeOn([revision, statuses], () =>
+                    botAgentLabel(bot.agent, bot.hostId, statuses)
+                  )
                 })}
           </p>
         </div>

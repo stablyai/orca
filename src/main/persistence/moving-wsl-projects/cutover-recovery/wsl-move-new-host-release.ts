@@ -51,7 +51,7 @@ export type WslMoveNewHostRelease =
   | { kind: 'connect-failed'; message: string }
   | { kind: 'failed'; detail: string }
 
-export type WslMoveNewHostReleasePorts = {
+type WslMoveNewHostReleasePorts = {
   /** Connects the distro's host without booting it; throws when a running one won't connect. */
   readHost: () => Promise<{ environmentId: string; holding: WslMoveHostHolding } | 'stopped' | null>
   readRegistrations: () => Promise<readonly WslDistroRegistration[] | null>

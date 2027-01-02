@@ -1,5 +1,6 @@
 {
   "en_us": {
+    "background": "Working in the background",
     "done": "Done",
     "failed": "Failed",
     "stopped": "Stopped",
@@ -44,6 +45,7 @@
     "Listing": "Listing {{detail}}"
   },
   "zh_cn": {
+    "background": "正在后台处理",
     "done": "完成",
     "failed": "失败",
     "stopped": "已停止",
@@ -88,6 +90,7 @@
     "Listing": "正在列出 {{detail}}"
   },
   "zh_hk": {
+    "background": "正在背景處理",
     "done": "已完成",
     "failed": "失敗",
     "stopped": "已停止",
@@ -132,6 +135,7 @@
     "Listing": "正在列出 {{detail}}"
   },
   "ja_jp": {
+    "background": "バックグラウンドで作業中",
     "done": "完了",
     "failed": "失敗",
     "stopped": "停止",
@@ -176,6 +180,7 @@
     "Listing": "{{detail}} を一覧表示中"
   },
   "ko_kr": {
+    "background": "백그라운드에서 작업 중",
     "done": "완료",
     "failed": "실패",
     "stopped": "중지됨",
@@ -220,6 +225,7 @@
     "Listing": "{{detail}} 나열 중"
   },
   "es_es": {
+    "background": "Trabajando en segundo plano",
     "done": "Completado",
     "failed": "Fallido",
     "stopped": "Detenido",
@@ -264,6 +270,7 @@
     "Listing": "Listando {{detail}}"
   },
   "fr_fr": {
+    "background": "Travail en arrière-plan",
     "done": "Terminé",
     "failed": "Échec",
     "stopped": "Arrêté",
@@ -308,6 +315,7 @@
     "Listing": "Énumération de {{detail}}"
   },
   "pt_br": {
+    "background": "Trabalhando em segundo plano",
     "done": "Concluído",
     "failed": "Falhou",
     "stopped": "Parado",
@@ -352,6 +360,7 @@
     "Listing": "Listando {{detail}}"
   },
   "ru_ru": {
+    "background": "Работа идёт в фоне",
     "done": "Готово",
     "failed": "Ошибка",
     "stopped": "Остановлен",
@@ -396,6 +405,7 @@
     "Listing": "Получает список {{detail}}"
   },
   "de_de": {
+    "background": "Arbeitet im Hintergrund",
     "done": "Erledigt",
     "failed": "Fehlgeschlagen",
     "stopped": "Gestoppt",

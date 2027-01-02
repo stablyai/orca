@@ -147,6 +147,16 @@ export const BotChatsClose = lazyZodSchema(() =>
   })
 )
 
+/** Shares one of the caller's chats with exactly these people who have the bot; nobody, to stop. */
+export const BotChatsShare = lazyZodSchema(() =>
+  z.object({
+    botId: requiredString('Missing bot id'),
+    chatId: requiredString('Missing chat id'),
+    everyone: z.boolean(),
+    accountIds: z.array(z.string().min(1)).max(100)
+  })
+)
+
 /** Every bot with what it is for; run from a bot's chat, that bot is marked as itself. */
 /** `allComputers`: the paired servers' bots too, after this host's own; `withoutChats`: no Chats
  *  line, so no bot's chats are read. */
@@ -160,8 +170,7 @@ export const BotRoster = lazyZodSchema(() =>
 )
 
 /** A new conversation with the bot; `agent` runs it on another of the agents a bot can be.
- *  `newChatId`: a shared teammate's id for this new chat, so their start and their message held while
- *  the host was away open the same one; the owner's starts ignore it. */
+ *  `newChatId` keeps starts with a first message separate until delivery and identifies retries. */
 export const BotSessionStart = lazyZodSchema(() =>
   BotChat.extend({
     agent: BotAgentSchema.optional(),
@@ -194,8 +203,10 @@ export type BotHostUpdates = Omit<BotUpdateParams['updates'], 'setupEdit'> &
     | 'itemActivityMarks'
     | 'shares'
     | 'slackPending'
+    | 'slackRemoved'
     | 'teamsCompanies'
     | 'pluginAccounts'
+    | 'projectByTeammate'
   > & {
     /** Host-only: a wait of this bot's was cancelled. */
     cancelledWait?: BotCancelledWait

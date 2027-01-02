@@ -1,6 +1,7 @@
 // A group's Items filter, as a page in its drawer: which bots, which room (or all their work), and
 // Needs you only, as the desktop's group filter offers them.
-import { ScrollView, View } from 'react-native'
+import { useRef } from 'react'
+import { ScrollView, type ScrollViewInstance, View } from 'react-native'
 import { X } from 'lucide-react-native'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { MobileSwitch } from '../components/controls/MobileSwitch'
@@ -22,6 +23,7 @@ export function MobileBotGroupItemsFilter({
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const list = useRef<ScrollViewInstance>(null)
   const { members, botIds, setBotIds, needsYouOnly, setNeedsYouOnly, clearFilter } = read
   return (
     <View style={styles.page}>
@@ -33,7 +35,7 @@ export function MobileBotGroupItemsFilter({
         }}
         trailing={{ label: t('common.done', 'Done'), onPress: onDone }}
       />
-      <ScrollView style={styles.root} contentContainerStyle={styles.scrollContent}>
+      <ScrollView ref={list} style={styles.root} contentContainerStyle={styles.scrollContent}>
         <SectionHeader title={t('bots.groups.items.filterShow', 'Show items from')} first />
         <ListGroup>
           <ListRow

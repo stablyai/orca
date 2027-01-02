@@ -27,6 +27,7 @@ import {
   updateStructuredAgentSessionPendingSend,
   type StructuredAgentSessionPendingSend
 } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
+import { markOrcaOpenedChatUsed } from '@/store/native-chat/orca-opened-chats'
 
 export type StructuredAgentSessionAttachmentPreparationControls = {
   onProgress?: () => void
@@ -46,6 +47,7 @@ export type StructuredAgentSessionSendInput = {
   attachments?: readonly StructuredAgentSessionAttachment[]
   /** Asks the host to hold it as a card while the agent works; decided once, at the send. */
   delivery?: 'queue-if-active'
+  writtenBehindTurn?: true
   /** The composer's model and effort for the turn it starts, read once at the send. */
   selection?: Readonly<Record<string, string>>
   options?: Readonly<Record<string, string>>
@@ -131,6 +133,7 @@ export function takeStructuredAgentSessionSendSlot(
     previewUris: attachments.map((attachment) => attachment.previewUri),
     queuedAt: input.now ?? Date.now(),
     ...(input.delivery ? { delivery: input.delivery } : {}),
+    ...(input.writtenBehindTurn ? { writtenBehindTurn: true as const } : {}),
     ...(input.options ? { options: { ...input.options } } : {}),
     ...(input.selection !== undefined ? { selection: { ...input.selection } } : {}),
     ...(input.optionsAgent ? { optionsAgent: input.optionsAgent } : {}),
@@ -152,6 +155,7 @@ export function takeStructuredAgentSessionSendSlot(
     entry.returnOnPageHide = true
     installStructuredAgentSessionSendTeardown()
   }
+  markOrcaOpenedChatUsed(input.sessionId)
   publishStructuredAgentSessionSends(input.sessionId, {
     entries: [...getStructuredAgentSessionPendingSends(input.sessionId), entry],
     // The notice explains text given back to this chat's composer; only its own sends replace it.

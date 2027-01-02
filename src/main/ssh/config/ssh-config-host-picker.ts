@@ -3,9 +3,15 @@ import type {
   SshConfigHostResolution,
   SshConfigHostSummary,
   SshTarget
-} from '../../../shared/remote-runtime/ssh/ssh-types'
-import { SSH_CONFIG_HOST_RESULT_LIMIT } from '../../../shared/remote-runtime/ssh/ssh-types'
-import { normalizeSshConfigAlias } from '../../../shared/remote-runtime/ssh/ssh-config-alias'
+} from '#shared/remote-runtime/ssh/ssh-types'
+import { SSH_CONFIG_HOST_RESULT_LIMIT } from '#shared/remote-runtime/ssh/ssh-types'
+import { normalizeSshConfigAlias } from '#shared/remote-runtime/ssh/ssh-config-alias'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toSearchWords,
+  type ComposedSearchQuery
+} from '#shared/quick-open/quick-open-path-search'
 import { activeSshConfigProxy, loadUserSshConfig, type SshConfigHost } from './ssh-config-parser'
 import { resolveWithSshG, type SshResolvedConfig } from './ssh-g-config-resolution'
 
@@ -32,7 +38,7 @@ export function searchSshConfigHosts(
       [target.configHost, target.label].map(normalizeSshConfigAlias).filter(Boolean)
     )
   )
-  const normalizedQuery = query.trim().toLowerCase()
+  const searchWords = toSearchWords(query)
   const suppressedAliasSet = new Set(suppressedAliases.map(normalizeSshConfigAlias))
   const summaries: SshConfigHostSummary[] = []
   // All that Restore brings back, so neither the limit nor the query applies.
@@ -59,7 +65,7 @@ export function searchSshConfigHosts(
     totalHostCount += 1
     // Match passive import: Add all preserves tombstones.
     newHostCount += alreadyInOrca || suppressedAliasSet.has(normalizedAlias) ? 0 : 1
-    if (!matchesQuery(entry, normalizedQuery)) {
+    if (!matchesQuery(entry, searchWords)) {
       continue
     }
     matchCount += 1
@@ -159,11 +165,7 @@ function toSummary(
   }
 }
 
-function matchesQuery(entry: SshConfigHost, query: string): boolean {
-  return (
-    !query ||
-    entry.host.toLowerCase().includes(query) ||
-    (entry.hostname ?? entry.host).toLowerCase().includes(query) ||
-    (entry.user ?? '').toLowerCase().includes(query)
-  )
+function matchesQuery(entry: SshConfigHost, searchWords: readonly ComposedSearchQuery[]): boolean {
+  const fields = foldSearchText(`${entry.host}\n${entry.hostname ?? ''}\n${entry.user ?? ''}`)
+  return searchWords.every((word) => includesComposedSearchText(fields, word))
 }

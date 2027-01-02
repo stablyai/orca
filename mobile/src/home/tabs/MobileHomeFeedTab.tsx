@@ -73,8 +73,15 @@ export function MobileHomeFeedTab(
   // Each section settles once per launch; a later refresh or reconnect never brings placeholders back.
   const botsDone = useLatch(catalogIn && data.bots.firstListed)
   const activeDone = useLatch(catalogIn && !data.activePending)
-  const { asks, askingBotIds, unfetchedAsks, unfetchedBots, unfetchedItemsByBot, loading } =
-    data.needsYou
+  const {
+    asks,
+    awayAsks,
+    askingBotIds,
+    unfetchedAsks,
+    unfetchedBots,
+    unfetchedItemsByBot,
+    loading
+  } = data.needsYou
   const asksLoading = !botsDone || loading
   // Ready chats render immediately without waiting on bot item reads; FeedSection keeps its last
   // settled height until bot asks also settle (or the wait ends) so Computers never jumps twice.
@@ -184,15 +191,17 @@ export function MobileHomeFeedTab(
               bleed
             >
               <MobileHomeFeedAgents
+                active={props.active}
                 rows={data.activeAgents}
                 pending={!agentsDone}
-                known={data.activeKnown}
+                answers={data.answers}
                 placeholder={activePlaceholder}
                 hosts={data.sortedHosts}
                 handlers={props.agentHandlers}
                 first={!hasBots}
                 onSeeAll={props.onSeeAllAgents}
                 asks={asks}
+                awayAsks={awayAsks}
                 unfetchedAsks={unfetchedAsks}
                 unfetchedBots={unfetchedBots}
                 unfetchedItemsByBot={unfetchedItemsByBot}
@@ -233,6 +242,7 @@ export function MobileHomeFeedTab(
                 onRemove={props.onRemoveHost}
                 now={data.agentList.now}
                 onPairDesktop={props.onPairDesktop}
+                shown={props.active}
               />
             </FeedSection>
             <FeedSection>

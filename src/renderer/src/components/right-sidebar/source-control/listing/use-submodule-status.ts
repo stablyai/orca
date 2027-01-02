@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { requireGitOwnerTarget } from '../sync/worktree-git-owner-target'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
-import { isWslDistroNotRunningRefusal } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
+import { isWslDistroNotRunningRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import {
   sourceControlConnectionId,
   useSourceControlScope,
@@ -24,14 +24,14 @@ import {
   type SubmoduleStatusState
 } from './submodule-expansion'
 
-export type UseSourceControlSubmoduleStatusInput = {
+type UseSourceControlSubmoduleStatusInput = {
   activeWorktreeId: string | null | undefined
   worktreePath: string | null
   activeRepoTarget: RuntimeClientTarget | null
   entries: readonly GitStatusEntry[]
 }
 
-export type UseSourceControlSubmoduleStatusResult = {
+type UseSourceControlSubmoduleStatusResult = {
   expandedSubmoduleKeys: Set<string>
   submoduleStatusByKey: Record<string, SubmoduleStatusState>
   toggleSubmodule: (entry: Pick<GitStatusEntry, 'area' | 'path'>) => void

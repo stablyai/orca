@@ -1,12 +1,12 @@
 import type {
   AutomationRunEvent,
   AutomationRunWebhookCall
-} from '../../shared/automation-event-triggers'
-import { MAX_AUTOMATION_EVENT_TEXT_LENGTH } from '../../shared/automation-event-triggers'
+} from '#shared/automation-event-triggers'
+import { MAX_AUTOMATION_EVENT_TEXT_LENGTH } from '#shared/automation-event-triggers'
 import { TEAMS_ID } from '#shared/connector-bot-teams-contract'
-import { fenceQuotedText } from '../../shared/quoted-text-fence'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
-import { botMembersFrom, type BotMember } from '../../shared/bot-types'
+import { fenceQuotedText } from '#shared/quoted-text-fence'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { botMembersFrom, type BotMember } from '#shared/bot-types'
 
 export const AUTOMATION_EVENT_SOURCE_NAMES: Record<AutomationRunEvent['source'], string> = {
   slack: 'Slack',
@@ -89,7 +89,8 @@ function teamsLines(event: AutomationRunEvent): string[] {
  *  nothing of it yet. */
 export type AutomationEventAsker = 'owner' | 'member' | 'other'
 
-// What GitHub itself reports (a check, a pull request's state, a deployment, an alert): nobody asked.
+// What GitHub itself reports (a check, a pull request's state, a deployment, an alert), and a release,
+// whose notes can be other people's words whoever published it: nobody asked.
 const NO_ASKER_EVENTS = new Set<string>([
   'ci_failed',
   'ci_passed',
@@ -97,7 +98,8 @@ const NO_ASKER_EVENTS = new Set<string>([
   'pr_conflicted',
   'deploy_finished',
   'security_alert',
-  'workflow_finished'
+  'workflow_finished',
+  'release_published'
 ])
 
 export function automationEventAsker(

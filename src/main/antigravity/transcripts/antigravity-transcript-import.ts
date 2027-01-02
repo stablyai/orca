@@ -5,13 +5,13 @@ import {
   directoryTranscriptImport,
   type StructuredAgentTranscriptImport
 } from '../../native-chat/conversation-adoption/structured-agent-cli-conversations'
-import { agentSessionRefusalError } from '../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { agentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import {
   agentSessionAccountHomePath,
   type AgentSessionAccountHome
-} from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { ANTIGRAVITY_ACP_HOME } from '../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
-import { hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+} from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { ANTIGRAVITY_ACP_HOME } from '#shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
+import { hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { isDiscoverableSessionFile } from '../../ai-vault/discovery/session-file-discovery'
 import { isAntigravitySessionSlotTranscriptPath } from '../../ai-vault/scanners/antigravity/session-scanner-antigravity-paths'
 import { ANTIGRAVITY_SESSION_SLOT_SOURCE } from '../../ai-vault/scanners/antigravity/session-scanner-antigravity-sources'

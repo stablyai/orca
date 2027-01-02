@@ -1,5 +1,6 @@
 // A template's detail, pushed inside the templates sheet as the desktop panel shows it; Use template… prefills New bot.
-import { ScrollView, Text, View } from 'react-native'
+import { useRef } from 'react'
+import { ScrollView, Text, View, type ScrollViewInstance } from 'react-native'
 import {
   LIST_ROW_PADDING,
   ListGroup,
@@ -10,17 +11,14 @@ import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import {
-  BOT_CONNECTOR_NAMES,
-  type BotTemplate
-} from '../../../../src/shared/bots/create/bot-templates'
+import { BOT_CONNECTOR_NAMES, type BotTemplate } from '#shared/bots/create/bot-templates'
 import {
   botTemplateEventWords,
   botTemplateScheduleWords,
   botTemplateSkillLine,
   botTemplateSkillName,
   botTemplateWord
-} from '../../../../src/shared/bots/create/bot-template-text'
+} from '#shared/bots/create/bot-template-text'
 import { BOT_HERO_FACE, MobileBotAvatar } from '../avatars/MobileBotAvatar'
 import { MobileBotFormHeader } from '../core/MobileBotFormHeader'
 import { useBotTemplateCategoryLabel } from './mobile-bot-template-labels'
@@ -34,6 +32,7 @@ export function MobileBotTemplateDetail(props: {
   const t = useMobileTranslation()
   const label = useBotTemplateCategoryLabel()
   const { template } = props
+  const page = useRef<ScrollViewInstance>(null)
   return (
     <View style={styles.page}>
       <MobileBotFormHeader
@@ -46,7 +45,7 @@ export function MobileBotTemplateDetail(props: {
           onPress: props.onBack
         }}
       />
-      <ScrollView style={styles.scroll} showsVerticalScrollIndicator={false}>
+      <ScrollView ref={page} style={styles.scroll} showsVerticalScrollIndicator={false}>
         <View style={styles.picture}>
           <MobileBotAvatar avatar={{ kind: 'mascot', id: template.mascot }} size={BOT_HERO_FACE} />
         </View>

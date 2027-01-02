@@ -20,6 +20,8 @@ export type PluginHostPanel = {
   /** The html panel's manifest set `whenHidden: "keep"`. Absent when it did not, and on older
    *  hosts, which close a hidden panel as before. */
   retainWhenHidden?: true
+  /** A full-width page instead of a right-sidebar tab. Absent for tabs, and on older hosts. */
+  placement?: 'page'
 }
 
 /** pending awaits consent; idle defers worker startup; errored exhausted retries or failed startup. */
@@ -55,7 +57,7 @@ export type PluginHostNewFile = {
   icon?: string
 }
 
-export type PluginHostFont = {
+type PluginHostFont = {
   /** The manifest's family name; clients register it as `pluginFontFamilyName`. */
   family: string
   faces: {

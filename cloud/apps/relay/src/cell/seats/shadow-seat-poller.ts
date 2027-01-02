@@ -12,9 +12,9 @@ import {
   reusedIdentityToken
 } from '../../authentication/google-metadata-identity-token.js'
 
-export const SHADOW_SEAT_POLL_MS = 1_000
-export const SHADOW_SEAT_POLL_TIMEOUT_MS = 2_000
-export const SHADOW_SEAT_CELL_LIST_REFRESH_MS = 30_000
+const SHADOW_SEAT_POLL_MS = 1_000
+const SHADOW_SEAT_POLL_TIMEOUT_MS = 2_000
+const SHADOW_SEAT_CELL_LIST_REFRESH_MS = 30_000
 // Google identity tokens live an hour; one per poll would be 26 metadata reads a second.
 const IDENTITY_TOKEN_REUSE_MS = 10 * 60_000
 const SUMMARY_INTERVAL_MS = 60_000
@@ -40,7 +40,7 @@ export type SeatFeedCell = {
   capacityRequests?: number
 }
 
-export type ShadowSeatPollerOptions = {
+type ShadowSeatPollerOptions = {
   listCells: () => Promise<SeatFeedCell[]>
   fetch?: typeof fetch
   identityToken?: (audience: string) => Promise<string>
@@ -88,35 +88,18 @@ export function startShadowSeatPoller(
     ((tokenAudience: string) => googleMetadataIdentityToken(tokenAudience, fetchImpl))
   const directory = new ShadowSeatDirectory()
   const reachability = new CellPollReachability()
-  const withheldLoggedAt = new Map<string, number>()
   const startedAt = now()
   const inFlight = new Set<string>()
-  let cells: SeatFeedCell[] = []
-  let cellsReadAt: number | undefined
-  let cellListInFlight = false
-  let cellListFailures = 0
-  let cellListRetryAt = 0
   let lastSummaryAt = now()
   let stopped = false
 
   const identity = reusedIdentityToken(() => tokenProvider(audience), now, IDENTITY_TOKEN_REUSE_MS)
-
-  const refreshCells = async (): Promise<void> => {
-    if (cellListInFlight) {
-      return
-    }
-    if (cellsReadAt !== undefined && now() - cellsReadAt < SHADOW_SEAT_CELL_LIST_REFRESH_MS) {
-      return
-    }
-    if (now() < cellListRetryAt) {
-      return
-    }
-    cellListInFlight = true
-    try {
-      const readAt = now()
-      const listed = await options.listCells()
-      cells =
-        selection === 'all' ? listed : listed.filter((cell) => selection.includes(cell.cellId))
+  const cellList = createCellList(
+    selection,
+    () => options.listCells(),
+    now,
+    log,
+    (cells, readAt) => {
       directory.setCells(
         cells.map((cell) => cell.cellId),
         cells.filter((cell) => cell.requiredForComplete).map((cell) => cell.cellId),
@@ -130,24 +113,8 @@ export function startShadowSeatPoller(
         }
       )
       reachability.forget(new Set(cells.map((cell) => cell.cellId)))
-      cellsReadAt = now()
-      cellListFailures = 0
-    } catch (error) {
-      // Keep polling last list through DB outages; back off refreshes to protect the three-connection pool.
-      cellListFailures += 1
-      const backoffMs = CELL_LIST_RETRY_BASE_MS * 2 ** (cellListFailures - 1)
-      cellListRetryAt = now() + Math.min(CELL_LIST_RETRY_MAX_MS, backoffMs)
-      log(
-        JSON.stringify({
-          event: 'orca_relay_shadow_seat_cell_list_failed',
-          failures: cellListFailures,
-          reason: error instanceof Error ? error.message : 'unknown'
-        })
-      )
-    } finally {
-      cellListInFlight = false
     }
-  }
+  )
 
   // Returns true when the cell cut the page and the next one should follow at once.
   const fetchPage = async (cell: SeatFeedCell): Promise<boolean> => {
@@ -221,13 +188,13 @@ export function startShadowSeatPoller(
     if (stopped) {
       return
     }
-    const refresh = refreshCells()
+    const refresh = cellList.refresh()
     // Await only the first cell list; later slow refreshes must not skip a poll round.
-    if (cellsReadAt === undefined) {
+    if (!cellList.hasBeenRead()) {
       await refresh
     }
     // A slow cell holds only its own slot; the timer never waits on it.
-    const polls = cells.map((cell) => poll(cell))
+    const polls = cellList.cells().map((cell) => poll(cell))
     if (awaitPolls) {
       await Promise.all([refresh, ...polls])
     }
@@ -250,35 +217,102 @@ export function startShadowSeatPoller(
   timer.unref()
   return {
     directory,
-    cells: () => cells,
+    cells: cellList.cells,
     startedAt,
     tick: () => round(true),
-    deadCellVerdict: (cellId, at) => {
-      // Count peers with feed evidence, plus the candidate: PostgreSQL reserve implies a feed image, even if director restarted after it died.
-      const feedCells = cells.filter((cell) => {
-        if ((cell.capacityRequests ?? 1) <= 0) {
-          return false
-        }
-        if (cell.cellId === cellId) {
-          return true
-        }
-        const state = directory.cellState(cell.cellId)
-        return state?.status !== 'no-feed' && state?.lastLiveAt !== undefined
-      })
-      const verdict = reachability.verdict(cellId, feedCells, at)
-      // A withheld verdict strands that cell's hosts until an operator fences it, so it alerts.
-      if (
-        verdict?.withheld &&
-        at - (withheldLoggedAt.get(cellId) ?? -Infinity) >= WITHHELD_LOG_INTERVAL_MS
-      ) {
-        withheldLoggedAt.set(cellId, at)
-        log(JSON.stringify({ event: 'orca_relay_dead_cell_verdict_withheld', cellId, ...verdict }))
-      }
-      return verdict
-    },
+    deadCellVerdict: createDeadCellVerdicts(directory, reachability, cellList.cells, log),
     stop: () => {
       stopped = true
       clearInterval(timer)
     }
+  }
+}
+
+// The cells to poll, read again every half minute; a failed read keeps the last list.
+function createCellList(
+  selection: 'all' | readonly string[],
+  listCells: () => Promise<SeatFeedCell[]>,
+  now: () => number,
+  log: (line: string) => void,
+  onListed: (cells: readonly SeatFeedCell[], readAt: number) => void
+) {
+  let cells: SeatFeedCell[] = []
+  let lastReadAt: number | undefined
+  let inFlight = false
+  let failures = 0
+  let retryAt = 0
+
+  const refresh = async (): Promise<void> => {
+    if (inFlight) {
+      return
+    }
+    if (lastReadAt !== undefined && now() - lastReadAt < SHADOW_SEAT_CELL_LIST_REFRESH_MS) {
+      return
+    }
+    if (now() < retryAt) {
+      return
+    }
+    inFlight = true
+    try {
+      const readAt = now()
+      const listed = await listCells()
+      cells =
+        selection === 'all' ? listed : listed.filter((cell) => selection.includes(cell.cellId))
+      onListed(cells, readAt)
+      lastReadAt = now()
+      failures = 0
+    } catch (error) {
+      // Keep polling last list through DB outages; back off refreshes to protect the three-connection pool.
+      failures += 1
+      const backoffMs = CELL_LIST_RETRY_BASE_MS * 2 ** (failures - 1)
+      retryAt = now() + Math.min(CELL_LIST_RETRY_MAX_MS, backoffMs)
+      log(
+        JSON.stringify({
+          event: 'orca_relay_shadow_seat_cell_list_failed',
+          failures,
+          reason: error instanceof Error ? error.message : 'unknown'
+        })
+      )
+    } finally {
+      inFlight = false
+    }
+  }
+
+  return {
+    cells: (): readonly SeatFeedCell[] => cells,
+    hasBeenRead: () => lastReadAt !== undefined,
+    refresh
+  }
+}
+
+function createDeadCellVerdicts(
+  directory: ShadowSeatDirectory,
+  reachability: CellPollReachability,
+  cells: () => readonly SeatFeedCell[],
+  log: (line: string) => void
+): ShadowSeatPoller['deadCellVerdict'] {
+  const withheldLoggedAt = new Map<string, number>()
+  return (cellId, at) => {
+    // Count peers with feed evidence, plus the candidate: PostgreSQL reserve implies a feed image, even if director restarted after it died.
+    const feedCells = cells().filter((cell) => {
+      if ((cell.capacityRequests ?? 1) <= 0) {
+        return false
+      }
+      if (cell.cellId === cellId) {
+        return true
+      }
+      const state = directory.cellState(cell.cellId)
+      return state?.status !== 'no-feed' && state?.lastLiveAt !== undefined
+    })
+    const verdict = reachability.verdict(cellId, feedCells, at)
+    // A withheld verdict strands that cell's hosts until an operator fences it, so it alerts.
+    if (
+      verdict?.withheld &&
+      at - (withheldLoggedAt.get(cellId) ?? -Infinity) >= WITHHELD_LOG_INTERVAL_MS
+    ) {
+      withheldLoggedAt.set(cellId, at)
+      log(JSON.stringify({ event: 'orca_relay_dead_cell_verdict_withheld', cellId, ...verdict }))
+    }
+    return verdict
   }
 }

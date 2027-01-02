@@ -4,7 +4,7 @@ import type {
 } from './mobile-hosted-review-service'
 
 import { translate, type Translate } from '../../../i18n/mobile-i18n'
-import { isHostedReviewCreateEligibilityConfirmable } from '../../../../../src/shared/source-control/hosted-review/hosted-review-create-confirmation'
+import { isHostedReviewCreateEligibilityConfirmable } from '#shared/source-control/hosted-review/hosted-review-create-confirmation'
 import { hostedReviewCopy } from './hosted-review-copy'
 
 export function getMobilePrCreateSuccessWarning(
@@ -13,14 +13,14 @@ export function getMobilePrCreateSuccessWarning(
 ): string | undefined {
   const copy = hostedReviewCopy(provider, translate)
   if (outcome.existing) {
-    return outcome.number
+    return outcome.number && provider !== 'gitlab'
       ? translate(
           'sourceControl.prCreate.existingNumber',
           '{{titleLabel}} #{{number}} is already open.',
           { titleLabel: copy.titleLabel, number: outcome.number }
         )
       : translate('sourceControl.prCreate.existing', '{{titleLabel}} is already open.', {
-          titleLabel: copy.titleLabel
+          titleLabel: `${copy.titleLabel}${outcome.number ? ` !${outcome.number}` : ''}`
         })
   }
   if (outcome.linkError) {

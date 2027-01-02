@@ -1,9 +1,9 @@
 import { githubTaskBinding } from '@/lib/work-items/github/github-task-observation'
 import type { AppStoreGet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
-import { getWorkItemCountedTotalPages } from '../../../../../shared/work-items/work-item-pagination'
-import { getTaskSourceCacheScope } from '../../../../../shared/work-items/task-source-context'
-import { isGitHubWorkItemsQueryTooLarge } from '../../../../../shared/github/work-items/work-items-query-bounds'
+import { getWorkItemCountedTotalPages } from '#shared/work-items/work-item-pagination'
+import { getTaskSourceCacheScope } from '#shared/work-items/task-source-context'
+import { isGitHubWorkItemsQueryTooLarge } from '#shared/github/work-items/work-items-query-bounds'
 import { workItemsCacheKey } from '../cache/cache-identity'
 import {
   acquireProviderRequestSlot as acquireWorkItemSlot,

@@ -2,6 +2,7 @@ import {
   classifyWorktreeBaseChange,
   type WorktreeBaseWatchTarget
 } from './worktree-base-directory-event-filter'
+import { isWatchedWorktreeStructureExternalToCreate } from '../../catalog/orca-worktree-mutation-echo'
 import {
   EMPTY_HEAD_IDENTITY_SCOPE,
   mergeHeadIdentityScopes,
@@ -15,6 +16,7 @@ type WorktreeBaseWatcherEvent = {
 
 export type WorktreeBaseCollectedChanges = {
   structureRepoIds: string[]
+  externalStructureRepoIds?: string[]
   gitStatusRepoIds: string[]
   headIdentityRepoIds: string[]
   headMoveRepoIds: string[]
@@ -30,6 +32,7 @@ export function hasCollectedWorktreeBaseChanges(changes: WorktreeBaseCollectedCh
 
 type ChangeBuckets = {
   structureRepoIds: Set<string>
+  externalStructureRepoIds: Set<string>
   gitStatusRepoIds: Set<string>
   headIdentityRepoIds: Set<string>
   headMoveRepoIds: Set<string>
@@ -40,6 +43,7 @@ type ChangeBuckets = {
 function emptyBuckets(): ChangeBuckets {
   return {
     structureRepoIds: new Set<string>(),
+    externalStructureRepoIds: new Set<string>(),
     gitStatusRepoIds: new Set<string>(),
     headIdentityRepoIds: new Set<string>(),
     headMoveRepoIds: new Set<string>(),
@@ -56,6 +60,12 @@ function addMatchingChange(
   const change = classifyWorktreeBaseChange(target, event)
   for (const repoId of change.structureRepoIds) {
     buckets.structureRepoIds.add(repoId)
+    if (
+      change.structureAttribution &&
+      isWatchedWorktreeStructureExternalToCreate(repoId, change.structureAttribution)
+    ) {
+      buckets.externalStructureRepoIds.add(repoId)
+    }
   }
   for (const repoId of change.gitStatusRepoIds) {
     buckets.gitStatusRepoIds.add(repoId)
@@ -76,6 +86,7 @@ function addMatchingChange(
 function toCollectedChanges(buckets: ChangeBuckets): WorktreeBaseCollectedChanges {
   return {
     structureRepoIds: [...buckets.structureRepoIds],
+    externalStructureRepoIds: [...buckets.externalStructureRepoIds],
     gitStatusRepoIds: [...buckets.gitStatusRepoIds],
     headIdentityRepoIds: [...buckets.headIdentityRepoIds],
     headMoveRepoIds: [...buckets.headMoveRepoIds],
