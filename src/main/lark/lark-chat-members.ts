@@ -23,6 +23,8 @@ export type LarkChatNames = ReadonlyMap<string, string>
 type CachedNames = {
   at: number
   failed?: boolean
+  /** Every member was read. */
+  complete?: boolean
   /** Filled page by page. */
   soFar: LarkChatNames
   all: Promise<LarkChatNames>
@@ -85,6 +87,10 @@ export function larkChatMembersWithin(
   return withTimeout(all, waitMs, soFar)
 }
 
+/** Whether the last `larkChatMembersWithin` had everyone: if not, an id it lacks may still be in the chat. */
+export const larkChatMembersComplete = (client: LarkChatClient, chatId: string): boolean =>
+  chatMembers.get(`${client.appId}:${chatId}`)?.complete === true
+
 function loadLarkChatMembers(
   client: LarkChatClient,
   chatId: string,
@@ -103,6 +109,7 @@ function loadLarkChatMembers(
         page = await listLarkChatMemberPage(client, chatId, page?.pageToken)
         page.items.forEach((m) => names.set(m.openId, m.name === m.openId ? '' : m.name))
         if (!page.hasMore || !page.pageToken) {
+          entry.complete = !page.hasMore
           break
         }
       }

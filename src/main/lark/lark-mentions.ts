@@ -2,7 +2,12 @@
 import { shownConnectorName } from '../../shared/connectors/connector-file-line'
 import { blankMarkdown, MARKDOWN_CODE } from '../../shared/markdown/blank-markdown'
 import { unwrapLocalLinks } from '../../shared/markdown/unwrap-local-links'
-import { larkChatMembersWithin, type LarkChatClient, type LarkChatNames } from './lark-chat-members'
+import {
+  larkChatMembersComplete,
+  larkChatMembersWithin,
+  type LarkChatClient,
+  type LarkChatNames
+} from './lark-chat-members'
 import type { LarkInboundMessageEvent } from './lark-ws-events'
 
 const NAMES_MAX_AGE_MS = 60_000
@@ -30,7 +35,14 @@ const HTML_CODE_OR_LINK = /<(code|pre|a|link)\b[^<>]*>[^]*?(?:<\/\1\s*>|$)/gi
  * `markdown` for a card and `message` for a text message, with real tags; `plain` reads each as `@Name`.
  * `file` is `plain` with code as written, only for an attached file: Lark would read a tag anywhere else.
  */
-export type LarkMentionText = { markdown: string; message: string; plain: string; file: string }
+export type LarkMentionText = {
+  markdown: string
+  message: string
+  plain: string
+  file: string
+  /** `ids` are tagged unchecked; `markdown` has them as words, for when Lark refuses the card. */
+  ifRefused?: { markdown: string; ids: string[] }
+}
 
 /** The chat a message goes to, or the one person a DM addressed by open_id reaches. */
 export type LarkMentionPlace =
@@ -52,11 +64,13 @@ export async function larkNamesAt(
 /**
  * Tags only people and bots in the place it goes to: an id from elsewhere and everyone (`all`) stay
  * words, as does a tag in code, a quote or a link. Lark refuses a whole card over one id it can't find.
+ * `tagUnlisted`: while the member list is not complete, an id missing from it is tagged all the same.
  */
 export async function larkMentionText(
   client: LarkChatClient,
   place: LarkMentionPlace,
-  written: string
+  written: string,
+  { tagUnlisted = false } = {}
 ): Promise<LarkMentionText> {
   // Before tags are read: a file name decoded from a link can hold one.
   const text = unwrapLocalLinks(written)
@@ -69,7 +83,13 @@ export async function larkMentionText(
     blankMarkdown(text, NOT_OWN_WORDS)
   ])
   const own = outsideAll.replace(HTML_CODE_OR_LINK, (html) => ' '.repeat(html.length))
-  const render = (form: keyof LarkMentionText): string =>
+  const mayBeThere =
+    tagUnlisted && 'chatId' in place && !larkChatMembersComplete(client, place.chatId)
+  const unlisted = new Set<string>()
+  const render = (
+    form: 'markdown' | 'message' | 'plain' | 'file',
+    listedOnly = !mayBeThere
+  ): string =>
     text.replace(
       TAG,
       (raw: string, escaped, slackId, slackLabel, attributes, label, at: number) => {
@@ -89,20 +109,26 @@ export async function larkMentionText(
           form === 'plain' ||
           form === 'file' ||
           escaped ||
-          !names.has(id) ||
-          !own.startsWith(raw, at)
+          !own.startsWith(raw, at) ||
+          (!names.has(id) && (listedOnly || !OPEN_ID.test(id)))
         ) {
           return `@${name}`
+        }
+        if (!names.has(id)) {
+          unlisted.add(id)
         }
         return form === 'markdown' ? `<at id=${id}></at>` : `<at user_id="${id}">${name}</at>`
       }
     )
-  return {
+  const rendered = {
     markdown: render('markdown'),
     message: render('message'),
     plain: render('plain'),
     file: render('file')
   }
+  return unlisted.size
+    ? { ...rendered, ifRefused: { markdown: render('markdown', true), ids: [...unlisted] } }
+    : rendered
 }
 
 /** Orca's line on whom a message tagged, with the ids the agent tags them by. */

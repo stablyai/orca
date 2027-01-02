@@ -128,7 +128,10 @@ export function formatCoreActionResult(
     case 'react':
       return result.target ? refViewLine(result.target) : 'Done.'
     case 'edit':
-      return result.target ? `Edited: ${result.target.ref}` : 'Edited.'
+      return [
+        result.target ? `Edited: ${result.target.ref}` : 'Edited.',
+        ...orNothing(result.note)
+      ].join('\n')
     case 'delete':
       return result.target ? `Deleted: ${result.target.ref}` : 'Deleted.'
   }

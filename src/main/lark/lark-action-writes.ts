@@ -21,6 +21,7 @@ import {
 import { larkConversationExternalId } from './lark-message-text'
 import { larkChatIsGroup } from './lark-chat-members'
 import { larkMentionText } from './lark-mentions'
+import { larkDeliveryCard, sendTaggedLarkCard } from './lark-tagged-card'
 import { checkNotLarkWaking } from './lark-action-waking-guard'
 
 export { checkNotLarkWaking }
@@ -160,6 +161,8 @@ export async function noteLarkPost(
   }
 }
 
+const everyoneFirst = (markdown: string): string => `<at id=all></at>\n\n${markdown}`
+
 export async function handleLarkPost(
   host: LarkActionHost,
   dest: ParsedLarkRef,
@@ -199,12 +202,16 @@ export async function handleLarkPost(
         message: '--everyone works only in a Feishu / Lark group. Nothing sent.'
       }
     }
-    const words = await larkMentionText(client, target, rawText)
+    const words = await larkMentionText(client, target, rawText, { tagUnlisted: true })
     const text = everyone
       ? {
           ...words,
-          markdown: `<at id=all></at>\n\n${words.markdown}`,
-          plain: `@All ${words.plain}`
+          markdown: everyoneFirst(words.markdown),
+          plain: `@All ${words.plain}`,
+          ifRefused: words.ifRefused && {
+            ...words.ifRefused,
+            markdown: everyoneFirst(words.ifRefused.markdown)
+          }
         }
       : words
     const delivery = await prepareAnswerDelivery(text)
@@ -220,21 +227,29 @@ export async function handleLarkPost(
     if (aborted) {
       return aborted
     }
+    const sendCard = (part?: string) =>
+      sendTaggedLarkCard(
+        text,
+        larkDeliveryCard(delivery),
+        (card) =>
+          sendLarkToDestination(
+            host,
+            client,
+            target,
+            'interactive',
+            card,
+            larkActionUuid(args.postId, part),
+            context.signal,
+            everyone
+          ),
+        context.signal
+      )
     if (delivery.mode === 'card') {
       writeAttempted = true
-      const sent = await sendLarkToDestination(
-        host,
-        client,
-        target,
-        'interactive',
-        delivery.card,
-        larkActionUuid(args.postId),
-        context.signal,
-        everyone
-      )
+      const { sent, note } = await sendCard()
       recordLarkSentReply(sent.messageId, text.plain)
       await noteLarkPost(host, dest, target, sent, text.plain, context)
-      return { ok: true, result: { target: { ref: larkPostedRef(dest, sent), label } } }
+      return { ok: true, result: { target: { ref: larkPostedRef(dest, sent), label }, note } }
     }
     const uploaded = await client.uploadFile({
       fileName: delivery.fileName,
@@ -268,17 +283,9 @@ export async function handleLarkPost(
     if (context.signal?.aborted) {
       throw new LarkActionAbortedError()
     }
-    const cardSent = await sendLarkToDestination(
-      host,
-      client,
-      target,
-      'interactive',
-      delivery.summaryCard,
-      larkActionUuid(args.postId, 'c'),
-      context.signal
-    )
+    const { sent: cardSent, note } = await sendCard('c')
     recordLarkSentReply(cardSent.messageId, text.plain)
-    return { ok: true, result: { target: { ref: larkPostedRef(dest, cardSent), label } } }
+    return { ok: true, result: { target: { ref: larkPostedRef(dest, cardSent), label }, note } }
   } catch (error) {
     const mapped =
       error instanceof LarkActionAbortedError

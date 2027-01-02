@@ -19,6 +19,7 @@ import {
   type ParsedLarkRef
 } from './lark-action-refs'
 import { larkMentionText } from './lark-mentions'
+import { larkDeliveryCard, sendTaggedLarkCard } from './lark-tagged-card'
 import {
   checkNotLarkWaking,
   LarkActionAbortedError,
@@ -74,6 +75,7 @@ export async function handleLarkAttach(
   let commentFileSent = false
   let commentPosted = false
   let sendAttempted = false
+  let note: string | undefined
   try {
     const target = await resolveLarkDeliveryTarget(host, client, dest)
     if ('ok' in target) {
@@ -99,7 +101,7 @@ export async function handleLarkAttach(
     const file = prepared.item
     const comment = args.text?.trim()
     if (comment) {
-      const text = await larkMentionText(client, target, comment)
+      const text = await larkMentionText(client, target, comment, { tagUnlisted: true })
       const delivery = await prepareAnswerDelivery(text)
       const abortedAfterLookup = abortedLarkAction(context.signal)
       if (abortedAfterLookup) {
@@ -139,21 +141,27 @@ export async function handleLarkAttach(
           throw new LarkActionAbortedError()
         }
       }
-      const card = delivery.mode === 'card' ? delivery.card : delivery.summaryCard
       // Mark attempted before sending the comment so a 5xx/timeout returns post_uncertain, never "Nothing sent".
       sendAttempted = true
-      const note = await sendLarkToDestination(
-        host,
-        client,
-        target,
-        'interactive',
-        card,
-        larkActionUuid(args.postId, 't'),
+      const posted = await sendTaggedLarkCard(
+        text,
+        larkDeliveryCard(delivery),
+        (card) =>
+          sendLarkToDestination(
+            host,
+            client,
+            target,
+            'interactive',
+            card,
+            larkActionUuid(args.postId, 't'),
+            context.signal
+          ),
         context.signal
       )
-      recordLarkSentReply(note.messageId, text.plain)
+      note = posted.note
+      recordLarkSentReply(posted.sent.messageId, text.plain)
       if (!commentFileSent) {
-        await noteLarkPost(host, dest, target, note, text.plain, context)
+        await noteLarkPost(host, dest, target, posted.sent, text.plain, context)
       }
       commentPosted = true
       if (context.signal?.aborted) {
@@ -203,7 +211,7 @@ export async function handleLarkAttach(
       return commentPosted ? withCommentAlreadyPosted(sent) : sent
     }
     await noteLarkPost(host, dest, target, sent, botSentFilesText([file]), context)
-    return { ok: true, result: { target: { ref: larkPostedRef(dest, sent), label } } }
+    return { ok: true, result: { target: { ref: larkPostedRef(dest, sent), label }, note } }
   } catch (error) {
     const mapped =
       error instanceof LarkActionAbortedError

@@ -138,6 +138,19 @@ describe('Feishu/Lark tags in what a bot writes', () => {
     expect(cards(h).at(-1)).toEqual({ text: '<at id=all></at>\n\n@all', summary: '@All @all' })
   })
 
+  it('still notifies someone in the group when its member list cannot be read', async () => {
+    const h = await start([], { httpStatus: 503, code: 1, msg: 'busy' })
+    expect(await post(h, `Ready <@${SAM}>`)).toMatchObject({ ok: true })
+    expect(cards(h).at(-1)!.text).toBe(`Ready <at id=${SAM}></at>`)
+
+    const sent = await post(h, `Ready <@${SAM}> <@${OUTSIDER}|Nora>`)
+    expect(cards(h).at(-1)!.text).toBe(`Ready @${SAM} @Nora`)
+    expect(sent).toMatchObject({
+      ok: true,
+      result: { note: expect.stringContaining(`${SAM}, ${OUTSIDER}`) }
+    })
+  })
+
   const TAG = `<@${SAM}>`
   const NATIVE = `<at id=${SAM}></at>`
   it.each([
