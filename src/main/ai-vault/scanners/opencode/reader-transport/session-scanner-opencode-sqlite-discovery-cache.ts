@@ -27,8 +27,17 @@ type CachedStoredIdsEntry = {
 const listCache = new Map<string, CachedListEntry>()
 const storedIdsCache = new Map<string, CachedStoredIdsEntry>()
 
-function cloneCandidates(candidates: readonly SessionFileCandidate[]): SessionFileCandidate[] {
-  return candidates.map((candidate) => ({ ...candidate, file: { ...candidate.file } }))
+function canUseFileStampCache(dbPath: string): boolean {
+  return process.platform !== 'win32' && !/^[\\/]{2}/.test(dbPath)
+}
+
+function appendClonedCandidates(
+  target: SessionFileCandidate[],
+  candidates: readonly SessionFileCandidate[]
+): void {
+  for (const candidate of candidates) {
+    target.push({ ...candidate, file: { ...candidate.file } })
+  }
 }
 
 function listCacheKey(
@@ -156,6 +165,13 @@ export async function listOpenCodeSqliteSessionsCached(args: {
   }
   const combined: SessionFileCandidate[] = []
   for (const dbPath of args.dbPaths) {
+    if (!canUseFileStampCache(dbPath)) {
+      const dbIssues: AiVaultScanIssue[] = []
+      const rows = await args.readDb(dbPath, dbIssues)
+      issues.push(...dbIssues)
+      appendClonedCandidates(combined, rows)
+      continue
+    }
     const key = listCacheKey(args.agent, dbPath, args.limit, args.scopePaths)
     const stampBefore = readSqliteFileStamp(dbPath)
     const tokenBefore = stampBefore?.token ?? null
@@ -163,7 +179,7 @@ export async function listOpenCodeSqliteSessionsCached(args: {
     if (cached && cached.fileStampToken === tokenBefore) {
       listCache.delete(key)
       listCache.set(key, cached)
-      combined.push(...cloneCandidates(cached.candidates))
+      appendClonedCandidates(combined, cached.candidates)
       continue
     }
     evictStaleForDbPath(dbPath, tokenBefore)
@@ -181,7 +197,7 @@ export async function listOpenCodeSqliteSessionsCached(args: {
     } else if (tokenBefore !== null && readSqliteFileStamp(dbPath)?.token === tokenBefore) {
       saveListCache(key, dbPath, tokenBefore, rows)
     }
-    combined.push(...cloneCandidates(rows))
+    appendClonedCandidates(combined, rows)
   }
   const candidates =
     args.dbPaths.length > 1 ? mergeMultiDbCandidates(args.agent, combined) : combined
@@ -194,6 +210,9 @@ export function readStoredOpenCodeSessionIdsCached(args: {
   sessionIds: readonly string[]
   readIds: (dbPath: string, sessionIds: readonly string[]) => string[]
 }): string[] {
+  if (!canUseFileStampCache(args.dbPath)) {
+    return args.readIds(args.dbPath, args.sessionIds).slice()
+  }
   const key = storedIdsCacheKey(args.dbPath, args.sessionIds)
   const stampBefore = readSqliteFileStamp(args.dbPath)
   const tokenBefore = stampBefore?.token ?? null
