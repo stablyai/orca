@@ -112,11 +112,14 @@ export async function addLocalWorktreeCheckout(
   if (listingComplete) {
     timing.recordWorktreeCount(worktrees.length)
   }
+  // macOS Git may store another spelling of the requested name; a hook may leave an unrelated branch.
+  const isRequestedBranch =
+    created.branch.normalize('NFC') === `refs/heads/${branchName}`.normalize('NFC')
+  const ownerBranch = isRequestedBranch ? created.branch : branchName
   return {
     addResult,
-    // macOS Git composes the name it is given, so save the one it stored.
     configuredPushTarget:
-      configuredPushTarget && pushTargetWithLocalBranch(configuredPushTarget, created.branch),
+      configuredPushTarget && pushTargetWithLocalBranch(configuredPushTarget, ownerBranch),
     created,
     worktrees,
     listingComplete

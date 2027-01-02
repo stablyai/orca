@@ -537,6 +537,40 @@ describe('derived branch namespace conflicts with real Git', () => {
 })
 
 describe('push target owner with real Git', () => {
+  const checkoutForReview = async (
+    f: Awaited<ReturnType<typeof fixture>>,
+    worktreePath: string,
+    branchName: string
+  ) => {
+    const { configuredPushTarget } = await addLocalWorktreeCheckout({
+      repo: { id: 'repo', path: f.repoPath, displayName: 'Repo', badgeColor: '', addedAt: 0 },
+      store: { addRetiredWorktreeName: () => {} },
+      settings: {
+        workspaceDir: f.workspaceRoot,
+        nestWorkspaces: false,
+        refreshLocalBaseRefOnWorktreeCreate: false
+      },
+      workspaceRoot: f.workspaceRoot,
+      worktreePath,
+      branchName,
+      branchIntent: undefined,
+      checkoutExistingBranch: false,
+      baseBranch: f.initialTip,
+      remoteTrackingBase: null,
+      verifiedBase: undefined,
+      sparseDirectories: [],
+      pushTarget: { remoteName: 'origin', branchName },
+      generatedNameToRetire: undefined,
+      gitOptions: {},
+      onCheckoutProgress: undefined,
+      allowPreparedCheckout: false,
+      pathExists: runtimePathExists,
+      rearm: { fire: () => {} },
+      timing: createWorktreeCreateTimingRecorder()
+    })
+    return configuredPushTarget
+  }
+
   it.skipIf(process.platform === 'win32')(
     'saves the branch name macOS Git stored instead of the one requested',
     async () => {
@@ -559,34 +593,25 @@ process.exit(run.status ?? 1)
       }
       const worktreePath = join(f.root, 'review')
       const requested = 'cafe\u0301'
-      const { configuredPushTarget } = await addLocalWorktreeCheckout({
-        repo: { id: 'repo', path: f.repoPath, displayName: 'Repo', badgeColor: '', addedAt: 0 },
-        store: { addRetiredWorktreeName: () => {} },
-        settings: {
-          workspaceDir: f.workspaceRoot,
-          nestWorkspaces: false,
-          refreshLocalBaseRefOnWorktreeCreate: false
-        },
-        workspaceRoot: f.workspaceRoot,
-        worktreePath,
-        branchName: requested,
-        branchIntent: undefined,
-        checkoutExistingBranch: false,
-        baseBranch: f.initialTip,
-        remoteTrackingBase: null,
-        verifiedBase: undefined,
-        sparseDirectories: [],
-        pushTarget: { remoteName: 'origin', branchName: requested },
-        generatedNameToRetire: undefined,
-        gitOptions: {},
-        onCheckoutProgress: undefined,
-        allowPreparedCheckout: false,
-        pathExists: runtimePathExists,
-        rearm: { fire: () => {} },
-        timing: createWorktreeCreateTimingRecorder()
-      })
+      const configuredPushTarget = await checkoutForReview(f, worktreePath, requested)
       expect(configuredPushTarget?.localBranchName).toBe('caf\u00e9')
       expect(await git(worktreePath, 'symbolic-ref', '--short', 'HEAD')).toBe('caf\u00e9')
     }
   )
+
+  it('keeps the requested branch as owner when a hook checks out another one', async () => {
+    const f = await fixture()
+    const hooks = join(f.root, 'hooks')
+    await mkdir(hooks)
+    await writeFile(
+      join(hooks, 'post-checkout'),
+      '#!/bin/sh\ngit -c core.hooksPath=/dev/null checkout --quiet -b hooked\n',
+      { mode: 0o755 }
+    )
+    await git(f.repoPath, 'config', 'core.hooksPath', hooks)
+    const worktreePath = join(f.root, 'review')
+    const configuredPushTarget = await checkoutForReview(f, worktreePath, 'fix')
+    expect(await git(worktreePath, 'symbolic-ref', '--short', 'HEAD')).toBe('hooked')
+    expect(configuredPushTarget?.localBranchName).toBe('fix')
+  })
 })
