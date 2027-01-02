@@ -152,7 +152,9 @@ export class MobileRelaySessionEstablisher {
       this.pendingLookupNext ||= pendingToken !== undefined && credential.token !== pendingToken
       directorRefusal = result.error
     }
-    const verdictless = relayHostReachabilityForFailure(lastError) === 'connecting'
+    const lastVerdict = relayHostReachabilityForFailure(lastError)
+    // Not reaching the cell takes back no refusal from earlier in the attempt.
+    const verdictless = lastVerdict === 'connecting' || lastVerdict === 'unreachable'
     return {
       outcome: 'failed',
       error: lastError,
