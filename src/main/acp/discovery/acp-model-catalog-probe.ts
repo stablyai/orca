@@ -295,7 +295,6 @@ export function createAcpModelCatalogProbe(
               coverage.offlineFallback = true
             }
           } else {
-            const startedAt = Date.now()
             models = await runAgentModelCatalogSession(
               () => gate.retain((deps.connect ?? connectAcp)(launch, connectionOptions)),
               async (connection) => {
@@ -304,9 +303,7 @@ export function createAcpModelCatalogProbe(
                 observeAcpForkSupport(spec.agent, initialized)
                 gate.sessionStarted()
                 const listed = await listing.read(initialized, connection)
-                if (
-                  await listing.isOfflineFallback?.(initialized, { env, homePath: cwd, startedAt })
-                ) {
+                if (listing.isOfflineFallback?.(initialized)) {
                   coverage.offlineFallback = true
                 }
                 return listed

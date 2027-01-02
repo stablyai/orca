@@ -1,39 +1,28 @@
-// A signed-in Grok 1.x that can't refetch an old models_cache.json still answers, with its short built-in list.
+// A Grok that can't reach its model server still answers, with a short built-in list and no error.
 
-import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
-import { resolveGrokHomeDir } from '#shared/agent-hook-listener/providers/grok/grok-session-paths'
 import type { InitializeResponse } from '../acp/generated/acp-protocol.generated'
 
-const GROK_MODELS_CACHE_TTL_MS = 5 * 60_000
-
-const signedInSchema = lazyZodSchema(() =>
-  z.object({ agentVersion: z.string(), defaultAuthMethodId: z.literal('cached_token') })
+// Only built-in rows name their levels "High Effort"; served rows say "High" and list their windows.
+const builtInRowSchema = lazyZodSchema(() =>
+  z.object({
+    modelId: z.string().startsWith('grok-'),
+    _meta: z.object({
+      contextWindows: z.undefined().optional(),
+      reasoningEfforts: z.array(z.object({ label: z.string().endsWith(' Effort') })).min(1)
+    })
+  })
 )
-const modelsCacheSchema = lazyZodSchema(() =>
-  z.object({ fetched_at: z.string(), grok_version: z.string(), auth_method: z.literal('session') })
+const modelStateSchema = lazyZodSchema(() =>
+  z.object({ modelState: z.object({ availableModels: z.array(z.unknown()) }) })
 )
 
-/** Whether the list came from Grok's built-in rows: its cache was already stale at `startedAt` and still is. */
-export async function isGrokOfflineModelList(
-  initialized: InitializeResponse,
-  launch: { env: Readonly<Record<string, string>>; homePath: string; startedAt: number }
-): Promise<boolean> {
-  const signedIn = signedInSchema.safeParse(initialized._meta)
-  if (!signedIn.success) {
-    return false
-  }
-  const file = join(resolveGrokHomeDir(launch.env, launch.homePath), 'models_cache.json')
-  try {
-    const cache = modelsCacheSchema.parse(JSON.parse(await readFile(file, 'utf8')))
-    // Another release's file (1.x's, beside 2.x) says nothing about this listing.
-    return (
-      cache.grok_version === signedIn.data.agentVersion &&
-      launch.startedAt - Date.parse(cache.fetched_at) > GROK_MODELS_CACHE_TTL_MS
-    )
-  } catch {
-    return false
-  }
+/** Whether Grok answered from its built-in rows, which say nothing about the account's models. */
+export function isGrokOfflineModelList(initialized: InitializeResponse): boolean {
+  const state = modelStateSchema.safeParse(initialized._meta)
+  return (
+    state.success &&
+    state.data.modelState.availableModels.some((row) => builtInRowSchema.safeParse(row).success)
+  )
 }

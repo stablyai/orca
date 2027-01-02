@@ -119,10 +119,7 @@ export type AcpModelDiscovery =
       ): Promise<AgentSessionModelOption[]>
       listingNamesConfiguredModel: boolean
       /** The agent answered with built-in rows because it couldn't reach its model server. */
-      isOfflineFallback?(
-        initialized: InitializeResponse,
-        launch: { env: Readonly<Record<string, string>>; homePath: string; startedAt: number }
-      ): Promise<boolean>
+      isOfflineFallback?(initialized: InitializeResponse): boolean
     }
   | {
       kind: 'command'
