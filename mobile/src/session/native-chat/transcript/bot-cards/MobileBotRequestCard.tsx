@@ -16,6 +16,7 @@ import {
   type BotRequestCard,
   type BotRequestCardReading
 } from '#shared/bots/requests/bot-request-card'
+import { botChangeConcerns, readBotChangeScope } from '#shared/bots/core/bot-change-scope'
 import type { PhoneBot } from '../../../../bots/core/host-bots-operations'
 import { mobileBotAvatarSource } from '../../../../bots/host-bot-row-facts'
 import { useHostBotStatus } from '../../../../bots/core/host-bot-store'
@@ -49,7 +50,11 @@ import { botRequestOutcomeRead } from './mobile-bot-card-operations'
 import { foldMobileBotRequestMail } from './mobile-bot-request-folded-mail'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 
-const UNREAD: Pick<BotRequestCardReading, 'outcome' | 'answer' | 'chatId' | 'delivered'> = {
+type RequestReading = Pick<
+  BotRequestCardReading,
+  'outcome' | 'answer' | 'progress' | 'chatId' | 'delivered'
+>
+const UNREAD: RequestReading = {
   outcome: null,
   answer: null,
   chatId: null
@@ -60,12 +65,15 @@ const UNREAD: Pick<BotRequestCardReading, 'outcome' | 'answer' | 'chatId' | 'del
  *  bot change and returned peer mail there, until no answer can follow, as the desktop does. */
 function useRequestReading(
   client: RpcClient | null,
-  messageId: string | undefined,
+  card: BotRequestCard,
   rereadKey: string,
-  onClient = false,
   sentAt: number | null = null
-): Pick<BotRequestCardReading, 'outcome' | 'answer' | 'chatId' | 'delivered'> {
+): RequestReading {
+  const { messageId } = card
+  const onClient = Boolean(card.client)
   const [reading, setReading] = useState(UNREAD)
+  const handoffBot =
+    !onClient && card.purpose === 'handoff' && reading.outcome === null ? card.toBotId : null
   const settled = onClient
     ? reading.outcome !== null
     : reading.outcome === 'answered' && reading.answer !== null
@@ -74,17 +82,20 @@ function useRequestReading(
     if (ended || !messageId || !client) {
       return
     }
-    let live = true
-    const read = (): void =>
+    let latest: symbol | undefined
+    const read = (): void => {
+      const version = Symbol()
+      latest = version
       void botRequestOutcomeRead
         .request(client, onClient ? { messageId, onClient } : { messageId })
         .then((response) => {
           const result = botRequestOutcomeRead.interpret(response)
           foldMobileBotRequestMail(result.mailIds ?? [])
-          if (live) {
+          if (version === latest) {
             setReading({
               outcome: result.outcome,
               answer: result.answer,
+              progress: result.progress,
               chatId: result.chatId ?? null,
               delivered: result.delivered
             })
@@ -92,27 +103,34 @@ function useRequestReading(
         })
         // Unread, the card shows what it was sent with; the next change reads again.
         .catch(() => {})
-    if (!onClient) {
+    }
+    if (!onClient && !handoffBot) {
       read()
       return () => {
-        live = false
+        latest = undefined
       }
     }
-    // Its answer comes back as peer mail, also on a host with no bots to announce a change.
+    // A paired answer comes back as peer mail. Local progress changes only the handoff card.
     const stop = subscribeSharedClientEvents(client, (event) => {
       if (
         event.type === 'ready' ||
-        event.type === 'botsChanged' ||
-        event.type === 'peerMailReturned'
+        (onClient && event.type === 'peerMailReturned') ||
+        (event.type === 'botsChanged' &&
+          (onClient ||
+            (handoffBot &&
+              botChangeConcerns(readBotChangeScope(event), {
+                botId: handoffBot,
+                kinds: ['requests']
+              }))))
       ) {
         read()
       }
     })
     return () => {
-      live = false
+      latest = undefined
       stop()
     }
-  }, [client, messageId, rereadKey, settled, sentAt, onClient])
+  }, [client, messageId, rereadKey, settled, sentAt, onClient, handoffBot])
   return reading
 }
 
@@ -149,6 +167,7 @@ type RequestFace = {
   preview: string | null
   /** How it stands, at the line's end, where a long name can't push it out. */
   state?: string | null
+  announceProgress?: boolean
   /** Spoken alongside the row when it isn't already the preview (e.g. the question once answered). */
   subject?: string | null
   /** Didn't go, and why. */
@@ -168,6 +187,7 @@ function MobileBotRequestFace({
   title,
   preview,
   state,
+  announceProgress,
   subject,
   failure,
   timestamp,
@@ -198,6 +218,7 @@ function MobileBotRequestFace({
         trailing={failed ? null : state}
         onPress={opens ? sheet.show : undefined}
         accessibilityLabel={failed ? undefined : accessibilityLabel}
+        accessibilityLiveRegion={announceProgress ? 'polite' : undefined}
         fontScale={fontScale}
         testID={testID}
       />
@@ -269,7 +290,7 @@ function ClientAskRequestRow({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const host = useMobileBotCardHost()
-  const reading = useRequestReading(host?.client ?? null, card.messageId, '', true, timestamp)
+  const reading = useRequestReading(host?.client ?? null, card, '', timestamp)
   // Only the paired computer's own chats name its hosts as the phone does.
   const relays = useRouteCapability(MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY) && !host?.executionHost
   const bot = useAskedBot(
@@ -381,11 +402,12 @@ function HostBotRequestRow({
   const status = useHostBotStatus(hostKey, card.toBotId)
   const reading = useRequestReading(
     host?.client ?? null,
-    card.messageId,
+    card,
     `${status}:${bot?.paused}:${bot?.chatSessionId}`
   )
   const view = botRequestCardView(card, reading, status ?? '', mobileBotRequestSay(t))
   const answerLine = useAnswerLine(view.answer)
+  const detail = view.answer ?? view.progress
   const name = bot?.name ?? card.toBotName
   const text = scaledType(typography.bodySize, fontScale)
   // The request's own chat when the host names one other than Home; else Home.
@@ -413,8 +435,9 @@ function HostBotRequestRow({
           ? `${name} ${t('components.native-chat.botRequest.answered', 'answered')}`
           : `${view.heading} ${name}`
       }
-      preview={answerLine ?? (subject || null)}
-      state={view.answer ? null : stands}
+      preview={answerLine ?? view.progress ?? (subject || null)}
+      announceProgress={waiting && card.purpose === 'handoff'}
+      state={detail ? null : stands}
       subject={subject}
       failure={view.sent ? null : view.line.replace(/\.$/, '')}
       timestamp={timestamp}
@@ -422,17 +445,17 @@ function HostBotRequestRow({
       fontScale={fontScale}
       details={
         view.sent ? (
-          view.answer || openChat || subject ? (
+          detail || openChat || subject ? (
             (close: MobileNativeChatSheetClose) => (
               <>
                 {subject ? (
-                  <Text selectable style={[view.answer ? styles.subject : styles.answer, text]}>
+                  <Text selectable style={[detail ? styles.subject : styles.answer, text]}>
                     {subject}
                   </Text>
                 ) : null}
-                {view.answer ? (
+                {detail ? (
                   <Text selectable style={[styles.answer, text]}>
-                    {view.answer}
+                    {detail}
                   </Text>
                 ) : null}
                 {openChat ? (

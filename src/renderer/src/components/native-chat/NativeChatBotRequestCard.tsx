@@ -2,6 +2,7 @@
 // to, which kind, and its answer or why it wasn't sent, read from Orca's record as that bot's chat changes.
 import { cn } from '@/lib/class-names'
 import { callBotRpc } from '@/lib/bot-hosts'
+import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { useEffect, useState } from 'react'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { translate } from '@/i18n/i18n'
@@ -38,6 +39,8 @@ const COPY = BOT_REQUEST_CARD_COPY
 const PIECES: Record<keyof typeof COPY, (values?: BotCardCopyValues) => string> = {
   notSentTo: () => translate('components.native-chat.botRequest.notSentTo', COPY.notSentTo),
   ...sentRequestCopy,
+  progress: (values) =>
+    translate('components.native-chat.botRequest.progress', COPY.progress, values),
   paused: (values) => translate('components.native-chat.botRequest.paused', COPY.paused, values),
   botsOff: () => translate('components.native-chat.botRequest.botsOff', COPY.botsOff),
   couldNotTake: (values) =>
@@ -51,17 +54,18 @@ const NOT_READ: BotRequestCardReading = { outcome: null, answer: null, mailIds: 
 const lastReadings = new BoundedMap<string, BotRequestCardReading>({
   maxEntries: 256,
   maxBytes: 4_000_000,
-  sizeOf: (reading) => (reading.answer?.length ?? 0) * 2
+  sizeOf: (reading) => ((reading.answer?.length ?? 0) + (reading.progress?.length ?? 0)) * 2
 })
 
 /** Nothing to read for a request Orca refused to send. */
 function useOutcome(
   bot: Bot,
-  messageId: string | undefined,
+  card: BotRequestCard,
   status: string,
   sentAt: number | null
 ): BotRequestCardReading {
-  const { hostId } = bot
+  const { hostId, id: botId } = bot
+  const { messageId, purpose } = card
   const readingKey = `${hostId}:${messageId}`
   const [kept] = useState(() => lastReadings.peek(readingKey) ?? NOT_READ)
   const [reading, setReading] = useState<BotRequestCardReading | null>(null)
@@ -72,22 +76,42 @@ function useOutcome(
     if (!messageId || !botRequestCardRereads(settled, sentAt, Date.now())) {
       return
     }
-    let live = true
-    void callBotRpc({ hostId }, 'bots.request.outcome', {
-      messageId
-    })
-      .then((result) => {
-        foldBotRequestMail(result.mailIds ?? [])
-        if (live) {
-          lastReadings.set(readingKey, result)
-          setReading(result)
-        }
-      })
-      .catch(() => {})
-    return () => {
-      live = false
+    let latest: symbol | undefined
+    const read = (): void => {
+      const version = Symbol()
+      latest = version
+      void callBotRpc({ hostId }, 'bots.request.outcome', { messageId })
+        .then((result) => {
+          foldBotRequestMail(result.mailIds ?? [])
+          if (version === latest) {
+            lastReadings.set(readingKey, result)
+            setReading(result)
+          }
+        })
+        .catch(() => {})
     }
-  }, [hostId, messageId, readingKey, settled, sentAt, status, bot.paused, bot.chatSessionId])
+    // Progress changes the card even while the receiving bot stays busy on one turn.
+    const stop =
+      purpose === 'handoff' && !settled
+        ? onBotsChanged(read, hostId, { botId, kinds: ['requests'] })
+        : undefined
+    read()
+    return () => {
+      latest = undefined
+      stop?.()
+    }
+  }, [
+    hostId,
+    botId,
+    messageId,
+    readingKey,
+    purpose,
+    settled,
+    sentAt,
+    status,
+    bot.paused,
+    bot.chatSessionId
+  ])
   return reading ?? kept
 }
 
@@ -147,7 +171,7 @@ function KnownBotRequestCard({
 }): React.JSX.Element {
   const t = useTranslate()
   const status = useWorktreeActivityStatus(folderWorkspaceKey(bot.folderWorkspaceId))
-  const reading = useOutcome(bot, card.messageId, status, timestamp)
+  const reading = useOutcome(bot, card, status, timestamp)
   // The chat the request went to, unless that is Home now; Home until it's known.
   const { chatId } = reading
   const openChat = () =>
@@ -157,52 +181,67 @@ function KnownBotRequestCard({
   // Bot chats fold reply mail into this card; project chats already show the reply separately.
   const answer = view.dot === 'done' && reading.mailIds?.length ? view.answer : null
   const answered = answer && t('components.native-chat.botRequest.answered', 'answered')
-  const line = useAnswerLine(answer) ?? subject
+  const line = useAnswerLine(answer) ?? view.progress ?? subject
   const state =
     view.dot === 'interrupted'
       ? t('components.native-chat.clientAsk.notAnswered', 'Not answered')
       : null
   const words = answered ? `${bot.name} ${answered}` : `${view.heading} ${bot.name}`
   return (
-    <NativeChatEventRow
-      icon={askedBotFace(bot, bot.name)}
-      badge={view.badge}
-      label={[words, line, state].filter(Boolean).join(' · ')}
-      timestamp={timestamp}
-      disclosureKey={cardId ? `bot-request:${cardId}` : undefined}
-      clampDetails={false}
-      details={
-        view.sent ? (
-          botRequestDetails(cardId, subject, view.answer)
-        ) : (
-          <>
-            <p>{view.line}</p>
-            {card.subject ? <p className="text-chat-foreground-faint">{card.subject}</p> : null}
-          </>
-        )
-      }
-    >
-      {answered ? null : <span className="shrink-0">{view.heading}</span>}
-      {view.sent ? (
-        <button
-          type="button"
-          onClick={openChat}
-          title={bot.name}
-          className={cn(
-            NATIVE_CHAT_INLINE_NAME,
-            'rounded-sm underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-          )}
-        >
-          {bot.name}
-        </button>
-      ) : (
-        <span className={NATIVE_CHAT_INLINE_NAME} title={bot.name}>
-          {bot.name}
+    <>
+      {/* Mount before the first note and keep it outside the collapsible details. */}
+      {view.sent && card.purpose === 'handoff' ? (
+        <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+          {view.progress ? `${bot.name} · ${view.progress}` : null}
         </span>
-      )}
-      {answered ? <span className="shrink-0">{answered}</span> : null}
-      <NativeChatRequestSubject subject={line} />
-      {state ? <span className="shrink-0">· {state}</span> : null}
-    </NativeChatEventRow>
+      ) : null}
+      <NativeChatEventRow
+        icon={askedBotFace(bot, bot.name)}
+        badge={view.badge}
+        label={[words, view.progress && subject, line, state].filter(Boolean).join(' · ')}
+        timestamp={timestamp}
+        disclosureKey={cardId ? `bot-request:${cardId}` : undefined}
+        clampDetails={false}
+        details={
+          view.sent ? (
+            view.progress ? (
+              <>
+                {subject ? <p className="text-chat-foreground-faint">{subject}</p> : null}
+                <p className="whitespace-pre-wrap">{view.progress}</p>
+              </>
+            ) : (
+              botRequestDetails(cardId, subject, view.answer)
+            )
+          ) : (
+            <>
+              <p>{view.line}</p>
+              {card.subject ? <p className="text-chat-foreground-faint">{card.subject}</p> : null}
+            </>
+          )
+        }
+      >
+        {answered ? null : <span className="shrink-0">{view.heading}</span>}
+        {view.sent ? (
+          <button
+            type="button"
+            onClick={openChat}
+            title={bot.name}
+            className={cn(
+              NATIVE_CHAT_INLINE_NAME,
+              'rounded-sm underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+            )}
+          >
+            {bot.name}
+          </button>
+        ) : (
+          <span className={NATIVE_CHAT_INLINE_NAME} title={bot.name}>
+            {bot.name}
+          </span>
+        )}
+        {answered ? <span className="shrink-0">{answered}</span> : null}
+        <NativeChatRequestSubject subject={line} />
+        {state ? <span className="shrink-0">· {state}</span> : null}
+      </NativeChatEventRow>
+    </>
   )
 }

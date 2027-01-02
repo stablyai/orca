@@ -30,6 +30,14 @@ const listingQuery = defineHostQuery<HostQueryParams, Answer>({
       if (!key || target.exec !== Host.LOCAL_EXECUTION_HOST_ID) {
         return false
       }
+      // A handoff card update alone leaves the listing unchanged.
+      if (
+        event.type === 'botsChanged' &&
+        event.kinds?.length === 1 &&
+        event.kinds[0] === 'requests'
+      ) {
+        return false
+      }
       const scope = refresh.botsChangeScopeOf(event)
       const owed = pending.get(key) ?? reads.NO_FACTS
       pending.set(key, {

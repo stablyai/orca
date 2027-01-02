@@ -8,6 +8,7 @@ export const BOT_REQUEST_CARD_COPY = {
   notSentTo: 'Not sent to',
   asked: 'Asked',
   handedTo: 'Handed to',
+  progress: 'Progress · {{note}}',
   paused: '{{bot}} is paused.',
   botsOff: 'Bots are off.',
   couldNotTake: "{{bot}} couldn't take it."
@@ -32,6 +33,8 @@ export type BotRequestCardView = {
   badge: 'running' | 'failed' | null
   /** The answer, which the card opens to show. */
   answer: string | null
+  /** Shown while a handoff is still open, without giving it the answered mark. */
+  progress: string | null
   copyText: string
 }
 
@@ -65,7 +68,7 @@ function requestDot(
 
 export function botRequestCardView(
   card: BotRequestCard,
-  reading: Pick<BotRequestCardReading, 'outcome' | 'answer'>,
+  reading: Pick<BotRequestCardReading, 'outcome' | 'answer' | 'progress'>,
   /** The asked bot's workspace activity, for the working or permission dot. */
   activity: string,
   say: BotRequestCardSay
@@ -78,6 +81,10 @@ export function botRequestCardView(
       : undefined
   const line = sent ? card.subject : say(refusal ?? 'couldNotTake', { bot: card.toBotName })
   const answer = reading.answer || null
+  const progress =
+    sent && card.purpose === 'handoff' && reading.outcome === null && !answer && reading.progress
+      ? say('progress', { note: reading.progress })
+      : null
   const dot = requestDot(card, reading.outcome, activity)
   return {
     heading,
@@ -86,7 +93,8 @@ export function botRequestCardView(
     dot,
     badge: !sent ? 'failed' : dot === 'working' || dot === 'permission' ? 'running' : null,
     answer,
-    copyText: [card.subject, answer].filter(Boolean).join('\n\n')
+    progress,
+    copyText: [card.subject, answer ?? progress].filter(Boolean).join('\n\n')
   }
 }
 

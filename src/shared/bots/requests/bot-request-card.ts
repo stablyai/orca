@@ -52,6 +52,8 @@ type BotRequestCardOutcome = 'answered' | 'posted' | 'unanswered' | 'dropped' | 
 export type BotRequestCardReading = {
   outcome: BotRequestCardOutcome
   answer: string | null
+  /** Latest progress on an open handoff. Absent from older hosts. */
+  progress?: string
   mailIds: string[]
   /** The receiving bot's chat the request was mailed to; absent from hosts before it. */
   chatId?: string | null

@@ -43,6 +43,7 @@ type MobileNativeChatNotificationRowProps = {
   /** Only beside `onPress`: a row with a long press alone would have no way in by keyboard. */
   onLongPress?: () => void
   accessibilityLabel?: string
+  accessibilityLiveRegion?: 'polite'
   fontScale: number
   testID?: string
 }
@@ -60,6 +61,7 @@ export function MobileNativeChatNotificationRow({
   onPress,
   onLongPress,
   accessibilityLabel,
+  accessibilityLiveRegion,
   fontScale,
   testID
 }: MobileNativeChatNotificationRowProps): React.JSX.Element {
@@ -83,6 +85,7 @@ export function MobileNativeChatNotificationRow({
         accessibilityLabel={
           listed && label && !label.includes(listed.full) ? `${label}, ${listed.full}` : label
         }
+        accessibilityLiveRegion={accessibilityLiveRegion}
         disabled={!onPress}
         onPress={onPress}
         onLongPress={onLongPress}
