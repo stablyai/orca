@@ -186,14 +186,15 @@ async function admitTarget(
       `Agent ${orcaSessionId} belongs to a bot group. The CLI can't send to bot group conversations. Open the group's conversation in Orca to send a message instead. Nothing was sent.`
     )
   }
+  const host = await requireInstalledStructuredHost(ctx, sessionId)
   if (sessionTabClosedCheck(store)(sessionId)) {
-    // Mail to it is refused too: a chat that a person closed must not work where nobody sees it.
+    // Mail to it is refused too: a chat that a person closed must not work where nobody sees it. Asked after
+    // the install, which marks a bot's older chats without a tab as open.
     throw new AgentConversationRefusal(
       CODES.unavailable,
       `Agent ${orcaSessionId}'s chat was closed. Open it again in Orca, or start an agent with \`orca agent launch\`. Nothing was sent.`
     )
   }
-  const host = await requireInstalledStructuredHost(ctx, sessionId)
   const writable = host.deps.store.requireWritableRecord(sessionId)
   if (isBareStructuredAgentSessionClearCommand(request.text, writable.provider)) {
     const command = request.text.trimEnd().toLowerCase()
