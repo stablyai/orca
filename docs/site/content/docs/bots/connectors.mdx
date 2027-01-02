@@ -166,6 +166,10 @@ A webhook lets any tool or script start the bot with a web request. Ask the bot 
 
 Treat a webhook's URL like a password: anyone who has it can start the automation. To require more than the URL, add a signing secret. If a URL leaks, use **Rotate key…** or **Delete hook…** on the webhook.
 
+You can add a signing secret while the automation is paused. Open the bot's **Connectors** tab and select **Webhooks**. If the bot has several webhooks, expand the automation you want. Under **Checks**, choose **Add a signature…** or **Change…**. For a bot on a [paired server](/docs/remote-servers#what-runs-where), make sure the server is online and signed in to Orca Cloud.
+
+To check the setting before you resume, run `orca webhooks list --bot "Scout" --json` on the bot's computer, replacing `Scout` with your bot's name. Find the automation by `automationName`. A `signatureCheck` of `set_up` means a check is configured. It doesn't tell you whether the sender has the right secret.
+
 ## Other apps and tools
 
 - **Composio:** for apps Orca doesn't connect itself, such as Outlook, Notion or HubSpot, add your own Composio key. Your app sign-ins are held by Composio, and Orca keeps the key; the bot never sees it.
