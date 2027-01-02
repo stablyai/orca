@@ -1,4 +1,4 @@
-import { View } from 'react-native'
+import { Text, View } from 'react-native'
 import { CornerDownRight, Pause } from 'lucide-react-native'
 import type { BotGroupMessage } from '#shared/bots/groups/bot-group'
 import { botGroupPeerLine, type BotGroupPeerLine } from '#shared/bots/groups/bot-group-peer-line'
@@ -9,7 +9,10 @@ import {
   MobileNativeChatEventName,
   MobileNativeChatEventRow
 } from '../session/native-chat/transcript/messages/MobileNativeChatEventRow'
-import { stylesSheet } from '../session/native-chat/transcript/messages/mobile-native-chat-message-styles'
+import {
+  chatMetaType,
+  stylesSheet
+} from '../session/native-chat/transcript/messages/mobile-native-chat-message-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../theme/themed-styles'
 
@@ -53,7 +56,8 @@ function marked(line: BotGroupPeerLine): BotGroupPeerLine {
   }
 }
 
-/** A bot-to-bot hand-off, as one quiet line over the turn it starts: who asked or told whom, or whose reply the asker read. */
+/** A bot-to-bot hand-off, as one quiet line over the turn it starts: who asked or told whom and what, or whose reply
+ *  the asker read. */
 export function MobileBotGroupPeerRequestLine({
   message,
   fontScale
@@ -71,6 +75,7 @@ export function MobileBotGroupPeerRequestLine({
   const parts = peerLineText(t, marked(line)).split(MARK)
   const [before, first, between, second, after] = parts
   const Icon = line.kind === 'paused' ? Pause : CornerDownRight
+  const words = 'words' in line ? line.words : undefined
   return (
     <View style={messageStyles.row}>
       <MobileNativeChatEventRow
@@ -78,6 +83,13 @@ export function MobileBotGroupPeerRequestLine({
         label={parts.join('')}
         fontScale={fontScale}
         wordsLines={2}
+        subtitle={
+          words ? (
+            <Text numberOfLines={2} style={[chatMetaType(fontScale), { color: colors.textMuted }]}>
+              {words}
+            </Text>
+          ) : null
+        }
       >
         {/* Words, a name, words, a name, words: at most two names, in whatever order the language puts them. */}
         {before}
