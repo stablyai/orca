@@ -11,6 +11,7 @@ import {
   getSavedProjectPathKeys
 } from './repo-clone-path'
 import { reuseSavedCloneTarget } from './saved-clone-target'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 /** Finds the project saved at any of these path keys on the clone's host. */
 export type FindSavedCloneProject = (pathKeys: string[]) => Repo | undefined
@@ -42,9 +43,9 @@ async function isNonEmptyPath(path: string): Promise<boolean> {
   try {
     const stats = await lstat(path)
     return !stats.isDirectory() || (await readdir(path)).length > 0
-  } catch {
-    // Missing or unreadable: the clone itself reports anything other than a free folder.
-    return false
+  } catch (error) {
+    // Only a missing path is free; unreadable or malformed parents will reject the clone.
+    return !isFileMissing(error)
   }
 }
 
