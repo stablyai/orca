@@ -1,6 +1,7 @@
 import { memo, startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useStructuredAgentSession } from '../../native-chat/session/structured/use-structured-agent-session'
+import { createStreamedRowsReader } from '../../native-chat/session/structured/read/streamed-reply-hold'
 import { useNativeChatAsyncQuestions } from '../../native-chat/prompts/use-native-chat-async-questions'
 import { useStructuredAgentSessionAsyncQuestionSkip } from '../../native-chat/prompts/use-structured-agent-session-async-question-skip'
 import {
@@ -40,6 +41,8 @@ export type BotGroupMemberAsyncQuestion = {
 export type BotGroupSession = ReturnType<typeof useStructuredAgentSession> & {
   agent: string
   groupTurnItems: BotGroupSessionTurnReader
+  /** `groupTurnItems` with the reply's newest words, which the rest of the room sits out. */
+  readLiveTurns: () => BotGroupSessionTurnReader
   asyncQuestion: BotGroupMemberAsyncQuestion | null
   /** What still queues a posted answer: the member's queue cards and the steers its host holds. */
   answerCards: readonly Pick<QueuedMessageCard, 'messageId' | 'hold'>[]
@@ -149,6 +152,7 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
     readRailOutline: false,
     readComposerOptions: chosen,
     queueFollowUps: true,
+    holdsStreamedReply: true,
     ...structuredAgentSessionHostExecutionArgs(hostExecution)
   })
   const structure = rowsBesideStreamedText(controller.journalItems)
@@ -162,22 +166,16 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
     () => (persons ? (operationId: string) => persons.has(operationId) : undefined),
     [persons]
   )
-  const journal = useMemo(
-    () =>
-      indexJournal(
-        { items: controller.journalItems, submissions: controller.submissions },
-        turn.operationIds,
-        turnAnchors,
-        takesOver
-      ),
-    [
-      indexJournal,
-      controller.journalItems,
-      controller.submissions,
-      turn.operationIds,
-      turnAnchors,
-      takesOver
-    ]
+  const { journalItems, streamedReply, submissions } = controller
+  const indexRows = useCallback(
+    (items: typeof journalItems) =>
+      indexJournal({ items, submissions }, turn.operationIds, turnAnchors, takesOver),
+    [indexJournal, submissions, turn.operationIds, turnAnchors, takesOver]
+  )
+  const journal = useMemo(() => indexRows(journalItems), [indexRows, journalItems])
+  const readLiveTurns = useMemo(
+    () => (streamedReply ? createStreamedRowsReader(streamedReply, indexRows) : () => journal),
+    [streamedReply, indexRows, journal]
   )
   useBotGroupSessionHistoryPaging({
     target,
@@ -220,12 +218,22 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
       ...controller,
       agent: activeAgent,
       groupTurnItems: journal,
+      readLiveTurns,
       asyncQuestion,
       answerCards,
       startFailure,
       startFailureFacts
     }),
-    [controller, activeAgent, journal, asyncQuestion, answerCards, startFailure, startFailureFacts]
+    [
+      controller,
+      activeAgent,
+      journal,
+      readLiveTurns,
+      asyncQuestion,
+      answerCards,
+      startFailure,
+      startFailureFacts
+    ]
   )
   useEffect(() => {
     report(turn.sessionId, session)
