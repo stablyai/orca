@@ -8,6 +8,7 @@ import type {
   LarkRegion
 } from '../../shared/connector-bot-lark-contract'
 import type { Bot } from '../../shared/bot-types'
+import { CredentialDecryptionError } from '../credentials/integration-credential-file'
 import type { LarkAppCredentialInput } from './lark-credential-store'
 import type { LarkHostService } from './lark-host-service'
 import {
@@ -317,7 +318,16 @@ export async function saveAndConnectLarkApp(
     // A concurrent recovery can return its ready host without writing these credentials.
     signal?.throwIfAborted()
   }
-  const saved = storedMatches ? stored : await host.credentialStore.saveApp(credInput)
+  const { credentialStore } = host
+  const saved = storedMatches
+    ? stored
+    : await credentialStore.saveApp(credInput).catch((error: unknown) => {
+        // The host also runs while the logins of own servers don't open. Connecting one replaces them.
+        if (error instanceof CredentialDecryptionError) {
+          return credentialStore.overwriteWithApp(credInput)
+        }
+        throw error
+      })
   await updateBotRecord(input.botId, (existing) => ({
     larkApps: [
       ...(existing.larkApps ?? []).filter((entry) => entry.appId !== saved.appId),

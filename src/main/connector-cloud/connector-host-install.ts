@@ -353,6 +353,7 @@ export function installConnectorHost({
       userDataPath,
       getBots: () => store.getBots(),
       turnsAway,
+      isMoving: (botId) => runtime.parts.bots.records.departures.moving().has(botId),
       seam: () => runtime.parts.bots.getExternalConversationSeam(),
       host: () => runtimeConversationHost(runtime),
       messageTriggers,

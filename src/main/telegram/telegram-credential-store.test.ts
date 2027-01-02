@@ -11,7 +11,7 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { setSecretStore } from '#shared/secure-storage/secret-store'
+import { getSecretStore, setSecretStore } from '#shared/secure-storage/secret-store'
 import { CredentialDecryptionError } from '../credentials/integration-credential-file'
 import { TelegramCredentialStore } from './telegram-credential-store'
 import { TelegramHostService } from './telegram-host-service'
@@ -220,6 +220,39 @@ describe('TelegramCredentialStore', () => {
     if (process.platform !== 'win32') {
       expect(statSync(copy).mode & 0o777).toBe(0o600)
     }
+  })
+
+  it('never stores logins unsealed when it replaces a file that did not open', async () => {
+    const { store, filePath } = makeStore()
+    const pip = {
+      telegramBotId: '100002002',
+      botToken: FAKE_TOKEN_PIP,
+      botUsername: 'pip_b9e12d_bot',
+      botId: 'bot-pip'
+    }
+    const contents = () =>
+      readdirSync(dirname(filePath)).map((name) => readFileSync(join(dirname(filePath), name)))
+    await store.saveBot({ ...pip, telegramBotId: '100001001', botToken: FAKE_TOKEN_SCOUT })
+    const old = readFileSync(filePath)
+
+    // Locks once the old file was found not to open and can be copied.
+    useKeyStore('NEW:')
+    let asked = 0
+    setSecretStore({ ...getSecretStore(), isEncryptionAvailable: () => (asked += 1) < 3 })
+    await expect(store.overwriteWithBot(pip)).rejects.toThrow(CredentialDecryptionError)
+    expect(contents()).toEqual([old, old])
+
+    rmSync(filePath)
+    useKeyStore('NEW:', false)
+    await expect(store.overwriteWithBot(pip)).rejects.toThrow(CredentialDecryptionError)
+    expect(existsSync(filePath)).toBe(false)
+
+    // Damaged text from a time without a key store.
+    useKeyStore('NEW:')
+    writeFileSync(filePath, `{"version":1,"bots":{"1":{"botToken":"${FAKE_TOKEN_SCOUT}\0`)
+    await store.overwriteWithBot(pip)
+    expect(contents()).toHaveLength(3)
+    expect(contents().some((raw) => raw.includes(FAKE_TOKEN_SCOUT))).toBe(false)
   })
 
   it('isolates non-standard profile Telegram stores under <userData>/telegram', async () => {

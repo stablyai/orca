@@ -49,7 +49,7 @@ export class LarkAppFiles<T extends { appId: string }> {
     for (const own of new Set(changed.map(isOwnServer))) {
       const file = own ? this.ownServerApps : this.publicApps
       // Read again: `read` leaves out the apps of a file of own servers that doesn't open.
-      const kept = await file.readOrSetAside()
+      const kept = await file.read()
       for (const key of changed.filter((one) => isOwnServer(one) === own)) {
         delete kept[key]
         if (apps[key]) {
@@ -60,12 +60,16 @@ export class LarkAppFiles<T extends { appId: string }> {
     }
   }
 
-  /** Saves `app` when `apps.enc` doesn't open; a copy of that file is kept. */
+  /** Saves `app` also over files that don't open; a copy of each is kept. */
   async overwriteWith(app: T): Promise<void> {
-    const publicApps = await this.publicApps.readOrSetAside()
-    await this.write({ [app.appId]: app }, [app.appId])
-    if (isOwnServer(app.appId)) {
-      await this.publicApps.write(publicApps)
+    const own = isOwnServer(app.appId)
+    // No app can be read while `apps.enc` doesn't open.
+    const { setAside } = own ? await this.publicApps.readOrSetAside() : {}
+    const file = own ? this.ownServerApps : this.publicApps
+    const { records } = await file.readOrSetAside()
+    await file.write({ ...records, [app.appId]: app }, { sealed: true })
+    if (setAside) {
+      await this.publicApps.removeSetAside(setAside)
     }
   }
 }

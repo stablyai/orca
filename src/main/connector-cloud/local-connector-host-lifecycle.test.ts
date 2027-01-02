@@ -276,4 +276,83 @@ describe('local connector host lifecycle & recovery edge cases', () => {
       host.stop()
     }
   })
+
+  it('never connects a saved Lark app again that is disconnected meanwhile', async () => {
+    const dir = makeTempDir('lark-sync-fence-')
+    const store = new LarkCredentialStore(defaultLarkCredentialStorePath(dir))
+    const app = (n: number) => ({
+      appId: `cli_a1b2c3d4e5f6000${n}`,
+      appSecret: `sec_${n}`,
+      region: 'feishu' as const,
+      botId: `bot-${n}`,
+      ownerOpenId: 'ou_owner_maya'
+    })
+    const host = new LarkHostService({
+      userDataPath: dir,
+      credentialStore: store,
+      getBots: () => [1, 2].map((n) => makeBot({ id: `bot-${n}` })),
+      seam: () => null,
+      host: () => ({})
+    })
+    const remove = (n: number) => host.disconnectApp(app(n).appId, { deleteCredentials: true })
+    let whileConnecting: (() => Promise<void>) | undefined
+    const connected: string[] = []
+    vi.spyOn(host.wsManager, 'connectApp').mockImplementation(async ({ appId }) => {
+      connected.push(appId)
+      await whileConnecting?.()
+      return false
+    })
+    try {
+      await host.start()
+      await store.saveApp(app(1))
+      // The list is read before the login is deleted.
+      const listed = store.getApp(app(1).appId)
+      const sync = host.syncSavedApps()
+      await listed
+      await Promise.all([sync, remove(1)])
+      expect(host.getRestClient(app(1).appId)).toBeNull()
+
+      // The whole disconnect runs while another app of the list connects.
+      await store.saveApp(app(1))
+      await store.saveApp(app(2))
+      connected.length = 0
+      whileConnecting = () => remove(2)
+      await host.syncSavedApps()
+      expect(connected).toEqual([app(1).appId])
+      expect(host.getRestClient(app(2).appId)).toBeNull()
+    } finally {
+      host.stop()
+    }
+  })
+
+  it('leaves a saved Lark app alone while its bot is being moved, without ending the move', async () => {
+    const dir = makeTempDir('lark-sync-moving-')
+    const store = new LarkCredentialStore(defaultLarkCredentialStorePath(dir))
+    const turnsAway = vi.fn(() => true)
+    const host = new LarkHostService({
+      userDataPath: dir,
+      credentialStore: store,
+      getBots: () => [makeBot()],
+      isMoving: (botId) => botId === 'bot-maya',
+      turnsAway,
+      seam: () => null,
+      host: () => ({})
+    })
+    const connect = vi.spyOn(host.wsManager, 'connectApp').mockResolvedValue(false)
+    try {
+      await host.start()
+      await store.saveApp({
+        appId: LARK_APP_ID,
+        appSecret: 'sec_moving',
+        region: 'feishu',
+        botId: 'bot-maya',
+        ownerOpenId: 'ou_owner_maya'
+      })
+      await host.syncSavedApps()
+      expect(connect).not.toHaveBeenCalled()
+      expect(turnsAway).not.toHaveBeenCalled()
+    } finally {
+      host.stop()
+    }
+  })
 })

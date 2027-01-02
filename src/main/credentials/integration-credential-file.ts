@@ -25,10 +25,14 @@ export async function writeEncryptedCredential(
   service: IntegrationCredentialService,
   path: string,
   value: string,
-  shouldPublish?: () => boolean
+  shouldPublish?: () => boolean,
+  requireSealed = false
 ): Promise<boolean> {
   if (isElectronSyncEncryptionAvailable()) {
     return await writeCredentialFileAtomic(path, await sealElectronSyncSecret(value), shouldPublish)
+  }
+  if (requireSealed) {
+    throw new CredentialDecryptionError(service)
   }
   console.warn(
     `[${service.toLowerCase()}] secret encryption unavailable — storing credential in plaintext`
@@ -99,6 +103,12 @@ function readPlaintextLegacyCredential(
     throw new CredentialDecryptionError(service)
   }
   return usableToken(plaintext)
+}
+
+/** Also text with damage in it, whose secrets can still be read. */
+export function holdsPlaintextCredential(raw: Buffer): boolean {
+  const text = decodeUtf8(raw)
+  return (text !== null && !hasControlCharacter(text)) || raw.includes('":"')
 }
 
 function usableToken(token: string): string | null {

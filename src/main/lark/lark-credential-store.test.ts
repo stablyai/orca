@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as z from 'zod'
 import { larkAppKey } from '#shared/connector-bot-lark-contract'
-import { setSecretStore } from '#shared/secure-storage/secret-store'
+import { getSecretStore, setSecretStore } from '#shared/secure-storage/secret-store'
 import { CredentialDecryptionError } from '../credentials/integration-credential-file'
 import { LarkCredentialStore } from './lark-credential-store'
 import { LarkHostService } from './lark-host-service'
@@ -282,19 +282,80 @@ describe('LarkCredentialStore', () => {
       expect(await bots()).toEqual(['bot-4'])
       expect(bytes()).toEqual(expect.arrayContaining(sealed))
 
-      // An ordinary save too: `apps.enc` is gone, so only the file of own servers doesn't open.
-      const own = readFileSync(join(dir(), 'apps-own-server.enc'))
+      // An ordinary save never replaces: `apps.enc` is gone, so only the file of own servers doesn't open.
       const before = bytes()
-      useKeyStore('NEW:', false)
+      useKeyStore('3RD:')
       await expect(store.saveApp(app(5, true))).rejects.toThrow(CredentialDecryptionError)
       expect(bytes()).toEqual(before)
-      useKeyStore('3RD:')
-      await store.saveApp(app(5, true))
+      await store.overwriteWithApp(app(5, true))
       expect(await bots()).toEqual(['bot-5'])
-      expect(bytes()).toEqual(expect.arrayContaining([own]))
+      expect(bytes()).toEqual(expect.arrayContaining(before))
     } finally {
       warn.mockRestore()
     }
+  })
+
+  it('keeps the file of own servers when it stops opening in the middle of an update or a delete', async () => {
+    const { store, filePath } = makeStore()
+    const app = (n: number) => ({
+      appId: larkAppKey(`cli_testapp0000000${n}`, 'open.feishu.example.com:8443'),
+      appSecret: `sec_${n}`,
+      region: 'feishu' as const,
+      botId: `bot-${n}`
+    })
+    await store.saveApp(app(1))
+    await store.saveApp(app(2))
+    const ownPath = join(dirname(filePath), 'apps-own-server.enc')
+    const old = readFileSync(ownPath)
+    for (const edit of [
+      () => store.updateApp(app(1).appId, { botName: 'Scout' }),
+      () => store.deleteApp(app(1).appId)
+    ]) {
+      useKeyStore()
+      const keyStore = getSecretStore()
+      let reads = 0
+      setSecretStore({
+        ...keyStore,
+        decryptString: (sealed) => {
+          reads += 1
+          if (reads > 1) {
+            throw new Error('bad ciphertext')
+          }
+          return keyStore.decryptString(sealed)
+        }
+      })
+      await expect(edit()).rejects.toThrow(CredentialDecryptionError)
+      expect(readFileSync(ownPath).equals(old)).toBe(true)
+      expect(readdirSync(dirname(filePath))).toEqual(['apps-own-server.enc'])
+    }
+  })
+
+  it('leaves `apps.enc` to another Orca that wrote it while an app of an own server was saved', async () => {
+    const { store, filePath } = makeStore()
+    const app = (appId: string) => ({
+      appId,
+      appSecret: 'sec_test',
+      region: 'feishu' as const,
+      botId: 'bot-scout'
+    })
+    const ownApp = app(larkAppKey('cli_testapp00000001', 'open.feishu.example.com:8443'))
+    await store.saveApp(app('cli_testapp00000002'))
+    const readable = statSync(filePath).ino
+    await store.overwriteWithApp(ownApp)
+    expect(statSync(filePath).ino).toBe(readable)
+
+    useKeyStore('NEW:')
+    const keyStore = getSecretStore()
+    const theirs = Buffer.from('OTHR: sealed by another Orca')
+    setSecretStore({
+      ...keyStore,
+      encryptString: (text) => {
+        writeFileSync(filePath, theirs)
+        return keyStore.encryptString(text)
+      }
+    })
+    await store.overwriteWithApp(ownApp)
+    expect(readFileSync(filePath).equals(theirs)).toBe(true)
   })
 
   it('rejects a stale owner pairing when the app was deleted and replaced with the same appId during probe', async () => {

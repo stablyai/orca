@@ -110,7 +110,7 @@ export class LarkCredentialStore {
     })
   }
 
-  /** Atomically overwrites an unreadable store with a single validated app entry. */
+  /** `saveApp` for a store that didn't open: apps that open by now stay, and a copy of the rest is kept. */
   overwriteWithApp(input: LarkAppCredentialInput): Promise<LarkAppCredential> {
     return this.file.serialized(async () => {
       const saved: LarkAppCredential = LarkAppCredentialSchema.parse({

@@ -53,6 +53,8 @@ export class LarkHostService {
   private readonly connectRetryTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly connectAttempts = new Map<string, number>()
   private readonly approvalRecheckAt = new Map<string, number>()
+  /** How often each app was disconnected, so that no older list of the saved apps brings it back. */
+  private readonly disconnects = new Map<string, number>()
   private stateLoaded = false
   private started = false
   private closed = false
@@ -162,7 +164,7 @@ export class LarkHostService {
     }
     this.started = true
     if (this.isEnabled()) {
-      await this.syncSavedApps()
+      await this.connectSavedApps()
     }
   }
 
@@ -210,7 +212,11 @@ export class LarkHostService {
       ? Promise.resolve(null)
       : resolveLarkOwnerPlace(this.appsCache, this.credentialStore, this.stateStore, botId)
 
-  async syncSavedApps(): Promise<void> {
+  /** A bot that is being moved stays as it is: a message it gets here would call the move off. */
+  syncSavedApps = (): Promise<void> =>
+    this.connectSavedApps((botId) => this.deps.isMoving?.(botId) ?? false)
+
+  private async connectSavedApps(isLeftOut?: (botId: string) => boolean): Promise<void> {
     if (this.closed || !this.isEnabled()) {
       return
     }
@@ -218,8 +224,13 @@ export class LarkHostService {
       this.stateLoaded = true
       await this.stateStore.load()
     }
-    const apps = await this.credentialStore.listApps()
-    for (const app of apps.filter(({ appId }) => !this.appsCache.has(appId))) {
+    const before = new Map(this.disconnects)
+    for (const app of await this.credentialStore.listApps()) {
+      const { appId, botId } = app
+      const isStale = this.disconnects.get(appId) !== before.get(appId)
+      if (isStale || this.appsCache.has(appId) || isLeftOut?.(botId)) {
+        continue
+      }
       // Asked anew for each: one that left for another computer meanwhile must not be connected here again.
       const bot = this.deps.getBots().find(({ id }) => id === app.botId)
       // An older Orca that removed the app could not delete a login it doesn't know of.
@@ -281,6 +292,8 @@ export class LarkHostService {
     await this.replies.runWithDiscard(appId, async () => {
       if (options.deleteCredentials) {
         await this.credentialStore.deleteApp(appId)
+        // Again: the saved apps may have been read before this one was deleted.
+        this.teardownAppMemory(appId)
         this.stateStore.purgeApp(appId)
       }
     })
@@ -350,6 +363,7 @@ export class LarkHostService {
   }
 
   private teardownAppMemory(appId: string): void {
+    this.disconnects.set(appId, (this.disconnects.get(appId) ?? 0) + 1)
     this.clearRetryTimer(appId)
     ;[this.connectAttempts, this.approvalRecheckAt, this.appsCache, this.clients].forEach((m) =>
       m.delete(appId)

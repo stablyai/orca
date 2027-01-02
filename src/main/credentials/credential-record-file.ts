@@ -9,9 +9,13 @@ import {
   inCredentialFileOrder,
   stageCredentialFile
 } from './credential-file-io'
-import { isElectronSyncEncryptionAvailable } from './electron-sync-secret-sealing'
+import {
+  isElectronSyncEncryptionAvailable,
+  sealElectronSyncSecret
+} from './electron-sync-secret-sealing'
 import {
   CredentialDecryptionError,
+  holdsPlaintextCredential,
   readStoredCredentialToken,
   restrictCredentialFileToOwner,
   writeEncryptedCredential
@@ -66,10 +70,11 @@ export class CredentialRecordFile<T> {
   /**
    * `read` for a write that may replace the file: one that doesn't open here is copied beside it
    * first and answers no records. Throws, so nothing is replaced, while nothing can be sealed.
+   * Write what comes of it with `sealed`: the key store can lock in between.
    */
-  async readOrSetAside(): Promise<Record<string, T>> {
+  async readOrSetAside(): Promise<{ records: Record<string, T>; setAside?: Buffer }> {
     try {
-      return await this.read()
+      return { records: await this.read() }
     } catch (error) {
       if (!(error instanceof CredentialDecryptionError) || !isElectronSyncEncryptionAvailable()) {
         throw error
@@ -77,17 +82,38 @@ export class CredentialRecordFile<T> {
       const raw = await readFile(this.path)
       // Named by content, so tries that fail later don't pile up copies.
       const digest = createHash('sha256').update(raw).digest('hex').slice(0, 16)
-      await stageCredentialFile(`${this.path}.corrupt-${digest}`, raw, { durable: true })
-      return {}
+      const copy = holdsPlaintextCredential(raw)
+        ? await sealElectronSyncSecret(raw.toString())
+        : raw
+      const isPrivate = await stageCredentialFile(`${this.path}.corrupt-${digest}`, copy, {
+        durable: true,
+        requirePrivateWindowsFile: true
+      })
+      if (!isPrivate) {
+        throw error
+      }
+      return { records: {}, setAside: raw }
     }
   }
 
-  async write(records: Record<string, T>): Promise<void> {
-    await this.writeIf(records)
+  /** Deletes the file that was set aside, unless another Orca has written a new one since. */
+  async removeSetAside(setAside: Buffer): Promise<void> {
+    if (!(await credentialFileIsAbsent(this.path)) && setAside.equals(await readFile(this.path))) {
+      await this.write({})
+    }
+  }
+
+  /** `sealed`: throws rather than store the logins unsealed. */
+  async write(records: Record<string, T>, { sealed = false } = {}): Promise<void> {
+    await this.writeIf(records, undefined, sealed)
   }
 
   /** False when `shouldPublish`, asked last before the file is replaced, kept it as it was. */
-  async writeIf(records: Record<string, T>, shouldPublish?: () => boolean): Promise<boolean> {
+  async writeIf(
+    records: Record<string, T>,
+    shouldPublish?: () => boolean,
+    requireSealed = false
+  ): Promise<boolean> {
     if (Object.keys(records).length === 0) {
       try {
         await unlink(this.path)
@@ -108,7 +134,8 @@ export class CredentialRecordFile<T> {
       this.service,
       this.path,
       payload,
-      shouldPublish
+      shouldPublish,
+      requireSealed
     )
     await restrictCredentialFileToOwner(this.path)
     return isPublished

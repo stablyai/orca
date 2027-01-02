@@ -47,7 +47,10 @@ const accountsFile = (path: string) =>
 /** Saved logins that don't open any more make room for a new one; a copy of them is kept. */
 export function dropUnreadableChatAppAccounts(path: string): Promise<void> {
   const file = accountsFile(path)
-  return file.serialized(async () => file.write(await file.readOrSetAside()))
+  return file.serialized(async () => {
+    const { records } = await file.readOrSetAside()
+    await file.write(records, { sealed: true })
+  })
 }
 
 type Rows = Readonly<Record<string, ChatAppAccount>>

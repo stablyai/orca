@@ -91,15 +91,16 @@ export class TelegramCredentialStore {
   }
 
   saveBot(input: TelegramBotCredentialInput): Promise<TelegramBotCredential> {
-    return this.save(input, () => this.file.read())
+    return this.save(input, async () => ({ records: await this.file.read() }))
   }
 
   private save(
     input: TelegramBotCredentialInput,
-    read: () => Promise<Record<string, TelegramBotCredential>>
+    read: () => Promise<{ records: Record<string, TelegramBotCredential> }>,
+    sealed = false
   ): Promise<TelegramBotCredential> {
     return this.file.serialized(async () => {
-      const map = await read()
+      const { records: map } = await read()
       const current = map[input.telegramBotId]
       const installationId =
         input.installationId ??
@@ -111,14 +112,14 @@ export class TelegramCredentialStore {
         updatedAt: input.updatedAt ?? new Date().toISOString()
       })
       map[saved.telegramBotId] = saved
-      await this.file.write(map)
+      await this.file.write(map, { sealed })
       return saved
     })
   }
 
   /** `saveBot` for a store that didn't open: a copy of it is kept beside the new one. */
   overwriteWithBot(input: TelegramBotCredentialInput): Promise<TelegramBotCredential> {
-    return this.save(input, () => this.file.readOrSetAside())
+    return this.save(input, () => this.file.readOrSetAside(), true)
   }
 
   updateBot(
