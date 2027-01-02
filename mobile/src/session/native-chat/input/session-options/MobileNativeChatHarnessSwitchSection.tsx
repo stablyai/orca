@@ -60,7 +60,8 @@ export function resolvePickerLists(
   rawSnapshot: readonly SessionOptionDescriptor[],
   harnessSwitch: MobileStructuredHarnessSwitch | null,
   pickerData: MobileHarnessSwitchPickerData | null,
-  page: string | null
+  page: string | null,
+  agentLabel: (agent: string) => string = mobileTuiAgentLabel
 ) {
   const snapshot = rawSnapshot.filter((d) => d.id !== 'interactionMode')
   const activeAgent = harnessSwitch?.activeAgent ?? null
@@ -88,12 +89,12 @@ export function resolvePickerLists(
     pickerData?.agents && pickerData.agents.length > 0
       ? pickerData.agents
       : activeAgent
-        ? [{ agent: activeAgent, label: mobileTuiAgentLabel(activeAgent) }]
+        ? [{ agent: activeAgent, label: agentLabel(activeAgent) }]
         : []
   const agentOption = (agent: string): MobileHarnessSwitchAgentOption =>
     agentList.find((option) => option.agent === agent) ?? {
       agent,
-      label: mobileTuiAgentLabel(agent)
+      label: agentLabel(agent)
     }
   return {
     activeAgent,

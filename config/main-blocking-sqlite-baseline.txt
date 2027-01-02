@@ -258,7 +258,7 @@
 4 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-pane-resources.ts
 6 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-prior-owner-index.ts
 10 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-release-attempt.ts
-16 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-release-request.ts
+15 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-release-request.ts
 8 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-release.ts
 24 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-resource-store.ts
 6 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-retain.ts

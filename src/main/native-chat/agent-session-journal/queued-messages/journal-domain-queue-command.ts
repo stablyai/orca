@@ -214,7 +214,9 @@ export function applyJournalDomainQueueCommand(
       break
     case 'queue-withdraw':
       changes = addressed(operation.messageIds, current).flatMap((prior) =>
-        isUnsettledQueuedMessage(prior.card)
+        isUnsettledQueuedMessage(prior.card) &&
+        (operation.expectedBodyFingerprint === undefined ||
+          prior.card.fingerprint === operation.expectedBodyFingerprint)
           ? [{ prior, card: { ...prior.card, state: 'withdrawn' as const, holdReason: null } }]
           : []
       )

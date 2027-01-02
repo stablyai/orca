@@ -92,7 +92,7 @@ export class BotPersistence {
     return Object.keys(this.runtime.state).flatMap((domain) => {
       const [kind, key] = domain.split(':')
       const row = kind === 'botArrival' && key ? this.getBotOfferRow(kind, key) : undefined
-      return row?.home ? [row] : []
+      return row?.path ? [row] : []
     })
   }
 
