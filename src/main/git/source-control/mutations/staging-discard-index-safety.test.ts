@@ -88,20 +88,25 @@ describe('staging and discard preserve index authority', () => {
     return (action === 'unstage' ? unstageFile : discardChanges)(repo, filePaths[0])
   }
 
-  it('stages all changes outside the folders of a sparse checkout, and no folder that is not checked out', async () => {
-    await mkdir(path.join(repo, 'docs'))
-    await writeFile(path.join(repo, 'docs/guide.md'), 'guide\n')
-    await writeFile(path.join(repo, 'docs/other.md'), 'other\n')
-    gitCommit(repo, 'initial')
-    await git(['sparse-checkout', 'set', '--no-cone', '/src/'])
-    await mkdir(path.join(repo, 'docs'), { recursive: true })
-    await writeFile(path.join(repo, 'docs/guide.md'), 'changed\n')
-    await writeFile(path.join(repo, 'docs/new.md'), 'new\n')
+  it.each(['', 'app'])(
+    'stages all changes outside the folders of a sparse checkout, in the workspace "%s"',
+    async (folder) => {
+      const workspace = path.join(repo, folder)
+      await mkdir(path.join(workspace, 'docs'), { recursive: true })
+      await writeFile(path.join(workspace, 'docs/guide.md'), 'guide\n')
+      await writeFile(path.join(workspace, 'docs/not-checked-out.md'), 'other\n')
+      gitCommit(repo, 'initial')
+      await git(['sparse-checkout', 'set', '--no-cone', '/src/'])
+      await mkdir(path.join(workspace, 'docs'), { recursive: true })
+      await writeFile(path.join(workspace, 'docs/guide.md'), 'changed\n')
+      await writeFile(path.join(workspace, 'docs/new.md'), 'new\n')
 
-    await stageWorktreeChanges(repo, 'all')
+      await stageWorktreeChanges(workspace, 'all')
 
-    expect(await git(['status', '--porcelain'])).toBe('M  docs/guide.md\nA  docs/new.md\n')
-  })
+      const docs = path.posix.join(folder, 'docs')
+      expect(await git(['status', '--porcelain'])).toBe(`M  ${docs}/guide.md\nA  ${docs}/new.md\n`)
+    }
+  )
 
   it.each(modes)('preserves staged MM content during bulk=$bulk discard', async (mode) => {
     await writeFile(path.join(repo, 'file.txt'), 'committed\n')

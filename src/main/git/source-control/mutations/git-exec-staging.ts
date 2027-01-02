@@ -1,8 +1,18 @@
 import { isGitUsageExitError } from '#shared/git/commands/git-command-failure-text'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
-import { detectSparseCheckout } from '../../worktrees/sparse-checkout/worktree-sparse-state'
 
 const STAGING_COMMANDS = new Set(['add', 'rm'])
+
+type GitExecOptions = Parameters<typeof gitExecFileAsync>[1]
+
+/** Asks Git, which also knows it for a workspace that is a folder inside of the checkout. */
+async function isSparseCheckout(options: GitExecOptions): Promise<boolean> {
+  const { stdout } = await gitExecFileAsync(
+    ['config', '--type=bool', '--default=false', '--get', 'core.sparseCheckout'],
+    { ...options, stdin: undefined }
+  )
+  return stdout.trim() === 'true'
+}
 
 /**
  * Git leaves files outside a sparse checkout's folders alone unless it is told that they are meant: it refuses a named
@@ -10,13 +20,10 @@ const STAGING_COMMANDS = new Set(['add', 'rm'])
  */
 export async function gitExecStaging(
   args: string[],
-  options: Parameters<typeof gitExecFileAsync>[1]
+  options: GitExecOptions
 ): ReturnType<typeof gitExecFileAsync> {
   const commandIndex = args[0] === '-c' ? 2 : 0
-  if (
-    !STAGING_COMMANDS.has(args[commandIndex]) ||
-    !(await detectSparseCheckout(options.cwd, options))
-  ) {
+  if (!STAGING_COMMANDS.has(args[commandIndex]) || !(await isSparseCheckout(options))) {
     return gitExecFileAsync(args, options)
   }
   try {
