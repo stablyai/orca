@@ -38,6 +38,7 @@ import { BotItemRoomContext } from '../items/links/bot-item-link-context'
 import { BotItemOwnerCheck } from '../items/bot-item-owner-check'
 import { useGroupItemOwnerCheck, type GroupItemOwner } from './bot-group-items-scope'
 import { useBotItemsFilter } from '../items/list/use-bot-items-filter'
+import { useBotItemsLastViewed } from '../items/list/use-bot-items-last-viewed'
 import { useBotItemsHeldView } from '../items/list/use-bot-items-held-view'
 import { hasPendingBotItemOpenRequest, useBotItemOpenRequest } from '../items/opening/bot-item-open'
 import { botItemWalkReturnRow } from '../../../../../shared/bots/items/bot-item-walk'
@@ -128,6 +129,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     walkKey,
     { skipColdRestore: hasPendingBotItemOpenRequest(group) }
   )
+  const { lastViewedUid, clearLastViewed } = useBotItemsLastViewed(walkKey, walk.uid)
   const openItem = (uid: string, ownerBotId?: string, ownerHostId?: ExecutionHostId): void => {
     setReturnTo(null)
     setOpenOwner(ownerBotId ? { uid, botId: ownerBotId, hostId: ownerHostId } : null)
@@ -398,6 +400,8 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
               staleDays={null}
               now={clock}
               focusUid={returnTo}
+              lastViewedUid={lastViewedUid}
+              onClearLastViewed={clearLastViewed}
               onOpen={(item) => {
                 const owner = merged.botOf(item)
                 openItem(item.uid, owner.id, owner.hostId)

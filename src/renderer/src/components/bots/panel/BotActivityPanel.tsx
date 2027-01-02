@@ -77,6 +77,7 @@ import { hasPendingBotItemOpenRequest, useBotItemOpenRequest } from '../items/op
 import { botItemWalkReturnRow } from '../../../../../shared/bots/items/bot-item-walk'
 import { useBotItems } from '../items/list/use-bot-items'
 import { useBotItemsFilter, useBotPersonFilter } from '../items/list/use-bot-items-filter'
+import { useBotItemsLastViewed } from '../items/list/use-bot-items-last-viewed'
 import { useBotItemsHeldView } from '../items/list/use-bot-items-held-view'
 import { useBotItemsSeenMark, useMarkBotItemsOpened } from '../items/list/use-bot-items-seen-mark'
 import {
@@ -244,6 +245,7 @@ function BotActivityTab({ bot }: { bot: Bot }): React.JSX.Element {
     skipColdRestore: hasPendingBotItemOpenRequest(bot)
   })
   const openUid = walk.uid
+  const { lastViewedUid, clearLastViewed } = useBotItemsLastViewed(botRefKey(bot), openUid)
   // Given to another bot while it's open, the item stays up as that bot's. A teammate reads only this one.
   const [movedTo, setMovedTo] = useState<GroupItemOwner | null>(null)
   const newOwnerId = movedTo?.uid === openUid ? movedTo?.botId : undefined
@@ -422,6 +424,8 @@ function BotActivityTab({ bot }: { bot: Bot }): React.JSX.Element {
           onFilter={setFilter}
           now={clock}
           focusUid={returnTo}
+          lastViewedUid={lastViewedUid}
+          onClearLastViewed={clearLastViewed}
           onOpen={openListed}
           botRead={shownRead}
           asks={asks}
@@ -431,6 +435,7 @@ function BotActivityTab({ bot }: { bot: Bot }): React.JSX.Element {
           personMark={personMark}
           teammate={teammate}
           search={{
+            open: search.open,
             query: search.query,
             result: search.result,
             enterTargetUid: search.firstMatch?.uid ?? null,

@@ -33648,6 +33648,7 @@
       "row": {
         "cancel": "Abbrechen",
         "done": "Als erledigt markieren",
+        "lastViewed": "Zuletzt angesehen",
         "more": "Mehr",
         "select": "{{title}} auswählen",
         "waitingOn": {

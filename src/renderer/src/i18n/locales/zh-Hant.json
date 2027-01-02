@@ -33691,6 +33691,7 @@
       "row": {
         "cancel": "取消",
         "done": "完成",
+        "lastViewed": "上次檢視",
         "more": "更多",
         "select": "選取 {{title}}",
         "waitingOn": {

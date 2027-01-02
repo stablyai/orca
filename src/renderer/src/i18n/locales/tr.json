@@ -33083,6 +33083,7 @@
       "row": {
         "cancel": "İptal et",
         "done": "Tamam",
+        "lastViewed": "Son görüntülenen",
         "more": "Daha fazla",
         "select": "{{title}} öğesini seç",
         "waitingOn": {

@@ -60,6 +60,8 @@ type BotItemRowProps = {
   searchMatch?: BotItemSearchMatch
   /** First search match: quietly highlighted while the search field has focus, opened by Enter. */
   enterTarget?: boolean
+  /** The item the owner viewed last: a soft tint and left bar so they find their place on the list. */
+  lastViewed?: boolean
 }
 
 type ItemFieldEqual = (a: BotItem, b: BotItem, now: number) => boolean
@@ -158,7 +160,8 @@ function BotItemRowView({
   tabbable = true,
   listItem = true,
   searchMatch,
-  enterTarget = false
+  enterTarget = false,
+  lastViewed = false
 }: BotItemRowProps): React.JSX.Element {
   const intlLocale = useIntlLocale()
   const t = useTranslate()
@@ -168,6 +171,7 @@ function BotItemRowView({
   const doneLabel = t('bots.items.row.done', 'Done')
   const snoozeLabel = t('bots.items.snooze.menu', 'Snooze')
   const cancelLabel = t('bots.items.row.cancel', 'Cancel')
+  const lastViewedLabel = t('bots.items.row.lastViewed', 'Last viewed')
   const question = !stale && !snoozed && item.status === 'needs_you' ? item.question : null
   const wait = !snoozed && item.status === 'waiting' ? item.wait : null
   const waitingCard =
@@ -184,6 +188,10 @@ function BotItemRowView({
         ? wait.text
         : (item.descriptionSnippet ?? '')
   const questionId = useId()
+  const lastViewedId = useId()
+  const describedBy = [descriptionText ? questionId : null, lastViewed ? lastViewedId : null]
+    .filter(Boolean)
+    .join(' ')
   const checkbox = selecting || selected
   const { rowRef, triggerRef, ...menu } = useMenuPointerExitClose<
     HTMLDivElement,
@@ -194,14 +202,20 @@ function BotItemRowView({
       ref={rowRef}
       role={listItem ? 'listitem' : undefined}
       data-bot-item={item.number}
+      data-bot-item-last-viewed={lastViewed ? '' : undefined}
       className={cn(
         'group/item relative flex min-w-0 items-start gap-2 rounded-sm px-2 py-1 hover:bg-accent has-[:focus-visible]:bg-accent has-[[aria-expanded=true]]:bg-accent has-[[data-state=open]]:bg-accent',
         BOT_ITEM_ROW_FOCUS_RING,
         enterTarget &&
           '[[data-bot-items-scroller]:has([data-bot-items-search-input]:focus)_&]:bg-accent',
+        // A tint and a left bar, so the mark reads without color and never looks like the focus ring or the unread dot.
+        lastViewed && 'bg-primary/10',
         selected && 'bg-accent'
       )}
     >
+      {lastViewed ? (
+        <span aria-hidden className="absolute inset-y-1 left-0 w-[3px] rounded-full bg-primary" />
+      ) : null}
       <span className="group/check flex h-5 w-4 shrink-0 items-center justify-center">
         <span className={cn('flex', checkbox ? 'hidden' : 'group-hover/check:hidden')}>
           <BotItemStatusIcon status={item.status} stale={stale || snoozed} />
@@ -235,7 +249,7 @@ function BotItemRowView({
           type="button"
           data-bot-item-open=""
           tabIndex={tabbable ? undefined : -1}
-          aria-describedby={descriptionText ? questionId : undefined}
+          aria-describedby={describedBy || undefined}
           className="min-w-0 flex-1 cursor-pointer text-left focus-visible:outline-none"
           onClick={() => onAction(item, { kind: 'open' })}
         >
@@ -297,6 +311,11 @@ function BotItemRowView({
       {descriptionText ? (
         <span id={questionId} hidden>
           {descriptionText}
+        </span>
+      ) : null}
+      {lastViewed ? (
+        <span id={lastViewedId} hidden>
+          {lastViewedLabel}
         </span>
       ) : null}
       {closed ? null : (

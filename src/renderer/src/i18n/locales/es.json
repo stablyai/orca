@@ -34548,6 +34548,7 @@
       "row": {
         "cancel": "Cancelar",
         "done": "Marcar como hecho",
+        "lastViewed": "Visto por última vez",
         "more": "Más",
         "select": "Seleccionar {{title}}",
         "waitingOn": {

@@ -34244,6 +34244,7 @@
       "row": {
         "cancel": "Annuler",
         "done": "Marquer comme terminé",
+        "lastViewed": "Dernière consultation",
         "more": "Plus",
         "select": "Sélectionner {{title}}",
         "waitingOn": {

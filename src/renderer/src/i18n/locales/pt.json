@@ -34212,6 +34212,7 @@
       "row": {
         "cancel": "Cancelar",
         "done": "Concluído",
+        "lastViewed": "Último visualizado",
         "more": "Mais",
         "select": "Selecionar {{title}}",
         "waitingOn": {

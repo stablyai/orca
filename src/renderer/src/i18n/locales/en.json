@@ -35496,6 +35496,7 @@
       "row": {
         "cancel": "Cancel",
         "done": "Done",
+        "lastViewed": "Last viewed",
         "more": "More",
         "select": "Select {{title}}",
         "waitingOn": {

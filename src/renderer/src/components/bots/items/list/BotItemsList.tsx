@@ -40,6 +40,7 @@ import {
   useBotItemsViewport,
   type BotItemsViewport
 } from './bot-items-viewport'
+import { handleBotItemsListEscape } from './bot-items-list-escape'
 import { listOwner, type BotItemsListMembers, type ListOwner } from './bot-items-list-owner'
 
 const foldId = (id: BotItemGroupId): BotPanelFoldId => `items-${id}`
@@ -63,6 +64,12 @@ type BotItemsListProps = {
   now: number
   /** The row to focus as the list shows (Back from its item): unfolded, shown and scrolled to. */
   focusUid?: string | null
+  /** The row marked as the last one viewed, kept after Back until cleared or another item opens. */
+  lastViewedUid?: string | null
+  /** Clears the last viewed mark; a plain Escape on the unfiltered list calls it beside clearing checked rows. */
+  onClearLastViewed?: () => void
+  /** The search bar is open (even with an empty query): Escape closes it and keeps the last viewed mark. */
+  searchOpen?: boolean
   onOpen: (item: BotItem) => void
   /** Orca's asks, leading Needs you; they show whatever the item read says. */
   asks?: BotNeedsYouAsks
@@ -180,7 +187,10 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
       style={numberColumn}
       // The menus and dialogs inside bubble here through their portals; one that took this Escape prevented it.
       onKeyDown={(event) =>
-        event.key === 'Escape' && !event.defaultPrevented && setSelected(new Set())
+        handleBotItemsListEscape(event, props.searchOpen ?? false, {
+          selected: () => setSelected(new Set()),
+          lastViewed: props.onClearLastViewed
+        })
       }
     >
       {BOT_ITEM_GROUP_IDS.map((id) => (
@@ -232,6 +242,7 @@ function BotItemGroup({
   onMoreClosed,
   now,
   focusUid,
+  lastViewedUid = null,
   selected,
   onSelect,
   onAction,
@@ -354,6 +365,7 @@ function BotItemGroup({
       listItem={tabbable === undefined}
       searchMatch={searchMatches?.get(item.uid)}
       enterTarget={enterTargetUid === item.uid}
+      lastViewed={lastViewedUid === item.uid}
     />
   )
   const fresh = closed ? items.filter(owner.isUnseen) : []

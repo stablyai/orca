@@ -42,6 +42,8 @@ export function BotItemsSection({
   onFilter,
   now,
   focusUid,
+  lastViewedUid,
+  onClearLastViewed,
   onOpen,
   botRead,
   asks,
@@ -63,6 +65,10 @@ export function BotItemsSection({
   now: number
   /** The row Back returns to: shown, focused and scrolled to once. */
   focusUid: string | null
+  /** The row marked as the last one viewed, kept after Back until cleared or another item opens. */
+  lastViewedUid?: string | null
+  /** Clears the last viewed mark; Escape on the list calls it beside clearing checked rows. */
+  onClearLastViewed?: () => void
   onOpen: (item: BotItem) => void
   /** The bot's own item read. */
   botRead: { state: BotHostReadState; retry: () => void }
@@ -78,6 +84,8 @@ export function BotItemsSection({
   teammate?: string | null
   /** Active search state when filtering loaded items by title or number. */
   search?: {
+    /** Search bar is open, even with an empty query: Escape closes it before clearing the last viewed mark. */
+    open?: boolean
     query: string
     result: BotItemsSearchResult | null
     enterTargetUid?: string | null
@@ -90,6 +98,7 @@ export function BotItemsSection({
   const read = seenEventId === null ? null : list.read
   const searchResult = search?.result ?? null
   const searching = searchResult !== null
+  const searchOpen = search?.open ?? false
   const groups = read ? (searchResult?.groups ?? list.groups) : NO_GROUPS
   const filtered = isBotItemFilterOn(filter)
   const asking = asks.needs.length + asks.stoppedForSignIn.length > 0
@@ -189,6 +198,9 @@ export function BotItemsSection({
         staleDays={staleDays}
         now={now}
         focusUid={focusUid}
+        lastViewedUid={lastViewedUid}
+        onClearLastViewed={onClearLastViewed}
+        searchOpen={searchOpen}
         onOpen={openItem}
         asks={activeAsks}
         offline={offline}

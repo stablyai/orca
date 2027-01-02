@@ -33946,6 +33946,7 @@
       "row": {
         "cancel": "キャンセル",
         "done": "完了",
+        "lastViewed": "最後に閲覧",
         "more": "その他の操作",
         "select": "{{title}} を選択",
         "waitingOn": {

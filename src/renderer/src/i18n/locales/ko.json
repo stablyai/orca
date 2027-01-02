@@ -33905,6 +33905,7 @@
       "row": {
         "cancel": "취소",
         "done": "완료",
+        "lastViewed": "마지막으로 확인함",
         "more": "더 보기",
         "select": "{{title}} 선택",
         "waitingOn": {
