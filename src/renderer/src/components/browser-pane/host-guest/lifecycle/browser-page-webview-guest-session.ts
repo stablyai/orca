@@ -13,6 +13,7 @@ import type {
 } from '#shared/browser/workspaces/browser-workspace-types'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
+import { hasCompleteBrowserProfilesForHost } from '@/store/slices/browser/hosts/browser-host-state'
 import { findWorkspace } from '@/store/slices/browser/pages/browser-page-records'
 import {
   BROWSER_GUEST_RECOVERY_ERROR_CODE,
@@ -28,7 +29,7 @@ import { replacePersistentWebview } from '@/lib/browser/guest/browser-webview-di
 import {
   browserPageExists,
   describeBrowserPageAttachFailure,
-  isRemovedBrowserProfilePartition
+  isConfirmedRemovedLocalBrowserProfile
 } from '../../describe-page/browser-page-load-error'
 import { reapplyBrowserPageViewportOnLoad } from '../viewport/browser-page-viewport-load-reapply'
 import type {
@@ -198,23 +199,39 @@ export function createBrowserPageWebviewGuestSession({
       return ownsGuest(webContentsId) ? repaired : null
     },
     replaceGuest: () => replacePersistentWebview(browserTabId),
-    onExplicitRetry: () => markBrowserPageExplicitAttachRetry(browserTabId, webview),
+    onExplicitRetry: () => {
+      markBrowserPageExplicitAttachRetry(browserTabId, webview)
+      if (
+        sessionProfileId &&
+        sessionProfileId !== 'default' &&
+        !hasCompleteBrowserProfilesForHost(useAppStore.getState(), LOCAL_EXECUTION_HOST_ID)
+      ) {
+        void useAppStore.getState().fetchBrowserSessionProfiles(LOCAL_EXECUTION_HOST_ID)
+      }
+    },
     onReplacementReady: () => setGuestRecoveryGeneration((generation) => generation + 1),
     onRecoveryFailed: (reason) => {
       const partition = webview.getAttribute('partition')
-      const profile =
-        reason &&
-        useAppStore
-          .getState()
-          .browserSessionProfilesByHostId[LOCAL_EXECUTION_HOST_ID]?.find(
-            (candidate) => candidate.partition === partition
-          )
+      const state = useAppStore.getState()
+      const localProfiles = state.browserSessionProfilesByHostId[LOCAL_EXECUTION_HOST_ID]
+      const profile = reason
+        ? localProfiles?.find((candidate) => candidate.partition === partition)
+        : undefined
       const loadError = {
         code: BROWSER_GUEST_RECOVERY_ERROR_CODE,
         description: reason
           ? describeBrowserPageAttachFailure(reason, profile, {
               isPinnedWebsite: worktreeId === PINNED_WEBSITES_OWNER_ID,
-              removedProfile: isRemovedBrowserProfilePartition(sessionProfileId, partition)
+              removedProfile: isConfirmedRemovedLocalBrowserProfile({
+                reason,
+                sessionProfileId,
+                partition,
+                localProfiles,
+                localProfilesComplete: hasCompleteBrowserProfilesForHost(
+                  state,
+                  LOCAL_EXECUTION_HOST_ID
+                )
+              })
             })
           : translate(
               'browser.guestRecovery.failed',

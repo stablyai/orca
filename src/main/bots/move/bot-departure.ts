@@ -105,7 +105,7 @@ export function botDepartures(
     deps().releaseHeldMail?.(botId)
     return 'here'
   }
-  /** Tried again at every start until it worked. */
+  /** Tried again until it worked, also after a start. */
   const endChats = async (botId: string) => {
     const row = rowOf(botId)
     const end = deps().endDepartedChats
@@ -115,10 +115,11 @@ export function botDepartures(
       await save(botId, { ...row, chatsEnded: true }, row)
     }
   }
-  const endedChats = (botId: string) =>
-    endChats(botId).catch((error: unknown) =>
+  const endedChats = (botId: string, again = 10_000): Promise<void> =>
+    endChats(botId).catch((error: unknown) => {
       console.warn('[bots] could not end the chats of a bot that moved away', error)
-    )
+      setTimeout(() => void endedChats(botId, Math.min(again * 2, 600_000)), again).unref()
+    })
   const leave = async (botId: string, { move, label }: BotDeparture): Promise<Ended> => {
     const compare = async () => (await deps().changedInDepartingBot?.(move)) ?? null
     const left = await compare().catch((error: unknown) => {
@@ -246,6 +247,18 @@ export function botDepartures(
         void callOff(row.move)
       }
       return (row ?? bots?.getBotOfferRow('botOldOwner', botId)) !== undefined
+    },
+    /** The move that it is in, undecided. */
+    moveOf: (botId: string): BotMoveIdentity | undefined => {
+      const row = deps().getStore()?.parts.bots.getBotOfferRow('botDeparture', botId)
+      return row && row.state !== 'gone' ? row.move : undefined
+    },
+    /** Calls off the move that it is in for this offer. */
+    stop: async (botId: string, offerId: string): Promise<void> => {
+      const row = rowOf(botId)
+      if (row?.move.taker?.offerId === offerId && row.state !== 'gone') {
+        await callOff(row.move)
+      }
     },
     lock: (move: BotMoveIdentity, label: string) =>
       inLane(move.botId, async () => {

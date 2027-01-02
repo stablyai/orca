@@ -38,6 +38,7 @@ function renderPane(rows: TreeNode[], shownDirCache: Record<string, DirCache>): 
       fileDropOwnerRef: { current: null },
       statusByRelativePath: new Map(),
       folderStatusByRelativePath: new Map(),
+      innerRepoStatuses: new Map(),
       deletion: { deleteShortcutLabel: '' },
       dragDrop: { rootDragHandlers: {} },
       inlineInputState: { inlineInput: null },

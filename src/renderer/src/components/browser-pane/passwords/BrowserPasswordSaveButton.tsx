@@ -8,10 +8,12 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { useTranslate } from '@/i18n/use-translate'
 import type {
   BrowserPasswordSavePrompt,
-  BrowserPasswordSavePromptAction
+  BrowserPasswordSavePromptAction,
+  BrowserPasswordSavePromptResponse
 } from '#shared/browser/passwords/browser-passwords-types'
 import {
   clearBrowserPasswordSavePrompt,
+  isBrowserPasswordFillClickAllowed,
   useBrowserPasswordPageState
 } from './browser-password-page-store'
 
@@ -31,38 +33,33 @@ export function BrowserPasswordSaveButton({
   browserPageId: string
   isActive: boolean
 }): React.JSX.Element | null {
-  const { savePrompt } = useBrowserPasswordPageState(browserPageId)
+  const { savePrompt, savePromptRefreshedAt } = useBrowserPasswordPageState(browserPageId)
   // Why keyed: each offer starts open with its own username, without syncing props into state.
   return isActive && savePrompt ? (
     <BrowserPasswordSavePopover
       key={savePrompt.promptId}
       browserPageId={browserPageId}
       savePrompt={savePrompt}
+      savePromptRefreshedAt={savePromptRefreshedAt}
     />
   ) : null
 }
 
 function BrowserPasswordSavePopover({
   browserPageId,
-  savePrompt
+  savePrompt,
+  savePromptRefreshedAt
 }: {
   browserPageId: string
   savePrompt: BrowserPasswordSavePrompt
+  savePromptRefreshedAt: number
 }): React.JSX.Element {
   const t = useTranslate()
   // Opens on arrival: the offer belongs to the login the user just finished.
   const [open, setOpen] = useState(true)
   const [username, setUsername] = useState(savePrompt.username)
+  const [submitting, setSubmitting] = useState(false)
 
-  const respond = async (action: BrowserPasswordSavePromptAction): Promise<void> => {
-    clearBrowserPasswordSavePrompt(browserPageId)
-    const done = await window.api.browserPasswords
-      .respondSavePrompt({ promptId: savePrompt.promptId, action, username })
-      .catch(() => false)
-    if (!done && action === 'save') {
-      toast.error(t('settings.browser.passwords.form.unavailable', 'Could not save this password.'))
-    }
-  }
   const host = hostOf(savePrompt.origin)
   const canEditUsername = savePrompt.mode === 'save' || Boolean(savePrompt.usernameEditable)
   const resolvedUsername =
@@ -71,6 +68,40 @@ function BrowserPasswordSavePopover({
       : username.trim()
   const isUpdate =
     !canEditUsername || (savePrompt.savedUsernames?.includes(resolvedUsername) ?? false)
+
+  const respond = async (action: BrowserPasswordSavePromptAction): Promise<void> => {
+    if (submitting) {
+      return
+    }
+    if (
+      action === 'save' &&
+      savePromptRefreshedAt > 0 &&
+      !isBrowserPasswordFillClickAllowed(savePromptRefreshedAt)
+    ) {
+      return
+    }
+    setSubmitting(true)
+    const payload: BrowserPasswordSavePromptResponse =
+      action === 'save'
+        ? {
+            promptId: savePrompt.promptId,
+            action,
+            username: resolvedUsername,
+            expectedMode: isUpdate ? 'update' : 'save'
+          }
+        : { promptId: savePrompt.promptId, action }
+    const result = await window.api.browserPasswords
+      .respondSavePrompt(payload)
+      .catch(() => ({ ok: false as const, reason: 'failed' as const }))
+    setSubmitting(false)
+    if (!result.ok && result.reason === 'stale') {
+      return
+    }
+    clearBrowserPasswordSavePrompt(browserPageId, savePrompt.promptId)
+    if (!result.ok && action === 'save') {
+      toast.error(t('settings.browser.passwords.form.unavailable', 'Could not save this password.'))
+    }
+  }
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -137,7 +168,13 @@ function BrowserPasswordSavePopover({
             {isUpdate ? (
               <span />
             ) : (
-              <Button type="button" variant="ghost" size="xs" onClick={() => void respond('never')}>
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                disabled={submitting}
+                onClick={() => void respond('never')}
+              >
                 {t('browser.passwords.savePrompt.never', 'Never for this site')}
               </Button>
             )}
@@ -146,11 +183,12 @@ function BrowserPasswordSavePopover({
                 type="button"
                 variant="secondary"
                 size="xs"
+                disabled={submitting}
                 onClick={() => void respond('dismiss')}
               >
                 {t('browser.passwords.savePrompt.notNow', 'Not now')}
               </Button>
-              <Button type="submit" size="xs">
+              <Button type="submit" size="xs" disabled={submitting}>
                 {isUpdate
                   ? t('browser.passwords.savePrompt.update', 'Update')
                   : t('browser.passwords.savePrompt.save', 'Save')}

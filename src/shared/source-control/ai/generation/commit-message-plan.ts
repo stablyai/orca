@@ -15,7 +15,9 @@ import {
   getCommitMessageAgentSpec,
   getCommitMessageModel,
   isCustomAgentId,
-  type ClaudeGenerationArgOptions
+  type ClaudeGenerationArgOptions,
+  type CommitMessageAgentSpec,
+  type CommitMessageModel
 } from './commit-message-agent-spec'
 import { planCustomCommand, type CommandTemplateBackslash } from './commit-message-prompt'
 import {
@@ -84,41 +86,94 @@ type CommitMessagePlanResult =
 
 const DEFAULT_SINGLETON_OPTIONS: readonly (readonly string[])[] = [['--model']]
 
+function planCustomAgentGeneration(
+  input: CommitMessagePlanInput,
+  prompt: string
+): CommitMessagePlanResult {
+  const command = input.customAgentCommand?.trim() ?? ''
+  if (!command) {
+    return { ok: false, ...textGenerationFailure('planCustomCommandEmpty') }
+  }
+  const planned = planCustomCommand(command, prompt, input.backslash)
+  if (!planned.ok) {
+    return { ok: false, error: planned.error }
+  }
+  const agentArgs = planAdditionalAgentArgs(input.agentArgs, input.backslash)
+  if (!agentArgs.ok) {
+    return agentArgs
+  }
+  const localArgs = insertAdditionalAgentArgs({
+    baseArgs: planned.localArgs,
+    agentArgs: agentArgs.args,
+    promptDelivery: planned.stdinPayload === null ? 'argv' : 'stdin',
+    prompt: planned.trailingPrompt
+  })
+  return {
+    ok: true,
+    localArgs,
+    plan: {
+      binary: planned.binary,
+      args: localArgs.map(generationArgumentText),
+      stdinPayload: planned.stdinPayload,
+      label: planned.binary,
+      ...(planned.env ? { env: planned.env } : {})
+    }
+  }
+}
+
+/** Why the model can't run at this thinking level, or null when it can or only the CLI knows. */
+function thinkingLevelRefusal(
+  spec: CommitMessageAgentSpec,
+  model: CommitMessageModel,
+  level: string
+): TextGenerationFailureFields | null {
+  if (!model.thinkingLevels) {
+    return spec.modelSource === 'dynamic'
+      ? null
+      : textGenerationFailure('planModelWithoutThinking', { model: model.label })
+  }
+  // Levels guessed from an unlisted model's ID cannot rule out one the CLI itself reported.
+  const isListed = spec.models.includes(model)
+  return isListed && !model.thinkingLevels.some((l) => l.id === level)
+    ? textGenerationFailure('planThinkingLevelInvalid', { level, model: model.label })
+    : null
+}
+
+/** What the native OpenCode task runs: the launcher's own arguments, then those of the run. */
+function planOpenCodeTask({
+  binary,
+  merged,
+  args,
+  generationArgs
+}: {
+  binary: string
+  merged: ReturnType<typeof applySingletonOptionOverrides<GenerationArgument>>
+  args: GenerationArgument[]
+  generationArgs: GenerationArgument[]
+}): NonNullable<CommitMessagePlan['openCodeTask']> {
+  if (isDirectOpenCodeGenerationCommand(binary, merged.prefixArgs.map(generationArgumentText))) {
+    return { prefixArgs: [], runArgs: generationArgs.slice(1).map(generationArgumentText) }
+  }
+  const { nativePrefixArgs, nativePrefixOptions } = merged
+  // What follows a known launcher's own arguments goes to OpenCode.
+  const boundary =
+    openCodeGenerationLauncherBoundary(binary, nativePrefixArgs.map(generationArgumentText)) ??
+    nativePrefixArgs.length
+  return {
+    prefixArgs: nativePrefixArgs.slice(0, boundary).map(generationArgumentText),
+    runArgs: [...nativePrefixOptions, ...nativePrefixArgs.slice(boundary), ...args.slice(1)].map(
+      generationArgumentText
+    )
+  }
+}
+
 export function planCommitMessageGeneration(
   input: CommitMessagePlanInput,
   prompt: string,
   options: ClaudeGenerationArgOptions = {}
 ): CommitMessagePlanResult {
   if (isCustomAgentId(input.agentId)) {
-    const command = input.customAgentCommand?.trim() ?? ''
-    if (!command) {
-      return { ok: false, ...textGenerationFailure('planCustomCommandEmpty') }
-    }
-    const planned = planCustomCommand(command, prompt, input.backslash)
-    if (!planned.ok) {
-      return { ok: false, error: planned.error }
-    }
-    const agentArgs = planAdditionalAgentArgs(input.agentArgs, input.backslash)
-    if (!agentArgs.ok) {
-      return agentArgs
-    }
-    const localArgs = insertAdditionalAgentArgs({
-      baseArgs: planned.localArgs,
-      agentArgs: agentArgs.args,
-      promptDelivery: planned.stdinPayload === null ? 'argv' : 'stdin',
-      prompt: planned.trailingPrompt
-    })
-    return {
-      ok: true,
-      localArgs,
-      plan: {
-        binary: planned.binary,
-        args: localArgs.map(generationArgumentText),
-        stdinPayload: planned.stdinPayload,
-        label: planned.binary,
-        ...(planned.env ? { env: planned.env } : {})
-      }
-    }
+    return planCustomAgentGeneration(input, prompt)
   }
 
   const spec = getCommitMessageAgentSpec(input.agentId)
@@ -132,27 +187,10 @@ export function planCommitMessageGeneration(
       ...textGenerationFailure('planModelUnavailable', { model: input.model, label: spec.label })
     }
   }
-  if (input.thinkingLevel) {
-    if (!model.thinkingLevels && spec.modelSource !== 'dynamic') {
-      return {
-        ok: false,
-        ...textGenerationFailure('planModelWithoutThinking', { model: model.label })
-      }
-    }
-    // Levels guessed from an unlisted model's ID cannot rule out one the CLI itself reported.
-    if (
-      spec.models.includes(model) &&
-      model.thinkingLevels &&
-      !model.thinkingLevels.some((l) => l.id === input.thinkingLevel)
-    ) {
-      return {
-        ok: false,
-        ...textGenerationFailure('planThinkingLevelInvalid', {
-          level: input.thinkingLevel,
-          model: model.label
-        })
-      }
-    }
+  const thinkingRefusal =
+    input.thinkingLevel && thinkingLevelRefusal(spec, model, input.thinkingLevel)
+  if (thinkingRefusal) {
+    return { ok: false, ...thinkingRefusal }
   }
 
   const argvPrompt =
@@ -211,30 +249,14 @@ export function planCommitMessageGeneration(
     merged.prefixArgs.map(generationArgumentText),
     args
   )
-  const formatOption =
-    input.agentId === 'opencode' || input.agentId === 'opencode2'
-      ? findOptionOccurrence(generationOptionTokens(generationArgs), ['--format'], true)
-      : null
+  const isOpenCode = input.agentId === 'opencode' || input.agentId === 'opencode2'
+  const formatOption = isOpenCode
+    ? findOptionOccurrence(generationOptionTokens(generationArgs), ['--format'], true)
+    : null
   const kimiFormatOption =
     input.agentId === 'kimi'
       ? findRecipeOption(generationArgs, ['--output-format'], KIMI_VALUE_OPTIONS)
       : null
-  const directOpenCode = isDirectOpenCodeGenerationCommand(
-    command.binary,
-    merged.prefixArgs.map(generationArgumentText)
-  )
-  const launcherBoundary = openCodeGenerationLauncherBoundary(
-    command.binary,
-    merged.nativePrefixArgs.map(generationArgumentText)
-  )
-  const nativePrefixArgs =
-    launcherBoundary === null
-      ? merged.nativePrefixArgs
-      : merged.nativePrefixArgs.slice(0, launcherBoundary)
-  const nativeRunOptions =
-    launcherBoundary === null
-      ? merged.nativePrefixOptions
-      : [...merged.nativePrefixOptions, ...merged.nativePrefixArgs.slice(launcherBoundary)]
   const systemPromptArgIndex =
     input.agentId === 'claude' && input.systemPrompt
       ? generationArgs.findIndex((arg) => generationArgumentText(arg) === '{system-prompt-file}')
@@ -287,17 +309,9 @@ export function planCommitMessageGeneration(
         ? { policyProbeArgs: merged.prefixArgs.map(generationArgumentText) }
         : {}),
       ...(input.toolFree ? { toolFree: true } : {}),
-      ...(input.agentId === 'opencode' || input.agentId === 'opencode2'
+      ...(isOpenCode
         ? {
-            openCodeTask: {
-              prefixArgs: directOpenCode ? [] : nativePrefixArgs.map(generationArgumentText),
-              runArgs: directOpenCode
-                ? generationArgs.slice(1).map(generationArgumentText)
-                : [
-                    ...nativeRunOptions.map(generationArgumentText),
-                    ...args.slice(1).map(generationArgumentText)
-                  ]
-            }
+            openCodeTask: planOpenCodeTask({ binary: command.binary, merged, args, generationArgs })
           }
         : {}),
       ...(formatOption?.value === 'json' ? { outputFormat: 'opencode-json' as const } : {}),

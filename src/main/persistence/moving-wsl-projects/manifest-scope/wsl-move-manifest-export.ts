@@ -1,5 +1,5 @@
 /**
- * The signed manifest a local WSL move carries into the distro's orcad (mover design, section 2).
+ * The signed manifest a local WSL move carries into the distro's orcad.
  *
  * Reads only. The same dormant-state collectors the SSH conversion uses, through a local-WSL scope,
  * then the UNC→Linux rewrite. Anything those collectors cannot carry comes back as a blocker: a move

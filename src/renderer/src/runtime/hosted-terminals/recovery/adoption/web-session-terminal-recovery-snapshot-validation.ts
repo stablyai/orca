@@ -3,7 +3,7 @@ import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/sess
 import type { TabGroupLayoutNode } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalPaneLayoutNode } from '#shared/workspace-layout/terminal-tab-types'
 
-// Wire-compat Rule 3: receive-side validation pins only recovery/mirror coordinates. Keep label enums open and additive fields at every depth untouched.
+// So older and newer peers keep working together, receive-side validation pins only recovery/mirror coordinates. Keep label enums open and additive fields at every depth untouched.
 const identity = z.string().regex(/\S/)
 const nullableString = z.string().nullable()
 const version = z.number().int().nonnegative()

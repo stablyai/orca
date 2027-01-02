@@ -4754,6 +4754,8 @@
       "terminalLayout": "Terminal-Layout",
       "sourceControl": "Quellcodeverwaltung",
       "itemsNeedYou": "Einträge, {{count}} brauchen dich",
+      "itemsNeedYou_one": "Einträge, {{count}} braucht dich",
+      "itemsNeedYou_other": "Einträge, {{count}} brauchen dich",
       "quickCommands": "Schnellbefehle",
       "items": "Einträge",
       "tabsAndFiles": "Tabs und Dateien",
@@ -9511,6 +9513,8 @@
       "needYou_other": "{{count}} brauchen dich",
       "working": "{{count}} aktiv",
       "itemsNeedYou": "Einträge, {{count}} brauchen dich",
+      "itemsNeedYou_one": "Einträge, {{count}} braucht dich",
+      "itemsNeedYou_other": "Einträge, {{count}} brauchen dich",
       "chats": "Chats",
       "files": "Dateien",
       "backTo": "Zurück zu {{name}}"

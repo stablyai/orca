@@ -23,7 +23,7 @@ export function noteOutputLostAgain(
 }
 
 export function bindHiddenOutputFloodRepaint(session: HiddenOutputFloodRepaintSession): void {
-  // Own-restore backpressure markers must defer to quiet repaint rather than re-arm the rc.7.perf fetch loop.
+  // Own-restore backpressure markers must defer to quiet repaint rather than keep the snapshot fetch loop alive all flood.
   session.isForegroundRestoreBackpressureContext = function (): boolean {
     return (
       shouldWritePtyOutputForeground(session.deps.isVisibleRef.current) &&

@@ -1,3 +1,4 @@
+import { wireRefusalFailureCode } from '../turns/bot-turn-failure-fields'
 import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { describe, expect, it } from 'vitest'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
@@ -353,6 +354,66 @@ describe('deliverBotRunResult status table', () => {
     const expectedId = automationRunOperationId(run, 'run-result')
     expect(messageIds).toEqual([expectedId])
     expect(parseAgentSessionOperationTimestamp(expectedId)).toBe(run.createdAt)
+  })
+
+  it('saves the reason that is true for each failure, never a guess', async () => {
+    const codeOf = async (
+      result: Parameters<typeof makeResult>[0],
+      deps?: Parameters<typeof harness>[0]
+    ) => (await deliverBotRunResult(harness(deps).deps, makeResult(result))).errorCode
+    const failed = { outcome: 'failure', message: '' } as const
+    const inChat = { runsIn: 'new', resultsTo: 'chat', letBotReact: false } as const
+
+    for (const [ended, errorCode] of [
+      [{ unavailable: 'removed' }, 'botMessageRemoved'],
+      [{ unavailable: 'unread' }, 'botResultUnread'],
+      [{ unavailable: 'shared' }, undefined],
+      [{ ...failed, refused: true }, 'sendRefused'],
+      [{ ...failed, refused: true, refusal: { kind: 'startFailed' } }, 'sendStartFailed'],
+      [{ ...failed, refused: true, refusal: { kind: 'notSignedIn' } }, 'agentAuthFailed'],
+      [{ ...failed, refused: true, refusal: { kind: 'newerKind' } }, 'sendRefused'],
+      [{ ...failed, interrupted: true }, 'agentInterruptedOpenChat'],
+      [{ ...failed, failureCause: 'usageLimitReached' }, 'agentUsageLimit'],
+      [{ ...failed, failureCause: 'rawProviderError' }, 'providerError'],
+      [{ ...failed, failureCause: 'providerRejected' }, 'providerRejected'],
+      [{ ...failed, failureCause: 'providerSafetyStopped' }, 'providerSafetyStopped'],
+      [{ ...failed, failureCause: 'compactionUnconfirmed' }, 'botTurnFailed'],
+      [failed, 'botTurnFailed'],
+      [{ outcome: 'cancellation', message: '' }, 'botTurnCancelled'],
+      [{ outcome: 'superseded', message: '' }, 'botTurnSuperseded'],
+      [{ outcome: 'success', message: '   ' }, 'botEmptyReply'],
+      [{ outcome: 'success', message: 'Hi', backgroundTimedOut: true }, 'botBackgroundTimedOut']
+    ] as const) {
+      expect(await codeOf({ ended })).toBe(errorCode)
+    }
+
+    const rejected = async () => ({
+      ok: false as const,
+      status: 500,
+      error: 'reject',
+      retryAfterMs: null
+    })
+    const throws = async () => {
+      throw new Error('fail')
+    }
+    expect(await codeOf({}, { cloudSignedOut: () => true })).toBe('botCloudSignedOut')
+    expect(await codeOf({}, { postAsBot: () => null })).toBe('botCloudDisconnected')
+    expect(await codeOf({}, { postAsBot: rejected })).toBe('botCloudPostFailed')
+    expect(await codeOf({ target: inChat }, { noteToChat: throws })).toBe('botNoteDeliveryFailed')
+    expect(await codeOf({ target: { ...inChat, letBotReact: true } }, { sendToChat: throws })).toBe(
+      'botChatDeliveryFailed'
+    )
+
+    // A lost answer is not a refusal, and a busy host is retryable.
+    expect(
+      wireRefusalFailureCode({
+        code: 'agent_session_operation_unknown',
+        details: { reason: 'resultLost' }
+      })
+    ).toBe('chatPromptUnconfirmed')
+    expect(wireRefusalFailureCode({ code: 'agent_session_operation_capacity' })).toBe(
+      'transientStartFailure'
+    )
   })
 
   it.each([{ letBotReact: false }, { letBotReact: true }])(

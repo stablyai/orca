@@ -3,6 +3,7 @@ import type {
   BotArrivalState,
   BotDeparture,
   BotHandOver,
+  BotOwnerOffer,
   BotMark,
   BotOldOwner
 } from '../bots/move/bot-move'
@@ -81,6 +82,7 @@ export type BotOfferRows = {
   botDeparture: BotDeparture
   botOldOwner: BotOldOwner
   botHandOver: BotHandOver
+  botOwnerOffer: BotOwnerOffer
 }
 
 export function botOfferSourceKey({ botId, offerId }: BotOfferKey): string {

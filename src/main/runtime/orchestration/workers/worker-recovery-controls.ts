@@ -97,8 +97,10 @@ function createSweep(
       rollback: (candidate) => rollback.rollback(candidate),
       reconcileMissing: (candidate) =>
         persistence.reconcileMissing(candidate, recovery.lostWorkerReport),
-      holdForRestartResume: ({ dispatchId }) =>
-        restartResume.holdForReopen(dispatchId, () => workers.failLostRestartWorker(dispatchId)),
+      holdForRestartResume: ({ dispatchId, ptyId, incarnationId }) =>
+        restartResume.holdForReopen(dispatchId, () => workers.failLostRestartWorker(dispatchId), {
+          lostThisRun: records.ptysById.get(ptyId)?.incarnationId === incarnationId
+        }),
       isResuming: (dispatchId) => restartResume.isHeld(dispatchId),
       notifyResolution: (candidate, resolution) =>
         window.notifier?.resolveLegacyWorkerTerminalRecovery(candidate.paneKey, resolution),

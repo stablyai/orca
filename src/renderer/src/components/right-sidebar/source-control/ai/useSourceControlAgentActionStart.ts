@@ -35,7 +35,7 @@ type UseSourceControlAgentActionStartArgs = {
   actionId: SourceControlLaunchActionId
   repoId?: string | null
   agentLaunchPreferences: AgentLaunchPreferences
-  repo: Pick<Repo, 'id' | 'sourceControlAi'> | null
+  repo: Repo | null
   worktreeId?: string | null
   groupId?: string | null
   placementWorkspaceId?: string
@@ -150,7 +150,7 @@ export function useSourceControlAgentActionStart({
         detectedAgents: currentDetectedAgents,
         connectionUnavailable,
         worktreeId,
-        repoId,
+        repo,
         launchPlatform
       }),
     [
@@ -160,7 +160,7 @@ export function useSourceControlAgentActionStart({
       connectionUnavailable,
       selectedAgent,
       worktreeId,
-      repoId,
+      repo,
       launchPlatform
     ]
   )

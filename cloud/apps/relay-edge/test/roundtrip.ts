@@ -1,10 +1,10 @@
-// Phase 2 round trip with the real pieces: the director and a GCE-style cell (the relay app from
-// the director branch, as child processes on one Postgres), the deployed phase-2 edge Worker, and
+// Moves a host to the edge and back with the real pieces: the director and a GCE-style cell (the relay app from
+// the director branch, as child processes on one Postgres), the deployed object-backend edge Worker, and
 // the SHIPPED desktop control client and phone parser. A host pairs a phone on the cell, moves to
 // the edge (director pushes its devices), pairs another phone and revokes the first there, then
 // moves back (director exports, writes Postgres, places it on the cell, fences the edge).
 //   DIRECTOR_APP=<orca worktree>/cloud/apps/relay DATABASE_URL=postgres://... \
-//   EDGE_URL=https://<phase2 worker> EDGE_KEY_FILE=<admin key file> npx tsx test/roundtrip.ts
+//   EDGE_URL=https://<object-backend worker> EDGE_KEY_FILE=<admin key file> npx tsx test/roundtrip.ts
 // The edge's ADMIN_ISSUER must be the local director origin (DIRECTOR_PORT, default 18480).
 import { createServer } from 'node:http'
 import { exportJWK, generateKeyPair, importJWK, type KeyLike } from 'jose'

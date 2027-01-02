@@ -1,8 +1,8 @@
-// Phase 2 checks: the edge on the object backend (credential store on each HostRelay's own SQLite,
+// Checks the edge on the object backend (credential store on each HostRelay's own SQLite,
 // assignments pushed by the director over signed admin calls). No Postgres. Drives the SHIPPED
 // desktop control client and the shipped phone hello parser in local workerd.
 //   npx tsx test/mvp-object.ts
-// Against a deployed phase-2 Worker (test JWKS = spike/.keys.json, test signing key from a file):
+// Against a deployed object-backend Worker (test JWKS = spike/.keys.json, test signing key from a file):
 //   MVP_URL=https://<worker> MVP_KEY_FILE=<path> MVP_ISSUER=<ADMIN_ISSUER> npx tsx test/mvp-object.ts
 import { spawn, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
