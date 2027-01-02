@@ -1907,7 +1907,8 @@
       "importIntoWorkspace": "将登录信息导入 {{profile}}，供智能体在此工作区的新标签页中使用。",
       "importIntoNewTabs": "将登录信息导入 {{profile}}，供智能体在新标签页中使用。",
       "importIntoProfile": "将登录信息导入 {{profile}}，供智能体使用。",
-      "importProfileFailed": "无法创建 {{profile}}，请重试"
+      "importProfileFailed": "无法创建 {{profile}}，请重试",
+      "manageInSessionCookies": "在“会话和 Cookie”中管理"
     },
     "artifacts": {
       "teamDisabled": "你的团队已关闭产物分享",
@@ -10011,13 +10012,11 @@
           "5ec620ccc4": "复制失败"
         },
         "BrowserUsePane": {
-          "67d9a53f47": "管理配置文件",
           "112f70adc4": "上次导入自 {{value0}}",
           "af8c83ed61": "从 Chrome、Edge 或其他浏览器导入 cookie，以便智能体可以重复使用你的登录信息",
           "68ea76eb71": "安装浏览器使用技能，以便智能体可以操作 Orca 的浏览器",
           "96b91c6349": "让编码智能体通过你的登录来驱动此浏览器",
           "2ccfc9cff8": "导入",
-          "0462565413": "重新导入",
           "finishSteps": "让编程智能体使用你的登录状态操作此浏览器，请完成以下步骤",
           "b3e79d1c51": "导入浏览器 Cookie",
           "507fdae102": "智能体浏览器使用",

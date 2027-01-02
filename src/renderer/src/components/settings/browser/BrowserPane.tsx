@@ -209,6 +209,10 @@ export function BrowserPane({
     [setBrowserSessionHostId]
   )
 
+  // One import dialog for the page, opened beside the profile it fills.
+  const [cookieImport, setCookieImport] = useState({ profileId: 'default', open: false })
+  const openCookieImport = (profileId: string): void => setCookieImport({ profileId, open: true })
+
   const requestSessionCookieScrollFrame = (callback: FrameRequestCallback): void => {
     let completed = false
     let frameId: number | undefined
@@ -226,7 +230,7 @@ export function BrowserPane({
     }
   }
 
-  const scrollToSessionCookies = (): void => {
+  const showSessionCookies = (profileId: string | null, openImport: boolean): void => {
     cancelBrowserSessionCookieScrollFrames(sessionCookieScrollFrameIdsRef)
     useAppStore.getState().setSettingsSearchQuery('')
     requestSessionCookieScrollFrame(() => {
@@ -236,6 +240,19 @@ export function BrowserPane({
           return
         }
         el.scrollIntoView({ behavior: motionSafeScrollBehavior(), block: 'start' })
+        if (profileId === null) {
+          return
+        }
+        // Many profiles scroll in a list of their own, which the page's scroll does not reach.
+        const row = el.querySelector<HTMLElement>(
+          `[data-browser-profile-id="${CSS.escape(profileId)}"]`
+        )
+        if (row?.parentElement) {
+          row.parentElement.scrollTop = row.offsetTop - row.parentElement.offsetTop
+        }
+        if (openImport) {
+          openCookieImport(profileId)
+        }
       })
     })
   }
@@ -254,7 +271,7 @@ export function BrowserPane({
         <SettingsGroup>
           <BrowserUseSetup
             hostId={selectedBrowserSessionHostId}
-            onConfigureMoreBrowsers={scrollToSessionCookies}
+            onShowProfile={showSessionCookies}
             onOpenComputerUse={onOpenComputerUse}
           />
         </SettingsGroup>
@@ -371,6 +388,9 @@ export function BrowserPane({
               nonDefaultProfiles={nonDefaultProfiles}
               detectedBrowsers={detectedBrowsers}
               importState={browserSessionImportState}
+              cookieImport={cookieImport}
+              onImport={openCookieImport}
+              onImportClosed={() => setCookieImport((last) => ({ ...last, open: false }))}
               hostOptions={browserSessionHostOptions}
               selectedHostId={selectedBrowserSessionHostId}
               activeProfileId={activeBrowserSessionProfileId}

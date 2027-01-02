@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, useRef } from 'react'
 import { useGoogleCookieClear } from './use-google-cookie-clear'
 import { useProfileCookieClear } from './use-profile-cookie-clear'
 import type { BrowserSessionHostOption } from './browser-session-host-selection'
@@ -16,6 +16,7 @@ import { BrowserProfileRow, type BrowserProfileRowProps } from './BrowserProfile
 import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import { useTranslate } from '@/i18n/use-translate'
 import { getBrowserPaneSettingKeywords } from '../browser-pane-search'
+import { BrowserDataImportDialog } from '@/components/browser-pane/import/BrowserDataImportDialog'
 import { useIsCookieRefreshActive } from '../../../browser-pane/assemble-chrome/profile-routing/use-browser-cookie-refresh'
 
 type BrowserSessionCookiesSectionProps = {
@@ -23,6 +24,10 @@ type BrowserSessionCookiesSectionProps = {
   nonDefaultProfiles: BrowserSessionProfile[]
   detectedBrowsers: BrowserProfileRowProps['detectedBrowsers']
   importState: BrowserProfileRowProps['importState']
+  /** The page's one import dialog; it keeps its profile when closed. */
+  cookieImport: { profileId: string; open: boolean }
+  onImport: (profileId: string) => void
+  onImportClosed: () => void
   hostOptions: readonly BrowserSessionHostOption[]
   selectedHostId: ExecutionHostId
   activeProfileId: string
@@ -39,6 +44,9 @@ export function BrowserSessionCookiesSection({
   nonDefaultProfiles,
   detectedBrowsers,
   importState,
+  cookieImport,
+  onImport,
+  onImportClosed,
   hostOptions,
   selectedHostId,
   activeProfileId,
@@ -51,6 +59,7 @@ export function BrowserSessionCookiesSection({
 }: BrowserSessionCookiesSectionProps): React.JSX.Element {
   const t = useTranslate()
   const hostId = useId()
+  const importButtonRef = useRef<HTMLButtonElement | null>(null)
   const activeProfile = [defaultProfile, ...nonDefaultProfiles].find(
     (profile) => profile?.id === activeProfileId
   )
@@ -182,6 +191,8 @@ export function BrowserSessionCookiesSection({
           importState={importState}
           isActive={activeProfileId === 'default'}
           onSelect={onSelectDefaultProfile}
+          onImport={() => onImport('default')}
+          importButtonRef={cookieImport.profileId === 'default' ? importButtonRef : undefined}
           sshRoute={sshRoute}
           destinationRoute={importDestinationRoute}
           clearingCookies={activeProfileId === 'default' && profileCookieClear.busy}
@@ -194,6 +205,8 @@ export function BrowserSessionCookiesSection({
             importState={importState}
             isActive={activeProfileId === profile.id}
             onSelect={() => onSelectProfile(profile.id)}
+            onImport={() => onImport(profile.id)}
+            importButtonRef={cookieImport.profileId === profile.id ? importButtonRef : undefined}
             sshRoute={sshRoute}
             destinationRoute={importDestinationRoute}
             clearingCookies={activeProfileId === profile.id && profileCookieClear.busy}
@@ -271,6 +284,17 @@ export function BrowserSessionCookiesSection({
           {t('browser.googleCookieClear.action', 'Clear Google cookies…')}
         </Button>
       </div>
+      <BrowserDataImportDialog
+        open={cookieImport.open}
+        onOpenChange={(open) => {
+          if (!open) {
+            onImportClosed()
+          }
+        }}
+        profileId={cookieImport.profileId}
+        destinationRoute={importDestinationRoute}
+        returnFocusRef={importButtonRef}
+      />
     </SearchableSetting>
   )
 }

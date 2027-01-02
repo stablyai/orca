@@ -1907,7 +1907,8 @@
       "importIntoWorkspace": "{{profile}} にログイン情報をインポートし、このワークスペースの新規タブで Agent が使えるようにします。",
       "importIntoNewTabs": "{{profile}} にログイン情報をインポートし、新規タブで Agent が使えるようにします。",
       "importIntoProfile": "{{profile}} にログイン情報をインポートし、Agent が使えるようにします。",
-      "importProfileFailed": "{{profile}} を作成できませんでした。もう一度お試しください。"
+      "importProfileFailed": "{{profile}} を作成できませんでした。もう一度お試しください。",
+      "manageInSessionCookies": "「セッションと Cookie」で管理"
     },
     "keepAwake": {
       "teamDisabled": "「コンピュータをスリープさせない」はチームによってオフにされています。"
@@ -10009,13 +10010,11 @@
           "5ec620ccc4": "コピーに失敗しました。"
         },
         "BrowserUsePane": {
-          "67d9a53f47": "プロファイルを管理",
           "112f70adc4": "前回のインポート元: {{value0}}",
           "af8c83ed61": "Chrome、Edge、またはその他のブラウザから Cookie をインポートすると、Agent がログインを再利用できるようになります。",
           "68ea76eb71": "Browser Use スキルをインストールすると、Agent が Orca のブラウザを操作できるようになります。",
           "96b91c6349": "コーディング Agent がログイン情報を使用してこのブラウザを操作できるようにします。",
           "2ccfc9cff8": "インポート",
-          "0462565413": "再インポート",
           "finishSteps": "コーディング Agent がログイン状態のままこのブラウザを操作できるようにします。以下の手順を完了してください。",
           "b3e79d1c51": "ブラウザの Cookie をインポートする",
           "507fdae102": "Agent によるブラウザ操作",

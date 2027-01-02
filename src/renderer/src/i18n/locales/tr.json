@@ -3245,7 +3245,8 @@
       "importIntoWorkspace": "Ajanların bu çalışma alanının yeni sekmelerinde kullanabilmesi için giriş bilgilerini {{profile}} profiline aktarın.",
       "importIntoNewTabs": "Ajanların yeni sekmelerde kullanabilmesi için giriş bilgilerini {{profile}} profiline aktarın.",
       "importIntoProfile": "Ajanların kullanabilmesi için giriş bilgilerini {{profile}} profiline aktarın.",
-      "importProfileFailed": "{{profile}} oluşturulamadı. Tekrar deneyin."
+      "importProfileFailed": "{{profile}} oluşturulamadı. Tekrar deneyin.",
+      "manageInSessionCookies": "Oturum ve Çerezler bölümünde yönet"
     },
     "keepAwake": {
       "teamDisabled": "“Bilgisayarı uyanık tut” ekibiniz tarafından kapatıldı."
@@ -11369,13 +11370,11 @@
           "5ec620ccc4": "Kopyalanamadı."
         },
         "BrowserUsePane": {
-          "67d9a53f47": "Profilleri yönet",
           "112f70adc4": "Son içe aktarma: {{value0}}",
           "af8c83ed61": "Ajanların girişlerinizi yeniden kullanabilmesi için Chrome, Edge veya diğer tarayıcılardan çerezleri içe aktarın.",
           "68ea76eb71": "Ajanların Orca'nın tarayıcısını kullanabilmesi için Browser Use becerisini yükleyin.",
           "96b91c6349": "Kodlama ajanlarının bu tarayıcıyı sizin girişlerinizle kullanmasına izin verin.",
           "2ccfc9cff8": "İçe Aktar",
-          "0462565413": "Yeniden içe aktar",
           "finishSteps": "Kodlama ajanlarının oturum açtığınız hesaplarla bu tarayıcıyı kullanmasına izin verin. Aşağıdaki adımları tamamlayın.",
           "b3e79d1c51": "Tarayıcı Çerezlerini İçe Aktar",
           "507fdae102": "Ajan Tarayıcı Kullanımı",

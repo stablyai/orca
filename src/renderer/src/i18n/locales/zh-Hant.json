@@ -3037,7 +3037,8 @@
       "importIntoWorkspace": "將登入資訊匯入 {{profile}}，讓代理程式可在此工作區的新分頁中使用。",
       "importIntoNewTabs": "將登入資訊匯入 {{profile}}，讓代理程式可在新分頁中使用。",
       "importIntoProfile": "將登入資訊匯入 {{profile}}，讓代理程式使用。",
-      "importProfileFailed": "無法建立 {{profile}}。請再試一次。"
+      "importProfileFailed": "無法建立 {{profile}}。請再試一次。",
+      "manageInSessionCookies": "在「工作階段和 Cookie」中管理"
     },
     "keepAwake": {
       "teamDisabled": "你的團隊已關閉「保持電腦處於喚醒狀態」。"
@@ -11363,13 +11364,11 @@
           "5ec620ccc4": "複製失敗。"
         },
         "BrowserUsePane": {
-          "67d9a53f47": "管理設定檔",
           "112f70adc4": "上次匯入自 {{value0}}",
           "af8c83ed61": "從 Chrome、Edge 或其他瀏覽器匯入 Cookie，以便代理程式可以重複使用你的登入資訊。",
           "68ea76eb71": "安裝瀏覽器使用技能，以便代理程式可以操作 Orca 的瀏覽器。",
           "96b91c6349": "讓程式設計代理程式透過你的登入資訊來操控此瀏覽器。",
           "2ccfc9cff8": "匯入",
-          "0462565413": "重新匯入",
           "finishSteps": "讓程式設計代理程式使用你的登入狀態操作此瀏覽器。請完成以下步驟。",
           "b3e79d1c51": "匯入瀏覽器 Cookie",
           "507fdae102": "代理程式使用瀏覽器",

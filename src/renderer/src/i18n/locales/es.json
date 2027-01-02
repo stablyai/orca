@@ -1739,7 +1739,8 @@
       "importIntoWorkspace": "Importa inicios de sesión a {{profile}} para que los agentes los usen en pestañas nuevas de este espacio de trabajo.",
       "importIntoNewTabs": "Importa inicios de sesión a {{profile}} para que los agentes los usen en pestañas nuevas.",
       "importIntoProfile": "Importa inicios de sesión a {{profile}} para que los agentes los usen.",
-      "importProfileFailed": "No se pudo crear {{profile}}. Inténtalo de nuevo."
+      "importProfileFailed": "No se pudo crear {{profile}}. Inténtalo de nuevo.",
+      "manageInSessionCookies": "Gestionar en Sesión y cookies"
     },
     "keepAwake": {
       "teamDisabled": "Tu equipo desactivó «Mantener el equipo activo»."
@@ -10240,13 +10241,11 @@
           "5ec620ccc4": "No se pudo copiar."
         },
         "BrowserUsePane": {
-          "67d9a53f47": "Gestionar perfiles",
           "112f70adc4": "Última importación desde {{value0}}",
           "af8c83ed61": "Importa cookies de Chrome, Edge u otros navegadores para que los agentes puedan reutilizar tus inicios de sesión.",
           "68ea76eb71": "Instala la habilidad Browser Use para que los agentes puedan controlar el navegador de Orca.",
           "96b91c6349": "Deja que los agentes de programación controlen este navegador con tus inicios de sesión.",
           "2ccfc9cff8": "Importar",
-          "0462565413": "Reimportar",
           "finishSteps": "Permite que los agentes de programación usen este navegador con tus sesiones iniciadas. Completa los pasos siguientes.",
           "b3e79d1c51": "Importar cookies del navegador",
           "507fdae102": "Uso del navegador por agentes",

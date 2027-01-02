@@ -3219,7 +3219,8 @@
       "importIntoWorkspace": "Import logins into {{profile}} so agents can use them in this workspace’s new tabs.",
       "importIntoNewTabs": "Import logins into {{profile}} so agents can use them in new tabs.",
       "importIntoProfile": "Import logins into {{profile}} so agents can use them.",
-      "importProfileFailed": "Couldn't create {{profile}}. Try again."
+      "importProfileFailed": "Couldn't create {{profile}}. Try again.",
+      "manageInSessionCookies": "Manage in Session & cookies"
     },
     "keepAwake": {
       "teamDisabled": "Keep computer awake is turned off by your team."
@@ -11380,13 +11381,11 @@
           "5ec620ccc4": "Failed to copy."
         },
         "BrowserUsePane": {
-          "67d9a53f47": "Manage profiles",
           "112f70adc4": "Last imported from {{value0}}",
           "af8c83ed61": "Import cookies from Chrome, Edge, or other browsers so agents can reuse your logins.",
           "68ea76eb71": "Install the Browser Use skill so agents can operate Orca's browser.",
           "96b91c6349": "Let coding agents drive this browser with your logins.",
           "2ccfc9cff8": "Import",
-          "0462565413": "Re-import",
           "finishSteps": "Let coding agents drive this browser with your logins. Finish the steps below.",
           "b3e79d1c51": "Import browser cookies",
           "507fdae102": "Agent browser use",

@@ -5,11 +5,10 @@ import { Button } from '../../../ui/button'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { StepBadge } from '../../setup-guide/SetupStepBadge'
 import { getBrowserUsePaneSearchEntries } from './browser-use-search'
+import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../../shared/orca-profiles/orca-cloud-team-policy'
-import { BrowserDataImportDialog } from '../../../browser-pane/import/BrowserDataImportDialog'
-import type { BrowserImportDestinationRoute } from '@/lib/browser/cookies/browser-data-import-model'
 import type { BrowserUseImportReason } from './browser-use-import-target'
 
 type BrowserUseCookieImportStepProps = {
@@ -20,8 +19,9 @@ type BrowserUseCookieImportStepProps = {
   /** Resolves the import's profile id, making the workspace's own profile first if needed; null on failure. */
   prepareImport: () => Promise<string | null>
   sourceLabel: string | null
-  destinationRoute?: BrowserImportDestinationRoute
-  onConfigureMoreBrowsers?: () => void
+  /** Opens this profile's import in Session & cookies, the one place that imports. */
+  onImport: (profileId: string) => void
+  onManage: () => void
 }
 
 export function BrowserUseCookieImportStep({
@@ -31,15 +31,15 @@ export function BrowserUseCookieImportStep({
   reason,
   prepareImport,
   sourceLabel,
-  destinationRoute,
-  onConfigureMoreBrowsers
+  onImport,
+  onManage
 }: BrowserUseCookieImportStepProps): React.JSX.Element | null {
   const t = useTranslate()
   const cookieImportBlocked = useOrcaTeamFeatureBlocked(
     ORCA_CLOUD_TEAM_POLICY_FLAGS.browserCookieImport
   )
-  const [importProfileId, setImportProfileId] = useState<string | null>(null)
   const [preparing, setPreparing] = useState(false)
+  const mountedRef = useMountedRef()
   if (cookieImportBlocked) {
     return null
   }
@@ -48,9 +48,13 @@ export function BrowserUseCookieImportStep({
   const openImport = async (): Promise<void> => {
     setPreparing(true)
     const profileId = await prepareImport().catch(() => null)
+    // Another host or workspace was picked meanwhile; this import is no longer what the step offers.
+    if (!mountedRef.current) {
+      return
+    }
     setPreparing(false)
     if (profileId) {
-      setImportProfileId(profileId)
+      onImport(profileId)
     } else {
       toast.error(
         t('settings.browserUse.importProfileFailed', "Couldn't create {{profile}}. Try again.", {
@@ -111,40 +115,28 @@ export function BrowserUseCookieImportStep({
               )}
             </p>
           ) : null}
-          {onConfigureMoreBrowsers ? (
-            <button
-              type="button"
-              onClick={onConfigureMoreBrowsers}
-              className="text-2xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
-            >
-              {t('auto.components.settings.BrowserUsePane.67d9a53f47', 'Manage profiles')}
-            </button>
-          ) : null}
+          <button
+            type="button"
+            onClick={onManage}
+            className="text-2xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
+          >
+            {t('settings.browserUse.manageInSessionCookies', 'Manage in Session & cookies')}
+          </button>
         </div>
-        <Button
-          type="button"
-          variant={cookiesImported ? 'outline' : 'default'}
-          size="sm"
-          disabled={busy}
-          className="ml-auto"
-          onClick={() => void openImport()}
-        >
-          {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Import className="size-3.5" />}
-          {cookiesImported
-            ? t('auto.components.settings.BrowserUsePane.0462565413', 'Re-import')
-            : t('auto.components.settings.BrowserUsePane.2ccfc9cff8', 'Import')}
-        </Button>
+        {/* A finished step only points to the profile, which can import again and refresh. */}
+        {cookiesImported ? null : (
+          <Button
+            type="button"
+            size="sm"
+            disabled={busy}
+            className="ml-auto"
+            onClick={() => void openImport()}
+          >
+            {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Import className="size-3.5" />}
+            {t('auto.components.settings.BrowserUsePane.2ccfc9cff8', 'Import')}
+          </Button>
+        )}
       </div>
-      <BrowserDataImportDialog
-        open={importProfileId !== null}
-        onOpenChange={(open) => {
-          if (!open) {
-            setImportProfileId(null)
-          }
-        }}
-        profileId={importProfileId ?? 'default'}
-        destinationRoute={destinationRoute}
-      />
     </SearchableSetting>
   )
 }

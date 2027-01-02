@@ -25,9 +25,7 @@ import { BrowserUseExamples } from './BrowserUseExamples'
 import { BrowserUseComputerUseNotice } from './BrowserUseComputerUseNotice'
 import { BrowserUseEnableSwitch } from './BrowserUseEnableSwitch'
 import { BrowserUseSkillStep } from './BrowserUseSkillStep'
-import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { translateBrowserSessionProfileLabel } from '@/lib/browser/profiles/browser-session-profile-label'
-import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { BrowserUseCookieImportStep } from './BrowserUseCookieImportStep'
 import {
   ensureBrowserUseImportProfile,
@@ -39,7 +37,8 @@ import { appStoreActions } from '@/store/actions'
 type BrowserUseSetupProps = {
   /** The host the pane's host picker shows; the skill is checked and installed there. */
   hostId: ExecutionHostId
-  onConfigureMoreBrowsers?: () => void
+  /** Goes to a profile under Session & cookies, and opens its import when asked. */
+  onShowProfile: (profileId: string | null, openImport: boolean) => void
   onOpenComputerUse?: () => void
 }
 
@@ -61,7 +60,7 @@ export function BrowserUseSetup(props: BrowserUseSetupProps): React.JSX.Element 
 
 function BrowserUseSetupContent({
   hostId,
-  onConfigureMoreBrowsers,
+  onShowProfile,
   onOpenComputerUse
 }: BrowserUseSetupProps): React.JSX.Element {
   const t = useTranslate()
@@ -72,19 +71,6 @@ function BrowserUseSetupContent({
   const browserSessionImportState = useAppStoreKey('browserSessionImportState')
   const settings = useAppStoreKey('settings')
   const updateSettings = appStoreActions.updateSettings
-
-  const hostLabel = useAppStore((s) => selectExecutionHostDisplayLabel(s, hostId))
-  const parsedHostId = parseExecutionHostId(hostId)
-  const importDestinationRoute =
-    parsedHostId?.kind === 'ssh'
-      ? ({ kind: 'ssh', sshTargetId: parsedHostId.targetId, hostLabel } as const)
-      : parsedHostId?.kind === 'runtime'
-        ? ({
-            kind: 'remote-runtime',
-            hostLabel,
-            environmentId: parsedHostId.environmentId
-          } as const)
-        : ({ kind: 'local' } as const)
 
   const skillRuntime = useActiveProjectSkillRuntime(hostId)
 
@@ -118,10 +104,19 @@ function BrowserUseSetupContent({
       ? `${target.managedOwnerKind}:${target.managedOwnerId}`
       : `profile:${target.profileId}`
   }`
-  const prepareImport = useCallback(
-    () => ensureBrowserUseImportProfile(useAppStore.getState, useAppStore.subscribe, hostId),
-    [hostId]
-  )
+  const prepareImport = useCallback(async () => {
+    const profileId = await ensureBrowserUseImportProfile(
+      useAppStore.getState,
+      useAppStore.subscribe,
+      hostId
+    )
+    // An SSH host's list learns of a profile made just now only when it is read again.
+    const listed = useAppStore.getState().browserSessionProfiles.some((p) => p.id === profileId)
+    if (profileId && !listed) {
+      await fetchBrowserSessionProfiles(hostId).catch(() => undefined)
+    }
+    return profileId
+  }, [hostId, fetchBrowserSessionProfiles])
 
   const {
     installed: skillDetected,
@@ -253,8 +248,8 @@ function BrowserUseSetupContent({
           prepareImport={prepareImport}
           isImporting={isImporting}
           sourceLabel={sourceLabel}
-          destinationRoute={importDestinationRoute}
-          onConfigureMoreBrowsers={onConfigureMoreBrowsers}
+          onImport={(profileId) => onShowProfile(profileId, true)}
+          onManage={() => onShowProfile(target.profileId, false)}
         />
       ) : null}
 
