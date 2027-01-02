@@ -72,12 +72,7 @@ export function buildShortcutRowVisibility(
           ),
           clearOnly,
           warnings: options.conflictByAction.get(item.id) ?? [],
-          terminalStatus: getShortcutTerminalStatus(
-            item,
-            options,
-            effective.length > 0 && !clearOnly,
-            t
-          )
+          terminalStatus: getShortcutTerminalStatus(item, options, clearOnly ? [] : effective, t)
         }
       })
   }))

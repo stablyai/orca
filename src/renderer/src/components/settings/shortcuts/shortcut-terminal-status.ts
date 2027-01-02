@@ -3,6 +3,8 @@ import {
   isKeybindingAllowedInTerminal,
   isKeybindingPotentialTerminalConflict
 } from '#shared/keybindings/effective'
+import { chordYieldsToTerminal } from '#shared/keybindings/matching'
+import { parseKeybinding } from '#shared/keybindings/parser'
 import type {
   KeybindingDefinition,
   KeybindingOverrides,
@@ -27,10 +29,10 @@ export function getShortcutTerminalStatus(
     keybindings: KeybindingOverrides
     terminalShortcutPolicy: TerminalShortcutPolicy
   },
-  hasEffectiveBinding: boolean,
+  effectiveBindings: readonly string[],
   t: Translate = translate
 ): ShortcutTerminalStatus | undefined {
-  if (!hasEffectiveBinding) {
+  if (effectiveBindings.length === 0) {
     return undefined
   }
   if (definition.scope === 'terminal' && isKeybindingAllowedInTerminal(definition)) {
@@ -54,7 +56,19 @@ export function getShortcutTerminalStatus(
   if (!isKeybindingPotentialTerminalConflict(definition)) {
     return undefined
   }
+  const onlyYieldingKeys = effectiveBindings.every((binding) => {
+    const parsed = parseKeybinding(binding)
+    return (
+      parsed !== null &&
+      chordYieldsToTerminal(
+        definition,
+        { alt: parsed.alt, control: parsed.control, meta: parsed.meta || parsed.mod },
+        Boolean(parsed.doubleTapModifier)
+      )
+    )
+  })
   const activeInTerminal =
+    !onlyYieldingKeys &&
     getActiveKeybindingsInContext(definition, platform, keybindings, {
       context: 'terminal',
       terminalShortcutPolicy
