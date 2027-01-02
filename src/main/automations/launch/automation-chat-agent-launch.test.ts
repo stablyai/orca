@@ -3,12 +3,21 @@ import type { Repo } from '#shared/repository/repo-types'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { worktreeCreateRepoSelector } from '../../runtime/rpc/methods/workspaces/worktree-create-args'
 import { WorkspaceSelectorLookup } from '../../runtime/workspaces/workspace-selector-lookup'
-import { launchAutomationChatAgent } from './automation-chat-agent-launch'
+import { launchAutomationChatAgent, terminalFallbackOptions } from './automation-chat-agent-launch'
 
 const launch = vi.hoisted(() => vi.fn())
 vi.mock('../../runtime/rpc/methods/agent-launch/agent-launch', () => ({
   launchAgentOnHost: launch
 }))
+
+it("opens a Codex terminal fallback in Ask when an automation asks for Don't ask", () => {
+  const settings = { agentPermissionDefault: 'full-access' as const }
+  expect(terminalFallbackOptions('codex', 'dont-ask', settings)).toEqual({ permissionMode: 'ask' })
+  expect(terminalFallbackOptions('codex', 'ask', settings)).toEqual({ permissionMode: 'ask' })
+  expect(terminalFallbackOptions('claude', 'dont-ask', settings)).toEqual({
+    permissionMode: 'dont-ask'
+  })
+})
 
 it("creates a chat run's workspace on the run's host when two hosts share a repo id", async () => {
   const local: Repo = { id: 'r1', path: '/repo', displayName: 'a', badgeColor: '#fff', addedAt: 1 }

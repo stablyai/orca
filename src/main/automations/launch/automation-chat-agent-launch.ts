@@ -38,6 +38,7 @@ import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { allowedAgentPermission } from '#shared/agent-launch/permissions/agent-full-access-policy'
 import {
   resolveAgentPermission,
+  agentPermissionHasTerminalChoice,
   type AgentPermissionChoice
 } from '#shared/agent-launch/permissions/tui-agent-permission-choice'
 
@@ -82,16 +83,19 @@ export async function launchAutomationChatAgent(
 }
 
 /** What a terminal opened instead of the chat keeps: its permission, unless Settings allows less. */
-function terminalFallbackOptions(
+export function terminalFallbackOptions(
   agent: TuiAgent,
   askedPermission: AgentPermissionChoice | undefined,
   settings: AgentLaunchProfileSettings & Partial<Pick<GlobalSettings, 'agentCmdOverrides'>>
 ): Record<string, string> {
   const asked = allowedAgentPermission(askedPermission)
+  // Match the chat leg for agents without a terminal Don't ask flag instead of leaving Settings in charge.
+  const terminalAsked =
+    asked === 'dont-ask' && !agentPermissionHasTerminalChoice(agent, 'dont-ask') ? 'ask' : asked
   const command = settings.agentCmdOverrides?.[agent] ?? ''
   // A command that sets its own permission, or cannot be read, would refuse the launch.
   if (
-    !asked ||
+    !terminalAsked ||
     agentArgsSetPermission(agent, command) ||
     !PERMISSION_LAUNCH_GRAMMARS.every((shell) => tokenizeStartupCommand(command, shell).ok)
   ) {
@@ -101,13 +105,15 @@ function terminalFallbackOptions(
   // `own` has no rank: it can grant anything, so only Full access surely covers it.
   const withinSettings =
     configured === 'full-access' ||
-    (isAgentChatPermissionMode(asked) &&
+    (isAgentChatPermissionMode(terminalAsked) &&
       isAgentChatPermissionMode(configured) &&
-      accessRank(asked) <= accessRank(configured))
+      accessRank(terminalAsked) <= accessRank(configured))
   // Permission flags in the user's Arguments replace the Settings choice.
   const argumentsDecide = agentArgsSetPermission(agent, settings.agentDefaultArgs?.[agent])
-  return asked === 'ask' || asked === 'dont-ask' || (withinSettings && !argumentsDecide)
-    ? { permissionMode: asked }
+  return terminalAsked === 'ask' ||
+    terminalAsked === 'dont-ask' ||
+    (withinSettings && !argumentsDecide)
+    ? { permissionMode: terminalAsked }
     : {}
 }
 

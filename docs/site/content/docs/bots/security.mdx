@@ -38,7 +38,7 @@ A connector only adds reach once you add it. See [Connectors](/docs/bots/connect
 
 A bot's conversations run in a permission mode, the same modes as any Orca chat: **Don't ask** (Claude Code only), **Ask for approval**, **Accept edits**, **Approve for me** or **Full access** (which ones you get depends on the agent).
 
-With Claude Code, **Don't ask** runs only what your Claude settings (including `.claude/settings.json` `permissions.allow`) already allow and denies everything else without prompting, so unattended bots don't hang waiting for approval.
+With Claude Code, **Don't ask** runs actions your Claude settings (including `.claude/settings.json` `permissions.allow`) pre-approve, plus actions that need no approval, such as reads inside the working directories. It denies every other action without prompting, so unattended bots don't hang waiting for approval.
 
 New conversations with a bot start in your chat permission setting unless you set one for the bot. **Orca's default chat permission is Full access**, so a new bot starts there too unless you change it. In Full access the agent doesn't stop to ask before running commands or editing files.
 

@@ -31,7 +31,7 @@ export function switchedChatPermissionMode(
   }
   let bound = chatAsksNoApprovals(current.provider)
     ? (configured?.mode ?? undefined)
-    : current.permissionMode
+    : (current.permissionMode ?? 'ask')
   if (agent !== current.provider && configured?.agentOverride) {
     const cap = configured.mode
     if (bound === 'own' || (bound === 'full-access' && cap === 'own')) {

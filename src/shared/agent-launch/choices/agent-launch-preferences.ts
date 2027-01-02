@@ -15,6 +15,18 @@ import {
 import { getAgentSessionOptionLaunchCatalog } from '../../agent-session/options/agent-session-option-catalog'
 import { isAgentSessionOptions } from '../../agent-session/lifecycle/agent-session-record'
 
+/** An agent without a terminal Don't ask flag falls back to Ask, matching structured chats. */
+function terminalPermissionChoice(
+  agent: AgentType,
+  permission: ReturnType<typeof readLaunchPermissionChoice>
+): ReturnType<typeof readLaunchPermissionChoice> {
+  return permission === 'dont-ask' &&
+    isTuiAgent(agent) &&
+    !agentPermissionHasTerminalChoice(agent, permission)
+    ? 'ask'
+    : permission
+}
+
 /** Compose model/effort for this terminal; send permission mode only where the agent has a flag. */
 export function toAgentLaunchPreferences(
   sessionOptions: Readonly<Record<string, unknown>> | null | undefined,
@@ -32,7 +44,7 @@ export function toAgentLaunchPreferences(
     !(agent === 'claude' && sessionOptions.effort.trim() === 'ultracode')
       ? sessionOptions.effort.trim()
       : undefined
-  const mode = readLaunchPermissionChoice(sessionOptions)
+  const mode = terminalPermissionChoice(agent, readLaunchPermissionChoice(sessionOptions))
   const preferences: AgentLaunchPreferences = {
     ...(model ? { model } : {}),
     ...(effort ? { effort } : {}),
@@ -92,7 +104,7 @@ export function toTerminalSessionOptionValues(
     return undefined
   }
   // Read permissionMode on the raw input before filtering so an invalid value never falls through to mode.
-  const permission = readLaunchPermissionChoice(values)
+  const permission = terminalPermissionChoice(agent, readLaunchPermissionChoice(values))
   const sessionOptions = toAgentSessionOptionValues(values)
   if (!sessionOptions) {
     return undefined

@@ -45,7 +45,7 @@ export function botStartingPermission(
 export type BotAccessApprovers = 'asker' | 'owner' | 'people-only'
 
 /** The lines under a permission, in order: the fallback, Codex's sandbox (only Codex sets one), the caveat. */
-function botPermissionNotes(
+export function botPermissionNotes(
   agent: string,
   permission: BotStartingPermission,
   approvers: BotAccessApprovers = 'asker'
@@ -214,7 +214,7 @@ export function botAccessConfirm(input: {
   }
 }
 
-type BotAccessFix = 'google-off' | 'ask-for-approval'
+type BotAccessFix = 'google-off' | 'only-me' | 'ask-for-approval'
 
 type BotAccessAdvice = {
   /** Someone else can ask, and the setup reaches far: Full access, or Google on and signed in. */
@@ -237,6 +237,10 @@ export function botAccessAdvice(input: {
     return { open, fixes: [] }
   }
   const fixes: BotAccessFix[] = []
+  // Don't ask refuses unlisted tools rather than prompting, so fewer people can ask is the first fix.
+  if (mode === 'dont-ask') {
+    fixes.push('only-me')
+  }
   if (input.google && input.canTurnOffGoogle !== false) {
     fixes.push('google-off')
   }

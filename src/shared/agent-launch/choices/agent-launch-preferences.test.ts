@@ -38,15 +38,19 @@ describe('toTerminalSessionOptionValues', () => {
     expect(toTerminalSessionOptionValues({ permissionMode: 'ask' }, 'opencode')).toBeUndefined()
   })
 
-  it("sends Don't ask to a Claude terminal, and drops it for agents without the flag", () => {
+  it("sends Don't ask to a Claude terminal, and falls back to Ask for agents without the flag", () => {
     expect(toTerminalSessionOptionValues({ permissionMode: 'dont-ask' }, 'claude')).toEqual({
       permissionMode: 'dont-ask'
     })
     expect(toAgentLaunchPreferences({ permissionMode: 'dont-ask' }, 'claude')).toEqual({
       mode: 'dont-ask'
     })
-    expect(toTerminalSessionOptionValues({ permissionMode: 'dont-ask' }, 'codex')).toBeUndefined()
-    expect(toAgentLaunchPreferences({ permissionMode: 'dont-ask' }, 'codex')).toBeUndefined()
+    expect(toTerminalSessionOptionValues({ permissionMode: 'dont-ask' }, 'codex')).toEqual({
+      permissionMode: 'ask'
+    })
+    expect(toAgentLaunchPreferences({ permissionMode: 'dont-ask' }, 'codex')).toEqual({
+      mode: 'ask'
+    })
   })
 })
 
