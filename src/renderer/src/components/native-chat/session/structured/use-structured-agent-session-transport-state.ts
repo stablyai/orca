@@ -1,14 +1,12 @@
 import { useMemo } from 'react'
 import {
   runningStructuredAgentSessionTurnId,
-  structuredAgentSessionHostSaysWorking,
-  isStructuredAgentSessionThinking
+  structuredAgentSessionHostSaysWorking
 } from '#shared/agent-session/view/structured-agent-session-live-turn'
 import { structuredAgentSessionQueueSendsNext } from '#shared/agent-session/view/structured-agent-session-queue-sends-next'
 import { isStructuredAgentSessionMainAgentWorking } from '#shared/agent-session/view/structured-agent-session-main-agent-working'
 import type { StructuredAgentSessionState } from '#shared/agent-session/view/live-read/structured-agent-session-reducer'
 import type { StructuredAgentSubagentRoster } from '#shared/agent-session/view/structured-agent-session-subagent-roster'
-import { codexActivityStands } from '#shared/native-chat/tools/native-chat-live-step'
 import { selectStructuredAgentTurnActivity } from '#shared/native-chat/transcript/turns/native-chat-turn-activity'
 import {
   offersQueuedCommandStop,
@@ -60,11 +58,17 @@ export function useStructuredAgentSessionTransportState(
   const retryHostClock =
     enabled && state.activity?.retry?.retryAt !== undefined ? state.hostClock : null
   const activity = enabled ? state.activity : null
-  const turnActivity = useMemo(() => {
-    const thinking = () => isStructuredAgentSessionThinking({ items: rows, latestTurn })
-    const stands = agent !== 'codex' || !activity || codexActivityStands(activity, thinking)
-    return selectStructuredAgentTurnActivity(rows, turnId, stands ? activity : null, retryHostClock)
-  }, [activity, agent, latestTurn, retryHostClock, rows, turnId])
+  const turnActivity = useMemo(
+    () =>
+      selectStructuredAgentTurnActivity(
+        { items: rows, latestTurn },
+        agent,
+        turnId,
+        activity,
+        retryHostClock
+      ),
+    [activity, agent, latestTurn, retryHostClock, rows, turnId]
+  )
   const turnTiming = useStructuredAgentTurnTiming(
     {
       items: journalItems,

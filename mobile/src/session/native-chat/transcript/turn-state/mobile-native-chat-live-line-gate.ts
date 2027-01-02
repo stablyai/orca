@@ -19,8 +19,6 @@ export type LiveLineExtras = {
   awaitsAgent: boolean
   /** A question, ask or permission is open: the line says so instead of counting up. */
   waitingOnYou: boolean
-  /** The live run above already names the step, so the line says only its clock. */
-  repeatsRun: boolean
   /** The agent has answered and only its background work runs: the line says what it waits on. */
   waitingOnTasks: MobileNativeChatWaitingOnTasks | null
 }
@@ -101,7 +99,6 @@ export function mobileNativeChatLiveLineView(
   facts: {
     awaitsAgent: boolean
     waitingOnYou: boolean
-    repeatsRun: boolean
     expandedReasoning: ReadonlySet<string>
     rows: readonly NativeChatMessage[]
     listMessages: readonly NativeChatMessage[]
@@ -114,7 +111,6 @@ export function mobileNativeChatLiveLineView(
     ...line,
     awaitsAgent: facts.awaitsAgent,
     waitingOnYou: facts.waitingOnYou,
-    repeatsRun: facts.repeatsRun,
     waitingOnTasks: facts.waitingOnYou
       ? null
       : mobileNativeChatWaitingOnTasks(line, facts.awaitsAgent, facts.rows, facts.listMessages),

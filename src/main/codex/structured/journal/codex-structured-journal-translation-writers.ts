@@ -75,7 +75,8 @@ export function createCodexJournalTranslatorWriters(deps: CodexJournalTranslator
   }
   const publishActivity = (
     event: Extract<CodexStructuredSessionEvent, { type: 'notification' }>,
-    admission: CodexJournalTranslationAdmission
+    admission: CodexJournalTranslationAdmission,
+    repeatedStart = false
   ): CodexJournalTranslationAdmission => {
     if (!admission.accepted || event.threadId !== primaryThreadId()) {
       return admission
@@ -86,7 +87,7 @@ export function createCodexJournalTranslatorWriters(deps: CodexJournalTranslator
     if (!turnId || (running && turnId !== running)) {
       return admission
     }
-    const activity = readActivity(event.method, event.params, event.observedAt)
+    const activity = readActivity(event.method, event.params, event.observedAt, repeatedStart)
     if (activity !== undefined) {
       // A command's activity belongs to its journal turn, such as a /compact's.
       const journalTurnId = commands.journalTurnId(event.threadId, turnId)

@@ -169,6 +169,7 @@ export function useMobileStructuredAgentSession(
   })
   const turnIndicator = useMobileStructuredTurnIndicator({
     state,
+    agent: effectiveAgent,
     turnId,
     isWorking,
     canStop,

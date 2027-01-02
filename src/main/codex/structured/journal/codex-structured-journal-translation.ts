@@ -252,10 +252,11 @@ function createCodexTranslation(
         return publishActivity(event, goal)
       }
       if (event.method === 'item/started' || event.method === 'item/completed') {
+        const repeatedStart = items.repeatsStart(event)
         const routed = routeThreadItem(event)
         // Claimed items still need to publish turn activity.
         if (routed) {
-          return publishActivity(event, routed)
+          return publishActivity(event, routed, repeatedStart)
         }
       }
       if (isCodexProviderRetryFrame(event)) {
