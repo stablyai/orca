@@ -26379,8 +26379,8 @@
     },
     "settings": {
       "TerminalInteraction": {
-        "animateSplits": "Animer les divisions de terminal",
-        "animateSplitsDescription": "Redimensionne les volets en douceur lorsque vous divisez ou fermez un terminal.",
+        "animateSplits": "Animer les changements de volets",
+        "animateSplitsDescription": "Redimensionne les volets en douceur quand vous les divisez, les agrandissez, les restaurez ou fermez un terminal.",
         "equalizeSplits": "Égaliser les divisions de terminal",
         "equalizeSplitsDescription": "Répartit l’espace uniformément dans une ligne ou une colonne lorsque vous divisez ou fermez un volet.",
         "balance": "équilibrer",
@@ -36569,7 +36569,8 @@
         "stillTeam": "{{firstName}} peut à nouveau obtenir {{agent}} via l’équipe.",
         "title": "Retirer l’accès de {{name}} ?",
         "body": "{{firstName}} perd l’accès à {{agent}} et ses appareils en sont déconnectés. Son espace de travail sur votre ordinateur se ferme, y compris ses terminaux, et les automatisations créées pour lui sont mises en pause. Ses chats sont conservés.",
-        "confirm": "Retirer l’accès"
+        "confirm": "Retirer l’accès",
+        "bodyOf": "{{firstName}} perd l’accès à {{agent}} et ses appareils en sont déconnectés. Son espace de travail sur l’ordinateur de {{owner}} se ferme, y compris ses terminaux, et les automatisations créées pour lui sont mises en pause. Ses chats sont conservés."
       },
       "addPlaceholderOrca": "E-mail ou compte Orca",
       "namesAnd": " et ",
@@ -36591,7 +36592,12 @@
         "memberAccounts": "Obtenir des réponses faites avec vos comptes, comme GitHub et Google",
         "memberChats": "Voir uniquement ses propres discussions",
         "memberWarning": "Accès à {{name}} en tant que membre. Partagez uniquement avec des personnes à qui vous confieriez cet ordinateur.",
-        "memberChatsShared": "Voir ses propres discussions et celles qu’on partage avec elle"
+        "memberChatsShared": "Voir ses propres discussions et celles qu’on partage avec elle",
+        "titleOneOf": "Donner à {{person}} accès à {{name}} ?",
+        "titleManyOf": "Donner à {{count}} personnes accès à {{name}} ?",
+        "memberFilesOf": "Interroger {{name}}, qui peut exécuter des commandes et modifier les fichiers de {{owner}}",
+        "memberAccountsOf": "Obtenir des réponses faites avec les comptes de {{owner}}, comme GitHub et Google",
+        "memberWarningOf": "Accès à {{name}} en tant que membre. Partagez uniquement avec des personnes à qui vous confieriez l’ordinateur de {{owner}}."
       },
       "teammate": "Coéquipier",
       "everyone": {
@@ -36618,7 +36624,10 @@
         "admin": "Administrateur",
         "memberLineShared": "Ses propres discussions avec {{agent}} et celles qu’on partage avec elle."
       },
-      "accessWarningLevels": "{{name}} utilise toujours votre forfait, vos fichiers et vos comptes."
+      "accessWarningLevels": "{{name}} utilise toujours votre forfait, vos fichiers et vos comptes.",
+      "addedBy": "Ajout par {{name}}",
+      "theOwner": "la personne propriétaire",
+      "accessWarningOf": "{{name}} utilise toujours le forfait, les fichiers et les comptes de {{owner}}."
     },
     "sharingPage": {
       "teammates": "Coéquipiers",

@@ -8,8 +8,17 @@ export function teamShareWarning(
   name: string,
   host: string,
   everyone: Pick<BotTeamEveryoneView, 'on'> | null,
-  levels: boolean
+  levels: boolean,
+  /** On an Admin's list: whose plan, files and accounts. */
+  owner?: string
 ): string {
+  if (owner) {
+    return t(
+      'bots.teamShare.accessWarningOf',
+      '{{name}} always uses {{owner}}’s plan, files and accounts.',
+      { name, owner }
+    )
+  }
   if (levels) {
     return t(
       'bots.teamShare.accessWarningLevels',
