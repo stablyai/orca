@@ -12,6 +12,8 @@ import { botAgentLabel } from '@/components/bots/core/bot-presentation'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { firstLookArea } from '#shared/bots/look-around/bot-first-look'
 import type { Bot } from '#shared/bot-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { botSetupLine } from '#shared/bots/look-around/bot-first-look-words'
 import { botSetupStatus } from '#shared/bots/create/bot-setup-status'
 import {
@@ -304,7 +306,7 @@ function NewBot({
         agentName: botAgentLabel(bot.agent),
         view: 'firstScreen',
         hostLabel,
-        remoteHost: hostLabel !== null,
+        remoteHost: bot.hostId !== LOCAL_EXECUTION_HOST_ID || isPairedWebClientWindow(),
         t
       })
   const line = botSetupLine(status, area, botAgentLabel(bot.agent), t)

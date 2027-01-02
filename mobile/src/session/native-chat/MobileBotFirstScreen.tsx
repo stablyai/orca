@@ -116,7 +116,7 @@ export function MobileBotFirstScreen({
       ? { type: 'text', text: status.detail, failure: firstScreen.refused?.failure }
       : null)
   const why = said ? noticeLineText(said, { ...notices, view: 'firstScreen' }, t) : undefined
-  const details = notice ? noticeDetails(notice, why, t) : status.providerDetail
+  const details = said ? noticeDetails(said, why, t) : status.providerDetail
   // Its card names the limit itself and keeps the transcript row's own recovery.
   const limited = readWholeAgentSessionFailureFact(notice?.failure)?.kind === 'usageLimitReached'
   const runInTerminal = notices.onRunInTerminal
