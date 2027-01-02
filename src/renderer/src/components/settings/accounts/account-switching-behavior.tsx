@@ -2,6 +2,7 @@ import type { AutomaticAccountSwitchProvider } from '#shared/agent-accounts/auto
 import { useTranslate } from '@/i18n/use-translate'
 import { matchesSettingsSearch } from '../search/settings-search'
 import type { AccountsPaneSectionModel } from './accounts-pane-types'
+import { getAutomaticSwitchingSearchEntries } from './accounts-search'
 import {
   AutomaticAccountSwitchingSetting,
   type useAutomaticAccountSwitching
@@ -19,7 +20,10 @@ export function AccountSwitchingBehavior({
 }) {
   const t = useTranslate()
   const title = t('accounts.automaticSwitch.title', 'Switch accounts automatically')
-  if (!automaticSwitching || !matchesSettingsSearch(model.searchQuery, { title })) {
+  if (
+    !automaticSwitching ||
+    !matchesSettingsSearch(model.searchQuery, getAutomaticSwitchingSearchEntries())
+  ) {
     return null
   }
   return (

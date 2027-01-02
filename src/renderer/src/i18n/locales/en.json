@@ -29475,7 +29475,8 @@
       "title": "Switch accounts automatically",
       "offForOne": "Off for {{value0}}",
       "offForTwo": "Off for {{value0}} and {{value1}}",
-      "offForMany": "Off for {{value0}} providers"
+      "offForMany": "Off for {{value0}} providers",
+      "forProvider": "Auto-switch for {{value0}}"
     },
     "pause": {
       "badge": "Paused",

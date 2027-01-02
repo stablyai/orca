@@ -29388,7 +29388,8 @@
       "title": "Hesapları otomatik değiştir",
       "offForOne": "{{value0}} için kapalı",
       "offForTwo": "{{value0}} ve {{value1}} için kapalı",
-      "offForMany": "{{value0}} sağlayıcı için kapalı"
+      "offForMany": "{{value0}} sağlayıcı için kapalı",
+      "forProvider": "{{value0}} için otomatik geçiş"
     },
     "pause": {
       "badge": "Duraklatıldı",

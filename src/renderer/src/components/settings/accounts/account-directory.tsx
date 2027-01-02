@@ -12,6 +12,7 @@ import { useAddAccount } from './add-account'
 import type { useAutomaticAccountSwitching } from './providers/AutomaticAccountSwitchingSetting'
 import { AccountSwitchingBehavior } from './account-switching-behavior'
 import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '#shared/agent-accounts/automatic-switch-providers'
+import { ProviderAutoSwitchLine } from './provider-auto-switch-line'
 import { ProviderSettings } from './provider-settings-dialog'
 import { AccountQuery } from './account-filter'
 import { ProviderDirectory } from './account-provider'
@@ -112,10 +113,16 @@ export function AccountDirectory({
     id === 'accounts-codex' ? codex.button : id === 'accounts-claude' ? claude.button : null
   const signInNew = (provider: 'claude' | 'codex') =>
     provider === 'codex' ? codex.signInNew : claude.signInNew
+  const switchProvider = (id: string) =>
+    AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS.find((entry) => id === `accounts-${entry}`)
   const settings = (id: string) => {
-    const provider = AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS.find((entry) => id === `accounts-${entry}`)
+    const provider = switchProvider(id)
+    return provider ? <ProviderSettings provider={provider} model={model} /> : null
+  }
+  const accountsLine = (id: string) => {
+    const provider = switchProvider(id)
     return provider ? (
-      <ProviderSettings provider={provider} model={model} canRotate={rotates(provider)} />
+      <ProviderAutoSwitchLine provider={provider} model={model} canRotate={rotates(provider)} />
     ) : null
   }
   const searchingSettings = Boolean(model.searchQuery.trim())
@@ -225,6 +232,7 @@ export function AccountDirectory({
             searchingSettings,
             settings,
             add,
+            accountsLine,
             signInNew,
             signIn
           }}

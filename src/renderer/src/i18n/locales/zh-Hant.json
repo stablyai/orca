@@ -29378,7 +29378,8 @@
       "title": "自動切換帳戶",
       "offForOne": "已對 {{value0}} 關閉",
       "offForTwo": "已對 {{value0}} 和 {{value1}} 關閉",
-      "offForMany": "已對 {{value0}} 個供應商關閉"
+      "offForMany": "已對 {{value0}} 個供應商關閉",
+      "forProvider": "{{value0}} 自動切換"
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} 用量已用完。Orca 找不到其他已儲存的 {{agent}} 帳戶可切換。",

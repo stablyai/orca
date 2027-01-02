@@ -29393,7 +29393,8 @@
       "title": "Konten automatisch wechseln",
       "offForOne": "Aus für {{value0}}",
       "offForTwo": "Aus für {{value0}} und {{value1}}",
-      "offForMany": "Aus für {{value0}} Anbieter"
+      "offForMany": "Aus für {{value0}} Anbieter",
+      "forProvider": "Auto-Wechsel für {{value0}}"
     },
     "pause": {
       "badge": "Pausiert",

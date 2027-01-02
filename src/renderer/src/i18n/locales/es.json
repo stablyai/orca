@@ -28619,7 +28619,8 @@
       "title": "Cambiar de cuenta automáticamente",
       "offForOne": "Desactivado para {{value0}}",
       "offForTwo": "Desactivado para {{value0}} y {{value1}}",
-      "offForMany": "Desactivado para {{value0}} proveedores"
+      "offForMany": "Desactivado para {{value0}} proveedores",
+      "forProvider": "Cambio automático para {{value0}}"
     },
     "pause": {
       "badge": "En pausa",

@@ -30466,7 +30466,8 @@
       "saveFailed": "Не удалось сохранить настройку автоматического переключения аккаунтов",
       "offForOne": "Выключено для {{value0}}",
       "offForTwo": "Выключено для {{value0}} и {{value1}}",
-      "offForMany": "Выключено для провайдеров: {{value0}}"
+      "offForMany": "Выключено для провайдеров: {{value0}}",
+      "forProvider": "Автопереключение для {{value0}}"
     },
     "lastSignedInTooltip": "Последний вход: {{value0}}",
     "order": {

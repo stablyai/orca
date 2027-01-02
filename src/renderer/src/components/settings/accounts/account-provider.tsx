@@ -26,6 +26,8 @@ export const ProviderDirectory = createContext<{
   /** Settings and Add for the providers that have them. */
   settings: (id: string) => ReactNode
   add: (id: string) => ReactNode
+  /** The line over an open provider's accounts, for the providers that have one. */
+  accountsLine: (id: string) => ReactNode
   /** Starts the sign-in that + starts, for a row that offers it. */
   signInNew: (provider: 'claude' | 'codex') => { start: () => void; disabled: boolean }
   signIn: (id: string) => ReactNode
@@ -235,6 +237,7 @@ export function AccountProvider({
                       {action}
                     </div>
                   )}
+                  {directory.accountsLine(id)}
                   <AccountActionPlace value={accountActionPlace(provider, 'account_row')}>
                     <ProviderName value={name}>{children}</ProviderName>
                   </AccountActionPlace>

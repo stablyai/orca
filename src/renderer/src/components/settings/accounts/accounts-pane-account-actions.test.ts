@@ -23,6 +23,7 @@ import {
 import { useRequestedRead } from './claude/accounts-pane-claude-section'
 import { cliLoginHint } from './cli-login-hint'
 import { readingShowsLogin } from './account-provider'
+import { ProviderAutoSwitchLine } from './provider-auto-switch-line'
 import {
   buildCodexStatusSwitchGroups,
   getCodexStatusSelection
@@ -565,6 +566,41 @@ describe('getClaudeCliLoginState', () => {
     expect(getClaudeCliLoginState({ ...args, hostReading: off })).toBe('present')
   })
 })
+
+// Saving for another agent, or offering it where nothing switches, changes accounts behind the user's back.
+it.each([
+  ['claude', 'host', true, true, true],
+  ['opencode', 'wsl', true, true, true],
+  ['claude', 'wsl', true, true, false],
+  ['codex', 'wsl', true, true, false],
+  ['antigravity', 'wsl', true, true, false],
+  ['claude', 'host', false, true, false],
+  ['claude', 'host', true, false, false]
+] as const)(
+  'auto-switch of %s on %s, several accounts %s, main switch %s: offered %s',
+  async (provider, runtime, canRotate, main, offered) => {
+    const save = vi.fn()
+    const host = document.createElement('div')
+    const line = createRoot(host)
+    await act(async () =>
+      line.render(
+        createElement(ProviderAutoSwitchLine, {
+          provider,
+          canRotate,
+          model: {
+            accountRuntime: { runtime, label: '' },
+            switchingProviders: main ? { isOff: () => false, save } : undefined
+          }
+        })
+      )
+    )
+    const control = host.querySelector<HTMLElement>('[role="switch"]')
+    expect(Boolean(control)).toBe(offered)
+    await act(async () => control?.click())
+    expect(save.mock.calls).toEqual(offered ? [[provider, false]] : [])
+    await act(async () => line.unmount())
+  }
+)
 
 describe('cliLoginHint', () => {
   const t = (_key: string, text: string, values?: Record<string, unknown>) =>
