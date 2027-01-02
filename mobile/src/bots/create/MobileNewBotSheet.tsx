@@ -112,7 +112,8 @@ function NewBotForm(props: NewBotSheetProps) {
       : randomMascotAvatar(null)
   )
   const [color, setColor] = useState<string>(DEFAULT_BOT_AVATAR_COLOR)
-  const [creating, setCreating] = useState(false)
+  const [submission, setSubmission] = useState<{ takesColor: boolean } | null>(null)
+  const creating = submission !== null
   const [error, setError] = useState<string | null>(null)
   // The computer refused a longer purpose because its Orca is older: the update notice, not an error.
   const [purposeRefusedBy, setPurposeRefusedBy] = useState<string | null>(null)
@@ -151,11 +152,14 @@ function NewBotForm(props: NewBotSheetProps) {
   }
   const computer = listed ?? (computerId === lastChosen?.id ? lastChosen : undefined)
   const client = listed && listed.refusal === undefined ? props.clientFor(listed.id) : null
-  const takesColor = useRuntimeCapability(
+  const hostTakesColor = useRuntimeCapability(
     client,
     props.visible,
     BOTS_AVATAR_COLOR_RUNTIME_CAPABILITY
   )
+  // The host can report color support after the create request is already in flight.
+  const takesColor = submission?.takesColor ?? hostTakesColor
+  const setCreating = (busy: boolean) => setSubmission(busy ? { takesColor } : null)
   const colorParams = newBotColorParams(takesColor, color)
   const answer = useNewBotAgentChoices(client)
   const choices = answer?.agents ?? null
