@@ -23,6 +23,7 @@ const MAX_OPEN_INNER_REPOS = 10
 /** One submodule's or inner repo's own changes, by paths inside it. */
 type InnerRepoStatus = {
   entries: GitStatusEntry[]
+  ignoreCase: boolean
   files: Map<string, GitFileStatus>
   folders: Map<string, GitFileStatus | null>
 }
@@ -36,6 +37,7 @@ export function createInnerRepoStatus({
 }: Pick<GitStatusResult, 'entries' | 'ignoreCase'>): InnerRepoStatus {
   return {
     entries,
+    ignoreCase,
     files: buildStatusMap(entries, ignoreCase),
     folders: buildFolderStatusMap(entries, ignoreCase)
   }
@@ -46,7 +48,8 @@ export function openInnerRepos(
   entries: readonly GitStatusEntry[],
   ignoreCase: boolean,
   expanded: ReadonlySet<string>,
-  rowProjection: Pick<FileExplorerRowProjection, 'getRowByPath'>
+  rowProjection: Pick<FileExplorerRowProjection, 'getRowByPath'>,
+  displayRoot?: string | null
 ): ReadonlyMap<string, string> {
   const reported = new Map<string, string>()
   for (const { area, path, status, submodule } of entries) {
@@ -59,6 +62,15 @@ export function openInnerRepos(
   }
   ignoringPathCase(reported, ignoreCase)
   const open = new Map<string, string>()
+  // The folder Files is scoped to, and those above it, have no row.
+  const rootFolders = displayRoot?.split('/') ?? []
+  for (let depth = 1; depth <= rootFolders.length; depth += 1) {
+    const folder = rootFolders.slice(0, depth).join('/')
+    const row = getPathDecoration(reported, folder)
+    if (row) {
+      open.set(folder, row)
+    }
+  }
   for (const directory of reported.size > 0 ? expanded : []) {
     // A closed folder above leaves it expanded but without a row.
     const relativePath = rowProjection.getRowByPath(directory)?.relativePath

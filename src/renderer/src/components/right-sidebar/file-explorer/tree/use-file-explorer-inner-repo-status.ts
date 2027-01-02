@@ -60,6 +60,7 @@ function createSharedScheduler(
 export function useFileExplorerInnerRepoStatus({
   activeRepo,
   activeWorktreeId,
+  displayRoot,
   entries,
   expanded,
   ignoreCase,
@@ -68,6 +69,8 @@ export function useFileExplorerInnerRepoStatus({
 }: {
   activeRepo: Repo | null
   activeWorktreeId: string | null
+  /** The folder Files is scoped to, by its path in the workspace. */
+  displayRoot?: string | null
   entries: readonly GitStatusEntry[]
   expanded: ReadonlySet<string>
   ignoreCase: boolean
@@ -81,8 +84,8 @@ export function useFileExplorerInnerRepoStatus({
   const ssh = useRepoSshGate(activeRepo ?? {})
   const canRead = worktreePath !== null && (!ssh.connectionId || ssh.status === 'connected')
   const open = useMemo(
-    () => openInnerRepos(entries, ignoreCase, expanded, rowProjection),
-    [entries, ignoreCase, expanded, rowProjection]
+    () => openInnerRepos(entries, ignoreCase, expanded, rowProjection, displayRoot),
+    [entries, ignoreCase, expanded, rowProjection, displayRoot]
   )
   const isReading = canRead && open.size > 0
   const scope = `${hostId}\0${activeWorktreeId}`
@@ -139,7 +142,9 @@ export function useFileExplorerInnerRepoStatus({
       setShown((previous) => {
         const statuses = previous.scope === scope ? previous.statuses : NO_STATUSES
         const before = statuses.get(path)
-        return before && areGitStatusEntriesEqual(before.entries, result.entries)
+        return before &&
+          before.ignoreCase === (result.ignoreCase === true) &&
+          areGitStatusEntriesEqual(before.entries, result.entries)
           ? previous
           : {
               scope,

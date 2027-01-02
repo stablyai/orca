@@ -3,6 +3,7 @@ import { useCallback, useMemo } from 'react'
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import { getRelativePathInsideRoot } from '@/lib/path'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import type { Repo } from '#shared/repository/repo-types'
 import { isFolderRepo } from '#shared/repository/repo-kind'
@@ -135,6 +136,7 @@ export function useFileExplorerTreePaneState({
   const { innerRepoStatuses, refreshInnerRepos } = useFileExplorerInnerRepoStatus({
     activeRepo,
     activeWorktreeId,
+    displayRoot: displayRootPath && getRelativePathInsideRoot(displayRootPath, worktreePath),
     entries,
     expanded: rowExpandedPaths,
     ignoreCase,

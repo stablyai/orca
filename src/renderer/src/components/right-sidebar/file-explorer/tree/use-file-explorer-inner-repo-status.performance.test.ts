@@ -9,6 +9,7 @@ import { ORCA_WORKTREE_FILE_CHANGE_EVENT } from '@/runtime/files/watching/worktr
 import { notifyUnchangedGitStatus } from '@/store/slices/editor/git/unchanged-git-status-listeners'
 import { ORCA_TERMINAL_COMMAND_FINISHED_EVENT } from '@/lib/terminal/output/terminal-command-finished-event'
 import type { GitStatusEntry, GitStatusResult } from '#shared/git/status/git-status-types'
+import { innerRepoNodeStatus } from './inner-repo-status'
 import { createFileExplorerRowProjection } from './file-explorer-row-projection'
 import { useFileExplorerInnerRepoStatus } from './use-file-explorer-inner-repo-status'
 
@@ -37,7 +38,7 @@ vi.mock('@/lib/workspace/ownership/resolve-owner', async (original) => {
 const initial = useAppStore.getState()
 const initialApi = window.api
 let reads: string[] = []
-let innerStatus: Pick<GitStatusResult, 'entries' | 'didHitLimit'>
+let innerStatus: Pick<GitStatusResult, 'entries' | 'didHitLimit' | 'ignoreCase'>
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -86,6 +87,20 @@ function renderInnerRepos(repoCount: number, openCount: number) {
   const hook = renderHook(useFileExplorerInnerRepoStatus, { initialProps: input(openCount) })
   return { ...hook, show: (open: number, path?: string | null) => hook.rerender(input(open, path)) }
 }
+
+const vendorEntries: GitStatusEntry[] = [
+  { path: 'vendor/sdk/', status: 'untracked', area: 'untracked' }
+]
+const scopedInput = (displayRoot: string) => ({
+  activeRepo: null,
+  activeWorktreeId: 'W1',
+  displayRoot,
+  entries: vendorEntries,
+  expanded: new Set<string>(),
+  ignoreCase: true,
+  rowProjection: createFileExplorerRowProjection([]),
+  worktreePath: '/project'
+})
 
 const changeFile = (absolutePath: string) =>
   window.dispatchEvent(
@@ -160,6 +175,33 @@ it('skips only file saves past the entry limit, so a repo that shrank is correct
   await settle()
   expect(reads).toEqual(['repo-0'])
   expect(result.current.innerRepoStatuses.get('repo-0')?.entries).toEqual([])
+})
+
+it('matches other letter cases once a later read finds that Git ignores case', async () => {
+  const { result } = renderInnerRepos(1, 1)
+  await settle()
+  innerStatus = { entries: structuredClone(innerStatus.entries), ignoreCase: true }
+
+  act(() => result.current.refreshInnerRepos())
+  await settle()
+  expect(
+    innerRepoNodeStatus(result.current.innerRepoStatuses, {
+      isDirectory: false,
+      relativePath: 'repo-0/A.ts'
+    })
+  ).toBe('modified')
+})
+
+it('reads the repo that holds the folder Files is scoped to', async () => {
+  const { rerender } = renderHook(useFileExplorerInnerRepoStatus, {
+    initialProps: scopedInput('Vendor/SDK/src')
+  })
+  await settle()
+  expect(reads).toEqual(['Vendor/SDK'])
+
+  rerender(scopedInput('vendor/sdk-docs'))
+  await settle()
+  expect(reads).toEqual(['Vendor/SDK'])
 })
 
 it.each([5, 50])(
