@@ -1,7 +1,11 @@
 import { RelayOuterError } from '../../../../src/shared/remote-runtime/relay/client/relay-e2ee-link'
 import { isHostAttachTimeout } from '../../../../src/shared/remote-runtime/relay/client/relay-host-offline-streak'
 import { isExplicitCredentialRejection } from './relay-credential-eligibility'
-import { RelayDirectorHttpError } from '../../../../src/shared/remote-runtime/relay/client/relay-director-resolve'
+import {
+  RelayDirectorHttpError,
+  RelayDirectorResolveTimeoutError
+} from '../../../../src/shared/remote-runtime/relay/client/relay-director-resolve'
+import { ReplacementAuthenticationTimeoutError } from './replacement-session-authentication'
 import {
   relayHostReachabilityForCloseCode,
   type RelayHostReachability
@@ -20,6 +24,12 @@ export function relayHostReachabilityForFailure(error: Error | null): RelayHostR
   }
   if (error instanceof RelayDirectorHttpError && error.status === 401) {
     return 'credential-refused'
+  }
+  if (
+    error instanceof RelayDirectorResolveTimeoutError ||
+    (error instanceof ReplacementAuthenticationTimeoutError && error.stage === 'opening')
+  ) {
+    return 'unreachable'
   }
   return 'connecting'
 }

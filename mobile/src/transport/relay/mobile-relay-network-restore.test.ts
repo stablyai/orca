@@ -187,4 +187,15 @@ describe('Relay recovery on a connectivity handoff', () => {
     reconnect.registerFailure(networkDrop())
     expect(reconnect.failureCount.current()).toBe(1)
   })
+
+  it('triggers one immediate redial when IP changes on the same cellular network type (Android VPN toggle)', () => {
+    const { reconnect, dials } = host()
+    sameNetworkReported('cellular')
+    const before = dials()
+    connectivityHandoffs.notePathChange()
+    reconnect.handleActiveNudge(downLogical, 'network-change')
+    expect(dials() - before).toBe(1)
+    vi.advanceTimersByTime(9_000)
+    expect(dials() - before).toBe(1)
+  })
 })

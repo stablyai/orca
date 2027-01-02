@@ -72,6 +72,7 @@ export function subscribeConnectionRevivalTriggers(
         lastIp = ip
         if (canNudge && changed) {
           console.log('[net] network IP changed — nudging clients', { type })
+          connectivityHandoffs.notePathChange()
           nudge('network-change')
         }
       })
