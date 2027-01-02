@@ -306,17 +306,16 @@ describe.skipIf(process.platform === 'win32')('managed kept-chat census', () => 
     })
   })
 
-  it('logs each failed check once until a census succeeds, without the raw error text', async () => {
+  it('logs each failed check once until a census succeeds, without any error detail', async () => {
     const ownership = trackManagedProviderRelayOwnership()
     cleanups.unshift(async () => ownership())
     const current = await (await daemon()).start()
     replaceDaemonProvider(current.adapter)
     await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({ liveSessions: 0 })
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const failRead = async (message: string) => {
-      const read = vi
-        .spyOn(current.adapter, 'listSessionsAndRelays')
-        .mockRejectedValue(Object.assign(new Error(message), { code: 'ENOENT' }))
+    const failRead = async (detail: string) => {
+      const error = Object.assign(new Error(detail), { name: detail, code: detail })
+      const read = vi.spyOn(current.adapter, 'listSessionsAndRelays').mockRejectedValue(error)
       await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({ liveSessions: null })
       read.mockRestore()
     }
@@ -325,18 +324,18 @@ describe.skipIf(process.platform === 'win32')('managed kept-chat census', () => 
       await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({ liveSessions: null })
       settle(false)
     }
-    const readFailed = `[orcad] Terminal census unverifiable: daemon-read-failed protocol=${PROTOCOL_VERSION} error=ENOENT`
+    const readFailed = '[orcad] Terminal census unverifiable: daemon-read-failed'
 
-    await failRead('connect ENOENT /home/someone/first.sock')
+    await failRead('/home/someone/first.sock')
     await failSpawn()
-    await failRead('connect ENOENT /home/someone/second.sock')
+    await failRead('/home/someone/second.sock')
     expect(warn.mock.calls).toEqual([
       [readFailed],
       ['[orcad] Terminal census unverifiable: relay-spawn-in-progress']
     ])
 
     await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({ liveSessions: 0 })
-    await failRead('connect ENOENT /home/someone/third.sock')
+    await failRead('/home/someone/third.sock')
     expect(warn).toHaveBeenCalledTimes(3)
     expect(warn).toHaveBeenLastCalledWith(readFailed)
   })
