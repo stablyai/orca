@@ -9,6 +9,7 @@ import {
   getWorkspaceStatusGroupKey
 } from '../../workspace/status/workspace-statuses'
 import { ALL_GROUP_KEY } from '../sections/group-keys'
+import { NO_ISSUE_GROUP_KEY } from '../sections/issue-group-key'
 import { getPRLaneKey } from '../../workspace-view/workspace-pr-groups'
 import type { WorktreeGroupBy } from '../row-types'
 
@@ -59,6 +60,8 @@ export function getFolderWorkspaceLaneKey(
     case 'pr-status':
       // Folders cannot resolve a PR; match worktrees without one in the in-progress lane.
       return getPRLaneKey('in-progress')
+    case 'issue':
+      return NO_ISSUE_GROUP_KEY
     case 'none':
       return ALL_GROUP_KEY
   }

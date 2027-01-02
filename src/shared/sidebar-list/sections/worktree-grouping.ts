@@ -12,6 +12,7 @@ import {
 } from '../folders/folder-workspace-lanes'
 import { DONE_STATUS_ID, sortDoneLane } from '../sorting/done-lane-recency'
 import { PR_GROUP_ORDER, getPRLaneKey } from '../../workspace-view/workspace-pr-groups'
+import { NO_ISSUE_GROUP_KEY, getWorktreeIssueGroupInfo } from './issue-group-key'
 import type { OrderedGroupEntry, WorktreeGroupEntry } from './worktree-group-entry'
 import { buildProjectSections, type ProjectGroupingIndex } from './project-section-grouping'
 import { orderProjectSections } from './project-section-order'
@@ -106,14 +107,24 @@ export function buildOrderedGroups(args: {
   // Section emitters/clients supply status and PR labels.
   const grouped = new Map<string, WorktreeGroupEntry>()
   for (const w of naturalWorktrees) {
-    const key =
-      groupBy === 'workspace-status'
-        ? getWorkspaceStatusGroupKey(getWorkspaceStatus(w, workspaceStatuses))
-        : getPRLaneKey(prGroupOf(w))
+    let key: string
+    let label = ''
+    if (groupBy === 'workspace-status') {
+      key = getWorkspaceStatusGroupKey(getWorkspaceStatus(w, workspaceStatuses))
+    } else if (groupBy === 'issue') {
+      const info = getWorktreeIssueGroupInfo(w)
+      key = info.key
+      label = info.label
+    } else {
+      key = getPRLaneKey(prGroupOf(w))
+    }
     if (!grouped.has(key)) {
-      grouped.set(key, { label: '', items: [], repo: undefined, repoIds: new Set() })
+      grouped.set(key, { label, items: [], repo: undefined, repoIds: new Set() })
     }
     const group = grouped.get(key)!
+    if (groupBy === 'issue' && label && label.length > group.label.length) {
+      group.label = label
+    }
     group.items.push(w)
     group.repoIds.add(w.repoId)
   }
@@ -139,7 +150,20 @@ export function buildOrderedGroups(args: {
     group.folderWorkspaces.push(pair)
   }
   const orderedGroups: OrderedGroupEntry[] = []
-  if (groupBy === 'pr-status') {
+  if (groupBy === 'issue') {
+    const entries = [...grouped.entries()].sort(([keyA, groupA], [keyB, groupB]) => {
+      if (keyA === NO_ISSUE_GROUP_KEY) {
+        return 1
+      }
+      if (keyB === NO_ISSUE_GROUP_KEY) {
+        return -1
+      }
+      return groupA.label.localeCompare(groupB.label, undefined, { numeric: true })
+    })
+    for (const entry of entries) {
+      orderedGroups.push(entry)
+    }
+  } else if (groupBy === 'pr-status') {
     for (const prGroup of PR_GROUP_ORDER) {
       const key = `pr:${prGroup}`
       const group = grouped.get(key)

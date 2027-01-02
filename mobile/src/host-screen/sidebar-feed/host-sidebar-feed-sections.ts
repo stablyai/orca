@@ -68,6 +68,10 @@ function headerTitle(
       return row.label ?? groupLabels[row.icon.prGroup]
     case 'workspace-status':
       return translateWorkspaceStatusLabel({ id: row.icon.status, label: row.label ?? '' }, t)
+    case 'issue':
+      return row.icon.isNone
+        ? t('hostScreen.workspaceOptionControls.noIssue', 'No issue')
+        : (row.label ?? '')
     case 'project':
       return row.label ?? ''
   }
