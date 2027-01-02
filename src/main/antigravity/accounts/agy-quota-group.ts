@@ -156,7 +156,10 @@ export function readAgySwitchBackups(
 type AgySwitchCutLike = {
   spentHost?: () => boolean
   id: string
-  record?: Pick<AgentSessionRecord, 'launchedAccount' | 'providerHandleChain' | 'accountHome'>
+  record?: Pick<
+    AgentSessionRecord,
+    'options' | 'launchedAccount' | 'providerHandleChain' | 'accountHome'
+  >
   subject?: { kind: 'terminal'; model?: string }
   cut: {
     chain: number
@@ -224,6 +227,7 @@ export function parseEligibleAgySwitchCut<T extends AgySwitchCutLike>(
         cutId: deps.cutId,
         source: deps.source,
         handle,
+        model: record.options?.model ?? backend.model,
         group: agyQuotaGroup(backend.model)
       }
     : undefined

@@ -42,7 +42,7 @@ type CD = cc.CooldownMap | cc.ProviderCooldownIndex | undefined
 type CM = cc.CooldownMap | undefined
 type Reading = ProviderRateLimits | null | undefined
 type Scope = 'fable' | 'ordinary' | 'gemini' | '3p' | 'all' | 'unknown'
-export type AccountQuotaDemand = { provider: P; scope: Scope; integration?: string }
+export type AccountQuotaDemand = { provider: P; scope: Scope; model?: string; integration?: string }
 export type PayerDemandVerdict = {
   status: 'room' | 'unknown' | 'spent'
   freesAt?: number | null
@@ -74,15 +74,21 @@ export function deriveAccountQuotaDemand(i: DemandIn): Demand {
     const tp = !g && (ig === 'anthropic' || ig === 'openai' || Boolean(m && TP_RE.test(m)))
     scope = g === 'gemini' || g === '3p' ? g : gem ? 'gemini' : tp ? '3p' : 'unknown'
   }
-  return { provider: p, scope, ...(ig ? { integration: ig } : {}) }
+  const model = p === 'antigravity' && m
+  return { provider: p, scope, ...(model && { model }), ...(ig ? { integration: ig } : {}) }
 }
 const dOf = deriveAccountQuotaDemand
 export const combineAccountQuotaDemands = (p: P, ds: readonly Demand[]): Demand => {
-  const same = ds.every((d) => d.scope === ds[0].scope && d.integration === ds[0].integration)
+  const same = ds.every(
+    (d) => d.model === ds[0].model && d.scope === ds[0].scope && d.integration === ds[0].integration
+  )
   const scope = p === 'antigravity' || ds.some((d) => d.scope === 'unknown') ? 'unknown' : 'all'
   return !ds.length ? dOf({ provider: p }) : same ? ds[0] : { provider: p, scope }
 }
 export const bucketAppliesToDemand = (p: P, b: cc.CooldownBucket, d: Demand) => {
+  if (b.startsWith('a.model.')) {
+    return !!d.model && b === cc.modelBucket(d.model)
+  }
   if (b === 'all') {
     return true
   }

@@ -325,7 +325,7 @@ export function usageLimitAutoContinueSwitchDeps(
       const rawSrc = srcId ?? (p === 'antigravity' ? '' : (hostSelectionId(p, s) ?? ''))
       const src = rawSrc ? cdCodec.canonicalCooldownPayerId(p, rawSrc) : ''
       const d = demandEval.deriveAccountQuotaDemand({ provider: p, model: m })
-      const key = `${rec.location?.executionHostId ?? 'local'}:${rec.location?.wslDistro ?? 'host'}|${src}|${d.provider}:${d.scope}`
+      const key = `${rec.location?.executionHostId ?? 'local'}:${rec.location?.wslDistro ?? 'host'}|${src}|${d.provider}:${d.scope}:${d.model ?? ''}`
       const hit = cache.get(key)
       if (hit && hit.s === s && hit.rl === rl && hit.rev === rev && now < hit.until) {
         return hit.val

@@ -258,6 +258,7 @@ export function sendSwitchedUsageLimitContinue(args: {
     ...args,
     switched:
       deps.host.store.getRecord(id)?.provider === 'antigravity' &&
+      !cut.modelReturn &&
       holds.isSwitchedMove(id, cut) &&
       (followMove(deps, id, cut, true) || deps.accountSwitch?.isMoved(id, switchCut) === true),
     onAccepted: () => deps.accountSwitch?.confirmContinued(id, switchCut),

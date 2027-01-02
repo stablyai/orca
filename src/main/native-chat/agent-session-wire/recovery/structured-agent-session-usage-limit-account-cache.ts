@@ -13,6 +13,8 @@ import {
 } from './structured-agent-session-usage-limit-chain'
 import type { AccountQuotaDemand } from '#shared/agent-accounts/next-account-in-order'
 import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automatic-switch-adapter'
+import { agyRecordResumeCursor } from '../../../antigravity/accounts/agy-quota-group'
+import { readAgyConversationBackend } from '../../../antigravity/sessions/agy-conversation-backend'
 import { failedContinueFence } from '../../../providers/accounts/automatic-switch-onward'
 import {
   isAccountHoldSchedulable,
@@ -212,6 +214,24 @@ export function timedQuota(
   cut: HostUsageLimitCut
 ): HostUsageLimitCut {
   const failure = cut.signedOut
+  if (failure?.cause === 'model-unavailable') {
+    const record = deps.host.store.getRecord(id)
+    const adapter = deps.host.usageLimitAutoContinue?.automaticSwitchAdapters?.get('antigravity')
+    const account = usageLimitCutLaunch(record, failedContinueFence(record, cut)).accountId
+    const model =
+      failure.model ?? readAgyConversationBackend(agyRecordResumeCursor(record) ?? undefined)?.model
+    const key = `${id}:${switchFreeIdentity(cut)}`
+    if (
+      account &&
+      model &&
+      adapter?.recordModelRefusal?.(account, model, key, failure.at, deps.now()) &&
+      cut.resetsAt !== undefined &&
+      !cut.switchOnly
+    ) {
+      return { ...cut, signedOut: undefined, modelReturn: true }
+    }
+    return cut
+  }
   if (failure?.cause !== 'quota' || !failure.turnItemId || failure.resetsAt === undefined) {
     return cut
   }

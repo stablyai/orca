@@ -159,7 +159,7 @@ export function queuedAgyChanges(
 }
 
 export type AgySwitchCandidateResolution =
-  | { candidate: { accountId: string; label: string } }
+  | { candidate: { accountId: string; label: string; wait?: boolean } }
   | { reason: AutomaticAccountSwitchSkipReason }
 
 export function createAgyCandidatePicker(
@@ -172,13 +172,15 @@ export function createAgyCandidatePicker(
 ) {
   const marks = codec.indexProviderCooldowns('antigravity', settings.accountCooldowns?.antigravity)
   const cache = new Map<string, AgySwitchCandidateResolution>()
-  return (group: AgyQuotaGroup, visited?: ReadonlySet<string>) => {
-    const key = visited?.size ? `${group}|${JSON.stringify([...visited])}` : group
+  return (group: AgyQuotaGroup, visited?: ReadonlySet<string>, model?: string, wait = false) => {
+    const key = JSON.stringify([group, model, wait, ...(visited ?? [])])
     let picked = cache.get(key)
     if (!picked) {
       picked = resolveAgySwitchCandidate(backups, settings, marks, group, target, now, staleMs, {
         isCurrent,
-        visited
+        visited,
+        model,
+        wait
       })
       if (picked) {
         cache.set(key, picked)
@@ -196,38 +198,58 @@ function resolveAgySwitchCandidate(
   target: RateLimitRuntimeTarget,
   now: number,
   staleMs: number,
-  options?: { isCurrent?: () => boolean; visited?: ReadonlySet<string> }
+  options: {
+    isCurrent: () => boolean
+    visited?: ReadonlySet<string>
+    model?: string
+    wait: boolean
+  }
 ): AgySwitchCandidateResolution | undefined {
-  const demand = deriveAccountQuotaDemand({ provider: 'antigravity', group })
+  const { model, wait } = options
+  const demand = deriveAccountQuotaDemand({ provider: 'antigravity', group, model })
+  const missing = model && codec.modelBucket(model)
+  let earliest: { at: number; resolution: AgySwitchCandidateResolution } | undefined
   const flags = { coolingDown: false }
   const later: { unknown?: AgySwitchCandidateResolution; spent?: AgySwitchCandidateResolution } = {}
   for (const { account } of backups) {
-    if (options?.isCurrent && !options.isCurrent()) {
+    if (!options.isCurrent()) {
       return undefined
     }
-    if (options?.visited?.has(account.id)) {
+    const returning = options.visited?.has(account.id)
+    if (returning && !wait) {
       continue
     }
     const stored = storedAntigravityReading(account, target)
     const payer = codec.hostCooldownPayer('antigravity', account.id)
     const saved = payer && marks.get(codec.cooldownPayerMapKey(payer))
     const usage = evaluatePayerDemand(demand, stored, now, { staleMs })
-    if (
-      saved?.some(
-        ({ key, bucket }) =>
-          bucketAppliesToDemand('antigravity', bucket, demand) &&
-          cooldownHolds(settings, 'antigravity', key, stored, now)
-      ) ||
-      (usage.status === 'spent' && usage.freshUntil !== undefined)
-    ) {
+    if (missing && saved?.some((m) => m.until > now && m.bucket === missing)) {
       flags.coolingDown = true
       continue
     }
+    const until =
+      saved?.reduce(
+        (end, { key, bucket, until }) =>
+          bucketAppliesToDemand('antigravity', bucket, demand) &&
+          cooldownHolds(settings, 'antigravity', key, stored, now)
+            ? Math.max(end, until)
+            : end,
+        0
+      ) ?? 0
     const resolution = {
       candidate: {
         accountId: account.id,
         label: getOptionalEmailAccountInlineLabel(account, 'Google account')
       }
+    }
+    const spent = usage.status === 'spent' && (wait || usage.freshUntil !== undefined)
+    if (returning || until || spent) {
+      flags.coolingDown = true
+      const at = Math.max(until, usage.freesAt ?? 0, returning ? now : 0)
+      if (wait && usage.freesAt !== null && at && (!earliest || at < earliest.at)) {
+        earliest = { at, resolution: { candidate: { ...resolution.candidate, wait: true } } }
+      }
+      continue
     }
     if (usage.status === 'room') {
       return resolution
@@ -235,7 +257,11 @@ function resolveAgySwitchCandidate(
     // Switching never reads Antigravity usage, so an old full reading only moves the account last.
     later[usage.status] ??= resolution
   }
-  return later.unknown ?? later.spent ?? { reason: pickAutomaticSwitchSkipReason(flags) }
+  return (
+    later.unknown ??
+    later.spent ??
+    earliest?.resolution ?? { reason: pickAutomaticSwitchSkipReason(flags) }
+  )
 }
 
 export async function restoreAgySwitchOnFailure(

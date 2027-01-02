@@ -51,7 +51,8 @@ export function createAccountSwitchController(
   context: StructuredAgentSessionMutationContext,
   host: Pick<StructuredAgentSessionHost, 'deps' | 'conversation'>,
   readLoadedCut: (id: string) => Promise<HostUsageLimitCut | null>,
-  reobserveTurnEnd: (id: string) => void | Promise<void>
+  reobserveTurnEnd: (id: string) => void | Promise<void>,
+  deliveryPending?: (id: string) => boolean
 ) {
   const { store, usageLimitAutoContinue: auto, logger, journalDatabase } = context.deps
   const warn = (error: unknown) =>
@@ -135,6 +136,20 @@ export function createAccountSwitchController(
           live.sleptAt === undefined
         ) &&
         switchRuntimeCurrent(record, live, () => attributionCurrent(id))
+      // Let already admitted launches finish on this login, for at most one sweep interval.
+      if (
+        current === true &&
+        cut.signedOut?.cause === 'model-unavailable' &&
+        context.now() - cut.signedOut.at < 10_000 &&
+        [...context.sessions.keys()].some(
+          (peer) =>
+            peer !== id &&
+            deliveryPending?.(peer) &&
+            store.getRecord(peer)?.provider === record.provider
+        )
+      ) {
+        return 'defer'
+      }
       return current === true &&
         record.provider === 'antigravity' &&
         context.deps.adapter?.usageLimitWork?.(id)?.schedule

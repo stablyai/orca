@@ -1,7 +1,12 @@
+import { restoreReplacementModel } from '../../acp/options/acp-new-session-model'
+import { applyAcpSessionOption } from '../../acp/options/acp-session-option-write'
+import { AcpStructuredOptions } from '../../acp/options/acp-structured-options'
+import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/acp/antigravity-acp-launch-spec'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, vi } from 'vitest'
+import { validate } from '../../telemetry/validator'
+import { expect, afterEach, beforeEach, vi } from 'vitest'
 import { setAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { AGY_HOST_SELECTION } from '../../antigravity/accounts/agy-account-selection'
 import type * as telemetryClient from '../../telemetry/client'
@@ -61,3 +66,93 @@ afterEach(async () => {
   vi.unstubAllEnvs()
   await rm(root, { recursive: true, force: true })
 })
+
+export function expectModelRecoveryTelemetry() {
+  const findEvent = (event: string) =>
+    tracked.find((e) => e.event === event && e.props.onward_cause === 'model-unavailable')?.props
+  const [onwardAttempt, onwardContinued] = [
+    findEvent('automatic_account_switch_attempt'),
+    findEvent('automatic_account_switch_continued')
+  ]
+  expect(onwardAttempt).toEqual({
+    provider: 'antigravity',
+    surface: 'chat',
+    runtime: 'local',
+    outcome: 'moved',
+    onward: true,
+    onward_cause: 'model-unavailable',
+    hop: 2,
+    previous: 'moved'
+  })
+  expect(onwardContinued).toEqual({
+    commands_running: true,
+    provider: 'antigravity',
+    surface: 'chat',
+    hop: 2,
+    onward_cause: 'model-unavailable',
+    result: 'turn_started',
+    recover_ms_bucket: '<10s'
+  })
+  expect(validate('automatic_account_switch_attempt', onwardAttempt!).ok).toBe(true)
+  expect(validate('automatic_account_switch_continued', onwardContinued!).ok).toBe(true)
+}
+
+export const waitingScenarios = [
+  'again-a',
+  'model-pick',
+  'lost-model',
+  'slow-peer',
+  'ten',
+  'a-first',
+  'b-first',
+  'restart',
+  'worker',
+  'mail',
+  'manual'
+] as const
+export type ModelRefusalScenario =
+  | (typeof waitingScenarios)[number]
+  | 'again-c'
+  | 'denied'
+  | 'twice'
+  | 'fallback-to-c'
+  | 'unconfirmed-refusal'
+  | 'reset-during-prepare'
+
+type ReplacementInput = Parameters<typeof restoreReplacementModel>[0]
+
+export function failReplacementModel(
+  MODEL: string,
+  mode: 'missing' | 'timeout',
+  inherited: boolean
+) {
+  const options = new AcpStructuredOptions(ANTIGRAVITY_LAUNCH_SPEC.dialect)
+  const other = { modelId: 'other-model', name: 'Other' }
+  const availableModels = mode === 'timeout' ? [other, { modelId: MODEL, name: MODEL }] : [other]
+  options.adoptSession({ models: { currentModelId: other.modelId, availableModels } }, 'new')
+  const signal = new AbortController().signal
+  const never = () => new Promise<never>(() => {})
+  const connection = { exited: false, closed: false, setModel: never, setConfigOption: never }
+  return restoreReplacementModel(
+    {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: restoreReplacementModel only reads spec, resume, intendedOptions, and connection exited/closed.
+      launch: {
+        spec: ANTIGRAVITY_LAUNCH_SPEC,
+        resume: { cursor: JSON.stringify({ v: 1, auth: 'agy-login', model: MODEL }) }
+      } as unknown as ReplacementInput['launch'],
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: restoreReplacementModel only reads exited and closed on connection.
+      connection: connection as unknown as ReplacementInput['connection'],
+      options,
+      acquire: { options: inherited ? {} : { model: MODEL } },
+      deps: {},
+      signal
+    },
+    ANTIGRAVITY_LAUNCH_SPEC.conversationBackend,
+    (key, value) =>
+      applyAcpSessionOption(
+        { spec: ANTIGRAVITY_LAUNCH_SPEC, connection, options },
+        { key, value },
+        { agent: ANTIGRAVITY_LAUNCH_SPEC.agent, timeoutMs: 10, signal }
+      )
+  )
+}

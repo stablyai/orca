@@ -1,3 +1,4 @@
+import { clearAgyModelRefusals } from '../../../../providers/accounts/automatic-switch-source-recording'
 import type { LimitedAgyRecovery } from '../../../session-lifecycle/projection/antigravity-running-pane-move-types'
 import { manualHostSelections } from '../../../../providers/accounts/host-account-mutation-queue'
 import type { z } from 'zod'
@@ -63,7 +64,10 @@ export async function selectAntigravityAccount(
       const store = runtime.parts.host.requireStore()
       const settings = store?.getSettings()
       if (store && settings) {
-        store.updateSettings?.(dismissAutomaticAccountSwitchCuts(settings, ['antigravity']))
+        store.updateSettings?.(
+          clearAgyModelRefusals(settings, accountId) ??
+            dismissAutomaticAccountSwitchCuts(settings, ['antigravity'])
+        )
         const done = manualHostSelections.get(store)?.('antigravity', accountId)
         const terminal =
           done && usageLimits.getAutomaticSwitchRuntime().adapters.get('antigravity')?.terminal

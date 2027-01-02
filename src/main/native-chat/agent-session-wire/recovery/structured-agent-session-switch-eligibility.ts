@@ -75,7 +75,7 @@ export function eligibleAccountSwitchCut(
   skip: (reason: AutomaticAccountSwitchReason) => void = () => {}
 ): AutomaticAccountSwitchCut | null {
   const { store, usageLimitAutoContinue: auto } = deps
-  if (!auto?.automaticSwitchAdapters?.size || !active) {
+  if (!auto?.automaticSwitchAdapters?.size || !active || cut.modelReturn) {
     return null
   }
   const { turnEndedAt } = cut
@@ -171,11 +171,15 @@ export function eligibleAccountSwitchCut(
 /** Per-step verdict key: separates onward failures on the same root turn from earlier committed hops. */
 export const switchVerdictCutKey = (
   id: string,
-  cut: { turnItemId: string; resetsAt?: number; signedOut?: { at: number } }
-): string =>
-  cut.signedOut
-    ? `${automaticSwitchCutIdentity(id, cut)}:onward:${cut.signedOut.at}`
-    : automaticSwitchCutIdentity(id, cut)
+  cut: Pick<HostUsageLimitCut, 'turnItemId' | 'resetsAt' | 'signedOut'>
+): string => {
+  const key = automaticSwitchCutIdentity(id, cut)
+  const failure = cut.signedOut
+  if (failure?.cause === 'model-unavailable') {
+    return `${key}:model:${failure.fence}:${failure.at}`
+  }
+  return failure ? `${key}:onward:${failure.at}` : key
+}
 
 /** The cuts a switch decided; those it deferred join `deferredKeys`, with no verdict yet. */
 export function takeDeferredSwitchCuts(

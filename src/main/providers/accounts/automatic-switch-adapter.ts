@@ -290,6 +290,8 @@ export type AutomaticSwitchTerminalAdapter = {
 
 export type AutomaticSwitchAdapter = {
   provider: AutomaticSwitchProvider
+  /** True when this walk has ended and only a timed Continue remains. */
+  recordModelRefusal?(id: string, model: string, key: string, at: number, now: number): boolean
   liveAccount?(
     id: string | null | undefined,
     model: string | undefined,

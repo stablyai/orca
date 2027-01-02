@@ -176,10 +176,12 @@ export async function switchAntigravityAfterLimit(
         continue
       }
       const visited = new Set([...readHandledSwitchRoot(handled, cutId).visited, source])
-      const resolution = onwardState.exhausted
+      const wait = onward?.cause === 'model-unavailable' && cut.resetsAt !== undefined
+      const exhausted = onwardState.exhausted && !wait
+      const resolution = exhausted
         ? { reason: 'no-other-account' as const }
         : snapshot.backups.length
-          ? pickCandidate(group, visited)
+          ? pickCandidate(group, visited, 'model' in entry ? entry.model : undefined, wait)
           : { reason: snapshot.noBackupReason }
       if (!resolution || !stillValid()) {
         return run.settle(input.stop?.('person_or_newer_work'))

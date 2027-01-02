@@ -137,6 +137,8 @@ export type HostUsageLimitCut = NativeChatUsageLimitCut & {
   turnStartedAt?: number
   /** True when the root turn failed with Antigravity prediction permission denial (no real quota limit). */
   switchOnly?: true
+  /** A timed return uses a normal Continue so another failure cannot reopen this switch. */
+  modelReturn?: true
   /** Set when a host-tagged continue for this cut failed on a switched-to account. */
   signedOut?: HostUsageLimitFailedContinue
   /** True when the saved failure detail names a per-model Codex limit. */

@@ -140,7 +140,7 @@ export function commitAgySwitchSelection(args: {
   cutId: string
   source: string
   group: AgyQuotaGroup
-  candidate: { accountId: string; label: string }
+  candidate: { accountId: string; label: string; wait?: boolean }
   chosen: { account: StoredAntigravityAccount; parsed: AntigravityNativeCredential } | undefined
   resetAt: number
   walkIds: readonly string[]
@@ -208,7 +208,7 @@ export function commitAgySwitchSelection(args: {
             if (
               !stillEligible(at) ||
               r.stopped ||
-              r.visited.has(candidate.accountId) ||
+              (!candidate.wait && r.visited.has(candidate.accountId)) ||
               (onward ? !r.present || r.visited.has(source) : r.present)
             ) {
               return undefined
@@ -225,7 +225,10 @@ export function commitAgySwitchSelection(args: {
               beforeState,
               'antigravity',
               queued.cooldowns,
-              quotaCuts.agyWalkBatch([...queued.walkUpdates, ...args.walkIds], source),
+              [
+                ...quotaCuts.agyWalkBatch([...queued.walkUpdates, ...args.walkIds], source),
+                ...quotaCuts.agyWalkBatch(candidate.wait ? [cutId] : [], source, true)
+              ],
               at
             )
             deps.saveState(recorded)

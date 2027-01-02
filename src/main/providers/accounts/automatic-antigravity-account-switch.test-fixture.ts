@@ -1,3 +1,19 @@
+import { followAgyHostMove } from './automatic-antigravity-follow'
+import {
+  agentSessionFailureFact,
+  ANTIGRAVITY_PREDICTION_PERMISSION_DENIED_FRAME_KIND
+} from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import {
+  agentJournalItemKey,
+  agentJournalSubmissionKey
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import {
+  boundPayload,
+  PROVIDER_FRAME_PAYLOAD_LIMITS
+} from '../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
+import type { QueuedMessageTestRig } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import {
   captureLoginShellEnvironment,
   loginShellEnvironmentRevision
@@ -235,6 +251,18 @@ export async function createAgyHarness(
 
   return {
     service,
+    followHostMove: followAgyHostMove(
+      {
+        settings: () => settings,
+        isAgyHost: () => true,
+        requireStore: () => ({
+          getSettings: () => settings,
+          updateSettings: (p) => Object.assign(settings, p),
+          flushPendingOrThrowAsync: async () => {}
+        })
+      },
+      () => vault.selectedAccountId
+    ),
     rateLimits,
     makeCut,
     runSwitch,
@@ -281,4 +309,50 @@ export async function switchDuringShellRefresh(root: string, path: string) {
     stops: h.stops,
     delta: loginShellEnvironmentRevision() - revision
   }
+}
+
+export async function appendRefusalTurn(
+  rig: QueuedMessageTestRig,
+  sessionId: string,
+  at: number,
+  resetsAt: number,
+  denied: boolean,
+  id?: string
+) {
+  const { journal } = await rig.host.conversation(sessionId)
+  const fence = rig.store.getRecord(sessionId)!.lease.runtimeFence
+  const turnId = id ?? 'turn-1'
+  const turn = { provider: 'legacy' as const, agent: 'antigravity', sessionId, recordId: turnId }
+  await journal.appendItem(
+    turn,
+    {
+      kind: 'turn',
+      turnId,
+      providerTurnId: turnId,
+      ...(id && { userItemId: agentJournalSubmissionKey(id) }),
+      state: 'completed',
+      outcome: 'failure',
+      startedAt: at,
+      completedAt: at + 1
+    },
+    { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+  const fact = denied
+    ? agentSessionFailureFact('providerRejected', { predictionPermissionDenied: true })
+    : agentSessionFailureFact('usageLimitReached', { usageLimit: { resetsAt } })
+  await journal.appendItem(
+    { provider: 'orca', clientMessageId: `${turnId}-limit` },
+    {
+      kind: 'status',
+      ...agentSessionFailureWords(fact, { surface: 'row' }),
+      ...(denied && {
+        providerFrame: {
+          provider: 'antigravity',
+          kind: ANTIGRAVITY_PREDICTION_PERMISSION_DENIED_FRAME_KIND,
+          payload: boundPayload('denied', PROVIDER_FRAME_PAYLOAD_LIMITS)
+        }
+      })
+    },
+    { fence, turnScope: { kind: 'turn', turnItemId: agentJournalItemKey(turn) } }
+  )
 }

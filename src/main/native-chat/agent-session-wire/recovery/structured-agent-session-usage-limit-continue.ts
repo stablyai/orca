@@ -184,13 +184,11 @@ export class StructuredAgentSessionUsageLimitContinue {
     void this.deps.host.logger.warn(message, { scope: 'usage-limit-continue', error })
 
   private activeCut = (id: string, read: HostUsageLimitCut | null) => {
+    read = read && timedQuota(this.deps, id, read)
     if (read && modelFallbackBlocked(read, this.deps.host.usageLimitAutoContinue, this.deps.now)) {
       return null
     }
-    return activeUsageLimitCut(
-      this.deps.host.store.getRecord(id),
-      read && timedQuota(this.deps, id, read)
-    )
+    return activeUsageLimitCut(this.deps.host.store.getRecord(id), read)
   }
 
   private publishScheduled = (): Promise<void> =>

@@ -1,3 +1,4 @@
+import { isNativeChatUsageLimitCutSchedulable } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { OrderedAccountProvider } from '#shared/agent-accounts/provider-account-order'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionLeaseReleasedFrom } from '#shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
@@ -202,7 +203,7 @@ export function onwardAdapterMethods(
   }
 }
 
-// Switching can await account preparation past the original reset or a change of consent.
+// Recheck consent after account preparation, even when the reset passed in the meantime.
 export function modelFallbackBlocked(
   cut: HostUsageLimitCut,
   auto: UsageLimitContinueDeps['host']['usageLimitAutoContinue'],
@@ -216,7 +217,8 @@ export function modelFallbackBlocked(
     !auto?.isEnabled('antigravity') ||
     !auto.isAutomaticAccountSwitchingOn?.('antigravity') ||
     cut.turnEndedAt === undefined ||
-    codec.effectiveCutCooldownResetAt({ ...cut, turnEndedAt: cut.turnEndedAt }, at) <= at
+    (!isNativeChatUsageLimitCutSchedulable(cut, at) &&
+      codec.effectiveCutCooldownResetAt({ ...cut, turnEndedAt: cut.turnEndedAt }, at) <= at)
   )
 }
 
@@ -228,7 +230,7 @@ export function failedContinueFence(
   if (failure?.cause !== 'model-unavailable') {
     return failure?.fence
   }
-  if (record?.provider !== 'antigravity' || record.options?.model !== failure.model) {
+  if (record?.provider !== 'antigravity') {
     return undefined
   }
   // The host rejects a queued continue at the release fence, after its failed launch has exited.

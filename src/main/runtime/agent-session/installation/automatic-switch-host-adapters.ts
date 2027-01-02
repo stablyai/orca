@@ -1,3 +1,4 @@
+import { agyModelRefusalRecorder } from '../../../providers/accounts/automatic-switch-source-recording'
 import { managedSwitchHistory } from '../../../providers/accounts/account-refusals'
 import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
 import { nativeChatShellEnvironmentPolicy } from '#shared/native-chat/settings/native-chat-shell-environment'
@@ -255,6 +256,9 @@ export function createHostAutomaticSwitchAdapters(
     idle: () => true,
     stateKey: (now) =>
       deps.stateKey('antigravity', now, `:${antigravityChatSignIn.get().revision}`),
+    recordModelRefusal: agyModelRefusalRecorder(deps.settings, (patch) =>
+      deps.requireStore().updateSettings?.(patch)
+    ),
     ...onwardAdapterMethods('antigravity', deps.settings, deps.launchAccountId),
     terminal: agyTerminal,
     followHostMove: followAgyHostMove(deps, AGY_HOST_SELECTION.target),
