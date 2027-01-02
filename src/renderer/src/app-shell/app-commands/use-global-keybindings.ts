@@ -66,6 +66,7 @@ const MODAL_EXCLUSIVE_ACTION_IDS: ReadonlySet<KeybindingActionId> = new Set<Keyb
   'sidebar.sourceControl.toggle',
   'sidebar.checks.toggle',
   'sidebar.ports.toggle',
+  'sidebar.revealCurrent',
   'sourceControl.sendReviewNotes',
   'tab.rename',
   'workspace.rename',

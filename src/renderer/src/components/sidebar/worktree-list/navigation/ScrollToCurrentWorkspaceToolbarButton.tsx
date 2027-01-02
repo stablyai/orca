@@ -7,38 +7,14 @@ import { requestScrollToCurrentWorkspaceReveal } from '@/lib/workspace/navigatio
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { showsThreadListOnly } from '#shared/settings/unified-sidebar-view'
-import { useSidebarListTitle } from '../../use-sidebar-list-title'
 import { useSidebarRevealUnavailableReason } from '../../sidebar-reveal-target-state'
 import type { SidebarRevealNoneReason } from '#shared/sidebar-list/sidebar-reveal-target'
+import { revealCurrentReasonText } from './reveal-current-reason-text'
 
 function useReasonText(reason: SidebarRevealNoneReason | null): string | null {
   const t = useTranslate()
-  const listTitle = useSidebarListTitle(useAppStoreKey('settings', showsThreadListOnly))
-  switch (reason) {
-    case null:
-      return null
-    case 'no-workspace':
-      return t('sidebar.revealCurrent.noWorkspace', 'Nothing is open')
-    case 'full-page-view':
-      return t('sidebar.revealCurrent.fullPageView', 'This page has no row in the sidebar')
-    case 'archived':
-      return t('sidebar.revealCurrent.archived', 'Archived workspaces aren’t listed in the sidebar')
-    case 'projects-hidden':
-      return t(
-        'sidebar.revealCurrent.projectsHidden',
-        'Show {{section}} to reveal this workspace',
-        {
-          section: listTitle
-        }
-      )
-    case 'bots-off':
-      return t(
-        'sidebar.revealCurrent.botsOff',
-        'Bots aren’t shown in the sidebar, so this bot isn’t listed'
-      )
-    case 'bot-hidden':
-      return t('sidebar.revealCurrent.botHidden', 'This bot is paused and hidden by Bot options')
-  }
+  const threadListOnly = useAppStoreKey('settings', showsThreadListOnly)
+  return reason === null ? null : revealCurrentReasonText(reason, threadListOnly, t)
 }
 
 type RevealCurrentControl = {
