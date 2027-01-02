@@ -8,11 +8,12 @@ import { createListenerSet } from '../../../../../../shared/collections/listener
 import type { FolderRow } from '../../folders/bot-sidebar-folders'
 
 /** This device's pinned rows, in the owner's order: bot, group chat and `folder:` keys. */
-type BotPins = { keys: readonly string[]; folded: boolean }
+type BotPins = { keys: readonly string[]; folded: boolean; unread?: true }
 const KEY = 'orca.botSidebarPins.v1'
 const NONE: BotPins = { keys: [], folded: false }
 const changes = createListenerSet()
-let pins = NONE
+const UNREAD: BotPins = { keys: [], folded: false, unread: true }
+let pins = UNREAD
 let hydrated = false
 
 /** The main window of the desktop app, never another window or the paired web app. */
@@ -31,7 +32,7 @@ function parse(raw: string): BotPins | null {
 function load(): void {
   try {
     const raw = localStorage.getItem(KEY)
-    pins = (raw && parse(raw)) || NONE
+    pins = raw === null ? NONE : (parse(raw) ?? UNREAD)
     changes.notify()
   } catch {}
 }

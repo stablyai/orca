@@ -5,7 +5,7 @@ import type {
   AgentSessionMutationResult
 } from '../agent-session/agent-session-wire'
 import type { BotPictureRevision } from '../bot-avatar'
-import type { BotRosterClient, BotRosterEntry } from '../bot-roster'
+import type { BotRosterClient, BotRosterEntry, BotRosterFolder } from '../bot-roster'
 import type { BotToolSignInAttemptView, BotToolSignInProgress } from '../bot-tool-sign-in'
 import type {
   BotOwnTool,
@@ -274,6 +274,8 @@ export type BotRpcResults = {
   'bots.projectChoices': BotProjectChoices
   'bots.roster': {
     bots: BotRosterEntry[]
+    folders?: BotRosterFolder[]
+    sidebarTruncated?: true
     unreachable?: { name: string }[]
     clients?: BotRosterClient[]
   }

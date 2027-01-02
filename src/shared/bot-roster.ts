@@ -2,6 +2,7 @@
 // address that mails it.
 import type { BotWorkChoices } from './bots/settings/bot-work-choices'
 import type { BotWorkChoiceTexts } from './bots/settings/bot-work-choice-texts'
+import type { BotFolderMirror } from './bots/folders/bot-folder-mirror'
 import {
   botDiscordServers,
   botLarkApps,
@@ -32,7 +33,17 @@ export const BOT_SPECIALTY_MAX_LENGTH = 120
 /** Safe plain bot/entity id shape (matches UUIDs and mention tokens). */
 export const PLAIN_BOT_ID_PATTERN = /^[\w-]{1,100}$/
 
+export type BotRosterFolder = Omit<BotFolderMirror['folders'][number], 'keys' | 'folded'> & {
+  pinned: boolean
+  position: number
+  bots: Pick<BotRosterEntry, 'id' | 'server'>[]
+}
+
 export type BotRosterEntry = {
+  /** Saved manual position among siblings, independent of filtering and folding. */
+  position?: number
+  pinned?: boolean
+  folderId?: string
   id: string
   name: string
   agent: BotAgent
