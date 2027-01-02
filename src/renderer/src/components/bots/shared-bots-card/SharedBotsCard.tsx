@@ -33,7 +33,7 @@ function PeoplePicture({
           >
             <span
               className={cn(
-                'flex size-[26px] shrink-0 items-center justify-center rounded-full bg-linear-to-br text-[11px] font-semibold',
+                'flex size-[26px] shrink-0 items-center justify-center rounded-full bg-linear-to-br text-2xs font-semibold',
                 tone
               )}
             >

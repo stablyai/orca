@@ -9,7 +9,7 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useAllListedHostBots } from '../core/host-bot-store'
 import type { PhoneBot } from '../core/host-bots-operations'
 
-const STORAGE_KEY = 'orca.bots.sharedBotsNoticeSeen'
+const STORAGE_KEY = 'orca:sharedBotsNoticeSeen'
 
 const levelsSeen = bindDeferredRpcOperation(
   defineRpcOperation({
