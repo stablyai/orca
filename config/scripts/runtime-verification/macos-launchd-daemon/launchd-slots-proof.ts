@@ -5,7 +5,10 @@ import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { getLastMacDaemonForkReason } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-fork-reason'
 import { macDaemonJobLabel } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-job-label'
-import { listLocalTerminalDaemonTargets } from '../../../../src/main/daemon/launch/local-terminal-daemon-stop'
+import {
+  listLocalTerminalDaemonTargets,
+  stopLocalTerminalDaemons
+} from '../../../../src/main/daemon/launch/local-terminal-daemon-stop'
 import { CHATS_ASIDE_ADDRESS_COUNT } from '../../../../src/main/daemon/protocol/daemon-protocol-version'
 import type {
   ProviderRelayListResult,
@@ -28,22 +31,33 @@ require('node:readline').createInterface({ input: process.stdin })
 setTimeout(() => process.exit(3), 30 * 60_000)
 `
 
-type Saved = { shell: string; services: { pid: number; chat: string }[] }
+type Service = { pid: number; chat: string; slot: string }
+type Saved = { shell: string; services: Service[] }
 
 const relayClients = (): DaemonClient[] => daemonState.getProviderRelayHostClients()
 const currentPid = (): number => daemonState.getCurrentDaemonPid() ?? 0
 
-/** Read from launchd itself: slot by service pid. */
-function runningSlots(): Map<number, string> {
+/** Read from launchd itself: slot and pid of each job, null for one that no longer runs. */
+function launchdJobs(): [slot: string, pid: number | null][] {
   const label = macDaemonJobLabel(profile.userData)
-  return new Map(
-    run('/bin/launchctl', ['list'])
-      .split('\n')
-      .map((row) => row.split('\t'))
-      .filter(([pid, , name]) => pid !== '-' && (name === label || name?.startsWith(`${label}.`)))
-      .map(([pid, , name]) => [Number(pid), name.slice(label.length + 1) || 'plain'])
-  )
+  return run('/bin/launchctl', ['list'])
+    .split('\n')
+    .map((row) => row.split('\t'))
+    .filter(([, , name]) => name === label || name?.startsWith(`${label}.`))
+    .map(([pid, , name]) => [
+      name.slice(label.length + 1) || 'plain',
+      pid === '-' ? null : Number(pid)
+    ])
 }
+
+const slotOf = (pid: number): string =>
+  launchdJobs().find(([, running]) => running === pid)?.[0] ?? 'none'
+
+const currentService = (chat = ''): Service => ({
+  pid: currentPid(),
+  chat,
+  slot: slotOf(currentPid())
+})
 
 async function waitFor(condition: () => boolean, message: string): Promise<void> {
   for (let i = 0; i < 150 && !condition(); i++) {
@@ -122,15 +136,19 @@ async function proveShell(saved: Saved): Promise<void> {
   session.client.disconnect()
 }
 
-async function proveServices(saved: Saved, expectedSlots: string[]): Promise<void> {
-  const pids = saved.services.map(({ pid }) => pid)
-  await waitFor(() => runningSlots().size === pids.length, `${pids.length} launchd jobs run`)
-  const slots = runningSlots()
-  const actual = pids.map((pid) => slots.get(pid) ?? 'none')
-  check(actual.join() === expectedSlots.join(), `the services hold the slots ${actual.join(', ')}`)
+async function proveServices({ services }: Saved): Promise<void> {
+  const running = () => launchdJobs().filter(([, pid]) => pid !== null)
+  await waitFor(
+    () => running().length === services.length,
+    `${services.length} launchd jobs run: ${services.map(({ slot }) => slot).join(', ')}`
+  )
+  check(
+    services.every(({ pid, slot }) => slot !== 'none' && slotOf(pid) === slot),
+    'every service kept its slot'
+  )
   const targets = await listLocalTerminalDaemonTargets(profile.userData)
-  check(targets.length === pids.length, 'uninstall can account for every service')
-  for (const { chat } of saved.services) {
+  check(targets.length === services.length, 'uninstall can account for every service')
+  for (const { chat } of services) {
     if (chat) {
       await proveChatAnswers(chat)
     }
@@ -152,7 +170,22 @@ async function proveRestart(saved: Saved): Promise<void> {
     'services with chats survive Restart'
   )
   check(getLastMacDaemonForkReason() === null, 'the restarted service did not fall back to a fork')
-  saved.services = [...parked, { pid: currentPid(), chat: '' }]
+  // Its terminals end with it, as the confirmation says.
+  saved.shell = ''
+  saved.services = [...parked, currentService()]
+  await proveServices(saved)
+  await proveShell(saved)
+}
+
+async function proveUninstall(saved: Saved): Promise<void> {
+  await daemonState.disconnectDaemon()
+  const targets = await listLocalTerminalDaemonTargets(profile.userData)
+  await stopLocalTerminalDaemons(profile.userData, targets)
+  check(
+    saved.services.every(({ pid }) => !isAlive(pid)),
+    'uninstall stops every service'
+  )
+  check(launchdJobs().length === 0, 'uninstall leaves no launchd job')
 }
 
 /** One app start of the version `update` stands for, then its quit. */
@@ -167,40 +200,43 @@ export async function proveSlots(update: number): Promise<void> {
     : { shell: '', services: [] }
   const before = saved.services.at(-1)?.pid
   await initDaemonPtyProvider(undefined, { macosLoginSessionWatch: true })
-  const pid = currentPid()
   check(getLastMacDaemonForkReason() === null, 'the service did not fall back to a fork')
   await proveShell(saved)
 
-  const standbys = ['primary-ho', 'primary-ho2', 'primary-ho3', 'primary-ho4']
-  if (update <= FULL) {
-    check(pid !== before, `update ${update} runs its own service`)
-    const chat = `chat-${update}`
-    await startChat(chat)
-    saved.services.push({ pid, chat })
-    await proveServices(saved, ['plain', ...standbys].slice(0, update))
-  } else if (update === FULL + 1) {
-    check(pid === before, 'with every address taken, the running service stays')
-    await proveServices(saved, ['plain', ...standbys])
+  if (update === FULL + 1) {
+    check(currentPid() === before, 'with every address taken, the running service stays')
+    await proveServices(saved)
     const [oldest] = saved.services.splice(0, 1)
     await closeChat(oldest.chat)
     await waitFor(() => !isAlive(oldest.pid), 'a parked service ends with its last chat')
-    await proveServices(saved, standbys)
+    await proveServices(saved)
   } else {
-    check(pid !== before, 'the freed address and slot let the next update run its own service')
-    saved.services.push({ pid, chat: '' })
-    await proveServices(saved, [...standbys, 'plain'])
-    await proveRestart(saved)
-    await proveServices(saved, [...standbys, 'plain'])
-    for (const { chat } of saved.services.filter((service) => service.chat)) {
-      await closeChat(chat)
+    check(currentPid() !== before, `update ${update} runs its own service`)
+    saved.services.push(currentService())
+    if (update === 3) {
+      const slots = saved.services.map(({ slot }) => slot).join()
+      check(slots === 'plain,primary-ho,primary-ho2', `Restart starts from the slots ${slots}`)
+      await proveRestart(saved)
     }
-    await daemonState
-      .getProviderRelayHostClient()
-      ?.request('shutdown', { killSessions: true })
-      .catch(() => {})
-    await waitFor(() => runningSlots().size === 0, 'no service is left')
+    if (update <= FULL) {
+      const chat = `chat-${update}`
+      await startChat(chat)
+      Object.assign(saved.services.at(-1) ?? {}, { chat })
+      await proveServices(saved)
+    } else {
+      check(saved.services.at(-1)?.slot === 'plain', 'the freed slot is used again')
+      await proveServices(saved)
+      await proveRestart(saved)
+      check(
+        saved.services.some(({ slot, chat }) => chat && slot === 'primary-ho3'),
+        'uninstall starts with a service parked on a later slot'
+      )
+      report.slots = { update, services: saved.services }
+      await proveUninstall(saved)
+      return
+    }
   }
   writeFileSync(file, JSON.stringify(saved))
-  report.slots = { update, services: saved.services, slots: [...runningSlots()] }
+  report.slots = { update, services: saved.services }
   await daemonState.disconnectDaemon()
 }
