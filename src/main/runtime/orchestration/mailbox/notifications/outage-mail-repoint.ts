@@ -22,8 +22,8 @@ type Outage = {
   /** The newest failed turn, and how many there were in a row. */
   failedAt: number
   turns: number
-  /** The last failure the person was told of. */
-  told: { at: number; error: string }
+  /** The last failure the person was told of; absent once a turn reached its model, so the next is news. */
+  told?: { at: number; error: string }
   timer?: ReturnType<typeof setTimeout>
 }
 
@@ -49,6 +49,9 @@ export class OutageMailRepoint {
     const last = this.outages.get(paneKey)
     if (!row || !lead?.failure || !agentTurnHitOutage(lead.failure)) {
       clearTimeout(last?.timer)
+      if (last && row?.toolName) {
+        last.told = undefined
+      }
       // Until a turn under way ends, the outage may not be over.
       if (!lead || lead.state === 'done') {
         this.outages.delete(paneKey)

@@ -185,10 +185,18 @@ it('points at unread mail again only after a turn that could not reach the model
   const claude = await untitledClaude('mid-turn', Date.now() - 5 * 60 * 60_000)
   const { agentTransitions } = claude.runtime.parts.agents
   const minutes = (count: number) => vi.advanceTimersByTimeAsync(count * 60_000)
-  const endTurn = async (error?: string, message?: string): Promise<number | undefined> => {
+  const endTurn = async (
+    error?: string,
+    message?: string,
+    worked = false
+  ): Promise<number | undefined> => {
     const prompt = '\nYou have 1 orchestration message. Run `orca orchestration check`.\n'
     claude.hook('UserPromptSubmit', { prompt })
     await vi.advanceTimersByTimeAsync(1_000)
+    if (worked) {
+      claude.hook('PreToolUse', { tool_name: 'Bash', tool_input: { command: 'ls' } })
+      claude.hook('PostToolUse', { tool_name: 'Bash', tool_input: { command: 'ls' } })
+    }
     claude.hook(error ? 'StopFailure' : 'Stop', { prompt, error, last_assistant_message: message })
     await claude.print(composer())
     await vi.advanceTimersByTimeAsync(10_000)
@@ -213,6 +221,8 @@ it('points at unread mail again only after a turn that could not reach the model
   expect(pointerCount(claude.write)).toBe(2)
   await minutes(1)
   expect(pointerCount(claude.write)).toBe(3)
+  // This one reached its model and worked first, so its failure is news.
+  expect(await endTurn('server_error', OVERLOADED, true)).toBeUndefined()
 
   expect(await endTurn('rate_limit', "You've hit your session limit · resets 3pm")).toBeUndefined()
   await endTurn('authentication_failed', 'Please run /login · API Error: 401')
