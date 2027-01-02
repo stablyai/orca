@@ -1,3 +1,6 @@
+export const THEMATIC_BREAK = /^(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$/
+export const BLOCK_LINE_START = /^(?:>(?:[\s>]|$)|#{1,6}(?:\s+|$)|(?:[-*+]|\d{1,9}[.)])\s+)/
+
 export function stripTrailingHeadingHashes(text: string): string {
   const t = text.trimEnd()
   let end = t.length

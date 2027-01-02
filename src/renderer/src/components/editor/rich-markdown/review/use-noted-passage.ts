@@ -35,7 +35,6 @@ export function useNotedPassage(
     editor.on('transaction', follow)
     return () => {
       editor.off('transaction', follow)
-      rangeRef.current = null
     }
   }, [editorRef, from, to])
 

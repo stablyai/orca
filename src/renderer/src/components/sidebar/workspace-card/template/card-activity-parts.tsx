@@ -34,7 +34,6 @@ function WorktreeCardLinearSetupPrompt({ repo }: Pick<Card, 'repo'>) {
       <LinearAgentSkillSetupPrompt
         linked
         remote={Boolean(repo?.connectionId || settings?.activeRuntimeEnvironmentId?.trim())}
-        surface="modal"
         settings={settings}
       />
     </Suspense>

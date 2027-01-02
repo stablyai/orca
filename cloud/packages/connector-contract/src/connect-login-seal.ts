@@ -58,7 +58,8 @@ export function createConnectLoginKey(): { publicKey: string; privateKey: string
   return { publicKey: rawOf(pair.publicKey), privateKey: d }
 }
 
-export function sealConnectLogin(recipient: string, login: ConnectLogin): string {
+/** `text` for the one who holds the private half of `recipient`. */
+export function sealToKey(recipient: string, text: string): string {
   const ephemeral = generateKeyPairSync('x25519')
   const ephemeralRaw = Buffer.from(rawOf(ephemeral.publicKey), 'base64url')
   const key = keyFor(
@@ -68,15 +69,15 @@ export function sealConnectLogin(recipient: string, login: ConnectLogin): string
   )
   const iv = randomBytes(IV_BYTES)
   const cipher = createCipheriv('aes-256-gcm', key, iv)
-  const sealed = Buffer.concat([cipher.update(JSON.stringify(login), 'utf8'), cipher.final()])
+  const sealed = Buffer.concat([cipher.update(text, 'utf8'), cipher.final()])
   return Buffer.concat([ephemeralRaw, iv, cipher.getAuthTag(), sealed]).toString('base64url')
 }
 
-/** The login, or null for anything this key didn't seal. */
-export function openConnectLogin(
+/** The text, or null for anything that wasn't sealed to this key. */
+export function openWithKey(
   key: { publicKey: string; privateKey: string },
   sealed: string
-): ConnectLogin | null {
+): string | null {
   try {
     const bytes = Buffer.from(sealed, 'base64url')
     const ephemeralRaw = bytes.subarray(0, KEY_BYTES)
@@ -97,7 +98,23 @@ export function openConnectLogin(
       decipher.update(bytes.subarray(KEY_BYTES + IV_BYTES + TAG_BYTES)),
       decipher.final()
     ])
-    return ConnectLoginSchema.safeParse(JSON.parse(plain.toString('utf8'))).data ?? null
+    return plain.toString('utf8')
+  } catch {
+    return null
+  }
+}
+
+export const sealConnectLogin = (recipient: string, login: ConnectLogin): string =>
+  sealToKey(recipient, JSON.stringify(login))
+
+/** The login, or null for anything this key didn't seal. */
+export function openConnectLogin(
+  key: { publicKey: string; privateKey: string },
+  sealed: string
+): ConnectLogin | null {
+  const text = openWithKey(key, sealed)
+  try {
+    return text === null ? null : (ConnectLoginSchema.safeParse(JSON.parse(text)).data ?? null)
   } catch {
     return null
   }

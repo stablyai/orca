@@ -1,0 +1,146 @@
+// What a person has to sign in to again once the bot has moved. Every bot on a computer can use its GitHub and
+// Linear, so both computers are asked. Only what is known to lack is named; the rest is said to be unchecked.
+import { connectorHostCall } from '@/lib/bot-connector-host-calls'
+import type { IMessageCard } from '#shared/connector-imessage-contract'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { subscribeRuntimeRpc } from '@/runtime/rpc/subscriptions/runtime-rpc-subscribe'
+import { botLarkApps, botPluginAccounts, botTelegramBots, type Bot } from '#shared/bot-types'
+import { botGoogleAccess } from '#shared/google/google-bot-accounts'
+import { hasUsableLinearAccess } from '#shared/linear/linear-usable-access'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import {
+  BotMoveStepReply,
+  type BotMoveStep,
+  type BotMoveTools
+} from '#shared/rpc-contract/bot-move-step'
+
+/** The question opens by then, whatever is still missing: one limit for all that is asked. */
+const ASKS_MS = 5_000
+
+export type BotMoveNeeds = {
+  /** Names of apps, in the order they are told. */
+  apps: string[]
+  tools: string[]
+  /** Programs that the bot's tools start and the new computer doesn't have. */
+  programs: string[]
+  /** Why the bot's agent can't work there yet. */
+  agent: 'missing' | 'signed-out' | null
+  /** Something that matters failed, or wasn't answered in time. */
+  unchecked: boolean
+}
+
+async function askStep(target: RuntimeClientTarget, step: BotMoveStep): Promise<BotMoveStepReply> {
+  const { promise, resolve, reject } = Promise.withResolvers<unknown>()
+  const stream = await subscribeRuntimeRpc(target, 'botMove.step', step, {
+    onEvent: (frame) => (frame === 'checking' ? undefined : resolve(frame)),
+    onClose: reject,
+    onError: reject
+  })
+  return BotMoveStepReply.parse(await promise.finally(() => stream.unsubscribe()))
+}
+
+const installationOf = async (target: RuntimeClientTarget): Promise<string> => {
+  const { hostDescriptor } = await callRuntimeRpc(target, 'status.get')
+  if (!hostDescriptor) {
+    throw new Error('host_descriptor_missing')
+  }
+  return hostDescriptor.installationId
+}
+
+/** `work`, or null when it fails or isn't there in time. */
+type OrNull = <T>(work: Promise<T>) => Promise<T | null>
+
+const hasGh = (target: RuntimeClientTarget) =>
+  callRuntimeRpc(target, 'preflight.check', {}).then(({ gh }) => gh.authenticated)
+const hasLinear = (target: RuntimeClientTarget) =>
+  callRuntimeRpc(target, 'linear.status').then(hasUsableLinearAccess)
+
+async function needsOfTools(
+  bot: Bot,
+  from: RuntimeClientTarget,
+  to: RuntimeClientTarget,
+  orNull: OrNull
+) {
+  const tools = await orNull(
+    installationOf(from)
+      .then((installationId) => askStep(from, { action: 'tools', installationId, botId: bot.id }))
+      .then((reply): BotMoveTools | null => ('tools' in reply ? reply : null))
+  )
+  const { programs = [] } = tools ?? {}
+  const [composio, there] = await Promise.all([
+    tools?.composio ? orNull(callRuntimeRpc(to, 'bots.composio.key')) : null,
+    orNull(
+      installationOf(to)
+        .then((installationId) =>
+          askStep(to, { action: 'programs', installationId, agent: bot.agent, programs })
+        )
+        .then((reply) => ('keeps' in reply ? reply : null))
+    )
+  ])
+  return {
+    // What can't be locked away there stays, and it has to be signed in to again.
+    tools: [...(tools?.tools ?? []), ...(there?.keeps === false ? (tools?.saved ?? []) : [])],
+    composio: composio !== null && composio.key !== 'ok',
+    programs: there ? programs.filter((each) => !there.programs.includes(each)) : [],
+    unchecked: !tools || !there || (tools.composio && !composio)
+  }
+}
+
+export async function readBotMoveNeeds(
+  bot: Bot,
+  from: RuntimeClientTarget,
+  to: RuntimeClientTarget
+): Promise<BotMoveNeeds> {
+  const late = new Promise<null>((done) => setTimeout(() => done(null), ASKS_MS))
+  const orNull: OrNull = (work) => Promise.race([work.catch(() => null), late])
+  const [gh, ghThere, linear, linearThere, imessage, own, listing] = await Promise.all([
+    orNull(hasGh(from)),
+    orNull(hasGh(to)),
+    orNull(hasLinear(from)),
+    orNull(hasLinear(to)),
+    orNull(
+      connectorHostCall<'bots.imessage.setup', IMessageCard | null>(
+        bot.hostId,
+        'bots.imessage.setup',
+        { action: 'state' }
+      ).then((result) => result.ok && result.value?.botId === bot.id)
+    ),
+    needsOfTools(bot, from, to, orNull),
+    orNull(
+      callRuntimeRpc(to, 'agentSession.modelCatalog', { agent: bot.agent, waitForListing: true })
+    )
+  ])
+  const noAgent = listing?.unavailable?.reason
+  const apps = [
+    gh && ghThere === false && 'GitHub',
+    // Its sign-in stays, and with it the bot's permission to use it.
+    botGoogleAccess(bot).kind !== 'off' && 'Google',
+    linear && linearThere === false && 'Linear',
+    botTelegramBots(bot).length > 0 && 'Telegram',
+    botLarkApps(bot).length > 0 && 'Lark',
+    imessage && 'iMessage',
+    ...botPluginAccounts(bot).map(({ appName }) => appName),
+    own.composio && 'Composio'
+  ].filter((name): name is string => Boolean(name))
+  // No answer, one that is not final, or a list kept from before the last check failed.
+  const isAgentUnknown =
+    !listing ||
+    (!noAgent &&
+      (listing.origin === 'unknown' ||
+        Boolean(listing.listingInProgress || listing.waitExpired || listing.probeFailed)))
+  // Without it here, it doesn't matter there.
+  const isUnknown = (here: boolean | null, there: boolean | null) =>
+    here === null || (here && there === null)
+  return {
+    apps: [...new Set(apps)],
+    tools: own.tools,
+    programs: own.programs,
+    agent: noAgent === 'notSignedIn' ? 'signed-out' : noAgent ? 'missing' : null,
+    unchecked:
+      own.unchecked ||
+      isAgentUnknown ||
+      imessage === null ||
+      isUnknown(gh, ghThere) ||
+      isUnknown(linear, linearThere)
+  }
+}

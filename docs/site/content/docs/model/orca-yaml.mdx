@@ -107,6 +107,8 @@ Paths and shell syntax differ by platform. Use `$ORCA_WORKTREE_PATH` in Bash and
 
 Archive hooks run before local removal; the CLI requires `--run-hooks` to enable them. Like setup, they run with `set -e` on macOS, Linux, and WSL (and stop on the first failing line on Windows), so an unhandled non-zero command blocks removal unless the caller explicitly accepts that failure; use `|| true` or `set +e` to ignore an expected failure.
 
+After a timeout, Orca waits for the script’s own processes to stop and its output streams to close. If Orca cannot verify both, it keeps the checkout even with a waiver. A timed-out WSL script always blocks removal. Orca cannot track a process that moves into its own process group or session and redirects its output. Orca does not wait for detached jobs after a successful script.
+
 ### Terminal defaults and issue commands
 
 `defaultTabs` creates terminal tabs once for the new worktree. Titles and colors still apply when commands are skipped. Tab commands follow the setup run decision and are suppressed by **Local only** (using the setup command-source policy).

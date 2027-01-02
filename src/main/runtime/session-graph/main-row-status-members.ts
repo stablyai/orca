@@ -1,14 +1,6 @@
 import type { RendererStatusMember } from './renderer-status-replica'
-import {
-  isTerminalLeafId,
-  makePaneKey,
-  parsePaneKey
-} from '#shared/workspace-layout/stable-pane-id'
-import {
-  hasValidMobileTerminalTabIdentity,
-  warnInvalidMobileTerminalTab
-} from '../session-lifecycle/projection/mobile-terminal-tab-pane-key'
-import { isTabWide } from '../session-tabs/layout/main-session-tab-rows'
+import { storedTabStatusMember, terminalTabStatusPaneKey } from './terminal-tab-status-member'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type {
   RuntimeMobileSessionTabsSnapshot,
   RuntimeSyncedTab
@@ -37,27 +29,16 @@ function buildWorktreeStatusMembers(
   const members = new Map<string, RendererStatusMember>()
   const tabPtyIds = new Map<string, string | null>()
   for (const tab of stored.tabs) {
-    if (tab.type !== 'terminal' || !isTerminalLeafId(tab.leafId)) {
+    if (tab.type !== 'terminal') {
       continue
     }
-    if (!hasValidMobileTerminalTabIdentity(tab)) {
-      warnInvalidMobileTerminalTab('session-graph', worktreeId, tab)
+    const paneKey = terminalTabStatusPaneKey(worktreeId, tab)
+    if (paneKey === null) {
       continue
     }
-    const paneKey = makePaneKey(tab.parentTabId, tab.leafId)
-    const leafTitle =
-      leaves.get(getLeafKey(tab.parentTabId, tab.leafId))?.paneTitle?.trim() ||
-      tab.parentLayout?.titlesByLeafId?.[tab.leafId]?.trim()
-    const tabPty = tab.ptyId ?? null
-    tabPtyIds.set(paneKey, tabPty)
-    members.set(paneKey, {
-      paneKey,
-      leafId: tab.leafId,
-      worktreeId,
-      rendererPtyId: rawBindings.has(paneKey) ? rawBindings.get(paneKey)! : tabPty,
-      // What hides a Claude management title's status, as the window's rows named it.
-      statusSuppressionTitle: leafTitle || (isTabWide(tab) ? tab.title : '')
-    })
+    const paneTitle = leaves.get(getLeafKey(tab.parentTabId, tab.leafId))?.paneTitle
+    tabPtyIds.set(paneKey, tab.ptyId ?? null)
+    members.set(paneKey, storedTabStatusMember(paneKey, worktreeId, tab, paneTitle, rawBindings))
   }
   return { members, tabPtyIds }
 }

@@ -76,6 +76,10 @@ export const useBotMoveRun = (bot: BotRef | null, watched: boolean): BotMoveRun 
     watched && bot ? runs.find((run) => isRunOf(run, bot)) : undefined
   )
 
+/** Whether this bot is on its way from the computer named. Never where no computer takes bots. */
+export const isBotLeaving = (bot: BotRef): boolean =>
+  runs.some((run) => 'phase' in run.progress && isRunOf(run, bot))
+
 /** Resolves once the bot has moved or stays. It goes on when this window closes. */
 export async function runBotMove(
   params: BotMoveStart
@@ -97,6 +101,10 @@ export async function runBotMove(
   void stream.then(({ unsubscribe }) => unsubscribe()).catch(() => undefined)
   return result
 }
+
+/** Nobody can call it off while nobody knows who has the bot. */
+export const canCancelBotMove = (progress: BotMoveProgress): boolean =>
+  'phase' in progress && progress.phase !== 'unknown'
 
 /** Calls a move off, or puts away what one ended with. */
 export const cancelBotMove = ({ run }: BotMoveRun): Promise<unknown> =>

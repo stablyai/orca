@@ -144,11 +144,13 @@ export function useRichMarkdownReviewController({
     },
     [setAnnotationPopover, setReviewRailOpen]
   )
+  const notedPassageNow = useNotedPassage(editorRef, annotationPopover)
   const { onBodyChange, reopen, setSaving } = useUnmountedRichMarkdownNote({
     viewKey,
     rootRef,
     popoverRef: annotationPopoverRef,
     ownerRef: annotationOwnerRef,
+    passageNow: notedPassageNow,
     show: showAnnotationPopover
   })
 
@@ -188,8 +190,6 @@ export function useRichMarkdownReviewController({
     },
     [rootRef]
   )
-
-  const notedPassageNow = useNotedPassage(editorRef, annotationPopover)
 
   const submitAnnotation = useCallback(
     async (body: string): Promise<void> => {
