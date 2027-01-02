@@ -1,4 +1,7 @@
 import type { AppState } from '../../types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { buildExecutionHostRegistry } from '#shared/execution-host/execution-host-registry'
+import { getHostDisplayLabelOverrides } from '#shared/execution-host/host-setting-overrides'
 import type {
   WorkspaceCleanupBlocker,
   WorkspaceCleanupCandidate
@@ -43,6 +46,7 @@ type WorkspaceCleanupEnrichmentProjection = {
   localContextIndex: WorkspaceCleanupLocalContextIndex
   agentEvidence: ReturnType<typeof getWorkspaceCleanupAgentEvidence>
   otherWindowDirtyEditorIdentities: ReadonlySet<string>
+  hostLabelById: ReadonlyMap<ExecutionHostId, string>
 }
 
 const WORKSPACE_CLEANUP_ENRICHMENT_CONCURRENCY = 8
@@ -152,8 +156,23 @@ async function buildWorkspaceCleanupEnrichmentProjection(
   return {
     localContextIndex: buildWorkspaceCleanupLocalContextIndex(candidates, state),
     agentEvidence: getWorkspaceCleanupAgentEvidence(state, candidates),
-    otherWindowDirtyEditorIdentities
+    otherWindowDirtyEditorIdentities,
+    hostLabelById: getHostLabelById(state)
   }
+}
+
+/** The names the sidebar and the delete question show. */
+function getHostLabelById(state: AppState): ReadonlyMap<ExecutionHostId, string> {
+  const hosts = buildExecutionHostRegistry({
+    repos: [],
+    settings: null,
+    hostSource: 'configured-only',
+    sshTargetLabels: state.sshTargetLabels,
+    sshConnectionStates: state.sshConnectionStates,
+    runtimeEnvironments: state.runtimeEnvironments,
+    hostLabelOverrides: getHostDisplayLabelOverrides(state.settings)
+  })
+  return new Map(hosts.map((host) => [host.id, host.label]))
 }
 
 function getWorkspaceCleanupCandidateInputSignature(candidate: WorkspaceCleanupCandidate): string {
@@ -203,6 +222,7 @@ function getWorkspaceCleanupLocalStateSignature(
   return JSON.stringify({
     active: localContext.isActive,
     hostId: localContext.hostId,
+    hostLabel: projection.hostLabelById.get(getWorkspaceCleanupCandidateHostId(candidate)),
     tabs: localContext.tabs.map((tab) => ({ id: tab.id, title: tab.title })),
     ptyIdsByTabId,
     rawPtyCountByTabId,
@@ -265,10 +285,11 @@ async function enrichWorkspaceCleanupCandidate(
     blockers.push('terminal-liveness-unknown')
   }
 
+  const hostId = getWorkspaceCleanupCandidateHostId(candidate)
   const lastVisitedAt =
     getWorktreeVisitTimestamp(state.lastVisitedAtByWorktreeId, {
       id: candidate.worktreeId,
-      hostId: getWorkspaceCleanupCandidateHostId(candidate)
+      hostId
     }) ?? 0
   const hasVisibleContext = cleanEditorTabCount > 0 || browserTabCount > 0
   if (
@@ -283,6 +304,8 @@ async function enrichWorkspaceCleanupCandidate(
   // Why the client: visits live here, and a remote host's scan never sees them.
   const enriched: WorkspaceCleanupCandidate = {
     ...withCleanupVisitEvidence(candidate, lastVisitedAt, Date.now()),
+    // Deleting a cloud VM's last workspace forgets its server, and the finished row still names it.
+    hostLabel: projection.hostLabelById.get(hostId) ?? candidate.hostLabel,
     blockers: [...new Set(blockers)],
     localContext: {
       ...candidate.localContext,

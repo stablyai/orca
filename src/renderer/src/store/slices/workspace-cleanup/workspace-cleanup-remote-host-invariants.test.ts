@@ -42,6 +42,7 @@ import {
   shouldPreserveCleanupInspection
 } from './workspace-cleanup-local-evidence'
 import { canForgetWorkspaceCleanupCandidateLocally } from '@/components/workspace-cleanup/removal/workspace-cleanup-forget-eligibility'
+import { getWorkspaceCleanupCandidateAccessibleName } from '@/components/workspace-cleanup/candidate-list/workspace-cleanup-host-label'
 import { buildWorkspaceCleanupPickRows } from '@/components/workspace-cleanup/browse/workspace-cleanup-presets'
 import { getWorktreeVisitKey } from '@/lib/workspace/activation/worktree-visit-recency'
 import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
@@ -457,6 +458,37 @@ describe('remote-host workspace cleanup invariants', () => {
       ])
     )
     expect(enriched.localContext).toMatchObject({ terminalTabCount: 1, browserTabCount: 1 })
+  })
+
+  // Why: "Delete anyway" is permanent, and two VMs of one project differ only by host; an id names neither.
+  it('names the VM a row would delete from, also once its server is forgotten', async () => {
+    const store = createTestStore()
+    seedStore(store, {
+      runtimeEnvironments: [
+        {
+          id: 'env-1',
+          name: 'storefront VM 4f2a9c1e',
+          createdAt: NOW,
+          updatedAt: NOW,
+          lastUsedAt: null,
+          runtimeId: null,
+          endpoints: [],
+          preferredEndpointId: 'ws'
+        }
+      ]
+    })
+    const [listed] = await enrichWorkspaceCleanupCandidates(
+      [makeCandidate(REMOTE)],
+      store.getState()
+    )
+    expect(getWorkspaceCleanupCandidateAccessibleName(listed)).toBe(
+      'shared on storefront VM 4f2a9c1e'
+    )
+    store.setState({ runtimeEnvironments: [] })
+    const [deleted] = await enrichWorkspaceCleanupCandidates([listed], store.getState())
+    expect(getWorkspaceCleanupCandidateAccessibleName(deleted)).toBe(
+      'shared on storefront VM 4f2a9c1e'
+    )
   })
 
   // Why: cleanup deletes the workspace, so text left unsaved in another window must block it like a local dirty tab.
