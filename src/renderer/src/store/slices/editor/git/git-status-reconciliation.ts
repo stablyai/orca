@@ -53,17 +53,17 @@ export function toCommitCompareSnapshot(
   }
 }
 
-// Why: a dirty tab stays editable when its file is deleted on disk; a placeholder would hide the unsaved buffer.
+// Why: with `keepEditable`, a tab whose file is deleted on disk keeps its text; a placeholder would hide it.
 export function toOpenConflictMetadata(
   entry: GitStatusEntry,
-  openFile?: Pick<OpenFile, 'isDirty'>
+  keepEditable = false
 ): OpenConflictMetadata | undefined {
   if (!entry.conflictKind || !entry.conflictStatus || !entry.conflictStatusSource) {
     return undefined
   }
 
   // A submodule is a folder, so there is no text to edit.
-  return openFile?.isDirty || (entry.status !== 'deleted' && !entry.submodule)
+  return keepEditable || (entry.status !== 'deleted' && !entry.submodule)
     ? {
         kind: 'conflict-editable',
         conflictKind: entry.conflictKind,
@@ -143,14 +143,30 @@ export function areUpstreamStatusesEqual(
   )
 }
 
+/** The conflict of a file that was opened from elsewhere than the list of conflicts, or before it began. */
+export function conflictOfOpenedFile(
+  file: Pick<OpenFile, 'mode' | 'readOnly'>,
+  entry: GitStatusEntry | undefined
+): OpenConflictMetadata | undefined {
+  if (!entry || file.mode !== 'edit' || file.readOnly) {
+    return undefined
+  }
+  const conflict = toOpenConflictMetadata(entry)
+  // Without a file to edit, what the tab shows is better than a placeholder.
+  return conflict?.kind === 'conflict-editable' ? conflict : undefined
+}
+
 export function reconcileOpenFilesForStatus(
   openFiles: OpenFile[],
   worktreeId: string,
   nextEntries: GitStatusEntry[],
-  statusIsComplete: boolean
+  statusIsComplete: boolean,
+  /** Told of a tab to leave as it is for now; the conflict view would unmount its editor. */
+  deferConflict: (file: OpenFile) => boolean
 ): OpenFile[] {
   let entriesByPath: Map<string, GitStatusEntry> | undefined
   let stagedEntriesByPath: Map<string, GitStatusEntry> | undefined
+  let hasConflicts: boolean | undefined
   let changed = false
 
   const nextOpenFiles = openFiles.flatMap((originalFile) => {
@@ -186,13 +202,24 @@ export function reconcileOpenFilesForStatus(
       }
     }
 
+    // Most refreshes have no conflicts and need no status-path index.
     if (!file.conflict) {
-      return [file]
+      hasConflicts ??= nextEntries.some((entry) => entry.conflictStatus)
+      if (!hasConflicts) {
+        return [file]
+      }
     }
-
-    // Most refreshes have no open conflicts and need no status-path index.
     entriesByPath ??= new Map(nextEntries.map((entry) => [entry.path, entry]))
     const entry = entriesByPath.get(file.relativePath)
+
+    if (!file.conflict) {
+      const conflict = conflictOfOpenedFile(file, entry)
+      if (!conflict || deferConflict(file)) {
+        return [file]
+      }
+      changed = true
+      return [{ ...file, conflict }]
+    }
 
     // Why: a capped snapshot cannot prove that an omitted conflict was resolved.
     if (!entry && !statusIsComplete) {
@@ -206,7 +233,10 @@ export function reconcileOpenFilesForStatus(
         : [{ ...file, conflict: undefined }]
     }
 
-    const nextConflict = toOpenConflictMetadata(entry, file)
+    const nextConflict = toOpenConflictMetadata(
+      entry,
+      file.isDirty || file.conflict.kind === 'conflict-editable'
+    )
     if (!nextConflict) {
       return [file]
     }

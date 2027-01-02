@@ -167,7 +167,7 @@ export function buildAgentStatusLiveEntry(
     ...turnEnd,
     agentType: identity.agentType,
     ...(payload.harness ? { harness: payload.harness } : {}),
-    ...resolveLiveEntryModel(existing, identity.agentType, payload),
+    ...resolveLiveEntryModel(existing, identity.agentType, payload, metadata),
     paneKey,
     terminalHandle: statusTerminalHandle,
     worktreeId:

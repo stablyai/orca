@@ -117,8 +117,13 @@ export async function writeWorkspaceFile(file: LinearWorkspaceFile): Promise<voi
   })
 }
 
+let fileWrites = 0
+/** Differs once a sign-in was added, removed or refused: what was read before may no longer hold. */
+export const workspaceFileWrites = (): number => fileWrites
+
 async function replaceWorkspaceFile(next: LinearWorkspaceFile): Promise<void> {
   await replaceCredentialMetadataFile(getWorkspaceFilePath(), JSON.stringify(next, null, 2))
+  fileWrites += 1
   workspaceFileCache.invalidate()
 }
 
@@ -240,13 +245,6 @@ type UpsertOptions = {
   keyAccepted?: boolean
   /** The person signed in with a login, by name. */
   loginName?: string
-}
-
-export async function upsertWorkspace(
-  workspace: LinearWorkspace,
-  options: UpsertOptions = {}
-): Promise<void> {
-  return inWorkspaceRegistryOrder((upsert) => upsert(workspace, options))
 }
 
 async function upsertWorkspaceInOrder(

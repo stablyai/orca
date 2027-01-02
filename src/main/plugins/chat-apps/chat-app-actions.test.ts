@@ -230,7 +230,6 @@ it('posts to a place that only looks like the written name when no other one doe
   group('ops-plain', 'Ops')
   inside = { 'ops-plain': ['noor'], team: ['noor'] }
   expect(await act('post', '[Ops]')).toBe('no_permission')
-  expect(await act('post', 'O\u200bps')).toBe('no_permission')
   expect(chats()).toEqual([])
   expect(await act('post', 'Ops')).toMatchObject({ target: {} })
   inside = { 'ops-brackets': ['noor'], team: ['noor'] }
@@ -244,6 +243,24 @@ it('posts to a place that only looks like the written name when no other one doe
   inside['team-2'] = ['noor']
   expect(await act('post', 'Team')).toBe('ambiguous')
   expect(chats()).toEqual(['ops-plain', 'ops-brackets', 'team'])
+})
+
+// Else a post meant for a group that Orca does not know goes to one whose name only looks the same.
+it('takes a written name that lists never show for no other place', async () => {
+  group('ops', 'Ops')
+  group('launch', 'Launch team')
+  inside = { ops: ['noor'], launch: ['noor'] }
+  const refused = await answerTo('post', '[Ops]')
+  expect(refused).toMatchObject({ refusal: 'refused' })
+  expect(refused).toMatchObject({ message: expect.stringContaining('may not post to "[Ops]"') })
+  expect(await act('post', 'O\u200bps')).toBe('refused')
+  expect(await act('post', '[Launch  team]')).toBe('refused')
+  expect(chats()).toEqual([])
+  expect(await act('post', 'Launch  team')).toMatchObject({ target: {} })
+  group('launch-2', 'Launch\u00a0team')
+  inside['launch-2'] = ['noor']
+  expect(await act('post', 'Launch  team')).toBe('ambiguous')
+  expect(chats()).toEqual(['launch'])
 })
 
 /** A second account of the bot; each answers for itself. */
@@ -303,6 +320,26 @@ it('does not wait for a signed out account, but knows the groups it had', async 
   state.isGroup(other, { id: 'old-solo', kind: 'group', name: '[Solo]' })
   expect(await act('post', 'Solo')).toBe('ambiguous')
   expect(chats()).toEqual(['new', 'new'])
+})
+
+// Else the post goes to the group of another account whose name only looks the same.
+it('counts the groups that an account only found by a search', async () => {
+  inside = { brackets: ['noor'] }
+  const found = (): ChatDone => ({
+    kind: 'done',
+    chats: [{ id: 'found', kind: 'group', name: 'Solo' }]
+  })
+  const answers = { first: (): ChatDone => ({ kind: 'done' }), second: found }
+  const other = twoAccounts(answers)
+  group('brackets', '[Solo]')
+  await act('find', 'Solo')
+  answers.second = () => ({ kind: 'never', why: 'refused' })
+  expect(await act('post', 'Solo')).toBe('refused')
+  disconnect(other)
+  signedOut = [other]
+  expect(await act('post', 'Solo')).toBe('ambiguous')
+  expect(chats()).toEqual([])
+  expect(await act('post', '[Solo]')).toMatchObject({ target: {} })
 })
 
 it('does not wait for an account whose groups the one who asked cannot reach', async () => {

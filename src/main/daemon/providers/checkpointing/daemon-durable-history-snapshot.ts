@@ -1,7 +1,7 @@
 import { loadHeadlessEmulator } from '../../emulation/headless-emulator-loader'
 import { ColdRestoreReplayWriter } from '../../history/restoration/cold-restore-replay-writer'
 import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT as DAEMON_RESTORE_SCROLLBACK_ROWS } from '../../../../shared/terminal/replay/terminal-scrollback-policy'
-import { historyDepthRows } from '../../history/restoration/terminal-history-depth'
+import { historyDepthRows, isDeepHistory } from '../../history/restoration/terminal-history-depth'
 import {
   DAEMON_HISTORY_RESIZE_MODEL,
   historyReplayWindowsPty
@@ -32,6 +32,7 @@ import {
 } from '../../history/restoration/terminal-history-cold-restore-info'
 import type { HistoryReader } from '../../history/restoration/history-reader'
 import type { PendingOutputRecord } from '../../protocol/daemon-rpc-contract'
+import { yieldToShownRestore } from '../../../providers/pty/restore-priority'
 import type { TerminalSnapshot } from '../../protocol/terminal-snapshot'
 
 /** Rebase live on disk history, replaying checkpoint, log and pending records through one emulator when it can. */
@@ -171,7 +172,11 @@ export async function buildDurableCheckpointSnapshot(opts: {
       scrollback: historyDepthRows(),
       windowsPty: historyReplayWindowsPty(opts.resizeModel)
     })
-    replay = new ColdRestoreReplayWriter(emulator)
+    // Deep saves run one at a time, so a paused one would hold up the terminal on screen.
+    const pause = isDeepHistory(historyDepthRows())
+      ? undefined
+      : () => yieldToShownRestore(opts.sessionId)
+    replay = new ColdRestoreReplayWriter(emulator, pause)
     if (restoreInfo) {
       // Match the live seed even when the original checkpoint held a dead TUI's alternate screen.
       const segments = opts.isFirstTake

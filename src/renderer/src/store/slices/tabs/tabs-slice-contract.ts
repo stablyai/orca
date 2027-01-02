@@ -140,6 +140,8 @@ export type TabsSlice = {
       recordInteraction?: boolean
       projectedMoveTabId?: string
       layoutOwnerHandled?: boolean
+      /** The group's workspace; without it only this window's own workspaces are searched. */
+      worktreeId?: string
     }
   ) => void
   setTabLabel: (tabId: string, label: string) => void

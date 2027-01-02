@@ -334,6 +334,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
         agent,
         disabled,
         sendHeld,
+        steerHead,
         ...picker,
         structuredTransport,
         sendStructured,

@@ -12,8 +12,6 @@ type RequestContextualTourWhenReadyArgs = {
   shouldContinue?: () => boolean
 }
 
-export type { RequestContextualTourWhenReadyArgs }
-
 export function requestContextualTourWhenReady(
   args: RequestContextualTourWhenReadyArgs
 ): () => void {

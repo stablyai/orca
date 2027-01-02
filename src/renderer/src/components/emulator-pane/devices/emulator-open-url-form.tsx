@@ -66,6 +66,8 @@ export function EmulatorOpenUrlForm({ onOpenUrl, onOpened }: EmulatorOpenUrlForm
       rememberEmulatorUrl(url)
       if (isCurrentDraft) {
         onOpened()
+      } else {
+        setRecent(readRecentEmulatorUrls())
       }
     })
   }

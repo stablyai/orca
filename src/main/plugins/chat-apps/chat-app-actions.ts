@@ -11,7 +11,7 @@ import {
   pluginPlaceRef,
   type PluginRef
 } from '#shared/connectors/plugin-chat-accounts'
-import { inlineUntrusted } from '#shared/quoted-text-fence'
+import { inlineUntrusted, quotedPath } from '#shared/quoted-text-fence'
 import type { OwnerPlaceTarget } from '../../local-connectors/admission'
 import {
   abortedLocalAction,
@@ -50,6 +50,7 @@ const BAD_REF =
 type Named = Pick<ChatAppDest, 'names'>
 const asShown = (name: string): string =>
   (inlineUntrusted(name, name.length) || name.trim()).toLowerCase()
+const asSpaced = (name: string): string => name.replace(/\s+/g, ' ').trim().toLowerCase()
 const namedAs = (written: string, read: (name: string) => string) => {
   const wanted = read(written)
   return ({ names }: Named): boolean => names.some((name) => name && read(name) === wanted)
@@ -246,7 +247,7 @@ export class ChatAppActions {
         ? why
         : fail(
             'refused',
-            `This bot may not post to ${shownName(written)}: it isn't the owner, someone on its Who can ask list, or a group it can write to for whoever asked. Run \`orca chat-app find\`.`
+            `This bot may not post to ${quotedPath(written.slice(0, 64))}: it isn't the owner, someone on its Who can ask list, or a group it can write to for whoever asked. Run \`orca chat-app find\`.`
           )
     }
     const externalId =
@@ -301,22 +302,29 @@ export class ChatAppActions {
     )
     const groups = asked.flatMap(({ live, chats }) => this.reach.groups(live, chats))
     const places = [...people, ...groups]
-    const notAsked = [...lives.map(({ account }) => account), ...away]
-      .filter((account) => !asked.some(({ live }) => live.account.id === account.id))
-      .flatMap(({ id: account }) => this.deps.state.groupsOf(account))
-      .map(({ id, name }) => ({ names: [name, id] }))
-    const known = [...places, ...notAsked]
+    const remembered = [...lives.map(({ account }) => account), ...away].flatMap(
+      ({ id: account }) => {
+        const listed = new Set(
+          groups.filter(({ live }) => live.account.id === account).map(({ chat }) => chat)
+        )
+        return this.deps.state.knownGroups(account).filter(({ id }) => !listed.has(id))
+      }
+    )
+    const known = [...places, ...remembered.map(({ id, name }) => ({ names: [name, id] }))]
     const isWritten = namedAs(written, (name) => name.toLowerCase())
-    // Lists show names without hidden characters, and a bot writes what it was shown. Only a name that
-    // is never shown so, like "[Ops]", says by itself which place is meant.
-    const isOriginal = asShown(written) !== written.toLowerCase() && known.some(isWritten)
-    const isNamed = isOriginal ? isWritten : namedAs(written, asShown)
+    // Lists show names without hidden characters, and a bot writes what it was shown. A name that is
+    // never shown so, like "[Ops]", means no other place; only its spacing may differ.
+    const isOriginal = asShown(written) !== asSpaced(written)
+    const isNamed =
+      asShown(written) !== written.toLowerCase() && known.some(isWritten)
+        ? isWritten
+        : namedAs(written, isOriginal ? asSpaced : asShown)
     const isOnlyOne = known.filter(isNamed).length === 1
     const named = places.filter(isNamed)
     const gone = away.filter((account) => mayReachGroups(account, whom))
     // Signed out, but a group it had is still a second place of that name.
     const signedOut = gone.find(({ id: account }) =>
-      this.deps.state.groupsOf(account).some(({ id, name }) => isNamed({ names: [name, id] }))
+      this.deps.state.knownGroups(account).some(({ id, name }) => isNamed({ names: [name, id] }))
     )
     const silent =
       gone.find(({ id }) => this.deps.comesBack(id)) ??

@@ -22,7 +22,7 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { sharedBotOwnerLeftText } from '@/components/native-chat/host-access/use-native-chat-host-outage-notice'
+import { sharedBotEndedText } from '@/components/native-chat/host-access/use-native-chat-host-outage-notice'
 import { BotAvatar } from '../../avatars/BotAvatar'
 import { BotHoverNeedsYou } from '../../needs-you/BotHoverNeedsYou'
 import { BotHoverLatestLine, botHostDownText, useBotRowLine } from './BotRowActivityLine'
@@ -79,9 +79,9 @@ export function BotHoverDetails({
   const homeLabel = windowKey
     ? t('sidebar.windowMenu.showWindow', 'Show Window')
     : t('bots.hover.openHome', 'Open {{name}}’s Home', { name: bot.name })
-  const ownerLeft = useSharedBotHostOf(bot.hostId)?.ownerLeft
-  const state = ownerLeft
-    ? sharedBotOwnerLeftText(t, ownerLeft)
+  const ended = useSharedBotHostOf(bot.hostId)?.ended
+  const state = ended
+    ? sharedBotEndedText(t)
     : down
       ? botHostDownText(t, down)
       : bot.paused
@@ -140,9 +140,7 @@ export function BotHoverDetails({
                 ) : (
                   <StatusIndicator status={liveStatus} showTooltip={false} aria-hidden />
                 )}
-                <span className={ownerLeft ? 'min-w-0 break-words' : 'min-w-0 truncate'}>
-                  {state}
-                </span>
+                <span className={ended ? 'min-w-0 break-words' : 'min-w-0 truncate'}>{state}</span>
               </div>
             </TooltipTrigger>
             <TooltipContent side="top" className="max-w-80 break-words">

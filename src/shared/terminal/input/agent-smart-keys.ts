@@ -14,9 +14,9 @@ const SHIFT_LEFT = '\x1b[1;2D'
 /** The gap between a key's writes; ESC ESC in one write reads as Alt+Esc, not two presses. */
 export const AGENT_SMART_KEY_STEP_MS = 120
 
-export type AgentSmartKeyAgent = 'claude' | 'codex' | 'opencode'
+type AgentSmartKeyAgent = 'claude' | 'codex' | 'opencode'
 
-export type AgentSmartKeyState = 'working' | 'permission' | 'question' | 'idle'
+type AgentSmartKeyState = 'working' | 'permission' | 'question' | 'idle'
 
 export type AgentSmartKeyName =
   | 'stop'

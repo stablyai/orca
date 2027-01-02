@@ -1,3 +1,4 @@
+import { paletteChatId } from '@/lib/workspace/search/palette/palette-chat-id'
 import type { Bot } from '../../../shared/bot-types'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { structuredAgentSessionTabId } from '../../../shared/agent-session/view/structured-agent-session-projection'
@@ -36,6 +37,7 @@ import {
   routeWorkspaceSelectionToOwner
 } from './workspace/ownership/window-ownership-client'
 import {
+  isBotHomeOnlyHere,
   isBotHomeTabOwnedLocally,
   isFromOwnerRouting,
   routeBotHomeTabToOwner
@@ -95,6 +97,18 @@ function selectLocalActiveTabForWorktree(
     }
   }
   return null
+}
+
+/** The chat `openBotWorkspace` would show, as Cmd+K names it; null where another window decides. */
+export function chatOpenedByBot(bot: Bot): string | null {
+  const state = useAppStore.getState()
+  const home = folderWorkspaceKey(bot.folderWorkspaceId)
+  if (!isBotHomeOnlyHere(bot) || !state.getKnownWorktreeById(home, bot.hostId)) {
+    return null
+  }
+  const tab = selectLocalActiveTabForWorktree(state, home, bot.hostId)
+  const chat = tab ? tab.entityId : bot.chatSessionId
+  return chat && paletteChatId(bot.hostId, chat)
 }
 
 /**

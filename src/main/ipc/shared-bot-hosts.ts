@@ -20,7 +20,6 @@ import {
 import { translateMain } from '../i18n/main-i18n'
 import { setSharedBotAnswerTranslator } from '../bots/shared-with-me/shared-bot-host-answers'
 import type { SharedBotHosts } from '../bots/shared-with-me/shared-bot-hosts'
-import { setSharedBotHostSidebarOrder } from '../bots/shared-with-me/shared-bot-mine-apply'
 import {
   createSharedBotHosts,
   followSharedBotHosts
@@ -154,7 +153,7 @@ export function registerSharedBotHostsHandlers(args: {
       return false
     }
     await hosts.ready()
-    const outcome = setSharedBotHostSidebarOrder(hosts.store, environmentId, sidebarOrder)
+    const outcome = hosts.setSidebarOrder(environmentId, sidebarOrder)
     if (outcome === 'changed') {
       send(hosts.state())
     }

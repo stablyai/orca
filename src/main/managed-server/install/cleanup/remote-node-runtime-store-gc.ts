@@ -2,7 +2,7 @@
 // Legacy version directories supply references and diagnostics but are never deleted here.
 import { randomInt } from 'node:crypto'
 import type { RemoteInstallTransport } from '../remote-install-transport'
-import { RUNTIME_STORE_STAGE_PREFIX } from '../orcad-remote-node-runtime'
+import { RUNTIME_STORE_STAGE_PREFIX } from '../node-runtime/orcad-remote-node-runtime'
 import { inventoryRemoteInstallDirs } from '../remote-install-model'
 import {
   parseRuntimeStoreInventory,
@@ -12,17 +12,17 @@ import {
   runtimeStoreInventoryCommand,
   type RuntimeStoreInventory,
   type RuntimeStoreInventoryOptions
-} from '../remote-node-runtime-store-inventory'
+} from '../node-runtime/remote-node-runtime-store-inventory'
 import {
   remoteNodeRuntimeStoreDir,
   tryWithRuntimeStoreLock
-} from '../remote-node-runtime-store-lock'
+} from '../node-runtime/remote-node-runtime-store-lock'
 import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import {
   execCommand,
   isUnconfirmedSshCommandTermination
 } from '../../../ssh/remote-exec/remote-exec-command'
-import { INSTALL_LOCK_STALE_MS } from '../remote-install-lock'
+import { INSTALL_LOCK_STALE_MS } from '../install-lock/remote-install-lock'
 import {
   moveRemoteTreeCommand,
   removeRemoteTreeCommand,
@@ -36,7 +36,7 @@ import {
 import {
   hostRuntimeStoreInventoryCommand,
   windowsSweepStaleRuntimeStagesCommand
-} from '../remote-node-runtime-store-windows'
+} from '../node-runtime/remote-node-runtime-store-windows'
 
 const MAX_REMOVALS_PER_PASS = 8
 const ABANDONED_TOMBSTONE_MS = 30 * 60_000

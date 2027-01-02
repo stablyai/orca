@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
 import type { PairedConnectorReturn } from './connector-return-host'
-import { signedInOrcaAccount } from '@/lib/signed-in-orca-account'
+import { signedInOrcaAccount } from '@/lib/bots/connectors/signed-in-orca-account'
 import type { BotSlackResult } from '#shared/connector-bot-slack-contract'
 import {
   CONNECTOR_TRIP_SOURCES,

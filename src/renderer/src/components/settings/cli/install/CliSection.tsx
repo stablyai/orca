@@ -122,28 +122,35 @@ export function CliSection({
       onSettled: closeDialog
     })
 
-  const refreshStatus = useCallback(async (): Promise<void> => {
-    setLoading(true)
-    clearInstallFailure()
-    try {
-      handleStatusChange(await window.api.cli.getInstallStatus())
-    } catch (error) {
-      if (mountedRef.current) {
-        toast.error(
-          error instanceof Error
-            ? formatCliUserFacingDetail(error.message) || error.message
-            : translate(
-                'auto.components.settings.CliSection.7baec27029',
-                'Failed to load CLI status.'
-              )
+  // Mount reads reuse the cached shell PATH; the refresh button re-probes the login shell.
+  const refreshStatus = useCallback(
+    async (refreshShellPath = false): Promise<void> => {
+      setLoading(true)
+      clearInstallFailure()
+      try {
+        const nextStatus = await window.api.cli.getInstallStatus(
+          refreshShellPath ? { refreshShellPath: true } : undefined
         )
+        handleStatusChange(nextStatus)
+      } catch (error) {
+        if (mountedRef.current) {
+          toast.error(
+            error instanceof Error
+              ? formatCliUserFacingDetail(error.message) || error.message
+              : translate(
+                  'auto.components.settings.CliSection.7baec27029',
+                  'Failed to load CLI status.'
+                )
+          )
+        }
+      } finally {
+        if (mountedRef.current) {
+          setLoading(false)
+        }
       }
-    } finally {
-      if (mountedRef.current) {
-        setLoading(false)
-      }
-    }
-  }, [clearInstallFailure, handleStatusChange, mountedRef])
+    },
+    [clearInstallFailure, handleStatusChange, mountedRef]
+  )
 
   useEffect(() => {
     void refreshStatus()
@@ -210,7 +217,7 @@ export function CliSection({
                     <Button
                       variant="ghost"
                       size="icon-xs"
-                      onClick={() => void refreshStatus()}
+                      onClick={() => void refreshStatus(true)}
                       disabled={loading || busyAction !== null}
                       aria-label={t(
                         'auto.components.settings.CliSection.52e640f3a0',

@@ -12,7 +12,6 @@ import {
   getSetAsideNeededLabel
 } from '@/runtime/hosts/wsl/wsl-host-set-aside-copy'
 import { startWslHostAndReloadProjects } from '@/runtime/hosts/wsl/wsl-host-user-start'
-import type { BotOwnerLeft } from '#shared/bots/sharing/bot-share-role'
 import type { NativeChatComposerNotice } from '../composer/controls/native-chat-composer-notice'
 import { nativeChatHostOfflineNoticeContent } from '../attachments/uploads/native-chat-upload-refusal-copy'
 import { useSharedBotOwnerLeaving } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
@@ -33,13 +32,8 @@ export function useSharedBotOwnerLeavingNotice(
     : null
 }
 
-export function sharedBotOwnerLeftText(t: Translate, ownerLeft: BotOwnerLeft): string {
-  return t(
-    'bots.sharedAgents.ownerLeft',
-    '{{owner}} is no longer on {{team}}, so {{bot}} is no longer shared.',
-    ownerLeft
-  )
-}
+export const sharedBotEndedText = (t: Translate): string =>
+  t('bots.sharedAgents.unshared', 'This agent is no longer shared.')
 
 function orcaAwayNotice(t: Translate): NativeChatComposerNotice {
   return {
@@ -79,15 +73,15 @@ export function useNativeChatHostOutageNotice(
   if (outage.kind === 'orca-away') {
     return orcaAwayNotice(t)
   }
-  if (outage.kind === 'owner-left') {
-    const { environmentId, ownerLeft } = outage
+  if (outage.kind === 'ended') {
+    const { environmentId, hostLabel } = outage
     return {
       key: 'host-outage',
       kind: 'host',
       tone: 'muted',
-      text: sharedBotOwnerLeftText(t, ownerLeft),
+      text: sharedBotEndedText(t),
       action: {
-        label: t('bots.sharedAgents.removeEnded', 'Remove {{bot}}', { bot: ownerLeft.bot }),
+        label: t('bots.sharedAgents.removeEnded', 'Remove {{bot}}', { bot: hostLabel }),
         onClick: () => void window.api.sharedBotHosts.removeEnded?.({ environmentId })
       }
     }

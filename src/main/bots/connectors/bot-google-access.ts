@@ -3,6 +3,7 @@
 // automation runs use it for their own job (an email-triggered one included). An event's run acts for
 // the automation's creator; what the event says is content, marked so on any request it sends on.
 import type { Bot } from '#shared/bot-types'
+import { botGoogleAccess, type BotGoogleAccess } from '#shared/google/google-bot-accounts'
 import {
   botGoogleConnectState,
   type GoogleBotConnectState
@@ -16,6 +17,15 @@ function botGoogleRefusal(bot: Pick<Bot, 'name' | 'google'> | null): string | nu
     return null
   }
   return `Google is off for ${bot.name}. Run \`orca bot connectors --offer google\` to ask your owner.`
+}
+
+/** What the bot may use as saved now; off for a bot that is gone. */
+export function savedBotGoogleAccess(
+  runtime: Parameters<typeof botOfToken>[0],
+  botId: string
+): BotGoogleAccess {
+  const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
+  return bot ? botGoogleAccess(bot) : { kind: 'off' }
 }
 
 /** Null when the calling run may use Google; else why not. The run is named by its bot token. */

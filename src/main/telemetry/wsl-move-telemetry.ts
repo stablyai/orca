@@ -31,6 +31,7 @@ import {
   wslMoveUnverifiableReasons
 } from '#shared/wsl-move/wsl-move-unverifiable-reason'
 import { wslMoveHostDropDetails } from '../persistence/moving-wsl-projects/execution/wsl-move-host-drop'
+import { wslMoveResetDetail } from './wsl-move-reset-detail'
 import { wslMoveResetReason } from './wsl-move-reset-reason'
 import { observeWslMoveSleeps } from './wsl-move-sleep-telemetry'
 
@@ -100,6 +101,24 @@ export function wslMovePauseReasonProps(
           ? { missing_workspace_reason: refusal.missingWorkspaceReason }
           : {})
       }
+    : {}
+}
+
+/** Which terminal was still open after the pause; nothing for any other reason. */
+function wslMoveLiveTerminalProps(refusal: WslMoveRefusal): Pick<Props, 'live_terminal'> {
+  return refusal.code === 'wsl_move_pause_failed' &&
+    refusal.pauseReason === 'terminals_live' &&
+    refusal.liveTerminal
+    ? { live_terminal: refusal.liveTerminal }
+    : {}
+}
+
+/** Why a workspace stayed awake; nothing for any other reason. */
+function wslMoveTerminalStopProps(refusal: WslMoveRefusal): Pick<Props, 'terminal_stop_cause'> {
+  return refusal.code === 'wsl_move_pause_failed' &&
+    refusal.pauseReason === 'terminal_stop' &&
+    refusal.terminalStopCause
+    ? { terminal_stop_cause: refusal.terminalStopCause }
     : {}
 }
 
@@ -218,6 +237,8 @@ export function wslMoveOutcomeProps(
           ? wslMoveResetReason(result.detail)
           : wslMoveRefusalReason(result),
         ...wslMovePauseReasonProps(result),
+        ...wslMoveLiveTerminalProps(result),
+        ...wslMoveTerminalStopProps(result),
         ...wslMoveHostFailureProps(result),
         ...wslMoveLargestPartProps(result),
         ...wslMoveChangedPartProps(result),
@@ -228,12 +249,14 @@ export function wslMoveOutcomeProps(
         ...base
       }
     case 'reset':
-    case 'waiting-for-host':
+    case 'waiting-for-host': {
+      const reason = wslMoveResetReason(result.detail, result.errorCode)
       return {
         outcome: result.outcome === 'reset' ? 'reset' : 'waiting_for_host',
         refusal: 'none',
         phase: phaseValue(observed.phase),
-        reset_reason: wslMoveResetReason(result.detail, result.errorCode),
+        reset_reason: reason,
+        ...(reason === 'other' ? { reset_detail: wslMoveResetDetail(result) } : {}),
         ...(result.outcome === 'waiting-for-host'
           ? {
               ...wslMovePathConflictProps(result.refused),
@@ -242,6 +265,7 @@ export function wslMoveOutcomeProps(
           : {}),
         ...base
       }
+    }
   }
 }
 

@@ -25,6 +25,15 @@ export function terminalPanesInLayoutOrder(tabId: string, panes: ManagedPane[]):
   return ordered.length === panes.length ? ordered : panes
 }
 
+/** The input a click on the screen focuses; there is none until a device is live. */
+function focusSimulatorScreen(tabId: string): void {
+  document
+    .querySelector<HTMLElement>(
+      `[data-emulator-pane="${CSS.escape(tabId)}"] [data-emulator-keyboard-proxy]`
+    )
+    ?.focus({ preventScroll: true })
+}
+
 // Walk the split tree without changing the selected tab in any group.
 export function getAdjacentPaneFocus(
   worktreeId: string,
@@ -58,11 +67,14 @@ export function getAdjacentPaneFocus(
     if (!tab) {
       continue
     }
-    const frontSurface = isEditorTabContentType(tab.contentType) || tab.contentType === 'browser'
+    const room = tab.contentType === 'room'
+    const simulator = tab.contentType === 'simulator'
+    const frontSurface =
+      simulator || isEditorTabContentType(tab.contentType) || tab.contentType === 'browser'
     if (
       tab.contentType !== 'agent-session' &&
       tab.contentType !== 'terminal' &&
-      !(allTypes && frontSurface)
+      !(allTypes && (frontSurface || room))
     ) {
       continue
     }
@@ -80,12 +92,16 @@ export function getAdjacentPaneFocus(
               ? selectFloatingWorkspacePanelVisible(current)
               : selectWorkspaceShown(current, worktreeId)
           if (visible && current.getActiveTab(worktreeId)?.id === tab.id) {
-            focusFrontPane(worktreeId, null, { waitForContent: true })
+            if (simulator) {
+              focusSimulatorScreen(tab.id)
+            } else {
+              focusFrontPane(worktreeId, null, { waitForContent: true })
+            }
           }
         })
         return
       }
-      if (tab.contentType === 'agent-session') {
+      if (tab.contentType === 'agent-session' || room) {
         requestNativeChatComposerFocus(tab.id)
         return
       }

@@ -15,7 +15,7 @@ import type { BotMemoryRecord } from './bot-memory-record'
 import { checkTidyUpOps, TIDY_UP_KEEP_SKIP } from './bot-memory-ops'
 import type { BotSalvageStore } from './bot-memory-salvage-store'
 import { parseTidyUpOps } from './bot-memory-ops-reply'
-import { TIDY_UP_FAILURES, type TidyUpApplied } from './bot-memory-tidy-up'
+import { TIDY_UP_ARCHIVE, TIDY_UP_FAILURES, type TidyUpApplied } from './bot-memory-tidy-up'
 import {
   checkTidyUpDraft,
   tidyUpChangeFor,
@@ -32,7 +32,10 @@ const looksSecret = ({ line, after }: BotMemoryLine): boolean =>
 
 type ApplyDeps = {
   memory: Pick<BotMemoryRecord, 'change'>
-  fs: Pick<BotHomeFilesystem, 'readText' | 'writeText' | 'replaceText' | 'makeDirectory'>
+  fs: Pick<
+    BotHomeFilesystem,
+    'readText' | 'writeText' | 'replaceText' | 'makeDirectory' | 'fileMissing'
+  >
   /** Told which lines the status move took, once they are in the journal. */
   salvage?: Pick<BotSalvageStore, 'recordMoved'>
 }
@@ -69,6 +72,26 @@ export async function applyTidyUpDraft(
   return 'refused' in checked
     ? { error: checked.refused, alerted: false }
     : applyTidyUpPlan(deps, run, checked.plan)
+}
+
+/** `memory/<name>.md` as a word of its own: never part of a longer path or a web address. */
+const TOPIC_REFERENCE = /(?<=^|[\s([`"'*])memory\/([\w-]+)\.md(?=[,;]|[)\]`"'*,;:!?.]*(?:\s|$))/g
+
+/** Whether a new line names a topic file that isn't there and that the plan doesn't write. The archive
+ *  counts as there: Orca makes it itself. */
+async function namesMissingFile(
+  fs: Pick<BotHomeFilesystem, 'fileMissing'>,
+  folder: string,
+  { change, topics }: TidyUpPlan
+): Promise<boolean> {
+  const named = change.added.flatMap(({ line }) => [...line.matchAll(TOPIC_REFERENCE)])
+  const made = new Set([...topics.keys(), TIDY_UP_ARCHIVE])
+  for (const [, name] of named) {
+    if (!made.has(name) && (await fs.fileMissing(join(folder, 'memory', `${name}.md`)))) {
+      return true
+    }
+  }
+  return false
 }
 
 /** Ops on `memory` (MEMORY.md as the run's snapshot showed it, after `migration`), applied together
@@ -141,6 +164,10 @@ async function applyTidyUpPlan(
   const written = new Map<string, number>()
   try {
     signal?.throwIfAborted()
+    // Only a whole-file draft; ops and the status move have `groups` instead.
+    if (plan.unchanged && (await namesMissingFile(deps.fs, folder, plan))) {
+      throw new TidyUpRefused(TIDY_UP_FAILURES.badTopic)
+    }
     const made = await deps.memory.change(
       botId,
       folder,

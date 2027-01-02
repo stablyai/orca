@@ -36,7 +36,7 @@ import {
   wslMoveTabTitle,
   wslMoveSleptSpoolRoot
 } from '../../persistence/moving-wsl-projects/terminal-state/wsl-move-slept-scrollback'
-import { holdsUnsavedText } from '../../persistence/moving-wsl-projects/terminal-state/wsl-move-unsaved-text'
+import { setWslMoveReloadSessions } from '../../persistence/moving-wsl-projects/terminal-state/wsl-move-unsaved-text'
 import { wslMoveOpenableTabs } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-openable-tabs'
 import { wslMoveSessionFocus } from '../../persistence/moving-wsl-projects/terminal-state/wsl-move-session-rewrite'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
@@ -125,6 +125,11 @@ export function registerWslMoveWiring(
   setWslMoveReloadableWindows(() =>
     windows.fullAppWindows().map(({ window }) => windows.reloadableWindow(window.webContents))
   )
+  setWslMoveReloadSessions((hostId) => {
+    const stored = store.getWorkspaceSession(hostId)
+    const { partitions } = runtime.parts.layout.remoteServerLayouts
+    return partitions.readLastSeenSession(hostId, stored) ?? stored
+  })
   setWslMoveReloadLanding(() => {
     leaveSettingsForWslMoveReload(store)
     // Else a second window reopens on ids that are gone from here, and so empty.
@@ -251,8 +256,6 @@ export function createWslMoveDriverDeps(
     sessionFocus: () => wslMoveSessionFocus(store.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID)),
     sleptSessionPanes: (workspaceIds, reported) =>
       listWslMoveSleptSessionPanes(store.getWorkspaceSession(), workspaceIds, reported),
-    holdsUnsavedText: (file) =>
-      holdsUnsavedText(store.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID), file),
     quiesce: {
       sleepWorkspaces: async (workspaceIds, pausedIds) => {
         const sleepOf = (id: string) => wslMoveTerminals.sleepGeneration(id)
@@ -301,9 +304,14 @@ export function createWslMoveDriverDeps(
         return slept.missingWorkspaceReason === 'terminal_running'
           ? {
               ...slept,
-              terminalNames: wslMoveTerminals
-                .list(slept.failedWorktreeIds)
-                .flatMap(({ ptyId }) => terminalName(decodeSavedLocalPtyId(ptyId)) ?? [])
+              // A split tab has one terminal per pane.
+              terminalNames: [
+                ...new Set(
+                  wslMoveTerminals
+                    .list(slept.failedWorktreeIds)
+                    .flatMap(({ ptyId }) => terminalName(decodeSavedLocalPtyId(ptyId)) ?? [])
+                )
+              ]
             }
           : slept
       },

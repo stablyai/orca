@@ -17,6 +17,7 @@ import {
 } from './skill-managed-removal-summary'
 import {
   groupManagedSkillInstalls,
+  groupVersion,
   type SkillManagedInstallGroup
 } from './skill-managed-install-groups'
 import { translate } from '@/i18n/i18n'
@@ -86,6 +87,7 @@ export function SkillInstallManagementDialog({
       setInstalls(operation.value)
       setSelectedKey('')
       setDetails(null)
+      setVersionId('')
       setBundleResult(null)
       setNotice(null)
     } catch (cause) {
@@ -114,6 +116,7 @@ export function SkillInstallManagementDialog({
     const generation = ++detailGeneration.current
     setSelectedKey(group.key)
     setDetails(null)
+    setVersionId('')
     setLoadingDetails(true)
     setError(null)
     setNotice(null)
@@ -137,7 +140,7 @@ export function SkillInstallManagementDialog({
         return
       }
       setDetails(operation.value)
-      setVersionId(operation.value.versions[0]?.versionId ?? group.versionId)
+      setVersionId(operation.value.versions[0]?.versionId ?? '')
     } catch (cause) {
       if (generation !== detailGeneration.current) {
         return
@@ -161,13 +164,15 @@ export function SkillInstallManagementDialog({
     setLoadingDetails(false)
     setSelectedKey('')
     setDetails(null)
+    setVersionId('')
     setResult(null)
     setBundleResult(null)
     setConfirmRemove(false)
   }
 
   const installVersion = async (discardLocal = false): Promise<void> => {
-    if (!selected || !selectedInstall || !versionId) {
+    const version = groupVersion(selected?.packageId, versionId, details?.versions)
+    if (!selected || !selectedInstall || !version) {
       return
     }
     setMutating(true)
@@ -180,9 +185,8 @@ export function SkillInstallManagementDialog({
     setInstallingSkills(selectedSkills)
     installProgress.begin(operationId)
     try {
-      const version = details?.versions.find((candidate) => candidate.versionId === versionId)
       const bundleManifest =
-        version?.manifest && 'skills' in version.manifest ? version.manifest : null
+        version.manifest && 'skills' in version.manifest ? version.manifest : null
       if (bundleManifest) {
         const installedNames = new Set(selected.installs.map((install) => install.name))
         const selectedSkills = bundleManifest.skills.filter((skill) =>
@@ -250,7 +254,7 @@ export function SkillInstallManagementDialog({
         ...(discardLocal ? { conflictResolution: 'replace-and-discard-local' } : {})
       })
       if (operation.status === 'cancelled') {
-        const { name, packageDigest } = version ?? selectedInstall
+        const { name, packageDigest } = version
         setResult({ operationId, name, packageDigest, status: 'cancelled', placements: [] })
         return
       }

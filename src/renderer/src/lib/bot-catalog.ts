@@ -12,6 +12,7 @@ import {
   type BotUpdateParams
 } from '../../../shared/rpc-contract/bots-params'
 import type { BotDeleted, BotDeletePlan } from '#shared/bots/deletion/bot-delete-plan'
+import { BOT_DELETE_REPLY_TIMEOUT_MS } from '#shared/bots/deletion/bot-delete-reply-timeout'
 import {
   HOSTS_BEFORE,
   isMethodMissing,
@@ -50,7 +51,7 @@ import {
   subscribeToBotChanges
 } from './bot-catalog-snapshot'
 import { canTakeTask } from './bot-host-views'
-import { withKeptBotHomes } from './bot-host-kept-homes'
+import { withKeptBotHomes } from './bots/hosts/bot-host-kept-homes'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import {
   beginBotHostUpdate,
@@ -72,6 +73,7 @@ import { isBotHome, isHome, type BotHomeOwner } from '../../../shared/bots/works
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export {
+  chatOpenedByBot,
   openBotChat,
   openBotHome,
   openBotHomeTab,
@@ -449,7 +451,12 @@ export const deleteBot = async (
   bot: BotRef,
   params: Omit<BotDeleteParams, 'botId'> = {}
 ): Promise<BotDeleted> => {
-  const deleted = await callBotRpc(bot, 'bots.delete', { ...params, botId: bot.id })
+  const deleted = await callBotRpc(
+    bot,
+    'bots.delete',
+    { ...params, botId: bot.id },
+    { responseTimeoutMs: BOT_DELETE_REPLY_TIMEOUT_MS }
+  )
   await refreshBotHost(bot.hostId)
   return deleted
 }

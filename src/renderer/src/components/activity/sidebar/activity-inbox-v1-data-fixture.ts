@@ -165,14 +165,14 @@ export const THREADS = [
   })
 ]
 
-export const triageBot: Bot = {
+const triageBot: Bot = {
   ...fixtureCos,
   id: 'bot-triage',
   name: 'Triage bot',
   avatar: mascotAvatar('K2'),
   folderWorkspaceId: 'fw-triage'
 }
-export const releaseBot: Bot = {
+const releaseBot: Bot = {
   ...fixtureCos,
   id: 'bot-release',
   name: 'Release bot',

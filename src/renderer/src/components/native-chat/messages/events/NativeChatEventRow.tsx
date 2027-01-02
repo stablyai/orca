@@ -101,7 +101,6 @@ export function NativeChatEventDetails({
   fullKey,
   tail,
   footer,
-  preview,
   children
 }: {
   id: string
@@ -118,14 +117,11 @@ export function NativeChatEventDetails({
   tail?: React.ReactNode
   /** Under the details, never cut with them. */
   footer?: React.ReactNode
-  /** The start of long details, drawn in their place while cut. */
-  preview?: React.ReactNode
   children: React.ReactNode
 }) {
   const t = useTranslate()
   const body = useRef<HTMLDivElement | null>(null)
   const [overflows, setOverflows] = useState(false)
-  const previewed = preview !== undefined
   const { open: chosenFull, setOpen: setFull } = useNativeChatDisclosure(fullKey, !clamp)
   const full = chosenFull || findActive
   useLayoutEffect(() => {
@@ -137,7 +133,7 @@ export function NativeChatEventDetails({
     measure()
     // A narrower transcript or an image that loads later can push the words past the cut.
     return observeElementsResize([node, ...Array.from(node.children)], measure)
-  }, [children, preview, full, rows])
+  }, [children, full, rows])
   if (rows) {
     return (
       <div id={id} className={cn('mt-1', !flush && 'ml-5')}>
@@ -164,10 +160,10 @@ export function NativeChatEventDetails({
             '[mask-image:linear-gradient(to_bottom,#000_calc(100%-44px),transparent)]'
         )}
       >
-        {previewed && !full ? preview : children}
+        {children}
       </div>
-      {full || !(previewed || overflows) ? tail : null}
-      {clamp && !findActive && (previewed || overflows || full) ? (
+      {full || !overflows ? tail : null}
+      {clamp && !findActive && (overflows || full) ? (
         <button
           type="button"
           data-native-chat-message-fold=""
@@ -223,7 +219,6 @@ export function NativeChatEventRow({
   action,
   timestamp,
   details,
-  detailsPreview,
   detailsFullKey,
   detailsTail,
   detailsOpenByDefault,
@@ -258,8 +253,6 @@ export function NativeChatEventRow({
   action?: React.ReactNode
   timestamp?: number | null
   details?: React.ReactNode
-  /** The start of long details, so a cut row need not draw all of them. */
-  detailsPreview?: React.ReactNode
   detailsFullKey?: string
   detailsTail?: React.ReactNode
   /** A saved choice that opens these details; a change of it opens or closes them at once. */
@@ -441,7 +434,6 @@ export function NativeChatEventRow({
             fullKey={detailsFullKey}
             tail={detailsTail}
             footer={detailsFooter}
-            preview={detailsPreview}
           >
             {details}
           </NativeChatEventDetails>

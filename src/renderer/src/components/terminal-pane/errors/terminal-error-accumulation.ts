@@ -39,7 +39,7 @@ const MAX_TERMINAL_ERRORS_PER_PANE = 8
 const MAX_TERMINAL_ERROR_LINES = 24
 const MAX_TERMINAL_ERROR_CHARS = 4_000
 
-export function boundTerminalErrorSurface(
+function boundTerminalErrorSurface(
   surface: string,
   maxLines: number = MAX_TERMINAL_ERROR_LINES,
   maxChars: number = MAX_TERMINAL_ERROR_CHARS

@@ -448,6 +448,8 @@ export function useNativeChatTranscriptSlots(input: UseNativeChatTranscriptSlots
     foldedTurnOf,
     forkPoint,
     liveLine,
+    drawsQuietLine:
+      liveLine !== null && liveTail.kind === 'quiet' && liveStep.endedCallSeconds === undefined,
     keepsLineSpace,
     liveStep,
     botChat,

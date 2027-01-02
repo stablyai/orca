@@ -1,6 +1,6 @@
 import type { IntegrationCardStatusTone } from '@/components/integrations/presentation/integration-card-shell'
 import { translate } from '@/i18n/i18n'
-import { type BotSlackView, slackTeamState } from '@/lib/bot-slack-state'
+import { type BotSlackView, slackTeamState } from '@/lib/bots/connectors/bot-slack-state'
 import { BOT_SLACK_DESKTOP_ERRORS } from '#shared/connector-bot-slack-contract'
 import { signedOutConnectorFace } from '../connectors/orca-cloud-sign-in'
 import { slackOrcaWorkspace } from '#shared/bots/slack-orca-setup'

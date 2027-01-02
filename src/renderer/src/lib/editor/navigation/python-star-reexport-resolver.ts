@@ -3,6 +3,7 @@ import {
   buildRelativeImportCandidates,
   resolveFirstExistingCandidatePaths
 } from './import-candidate-paths'
+import { PYTHON_MODULE_SPECIFIER_PATTERN } from './import-path-resolver'
 import { findPythonNamedBinding } from './language-import-match'
 import { scanSameFileDefinitions } from './navigation-worker-client'
 import {
@@ -13,7 +14,10 @@ import { withLineContent } from './parsed-source-lines'
 import type { SymbolDefinitionTarget } from './symbol-definition-resolver'
 import { MAX_PARSE_BYTES } from './tree-sitter-runtime'
 
-const PYTHON_STAR_IMPORT = /^[^\S\r\n]*from\s+([.\w]+)\s+import\s+\*/gm
+const PYTHON_STAR_IMPORT = new RegExp(
+  String.raw`^[^\S\r\n]*from\s+(${PYTHON_MODULE_SPECIFIER_PATTERN})\s+import\s+\*`,
+  'gmu'
+)
 const PYTHON_ALL_LITERAL =
   /^__all__\s*(?::[^=\n]+)?(\+?=)\s*(\[[^[\]()]*\]|\([^[\]()]*\))[^\S\n]*$/gm
 const MAX_STAR_MODULES = 8
