@@ -53,7 +53,7 @@ export function appendFileExplorerDirPage(
   depth: number,
   worktreePath: string | null
 ): DirCache {
-  const { more: _listedMore, ...listed } = cache
+  const { more: _listedMore, lastPagePaths: _lastPagePaths, ...listed } = cache
   // A page from another host than the rows above it cannot extend them.
   if (JSON.stringify(cache.operationOwner) !== JSON.stringify(page.operationOwner)) {
     return listed
@@ -65,7 +65,7 @@ export function appendFileExplorerDirPage(
   return {
     ...listed,
     children: sortDirEntries([...cache.children, ...added]),
-    ...(page.more ? { more: page.more } : {})
+    ...(page.more ? { more: page.more, lastPagePaths: new Set(added.map((row) => row.path)) } : {})
   }
 }
 

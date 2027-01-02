@@ -4009,6 +4009,17 @@
       "newChatsStartIn": "New chats start in",
       "newChatsStartInDescription": "Last workspace opens where you were. New workspace always starts with its own copy.",
       "lastWorkspace": "Last workspace"
+    },
+    "fileExplorerExclusions": {
+      "title": "Hide files and folders by pattern",
+      "description": "Hide matching entries in every workspace’s file tree. Search and Git are unaffected.",
+      "glob": "glob",
+      "exclude": "exclude",
+      "edit": "Edit patterns",
+      "hint": "One glob per line. Names like *.log match anywhere. Paths like src/**/*.log start at the workspace root. Clear all lines to remove this filter.",
+      "placeholder": "**/.DS_Store\n**/Thumbs.db\n**/node_modules",
+      "saveFailed": "Could not save the patterns. Try again.",
+      "saving": "Saving…"
     }
   },
   "menu": {
@@ -29017,10 +29028,15 @@
       "fileOptionExpandedWithFolder_other": "{{name}}, {{folder}}, {{count}} matches, expanded",
       "matchOption": "Line {{line}}: {{preview}}"
     },
+    "loadMore": "Load more files",
+    "loadMoreIn": "Load more in {{folder}}",
     "permanentDelete": {
       "directory": "This permanently deletes the directory and its contents. This cannot be undone.",
       "file": "This permanently deletes the file. This cannot be undone.",
       "items": "This permanently deletes the selected items and any directory contents. This cannot be undone."
+    },
+    "search": {
+      "hiddenInlineTarget": "A file tree pattern hides this path. Edit the pattern in Settings › Appearance to continue."
     }
   },
   "sparsePreset": {

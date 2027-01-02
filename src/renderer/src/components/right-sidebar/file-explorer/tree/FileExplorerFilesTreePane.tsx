@@ -1,7 +1,7 @@
 import type React from 'react'
 import { getExplorerDisplayDepth } from '../navigation/file-explorer-display-root'
 import { Button } from '@/components/ui/button'
-import { dirname } from '@/lib/path'
+import { dirname, getRelativePathInsideRoot } from '@/lib/path'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
@@ -120,6 +120,11 @@ export function FileExplorerFilesTreePane({
   const projectOffline = bridgeOffline && wslBridgeOfflineRefusal(readError) !== null
   const hasError = isEmptyState && !isLoading && treeError !== null
   const showTree = !isEmptyState
+  const manualPages = Array.from(rowProjection.pageEnds, ([dir, end]) =>
+    end === -1 && !loadingDirPaths.has(dir) && tree.shownDirCache[dir]?.error === undefined
+      ? dir
+      : null
+  ).filter((dir) => dir !== null)
   // Retry cannot succeed while WSL hosts are off; offer the switch instead.
   const wslHostsTurnedOff = hasError && wslHostUnavailable === 'turned-off'
   const wslHostStopped = hasError && stoppedWslHost !== null
@@ -182,7 +187,7 @@ export function FileExplorerFilesTreePane({
       {showTree && startingWslDistro && (
         <FileExplorerStartingWslDistro key={startingWslDistro} distro={startingWslDistro} strip />
       )}
-      {!showTree && (
+      {!showTree && manualPages.length === 0 && (
         <FileExplorerTreeStatus
           isLoading={isLoading}
           error={hasError ? treeError : null}
@@ -246,6 +251,23 @@ export function FileExplorerFilesTreePane({
           nativeDropTargetDir={nativeDropTargetDir}
         />
       )}
+      {manualPages.map((dir) => (
+        <Button
+          key={dir}
+          variant="ghost"
+          size="xs"
+          className="max-w-full"
+          onClick={() => void tree.loadMoreDir(dir)}
+        >
+          <span className="truncate">
+            {dir === displayRootPath
+              ? t('fileExplorer.loadMore', 'Load more files')
+              : t('fileExplorer.loadMoreIn', 'Load more in {{folder}}', {
+                  folder: getRelativePathInsideRoot(dir, displayRootPath) ?? dir
+                })}
+          </span>
+        </Button>
+      ))}
     </ScrollArea>
   )
 }

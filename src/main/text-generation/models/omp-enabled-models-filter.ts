@@ -3,7 +3,7 @@ import {
   compilePathSegments,
   pathSegmentsMatch,
   toWildmatchBytes
-} from '../../project-groups/gitignore-glob'
+} from '#shared/file-listing/gitignore-glob'
 import { expandGlobBraces } from './glob-brace-expansion'
 
 type OmpModelNames = {

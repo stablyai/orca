@@ -6,12 +6,20 @@ type GlobToken = string | CharClassToken | typeof GLOB_STAR | typeof ANY_CHAR
 // null marks a segment with a bad bracket or trailing backslash: it matches nothing.
 export type GlobSegment = string | GlobToken[] | null
 
+const encoder = new TextEncoder()
 const NON_ASCII = /[\u0080-\uffff]/
 
 // Why: git's wildmatch compares UTF-8 bytes, so `?` and `[é]` each match one byte of `é`. Patterns
 // and names must both pass through here once before compiling or matching; ASCII is unchanged.
 export function toWildmatchBytes(text: string): string {
-  return NON_ASCII.test(text) ? Buffer.from(text, 'utf8').toString('latin1') : text
+  if (!NON_ASCII.test(text)) {
+    return text
+  }
+  let bytes = ''
+  for (const byte of encoder.encode(text)) {
+    bytes += String.fromCharCode(byte)
+  }
+  return bytes
 }
 
 // Inclusive range pairs, ASCII-only like git's locale-independent ctype table.

@@ -8,6 +8,7 @@ import { FILE_EXPLORER_FULL_ROOT } from '../../../../../../shared/file-listing/f
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
+import { isRevealTargetHidden, notifyHiddenInlineTarget } from './file-explorer-reveal-exclusions'
 import { getRevealTarget } from './file-explorer-paths'
 import { expandRevealAncestors, isRevealBehindHiddenFolder } from './file-explorer-reveal-ancestors'
 import type { DirCache } from '@/lib/files/explorer/file-explorer-types'
@@ -95,8 +96,16 @@ export function useFileExplorerReveal({
   }, [cancelRevealScroll, flashTimeoutRef])
 
   const showGitIgnoredFiles = useAppStoreKey('settings', (s) => s?.showGitIgnoredFiles ?? true)
+  // A settings save may finish after search handed off an inline edit, before its row arrived.
+  const patterns = useAppStoreKey('settings', (s) => s?.fileExplorerExcludePatterns)
+  const pendingPath = pendingExplorerReveal?.filePath
+  const hiddenRevealTarget = useMemo(
+    () => !!pendingPath && isRevealTargetHidden(pendingPath, worktreePath, patterns),
+    [pendingPath, worktreePath, patterns]
+  )
   const pendingRevealTarget = useMemo(() => {
     if (
+      hiddenRevealTarget ||
       !pendingExplorerReveal ||
       !activeWorktreeId ||
       pendingExplorerReveal.worktreeId !== activeWorktreeId ||
@@ -113,7 +122,14 @@ export function useFileExplorerReveal({
       pendingExplorerReveal.filePath,
       showGitIgnoredFiles
     )
-  }, [activeWorktreeId, pendingExplorerReveal, worktreePath, displayRootPath, showGitIgnoredFiles])
+  }, [
+    activeWorktreeId,
+    hiddenRevealTarget,
+    pendingExplorerReveal,
+    worktreePath,
+    displayRootPath,
+    showGitIgnoredFiles
+  ])
 
   useEffect(() => {
     if (!pendingExplorerReveal || !activeWorktreeId || !worktreePath) {
@@ -121,6 +137,15 @@ export function useFileExplorerReveal({
     }
 
     if (pendingExplorerReveal.worktreeId !== activeWorktreeId) {
+      return
+    }
+    if (hiddenRevealTarget) {
+      if (useAppStore.getState().pendingExplorerReveal === pendingExplorerReveal) {
+        clearPendingExplorerReveal(pendingExplorerReveal)
+        if (pendingExplorerReveal.inlineAction) {
+          notifyHiddenInlineTarget()
+        }
+      }
       return
     }
     if (
@@ -168,6 +193,7 @@ export function useFileExplorerReveal({
     activeWorktreeId,
     clearPendingExplorerReveal,
     gens,
+    hiddenRevealTarget,
     loadDir,
     pendingExplorerReveal,
     pendingRevealTarget,
