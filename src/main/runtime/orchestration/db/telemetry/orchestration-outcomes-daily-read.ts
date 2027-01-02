@@ -52,7 +52,7 @@ export function readOrchestrationDailyOutcomes(
 
   const msgStmt = db.prepare(`
     SELECT
-      m.id, m.type, m.delivery_contract,
+      m.id, m.type, m.subject, m.delivery_contract,
       m.read, m.delivered_at, m.pointer_enter_pending AS pend, m.jd,
       EXISTS (
         SELECT 1
@@ -61,7 +61,7 @@ export function readOrchestrationDailyOutcomes(
       ) AS res
     FROM (
       SELECT
-        id, type, delivery_contract,
+        id, type, subject, delivery_contract,
         read, delivered_at, pointer_enter_pending,
         julianday(created_at) AS jd
       FROM messages
@@ -102,6 +102,14 @@ export function readOrchestrationDailyOutcomes(
       } else if (unread) {
         p.questions_unread_without_taker++
       }
+    }
+    if (
+      r.type === 'escalation' &&
+      typeof r.id === 'string' &&
+      r.id.startsWith('msg_rest_') &&
+      r.subject === 'Worker ended its turn'
+    ) {
+      p.workers_turn_end_reported++
     }
   }
   if (!reachedOlderMail) {

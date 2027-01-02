@@ -51,7 +51,8 @@ export function backgroundWaitObservation(
 export function backgroundEndedObservation(
   paneKey: string,
   row: AgentStatusIpcPayload,
-  since: number
+  since: number,
+  lastOutput = row.lastAssistantMessage
 ): WorkerObservationFrom {
   return (from) => ({
     presence: 'at-rest',
@@ -60,7 +61,8 @@ export function backgroundEndedObservation(
     rest: {
       from,
       reason: 'finished',
-      lastOutput: row.lastAssistantMessage,
+      chat: true,
+      lastOutput,
       turnStartedAt: row.turnStartedAt
     }
   })

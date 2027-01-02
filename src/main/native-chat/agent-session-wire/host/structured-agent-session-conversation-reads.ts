@@ -1,3 +1,6 @@
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
+import { quietBotResultText } from '#shared/bot-quiet-result'
+import { latestStructuredAgentSessionAssistantMessage } from '#shared/agent-session/requests/structured-agent-session-latest-request'
 import type { StructuredAgentSessionIdleSweep } from '../termination/structured-agent-session-idle-sweep'
 import { optionCatalogAgent } from '../../../../shared/agent-session/options/option-catalog-agent'
 import { agentSessionLeaseOwnerVerdict } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
@@ -118,6 +121,22 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
       (await journalOf(sessionId)).reads.namingPrompt(hostStartedAt),
     approvalPrompt: async (sessionId: string, itemId: string) =>
       (await journalOf(sessionId)).reads.item(itemId),
+    /** The whole message the status previews, read as its one row, without a bot's quiet marker. */
+    lastAssistantMessage: async (sessionId: string): Promise<string | undefined> => {
+      const { reads } = await journalOf(sessionId)
+      const { lastAssistantItemId } = await reads.statusState()
+      const item = lastAssistantItemId ? await reads.item(lastAssistantItemId) : null
+      if (!item) {
+        return undefined
+      }
+      const text = latestStructuredAgentSessionAssistantMessage([item])
+      const { deps } = context()
+      const workspaceId = deps.store.getConversation(sessionId)?.location.workspaceId
+      const botSession =
+        isBotGroupMemberSession(sessionId) ||
+        (workspaceId !== undefined && deps.isBotHome?.(workspaceId) === true)
+      return botSession ? quietBotResultText(text) : text
+    },
     automationRun: async (sessionId: string, messageId: string, inputIds: readonly string[]) =>
       (await journalOf(sessionId)).reads.automationRun(messageId, inputIds),
     /** Opened at rest; pending prompts wait only while the conversation can answer them. */

@@ -25,12 +25,17 @@ import {
 } from './worker-turn-stop-report'
 import { awaitsAPerson, isWorkerGone, isWorkerStartRest } from './worker-turn-stop-wording'
 import { startOutcomeReportIdFor } from './start-outcome-report'
-import { sliceTailAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { replaceWrappedDispatchCapabilities } from '../../terminal-authority/views/worker-terminal-redaction'
+import {
+  sliceAtGraphemeCodeUnitLimit,
+  sliceTailAtCodeUnitLimit
+} from '#shared/text/surrogate-safe-text-slice'
 
 const LIVE_ATTACHMENT_STATES: readonly string[] = POTENTIALLY_LIVE_REMOTE_ATTACHMENT_STATES
 
 // Kept with an undecided rest; the report shows only the end of it.
 const STORED_OUTPUT_MAX_CHARS = 2_000
+const STORED_CHAT_OUTPUT_MAX_CHARS = 12_000
 
 export type WorkerRest = Pick<WorkerTurnStop, WorkerRestFact> & {
   reason: Exclude<WorkerTurnStop['reason'], WorkerGone['reason']>
@@ -264,12 +269,25 @@ export function isDispatchOpen({ dispatches }: OrchestrationDb, row: WorkerTurnS
   return row.kind === 'remote' || status === 'pending' || status === 'dispatched'
 }
 
+/** Masked before the cut: half a capability no longer reads as one. */
+function storedChatMessage(message: string): string {
+  const text = replaceWrappedDispatchCapabilities(message).value
+  return text.length > STORED_CHAT_OUTPUT_MAX_CHARS
+    ? `${sliceAtGraphemeCodeUnitLimit(text, STORED_CHAT_OUTPUT_MAX_CHARS)}…`
+    : text
+}
+
 function storedReport(report: RestReport, legacy: Omit<StoredRest, keyof RestReport>): string {
+  const chatFinish = 'chat' in report && report.chat === true && report.reason === 'finished'
   // Trailing blank lines must not take the place of the words before them.
-  const lastOutput = report.lastOutput?.trimEnd()
+  const lastOutput = chatFinish ? report.lastOutput?.trim() : report.lastOutput?.trimEnd()
   return JSON.stringify({
     ...report,
-    lastOutput: lastOutput && sliceTailAtCodeUnitLimit(lastOutput, STORED_OUTPUT_MAX_CHARS),
+    lastOutput: lastOutput
+      ? chatFinish
+        ? storedChatMessage(lastOutput)
+        : sliceTailAtCodeUnitLimit(lastOutput, STORED_OUTPUT_MAX_CHARS)
+      : undefined,
     legacyStopKey: legacy.legacyStopKey,
     ...(legacy.legacyReportId ? { legacyReportId: legacy.legacyReportId } : {})
   })

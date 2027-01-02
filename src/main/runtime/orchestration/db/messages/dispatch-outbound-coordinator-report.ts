@@ -1,3 +1,4 @@
+import { isBackgroundWakeSender } from '#shared/orchestration/mailbox/background-wake-sender'
 import { formatOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import { isDispatchAssignee } from '../dispatch-context/dispatch-lookup'
 import type { OrchestrationDb } from '../orchestration-db'
@@ -39,6 +40,7 @@ type OutboundReportStop = {
   latestCoordinatorSequence?: number
   turnStartedAt?: number
   turnStartedAfterSequence?: number
+  chat?: true
 }
 type CandidateMessage = {
   id: string
@@ -63,6 +65,10 @@ export function hasOutboundCoordinatorReport(
   }
   const { dispatch } = target
   const latest = latestConsumedCoordinatorMessage(db, dispatch.id, stop)
+  // A chat's last words are reported after a reply too, unless its own background job woke the turn.
+  if (stop.chat && !isBackgroundWakeSender(latest?.from)) {
+    return false
+  }
   const reachesCoordinator = coordinatorReach(
     db,
     dispatch,

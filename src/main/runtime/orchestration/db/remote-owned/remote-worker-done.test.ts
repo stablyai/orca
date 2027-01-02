@@ -4,11 +4,14 @@ import {
   peerWorkerReports,
   settleReadPeerWorkerReports
 } from '../peer-runs/peer-worker-reports'
+import { formatOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import { serializeRemoteRuntimePayload } from '#shared/remote-runtime/remote-runtime-memory-limits'
 import { settleActiveDispatchesForTask } from '../dispatch-context/dispatch-completion'
 import { OrchestrationDb } from '../orchestration-db'
 import { createRootDispatch } from '../root-dispatch-test-fixture'
 import type { OrchestrationWorkerServer } from '../../federation/environment-transport'
+import { observeWorker } from '../../workers/turn-stops/worker-presence-report'
 import { reconcileLifecycleMessage } from '../../workers/lifecycle/lifecycle-reconciliation'
 import { getRemoteDispatch } from './remote-dispatch-records'
 import { importRemoteOwnedItem } from './remote-owned-import'
@@ -115,6 +118,49 @@ describe('worker_done from a worker on a paired server', () => {
       message: home.inbox.getMessageById(sent.id)!
     }
   }
+
+  it("sends a chat worker's whole last message home after it already replied, once", () => {
+    const address = formatOrcaSessionAddress(
+      testOrcaSessionId('2f6d8b13-4a7c-4e95-b1d0-9c3e5a7f2b48')
+    )
+    const dispatchId = startOnServer(TASK, address)
+    const dispatch = server.dispatches.getDispatchContextById(dispatchId)!
+    server.messages.insertMessage({
+      from: `dispatch:${dispatchId}`,
+      to: `run:${peerRunId}`,
+      subject: 'Replied',
+      type: 'status',
+      runId: peerRunId
+    })
+    const words = `${'alpha beta '.repeat(1_000)}END`
+    const rest = (fence: string) =>
+      observeWorker(
+        server,
+        { kind: 'local', dispatch },
+        {
+          presence: 'at-rest',
+          fence,
+          legacyStopKey: fence,
+          rest: {
+            from: address,
+            reason: 'finished',
+            chat: true,
+            mailTaken: 0,
+            turnStartedAt: 0,
+            lastOutput: words
+          }
+        },
+        { getDb: () => server, notify: () => {}, isWaitingForMail: () => false }
+      )
+    expect(rest('turn:1')).toBe(true)
+    expect(rest('turn:2')).toBe(false)
+    importQueuedHome()
+
+    const notices = home.runDeliveries.getUnreadRunMailbox(link.run_id, 100, ['escalation'])
+    expect(notices).toHaveLength(1)
+    expect(notices[0]?.subject).toBe('Worker ended its turn')
+    expect(notices[0]?.body).toContain(words)
+  })
 
   it('sends a huge worker failure home shortened and a long task result whole, also from an older queue', () => {
     const dispatchId = startOnServer(TASK, 'term_worker')

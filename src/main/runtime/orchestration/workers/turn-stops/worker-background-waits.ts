@@ -33,6 +33,7 @@ import {
   failedLeadTurnObservation,
   type WorkerObservationFrom
 } from './background-wait-observations'
+import { readChatWorkerLastMessage } from './chat-worker-turn-stops'
 import {
   workerTurnStopDispatchId,
   type WorkerTurnStopDispatch,
@@ -65,6 +66,8 @@ export class WorkerBackgroundWaits {
   private readonly failedSince = new Map<string, { since: number; pending?: Promise<void> }>()
   /** What each waiting pane's background tasks run, for the wake that names them. */
   private readonly waitCommands = new Map<string, string[]>()
+  /** Prefetched full last message for a chat whose background wait just ended. */
+  private readonly chatLastMessages = new Map<string, { since: number; text?: string }>()
   private readonly fallbacks: ChatWorkerBackgroundFallbacks
 
   constructor(private readonly deps: WorkerBackgroundWaitsDeps) {
@@ -87,6 +90,9 @@ export class WorkerBackgroundWaits {
     // A held turn's row is always working: a resting pane reads nothing unless it was waiting.
     const phase = change.kind === 'moved' ? change.to : change.phase
     this.fallbacks.observePhase(change.paneKey, phase)
+    if (phase !== 'done') {
+      this.chatLastMessages.delete(change.paneKey)
+    }
     if (phase !== 'working' && !this.waitingSince.has(change.paneKey)) {
       return
     }
@@ -286,6 +292,16 @@ export class WorkerBackgroundWaits {
     // A chat whose tasks ended without waking it is idle now: its held finish is reported after the
     // quiet period a finish gets, unless the wake turn starts by then.
     if (row?.structuredHost && row.state === 'done') {
+      const sessionId = row.tabId ? structuredAgentSessionIdOfTab(row.tabId) : null
+      if (sessionId) {
+        const slot: { since: number; text?: string } = { since }
+        this.chatLastMessages.set(paneKey, slot)
+        void readChatWorkerLastMessage(sessionId, this.deps.readChatLastMessage).then((text) => {
+          if (this.chatLastMessages.get(paneKey) === slot) {
+            slot.text = text
+          }
+        })
+      }
       this.fallbacks.handleChatWaitEnded(paneKey, row, { since, commands })
       return
     }
@@ -336,13 +352,20 @@ export class WorkerBackgroundWaits {
   /** Still idle on the same turn end, and not failed or cut: the held turn finished. */
   private reportChatFinish(paneKey: string, since: number): void {
     try {
+      const held = this.chatLastMessages.get(paneKey)
+      // A newer wait's text stays for its own report.
+      const cached = held?.since === since ? held : undefined
+      if (cached) {
+        this.chatLastMessages.delete(paneKey)
+      }
       const row = this.deps.readHookRow(paneKey)
       if (!row || !heldTurnFinished(row, since)) {
         return
       }
+      const lastOutput = cached?.text ?? row.lastAssistantMessage
       this.observeWorkers(
         this.finishedWorkersOf(paneKey, row),
-        backgroundEndedObservation(paneKey, row, since)
+        backgroundEndedObservation(paneKey, row, since, lastOutput)
       )
     } catch (error) {
       console.warn('[orchestration] reporting a chat background finish failed', error)

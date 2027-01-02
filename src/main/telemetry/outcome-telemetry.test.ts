@@ -339,7 +339,8 @@ describe('outcome telemetry invariants', () => {
       workers_failed_worktree_resolve: 1,
       win32_claude_terminal_workers: 2,
       win32_claude_terminal_brief_fetched: 1,
-      win32_claude_terminal_readiness_or_input_failed: 1
+      win32_claude_terminal_readiness_or_input_failed: 1,
+      workers_turn_end_reported: 0
     })
     expect(
       eventSchemas.orchestration_outcomes_daily.safeParse({
@@ -761,5 +762,21 @@ describe('outcome telemetry invariants', () => {
       expect(disk.store.updateSettingsAndFlush).not.toHaveBeenCalled()
       expect(clientMocks.track).not.toHaveBeenCalled()
     }
+  })
+
+  it('counts chat worker turn-end notices in workers_turn_end_reported', () => {
+    const db = new OrchestrationDb(join(makeTempDir(), 'orchestration.db'))
+    dbs.push(db)
+    const msg = db.db.prepare(
+      `INSERT INTO messages (id, run_id, delivery_contract, from_handle, to_handle, subject, body, type, read, created_at) VALUES (?, 'run_legacy_local', 'current_delivery', 'w', 'c', ?, '', 'escalation', 0, '2026-12-22 10:00:00')`
+    )
+    msg.run('msg_rest_chat1', 'Worker ended its turn')
+    msg.run('msg_rest_term1', 'Worker stopped without reporting')
+    msg.run('msg_user_fake1', 'Worker ended its turn')
+    const out = readOrchestrationDailyOutcomes(db, {
+      usageDay: '2026-12-22',
+      includeWin32Claude: false
+    })
+    expect(out.payload.workers_turn_end_reported).toBe(1)
   })
 })

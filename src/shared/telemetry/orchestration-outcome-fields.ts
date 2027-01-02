@@ -14,6 +14,7 @@ export const ORCHESTRATION_OUTCOMES_COUNT_KEYS = [
   'workers_failed',
   'workers_stopped',
   'workers_abandoned',
+  'workers_turn_end_reported',
   'workers_failed_circuit_broken',
   'workers_failed_settled_report',
   'workers_failed_worktree_creating',
