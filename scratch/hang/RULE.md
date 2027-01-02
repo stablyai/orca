@@ -499,6 +499,8 @@ The change: a move to the Node server is finished only once that server has been
 
 Changed in the script after that result, for `owner_*` and `reused`: `spawn_at.py` asks the kernel for exactly that number (`clone3` with `set_tid`), so nobody else is led to it. If it is taken, the script still waits up to 120 s, and now records who has it. What passes is unchanged: the same 47 questions, the same 3 s, the same judge.
 
+Before it is counted, the new step runs once on real machines, not counted, with the servers of run 53322773851: `owner_bun`, `owner_node` and `reused`, one case each per chip. It is proven if all six cases PASS and each `reused` event names exactly the dead server's number.
+
 # Between the move and the start of the Node server
 
 Written before its first pilot. Every case: a Bun server gives up its start, and a desktop that has moved the host to the Node server stops itself right after it gave the start lock back.

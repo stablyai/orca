@@ -6,8 +6,8 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  # Waits until the counted run has ended, so no more than 8 runners are in use.
-  group: scratch-linux-server-hang-counted
+  # Of its own: runs beside the pilot.
+  group: scratch-linux-server-hang-reuse
   cancel-in-progress: false
 jobs:
   driver:
@@ -30,7 +30,6 @@ jobs:
           git log -1 --format=%H
           mkdir bundles
           bash scratch/hang/bundle.sh bundles
-          bash scratch/hang/bundle_before.sh bundles
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: driver
