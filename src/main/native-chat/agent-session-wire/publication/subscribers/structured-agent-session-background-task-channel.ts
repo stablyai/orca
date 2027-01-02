@@ -28,12 +28,15 @@ import type {
 import { structuredAgentSessionConversationFence } from '../../host/structured-agent-session-provider-child'
 import { HISTORY_PAGE_CONTENT_BUDGET_BYTES } from '../history/agent-session-history-page-bounds'
 import {
+  commandDetailsAvailableEqual,
   commandDetailTupleOf,
   type AgentSessionCommandDetailTuple
 } from '#shared/agent-session/background-tasks/agent-session-command-details'
 import type { StructuredCommandDetailRecord } from '../../observations/structured-agent-session-status-ownership'
 import { eligibleStructuredCommandDetail } from '../../command-details/structured-command-detail-eligibility'
 import type { BackgroundTaskLaneRead } from './agent-session-subscriber-frame-fields'
+
+const FINISHED_AGENT_RETENTION_MS = 4 * 60 * 60_000
 
 /** Derive modern/legacy rosters from child records; null hides the strip only when no known/unlisted work remains. */
 export class StructuredAgentSessionBackgroundTaskChannel {
@@ -61,6 +64,8 @@ export class StructuredAgentSessionBackgroundTaskChannel {
     this.stopRecordWakes = deps.store.onRecordsChanged?.(this.recordsChanged) ?? (() => {})
   }
 
+  private readonly expirations = new Map<string, { at: number; timer: NodeJS.Timeout }>()
+  private disposed = false
   private readonly stopRecordWakes: () => void
 
   /** Owner, lease and handle commits can withdraw an open command's authority with no child or
@@ -72,7 +77,57 @@ export class StructuredAgentSessionBackgroundTaskChannel {
   }
 
   dispose(): void {
+    this.disposed = true
     this.stopRecordWakes()
+    for (const { timer } of this.expirations.values()) {
+      clearTimeout(timer)
+    }
+    this.expirations.clear()
+  }
+
+  private visibleFinishedRuns(
+    sessionId: string,
+    finished: AgentChildWorkView[],
+    retained = false
+  ): AgentChildWorkView[] {
+    const scheduled = this.expirations.get(sessionId)
+    if (!finished.length && !scheduled) {
+      return finished
+    }
+    const now = this.deps.now?.() ?? Date.now()
+    let next = Infinity
+    const visible = finished.filter((view) => {
+      if (view.kind !== 'agent' || view.workflow) {
+        return true
+      }
+      const at = (view.settledAt ?? view.observedAt) + FINISHED_AGENT_RETENTION_MS
+      if (at <= now) {
+        return false
+      }
+      next = Math.min(next, at)
+      return true
+    })
+
+    // Each evicted reader may retain a different subset. Keep the earliest deadline.
+    if (scheduled && (scheduled.at === next || (retained && scheduled.at < next))) {
+      return visible
+    }
+    if (scheduled) {
+      clearTimeout(scheduled.timer)
+      this.expirations.delete(sessionId)
+    }
+    if (!this.disposed && Number.isFinite(next)) {
+      const timer = setTimeout(
+        () => {
+          this.expirations.delete(sessionId)
+          this.subscribers.republishBackgroundTasks(sessionId)
+        },
+        Math.min(next - now, FINISHED_AGENT_RETENTION_MS)
+      )
+      timer.unref()
+      this.expirations.set(sessionId, { at: next, timer })
+    }
+    return visible
   }
 
   private readChildWork(sessionId: string): AgentChildWorkView[] | undefined {
@@ -175,8 +230,7 @@ export class StructuredAgentSessionBackgroundTaskChannel {
     })
   }
 
-  /** With the conversation gone, credited readers still get an availability-only replacement;
-   *  nothing reopens, installs or attaches it. */
+  /** Only expiry wakes uncredited readers after eviction. */
   publish(sessionId: string, creditedOnly = false): void {
     this.subscribers.republishBackgroundTasks(
       sessionId,
@@ -192,9 +246,34 @@ export class StructuredAgentSessionBackgroundTaskChannel {
     }
     const detail = this.commandDetailReader(sessionId)
     return {
-      kind: 'availability',
+      kind: 'retained',
       fence,
-      keep: (tuples) => tuples.filter((tuple) => detail(tuple) !== null)
+      refresh: (state) => {
+        const { commandDetailsAvailable, finishedRuns, lastSendAt, ...rows } = state
+        const kept = commandDetailsAvailable?.filter((tuple) => detail(tuple) !== null)
+        const visible = finishedRuns && this.visibleFinishedRuns(sessionId, finishedRuns, true)
+        if (
+          commandDetailsAvailableEqual(kept, commandDetailsAvailable) &&
+          visible?.length === finishedRuns?.length
+        ) {
+          return state
+        }
+        if (
+          !visible?.length &&
+          !rows.children?.length &&
+          !rows.incomplete &&
+          !rows.workerDock &&
+          !rows.tasks?.length &&
+          !rows.settledTasks?.length
+        ) {
+          return null
+        }
+        return {
+          ...rows,
+          ...(visible?.length ? { finishedRuns: visible, lastSendAt } : {}),
+          ...(kept?.length ? { commandDetailsAvailable: kept } : {})
+        }
+      }
     }
   }
 
@@ -244,7 +323,7 @@ export class StructuredAgentSessionBackgroundTaskChannel {
     const workerDock = this.deps.readWorkerDockPresence?.(sessionId)
     const all = (session && this.readChildWork(sessionId)) ?? []
     const views = structuredRunningChildWork(all)
-    const finishedRuns = finishedChildWork(all)
+    const finishedRuns = session ? this.visibleFinishedRuns(sessionId, finishedChildWork(all)) : []
     const lastSendAt = this.childWork.lastSendAt?.(sessionId)
     // Untracked work still needs a visible Stop.
     const incomplete = this.childWorkIncomplete(sessionId)

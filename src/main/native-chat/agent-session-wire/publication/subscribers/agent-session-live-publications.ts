@@ -3,7 +3,6 @@ import type { SubscriberDeliveryPort } from './agent-session-subscriber-catch-up
 import { backgroundTaskFingerprint } from './agent-session-subscriber-frame-fields'
 import { emptyAgentSessionBatch } from './agent-session-empty-batch'
 import type { AgentSessionBackgroundTaskState } from '#shared/agent-session/background-tasks/agent-session-background-task-wire'
-import { commandDetailsAvailableEqual } from '#shared/agent-session/background-tasks/agent-session-command-details'
 
 /** A credited reader emits on a changed fence even when its projected state is unchanged. */
 function owesBackgroundTasks(
@@ -14,7 +13,7 @@ function owesBackgroundTasks(
   return stateDiffers || (subscriber.detailCredit === true && fence !== subscriber.creditedFence)
 }
 
-/** Fence and roster (or availability) are sampled together when the entry runs, never at enqueue. */
+/** Fence and roster (or retained rows) are sampled together when the entry runs, never at enqueue. */
 export async function republishSubscriberBackgroundTasks(
   port: SubscriberDeliveryPort,
   subscriber: Subscriber,
@@ -36,19 +35,14 @@ export async function republishSubscriberBackgroundTasks(
     }
     backgroundTasks = read.state
   } else {
-    // Without the conversation only credited readers are re-derived; their Dock rows replay as sent.
-    const credited = subscriber.creditedRoster
-    if (!subscriber.detailCredit || !credited) {
+    const retained = subscriber.retainedRoster
+    if (!retained) {
       return
     }
-    const before = credited.commandDetailsAvailable ?? []
-    const kept = read.keep(before)
-    const differs = !commandDetailsAvailableEqual(kept, before)
-    if (!owesBackgroundTasks(subscriber, differs, read.fence)) {
+    backgroundTasks = read.refresh(retained)
+    if (!owesBackgroundTasks(subscriber, backgroundTasks !== retained, read.fence)) {
       return
     }
-    const { commandDetailsAvailable: _previous, ...rows } = credited
-    backgroundTasks = kept.length > 0 ? { ...rows, commandDetailsAvailable: kept } : rows
   }
   await port.emit(subscriber, {
     type: 'batch',
