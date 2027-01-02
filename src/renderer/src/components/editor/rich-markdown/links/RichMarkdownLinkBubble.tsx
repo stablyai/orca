@@ -181,12 +181,7 @@ export function RichMarkdownLinkBubble({
   useEffect(() => {
     // Capture ahead of wrapping Radix dialogs so Escape cancels or dismisses the bubble first.
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (
-        event.key !== 'Escape' ||
-        event.defaultPrevented ||
-        event.repeat ||
-        isImeOwnedKeyboardEvent(event)
-      ) {
+      if (event.key !== 'Escape' || event.defaultPrevented || isImeOwnedKeyboardEvent(event)) {
         return
       }
       const target = event.target
@@ -195,6 +190,9 @@ export function RichMarkdownLinkBubble({
       }
       event.preventDefault()
       event.stopPropagation()
+      if (event.repeat) {
+        return
+      }
       const state = escapeKeyStateRef.current
       if (state.isEditing && !state.readOnly) {
         state.onEditCancel()
