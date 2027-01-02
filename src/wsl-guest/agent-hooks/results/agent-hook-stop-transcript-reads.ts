@@ -17,7 +17,7 @@ import type { AgentHookSource } from '#shared/agent-hook-listener/transport/agen
 import {
   hasPendingAgentResultText,
   parseHookBodyPayloadRecord
-} from '#shared/agent-hook-listener/grok-result-discovery'
+} from '#shared/agent-hook-listener/providers/grok/grok-result-discovery'
 import {
   areAllAntigravityReadSlotsAbandoned,
   isAntigravityTranscriptPathStalled,

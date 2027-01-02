@@ -181,6 +181,23 @@ export async function moveSourceRepo(ctx: RpcContext, workspaceId: string, signa
   return { tree, projects, commits, largeFiles }
 }
 
+/** `working`: also while it waits for an answer, which `asks` says. */
+export async function chatWork(
+  host: Pick<Host, 'currentWork' | 'hasChildWorkOpen' | 'startingSessionIds'>,
+  sessionId: string,
+  signal: AbortSignal
+) {
+  const work = await host.currentWork(sessionId, { signal })
+  const asks = Boolean(work?.actionablePromptIds().length)
+  const working = Boolean(
+    asks ||
+    host.hasChildWorkOpen(sessionId) ||
+    work?.working() ||
+    host.startingSessionIds().includes(sessionId)
+  )
+  return { work, working, asks }
+}
+
 async function checkSource(
   ctx: RpcContext,
   host: Host,
@@ -194,13 +211,7 @@ async function checkSource(
   }
   const record = host.deps.store.requireWritableRecord(sessionId)
   const { location, provider: agent, conversationName: name } = record
-  const work = await host.currentWork(sessionId, { signal })
-  const working = Boolean(
-    host.hasChildWorkOpen(sessionId) ||
-    work?.working() ||
-    work?.actionablePromptIds().length ||
-    host.startingSessionIds().includes(sessionId)
-  )
+  const { work, working } = await chatWork(host, sessionId, signal)
   if (isStructuredAgentSessionCommandTurnId(work?.activeTurnId() ?? '')) {
     return { reason: 'command' }
   }

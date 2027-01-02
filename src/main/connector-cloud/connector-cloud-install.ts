@@ -338,6 +338,8 @@ export function createConnectorCloud({
         onHelloAnswered?.()
       },
       wantsConnection: () =>
+        // The cloud lets a bot go only from a computer that it hears from.
+        runtime.parts.bots.records.departures.leaving().size > 0 ||
         hostNeedsConnector(
           sharedBots(),
           connectorTriggers(store.listAutomations(), (hookId) => webhooks.pausing(hookId))
