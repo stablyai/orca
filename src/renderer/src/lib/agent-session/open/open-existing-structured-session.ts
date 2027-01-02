@@ -66,6 +66,7 @@ export type StructuredSessionOpenAdapterDeps = {
   }) => Promise<StructuredSessionRevealOutcome | StructuredSessionOpenInventoryRecheck>
   current?: () => boolean
   signal?: AbortSignal
+  respectTabId?: boolean
 }
 
 export const defaultDeps: StructuredSessionOpenAdapterDeps = {
@@ -362,7 +363,11 @@ async function executeDesktopStructuredSession(
         : deps
             .tabs(target, owner)
             .some((row) => row.id === tab.id && row.sessionId === target.sessionId) &&
-          deps.activate({ ...target, target: owner }),
+          deps.activate({
+            ...target,
+            target: owner,
+            ...(deps.respectTabId ? { tabId: tab.id } : {})
+          }),
     refresh: async (target) => {
       if (captureBotGroupMemberTarget(target, owner, onGroupMember)) {
         return
@@ -383,7 +388,8 @@ async function executeDesktopStructuredSession(
       }
       const outcome = await deps.reveal({ ...target, target: owner })
       const chat = revealedChat(outcome)
-      ownerWindowTab = chat ? chatTabInOtherWindow(chat, hostId) : undefined
+      // This hand-off carries no question, so it would raise the other window on the chat alone.
+      ownerWindowTab = chat && !deps.respectTabId ? chatTabInOtherWindow(chat, hostId) : undefined
       if (owner.kind === 'environment' && chat) {
         // A list already in flight before the reveal may predate the new tab.
         minimumReceivedFrame = nextReceivedSessionTabsFrame()

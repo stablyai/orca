@@ -1,6 +1,14 @@
 import { createLazyEventBridge } from '@/hooks/ipc-events/lazy-event-bridge'
-import { isLinkOpenModifier, takeLinkOpenOrder } from '@/lib/links/link-open-request'
+import {
+  isLinkOpenModifier,
+  openRecoveryRevision,
+  subscribeOpenRecoverySupersession,
+  supersedeOpenRecovery,
+  takeLinkOpenOrder
+} from '@/lib/links/link-open-request'
 import { showOpenRequestFailedToast } from '@/lib/open-request-failure-toast'
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import type { BotOpenRequest } from '../../../../shared/window-ownership/bot-open-request'
 import type { WindowWorkspaceRef } from '../../../../shared/window-ownership/window-claims'
 import type {
@@ -9,6 +17,45 @@ import type {
   OwnershipSendNotesToAgentRequest
 } from '../../../../shared/window-ownership/window-ownership-contracts'
 import type { createOwnerWindowAgentLaunchHandler } from './window-ownership-agent-launch-listener'
+
+let latestWindowInputOrder = 0
+let latestRoutedForegroundOrder = 0
+let recoveryVisible = false
+let recoveryGeneration = 0
+let activeRecoveryOwner: symbol | undefined
+let recoveryOwner: symbol | undefined
+const recoveryId = 'pending-bot-question-failed'
+
+function clearRecovery(): void {
+  if (recoveryVisible) {
+    recoveryVisible = false
+    recoveryOwner = undefined
+    recoveryGeneration++
+    toast.dismiss(recoveryId)
+  }
+}
+
+function showQuestionRecovery(owner: symbol | undefined): void {
+  if (recoveryVisible) {
+    recoveryOwner = owner
+    return
+  }
+  recoveryVisible = true
+  recoveryOwner = owner
+  const generation = ++recoveryGeneration
+  const retire = (): void => {
+    if (recoveryGeneration === generation) {
+      recoveryVisible = false
+      recoveryOwner = undefined
+    }
+  }
+  toast.info(translate('bots.items.ask.showInChat', 'Show in chat'), {
+    id: recoveryId,
+    description: translate('auto.store.slices.runtime.status.tryAgain', 'Try again'),
+    onDismiss: retire,
+    onAutoClose: retire
+  })
+}
 
 /** Listen in any full window for cross-window bot open requests routed by main. */
 export function installBotOpenRoutingListener(unsubs: (() => void)[]): void {
@@ -19,14 +66,30 @@ export function installBotOpenRoutingListener(unsubs: (() => void)[]): void {
   let lastInputAt = 0
   let lastInputOrder = 0
   let lastItemAt = 0
+  let active = true
+  const owner = Symbol('bot-open listener')
+  activeRecoveryOwner = owner
+  const stopRecoveryWatch = subscribeOpenRecoverySupersession(clearRecovery)
+  unsubs.push(() => {
+    active = false
+    if (activeRecoveryOwner === owner) {
+      activeRecoveryOwner = undefined
+    }
+    if (recoveryOwner === owner || recoveryOwner === undefined) {
+      clearRecovery()
+    }
+    stopRecoveryWatch()
+  })
   if (ownership?.onBotOpen || ownership?.consumePendingBotOpen) {
     // The new owner can receive input while a click is still loading in the previous window.
     const recordInput = (event: Event): void => {
       if (isLinkOpenModifier(event)) {
         return
       }
+      clearRecovery()
       lastInputAt = Date.now()
       lastInputOrder = takeLinkOpenOrder()
+      latestWindowInputOrder = lastInputOrder
     }
     const controller = new AbortController()
     const options = { capture: true, signal: controller.signal }
@@ -41,7 +104,12 @@ export function installBotOpenRoutingListener(unsubs: (() => void)[]): void {
   )
   unsubs.push(handlers.dispose)
   // Main keeps no copy of what it sends here, so a load failure must say so, not reload it away.
-  const applyBotOpen = (request: BotOpenRequest, openOrder: number, receivedAt: number): void => {
+  const applyBotOpen = (
+    request: BotOpenRequest,
+    openOrder: number,
+    receivedAt: number,
+    revision: number
+  ): void => {
     const { target } = request
     if (target.kind === 'item' && !request.reviewId) {
       // A previous owner can finish forwarding after a newer item arrived here.
@@ -51,15 +119,22 @@ export function installBotOpenRoutingListener(unsubs: (() => void)[]): void {
       }
       lastItemAt = at
     }
-    handlers.runConsumed(
-      (module) =>
-        module.applyBotOpenRequest(request, openOrder, (forwardedClickAt) =>
-          forwardedClickAt === undefined
-            ? lastInputOrder > openOrder
-            : lastInputAt >= forwardedClickAt
-        ),
-      showOpenRequestFailedToast
-    )
+    handlers.runConsumed((module) => {
+      if (!active && target.kind === 'chat' && target.question && !request.reviewId) {
+        if (
+          revision === openRecoveryRevision() &&
+          latestWindowInputOrder <= Math.max(openOrder, lastInputOrder)
+        ) {
+          showQuestionRecovery(activeRecoveryOwner)
+        }
+        return
+      }
+      return module.applyBotOpenRequest(request, openOrder, (forwardedClickAt) =>
+        forwardedClickAt === undefined
+          ? lastInputOrder > openOrder
+          : lastInputAt >= forwardedClickAt
+      )
+    }, showOpenRequestFailedToast)
   }
   // Main pushes live opens only once it has answered the pull below, but a push can overtake that
   // answer, so live opens wait for it and the older buffered one is applied first.
@@ -69,7 +144,15 @@ export function installBotOpenRoutingListener(unsubs: (() => void)[]): void {
   if (ownership?.onBotOpen) {
     unsubs.push(
       ownership.onBotOpen((request) => {
-        const open: Open = [request, takeLinkOpenOrder(), Date.now()]
+        const order = takeLinkOpenOrder()
+        if (
+          request.target.kind !== 'item' &&
+          (request.target.kind !== 'web' || !request.target.background)
+        ) {
+          latestRoutedForegroundOrder = order
+          supersedeOpenRecovery()
+        }
+        const open: Open = [request, order, Date.now(), openRecoveryRevision()]
         if (heldOpens) {
           heldOpens.push(open)
         } else {
@@ -91,10 +174,25 @@ export function installBotOpenRoutingListener(unsubs: (() => void)[]): void {
   if (consumePending) {
     const pendingOrder = takeLinkOpenOrder()
     const pendingAt = Date.now()
+    const pendingRevision = openRecoveryRevision()
     void consumePending()
       .then((pending) => {
         if (pending) {
-          applyBotOpen(pending, pendingOrder, pendingAt)
+          const target = pending.target
+          if (target.kind === 'chat' && target.question && !pending.reviewId) {
+            if (latestRoutedForegroundOrder > pendingOrder) {
+              return
+            }
+            if (
+              !active ||
+              latestWindowInputOrder > pendingOrder ||
+              openRecoveryRevision() !== pendingRevision
+            ) {
+              showQuestionRecovery(active ? owner : activeRecoveryOwner)
+              return
+            }
+          }
+          applyBotOpen(pending, pendingOrder, pendingAt, openRecoveryRevision())
         }
       })
       .catch(() => {})

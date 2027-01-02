@@ -344,6 +344,7 @@ export function NativeChatMessageList({
     offerManualPaging: olderHistory.offerManualPaging,
     holdHistory: historyRetention.leaveEnd,
     releaseHistory: historyRetention.returnToEnd,
+    beginQuestionRetention: historyRetention.beginQuestion,
     scrollRef,
     scrollMessageToTop,
     readerLeavesEnd,

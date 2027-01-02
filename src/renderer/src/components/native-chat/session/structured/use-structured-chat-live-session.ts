@@ -68,7 +68,10 @@ export function useStructuredChatLiveSession(
       catchUpFailed: controller.catchUpFailed,
       conversationKey: controller.contextClear.conversationKey,
       ...(controller.historyWindow.shown
-        ? { returnToLive: controller.historyWindow.returnToLive }
+        ? {
+            returnToLive: controller.historyWindow.returnToLive,
+            beginQuestionLive: controller.historyWindow.beginQuestionLive
+          }
         : {})
     }),
     [controller, historyPhase, agent, sessionId, hostReachable]

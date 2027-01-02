@@ -79,6 +79,8 @@ function NeedsYouRow({
     <button
       type="button"
       data-bot-needs-you=""
+      data-bot-needs-you-item={item.uid}
+      data-bot-needs-you-question={item.questionId}
       data-bot-needs-you-state={waiting ? 'waiting' : 'resolved'}
       aria-label={`${statusLabel}: ${questionLine}`}
       className={rowClass}
@@ -89,6 +91,8 @@ function NeedsYouRow({
   ) : (
     <div
       data-bot-needs-you=""
+      data-bot-needs-you-item={item.uid}
+      data-bot-needs-you-question={item.questionId}
       data-bot-needs-you-state={waiting ? 'waiting' : 'resolved'}
       className={rowClass}
     >
