@@ -14,6 +14,8 @@ import {
   releaseTaskPageGitHubCreatedIssuesSeen,
   resolveItemSourceScope
 } from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
+import { repoIssueKey } from '@/lib/work-items/github/github-task-target'
+import { version } from '@/store/github/task-records/task-record-model'
 import { taskPageGitHubItemKey } from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
 import type { PendingCreatedIssueEntry } from '@/store/github/task-records/task-page-github-work-item-registry-types'
 import type { TaskPageGitHubPatchWorkItem } from './task-page-github-work-item-mutation-types'
@@ -52,11 +54,32 @@ export function patchTaskPageGitHubWorkItemPages(
   return nextPages ?? (pages as (GitHubWorkItem[] | null)[])
 }
 
+/** A created issue has one row, on its creating computer: the newest copy's facts, its own on a tie. */
+function keepCreatedIssuesOnTheirComputer(
+  items: readonly GitHubWorkItem[]
+): readonly GitHubWorkItem[] {
+  const cache = useAppStore.getState().githubTaskCache
+  if (!items.some((item) => cache?.creatorHost(item))) {
+    return items
+  }
+  const rows = new Map<string | GitHubWorkItem, GitHubWorkItem>()
+  for (const item of items) {
+    const creator = cache.creatorHost(item)
+    const key = creator ? repoIssueKey(item) : item
+    const shown = rows.get(key)
+    const newer = shown ? version(item) - version(shown) : 1
+    if (newer > 0 || (newer === 0 && item.repoHostId === creator)) {
+      rows.set(key, creator ? { ...item, repoHostId: creator } : item)
+    }
+  }
+  return [...rows.values()]
+}
+
 /** Match each item to pending/confirmed authority by repoId + itemId + remembered sourceScope. */
 function applyPendingTaskPageGitHubMutationsToItems(
   items: readonly GitHubWorkItem[]
 ): GitHubWorkItem[] {
-  return items.map((item) => {
+  return keepCreatedIssuesOnTheirComputer(items).map((item) => {
     const sourceScope = resolveItemSourceScope(item.repoId, item.id)
     return getRegistryMergedTaskPageGitHubWorkItem(item, sourceScope)
   })
@@ -118,32 +141,17 @@ export function materializeTaskPageItemList(args: {
   pageIndex?: number
 }): GitHubWorkItem[] {
   const overlaid = applyPendingTaskPageGitHubMutationsToItems(args.networkItems)
-  // Read before release so an edited created issue still names its copy on the adopting refresh; page zero only.
-  const pending =
-    args.pageIndex === 0 ? listFreshTaskPageGitHubPendingCreatedIssues(args.queryKey) : []
+  const byKey = new Map(overlaid.map((item) => [taskPageGitHubItemKey(item.repoId, item.id), item]))
   // Adoption is visible in raw search rows on any page: release retention wherever they land.
-  const released = releaseTaskPageGitHubCreatedIssuesSeen(args.networkItems)
-  const waiting = pending.filter((entry) => !released.has(entry.itemKey))
-  const waitingKeys = new Set(waiting.map((entry) => entry.itemKey))
-  const createdEntries = waiting.filter(createdIssueStillMatchesFilter)
+  releaseTaskPageGitHubCreatedIssuesSeen(args.networkItems)
+  // Why page zero only: the created row stands in for page one of the current query until search catches up.
+  const createdEntries =
+    args.pageIndex === 0
+      ? listFreshTaskPageGitHubPendingCreatedIssues(args.queryKey).filter(
+          createdIssueStillMatchesFilter
+        )
+      : []
   const createdKeys = new Set(createdEntries.map((entry) => entry.itemKey))
-  // Pending first so an edited created issue keeps its copy; previousItems in page order so page one beats later pages.
-  const shownHosts = new Map<string, GitHubWorkItem['repoHostId']>()
-  for (const item of [...pending.map((entry) => entry.item), ...args.previousItems]) {
-    const k = taskPageGitHubItemKey(item.repoId, item.id)
-    if (!shownHosts.has(k)) {
-      shownHosts.set(k, item.repoHostId)
-    }
-  }
-  const byKey = new Map<string, GitHubWorkItem>()
-  for (const item of overlaid) {
-    const k = taskPageGitHubItemKey(item.repoId, item.id)
-    const isOtherCopy = shownHosts.has(k) && shownHosts.get(k) !== item.repoHostId
-    // Keep blocking the other copy while waiting for the creating copy's search, even if edits took it out of the filter.
-    if (!isOtherCopy || (!byKey.has(k) && !waitingKeys.has(k))) {
-      byKey.set(k, item)
-    }
-  }
   // Created rows come last so a copy already on the page, with its later edits, wins.
   for (const item of [...args.previousItems, ...createdEntries.map((entry) => entry.item)]) {
     const k = taskPageGitHubItemKey(item.repoId, item.id)
@@ -229,9 +237,7 @@ export function pruneTaskPagePagesAfterCreatedRelease(
     if (index === fetchedPage || !page) {
       return page
     }
-    const kept = page.filter(
-      (item) => !releasedKeys.has(taskPageGitHubItemKey(item.repoId, item.id))
-    )
+    const kept = page.filter((item) => !releasedKeys.has(repoIssueKey(item)))
     return kept.length === page.length ? page : kept
   })
 }

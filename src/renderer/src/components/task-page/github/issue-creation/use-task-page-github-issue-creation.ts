@@ -209,6 +209,7 @@ export function useTaskPageGitHubIssueCreation(
         labels: newIssueLabels,
         assignees: newIssueAssignees
       })
+      useAppStore.getState().githubTaskCache.recordCreated(stub)
       openGitHubDetailPage(stub)
       setDialogWorkItem(stub)
       retainCreatedIssueInList({

@@ -4,8 +4,9 @@ import {
   getLastConfirmedClientValue,
   setLastConfirmedClientValue as storeLastConfirmedClientValue
 } from './task-page-github-confirmed-client-values'
-import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import { repoIssueKey } from '@/lib/work-items/github/github-task-target'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
 import type {
   PendingCreatedIssueEntry,
@@ -302,10 +303,10 @@ export function listFreshTaskPageGitHubPendingCreatedIssues(
 /**
  * Search adoption can surface the created issue on any page while page zero still misses it
  * (newer rows push it down), so a raw fetched page that carries it ends retention too.
- * Returns the released item keys so callers can prune stale copies from other pages.
+ * Returns the released issues' keys so callers can prune stale copies from other pages.
  */
 export function releaseTaskPageGitHubCreatedIssuesSeen(
-  items: readonly { repoId: string; id: string; repoHostId?: ExecutionHostId }[]
+  items: readonly Pick<GitHubWorkItem, 'repoId' | 'id' | 'url'>[]
 ): ReadonlySet<string> {
   const released = new Set<string>()
   if (pendingCreatedIssueByKey.size === 0) {
@@ -317,12 +318,12 @@ export function releaseTaskPageGitHubCreatedIssuesSeen(
     if (
       !entry ||
       (mutationQueryKey !== null && entry.queryKey !== mutationQueryKey) ||
-      entry.item.repoHostId !== item.repoHostId
+      repoIssueKey(entry.item) !== repoIssueKey(item)
     ) {
       continue
     }
     pendingCreatedIssueByKey.delete(itemKey)
-    released.add(itemKey)
+    released.add(repoIssueKey(item))
     logTaskPageGitHubCreatedIssue({
       repoId: entry.repoId,
       itemId: entry.itemId,
