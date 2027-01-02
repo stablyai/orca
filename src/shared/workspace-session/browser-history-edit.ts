@@ -41,20 +41,27 @@ export function removalCoversTimestamp(
   return lastVisitedAt >= removal.since && (lastVisitedAt <= removal.at || lastVisitedAt > now)
 }
 
+export function removalMatchesScope(
+  removal: BrowserHistoryRemovalScope,
+  row: BrowserHistoryRow
+): boolean {
+  if ('since' in removal) {
+    return row.lastVisitedAt >= removal.since
+  }
+  return 'normalizedUrl' in removal
+    ? 'normalizedUrl' in row && row.normalizedUrl === removal.normalizedUrl
+    : 'docLocation' in row && browserPageDocLocationsEqual(row.docLocation, removal.docLocation)
+}
+
 export function removalCovers(
   removal: BrowserHistoryRemoval,
   row: BrowserHistoryRow,
   now = Date.now()
 ): boolean {
-  if ('since' in removal) {
-    return removalCoversTimestamp(removal, row.lastVisitedAt, now)
-  }
   if (row.lastVisitedAt > removal.at && row.lastVisitedAt <= now) {
     return false
   }
-  return 'normalizedUrl' in removal
-    ? 'normalizedUrl' in row && row.normalizedUrl === removal.normalizedUrl
-    : 'docLocation' in row && browserPageDocLocationsEqual(row.docLocation, removal.docLocation)
+  return removalMatchesScope(removal, row)
 }
 
 export function filterBrowserHistory<T extends Partial<BrowserHistoryRows>>(
