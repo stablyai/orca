@@ -3,20 +3,17 @@ import {
   type ComposedSearchQuery,
   includesComposedSearchText,
   toSearchWords
-} from '../../../../src/shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 import type { Section, Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import { shortBranchName } from '../../worktree/row-presentation/worktree-display-name'
 
 const matchesText = (text: string, words: readonly ComposedSearchQuery[]): boolean => {
-  if (words.length === 0) {
-    return true
-  }
   const folded = foldSearchText(text)
   return words.every((word) => includesComposedSearchText(folded, word))
 }
 
 const matchesRow = (row: Worktree, words: readonly ComposedSearchQuery[]): boolean =>
-  matchesText(`${row.displayName} ${shortBranchName(row.branch)} ${row.repo}`, words)
+  matchesText(`${row.displayName}\n${shortBranchName(row.branch)}\n${row.repo}`, words)
 
 const rowIdentity = (row: Worktree): string => `${row.hostId ?? ''}\0${row.worktreeId}`
 
