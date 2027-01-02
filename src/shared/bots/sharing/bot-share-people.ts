@@ -37,12 +37,15 @@ export function teamSharePersonWaiting(person: TeamSharePerson): boolean {
   return person.kind === 'invite' || (person.answer ?? 'accepted') !== 'accepted'
 }
 
+/** The level of somebody's own, as the owner's lists take it. With the levels off, somebody from the
+ *  team stands there as before, whatever was saved while they were on. */
+export const listedOwnLevel = (share: BotShare): BotShareLevel | undefined =>
+  isBotLevelsReleased() || !isTeamShareId(share.shareId) ? botShareOwnLevel(share) : undefined
+
 /** The bot's share list as rows, keyed by shareId: an account with its answer, an invite for an email. */
 export function teamSharePeople(shares: readonly BotShare[] | undefined): TeamSharePerson[] {
   return (shares ?? []).map((share): TeamSharePerson => {
-    // Off, somebody from the team shows as before levels, whatever was saved while it was on.
-    const own =
-      isBotLevelsReleased() || !isTeamShareId(share.shareId) ? botShareOwnLevel(share) : undefined
+    const own = listedOwnLevel(share)
     const level = own ? { level: own } : { level: 'member' as const, fromTeam: true as const }
     return share.kind === 'account'
       ? {

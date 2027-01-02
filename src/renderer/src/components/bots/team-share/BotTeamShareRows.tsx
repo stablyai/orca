@@ -328,6 +328,8 @@ export function TeamSharePersonRow({
       subline={subline}
       trailing={trailing}
       muted={teamSharePersonWaiting(person)}
+      // Cut, the email that tells them apart could be gone.
+      wrap={label !== name}
     />
   )
 }
@@ -361,7 +363,7 @@ export function TeamSharePeopleList({
           key={person.key}
           agent={agent}
           person={person}
-          label={teamSharePersonLabel(person, people)}
+          label={onSetLevel ? teamSharePersonLabel(person, people) : teamSharePersonName(person)}
           onSetLevel={onSetLevel}
           savingLevels={savingLevels}
           onRemove={onRemove}

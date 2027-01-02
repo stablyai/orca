@@ -1,9 +1,9 @@
 // What the Share dialog draws: the Orca people the agent is shared with, and what the Add field found.
 // Slack and GitHub people are Who can ask's, not the Share dialog's.
-import type { TeamSharePerson } from '#shared/bots/sharing/bot-share-people'
+import { listedOwnLevel, type TeamSharePerson } from '#shared/bots/sharing/bot-share-people'
 import type { useTranslate } from '@/i18n/use-translate'
 import { foldSearchText } from '#shared/locale-lowercase-index'
-import { botShareOwnLevel, type BotShareLevel } from '#shared/bots/sharing/bot-share-role'
+import type { BotShareLevel } from '#shared/bots/sharing/bot-share-role'
 import { teamAccessNow, type BotTeamEveryoneView } from '#shared/bots/sharing/bot-team-everyone'
 import {
   BotShareEmailSchema,
@@ -107,7 +107,7 @@ export function teamShareSuggestions(
     return []
   }
   // Who has it through the team can still be given full access.
-  return (shares ?? []).some((share) => share.email === email && botShareOwnLevel(share))
+  return (shares ?? []).some((share) => share.email === email && listedOwnLevel(share))
     ? []
     : [{ kind: 'invite', key: email, email }]
 }
