@@ -56,6 +56,7 @@ function PullRequestPageItem({
   sourceContext,
   initialTab,
   backLabel: backLabelOverride,
+  browserActions,
   projectOrigin,
   onUse,
   onReviewRequestsChange,
@@ -64,16 +65,16 @@ function PullRequestPageItem({
   const t = useTranslate()
   const backLabel =
     backLabelOverride ?? t('auto.components.TaskPage.backToPullRequests', 'Pull requests')
-  const workItemId = workItem?.id
-  const [localState, setLocalState] = useState<GitHubWorkItem['state']>(workItem?.state ?? 'open')
-  const [localLabels, setLocalLabels] = useState<string[]>(workItem?.labels ?? [])
-  const workItemState = workItem?.state
-  const workItemLabels = workItem?.labels
-  const effectiveRepoId = repoId ?? workItem?.repoId ?? null
+  const workItemId = workItem.id
+  const [localState, setLocalState] = useState<GitHubWorkItem['state']>(workItem.state)
+  const [localLabels, setLocalLabels] = useState<string[]>(workItem.labels)
+  const workItemState = workItem.state
+  const workItemLabels = workItem.labels
+  const effectiveRepoId = repoId ?? workItem.repoId ?? null
   const allWorktrees = useAllWorktrees()
   const attachedWorkspace = useMemo(
     () =>
-      workItem?.type === 'pr'
+      onUse && workItem.type === 'pr'
         ? findGithubPrWorkspaceAttachment(
             allWorktrees,
             effectiveRepoId,
@@ -81,7 +82,7 @@ function PullRequestPageItem({
             workItem.url
           )
         : null,
-    [allWorktrees, effectiveRepoId, workItem]
+    [allWorktrees, effectiveRepoId, onUse, workItem]
   )
   const attachedWorkspaceLabel = attachedWorkspace
     ? getWorktreeAttachmentLabel(attachedWorkspace)
@@ -133,7 +134,7 @@ function PullRequestPageItem({
   if (workItemChanged || detailsChanged) {
     setSyncedFrom({ workItemId, workItemState, workItemLabels, detailsState })
     // Why: reset on item switch or when the same item gets an optimistic cache patch from the table.
-    if (workItemChanged && workItemState && workItemLabels) {
+    if (workItemChanged) {
       setLocalState(workItemState)
       setLocalLabels(workItemLabels)
     }
@@ -154,7 +155,7 @@ function PullRequestPageItem({
 
   const handleUseWorkItem = useCallback((): void => {
     const targetRepoId = effectiveRepoId
-    onUse(
+    onUse?.(
       targetRepoId && targetRepoId !== currentItem.repoId
         ? { ...currentItem, repoId: targetRepoId }
         : currentItem
@@ -162,9 +163,6 @@ function PullRequestPageItem({
   }, [effectiveRepoId, onUse, currentItem])
 
   const handleOpenOrUsePR = useCallback((): void => {
-    if (!workItem) {
-      return
-    }
     const targetRepoId = effectiveRepoId
     const currentAttached = findGithubPrWorkspaceAttachment(
       useAppStore.getState().allWorktrees(),
@@ -192,9 +190,6 @@ function PullRequestPageItem({
 
   // Why: Radix can leave `pointer-events: none` on <body> when opening right after another overlay closes, killing header clicks; poll a few frames to clear it.
   useEffect(() => {
-    if (!workItem) {
-      return
-    }
     let cancelled = false
     let count = 0
     let frameId: number | null = null
@@ -220,7 +215,7 @@ function PullRequestPageItem({
   }, [workItem])
 
   const Icon =
-    workItem?.type === 'pr'
+    workItem.type === 'pr'
       ? localState === 'merged'
         ? GitMerge
         : localState === 'closed'
@@ -235,9 +230,6 @@ function PullRequestPageItem({
   const filesUnavailable = details?.filesUnavailable ?? false
   const checks = details?.checks ?? []
   const handleCopyWorkItemLink = useCallback(async (): Promise<void> => {
-    if (!workItem) {
-      return
-    }
     await copyClipboardText({
       text: workItem.url,
       failureMessage: translate(
@@ -267,7 +259,8 @@ function PullRequestPageItem({
   // Why: Fix checks opens the Checks tab's own dialog, so the bar leaves a request for that tab to take on mount.
   const [fixChecksRequested, setFixChecksRequested] = useState(false)
   const [fixingChecks, setFixingChecks] = useState(false)
-  const showStatusStrip = workItem.type === 'pr' && !error
+  const placeholder = !!browserActions && (!details?.item || !!error)
+  const showStatusStrip = workItem.type === 'pr' && !error && !placeholder
 
   const content = (
     <div className="flex h-full min-h-0 flex-col">
@@ -276,6 +269,8 @@ function PullRequestPageItem({
         workItem={currentItem}
         displayWorkItem={displayWorkItem}
         backLabel={backLabel}
+        browserActions={browserActions}
+        placeholder={placeholder}
         onClose={onClose}
         onCopyLink={() => {
           void handleCopyWorkItemLink()
@@ -286,11 +281,11 @@ function PullRequestPageItem({
         Icon={Icon}
         stateActions={stateActions}
         viewerReview={details?.viewerReview}
-        onOpenOrUsePR={handleOpenOrUsePR}
+        onOpenOrUsePR={onUse ? handleOpenOrUsePR : undefined}
         onUseWorkItem={handleUseWorkItem}
       />
 
-      {(canUseDetailsRepoContext || projectOrigin) && (
+      {onUse && (canUseDetailsRepoContext || projectOrigin) && (
         <GHEditSection
           item={displayWorkItem ?? workItem}
           repoPath={repoPath}
