@@ -17,8 +17,7 @@ import {
 import {
   mayTakeFocusBack,
   takeInterruptedNoteEditCaret,
-  trackNoteEditFocus,
-  yieldFocusToDocumentUse
+  trackNoteEditFocus
 } from './note-edit-focus'
 import { fitNoteField, refitNoteField } from './note-field-height'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
@@ -101,11 +100,7 @@ export function DiffCommentCard({
     restoringEditRef.current = false
     fitNoteField(el)
     const caret = takeInterruptedNoteEditCaret(editKey)
-    // Files of a combined diff share one document scope, so a card there only takes unused focus.
-    const mayFocus = el.closest('.monaco-diff-editor')
-      ? document.activeElement === document.body
-      : mayTakeFocusBack(el)
-    if (caret && mayFocus) {
+    if (caret && mayTakeFocusBack(el)) {
       el.focus({ preventScroll: true })
       el.setSelectionRange(...caret)
     }
@@ -177,10 +172,8 @@ export function DiffCommentCard({
       settleRestoredEdit()
     }
     onContentResizeRef.current?.()
-    const stopYielding = yieldFocusToDocumentUse(el, editKey)
     const stopTracking = trackNoteEditFocus(el, editKey)
     return () => {
-      stopYielding()
       stopTracking()
       // Saved, cancelled or unchanged: no edit is left to come back to.
       if (!hasUnsentReviewText(editKey)) {

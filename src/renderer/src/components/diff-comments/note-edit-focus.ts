@@ -6,29 +6,43 @@ type Caret = [start: number, end: number]
 // Edit boxes that had the focus when their card was torn down; the rebuilt card takes it back.
 const interruptedCarets = new Map<string, Caret>()
 
-// The note box used last in each document, until something else in that document is used.
-const lastUsedBoxes = new WeakMap<HTMLElement, HTMLTextAreaElement>()
+type TrackedDocument = {
+  /** The note box used last, until something else in the document is used. */
+  lastBox: HTMLTextAreaElement | null
+  /** Somebody clicked or typed in it since it came on screen. */
+  touched: boolean
+}
+const documents = new WeakMap<Element, TrackedDocument>()
 const boxesLeftInUse = new WeakSet<HTMLTextAreaElement>()
-
-// Rebuilt boxes that have not shown yet, with the edit whose caret waits for them.
-const waitingBoxes = new Map<HTMLTextAreaElement, string>()
 
 const NOTES = '.orca-diff-comment-inline, .orca-diff-comment-card'
 
 /** Pressing a tab takes the focus before the document leaves, so its last box is remembered here. */
 export function trackLastUsedNoteBox(documentNode: HTMLElement): void {
+  const tracked: TrackedDocument = { lastBox: null, touched: false }
+  documents.set(documentNode, tracked)
   documentNode.addEventListener('focusin', ({ target }) => {
-    if (target instanceof HTMLTextAreaElement && target.closest(NOTES)) {
-      lastUsedBoxes.set(documentNode, target)
-    } else {
-      lastUsedBoxes.delete(documentNode)
-    }
+    tracked.lastBox = target instanceof HTMLTextAreaElement && target.closest(NOTES) ? target : null
   })
+  const touch = (): void => {
+    tracked.touched = true
+  }
+  documentNode.addEventListener('pointerdown', touch, true)
+  documentNode.addEventListener(
+    'keydown',
+    // The keys that opened the tab can still be down.
+    ({ key, repeat }) => {
+      if (!repeat && !['Alt', 'Control', 'Meta', 'Shift'].includes(key)) {
+        touch()
+      }
+    },
+    true
+  )
 }
 
 /** Call when the document leaves, before its boxes do. Returns whether a box with text was in use. */
 export function leaveLastUsedNoteBox(documentNode: HTMLElement): boolean {
-  const box = lastUsedBoxes.get(documentNode)
+  const box = documents.get(documentNode)?.lastBox
   if (!box?.isConnected || !box.value.trim()) {
     return false
   }
@@ -78,48 +92,33 @@ export function dropInterruptedNoteEditCarets(editKeys: Iterable<string>): void 
   }
 }
 
-/** The same for a document whose notes are built, before it scrolls and shows them. */
-export function dropNoteEditCaretsWaitingIn(documentNode: Element): void {
-  const scope = documentNode.closest(`[${EDITOR_PARK_SCOPE_ATTR}]`)
-  for (const [box, editKey] of waitingBoxes) {
-    if (scope?.contains(box)) {
-      interruptedCarets.delete(editKey)
+function closestTrackedDocument(node: Element | null): [Element, TrackedDocument] | null {
+  for (let element = node; element; element = element.parentElement) {
+    const tracked = documents.get(element)
+    if (tracked) {
+      return [element, tracked]
     }
+  }
+  return null
+}
+
+/** Going to a place in a document is use of it, like a click there. */
+export function markDocumentTouched(node: Element): void {
+  const found = closestTrackedDocument(node)
+  if (found) {
+    found[1].touched = true
   }
 }
 
-/** A box that comes back must not pull the focus from where the user is typing now. Its own document doesn't
- *  count: that took the focus because the box was not there yet. */
+/** A box that comes back must not pull the focus from what the user is using now. A document it is in doesn't
+ *  count until it is touched: that took the focus because the box was not there yet. */
 export function mayTakeFocusBack(textarea: HTMLTextAreaElement): boolean {
-  const typingIn = typingFocusTarget()
-  return !typingIn || textarea.closest(`[${EDITOR_PARK_SCOPE_ATTR}]`)?.contains(typingIn) === true
-}
-
-/** A box can come back out of view. Clicking or typing in its document before it shows keeps the focus there. */
-export function yieldFocusToDocumentUse(
-  textarea: HTMLTextAreaElement,
-  editKey: string
-): () => void {
-  const waiting = new AbortController()
-  const onUse = ({ target }: Event): void => {
-    if (!interruptedCarets.has(editKey)) {
-      waiting.abort()
-      return
-    }
-    const scope = textarea.closest(`[${EDITOR_PARK_SCOPE_ATTR}]`)
-    // A scrollbar drag that leaves the focus alone is not use of the text.
-    if (target instanceof Node && scope?.contains(target) && scope.contains(typingFocusTarget())) {
-      interruptedCarets.delete(editKey)
-      waiting.abort()
-    }
+  const active = document.activeElement
+  const found = closestTrackedDocument(active)
+  if (found) {
+    return found[0].contains(textarea) && !found[1].touched
   }
-  if (interruptedCarets.has(editKey)) {
-    waitingBoxes.set(textarea, editKey)
-    waiting.signal.addEventListener('abort', () => waitingBoxes.delete(textarea))
-    const options = { capture: true, signal: waiting.signal }
-    document.addEventListener('keydown', onUse, options)
-    // By then the press has moved the focus.
-    document.addEventListener('pointerup', onUse, options)
-  }
-  return () => waiting.abort()
+  // The tab pressed to come back can hold the focus; a button beside the document was chosen after that.
+  const scope = textarea.closest(`[${EDITOR_PARK_SCOPE_ATTR}]`)
+  return !typingFocusTarget() && !scope?.contains(active)
 }

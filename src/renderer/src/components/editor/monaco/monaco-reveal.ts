@@ -1,6 +1,6 @@
 import type React from 'react'
 import type { editor } from 'monaco-editor'
-import { dropNoteEditCaretsWaitingIn } from '@/components/diff-comments/note-edit-focus'
+import { markDocumentTouched } from '@/components/diff-comments/note-edit-focus'
 import { computeMonacoRevealRange } from './monaco-reveal-range'
 
 export const MAX_REVEAL_CONTENT_WAIT_FRAMES = 120
@@ -34,7 +34,7 @@ export function performReveal(
   const shouldHighlight = matchLength > 0
   const takesFocus = canFocus?.() !== false
   if (takesFocus) {
-    dropNoteEditCaretsWaitingIn(ed.getContainerDomNode())
+    markDocumentTouched(ed.getContainerDomNode())
   }
 
   ed.setPosition({ lineNumber: range.startLineNumber, column: range.startColumn })
