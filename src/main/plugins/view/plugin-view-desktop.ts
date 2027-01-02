@@ -263,6 +263,9 @@ export function createPluginViewDesktop(deps: PluginViewDesktopDeps): PluginView
                     PluginShotResult,
                     'actions'
                   >)
+                : {}),
+              ...(drawn.openedPage
+                ? ({ openedPage: true } satisfies AddedReplyField<PluginShotResult, 'openedPage'>)
                 : {})
             }
           } finally {

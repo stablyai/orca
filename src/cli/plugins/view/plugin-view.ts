@@ -39,6 +39,7 @@ export type PluginShotSaved = {
   pendingRequests?: number
   actions?: PluginShotActResult[]
   restored?: boolean
+  openedPage?: true
   /** `--scenario`: a CLI-rendered scenario tree, drawn apart from the plugin. */
   replay?: true
   scenario?: string
@@ -127,7 +128,8 @@ async function shoot(
     errors: reply.errors,
     ...(reply.pendingRequests === undefined ? {} : { pendingRequests: reply.pendingRequests }),
     ...(reply.actions ? { actions: reply.actions } : {}),
-    ...(reply.restored === undefined ? {} : { restored: reply.restored })
+    ...(reply.restored === undefined ? {} : { restored: reply.restored }),
+    ...(reply.openedPage ? { openedPage: true as const } : {})
   }
 }
 
@@ -174,6 +176,7 @@ export function formatPluginShot(shot: PluginShotSaved, requestedTheme?: string)
     ...(shot.restored === false
       ? ['  note: the panel reloaded during --act, so its acted state was not put back.']
       : []),
+    ...(shot.openedPage ? ['  note: opened the plugin page to capture it.'] : []),
     ...shot.errors.map((error) => `  error: ${error}`)
   ].join('\n')
 }

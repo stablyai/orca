@@ -62,7 +62,7 @@ export function PluginPage({
         className="flex min-h-0 flex-1 flex-col overflow-hidden"
         // `orca plugin shot` captures this rect for full-page plugins too.
         data-plugin-panel-surface={tabKey}
-        style={captureWidth === null ? undefined : { width: captureWidth }}
+        style={captureWidth === null ? undefined : { width: captureWidth, maxWidth: '100%' }}
       >
         <PluginPanel key={tabKey} tabKey={tabKey} page />
       </div>

@@ -136,6 +136,8 @@ export type PluginViewDrawnPanel = {
   subscribed?: boolean
   /** An editor capture's guest, exactly: other tabs of the same editor share its URL. */
   guestContentsId?: number
+  /** A page-panel capture opened the page because it was not already showing. */
+  openedPage?: true
 }
 
 export type PluginViewReply =
