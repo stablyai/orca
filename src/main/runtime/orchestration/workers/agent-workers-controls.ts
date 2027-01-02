@@ -66,6 +66,8 @@ function createReportDeps({
     notify: (...report) => mail.orchestrationMailboxNotifications.notifyWorkerReport(...report),
     retryGoneReport: (dispatchId, retry) =>
       mail.mailPointerRepointScheduler.retryGoneReport(dispatchId, retry),
+    retryRestReport: (dispatchId, retry) =>
+      mail.mailPointerRepointScheduler.retryRestReport(dispatchId, retry),
     ...coordinatorMailboxDeps(
       () => orchestration.openedDb,
       (mailbox) => mail.orchestrationMailboxDeliveryTarget.resolveTerminal(mailbox)

@@ -80,6 +80,9 @@ type StoredRest = RestReport & {
   heldRunMail?: HeldRunMail
 }
 
+/** `unsaved`: the coordinator should hear of it, but the report could not be written. */
+type ReportSent = boolean | 'unsaved'
+
 /** Edges only observe; whether and how the coordinator hears of it is decided below.
  *  Callers have checked the observation is current. True when a report of this rest is in mail. */
 export function observeWorker(
@@ -100,6 +103,8 @@ export function observeWorker(
   ) {
     return false
   }
+  // Whatever it does now, an earlier rest still waiting to be saved is over.
+  deps.retryRestReport?.(dispatchId, null)
   if (observation.presence === 'working') {
     observeWorkerWorking(db, target, observation.newTurn === true)
     return false
@@ -122,10 +127,11 @@ export function observeWorker(
         }
         return { ...row, changed: false }
       }
-      const stored = reconcileWorkerReport(db, target, row, {
-        ...deps,
-        notify: (...mail) => woken.push(mail)
-      })
+      const stored =
+        reconcileWorkerReport(db, target, row, {
+          ...deps,
+          notify: (...mail) => woken.push(mail)
+        }) === true
       if (observation.keepUsageLimitDeadline && !stored) {
         throw new Error('The chat exit report could not replace its usage-limit deadline')
       }
@@ -134,7 +140,7 @@ export function observeWorker(
     woken.forEach((mail) => deps.notify(...mail))
     return typeof pendingOrSent === 'boolean'
       ? pendingOrSent
-      : reconcileWorkerReport(db, target, pendingOrSent, deps)
+      : reconcileWorkerReport(db, target, pendingOrSent, deps) === true
   }
   const { rest, unreported } = observation
   const quiet = typeof unreported === 'function' ? unreported(current) : unreported
@@ -143,20 +149,35 @@ export function observeWorker(
     confirmUnknownWorkerStart(db, dispatchId)
   }
   // Seen again, an undecided rest is decided again: what held it back may have cleared.
-  const sent = reconcileWorkerReport(
-    db,
-    target,
-    nextWorkerPresence(current, {
-      presence: awaitsAPerson(rest.reason) ? 'prompt' : 'resting',
-      fence: observation.fence,
-      report: quiet ? null : storedReport(rest, observation)
-    }),
-    deps,
-    observation.endInferred
-  )
+  const record = (worker: WorkerTurnStopDispatch) =>
+    reconcileWorkerReport(
+      db,
+      worker,
+      nextWorkerPresence(current, {
+        presence: awaitsAPerson(rest.reason) ? 'prompt' : 'resting',
+        fence: observation.fence,
+        report: quiet ? null : storedReport(rest, observation)
+      }),
+      deps,
+      observation.endInferred
+    )
+  let sent: ReportSent = 'unsaved'
+  try {
+    sent = record(target)
+  } catch (error) {
+    console.warn('[orchestration] failed to save a worker rest', dispatchId, error)
+  }
+  if (sent === 'unsaved') {
+    // Nothing else tells of this rest again, so a full disk or a locked database must not lose it.
+    // `current` stays right for that: whatever the worker does next drops the retry.
+    deps.retryRestReport?.(dispatchId, async () => {
+      const worker = deps.getDb() === db ? currentWorkerTarget(db, dispatchId, false) : null
+      return worker !== null && record(worker) === 'unsaved'
+    })
+  }
   // One report per approval: an approval already reported under another rest is in mail too.
   return (
-    sent ||
+    sent === true ||
     (rest.approval !== undefined &&
       target.kind === 'local' &&
       db.inbox.getMessageById(approvalReportId(dispatchId, rest.approval.approvalId)) !== undefined)
@@ -174,7 +195,9 @@ export function reconsiderWorkerRest(
   const row = readWorkerPresence(db, dispatchId)
   // A gone report names how its Dispatch settled, so it is still owed once the Dispatch closed.
   const target = row?.report ? currentWorkerTarget(db, dispatchId, row.presence === 'gone') : null
-  return row && target ? reconcileWorkerReport(db, target, { ...row, changed: false }, deps) : false
+  return row && target
+    ? reconcileWorkerReport(db, target, { ...row, changed: false }, deps) === true
+    : false
 }
 
 /** A wait that ended without taking coordinator mail no longer holds back the worker's rest. */
@@ -255,7 +278,7 @@ function reconcileWorkerReport(
   row: WorkerPresenceRow & { changed: boolean },
   deps: WorkerTurnStopReportDeps,
   endInferred = false
-): boolean {
+): ReportSent {
   const dispatchId = workerTurnStopDispatchId(target)
   const keep = () => (row.changed && writeWorkerPresence(db, dispatchId, row), false)
   const decided = (mailCount: number | undefined): WorkerPresenceRow => ({
@@ -317,7 +340,7 @@ function reconcileWorkerReport(
   const sent = sendWorkerReport(db, target, rest, id, deps, () =>
     writeWorkerPresence(db, dispatchId, decided(finishedMail))
   )
-  return sent || keep()
+  return sent || keep() || 'unsaved'
 }
 
 /** A build before the presence table may already have told the coordinator of this rest, by its own key.
