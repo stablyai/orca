@@ -125,8 +125,19 @@ export function DynamicAgentIcon({
       )
     ) ??
     customAcpAgentIcon(localConfig)
-  const fallbackLetter = recomputeOn([agentsVersion, agent, label, localConfig?.name], () =>
-    (label ?? localConfig?.name ?? getAgentLabel(agent)).charAt(0).toUpperCase()
+  const fallbackLetter = recomputeOn(
+    [agentsVersion, agent, executionHostId, label, localConfig?.name, view],
+    () =>
+      (
+        label ??
+        getAgentLabel(
+          agent,
+          executionHostId,
+          executionHostId ? readRuntimeStatusesForView(view) : undefined
+        )
+      )
+        .charAt(0)
+        .toUpperCase()
   )
   if (resolvedIcon) {
     return (
