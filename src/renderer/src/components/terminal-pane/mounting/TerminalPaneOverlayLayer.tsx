@@ -1,4 +1,4 @@
-import { memo, useCallback, useLayoutEffect, useMemo } from 'react'
+import { memo, useCallback, useId, useLayoutEffect, useMemo } from 'react'
 import { createWorktreePanePrewarm } from '@/lib/pane-manager/terminal-rendering/pane-webgl-prewarm'
 import { useShallow } from '@/store/shallow'
 import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
@@ -14,6 +14,10 @@ import {
   shouldMountBackgroundWorktreeTab,
   withUnadmittedMountTabIds
 } from '@/store/terminals/mounting/background-terminal-worktree-mount'
+import {
+  forgetChatLayer,
+  reportChatLayerTabs
+} from '../../native-chat/pane/routing/native-chat-closed-tab-release'
 import { useNativeChatToggleShortcut } from '../../native-chat/pane/routing/use-native-chat-toggle-shortcut'
 import { RetainedPaneHost } from '../../tab-group/retained-pane/RetainedPaneHost'
 import { TerminalOverlaySlot } from './TerminalOverlaySlot'
@@ -122,6 +126,16 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
     }
     return entries
   }, [groupActiveTabById, unifiedTabs])
+
+  const layerId = useId()
+  // Keyed by unified tab ids so title/status updates do not re-report every owned tab.
+  const ownedKey = [...assignments.values()].map((entry) => entry.unifiedTabId).join('\n')
+  const ownedTabIds = useMemo(() => new Set(ownedKey ? ownedKey.split('\n') : []), [ownedKey])
+  useLayoutEffect(() => {
+    reportChatLayerTabs(layerId, worktreeId, ownedTabIds)
+  }, [layerId, ownedTabIds, worktreeId])
+  // A removed workspace unmounts its layer without a tab-set change.
+  useLayoutEffect(() => () => forgetChatLayer(layerId, worktreeId), [layerId, worktreeId])
 
   const activeTerminalTabId = useMemo(() => {
     if (!activeGroupId) {
