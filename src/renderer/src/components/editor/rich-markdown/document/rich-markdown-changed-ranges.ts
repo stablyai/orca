@@ -86,7 +86,9 @@ export function passageAfterTransactions(
   const end = Math.max(start, positionAfterTransactions(transactions, to, -1))
   const words = transactions[0].before.textBetween(from, to, '\n')
   const { doc } = transactions.at(-1) ?? transactions[0]
-  return doc.textBetween(start, end, '\n') === words ? { from: start, to: end } : null
+  // A full reload leaves the editor's own last line out and adds it again, so a place in it is counted twice.
+  const isSame = end <= doc.content.size && doc.textBetween(start, end, '\n') === words
+  return isSame ? { from: start, to: end } : null
 }
 
 /** The document that `setContent` makes of `markdown`, with lists repaired as on the first load. */
