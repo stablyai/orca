@@ -31,6 +31,7 @@ import { MobileBotPermissionsPage } from './MobileBotPermissionsPage'
 import { MobileBotIdentityPage } from './MobileBotIdentityPage'
 import { MobileBotAgentPage } from './MobileBotAgentPage'
 import { MobileBotComputerPage } from './MobileBotComputerPage'
+import { useMobileBotPeopleSettings } from '../access/MobileBotPeople'
 import { MobileBotWhoCanAskPage } from '../access/MobileBotWhoCanAskPage'
 import { ensureBotHomeChat } from '../core/host-bots-read'
 import { useMobileBotConnectorSettings } from '../connectors/MobileBotConnectors'
@@ -167,9 +168,15 @@ export function MobileBotSettingsTab(props: {
         />
       ) : null
   }
-  // In the desktop's order within each group: Access is Connectors, Who can ask, Tools, then Skills.
+  const people = useMobileBotPeopleSettings(bot, {
+    banner: offlineBanner,
+    page,
+    setPage,
+    back: backToSettings
+  })
+  // In the desktop's order within each group: Access is People, Connectors, Who can ask, Tools, then Skills.
   const sharedFrom = useBotSharedFromSettings(drawn, { banner: offlineBanner, page, setPage })
-  const features = [sharedFrom, schedule, connectors, whoCanAsk, knows, sharing]
+  const features = [sharedFrom, schedule, people, connectors, whoCanAsk, knows, sharing]
 
   const upload = async (png: string): Promise<boolean> => {
     if (!props.client) {

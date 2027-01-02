@@ -130,3 +130,48 @@ it('applies the host-confirmed larkTopicMention value when one overlapping save 
   expect(isLarkTopicMentionSaving(BASE_BOT, APP_ID)).toBe(false)
   expect(readFlag()).toBe(true)
 })
+
+it('keeps the newest confirmed larkTopicMention value on out-of-order replies and shares pending state per app across remounted refs', async () => {
+  const APP_OTHER = 'cli_a1b2c3d4e5f60002'
+  const enableSave = updateBot(BASE_BOT, {
+    larkTopicMention: { appId: APP_ID, requireMentionInGroupTopics: true }
+  })
+  const disableSave = updateBot(BASE_BOT, {
+    larkTopicMention: { appId: APP_ID, requireMentionInGroupTopics: false }
+  })
+
+  // A remounted caller reading with a fresh BotRef sees the same in-flight save, scoped per app.
+  const remountedRef = { hostId: BASE_BOT.hostId, id: BASE_BOT.id }
+  expect(isLarkTopicMentionSaving(remountedRef, APP_ID)).toBe(true)
+  expect(isLarkTopicMentionSaving(remountedRef, APP_OTHER)).toBe(false)
+
+  // Newer disable save lands first; stale older enable reply lands second and must not overwrite it.
+  pendingUpdates[1]!.resolve({
+    ok: true,
+    result: {
+      bot: {
+        ...BASE_BOT,
+        larkApps: [{ appId: APP_ID, region: 'feishu', botName: 'Scout' }]
+      }
+    }
+  })
+  await disableSave
+  expect(isLarkTopicMentionSaving(remountedRef, APP_ID)).toBe(true)
+  expect(readFlag()).toBeUndefined()
+
+  pendingUpdates[0]!.resolve({
+    ok: true,
+    result: {
+      bot: {
+        ...BASE_BOT,
+        larkApps: [
+          { appId: APP_ID, region: 'feishu', botName: 'Scout', requireMentionInGroupTopics: true }
+        ]
+      }
+    }
+  })
+  await enableSave
+
+  expect(isLarkTopicMentionSaving(remountedRef, APP_ID)).toBe(false)
+  expect(readFlag()).toBeUndefined()
+})

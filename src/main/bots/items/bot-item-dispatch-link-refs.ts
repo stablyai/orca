@@ -52,6 +52,11 @@ const OP_LINK_BEHAVIOR: Record<BotItemsOp, BotItemsDispatchLinkBehavior> = {
   owedCommentAttachmentUploads: 'neutral',
   commentAttachmentUploads: 'neutral',
   prWatchByPr: 'neutral',
+  readMovingItems: 'neutral',
+  movedItemIds: 'neutral',
+  botCommentUploads: 'neutral',
+  openMovedCards: 'neutral',
+  takesMovedItems: 'neutral',
   prWatchArm: 'neutral',
   prWatchUpdate: 'neutral',
   prWatchMarkTerminal: 'neutral',
@@ -71,6 +76,8 @@ const OP_LINK_BEHAVIOR: Record<BotItemsOp, BotItemsDispatchLinkBehavior> = {
   ownerSnooze: 'write',
   markMailSent: 'write',
   forgetBot: 'write',
+  // Their workers run on the computer the bot came from.
+  writeMovedItems: 'write',
   // Writes that insert rows into item_links
   add: 'add',
   link: 'link',
