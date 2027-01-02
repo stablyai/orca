@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -252,6 +252,17 @@ describe('quoted executable override head (#62791)', () => {
   })
 })
 
+function resolvePosixShell(name: string): string | null {
+  if (process.platform === 'win32') {
+    return null
+  }
+  const result = spawnSync('/bin/sh', ['-c', 'command -v "$1"', 'sh', name], { encoding: 'utf8' })
+  const resolved = result.status === 0 ? result.stdout.trim() : ''
+  return resolved.startsWith('/') ? resolved : null
+}
+
+const livePosixShells = ['bash', 'zsh'].map((name) => ({ name, path: resolvePosixShell(name) }))
+
 describe('withCodexStartupImageCommand clipboard marker (#103899)', () => {
   it('scopes the clipboard marker and -c hide arg for full-path PowerShell Codex launches and leaves cmd/bare codex untouched', () => {
     const exeCmd = '"C:\\Program Files\\Codex\\codex.exe" --model gpt-5'
@@ -292,9 +303,8 @@ describe('withCodexStartupImageCommand clipboard marker (#103899)', () => {
     expect(withCodexStartupImageCommand('codex --model gpt-5', 'posix')).toBe('codex --model gpt-5')
   })
 
-  it.skipIf(process.platform === 'win32').each(['/bin/bash', '/bin/zsh'])(
-    'scopes SSH_CONNECTION and -c hide arg in live %s for a full path with a space',
-    (shellBin) => {
+  describe.each(livePosixShells)('in live $name', ({ path }) => {
+    it.skipIf(!path)('scopes SSH_CONNECTION and -c hide arg for a full path with a space', () => {
       const root = mkdtempSync(join(tmpdir(), 'orca-codex-clip-'))
       try {
         const binDir = join(root, 'Codex With Space')
@@ -316,7 +326,7 @@ describe('withCodexStartupImageCommand clipboard marker (#103899)', () => {
 
         const run = (extraEnv: Record<string, string>) =>
           execFileSync(
-            shellBin,
+            path!,
             ['-c', `${wrapped}; printf "PARENT_SSH=%s\\n" "\${SSH_CONNECTION-__UNSET__}"`],
             {
               env: { PATH: process.env.PATH ?? '/usr/bin:/bin', ...extraEnv },
@@ -370,6 +380,6 @@ describe('withCodexStartupImageCommand clipboard marker (#103899)', () => {
       } finally {
         rmSync(root, { recursive: true, force: true })
       }
-    }
-  )
+    })
+  })
 })

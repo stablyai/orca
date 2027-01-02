@@ -5,7 +5,11 @@ import {
   buildAgentDraftLaunchPlan,
   buildAgentStartupPlan
 } from '#shared/agent-launch/startup/tui-agent-startup'
-import { createSequencedSetupAgentCommands } from '#shared/agent-launch/startup/setup-agent-sequencing'
+import { unwrapCodexStartupImageCommand } from '#shared/agent-launch/startup/codex-startup-image-command'
+import {
+  createSequencedSetupAgentCommands,
+  SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV
+} from '#shared/agent-launch/startup/setup-agent-sequencing'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { CMD_EXE_COMMAND_LINE_MAX_CHARS } from '../../../providers/shell-launch/windows/shell-args'
@@ -565,4 +569,101 @@ it('wraps full-path Codex launches for the clipboard marker even without inline 
     getSettings: () => hooksOff
   })
   expect(cmdLaunch.spawnOptions.command).toBe(fullPath)
+})
+
+it('wraps setup-sequenced full-path Codex launches using the gate shell without re-escaping prompts', async () => {
+  stubPlatform('linux')
+  const rawPosix = "'/opt/Codex App/codex' --model gpt-5 'say \"hi\"'"
+  const posixSetup = createSequencedSetupAgentCommands({
+    runnerScriptPath: '/repo/setup.sh',
+    startupCommand: rawPosix,
+    launchAgent: 'codex',
+    platform: 'posix'
+  })
+  const posixLaunch = await assemble({
+    args: { cols: 80, rows: 24, launchAgent: 'codex' },
+    launchCommand: posixSetup.startupCommand,
+    env: { ...posixSetup.startupEnv },
+    headlessHost: true,
+    getSettings: () => hooksOff
+  })
+  expect(posixLaunch.spawnOptions.command).toBe(posixSetup.startupCommand)
+  const wrappedPosix = posixLaunch.spawnOptions.env?.[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]
+  expect(wrappedPosix).toContain('ORCA_REMOTE_VIEWER_CLIPBOARD')
+  expect(wrappedPosix).toContain('127.0.0.1 0 127.0.0.1 0')
+  expect(wrappedPosix).not.toContain('KITTY_WINDOW_ID')
+  expect(unwrapCodexStartupImageCommand(wrappedPosix!)).toBe(rawPosix)
+
+  const remoteLaunch = await assemble({
+    args: { cols: 80, rows: 24, launchAgent: 'codex', connectionId: 'ssh-1' },
+    launchCommand: posixSetup.startupCommand,
+    env: { ...posixSetup.startupEnv },
+    headlessHost: true,
+    getSettings: () => hooksOff
+  })
+  expect(remoteLaunch.spawnOptions.env?.[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]).toBe(rawPosix)
+
+  stubPlatform('win32')
+  gitBash.setGitBashAvailabilityCacheForTests(false)
+  for (const [override, expectedPrompt] of [
+    ['"C:\\Program Files\\Codex\\codex.exe"', '\'say \\"hello\\" & go\''],
+    ['"C:\\Program Files\\Codex\\codex.cmd"', '\'"say ""hello"" & go"\'']
+  ] as const) {
+    const plan = buildAgentStartupPlan({
+      agent: 'codex',
+      prompt: 'say "hello" & go',
+      cmdOverrides: { codex: override },
+      platform: 'win32',
+      shell: 'powershell',
+      agentArgs: '--model gpt-5'
+    })
+    assert(plan)
+    const winSetup = createSequencedSetupAgentCommands({
+      runnerScriptPath: 'C:\\repo\\setup.cmd',
+      startupCommand: plan.launchCommand,
+      launchAgent: 'codex',
+      platform: 'windows'
+    })
+    const expectedInner = winSetup.startupEnv![SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]
+    expect(expectedInner).toContain(expectedPrompt)
+
+    const psLaunch = await assemble({
+      args: { cols: 80, rows: 24, launchAgent: 'codex' },
+      launchCommand: winSetup.startupCommand,
+      env: { ...winSetup.startupEnv },
+      headlessHost: true,
+      getSettings: () => hooksOff
+    })
+    expect(psLaunch.spawnOptions.command).toBe(winSetup.startupCommand)
+    const wrappedPs = psLaunch.spawnOptions.env?.[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]
+    expect(wrappedPs).toContain('$orcaClip')
+    expect(wrappedPs).toContain('@orcaClipArgs')
+    expect(wrappedPs).not.toContain('$orcaKitty')
+    expect(wrappedPs).toContain(expectedPrompt)
+    expect(unwrapCodexStartupImageCommand(wrappedPs!)).toBe(expectedInner)
+  }
+
+  const cmdGateSetup = createSequencedSetupAgentCommands({
+    runnerScriptPath: 'C:\\repo\\setup.cmd',
+    startupCommand: '"C:\\Program Files\\Codex\\codex.exe" --model gpt-5',
+    launchAgent: 'codex',
+    platform: 'windows'
+  })
+  const cmdGateLaunch = await assemble({
+    args: { cols: 80, rows: 24, launchAgent: 'codex' },
+    launchCommand: cmdGateSetup.startupCommand,
+    env: { ...cmdGateSetup.startupEnv },
+    shellOverride: 'cmd.exe',
+    headlessHost: true,
+    getSettings: () => hooksOff
+  })
+  expect(cmdGateLaunch.spawnOptions.command).toBe(cmdGateSetup.startupCommand)
+  const wrappedCmdGate = cmdGateLaunch.spawnOptions.env?.[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]
+  expect(wrappedCmdGate).toContain('$orcaClip')
+  expect(wrappedCmdGate).toContain(
+    'try { & "C:\\Program Files\\Codex\\codex.exe" @orcaClipArgs --model gpt-5 } finally {'
+  )
+  expect(unwrapCodexStartupImageCommand(wrappedCmdGate!)).toBe(
+    '& "C:\\Program Files\\Codex\\codex.exe" --model gpt-5'
+  )
 })
