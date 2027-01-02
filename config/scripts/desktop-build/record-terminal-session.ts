@@ -90,7 +90,7 @@ const attach = (client: DaemonClient, sessionId: string): Promise<unknown> =>
     cols: 120,
     rows: 30,
     cwd: home,
-    env: { PS1: 'ready> ' },
+    env: {},
     shellOverride: '/bin/sh'
   })
 
@@ -104,7 +104,8 @@ async function recordSession(): Promise<void> {
   const client = await connect()
   for (const sessionId of SHELLS) {
     await attach(client, sessionId)
-    await until('its prompt', () => output.get(sessionId)?.includes('ready> ') === true)
+    // Any prompt: a login profile may replace PS1.
+    await until('a prompt', () => Boolean(output.get(sessionId)))
   }
   for (const key of 'echo') {
     await type(client, 'first', key, key)

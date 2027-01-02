@@ -4309,7 +4309,6 @@ F 36 4 b0 - 316:1
 F 36 56 b0 - 1630:5
 F 36 32 b0 - 589:5
 F 36 32 o0 - 589:5
-F 1224 2 b0 - 118:24
 F 36 43 b0 - 795:5
 F 36 43 o0 - 795:5
 F 36 67 b0 - 809:72
@@ -4320,6 +4319,7 @@ F 1277 4 b0 - 63:3
 F 1295 25 b0 - 240:30
 F 1262 1 b0 - 15:18
 F 1260 12 b0 - 66:5
+F 1224 2 b0 - 118:24
 F 1216 11 b0 - 220:3
 F 1092 12 b0 - 166:3
 F 1295 16 b0 - 96:37
@@ -5292,17 +5292,17 @@ F 1516 5 e0 - 57:3
 F 1516 5 b0 - 57:3
 M 1517 src/shared/worktree/visibility/external-worktree-inbox.ts
 F 1517 0 b0 - 1:1
-M 1518 src/main/workspaces/catalog/folder-upgrade-worktree-path.ts
+M 1518 src/main/native-chat/agent-session-journal/writing/journal-write-guards.ts
 F 1518 0 b0 - 1:1
-M 1519 src/main/workspaces/catalog/path-equal-worktree-rows.ts
+M 1519 src/main/workspaces/catalog/folder-upgrade-worktree-path.ts
 F 1519 0 b0 - 1:1
-M 1520 src/main/workspaces/catalog/worker/worktree-catalog-worker-protocol.ts
+M 1520 src/main/workspaces/catalog/path-equal-worktree-rows.ts
 F 1520 0 b0 - 1:1
-M 1521 src/main/workspaces/catalog/worker/worktree-catalog-worker-entry.ts
+M 1521 src/main/workspaces/catalog/worker/worktree-catalog-worker-protocol.ts
 F 1521 0 b0 - 1:1
-F 698 8 b0 - 107:1
-M 1522 src/main/native-chat/agent-session-journal/writing/journal-write-guards.ts
+M 1522 src/main/workspaces/catalog/worker/worktree-catalog-worker-entry.ts
 F 1522 0 b0 - 1:1
+F 698 8 b0 - 107:1
 F 1511 14 b0 - 207:26
 F 1510 5 b0 - 85:3
 F 1511 24 b0 - 209:26
@@ -5949,96 +5949,96 @@ F 1511 6 o1 - 102:1
 F 1511 6 b0 - 102:1
 F 1511 18 b0 - 248:22
 F 1811 8 b0 - 150:20
-F 1521 3 b0 - 127:22
+F 1522 3 b0 - 127:22
+F 1522 4 b0 - 34:19
 F 1811 11 b0 - 163:11
+F 1522 4 o0 - 34:19
 F 1811 3 b0 - 186:1
 F 1811 3 o0 - 186:1
-F 1521 4 b0 - 34:19
+F 1519 1 o0 - 1:1
 F 1810 2 o0 - 18:14
 F 1810 3 b0 - 50:3
-F 1521 4 o0 - 34:19
+F 1522 6 b0 - 61:7
 F 805 5 b0 - 50:3
-F 1518 1 o0 - 1:1
+F 1520 1 b0 - 18:1
 F 1724 1 b0 - 54:1
-F 1724 2 b0 - 72:1
-F 1521 6 b0 - 61:7
-F 1692 1 b0 - 98:1
-F 1519 1 b0 - 18:1
 F 426 3 b0 - 246:1
 F 426 12 b0 - 127:1
-M 1812 src/main/runtime/agent-session/records/agent-session-record-lineage.ts
-F 1812 0 b0 - 121:1
-M 1813 src/main/git/worktrees/catalog/worktree-path-comparison.ts
-F 1813 2 b0 - 130:1
+F 1724 2 b0 - 72:1
+M 1812 src/main/git/worktrees/catalog/worktree-path-comparison.ts
+F 1812 2 b0 - 130:1
+F 1692 1 b0 - 98:1
+F 1812 1 b0 - 12:1
+F 188 7 b0 - 176:1
+F 1812 5 b0 - 59:1
+F 1812 4 b0 - 44:1
+F 1812 3 o1 - 25:1
+F 1812 3 b0 - 25:1
+M 1813 src/main/runtime/agent-session/records/agent-session-record-lineage.ts
+F 1813 0 b0 - 121:1
+F 188 3 b0 - 18:1
 F 1691 1 b0 - 58:1
 F 1691 2 b0 - 36:1
-F 1813 1 b0 - 12:1
-F 188 7 b0 - 176:1
-F 1813 5 b0 - 59:1
-F 1813 4 b0 - 44:1
-F 1813 3 o1 - 25:1
-F 1813 3 b0 - 25:1
-F 1691 7 b0 - 48:38
-F 188 3 b0 - 18:1
-F 1692 5 b0 - 71:1
-F 1692 4 b0 - 60:1
-F 1519 4 b0 - 50:7
+F 1520 4 b0 - 50:7
 M 1814 src/shared/worktree/visibility/ownership.ts
 F 1814 0 b0 - 30:1
 M 1815 src/shared/worktree/paths/configured-worktree-base-path.ts
 F 1815 1 b0 - 25:1
-F 1182 4 b0 - 376:1
 F 1814 4 b0 - 80:1
-F 1182 3 b0 - 320:1
 F 1815 2 b0 - 18:1
-M 1816 src/main/runtime/agent-session/records/agent-session-store-state.ts
-F 1816 0 b0 - 172:1
-F 1816 5 b0 - 159:1
 F 1815 0 b0 - 10:1
-F 1812 2 b0 - 126:5
-M 1817 src/main/runtime/agent-session/records/agent-session-sender-identity-revision.ts
-F 1817 0 b0 - 10:1
-F 1812 1 b0 - 108:1
 F 188 8 b0 - 143:1
-F 1692 6 b0 - 173:1
+F 1691 7 b0 - 48:38
 F 1814 3 b0 - 70:1
-M 1818 src/main/runtime/agent-session/records/agent-session-background-meta.ts
-F 1818 0 b0 - 68:1
-F 1818 4 b0 - 42:1
 F 1814 5 b0 - 87:1
-F 1818 5 b0 - 46:1
-F 1690 1 b0 - 125:1
-F 1690 11 b0 - 20:14
+F 1692 5 b0 - 71:1
+F 1692 4 b0 - 60:1
 F 1814 15 b0 - 60:25
-F 1812 3 b0 - 141:5
-F 1690 2 b0 - 117:1
-F 1553 2 b0 - 31:1
-F 1553 3 b0 - 80:1
 F 1515 3 b0 - 60:1
-F 1521 8 o1 - 71:40
-F 1521 8 o0 - 71:40
+F 1522 8 o1 - 71:40
+F 1522 8 o0 - 71:40
 F 1514 3 b0 - 194:1
 F 1513 1 b0 - 46:1
-F 1811 13 b0 - 167:14
-F 1521 9 e0 - 76:70
-F 1521 9 b0 - 76:70
+F 1182 4 b0 - 376:1
+F 1182 3 b0 - 320:1
+F 1522 9 e0 - 76:70
+M 1816 src/main/runtime/agent-session/records/agent-session-store-state.ts
+F 1816 0 b0 - 172:1
+F 1522 9 b0 - 76:70
+F 1816 5 b0 - 159:1
+F 1813 2 b0 - 126:5
+M 1817 src/main/runtime/agent-session/records/agent-session-sender-identity-revision.ts
+F 1817 0 b0 - 10:1
 F 1513 8 b0 - 88:10
+F 1813 1 b0 - 108:1
 F 1513 2 o1 - 29:1
 F 1513 2 b0 - 29:1
 F 1814 1 b0 - 108:1
 F 1516 1 b0 - 34:1
-F 728 15 b0 - 266:40
 F 1814 8 b0 - 263:1
+F 1692 6 b0 - 173:1
 F 1814 9 b0 - 280:1
+M 1818 src/main/runtime/agent-session/records/agent-session-background-meta.ts
+F 1818 0 b0 - 68:1
 F 1814 10 b0 - 299:1
+F 1818 4 b0 - 42:1
+F 1818 5 b0 - 46:1
+F 1690 1 b0 - 125:1
 M 1819 src/shared/worktree/metadata/display-name-provenance.ts
 F 1819 0 b0 - 9:1
+F 1690 11 b0 - 20:14
 F 188 19 o1 - 244:1
 F 188 19 b0 - 244:1
 M 1820 src/shared/worktree/visibility/worktree-visibility-resolution.ts
 F 1820 0 b0 - 14:1
+F 1813 3 b0 - 141:5
 F 1515 2 b0 - 75:1
-F 1521 2 b0 - 126:16
+F 1690 2 b0 - 117:1
+F 1553 2 b0 - 31:1
+F 1553 3 b0 - 80:1
+F 1522 2 b0 - 126:16
+F 1811 13 b0 - 167:14
+F 728 15 b0 - 266:40
 F 1724 5 b0 - 175:28
 M 1821 src/main/native-chat/agent-session-journal/history-import/journal-domain-import-rows.ts
 F 1821 0 b0 - 27:1
@@ -6503,8 +6503,6 @@ M 1862 src/main/pty/shell-startup/chromium-crashpad-pipe-env.ts
 F 1862 0 b0 - 7:1
 F 603 2 b0 - 8:1
 F 1020 0 b0 - 51:1
-F 603 5 e0 - 13:54
-F 603 5 b0 - 13:54
 F 599 1 b0 - 178:1
 F 599 12 e0 - 184:39
 F 599 12 b0 - 184:39
@@ -7337,14 +7335,10 @@ F 1928 119 b0 - 3816:3
 F 1897 18 b0 - 448:3
 F 1897 19 b0 - 457:3
 F 1928 186 b0 - 274:43
-F 1916 1 b0 - 10:1
 F 1902 9 b0 - 151:3
+F 1916 1 b0 - 10:1
 F 1843 4 b0 - 36:34
-F 293 1 b0 - 119:1
-F 293 3 b0 - 132:1
-F 293 2 b0 - 26:1
-F 294 2 o1 - 56:1
-F 294 2 b0 - 56:1
+F 274 5 b0 - 153:1
 F 1931 10 o1 - 353:3
 F 1931 10 b0 - 353:3
 F 1931 3 o1 - 32:1
@@ -7709,6 +7703,7 @@ F 1954 6 b0 - 219:1
 F 58 6 b0 - 113:30
 F 39 98 b0 - 384:29
 F 23 95 b0 - 1967:5
+F 1954 7 b0 - 226:1
 F 1954 5 b0 - 212:1
 F 1954 10 b0 - 264:1
 F 1954 11 b0 - 277:1
@@ -7880,12 +7875,17 @@ F 82 4 b0 - 42:1
 F 558 8 b0 - 200:3
 F 650 13 b0 - 87:24
 F 439 29 b0 - 82:81
-F 376 22 b0 - 266:3
-F 376 12 b0 - 197:3
+F 712 14 b0 - 181:25
+F 712 13 b0 - 161:20
+F 712 13 o0 - 161:20
 F 712 11 b0 - 147:25
 F 711 4 b0 - 25:12
 F 647 4 b0 - 12:1
 F 570 11 b0 - 113:3
+F 650 8 b0 - 290:14
+F 376 6 o1 - 133:3
+F 376 6 b0 - 133:3
+F 376 12 b0 - 197:3
 F 376 24 b0 - 294:3
 F 376 32 b0 - 300:30
 F 42 183 b0 - 3947:26
@@ -7923,6 +7923,11 @@ F 1963 1 b0 - 91:1
 F 1963 1 o0 - 91:1
 F 1963 3 b0 - 38:1
 F 1963 4 o0 - 38:1
+F 1963 10 b0 - 70:23
+F 1963 10 o0 - 70:23
+F 443 5 b0 - 88:3
+F 1963 2 o0 - 91:1
+F 1963 0 o0 - 20:1
 F 372 14 o1 - 313:3
 F 372 14 b0 - 313:3
 F 372 15 b0 - 317:3
@@ -7941,6 +7946,16 @@ M 1964 src/main/daemon/provider-relay/provider-relay-bounded-wait.ts
 F 1964 1 b0 - 6:23
 F 42 213 b0 - 3999:20
 F 376 38 b0 - 300:56
+F 42 7 b0 - 728:1
+F 1963 7 b0 - 14:14
+F 1963 5 b0 - 27:46
+F 1963 9 b0 - 16:12
+F 522 26 b0 - 298:3
+F 522 26 o0 - 298:3
+F 522 34 b0 - 200:29
+F 406 13 b0 - 112:3
+F 406 13 o0 - 112:3
+F 1963 11 b0 - 84:5
 F 448 6 b0 - 30:3
 F 646 15 b0 - 148:33
 F 287 6 b0 - 49:3
@@ -7950,13 +7965,7 @@ F 581 3 b0 - 79:3
 F 572 5 b0 - 75:3
 F 580 13 b0 - 205:23
 F 574 12 b0 - 163:3
-F 712 14 b0 - 181:25
-F 712 13 b0 - 161:20
-F 712 13 o0 - 161:20
-F 42 7 b0 - 728:1
 F 249 9 b0 - 120:3
-F 712 21 b0 - 293:21
-F 240 5 b0 - 274:1
 F 240 5 o0 - 274:1
 F 239 7 b0 - 40:1
 F 240 11 o0 - 85:1
@@ -7970,7 +7979,7 @@ F 240 9 b0 - 60:1
 F 228 10 b0 - 216:3
 F 227 4 b0 - 60:23
 F 240 8 b0 - 46:1
-F 712 24 b0 - 158:52
+F 711 6 b0 - 49:13
 F 711 3 b0 - 20:18
 F 647 1 b0 - 43:1
 F 647 2 b0 - 35:1
