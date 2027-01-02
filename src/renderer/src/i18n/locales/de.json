@@ -23097,6 +23097,7 @@
       "ZoomOverlay": {
         "uiZoom": "Oberflächenzoom",
         "editorZoom": "Editorzoom",
+        "chatZoom": "Chatzoom",
         "terminalZoom": "Terminalzoom"
       },
       "issueCopy": {
@@ -28495,6 +28496,10 @@
     "stalledDetail": "Orca hat das Fenster nach einem Absturz neu geladen, aber der Ladevorgang wurde nie abgeschlossen.",
     "crashLoopDetail": "Orca hat {{recoveryCount}} Mal in Folge erfolglos versucht, die App wiederherzustellen.",
     "driverFallback": "Wenn das nicht hilft, liegt die Ursache meist beim Grafiktreiber.",
+    "childrenEndedDetail": "Möglicherweise beendet eine Sicherheitssoftware oder die App, mit der Orca geöffnet wurde, die Prozesse von Orca.",
+    "childrenEndedRestart": "Starte Orca neu. Wenn das nicht hilft, beende Orca und öffne es über das Startmenü. Beim Neustart werden alle Orca-Fenster geschlossen.",
+    "childrenEndedRestartFailed": "Orca konnte nicht neu gestartet werden. Beende Orca und öffne es dann über das Startmenü.",
+    "childrenEndedReopen": "Beende Orca und öffne es dann über das Startmenü.",
     "genericDetail": "Die Ursache ist häufig ein Problem mit dem Grafiktreiber oder der Installation. Neu laden, um es erneut zu versuchen, oder Orca beenden und neu starten.",
     "title": "Orca kann weiterhin nicht geladen werden",
     "stalledMessage": "Das App-Fenster reagierte beim Neuladen nach einem Absturz nicht mehr.",
@@ -35299,6 +35304,8 @@
       "openFileFailed": "Der Ordner von {{name}} konnte nicht geöffnet werden.",
       "accountChecking": "Wird geprüft…",
       "noHome": "Seele und Gedächtnis von {{name}} können hier nicht geöffnet werden. Sie bleiben in seinem Ordner unter {{path}}.",
+      "noHomeShared": "Seele und Gedächtnis von {{name}} können hier nicht geöffnet werden.",
+      "notYours": "Du kannst die Einstellungen von {{name}} nicht ändern.",
       "unreadOffline": "{{file}} lässt sich öffnen, sobald {{host}} wieder erreichbar ist.",
       "itemsStale": {
         "days": "{{days}} Tage",
@@ -36647,7 +36654,8 @@
       "everyone": "Alle, die {{name}} haben",
       "note": "Sie können alles lesen und mitschreiben.",
       "share": "Chat teilen",
-      "failed": "Die Freigabe dieses Chats konnte nicht geändert werden"
+      "failed": "Die Freigabe dieses Chats konnte nicht geändert werden",
+      "ended": "„{{title}}“ wird nicht mehr mit dir geteilt."
     }
   },
   "plugins": {

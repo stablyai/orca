@@ -16352,7 +16352,7 @@
           "notServing": "Orca 無法確認 {{host}} 上的 Orca 伺服器是否有回應。",
           "programMissing": "Orca 伺服器未在 {{host}} 上執行，因為其檔案遺失或無法讀取。連線即可重新安裝。",
           "hostDiskFull": "Orca 伺服器未在 {{host}} 上執行，因為該主機的磁碟已滿。請釋放空間，然後重新連線。",
-          "hostNoWrite": "Orca 伺服器未在 {{host}} 上執行，因為 Orca 無法寫入該主機上的 Orca 資料夾。請授予您的帳號寫入權限。如果伺服器沒有自動啟動，請重新連線。",
+          "hostNoWrite": "Orca 伺服器未在 {{host}} 上執行，因為 Orca 無法寫入該主機上的 Orca 資料夾。請授予你的帳戶寫入權限。如果伺服器沒有自動啟動，請重新連線。",
           "hostNewer": "正在執行的 Orca 伺服器版本比此應用程式新，會保留該版本。",
           "failureDetails": "詳情",
           "cause": {
@@ -23094,6 +23094,7 @@
       "ZoomOverlay": {
         "uiZoom": "介面縮放",
         "editorZoom": "編輯器縮放",
+        "chatZoom": "聊天縮放",
         "terminalZoom": "終端機縮放"
       },
       "issueCopy": {
@@ -28492,6 +28493,10 @@
     "stalledDetail": "Orca 在當機後重新載入視窗，但始終未能完成載入。",
     "crashLoopDetail": "Orca 已連續嘗試復原 {{recoveryCount}} 次，仍未成功。",
     "driverFallback": "若仍無法解決，通常是顯示卡驅動程式造成。",
+    "childrenEndedDetail": "安全性軟體或開啟 Orca 的應用程式可能正在終止 Orca 的處理程序。",
+    "childrenEndedRestart": "請重新啟動 Orca。如果仍無法解決，請結束 Orca，再從「開始」功能表開啟。重新啟動會關閉所有 Orca 視窗。",
+    "childrenEndedRestartFailed": "無法重新啟動 Orca。請結束 Orca，再從「開始」功能表開啟。",
+    "childrenEndedReopen": "請結束 Orca，再從「開始」功能表開啟。",
     "genericDetail": "通常與顯示卡驅動程式或安裝有關。請重新載入以重試，或結束並重新啟動 Orca。",
     "title": "Orca 持續載入失敗",
     "stalledMessage": "App 視窗在當機後重新載入時停止回應。",
@@ -35293,6 +35298,8 @@
       "openFileFailed": "無法開啟 {{name}} 的資料夾。",
       "accountChecking": "檢查中…",
       "noHome": "無法在這裡開啟 {{name}} 的靈魂與記憶。它們會留在其資料夾 {{path}} 中。",
+      "noHomeShared": "無法在這裡開啟 {{name}} 的靈魂與記憶。",
+      "notYours": "你無法變更 {{name}} 的設定。",
       "unreadOffline": "{{host}} 恢復連線後即可開啟 {{file}}。",
       "itemsStale": {
         "days": "{{days}} 天",
@@ -35438,7 +35445,7 @@
       "deleteUnfinished": "這個 bot 的其中一個聊天無法刪除。請再次刪除 bot 以完成。"
     },
     "google": {
-      "cleanupUnconfirmed": "已刪除機器人。主機上可能仍保留部分 Google 設定資料。",
+      "cleanupUnconfirmed": "已刪除 bot。主機上可能仍保留部分 Google 設定資料。",
       "turnOn": {
         "title": "要為 {{name}} 開啟 Google 嗎？",
         "confirm": "啟用"
@@ -36255,7 +36262,7 @@
         "copyPermissions": "複製權限",
         "permissions": "在<strong>權限管理</strong>的<strong>批次匯入/匯出權限</strong>中貼上。",
         "keysTitle": "貼上金鑰",
-        "keys": "在<strong>憑證與基礎資訊</strong>中複製。僅儲存在{{host}}上。",
+        "keys": "在<strong>憑證與基礎資訊</strong>中複製。僅儲存在 {{host}} 上。",
         "eventsTitle": "接收訊息",
         "copyEvent": "複製事件",
         "events": "在<strong>事件與回呼</strong>中選擇<strong>使用長連線接收事件</strong>，然後<strong>驗證</strong>並<strong>儲存</strong>。在<strong>新增事件</strong>中搜尋 <strong>{{event}}</strong>。",
@@ -36641,7 +36648,8 @@
       "everyone": "所有擁有 {{name}} 的人",
       "note": "他們可以閱讀全部內容並在其中發言。",
       "share": "分享聊天",
-      "failed": "無法變更此聊天的分享對象"
+      "failed": "無法變更此聊天的分享對象",
+      "ended": "「{{title}}」已不再與你分享。"
     }
   },
   "plugins": {
