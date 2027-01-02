@@ -10,6 +10,8 @@ export const BotMoveStart = lazyZodSchema(() =>
     botId: z.uuid(),
     from: z.string().min(1).nullable(),
     to: z.string().min(1).nullable(),
+    /** The paired computer that the person confirmed. Another one behind the same pairing gets nothing. */
+    installationId: z.uuid(),
     sourceLabel: ChatMoveLockParams.shape.label,
     targetLabel: ChatMoveLockParams.shape.label
   })
@@ -47,7 +49,7 @@ export const BotMoveProgress = lazyZodSchema(() =>
     z.strictObject({ result: z.literal('unknown') }),
     /** The bot is on the old computer as before, and only the person can remove why. `detail`: what was said no
      *  with, or what is in the way; for 'disk' and 'signed-out', 'source' or 'target'; for 'absent', the file
-     *  that is missing in the bot's home. */
+     *  that is missing in the bot's home; for 'not-installed', the agent that the new computer lacks. */
     z.strictObject({
       result: z.literal('stayed'),
       reason: chatMoveReason,

@@ -354,12 +354,13 @@ type BotChatsMove = Labels & {
 }
 
 /** Empty once all are locked. Stopped halfway, some may be: the store knows which (`chatsLockedForBot`). */
-type BotChatsMoved = { stopped?: Reason; sessionId?: string }
+type BotChatsMoved = { stopped?: Reason; detail?: string }
 
 class Stopped extends Error {
   constructor(
     readonly reason: Reason,
-    readonly sessionId: string
+    /** For 'disk' 'source' or 'target', for 'not-installed' the agent. */
+    readonly detail?: string
   ) {
     super(reason)
   }
@@ -400,7 +401,7 @@ export async function moveBotChats(
     const place = { worktree: FLOATING_TERMINAL_WORKTREE_ID, cut }
     const reply = await createThere(call, move, identity, checked, packed, place)
     if (!('answer' in reply) || reply.answer !== 'absent') {
-      throw new Stopped('reason' in reply ? reply.reason : 'changed', identity.sessionId)
+      throw new Stopped('reason' in reply ? reply.reason : 'changed', 'target')
     }
   }
 
@@ -419,7 +420,7 @@ export async function moveBotChats(
       }
     )
     if ('reason' in packed) {
-      throw new Stopped(packed.reason, identity.sessionId)
+      throw new Stopped(packed.reason, 'path' in packed ? packed.path : 'target')
     }
     chat.packed = packed.sent
     return packed.sent
@@ -428,7 +429,8 @@ export async function moveBotChats(
   const check = async (sessionId: string): Promise<Checked> => {
     const checked = await checkBothHosts(ctx, { from, to, sessionId, botMove }, ids, signal)
     if (!('source' in checked)) {
-      throw new Stopped('reason' in checked ? checked.reason : 'invalid', sessionId)
+      const reason = 'reason' in checked ? checked.reason : 'invalid'
+      throw new Stopped(reason, 'agent' in checked ? checked.agent : undefined)
     }
     return checked
   }
@@ -466,7 +468,7 @@ export async function moveBotChats(
     }
     if ('refused' in result) {
       const { refused } = result
-      throw new Stopped('reason' in refused ? refused.reason : 'changed', identity.sessionId)
+      throw new Stopped('reason' in refused ? refused.reason : 'changed')
     }
     if (result.cut) {
       await keepThere(chat, packed, result.cut)
@@ -478,7 +480,7 @@ export async function moveBotChats(
     try {
       const stop = await call(from, { action: 'stop', ...identity, confirm: true })
       if (!('state' in stop) || stop.state !== 'stopped') {
-        throw new Stopped('reason' in stop ? stop.reason : 'changed', identity.sessionId)
+        throw new Stopped('reason' in stop ? stop.reason : 'changed')
       }
       try {
         await lockStopped(chat)

@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { BotMoveStepReply, type BotMoveStep } from '#shared/rpc-contract/bot-move-step'
 import type { BotMoveProgress, BotMoveStart } from '#shared/rpc-contract/bot-move-start'
+import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import { getRuntimeEnvironmentRegistryRoot } from '../../environments/catalog/runtime-environment-registry-root'
 import { loadOrCreateHostInstallationId } from '../../hosts/platform-probe/host-descriptor'
 import {
@@ -191,11 +192,9 @@ async function driveBotMove(
           mayBeLocked = true
           rests = setTimeout(() => tooLong.abort(), REST_MS)
           let close: (() => void) | undefined
-          const locked = await call(
-            from,
-            { action: 'lock', move },
-            active,
-            (stop) => (close = stop)
+          // From here to the end of the try: an update in between would leave the bot locked.
+          const locked = await holdChatMoveInstall(botId, () =>
+            call(from, { action: 'lock', move }, active, (stop) => (close = stop))
           )
           if ('state' in locked) {
             release = close
@@ -208,6 +207,9 @@ async function driveBotMove(
           if (!('reason' in locked) || locked.reason !== 'busy') {
             throw refusal(locked)
           }
+          // It said so without a lock.
+          mayBeLocked = false
+          releaseChatMoveInstall(botId)
         }
         say(asks ? 'asks' : works ? 'works' : 'message')
         await delay(ASK_AGAIN_MS, undefined, { signal: active })
@@ -237,7 +239,8 @@ async function driveBotMove(
         if ('answer' in taken && taken.answer !== 'absent') {
           return
         }
-        if ('refused' in taken && taken.refused !== 'not_yet') {
+        const isNo = 'reason' in taken && taken.reason !== 'offline'
+        if (isNo || ('refused' in taken && taken.refused !== 'not_yet')) {
           throw refusal(taken, 'target')
         }
         const now = await call(from, { action: 'hear', move }, active)
@@ -275,7 +278,7 @@ async function driveBotMove(
         throw new Stopped(chats.reason)
       }
       if (chats.stopped) {
-        throw new Stopped(chats.stopped, chats.sessionId)
+        throw new Stopped(chats.stopped, chats.detail)
       }
       await copyFolder(sessionIds)
       await give()
@@ -312,6 +315,7 @@ async function driveBotMove(
       }
     } finally {
       release?.()
+      releaseChatMoveInstall(botId)
     }
     const next = AGAIN[why.reason === 'invalid' ? (why.detail ?? '') : why.reason]
     if (signal.aborted || next === undefined) {
@@ -325,8 +329,12 @@ async function driveBotMove(
   }
 
   let result: Result | null = null
+  const paired = (from ?? to)!
   for (let tries = 1; !result;) {
-    const answer = await withRemoteHost((from ?? to)!, here, signal, async (remote, active) => {
+    const answer = await withRemoteHost(paired, here, signal, async (remote, active) => {
+      if (remote !== params.installationId) {
+        return { reason: 'wrong-host' as const }
+      }
       const account = await sharedAccount(remote, active)
       if (typeof account !== 'string') {
         result = account
@@ -341,6 +349,10 @@ async function driveBotMove(
     if (!result && answer) {
       if (answer.reason !== 'offline') {
         return { result: 'stayed', reason: answer.reason }
+      }
+      const known = await listEnvironments(getRuntimeEnvironmentRegistryRoot())
+      if (!known.some(({ id }) => id === paired)) {
+        return { result: 'stayed', reason: 'wrong-host' }
       }
       waits = 'offline'
       idle++
@@ -384,17 +396,9 @@ export async function startBotMove(
   const cancel = new AbortController()
   running.set(botId, cancel)
   try {
-    // An update in between would leave the bot locked.
-    return await holdChatMoveInstall(botId, () =>
-      // Without the window's connection: what a step holds on to would end with it.
-      driveBotMove(
-        { ...ctx, signal: undefined, connectionId: undefined },
-        params,
-        tell,
-        cancel.signal,
-        local
-      )
-    )
+    // Without the window's connection: what a step holds on to would end with it.
+    const own = { ...ctx, signal: undefined, connectionId: undefined }
+    return await driveBotMove(own, params, tell, cancel.signal, local)
   } catch (error) {
     console.warn('[bots] could not move a bot', error)
     return { result: 'unknown' }

@@ -13,7 +13,13 @@ const mocks = vi.hoisted(() => ({
   lost: vi.fn((): boolean => false),
   copied: vi.fn(async () => {}),
   /** The streams that were kept open and are not closed. */
-  streams: new Set<object>()
+  streams: new Set<object>(),
+  /** What an update of Orca waits for, and the paired computers. */
+  holds: new Set<string>(),
+  paired: ['mini', 'macbook']
+}))
+vi.mock('#shared/remote-runtime/host-store/runtime-environment-store', () => ({
+  listEnvironments: async () => mocks.paired.map((id) => ({ id }))
 }))
 vi.mock('node:timers/promises', async (load) => ({
   ...(await load<Record<string, unknown>>()),
@@ -30,8 +36,11 @@ vi.mock('../../hosts/platform-probe/host-descriptor', () => ({
   loadOrCreateHostInstallationId: async () => 'here'
 }))
 vi.mock('../../../updater/lifecycle/chat-move-install-hold', () => ({
-  holdChatMoveInstall: async (_id: string, run: () => Promise<unknown>) => run(),
-  releaseChatMoveInstall: () => {}
+  holdChatMoveInstall: async (id: string, run: () => Promise<unknown>) => {
+    mocks.holds.add(id)
+    return run()
+  },
+  releaseChatMoveInstall: (id: string) => mocks.holds.delete(id)
 }))
 vi.mock('./chat-move-remote', () => ({
   readMove: async (
@@ -79,6 +88,7 @@ const params = {
   botId: 'c1b0a7de-6f0e-4d0c-9a53-0d9f5f0f4a11',
   from: null,
   to: 'mini',
+  installationId: 'there',
   sourceLabel: 'MacBook',
   targetLabel: 'Mac mini'
 }
@@ -314,6 +324,67 @@ it('keeps no stream open of a lock that it did not get', async () => {
   const back = { ...params, from: 'macbook', to: null }
   expect(await startBotMove(ctx, back, () => {}, local)).toEqual({ result: 'moved', leftOut: [] })
   expect([busy, most, mocks.streams.size]).toEqual([-1, 0, 0])
+})
+
+// Held for as long as the bot works, no update of Orca would ever come; taken for locked, a move that only
+// has to wait for the connection would end.
+it('holds nothing for a lock that it did not get, and waits for the old computer', async () => {
+  const locks: string[] = []
+  let away = 0
+  mocks.lost.mockImplementation(() => away-- > 0)
+  mocks.there.mockImplementation(async (step: BotMoveStep) => {
+    if (step.action === 'call-off') {
+      return here(ctx, step)
+    }
+    if (away > 0) {
+      return { reason: 'offline' }
+    }
+    if (step.action === 'lock') {
+      locks.push(step.move.moveId)
+      if (locks.length === 1) {
+        away = 3
+        return { reason: 'busy' }
+      }
+    }
+    return here(ctx, step)
+  })
+  const held: number[] = []
+  mocks.waits.mockImplementation(async () => void held.push(mocks.holds.size))
+  const local = {
+    step: async (_ctx: RpcContext, step: BotMoveStep) => there(step),
+    chat: async () => ({ reason: 'invalid' as const })
+  }
+  const back = { ...params, from: 'macbook', to: null }
+  const said: BotMoveProgress[] = []
+  const moved = await startBotMove(ctx, back, (each) => said.push(each), local)
+  expect(moved).toEqual({ result: 'moved', leftOut: [] })
+  expect([locks.length, new Set(held), mocks.holds.size]).toEqual([2, new Set([0]), 0])
+  expect(said.slice(0, -1)).not.toContainEqual(expect.objectContaining({ phase: 'unknown' }))
+})
+
+// Else a bot and all it knows goes to a computer that nobody was asked about.
+it('sends nothing to another computer that is behind the same pairing now', async () => {
+  const other = { ...params, installationId: 'another' }
+  const local = { step: here, chat: async () => ({ reason: 'invalid' as const }) }
+  const moved = await startBotMove(ctx, other, () => {}, local)
+  expect([moved, asked, sent]).toEqual([{ result: 'stayed', reason: 'wrong-host' }, [], []])
+})
+
+it('ends when the other computer is no longer paired', async () => {
+  mocks.lost.mockReturnValue(true)
+  mocks.paired = ['macbook']
+  try {
+    expect(await move()).toEqual({ result: 'stayed', reason: 'wrong-host' })
+  } finally {
+    mocks.paired = ['mini', 'macbook']
+  }
+})
+
+// The bot would rest a minute at a time for ever, and nobody would hear of the full disk.
+it('ends at once when the new computer can not take the bot', async () => {
+  take = () => ({ reason: 'disk' })
+  expect(await move()).toEqual({ result: 'stayed', reason: 'disk', detail: 'target' })
+  expect(asked.filter((step) => step === 'take')).toHaveLength(1)
 })
 
 // The disk of either computer may not answer, and the bot would rest for as long.
