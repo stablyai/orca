@@ -54,8 +54,10 @@ export function renderListItem(
           child,
           previous
         )
-        // A table starts with a blank line, which ends a list item that has no text yet.
-        const endsItem = index === 1 && child.type === 'table' && !previous?.content?.length
+        // A table starts with a blank line, which ends an item that has no text yet. A checkbox
+        // counts as text, and without the blank line it takes in the table.
+        const endsItem =
+          !checkbox && index === 1 && child.type === 'table' && !previous?.content?.length
         return endsItem ? markdown.trimStart() : markdown
       }
     },
