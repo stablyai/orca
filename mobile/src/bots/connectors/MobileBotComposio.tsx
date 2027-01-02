@@ -265,12 +265,14 @@ function MobileBotComposioKey(props: ComposioScope & { onClose: () => void }) {
   const clipboard = useClipboardReader()
   const [key, setKey] = useState('')
   const [busy, setBusy] = useState(false)
+  const busyRef = useRef(false)
   const [error, setError] = useState<string | null>(null)
   const rejected = props.composio.status?.key === 'rejected'
   const saveKey = async (value: string) => {
     if (!client) {
       return
     }
+    busyRef.current = true
     setBusy(true)
     setError(null)
     try {
@@ -282,6 +284,7 @@ function MobileBotComposioKey(props: ComposioScope & { onClose: () => void }) {
     } catch (caught) {
       setError(errorMessage(caught))
     } finally {
+      busyRef.current = false
       setBusy(false)
     }
   }
@@ -292,6 +295,9 @@ function MobileBotComposioKey(props: ComposioScope & { onClose: () => void }) {
   // Empty also covers a refused iOS paste.
   const paste = async () => {
     const text = (await clipboard.readText().catch(() => '')).trim()
+    if (busyRef.current) {
+      return
+    }
     if (text) {
       change(text)
     } else {
@@ -300,7 +306,7 @@ function MobileBotComposioKey(props: ComposioScope & { onClose: () => void }) {
   }
   const trimmed = key.trim()
   const save = () => {
-    if (trimmed && props.online && !busy) {
+    if (trimmed && props.online && !busyRef.current) {
       void saveKey(trimmed)
     }
   }
@@ -361,6 +367,7 @@ function MobileBotComposioKey(props: ComposioScope & { onClose: () => void }) {
         trailing={
           <MobileBotTextButton
             label={t('bots.slack.token.paste', 'Paste')}
+            disabled={busy}
             onPress={() => void paste()}
           />
         }
