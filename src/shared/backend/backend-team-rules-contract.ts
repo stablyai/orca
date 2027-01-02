@@ -50,7 +50,8 @@ export const backendTeamRulesSchema = lazyZodSchema(() => {
           .array(z.object({ orgId: z.string(), name: z.string(), role: z.string().optional() }))
           .optional()
       })
-      .nullable()
+      .nullable(),
+    unreadable: z.boolean().optional()
   })
 })
 
