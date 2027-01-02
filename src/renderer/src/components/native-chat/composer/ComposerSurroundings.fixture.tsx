@@ -146,6 +146,11 @@ async function foldQuestion(frame: HTMLElement): Promise<void> {
 // Scrolls a little above the end, so Jump to latest shows while the transcript's last rows stay in view.
 async function showJumpToLatest(frame: HTMLElement): Promise<void> {
   await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  // Set the fixture offset after the folded question has released its space.
+  const dock = frame.querySelector('[data-native-chat-dock]')
+  if (dock) {
+    await Promise.allSettled(dock.getAnimations().map((animation) => animation.finished))
+  }
   const transcript = frame.querySelector<HTMLElement>('[data-fixture-transcript]')
   if (transcript) {
     transcript.scrollTop = transcript.scrollHeight - transcript.clientHeight - 32

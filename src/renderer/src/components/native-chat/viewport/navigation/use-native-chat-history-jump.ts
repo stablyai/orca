@@ -232,7 +232,7 @@ export function useNativeChatHistoryJump({
       void run(target, controller.signal)
         .catch((): HistoryJumpResult => (controller.signal.aborted ? 'aborted' : 'failed'))
         .then((result) => {
-          settled?.(result)
+          settled?.(controller.signal.aborted ? 'aborted' : result)
           if (controllerRef.current === controller) {
             controllerRef.current = null
             setPending(null)

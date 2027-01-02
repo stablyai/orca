@@ -111,9 +111,8 @@ export function useNativeChatReadingPosition({
 }): () => boolean {
   const tab = useContext(NativeChatViewTabContext)
   const key = positionMemoryKey(positionKey)
-  // A reveal of a view that stayed mounted already holds its offset; only a fresh mount, or one whose restore
-  // failed to load history, restores.
-  const freshMountRef = useRef(true)
+  // Retained tabs also restore by row when earlier content changed while hidden.
+  const needsRestoreRef = useRef(true)
   // The restore in flight; an effect replay (StrictMode, a hide mid-restore) keeps the bookmark and retries it.
   const restoringRef = useRef<NativeChatReadingPosition | null>(null)
   // A restore that never read history: its bookmark waits for a later remount unless the reader moves on.
@@ -145,11 +144,11 @@ export function useNativeChatReadingPosition({
       onGiveUp
     }
   })
-  // Swapping a persistent slot to another chat tab starts a fresh restore; switching transcripts within the same tab keeps freshMountRef.
+  // A reused slot must read the incoming tab’s own bookmark.
   useLayoutEffect(() => {
     if (lastTabIdRef.current !== tab?.tabId) {
       lastTabIdRef.current = tab?.tabId
-      freshMountRef.current = true
+      needsRestoreRef.current = true
       gaveUpRef.current = false
       restoringRef.current = null
     }
@@ -213,30 +212,52 @@ export function useNativeChatReadingPosition({
                 latest.current.waitingSequenceAt
               )
             : null
-      if (next === null && (freshMountRef.current || gaveUpRef.current)) {
+      if (next === null && (needsRestoreRef.current || gaveUpRef.current)) {
         return
       }
-      freshMountRef.current = false
+      needsRestoreRef.current = next !== null
       gaveUpRef.current = false
+      cachedDetachedRef.current = null
       writeNativeChatViewMemory(tab, key, next ?? undefined, KEPT_TRANSCRIPTS_PER_TAB)
     }
   }, [isVisible, ready, tab, key, scrollRef])
-  // Start the restore after visibility cleanup has canceled the previous history jump.
-  useEffect(() => {
+  // Land a loaded bookmark before the live tail paints.
+  useLayoutEffect(() => {
     if (!isVisible || !ready || !tab) {
       return
     }
     let cancelled = false
     let frame = 0
-    const position = freshMountRef.current
+    const position = needsRestoreRef.current
       ? readNativeChatViewMemory<NativeChatReadingPosition>(tab, key)
       : undefined
     if (position === undefined) {
-      freshMountRef.current = false
+      needsRestoreRef.current = false
       if (!gaveUpRef.current) {
         writeNativeChatViewMemory(tab, key, undefined)
       }
     } else {
+      const container = scrollRef.current
+      const current = latest.current
+      const drawn =
+        container &&
+        !current.readerAtEnd() &&
+        readingPositionOf(
+          container,
+          current.messageIdAt,
+          current.waitingMessageIdAt,
+          current.sequenceAt,
+          current.waitingSequenceAt
+        )
+      if (
+        drawn &&
+        drawn.messageId === position.messageId &&
+        Math.abs(drawn.offset - position.offset) < 1
+      ) {
+        needsRestoreRef.current = false
+        writeNativeChatViewMemory(tab, key, undefined)
+        return
+      }
       restoringRef.current = position
       const budget = { pages: NATIVE_CHAT_RESTORE_MAX_PAGES }
       const attempt = (tries: number): void => {
@@ -258,13 +279,13 @@ export function useNativeChatReadingPosition({
               }
               if (result !== 'missing') {
                 // Keep the bookmark for remount without retrying on every reveal.
-                freshMountRef.current = false
+                needsRestoreRef.current = false
                 gaveUpRef.current = true
                 return
               }
             }
             // Landed, confirmed gone, or the reader moved on: the bookmark has done its job.
-            freshMountRef.current = false
+            needsRestoreRef.current = false
             if (readNativeChatViewMemory(tab, key) === position) {
               writeNativeChatViewMemory(tab, key, undefined)
             }
@@ -278,6 +299,6 @@ export function useNativeChatReadingPosition({
       cancelled = true
       cancelAnimationFrame(frame)
     }
-  }, [isVisible, ready, tab, key])
+  }, [isVisible, ready, tab, key, scrollRef])
   return useCallback(() => restoringRef.current !== null, [])
 }

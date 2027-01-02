@@ -76,6 +76,16 @@ export function nextFollowingEnd(intent: FollowIntent): boolean {
     }
     return true
   }
+  // The browser also scrolls when a taller viewport or shorter page clamps the offset.
+  const { previous, geometry } = intent
+  if (
+    previous &&
+    (geometry.clientHeight !== previous.clientHeight ||
+      geometry.scrollHeight < previous.scrollHeight ||
+      geometry.scrollTop <= previous.scrollTop)
+  ) {
+    return false
+  }
   if (distanceFromBottom(intent.geometry) > intent.previousDistanceFromEnd) {
     return false
   }

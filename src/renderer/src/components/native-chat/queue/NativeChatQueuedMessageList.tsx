@@ -136,6 +136,7 @@ export function NativeChatQueuedMessageList({
         )
         .find((caption) => caption !== null) ?? null)
   const newestIsPersons = newest !== undefined && !newest.from
+  const readingQueue = useRef(false)
   const shownIds = useRef<ReadonlySet<string> | null>(null)
   // Before paint, so the new card never shows a frame before the scroll.
   useLayoutEffect(() => {
@@ -145,11 +146,13 @@ export function NativeChatQueuedMessageList({
       newest !== undefined &&
       !shownIds.current.has(newest.messageId)
     shownIds.current = new Set(cards.map((card) => card.messageId))
-    // The list opens on the next card to send; a card the person just queued is shown instead.
-    if (appended && newestIsPersons && listRef.current) {
+    if (!listShown || !cards.length) {
+      readingQueue.current = false
+    }
+    if (appended && newestIsPersons && listRef.current && !readingQueue.current && !listFocused) {
       listRef.current.scrollTop = listRef.current.scrollHeight
     }
-  }, [cards, newest, newestIsPersons])
+  }, [cards, newest, newestIsPersons, listFocused, listShown])
   // A folded list has no box to observe, so its changes ask the dock to re-fit.
   useLayoutEffect(() => {
     if (regionRef.current) {
@@ -250,7 +253,11 @@ export function NativeChatQueuedMessageList({
             onResume={() => refocusAfter(controller.resume())}
             sendAll={
               sendAll && !usageLimitHoldsCard(limitHeld, cards[0])
-                ? { block: sendAll.block, onPress: () => refocusAfter(sendAll.send()) }
+                ? {
+                    block: sendAll.block,
+                    busy: sendAll.busy,
+                    onPress: () => refocusAfter(sendAll.send())
+                  }
                 : undefined
             }
           />
@@ -263,6 +270,13 @@ export function NativeChatQueuedMessageList({
             >
               <ul
                 ref={listRef}
+                onScroll={({ currentTarget }) => {
+                  readingQueue.current =
+                    currentTarget.scrollHeight -
+                      currentTarget.clientHeight -
+                      currentTarget.scrollTop >
+                    1
+                }}
                 id={listId}
                 // On touch, keep a control's hold while a row tap reveals its tools.
                 onFocus={(event) => {

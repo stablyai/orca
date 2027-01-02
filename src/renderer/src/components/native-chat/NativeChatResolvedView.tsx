@@ -126,8 +126,8 @@ export function NativeChatResolvedView({
   const canSend = useNativeChatCanSend(targetPtyId)
   // Share verified composer delivery with prompt answers and ESC-based Stop.
   const send = useNativeChatInteractiveSend(paneKey, targetPtyId, agent)
-  const { messageListRef, revealLatest } = useNativeChatRevealLatest()
-  const interactiveSend = useNativeChatInteractiveSendReveal(send, targetPtyId, revealLatest)
+  const { messageListRef, revealLatest, captureRevealLatest } = useNativeChatRevealLatest()
+  const interactiveSend = useNativeChatInteractiveSendReveal(send, targetPtyId, captureRevealLatest)
   const [workingInterrupted, setWorkingInterrupted] = useState(false)
   const previousWorkingEpochRef = useRef<number | null>(null)
   const composerRef = useRef<NativeChatComposerHandle>(null)

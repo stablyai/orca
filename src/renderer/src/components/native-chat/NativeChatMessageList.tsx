@@ -262,8 +262,8 @@ export function NativeChatMessageList({
   const transcriptScroll = useNativeChatTranscriptScroll({
     scrollRef,
     contentRef,
-    // While streaming, the resize observer follows measured growth before paint. Pinning each estimate can block on the compositor.
-    itemCount: displayWorking && typeof ResizeObserver !== 'undefined' ? undefined : slots.length,
+    // Let one observer follow the combined effect of dock and row changes across turn boundaries.
+    itemCount: typeof ResizeObserver !== 'undefined' ? undefined : slots.length,
     // Newest or older rows landing is one step, even while the agent works.
     landing: `${session.readCurrent}:${saved[0]?.id}`,
     isWorking: displayWorking,
@@ -358,10 +358,13 @@ export function NativeChatMessageList({
   const { askForOlder } = historyRetention
   const onReaderScroll = useCallback(
     (gesture?: ReaderGesture) => {
-      navigation.beginNavigation()
+      navigation.beginNavigation(gesture === undefined)
       transcriptScroll.recordReaderScroll()
       if (gesture && readerGestureDirection(gesture) !== 1) {
         askForOlder()
+      } else if (gesture && !transcriptScroll.isFollowingEnd() && transcriptScroll.readerAtEnd()) {
+        // A downward gesture after a clamp may have no pixels left to scroll.
+        transcriptScroll.scrollToBottom()
       }
     },
     [navigation, transcriptScroll, askForOlder]

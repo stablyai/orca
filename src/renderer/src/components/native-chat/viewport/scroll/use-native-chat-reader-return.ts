@@ -102,7 +102,7 @@ export function useNativeChatReaderReturn(
     return true
   }
   const readerAtEnd = useCallback(
-    (threshold?: number) => {
+    (threshold = NATIVE_CHAT_FOLLOW_REARM_PX) => {
       const element = scrollRef.current
       return (
         followingRef.current ||

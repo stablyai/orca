@@ -139,10 +139,8 @@ export function useNativeChatStructuredComposerSend({
         )
         return false
       }
-      // A conversation command reveals at the press, not after its round trip; options move nothing.
-      if (hostCommand && structuredAgentSessionCommandChangesConversation(text, agent)) {
-        structuredTransport.onSubmitted?.()
-      }
+      const changesConversation =
+        hostCommand && structuredAgentSessionCommandChangesConversation(text, agent)
       const isCurrent = structuredTransport.capturePresentation()
       const revealAdmitted =
         structuredTransport.captureAdmittedReveal?.() ?? structuredTransport.onSubmitted
@@ -299,7 +297,9 @@ export function useNativeChatStructuredComposerSend({
           completeNativeChatStructuredUserAction(
             agent,
             structuredTransport,
-            revealsTranscript && (!hostCommand || isCurrent()) ? revealAdmitted : undefined
+            (revealsTranscript || changesConversation) && (!hostCommand || isCurrent())
+              ? revealAdmitted
+              : undefined
           )
           consume()
           forgetRemovedNativeChatStagedFiles(currentDraftScope(draftScopeKey))

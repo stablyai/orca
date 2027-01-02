@@ -169,9 +169,14 @@ export function useStructuredAgentSessionQueuedMessages(args: {
     [admit, sendFingerprintCapable, sessionId]
   )
   const steer = useCallback(
-    async (messageId: string): Promise<void> => {
+    async (messageId: string, onSubmitted?: () => void): Promise<void> => {
       const isCurrent = capturePresentation()
-      await run([messageId], 'send', () => sendQueuedMessageCard(cardAction(messageId, isCurrent)))
+      const sent = await run([messageId], 'send', () =>
+        sendQueuedMessageCard(cardAction(messageId, isCurrent))
+      )
+      if (sent && isCurrent()) {
+        onSubmitted?.()
+      }
     },
     [capturePresentation, cardAction, run]
   )
@@ -214,13 +219,16 @@ export function useStructuredAgentSessionQueuedMessages(args: {
   // The host's whole queue, in the order a pending drag will leave it: its head is what the shortcut sends.
   const order = reordered.held
   const head = enabled ? headSendableQueuedMessageCard(order, isWorking, steerInterrupts) : null
-  const steerHead = useCallback((): boolean => {
-    if (!head || editingMessageId === head.messageId || readInFlight().has(head.messageId)) {
-      return false
-    }
-    void steer(head.messageId)
-    return true
-  }, [editingMessageId, head, readInFlight, steer])
+  const steerHead = useCallback(
+    (onSubmitted?: () => void): boolean => {
+      if (!head || editingMessageId === head.messageId || readInFlight().has(head.messageId)) {
+        return false
+      }
+      void steer(head.messageId, onSubmitted)
+      return true
+    },
+    [editingMessageId, head, readInFlight, steer]
+  )
   // The same checks as the press, read from rendered state, so the composer never offers a dead steer.
   const headSteers =
     head !== null && editingMessageId !== head.messageId && !inFlight.has(head.messageId)

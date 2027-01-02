@@ -1,3 +1,4 @@
+import { readPrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { useCallback, useLayoutEffect, useRef, useSyncExternalStore, type RefObject } from 'react'
 import {
   NATIVE_CHAT_DOCK_FIT_ATTRIBUTE,
@@ -38,6 +39,7 @@ function watchNativeChatDock(root: HTMLElement, dock: HTMLElement): () => void {
   let disposed = false
   let skipNextSelfResize = false
   const boxHeights = new WeakMap<Element, number>()
+  let release: Animation | undefined
   let contentHeights = new WeakMap<Element, number>()
   const run = (growthOnly = false): void => {
     queued = false
@@ -114,9 +116,47 @@ function watchNativeChatDock(root: HTMLElement, dock: HTMLElement): () => void {
   }
   observeNew()
   run()
+  // Release space above the dock without constraining the new card or animating a fit measurement.
+  const easeRelease = (): void => {
+    const previous = boxHeights.get(dock)
+    if (
+      !previous ||
+      root.hasAttribute(NATIVE_CHAT_DOCK_FIT_ATTRIBUTE) ||
+      dock.querySelector('[data-native-chat-dock-animating]') ||
+      readPrefersReducedMotion()
+    ) {
+      return
+    }
+    const height = dock.offsetHeight
+    const freed = previous - height
+    if (!height || Math.abs(freed) < 2) {
+      return
+    }
+    boxHeights.set(dock, height)
+    const remaining =
+      release?.playState === 'running' ? Number.parseFloat(getComputedStyle(dock).marginTop) : 0
+    release?.cancel()
+    if (freed + remaining > 1) {
+      release = dock.animate?.([{ marginTop: `${freed + remaining}px` }, { marginTop: '0px' }], {
+        duration: 180,
+        easing: 'ease-out'
+      })
+    }
+  }
   // Observe newly mounted boxes and hidden toggles on display:contents wrappers (e.g. collapsed cards).
   const mutations = new MutationObserver((records) => {
     const added = observeNew()
+    const resized = records.some(
+      (record) =>
+        record.type === 'attributes' ||
+        (record.removedNodes.length > 0 &&
+          (record.target === dock ||
+            (record.target instanceof Element &&
+              record.target.closest('[data-native-chat-queue], [data-native-chat-dock-contents]'))))
+    )
+    if (resized) {
+      easeRelease()
+    }
     const visibilityChanged = records.some(
       (record) =>
         record.type === 'attributes' &&
@@ -127,7 +167,11 @@ function watchNativeChatDock(root: HTMLElement, dock: HTMLElement): () => void {
       schedule()
     }
   })
-  mutations.observe(dock, { childList: true, subtree: true, attributeFilter: ['hidden'] })
+  mutations.observe(dock, {
+    childList: true,
+    subtree: true,
+    attributeFilter: ['hidden', 'data-composer-has-notices']
+  })
   const onInvalidate = (): void => schedule()
   dock.addEventListener(NATIVE_CHAT_DOCK_INVALIDATE_EVENT, onInvalidate)
   // A capped field keeps its box while its text shrinks, so while a fallback holds, a change in
@@ -152,6 +196,7 @@ function watchNativeChatDock(root: HTMLElement, dock: HTMLElement): () => void {
   dock.addEventListener('input', input)
   return () => {
     disposed = true
+    release?.cancel()
     resize.disconnect()
     mutations.disconnect()
     dock.removeEventListener(NATIVE_CHAT_DOCK_INVALIDATE_EVENT, onInvalidate)

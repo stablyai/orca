@@ -89,7 +89,7 @@ export type NativeChatStructuredComposerTransport = {
   /** Present only where this chat can fork; `run` answers with a notice when it didn't fork. */
   fork?: { run: () => string | null }
   onError: (message: string | null, detail?: NativeChatComposerErrorDetail) => void
-  /** A local send: brings the latest into view at the press, not when the host answers. */
+  /** Immediate reveal for actions without a deferred admission. */
   onSubmitted?: () => void
   /** At the press, the reveal to run once the host admits the message. */
   captureAdmittedReveal?: () => () => void

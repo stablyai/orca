@@ -107,7 +107,7 @@ export async function dispatchNativeChatStructuredComposerText(
     const { handled, ...command } = pickedModeSkill
       ? { handled: false, accepted: false, error: null }
       : await transport.dispatchCommand(prompt, onPending)
-    // Commands already reveal at keypress; messages reveal unless admitted as queued cards.
+    // The composer decides whether an accepted command changes the conversation.
     if (handled) {
       return { ...command, revealsTranscript: false }
     }

@@ -60,6 +60,7 @@ export function useNativeChatTranscriptScroll({
     takePendingApplicationGeometry
   )
   const { performApplicationScroll, observeVisibility, readerAtEnd } = readerReturn
+  const clampedTop = useRef<number | null>(null)
   const detachedScrollTopRef = useRef<number | null>(null)
   const isVisibleRef = useRef(isVisible)
   const previousIsVisibleRef = useRef(isVisible)
@@ -69,6 +70,7 @@ export function useNativeChatTranscriptScroll({
     (knownGeometry?: ScrollGeometry): ScrollGeometry | null => {
       holdNativeChatFreeSpace(scrollRef.current, contentRef.current, followingRef.current)
       if (followingRef.current) {
+        clampedTop.current = null
         detachedScrollTopRef.current = null
         setShowJump(false)
         return knownGeometry ?? null
@@ -86,6 +88,7 @@ export function useNativeChatTranscriptScroll({
   )
 
   const holdPlace = useCallback(() => {
+    clampedTop.current = null
     followingRef.current = false
     const element = scrollRef.current
     if (element) {
@@ -161,6 +164,12 @@ export function useNativeChatTranscriptScroll({
       observeForwardedMovement(geometry, programmatic)
       const wasFollowing = followingRef.current
       const settling = isAlignPending()
+      if (
+        readerWasClamped(wasFollowing, settling, programmatic, previous, geometry) &&
+        clampedTop.current === null
+      ) {
+        clampedTop.current = previous!.scrollTop
+      }
       followingRef.current = nextFollowingEnd({
         following: wasFollowing,
         programmatic,
@@ -211,8 +220,12 @@ export function useNativeChatTranscriptScroll({
         return
       }
       clearForwardedScroll()
+      const alreadyFollowing = followingRef.current
       followingRef.current = true
-      followTo()
+      // An accepted send at the live edge already has a measured follow in progress.
+      if (reason !== 'send' || !alreadyFollowing) {
+        followTo()
+      }
       setShowJump(false)
       onReturnToEnd?.(reason)
     },
@@ -228,6 +241,7 @@ export function useNativeChatTranscriptScroll({
   const scrollMessageToTop = useCallback(
     (element: HTMLElement, edge?: NativeChatAlignEdge, inset?: number) => {
       clearForwardedScroll()
+      clampedTop.current = null
       followingRef.current = false
       onLeaveEnd?.()
       alignToViewportTop(element, edge, inset)
@@ -236,17 +250,22 @@ export function useNativeChatTranscriptScroll({
   )
 
   useNativeChatViewDisconnect(() => {
+    clampedTop.current = null
     previousIsVisibleRef.current = isVisibleRef.current = false
     observeVisibility(false, false)
     takePendingApplicationGeometry?.()
   })
 
+  const measured = itemCount === undefined && typeof ResizeObserver !== 'undefined'
+  const workState = measured ? undefined : isWorking
+  const tailState = measured ? undefined : showsTailRow
   const committedTranscriptKeyRef = useRef(transcriptKey)
   useLayoutEffect(() => {
     const swapped = committedTranscriptKeyRef.current !== transcriptKey
     committedTranscriptKeyRef.current = transcriptKey
     if (swapped) {
       followingRef.current = true
+      clampedTop.current = null
       detachedScrollTopRef.current = null
       previousGeometryRef.current = null
       previousDistanceFromEndRef.current = Number.POSITIVE_INFINITY
@@ -266,12 +285,9 @@ export function useNativeChatTranscriptScroll({
       return
     }
     if (!followingRef.current) {
-      if (revealed) {
-        if (detachedScrollTopRef.current !== null) {
-          const offset = detachedScrollTopRef.current
-          performApplicationScroll(() => restoreScrollOffset(offset))
-        }
-        followingRef.current = readerAtEnd(NATIVE_CHAT_FOLLOW_REARM_PX)
+      if (revealed && detachedScrollTopRef.current !== null) {
+        const offset = detachedScrollTopRef.current
+        performApplicationScroll(() => restoreScrollOffset(offset))
       }
       syncScrollState()
       return
@@ -282,12 +298,11 @@ export function useNativeChatTranscriptScroll({
     isVisible,
     itemCount,
     landing,
-    isWorking,
+    workState,
     performApplicationScroll,
-    readerAtEnd,
     observeVisibility,
     restoreScrollOffset,
-    showsTailRow,
+    tailState,
     followTo,
     syncScrollState,
     takePendingApplicationGeometry,
@@ -300,7 +315,12 @@ export function useNativeChatTranscriptScroll({
     onToggleResumesFollowing?.()
   }
   const onToggleReachesEnd = useEffectEvent(resumeFollowing)
+  const previousToggle = useRef(turnToggleRevision)
   useLayoutEffect(() => {
+    if (previousToggle.current === turnToggleRevision) {
+      return
+    }
+    previousToggle.current = turnToggleRevision
     const element = scrollRef.current
     if (
       !followingRef.current &&
@@ -317,20 +337,26 @@ export function useNativeChatTranscriptScroll({
     isVisibleRef,
     observeResize: readerReturn.observeResize,
     landing,
-    animateGrowth: isWorking && itemCount === undefined,
+    animateGrowth: measured,
     followingRef,
     followTo,
     syncScrollState,
-    onShrinkToEnd: () => {
-      if (!isAlignPending()) {
-        resumeFollowing()
-      }
-    }
+    onViewportShrink: (geometry) =>
+      restoreClampedPosition(
+        clampedTop,
+        geometry,
+        isAlignPending(),
+        performApplicationScroll,
+        restoreScrollOffset
+      )
   })
 
   return {
     showJump,
-    recordReaderScroll: readerReturn.recordReaderScroll,
+    recordReaderScroll: () => {
+      clampedTop.current = null
+      readerReturn.recordReaderScroll()
+    },
     onScroll,
     scrollToBottom,
     readerAtEnd: readerReturn.readerAtEnd,
@@ -346,5 +372,43 @@ export function useNativeChatTranscriptScroll({
     },
     isFollowingEnd: readerReturn.isFollowingEnd,
     forwardedGesture
+  }
+}
+
+function readerWasClamped(
+  following: boolean,
+  settling: boolean,
+  programmatic: boolean,
+  previous: ScrollGeometry | null,
+  geometry: ScrollGeometry
+): boolean {
+  return (
+    !following &&
+    !settling &&
+    !programmatic &&
+    previous !== null &&
+    geometry.clientHeight > previous.clientHeight &&
+    geometry.scrollTop < previous.scrollTop &&
+    isNearBottom(geometry, NATIVE_CHAT_FOLLOW_REARM_PX)
+  )
+}
+
+function restoreClampedPosition(
+  clampedTop: React.RefObject<number | null>,
+  geometry: ScrollGeometry,
+  aligning: boolean,
+  performApplicationScroll: (write: () => void) => void,
+  restoreScrollOffset: (top: number) => void
+): void {
+  const held = clampedTop.current
+  if (held === null || aligning) {
+    return
+  }
+  const target = Math.min(held, geometry.scrollHeight - geometry.clientHeight)
+  if (target > geometry.scrollTop) {
+    performApplicationScroll(() => restoreScrollOffset(target))
+  }
+  if (target === held) {
+    clampedTop.current = null
   }
 }

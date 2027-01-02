@@ -47,7 +47,7 @@ export function NativeChatQueueHeader({
   /** The chat's bot is paused, so it takes no turn. */
   resumeHeld: boolean
   onResume: () => void
-  sendAll?: { block: AgentSessionQueueBatchBlock | undefined; onPress: () => void }
+  sendAll?: { busy?: boolean; block: AgentSessionQueueBatchBlock | undefined; onPress: () => void }
 }): React.JSX.Element {
   const t = useTranslate()
   const reasonId = useId()
@@ -137,7 +137,7 @@ export function NativeChatQueueHeader({
             variant="chat-tool"
             size="xs"
             className={cn('shrink-0', hasBatchAndPause && 'ml-auto')}
-            disabled={Boolean(batchReason) || queuePending !== null}
+            disabled={sendAll.busy || Boolean(batchReason) || queuePending !== null}
             aria-describedby={batchReason ? reasonId : undefined}
             onClick={sendAll.onPress}
           >

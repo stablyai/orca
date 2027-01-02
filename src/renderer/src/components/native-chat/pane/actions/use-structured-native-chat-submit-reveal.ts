@@ -1,5 +1,5 @@
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
-// Reveal local actions at press and Resume after confirmed unpause; host delivery, queued drafts and Stop preserve reader position.
+// A refused action leaves the reader in place.
 
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createMembershipStore } from '#shared/collections/membership-store'
@@ -41,19 +41,23 @@ export function useStructuredNativeChatSubmitReveal(
 } {
   const { messageListRef, revealLatest, captureRevealLatest } = useNativeChatRevealLatest()
   const { respond, queuedMessages, capturePresentation, rewind } = controller
-  const revealingRetryLaunch = useCallback(() => {
+  const retryWhenReady = useCallback(() => {
     if (startsHeld) {
       return
     }
-    revealLatest()
     retryLaunch()
-  }, [retryLaunch, revealLatest, startsHeld])
+  }, [retryLaunch, startsHeld])
   const revealingRespond = useCallback<StructuredController['respond']>(
-    (...args) => {
-      revealLatest()
-      return respond(...args)
+    async (...args) => {
+      const reveal = captureRevealLatest()
+      const isCurrent = capturePresentation()
+      const result = await respond(...args)
+      if (result && isCurrent()) {
+        reveal()
+      }
+      return result
     },
-    [respond, revealLatest]
+    [capturePresentation, captureRevealLatest, respond]
   )
   const revealingQueue = useMemo<StructuredAgentSessionQueuedMessagesController>(() => {
     // Resume can be refused or find nothing paused, so it reveals only once the host lifts it.
@@ -77,22 +81,11 @@ export function useStructuredNativeChatSubmitReveal(
     const { steerHead } = queuedMessages
     return {
       ...queuedMessages,
-      steer: (messageId) => {
-        revealLatest()
-        return queuedMessages.steer(messageId)
-      },
+      steer: (messageId) => queuedMessages.steer(messageId, captureRevealLatest()),
       resume: revealing(queuedMessages.resume),
-      steerHead:
-        steerHead &&
-        (() => {
-          const steered = steerHead()
-          if (steered) {
-            revealLatest()
-          }
-          return steered
-        })
+      steerHead: steerHead && (() => steerHead(captureRevealLatest()))
     }
-  }, [capturePresentation, captureRevealLatest, queuedMessages, revealLatest, startsHeld])
+  }, [capturePresentation, captureRevealLatest, queuedMessages, startsHeld])
   const { steer, remove, pending, isWorking, steerInterrupts, mailSteerInterrupts, stopping } =
     queuedMessages
   const { agentMail, agentMailEditable, edit } = queuedMessages
@@ -104,11 +97,10 @@ export function useStructuredNativeChatSubmitReveal(
   const steerAgentMail = useCallback(
     async (messageId: string) => {
       if (!startsHeld) {
-        revealLatest()
-        await steer(messageId)
+        await steer(messageId, captureRevealLatest())
       }
     },
-    [revealLatest, startsHeld, steer]
+    [captureRevealLatest, startsHeld, steer]
   )
   // Stable per-row lookups keep a new arrival from redrawing every other row's buttons.
   const [switchable] = useState(() => createMembershipStore(followsSwitch))
@@ -157,7 +149,7 @@ export function useStructuredNativeChatSubmitReveal(
     messageListRef,
     revealLatest,
     captureRevealLatest,
-    retryLaunch: revealingRetryLaunch,
+    retryLaunch: retryWhenReady,
     respond: revealingRespond,
     queuedMessages: revealingQueue,
     rows
