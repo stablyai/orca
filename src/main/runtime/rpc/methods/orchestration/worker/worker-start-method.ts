@@ -34,6 +34,7 @@ import { decideStartMode, noteTerminalFallbackOnItem } from './start/worker-chat
 import { withKeepOpenDefault } from './start/worker-keep-open-default'
 import { withBotWorkerLaunchDefaults } from './start/worker-bot-launch-defaults'
 import { withRetryWorkerLaunchDefaults } from './start/worker-retry-launch-defaults'
+import { holdEffortForRange, workerStartEffortRange } from './start/launch/worker-effort-range'
 import type { WorkerStartInput } from './start/worker-start-input'
 import { withTerminalUsage } from './start/worker-start-terminal-usage'
 import { snapshotCoordinatorChatPermission } from './start/worker-chat-permission'
@@ -312,22 +313,33 @@ export async function prepareWorkerStart(
       reopen,
       reopensTerminal,
       retainedChat,
+      chatEffort,
       assertReusable,
       earlierWork,
       ...launchPlacement
     } = placement
-    const spec = [params.spec, delivery === 'started_fresh' ? earlierWork : undefined]
-      .filter(Boolean)
-      .join('\n\n')
+    const earlier = delivery === 'started_fresh' ? earlierWork : undefined
+    const spec = [params.spec, earlier].filter(Boolean).join('\n\n')
     params = { ...params, worktree: `id:${worktreeId}`, ...launchPlacement, spec }
-    followUp = { ...followUp, reopen, reopensTerminal, retainedChat, assertReusable, earlierWork }
+    followUp = {
+      ...followUp,
+      reopen,
+      reopensTerminal,
+      retainedChat,
+      chatEffort,
+      assertReusable,
+      earlierWork
+    }
     await assertWorkerStartTaskSpecWithinPromptBudget(spec)
   } else {
-    params = await withRetryWorkerLaunchDefaults(runtime, db, existingTask?.id, params)
+    const { agentEffortRange } = params
+    const range = workerStartEffortRange(runtime, { agentEffortRange }, orchestrationCaller)
+    params = await withRetryWorkerLaunchDefaults(runtime, db, existingTask?.id, params, !!range)
     if (params.worktree === undefined && params.retryOf) {
       assertPeerWorkerPlacement(orchestrationCaller, followUp, params, 'current')
     }
   }
+  params = holdEffortForRange(runtime, params, followUp, orchestrationCaller)
   return {
     params: followUp ? params : withBotWorkerLaunchDefaults(runtime, orchestrationCaller, params),
     followUp,

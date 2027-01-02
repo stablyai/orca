@@ -37,8 +37,11 @@ import { getWorkerTerminalAutoReleaseScheduler } from '../../../../../orchestrat
 import { createWorkerTerminalBinder } from './placement/worker-placement-topology'
 import {
   joinWorkerStartWarnings,
-  reusedWorkerLaunchReceipt
+  reusedWorkerLaunchReceipt,
+  withOwnerEffort
 } from './launch/worker-launch-preferences'
+import { withFollowedOwnerEffort } from './launch/recorded-worker-launch-options'
+import { startsWorkerProcess, workerLaunchInRange } from './launch/worker-effort-range'
 import { buildWorkerReadinessState } from './readiness/carried-worker-readiness'
 import { deliverAndSettleWorkerStartReadiness } from './readiness/worker-start-readiness-settlement'
 import { handOverWhenReady, wakeReusedSleptAgent } from './readiness/placed-worker-readiness'
@@ -80,6 +83,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
     })
   })
   const targetLabel = workerStartTargetLabel({ ...args.params, createsWorktree, requestedWorktree })
+  const startsProcess = startsWorkerProcess(params, followUp)
   const resolvedLaunch = await resolveLocalWorkerStartLaunch({
     params,
     createsWorktree,
@@ -123,17 +127,27 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
     resolvedLaunch
   })
   let { mode } = preflight
-  const { warning: retryLaunchWarning } = preflight
   const isAway = await admitAwayFromComputersGitHub(args, mode.mode, workerAgent)
+  const ranged = await workerLaunchInRange({
+    runtime,
+    params,
+    startsProcess,
+    caller: callerSession,
+    agent,
+    surface: mode.mode,
+    reopens: followUp?.reopensTerminal,
+    launch: preflight.launch
+  })
   if (followUp?.retainedChat) {
     await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   }
-  const launch = terminal
-    ? {
-        ...preflight.launch,
-        receipt: reusedWorkerLaunchReceipt(runtime.parts.mail, preflight.launch.receipt, terminal)
-      }
-    : preflight.launch
+  const receipt = terminal
+    ? reusedWorkerLaunchReceipt(runtime.parts.mail, ranged.launch.receipt, terminal)
+    : ranged.launch.receipt
+  const markedReceipt = startsProcess
+    ? withOwnerEffort(receipt, params.ownerEffort)
+    : withFollowedOwnerEffort(db, receipt, followUp)
+  const launch = { ...ranged.launch, receipt: markedReceipt }
   const { run, started, retained, effects } = createLocalWorkerStartDispatch(args, {
     params,
     requestedWorktree,
@@ -171,7 +185,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
       setup: placed?.setupReceipt ?? EXISTING_WORKTREE_SETUP,
       launch: placed?.launch ?? launch.receipt,
       mode,
-      warning: joinWorkerStartWarnings(retryLaunchWarning, placed?.warning)
+      warning: joinWorkerStartWarnings(preflight.warning, ranged.warning, placed?.warning)
     })
   const recordOutcome = (outcome: unknown): void => {
     closeFailedSetupOnceRetryReady(runtime, db, params.retryOf, outcome)
@@ -248,7 +262,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
       readiness.reusesTerminal && !workerChat
         ? runtime.parts.input.getTerminalPromptRequestBinding(handle)
         : undefined
-    const warning = joinWorkerStartWarnings(retryLaunchWarning, placement.warning)
+    const warning = joinWorkerStartWarnings(preflight.warning, ranged.warning, placement.warning)
     const awaitingReceipt = { runId: run.id, taskId: task.id, launch: placed.launch, mode, warning }
     const briefOnResume = placement.reopened?.startupPromptCarried
     const bindTerminal = createWorkerTerminalBinder({

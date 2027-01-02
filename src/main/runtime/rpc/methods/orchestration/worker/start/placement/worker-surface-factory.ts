@@ -8,12 +8,12 @@ import type { AgentLaunchModeReceipt } from '#shared/agent-launch/contracts/agen
 import { worksAwayFromComputersGitHub } from '../../../../../../../bots/github/worker-without-github'
 import { cannotKeepGitHubApart } from '../../../../../../orchestration/workers/launch/worker-without-github-mark'
 import { withoutBotLaunchChoicesOffHost } from '../worker-bot-launch-defaults'
+import type { RangedWorkerLaunch } from '../launch/worker-effort-range'
 import type { CoordinatorChatPermission } from '../worker-chat-permission'
 import type { WorkerStartInput } from '../worker-start-input'
 import {
   joinWorkerStartWarnings,
-  settleWorkerLaunchPreferencesForMode,
-  type ResolvedWorkerLaunch
+  settleWorkerLaunchPreferencesForMode
 } from '../launch/worker-launch-preferences'
 import {
   createExistingWorktreeWorkerTerminal,
@@ -34,7 +34,7 @@ type WorkerSurfaceFactoryArgs = {
   params: Pick<WorkerStartInput, 'modelFromBotChat' | 'effortFromBotChat'>
   /** The mode preflight chose; a terminal's launch is already settled for its host. */
   mode: AgentLaunchModeReceipt
-  launch: ResolvedWorkerLaunch
+  launch: RangedWorkerLaunch
   effects: WorkerEffect[]
 }
 
@@ -91,6 +91,8 @@ export function workerSurfaceFactory(
       }
       recordSurfaceStage(args, worktreeId)
       const dispatch = args.db.dispatches.getDispatchContextById(args.dispatchId)
+      const { unranged } = args.launch
+      args.launch = unranged?.launch ?? args.launch
       if (args.mode.mode === 'structured') {
         args.launch = await withoutBotLaunchChoicesOffHost({
           workers: args.runtime.parts.workers,
@@ -113,6 +115,7 @@ export function workerSurfaceFactory(
         args.launch = settled.launch
         dropped = settled.warning
       }
+      args.launch = (await unranged?.fit(args.launch)) ?? args.launch
       const terminal = await createExistingWorktreeWorkerTerminal({
         runtime: args.runtime,
         worktreeId,

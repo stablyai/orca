@@ -30,6 +30,8 @@ export const ORCHESTRATION_COMMAND_SCOPED_FLAG_HELP: Record<string, Record<strin
   },
   'orchestration worker-start': {
     for: '--for <message_id>     Link the worker to a question you are starting it to answer',
+    'owner-effort':
+      "--owner-effort         Your owner named this --effort: keep it even outside the bot's effort range",
     'retry-of':
       '--retry-of <dispatch_id> Retry a failed Dispatch in its workspace unless --worktree or --terminal is set'
   },

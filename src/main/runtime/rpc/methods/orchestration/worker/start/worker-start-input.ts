@@ -1,3 +1,4 @@
+import type { BotAgentEffortRange } from '#shared/bots/settings/bot-agent-effort-range'
 import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import type { RpcCallerScope } from '../../../../callers/rpc-caller-scope'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
@@ -23,6 +24,8 @@ export type WorkerStartInput = z.infer<typeof WorkerStartParams> & {
   modelFromBotChat?: true
   /** Set internally when `effort` came from a bot's chat, never supplied by callers. */
   effortFromBotChat?: true
+  /** Set internally under a bot's effort range: an effort named, or inherited, without a model, and that range (`holdEffortForRange`). */
+  heldEffort?: { effort: string; inherited?: boolean; range: BotAgentEffortRange }
   /** Set internally when `worktree` was defaulted from `--retry-of`, never supplied by callers. */
   inheritedWorktree?: boolean
   /** Set internally when `agent` was inherited from a local custom ACP `--retry-of` Dispatch, never supplied by callers. */

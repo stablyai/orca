@@ -14,6 +14,10 @@ import {
   type ChatAppSource
 } from '../../../shared/connectors/chat-app-registry'
 import {
+  describeEffortRange,
+  type BotAgentEffortRange
+} from '#shared/bots/settings/bot-agent-effort-range'
+import {
   BOT_WORK_CHOICE_DEFAULTS,
   type BotWorkChoices
 } from '#shared/bots/settings/bot-work-choices'
@@ -218,7 +222,7 @@ export function botSessionAgent(botAgent: BotAgent, provider: string | undefined
 }
 
 /** `choices`: how the bot works, the host's default included (`botWorkChoices`). */
-export type BotRulesOwner = Pick<Bot, 'name'> &
+export type BotRulesOwner = Pick<Bot, 'name' | 'agentEffortRange'> &
   BotChatAppLinks &
   BotWakeConnectionOwner & {
     choices: BotWorkChoices
@@ -309,7 +313,7 @@ export function botRulesBlock(
   const hasWakeConnection =
     bot === null || botHasWakeConnection(bot) || (chatApps !== undefined && chatApps.length > 0)
   const ownNames = bot?.ownNames?.(agent)
-  return renderBotBlockWithChatApps(
+  const block = renderBotBlockWithChatApps(
     cachedBotRulesSections(agent, bot, hasWakeConnection, ownNames, cliCommand),
     chatApps,
     {
@@ -324,7 +328,12 @@ export function botRulesBlock(
       teamsBotsHear: bot?.teamsBotsHear === true
     }
   )
+  // Per bot, so never part of the shared sections above.
+  return bot?.agentEffortRange ? `${block}\n\n${effortRangeRule(bot.agentEffortRange)}` : block
 }
+
+const effortRangeRule = (range: BotAgentEffortRange): string =>
+  `**Effort for agents you start:** your owner set ${describeEffortRange(range)}. For each worker, subagent and workflow agent you start, choose an effort in that range by how hard its task is, and set it as you start it (\`worker-start --effort\`). This counts as your owner asking for an effort, whatever a guide says about adding it only when asked. A custom ACP agent takes none: start it without one. Leave the model out: a worker of your own agent then runs on your model, and one of another agent or on a paired server on the model from Settings there. Name one only when your owner named it for that work or set it for such work in your instructions. Only when your owner names an effort for that very work, pass it with \`--owner-effort\`, even outside the range; never add that flag on your own judgment.`
 
 export type BotHomeFiles = { soul: string | null; memory: string | null }
 

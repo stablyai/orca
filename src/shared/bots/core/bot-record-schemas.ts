@@ -11,6 +11,7 @@ import { optionalConnectorAvatarUrl } from '../../connector-message-asker'
 import { LOCAL_EXECUTION_HOST_ID } from '../../execution-host/execution-host'
 import { BotLookAroundSchema } from '../look-around/bot-look-around'
 import { BotLaunchSchema } from '../chats/bot-launch'
+import { BotAgentEffortRangeSchema } from '../settings/bot-agent-effort-range'
 import { BotTidyUpSchema } from '../soul-memory/bot-tidy-up'
 import { BotOfferAnswerSchema } from '../requests/bot-offer-answers'
 import { BotCancelledWaitSchema } from '../automations/bot-cancelled-waits'
@@ -245,6 +246,9 @@ export const BotSchema = lazyZodSchema(() =>
     // A malformed value reads as unset rather than losing the whole bot.
     launch: BotLaunchSchema.optional().catch(undefined),
     launchRevision: z.number().int().nonnegative().optional().catch(undefined),
+    /** The effort range for the agents it starts; absent is no limit. Beside `launch`, not in it: it holds
+     *  for workers on any agent, so a new agent keeps it. Older hosts drop it. */
+    agentEffortRange: BotAgentEffortRangeSchema.optional().catch(undefined),
     notifications: BotNotificationsSchema,
     members: z.array(BotMemberSchema),
     shares: BotSharesSchema.optional().catch(undefined), // Orca accounts and invites; members: Slack/GitHub/Linear-only

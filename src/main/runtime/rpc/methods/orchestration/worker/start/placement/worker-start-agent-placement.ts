@@ -28,9 +28,9 @@ import type { ReopenedWorker, WorkerFollowUp } from '../../follow-up/worker-foll
 import {
   joinWorkerStartWarnings,
   structuredWorkerLaunchReceipt,
-  type OrchestrationWorkerLaunchReceipt,
-  type ResolvedWorkerLaunch
+  type OrchestrationWorkerLaunchReceipt
 } from '../launch/worker-launch-preferences'
+import type { RangedWorkerLaunch } from '../launch/worker-effort-range'
 import { appliedSavedArguments } from '../launch/worker-saved-arguments'
 import { recordWorkerLaunchObservation } from '../../../../../../orchestration/workers/launch/worker-launch-observation'
 import { resolveWorkerPlacementStartupPrompt } from '../launch/windows-worker-startup-prompt'
@@ -76,7 +76,7 @@ type WorkerAgentPlacementArgs = {
   mode: WorkerStartModeReceipt
   parentPermission: CoordinatorChatPermission | undefined
   agent: TuiAgent | undefined
-  launch: ResolvedWorkerLaunch
+  launch: RangedWorkerLaunch
   effects: WorkerEffect[]
   /** Attributes a throw to the step that was running, the way the caller's own stages do. */
   onStage: (stage: string) => void
@@ -168,6 +168,8 @@ async function launchWorkerAgent(
     }
   }
   const agent = requireAgent(args.agent)
+  // A bot's effort range refuses nothing, so the executor checks the launch without it.
+  const unranged = args.launch.unranged?.launch ?? args.launch
   let created: Awaited<ReturnType<typeof createWorkerWorktree>> | undefined
   let sameNameWorker: SameNameWorker | undefined
   let structuredSession: WorkerStructuredSession | null = null
@@ -187,8 +189,8 @@ async function launchWorkerAgent(
           ? { kind: 'existing', worktree: existing.id }
           : { kind: 'create-worktree', create: {} },
         // The executor refuses options a terminal cannot take; our factory drops inherited ones.
-        ...(args.launch.preferences && !args.launch.terminalRefusal
-          ? { sessionOptions: args.launch.preferences }
+        ...(unranged.preferences && !unranged.terminalRefusal
+          ? { sessionOptions: unranged.preferences }
           : {}),
         launchSource: 'orchestration'
       },

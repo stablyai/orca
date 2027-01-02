@@ -16,6 +16,11 @@ import {
   resolveFederatedWorkerLaunchPreferences,
   resolveFederatedWorkerLaunchReceipt
 } from '../../rpc/methods/orchestration/worker/start/launch/worker-launch-preferences'
+import {
+  droppedEffortRangeWarning,
+  withEffortForOlderServer,
+  workerStartEffortRange
+} from '../../rpc/methods/orchestration/worker/start/launch/worker-effort-range'
 import { callRemoteStartWithRetryLaunchFallback } from '../../rpc/methods/orchestration/worker/start/worker-retry-launch-defaults'
 import { validateFederatedWorkerStartPlacement } from '../../rpc/methods/orchestration/worker/start/launch/worker-start-validation'
 import { resolveFederatedWorkerStartBudgets } from '../../rpc/methods/orchestration/worker/start/launch/worker-start-budgets'
@@ -99,8 +104,10 @@ export async function startFederatedWorker(
       `Connected server ${server.name} does not support orchestration federation.`
     )
   }
+  const ranged = withEffortForOlderServer(runtime, params, args.callerSession, server.name)
   const launchPlan = resolveFederatedWorkerLaunchPreferences({
-    params,
+    params: ranged.params,
+    askedEffort: params.effort,
     createsWorktree,
     // Legacy federated worker-start runs terminals only, so reject Chat-only overrides before creating a Dispatch.
     surface: 'terminal',
@@ -182,7 +189,13 @@ export async function startFederatedWorker(
   })
   const notifyArrival = (h: string, t: string) => runtime.parts.mail.notifyMessageArrived(h, t)
   const childWarning = childParent && 'warning' in childParent ? childParent.warning : undefined
-  let warning = joinWorkerStartWarnings(launchPlan.warning, childWarning)
+  const { agentEffortRange } = params
+  const range = workerStartEffortRange(runtime, { agentEffortRange }, args.callerSession)
+  const droppedWarning = (dropped: string) =>
+    joinWorkerStartWarnings(dropped, droppedEffortRangeWarning(range, server.name), childWarning)
+  let warning = launchPlan.warning
+    ? droppedWarning(launchPlan.warning)
+    : joinWorkerStartWarnings(ranged.warning, childWarning)
   let readyResult: WorkerStartReceipt
   let launch = requestedLaunch
   try {
@@ -192,7 +205,7 @@ export async function startFederatedWorker(
       retryWorktree: { ...params, effectsApplied: true },
       onFallback: (dropped) => {
         launch = dropped.requestedLaunch
-        warning = joinWorkerStartWarnings(dropped.warning, childWarning)
+        warning = droppedWarning(dropped.warning)
       },
       send: ({ model, effort }) =>
         runtime.parts.orchestration.callOrchestrationWorkerServer(
@@ -239,11 +252,7 @@ export async function startFederatedWorker(
     }
     warning = joinWorkerStartWarnings(warning, remote.warning)
     recordWorkerLaunchObservation(db, started.dispatch.id, remote.launch)
-    launch = resolveFederatedWorkerLaunchReceipt(
-      remote.launch,
-      called.requestedLaunch,
-      remote.state === 'ready'
-    )
+    launch = resolveFederatedWorkerLaunchReceipt(remote, called.requestedLaunch, launchPlan.effort)
     if (isReadyRemoteFederatedWorkerStartReceipt(remote)) {
       recordReadyFederatedDispatch(db, started.dispatch.id, remote)
       const readyWorker = workerDispatches.markWorkerDispatchReady(started.dispatch.id)

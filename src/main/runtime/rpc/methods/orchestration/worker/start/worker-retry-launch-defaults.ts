@@ -53,7 +53,8 @@ export async function withRetryWorkerLaunchDefaults<
   runtime: RetryServerRuntime & { parts: { workers: AgentLaunchers } },
   db: OrchestrationDb,
   taskId: string | undefined,
-  params: T
+  params: T,
+  underEffortRange = false
 ): Promise<
   T & {
     inheritedLaunchPreferences?: boolean
@@ -95,7 +96,11 @@ export async function withRetryWorkerLaunchDefaults<
     }
     return params
   }
-  const prior = parseRetriedWorkerLaunchOptions(priorWorker.start_options, priorContext)
+  const prior = parseRetriedWorkerLaunchOptions(
+    priorWorker.start_options,
+    priorContext,
+    underEffortRange
+  )
   const federatedPrior = db.federatedDispatches.getFederatedDispatch(params.retryOf)
   let inherited: { worktree?: string; inheritedWorktree?: true } = {}
   if (params.worktree === undefined) {
@@ -125,7 +130,7 @@ export async function withRetryWorkerLaunchDefaults<
     inheritedCustomAcpAgent
   )
   const callerSpecifiedPreferences = params.model !== undefined || params.effort !== undefined
-  const { model, effort } = prior
+  const { model, effort, ownerEffort } = prior
   const inheritPreferences = !callerSpecifiedPreferences && sameAgent && Boolean(model || effort)
   if (
     agent === params.agent &&
@@ -140,7 +145,7 @@ export async function withRetryWorkerLaunchDefaults<
     ...inherited,
     ...(agent !== undefined ? { agent } : {}),
     ...(inheritedCustomAcpAgent ? { inheritedCustomAcpAgent: true } : {}),
-    ...(inheritPreferences ? { model, effort, inheritedLaunchPreferences: true } : {})
+    ...(inheritPreferences ? { model, effort, ownerEffort, inheritedLaunchPreferences: true } : {})
   }
 }
 

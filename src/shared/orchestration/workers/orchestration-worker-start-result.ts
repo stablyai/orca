@@ -34,7 +34,11 @@ export type WorkerStartReceipt = {
   screen?: string
   setup?: { state: string }
   mode?: { mode?: string; preferred?: string; detail: string }
-  launch?: { requested?: LaunchChoice; effective?: LaunchChoice | null }
+  launch?: {
+    /** `ownerEffort`: the caller said its owner named the effort. */
+    requested?: LaunchChoice & { ownerEffort?: true }
+    effective?: LaunchChoice | null
+  }
   warning?: string
   effects?: unknown[]
   residualResources?: unknown[]

@@ -41,6 +41,8 @@ export type WorkerFollowUp = {
   /** Continuing a closed terminal worker, which stays a terminal whatever new workers now use. */
   reopensTerminal?: true
   retainedChat?: RetainedWorkerTerminal
+  /** The effort a closed chat's next turn runs at, read before it is reopened. */
+  chatEffort?: string
   /** Asked once more when the chat is claimed: its person may have gone on in it meanwhile. `isAway`: this
    *  work may not use the computer's GitHub sign-in, whatever the earlier one could. */
   assertReusable?: (isAway: boolean) => void

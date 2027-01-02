@@ -1,5 +1,8 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../../../../../shared/schema/lazy-zod-schema'
+import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
+import type { WorkerFollowUp } from '../../follow-up/worker-follow-up-placement'
+import type { OrchestrationWorkerLaunchReceipt } from './worker-launch-preferences'
 
 const RecordedStartOptions = lazyZodSchema(() =>
   z.looseObject({
@@ -11,7 +14,8 @@ const RecordedStartOptions = lazyZodSchema(() =>
           .looseObject({
             agent: z.string().nullish(),
             model: z.string().nullish(),
-            effort: z.string().nullish()
+            effort: z.string().nullish(),
+            ownerEffort: z.literal(true).optional().catch(undefined)
           })
           .nullish(),
         effective: z
@@ -31,6 +35,7 @@ export type RecordedWorkerLaunchOptions = {
   requestedAgent?: string
   model?: string
   effort?: string
+  ownerEffort?: true
   effective?: { agent?: string; model?: string; effort?: string }
   resolvedWorktreeId?: string
 }
@@ -57,6 +62,7 @@ export function parseRecordedWorkerLaunchOptions(raw: string): RecordedWorkerLau
     requestedAgent,
     model: nonEmptyOption(requested?.model),
     effort: nonEmptyOption(requested?.effort),
+    ...(requested?.ownerEffort ? { ownerEffort: true } : {}),
     effective: {
       agent: nonEmptyOption(effective?.agent),
       model: nonEmptyOption(effective?.model),
@@ -66,10 +72,27 @@ export function parseRecordedWorkerLaunchOptions(raw: string): RecordedWorkerLau
   }
 }
 
+/** A follow-up that launches nothing runs at its chat's effort: kept as the owner's choice, for its own
+ *  retry, while that is still the effort the Dispatch it follows had as one. */
+export function withFollowedOwnerEffort(
+  db: Pick<OrchestrationDb, 'workerDispatches'>,
+  receipt: OrchestrationWorkerLaunchReceipt,
+  followUp: Pick<WorkerFollowUp, 'of' | 'chatEffort'> | undefined
+): OrchestrationWorkerLaunchReceipt {
+  const followed = followUp && db.workerDispatches.getWorkerDispatch(followUp.of)
+  const prior = followed && parseRecordedWorkerLaunchOptions(followed.start_options)
+  // A reused session's receipt reads its effort; a chat still to be reopened has it on the follow-up.
+  const running = receipt.effectiveSource ? receipt.effective?.effort : followUp?.chatEffort
+  return prior?.ownerEffort && running && running === (prior.effort ?? prior.effective?.effort)
+    ? { ...receipt, requested: { ...receipt.requested, ownerEffort: true } }
+    : receipt
+}
+
 /** A follow-up keeps its chat's options without requesting them; a first Dispatch's are only defaults. */
 export function parseRetriedWorkerLaunchOptions(
   raw: string,
-  dispatch: { follow_up_of_dispatch_id: string | null }
+  dispatch: { follow_up_of_dispatch_id: string | null },
+  underEffortRange: boolean
 ): RecordedWorkerLaunchOptions {
   const prior = parseRecordedWorkerLaunchOptions(raw)
   if (!dispatch.follow_up_of_dispatch_id) {
@@ -77,9 +100,11 @@ export function parseRetriedWorkerLaunchOptions(
   }
   const agent = prior.agent ?? prior.effective?.agent
   const requestedNothing = !prior.model && !prior.effort
-  // A launch refuses an effort without its model.
-  return requestedNothing && prior.effective?.model
-    ? { ...prior, agent, model: prior.effective.model, effort: prior.effective.effort }
+  // A launch refuses an effort without its model, except under a bot's effort range.
+  const { effective } = prior
+  const keeps = effective?.model || (underEffortRange && effective?.effort)
+  return requestedNothing && keeps
+    ? { ...prior, agent, model: effective.model, effort: effective.effort }
     : agent !== prior.agent
       ? { ...prior, agent }
       : prior
