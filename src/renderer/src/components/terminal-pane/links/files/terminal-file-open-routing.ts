@@ -330,7 +330,8 @@ export function openDetectedFilePath(
       },
       linkIntent,
       { line, column },
-      isCurrentRequest
+      isCurrentRequest,
+      deps.onEditorShown
     )
     if (opened === null) {
       refuseExplicitNonEditorRoute()
