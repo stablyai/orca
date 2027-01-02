@@ -1,9 +1,11 @@
 import { useCallback, type ReactElement } from 'react'
+import { View } from 'react-native'
 import { RowBoundary } from '../../components/feedback/RowBoundary'
 import { FoldFooter, FoldRow } from '../../components/list/section-fold'
 import { useHostListFolds } from '../../host-screen/workspace-list/host-list-fold'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import type { MobileLineageScope } from '../../worktree/agent-lineage/mobile-workspace-lineage'
+import { projectGroupHeaderIndent } from '../../worktree/project-sections/project-group-indent'
 import { getWorktreeRowIdentity } from '../../worktree/row-presentation/worktree-host-row-identity'
 import {
   getWorktreeDotStatus,
@@ -31,6 +33,12 @@ const childKey = (computer: string | undefined, worktreeId: string) =>
 function unscoped(id: string, computer: string | undefined): string {
   const suffix = `\u0000${computer ?? ''}`
   return computer && id.endsWith(suffix) ? id.slice(0, -suffix.length) : id
+}
+
+// Keep the swipe area, pressed background and child rail in the same column as the heading.
+function indentProjectContent(section: Section, content: ReactElement | null) {
+  const paddingLeft = projectGroupHeaderIndent(section.projectGroupDepth)
+  return paddingLeft && content ? <View style={{ paddingLeft }}>{content}</View> : content
 }
 
 /** Home's Workspaces in Simple rows: project headings, one-line rows, and older rows folded. */
@@ -113,7 +121,7 @@ export function useSimpleWorkspaceList(props: {
   const renderSectionFooter = useCallback(
     ({ section }: { section: Section }) => (
       <FoldFooter phase={sectionPhaseOf(section, 0)} reduced={reduced}>
-        {renderFooter(section)}
+        {indentProjectContent(section, renderFooter(section))}
       </FoldFooter>
     ),
     [renderFooter, sectionPhaseOf, reduced]
@@ -137,20 +145,23 @@ export function useSimpleWorkspaceList(props: {
       return (
         <FoldRow phase={phaseFor(info.section, info.index)} reduced={reduced}>
           <RowBoundary of={[info.item]}>
-            <SimpleWorkspaceRow
-              item={row}
-              view={away ? { ...view, dimmed: true } : view}
-              status={!away && hasWorktreeAgentState(row) ? getWorktreeDotStatus(row) : null}
-              computer={computerTitle(row)}
-              hideProject={groupByRepo && !view.showProjectName}
-              childrenNeedingYou={away ? 0 : (childrenNeedingYou.get(attentionKeyOf(row)) ?? 0)}
-              lastChild={isLastLineageChild(info.section.data, info.index)}
-              computerId={computerOf(row)}
-              onPress={onOpen}
-              onLongPress={away ? undefined : onOpenMenu}
-              onDelete={away ? undefined : onDelete}
-              onToggleLineage={searching ? undefined : toggleLineage}
-            />
+            {indentProjectContent(
+              info.section,
+              <SimpleWorkspaceRow
+                item={row}
+                view={away ? { ...view, dimmed: true } : view}
+                status={!away && hasWorktreeAgentState(row) ? getWorktreeDotStatus(row) : null}
+                computer={computerTitle(row)}
+                hideProject={groupByRepo && !view.showProjectName}
+                childrenNeedingYou={away ? 0 : (childrenNeedingYou.get(attentionKeyOf(row)) ?? 0)}
+                lastChild={isLastLineageChild(info.section.data, info.index)}
+                computerId={computerOf(row)}
+                onPress={onOpen}
+                onLongPress={away ? undefined : onOpenMenu}
+                onDelete={away ? undefined : onDelete}
+                onToggleLineage={searching ? undefined : toggleLineage}
+              />
+            )}
           </RowBoundary>
         </FoldRow>
       )
