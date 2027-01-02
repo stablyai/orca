@@ -1,6 +1,7 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import type { AgentModelCatalogProbe } from '../../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
 import type { AgentModelCatalogSuccess } from '../../../native-chat/agent-model-catalog/agent-model-catalog-entry'
 import type { StructuredAgentCommandSettings } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
@@ -70,27 +71,30 @@ export function createZcodeModelCatalogProbe(
       ZCODE_STORAGE_DIR: scratchStorageDir,
       ZCODE_SESSION_DB_PATH: join(scratchStorageDir, 'db.sqlite')
     }
-    const connection = createZcodeAppServerConnection(
-      {
-        command,
-        args,
-        envToDelete,
-        cwd: workspacePath,
-        env
-      },
-      {
-        onRequest: (method, params, id) => {
-          answerRequest(connection, method, params, id)
-        }
-      },
-      { lifetime: 'one-shot' }
-    )
+    let connection: ReturnType<typeof createZcodeAppServerConnection> | null = null
 
     try {
-      await connection.spawned
-      await account?.push(connection, options?.signal)
+      const createdConnection = createZcodeAppServerConnection(
+        {
+          command,
+          args,
+          envToDelete,
+          cwd: workspacePath,
+          env
+        },
+        {
+          onRequest: (method, params, id) => {
+            answerRequest(createdConnection, method, params, id)
+          }
+        },
+        { lifetime: 'one-shot' }
+      )
+      connection = createdConnection
 
-      const created = await connection.request<Record<string, unknown>>(
+      await createdConnection.spawned
+      await account?.push(createdConnection, options?.signal)
+
+      const created = await createdConnection.request<Record<string, unknown>>(
         'session/create',
         {
           workspace: {
@@ -110,8 +114,10 @@ export function createZcodeModelCatalogProbe(
         origin: 'probe'
       }
     } finally {
-      await closeDisposableZcodeServer(connection)
-      await rm(scratchStorageDir, { recursive: true, force: true }).catch(() => {})
+      if (connection) {
+        await closeDisposableZcodeServer(connection)
+      }
+      await removeTree(scratchStorageDir).catch(() => {})
     }
   }
 }
