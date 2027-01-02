@@ -1,4 +1,5 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import type * as fsPromises from 'node:fs/promises'
 import type * as os from 'node:os'
 import type * as credentialFiles from '../../credentials/credential-file-io'
 import { tmpdir } from 'node:os'
@@ -16,6 +17,18 @@ vi.mock('node:os', async (actual) => ({
   ...(await actual<typeof os>()),
   homedir: () => home.dir
 }))
+
+const listReads = vi.hoisted(() => ({ failures: 0 }))
+vi.mock('node:fs/promises', async (actual) => {
+  const real = await actual<typeof fsPromises>()
+  return {
+    ...real,
+    readFile: (...args: Parameters<typeof real.readFile>) =>
+      String(args[0]).endsWith('linear-workspaces.json') && listReads.failures-- > 0
+        ? Promise.reject(Object.assign(new Error('EBUSY'), { code: 'EBUSY' }))
+        : real.readFile(...args)
+  }
+})
 
 const listWrites = vi.hoisted(() => ({ fail: false }))
 vi.mock('../../credentials/credential-file-io', async (actual) => {
@@ -429,6 +442,16 @@ describe('a saved Linear API key', () => {
     await expect(refused!.client.viewer).rejects.toThrow('Authentication required')
     expect((await selectWorkspace('org-2')).credentialError).toBeUndefined()
     expect((await selectWorkspace('all')).credentialError).toBe(AUTH_ERROR)
+  })
+
+  it('stays in the list when one read of the list fails during another connect', async () => {
+    resetWorkspaceFileCacheToEmpty()
+    listReads.failures = 1
+    expect(await connect('other-key')).toMatchObject({ ok: false })
+    expect((await getStatus()).workspaces).toMatchObject([{ id: WORKSPACE }])
+
+    expect(await connect('other-key')).toMatchObject({ ok: true })
+    expect((await getStatus()).workspaces).toMatchObject([{ id: WORKSPACE }, { id: 'org-2' }])
   })
 
   it('is left out of the status only for a paired client that cannot show a refusal', async () => {

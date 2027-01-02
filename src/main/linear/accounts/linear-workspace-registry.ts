@@ -1,5 +1,5 @@
 import {
-  credentialFileExists,
+  credentialFileIsAbsent,
   inCredentialFileOrder,
   replaceCredentialMetadataFile
 } from '../../credentials/credential-file-io'
@@ -47,11 +47,12 @@ export function resetWorkspaceFileCacheToEmpty(): void {
 
 async function readWorkspaceFileFromDisk(): Promise<LinearWorkspaceFile> {
   const path = getWorkspaceFilePath()
-  if (!(await credentialFileExists(path))) {
+  if (await credentialFileIsAbsent(path)) {
     return emptyWorkspaceFile()
   }
+  // Outside the try: a failed read taken for an empty list is cached, and the next save keeps it.
+  const raw = await readFile(path, { encoding: 'utf-8' })
   try {
-    const raw = await readFile(path, { encoding: 'utf-8' })
     const parsed = JSON.parse(raw) as Partial<LinearWorkspaceFile>
     const workspaces = Array.isArray(parsed.workspaces)
       ? parsed.workspaces
