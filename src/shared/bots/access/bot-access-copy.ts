@@ -91,6 +91,7 @@ export const BOT_ACCESS_COPY = {
   reachLinear: 'Comment on, update and create Linear issues as you',
   reachOwnName: 'Work in {{service}} as {{name}}',
   reachGitHubAs: 'Comment, review and push on GitHub as {{account}}',
+  reachGitHubAsBots: 'Work on GitHub as orca-bots',
   reachSlack: 'Post in Slack as {{name}}',
   reachDiscord: 'Post in Discord as {{name}}',
   reachTeams: 'Post in Microsoft Teams as {{name}}',
@@ -116,6 +117,11 @@ export const BOT_ACCESS_COPY = {
 } as const
 
 export type BotAccessCopyId = keyof typeof BOT_ACCESS_COPY
+
+/** What the bot does on GitHub as that account. */
+export function gitHubReachCopy(account: string): 'reachGitHubAs' | 'reachGitHubAsBots' {
+  return account === 'orca-bots' ? 'reachGitHubAsBots' : 'reachGitHubAs'
+}
 
 /** What people can have a bot do in a service where it doesn't work as its owner. On GitHub the name
  *  shown is the account it works as, elsewhere the bot's own. */

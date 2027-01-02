@@ -71,8 +71,6 @@ type UsageLimitCardProps = {
   block: NativeChatTextBlock
   failure: AgentSessionFailureFact
   agentName?: string
-  /** The chat's current model, which names a per-model limit. */
-  model?: string
   /** The failure's diagnostic text, when it adds to the card's words. */
   detail?: string
   /** False while Continue is in flight or send is temporarily blocked; keeps card visible with controls disabled. */
@@ -88,7 +86,6 @@ export function NativeChatUsageLimitCard({
   block,
   failure,
   agentName,
-  model,
   detail,
   actionable = true,
   closing = false,
@@ -144,12 +141,7 @@ export function NativeChatUsageLimitCard({
   const manualTime = manualAt === undefined ? null : formatCardClock(manualAt, manualCopyKey, true)
   const manualTooltipTime = manualAt === undefined ? null : formatCardClock(manualAt, manualCopyKey)
   const sameTime = scheduled !== null && scheduled.resetsAt === manualAt
-  const blockers = limit?.blockers
-  const modelFamily =
-    blockers?.length &&
-    blockers.every((blocker) => blocker.provider === 'claude' && blocker.scope === 'fableWeekly')
-      ? 'Fable'
-      : usageLimitModelFamily(model)
+  const modelFamily = usageLimitModelFamily(limit)
   const words = usageLimitRowWords(
     {
       phase,
