@@ -2,6 +2,7 @@
 // changing its own Look around when its owner asks in chat.
 import {
   BotLookAroundSet,
+  BotLookAroundShow,
   BotLookNow,
   BotSuggest,
   BotSuggestionAct,
@@ -52,6 +53,21 @@ function lookAroundChangeText(before: BotLookAround, after: BotLookAround): stri
   return parts.length > 0 ? `Look around updated: ${parts.join('; ')}` : 'Look around unchanged'
 }
 
+function lookAroundBot(context: RpcContext, botId: string | undefined, caller: string | undefined) {
+  const bot = botId
+    ? botById(context, botId)
+    : caller
+      ? botOfSession(context.runtime.parts.bots.records, caller)
+      : null
+  if (!bot) {
+    throw new InvalidArgumentError('Name the bot with --bot, or run this from the bot’s chat.')
+  }
+  if (!lookAroundSupported(bot.agent)) {
+    throw new InvalidArgumentError('Look around needs a Claude Code or Codex bot.')
+  }
+  return bot
+}
+
 async function setLookAround(params: BotLookAroundSetParams, context: RpcContext) {
   const { runtime } = context
   runtime.parts.bots.records.assertEnabled()
@@ -60,17 +76,7 @@ async function setLookAround(params: BotLookAroundSetParams, context: RpcContext
   if (caller && runtime.parts.bots.lookAround.botOfLook(caller)) {
     throw new InvalidArgumentError('Looking around can only read.')
   }
-  const bot = params.botId
-    ? botById(context, params.botId)
-    : caller
-      ? botOfSession(runtime.parts.bots.records, caller)
-      : null
-  if (!bot) {
-    throw new InvalidArgumentError('Name the bot with --bot, or run this from the bot’s chat.')
-  }
-  if (!lookAroundSupported(bot.agent)) {
-    throw new InvalidArgumentError('Look around needs a Claude Code or Codex bot.')
-  }
+  const bot = lookAroundBot(context, params.botId, caller)
   const { on, every, weekdaysOnly, focus } = params
   // Read as saved, inside the update queue, so an owner's edit in Settings is not undone.
   let before = botLookAround(bot)
@@ -183,6 +189,19 @@ export const BOT_LOOK_AROUND_METHODS = [
         result: null
       }))
       return { seen: true }
+    }
+  }),
+  defineMethod({
+    name: 'bots.lookAround.show',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: BotLookAroundShow,
+    handler: (params, context) => {
+      context.runtime.parts.bots.records.assertEnabled()
+      const bot = lookAroundBot(context, params.botId, callerOf(params.callerSessionId, context))
+      const { on, every, weekdaysOnly, focus } = botLookAround(bot)
+      return { botId: bot.id, lookAround: { on, every, weekdaysOnly, focus } }
     }
   }),
   defineMethod({
