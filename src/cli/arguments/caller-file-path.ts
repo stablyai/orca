@@ -15,7 +15,11 @@ export function resolveCallerFilePath(path: string, cwd: string): string {
   if (wslDistro) {
     // A WSL shell's ~ is not this process's home.
     const realPath = (folder: string): string | null => realPathInDistro(folder, wslDistro)
-    return resolveCallerLocalPath(followLinkBeforeParent(path, cwd, realPath), cwd, wslDistro)
+    // PowerShell in a \\wsl.localhost folder drops `link/..` as text, so only the bridge's callers follow it.
+    const typedPath = process.env.ORCA_CLI_WSL_DISTRO
+      ? followLinkBeforeParent(path, cwd, realPath)
+      : path
+    return resolveCallerLocalPath(typedPath, cwd, wslDistro)
   }
   // expandLeadingHomePath would drop a `..` after ~/.
   const typedPath = path.startsWith('~/')

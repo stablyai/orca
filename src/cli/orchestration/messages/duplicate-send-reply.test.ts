@@ -162,6 +162,11 @@ describe('--report-path through a link followed by ..', () => {
       expect(resolveCallerFilePath('top/../srv/report.md', cwd)).toBe(
         toWindowsWslUncPath('/srv/report.md', 'Ubuntu')
       )
+      // PowerShell standing in the distro's folder opens the path as text.
+      vi.stubEnv('ORCA_CLI_WSL_DISTRO', '')
+      expect(sentPath(`${base}/work/link/../report.md`, cwd)).toBe(
+        toWindowsWslUncPath(`${base}/work/report.md`, 'Ubuntu')
+      )
     } finally {
       rmSync(base, { recursive: true, force: true })
     }
