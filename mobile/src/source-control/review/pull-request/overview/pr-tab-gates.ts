@@ -4,7 +4,7 @@ import {
   summarizeProviderChecks
 } from '#shared/source-control/checks/provider-check-summary'
 import type { PRCheckDetail } from '#shared/github/checks/check-types'
-import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import type { CheckStatus, PRInfo } from '#shared/github/pull-requests/pull-request-types'
 import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
 import type { GitLabAssignableUser, GitLabMRApprovalState } from '#shared/gitlab/gitlab-types'
 import { groupPRComments } from '#shared/source-control/review-comments/pr-comment-groups'
@@ -33,6 +33,7 @@ type GateInput = {
   details: GitHubWorkItemDetails | null
   checks: PRCheckDetail[]
   checksError: string | null
+  gitlabPipelineCheckStatus?: CheckStatus
   gitlabApprovalState?: GitLabMRApprovalState | null
   gitlabReviewers?: GitLabAssignableUser[] | null
   botAuthorOverrides?: ReadonlySet<string>
@@ -59,7 +60,10 @@ export function buildPrGateRows(input: GateInput, t: Translate): PrGateRow[] {
   ]
 }
 
-function checksGate({ checks, checksError, pr, provider }: GateInput, t: Translate): PrGateRow {
+function checksGate(
+  { checks, checksError, pr, gitlabPipelineCheckStatus }: GateInput,
+  t: Translate
+): PrGateRow {
   const base = { key: 'checks', target: 'checks' } as const
   const complete = isCompletePRCheckOwner(pr)
   if ((!complete && checksError !== null) || (complete && !pr.checksSummary)) {
@@ -137,8 +141,12 @@ function checksGate({ checks, checksError, pr, provider }: GateInput, t: Transla
       subtitle: null
     }
   }
-  // GitLab's manual jobs read neutral; the MR's own status says whether one is still required.
-  if (provider === 'gitlab' && summary.neutral > 0 && pr.checksStatus === 'pending') {
+  // Manual jobs read neutral; the pipeline verdict from the same reply says whether one is still required.
+  if (
+    gitlabPipelineCheckStatus === 'pending' &&
+    summary.neutral > 0 &&
+    (pr.state === 'open' || pr.state === 'draft')
+  ) {
     return {
       ...base,
       tone: 'waiting',

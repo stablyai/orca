@@ -1,4 +1,5 @@
 import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import type { CheckStatus } from '#shared/github/pull-requests/pull-request-types'
 import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
 import type {
   GitLabAssignableUser,
@@ -25,6 +26,7 @@ export type GitLabMrDetailsInput = {
 export type GitLabMrSidebarDetails = {
   details: GitHubWorkItemDetails
   checks: PRCheckDetail[]
+  pipelineCheckStatus?: CheckStatus
   approvalState: GitLabMRApprovalState | null
   reviewers: GitLabAssignableUser[]
   projectRef: GitLabProjectRef | null
@@ -77,10 +79,11 @@ async function fetchAdaptedGitLabMr(
   if (!outcome.result) {
     throw new Error('Unable to load merge request details.')
   }
-  const { details, checks } = gitlabDetailsToSidebarDetails(outcome.result)
+  const { details, checks, pipelineCheckStatus } = gitlabDetailsToSidebarDetails(outcome.result)
   return {
     details,
     checks,
+    pipelineCheckStatus,
     approvalState: outcome.result.approvalState ?? null,
     reviewers: outcome.result.reviewers ?? [],
     projectRef: outcome.result.item.projectRef ?? projectRef

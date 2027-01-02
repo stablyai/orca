@@ -1,6 +1,7 @@
 import type { PRCheckDetail } from '#shared/github/checks/check-types'
 import type { PRComment } from '#shared/github/comments/comment-types'
 import type {
+  CheckStatus,
   GitHubAssignableUser,
   GitHubPRFile,
   GitHubPRReviewSummary,
@@ -152,7 +153,11 @@ function toAssignableUser(user: GitLabAssignableUser): GitHubAssignableUser {
 export function gitlabDetailsToSidebarDetails(
   details: GitLabWorkItemDetails,
   fallbackHeadSha?: string | null
-): { details: GitHubWorkItemDetails; checks: PRCheckDetail[] } {
+): {
+  details: GitHubWorkItemDetails
+  checks: PRCheckDetail[]
+  pipelineCheckStatus: CheckStatus | undefined
+} {
   const approvedBy = details.approvalState?.approvedBy ?? []
   const approvedUsernames = new Set(approvedBy.map((user) => user.username.toLowerCase()))
   const latestReviews: GitHubPRReviewSummary[] = approvedBy.map((user) => ({
@@ -196,5 +201,9 @@ export function gitlabDetailsToSidebarDetails(
     ...(details.baseSha ? { baseSha: details.baseSha } : {}),
     ...(files ? { files } : {})
   }
-  return { details: adapted, checks: gitlabDetailsToChecks(details, fallbackHeadSha) }
+  return {
+    details: adapted,
+    checks: gitlabDetailsToChecks(details, fallbackHeadSha),
+    pipelineCheckStatus: details.pipeline?.checkStatus
+  }
 }
