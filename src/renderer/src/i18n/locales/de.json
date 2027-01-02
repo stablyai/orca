@@ -38341,5 +38341,12 @@
     "notLinked": "Dieser {{review}} ist nicht mit diesem Arbeitsbereich verknüpft.",
     "openedAt": "Geöffnet: {{date}}",
     "refreshing": "Wird aktualisiert…"
+  },
+  "announcements": {
+    "dismiss": "Ausblenden",
+    "open": "Neuigkeiten ansehen",
+    "back": "Zurück",
+    "next": "Weiter",
+    "gotIt": "Verstanden"
   }
 }
