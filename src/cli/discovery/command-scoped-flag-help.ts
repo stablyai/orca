@@ -256,6 +256,12 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     agent:
       '--agent <id>           Agent ID from orca agent installed (omit to list all installed agents)'
   },
+  'chat hand-back': {
+    'summary-file': '--summary-file <path|->  Read a summary from a file or stdin',
+    parent: '--parent <chat-id>       Choose the receiving chat explicitly',
+    close: '--close                  Close this chat after the parent accepts the summary',
+    'retry-request': '--retry-request <id>     Replay a prior send receipt'
+  },
   'chat rename': {
     session: '--session <id>        Chat session id (defaults to the chat this runs in)',
     name: '--name <text>         New name for the chat'
