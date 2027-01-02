@@ -7,7 +7,7 @@ const NATIVE_CHAT_MEDIA_VIEWPORT_ATTRIBUTE = 'data-native-chat-media-viewport'
  *  viewport's size as last measured, and a window resize or the notes panel opening reaches that
  *  size a frame or more after the viewport itself changed: until then the picture keeps its old
  *  place, which can run past the viewport's edge and under the notes panel. */
-export function nativeChatPictureInViewport(layer: HTMLElement): boolean {
+function nativeChatPictureInViewport(layer: HTMLElement): boolean {
   const viewport = layer.closest(`[${NATIVE_CHAT_MEDIA_VIEWPORT_ATTRIBUTE}]`)
   if (!viewport) {
     return true

@@ -1,7 +1,8 @@
-import { X } from 'lucide-react-native'
-import { useState } from 'react'
+import { ListFilter, X } from 'lucide-react-native'
 import { Pressable, Text, View } from 'react-native'
 import Animated from 'react-native-reanimated'
+import { NavBarButton } from '../components/nav-bar/NavBarButton'
+import { NavRailSlot, useNavRail } from '../layout/nav-rail'
 import { pressFeedbackStyle } from '../components/controls/press-feedback'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useReduceMotion } from '../platform/accessibility/use-reduced-motion'
@@ -20,37 +21,51 @@ export function MobileActivityUnreadToggle(props: {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const reduceMotion = useReduceMotion()
-  const [pressed, setPressed] = useState(false)
+  if (useNavRail()) {
+    return (
+      <NavRailSlot slot="tools">
+        <NavBarButton
+          icon={ListFilter}
+          accessibilityLabel={t('activity.filter.unread', 'Unread')}
+          active={props.on}
+          toggle
+          onPress={() => props.onChange(!props.on)}
+        />
+      </NavRailSlot>
+    )
+  }
   return (
     <View style={styles.anchor} pointerEvents="box-none">
       <Pressable
         accessibilityRole="switch"
         accessibilityState={{ checked: props.on }}
+        // The page reads only the aria form.
+        aria-checked={props.on}
         accessibilityLabel={t('activity.filter.unread', 'Unread')}
         hitSlop={6}
-        onPressIn={() => setPressed(true)}
-        onPressOut={() => setPressed(false)}
         onPress={() => props.onChange(!props.on)}
       >
-        <Animated.View
-          style={[
-            styles.pill,
-            props.on && styles.pillOn,
-            pressFeedbackStyle('surface', pressed, {
-              fill: colors.translucentFill,
-              reduceMotion: reduceMotion !== false
-            })
-          ]}
-        >
-          <Text
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            style={[styles.label, props.on && styles.labelOn]}
+        {({ pressed }) => (
+          <Animated.View
+            style={[
+              styles.pill,
+              props.on && styles.pillOn,
+              pressFeedbackStyle('surface', pressed, {
+                fill: colors.translucentFill,
+                reduceMotion: reduceMotion !== false
+              })
+            ]}
           >
-            {t('activity.filter.unread', 'Unread')}
-          </Text>
-          {props.on ? <X size={16} color={colors.onAccent} strokeWidth={2.6} /> : null}
-        </Animated.View>
+            <Text
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              style={[styles.label, props.on && styles.labelOn]}
+            >
+              {t('activity.filter.unread', 'Unread')}
+            </Text>
+            {props.on ? <X size={16} color={colors.onAccent} strokeWidth={2.6} /> : null}
+          </Animated.View>
+        )}
       </Pressable>
     </View>
   )

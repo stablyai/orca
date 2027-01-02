@@ -7,11 +7,16 @@ import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
-import { normalizeUsageMachine } from '../../../../../shared/agent-usage/display/usage-machine'
+import { normalizeUsageMachine } from '#shared/agent-usage/display/usage-machine'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toSearchWords
+} from '#shared/quick-open/quick-open-path-search'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
 import { OPTIONS_MENU_ATTR, useTriggerMenuItem } from './UsageOptionsMenu'
 import { useUsageMachineOptions, type UsageMachineView } from './use-usage-host-options'
@@ -138,14 +143,15 @@ function UsageMachinePickerContent({
   const options = useUsageMachineOptions(machine.pickedHostId, machine.followHostId)
   const listRef = useRef<HTMLDivElement>(null)
   const showSearch = options.length > SEARCH_THRESHOLD
-  const normalizedQuery = showSearch ? query.trim().toLowerCase() : ''
+  const searchWords = useMemo(() => (showSearch ? toSearchWords(query) : []), [showSearch, query])
 
   const filtered = useMemo(
     () =>
-      normalizedQuery
-        ? options.filter((option) => option.label.toLowerCase().includes(normalizedQuery))
-        : options,
-    [options, normalizedQuery]
+      options.filter((option) => {
+        const label = foldSearchText(option.label)
+        return searchWords.every((word) => includesComposedSearchText(label, word))
+      }),
+    [options, searchWords]
   )
   const totalItems = filtered.length + 1
   const clampedIndex = totalItems > 0 ? Math.min(focusedIndex, totalItems - 1) : -1
@@ -208,7 +214,7 @@ function UsageMachinePickerContent({
       event.preventDefault()
       focusOption(totalItems - 1)
     } else if (event.key === 'Enter' || (event.key === ' ' && !inSearchInput)) {
-      if (inSearchInput && normalizedQuery !== '' && filtered.length === 0) {
+      if (inSearchInput && searchWords.length > 0 && filtered.length === 0) {
         event.preventDefault()
       } else if (clampedIndex >= 0) {
         event.preventDefault()

@@ -38,7 +38,8 @@ export async function reportUpdateBlockedMarker(
   )
   recordOutcome({
     stage: 'install',
-    trigger: 'quit',
+    // The installer does not record who started it.
+    trigger: 'unknown',
     result: 'deferred',
     reason: 'blocked_by_process'
   })

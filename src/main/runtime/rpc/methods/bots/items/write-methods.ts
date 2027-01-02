@@ -6,7 +6,7 @@ import {
   BotItemsDone,
   BotItemsLink,
   BotItemsSet
-} from '../../../../../../shared/rpc-contract/bots-items-params'
+} from '#shared/rpc-contract/bots-items-params'
 
 import {
   dispatchStarterBotId,
@@ -31,12 +31,9 @@ import {
   type BotItemLinkInput
 } from '../../../../../bots/items/bot-items-input'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
-import type { Bot } from '../../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import type { RuntimeAutomationCommands } from '../../../../integrations/automations/runtime-automation-commands'
-import {
-  itemWaitFacts,
-  type ItemWaitFacts
-} from '../../../../../../shared/automations/item-wait-events'
+import { itemWaitFacts, type ItemWaitFacts } from '#shared/automations/item-wait-events'
 import { commentAsMaker, requireMakerCommentChat } from './maker-comment'
 import {
   currentChat,
@@ -46,15 +43,18 @@ import { pendingAsyncQuestionPrompt } from '../../../../../external-conversation
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation-link'
 import { localItemCards } from '../../../../../bots/items/bot-item-local-cards'
+import { startedWorkIsFor } from '../../../../../bots/turns/bot-read-for'
 import type { BotItemSlackOrigin } from '../../../../../bots/items/bot-item-slack-origin'
 import { closingChatActsFor } from './close-acts-for'
 import { checkBotItemCloseGuard } from './close-guard'
 import { shouldSuppressSlackOriginAsk } from '../../orchestration/messaging/bot-turn-origin'
 import { withNeedsYouTip } from './needs-you-tip'
 import {
-  lostItemOf,
+  itemOfBot,
+  assertLinkedItemsExist,
+  itemLinkInBotFolder,
   parseWritableItemLink,
-  resolveItem,
+  type resolveItem,
   writeResult,
   writerOf
 } from './write-support'
@@ -77,7 +77,7 @@ const SET = defineMethod({
   handler: async (params, context) => {
     const writer = writerOf(params, context)
     const store = context.runtime.parts.bots.botItems.store()
-    const item = await resolveItem(store, params.item, () => lostItemOf(context, writer.bot))
+    const item = await itemOfBot(context, writer.bot, params.item)
     const { expectedVersion, title, description, doneMeans, status, note, reason, force } = params
     let { comment, ask } = params
     if (params.files?.length && !comment?.trim() && !ask) {
@@ -122,10 +122,8 @@ const SET = defineMethod({
     const chatQuestion = awaited
       ? { chatQuestion: { sessionId: writer.sessionId, itemId: awaited } }
       : {}
-    const question =
-      status === 'needs_you' && (ask !== undefined || Boolean(comment?.trim()))
-        ? await questionInItsChat(context, writer, item)
-        : null
+    const asks = status === 'needs_you' && (ask !== undefined || Boolean(comment?.trim()))
+    const question = asks ? await questionInItsChat(context, writer, item) : null
     const changes = {
       ...(closing ? { closedFor: await closingChatActsFor(context, writer, item.uid) } : {}),
       expectedVersion,
@@ -141,6 +139,7 @@ const SET = defineMethod({
       ask,
       images,
       ...asked,
+      ...(asks ? { askedFor: await startedWorkIsFor(context.runtime, writer.sessionId) } : {}),
       ...chatQuestion,
       suppressSlackOriginCard: question && question.state !== 'ask' ? true : undefined
     }
@@ -173,7 +172,7 @@ const COMMENT = defineMethod({
   handler: async (params, context) => {
     const writer = writerOf(params, context)
     const store = context.runtime.parts.bots.botItems.store()
-    const item = await resolveItem(store, params.item, () => lostItemOf(context, writer.bot))
+    const item = await itemOfBot(context, writer.bot, params.item)
     const isMaker = item.ownerBotId !== writer.bot.id && item.madeBy?.botId === writer.bot.id
     if (params.files?.length && !isMaker && item.ownerBotId !== writer.bot.id) {
       assertBotItemOwnerWrite(item, writer.actor)
@@ -208,7 +207,7 @@ async function closeBotItem(
 ) {
   const writer = writerOf(params, context)
   const store = context.runtime.parts.bots.botItems.store()
-  const item = await resolveItem(store, params.item, () => lostItemOf(context, writer.bot))
+  const item = await itemOfBot(context, writer.bot, params.item)
   const { note, reason, force } = params
   const guard = await checkBotItemCloseGuard({ context, writer, item, to, note, reason, force })
   const actsFor = await closingChatActsFor(context, writer, item.uid)
@@ -262,13 +261,18 @@ const LINK = defineMethod({
   handler: async (params, context) => {
     const writer = writerOf(params, context)
     const store = context.runtime.parts.bots.botItems.store()
-    const item = await resolveItem(store, params.item, () => lostItemOf(context, writer.bot))
+    const item = await itemOfBot(context, writer.bot, params.item)
     const db = context.runtime.parts.orchestration.getOrchestrationDb()
-    const requested = params.refs.map((ref) => parseWritableItemLink(ref, item.number))
+    const bots = context.runtime.parts.bots.records.list()
+    const itemBot = bots.find((bot) => bot.id === item.ownerBotId)
+    const requested = await Promise.all(
+      params.refs.map((ref) =>
+        itemLinkInBotFolder(parseWritableItemLink(ref, item.number), itemBot)
+      )
+    )
+    await assertLinkedItemsExist(store, requested)
     const startedBy: Record<string, string | null> =
-      item.ownerBotId === writer.bot.id
-        ? {}
-        : startersOf(db, requested, context.runtime.parts.bots.records.list())
+      item.ownerBotId === writer.bot.id ? {} : startersOf(db, requested, bots)
     // Every worker named is checked, one already linked too, so a mixed call fails whole.
     assertBotItemAttach(item, writer.actor, requested, (id) => startedBy[id] ?? null)
     // A step of a follow-up chain the item already links is that worker again: no second link.
@@ -287,7 +291,7 @@ const LINK = defineMethod({
       Date.now(),
       linkedAutomationFacts(context.runtime, links)
     )
-    return writeResult(context, outcome, writer)
+    return writeResult(context, outcome, writer, true)
   }
 })
 

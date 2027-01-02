@@ -25,7 +25,7 @@ import { LauncherMachineMenu } from './launcher/LauncherMachineMenu'
 import { LauncherMachineLabel } from './launcher/LauncherWhereRow'
 import { forgetRestoredSource } from './launcher/launcher-restored-source'
 import { moveLauncherDraft } from './launcher/move-launcher-draft'
-import { launcherDraftField } from './launcher/use-launcher-draft'
+import { launcherDraftField, useHasLauncherText } from './launcher/use-launcher-draft'
 import { useLauncherMachines } from './launcher/use-launcher-machines'
 import { useLauncherOpenHeight } from './launcher/use-launcher-text-lines'
 import { NewWorkspaceLauncher } from './NewWorkspacePageScreen'
@@ -41,19 +41,29 @@ function titleOf(hosts: readonly HostProfile[], id: string | null | undefined): 
 /** The app's launcher over whatever opened it: it starts on the last computer and picks another in place. */
 export function NewWorkspaceOverlay({
   offered,
-  overHost
+  overHost,
+  resume
 }: {
   /** The computers it may start on. */
   offered: readonly string[]
   /** It covers a computer's screens, so what it starts opens there. */
   overHost: boolean
+  /** Opened for no computer in particular, so it starts where the unsent text is. */
+  resume: boolean
 }) {
   const t = useMobileTranslation()
   const router = useRouter()
   const container = useNavigationContainerRef()
-  const { loaded, hosts, start, offline } = useLauncherMachines(offered)
+  const { loaded, hosts, start, offline } = useLauncherMachines(offered, resume)
   const [picked, setPicked] = useState<string | null>(null)
   const hostId = picked ?? start
+  const place = useMemo(() => {
+    const places = new Map<string, string>()
+    return {
+      last: (id: string) => places.get(id) ?? '',
+      onShown: (id: string, shown: string) => void places.set(id, shown)
+    }
+  }, [])
   const shownProject = useRef<string | null>(null)
   const [carried, setCarried] = useState<string | null>(null)
   const shownSource = useRef<ComposerSourceState | null>(null)
@@ -66,7 +76,8 @@ export function NewWorkspaceOverlay({
   const openSession = useOpenSessionHref()
 
   // No computer to start on would leave an invisible screen over Home.
-  const nowhere = loaded && !hostId
+  const [leavingSelection, setLeavingSelection] = useState(false)
+  const nowhere = loaded && !hostId && !leavingSelection
   useEffect(() => {
     if (nowhere) {
       router.back()
@@ -89,7 +100,8 @@ export function NewWorkspaceOverlay({
             t('newWorkspace.launcher.filesStayed', 'The files are still on {{name}}.', {
               name: titleOf(hosts, id)
             }),
-          shownProject.current
+          shownProject.current,
+          place.last(next)
         )
         if (moved === false) {
           Alert.alert(
@@ -108,7 +120,7 @@ export function NewWorkspaceOverlay({
         setSwitching(false)
       }
     },
-    [hostId, hosts, switching, t]
+    [hostId, hosts, place, switching, t]
   )
   const machine = useMemo(() => {
     const options = hostPickerOptions(
@@ -157,12 +169,18 @@ export function NewWorkspaceOverlay({
     [carriedSource]
   )
   const frame = useMemo<LauncherFrame>(
-    () => ({ position, machine, project, source }),
-    [machine, position, project, source]
+    () => ({ position, machine, project, source, place }),
+    [machine, place, position, project, source]
   )
-  if (!hostId) {
-    return null
-  }
+  const selecting = !hostId || leavingSelection
+  const pending = (
+    <LauncherHold
+      onClose={() => router.back()}
+      onDismissChange={selecting ? setLeavingSelection : undefined}
+    >
+      <MobileStateView loading title={t('common.loading', 'Loading…')} />
+    </LauncherHold>
+  )
 
   const close = () => {
     Keyboard.dismiss()
@@ -187,59 +205,60 @@ export function NewWorkspaceOverlay({
       <MobileDictationHostProvider>
         {/* One Modal for every computer: the sheet stays up as the launcher moves between them. */}
         <BottomDrawerModalHost visible>
-          <HostProtocolGate
-            hostId={hostId}
-            pendingView={
-              <LauncherHold onClose={() => router.back()}>
-                <MobileStateView loading title={t('common.loading', 'Loading…')} />
-              </LauncherHold>
-            }
-            blocked={
-              several ? (
-                <LauncherHold onClose={() => router.back()}>
-                  <MobileStateView
-                    title={t(
-                      'webShell.pageRouteUnavailable.updateMessage',
-                      'This screen needs a newer Orca on your phone or on {{host}}.',
-                      { host: label }
-                    )}
-                    action={{
-                      label: t('common.open', 'Open'),
-                      onPress: () => router.replace(`/h/${encodeURIComponent(hostId)}`)
-                    }}
-                  />
-                </LauncherHold>
-              ) : (
-                <OpenHostListInstead hostId={hostId} />
-              )
-            }
-          >
-            <RememberHost hostId={hostId} />
-            <NewWorkspaceLauncher
-              key={hostId}
+          {hostId ? <RememberUnsentText hostId={hostId} /> : null}
+          {selecting ? (
+            pending
+          ) : (
+            <HostProtocolGate
               hostId={hostId}
-              closesOnSend
-              onClose={close}
-              onOpenSession={
-                overHost
-                  ? (href) => {
-                      // Expo queues Back. Wait for the list to be focused before targeting its document.
-                      const currentRoute = (): { key: string } | undefined =>
-                        container.getCurrentRoute()
-                      const overlayKey = currentRoute()?.key
-                      const unsubscribe = container.addListener('state', () => {
-                        const current = currentRoute()
-                        if (current && current.key !== overlayKey) {
-                          unsubscribe()
-                          openSession(href)
-                        }
-                      })
-                      router.back()
-                    }
-                  : undefined
+              pendingView={pending}
+              blocked={
+                several ? (
+                  <LauncherHold onClose={() => router.back()}>
+                    <MobileStateView
+                      title={t(
+                        'webShell.pageRouteUnavailable.updateMessage',
+                        'This screen needs a newer Orca on your phone or on {{host}}.',
+                        { host: label }
+                      )}
+                      action={{
+                        label: t('common.open', 'Open'),
+                        onPress: () => router.replace(`/h/${encodeURIComponent(hostId)}`)
+                      }}
+                    />
+                  </LauncherHold>
+                ) : (
+                  <OpenHostListInstead hostId={hostId} />
+                )
               }
-            />
-          </HostProtocolGate>
+            >
+              <RememberHost hostId={hostId} />
+              <NewWorkspaceLauncher
+                key={hostId}
+                hostId={hostId}
+                closesOnSend
+                onClose={close}
+                onOpenSession={
+                  overHost
+                    ? (href) => {
+                        // Expo queues Back. Wait for the list to be focused before targeting its document.
+                        const currentRoute = (): { key: string } | undefined =>
+                          container.getCurrentRoute()
+                        const overlayKey = currentRoute()?.key
+                        const unsubscribe = container.addListener('state', () => {
+                          const current = currentRoute()
+                          if (current && current.key !== overlayKey) {
+                            unsubscribe()
+                            openSession(href)
+                          }
+                        })
+                        router.back()
+                      }
+                    : undefined
+                }
+              />
+            </HostProtocolGate>
+          )}
         </BottomDrawerModalHost>
         <MobileDictationPillLayer />
       </MobileDictationHostProvider>
@@ -247,7 +266,18 @@ export function NewWorkspaceOverlay({
   )
 }
 
-/** Only a computer the launcher works on is started on next time. */
+/** The next opening has to find the text, even if this computer never answers. */
+function RememberUnsentText({ hostId }: { hostId: string }) {
+  const unsent = useHasLauncherText(hostId)
+  useEffect(() => {
+    if (unsent) {
+      saveLastLauncherHost(hostId)
+    }
+  }, [hostId, unsent])
+  return null
+}
+
+/** Otherwise only a computer the launcher works on is started on next time. */
 function RememberHost({ hostId }: { hostId: string }) {
   const { statusReadable, statusRefreshed } = useHostProtocolGates()
   useEffect(() => {
@@ -259,7 +289,15 @@ function RememberHost({ hostId }: { hostId: string }) {
 }
 
 /** The sheet at the launcher's height, with the computer still there to change. */
-function LauncherHold({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+function LauncherHold({
+  onClose,
+  onDismissChange,
+  children
+}: {
+  onClose: () => void
+  onDismissChange?: (dismissing: boolean) => void
+  children: ReactNode
+}) {
   const frame = useLauncherFrame()
   return (
     <>
@@ -268,6 +306,7 @@ function LauncherHold({ onClose, children }: { onClose: () => void; children: Re
         dismissible={!frame?.machine?.switching}
         interactive={!frame?.machine?.switching}
         onClose={onClose}
+        onDismissChange={onDismissChange}
         position={frame?.position}
       >
         <View style={{ minHeight: useLauncherOpenHeight() }}>

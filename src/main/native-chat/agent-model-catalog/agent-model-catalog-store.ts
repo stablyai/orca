@@ -301,6 +301,9 @@ export class AgentModelCatalogStore {
     })
   }
 
+  listingInvalidation = (key: string): AbortSignal | undefined =>
+    this.refreshes.get(key)?.invalidated.signal
+
   flushProgress = (key: string): void => this.refreshes.get(key)?.flush()
 
   isListing(fingerprint: string): boolean {

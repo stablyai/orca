@@ -1,13 +1,13 @@
-import { resetHiddenRendererPtyDeliveryDebugCounters } from './pty-hidden-delivery-gate'
+import { resetHiddenRendererPtyDeliveryDebugCounters } from '../../../pty/delivery/pty-hidden-delivery-gate'
 import {
   setReadPtyRendererDeliveryDebugSnapshot,
   setResetPtyRendererDeliveryDebugSnapshot
-} from './debug'
+} from '../../../pty/delivery/debug'
 import {
   setInvalidatePendingPtyDrainPolicy,
   setInvalidatePendingPtyDrainPriority,
   setRenumberUnsentPtyOutput
-} from './visibility-state'
+} from '../../../pty/delivery/visibility-state'
 import { setClearBackgroundedDeliverySyncForPty } from '../provider/listener-lifecycle'
 import {
   applyCumulativeAck,

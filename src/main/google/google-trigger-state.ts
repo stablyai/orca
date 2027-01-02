@@ -5,7 +5,7 @@
 import { mkdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { writeFileAtomically } from '../filesystem/atomic-file-publication'
 import { googleTriggerStatePath } from './google-trigger-state-path'
 
@@ -28,6 +28,7 @@ const StateSchema = lazyZodSchema(() =>
 export type GoogleTriggerState = z.infer<typeof StateSchema>
 
 export const listenerKey = (botId: string, account: string) => `${botId} ${account}`
+export const listenerAccount = (key: string) => key.slice(key.lastIndexOf(' ') + 1)
 
 export function readGoogleTriggerState(path = googleTriggerStatePath()): GoogleTriggerState {
   try {

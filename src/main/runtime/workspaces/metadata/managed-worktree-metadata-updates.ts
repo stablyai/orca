@@ -17,9 +17,10 @@ import { getGitCurrentBranchName } from '#shared/git/refs/git-current-branch'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { gitReadOptionsForWorktree } from '../../../git/command-runner/git-runtime-options'
 import { pushTargetWithLocalBranch } from '../../../git/remotes/worktree-push-target-ownership'
+import { HOSTED_REVIEW_LINK_KEYS } from '#shared/worktree/hosted-review/hosted-review-links'
 import { assertRuntimeReadWslDistroRunning } from '../../integrations/git/runtime-wsl-background-read-gate'
 
-export type ManagedWorktreeMetadataUpdatesHost = {
+type ManagedWorktreeMetadataUpdatesHost = {
   getStore(): RuntimeStore | null
   requireStore(): RuntimeStore
   resolveFolderWorkspace(selector: string): FolderWorkspace | null
@@ -79,34 +80,55 @@ export class ManagedWorktreeMetadataUpdates {
       return this.ports.showWorktree(worktreeSelector)
     }
     let nextUpdates = updates
+    let currentBranch: string | null = null
     if (updates.pushTarget && !updates.pushTarget.localBranchName) {
-      const target = await this.host.resolveGitTarget(worktreeSelector).catch(() => null)
-      const branch =
-        target?.executionHostId === LOCAL_EXECUTION_HOST_ID
-          ? await assertRuntimeReadWslDistroRunning(target, target.localGitOptions?.wslDistro)
-              .then(() =>
-                getGitCurrentBranchName((args) =>
-                  gitExecFileAsync(
-                    args,
-                    gitReadOptionsForWorktree(target.worktree.path, target.localGitOptions)
-                  )
-                )
-              )
-              .catch(() => null)
-          : (target?.worktree.branch ?? null)
-      if (branch) {
+      currentBranch = await this.readCurrentBranch(worktreeSelector)
+      if (currentBranch) {
         nextUpdates = {
           ...updates,
-          pushTarget: pushTargetWithLocalBranch(updates.pushTarget, branch)
+          pushTarget: pushTargetWithLocalBranch(updates.pushTarget, currentBranch)
         }
       }
+    } else if (
+      updates.pushTarget === undefined &&
+      HOSTED_REVIEW_LINK_KEYS.some((key) => updates[key] != null)
+    ) {
+      // The listed branch can predate a terminal checkout.
+      currentBranch = await this.readCurrentBranch(
+        worktreeSelector,
+        ({ worktree }) => !!worktree.pushTarget?.localBranchName
+      )
     }
     return updateRuntimeManagedWorktreeMetadata({
       selector: worktreeSelector,
       updates: nextUpdates,
+      currentBranch,
       store: this.store,
       ports: this.ports
     })
+  }
+
+  private async readCurrentBranch(
+    worktreeSelector: string,
+    isNeeded: (target: RuntimeGitTarget) => boolean = () => true
+  ): Promise<string | null> {
+    const target = await this.host.resolveGitTarget(worktreeSelector).catch(() => null)
+    if (!target || !isNeeded(target)) {
+      return null
+    }
+    if (target.executionHostId !== LOCAL_EXECUTION_HOST_ID) {
+      return target.worktree.branch
+    }
+    return assertRuntimeReadWslDistroRunning(target, target.localGitOptions?.wslDistro)
+      .then(() =>
+        getGitCurrentBranchName((args) =>
+          gitExecFileAsync(
+            args,
+            gitReadOptionsForWorktree(target.worktree.path, target.localGitOptions)
+          )
+        )
+      )
+      .catch(() => null)
   }
 
   /** Drops every link and releases durable botOwner stamps under a deleted bot's home on this host. */

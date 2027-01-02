@@ -26,14 +26,14 @@ export function DefaultAgentViewCard() {
         segments={[
           {
             value: 'chat',
-            label: t('settings.defaultAgentView.chat', 'Chat UI'),
+            label: t('settings.defaultAgentView.chat', 'Chat'),
             leading: (
               <MessageSquare size={18} color={chat ? colors.textPrimary : colors.textSecondary} />
             )
           },
           {
             value: 'terminal',
-            label: t('settings.defaultAgentView.tui', 'TUI'),
+            label: t('settings.defaultAgentView.tui', 'Terminal'),
             leading: <Terminal size={18} color={chat ? colors.textSecondary : colors.textPrimary} />
           }
         ]}

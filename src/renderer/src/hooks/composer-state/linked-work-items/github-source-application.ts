@@ -1,9 +1,9 @@
 import type { ComposerGroups } from '../composer-groups'
 import { useCallback } from 'react'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import { resolveGitHubWorkItemIdentity } from '../../../../../shared/new-workspace/github-work-item-identity'
-import { getLinkedWorkItemWorkspaceName } from '../../../../../shared/workspace/naming/workspace-name'
-import { shouldApplyWorkspaceSourceAutoName } from '../../../../../shared/new-workspace/workspace-source'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import { resolveGitHubWorkItemIdentity } from '#shared/new-workspace/github-work-item-identity'
+import { getLinkedWorkItemWorkspaceName } from '#shared/workspace/naming/workspace-name'
+import { shouldApplyWorkspaceSourceAutoName } from '#shared/new-workspace/workspace-source'
 import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 
 export function useGitHubSourceApplication(

@@ -1,5 +1,20 @@
+import {
+  hostedAutomation,
+  type HostedBrowserBackend
+} from '../backend-desktop/backend-hosted-browser'
+import { configureBrowserAutomationWhenHubLoads } from './browser-hub-startup'
+import { createBackendSavedBrowserTabs } from '../browser/extensions/tabs-and-windows/backend-saved-browser-tabs'
+import { onTeamCapabilitiesInvalidated } from '../orca-profiles/cloud-auth/active-team-capabilities'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
-import { setAgentBrowserUseEnabledResolver } from '../browser/browser-team-policy'
+import {
+  isTeamBrowserExtensionsBlocked,
+  setAgentBrowserUseEnabledResolver
+} from '../browser/browser-team-policy'
+import {
+  getConfiguredBrowserExtensionSupport,
+  initializeBrowserExtensionSupportIfEnabled,
+  setBrowserExtensionSupportPolicy
+} from '../browser/extensions/browser-extension-support'
 import {
   browserHubNeededFromLocalFiles,
   configureBrowserHubStartup,
@@ -22,7 +37,7 @@ export type BackendBrowserStartupOptions = {
   orcaProfileId: string
   profileDirectory: string
   nativeSettings: NativeSettingsProjection
-  backend: BackendRuntimeControlClient
+  backend: BackendRuntimeControlClient & HostedBrowserBackend
 }
 
 export type BackendBrowserStartupHandle = {
@@ -41,7 +56,9 @@ export function startBackendBrowserStartup(
   options: BackendBrowserStartupOptions
 ): BackendBrowserStartupHandle {
   const { orcaProfileId, profileDirectory, nativeSettings, backend } = options
+  configureBrowserAutomationWhenHubLoads(hostedAutomation(backend))
   const coreCalls = createBackendDesktopCoreCalls(backend)
+  const savedBrowserTabs = createBackendSavedBrowserTabs(coreCalls)
   const routeMaintenance = hasBrowserRoutePartitionMaintenance(profileDirectory)
   const localHubNeeded = browserHubNeededFromLocalFiles({
     browserSessionMetaFile: getOrcaProfileBrowserSessionMetaFile(orcaProfileId),
@@ -49,8 +66,11 @@ export function startBackendBrowserStartup(
   })
 
   let confirmedAgentBrowserUseEnabled: boolean | null = null
+  let extensionsEnabled: boolean | undefined
+  let extensionChange = Promise.resolve()
   let connectionGeneration = 0
   let disposed = false
+  let disposeSsh: (() => void) | undefined
 
   setAgentBrowserUseEnabledResolver(
     () =>
@@ -59,10 +79,86 @@ export function startBackendBrowserStartup(
       nativeSettings.getSettings().agentBrowserUseEnabled === true
   )
 
+  function desiredExtensionSupport(): boolean | undefined {
+    if (disposed || !areBackendTeamCapabilitiesKnown() || extensionsEnabled === undefined) {
+      return undefined
+    }
+    return extensionsEnabled && !isTeamBrowserExtensionsBlocked()
+  }
+
+  setBrowserExtensionSupportPolicy(() => desiredExtensionSupport() === true)
+
+  async function applyExtensions(attachToOpenPages: boolean): Promise<void> {
+    const enabled = desiredExtensionSupport()
+    const configured = getConfiguredBrowserExtensionSupport()
+    if (enabled === undefined || configured === enabled) {
+      return
+    }
+    if (configured === undefined) {
+      await initializeBrowserExtensionSupportIfEnabled({
+        enabled,
+        attachToOpenPages,
+        savedBrowserTabs
+      })
+    } else {
+      const { switchBrowserExtensionSupport } =
+        await import('../browser/extensions/browser-extension-startup')
+      await switchBrowserExtensionSupport(enabled, () => desiredExtensionSupport() === enabled)
+    }
+  }
+
+  function syncExtensions(enabled: boolean) {
+    if (extensionsEnabled === enabled) {
+      return
+    }
+    extensionsEnabled = enabled
+    queueExtensionChange()
+  }
+
+  function queueExtensionChange(): void {
+    if (!getLoadedBrowserHub() && !isBrowserHubLoading()) {
+      return
+    }
+    // The hub may be starting with this snapshot already. Finish that start before switching.
+    extensionChange = extensionChange
+      .then(() => loadBrowserHub())
+      .then(() => applyExtensions(true))
+      .catch(() => console.warn('[browser-extensions] Could not configure browser extensions'))
+  }
+
+  const stopFollowingPolicy = onTeamCapabilitiesInvalidated(queueExtensionChange)
+
   configureBrowserHubStartup({
     orcaProfileId,
     start: async (hub) => {
+      const [{ setBrowserSshTargets }, { setHostedSshBrowserRouteFactory }, { hostedSshRoute }] =
+        await Promise.all([
+          import('../browser/routing/local-host-partitions/local-ssh-browser-targets'),
+          import('../browser/routing/local-host-partitions/local-ssh-browser-route'),
+          import('../backend-desktop/backend-hosted-ssh-route')
+        ])
+      if (disposed) {
+        return
+      }
+      setBrowserSshTargets(coreCalls)
+      setHostedSshBrowserRouteFactory((targetId, onEndpoint) =>
+        hostedSshRoute(backend, targetId, {
+          onEndpoint,
+          onGone: () => {
+            void import('../ipc/ssh/ssh-electron-desktop-host')
+              .then(({ clearTargetBrowserStorage }) => clearTargetBrowserStorage(targetId))
+              .catch((error) =>
+                console.warn('[browser] Failed to clear removed SSH storage', error)
+              )
+          }
+        })
+      )
+      disposeSsh = () => {
+        setHostedSshBrowserRouteFactory(undefined)
+        setBrowserSshTargets(undefined)
+      }
       await whenBackendTeamCapabilitiesReady()
+      await applyExtensions(false)
       await hub.initializeBrowserSessionsForApp({
         orcaProfileId,
         profileDirectory,
@@ -118,6 +214,7 @@ export function startBackendBrowserStartup(
     onSettingsSnapshot(next) {
       if (!disposed) {
         const candidate = next ?? nativeSettings.getSettings()
+        syncExtensions(candidate.browserExtensionsEnabled !== false)
         confirmedAgentBrowserUseEnabled =
           typeof candidate.agentBrowserUseEnabled === 'boolean'
             ? candidate.agentBrowserUseEnabled
@@ -130,6 +227,7 @@ export function startBackendBrowserStartup(
         return
       }
       connectionGeneration += 1
+      savedBrowserTabs.connectionChanged(connected)
       if (!connected) {
         confirmedAgentBrowserUseEnabled = null
         return
@@ -142,6 +240,11 @@ export function startBackendBrowserStartup(
         return
       }
       disposed = true
+      disposeSsh?.()
+      disposeSsh = undefined
+      savedBrowserTabs.dispose()
+      stopFollowingPolicy()
+      setBrowserExtensionSupportPolicy(() => false)
       connectionGeneration += 1
       confirmedAgentBrowserUseEnabled = null
       setAgentBrowserUseEnabledResolver(null)

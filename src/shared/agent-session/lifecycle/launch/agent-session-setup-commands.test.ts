@@ -3,7 +3,11 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { agentSessionSignInCommand, customAgentSignInCommand } from './agent-session-setup-commands'
+import {
+  agentSessionInstallCommand,
+  agentSessionSignInCommand,
+  customAgentSignInCommand
+} from './agent-session-setup-commands'
 
 const signIn = (
   agent: string,
@@ -144,4 +148,10 @@ describe('sign-in honors the Command setting', () => {
       }
     }
   )
+
+  it('uses npm.cmd for Gemini installs on Windows so Restricted PowerShell skips npm.ps1', () => {
+    expect(agentSessionInstallCommand('gemini', 'win32')).toBe(
+      'npm.cmd install -g @google/gemini-cli'
+    )
+  })
 })

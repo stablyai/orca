@@ -19,7 +19,7 @@ import {
 } from './terminal-surface-workspaces'
 import { pairedRuntimeHostOfBinding, spilledTerminalTab } from './terminal-surface-routing'
 
-export type WholePartitionSurfaces = {
+type WholePartitionSurfaces = {
   tabs: RuntimeSyncedTab[]
   leaves: RuntimeSyncedLeaf[]
   worktreeIds: ReadonlySet<string>

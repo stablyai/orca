@@ -8,7 +8,7 @@ import type { TerminalScreens } from '../output/terminal-screens'
 import type { TrustedTerminalScreens } from '../output/trusted-terminal-screens'
 import type { AntigravityMailGuard } from '../wait/antigravity-mail-guard'
 
-export type UnsentComposerTextHost = {
+type UnsentComposerTextHost = {
   hasModel(ptyId: string): boolean
   prefersProvider(ptyId: string): boolean
   getOutputSequence(ptyId: string): number

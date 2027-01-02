@@ -8,7 +8,7 @@ import {
 } from '#shared/app-lifecycle/identity/app-version'
 import { hasTrustedPackageManagerFor } from './linux-package-install-command'
 import { isLinuxRepoConfigured } from './linux-repo-detection'
-import type { LinuxRootPackageType } from '../../../shared/updater/update-status-types'
+import type { LinuxRootPackageType } from '#shared/updater/update-status-types'
 
 export type LinuxPackageType = LinuxRootPackageType | 'non-root' | 'unusable'
 
@@ -149,6 +149,9 @@ export function readLinuxPackageType(): Promise<LinuxPackageType> {
     .catch((error: unknown) => markerReadError(error, resourcesPath))
     .then((v) => (cachedPackageType ??= v)))
 }
+
+/** Undefined until something has read the marker; never reads it itself. */
+export const knownLinuxPackageType = (): LinuxPackageType | undefined => cachedPackageType
 
 /** Packaged Linux builds require a valid marker, except legacy AppImages with a missing marker. */
 export function getLinuxPackageType(): LinuxPackageType {

@@ -1,7 +1,7 @@
 // What this device does next for one shared agent, from its entry and the cloud's latest word on the
 // share, and where a message to it goes. Pure, so the order of pairing and hand-off can be tested.
 import { isDeepStrictEqual } from 'node:util'
-import type { ConnectorSharesMine } from '#shared/connector-share-contract'
+import type { ConnectorSharesMine } from '#shared/connectors/connector-share-contract'
 import { openBotTeamShareOffer } from '#shared/bots/sharing/bot-team-share-seal'
 import { NODE_PAIRED_E2EE_PRIMITIVES } from '#shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
 import type { SharedHostRelayCredential } from '#shared/remote-runtime/relay/client/shared-host-relay-connection'
@@ -51,7 +51,7 @@ export const ACCEPT_RETRY_BACKOFF_MS = [
 export const ACCEPT_RETRY_MS = ACCEPT_RETRY_BACKOFF_MS[0]
 
 /** Delay before the next accept retry after `attempts` consecutive unanswered accepts. */
-export function acceptRetryMs(attempts: number): number {
+function acceptRetryMs(attempts: number): number {
   const index = Math.min(Math.max(attempts - 1, 0), ACCEPT_RETRY_BACKOFF_MS.length - 1)
   return ACCEPT_RETRY_BACKOFF_MS[index]!
 }

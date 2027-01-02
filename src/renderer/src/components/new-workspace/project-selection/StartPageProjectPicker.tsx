@@ -1,11 +1,17 @@
-import { MessageCircle, X } from 'lucide-react'
-import { useLayoutEffect, useMemo, useRef, type ComponentProps } from 'react'
+import { ChevronDown, MessageCircle, X } from 'lucide-react'
+import {
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type ComponentProps,
+  type ReactNode,
+  type RefObject
+} from 'react'
 import { getEffectiveKeybindingsForAction } from '#shared/keybindings/effective'
 import { isStartPageChatBinding } from '#shared/keybindings/window-shortcut-policy'
 import { Button } from '@/components/ui/button'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useElementSize } from '@/hooks/use-element-size'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
@@ -13,6 +19,7 @@ import {
   formatShortcutKeyComboDetails,
   useShortcutKeyDetails
 } from '@/lib/keyboard/useShortcutLabel'
+import { pinnedProjectsFirst } from '@/lib/workspace/creation/pinned-projects'
 import type { StartPageProjects } from '@/lib/workspace/creation/start-page-project-order'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import {
@@ -25,13 +32,16 @@ import { MiddleEllipsisLabel } from '../run-target/MiddleEllipsisLabel'
 import ProjectCombobox from './ProjectCombobox'
 import { ProjectOptionMark } from './ProjectComboboxRow'
 import { translateProjectOptionDetail } from './project-combobox-localized-copy'
+import { useFittingProjectCount } from './use-fitting-project-count'
 
 type PickerProps = ComponentProps<typeof ProjectCombobox> & {
   projects?: StartPageProjects
+  pinnedProject?: StartPageProjects['ranked'][number] | null
   scope: string
   disabled: boolean
   chatSelected: boolean
   onChat?: () => void
+  onNewChat?: () => void
 }
 
 function useCreateShortcuts() {
@@ -87,29 +97,88 @@ function navigateProjectRow(event: React.KeyboardEvent<HTMLFieldSetElement>, sta
   }
 }
 
+function RowDivider() {
+  return <span className="mx-1 h-4 w-px shrink-0 bg-border" />
+}
+
+/** The row at its natural width, unseen, so the shown chips never affect how many fit. */
+function ProjectRowSizer({
+  sizerRef,
+  chat,
+  options,
+  numberHint,
+  chipClass,
+  smallestClass,
+  more
+}: {
+  sizerRef: RefObject<HTMLDivElement | null>
+  chat: ReactNode
+  options: PickerProps['options']
+  numberHint: (id: string) => ReactNode
+  chipClass: string
+  smallestClass: string
+  more: ReactNode
+}) {
+  return (
+    <div aria-hidden="true" className="invisible absolute inset-x-0 top-0 h-0 overflow-hidden">
+      <div ref={sizerRef} className="flex w-max items-center gap-1.5">
+        {chat ? (
+          <span data-sizer="fixed" className="flex items-center gap-1.5">
+            <Button asChild variant="choice-toggle-quiet" size="choice">
+              <span>{chat}</span>
+            </Button>
+            <RowDivider />
+          </span>
+        ) : null}
+        {options.map((option) => (
+          <Button key={option.id} asChild variant="choice-toggle" size="choice">
+            <span data-sizer="project" className={chipClass}>
+              <ProjectOptionMark option={option} />
+              <span className="min-w-12 flex-auto truncate">{option.displayName}</span>
+              {numberHint(option.id)}
+            </span>
+          </Button>
+        ))}
+        <span data-sizer="smallest" className={smallestClass} />
+        <Button asChild variant="choice-chip" size="xs">
+          <span data-sizer="fixed">
+            {more}
+            <ChevronDown className="size-3.5" />
+          </span>
+        </Button>
+      </div>
+    </div>
+  )
+}
+
 export function StartPageProjectPicker({
   projects,
+  pinnedProject,
   disabled,
   chatSelected,
   onChat,
+  onNewChat = onChat,
   scope,
   ...picker
 }: PickerProps) {
   const t = useTranslate()
-  const { ref, size } = useElementSize<HTMLFieldSetElement>()
   const openSearchRef = useRef<(() => void) | null>(null)
   const shortcuts = useCreateShortcuts()
   const modifiers = useShortcutKeyDetails('workspace.selectByIndex').keys.slice(0, -1)
-  const width = size?.width ?? 0
-  const ranked = projects?.ranked.length ? projects.ranked : picker.options
-  // Budget for Chat and More independently of the current selection. Ctrl labels need more room.
+  const pinnedIds = useAppStoreKey('pinnedProjectIds')
+  const unpinnedOrder = projects?.ranked.length ? projects.ranked : picker.options
+  const ranked = pinnedProjectsFirst(unpinnedOrder, pinnedIds)
   const mac = getShortcutPlatform() === 'darwin'
-  const remaining = width - (onChat ? (mac ? 140 : 180) : 0) - (mac ? 128 : 148)
-  const capacity = Math.floor(remaining / (mac ? 120 : 140))
   // A narrow row can move projects into More without changing their shortcuts.
   const numbered = ranked.slice(0, START_PAGE_PROJECT_DIGITS.length)
-  const slots = numbered.slice(0, Math.max(1, capacity))
-  const stacked = capacity < 1 && ranked.length > 0
+  const { rowRef, sizerRef, fit } = useFittingProjectCount(
+    JSON.stringify([Boolean(onChat), ...numbered.map((option) => option.displayName)])
+  )
+  const slots =
+    pinnedProject && pinnedProject.id === picker.value
+      ? [pinnedProject]
+      : numbered.slice(0, fit?.count ?? 1)
+  const stacked = Boolean(fit?.stacked) && ranked.length > 0
   const selected = picker.value
   const outside =
     selected && !slots.some((option) => option.id === selected)
@@ -150,10 +219,11 @@ export function StartPageProjectPicker({
       }
       openSearchRef.current()
     } else if (action === 'chat') {
-      if (!onChat) {
+      if (!onNewChat) {
         return false
       }
-      chat()
+      onNewChat()
+      picker.onValueSelected?.()
     } else {
       const option = numbered[action - 1]
       if (!option) {
@@ -163,20 +233,46 @@ export function StartPageProjectPicker({
     }
     return true
   })
-  const measured = width > 0
+  const measured = fit !== null
   useLayoutEffect(
     () => (measured ? registerStartPageProjectPicker(scope, handleShortcut) : undefined),
     [measured, scope, handleShortcut]
   )
 
+  const chipClass = cn('max-w-48', mac ? 'min-w-28' : 'min-w-32')
+  const chatContent = (
+    <>
+      <MessageCircle className="size-3.5" />
+      {t('agentPicker.surfaceChat', 'Chat')}
+      <Shortcut {...shortcuts.chat} />
+    </>
+  )
+
   return (
     <fieldset
-      ref={ref}
+      ref={rowRef}
       disabled={disabled}
       onKeyDown={(event) => navigateProjectRow(event, stacked && Boolean(onChat))}
       data-contextual-tour-target="workspace-creation-project"
-      className={cn('mb-2 flex min-w-0 items-center justify-center gap-1.5', stacked && 'flex-col')}
+      className={cn(
+        'relative mb-2 flex min-w-0 items-center justify-center gap-1.5',
+        stacked && 'flex-col'
+      )}
     >
+      <ProjectRowSizer
+        sizerRef={sizerRef}
+        chat={onChat ? chatContent : null}
+        options={numbered}
+        numberHint={numberHint}
+        chipClass={chipClass}
+        smallestClass={mac ? 'w-28' : 'w-32'}
+        more={
+          <>
+            {t('startPage.moreProjects', '+{{count}} more', { count: picker.options.length })}
+            <Shortcut {...shortcuts.search} />
+          </>
+        }
+      />
       {onChat ? (
         <>
           <Button
@@ -186,11 +282,9 @@ export function StartPageProjectPicker({
             aria-pressed={chatSelected}
             onClick={chat}
           >
-            <MessageCircle className="size-3.5" />
-            {t('agentPicker.surfaceChat', 'Chat')}
-            <Shortcut {...shortcuts.chat} />
+            {chatContent}
           </Button>
-          {!stacked && ranked.length > 0 && <span className="mx-1 h-4 w-px shrink-0 bg-border" />}
+          {!stacked && ranked.length > 0 && <RowDivider />}
         </>
       ) : null}
       <div className="flex min-w-0 max-w-full items-center justify-center gap-1.5">
@@ -213,8 +307,9 @@ export function StartPageProjectPicker({
                   }
                   onClick={() => (clear ? chat() : choose(option.id))}
                   className={cn(
-                    'max-w-56 shrink',
-                    mac ? 'min-w-28' : 'min-w-32',
+                    'shrink',
+                    chipClass,
+                    stacked && 'min-w-0',
                     slots.length === 1 && hidden > 0 && 'w-44'
                   )}
                 >

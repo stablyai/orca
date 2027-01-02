@@ -56,7 +56,7 @@ const resultOutputSchema = lazyZodSchema(() =>
   })
 )
 type GrokTask = z.infer<typeof taskSchema>
-export type GrokTaskResult = z.infer<typeof taskResultSchema>
+type GrokTaskResult = z.infer<typeof taskResultSchema>
 const MONITOR_COMMAND = /^\[monitor[:\]]/
 const SUBAGENT_COMMAND = /^\[subagent[:\]]/
 

@@ -77,21 +77,20 @@ function previewBrowser(family: string, directory: string) {
   return { historyCount, passwordCount, siteCount, extensions: indices.map((i) => EXTENSIONS[i]) }
 }
 
+function previewFolder(id: string) {
+  return id === 'work'
+    ? { historyCount: 274, extensions: EXTENSIONS.slice(0, 3) }
+    : { historyCount: 1000, extensions: EXTENSIONS.slice(0, 2) }
+}
+
 const FOLDER = '/Users/sam/Library/Application Support/Thorium'
 
 export function setupImportExample() {
   let locked = true
   let prompt: ((request: BrowserExtensionInstallPromptRequest) => void) | undefined
   let answer: ((accepted: boolean) => void) | undefined
-  Reflect.set(window.api, 'browserPasswords', {
-    getStatus: async () => ({ availability: { available: true }, reauthMethod: 'none' })
-  })
-  window.api.browser.sessionImportCookies = async ({ profileId }) => ({
-    ok: true,
-    profileId,
-    summary: { totalCookies: 1, importedCookies: 1, skippedCookies: 0, domains: ['site.example'] }
-  })
   window.api.browser.sessionImportSources = {
+    canOfferPasswordFile: async () => true,
     chooseFolder: async (_id, path = FOLDER) => {
       if (!path.includes('Thorium')) {
         return { status: 'unrecognized' }
@@ -114,10 +113,11 @@ export function setupImportExample() {
             ]
       }
     },
-    previewFolder: async (id) =>
-      id === 'work'
-        ? { historyCount: 274, extensions: EXTENSIONS.slice(0, 3) }
-        : { historyCount: 1000, extensions: EXTENSIONS.slice(0, 2) },
+    previewFolderCounts: async (id) => {
+      const { historyCount, extensions } = previewFolder(id)
+      return { historyCount, extensionCount: extensions.length }
+    },
+    previewFolder: async (id) => previewFolder(id),
     previewBrowser: async (family, directory) => previewBrowser(family, directory),
     chooseFile: async (_id, kinds) => ({
       status: 'selected',

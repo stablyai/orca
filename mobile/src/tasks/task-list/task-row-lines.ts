@@ -1,4 +1,4 @@
-import type { HostedReviewMergeTone } from '../../../../src/shared/github/pull-requests/merge/pull-request-merge-state'
+import type { HostedReviewMergeTone } from '#shared/github/pull-requests/merge/pull-request-merge-state'
 import type { Translate } from '../../i18n/mobile-i18n'
 import type { MobilePalette } from '../../theme/mobile-theme'
 import {
@@ -79,11 +79,11 @@ export function taskReviewAuthor(item: TaskItem): string | null | undefined {
 /** The line under a title: what an agent is doing with it, else a review's state and where it lives. */
 export function taskRowLine(
   item: TaskItem,
-  context: { workspace: TaskWorkspace | null; section?: TaskSection },
+  context: { workspace: TaskWorkspace | null; section?: TaskSection; details?: string },
   t: Translate,
   colors: MobilePalette
 ): { lead?: ReviewStatus; text: string } {
-  const { workspace, section } = context
+  const { workspace, section, details } = context
   if (workspace?.agent === 'needs-you') {
     return { text: t('tasks.row.needsYou', 'Needs you') }
   }
@@ -96,5 +96,8 @@ export function taskRowLine(
   if (section === 'review') {
     return { text: [reference, taskReviewAuthor(item)].filter(Boolean).join(' · ') }
   }
-  return { lead: reviewStatus(item, t, colors) ?? undefined, text: reference }
+  return {
+    lead: reviewStatus(item, t, colors) ?? undefined,
+    text: [reference, details].filter(Boolean).join(' · ')
+  }
 }

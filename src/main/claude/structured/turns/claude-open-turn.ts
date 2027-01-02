@@ -1,11 +1,11 @@
-import type { AgentSessionContextUsage } from '../../../../shared/agent-session/conversation-context/agent-session-context-usage'
+import type { AgentSessionContextUsage } from '#shared/agent-session/conversation-context/agent-session-context-usage'
 import {
   agentJournalItemKey,
   agentJournalSubmissionKey
-} from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import { readPromptSuggestionText } from '../../../native-chat/agent-session-wire/publication/subscribers/agent-session-prompt-suggestion-text'
 import {
@@ -56,7 +56,7 @@ function claudeTurnEndResolution(
   }
 }
 
-export type ClaudeOpenTurnDeps = {
+type ClaudeOpenTurnDeps = {
   sink: StructuredAgentSessionEventSink
   /** The superseded turn's spawn calls get no announcement now. */
   turnSuperseded: () => void
@@ -186,7 +186,8 @@ export class ClaudeOpenTurn {
 
   observeProviderCycleStart(): void {
     this.steerHandoffEnd = null
-    this.cycleTurn = null
+    // A finished task's notice opens the turn before the cycle that answers it, unless a send starts that cycle.
+    this.cycleTurn = this.cycleWorkObserved || this.startedSend ? null : this.current
     this.cycleWorkObserved = this.inputChoiceWorkObserved = this.reopenSuppressed = false
     this.cycleToolResultObserved = false
   }

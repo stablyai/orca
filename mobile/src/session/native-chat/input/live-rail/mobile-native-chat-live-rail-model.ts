@@ -1,10 +1,10 @@
-import type { WorkflowRunView } from '../../../../../../src/shared/agent-status/presentation/workflow-run-view'
-import type { AgentChildRowModel } from '../../../../../../src/shared/agent-status/presentation/agent-child-row-model'
-import type { WorkerDockEntry } from '../../../../../../src/shared/orchestration/dock/worker-dock'
+import type { WorkflowRunView } from '#shared/agent-status/presentation/workflow-run-view'
+import type { AgentChildRowModel } from '#shared/agent-status/presentation/agent-child-row-model'
+import type { WorkerDockEntry } from '#shared/orchestration/dock/worker-dock'
 import {
   nativeChatCompletedTaskCount,
   type NativeChatTaskList
-} from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list'
+} from '#shared/native-chat/input/task-lists/native-chat-task-list'
 
 /** A worker as the rail reads it: an open approval marks it as waiting on you. */
 export type LiveRailWorker = WorkerDockEntry & { question?: string }
@@ -42,7 +42,7 @@ export type LiveRailWork = {
   plan: NativeChatTaskList | null
 }
 
-export type LiveRailPillKind =
+type LiveRailPillKind =
   | 'failed'
   | 'needs-you'
   | 'plan'
@@ -52,7 +52,7 @@ export type LiveRailPillKind =
   | 'finished'
 
 /** What a pill says beside its glyph: the one thing's name, its kind and count, a bare count, or nothing. */
-export type LiveRailWords = 'name' | 'kind' | 'count' | 'none'
+type LiveRailWords = 'name' | 'kind' | 'count' | 'none'
 
 export type LiveRailPill = {
   kind: LiveRailPillKind

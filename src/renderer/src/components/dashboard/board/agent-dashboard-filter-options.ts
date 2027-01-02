@@ -7,7 +7,7 @@ import type {
 } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
 import type { DashboardReviewFilter } from './agent-board-filtering'
 
-export type FilterOption = { id: string; label: string; count: number; color?: string }
+type FilterOption = { id: string; label: string; count: number; color?: string }
 
 function countBy(
   cards: DashboardCard[],
@@ -48,7 +48,7 @@ export function workspaceStatusOptions(
   return [...options.values()]
 }
 
-export function dashboardWorkspaceStatusLabel(
+function dashboardWorkspaceStatusLabel(
   card: Pick<DashboardCard, 'workspaceStatusId' | 'workspaceStatusLabel'>,
   t: Translate = translate
 ): string {

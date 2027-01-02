@@ -5,11 +5,20 @@ import {
 } from '#shared/agent-status/contracts/agent-status-types'
 import {
   pendingRequestIds,
+  type ThreadNotificationIdentity,
   type ThreadNotificationSnooze
 } from '#shared/notifications/thread-snooze'
 import type { ThreadRow } from '../push/notifications/thread-notification-snoozes'
 
 type Orchestration = Readonly<Record<string, AgentStatusOrchestrationContext>> | undefined
+type WorkerPrompts = NonNullable<ThreadNotificationIdentity['workerPrompts']>
+
+/** Restored lineage only nests a row: that chat is a thread of its own again. */
+export function isThreadWorker(
+  context: Pick<AgentStatusOrchestrationContext, 'restoredParentPaneKey'> | undefined
+): boolean {
+  return context !== undefined && !isRestoredLineage(context)
+}
 
 function question(row: ThreadRow, context: AgentStatusOrchestrationContext | undefined) {
   return context &&
@@ -33,6 +42,18 @@ function startedBy(pane: string, orchestration: Orchestration): Set<string> {
     context = orchestration?.[lead]
   }
   return leads
+}
+
+/** What the agents this thread started already ask, so a snooze can wait past it. */
+export function workerQuestions(
+  lead: string,
+  rows: readonly ThreadRow[],
+  orchestration: Orchestration
+): WorkerPrompts {
+  return rows.flatMap((row) => {
+    const asked = question(row, orchestration?.[row.paneKey])
+    return asked && startedBy(row.paneKey, orchestration).has(lead) ? [asked] : []
+  })
 }
 
 /** The snoozed threads that an agent they started now asks something new. */

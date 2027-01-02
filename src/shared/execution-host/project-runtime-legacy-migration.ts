@@ -1,7 +1,7 @@
 import type { GlobalWindowsRuntimeDefault } from './project-runtime-preference'
 import { normalizeDistro, isKnownMissingDistro } from './project-runtime-preference'
 
-export type LegacyWindowsRuntimeSettings = {
+type LegacyWindowsRuntimeSettings = {
   localAgentRuntime?: unknown
   localAgentWslDistro?: unknown
   terminalWindowsShell?: unknown
@@ -13,11 +13,9 @@ export type LegacyWindowsRuntimeMigrationContext = {
   availableWslDistros?: readonly string[] | null
 }
 
-export type LegacyWindowsRuntimeFallbackReason =
-  | 'legacy-wsl-unavailable'
-  | 'legacy-wsl-distro-missing'
+type LegacyWindowsRuntimeFallbackReason = 'legacy-wsl-unavailable' | 'legacy-wsl-distro-missing'
 
-export type LegacyWindowsRuntimeDefaultMigration = {
+type LegacyWindowsRuntimeDefaultMigration = {
   defaultRuntime: GlobalWindowsRuntimeDefault
   fallbackReason: LegacyWindowsRuntimeFallbackReason | null
 }

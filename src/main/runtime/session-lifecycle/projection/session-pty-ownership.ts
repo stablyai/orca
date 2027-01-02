@@ -14,7 +14,7 @@ import {
   isSshOwnedPtyId
 } from './runtime-owned-pty-id'
 
-export type SessionPtyOwnershipHost = {
+type SessionPtyOwnershipHost = {
   getStartedAt(): number
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
   paneOf(pty: RuntimePtyWorktreeRecord): PtyPane

@@ -21,6 +21,7 @@ import {
 import { CombinedSearchStrip } from './CombinedSearchStrip'
 import { CombinedSearchResults } from './CombinedSearchResults'
 import { useCombinedSearch } from './useCombinedSearch'
+import { ExplorerTreeSlot } from './explorer-tree-slot'
 import { getInitialSearchDraft } from './use-search-draft-lifecycle'
 import {
   NAME_MATCH_PREVIEW_LIMIT,
@@ -67,8 +68,7 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
   searchOpen,
   searchRegionId,
   onCloseSearch,
-  rowActions,
-  tree
+  rowActions
 }: {
   controlRef: React.Ref<FileExplorerSearchControl>
   activeWorktreeId: string | null
@@ -82,7 +82,6 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
   searchRegionId?: string
   onCloseSearch: (restoreFocus?: boolean) => void
   rowActions: NameMatchRowActions
-  tree: React.ReactNode
 }): React.JSX.Element {
   const [initial] = useState(() => getInitialSearchDraft(activeWorktreeId))
   const [query, setQuery] = useState(initial.text)
@@ -273,7 +272,7 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
       </Collapsible>
       <div className="relative min-h-0 flex-1 overflow-hidden">
         <div className="h-full" inert={hasQuery}>
-          {tree}
+          <ExplorerTreeSlot />
         </div>
         {hasQuery ? (
           <div

@@ -28,7 +28,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
 
-export function shouldShowAutoRenameBranchSetting(
+function shouldShowAutoRenameBranchSetting(
   searchQuery: string,
   hasUnsavedBranchPromptChanges: boolean
 ): boolean {
@@ -51,7 +51,7 @@ type GitPaneProps = {
   settingsSearchQuery?: string
 }
 
-export function SourceControlGroupOrderSetting({
+function SourceControlGroupOrderSetting({
   settings,
   updateSettings
 }: {

@@ -112,6 +112,10 @@ export type PersistedUIState = {
   threadNotificationSnoozes?: Record<string, ThreadNotificationSnooze | number>
   /** Done and closed threads of the agents this host runs, by thread key. */
   threadRecords?: ThreadRecords
+  /** The newest thread dropped to make room: a computer with an older copy must not bring one back. */
+  threadRecordsFloor?: number
+  /** Orca Mobile's What's new announcements this person has had, on whichever of their phones. */
+  mobileAnnouncementsSeen?: string[]
   filterRepoIds: string[]
   /** Agents host scope stays separate from navigation filters; null means all hosts. */
   agentsVisibleHostIds?: VisibleWorkspaceHostIds
@@ -166,8 +170,10 @@ export type PersistedUIState = {
   workspaceStatuses?: WorkspaceStatusDefinition[]
   workspaceBoardOpacity?: number
   workspaceBoardColumnWidth?: number
-  /** Dragged cap on the sidebar Bots section in px; absent or null keeps the default 40% cap. */
+  /** Dragged size of the sidebar Bots section in px; absent or null keeps the default 40% cap. */
   sidebarBotsHeight?: number | null
+  /** The Bots height is the section's real height; absent or false means it is only a maximum. */
+  sidebarBotsHeightIsExact?: boolean
   sidebarThreadsHeight?: number | null
   /** The Threads height was dragged with the Projects list out of view, so it must leave that list room. */
   sidebarThreadsSizedWithoutProjects?: boolean
@@ -268,40 +274,26 @@ export type PersistedUIState = {
   mobileEmulatorTabIntroDismissed?: boolean
   /** User deferred the in-pane Mobile Emulator CLI + skill setup guide. */
   mobileEmulatorAgentSetupDismissed?: boolean
-  /** One-shot rollout notice for manual project ordering default; absent or true keeps the sidebar callout hidden. */
-  projectOrderManualDefaultNoticeDismissed?: boolean
-  /** One-shot notice that usage meters show percent used, not remaining; absent resolves on load (new profiles dismissed, upgraded see it once). */
-  usagePercentageDisplayChangeNoticeDismissed?: boolean
-  /** One-time Compact notice; load decides eligibility before filling missing preferences. */
-  statusBarCompactChangeNoticeDismissed?: boolean
-  /** Retired Alpha banner dismissal; kept because a paired client from an older build may still send it. */
-  pluginsAlphaNoticeDismissed?: boolean
   /** User-hidden empty-state usage CTA; permanently hides the "Connect AI accounts" prompt even if providers are later disconnected. */
   usageEmptyStateDismissed?: boolean
   /** One-shot toast announcing per-terminal Codex servers; set when shown, so absent means not yet seen. */
   codexTerminalServerIsolationNoticeSeen?: boolean
-  /** One-shot toast that bots now steer follow-ups instead of queueing; new profiles start seen, absent means not yet seen. */
-  botFollowUpsChangeNoticeSeen?: boolean
   /** Windows one-shot toast for Codex moving onto ~/.codex; set when shown, so absent means not yet seen. */
   codexSharedSettingsNoticeSeen?: boolean
   /** False until the first post-onboarding "keep main up to date" prompt was skipped; absent means a profile saved before that rule. */
   localBaseRefSuggestionFirstSkipped?: boolean
-  /** One-shot sidebar note announcing the reworked experimental worktree cards; set on first evaluation, so absent means not yet decided. */
-  worktreeCardsUpdateNoticeSeen?: boolean
   /** One-shot sidebar note inviting Classic users to preview the experimental worktree cards; set when shown. */
   worktreeCardsIntroNoticeSeen?: boolean
   /** One-shot sidebar note inviting PR focused (v1) users to preview Minimal (v2) worktree cards; set when shown. */
   worktreeCardsV2IntroNoticeSeen?: boolean
   /** One-shot sidebar note showing new Minimal-only users card display toggles after their first agent run; set when shown. */
   worktreeCardsMinimalDisplayIntroSeen?: boolean
+  /** One-shot tip that the Threads view can group by agent status; set when answered, or once that grouping is on. */
+  threadsStatusTipSeen?: boolean
   /** Suppress the App rail intro for new profiles, previous rail users and anyone already shown it. */
   appRailIntroSeen?: boolean
-  /** Retired launch card for the speech model update; kept because a paired client from that build still sends it. */
-  speechModelUpdateNoticeSeen?: boolean
   /** One-shot pane banner explaining Claude Code's own diff panel; set when the user closes it. */
   claudeDiffPanelNoticeSeen?: boolean
-  /** Retired one-shot Claude sign-in toast; kept because a paired client from that build still sends it. */
-  claudeAccountSignInNoticeSeen?: boolean
   /** URL for new browser tabs; null = blank tab. */
   browserDefaultUrl?: string | null
   browserDefaultSearchEngine?: 'google' | 'duckduckgo' | 'bing' | 'kagi' | null
@@ -355,6 +347,8 @@ export type PersistedUIState = {
   wslMovedSectionCollapsed?: boolean
   /** Moved-project entries the user hid from that list (`wslMovedProjectKey`); dropped once the project is no longer moved. */
   hiddenWslMovedProjectKeys?: string[]
+  /** Project picker option ids in pin order, which is also their shortcut order. */
+  pinnedProjectIds?: string[]
   /** Pet overlay visibility, separate from the experimentalPet settings flag so "Hide pet" is a reversible dismiss; absent = true. */
   petVisible?: boolean
   /** Active pet id (bundled id or custom UUID); unknown ids fall back to the default on read so a removed custom pet doesn't blank the overlay. */

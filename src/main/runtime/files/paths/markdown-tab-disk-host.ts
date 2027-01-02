@@ -1,7 +1,7 @@
 /** Local workspaces use local disk; runtime environments use their server's file RPCs/compare-write.
  * Raw SSH routes remain unsupported instead of falling back to client paths. */
-import { isBinaryBuffer } from '../../../../shared/file-preview/binary-buffer'
-import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { isBinaryBuffer } from '#shared/file-preview/binary-buffer'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   compareDiskWritePrecondition,
   diskConflictFromReadFailure,
@@ -13,12 +13,13 @@ import {
   type FileWriteDiskComparison,
   type FileWriteDiskPrecondition,
   type FileWriteResult
-} from '../../../../shared/file-write/file-write-disk-precondition'
-import { utf8ByteLength } from '../../../../shared/editor/markdown/mobile-markdown-document'
-import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
-import { assertFileMutationOwnershipCapability } from '../../../../shared/file-write/file-mutation-ownership'
-import type { PersistedOpenFile } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { errorMessage } from '../../../../shared/errors/error-message'
+} from '#shared/file-write/file-write-disk-precondition'
+import { utf8ByteLength } from '#shared/editor/markdown/mobile-markdown-document'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
+import { assertFileMutationOwnershipCapability } from '#shared/file-write/file-mutation-ownership'
+import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
+import { errorMessage } from '#shared/errors/error-message'
+import type { RuntimeFileCommandHost } from '../file-command-host'
 import { readLocalRuntimeFilePrefix } from '../file-reads'
 import {
   requireLocalRuntimeFileRoute,
@@ -44,7 +45,8 @@ type EnvironmentCall = (
 ) => Promise<unknown>
 
 export type MarkdownTabDiskRuntime = RuntimeLocalFileHost &
-  Pick<MarkdownTabDiskHost, 'getWorkspaceSessionForWorktree'> & {
+  Pick<MarkdownTabDiskHost, 'getWorkspaceSessionForWorktree'> &
+  Pick<RuntimeFileCommandHost, 'beforeEditorSave'> & {
     resolveRuntimeFileTarget(selector: string): Promise<ResolvedRuntimeFileTarget>
     callEnvironment: EnvironmentCall
     /** Pin every save call to the pairing captured by its initial probe. */
@@ -114,11 +116,17 @@ export function createMarkdownTabDiskHost(runtime: MarkdownTabDiskRuntime): Mark
           precondition
         )
       }
-      return requireRuntimeFileProvider(route.target, runtime).writeFileWithDiskPrecondition(
-        file.filePath,
-        content,
-        precondition
-      )
+      let saved: ((saved: string) => void) | null | undefined
+      const result = await requireRuntimeFileProvider(
+        route.target,
+        runtime
+      ).writeFileWithDiskPrecondition(file.filePath, content, precondition, async (path) => {
+        saved = await runtime.beforeEditorSave?.(path)
+      })
+      if (result.ok) {
+        saved?.(content)
+      }
+      return result
     }
   })
   return {

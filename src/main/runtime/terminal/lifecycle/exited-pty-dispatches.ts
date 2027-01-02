@@ -49,6 +49,11 @@ export function settleExitedDispatches(
     for (const { handle, paneKey } of terminals) {
       workers.failActiveDispatchOnExit(handle, paneKey, cause, exit.lastOutput, {
         paneRespawning: paneRespawning && isLocal,
+        hostCrashed:
+          exit.hostCrashed === true &&
+          isLocal &&
+          !exit.stopRequested &&
+          intentionalStops.length === 0,
         replacedWithResume: intentionalStops.includes('replaced-resume') && isLocal,
         processDeathCertified: exit.processDeathCertified,
         paneKept: retainsPane || paneRespawning,

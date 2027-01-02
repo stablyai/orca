@@ -2,14 +2,15 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type {
   AgentJournalRenderItem,
   AgentJournalTurnItem
-} from '../../../src/shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   botGroupSavedTurnNoReplyKind,
   botGroupSavedTurnStatus,
   botGroupTurnHasSavedEnd,
   type BotGroupTurn
-} from '../../../src/shared/bots/groups/bot-group'
+} from '#shared/bots/groups/bot-group'
 import type { Translate } from '../i18n/mobile-i18n'
+import { isHostNotConnectedError } from '../query/host-query-errors'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { groupTurnRows } from './bot-group-operations'
 
@@ -17,6 +18,13 @@ const NO_ITEMS: AgentJournalRenderItem[] = []
 
 function hasSettledTurnLifecycle(items: readonly AgentJournalRenderItem[]): boolean {
   return items.some((item) => item.body.kind === 'turn' && item.body.state !== 'running')
+}
+
+/** The member's request and the turn's own record draw nothing when a turn unfolds. */
+function hasTurnSteps(items: readonly AgentJournalRenderItem[]): boolean {
+  return items.some(
+    ({ body }) => body.kind !== 'turn' && !(body.kind === 'message' && body.role === 'user')
+  )
 }
 
 /** Fetches an aged-out group turn's journal rows once on expand, aborting on collapse, hide or unmount. */
@@ -51,6 +59,11 @@ export function useMobileBotGroupTurnRows({
   const fetchKey = `${groupId ?? ''}\0${threadId ?? ''}\0${operationId}`
   const expanded = expandedKey === fetchKey
   const hasSettledJournal = hasSettledTurnLifecycle(journalItems)
+  const heldStepsRef = useRef(false)
+
+  useEffect(() => {
+    heldStepsRef.current = hasTurnSteps(journalItems)
+  }, [journalItems])
 
   useEffect(() => {
     if (!visible && abortRef.current) {
@@ -110,7 +123,12 @@ export function useMobileBotGroupTurnRows({
           setFetched({ key: fetchKey, items })
         }
       })
-      .catch(() => undefined)
+      .catch((error: unknown) => {
+        // Nothing to show: collapsed, so the next tap asks again.
+        if (!heldStepsRef.current && isHostNotConnectedError(error) && !controller.signal.aborted) {
+          setExpandedKey((current) => (current === fetchKey ? null : current))
+        }
+      })
       .finally(() => {
         if (abortRef.current === controller) {
           abortRef.current = null
@@ -147,19 +165,23 @@ export function deriveMobileBotGroupTurnHeader({
   turn,
   clock,
   queued,
+  refused,
   t
 }: {
   turn: BotGroupTurn
   clock: AgentJournalTurnItem | null
   queued: boolean | undefined
+  /** The turn's message was refused and Orca does not send it again. */
+  refused: boolean
   t: Translate
 }) {
   const settledClock = clock && clock.state !== 'running' ? clock : null
   const finished = botGroupTurnHasSavedEnd(turn)
   const working = !finished && clock?.state === 'running' && !turn.revoked
-  const savedStatus = !settledClock && !turn.error ? botGroupSavedTurnStatus(turn) : null
+  const notStarted = refused || Boolean(turn.error)
+  const savedStatus = !settledClock && !notStarted ? botGroupSavedTurnStatus(turn) : null
   const savedEnded = savedStatus !== null && 'ended' in savedStatus
-  const waiting = !finished && !clock && !turn.error
+  const waiting = !finished && !clock && !notStarted
   const membershipEnded = turn.revoked && !finished && clock?.state !== 'completed'
   const pendingLabel = membershipEnded
     ? t('bots.groups.memberRemoved', 'Member removed')
@@ -167,7 +189,7 @@ export function deriveMobileBotGroupTurnHeader({
       ? queued
         ? t('chat.queuedMessages.queuedState', 'Queued')
         : t('bots.groups.starting', 'Starting…')
-      : turn.error
+      : notStarted
         ? t('bots.groups.notStarted', 'Not started')
         : savedEnded
           ? t('session.agentChildRow.ended', 'Ended')
@@ -191,6 +213,7 @@ export function deriveMobileBotGroupTurnHeader({
     finished,
     working,
     settled: finished || (clock !== null && !working),
+    notStarted,
     hasSavedStatus: savedStatus !== null,
     pendingLabel,
     workedSeconds,
@@ -201,17 +224,19 @@ export function deriveMobileBotGroupTurnHeader({
 export function deriveMobileBotGroupTurnNoReply({
   turn,
   clock,
+  notStarted,
   shownCount,
   t
 }: {
   turn: BotGroupTurn
   clock: AgentJournalTurnItem | null
+  notStarted: boolean
   shownCount: number
   t: Translate
 }): string | null {
   const settledClock = clock && clock.state !== 'running' ? clock : null
   const noReplyKind =
-    (!settledClock || turn.continuedBy !== undefined) && !turn.error && shownCount === 0
+    (!settledClock || turn.continuedBy !== undefined) && !notStarted && shownCount === 0
       ? botGroupSavedTurnNoReplyKind(turn)
       : null
   return noReplyKind === 'stopped'

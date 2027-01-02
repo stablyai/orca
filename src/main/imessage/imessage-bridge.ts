@@ -18,8 +18,10 @@ import {
   drainLocalReplies,
   isLocalDirectDeliveryId,
   LOCAL_POST_DELIVERY_PREFIX,
-  localReplyText
+  localReplyText,
+  sentOutboxPost
 } from '../external-conversations/local-connector-replies'
+import { noteConnectorPost } from '../external-conversations/connector-post-note'
 import type { Binding, Transport } from './imessage-transport'
 import type { SelfRow } from './chat-db-reader'
 
@@ -30,6 +32,7 @@ type Seam = Pick<
   Partial<Pick<ExternalConversationSeam, 'promptShown'>>
 export type BridgeDeps = {
   bot: () => Pick<Bot, 'id' | 'name' | 'agent' | 'paused' | 'members'> | undefined
+  turnsAway?: (botId: string) => boolean
   host: () => ExternalConversationHost
   seam: Seam
   journal: () => ConnectorReplyJournal | null
@@ -135,6 +138,9 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     row: SelfRow,
     blocked: boolean
   ): Promise<'stop-poll' | 'hold-messages' | 'cleared' | void> {
+    if (deps.turnsAway?.(botId)) {
+      return 'stop-poll'
+    }
     const bot = bound()
     if (!bot) {
       return
@@ -307,6 +313,10 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       const result = isPost
         ? await reply(undefined, `answer:${id}`, text)
         : await post(request, `answer:${id}`, text)
+      const sent = result === 'submitted' && sentOutboxPost(row, botId, text)
+      if (sent) {
+        await noteConnectorPost(key, sent)
+      }
       // 'unknown-request' is permanent (pruned request); 'not-ready' is transient (Messages signed out / -600).
       return (
         result === 'submitted' || result === 'already-attempted' || result === 'unknown-request'

@@ -610,7 +610,13 @@ describe('the share guard', () => {
     const status: object | null = response.ok ? Object(response.result) : null
     expect(status).toMatchObject({
       runtimeId: runtime.parts.host.getRuntimeId(),
-      capabilities: runtime.parts.host.getStatus().capabilities,
+      capabilities: runtime.parts.host.getStatus().capabilities?.filter(
+        // The owner's desk presence, and side-chat pins, which a teammate is always refused.
+        (name) =>
+          !['notifications.desktop-presence.v1', 'bots.home-pin.v2', 'bots.home-pin.v3'].includes(
+            name
+          )
+      ),
       authoritativeWindowId: null,
       liveTabCount: 0,
       liveLeafCount: 0
@@ -665,6 +671,14 @@ describe('the share guard', () => {
         'agentSessionAttachment.uploadCommit',
         'agentSessionAttachment.uploadStart',
         'agentSessionAttachment.uploadStream',
+        'automation.cancelRun',
+        'automation.delete',
+        'automation.list',
+        'automation.rerun',
+        'automation.runNow',
+        'automation.runs',
+        'automation.show',
+        'automation.update',
         'bots.agentChoices',
         'bots.avatar.read',
         'bots.chat.open',
@@ -673,6 +687,7 @@ describe('the share guard', () => {
         'bots.chats',
         'bots.chats.own',
         'bots.chats.search',
+        'bots.chats.share',
         'bots.connection.set',
         'bots.items.owner.comment',
         'bots.items.owner.list',
@@ -684,8 +699,14 @@ describe('the share guard', () => {
         'bots.items.owner.status',
         'bots.list',
         'bots.offer.answer',
+        'bots.plugin.state',
         'bots.roster',
         'bots.session.start',
+        'bots.wishes.decide',
+        'bots.wishes.list',
+        'bots.wishes.say',
+        'bots.wishes.show',
+        'bots.wishes.soulHistory',
         'botShare.provisionPhone',
         'botShare.revokePhone',
         'pairing.getEndpoints',

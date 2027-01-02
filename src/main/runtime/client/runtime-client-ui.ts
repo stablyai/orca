@@ -11,7 +11,7 @@ import type { PersistedTrustedOrcaHooks } from '../../../shared/workspace-setup/
 import type { UiMutateOrcaHookTrustParams } from '../../../shared/rpc-contract/client-ui/client-ui-hook-trust-params'
 import type { FeatureInteractionId } from '../../../shared/feature-education/interactions/feature-interaction-catalog'
 
-export type RuntimeClientUiHost = {
+type RuntimeClientUiHost = {
   getStore(): RuntimeStore | null
   getWindowId(): number | null
 }

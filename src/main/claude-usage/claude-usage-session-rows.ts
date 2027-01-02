@@ -2,7 +2,7 @@ import type {
   ClaudeUsageRange,
   ClaudeUsageScope,
   ClaudeUsageSessionRow
-} from '../../shared/agent-usage/analytics/claude-usage-types'
+} from '#shared/agent-usage/analytics/claude-usage-types'
 import type { ClaudeUsagePersistedState } from './types'
 import { withoutFastLabel } from './claude-model-pricing'
 import { getSessionProjectLabel } from './usage-aggregation'

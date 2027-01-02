@@ -1,21 +1,15 @@
 import { CalendarClock } from 'lucide-react-native'
-import { Fragment, useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useLayoutEffect, useState } from 'react'
 import { Alert, Animated as ScrollAnimated, View } from 'react-native'
 import Animated, { FadeIn } from 'react-native-reanimated'
-import { normalizeExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
-import { toAutomationOwnerPrecondition } from '../../../../src/shared/automations/ownership/automation-owner-precondition'
-import {
-  automationErrorMessage,
-  automationOutcomeUnknownMessage
-} from '../../automations/automation-error'
-import { automationUpdateWrite } from '../../automations/automation-operations'
-import type { MobileAutomationRow } from '../../automations/automation-reply-schema'
+import { normalizeExecutionHostId } from '#shared/execution-host/execution-host'
 import { useAutomationServer } from '../../automations/use-automation-server'
 import type { AutomationsPageOptions } from '../../automations/use-open-mobile-automations'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useHostStatusGates } from '../../transport/connection/host-status-gates'
 import { useAutomationCatalog } from '../../automations/use-automation-catalog'
 import { useAutomationRuns } from '../../automations/use-automation-runs'
+import { useAutomationSwitches } from '../../automations/use-automation-switches'
 import { useAutomationProjectNames } from '../../automations/use-automation-project-names'
 import { automationsEmptyMessage, automationsEmptyTitle } from '../../automations/AutomationList'
 import { describeLoadError } from '../../components/feedback/load-error-description'
@@ -38,10 +32,9 @@ import { useHomeTabComputer } from './MobileHomeTabComputer'
 import { useHomeTabHost } from './home-tab-host'
 import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
+import { MobileAgentHostContext, mobileAgentHostKey } from '../../agents/mobile-agent-host-context'
 
 const RECENT_RUN_LIMIT = 5
-const UPDATE_OPTIONS = { failWhenDisconnected: true }
-type AutomationCatalog = ReturnType<typeof useAutomationCatalog>
 
 export type HomeAutomationTarget = { hostId: string; server?: string }
 
@@ -103,7 +96,11 @@ export function MobileHomeAutomationsTab(props: {
         ...option,
         value: `desktop:${option.value}`
       })),
-      ...relay.options
+      // Two desktops can each have a server of the same name.
+      ...relay.options.map((option) => ({
+        ...option,
+        subtitle: [desktop, option.subtitle].filter(Boolean).join(' · ')
+      }))
     ],
     selected: server ?? `desktop:${hostId}`,
     onPick: (value) => {
@@ -115,7 +112,7 @@ export function MobileHomeAutomationsTab(props: {
       }
     },
     chooseLabel: t('home.tabs.chooseComputer', '{{desktop}}, choose another computer', {
-      desktop: hostTitle
+      desktop: server ? `${hostTitle}, ${desktop}` : hostTitle
     })
   })
   return (
@@ -196,7 +193,7 @@ function HostAutomations(props: {
     !server || props.screenFocused,
     tap
   )
-  const enabled = useOptimisticEnabled(catalog)
+  const switches = useAutomationSwitches(catalog, { failed: Alert.alert })
   const reducedMotion = useReduceMotion()
   const now = useNow(60_000, props.active)
   const projectName = useAutomationProjectNames(props.host.id, client, !server, props.active)
@@ -211,22 +208,15 @@ function HostAutomations(props: {
         />
       )
     }
-    if (catalog.error) {
-      // The catalog reports an old desktop's missing automation methods with this sentence.
-      const outdated = catalog.hostOutdated
-      return outdated ? (
+    // The catalog reports an old desktop's missing automation methods with this sentence.
+    if (catalog.error && catalog.hostOutdated) {
+      return (
         <HostUpdateNotice
           hostId={props.host.id}
           hostName={desktop}
           serverName={server?.title}
           variant="screen"
           feature={t('home.automationsTab.needsNewerOrca', 'Automations need a newer version.')}
-        />
-      ) : (
-        <AutomationsEmpty
-          title={emptyTitle}
-          message={describeLoadError(catalog.error, t).message}
-          onRetry={() => void catalog.refresh(true)}
         />
       )
     }
@@ -242,6 +232,15 @@ function HostAutomations(props: {
         />
       )
     }
+    if (catalog.error) {
+      return (
+        <AutomationsEmpty
+          title={emptyTitle}
+          message={describeLoadError(catalog.error, t).message}
+          onRetry={catalog.connected ? () => void catalog.refresh(true) : undefined}
+        />
+      )
+    }
     return (
       <MobileStateView loading title={t('home.automationsTab.loading', 'Loading automations…')} />
     )
@@ -252,118 +251,52 @@ function HostAutomations(props: {
     )
   }
   const runs = history.runs.slice(0, RECENT_RUN_LIMIT)
-  return (
-    <Animated.View entering={reducedMotion ? undefined : FadeIn.duration(180)}>
-      <MobileHomeSectionHeading
-        title={t('home.automationsTab.scheduled', 'Scheduled')}
-        count={catalog.rows.length}
-        first={false}
-      />
-      <View style={list.group}>
-        {catalog.rows.map((row, index) => (
-          <Fragment key={row.automation.id}>
-            {index > 0 ? <View style={[list.separator, list.fullSeparator]} /> : null}
-            <MobileHomeAutomationRow
-              row={row}
-              project={projectName(row.automation)}
-              enabled={enabled.valueOf(row)}
-              disabled={!catalog.connected || catalog.busy}
-              onToggle={enabled.toggle}
-              onOpen={props.onOpen}
-            />
-          </Fragment>
-        ))}
-      </View>
-      {runs.length > 0 ? (
-        <>
-          <MobileHomeSectionHeading
-            title={t('automations.mobile.recentRuns', 'Recent runs')}
-            first={false}
-          />
-          <View style={list.group}>
-            {runs.map((run, index) => (
-              <Fragment key={run.id}>
-                {index > 0 ? <View style={list.separator} /> : null}
-                <MobileHomeAutomationRunRow run={run} now={now} onOpen={props.onOpen} />
-              </Fragment>
-            ))}
-          </View>
-        </>
-      ) : null}
-    </Animated.View>
+  const agentHost = mobileAgentHostKey(
+    props.host.id,
+    normalizeExecutionHostId(server?.id) ?? undefined
   )
-}
-
-// The switch shows the requested value until the host answers; a refused write falls back to the host's.
-function useOptimisticEnabled(catalog: AutomationCatalog) {
-  const t = useMobileTranslation()
-  const [requested, setRequested] = useState<ReadonlyMap<string, boolean>>(new Map())
-  async function toggle(row: MobileAutomationRow, value: boolean) {
-    const id = row.automation.id
-    setRequested((previous) => new Map(previous).set(id, value))
-    const outcome: { attempted: boolean; saved: boolean; failure: unknown } = {
-      attempted: false,
-      saved: false,
-      failure: null
-    }
-    await catalog.perform(
-      id,
-      async (client) => {
-        outcome.attempted = true
-        try {
-          return automationUpdateWrite.interpret(
-            await automationUpdateWrite.request(
-              client,
-              {
-                id,
-                updates: { enabled: value },
-                expectedOwner: toAutomationOwnerPrecondition(row.item.selector)
-              },
-              UPDATE_OPTIONS
-            )
-          )
-        } catch (failure) {
-          outcome.failure = failure
-          throw failure
-        }
-      },
-      ({ automation }) => {
-        outcome.saved = true
-        catalog.setRows((previous) =>
-          previous.map((entry) => (entry.automation.id === id ? { ...entry, automation } : entry))
-        )
-      }
-    )
-    setRequested((previous) => {
-      const next = new Map(previous)
-      next.delete(id)
-      return next
-    })
-    if (outcome.attempted && !outcome.saved) {
-      // The alert carries the failure, so the catalog need not keep it.
-      catalog.setError(null)
-      Alert.alert(
-        t('home.automationsTab.toggleFailed', 'Couldn’t update {{name}}', {
-          name: row.automation.name
-        }),
-        outcome.failure === null
-          ? automationOutcomeUnknownMessage(t)
-          : automationErrorMessage(outcome.failure, t)
-      )
-    }
-  }
-  const toggleRef = useRef(toggle)
-  useLayoutEffect(() => {
-    toggleRef.current = toggle
-  })
-  const stableToggle = useCallback((row: MobileAutomationRow, value: boolean) => {
-    void toggleRef.current(row, value)
-  }, [])
-  return {
-    valueOf: (row: MobileAutomationRow) =>
-      requested.get(row.automation.id) ?? row.automation.enabled,
-    toggle: stableToggle
-  }
+  return (
+    <MobileAgentHostContext.Provider value={agentHost}>
+      <Animated.View entering={reducedMotion ? undefined : FadeIn.duration(180)}>
+        <MobileHomeSectionHeading
+          title={t('home.automationsTab.scheduled', 'Scheduled')}
+          count={catalog.rows.length}
+          first={false}
+        />
+        <View style={list.group}>
+          {catalog.rows.map((row, index) => (
+            <Fragment key={row.automation.id}>
+              {index > 0 ? <View style={[list.separator, list.fullSeparator]} /> : null}
+              <MobileHomeAutomationRow
+                row={row}
+                project={projectName(row.automation)}
+                enabled={switches.enabledOf(row)}
+                disabled={!catalog.connected}
+                onToggle={switches.toggle}
+                onOpen={props.onOpen}
+              />
+            </Fragment>
+          ))}
+        </View>
+        {runs.length > 0 ? (
+          <>
+            <MobileHomeSectionHeading
+              title={t('automations.mobile.recentRuns', 'Recent runs')}
+              first={false}
+            />
+            <View style={list.group}>
+              {runs.map((run, index) => (
+                <Fragment key={run.id}>
+                  {index > 0 ? <View style={list.separator} /> : null}
+                  <MobileHomeAutomationRunRow run={run} now={now} onOpen={props.onOpen} />
+                </Fragment>
+              ))}
+            </View>
+          </>
+        ) : null}
+      </Animated.View>
+    </MobileAgentHostContext.Provider>
+  )
 }
 
 function AutomationsEmpty(props: { title: string; message: string; onRetry?: () => void }) {

@@ -2,13 +2,13 @@ import {
   normalizeExecutionHostId,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type {
   WorkspacePortHostKillRequest,
   WorkspacePortHostScanResult,
   WorkspacePortKillResult,
   WorkspacePortProbe
-} from '../../shared/workspace/ports/workspace-ports'
+} from '#shared/workspace/ports/workspace-ports'
 import type { PortProbeStore } from './workspace-port-probe-cache'
 import {
   killWorkspacePort,
@@ -21,7 +21,7 @@ export type WorkspacePortExecutionHostDeps = {
   getLocalProbes: () => Promise<WorkspacePortProbe[]>
 }
 
-export const SSH_PORT_SCAN_UNSUPPORTED_REASON =
+const SSH_PORT_SCAN_UNSUPPORTED_REASON =
   "Port detection isn't available for direct SSH hosts yet. Move this project to an Orca server on this host to see its ports."
 
 function unavailable(executionHostId: string, reason: string): WorkspacePortHostScanResult {

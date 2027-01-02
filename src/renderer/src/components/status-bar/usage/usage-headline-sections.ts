@@ -25,8 +25,10 @@ import {
   hasUsageData
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { getWindowSections } from './provider-usage-labels'
-import { USAGE_URGENT_PERCENT } from './usage-health-tone'
 import { formatPoolRosterLabel, formatShortPoolWindowName } from './usage-pool-label'
+
+/** Used % at which a row flags its other pool or model limit. Visibility, not color. */
+const NEARLY_SPENT_PERCENT = 90
 
 export type UsageSection = { label: string; window: RateLimitWindow }
 
@@ -46,12 +48,12 @@ export function isScopedUsageWindow(p: ProviderRateLimits, window: RateLimitWind
   )
 }
 
-export function primarySections(p: ProviderRateLimits, t?: Translate): UsageSection[] {
+function primarySections(p: ProviderRateLimits, t?: Translate): UsageSection[] {
   return usedSections(p, t).filter((s) => !isScopedUsageWindow(p, s.window))
 }
 
 /** Highest primary consumption for sorting; -1 when only scoped windows were read. */
-export function providerPrimaryMaxUsed(p: ProviderRateLimits, _t?: Translate): number {
+function providerPrimaryMaxUsed(p: ProviderRateLimits, _t?: Translate): number {
   let max = -1
   for (const section of getUsageWindowSections(p)) {
     if (section.window && !isScopedUsageWindow(p, section.window)) {
@@ -80,7 +82,7 @@ export function sortUsageRosterProviders(
   return [...providers].sort((a, b) => (ranks.get(b) ?? -3) - (ranks.get(a) ?? -3))
 }
 
-export type ShortUsageLabelContext = {
+type ShortUsageLabelContext = {
   poolLabels?: PoolGroupLabelIndex
   bucketNames?: ReadonlySet<string>
 }
@@ -121,7 +123,7 @@ export function shortUsageLabel(
  * bar) includes Fable/MCP while providers with a primary pool (Cursor, Copilot, Antigravity,
  * Claude, ZCode) still prefer it in getUsageHeadlineSection.
  */
-export type UsageHeadlineScope = 'primary' | 'all'
+type UsageHeadlineScope = 'primary' | 'all'
 
 function headlineSections(
   p: ProviderRateLimits,
@@ -136,6 +138,26 @@ function hasReset(window: RateLimitWindow, now: number): boolean {
   return resetAt !== null && resetAt <= now
 }
 
+/** Whether `a` beats `b`: more used, live over reset, or longer spent window on equal resets. */
+function ranksAbove(a: RateLimitWindow, b: RateLimitWindow, now: number): boolean {
+  const usedA = clampUsedPercent(a.usedPercent)
+  const more = usedA - clampUsedPercent(b.usedPercent)
+  if (more !== 0) {
+    return more > 0
+  }
+  if (hasReset(b, now) && !hasReset(a, now)) {
+    return true
+  }
+  if (hasReset(a, now) && !hasReset(b, now)) {
+    return false
+  }
+  return (
+    usedA >= 100 &&
+    validResetAt(a.resetsAt) === validResetAt(b.resetsAt) &&
+    a.windowMinutes > b.windowMinutes
+  )
+}
+
 /** Most-consumed window within the scope; a live one beats an equal one whose reset passed. */
 export function getTightestUsageSection(
   p: ProviderRateLimits,
@@ -148,15 +170,30 @@ export function getTightestUsageSection(
     return null
   }
   // Rank by consumption even when the displayed percentage means remaining allowance.
-  const tightest = sections.reduce((current, candidate) => {
-    const more =
-      clampUsedPercent(candidate.window.usedPercent) - clampUsedPercent(current.window.usedPercent)
-    return more > 0 ||
-      (more === 0 && hasReset(current.window, now) && !hasReset(candidate.window, now))
-      ? candidate
-      : current
-  })
+  const tightest = sections.reduce((current, candidate) =>
+    ranksAbove(candidate.window, current.window, now) ? candidate : current
+  )
   return { ...tightest, label: shortUsageLabel(p, tightest, true, t) }
+}
+
+/** Of the spent sections, the one that resets last: its reset frees the pool. */
+function getLastSpentSection(sections: readonly UsageSection[], pick: UsageSection): UsageSection {
+  let latest = pick
+  let latestAt = validResetAt(pick.window.resetsAt)
+  for (const section of sections) {
+    if (clampUsedPercent(section.window.usedPercent) < 100) {
+      continue
+    }
+    const at = validResetAt(section.window.resetsAt)
+    const later = at !== null && (latestAt === null || at > latestAt)
+    const sameAndLonger =
+      at === latestAt && section.window.windowMinutes > latest.window.windowMinutes
+    if (later || sameAndLonger) {
+      latest = section
+      latestAt = at
+    }
+  }
+  return latest
 }
 
 /** When several primary limits are spent, name the one whose reset frees the account. */
@@ -164,23 +201,11 @@ export function getAccountUsageWindow(
   p: ProviderRateLimits,
   t?: Translate
 ): RateLimitWindow | null {
-  const headline = getTightestUsageSection(p, t)?.window
-  if (!headline || clampUsedPercent(headline.usedPercent) < 100) {
-    return headline ?? null
+  const headline = getTightestUsageSection(p, t)
+  if (!headline || clampUsedPercent(headline.window.usedPercent) < 100) {
+    return headline?.window ?? null
   }
-  let latest = headline
-  let latestAt = validResetAt(headline.resetsAt)
-  for (const { window } of primarySections(p, t)) {
-    if (clampUsedPercent(window.usedPercent) < 100) {
-      continue
-    }
-    const at = validResetAt(window.resetsAt)
-    if (at !== null && (latestAt === null || at > latestAt)) {
-      latest = window
-      latestAt = at
-    }
-  }
-  return latest
+  return getLastSpentSection(primarySections(p, t), headline).window
 }
 
 export function getUsageHeadlineSection(
@@ -216,6 +241,21 @@ export function getUsageHeadlineSection(
   return getTightestUsageSection(p, t, scope)
 }
 
+/** The headline's limit and the most-used other main limit, in the provider's own order. */
+export function getHeadlineLimits(
+  p: ProviderRateLimits,
+  headline: RateLimitWindow,
+  t?: Translate,
+  now: number = Date.now()
+): UsageSection[] {
+  const others = primarySections(p, t).filter(({ window }) => window !== headline)
+  const other = others.reduce<UsageSection | null>(
+    (top, section) => (!top || ranksAbove(section.window, top.window, now) ? section : top),
+    null
+  )
+  return usedSections(p, t).filter(({ window }) => window === headline || window === other?.window)
+}
+
 /** Short length ("5h", "wk") naming a headline's window; null when its own name already tells it apart. */
 export function formatHeadlineWindowLabel(
   p: ProviderRateLimits,
@@ -243,13 +283,30 @@ export function getTopScopedSection(
   if (scoped.length === 0) {
     return null
   }
-  const top = scoped.reduce((a, b) =>
+  const mostUsed = scoped.reduce((a, b) =>
     clampUsedPercent(b.window.usedPercent) > clampUsedPercent(a.window.usedPercent) ? b : a
   )
+  const top =
+    clampUsedPercent(mostUsed.window.usedPercent) < 100
+      ? mostUsed
+      : getLastSpentSection(scoped, mostUsed)
   return { ...top, label: shortUsageLabel(p, top, false, t) }
 }
 
 /** The most-used scoped window once it is nearly spent, so the roster can flag it beside the headline. */
 export function getUrgentScopedSection(p: ProviderRateLimits, t?: Translate): UsageSection | null {
-  return getTopScopedSection(p, t, USAGE_URGENT_PERCENT)
+  return getTopScopedSection(p, t, NEARLY_SPENT_PERCENT)
+}
+
+/** The other pool or model limit a row flags beside its headline once one of them is nearly spent. */
+export function getFlaggedScopedSection(
+  p: ProviderRateLimits,
+  headline: UsageSection,
+  t?: Translate
+): UsageSection | null {
+  if (clampUsedPercent(headline.window.usedPercent) < NEARLY_SPENT_PERCENT) {
+    return getUrgentScopedSection(p, t)
+  }
+  // Why: other providers keep the reset beside a nearly spent headline.
+  return p.provider === 'antigravity' ? getTopScopedSection(p, t) : null
 }

@@ -1,4 +1,4 @@
-import type { SkillCloudVersion } from '../../../../../../shared/skills/sharing/skill-cloud-contract'
+import type { SkillCloudVersion } from '#shared/skills/sharing/skill-cloud-contract'
 
 export const SKILL_WARNING_PREVIEW_SHARE_ID = 'dev-warning-preview'
 
@@ -9,7 +9,7 @@ export function isSkillWarningPreviewEnabled(): boolean {
   )
 }
 
-export async function skillWarningPreviewVersionForShare(
+async function skillWarningPreviewVersionForShare(
   shareId: string
 ): Promise<SkillCloudVersion | null> {
   if (!isSkillWarningPreviewEnabled() || shareId !== SKILL_WARNING_PREVIEW_SHARE_ID) {

@@ -1,5 +1,5 @@
 /** Recognize iOS/iPadOS WebKit even in desktop mode: Mac user agents alone are ambiguous, so touch points distinguish iPad from Mac. Mobile UAs also contain Mac. */
-export function isIosWebPlatform(userAgent: string, maxTouchPoints: number): boolean {
+function isIosWebPlatform(userAgent: string, maxTouchPoints: number): boolean {
   if (/iPad|iPhone|iPod/.test(userAgent)) {
     return true
   }

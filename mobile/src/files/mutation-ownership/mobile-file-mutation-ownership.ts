@@ -1,9 +1,9 @@
-import { parseExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
-import { assertFileMutationOwnershipCapability } from '../../../../src/shared/file-write/file-mutation-ownership'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { assertFileMutationOwnershipCapability } from '#shared/file-write/file-mutation-ownership'
 import type {
   SshConnectionState,
   SshMutationExpectation
-} from '../../../../src/shared/remote-runtime/ssh/ssh-types'
+} from '#shared/remote-runtime/ssh/ssh-types'
 import { translate } from '../../i18n/mobile-i18n'
 import {
   fileOwnershipSshStateRead,
@@ -21,17 +21,17 @@ function sshOwnerChangedMessage(): string {
   )
 }
 
-export type MobileFileMutationOwnership = SshMutationExpectation & {
+type MobileFileMutationOwnership = SshMutationExpectation & {
   expectedExecutionHostId: 'local' | `ssh:${string}`
 }
 
 // Keep absence distinct from null; the host omits state when it has no target connection.
-export type MobileFileMutationSshState =
+type MobileFileMutationSshState =
   | (Pick<SshConnectionState, 'connectionGeneration'> & { targetId?: string })
   | null
   | undefined
 
-export function buildMobileFileMutationOwnership(
+function buildMobileFileMutationOwnership(
   worktreeHostId: string | null | undefined,
   sshState: MobileFileMutationSshState = null
 ): MobileFileMutationOwnership {

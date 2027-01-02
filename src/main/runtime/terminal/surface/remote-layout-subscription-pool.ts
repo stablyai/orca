@@ -1,9 +1,9 @@
 // Remote layout.subscribe pool: tracks remote subscribers, overlays attachable PublishedPane.terminalHandle, and emits gapless records on handle/liveness changes.
 
-import { isLayoutCacheOracleError } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
-import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import type { WorkspaceLayoutRecordChange } from '../../../../shared/workspace-layout/published-layout/workspace-layout-records'
-import type { WorkspaceLayoutStreamEvent } from '../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import { isLayoutCacheOracleError } from '#shared/workspace-layout/layout-cache-oracle-diff'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import type { WorkspaceLayoutRecordChange } from '#shared/workspace-layout/published-layout/workspace-layout-records'
+import type { WorkspaceLayoutStreamEvent } from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import { isMainLayoutCacheOracleEnabled } from '../../../persistence/terminal-topology/layout-cache-oracle-gate'
 import {
   RemoteShownLayouts,
@@ -14,14 +14,13 @@ import {
 } from './remote-pane-handles'
 import type { LayoutListener } from './window-layout-subscription-pool'
 
-export type RemoteTerminalHandleLookup<
-  TPty extends { connected: boolean; lastExitCode: number | null }
-> = {
-  pty: TPty | undefined
-  verdictStatus: string | undefined
-  issueHandle: (pty: TPty) => string
-  resolveLiveLeafPtyId: (handle: string) => string | null | undefined
-}
+type RemoteTerminalHandleLookup<TPty extends { connected: boolean; lastExitCode: number | null }> =
+  {
+    pty: TPty | undefined
+    verdictStatus: string | undefined
+    issueHandle: (pty: TPty) => string
+    resolveLiveLeafPtyId: (handle: string) => string | null | undefined
+  }
 
 /** Resolve an attachable remote terminalHandle for a live bound PTY, or none so dead/unstarted PTYs stay startable. */
 export function resolveRemotePaneTerminalHandle<

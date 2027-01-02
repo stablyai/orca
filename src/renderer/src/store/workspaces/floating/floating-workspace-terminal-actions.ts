@@ -1,9 +1,9 @@
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
-import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
 import type {
   TabGroup,
   WorkspaceVisibleTabType as TabCycleType
-} from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+} from '#shared/workspace-layout/tab-groups/tab-types'
 import { pinnedFirst } from '@/lib/workspace/tabs/order/pinned-home-order'
 import { getGroupVisibleTabOrder } from '@/lib/workspace/tabs/order/group-tab-order'
 import {
@@ -20,9 +20,9 @@ import {
 } from '@/store/workspaces/floating/floating-workspace-panel-selector'
 import { TOGGLE_FLOATING_TERMINAL_EVENT } from '@/store/workspaces/floating/floating-workspace-open-intent'
 import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
-import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
 import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
-import type { KeybindingOverrides } from '../../../../../shared/keybindings/types'
+import type { KeybindingOverrides } from '#shared/keybindings/types'
 
 type FloatingWorkspaceTabSwitchMode = 'same-type' | 'all-types' | 'terminal'
 
@@ -151,6 +151,16 @@ export function isFloatingWorkspacePanelFocused(
 ): boolean {
   const active = doc?.activeElement
   return active instanceof HTMLElement && active.closest(FLOATING_WORKSPACE_PANEL_SELECTOR) !== null
+}
+
+/** A menu is portaled out of the panel, so while one is open only its trigger tells where the user is. */
+export function isFloatingWorkspaceInUse(): boolean {
+  return (
+    isFloatingWorkspacePanelFocused() ||
+    document.querySelector(
+      `${FLOATING_WORKSPACE_PANEL_SELECTOR} :is([data-slot="context-menu-trigger"], [aria-haspopup])[data-state="open"]`
+    ) !== null
+  )
 }
 
 // Use event-target membership when blur/IME churn leaves activeElement transiently body/null.

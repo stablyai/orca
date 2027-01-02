@@ -14,7 +14,7 @@ import {
 import { getOverrideAffectedPanes, getPanesNeedingOverrideFit } from './override-affected-panes'
 import type { PtyTransport } from '../pty-transport/pty-transport-types'
 
-export type MobileOverlayTickDeps = {
+type MobileOverlayTickDeps = {
   managerRef: { current: PaneManager | null }
   // Affinity must use the same live PTY binding the overlay reads.
   paneTransportsRef: { current: ReadonlyMap<number, Pick<PtyTransport, 'getPtyId'>> }

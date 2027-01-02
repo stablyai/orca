@@ -67,9 +67,9 @@ export type PairedWorkspaceContext = {
 export const RELAYED_ROWS_REUSE_MS = 6_000
 
 /** Below a plugin's 2 s readContext poll; a miss answers null instead of holding the call. */
-export const PAIRED_WORKSPACE_CONTEXT_FETCH_TIMEOUT_MS = 1_500
+const PAIRED_WORKSPACE_CONTEXT_FETCH_TIMEOUT_MS = 1_500
 /** A workspace the server does not list must not turn every poll into a worktree.ps. */
-export const PAIRED_WORKSPACE_CONTEXT_MISS_REFETCH_MS = 10_000
+const PAIRED_WORKSPACE_CONTEXT_MISS_REFETCH_MS = 10_000
 
 /** Desktop-known health and workspace rows remain listable for offline/old servers; never inspect relayed replies. */
 export class MobileRelayHostCatalog {

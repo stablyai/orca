@@ -1,7 +1,7 @@
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import type { AppState } from '@/store/types'
 
-export type PaletteStatusInputsState = Pick<
+type PaletteStatusInputsState = Pick<
   AppState,
   | 'agentStatusByPaneKey'
   | 'runtimePaneTitlesByTabId'
@@ -12,13 +12,13 @@ export type PaletteStatusInputsState = Pick<
   | 'unreadAgentCompletionPanes'
 >
 
-export type PaletteStatusInputs = Pick<
+type PaletteStatusInputs = Pick<
   PaletteStatusInputsState,
   'ptyIdsByTabId' | 'terminalLayoutsByTabId' | 'tabsByWorktree'
 >
 
 /** The hottest maps, read as a snapshot rather than subscribed. See `selectPaletteIndexStatusSnapshot`. */
-export type PaletteIndexStatusSnapshot = Pick<
+type PaletteIndexStatusSnapshot = Pick<
   PaletteStatusInputsState,
   | 'agentStatusByPaneKey'
   | 'runtimePaneTitlesByTabId'
@@ -50,7 +50,7 @@ export function selectPaletteIndexStatusSnapshot(
 }
 
 // Reuse a frozen empty bundle while closed so unrelated terminal chatter cannot rerender the retained palette.
-export const EMPTY_PALETTE_STATUS_INPUTS: PaletteStatusInputs = Object.freeze({
+const EMPTY_PALETTE_STATUS_INPUTS: PaletteStatusInputs = Object.freeze({
   ptyIdsByTabId: {},
   terminalLayoutsByTabId: {},
   tabsByWorktree: {}
