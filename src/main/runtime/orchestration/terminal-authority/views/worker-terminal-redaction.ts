@@ -205,18 +205,23 @@ export function redactWorkerTerminalLines(
 }
 
 export function redactWorkerTerminalView(
-  terminal: Pick<RuntimeTerminalRead, 'tail' | 'tailRows' | 'draft' | 'source'>
-): { tail: string[]; draft?: string; warnings: string[] } {
+  terminal: Pick<RuntimeTerminalRead, 'tail' | 'tailRows' | 'unfinishedLine' | 'draft' | 'source'>
+): { tail: string[]; unfinishedLine?: string; draft?: string; warnings: string[] } {
   const tail = redactWorkerTerminalLines(terminal.tail, terminal.tailRows)
+  const unfinishedLine =
+    terminal.unfinishedLine === undefined
+      ? undefined
+      : replaceDispatchCapabilities(terminal.unfinishedLine)
   const draft =
     terminal.draft === undefined ? undefined : replaceDispatchCapabilities(terminal.draft)
   return {
     tail: tail.lines,
+    ...(unfinishedLine ? { unfinishedLine: unfinishedLine.value } : {}),
     ...(draft ? { draft: draft.value } : {}),
     warnings: [
       ...new Set([
         ...tail.warnings,
-        ...(draft?.redacted ? [TERMINAL_REDACTION_WARNING] : []),
+        ...(unfinishedLine?.redacted || draft?.redacted ? [TERMINAL_REDACTION_WARNING] : []),
         ...((terminal.source === 'screen' || terminal.source === undefined) &&
         terminal.tail.length > 0 &&
         !validRows(terminal.tail, terminal.tailRows)

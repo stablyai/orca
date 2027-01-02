@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { readTerminalTail } from '../../../terminal/output/tail/terminal-tail-read'
 import { redactWorkerTerminalLines, redactWorkerTerminalView } from './worker-terminal-redaction'
 
 describe('worker terminal capability masking', () => {
@@ -83,4 +84,22 @@ describe('worker terminal capability masking', () => {
       )
     }
   )
+
+  it('masks a capability in a line that has not ended, also in a long one', () => {
+    const capability = 'dcap_abcdefghijklmnopqrstuvwx'
+    for (const partialLine of [capability, `${capability} ${'x'.repeat(280)}`]) {
+      const read = readTerminalTail({
+        handle: 'term_1',
+        status: 'running',
+        previewLines: [],
+        completedLines: [],
+        partialLine,
+        completedLineCount: 0,
+        bufferTruncated: false,
+        cursor: 0
+      })
+      expect(read.unfinishedLine).toBeTruthy()
+      expect(redactWorkerTerminalView(read).unfinishedLine).not.toMatch(/abcdef|uvwx/)
+    }
+  })
 })

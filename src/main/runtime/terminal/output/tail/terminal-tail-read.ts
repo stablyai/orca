@@ -9,6 +9,7 @@ import { trimTerminalLineRight } from './terminal-tail-line-controls'
 import { sliceTailLines, tailLineAt, type TerminalTailLineSource } from './terminal-tail-state'
 import {
   DEFAULT_TERMINAL_READ_LIMIT,
+  MAX_PREVIEW_CHARS,
   MAX_TERMINAL_PREVIEW_CHARS,
   MAX_TERMINAL_READ_LIMIT
 } from './terminal-tail-limits'
@@ -48,6 +49,16 @@ function trimTerminalPreviewToCharacterBudget(
   return { tail, limited: true, omittedLineCount, slicedFirstLine }
 }
 
+/** A long line is cut before a word: a secret without its beginning would not be recognized and masked. */
+function endOfUnfinishedLine(line: string): string {
+  if (line.length <= MAX_PREVIEW_CHARS) {
+    return line
+  }
+  const end = line.slice(-MAX_PREVIEW_CHARS)
+  const space = end.search(/\s\S/)
+  return `…${space === -1 ? '' : end.slice(space + 1)}`
+}
+
 export function readTerminalTail(args: {
   handle: string
   status: RuntimeTerminalState
@@ -63,9 +74,12 @@ export function readTerminalTail(args: {
 }): RuntimeTerminalRead {
   const oldestCursor = Math.max(0, args.completedLineCount - args.completedLines.length)
   const latestCursor = args.completedLineCount
+  const partialLine = trimTerminalLineRight(args.partialLine)
 
   if (typeof args.cursor === 'number' && args.cursor >= 0) {
     const limit = terminalReadLimit(args.limit, MAX_TERMINAL_READ_LIMIT)
+    const unfinishedLine = endOfUnfinishedLine(partialLine)
+    const unfinished = unfinishedLine ? { unfinishedLine } : {}
     if (args.cursor > latestCursor) {
       return {
         handle: args.handle,
@@ -76,10 +90,11 @@ export function readTerminalTail(args: {
         oldestCursor: String(oldestCursor),
         nextCursor: String(latestCursor),
         latestCursor: String(latestCursor),
-        returnedLineCount: 0
+        returnedLineCount: 0,
+        ...unfinished
       }
     }
-    // Why: cursor reads return completed lines only, so a partial isn't delivered once as "hel" then again as "hello" after the newline.
+    // Why: `tail` holds completed lines only, so a partial isn't delivered once as "hel" then again as "hello" after the newline.
     const startCursor = Math.max(args.cursor, oldestCursor)
     const startIndex = startCursor - oldestCursor
     const availableCount = Math.max(0, args.completedLines.length - startIndex)
@@ -98,13 +113,13 @@ export function readTerminalTail(args: {
       oldestCursor: String(oldestCursor),
       nextCursor: String(nextCursor),
       latestCursor: String(latestCursor),
-      returnedLineCount: tail.length
+      returnedLineCount: tail.length,
+      ...(nextCursor === latestCursor ? unfinished : {})
     }
   }
 
   // Why: un-cursored reads are preview reads — return the latest bounded view; the larger buffer stays available via cursor reads + --limit.
   const limit = terminalReadLimit(args.limit, DEFAULT_TERMINAL_READ_LIMIT)
-  const partialLine = trimTerminalLineRight(args.partialLine)
   const hasPartial = partialLine.length > 0
   const allLineCount = args.previewLines.length + (hasPartial ? 1 : 0)
   let lineBoundedTail: string[]
