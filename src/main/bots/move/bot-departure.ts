@@ -55,17 +55,20 @@ export function botDepartures(
         saved.parts.bots.saveBotOfferRow('botDeparture', botId, bot ? { ...row!, bot } : row)
         if (bot) {
           saved.removeBot(bot)
+          // Lists leave its home out, and a chat still open in it can go along. It stays so when the bot comes back.
+          saved.updateFolderWorkspace(bot.folderWorkspaceId, { isArchived: true })
         }
         await persistBotStore(saved)
       } catch (error) {
         saved.parts.bots.saveBotOfferRow('botDeparture', botId, before)
         if (bot) {
           saved.saveBot(bot)
+          saved.updateFolderWorkspace(bot.folderWorkspaceId, { isArchived: false })
         }
         throw error
       }
-      if (bot || !row) {
-        // The connection to the cloud may have stayed only for this move.
+      if (bot || !row || !before) {
+        // Lists say that it moves. The connection to the cloud may have stayed only for this move.
         deps().notifyBotsWritten(bot !== undefined)
       }
     })
@@ -114,23 +117,25 @@ export function botDepartures(
         return 'gone'
       }
       const cloud = deps().connectorCloud?.()
-      const account = cloud?.signedInAccount() ?? undefined
+      const isIts = cloud?.signedInAccount() === row.move.account
       if (row.state === 'locked') {
         // The cloud never heard of it.
-        if (step !== 'open' || !account) {
+        if (step !== 'open' || !isIts) {
           return step === 'cancel' ? await stay(botId, row) : null
         }
         // Before the cloud hears of it, whose answer can get lost.
-        row = { ...row, state: 'open', account }
+        row = { ...row, state: 'open' }
         await save(botId, row)
       }
       const { move } = row
       // Waiting for the connection takes a while, in which another account can sign in.
       const send = async () =>
-        cloud?.signedInAccount() === account ? stepBotMove(cloud!, store(), move, step) : 'unsent'
+        cloud?.signedInAccount() === move.account
+          ? stepBotMove(cloud!, store(), move, step)
+          : 'unsent'
       // The cloud knows only the bots that a hello listed. The connection then stays until the bot went or stays.
       const answer =
-        cloud && account === row.account
+        cloud && isIts
           ? await (step === 'open' ? cloud.withConnection(send, { attended: true }) : send())
           : null
       if (answer === 'unsent') {
@@ -184,6 +189,16 @@ export function botDepartures(
       const moving = bots?.getLeavingBots() ?? new Set<string>()
       return others.length > 0 ? new Set([...moving, ...others.map(([id]) => id)]) : moving
     },
+    /** What the computer is called that each of them goes to. */
+    labels: (): [string, string][] =>
+      (deps().getStore()?.parts.bots.getBotDepartures() ?? []).flatMap(([id, { state, label }]) =>
+        state === 'gone' || !label ? [] : [[id, label]]
+      ),
+    /** The homes here of the bots that another computer has now. */
+    movedHomes: (): string[] =>
+      (deps().getStore()?.parts.bots.getBotDepartures() ?? []).flatMap(([, { state, bot }]) =>
+        state === 'gone' && bot ? [bot.folderWorkspaceId] : []
+      ),
     /** Whether a message that comes in for this bot isn't taken now, as the bot is being moved or went. The
      *  caller confirms nothing, so it comes again. It ends the move, which waits until the bot has answered. */
     turnsAway: (botId: string): boolean => {
@@ -195,7 +210,7 @@ export function botDepartures(
       }
       return (row ?? bots?.getBotOfferRow('botOldOwner', botId)) !== undefined
     },
-    lock: (move: BotMoveIdentity) =>
+    lock: (move: BotMoveIdentity, label: string) =>
       inLane(move.botId, async () => {
         if (rowOf(move.botId) || store().parts.bots.getBotOfferRow('botOldOwner', move.botId)) {
           throw new Error('bot_move_changed')
@@ -205,11 +220,12 @@ export function botDepartures(
         }
         // One without an account, or whose cloud knows no moves, could never be opened or called off.
         const cloud = deps().connectorCloud?.()
-        const known = cloud?.signedInAccount() ? await stepBotMove(cloud, store(), move) : null
+        const isIts = cloud?.signedInAccount() === move.account
+        const known = cloud && isIts ? await stepBotMove(cloud, store(), move) : null
         if (!known || !('refused' in known) || known.refused !== 'unknown_move') {
           throw new Error('bot_move_unreachable')
         }
-        await save(move.botId, { move, state: 'locked' })
+        await save(move.botId, { move, state: 'locked', label })
       }),
     /** Runs `save`, which locks a chat, while the move still holds its bot: calling it off waits for that, and
      *  then finds the lock. Null once the move holds it no more. */
