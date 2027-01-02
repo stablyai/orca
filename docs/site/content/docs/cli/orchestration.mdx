@@ -39,6 +39,8 @@ If one of these commands fails before Orca returns a receipt, for example a bad 
 
 If you validate `--full --json` output against Orca's runtime response envelope, where `ok: false` always comes with `error`, also accept `ok: false` with `result` for these commands.
 
+`run-list` and `run-show` print each Run's `coordinator`: its `liveness` and, when known, the `repoId` and `worktreePath` of its workspace, or `null` (`none` in text) when none is bound. An Orca older than this field leaves it out; the CLI then prints no `coordinator` key or line, which is not the same as `null`. The `run-show` removed-work text listing leaves it out. The Orca that answers the command reads these fields from its own terminal, chat and folder records at that moment. On your own Orca, a Run whose `coordinator.liveness` is `live` and whose `coordinator.repoId` equals the `repoId` of `orca worktree current --json` is a hint, not proof: a repo id can be registered on more than one execution host and the reply names no host. On a remote Orca the ids and the path are that server's, and `worktree current` cannot be asked of it. Ask before you act on a match, also when only one Run matches. A match can be on a later page of `run-list`, so follow its `--cursor`.
+
 ## Core model
 
 - **Run** — durable namespace and home inbox. Never schedules or places workers.

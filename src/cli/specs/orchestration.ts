@@ -9,6 +9,13 @@ import { CANCELLED_TASK_RESULT } from '../../shared/orchestration/orchestration-
 import { ORCHESTRATION_GATE_COMMAND_SPECS } from './orchestration-gate-specs'
 import { ORCHESTRATION_WORKER_COMMAND_SPECS } from './orchestration-worker-specs'
 
+const RUN_COORDINATOR_NOTES = [
+  "coordinator says where each Run's coordinator is: liveness (live, exited, or unverifiable; its terminal or chat, not its agent) and its workspace's repoId and worktreePath. It is null when none is bound.",
+  "repoId and worktreePath are absent when this Orca does not know the coordinator's workspace; a group folder workspace (folder:<id>) has no repoId. A Run left without a coordinator shows null, or none in text, and names no project.",
+  "On your own Orca, a Run whose coordinator.liveness is live and whose coordinator.repoId equals the repoId of `orca worktree current --json` is a hint, not proof: a repo id can be registered on more than one execution host and the reply names no host. On a remote Orca the ids and the path are that server's, and `worktree current` cannot be asked of it.",
+  'Ask before you act on a match, also when only one Run matches. A match can be on a later page of run-list, so follow its --cursor.'
+]
+
 const REPLY_FLAGS = ['id', 'body', 'body-file', 'run', 'from', 'on', 'retry-request']
 
 export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
@@ -56,14 +63,16 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     summary: 'List lightweight orchestration Runs',
     rootHelp: { section: 'Orchestration', order: -2 },
     usage: 'orca orchestration run-list [--limit <n>] [--cursor <cursor>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'limit', 'cursor']
+    allowedFlags: [...GLOBAL_FLAGS, 'limit', 'cursor'],
+    notes: RUN_COORDINATOR_NOTES
   },
   {
     path: ['orchestration', 'run-show'],
     summary: 'Show one lightweight orchestration Run',
     rootHelp: { section: 'Orchestration', order: -2 },
     usage: 'orca orchestration run-show --id <run_id> [--removed] [--cursor <cursor>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'id', 'removed', 'cursor']
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'removed', 'cursor'],
+    notes: RUN_COORDINATOR_NOTES
   },
   ORCHESTRATION_SEND_COMMAND_SPEC,
   {

@@ -1,4 +1,5 @@
 import type { DisplacedCoordinator } from '../../orchestration/displaced-coordinator'
+import type { RunCoordinator } from '../../orchestration/run-coordinator'
 import type { OrchestrationAskResult } from '../../orchestration/mailbox/orchestration-ask-result'
 import type {
   OrchestrationCheckResult,
@@ -38,6 +39,8 @@ import type {
 
 type RunSummary = { id: string; objective: string }
 type BoundRun = RunSummary & { consumer_generation: number }
+/** Null when no coordinator is bound; absent from a host that predates the field. */
+type RunCoordinatorField = { coordinator?: RunCoordinator | null }
 type DispatchSummary = { id: string; task_id: string; status: string }
 type GateSummary = { id: string; task_id: string; status: string }
 
@@ -166,12 +169,12 @@ export type OrchestrationRpcResults = {
   'orchestration.runCreate': { run: BoundRun }
   'orchestration.runCurrent': { run: RunSummary | null; next?: string }
   'orchestration.runList': {
-    runs: (RunSummary & { legacy: number })[]
+    runs: (RunSummary & { legacy: number } & RunCoordinatorField)[]
     /** Hosts before v1.4.163 answer every Run at once, without it. */
     nextCursor?: string | null
   }
   'orchestration.runShow': {
-    run: BoundRun & { legacy: number; created_at: string }
+    run: BoundRun & { legacy: number; created_at: string } & RunCoordinatorField
     removedWork?: RunRemovedWork
   }
   'orchestration.runUse': { run: BoundRun; previousCoordinator?: DisplacedCoordinator }
