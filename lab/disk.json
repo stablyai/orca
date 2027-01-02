@@ -1,1 +1,1 @@
-{ "version": "1.4.331-hourly.202701021001", "build": "", "script": "slow-ci.sh", "try": 2 }
+{ "version": "1.4.331-hourly.202701021001", "build": "", "script": "gap.sh", "try": 1 }
