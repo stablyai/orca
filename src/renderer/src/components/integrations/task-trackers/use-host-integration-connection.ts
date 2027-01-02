@@ -6,6 +6,7 @@ import {
   type IntegrationHostWritePin
 } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { isRuntimeRequestUnsent, RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
@@ -23,8 +24,20 @@ const LOCAL_HOST_KEY = 'local'
 
 type HostRead<Status> =
   | { state: 'loading' }
-  | { state: 'error' }
+  | { state: 'error'; hostAnswered: boolean }
   | { state: 'ready'; status: Status }
+
+/** The host's own method failed; a lost connection or a request never sent is not an answer. */
+function hostAnsweredWithError(target: RuntimeClientTarget, error: unknown): boolean {
+  if (target.kind === 'local' && !isWebClientLocation()) {
+    return true
+  }
+  return (
+    error instanceof RuntimeRpcCallError &&
+    error.code === 'runtime_error' &&
+    !isRuntimeRequestUnsent(error)
+  )
+}
 
 type ShownRead<Status> = { hostKey: string; read: HostRead<Status> } | null
 
@@ -35,7 +48,7 @@ export type HostIntegrationConnection<Status, ConnectArg, ConnectResult, TestArg
   remote: boolean
   status: Status
   checking: boolean
-  /** Set when the host gave no answer; this computer's access never stands in for it. */
+  /** Set when the host gave no answer or an unread list; this computer's access never stands in. */
   unreachableNote: string | null
   /** Why access cannot be changed or tested on this host from here, or null when it can. */
   writeBlockedNote: string | null
@@ -80,6 +93,8 @@ export type HostIntegrationAdapter<
   failedResult: (error: string) => ConnectResult
   updateHostToChange: (t: Translate, host: string) => string
   hostUnreachable: (t: Translate, host: string) => string
+  /** Shown when the host answered but could not read its saved list. */
+  savedListUnread?: (t: Translate) => string
 }
 
 /** Integration access on the host the Settings picker names. */
@@ -161,7 +176,7 @@ export function useHostIntegrationConnection<
     track(1)
     return adapter.readStatus(target, left.current.signal, fresh).then(
       (status) => settle({ state: 'ready', status }),
-      () => settle({ state: 'error' })
+      (error) => settle({ state: 'error', hostAnswered: hostAnsweredWithError(target, error) })
     )
   }
   /** Shows a change's own answer, in the order answers arrive, while the card is still on its host. */
@@ -236,8 +251,12 @@ export function useHostIntegrationConnection<
   const shown: HostRead<Status> = read?.hostKey === hostKey ? read.read : { state: 'loading' }
   const unsupportedNote = adapter.updateHostToChange(t, hostLabel)
   const settingsUnreadable = gatedEnvironmentId !== null && writes.setting.state === 'error'
-  const unreachable =
-    !available || shown.state === 'error' || settingsUnreadable || (contact.lost && !hostConnected)
+  const contactLost = contact.lost && !hostConnected
+  const unreachable = !available || shown.state === 'error' || settingsUnreadable || contactLost
+  const listUnread =
+    available && !contactLost && shown.state === 'error' && shown.hostAnswered
+      ? (adapter.savedListUnread?.(t) ?? null)
+      : null
   const checking =
     !unreachable &&
     (shown.state === 'loading' ||
@@ -248,6 +267,9 @@ export function useHostIntegrationConnection<
   const acceptsWrites = !gated || (writes.setting.state === 'ready' && writes.setting.value)
   /** The pairing a change may be sent under, or why none is sent. */
   const admit = (): { pin: IntegrationHostWritePin | undefined } | string => {
+    if (listUnread) {
+      return listUnread
+    }
     if (unreachable) {
       return t(
         'automations.hostUnreachable',
@@ -276,7 +298,7 @@ export function useHostIntegrationConnection<
           'This server is no longer saved, so nothing can be shown for it. Choose another host at the top of Settings.'
         )
       : unreachable
-        ? adapter.hostUnreachable(t, hostLabel)
+        ? (listUnread ?? adapter.hostUnreachable(t, hostLabel))
         : null,
     writeBlockedNote:
       gated && writes.setting.state === 'ready' && !writes.setting.value ? unsupportedNote : null,

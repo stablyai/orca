@@ -38,7 +38,7 @@ export type IntegrationCardConnection<
   status: Status
   checking: boolean
   connected: boolean
-  /** The owning host gave no answer; shown with a retry in place of the account. */
+  /** The owning host gave no answer or an unread list; shown with a retry in place of the account. */
   unreachableNote: string | null
   /** False when a retry cannot reach anything, such as a server that is no longer saved. */
   canRecheck?: boolean
