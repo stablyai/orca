@@ -98,6 +98,28 @@ it('matches $ before CRLF without rejecting \\r or losing \\z on LF files', asyn
   expect(await matchesByFile('(?x)( ?-m)1;$')).toEqual([['unix.txt', [[1, 5, 2]]]])
 })
 
+it('matches a negated class before $ on both CRLF and LF lines', async () => {
+  writeFileSync(join(root, 'mixed.txt'), 'id=abc\r\nid=def\n')
+  expect(await matchesByFile('^id=[^\\r\\n]+$', 'mixed.txt')).toEqual([
+    [
+      'mixed.txt',
+      [
+        [1, 1, 6],
+        [2, 1, 6]
+      ]
+    ]
+  ])
+})
+
+it('distinguishes PCRE2 control escapes from literal backslashes', async () => {
+  expect(await matchesByFile('1;[^\\c\\r]$', 'win.txt')).toEqual([['win.txt', [[1, 5, 3]]]])
+  expect(await matchesByFile('1;[^\\cMr]$', 'win.txt')).toEqual([])
+  writeFileSync(join(root, 'path.txt'), 'C:\\code\\a\r\n')
+  expect(await matchesByFile('^C:\\\\code[^\\r\\n]+$', 'path.txt')).toEqual([
+    ['path.txt', [[1, 1, 9]]]
+  ])
+})
+
 it('matches $ before CRLF after a non-CR escape and still accepts every CR escape', async () => {
   writeFileSync(join(root, 'tail.txt'), 'c \r\n')
   for (const query of ['\\x20$', '\\u{20}$', '\\\\x0d|\\x20$']) {
@@ -106,6 +128,8 @@ it('matches $ before CRLF after a non-CR escape and still accepts every CR escap
   for (const query of ['\\x0D', '\\x{0d}', '\\u000D', '\\U{D}', '(?x)\\x 0 d', '\\cM', '\\o{15}']) {
     expect(await matchesByFile(`1;${query}$`)).toEqual([['win.txt', [[1, 5, 3]]]])
   }
+  writeFileSync(join(root, 'hash.txt'), '#1;\r\n')
+  expect(await matchesByFile('(?x)( ?-x)#1;\\r$', 'hash.txt')).toEqual([['hash.txt', [[1, 1, 4]]]])
 })
 
 it('matches across line breaks and places each match on its own line', async () => {
@@ -128,6 +152,8 @@ it('matches across line breaks and places each match on its own line', async () 
   }
   expect(await matchesByFile('(?s)a = 1;.+b', 'win.txt')).toEqual([['win.txt', [[1, 1, 6]]]])
   expect(await matchesByFile('a = 1;[\\s\\S]*?b', 'win.txt')).toEqual([['win.txt', [[1, 1, 6]]]])
+  writeFileSync(join(root, 'space.txt'), ' \r\nq]')
+  expect(await matchesByFile('[[\\h]\\nq]', 'space.txt')).toEqual([['space.txt', [[1, 1, 1]]]])
   // The `]` of [:alpha:] does not end the class, and \\Q...\\E is literal text.
   writeFileSync(join(root, 'text.txt'), 'x?;\n\\n$\n')
   expect(await matchesByFile('[[:alpha:]\\n];', 'text.txt')).toEqual([])
