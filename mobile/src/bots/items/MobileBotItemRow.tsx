@@ -23,6 +23,7 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { formatTimeAgo } from '../../worktree/agent-lineage/agent-row-display'
 import { MobileBotItemImageThumb } from './MobileBotItemImageThumb'
+import { MobileBotItemQuestionLinks } from './MobileBotItemQuestionLinks'
 import { MobileBotNeedsYouCard, OPENED_LEAD_LINES } from './MobileBotNeedsYouCard'
 import { MobileBotItemStatusIcon } from './MobileBotItemStatusIcon'
 import { formatPhoneSnoozeTime } from './bot-item-snooze-time'
@@ -128,6 +129,11 @@ export function MobileBotItemRow({
               size={48}
               visible={listVisible && !disabled}
             />
+          ) : undefined
+        }
+        links={
+          checked === null && !disabled ? (
+            <MobileBotItemQuestionLinks text={item.question?.text} links={item.links} />
           ) : undefined
         }
         disabled={disabled && checked === null}
