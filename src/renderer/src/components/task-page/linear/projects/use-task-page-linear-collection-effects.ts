@@ -128,6 +128,8 @@ export function useTaskPageLinearCollectionEffects(
   useEffect(() => {
     if (!selectedLinearProject?.workspaceId) {
       setSelectedLinearProjectDetail(null)
+      setLinearProjectDetailLoading(false)
+      setLinearProjectDetailError(null)
       return
     }
     let cancelled = false

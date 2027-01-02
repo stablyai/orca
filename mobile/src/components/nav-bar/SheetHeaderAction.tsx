@@ -52,6 +52,8 @@ function SymbolAction({ action }: { action: SheetTextAction }) {
       accessibilityRole="button"
       accessibilityLabel={action.label}
       accessibilityState={{ disabled: action.disabled === true, busy: action.busy === true }}
+      // react-native-web maps aria-busy but not accessibilityState.busy.
+      aria-busy={action.busy || undefined}
     >
       {({ pressed }) => (
         <MotionView
@@ -104,6 +106,8 @@ function TextAction({ action, emphasis }: { action: SheetTextAction; emphasis: b
       accessibilityRole="button"
       accessibilityLabel={action.label}
       accessibilityState={{ disabled: action.disabled === true, busy: action.busy === true }}
+      // react-native-web maps aria-busy but not accessibilityState.busy.
+      aria-busy={action.busy || undefined}
       style={[styles.actionTarget, action.disabled && styles.actionDisabled]}
     >
       {({ pressed }) => (

@@ -3,7 +3,7 @@ import { MobileNativeChatQueueFrame } from './MobileNativeChatQueueFrame'
 import { DragReorderList } from '../../../../components/reorder/DragReorderList'
 import type { DragReorderMove } from '../../../../components/reorder/drag-reorder-positions'
 import { useContext, useLayoutEffect, useState, type ReactNode } from 'react'
-import type { LayoutRectangle } from 'react-native'
+import { View, type LayoutRectangle } from 'react-native'
 import { ArrowUpRight, CircleStop, Pencil, Play, Send, Trash2 } from 'lucide-react-native'
 import { useReadBeforePress } from '../../../../components/bottom-drawer/second-tap-guard'
 import {
@@ -74,7 +74,10 @@ export function mobileNativeChatChordHeadId(
   const steers = !steerHeld && (offersChoice || !agentWorking)
   const head =
     cards && steers ? headSendableQueuedMessageCard(cards, agentWorking, steerInterrupts) : null
-  return head && editor?.messageId !== head.messageId ? head.messageId : null
+  // The host cannot send a card it does not hold yet.
+  return head && head.hold !== 'sending' && editor?.messageId !== head.messageId
+    ? head.messageId
+    : null
 }
 
 export type MobileNativeChatQueuedMessagesProps = {
@@ -354,10 +357,13 @@ export function MobileNativeChatQueuedMessages({
                 <DragReorderList
                   items={cards}
                   itemKey={(card) => card.messageId}
+                  canMove={(card) => card.hold !== 'sending'}
                   isMoveDisabled={(card) => busyIds.has(MOVE_KEY) || busyIds.has(card.messageId)}
                   rowPresentation="plain"
                   liftFromRow
-                  renderRow={(card, handle) => renderRow(card, reveal, show, handle)}
+                  renderRow={(card, handle) =>
+                    renderRow(card, reveal, show, handle ?? <View style={styles.gripSlot} />)
+                  }
                   onMove={(move) => run(move.movedId, () => onMove(move), [MOVE_KEY], 'move')}
                   {...drag}
                 />

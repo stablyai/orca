@@ -5,12 +5,12 @@ import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/gi
 import { codeHostReadExecutionScope as githubReadExecutionScope } from '../../../source-control/code-host-read-execution-scope'
 import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
 import { getRestPRByNumber } from './pr-number-lookup'
-export const PR_STACK_SUMMARY_CACHE_TTL_MS = 60_000
+const PR_STACK_SUMMARY_CACHE_TTL_MS = 60_000
 
 // Retry failed probes sooner without presenting cached failures as confirmed no-stack results.
-export const PR_STACK_SUMMARY_FAILURE_CACHE_TTL_MS = 5_000
+const PR_STACK_SUMMARY_FAILURE_CACHE_TTL_MS = 5_000
 
-export const PR_STACK_SUMMARY_CACHE_MAX_ENTRIES = 512
+const PR_STACK_SUMMARY_CACHE_MAX_ENTRIES = 512
 
 export const STACK_METADATA_UNAVAILABLE_ERROR =
   'Could not verify GitHub pull request stack metadata. Refresh and try again.'
@@ -19,11 +19,11 @@ type PRStackSummaryCacheEntry =
   | { ok: true; value: GitHubPRStack | undefined; expiresAt: number }
   | { ok: false; error: unknown; expiresAt: number }
 
-export const prStackSummaryCache = new Map<string, PRStackSummaryCacheEntry>()
+const prStackSummaryCache = new Map<string, PRStackSummaryCacheEntry>()
 
-export const prStackSummaryInFlight = new Map<string, Promise<GitHubPRStack | undefined>>()
+const prStackSummaryInFlight = new Map<string, Promise<GitHubPRStack | undefined>>()
 
-export function prunePRStackSummaryCache(now = Date.now()): void {
+function prunePRStackSummaryCache(now = Date.now()): void {
   for (const [key, cached] of prStackSummaryCache) {
     if (cached.expiresAt <= now) {
       prStackSummaryCache.delete(key)

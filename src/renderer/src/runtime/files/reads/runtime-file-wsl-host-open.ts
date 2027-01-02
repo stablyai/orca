@@ -167,5 +167,5 @@ export async function openWslHostFileInPlace(source: RuntimeFileReadArgs): Promi
       { cause: error }
     )
   }
-  return window.api.shell.openFilePath(source.filePath, host.owner)
+  return (await window.api.shell.openFilePath(source.filePath, host.owner)) === true
 }

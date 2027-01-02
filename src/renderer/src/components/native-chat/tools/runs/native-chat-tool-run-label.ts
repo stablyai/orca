@@ -9,8 +9,10 @@ import type {
   NativeChatBlock,
   NativeChatToolCallBlock
 } from '#shared/native-chat/native-chat-types'
-import { nativeChatToolLineLabel } from '#shared/native-chat/tools/native-chat-tool-line-label'
-import { describeLatestToolCall } from '#shared/native-chat/tools/native-chat-tool-activity'
+import {
+  describeLiveToolCall,
+  nativeChatToolLineLabel
+} from '#shared/native-chat/tools/native-chat-tool-line-label'
 import type { NativeChatToolRunHeader } from '#shared/native-chat/tools/native-chat-tool-run-header'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { Translate } from '@/i18n/use-translate'
@@ -58,7 +60,7 @@ export function nativeChatRunCallWords(
   return {
     ownWords,
     callLabel:
-      ownWords === null ? described || command || describeLatestToolCall(running).label : null,
+      ownWords === null ? described || command || describeLiveToolCall(running).label : null,
     callCommand: fullCommand,
     clock: true
   }

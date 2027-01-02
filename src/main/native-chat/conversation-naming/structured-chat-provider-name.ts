@@ -79,7 +79,6 @@ export function createStructuredChatProviderNamer(
     name: string
   ): boolean =>
     settings.nativeChatAutoName === false ||
-    isOrcaContextTitle(name) ||
     record.conversationNameSource === 'user' ||
     deps.isBotHomeChat?.(record) === true ||
     deps.isBotHomeName?.(record, name) === true ||
@@ -118,7 +117,7 @@ export function createStructuredChatProviderNamer(
         return false
       }
       const settings = deps.getSettings()
-      if (isDisallowed(settings, record, normalized)) {
+      if (isOrcaContextTitle(normalized) || isDisallowed(settings, record, normalized)) {
         return false
       }
       if (
@@ -178,7 +177,7 @@ export function createStructuredChatProviderNamer(
         return
       }
       const title = normalizeAgentSessionConversationName(await deps.readOwnTitle?.(sessionId))
-      if (title === null || title === conversationName) {
+      if (title === null || title === conversationName || isOrcaContextTitle(title)) {
         return
       }
       if (!providerTitleKeepsScript(conversationName, title)) {
@@ -220,6 +219,7 @@ export function createStructuredChatProviderNamer(
         candidate === null ||
         current.conversationName !== undefined ||
         contextId(current) !== context ||
+        isOrcaContextTitle(candidate) ||
         isDisallowed(deps.getSettings(), current, candidate)
       ) {
         if (deferred && deferredTitles.get(record.sessionId) === deferred) {

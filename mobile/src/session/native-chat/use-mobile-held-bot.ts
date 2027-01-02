@@ -1,15 +1,23 @@
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useMemo, useState } from 'react'
+import { botUpdate } from '../../bots/core/bot-sheet-operations'
 import { botChatsRead } from '../../bots/core/host-bots-operations'
-import type { RouteBot } from '../../bots/panel/use-route-bot'
+import { failToast } from '../../components/feedback/fail-toast'
+import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { MobileSessionGroups } from '../mobile-session-groups'
 
-/** The paused or moving bot whose own chat is open, so its Send waits; 'moved' once another computer has it. */
-export const MobileHeldBotContext = createContext<RouteBot['bot'] | 'moved' | null>(null)
+export type MobileHeldBot =
+  | { state: 'paused'; name: string; resume: () => void }
+  | { state: 'moving'; name: string; computer: string }
+  /** Another computer has it. */
+  | { state: 'moved' }
+
+/** The bot whose own chat is open while it takes no messages here, so its Send waits. */
+export const MobileHeldBotContext = createContext<MobileHeldBot | null>(null)
 
 /** What the open chat's bot holds back: Send, and once it has moved also what waits for a connection. */
 export function useBotHold(): { botHeld: boolean; botMoved: boolean } {
   const bot = useContext(MobileHeldBotContext)
-  return { botHeld: bot !== null, botMoved: bot === 'moved' }
+  return { botHeld: bot !== null, botMoved: bot?.state === 'moved' }
 }
 
 /** The paused or moving bot the open chat is one of the own chats of; null for a worker's, which goes on, and
@@ -17,8 +25,13 @@ export function useBotHold(): { botHeld: boolean; botMoved: boolean } {
 export function useMobileHeldBot({
   connection: { client, connState },
   selection: { activeSessionTab: tab },
-  bot: { routeBot }
-}: Pick<MobileSessionGroups, 'connection' | 'selection' | 'bot'>): RouteBot | null {
+  bot: { routeBot, botMoved },
+  feedback: { showToast }
+}: Pick<
+  MobileSessionGroups,
+  'connection' | 'selection' | 'bot' | 'feedback'
+>): MobileHeldBot | null {
+  const t = useMobileTranslation()
   const bot = routeBot?.bot
   const isHeld = bot?.paused || bot?.movingTo
   const botId = connState === 'connected' && bot && isHeld ? bot.id : null
@@ -44,5 +57,25 @@ export function useMobileHeldBot({
     }
   }, [client, botId, sessionId])
   const matches = own?.client === client && own?.botId === botId && own?.sessionId === sessionId
-  return botId && matches ? routeBot : null
+  const held = botId && matches ? routeBot : null
+  return useMemo(() => {
+    if (botMoved) {
+      return { state: 'moved' }
+    }
+    if (!held || !client) {
+      return null
+    }
+    const { id, name, movingTo } = held.bot
+    return movingTo
+      ? { state: 'moving', name, computer: movingTo }
+      : {
+          state: 'paused',
+          name,
+          resume: () =>
+            void botUpdate
+              .request(client, { botId: id, updates: { paused: false } })
+              .then((reply) => held.applyBot(botUpdate.interpret(reply).bot))
+              .catch(() => failToast(showToast, t('bots.saveFailed', 'Couldn’t save')))
+        }
+  }, [botMoved, held, client, showToast, t])
 }

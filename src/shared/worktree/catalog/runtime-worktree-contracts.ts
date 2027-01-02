@@ -61,7 +61,7 @@ export type RuntimeWorktreeAgentRow = {
   /** Native canonical views win over the CLI roster, including an explicit empty list. */
   children?: AgentChildWorkView[]
   subagents?: AgentSubagentSnapshot[]
-  /** The host's freshness verdict; child clocks cannot be compared with the phone's clock. */
+  /** The host's freshness verdict, since its clock can differ from the client's. */
   subagentObservation?: 'live' | 'unverifiable'
   restoredUnconfirmed?: boolean
   /** A structured host still owns the provider child, so age alone cannot stale it. Old hosts omit this. */

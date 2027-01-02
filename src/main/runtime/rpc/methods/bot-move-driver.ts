@@ -75,6 +75,16 @@ const refusal = (reply: BotMoveStepReply, at: 'source' | 'target' = 'source') =>
     ? new Stopped(reply.reason, reply.reason === 'disk' ? at : undefined)
     : new Stopped('invalid', 'refused' in reply ? reply.refused : undefined)
 
+/** Null: nobody knows yet. */
+function endedWith(reply: BotMoveStepReply, leftOut: string[]) {
+  if (!('state' in reply)) {
+    return null
+  }
+  return reply.state === 'gone'
+    ? ({ result: 'moved', leftOut, left: reply.left } as const)
+    : ('here' as const)
+}
+
 async function driveBotMove(
   ctx: RpcContext,
   params: BotMoveStart,
@@ -310,13 +320,10 @@ async function driveBotMove(
         const callOff = async (active: AbortSignal) => {
           // A fault there says as little as silence.
           const ended = await call(from, { action: 'call-off', move }, active).catch(() => null)
-          if (!ended || !('state' in ended)) {
-            return null
+          if (ended && 'state' in ended) {
+            await endHandOver(ctx, move.moveId, ended.state === 'gone', local.step)
           }
-          await endHandOver(ctx, move.moveId, ended.state === 'gone', local.step)
-          return ended.state === 'gone'
-            ? ({ result: 'moved', leftOut, left: ended.left } as const)
-            : ('here' as const)
+          return ended && endedWith(ended, leftOut)
         }
         let ended = await callOff(ending)
         while (!ended && !ending.aborted) {

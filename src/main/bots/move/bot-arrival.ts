@@ -8,7 +8,6 @@ import { isDeepStrictEqual } from 'node:util'
 import type { z } from 'zod'
 import type { Bot } from '#shared/bot-types'
 import { BOT_NAME_MAX_LENGTH, BotNameSchema, BotSchema } from '#shared/bots/core/bot-record-schemas'
-import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { BotMoveIdentity, type BotArrivalState } from '#shared/bots/move/bot-move'
 import { botFolderName } from '#shared/bots/folders/bot-folder-name'
 import { ArrivingBot } from '#shared/rpc-contract/bot-move-step'
@@ -22,6 +21,7 @@ import type { BotControllerDependencies } from '../core/bot-controller'
 import { persistBotStore, requireBotStore, type BotStore } from '../core/bot-controller-store'
 import { botsHomeCreateInput } from '../core/bot-home-allocation'
 import { assertBotNameFree } from '../create/bot-free-name'
+import { freeBotFolder, isFree } from './free-bot-folder'
 import type { UnpackedHome } from './bot-move-folder'
 import { stepBotMove } from './bot-move-server'
 import { newBotRecord } from '../create/bot-new-record'
@@ -59,9 +59,6 @@ function nameHere(store: BotStore, name: string): string {
   }
   return free
 }
-
-/** Nothing is there, not even a link that leads nowhere. */
-const isFree = (path: string) => lstat(path).then(() => false, isDefinitiveAbsence)
 
 /** What a go-live cannot get past, now or at any later start, is refused while nothing is decided. */
 async function assertCanGoLive(path: string, botsRoot: string): Promise<void> {
@@ -194,11 +191,7 @@ export function botArrivals(
       throw new Error('bot_move_folder_missing')
     }
     const root = deps().botsRoot()
-    const slug = botFolderName(home.bot.name)
-    let folder = slug
-    for (let n = 2; !(await isFree(join(root, folder))); n++) {
-      folder = `${slug}-${n}`
-    }
+    const folder = await freeBotFolder(store, root, home.bot.name)
     await save(store, { ...row, home: { ...home, folder } })
     await rename(from, join(root, folder))
     return folder
@@ -213,6 +206,10 @@ export function botArrivals(
   ): Promise<Bot> => {
     const folder = await putInPlace(store, row, path, home)
     const { botsRoot, filesystem, createFolderWorkspace } = deps()
+    // After a stop the folder may have been deleted, and its name taken.
+    if (store.getBotsIncludingPending().some((other) => other.folder === folder)) {
+      throw new Error('bot_move_folder_missing')
+    }
     const folderPath = botHomeFolder({ folder }, botsRoot())
     const name = nameHere(store, home.bot.name)
     const bot = { ...home.bot, name, folder, folderWorkspaceId: '', updatedAt: Date.now() }
@@ -230,6 +227,10 @@ export function botArrivals(
           entry.projectGroupId === create.projectGroupId &&
           entry.folderPath === folderPath
       )
+    // The name may have been taken since.
+    if (made) {
+      store.updateFolderWorkspace(made.id, { name })
+    }
     const { id: folderWorkspaceId } = made ?? (await createFolderWorkspace(create))
     // Before any chat names it: the chats save on their own.
     await persistBotStore(store)

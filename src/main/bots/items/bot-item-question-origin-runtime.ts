@@ -1,7 +1,7 @@
 // Runtime wiring for Slack item-ask durable draining, answer admission, and legacy press handling.
 import { orcaCloudNeedsSignIn } from '#shared/bots/hosts/host-orca-sign-in'
 import type { ConnectorActionResponse } from '#shared/connector-action-contract'
-import { ConnectorItemAskSyncResponse } from '#shared/connector-item-ask-contract'
+import { ConnectorItemAskSyncResponse } from '#shared/connectors/connector-item-ask-contract'
 import { CONNECTOR_PATHS } from '#shared/connectors/connector-cloud-paths'
 import {
   postConnectorAction,

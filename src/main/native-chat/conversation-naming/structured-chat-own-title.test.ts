@@ -2,6 +2,7 @@ import { appendFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { CONTINUE_OPENING } from '#shared/agent-session/conversation-context/agent-session-continuation-source-title'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { readClaudeOwnTitle } from '../../claude/transcripts/claude-own-title'
 import { applyAgentSessionRecordCommand } from '../../runtime/agent-session/records/agent-session-record-command'
@@ -96,6 +97,23 @@ it("takes Claude's own title once, in place of the first message", async () => {
 
   await named.endTurn()
   expect(named.transcriptReads()).toBe(1)
+})
+
+it("takes Claude's own title in place of Orca's hand-off opening, but not a clipped opening", async () => {
+  const opening = 'Continue work from the prior Orca session using…'
+  const handedOff = (title: string) =>
+    chat(
+      async () => title,
+      { conversationName: opening },
+      { readJournalFirstPrompt: async () => CONTINUE_OPENING }
+    )
+  const named = handedOff('Login redirect loop')
+  await named.endTurn()
+  expect(named.name()).toBe('Login redirect loop')
+
+  const clipped = handedOff('Continue work from the prior Orca session…')
+  await clipped.endTurn()
+  expect(clipped.name()).toBe(opening)
 })
 
 it('keeps the first-message name of a chat more than a day old', async () => {

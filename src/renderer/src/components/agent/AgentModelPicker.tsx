@@ -10,26 +10,35 @@ import {
   type AgentModelPickerSectionContent as Section,
   type AgentModelPickerRow as Row
 } from './AgentModelPickerSection'
-import { agentModelCard, agentModelCardRow } from './AgentModelPickerCard'
-import { AgentModelPickerRail } from './AgentModelPickerRail'
-import { AgentModelPickerSetupDock } from './AgentModelPickerSetupDock'
-import { AgentPickerRowIcon } from './AgentPickerRowIcon'
-import { usePointerHeadedToSetup, useSetupFitsBeside } from './agent-model-setup-beside'
-import { agentPickBlocked } from './AgentLaunchOpenIn'
-import { ownDraft, rememberDraft } from './agent-model-own-draft'
+import { agentModelCard, agentModelCardRow } from './model-picker/AgentModelPickerCard'
+import { AgentModelPickerRail } from './model-picker/AgentModelPickerRail'
+import { AgentModelPickerSetupDock } from './model-picker/AgentModelPickerSetupDock'
+import { AgentPickerRowIcon } from './model-picker/AgentPickerRowIcon'
+import {
+  usePointerHeadedToSetup,
+  useSetupFitsBeside
+} from './model-picker/agent-model-setup-beside'
+import { agentPickBlocked } from './launch-setup/AgentLaunchOpenIn'
+import { ownDraft, rememberDraft } from './model-picker/agent-model-own-draft'
 import { agentModelHomeSections, type AgentModelIdentity } from './agent-model-home-sections'
-import { customChatSections, splitCustomChatChoices } from './agent-model-custom-chat-sections'
-import { agentModelSearchSections } from './agent-model-search-rows'
+import {
+  customChatSections,
+  splitCustomChatChoices
+} from './model-picker/agent-model-custom-chat-sections'
+import { agentModelSearchSections } from './model-picker/agent-model-search-rows'
 import { agentStartDetail } from './agent-model-start-detail'
 import { agentLaunchSetupState } from './agent-launch-setup-state'
 import { AGENT_SETTINGS_CHOICE, type AgentPickerChoice } from './agent-picker-search-rows'
-import { tabThroughModelPicker, useDismissModelPickerOutside } from './agent-model-picker-focus'
-import { useAgentModelListScroll } from './use-agent-model-list-scroll'
+import {
+  tabThroughModelPicker,
+  useDismissModelPickerOutside
+} from './model-picker/agent-model-picker-focus'
+import { useAgentModelListScroll } from './model-picker/use-agent-model-list-scroll'
 import type { AgentModelJump } from './use-agent-model-rail'
-import { isTypedCharacterKey } from './use-agent-launch-picker-typed-query'
+import { isTypedCharacterKey } from './launch-picker/use-agent-launch-picker-typed-query'
 import { movesHighlight, usePickerHighlight } from './use-picker-highlight'
-import { useGroupedAgents } from './use-picker-grouped-agents'
-import { agentPickerRowDraft, usePickerRowDraft } from './use-picker-row-draft'
+import { useGroupedAgents } from './model-picker/use-picker-grouped-agents'
+import { agentPickerRowDraft, usePickerRowDraft } from './model-picker/use-picker-row-draft'
 import type { AgentLaunchPickerDropdownPick } from './AgentLaunchPickerDropdown'
 import {
   agentPickerListsModels,

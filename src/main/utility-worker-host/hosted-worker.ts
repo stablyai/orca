@@ -37,6 +37,7 @@ export type HostedWorkerSupervisor = {
   exited(worker: HostedWorker): void
   /** Main consumed a reply the host held against its relay budget. */
   ack(seq: number): void
+  outdated(): boolean
 }
 
 /** Consumer-side stand-in for a worker thread that runs inside a utility process, over its port. */
@@ -115,6 +116,11 @@ export class HostedWorker extends EventEmitter {
 
   unref(): void {
     this.local?.unref()
+  }
+
+  /** A new worker would start on a newer runtime than this one's host. */
+  get outdated(): boolean {
+    return !this.local && this.exitCode === undefined && this.supervisor.outdated()
   }
 
   get unanswered(): boolean {
