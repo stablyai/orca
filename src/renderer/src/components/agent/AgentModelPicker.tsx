@@ -1,3 +1,4 @@
+import type { StepEffort } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type Ref } from 'react'
 import { Command, CommandInput, CommandList } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
@@ -36,7 +37,7 @@ import {
 } from './model-picker/agent-model-picker-focus'
 import { useAgentModelListScroll } from './model-picker/use-agent-model-list-scroll'
 import type { AgentModelJump } from './use-agent-model-rail'
-import { isTypedCharacterKey } from './launch-picker/use-agent-launch-picker-typed-query'
+import { handleModelPickerKey, ownsModelPickerKey } from './model-picker/agent-model-picker-keys'
 import { movesHighlight, usePickerHighlight } from './use-picker-highlight'
 import { useGroupedAgents } from './model-picker/use-picker-grouped-agents'
 import { agentPickerRowDraft, usePickerRowDraft } from './model-picker/use-picker-row-draft'
@@ -102,6 +103,8 @@ export function AgentModelPicker({
   // A searched row names a level, which editing its setup replaces.
   const [edited, setEdited] = useState<string>()
   const beside = useSetupFitsBeside()
+  const [keyboardNavigation, setKeyboardNavigation] = useState(false)
+  const stepEffort = useRef<StepEffort>(null)
   const setupPanel = useRef<HTMLDivElement>(null)
   const shownRow = useRef<HTMLDivElement>(null)
   const leaving = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -244,7 +247,7 @@ export function AgentModelPicker({
     (key) => rows.some((row) => row.key === key && row.toggles && !row.setup)
   )
   const [cardSide, setCardSide] = useState<'left' | 'right'>('right')
-  const shown = agentModelCardRow(rows, highlight, beside)
+  const shown = agentModelCardRow(rows, highlight, beside || keyboardNavigation)
   const shownEntry = shown?.disabled ? undefined : shown?.setup?.entry
   const shownPatch =
     shown?.setup?.patch !== undefined && !shown.current && shown.key !== edited
@@ -265,18 +268,13 @@ export function AgentModelPicker({
     leaving.current = setTimeout(() => highlight.move(undefined), LEAVE_MS)
   }
   const search = (next: string): void => {
+    setKeyboardNavigation(false)
     setQuery(next)
     setEdited(undefined)
     scroll.restart()
   }
-  /** False inside a menu the card opened, whose keys only bubble through here. */
   const isOurs = (target: EventTarget): boolean =>
-    target instanceof Node &&
-    Boolean(
-      root.current?.contains(target) ||
-      // A click on the card's text focuses its popover, around the card.
-      setupPanel.current?.closest('[data-slot="popover-content"]')?.contains(target)
-    )
+    ownsModelPickerKey(target, root.current, setupPanel.current)
   const focusSearch = (): void =>
     root.current?.querySelector<HTMLElement>('[cmdk-input]')?.focus({ preventScroll: true })
   const scroll = useAgentModelListScroll(
@@ -344,6 +342,9 @@ export function AgentModelPicker({
     // Only the user's own scroll lights rows, not one a key causes.
     scroll.rest(null)
     if (movesHighlight(event)) {
+      if (event.target instanceof HTMLInputElement) {
+        setKeyboardNavigation(true)
+      }
       clearTimeout(leaving.current)
       // From "Show fewer", so the next Enter picks the lit row rather than folding.
       if (event.target instanceof HTMLButtonElement && list.current?.contains(event.target)) {
@@ -363,26 +364,15 @@ export function AgentModelPicker({
     if (isImeOwnedKeyboardEvent(event) || !isOurs(event.target)) {
       return
     }
-    const { target } = event
-    if (event.key === 'Escape' && query) {
-      search('')
-      focusSearch()
-    } else if (
-      event.key === 'Enter' &&
-      target instanceof HTMLElement &&
-      target.matches('[role="slider"]')
-    ) {
-      event.preventDefault()
-      onClose()
-    } else if (
-      !(target instanceof HTMLInputElement) &&
-      isTypedCharacterKey(event) &&
-      /\S/.test(event.key)
-    ) {
-      event.preventDefault()
-      search(query + event.key)
-      focusSearch()
-    }
+    handleModelPickerKey(event, {
+      query,
+      search,
+      focusSearch,
+      onClose,
+      keyboardNavigation,
+      stepEffort: shown?.key === highlight.lit ? stepEffort.current : null,
+      onStep: () => clearTimeout(leaving.current)
+    })
   }
   const settings = choices.find((choice) => choice.id === AGENT_SETTINGS_CHOICE)
   const searchLabel = plainChoices.some((choice) => choice.id !== AGENT_SETTINGS_CHOICE)
@@ -419,6 +409,7 @@ export function AgentModelPicker({
           ) {
             focusSearch()
           }
+          setKeyboardNavigation(false)
           highlight.command.onPointerMoveCapture()
         }}
         onPointerLeave={() => {
@@ -500,6 +491,7 @@ export function AgentModelPicker({
           row: shown,
           titled: beside,
           panelRef: setupPanel,
+          stepEffortRef: stepEffort,
           entry: shownEntry,
           draft: shownDraft,
           draftScope,
