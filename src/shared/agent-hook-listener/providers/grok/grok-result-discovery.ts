@@ -1,6 +1,6 @@
 import { isAbsolute, join } from 'node:path'
 
-import type { AgentHookSource } from './transport/agent-hook-relay'
+import type { AgentHookSource } from '../../transport/agent-hook-relay'
 import {
   buildGrokChatHistoryPathCandidates,
   findGrokChatHistoryBySessionId,
@@ -9,19 +9,19 @@ import {
   isSafeGrokSessionId,
   resolveGrokChatHistoryPathSync,
   resolveGrokHomeDir
-} from './providers/grok/grok-session-paths'
+} from './grok-session-paths'
 import {
   findGrokAgentHostTranscriptBySessionId,
   getCachedGrokAgentHostTranscriptBySessionId,
   grokAgentHostProjectsDir
-} from './providers/grok/grok-agent-host-paths'
-import { readFirstString } from './interactive-tool'
-import { parseAgentHookJson } from './request-body'
-import { GROK_HOME_ENVELOPE_MAX_LENGTH, GROK_SESSION_CWD_MAX_LENGTH } from './listener-limits'
-import { readLastAssistantFromTranscriptOnce } from './transcript-reader'
-import { isGrokEvent } from './provider-event-names'
-import { isAntigravityStopStillBusy } from './providers/antigravity/antigravity-event-rules'
-import { isNonBlankString } from '../validation/non-empty-string'
+} from './grok-agent-host-paths'
+import { readFirstString } from '../../interactive-tool'
+import { parseAgentHookJson } from '../../request-body'
+import { GROK_HOME_ENVELOPE_MAX_LENGTH, GROK_SESSION_CWD_MAX_LENGTH } from '../../listener-limits'
+import { readLastAssistantFromTranscriptOnce } from '../../transcript-reader'
+import { isGrokEvent } from '../../provider-event-names'
+import { isAntigravityStopStillBusy } from '../antigravity/antigravity-event-rules'
+import { isNonBlankString } from '../../../validation/non-empty-string'
 
 export function parseHookBodyPayloadRecord(body: unknown): Record<string, unknown> | null {
   if (typeof body !== 'object' || body === null) {

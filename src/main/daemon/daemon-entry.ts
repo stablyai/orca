@@ -142,11 +142,11 @@ async function main(): Promise<void> {
   let daemon: DaemonHandle | null = null
   let deathWatch: MacosLoginSessionDeathWatch | null = null
   let shuttingDown = false
-  let bunRun: BunDaemonRunRecord | null = null
+  let daemonRun: BunDaemonRunRecord | null = null
   const shutdownDeadline = createDaemonShutdownDeadline(daemonLog, () => daemon)
   const beginShutdown = (): void => {
     shuttingDown = true
-    bunRun?.end()
+    daemonRun?.end()
     shutdownDeadline.start()
     // Mark the stop before teardown: losing the AppImage mount to scope shutdown can interrupt it with SIGBUS.
     daemon?.recordStopRequested()
@@ -228,7 +228,7 @@ async function main(): Promise<void> {
             shuttingDown = true
             daemonLog.log('login-session-dead-retire', details)
             daemon?.recordOrderlyExit()
-            bunRun?.end()
+            daemonRun?.end()
             // Skip PTY teardown so replacement daemons cold-restore scrollback from unclean session metadata.
             process.exit(1)
           }
@@ -303,30 +303,46 @@ async function main(): Promise<void> {
   shutdownDeadline.exitIfStarted()
   deathWatch?.start()
 
-  if ('bun' in process.versions && launchNonce) {
-    bunRun = startBunDaemonRun(runtimeDir, {
-      ...readyIdentity,
-      bootId,
-      launchNonce,
-      socketPath,
-      tokenPath,
-      ...(appVersion ? { appVersion } : {})
-    })
+  const isBun = 'bun' in process.versions
+  const startRun = (): BunDaemonRunRecord | null => {
+    if (!launchNonce) {
+      return null
+    }
     process.once('exit', (code) => {
       if (code === 0) {
-        bunRun?.end()
+        daemonRun?.end()
       }
     })
-    await bunRun?.saved
+    return startBunDaemonRun(
+      runtimeDir,
+      {
+        ...readyIdentity,
+        bootId,
+        launchNonce,
+        socketPath,
+        tokenPath,
+        ...(appVersion ? { appVersion } : {})
+      },
+      isBun ? 'bun' : 'node'
+    )
+  }
+  if (isBun) {
+    daemonRun = startRun()
   }
   reportDaemonReady(readyIdentity, daemonLog)
+  // Node's only counts crashes, so nobody waits for it. On macOS launchd reports how a daemon ended.
+  if (!isBun && process.platform !== 'darwin') {
+    daemonRun = startRun()
+  }
 
   if (process.platform === 'linux' && daemonScope) {
     // Warm the scoped detached Rust PTY host and bound slice off the first-terminal path.
     void warmDetachedRustPtyHost()
   }
   warmWindowsConptyOnce()
-  bunRun?.addSignIn()
+  if (isBun) {
+    daemonRun?.addSignIn()
+  }
   startIdleMallocTrim()
   void removeLeftoverHandoverBundles(runtimeDir)
   // Log native-addon availability without stderr and pay dlopen cost before the first teardown.

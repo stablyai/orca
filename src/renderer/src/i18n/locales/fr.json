@@ -6901,8 +6901,8 @@
             "b4cdd9314e": "Effacer l'écran",
             "resetTerminal": "Réinitialiser le terminal",
             "8c17d6786d": "Fermer le volet",
-            "copyTerminalId": "Copier l'ID du terminal",
-            "2cf85a6a55": "Copier l'ID du volet",
+            "copyTerminalId": "ID du terminal",
+            "2cf85a6a55": "ID du volet",
             "06c2b0f043": "Égaliser les tailles des volets",
             "98bccf4fa2": "Scinder le volet vers le bas",
             "20e565d865": "Scinder le volet vers la droite",
@@ -7319,9 +7319,7 @@
             "cb3eadefd2": "Bleu",
             "20baa43c05": "Aucun",
             "60f958ec75": "Épingler l'onglet",
-            "417722e9c2": "Détacher l'onglet",
-            "splitTerminalRight": "Scinder le volet vers la droite",
-            "splitTerminalDown": "Scinder le volet vers le bas"
+            "417722e9c2": "Détacher l'onglet"
           },
           "TabBar": {
             "b1a132357f": "Nouvel onglet",
@@ -7424,13 +7422,10 @@
             "left": "Gauche",
             "down": "Bas",
             "up": "Haut",
-            "moveToPaneColumn": "Déplacer l'onglet vers la scission"
+            "moveToPaneColumn": "Scission"
           },
           "EditorFileTabCloseButton": {
             "4655cf570e": "Fermer l'onglet"
-          },
-          "TerminalTabSplitMenuSection": {
-            "splitTerminal": "Scinder le terminal"
           },
           "TerminalTabLeadingIcon": {
             "7ab2964bea": "Achèvement d'agent non lu"
@@ -23485,7 +23480,10 @@
         "agentSwitchDropsApprovals": "{{targetAgent}} ne peut pas demander d’autorisation avant d’agir ; ce chat reste donc sur {{agent}} tant qu’il demande votre approbation.",
         "agentSwitchFailed": "Impossible de changer d’agent ; ce chat reste donc sur {{agent}}.",
         "permissionCheckUnavailable": "{{agent}} n’a pas pu vérifier les autorisations d’outils. Certaines actions n’ont pas été exécutées. Vous pouvez continuer dans ce chat.",
-        "antigravityAuthUnreachable": "Antigravity n’a pas pu joindre Google pour vérifier votre connexion."
+        "antigravityAuthUnreachable": "Antigravity n’a pas pu joindre Google pour vérifier votre connexion.",
+        "promptAnswerInvalidDate": "\"{{field}}\" nécessite une date valide (YYYY-MM-DD).",
+        "promptAnswerInvalidDateTime": "\"{{field}}\" nécessite une date et une heure valides avec un décalage horaire (YYYY-MM-DDTHH:MM:SSZ).",
+        "promptAnswerInvalidValue": "\"{{field}}\" n'est pas une réponse valide."
       },
       "writeNotice": {
         "notDoneReadHistory": "L'historique de ce chat n'a pas pu être chargé.",
@@ -23573,7 +23571,8 @@
         "pickDropsApprovals": "Cet agent ne peut pas demander d’autorisation avant d’agir, et ce chat demande votre approbation ; il conserve donc son agent actuel.",
         "pickUnavailable": "Cet agent n’est pas disponible sur l’ordinateur qui exécute ce chat ; ce chat conserve donc son agent actuel. Installez-le là-bas ou choisissez un autre agent.",
         "workerTaskOpen": "Ce chat a encore une tâche de worker ouverte.",
-        "waitForWorkerTask": "Réessayez une fois cette tâche terminée."
+        "waitForWorkerTask": "Réessayez une fois cette tâche terminée.",
+        "promptAnswerInvalid": "Cette réponse n'est pas valide."
       },
       "composer": {
         "planMode": "Plan",
@@ -25257,7 +25256,8 @@
             "issue_closed": "Issue fermée",
             "deploy_finished": "Déploiement terminé",
             "security_alert": "Alerte de sécurité",
-            "workflow_finished": "Exécution de workflow terminée"
+            "workflow_finished": "Exécution de workflow terminée",
+            "release_published": "Version publiée"
           },
           "slack": {
             "mentioned": "Mention",
@@ -25928,8 +25928,7 @@
         "BrowserTab": {
           "closeOthers": "Fermer les autres",
           "muteTab": "Couper le son",
-          "unmuteTab": "Réactiver le son",
-          "moveToSplit": "Déplacer vers la scission"
+          "unmuteTab": "Réactiver le son"
         },
         "EditorFileTabContextMenu": {
           "closeOthers": "Fermer les autres"
@@ -26365,11 +26364,11 @@
     "terminalPane": {
       "TerminalContextMenu": {
         "copyId": "Copier l'ID",
-        "copySessionId": "Copier l'ID de session",
+        "copySessionId": "ID de session",
         "copySessionIdSuccess": "ID de session copié",
         "copySessionIdError": "Impossible de copier l'ID de session",
         "copySessionIdUnavailable": "Aucun ID de session à copier",
-        "copyOrcaSessionId": "Copier l'ID de session Orca",
+        "copyOrcaSessionId": "ID de session Orca",
         "orcaSessionIdTooltip": "L'ID qu'Orca attribue à cet agent, distinct de l'ID de session propre au CLI de l'agent. Les agents l'utilisent pour se désigner entre eux via Orca.",
         "orcaSessionIdCopied": "ID de session Orca copié",
         "orcaSessionIdCopyFailed": "Impossible de copier l'ID de session Orca"
@@ -34276,6 +34275,7 @@
           "prReview": "revue de PR",
           "prUpdate": "mise à jour de PR",
           "securityAlert": "alerte de sécurité",
+          "release": "version",
           "slackReaction": "réaction Slack",
           "slackReply": "réponse Slack",
           "webhook": "webhook"
@@ -34643,6 +34643,7 @@
         "githubDeployFinished": "Quand un déploiement se termine",
         "githubSecurityAlert": "À chaque alerte de sécurité",
         "githubWorkflowFinished": "Quand une exécution de workflow se termine",
+        "githubReleasePublished": "Quand une version est publiée",
         "linearAssigned": "Quand une issue vous est assignée dans Linear",
         "linearMentioned": "Quand vous êtes mentionné dans Linear",
         "linearIssueCreated": "Quand une issue Linear est créée",
@@ -37470,8 +37471,7 @@
       "changed": "Quelque chose a changé. {{name}} n'a pas encore été supprimé.",
       "agentCopies_one": "{{agents}} garde sa propre copie des discussions.",
       "agentCopies_other": "{{agents}} gardent leurs propres copies des discussions.",
-      "agentCopies_many": "{{agents}} gardent leurs propres copies des discussions.",
-      "copiesLeft": "Certaines discussions sont peut-être encore dans {{agents}}."
+      "agentCopies_many": "{{agents}} gardent leurs propres copies des discussions."
     },
     "wish": {
       "you": "vous",
@@ -38400,8 +38400,8 @@
     "claimFailed": "Impossible de déplacer le terminal flottant vers cette fenêtre."
   },
   "tabWindow": {
-    "moveToNewWindow": "Déplacer vers une nouvelle fenêtre",
-    "moveToWindow": "Déplacer vers la fenêtre",
+    "moveToNewWindow": "Nouvelle fenêtre",
+    "moveToWindow": "Fenêtre",
     "moveGroupToNewWindow": "Déplacer le groupe vers une nouvelle fenêtre",
     "moveGroupToWindow": "Déplacer le groupe vers la fenêtre",
     "busy": "Cet espace de travail est déjà en cours de déplacement entre les fenêtres.",
@@ -38986,13 +38986,14 @@
     }
   },
   "tabMove": {
+    "moveTo": "Déplacer vers…",
     "busy": "Cet onglet est encore en cours de démarrage. Réessayez dans un instant.",
     "stays": "Cet onglet appartient à son espace de travail.",
     "unsaved": "Enregistrez ce fichier avant de le déplacer vers une autre fenêtre.",
     "alreadyOpen": "Ce fichier est déjà ouvert dans cet espace de travail.",
     "failed": "Impossible de déplacer l’onglet vers cet espace de travail.",
     "otherHost": "Les onglets ne peuvent être déplacés qu’entre des espaces de travail du même hôte.",
-    "menuItem": "Déplacer vers un espace de travail"
+    "menuItem": "Espace de travail"
   },
   "pullRequestSidebar": {
     "changes": "Modifications",
