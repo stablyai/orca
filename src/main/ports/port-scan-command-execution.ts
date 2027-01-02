@@ -4,6 +4,7 @@ import { spawnProcess } from '@orca/process-host'
 import { psLocaleEnvironment } from '#shared/process-observation/tables/ps-locale-environment'
 import { isCompletedCwdLsof, isCompletedTargetedListenerLsof } from './darwin-lsof-completion'
 import { DarwinNetstatListeners } from './darwin-netstat-listeners'
+import { DarwinPsOutput } from './port-scan-command-line'
 import { openDarwinPortScanLock } from './darwin-port-scan-lock'
 import { runLinuxSocketHolderListing } from './linux-socket-holder-listing'
 import {
@@ -108,6 +109,16 @@ export async function runPortScanCommandInProcess(
             settle(() => reject(new Error('Port scan observation is unavailable.')))
             return
           }
+          if (process.platform === 'darwin' && command === '/bin/ps' && stdout) {
+            try {
+              const psOutput = new DarwinPsOutput()
+              psOutput.write(String(stdout))
+              settle(() => resolve({ stdout: psOutput.finish(), spawnMs }))
+            } catch (parseError) {
+              settle(() => reject(parseError))
+            }
+            return
+          }
           settle(() => resolve({ stdout: String(stdout), spawnMs }))
         }
       )
@@ -165,6 +176,7 @@ async function runDarwinPortScanCommand(
     let stdout = ''
     let stderr = ''
     const listeners = operation === 'listeners' ? new DarwinNetstatListeners() : null
+    const psOutput = command === '/bin/ps' ? new DarwinPsOutput() : null
     const settle = (error?: unknown): void => {
       if (settled) {
         return
@@ -204,6 +216,8 @@ async function runDarwinPortScanCommand(
       try {
         if (listeners) {
           listeners.write(chunk)
+        } else if (psOutput) {
+          psOutput.write(chunk)
         } else if (stdout.length + chunk.length <= 2 * 1024 * 1024) {
           stdout += chunk
         } else {
@@ -236,11 +250,9 @@ async function runDarwinPortScanCommand(
         ) {
           throw new Error('Port scan observation is unavailable.')
         }
-        if (
-          (command === '/usr/sbin/lsof' || command === '/bin/ps') &&
-          stdout &&
-          !stdout.endsWith('\n')
-        ) {
+        if (psOutput) {
+          stdout = psOutput.finish()
+        } else if (command === '/usr/sbin/lsof' && stdout && !stdout.endsWith('\n')) {
           throw new Error('Incomplete port scan observation.')
         }
         if (listeners) {

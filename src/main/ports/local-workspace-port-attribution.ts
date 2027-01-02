@@ -9,6 +9,7 @@ import type {
 import type { CachedAdvertisedUrl } from './advertised-url-cache-update'
 import type { AdvertisedUrlWatcher } from './advertised-url-watcher'
 import { connectHostForBindHost } from './local-workspace-port-address'
+import { CONTAINER_PROCESS_RE } from './port-scan-command-line'
 import type {
   NormalizedWorkspacePortProbe,
   RawListeningPort
@@ -92,35 +93,56 @@ export function attributePortToNormalizedWorkspaces(
   port: Pick<RawListeningPort, 'cwd' | 'commandLine' | 'processName' | 'terminalWorktreeId'>,
   index: WorkspacePortPathIndex
 ): WorkspacePortMatch | undefined {
+  return resolveWorkspacePortAttribution(port, index).match
+}
+
+function resolveWorkspacePortAttribution(
+  port: Pick<RawListeningPort, 'cwd' | 'commandLine' | 'processName' | 'terminalWorktreeId'>,
+  index: WorkspacePortPathIndex
+): { match: WorkspacePortMatch | undefined; isContainer?: boolean } {
   const cwd = port.cwd ? normalizeComparablePath(port.cwd) : null
 
   const cwdMatch = cwd ? index.findCwd(cwd) : undefined
   if (cwdMatch) {
-    return { probe: cwdMatch.worktree, confidence: 'cwd' }
+    return { match: { probe: cwdMatch.worktree, confidence: 'cwd' } }
   }
 
   if (port.commandLine) {
     const commandMatch = index.findCommand(port.commandLine)
     if (commandMatch) {
-      return { probe: commandMatch.worktree, confidence: 'command' }
+      return { match: { probe: commandMatch.worktree, confidence: 'command' } }
     }
   }
 
   // A container backend started from a terminal serves every workspace; Stop must not end it.
-  if (port.terminalWorktreeId && !isContainerProcess(port)) {
-    const terminalMatch = index.findWorktreeId(port.terminalWorktreeId)
-    if (terminalMatch) {
-      return { probe: terminalMatch.worktree, confidence: 'command' }
+  if (port.terminalWorktreeId) {
+    const isContainer = isContainerProcess(port)
+    if (!isContainer) {
+      const terminalMatch = index.findWorktreeId(port.terminalWorktreeId)
+      if (terminalMatch) {
+        return { match: { probe: terminalMatch.worktree, confidence: 'command' }, isContainer }
+      }
     }
+    return { match: undefined, isContainer }
   }
 
-  return undefined
+  return { match: undefined }
 }
 
 type AttributedListeningPort = {
   port: RawListeningPort
   owner: WorkspacePortOwner | undefined
   probe?: WorkspacePortProbe
+  isContainer?: boolean
+}
+
+function sameProcessAttributionInputs(a: RawListeningPort, b: RawListeningPort): boolean {
+  return (
+    a.cwd === b.cwd &&
+    a.commandLine === b.commandLine &&
+    a.processName === b.processName &&
+    a.terminalWorktreeId === b.terminalWorktreeId
+  )
 }
 
 export function attributePortsToWorkspaces(
@@ -138,12 +160,33 @@ export function attributePortsToWorkspaces(
     }
     return index
   }
+  const cachedByPid = new Map<number, AttributedListeningPort>()
   return ports.map((port) => {
-    const match =
+    if (port.pid !== undefined) {
+      const cached = cachedByPid.get(port.pid)
+      if (cached && sameProcessAttributionInputs(cached.port, port)) {
+        return { ...cached, port }
+      }
+    }
+    const attributed =
       worktrees.length > 0 && (port.cwd || port.commandLine || port.terminalWorktreeId)
-        ? attributePortToNormalizedWorkspaces(port, getIndex())
-        : undefined
-    return { port, owner: toOwner(match), probe: match?.probe }
+        ? resolveWorkspacePortAttribution(port, getIndex())
+        : { match: undefined, isContainer: undefined }
+    const owner = toOwner(attributed.match)
+    // Unattributed sockets still need container classification in enrichPort; compute once per PID.
+    const isContainer = owner
+      ? attributed.isContainer
+      : (attributed.isContainer ?? isContainerProcess(port))
+    const entry: AttributedListeningPort = {
+      port,
+      owner,
+      probe: attributed.match?.probe,
+      ...(isContainer !== undefined ? { isContainer } : {})
+    }
+    if (port.pid !== undefined) {
+      cachedByPid.set(port.pid, entry)
+    }
+    return entry
   })
 }
 
@@ -157,7 +200,7 @@ function displayProcessName({ processName, commandLine }: RawListeningPort): str
 }
 
 export function enrichPort(
-  { port, owner, probe }: AttributedListeningPort,
+  { port, owner, probe, isContainer }: AttributedListeningPort,
   urlWatcher: Pick<AdvertisedUrlWatcher, 'lookup'> | undefined,
   mode: 'live' | 'metadata-skipped' | 'stale' = 'live'
 ): WorkspacePort {
@@ -196,7 +239,7 @@ export function enrichPort(
       ...(advertised ? { advertisedUrl: advertised.origin } : {})
     }
   }
-  if (isContainerProcess(port)) {
+  if (isContainer ?? isContainerProcess(port)) {
     return { ...base, kind: 'container' }
   }
   return { ...base, kind: 'external' }
@@ -261,9 +304,10 @@ function inferProtocol(port: number): 'http' | 'https' | 'unknown' {
 }
 
 function isContainerProcess(port: Pick<RawListeningPort, 'processName' | 'commandLine'>): boolean {
-  const haystack = `${port.processName ?? ''} ${port.commandLine ?? ''}`.toLowerCase()
-  // The length limit keeps a long dotted Java command line from freezing the main thread.
-  return /\b(com\.[\w.-]{1,64}\.backend|com\.container\w*|container\w*)\b/.test(haystack)
+  return (
+    (port.processName !== undefined && CONTAINER_PROCESS_RE.test(port.processName)) ||
+    (port.commandLine !== undefined && CONTAINER_PROCESS_RE.test(port.commandLine))
+  )
 }
 
 function toOwner(match: WorkspacePortMatch | undefined): WorkspacePortOwner | undefined {
