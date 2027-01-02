@@ -32,6 +32,7 @@ import {
   workspaceStatusOptions
 } from './agent-dashboard-filter-options'
 import { AgentDashboardFilterChips } from './AgentDashboardFilterChips'
+import { DashboardProjectFilter } from './DashboardProjectFilter'
 import { FilterOptionCount } from './FilterOptionCount'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 
@@ -159,17 +160,11 @@ export function AgentDashboardToolbar({
               <DropdownMenuLabel>
                 {t('dashboardPopout.filters.project', 'Project')}
               </DropdownMenuLabel>
-              {projects.map((option) => (
-                <DropdownMenuCheckboxItem
-                  key={option.id}
-                  checked={filters.projects.includes(option.id)}
-                  onCheckedChange={() => toggleProject(option.id)}
-                  onSelect={(event) => event.preventDefault()}
-                >
-                  <span className="truncate">{option.label}</span>
-                  <FilterOptionCount count={option.count} />
-                </DropdownMenuCheckboxItem>
-              ))}
+              <DashboardProjectFilter
+                projects={projects}
+                selected={filters.projects}
+                onToggle={toggleProject}
+              />
               <DropdownMenuSeparator />
               <DropdownMenuLabel>
                 {t('dashboardPopout.filters.workspaceStatus', 'Workspace status')}

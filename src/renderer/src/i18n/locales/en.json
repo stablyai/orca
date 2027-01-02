@@ -27890,6 +27890,10 @@
       "reviewChip": "Review: {{state}}",
       "label": "Filter",
       "project": "Project",
+      "searchProjects": "Search projects…",
+      "noProjectsMatch": "No matching projects",
+      "fewerProjects": "Show fewer projects",
+      "allProjects": "Show all projects",
       "workspaceStatus": "Workspace status",
       "reviewStatus": "PR / MR status",
       "clearAll": "Clear all filters"
