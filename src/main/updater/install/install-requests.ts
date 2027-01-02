@@ -13,6 +13,7 @@ import {
 } from '../linux-package/linux-update-package-type'
 import {
   deferMacQuitUntilInstallerReady,
+  dropWaitingMacQuit,
   isWaitingForMacInstallerReadiness,
   setMacInstallPreflightInProgress
 } from '../mac-install/updater-mac-install'
@@ -52,6 +53,9 @@ export class InstallRequests {
     }
     // The earlier admitted install owns the restart; refusing would abort its renderer preparation.
     if (handoff.isAdmitted) {
+      if (isLocalWindowInstall(trigger)) {
+        dropWaitingMacQuit()
+      }
       return { accepted: true, deferred: true }
     }
     // A background check can turn a downloaded offer back into `available` or clear it entirely.

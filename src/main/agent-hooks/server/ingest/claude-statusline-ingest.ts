@@ -1,4 +1,5 @@
 import { retainClaudeLeadModel } from '#shared/agent-hook-listener/providers/claude/lifecycle/claude-roster-state'
+import { statusHarnessOf } from '#shared/agent-status/contracts/agent-status-types'
 import {
   type ClaudeStatusLineModel,
   readClaudeStatusLineModel
@@ -47,7 +48,7 @@ export class ClaudeStatusLineIngest {
     const row = paneKey && this.parts.rows.get(this.parts.aliases.resolve(paneKey))
     if (
       row &&
-      row.payload.agentType === 'claude' &&
+      statusHarnessOf(row.payload) === 'claude' &&
       (row.payload.mainAgent?.state ?? row.payload.state) === 'done' &&
       sessionId &&
       row.providerSession?.id === sessionId &&
@@ -71,7 +72,11 @@ export class ClaudeStatusLineIngest {
     this.parts.stopReplyReads.supersedeModel(paneKey)
     retainClaudeLeadModel(state, paneKey, report.model)
     const previous = this.parts.rows.get(paneKey)
-    if (previous?.payload.agentType !== 'claude' || previous.payload.model === report.model) {
+    if (
+      previous === undefined ||
+      statusHarnessOf(previous.payload) !== 'claude' ||
+      previous.payload.model === report.model
+    ) {
       return
     }
     // Only the label changes: the row keeps its state and clocks, so no transition is reported.

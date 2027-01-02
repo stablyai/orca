@@ -8,7 +8,8 @@ import {
   type EdgeAdmin,
   type EdgeAssignResult
 } from './edge-admin-client.js'
-import { integer, text, type Identity } from './edge-relay-cohort.js'
+import { integer, text } from './assignment/assignment-rows.js'
+import type { Identity } from './edge-relay-cohort.js'
 
 // Retries per pending fence before it is dropped (a fence the edge keeps refusing, e.g. `stale`,
 // cannot land until the host moves again, and that move fences anew). Enough to outlast a day-long

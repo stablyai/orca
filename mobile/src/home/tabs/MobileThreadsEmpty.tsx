@@ -11,19 +11,14 @@ export function MobileThreadsEmpty(props: {
   paired: boolean
   /** Some computer answered. */
   anyLive: boolean
+  /** Some computer's threads are known, live or as last seen. */
+  anyRead: boolean
   /** One that hasn't yet still may. */
   awaiting: boolean
   filtered: boolean
   onClearFilters: () => void
 }): ReactElement {
   const t = useMobileTranslation()
-  if (props.query) {
-    return (
-      <ThreadsEmpty
-        title={t('homeSessions.noMatches', 'No threads match “{{query}}”', { query: props.query })}
-      />
-    )
-  }
   if (!props.paired) {
     return (
       <ThreadsEmpty
@@ -32,12 +27,19 @@ export function MobileThreadsEmpty(props: {
       />
     )
   }
-  // "No agents running" is only true of a computer that answered.
-  if (!props.anyLive) {
+  // "No agents running" is only true of a computer that answered, "no match" of threads that were read.
+  if (props.query ? !props.anyRead : !props.anyLive) {
     return props.awaiting ? (
       <MobileStateView loading title={t('homeSessions.loading', 'Loading threads…')} />
     ) : (
       <MobileHomeTabOffline icon={SquareTerminal} />
+    )
+  }
+  if (props.query) {
+    return (
+      <ThreadsEmpty
+        title={t('homeSessions.noMatches', 'No threads match “{{query}}”', { query: props.query })}
+      />
     )
   }
   if (props.filtered) {

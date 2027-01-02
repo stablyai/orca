@@ -6,6 +6,11 @@ import {
 } from '#shared/execution-host/execution-host'
 import type { Project } from '#shared/project/project-types'
 import type { Repo } from '#shared/repository/repo-types'
+import {
+  getRepoHostIdentity,
+  getRepoHostIdentityForParts,
+  type HostScopedRepoKey
+} from '#shared/repository/repo-host-identity'
 import { isFolderRepo } from '#shared/repository/repo-kind'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
@@ -13,6 +18,7 @@ import { useAppStore } from '@/store'
 import { RepoIconGlyph } from '../../../repo/repo-icon'
 import { SettingsNavigationRow } from '../../form-controls/SettingsNavigationRow'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
+import { getSettingsProjectSelectedSetup } from '../../navigation/settings-project-list'
 import { groupSettingsCheckoutsByHost } from '../../navigation/settings-checkout-list'
 import { useSettingsProjectSuffixes } from '../../navigation/SettingsProjectGroupNav'
 import type { SettingsProjectNavSection } from '../../navigation/SettingsProjectNavRow'
@@ -127,25 +133,30 @@ function collectOverviewBuckets(
 function ProjectOverviewRow({
   section,
   suffix,
-  reposById,
-  projectByRepoId,
+  reposByKey,
+  projectByRepoKey,
   onSelectSection
 }: {
   section: SettingsProjectNavSection
   suffix?: string
-  reposById: ReadonlyMap<string, Repo>
-  projectByRepoId: ReadonlyMap<string, Project>
+  reposByKey: ReadonlyMap<HostScopedRepoKey, Repo>
+  projectByRepoKey: ReadonlyMap<HostScopedRepoKey, Project>
   onSelectSection: (sectionId: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const settingsProject = section.project
   const setups = settingsProject?.setups ?? []
-  const representativeRepo = settingsProject
-    ? reposById.get(settingsProject.representativeRepoId)
-    : undefined
+  const representativeSetup = getSettingsProjectSelectedSetup(
+    setups.filter((setup) => setup.repoId === settingsProject?.representativeRepoId),
+    undefined,
+    undefined
+  )
+  const representativeKey =
+    representativeSetup &&
+    getRepoHostIdentityForParts(representativeSetup.repoId, representativeSetup.hostId)
+  const representativeRepo = representativeKey && reposByKey.get(representativeKey)
   const project =
-    (representativeRepo ? projectByRepoId.get(representativeRepo.id) : undefined) ??
-    settingsProject?.project
+    (representativeKey && projectByRepoKey.get(representativeKey)) ?? settingsProject?.project
   const hostCount = groupSettingsCheckoutsByHost(setups).length
   const description =
     hostCount > 1
@@ -188,14 +199,14 @@ function ProjectOverviewRow({
 function ProjectOverviewGroupCard({
   bucket,
   projectSuffixes,
-  reposById,
-  projectByRepoId,
+  reposByKey,
+  projectByRepoKey,
   onSelectSection
 }: {
   bucket: OverviewGroupBucket
   projectSuffixes: ReadonlyMap<string, string>
-  reposById: ReadonlyMap<string, Repo>
-  projectByRepoId: ReadonlyMap<string, Project>
+  reposByKey: ReadonlyMap<HostScopedRepoKey, Repo>
+  projectByRepoKey: ReadonlyMap<HostScopedRepoKey, Project>
   onSelectSection: (sectionId: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -228,8 +239,8 @@ function ProjectOverviewGroupCard({
           key={node.section.project?.selectionKey ?? node.section.id}
           section={node.section}
           suffix={projectSuffixes.get(node.section.id)}
-          reposById={reposById}
-          projectByRepoId={projectByRepoId}
+          reposByKey={reposByKey}
+          projectByRepoKey={projectByRepoKey}
           onSelectSection={onSelectSection}
         />
       ))}
@@ -241,18 +252,21 @@ export function ProjectSettingsOverviewPane({
   projectTree,
   repoSections,
   repos,
-  projectByRepoId,
+  projectByRepoKey,
   onSelectSection
 }: {
   projectTree: readonly SettingsProjectTreeNode[]
   repoSections: readonly SettingsProjectNavSection[]
   repos: readonly Repo[]
-  projectByRepoId: ReadonlyMap<string, Project>
+  projectByRepoKey: ReadonlyMap<HostScopedRepoKey, Project>
   onSelectSection: (sectionId: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const projectSuffixes = useSettingsProjectSuffixes(repoSections)
-  const reposById = useMemo(() => new Map(repos.map((repo) => [repo.id, repo] as const)), [repos])
+  const reposByKey = useMemo(
+    () => new Map(repos.map((repo) => [getRepoHostIdentity(repo), repo] as const)),
+    [repos]
+  )
   const buckets = useMemo(() => collectOverviewBuckets(projectTree), [projectTree])
 
   if (buckets.length === 0) {
@@ -270,8 +284,8 @@ export function ProjectSettingsOverviewPane({
           key={bucket.key}
           bucket={bucket}
           projectSuffixes={projectSuffixes}
-          reposById={reposById}
-          projectByRepoId={projectByRepoId}
+          reposByKey={reposByKey}
+          projectByRepoKey={projectByRepoKey}
           onSelectSection={onSelectSection}
         />
       ))}

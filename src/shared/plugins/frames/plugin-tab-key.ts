@@ -30,3 +30,14 @@ export function isPluginPanelTabKey(tab: string): tab is `plugin:${string}` {
     isPluginManifestId(panelId)
   )
 }
+
+const PAGE_ARRANGEMENT_PREFIX = 'page:'
+
+/** A plugin page's id in the saved activity-bar lists; the right sidebar shares them and skips it. */
+export function pluginPageArrangementId(tabKey: string): string {
+  return `${PAGE_ARRANGEMENT_PREFIX}${tabKey}`
+}
+
+export function isPluginPageArrangementId(id: string): boolean {
+  return id.startsWith(PAGE_ARRANGEMENT_PREFIX)
+}

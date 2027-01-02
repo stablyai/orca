@@ -42,6 +42,28 @@ it.each([
   expect(recognizeAgentProcessFromCommandLine(commandLine)?.agent ?? null).toBe(agent)
 })
 
+it.each([
+  ['qodercn .', null],
+  ['qodercn --resume s1', 'qoder-cn'],
+  ['/bin/bash /Users/me/.qoder-cn/entry/qodercn .', null],
+  ['/bin/bash /Users/me/.qoder-cn/entry/qodercn --resume s1', 'qoder-cn'],
+  ['/bin/bash /Users/me/.qoder/entry/qoder .', null],
+  ['qodercn "fix the login bug"', 'qoder-cn'],
+  ['node /usr/local/bin/qoder CI/CD is failing', 'qoder'],
+  ['node /usr/local/bin/qodercn src/app.ts has a bug', 'qoder-cn'],
+  ['qodercn /help', 'qoder-cn'],
+  ['qodercn ide', null],
+  ['qodercn C:\\repo', null],
+  ['qodercn \\\\server\\share', null],
+  ['qoder packages/web', null],
+  ['qoder myproject', null],
+  ['qodercn --worktree=/a/b', 'qoder-cn'],
+  ['qodercn https://example.com/a/b', 'qoder-cn'],
+  ['qodercn 修复登录页面的错误', 'qoder-cn']
+])('tells a Qoder IDE launch from a CLI prompt in %s', (commandLine, agent) => {
+  expect(recognizeAgentProcessFromCommandLine(commandLine)?.agent ?? null).toBe(agent)
+})
+
 const native = '/Users/me/.local/share/claude/versions/2.1.358'
 const front = { pid: 72, ppid: 68, pgid: 72, tpgid: 72, depth: 1, stat: 'S+', tty: 'ttys005' }
 it.each([

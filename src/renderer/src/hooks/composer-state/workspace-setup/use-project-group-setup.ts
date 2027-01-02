@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import type { ProjectGroup } from '#shared/project/groups/project-group-types'
 import type { GroupHookCheckResult } from '#shared/project/groups/project-group-hooks'
-import type { SetupAgentStartupPolicy } from '#shared/workspace-setup/orca-yaml-hook-types'
+import type {
+  RepoHookSettings,
+  SetupAgentStartupPolicy
+} from '#shared/workspace-setup/orca-yaml-hook-types'
 import { getSetupConfig } from '#shared/workspace-setup/hooks/orca-hook-setup-config'
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { setupChangedError } from '../submission/quick-creation-request'
 import { projectGroupHookOwner } from '#shared/workspace-setup/hooks/workspace-hook-owner'
 import { PROJECT_GROUP_FOLDER_SETUP_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { useFolderSetupSupport } from '@/lib/workspace/creation/setup/folder-setup-support'
@@ -90,9 +94,27 @@ export function useProjectGroupSetup(
       }))
     }
   }
+  const setupKeyOf = (hookSettings: RepoHookSettings | undefined): string =>
+    JSON.stringify([
+      getSetupConfig({ hookSettings }, inspection?.result.hooks ?? null)?.command.replaceAll(
+        '\r\n',
+        '\n'
+      ),
+      hookSettings?.setupRunPolicy ?? 'run-by-default'
+    ])
   return {
     ...derived,
     support,
+    /** Throws when the group's saved script or run policy is no longer the one this render shows. */
+    assertSetupUnchanged: (saved: RepoHookSettings | undefined, stoppedForChoice = false): void => {
+      // That stop already named this group; the warning would blame the one selected since.
+      if (stoppedForChoice && selectedContext.current !== context) {
+        return
+      }
+      if (ready && setupKeyOf(saved) !== setupKeyOf(inspectedGroup?.hookSettings)) {
+        throw setupChangedError()
+      }
+    },
     commitHooks: (result: GroupHookCheckResult) => {
       if (!context) {
         return

@@ -17,10 +17,7 @@ import {
 
 /** Timestamp, then id. A null timestamp sorts first so a source that cannot supply
  *  one stays in place rather than jumping to the end. */
-export function compareNativeChatMessagesByTime(
-  a: NativeChatMessage,
-  b: NativeChatMessage
-): number {
+function compareNativeChatMessagesByTime(a: NativeChatMessage, b: NativeChatMessage): number {
   const at = a.timestamp ?? Number.NEGATIVE_INFINITY
   const bt = b.timestamp ?? Number.NEGATIVE_INFINITY
   if (at !== bt) {

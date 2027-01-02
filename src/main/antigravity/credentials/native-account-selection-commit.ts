@@ -1,4 +1,5 @@
 import { openSwitchTracker, type AntigravityLaunchRestore } from '../accounts/native-account-drift'
+import type { AgyQuotaRefusal } from '../accounts/agy-quota-group'
 import type { AntigravityLoginReader } from '../accounts/native-account-login-view'
 import type {
   AntigravityAccountVault,
@@ -94,6 +95,8 @@ export function isDefinitePrePublishFailure(error: unknown): boolean {
 export type AntigravitySelectionGuard = {
   source: string
   kind?: AntigravitySelectionKind
+  /** The limit that moves the host off `source`; only its saved reading uses this. */
+  refusal?: AgyQuotaRefusal
   prepare: () => Promise<(() => void) | undefined>
 }
 export type AntigravityCredentialBackend = AntigravityUsageReadDeps['backend'] & {
