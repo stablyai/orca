@@ -18,6 +18,7 @@ import { CLAUDE_PASTED_CODE_REJECTED_MESSAGE } from '../claude-accounts/sign-in/
 
 type Captured = { event: string; properties: Record<string, unknown> }
 let saveCodexLogin: ((home: string) => void) | undefined
+let codexLoginHeld: PromiseWithResolvers<void> | undefined
 let loginEnv: NodeJS.ProcessEnv | undefined
 type AppServerNotif = (method: string, params: unknown) => void
 const { captured, agyState, copyCompletion, appRoot } = vi.hoisted(() => {
@@ -76,16 +77,14 @@ vi.mock('../codex/app-server/codex-app-server-session', () => ({
         if (copyCompletion.startError) {
           throw copyCompletion.startError
         }
-        setTimeout(
-          () =>
-            !copyCompletion.silent &&
-            opts.onNotification?.('account/login/completed', {
-              loginId: 'login-1',
-              success: copyCompletion.success,
-              error: copyCompletion.error
-            }),
-          0
-        )
+        const complete = () =>
+          !copyCompletion.silent &&
+          opts.onNotification?.('account/login/completed', {
+            loginId: 'login-1',
+            success: copyCompletion.success,
+            error: copyCompletion.error
+          })
+        void (codexLoginHeld?.promise.then(complete) ?? setTimeout(complete, 0))
         if (opts.env?.CODEX_HOME) {
           saveCodexLogin?.(opts.env.CODEX_HOME)
         }
@@ -121,6 +120,7 @@ const makeRoot = () => {
   roots.push(dir)
   return dir
 }
+const nextTurn = () => new Promise<string>((resolve) => setImmediate(resolve, 'pending'))
 const signInEvents = () => captured.filter((c) => c.event === 'account_sign_in_result')
 
 describe('account_sign_in_result telemetry', () => {
@@ -299,7 +299,7 @@ describe('account_sign_in_result telemetry', () => {
     }
   )
 
-  it('cancels early Codex Add while queued and allows retry', async () => {
+  it('cancels early Codex Add, and quit does not wait for a retry already written', async () => {
     appRoot.dir = makeRoot()
     vi.stubEnv('HOME', appRoot.dir)
     vi.stubEnv('USERPROFILE', appRoot.dir)
@@ -309,14 +309,21 @@ describe('account_sign_in_result telemetry', () => {
       writeFileSync(join(home, 'auth.json'), createCodexAuthJson('a@x.test', 'A', 'r'))
     }
     onTestFinished(() => {
-      saveCodexLogin = undefined
+      saveCodexLogin = codexLoginHeld = undefined
     })
     copyCompletion.success = true
+    const held = (codexLoginHeld = Promise.withResolvers<void>())
     const codex = makeCodexService(makeStore(true))
     const first = codex.addAccount({ copyLink: true })
     const accepted = codex.cancelPendingLogin()
+    const quits: Promise<string>[] = []
+    codex.onPendingLoginUrlChanged(() => {
+      quits.push(Promise.race([codex.stopSignIn().then(() => 'stopped'), nextTurn()]))
+      void quits[0].then(() => held.resolve())
+    })
     const retry = codex.addAccount({ copyLink: true })
     const results = await Promise.allSettled([first, retry])
+    expect(await quits[0]).toBe('stopped')
     expect(accepted).toBe(true)
     expect(results.map((r) => r.status)).toEqual(['rejected', 'fulfilled'])
     expect(homes).toHaveLength(1)
@@ -806,6 +813,7 @@ describe('account_sign_in_result telemetry', () => {
       }
     )
 
+    const agyAdd = { provider: 'antigravity', kind: 'add' }
     expect(signInEvents().map((e) => e.properties)).toEqual([
       expect.objectContaining({
         provider: 'antigravity',
@@ -814,19 +822,9 @@ describe('account_sign_in_result telemetry', () => {
         result: 'ok',
         runtime: 'local'
       }),
-      expect.objectContaining({
-        provider: 'antigravity',
-        kind: 'add',
-        result: 'error',
-        reason: 'save_failed'
-      }),
+      expect.objectContaining({ ...agyAdd, result: 'error', reason: 'save_failed' }),
       expect.objectContaining({ provider: 'antigravity', kind: 'add', result: 'error' }),
-      expect.objectContaining({
-        provider: 'antigravity',
-        kind: 'add',
-        result: 'refused',
-        reason: 'subscription_required'
-      }),
+      expect.objectContaining({ ...agyAdd, result: 'refused', reason: 'subscription_required' }),
       expect.objectContaining({ provider: 'antigravity', kind: 'add', result: 'cancelled' })
     ])
   })

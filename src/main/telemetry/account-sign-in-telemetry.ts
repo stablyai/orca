@@ -4,6 +4,7 @@ import { CLAUDE_PASTED_CODE_REJECTED_MESSAGE as CLAUDE_CODE_REFUSED } from '../c
 import * as codex from '#shared/agent-accounts/codex/codex-auth-errors'
 import type { AccountSignInResultProps as Props } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import { SIGN_IN_REPLACED } from '../runtime/caller-owned-sign-in-flows'
+import { settleWithinMs } from '../startup/quit/quit-teardown-deadline'
 import { signInReason, type SignInReason } from './sign-in-failure'
 import { track } from './client'
 
@@ -12,6 +13,7 @@ export type SignInOutcome = Exclude<Result, 'ok'>
 type Target = { accountId?: string; runtime?: string }
 type Stoppable = { signal: AbortSignal; stopped?: () => string | null }
 type AccountRow = { id: string; managedAuthRuntime?: string; managedHomeRuntime?: string }
+const STOP_LIMIT_MS = 10_000
 const EARLY = [CLAUDE_EARLY, codex.CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE]
 const CANCEL = ['Claude sign-in was cancelled.', codex.CODEX_LOGIN_CANCELLED_MESSAGE]
 const OAUTH_DENIED_RE =
@@ -79,6 +81,7 @@ export function createSignInTracker(
   accounts: () => readonly AccountRow[]
 ) {
   const live = new Set<(replaced: boolean) => boolean>()
+  const ending = new Set<Promise<void>>()
   function cancel(replaced = false): boolean {
     let accepted = false
     for (const stop of live) {
@@ -94,17 +97,27 @@ export function createSignInTracker(
       )
     }
   }
+  /** Ends live sign-ins. Waits only for logins whose cancel was accepted, until they end or the limit passes. */
+  async function stop(): Promise<void> {
+    cancel()
+    // A login into WSL cannot end while its share is not answering.
+    await settleWithinMs(Promise.all(ending), STOP_LIMIT_MS)
+  }
   function begin() {
     supersede(true)
+    const loginEnded = Promise.withResolvers<void>()
     let cancelled = false
     let replaced = false
-    let stop: (() => boolean) | null | undefined
+    let stopLogin: (() => boolean) | null | undefined
     function cancelAttempt(byReplacement = false): boolean {
-      if (cancelled || stop === null || stop?.() === false) {
+      if (cancelled || stopLogin === null || stopLogin?.() === false) {
         return false
       }
       cancelled = true
       replaced = byReplacement
+      if (stopLogin) {
+        ending.add(loginEnded.promise)
+      }
       return true
     }
     live.add(cancelAttempt)
@@ -114,7 +127,11 @@ export function createSignInTracker(
       }
     }
     function setCancel(fn: (() => boolean) | null) {
-      stop = fn
+      stopLogin = fn
+      if (!fn) {
+        loginEnded.resolve()
+        ending.delete(loginEnded.promise)
+      }
     }
     async function watch<T>(
       way: Props['way'],
@@ -140,7 +157,7 @@ export function createSignInTracker(
     const end = () => void live.delete(cancelAttempt)
     return { check, setCancel, watch, end, cancel: () => cancelAttempt() }
   }
-  return { begin, cancel, supersede }
+  return { begin, cancel, supersede, stop }
 }
 
 export type PendingSignIn = ReturnType<ReturnType<typeof createSignInTracker>['begin']>

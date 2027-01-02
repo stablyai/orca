@@ -44,7 +44,8 @@ async function killLoginProcessTree(
   child: CodexLoginChild,
   interactiveLogin?: WindowsHostInteractiveLoginSpawn | null
 ): Promise<void> {
-  const pid = interactiveLogin?.getTerminationPid?.() ?? child.pid
+  // Cancelled before the console relays its login, a one-time read would end only the wrapper.
+  const pid = (interactiveLogin && (await interactiveLogin.waitForTerminationPid())) ?? child.pid
   if (
     process.platform === 'win32' &&
     typeof pid === 'number' &&
@@ -77,6 +78,7 @@ export class CodexAccountService {
     () => this.store.getSettings().codexManagedAccounts
   )
   private readonly supersedePendingLogin = this.signIn.supersede
+  readonly stopSignIn = this.signIn.stop
   private readonly identity: CodexAccountIdentity
   private readonly configMirror: CodexConfigMirror
   private readonly managedHomePaths: CodexManagedHomePath

@@ -17,7 +17,7 @@ import {
 import {
   startOrcadAgentSessionRecordStoreOpen,
   stopFailedOrcadStart,
-  stopOrcadStructuredAgentSessions
+  stopOrcadWatchersAndChats
 } from '../orcad/host-lifecycle/orcad-lifecycle'
 import type { BackendServiceCleanup } from './service-composition'
 import { closeRemoteServerUpdater } from '../runtime/hosts/management/remote-server-updater'
@@ -124,23 +124,11 @@ export async function activateBackendRuntime(
   registerCleanup(() => stopOrcadAgentListeners(agentHookServer))
   registerCleanup(() => uninstallHookStatusRepublish())
   registerCleanup(() => uninstallObservedStatusIdentity())
+  // Registered before the final save, so it waits after it; the account cleanup already began the stop.
+  let stopSignIns: (() => Promise<void>) | undefined
+  registerCleanup(() => stopSignIns?.())
   registerCleanup(profileShutdown.finalize)
-  registerCleanup(async ({ reason }) => {
-    // Disposal fences subscriptions synchronously. Let chats stop while watcher children exit.
-    const results = await Promise.allSettled([
-      disposeWatcherProcessAndWait(),
-      stopOrcadStructuredAgentSessions(reason)
-    ])
-    const failures = results.flatMap((result) =>
-      result.status === 'rejected' ? [result.reason] : []
-    )
-    if (failures.length === 1) {
-      throw failures[0]
-    }
-    if (failures.length > 1) {
-      throw new AggregateError(failures, 'backend_service_cleanup_failed')
-    }
-  })
+  registerCleanup(({ reason }) => stopOrcadWatchersAndChats(disposeWatcherProcessAndWait, reason))
   // An update's download, staging and collection must not outlive the host that started them.
   registerCleanup(closeRemoteServerUpdater)
   const { startOrcadDesktopPushService } = await import('../orcad/host-runtime/orcad-desktop-push')
@@ -283,6 +271,7 @@ export async function activateBackendRuntime(
         }
       )
     : { accountLaunch: createAccounts(), desktopTerminal: host.desktopTerminal }
+  stopSignIns = accountLaunch?.stopSignIns
   const { loadAgentSessionClaimSigner } =
     await import('../runtime/agent-session/ownership/agent-session-claim-identity')
   const { createOrcadPairedEnvironmentOptions } =

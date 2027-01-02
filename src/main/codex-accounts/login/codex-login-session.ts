@@ -94,14 +94,14 @@ async function runCodexLoginProcess(
   let hostCodexCommand: string | null = null
   let networkKeys = CODEX_NETWORK_KEYS
   let chatBase: Record<string, string> | null = null
+  const controller = new AbortController()
+  cancellation.setSpawnedCancel(() => {
+    controller.abort(new Error(CODEX_LOGIN_CANCELLED_MESSAGE))
+    return true
+  })
   if (wslInfo) {
-    await assertWslCodexCliAvailable(wslInfo)
+    await waitForPromiseWithSignal(assertWslCodexCliAvailable(wslInfo), controller.signal)
   } else {
-    const controller = new AbortController()
-    cancellation.setSpawnedCancel(() => {
-      controller.abort(new Error(CODEX_LOGIN_CANCELLED_MESSAGE))
-      return true
-    })
     const base = dependencies.resolveBaseEnvironment?.().catch(() => null)
     ;[hostCodexCommand, chatBase] = await waitForPromiseWithSignal(
       Promise.all([resolveCodexCommandAsync(), base ?? null]),

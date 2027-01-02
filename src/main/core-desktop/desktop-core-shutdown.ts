@@ -151,6 +151,10 @@ export function beginDesktopCoreShutdown(
   )
   core.desktopPushService?.stop()
   core.rateLimits?.stop()
+  const signInsEnded = Promise.all([
+    core.claudeAccounts?.stopSignIn(),
+    core.codexAccounts?.stopSignIn()
+  ])
   native.afterPushStopped()
   const { pluginHostShutdown, codexBackfillRecoveryShutdown, structuredAgentSessionShutdown } =
     stopPluginsAndSessions(core, trigger)
@@ -264,6 +268,7 @@ export function beginDesktopCoreShutdown(
   )
   return [
     { name: 'worktree-removals', promise: removalShutdown },
+    { name: 'account-sign-ins', promise: signInsEnded },
     { name: 'state-checkpoint', promise: profileCheckpoint },
     { name: 'daemon', promise: daemonTeardown },
     ...browserJoins,
