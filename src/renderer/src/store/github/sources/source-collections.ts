@@ -47,8 +47,9 @@ const readsSameRepositories = (a: WorkItemsCacheSources, b: WorkItemsCacheSource
 /** Whether the answer came from the repositories this row's source preference asks for. */
 function followsSourcePreference(
   { binding, repo }: Attempt,
-  { sources, issueSourceFellBack }: ListWorkItemsResult<unknown>
+  envelope: ListWorkItemsResult<unknown>
 ): boolean {
+  const sources = envelope.sources
   const preference = repo?.issueSourcePreference
   const origin = sources.originCandidate
   const upstream = sources.upstreamCandidate
@@ -62,7 +63,7 @@ function followsSourcePreference(
   if (preference === 'origin') {
     return isSameRepository(origin, sources.issues) && isSameRepository(origin, sources.prs)
   }
-  const issues = upstream ?? (issueSourceFellBack ? origin : null)
+  const issues = upstream ?? (envelope.issueSourceFellBack ? origin : null)
   return (
     isSameRepository(issues, sources.issues) && isSameRepository(upstream ?? origin, sources.prs)
   )
@@ -186,13 +187,12 @@ export class GitHubSourceCollections extends GitHubSourceOwnership {
   ): boolean {
     const previous = owner.candidates
     const candidates = foldReportedCandidates(previous?.sources, sources)
+    const contradictsEvidence = Object.values(this.evidence).some(
+      (known) =>
+        known.attempt.scope === attempt.scope && !readsSameRepositories(known.sources, sources)
+    )
     const contradictsOwner =
-      !followsPreference ||
-      (previous !== undefined && candidates.contradicted) ||
-      Object.values(this.evidence).some(
-        (known) =>
-          known.attempt.scope === attempt.scope && !readsSameRepositories(known.sources, sources)
-      )
+      !followsPreference || (previous && candidates.contradicted) || contradictsEvidence
     if (attempt.order < owner.order && contradictsOwner) {
       return false
     }
