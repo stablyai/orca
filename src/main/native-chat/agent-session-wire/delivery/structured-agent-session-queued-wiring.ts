@@ -96,8 +96,9 @@ export function wireStructuredAgentSessionQueuedMessages(
         mailJoinsTurn:
           !record ||
           (!approvalModeDiffers &&
-            (ctx.deps.adapter.steeringMode?.(sessionId) ??
-              ctx.deps.agents.capabilities(record.provider)?.steering) !== 'queue' &&
+            (ctx.deps.adapter.takesMailNow?.(sessionId) ||
+              (ctx.deps.adapter.steeringMode?.(sessionId) ??
+                ctx.deps.agents.capabilities(record.provider)?.steering) !== 'queue') &&
             (live.steering.kind === 'codex' && live.steering.writingAnswer ? 'urgent' : true)),
         ...(ctx.deps.adapter.takesSendNow?.(sessionId) ? { takesSendNow: true as const } : {}),
         ...(queueBoundary ? { queueBoundary } : {}),

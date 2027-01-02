@@ -6,6 +6,7 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { botTurns, runtimeBotAutomationSessions } from '../runs/bot-automation-sessions'
 import { botBackgroundUsageLimit } from '../automations/bot-background-usage-limit'
 import { systemBackgroundRunPower } from '../automations/bot-background-run-power'
+import { readStructuredJournal } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { requireStructuredHost } from '../chats/bot-chat-session'
 import { writeInChat } from '../chats/bot-chat-status-line'
 import { lookAroundOffNoteBody } from '#shared/bots/look-around/bot-look-around-off-note'
@@ -38,7 +39,8 @@ export function runtimeLookAroundRunner(runtime: OrcaRuntimeService): BotLookAro
     return existing
   }
   const runner = new BotLookAroundRunner({
-    bots: () => (runtime.parts.bots.records.enabled() ? runtime.parts.bots.records.list() : []),
+    bots: () =>
+      runtime.parts.bots.records.enabled() ? runtime.parts.bots.records.restingHere() : [],
     unsettled: runtime.parts.bots.unsettledBotSessions,
     store: runtime.parts.bots.lookAround,
     hadConversation: async (bot) =>
@@ -50,7 +52,7 @@ export function runtimeLookAroundRunner(runtime: OrcaRuntimeService): BotLookAro
     ...botBackgroundUsageLimit(runtime),
     usageLimitContinues: async (sessionId) => {
       const host = await requireStructuredHost(runtime)
-      const cut = await (await host.journalReads(sessionId)).usageLimitCut()
+      const cut = await readStructuredJournal(host, sessionId, (reads) => reads.usageLimitCut())
       return limitedLookContinuesInItsChat({
         running: botTurns.running(sessionId),
         stillLimited: cut !== null,

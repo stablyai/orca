@@ -1323,7 +1323,6 @@
         "notConnected": "N’était pas connecté",
         "declined": "Refusé",
         "waitingOn": "En attente d’approbation sur {{computer}}",
-        "couldNotReach": "Impossible de joindre {{name}}",
         "waiting": "En attente de réponse"
       },
       "offer": {
@@ -2023,6 +2022,12 @@
       "download": "Téléchargement unique de {{size}} Mo, partagé par les conversations {{agent}} sur l’ordinateur qui exécute cette conversation.",
       "downloadNoSize": "Téléchargement unique, partagé par les conversations {{agent}} sur l’ordinateur qui exécute cette conversation.",
       "downloadShort": "Téléchargement de {{size}} Mo"
+    },
+    "stateCard": {
+      "paused": "{{bot}} ne reçoit aucun message tant que vous ne le reprenez pas.",
+      "unpaired": "{{host}} n’accepte plus ce téléphone.",
+      "savedAt": "Discussion mise à jour : {{time}}",
+      "sentence": "{{text}}. "
     }
   },
   "common": {
@@ -2611,6 +2616,7 @@
       },
       "botRequest": {
         "asked": "Demandé à",
+        "answered": "a répondu",
         "handedTo": "Confié à"
       },
       "clientAsk": {
@@ -4820,10 +4826,11 @@
       "startNoAnswerStep": "Vérifiez s'il est surchargé, puis renvoyez votre message.",
       "startNoAnswerHint": "Sous Linux, son service utilisateur (systemd) ne répond peut-être pas.",
       "startServiceRestarted": "Le service d'arrière-plan d'Orca a redémarré pendant le démarrage de ce chat.",
+      "startModelProviderMissing": "{{agent}} ne trouve pas le fournisseur de modèles de ce chat. Rajoutez-le dans config.toml ou démarrez un nouveau chat.",
       "startServerLog": "Le journal du serveur en dit plus : logs/orcad.trace.ndjson dans le dossier de données d'Orca sur cet ordinateur.",
       "mcpServerFailed": "Échec de connexion au serveur MCP {{server}}. Reconnectez-le ou supprimez-le.",
       "codexSystemHomeMissing": "Le dossier de la connexion Codex CLI était introuvable au démarrage de ce chat. Sur l’ordinateur qui exécute ce chat, ouvrez un terminal avec le même HOME que ce chat et exécutez `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` avec la même installation Codex prise en charge. Une fois que Codex a créé ~/.codex, arrêtez cette commande et relancez le chat.",
-      "conversationOpenElsewhere": "Une autre fenêtre, un autre terminal ou un autre chat Codex maintient cette conversation ouverte. Fermez-la là-bas et réessayez.",
+      "conversationOpenElsewhere": "Ce chat est ouvert dans une autre application, un autre terminal ou un autre chat. Fermez-le là-bas et réessayez.",
       "conversationHeldByOrcaServer": "Le serveur Codex propre à Orca maintient encore cette conversation ouverte. Fermez vos autres chats Codex, attendez environ deux minutes, puis réessayez.",
       "permissionCheckUnavailable": "{{agent}} n’a pas pu vérifier les autorisations d’outils. Certaines actions n’ont pas été exécutées. Vous pouvez continuer dans ce chat.",
       "antigravityAuthUnreachable": "Antigravity n’a pas pu joindre Google pour vérifier votre connexion."
@@ -4861,7 +4868,9 @@
       "itemsNeedYou": "Éléments, {{count}} à traiter",
       "quickCommands": "Commandes rapides",
       "items": "Éléments",
-      "tabsAndFiles": "Onglets et fichiers"
+      "tabsAndFiles": "Onglets et fichiers",
+      "notPaired": "Non appairé",
+      "limitReached": "Limite atteinte"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Historique des agents",
@@ -6813,7 +6822,8 @@
       "connectLinear": "Connecter Linear",
       "source": "Créer dans",
       "linearTeamsEmpty": "Aucune équipe Linear trouvée. Vérifiez la connexion à Linear sur votre ordinateur.",
-      "linearTeamsFailed": "Impossible de charger les équipes Linear."
+      "linearTeamsFailed": "Impossible de charger les équipes Linear.",
+      "draftLoadFailed": "Impossible de charger votre brouillon"
     },
     "workspaceAgentSelection": {
       "blankTerminal": "Terminal vierge"
@@ -10580,6 +10590,7 @@
         "expired": "Le code a expiré.",
         "denied": "La connexion a été annulée sur GitHub.",
         "failed": "Impossible de joindre GitHub.",
+        "notSaved": "Orca n’a pas pu enregistrer le compte.",
         "newCode": "Obtenir un nouveau code",
         "useTitle": "Connecté en tant que @{{login}}",
         "useNote": "Utiliser ce compte pour {{bot}} ?",
@@ -10752,6 +10763,7 @@
       "backToBots": "Retour aux bots",
       "newChat": "Nouveau chat",
       "yourChats": "Vos chats",
+      "backLabel": "Bots",
       "reconnecting": "Reconnexion à l’ordinateur de {{owner}}…"
     },
     "newAgentChatUnavailable": "Indisponible",
@@ -10811,6 +10823,18 @@
       "agentCopies_other": "{{agents}} gardent leurs propres copies des discussions.",
       "agentCopies_many": "{{agents}} gardent leurs propres copies des discussions.",
       "copiesLeft": "Certaines discussions sont peut-être encore dans {{agents}}."
+    },
+    "people": {
+      "title": "Personnes",
+      "admin": "Administrateur",
+      "member": "Membre",
+      "declined": "Refusé",
+      "emailNotSent": "E-mail non envoyé",
+      "invited": "Invité"
+    },
+    "member": {
+      "askAdmin": "Seul un administrateur peut faire cela. Demandez à {{names}}.",
+      "adminOnly": "Seul un administrateur peut faire cela."
     }
   },
   "hostMutation": {

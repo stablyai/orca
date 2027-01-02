@@ -85,7 +85,8 @@ export type BotChatTreeChat = {
    *  it from its own tabs (`withViewerChatTabs`), since the host never sends its tabs to them. Absent
    *  from an older host. */
   tab?: boolean
-  /** A thread the bot started on its own that the owner has not opened yet. */
+  /** A thread the bot started on its own that the owner has not opened yet, or a chat shared with its
+   *  viewer that they have not. */
   unseen?: boolean
   /** A terminal-only automation run, listed as a chat of its own: opening it reveals its terminal. */
   run?: { automationId: string; runId: string; worktreeId?: string; paneKey?: string }
@@ -212,7 +213,12 @@ export type BotChatTranslate = (
 export function chatFoldSummary(t: BotChatTranslate, counts: ChatFoldCounts): string {
   const { waiting, running } = counts
   return [
-    waiting > 0 ? t('bots.chats.needsYouCount', '{{count}} needs you', { count: waiting }) : null,
+    waiting > 0
+      ? t('bots.chats.needsYouCount', '{{count}} need you', {
+          count: waiting,
+          defaultValue_one: '{{count}} needs you'
+        })
+      : null,
     running > 0 ? t('bots.chats.runningCount', '{{count}} running', { count: running }) : null
   ]
     .filter(Boolean)

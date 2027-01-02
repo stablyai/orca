@@ -21,7 +21,6 @@ import { GestureDetector, GestureHandlerRootView } from 'react-native-gesture-ha
 import Animated, { useSharedValue, useAnimatedStyle } from 'react-native-reanimated'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { spacing } from '../../theme/mobile-theme'
-import { SHEET_FLOAT_GAP, spaceUnderSheet } from './bottom-drawer-constants'
 import { AutoHeight } from '../motion/AutoHeight'
 import { SECOND_TAP_MS } from '../motion/sheet-motion-values'
 import {
@@ -30,7 +29,6 @@ import {
   bottomDrawerTravel
 } from './bottom-drawer-drag-motion'
 import { bottomDrawerStylesSheet } from './bottom-drawer-styles'
-import { SheetTopFade } from './sheet-top-fade'
 import { useSheetContentPullDown } from './sheet-content-pull-down'
 import { useShrinkingSheet } from './second-tap-guard'
 import { HoldTapsContext, useTapHold } from './tap-hold'
@@ -94,7 +92,7 @@ export type MountedBottomDrawerProps = {
   fullWidth?: boolean
   /** False leaves the screen behind undimmed, for a sheet whose changes show there. */
   dimsBackground?: boolean
-  /** Floats over the sheet's foot and stays put as it slides (within horizontal safe areas); it pads the bottom safe area itself. */
+  /** Docked full-width below the sheet (within horizontal safe areas); it pads the bottom safe area itself. */
   footer?: ReactNode
   /** Shared by drawers that take each other's place, so the next one carries on from where the last was. */
   position?: DrawerPosition
@@ -130,9 +128,6 @@ export function MountedBottomDrawer({
   const scrollOffsetY = useSharedValue(0)
   const scrollRef = useRef<ScrollViewInstance>(null)
   const [overflows, setOverflows] = useState(false)
-  // Counted: one page's bar can still be leaving as the next comes.
-  const [bars, setBars] = useState(0)
-  const fadesTop = !overflows && bars === 0
   const pagerScroll = useMemo<PagerScroll>(
     () => ({
       offset: scrollOffsetY,
@@ -143,11 +138,7 @@ export function MountedBottomDrawer({
           scrollOffsetY.value = 0
         }
       },
-      setOverflows,
-      holdTop: () => {
-        setBars((count) => count + 1)
-        return () => setBars((count) => count - 1)
-      }
+      setOverflows
     }),
     [scrollOffsetY]
   )
@@ -183,8 +174,8 @@ export function MountedBottomDrawer({
   // Cap/center tablet width while retaining phone’s bottom anchor and drag/keyboard transforms.
   const { isWideLayout, modalMaxWidth } = useWindowLayout()
   const insideModalHost = useBottomDrawerModalHost() !== null
-  const stageHeight = screenHeight
-  const floats = !fillAvailable
+  const footerSpace = footer ? footerHeight : 0
+  const stageHeight = Math.max(0, screenHeight - footerSpace)
   const tapHold = useTapHold()
   const contentTouches = tapHold.held ? 'none' : undefined
   // Registered before the open effect below runs, so the page's first open is on the compositor.
@@ -299,10 +290,10 @@ export function MountedBottomDrawer({
   )
 
   // Content-sized sheets ease to a new height when what they show changes; fill sheets have a fixed one.
-  const belowContent = footer ? footerHeight : spaceUnderSheet(insets.bottom, floats)
+  const belowContent = footer ? 0 : insets.bottom + spacing.lg
   const keysInFill = fillAvailable ? keyboardMove.inset : 0
   const foot = keysInFill > 0 && !footer ? spacing.sm : belowContent
-  // Inside the scroller, so its rows run on to the sheet's lower edge; a footer floats there instead.
+  // Inside the scroller, so its rows run on to the sheet's lower edge.
   const scrolledFoot = contentScrollable && !footer ? foot : 0
   const contentInset = !edgeToEdge && styles.contentInset
   const scrolledInset = [contentInset, { paddingBottom: scrolledFoot }]
@@ -317,7 +308,6 @@ export function MountedBottomDrawer({
   ) : dragContentToDismiss ? (
     <GestureDetector gesture={contentPanGesture} enableContextMenu>
       <Animated.View collapsable={false} style={styles.scrollFrame} pointerEvents={contentTouches}>
-        <SheetTopFade list={scrollRef} enabled={fadesTop} />
         <GestureDetector gesture={scrollGesture} enableContextMenu>
           <Animated.ScrollView
             ref={scrollRef}
@@ -337,20 +327,17 @@ export function MountedBottomDrawer({
       </Animated.View>
     </GestureDetector>
   ) : (
-    <>
-      <SheetTopFade list={scrollRef} enabled={fadesTop} />
-      <ScrollView
-        ref={scrollRef}
-        style={overflows && styles.overflows}
-        contentContainerStyle={scrolledInset}
-        bounces={false}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-        pointerEvents={contentTouches}
-      >
-        {children}
-      </ScrollView>
-    </>
+    <ScrollView
+      ref={scrollRef}
+      style={overflows && styles.overflows}
+      contentContainerStyle={scrolledInset}
+      bounces={false}
+      keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
+      pointerEvents={contentTouches}
+    >
+      {children}
+    </ScrollView>
   )
 
   const sheetMaxHeight = Math.max(0, stageHeight - insets.top - spacing.lg)
@@ -426,7 +413,7 @@ export function MountedBottomDrawer({
               style={styles.backdropPressable}
               disabled={!answersDismiss}
               onPress={({ nativeEvent }) => {
-                const foot = fillAvailable ? 0 : keyboardOffset.value + SHEET_FLOAT_GAP
+                const foot = fillAvailable ? 0 : keyboardOffset.value
                 const { pageX, pageY } = nativeEvent
                 if (
                   !shrinking.covered({
@@ -450,11 +437,14 @@ export function MountedBottomDrawer({
           style={[styles.frame, { paddingLeft: insets.left, paddingRight: insets.right }]}
           pointerEvents="box-none"
         >
-          <View style={styles.anchor} pointerEvents="box-none">
-            {/* The page moves this view, so the footer stays where it is. */}
+          <View
+            style={[styles.anchor, footer ? styles.anchorClipped : null]}
+            pointerEvents="box-none"
+          >
+            {/* The page moves this view, inside the clip, so the sheet still slides behind its footer. */}
             <View
               ref={pageLayers.sheetRef}
-              style={[styles.anchor, floats && styles.floatGap, isWideLayout && styles.anchorWide]}
+              style={[styles.anchor, isWideLayout && styles.anchorWide]}
               pointerEvents="box-none"
             >
               <Animated.View
@@ -464,8 +454,7 @@ export function MountedBottomDrawer({
                 testID="bottom-drawer-sheet"
                 style={[
                   styles.drawer,
-                  fillAvailable ? styles.drawerFill : styles.drawerGlass,
-                  floats && styles.drawerFloating,
+                  fillAvailable ? styles.drawerFill : null,
                   {
                     width: '100%',
                     maxWidth: isWideLayout && !fullWidth ? modalMaxWidth : undefined,
@@ -482,16 +471,12 @@ export function MountedBottomDrawer({
                 }}
               >
                 <HoldTapsContext.Provider value={tapHold.hold}>{body}</HoldTapsContext.Provider>
-                {floats ? null : <View style={styles.bottomExtension} />}
+                <View style={styles.bottomExtension} />
               </Animated.View>
             </View>
           </View>
           {footer ? (
-            <View
-              style={[styles.footer, { paddingLeft: insets.left, paddingRight: insets.right }]}
-              pointerEvents="box-none"
-              onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}
-            >
+            <View onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}>
               {footer}
             </View>
           ) : null}

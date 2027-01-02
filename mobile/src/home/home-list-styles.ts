@@ -18,7 +18,7 @@ const TWO_LINE_ROW_HEIGHT = 60
 export const homeListStylesSheet = themedStyleSheet((colors) => ({
   // Settings' gap between groups, for a group that has no header.
   headinglessGroup: { marginTop: spacing.lg },
-  group: { backgroundColor: colors.sheetGroup, borderRadius: radii.group, overflow: 'hidden' },
+  group: { backgroundColor: colors.sheetGroup, borderRadius: radii.surface, overflow: 'hidden' },
   // Virtualized rows draw the rounded card themselves so long lists stay one FlatList.
   virtualGroupCell: {
     marginHorizontal: spacing.lg,
@@ -43,8 +43,7 @@ export const homeListStylesSheet = themedStyleSheet((colors) => ({
   separator: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.separator,
-    marginLeft: HOME_ROW_TEXT_INSET,
-    marginRight: LIST_ROW_PADDING
+    marginLeft: HOME_ROW_TEXT_INSET
   },
   fullSeparator: { marginLeft: LIST_ROW_PADDING },
   // Top-aligned with the title, so a wrapped detail never pulls the status off it.

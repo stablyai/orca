@@ -8,7 +8,7 @@ import {
   resolveDetectedTuiAgentIds,
   type TuiAgentDetectionCommand
 } from '#shared/agent-launch/catalog/tui-agent-detection-commands'
-import { hydrateShellPathForAgentDetection } from '../command-path/agent-detection-shell-path'
+import { hydrateShellPathForAgentDetection } from './agent-detection-shell-path'
 import { getPreflightWslTarget, type PreflightRuntimeContext } from './preflight-runtime-target'
 import { detectAgentCommandsOnHost } from './agent-command-detection'
 import { normalizeDisabledTuiAgents } from '#shared/agent-launch/catalog/tui-agent-selection'
