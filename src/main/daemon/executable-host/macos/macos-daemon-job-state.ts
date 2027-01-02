@@ -201,17 +201,18 @@ export async function releaseMacDaemonJob(
 const slotService = (userDataPath: string, suffix?: string): string =>
   `gui/${process.getuid?.()}/${macDaemonJobLabel(userDataPath, PROTOCOL_VERSION, suffix)}`
 
-/** The first free slot, else one whose job never ran (a launch releases it only if it stays so), else null. */
-async function findFreeMacDaemonSlot<T extends string | undefined>(
+/** Free slots in order, then those whose job never ran (a launch releases one only if it stays so). */
+async function listUsableMacDaemonSlots<T extends string | undefined>(
   userDataPath: string,
   slots: readonly T[]
-): Promise<{ suffix: T } | null> {
+): Promise<T[]> {
   const states = await Promise.all(
     slots.map((slot) => readMacDaemonStartupJobState(slotService(userDataPath, slot)))
   )
-  const free = states.findIndex((state) => state === 'missing' || state === 'stopped')
-  const index = free === -1 ? states.indexOf('starting') : free
-  return index === -1 ? null : { suffix: slots[index] }
+  return [
+    ...slots.filter((_, index) => states[index] === 'missing' || states[index] === 'stopped'),
+    ...slots.filter((_, index) => states[index] === 'starting')
+  ]
 }
 
 /** Returns null if no slot of this role is free. */
@@ -223,23 +224,30 @@ export async function pickStagedMacDaemonLabelSuffix(
   if (process.platform !== 'darwin' || typeof process.getuid !== 'function') {
     return { suffix: slots[1] }
   }
-  return findFreeMacDaemonSlot(userDataPath, slots)
+  const usable = await listUsableMacDaemonSlots(userDataPath, slots)
+  return usable.length > 0 ? { suffix: usable[0] } : null
 }
 
-/** Takes a slot beside an occupied plain label, waiting until `waitUntilMs` for one to be released. */
+/**
+ * Takes a slot beside an occupied plain label, waiting until `waitUntilMs` for one to be released.
+ * A slot launchd won't release is skipped while `launchByMs` leaves time to try another.
+ */
 export async function releaseMacStandbySlot(
   userDataPath: string,
   waitUntilMs: number,
+  launchByMs: number,
   isCanceled: () => boolean
 ): Promise<MacPrimaryStandbySlot | null> {
   const standbys = MAC_PRIMARY_SLOTS.filter(isMacPrimaryStandbySlot)
   for (;;) {
-    const slot = (await findFreeMacDaemonSlot(userDataPath, standbys))?.suffix
-    if (
-      slot &&
-      (await releaseMacDaemonJob(slotService(userDataPath, slot), Date.now(), isCanceled))
-    ) {
-      return slot
+    const usable = await listUsableMacDaemonSlots(userDataPath, standbys)
+    for (const [index, slot] of usable.entries()) {
+      if (isCanceled() || (index > 0 && Date.now() >= launchByMs)) {
+        return null
+      }
+      if (await releaseMacDaemonJob(slotService(userDataPath, slot), Date.now(), isCanceled)) {
+        return slot
+      }
     }
     if (isCanceled() || Date.now() >= waitUntilMs) {
       return null

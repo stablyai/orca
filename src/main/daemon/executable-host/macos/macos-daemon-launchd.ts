@@ -237,6 +237,7 @@ export async function launchMacDaemonJob(
     const standby = await jobState.releaseMacStandbySlot(
       options.userDataPath,
       standbyByMs,
+      prepareByMs,
       canceled
     )
     if (!standby) {
