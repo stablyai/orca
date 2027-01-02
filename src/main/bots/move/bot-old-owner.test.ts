@@ -346,6 +346,48 @@ describe('a bot that gets a new owner on the same computer', () => {
     ]).toEqual([2, 1])
   })
 
+  it('is never at work for a third account, and its old owner’s only while it surely is theirs', async () => {
+    const { id, cloud, owners, again, rests, signIn } = await office()
+    await signIn()
+    await vi.waitFor(() => expect(again).toHaveLength(1))
+    // The cloud said `not_yet`.
+    expect(owners.of(id)?.phase).toBe('said')
+    const over = async (account: string, to: string) => {
+      cloud.account = account
+      const signedIn = await owners.begin({ ...MAYA, to }, [id])
+      await signedIn(false)
+      await here(owners)
+    }
+    await over('ben', 'cleo')
+    expect([rests(), owners.of(id)?.to]).toEqual([true, 'lea'])
+
+    // It gave it and nobody heard; what it says before it looks for that settles nothing.
+    cloud.answer = no(null, null)
+    cloud.account = 'lea'
+    owners.settle()
+    await vi.waitFor(() => expect(owners.of(id)?.phase).toBe('asked'))
+    for (const error of ['team_not_active', 'not_found', 'invalid_request']) {
+      cloud.answer = no(403, error)
+      cloud.account = 'lea'
+      const asked = cloud.asked.length
+      owners.settle()
+      await vi.waitFor(() => expect(cloud.asked.length).toBeGreaterThan(asked))
+      cloud.account = 'maya'
+      await here(owners)
+      expect([rests(), owners.of(id)?.phase]).toEqual([true, 'asked'])
+    }
+    // This it says after.
+    cloud.answer = no(409, 'not_offered')
+    cloud.account = 'lea'
+    owners.settle()
+    await vi.waitFor(() => expect(owners.of(id)?.phase).toBe('rests'))
+    await over('ben', 'cleo')
+    expect([rests(), owners.of(id)?.to]).toEqual([true, 'lea'])
+    cloud.account = 'maya'
+    owners.settle()
+    await vi.waitFor(() => expect(rests()).toBe(false))
+  })
+
   it('goes on resting when a change can’t be saved, and tries that again', async () => {
     const { id, store, cloud, owners, again, holder, rests, signIn } = await office()
     cloud.answer = YES
