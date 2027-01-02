@@ -10,7 +10,10 @@ import {
   type QueuedMessageTestRig
 } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
-import type { StructuredAgentSessionAdmitFreshInput } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
+import {
+  commitInputDecision,
+  type StructuredAgentSessionAdmitFreshInput
+} from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import { ClaudeControlRequestError } from '../../sdk-transport/claude-agent-sdk-control-requests'
 import { openClaudeSessionHarness } from './claude-steer-handoff.test-support'
 
@@ -187,7 +190,7 @@ it('moves a command called, or called and reported, while the message is let in'
     chat.begin('one')
     chat.report('one')
     chat.begin('two')
-    return enqueue('own', true)
+    return letIn(enqueue)
   })
   expect(chat.got()).toEqual([['first', 'next']])
   expect(chat.claude.moved).toEqual(['one'])
@@ -195,7 +198,8 @@ it('moves a command called, or called and reported, while the message is let in'
   expect(chat.claude.moved).toEqual(['one', 'two'])
 })
 
-const letIn: StructuredAgentSessionAdmitFreshInput = async (enqueue) => enqueue('own', true)
+const letIn: StructuredAgentSessionAdmitFreshInput = async (enqueue) =>
+  commitInputDecision(enqueue('own', true))
 
 it('lets text end whole and moves a command that follows it', async () => {
   const chat = await working()
@@ -271,7 +275,7 @@ it('moves nothing for a message that was never written', async () => {
   chat.begin('one')
   await expect(dispatchWith(chat, async () => ({ kind: 'acquire' }))).rejects.toThrow()
   chat.claude.failNextWrite(() => chat.report('one'))
-  await expect(dispatchWith(chat, async (enqueue) => enqueue('own', true))).resolves.toMatchObject({
+  await expect(dispatchWith(chat, letIn)).resolves.toMatchObject({
     state: 'rejected'
   })
   expect(chat.got()).toEqual([])

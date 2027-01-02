@@ -21770,6 +21770,7 @@
       "ZoomOverlay": {
         "uiZoom": "界面缩放",
         "editorZoom": "编辑器缩放",
+        "chatZoom": "聊天缩放",
         "terminalZoom": "终端缩放"
       },
       "issueCopy": {
@@ -22331,7 +22332,7 @@
         "mcpServerFailed": "无法连接到 {{server}} MCP 服务器。请重新连接或将其移除。",
         "codexSystemHomeMissing": "启动此聊天时，找不到 “Codex CLI 登录”的文件夹。请在运行此聊天的电脑上打开终端，确保 HOME 与此聊天一致，并使用同一个受支持的 Codex 安装运行 `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server`。等 Codex 创建 ~/.codex 后，停止该命令并重试聊天。",
         "autoPermissionUnavailable": "{{agent}} 在这台电脑或此账户上不提供“替我批准”。请选择其他权限，然后重新发送消息。",
-        "conversationOpenElsewhere": "另一个 Codex 窗口、终端或聊天正在打开此对话。请先在那里关闭后再重试。",
+        "conversationOpenElsewhere": "此聊天已在其他应用、终端或聊天中打开。请先在那里关闭后再重试。",
         "conversationHeldByOrcaServer": "Orca 内置的 Codex 服务器仍占用着此对话。请关闭其他 Codex 聊天，等待约两分钟后重试",
         "sessionSignInChanged": "登录设置已更改，因此此聊天将在新的 Antigravity 对话中继续。",
         "sessionModels": "Antigravity 的可用模型与此聊天之前的对话不匹配，因此将在新对话中继续。",
@@ -23733,6 +23734,7 @@
       "botRequest": {
         "notSentTo": "未发送给",
         "asked": "已询问",
+        "answered": "已回答",
         "handedTo": "已交给",
         "paused": "{{bot}} 已暂停",
         "botsOff": "Bots 已关闭",
@@ -23772,7 +23774,7 @@
       "fork": {
         "action": "从此回复创建分支",
         "lockedAction": "创建聊天分支",
-        "lockedHint": "或者从最后一条回复创建分支，然后在新聊天中发送你的消息。",
+        "lockedHint": "此聊天已在其他应用、终端或聊天中打开。请在那里关闭，或创建分支。",
         "pending": "正在为此聊天创建分支…",
         "checking": "正在检查是否可以为此聊天创建分支…",
         "tooltip": "从此回复创建分支。新聊天将包含本轮结束前的完整回复",
@@ -24457,7 +24459,7 @@
         "notConnected": "未连接",
         "pairedComputer": "已配对的计算机",
         "waitingForYou": "等待你处理",
-        "waitingOn": "正在等待 {{computer}} 上的批准"
+        "waitingForApproval": "正在等待批准"
       },
       "automationSaved": {
         "resultsInRuns": "结果留在每次运行中",
@@ -36686,7 +36688,8 @@
       "everyone": "所有拥有 {{name}} 的人",
       "note": "他们可以阅读全部内容并在其中发言。",
       "share": "共享聊天",
-      "failed": "无法更改此聊天的共享对象"
+      "failed": "无法更改此聊天的共享对象",
+      "ended": "“{{title}}”已不再与你共享。"
     }
   },
   "speechModelUpdate": {
