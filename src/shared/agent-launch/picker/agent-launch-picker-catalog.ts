@@ -217,7 +217,7 @@ function withLegacyModels(agent: TuiAgent, models: AgentPickerModel[]): AgentPic
         ? {
             ...model,
             efforts,
-            ...(defaultEffort !== undefined ? { defaultEffort } : {})
+            ...(defaultEffort !== undefined ? { defaultEffort } : { defaultEffort: undefined })
           }
         : model
     return hidden.has(model.id)
