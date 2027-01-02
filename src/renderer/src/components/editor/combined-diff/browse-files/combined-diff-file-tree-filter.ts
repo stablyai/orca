@@ -21,6 +21,7 @@ import {
 
 export const NO_EXTENSION_KEY = '(no extension)'
 const COMBINED_DIFF_FILE_TREE_QUERY_MAX_BYTES = 2 * 1024
+const SEARCH_WORD_SEPARATOR = /\s+/
 
 function isCombinedDiffFileTreeQueryTooLarge(
   query: string,
@@ -64,8 +65,14 @@ export function getCombinedDiffFileTreeEntriesMatchingStaticFilters({
   if (isCombinedDiffFileTreeQueryTooLarge(query)) {
     return []
   }
-  const composedQuery = toComposedSearchQuery(foldSearchText(query.trim()))
-  const hasQuery = composedQuery.lower.length > 0
+  const trimmedQuery = query.trim()
+  const words =
+    trimmedQuery.length === 0
+      ? []
+      : [...new Set(foldSearchText(trimmedQuery).split(SEARCH_WORD_SEPARATOR))]
+          .filter(Boolean)
+          .map(toComposedSearchQuery)
+  const hasQuery = words.length > 0
   if (!hasQuery && excludedExtensions.size === 0) {
     return entries
   }
@@ -73,7 +80,11 @@ export function getCombinedDiffFileTreeEntriesMatchingStaticFilters({
     if (excludedExtensions.size > 0 && excludedExtensions.has(getEntryExtension(entry))) {
       return false
     }
-    return !hasQuery || includesComposedSearchText(getEntrySearchText(entry), composedQuery)
+    if (!hasQuery) {
+      return true
+    }
+    const searchText = getEntrySearchText(entry)
+    return words.every((word) => includesComposedSearchText(searchText, word))
   })
 }
 
