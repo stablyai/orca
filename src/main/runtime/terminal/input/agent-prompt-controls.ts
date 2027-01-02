@@ -76,7 +76,7 @@ export function createAgentPromptControls(
       getActivity: readActivity,
       isEarlierPromptTurn: (...args) => correlation.isEarlierPromptTurn(...args),
       isStopRequested: (ptyId) => ptyHost.isPtyStopRequested(ptyId),
-      blocksMail: (ptyId) => inputHolds.blocksMail(ptyId),
+      canPressAgain: (ptyId) => inputHolds.canResumeDeferredEnter(ptyId),
       getLifecycleSignal: (ptyId) => records.ptyGenerations.signal(ptyId),
       assertForegroundBeforeEnter: (ptyId) => mail().mailForeground.assertBeforeEnter(ptyId),
       readSubmitInput: (ptyId) => readAgentSubmitInput({ host, records, agents }, ptyId),

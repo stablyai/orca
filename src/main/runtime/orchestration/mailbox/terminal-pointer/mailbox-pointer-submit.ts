@@ -227,7 +227,10 @@ function terminalReadyForEnter(
       deferUnreadableEnter(deps, input, outcome)
       return null
     }
-    if (composerState === 'missing') {
+    const typedOver =
+      composerState === 'unrecognized' &&
+      deps.readTypedInputRevision(ptyId) !== input.flight.typedInputRevisionAtWrite
+    if (composerState === 'missing' || typedOver) {
       // Staged notice no longer owns the composer (cleared or replaced by a draft): release
       // without pressing Enter or stamping delivered_at so redrive handles admission safely.
       outcome.clear = 'redrive'

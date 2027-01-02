@@ -13,7 +13,60 @@ const TERMINAL_POINTER_REPORTS_ONLY_RE = /^(?:\u001b\[<\d+;\d+;\d+[Mm]|\u001b\[M
 const TERMINAL_HOVER_OR_WHEEL_REPORTS_ONLY_RE =
   /^(?:\u001b\[<(?:35|39|43|47|51|55|59|6[3-9]|[78]\d|9[0-5]);\d+;\d+[Mm]|\u001b\[M[CGKOSW[_`-\u007f][\s\S]{2})+$/
 const TERMINAL_REPORT_AT_OFFSET_RE = /\u001b\[(?:[IO]|<\d+;\d+;\d+[Mm]|M[\s\S]{3})/y
+const KITTY_ENTER_AT_END_RE = /\u001b\[(?:13|57414)(?:;1(?::1)?)?u$/
+const KEY_RELEASE_AT_OFFSET_RE = /\u001b\[[\d;:]*:3[u~A-FHPQS]/y
+// Keys that only move through an agent's question; the rest may be the start of a draft.
+const QUESTION_MOVE_RE = /^(?:\u001b[[O](?:1;1:2)?[ABCD]|\t|\u001b\[Z)+$/
 /* oxlint-enable no-control-regex */
+
+/** The keys a person pressed in the payload, without reports, replies and key releases. */
+export function typedTerminalKeys(payload: string): string {
+  if (!payload.includes('\u001b')) {
+    return payload
+  }
+  let keys = ''
+  let offset = 0
+  while (offset < payload.length) {
+    if (payload.charCodeAt(offset) === 0x1b) {
+      TERMINAL_REPORT_AT_OFFSET_RE.lastIndex = offset
+      if (TERMINAL_REPORT_AT_OFFSET_RE.test(payload)) {
+        offset = TERMINAL_REPORT_AT_OFFSET_RE.lastIndex
+        continue
+      }
+      KEY_RELEASE_AT_OFFSET_RE.lastIndex = offset
+      if (KEY_RELEASE_AT_OFFSET_RE.test(payload)) {
+        offset = KEY_RELEASE_AT_OFFSET_RE.lastIndex
+        continue
+      }
+      const queryEnd = terminalQueryReplyEnd(payload, offset)
+      if (queryEnd > offset) {
+        offset = queryEnd
+        continue
+      }
+    }
+    const next = payload.indexOf('\u001b', offset + 1)
+    keys += payload.slice(offset, next === -1 ? payload.length : next)
+    offset = next === -1 ? payload.length : next
+  }
+  return keys
+}
+
+export function endsWithTypedEnter(keys: string): boolean {
+  if (keys.endsWith('\r')) {
+    return !keys.endsWith('\u001b\r')
+  }
+  return keys.endsWith('u') && KITTY_ENTER_AT_END_RE.test(keys)
+}
+
+export function questionKeyKind(keys: string): 'answer' | 'move' | 'character' | null {
+  if (endsWithTypedEnter(keys) || /^[1-9yn ]+$/i.test(keys)) {
+    return 'answer'
+  }
+  if (QUESTION_MOVE_RE.test(keys)) {
+    return 'move'
+  }
+  return /^[!-~]$/.test(keys) ? 'character' : null
+}
 
 export function isTerminalFocusReportOnly(payload: string): boolean {
   return TERMINAL_FOCUS_REPORTS_ONLY_RE.test(payload)

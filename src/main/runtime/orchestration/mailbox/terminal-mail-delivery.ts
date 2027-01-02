@@ -1,3 +1,4 @@
+import { isTypingUndrawn } from '../../terminal/wait/terminal-delivery-hold'
 import type { TerminalTurnStopTarget } from '../../terminal/stop/terminal-turn-stops'
 import {
   AntigravityMailAnnouncementDismissals,
@@ -44,7 +45,19 @@ export class TerminalMailDelivery {
       readTextOutputAt: (ptyId) => records.ptysById.get(ptyId)?.lastTextOutputAt,
       readOutputClockAt: (ptyId) => agents.reattachedAgentStatus.readOutputClockAt(ptyId),
       subscribeToData: (ptyId, listener) => output.subscribeToTerminalData(ptyId, listener),
-      requestRepaint: (ptyId) => agents.reattachedAgentStatus.requestRepaint(ptyId),
+      requestRepaint: (ptyId) => {
+        if (
+          isTypingUndrawn(
+            records.terminalRunFacts,
+            ptyId,
+            agents.reattachedAgentStatus.readOutputClockAt(ptyId)
+          )
+        ) {
+          void deps.ptyHost.ptyController?.requestRepaint?.(ptyId)
+          return
+        }
+        agents.reattachedAgentStatus.requestRepaint(ptyId)
+      },
       requestProviderScreen: (ptyId, onScreen) =>
         screens.trustedScreens.requestForDelivery(ptyId, onScreen),
       hasDeliverableMail: (ptyId, reserved) => this.hasDeliverableMail(ptyId, reserved),

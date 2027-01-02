@@ -1,6 +1,7 @@
 import { rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { afterEach, expect, it, vi } from 'vitest'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import {
   createBoundRun,
   createDatabase,
@@ -8,6 +9,7 @@ import {
   driveToLiveIdle,
   insertDirectRunMessage,
   isMailboxPointer,
+  PANE_KEY,
   pointerCount,
   PTY_ID,
   temporaryDirectories,
@@ -57,12 +59,11 @@ async function deliverToCodex(options: {
     id: PTY_ID,
     incarnationId: 'mailbox-incarnation'
   })
-  let sequence = 10
   const paint = (draft: string) =>
     runtime.parts.ingestion.onPtyData(
       PTY_ID,
       `\x1b[H\x1b[2J\x1b[1m›\x1b[0m ${draft}\x1b7\r\n\r\n  gpt-5.4 high · ~/repo\x1b8`,
-      sequence++
+      Date.now()
     )
   let enters = 0
   let unreadable: { mockRestore: () => void } | undefined
@@ -92,7 +93,7 @@ async function deliverToCodex(options: {
       await vi.advanceTimersByTimeAsync(20_000)
       if (options.worksMeanwhile) {
         // An error on the way of terminal output would end Orca.
-        runtime.parts.ingestion.onPtyData(PTY_ID, '\x1b]0;Codex working\x07', sequence++)
+        runtime.parts.ingestion.onPtyData(PTY_ID, '\x1b]0;Codex working\x07', Date.now())
         await driveToLiveIdle(runtime)
       }
       if (options.clearsMeanwhile) {
@@ -156,4 +157,110 @@ it('types a notice again that the user deleted while a full disk kept it from it
     enters: 1,
     reported: 0
   })
+})
+
+it('does not press Enter over text typed on an unrecognized prompt while a full disk held Enter, but still submits after a question answer', async () => {
+  for (const mode of ['draft', 'question'] as const) {
+    vi.useFakeTimers()
+    const db = createDatabase(`orca-notice-full-disk-${mode}-`)
+    let hookRows: AgentStatusIpcPayload[] = []
+    const { runtime, write } = await createRuntime(db, {
+      launchAgent: 'droid',
+      foregroundProcess: 'droid',
+      size: { cols: 200, rows: 40 },
+      getAgentStatusSnapshot: () => hookRows,
+      foregroundObservation: { foregroundKind: 'non-shell', processName: 'droid' }
+    })
+    const facts = runtime.parts.records.terminalRunFacts
+    facts.recordSpawnCommit({ id: PTY_ID, incarnationId: 'mailbox-incarnation' })
+    const sent: string[] = []
+    let box = ''
+    const paint = (text: string) => {
+      box = text
+      runtime.parts.ingestion.onPtyData(
+        PTY_ID,
+        `\x1b[H\x1b[2J\x1b[21;1H| > ${text}\x1b[22;${text.length + 5}H`,
+        Date.now()
+      )
+    }
+    const setStatus = (state: 'working' | 'waiting' | 'done') => {
+      if (state !== 'waiting') {
+        runtime.parts.ingestion.onPtyData(
+          PTY_ID,
+          `\x1b]0;droid ${state === 'done' ? 'ready' : 'working'}\x07`,
+          Date.now()
+        )
+      }
+      hookRows = [
+        {
+          paneKey: PANE_KEY,
+          terminalHandle: TERMINAL_HANDLE,
+          connectionId: null,
+          agentType: 'droid',
+          state,
+          prompt: '',
+          receivedAt: Date.now(),
+          stateStartedAt: Date.now()
+        }
+      ]
+    }
+    write.mockImplementation((_ptyId: string, data: string) => {
+      if (isMailboxPointer(data)) {
+        paint(box + data)
+      } else if (data === '\r') {
+        sent.push(box)
+        paint('')
+      }
+      return true
+    })
+    try {
+      await runtime.parts.queries.listTerminals()
+      paint('')
+      setStatus('done')
+      await vi.advanceTimersByTimeAsync(4_000)
+
+      db.db.exec(`CREATE TRIGGER full_disk BEFORE ${NOTICE_STEP} (3, 0)
+        BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END;`)
+      const run = createBoundRun(db, `Full disk ${mode}`)
+      const message = insertDirectRunMessage(db, run.id, 'Mail')
+      runtime.parts.mail.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(pointerCount(write)).toBe(1)
+
+      if (mode === 'draft') {
+        facts.recordInput(PTY_ID, 'driving', 'please do not deploy unless')
+        paint('please do not deploy unless')
+      } else {
+        setStatus('waiting')
+        await vi.advanceTimersByTimeAsync(3_000)
+        facts.recordInput(PTY_ID, 'driving', '1')
+        paint(box)
+        await vi.advanceTimersByTimeAsync(500)
+        setStatus('done')
+      }
+      await vi.advanceTimersByTimeAsync(5_000)
+      db.db.exec('DROP TRIGGER full_disk')
+      await vi.advanceTimersByTimeAsync(40_000)
+
+      if (mode === 'draft') {
+        expect(sent).toEqual([])
+        expect(db.inbox.getMessageById(message.id)?.delivered_at).toBeNull()
+        facts.recordInput(PTY_ID, 'driving', '\r')
+        paint('')
+        await vi.advanceTimersByTimeAsync(10_000)
+        expect(pointerCount(write)).toBe(2)
+        expect(sent).toHaveLength(1)
+        expect(sent.some((s) => s.includes('please do not deploy unless'))).toBe(false)
+        expect(db.inbox.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
+      } else {
+        expect(pointerCount(write)).toBe(1)
+        expect(sent).toHaveLength(1)
+        expect(db.inbox.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
+      }
+    } finally {
+      db.close()
+      vi.clearAllTimers()
+      vi.useRealTimers()
+    }
+  }
 })

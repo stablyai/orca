@@ -77,10 +77,9 @@ describe('Deferred mail Enter composer ownership verification (STA-23136)', () =
     })
     try {
       await runtime.parts.queries.listTerminals()
-      let seq = 1
-      runtime.parts.ingestion.onPtyData(PTY_ID, agyComposer(), seq)
+      runtime.parts.ingestion.onPtyData(PTY_ID, agyComposer(), Date.now())
       await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
-      await vi.advanceTimersByTimeAsync(4_000)
+      await vi.advanceTimersByTimeAsync(6_000)
 
       const run = createBoundRun(db, 'Deferred agy Enter vs paused user draft')
       const message = insertDirectRunMessage(db, run.id, 'Do not submit user draft')
@@ -91,13 +90,13 @@ describe('Deferred mail Enter composer ownership verification (STA-23136)', () =
       expect(enterCount(write)).toBe(0)
 
       // Open a permission prompt before Enter fires so the flight defers.
-      runtime.parts.ingestion.onPtyData(PTY_ID, promptFrame(), ++seq)
+      runtime.parts.ingestion.onPtyData(PTY_ID, promptFrame(), Date.now())
       await vi.advanceTimersByTimeAsync(1_000)
       expect(enterCount(write)).toBe(0)
 
       // Prompt clears and the user replaces the composer with their own draft, then pauses > 1.5 s.
       runtime.parts.records.terminalRunFacts.recordInput(PTY_ID, 'driving', 'please refactor auth')
-      runtime.parts.ingestion.onPtyData(PTY_ID, agyComposer('please refactor auth'), ++seq)
+      runtime.parts.ingestion.onPtyData(PTY_ID, agyComposer('please refactor auth'), Date.now())
       await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
       await vi.advanceTimersByTimeAsync(10_000)
 
@@ -115,15 +114,15 @@ describe('Deferred mail Enter composer ownership verification (STA-23136)', () =
       // Once the user submits/clears their draft, the armed recheck stages and submits the unread mail cleanly.
       write.mockImplementation((_ptyId: string, data: string) => {
         if (isMailboxPointer(data)) {
-          runtime.parts.ingestion.onPtyData(PTY_ID, agyComposer(data.trim()), ++seq)
+          runtime.parts.ingestion.onPtyData(PTY_ID, agyComposer(data.trim()), Date.now())
         } else if (data === '\r') {
-          runtime.parts.ingestion.onPtyData(PTY_ID, agyComposer(), ++seq)
+          runtime.parts.ingestion.onPtyData(PTY_ID, agyComposer(), Date.now())
         }
         return true
       })
-      runtime.parts.ingestion.onPtyData(PTY_ID, agyComposer(), ++seq)
+      runtime.parts.ingestion.onPtyData(PTY_ID, agyComposer(), Date.now())
       await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
-      await vi.advanceTimersByTimeAsync(4_000)
+      await vi.advanceTimersByTimeAsync(6_000)
 
       expect(pointerCount(write)).toBe(2)
       expect(enterCount(write)).toBe(1)

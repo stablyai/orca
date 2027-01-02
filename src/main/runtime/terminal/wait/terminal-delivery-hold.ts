@@ -6,6 +6,7 @@ import {
   agentComposerHoldsUnsentText,
   composerDraftCursor
 } from '../input/agent-composer-unsent-text'
+import { readRecognizedAgentComposerDraftFromContext } from '../input/agent-composer-draft-reader'
 import type { TerminalRunFactsRegister } from '../lifecycle/terminal-run-facts'
 import type { RuntimeHeadlessTerminal } from '../records/runtime-terminal-state-records'
 import type { AntigravityDeliveryScreenHold } from './antigravity-mail-screen-guard'
@@ -28,9 +29,24 @@ function wasLastTextTypedByUser(facts: TerminalRunFactsRegister, ptyId: string):
   return typedAt !== null && typedAt === facts.readLastTextInputAt(ptyId)
 }
 
-export function isPtyActivelyTyping(facts: TerminalRunFactsRegister, ptyId: string): boolean {
+export function isPtyActivelyTyping(
+  facts: TerminalRunFactsRegister,
+  ptyId: string,
+  outputAt: number | null
+): boolean {
   const lastTypedAt = facts.readLastTypedInputAt(ptyId)
-  return lastTypedAt !== null && Date.now() - lastTypedAt < ACTIVE_TYPING_HOLD_MS
+  return (
+    (lastTypedAt !== null && Date.now() - lastTypedAt < ACTIVE_TYPING_HOLD_MS) ||
+    isTypingUndrawn(facts, ptyId, outputAt)
+  )
+}
+
+export function isTypingUndrawn(
+  facts: TerminalRunFactsRegister,
+  ptyId: string,
+  outputAt: number | null
+): boolean {
+  return facts.isPersonTyping(ptyId) && (outputAt ?? 0) < (facts.readLastTypedInputAt(ptyId) ?? 0)
 }
 
 /** An unsent draft would be submitted with the injected text. One the person typed holds while it
@@ -41,6 +57,8 @@ export function evaluatePtyDeliveryHold(args: {
   awaitingUserInput?: boolean
   screenHold?: PtyInputHold
   facts: TerminalRunFactsRegister
+  outputAt: number | null
+  providerReadsComposer: () => boolean
   state: RuntimeHeadlessTerminal | null
   hydrationPending: boolean
   agent: TerminalAgent | null
@@ -58,7 +76,7 @@ export function evaluatePtyDeliveryHold(args: {
     return args.screenHold
   }
   const { ptyId, facts, state } = args
-  if (isPtyActivelyTyping(facts, ptyId)) {
+  if (isPtyActivelyTyping(facts, ptyId, args.outputAt)) {
     return 'draft'
   }
   const cursor = composerDraftCursor(
@@ -98,6 +116,20 @@ export function evaluatePtyDeliveryHold(args: {
       : args.providerHoldsTypedText?.() === true) &&
     !args.showsOwnMailNotice?.()
   ) {
+    return 'draft'
+  }
+  const readsComposer = (): boolean =>
+    args.reportedDraft === false ||
+    (args.agent === 'cursor'
+      ? readCursorAgentTypedDraft(cursor) === ''
+      : state
+        ? readRecognizedAgentComposerDraftFromContext(
+            cursor,
+            args.agent,
+            args.agent === 'antigravity'
+          ) !== null
+        : args.providerReadsComposer())
+  if (facts.isPersonTyping(ptyId) && !readsComposer()) {
     return 'draft'
   }
   const holdSince = drivingInputAt ?? unattributedSince

@@ -98,6 +98,8 @@ describe.each([false, true])('MiniMax Code delivery hold, hidden cursor %s (#629
       live: evaluatePtyDeliveryHold({
         ptyId: 'pty-1',
         facts,
+        outputAt: 6_000,
+        providerReadsComposer: () => false,
         state,
         hydrationPending: false,
         agent: 'minimax-code'

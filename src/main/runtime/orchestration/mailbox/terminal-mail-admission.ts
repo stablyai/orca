@@ -128,6 +128,11 @@ export class TerminalMailAdmission {
       ptyId,
       screenHold: input.terminalInputHolds.readForDelivery(ptyId, agent),
       facts: records.terminalRunFacts,
+      outputAt: this.deps.agents.reattachedAgentStatus.readOutputClockAt(ptyId),
+      providerReadsComposer: () =>
+        ['matched', 'missing'].includes(
+          input.heldPromptDrafts.verifyDeferredMailPointer(ptyId, '')
+        ),
       state: screens.terminalScreens.wholeModel(ptyId),
       hydrationPending: screens.isHydrating(ptyId),
       agent,
