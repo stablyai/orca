@@ -6,7 +6,8 @@ import type { DirEntry } from '#shared/file-listing/directory-entry'
 import type { FilesystemPathFlavor } from '#shared/file-access/filesystem-path-flavor'
 
 function resolveServerBrowsePath(pathValue: string): string {
-  const trimmed = pathValue.trim() || '~'
+  // A folder name can end in a space.
+  const trimmed = pathValue.trimStart() || '~'
   if (trimmed.includes('\0')) {
     throw new Error('Path cannot contain null bytes')
   }

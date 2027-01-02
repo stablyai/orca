@@ -1,7 +1,6 @@
 import type { RuntimeServerDirectoryListing } from '#shared/rpc-contract/filesystem/file-rpc-results'
 import { sortDirEntries } from '#shared/file-listing/file-name-sort'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
-import { isMissingRuntimePathError } from '../metadata/runtime-file-metadata-client'
 
 export async function browseRuntimeServerDirectory(
   environmentId: string,
@@ -31,11 +30,7 @@ export async function withoutStrayTrailingSpaceOnHost(
     // Hosts trim the path they list; the final separator keeps the space inside it.
     await browseRuntimeServerDirectory(environmentId, `${path}/`, { wake: true })
     return path
-  } catch (error) {
-    // A folder that is there but could not be read must not become another one.
-    if (!isMissingRuntimePathError(error)) {
-      throw error
-    }
+  } catch {
     return trimmed
   }
 }

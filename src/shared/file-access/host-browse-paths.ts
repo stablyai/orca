@@ -88,11 +88,6 @@ export function joinHostBrowsePath(
   return resolvedPath === '/' ? `/${name}` : `${resolvedPath}/${name}`
 }
 
-/** A host trims the path it is asked to list; a final separator keeps a folder name's own trailing space. */
-export function exactHostBrowsePath(path: string): string {
-  return /\s$/.test(path) ? `${path}/` : path
-}
-
 export function parentHostBrowsePath(
   p: string,
   pathFlavor: FilesystemPathFlavor = 'posix'

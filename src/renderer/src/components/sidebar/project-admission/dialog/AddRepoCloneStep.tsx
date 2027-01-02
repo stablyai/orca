@@ -5,7 +5,6 @@ import { DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/di
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
-import { exactHostBrowsePath } from '#shared/file-access/host-browse-paths'
 import { RemoteFileBrowser } from '../../host-path-browser/RemoteFileBrowser'
 import type { CloneFolderOverride } from '../clone-folder/use-clone-folder-override'
 import { CloneFolderNameField } from '../clone-folder/CloneFolderNameField'
@@ -91,8 +90,8 @@ export function CloneStep({
           runtimeEnvironmentId={runtimeEnvironmentId}
           initialPath={cloneDestination || '~'}
           onSelect={(path) => {
-            // The clone trims what it is given, which is right only for a typed path.
-            onDestChange(exactHostBrowsePath(path))
+            // The typed field is trimmed; the separator keeps a folder name's own trailing space.
+            onDestChange(/\s$/.test(path) ? `${path}/` : path)
             setBrowsingDestination(false)
           }}
           onCancel={() => setBrowsingDestination(false)}

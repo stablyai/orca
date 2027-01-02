@@ -23,8 +23,6 @@ import {
   type WslHostWindowsDriveRefusal
 } from '#shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
 import { getWindowsPathAccess } from '@/lib/files/os-open/windows-path-access'
-import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
-import { showAddProjectFailure } from '@/store/repos/wsl-host-ready-for-add'
 import { withoutStrayTrailingSpaceOnHost } from '@/runtime/files/reads/runtime-server-directory-browser'
 import { typedPathForHostOrRefuse } from '@/runtime/hosts/wsl/typed-wsl-host-path-refusal'
 import { withoutPastedWindowsPathWrapping } from '#shared/file-access/typed-wsl-host-path'
@@ -146,16 +144,8 @@ export function useAddRepoServerPathFlow({
       )
       await runWithFinally(
         async () => {
-          const path = await withoutStrayTrailingSpaceOnHost(
-            activeRuntimeEnvironmentId,
-            hostPath
-          ).catch((error: unknown) => {
-            if (gen === serverAddGenRef.current) {
-              showAddProjectFailure(extractIpcErrorMessage(error, String(error)))
-            }
-            return null
-          })
-          if (path === null || gen !== serverAddGenRef.current) {
+          const path = await withoutStrayTrailingSpaceOnHost(activeRuntimeEnvironmentId, hostPath)
+          if (gen !== serverAddGenRef.current) {
             return
           }
           if (kind === 'git') {

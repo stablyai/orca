@@ -1,7 +1,6 @@
 import { useCallback, useRef, type RefObject } from 'react'
 import { browseRemoteHostDirectory } from '@/runtime/files/reads/runtime-remote-directory-browser'
 import type { DirEntry } from './remote-file-browser-entry-actions'
-import { exactHostBrowsePath } from '#shared/file-access/host-browse-paths'
 import type { FilesystemPathFlavor } from '#shared/file-access/filesystem-path-flavor'
 
 export type BrowseResult = {
@@ -32,11 +31,7 @@ export function useRemoteFileBrowserListing(
       if (cached) {
         return cached
       }
-      const result = await browseRemoteHostDirectory({
-        dirPath: exactHostBrowsePath(dirPath),
-        targetId,
-        runtimeEnvironmentId
-      })
+      const result = await browseRemoteHostDirectory({ dirPath, targetId, runtimeEnvironmentId })
       listingCacheRef.current.set(result.resolvedPath, result)
       // Cache requested aliases too so repeated home/relative requests reuse the resolved listing.
       if (dirPath !== result.resolvedPath) {
