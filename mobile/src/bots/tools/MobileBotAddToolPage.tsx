@@ -11,6 +11,7 @@ import { SettingsNote, SettingsSection } from '../../settings/settings-screen-fr
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { toolChangeErrorText } from '../core/bot-failure-message'
 import { botAgentLabel } from '../core/mobile-bot-sheet-copy'
+import { useBotDraftBack } from '../settings/use-bot-draft-back'
 import { botToolAdd, type PhoneOwnTool } from './bot-tool-operations'
 import type { ToolsBot } from './bot-tool-words'
 import { useToolAddSend } from './use-tool-add-send'
@@ -29,17 +30,25 @@ export function MobileBotAddToolPage(props: {
   onAdded: (tool: PhoneOwnTool) => Promise<void>
 }) {
   const t = useMobileTranslation()
-  const [source, setSource] = useState(props.preset?.source ?? '')
+  const [initialSource] = useState(props.preset?.source ?? '')
+  const [source, setSource] = useState(initialSource)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const sendAdd = useToolAddSend()
-  useBackClaim(() => {
-    if (!saving) {
+  const typed = source.trim()
+  const guard = useBotDraftBack(
+    typed !== initialSource.trim(),
+    saving,
+    t('bots.tools.add', 'Add a tool'),
+    props.onCancel
+  )
+  const cancel = () => {
+    if (!guard.back() && !saving) {
       props.onCancel()
     }
     return true
-  })
-  const typed = source.trim()
+  }
+  useBackClaim(cancel)
   const url = /^https?:\/\//i.test(typed)
   const name = typed
     ? freeBotToolName(props.preset?.name ?? botToolNameFrom(typed), props.taken)
@@ -65,13 +74,14 @@ export function MobileBotAddToolPage(props: {
   }
   return (
     <>
+      {guard.prompt}
       <SheetHeader
         title={t('bots.tools.add', 'Add a tool')}
         subtitle={`${botAgentLabel(props.bot.agent)} · ${props.hostName}`}
         leading={{
           label: t('common.cancel', 'Cancel'),
           symbol: 'close',
-          onPress: props.onCancel,
+          onPress: cancel,
           disabled: saving
         }}
         trailing={{
