@@ -188,7 +188,7 @@ export function selectEnclosingWorktreeSelectionOnHost(
   return selections[0]
 }
 
-export function selectEnclosingRepoOnHost(
+function selectEnclosingRepoOnHost(
   catalog: readonly CatalogRow[],
   cwd: string,
   hostId: ExecutionHostId,

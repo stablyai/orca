@@ -4,7 +4,7 @@ import { cn } from '@/lib/class-names'
 import {
   getAutomationRunListedAt,
   type AutomationRun
-} from '../../../../../shared/automations/history/automation-run'
+} from '#shared/automations/history/automation-run'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import {
   formatAutomationDateTime,
@@ -18,7 +18,7 @@ import type { AutomationHostRecoveryAction } from '../hosts/automation-host-stat
 import { formatAutomationRunLabel } from '../runs/automation-run-identity-label'
 import { automationRunSkipReason } from '../runs/automation-run-error-copy'
 import { AutomationRunStatusDot } from '../runs/AutomationRunStatusDot'
-import { getAutomationPrecheckSkipDetail } from '../../../../../shared/automations/launch/automation-precheck'
+import { getAutomationPrecheckSkipDetail } from '#shared/automations/launch/automation-precheck'
 
 const RECENT_RUN_LIMIT = 8
 

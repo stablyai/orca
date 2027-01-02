@@ -4,7 +4,7 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { getBrowserWorktreeSelector } from '../workspace-selection/workspace-selector'
 
-export type ComputerCliTarget = {
+type ComputerCliTarget = {
   session?: string
   worktree?: string
   app: ComputerAppQuery

@@ -1,10 +1,19 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { WSL_HOST_FAILURE_REASON_VALUES } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
+import {
+  WSL_HOST_FAILED_STEP_VALUES,
+  WSL_HOST_HANG_TIMER_VALUES,
+  WSL_HOST_HANG_WHERE_VALUES,
+  WSL_HOST_FAILURE_REASON_VALUES
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
 import {
   WSL_MOVE_MISSING_WORKSPACE_REASON_VALUES,
   WSL_MOVE_PAUSE_REASON_VALUES
 } from '../../wsl-move/wsl-move-pause-reason'
+import {
+  WSL_MOVE_DROP_STEP_VALUES,
+  WSL_MOVE_HOST_DROP_VALUES
+} from '../../wsl-move/wsl-move-host-drop'
 import { WSL_MOVE_EXPORT_REASON_VALUES } from '../../wsl-move/wsl-move-export-reason'
 import {
   WSL_MOVE_CHANGED_PART_VALUES,
@@ -170,6 +179,9 @@ export const wslMoveSchema = lazyZodSchema(() =>
       missing_workspace_reason: z.enum(WSL_MOVE_MISSING_WORKSPACE_REASON_VALUES).optional(),
       // Only with a `host_unavailable` refusal, or the `host_failed` transition.
       host_failure: z.enum(WSL_HOST_FAILURE_REASON_VALUES).optional(),
+      // Both only with the `host_call_dropped` reset reason.
+      host_drop: z.enum(WSL_MOVE_HOST_DROP_VALUES).optional(),
+      drop_step: z.enum(WSL_MOVE_DROP_STEP_VALUES).optional(),
       unproven_chats_bucket: z.enum(WSL_MOVE_UNPROVEN_CHATS_BUCKETS).optional(),
       sleep_tries_bucket: z.enum(WSL_MOVE_SLEEP_TRIES_BUCKETS).optional(),
       late_sleep_ends_bucket: z.enum(WSL_MOVE_LATE_SLEEP_ENDS_BUCKETS).optional(),
@@ -266,6 +278,11 @@ export const wslMoveOrchestratorSchema = lazyZodSchema(() =>
       missing_workspace_reason: z.enum(WSL_MOVE_MISSING_WORKSPACE_REASON_VALUES).optional(),
       // Only with a `host_unavailable` refusal, or the `host_failed` transition.
       host_failure: z.enum(WSL_HOST_FAILURE_REASON_VALUES).optional(),
+      // All only with the `host_failed` transition; the hang ones only if a command got no answer.
+      host_failed_step: z.enum(WSL_HOST_FAILED_STEP_VALUES).optional(),
+      host_hang_where: z.enum(WSL_HOST_HANG_WHERE_VALUES).optional(),
+      host_hang_timer: z.enum(WSL_HOST_HANG_TIMER_VALUES).optional(),
+      host_failed_again: z.boolean().optional(),
       // Only with a `manifest_too_large` refusal.
       manifest_largest_part: z.enum(WSL_MOVE_MANIFEST_PART_VALUES).optional(),
       // Only with a `scope_changed` refusal after the pause.

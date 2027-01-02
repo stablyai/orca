@@ -1,11 +1,11 @@
 import { useEffect, type RefObject } from 'react'
 import { toast } from 'sonner'
-import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
-import type { AddRepoExistingWorkspaceSource } from '../../../../../../shared/telemetry/schemas/telemetry-property-schemas'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { WslMoveRowRef } from '../../../../../../shared/wsl-move/wsl-move-driver-types'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import { isGitRepoKind } from '#shared/repository/repo-kind'
+import type { AddRepoExistingWorkspaceSource } from '#shared/telemetry/schemas/telemetry-property-schemas'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WslMoveRowRef } from '#shared/wsl-move/wsl-move-driver-types'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   showSkippedBatchFoldersToast,
   showWslFoldersNotAddedToast

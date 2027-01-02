@@ -284,6 +284,9 @@ function createRunningAgentPanes(deps: PaneRestartsDeps): RunningAgentPanes {
       return handle !== undefined && orchestration.claudeAgentTeams.holdsHandle(handle)
     },
     foregroundName: (ptyId) => ptyHost.ptyController?.getForegroundProcess(ptyId).catch(() => null),
+    get restartRead() {
+      return ptyHost.ptyController?.confirmForegroundProcess ? ('retry' as const) : undefined
+    },
     readForeground: (ptyId, agent, move) =>
       readAgentPaneForeground(ptyHost.ptyController, ptyId, agent, move)
   }

@@ -158,6 +158,7 @@ export class OrchestrationReaderClient {
       this.files.set(connection, path)
     }
     if (!path) {
+      signal?.throwIfAborted()
       return IN_PLACE[read](connection, args)
     }
     return this.readFile(path, read, args, signal)

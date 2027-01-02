@@ -1,12 +1,12 @@
 import { useLayoutEffect, useState } from 'react'
 import { act, cleanup, fireEvent, screen } from '@testing-library/react'
 import { afterEach, beforeEach, vi, type Mock } from 'vitest'
-import type { JiraIssue } from '../../../../shared/jira/jira-types'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { JiraIssue } from '#shared/jira/jira-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   getTaskSourceCacheScope,
   type TaskSourceContext
-} from '../../../../shared/work-items/task-source-context'
+} from '#shared/work-items/task-source-context'
 import type { JiraPatchOptions } from '../../store/slices/jira/jira-slice-contract'
 import type { AppState } from '../../store/types'
 import type * as I18n from '@/i18n/i18n'

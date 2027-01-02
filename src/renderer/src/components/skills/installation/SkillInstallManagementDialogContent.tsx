@@ -34,6 +34,7 @@ type SkillInstallManagementDialogContentProps = {
   installs: ManagedSkillInstall[]
   installActive: boolean
   loading: boolean
+  machineSelectDisabled: boolean
   notice: string | null
   result: SkillInstallResult | null
   progressLabel: string | null
@@ -63,6 +64,7 @@ export function SkillInstallManagementDialogContent({
   installs,
   installActive,
   loading,
+  machineSelectDisabled,
   notice,
   progressLabel,
   result,
@@ -98,6 +100,8 @@ export function SkillInstallManagementDialogContent({
         onChange={onEnvironmentChange}
         localLabel={copy.localMachine}
         environments={runtimeEnvironments}
+        // Cancel and post-mutation reloads target the active machine, so keep it fixed while mutating.
+        disabled={machineSelectDisabled}
       />
       {loading && installs.length === 0 ? (
         <Loader2 className="mx-auto size-5 animate-spin" />

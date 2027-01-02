@@ -254,7 +254,6 @@
       "missingCode": "Code d'appairage manquant"
     },
     "pairConfirm": {
-      "backToHome": "Retour à l'accueil",
       "pairThisComputer": "Appairer avec cet ordinateur ?",
       "onlyYourOwn": "N’appairez qu’avec un ordinateur de confiance.",
       "pairNamedServer": "Appairer avec {{server}} ?",
@@ -707,6 +706,10 @@
       "contextCleared": "Contexte effacé",
       "plan": "Plan",
       "botCreated": "Bot créé",
+      "modelRequiresCliVersion": "{{model}} nécessite {{cli}} {{minVersion}} ou une version ultérieure.",
+      "modelRequiresNewerCli": "{{model}} nécessite une version plus récente de {{cli}}.",
+      "cliUpdatedSendAgain": "{{cli}} a été mis à jour. Renvoyez le message.",
+      "cliUpdatedNewChat": "{{cli}} a été mis à jour. Démarrez un nouveau chat pour utiliser la nouvelle version.",
       "stoppedManually": "Arrêté manuellement",
       "permissionDenied": "{{agent}} a refusé la permission. Voir les détails.",
       "safetyReviewApproved": "{{agent}} a approuvé cette action. Voir les détails.",
@@ -721,6 +724,7 @@
       "accountSwitchBothUnknown": "Ce tour se termine sur le compte précédent. Votre prochain message utilisera le compte sélectionné.",
       "accountNotMovedToUnknown": "Impossible de déplacer ce chat vers le compte sélectionné : {{reason}}",
       "modelFallback": "Claude a changé de modèle : {{from}} → {{to}}.",
+      "hook": "Hook : {{reason}}",
       "signIn": "Se connecter",
       "signInHint": "Ouvre un terminal sur l’ordinateur qui exécute ce chat",
       "forkedFrom": "Branche créée à partir de",
@@ -3621,6 +3625,10 @@
       "updateAnywayCounted": "Des terminaux sont en cours d’exécution sur cet hôte. Ils continuent de tourner pendant la mise à jour, et leurs volets se reconnectent au redémarrage du serveur Orca.",
       "serverUpdatedTo": "{{server}} mis à jour vers {{version}}",
       "updateComputerFirst": "Mettez d’abord à jour {{computer}}",
+      "requiresVersion": "Nécessite {{product}} {{version}}+",
+      "switchTo": "Passer à {{target}}",
+      "channelLag": "Nécessite {{product}} {{version}}+ (canal v{{latest}})",
+      "runItOn": "Exécutez-la sur {{host}}",
       "updateInstructions": "Instructions de mise à jour :",
       "failure": {
         "restartToInstallFailedMac": "Impossible de redémarrer pour installer la mise à jour. Quittez et rouvrez Orca, puis réessayez.",
@@ -3839,7 +3847,18 @@
   "newWorkspace": {
     "sent": {
       "ready": "Prêt",
-      "unconfirmed": "Impossible de confirmer l'espace de travail"
+      "unconfirmed": "Impossible de confirmer l'espace de travail",
+      "title": "Nouveaux espaces de travail",
+      "creatingSeveral_one": "Création de {{count}} espace de travail…",
+      "creatingSeveral_other": "Création de {{count}} espaces de travail…",
+      "creatingSeveral_many": "Création de {{count}} d'espaces de travail…",
+      "someReady": "Espaces de travail prêts : {{ready}} sur {{total}}",
+      "allReady_one": "{{count}} espace de travail prêt",
+      "allReady_other": "{{count}} espaces de travail prêts",
+      "allReady_many": "{{count}} d'espaces de travail prêts",
+      "needAttention_one": "{{count}} espace de travail requiert votre attention",
+      "needAttention_other": "{{count}} espaces de travail requièrent votre attention",
+      "needAttention_many": "{{count}} d'espaces de travail requièrent votre attention"
     },
     "loadingDrawer": {
       "downloadProgress": "Téléchargement… {{progress}}",
@@ -4724,7 +4743,6 @@
       "requestFailed": "Échec de la requête : {{method}}"
     },
     "header": {
-      "backToWorktrees": "Retour aux worktrees",
       "backToChat": "Retour au chat",
       "moreActions": "Autres actions de la session",
       "reconnectToDesktop": "Se reconnecter à l'ordinateur",
@@ -7285,6 +7303,7 @@
       "botPaused": "{{bot}} est en pause, donc Orca a ignoré cette exécution.",
       "earlierRunQueued": "Une exécution planifiée précédente attendait encore de démarrer, Orca a donc ignoré celle-ci.",
       "mailSenderNotConfirmed": "Un nouvel e-mail correspondait à cette règle, mais Orca n'a pas pu confirmer son expéditeur à partir des vérifications de Gmail, il a donc été ignoré.",
+      "chatMoveInProgress": "Le déplacement de cette discussion est en cours. Aucun message n’a été envoyé.",
       "sessionBusy": "Session occupée",
       "precheckDidNotExit": "La vérification préalable ne s'est pas terminée en {{seconds}} s.",
       "newWorkspaceDidNotStart": "Le nouvel espace de travail et son agent n'ont pas démarré en {{seconds}} s.",
@@ -10797,6 +10816,7 @@
     "antigravityMultipleSignInRequests": "Antigravity a lancé plus d’une demande de connexion Google.",
     "orcaAccountOrgPolicyInvalid": "Cet appareil dispose d’une stratégie d’organisation non valide ({{error}}). Contactez votre administrateur informatique.",
     "orcaAccountOrgNotApproved": "Cet appareil est géré par votre organisation. Connectez-vous avec un compte appartenant à une organisation approuvée.",
+    "folderInaccessible": "Impossible d’accéder au dossier : {{path}}. Vérifiez ses autorisations et réessayez.",
     "claudeLoginAlreadyUsed": "Vous vous êtes connecté en tant que {{login}}, déjà utilisé par un autre compte Claude. Reconnectez-vous en tant que {{account}}.",
     "claudeLoginMismatch": "Vous vous êtes connecté en tant que {{login}}, et non {{account}}. Reconnectez-vous en tant que {{account}}, ou ajoutez-le comme nouveau compte.",
     "claudeAccountAlreadyAdded": "Ce compte Claude est déjà ajouté.",

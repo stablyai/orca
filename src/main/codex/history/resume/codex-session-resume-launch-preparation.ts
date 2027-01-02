@@ -8,7 +8,16 @@ import {
   trustedCodexResumeHomes
 } from './codex-session-resume-home'
 import { prepareCodexPinnedLaunchHome as prepareCodexPinnedLaunchHomeWithDeps } from './codex-pinned-launch-home-preparation'
-import { prepareCodexSessionResume } from './codex-session-resume-preparation'
+import {
+  prepareCodexSessionResume,
+  type VerifiedCodexResumeSource
+} from './codex-session-resume-preparation'
+import { isArchivedCodexRolloutPath, liveCodexRolloutPath } from './codex-rollout-layout'
+import {
+  cancelCodexThreadArchive,
+  isCodexThreadArchived,
+  restoreCodexThread
+} from '../archive/codex-thread-archive'
 import {
   prepareCodexAccountRestartResume,
   prepareLegacySharedCodexSessionResume,
@@ -45,6 +54,22 @@ import {
   resolveEligibleSelectedCodexTarget,
   type CodexResumeBlockedSelectionInput
 } from './codex-resume-account-eligibility'
+
+/** `codex resume` refuses an archived thread, and Orca archives finished workers' threads. */
+async function restoreArchivedResumeSource(
+  threadId: string,
+  source: VerifiedCodexResumeSource
+): Promise<VerifiedCodexResumeSource> {
+  return isArchivedCodexRolloutPath(source.transcriptPath) &&
+    (await restoreCodexThread(threadId, source.homePath))
+    ? { ...source, transcriptPath: liveCodexRolloutPath(source.transcriptPath) }
+    : source
+}
+
+/** An archived thread has no live rollout to tell which account it was saved on. */
+async function restoreThreadIfArchived(threadId: string, home: string): Promise<boolean> {
+  return (await isCodexThreadArchived(threadId, home)) && restoreCodexThread(threadId, home)
+}
 
 async function trustedSavedHome(saved: string, homes: string[]) {
   const exact = homes.find((home) => codexHomePathsEqual(home, saved))
@@ -201,6 +226,8 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
         transcriptPath = undefined
       }
     }
+    // Before any path check below: a running archive would move the rollout out from under it.
+    await cancelCodexThreadArchive(args.providerSession.id)
     const location = transcriptPath && codexRolloutLocation(transcriptPath)
     const saved = location && isPerAccountManagedCodexHome(location.home) ? location : undefined
     let systemPath = saved && join(systemHomePath, saved.tail)
@@ -223,7 +250,10 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
         throw new Error(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
       }
       requireAccountFileCapacity(id)
-      const system = await lstatIfPresent(path).catch(() => null)
+      let system = await lstatIfPresent(path).catch(() => null)
+      if (!system && (await restoreThreadIfArchived(args.providerSession.id, home))) {
+        system = await lstatIfPresent(path).catch(() => null)
+      }
       if (!system?.isFile()) {
         return path
       }
@@ -283,7 +313,11 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
       getSelectedAccountCodexHome: () => selectedAccountCodexHome,
       systemCodexHomePath: systemHomePath,
       sharedRuntimeCodexHomePath: getOrcaManagedCodexHomePath(),
-      resolveVerifiedResumeHome: async (sessionSource) => {
+      resolveVerifiedResumeHome: async (verifiedSource) => {
+        const sessionSource = await restoreArchivedResumeSource(
+          args.providerSession.id,
+          verifiedSource
+        )
         const posixRestart = process.platform !== 'win32' ? args.accountRestart : undefined
         const originalOwner = args.accountRestart
         const originalHomes =

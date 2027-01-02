@@ -4,12 +4,12 @@ import {
   resolveBrowserNavigationTarget,
   SEARCH_ENGINE_LABELS,
   type SearchEngine
-} from '../../../../../../shared/browser/navigation/browser-url'
+} from '#shared/browser/navigation/browser-url'
 import type {
   BrowserHistoryEntry,
   BrowserPageDocLocation
-} from '../../../../../../shared/browser/workspaces/browser-workspace-types'
-import type { WorkspaceDocHistoryEntry } from '../../../../../../shared/workspace-session/workspace-doc-history'
+} from '#shared/browser/workspaces/browser-workspace-types'
+import type { WorkspaceDocHistoryEntry } from '#shared/workspace-session/workspace-doc-history'
 import {
   formatBrowserHistoryUrl,
   historyHost,
@@ -18,9 +18,9 @@ import {
   prepareBrowserHistoryEntries,
   type PreparedBrowserHistoryEntry
 } from '@/lib/browser/history/browser-history-match'
-import { displayableFaviconUrl } from '../../../../../../shared/browser/browser-favicon-url'
+import { displayableFaviconUrl } from '#shared/browser/browser-favicon-url'
 import { formatBrowserPaletteUrl } from '@/lib/browser/palette/browser-palette-search'
-import { isClipboardTextByteLengthOverLimit } from '../../../../../../shared/clipboard/clipboard-text'
+import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
 import { translate } from '@/i18n/i18n'
 
 export const MAX_BROWSER_ADDRESS_BAR_SUGGESTIONS = 8

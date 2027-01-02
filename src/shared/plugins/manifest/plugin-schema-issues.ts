@@ -1,4 +1,5 @@
 import type { z } from 'zod'
+import { PLUGIN_CHAT_APPS_ENABLED } from '../contributions/plugin-chat-app-contribution'
 import { isPluginJsonObject } from './plugin-json-object'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 
@@ -52,7 +53,11 @@ function isMissing(input: unknown, path: readonly PropertyKey[]): boolean {
 function unknownKeys(keys: readonly string[]): string {
   const shown = quoted(keys.slice(0, UNKNOWN_KEY_LIMIT))
   const rest = keys.length - UNKNOWN_KEY_LIMIT
-  return `unknown ${keys.length === 1 ? 'key' : 'keys'} ${shown}${rest > 0 ? ` and ${rest} more` : ''}`
+  const why =
+    keys.includes('chatApps') && !PLUGIN_CHAT_APPS_ENABLED
+      ? ' (chat apps are a trial, and this Orca was built without it)'
+      : ''
+  return `unknown ${keys.length === 1 ? 'key' : 'keys'} ${shown}${rest > 0 ? ` and ${rest} more` : ''}${why}`
 }
 
 // Why rewrite: zod's defaults read as parser internals and are locale-dependent; every message

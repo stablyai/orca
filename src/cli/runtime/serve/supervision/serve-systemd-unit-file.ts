@@ -21,7 +21,7 @@ const MAX_SYSTEMD_UNIT_BYTES = 64 * 1024
 const EXCLUSIVE_WRITE_FLAGS =
   fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_EXCL | (fsConstants.O_NOFOLLOW ?? 0)
 
-export type ExistingSystemdUnit =
+type ExistingSystemdUnit =
   | { kind: 'absent' }
   | { kind: 'directory' }
   | { kind: 'nonregular' }

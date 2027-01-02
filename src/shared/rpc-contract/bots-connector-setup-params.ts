@@ -25,19 +25,28 @@ const Query = lazyZodSchema(() => z.string().max(200))
 export const BotPluginAccountRef = lazyZodSchema(() =>
   z.object({ botId: Id, accountId: z.string().min(1).max(4096) })
 )
+const PluginLogin = lazyZodSchema(() =>
+  z
+    .record(z.string().max(64), z.string().max(8_192))
+    .refine((login) => Object.keys(login).length <= 16)
+)
 /** The login goes only to the plugin and this host's own store. `accountId`: Reconnect. */
 export const BotPluginConnect = lazyZodSchema(() =>
   z.object({
     botId: Id,
     pluginKey: Id,
     app: Id,
-    login: z
-      .record(z.string().max(64), z.string().max(8_192))
-      .refine((login) => Object.keys(login).length <= 16),
+    login: PluginLogin,
     accountId: z.string().min(1).max(4096).optional(),
     /** The owner knows that every saved login goes when they cannot be read. */
     replaceUnreadable: z.literal(true).optional()
   })
+)
+
+export const BotPluginSignInRef = lazyZodSchema(() => z.object({ botId: Id, signIn: Id }))
+/** `answer`: what was typed for the question with that id. */
+export const BotPluginSignIn = lazyZodSchema(() =>
+  BotPluginSignInRef.extend({ answer: z.object({ ask: Id, typed: PluginLogin }).optional() })
 )
 
 export const BotPluginPeople = lazyZodSchema(() => BotPluginAccountRef.extend({ query: Query }))

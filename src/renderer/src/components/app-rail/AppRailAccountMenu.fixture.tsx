@@ -36,7 +36,7 @@ function RailShell({
   height?: number
   settingsActive?: boolean
 }): React.JSX.Element {
-  const help = useHelpMenuController(null, 'grouped')
+  const help = useHelpMenuController(null, 'app')
   return (
     <div className="flex" style={{ height }}>
       <div className="flex w-10 shrink-0 flex-col items-center justify-end border-r border-worktree-sidebar-border bg-worktree-sidebar pb-1">

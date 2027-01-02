@@ -41,7 +41,6 @@ import {
 } from '../../../shared/ai-vault/contracts/ai-vault-runtime-session-delete'
 import type { RuntimeAiVaultHostInfo, RuntimeAiVaultScanOptions } from './ai-vault-runtime-scan'
 import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
-import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 
 // Zod strips undeclared keys; keep the repinned home so resume uses the correct account.
 const aiVaultPrepareSessionResumeResultSchema = lazyZodSchema(() =>
@@ -206,13 +205,6 @@ export async function prepareRuntimeAiVaultSessionResume(
     copying ? { observeOnly: true } : { wake: true, personAsked: true }
   )
   if (response.ok !== true) {
-    if (
-      isMethodMissing(response.error, HOSTS_BEFORE.v1_4_149) &&
-      response.error.message === 'Unknown method: aiVault.prepareSessionResume'
-    ) {
-      // Electron drops custom error fields; preserve this compatibility verdict in the message.
-      throw new Error('aiVault.prepareSessionResume: method_not_found')
-    }
     throw new Error(response.error.message)
   }
   const parsed = aiVaultPrepareSessionResumeResultSchema.safeParse(response.result)

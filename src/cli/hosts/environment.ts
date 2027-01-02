@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { formatEnvironment, formatEnvironmentList } from './environment-format'
 import { formatHostList, formatHostName, type HostNameResult } from './host-format'
@@ -6,7 +7,6 @@ import { parseHostFlag } from './execution-host-flag'
 import {
   fetchSshTargetSummaries,
   formatSavedEnvironmentSelector,
-  listSshTargets,
   LOCAL_HOST_LIST_NAME
 } from './host-selector-alternatives'
 import { normalizeTypedName } from '../../shared/text/typed-name-normalization'
@@ -102,7 +102,14 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
       '`orca host list`. It answers from this machine\u2019s own pairing store, so a routed answer would name servers paired with a different machine.',
       'Run `orca host list` on that machine to see the SSH targets registered there.'
     )
-    const sshTargets = (await listSshTargets(client)).map((target) => ({
+    const { targets } = await fetchSshTargetSummaries(client).catch((error: unknown) => {
+      // An older running Orca must say so instead of seeming to have no SSH hosts.
+      if (isMethodMissing(error, HOSTS_BEFORE.v1_4_153)) {
+        throw error
+      }
+      return { targets: [] }
+    })
+    const sshTargets = targets.map((target) => ({
       kind: 'ssh' as const,
       name: target.label,
       id: target.id,

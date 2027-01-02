@@ -6,7 +6,7 @@ import {
 } from '../worker-threads/worker-thread-entry-path'
 import type {
   BrowserHistorySqliteFormat,
-  BrowserHistorySqliteReadResult
+  BrowserHistoryWorkerResult
 } from './browser-history-result'
 import type { BrowserHistorySource, InstalledHistoryRead } from './browser-history-source'
 import type { CursorDesktopProfileReadResult } from './cursor-profile-result'
@@ -98,7 +98,7 @@ export function readForeignBrowserHistory(
   format: BrowserHistorySqliteFormat,
   fileIdentity?: BrowserHistorySource,
   installed?: InstalledHistoryRead
-): Promise<BrowserHistorySqliteReadResult> {
+): Promise<BrowserHistoryWorkerResult> {
   return sharedClient.readBrowserHistory(dbPath, format, fileIdentity, installed)
 }
 

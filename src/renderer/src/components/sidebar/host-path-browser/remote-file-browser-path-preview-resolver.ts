@@ -1,15 +1,12 @@
 import type { Dispatch, RefObject, SetStateAction } from 'react'
-import {
-  joinHostBrowsePath,
-  parentHostBrowsePath
-} from '../../../../../shared/file-access/host-browse-paths'
+import { joinHostBrowsePath, parentHostBrowsePath } from '#shared/file-access/host-browse-paths'
 import {
   parsePathInput,
   resolveSegmentStep,
   type DirEntry
 } from './remote-file-browser-entry-actions'
 import type { FetchListing } from './use-remote-file-browser-listing'
-import type { FilesystemPathFlavor } from '../../../../../shared/file-access/filesystem-path-flavor'
+import type { FilesystemPathFlavor } from '#shared/file-access/filesystem-path-flavor'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 export type PreviewState = {

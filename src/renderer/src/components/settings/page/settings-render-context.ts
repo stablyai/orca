@@ -1,5 +1,6 @@
 import type { Translate } from '@/i18n/use-translate'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { savedHostName } from '@/runtime/hosts/display/saved-host-name'
 import type { SettingsStoreModel } from './use-settings-store-model'
 import type { SettingsInteractionController } from './use-settings-interaction-controller'
 import type { SettingsNavigationModel } from '../navigation/use-settings-navigation-model'
@@ -57,7 +58,7 @@ export function getSettingsHostServerName(
 ): string | null {
   const { target } = model.settingsHostScope
   return target.kind === 'environment'
-    ? (model.runtimeEnvironments.find((entry) => entry.id === target.environmentId)?.name ??
+    ? (savedHostName(model, target.environmentId) ??
         t('components.settings.notifications.server.fallbackHost', 'this server'))
     : null
 }

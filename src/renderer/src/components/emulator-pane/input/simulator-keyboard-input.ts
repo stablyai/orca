@@ -2,7 +2,7 @@ import {
   buildServeSimKeyboardFramesForCode,
   buildServeSimKeyboardFramesForKey,
   type ServeSimKeyboardFrame
-} from '../../../../../shared/emulator/emulator-keyboard-frame'
+} from '#shared/emulator/emulator-keyboard-frame'
 
 export type SimulatorKeyPress = {
   alt: boolean

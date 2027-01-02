@@ -1,14 +1,17 @@
 import { beforeEach, expect, it, vi } from 'vitest'
+import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import type { ClaudeRateLimitAccountsState } from '../../../../shared/agent-accounts/managed-account-types'
 import { findClaudeSwitchSessions } from '../agent-session/accounts/claude/claude-session-account-move'
+import { warnRunningSessionsUnchecked } from './account-switch-unchecked-toast'
 import { callOffRestartTypedIn } from './restart-typing-hold'
 import { queueClaudeRestarts } from './claude-account-switch-prompt'
 import { handleRunningClaudeSessionsAfterSwitch } from './claude-account-switch-sessions'
 
-vi.mock('sonner', () => ({
-  toast: Object.assign(vi.fn(), { success: vi.fn(), warning: vi.fn(), dismiss: vi.fn() })
-}))
+vi.mock(import('sonner'), async (importOriginal) => {
+  const { toast } = await importOriginal()
+  return { toast: Object.assign(vi.fn(), { ...toast, success: vi.fn(), dismiss: vi.fn() }) }
+})
 
 vi.mock('../agent-session/accounts/claude/claude-session-account-move', () => ({
   findClaudeSwitchSessions: vi.fn(),
@@ -73,4 +76,14 @@ it('calls off a queued restart typed in since main read its prompt, unless a per
 
   queueClaudeRestarts([typed.ptyId])
   expect(callOffRestartTypedIn(typed.ptyId, typed)).toBe(false)
+})
+
+it('shows one warning per agent when a batch of terminal restarts is held', () => {
+  const before = toast.getToasts().length
+  for (let i = 0; i < 40; i++) {
+    warnRunningSessionsUnchecked('antigravity')
+  }
+  expect(toast.getToasts()).toHaveLength(before + 1)
+  warnRunningSessionsUnchecked('claude')
+  expect(toast.getToasts()).toHaveLength(before + 2)
 })

@@ -6,8 +6,8 @@ import {
   getRuntimeEnvironmentRevision,
   onRuntimeEnvironmentRevisionsPublished
 } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { useLocalHostRename, useSavedHostName } from '@/runtime/hosts/display/saved-host-name'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
-import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import type { Translate } from '@/i18n/use-translate'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
@@ -208,13 +208,9 @@ export function useServerSettingValue<T>(args: {
 
 /** The picked host's name, or this computer's. */
 export function useSettingsHostLabel(owner: RuntimeClientTarget): string {
-  const environmentId = owner.kind === 'environment' ? owner.environmentId : null
-  const hostName = useAppStateValue((state) =>
-    environmentId
-      ? state.runtimeEnvironments.find((entry) => entry.id === environmentId)?.name
-      : null
-  )
-  return hostName ?? getLocalExecutionHostLabel()
+  const hostName = useSavedHostName(owner.kind === 'environment' ? owner.environmentId : null)
+  const localRename = useLocalHostRename()
+  return (owner.kind === 'environment' ? hostName : localRename) ?? getLocalExecutionHostLabel()
 }
 
 /** Reads and writes one setting on the host that owns it: this app's settings, or a server's. */

@@ -9,8 +9,8 @@ import {
   showAutomationForTarget,
   type AutomationHostTarget
 } from '@/components/automations/hosts/automation-host-client'
-import type { Automation } from '../../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../../shared/automations/history/automation-run'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 
 export const AUTOMATION_CARD_RECENT_RUNS = 3
 

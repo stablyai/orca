@@ -1,5 +1,5 @@
 import type { AgentListGroupBy, AgentListSection } from './agent-list-model'
-import { rowNeedsYou, type AgentListRow } from './agent-list-rows'
+import { byStatusThenRecent, rowNeedsYou, type AgentListRow } from './agent-list-rows'
 
 // The Agents tab's load order: how much of each section reaches the list before the user asks for more.
 export const NEEDS_YOU_FIRST = 25
@@ -86,6 +86,26 @@ function firstSlice(
   return { defaultOpen: section.kind !== 'idle', first }
 }
 
+/** What desktop marks on a row: any state but a read finish. */
+const isNews = ({ dotState, unread }: AgentListRow): boolean =>
+  unread === true || (dotState !== 'done' && dotState !== 'idle')
+
+/** The first `count` rows, and up to `extra` past them with news, as desktop keeps past its cut. Under a status
+ *  the heading already tells the state, so only unread rows are news. */
+function cutRows(
+  { kind, rows }: AgentListSection,
+  count: number,
+  extra: number,
+  grouped: boolean
+): readonly AgentListRow[] {
+  if (kind === 'search' || count === 0 || count >= rows.length) {
+    return rows.slice(0, count)
+  }
+  const news = rows.slice(count).filter(grouped ? isNews : (row) => row.unread === true)
+  const kept = new Set(news.length > extra ? news.sort(byStatusThenRecent).slice(0, extra) : news)
+  return rows.filter((row, index) => index < count || kept.has(row))
+}
+
 function windowSection(
   section: AgentListSection,
   state: AgentListWindowState,
@@ -98,8 +118,9 @@ function windowSection(
   const open = !foldable || (state.disclosure(disclosureKey) ?? defaultOpen)
   const total = section.rows.length
   const count = open ? Math.min(total, ownCount(state.shown, section.key, first)) : 0
+  const rows = cutRows(section, count, first, grouped)
   const data: AgentListWindowItem[] = []
-  for (const row of section.rows.slice(0, count)) {
+  for (const row of rows) {
     const workersOpen =
       row.workers.length > 0
         ? (state.disclosure(agentWorkersDisclosureKey(row.key)) ?? false)
@@ -124,12 +145,12 @@ function windowSection(
     total,
     needsYou: grouped ? section.rows.filter(rowNeedsYou).length : 0,
     data,
-    remaining: open ? total - count : 0,
+    remaining: open ? total - rows.length : 0,
     disclosureKey: foldable ? disclosureKey : undefined
   }
 }
 
-/** What the list is handed: each section's first slice, never a row under a cut, a closed header or a closed coordinator. */
+/** What the list is handed: each section's first slice and a few rows with news past it, never a row under a closed header or a closed coordinator. */
 export function buildAgentListWindow(
   sections: readonly AgentListSection[],
   state: AgentListWindowState

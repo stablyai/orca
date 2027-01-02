@@ -99,7 +99,7 @@ function CodexSwitcherForOwner({
     setSkipFutureResetConfirm,
     skipFutureResetConfirm,
     switchGroups
-  } = useCodexSwitcherController(codex, ownerUsage, owner, asSubmenu)
+  } = useCodexSwitcherController(codex, ownerUsage, owner)
 
   const isBusy = isSwitching || reauthenticatingAccountId !== null
   const signInRequired = codex.status === 'error' && isCodexUsageSignInRequired(codex)

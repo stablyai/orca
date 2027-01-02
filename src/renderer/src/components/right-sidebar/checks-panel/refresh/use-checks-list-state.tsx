@@ -35,6 +35,7 @@ export type ChecksListProps = {
   detailsStickySurface?: CheckDetailsStickySurface
   getGitLabProjectRef?: () => GitLabProjectRef | null
   githubRepository?: GitHubRepositoryIdentity | null
+  openFirstFailure?: boolean
 }
 
 /** `wakeWslDistro`: the user's own click or Retry, which may start a stopped WSL distro. */
@@ -48,7 +49,8 @@ export function useChecksListState({
   onLoadCheckDetails,
   worktreeId: worktreeIdOverride,
   getGitLabProjectRef,
-  githubRepository
+  githubRepository,
+  openFirstFailure = true
 }: ChecksListProps) {
   const activeWorktree = useActiveWorktree()
   const resolvedWorktreeId = worktreeIdOverride ?? activeWorktree?.id ?? null
@@ -95,8 +97,10 @@ export function useChecksListState({
     if (nextDetails !== detailsByCheckKey) {
       setDetailsByCheckKey(nextDetails)
     }
+    // An empty list may still be loading, so it does not use up the one auto-expand.
     const autoExpandKey =
-      reconciledFor?.contextKey !== checkDetailsContextKey
+      openFirstFailure &&
+      (reconciledFor?.contextKey !== checkDetailsContextKey || reconciledFor.rows.length === 0)
         ? rows.find((row) => isFailedCheck(row.check))?.key
         : undefined
     const nextExpanded = reconcileExpandedCheckKeys(expandedCheckKeys, rows, autoExpandKey)
@@ -360,7 +364,9 @@ function reconcileCheckDetailsWithRows(
       !cached.loading &&
       (cached.details
         ? cached.details.status !== row.check.status ||
-          cached.details.conclusion !== row.check.conclusion
+          cached.details.conclusion !== row.check.conclusion ||
+          // A running GitHub job's steps advance while its status stays the same.
+          (row.check.status === 'in_progress' && !row.check.gitlabJobId)
         : Boolean(
             cached.errorAt &&
             (cached.errorAt.status !== row.check.status ||

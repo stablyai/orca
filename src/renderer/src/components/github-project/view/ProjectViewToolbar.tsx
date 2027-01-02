@@ -275,7 +275,10 @@ function ProjectSearchInput({
             'Clear search'
           )}
           onMouseDown={(event) => event.preventDefault()}
-          onClick={() => apply('')}
+          onClick={() => {
+            apply('')
+            inputRef.current?.focus({ preventScroll: true })
+          }}
           className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground transition hover:text-foreground"
         >
           <X className="size-3.5" />

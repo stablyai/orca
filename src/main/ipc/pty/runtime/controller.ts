@@ -56,6 +56,7 @@ import {
   listProcessesFromRuntimeController,
   listProcessesWithHostScopeFromRuntimeController
 } from './inventory-operations'
+import { rendererSerializerReadiness } from '../pane/serializer-state'
 import { observeInProcessWorkerExits } from './in-process-exit-observer'
 import {
   getConnectionExecutionHostId,
@@ -201,6 +202,7 @@ export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): voi
       getRendererSerializerGenerationFromRuntimeController(ptyId),
     waitForRendererSerializer: (ptyId, afterGeneration, timeoutMs, signal) =>
       waitForRendererSerializerFromRuntimeController(ptyId, afterGeneration, timeoutMs, signal),
+    forgetRendererSerializer: (ptyId) => rendererSerializerReadiness.clear(ptyId),
     getSize: (ptyId) => getSizeFromRuntimeController(ptyId),
     resize: (ptyId, cols, rows) => resizePtyFromRuntimeController(deps, ptyId, cols, rows),
     requestRepaint: (ptyId) => requestRepaintFromRuntimeController(deps, ptyId)

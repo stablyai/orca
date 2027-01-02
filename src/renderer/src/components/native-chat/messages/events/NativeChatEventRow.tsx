@@ -6,7 +6,7 @@ import { isSidebarLabelTruncated } from '@/components/ui/truncated-sidebar-label
 import { observeElementsResize } from '@/lib/dom/shared-resize-observer'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
-import type { WorkerActivityBadge } from '../../../../../../shared/orchestration/workers/worker-activity-badge'
+import type { WorkerActivityBadge } from '#shared/orchestration/workers/worker-activity-badge'
 import {
   NativeChatMessageTimestamp,
   useNativeChatMessageTimeLabel

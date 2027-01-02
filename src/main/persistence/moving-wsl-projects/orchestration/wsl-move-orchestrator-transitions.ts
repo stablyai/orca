@@ -79,7 +79,8 @@ export function mayStartWslMove(
       return parkedMayStart(
         state,
         record.appVersion !== appVersion,
-        record.attempts < WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS
+        record.attempts < WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS,
+        record.oneMoreTryUsed !== undefined
       )
     case 'distro-gone':
     case 'distro-replaced':
@@ -239,14 +240,18 @@ function outcomeRecord(
       return withWslMoveOrchestratorState(
         record,
         { kind: 'waiting-for-host', migrationId: outcome.migrationId },
-        now
+        now,
+        {
+          ...(record.oneMoreTryUsed ? { oneMoreTryUsed: 'cut-off' } : {}),
+          ...(record.userAsked ? {} : { lostMove: outcome.migrationId })
+        }
       )
     case 'done':
       return withWslMoveOrchestratorState(
         record,
         { kind: 'done', migrationId: outcome.migrationId },
         now,
-        { attempts: 0, appVersion }
+        { attempts: 0, oneMoreTryUsed: undefined, lostMove: undefined, appVersion }
       )
   }
 }

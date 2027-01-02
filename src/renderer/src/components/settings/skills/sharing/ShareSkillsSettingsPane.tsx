@@ -14,6 +14,7 @@ import {
   getHostSettingUpdateFailedMessage,
   useHostSetting
 } from '../../host-scope/use-host-setting'
+import { useLocalHostRename } from '@/runtime/hosts/display/saved-host-name'
 import { usePickedSettingsHostName } from '../../host-scope/setting-scope-label'
 import { getLocalExecutionHostLabel } from '../../../../../../shared/execution-host/execution-host'
 import { appStoreActions } from '@/store/actions'
@@ -35,7 +36,9 @@ export function ShareSkillsSettingsPane({
   const authStatus = useAppStoreKey('orcaProfileAuthStatus')
   const signedIn = authStatus?.state === 'connected'
   const isWebClient = isWebClientLocation()
-  const hostLabel = usePickedSettingsHostName() ?? getLocalExecutionHostLabel()
+  const pickedHostName = usePickedSettingsHostName()
+  const localRename = useLocalHostRename()
+  const hostLabel = pickedHostName ?? localRename ?? getLocalExecutionHostLabel()
   // The host that runs an agent or the CLI checks its own switch, so the row edits that host's.
   const {
     setting: agentSharing,

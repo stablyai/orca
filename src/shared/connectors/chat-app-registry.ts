@@ -12,6 +12,7 @@ import {
 } from '../connector-cloud-features'
 import type { CoreChatVerb } from './connector-action-metadata'
 import { parseLinearIssueInput } from '../linear/links'
+import { isPluginRef } from './plugin-chat-accounts'
 import {
   CONNECTOR_SOURCE_NAMES,
   CONNECTOR_SOURCES,
@@ -112,8 +113,7 @@ const URL_SOURCE_PATTERNS: readonly (readonly [RegExp, ConnectorSource])[] = [
   [/^https?:\/\/(?:www\.)?github\.com\//i, 'github'],
   [/^https?:\/\/(?:www\.)?linear\.app\//i, 'linear']
 ]
-// "teams:" and "plugin:" also start ordinary titles: only a ref naming a company counts as Teams, and
-// nothing takes a plugin's ref yet.
+// "teams:" also starts ordinary titles: only a ref naming a company counts as Teams.
 const TEAMS_REF = /^teams:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?::|$)/
 const GITHUB_ISSUE_SHORTHAND = /^[\w.-]+\/[\w.-]+#\d+$/
 
@@ -127,7 +127,9 @@ export function explicitRefSourceOf(input: string): ConnectorSource | null {
   if (colon > 0) {
     const prefix = trimmed.slice(0, colon)
     const matched = CONNECTOR_SOURCES.find((source) => source === prefix)
-    if (matched && matched !== 'plugin' && (matched !== 'teams' || TEAMS_REF.test(trimmed))) {
+    const isRef =
+      matched === 'teams' ? TEAMS_REF.test(trimmed) : matched !== 'plugin' || isPluginRef(trimmed)
+    if (matched && isRef) {
       return matched
     }
   }

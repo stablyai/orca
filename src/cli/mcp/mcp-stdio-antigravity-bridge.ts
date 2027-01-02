@@ -256,7 +256,7 @@ function transformServerLine(
   return Buffer.from(`${JSON.stringify(normalized)}${suffix}`, 'utf8')
 }
 
-export type StdioBridgeStreams = {
+type StdioBridgeStreams = {
   clientIn: Readable
   clientOut: Writable
   childIn: Writable

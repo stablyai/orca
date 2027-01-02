@@ -25,11 +25,11 @@ import {
   receiveNativeChatText,
   startNativeChatTextReveal,
   type NativeChatTextReveal
-} from '../../../../../shared/native-chat/transcript/row-content/native-chat-text-reveal'
+} from '#shared/native-chat/transcript/row-content/native-chat-text-reveal'
 import {
   createNativeChatRevealScheduler,
   documentInputPending
-} from '../../../../../shared/native-chat/transcript/row-content/native-chat-reveal-scheduler'
+} from '#shared/native-chat/transcript/row-content/native-chat-reveal-scheduler'
 
 const WORD_FADE_MS = 300
 /** A step that shows a long stretch at once (a slow-to-draw reply steps seconds apart) fades only

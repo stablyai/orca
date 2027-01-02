@@ -1,5 +1,6 @@
 // Build main-owned frame slices through Serializer/restore builders; global selection stays window-owned, remote server workspaces mirror-owned. Sleeping/closed records, default marks and startup reattach remain outside frames.
 
+import { pendingShownTabId } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import type {
   CarriedSessionFields,
@@ -91,7 +92,8 @@ function stampExecutionHosts(
   )
 }
 
-/** A group shows the view's tab, else its most recently active surviving tab, else its first. */
+/** A group shows the view's tab, else the one it is opening (it may have replaced the view's
+ *  preview), else its most recently active surviving tab, else its first. */
 function withShownTabs(
   groupsByWorktree: AppState['groupsByWorktree']
 ): AppState['groupsByWorktree'] {
@@ -103,7 +105,7 @@ function withShownTabs(
           return group
         }
         const recent = group.recentTabIds ?? []
-        const activeTabId = recent.at(-1) ?? group.tabOrder[0]!
+        const activeTabId = pendingShownTabId(group.tabOrder) ?? recent.at(-1) ?? group.tabOrder[0]!
         const recentTabIds =
           recent.at(-1) === activeTabId
             ? recent

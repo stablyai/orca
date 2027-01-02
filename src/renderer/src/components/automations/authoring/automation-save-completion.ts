@@ -15,7 +15,6 @@ export async function completeAutomationSave(
     editingAutomationId,
     editingRowKey,
     setAutomations,
-    setDraft,
     setSelectedAutomationRunPageId,
     setSelectedRowKey,
     selectAutomationId,
@@ -31,7 +30,6 @@ export async function completeAutomationSave(
     const next = current.filter((entry) => entry.id !== automation.id)
     return [...next, automation].sort((left, right) => left.name.localeCompare(right.name))
   })
-  setDraft((current) => ({ ...current, name: '', prompt: '' }))
   await pageRefresh.refresh()
   if (editingAutomationId !== null && editingRowKey && !moveTarget) {
     setSelectedAutomationRunPageId(null)

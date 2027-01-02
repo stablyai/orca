@@ -55,6 +55,8 @@ export class AcpTurnFailures {
     return this.rows.has(turn)
   }
 
+  usageLimited = (turn: string) => this.rows.peek(turn)?.usageLimited === true
+
   needsReset = (turn: string): boolean =>
     this.rows.peek(turn)?.usageLimited === true && !this.rows.peek(turn)?.usageLimit?.resetsAt
 

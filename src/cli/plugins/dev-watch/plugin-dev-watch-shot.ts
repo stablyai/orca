@@ -30,7 +30,7 @@ export type PluginDevWatchShotHost = {
 export const PLUGIN_DEV_WATCH_SHOOTABLE = new Set(['running', 'idle', 'restarting'])
 
 /** A host that cannot capture now never will this session: too old, or no desktop window. */
-export function isLastingShotFailure(error: unknown): boolean {
+function isLastingShotFailure(error: unknown): boolean {
   if (error instanceof RuntimeRpcFailureError) {
     return error.response.error.message.includes('only available in the Orca desktop app')
   }

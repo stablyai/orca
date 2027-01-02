@@ -1,3 +1,8 @@
+import { wslSetVersion2Command } from './wsl-set-version-command'
+import { quotePowerShellLiteral } from '../../shell/launch/powershell-native-argument'
+
+export { wslSetVersion2Command }
+
 // One English table for WSL host refusals and status details: main builds the English wire text, the renderer translates by code.
 export const WSL_HOST_ADD_REFUSAL_COPY = {
   turnedOff: 'WSL hosts are turned off in Settings → Remote Orca servers.',
@@ -82,7 +87,11 @@ export const WSL_HOST_STATUS_DETAIL_COPY = {
   setAsideMoveFailed:
     'Orca couldn’t check {{distro}}: the old files couldn’t be moved. Nothing was changed. Make sure its disk isn’t full or read-only, then try again.',
   setAsideUnfinished:
-    'Orca couldn’t check {{distro}}: something changed during the check. Nothing was changed. Try again.'
+    'Orca couldn’t check {{distro}}: something changed during the check. Nothing was changed. Try again.',
+  unrecordedServer:
+    'Another Orca server is running in {{distro}}, and Orca can’t confirm it’s safe to use. If Orca is connected to {{distro}} from somewhere else, close it there and try again. If that doesn’t help, save your work in {{distro}}, run `{{command}}` in PowerShell, then try again. This ends everything running in {{distro}}.',
+  unrecordedServerBusy:
+    'The Orca server in {{distro}} was changing while Orca tried to connect. Wait a moment, then try again.'
 } as const
 
 export type WslHostStatusDetailCode = keyof typeof WSL_HOST_STATUS_DETAIL_COPY
@@ -93,10 +102,6 @@ export type WslHostCopyParams = Record<string, string | number>
 export type WslHostCodedText = { text: string; code: string; params?: WslHostCopyParams }
 
 export const WSL_LIST_DISTROS_COMMAND = 'wsl --list --verbose'
-
-export function wslSetVersion2Command(distro: string): string {
-  return `wsl --set-version ${/^[\w.-]+$/.test(distro) ? distro : `"${distro}"`} 2`
-}
 
 // One pass, so a distro name containing "{{detail}}" stays verbatim.
 function fillWslHostCopy(template: string, values: WslHostCopyParams): string {
@@ -135,6 +140,13 @@ export function wslHostStatusDetailText(
   const template = typeof entry === 'string' ? entry : params.count === 1 ? entry.one : entry.other
   const text = fillWslHostCopy(template, params)
   return { text, code, ...(Object.keys(params).length > 0 ? { params } : {}) }
+}
+
+export function wslHostUnrecordedServerText(distro: string, passing: boolean): WslHostCodedText {
+  const name = /^[\w.-]+$/.test(distro) ? distro : quotePowerShellLiteral(distro)
+  return passing
+    ? wslHostStatusDetailText('unrecordedServerBusy', { distro })
+    : wslHostStatusDetailText('unrecordedServer', { distro, command: `wsl --terminate ${name}` })
 }
 
 /** What a connect waits for while another install holds the server's install lock. */

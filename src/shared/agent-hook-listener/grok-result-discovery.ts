@@ -21,6 +21,7 @@ import { GROK_HOME_ENVELOPE_MAX_LENGTH, GROK_SESSION_CWD_MAX_LENGTH } from './li
 import { readLastAssistantFromTranscriptOnce } from './transcript-reader'
 import { isGrokEvent } from './provider-event-names'
 import { isAntigravityStopStillBusy } from './providers/antigravity/antigravity-event-rules'
+import { isNonBlankString } from '../validation/non-empty-string'
 
 export function parseHookBodyPayloadRecord(body: unknown): Record<string, unknown> | null {
   if (typeof body !== 'object' || body === null) {
@@ -162,7 +163,7 @@ export function hasPendingAgentResultText(
   }
   if (source === 'copilot') {
     // Copilot uses message as reply text; Grok/Antigravity use it as status.
-    if (hasNonEmptyString(record.message)) {
+    if (isNonBlankString(record.message)) {
       return false
     }
     const transcriptPath = record.transcript_path ?? record.transcriptPath
@@ -188,14 +189,9 @@ export function hasPendingAgentResultText(
   return false
 }
 
-export function hasNonEmptyString(value: unknown): boolean {
-  return typeof value === 'string' && value.trim().length > 0
-}
-
 export function hasExplicitLastAssistantResult(record: Record<string, unknown>): boolean {
   return (
-    hasNonEmptyString(record.last_assistant_message) ||
-    hasNonEmptyString(record.lastAssistantMessage)
+    isNonBlankString(record.last_assistant_message) || isNonBlankString(record.lastAssistantMessage)
   )
 }
 

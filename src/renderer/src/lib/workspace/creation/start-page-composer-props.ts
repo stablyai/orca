@@ -55,6 +55,8 @@ export type StartPageContactsProps = {
   offered: boolean
   list: readonly StartPageContact[]
   pickedKey: string | null
+  /** The page opened on it and nothing is written yet, so project shortcuts still apply. */
+  remembered?: boolean
   onPick: (contact: StartPageContact | null) => void
 }
 
@@ -157,5 +159,7 @@ export type StartPageComposerProps = {
     /** Why a thread without a project cannot start here, once it was chosen. */
     blockedReason?: string | null
     onSelect: () => void
+    /** The New Chat shortcut: an empty page goes back to the bot or group of the last chat. */
+    onNewChat: () => void
   } | null
 }

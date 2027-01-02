@@ -2894,9 +2894,6 @@
   "auto.components.settings.terminal.search.abaa24752d": {
     "ko": "키보드"
   },
-  "auto.components.settings.terminal.search.ask_before_closing_running_terminals_description": {
-    "ko": "실행 중인 명령이나 에이전트가 있는 터미널을 닫기 전에 확인합니다."
-  },
   "auto.components.settings.terminal.search.ask_before_closing_running_terminals_title": {
     "ko": "실행 중인 터미널을 닫기 전에 확인"
   },
@@ -4090,9 +4087,6 @@
   },
   "auto.components.settings.terminal.search.tui": {
     "ko": "TUI"
-  },
-  "auto.components.settings.terminal.search.running": {
-    "ko": "실행 중"
   },
   "auto.components.settings.terminal.search.minimumContrast.contrast": {
     "ko": "대비"

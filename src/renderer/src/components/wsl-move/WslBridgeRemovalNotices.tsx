@@ -11,6 +11,11 @@ import { isWslHostsSettingOn } from '../../../../shared/remote-runtime/wsl-hosts
 import { useWslHostsAcceptNewWork } from '../../runtime/hosts/wsl/use-wsl-hosts-enabled'
 import { useWslBridgeCardHostSetup } from './wsl-bridge-host-setup'
 import { moveWslBridgeDistro } from './wsl-bridge-move-distro'
+import {
+  wslBridgeRemovalMoveStep,
+  wslBridgeRemovalTurnOnStep,
+  wslBridgeRemovalWhy
+} from './wsl-bridge-removal-copy'
 import { refreshWslBridgeDistroRegistry } from './wsl-bridge-distro-registry'
 import {
   withWslBridgeRemovalDismissal,
@@ -51,16 +56,8 @@ export function WslBridgeRemovalNoticeCard({
           { distro, command: wslSetVersion2Command(distro) }
         )
       : cohort === 'switch-off'
-        ? t(
-            'wslMove.removalNotice.switchOff',
-            'Turn on WSL hosts, then move them to the {{distro}} host.',
-            { distro }
-          )
-        : t(
-            'wslMove.removalNotice.declined',
-            'Move them to the {{distro}} host to keep using them in Orca.',
-            { distro }
-          )
+        ? wslBridgeRemovalTurnOnStep(notice, t)
+        : wslBridgeRemovalMoveStep(notice, t)
   const act = (): void => {
     if (cohort === 'switch-off') {
       void useAppStore.getState().updateSettings({ experimentalWslHosts: true })
@@ -88,16 +85,7 @@ export function WslBridgeRemovalNoticeCard({
             )}
       </p>
       <p className="text-xs leading-snug text-muted-foreground">
-        {bridgeOffline
-          ? t(
-              'wslMove.offline.noLongerOpens',
-              'Orca no longer opens WSL projects from Windows. Your files stay where they are.'
-            )
-          : t(
-              'wslMove.removalNotice.why',
-              'A future update stops opening WSL projects from Windows. Your files stay where they are.'
-            )}{' '}
-        {nextStep}
+        {wslBridgeRemovalWhy(bridgeOffline, t)} {nextStep}
       </p>
       {progress ? (
         <p className="text-xs leading-snug text-muted-foreground" aria-live="polite">

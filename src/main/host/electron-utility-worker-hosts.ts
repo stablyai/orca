@@ -59,6 +59,10 @@ export function createBackendHeavyWorkers(child: UtilityProcess) {
         return heavyHost.pauseMessage
       }
       const { id } = request
+      if (request.op === 'terminating') {
+        jobs.get(id)?.(request.unanswered ? 'unanswered' : 'terminating')
+        return null
+      }
       if (request.op === 'ended') {
         jobs.get(id)?.(request.reason)
         jobs.delete(id)

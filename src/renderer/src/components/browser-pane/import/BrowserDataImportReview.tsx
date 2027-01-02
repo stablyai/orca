@@ -350,18 +350,6 @@ export function BrowserDataImportReview(props: ReviewProps) {
   }))
   const [excluded, setExcluded] = useState<string[]>([])
   const [showError, setShowError] = useState(false)
-  const choices = preview.extensions ?? []
-  const ids = choices.map((ext) => ext.id).filter((id) => !excluded.includes(id))
-  const enabled = effectiveImportCategories(
-    availableCategories(source, preview, files.files),
-    sources.policy
-  )
-  const selected = effectiveImportCategories(
-    { ...selection, extensions: selection.extensions && ids.length > 0 },
-    enabled
-  )
-  const sites = siteScope.sites(selected.cookies && !files.files.cookies)
-  const hasSelection = hasAnyCategorySelected(selected) && (sites === undefined || sites.length > 0)
   if (approval) {
     return <Approval importer={importer} back={back} />
   }
@@ -378,6 +366,21 @@ export function BrowserDataImportReview(props: ReviewProps) {
       />
     )
   }
+  const enabled = effectiveImportCategories(
+    availableCategories(source, preview, files.files),
+    sources.policy
+  )
+  const excludedIds = new Set(selection.extensions ? excluded : [])
+  const ids =
+    selection.extensions && enabled.extensions
+      ? (preview.extensions ?? []).map((ext) => ext.id).filter((id) => !excludedIds.has(id))
+      : []
+  const selected = effectiveImportCategories(
+    { ...selection, extensions: selection.extensions && ids.length > 0 },
+    enabled
+  )
+  const sites = siteScope.sites(selected.cookies && !files.files.cookies)
+  const hasSelection = hasAnyCategorySelected(selected) && (sites === undefined || sites.length > 0)
   const issue = folderMessage(preview.issue, t)
   const disabled = pending || files.busy || preparing
   const any = hasAnyCategorySelected(enabled)

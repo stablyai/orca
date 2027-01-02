@@ -11,7 +11,7 @@ import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { parseSearchCommand } from './search-command-arguments'
 
-export const MALFORMED_CURSOR_MESSAGE =
+const MALFORMED_CURSOR_MESSAGE =
   'The host did not recognise that --cursor value. Cursors belong to one query on one host; re-run the search without --cursor.'
 
 // Reuse contract compatibility and exposure policy: paired runtimes are relay callers.

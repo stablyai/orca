@@ -10,6 +10,40 @@ import { getRelativePathInsideWorktree } from '@/runtime/files/runtime-file-rout
 import { chatScratchFileAddress } from '@/runtime/files/addressing/runtime-chat-scratch-file-address'
 import { grantRestoredHostFile } from '../../file-ownership/restored-host-file-grant'
 import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { getOwnerChangedMessage } from '@/lib/editor/file-operations/editor-file-operation-provenance'
+import type { acquireEditorFileOperation } from '@/lib/editor/file-operations/editor-file-operation-owner'
+import { observeRemoteOutcome } from '@/diagnostics/telemetry/remote-outcome-telemetry'
+
+export type EditorSaveOperation = ReturnType<typeof acquireEditorFileOperation>
+
+export function isEditorSaveOwnerChangedError(error: unknown): error is Error {
+  return error instanceof Error && error.message === getOwnerChangedMessage()
+}
+
+export function observeRemoteEditorSaveOutcome(
+  outcome:
+    | {
+        kind: 'written'
+        operation: EditorSaveOperation
+        beforeConnectionGeneration: number | null
+        discarded?: boolean
+      }
+    | { kind: 'error'; error: unknown; isRemote: boolean }
+): void {
+  if (outcome.kind === 'error') {
+    if (outcome.isRemote && isEditorSaveOwnerChangedError(outcome.error)) {
+      observeRemoteOutcome('editor_save_owner_changed')
+    }
+    return
+  }
+  if (
+    outcome.operation.context.target.kind === 'environment' &&
+    !outcome.discarded &&
+    outcome.operation.activeConnectionGeneration() !== outcome.beforeConnectionGeneration
+  ) {
+    observeRemoteOutcome('editor_save_wake_ok')
+  }
+}
 
 export { editorModelSiblingTabs }
 
@@ -169,7 +203,7 @@ export function writeEditorSave(
   content: string,
   access: LocalFileAccess | undefined,
   write: EditorSaveWrite,
-  beforeSend?: () => void,
+  beforeSend?: (provenRuntimeId?: string) => void,
   grant?: EditorSaveGrant | Promise<EditorSaveGrant>
 ): Promise<FileWriteResult> {
   if (write.kind === 'explicit-overwrite' && !write.convertToUtf8 && hasUnreadableText(content)) {
@@ -200,6 +234,7 @@ export function writeEditorSave(
         content,
         precondition,
         beforeSend,
+        expectedEnvironmentRuntimeId: context.expectedEnvironmentRuntimeId,
         onGrantRenewed: resolved.onRenewed,
         expectedEnvironmentPairingRevision: resolved.expectedEnvironmentPairingRevision
       })

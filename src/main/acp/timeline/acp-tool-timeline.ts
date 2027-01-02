@@ -100,7 +100,8 @@ export class AcpToolTimeline {
         snapshot.turn !== turn ||
         snapshot.pending ||
         (options?.executeOnly && !snapshot.execute) ||
-        (options?.include && !options.include({ name: snapshot.body.name }))
+        (options?.include &&
+          !options.include({ name: snapshot.body.name, execute: snapshot.execute }))
       ) {
         continue
       }

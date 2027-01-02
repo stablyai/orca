@@ -88,7 +88,7 @@ export async function callMcpAppTool(
   args: Record<string, unknown>,
   confirm: (tool: string) => Promise<boolean>
 ): Promise<McpAppToolResult> {
-  const call = (confirmed?: true) =>
+  const call = (confirmed?: RpcSendParams<'agentSession.mcpAppCallTool'>['confirmed']) =>
     callStructuredAgentSession(row.target, 'agentSession.mcpAppCallTool', {
       sessionId: row.sessionId,
       itemId: row.itemId,
@@ -98,10 +98,14 @@ export async function callMcpAppTool(
     })
   let answer = await call()
   if (!answer.ok && 'confirm' in answer) {
-    if (!(await confirm(answer.confirm.tool))) {
+    const { tool, target } = answer.confirm
+    if (tool !== name && !target) {
+      throw new Error(answer.message)
+    }
+    if (!(await confirm(tool))) {
       throw new Error('Declined by the user.')
     }
-    answer = await call(true)
+    answer = await call(target ? { target } : true)
   }
   if (!answer.ok) {
     throw new Error(answer.message)

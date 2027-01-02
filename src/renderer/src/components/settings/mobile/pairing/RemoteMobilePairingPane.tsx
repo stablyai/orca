@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from 'react'
 import { CircleAlert, Loader2, QrCode, RefreshCw } from 'lucide-react'
 import { Button } from '../../../ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useSavedHostName } from '@/runtime/hosts/display/saved-host-name'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { useBotHostHas, useBotHostVerified } from '@/lib/bot-host-status'
@@ -35,11 +35,7 @@ export function RemoteMobilePairingPane({
 }): React.JSX.Element {
   const t = useTranslate()
   const hostId = toRuntimeExecutionHostId(environmentId)
-  const hostName = useAppStoreKey(
-    'runtimeEnvironments',
-    (runtimeEnvironments) =>
-      runtimeEnvironments.find((e) => e.id === environmentId)?.name ?? environmentId
-  )
+  const hostName = useSavedHostName(environmentId) ?? environmentId
   const connected = useRuntimeHostStatusSelector(environmentId, (e) =>
     isConnectedRuntimeHostState(runtimeHostConnectionStateForEntry(e))
   )

@@ -12,6 +12,7 @@ import {
 } from '../../workspace-setup/orca-yaml-hook-types'
 import {
   HOOK_COMMAND_SOURCE_POLICIES,
+  ImportedSetupSchema,
   SETUP_RUN_POLICIES
 } from '../../workspace-setup/hooks/workspace-hook-settings-schema'
 import type { ExternalWorktreeImportBase } from '../../worktree/visibility/external-worktree-inbox'
@@ -112,6 +113,7 @@ export const REPO_UPDATE_CHECKS = {
   commandSourcePolicy: dropUnless(oneOf(HOOK_COMMAND_SOURCE_POLICIES)),
   setupScript: dropUnless(string),
   archiveScript: dropUnless(string),
+  importedSetup: dropUnless((value) => ImportedSetupSchema.safeParse(value).data),
   // Throws, so the whole update is refused.
   editorFormatter: clearable((value) => editorFormatterSchema.parse(value)),
   worktreeBaseRef: (value) => (value === null ? undefined : clearable(string)(value)),

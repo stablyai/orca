@@ -16,7 +16,8 @@ import { activeAgentNotesSendFailureMessage } from '@/lib/agent-session/messagin
 import { sendMessageToAgent } from '@/lib/agent-session/messaging/agent-message-send'
 import {
   deriveNotesSendAgentTargets,
-  type NotesSendAgentTarget
+  type NotesSendAgentTarget,
+  type PromptForAgent
 } from '@/lib/agent-session/messaging/notes-send-agent-targets'
 import { agentKindForAgentType } from '@/lib/agent-status/aggregation/worktree-agent-status'
 import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
@@ -44,6 +45,7 @@ export function ReviewNotesSendMenuContent({
   worktreeId,
   groupId,
   prompt,
+  promptForAgent,
   placement,
   promptDelivery = 'submit-after-ready',
   launchSource: source,
@@ -56,6 +58,7 @@ export function ReviewNotesSendMenuContent({
   worktreeId: string
   groupId: string
   prompt: string
+  promptForAgent?: PromptForAgent
   /** The other workspace showing these notes, whose agents get their own spelling of the paths. */
   placement?: { workspaceId: string; prompt: string } | null
   /** 'add-to-chat' puts the prompt where the picked or new agent takes input, never sending it. */
@@ -213,8 +216,12 @@ export function ReviewNotesSendMenuContent({
         workspaceId={worktreeId}
         prompt={prompt}
         now={now}
-        onSend={sendToAgentTarget}
-        onSendCrossWindow={sendToCrossWindowAgentTarget}
+        onSend={(target, workspaceId) =>
+          sendToAgentTarget(target, workspaceId, promptForAgent?.(target) ?? prompt)
+        }
+        onSendCrossWindow={(target, workspaceId) =>
+          sendToCrossWindowAgentTarget(target, workspaceId, promptForAgent?.(target) ?? prompt)
+        }
       />
       {memberReason ? null : (
         <>

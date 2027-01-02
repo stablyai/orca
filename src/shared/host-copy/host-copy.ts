@@ -38,6 +38,7 @@ export const HOST_COPY = {
   claudeLoginMismatch:
     'You signed in as {{login}}, not {{account}}. Sign in again as {{account}}, or add it as a new account.',
   claudeAccountAlreadyAdded: 'This Claude account is already added.',
+  folderInaccessible: 'Cannot access folder: {{path}}. Check its permissions and try again.',
   gitAmInProgress: 'Finish or abort the git am in progress before committing.',
   noMergeInProgress: 'There is no merge in progress.',
   rebaseStateChanged: 'Rebase state changed while checking.',

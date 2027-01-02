@@ -50,6 +50,8 @@ export type AgentListRow = Readonly<{
   forked: boolean
   dotState: AgentDotState
   timeAt: number
+  /** Orders the Threads page: the person's last message, or `timeAt` from a host that doesn't say. */
+  placedAt: number
   /** A copy from a read the desktop no longer backs: it claims no state. */
   stale: boolean
   /** Its desktop isn't connected, so the row can't open. */
@@ -144,6 +146,7 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
     const liveVerdict = live ? verdict : undefined
     const change = pending(key, entry)
     const title = verdict?.title.trim() || agentListTitle(agent)
+    const timeAt = verdict?.sortAt ?? agentRowTimeAt(agent)
     return {
       key,
       hostId,
@@ -151,7 +154,8 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
       title,
       forked: agent.conversationForked === true && title === agent.conversationName?.trim(),
       dotState: !live ? 'idle' : verdict ? verdict.status : agentDotState(agent, input.now),
-      timeAt: verdict?.sortAt ?? agentRowTimeAt(agent),
+      timeAt,
+      placedAt: agent.placedAt ?? timeAt,
       stale: !live,
       offline: !connected,
       // Read state is the host's call; a host that sends none gets no bell and no actions.
@@ -223,6 +227,16 @@ export const byStatusThenRecent = (a: AgentListRow, b: AgentListRow): number =>
   newestFirst(a, b) ||
   compareText(a.hostId, b.hostId) ||
   compareText(a.key, b.key)
+
+/** Desktop's thread order under any heading, so a row the person wrote to stays put while its agent works. */
+export const byLastMessage = (a: AgentListRow, b: AgentListRow): number =>
+  b.placedAt - a.placedAt || compareText(a.hostId, b.hostId) || compareText(a.key, b.key)
+
+/** Desktop's status lanes, which hold everything that needs the user in one, by last message in each. */
+export const byLaneThenLastMessage = (a: AgentListRow, b: AgentListRow): number =>
+  (rowNeedsYou(a) && rowNeedsYou(b)
+    ? 0
+    : agentListSortRank(a.dotState) - agentListSortRank(b.dotState)) || byLastMessage(a, b)
 
 export function rowNeedsYou(row: AgentListRow): boolean {
   return !row.stale && agentStatusGroup(row.dotState) === 'needs-you'

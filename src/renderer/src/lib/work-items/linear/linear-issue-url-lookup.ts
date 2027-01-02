@@ -1,8 +1,5 @@
 import { linearStatus } from '@/runtime/linear/runtime-linear-client'
-import {
-  credentialDecryptionMessage,
-  isIntegrationCredentialDecryptionError
-} from '../../../../../shared/secure-storage/integration-credential-errors'
+import { isIntegrationCredentialDecryptionError } from '#shared/secure-storage/integration-credential-errors'
 import {
   findLinearIssueWorkspaceLookupIds,
   isLinearIssueUrlResolutionMatch,
@@ -56,7 +53,7 @@ export function lookupLinearIssueUrl({
       }
       const current = () => live && isLive()
       const tried = new Set<string>()
-      let credentialFailure = false
+      let failure: unknown
       const lookup = async (status: Status): Promise<boolean> => {
         for (const workspaceId of findLinearIssueWorkspaceLookupIds(intent, status)) {
           if (!current()) {
@@ -102,8 +99,8 @@ export function lookupLinearIssueUrl({
             update()
             return true
           }
-          if (terminal.kind === 'error' && isIntegrationCredentialDecryptionError(terminal.error)) {
-            credentialFailure = true
+          if (terminal.kind === 'error' && !isIntegrationCredentialDecryptionError(failure)) {
+            failure = terminal.error
           }
           candidate.release()
           child = null
@@ -118,8 +115,8 @@ export function lookupLinearIssueUrl({
         if (!current() || (status && (await lookup(status)))) {
           return
         }
-        view = credentialFailure
-          ? { kind: 'error', error: new Error(credentialDecryptionMessage('Linear')), data: null }
+        view = failure
+          ? { kind: 'error', error: failure, data: null }
           : { kind: 'data', data: null }
         notify()
       })().catch((error: unknown) => {

@@ -1,5 +1,6 @@
 import { getResponsiveLayoutMetrics } from '../../layout/responsive-layout-metrics'
 import type { BrowserScreencastFormat } from './browser-screencast-protocol'
+import { clamp } from '../../../../src/shared/numbers/clamp'
 
 export type BrowserStreamLayout = {
   width: number
@@ -165,8 +166,4 @@ function fitFrameDimensionsToAreaBudget(
     }
   }
   return { maxWidth, maxHeight }
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, value))
 }

@@ -121,9 +121,6 @@ export function getRemoteServerManualUpdateHelp(
       'This desktop updates this server over SSH. In Remote Orca Servers, choose Update Orca on this host in its ⋯ menu.'
     )
   }
-  if (entry.serverTooOld) {
-    return describeServerTooOld(entry.name, t)
-  }
   const support = entry.support
   const headless = support?.installMode === 'unsupported-headless-serve'
   if (support?.reason === 'updater-unavailable') {
@@ -177,6 +174,9 @@ export function getRemoteServerManualUpdateHelp(
       'auto.components.settings.RemoteServerUpdateStatus.devBuildHelp',
       'This server runs a development build. Update it from its source checkout.'
     )
+  }
+  if (entry.serverTooOld) {
+    return describeServerTooOld(entry.name, t)
   }
   return t(
     'auto.components.settings.RemoteServerUpdateStatus.legacyHelp',

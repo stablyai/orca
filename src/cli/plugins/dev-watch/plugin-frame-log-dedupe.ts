@@ -5,7 +5,7 @@ export type PluginDevWatchLogLine = PluginLogLine & { count?: number; repeat?: t
 
 const FRAME_PREFIX = '[frame] '
 
-export const DEFAULT_MAX_FRAME_LOG_DEDUPE_ENTRIES = 1024
+const DEFAULT_MAX_FRAME_LOG_DEDUPE_ENTRIES = 1024
 
 const keyOf = (line: PluginLogLine): string => `${line.level}\u0000${line.line}`
 

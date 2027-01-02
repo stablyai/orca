@@ -357,7 +357,7 @@
 1 src/renderer/src/components/settings/terminal/themes/useWarpThemeImport.ts
 1 src/renderer/src/components/settings/updates/ReleaseBuildPicker.tsx
 1 src/renderer/src/components/settings/updates/ReleaseChannelSection.tsx
-1 src/renderer/src/components/settings/virtual-machines/recipes/EphemeralVmsPane.tsx
+1 src/renderer/src/components/settings/virtual-machines/recipes/EphemeralVmRecipesSection.tsx
 4 src/renderer/src/components/settings/virtual-machines/runtimes/EphemeralVmRuntimesSection.tsx
 1 src/renderer/src/components/settings/voice/VoiceMicrophoneSetting.tsx
 2 src/renderer/src/components/settings/voice/VoicePane.tsx

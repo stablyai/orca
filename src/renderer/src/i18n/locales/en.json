@@ -230,7 +230,9 @@
         "setAsideContainer": "Orca couldn’t check {{distro}}: Orca is also running in a container there. Nothing was changed. Close it in the container, then try again.",
         "setAsideUnanswered": "Orca couldn’t check {{distro}}: the earlier server didn’t give a clear answer. Nothing was changed. Close Orca anywhere else it’s connected to {{distro}}, then try again. If this keeps happening, run `wsl --shutdown` in Windows and connect again. That also stops every other distro and Docker Desktop.",
         "setAsideMoveFailed": "Orca couldn’t check {{distro}}: the old files couldn’t be moved. Nothing was changed. Make sure its disk isn’t full or read-only, then try again.",
-        "setAsideUnfinished": "Orca couldn’t check {{distro}}: something changed during the check. Nothing was changed. Try again."
+        "setAsideUnfinished": "Orca couldn’t check {{distro}}: something changed during the check. Nothing was changed. Try again.",
+        "unrecordedServer": "Another Orca server is running in {{distro}}, and Orca can’t confirm it’s safe to use. If Orca is connected to {{distro}} from somewhere else, close it there and try again. If that doesn’t help, save your work in {{distro}}, run `{{command}}` in PowerShell, then try again. This ends everything running in {{distro}}.",
+        "unrecordedServerBusy": "The Orca server in {{distro}} was changing while Orca tried to connect. Wait a moment, then try again."
       },
       "setAside": {
         "button": "Set aside old server files…",
@@ -1159,6 +1161,7 @@
         "needJson": "{{browser}} cookies need a JSON file.",
         "another": "Choose another file",
         "add": "Add an exported file",
+        "cookiesExpired": "These cookies have expired. Export a new file and try again.",
         "expired": "Choose the exported file again to continue."
       },
       "historyShared": "Shared by all your Orca browser profiles",
@@ -5291,8 +5294,7 @@
         }
       },
       "workspacePorts": {
-        "targetUnavailable": "Workspace ports are unavailable for this execution host.",
-        "managementUnsupported": "The connected runtime does not support workspace port management yet."
+        "targetUnavailable": "Workspace ports are unavailable for this execution host."
       }
     },
     "hooks": {
@@ -9293,9 +9295,7 @@
           "confirmHost": "On {{host}}.",
           "confirmPermanent": "This cannot be undone.",
           "failed": "Could not delete skills",
-          "hostUnavailable": "Could not reach the selected machine. Refresh and try again.",
           "hostUnresolved": "Still finding the machine that owns these skills.",
-          "hostUpdateRequired": "Update Orca on the selected machine to delete skills.",
           "nothingOne": "That skill cannot be deleted from here.",
           "placementSummaryParts": "Removes {{parts}} across {{roots}}.",
           "placementJoin": " and ",
@@ -12352,12 +12352,6 @@
           "ed3e3f069d": "This removes the saved server from Orca. It does not change the default host for new projects.",
           "d25f0688b1": "Remove",
           "4b5c6d7e8f": "No capabilities reported",
-          "hostModelCapabilityUnknown": "Host model support: checking server capabilities",
-          "hostModelCapabilitySupported": "Host model support: ready",
-          "hostModelCapabilityMissing": "Host model support: update server for {{value0}}",
-          "hostModelCapabilityProjectSetup": "project setup",
-          "hostModelCapabilityTaskSourceContext": "task source context",
-          "hostModelCapabilityWorkspaceRunContext": "workspace run context",
           "serverConnected": "Connected",
           "serverWorkspaceWindowClosed": "Workspace window closed",
           "serverRuntimeUnavailable": "Orca unavailable",
@@ -14763,7 +14757,6 @@
             "0acdc17891": "Default terminal font family for new panes and live updates.",
             "33031c1465": "text size",
             "0fe0073f0c": "Default terminal font size for new panes and live updates.",
-            "ask_before_closing_running_terminals_description": "Confirm before closing a terminal with an active command or agent.",
             "scrollSpeed": {
               "description": "Adjust normal, fast and full-screen terminal scrolling.",
               "dd481aaad2": "Scroll speed"
@@ -14780,11 +14773,6 @@
             "wheel": "wheel",
             "trackpad": "trackpad",
             "tui": "tui",
-            "a0c44061ee": "confirm",
-            "close_terminal": "close",
-            "running": "running",
-            "command": "command",
-            "agent": "agent",
             "process": "process",
             "prompt": "prompt",
             "stop": "stop",
@@ -19013,6 +19001,13 @@
             "createInProgress": "Create PR in progress...",
             "workspaceHostUnresolved": "The workspace host is unresolved. Refresh the workspace and retry.",
             "branchDiscoveryFailed": "Branch discovery failed."
+          },
+          "PullRequestCreateForm": {
+            "baseBranch": "Base branch, {{value0}}",
+            "pushAndCreateDraft": "Push & Create Draft {{value0}}",
+            "createDraft": "Create Draft {{value0}}",
+            "generate": "Generate title and description",
+            "stop": "Stop generating title and description"
           }
         }
       },
@@ -20997,6 +20992,7 @@
           "stagedDiff": "{{name}} (staged diff)",
           "branchDiff": "{{name}} (branch diff)",
           "commitDiff": "{{name}} (commit diff)",
+          "pullRequestDiff": "{{name}} (PR #{{number}})",
           "diff": "{{name}} (diff)",
           "preview": "{{name}} (preview)",
           "allChanges": "All Changes",
@@ -22594,7 +22590,6 @@
         "selectedProjectCount_other": "{{count}} selected projects",
         "currentAccount": "Current account",
         "statusCheckingCapabilities": "checking server capabilities",
-        "statusServerUpdateForTaskSources": "server update needed for task sources",
         "statusProviderAuthNeeded": "provider auth needed",
         "statusSourceToolUnavailable": "source tool unavailable",
         "statusProviderUnsupported": "provider unsupported on this host",
@@ -23371,8 +23366,7 @@
       },
       "errors": {
         "hostChangedInFlight": "The host changed while {{method}} was in flight; refresh to see whether it ran.",
-        "linearFilterUpdateRequired": "This remote runtime must be updated to filter Linear issues.",
-        "remoteDownloadUpdateRequired": "Remote file download requires a newer Orca server. Update the headless server and try again."
+        "linearFilterUpdateRequired": "This remote runtime must be updated to filter Linear issues."
       },
       "repoHooks": {
         "candidateProvenanceMore": "{{first}} +{{count}} more",
@@ -23906,6 +23900,7 @@
         "automaticSwitchMoved": "Moved to {{account}}",
         "automaticSwitchOnwardMoved": "{{from}} is signed out. Switched to {{to}}",
         "contextCleared": "Context cleared",
+        "hook": "Hook: {{reason}}",
         "compaction": "Context compacted",
         "idleCompaction": "Context compacted while idle",
         "details": "Details",
@@ -23954,6 +23949,10 @@
         "antigravityOutdated": "Your Antigravity CLI is older than 1.5.15. A background subagent can be stopped when this chat goes idle, and a finished background command may not show until your next message. Run \"agy update\", then start a new chat.",
         "dshSandboxKept": "This chat was saved with the DeepSeek Harness sandbox on, so commands and file changes start in the sandbox. With Full access, requests to run outside it are approved automatically. To work without the sandbox, start a new chat.",
         "antigravityUpdated": "Antigravity CLI updated. Start a new chat to use the new version.",
+        "modelRequiresCliVersion": "{{model}} requires {{cli}} {{minVersion}} or later.",
+        "modelRequiresNewerCli": "{{model}} requires a newer {{cli}}.",
+        "cliUpdatedSendAgain": "{{cli}} updated. Send again.",
+        "cliUpdatedNewChat": "{{cli}} updated. Start a new chat to use the new version.",
         "harnessSwitched": "Switched from {{from}} to {{to}}",
         "changedFromCli": "Changed from the command line · {{when}}",
         "changedInChat": "Changed in this chat · {{when}}",
@@ -30421,8 +30420,10 @@
       "titleOne": "1 project in {{distro}} is opened from Windows",
       "titleMany": "{{n}} projects in {{distro}} are opened from Windows",
       "why": "A future update stops opening WSL projects from Windows. Your files stay where they are.",
-      "switchOff": "Turn on WSL hosts, then move them to the {{distro}} host.",
-      "declined": "Move them to the {{distro}} host to keep using them in Orca.",
+      "turnOnThenMoveOne": "Turn on WSL hosts, then move the project to the {{distro}} host.",
+      "turnOnThenMoveMany": "Turn on WSL hosts, then move the projects to the {{distro}} host.",
+      "moveOne": "Move the project to the {{distro}} host to keep using it in Orca.",
+      "moveMany": "Move the projects to the {{distro}} host to keep using them in Orca.",
       "copyCommand": "Copy command",
       "copied": "Command copied",
       "turnOn": "Turn on WSL hosts",
@@ -31165,7 +31166,8 @@
     "compat": {
       "compatible": "Runtime client and server are compatible.",
       "clientTooOld": "This Orca client is too old for the selected server. Update Orca on this machine. Client protocol {{clientProtocol}}, server requires client protocol {{requiredProtocol}}.",
-      "serverTooOld": "This app needs a newer Orca on {{host}}. On that computer, open orca.dev/download and install Orca over the old version. Until then, anything running there keeps running."
+      "serverTooOld": "This app needs Orca {{version}} or newer on {{host}}. On that computer, open orca.dev/download, install Orca over the old version and restart it. Until then, anything running there keeps running.",
+      "serverTooOldOpenUpdates": "This app needs Orca {{version}} or newer on {{host}}. Open Updates in the status bar to update it or see how. Until then, anything running there keeps running."
     },
     "remoteServerPairingErrors": {
       "invalidPairingCode": "Invalid pairing code. Expected an orca://pair?... URL or bare pairing payload.",
@@ -31494,6 +31496,7 @@
       "botPaused": "{{bot}} is paused, so Orca skipped this run.",
       "earlierRunQueued": "An earlier scheduled run was still waiting to start, so Orca skipped this one.",
       "mailSenderNotConfirmed": "A new email matched this rule, but Orca could not confirm its sender from Gmail's checks, so it was skipped.",
+      "chatMoveInProgress": "This chat is being moved. No message was sent.",
       "sessionBusy": "Session busy",
       "precheckDidNotExit": "Precheck did not exit within {{seconds}} s.",
       "newWorkspaceDidNotStart": "The new workspace and its agent did not start within {{seconds}} s.",
@@ -31719,8 +31722,7 @@
         "jobProjectNotFound": "Could not find this job's GitLab project.",
         "jobLogFailed": "Failed to load the job log: {{detail}}",
         "issueSearchUpdateRequired": "Searching issues requires a newer Orca server. Update the server and try again.",
-        "mrInvolvementUpdateRequired": "Filtering merge requests by you requires a newer Orca server. Update the server and try again.",
-        "readyForReviewUpdateRequired": "Marking a merge request ready requires a newer Orca server. Update the server and try again."
+        "mrInvolvementUpdateRequired": "Filtering merge requests by you requires a newer Orca server. Update the server and try again."
       }
     },
     "startPoint": {
@@ -35581,6 +35583,8 @@
       "answerTooOld": "{{app}} did not take it within a day. The answer is in Orca.",
       "answerMayMiss": "Part of {{bot}}'s answer may be missing in {{app}}",
       "answerUnsure": "{{app}} did not confirm this part:",
+      "chatClosed": "Somebody joined it, so the bot no longer reads or writes there. To go on together, make a new group with the bot.",
+      "chatStopped": "{{bot}} stopped in a direct chat in {{app}}",
       "webhookNeedsLook": "{{bot}}'s webhook needs a look",
       "webhookRefusals": "\"{{automation}}\" refused {{refused}} calls in the last 10 minutes. If you don't expect them, pause it.",
       "webhookHourlyCap": "\"{{automation}}\" reached its {{limit}} runs an hour; more calls wait. To stop them, pause it."
@@ -35932,7 +35936,8 @@
       "loginLost": "Its saved login is gone. Reconnect to continue.",
       "credentialsUnreadable": "Couldn’t read the saved logins of plugins’ chat apps on {{host}}. They may have been saved by another copy of Orca. If you set it up again, all of them have to be entered again, for every agent on this computer.",
       "howToAsk": "Direct message <code>{{handle}}</code>, or mention it in a group. Reply to its messages to continue.",
-      "says": "{{app}} says: {{text}}"
+      "says": "{{app}} says: {{text}}",
+      "codeExpired": "Code expired."
     },
     "lark": {
       "setup": {
@@ -37582,6 +37587,11 @@
     "undo": "Undo"
   },
   "wslDriveWorktreeMove": {
+    "offlineGit": {
+      "where": "This workspace is offline, so run Git from a terminal in {{distro}}, such as one in this project’s main workspace. Go to the folder there with:",
+      "keepWorking": "You can keep working in it on the {{distro}} host: open this workspace and choose “{{button}}”. That deletes nothing. Its tabs and chats stay with the old entry.",
+      "removeToGoOn": "Remove this workspace to go on."
+    },
     "filesAndMore": "{{names}} and {{more}} more",
     "card": {
       "text": "{{count}} workspaces of this project are inside {{distro}}, where Git for Windows can’t use them. Orca can recreate them on your Windows drive and switch this project to Git for Windows. The old folders stay on disk; Orca deletes nothing in them.",
@@ -37648,15 +37658,15 @@
       "unsavedCommits": "Its latest commit is on no branch. Create a branch for it first.",
       "noCommit": "Has no commit yet.",
       "locked": "Locked with git worktree lock. Unlock it first.",
-      "worktreeInside": "Another workspace is inside its folder: {{path}}.",
+      "worktreeInside": "Another workspace is inside its folder: {{path}}. Move it out with git worktree move first.",
       "folderMissing": "Its folder is gone.",
       "folderUnreadable": "Orca couldn’t read its folder.",
       "otherRepo": "Its folder belongs to another repository.",
-      "submodules": "Uses submodules, which Orca can’t move yet. Remove this workspace to go on.",
-      "lfs": "Uses Git LFS, which Orca can’t move yet. Remove this workspace to go on.",
-      "contentFilter": "Uses a Git content filter, which Orca can’t move yet. Remove this workspace to go on.",
-      "sparseCheckout": "Uses sparse checkout, which Orca can’t move yet. Remove this workspace to go on.",
-      "worktreeConfig": "Has its own Git settings, which Orca can’t move yet. Remove this workspace to go on.",
+      "submodules": "Uses submodules, which Orca can’t move yet. {{next}}",
+      "lfs": "Uses Git LFS, which Orca can’t move yet. {{next}}",
+      "contentFilter": "Uses a Git content filter, which Orca can’t move yet. {{next}}",
+      "sparseCheckout": "Uses sparse checkout, which Orca can’t move yet. {{next}}",
+      "worktreeConfig": "Has its own Git settings, which Orca can’t move yet. {{next}}",
       "nameNotAllowed": "Windows doesn’t allow this file name: {{path}}.",
       "namesDifferByCase": "Windows can’t keep both {{first}} and {{second}}: only upper and lower case differ.",
       "symlinks": "Git for Windows can’t create symbolic links on this computer: {{path}}.",
@@ -37846,5 +37856,12 @@
     "menuItem": "Move to Workspace…",
     "title": "Move Tab to Workspace",
     "description": "Choose a workspace on the same host."
+  },
+  "pullRequestSidebar": {
+    "checksPassed": "{{count}} passed",
+    "couldNotLoadChecks": "Couldn't load checks",
+    "loadingChecks": "Loading checks",
+    "noChecksYet": "No checks yet",
+    "openOnProvider": "Open on {{provider}}"
   }
 }

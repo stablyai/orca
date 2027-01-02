@@ -540,7 +540,13 @@ module.exports = {
     ensureProviderExec = ensureBundledProviderExec
   ) => {
     // The template is the server every SSH host gets, so a dark test template must never ship.
-    assertNotDarkBuild([join(__dirname, '..', 'out', 'main'), mobileWebBundleDir, orcadTemplateDir])
+    const outDir = join(__dirname, '..', 'out')
+    assertNotDarkBuild([
+      join(outDir, 'main'),
+      join(outDir, 'cli'),
+      mobileWebBundleDir,
+      orcadTemplateDir
+    ])
     assertPackagedNativeVariantsInstalled(context.electronPlatformName, context.arch)
     assertBundledRipgrepInstalled()
     assertBundledBunAotRuntimeReady(

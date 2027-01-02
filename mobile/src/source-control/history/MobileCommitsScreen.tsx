@@ -7,11 +7,8 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { MobileGitHistoryItem } from './git-history-reply-schema'
-import {
-  commitFilesOpenKey,
-  commitUrlOpenKey,
-  MobileCommitDetailPage
-} from './MobileCommitDetailPage'
+import { MobileCommitDetailPage } from './MobileCommitDetailPage'
+import { commitFilesOpenKey, commitUrlOpenKey } from './use-mobile-commit-reads'
 import { noteUserOpen } from '../../query/user-open-intent'
 import type { MobileDiffFileTarget } from '../panel/use-mobile-source-control-openers'
 import { MobileGitHistoryList, type MobileGitHistoryListProps } from './MobileGitHistoryList'

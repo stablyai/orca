@@ -129,22 +129,25 @@ export function installMonacoEditorInputBindings(params: MonacoEditorInputBindin
       if (!worktreeId || !model || !last) {
         return
       }
-      const reference = selections
-        .map((selection) =>
-          formatSelectionReference({
-            relativePath: propsRef.current.relativePath,
-            language: propsRef.current.language,
-            selection,
-            selectedText: model.getValueInRange(selection)
-          })
+      const { relativePath, language } = propsRef.current
+      const picked = selections.map((selection) => ({
+        language,
+        selection,
+        selectedText: model.getValueInRange(selection)
+      }))
+      const quoteAs = (path: string): string =>
+        formatNativeChatQuote(
+          picked
+            .map((part) => formatSelectionReference({ ...part, relativePath: path }))
+            .join('\n\n')
         )
-        .join('\n\n')
       // The target list opens under the end of the last range, where the user's eye already is.
       const visible = editorInstance.getScrolledVisiblePosition(last.getEndPosition())
       const box = editorDomNode.getBoundingClientRect()
       openAddToChatMenuAt({
         worktreeId,
-        quote: formatNativeChatQuote(reference),
+        quote: quoteAs(relativePath),
+        file: { path: relativePath, quoteAs },
         launchSource: 'native_chat',
         x: box.left + (visible?.left ?? 0),
         y: box.top + (visible ? visible.top + visible.height : 0)

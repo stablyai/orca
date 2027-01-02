@@ -144,17 +144,21 @@ function createHarness(
       vault = structuredClone(next)
     }
   }
+  const writes: string[] = []
+  const read = async () => (current ? parseAntigravityNativeCredential(current) : null)
   const backend: AntigravityCredentialBackend = {
-    read: async () => (current ? parseAntigravityNativeCredential(current) : null),
-    readWithoutPrompt: async () => ({
-      credential: current ? parseAntigravityNativeCredential(current) : null
-    }),
-    write: async (contents) => {
+    read,
+    readWithoutPrompt: async () => ({ credential: await read() }),
+    automaticSelection: async () => true,
+    write: async (contents, _expected, beforeWrite) => {
+      beforeWrite?.()
+      writes.push(contents)
       current = contents
     }
   }
   const rateLimits = new RateLimitService()
-  const service = new AntigravityAccountService(store, backend, () => Date.now())
+  const restore = { signInHoldsLogin: () => false, mayHaveDrifted: () => true }
+  const service = new AntigravityAccountService(store, backend, Date.now, restore, () => true)
   const recorder = createAntigravityAccountUsageRecorderForService(service)
   rateLimits.setAntigravityAccountUsageRecorder(recorder)
   return {
@@ -165,6 +169,7 @@ function createHarness(
       readError = error
     },
     getVault: () => vault,
+    writes,
     getWriteCount: () => writeCount,
     setActiveCredential: (n: string | null) => {
       current = n
@@ -202,6 +207,49 @@ const skipInactiveAccountPass = process.platform === 'win32' || process.platform
 describe.skipIf(skipInactiveAccountPass)(
   'RateLimitService.fetchInactiveAntigravityAccountsOnOpen',
   () => {
+    it.each(['manual', 'automatic', 'chat', 'B then C', 'switch first'])(
+      'keeps the valid login during selection (%s)',
+      async (mode) => {
+        const h = createHarness([makeAccount('a'), makeAccount('b')], fakeCred('a'))
+        const last = mode === 'B then C'
+        const guard =
+          mode === 'automatic' ? { source: 'a', prepare: async () => () => {} } : undefined
+        let valid = fakeCred('b')
+        let selection: Promise<unknown> | undefined
+        const select = () => h.service.selectAccount('b', undefined, guard)
+        if (mode === 'chat') {
+          h.getVault().selectedAccountId = 'b'
+        }
+        if (mode === 'switch first') {
+          vi.mocked(prepareHostAntigravityRunner).mockImplementationOnce(async () => {
+            selection = select()
+            return dummyRunner
+          })
+        }
+        const probe = vi.mocked(fetchInactiveAntigravityAccountUsage)
+        probe.mockImplementationOnce(async (account, _, opts) => {
+          valid = fakeCred('b', 'rotated')
+          selection ??=
+            mode === 'chat' ? h.service.prepareForLaunch({ mayPrompt: false }) : select()
+          if (last) {
+            h.getVault().accounts.push(makeAccount('c'))
+            selection = Promise.all([selection, h.service.selectAccount('c')])
+          }
+          await vi.advanceTimersByTimeAsync(0)
+          const { id: accountId, credentials: originalCredentials } = account
+          const renewal = { accountId, originalCredentials, refreshedCredentials: valid }
+          await opts?.saveRenewal?.(renewal)
+          return okRead(25)
+        })
+        await h.rateLimits.fetchInactiveAntigravityAccountsOnOpen()
+        await selection
+        expect(h.getVault().accounts[1].credentials === valid).toBe(true)
+        expect(h.getVault().selectedAccountId).toBe(last ? 'c' : 'b')
+        expect(h.writes[0] === valid).toBe(true)
+        expect(h.writes.at(-1) === (last ? fakeCred('c') : valid)).toBe(true)
+      }
+    )
+
     it.each([
       ['success', 'other active'],
       ['success', 'no login'],

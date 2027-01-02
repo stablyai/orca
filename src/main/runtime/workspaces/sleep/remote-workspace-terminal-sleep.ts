@@ -162,6 +162,7 @@ export async function requestRemoteWorktreeSleep(
     }
   }
 
+  // Kept although such servers are refused: stopping running work there must still work.
   // Legacy stop acknowledgements lack host verification; fresh polling must prove sleep.
   const legacyDeadline = Date.now() + LEGACY_SLEEP_TIMEOUT_MS
   await call(

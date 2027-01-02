@@ -14,6 +14,16 @@ export function isRuntimeCompatBlockError(error: unknown): boolean {
   return error instanceof Error && (error as { code?: string }).code === RUNTIME_COMPAT_BLOCK_CODE
 }
 
+/** The block that updating the server lifts; the other one needs this app updated. */
+export function isServerTooOldError(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    isRuntimeCompatBlockError(error) &&
+    'compatReason' in error &&
+    error.compatReason === 'server-too-old'
+  )
+}
+
 // Registered by the store: importing it here would close an import cycle.
 export let runtimeServerLabel = (environmentId: string): string => environmentId
 export function registerRuntimeServerLabel(read: typeof runtimeServerLabel): void {
@@ -27,8 +37,7 @@ export function assertRuntimeStatusCompatible(status: RuntimeStatus, environment
     const error = new Error(
       describeRuntimeCompatBlock(verdict, translate, runtimeServerLabel(environmentId))
     )
-    ;(error as { code?: string }).code = RUNTIME_COMPAT_BLOCK_CODE
-    throw error
+    throw Object.assign(error, { code: RUNTIME_COMPAT_BLOCK_CODE, compatReason: verdict.reason })
   }
 }
 

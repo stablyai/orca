@@ -1,8 +1,11 @@
 /** Sorts a WSL host's setup or connect failure into a fixed reason by error type and code, never by text. */
-import type { WslHostFailureReason } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
+import type {
+  WslHostFailureReason,
+  WslHostHang
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
 import { sshFailureChain } from '../../managed-server/install/orcad-remote-context'
 import { hostServerFailureCode } from '../../ssh/host-server/ssh-host-server-connect-events'
-import { isSshCommandExitError } from '../../ssh/remote-exec/remote-exec-command'
+import { execHangOf, isSshCommandExitError } from '../../ssh/remote-exec/remote-exec-command'
 import {
   WslDistroNotRegisteredError,
   WslDistroVersion1Error
@@ -69,6 +72,27 @@ export function wslHostFailureReason(error: unknown): WslHostFailureReason {
   return chain.some((node) => node instanceof Error && node.name === 'WslOrcadLaunchDeferredError')
     ? 'update_waiting'
     : 'other'
+}
+
+/** Set when a command of the set-up got no answer within its limit. */
+export function wslHostHangOf(error: unknown): { hang?: WslHostHang } {
+  for (const node of sshFailureChain(error)) {
+    const hang = execHangOf(node)
+    if (hang) {
+      return { hang: { where: hang.where, timer: hangTimer(hang.lateMs) } }
+    }
+  }
+  return {}
+}
+
+function hangTimer(lateMs: number): WslHostHang['timer'] {
+  if (lateMs < 5_000) {
+    return 'on_time'
+  }
+  if (lateMs < 60_000) {
+    return '5_60s_late'
+  }
+  return lateMs < 600_000 ? '1_10m_late' : 'gte_10m_late'
 }
 
 function wslFailure(node: object): WslHostFailureReason | undefined {

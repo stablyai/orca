@@ -1,3 +1,4 @@
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   canQueueWorkspaceCleanupCandidate,
   getKnownWorkspaceCleanupActivityAt,
@@ -21,7 +22,7 @@ export type WorkspaceCleanupPresetCounts = Record<WorkspaceCleanupPreset, number
 export type WorkspaceCleanupPickRow = {
   candidate: WorkspaceCleanupCandidate
   identity: string
-  /** Lowercased name, project and branch. */
+  /** Folded name, project and branch. */
   searchText: string
   /** Presets the row belongs to; `all` is always present. */
   presets: ReadonlySet<WorkspaceCleanupPreset>
@@ -55,7 +56,9 @@ export function buildWorkspaceCleanupPickRows(
     const listed = {
       candidate,
       identity: getWorkspaceCleanupCandidateIdentity(candidate),
-      searchText: `${candidate.displayName} ${candidate.repoName} ${candidate.branch}`.toLowerCase()
+      searchText: foldSearchText(
+        `${candidate.displayName} ${candidate.repoName} ${candidate.branch}`
+      )
     }
     if (!canQueueWorkspaceCleanupCandidate(candidate)) {
       // Not deletable now, so it shows under All only; a main checkout or folder stays unlisted.
@@ -102,7 +105,7 @@ export function queryWorkspaceCleanupPickRows(
   newestFirst: boolean
 ): { shown: WorkspaceCleanupPickRow[]; counts: WorkspaceCleanupPresetCounts } {
   const counts: WorkspaceCleanupPresetCounts = { all: 0, merged: 0, idle: 0, clean: 0, changed: 0 }
-  const needle = toComposedSearchQuery(query.trim())
+  const needle = toComposedSearchQuery(foldSearchText(query.trim()))
   const shown: WorkspaceCleanupPickRow[] = []
   for (const row of rows) {
     if (needle.lower && !includesComposedSearchText(row.searchText, needle)) {

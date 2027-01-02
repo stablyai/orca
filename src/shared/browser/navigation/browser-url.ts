@@ -253,7 +253,7 @@ function hasDottedHostQueryBeforeSpace(input: string, firstSpace: number): boole
   )
 }
 
-export function looksLikeSearchQuery(input: string): boolean {
+function looksLikeSearchQuery(input: string): boolean {
   const firstSpace = input.indexOf(' ')
   return (
     (firstSpace !== -1 && !hasDottedHostQueryBeforeSpace(input, firstSpace)) ||
@@ -268,7 +268,7 @@ export function looksLikeSearchQuery(input: string): boolean {
   )
 }
 
-export type BrowserNavigationTarget = {
+type BrowserNavigationTarget = {
   url: string
   isSearch: boolean
 }

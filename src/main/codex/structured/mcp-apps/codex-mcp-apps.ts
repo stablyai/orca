@@ -1,5 +1,6 @@
 // Codex reports an MCP App on its tool-call item; the app's document and calls go through its app-server.
 
+import { createHash } from 'node:crypto'
 import {
   MCP_APP_MAX_SNAPSHOT_BYTES,
   mcpAppToolCallableByApp,
@@ -17,15 +18,16 @@ import {
   fileChecks,
   CodexAppQueue
 } from './codex-mcp-app-cache'
-import { captureMcpAppSnapshot } from '../../../native-chat/mcp-apps/mcp-app-snapshot'
+import {
+  captureMcpAppSnapshot,
+  readMcpAppToolOrigin
+} from '../../../native-chat/mcp-apps/mcp-app-snapshot'
 import type { AgentJournalMcpApp } from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import { McpAppConfirmationRequired } from '../../../native-chat/mcp-apps/mcp-app-confirmation'
 import type { StructuredAgentSessionMcpApps } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { codexTurnItemKey, type CodexThreadItem } from '../items/codex-thread-item-identity'
-import {
-  CODEX_MCP_RPC_TIMEOUT_MS,
-  type CodexMcpRequest
-} from '../session-lifecycle/codex-mcp-server-status'
+import { CODEX_MCP_RPC_TIMEOUT_MS } from '../session-lifecycle/codex-mcp-server-status'
+import { isCodexSessionAuthRetired } from '../launch/codex-auth-retirement'
 import type {
   JournalRetainedOutput,
   JournalStepOutcome
@@ -39,7 +41,11 @@ const CODEX_MCP_APP_CALL_TIMEOUT_MS = 5 * 60_000
 // An app calling tools in a loop reads its server's listing once in this window, not per call.
 const LISTING_TTL_MS = 30_000
 const MAX_KEPT = 64
-const listings = new Map<string, { at: number; tools: Promise<Record<string, unknown>> }>()
+type Connection = Pick<CodexSession['connection'], 'closed' | 'request'>
+const listings = new Map<
+  string,
+  { at: number; connection: WeakRef<Connection>; tools: Promise<Record<string, unknown>> }
+>()
 // The completion that last wrote each row: Codex reuses an item id, and so its row, in a later turn.
 const MAX_ROW_WRITERS = 4096
 const rowWriters = new Map<string, { live: object }>()
@@ -53,37 +59,76 @@ function cachedWithdrawal(row: string, writer: object, attached: Promise<void | 
   }
 }
 
-/** The server's own tool definition, as the thread's connection to it lists it. */
-async function codexMcpTool(
-  request: CodexMcpRequest,
+function codexMcpTools(
+  connection: Connection,
   threadId: string,
   server: string,
-  tool: string
-): Promise<Record<string, unknown> | null> {
+  refresh = false
+): Promise<Record<string, unknown>> {
   const key = `${threadId}\u0000${server}`
-  const kept = listings.get(key)
-  let tools = kept && Date.now() - kept.at < LISTING_TTL_MS ? kept.tools : undefined
+  const kept = refresh ? undefined : listings.get(key)
+  let tools =
+    kept?.connection.deref() === connection && Date.now() - kept.at < LISTING_TTL_MS
+      ? kept.tools
+      : undefined
   if (!tools) {
-    tools = request(
-      'mcpServerStatus/list',
-      { threadId, serverName: server, detail: 'toolsAndAuthOnly' },
-      { timeoutMs: CODEX_MCP_RPC_TIMEOUT_MS }
-    ).then((reply) => {
-      const entry = (isPlainRecord(reply) && Array.isArray(reply.data) ? reply.data : []).find(
-        (candidate) => isPlainRecord(candidate) && candidate.name === server
+    tools = connection
+      .request(
+        'mcpServerStatus/list',
+        { threadId, serverName: server, detail: 'toolsAndAuthOnly' },
+        { timeoutMs: CODEX_MCP_RPC_TIMEOUT_MS }
       )
-      return isPlainRecord(entry) && isPlainRecord(entry.tools) ? entry.tools : {}
-    })
-    keep(listings, key, { at: Date.now(), tools }, MAX_KEPT)
+      .then((reply) => {
+        const entry = (isPlainRecord(reply) && Array.isArray(reply.data) ? reply.data : []).find(
+          (candidate) => isPlainRecord(candidate) && candidate.name === server
+        )
+        return isPlainRecord(entry) && isPlainRecord(entry.tools) ? entry.tools : {}
+      })
+    keep(listings, key, { at: Date.now(), connection: new WeakRef(connection), tools }, MAX_KEPT)
     // Only this listing: a newer one may have replaced it while it failed.
     tools.catch(() => listings.get(key)?.tools === tools && listings.delete(key))
   }
-  const definition = (await tools)[tool]
-  return isPlainRecord(definition) ? definition : null
+  return tools
 }
 
-function readResource(request: CodexMcpRequest, threadId: string, server: string, uri: string) {
-  return request(
+async function matchingTool(
+  tools: Record<string, unknown>,
+  requested: string,
+  app: AgentJournalMcpApp
+): Promise<string | undefined> {
+  const suffix = `.${requested}`
+  const candidates = Object.keys(tools).filter(
+    (name) => name.length > suffix.length && name.endsWith(suffix)
+  )
+  if (!candidates.length) {
+    return
+  }
+  const origin = await readMcpAppToolOrigin(app)
+  if (!origin || origin.name !== app.tool) {
+    return
+  }
+  let match: string | undefined
+  for (const name of candidates) {
+    const candidate = tools[name]
+    if (
+      !isPlainRecord(candidate) ||
+      !isPlainRecord(candidate._meta) ||
+      candidate._meta.connector_id !== origin.connector_id ||
+      candidate._meta.link_id !== origin.link_id
+    ) {
+      continue
+    }
+    // Hidden tools count towards ambiguity, even though the app cannot call them.
+    if (match || candidate.name !== name) {
+      return
+    }
+    match = name
+  }
+  return match
+}
+
+function readResource(connection: Connection, threadId: string, server: string, uri: string) {
+  return connection.request(
     'mcpServer/resource/read',
     { threadId, server, uri },
     { timeoutMs: CODEX_MCP_RPC_TIMEOUT_MS }
@@ -100,7 +145,7 @@ export class CodexMcpAppCapture {
   private readonly queue = new CodexAppQueue()
   private pendingBytes = 0
   private pending = 0
-  constructor(private readonly request: () => CodexMcpRequest | null) {}
+  constructor(private readonly connection: () => Connection | null | undefined) {}
 
   /** A newer live write can arrive before the journal acknowledges the snapshot. */
   afterSnapshot(
@@ -199,7 +244,7 @@ export class CodexMcpAppCapture {
     // A sibling snapshot can still claim this row until a newer live write arrives.
     const writer = { live: snapshot ? (rowWriters.get(row)?.live ?? {}) : {} }
     keep(rowWriters, row, writer, MAX_ROW_WRITERS)
-    const request = this.request()
+    const connection = this.connection()
     const resourceUri = appResourceUri(item)
     const { server, tool } = item
     if (item.type !== 'mcpToolCall' || typeof server !== 'string' || typeof tool !== 'string') {
@@ -213,7 +258,7 @@ export class CodexMcpAppCapture {
     if (!owner) {
       return
     }
-    if (!request || !resourceUri || item.status !== 'completed') {
+    if (!connection || connection.closed || !resourceUri || item.status !== 'completed') {
       this.queue.cancel(row)
       return
     }
@@ -251,7 +296,8 @@ export class CodexMcpAppCapture {
       owner,
       resource,
       () =>
-        codexMcpTool(request, threadId, server, tool)
+        codexMcpTools(connection, threadId, server)
+          .then((tools) => (Object.hasOwn(tools, tool) ? tools[tool] : undefined))
           .catch(() => null)
           .then((definition) =>
             captureMcpAppSnapshot(
@@ -259,11 +305,11 @@ export class CodexMcpAppCapture {
                 server,
                 tool,
                 resourceUri,
-                ...(definition ? { toolDefinition: definition } : {}),
+                ...(isPlainRecord(definition) ? { toolDefinition: definition } : {}),
                 input,
                 result: readMcpAppToolResult(result)
               },
-              (name, uri) => readResource(request, threadId, name, uri)
+              (name, uri) => readResource(connection, threadId, name, uri)
             )
           ),
       (app) => {
@@ -277,19 +323,12 @@ export class CodexMcpAppCapture {
   }
 }
 
-function liveThread(
-  sessions: ReadonlyMap<string, CodexSession>,
-  sessionId: string
-): { request: CodexMcpRequest; threadId: string } {
+function liveThread(sessions: ReadonlyMap<string, CodexSession>, sessionId: string): CodexSession {
   const session = sessions.get(sessionId)
   if (!session || session.ended || session.connection.closed || !session.threadId) {
     throw new Error('Codex is not running in this chat. Send a message to start it again.')
   }
-  const { connection } = session
-  return {
-    request: (method, params, options) => connection.request(method, params, options),
-    threadId: session.threadId
-  }
+  return session
 }
 
 /** An app reaches only its own server, through the app-server that ran its tool. */
@@ -298,30 +337,73 @@ export function createCodexMcpApps(
 ): StructuredAgentSessionMcpApps {
   return {
     callTool: async (sessionId, call) => {
-      const { request, threadId } = liveThread(sessions, sessionId)
-      const definition = await codexMcpTool(request, threadId, call.server, call.tool)
-      if (!definition || !mcpAppToolCallableByApp(definition._meta)) {
-        throw new Error(`The app cannot call ${call.tool}.`)
+      const session = liveThread(sessions, sessionId)
+      const { connection, threadId } = session
+      const { server, tool: requested, source, confirmed } = call
+      const approvedTarget = typeof confirmed === 'object' ? confirmed.target : undefined
+      const tools = await codexMcpTools(connection, threadId, server, !!confirmed)
+      const tool = Object.hasOwn(tools, requested)
+        ? requested
+        : source && (await matchingTool(tools, requested, source.app))
+      const definition = tool && tools[tool]
+      if (!tool || !isPlainRecord(definition) || !mcpAppToolCallableByApp(definition._meta)) {
+        throw new Error(`The app cannot call ${requested}.`)
       }
       const annotations = isPlainRecord(definition.annotations) ? definition.annotations : {}
-      if (annotations.readOnlyHint !== true && !call.confirmed) {
-        // The tool's real name: a server-supplied title could make a destructive tool look harmless.
-        throw new McpAppConfirmationRequired(call.tool)
+      const needsApproval = annotations.readOnlyHint !== true
+      let target: string | undefined
+      if (tool !== requested) {
+        if (
+          liveThread(sessions, sessionId) !== session ||
+          session.threadId !== threadId ||
+          session.connection !== connection ||
+          isCodexSessionAuthRetired(session)
+        ) {
+          throw new Error('The app connection changed. Repeat the action to try again.')
+        }
+        if (needsApproval || confirmed) {
+          if (!source?.confirmationOwner || !isPlainRecord(definition._meta)) {
+            throw new Error('This client cannot confirm a shortened tool name.')
+          }
+          // Re-resolve after the dialog. Bind the retry without keeping unanswered prompts.
+          const scope = [
+            source,
+            sessionId,
+            threadId,
+            session.codexHome,
+            session.account,
+            session.auth?.epoch,
+            connection.launchAccount,
+            definition._meta.connector_id,
+            definition._meta.link_id,
+            requested,
+            tool,
+            call.arguments
+          ]
+          target = createHash('sha256').update(JSON.stringify(scope)).digest('hex')
+        }
       }
-      const reply = await request(
+      if (confirmed && approvedTarget !== target) {
+        throw new Error('The app tool changed. Repeat the action to confirm again.')
+      }
+      if (needsApproval && !confirmed) {
+        // The tool's real name: a server-supplied title could make a destructive tool look harmless.
+        throw new McpAppConfirmationRequired(tool, target)
+      }
+      const reply = await connection.request(
         'mcpServer/tool/call',
-        { threadId, server: call.server, tool: call.tool, arguments: call.arguments },
+        { threadId, server, tool, arguments: call.arguments },
         { timeoutMs: CODEX_MCP_APP_CALL_TIMEOUT_MS }
       )
       const result = readMcpAppToolResult(reply)
       if (!result) {
-        throw new Error(`${call.tool} returned no result.`)
+        throw new Error(`${tool} returned no result.`)
       }
       return result
     },
     readResource: async (sessionId, read) => {
-      const { request, threadId } = liveThread(sessions, sessionId)
-      return readResource(request, threadId, read.server, read.uri)
+      const { connection, threadId } = liveThread(sessions, sessionId)
+      return readResource(connection, threadId, read.server, read.uri)
     }
   }
 }

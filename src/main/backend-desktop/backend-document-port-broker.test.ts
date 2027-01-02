@@ -1,3 +1,4 @@
+import { isDocumentRuntimeMethod } from '#shared/rpc-contract/document-runtime-methods'
 import { BACKEND_DOCUMENT_RPC_LIMITS } from '#shared/backend/backend-runtime-contract'
 import { EventEmitter } from 'node:events'
 import { MessageChannel, type MessagePort as NodeMessagePort } from 'node:worker_threads'
@@ -391,6 +392,16 @@ it('admits only window Git calls and binds them to the page main admitted', asyn
     documentId: 'page',
     senderWindow: { windowKey: 'key', kind: 'main', windowId: 10 }
   })
+  rpc.close()
+})
+
+it('keeps unlisted runtime writes off the disposable document port', async () => {
+  const { rpc } = openDocument('main')
+  const request = { method: 'future.save', subscriptionId: 'desktop-1' }
+  for (const method of ['runtime-call.dispatch', 'runtime-subscribe.start']) {
+    expect(isDocumentRuntimeMethod(method, request.method)).toBe(false)
+    await expect(rpc.call(method, request)).rejects.toThrow('not available')
+  }
   rpc.close()
 })
 

@@ -180,8 +180,11 @@ export function resolveModelNavContext(
       }
       return { content: result.content, isBinary: result.isBinary }
     },
-    pathsExist: async (paths) => {
-      const rows = await runtimePathsExist(fileContext, paths)
+    pathsExist: async (paths, options) => {
+      const rows = await runtimePathsExist(fileContext, paths, undefined, options)
+      if (options?.codedAbsenceOnly && rows.some((row) => 'error' in row)) {
+        return []
+      }
       return rows.map((row) => 'exists' in row && row.exists === true)
     },
     listDir: async (dirPath) => {

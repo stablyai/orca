@@ -64,6 +64,7 @@ export const LOCALIZATION_SURFACES = {
       path.join('src', 'renderer', 'src'),
       path.join('src', 'main'),
       // Shared copy the desktop draws (the phone draws it too).
+      path.join('src', 'shared', 'remote-runtime', 'wsl-hosts', 'wsl-host-failure-copy.ts'),
       path.join('src', 'shared', 'bots', 'items', 'bot-item-note-lines.ts'),
       path.join('src', 'shared', 'bots', 'look-around', 'bot-first-look-words.ts'),
       path.join('src', 'shared', 'bots', 'core', 'bot-failure-copy.ts'),

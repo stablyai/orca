@@ -24,7 +24,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useBots } from '@/lib/bot-catalog'
 import { publishCreatedBotGroup } from '@/lib/bot-group-catalog-snapshot'
-import { refreshBotGroups } from '@/lib/bot-group-list'
+import { refreshBotHostGroups } from '@/lib/bot-group-list'
 import { openCreatedBotGroup } from '../create/bot-create-open'
 import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
@@ -204,7 +204,7 @@ export function BotGroupMembersDialog({
             })
           ).group
         : await createBotGroup(host, roster)
-      await refreshBotGroups()
+      await refreshBotHostGroups(host.hostId).catch(console.error)
       onClose()
       if (!group) {
         publishCreatedBotGroup(saved)

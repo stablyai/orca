@@ -10,8 +10,8 @@ import {
 } from '../../../../../shared/agent-usage/display/credit-count-format'
 import { formatCurrencyAmount } from '../../../../../shared/agent-usage/display/currency-format'
 import { isSpendWithoutLimit } from '../../../../../shared/agent-usage/display/usage-provider-windows'
-import { translate } from '@/i18n/i18n'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { getIntlLocale, translate } from '@/i18n/i18n'
+import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { formatCompactExtraUsage } from './format-compact-extra-usage'
 import { formatUsagePercentageLabel } from './usage-percentage-label'
 import { usageFill } from './usage-health-tone'
@@ -46,13 +46,13 @@ export function renderUncappedBalanceLine(
     return t('auto.components.status.bar.tooltip.87b5bda4d3', '{{value0}} credits available', {
       count,
       defaultValue_one: '{{value0}} credit available',
-      value0: formatCreditCount(count)
+      value0: formatCreditCount(count, getIntlLocale())
     })
   }
   if (balance.balance === null) {
     return ''
   }
-  const currencyText = formatCurrencyAmount(balance.balance, balance.currencyCode)
+  const currencyText = formatCurrencyAmount(balance.balance, balance.currencyCode, getIntlLocale())
   return t('auto.components.status.bar.tooltip.f6a27a3c0a', '{{value0}} available', {
     value0: currencyText
   })
@@ -76,6 +76,7 @@ export function ProviderExtraUsageSection({
   usagePercentageDisplay: UsagePercentageDisplay
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const locale = useIntlLocale()
   const label = getExtraUsageLabel(provider, t)
   const fullWhenSpent = useContext(FullSpentBarContext)
   if (balance.unit === 'credits') {
@@ -122,12 +123,14 @@ export function ProviderExtraUsageSection({
   const capped =
     balance.spendLimit !== null && balance.spentPercent !== null && balance.spent !== null
   const balanceText =
-    balance.balance === null ? null : formatCurrencyAmount(balance.balance, balance.currencyCode)
+    balance.balance === null
+      ? null
+      : formatCurrencyAmount(balance.balance, balance.currencyCode, locale)
   if (!capped) {
     const limitText =
       balance.spendLimit === null
         ? null
-        : formatCurrencyAmount(balance.spendLimit, balance.currencyCode)
+        : formatCurrencyAmount(balance.spendLimit, balance.currencyCode, locale)
     const limitLabel =
       limitText === null
         ? null
@@ -154,8 +157,8 @@ export function ProviderExtraUsageSection({
   // Why no green: this is overage spend against a money cap, not an allowance; only warn near the cap.
   const fill =
     health?.tone === 'healthy' ? usageFill(spentPct, usagePercentageDisplay, 'plain') : health
-  const spent = formatCurrencyAmount(balance.spent ?? 0, balance.currencyCode)
-  const limit = formatCurrencyAmount(balance.spendLimit ?? 0, balance.currencyCode)
+  const spent = formatCurrencyAmount(balance.spent ?? 0, balance.currencyCode, locale)
+  const limit = formatCurrencyAmount(balance.spendLimit ?? 0, balance.currencyCode, locale)
   const usage = formatUsagePercentageLabel(spentPct, usagePercentageDisplay, t)
   const line = (
     <div className="space-y-1">

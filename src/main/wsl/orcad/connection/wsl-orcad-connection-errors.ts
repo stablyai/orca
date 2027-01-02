@@ -4,6 +4,7 @@ import type { WslOrcadLaunch } from '../wsl-orcad-launch-contract'
 import { confirmsRunning } from '../liveness/wsl-orcad-liveness-evidence'
 import { offersSetAsideLeftovers, WslSetAsideRefusedError } from '../wsl-orcad-set-aside-leftovers'
 import { errorMessage } from '#shared/errors/error-message'
+import { WslOrcadUnrecordedInstanceError } from '../wsl-orcad-instance-adoption'
 import {
   wslConnectFailedStatus,
   type WslOrcadConnectionStatus
@@ -27,11 +28,12 @@ export function wslConnectFailureStatus(
   error: unknown
 ): Extract<WslOrcadConnectionStatus, { state: 'failed' }> {
   const refused = error instanceof WslSetAsideRefusedError ? error : null
+  const coded = error instanceof WslOrcadUnrecordedInstanceError ? error.coded : refused?.coded
   const failure = refused ? refused.cause : error
   const deferral = failure instanceof WslOrcadLaunchDeferredError ? failure.launch : null
   return {
     ...wslConnectFailedStatus(errorMessage(error), deferral),
-    ...(refused ? { reasonCode: refused.coded.code, reasonParams: refused.coded.params } : {}),
+    ...(coded ? { reasonCode: coded.code, reasonParams: coded.params } : {}),
     ...(offersSetAsideLeftovers(error) ? { leftoverServerFiles: true as const } : {})
   }
 }
