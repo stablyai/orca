@@ -1,4 +1,5 @@
-import { Fragment, useState } from 'react'
+import { Fragment, useRef, useState } from 'react'
+import { PaneMenuFocusContext } from './PaneActionButton'
 import { EllipsisVertical } from 'lucide-react'
 import { useCancelledDialogFocus } from '@/components/dismiss/use-cancelled-dialog-focus'
 import { Button } from '@/components/ui/button'
@@ -116,6 +117,10 @@ export function PaneHeaderButtons({
   children: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
+  const focusAfterClose = useRef<(() => void) | null>(null)
+  const restoreOnClose = (focus: () => void) => {
+    focusAfterClose.current = focus
+  }
   const [menuOpen, setMenuOpen] = useState(false)
   const [menuOffset, setMenuOffset] = useState(4)
   const { markCancelled, focusProps } = useCancelledDialogFocus()
@@ -178,15 +183,25 @@ export function PaneHeaderButtons({
                 </DropdownMenuTrigger>
                 <DropdownMenuContent
                   align="end"
+                  onCloseAutoFocus={(event) => {
+                    const focus = focusAfterClose.current
+                    if (focus) {
+                      focusAfterClose.current = null
+                      event.preventDefault()
+                      queueMicrotask(focus)
+                    }
+                  }}
                   aria-label={more}
                   onClick={(event) => event.stopPropagation()}
                 >
-                  {overflow.map((action, index) => (
-                    <Fragment key={action.id}>
-                      {index > 0 && action.id === 'chat_settings' && <DropdownMenuSeparator />}
-                      {action.render(true)}
-                    </Fragment>
-                  ))}
+                  <PaneMenuFocusContext value={restoreOnClose}>
+                    {overflow.map((action, index) => (
+                      <Fragment key={action.id}>
+                        {index > 0 && action.id === 'chat_settings' && <DropdownMenuSeparator />}
+                        {action.render(true)}
+                      </Fragment>
+                    ))}
+                  </PaneMenuFocusContext>
                 </DropdownMenuContent>
               </DropdownMenu>
             )}

@@ -154,6 +154,11 @@ export default function TerminalPaneHeaderOverlay({
       return null
     }
     const surface = isActivePane && canShowTerminal ? 'chat' : 'terminal'
+    const focusAfterMenu = () => {
+      if (managerRef.current?.getActivePane()?.container === pane.container) {
+        focusPanePreservingOverlays(pane)
+      }
+    }
     const buttons: PaneHeaderAction[] = []
     if (isActivePane && canContinueAgentSessionInNewSession) {
       buttons.push(paneHandOffAction(t, surface, () => onContinueAgentSessionInNewSession?.(pane)))
@@ -161,6 +166,7 @@ export default function TerminalPaneHeaderOverlay({
     if (surface === 'chat') {
       buttons.push(
         paneControl('show_terminal', {
+          focusAfterMenu,
           icon: <SquareTerminal />,
           label: t('components.native-chat.toggle.showTerminal', 'Show terminal'),
           run: () => onShowTerminal?.()
@@ -187,6 +193,7 @@ export default function TerminalPaneHeaderOverlay({
     if (title) {
       buttons.push(
         paneControl('remove_title', {
+          focusAfterMenu,
           icon: <Eraser />,
           label: t(
             'auto.components.terminal.pane.TerminalPane.f984ab2a30',

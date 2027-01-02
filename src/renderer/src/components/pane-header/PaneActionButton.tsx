@@ -1,4 +1,4 @@
-import { Fragment, type ReactElement } from 'react'
+import { createContext, Fragment, useContext, type ReactElement } from 'react'
 import { Columns2, Rows2 } from 'lucide-react'
 import type { KeybindingActionId } from '#shared/keybindings/types'
 import type { PaneHeaderAction } from './PaneHeaderButtons'
@@ -86,6 +86,7 @@ export type PaneControl = {
   run: () => void
   tourTarget?: string
   disabled?: boolean
+  focusAfterMenu?: () => void
 }
 
 function PaneMenuShortcut({ binding }: { binding: KeybindingActionId }) {
@@ -93,9 +94,27 @@ function PaneMenuShortcut({ binding }: { binding: KeybindingActionId }) {
   return shortcut ? <DropdownMenuShortcut>{shortcut}</DropdownMenuShortcut> : null
 }
 
-export function PaneControlItem({ label, icon, binding, run, disabled }: PaneControl) {
+export const PaneMenuFocusContext = createContext<((focus: () => void) => void) | null>(null)
+
+export function PaneControlItem({
+  label,
+  icon,
+  binding,
+  run,
+  disabled,
+  focusAfterMenu
+}: PaneControl) {
+  const restoreOnClose = useContext(PaneMenuFocusContext)
   return (
-    <DropdownMenuItem disabled={disabled} onSelect={run}>
+    <DropdownMenuItem
+      disabled={disabled}
+      onSelect={() => {
+        if (focusAfterMenu) {
+          restoreOnClose?.(focusAfterMenu)
+        }
+        run()
+      }}
+    >
       {icon}
       {label}
       {binding && <PaneMenuShortcut binding={binding} />}
