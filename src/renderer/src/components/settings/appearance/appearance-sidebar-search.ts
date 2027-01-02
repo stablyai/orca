@@ -102,6 +102,21 @@ export const getShowPinnedWorktreesInGroupsEntry = createLocalizedCatalog(
   })
 )
 
+export const getNeedsYouOnOpenBotFoldersEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
+  title: translate(
+    'settings.needsYouOnOpenBotFolders.title',
+    'Show needs-you number on open bot folders'
+  ),
+  description: translate(
+    'settings.needsYouOnOpenBotFolders.description',
+    'When off, only folded bot folders show how many items need you.'
+  ),
+  keywords: searchKeywords([
+    ['auto.components.settings.appearance.search.5bff6a2ef0', 'sidebar'],
+    ['auto.components.settings.appearance.search.648eeada79', 'hide']
+  ])
+}))
+
 export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
     title: translate('auto.components.settings.appearance.search.9bc701a4d1', 'Show Tasks button'),
@@ -158,5 +173,6 @@ export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[
     ])
   },
   getSidebarSectionsEntry(),
-  getShowPinnedWorktreesInGroupsEntry()
+  getShowPinnedWorktreesInGroupsEntry(),
+  getNeedsYouOnOpenBotFoldersEntry()
 ])

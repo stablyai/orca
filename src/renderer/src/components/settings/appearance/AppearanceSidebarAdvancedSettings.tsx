@@ -9,7 +9,11 @@ import {
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroupSubsection } from '../section-layout/SettingsGroup'
-import { getShowPinnedWorktreesInGroupsEntry, getSidebarEntries } from './appearance-sidebar-search'
+import {
+  getNeedsYouOnOpenBotFoldersEntry,
+  getShowPinnedWorktreesInGroupsEntry,
+  getSidebarEntries
+} from './appearance-sidebar-search'
 
 export function AppearanceSidebarAdvancedSettings({
   settings,
@@ -24,6 +28,7 @@ export function AppearanceSidebarAdvancedSettings({
   const t = useTranslate()
   const sidebarEntries = getSidebarEntries(t)
   const pinnedInGroupsEntry = getShowPinnedWorktreesInGroupsEntry(t)
+  const needsYouOnOpenBotFoldersEntry = getNeedsYouOnOpenBotFoldersEntry(t)
 
   return (
     <SettingsGroupSubsection
@@ -133,6 +138,19 @@ export function AppearanceSidebarAdvancedSettings({
           onChange={() =>
             updateSettings({
               showPinnedWorktreesInGroups: !(settings.showPinnedWorktreesInGroups === true)
+            })
+          }
+        />
+      </SearchableSetting>
+
+      <SearchableSetting id="needs-you-on-open-bot-folders" {...needsYouOnOpenBotFoldersEntry}>
+        <SettingsSwitchRow
+          label={needsYouOnOpenBotFoldersEntry.title}
+          description={needsYouOnOpenBotFoldersEntry.description}
+          checked={settings.showNeedsYouOnOpenBotFolders !== false}
+          onChange={() =>
+            updateSettings({
+              showNeedsYouOnOpenBotFolders: settings.showNeedsYouOnOpenBotFolders === false
             })
           }
         />

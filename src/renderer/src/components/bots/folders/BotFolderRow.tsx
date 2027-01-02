@@ -25,6 +25,7 @@ import {
   ContextMenuSeparator
 } from '@/components/ui/context-menu'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useFolderAttention, type BotAskPanes, type FolderReview } from './bot-folder-attention'
 import { saveFolders, toggleBotFolder } from './bot-folder-storage'
 import { reorderFolder, type FolderRow } from './bot-sidebar-folders'
@@ -197,6 +198,18 @@ export function BotFolderRow({
   const asking = separate.length ? members.filter(({ id }) => !own?.has(id)) : members
   // Open or folded, so its controls keep their place as it folds.
   const attention = useFolderAttention(asking, permissions)
+  const showNeedsYouOnOpen = useAppStoreKey(
+    'settings',
+    (settings) => settings?.showNeedsYouOnOpenBotFolders !== false
+  )
+  const needsYou =
+    attention.count && (folder.folded || showNeedsYouOnOpen) ? (
+      <BotFolderNeedsYou
+        name={folder.name}
+        count={attention.count}
+        onPress={() => onReview(attention.waiting())}
+      />
+    ) : null
   const elsewhere = poppedOutBotEntryKeys(members, useWindowOwnershipIndex())
   const unread = folder.folded && members.some((e) => e.home.isUnread)
   return (
@@ -255,13 +268,12 @@ export function BotFolderRow({
                 </>
               }
               badge={
-                attention.count ? (
-                  <BotFolderNeedsYou
-                    name={folder.name}
-                    count={attention.count}
-                    onPress={() => onReview(attention.waiting())}
-                  />
-                ) : null
+                showNeedsYouOnOpen ? (
+                  needsYou
+                ) : (
+                  // One width, empty or not, so the arrow stays put as the folder folds.
+                  <span className="flex w-7 justify-end">{needsYou}</span>
+                )
               }
               menu={
                 // Menu clicks bubble here through the portal; they must not fold the folder.

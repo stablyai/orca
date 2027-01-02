@@ -40,6 +40,10 @@
     "refreshingDetails": "正在刷新检查详情…"
   },
   "settings": {
+    "needsYouOnOpenBotFolders": {
+      "title": "在展开的 bot 文件夹上也显示需要你处理的数量",
+      "description": "关闭后，只有折叠的 bot 文件夹会显示有多少项需要你处理。"
+    },
     "pages": {
       "groups": {
         "agents": "智能体",

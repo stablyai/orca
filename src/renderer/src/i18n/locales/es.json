@@ -40,6 +40,10 @@
     "refreshingDetails": "Actualizando los detalles de la comprobación…"
   },
   "settings": {
+    "needsYouOnOpenBotFolders": {
+      "title": "Mostrar en las carpetas de bots abiertas cuántos te necesitan",
+      "description": "Si se desactiva, solo las carpetas de bots contraídas muestran cuántos elementos te necesitan."
+    },
     "sidebarSections": {
       "title": "Secciones de la barra lateral",
       "hide": "Ocultar esta sección",
