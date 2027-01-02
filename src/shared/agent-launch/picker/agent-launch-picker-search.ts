@@ -8,6 +8,7 @@ import {
   shareAgentPickerMatches
 } from './agent-launch-picker-search-share'
 import type { TuiAgent } from '../catalog/tui-agent'
+import { STEP_CODE_SEARCH_ALIASES } from '../catalog/tui-agent-display-names'
 import type { AgentPickerEntry, AgentPickerModel } from './agent-launch-picker'
 import type { AgentDedicatedChoices } from '../choices/agent-launch-choices'
 
@@ -19,7 +20,8 @@ export type AgentPickerSetup = {
 }
 
 const AGENT_SEARCH_ALIASES: Partial<Record<TuiAgent, readonly string[]>> = {
-  antigravity: ['agy']
+  antigravity: ['agy'],
+  'step.code': STEP_CODE_SEARCH_ALIASES
 }
 
 function agentPickerEntryAliases(

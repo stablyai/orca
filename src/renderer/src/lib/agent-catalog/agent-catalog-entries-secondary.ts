@@ -1,4 +1,5 @@
 import { translate } from '@/i18n/i18n'
+import { STEP_CODE_SEARCH_ALIASES } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import type { AgentCatalogEntry } from './agent-catalog'
 
 export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
@@ -160,6 +161,13 @@ export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
       cmd: 'reasonix',
       searchAliases: ['deepseek'],
       homepageUrl: 'https://github.com/esengine/DeepSeek-Reasonix'
+    },
+    {
+      id: 'step.code',
+      label: translate('auto.lib.agent.catalog.step_label', 'Step Code'),
+      cmd: 'step',
+      searchAliases: STEP_CODE_SEARCH_ALIASES,
+      homepageUrl: 'https://github.com/stepfun-ai/Step-Code'
     }
   ]
 }

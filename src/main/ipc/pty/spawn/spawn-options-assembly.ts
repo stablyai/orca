@@ -3,7 +3,10 @@ import { applyAgyTerminalLogin } from '../../../antigravity/credentials/native-c
 import { suppressDeniedDaemonExtensions } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
 import { withClaudeAgentViewPlugin } from '../../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view-launch'
-import { resolveStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import {
+  resolveStartupShell,
+  type AgentStartupShell
+} from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import {
   resolveAvailableWindowsTerminalShell,
   resolveLocalWindowsAgentStartupShell
@@ -12,6 +15,13 @@ import { resolveEffectiveWindowsTerminalShellAsync } from '../../../pty/shell-st
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { withCodexStartupImageCommand } from '../../../../shared/agent-launch/startup/codex-startup-image-command'
+import {
+  SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV,
+  SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV
+} from '#shared/agent-launch/startup/setup-agent-sequencing'
+import { assertSafeAgentStartupCwd } from '../../../providers/working-directory/default-cwd'
+import { resolveStepCodeCommand } from '../../../preflight/step-code-executable'
+import { OrchestrationError } from '../../../runtime/orchestration/orchestration-error'
 import { prepareOpenCodePtyLaunch } from '../../../opencode/opencode-pty-launch'
 import { planCodexNoDaemonLaunch } from '../../../pty/shell-startup/codex-no-daemon-launch-command'
 import { applyAgentWorkspaceTrustToSpawn } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
@@ -45,6 +55,7 @@ export type PtySpawnLaunchOptionsInput = {
     rows: number
     cell?: PtyCellSize
     launchAgent?: unknown
+    attachOnlyView?: boolean
     command?: string
     commandDelivery?: PtySpawnOptions['commandDelivery']
     startupCommandDelivery?: PtySpawnOptions['startupCommandDelivery']
@@ -71,6 +82,7 @@ export type PtySpawnLaunchOptionsInput = {
   isNewSession: boolean
   codexRuntime: CodexAccountSelectionTarget['runtime']
   expectedWslDistro: string | null
+  wslBackgroundRead?: boolean
   requestedAgentTeamsPath: string | undefined
   selectedCodexHomePath: string | null
   shellOverride: string | undefined
@@ -301,6 +313,9 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     // Project variables gave the options their own copy; the launch keeps this one.
     applyTeamRules({ ...spawnOptions, env })
   }
+  if (launchAgent === 'step.code') {
+    await verifyStepLaunch(input, spawnOptions, shell, env)
+  }
   return {
     spawnOptions,
     env,
@@ -308,5 +323,44 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     terminalMcp: mcp.pane,
     applyTeamRules,
     resumeArgvDropped: neverPrompted.resumeArgvDropped
+  }
+}
+
+async function verifyStepLaunch(
+  input: PtySpawnLaunchOptionsInput,
+  options: PtySpawnOptions,
+  shell: AgentStartupShell,
+  env: Record<string, string>
+): Promise<void> {
+  const { args, expectedWslDistro } = input
+  if (args.connectionId || input.preAdoptedStablePane || args.attachOnlyView || !options.command) {
+    return
+  }
+  const wsl = input.codexRuntime === 'wsl' || expectedWslDistro !== null
+  const sequenced =
+    env[SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV] &&
+    /^(?:bash -c |powershell\.exe -NoProfile )/.test(options.command) &&
+    env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]
+  const verified = await resolveStepCodeCommand(sequenced || options.command, {
+    shell: wsl ? 'posix' : shell,
+    powerShellGate: Boolean(sequenced) && options.command.startsWith('powershell.exe '),
+    cwd: input.cwd,
+    env: options.env,
+    wsl: wsl ? { distro: expectedWslDistro ?? undefined } : null,
+    allowWslStart: !input.wslBackgroundRead
+  })
+  if (!verified) {
+    throw new OrchestrationError(
+      'agent_unconfigured',
+      'Could not verify Step Code. Check PATH or set its path in Settings → Agents. Smallstep also uses the step command.'
+    )
+  }
+  if (options.cwd) {
+    assertSafeAgentStartupCwd(options.cwd, 'step', { allowExplicitWindowsDriveRoot: true })
+  }
+  if (sequenced && options.env) {
+    options.env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV] = verified
+  } else {
+    options.command = verified
   }
 }

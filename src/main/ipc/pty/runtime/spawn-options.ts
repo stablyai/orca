@@ -68,6 +68,7 @@ export async function buildRuntimePtySpawnOptions(
     isNewSession: ctx.ownsNewIncarnation,
     codexRuntime: ctx.codexSelectionTarget.runtime,
     expectedWslDistro: ctx.expectedWslDistro,
+    wslBackgroundRead: isRuntimeWslBackgroundStart(ctx),
     requestedAgentTeamsPath: ctx.requestedAgentTeamsPath,
     selectedCodexHomePath: ctx.selectedCodexHomePath,
     shellOverride: ctx.daemonShellOverride,
