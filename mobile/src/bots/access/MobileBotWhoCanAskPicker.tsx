@@ -19,8 +19,9 @@ import {
 import { memberSearchText } from '#shared/bots/access/bot-member-search-text'
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
+  type ComposedSearchQuery,
   includesComposedSearchText,
-  toComposedSearchQuery
+  toSearchWords
 } from '#shared/quick-open/quick-open-path-search'
 import { MobileSearchField } from '../../components/controls/MobileSearchField'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
@@ -77,6 +78,11 @@ function useMemberSearch(
   return { search, seen, retry: () => setAttempt((count) => count + 1) }
 }
 
+const matchesName = (name: string, searchWords: readonly ComposedSearchQuery[]): boolean => {
+  const text = foldSearchText(name)
+  return searchWords.every((word) => includesComposedSearchText(text, word))
+}
+
 const NoMatch = ({ title, detail }: { title: string; detail?: string }) => (
   <MobileStateView title={title} message={detail} />
 )
@@ -94,8 +100,8 @@ export function MobileBotWhoCanAskPicker(props: {
   const { connector } = props
   const [query, setQuery] = useState('')
   const [pressed, setPressed] = useState<BotMemberTicks>(props.initialTicks)
-  const needle = toComposedSearchQuery(foldSearchText(memberSearchText(query)))
-  const idle = needle.lower === '' ? connector.idleHint : undefined
+  const searchWords = toSearchWords(memberSearchText(query))
+  const idle = searchWords.length === 0 ? connector.idleHint : undefined
   const { search, seen, retry } = useMemberSearch(connector, query, idle !== undefined)
   const { listed } = connector
   const [opened] = useState(listed)
@@ -119,7 +125,7 @@ export function MobileBotWhoCanAskPicker(props: {
     ticks,
     found,
     isOwner: (id) => connector.ownerIds.includes(id),
-    matches: (member) => includesComposedSearchText(foldSearchText(whoCanAskName(member)), needle)
+    matches: (member) => matchesName(whoCanAskName(member), searchWords)
   })
   const shown = [
     ...rows.first,
@@ -167,12 +173,15 @@ export function MobileBotWhoCanAskPicker(props: {
       title={searchError}
       action={{ label: t('bots.whoCanAsk.retry', 'Try again'), onPress: retry }}
     />
-  ) : needle.lower === '' && rows.found.length === 0 && connector.emptyHint && !findsColleagues ? (
+  ) : searchWords.length === 0 &&
+    rows.found.length === 0 &&
+    connector.emptyHint &&
+    !findsColleagues ? (
     <NoMatch {...connector.emptyHint} />
   ) : shown.length === 0 && found.length > 0 ? (
     // Only the owner was found, who isn't in the list.
     <MobileStateView title={t('bots.whoCanAsk.allAdded', 'They can already ask')} />
-  ) : needle.lower === '' ||
+  ) : searchWords.length === 0 ||
     // One that finds only exact usernames says so, whoever else a part of a name fits.
     (shown.length > 0 && (found.length > 0 || !connector.idleHint)) ? null : (
     <NoMatch
