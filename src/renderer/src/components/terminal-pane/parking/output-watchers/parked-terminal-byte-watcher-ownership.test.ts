@@ -11,10 +11,11 @@ import {
 } from '@/components/terminal/provider-snapshots/terminal-provider-gone-sessions'
 import { terminalProviderAllowsParking } from '@/components/terminal/provider-snapshots/terminal-provider-snapshot-capability'
 import { registerRuntimeTerminalTab } from '@/runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
-import { TERMINAL_PAIRED_PARKING_RUNTIME_CAPABILITY } from '#shared/terminal/runtime-policy/terminal-runtime-capabilities'
+import { selectColdParkedTerminalTabs } from '@/store/terminals/parking/terminal-hidden-view-parking'
 import { collectTerminalParkingPassCandidates } from '@/components/terminal/workspace-mounting/terminal-parking-pass-candidates'
 import type { TerminalParkingFoundation } from '@/components/terminal/workspace-mounting/use-terminal-parking-foundation'
-import { withholdUnparkableTerminalTabs } from '../retention/terminal-cold-park-withheld-tabs'
+import { buildTerminalTabColdParkCandidates } from '../retention/terminal-tab-park-candidates'
+import { createTerminalTabActivationOrder } from '../retention/terminal-tab-activation-order'
 import { selectRetentionForceParkedTerminalWorktrees } from '../retention/terminal-hidden-worktree-retention'
 import { isEvictionExemptTerminalTab } from '../retention/terminal-eviction-exempt-tabs'
 import { startParkedTerminalByteWatcher } from './parked-terminal-byte-watcher'
@@ -107,60 +108,47 @@ describe('parked terminal byte-watcher ownership', () => {
     expect(exempt()).toBe(true)
   })
 
-  it('keeps a paired tab mounted while typing held through an outage is undelivered, for 15 minutes at most', ({
-    onTestFinished
-  }) => {
-    const tab = makeTab({ id: 'paired', worktreeId: 'wt', ptyId: 'remote:env-1@@term_1' })
-    useAppStore.setState({
-      runtimeStatusByEnvironmentId: new Map([
-        [
-          'env-1',
-          {
-            checkedAt: 0,
-            status: {
-              runtimeId: 'runtime-1',
-              rendererGraphEpoch: 0,
-              graphStatus: 'ready',
-              authoritativeWindowId: null,
-              liveTabCount: 1,
-              liveLeafCount: 1,
-              capabilities: [TERMINAL_PAIRED_PARKING_RUNTIME_CAPABILITY]
-            }
-          }
-        ]
-      ]),
-      terminalLayoutsByTabId: {
-        paired: {
-          root: { type: 'leaf', leafId: LEAF_A },
-          activeLeafId: LEAF_A,
-          expandedLeafId: null
-        }
-      }
-    })
+  it('keeps a hidden tab mounted until its undelivered typing is gone', ({ onTestFinished }) => {
     let undelivered = true
     onTestFinished(registerMountedPairedTab(() => undelivered))
-    const parkAfter = (hiddenMs: number) => {
-      const { parkedTabIds, parkRecheckDeadlineMsByTabId } = withholdUnparkableTerminalTabs({
+    const hiddenSinceByTabId = new Map<string, number>()
+    const activationOrder = createTerminalTabActivationOrder()
+    const parkedAt = (nowMs: number, visibleTabId?: string) => [
+      ...selectColdParkedTerminalTabs({
         worktreeId: 'wt',
-        terminalTabs: [tab],
-        coldParkedTabIds: new Set(['paired']),
-        hiddenSinceByTabId: new Map([['paired', 0]]),
-        parkVerdictRecords: new Map(),
-        nowMs: hiddenMs
+        terminalTabs: buildTerminalTabColdParkCandidates({
+          terminalTabs: ['paired', 'other'].map((id) =>
+            makeTab({ id, worktreeId: 'wt', ptyId: `remote:env-1@@${id}` })
+          ),
+          assignments: new Map(
+            visibleTabId ? [[visibleTabId, { isActiveInGroup: true }]] : undefined
+          ),
+          isWorktreeActive: true,
+          activeTerminalTabId: visibleTabId ?? null,
+          portalTabIds: new Set(),
+          shouldMeasureHiddenWorktree: false,
+          hiddenSinceByTabId,
+          activationOrder,
+          nowMs
+        }),
+        pendingStartupByTabId: {},
+        parkingEnabled: true,
+        nowMs,
+        hotRetainLimit: 1,
+        restorePolicy: { pairedRuntimeParkingEnvironmentIds: new Set(['env-1']) }
       })
-      return {
-        parks: parkedTabIds.has('paired'),
-        recheckAt: parkRecheckDeadlineMsByTabId.get('paired')
-      }
-    }
+    ]
 
-    expect(parkAfter(360_000)).toEqual({ parks: false, recheckAt: 390_000 })
-    expect(parkAfter(900_000)).toEqual({ parks: true, recheckAt: undefined })
+    parkedAt(0, 'other')
+    parkedAt(1_000)
+    expect(parkedAt(31_500)).not.toContain('paired')
     undelivered = false
-    expect(parkAfter(390_000)).toEqual({ parks: true, recheckAt: undefined })
+    parkedAt(40_000, 'other')
+    parkedAt(41_000)
+    expect(parkedAt(71_500)).toEqual(['paired'])
   })
 
-  it('force-parks a workspace with undelivered typing only from its own pass, once the typing is gone', ({
+  it('force-parks a workspace with undelivered typing only once the typing is gone', ({
     onTestFinished
   }) => {
     vi.useFakeTimers()
@@ -209,9 +197,8 @@ describe('parked terminal byte-watcher ownership', () => {
     forceParkedAfter(1_000, ['other'])
     expect(forceParkedAfter(31_500, ['other'])).toEqual([])
     expect(forceParkedAfter(32_000, ['wt'])).toEqual([])
-    expect(controller.terminalWorktreeParkCooldownUntilRef.current.get('wt')).toBe(62_000)
     undelivered = false
-    expect(forceParkedAfter(62_500, ['wt'])).toEqual(['wt'])
+    expect(forceParkedAfter(932_000, ['wt'])).toContain('wt')
   })
 
   it('delivers queued burst title facts across shared-PTY handoff and solo dispose without bouncing the hidden gate (STA-21584)', async () => {

@@ -63,7 +63,7 @@ export function getTerminalTabColdParkRecheckDelayMs(args: {
   coldParkDelayMs?: number
   hotRetainMs?: number
   parkCooldownUntilMs?: number | null
-  /** Provided only for tabs kept out of the parked set by flip churn or undelivered typing. */
+  /** Provided only for tabs damped out of the parked set by flip churn. */
   parkVerdictPinUntilMs?: number | null
 }): number | null {
   return nextColdParkDeadlineDelayMs({

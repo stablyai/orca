@@ -194,12 +194,11 @@ export function useTerminalTabColdParking(args: {
       },
       ...overrides
     })
-    const { parkedTabIds: parkableTabIds, parkRecheckDeadlineMsByTabId } =
+    const { parkedTabIds: parkableTabIds, parkVerdictPinUntilMsByTabId } =
       withholdUnparkableTerminalTabs({
         worktreeId,
         terminalTabs,
         coldParkedTabIds: nextColdParkedTerminalTabIds,
-        hiddenSinceByTabId: terminalTabHiddenSinceRef.current,
         parkVerdictRecords: parkVerdictRecordsRef.current,
         nowMs
       })
@@ -230,8 +229,8 @@ export function useTerminalTabColdParking(args: {
         parkingEnabled: terminalParkingEnabled,
         hiddenSinceMs: candidate.hiddenSinceMs,
         parkCooldownUntilMs: measureParkCooldownUntilRef.current,
-        // Why: a pin or undelivered typing may leave this as the only remaining wakeup.
-        parkVerdictPinUntilMs: parkRecheckDeadlineMsByTabId.get(candidate.id) ?? null,
+        // Why: pin expiry may be the only remaining wakeup after damping stops churn.
+        parkVerdictPinUntilMs: parkVerdictPinUntilMsByTabId.get(candidate.id) ?? null,
         nowMs,
         ...overrides
       })

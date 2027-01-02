@@ -14,7 +14,7 @@ import {
 import { getTerminalParkingPolicyOverrides } from '../../terminal-pane/parking/instrumentation/terminal-parking-e2e-overrides'
 import { invalidateTerminalParkingInputs } from '@/store/terminals/parking/terminal-parking-input-events'
 import { canWatcherCoverParkedTerminalTab } from '../../terminal-pane/parking/output-watchers/parked-terminal-tab-coverage'
-import { undeliveredInputBlocksParking } from '../../terminal-pane/parking/retention/terminal-cold-park-withheld-tabs'
+import { hasUndeliveredTerminalInput } from '@/runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
 import { getHeldTerminalPrewarmWorktrees } from '../worktree-prewarm/terminal-worktree-prewarm'
 import { isTerminalActivationSpawnSettled } from '../../terminal-pane/parking/retention/settled-activation-spawn'
 import { useAppStore } from '../../../store/index'
@@ -114,6 +114,10 @@ export function collectTerminalParkingPassCandidates(
     const hasActivityTerminalPortal = activityTerminalPortals.some(
       (portal) => portal.worktreeId === worktreeId
     )
+    const terminalTabs = tabsByWorktree[worktreeId] ?? []
+    const hasUndeliveredInput = terminalTabs.some((tab) =>
+      hasUndeliveredTerminalInput(tab.id, worktreeId)
+    )
     if (shouldMeasureHiddenWorktree) {
       measuringTerminalWorktreeIdsRef.current.add(worktreeId)
     } else {
@@ -130,21 +134,9 @@ export function collectTerminalParkingPassCandidates(
       terminalWorktreeParkCooldownUntilRef.current.delete(worktreeId)
     } else if (
       !shouldMeasureHiddenWorktree &&
-      !terminalWorktreeHiddenSinceRef.current.has(worktreeId)
+      (hasUndeliveredInput || !terminalWorktreeHiddenSinceRef.current.has(worktreeId))
     ) {
       terminalWorktreeHiddenSinceRef.current.set(worktreeId, nowMs)
-    }
-    const terminalTabs = tabsByWorktree[worktreeId] ?? []
-    const hiddenSinceMs = terminalWorktreeHiddenSinceRef.current.get(worktreeId) ?? null
-    const hasUndeliveredInput = terminalTabs.some((tab) =>
-      undeliveredInputBlocksParking({ worktreeId, tabId: tab.id, hiddenSinceMs, nowMs })
-    )
-    // The cool-down keeps the workspace mounted, and wakes this pass to look again.
-    if (hasUndeliveredInput) {
-      terminalWorktreeParkCooldownUntilRef.current.set(
-        worktreeId,
-        nowMs + TERMINAL_WORKTREE_COLD_PARK_DELAY_MS
-      )
     }
     const candidate = {
       worktreeId,
@@ -152,7 +144,7 @@ export function collectTerminalParkingPassCandidates(
       isVisible,
       shouldMeasureHiddenWorktree,
       hasActivityTerminalPortal,
-      hiddenSinceMs,
+      hiddenSinceMs: terminalWorktreeHiddenSinceRef.current.get(worktreeId) ?? null,
       parkCooldownUntilMs: terminalWorktreeParkCooldownUntilRef.current.get(worktreeId) ?? null
     }
     owner.candidates.set(worktreeId, candidate)
@@ -176,12 +168,14 @@ export function collectTerminalParkingPassCandidates(
       shouldMeasureHiddenWorktree,
       hasActivityTerminalPortal,
       hiddenSinceMs: candidate.hiddenSinceMs,
-      // Other workspaces' passes rank this saved row, even after the cool-down ends; only its own pass may release it.
-      parkCooldownUntilMs: hasUndeliveredInput ? Infinity : candidate.parkCooldownUntilMs,
+      parkCooldownUntilMs: candidate.parkCooldownUntilMs,
       ordinaryParkingCovers: covered && canPark(null),
-      hasPendingSpawnWork: terminalTabs.some((tab) =>
-        hasPendingRetentionSpawnWork(tab, pendingStartupByTabId, storeState)
-      )
+      hasPendingSpawnWork:
+        // Another workspace's pass may rank this row before its own recheck runs.
+        hasUndeliveredInput ||
+        terminalTabs.some((tab) =>
+          hasPendingRetentionSpawnWork(tab, pendingStartupByTabId, storeState)
+        )
     }
     const previousBudget = owner.budget.get(worktreeId)
     const phase = [
