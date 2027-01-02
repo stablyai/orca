@@ -9,6 +9,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -62,6 +63,7 @@ export const SshStatusSegment = React.memo(function SshStatusSegment(): React.JS
   const openSettingsTarget = appStoreActions.openSettingsTarget
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const [menuOpen, setMenuOpen] = useState(false)
+  const [tooltipOpen, setTooltipOpen] = useState(false)
   const [findOpen, setFindOpen] = useState(false)
   const hasOpenedMenu = useLatchedOpen(menuOpen)
   const hasOpenedFind = useLatchedOpen(findOpen)
@@ -247,26 +249,35 @@ export const SshStatusSegment = React.memo(function SshStatusSegment(): React.JS
       onOpenChange={(open) => {
         setMenuOpen(open)
         if (open) {
+          // A keyboard open never closes the tooltip, so it would return over the host search.
+          setTooltipOpen(false)
           void hydrateRuntimeEnvironmentStatuses()
           void syncSshConfigTargetsPassively()
           recordFeatureInteraction('ssh')
         }
       }}
     >
-      <DropdownMenuTrigger asChild>
-        <button
-          ref={triggerRef}
-          type="button"
-          className="inline-flex shrink-0 items-center gap-1.5 cursor-pointer rounded px-1 py-0.5 text-muted-foreground hover:bg-accent/70"
-          aria-label={t(
-            'auto.components.status.bar.SshStatusSegment.fdc57e9970',
-            'Remote host connection status'
-          )}
-        >
-          <Server className="size-3" />
-          <span className="text-2xs tabular-nums">{connectedHostCount}</span>
-        </button>
-      </DropdownMenuTrigger>
+      <Tooltip open={tooltipOpen && !menuOpen} onOpenChange={setTooltipOpen}>
+        <TooltipTrigger asChild>
+          <DropdownMenuTrigger asChild>
+            <button
+              ref={triggerRef}
+              type="button"
+              className="inline-flex shrink-0 items-center gap-1.5 cursor-pointer rounded px-1 py-0.5 text-muted-foreground hover:bg-accent/70"
+              aria-label={t(
+                'auto.components.status.bar.SshStatusSegment.fdc57e9970',
+                'Remote host connection status'
+              )}
+            >
+              <Server className="size-3" />
+              <span className="text-2xs tabular-nums">{connectedHostCount}</span>
+            </button>
+          </DropdownMenuTrigger>
+        </TooltipTrigger>
+        <TooltipContent side="top" sideOffset={6}>
+          {t('auto.components.status.bar.SshStatusSegment.6e8a9a4242', 'Remote Hosts')}
+        </TooltipContent>
+      </Tooltip>
       {menuRows ? (
         <DropdownMenuContent
           side="top"
