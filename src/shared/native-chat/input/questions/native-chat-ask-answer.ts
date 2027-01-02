@@ -100,13 +100,9 @@ function answerLabels(question: AskQuestion, sel: AskAnswerSelection | undefined
 }
 
 /** The quote a message reply opens each answered question with. */
-function askAnswerQuote(question: AskQuestion): string {
+export function askAnswerQuote(question: AskQuestion): string {
   return `> ${question.question.replaceAll(/[\r\n]+/g, ' ')}\n\n`
 }
-
-/** Send options that mark an answer as the question card's reply: the journal keeps the mark,
- *  and the fold reads the work around it as one continuing turn instead of a steer. */
-export const NATIVE_CHAT_ASK_ANSWER_SEND_OPTIONS = { askAnswer: true as const }
 
 /** One answer line per question, including unanswered empty lines. Message replies quote answered questions as > question\n\nanswer, matching Codex clients. */
 export function formatAskAnswer(prompt: AskPrompt, selections: AskAnswerSelection[]): string {

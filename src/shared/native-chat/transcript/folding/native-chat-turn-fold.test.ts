@@ -83,50 +83,49 @@ it("keeps the first reply after a person's steer, but not after an opener or ano
   ])
 })
 
-it('folds the work on both sides of an answered question card', () => {
-  const messages = [
-    row('opener', 'user', 'Do the task.'),
-    row('progress-before', 'assistant', 'I will inspect the files.'),
-    work('work-before'),
-    {
-      ...row('card-answer', 'user', '> Which area should I focus on?\n\nUpgrade impact'),
-      askAnswer: true as const
-    },
-    row('progress-after', 'assistant', 'I will compare the APIs.'),
-    work('work-after'),
-    row('final', 'assistant', 'The upgrade steps are ready.')
-  ]
-  const { foldedRows } = nativeChatTurnFold({
-    rows: messages.map((message) => nativeChatTurnFoldRow(message, 'opener', undefined)),
-    settledTurnKeys: new Set(['opener']),
-    expandedTurnKeys: new Set()
-  })
-  expect(messages.filter((_, index) => !foldedRows.has(index)).map(({ id }) => id)).toEqual([
+it('folds the work on both sides of an answered question card, but not around another quote', () => {
+  const visible = (reply: string) => {
+    const messages: NativeChatMessage[] = [
+      row('opener', 'user', 'Review the changes.'),
+      {
+        ...row('question', 'assistant', 'Which area\nfirst?'),
+        blocks: [
+          { type: 'text', text: 'Which area\nfirst?' },
+          {
+            type: 'tool-call',
+            name: 'request_user_input_async',
+            input: { questions: [{ title: 'Which area\nfirst?', options: ['Upgrades', 'APIs'] }] }
+          }
+        ]
+      },
+      row('progress-before', 'assistant', 'I will inspect the files.'),
+      work('work-before'),
+      row('reply', 'user', reply),
+      row('progress-after', 'assistant', 'I will compare the APIs.'),
+      work('work-after'),
+      row('final', 'assistant', 'The upgrade steps are ready.')
+    ]
+    const { foldedRows } = nativeChatTurnFold({
+      rows: messages.map((message) => nativeChatTurnFoldRow(message, 'opener', undefined)),
+      settledTurnKeys: new Set(['opener']),
+      expandedTurnKeys: new Set()
+    })
+    return messages.filter((_, index) => !foldedRows.has(index)).map(({ id }) => id)
+  }
+  expect(visible('> Which area first?\n\nUpgrades')).toEqual([
     'opener',
-    'card-answer',
+    'question',
+    'reply',
     'final'
   ])
-})
-
-it('carries an ask-card answer flag from the journal row to the message', () => {
-  const { rows } = projectTurnItems([
-    [
-      'open-1',
-      'turn-1',
-      { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Do the task.' }] }
-    ],
-    [
-      'answer-1',
-      'turn-1',
-      {
-        kind: 'message',
-        role: 'user',
-        blocks: [{ type: 'text', text: '> Which area?\n\nUpgrade impact' }],
-        askAnswer: true
-      }
-    ]
+  expect(visible('> I will inspect the files.\n\nWhy?')).toEqual([
+    'opener',
+    'question',
+    'progress-before',
+    'reply',
+    'progress-after',
+    'final'
   ])
-  expect(rows.map((message) => message.askAnswer === true)).toEqual([false, true])
 })
 
 type TurnItem = [itemId: string, turnItemId: string | null, body: AgentJournalItemBody]

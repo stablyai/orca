@@ -55,9 +55,6 @@ export type StructuredAgentSessionSendInput = {
   targetSelection?: StructuredAgentSessionTargetSelection
   /** The caller keeps the text if it comes back, instead of the chat's composer. */
   callerKeepsText?: true
-  /** A person answering an agent's question card: persisted so the fold reads the send as that
-   *  question's answer, not a mid-turn steer. */
-  askAnswer?: true
   usageLimitContinuationOfTurnItemId?: string
   /** Skills picked from the menu, by file; only to a host that takes them. */
   skills?: readonly AgentJournalSkillRef[]
@@ -76,7 +73,6 @@ export type StructuredAgentSessionSendInput = {
 export type StructuredAgentSessionSendRequest = Pick<
   StructuredAgentSessionSendInput,
   | 'callerKeepsText'
-  | 'askAnswer'
   | 'usageLimitContinuationOfTurnItemId'
   | 'skills'
   | 'onCreated'
@@ -133,10 +129,7 @@ export function takeStructuredAgentSessionSendSlot(
   const entry: StructuredAgentSessionPendingSend = {
     clientMessageId: createStructuredAgentSessionOperationId(createBrowserUuid),
     sessionId: input.sessionId,
-    body: {
-      ...structuredAgentSessionSendBody(input.text, attachments, input.skills),
-      ...(input.askAnswer ? { askAnswer: true as const } : {})
-    },
+    body: structuredAgentSessionSendBody(input.text, attachments, input.skills),
     previewUris: attachments.map((attachment) => attachment.previewUri),
     queuedAt: input.now ?? Date.now(),
     ...(input.delivery ? { delivery: input.delivery } : {}),
@@ -174,18 +167,13 @@ export function takeStructuredAgentSessionSendSlot(
 /** Update a held send slot's body and previews after staged attachment preparation. */
 export function prepareStructuredAgentSessionSendSlot(
   current: StructuredAgentSessionPendingSend | undefined,
-  input: Pick<StructuredAgentSessionSendInput, 'text' | 'attachments' | 'skills'> & {
-    askAnswer?: true
-  }
+  input: Pick<StructuredAgentSessionSendInput, 'text' | 'attachments' | 'skills'>
 ): boolean {
   if (!current) {
     return false
   }
   updateStructuredAgentSessionPendingSend(current.sessionId, current.clientMessageId, {
-    body: {
-      ...structuredAgentSessionSendBody(input.text, input.attachments ?? [], input.skills),
-      ...(input.askAnswer ? { askAnswer: true as const } : {})
-    },
+    body: structuredAgentSessionSendBody(input.text, input.attachments ?? [], input.skills),
     previewUris: (input.attachments ?? []).map((image) => image.previewUri)
   })
   return true

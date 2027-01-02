@@ -19,6 +19,7 @@ import {
   isAgentSessionWakeupBoundaryBlock
 } from '../../../agent-session/journal/agent-session-reply-boundary'
 import { isQuietBotResult } from '../../../bot-quiet-result'
+import { withoutCardAnswerSteers } from './native-chat-card-answer-steers'
 import { reportBeforeMarker } from './native-chat-report-before-marker'
 import { NATIVE_CHAT_ADVISOR_PRESENTATION } from '../notices/native-chat-notice'
 import {
@@ -34,13 +35,17 @@ import {
   normalizeBackgroundTaskKind,
   normalizeBackgroundTaskState
 } from '../../input/task-lists/native-chat-background-task-row'
-import { hasNativeChatAskCall } from '../../input/questions/native-chat-ask-row'
+import {
+  asyncAskReplyQuotes,
+  hasNativeChatAskCall
+} from '../../input/questions/native-chat-ask-row'
 import type { NativeChatResolvedPrompt } from '../../input/questions/native-chat-resolution-receipt'
 import {
   isBackgroundTaskBlock,
   isInterruptedStatusMessage,
   isToolCallBlock,
   isSubagentGroupBlock,
+  isTextBlock,
   type NativeChatBlock,
   type NativeChatMessage,
   type NativeChatRole
@@ -51,8 +56,6 @@ import type { NativeChatMcpAppRef } from '../../mcp-apps/native-chat-mcp-app'
 /** Each surface supplies its own row-content results so folding sees exactly the prose it renders. */
 export type NativeChatTurnFoldRow = {
   goalCheckAnswer?: boolean
-  /** A person's answer to an agent's question card; it answers that question, it does not steer. */
-  askAnswer?: boolean
   /** The turn this row belongs to; undefined before the first user message. */
   turnKey: string | undefined
   role: NativeChatRole
@@ -78,6 +81,9 @@ export type NativeChatTurnFoldRow = {
   endsWordsReply: boolean
   /** The row puts a question to the person, who answers from the words that led up to it. */
   asks: boolean
+  /** The quotes a card's reply to this row's async questions can open with. */
+  replyQuotes?: readonly string[]
+  userText?: string
   /** How an agent's spoken reply ends; a row draws its tool calls after its words, so `work` means work followed them. */
   replyEnd: 'words' | 'work' | undefined
   /** Words to the person stored as reasoning: never the turn's answer, but kept after a steer or before a question. */
@@ -213,7 +219,6 @@ function deriveTurnFoldRow(
   )
   const facts = {
     goalCheckAnswer: message.goalCheckAnswer === true,
-    askAnswer: message.askAnswer === true,
     turnKey,
     role: message.role,
     rendersProse: nativeChatRowRendersProse(message) && !message.blocks.some(isImageOperation),
@@ -252,10 +257,7 @@ function deriveTurnFoldRow(
     replyBoundary: message.blocks.some(isAgentSessionWakeupBoundaryBlock),
     // Another agent's message and an orphaned tool result are work inside the turn, not a person's boundary.
     endsAnswer:
-      (message.role === 'user' &&
-        message.from === undefined &&
-        content.tools.length === 0 &&
-        message.askAnswer !== true) ||
+      (message.role === 'user' && message.from === undefined && content.tools.length === 0) ||
       message.blocks.some(
         (block) =>
           isAgentSessionReplyBoundaryBlock(block) ||
@@ -270,7 +272,9 @@ function deriveTurnFoldRow(
     failedHook: message.blocks.some(isFailedHookBlock),
     lastCallFailed: lastCallFailed(content.tools),
     interruptsTurn: isInterruptedStatusMessage(message),
-    asks: hasNativeChatAskCall(message.blocks)
+    asks: hasNativeChatAskCall(message.blocks),
+    replyQuotes: asyncAskReplyQuotes(message.blocks),
+    userText: message.role === 'user' ? message.blocks.find(isTextBlock)?.text : undefined
   }
   const speaks =
     message.role === 'assistant' &&
@@ -480,7 +484,7 @@ export function nativeChatTurnFold({
   stoppedTurnKeys?: ReadonlySet<string>
   expandedTurnKeys: ReadonlySet<string>
 }): NativeChatTurnFold {
-  const answers = nativeChatTurnAnswerRows(rows, markerAnswers)
+  const answers = nativeChatTurnAnswerRows(withoutCardAnswerSteers(rows), markerAnswers)
   const lastWorkByTurn = new Map<string, number>()
   const spokenTurns = new Set<string>()
   const endingFailures = new Map<string, number>()

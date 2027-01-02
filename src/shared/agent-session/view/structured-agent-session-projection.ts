@@ -123,7 +123,6 @@ export function projectStructuredItemToNativeChat(
   // Reducer updates replace journal items, so unchanged rows keep their render caches.
   const projected = command?.idle ? null : itemBlocks(item)
   const sentAs = item.body.kind === 'message' ? item.body.sentAs : undefined
-  const askAnswer = item.body.kind === 'message' && item.body.askAnswer === true
   const lifecycle =
     item.body.kind === 'message'
       ? messageLifecycle(item.body)
@@ -140,7 +139,6 @@ export function projectStructuredItemToNativeChat(
         blocks: tookOverGoalBlocks(item.body) ?? projected.blocks,
         // A send mode this build cannot name renders as an ordinary message.
         ...(sentAs !== undefined && isAgentJournalMessageSendMode(sentAs) ? { sentAs } : {}),
-        ...(askAnswer ? { askAnswer: true as const } : {}),
         ...lifecycle,
         ...(command ? { command } : {}),
         ...nativeChatMessageSenderFields(item.body, projected.role),

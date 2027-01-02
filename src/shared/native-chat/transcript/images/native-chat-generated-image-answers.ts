@@ -9,6 +9,7 @@ import {
   type NativeChatImageRefBlock,
   type NativeChatMessage
 } from '../../native-chat-types'
+import { withoutCardAnswerSteers } from '../folding/native-chat-card-answer-steers'
 import { nativeChatTurnFoldRow } from '../folding/native-chat-turn-fold'
 
 export type NativeChatMarkdownImageSources = (message: NativeChatMessage) => readonly string[]
@@ -146,14 +147,17 @@ function projectTurn(
     }
     replaced.set(target, answerWithImages(rows[target]!, images, sources, synthetic))
   }
+  // A call with an app is its own result, shown or not, so no picture attaches to it.
+  const foldRows = withoutCardAnswerSteers(
+    rows.map((message) => nativeChatTurnFoldRow(message, turnKey, undefined, false, () => true))
+  )
   for (const [index, message] of rows.entries()) {
     let segment = producers.get(message.agentId)
     if (!segment) {
       segment = { images: [], answer: undefined }
       producers.set(message.agentId, segment)
     }
-    // A call with an app is its own result, shown or not, so no picture attaches to it.
-    const facts = nativeChatTurnFoldRow(message, turnKey, undefined, false, () => true)
+    const facts = foldRows[index]!
     if (facts.endsAnswer) {
       finish(segment)
       segment = { images: [], answer: undefined }
