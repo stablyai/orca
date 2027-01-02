@@ -89,6 +89,29 @@ function findEntry(
   return strays.length === 1 ? strays[0] : undefined
 }
 
+/** What to report when the host's view of the plugin moved on; null when nothing visible changed. */
+function changeEvent(
+  pluginKey: string,
+  previous: Snapshot,
+  next: Snapshot,
+  reloads: number
+): PluginDevWatchEvent | null {
+  const error = next.error ? { error: next.error } : {}
+  if (reloads > 0) {
+    return { type: 'reloaded', pluginKey, changes: reloads, status: next.status, ...error }
+  }
+  if (next.status !== previous.status || next.error !== previous.error) {
+    return {
+      type: 'status',
+      pluginKey,
+      status: next.status,
+      previousStatus: previous.status,
+      ...error
+    }
+  }
+  return null
+}
+
 /** A check that renders still fails while Orca itself does not run the plugin. */
 function checkEvent(
   pluginKey: string,
@@ -129,6 +152,27 @@ async function startShooter(
     return null
   }
   return createPluginDevWatchShooter(host.shot, loaded.pluginKey, panelId, emit)
+}
+
+/** Takes back what this run loaded, and returns the exit code. */
+async function unloadAfterWatch(deps: PluginDevWatchDeps, loaded: DevLoadResult): Promise<number> {
+  const { host, emit } = deps
+  const { pluginKey, path } = loaded
+  if (!loaded.added) {
+    emit({ type: 'unloaded', pluginKey, path, removed: false })
+    return 0
+  }
+  try {
+    await host.devUnload()
+  } catch (error) {
+    emit({
+      type: deps.isConnectionLost(error) ? 'disconnected' : 'warning',
+      message: `could not unload ${path}: ${errorMessage(error)}`
+    })
+    return 1
+  }
+  emit({ type: 'unloaded', pluginKey, path, removed: true })
+  return 0
 }
 
 /** Loads the folder, then streams its logs and reload status until interrupted. Returns the exit
@@ -197,26 +241,20 @@ export async function runPluginDevWatch(deps: PluginDevWatchDeps): Promise<numbe
     const list = await host.list()
     otherKeys ??= new Set(list.map((entry) => entry.pluginKey).filter((key) => key !== pluginKey))
     const next = snapshotOf(findEntry(list, pluginKey, otherKeys))
-    const changes =
+    const reloads =
       next.devChangeCount !== undefined && snapshot.devChangeCount !== undefined
         ? next.devChangeCount - snapshot.devChangeCount
         : 0
-    const error = next.error ? { error: next.error } : {}
-    if (changes > 0) {
+    const change = changeEvent(pluginKey, snapshot, next, reloads)
+    if (reloads > 0) {
       emitLogs(dedupe.flush())
-      emit({ type: 'reloaded', pluginKey, changes, status: next.status, ...error })
-    } else if (next.status !== snapshot.status || next.error !== snapshot.error) {
-      emit({
-        type: 'status',
-        pluginKey,
-        status: next.status,
-        previousStatus: snapshot.status,
-        ...error
-      })
+    }
+    if (change) {
+      emit(change)
     }
     const newlyNeedsApproval = next.needsApproval && !snapshot.needsApproval
     snapshot = next
-    if (changes > 0) {
+    if (reloads > 0) {
       afterLoad?.request()
     }
     if (newlyNeedsApproval) {
@@ -260,21 +298,7 @@ export async function runPluginDevWatch(deps: PluginDevWatchDeps): Promise<numbe
     // A check or shot that is still running reports before the unload line.
     await afterLoad?.idle()
     emitLogs(dedupe.flush())
-    if (!loaded.added) {
-      emit({ type: 'unloaded', pluginKey, path: loaded.path, removed: false })
-      return 0
-    }
-    try {
-      await host.devUnload()
-    } catch (error) {
-      emit({
-        type: deps.isConnectionLost(error) ? 'disconnected' : 'warning',
-        message: `could not unload ${loaded.path}: ${errorMessage(error)}`
-      })
-      return 1
-    }
-    emit({ type: 'unloaded', pluginKey, path: loaded.path, removed: true })
-    return 0
+    return await unloadAfterWatch(deps, loaded)
   } finally {
     unsubscribe()
   }

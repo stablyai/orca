@@ -8,8 +8,8 @@ export type StructuredSetupWait = (
   timeoutMs: number
 ) => Promise<StructuredWorkerSetupGate>
 
-/** Waits on Setup for as long as a terminal worker's wrapper does (from launch), then settles the
- *  start from its verdict. */
+/** Waits on Setup for as long as a terminal worker's wrapper does, then settles the start from
+ *  its verdict. */
 export async function watchStructuredSetup(
   start: AwaitingWorkerStart,
   waitForSetup: StructuredSetupWait,
@@ -18,8 +18,8 @@ export async function watchStructuredSetup(
   awaiting: () => boolean
 ): Promise<void> {
   try {
-    const setupDeadline = start.launchedAt + SETUP_WAIT_GATE_MAX_MS
-    const verdict = await waitForSetup(signal, Math.max(0, setupDeadline - Date.now()))
+    // Not less the time since launch, which a sleep can stretch past the whole wait.
+    const verdict = await waitForSetup(signal, SETUP_WAIT_GATE_MAX_MS)
     if (!awaiting()) {
       return
     }

@@ -34,6 +34,7 @@ import {
   sessionSearchStatusDetails,
   sessionSearchStatusMessage
 } from '../../session-search/session-search-status'
+import { forgetSessionSearchConsent } from '@/runtime/hosts/connections/session-search-consent'
 import { useSessionSearchStatus } from '../../session-search/use-session-search-status'
 import { useRuntimeEnvironmentCatalog } from '../runtime-environments/catalog/use-runtime-environment-catalog'
 import { appStoreActions } from '@/store/actions'
@@ -156,6 +157,7 @@ export function SessionHistorySettingsPane({
       for (const entry of enableableServers) {
         try {
           await window.api.aiVault.setSearchEnabled(toRuntimeExecutionHostId(entry.id), true)
+          forgetSessionSearchConsent(entry.id)
         } catch {
           failed.push(entry.name)
         }

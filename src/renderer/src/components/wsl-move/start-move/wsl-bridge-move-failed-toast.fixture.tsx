@@ -1,4 +1,4 @@
-import { defineFixture } from '../../../component-fixtures/component-fixture'
+import { defineFixture } from '@/component-fixtures/component-fixture'
 import { Toaster } from '@/components/ui/sonner'
 import { wslHostAddRefusalText } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import { toastMoveFailed, refusalReason } from './wsl-bridge-move-distro'

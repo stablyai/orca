@@ -250,7 +250,9 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
         : undefined
     const warning = joinWorkerStartWarnings(retryLaunchWarning, placement.warning)
     const awaitingReceipt = { runId: run.id, taskId: task.id, launch: placed.launch, mode, warning }
+    const briefOnResume = placement.reopened?.startupPromptCarried
     const bindTerminal = createWorkerTerminalBinder({
+      briefOnResume,
       runtime,
       setupStage,
       authority,
@@ -289,6 +291,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
         bindReusedTerminal: reusedProcess && bindTerminal,
         wokenAgent: slept?.agent,
         ...carriedDelivery(),
+        briefOnResume,
         setupReceipt,
         launchReceipt: placement.launch,
         mode,
@@ -311,6 +314,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
       readinessDeadline,
       launchedAt,
       receipt: awaitingReceipt,
+      briefOnResume,
       onSetupFailed: () => onStage('setup_wait'),
       handOver,
       bindTerminal,

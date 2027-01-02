@@ -11,11 +11,7 @@ import {
   View,
   useWindowDimensions
 } from 'react-native'
-import {
-  BOTTOM_DRAWER_SHOW_DURATION_MS,
-  SHEET_FLOAT_GAP,
-  spaceUnderSheet
-} from '../components/bottom-drawer/bottom-drawer-constants'
+import { BOTTOM_DRAWER_SHOW_DURATION_MS } from '../components/bottom-drawer/bottom-drawer-constants'
 import { bottomDrawerStylesSheet } from '../components/bottom-drawer/bottom-drawer-styles'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../layout/responsive-layout'
@@ -102,23 +98,18 @@ export function NewWorkspaceLoadingDrawer({
       <View
         style={[
           bottomDrawerStyles.anchor,
-          bottomDrawerStyles.floatGap,
           isWideLayout && bottomDrawerStyles.anchorWide,
-          {
-            paddingLeft: insets.left + SHEET_FLOAT_GAP,
-            paddingRight: insets.right + SHEET_FLOAT_GAP
-          }
+          { paddingLeft: insets.left, paddingRight: insets.right }
         ]}
         pointerEvents="box-none"
       >
         <Animated.View
           style={[
             bottomDrawerStyles.drawer,
-            bottomDrawerStyles.drawerFloating,
             {
               width: '100%',
               maxWidth: isWideLayout ? modalMaxWidth : undefined,
-              paddingBottom: spaceUnderSheet(insets.bottom, true),
+              paddingBottom: insets.bottom + spacing.lg,
               transform: [{ translateY: slide }]
             }
           ]}

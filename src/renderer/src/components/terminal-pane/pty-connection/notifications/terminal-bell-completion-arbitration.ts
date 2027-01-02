@@ -131,16 +131,17 @@ export class TerminalBellCompletionArbitration {
     let graceElapsed = false
     const generationAtSchedule = this.completionGeneration
     const statusAtSchedule = this.readAgentStatus()
-    const hasNewerActiveHookStatus = (): boolean =>
-      options.agentCompletionSource === 'process-exit' &&
-      isNewerActiveStatus(this.readAgentStatus(), statusAtSchedule)
+    const superseded = (): boolean =>
+      options.agentCompletionSource === 'process-exit'
+        ? isNewerActiveStatus(this.readAgentStatus(), statusAtSchedule)
+        : !options.agentStatusSnapshot && !!this.readAgentStatus()?.mainAgent?.limitSwitchRegistered
 
     const dispatch = (): void => {
       this.clearPendingCompletion()
       if (
         generationAtSchedule !== this.completionGeneration ||
         !this.syncTrackingEnabled() ||
-        hasNewerActiveHookStatus()
+        superseded()
       ) {
         return
       }
@@ -148,8 +149,7 @@ export class TerminalBellCompletionArbitration {
     }
 
     const dispatchIfDetailed = (): void => {
-      if (hasNewerActiveHookStatus()) {
-        // A replaced active row belongs to a newer turn than the confirmed exit captured before the delay.
+      if (superseded()) {
         this.clearPendingCompletion()
         return
       }

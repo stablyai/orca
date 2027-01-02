@@ -52,6 +52,7 @@ export class HeadlessTerminalSnapshots {
       // caller's scrollback policy can be honored without painting it into alt.
       const scrollbackRows = opts.scrollbackRows ?? 0
       const snapshot = state.emulator.getSnapshot({ scrollbackRows })
+      state.placeholderImages.markSnapshot(state.outputSequence)
       const terminalOwner = state.ownership.owner
       const pendingEscapeTailAnsi =
         state.rendererSeedSeq !== undefined
@@ -99,12 +100,18 @@ export class HeadlessTerminalSnapshots {
       : undefined
   }
 
-  /** Never awaits writeChain either; an image still in a parse backlog stays blank. */
-  readPlaceholderImageCommands(
+  /** Awaits a seed's images but no later output; an image still in a parse backlog stays blank. */
+  async readPlaceholderImageCommands(
     ptyId: string,
     imageIds: ReadonlySet<number>,
-    screen: TerminalBufferKind
-  ): string[] {
-    return this.live.get(ptyId)?.placeholderImages.replayCommands(imageIds, screen) ?? []
+    screen: TerminalBufferKind,
+    paintedSeq?: number
+  ): Promise<string[]> {
+    const state = this.live.get(ptyId)
+    await state?.imagesSeeded
+    // A model that took over meanwhile holds images for other text.
+    return state && this.live.get(ptyId) === state
+      ? state.placeholderImages.replayCommands(imageIds, screen, paintedSeq)
+      : []
   }
 }

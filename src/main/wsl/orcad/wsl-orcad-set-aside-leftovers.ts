@@ -5,7 +5,7 @@ import {
   type WslHostStatusDetailCode
 } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import { orcadLaunchBlockedCause } from '../../managed-server/activation/orcad-launch-blocked'
-import { ORCAD_LAUNCH_BLOCKED_FOLDER_KEY } from '../../managed-server/install/orcad-loopback-owner-gone-script'
+import { ORCAD_LAUNCH_BLOCKED_FOLDER_KEY } from '../../managed-server/install/launch/orcad-loopback-owner-gone-script'
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
 import { isSshCommandExitError } from '../../ssh/remote-exec/remote-exec-command'
 import { WslSetAsideRefusedError } from './wsl-set-aside-refused-error'

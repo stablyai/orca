@@ -15,10 +15,10 @@ import {
 import { keepKnownFullReading } from './service-result-policy'
 import { INACTIVE_FETCH_DEBOUNCE_MS } from './service-types'
 
-export const INACTIVE_CLAUDE_PACING_MS = 2_000
+const INACTIVE_CLAUDE_PACING_MS = 2_000
 type CycleRef = { controller: AbortController | null; signal: AbortSignal | null }
 
-export type InactiveClaudeFetchHost = {
+type InactiveClaudeFetchHost = {
   coord: InactiveClaudeCoordinatorState
   isEnabled: (nativeChatPreview: boolean) => boolean
   isStopped: () => boolean
@@ -35,8 +35,13 @@ export type InactiveClaudeFetchHost = {
   cache: Map<string, Limits>
   fetching: Set<string>
   mergeFetch: (f: Limits, b: Limits | null, c: Limits | null, at: number) => Limits
-  recordReading: (limits: Limits, accountId: string) => void
+  recordReading: (limits: Limits, accountId: string | null) => void
   pushToRenderer: () => void
+}
+
+const recordedClaudeAccountId = (applied: Limits, fallbackId: string): string | null => {
+  const readingAccount = applied.usageMetadata?.readingAccount
+  return readingAccount ? readingAccount.accountId : fallbackId
 }
 
 const sameCachedError = (p: Limits | null, f: Limits): boolean =>
@@ -156,7 +161,7 @@ async function runInactiveClaudeFetchLoop(
   }
 }
 
-export async function runInactiveClaudeAccountsPass(
+async function runInactiveClaudeAccountsPass(
   host: InactiveClaudeFetchHost,
   nativeChatPreview: boolean,
   force: boolean,
@@ -305,7 +310,8 @@ export async function runInactiveClaudeAccountsPass(
               : host.mergeFetch(fresh, before, current, startedAt)
           const applied = only && merged ? keepKnownFullReading(merged, current) : merged
           if (applied && !isIdenticalClaudeObservation(current, applied)) {
-            void (host.cache.set(account.id, applied), host.recordReading(applied, account.id))
+            host.cache.set(account.id, applied)
+            host.recordReading(applied, recordedClaudeAccountId(applied, account.id))
             rowChanged = true
           }
         }

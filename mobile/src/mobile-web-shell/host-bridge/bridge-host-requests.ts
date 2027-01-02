@@ -1,3 +1,4 @@
+import { botDeleteReply, rememberBotCleanupWarning } from '../../bots/bot-cleanup-warning'
 import { classifyExactGitHubOperation } from '../../../../src/shared/github/work-items/exact-work-item-operation'
 import {
   captureGitHubInvocation,
@@ -23,6 +24,7 @@ type PendingRequest = { live: boolean; retire?: () => void }
 
 type BridgeHostRequestDeps = {
   client: RpcClient
+  hostId: string | undefined
   isIdTaken: (id: string) => boolean
   sendReply: (id: string, payload: RpcResponse) => void
   sendError: (id: string, error: unknown) => void
@@ -128,13 +130,13 @@ export class BridgeHostRequests {
   }
 
   open(message: RequestMessage): void {
-    const { id } = message
+    const { id, method } = message
     // Refuse a colliding newcomer without settling the existing request under that id.
     if (this.pending.has(id) || this.deps.isIdTaken(id)) {
       this.deps.sendError(id, this.deps.capExceeded('that id is already in flight'))
       return
     }
-    const cap = bridgePendingRequestCap(isBridgeNativeMethod(message.method))
+    const cap = bridgePendingRequestCap(isBridgeNativeMethod(method))
     if (this.inFlight >= cap) {
       this.deps.sendError(id, this.deps.capExceeded(`over ${cap} requests`))
       return
@@ -153,6 +155,15 @@ export class BridgeHostRequests {
     void answer.then(
       (payload) => {
         this.inFlight -= 1
+        // A closed page loses its reply, but the host still needs the cleanup warning.
+        if (
+          method === 'bots.delete' &&
+          this.deps.hostId &&
+          payload.ok &&
+          botDeleteReply.safeParse(payload.result).data?.googleSetupCleanupUnconfirmed
+        ) {
+          rememberBotCleanupWarning(this.deps.hostId)
+        }
         if (this.settle(id, record)) {
           this.deps.sendReply(id, payload)
         }

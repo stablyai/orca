@@ -8,7 +8,7 @@ import {
   structuredAgentSessionTabId
 } from '#shared/agent-session/view/structured-agent-session-projection'
 import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
-import { agentMainAgentVerdict } from '#shared/agent-status/lifecycle/agent-main-agent-verdict'
+import { mainAgentStatusEqual } from '#shared/agent-status/lifecycle/main-agent-status'
 import {
   botGroupRoomMembers,
   isBotGroupMemberSession,
@@ -162,7 +162,7 @@ export function sameFeedAgentStatusEntries(
       a.sessionBoundary !== b.sessionBoundary ||
       a.prompt !== b.prompt ||
       a.lastAssistantMessage !== b.lastAssistantMessage ||
-      agentMainAgentVerdict(a) !== agentMainAgentVerdict(b)
+      !mainAgentStatusEqual(a.mainAgent, b.mainAgent)
     ) {
       return false
     }

@@ -68,7 +68,7 @@ export type WorkerTurnStop = {
    *  is still not ready; a reused terminal's start waits however long the person takes. */
   blockedStart?: { screen: string; readyBy?: number }
   /** For `start-unconfirmed`: where the brief waits, which decides how to check it. */
-  startSurface?: 'terminal' | 'chat'
+  startSurface?: 'terminal' | 'chat' | 'argv'
   /** For `start-unconfirmed`: when the brief and its Enter went in, and what the terminal showed since. */
   startEvidence?: UnconfirmedStartEvidence
   /** How its going away settled the Dispatch; absent while the Dispatch stays open. */
@@ -129,6 +129,11 @@ export type WorkerTurnStopReportDeps = {
   redirectedMailWaits?: Pick<RedirectedMailWaits, 'hold' | 'release'>
   notify: (handle: string, messageType: string, committedEscalationId?: string) => void
   retryGoneReport?: (dispatchId: string, retry: () => Promise<boolean>) => void
+  /** Tries again to report a rest that could not be saved, until the worker does something new. */
+  retryRestReport?: (dispatchId: string, retry: () => Promise<boolean>) => void
+  dropRestReport?: (dispatchId: string) => void
+  /** A retried report of a terminal's approval went out, so its close owes a closing line. */
+  markApprovalReported?: (approvalId: string) => void
   /** Whether a mailbox reaches a chat coordinator, whose user sees the approval card; unknown reads as no. */
   isChatMailbox?: (mailbox: string) => boolean
   /** The coordinator open here that a mailbox reaches; unknown reads as none. */

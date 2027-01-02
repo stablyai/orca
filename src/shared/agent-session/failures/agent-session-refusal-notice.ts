@@ -25,6 +25,7 @@ import {
   type AgentSessionRefusalHolder
 } from './agent-session-refusal-reason-words'
 import { expiredAttachmentsSentence } from './agent-session-attachment-failure-words'
+import { promptAnswerProblemSentence } from './agent-session-prompt-answer-words'
 import type { AgentSessionFailureSay } from './agent-session-failure-copy'
 import { agentSessionExpiredAttachmentNames } from './agent-session-expired-attachments'
 
@@ -88,6 +89,23 @@ function causeParts(
   return saysNotDone ? [cause] : [cause, NOT_DONE[write]]
 }
 
+function promptAnswerRefusalParts(
+  failure: AgentSessionWriteRefusal,
+  write: AgentSessionWriteKind
+): AgentSessionWriteNoticePart[] | undefined {
+  if (failure.code !== 'agent_session_operation_invalid') {
+    return undefined
+  }
+  if (failure.details?.answerProblem) {
+    return [{ answerProblem: failure.details.answerProblem }, NOT_DONE[write]]
+  }
+  // Older hosts reused optionRejected for prompt answers; never blame a setting on an answer write.
+  if (failure.details?.reason === 'optionRejected' && write === 'answer') {
+    return causeParts('promptAnswerInvalid', write)
+  }
+  return undefined
+}
+
 /** The notice a named reason has of its own; undefined leaves the code's words. */
 function reasonParts(
   failure: AgentSessionWriteRefusal & AgentSessionRefusalHolder,
@@ -128,6 +146,10 @@ function reasonParts(
         expired.length > 1 ? 'reattachFiles' : 'reattachFile'
       ]
     }
+  }
+  const promptAnswer = promptAnswerRefusalParts(failure, write)
+  if (promptAnswer) {
+    return promptAnswer
   }
   const pickUnavailable = agentSessionPickUnavailablePart(failure, context)
   if (pickUnavailable) {
@@ -305,7 +327,9 @@ export const agentSessionWriteNoticeSentences = (
         ? part.text
         : 'expiredAttachmentNames' in part
           ? expiredAttachmentsSentence(part.expiredAttachmentNames, sayFailure)
-          : agentSessionFailureSentence(part.failure, part.surface, part.context, sayFailure)
+          : 'answerProblem' in part
+            ? promptAnswerProblemSentence(part.answerProblem, sayFailure)
+            : agentSessionFailureSentence(part.failure, part.surface, part.context, sayFailure)
   )
 
 /** Word history-read refusals by code/details; unknown codes say only that history did not load. */

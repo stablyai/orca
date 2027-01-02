@@ -1,3 +1,4 @@
+import { BotChatTabShareMenu } from '@/components/bots/chat-tree/BotChatShareMenu'
 import { PaneExpandMenuItem, type PaneExpansion } from '@/components/pane-header/PaneExpandAndClose'
 import { CopyX, Pencil, Pin, PinOff, RefreshCw, SquareTerminal, Timer, X } from 'lucide-react'
 import {
@@ -7,11 +8,11 @@ import {
   ContextMenuContent
 } from '@/components/ui/context-menu'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
-import { formatShortcutLabel, useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
+import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { useWorkspaceMemberReason } from '@/lib/bots/use-bot-member-limit'
 import { useTranslate } from '@/i18n/use-translate'
-import { TerminalTabSplitMenuSection } from '../pane-actions/TerminalTabSplitMenuSection'
+import { TabWorkspaceLayoutMenuSection } from '../pane-actions/TabWorkspaceLayoutMenuSection'
 import { TabSessionSurfaceSwitchMenuItems } from '../session-actions/TabSessionSurfaceSwitchMenuItems'
 import type { NativeChatTabSession } from '../session-actions/tab-session-history-switch'
 import { CopyTabIdMenuItem } from '../pane-actions/CopyTabIdMenuItem'
@@ -25,7 +26,6 @@ type SortableTabContextMenuProps = {
   executionHostId?: string
   unifiedTabId: string
   groupId: string
-  isActive: boolean
   expansion?: PaneExpansion
   open: boolean
   tabCount: number
@@ -40,7 +40,6 @@ type SortableTabContextMenuProps = {
   canContinueInTerminal?: boolean
   onSessionSwitchComplete?: () => void
   sessionSwitchOpening?: number | null
-  onActivate: (tabId: string) => void
   onClose: (tabId: string) => void
   onCloseOthers: (tabId: string) => void
   onCloseToRight: (tabId: string) => void
@@ -55,7 +54,6 @@ type SortableTabContextMenuProps = {
   /** Select the destination label/icon from the tab’s current chat/terminal view. */
   isChatView?: boolean
   onToggleViewMode?: () => void
-  canSplitTerminal?: boolean
   nativeChat?: NativeChatTabSession
 }
 
@@ -64,7 +62,6 @@ export function SortableTabContextMenu({
   executionHostId,
   unifiedTabId,
   groupId,
-  isActive,
   expansion,
   open,
   tabCount,
@@ -74,7 +71,6 @@ export function SortableTabContextMenu({
   canContinueInTerminal = true,
   onSessionSwitchComplete,
   sessionSwitchOpening,
-  onActivate,
   onClose,
   onCloseOthers,
   onCloseSplitPane,
@@ -85,14 +81,9 @@ export function SortableTabContextMenu({
   canToggleViewMode = false,
   isChatView = false,
   onToggleViewMode,
-  canSplitTerminal = true,
   nativeChat
 }: SortableTabContextMenuProps): React.JSX.Element {
   const t = useTranslate()
-  const keybindings = useAppStoreKey('keybindings')
-  const splitRightShortcut = formatShortcutLabel('terminal.splitRight', keybindings)
-  const splitDownShortcut = formatShortcutLabel('terminal.splitDown', keybindings)
-
   const splitTerminal = useAppStoreEntry('canExpandPaneByTabId', open && expansion ? tab.id : null)
   const closeShortcut = useOptionalShortcutLabel('tab.close')
   const renameShortcut = useOptionalShortcutLabel('tab.rename')
@@ -119,17 +110,12 @@ export function SortableTabContextMenu({
   )
 
   return (
-    <ContextMenuContent animation="none" className="max-w-[calc(100vw-1rem)] whitespace-nowrap">
-      <TerminalTabSplitMenuSection
-        unifiedTabId={unifiedTabId}
-        groupId={groupId}
-        tabId={tab.id}
-        isActive={isActive}
-        onActivate={onActivate}
-        splitRightShortcut={splitRightShortcut}
-        splitDownShortcut={splitDownShortcut}
-        showTerminalSplit={canSplitTerminal}
-      />
+    <ContextMenuContent
+      animation="none"
+      // A tab that cannot move has no first section, so its separator would lead the menu.
+      className="max-w-[calc(100vw-1rem)] whitespace-nowrap [&>[data-slot=context-menu-separator]:first-child]:hidden"
+    >
+      <TabWorkspaceLayoutMenuSection unifiedTabId={unifiedTabId} groupId={groupId} />
       {showTerminalViewSwitch ? (
         <>
           <ContextMenuSeparator />
@@ -164,6 +150,13 @@ export function SortableTabContextMenu({
             ? t('auto.components.tab.bar.SortableTabContextMenu.417722e9c2', 'Unpin Tab')
             : t('auto.components.tab.bar.SortableTabContextMenu.60f958ec75', 'Pin Tab')}
         </ContextMenuItem>
+      ) : null}
+      {open && nativeChat ? (
+        <BotChatTabShareMenu
+          workspaceId={tab.worktreeId}
+          hostId={executionHostId}
+          sessionId={nativeChat.sessionId}
+        />
       ) : null}
       {onAllowAutoClose ? (
         <ContextMenuItem onSelect={onAllowAutoClose}>

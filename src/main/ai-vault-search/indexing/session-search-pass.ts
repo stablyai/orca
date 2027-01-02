@@ -19,7 +19,10 @@ import {
   type SessionSearchDegradedRoot
 } from '../discovery/session-search-degraded-roots'
 import { retireDeletedSessionSearchSources } from '../discovery/session-search-deleted-sources'
-import type { SessionSearchDirectoryReader } from '../discovery/session-search-directory-listings'
+import {
+  withVerifiedDirectoryListings,
+  type SessionSearchDirectoryReader
+} from '../discovery/session-search-directory-listings'
 import {
   cohortAntigravityCandidatesByRoot,
   withAntigravityWorkspaceScan
@@ -106,6 +109,11 @@ export async function runSessionSearchPass(
       statCache: args.statCache,
       signal
     })
+    const directoryListings = args.statCache
+      ? withVerifiedDirectoryListings(args.listings, (directory) =>
+          args.statCache?.verifiedDirectoryNames(directory)
+        )
+      : args.listings
     const issues: AiVaultScanIssue[] = [...swept.issues]
 
     let completed = true
@@ -161,7 +169,7 @@ export async function runSessionSearchPass(
               signal,
               rows,
               recentPassCodexHomes,
-              listings: args.listings,
+              listings: directoryListings,
               overdue,
               onCandidateIndex: (index) => {
                 activeCandidateIndex = index
@@ -242,7 +250,7 @@ export async function runSessionSearchPass(
           emptiedRoots: previousRootsWithFiles
             ? sessionSearchEmptiedRoots(previousRootsWithFiles, rootsWithFiles)
             : new Set(),
-          listings: args.listings,
+          listings: directoryListings,
           retiredFileRoots: swept.discoveries.flatMap((discovery) =>
             discovery.agent === 'hermes' ? [discovery.rootDir] : (discovery.aliasRootDirs ?? [])
           ),
@@ -262,7 +270,7 @@ export async function runSessionSearchPass(
     const unlistable = completed
       ? await unreadableRoots(
           roots.filter((root) => !rootsWithFiles.has(root)),
-          args.listings,
+          directoryListings,
           signal
         )
       : []
