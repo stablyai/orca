@@ -25784,7 +25784,9 @@
         "workflowsRegion": "Workflows",
         "tasksRegion": "Hintergrundaufgaben",
         "doneCount": "{{count}} fertig",
-        "workflowAgentCount": "{{done}}/{{total}} Agenten"
+        "workflowAgentCount": "{{done}}/{{total}} Agenten",
+        "unreportedHint": "Der Turn endete ohne Bericht. Öffnen und anfordern oder den Worker stoppen.",
+        "unreported": "Kein Bericht"
       },
       "webhookSetup": {
         "heading": "Webhook einrichten",

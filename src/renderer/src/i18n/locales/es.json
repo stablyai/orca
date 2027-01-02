@@ -24779,7 +24779,9 @@
         "workflowsRegion": "Flujos de trabajo",
         "tasksRegion": "Tareas en segundo plano",
         "doneCount": "Completados: {{count}}",
-        "workflowAgentCount": "{{done}}/{{total}} agentes"
+        "workflowAgentCount": "{{done}}/{{total}} agentes",
+        "unreportedHint": "El turno terminó sin informe. Ábrelo para pedirlo o detenlo.",
+        "unreported": "Sin informe"
       },
       "webhookSetup": {
         "heading": "Configura un webhook",

@@ -235,6 +235,10 @@ export function sendWorkerReport(
   try {
     // The report and the worker's reporting state commit together.
     sent = runLifecycleWriteTransaction(db.db, 'worker_stop_report', () => {
+      // Before the write's change notice, so open docks re-read and mark the rest unreported.
+      if (stop.reason === 'finished') {
+        db.workerDockSources.changedDispatchProgress(dispatchId)
+      }
       const inMail =
         target.kind === 'local'
           ? mailWorkerReport(db, target.dispatch, stop, { id, subject, payload }, deps, woken)

@@ -25781,7 +25781,9 @@
         "workflowsRegion": "工作流程",
         "tasksRegion": "背景任務",
         "doneCount": "{{count}} 個已完成",
-        "workflowAgentCount": "{{done}}/{{total}} 個代理程式"
+        "workflowAgentCount": "{{done}}/{{total}} 個代理程式",
+        "unreportedHint": "回合結束但未回報。開啟以要求回報，或停止它。",
+        "unreported": "未回報"
       },
       "webhookSetup": {
         "heading": "設定 Webhook",

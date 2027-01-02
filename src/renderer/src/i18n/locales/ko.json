@@ -24488,7 +24488,9 @@
         "workflowsRegion": "워크플로",
         "tasksRegion": "백그라운드 작업",
         "doneCount": "{{count}}개 완료",
-        "workflowAgentCount": "에이전트 {{done}}/{{total}}"
+        "workflowAgentCount": "에이전트 {{done}}/{{total}}",
+        "unreportedHint": "보고 없이 턴이 끝났습니다. 열어서 보고를 요청하거나 중지하세요.",
+        "unreported": "보고 없음"
       },
       "webhookSetup": {
         "heading": "웹훅 설정",

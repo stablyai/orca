@@ -24184,7 +24184,9 @@
         "workflowsRegion": "ワークフロー",
         "tasksRegion": "バックグラウンドタスク",
         "doneCount": "{{count}} 件完了",
-        "workflowAgentCount": "Agent {{done}}/{{total}}"
+        "workflowAgentCount": "Agent {{done}}/{{total}}",
+        "unreportedHint": "報告なしでターンが終了しました。開いて依頼するか、停止してください。",
+        "unreported": "報告なし"
       },
       "webhookSetup": {
         "heading": "Webhook を設定",

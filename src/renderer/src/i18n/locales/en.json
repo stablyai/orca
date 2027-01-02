@@ -25999,7 +25999,9 @@
         "workflowsRegion": "Workflows",
         "tasksRegion": "Background tasks",
         "doneCount": "{{count}} done",
-        "workflowAgentCount": "{{done}}/{{total}} agents"
+        "workflowAgentCount": "{{done}}/{{total}} agents",
+        "unreportedHint": "The turn ended without a report. Open it to ask for one, or stop it.",
+        "unreported": "No report"
       },
       "webhookSetup": {
         "heading": "Set up a webhook",

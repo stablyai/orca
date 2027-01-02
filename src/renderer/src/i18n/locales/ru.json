@@ -26665,6 +26665,8 @@
         "tasksRegion": "Фоновые задачи",
         "doneCount": "Завершено: {{count}}",
         "workflowAgentCount": "Агенты: {{done}}/{{total}}",
+        "unreportedHint": "Ход завершён без отчёта. Откройте, чтобы запросить его, или остановите.",
+        "unreported": "Нет отчёта",
         "commandUnavailable": "Команда недоступна",
         "copyFailed": "Не удалось скопировать",
         "loadingCommand": "Загрузка команды",

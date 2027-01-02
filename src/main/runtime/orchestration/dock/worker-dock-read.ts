@@ -22,6 +22,7 @@ import {
   WORKER_DOCK_UNVERIFIED_READY_MS,
   type WorkerDockSnapshot
 } from '#shared/orchestration/dock/worker-dock'
+import { presenceReportId } from '../workers/turn-stops/worker-turn-stop-report'
 import {
   readProviderFailureIdentities,
   readProviderFailureRows
@@ -215,7 +216,8 @@ function readWorkerDockOnce(
         ? db.db
             .prepare(`SELECT f.dispatch_id, f.report_id, f.reason,
       w.start_options, w.created_at, w.state,
-      EXISTS(SELECT 1 FROM federated_dispatches remote WHERE remote.dispatch_id = f.dispatch_id) AS remote, d.progress_note, d.progress_updated_at, COALESCE(t.task_title, t.spec) AS title, t.display_name, NULL AS pairedAgent, 0 AS paired
+      EXISTS(SELECT 1 FROM federated_dispatches remote WHERE remote.dispatch_id = f.dispatch_id) AS remote, d.progress_note, d.progress_updated_at, COALESCE(t.task_title, t.spec) AS title, t.display_name, NULL AS pairedAgent, 0 AS paired,
+      (SELECT p.generation FROM worker_presence p WHERE p.dispatch_id = f.dispatch_id AND p.presence = 'resting') AS restGeneration
       FROM json_each(?) selected CROSS JOIN worker_dock_facts f ON f.dispatch_id = selected.value
       CROSS JOIN worker_dispatches w ON w.dispatch_id = f.dispatch_id
       CROSS JOIN dispatch_contexts d ON d.id = f.dispatch_id CROSS JOIN tasks t ON t.id = d.task_id
@@ -235,6 +237,15 @@ function readWorkerDockOnce(
       const active = paired || row.state === 'starting' || row.state === 'ready'
       const live = row.state === 'ready' ? activity?.get(identity.dispatchId) : undefined
       const paneKey = live?.paneKey
+      // Only the host's own report counts: idle or elapsed time never says a turn went unreported.
+      const report =
+        (live?.state === 'idle' || live?.state === 'unavailable') &&
+        typeof row.restGeneration === 'number'
+          ? db.inbox.getMessageById(presenceReportId(identity.dispatchId, row.restGeneration))
+          : undefined
+      // The host writes this payload itself.
+      const unreported =
+        Boolean(report?.payload) && JSON.parse(report!.payload!).stopReason === 'finished'
       return WorkerDockEntry.parse({
         ...identity,
         source,
@@ -254,7 +265,8 @@ function readWorkerDockOnce(
         resultId: row.report_id ?? null,
         stoppable: row.state === 'ready' || row.state === 'start_unknown',
         ownerActionsAvailable: row.remote !== 1,
-        ...(paneKey ? { paneKey } : {})
+        ...(paneKey ? { paneKey } : {}),
+        ...(unreported ? { unreported } : {})
       })
     })
     if (workers.length < selected.length) {
