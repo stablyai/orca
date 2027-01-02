@@ -13,6 +13,7 @@ import {
   gmailChangesSince,
   gmailHistoryNow,
   gmailLabelIds,
+  readNewMail,
   type NewMail
 } from './google-gmail-changes'
 import {
@@ -36,6 +37,11 @@ const MAX_BACKOFF_MS = 30 * 60_000
 const RATE_LIMIT_BACKOFF_MS = 60_000
 const ERROR_BACKOFF_MS = 5 * 60_000
 const MAX_REMEMBERED_FIRES = 500
+// An automation starts on at most this many new messages a check; a flood past it is skipped, never queued.
+const MAX_NEW_MAIL_PER_AUTOMATION = 50
+const MAIL_READ_BATCH = 50
+// Gmail allows an account about 300 of these reads a minute; a check needing more would fail on every retry.
+const MAX_MAIL_READS_PER_CHECK = 200
 
 type Timer = ReturnType<typeof setTimeout>
 
@@ -251,26 +257,57 @@ export class GoogleTriggerChecker {
       console.warn(`[google] Gmail history for ${account} expired; listening from now`)
       return
     }
-    if (changes.skipped > 0) {
-      console.warn(`[google] skipped ${changes.skipped} older new messages for ${account}`)
-    }
+    const unread = changes.added
+    const neverRead = Math.max(0, unread.length - MAX_MAIL_READS_PER_CHECK)
+    let mail = await readNewMail(api, unread.splice(-MAIL_READ_BATCH))
     // Fetched before the history point moves, so a failure here retries the same mail next check.
     const labels = targets.some((target) => target.rule.label) ? await gmailLabelIds(api) : null
-    let started = true
-    for (const mail of changes.mail) {
-      const listening = targets.filter(
-        (target) => mail.at >= (state.listeners[listenerKey(target.botId, account)] ?? now)
+    const listens = (target: GoogleRuleTarget, { at }: NewMail) =>
+      at >= (state.listeners[listenerKey(target.botId, account)] ?? now)
+    const matches = (target: (typeof targets)[number], entry: NewMail) =>
+      listens(target, entry) && gmailRuleMatches(target.rule, entry, labels)
+    const byAutomation = [...groupGoogleTargets(targets, (target) => target.automationId)]
+    const matched = () =>
+      byAutomation.map(([id, mine]): [string, NewMail[]] => [
+        id,
+        mail.filter((entry) => mine.some((target) => matches(target, entry)))
+      ])
+    // Older mail is read only while an automation has room, so mail no rule wants never crowds out a match.
+    while (
+      unread.length > neverRead &&
+      matched().some(([, mine]) => mine.length < MAX_NEW_MAIL_PER_AUTOMATION)
+    ) {
+      mail = [...(await readNewMail(api, unread.splice(-MAIL_READ_BATCH))), ...mail]
+    }
+    mail.sort((a, b) => a.at - b.at)
+    let pastLimit = 0
+    const starting = new Map(
+      matched().map(([id, mine]) => {
+        const kept = mine.slice(-MAX_NEW_MAIL_PER_AUTOMATION)
+        pastLimit += mine.length - kept.length
+        return [id, new Set(kept)]
+      })
+    )
+    if (unread.length > 0 || pastLimit > 0) {
+      console.warn(
+        `[google] skipped older new messages for ${account}: ${unread.length} not read, ${pastLimit} matched past the limit`
       )
-      const matching = listening.filter((target) => gmailRuleMatches(target.rule, mail, labels))
+    }
+    let started = true
+    for (const entry of mail) {
+      const listening = targets.filter((target) => listens(target, entry))
+      const matching = targets.filter((target) => matches(target, entry))
       for (const target of matching) {
-        started = (await this.fire(target, gmailRunEvent(target, mail))) && started
+        if (starting.get(target.automationId)?.has(entry)) {
+          started = (await this.fire(target, gmailRunEvent(target, entry))) && started
+        }
       }
       for (const target of listening) {
         if (
           !matching.some(({ automationId }) => automationId === target.automationId) &&
-          gmailRuleMatches(target.rule, { ...mail, senderVerified: true }, labels)
+          gmailRuleMatches(target.rule, { ...entry, senderVerified: true }, labels)
         ) {
-          started = (await this.noteUnconfirmedSender(target, mail)) && started
+          started = (await this.noteUnconfirmedSender(target, entry)) && started
         }
       }
     }
