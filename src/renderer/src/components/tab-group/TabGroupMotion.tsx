@@ -26,6 +26,7 @@ function groupBody(root: HTMLElement, id: string): HTMLElement | null {
 }
 
 // Chats live outside the workspace surface. Match both owners by their body anchors.
+// A shown host is told by `inert`: every menu and dialog takes its `aria-hidden="false"` away.
 function* retainedHosts(root: HTMLElement): Generator<[HTMLElement, HTMLElement]> {
   const bodies = new Map(
     Array.from(
@@ -34,7 +35,7 @@ function* retainedHosts(root: HTMLElement): Generator<[HTMLElement, HTMLElement]
     )
   )
   for (const host of root.ownerDocument.querySelectorAll<HTMLElement>(
-    '[data-retained-pane-host][aria-hidden="false"]'
+    '[data-retained-pane-host]:not([inert])'
   )) {
     const body = bodies.get(host.dataset.retainedGroupId)
     if (body) {
