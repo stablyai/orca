@@ -56,45 +56,24 @@ export function snapshotCodexRuntimeSettingsBaseline(
   options: CodexSettingsBaselineSnapshotOptions = {}
 ): boolean {
   try {
-    for (let attempt = 0; !writeBaselineSnapshot(runtimeHomePath, options); attempt++) {
-      if (attempt + 1 === PUBLISH_ATTEMPTS) {
-        throw new ConcurrentFileEditError(getCodexSettingsBaselinePath(runtimeHomePath))
+    const runtimeTomlPath = join(runtimeHomePath, 'config.toml')
+    // An empty baseline lets the first Codex write be detected and promoted.
+    const observation = observeAgentStateFile(runtimeTomlPath)
+    if (observation.kind === 'indeterminate') {
+      throw observation.error
+    }
+    const runtimeConfig = observation.kind === 'present' ? observation.value : ''
+    const conflicts = options.conflicts ?? new Map<string, CodexSettingsConflict>()
+    const runtimeValues = readPromotedSettingValuesFromContent(runtimeConfig)
+    const settings = new Map<string, string | null>()
+    for (const key of PROMOTED_STRUCTURED_KEYS) {
+      const value = runtimeValues.get(key)
+      if (!conflicts.has(key) && !value?.multiline) {
+        // Null distinguishes known absence from keys added by a later schema.
+        settings.set(key, value?.raw ?? null)
       }
     }
-    if (options.confirmNativeSource) {
-      startCodexNativeSourceCheck(runtimeHomePath, options.confirmNativeSource)
-    }
-    return true
-  } catch (error) {
-    console.warn('[codex-settings-promotion] failed to snapshot settings baseline', error)
-    return false
-  }
-}
-
-function writeBaselineSnapshot(
-  runtimeHomePath: string,
-  options: CodexSettingsBaselineSnapshotOptions
-): boolean {
-  const runtimeTomlPath = join(runtimeHomePath, 'config.toml')
-  // An empty baseline lets the first Codex write be detected and promoted.
-  const observation = observeAgentStateFile(runtimeTomlPath)
-  if (observation.kind === 'indeterminate') {
-    throw observation.error
-  }
-  const runtimeConfig = observation.kind === 'present' ? observation.value : ''
-  const conflicts = options.conflicts ?? new Map<string, CodexSettingsConflict>()
-  const runtimeValues = readPromotedSettingValuesFromContent(runtimeConfig)
-  const settings = new Map<string, string | null>()
-  for (const key of PROMOTED_STRUCTURED_KEYS) {
-    const value = runtimeValues.get(key)
-    if (!conflicts.has(key) && !value?.multiline) {
-      // Null distinguishes known absence from keys added by a later schema.
-      settings.set(key, value?.raw ?? null)
-    }
-  }
-  return writeCodexSettingsBaseline(
-    runtimeHomePath,
-    {
+    const baseline = {
       settings,
       conflicts,
       registrations: options.mirroredRegistrations
@@ -105,9 +84,19 @@ function writeBaselineSnapshot(
       mirroredRefusals: options.mirroredRefusals ?? new Set(),
       mirroredToolApprovals: options.mirroredToolApprovals,
       nativeSource: options.nativeSource
-    },
-    options.previousToolApprovals
-  )
+    }
+    // A snapshot retaken now could take in an unpromoted Codex save, so the next pass records it.
+    if (!writeCodexSettingsBaseline(runtimeHomePath, baseline, options.previousToolApprovals)) {
+      throw new ConcurrentFileEditError(getCodexSettingsBaselinePath(runtimeHomePath))
+    }
+    if (options.confirmNativeSource) {
+      startCodexNativeSourceCheck(runtimeHomePath, options.confirmNativeSource)
+    }
+    return true
+  } catch (error) {
+    console.warn('[codex-settings-promotion] failed to snapshot settings baseline', error)
+    return false
+  }
 }
 
 export type CodexSettingsPromotionHomes = {

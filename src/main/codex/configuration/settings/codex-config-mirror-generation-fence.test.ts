@@ -188,7 +188,7 @@ it('adds no tool approval it cannot record, and keeps syncing everything else', 
       throw new Error('disk full')
     }
   }
-  writeSystem(`model = "b"\n\n${server}${approval('shared')}`)
+  writeSystem(`model = "b"\n\n${server}${approval('own')}${approval('shared')}`)
   expect(syncSystemConfigIntoManagedCodexHome(homes)).toBe(false)
   expect(readAccount()).toContain('model = "b"')
   expect(readAccount()).toContain(approval('own'))
@@ -200,7 +200,7 @@ it('adds no tool approval it cannot record, and keeps syncing everything else', 
   expect(readAccount()).toContain(approval('own'))
 })
 
-it('keeps the tool approvals a concurrent sync recorded', () => {
+it('keeps the tool approvals a concurrent sync recorded, and a setting saved meanwhile', () => {
   const { homes, writeSystem, readAccount } = createAccountWithOwnApproval()
   const baselinePath = getCodexSettingsBaselinePath(homes.runtimeHomePath)
   hooks.onWrite = (path) => {
@@ -208,14 +208,17 @@ it('keeps the tool approvals a concurrent sync recorded', () => {
       hooks.onWrite = undefined
       writeSystem(`model = "b"\n\n${server}${approval('shared')}`)
       expect(syncSystemConfigIntoManagedCodexHome(homes)).toBe(true)
+      const account = join(homes.runtimeHomePath, 'config.toml')
+      realFs.writeFileSync(account, readAccount().replace('model = "b"', 'model = "picked"'))
     }
   }
   writeSystem(`model = "b"\n\n${server}`)
-  expect(syncSystemConfigIntoManagedCodexHome(homes)).toBe(true)
+  expect(syncSystemConfigIntoManagedCodexHome(homes)).toBe(false)
   expect(readAccount()).toContain(approval('shared'))
 
   writeSystem(`model = "b"\n\n${server}`)
   expect(syncSystemConfigIntoManagedCodexHome(homes)).toBe(true)
   expect(readAccount()).not.toContain('shared')
   expect(readAccount()).toContain(approval('own'))
+  expect(readAccount()).toContain('model = "picked"')
 })
