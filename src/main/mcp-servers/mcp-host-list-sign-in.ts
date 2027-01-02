@@ -41,8 +41,13 @@ export async function mcpServerSignInKey(
   if (!starting || !lostBotToolLogin(stored, server)) {
     return null
   }
+  const envelope = stored.envelope(credentialId)
+  // A finished sign-in never replaces a form this version can't read, so none starts.
+  if (envelope === undefined) {
+    return null
+  }
   await requireLostLoginSignIn(server.url, starting.signal)
-  return { ...key, lostUrl: server.url }
+  return { ...key, lost: { url: server.url, envelope } }
 }
 
 /** Signs Orca out of the server: its tokens are revoked, and its row reads signed out, ready to sign in again. */

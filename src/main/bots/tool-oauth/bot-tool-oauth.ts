@@ -21,15 +21,16 @@ import type { AddressLookup } from './oauth-endpoint-address'
 export type BotToolOAuthKey = {
   folder: string
   credentialId: string
-  /** The tool's address when its saved login is lost: only a finished sign-in replaces that. */
-  lostUrl?: string
+  /**
+   * The tool's address and what is stored for it (null for nothing) when its saved login is lost:
+   * only a finished sign-in replaces that, and only while the same is still stored.
+   */
+  lost?: { url: string; envelope: string | null }
 }
 
 /** The signed-out sign-in a new one starts from when the saved login is lost; null for any other. */
-export function lostSignInToStart({ lostUrl }: BotToolOAuthKey): BotToolOAuthEntry | null {
-  return lostUrl === undefined
-    ? null
-    : { url: lostUrl, grant: 0, revision: 0, record: { resource: lostUrl } }
+export function lostSignInToStart({ lost }: BotToolOAuthKey): BotToolOAuthEntry | null {
+  return lost ? { url: lost.url, grant: 0, revision: 0, record: { resource: lost.url } } : null
 }
 
 /** A usable access token and the sign-in it belongs to. */

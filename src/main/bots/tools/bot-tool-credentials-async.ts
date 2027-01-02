@@ -15,6 +15,7 @@ import {
 import {
   botToolCredentialsPath,
   botToolCredentialsTransaction,
+  envelopeOf,
   type BotToolCredential,
   type BotToolCredentialsReader,
   type BotToolOAuthEntry
@@ -60,17 +61,23 @@ function oauthOf(entry: Entry | null): BotToolOAuthEntry | null {
   }
 }
 
-function readerFor(stored: Stored): BotToolCredentialsReader {
+function readerFor(file: StoredFile): BotToolCredentialsReader {
+  const { stored } = file
   const entry = (id: string) => entryOf(stored, id)
   return {
     credential: (id) => credentialOf(entry(id)),
     oauth: (id) => oauthOf(entry(id)),
     unreadable: (id) => Object.hasOwn(stored, id) && entry(id) === null,
-    has: (id) => Object.hasOwn(stored, id)
+    has: (id) => Object.hasOwn(stored, id),
+    envelope: (id) => envelopeOf(file, id)
   }
 }
 
-const EMPTY_READER: BotToolCredentialsReader = readerFor({})
+const EMPTY_READER: BotToolCredentialsReader = readerFor({
+  stored: {},
+  unparsedEnvelopes: {},
+  olderLayout: null
+})
 
 /**
  * Async `botToolCredentialsReader`: reads the store off the event loop; entries still open lazily.
@@ -84,7 +91,7 @@ export async function readBotToolCredentialsReader(
     return EMPTY_READER
   }
   const text = await readFileTextAsync(botToolCredentialsPath(folder))
-  return readerFor(parseStoredFile(folder, text).stored)
+  return readerFor(parseStoredFile(folder, text))
 }
 
 function publishAsync(folder: string, expected: string | null, next: StoredFile): Promise<boolean> {

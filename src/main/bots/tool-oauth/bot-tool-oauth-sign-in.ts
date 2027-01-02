@@ -1,6 +1,7 @@
 // A sign-in to a bot's app in the user's browser: registration, PKCE and the code exchange, owned by
 // the caller that started it, spent once, and expiring.
 import { randomBytes, timingSafeEqual } from 'node:crypto'
+import { BotFailureError } from '#shared/bots/core/bot-failure-copy'
 import type { startAuthorization as StartAuthorizationFn } from '@modelcontextprotocol/sdk/client/auth.js'
 import type {
   AuthorizationServerMetadata,
@@ -289,8 +290,7 @@ function makeAttempt(
       const committed = await inTransaction(key, async () => {
         // A lost login has no address of its own to compare, so the tools file says it is still ours.
         const isLostHere =
-          key.lostUrl !== undefined &&
-          (await botToolUrlOf(key.folder, key.credentialId)) === entry.url
+          key.lost !== undefined && (await botToolUrlOf(key.folder, key.credentialId)) === entry.url
         const change = (stored: BotToolOAuthEntry | null) => {
           const current = stored ?? (isLostHere ? entry : null)
           seen.removed = !current || current.url !== entry.url
@@ -307,13 +307,28 @@ function makeAttempt(
           return { url: current.url, grant: current.grant + 1, record }
         }
         return commitBotToolOAuth(key.folder, key.credentialId, change, {
-          replaceUnreadable: key.lostUrl !== undefined
+          lostEnvelope: key.lost?.envelope
         })
+      }).catch((error: unknown) => {
+        // A key was saved for the tool meanwhile, so this sign-in has nothing left to hold.
+        if (
+          error instanceof BotFailureError &&
+          error.data.botFailure.code === 'toolSignInManaged'
+        ) {
+          seen.removed = true
+          return undefined
+        }
+        throw error
       })
       if (!committed) {
         // Revoked only when nothing else holds the tool: some servers end every grant a client
         // has for a user on one revocation, which would end a newer sign-in too.
-        if (seen.removed) {
+        // Unset: another entry that doesn't open here took the lost one's place. It may be a newer
+        // sign-in, which only Orca's shared client id would end along with this one.
+        const isOursAlone =
+          seen.removed ??
+          (key.lost !== undefined && started.client.client_id !== ORCA_CLIENT_METADATA_URL)
+        if (isOursAlone) {
           void revokeTokens(entry.url, record)
         }
         throw new BotToolSignInError(controller.signal.aborted ? 'cancelled' : 'superseded')

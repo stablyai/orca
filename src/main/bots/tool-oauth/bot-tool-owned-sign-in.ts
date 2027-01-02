@@ -82,7 +82,8 @@ export async function addSortedBotTool(
 /**
  * The tool's sign-in, when Orca signs in to it; null for any other tool. `starting`: a new sign-in
  * starts on it, so a lost saved login (see bot-tool-lost-login) counts when its server offers one,
- * and stays as it is until the sign-in finishes. Throws `BotToolSignInError` when it doesn't.
+ * and stays as it is until the sign-in finishes. Throws `BotToolSignInError` when it doesn't; one in
+ * a form this version can't read is never replaced, so it starts none.
  */
 export async function ownedSignInKey(
   folder: string,
@@ -105,8 +106,12 @@ export async function ownedSignInKey(
     // Nothing is stored until it finishes, so an open sign-in is known only by its progress.
     return botToolSignInProgress(key).state === 'idle' ? null : key
   }
+  const envelope = reader.envelope(server.credential)
+  if (envelope === undefined) {
+    return null
+  }
   await requireLostLoginSignIn(server.url, starting.signal)
-  return { ...key, lostUrl: server.url }
+  return { ...key, lost: { url: server.url, envelope } }
 }
 
 /** The host's words for a failure, for the CLI and any client that shows the host's message. */

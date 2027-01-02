@@ -3,7 +3,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { _resetSecretStoreForTests, setSecretStore } from '#shared/secure-storage/secret-store'
-import { commitBotToolOAuth, useBotToolCredentialsRoot } from '../tools/bot-tool-credentials'
+import {
+  botToolCredentialsReader,
+  commitBotToolOAuth,
+  useBotToolCredentialsRoot
+} from '../tools/bot-tool-credentials'
 import { writeToolsFile } from '../tool-relay/bot-tool-relay.test-fixtures'
 import { botToolCredentialSource } from './bot-tool-credential-source'
 
@@ -37,7 +41,7 @@ function folderWithSignedOutTool(id: string): string {
 /** What a new sign-in commits over an entry that doesn't open here. */
 const replaceUnreadable = (folder: string, id: string) =>
   commitBotToolOAuth(folder, id, () => ({ url: URL, grant: 0, record: { resource: URL } }), {
-    replaceUnreadable: true
+    lostEnvelope: botToolCredentialsReader(folder).envelope(id)
   })
 
 const ask = (folder: string, credentialId: string) =>
