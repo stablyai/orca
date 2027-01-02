@@ -29,9 +29,6 @@ import type {
 // Why: toLowerCase misses İstanbul, a curly apostrophe, final sigma, and a name macOS stores decomposed.
 export function customChatFoldedWordsMatch(haystack: string, query: string): boolean {
   const words = toSearchWords(query)
-  if (words.length === 0) {
-    return true
-  }
   const folded = foldSearchText(haystack)
   return words.every((word) => includesComposedSearchText(folded, word))
 }
