@@ -2,6 +2,7 @@ import { defineOrchestrationMethod } from '../access/orchestration-method-access
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { CheckParams } from '#shared/rpc-contract/orchestration/orchestration-params'
+import type { OrchestrationCompatibilityEvidence } from '#shared/orchestration/orchestration-compatibility-evidence'
 import { parseMessageTypes } from '../routing'
 import { checkRunMailbox } from './check-run'
 import { checkWorkerMailbox } from './check-worker'
@@ -48,6 +49,23 @@ function liveTerminalOfPane(
     : undefined
 }
 
+/** An explicit --terminal omits terminalPaneKey. Only suggest the inherited pane for its own handle. */
+function checkRecoveryHint(
+  runtime: OrcaRuntimeService,
+  handle: string,
+  ownTerminal: string | undefined,
+  evidence: OrchestrationCompatibilityEvidence | undefined
+): string {
+  const live =
+    ownTerminal ??
+    (evidence?.terminalHandle === handle && evidence.paneKey
+      ? liveTerminalOfPane(runtime, evidence.paneKey)
+      : undefined)
+  return live && live !== handle
+    ? `Run check from the pane's live terminal (${live}).`
+    : "Run check from the agent's own live terminal."
+}
+
 /** Without a live pane or Dispatch, an empty consuming inbox would disguise a stale caller as still waiting. */
 function refuseStaleCaller(args: {
   runtime: OrcaRuntimeService
@@ -56,6 +74,7 @@ function refuseStaleCaller(args: {
   livePane: string | null
   process: string | null
   plainCheck: boolean
+  evidence: OrchestrationCompatibilityEvidence | undefined
 }): void {
   const { runtime, handle, caller } = args
   const ownTerminal =
@@ -72,7 +91,7 @@ function refuseStaleCaller(args: {
   }
   throw new OrchestrationError(
     'stable_pane_required',
-    `Terminal ${handle} has no live pane and no active Dispatch, so a consuming check here can never receive mail. Run check from the agent's own live terminal.`,
+    `Terminal ${handle} has no live pane and no active Dispatch, so a consuming check here can never receive mail. ${checkRecoveryHint(runtime, handle, ownTerminal, args.evidence)}`,
     orchestrationSkillRecoveryData()
   )
 }
@@ -317,6 +336,7 @@ export const ORCHESTRATION_CHECK_METHODS = [
             caller,
             livePane,
             process,
+            evidence: orchestrationCompatibilityEvidence,
             // The CLI omits terminalPaneKey when given --terminal.
             plainCheck:
               params.terminalPaneKey !== undefined &&
