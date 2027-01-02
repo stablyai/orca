@@ -170,7 +170,11 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
       bot={context.turnBot}
       pendingLabel={
         context.barLine && status.workedSeconds === null ? (
-          <NativeChatTurnActivityLine line={context.barLine} context={context} />
+          <NativeChatTurnActivityLine
+            line={context.barLine}
+            context={context}
+            turnStartedAt={status.startedAt}
+          />
         ) : undefined
       }
       startedAt={status.startedAt}

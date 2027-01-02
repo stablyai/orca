@@ -186,6 +186,11 @@ export function NativeChatLiveClock(): React.JSX.Element | null {
   return seconds > 0 ? <StepSeconds seconds={seconds} /> : null
 }
 
+/** How long the turn has waited for the agent's first output. */
+export function NativeChatWaitingClock(props: { startedAt: number }): React.JSX.Element {
+  return <StepSeconds seconds={useNativeChatElapsedSeconds(props.startedAt, true)} />
+}
+
 /** Beside the thoughts' own entries: what the line showed last, with or without a thought. */
 const LAST_SHOWN = 'live-line'
 

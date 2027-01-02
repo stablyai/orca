@@ -36,7 +36,8 @@ import {
   NativeChatLiveSweep,
   NativeChatPauseInRunContext,
   NativeChatTextsAppearingContext,
-  NativeChatThinkingLabel
+  NativeChatThinkingLabel,
+  NativeChatWaitingClock
 } from '../../conversation/turns/NativeChatLiveClock'
 import { NativeChatToolRunIcon } from '../../tools/lines/NativeChatToolIcon'
 import { useRetryCountdownSeconds } from './use-retry-countdown-seconds'
@@ -277,13 +278,16 @@ export function NativeChatLiveLineSpace({
 export function NativeChatTurnActivityLine({
   line,
   context,
-  above
+  above,
+  turnStartedAt
 }: {
   line: NativeChatLiveLine
   /** The transcript's, so reasoning held while the window was hidden is drawn at once too. */
   context?: Pick<NativeChatTranscriptRowContext, 'heldTextSession' | 'savesAsRepliesGrow'>
   /** Thinking sits the small gap below its own turn's rows, the full one below a person's message. */
   above?: NativeChatTranscriptSlot
+  /** Set where the line stands in for the turn's bar; null until the turn's clock starts. */
+  turnStartedAt?: number | null
 }): React.JSX.Element {
   const t = useTranslate()
   const textsAppearing = useContext(NativeChatTextsAppearingContext)
@@ -388,6 +392,9 @@ export function NativeChatTurnActivityLine({
           shimmeringLabel
         )}
         {headline ? clock : null}
+        {resolved.source === 'waiting' && turnStartedAt != null ? (
+          <NativeChatWaitingClock startedAt={turnStartedAt} />
+        ) : null}
         {reasoning ? (
           <>
             <NativeChatTimelineRightSlot kind="chevron" open={open} className="ms-0 size-3.5" />

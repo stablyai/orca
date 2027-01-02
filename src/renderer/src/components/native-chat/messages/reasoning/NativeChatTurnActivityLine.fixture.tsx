@@ -23,6 +23,16 @@ export const waiting = defineFixture({
   render: () => <NativeChatTurnActivityLine line={awaited} />
 })
 
+export const waitingLong = defineFixture({
+  width: 360,
+  render: () => (
+    <NativeChatTurnActivityLine
+      line={{ ...awaited, waitingFor: 'OpenCode' }}
+      turnStartedAt={Date.now() - 83_000}
+    />
+  )
+})
+
 function StartingWithMcpServersLine(): React.JSX.Element {
   const activity = useNativeChatStartingActivity(STARTING_SERVERS, 'OpenCode')
   return (
