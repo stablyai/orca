@@ -102,9 +102,9 @@ export function captureCodexSteeringInputs(
 ): StructuredMessageSteeringInputs {
   const input = codexSteeringInputs(record, child, deps.adapter)
   const running = deps.adapter.runningPermissionMode?.(record.sessionId)
-  return input.kind === 'codex' &&
-    running !== undefined &&
-    running !== (structuredAgentSessionImmediatePermission(deps, record) ?? 'own')
+  const desired = structuredAgentSessionImmediatePermission(deps, record) ?? 'own'
+  const effective = deps.adapter.effectivePermissionMode?.(record.sessionId, desired) ?? desired
+  return input.kind === 'codex' && running !== undefined && running !== effective
     ? { ...input, approvalModeDiffers: true }
     : input
 }

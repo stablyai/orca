@@ -66,25 +66,29 @@ export function NativeChatPermissionModeItems({
   modes,
   agent,
   disabled,
+  disabledModeReasons,
   onSelect
 }: Pick<
   NativeChatPermissionModePickerProps,
-  'modes' | 'agent' | 'disabled' | 'onSelect'
+  'modes' | 'agent' | 'disabled' | 'disabledModeReasons' | 'onSelect'
 >): React.JSX.Element {
   const t = useTranslate()
   return (
     <>
-      {modes.map((mode) => (
-        <PermissionChoiceRadioItem
-          key={mode}
-          value={mode}
-          description={nativeChatPermissionModeDescription(mode, agent, t)}
-          disabled={disabled}
-          onSelect={() => onSelect(mode)}
-        >
-          <NativeChatPermissionModeName mode={mode} />
-        </PermissionChoiceRadioItem>
-      ))}
+      {modes.map((mode) => {
+        const modeDisabledReason = disabledModeReasons?.[mode]
+        return (
+          <PermissionChoiceRadioItem
+            key={mode}
+            value={mode}
+            description={modeDisabledReason ?? nativeChatPermissionModeDescription(mode, agent, t)}
+            disabled={disabled || Boolean(modeDisabledReason)}
+            onSelect={() => onSelect(mode)}
+          >
+            <NativeChatPermissionModeName mode={mode} />
+          </PermissionChoiceRadioItem>
+        )
+      })}
     </>
   )
 }
@@ -94,6 +98,8 @@ export type NativeChatPermissionModePickerProps = {
   /** The mode the agent reports running in when `current` is Own. */
   reported?: string
   modes: readonly AgentChatPermissionMode[]
+  /** Modes disabled by policy, mapped to their localized explanation. */
+  disabledModeReasons?: Readonly<Partial<Record<AgentChatPermissionMode, string>>>
   /** Whose descriptions to show; absent describes every agent's. */
   agent?: string | null
   disabled?: boolean
@@ -116,6 +122,7 @@ function NativeChatPermissionModePickerInner({
   current,
   reported,
   modes,
+  disabledModeReasons,
   agent,
   disabled = false,
   blockedReason,
@@ -290,6 +297,7 @@ function NativeChatPermissionModePickerInner({
             modes={modes}
             agent={agent}
             disabled={disabled}
+            disabledModeReasons={disabledModeReasons}
             onSelect={(mode) => {
               notePick()
               onSelect(mode)
@@ -319,6 +327,7 @@ export function NativeChatComposerPermissionPicker({
   switchAgent?: string
   focusComposer?: () => void
 }): React.JSX.Element | null {
+  const t = useTranslate()
   const descriptor = snapshot.find((entry) => entry.id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID)
   const current = descriptor?.kind.type === 'select' ? descriptor.kind.currentValue : undefined
   if (!surface || !descriptor || descriptor.kind.type !== 'select') {
@@ -334,12 +343,31 @@ export function NativeChatComposerPermissionPicker({
   if (modes.length === 0) {
     return null
   }
+  let disabledModeReasons: Partial<Record<AgentChatPermissionMode, string>> | undefined
+  for (const choice of descriptor.kind.choices) {
+    if (choice.disabled && isAgentChatPermissionMode(choice.value)) {
+      if (disabledModeReasons == null) {
+        disabledModeReasons = {}
+      }
+      disabledModeReasons[choice.value] =
+        choice.disabledReason === 'managed-policy'
+          ? t(
+              'components.native-chat.composer.permissionDisallowedByManagedPolicy',
+              "Not allowed by your organization's managed policy"
+            )
+          : t(
+              'components.native-chat.composer.permissionModeUnavailable',
+              'Not available for this chat'
+            )
+    }
+  }
   return (
     <NativeChatPermissionModePicker
       current={switchAgent ? undefined : current}
       reported={switchAgent ? undefined : descriptor.kind.reportedValue}
       appearance="icon"
       modes={modes}
+      disabledModeReasons={disabledModeReasons}
       activeValue={
         !switchAgent && descriptor.valueSource === 'dispatched' ? descriptor.activeValue : undefined
       }

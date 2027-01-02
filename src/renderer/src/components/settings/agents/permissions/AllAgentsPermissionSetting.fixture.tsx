@@ -150,3 +150,22 @@ export const composerMenuTouch = defineFixture({
   ),
   interact: (frame) => openMenu(frame, undefined, 'touch')
 })
+
+export const composerMenuManagedPolicy = defineFixture({
+  width: 800,
+  render: () => (
+    <div className="flex h-[260px] items-end p-4">
+      <NativeChatPermissionModePicker
+        current="ask"
+        modes={['ask', 'auto', 'full-access']}
+        disabledModeReasons={{
+          auto: "Not allowed by your organization's managed policy",
+          'full-access': "Not allowed by your organization's managed policy"
+        }}
+        agent="codex"
+        onSelect={noop}
+      />
+    </div>
+  ),
+  interact: (frame) => openMenu(frame, 'Approve for me')
+})

@@ -29,6 +29,11 @@ import { codexProviderHandleLink } from '../acquisition/codex-structured-owner-i
 import { codexOpenCatchUps } from '../threads/codex-structured-thread-catch-up'
 import * as codexBotTools from '../launch/codex-bot-tools-fit'
 import { prepareCodexThreadLaunch } from '../launch/codex-background-compaction'
+import {
+  acquiredCodexPermissionMode,
+  applyCodexManagedPermissionRequirements,
+  readCodexManagedPermissionRequirements
+} from '../launch/codex-managed-permission-requirements'
 import { withCodexReadOnlyMcpOff } from '../prompts/codex-structured-read-only'
 import { NATIVE_CHAT_SCRATCH_DIR_ENV } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import * as codexSessionOptions from '../catalog/codex-structured-session-options'
@@ -99,8 +104,14 @@ export async function openCodexStructuredSession(
     : await wait(initializeCodexAppServerConnection(connection, null, { mcpApps: start.mcpApps }))
   current()
   // A read-only thread opens only with every MCP server its config has turned off.
-  const opening = await wait(withCodexReadOnlyMcpOff(connection, launch, deps.requestTimeoutMs))
+  const [openingRaw, managedRequirements] = await wait(
+    Promise.all([
+      withCodexReadOnlyMcpOff(connection, launch, deps.requestTimeoutMs),
+      readCodexManagedPermissionRequirements(connection, deps.requestTimeoutMs, launch.readOnly)
+    ])
+  )
   current()
+  const opening = applyCodexManagedPermissionRequirements(openingRaw, managedRequirements)
   const prepared = await wait(prepareCodexThreadLaunch(connection, opening, { init, log }))
   current()
   const commandEnv = {
@@ -222,11 +233,16 @@ export async function openCodexStructuredSession(
     modelProviderDefaultEndpoint: opened.modelProviderDefaultEndpoint,
     historyMode: opened.historyMode,
     permissions: {
-      acquiredMode: input.permissionMode ?? 'ask',
+      acquiredMode: acquiredCodexPermissionMode(
+        launch.readOnly,
+        input.permissionMode,
+        managedRequirements
+      ),
       ...(opened.sandbox ? { acquiredSandbox: opened.sandbox } : {}),
       launchSandboxIntact: true,
       cwd: launch.cwd,
-      ...(launch.visuals ? { visualsFolder: launch.visuals.folder } : {})
+      ...(launch.visuals ? { visualsFolder: launch.visuals.folder } : {}),
+      ...(managedRequirements ? { managedRequirements } : {})
     },
     // A kept turn still running is Stop's to interrupt, as when it started live.
     activeTurnIds: new Set(

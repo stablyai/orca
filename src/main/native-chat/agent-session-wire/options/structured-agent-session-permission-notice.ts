@@ -89,7 +89,8 @@ function isDeferred(
     return true
   }
   const running = adapter.runningPermissionMode?.(input.sessionId) ?? child.permissionMode
-  return running !== undefined ? running !== input.mode : input.applyFailed
+  const effective = adapter.effectivePermissionMode?.(input.sessionId, input.mode) ?? input.mode
+  return running !== undefined ? running !== effective : input.applyFailed
 }
 
 function liveTarget(context: PermissionNoticeContext, input: PermissionNoticeInput) {

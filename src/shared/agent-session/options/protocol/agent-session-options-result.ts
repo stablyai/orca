@@ -9,6 +9,7 @@ import type {
   AgentSessionFastModeSupport
 } from '../../agent-session-wire'
 import type { AgentSessionModelOption } from '../model-catalog/agent-session-model-option'
+import type { AgentChatPermissionMode } from '../../../agent-launch/permissions/agent-chat-permission-mode'
 import type { AgentSessionCapabilities } from '../../capabilities/agent-session-capabilities'
 
 export type AgentSessionAcceptedInputSources = Partial<
@@ -59,6 +60,8 @@ export type AgentSessionOptionsResult = {
   listedModelIds?: string[]
   /** Session/account/transport support. Absent means unknown, never unsupported. */
   fastModeSupport?: AgentSessionFastModeSupport
+  /** Permission modes blocked by the agent's managed policy on this session. Absent from older hosts or when unrestricted. */
+  disallowedPermissionModes?: readonly AgentChatPermissionMode[]
   current: {
     /** Accepted input origins; an empty map excludes all display-only observations. */
     acceptedInputSources?: AgentSessionAcceptedInputSources

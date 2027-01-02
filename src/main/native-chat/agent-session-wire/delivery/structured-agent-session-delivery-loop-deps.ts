@@ -204,7 +204,7 @@ export async function launchRefreshDue(
 export function structuredAgentSessionPermissionRequiresAcquisition(
   adapter: Pick<
     StructuredAgentSessionAdapter,
-    'permissionModeRequiresAcquisition' | 'runningPermissionMode'
+    'permissionModeRequiresAcquisition' | 'runningPermissionMode' | 'effectivePermissionMode'
   >,
   sessionId: string,
   childPermissionMode: AgentChatPermissionChoice | undefined,
@@ -214,11 +214,12 @@ export function structuredAgentSessionPermissionRequiresAcquisition(
   if (adapterDecision !== undefined) {
     return adapterDecision
   }
-  if (childPermissionMode === undefined || mode === childPermissionMode) {
+  const effective = adapter.effectivePermissionMode?.(sessionId, mode) ?? mode
+  if (childPermissionMode === undefined || effective === childPermissionMode) {
     return false
   }
   const running = adapter.runningPermissionMode?.(sessionId)
-  return running === undefined || mode !== running
+  return running === undefined || effective !== running
 }
 
 /** True when a settled background task still owes the agent a follow-up turn before replacement. */

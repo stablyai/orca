@@ -10,6 +10,7 @@ import {
   type LaunchToolsRefresh,
   type StructuredAgentSessionDeliveryLoopDeps
 } from './structured-agent-session-delivery-loop-deps'
+import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionProviderChild } from '../host/structured-agent-session-host-types'
 import {
   commitInputDecision,
@@ -44,10 +45,18 @@ export async function accountSwitchRefreshDue(
 }
 
 export function createFreshInputAdmission(
-  deps: StructuredAgentSessionDeliveryLoopDeps,
+  deps: Pick<
+    StructuredAgentSessionDeliveryLoopDeps,
+    'serialize' | 'immediatePermission' | 'retainedWork' | 'childOnOtherAccount'
+  > & {
+    adapter: Pick<
+      StructuredAgentSessionAdapter,
+      'permissionModeRequiresAcquisition' | 'runningPermissionMode' | 'effectivePermissionMode'
+    >
+  },
   sessionId: string,
   next: AgentJournalSubmission,
-  getBinding: () => StructuredAgentSessionProviderChild,
+  getBinding: () => Pick<StructuredAgentSessionProviderChild, 'fence' | 'permissionMode'>,
   validate: (signal?: AbortSignal) => Promise<void>,
   toolsRefresh: () => Promise<LaunchToolsRefresh>
 ): StructuredAgentSessionAdmitHostInput {
@@ -102,7 +111,10 @@ export function createFreshInputAdmission(
           return admission
         }
         mode = current
-        if (kind === 'steer' && deps.adapter.runningPermissionMode?.(sessionId) !== mode) {
+        const effectiveMode = mode
+          ? (deps.adapter.effectivePermissionMode?.(sessionId, mode) ?? mode)
+          : mode
+        if (kind === 'steer' && deps.adapter.runningPermissionMode?.(sessionId) !== effectiveMode) {
           refuseUnstableInput()
         }
         if (needsChild(mode)) {

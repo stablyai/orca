@@ -22,6 +22,7 @@ export type CodexTurnHost = {
   connection: Pick<CodexAppServerConnection, 'request'>
   threadId: string
   selectedModelProvider?: string
+  readOnly?: CodexSession['readOnly']
   permissions?: CodexSession['permissions']
   options: Map<string, string>
   appliedTurnOptions?: Readonly<Record<string, string>>

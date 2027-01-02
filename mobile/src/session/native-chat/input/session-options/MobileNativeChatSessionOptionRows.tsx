@@ -341,18 +341,26 @@ export function selectItemRow(
       ? undefined
       : (descriptor.fallbackModel ?? kind.currentValue)
   const copy = mobileSessionOptionChoiceCopy(descriptor, item, t)
+  const subtitle = item.disabled
+    ? item.disabledReason === 'managed-policy'
+      ? t(
+          'chat.sessionOptionRows.permissionDisallowedByManagedPolicy',
+          "Not allowed by your organization's managed policy"
+        )
+      : t('chat.sessionOptionRows.permissionModeUnavailable', 'Not available for this chat')
+    : copy.description
   return (
     <ListRow
       key={item.value}
       title={copy.label}
       wrapTitle={descriptor.category === 'model' || descriptor.id === 'model'}
-      subtitle={copy.description}
+      subtitle={subtitle}
       leading={choiceLeading ? (choiceLeading(item.value) ?? null) : undefined}
       value={
         showLegacyTag && item.legacy ? t('chat.sessionOptionRows.legacyTag', 'Legacy') : undefined
       }
       selected={item.value === marked}
-      disabled={disabled || !descriptor.settable}
+      disabled={disabled || !descriptor.settable || item.disabled === true}
       onPress={() => onSetOption(item.value)}
     />
   )

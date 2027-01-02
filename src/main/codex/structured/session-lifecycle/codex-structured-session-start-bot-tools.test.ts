@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { CodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
 import { openCodexThread } from '../threads/codex-structured-thread-open'
 import { openCodexStructuredSession } from './codex-structured-session-start'
+import { readLiveCodexSessionOptions } from '../catalog/codex-structured-session-options'
+import { codexStructuredPermissionPolicy } from '#shared/agent-launch/permissions/codex-permission-policy'
 
 type Context = Parameters<typeof openCodexStructuredSession>[0]
 type Call = {
@@ -253,4 +255,35 @@ it.each([
   Object.assign(connection, 'relay' in on ? { relay: { ...on.relay, ...nothing } } : {})
   const opened = await openCodexStructuredSession(start, openInput)
   expect(opened.promptAfterCompaction).toBe(restores ? 'opening-or-launch' : undefined)
+})
+
+it('falls back from disallowed auto/full-access at thread start and reports disallowed modes', async () => {
+  const server = codexAppServer({}, false, (method) => {
+    if (method === 'configRequirements/read') {
+      return {
+        requirements: {
+          allowedApprovalPolicies: ['on-request'],
+          allowedSandboxModes: ['read-only', 'workspace-write'],
+          allowedApprovalsReviewers: ['user']
+        }
+      }
+    }
+    return undefined
+  })
+  const { start, openInput } = context(server.connection, null, {
+    permissionPolicy: codexStructuredPermissionPolicy('auto')
+  })
+  const startInAuto = { ...start, input: { ...start.input, permissionMode: 'auto' as const } }
+  await openCodexStructuredSession(startInAuto, openInput)
+
+  const threadStart = server.calls.find((call) => call.method === 'thread/start')
+  expect(threadStart?.params).toMatchObject({
+    approvalPolicy: 'on-request',
+    sandbox: 'read-only',
+    approvalsReviewer: 'user'
+  })
+  const liveSession = startInAuto.sessions.get('s1')
+  expect(liveSession?.permissions?.acquiredMode).toBe('ask')
+  const liveOptions = await readLiveCodexSessionOptions(liveSession!, 2_000)
+  expect(liveOptions.disallowedPermissionModes).toEqual(['auto', 'full-access'])
 })

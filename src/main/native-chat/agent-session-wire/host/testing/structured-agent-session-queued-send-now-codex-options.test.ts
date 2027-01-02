@@ -1,8 +1,18 @@
 import { afterEach, expect, it } from 'vitest'
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { codexRunningTurnOptions } from '#shared/agent-session/options/codex-message-compiler'
+import { parseCodexManagedPermissionRequirements } from '../../../../codex/structured/launch/codex-managed-permission-requirements'
+import {
+  codexEffectivePermissionMode,
+  codexNativeResumeRequirement
+} from '../../../../codex/structured/turns/codex-structured-turn-permission'
 import { createStructuredMailboxPointerHost } from '../../../../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host'
+import { createFreshInputAdmission } from '../../delivery/structured-agent-session-fresh-input-admission'
+import { StructuredAgentSessionInputNotAdmitted } from '../../delivery/structured-agent-session-input-admission'
+import { captureCodexSteeringInputs } from '../../options/structured-agent-session-message-options'
 import { setStructuredAgentSessionHost } from '../structured-agent-session-registry'
 import {
   createQueuedMessageTestRig,
@@ -209,26 +219,7 @@ it('never steers a Plan card into a turn that acts', async () => {
   })
 })
 
-/** A worker's result mailed to a chat saved on `saved` while its turn runs at standard speed. */
-async function mailDuringTurn(saved: Record<string, string>, approval?: 'full-access') {
-  const running = { model: 'gpt-6.1-sol', effort: 'xhigh', serviceTier: 'default' }
-  const current = await createQueuedMessageTestRig()
-  rig = current
-  setStructuredAgentSessionHost(current.host)
-  current.adapter.captureMessageSteeringInputs = () => ({
-    kind: 'codex',
-    compiler: { active: running, activeInput: running, defaults: running }
-  })
-  const finish = await openTurnFor(current, await current.workingSend({ carried: running }))
-  await current.store.replaceSessionOptions({
-    sessionId: SESSION,
-    fence: 1,
-    options: { ...running, ...saved },
-    now: NOW
-  })
-  if (approval) {
-    current.adapter.runningPermissionMode = () => approval
-  }
+async function sendWorkerMail() {
   const operationId = hostTestOperationId()
   await createStructuredMailboxPointerHost().send({
     sessionId: SESSION,
@@ -250,6 +241,30 @@ async function mailDuringTurn(saved: Record<string, string>, approval?: 'full-ac
     },
     stillOwed: () => true
   })
+  return operationId
+}
+
+/** A worker's result mailed to a chat saved on `saved` while its turn runs at standard speed. */
+async function mailDuringTurn(saved: Record<string, string>, approval?: 'full-access') {
+  const running = { model: 'gpt-6.1-sol', effort: 'xhigh', serviceTier: 'default' }
+  const current = await createQueuedMessageTestRig()
+  rig = current
+  setStructuredAgentSessionHost(current.host)
+  current.adapter.captureMessageSteeringInputs = () => ({
+    kind: 'codex',
+    compiler: { active: running, activeInput: running, defaults: running }
+  })
+  const finish = await openTurnFor(current, await current.workingSend({ carried: running }))
+  await current.store.replaceSessionOptions({
+    sessionId: SESSION,
+    fence: 1,
+    options: { ...running, ...saved },
+    now: NOW
+  })
+  if (approval) {
+    current.adapter.runningPermissionMode = () => approval
+  }
+  const operationId = await sendWorkerMail()
   return { current, finish, operationId }
 }
 
@@ -321,4 +336,157 @@ it('publishes status after delayed options-reported commits an owed turn model',
   })
   await eventually(() => expect(events.at(-1)?.model).toBe('gpt-6.3-astra'))
   expect(current.host.readStatusSummary(SESSION)?.model).toBe('gpt-6.3-astra')
+})
+
+const MANAGED_ASK_ONLY = parseCodexManagedPermissionRequirements({
+  requirements: {
+    allowedApprovalPolicies: ['on-request'],
+    allowedSandboxModes: ['read-only', 'workspace-write'],
+    allowedApprovalsReviewers: ['user']
+  }
+})
+
+const MANAGED_OWN_ONLY = parseCodexManagedPermissionRequirements({
+  requirements: {
+    allowed_approval_policies: [{ granular: { sandbox_approval: true } }],
+    allowed_sandbox_modes: ['workspace-write'],
+    allowed_approvals_reviewers: ['User']
+  }
+})
+
+function managedCodexSessions(
+  acquiredMode: 'ask' | 'own',
+  managedRequirements: typeof MANAGED_ASK_ONLY
+) {
+  return new Map([
+    [
+      SESSION,
+      {
+        permissions: { acquiredMode, launchSandboxIntact: true, cwd: '/work', managedRequirements }
+      }
+    ]
+  ])
+}
+
+it('preserves steering, mailJoinsTurn, and queueBoundary when saved auto/full-access resolves to running ask or own under managed policy', async () => {
+  const running = { model: 'gpt-6.1-sol', effort: 'xhigh', interactionMode: 'default' } as const
+  const current = await createQueuedMessageTestRig({
+    reportsModel: running.model,
+    reportsEffort: running.effort,
+    reportsInteractionMode: running.interactionMode
+  })
+  rig = current
+  setStructuredAgentSessionHost(current.host)
+  await current.store.replaceSessionOptions({
+    sessionId: SESSION,
+    fence: 1,
+    permissionMode: 'auto',
+    now: NOW
+  })
+  const askSessions = managedCodexSessions('ask', MANAGED_ASK_ONLY)
+  current.adapter.runningPermissionMode = () => 'ask'
+  current.adapter.permissionModeRequiresAcquisition = codexNativeResumeRequirement(askSessions)
+  current.adapter.effectivePermissionMode = codexEffectivePermissionMode(askSessions)
+  current.adapter.queueBoundaryState = () => 'drain'
+
+  const finish = await openTurnFor(current, await current.workingSend({ carried: running }))
+  const child = current.host.collaboratorsForTests().sessions.get(SESSION)!.child!
+  const askSteering = captureCodexSteeringInputs(
+    current.host.deps,
+    current.store.getRecord(SESSION)!,
+    child
+  )
+  expect(askSteering.kind === 'codex' ? askSteering.approvalModeDiffers : true).toBeUndefined()
+  expect(codexRunningTurnOptions(askSteering, { model: 'gpt-6.3-astra' })).toEqual(running)
+
+  const followUp = await current.send('boundary-follow-up', 'queue-if-active', {
+    carried: running
+  }).result
+  const followUpId =
+    followUp.ok && 'queued' in followUp.value ? followUp.value.queued.messageId : ''
+  await current.host.queued.refresh.andDeliver(SESSION)
+  await eventually(async () =>
+    expect(await current.handoff(followUpId)).toMatchObject({ handedOverAt: expect.any(Number) })
+  )
+  await current.settleAccepted(await current.handoffId(followUpId), 'boundary-follow-up')
+
+  const mailOpId = await sendWorkerMail()
+  await eventually(async () =>
+    expect(await current.handoff(mailOpId)).toMatchObject({ handedOverAt: expect.any(Number) })
+  )
+
+  await current.store.replaceSessionOptions({
+    sessionId: SESSION,
+    fence: 1,
+    permissionMode: 'full-access',
+    now: NOW + 1
+  })
+  const ownSessions = managedCodexSessions('own', MANAGED_OWN_ONLY)
+  current.adapter.runningPermissionMode = () => 'own'
+  current.adapter.effectivePermissionMode = codexEffectivePermissionMode(ownSessions)
+  const ownSteering = captureCodexSteeringInputs(
+    current.host.deps,
+    current.store.getRecord(SESSION)!,
+    child
+  )
+  expect(ownSteering.kind === 'codex' ? ownSteering.approvalModeDiffers : true).toBeUndefined()
+  expect(codexRunningTurnOptions(ownSteering, { model: 'gpt-6.3-astra' })).toEqual(running)
+  await finish()
+})
+
+it('admits a Codex steer in fresh-input admission when saved permission shifts between modes resolving to the same running policy', async () => {
+  const askSessions = managedCodexSessions('ask', MANAGED_ASK_ONLY)
+  const runSteer = async (afterClaim: AgentChatPermissionChoice) => {
+    let savedMode: AgentChatPermissionChoice = 'auto'
+    const sentModes: AgentChatPermissionChoice[] = []
+    const admit = createFreshInputAdmission(
+      {
+        adapter: {
+          runningPermissionMode: () => 'ask',
+          effectivePermissionMode: codexEffectivePermissionMode(askSessions),
+          permissionModeRequiresAcquisition: codexNativeResumeRequirement(askSessions)
+        },
+        serialize: async <T>(_id: string, task: () => Promise<T>) => task(),
+        immediatePermission: () => savedMode,
+        retainedWork: async () => false
+      },
+      SESSION,
+      {
+        clientMessageId: 'steer-msg',
+        fence: 1,
+        payloadFingerprint: 'fp',
+        dispatchState: 'pending',
+        providerItemId: null,
+        reason: null,
+        submittedAt: NOW,
+        resolvedAt: null
+      },
+      () => ({ fence: 1, permissionMode: 'ask' }),
+      async () => {},
+      async () => 'not-due'
+    )
+    const result = await admit(
+      (mode) => ({
+        kind: 'write',
+        canWrite: () => true,
+        send: () => (sentModes.push(mode), Promise.resolve('steered'))
+      }),
+      undefined,
+      {
+        isCurrent: () => true,
+        prepare: async () => hostTestMessage('steer'),
+        claim: async () => {
+          savedMode = afterClaim
+        }
+      },
+      'steer'
+    )
+    return { result, sentModes }
+  }
+
+  await expect(runSteer('full-access')).resolves.toMatchObject({
+    result: { kind: 'sent' },
+    sentModes: ['full-access']
+  })
+  await expect(runSteer('own')).rejects.toBeInstanceOf(StructuredAgentSessionInputNotAdmitted)
 })

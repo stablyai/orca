@@ -8,12 +8,19 @@ import type {
 
 export type SessionOptionValue = string | boolean
 
+/** Closed reason keys for a single disabled select choice. */
+type SessionOptionChoiceDisabledReason = 'managed-policy'
+
 export type SessionOptionSelectChoice = {
   value: string
   label: string
   /** Text for a compact segment; `label` stays its accessible name. */
   shortLabel?: string
   description?: string
+  /** Disabled while kept visible and focusable so the user can read why. */
+  disabled?: true
+  /** Closed reason key explaining why this choice is disabled. */
+  disabledReason?: SessionOptionChoiceDisabledReason
   /** Folded under More models; a matching search still lists it. */
   legacy?: true
   /** Listed only by a matching search; never set on the current choice. */

@@ -3,7 +3,13 @@ import { createCodexDispatchEchoes } from './codex-structured-dispatch-echo'
 import { createCodexTurnOpenWaits } from './codex-structured-turn-open-wait'
 import type { CodexTurnHost } from './codex-structured-turn-contract'
 import { CodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
-import { StructuredAgentSessionInputNotAdmitted } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
+import {
+  commitInputDecision,
+  StructuredAgentSessionInputNotAdmitted,
+  type StructuredAgentSessionAdmitFreshInput
+} from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
+import { parseCodexManagedPermissionRequirements } from '../launch/codex-managed-permission-requirements'
+import { steerCodexTurn } from './codex-structured-turn-steer'
 
 vi.mock('./codex-structured-turn-permission', () => ({
   admitCodexTurnPermission: async (
@@ -102,5 +108,73 @@ describe('sending while a Codex compaction turn runs', () => {
       outcome: { state: 'rejected', rejection: { kind: 'providerExited' } }
     })
     expect(methods).toEqual(['turn/steer'])
+  })
+})
+
+describe('steering under managed configRequirements', () => {
+  it('steers a running turn when saved auto/full-access resolves to running ask or own fallback', async () => {
+    const steerWith = async (
+      rawRequirements: unknown,
+      acquiredMode: 'ask' | 'own',
+      savedMode: 'auto' | 'full-access'
+    ) => {
+      const methods: string[] = []
+      const host: CodexTurnHost = {
+        threadId: 'thread',
+        options: new Map(),
+        dispatchEchoes: createCodexDispatchEchoes(),
+        connection: {
+          request: vi.fn(async (method: string) => {
+            methods.push(method)
+            return { turn: { id: 'active-turn' } }
+          })
+        },
+        activeTurnIds: new Set(['active-turn']),
+        turnOpenWaits: createCodexTurnOpenWaits(),
+        permissions: {
+          acquiredMode,
+          launchSandboxIntact: true,
+          cwd: '/work',
+          managedRequirements: parseCodexManagedPermissionRequirements(rawRequirements)
+        }
+      }
+      const admitFreshInput: StructuredAgentSessionAdmitFreshInput = async (enqueue) =>
+        commitInputDecision(enqueue(savedMode, true, body))
+      const result = await steerCodexTurn(host, 'active-turn', {
+        clientMessageId: `msg-${acquiredMode}-${savedMode}`,
+        liveTurnId: 'active-turn',
+        body,
+        admitFreshInput
+      })
+      return { result, methods }
+    }
+
+    const askFallback = {
+      requirements: {
+        allowedApprovalPolicies: ['on-request'],
+        allowedSandboxModes: ['read-only', 'workspace-write'],
+        allowedApprovalsReviewers: ['user']
+      }
+    }
+    await expect(steerWith(askFallback, 'ask', 'auto')).resolves.toEqual({
+      result: { turnId: 'active-turn', via: 'steer' },
+      methods: ['turn/steer']
+    })
+    await expect(steerWith(askFallback, 'ask', 'full-access')).resolves.toEqual({
+      result: { turnId: 'active-turn', via: 'steer' },
+      methods: ['turn/steer']
+    })
+
+    const ownFallback = {
+      requirements: {
+        allowed_approval_policies: [{ granular: { sandbox_approval: true } }],
+        allowed_sandbox_modes: ['workspace-write'],
+        allowed_approvals_reviewers: ['User']
+      }
+    }
+    await expect(steerWith(ownFallback, 'own', 'auto')).resolves.toEqual({
+      result: { turnId: 'active-turn', via: 'steer' },
+      methods: ['turn/steer']
+    })
   })
 })
