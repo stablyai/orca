@@ -40,6 +40,7 @@ import type {
   CompactionUpdate,
   InitializeResponse,
   ModelInfo,
+  SessionModelState,
   SessionConfigOption,
   SessionNotification,
   SessionUpdate,
@@ -495,16 +496,20 @@ export type AcpDialect = AcpDialectBase & {
   fastConfigId?: string
   /** This agent's on/off thinking parameter, written only for a CLI model id that names it. */
   thinkingConfigId?: string
-  /** Context sizes the agent lists per model and takes as `_meta` on the model write. */
+  /** This agent's context window select, listed only for a model with more than one size. */
+  contextWindowConfigId?: string
+  /** Context sizes the agent lists in each model's `_meta` and takes back with the model write. */
   contextWindows?: {
     /** Undefined for a model with no choice; `picked` is absent while the model runs its own size. */
     read(model: ModelInfo): AcpModelContextWindows | undefined
-    meta(size: string | undefined): NonNullable<ModelInfo['_meta']>
-    /** The agent's report of the model a session now runs, and its picked size. */
-    changed(
+    meta(size: string): NonNullable<ModelInfo['_meta']>
+    /** The session's models after the agent's own notice about their sizes; undefined for any other. */
+    update(
+      state: SessionModelState,
+      sessionId: string,
       method: string,
       params: unknown
-    ): { sessionId: string; model: string; size?: string } | undefined
+    ): SessionModelState | undefined
   }
   /** This agent's mode values, mapped to Orca's Build/Plan interaction mode. */
   interactionModes?: Readonly<Record<AgentSessionInteractionMode, string> & { useSetMode?: true }>

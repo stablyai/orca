@@ -85,7 +85,8 @@ function buildTargetSwitchPatch(args: {
       : null
     for (const id of TARGET_IDS) {
       const current = options[id]
-      if (!nextOptions || current === undefined) {
+      // A size outlives the model it was picked on: it runs, and shows, only where listed.
+      if (!nextOptions || current === undefined || id === 'contextWindow') {
         continue
       }
       const next = nextOptions.get(id)

@@ -125,7 +125,8 @@ export async function readSessionModels(
       : undefined
   const readList = () =>
     new AcpSessionModelList(
-      applyConfigModelEfforts(options.read().models, request.configEfforts, 'unknown-only')
+      applyConfigModelEfforts(options.read().models, request.configEfforts, 'unknown-only'),
+      spec.dialect.contextWindowConfigId !== undefined
     )
   let list = readList()
   const publish = () => request.publish?.(list.snapshot())

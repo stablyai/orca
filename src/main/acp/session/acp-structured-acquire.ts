@@ -87,6 +87,12 @@ export async function acquireAcpStructuredSession(input: {
     () => childState.isAcpReadySession(session) && session.turns?.acceptsRequests === true
   )
   const whenLane = (deliver: () => void): void => slot.whenReady(deliver)
+  options.onRunningModel = () => {
+    const { lane } = slot
+    if (lane && !slot.reattaching && !lane.translator.context.loading) {
+      lane.apply(lane.translator.contextModels(options.runningModels(), now()))
+    }
+  }
   const {
     connection,
     launch: spawnedLaunch,

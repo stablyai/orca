@@ -12,7 +12,7 @@ import {
 import { grokRequest, grokSettleRequest } from './grok-requests'
 import { grokBilledUsed, grokLiveContextUsage, grokResponded } from './grok-context-usage'
 import { grokBackgroundTaskNotification, grokToolBackgroundTasks } from './grok-background-tasks'
-import { GROK_CONTEXT_WINDOWS } from './grok-context-window'
+import { GROK_CONTEXT_WINDOWS, grokModelWindow } from './grok-context-window'
 import { grokModelEfforts } from './grok-model-catalog'
 import { grokSubagentNotification, grokToolSubagents } from './grok-subagents'
 import { grokSubagentStop } from './grok-subagent-stop'
@@ -93,9 +93,7 @@ const modelsSchema = lazyZodSchema(() =>
       .array(
         z.object({
           modelId: z.string(),
-          _meta: z
-            .object({ contextWindow: windowTokens, totalContextTokens: windowTokens })
-            .nullish()
+          _meta: z.looseObject({ totalContextTokens: windowTokens }).nullish()
         })
       )
       .optional()
@@ -108,9 +106,9 @@ function contextWindow(models: unknown): number | undefined {
     return undefined
   }
   const { currentModelId, availableModels = [] } = parsed.data
-  const current = availableModels.find((model) => model.modelId === currentModelId)?._meta
-  if (current !== undefined) {
-    return current?.contextWindow ?? current?.totalContextTokens
+  const current = availableModels.find((model) => model.modelId === currentModelId)
+  if (current) {
+    return grokModelWindow(current)
   }
   return availableModels.find((model) => model._meta?.totalContextTokens)?._meta?.totalContextTokens
 }

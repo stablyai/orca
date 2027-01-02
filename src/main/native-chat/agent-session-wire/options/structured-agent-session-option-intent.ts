@@ -1,3 +1,4 @@
+import { readAgentSessionExecutionOptions } from '#shared/agent-session/options/protocol/agent-session-execution-options'
 import {
   IN_PROCESS_OPTIONS_READER,
   type StructuredAgentSessionOptionsReader
@@ -41,6 +42,8 @@ function acceptsOptionPick(
         permissionSupport !== null &&
         (value === 'own' || permissionSupport.modes.some((mode) => mode === value))
     : definition?.restingOptions.acceptsKey(key) === true &&
+        // A saved value a message can't carry would refuse every later send.
+        (value === '' || readAgentSessionExecutionOptions({ [key]: value }) !== null) &&
         (key !== 'interactionMode' || isAgentSessionInteractionMode(value))
 }
 

@@ -105,6 +105,10 @@ export function optionsModelOffers(
       if (id === 'ultracode' && agent === 'claude') {
         return true
       }
+      // Sizes come only from the live listing, and a send skips one its model lacks.
+      if (id === 'contextWindow') {
+        return true
+      }
       const kind = offered.find((option) => option.id === id)?.kind
       return (
         kind !== undefined &&

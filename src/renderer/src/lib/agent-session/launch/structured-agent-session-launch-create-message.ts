@@ -38,14 +38,18 @@ import { structuredAgentSessionOwnValue } from '../../../../../shared/agent-sess
  *  `hostTakesExplicitOptions`: the host advertises the create options-mode capability. */
 function prepareStructuredLaunchCreateMessage(
   state: StructuredLaunchState,
-  hostTakesExplicitOptions: boolean
+  hostTakesExplicitOptions: boolean,
+  hostRefusesContextWindow: boolean
 ): void {
   const { intent } = state
   if (intent.createPrepared) {
     return
   }
   if (!hostTakesExplicitOptions) {
-    omitStructuredLaunchPermissionMode(state)
+    omitStructuredLaunchOption(state, AGENT_CHAT_PERMISSION_MODE_OPTION_ID)
+  }
+  if (hostRefusesContextWindow) {
+    omitStructuredLaunchOption(state, 'contextWindow')
   }
   // Options without a model overlay the host's remembered model selection.
   const optionsMode: StructuredAgentSessionCreateParams['optionsMode'] =
@@ -101,14 +105,14 @@ function prepareStructuredLaunchCreateMessage(
   notifyStructuredLaunchListeners(intent.sessionId)
 }
 
-/** Hosts before options-mode may refuse an action's mode (older permission tables): the chat takes
- *  the host's new-chat default, as a phone launch does, and no later setOption re-applies it. */
-function omitStructuredLaunchPermissionMode(state: StructuredLaunchState): void {
+/** An older host may refuse an action's mode or context window: the chat takes the host's new-chat
+ *  default, as a phone launch does, and no later setOption re-applies it. */
+function omitStructuredLaunchOption(state: StructuredLaunchState, key: string): void {
   const explicit = state.intent.explicitLaunchOptions
-  if (explicit?.[AGENT_CHAT_PERMISSION_MODE_OPTION_ID] === undefined) {
+  if (explicit?.[key] === undefined) {
     return
   }
-  const { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: _omitted, ...rest } = explicit
+  const { [key]: _omitted, ...rest } = explicit
   const kept = Object.keys(rest).length ? rest : undefined
   state.intent.explicitLaunchOptions = kept
   state.selection = { ...state.selection, explicit: kept }
@@ -226,8 +230,7 @@ export function publishWithHeldOptions(
   state: StructuredLaunchState,
   created: Promise<StructuredAgentLaunchReceipt>
 ): Promise<StructuredAgentLaunchReceipt> {
-  state.intent.prepareCreate = (hostTakesExplicitOptions) =>
-    prepareStructuredLaunchCreateMessage(state, hostTakesExplicitOptions)
+  state.intent.prepareCreate = (...host) => prepareStructuredLaunchCreateMessage(state, ...host)
   const publishing: Promise<StructuredAgentLaunchReceipt> = created
     .then((receipt) =>
       state.promise === publishing

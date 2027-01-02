@@ -1,8 +1,7 @@
 import {
   agentSessionFailureFact,
   providerDiagnostic,
-  withProviderDiagnostic,
-  type SubmissionRejectionFact
+  withProviderDiagnostic
 } from '#shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionExecutionOptions } from '#shared/agent-session/options/protocol/agent-session-execution-options'
 import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
@@ -14,6 +13,8 @@ import type { AcpStructuredSession } from '../session/acp-structured-session-con
 
 const MODEL_CHANGED_DETAIL =
   'the model changed before this could run. Try again to confirm the selected model'
+const WINDOW_UNCONFIRMED_DETAIL =
+  'the agent did not switch to the selected context window. Pick another size or try again'
 
 export function modelConfirmationRejected(detail: string): AgentSessionOptionRejectedError {
   return withProviderDiagnostic(
@@ -37,28 +38,36 @@ export function withRequiredAcpModel(
   return current ? { ...requested, model: current } : requested
 }
 
-function unconfirmedModelRejection(
+function unconfirmedDetail(
   session: Pick<AcpStructuredSession, 'spec' | 'options' | 'turns'>,
-  expectedModel: string | undefined
-): SubmissionRejectionFact | null {
-  if (!session.spec.dialect.requiresModelWrite || session.turns?.steerCancel.is('recycling')) {
+  expectedModel: string | undefined,
+  contextWindow: string | undefined
+): string | null {
+  if (session.turns?.steerCancel.is('recycling')) {
     return null
   }
   const target = expectedModel ?? session.options.currentModel()
-  return target && session.options.appliedInput.get('model') !== target
-    ? agentSessionFailureFact('providerRejected', {
-        detail: providerDiagnostic(MODEL_CHANGED_DETAIL, 'person')
-      })
+  if (
+    session.spec.dialect.requiresModelWrite &&
+    target &&
+    session.options.appliedInput.get('model') !== target
+  ) {
+    return MODEL_CHANGED_DETAIL
+  }
+  return contextWindow && session.options.owesContextWindow(contextWindow)
+    ? WINDOW_UNCONFIRMED_DETAIL
     : null
 }
 
-/** Verifies native model confirmation still holds right before dispatching a prompt. */
+/** Verifies the agent still confirms the model and context window right before dispatching a prompt. */
 export function assertAcpConfirmedModel(
   session: Pick<AcpStructuredSession, 'spec' | 'options' | 'turns'>,
-  expectedModel: string | undefined
+  expectedModel: string | undefined,
+  contextWindow?: string
 ): void {
-  if (unconfirmedModelRejection(session, expectedModel)) {
-    throw modelConfirmationRejected(MODEL_CHANGED_DETAIL)
+  const detail = unconfirmedDetail(session, expectedModel, contextWindow)
+  if (detail) {
+    throw modelConfirmationRejected(detail)
   }
 }
 
@@ -66,11 +75,9 @@ export function assertAcpConfirmedModel(
 export function acpTurnModelGuard(
   session: Pick<AcpStructuredSession, 'spec' | 'options' | 'turns'>,
   expectedModel: string | undefined,
-  input: { body: AgentJournalMessageItem; clientMessageId: string }
+  input: { body: AgentJournalMessageItem; clientMessageId: string },
+  contextWindow?: string
 ): Pick<AcpTurnSend, 'rejectBeforeStart' | 'commandSelection' | 'promptSelection'> {
-  if (session.spec.dialect.requiresModelWrite) {
-    return { rejectBeforeStart: () => unconfirmedModelRejection(session, expectedModel) }
-  }
   if (session.spec.agent === 'omp') {
     const name = acpCommandName(input.body)
     const command = name ? session.options.readCommands()?.find((c) => c.name === name) : undefined
@@ -83,7 +90,16 @@ export function acpTurnModelGuard(
       return { commandSelection: watchCommandSelection(session.options, input.clientMessageId) }
     }
   }
-  return {}
+  return {
+    rejectBeforeStart: () => {
+      const detail = unconfirmedDetail(session, expectedModel, contextWindow)
+      return detail
+        ? agentSessionFailureFact('providerRejected', {
+            detail: providerDiagnostic(detail, 'person')
+          })
+        : null
+    }
+  }
 }
 
 // Compare against the prompt's starting values even if model and effort arrive in separate frames.

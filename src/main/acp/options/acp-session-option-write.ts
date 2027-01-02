@@ -173,6 +173,10 @@ export async function writeAcpSessionOption(
   )
   return boundAcpOptionWrite(options, bound, (onWire, operation) => {
     const send = () => {
+      // The agent can withdraw a size while it is busy.
+      if (bound.key === 'contextWindow' && !options.write(bound.key, bound.value)) {
+        return Promise.resolve(() => {})
+      }
       if (write.method === 'config') {
         const apply = (result: { configOptions?: SessionConfigOption[] | null }) => () => {
           assertValidWrittenConfig(options, bound.key, write.configId, result.configOptions)
@@ -201,16 +205,17 @@ export async function writeAcpSessionOption(
           .then(apply)
       }
       const { modelId, contextWindow } = write
-      const apply = () => {
-        options.adoptModel(modelId)
-        if (contextWindow) {
-          options.adoptContextWindow(modelId, contextWindow)
-        }
-      }
-      const meta = contextWindow && options.dialect.contextWindows?.meta(contextWindow)
+      const meta = contextWindow ? options.dialect.contextWindows?.meta(contextWindow) : undefined
+      // The reply names no size, so only the agent's own notice says which one it runs.
+      const apply = () => options.adoptModel(modelId)
       return connection
-        .setModel(modelId, meta || undefined, timeoutMs, onWire ? () => onWire(apply) : undefined)
-        .then(() => apply)
+        .setModel(modelId, meta, timeoutMs, onWire ? () => onWire(apply) : undefined)
+        .then(async () => {
+          if (contextWindow) {
+            await options.contextWindowNoticed(contextWindow)
+          }
+          return apply
+        })
     }
     return retryAcpRequest(send, operation, isAcpSessionBusyError, ACP_SESSION_BUSY_BACKOFFS_MS)
   })

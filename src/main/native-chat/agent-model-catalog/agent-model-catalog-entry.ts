@@ -18,7 +18,10 @@ export {
 } from './agent-model-catalog-configured-row'
 import { withSeenRows, type SeenAgentModelRows } from './agent-model-catalog-seen-rows'
 import * as modelCatalogOwnership from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
-import { fillUnknownModelEfforts } from '#shared/agent-session/options/model-catalog/agent-session-model-efforts'
+import {
+  fillUnknownModelEfforts,
+  withKnownContextWindows
+} from '#shared/agent-session/options/model-catalog/agent-session-model-efforts'
 import type { AgentSessionUnavailable } from '#shared/agent-session/failures/agent-session-availability'
 import type {
   AgentSessionFastModeSupport,
@@ -280,12 +283,14 @@ function buildEntryWithSuccess(
     )
   }
   // A later listing must not forget a menu a chat confirmed; probes stay model-specific-only.
+  const prior = success.offlineFallback ? [] : priorModelEfforts(previous)
+  const sized = withKnownContextWindows(success.models, prior)
   const models =
     !success.offlineFallback &&
     (modelCatalogOwnership.usesModelSpecificAcpEfforts(identity.agent) ||
       modelCatalogOwnership.confirmsListedEffortAtSend(identity.agent))
-      ? fillUnknownModelEfforts(success.models, priorModelEfforts(previous))
-      : success.models
+      ? fillUnknownModelEfforts(sized, prior)
+      : sized
   if (models.length === 0) {
     return null
   }

@@ -1,3 +1,4 @@
+import { CURSOR_CONTEXT_WINDOW_CONFIG_ID } from './cursor-model-catalog'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
@@ -220,6 +221,7 @@ export const CURSOR_ACP_DIALECT: AcpDialect = {
   // Model, effort and fast arrive as separate options instead of one selector per variant.
   clientCapabilities: { _meta: { parameterizedModelPicker: true } },
   fastConfigId: 'fast',
+  contextWindowConfigId: CURSOR_CONTEXT_WINDOW_CONFIG_ID,
   thinkingConfigId: 'thinking',
   chatModelIds: CURSOR_CHAT_MODEL_IDS,
   unlistedChatModel: unlistedCursorChatModel,

@@ -4,14 +4,20 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { formatContextTokenCount } from '#shared/native-chat/native-chat-context-usage-summary'
-import type { AcpDialect } from './acp-dialect'
+import {
+  SessionModelStateSchema,
+  type ModelInfo,
+  type SessionModelState
+} from '../generated/acp-protocol.generated'
+import type { AcpDialect, AcpModelContextWindows } from './acp-dialect'
 
 const tokens = lazyZodSchema(() => z.number().int().positive())
+const optionalTokens = lazyZodSchema(() => tokens.nullish().catch(undefined))
 const modelSizesSchema = lazyZodSchema(() =>
   z.looseObject({
-    contextWindows: z.array(tokens).min(2),
-    totalContextTokens: tokens.optional().catch(undefined),
-    contextWindow: tokens.optional().catch(undefined)
+    contextWindows: z.array(tokens).optional().catch(undefined),
+    totalContextTokens: optionalTokens,
+    contextWindow: optionalTokens
   })
 )
 const modelChangedSchema = lazyZodSchema(() =>
@@ -20,40 +26,88 @@ const modelChangedSchema = lazyZodSchema(() =>
     update: z.looseObject({
       sessionUpdate: z.literal('model_changed'),
       model_id: z.string(),
-      context_window_selection: tokens.nullish().catch(undefined)
+      context_window_selection: optionalTokens
     })
   })
 )
 
-export const GROK_CONTEXT_WINDOWS: NonNullable<AcpDialect['contextWindows']> = {
-  read: ({ _meta }) => {
-    const parsed = modelSizesSchema.safeParse(_meta)
-    if (!parsed.success) {
-      return undefined
-    }
-    const { contextWindows, totalContextTokens, contextWindow } = parsed.data
-    const listed = (size: number | undefined): string | undefined =>
-      size !== undefined && contextWindows.includes(size) ? String(size) : undefined
-    return {
-      sizes: contextWindows.map((size) => ({
-        value: String(size),
-        label: formatContextTokenCount(size)
-      })),
-      defaultSize: listed(totalContextTokens),
-      picked: listed(contextWindow)
-    }
-  },
-  meta: (size) => ({ contextWindow: size === undefined ? undefined : Number(size) }),
-  changed: (method, params) => {
-    if (method.replace(/^_/, '') !== 'x.ai/session_notification') {
-      return undefined
-    }
-    const parsed = modelChangedSchema.safeParse(params)
-    if (!parsed.success) {
-      return undefined
-    }
-    const { sessionId, update } = parsed.data
-    const size = update.context_window_selection
-    return { sessionId, model: update.model_id, ...(size ? { size: String(size) } : {}) }
+function sizesOf(model: Pick<ModelInfo, '_meta'>) {
+  const { contextWindows, totalContextTokens, contextWindow } =
+    modelSizesSchema.safeParse(model._meta).data ?? {}
+  const sizes = [...new Set(contextWindows)]
+  // Grok 1.x keeps naming the last pick under a model that does not list it, which runs its own.
+  const picked = contextWindow && sizes.includes(contextWindow) ? contextWindow : undefined
+  return { sizes, own: totalContextTokens ?? undefined, picked }
+}
+
+/** The window a model works in. */
+export function grokModelWindow(model: Pick<ModelInfo, '_meta'>): number | undefined {
+  const { own, picked } = sizesOf(model)
+  return picked ?? own
+}
+
+function read(model: ModelInfo): AcpModelContextWindows | undefined {
+  const { sizes, own, picked } = sizesOf(model)
+  return sizes.length > 1
+    ? {
+        sizes: sizes.map((size) => ({
+          value: String(size),
+          label: formatContextTokenCount(size)
+        })),
+        defaultSize: own && sizes.includes(own) ? String(own) : undefined,
+        picked: picked ? String(picked) : undefined
+      }
+    : undefined
+}
+
+const withSizes = (model: ModelInfo, meta: Record<string, unknown>): ModelInfo => ({
+  ...model,
+  _meta: { ...model._meta, ...meta }
+})
+
+function update(
+  state: SessionModelState,
+  sessionId: string,
+  method: string,
+  params: unknown
+): SessionModelState | undefined {
+  const notice = method.replace(/^_/, '')
+  if (notice === 'x.ai/session_notification') {
+    const changed = modelChangedSchema.safeParse(params).data
+    return changed?.sessionId === sessionId
+      ? {
+          ...state,
+          availableModels: state.availableModels.map((model) =>
+            model.modelId === changed.update.model_id
+              ? withSizes(model, {
+                  contextWindow: changed.update.context_window_selection ?? undefined
+                })
+              : model
+          )
+        }
+      : undefined
   }
+  // A relisting is the account's, not the session's, so only what each model offers is taken.
+  const listed =
+    notice === 'x.ai/models/update' ? SessionModelStateSchema.safeParse(params).data : undefined
+  return listed
+    ? {
+        ...state,
+        availableModels: state.availableModels.map((model) => {
+          const next = listed.availableModels.find(({ modelId }) => modelId === model.modelId)
+          return next
+            ? withSizes(model, {
+                contextWindows: next._meta?.contextWindows,
+                totalContextTokens: next._meta?.totalContextTokens
+              })
+            : model
+        })
+      }
+    : undefined
+}
+
+export const GROK_CONTEXT_WINDOWS: NonNullable<AcpDialect['contextWindows']> = {
+  read,
+  meta: (size) => ({ contextWindow: Number(size) }),
+  update
 }

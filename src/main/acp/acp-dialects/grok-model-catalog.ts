@@ -118,7 +118,7 @@ function grokModelCatalogFromState(state: SessionModelState): AgentSessionModelO
     ...(model.description ? { description: model.description } : {}),
     isDefault: model.modelId === state.currentModelId,
     ...grokModelEfforts(model),
-    ...acpModelContextWindows(GROK_CONTEXT_WINDOWS, model)
+    ...acpModelContextWindows({ contextWindows: GROK_CONTEXT_WINDOWS }, model)
   }))
 }
 

@@ -22,7 +22,10 @@ import { effortSliderLevels } from '#shared/native-chat/input/session-options/na
 import { nativeChatSessionChoiceShortLabel } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
 import { sayNativeChatSessionOptionTranslated as say } from '../native-chat/session/options/controls/native-chat-session-option-labels-text'
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
-import { usesModelSpecificAcpEfforts } from '../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import {
+  modelMenuUnknown,
+  usesModelSpecificAcpEfforts
+} from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { demandAgentPickerModelEfforts } from './agent-launch-picker-acquisition'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import {
@@ -66,7 +69,7 @@ function awaitsModelEfforts(
     model &&
     usesModelSpecificAcpEfforts(entry.agent) &&
     entry.catalog.origin !== 'unknown' &&
-    entry.catalog.models.some((row) => row.id === model && row.effortsKnown === false)
+    entry.catalog.models.some((row) => row.id === model && modelMenuUnknown(entry.agent, row))
   )
 }
 
@@ -140,7 +143,8 @@ export function agentLaunchSetupShownChoices(
   const state = agentLaunchSetupState(entry, draft)
   const options: Record<string, string> = { ...effective.options }
   for (const row of state.optionRows) {
-    if (row.valueSource === 'unknown') {
+    // The size shown may be this model's own, which must not replace the user's pick for another.
+    if (row.valueSource === 'unknown' || row.id === 'contextWindow') {
       continue
     }
     const value =

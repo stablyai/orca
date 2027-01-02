@@ -106,3 +106,11 @@ it('keeps a saved full access through an agent switch while a team blocks it, an
     })
   ).toBeNull()
 })
+
+it('refuses to start a chat on a value its messages could not carry', () => {
+  const agents = claudeAndCodexAgents()
+  const refusal = (length: number) =>
+    structuredAgentSessionOptionOverridesRefusal(agents, 'claude', { effort: 'x'.repeat(length) })
+  expect(refusal(64)).toBeNull()
+  expect(refusal(65)).toMatchObject({ details: { reason: 'optionRejected' } })
+})

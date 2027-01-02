@@ -105,7 +105,8 @@ export function useLauncherModels(args: {
   if (searching && !browsing) {
     setSearching(false)
   }
-  const browsed = opened || Boolean(picked?.model || picked?.effort)
+  const hasPick = Boolean(picked?.model || picked?.effort || picked?.contextWindow)
+  const browsed = opened || hasPick
   const { capabilities, hostSettings, executionHostId } = args
   const [surface, setSurface] = useState<'chat' | 'terminal' | null>()
   useEffect(() => {
@@ -170,8 +171,7 @@ export function useLauncherModels(args: {
   ])
   const ids = useMemo(() => listed.map(({ id }) => id), [listed])
   const demandAgent =
-    (browsing || Boolean(picked?.model || picked?.effort)) &&
-    listed.some(({ id }) => id === selectedAgent.id)
+    (browsing || hasPick) && listed.some(({ id }) => id === selectedAgent.id)
       ? selectedAgent.id
       : undefined
   const hostLists = useHostModelCatalogs({
@@ -181,6 +181,7 @@ export function useLauncherModels(args: {
     agents: ids,
     savedOnly: args.savedModelLists,
     demandAgent,
+    demandModel: picked?.model,
     searching
   })
   const antigravityEffort =
@@ -202,7 +203,7 @@ export function useLauncherModels(args: {
   // Starting now would drop the pick this computer has yet to confirm.
   const confirming =
     picked &&
-    (picked.model || picked.effort) &&
+    hasPick &&
     (capabilities === undefined ||
       list?.pending === true ||
       (!list && (surface === undefined || (surface === null && args.settingsPending))))
@@ -229,7 +230,8 @@ export function useLauncherModels(args: {
               ...(listsModel || confirming
                 ? { model: picked?.model, modelLabel: picked?.modelLabel }
                 : {}),
-              effort: picked?.effort
+              effort: picked?.effort,
+              contextWindow: picked?.contextWindow
             },
             host: { catalog, seed },
             disabled: false,
@@ -238,6 +240,8 @@ export function useLauncherModels(args: {
             .descriptors.filter(
               ({ id }) =>
                 id === 'model' ||
+                // Only a chat takes a size; a terminal launch has nowhere to send it.
+                (id === 'contextWindow' && list !== undefined && opensChat(list.entry.agent)) ||
                 (id === 'effort' && (selectedAgent.id !== 'antigravity' || antigravityEffort))
             )
             .map(withoutGuessedEffort)
@@ -246,31 +250,36 @@ export function useLauncherModels(args: {
       antigravityEffort,
       catalog,
       confirming,
+      list,
       listsModel,
       modelRowLabel,
+      opensChat,
       picked,
       seed,
       selectedAgent.id
     ]
   )
-  const applied = (id: string) => {
+  const applied = (id: 'model' | 'effort' | 'contextWindow') => {
     const option = options.find((candidate) => candidate.id === id)
     return option?.valueSource === 'applied' && option.kind.type === 'select'
-      ? option.kind.choices.find(
-          ({ value }) => value === picked?.[id === 'model' ? 'model' : 'effort']
-        )
+      ? option.kind.choices.find(({ value }) => value === picked?.[id])
       : undefined
   }
   const model = applied('model')
   const effort = applied('effort')
   const modelId = model?.value
   const effortId = effort?.value
+  const contextWindowId = applied('contextWindow')?.value
   const sessionOptions = useMemo(
     () =>
-      modelId || effortId
-        ? { ...(modelId ? { model: modelId } : {}), ...(effortId ? { effort: effortId } : {}) }
+      modelId || effortId || contextWindowId
+        ? {
+            ...(modelId ? { model: modelId } : {}),
+            ...(effortId ? { effort: effortId } : {}),
+            ...(contextWindowId ? { contextWindow: contextWindowId } : {})
+          }
         : undefined,
-    [effortId, modelId]
+    [contextWindowId, effortId, modelId]
   )
   return {
     /** Each installed agent with the models it offers here. */
@@ -295,7 +304,8 @@ export function useLauncherModels(args: {
         modelLabel: lists
           .find(({ entry }) => entry.agent === agent)
           ?.models.find(({ id }) => id === next)?.label,
-        effort: nextEffort ?? (current?.agent === agent ? current.effort : undefined)
+        effort: nextEffort ?? (current?.agent === agent ? current.effort : undefined),
+        contextWindow: current?.agent === agent ? current.contextWindow : undefined
       })),
     /** Keeps the agent already shown, with whatever is picked for it. */
     confirmAgent: () =>
@@ -307,6 +317,12 @@ export function useLauncherModels(args: {
         ...(current?.agent === selectedAgent.id ? current : {}),
         agent: selectedAgent.id,
         effort: next
+      })),
+    pickContextWindow: (next: string | undefined) =>
+      setHeld((current) => ({
+        ...(current?.agent === selectedAgent.id ? current : {}),
+        agent: selectedAgent.id,
+        contextWindow: next
       }))
   }
 }

@@ -80,6 +80,7 @@ export const COPILOT_ACP_DIALECT: AcpDialect = {
   requiresModelWrite: true,
   // Copilot reports reasoning_effort only for the running model; probe the others when picked.
   probesModelEfforts: 'on-demand',
+  contextWindowConfigId: 'contextTier',
   permissionConfig: { category: 'permissions', defaultId: 'allow_all' },
   interactionModes: { default: COPILOT_AGENT_MODE_ID, plan: COPILOT_PLAN_MODE_ID },
   // Copilot registers ask_user only when initialize advertises form elicitation.

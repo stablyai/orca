@@ -7,6 +7,7 @@ import {
 import type { AgentSessionOptionChoice } from '#shared/agent-session/agent-session-wire'
 import type { SessionConfigOption } from '../generated/acp-protocol.generated'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
+import { acpContextWindowSelect, acpListedContextWindows } from '../options/acp-context-window'
 import {
   acpEffortOption,
   acpSelectByCategory,
@@ -28,7 +29,11 @@ export class AcpSessionModelList {
   readonly attemptedModels: string[] = []
   offlineFallback = false
 
-  constructor(public models: AgentSessionModelOption[]) {
+  constructor(
+    public models: AgentSessionModelOption[],
+    /** The agent names a model's context sizes, and some only once the model is written. */
+    private readonly sizesModels = false
+  ) {
     this.indices = new Map(models.map((model, index) => [model.id, index]))
   }
 
@@ -37,9 +42,13 @@ export class AcpSessionModelList {
     return index === undefined ? undefined : this.models[index]
   }
 
-  knowsEfforts = (id: string): boolean => {
+  knowsMenu = (id: string): boolean => {
     const row = this.row(id)
-    return row !== undefined && row.effortsKnown !== false
+    return (
+      row !== undefined &&
+      row.effortsKnown !== false &&
+      (!this.sizesModels || row.contextWindows !== undefined)
+    )
   }
 
   /** The agent could not confirm its list, so an earlier list may fill in effort menus. */
@@ -91,8 +100,13 @@ export async function probeAcpModelEfforts(
   const { dialect } = options
   // effortChangesModel and on-demand agents probe only demanded models, never the whole catalog.
   const probesEveryModel = !dialect.effortChangesModel && dialect.probesModelEfforts === 'eager'
-  const wanted = selectedModels ?? (probesEveryModel ? list.models.map((model) => model.id) : [])
-  if (!list.offlineFallback && wanted.some((id) => list.row(id) && !list.knowsEfforts(id))) {
+  const opened = options.currentModel()
+  const wanted = [
+    ...(selectedModels ?? (probesEveryModel ? list.models.map((model) => model.id) : [])),
+    // Its effort menu is known, so no picker would ask for the sizes it still lacks.
+    ...(opened && list.row(opened)?.effortsKnown !== false ? [opened] : [])
+  ]
+  if (!list.offlineFallback && wanted.some((id) => list.row(id) && !list.knowsMenu(id))) {
     publish()
   }
   const nextModel = createProbeQueue(wanted, () =>
@@ -111,7 +125,7 @@ export async function probeAcpModelEfforts(
       }
       continue
     }
-    if (list.knowsEfforts(id)) {
+    if (list.knowsMenu(id)) {
       continue
     }
     assertStructuredAgentResolutionCurrent(operation)
@@ -147,13 +161,13 @@ export async function probeAcpModelEfforts(
       continue
     }
     // Retry a provisional menu on a healthy listing, but keep refusals bounded.
-    if (!list.offlineFallback || !list.knowsEfforts(id)) {
+    if (!list.offlineFallback || !list.knowsMenu(id)) {
       list.attemptedModels.push(id)
     }
     if (deferred?.demanded().has(id)) {
       publish()
     } else if (deferred) {
-      deferred.defer(list.snapshot, list.knowsEfforts)
+      deferred.defer(list.snapshot, list.knowsMenu)
     } else {
       // Without deferred flushing, publish once after probing to avoid O(N^2) copies.
       hasUnpublishedUpdates = true
@@ -207,7 +221,12 @@ function learnFromModelSelect(
     return false
   }
   const { effortsKnown: _known, ...knownRow } = row
-  list.learn({ ...knownRow, efforts: readEffortMenu(options.dialect, configOptions) })
+  const sizes = acpContextWindowSelect(options.dialect, configOptions)
+  list.learn({
+    ...knownRow,
+    efforts: readEffortMenu(options.dialect, configOptions),
+    ...(options.dialect.contextWindowConfigId ? acpListedContextWindows(sizes) : {})
+  })
   return true
 }
 

@@ -5,6 +5,7 @@ import {
   acpSelectByCategory,
   acpSelectChoices
 } from './acp-select-choices'
+import { acpContextWindowWrite } from './acp-context-window'
 import type { AcpDialect, AcpModelVariantFamilies } from '../acp-dialects/acp-dialect'
 import type {
   ModelInfo,
@@ -55,13 +56,7 @@ export function resolveAcpOptionWrite(
     return option?.type === 'select' ? { method: 'config', configId: option.id, value } : null
   }
   if (key === 'contextWindow') {
-    const model =
-      acpSelectByCategory(configOptions, 'model')?.currentValue ?? models?.currentModelId
-    const info = models?.availableModels.find(({ modelId }) => modelId === model)
-    // Another model's size is never sent; the agent refuses one the running model does not list.
-    return info && dialect.contextWindows?.read(info)?.sizes.some((size) => size.value === value)
-      ? { method: 'model', modelId: info.modelId, contextWindow: value }
-      : null
+    return acpContextWindowWrite(dialect, configOptions, models, value)
   }
   if (key === 'model') {
     const option = acpSelectByCategory(configOptions, 'model')

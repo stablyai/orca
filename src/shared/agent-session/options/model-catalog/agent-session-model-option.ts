@@ -27,7 +27,7 @@ export type AgentSessionModelOption = {
   supportsFastMode?: boolean
   /** Whether this model runs Fast until the person picks; absent is off. */
   defaultFastMode?: boolean
-  /** Context sizes the model offers, when more than one. Older hosts omit this. */
+  /** Context sizes the model offers; empty is no choice, absent is unobserved or an older host. */
   contextWindows?: AgentSessionOptionChoice[]
   /** The size this model runs until the person picks. */
   defaultContextWindow?: string

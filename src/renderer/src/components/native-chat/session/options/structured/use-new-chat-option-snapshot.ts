@@ -190,7 +190,9 @@ export function useNewChatOptionSnapshot({
     currentCatalog.catalogSource === 'host' &&
     !currentCatalog.listingInProgress &&
     currentCatalog.catalog?.models.some(
-      (row) => row.id === selectedModel && row.effortsKnown === false
+      (row) =>
+        row.id === selectedModel &&
+        (row.effortsKnown === false || row.contextWindowsKnown === false)
     )
       ? selectedModel
       : undefined

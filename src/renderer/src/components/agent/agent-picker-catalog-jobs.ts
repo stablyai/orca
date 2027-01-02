@@ -1,5 +1,6 @@
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { shallow } from '@/store/shallow'
+import { modelMenuUnknown } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { optionCatalogAgent } from '#shared/agent-session/options/option-catalog-agent'
 import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
 import { readAgentSessionErrorRefusal } from '#shared/agent-session/failures/agent-session-write-failure'
@@ -13,7 +14,7 @@ const MAX_PENDING_DEMAND_MODELS = 32
 const hasUnknownEfforts = (view: AgentPickerEntry | undefined, model: string) =>
   view !== undefined &&
   view.catalog.origin !== 'unknown' &&
-  view.catalog.models.some((row) => row.id === model && row.effortsKnown === false)
+  view.catalog.models.some((row) => row.id === model && modelMenuUnknown(view.agent, row))
 
 /** `relist`: a Refresh the next read must carry; `selectedModel`/`pendingModels`: models demanding effort discovery. */
 export type AgentPickerCatalogJob = {
