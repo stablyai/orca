@@ -344,7 +344,7 @@ describe('older history on return to a chat', () => {
     expect(oldestRow(owner)).toBe(1_201)
   })
 
-  it('caps cold-open short-page fill at four reads without returnToEnd', async () => {
+  it('caps cold-open fill at four reads and allows one more bounded batch on top scroll', async () => {
     const { owner, leave } = await keptChat(2_001, 2_300)
     leave()
     host.history.mockClear()
@@ -360,9 +360,23 @@ describe('older history on return to a chat', () => {
     expect(host.history).toHaveBeenCalledTimes(4)
     expect(oldestRow(owner)).toBe(1_201)
     expect(result.current.history.isAutoLoadEnabled).toBe(false)
+
+    // #97193 and #102047: a top gesture renews only short-page fill, even with no height gain.
+    act(() => {
+      expect(result.current.history.onTopScrollIntent()).toBe(true)
+    })
+    for (let read = 0; read < 8; read++) {
+      await settle(100)
+      answerOlderReads()
+    }
+    await settle(5000)
+    expect(host.history).toHaveBeenCalledTimes(8)
+    expect(oldestRow(owner)).toBe(401)
+    expect(result.current.retention.browsing).toBe(false)
+    expect(result.current.history.isAutoLoadEnabled).toBe(false)
   })
 
-  it('caps zero-growth browse pages at four and resumes after manual load', async () => {
+  it('keeps zero-growth browsing capped through top scroll until manual load', async () => {
     const { owner, leave } = await keptChat(2_001, 2_300)
     leave()
     host.history.mockClear()
@@ -378,6 +392,13 @@ describe('older history on return to a chat', () => {
     await settle(5000)
     expect(host.history).toHaveBeenCalledTimes(4)
     expect(oldestRow(owner)).toBe(1_201)
+    expect(result.current.history.isAutoLoadEnabled).toBe(false)
+
+    act(() => {
+      result.current.history.onTopScrollIntent()
+    })
+    await settle(5000)
+    expect(host.history).toHaveBeenCalledTimes(4)
     expect(result.current.history.isAutoLoadEnabled).toBe(false)
 
     act(() => result.current.history.loadEarlierManually())
