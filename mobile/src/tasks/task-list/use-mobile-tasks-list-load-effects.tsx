@@ -1,6 +1,8 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { scopeGitHubTaskSearch } from '#shared/work-items/task-github-search'
 import { translate } from '../../i18n/mobile-i18n'
+import { syncTaskHydrationLinear } from '../screen-state/task-queries'
 import type { TaskPaginationActionsModel } from './use-mobile-tasks-task-pagination-actions'
 
 /** Applies the typed search and loads what the list shows. */
@@ -11,13 +13,16 @@ export function useMobileTasksListLoadEffects(
     | 'connectedSources'
     | 'connState'
     | 'githubKind'
+    | 'hostId'
     | 'linearFilter'
+    | 'linearTeams'
     | 'loadLinearContext'
     | 'loadTasks'
     | 'persistTaskResumeState'
     | 'provider'
     | 'query'
     | 'repoListEnsureLoaded'
+    | 'selectedLinearTeamIds'
     | 'setAppliedQuery'
     | 'setError'
     | 'taskStateHydrated'
@@ -30,19 +35,23 @@ export function useMobileTasksListLoadEffects(
     connectedSources,
     connState,
     githubKind,
+    hostId,
     linearFilter,
+    linearTeams,
     loadLinearContext,
     loadTasks,
     persistTaskResumeState,
     provider,
     query,
     repoListEnsureLoaded,
+    selectedLinearTeamIds,
     setAppliedQuery,
     setError,
     taskStateHydrated,
     tasksSupported,
     taskUiReady
   } = model
+  const queryClient = useQueryClient()
   useEffect(() => {
     if (!taskStateHydrated) {
       return
@@ -92,4 +101,11 @@ export function useMobileTasksListLoadEffects(
       )
     })
   }, [listsLinear, loadLinearContext, taskStateHydrated])
+
+  const hasLinearTeams = linearTeams.length > 0
+  useEffect(() => {
+    if (hasLinearTeams) {
+      syncTaskHydrationLinear(queryClient, hostId, { linearTeamIds: [...selectedLinearTeamIds] })
+    }
+  }, [hasLinearTeams, hostId, queryClient, selectedLinearTeamIds])
 }

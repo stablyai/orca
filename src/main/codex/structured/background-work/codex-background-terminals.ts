@@ -19,6 +19,7 @@ export type CodexBackgroundTerminal = {
   processId: string
   /** The command item the terminal runs, when Codex's list names it. */
   itemId?: string
+  command?: string
 }
 
 // Bound unanswered stops so other session actions can proceed.
@@ -81,11 +82,16 @@ async function readBackgroundTerminals(
       throw new Error('codex app-server answered without a background terminal list')
     }
     for (const terminal of reply.data) {
-      const { processId, itemId } = readRecord(terminal)
+      const { processId, itemId, command } = readRecord(terminal)
       if (typeof processId !== 'string') {
         throw new Error('codex app-server listed a background terminal without its process')
       }
-      terminals.push({ threadId, processId, ...(typeof itemId === 'string' ? { itemId } : {}) })
+      terminals.push({
+        threadId,
+        processId,
+        ...(typeof itemId === 'string' ? { itemId } : {}),
+        ...(typeof command === 'string' ? { command } : {})
+      })
     }
     const next = reply.nextCursor ?? null
     if (next === null) {
@@ -266,12 +272,13 @@ export function settleCodexUnprovenCommands(
               reason: admission.reason
             })
           }
+          session.backgroundTasks.adoptListed(terminals)
           session.backgroundTasks.publishChildWork()
         }
       })
       .catch((error: unknown) => {
         if (error instanceof CodexAppServerTimeoutError) {
-          // A slow answer proves nothing; the session's next frame asks again.
+          // A slow answer proves nothing; the session's next frame or idle sweep asks again.
           session.backgroundTasks.markUnprovenCommands(threadId, itemIds)
         } else {
           deps.logger?.warn('Codex background commands could not be checked', {
@@ -282,6 +289,25 @@ export function settleCodexUnprovenCommands(
         }
       })
   }
+}
+
+/** Codex can drop an exit while the chat is idle, when no turn end will ask about it again. */
+export function recheckIdleCodexBackgroundCommands(
+  sessions: ReadonlyMap<string, CodexSession>,
+  sessionId: string,
+  deps: Pick<CodexStructuredSessionAdapterDeps, 'requestTimeoutMs' | 'logger'>
+): void {
+  const session = sessions.get(sessionId)
+  if (
+    !session ||
+    session.dispatchPending ||
+    session.activeTurnIds?.size ||
+    session.backgroundTasks.terminalListUnsupported
+  ) {
+    return
+  }
+  session.backgroundTasks.markBackgroundedProcessesUnproven()
+  settleCodexUnprovenCommands(sessions, sessionId, session, deps)
 }
 
 /** Runs async background-work probes after a frame's journal and child-work writes land. */

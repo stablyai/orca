@@ -1,6 +1,6 @@
 import type { ConnectorFailure } from '../../connectors/connector-cloud-contract'
 import { isLocalChatAppSource } from '../../connectors/external-conversation-link'
-import type { ConnectorWorkLink } from '../../connector-work-link-contract'
+import type { ConnectorWorkLink } from '../../connectors/connector-work-link-contract'
 
 /** How an admitted connector request ended, as the machine that ran it says. */
 export const JOURNAL_CONNECTOR_REPLY_OUTCOMES = [
@@ -84,6 +84,8 @@ export type JournalConnectorFilledReply = {
   conversation: { source: string; externalId: string }
   sessionId: string
   prose: string
+  /** How a command Orca ran for a chat app ended, where not well; its line is still the prose. */
+  outcome?: 'failed' | 'cancelled'
   filledAt: number
   turnStartedAt?: number
   bindingId?: string

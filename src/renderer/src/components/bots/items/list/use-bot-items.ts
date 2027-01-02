@@ -23,7 +23,7 @@ import {
   onBotDocumentVisibilityChange,
   onBotSystemResumed,
   onBotWindowFocus
-} from '@/lib/bot-visibility-listener'
+} from '@/lib/bots/hosts/bot-visibility-listener'
 import {
   createBotHostRead,
   useBotHostRead,

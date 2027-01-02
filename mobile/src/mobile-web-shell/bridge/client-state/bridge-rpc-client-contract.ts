@@ -20,8 +20,12 @@ export type BridgeRpcClientOptions = {
   onDiagnostic?: (diagnostic: BridgeRpcClientDiagnostic) => void
   /** Bytes `send` adds to every frame, which the app counts against its limit. */
   frameOverheadBytes?: number
+  /** Paired host id when this bridge targets a specific computer in an app page. */
+  hostId?: string
   /** This document was loaded ahead of its screen, which will show `pathname`. */
   onParked?: (pathname: string) => void
+  /** Back was pressed; runs before the page acts on it. */
+  onBack?: () => void
 }
 
 export type BridgeRpcClient = RpcClient &

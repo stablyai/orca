@@ -12,6 +12,7 @@ import {
 import { z } from 'zod'
 import { BotShareIdSchema } from '#shared/bots/sharing/bot-team-shares'
 import type { SharedBotHostsState } from '#shared/bots/shared-with-me/shared-bot-hosts'
+import type { ConnectorCloud } from '../connector-cloud/connector-cloud'
 import {
   closeSharedHosts,
   retireStateOfEndedSharedHosts
@@ -19,7 +20,6 @@ import {
 import { translateMain } from '../i18n/main-i18n'
 import { setSharedBotAnswerTranslator } from '../bots/shared-with-me/shared-bot-host-answers'
 import type { SharedBotHosts } from '../bots/shared-with-me/shared-bot-hosts'
-import { setSharedBotHostSidebarOrder } from '../bots/shared-with-me/shared-bot-mine-apply'
 import {
   createSharedBotHosts,
   followSharedBotHosts
@@ -66,13 +66,38 @@ export function registerSharedBotHostsHandlers(args: {
     broadcastToAllWindows('sharedBotHosts:changed', state)
   }
   setSharedBotAnswerTranslator(translateMain)
+  // Current before the connector runs too, and never null only for being fenced to quit.
+  const account = () => (getCloud()?.isSigningOut() ? null : getActiveOrcaProfileAccount())
+  const closeBackendViews = () =>
+    closeSharedHosts(new Set(hosts.store.list().map((entry) => entry.environmentId)))
+  let watchedCloud: ConnectorCloud | null = null
+  const cloud = (): ConnectorCloud | null => {
+    const current = getCloud()
+    if (current && current !== watchedCloud) {
+      watchedCloud = current
+      current.onAccountSwitched((nextAccount) => {
+        if (backendLifetime?.aborted || args.isFenced()) {
+          return
+        }
+        if (backendLifetime) {
+          closeBackendViews()
+        }
+        void hosts.leaveOtherAccounts(nextAccount).then(() => {
+          if (!backendLifetime?.aborted && !args.isFenced()) {
+            send(hosts.state())
+            if (sharing()) {
+              void hosts.refresh()
+            }
+          }
+        })
+      })
+    }
+    return current
+  }
   const hosts = createSharedBotHosts({
     userDataPath: args.userDataPath,
-    cloud: getCloud,
-    account: backendLifetime
-      ? () => (getCloud()?.isSigningOut() ? null : getActiveOrcaProfileAccount())
-      : () => getCloud()?.signedInAccount() ?? null,
-    onlyAccount: backendLifetime ? true : undefined,
+    cloud,
+    account,
     ownAgents: () => ({
       bots: store.getBots(),
       hostKey: runtime.parts.host.botShareDevices?.getE2EEPublicKey() ?? null
@@ -86,7 +111,8 @@ export function registerSharedBotHostsHandlers(args: {
     'sharedBotHosts:accept',
     'sharedBotHosts:decline',
     'sharedBotHosts:dialHeldNow',
-    'sharedBotHosts:setSidebarOrder'
+    'sharedBotHosts:setSidebarOrder',
+    'sharedBotHosts:removeEnded'
   ]
   for (const channel of channels) {
     registrar.removeHandler?.(channel)
@@ -118,13 +144,16 @@ export function registerSharedBotHostsHandlers(args: {
       hosts.dialHeldNow(environmentId)
     }
   })
+  registrar.handle('sharedBotHosts:removeEnded', (_event, raw: unknown) =>
+    hosts.removeEnded(HostArgs.parse(raw).environmentId)
+  )
   registrar.handle('sharedBotHosts:setSidebarOrder', async (_event, raw: unknown) => {
     const { environmentId, sidebarOrder } = SidebarOrderArgs.parse(raw)
     if (!teamSharingOn()) {
       return false
     }
     await hosts.ready()
-    const outcome = setSharedBotHostSidebarOrder(hosts.store, environmentId, sidebarOrder)
+    const outcome = hosts.setSidebarOrder(environmentId, sidebarOrder)
     if (outcome === 'changed') {
       send(hosts.state())
     }
@@ -132,40 +161,36 @@ export function registerSharedBotHostsHandlers(args: {
   })
   setSharedHostsOwner(hosts, backendLifetime)
   if (backendLifetime) {
-    const close = () =>
-      closeSharedHosts(new Set(hosts.store.list().map((entry) => entry.environmentId)))
-    getCloud()?.onAccountSwitched(() => {
-      if (!backendLifetime.aborted) {
-        close()
-        void hosts.ready().then(() => send(hosts.state()))
-      }
-    })
     const unsubscribe = onTeamSharingSwitched((on) => {
       if (!on) {
         clearPairedTeammateViews()
-        close()
+        closeBackendViews()
       }
     })
     backendLifetime.addEventListener('abort', unsubscribe, { once: true })
   }
   // Started after it, so no refresh rewrites a share while its old home is removed.
   const stopFollowing = followSharedBotHosts(hosts, {
-    cloud: getCloud,
+    cloud,
     isFenced: args.isFenced,
     sharing,
     onOwnKeyReady: (listener) => runtime.parts.bots.onBotShareHostKeyReady(listener),
     before: () =>
       hosts
         .ready()
-        .then(() =>
-          removeOldSharedBotHomes({
+        .then(async () => {
+          await removeOldSharedBotHomes({
             folderWorkspaceIds: () => store.getFolderWorkspaces().map((home) => home.id),
             deleteFolderWorkspace: (id) =>
               runtime.deleteFolderWorkspace(id, { discardUnsavedDrafts: true }),
             userDataPath: args.userDataPath,
             store: hosts.store
           })
-        )
+          const current = account()
+          if (current) {
+            await hosts.leaveOtherAccounts(current)
+          }
+        })
         .catch((error: unknown) => console.warn('[shared-agents] old home cleanup failed', error)),
     changed: () => void hosts.ready().then(() => send(hosts.state()))
   })
@@ -174,7 +199,7 @@ export function registerSharedBotHostsHandlers(args: {
   let readOnFocusAt = 0
   args.onFocus(() => {
     // The invite wake already said whether anything changed.
-    if (getCloud()?.invites.up) {
+    if (cloud()?.invites.up) {
       return
     }
     if (Date.now() - readOnFocusAt >= SHARED_BOT_HOSTS_FOCUS_READ_GAP_MS) {
@@ -182,6 +207,7 @@ export function registerSharedBotHostsHandlers(args: {
       void hosts.refresh()
     }
   })
+  cloud()
   return hosts
 }
 

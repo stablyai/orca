@@ -1,3 +1,4 @@
+import { glassSurface } from '../components/glass/glass-surface'
 import { useContext, useEffect } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -87,11 +88,13 @@ function PillStatus({
 function MobileDictationPill({
   title,
   onOpen,
-  onStop
+  onStop,
+  motion
 }: {
   title: string
   onOpen: () => void
   onStop: () => void
+  motion: ReturnType<typeof useFadePresence>['motion']
 }) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
@@ -102,7 +105,8 @@ function MobileDictationPill({
   const { elapsedSeconds } = useMobileDictationElapsed(dictation.meter)
   const failed = dictation.failure !== null
   return (
-    <View style={styles.pill}>
+    // Glass under a fading wrapper would lose its blur, so the pill fades itself.
+    <MotionView ref={motion.ref} style={[styles.pill, motion.style]}>
       <Pressable
         style={({ pressed }) => [styles.body, pressed && pressedStyle]}
         onPress={onOpen}
@@ -153,7 +157,7 @@ function MobileDictationPill({
           />
         </Pressable>
       )}
-    </View>
+    </MotionView>
   )
 }
 
@@ -225,13 +229,17 @@ export function MobileDictationPillLayer(): React.JSX.Element | null {
   return (
     <>
       {fade.mounted ? (
-        <MotionView
-          ref={fade.motion.ref}
-          style={[styles.layer, { ...sides, bottom: pillBottom }, fade.motion.style]}
+        <View
+          style={[styles.layer, { ...sides, bottom: pillBottom }]}
           pointerEvents={fade.visible ? 'box-none' : 'none'}
         >
-          <MobileDictationPill title={pill.title} onOpen={pill.open} onStop={stop} />
-        </MotionView>
+          <MobileDictationPill
+            title={pill.title}
+            onOpen={pill.open}
+            onStop={stop}
+            motion={fade.motion}
+          />
+        </View>
       ) : null}
       <MobileDictationStatusAnnouncement liveText={pill.liveText} />
       <MobileDictationToast
@@ -245,7 +253,7 @@ export function MobileDictationPillLayer(): React.JSX.Element | null {
 
 const PILL_HEIGHT = 56
 
-const stylesSheet = themedStyleSheet((colors) => ({
+const stylesSheet = themedStyleSheet((colors, scheme) => ({
   // Above every screen's own floating controls, below drawers and the host's pending cover (1000).
   layer: {
     position: 'absolute',
@@ -255,9 +263,11 @@ const stylesSheet = themedStyleSheet((colors) => ({
   pill: {
     height: PILL_HEIGHT,
     borderRadius: radii.pill,
-    backgroundColor: colors.bgRaised,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
+    ...glassSurface('menu', scheme, {
+      backgroundColor: colors.bgRaised,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle
+    }),
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
@@ -309,22 +319,26 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     gap: spacing.md,
     maxWidth: 360,
-    backgroundColor: colors.bgRaised,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    borderRadius: radii.surface,
+    ...glassSurface('menu', scheme, {
+      backgroundColor: colors.sheetGroup,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle
+    }),
+    borderRadius: radii.group,
     paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm
+    paddingVertical: spacing.md
   },
   toastText: {
     flexShrink: 1,
     color: colors.textPrimary,
-    fontSize: 13
+    fontSize: 15,
+    lineHeight: 20
   },
   toastActionPress: { flexShrink: 0 },
   toastAction: {
     color: colors.accentBlue,
-    fontSize: 13,
+    fontSize: 15,
+    lineHeight: 20,
     fontWeight: '600'
   }
 }))

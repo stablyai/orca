@@ -14,8 +14,14 @@ type AutomationSaved = TriggerOmissions & {
   hearingNotes?: Record<string, string>
 }
 
+type PausedBotAutomations = {
+  /** Automations that are on but whose bot is paused, only to the command line. Older hosts omit this. */
+  pausedBotAutomationIds?: string[]
+}
+
 /** Hosts before v1.4.191 send only `automations`. */
-type AutomationListed = TriggerOmissions & { firedWaits?: string[] } & (
+type AutomationListed = TriggerOmissions &
+  PausedBotAutomations & { firedWaits?: string[] } & (
     | AutomationListResult
     | { automations: Automation[]; items?: undefined }
   )
@@ -35,9 +41,10 @@ export type AutomationRpcResults = {
     | AutomationRunList
     | (AutomationRunList & { nextCursor: string | null })
   /** An older host sends no `owner`; so does this one when it cannot tell. */
-  'automation.show': TriggerOmissions & {
-    automation: Automation
-    owner?: AutomationOwnerPrecondition
-  }
+  'automation.show': TriggerOmissions &
+    PausedBotAutomations & {
+      automation: Automation
+      owner?: AutomationOwnerPrecondition
+    }
   'automation.update': AutomationSaved
 }

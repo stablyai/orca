@@ -1,5 +1,5 @@
 // A new selected saved account reaches every chat of an agent whose saved accounts share one home
-// (agy's): idle ones stop now and start on it at their next send; one still running a turn
+// (agy's): idle ones with no work stop now. One still running a turn
 // finishes that turn on its account and says so in the chat, in one note it revises as the
 // selection moves and removes once the selection is back on its account.
 
@@ -22,13 +22,11 @@ import {
 import type { AgentJournalPlainStatusItem } from '#shared/agent-session/journal/agent-session-journal-types'
 
 type SwitchHost = Parameters<typeof releaseIdleChatsOnOtherAccount>[0] &
-  Pick<StructuredAgentSessionHost, 'deps' | 'conversation'> & {
+  Pick<StructuredAgentSessionHost, 'deps' | 'conversation' | 'currentWork'> & {
     reads: Pick<StructuredAgentSessionHost['reads'], 'childAccountKey'>
   }
 
-export function agentAccountSwitchRow(
-  notice: AgentAccountSwitchNotice
-): AgentJournalPlainStatusItem {
+function agentAccountSwitchRow(notice: AgentAccountSwitchNotice): AgentJournalPlainStatusItem {
   return {
     kind: 'status',
     text: agentAccountSwitchText(notice),
@@ -78,9 +76,13 @@ export async function moveChatsToSelectedAccount(
       if (!from) {
         return
       }
+      const active = from !== to && (await host.currentWork(sessionId))?.activeTurn()
+      if (!committed() || host.reads.childAccountKey(sessionId) !== from) {
+        return
+      }
       const fence = host.deps.store.getRecord(sessionId)?.lease.runtimeFence ?? 0
       const id = `account-switch:${fence}`
-      if (from === to) {
+      if (!active) {
         if (notes.get(sessionId) === id) {
           notes.delete(sessionId)
           await removeStructuredAgentSessionOrcaNote(host, sessionId, id).catch(warn)

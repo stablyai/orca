@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ManagedProviderProcess } from '../../../provider-process/managed-provider-process'
 import type { ProviderProcessCloseResult } from '../../../provider-process/provider-process-close'
 import {
@@ -18,6 +18,7 @@ import { ProviderRelayHost } from '../provider-relay-host'
 const tempDirs: string[] = []
 
 afterEach(async () => {
+  vi.useRealTimers()
   installProviderRelayRunGate(null)
   installProviderRelayRoute(null)
   forgetListedProviderRelayChat('chat-inflight-reap')
@@ -332,5 +333,187 @@ describe('ProviderRelayHost.close', () => {
     expect(result.exit).toEqual({ code: 0, signal: null, closed: true })
     expect(closed).toBe(true)
     await host.dispose()
+  })
+
+  it('retries and removes an expired ended provider relay once its unproven descendant tree settles', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const dir = await mkdtemp(join(tmpdir(), 'orca-relay-host-expire-unproven-'))
+    tempDirs.push(dir)
+
+    const closeResults: ProviderProcessCloseResult[] = [
+      { root: 'exited', tree: 'live' },
+      { root: 'exited', tree: 'live' },
+      { root: 'exited', tree: 'exited' }
+    ]
+    const host = new ProviderRelayHost({
+      runtimeDir: dir,
+      appVersion: '1.0.0',
+      entryPath: null,
+      platform: 'linux',
+      acceptsWork: () => true,
+      onLiveCountChanged: () => {},
+      log: () => {},
+      prepareDirectory: async () => ({
+        directory: dir,
+        spawn: () =>
+          fakeManagedProcess(() => closeResults.shift() ?? { root: 'exited', tree: 'exited' }),
+        reaper: () => ({
+          capture: async () => {},
+          reap: async () => 'exited',
+          treeVerdict: 'exited',
+          forcedReapAttempted: false
+        })
+      })
+    })
+    try {
+      const spawned = await host.spawn(
+        {
+          command: '/usr/bin/codex',
+          args: ['app-server'],
+          cwd: dir,
+          env: {},
+          ownerExecutable: '/usr/local/bin/orca-provider-exec'
+        },
+        'chat-expire-unproven',
+        undefined,
+        'codex-app-server'
+      )
+      expect('relayId' in spawned).toBe(true)
+      if (!('relayId' in spawned)) {
+        return
+      }
+      const { relayId } = spawned
+
+      await expect(host.close(relayId, undefined)).resolves.toBe(false)
+      expect(host.idle()).toBe(false)
+      expect(host.list([relayId]).relays[0].treeCloseUnproven).toBe(true)
+
+      // First expiry: the tree is still unproven, so the relay stays and is retried a day later.
+      await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000)
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      expect(host.idle()).toBe(false)
+      expect(host.list([relayId]).relays).toHaveLength(1)
+
+      await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000)
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      expect(host.list([relayId]).relays).toHaveLength(0)
+      expect(host.idle()).toBe(true)
+    } finally {
+      await host.dispose()
+    }
+  })
+
+  it('keeps closeState unsettled when an in-flight close rejects without proving tree exit', async () => {
+    const state = new ProviderRelayCloseState()
+    const managed = fakeManagedProcess(() => ({ root: 'exited', tree: 'exited' }))
+    managed.close = async () => {
+      throw new Error('reap failed')
+    }
+    const tree = {
+      capture: async () => {},
+      reap: async () => 'unverifiable' as const,
+      treeVerdict: 'unverifiable' as const
+    }
+
+    const first = state.close(true, managed, tree)
+    const waited = state.waitForClose()
+    await expect(first).rejects.toThrow('reap failed')
+    await waited
+    expect(state.settled).toBe(false)
+    expect(state.treeCloseUnproven).toBe(true)
+
+    await expect(state.close(false, managed, tree)).rejects.toThrow('reap failed')
+    expect(state.settled).toBe(false)
+    expect(state.treeCloseUnproven).toBe(true)
+  })
+
+  it('does not remove an expired relay when an overlapping in-flight host.close() rejects without proving tree exit', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const dir = await mkdtemp(join(tmpdir(), 'orca-relay-host-expire-reject-'))
+    tempDirs.push(dir)
+
+    let emitExit = (): void => {}
+    let rejectFirstClose = (_error: Error): void => {}
+    let firstClose = true
+    const host = new ProviderRelayHost({
+      runtimeDir: dir,
+      appVersion: '1.0.0',
+      entryPath: null,
+      platform: 'linux',
+      acceptsWork: () => true,
+      onLiveCountChanged: () => {},
+      log: () => {},
+      prepareDirectory: async () => ({
+        directory: dir,
+        spawn: () => {
+          const proc = fakeManagedProcess(() => ({ root: 'exited', tree: 'exited' }))
+          const listeners: Parameters<ManagedProviderProcess['onExit']>[0][] = []
+          const origOnExit = proc.onExit.bind(proc)
+          proc.onExit = (listener) => {
+            listeners.push(listener)
+            origOnExit(listener)
+          }
+          emitExit = () => {
+            for (const listener of listeners) {
+              listener({ code: 0, signal: null, processless: false })
+            }
+          }
+          proc.close = () => {
+            if (firstClose) {
+              firstClose = false
+              return new Promise<ProviderProcessCloseResult>((_resolve, reject) => {
+                rejectFirstClose = reject
+              })
+            }
+            return Promise.resolve({ root: 'exited', tree: 'exited' })
+          }
+          return proc
+        },
+        reaper: () => ({
+          capture: async () => {},
+          reap: async () => 'exited',
+          treeVerdict: 'exited',
+          forcedReapAttempted: false
+        })
+      })
+    })
+    try {
+      const spawned = await host.spawn(
+        {
+          command: '/usr/bin/codex',
+          args: ['app-server'],
+          cwd: dir,
+          env: {},
+          ownerExecutable: '/usr/local/bin/orca-provider-exec'
+        },
+        'chat-expire-reject',
+        undefined,
+        'codex-app-server'
+      )
+      expect('relayId' in spawned).toBe(true)
+      if (!('relayId' in spawned)) {
+        return
+      }
+      const { relayId } = spawned
+
+      const closePromise = host.close(relayId, undefined)
+      emitExit()
+      await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000)
+      await new Promise<void>((resolve) => setImmediate(resolve))
+
+      rejectFirstClose(new Error('reap crashed'))
+      await expect(closePromise).rejects.toThrow('reap crashed')
+      await new Promise<void>((resolve) => setImmediate(resolve))
+
+      expect(host.idle()).toBe(false)
+      expect(host.list([relayId]).relays[0].treeCloseUnproven).toBe(true)
+
+      await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000)
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      expect(host.idle()).toBe(true)
+      expect(host.list([relayId]).relays).toHaveLength(0)
+    } finally {
+      await host.dispose()
+    }
   })
 })

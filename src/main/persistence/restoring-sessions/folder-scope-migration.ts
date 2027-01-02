@@ -4,7 +4,7 @@ import type { Repo } from '#shared/repository/repo-types'
 import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
 import { getProjectGroupSubtreeIds } from '#shared/project/groups/project-groups'
 
-export function inferFolderScopeConnectionIdForMigration(args: {
+function inferFolderScopeConnectionIdForMigration(args: {
   folderPath: string
   projectGroupId: string
   projectGroups: readonly ProjectGroup[]

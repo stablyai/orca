@@ -1,5 +1,5 @@
 // A connector conversation in a bot's home: a native chat there, checked against the bot on every delivery.
-import type { ConnectorWorkLink } from '#shared/connector-work-link-contract'
+import type { ConnectorWorkLink } from '#shared/connectors/connector-work-link-contract'
 import type {
   ConnectorAsker,
   ConnectorChoiceRef
@@ -8,13 +8,12 @@ import type {
   ExternalConversationBot,
   ExternalConversationLink
 } from '#shared/connectors/external-conversation-link'
-import { isNativeChatAgent } from '#shared/agent-launch/permissions/agent-chat-permission-support'
 import type { StructuredAgentSessionTargetSelection } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import { directCommandOf } from './external-conversation-direct-command'
 import { linkedChat, type LinkableChat } from './external-conversation-chat-delivery'
 import { findLink, type ExternalConversationLinkStore } from './external-conversation-links'
 import { writeLinkFact } from './external-conversation-link-writes'
-import type { Bot } from '#shared/bot-types'
+import { isBotAgent, type Bot } from '#shared/bot-types'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { isBotItemAskChoicePostId } from '../bots/items/bot-item-question-origin-card'
 import {
@@ -65,17 +64,20 @@ export async function botChatFor(
   if (!bots) {
     return refused('bot_not_found')
   }
-  // A command acts on the direct message's own chat, never on the Chat an old link still names.
+  // A DM that ran in the bot's Chat, then given its own chat, opens one rather than keep the Chat.
+  const found = findLink(store, key)
+  const command = directCommandOf(key, message)
+  // Nor does `!new` clear the Chat an old link still names; `!compact` moves nothing (the seam says no).
   const bot =
-    target.kind === 'bot-chat' && directCommandOf(key, message)
+    command === 'new'
       ? { ...target, kind: 'bot' as const }
-      : target
+      : command === 'compact' && found?.link.bot?.kind === 'bot-chat'
+        ? { ...target, kind: 'bot-chat' as const }
+        : target
   const refusal = bots.refusal(bot.botId)
   if (refusal) {
     return refused(refusal)
   }
-  // A DM that ran in the bot's Chat, then given its own chat, opens one rather than keep the Chat.
-  const found = findLink(store, key)
   // Ignore links owned by another bot so a moved connector opens this bot's own chat.
   const linked = found && (!found.link.bot || found.link.bot.botId === bot.botId) ? found : null
   if (message.deliveryId && isBotItemAskChoicePostId(message.choice)) {
@@ -119,7 +121,7 @@ export async function botChatFor(
                   record.stagedTargetSelection === undefined
                     ? target
                     : null
-                if (picked && isNativeChatAgent(picked.agent)) {
+                if (picked && isBotAgent(picked.agent)) {
                   const baseFence = record.providerSwitchedAtFence
                   writeLinkFact(
                     store,

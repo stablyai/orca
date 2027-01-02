@@ -2,6 +2,7 @@ import type { TaskPageGroups } from '../../task-page-groups'
 import { Popover, PopoverClose, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
 import { linearLabelCountLabel } from './linear-attribute-count-labels'
+import { LinearAttributeLoadFailure } from './LinearAttributeLoadFailure'
 import { ChevronDown, LoaderCircle, Check, UserRound, FolderKanban, Tag } from 'lucide-react'
 import { LinearPriorityIcon } from '@/components/task-page/linear/issues/linear-priority-icon'
 export function TaskPageLinearIssueAttributes({
@@ -24,6 +25,7 @@ export function TaskPageLinearIssueAttributes({
     setNewLinearIssueLabelIds,
     newLinearIssueProjects,
     newLinearIssueProjectsLoading,
+    newLinearIssueProjectsFailed,
     newLinearStates,
     newLinearMembers,
     newLinearLabels
@@ -66,6 +68,9 @@ export function TaskPageLinearIssueAttributes({
             </div>
           ) : (
             <div>
+              {newLinearStates.error && newLinearStates.data.length === 0 && (
+                <LinearAttributeLoadFailure />
+              )}
               {newLinearStates.data.map((s) => (
                 <PopoverClose
                   key={s.id}
@@ -148,6 +153,9 @@ export function TaskPageLinearIssueAttributes({
                 </div>
                 {newLinearIssueAssigneeId === null && <Check className="size-3 text-foreground" />}
               </PopoverClose>
+              {newLinearMembers.error && newLinearMembers.data.length === 0 && (
+                <LinearAttributeLoadFailure />
+              )}
               {newLinearMembers.data.map((m) => (
                 <PopoverClose
                   key={m.id}
@@ -284,6 +292,9 @@ export function TaskPageLinearIssueAttributes({
                 </div>
                 {newLinearIssueProjectId === null && <Check className="size-3 text-foreground" />}
               </PopoverClose>
+              {newLinearIssueProjectsFailed && newLinearIssueProjects.length === 0 && (
+                <LinearAttributeLoadFailure />
+              )}
               {newLinearIssueProjects.map((p) => (
                 <PopoverClose
                   key={p.id}
@@ -329,6 +340,9 @@ export function TaskPageLinearIssueAttributes({
             </div>
           ) : (
             <div>
+              {newLinearLabels.error && newLinearLabels.data.length === 0 && (
+                <LinearAttributeLoadFailure />
+              )}
               {newLinearLabels.data.map((l) => {
                 const isSelected = newLinearIssueLabelIds.includes(l.id)
                 return (

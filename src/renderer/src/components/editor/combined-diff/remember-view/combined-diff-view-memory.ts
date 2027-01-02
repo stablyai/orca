@@ -18,7 +18,7 @@ function handleCombinedDiffExternalFileChange(event: Event): void {
   }
 }
 
-export function disposeCombinedDiffViewMemory(): void {
+function disposeCombinedDiffViewMemory(): void {
   if (typeof window !== 'undefined') {
     window.removeEventListener(
       ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT,

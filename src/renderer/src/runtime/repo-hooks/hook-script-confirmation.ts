@@ -250,10 +250,10 @@ export async function confirmScriptContent(
       }
       cancelledByAbort = true
       settle('skip')
-      state.closeModal()
+      state.closeHookQuestion()
     }
     signal?.addEventListener('abort', cancel, { once: true })
-    state.openModal('confirm-orca-yaml-hooks', {
+    state.askHookQuestion({
       repoId,
       repoName,
       scriptKind,

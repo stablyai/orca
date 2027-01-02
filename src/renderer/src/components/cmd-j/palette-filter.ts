@@ -1,14 +1,16 @@
+import { projectGroupIdFromRepoId } from '#shared/folder-workspaces/folder-workspace-worktree'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { Worktree } from '../../../../shared/worktree/types'
 import {
   resolveWorktreeFilterHostId,
   type PaletteFilterModel,
+  type PaletteProjectCatalog,
   type PaletteSettingsFilterIndex
 } from './palette-filter-options'
 
 export type PaletteFilterField = 'host' | 'repository'
 
-/** Sorted arrays keep identity and serialized memo dependencies stable across renders. */
+/** The palette saves checkout IDs, not the current grouping. No selection is an empty array. */
 export type PaletteFilterState = {
   hostIds: readonly string[]
   repoIds: readonly string[]
@@ -16,12 +18,60 @@ export type PaletteFilterState = {
 
 export const EMPTY_PALETTE_FILTER: PaletteFilterState = { hostIds: [], repoIds: [] }
 
-export function isPaletteFilterActive(filter: PaletteFilterState): boolean {
-  return filter.hostIds.length > 0 || filter.repoIds.length > 0
+/** null means unrestricted; [] means every selected checkout is hidden. */
+export type ResolvedPaletteFilter = {
+  hostIds: readonly string[]
+  repoIds: readonly string[] | null
 }
 
-export function getPaletteFilterSelectionCount(filter: PaletteFilterState): number {
-  return filter.hostIds.length + filter.repoIds.length
+export function isPaletteFilterActive(filter: ResolvedPaletteFilter): boolean {
+  return filter.hostIds.length > 0 || filter.repoIds !== null
+}
+
+/** Sorted arrays keep identity and serialized memo dependencies stable across renders. */
+export type PaletteFilterSelection = {
+  hostIds: readonly string[]
+  projectKeys: readonly string[]
+}
+
+export const EMPTY_PALETTE_SELECTION: PaletteFilterSelection = { hostIds: [], projectKeys: [] }
+
+export function isPaletteSelectionActive(filter: PaletteFilterSelection): boolean {
+  return filter.hostIds.length > 0 || filter.projectKeys.length > 0
+}
+
+export function getPaletteFilterSelectionCount(filter: PaletteFilterSelection): number {
+  return filter.hostIds.length + filter.projectKeys.length
+}
+
+/** Anchor choices to the checkouts the user selected. Section keys can change as Git metadata arrives. */
+export function resolvePaletteSelection(saved: PaletteFilterState, catalog: PaletteProjectCatalog) {
+  const selected = new Map<string, string[]>()
+  const visible: string[] = []
+  for (const id of saved.repoIds) {
+    const key = catalog.keyByRepoId.get(id) ?? id
+    const ids = selected.get(key) ?? []
+    ids.push(id)
+    selected.set(key, ids)
+    if (catalog.listedIds.has(id) || projectGroupIdFromRepoId(id) !== null) {
+      visible.push(id)
+    }
+  }
+  const selection: PaletteFilterSelection = {
+    hostIds: saved.hostIds,
+    projectKeys: [...selected.keys()].sort()
+  }
+  function change(next: PaletteFilterSelection): PaletteFilterState {
+    // A host edit must not silently expand a partial selection after two sections merge.
+    const ids = next.projectKeys.flatMap(
+      (key) =>
+        selected.get(key) ??
+        catalog.listedByKey.get(key) ??
+        (projectGroupIdFromRepoId(key) !== null ? [key] : [])
+    )
+    return { hostIds: next.hostIds, repoIds: ids.sort() }
+  }
+  return { selection, change, repoIds: saved.repoIds.length ? visible : null }
 }
 
 function toggleValue(values: readonly string[], id: string): readonly string[] {
@@ -32,13 +82,13 @@ function toggleValue(values: readonly string[], id: string): readonly string[] {
 }
 
 export function togglePaletteFilterValue(
-  filter: PaletteFilterState,
+  filter: PaletteFilterSelection,
   field: PaletteFilterField,
   id: string
-): PaletteFilterState {
+): PaletteFilterSelection {
   return field === 'host'
     ? { ...filter, hostIds: toggleValue(filter.hostIds, id) }
-    : { ...filter, repoIds: toggleValue(filter.repoIds, id) }
+    : { ...filter, projectKeys: toggleValue(filter.projectKeys, id) }
 }
 
 function addValues(values: readonly string[], ids: readonly string[]): readonly string[] {
@@ -58,26 +108,28 @@ function addValues(values: readonly string[], ids: readonly string[]): readonly 
 }
 
 export function addPaletteFilterValues(
-  filter: PaletteFilterState,
+  filter: PaletteFilterSelection,
   field: PaletteFilterField,
   ids: readonly string[]
-): PaletteFilterState {
-  const values = field === 'host' ? filter.hostIds : filter.repoIds
+): PaletteFilterSelection {
+  const values = field === 'host' ? filter.hostIds : filter.projectKeys
   const nextValues = addValues(values, ids)
   if (nextValues === values) {
     return filter
   }
-  return field === 'host' ? { ...filter, hostIds: nextValues } : { ...filter, repoIds: nextValues }
+  return field === 'host'
+    ? { ...filter, hostIds: nextValues }
+    : { ...filter, projectKeys: nextValues }
 }
 
 export function clearPaletteFilterField(
-  filter: PaletteFilterState,
+  filter: PaletteFilterSelection,
   field: PaletteFilterField
-): PaletteFilterState {
-  if ((field === 'host' ? filter.hostIds : filter.repoIds).length === 0) {
+): PaletteFilterSelection {
+  if ((field === 'host' ? filter.hostIds : filter.projectKeys).length === 0) {
     return filter
   }
-  return field === 'host' ? { ...filter, hostIds: [] } : { ...filter, repoIds: [] }
+  return field === 'host' ? { ...filter, hostIds: [] } : { ...filter, projectKeys: [] }
 }
 
 function sortedUnique(values: Iterable<string>): string[] {
@@ -130,7 +182,7 @@ function buildRepoIdMatcher(
 
 /** Return null for inactive filtering so callers can skip per-row predicate calls. */
 export function buildPaletteFilterPredicate(
-  filter: PaletteFilterState,
+  filter: ResolvedPaletteFilter,
   model: PaletteFilterModel
 ): PaletteFilterPredicate | null {
   if (!isPaletteFilterActive(filter)) {
@@ -142,7 +194,7 @@ export function buildPaletteFilterPredicate(
     filter.hostIds.length > 0
       ? new Set(expandPaletteFilterHostIds(filter.hostIds, model.equivalentHostIdsById))
       : null
-  const selectedRepoIds = filter.repoIds.length > 0 ? new Set(filter.repoIds) : null
+  const selectedRepoIds = filter.repoIds ? new Set(filter.repoIds) : null
   const matchesRepoId = buildRepoIdMatcher(selectedHostIds, selectedRepoIds, model)
 
   return {
@@ -171,7 +223,7 @@ export function buildPaletteFilterPredicate(
 /** A per-project Settings page matches when any host setup of its project does; null when inactive.
  *  `filter.hostIds` must already include merged-host aliases (see expandPaletteFilterHostIds). */
 export function buildPaletteSettingsFilterPredicate(
-  filter: PaletteFilterState,
+  filter: ResolvedPaletteFilter,
   index: PaletteSettingsFilterIndex
 ): ((representativeRepoId: string) => boolean) | null {
   if (!isPaletteFilterActive(filter)) {
@@ -179,7 +231,7 @@ export function buildPaletteSettingsFilterPredicate(
   }
   const matchesRepoId = buildRepoIdMatcher(
     filter.hostIds.length > 0 ? new Set(filter.hostIds) : null,
-    filter.repoIds.length > 0 ? new Set(filter.repoIds) : null,
+    filter.repoIds ? new Set(filter.repoIds) : null,
     index
   )
   return (representativeRepoId) =>

@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ConnectorShareAcceptRequest } from '#shared/connector-share-contract'
+import type { ConnectorShareAcceptRequest } from '#shared/connectors/connector-share-contract'
 import { sealBotTeamShareOffer } from '#shared/bots/sharing/bot-team-share-seal'
 import { NODE_PAIRED_E2EE_PRIMITIVES } from '#shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
 import {
@@ -21,6 +21,7 @@ import { keepServerSharedBotHosts } from './server-shared-bot-hosts'
 import { SHARED_BOT_HOSTS_FILENAME } from './shared-bot-host-store'
 import type { MineShare } from './shared-bot-pairing'
 
+import { setAllWindowBroadcaster } from '../../host/full-window-broadcast-port'
 import { registerSharedBotHostsHandlers } from '../../ipc/shared-bot-hosts'
 import { setSharedHostsOwner } from './runtime-environment-shared-hosts'
 import { remoteRuntimeSubscriptions as streams } from '../../runtime/environments/saved-runtime-environments'
@@ -56,15 +57,15 @@ const ivy = (state: MineShare['state']): MineShare => ({
 /** Orca Cloud and the sharer, as one server's connector reaches them. */
 function cloud(shares: Record<string, MineShare[]>, first: string | null = 'bea') {
   const world = { account: first, reachable: true, accepts: 0, shares }
-  let switched = (): void => {}
+  const switched = new Set<(account: string | null) => void>()
   let signingOut = false
   const mine = () => world.shares[world.account ?? ''] ?? []
   const connector = {
     origin: () => 'https://cloud.example',
     isSigningOut: () => signingOut,
     invites: { up: true, listen: () => () => true, releaseShares: () => {} },
-    onAccountSwitched: (listener: typeof switched) => {
-      switched = listener
+    onAccountSwitched: (listener: (account: string | null) => void) => {
+      switched.add(listener)
     },
     readShares: async () =>
       world.account === null
@@ -113,13 +114,13 @@ function cloud(shares: Record<string, MineShare[]>, first: string | null = 'bea'
     signIn: (dir: string, account: string | null) => {
       world.account = account
       openProfile(dir, account)
-      return () => switched()
+      return () => switched.forEach((listener) => listener(account))
     },
     /** The connector leaves first; the profile names the account until the cloud heard of it. */
     startSignOut: () => {
       world.account = null
       signingOut = true
-      switched()
+      switched.forEach((listener) => listener(null))
     }
   }
 }
@@ -361,10 +362,13 @@ describe("a server's shared agents", () => {
 })
 
 function backend(dir: string, { connector, world }: ReturnType<typeof cloud>) {
+  // Another file in this worker may have left its window broadcast behind.
+  setAllWindowBroadcaster(null)
   const lifetime = new AbortController()
   const account = () => world.account
+  const backendCloud = { ...connector, knownAccount: account, signedInAccount: account }
   const bots = {
-    getConnectorCloud: () => ({ ...connector, knownAccount: account, signedInAccount: account }),
+    getConnectorCloud: () => backendCloud,
     onBotShareHostKeyReady: () => () => {},
     notifySharedBotsChanged: () => {}
   }

@@ -17,7 +17,7 @@ const MAX_LINE_CHARS = 4096
 const FD_ROW_FIELDS = 11
 
 /** Streams `ls -ln /proc/<pid>/fd` output, keeping holders of wanted inodes and a count of well-formed socket rows. */
-export class LinuxSocketHolderFilter {
+class LinuxSocketHolderFilter {
   private pending = ''
   private pid: string | null = null
   private seen = 0

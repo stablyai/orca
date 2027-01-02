@@ -9,6 +9,7 @@ import { useCallback, useMemo, useEffect, useState } from 'react'
 import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { useShallow } from '@/store/shallow'
+import { useUsedChats } from './use-used-chats'
 import { getTerminalTabOwners } from '@/store/terminals/ownership/terminal-tab-owner-index'
 import { parseAgentStatusPaneIdentity } from '#shared/agent-status/identity/agent-status-worktree-attribution'
 import { tabHasLivePty } from '#shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
@@ -133,10 +134,13 @@ export function useClosedThreads(
     ]
   )
   const dismissed = useDismissedThreads(store, keepOpenThreads)
+  const { used: usedChats, unused: unusedChats } = useUsedChats(rows)
   const eligible = useMemo(() => {
     const candidates: ClosedCandidate[] = []
     const removed: string[] = []
-    for (const row of rows.values()) {
+    const used: SavedThread[] = []
+    for (const saved of rows.values()) {
+      let row = saved
       if (row.deleted || visible.has(row.key) || (row.tabOnly && !row.pendingClose)) {
         continue
       }
@@ -147,25 +151,43 @@ export function useClosedThreads(
       if (runtimeWorkers.has(row.pane) || hidden.has(row.pane) || dismissed.has(row.key)) {
         continue
       }
+      // Marking it done, restoring or snoozing it is a choice to keep it.
+      if (row.unused && row.chat && row.completionAt === undefined && !row.pendingClose) {
+        if (usedChats.has(row.chat)) {
+          row = { ...row, unused: undefined }
+          used.push(row)
+        } else if (unusedChats.has(row.chat)) {
+          continue
+        }
+      }
       const worktree = catalog.getKnownWorktreeById(row.workspace, row.host)
-      if (
-        !worktree ||
-        worktree.isArchived ||
-        worktree.botOwner ||
-        worktree.orchestrationProvenance ||
-        isBot(worktree)
-      ) {
+      if (!worktree || worktree.isArchived || worktree.orchestrationProvenance || isBot(worktree)) {
         continue
       }
       candidates.push({ row, worktree, deadline: closedDeadline(row) })
     }
-    return { project: createClosedProjection(candidates, catalog), removed }
-  }, [rows, visible, excluded, runtimeWorkers, hidden, catalog, isBot, dismissed])
+    return { project: createClosedProjection(candidates, catalog), removed, used }
+  }, [
+    rows,
+    visible,
+    excluded,
+    runtimeWorkers,
+    hidden,
+    catalog,
+    isBot,
+    dismissed,
+    usedChats,
+    unusedChats
+  ])
   const [now, setNow] = useState(Date.now)
-  const result = useMemo(
-    () => ({ ...eligible.project(closedWakes, now), removed: eligible.removed }),
-    [eligible, closedWakes, now]
-  )
+  const result = useMemo(() => {
+    const projected = eligible.project(closedWakes, now)
+    return {
+      ...projected,
+      updates: [...eligible.used, ...projected.updates],
+      removed: eligible.removed
+    }
+  }, [eligible, closedWakes, now])
   const { next } = result
   // oxlint-disable-next-line react-doctor/effect-needs-cleanup -- cleanup clears the one timer that schedule() re-arms.
   useEffect(() => {

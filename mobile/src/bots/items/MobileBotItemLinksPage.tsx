@@ -8,6 +8,8 @@ import {
   botItemLinkSearchIndex,
   type BotItemLinkFilter
 } from '#shared/bots/items/bot-item-link-search'
+import { SheetTopFade } from '../../components/bottom-drawer/sheet-top-fade'
+import { usePageSurface } from '../../components/bottom-drawer/use-page-surface'
 import {
   MobileSegmentedControl,
   type MobileSegment
@@ -43,6 +45,7 @@ export function MobileBotItemLinksPage({
   onBack: () => void
 }) {
   const styles = useThemedStyles(stylesSheet)
+  const surface = usePageSurface()
   const t = useMobileTranslation()
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<BotItemLinkFilter>('all')
@@ -80,7 +83,7 @@ export function MobileBotItemLinksPage({
       )
     }))
   return (
-    <View style={styles.page}>
+    <View style={[styles.page, { backgroundColor: surface }]}>
       <SheetHeader
         title={t('bots.items.view.links', 'Links')}
         subtitle={String(result.rows.length)}
@@ -111,6 +114,7 @@ export function MobileBotItemLinksPage({
           largeTargets
         />
       </View>
+      <SheetTopFade list={list} />
       <FlatList
         ref={list}
         data={result.rows}
@@ -144,13 +148,13 @@ function Separator() {
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  page: { flex: 1, backgroundColor: colors.sheetSurface },
+  page: { flex: 1 },
   controls: { gap: spacing.sm, paddingBottom: spacing.sm },
   // One card, as the item page draws its rows; it shrinks to a short list and scrolls a long one.
   list: {
     flexGrow: 0,
     flexShrink: 1,
-    borderRadius: radii.surface,
+    borderRadius: radii.group,
     overflow: 'hidden',
     backgroundColor: colors.sheetGroup,
     marginBottom: spacing.lg
@@ -165,7 +169,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   separator: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.separator,
-    marginLeft: LIST_LEADING_INSET
+    marginLeft: LIST_LEADING_INSET,
+    marginRight: spacing.lg
   },
   count: { ...type.footnote, color: colors.textSecondary, fontVariant: ['tabular-nums'] },
   countActive: { color: colors.textPrimary }

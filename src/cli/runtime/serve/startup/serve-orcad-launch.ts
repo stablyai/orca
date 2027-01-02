@@ -22,6 +22,7 @@ import { findBundledWebClientRoot } from '#shared/web-client/bundled-web-client-
 import { findAppSpeechRecognizerDir } from '../../app-launch/serve-speech-recognizer'
 import { appLaunchEnv } from '../../orca-app-executable'
 import { getMacAppBundlePath } from '../updates/mac-app-update-bundle'
+import { restartThisServeSupervisorIfReplaced } from '../updates/serve-replaced-app-restart'
 import { resolveAppImageBuildWatch } from '../updates/serve-appimage-update'
 import { appImageEphemeralRootOf } from '#shared/desktop-distribution/appimage/appimage-ephemeral-root'
 import { waitForRecipeJson } from './serve-recipe-json'
@@ -234,12 +235,20 @@ export async function serveSelectedOrcadRuntime(options: {
         options.args.recipeJson !== true && getMacAppBundlePath(options.executable) !== null
     }))
   if (selection.kind === 'orcad') {
-    // Exit 3 waits for the profile owner; orcad’s exit 78 would count against the crash brake.
-    const refusal = options.args.supervise
-      ? await refuseIfProfileServed(options.args, options.userDataPath)
-      : null
+    // Refuse before spawning; orcad’s own exit 3 has no --json envelope.
+    const refusal = await refuseIfProfileServed(options.args, options.userDataPath)
     if (refusal !== null) {
       return refusal
+    }
+    // macOS attributes orcad children to the same launchd supervisor as Electron serve.
+    if (
+      options.args.supervise &&
+      !options.args.recipeJson &&
+      options.executable === process.execPath &&
+      getMacAppBundlePath(options.executable) &&
+      !isSupervisedSpawnHeld()
+    ) {
+      restartThisServeSupervisorIfReplaced(options.appRoot)
     }
     process.stderr.write(`[serve] running on orcad ${selection.version}\n`)
     return serveWithOrcad(

@@ -126,6 +126,31 @@ describe('a mirrored pane idle after a turn', () => {
     expect(store.getState().sleepingAgentSessionsByPaneKey[PANE_KEY]).toBeUndefined()
   })
 
+  // The client's clock runs years ahead of this host's, so only the host row's identity can order them.
+  it('shows a launch seed over the repeated old done, then the host result', () => {
+    const store = idleAfterTurn()
+    store
+      .getState()
+      .setAgentStatus(PANE_KEY, { state: 'working', prompt: 'next', agentType: 'claude' })
+
+    applyFrame(store, hostFrame('done', NOW - 1_000))
+    expect(store.getState().agentStatusByPaneKey.get(PANE_KEY)?.state).toBe('working')
+
+    applyFrame(store, hostFrame('done', NOW - 100, { prompt: 'next' }))
+    expect(store.getState().agentStatusByPaneKey.get(PANE_KEY)?.state).toBe('done')
+  })
+
+  // A later idle title renews the host's done row but keeps its evidence time.
+  it('ends a launch seed when the host renews its done without new evidence', () => {
+    const store = idleAfterTurn()
+    store
+      .getState()
+      .setAgentStatus(PANE_KEY, { state: 'working', prompt: 'next', agentType: 'claude' })
+
+    applyFrame(store, hostFrame('done', NOW - 100, { evidenceObservedAt: NOW - 1_000 }))
+    expect(store.getState().agentStatusByPaneKey.get(PANE_KEY)?.state).toBe('done')
+  })
+
   // The host's frame after a quit, as its projection builds it for a pane whose user typed
   // `claude` (no launch agent): it names the session but no agent.
   const typedQuitFrame = (fields: Partial<AgentStatusEntry> = {}) =>

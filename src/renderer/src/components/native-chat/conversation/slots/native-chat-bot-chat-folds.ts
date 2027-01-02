@@ -16,11 +16,16 @@ import {
   nativeChatBotNoteAskedItems,
   type NativeChatBotAskedItem
 } from '#shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
+import { nativeChatBotCardOf } from '#shared/native-chat/bot-cards/native-chat-bot-card-kind'
+import { nativeChatNoticeBlock } from '#shared/native-chat/transcript/notices/native-chat-notice'
 import { NATIVE_CHAT_ONE_LINE_ROW_PX } from '../../viewport/virtualization/native-chat-row-height-estimate'
 import { nativeChatBotFoldDisclosureKey } from '../../messages/disclosure/native-chat-disclosure-keys'
 import { nativeChatMessageSlotHeight } from './native-chat-message-slot-height'
 import { timedSlotMessages } from './native-chat-timed-slot-messages'
-import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
+import {
+  createNativeChatCutZoneCursor,
+  type NativeChatTranscriptSlotsInput
+} from './native-chat-transcript-input'
 import type {
   NativeChatMessageSlot,
   NativeChatTranscriptSlot
@@ -49,6 +54,13 @@ function failedWorker(
   )
 }
 
+/** Kept out of folds: a request to a bot must mount to read its answer. */
+function isRequestToBot(message: NativeChatMessage): boolean {
+  const notice = nativeChatNoticeBlock(message.blocks)
+  const card = notice && nativeChatBotCardOf(notice)
+  return card?.kind === 'botRequest' && !card.value.client
+}
+
 /** A drawn background update with nothing of its own around it (a bar, a diff, a receipt). */
 function nativeChatSlotIsBotUpdate(
   slot: NativeChatTranscriptSlot,
@@ -75,7 +87,8 @@ function nativeChatSlotIsBotUpdate(
   const kind = nativeChatBotChatRowKind(message)
   return (
     (kind === 'update' || (kind === 'ask' && resolvedAskMessageIds?.has(message.id) === true)) &&
-    !failedWorker(message, workers)
+    !failedWorker(message, workers) &&
+    !isRequestToBot(message)
   )
 }
 
@@ -126,6 +139,7 @@ export function nativeChatGroupedSlots(
     | 'resolvedAskMessageIds'
     | 'timedRows'
     | 'unfoldBotUpdates'
+    | 'paintedCut'
   >
 ): NativeChatTranscriptSlot[] {
   const withQuestions = slots.map((slot) => {
@@ -210,10 +224,16 @@ function nativeChatBotChatFolds(
     foldedRequestMail,
     resolvedAskMessageIds,
     unfoldBotUpdates,
-    typography
+    typography,
+    paintedCut
   }: Pick<
     NativeChatTranscriptSlotsInput,
-    'timedRows' | 'foldedRequestMail' | 'resolvedAskMessageIds' | 'unfoldBotUpdates' | 'typography'
+    | 'timedRows'
+    | 'foldedRequestMail'
+    | 'resolvedAskMessageIds'
+    | 'unfoldBotUpdates'
+    | 'typography'
+    | 'paintedCut'
   > = {}
 ): NativeChatTranscriptSlot[] {
   const timedAnchors = timedRows?.length
@@ -287,7 +307,21 @@ function nativeChatBotChatFolds(
     }
     members = []
   }
+  const cutZone = createNativeChatCutZoneCursor(paintedCut)
+  let activeZone: number | undefined
   for (const slot of slots) {
+    if (cutZone && slot.kind === 'message') {
+      const zone = cutZone((slot.message.mergedEvents?.at(-1) ?? slot.message).journalPosition)
+      if (zone !== undefined) {
+        if (activeZone !== undefined && zone !== activeZone) {
+          flush()
+          settleRun()
+          last = covered = undefined
+          crossed = false
+        }
+        activeZone = zone
+      }
+    }
     if (
       nativeChatSlotIsBotUpdate(slot, workers, resolvedAskMessageIds) &&
       !timedAnchors.has(slot.message.id)

@@ -1,4 +1,5 @@
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { decodeBase64Bytes } from '#shared/text/base64-bytes'
 import type { RuntimeHostStatusSnapshot } from '#shared/remote-runtime/host-status/runtime-host-status'
 import {
   JIRA_IMAGE_MAX_BYTES,
@@ -14,7 +15,6 @@ import {
   onRuntimeEnvironmentRevisionsChanged
 } from '../rpc/environment-revisions/runtime-environment-revision'
 import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
-import { decodeBase64Bytes } from '@/lib/base64-bytes'
 
 const MAX_CACHE_BYTES = 24 * 1024 * 1024
 const MAX_CACHE_ENTRIES = 96

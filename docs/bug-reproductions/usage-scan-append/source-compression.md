@@ -19,7 +19,7 @@ Small caches stay plain. Compression is kept only when smaller than this PR's pl
 Reproduce:
 
 ```bash
-ORCA_BACKGROUND_LAUNCH=1 node config/scripts/claude-usage-source-compression-benchmark.mjs --usage-keys 16384 --maxima-pattern repeated --rounds 6
-ORCA_BACKGROUND_LAUNCH=1 node config/scripts/claude-usage-source-compression-benchmark.mjs --usage-keys 100000 --maxima-pattern unique --rounds 6
-ORCA_BACKGROUND_LAUNCH=1 node config/scripts/claude-usage-source-compression-benchmark.mjs --usage-keys 100000 --maxima-pattern varied --rounds 6
+ORCA_BACKGROUND_LAUNCH=1 node config/scripts/performance/claude-usage/claude-usage-source-compression-benchmark.mjs --usage-keys 16384 --maxima-pattern repeated --rounds 6
+ORCA_BACKGROUND_LAUNCH=1 node config/scripts/performance/claude-usage/claude-usage-source-compression-benchmark.mjs --usage-keys 100000 --maxima-pattern unique --rounds 6
+ORCA_BACKGROUND_LAUNCH=1 node config/scripts/performance/claude-usage/claude-usage-source-compression-benchmark.mjs --usage-keys 100000 --maxima-pattern varied --rounds 6
 ```

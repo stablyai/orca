@@ -1,5 +1,5 @@
 // The top of a shared agent's page and the line it shows while its owner's computer is away.
-import { Pressable, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import { ChevronLeft, CloudOff, Lock } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
@@ -9,58 +9,39 @@ import type { SharedBotHostView } from '#shared/bots/shared-with-me/shared-bot-h
 import { NavBar } from '../../components/nav-bar/NavBar'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { pressedStyle, spacing, typography } from '../../theme/mobile-theme'
+import { spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MobileBotAvatar } from '../avatars/MobileBotAvatar'
-import { StatusDot } from '../../components/feedback/StatusDot'
-import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
 
 export function MobileSharedAgentNavBar({
   name,
   avatar,
   subtitle,
+  state,
   onBack,
-  labeledBack = false,
-  trailing,
-  link
+  trailing
 }: {
   name: string
   /** Null while nothing says who it is. */
   avatar: MobileBotAvatarSource | null
   subtitle?: string
+  /** Ends the subtitle and stays when that is cut. */
+  state?: string
   onBack: () => void
-  /** "‹ Bots", where Back returns to the list; a chat's Back is the bare chevron. */
-  labeledBack?: boolean
   trailing?: React.ReactNode
-  /** The dot beside the subtitle: whether the agent's host is reachable now. */
-  link?: ConnectionState
 }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
   return (
     <NavBar
       leading={
-        labeledBack ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('bots.shared.back', 'Back to bots')}
-            hitSlop={8}
-            onPress={onBack}
-            style={({ pressed }) => [styles.back, pressed && pressedStyle]}
-          >
-            <ChevronLeft size={24} color={colors.accentBlue} />
-            <Text style={styles.backText}>{t('bots.shared.backLabel', 'Bots')}</Text>
-          </Pressable>
-        ) : (
-          <NavBarButton
-            icon={ChevronLeft}
-            accessibilityLabel={t('bots.shared.back', 'Back to bots')}
-            onPress={onBack}
-          />
-        )
+        <NavBarButton
+          icon={ChevronLeft}
+          accessibilityLabel={t('bots.shared.back', 'Back to bots')}
+          onPress={onBack}
+        />
       }
       trailing={trailing}
       center={
@@ -72,11 +53,11 @@ export function MobileSharedAgentNavBar({
             </Text>
           </View>
           {subtitle ? (
-            <View style={styles.titleRow}>
-              {link ? <StatusDot state={link} /> : null}
-              <Text style={styles.subtitle} numberOfLines={1}>
+            <View style={styles.subtitleRow}>
+              <Text style={[styles.subtitle, styles.cut]} numberOfLines={1}>
                 {subtitle}
               </Text>
+              {state ? <Text style={styles.subtitle}>{`\u00a0· ${state}`}</Text> : null}
             </View>
           ) : null}
         </View>
@@ -139,7 +120,6 @@ export function MobileSharedAgentUnavailable({
     <View style={[styles.screen, { paddingTop: insets.top }]}>
       <MobileSharedAgentNavBar
         name={title}
-        labeledBack
         avatar={
           title
             ? mobileBotAvatarSource(
@@ -184,6 +164,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   backText: { fontSize: 17, color: colors.accentBlue },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   title: { fontSize: 16, fontWeight: '600', color: colors.textPrimary },
+  subtitleRow: { flexDirection: 'row', maxWidth: '100%' },
+  cut: { flexShrink: 1 },
   subtitle: { fontSize: typography.metaSize, color: colors.textSecondary },
   offline: {
     flexDirection: 'row',

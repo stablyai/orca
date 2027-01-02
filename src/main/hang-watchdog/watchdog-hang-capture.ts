@@ -13,7 +13,7 @@ const PRELOAD_DELAY_MS = 30_000
 let preloaded: { native: NativeCaptureModule; host: ProcessHostModule } | null = null
 
 /** Loads capture code early: a module load during a hang needs the disk and thread pool main may be blocking. */
-export function preloadHangCaptureModules(): ReturnType<typeof setTimeout> {
+function preloadHangCaptureModules(): ReturnType<typeof setTimeout> {
   const timer = setTimeout(() => {
     // Enrichment runs everywhere; the native sample (and its process host) is macOS-only, so load it only there.
     void import('./hang-incident-snapshot').catch(() => {})

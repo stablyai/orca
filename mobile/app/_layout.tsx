@@ -43,7 +43,7 @@ import { homeInView, homeReady, startHomeLaunch } from '../src/home/home-launch'
 import { APP_PAGE_RECORD_KEY } from '../src/mobile-web-shell/app-page/app-page-record'
 import { usePairingLinks } from '../src/navigation/use-pairing-links'
 import { readWorkspaceRouteExecutionHost } from '../src/navigation/route-param-reader'
-import { consumeInitialLaunchIntent } from '../src/navigation/initial-launch-intent'
+import { takeLaunchNotification } from '../src/navigation/initial-launch-intent'
 import { recoverMobileRelayPairing } from '../src/pairing/mobile-relay-pairing-recovery'
 import { appUpdateChecker, isRetiredGithubAndroidApp } from '../src/app-update/app-update-runtime'
 import { phoneAccount } from '../src/account/phone-account'
@@ -80,6 +80,9 @@ export function ErrorBoundary(props: ErrorBoundaryProps) {
   // Root layout is unmounted when this fallback renders, so retrying remounts the Stack at Home.
   return <NativeScreenRecovery {...props} onHome={() => void props.retry()} />
 }
+
+// A link that starts the app opens over Home, so Back goes there and not out of the app.
+export const unstable_settings = { anchor: 'index' }
 
 // Keep splash visible until React content is ready to avoid a blank frame.
 SplashScreen.preventAutoHideAsync()
@@ -259,9 +262,7 @@ export default function RootLayout() {
       }
     }
 
-    const initialResponse = consumeInitialLaunchIntent('notification')
-      ? getInitialNotificationResponse()
-      : null
+    const initialResponse = takeLaunchNotification() ? getInitialNotificationResponse() : null
     if (initialResponse) {
       void handleNotificationResponse(initialResponse)
     }

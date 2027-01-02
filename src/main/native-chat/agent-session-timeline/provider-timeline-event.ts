@@ -64,7 +64,7 @@ export type ProviderTimelineEvent =
       join?: ProviderTimelineJoin
     }
   /** Mint a turn ID only when the provider supplies none. */
-  | { type: 'turn.open'; turn?: string; at: number }
+  | { type: 'turn.open'; turn?: string; at: number; originCallIds?: string[] }
   /** Settle residual work even for ended turns; preserve their verdict and newer turns’ text/activity. */
   | {
       type: 'turn.end'
@@ -88,6 +88,8 @@ export type ProviderTimelineEvent =
       type: 'item.update'
       item: string
       body: ProviderTimelineItemBody
+      /** Progress on a running call can arrive between chunks of the same anonymous message. */
+      keepsOpenText?: true
       /** ACP startup retries a lost-session warning by visible semantic identity. */
       lossWarning?: true
     } & Produced &
@@ -100,6 +102,8 @@ export type ProviderTimelineEvent =
   | ({
       type: 'text.delta'
       item: ProviderTimelineTextItem
+      /** An intervening message ended this anonymous stream without a channel switch. */
+      startsMessage?: true
       channel: ProviderTimelineTextChannel
       text: string
     } & Produced &
@@ -130,7 +134,14 @@ export type ProviderTimelineEvent =
       turn?: string
     }
   /** Unmodeled traffic uses the bounded fallback row. */
-  | ({ type: 'provider.frame'; frameKind: string; payload: unknown } & Produced & Joined)
+  | ({
+      type: 'provider.frame'
+      frameKind: string
+      payload: unknown
+      /** Content of a running call's progress, which can arrive inside an anonymous message. */
+      keepsOpenText?: true
+    } & Produced &
+      Joined)
   /** Record only host-provable session-end outcomes. */
   | {
       type: 'session.ended'

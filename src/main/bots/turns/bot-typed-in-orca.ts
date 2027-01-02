@@ -120,8 +120,8 @@ export function typedOnAnotherDevice(item: Pick<AgentJournalRenderItem, 'body'>)
 
 /** Who typed a message in a shared agent's chat, as the host stamped it: the owner (at the host's own
  *  window, or on a paired device of their own account), or a teammate the agent is shared with (their
- *  share device's account); null for anyone else and for messages from before stamps. The one reading
- *  of a message's typist for whom it asks as. */
+ *  share device's account; on a bot with a team, one who lost it since too); null for anyone else and
+ *  for messages from before stamps. The one reading of a message's typist for whom it asks as. */
 export function botMessageTypist(
   bot: Pick<Bot, 'shares'> | null,
   typedBy: AgentJournalTypedBy | undefined
@@ -131,7 +131,8 @@ export function botMessageTypist(
     return 'owner'
   }
   const accountId = typedBy?.by === 'device' && typedBy.own !== true ? typedBy.accountId : undefined
-  return bot && accountId && botHomeOpenable(bot, { accountId })
+  const theirs = typedBy?.by === 'device' && typedBy.share === true
+  return bot && accountId && (theirs || botHomeOpenable(bot, { accountId }))
     ? botShareAskerOf(bot, accountId)
     : null
 }

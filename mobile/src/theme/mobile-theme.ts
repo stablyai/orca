@@ -18,6 +18,8 @@ const darkColors = {
   // Sheets sit a step above the screen, their groups a step above the sheet (the desktop's sidebar and secondary).
   sheetSurface: '#171717',
   sheetGroup: '#262626',
+  // A whole screen of a sheet's own groups (MCP servers, a bot's panel).
+  panelPage: '#171717',
   // A page of grouped rows (Settings): the screen's own black in dark.
   groupedPage: '#0a0a0a',
   // A translucent grey that reads on any surface: off switches, and chips or picked segments on a sheet group.
@@ -75,6 +77,10 @@ const darkColors = {
   onCreateActionFill: '#ffffff',
 
   accentBlue: '#3276f2',
+  // iOS's switch green, off track and knob.
+  switchOn: '#30d158',
+  switchOff: 'rgba(120, 120, 128, 0.36)',
+  switchKnob: '#ffffff',
   // White text preserves contrast on saturated accent fills.
   onAccent: '#ffffff',
 
@@ -129,6 +135,11 @@ const darkColors = {
   // Desktop's `--chat-diff-*`: decoration mixed toward foreground for tinted rows.
   chatDiffAdded: '#a5ccac',
   chatDiffRemoved: '#d68273',
+  // Desktop's `--diff-*-background` and `--diff-*-emphasis`, for a bot's changed lines.
+  textDiffAddedBg: 'rgba(129, 184, 139, 0.16)',
+  textDiffRemovedBg: 'rgba(199, 78, 57, 0.18)',
+  textDiffAddedWord: 'rgba(129, 184, 139, 0.2)',
+  textDiffRemovedWord: 'rgba(199, 78, 57, 0.2)',
 
   // GitHub's Primer dark syntax palette (prettylights); type is its built-in orange, tag covers keys and tag names.
   syntaxComment: '#8b949e',
@@ -158,6 +169,7 @@ const lightColors: MobilePalette = {
   sheetSurface: '#f5f5f5',
   sheetGroup: '#ffffff',
   // Grey under white groups, as iOS does; on white the groups vanish.
+  panelPage: '#f5f5f5',
   groupedPage: '#f5f5f5',
   translucentFill: 'rgba(120, 120, 128, 0.16)',
   composerSurface: '#ffffff',
@@ -197,6 +209,9 @@ const lightColors: MobilePalette = {
   onCreateActionFill: '#ffffff',
 
   accentBlue: '#225be3',
+  switchOn: '#34c759',
+  switchOff: 'rgba(120, 120, 128, 0.22)',
+  switchKnob: '#ffffff',
   onAccent: '#ffffff',
 
   statusGreen: '#147638',
@@ -235,6 +250,10 @@ const lightColors: MobilePalette = {
   diffFoldText: '#0969da',
   chatDiffAdded: '#415a0b',
   chatDiffRemoved: '#7c0808',
+  textDiffAddedBg: 'rgba(88, 124, 12, 0.13)',
+  textDiffRemovedBg: 'rgba(173, 7, 7, 0.11)',
+  textDiffAddedWord: 'rgba(88, 124, 12, 0.15)',
+  textDiffRemovedWord: 'rgba(173, 7, 7, 0.15)',
 
   // GitHub's Primer light syntax palette (prettylights).
   syntaxComment: '#59636e',
@@ -250,7 +269,30 @@ const lightColors: MobilePalette = {
   terminalBg: '#1a1b26'
 }
 
-const palettes: Record<MobileColorScheme, MobilePalette> = { dark: darkColors, light: lightColors }
+let palettes: Record<MobileColorScheme, MobilePalette> = { dark: darkColors, light: lightColors }
+
+/**
+ * The iPhone Duo shows two pages and its side strip at once, so there every page stands on one ground.
+ * Called before the first render: styles built from a palette are kept.
+ */
+export function applyOneGround(): void {
+  palettes = {
+    dark: {
+      ...darkColors,
+      chatCanvas: darkColors.bgBase,
+      panelPage: darkColors.bgBase,
+      markdownCodeBlockOnChat: '#151515'
+    },
+    // As in dark, grey groups on the page's own ground, or a grey list stands beside a white chat.
+    light: {
+      ...lightColors,
+      groupedPage: lightColors.bgBase,
+      panelPage: lightColors.bgBase,
+      sheetSurface: lightColors.bgBase,
+      sheetGroup: lightColors.bgRaised
+    }
+  }
+}
 
 export function paletteForScheme(scheme: MobileColorScheme): MobilePalette {
   return palettes[scheme]
@@ -297,9 +339,18 @@ export const layout = {
   groupInset: spacing.lg
 } as const
 
-// Three shape types: one radius for what you tap, one for what holds content, and concentric nesting.
+// Shapes by role, on iOS 27's measurements where it has the same part, and concentric nesting.
 export const radii = {
-  /** Everything you tap: buttons, icon buttons, text fields, pickers, segmented controls, key caps. */
+  /** Every button with a label or an icon: a capsule, as wide as its words. */
+  button: 999,
+  /** Rows on one surface, as in Settings. */
+  group: 26,
+  /** A dropdown menu. */
+  menu: 32,
+  /** A sheet shorter than the screen, and an alert. */
+  sheet: 38,
+  alert: 34,
+  /** Square things you tap or type in: multi-line fields, key caps, small tiles. */
   control: 12,
   /** Labels and round buttons: badges, chips, status pills, dots, avatars, and the composer's own buttons. */
   pill: 999,
@@ -321,7 +372,7 @@ export function concentricRadius(parentRadius: number, inset: number): number {
 // One size, leading and weight per text role; colour stays at the call site. rowTitle's weight comes from the row.
 export const type = {
   pageTitle: { fontSize: 25, lineHeight: 31, fontWeight: '700', letterSpacing: -0.3 },
-  homeTabTitle: { fontSize: 23, lineHeight: 27, fontWeight: '600', letterSpacing: -0.35 },
+  homeTabTitle: { fontSize: 28, lineHeight: 34, fontWeight: '700', letterSpacing: -0.4 },
   detailTitle: { fontSize: 19, lineHeight: 25, fontWeight: '600', letterSpacing: -0.2 },
   navTitle: { fontSize: 17, lineHeight: 21, fontWeight: '600' },
   navSubtitle: { fontSize: 13, lineHeight: 17, fontWeight: '400' },
@@ -329,9 +380,10 @@ export const type = {
   navAction: { fontSize: 17, lineHeight: 21, fontWeight: '400' },
   sectionHeader: { fontSize: 14, lineHeight: 19, fontWeight: '500' },
   sectionHeaderProminent: { fontSize: 17, lineHeight: 23, fontWeight: '600' },
-  rowTitle: { fontSize: 16, lineHeight: 21 },
-  rowSubtitle: { fontSize: 14, lineHeight: 19, fontWeight: '400' },
-  rowValue: { fontSize: 16, lineHeight: 21, fontWeight: '400' },
+  /** iOS's body and subheadline, as its own lists use. */
+  rowTitle: { fontSize: 17, lineHeight: 22 },
+  rowSubtitle: { fontSize: 15, lineHeight: 20, fontWeight: '400' },
+  rowValue: { fontSize: 17, lineHeight: 22, fontWeight: '400' },
   meta: { fontSize: 13, lineHeight: 17, fontWeight: '400', fontVariant: ['tabular-nums'] },
   body: { fontSize: 16, lineHeight: 23, fontWeight: '400' },
   chatBody: { fontSize: 17, lineHeight: 24, fontWeight: '400' },
@@ -344,8 +396,9 @@ export const type = {
   footnote: { fontSize: 14, lineHeight: 19, fontWeight: '400' },
   badge: { fontSize: 11, lineHeight: 13, fontWeight: '600', letterSpacing: 0.1 },
   countBadge: { fontSize: 12, lineHeight: 16, fontWeight: '500', fontVariant: ['tabular-nums'] },
-  tabLabel: { fontSize: 11, lineHeight: 13, fontWeight: '500' },
-  button: { fontSize: 16, lineHeight: 21, fontWeight: '600' },
+  /** Measured on iOS 27's own tab bar. */
+  tabLabel: { fontSize: 10, lineHeight: 12, fontWeight: '600', letterSpacing: 0.1 },
+  button: { fontSize: 17, lineHeight: 22, fontWeight: '600' },
   buttonCompact: { fontSize: 14, lineHeight: 19, fontWeight: '600' },
   /** Placeholders take the same role. */
   field: { fontSize: 17, lineHeight: 23, fontWeight: '400' },

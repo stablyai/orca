@@ -2,7 +2,9 @@
 import type {
   WslHostFailedStep,
   WslHostFailureReason,
-  WslHostHang
+  WslSharedServerKind,
+  WslHostHang,
+  WslHostWslError
 } from './wsl-host-failure-reason'
 import type { WslHostCopyParams } from './wsl-host-failure-copy'
 import type { OrcadManagedPastLiveTerminals } from '../orcad-lifecycle/orcad-managed-runtime'
@@ -174,6 +176,9 @@ export type WslHostAddResult =
       failureReason?: WslHostFailureReason
       failedStep?: WslHostFailedStep
       hang?: WslHostHang
+      wslError?: WslHostWslError
+      /** Only with `ssh-managed`, for telemetry. */
+      sharedServer?: WslSharedServerKind
       /** The full error behind a coded `message`, for Details and Copy. */
       failureDetail?: string
       /** As WslHostStatus's: adding again with `setAsideLeftovers` may get past it. */

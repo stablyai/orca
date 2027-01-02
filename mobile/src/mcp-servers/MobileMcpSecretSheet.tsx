@@ -1,5 +1,5 @@
 // Re-enter headers or an environment value for an unreadable server, saving via mcpServers.update.
-import { useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import { Plus } from 'lucide-react-native'
 import type { BotToolDetails, BotToolInput } from '#shared/bot-tools'
 import { createNonSecureContextUuid as createUuid } from '#shared/identifiers/non-secure-context-uuid'
@@ -29,13 +29,25 @@ function HttpRecoveryHeadersEditor(props: {
   saving?: boolean
   onClose: () => void
   onSave: (config: BotToolInput) => void
+  onUnsavedChange: (unsaved: boolean) => void
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const [headers, setHeaders] = useState<RecoveryHeader[]>(() =>
     initialRecoveryHeaders(props.server, props.details)
   )
+  const [startKeys] = useState(() => headers.map((header) => header.key))
   const [editing, setEditing] = useState<{ index: number | null } | null>(null)
+  const [editingUnsaved, setEditingUnsaved] = useState(false)
+  const { onUnsavedChange } = props
+  const unsaved =
+    editingUnsaved ||
+    headers.length !== startKeys.length ||
+    headers.some((header, index) => header.key !== startKeys[index] || header.value !== '')
+  useLayoutEffect(() => {
+    onUnsavedChange(unsaved)
+    return () => onUnsavedChange(false)
+  }, [onUnsavedChange, unsaved])
 
   useBackClaim(() => {
     if (editing !== null) {
@@ -59,6 +71,7 @@ function HttpRecoveryHeadersEditor(props: {
     const row = index === null ? null : headers[index]
     return (
       <MobileBotToolValuePage
+        onUnsavedChange={setEditingUnsaved}
         title={t('mcpServers.header', 'Header')}
         initial={[row?.key ?? '', row?.value ?? '']}
         fields={([currentKey]) => [
@@ -151,11 +164,13 @@ function HttpRecoveryHeadersEditor(props: {
         title={t('mcpServers.headers', 'Headers')}
         leading={{
           label: t('common.cancel', 'Cancel'),
+          symbol: 'close',
           onPress: props.onClose,
           disabled: props.saving
         }}
         trailing={{
           label: t('common.save', 'Save'),
+          symbol: 'check',
           onPress: save,
           disabled: !canSave,
           busy: props.saving
@@ -212,6 +227,7 @@ export function MobileMcpSecretSheet(props: {
   const t = useMobileTranslation()
   const detailsServer = props.details?.server
   const isHttp = detailsServer !== undefined && 'url' in detailsServer
+  const [unsaved, setUnsaved] = useState(false)
   const handleClose = () => {
     if (!props.saving) {
       props.onClose()
@@ -220,7 +236,7 @@ export function MobileMcpSecretSheet(props: {
   return (
     <BottomDrawer
       visible={props.initialKey !== null}
-      dismissible={!props.saving}
+      dismissible={!props.saving && !unsaved}
       onClose={handleClose}
     >
       {props.initialKey !== null && props.details ? (
@@ -231,12 +247,14 @@ export function MobileMcpSecretSheet(props: {
             saving={props.saving}
             onClose={handleClose}
             onSave={props.onSave}
+            onUnsavedChange={setUnsaved}
           />
         ) : (
           <MobileBotToolValuePage
             title={t('mcpServers.envVar', 'Environment variable')}
             initial={[props.initialKey, '']}
             busy={props.saving}
+            onUnsavedChange={setUnsaved}
             fields={() => [
               {
                 label: t('mcpServers.envName', 'Name'),

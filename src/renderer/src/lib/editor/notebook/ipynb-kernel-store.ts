@@ -183,13 +183,13 @@ export function useNotebookKernelState(filePath: string) {
 }
 
 export function useCellRun(
-  filePath: string,
+  filePath: string | null,
   key: string
 ): { run: CellRun | undefined; queued: boolean } {
   return useStore(
     store,
     useShallow((state) => {
-      const session = state.sessions[filePath] ?? IDLE_SESSION
+      const session = state.sessions[filePath ?? ''] ?? IDLE_SESSION
       return { run: session.runs[key], queued: session.queue.some((cell) => cell.key === key) }
     })
   )
@@ -201,11 +201,11 @@ export function uncommittedRuns(session: NotebookKernelSession): [string, CellRu
 }
 
 /** Runs to write now; display updates alone wait until the kernel goes idle. */
-export function useUncommittedRunKeys(filePath: string): string[] {
+export function useUncommittedRunKeys(filePath: string | null): string[] {
   return useStore(
     store,
     useShallow((state) => {
-      const session = state.sessions[filePath] ?? IDLE_SESSION
+      const session = state.sessions[filePath ?? ''] ?? IDLE_SESSION
       const runs = uncommittedRuns(session)
       // Why: a display can update many times a second, and each write rebuilds the whole document.
       return runs.some(([, run]) => !run.displays) || runningCellKey(session) === null

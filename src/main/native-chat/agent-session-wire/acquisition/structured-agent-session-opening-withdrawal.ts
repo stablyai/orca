@@ -9,6 +9,8 @@ import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-s
 import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import type { StructuredAgentSessionCreateOptions } from './structured-agent-session-create-options'
 
+type OpeningJournal = Pick<AgentSessionJournal, 'resolveDispatch' | 'reads' | 'queuedMessages'>
+
 const withheld = new Set<string>()
 
 /** An opening message its caller refused at delivery; delivery never selects it. */
@@ -39,7 +41,7 @@ function refusedOpeningMessage(
 }
 
 async function withdrawOpeningMessage(
-  journal: Pick<AgentSessionJournal, 'resolveDispatch' | 'reads'>,
+  journal: OpeningJournal,
   clientMessageId: string,
   fence: number,
   /** Called before rethrowing when the withdrawal could not be saved. */
@@ -47,6 +49,8 @@ async function withdrawOpeningMessage(
 ): Promise<void> {
   try {
     if ((await journal.reads.submission(clientMessageId))?.dispatchState !== 'pending') {
+      // A pause may have kept it as a waiting card.
+      await journal.queuedMessages.withdraw([clientMessageId])
       return
     }
     await journal.resolveDispatch({
@@ -65,7 +69,7 @@ async function withdrawOpeningMessage(
 /** Registers the new chat once its opening message is settled: at once, with nothing awaited, when
  *  it is kept; after its withdrawal when it is refused. */
 export function settleOpeningThenRegister(
-  journal: Pick<AgentSessionJournal, 'resolveDispatch' | 'reads'>,
+  journal: OpeningJournal,
   options: Pick<StructuredAgentSessionCreateOptions, 'firstMessage' | 'beforeDelivery'>,
   fence: number,
   failed: () => void,

@@ -3,6 +3,7 @@ import { TrailingNode } from '@tiptap/extensions'
 import { isHistoryTransaction, undoDepth } from '@tiptap/pm/history'
 import { Fragment, type Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey, Transaction, type EditorState } from '@tiptap/pm/state'
+import { getPageTitleSerializationSlice } from './rich-markdown-placeholder'
 
 type TrailingParagraph = {
   node: ProseMirrorNode | null
@@ -158,13 +159,18 @@ function withoutEdgeBreaks(node: ProseMirrorNode): ProseMirrorNode {
   return start > 0 || end !== -1 ? node.cut(start, end === -1 ? text.length : end) : node
 }
 
-/** What gets saved: no trailing scaffold, and no breaks that a file cannot hold. */
+/** What gets saved: no trailing scaffold, no empty visual page-title slot, and no breaks that a file cannot hold. */
 export function getRichMarkdownSerializationDocument(editor: Editor): ProseMirrorNode {
   const document = editor.state.doc
   const synthetic = readTrailingScaffold(editor.state)
+  const endPos = synthetic ? document.content.size - synthetic.nodeSize : document.content.size
+  const slice = getPageTitleSerializationSlice(editor.state, endPos)
+  if (slice?.empty) {
+    return document.type.createAndFill() ?? document.copy(Fragment.empty)
+  }
   return withoutEdgeBreaks(
-    synthetic
-      ? document.copy(document.content.cut(0, document.content.size - synthetic.nodeSize))
+    slice || synthetic
+      ? document.copy(document.content.cut(slice?.start ?? 0, slice?.end ?? endPos))
       : document
   )
 }

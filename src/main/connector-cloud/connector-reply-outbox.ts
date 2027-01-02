@@ -119,8 +119,10 @@ export function replyEventsOf(rows: readonly Filled[]): ConnectorReplyEvent[] {
     if (!first || !conversation) {
       continue
     }
-    const { answerDeliveryId, outcome, prose, failure, links, tookMs, turnStartedAt, toolsRan } =
-      first.fill
+    const { answerDeliveryId, prose, failure, links, tookMs, turnStartedAt, toolsRan } = first.fill
+    const note = isSystemNote(first.fill)
+    // The cloud posts words only for an answer.
+    const outcome = note ? 'answered' : first.fill.outcome
     // Each event names the answer's own delivery among its ids.
     const others = group.map((row) => row.deliveryId).filter((id) => id !== answerDeliveryId)
     const room = CONNECTOR_CLIENT_LIMITS.maxReplyDeliveryIds - 1
@@ -137,7 +139,7 @@ export function replyEventsOf(rows: readonly Filled[]): ConnectorReplyEvent[] {
         ...(outcome === 'answered' && tookMs ? { tookMs } : {}),
         ...(turnStartedAt === undefined ? {} : { turnId: turnStartedAt }),
         ...(outcome === 'no_answer' && toolsRan ? { toolsRan } : {}),
-        ...(isSystemNote(first.fill) ? { systemNote: true as const } : {})
+        ...(note ? { systemNote: true as const } : {})
       })
     }
   }
@@ -213,13 +215,16 @@ export class ConnectorReplyOutbox {
       return this.running
     }
     this.running = (async () => {
-      do {
-        this.again = false
-        await this.drainOnce()
-      } while (this.again && !this.retired)
-    })().finally(() => {
-      this.running = null
-    })
+      try {
+        do {
+          this.again = false
+          await this.drainOnce()
+        } while (this.again && !this.retired)
+      } finally {
+        // In the same step as the last check: a call after it starts a new drain.
+        this.running = null
+      }
+    })()
     return this.running
   }
 
@@ -315,7 +320,7 @@ export class ConnectorReplyOutbox {
           conversation,
           turnId: turnStartedAt ?? filledAt,
           text:
-            outcome === 'answered' && prose
+            (outcome === 'answered' || isSystemNote(row.fill)) && prose
               ? prose
               : outcomeSentence(outcome, client.hostName(), toolsRan),
           answerDeliveryId
