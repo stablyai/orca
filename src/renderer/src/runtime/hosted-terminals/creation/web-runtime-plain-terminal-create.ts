@@ -2,7 +2,11 @@ import { errorMessage } from '#shared/errors/error-message'
 import { isMethodUnknown } from '#shared/older-versions/hosts-before'
 import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeMobileSessionCreateTerminalResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
-import { RuntimeRpcCallError, unwrapRuntimeRpcResult } from '@/runtime/rpc/calls/runtime-rpc-result'
+import {
+  isRuntimeRequestUnsent,
+  RuntimeRpcCallError,
+  unwrapRuntimeRpcResult
+} from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { captureRuntimeEnvironmentCall } from '@/runtime/web-session-tabs-sync/identity/web-runtime-session-environment'
 import type {
   CreateWebRuntimeSessionTerminalOnHostArgs,
@@ -43,10 +47,11 @@ export async function createPlainHostTerminal(
       response as RuntimeRpcResponse<RuntimeMobileSessionCreateTerminalResult>
     ).tab
   } catch (error) {
-    const refused =
-      error instanceof RuntimeRpcCallError &&
-      (isMethodUnknown(error) || REFUSED_BEFORE_CREATE_CODES.has(error.code))
-    throw refused
+    const neverCreated =
+      isRuntimeRequestUnsent(error) ||
+      (error instanceof RuntimeRpcCallError &&
+        (isMethodUnknown(error) || REFUSED_BEFORE_CREATE_CODES.has(error.code)))
+    throw neverCreated
       ? error
       : new TerminalCreateUnconfirmedError(errorMessage(error), { cause: error })
   }
