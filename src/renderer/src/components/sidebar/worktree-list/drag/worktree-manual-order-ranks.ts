@@ -15,7 +15,7 @@ function buildFallbackManualOrderUpdates(
   return updates
 }
 
-function mergeVisibleOrderIntoKnownOrder(
+export function mergeVisibleOrderIntoKnownOrder(
   knownIds: readonly string[],
   visibleOrder: readonly string[]
 ): string[] {
@@ -56,26 +56,28 @@ export function buildSparseManualOrderUpdates(args: {
   rankByWorktreeId?: ReadonlyMap<string, number>
   /** Current order of every known row, including filtered/collapsed rows. */
   allWorktreeIds: readonly string[]
+  /** Order for a full reindex when `orderedIds` alone cannot describe every group. */
+  fallbackOrder?: () => readonly string[]
   now: number
 }): Map<string, WorktreeManualOrderUpdate> {
+  const reindex = () =>
+    buildFallbackManualOrderUpdates(
+      args.fallbackOrder?.() ??
+        mergeVisibleOrderIntoKnownOrder(args.allWorktreeIds, args.orderedIds),
+      args.now
+    )
   const movedSet = new Set(args.movedIds)
   const orderedMovedIds = args.orderedIds.filter((id) => movedSet.has(id))
   if (orderedMovedIds.length === 0) {
     return new Map()
   }
   if (!args.rankByWorktreeId) {
-    return buildFallbackManualOrderUpdates(
-      mergeVisibleOrderIntoKnownOrder(args.allWorktreeIds, args.orderedIds),
-      args.now
-    )
+    return reindex()
   }
 
   // Materialize all known rows once if any lacks a durable rank; later drags can use sparse updates.
   if (args.allWorktreeIds.some((id) => getManualOrderRank(args.rankByWorktreeId!, id) === null)) {
-    return buildFallbackManualOrderUpdates(
-      mergeVisibleOrderIntoKnownOrder(args.allWorktreeIds, args.orderedIds),
-      args.now
-    )
+    return reindex()
   }
 
   const firstMovedIndex = args.orderedIds.findIndex((id) => movedSet.has(id))
@@ -87,16 +89,10 @@ export function buildSparseManualOrderUpdates(args: {
   const nextRanks: number[] = []
 
   if (beforeId !== undefined && beforeRank === null) {
-    return buildFallbackManualOrderUpdates(
-      mergeVisibleOrderIntoKnownOrder(args.allWorktreeIds, args.orderedIds),
-      args.now
-    )
+    return reindex()
   }
   if (afterId !== undefined && afterRank === null) {
-    return buildFallbackManualOrderUpdates(
-      mergeVisibleOrderIntoKnownOrder(args.allWorktreeIds, args.orderedIds),
-      args.now
-    )
+    return reindex()
   }
 
   if (beforeRank === null && afterRank === null) {
@@ -116,10 +112,7 @@ export function buildSparseManualOrderUpdates(args: {
     const gap = beforeRank - afterRank
     // Repeated sparse inserts can exhaust numeric gaps; reindex only when the gap is too dense.
     if (gap <= orderedMovedIds.length) {
-      return buildFallbackManualOrderUpdates(
-        mergeVisibleOrderIntoKnownOrder(args.allWorktreeIds, args.orderedIds),
-        args.now
-      )
+      return reindex()
     }
     const step = gap / (orderedMovedIds.length + 1)
     for (let index = 0; index < orderedMovedIds.length; index++) {

@@ -32,19 +32,30 @@ import type { WorktreeSidebarLineageDropTarget } from './row-state'
 import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { getDropFolderParentsInState } from '../../workspace-actions/parenting/use-eligible-folder-parents'
+import { folderRenderedInSourceSection, getDragGroupSectionKey } from './groups'
+import { isFolderLaneSectionKey } from '#shared/sidebar-list/folders/folder-workspace-occurrences'
+import type { HostSectionRow } from '#shared/sidebar-list/hosts/host-section-rows'
 
 export function useWorktreeLineageDropCommit(args: {
   repoMap: Map<string, Repo>
   worktreeMap: Map<string, Worktree>
   worktreeLineageById: Record<string, WorktreeLineage>
   getWorktreeDragGroups: () => readonly WorktreeDragGroup[]
+  sidebarRows: readonly HostSectionRow[]
   keepsParent: (identity: string, point: WorktreeReorderDropPoint | undefined) => boolean
   captureParentRetention: (
     point: WorktreeReorderDropPoint | undefined,
     parents: ReadonlySet<string>
   ) => WorktreeReorderDropPoint | undefined
 }) {
-  const { repoMap, worktreeMap, worktreeLineageById, getWorktreeDragGroups, keepsParent } = args
+  const {
+    repoMap,
+    worktreeMap,
+    worktreeLineageById,
+    getWorktreeDragGroups,
+    sidebarRows,
+    keepsParent
+  } = args
   const worktrees = useAllWorktrees()
   const parentIdentities = useAppStoreWithHostStatuses(selectSidebarLineageParentIdentities)
   const folderParentOf = useCallback(
@@ -56,6 +67,18 @@ export function useWorktreeLineageDropCommit(args: {
         : undefined
     },
     [parentIdentities]
+  )
+  /** The folder parent, when the dragged row's section shows it; Pinned can list the child alone. */
+  const shownFolderParentOf = useCallback(
+    (identity: string, sourceGroupKey: string) => {
+      const folder = folderParentOf(identity)
+      return folder !== undefined &&
+        (isFolderLaneSectionKey(getDragGroupSectionKey(sourceGroupKey)) ||
+          folderRenderedInSourceSection(sidebarRows, sourceGroupKey, folder))
+        ? folder
+        : undefined
+    },
+    [folderParentOf, sidebarRows]
   )
   // Why: the parent the sidebar nests the row under, so the keep check measures the rendered card.
   const workspaceParentOf = useCallback(
@@ -81,7 +104,7 @@ export function useWorktreeLineageDropCommit(args: {
       for (const copy of pickedCopies) {
         const identity = getWorktreeHostIdentity(copy)
         // Why: rows move after the reorder, so measure either parent kind's card before it.
-        const parent = folderParentOf(identity) ?? workspaceParentOf(identity)
+        const parent = shownFolderParentOf(identity, sourceGroupKey) ?? workspaceParentOf(identity)
         if (parent) {
           if (members === undefined) {
             members =
@@ -95,7 +118,7 @@ export function useWorktreeLineageDropCommit(args: {
       }
       return captureGeometry(point, parents)
     },
-    [captureGeometry, folderParentOf, getWorktreeDragGroups, workspaceParentOf]
+    [captureGeometry, getWorktreeDragGroups, shownFolderParentOf, workspaceParentOf]
   )
 
   /** The picked rows and the parent row, when the picker would offer that parent to every one. */
@@ -221,7 +244,7 @@ export function useWorktreeLineageDropCommit(args: {
       const rows = getReorderUnnestRows({
         pickedCopies: unnestArgs.pickedCopies ?? [],
         sourceGroupIdentities: sourceGroup.worktreeIds,
-        folderParentOf,
+        folderParentOf: (identity) => shownFolderParentOf(identity, unnestArgs.sourceGroupKey),
         workspaceParentOf,
         keepsParent: (parent) => keepsParent(parent, unnestArgs.dropPoint)
       }).flatMap((copy) => rowsByIdentity.get(getWorktreeHostIdentity(copy)) ?? [])
@@ -231,7 +254,7 @@ export function useWorktreeLineageDropCommit(args: {
         )
       }
     },
-    [keepsParent, folderParentOf, workspaceParentOf, getWorktreeDragGroups, worktrees]
+    [keepsParent, shownFolderParentOf, workspaceParentOf, getWorktreeDragGroups, worktrees]
   )
 
   return {
