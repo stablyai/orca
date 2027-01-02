@@ -36753,10 +36753,10 @@
       "ended": "「{{title}}」已不再與你分享。"
     },
     "sharedBotsCard": {
-      "memberLine": "現在你只能看到自己的聊天。機器人的擁有者可以給你更多權限。",
+      "memberLine": "現在你只能看到自己的聊天。bot 的擁有者可以給你更多權限。",
       "dismiss": "關閉",
-      "title": "共享機器人現在有權限設定了",
-      "line": "選擇誰可以查看所有聊天並變更機器人。",
+      "title": "共享 bot 現在有權限設定了",
+      "line": "選擇誰可以查看所有聊天並變更 bot。",
       "choose": "選擇"
     }
   },
@@ -38350,6 +38350,8 @@
     "couldNotLoadChanges": "無法載入已變更的檔案",
     "couldNotLoadChecks": "無法載入檢查",
     "couldNotLoadDescription": "無法載入描述",
+    "couldNotLoadLabels": "無法載入標籤",
+    "couldNotUpdateLabels": "無法更新標籤",
     "hiddenLines_other": "已隱藏 {{lines}} 行",
     "loadingChangedFiles": "正在載入已變更的檔案",
     "loadingChecks": "正在載入檢查",
@@ -38381,7 +38383,8 @@
     "linkCopied": "已複製連結",
     "notLinked": "這個 {{review}} 未連結至這個工作區。",
     "openedAt": "建立於 {{date}}",
-    "refreshing": "重新整理中…"
+    "refreshing": "重新整理中…",
+    "searchLabels": "搜尋標籤"
   },
   "announcements": {
     "dismiss": "關閉",

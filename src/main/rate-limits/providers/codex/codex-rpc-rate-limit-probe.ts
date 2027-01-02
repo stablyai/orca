@@ -12,6 +12,7 @@ import { armDeadlineAfterSpawn } from '../../../provider-process/provider-child'
 import { withMacTailscaleDnsHint } from '../../../network/macos-tailscale-dns-diagnostic'
 import { mapCodexRpcRateLimits, type RpcRateLimitsResponse } from './codex-rpc-rate-limit-mapper'
 import {
+  CODEX_RATE_LIMITED_ERROR,
   classifyCodexProbeContact,
   classifyCodexRpcErrorFailureKind,
   type CodexProbeContact
@@ -278,7 +279,11 @@ export async function readCodexRateLimitsViaRpc(
   const { message, missingBinary } = formatCodexRpcFailure(response, options.codexCommand)
   const failureKind =
     response.kind === 'rpc-error' ? classifyCodexRpcErrorFailureKind(response.message) : undefined
-  return codexRpcErrorResult(message, missingBinary ? 'unavailable' : 'error', failureKind)
+  return codexRpcErrorResult(
+    failureKind === 'rate-limited' ? CODEX_RATE_LIMITED_ERROR : message,
+    missingBinary ? 'unavailable' : 'error',
+    failureKind
+  )
 }
 
 export async function consumeCodexResetCreditViaRpc(
