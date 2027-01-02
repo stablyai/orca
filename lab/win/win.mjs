@@ -329,6 +329,21 @@ const hunt = async () => {
       if (d.missing) {
         r.looks = [[at(), d]]; await u.p.screenshot({ path: join(OUT, `hunt-${s}-${arm}.png`), timeout: 8000 }).catch(() => {})
         for (const wait of bad ? [1000, 5000] : [300, 700, 2000, 5000, 20000, 60000]) { await sleep(wait); r.looks.push([at(), look()]) }
+      } else if (process.env.CASE === 'load') {
+        // The failed session's own script from here on: 10 MB/s in the other tab while keys are typed.
+        r.step = 'load'; const f = join(LAB, `hunt-${s}-${arm}`), sent = () => { try { return Number(fs.readFileSync(f, 'utf8') || 0) } catch { return 0 } }
+        await u.pick(1); await u.type(`node ${join(import.meta.dirname, 'paced.cjs')} 10 ${f}`); await sleep(3000); await u.pick(0); await u.type('cls'); await sleep(500)
+        const a = sent(), t = Date.now(); r.ms = []
+        for (let i = 0; i < 60; i++) {
+          await u.p.evaluate(() => { const r = [...document.querySelectorAll('.xterm-rows')].find((x) => x.checkVisibility() && x.offsetParent), k = (globalThis.__k = { t: 0, v: 0 }); addEventListener('keydown', () => (k.t = performance.now()), { capture: true, once: true }); k.o = new MutationObserver(() => { if (k.t && !k.v) k.v = performance.now() - k.t }); k.o.observe(r, { childList: true, subtree: true, characterData: true }) })
+          await u.p.keyboard.press('x'); let v = 0
+          for (const end = Date.now() + 30000; !v && Date.now() < end; ) { await sleep(15); v = await u.p.evaluate(() => globalThis.__k.v) }
+          await u.p.evaluate(() => globalThis.__k.o.disconnect()); r.ms.push(v ? Math.round(v * 10) / 10 : -1); await sleep(70)
+        }
+        r.rate = Math.round(((sent() - a) / 1e6 / ((Date.now() - t) / 1000)) * 10) / 10; r.slowest = Math.max(...r.ms); if (r.ms.includes(-1)) r.undrawn = r.ms.filter((x) => x < 0).length
+        need(r.rate > 5, `the output did not run: ${r.rate} MB/s`)
+        const e = look(); if (e.pid !== d.pid) r.changed = e
+        await u.p.keyboard.press('Escape'); await u.pick(1); await u.p.keyboard.press('Control+c'); await sleep(1000)
       } else { await sleep(3000); const e = look(); if (e.pid !== d.pid) r.changed = e }
       r.step = 'end'
     } catch (e) { r.error = String(e.stack ?? e).slice(0, 1500); await o.page?.screenshot({ path: join(OUT, `hunt-${s}-${arm}.png`), timeout: 8000 }).catch(() => {}) }
@@ -336,7 +351,7 @@ const hunt = async () => {
       Object.assign(r, L.shellChains(procs(), o.main, o.ud.toLowerCase()))
       r.warned = await o.page.getByText('New terminals end when Orca quits').first().isVisible().catch(() => null)
     } catch (e) { r.inAppError = e.message }
-    const good = !r.warned && !r.inApp && !r.inAppError && r.step === 'end' && r.daemon?.kind === arm && r.daemon.live === 1 && !r.changed && !markers(o).length
+    const good = !r.warned && !r.undrawn && !r.inApp && !r.inAppError && r.step === 'end' && r.daemon?.kind === arm && r.daemon.live === 1 && !r.changed && !markers(o).length
     try {
     r.failedLines = o.log.split('\n').filter((l) => /STARTUP FAILED|Bun AOT launch failed|crashed|exited|respawning|not answering/i.test(l)).slice(0, 12)
     r.good = good && !r.failedLines.length
@@ -353,7 +368,7 @@ const hunt = async () => {
     }
     } catch (e) { r.scriptError = String(e.stack ?? e).slice(0, 1200); r.good = false }
     clearInterval(watch); keep('hunt', r)
-    say(r.good ? 'ok' : 'NOT GOOD', s, arm, j(r.good ? { opened: r.opened, prompt: r.prompt, readyMs: r.daemon?.readyMs } : r, 6000))
+    say(r.good ? 'ok' : 'NOT GOOD', s, arm, j(r.good ? { opened: r.opened, prompt: r.prompt, readyMs: r.daemon?.readyMs, rate: r.rate, slowest: r.slowest } : r, 6000))
     r.good ? L.tally.good++ : L.tally.bad++
     if (r.good && !bad) for (const f of fs.readdirSync(DUMPS)) fs.rmSync(join(DUMPS, f), { recursive: true, force: true })
     try { await o.quit(); await o.stopDaemons() } catch (e) { say('stop', s, arm, e.message.slice(0, 800)); keep('stopFaults', { arm, session: s, error: e.message.slice(0, 800) }) }
@@ -443,7 +458,7 @@ const trace = async () => {
     o.destroy(); await sleep(1000)
   }
 }
-const which = process.argv[2] === 'provoke' ? ((process.env.CASE = 'provoke'), 'hunt') : process.argv[2]
+const which = process.argv[2] === 'huntload' ? ((process.env.CASE = 'load'), 'hunt') : process.argv[2] === 'provoke' ? ((process.env.CASE = 'provoke'), 'hunt') : process.argv[2]
 const r = L.install(process.env.SETUP)
 need(r.exit === 0, j(r))
 say('installed', j(r), 'runtime', fs.statSync(RUNTIME).size, L.sha(RUNTIME), j([L.signature(L.EXE), L.signature(RUNTIME)]))

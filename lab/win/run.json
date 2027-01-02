@@ -1,28 +1,28 @@
 {
  "jobs": [
   {
-   "cases": "hunt",
+   "cases": "huntload",
    "round": 1,
    "defender": "on",
-   "tag": "hunt"
+   "tag": "huntload"
   },
   {
-   "cases": "hunt",
+   "cases": "huntload",
    "round": 2,
    "defender": "on",
-   "tag": "hunt"
+   "tag": "huntload"
   },
   {
-   "cases": "hunt",
+   "cases": "huntload",
    "round": 3,
    "defender": "on",
-   "tag": "hunt"
+   "tag": "huntload"
   },
   {
-   "cases": "hunt",
+   "cases": "huntload",
    "round": 4,
    "defender": "on",
-   "tag": "hunt"
+   "tag": "huntload"
   }
  ]
 }
