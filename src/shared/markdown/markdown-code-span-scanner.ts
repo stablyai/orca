@@ -143,11 +143,8 @@ function countTableCells(line: string): number {
   return count
 }
 
-/** Index backtick runs once. Link labels can reuse the same block and cell boundaries. */
-export function createMarkdownCodeSpanScanner(
-  content: string,
-  blockStarts?: Set<number>
-): MarkdownCodeSpanScanner {
+/** Index backtick runs once. */
+export function createMarkdownCodeSpanScanner(content: string): MarkdownCodeSpanScanner {
   const starts: number[] = []
   const lengths: number[] = []
   // marked pairs backticks only within one leaf block, excluding blank lines, fences and new blocks.
@@ -155,7 +152,7 @@ export function createMarkdownCodeSpanScanner(
   const escaped: boolean[] = []
   const runsByLength = new Map<number, number[]>()
 
-  scanInlineBlocks(content, blockStarts, (runStart, runLength, lineStart, lastBlockStart) => {
+  scanInlineBlocks(content, (runStart, runLength, lineStart, lastBlockStart) => {
     const runsOfLength = runsByLength.get(runLength)
     if (runsOfLength) {
       runsOfLength.push(starts.length)
@@ -257,16 +254,8 @@ export function lastMarkdownInlineBlockStart(content: string): number {
   return start + scanInlineBlocks(content.slice(start))
 }
 
-/** Offsets where inline content such as a link cannot continue from the text before. */
-export function getMarkdownInlineBlockStarts(content: string): ReadonlySet<number> {
-  const starts = new Set<number>()
-  scanInlineBlocks(content, starts)
-  return starts
-}
-
 function scanInlineBlocks(
   content: string,
-  blockStarts?: Set<number>,
   visitRun?: (start: number, length: number, lineStart: number, blockStart: number) => void
 ): number {
   const readLine = inlineBlockReader(Boolean(visitRun))
@@ -332,7 +321,6 @@ function scanInlineBlocks(
       quote !== null && (endsWithLine || quote.depth > previousQuoteDepth || opensLeafBlock)
     if (isBoundary || previousWasBoundary || startsLeafBlock) {
       lastBlockStart = !visitRun && quote ? lineEnd - quote.rest.length : lineStart
-      blockStarts?.add(lastBlockStart)
     }
     previousWasBoundary = isBoundary || endsWithLine
     previousQuoteDepth = quoteDepth
@@ -344,7 +332,6 @@ function scanInlineBlocks(
     while (index < lineEnd) {
       if (insideTableCells && content[index] === '|' && !isEscapedAt(content, index, lineStart)) {
         lastBlockStart = index + 1
-        blockStarts?.add(lastBlockStart)
       }
       if (!visitRun || content[index] !== '`') {
         index += 1

@@ -311,7 +311,7 @@ export function createRichMarkdownExtensions({
       ? [createRichMarkdownHtmlSuperscriptLink(codec.transport, htmlSuperscriptLinkContext!)]
       : []),
     createRawMarkdownHtmlInline(codec.transport),
-    createRawMarkdownHtmlBlock(codec.transport),
+    createRawMarkdownHtmlBlock(codec),
     createMarkdownDocLink(codec.transport),
     DragSelectionGuard,
     // Only notes: elsewhere an escape may keep `$a^*$ or $b^*$` from turning italic.

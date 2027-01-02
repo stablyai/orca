@@ -392,4 +392,127 @@ describe('reconcileSerializedMarkdown', () => {
     })
     expect(reconciled2).toBe('# Title AB\n\n_emphasis_\n\n* item\n')
   })
+
+  it.each([
+    ['short description', ''],
+    ['long description past reconciliation limit', `${'Filler paragraph line.\n\n'.repeat(300)}`]
+  ])(
+    'preserves bracketed text in an indented code block with a multiline link target (%s)',
+    (_label, padding) => {
+      const originalSource = [
+        '    [Page](/route "first',
+        '    see [docs] here")',
+        '',
+        '[docs]: /guide',
+        '',
+        ...(padding ? [padding.trimEnd(), ''] : []),
+        'Edit me'
+      ].join('\n')
+
+      const editor = createEditor(originalSource)
+      try {
+        const codeTexts: string[] = []
+        editor.state.doc.descendants((node) => {
+          if (node.type.name === 'codeBlock') {
+            codeTexts.push(node.textContent)
+          }
+        })
+        expect(codeTexts).toEqual(['[Page](/route "first\nsee [docs] here")'])
+
+        const baseCanonical = editor.getMarkdown().trimEnd()
+        const edited = baseCanonical.replace('Edit me', 'Edited')
+        const saved = reconcileSerializedMarkdown({
+          originalSource,
+          baseCanonical,
+          edited,
+          roundTrip: (markdown) => realRoundTrip(markdown).trimEnd(),
+          maxLength: 6_000
+        })
+
+        expect(saved).not.toContain('[docs](/guide)')
+        expect(saved).toContain('see [docs] here")')
+        expect(saved).toContain('Edited')
+
+        const reopened = createEditor(saved)
+        try {
+          const reopenedCodeTexts: string[] = []
+          reopened.state.doc.descendants((node) => {
+            if (node.type.name === 'codeBlock') {
+              reopenedCodeTexts.push(node.textContent)
+            }
+          })
+          expect(reopenedCodeTexts).toEqual(['[Page](/route "first\nsee [docs] here")'])
+        } finally {
+          reopened.destroy()
+        }
+      } finally {
+        editor.destroy()
+      }
+    }
+  )
+
+  it.each([
+    ['short description', ''],
+    ['long description past reconciliation limit', `${'Filler paragraph line.\n\n'.repeat(300)}`]
+  ])(
+    'preserves bracketed link URL tokens in a list item right after a pipe table (%s)',
+    (_label, padding) => {
+      const originalSource = [
+        '| A | B |',
+        '|---|---|',
+        '| x | y |',
+        '- [Page](https://example.org/users/[id]/view "first',
+        '  second")',
+        '',
+        '[id]: /guide',
+        '',
+        ...(padding ? [padding.trimEnd(), ''] : []),
+        'Edit me'
+      ].join('\n')
+
+      const editor = createEditor(originalSource)
+      try {
+        const hrefs: string[] = []
+        editor.state.doc.descendants((node) => {
+          for (const mark of node.marks) {
+            if (mark.type.name === 'link') {
+              hrefs.push(String(mark.attrs.href))
+            }
+          }
+        })
+        expect(hrefs).toEqual(['https://example.org/users/[id]/view'])
+
+        const baseCanonical = editor.getMarkdown().trimEnd()
+        const edited = baseCanonical.replace('Edit me', 'Edited')
+        const saved = reconcileSerializedMarkdown({
+          originalSource,
+          baseCanonical,
+          edited,
+          roundTrip: (markdown) => realRoundTrip(markdown).trimEnd(),
+          maxLength: 6_000
+        })
+
+        expect(saved).not.toContain('[id](/guide)')
+        expect(saved).toContain('https://example.org/users/[id]/view')
+        expect(saved).toContain('Edited')
+
+        const reopened = createEditor(saved)
+        try {
+          const reopenedHrefs: string[] = []
+          reopened.state.doc.descendants((node) => {
+            for (const mark of node.marks) {
+              if (mark.type.name === 'link') {
+                reopenedHrefs.push(String(mark.attrs.href))
+              }
+            }
+          })
+          expect(reopenedHrefs).toEqual(['https://example.org/users/[id]/view'])
+        } finally {
+          reopened.destroy()
+        }
+      } finally {
+        editor.destroy()
+      }
+    }
+  )
 })

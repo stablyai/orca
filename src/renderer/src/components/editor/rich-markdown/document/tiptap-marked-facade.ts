@@ -3,6 +3,11 @@ import {
   getMarkdownTokenizerStartMarker
 } from '../../markdown/source-scanning/markdown-tokenizer-start'
 import {
+  findUsedDefinitions,
+  normalizeReferenceLabel,
+  type UsedReferenceDefinition
+} from './rich-markdown-reference-definitions'
+import {
   Hooks,
   Lexer,
   Marked,
@@ -47,11 +52,29 @@ function sliceBeforeOuterQuote(source: string): string {
   return source
 }
 
-// Inline HTML as rich-markdown-source-transport writes it; a URI-encoded body holds no `]`.
-const INLINE_HTML_ENVELOPE = /\[(\[ORCA_RICH_MD:[a-f0-9]{32}:inline-html:[^\]]*\])\]/g
+// Inline HTML as rich-markdown-source-transport writes it; a URI-encoded body holds no bracket.
+const INLINE_HTML_ENVELOPE = /\[\[(ORCA_RICH_MD:[a-f0-9]{32}:inline-html:[^[\]]*)\]\]/g
+const ESCAPED_INLINE_HTML_ENVELOPE =
+  /\\\[\\\[(ORCA_RICH_MD:[a-f0-9]{32}:inline-html:[^[\]\\]*)\\\]\\\]/g
 // Marked's link label, with backticks read as text and inline HTML envelopes as single items.
 const INLINE_HTML_LINK_LABEL =
   /^\[(?:\[\[ORCA_RICH_MD:[a-f0-9]{32}:inline-html:[^\]]*\]\]|\[(?:\\[\s\S]|[^[\]\\])*\]|\\[\s\S]|[^[\]\\])*\]/
+
+const INLINE_HTML_REFERENCE = new RegExp(
+  `${INLINE_HTML_LINK_LABEL.source}(?:${INLINE_HTML_LINK_LABEL.source.slice(1)})?`
+)
+
+// Escaped brackets fit in a label marked would reject, and marked unescapes them before it lexes the link text.
+function escapeInlineHtmlEnvelopes(label: string): string {
+  return label.replace(INLINE_HTML_ENVELOPE, '\\[\\[$1\\]\\]')
+}
+
+type ReferenceDefinition = TokensList['links'][string]
+type ReferenceDefinitions = ReadonlyMap<string, ReferenceDefinition>
+
+const NO_DEFINITIONS: ReferenceDefinitions = new Map()
+// Marked looks labels up by key, so a plain object would define `[constructor]`.
+const NO_LINKS: TokensList['links'] = Object.freeze(Object.create(null))
 
 const TRANSPORT_ENVELOPE = /\[\[ORCA_RICH_MD:[a-f0-9]{32}:/
 
@@ -92,6 +115,7 @@ const RICH_MARKDOWN_BLOCK_RULES = {
 }
 
 class RichMarkdownTokenizer extends Tokenizer {
+  declare lexer: Lexer & { definitions: ReferenceDefinitions }
   private paragraphEnd: ParagraphEnd | undefined
   private readonly envelopePrefix: string
   private readonly targetEnvelope: RegExp
@@ -173,8 +197,7 @@ class RichMarkdownTokenizer extends Tokenizer {
     return token
   }
 
-  // Marked nests brackets in a link label one level deep, so the [[…]] envelope of inline HTML unlinked
-  // it. Escaped outer brackets fit, and marked unescapes them before it lexes the link text.
+  // Marked nests brackets in a link label one level deep, so the [[…]] envelope of inline HTML unlinked it.
   link(source: string): Tokens.Link | Tokens.Image | undefined {
     // A `!` right before inline HTML or a doc link is text; an image would swallow the envelope as its alt.
     if (source.startsWith(`!${this.envelopePrefix}`)) {
@@ -185,7 +208,7 @@ class RichMarkdownTokenizer extends Tokenizer {
     if (!label?.includes('[[')) {
       return token && this.withSourceTarget(token, source)
     }
-    const escapedLabel = label.replace(INLINE_HTML_ENVELOPE, '\\[$1\\]')
+    const escapedLabel = escapeInlineHtmlEnvelopes(label)
     const escaped = super.link(escapedLabel + source.slice(label.length))
     // Rich mode rejects a file whose `<…>` target is respelled, so the link stays text and saves as written.
     if (!escaped || TRANSPORT_ENVELOPE.test(`${escaped.href} ${escaped.title ?? ''}`)) {
@@ -193,6 +216,51 @@ class RichMarkdownTokenizer extends Tokenizer {
     }
     const added = escapedLabel.length - label.length
     return { ...escaped, raw: source.slice(0, escaped.raw.length - added) }
+  }
+
+  // Definitions come from the whole document, so this ignores the links marked has read so far.
+  reflink(source: string): Tokens.Link | Tokens.Image | Tokens.Text | undefined {
+    if (source.startsWith(`!${this.envelopePrefix}`)) {
+      return undefined
+    }
+    const { definitions } = this.lexer
+    if (definitions.size === 0) {
+      return super.reflink(source, NO_LINKS)
+    }
+    const label = INLINE_HTML_REFERENCE.exec(source)?.[0] ?? ''
+    const escapedLabel = escapeInlineHtmlEnvelopes(label)
+    const escaped = escapedLabel + source.slice(label.length)
+    const { reflink, nolink } = this.rules.inline
+    const match = reflink.exec(escaped) ?? nolink.exec(escaped)
+    if (!match) {
+      return undefined
+    }
+    const reference = match[2] || match[1]
+    const definition = this.findDefinition(
+      reference.replace(ESCAPED_INLINE_HTML_ENVELOPE, '[[$1]]')
+    )
+    if (!definition) {
+      return super.reflink(source, NO_LINKS)
+    }
+    const key = reference.replace(/\s+/g, ' ').toLowerCase()
+    const token = super.reflink(escaped, { [key]: definition })
+    if (!token) {
+      return undefined
+    }
+    // `label` may run into inline HTML that follows a shortcut; undo only the escapes inside the match.
+    let added = 0
+    for (const envelope of label.matchAll(INLINE_HTML_ENVELOPE)) {
+      if (envelope.index + added < token.raw.length) {
+        added += escapeInlineHtmlEnvelopes(envelope[0]).length - envelope[0].length
+      }
+    }
+    return { ...token, raw: source.slice(0, token.raw.length - added) }
+  }
+
+  findDefinition(reference: string): ReferenceDefinition | undefined {
+    return this.lexer.definitions.get(
+      normalizeReferenceLabel(this.decodeEnvelopes(reference) ?? reference)
+    )
   }
 
   // An envelope in a target was saved as the link's address; read the target from its source instead.
@@ -222,13 +290,18 @@ class RichMarkdownTokenizer extends Tokenizer {
   }
 
   def(source: string): Tokens.Def | undefined {
-    const token = super.def(source)
-    if (!token?.raw.includes(this.envelopePrefix)) {
-      return token
+    // A definition complete on its line leaves a title-like next line as text.
+    const line = source.slice(0, source.indexOf('\n') + 1 || source.length)
+    const token = super.def(line) ?? super.def(source)
+    const raw = token?.raw ?? (/^ {0,3}\[/.test(line) ? line : '')
+    if (!raw.includes(this.envelopePrefix)) {
+      return token && { ...token, tag: token.tag.trim() }
     }
-    const decoded = this.decodeEnvelopes(token.raw)
+    const decoded = this.decodeEnvelopes(raw)
     const definition = decoded && super.def(decoded)
-    return definition && definition.raw === decoded ? { ...definition, raw: token.raw } : undefined
+    return definition && definition.raw === decoded
+      ? { ...definition, tag: definition.tag.trim(), raw }
+      : undefined
   }
 
   autolink(source: string): Tokens.Link | undefined {
@@ -252,26 +325,97 @@ class RichMarkdownTokenizer extends Tokenizer {
   }
 }
 
-export function createTiptapMarkedFacade(transportKey: string): typeof marked {
+export type TiptapMarkedFacade = {
+  marked: typeof marked
+  /** Tiptap lexes a mixed task list again while it reads tokens; that text needs the document's definitions. */
+  scopeDefinitions: <T>(parse: () => T) => T
+  /** Definitions of the document being parsed that `source` refers to. */
+  definitionsUsedIn: (source: string) => UsedReferenceDefinition[]
+}
+
+export function createTiptapMarkedFacade(transportKey: string): TiptapMarkedFacade {
   const registry = new Marked()
+  let activeParse: { definitions?: ReferenceDefinitions } | undefined
 
   // Tiptap 3.22.5 parses via new instance.Lexer, so that constructor must retain the injected private registry.
   class RegistryLexer extends Lexer {
     private readonly registeredExtensions = this.options.extensions
     private insideParagraph = false
+    private collectingDefinitions = false
+    private inlineSource = ''
+    definitions = NO_DEFINITIONS
+
+    // Tiptap's list and details tokenizers lex text at once, so read every link definition first.
+    lex(source: string): TokensList {
+      if (source.includes(']:')) {
+        this.definitions = this.collectDefinitions(source)
+      }
+      if (activeParse) {
+        activeParse.definitions ??= this.definitions
+      }
+      return super.lex(source)
+    }
+
+    lexNested(source: string, definitions: ReferenceDefinitions): TokensList {
+      this.definitions = definitions
+      return super.lex(source)
+    }
+
+    private collectDefinitions(source: string): ReferenceDefinitions {
+      this.collectingDefinitions = true
+      try {
+        this.blockTokens(source.replace(/\r\n?/g, '\n'), [])
+        return new Map(Object.entries(this.tokens.links))
+      } finally {
+        this.collectingDefinitions = false
+        this.tokens.links = Object.create(null)
+        this.inlineQueue = []
+        this.state = { inLink: false, inRawBlock: false, top: true }
+      }
+    }
 
     inlineTokens(source: string, tokens: Token[] = []): Token[] {
+      if (this.collectingDefinitions) {
+        return tokens
+      }
       const outer = this.insideParagraph
       // Emphasis and links lex their text into a list of their own.
       if (outer) {
         paragraphInlineTokens.add(tokens)
       }
       this.insideParagraph = paragraphInlineTokens.has(tokens)
+      // Marked lists every link it knows on each call; `maskReferences` looks up only the labels used.
+      const { links } = this.tokens
+      this.tokens.links = NO_LINKS
+      this.inlineSource = source
       try {
         return this.inlineTokensWithCursors(source, tokens)
       } finally {
         this.insideParagraph = outer
+        this.tokens.links = links
       }
+    }
+
+    // Emphasis must not open or close inside a resolved reference.
+    private maskReferences(masked: string): string {
+      const { tokenizer } = this.options
+      if (this.definitions.size === 0 || !(tokenizer instanceof RichMarkdownTokenizer)) {
+        return masked
+      }
+      // Without their brackets, envelopes fit in a label; the same length keeps every offset.
+      const source = this.inlineSource.replace(INLINE_HTML_ENVELOPE, '--$1--')
+      let result = ''
+      let end = 0
+      for (const match of source.matchAll(tokenizer.rules.inline.reflinkSearch)) {
+        const label = match[2] ?? match[3]
+        const labelStart = match.index + match[0].lastIndexOf(`[${label}]`) + 1
+        const reference = this.inlineSource.slice(labelStart, labelStart + label.length)
+        if (tokenizer.findDefinition(reference)) {
+          result += `${masked.slice(end, match.index)}[${'a'.repeat(match[0].length - 2)}]`
+          end = match.index + match[0].length
+        }
+      }
+      return result + masked.slice(end)
     }
 
     private inlineTokensWithCursors(source: string, tokens: Token[]): Token[] {
@@ -337,6 +481,10 @@ export function createTiptapMarkedFacade(transportKey: string): typeof marked {
           new RichMarkdownTokenizer(transportKey),
         extensions: registry.defaults.extensions
       })
+      this.tokens.links = Object.create(null)
+      const hooks = new Hooks()
+      hooks.emStrongMask = (masked) => this.maskReferences(masked)
+      this.options.hooks = hooks
       const { tokenizer, gfm } = this.options
       if (gfm && tokenizer) {
         tokenizer.rules = { ...tokenizer.rules, block: RICH_MARKDOWN_BLOCK_RULES }
@@ -345,8 +493,12 @@ export function createTiptapMarkedFacade(transportKey: string): typeof marked {
   }
 
   const parser = (tokens: Token[], options?: MarkedOptions) => registry.parser(tokens, options)
-  const lexer = (src: string, options?: MarkedOptions): TokensList =>
-    new RegistryLexer(options).lex(src)
+  const lexer = (src: string, options?: MarkedOptions): TokensList => {
+    const instance = new RegistryLexer(options)
+    return activeParse?.definitions
+      ? instance.lexNested(src, activeParse.definitions)
+      : instance.lex(src)
+  }
   const facade = new Proxy(marked, {
     apply: (_target, _thisArg, args: [src: string, options?: MarkedOptions | null]) =>
       registry.parse(...args),
@@ -395,5 +547,18 @@ export function createTiptapMarkedFacade(transportKey: string): typeof marked {
     }
   }) satisfies typeof marked
 
-  return facade
+  return {
+    marked: facade,
+    scopeDefinitions: (parse) => {
+      const outer = activeParse
+      activeParse = {}
+      try {
+        return parse()
+      } finally {
+        activeParse = outer
+      }
+    },
+    definitionsUsedIn: (source) =>
+      findUsedDefinitions(source, activeParse?.definitions ?? NO_DEFINITIONS)
+  }
 }

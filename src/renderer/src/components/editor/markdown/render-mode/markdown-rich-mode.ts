@@ -74,7 +74,7 @@ const UNSUPPORTED_PATTERNS: UnsupportedMatch[] = [
       )
     },
     // Why: `[label]: ` also opens prose, so the rich parser confirms it.
-    // The empty label is a stripped code label with its URL on the next line; the encoder check finds one-line definitions.
+    // The empty label is a stripped code label with its URL on the next line; the definition check finds one-line definitions.
     pattern:
       /^ {0,3}\[(?:[^\]]+\]:\s+\S+|\]:[ \t]*\r?\n[ \t]*(?:<[^>\n]+>|\S+)(?:[ \t]+["'(].*["')])?[ \t]*$)/m
   }
@@ -116,7 +116,7 @@ export function getMarkdownRichModeUnsupportedReason(
     if (!mayHaveDefinition) {
       continue
     }
-    // Why: the encoder also removes definitions with no space after the colon, so ask it too.
+    // Why: definitions with no space after the colon are still parsed by the rich editor, so check them too.
     const isCandidate =
       matcher.pattern.test(contentWithoutCode) ||
       (matcher.reason === 'reference-links' && hasMarkdownReferenceDefinitionLines(body))

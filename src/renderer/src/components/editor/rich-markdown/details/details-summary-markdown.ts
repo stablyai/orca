@@ -78,9 +78,28 @@ type SummarySource = { html: string; title: JSONContent[] | string }
 // Source must follow the toggle without becoming part of document equality or clipboard JSON.
 const sources = new WeakMap<object, SummarySource>()
 
-export function summarySource(html: string | undefined, title: JSONContent[]): object {
+// Resolved reference links and images lose their definition on save, so serialize them inline.
+function hasReferenceLinkToken(tokens: readonly MarkdownToken[]): boolean {
+  return tokens.some((token) => {
+    if (
+      (token.type === 'link' || token.type === 'image') &&
+      typeof token.raw === 'string' &&
+      token.raw.endsWith(']') &&
+      (token.raw.startsWith('[') || token.raw.startsWith('!['))
+    ) {
+      return true
+    }
+    return Array.isArray(token.tokens) && hasReferenceLinkToken(token.tokens)
+  })
+}
+
+export function summarySource(
+  html: string | undefined,
+  title: JSONContent[],
+  tokens: readonly MarkdownToken[] = []
+): object {
   const key = {}
-  if (html !== undefined && !html.includes('<!--')) {
+  if (html !== undefined && !html.includes('<!--') && !hasReferenceLinkToken(tokens)) {
     // Use the same code fences as the prepared document without modifying the editable text.
     const original = plainTitle(title) ?? structuredClone(title)
     if (typeof original !== 'string') {
