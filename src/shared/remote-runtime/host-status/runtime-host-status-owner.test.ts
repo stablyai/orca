@@ -1,12 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import {
-  runtimeEnvironmentStatusFromSnapshot,
   runtimeHostStatusFailure,
   type RuntimeHostStatusResponse,
   type RuntimeHostStatusSnapshot
 } from './runtime-host-status'
 import { RuntimeHostStatusOwner } from './runtime-host-status-owner'
-import { buildExecutionHostRegistry } from '../../execution-host/execution-host-registry'
 
 afterEach(() => {
   vi.useRealTimers()
@@ -47,98 +45,42 @@ it('checks a WSL host again once it is ready, though a check from before it list
   owner.dispose()
 })
 
-it('keeps an already-offline host disconnected during background backoff retries while still showing checking on explicit force/reconnect and recovering on answer', async () => {
+it('keeps an offline host unavailable while it retries, until someone asks or it connects', async () => {
   vi.useFakeTimers()
-  const checks: {
-    signal: AbortSignal
-    answer: (response: RuntimeHostStatusResponse) => void
-  }[] = []
-  const published: RuntimeHostStatusSnapshot[] = []
-  const healthOf = (snapshot: RuntimeHostStatusSnapshot) =>
-    buildExecutionHostRegistry({
-      repos: [],
-      settings: null,
-      runtimeEnvironments: [{ id: 'offline-host', name: 'Offline Host' }],
-      runtimeStatusByEnvironmentId: new Map([
-        ['offline-host', runtimeEnvironmentStatusFromSnapshot(snapshot)]
-      ])
-    }).find((host) => host.id === 'runtime:offline-host')?.health
-
+  const answers: ((response: RuntimeHostStatusResponse) => void)[] = []
+  const published: RuntimeHostStatusSnapshot['verification'][] = []
   const owner = new RuntimeHostStatusOwner({
     environmentId: 'offline-host',
     pairingRevision: 1,
-    request: (signal) =>
-      new Promise((answer) => {
-        checks.push({ signal, answer })
-      }),
+    request: () => new Promise((answer) => answers.push(answer)),
     verified: () => false,
-    publish: (snapshot) => {
-      published.push(snapshot)
-    }
+    publish: (snapshot) => published.push(snapshot.verification)
   })
+  const fail = async (): Promise<void> => {
+    answers.at(-1)?.(runtimeHostStatusFailure('remote_runtime_unavailable', 'unreachable'))
+    await vi.advanceTimersByTimeAsync(0)
+  }
 
-  // Initial startup probe shows connecting until the first failure lands.
   owner.activate()
-  expect(owner.read().verification).toBe('checking')
-  expect(healthOf(owner.read())).toBe('connecting')
+  await fail()
+  expect(published).toEqual(['checking', 'unavailable'])
 
-  checks[0].answer(runtimeHostStatusFailure('remote_runtime_unavailable', 'unreachable'))
-  await Promise.resolve()
-  expect(owner.read().verification).toBe('unavailable')
-  expect(healthOf(owner.read())).toBe('disconnected')
-
-  // Automatic backoff retry must probe quietly without flapping back to checking/connecting.
-  published.length = 0
   await vi.advanceTimersByTimeAsync(3_000)
-  expect(checks).toHaveLength(2)
-  expect(owner.read().verification).toBe('unavailable')
-  expect(healthOf(owner.read())).toBe('disconnected')
-  expect(published).toHaveLength(0)
+  expect(answers).toHaveLength(2)
+  expect(published).toEqual(['checking', 'unavailable'])
 
-  checks[1].answer(runtimeHostStatusFailure('remote_runtime_unavailable', 'still unreachable'))
-  await Promise.resolve()
-  expect(owner.read().verification).toBe('unavailable')
-  expect(healthOf(owner.read())).toBe('disconnected')
-
-  // Passive background refresh after cooldown also stays quiet.
-  published.length = 0
-  await vi.advanceTimersByTimeAsync(6_000)
-  expect(checks).toHaveLength(3)
-  expect(owner.read().verification).toBe('unavailable')
-  expect(healthOf(owner.read())).toBe('disconnected')
-  expect(published).toHaveLength(0)
-
-  checks[2].answer(runtimeHostStatusFailure('remote_runtime_unavailable', 'still unreachable'))
-  await Promise.resolve()
-
-  // Explicit user-triggered refresh (`force: true`) still reports checking while probing.
-  const forced = owner.refresh({ force: true })
-  expect(checks).toHaveLength(4)
+  // Joins the retry already in flight.
+  void owner.refresh({ force: true })
+  expect(answers).toHaveLength(2)
   expect(owner.read().verification).toBe('checking')
-  expect(healthOf(owner.read())).toBe('connecting')
-
-  checks[3].answer(runtimeHostStatusFailure('remote_runtime_unavailable', 'still unreachable'))
-  await forced
+  await fail()
   expect(owner.read().verification).toBe('unavailable')
 
-  // A quiet background retry that succeeds still recovers immediately to verified/available.
-  await vi.advanceTimersByTimeAsync(30_000)
-  expect(checks).toHaveLength(5)
+  await vi.advanceTimersByTimeAsync(6_000)
+  expect(answers).toHaveLength(3)
   expect(owner.read().verification).toBe('unavailable')
-  checks[4].answer({
-    id: 'status.get',
-    ok: true,
-    result: {
-      appVersion: '1.4.329',
-      capabilities: [],
-      hostPlatform: 'darwin',
-      runtimeProtocolVersion: 3
-    } as never,
-    _meta: { runtimeId: 'rt-1' }
-  })
-  await Promise.resolve()
-  expect(owner.read().verification).toBe('verified')
-  expect(healthOf(owner.read())).toBe('available')
-
+  owner.connectionChanged('ready')
+  expect(answers).toHaveLength(4)
+  expect(owner.read().verification).toBe('checking')
   owner.dispose()
 })

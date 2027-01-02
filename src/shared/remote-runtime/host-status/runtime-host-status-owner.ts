@@ -147,13 +147,10 @@ export class RuntimeHostStatusOwner {
         }
       }
     )
-    const quiet =
-      !options.force &&
-      !options.reconnect &&
-      this.snapshot.verification === 'unavailable' &&
-      this.snapshot.checkedAt > 0 &&
-      this.snapshot.transport !== 'ready'
-    this.startRequest(retry, undefined, quiet)
+    if (options.force && this.snapshot.verification === 'unavailable') {
+      this.update({ verification: 'checking' })
+    }
+    this.startRequest(retry)
     return result
   }
 
@@ -221,8 +218,7 @@ export class RuntimeHostStatusOwner {
 
   private startRequest(
     kind: 'wsl' | 'send' | null = null,
-    recheck?: RuntimeHostStatusResponse,
-    quiet = false
+    recheck?: RuntimeHostStatusResponse
   ): void {
     if (this.disposed || this.request || this.snapshot.verification === 'blocked') {
       return
@@ -234,7 +230,9 @@ export class RuntimeHostStatusOwner {
     this.request = { controller, outage, retryAt }
     this.requestKind = kind ? 'fresh' : 'ordinary'
     const verified = this.snapshot.verification === 'verified'
-    if (kind !== 'wsl' && !quiet && (recheck ? verified : !verified)) {
+    // Background retries of an offline host keep showing it as offline.
+    const offline = this.failures > 0 && this.snapshot.transport !== 'ready'
+    if (kind !== 'wsl' && !offline && (recheck ? verified : !verified)) {
       this.update({ verification: 'checking' })
     }
     void this.verify(controller, kind === 'send')
@@ -312,12 +310,7 @@ export class RuntimeHostStatusOwner {
     this.retry = setTimeout(
       () => {
         this.retry = null
-        // Already-failed offline hosts retry quietly so background backoff never flaps UI health back to Connecting.
-        const quiet =
-          this.snapshot.verification === 'unavailable' &&
-          this.snapshot.checkedAt > 0 &&
-          this.snapshot.transport !== 'ready'
-        this.startRequest(null, undefined, quiet)
+        this.startRequest()
       },
       Math.max(0, this.nextProbeAt - Date.now())
     )
