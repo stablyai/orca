@@ -227,7 +227,7 @@ it('sends an undecided chat turn-end stop once across a restart, including rests
           reason: 'finished',
           chat: true,
           mailTaken: 0,
-          turnStartedAt: Date.now() - 5_000,
+          turnStartedAt: 0,
           lastOutput: fullText
         }
       },
