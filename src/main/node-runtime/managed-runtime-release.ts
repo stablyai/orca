@@ -131,13 +131,21 @@ export type InstalledRuntimeReleases = {
 
 export function resolveInstalledRuntimeRelease(
   root: string,
-  pin: ManagedRuntimePin | null
+  /** Or what answers it from the newest version here, whole or damaged (see `noteInstalled`). */
+  pinned:
+    | ManagedRuntimePin
+    | null
+    | ((newest: string | null | undefined) => ManagedRuntimePin | null)
 ): InstalledRuntimeReleases {
+  const pinFor = (newest: string | null | undefined) =>
+    typeof pinned === 'function' ? pinned(newest) : pinned
   let names: string[]
   try {
     names = readdirSync(root)
   } catch (error) {
-    return { release: null, broken: [], unreadable: !isDefinitiveAbsence(error) }
+    const unreadable = !isDefinitiveAbsence(error)
+    pinFor(unreadable ? undefined : null)
+    return { release: null, broken: [], unreadable }
   }
   const reads = names
     .filter((name) => !name.startsWith('.'))
@@ -145,26 +153,20 @@ export function resolveInstalledRuntimeRelease(
   const releases = reads.flatMap(({ name, read }) =>
     typeof read === 'object' ? [{ name, releaseId: read.releaseId }] : []
   )
-  const pinned = releases.find(
+  const unreadable = reads.some(({ read }) => read === 'unreadable')
+  const versions = reads.map(({ name }) => name).filter((name) => /^\d+\.\d+\.\d+$/.test(name))
+  const pin = pinFor(unreadable ? undefined : (versions.sort(VERSION_ORDER.compare).at(-1) ?? null))
+  const current = releases.find(
     (release) => release.name === pin?.version && release.releaseId === runtimeReleaseId(pin)
   )
-  const chosen = pinned ?? releases.sort((a, b) => VERSION_ORDER.compare(b.name, a.name))[0]
+  const chosen = current ?? releases.sort((a, b) => VERSION_ORDER.compare(b.name, a.name))[0]
   return {
     release: chosen
-      ? { folder: join(root, chosen.name), version: chosen.name, current: chosen === pinned }
+      ? { folder: join(root, chosen.name), version: chosen.name, current: chosen === current }
       : null,
     broken: reads.filter(({ read }) => read === 'broken').map(({ name }) => name),
-    unreadable: reads.some(({ read }) => read === 'unreadable')
+    unreadable
   }
-}
-
-/** The newest version in `root`, whole or damaged; null for none, undefined when that can't be read. */
-export function newestReleaseVersion(root: string): string | null | undefined {
-  const { release, broken, unreadable } = resolveInstalledRuntimeRelease(root, null)
-  const versions = [...(release ? [release.version] : []), ...broken].filter((name) =>
-    /^\d+\.\d+\.\d+$/.test(name)
-  )
-  return unreadable ? undefined : (versions.sort(VERSION_ORDER.compare).at(-1) ?? null)
 }
 
 /** Whether `root` may hold a published release; an unreadable one may, so callers fail closed. */

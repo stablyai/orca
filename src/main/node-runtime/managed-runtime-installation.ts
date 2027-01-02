@@ -12,7 +12,6 @@ import { errorMessage } from '#shared/errors/error-message'
 import type { MainHttpClient } from '../network/http-client'
 import { RevisionedState, type RevisionClock } from '../runtime/events/revisioned-state'
 import {
-  newestReleaseVersion,
   resolveInstalledRuntimeRelease,
   runtimeReleaseMayBePublished,
   type ManagedRuntime
@@ -122,20 +121,24 @@ export class ManagedRuntimeInstallation {
   }
 
   // Startup cleanup can delete a damaged copy, so only a removal makes a known version unknown.
-  private noteInstalled(removed = false): void {
-    if (this.runtime.noteInstalled) {
-      const version = newestReleaseVersion(this.root)
-      if (version || removed) {
-        this.noted = version
-      }
-      this.runtime.noteInstalled(version === null ? (this.noted ?? null) : version)
+  private noteInstalled(version: string | null | undefined, removed = false): void {
+    if (version || removed) {
+      this.noted = version
     }
+    this.runtime.noteInstalled?.(version === null ? (this.noted ?? null) : version)
+  }
+
+  /** Reads the disk before the pin, since what is installed can decide which releases it follows. */
+  private readReleases() {
+    const releases = resolveInstalledRuntimeRelease(this.root, (newest) => {
+      this.noteInstalled(newest)
+      return this.runtime.pin()
+    })
+    return { ...releases, pin: this.runtime.pin() }
   }
 
   private async readInstalledFacts(): Promise<InstalledFacts> {
-    this.noteInstalled()
-    const pin = this.runtime.pin()
-    const { release, broken, unreadable } = resolveInstalledRuntimeRelease(this.root, pin)
+    const { pin, release, broken, unreadable } = this.readReleases()
     // Until a pin is known, a verified local copy is usable and has no known update.
     const installedCurrent = release !== null && (pin === null || release.current)
     if (!unreadable || installedCurrent) {
@@ -183,7 +186,6 @@ export class ManagedRuntimeInstallation {
   /** Join installs; canceled work must finish cleanup before another begins. */
   install(options?: AutomaticInstall): ManagedRuntimeOperation {
     const { label } = this.runtime
-    this.noteInstalled()
     const pin = this.runtime.pin()
     // A runtime that follows its latest release looks it up when the install runs.
     if (!pin && !this.runtime.refreshPin) {
@@ -293,7 +295,7 @@ export class ManagedRuntimeInstallation {
     }
     try {
       // A removal queued ahead of this install may have changed it.
-      this.noteInstalled()
+      this.readReleases()
       await this.runtime.refreshPin?.(signal)
       const pin = this.runtime.pin()
       if (!pin) {
@@ -342,7 +344,7 @@ export class ManagedRuntimeInstallation {
   private async runRemove(run: Run): Promise<void> {
     try {
       await this.deps.fence(() => rm(this.root, { recursive: true, force: true }))
-      this.noteInstalled(true)
+      this.noteInstalled(null, true)
       await this.autoUpdater.forget().catch(() => undefined)
       this.publish(run, { phase: 'succeeded' })
     } catch (error) {
@@ -354,9 +356,7 @@ export class ManagedRuntimeInstallation {
   }
 
   private async reclaim(): Promise<void> {
-    this.noteInstalled()
-    const pin = this.runtime.pin()
-    const { release, unreadable } = resolveInstalledRuntimeRelease(this.root, pin)
+    const { pin, release, unreadable } = this.readReleases()
     if (!unreadable || (release && (pin === null || release.current))) {
       this.deps.onRelease?.(release?.folder ?? null)
     }
