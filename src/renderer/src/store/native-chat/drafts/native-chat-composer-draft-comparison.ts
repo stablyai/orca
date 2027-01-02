@@ -1,9 +1,10 @@
-import { textLeftAfterSubmission } from '../../../../../shared/native-chat/input/drafts/submitted-draft-text'
+import { textLeftAfterSubmission } from '#shared/native-chat/input/drafts/submitted-draft-text'
 import type { JSONContent } from '@tiptap/react'
 import { promptTextContent, slicePromptDocument } from './native-chat-prompt-document-text'
 import type {
   NativeChatComposerDraft,
-  NativeChatComposerDraftImage
+  NativeChatComposerDraftImage,
+  NativeChatComposerTargetSelection
 } from './native-chat-composer-draft-storage'
 
 export function samePastedTextFiles(
@@ -44,6 +45,38 @@ export function sameNativeChatComposerDraftImages(
         image.connectionId === right[index].connectionId &&
         image.unavailableName === right[index].unavailableName
     )
+  )
+}
+
+export function sameNativeChatComposerDraftContent(
+  left: NativeChatComposerDraft,
+  right: NativeChatComposerDraft
+): boolean {
+  return (
+    left.text === right.text &&
+    left.skillOrigin === right.skillOrigin &&
+    sameNativeChatComposerDraftImages(left.images, right.images) &&
+    samePastedTextFiles(left.pastedTextFiles, right.pastedTextFiles) &&
+    sameNativeChatComposerDraftDocument(left.document, right.document)
+  )
+}
+
+export function sameNativeChatComposerTargetSelection(
+  left: NativeChatComposerTargetSelection | undefined,
+  right: NativeChatComposerTargetSelection | undefined
+): boolean {
+  if (left === right) {
+    return true
+  }
+  return (
+    !!left &&
+    !!right &&
+    left.agent === right.agent &&
+    left.permissionMode === right.permissionMode &&
+    left.modelLabel === right.modelLabel &&
+    left.pickedFromAgent === right.pickedFromAgent &&
+    left.pickedOnHost === right.pickedOnHost &&
+    samePastedTextFiles(left.options, right.options)
   )
 }
 

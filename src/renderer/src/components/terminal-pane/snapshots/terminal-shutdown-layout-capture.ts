@@ -1,16 +1,19 @@
-import type { TerminalLayoutSnapshot } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { yieldToEventLoop } from '../../../../../shared/concurrency/event-loop-yield'
+import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
+import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
 import type { PtyTransport } from '../pty-transport/pty-transport-types'
 import { flushTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 import { mergeCapturedLeafState } from '@/lib/terminal/layout/merge-captured-leaf-state'
-import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import { resolveTerminalLayoutActiveLeafId } from '@/lib/terminal/layout/terminal-layout-active-leaf'
-import { TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT } from '../../../../../shared/terminal/replay/terminal-scrollback-limits'
-import { serializeWithAbsoluteCursor } from '../../../../../shared/terminal/replay/terminal-serialize-absolute-cursor'
 import {
-  getUtf8ByteLength,
-  isUtf8ByteLengthWithinLimit
-} from '../../../../../shared/text/utf8-byte-limits'
+  MAX_RESTORE_TAIL_SEED_CHARS,
+  TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT
+} from '#shared/terminal/replay/terminal-scrollback-limits'
+import { serializeWithAbsoluteCursor } from '#shared/terminal/replay/terminal-serialize-absolute-cursor'
+import { PROCESS_BOUNDARY_GROUND } from '#shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
+import { buildDefaultTabStopSequence } from '#shared/terminal/replay/terminal-tab-stop-restore'
+import { TERMINAL_VIEWPORT_MAX_COLS } from '#shared/terminal/viewport/terminal-viewport'
+import { getUtf8ByteLength, isUtf8ByteLengthWithinLimit } from '#shared/text/utf8-byte-limits'
 
 const MAX_BUFFER_BYTES = TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT
 // Saved layouts replay as bare ANSI into a pane of any width, so they must not repaint cells or tab stops.
@@ -64,8 +67,14 @@ function omitClearedLeafState(
 
 type ScrollbackCandidate = {
   ansi: string
-  repaint?: { start: number; end: number; replacement: string }
+  repaints?: { start: number; end: number; replacement: string; bounded: string }[]
 }
+
+// Cold restore appends mode and tab resets before the CLI cuts the seed to its character limit.
+const MAX_SAVED_TAIL_CHARS =
+  MAX_RESTORE_TAIL_SEED_CHARS -
+  PROCESS_BOUNDARY_GROUND.length -
+  buildDefaultTabStopSequence(TERMINAL_VIEWPORT_MAX_COLS).length
 
 function fitsSessionScrollbackByteLimit(candidate: ScrollbackCandidate): boolean {
   return isUtf8ByteLengthWithinLimit(candidate.ansi, MAX_BUFFER_BYTES)
@@ -73,13 +82,30 @@ function fitsSessionScrollbackByteLimit(candidate: ScrollbackCandidate): boolean
 
 // Even a one-byte change can make the fit probes choose a shorter tail. Omit the repaint only after choosing the rows.
 function savedScrollback(
-  { ansi, repaint }: ScrollbackCandidate,
+  { ansi, repaints }: ScrollbackCandidate,
   terminal: ShutdownTerminal
 ): string {
-  // Keep the ASCII replacement within the span so neither UTF-8 storage nor the UTF-16 tail loses a row.
-  if (repaint && repaint.replacement.length <= repaint.end - repaint.start) {
-    const { start, end, replacement } = repaint
-    return [ansi.slice(0, start), replacement, ansi.slice(end)].join('')
+  if (repaints) {
+    const parts = []
+    let offset = 0
+    let growth = 0
+    for (const { start, end, replacement, bounded } of repaints) {
+      // Near the CLI limit keep the old margin budget even when the raw repaint was longer.
+      const extra = Math.max(0, replacement.length - (end - start))
+      const fits =
+        ansi.length + growth + extra <= MAX_SAVED_TAIL_CHARS &&
+        (extra === 0 || isUtf8ByteLengthWithinLimit(ansi, MAX_BUFFER_BYTES - growth - extra))
+      if (!fits && bounded.length > end - start) {
+        continue
+      }
+      growth += fits ? extra : 0
+      parts.push(ansi.slice(offset, start), fits ? replacement : bounded)
+      offset = end
+    }
+    if (offset > 0) {
+      parts.push(ansi.slice(offset))
+      return parts.join('')
+    }
   }
   // V8 can keep the entire string tree when cursor restore is empty and join has only one nonempty part.
   return terminal.buffer.active.cursorX >= terminal.cols ? ` ${ansi}`.slice(1) : ansi
@@ -95,6 +121,81 @@ const SCROLLBACK_TIGHT_FIT_BYTES = Math.floor(MAX_BUFFER_BYTES * 0.9)
 const SCROLLBACK_SEED_ROWS = 4096
 const SCROLLBACK_SEED_MIN_ROWS = SCROLLBACK_SEED_ROWS * 4
 
+type TailSample = { rows: number; bytes: number }
+
+type TailSearch = {
+  maxRows: number
+  viewportRows: number
+  /** Null until a tail fits. */
+  largestFit: TailSample | null
+  /** Null while a fitting seed is still growing toward the whole buffer. */
+  smallestOver: TailSample | null
+  consecutiveOvers: number
+  /** Probes since the cap was first exceeded, and those of them made with a fit in hand. */
+  probes: number
+  postFitProbes: number
+}
+
+function estimateTailRows(
+  { rows, bytes }: TailSample,
+  targetBytes: number,
+  viewportRows: number
+): number {
+  return Math.floor(((rows + viewportRows) * targetBytes) / Math.max(bytes, 1)) - viewportRows
+}
+
+/** The next tail to try while nothing exceeded the cap yet. Null when the fit in hand is kept. */
+function largerTailRows(
+  fit: TailSample,
+  { maxRows, viewportRows }: Pick<TailSearch, 'maxRows' | 'viewportRows'>
+): number | null {
+  if (fit.bytes >= SCROLLBACK_TIGHT_FIT_BYTES) {
+    // Older rows cost a byte or more each, so stop unless the rest could still fit whole.
+    return fit.bytes + (maxRows - fit.rows) > MAX_BUFFER_BYTES ? null : maxRows
+  }
+  if (estimateTailRows(fit, MAX_BUFFER_BYTES, viewportRows) >= maxRows) {
+    return maxRows
+  }
+  const projected = estimateTailRows(fit, SCROLLBACK_FIT_TARGET_BYTES, viewportRows)
+  // Doubling after the first step keeps sparse history above a dense tail from creeping.
+  const grown = fit.rows === SCROLLBACK_SEED_ROWS ? projected : Math.max(projected, fit.rows * 2)
+  return Math.min(Math.max(grown, fit.rows + 1), maxRows)
+}
+
+/** The next tail to try between the largest fit and the smallest overshoot. Null when the search ends. */
+function tailRowsBelow(over: TailSample, search: TailSearch): number | null {
+  const { largestFit: fit, viewportRows, consecutiveOvers, probes, postFitProbes } = search
+  const outOfProbes = probes >= MAX_SCROLLBACK_FIT_PROBES
+  if (fit && (fit.bytes >= SCROLLBACK_TIGHT_FIT_BYTES || (outOfProbes && postFitProbes >= 1))) {
+    return null
+  }
+  const fitRows = fit?.rows ?? 0
+  const midpoint = Math.floor((fitRows + over.rows) / 2)
+  const fromOver = estimateTailRows(over, SCROLLBACK_FIT_TARGET_BYTES, viewportRows)
+  let target: number
+  if (!fit) {
+    // Secant fits uniform density in one probe; the midpoint floor stops creeping on dense tails above sparse history.
+    target = consecutiveOvers === 1 ? fromOver : Math.min(fromOver, midpoint)
+  } else if (postFitProbes === 0 && outOfProbes) {
+    // One refinement from the dense-tail fit recovers retention after pre-fit halving undershot the cap.
+    target = estimateTailRows(fit, SCROLLBACK_FIT_TARGET_BYTES, viewportRows)
+  } else if (consecutiveOvers === 1 && fromOver > midpoint) {
+    // A barely-over attempt is a closer anchor than a fit far below the cap.
+    target = fromOver
+  } else {
+    target = Math.min(estimateTailRows(fit, SCROLLBACK_FIT_TARGET_BYTES, viewportRows), midpoint)
+  }
+  const rows = Math.min(Math.max(target, fitRows + 1), over.rows - 1)
+  return rows > fitRows && rows < over.rows ? rows : null
+}
+
+function nextTailRows(search: TailSearch): number | null {
+  const { largestFit, smallestOver } = search
+  return smallestOver
+    ? tailRowsBelow(smallestOver, search)
+    : largestFit && largerTailRows(largestFit, search)
+}
+
 /** The whole buffer when it fits the session byte cap, else the largest tail found in a few probes. */
 function serializeWithinSessionScrollbackByteLimit(pane: ShutdownPane, scrollback: number): string {
   const terminal = pane.terminal
@@ -104,22 +205,19 @@ function serializeWithinSessionScrollbackByteLimit(pane: ShutdownPane, scrollbac
   // Absolute cursor restore avoids SerializeAddon’s one-column-short relative restore after wrap-pending rows.
   const serializeTail = (rows: number): ScrollbackCandidate => {
     const candidate: ScrollbackCandidate = { ansi: '' }
+    const onWrap = (start: number, end: number, replacement: string, bounded: string): void => {
+      candidate.repaints ??= []
+      candidate.repaints.push({ start, end, replacement, bounded })
+    }
     candidate.ansi = serializeWithAbsoluteCursor(
       pane.serializeAddon,
       terminal,
-      {
-        scrollback: rows,
-        onNormalBufferWrap: (start, end, replacement) => {
-          candidate.repaint = { start, end, replacement }
-        }
-      },
+      { scrollback: rows, onNormalBufferWrap: onWrap, onAlternateBufferWrap: onWrap },
       null,
       SAVED_LAYOUT_CURSOR_OPTIONS
     )
     return candidate
   }
-  const estimateRows = (rows: number, bytes: number, targetBytes: number): number =>
-    Math.floor(((rows + viewportRows) * targetBytes) / Math.max(bytes, 1)) - viewportRows
 
   const seeded = maxRows > SCROLLBACK_SEED_MIN_ROWS
   const first = serializeTail(seeded ? SCROLLBACK_SEED_ROWS : scrollback)
@@ -127,73 +225,24 @@ function serializeWithinSessionScrollbackByteLimit(pane: ShutdownPane, scrollbac
   if (!seeded && firstFits) {
     return savedScrollback(first, terminal)
   }
-  let best: ScrollbackCandidate | null = null
-  let fitRows = 0
-  let fitBytes = 0
-  // No over anchor means a fitting seed is still growing toward the whole buffer.
-  let overRows: number | null = null
-  let overBytes = 0
-  let consecutiveOvers = 0
-  if (firstFits) {
-    best = first
-    fitRows = SCROLLBACK_SEED_ROWS
-    fitBytes = getUtf8ByteLength(first.ansi)
-  } else {
-    overRows = seeded ? SCROLLBACK_SEED_ROWS : maxRows
-    overBytes = getUtf8ByteLength(first.ansi)
-    consecutiveOvers = 1
+  const firstSample = {
+    rows: seeded ? SCROLLBACK_SEED_ROWS : maxRows,
+    bytes: getUtf8ByteLength(first.ansi)
   }
-  let probes = 0
-  let postFitProbes = 0
-  for (;;) {
-    let rows: number
-    if (overRows === null) {
-      if (fitBytes >= SCROLLBACK_TIGHT_FIT_BYTES) {
-        // Older rows cost a byte or more each, so stop unless the rest could still fit whole.
-        if (fitBytes + (maxRows - fitRows) > MAX_BUFFER_BYTES) {
-          break
-        }
-        rows = maxRows
-      } else if (estimateRows(fitRows, fitBytes, MAX_BUFFER_BYTES) >= maxRows) {
-        rows = maxRows
-      } else {
-        const projected = estimateRows(fitRows, fitBytes, SCROLLBACK_FIT_TARGET_BYTES)
-        // Doubling after the first step keeps sparse history above a dense tail from creeping.
-        const grown =
-          fitRows === SCROLLBACK_SEED_ROWS ? projected : Math.max(projected, fitRows * 2)
-        rows = Math.min(Math.max(grown, fitRows + 1), maxRows)
-      }
-    } else {
-      if (
-        best !== null &&
-        (fitBytes >= SCROLLBACK_TIGHT_FIT_BYTES ||
-          (probes >= MAX_SCROLLBACK_FIT_PROBES && postFitProbes >= 1))
-      ) {
-        break
-      }
-      const midpoint = Math.floor((fitRows + overRows) / 2)
-      const fromOver = estimateRows(overRows, overBytes, SCROLLBACK_FIT_TARGET_BYTES)
-      let target: number
-      if (best === null) {
-        // Secant fits uniform density in one probe; the midpoint floor stops creeping on dense tails above sparse history.
-        target = consecutiveOvers === 1 ? fromOver : Math.min(fromOver, midpoint)
-      } else if (postFitProbes === 0 && probes >= MAX_SCROLLBACK_FIT_PROBES) {
-        // One refinement from the dense-tail fit recovers retention after pre-fit halving undershot the cap.
-        target = estimateRows(fitRows, fitBytes, SCROLLBACK_FIT_TARGET_BYTES)
-      } else if (consecutiveOvers === 1 && fromOver > midpoint) {
-        // A barely-over attempt is a closer anchor than a fit far below the cap.
-        target = fromOver
-      } else {
-        target = Math.min(estimateRows(fitRows, fitBytes, SCROLLBACK_FIT_TARGET_BYTES), midpoint)
-      }
-      rows = Math.min(Math.max(target, fitRows + 1), overRows - 1)
-      if (rows <= fitRows || rows >= overRows) {
-        break
-      }
-      probes += 1
-      if (best !== null) {
-        postFitProbes += 1
-      }
+  const search: TailSearch = {
+    maxRows,
+    viewportRows,
+    largestFit: firstFits ? firstSample : null,
+    smallestOver: firstFits ? null : firstSample,
+    consecutiveOvers: firstFits ? 0 : 1,
+    probes: 0,
+    postFitProbes: 0
+  }
+  let best = firstFits ? first : null
+  for (let rows = nextTailRows(search); rows !== null; rows = nextTailRows(search)) {
+    if (search.smallestOver) {
+      search.probes += 1
+      search.postFitProbes += search.largestFit ? 1 : 0
     }
     const attempt = serializeTail(rows)
     if (fitsSessionScrollbackByteLimit(attempt)) {
@@ -201,17 +250,15 @@ function serializeWithinSessionScrollbackByteLimit(pane: ShutdownPane, scrollbac
       // UTF-8 needs at least one byte per code unit, so a tight fit after an overshoot needs no further scan.
       if (
         rows >= maxRows ||
-        (overRows !== null && attempt.ansi.length >= SCROLLBACK_TIGHT_FIT_BYTES)
+        (search.smallestOver && attempt.ansi.length >= SCROLLBACK_TIGHT_FIT_BYTES)
       ) {
         break
       }
-      fitRows = rows
-      fitBytes = getUtf8ByteLength(attempt.ansi)
-      consecutiveOvers = 0
+      search.largestFit = { rows, bytes: getUtf8ByteLength(attempt.ansi) }
+      search.consecutiveOvers = 0
     } else {
-      overRows = rows
-      overBytes = getUtf8ByteLength(attempt.ansi)
-      consecutiveOvers += 1
+      search.smallestOver = { rows, bytes: getUtf8ByteLength(attempt.ansi) }
+      search.consecutiveOvers += 1
     }
   }
   if (best === null && maxRows > 0) {

@@ -9,29 +9,29 @@ import {
   releaseCommitFieldsForStoredArchive
 } from '../../../../../orchestration/workers/archives/worker-output-archive'
 import type { WorkerTerminalReleaseRuntime } from '../../../../../orchestration/terminal-authority/release/worker-terminal-release-runtime'
-import { describeUnconfirmedAgentStop } from '../../../../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
+import { describeUnconfirmedAgentStop } from '#shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import { inspectWorkerTerminal } from '../observation/worker-observation'
 import { orchestrationTimestampToMs } from '../output/worker-output'
+import { archiveSummary, receiptForUnchangedRelease } from './worker-terminal-resource-presentation'
 import {
-  archiveSummary,
-  receiptForUnchangedRelease,
-  unknownWriteApplied
-} from './worker-terminal-resource-presentation'
-import { classifyWorkerTerminalCloseError } from './worker-release-close-error'
+  classifyWorkerTerminalCloseError,
+  TRANSIENT_WORKER_RELEASE_RECOVERY
+} from './worker-release-close-error'
 import { workerTerminalLeaseIsCurrent } from './worker-terminal-release-lease'
 import { resolveStructuredWorkerForDispatch } from '../../structured-workers/orchestration-structured-worker-lifecycle'
 import { stopStructuredWorkerForRelease } from './structured-worker-release-stop'
 import { structuredWorkerSessionForgotten } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-session-forgotten'
-import { isStructuredWorkerHandle } from '../../../../../../../shared/orchestration/workers/structured-worker-handle'
+import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
 import { captureWorkerReleaseArchive } from './worker-release-archive-capture'
 import {
   readRequestedWorkerReleaseState,
   settleProvenExitedWorkerTerminal
 } from './worker-release-proven-exit'
 import { WorkerTerminalReleaseSingleFlight } from './worker-terminal-release-single-flight'
-import { releaseUnknownRecovery } from './worker-release-unknown-recovery'
+import { leaveReleaseUnknown } from './worker-release-unknown-recovery'
 import { yieldAutoReleaseToWorkingAgent } from '../../../../../orchestration/terminal-authority/release/worker-terminal-auto-release-working-yield'
 import { closeWorkerBoundTerminals } from './worker-bound-terminal-close'
+import { archiveFinishedCodexWorker } from '../codex-worker-thread'
 
 export type WorkerReleaseReceipt = {
   dispatchId: string
@@ -73,6 +73,7 @@ export function completeWorkerTerminalRelease(
         )
       }
       if (receipt.state === 'released' && !args.keepBound) {
+        archiveFinishedCodexWorker(args.db, args.resource)
         await closeWorkerBoundTerminals(args.runtime, args.db, args.resource.origin_dispatch_id)
       }
       return receipt
@@ -97,7 +98,7 @@ async function completeWorkerTerminalReleaseOnce(
   if (isStructuredWorkerHandle(resource.terminal_handle)) {
     // Install the structured host after restart before observation/archive reads.
     // Follow-up: restore redrive subscriptions too; until then parked mail waits for its next arrival.
-    await runtime.ensureStructuredAgentSessionHost().catch((error: unknown) => {
+    await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch((error: unknown) => {
       console.warn(
         '[orchestration] structured host install failed before release',
         dispatchId,
@@ -117,55 +118,7 @@ async function completeWorkerTerminalReleaseOnce(
   }
   const chatForgotten = await structuredWorkerSessionForgotten(resource.process_incarnation)
   if (observation.status === 'missing' || observation.status === 'unattached' || chatForgotten) {
-    // After remint fails, proven incarnation death settles before recovery deferral; never leave dead workers release_pending.
-    const exited = await settleProvenExitedWorkerTerminal({
-      runtime,
-      db,
-      dispatchId,
-      resource,
-      chatForgotten
-    })
-    if (exited) {
-      return {
-        dispatchId,
-        state: 'released',
-        processAction: 'none',
-        archive: archiveSummary(exited)
-      }
-    }
-    // A keep-open, transfer or another release that landed during the proof wins; report it rather than an unresolved release.
-    const settled = readRequestedWorkerReleaseState(db, dispatchId, resource.id)
-    if (settled) {
-      return settled
-    }
-    if (args.mode === 'recovery') {
-      // Incomplete startup/reconnect inventory proves no death; defer.
-      return {
-        dispatchId,
-        state: 'release_pending',
-        processAction: 'none',
-        archive: archiveSummary(resource),
-        recovery:
-          'The recorded terminal has not been rediscovered yet; recovery will retry after the next terminal inventory.'
-      }
-    }
-    // An unresolved handle may be re-homed; require exact observation before claiming release.
-    const unknown = archives.markWorkerTerminalReleaseUnknown(
-      resource.id,
-      'The recorded terminal no longer resolves; whether its process is gone cannot be proven.',
-      dispatchId
-    )
-    if (!unknownWriteApplied(unknown, dispatchId)) {
-      return receiptForUnchangedRelease(dispatchId, unknown)
-    }
-    return {
-      dispatchId,
-      state: 'release_unknown',
-      processAction: 'none',
-      archive: archiveSummary(unknown),
-      lastError: unknown.release_error ?? undefined,
-      recovery: releaseUnknownRecovery(dispatchId)
-    }
+    return settleMissingTerminal(args, chatForgotten)
   }
 
   // The observation awaited: a retain and reuse may have handed the row on. Nothing below, from the resume
@@ -229,56 +182,19 @@ async function completeWorkerTerminalReleaseOnce(
     }
     const close = await runtime.parts.tabClose.closeTerminal(terminalHandle)
     if (!close.ptyKilled) {
-      const reason = describeUnconfirmedAgentStop(close)
-      const unknown = archives.markWorkerTerminalReleaseUnknown(resource.id, reason, dispatchId)
-      if (!unknownWriteApplied(unknown, dispatchId)) {
-        return receiptForUnchangedRelease(dispatchId, unknown, 'closed_agent_terminal')
-      }
-      return {
+      return leaveReleaseUnknown(
+        db,
         dispatchId,
-        state: 'release_unknown',
-        processAction: 'closed_agent_terminal',
-        // The row as it is now: a Keep open since the capture may have dropped that output record.
-        archive: archiveSummary(unknown),
-        lastError: unknown.release_error ?? reason,
-        recovery: releaseUnknownRecovery(dispatchId)
-      }
+        resource.id,
+        describeUnconfirmedAgentStop(close),
+        'closed_agent_terminal'
+      )
     }
   } catch (error) {
     const closeError = classifyWorkerTerminalCloseError(error)
-    const reason = closeError.reason
     // After certified exit, absent close targets mean success; other failures retain recovery intent.
     if (!(closeError.alreadyGone && observation.status === 'exited')) {
-      const current = db.workerTerminals.getWorkerTerminalResource(resource.id)
-      if (!current || !holdsReleaseIntent(current, dispatchId)) {
-        // A Keep open won during the close: no intent of this release is left to retry. A fresh
-        // request that joined since (Allow Auto-Close, then release) still holds one, and retries.
-        return receiptForUnchangedRelease(dispatchId, current)
-      }
-      if (closeError.transient) {
-        // Durable intent exists; the owning endpoint is temporarily unreachable. Recovery retries.
-        return {
-          dispatchId,
-          state: 'release_pending',
-          processAction: 'none',
-          archive: archiveSummary(current),
-          lastError: reason,
-          recovery:
-            'The owning endpoint is temporarily unavailable; recovery will retry this release after reconnect without another coordinator decision.'
-        }
-      }
-      const unknown = archives.markWorkerTerminalReleaseUnknown(resource.id, reason, dispatchId)
-      if (!unknownWriteApplied(unknown, dispatchId)) {
-        return receiptForUnchangedRelease(dispatchId, unknown)
-      }
-      return {
-        dispatchId,
-        state: 'release_unknown',
-        processAction: 'none',
-        archive: archiveSummary(unknown),
-        lastError: unknown.release_error ?? reason,
-        recovery: releaseUnknownRecovery(dispatchId)
-      }
+      return reportFailedClose(db, dispatchId, resource.id, closeError)
     }
   }
   const closed =
@@ -288,8 +204,81 @@ async function completeWorkerTerminalReleaseOnce(
     // A Keep open that won during the close, or another custody: no transition here, so nothing to announce.
     return receiptForUnchangedRelease(dispatchId, released, closed)
   }
-  runtime.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
+  runtime.parts.mail.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
   return { dispatchId, state: 'released', processAction: closed, archive: archiveSummary(released) }
+}
+
+/** The recorded terminal no longer resolves: released on proof that it exited, otherwise left for a retry. */
+async function settleMissingTerminal(
+  { runtime, db, dispatchId, resource, mode }: WorkerTerminalReleaseArgs,
+  chatForgotten: boolean
+): Promise<WorkerReleaseReceipt> {
+  // After remint fails, proven incarnation death settles before recovery deferral; never leave dead workers release_pending.
+  const exited = await settleProvenExitedWorkerTerminal({
+    runtime,
+    db,
+    dispatchId,
+    resource,
+    chatForgotten
+  })
+  if (exited) {
+    return {
+      dispatchId,
+      state: 'released',
+      processAction: 'none',
+      archive: archiveSummary(exited)
+    }
+  }
+  // A keep-open, transfer or another release that landed during the proof wins; report it rather than an unresolved release.
+  const settled = readRequestedWorkerReleaseState(db, dispatchId, resource.id)
+  if (settled) {
+    return settled
+  }
+  if (mode === 'recovery') {
+    // Incomplete startup/reconnect inventory proves no death; defer.
+    return {
+      dispatchId,
+      state: 'release_pending',
+      processAction: 'none',
+      archive: archiveSummary(resource),
+      recovery:
+        'The recorded terminal has not been rediscovered yet; recovery will retry after the next terminal inventory.'
+    }
+  }
+  // An unresolved handle may be re-homed; require exact observation before claiming release.
+  return leaveReleaseUnknown(
+    db,
+    dispatchId,
+    resource.id,
+    'The recorded terminal no longer resolves; whether its process is gone cannot be proven.'
+  )
+}
+
+/** The close failed and nothing proves the terminal gone: keep the intent for a retry, or say it is unknown. */
+function reportFailedClose(
+  db: OrchestrationDb,
+  dispatchId: string,
+  resourceId: string,
+  { reason, transient }: ReturnType<typeof classifyWorkerTerminalCloseError>
+): WorkerReleaseReceipt {
+  const current = db.workerTerminals.getWorkerTerminalResource(resourceId)
+  if (!current || !holdsReleaseIntent(current, dispatchId)) {
+    // A Keep open won during the close: no intent of this release is left to retry. A fresh
+    // request that joined since (Allow Auto-Close, then release) still holds one, and retries.
+    return receiptForUnchangedRelease(dispatchId, current)
+  }
+  if (transient) {
+    // Durable intent exists; the owning endpoint is temporarily unreachable. Recovery retries.
+    return {
+      dispatchId,
+      state: 'release_pending',
+      processAction: 'none',
+      archive: archiveSummary(current),
+      lastError: reason,
+      recovery: TRANSIENT_WORKER_RELEASE_RECOVERY
+    }
+  }
+  return leaveReleaseUnknown(db, dispatchId, resourceId, reason)
 }
 
 function retainUnproven(

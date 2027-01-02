@@ -8,8 +8,8 @@ import {
   notePaneStartedByMainForWindow,
   takePaneStartAtFirstConnect
 } from '@/store/terminals/tabs/creation/pane-start-owner'
-import type { PaneAttachMiss } from '../../../../../../shared/terminal/pty/lifecycle/pane-attach-reply'
-import { NEWER_DAEMON_HOLD_ERROR } from '../../../../../../shared/terminal/daemon/newer-daemon-hold'
+import type { PaneAttachMiss } from '#shared/terminal/pty/lifecycle/pane-attach-reply'
+import { NEWER_DAEMON_HOLD_ERROR } from '#shared/terminal/daemon/newer-daemon-hold'
 import { wslBridgeOfflineRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
 import {
@@ -64,12 +64,13 @@ export function onPaneAttachMiss(
       armHeldPaneStartRetry(session, miss.reason, reattach)
       break
     }
-    case 'failed':
+    case 'failed': {
+      const armRetry = (reason?: string): void => armHeldPaneStartRetry(session, reason)
       // Main starts the pane again once the bridge is back online; its status may lag this answer.
       if (!wslBridgeOfflineRefusal(miss.reason)) {
         showPaneStartFailure(session, miss.reason)
         armHeldPaneStartRetry(session, miss.reason, reattach)
-      } else if (!waitsForMainPaneStart(session, () => void reattach())) {
+      } else if (!waitsForMainPaneStart(session, () => void reattach(), armRetry)) {
         showPaneStartFailure(session, miss.reason)
         reattachOnBinding(
           session,
@@ -77,10 +78,11 @@ export function onPaneAttachMiss(
             clearOfflineStartFailure(session, miss.reason)
             return reattach()
           },
-          () => joinsLateMainPaneStart(session, miss.reason, () => void reattach())
+          () => joinsLateMainPaneStart(session, miss.reason, () => void reattach(), armRetry)
         )
       }
       break
+    }
     case 'exited':
       // Main's start ran and its terminal is gone; surface the Restart/Close overlay unless store state already shows it.
       showPaneTerminalEnded(session)

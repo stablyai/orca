@@ -6,8 +6,8 @@ import { botSettingsKey } from '@/lib/bots/settings/bot-settings-place'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { botHostTarget, botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { openConnectorPageByDefault } from '@/lib/connector-page-browser-open'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { openConnectorPageByDefault } from '@/lib/bots/connectors/connector-page-browser-open'
 import { botToolErrorMessage } from '../tools/bot-tools-client'
 import { retryBotToolCheck } from '@/lib/bots/settings/bot-tools-revision'
 import type {
@@ -15,9 +15,9 @@ import type {
   ComposioAppPage,
   ComposioConnections,
   ComposioStatus
-} from '../../../../../shared/composio/composio-apps'
-import type { ComposioSetupApp } from '../../../../../shared/composio/composio-setup-card'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+} from '#shared/composio/composio-apps'
+import type { ComposioSetupApp } from '#shared/composio/composio-setup-card'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 export type ComposioBotView = {
   status: ComposioStatus | null
@@ -47,14 +47,14 @@ async function read(ref: BotRef): Promise<void> {
   }
   const { bot } = entry
   const ticket = (entry.reading += 1)
-  const status = await callBotRpc<ComposioStatus>(bot, 'bots.composio.status', {
+  const status = await callBotRpc(bot, 'bots.composio.status', {
     botId: bot.id
   }).catch(() => null)
   const known = entry.view.connections
   let connections: ComposioConnections | null = status?.key === 'none' ? null : known
   let error: string | null = null
   if (status?.key === 'ok') {
-    connections = await callBotRpc<ComposioConnections>(bot, 'bots.composio.connections', {
+    connections = await callBotRpc(bot, 'bots.composio.connections', {
       botId: bot.id
     }).catch((failure: unknown) => {
       error = botToolErrorMessage(failure)
@@ -157,7 +157,7 @@ export async function prepareComposioAppConnect(
   /** A setup card's Connect, with the app's name for the chat's lines. */
   card?: { name: string; reason?: 'expired' }
 ): Promise<string> {
-  const { url } = await callBotRpc<{ url: string }>(bot, 'bots.composio.connect', {
+  const { url } = await callBotRpc(bot, 'bots.composio.connect', {
     botId: bot.id,
     app,
     ...(card ? { card } : {})

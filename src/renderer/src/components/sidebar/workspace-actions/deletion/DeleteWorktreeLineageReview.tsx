@@ -3,19 +3,17 @@ import { ChevronRight, Folder } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import type { RemovalUnsavedFile } from './other-window-unsaved-files'
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
 import type { useDeleteWorktreeDirtyChanges } from './use-delete-worktree-dirty-changes'
 import type { DeleteWorktreeLocalFilesState } from './use-delete-worktree-at-risk-local-files'
 import { isFolderWorkspaceDelete } from './delete-worktree-dialog-copy'
-import { deleteWorktreeUnsavedLossText } from './DeleteWorktreeChangesFileList'
+import { summarizeLineageLoss } from './delete-worktree-lineage-summary'
 import {
   DeleteWorktreeLineageRow,
   StatusSegmentList,
-  formatUncommittedShort,
-  type WorktreeReviewRow,
-  type WorktreeStatusSegment
+  type WorktreeReviewRow
 } from './DeleteWorktreeLineageRow'
 
 export function DeleteWorktreeLineageReview({
@@ -63,115 +61,18 @@ export function DeleteWorktreeLineageReview({
   })
 
   const activeRows = rows.filter((row) => !row.kept)
-  let totalUncommitted = 0
-  let hasUncountedDirty = false
-  let gitCoverageIncomplete = false
-  let totalUnsaved = 0
-  let totalLocalOnly = 0
-  let localOnlyIncomplete = false
-  let notCheckedCount = 0
-  let isChecking = false
-
-  for (const row of activeRows) {
-    totalUnsaved += row.unsaved.length
-    if (row.isFolder) {
-      continue
-    }
-    if (row.changeCount !== undefined) {
-      if (row.changeCount > 0) {
-        totalUncommitted += row.changeCount
-      } else {
-        hasUncountedDirty = true
-      }
-    }
-    const gitUnavailable = row.checkState === 'unavailable'
-    const gitPending = row.checkState === 'checking'
-    if (gitUnavailable || gitPending) {
-      gitCoverageIncomplete = true
-    }
-    const localFiles = row.ignored?.status === 'complete' ? row.ignored.files : undefined
-    if (localFiles) {
-      totalLocalOnly += localFiles.count
-    }
-    const localOnlyUnavailable =
-      row.ignored?.status === 'unsupported' || (localFiles !== undefined && !localFiles.complete)
-    const localOnlyPending = row.ignored?.status === 'checking'
-    if (localOnlyUnavailable || localOnlyPending) {
-      localOnlyIncomplete = true
-    }
-    if (gitUnavailable || localOnlyUnavailable) {
-      notCheckedCount += 1
-    }
-    if (gitPending || localOnlyPending) {
-      isChecking = true
-    }
-  }
-
-  const uncommittedText = formatUncommittedShort(
-    totalUncommitted,
-    hasUncountedDirty || (totalUncommitted > 0 && gitCoverageIncomplete),
-    t
-  )
-  const hasEstablishedUncommitted = uncommittedText !== null
+  const { hasUncommitted, segments: summarySegments } = summarizeLineageLoss(activeRows, t)
+  // Before the state below: after it, the compiler would redraw every row on each click.
+  const summaryAnnouncement = summarySegments.map((s) => s.text).join(' · ')
 
   // Latch auto-open on established uncommitted risk so async status updates never collapse focus.
-  const [autoOpened, setAutoOpened] = useState(hasEstablishedUncommitted)
-  if (hasEstablishedUncommitted && !autoOpened) {
+  const [autoOpened, setAutoOpened] = useState(hasUncommitted)
+  if (hasUncommitted && !autoOpened) {
     setAutoOpened(true)
   }
   const [userOpenChoice, setUserOpenChoice] = useState<boolean | null>(null)
   const listOpen = userOpenChoice ?? autoOpened
   const [expandedByIdentity, setExpandedByIdentity] = useState<Record<string, boolean>>({})
-
-  const workspaceCountLabel = t('worktree.delete.workspaceCount', '{{count}} workspaces', {
-    count: activeRows.length,
-    defaultValue_one: '{{count}} workspace'
-  })
-
-  // Lead with neutral scope, then per-segment risk colors (red uncommitted, amber unsaved/not checked, muted rest).
-  const summarySegments: WorktreeStatusSegment[] = [{ text: workspaceCountLabel, tone: 'muted' }]
-  if (uncommittedText) {
-    summarySegments.push({ text: uncommittedText, tone: 'danger' })
-  }
-  const unsavedLossText = deleteWorktreeUnsavedLossText(totalUnsaved, t)
-  if (unsavedLossText) {
-    summarySegments.push({ text: unsavedLossText, tone: 'warning' })
-  }
-  if (notCheckedCount > 0) {
-    summarySegments.push({
-      text: t('worktree.delete.notCheckedCount', '{{count}} not checked', {
-        count: notCheckedCount
-      }),
-      tone: 'warning'
-    })
-  }
-  if (totalLocalOnly > 0) {
-    summarySegments.push({
-      text: localOnlyIncomplete
-        ? t('components.workspace.delete.localOnlyFiles.shortPlus', '{{count}}+ local-only', {
-            count: totalLocalOnly
-          })
-        : t('components.workspace.delete.localOnlyFiles.short', '{{count}} local-only', {
-            count: totalLocalOnly
-          }),
-      tone: 'muted'
-    })
-  }
-  if (isChecking) {
-    summarySegments.push({
-      text: t('components.workspace.delete.changes.checkingShort', 'Checking…'),
-      tone: 'muted'
-    })
-  }
-  const hasAnyGitWorkspace = activeRows.some((row) => !row.isFolder)
-  if (summarySegments.length === 1 && hasAnyGitWorkspace) {
-    summarySegments.push({
-      text: t('components.workspace.delete.changes.noneLower', 'no uncommitted changes'),
-      tone: 'muted'
-    })
-  }
-
-  const summaryAnnouncement = summarySegments.map((s) => s.text).join(' · ')
 
   return (
     <div className="min-w-0 border-y border-border">

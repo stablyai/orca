@@ -1,10 +1,7 @@
 import type { WorkerThreadFactory } from '../../../../worker-threads/worker-thread-transport'
-import { aiVaultScanIssueText } from '../../../../../shared/ai-vault/scanning/ai-vault-scan-issue-copy'
+import { aiVaultScanIssueText } from '#shared/ai-vault/scanning/ai-vault-scan-issue-copy'
 import { WorkerThreadRequestQueue } from '../../../../worker-threads/worker-thread-request-queue'
-import type {
-  AiVaultScanIssue,
-  AiVaultSession
-} from '../../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultScanIssue, AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import type {
   AntigravitySummaryTitlesRequest,
   AntigravitySummaryWorkspacesRequest,
@@ -20,7 +17,7 @@ import type {
 } from './session-scanner-opencode-sqlite-worker-protocol'
 import { parseOpenCodeSqliteCaptureValue } from './session-scanner-opencode-sqlite-worker-response'
 import type { SessionFileCandidate } from '../../../session-scanner-types'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { runOpenCodeSqliteScanRequest } from '../sqlite/session-scanner-opencode-sqlite-scan-scope'
 
 // Adapt OpenCode reads to the shared worker queue and lazy host; spawning is wired in sqlite-shared-client.
@@ -166,6 +163,7 @@ export class OpenCodeSqliteWorkerClient {
     sessionId: string
     platform: NodeJS.Platform
     agent?: SqliteReaderAgent
+    keepOrcaContext?: boolean
     signal?: AbortSignal
   }): Promise<OpenCodeSqliteCaptureValue> {
     try {
@@ -176,7 +174,8 @@ export class OpenCodeSqliteWorkerClient {
           dbPath: args.dbPath,
           sessionId: args.sessionId,
           platform: args.platform,
-          ...(args.agent ? { agent: args.agent } : {})
+          ...(args.agent ? { agent: args.agent } : {}),
+          ...(args.keepOrcaContext ? { keepOrcaContext: true } : {})
         }),
         CAPTURE_TIMEOUT_MS,
         args.signal,

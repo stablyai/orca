@@ -30,6 +30,11 @@ export async function pauseWslMoveScope(
   reported: readonly WslMoveRestoreHintPane[] = []
 ): Promise<{ panes: readonly WslMoveRestoreHintPane[] } | WslMoveRefusal> {
   const before = deps.listPanes(scope)
+  // Bash on the bridge reports no folder; once slept, its shell is gone and so is the folder.
+  // Before the gate: a program started during this read would otherwise be slept unseen.
+  const cwds = await (deps.shellCwds?.(before) ?? Promise.resolve(new Map<string, string>())).catch(
+    () => new Map<string, string>()
+  )
   const gate = assessWslMoveTerminals(await deps.gateInputs(scope))
   if (gate.verdict === 'blocked') {
     return refusal('wsl_move_terminals_blocked', { blockers: gate.blockers })
@@ -42,19 +47,16 @@ export async function pauseWslMoveScope(
       pauseReason: 'terminals_changed'
     })
   }
-  // Bash on the bridge reports no folder; once slept, its shell is gone and so is the folder.
-  const cwds = await (deps.shellCwds?.(panes) ?? Promise.resolve(new Map<string, string>())).catch(
-    () => new Map<string, string>()
-  )
   const withCwds = panes.map((pane) => {
-    const shellCwd = cwds.get(pane.paneKey)
+    const shellCwd = cwds.get(pane.sessionId)
     return shellCwd ? { ...pane, shellCwd } : pane
   })
   try {
     const { slept, blockers } = await pauseUnlessChatsWork(deps.quiesce, scope.workspaceIds, () =>
       deps.gateInputs(scope)
     )
-    const { failedWorktreeIds, pauseReason } = slept
+    const { failedWorktreeIds, pauseReason, terminalStopCause } = slept
+    const { missingWorkspaceReason, terminalNames } = slept
     if (blockers.length > 0) {
       return refusal('wsl_move_terminals_blocked', { blockers })
     }
@@ -63,7 +65,10 @@ export async function pauseWslMoveScope(
       ? refusal('wsl_move_pause_failed', {
           detail: 'sleep-failed',
           reasons: wslMovePauseFailedReasons(failedWorktreeIds),
-          ...(pauseReason ? { pauseReason } : {})
+          ...(pauseReason ? { pauseReason } : {}),
+          ...(terminalStopCause ? { terminalStopCause } : {}),
+          ...(missingWorkspaceReason ? { missingWorkspaceReason } : {}),
+          ...(terminalNames?.length ? { terminalNames } : {})
         })
       : {
           panes: withSleptSessionPanes(

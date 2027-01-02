@@ -1,8 +1,22 @@
+import { recordProfileStateWriteRefusal } from '../../profile-state/writer/profile-state-writer-diagnostics'
 import { writeSelectiveProfileState } from './profile-state-selective-write'
 import type { PrimaryStateWriteOperationsContext } from './primary-state-write-context'
 import { canReuseDurableProfileState } from './primary-state-write-runtime'
 
+// Direct flushes and save-first mutations can roll back without an async retry.
 export function writeToDiskSync(
+  context: PrimaryStateWriteOperationsContext,
+  opts?: { expectedGeneration?: number }
+): boolean {
+  try {
+    return writeSnapshotSync(context, opts)
+  } catch (error) {
+    recordProfileStateWriteRefusal(error)
+    throw error
+  }
+}
+
+export function writeSnapshotSync(
   context: PrimaryStateWriteOperationsContext,
   opts: { expectedGeneration?: number } = {}
 ): boolean {

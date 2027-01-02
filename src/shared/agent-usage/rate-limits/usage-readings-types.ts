@@ -1,11 +1,10 @@
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../agent-accounts/host-system-default-usage'
-import { clampUsedPercent } from '../display/usage-percentage-display'
 import { getUsageWindowSections } from '../display/usage-provider-windows'
 import type { ProviderRateLimits, RateLimitWindow } from './rate-limit-types'
 import { isPlainRecord } from '../../validation/plain-record'
 
-export const USAGE_READINGS_VERSION = 1 as const
-export const USAGE_READINGS_RETENTION_DAYS = 14
+const USAGE_READINGS_VERSION = 1 as const
+const USAGE_READINGS_RETENTION_DAYS = 14
 export const USAGE_READINGS_RETENTION_SEC = USAGE_READINGS_RETENTION_DAYS * 24 * 60 * 60
 export const MAX_FUTURE_CLOCK_SKEW_SEC = 5 * 60
 /** Bound worst-case JSON size (<1.5 MB) well below the 2 MB load cap. */
@@ -61,7 +60,7 @@ export function cloneUsageReadingsSnapshot(
   return { version: USAGE_READINGS_VERSION, series }
 }
 export const LOCAL_USAGE_READINGS_HOST_ID = 'local'
-export const DEFAULT_USAGE_READINGS_ACCOUNT_KEY = 'default'
+const DEFAULT_USAGE_READINGS_ACCOUNT_KEY = 'default'
 const SYSTEM_DEFAULT_ACCOUNT_IDS = new Set<string>(Object.values(HOST_SYSTEM_DEFAULT_USAGE_IDS))
 
 export function normalizeUsageReadingAccountKey(raw: string | null | undefined): string {
@@ -90,7 +89,7 @@ export type UsageReadingPoint = readonly [
   resetsAtSec: number | null
 ]
 
-export type UsageReadingSeries = {
+type UsageReadingSeries = {
   windowMinutes: number
   points: UsageReadingPoint[]
 }
@@ -100,7 +99,7 @@ export type UsageReadingsSnapshot = {
   series: Record<string, UsageReadingSeries>
 }
 
-export type ParsedUsageReadingSeriesKey = {
+type ParsedUsageReadingSeriesKey = {
   hostId: string
   provider: string
   accountKey: string
@@ -145,7 +144,7 @@ export function createEmptyUsageReadingsSnapshot(): UsageReadingsSnapshot {
   }
 }
 
-export type ExtractedUsageReadingWindow = {
+type ExtractedUsageReadingWindow = {
   windowKey: string
   window: RateLimitWindow
 }
@@ -174,6 +173,17 @@ export function extractUsageReadingWindows(
   return result
 }
 
+/** Clamps and rounds to integer 0..100 for storage without promoting < 100 to 100. */
+export function clampUsageReadingUsedPercent(usedPercent: number): number {
+  if (!Number.isFinite(usedPercent) || usedPercent <= 0) {
+    return 0
+  }
+  if (usedPercent >= 100) {
+    return 100
+  }
+  return Math.min(99, Math.round(usedPercent))
+}
+
 function parseUsageReadingPoint(raw: unknown): UsageReadingPoint | null {
   if (!Array.isArray(raw) || raw.length !== 3) {
     return null
@@ -196,7 +206,7 @@ function parseUsageReadingPoint(raw: unknown): UsageReadingPoint | null {
   }
   return [
     Math.floor(tSec),
-    clampUsedPercent(usedPercent),
+    clampUsageReadingUsedPercent(usedPercent),
     resetsAtSec === null ? null : Math.floor(resetsAtSec)
   ]
 }

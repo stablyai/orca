@@ -16,7 +16,7 @@ export const BOT_ITEMS_SCROLLER_ATTR = 'data-bot-items-scroller'
 export type BotItemsViewportBox = { top: number; bottom: number; scrolled: number }
 
 /** A group's response to a notice: what it would change, applied with every other group's; null for nothing. */
-export type BotItemsViewportListener = () => (() => void) | null
+type BotItemsViewportListener = () => (() => void) | null
 
 export type BotItemsViewport = {
   /** The scroller's visible box in client coordinates; null before a scroller is

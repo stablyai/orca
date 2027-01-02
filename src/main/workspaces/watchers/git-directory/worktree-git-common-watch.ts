@@ -32,19 +32,32 @@ async function hasReftableStore(commonDirPath: string): Promise<boolean> {
   }
 }
 
-export async function startGitCommonWatch(
-  target: WorktreeBaseWatchTarget,
-  onEvents: (events: WorktreeBasePollEvent[]) => void,
-  pollIntervalMs: number,
-  platform: NodeJS.Platform,
-  visibility: WorktreePollerWindowVisibility,
-  onFullScan?: () => void,
-  getStatusRefPaths: () => readonly string[] = () => [],
-  onWatchError?: (error: Error) => void,
-  onOverflow?: () => void,
+type GitCommonWatchOptions = {
+  target: WorktreeBaseWatchTarget
+  onEvents: (events: WorktreeBasePollEvent[]) => void
+  pollIntervalMs: number
+  platform: NodeJS.Platform
+  visibility: WorktreePollerWindowVisibility
+  onFullScan?: () => void
+  getStatusRefPaths?: () => readonly string[]
+  onWatchError?: (error: Error) => void
+  onOverflow?: () => void
   // Membership is replaced on watcher sync; read it live.
-  getRepos: () => ReadonlyMap<string, unknown> = () => target.repos
-): Promise<WorktreeBaseSubscription> {
+  getRepos?: () => ReadonlyMap<string, unknown>
+}
+
+export async function startGitCommonWatch({
+  target,
+  onEvents,
+  pollIntervalMs,
+  platform,
+  visibility,
+  onFullScan,
+  getStatusRefPaths = () => [],
+  onWatchError,
+  onOverflow,
+  getRepos = () => target.repos
+}: GitCommonWatchOptions): Promise<WorktreeBaseSubscription> {
   if (supportsNarrowWatch(platform)) {
     const [narrowWatch, primaryWatch, networkVolume, reftable] = await Promise.all([
       startGitCommonNarrowWatch(
@@ -77,6 +90,10 @@ export async function startGitCommonWatch(
         !reftable &&
         (narrowWatch.isNativeLive?.() ?? false) &&
         (primaryWatch.isNativeLive?.() ?? false),
+      nativeLiveGeneration: () =>
+        !networkVolume && !reftable && primaryWatch.isNativeLive?.() === true
+          ? (narrowWatch.nativeLiveGeneration?.() ?? null)
+          : null,
       unsubscribe: async () => {
         await Promise.all([narrowWatch.unsubscribe(), primaryWatch.unsubscribe()])
       }

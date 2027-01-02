@@ -6,9 +6,9 @@ import {
   phoneAlertPane,
   reservePhoneAlertCooldown
 } from '#shared/notifications/notification-burst-cooldown'
-import type { MobileNotificationEvent } from './notifications/runtime-mobile-notification-controller'
-import type { NotificationDispatchRequest } from '../../../shared/notifications/notification-settings-types'
-import { NOTIFICATION_PUSH_COVERAGE_MAX_ID_CHARS } from '../../../shared/rpc-contract/notifications/notifications-params'
+import type { MobileNotificationEvent } from '#shared/notifications/mobile-notification-events'
+import type { NotificationDispatchRequest } from '#shared/notifications/notification-settings-types'
+import { NOTIFICATION_PUSH_COVERAGE_MAX_ID_CHARS } from '#shared/rpc-contract/notifications/notifications-params'
 import type { PushSendNotification } from './push-gateway-client'
 
 export type MobilePushDeliveryMode = 'full' | 'redacted' | 'disabled'
@@ -38,7 +38,7 @@ export function redactedMobilePushNotificationId(notificationId: string): string
   return `${REDACTED_MOBILE_PUSH_NOTIFICATION_ID_PREFIX}${createHash('sha256').update(notificationId).digest('hex')}`
 }
 
-export function agentPushTurnId(request: NotificationDispatchRequest): string | undefined {
+function agentPushTurnId(request: NotificationDispatchRequest): string | undefined {
   const at = request.agentAttentionAt
   if (!at || !Number.isSafeInteger(at)) {
     return

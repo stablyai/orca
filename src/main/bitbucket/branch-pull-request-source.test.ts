@@ -61,6 +61,49 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 
+it('excludes failed builds of another branch on the same commit from every status page', async () => {
+  const pull = review(3, 'team/repo')
+  const source = { ...pull.source, commit: { hash: 'abc123' } }
+  const statusPages = [
+    [
+      { key: 'tests', refname: 'fix', state: 'SUCCESSFUL' },
+      { key: 'deploy', refname: 'staging', state: 'FAILED' }
+    ],
+    [
+      { key: 'external', state: 'SUCCESSFUL' },
+      { key: 'smoke', refname: 'staging', state: 'FAILED' }
+    ]
+  ]
+  setMainHttpClient({
+    fetch: async (input) => {
+      const { pathname, searchParams } = new URL(input)
+      if (pathname.endsWith('/pullrequests')) {
+        return Response.json({ values: [{ ...pull, source }] })
+      }
+      if (!pathname.endsWith('/commit/abc123/statuses')) {
+        return new Response(null, { status: 404 })
+      }
+      const refname = searchParams.get('refname')
+      const page = Number(searchParams.get('page') ?? 1)
+      return Response.json({
+        values: statusPages[page - 1].filter(
+          (status) => !refname || !status.refname || status.refname === refname
+        ),
+        ...(page < statusPages.length
+          ? { next: `https://api.bitbucket.org/2.0/statuses?page=${page + 1}` }
+          : {})
+      })
+    },
+    proxySession: () => null
+  })
+
+  await expect(lookup()).resolves.toMatchObject({
+    headSha: 'abc123',
+    status: 'success',
+    checksSummary: { state: 'success', total: 2, passed: 2, failed: 0 }
+  })
+})
+
 it.each(['stranger/repo', null])(
   "ignores another fork's PR with the same branch name (source %s)",
   async (sourceRepo) => {
@@ -90,3 +133,94 @@ it.each(['OPEN', 'DECLINED'])(
     await expect(lookup()).resolves.toMatchObject({ number: 3 })
   }
 )
+
+const PASSED = { values: [{ key: 'fork-ci', refname: 'fix', state: 'SUCCESSFUL' }] }
+const FAILED = { values: [{ key: 'ci', refname: 'fix', state: 'FAILED' }] }
+const EMPTY = { values: [] }
+const CUT_OFF = { ...PASSED, next: 'not a url' }
+const BOTH = ['contrib/fork', 'team/repo']
+
+it.each([
+  {
+    name: 'a green fork does not hide a failed destination',
+    source: 'contrib/fork',
+    replies: { 'contrib/fork': PASSED, 'team/repo': FAILED },
+    status: 'failure',
+    summary: { total: 2, passed: 1, failed: 1 },
+    reads: BOTH
+  },
+  {
+    name: 'a green fork counts when the destination has no statuses',
+    source: 'contrib/fork',
+    replies: { 'contrib/fork': PASSED, 'team/repo': EMPTY },
+    status: 'success',
+    summary: { total: 1, passed: 1 },
+    reads: BOTH
+  },
+  {
+    name: 'a green fork is not success while the destination is unreadable',
+    source: 'contrib/fork',
+    replies: { 'contrib/fork': PASSED },
+    status: 'neutral',
+    summary: undefined,
+    reads: BOTH
+  },
+  {
+    name: 'a fork list cut off part-way is not success',
+    source: 'contrib/fork',
+    replies: { 'contrib/fork': CUT_OFF, 'team/repo': PASSED },
+    status: 'neutral',
+    summary: undefined,
+    reads: BOTH
+  },
+  {
+    name: 'an unreadable fork keeps the destination result',
+    source: 'contrib/fork',
+    replies: { 'team/repo': PASSED },
+    status: 'success',
+    summary: { total: 1, passed: 1 },
+    reads: BOTH
+  },
+  {
+    name: 'a deleted fork reads only the destination',
+    source: null,
+    replies: { 'team/repo': FAILED },
+    status: 'failure',
+    summary: { total: 1, failed: 1 },
+    reads: ['team/repo']
+  },
+  {
+    name: 'a same-repository source in other letter case is read once',
+    source: 'Team/Repo',
+    replies: { 'team/repo': FAILED },
+    status: 'failure',
+    summary: { total: 1, failed: 1 },
+    reads: ['team/repo']
+  }
+])('build statuses: $name', async ({ source, replies, status, summary, reads }) => {
+  const pull = review(12, source)
+  const bodies = new Map<string, object>(Object.entries(replies))
+  const requested: string[] = []
+  setMainHttpClient({
+    fetch: async (input) => {
+      const { pathname } = new URL(input)
+      if (pathname.endsWith('/pullrequests/12')) {
+        return Response.json({ ...pull, source: { ...pull.source, commit: { hash: 'sha12' } } })
+      }
+      const repo = pathname.match(/repositories\/(.+)\/commit\/sha12\/statuses$/)?.[1] ?? pathname
+      requested.push(repo)
+      const body = bodies.get(repo)
+      return body ? Response.json(body) : new Response(null, { status: 404 })
+    },
+    proxySession: () => null
+  })
+
+  const result = await getBitbucketPullRequestForBranch('/repo', 'fix', 12)
+  expect(result?.status).toBe(status)
+  if (summary) {
+    expect(result?.checksSummary).toMatchObject(summary)
+  } else {
+    expect(result?.checksSummary).toBeUndefined()
+  }
+  expect(requested.sort()).toEqual(reads)
+})

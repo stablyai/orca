@@ -36,6 +36,7 @@ type TerminalLiveInputCommitOptions<TTabType extends string> = {
   readonly activeSessionTabTypeRef: RefObject<TTabType | null>
   readonly framesLivePaste?: (handle: string) => boolean
   readonly appOwnsCaretKeys?: (handle: string) => boolean
+  readonly encodeSpecialKey: (handle: string, bytes: string) => string
   readonly onSendFailure?: (failure: TerminalLiveInputFailure) => void
   readonly connected: boolean
   readonly fieldHiddenRef?: RefObject<boolean>
@@ -65,6 +66,7 @@ export function useTerminalLiveInputCommit<TTabType extends string>({
   activeSessionTabTypeRef,
   framesLivePaste,
   appOwnsCaretKeys,
+  encodeSpecialKey,
   onSendFailure,
   connected,
   fieldHiddenRef,
@@ -124,6 +126,15 @@ export function useTerminalLiveInputCommit<TTabType extends string>({
     }
   }, [connected, clearPendingLiveInputCommit])
 
+  // Refused before the mirror can hold it, or a composition's timer would send it after the reconnect.
+  const refusesInput = useCallback((): boolean => {
+    if (!connected) {
+      clearPendingLiveInputCommit()
+      onSendFailure?.('not-connected')
+    }
+    return !connected
+  }, [clearPendingLiveInputCommit, connected, onSendFailure])
+
   useEffect(() => {
     const pendingHandle = pendingLiveInputHandleRef.current
     if (!pendingHandle) {
@@ -163,12 +174,20 @@ export function useTerminalLiveInputCommit<TTabType extends string>({
 
   // Clicks, Return and held-text controls leave the mirror’s assumed field; start a new editing session.
   const endFieldSessionThenSend = useCallback<TerminalLiveInputSender>(
-    (handle, bytes, origin) => {
+    (handle, bytes, origin, enqueue) => {
+      if (refusesInput()) {
+        return Promise.resolve(false)
+      }
       advanceLiveInputInteractionGeneration()
       recordEndedSession(handle)
-      return endLiveInputSessionThenSend(handle, bytes, origin)
+      return endLiveInputSessionThenSend(handle, bytes, origin, enqueue)
     },
-    [advanceLiveInputInteractionGeneration, endLiveInputSessionThenSend, recordEndedSession]
+    [
+      advanceLiveInputInteractionGeneration,
+      endLiveInputSessionThenSend,
+      recordEndedSession,
+      refusesInput
+    ]
   )
 
   const sendLiveInputClick = useCallback(
@@ -180,6 +199,9 @@ export function useTerminalLiveInputCommit<TTabType extends string>({
     ({ nativeEvent }: TerminalLiveInputChangeEvent) => {
       if (!activeHandle) {
         clearPendingLiveInputCommit()
+        return
+      }
+      if (refusesInput()) {
         return
       }
       // Echo native field text verbatim so iOS keeps dictation/IME alive; normalize only the PTY mirror.
@@ -218,6 +240,7 @@ export function useTerminalLiveInputCommit<TTabType extends string>({
       clearPendingLiveInputCommit,
       fieldHiddenRef,
       liveInputRef,
+      refusesInput,
       updateLiveInputCapture
     ]
   )
@@ -265,10 +288,12 @@ export function useTerminalLiveInputCommit<TTabType extends string>({
         case 'local-edit':
           return
         case 'send-now':
-          void queueLiveInputControl(activeHandle, decision.bytes)
+          if (!refusesInput()) {
+            void queueLiveInputControl(activeHandle, encodeSpecialKey(activeHandle, decision.bytes))
+          }
           return
         case 'commit-held-then-send':
-          void endFieldSessionThenSend(activeHandle, decision.bytes)
+          void endFieldSessionThenSend(activeHandle, encodeSpecialKey(activeHandle, decision.bytes))
           return
         default:
           decision satisfies never
@@ -278,12 +303,14 @@ export function useTerminalLiveInputCommit<TTabType extends string>({
       activeHandle,
       advanceLiveInputInteractionGeneration,
       clearPendingLiveInputCommit,
+      encodeSpecialKey,
       endFieldSessionThenSend,
       fieldHiddenRef,
       appOwnsCaretKeys,
       liveInputComposingRef,
       liveInputRef,
-      queueLiveInputControl
+      queueLiveInputControl,
+      refusesInput
     ]
   )
 

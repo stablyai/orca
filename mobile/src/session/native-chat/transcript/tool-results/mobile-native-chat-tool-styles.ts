@@ -20,7 +20,7 @@ export function toolType(fontScale: number) {
 }
 
 /** One tool line's height: a 20 pt line with 6 pt above and below. */
-export const TOOL_ROW_HEIGHT = TURN_LINE_HEIGHT
+const TOOL_ROW_HEIGHT = TURN_LINE_HEIGHT
 
 /** A tool line's glyph, centred in the transcript's glyph slot. */
 export const TOOL_GLYPH_SIZE = 16
@@ -115,9 +115,6 @@ export const toolStylesSheet = themedStyleSheet((colors, scheme) => ({
   lineMeta: {
     color: colors.textMuted,
     fontVariant: ['tabular-nums']
-  },
-  caretOpen: {
-    transform: [{ rotate: '90deg' }]
   },
   // Every disclosure chevron sits at its row's end, past the words.
   rowEnd: {

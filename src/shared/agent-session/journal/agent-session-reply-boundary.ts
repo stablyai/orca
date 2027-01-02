@@ -5,7 +5,11 @@ import type { NativeChatBlock, NativeChatMessage } from '../../native-chat/nativ
  *  It rides a wordless provider frame, which clients that predate it already draw nothing for. */
 export const AGENT_SESSION_REPLY_BOUNDARY_FRAME = { provider: 'orca', kind: 'reply-boundary' }
 
-export const AGENT_SESSION_REPLY_BOUNDARY_TEXT = `${AGENT_SESSION_REPLY_BOUNDARY_FRAME.provider} · ${AGENT_SESSION_REPLY_BOUNDARY_FRAME.kind}`
+// A Codex steer separates replies on screen. Only a wakeup can recover earlier words for delivery.
+export const CODEX_STEER_REPLY_BOUNDARY_FRAME = {
+  ...AGENT_SESSION_REPLY_BOUNDARY_FRAME,
+  provider: 'codex'
+}
 
 export function isAgentSessionReplyBoundaryFrame(
   frame: { provider: string; kind: string } | undefined
@@ -16,8 +20,23 @@ export function isAgentSessionReplyBoundaryFrame(
   )
 }
 
-export function isAgentSessionReplyBoundaryBlock(block: NativeChatBlock): boolean {
+export function isAgentSessionWakeupBoundaryBlock(block: NativeChatBlock): boolean {
   return block.type === 'text' && isAgentSessionReplyBoundaryFrame(block.providerFrame)
+}
+
+export function isAgentSessionWakeupBoundary(
+  message: Pick<NativeChatMessage, 'role' | 'blocks'>
+): boolean {
+  return message.role === 'system' && message.blocks.some(isAgentSessionWakeupBoundaryBlock)
+}
+
+export function isAgentSessionReplyBoundaryBlock(block: NativeChatBlock): boolean {
+  const frame = block.type === 'text' ? block.providerFrame : undefined
+  return (
+    isAgentSessionReplyBoundaryFrame(frame) ||
+    (frame?.provider === CODEX_STEER_REPLY_BOUNDARY_FRAME.provider &&
+      frame.kind === CODEX_STEER_REPLY_BOUNDARY_FRAME.kind)
+  )
 }
 
 export function isAgentSessionReplyBoundary(

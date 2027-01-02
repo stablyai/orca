@@ -2,6 +2,19 @@ import { escapeParagraphLines } from './markdown-paragraph-escape'
 import { renderInline } from './markdown-inline-render'
 import { HEADING_LINE, SETEXT_UNDERLINE } from './markdown-list-parse'
 
+// `## Title ##`: the last run is not part of the title. Scanned from the end, so long runs stay linear.
+function closingHashes(title: string): string {
+  let hashes = title.length
+  while (title[hashes - 1] === '#') {
+    hashes--
+  }
+  let start = hashes
+  while (title[start - 1] === ' ' || title[start - 1] === '\t') {
+    start--
+  }
+  return start < hashes && hashes < title.length ? title.slice(start) : ''
+}
+
 const tagForUnderline = (line: string) => (line.includes('=') ? 'h1' : 'h2')
 
 export function readHeading(
@@ -22,7 +35,11 @@ export function readHeading(
     return null
   }
   const level = heading[1]!.length
-  return { html: `<h${level}>${renderInline(heading[2]!.trim())}</h${level}>`, end: start + 1 }
+  const title = heading[2]!.trim()
+  const closing = closingHashes(title)
+  const attr = closing ? ` data-closing-hashes="${closing}"` : ''
+  const text = renderInline(title.slice(0, title.length - closing.length))
+  return { html: `<h${level}${attr}>${text}</h${level}>`, end: start + 1 }
 }
 
 export function headingMarkdown(node: Element, title: string): string {
@@ -35,7 +52,14 @@ export function headingMarkdown(node: Element, title: string): string {
   ) {
     return `${escapeParagraphLines(title, true)}\n${underline}`
   }
-  return `${'#'.repeat(Number(tag.slice(1)))} ${title.trim()}`
+  return atxHeading(node, title)
+}
+
+export function atxHeading(node: Element, title: string): string {
+  const closing = node.getAttribute('data-closing-hashes') ?? ''
+  // A title that itself ends in ` #` would lose it to the closing run.
+  const text = title.trim().replace(/([ \t]#*)#$/, '$1&#35;')
+  return `${'#'.repeat(Number(node.tagName.slice(1)))} ${text}${/^[ \t]+#+$/.test(closing) ? closing : ''}`
 }
 
 // The literal quote fallback can turn a heading into paragraph text to preserve a nearby block's spacing.

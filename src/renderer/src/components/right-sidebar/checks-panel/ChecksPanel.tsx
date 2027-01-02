@@ -137,7 +137,7 @@ export function useChecksPanelGroups(target: ChecksPanelHostTarget): ChecksPanel
     eligibility,
     activeRead
   })
-  const branchActions = useChecksPanelBranchActions({ workspace, gitStatus, review })
+  const branchActions = useChecksPanelBranchActions({ workspace, gitStatus, review, eligibility })
   const createActions = useChecksPanelCreateReview({
     workspace,
     panel,

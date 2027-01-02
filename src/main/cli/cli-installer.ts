@@ -1,7 +1,8 @@
 import { mkdir, unlink, writeFile } from 'node:fs/promises'
-import { dirname } from 'node:path'
-import type { CliInstallStatus } from '../../shared/cli/cli-install-types'
-import { errorMessage } from '../../shared/errors/error-message'
+import { dirname, win32 } from 'node:path'
+import type { CliInstallStatus } from '#shared/cli/cli-install-types'
+import { errorMessage } from '#shared/errors/error-message'
+import { isUninstallerStagingDirectory } from '../windows/windows-uninstaller-staging'
 import { CliAppImage } from './appimage/cli-appimage'
 import { CliPathRegistration } from './command-paths/cli-path-registration'
 import { CliCommandInspection } from './installation/cli-command-inspection'
@@ -71,15 +72,22 @@ export class CliInstaller {
       }
     }
 
-    const launcherPath = await this.resolveLauncherPath()
+    const isFailedUpdateCopy =
+      this.environment.platform === 'win32' &&
+      this.environment.isPackaged &&
+      isUninstallerStagingDirectory(win32.dirname(this.environment.resourcesPath))
+    // Registering a failed update's temporary copy would put a folder on PATH that soon disappears.
+    const launcherPath = isFailedUpdateCopy ? null : await this.resolveLauncherPath()
     if (!launcherPath) {
-      const detail = this.appImage.hasUnverifiedRuntime
-        ? 'Orca could not verify the inherited AppImage runtime identity, so CLI registration is unavailable.'
-        : this.appImage.isInUse
-          ? `The AppImage file at ${this.appImage.path} is missing. Move it back or re-run CLI registration from the current AppImage location.`
-          : this.environment.isPackaged
-            ? 'The bundled CLI launcher is missing from this Orca build.'
-            : 'Development mode uses a generated launcher for validation only.'
+      const detail = isFailedUpdateCopy
+        ? 'Orca is running from a temporary folder left by a failed update. Reinstall Orca to use the CLI in other terminals.'
+        : this.appImage.hasUnverifiedRuntime
+          ? 'Orca could not verify the inherited AppImage runtime identity, so CLI registration is unavailable.'
+          : this.appImage.isInUse
+            ? `The AppImage file at ${this.appImage.path} is missing. Move it back or re-run CLI registration from the current AppImage location.`
+            : this.environment.isPackaged
+              ? 'The bundled CLI launcher is missing from this Orca build.'
+              : 'Development mode uses a generated launcher for validation only.'
       return {
         platform: this.environment.platform,
         commandName: this.environment.commandName,
@@ -121,7 +129,13 @@ export class CliInstaller {
         : inspectedStatus
     const pathDirectory = dirname(spec.commandPath)
     const pathProbe = await this.pathRegistration.probePathConfiguration(pathDirectory)
-    return this.pathRegistration.withPathInfo(baseStatus, pathDirectory, pathProbe)
+    const status = this.pathRegistration.withPathInfo(baseStatus, pathDirectory, pathProbe)
+    // An AppImage's outdated registration also resolves to its launcher, but still needs repair.
+    const packagedCommandPath =
+      this.appImage.isInUse || (status.state === 'installed' && status.pathConfigured)
+        ? null
+        : await this.location.findPackagedLinuxCommand(launcherPath).catch(() => null)
+    return packagedCommandPath ? { ...status, packagedCommandPath } : status
   }
 
   async install(): Promise<CliInstallStatus> {

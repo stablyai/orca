@@ -12,12 +12,12 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { getReviewStateIcon } from '@/components/github/review-state-presentation'
 import { DiffLineCounts } from '@/components/right-sidebar/source-control/listing/diff-line-counts'
-import type { GitHubIssueOrPRLink } from '../../../../../../shared/github/repositories/links'
-import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
+import type { GitHubIssueOrPRLink } from '#shared/github/repositories/links'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import {
   nativeChatOpenedPullRequestKey,
   type NativeChatOpenedPullRequest
-} from '../../../../../../shared/native-chat/tools/native-chat-opened-pull-requests'
+} from '#shared/native-chat/tools/native-chat-opened-pull-requests'
 import { NATIVE_CHAT_OPENED_PULL_REQUESTS_SETTING_SECTION_ID } from '../../../settings/chat/native-chat-opened-pull-requests-setting-target'
 import { NativeChatCardHideButton } from '../../messages/disclosure/NativeChatCardHideButton'
 import { NativeChatEventRow } from '../../messages/events/NativeChatEventRow'

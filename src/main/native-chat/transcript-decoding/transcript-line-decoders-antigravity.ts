@@ -1,16 +1,49 @@
-import type { NativeChatMessage } from '../../../shared/native-chat/native-chat-types'
-import { extractAntigravityUserRequest } from '../../../shared/agent-hook-listener/transcript-lines'
-import { stripAntigravityOrcaContextPrefix } from '../../../shared/agent-session/view/messages/antigravity-orca-context-prefix'
-import { extractString } from '../../../shared/text/trimmed-string'
+import type {
+  NativeChatImageRefBlock,
+  NativeChatMessage
+} from '#shared/native-chat/native-chat-types'
+import { extractAntigravityUserRequest } from '#shared/agent-hook-listener/transcript-lines'
+import { stripAntigravityOrcaContextPrefix } from '#shared/agent-session/view/messages/antigravity-orca-context-prefix'
+import { extractString } from '#shared/text/trimmed-string'
+import { asRecord } from '../../ai-vault/parsing/session-record-fields'
 import { timestampMs } from '../../ai-vault/parsing/session-record-time'
 
 export function isAntigravitySystemMessageRecord(record: Record<string, unknown>): boolean {
   return extractString(record.type) === 'SYSTEM_MESSAGE'
 }
 
+/** agy says it threw away the model step before this record and will try again. */
+export function isAntigravityDiscardedAttemptRecord(record: Record<string, unknown>): boolean {
+  return (
+    extractString(record.source) === 'SYSTEM' &&
+    extractString(record.type) === 'ERROR_MESSAGE' &&
+    extractString(record.error)?.startsWith('A response attempt was discarded') === true
+  )
+}
+
+/** After one of these, a discard no longer means an earlier model step. */
+export function startsNextAntigravityAttempt(record: Record<string, unknown>): boolean {
+  const type = extractString(record.type)
+  return (
+    type === 'PLANNER_RESPONSE' ||
+    type === 'USER_INPUT' ||
+    type === 'REQUEST' ||
+    type === 'SYSTEM_MESSAGE'
+  )
+}
+
+function antigravityImageRefs(media: unknown): NativeChatImageRefBlock[] {
+  return Array.isArray(media)
+    ? media.flatMap((entry) => {
+        const path = extractString(asRecord(entry)?.uri)
+        return path ? [{ type: 'image-ref' as const, path }] : []
+      })
+    : []
+}
+
 export function decodeAntigravityTranscriptRecord(
   record: Record<string, unknown>
-): { recordId: string; message: NativeChatMessage } | null {
+): { recordId: string; message: NativeChatMessage; failed?: true } | null {
   // Some agy builds write the step index as a string.
   const step = typeof record.step_index === 'number' ? String(record.step_index) : record.step_index
   if (typeof step !== 'string' || !/^\d+$/.test(step)) {
@@ -30,13 +63,15 @@ export function decodeAntigravityTranscriptRecord(
     // Retain raw text when only Orca context exists so at-rest reconciliation keeps turn alignment;
     // display projection hides pure-context imported user items.
     const text = raw ? stripAntigravityOrcaContextPrefix(raw) || raw : ''
-    return text
+    // An image sent without words has an empty request; skipping it would shift every later turn.
+    const blocks = text ? [{ type: 'text' as const, text }] : antigravityImageRefs(record.media)
+    return blocks.length > 0
       ? {
           recordId,
           message: {
             id: recordId,
             role: 'user',
-            blocks: [{ type: 'text', text }],
+            blocks,
             timestamp,
             source: 'transcript'
           }
@@ -54,7 +89,8 @@ export function decodeAntigravityTranscriptRecord(
         timestamp,
         source: 'transcript',
         ...(model ? { model } : {})
-      }
+      },
+      ...(extractString(record.status) === 'ERROR' ? { failed: true as const } : {})
     }
   }
   return null
@@ -74,18 +110,18 @@ export function rawAntigravityTranscriptText(
   return message.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
 }
 
-/** Unstripped user message copy when stripping changed a prompt exceeding `maxBytes`, for matching pre-fix truncated imports. */
-export function oversizedRawAntigravityUserMessage(
-  rawText: string,
+/** User message copy holding `savedText` when it differs from the decoded prompt and either exceeds `maxBytes`, for matching older truncated imports. */
+export function oversizedSavedAntigravityUserMessage(
+  savedText: string,
   message: NativeChatMessage,
   maxBytes: number
 ): NativeChatMessage | null {
   const first = message.blocks[0]
   return message.role === 'user' &&
     first?.type === 'text' &&
-    first.text !== rawText &&
-    Buffer.byteLength(rawText, 'utf8') > maxBytes
-    ? { ...message, blocks: [{ type: 'text', text: rawText }] }
+    first.text !== savedText &&
+    [first.text, savedText].some((text) => Buffer.byteLength(text, 'utf8') > maxBytes)
+    ? { ...message, blocks: [{ type: 'text', text: savedText }] }
     : null
 }
 

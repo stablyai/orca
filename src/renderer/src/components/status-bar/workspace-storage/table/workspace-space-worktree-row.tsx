@@ -1,7 +1,7 @@
 import { AlertTriangle, Folder, GitBranch, Server, Trash2 } from 'lucide-react'
 import { useState, useEffect, useEffectEvent } from 'react'
-import type { WorkspaceSpaceWorktree } from '../../../../../../shared/workspace-disk-space/workspace-space-types'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
+import type { WorkspaceSpaceWorktree } from '#shared/workspace-disk-space/workspace-space-types'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
 import { cn } from '@/lib/class-names'
 import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
@@ -15,7 +15,7 @@ import {
   getWorkspaceSpaceBranchLabel,
   getWorkspaceSpaceScanDateTimeLabel
 } from '../workspace-space-format'
-import { formatBytes } from '../../../../../../shared/text/format-bytes'
+import { formatBytes } from '#shared/text/format-bytes'
 import { isWorkspaceSpaceRowReadyToDelete } from '../manager/workspace-space-presentation'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { WorkspaceDecisionDetails } from '../decisions/workspace-space-decision-details'
@@ -34,6 +34,76 @@ import {
   WorkspaceSpaceWorktreeActions,
   WorkspaceSpaceWorktreeMenuItems
 } from './workspace-space-worktree-actions'
+
+function canDeleteWorkspaceSpaceRow(
+  worktree: WorkspaceSpaceWorktree,
+  decisionDetails: WorkspaceDecisionDetails
+): boolean {
+  return (
+    worktree.canDelete &&
+    !worktree.isMainWorktree &&
+    worktree.status === 'ok' &&
+    decisionDetails.canOpenWorkspace
+  )
+}
+
+/** The workspace's name and branch, and why deleting it failed. */
+function WorkspaceNameCell({
+  worktree,
+  inspectedBranch,
+  deleteError,
+  canForceDelete,
+  onForceDelete
+}: {
+  worktree: WorkspaceSpaceWorktree
+  inspectedBranch: string | undefined
+  deleteError: string | null
+  canForceDelete: boolean
+  onForceDelete: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const BranchIcon = worktree.isFolder ? Folder : GitBranch
+  const handleForceDelete = (event: React.MouseEvent<HTMLButtonElement>): void => {
+    event.preventDefault()
+    event.stopPropagation()
+    onForceDelete()
+  }
+  return (
+    <div className="flex min-w-0 items-center gap-1.5" title={worktree.path}>
+      <span className="min-w-0 truncate font-medium">{worktree.displayName}</span>
+      {worktree.isRemote ? <Server className="size-3.5 shrink-0 text-muted-foreground" /> : null}
+      {worktree.isSparse ? (
+        <Badge variant="outline">
+          {t('auto.components.status.bar.WorkspaceSpaceManagerPanel.9155381019', 'Sparse')}
+        </Badge>
+      ) : null}
+      <BranchIcon className="size-3 shrink-0 text-muted-foreground" />
+      <span className="max-w-24 shrink-0 truncate text-muted-foreground">
+        {getWorkspaceSpaceBranchLabel(worktree, t, inspectedBranch)}
+      </span>
+      {deleteError ? (
+        <div className="flex min-w-0 items-center gap-1 text-destructive">
+          <AlertTriangle className="size-3 shrink-0" />
+          <span className="min-w-0 truncate" title={deleteError}>
+            {deleteError}
+          </span>
+          {canForceDelete ? (
+            <Button
+              type="button"
+              variant="destructive"
+              size="xs"
+              onClick={handleForceDelete}
+              className="h-6 shrink-0"
+            >
+              <Trash2 className="size-3" />
+              {t('auto.components.status.bar.WorkspaceSpaceManagerPanel.a998501630', 'Force')}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  )
+}
 
 export function WorkspaceSpaceWorktreeRow({
   worktree,
@@ -84,23 +154,11 @@ export function WorkspaceSpaceWorktreeRow({
   }, [contextMenuOpen, hoverOpen, inspectable, folderOwner])
   const fileCount = decisionDetails.changedFileCount
   const isDeleting = deleteState?.isDeleting ?? false
-  const BranchIcon = worktree.isFolder ? Folder : GitBranch
   const deleteError = deleteState?.error
     ? describeWorktreeDeleteError(deleteState.error, t, deleteState.forceDeleteReason)
     : null
-  const canForceDelete = deleteState?.canForceDelete ?? false
   const canSelect = isWorkspaceSpaceRowReadyToDelete(worktree, decisionDetails) && !isDeleting
-  const canDelete =
-    worktree.canDelete &&
-    !worktree.isMainWorktree &&
-    worktree.status === 'ok' &&
-    decisionDetails.canOpenWorkspace &&
-    !isDeleting
-  const handleForceDelete = (event: React.MouseEvent<HTMLButtonElement>): void => {
-    event.preventDefault()
-    event.stopPropagation()
-    onForceDelete()
-  }
+  const canDelete = canDeleteWorkspaceSpaceRow(worktree, decisionDetails) && !isDeleting
   const row = (
     <div
       role="button"
@@ -137,39 +195,13 @@ export function WorkspaceSpaceWorktreeRow({
         onClick={onToggleSelected}
       />
 
-      <div className="flex min-w-0 items-center gap-1.5" title={worktree.path}>
-        <span className="min-w-0 truncate font-medium">{worktree.displayName}</span>
-        {worktree.isRemote ? <Server className="size-3.5 shrink-0 text-muted-foreground" /> : null}
-        {worktree.isSparse ? (
-          <Badge variant="outline">
-            {t('auto.components.status.bar.WorkspaceSpaceManagerPanel.9155381019', 'Sparse')}
-          </Badge>
-        ) : null}
-        <BranchIcon className="size-3 shrink-0 text-muted-foreground" />
-        <span className="max-w-24 shrink-0 truncate text-muted-foreground">
-          {getWorkspaceSpaceBranchLabel(worktree, t, decisionDetails.inspectedBranch)}
-        </span>
-        {deleteError ? (
-          <div className="flex min-w-0 items-center gap-1 text-destructive">
-            <AlertTriangle className="size-3 shrink-0" />
-            <span className="min-w-0 truncate" title={deleteError}>
-              {deleteError}
-            </span>
-            {canForceDelete ? (
-              <Button
-                type="button"
-                variant="destructive"
-                size="xs"
-                onClick={handleForceDelete}
-                className="h-6 shrink-0"
-              >
-                <Trash2 className="size-3" />
-                {t('auto.components.status.bar.WorkspaceSpaceManagerPanel.a998501630', 'Force')}
-              </Button>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
+      <WorkspaceNameCell
+        worktree={worktree}
+        inspectedBranch={decisionDetails.inspectedBranch}
+        deleteError={deleteError}
+        canForceDelete={deleteState?.canForceDelete ?? false}
+        onForceDelete={onForceDelete}
+      />
 
       <div className="min-w-0 truncate" title={worktree.repoPath}>
         {worktree.repoDisplayName}

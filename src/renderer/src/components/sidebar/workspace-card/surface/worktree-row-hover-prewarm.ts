@@ -1,9 +1,9 @@
 import { setTerminalPrewarmWorktrees } from '../../../terminal/worktree-prewarm/terminal-worktree-prewarm'
 
 // Long enough that sweeping or scrolling past rows never mounts them; short enough to finish before a typical press.
-export const HOVER_PREWARM_DWELL_MS = 120
+const HOVER_PREWARM_DWELL_MS = 120
 // Brief exits (e.g. toward a row action) must not drop the warm mount and pay it again.
-export const HOVER_PREWARM_GRACE_MS = 1500
+const HOVER_PREWARM_GRACE_MS = 1500
 
 let dwellTimer: ReturnType<typeof setTimeout> | null = null
 let dwellWorktreeId: string | null = null

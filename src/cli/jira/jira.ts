@@ -1,5 +1,5 @@
-import type { JiraIssueFilter } from '../../shared/jira/jira-types'
-import { isResolvedJiraIssueMatch } from '../../shared/jira/jira-issue-url'
+import type { JiraIssueFilter } from '#shared/jira/jira-types'
+import { isResolvedJiraIssueMatch } from '#shared/jira/jira-issue-url'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
   getOptionalPositiveIntegerFlag,

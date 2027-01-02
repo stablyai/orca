@@ -13,6 +13,7 @@ import { agentOwnMcpServerNames } from '../../../mcp-servers/agent-own-mcp-serve
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import { pathEnvRelativeTo } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { withCodexThreadModel } from './codex-thread-model-selection'
 import {
   assertStructuredAgentResolutionCurrent,
   resolutionSignal,
@@ -47,6 +48,8 @@ import type { StructuredAgentLaunchPartResolver } from '../../../runtime/agent-s
 import type { CodexStructuredLaunch } from '../session-lifecycle/codex-structured-session-state'
 import { codexStructuredPermissionPolicy } from '../../../../shared/agent-launch/permissions/codex-permission-policy'
 import * as launchArgs from './codex-structured-launch-args'
+import { codexUntrustedFolderThreadConfig } from './codex-structured-workspace-trust'
+import type { StructuredChatWorkspaceTrust } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
 import { codexReadOnlyThreadConfig } from '../prompts/codex-read-only-thread-config'
 
 import {
@@ -78,8 +81,12 @@ export type CodexStructuredLaunchPartDeps = {
   }) => Promise<StructuredAgentCommand> | StructuredAgentCommand
   /** Threads share pooled app-servers, which the terminal daemon doesn't run. */
   sharedServers?: () => boolean
+  /** This host's folder-trust choices; absent leaves trust to Codex. */
+  workspaceTrust?: StructuredChatWorkspaceTrust
   /** This host's opt-in to Codex async compaction, read at each thread start/resume. */
   backgroundCompaction?: () => boolean
+  /** Whether new chats in this workspace stay out of the Codex and ChatGPT apps' lists. */
+  hideFromCodexApp?: (workspaceId: string) => boolean
 }
 
 export type CodexStructuredInvocationDeps = Pick<
@@ -156,8 +163,7 @@ export function withLaunchModel(
   if (options === undefined) {
     return resolved
   }
-  const { model: _savedNextModel, ...settings } = resolved
-  return { ...settings, ...(options.model ? { model: options.model } : {}) }
+  return withCodexThreadModel(resolved, options.model)
 }
 
 /** Derive resume identity from the durable record and the account from the selection. */
@@ -246,7 +252,7 @@ export function codexStructuredLaunchPart(
     if (offered.front !== null && !tools.usesRelay) {
       pinProviderRelayFront(record.sessionId, null)
     }
-    const threadConfig = basis.readOnly
+    const toolsConfig = basis.readOnly
       ? codexReadOnlyThreadConfig(basis.readOnly)
       : tools.servers.length > 0
         ? await import('../../../bots/tools/bot-tools-codex').then(
@@ -258,6 +264,13 @@ export function codexStructuredLaunchPart(
               )
           )
         : null
+    const untrusted = await codexUntrustedFolderThreadConfig(
+      deps.workspaceTrust,
+      record.location,
+      launchDirectory,
+      codexHome
+    )
+    const threadConfig = toolsConfig || untrusted ? { ...toolsConfig, ...untrusted } : null
     // Codex saves a thread at its first turn; one that exchanged a turn lost its history, not nothing.
     // Turns written since this thread's creation fence ran on it, even before Codex echoed the send.
     // Ephemeral read-only threads are never saved to disk, so a cold retry always replaces them.
@@ -281,7 +294,13 @@ export function codexStructuredLaunchPart(
         ...(configuredProgram ? { customCommand: true } : {}),
         // A token this app's tool relay issued for this run ends with it, so the agent does too.
         ...(tools.appBound ? { appBoundGrants: true as const } : {}),
-        args: launchArgs.codexAppServerArgs(prefixArgs, codexHome, args, Boolean(basis.readOnly)),
+        args: launchArgs.codexAppServerArgs(
+          prefixArgs,
+          codexHome,
+          args,
+          Boolean(basis.readOnly),
+          launchAccount.route === 'managed'
+        ),
         codexHome: accountHome.path,
         launchAccount,
         ...(checkNamed ? { checkNamed } : {}),
@@ -309,6 +328,9 @@ export function codexStructuredLaunchPart(
         ...(threadConfig ? { threadConfig } : {}),
         ...(basis.readOnly && threadConfig ? { readOnly: basis.readOnly } : {}),
         ...(basis.readOnly ? { ephemeral: true as const } : {}),
+        ...(deps.hideFromCodexApp?.(record.location.workspaceId)
+          ? { hideFromCodexApp: true as const }
+          : {}),
         ...(!basis.readOnly && deps.backgroundCompaction?.() === true
           ? { backgroundCompaction: true as const }
           : {})

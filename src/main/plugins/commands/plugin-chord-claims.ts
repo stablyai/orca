@@ -4,9 +4,11 @@ import {
   type BrowserPageTabShortcut
 } from '#shared/browser/guest-lifecycle/browser-page-command-target'
 import {
+  nativeChatPromptClaimsShortcut,
   textInputOwnsComposition,
   type TextShortcutInput
 } from '#shared/keybindings/text-input-shortcut-policy'
+import { hasDirectZoomInBinding } from '#shared/keybindings/matching'
 import type { KeybindingMatchOptions, KeybindingOverrides } from '#shared/keybindings/types'
 import {
   isPunctuationIndexJump,
@@ -18,7 +20,7 @@ import { isPluginErrored } from '../activation/plugin-activation-policy'
 import type { PluginService } from '../plugin-service'
 import type { PluginCommandRegistration } from './plugin-command-registry'
 
-export type PluginChordSource = {
+type PluginChordSource = {
   commands: () => readonly PluginCommandRegistration[]
   /** Read per match: the command list trails a disable, removal or crash until the next reconcile. */
   isRunnable: (pluginKey: string) => boolean
@@ -52,6 +54,31 @@ export function pluginServiceChordSource(
   }
 }
 
+function isBoundToChord(
+  command: PluginCommandRegistration,
+  input: TextShortcutInput,
+  keybindings: KeybindingOverrides | undefined,
+  matchOptions: KeybindingMatchOptions
+): boolean {
+  return (
+    pluginCommandMatchesChord(command, input, process.platform, keybindings, matchOptions) &&
+    chordSource.isRunnable(command.pluginKey)
+  )
+}
+
+/** Whether a live plugin binds a key that neither types nor edits text. */
+export function pluginBindsNonEditingChord(
+  input: TextShortcutInput,
+  keybindings: KeybindingOverrides | undefined
+): boolean {
+  return (
+    !nativeChatPromptClaimsShortcut(input, process.platform) &&
+    chordSource
+      .commands()
+      .some((command) => isBoundToChord(command, input, keybindings, { context: 'app' }))
+  )
+}
+
 /** Hands a key a live plugin binds back to the renderer in place of Orca's action; returns whether it did. */
 export function claimChordForPlugin(args: {
   action: WindowShortcutAction
@@ -62,8 +89,12 @@ export function claimChordForPlugin(args: {
   target: Pick<WebContents, 'send'> | null
 }): boolean {
   const { action, input, keybindings, matchOptions, isAutoRepeat, target } = args
-  // Why: main does not know the active workspace, so only global commands are sure to run; on a punctuation key any plugin chord outranks the index jump.
-  const includeWorkspaceCommands = isPunctuationIndexJump(action, input, process.platform)
+  // The renderer decides workspace eligibility for raw keys that a fallback would otherwise take.
+  const includeWorkspaceCommands =
+    isPunctuationIndexJump(action, input, process.platform) ||
+    (action.type === 'zoom' &&
+      action.direction === 'in' &&
+      !hasDirectZoomInBinding(input, process.platform, keybindings))
   // Why: Force Reload must not need the renderer.
   if (action.type === 'forceReload' || textInputOwnsComposition(input)) {
     return false
@@ -73,8 +104,7 @@ export function claimChordForPlugin(args: {
     .find(
       (candidate) =>
         (includeWorkspaceCommands || !isWorkspaceScopedPluginContext(candidate.context)) &&
-        pluginCommandMatchesChord(candidate, input, process.platform, keybindings, matchOptions) &&
-        chordSource.isRunnable(candidate.pluginKey)
+        isBoundToChord(candidate, input, keybindings, matchOptions)
     )
   if (!command) {
     return false

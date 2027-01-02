@@ -1,7 +1,7 @@
 import type { OrcaStoredValue } from './declarative-atoms'
 
 /** Fields of the host → guest messages, still unvalidated; each reader checks the ones it uses. */
-export type HostMessageFields = {
+type HostMessageFields = {
   document?: unknown
   revision?: unknown
   callback?: unknown

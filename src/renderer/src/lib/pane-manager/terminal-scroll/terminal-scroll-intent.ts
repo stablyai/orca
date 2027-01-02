@@ -56,12 +56,16 @@ const terminalScrollIntentKeyBindingByTerminal = new WeakMap<TerminalScrollInten
 let nextTerminalScrollIntentRevision = 1
 let nextTerminalScrollIntentKeyBinding = 1
 
-/** Runs `listener` once the terminal's intent next becomes follow-output; returns a canceller. Fires immediately when already following. */
+/** Runs `listener` once the terminal's intent next becomes follow-output; returns a canceller. Fires immediately when already following, or when the reader is using a full-screen app over the pin. */
 export function onTerminalScrollIntentFollowOutput(
   terminal: TerminalScrollIntentTarget,
   listener: () => void
 ): () => void {
-  if (getTerminalScrollIntentKind(terminal) === 'followOutput') {
+  if (
+    getTerminalScrollIntentKind(terminal) === 'followOutput' ||
+    (readStoredIntent(terminal)?.usedInAlternateScreen &&
+      readTerminalScrollBufferSnapshot(terminal)?.bufferType === 'alternate')
+  ) {
     listener()
     return () => {}
   }
@@ -144,6 +148,10 @@ export function markTerminalFollowOutput(terminal: TerminalScrollIntentTarget): 
 }
 
 export function markTerminalPinnedViewport(terminal: TerminalScrollIntentTarget): void {
+  // The alternate screen has no scrollback; pinning its 0/0 viewport would erase a normal-buffer pin.
+  if (readTerminalScrollBufferSnapshot(terminal)?.bufferType === 'alternate') {
+    return
+  }
   writeIntent(terminal, 'pinnedViewport')
 }
 
@@ -159,6 +167,19 @@ export function syncTerminalScrollIntentFromViewport(
     return
   }
   const existing = readStoredIntent(terminal)
+  // Gestures inside an alternate-screen app say nothing about the reader's normal-buffer pin.
+  if (
+    existing?.kind === 'pinnedViewport' &&
+    existing.bufferType === 'normal' &&
+    snapshot.bufferType === 'alternate'
+  ) {
+    if (options.allowBufferShrink) {
+      // The reader is using the full-screen app, so repaints held for the pin must not leave it stale.
+      existing.usedInAlternateScreen = true
+      notifyTerminalFollowOutputWaiters(terminal)
+    }
+    return
+  }
   // Transient empty/short scrollback after replay/remount must not erase a durable pin.
   if (
     !options.allowBufferShrink &&
@@ -192,6 +213,21 @@ export function syncTerminalScrollIntentFromViewport(
     return
   }
   writeIntent(terminal, kind)
+}
+
+/** A replay inside the app may have rebuilt the history under the pin, leaving the view at the bottom. */
+export function syncTerminalScrollIntentAfterAlternateScreen(
+  terminal: TerminalScrollIntentTarget
+): void {
+  const snapshot = readTerminalScrollBufferSnapshot(terminal)
+  if (
+    snapshot?.bufferType === 'normal' &&
+    isTerminalViewportAtBottom(snapshot.viewportY, snapshot.baseY) &&
+    readStoredIntent(terminal)?.usedInAlternateScreen &&
+    !isTerminalScrollIntentRebuildInFlight(terminal)
+  ) {
+    markTerminalFollowOutput(terminal)
+  }
 }
 
 export function getTerminalScrollIntentKind(

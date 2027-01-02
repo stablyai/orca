@@ -1,4 +1,5 @@
 import { spawnProcess } from '@orca/process-host'
+import { abortSignalReason, isAbortSignalReason } from '#shared/concurrency/abort-signal-reason'
 import { spawnManagedProviderProcess } from '../../provider-process/managed-provider-process'
 import { awaitProviderChildSpawn } from '../../provider-process/provider-child'
 import type { ProviderProcessSpawner } from '../../provider-process/provider-process-spawn'
@@ -11,7 +12,8 @@ import { ProviderStdioWriteQueue } from '../../provider-process/provider-stdio-w
 import {
   ZcodeAppServerExitError,
   ZcodeAppServerRequestError,
-  ZcodeAppServerTimeoutError
+  ZcodeAppServerTimeoutError,
+  ZcodeAppServerUnwrittenError
 } from './zcode-app-server-errors'
 import type {
   ZcodeAppServerConnection,
@@ -132,7 +134,11 @@ function sendJsonRpcRequest(
   params: unknown,
   requestOptions: ZcodeAppServerRequestOptions | undefined,
   pending: Map<string, PendingRequest>,
-  writeLine: (payload: Record<string, unknown>, signal?: AbortSignal) => Promise<void>
+  writeLine: (
+    payload: Record<string, unknown>,
+    signal: AbortSignal,
+    onWrite: () => void
+  ) => Promise<void>
 ): Promise<unknown> {
   const key = requestKey(id)
   const timeoutMs =
@@ -143,14 +149,17 @@ function sendJsonRpcRequest(
   return new Promise<unknown>((resolve, reject) => {
     let timer: ReturnType<typeof setTimeout> | undefined
     let settled = false
+    let written = false
     const writeAbort = new AbortController()
     const signal = requestOptions?.signal
+    const invalidated = requestOptions?.invalidateBeforeWrite
     const cleanup = (): void => {
       if (timer !== undefined) {
         clearTimeout(timer)
         timer = undefined
       }
       signal?.removeEventListener('abort', onAbort)
+      invalidated?.removeEventListener('abort', onInvalidated)
     }
     const rejectOnce = (error: Error): void => {
       if (settled) {
@@ -159,28 +168,41 @@ function sendJsonRpcRequest(
       settled = true
       cleanup()
       pending.delete(key)
-      reject(error)
+      if (!written) {
+        writeAbort.abort(error)
+      }
+      reject(
+        requestOptions?.abortBeforeWriteOnly && !written && !isAbortSignalReason(signal, error)
+          ? new ZcodeAppServerUnwrittenError(error)
+          : error
+      )
     }
     const onAbort = (): void => {
-      const err =
-        signal?.reason instanceof Error
-          ? signal.reason
-          : new Error(`zcode app-server request "${method}" aborted`)
-      writeAbort.abort(err)
-      rejectOnce(err)
+      if (signal) {
+        rejectOnce(abortSignalReason(signal))
+      }
+    }
+    const onInvalidated = (): void => {
+      if (invalidated) {
+        rejectOnce(abortSignalReason(invalidated))
+      }
     }
     if (signal?.aborted) {
       onAbort()
       return
     }
+    if (invalidated?.aborted) {
+      onInvalidated()
+      return
+    }
     signal?.addEventListener('abort', onAbort, { once: true })
+    invalidated?.addEventListener('abort', onInvalidated, { once: true })
     if (timeoutMs !== null) {
       timer = setTimeout(() => {
         const err = withProviderRequestTimeout(new ZcodeAppServerTimeoutError(method, timeoutMs), {
           method,
           timeoutMs
         })
-        writeAbort.abort(err)
         rejectOnce(err)
       }, timeoutMs)
     }
@@ -200,7 +222,15 @@ function sendJsonRpcRequest(
     })
     void writeLine(
       { id, method, ...(params === undefined ? {} : { params }) },
-      writeAbort.signal
+      writeAbort.signal,
+      () => {
+        written = true
+        invalidated?.removeEventListener('abort', onInvalidated)
+        if (requestOptions?.abortBeforeWriteOnly) {
+          signal?.removeEventListener('abort', onAbort)
+        }
+        requestOptions?.onWrite?.()
+      }
     ).catch((error: unknown) => {
       rejectOnce(error instanceof Error ? error : new Error(String(error)))
     })
@@ -225,6 +255,8 @@ export function createZcodeAppServerConnection(
   let closing = false
   let closesInFlight = 0
   let exitReported = false
+  let outputDrained = false
+  const drain = Promise.withResolvers<void>()
   let terminalError: Error | null = null
   let lastKillDelivered = false
 
@@ -236,33 +268,54 @@ export function createZcodeAppServerConnection(
     }
   }
 
+  const reportExit = (): void => {
+    if (
+      !terminalError ||
+      !outputDrained ||
+      managed.rootVerdict !== 'exited' ||
+      closesInFlight ||
+      exitReported
+    ) {
+      return
+    }
+    exitReported = true
+    handlers.onExit?.(terminalError, buildExitFacts(managed, closing, lastKillDelivered))
+  }
+
   const handleEnd = (cause?: Error, immediatePendingFail = false): void => {
     if (!terminalError) {
-      terminalError = buildExitError(managed, cause)
-      handlers.onClose?.(terminalError)
+      const error = buildExitError(managed, cause)
+      terminalError = error
+      withLostProviderOutcome(error, child)
+      handlers.onClose?.(error)
       if (immediatePendingFail) {
-        failPending(terminalError)
-      } else {
-        afterProviderOutputDrains(child.stdout, () => failPending(terminalError!), child)
+        failPending(error)
       }
+      afterProviderOutputDrains(
+        child.stdout,
+        () => {
+          outputDrained = true
+          writer.close(error)
+          failPending(error)
+          drain.resolve()
+          reportExit()
+        },
+        child
+      )
+      return
     }
     withLostProviderOutcome(terminalError, child)
-    if (managed.rootVerdict === 'exited' && closesInFlight === 0 && !exitReported) {
-      exitReported = true
-      handlers.onExit?.(terminalError, buildExitFacts(managed, closing, lastKillDelivered))
-    }
+    reportExit()
   }
 
   const writer = new ProviderStdioWriteQueue(
     child.stdin,
     16 * 1024 * 1024,
     (error: Error) => {
-      if (closing) {
-        failPending(error)
-        return
+      handleEnd(error)
+      if (!closing) {
+        void managed.close()
       }
-      handleEnd(error, true)
-      void managed.close()
     },
     {
       capacity: () => new Error('zcode app-server write queue exceeded capacity'),
@@ -270,17 +323,33 @@ export function createZcodeAppServerConnection(
     }
   )
 
-  const writeLine = (payload: Record<string, unknown>, signal?: AbortSignal): Promise<void> => {
+  const writeLine = async (
+    payload: Record<string, unknown>,
+    signal?: AbortSignal,
+    onWrite?: () => void
+  ): Promise<void> => {
     if (terminalError || closing) {
-      return Promise.reject(terminalError ?? new Error('zcode app-server connection is closed'))
+      throw terminalError ?? new Error('zcode app-server connection is closed')
     }
-    return writer.write(`${JSON.stringify(payload)}\n`, signal)
+    return writer.write(`${JSON.stringify(payload)}\n`, signal, onWrite)
+  }
+
+  const writeControl = (payload: Record<string, unknown>): void => {
+    if (terminalError || closing) {
+      return
+    }
+    void writeLine(payload).catch((error: unknown) => {
+      if (!terminalError && !closing) {
+        handleEnd(error instanceof Error ? error : new Error(String(error)), true)
+        void managed.close()
+      }
+    })
   }
 
   child.on('error', (error) => handleEnd(error))
   managed.onExit(() => handleEnd())
 
-  createProviderRecordReader({
+  const recordReader = createProviderRecordReader({
     stdout: child.stdout,
     onRecord: (parsed, line) => {
       const record = asJsonRecord(parsed)
@@ -315,8 +384,12 @@ export function createZcodeAppServerConnection(
       return result.root === 'exited' || result.killDelivered === true
     } finally {
       closesInFlight -= 1
-      if (managed.rootVerdict === 'exited' && closesInFlight === 0 && !exitReported) {
-        handleEnd()
+      if (managed.rootVerdict === 'exited' || lastKillDelivered) {
+        // A delivered kill can settle close before the OS reports exit. Drain output in both cases.
+        handleEnd(
+          managed.rootVerdict === 'exited' ? undefined : new Error('ZCode app-server was stopped')
+        )
+        await drain.promise
       }
     }
   }
@@ -324,6 +397,9 @@ export function createZcodeAppServerConnection(
   return {
     get pid() {
       return child.pid
+    },
+    get pendingWrite() {
+      return writer.pendingWrite
     },
     get closed() {
       return terminalError !== null || closing
@@ -336,7 +412,10 @@ export function createZcodeAppServerConnection(
       requestOptions?: ZcodeAppServerRequestOptions
     ): Promise<T> => {
       if (terminalError || closing) {
-        return Promise.reject(terminalError ?? new Error('zcode app-server connection is closed'))
+        const error = terminalError ?? new Error('zcode app-server connection is closed')
+        return Promise.reject(
+          requestOptions?.abortBeforeWriteOnly ? new ZcodeAppServerUnwrittenError(error) : error
+        )
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: JSON-RPC caller specifies the expected method reply shape, validated defensively at each call site.
       return sendJsonRpcRequest(
@@ -348,28 +427,25 @@ export function createZcodeAppServerConnection(
         writeLine
       ) as Promise<T>
     },
-    notify: (method, params) => {
-      if (terminalError || closing) {
-        return
-      }
-      void writeLine({ method, ...(params === undefined ? {} : { params }) }).catch(() => {})
-    },
-    respond: (id, result) => {
-      if (terminalError || closing) {
-        return
-      }
-      void writeLine({ id, result }).catch(() => {})
-    },
-    respondWithError: (id, code, message, data) => {
-      if (terminalError || closing) {
-        return
-      }
-      void writeLine({
-        id,
-        error: { code, message, ...(data === undefined ? {} : { data }) }
-      }).catch(() => {})
-    },
+    notify: (method, params) =>
+      writeControl({ method, ...(params === undefined ? {} : { params }) }),
+    respond: (id, result) => writeControl({ id, result }),
+    respondWithError: (id, code, message, data) =>
+      writeControl({ id, error: { code, message, ...(data === undefined ? {} : { data }) } }),
+    pauseReading: recordReader.pause,
+    resumeReading: recordReader.resume,
     close: (closeOptions) => closeWith(true, closeOptions),
     forceClose: () => closeWith(false, { grace: 'brief' })
+  }
+}
+
+export async function closeDisposableZcodeServer(
+  connection: ZcodeAppServerConnection
+): Promise<void> {
+  const closed = await connection.close({ grace: 'brief' }).catch(() => false)
+  if (!closed) {
+    console.warn('[zcode] Could not confirm disposable app-server shutdown', {
+      pid: connection.pid
+    })
   }
 }

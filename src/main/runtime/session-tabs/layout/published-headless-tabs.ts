@@ -3,7 +3,7 @@ import type { RuntimeMobileSessionSnapshotTab } from '#shared/remote-runtime/ses
 import { windowOwns } from '../person/person-workspace-target'
 import { paneLayoutEditIsNoOp, type HeadlessPaneLayoutEdit } from './headless-pane-layout-edit'
 
-export type PublishedHeadlessTabsHost = {
+type PublishedHeadlessTabsHost = {
   getSnapshot(worktreeId: string): RuntimeMobileSessionTabsSnapshot | undefined
   publish(worktreeId: string, snapshot: RuntimeMobileSessionTabsSnapshot): void
   hasAuthoritativeWindow(): boolean

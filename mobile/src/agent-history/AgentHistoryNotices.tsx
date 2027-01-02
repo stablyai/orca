@@ -11,14 +11,14 @@ import { useLaunchedAgentOpener } from '../session/agent-launch/launched-agent-o
 import { useClipboardWriter } from '../platform/clipboard/clipboard'
 import { AutoHeight, Presence } from '../components/motion/AutoHeight'
 import { HostRouteNoticeBanner } from '../components/host-connection/HostRouteNoticeBanner'
-import type { AiVaultScanIssue } from '../../../src/shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultScanIssue } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   aiVaultScanIssueKey,
   aiVaultScanNoticeIssues,
   aiVaultScanNoticeKey,
   blockingAiVaultScanIssue,
   skippedAiVaultTranscriptIssues
-} from '../../../src/shared/ai-vault/scanning/ai-vault-scan-issue-state'
+} from '#shared/ai-vault/scanning/ai-vault-scan-issue-state'
 
 // Many skipped transcripts scroll inside the notice instead of pushing the list off screen.
 const ISSUE_LIST_MAX_HEIGHT = 160

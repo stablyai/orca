@@ -1,9 +1,9 @@
 import type { AppState } from '@/store/types'
-import type { StructuredAgentSessionState } from '../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
-import type { AgentSessionHistoryPage } from '../../../../../shared/agent-session/agent-session-wire'
-import type { AgentProviderSessionMetadata } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { StructuredAgentSessionState } from '#shared/agent-session/view/live-read/structured-agent-session-reducer'
+import type { AgentSessionHistoryPage } from '#shared/agent-session/agent-session-wire'
+import type { AgentProviderSessionMetadata } from '#shared/agent-session/lifecycle/agent-session-resume'
 import type { NativeChatOlderPageResult } from './native-chat-pagination'
-import type { CommandDetailAuthority } from '../../../../../shared/agent-session/view/live-read/command-detail-authority'
+import type { CommandDetailAuthority } from '#shared/agent-session/view/live-read/command-detail-authority'
 
 export type WarmReadSnapshot = {
   snapshot: StructuredAgentSessionReadSnapshot
@@ -26,8 +26,9 @@ export type StructuredAgentSessionReadSnapshot = {
 }
 
 export type StructuredAgentSessionLoadOlder = (bound?: {
-  fromSequence: number
-  generation: number
+  fromSequence?: number
+  generation?: number
+  shouldStop?: () => boolean
 }) => Promise<NativeChatOlderPageResult>
 
 export type StructuredAgentSessionReadOwner = {
@@ -51,6 +52,8 @@ export type StructuredAgentSessionReadOwner = {
   loadOlder: StructuredAgentSessionLoadOlder
   retainHistory: () => (keepLoaded?: boolean) => void
   trimHistory: () => void
+  /** Where the page a reader left at the end starts, or null for one left scrolled up; a release keeps it. */
+  keepPageFrom: (sequence: number | null) => void
   /** Whether a released owner kept scrolled-up history parked beyond the initial page. */
   isParked?: () => boolean
   /** Unparks a released owner and trims it back to the initial window. */

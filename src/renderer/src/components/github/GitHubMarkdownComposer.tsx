@@ -34,14 +34,14 @@ import { useLinkBubble } from '@/components/editor/rich-markdown/links/useLinkBu
 import { GitHubMarkdownComposerPreviewPane } from '@/components/github/github-markdown-composer-preview-pane'
 import { GitHubMarkdownComposerEditorPane } from '@/components/github/GitHubMarkdownComposerEditorPane'
 import { createGitHubComposerExtensions } from '@/components/github/github-composer-extensions'
-import { useGitHubMarkdownPaste } from '@/components/github/github-composer-markdown-paste'
+import { useRichMarkdownSourcePaste } from '@/components/editor/rich-markdown/clipboard/rich-markdown-source-paste'
 import {
   GitHubMarkdownComposerTabbar,
   type ComposerTab
 } from '@/components/github/github-markdown-composer-tabbar'
 import { GitHubMarkdownImageInput } from './github-markdown-image-input'
 import { useImageInput } from '@/components/github/use-image-input'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
 import { toLf } from '#shared/editor/saving/editor-line-endings'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -87,6 +87,7 @@ function GitHubRichMarkdownComposer({
   className,
   disabled = false,
   autoFocus = false,
+  focusRef,
   onSubmitShortcut,
   layout = 'stacked',
   previewGithubRepo = null,
@@ -100,7 +101,6 @@ function GitHubRichMarkdownComposer({
   const disabledRef = useRef(disabled)
   const isEditingLinkRef = useRef(false)
   const mirroredMarkdownFocusRef = useRef(false)
-  const imageInputOpenRef = useRef(false)
   const richMarkdownSpellcheckEnabled = useAppStoreKey(
     'settings',
     (settings) => settings?.richMarkdownSpellcheckEnabled ?? true
@@ -124,18 +124,17 @@ function GitHubRichMarkdownComposer({
     imageInputOpen,
     imageInputRef,
     openImagePicker,
+    closeImagePicker,
     setImageUrl,
-    setImageInputOpen,
     insertImageUrl
-  } = useImageInput(editorRef, disabledRef, () => setActiveTab('write'))
+  } = useImageInput(rootRef, editorRef, disabledRef, () => setActiveTab('write'))
 
   useLayoutEffect(() => {
     onChangeRef.current = onChange
     onSubmitShortcutRef.current = onSubmitShortcut
     disabledRef.current = disabled
     isEditingLinkRef.current = isEditingLink
-    imageInputOpenRef.current = imageInputOpen
-  }, [disabled, imageInputOpen, isEditingLink, onChange, onSubmitShortcut])
+  }, [disabled, isEditingLink, onChange, onSubmitShortcut])
 
   const extensions = useMemo(
     () => [
@@ -183,7 +182,7 @@ function GitHubRichMarkdownComposer({
 
   // Encode initial markdown once; subsequent external value sync runs in the effect below.
   const [initialContent] = useState(() => encodeLoadedMarkdownForRichEditor(toLf(value), codec))
-  const markdownPaste = useGitHubMarkdownPaste(codec, editorRef)
+  const markdownPaste = useRichMarkdownSourcePaste(codec, editorRef)
   const editorProps = useMemo(
     () => ({
       handleDOMEvents: {
@@ -218,12 +217,6 @@ function GitHubRichMarkdownComposer({
           openLinkEditor()
           return true
         }
-        if (event.key === 'Escape' && imageInputOpenRef.current) {
-          event.preventDefault()
-          event.stopPropagation()
-          setImageInputOpen(false)
-          return true
-        }
         return false
       }
     }),
@@ -237,8 +230,7 @@ function GitHubRichMarkdownComposer({
       markdownPaste,
       minHeightClassName,
       openLinkEditor,
-      richMarkdownSpellcheckEnabled,
-      setImageInputOpen
+      richMarkdownSpellcheckEnabled
     ]
   )
 
@@ -299,6 +291,8 @@ function GitHubRichMarkdownComposer({
     editor.setEditable(!disabled, false)
   }, [disabled, editor])
 
+  useImperativeHandle(focusRef, () => () => editorRef.current?.commands.focus('end'), [])
+
   useEffect(() => {
     if (editor) {
       sourceSync.showSource(editor, value)
@@ -314,6 +308,7 @@ function GitHubRichMarkdownComposer({
   const toolbar = (
     <RichMarkdownToolbar
       editor={editor}
+      disabled={disabled}
       onToggleLink={openLinkEditor}
       onImagePick={openImagePicker}
     />
@@ -324,7 +319,7 @@ function GitHubRichMarkdownComposer({
       imageUrl={imageUrl}
       imageInputRef={imageInputRef}
       setImageUrl={setImageUrl}
-      setImageInputOpen={setImageInputOpen}
+      onClose={closeImagePicker}
       insertImageUrl={insertImageUrl}
       disabled={disabled}
     />

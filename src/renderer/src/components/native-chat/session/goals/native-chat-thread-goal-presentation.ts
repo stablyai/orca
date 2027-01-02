@@ -1,7 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { AgentJournalThreadGoalStatus } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentSessionThreadGoalStatusLabel } from '../../../../../../shared/agent-session/view/agent-session-thread-goal-presentation'
+import type { AgentJournalThreadGoalStatus } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionThreadGoalStatusLabel } from '#shared/agent-session/view/agent-session-thread-goal-presentation'
 
 export function nativeChatThreadGoalStatusLabel(
   status: AgentJournalThreadGoalStatus,

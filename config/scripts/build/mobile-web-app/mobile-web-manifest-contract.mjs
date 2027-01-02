@@ -32,8 +32,8 @@ export function loadMobileWebManifestContract() {
 
 // The desktop serves no page for a manifest its contract rejects, so the build refuses to write one.
 export async function assertMobileWebManifestMatchesContract(manifest) {
-  const { InstalledMobileWebBundleManifestSchema } = await loadMobileWebManifestContract()
-  const parsed = InstalledMobileWebBundleManifestSchema.safeParse(manifest)
+  const { MobileWebBundleManifestSchema } = await loadMobileWebManifestContract()
+  const parsed = MobileWebBundleManifestSchema.safeParse(manifest)
   if (!parsed.success) {
     const issues = parsed.error.issues.map(
       (issue) => `${issue.path.join('.') || '(root)'}: ${issue.message}`

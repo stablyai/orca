@@ -1,13 +1,14 @@
-import { parseRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { parseRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import {
+  comparableCodexLane,
   getCodexSelectionLaneKey,
   normalizeCodexAccountSelectionTarget
-} from '../../../../../shared/agent-accounts/codex/codex-selection-lane'
-import type { CodexAccountSelectionTarget } from '../../../../../shared/agent-accounts/codex/codex-selection-lane'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
-import { parseAppSshPtyId } from '../../../../../shared/remote-runtime/ssh/ssh-pty-id'
-import { resolveTerminalStartupCwd } from '../../../../../shared/shell/launch/terminal-startup-cwd'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/agent-accounts/codex/codex-selection-lane'
+import type { CodexAccountSelectionTarget } from '#shared/agent-accounts/codex/codex-selection-lane'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { parseAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
+import { resolveTerminalStartupCwd } from '#shared/shell/launch/terminal-startup-cwd'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { getLocalProjectExecutionRuntimeContext } from '../../../runtime/hosts/preflight/local-preflight-context'
 import { wslHostDistroForTarget } from '../../../runtime/provider-accounts/ownership/wsl-host-account-owner'
 import { getCachedLocalProjectRuntimeWslContext } from '../../../runtime/hosts/preflight/local-preflight-context-cache'
@@ -17,8 +18,8 @@ import {
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { AppState } from '@/store/types'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 
 type CodexPaneLaneState = Pick<
   AppState,
@@ -67,10 +68,10 @@ export function getCodexAccountSwitchLaneMatcher(args: {
     return (laneKey) => laneKey.startsWith(WSL_LANE_PREFIX)
   }
   const switchLaneKey = getCodexSelectionLaneKey(normalized)
-  return (laneKey) => laneKey === switchLaneKey
+  return (laneKey) => comparableCodexLane(laneKey) === comparableCodexLane(switchLaneKey)
 }
 
-export type CodexPaneSelectionLane = {
+type CodexPaneSelectionLane = {
   laneKey: string
   /** Which answer won: main's spawn-time record, or the renderer's re-derivation. */
   source: 'recorded' | 'derived'
@@ -97,7 +98,10 @@ export function resolveCodexPaneSelectionLane(args: {
     return { laneKey, source: 'derived', derivedLaneKey: laneKey }
   }
   const derivedLaneKey = deriveLaneKeyForDiagnostics(args)
-  if (derivedLaneKey !== null && derivedLaneKey !== recorded) {
+  if (
+    derivedLaneKey !== null &&
+    comparableCodexLane(derivedLaneKey) !== comparableCodexLane(recorded ?? '')
+  ) {
     // Report divergence: the authoritative record otherwise hides bugs in fallback derivation.
     console.warn('[codex-lane] recorded launch lane disagrees with the derived one:', {
       ptyId: args.ptyId,

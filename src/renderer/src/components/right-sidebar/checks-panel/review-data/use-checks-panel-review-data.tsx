@@ -43,7 +43,7 @@ export function useChecksPanelReviewData(groups: ReviewDataGroups) {
   const commentsCacheKeyRef = useRef(commentsCacheKey)
   const isGitHubPRCacheTargetRef = useRef(isGitHubPRCacheTarget)
   const commentsReadIdentityRef = useRef(commentsReadIdentity)
-  const commentsLoadingGenerationRef = useRef(0)
+  const { commentsLoadingGenerationRef } = commentsRead
   useEffect(() => {
     commentsLoadedRef.current = commentsLoaded
     commentsCacheKeyRef.current = commentsCacheKey
@@ -52,7 +52,7 @@ export function useChecksPanelReviewData(groups: ReviewDataGroups) {
   })
   useEffect(() => {
     commentsLoadingGenerationRef.current += 1
-  }, [commentsReadIdentity])
+  }, [commentsLoadingGenerationRef, commentsReadIdentity])
   const fetchComments = useCallback(
     async ({
       force = false,
@@ -137,6 +137,7 @@ export function useChecksPanelReviewData(groups: ReviewDataGroups) {
     [
       repo,
       prNumber,
+      commentsLoadingGenerationRef,
       pr?.headSha,
       pr?.prRepo,
       prCacheKey,

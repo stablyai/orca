@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { WorktreeCatalogVersion } from '../../../shared/worktree/catalog/catalog-version'
+import type { WorktreeCatalogVersion } from '#shared/worktree/catalog/catalog-version'
 
 const generationByRepoId = new Map<string, number>()
 let generationSequence = 0
@@ -71,7 +71,7 @@ export function bumpLocalWorktreeScanGeneration(repoId: string): void {
   }
 }
 
-export function forgetLocalWorktreeScanGeneration(repoId: string): void {
+function forgetLocalWorktreeScanGeneration(repoId: string): void {
   generationByRepoId.delete(repoId)
   for (const listener of forgottenRepoListeners) {
     listener(repoId)

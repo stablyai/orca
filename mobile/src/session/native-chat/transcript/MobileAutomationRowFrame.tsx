@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { CircleAlert } from 'lucide-react-native'
-import type { AutomationRowMark } from '../../../../../src/shared/automations/automation-chat-row'
-import { botWaitTimeFormat } from '../../../../../src/shared/bots/sidebar/bot-row-line'
+import type { AutomationRowMark } from '#shared/automations/automation-chat-row'
+import { botWaitTimeFormat } from '#shared/bots/sidebar/bot-row-line'
 import { useMobileNativeChatMessageTimeLabel } from './messages/MobileNativeChatMessageTime'
 import {
   MobileNativeChatDetailsSheet,
@@ -17,8 +17,12 @@ import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 
 /** A time automation wording names ("Runs once at Tue 12:05 AM"): with its day when not today, as
  *  on the desktop, so a short timer across midnight doesn't read as today. */
-export function mobileAutomationWordingTime(at: number, now = Date.now()): string {
-  return new Intl.DateTimeFormat(undefined, botWaitTimeFormat(at, now)).format(at)
+export function mobileAutomationWordingTime(
+  at: number,
+  intlLocale: string,
+  now = Date.now()
+): string {
+  return new Intl.DateTimeFormat(intlLocale, botWaitTimeFormat(at, now)).format(at)
 }
 
 /** Every automation row in a phone chat: its trigger's mark, its name, what happened and when, on one

@@ -1,13 +1,13 @@
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import {
   composeWorktreeId,
   getRepoIdFromWorktreeId,
   splitWorktreeId,
   worktreeIdentityKey
-} from '../../../shared/worktree/id'
-import { windowsDriveSeparatorKey } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+} from '#shared/worktree/id'
+import { windowsDriveSeparatorKey } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
 import {
   hostWorktreeTargetForRepo,
   readAllWorktreeMetaForHost,
@@ -17,7 +17,7 @@ import {
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type { Store } from '../../persistence/loading-store/store'
 import { isAscii } from './worktree-retention-path-comparison'
 import { adoptWindowsSeparatorWorktreeMeta } from './windows-separator-worktree-meta'

@@ -1,4 +1,5 @@
 import { BOT_NAME_MAX_LENGTH } from '../../bot-types'
+import { foldSearchText } from '../../locale-lowercase-index'
 import { botFolderName } from '../folders/bot-folder-name'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 import {
@@ -58,22 +59,22 @@ export function botTemplateMatch(
   // Why: translated pages still find a template by the words they show, and by its English.
   shownText: (english: string) => string = (english) => english
 ): BotTemplateMatch | null {
-  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const words = foldSearchText(query.trim()).split(/\s+/).filter(Boolean)
   if (words.length === 0) {
     return {}
   }
-  const apps = template.connectors.map((kind) => BOT_CONNECTOR_NAMES[kind].toLowerCase())
-  const text = [
-    template.name,
-    template.line,
-    shownText(template.name),
-    shownText(template.line),
-    categoryLabel(template.category),
-    ...apps,
-    ...template.skills
-  ]
-    .join(' ')
-    .toLowerCase()
+  const apps = template.connectors.map((kind) => foldSearchText(BOT_CONNECTOR_NAMES[kind]))
+  const text = foldSearchText(
+    [
+      template.name,
+      template.line,
+      shownText(template.name),
+      shownText(template.line),
+      categoryLabel(template.category),
+      ...apps,
+      ...template.skills
+    ].join(' ')
+  )
   const showConnectors = words.some(
     (word) => word.length >= 3 && apps.some((app) => app.includes(word))
   )
@@ -82,7 +83,7 @@ export function botTemplateMatch(
     return { showConnectors }
   }
   const schedule = template.schedules.find(({ when, what }) => {
-    const timing = [when, what, shownText(when), shownText(what)].join(' ').toLowerCase()
+    const timing = foldSearchText([when, what, shownText(when), shownText(what)].join(' '))
     return remaining.every((word) => timing.includes(word))
   })
   return schedule ? { schedule, showConnectors } : null
@@ -92,10 +93,10 @@ export function botTemplateMatches(...args: Parameters<typeof botTemplateMatch>)
   return botTemplateMatch(...args) !== null
 }
 
+export type BotTemplateGroup = { category: BotTemplateCategory; templates: BotTemplate[] }
+
 /** The catalog in its category order, each category with the templates the search kept. */
-export function botTemplateGroups(
-  matches: (template: BotTemplate) => boolean
-): { category: BotTemplateCategory; templates: BotTemplate[] }[] {
+export function botTemplateGroups(matches: (template: BotTemplate) => boolean): BotTemplateGroup[] {
   return BOT_TEMPLATE_CATEGORIES.map((category) => ({
     category,
     templates: BOT_TEMPLATES.filter(

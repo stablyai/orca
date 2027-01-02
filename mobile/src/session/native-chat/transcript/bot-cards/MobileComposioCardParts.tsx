@@ -3,8 +3,8 @@
 import { useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ChevronRight } from 'lucide-react-native'
-import type { ComposioSetupCardRef } from '../../../../../../src/shared/composio/composio-setup-card'
-import { errorMessage } from '../../../../../../src/shared/errors/error-message'
+import type { ComposioSetupCardRef } from '#shared/composio/composio-setup-card'
+import { botCardErrorText } from '../../../../bots/core/bot-failure-message'
 import { pressedStyle, spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
@@ -39,7 +39,7 @@ export function useComposioCall(): {
       await work()
       return true
     } catch (caught) {
-      setError(errorMessage(caught))
+      setError(botCardErrorText(caught))
       return false
     } finally {
       setBusy(false)

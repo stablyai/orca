@@ -1,4 +1,4 @@
-import { decodePersistedAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
+import { decodePersistedAgentSessionRecord } from '#shared/agent-session/lifecycle/records/agent-session-record-stored-form'
 import { isReadableAgentSessionStoreRecord } from '../../../runtime/agent-session/records/agent-session-store-row-rules'
 import type {
   JournalCurrentWorkAuthority,
@@ -14,7 +14,7 @@ import {
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 import type { JournalSqlQueueFacts } from '../store/journal-sql-queued-messages'
 import type { QueuedMessageRow } from '../queued-messages/queued-message-table'
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 
 const MAX_OWED_MAIL_STEERS = 32
 
@@ -31,14 +31,15 @@ export function journalDomainInputEligibility(
     const displayed = work.isCurrentItem(item.itemId) ? context.displayed(item.itemId) : null
     return displayed ? [displayed] : []
   })
+  const handover = context.enteredSubmissions(work.handingOver).filter(work.scope.owesSend)
   return {
     blocked: journalDomainInputRecordBlocked(record),
     record,
     context,
     work,
     prompts,
-    pending: context.firstQueuedInput(),
-    handover: [...context.enteredSubmissions()].filter((send) => work.owesSend(send)),
+    pending: context.firstQueuedInput(handover),
+    handover,
     activeTurnId: activeTurn?.turnId,
     activeTurnItemId: activeTurn?.item.itemId
   }
@@ -76,7 +77,7 @@ export function journalDomainResolvedInputEligibility(
     record,
     context,
     prompts: work.actionablePrompts,
-    pending: context.firstQueuedInput(),
+    pending: context.firstQueuedInput(work.owedEnteredSubmissions),
     handover: work.owedEnteredSubmissions,
     activeTurnId: work.activeTurn?.turnId,
     activeTurnItemId: work.activeTurn?.item.itemId

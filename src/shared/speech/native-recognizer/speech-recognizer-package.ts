@@ -16,10 +16,20 @@ export function hasSpeechEnginePackage(
   platform: string = process.platform,
   arch: string = process.arch
 ): boolean {
+  const files = speechEnginePackageFiles(nodeModulesDir, platform, arch)
+  return files !== undefined && files.every((file) => existsSync(file))
+}
+
+export function speechEnginePackageFiles(
+  nodeModulesDir: string,
+  platform: string = process.platform,
+  arch: string = process.arch
+): string[] | undefined {
   const native = TRANSCRIBE_CPP_PACKAGES[`${platform}-${arch}`]
-  return (
-    native !== undefined &&
-    existsSync(join(nodeModulesDir, 'transcribe-cpp', 'package.json')) &&
-    existsSync(join(nodeModulesDir, ...native.split('/'), 'contract.json'))
-  )
+  return native
+    ? [
+        join(nodeModulesDir, 'transcribe-cpp', 'package.json'),
+        join(nodeModulesDir, ...native.split('/'), 'contract.json')
+      ]
+    : undefined
 }

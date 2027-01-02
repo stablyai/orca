@@ -54,7 +54,7 @@ type DeclaredAccount = { id: string; name: string; computer?: string } | null
 /** An older host lacks the method and names this desktop's messages by the computer. One from
  *  before the computer name and installation id refuses the whole claim, keeping the last account;
  *  resend it without them. */
-export async function sendPairedDesktopAccount(
+async function sendPairedDesktopAccount(
   request: ControlRequest,
   account: DeclaredAccount,
   clientInstanceId: string

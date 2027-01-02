@@ -1,5 +1,7 @@
 import { join, posix as pathPosix } from 'node:path'
-import semver from 'semver'
+import satisfies from 'semver/functions/satisfies'
+import valid from 'semver/functions/valid'
+import validRange from 'semver/ranges/valid'
 import type { SFTPWrapper } from 'ssh2'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { openDirectory } from '#shared/open-directory'
@@ -33,16 +35,16 @@ const DSH_ENGINE_PEER_PACKAGES = [
 ] as const
 
 /** Matches DSH's plugin loader semver semantics (`includePrerelease: true`) without importing plugin code. */
-export function isDshVersionCompatibleWithRange(runtimeVersion: string, range: string): boolean {
+function isDshVersionCompatibleWithRange(runtimeVersion: string, range: string): boolean {
   const trimmed = range.trim()
   if (!trimmed || trimmed === '*' || trimmed === 'workspace:*') {
     return true
   }
-  const validRuntime = semver.valid(runtimeVersion.trim())
-  if (!validRuntime || !semver.validRange(trimmed, { includePrerelease: true })) {
+  const validRuntime = valid(runtimeVersion.trim())
+  if (!validRuntime || !validRange(trimmed, { includePrerelease: true })) {
     return true
   }
-  return semver.satisfies(validRuntime, trimmed, { includePrerelease: true })
+  return satisfies(validRuntime, trimmed, { includePrerelease: true })
 }
 
 type DshProfileCheck = {
@@ -86,7 +88,7 @@ function resolveProfileEngineVersion(
       const spec = deps[pkg]
       if (typeof spec === 'string') {
         const cleaned = spec.replace(/^[~^=]/, '').trim()
-        if (semver.valid(cleaned)) {
+        if (valid(cleaned)) {
           return cleaned
         }
       }
@@ -96,7 +98,7 @@ function resolveProfileEngineVersion(
 }
 
 /** Returns why a hook package manifest cannot load in a profile running `engineVersion`, or null if compatible. */
-export function describeIncompatibleDshHookPackage(
+function describeIncompatibleDshHookPackage(
   pkg: string,
   manifest: PackageManifest,
   engineVersion: string | null
