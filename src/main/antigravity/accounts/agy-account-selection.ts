@@ -40,6 +40,9 @@ export class AgyAccountSelection {
   private updatedAts = new Map<string, number>()
   private readonly tracked = new AgyAccountProcessTracker()
   private readonly suspended = new Set<string>()
+  private readonly dropSuspended = (id: string): void => {
+    this.suspended.delete(id)
+  }
   private readVault: (() => Promise<unknown>) | null = null
   private readingVault: Promise<void> | null = null
   private readonly listeners = new Set<SelectionChangedListener>()
@@ -64,11 +67,9 @@ export class AgyAccountSelection {
       vault.accounts.map((account) => account.id),
       before,
       vault.selectedAccountId,
-      vault.driftingAccountIds
+      vault.driftingAccountIds,
+      this.dropSuspended
     )
-    if (vault.accounts.length === 0) {
-      this.suspended.clear()
-    }
     if (
       vault.accounts.length === 0 &&
       vault.selectedAccountId === null &&
@@ -138,7 +139,6 @@ export class AgyAccountSelection {
 
   /** Marks an account ID as removed while any live tracked invocation still references it. */
   noteRemoved(accountId: string): void {
-    this.suspended.delete(accountId)
     if (this.tracked.noteRemoved(accountId)) {
       this.emitDriftingChanged()
     }

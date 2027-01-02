@@ -801,9 +801,7 @@ it('skips a suspended Antigravity backup for C, reports paused/signed-out reason
     pausedC.settings().pausedAccounts = { antigravity: ['c'] }
     expect(
       await pausedC.runSwitch([await pausedC.makeCut('chat-paused-c', 'a', MODEL)])
-    ).toMatchObject({
-      reasons: [expect.objectContaining({ reason: 'all-paused' })]
-    })
+    ).toMatchObject({ reasons: [expect.objectContaining({ reason: 'all-paused' })] })
     const signedOutC = await createAgyHarness({
       accounts: [
         storedAccount('a', SOURCE),
@@ -814,9 +812,7 @@ it('skips a suspended Antigravity backup for C, reports paused/signed-out reason
     })
     expect(
       await signedOutC.runSwitch([await signedOutC.makeCut('chat-signed-out-c', 'a', MODEL)])
-    ).toMatchObject({
-      reasons: [expect.objectContaining({ reason: 'not-signed-in' })]
-    })
+    ).toMatchObject({ reasons: [expect.objectContaining({ reason: 'not-signed-in' })] })
     const onlyB = await createAgyHarness({
       accounts: [storedAccount('a', SOURCE), storedAccount('b', DESTINATION)],
       selectedAccountId: 'a'
@@ -825,10 +821,13 @@ it('skips a suspended Antigravity backup for C, reports paused/signed-out reason
       reasons: [expect.objectContaining({ reason: 'no-other-account' })]
     })
     expect(onlyB.vault().selectedAccountId).toBe('a')
-    // Removing B clears its mark and re-adding gets a new id, so automatic switching picks it.
+    // Dropping a row via removal or merge clears its mark and blocks late refusals; re-adding gets a new id.
+    AGY_HOST_SELECTION.noteSuspended('c')
+    AGY_HOST_SELECTION.note({ selectedAccountId: 'a', accounts: [h.vault().accounts[0]!] })
     AGY_HOST_SELECTION.noteRemoved('b')
     AGY_HOST_SELECTION.noteSuspended('b')
-    expect(AGY_HOST_SELECTION.isSuspended('b')).toBe(false)
+    AGY_HOST_SELECTION.noteSuspended('c')
+    expect(AGY_HOST_SELECTION.isSuspended('b') || AGY_HOST_SELECTION.isSuspended('c')).toBe(false)
     const readdedB = await createAgyHarness({
       accounts: [
         storedAccount('a', SOURCE),

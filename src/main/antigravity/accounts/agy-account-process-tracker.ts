@@ -46,12 +46,18 @@ export class AgyAccountProcessTracker {
     ids: readonly string[],
     before: string | null | undefined,
     sel: string | null,
-    persistedIds?: readonly string[]
+    persistedIds?: readonly string[],
+    onDropped?: (id: string) => void
   ): boolean {
     const saved = new Set(ids)
-    this.savedIds.forEach(
-      (p) => !saved.has(p) && this.hasTrackedProcess(p) && this.removedIds.add(p)
-    )
+    this.savedIds.forEach((p) => {
+      if (!saved.has(p)) {
+        onDropped?.(p)
+        if (this.hasTrackedProcess(p)) {
+          this.removedIds.add(p)
+        }
+      }
+    })
     this.savedIds = saved
     this.removedIds.forEach(
       (id) => (saved.has(id) || !this.hasTrackedProcess(id)) && this.removedIds.delete(id)
