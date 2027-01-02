@@ -318,6 +318,7 @@ export function formatTerminalWait(result: { wait: RuntimeTerminalWait }): strin
     `handle: ${result.wait.handle}`,
     `condition: ${result.wait.condition}`,
     `satisfied: ${result.wait.satisfied}`,
+    ...(result.wait.observedState ? [`observedState: ${result.wait.observedState}`] : []),
     `status: ${result.wait.status}`,
     `exitCode: ${result.wait.exitCode ?? 'null'}`
   ]

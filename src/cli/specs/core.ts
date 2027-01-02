@@ -200,6 +200,7 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'terminal', 'for', 'timeout-ms'],
     notes: [
       'exit waits until the process of the terminal itself ends. A command typed into a shell can finish while the shell stays open, so read the terminal to see that. tui-idle waits until an agent CLI such as Claude Code or Codex stops working and shows its prompt.',
+      'With --json, result.wait reports process-level status (running | exited | unknown) alongside condition-level observedState (tui-idle, a blockedReason, or status; absent on older hosts). Check satisfied (and observedState or blockedReason) for the wait outcome rather than treating status as the TUI state; an unsatisfied wait exits 1.',
       'Always pass --timeout-ms. A timeout means the condition has not been met yet, not that the terminal failed.'
     ],
     examples: [

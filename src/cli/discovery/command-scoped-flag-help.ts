@@ -205,7 +205,7 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     force: SKILLS_FORCE_FLAG_HELP
   },
   'terminal wait': {
-    for: '--for exit|tui-idle    Wait condition to satisfy'
+    for: '--for exit|tui-idle    Wait condition to satisfy (status stays process-level; observedState reports the condition state)'
   },
   'automations watch-pr': {
     for: '--for <length>         Deadline this long from now, like 45m, 2h or 1h30m, up to a year (default 2h; not with --by)'

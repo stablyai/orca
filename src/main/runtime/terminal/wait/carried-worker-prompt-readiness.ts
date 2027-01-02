@@ -2,6 +2,7 @@ import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { RuntimeTerminalWait } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type { RuntimeTerminalPromptDelivery } from '#shared/terminal/runtime/runtime-terminal-send-contract'
 import { waitForLaunchTuiIdle, type LaunchTuiIdleRuntime } from './antigravity-announcement-dismiss'
+import { buildTerminalWait } from './terminal-wait-results'
 
 export type CarriedWorkerPromptReadiness = {
   agent?: TuiAgent
@@ -30,13 +31,7 @@ export function waitForCarriedWorkerReady(
   if (signal?.aborted) {
     return Promise.reject(new Error('request_aborted'))
   }
-  const readyWait: RuntimeTerminalWait = {
-    handle,
-    condition: 'tui-idle',
-    satisfied: true,
-    status: 'running',
-    exitCode: null
-  }
+  const readyWait = buildTerminalWait(handle, 'tui-idle', 'running', null)
   if (carried.hasFetchedBrief()) {
     carried.onBriefWon?.()
     return Promise.resolve(readyWait)

@@ -74,7 +74,7 @@ export const ROOT_HELP_TEXT_SECONDARY = [
   '  --include-visual-layouts  Include tab and pane topology in JSON output',
   '',
   'Wait Options:',
-  '  --for exit                Wait until the target terminal exits',
+  '  --for exit|tui-idle       Wait until the target terminal exits or an agent TUI is idle (status is process-level; observedState is condition-level)',
   '  --timeout-ms <ms>         Maximum wait time before timing out',
   '',
   'Output Options:',

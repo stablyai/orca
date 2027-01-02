@@ -280,6 +280,8 @@ By default, `terminal read` returns the accumulated output stream with terminal 
 
 For long output, use cursor reads. Save `nextCursor` from one stream read, then pass it back with `--cursor` to fetch only new output.
 
+`terminal wait` reports both process-level `wait.status` (`running`, `exited`, or `unknown`) and condition-level `wait.observedState` (`tui-idle`, a `blockedReason`, or the process `status`; omitted by older hosts). On a satisfied `--for tui-idle` wait, `status` stays `running` while `observedState` is `tui-idle` and `satisfied` is `true`. Check `satisfied` (and `observedState` or `blockedReason`) for the wait outcome rather than reading `status` as the TUI state; an unsatisfied wait exits 1.
+
 ## Installed agents
 
 ```bash

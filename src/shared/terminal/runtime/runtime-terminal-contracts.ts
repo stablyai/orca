@@ -359,10 +359,17 @@ export type RuntimeTerminalWaitBlockedReason =
   | 'agent-startup-menu-prompt'
   | 'agent-unexpected-composer-text'
 
+export type RuntimeTerminalWaitObservedState =
+  | RuntimeTerminalState
+  | 'tui-idle'
+  | RuntimeTerminalWaitBlockedReason
+
 export type RuntimeTerminalWait = {
   handle: string
   condition: RuntimeTerminalWaitCondition
   satisfied: boolean
+  /** Condition-level state observed when the wait settled; absent on older hosts. */
+  observedState?: RuntimeTerminalWaitObservedState
   status: RuntimeTerminalState
   exitCode: number | null
   exitCause?: TerminalExitCause

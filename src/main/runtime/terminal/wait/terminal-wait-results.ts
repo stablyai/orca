@@ -2,7 +2,8 @@ import type {
   RuntimeTerminalState,
   RuntimeTerminalWait,
   RuntimeTerminalWaitBlockedReason,
-  RuntimeTerminalWaitCondition
+  RuntimeTerminalWaitCondition,
+  RuntimeTerminalWaitObservedState
 } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import {
   isDeliberateTerminalExit,
@@ -99,10 +100,13 @@ export function buildTerminalWait(
   blockedReason?: RuntimeTerminalWaitBlockedReason,
   exitCause?: TerminalExitCause | null
 ): RuntimeTerminalWait {
+  const observedState: RuntimeTerminalWaitObservedState =
+    blockedReason ?? (condition === 'tui-idle' && status === 'running' ? 'tui-idle' : status)
   return {
     handle,
     condition,
     satisfied: blockedReason === undefined,
+    observedState,
     status,
     // Only a process that ended by itself has a code: hosts report 0 for a signal, and macOS login always does.
     exitCode: exitCause && exitCause.kind !== 'exited' ? null : exitCode,
