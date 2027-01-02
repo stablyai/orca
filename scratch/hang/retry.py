@@ -328,27 +328,31 @@ def moved_record(case):
         case.note('record-moved', at=at, tried=tried(d), started_since=len(case.servers()) - number, alive=[s[:2] for s in case.servers() if s[3]])
     guarded(case, body)
 
+class At:
+    """A `sleep` of that user under exactly this process number; `pid` is None if it stayed taken for 120 s."""
+    def __init__(self, pid, own):
+        self.helper = subprocess.Popen([sys.executable, '-I', f'{os.path.dirname(os.path.abspath(__file__))}/spawn_at.py', *map(str, (pid, own.pw_uid, own.pw_gid, 120))], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        said = self.helper.stdout.readline().split(' ', 3)
+        self.pid = int(said[0]) or None if len(said) == 4 else None
+        self.at, self.taken, self.by = (float(said[1]), int(said[2]), said[3].strip()) if len(said) == 4 else (None, None, None)
+        self.error = None if self.pid else self.helper.communicate()[1][-300:]
+    def poll(self): return self.helper.poll()
+    def kill(self):
+        if self.poll() is None: os.kill(self.pid, signal.SIGKILL)
+    def wait(self): return self.helper.wait()
+
 def reuse(case, gap=3.0):
     """Gives the number of a server that has ended to an unrelated process of the same user, `gap` seconds or more after the last refresh of its lock."""
     lock, path = f'{case.data}/orcad.lock', f'/proc/{case.pid}'
     while not case.over.is_set() and os.path.exists(path):
         time.sleep(0.01)
-    refreshed, tries, taken = os.stat(lock).st_mtime, 0, 0
+    refreshed = os.stat(lock).st_mtime
     time.sleep(max(0, refreshed + gap - time.time()))
-    end = time.time() + 120
-    while time.time() < end and not case.over.is_set():
-        if os.path.exists(path):
-            # Somebody else has it just now.
-            taken += 1; time.sleep(0.01); continue
-        with open('/proc/sys/kernel/ns_last_pid', 'w') as f:
-            f.write(str(case.pid - 1))
-        at, tries = time.time(), tries + 1
-        other = subprocess.Popen(['sleep', '9000'], user=case.own.pw_uid, group=case.own.pw_gid, extra_groups=[])
-        if other.pid == case.pid:
-            case.other = (other, started(other.pid))
-            return case.note('reused', pid=other.pid, tries=tries, taken=taken, at=at, start_ticks=case.other[1], start_by_ticks=round(time.time() - float(read('/proc/uptime').split()[0]) + case.other[1] / os.sysconf('SC_CLK_TCK'), 2), refreshed=refreshed, gap=round(at - refreshed, 2), lock_same=os.stat(lock).st_mtime == refreshed)
-        other.kill(); other.wait()
-    case.note('reused', pid=None, tries=tries, taken=taken)
+    other = At(case.pid, case.own)
+    if other.pid:
+        case.other = (other, started(other.pid))
+        return case.note('reused', pid=other.pid, taken=other.taken, by=other.by, at=other.at, start_ticks=case.other[1], start_by_ticks=round(time.time() - float(read('/proc/uptime').split()[0]) + case.other[1] / os.sysconf('SC_CLK_TCK'), 2), refreshed=refreshed, gap=round(other.at - refreshed, 2), lock_same=os.stat(lock).st_mtime == refreshed)
+    case.note('reused', pid=None, taken=other.taken, by=other.by, error=other.error)
 
 def hung(case, when, how, misses, names=('a',), idle=0, reused=False, late=None):
     """`before`: the desktops had been connected, and one click on Connect started the server that then hung.

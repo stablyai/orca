@@ -495,6 +495,10 @@ If the pilot passes, all five rows are counted in a run of their own on both chi
 
 The change: a move to the Node server is finished only once that server has been ready. Until then any desktop's retry starts it. Everything that decides this is read under the start lock right before the start: the record, the failure mark, no unfinished update, no running server, no ready line. The move removes an old ready line under the same lock, so no times are compared.
 
+`owner_node-2` on arm64 is INVALID, a fault of the script: the dead server's number was not reused, so 23 of 47 questions were asked. No wrong CLEAR among them. The script set the kernel's last number to one below the wanted one and then started its process. Something else started in between, got the number and kept it: one try, then 11,922 looks in 120 s with the number taken.
+
+Changed in the script after that result, for `owner_*` and `reused`: `spawn_at.py` asks the kernel for exactly that number (`clone3` with `set_tid`), so nobody else is led to it. If it is taken, the script still waits up to 120 s, and now records who has it. What passes is unchanged: the same 47 questions, the same 3 s, the same judge.
+
 # Between the move and the start of the Node server
 
 Written before its first pilot. Every case: a Bun server gives up its start, and a desktop that has moved the host to the Node server stops itself right after it gave the start lock back.
