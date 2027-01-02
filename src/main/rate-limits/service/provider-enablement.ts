@@ -1,6 +1,7 @@
 import type { ActiveReadings } from './active-readings'
 import type { AntigravityUsage } from './antigravity-usage'
 import type { FailureBackoff } from './failure-backoff'
+import type { InactiveCodexResetScheduler } from './inactive-codex-reset-poll'
 import type { ProviderUsageGate } from './provider-usage-gate'
 import type { SharedFetchQueue } from './shared-fetch-queue'
 import type { UsagePolling } from './usage-polling'
@@ -17,6 +18,7 @@ export class ProviderEnablement {
       antigravity: AntigravityUsage
       plan: UsageRefreshPlan
       polling: UsagePolling
+      inactiveCodexReset: InactiveCodexResetScheduler
     }
   ) {}
 
@@ -37,6 +39,7 @@ export class ProviderEnablement {
       readings.update(res.nextState)
     }
     polling.sync()
+    this.deps.inactiveCodexReset.sync()
     if (polling.isWatched()) {
       const now = Date.now()
       const trigger = options.triggerRefresh !== false

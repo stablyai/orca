@@ -18,6 +18,7 @@ import { resolveLocalAccountUsageTarget } from '../../../shared/agent-accounts/l
 import { resolveCodexRateLimitHomeUnlessStopped } from '../../rate-limits/providers/codex/codex-rate-limit-wsl-home-gate'
 import { createAccountRuntimeTargetSettingsSync } from '../../rate-limits/service/account-runtime-target-sync'
 import { resolveInactiveCodexAccounts } from '../../rate-limits/inactive-codex-accounts'
+import { pruneExpiredCodexAccountCooldowns } from '../../rate-limits/service/inactive-codex-reset-poll'
 import { resolveInactiveClaudeAccounts } from '../../rate-limits/inactive-claude-accounts'
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -188,6 +189,13 @@ export function createProviderAccountServices(
     ) {
       rateLimits.reconcileProviderUsage()
     }
+    if (
+      'accountCooldowns' in updates ||
+      'activeCodexManagedAccountId' in updates ||
+      'activeCodexManagedAccountIdsByRuntime' in updates
+    ) {
+      rateLimits.syncInactiveCodexResetSchedule()
+    }
     if (updates.claudeOAuthUsageEnabled === false) {
       rateLimits.discardClaudeOAuthUsage()
     } else if (updates.claudeOAuthUsageEnabled === true) {
@@ -308,6 +316,15 @@ export function createProviderAccountServices(
     resolveInactiveCodexAccounts(store.getSettings(), shown, (account) =>
       codexRuntimeHome.resolveCodexManagedAccountHomeForInactiveFetch(account)
     )
+  )
+  rateLimits.setCodexAccountCooldownsResolver(
+    () => store.getSettings().accountCooldowns?.codex,
+    (accountId) => {
+      const patch = pruneExpiredCodexAccountCooldowns(store.getSettings(), accountId, Date.now())
+      if (patch) {
+        store.updateSettings(patch)
+      }
+    }
   )
   // Every host runs the poll timer; ticks fetch only while a window or remote reader watches.
   rateLimits.start({ fetchImmediately: false })

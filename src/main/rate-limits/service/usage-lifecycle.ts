@@ -2,11 +2,13 @@ import type { BrowserWindow } from 'electron'
 import { hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { RateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { getManagedDataAccountService } from '../../managed-data-accounts/service'
+import { subscribeSystemPowerLifecycle } from '../../power/system-power-lifecycle'
 import type { ActiveReadings } from './active-readings'
 import type { AntigravityUsage } from './antigravity-usage'
 import type { ClaudeUsageAccount } from './claude-usage-account'
 import type { FetchCycles } from './fetch-cycles'
 import type { InactiveClaudeUsage } from './inactive-claude-usage'
+import type { InactiveCodexResetScheduler } from './inactive-codex-reset-poll'
 import type { InactiveCodexUsage } from './inactive-codex-usage'
 import type { ProviderUsageGate } from './provider-usage-gate'
 import type { MuseUsageAccount } from './service-muse-usage-fetch'
@@ -23,6 +25,7 @@ export class UsageLifecycle {
   stopped = false
   private lastOwnerReturnAt = Number.NEGATIVE_INFINITY
   private unsubscribeMuseAccounts: (() => void) | null = null
+  private unsubscribePowerLifecycle: (() => void) | null = null
 
   constructor(
     private readonly deps: {
@@ -43,6 +46,7 @@ export class UsageLifecycle {
       antigravity: AntigravityUsage
       inactiveClaude: InactiveClaudeUsage
       inactiveCodex: InactiveCodexUsage
+      inactiveCodexReset: InactiveCodexResetScheduler
       cursorSignIn: CursorSignInRefresh
     }
   ) {}
@@ -76,6 +80,12 @@ export class UsageLifecycle {
     }
     readings.watchMuseExpiry()
     polling.start()
+    this.deps.inactiveCodexReset.start()
+    this.unsubscribePowerLifecycle?.()
+    this.unsubscribePowerLifecycle = subscribeSystemPowerLifecycle({
+      onSuspend: () => this.deps.inactiveCodexReset.sync(),
+      onResume: () => this.deps.inactiveCodexReset.sync()
+    })
     if (options.fetchImmediately !== false) {
       polling.clearDeferredStartup()
       void polling.fetchAll()
@@ -97,6 +107,9 @@ export class UsageLifecycle {
     this.stopped = true
     this.unsubscribeMuseAccounts?.()
     this.unsubscribeMuseAccounts = null
+    this.unsubscribePowerLifecycle?.()
+    this.unsubscribePowerLifecycle = null
+    this.deps.inactiveCodexReset.stop()
     this.deps.cursorSignIn.forget()
     publisher.deltas.clear()
     cycles.abortAll()
