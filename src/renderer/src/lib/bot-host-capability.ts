@@ -14,6 +14,7 @@ import {
   BOTS_HOME_PIN_SESSION_TABS_SIDE_CHATS_RUNTIME_CAPABILITY,
   BOTS_HOME_PIN_SIDE_CHATS_RUNTIME_CAPABILITY
 } from '#shared/bot-runtime-capabilities'
+import { shareIdOfSharedHostId } from '#shared/workspace/identity/shared-folder-workspace-id'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
 /** A paired server's last verified status; null for this app's own runtime, before it is known, or once revoked. */
@@ -45,32 +46,21 @@ export function botHostHasCapability(
  *  Home pinned first and takes side-chat pins, 'home-only' keeps Home pinned and refuses side-chat pins. */
 export type BotPinRule = null | 'home' | 'home-only'
 
+/** A paired host's rule. Orca Web pins over `session.tabs.setTabProps`, the desktop app over
+ *  `layout.apply`; a shared agent's host refuses a teammate's side-chat pins on both. */
 export function pinRuleOfCapabilities(
-  capabilities: readonly string[] | undefined,
-  options?: { sessionTabsOnly?: boolean }
+  hostId: ExecutionHostId,
+  capabilities: readonly string[] | undefined
 ): BotPinRule {
   if (!capabilities?.includes(BOTS_HOME_PIN_RUNTIME_CAPABILITY)) {
     return null
   }
-  const sideChatCapability = options?.sessionTabsOnly
+  const sideChats = isWebClientLocation()
     ? BOTS_HOME_PIN_SESSION_TABS_SIDE_CHATS_RUNTIME_CAPABILITY
     : BOTS_HOME_PIN_SIDE_CHATS_RUNTIME_CAPABILITY
-  return capabilities.includes(sideChatCapability) ? 'home' : 'home-only'
-}
-
-/** Whether `bot`'s host accepts side-chat pins over `session.tabs.setTabProps` (used by web clients). */
-export function botHostPinsSideChatsOverSessionTabs(
-  bot: { hostId: ExecutionHostId } | null,
-  statuses: RuntimeStatuses
-): boolean {
-  if (bot === null) {
-    return false
-  }
-  return botHostHasCapability(
-    bot.hostId,
-    BOTS_HOME_PIN_SESSION_TABS_SIDE_CHATS_RUNTIME_CAPABILITY,
-    statuses
-  )
+  return capabilities.includes(sideChats) && shareIdOfSharedHostId(hostId) === null
+    ? 'home'
+    : 'home-only'
 }
 
 /** `bot`'s host's pin rule; this app's own runtime is this build. */
@@ -83,9 +73,7 @@ export function botPinRule(
   }
   return parseRoutableExecutionHostId(bot.hostId)?.kind === 'local'
     ? 'home'
-    : pinRuleOfCapabilities(pairedBotHostStatus(bot.hostId, statuses)?.capabilities, {
-        sessionTabsOnly: isWebClientLocation()
-      })
+    : pinRuleOfCapabilities(bot.hostId, pairedBotHostStatus(bot.hostId, statuses)?.capabilities)
 }
 
 /** Whether `bot`'s host keeps its Home pinned first; an older paired server leaves its pages as they

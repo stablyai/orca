@@ -10,8 +10,12 @@ import { publishPageDeviceStore } from '../mobile-web-shell/bridge/page-storage/
 import { updateTaskCreateText, useTaskCreateDraft } from '../tasks/item-detail/task-draft-rows'
 import {
   flushDurableDraftFields,
+  isDurableDraftLoaded,
   loadDurableDraftFields,
-  readDurableDraftFields
+  readDurableDraftFields,
+  releaseDurableDraftFieldSlot,
+  subscribeDurableDraftFields,
+  updateDurableDraftField
 } from './durable-draft-fields'
 import {
   durableDraftRow,
@@ -263,4 +267,68 @@ it('never saves over another page’s text it could not read, nor takes its own 
   reads = true
   await vi.advanceTimersByTimeAsync(10_000)
   expect(current).toBe('typed on the other page')
+})
+
+it('releases an empty field slot after an in-flight clear unless reopened first', async () => {
+  let stored: string | null = encodeDeviceStoreValue({ card: 'saved' })
+  let readCalls = 0
+  const writes: (() => void)[] = []
+  const waiters: (() => void)[] = []
+  const nextWrite = () =>
+    new Promise<void>((resolve) => {
+      waiters.push(resolve)
+    })
+  const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
+  publishPageDeviceStore({
+    available: () => true,
+    read: async () => {
+      readCalls += 1
+      return { status: 'ok', values: [stored] }
+    },
+    write: async (_, ops) => {
+      await new Promise<void>((resolve) => {
+        writes.push(() => {
+          stored = ops[0]?.value ?? null
+          resolve()
+        })
+        waiters.shift()?.()
+      })
+      return { written: true }
+    }
+  })
+
+  const releasedKey = durableDraftRowKey('release-host', 'itemAnswerCard', '', 'gone')
+  await loadDurableDraftFields(releasedKey)
+  const firstClear = nextWrite()
+  updateDurableDraftField(releasedKey, 'card', '')
+  releaseDurableDraftFieldSlot(releasedKey)
+  await firstClear
+  expect(isDurableDraftLoaded(releasedKey)).toBe(true)
+  expect(writes).toHaveLength(1)
+  writes.shift()?.()
+  await settle()
+  expect(stored).toBeNull()
+  expect(isDurableDraftLoaded(releasedKey)).toBe(false)
+  const readsBeforeReload = readCalls
+  await loadDurableDraftFields(releasedKey)
+  expect(readCalls).toBe(readsBeforeReload + 1)
+
+  stored = encodeDeviceStoreValue({ card: 'saved' })
+  const reopenedKey = durableDraftRowKey('release-host', 'itemAnswerCard', '', 'reopened')
+  await loadDurableDraftFields(reopenedKey)
+  const secondClear = nextWrite()
+  updateDurableDraftField(reopenedKey, 'card', '')
+  releaseDurableDraftFieldSlot(reopenedKey)
+  await secondClear
+  const unsubscribe = subscribeDurableDraftFields(reopenedKey, () => {})
+  writes.shift()?.()
+  await settle()
+  const readsBeforeCheck = readCalls
+  await loadDurableDraftFields(reopenedKey)
+  expect(isDurableDraftLoaded(reopenedKey)).toBe(true)
+  expect(readCalls).toBe(readsBeforeCheck)
+  expect(stored).toBeNull()
+  unsubscribe()
+  releaseDurableDraftFieldSlot(reopenedKey)
+  expect(isDurableDraftLoaded(reopenedKey)).toBe(false)
 })
