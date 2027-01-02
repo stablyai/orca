@@ -51,7 +51,8 @@ async function handOver(
     if (!('kept' in there)) {
       return false
     }
-    return 'kept' in (await call(from, { action: 'forget', move, kept: there.kept }))
+    const forgot = await call(from, { action: 'forget', move, kept: there.kept })
+    return 'kept' in forgot && its.isWhole
   })
   return done === true
 }

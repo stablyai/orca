@@ -170,15 +170,32 @@ export async function commitBotToolOAuthAsync(
   return next === null ? null : { ...next, revision }
 }
 
-/** Every credential of the bot that opens here, by id. */
-export function readBotToolEntries(folder: string): Promise<Record<string, Entry>> {
+/** Every credential of the bot that opens here, by id. `isWhole`: none was left out. */
+export function readBotToolEntries(
+  folder: string
+): Promise<{ entries: Record<string, Entry>; isWhole: boolean }> {
   return botToolCredentialsTransaction(folder, async () => {
     const text = await readFileTextAsync(botToolCredentialsPath(folder))
-    return Object.fromEntries(
-      Object.entries(parseStoredFile(folder, text).stored).flatMap(([id, { entry }]) =>
-        entry ? [[id, entry]] : []
-      )
-    )
+    const all = Object.entries(parseStoredFile(folder, text).stored)
+    const open = all.flatMap(([id, { entry }]) => (entry ? [[id, entry] as const] : []))
+    return { entries: Object.fromEntries(open), isWhole: open.length === all.length }
+  })
+}
+
+/** Forgets only these. What can't be read here stays as it is. */
+export function forgetBotToolEntries(folder: string, ids: readonly string[]): Promise<void> {
+  return botToolCredentialsTransaction(folder, async () => {
+    const text = await readFileTextAsync(botToolCredentialsPath(folder))
+    const file = parseStoredFile(folder, text)
+    const its = ids.filter((id) => Object.hasOwn(file.stored, id))
+    if (its.length === 0) {
+      return
+    }
+    its.forEach((id) => delete file.stored[id])
+    if (!(await publishAsync(folder, text, file))) {
+      throw new Error('bot_move_changed')
+    }
+    announceBotToolCredentialsEnded(folder, its)
   })
 }
 

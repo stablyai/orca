@@ -15,7 +15,7 @@ import {
 import { botToolRefreshesSettled } from '../tool-oauth/bot-tool-oauth-tokens'
 import { canSeal, Entry } from '../tools/bot-tool-credential-envelope'
 import {
-  forgetBotToolCredentialsAsync,
+  forgetBotToolEntries,
   keepBotToolEntries,
   readBotToolEntries
 } from '../tools/bot-tool-credentials-async'
@@ -23,6 +23,9 @@ import { botHomeFolder } from '../workspaces/bot-home'
 
 /** A newer Orca may send kinds that this one doesn't know: it doesn't say that it kept them. */
 const SignIns = lazyZodSchema(() => z.object({ tools: z.record(z.string(), Entry).optional() }))
+
+/** What is kept is named one by one: the old computer forgets nothing else. */
+const TOOL = 'tool:'
 
 /** By move, and only in memory: after a stop the new computer makes another one. */
 const keys = new Map<string, ReturnType<typeof createConnectLoginKey>>()
@@ -40,8 +43,9 @@ export function signInKey({ moveId }: BotMoveIdentity): BotMoveStepReply {
 export async function sealSignIns(bot: Bot, key: string): Promise<BotMoveStepReply> {
   const folder = botHomeFolder(bot)
   await botToolRefreshesSettled(folder)
-  const signIns: z.input<typeof SignIns> = { tools: await readBotToolEntries(folder) }
-  return { sealed: sealToKey(key, JSON.stringify(signIns)) }
+  const { entries, isWhole } = await readBotToolEntries(folder)
+  const signIns: z.input<typeof SignIns> = { tools: entries }
+  return { sealed: sealToKey(key, JSON.stringify(signIns)), isWhole }
 }
 
 /** `bot`: as it lives here. */
@@ -58,14 +62,13 @@ export async function keepSignIns(
   const kept: string[] = []
   if (signIns.tools) {
     await keepBotToolEntries(botHomeFolder(bot), signIns.tools)
-    kept.push('tools')
+    kept.push(...Object.keys(signIns.tools).map((id) => TOOL + id))
   }
   keys.delete(moveId)
   return { kept }
 }
 
 export async function forgetSignIns(bot: Bot, kept: readonly string[]): Promise<void> {
-  if (kept.includes('tools')) {
-    await forgetBotToolCredentialsAsync(botHomeFolder(bot))
-  }
+  const tools = kept.flatMap((each) => (each.startsWith(TOOL) ? [each.slice(TOOL.length)] : []))
+  await forgetBotToolEntries(botHomeFolder(bot), tools)
 }
