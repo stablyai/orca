@@ -7,6 +7,8 @@ import { botAutomationWhen } from '@/components/bots/automations/bot-automation-
 import { useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
 import { botAgentLabel } from '@/components/bots/core/bot-presentation'
 import { launchModelLabel } from '@/components/agent/agent-launch-model-label'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { webhookResultsTo, webhookUnknownBotName } from '@/components/bots/webhooks/webhook-copy'
 import { automationHookId } from '#shared/automation-event-triggers'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -37,12 +39,15 @@ function results(saved: AutomationSaved): string {
 }
 
 /** "on Codex · gpt-6.1-terra" for a bot automation on its own agent; nothing on the bot's. */
-function ownAgent(saved: AutomationSaved): string | null {
+function ownAgent(saved: AutomationSaved, executionHostId?: string): string | null {
   const setup = saved.agentSetup
   if (!setup) {
     return null
   }
-  const name = [botAgentLabel(setup.agent), launchModelLabel(setup.agent, setup.launch?.model)]
+  const name = [
+    botAgentLabel(setup.agent, executionHostId),
+    launchModelLabel(setup.agent, setup.launch?.model)
+  ]
     .filter(Boolean)
     .join(' · ')
   return translate('components.native-chat.automationSaved.onAgent', 'on {{name}}', { name })
@@ -74,7 +79,9 @@ export function NativeChatAutomationSavedRow({
   disclosureId?: string
 }): React.JSX.Element {
   const t = useTranslate()
+  const agentsVersion = useHostStructuredAgentsVersion()
   const owner = useNativeChatVisualOwner()
+  const executionHostId = owner ? getRuntimeTargetHostId(owner.target) : undefined
   const { automation } = saved
   const { open, setOpen } = useNativeChatDisclosure(
     disclosureId === undefined ? undefined : `${AUTOMATION_CARD_DISCLOSURE}${disclosureId}`,
@@ -88,9 +95,10 @@ export function NativeChatAutomationSavedRow({
   const hookId = memberReason ? null : automationHookId(automation)
   const botName = useBotForChat(owner)?.name ?? webhookUnknownBotName()
   const when = botAutomationWhen(automation)
+  const ownAgentLabel = recomputeOn([agentsVersion], () => ownAgent(saved, executionHostId))
   const facts = [
     when,
-    ownAgent(saved),
+    ownAgentLabel,
     results(saved),
     ...(automation.enabled ? [] : [t('components.native-chat.automationSaved.paused', 'paused')])
   ].filter(Boolean)

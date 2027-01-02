@@ -209,10 +209,10 @@ export function BotToolAppRow({
                     ? t('bots.toolApp.signInOrca', 'Works with Claude and Codex')
                     : problem?.kind === 'sign-in'
                       ? t('bots.toolApp.signInMissing', '{{agent}} isn’t signed in', {
-                          agent: botAgentLabel(bot.agent)
+                          agent: botAgentLabel(bot.agent, bot.hostId)
                         })
                       : t('bots.toolApp.signInHeld', 'Held by {{agent}}', {
-                          agent: botAgentLabel(bot.agent)
+                          agent: botAgentLabel(bot.agent, bot.hostId)
                         })
                 }
               ])

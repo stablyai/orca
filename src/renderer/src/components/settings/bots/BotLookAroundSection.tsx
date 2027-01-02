@@ -3,6 +3,8 @@ import { useRef, useState } from 'react'
 import { useBotActivity } from '@/components/bots/work/use-bot-activity'
 import { lookNow } from '@/components/bots/automations/bot-up-next-actions'
 import { botAgentLabel } from '@/components/bots/core/bot-presentation'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { formatAutomationDateTime } from '@/components/automations/automation-page-parts'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -75,6 +77,7 @@ export function BotLookAroundSection({
   update: (updates: BotUpdateParams['updates']) => Promise<Bot | null>
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const agentsVersion = useHostStructuredAgentsVersion()
   const setting = botLookAround(bot)
   const { upNext } = useBotActivity(bot)
   const [focus, setFocus] = useState(setting.focus)
@@ -135,7 +138,7 @@ export function BotLookAroundSection({
             description={t(
               'settings.bots.lookAround.everyDescription',
               'Each look uses your {{agent}} plan, like a short chat.',
-              { agent: botAgentLabel(bot.agent) }
+              { agent: recomputeOn([agentsVersion], () => botAgentLabel(bot.agent, bot.hostId)) }
             )}
             control={
               <Select

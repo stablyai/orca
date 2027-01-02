@@ -25,9 +25,12 @@ import { AutomationPromptDisclosure } from './AutomationPromptDisclosure'
 import { automationRunErrorText, automationRunSkipReason } from '../runs/automation-run-error-copy'
 import {
   automationAgentLabel,
+  automationCatalogRefExecutionHostId,
   botRunsInChatLabel,
   runsOnChatAgent
 } from '../authoring/automation-bot-runs-in-chat'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { AutomationDetailHealth } from './AutomationDetailHealth'
 import { AutomationRecentRunsRail } from './AutomationRecentRunsRail'
 import { AutomationsPageTitle } from '../AutomationsPageFrame'
@@ -148,6 +151,7 @@ export function AutomationDetail({
 }: AutomationDetailProps): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
+  const agentsVersion = useHostStructuredAgentsVersion()
   if (!automation) {
     return (
       <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
@@ -158,8 +162,11 @@ export function AutomationDetail({
       </div>
     )
   }
+  const executionHostId = automationCatalogRefExecutionHostId(hostEntry?.stableRef)
   const onChatAgent = runsOnChatAgent(automation)
-  const agentLabel = automationAgentLabel(automation)
+  const agentLabel = recomputeOn([agentsVersion], () =>
+    automationAgentLabel(automation, executionHostId)
+  )
   const runLocationLabel =
     automation.workspaceMode === 'new_per_run'
       ? (automation.baseBranch ??
@@ -241,7 +248,7 @@ export function AutomationDetail({
           {onChatAgent ? (
             <MessageSquare className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
           ) : (
-            <AgentIcon agent={automation.agentId} size={14} />
+            <AgentIcon agent={automation.agentId} executionHostId={executionHostId} size={14} />
           )}
           <span className="truncate">{agentLabel}</span>
         </span>

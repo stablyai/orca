@@ -22,6 +22,25 @@ import { queuedCommandStop } from '@/components/native-chat/queue/structured-age
 import { structuredAgentSessionDeliveryNotices } from '@/components/native-chat/session/structured/delivery/structured-agent-session-delivery-notices'
 import { resourceChatName } from '@/components/status-bar/resources/popover/resource-chat-name'
 import { resourceChatExecutionHostId } from '@/components/status-bar/resources/popover/resource-usage-chat-row'
+import { pendingSwitchWords } from '@/components/native-chat/session/options/controls/HarnessPendingSwitchNotice'
+import { buildBotNewChatSearchOptions } from '@/components/bots/chats/bot-new-chat-search-options'
+import { botDefaultPermissionTooltip } from '@/components/bots/settings-view/bot-default-permission-copy'
+import {
+  automationAgentLabel,
+  automationCatalogRefExecutionHostId
+} from '@/components/automations/authoring/automation-bot-runs-in-chat'
+import { botHomeAgentSwitchConfirmCopy } from '@/components/bots/home-chat/bot-home-agent-switch-confirm'
+import { transcriptTailRow } from '@/components/native-chat/conversation/slots/native-chat-transcript-tail-row'
+import {
+  nativeChatForkCommand,
+  nativeChatSessionAttachmentNotReadyNotice
+} from '@/components/native-chat/composer/submit/use-native-chat-structured-composer-transport'
+import { getCompactAgentSecondary } from '@/components/sidebar/workspace-card/activity/worktree-card-compact-agent-row'
+import { translate } from '@/i18n/i18n'
+import type { Bot } from '#shared/bot-types'
+import { stampBotHost } from '@/lib/bot-catalog-snapshot'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
+import type { NativeChatForkRowAction } from '@/components/native-chat/messages/actions/use-native-chat-fork'
 import { useAppStore } from '@/store/index'
 import type { QueuedMessageCard } from '#shared/agent-session/view/structured-agent-session-queued-cards'
 import type { AgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
@@ -364,5 +383,193 @@ describe('host-scoped custom agent labels, icons, filter search, and queued comm
     useAppStore.setState({ settings: createGlobalSettingsFixture({}) })
     setPairedRuntimeId('rt-1')
     expect(getAgentLabel(CUSTOM_AGENT_ID)).toBe('Office Bot')
+  })
+
+  it('scopes paired automation detail, chat tail, composer notices, bot switch confirm, side-chat search, and compact rows to the paired host (STA-44237)', async () => {
+    const localCustom: CustomAcpAgentConfig = {
+      id: CUSTOM_AGENT_ID,
+      name: 'Local Bot',
+      command: 'local-bot',
+      args: []
+    }
+    useAppStore.setState({
+      settings: createGlobalSettingsFixture({ customAcpAgents: [localCustom] })
+    })
+    await seedHostAgents(PAIRED_HOST_ID, 'rt-1', [
+      makeRegisteredAgent({
+        agent: CUSTOM_AGENT_ID,
+        displayName: 'Office Bot',
+        iconUrl: 'https://office.example/icon.png'
+      })
+    ])
+
+    const pairedCatalogHost = automationCatalogRefExecutionHostId({
+      authority: { kind: 'runtime', environmentId: PAIRED_ENV_ID }
+    })
+    expect(pairedCatalogHost).toBe(PAIRED_HOST_ID)
+    expect(automationCatalogRefExecutionHostId(null)).toBe(LOCAL_EXECUTION_HOST_ID)
+    expect(
+      automationAgentLabel(
+        { agentId: CUSTOM_AGENT_ID, bot: { botId: 'b1', runsIn: 'new', resultsTo: 'chat' } },
+        pairedCatalogHost
+      )
+    ).toBe('Office Bot')
+    expect(
+      automationAgentLabel(
+        { agentId: CUSTOM_AGENT_ID, bot: { botId: 'b1', runsIn: 'new', resultsTo: 'chat' } },
+        LOCAL_EXECUTION_HOST_ID
+      )
+    ).toBe('Local Bot')
+
+    const pairedSwitchWords = pendingSwitchWords(translate, {
+      pendingSwitch: { agent: CUSTOM_AGENT_ID },
+      targetModelLabel: undefined,
+      target: { kind: 'environment', environmentId: PAIRED_ENV_ID }
+    })
+    expect(pairedSwitchWords).toContain('Office Bot')
+    expect(pairedSwitchWords).not.toContain('Local Bot')
+
+    const tail = transcriptTailRow(true, null, {
+      rows: [
+        {
+          id: 'u-1',
+          role: 'user',
+          blocks: [{ type: 'text', text: 'hi' }],
+          timestamp: 1,
+          source: 'transcript'
+        }
+      ],
+      liveTurnAnswered: false,
+      liveTurnKey: 'u-1',
+      deliveryNotices: undefined,
+      inSubagent: false,
+      agent: CUSTOM_AGENT_ID,
+      executionHostId: PAIRED_HOST_ID
+    })
+    expect(tail.waitingFor).toBe('Office Bot')
+
+    const attachmentNotice = nativeChatSessionAttachmentNotReadyNotice(
+      CUSTOM_AGENT_ID,
+      true,
+      translate,
+      PAIRED_HOST_ID
+    )
+    expect(attachmentNotice).toContain('Office Bot')
+    expect(attachmentNotice).not.toContain('Local Bot')
+
+    const forkRowAction: NativeChatForkRowAction = {
+      support: { kind: 'known', fork: 'checkpoint' },
+      pendingItemId: null,
+      request: async () => undefined
+    }
+    const forkNotice = nativeChatForkCommand(
+      {
+        fork: {
+          ...forkRowAction,
+          contextFloorSequence: 0,
+          forkableItemIds: new Set(),
+          rowAction: forkRowAction,
+          forkLatest: () => 'none'
+        },
+        sideChat: undefined
+      },
+      true,
+      CUSTOM_AGENT_ID,
+      PAIRED_HOST_ID
+    )?.run()
+    expect(forkNotice).toContain('Office Bot')
+    expect(forkNotice).not.toContain('Local Bot')
+
+    const confirmCopy = botHomeAgentSwitchConfirmCopy(
+      'Helper',
+      CUSTOM_AGENT_ID,
+      undefined,
+      PAIRED_HOST_ID
+    )
+    expect(confirmCopy.title).toContain('Office Bot')
+    expect(confirmCopy.title).not.toContain('Local Bot')
+    expect(confirmCopy.confirmLabel).toContain('Office Bot')
+
+    const pairedBot: Bot = stampBotHost(PAIRED_HOST_ID, {
+      id: 'bot-1',
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      name: 'Helper',
+      folder: 'helper',
+      folderWorkspaceId: 'folder:helper',
+      agent: CUSTOM_AGENT_ID,
+      avatar: null,
+      paused: false,
+      members: [],
+      notifications: {
+        needsPermission: true,
+        taskComplete: false,
+        couldNotFinish: true
+      },
+      slack: null,
+      linear: null,
+      github: null,
+      chatSessionId: null,
+      createdAt: 1,
+      updatedAt: 1
+    })
+    const searchOptions = buildBotNewChatSearchOptions(
+      pairedBot,
+      [{ agent: CUSTOM_AGENT_ID }],
+      {},
+      translate
+    )
+    expect(searchOptions[0]?.label).toBe('Office Bot')
+    expect(searchOptions[0]?.aliases).toContain('office bot')
+    expect(searchOptions[0]?.aliases).not.toContain('local bot')
+
+    const tooltip = botDefaultPermissionTooltip({
+      agent: CUSTOM_AGENT_ID,
+      fellBackFrom: 'full-access',
+      resolvedLabel: 'Ask before edits',
+      hostLabel: 'Office Mac',
+      executionHostId: PAIRED_HOST_ID,
+      t: translate
+    })
+    expect(tooltip).toContain('Office Bot')
+    expect(tooltip).not.toContain('Local Bot')
+
+    const compactRow: DashboardAgentRow = {
+      paneKey: 'tab-1:leaf-1',
+      agentType: CUSTOM_AGENT_ID,
+      state: 'done',
+      startedAt: 1,
+      entry: {
+        paneKey: 'tab-1:leaf-1',
+        state: 'done',
+        prompt: 'hello',
+        updatedAt: 1,
+        stateStartedAt: 1,
+        stateHistory: []
+      },
+      tab: {
+        id: 'tab-1',
+        ptyId: null,
+        worktreeId: 'wt-1',
+        title: '',
+        customTitle: null,
+        color: null,
+        sortOrder: 0,
+        createdAt: 1
+      }
+    }
+    expect(
+      getCompactAgentSecondary(compactRow, 10, true, undefined, {}, translate, PAIRED_HOST_ID)
+    ).toBe('Office Bot')
+    expect(
+      getCompactAgentSecondary(
+        compactRow,
+        10,
+        true,
+        undefined,
+        {},
+        translate,
+        LOCAL_EXECUTION_HOST_ID
+      )
+    ).toBe('Local Bot')
   })
 })

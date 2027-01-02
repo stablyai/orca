@@ -16,6 +16,8 @@ import { useBotTools } from '@/components/bots/tools/bot-tool-checks'
 import { retryToolsFor } from '@/components/bots/tools/bot-tool-reads'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { botAgentLabel } from '@/components/bots/core/bot-presentation'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { toolsLine } from '@/components/bots/settings-view/bot-settings-row-states'
 import type { Bot } from '#shared/bot-types'
 import {
@@ -199,12 +201,16 @@ function OwnToolRow(props: {
 /** The owner's own tools, folded into one read-only row. */
 function InheritedToolsRow(props: {
   agent: Bot['agent']
+  executionHostId: Bot['hostId']
   tools: readonly BotInheritedTool[]
 }): React.JSX.Element {
   const t = useTranslate()
+  const agentsVersion = useHostStructuredAgentsVersion()
   const [open, setOpen] = useState(false)
   const panelId = useId()
-  const agent = botAgentLabel(props.agent)
+  const agent = recomputeOn([agentsVersion], () =>
+    botAgentLabel(props.agent, props.executionHostId)
+  )
   const count = props.tools.length
   return (
     <div data-state={open ? 'open' : 'closed'} className="group">
@@ -305,6 +311,8 @@ function hostMcpLine(t: Translate, line: string | null, tools: BotTools): string
 export function BotToolsSection({ bot }: { bot: Bot }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
+  const agentsVersion = useHostStructuredAgentsVersion()
+  const agentLabel = recomputeOn([agentsVersion], () => botAgentLabel(bot.agent, bot.hostId))
   const { view, refreshing } = useBotTools(bot)
   // Held here, not in the tool's row: a rename or removal elsewhere drops the row mid-edit.
   const [editor, setEditor] = useState<{ name?: string; open: boolean }>({ open: false })
@@ -327,8 +335,8 @@ export function BotToolsSection({ bot }: { bot: Bot }): React.JSX.Element {
           refreshing && tools?.own.length === 0 && tools.inherited.length === 0
             ? t('common.loading', 'Loading…')
             : tools && hostMcpServers && !refreshing
-              ? hostMcpLine(t, toolsLine(tools, botAgentLabel(bot.agent), intlLocale), tools)
-              : toolsLine(tools, botAgentLabel(bot.agent), intlLocale)
+              ? hostMcpLine(t, toolsLine(tools, agentLabel, intlLocale), tools)
+              : toolsLine(tools, agentLabel, intlLocale)
         }
       />
       <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card shadow-xs">
@@ -358,7 +366,11 @@ export function BotToolsSection({ bot }: { bot: Bot }): React.JSX.Element {
             />
           ))}
           {tools && tools.inherited.length > 0 ? (
-            <InheritedToolsRow agent={bot.agent} tools={tools.inherited} />
+            <InheritedToolsRow
+              agent={bot.agent}
+              executionHostId={bot.hostId}
+              tools={tools.inherited}
+            />
           ) : null}
         </SettingsGroupScrollRows>
         {view.status === 'error' ? (

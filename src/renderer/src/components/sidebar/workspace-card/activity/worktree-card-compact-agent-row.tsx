@@ -11,7 +11,10 @@ import { agentStateLabel } from '@/lib/agent-status/presentation/agent-state-lab
 import { AgentChildRowContent } from '@/components/agent/status/AgentChildRowContent'
 import type { DashboardAgentRow as DashboardAgentRowData } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
-import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
+import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { cn } from '@/lib/class-names'
 import { viewClaudeAgentFromRow } from '@/lib/agent-session/navigation/claude-agent-row-view'
 import { useClaudeAgentRowView } from '@/components/dashboard/rows/use-claude-agent-row-view'
@@ -78,7 +81,8 @@ export function getCompactAgentSecondary(
   hideIcon: boolean,
   lastAssistantMessageOverride?: string,
   presentation: ProgramStatusPresentation = resolveRowProgramStatus(agent).presentation,
-  t?: Translate
+  t?: Translate,
+  executionHostId?: ExecutionHostId
 ): string {
   const status = getCompactAgentStatus(agent, now, lastAssistantMessageOverride, presentation, t)
   if (status) {
@@ -92,7 +96,7 @@ export function getCompactAgentSecondary(
   if (agent.rowSource === 'subagent' && agent.entry.prompt?.trim() === agent.agentType.trim()) {
     return ''
   }
-  return formatAgentTypeLabel(agent.agentType)
+  return getAgentLabel(agent.agentType, executionHostId)
 }
 
 function CompactAgentTime({
@@ -125,6 +129,7 @@ function CompactAgentTime({
 type CompactAgentRowProps = {
   showModel?: boolean
   agent: DashboardAgentRowData
+  executionHostId?: ExecutionHostId
   now?: number
   parentConversationDescription?: string
   onActivate: (tabId: string, paneKey: string) => void
@@ -149,6 +154,7 @@ type CompactAgentRowProps = {
 
 export const CompactAgentRow = React.memo(function CompactAgentRow({
   agent,
+  executionHostId,
   showModel = true,
   now: fixedNow,
   parentConversationDescription,
@@ -169,6 +175,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   archiveRunning
 }: CompactAgentRowProps) {
   const t = useTranslate()
+  const agentsVersion = useHostStructuredAgentsVersion()
   const view = useClaudeAgentRowView(agent)
   const highlighted = view ? view.current && view.focused : isFocusedPane
   const hasChildDisclosure =
@@ -206,7 +213,17 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
     : getCompactAgentLineOrder(
         agent,
         primary,
-        getCompactAgentSecondary(agent, now, hideIcon, stableMessage, presentation, t),
+        recomputeOn([agentsVersion], () =>
+          getCompactAgentSecondary(
+            agent,
+            now,
+            hideIcon,
+            stableMessage,
+            presentation,
+            t,
+            executionHostId
+          )
+        ),
         t
       )
   const shownText = (text: string): string =>
@@ -338,8 +355,17 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
             unread={isUnvisited}
           />
           {!hideIcon && (
-            <span className="inline-flex shrink-0" title={formatAgentTypeLabel(agent.agentType)}>
-              <AgentTypeIcon agentType={agent.agentType} size={13} />
+            <span
+              className="inline-flex shrink-0"
+              title={recomputeOn([agentsVersion], () =>
+                getAgentLabel(agent.agentType, executionHostId)
+              )}
+            >
+              <AgentTypeIcon
+                agentType={agent.agentType}
+                executionHostId={executionHostId}
+                size={13}
+              />
             </span>
           )}
           {modelChip || elsewhere ? (

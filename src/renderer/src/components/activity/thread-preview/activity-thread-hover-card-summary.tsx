@@ -5,7 +5,9 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import type { AgentListStatus } from '#shared/agent-status/presentation/agent-list-status'
-import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
+import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { jumpToWorktreeFromSidebar } from '@/components/activity/threads/worktree-jump-navigation'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -70,6 +72,7 @@ export function ActivityThreadHoverCardSummary({
   canJumpToWorkspace?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const agentsVersion = useHostStructuredAgentsVersion()
   const { worktree, repo } = thread
   const sshTargetLabels = useAppStoreKey('sshTargetLabels')
   const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
@@ -104,7 +107,9 @@ export function ActivityThreadHoverCardSummary({
   const workspaceLabel = facts?.workspace ?? copy.workspaceLabel
   const status = activityThreadStatusId(thread)
   const { showWorkspace } = activityThreadRowIdentity(thread, 'none')
-  const agentLabel = facts?.agent ?? formatAgentTypeLabel(thread.agentType)
+  const agentLabel =
+    facts?.agent ??
+    recomputeOn([agentsVersion], () => getAgentLabel(thread.agentType, executionHostId))
   // "main" says nothing without the project; in bare-repo layouts that checkout isn't the main worktree.
   const needsProject = worktree.isMainWorktree || /^(main|master)$/i.test(workspaceLabel)
   const projectLabel = needsProject && showWorkspace ? repo?.displayName : null
@@ -141,7 +146,11 @@ export function ActivityThreadHoverCardSummary({
         title={agentLabel}
         className="inline-flex h-4 w-3.5 shrink-0 items-center justify-center"
       >
-        {facts ? facts.agentIcon : <AgentTypeIcon agentType={thread.agentType} size={12} />}
+        {facts ? (
+          facts.agentIcon
+        ) : (
+          <AgentTypeIcon agentType={thread.agentType} executionHostId={executionHostId} size={12} />
+        )}
       </span>
       {/* Why: wrap rather than truncate, so long workspace names stay readable. */}
       <span className="min-w-0 break-words">{location}</span>

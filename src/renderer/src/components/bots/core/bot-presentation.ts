@@ -32,9 +32,9 @@ export function botAgentLabel(agent: string, executionHostId?: string): string {
     : getAgentLabel(agent, executionHostId)
 }
 
-export const botAgentNames = (agents: readonly string[]): string =>
+export const botAgentNames = (agents: readonly string[], executionHostId?: string): string =>
   new Intl.ListFormat(getIntlLocale(), { type: 'conjunction' }).format(
-    agents.map((agent) => botAgentLabel(agent))
+    agents.map((agent) => botAgentLabel(agent, executionHostId))
   )
 
 const IS_WINDOWS = navigator.userAgent.includes('Windows')

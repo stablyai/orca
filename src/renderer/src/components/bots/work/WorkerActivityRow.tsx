@@ -11,6 +11,9 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/h
 import { useNow } from '@/lib/window-activity/use-now'
 import { useTranslate } from '@/i18n/use-translate'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   selectOrchestrationWorkerWorkspaceBranch,
   selectOrchestrationWorkerWorkspaceLabel
@@ -139,6 +142,8 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
   const progressNote = worker?.progressNote && showsNote ? worker.progressNote : undefined
   const progressAge = useProgressNoteAge(worker?.progressUpdatedAt)
   const where = workspace ?? props.origin
+  const agentExecutionHostId =
+    props.workspaceExecutionHostId ?? getRuntimeTargetHostId(props.target)
   const placement = useBotRowCardPlacement()
   return (
     <HoverCard openDelay={400} closeDelay={100} {...placement.root}>
@@ -166,7 +171,11 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
                       'group-hover/worker:bg-accent group-has-[[data-state=open]]/worker:bg-accent'
                   )}
                 >
-                  <AgentTypeIcon agentType={worker?.agent ?? null} size={14} />
+                  <AgentTypeIcon
+                    agentType={worker?.agent ?? null}
+                    executionHostId={agentExecutionHostId}
+                    size={14}
+                  />
                 </NativeChatEventIcon>
               ) : look &&
                 !(worker?.state === 'working' && look.group === 'working' && !look.phase) ? (
@@ -242,6 +251,7 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
           chat={props.chat}
           workspaceId={props.workspaceId}
           workspaceExecutionHostId={props.workspaceExecutionHostId}
+          agentExecutionHostId={agentExecutionHostId}
           origin={props.origin}
         />
       </HoverCardContent>
@@ -278,6 +288,7 @@ export function WorkerActivityDetails({
   chat,
   workspaceId,
   workspaceExecutionHostId,
+  agentExecutionHostId,
   origin
 }: {
   title?: string
@@ -287,9 +298,11 @@ export function WorkerActivityDetails({
   chat?: string
   workspaceId: string | null
   workspaceExecutionHostId: ExecutionHostId | null
+  agentExecutionHostId?: ExecutionHostId
   origin?: string
 }): React.JSX.Element {
   const t = useTranslate()
+  const agentsVersion = useHostStructuredAgentsVersion()
   const workspace = useAppStore((state) =>
     workspaceId
       ? selectOrchestrationWorkerWorkspaceLabel(state, workspaceId, workspaceExecutionHostId)
@@ -300,7 +313,10 @@ export function WorkerActivityDetails({
       ? selectOrchestrationWorkerWorkspaceBranch(state, workspaceId, workspaceExecutionHostId)
       : null
   )
-  const agent = agentId ? getAgentLabel(agentId) : null
+  const executionHostId = workspaceExecutionHostId ?? agentExecutionHostId
+  const agent = recomputeOn([agentsVersion], () =>
+    agentId ? getAgentLabel(agentId, executionHostId) : null
+  )
   return (
     <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
       {title ? <dd className="col-span-2 break-words font-medium">{title}</dd> : null}

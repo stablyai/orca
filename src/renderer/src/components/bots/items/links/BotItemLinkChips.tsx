@@ -231,6 +231,7 @@ function WorkerChip({
           chat={chat}
           workspaceId={worker.worktreeId ?? null}
           workspaceExecutionHostId={resolveBotChatTreeWorkerExecutionHostId(worker, bot.hostId)}
+          agentExecutionHostId={bot.hostId}
         />
       </HoverCardContent>
     </HoverCard>

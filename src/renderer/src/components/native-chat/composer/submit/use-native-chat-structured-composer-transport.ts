@@ -8,7 +8,12 @@ import { dispatchStructuredAgentSessionComposerCommand } from '../../../../../..
 import { structuredAgentSessionComposerSnapshot } from '../../../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import { localizeStructuredComposerOutcome } from '@/components/native-chat/composer/submit/structured-composer-command-error-text'
 import { structuredAgentAcceptsImages } from '#shared/agent-session/options/structured-agent-image-support'
-import { useHostStructuredAgent } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
+import {
+  useHostStructuredAgent,
+  useHostStructuredAgentsVersion
+} from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
+import { recomputeOn } from '@/lib/recompute-on'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { NativeChatOptionPickerRequest } from '@/components/native-chat/session/options/controls/native-chat-option-picker-request'
 import type { NativeChatHarnessSwitchControl } from '@/components/native-chat/session/options/structured/use-native-chat-harness-switch'
 import type { NativeChatStructuredComposerTransport } from '@/components/native-chat/composer/submit/native-chat-structured-composer-transport'
@@ -26,12 +31,13 @@ import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { nativeChatShowsPromptSuggestions } from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 
-function nativeChatSessionAttachmentNotReadyNotice(
+export function nativeChatSessionAttachmentNotReadyNotice(
   agent: AgentType,
   starting: boolean,
-  t: Translate = translate
+  t: Translate = translate,
+  executionHostId?: string
 ): string {
-  const label = structuredAgentLabel(agent)
+  const label = structuredAgentLabel(agent, executionHostId)
   return starting
     ? t(
         'components.native-chat.composer.sessionAttachmentsStarting',
@@ -45,10 +51,11 @@ function nativeChatSessionAttachmentNotReadyNotice(
       )
 }
 
-function nativeChatForkCommand(
+export function nativeChatForkCommand(
   { fork, sideChat }: NativeChatPaneForks,
   isWorking: boolean,
-  agent: AgentType
+  agent: AgentType,
+  executionHostId?: string
 ): NativeChatStructuredComposerTransport['fork'] {
   // Offered once the host and agent confirm they can fork, as the response action is enabled.
   if (fork?.support.kind !== 'known') {
@@ -70,7 +77,7 @@ function nativeChatForkCommand(
         return translate(
           'components.native-chat.fork.commandWorking',
           'Can’t fork while {{agent}} is replying. Run /fork again when it finishes.',
-          { agent: structuredAgentLabel(agent) }
+          { agent: structuredAgentLabel(agent, executionHostId) }
         )
       }
       const outcome = fork.forkLatest()
@@ -117,6 +124,8 @@ export function useNativeChatStructuredComposerTransport(args: {
   const { revealLatest: onSubmitted, captureRevealLatest: captureAdmittedReveal } = args.reveal
   const { transportEnabled } = args
   const t = useTranslate()
+  const agentsVersion = useHostStructuredAgentsVersion()
+  const executionHostId = getRuntimeTargetHostId(props.target)
   const sendBlockedReason =
     args.sendBlockedReason ??
     (controller.sendsHeld
@@ -146,7 +155,13 @@ export function useNativeChatStructuredComposerTransport(args: {
   return useMemo((): NativeChatStructuredComposerTransport => {
     const threadGoal = controller.threadGoal
     const mcpPanel = managesMcp
-      ? { ...mcpTray, agent: props.agent, agentLabel: structuredAgentLabel(props.agent) }
+      ? {
+          ...mcpTray,
+          agent: props.agent,
+          agentLabel: recomputeOn([agentsVersion], () =>
+            structuredAgentLabel(props.agent, executionHostId)
+          )
+        }
       : undefined
     // A held host takes no turn; pausing or clearing a goal starts none.
     const changeThreadGoal = threadGoal?.hostChanges
@@ -170,7 +185,12 @@ export function useNativeChatStructuredComposerTransport(args: {
             }
           : undefined,
       mcpPanel,
-      fork: nativeChatForkCommand({ fork, sideChat }, controller.isWorking, props.agent),
+      fork: nativeChatForkCommand(
+        { fork, sideChat },
+        controller.isWorking,
+        props.agent,
+        executionHostId
+      ),
       capturePresentation: controller.capturePresentation,
       ...(sideChat ? { sideChat } : {}),
       send: (text, attachments, ...request) => {
@@ -283,13 +303,17 @@ export function useNativeChatStructuredComposerTransport(args: {
       ...(!transportEnabled
         ? {
             sessionPending: true,
-            sessionPendingNotice: nativeChatSessionAttachmentNotReadyNotice(props.agent, starting)
+            sessionPendingNotice: recomputeOn([agentsVersion], () =>
+              nativeChatSessionAttachmentNotReadyNotice(props.agent, starting, t, executionHostId)
+            )
           }
         : {})
     }
   }, [
     acceptsImages,
+    agentsVersion,
     controller,
+    executionHostId,
     managesMcp,
     mcpTray,
     fork,
@@ -309,6 +333,7 @@ export function useNativeChatStructuredComposerTransport(args: {
     setOptionPickerRequest,
     showsPromptSuggestions,
     starting,
+    t,
     transportEnabled
   ])
 }

@@ -48,6 +48,8 @@ import { BotNameInlineEdit } from './BotNameInlineEdit'
 import { BotPictureButton } from '../avatars/BotPictureButton'
 import { ACCOUNT_CONNECTORS, useBotConnectorState } from '../connectors/bot-connectors'
 import { botAgentLabel } from '../core/bot-presentation'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import {
   countValue,
   lookAroundValue,
@@ -314,8 +316,9 @@ export function BotSettingsRoot({
   onDeleted: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const agentsVersion = useHostStructuredAgentsVersion()
   const computer = useBotComputerName(bot)
-  const agent = botAgentLabel(bot.agent)
+  const agent = recomputeOn([agentsVersion], () => botAgentLabel(bot.agent, bot.hostId))
   const model = bot.launch?.model && unlistedModelLabel(bot.agent, bot.launch.model)
   const permissionValue = useBotPermissionRowValue(bot, computer)
   const mounted = useMountedRef()

@@ -28,12 +28,14 @@ export function botDefaultPermissionTooltip({
   fellBackFrom,
   resolvedLabel,
   hostLabel,
+  executionHostId,
   t
 }: {
   agent: BotAgent
   fellBackFrom: AgentChatPermissionMode | null
   resolvedLabel: string
   hostLabel: string | null
+  executionHostId?: string
   t: Translate
 }): string {
   if (fellBackFrom) {
@@ -46,7 +48,7 @@ export function botDefaultPermissionTooltip({
         { configured, mode: resolvedLabel }
       )
     }
-    const agentName = botAgentLabel(agent)
+    const agentName = botAgentLabel(agent, executionHostId)
     return hostLabel
       ? t(
           'settings.bots.permissionDefaultTooltipFallbackOnHost',
@@ -80,6 +82,7 @@ export function botKeptDefaultPermission({
   hostLabel,
   hostName,
   badgeLabel,
+  executionHostId,
   t
 }: {
   agent: BotAgent
@@ -87,6 +90,7 @@ export function botKeptDefaultPermission({
   hostLabel: string | null
   hostName: string
   badgeLabel: string
+  executionHostId?: string
   t: Translate
 }): AgentPickerKeptDefaultPermission {
   if (hostPermission.status === 'offline') {
@@ -109,6 +113,7 @@ export function botKeptDefaultPermission({
           fellBackFrom: resolved.fellBackFrom,
           resolvedLabel,
           hostLabel,
+          executionHostId,
           t
         })
       }

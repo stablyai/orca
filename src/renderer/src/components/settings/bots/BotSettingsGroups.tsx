@@ -58,6 +58,8 @@ import { PairedHostServerAccessSwitches } from './PairedHostServerAccessSwitches
 import { usePairedServerAgentAccess } from './use-paired-server-agent-access'
 import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
 import { botAgentLabel } from '@/components/bots/core/bot-presentation'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { openBotSettingsPage } from '@/lib/bots/settings/bot-settings-open'
 import { SettingsInsetRow } from '@/components/bots/settings-view/BotSettingsRows'
 import {
@@ -195,6 +197,7 @@ function ComputerConnectors({ computer }: { computer: BotSettingsComputer }): Re
 /** The computer's bots, each opening its settings in place of this list. */
 function ComputerBots({ computer }: { computer: BotSettingsComputer }): React.JSX.Element | null {
   const t = useTranslate()
+  const agentsVersion = useHostStructuredAgentsVersion()
   const bots = useHostBots(computer.hostId)
   if (bots.length === 0) {
     return null
@@ -210,7 +213,7 @@ function ComputerBots({ computer }: { computer: BotSettingsComputer }): React.JS
             icon={<BotAvatar bot={bot} className="size-6 rounded-md text-xs" />}
             title={bot.name}
             detail={[
-              botAgentLabel(bot.agent),
+              recomputeOn([agentsVersion], () => botAgentLabel(bot.agent, bot.hostId)),
               bot.paused
                 ? t('bots.settingsPage.paused', 'Paused')
                 : t('bots.settingsPage.active', 'Active')

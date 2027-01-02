@@ -12,6 +12,8 @@ import { isAgentMenuZeroReady } from '../../../../../shared/agent-launch/picker/
 import { chatUnavailableLabel } from '../../agent/launch-menu/agent-menu-row-presentation'
 import { AgentMenuLoadingRows } from '../../agent/launch-menu/AgentMenuItems'
 import { botAgentLabel } from '../core/bot-presentation'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { botNewChatLaunch } from './use-bot-new-chat-launch'
 import type { BotHomeOffers } from '../../../../../shared/bots/settings/bot-agent-choices'
 
@@ -34,6 +36,7 @@ export function BotNewChatMenuItems({
   runLaunch?: AgentPickerMenuLaunch
 }): React.JSX.Element {
   const t = useTranslate()
+  const agentsVersion = useHostStructuredAgentsVersion()
   const { startSideChat } = botNewChatLaunch(bot, workspaceId, groupId)
 
   const entries = offers.agents
@@ -65,14 +68,19 @@ export function BotNewChatMenuItems({
       <AgentPickerResultsScroller>
         <div>
           {entries.map(({ agent, unavailable }) => {
-            const label = botAgentLabel(agent)
+            const label = recomputeOn([agentsVersion], () => botAgentLabel(agent, bot.hostId))
             const fullLabel = t('bots.newChatWithAgent', 'New chat with {{name}} · {{agent}}', {
               name: bot.name,
               agent: label
             })
             const icon = (
               <span className="flex size-4 shrink-0 items-center justify-center" aria-hidden="true">
-                <AgentIcon agent={agent} size={14} className="size-3.5 text-current" />
+                <AgentIcon
+                  agent={agent}
+                  executionHostId={bot.hostId}
+                  size={14}
+                  className="size-3.5 text-current"
+                />
               </span>
             )
             return unavailable ? (

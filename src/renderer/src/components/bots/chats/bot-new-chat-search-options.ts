@@ -27,7 +27,7 @@ export function buildBotNewChatSearchOptions(
 ): TabAgentLaunchOption[] {
   const sideChatAliases = searchAliases(t('bots.sideChats', 'Side chats'))
   return agents.map(({ agent, unavailable }): TabAgentLaunchOption => {
-    const label = botAgentLabel(agent)
+    const label = botAgentLabel(agent, bot.hostId)
     // The agent's own names and command, as in other workspaces, plus the section's words.
     const agentAliases = isTuiAgent(agent)
       ? (buildTabAgentLaunchOptions([agent], commandOverrides)[0]?.aliases ?? [])

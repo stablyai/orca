@@ -1,7 +1,9 @@
 import { useRef } from 'react'
 import { SquareArrowOutUpRight, XIcon } from 'lucide-react'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
-import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
+import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { agentStateLabel } from '@/lib/agent-status/presentation/agent-state-label'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
@@ -44,6 +46,10 @@ function AgentTerminalFrame({
   onBrowserForeground
 }: AgentTerminalFrameProps): React.JSX.Element {
   const t = useTranslate()
+  const agentsVersion = useHostStructuredAgentsVersion()
+  const agentLabel = recomputeOn([agentsVersion], () =>
+    getAgentLabel(card.agentType, card.executionHostId)
+  )
   const reveal = (): void => {
     onReveal({
       repoId: card.repoId,
@@ -59,12 +65,15 @@ function AgentTerminalFrame({
     <>
       <div className="flex shrink-0 items-center gap-1.5 px-2.5 py-2">
         <span className="inline-flex shrink-0">
-          <AgentTypeIcon agentType={card.agentType} size={13} />
+          <AgentTypeIcon
+            agentType={card.agentType}
+            executionHostId={card.executionHostId}
+            size={13}
+          />
         </span>
         {title}
         <span className="shrink-0 text-[11px] text-muted-foreground">
-          {formatAgentTypeLabel(card.agentType)} ·{' '}
-          {agentStateLabel(dashboardCardDisplayState(card))}
+          {agentLabel} · {agentStateLabel(dashboardCardDisplayState(card))}
         </span>
         <Button
           type="button"

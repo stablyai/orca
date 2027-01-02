@@ -4,10 +4,18 @@ import { cn } from '@/lib/class-names'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
+import { recomputeOn } from '@/lib/recompute-on'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { agentTypeToIconAgent } from '../../../../../../shared/agent-status/presentation/agent-type-icon-agent'
 import { isRegisteredCustomAgentId } from '#shared/agent-status/presentation/custom-agent-label-registry'
 import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
-import { readRegisteredAgentIcon } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
+import {
+  readHostStructuredAgents,
+  readRegisteredAgentIcon
+} from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
+import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
+import { useAppStateView } from '@/store/retained-views/app-state-view'
+import { readRuntimeStatusesForView } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { Bot } from '../../../../../../shared/bot-types'
 import type { BotItem, BotItemEvent } from '../../../../../../shared/bots/items/bot-items'
 import {
@@ -69,21 +77,60 @@ function workerAgentMonogram(agent: string): string {
   return word.slice(0, 2).toUpperCase() || '?'
 }
 
-function WorkerStartIcon({ agent }: { agent: unknown }): React.JSX.Element {
+function WorkerStartIcon({
+  agent,
+  executionHostId
+}: {
+  agent: unknown
+  executionHostId?: string
+}): React.JSX.Element {
+  const agentsVersion = useHostStructuredAgentsVersion()
+  const view = useAppStateView()
   // The desktop renderer does not parse the schema, so a non-string agent must be handled here.
   const trimmed = typeof agent === 'string' ? agent.trim() : undefined
   const knownOrCustom = trimmed && trimmed !== 'unknown' ? trimmed : null
-  const iconAgent =
-    agentTypeToIconAgent(knownOrCustom) ??
-    (knownOrCustom &&
-    (isRegisteredCustomAgentId(knownOrCustom) || readRegisteredAgentIcon(knownOrCustom) !== null)
+  const iconAgent = recomputeOn([agentsVersion, knownOrCustom, executionHostId, view], () => {
+    const builtIn = agentTypeToIconAgent(knownOrCustom)
+    if (builtIn) {
+      return builtIn
+    }
+    if (!knownOrCustom) {
+      return null
+    }
+    if (executionHostId !== undefined) {
+      const statuses = readRuntimeStatusesForView(view)
+      if (
+        readHostStructuredAgents(executionHostId, statuses)?.some(
+          (row) => row.agent === knownOrCustom
+        )
+      ) {
+        return knownOrCustom
+      }
+      return parseExecutionHostId(executionHostId)?.kind === 'local' &&
+        isRegisteredCustomAgentId(knownOrCustom)
+        ? knownOrCustom
+        : null
+    }
+    return isRegisteredCustomAgentId(knownOrCustom) ||
+      readRegisteredAgentIcon(knownOrCustom) !== null
       ? knownOrCustom
-      : null)
-  const name = iconAgent
-    ? getAgentLabel(iconAgent)
-    : knownOrCustom
-      ? formatAgentTypeLabel(knownOrCustom)
-      : undefined
+      : null
+  })
+  const name = recomputeOn([agentsVersion, iconAgent, knownOrCustom, executionHostId, view], () =>
+    iconAgent
+      ? getAgentLabel(
+          iconAgent,
+          executionHostId,
+          executionHostId !== undefined ? readRuntimeStatusesForView(view) : undefined
+        )
+      : knownOrCustom
+        ? formatAgentTypeLabel(
+            knownOrCustom,
+            undefined,
+            executionHostId !== undefined ? { ignoreCustomRegistry: true } : undefined
+          )
+        : undefined
+  )
   return (
     <span
       className={cn(
@@ -95,7 +142,7 @@ function WorkerStartIcon({ agent }: { agent: unknown }): React.JSX.Element {
       aria-label={name}
     >
       {iconAgent ? (
-        <AgentIcon agent={iconAgent} size={14} monochrome />
+        <AgentIcon agent={iconAgent} executionHostId={executionHostId} size={14} monochrome />
       ) : knownOrCustom ? (
         // Two-letter 18px/8px chip for logo-less agents (intentionally distinct from the status-row letter icon).
         <span
@@ -113,10 +160,12 @@ function WorkerStartIcon({ agent }: { agent: unknown }): React.JSX.Element {
 
 function WorkerStartRow({
   entry,
-  actor
+  actor,
+  executionHostId
 }: {
   entry: WorkerEntry
   actor: string
+  executionHostId?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const title = entry.link.title ?? entry.link.ref
@@ -133,7 +182,7 @@ function WorkerStartRow({
           BOT_ITEM_RAIL_ROW
         )}
       >
-        <WorkerStartIcon agent={entry.link.agent} />
+        <WorkerStartIcon agent={entry.link.agent} executionHostId={executionHostId} />
         <span className="line-clamp-2 min-w-0 [overflow-wrap:anywhere]">
           <b className={BOT_ITEM_ACTOR}>{actor}</b> {started}{' '}
           <b className={BOT_ITEM_ACTOR}>{title}</b>
@@ -284,7 +333,7 @@ export function BotItemActivityList({
     }
     if (entry.kind === 'worker') {
       if (entry.phase === 'started') {
-        return <WorkerStartRow entry={entry} actor={bot.name} />
+        return <WorkerStartRow entry={entry} actor={bot.name} executionHostId={bot.hostId} />
       }
       return (
         <BotItemActivityCard

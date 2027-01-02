@@ -140,7 +140,7 @@ function permissionWords(
   const notes = line.notes.map((id) =>
     copy(t, id, {
       name: bot.name,
-      agent: botAgentLabel(bot.agent),
+      agent: botAgentLabel(bot.agent, bot.hostId),
       mode: fellBackFrom ? nativeChatPermissionModeLabel(fellBackFrom, t) : ''
     })
   )
