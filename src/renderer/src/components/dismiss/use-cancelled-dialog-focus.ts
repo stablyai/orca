@@ -36,10 +36,7 @@ export function returnFocusAfterCancel(
   }
 }
 
-/**
- * For a dialog without a trigger; only a close after `markCancelled` returns the keyboard. Pass `typingFocusTarget` when a
- * button's menu opens the dialog: whether that button already has focus by then depends on how fast the dialog loads.
- */
+/** For a dialog without a trigger; only a close after `markCancelled` returns the keyboard. A button's menu may not have focused its button yet: pass `typingFocusTarget` there. */
 export function useCancelledDialogFocus(getOpener: () => HTMLElement | null = currentFocusTarget): {
   markCancelled: () => void
   focusProps: { onOpenAutoFocus: () => void; onCloseAutoFocus: () => void }

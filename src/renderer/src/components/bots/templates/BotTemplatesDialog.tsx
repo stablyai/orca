@@ -32,34 +32,12 @@ import { appStoreActions } from '@/store/actions'
 // the detail in place of the list.
 const DETAIL_COLUMN_MIN_WIDTH = 896
 
+type Creating = { template: BotTemplate | null; purpose?: string }
+
 /** Mounted only while `activeModal` is 'bot-templates', so search, scroll and the in-place detail start fresh. */
 export default function BotTemplatesDialog(): React.JSX.Element {
   const closeModal = appStoreActions.closeModal
   const { markCancelled, focusProps } = useCancelledDialogFocus(typingFocusTarget)
-  return (
-    <Dialog
-      open
-      onOpenChange={(next) => {
-        if (!next) {
-          markCancelled()
-          closeModal()
-        }
-      }}
-    >
-      <BotTemplatesDialogContent onClose={closeModal} focusProps={focusProps} />
-    </Dialog>
-  )
-}
-
-type Creating = { template: BotTemplate | null; purpose?: string }
-
-function BotTemplatesDialogContent({
-  onClose,
-  focusProps
-}: {
-  onClose: () => void
-  focusProps: ReturnType<typeof useCancelledDialogFocus>['focusProps']
-}): React.JSX.Element {
   const t = useTranslate()
   const asked = useAppStoreKey('modalData', (modalData) =>
     typeof modalData.templateId === 'string' ? modalData.templateId : null
@@ -183,7 +161,15 @@ function BotTemplatesDialogContent({
   }
 
   return (
-    <>
+    <Dialog
+      open
+      onOpenChange={(next) => {
+        if (!next) {
+          markCancelled()
+          closeModal()
+        }
+      }}
+    >
       <DialogContent
         ref={contentRef}
         surface="opaque-panel"
@@ -238,7 +224,7 @@ function BotTemplatesDialogContent({
                 size="responsive-sm"
                 className="h-auto min-h-8 whitespace-normal"
                 onClick={() => {
-                  onClose()
+                  closeModal()
                   openBotShareLink(null)
                 }}
               >
@@ -391,9 +377,9 @@ function BotTemplatesDialogContent({
           initialPurpose={creating.purpose}
           returnFocusTo={invoker}
           // New bot has opened the bot's page by now.
-          onCreated={onClose}
+          onCreated={closeModal}
         />
       ) : null}
-    </>
+    </Dialog>
   )
 }
