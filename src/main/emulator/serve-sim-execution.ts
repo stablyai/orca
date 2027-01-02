@@ -68,9 +68,9 @@ function getServeSimEnv(executable: ServeSimExecutable): NodeJS.ProcessEnv {
   return env
 }
 
-let materializedServeSimPackageDir: string | null | undefined
+let materializedServeSimPackageDir: Promise<string | null> | undefined
 
-function resolveMaterializedServeSimPackageDir(bundledPackageDir: string): string | null {
+function resolveMaterializedServeSimPackageDir(bundledPackageDir: string): Promise<string | null> {
   if (materializedServeSimPackageDir !== undefined) {
     return materializedServeSimPackageDir
   }
@@ -79,17 +79,19 @@ function resolveMaterializedServeSimPackageDir(bundledPackageDir: string): strin
     targetRootDir: join(getAppEnvironment().getPath('userData'), 'serve-sim-runtime'),
     version: getAppEnvironment().getVersion(),
     arch: process.arch
+  }).then((dir) => {
+    if (dir === null) {
+      console.warn(
+        '[serve-sim] runtime materialization failed; running from the app bundle ' +
+          '(camera injection may hit Gatekeeper on quarantined installs)'
+      )
+    }
+    return dir
   })
-  if (materializedServeSimPackageDir === null) {
-    console.warn(
-      '[serve-sim] runtime materialization failed; running from the app bundle ' +
-        '(camera injection may hit Gatekeeper on quarantined installs)'
-    )
-  }
   return materializedServeSimPackageDir
 }
 
-export function resolveServeSimExecutable(): ServeSimExecutable {
+export async function resolveServeSimExecutable(): Promise<ServeSimExecutable> {
   const bundledResourcesPath =
     process.resourcesPath ??
     (process.platform === 'darwin'
@@ -106,7 +108,7 @@ export function resolveServeSimExecutable(): ServeSimExecutable {
     }
     if (process.platform === 'darwin') {
       // Materialize an unquarantined copy so Gatekeeper accepts the injected simulator dylib.
-      const materializedDir = resolveMaterializedServeSimPackageDir(bundledPackageDir)
+      const materializedDir = await resolveMaterializedServeSimPackageDir(bundledPackageDir)
       if (materializedDir) {
         return {
           command: process.execPath,

@@ -48,7 +48,7 @@ export class IosEmulatorBackend implements EmulatorBackend {
     logcat: false
   }
 
-  private cachedServeSimExecutable: ServeSimExecutable | undefined
+  private cachedServeSimExecutable: Promise<ServeSimExecutable> | undefined
   private readonly hardwareKeyboardSync = new SimulatorHardwareKeyboardSync()
   private readonly bootOwnership = new SimulatorBootOwnership()
   private readonly waitForEndpointReady: (endpoint: string) => Promise<boolean>
@@ -62,7 +62,7 @@ export class IosEmulatorBackend implements EmulatorBackend {
   }
 
   // Defer runtime materialization and its macOS copy/xattr work until the first emulator command.
-  private get serveSimExecutable(): ServeSimExecutable {
+  private get serveSimExecutable(): Promise<ServeSimExecutable> {
     this.cachedServeSimExecutable ??= resolveServeSimExecutable()
     return this.cachedServeSimExecutable
   }
@@ -72,7 +72,7 @@ export class IosEmulatorBackend implements EmulatorBackend {
   }
 
   async resolveDeviceId(deviceOrName: string): Promise<string> {
-    return resolveSimulatorUdid(deviceOrName, this.serveSimExecutable)
+    return resolveSimulatorUdid(deviceOrName, await this.serveSimExecutable)
   }
 
   async ownsDevice(id: string): Promise<boolean> {
@@ -312,7 +312,7 @@ export class IosEmulatorBackend implements EmulatorBackend {
     args: string[],
     options?: { json?: boolean; timeoutMs?: number }
   ): Promise<unknown> {
-    return execServeSimCommand(this.serveSimExecutable, args, options)
+    return execServeSimCommand(await this.serveSimExecutable, args, options)
   }
 }
 

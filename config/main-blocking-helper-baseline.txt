@@ -449,7 +449,6 @@
 4 src/main/emulator/backends/ios-emulator-backend.ts
 2 src/main/emulator/emulator-probe.ts
 4 src/main/emulator/serve-sim-execution.ts
-9 src/main/emulator/serve-sim-runtime-materializer.ts
 1 src/main/emulator/simctl-simulator-devices.ts
 1 src/main/environment-doctor/environment-doctor-host.ts
 4 src/main/environment-providers/shell-recipe-driver.ts

@@ -38,7 +38,7 @@ vi.mock('../../emulator/simctl-simulator-devices', async (importOriginal) => ({
 
 vi.mock('../../emulator/serve-sim-execution', async (importOriginal) => ({
   ...(await importOriginal<typeof ServeSimExecution>()),
-  resolveServeSimExecutable: () => ({
+  resolveServeSimExecutable: async () => ({
     command: 'serve-sim',
     baseArgs: [],
     usesElectronAsNode: false

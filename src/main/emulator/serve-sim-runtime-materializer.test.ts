@@ -29,7 +29,7 @@ describe('materializeServeSimRuntime', () => {
     return packageDir
   }
 
-  it('keys materialized copies by version and architecture so same-version arch swaps do not reuse wrong-arch binaries', () => {
+  it('keys materialized copies by version and architecture so same-version arch swaps do not reuse wrong-arch binaries', async () => {
     rootDir = mkdtempSync(join(tmpdir(), 'orca-serve-sim-mat-'))
     const targetRootDir = join(rootDir, 'serve-sim-runtime')
     const bundleDir = join(rootDir, 'bundle')
@@ -38,7 +38,7 @@ describe('materializeServeSimRuntime', () => {
     // Pre-existing legacy un-arch-qualified directory should be pruned on materialization.
     mkdirSync(join(targetRootDir, '1.2.3'), { recursive: true })
 
-    const x64Dir = materializeServeSimRuntime({
+    const x64Dir = await materializeServeSimRuntime({
       bundledPackageDir,
       targetRootDir,
       version: '1.2.3',
@@ -52,7 +52,7 @@ describe('materializeServeSimRuntime', () => {
     // Simulate swapping the app bundle in-place to the arm64 slice of the exact same version.
     writeFileSync(join(bundledPackageDir, 'dist', 'serve-sim-native.node'), 'arm64-slice')
 
-    const arm64Dir = materializeServeSimRuntime({
+    const arm64Dir = await materializeServeSimRuntime({
       bundledPackageDir,
       targetRootDir,
       version: '1.2.3',
@@ -66,12 +66,12 @@ describe('materializeServeSimRuntime', () => {
     expect(existsSync(join(targetRootDir, '1.2.3-x64'))).toBe(false)
   })
 
-  it('recopies when the bundled serve-sim changes under the same Orca version', () => {
+  it('recopies when the bundled serve-sim changes under the same Orca version', async () => {
     rootDir = mkdtempSync(join(tmpdir(), 'orca-serve-sim-mat-'))
     const targetRootDir = join(rootDir, 'serve-sim-runtime')
     const bundledPackageDir = createBundledServeSim(join(rootDir, 'bundle'), 'old-helper')
     const options = { bundledPackageDir, targetRootDir, version: '1.2.3', arch: 'arm64' }
-    materializeServeSimRuntime({ ...options, clearQuarantine: () => {} })
+    await materializeServeSimRuntime({ ...options, clearQuarantine: () => {} })
 
     writeFileSync(
       join(bundledPackageDir, 'package.json'),
@@ -79,9 +79,46 @@ describe('materializeServeSimRuntime', () => {
     )
     writeFileSync(join(bundledPackageDir, 'dist', 'serve-sim-native.node'), 'new-helper')
 
-    const packageDir = materializeServeSimRuntime({ ...options, clearQuarantine: () => {} })
+    const packageDir = await materializeServeSimRuntime({ ...options, clearQuarantine: () => {} })
     expect(readFileSync(join(packageDir!, 'dist', 'serve-sim-native.node'), 'utf8')).toBe(
       'new-helper'
     )
+  })
+
+  it('deduplicates concurrent materializations for the same version and architecture', async () => {
+    rootDir = mkdtempSync(join(tmpdir(), 'orca-serve-sim-mat-'))
+    const targetRootDir = join(rootDir, 'serve-sim-runtime')
+    const bundledPackageDir = createBundledServeSim(join(rootDir, 'bundle'), 'slice')
+    let releaseQuarantine: () => void = () => {}
+    let markStarted: () => void = () => {}
+    const started = new Promise<void>((resolve) => {
+      markStarted = resolve
+    })
+    let clearCalls = 0
+    const clearQuarantine = async (): Promise<void> => {
+      clearCalls += 1
+      markStarted()
+      await new Promise<void>((resolve) => {
+        releaseQuarantine = resolve
+      })
+    }
+    const options = {
+      bundledPackageDir,
+      targetRootDir,
+      version: '2.0.0',
+      arch: 'arm64',
+      clearQuarantine
+    }
+
+    const first = materializeServeSimRuntime(options)
+    const second = materializeServeSimRuntime(options)
+    expect(second).toBe(first)
+    await started
+    releaseQuarantine()
+
+    const [firstDir, secondDir] = await Promise.all([first, second])
+    expect(firstDir).toBe(join(targetRootDir, '2.0.0-arm64', 'node_modules', 'serve-sim'))
+    expect(secondDir).toBe(firstDir)
+    expect(clearCalls).toBe(1)
   })
 })

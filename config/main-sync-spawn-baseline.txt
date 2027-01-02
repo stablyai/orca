@@ -12,7 +12,6 @@
 1 src/main/codex-accounts/runtime-home/wsl/runtime-home-service-wsl.ts
 1 src/main/daemon/endpoint/identity/daemon-process-identity-query.ts
 1 src/main/daemon/process-scopes/terminal-scopes.ts
-1 src/main/emulator/serve-sim-runtime-materializer.ts
 3 src/main/filesystem/atomic-file-publication.ts
 1 src/main/ipc/worktrees/paths/worktree-logic.ts
 1 src/main/network/macos-tailscale-dns-diagnostic.ts
