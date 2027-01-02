@@ -229,3 +229,18 @@ it('keeps a record selected after another program changed the file, or nothing',
   // The same cells under other headings are other fields.
   expect(rowIn('paid,guest\nMia,no\nNoah,no\n')).toBeUndefined()
 })
+
+it('matches each search word across a row and treats blank filters as unfiltered', () => {
+  const rows = [
+    ['name', 'status', 'city'],
+    ['Alice Chen', 'open', 'Seattle'],
+    ['Alice Chen', 'closed', 'Portland'],
+    ['Bob Lee', 'open', 'Seattle'],
+    ['Cafe\u0301 Noir', 'open', 'Paris']
+  ]
+  expect(csvInspectionRows(rows, 'alice open', null)).toEqual([1])
+  expect(csvInspectionRows(rows, 'seattle alice', null)).toEqual([1])
+  expect(csvInspectionRows(rows, ' alice  chen ', null)).toEqual([1, 2])
+  expect(csvInspectionRows(rows, 'café paris', null)).toEqual([4])
+  expect(csvInspectionRows(rows, '   ', null)).toBeNull()
+})

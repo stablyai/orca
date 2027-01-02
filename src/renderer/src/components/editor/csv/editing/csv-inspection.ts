@@ -4,7 +4,8 @@ import { uiCollator } from '@/i18n/ui-intl-formatters'
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery
+  toSearchWords,
+  type ComposedSearchQuery
 } from '#shared/quick-open/quick-open-path-search'
 
 const NUMERIC_COLLATION: Intl.CollatorOptions = { numeric: true }
@@ -324,6 +325,18 @@ export function keepCsvSortOrder(
   return { ...sort, sortedBy: { source: changedSource, delimiter, texts } }
 }
 
+function rowMatchesCsvFilter(
+  row: readonly string[],
+  searchWords: readonly ComposedSearchQuery[]
+): boolean {
+  if (searchWords.length === 1) {
+    const word = searchWords[0]!
+    return row.some((cell) => includesComposedSearchText(foldSearchText(cell), word))
+  }
+  const text = foldSearchText(row.join('\n'))
+  return searchWords.every((word) => includesComposedSearchText(text, word))
+}
+
 export function csvInspectionRows(
   rows: readonly string[][],
   filter: string,
@@ -333,17 +346,17 @@ export function csvInspectionRows(
   kept?: CsvKeptRows,
   source?: string
 ): number[] | null {
-  if (!filter && !sort) {
+  const searchWords = filter ? toSearchWords(filter) : []
+  if (searchWords.length === 0 && !sort) {
     return null
   }
-  const query = filter && toComposedSearchQuery(foldSearchText(filter))
   const marks = csvKeptRowMarks(kept, source, delimiter)
   const result: number[] = []
   for (let row = 1; row < rows.length; row += 1) {
     if (
-      !query ||
+      searchWords.length === 0 ||
       (marks.length === rows.length && marks[row]) ||
-      rows[row]!.some((cell) => includesComposedSearchText(foldSearchText(cell), query))
+      rowMatchesCsvFilter(rows[row]!, searchWords)
     ) {
       result.push(row)
     }
