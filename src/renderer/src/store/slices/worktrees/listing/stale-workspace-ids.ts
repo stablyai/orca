@@ -1,3 +1,4 @@
+import { PINNED_WEBSITES_OWNER_ID } from '#shared/browser/pinned-websites'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import {
   getRepoExecutionHostId,
@@ -83,7 +84,7 @@ function protectedWorkspaceIds(
   state: AppState,
   { coveredOwners, keptIds }: WorktreeListingCoverage
 ): ReadonlySet<string> {
-  const ids = new Set<string>([FLOATING_TERMINAL_WORKTREE_ID, ...keptIds])
+  const ids = new Set<string>([FLOATING_TERMINAL_WORKTREE_ID, PINNED_WEBSITES_OWNER_ID, ...keptIds])
   for (const workspace of selectFolderWorkspaces(state) ?? []) {
     ids.add(folderWorkspaceKey(workspace.id))
   }

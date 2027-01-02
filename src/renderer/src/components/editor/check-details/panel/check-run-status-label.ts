@@ -1,6 +1,7 @@
 import type { PRCheckDetail } from '#shared/github/checks/check-types'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import { isFailedCheckState } from '#shared/source-control/checks/pr-check-step-status'
 
 export type CheckStatusLike = {
   gitlabAllowedFailure?: boolean
@@ -31,20 +32,8 @@ export function getCheckStatusLabel(check: CheckStatusLike, t: Translate = trans
     case 'pending':
       return t('auto.components.editor.CheckRunDetailsPanel.3d9f2b8e14', 'Pending')
     default:
-      return isFailureState(conclusion)
+      return isFailedCheckState(conclusion)
         ? t('auto.components.editor.CheckRunDetailsPanel.4c8e1b2d73', 'Failed')
         : t('auto.components.editor.CheckRunDetailsPanel.3d9f2b8e14', 'Pending')
   }
-}
-
-export function isFailureState(state: string | null | undefined): boolean {
-  return (
-    state === 'failure' ||
-    state === 'failed' ||
-    state === 'action_required' ||
-    state === 'cancelled' ||
-    state === 'stale' ||
-    state === 'startup_failure' ||
-    state === 'timed_out'
-  )
 }

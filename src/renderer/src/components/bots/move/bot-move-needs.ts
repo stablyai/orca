@@ -69,21 +69,20 @@ async function needsOfTools(
   const { programs = [] } = tools ?? {}
   const [composio, there] = await Promise.all([
     tools?.composio ? orNull(callRuntimeRpc(to, 'bots.composio.key')) : null,
-    programs.length > 0
-      ? orNull(
-          installationOf(to)
-            .then((installationId) =>
-              askStep(to, { action: 'programs', installationId, agent: bot.agent, programs })
-            )
-            .then((reply) => ('programs' in reply ? reply.programs : null))
+    orNull(
+      installationOf(to)
+        .then((installationId) =>
+          askStep(to, { action: 'programs', installationId, agent: bot.agent, programs })
         )
-      : null
+        .then((reply) => ('keeps' in reply ? reply : null))
+    )
   ])
   return {
-    tools: tools?.tools ?? [],
+    // What can't be locked away there stays, and it has to be signed in to again.
+    tools: [...(tools?.tools ?? []), ...(there?.keeps === false ? (tools?.saved ?? []) : [])],
     composio: composio !== null && composio.key !== 'ok',
-    programs: there ? programs.filter((each) => !there.includes(each)) : [],
-    unchecked: !tools || (tools.composio && !composio) || (programs.length > 0 && !there)
+    programs: there ? programs.filter((each) => !there.programs.includes(each)) : [],
+    unchecked: !tools || !there || (tools.composio && !composio)
   }
 }
 
