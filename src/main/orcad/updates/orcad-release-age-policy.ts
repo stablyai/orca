@@ -67,12 +67,12 @@ export async function fetchOrcadReleasePublishedAtMs(
   )
 }
 
-export async function fetchQualifyingOrcadReleases(
+async function fetchQualifyingOrcadReleasesPage(
   includePrerelease: boolean,
   fetchFn: OrcadUpdatePolicyFetch,
-  signal?: AbortSignal,
-  page = 1
-): Promise<DatedOrcadRelease[] | null> {
+  signal: AbortSignal | undefined,
+  page: number
+): Promise<{ releases: DatedOrcadRelease[]; rawCount: number } | null> {
   const body = await fetchGithubJson(
     `/repos/${MAIN_RELEASE_REPO}/releases?per_page=${RELEASE_LIST_PAGE_SIZE}${page > 1 ? `&page=${page}` : ''}`,
     fetchFn,
@@ -97,7 +97,19 @@ export async function fetchQualifyingOrcadReleases(
     }
     releases.push({ version, publishedAtMs })
   }
-  return releases
+  return { releases, rawCount: body.length }
+}
+
+export async function fetchQualifyingOrcadReleases(
+  includePrerelease: boolean,
+  fetchFn: OrcadUpdatePolicyFetch,
+  signal?: AbortSignal,
+  page = 1
+): Promise<DatedOrcadRelease[] | null> {
+  return (
+    (await fetchQualifyingOrcadReleasesPage(includePrerelease, fetchFn, signal, page))?.releases ??
+    null
+  )
 }
 
 /** The newest stable release that has been public for `delayMs`: null when none has, undefined when
@@ -108,17 +120,19 @@ export async function fetchNewestAgedOrcadRelease(
   signal?: AbortSignal
 ): Promise<string | null | undefined> {
   for (let page = 1; page <= AGED_RELEASE_PAGE_LIMIT; page += 1) {
-    const releases = await fetchQualifyingOrcadReleases(false, fetchFn, signal, page)
-    if (!releases) {
+    const pageResult = await fetchQualifyingOrcadReleasesPage(false, fetchFn, signal, page)
+    if (pageResult === null) {
       return undefined
     }
-    const aged = releases.filter((release) => Date.now() - release.publishedAtMs >= delayMs)
+    const aged = pageResult.releases.filter(
+      (release) => Date.now() - release.publishedAtMs >= delayMs
+    )
     if (aged.length > 0) {
       return aged.reduce((newest, release) =>
         compareVersions(release.version, newest.version) > 0 ? release : newest
       ).version
     }
-    if (releases.length === 0) {
+    if (pageResult.rawCount === 0) {
       break
     }
   }
