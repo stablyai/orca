@@ -30,6 +30,7 @@ const {
   verifyPackagedRustTerminalHostBoots
 } = require('./scripts/desktop-distribution/runtime-verification/verify-packaged-rust-terminal-host.cjs')
 const {
+  mirrorPackagedNodeMainChunks,
   verifyPackagedMainChunks
 } = require('./scripts/desktop-distribution/runtime-verification/verify-packaged-main-chunks.cjs')
 const {
@@ -508,8 +509,6 @@ module.exports = {
     'out/main/bots-db-worker-entry.js',
     'out/main/orchestration-reader-entry.js',
     'out/main/session-search-worker-entry.js',
-    'out/main/journal-sql-worker-entry.js',
-    'out/main/journal-sql-reader-entry.js',
     'out/main/plugin-host-entry.js',
     'out/main/browser-extension-native-host-supervisor-entry.js',
     'out/main/computer-sidecar.js',
@@ -521,8 +520,7 @@ module.exports = {
     'out/main/orcad/instance-lock/orcad-stale-lock-reclaim.js',
     'out/main/orcad/profile-state/orcad-host-identity-reset.js',
     'out/main/managed-server/orcad-serve-update-runtime.js',
-    // Unpack plain-Node/CLI/daemon shared chunks and non-JS ?asset&asarUnpack assets; desktop main JS chunks stay inside app.asar.
-    'out/main/chunks/node-*.js',
+    // Keep JS chunks (including node-*.js) inside app.asar so Electron workers survive in-place updates; afterPack mirrors node-*.js for plain-Node CLI/daemon.
     'out/main/chunks/!(*.js)',
     'out/renderer/**',
     'out/mobile-web/**',
@@ -771,6 +769,7 @@ module.exports = {
       finalizePackagedProviderExec(resourcesDir, 'linux')
       verifyLinuxGlibcFloor(context.appOutDir, { targetArch })
     }
+    mirrorPackagedNodeMainChunks(resourcesDir)
     verifyPackagedMainRuntimeDeps(resourcesDir)
     verifyPackagedMainChunks(resourcesDir)
     // Smoke only host-runnable slices: daemon JS loads target-arch node-pty. Arch enum ia32=0, x64=1, armv7l=2, arm64=3, universal=4.

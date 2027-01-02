@@ -20,6 +20,10 @@ import {
   journalReaderRequestData,
   readJournalReaderRequests
 } from '../native-chat/agent-session-journal/sql-reader/journal-sql-reader-requests'
+import {
+  readInstalledBundleState,
+  recordLaunchBundleIdentity
+} from '../startup/quit/installed-bundle-replacement'
 import { spawnWorkerThread } from '../worker-threads/worker-thread-spawn'
 import { resolveObservabilityConsent } from '../observability'
 import { getLogsDirectory } from '../observability/logs-directory'
@@ -125,6 +129,7 @@ const largeSendLog = (): { largeSendLog?: string } =>
 
 /** Chat reads can hold hundreds of MB; outside main's process they can't fill its V8 cage. */
 export function installElectronJournalReaderHost(): void {
+  recordLaunchBundleIdentity()
   const host = new UtilityWorkerHost(
     JOURNAL_SQL_READER_HOST_NAME,
     hostEntry,
@@ -142,7 +147,7 @@ export function installElectronJournalReaderHost(): void {
     // Hosted replies past this wait in the reader process; in-process readers use shared credit.
     JOURNAL_READER_REPLY_CREDIT_BYTES,
     'chat_reader',
-    { keepThread: true, refusals: 0, replacesBusyHost: true }
+    { keepThread: true, refusals: 0, replacesBusyHost: true, checkBundle: readInstalledBundleState }
   )
   setJournalSqlReaderSpawner((filename, workerData, inProcessWorkerData) =>
     host.spawn({

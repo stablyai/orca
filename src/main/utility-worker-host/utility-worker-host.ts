@@ -15,6 +15,7 @@ import {
 } from './utility-worker-host-crash-loop'
 import { HostedWorker, isResourceStartFailure } from './hosted-worker'
 import {
+  armHostReadyTimer,
   cancelHostIdleExit,
   dispatchHostSpawn,
   dropHostJobs,
@@ -268,7 +269,6 @@ export class UtilityWorkerHost {
       this.backOff()
       throw error
     }
-    const workerLaunch = child.launchThread === 'worker'
     const host: Host = {
       child,
       ready: false,
@@ -280,12 +280,11 @@ export class UtilityWorkerHost {
       retired: false,
       lossCounted: false,
       peakHeapBytes: 0,
-      idleExitShortened: false,
-      readyTimer: setTimeout(
-        () => (workerLaunch ? this.moveWaitingInProcess(host) : this.giveUp(host, 'ready-timeout')),
-        HOST_READY_TIMEOUT_MS
-      )
+      idleExitShortened: false
     }
+    armHostReadyTimer(host, HOST_READY_TIMEOUT_MS, (workerLaunch) =>
+      workerLaunch ? this.moveWaitingInProcess(host) : this.giveUp(host, 'ready-timeout')
+    )
     this.host = host
     child.stderr?.on('data', (chunk: Buffer) => {
       console.error(`[${this.serviceName}]`, String(chunk).trimEnd())

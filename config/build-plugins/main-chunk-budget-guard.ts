@@ -187,7 +187,7 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
         isUnpackedMainChunkFile(chunk.fileName)
       )
 
-      // Every chunk reachable from an unpacked entry must carry the `node-` prefix so asarUnpack covers it.
+      // Every chunk reachable from an unpacked entry must carry the `node-` prefix so mirrorPackagedNodeMainChunks mirrors it on disk.
       for (const entryName of UNPACKED_MAIN_ENTRY_NAMES) {
         const entry = entryByName.get(entryName)
         if (!entry) {

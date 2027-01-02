@@ -77,16 +77,16 @@ function classifyZodIsolatedWorkerModule(
   sets: MainChunkGraphSets
 ): string {
   if (isMainStatic) {
-    return `${UNPACKED_CHUNK_PREFIX}workers-zod-startup`
+    return 'packed-workers-zod-startup'
   }
   if (isDesktopStatic || isZodIsolatedEagerLeaf(normalizedId)) {
-    return `${UNPACKED_CHUNK_PREFIX}workers-zod-desktop`
+    return 'packed-workers-zod-desktop'
   }
   // Keep Ctrl+F markdown/parse5 projection and fork prep in workers-zod-lazy, while keeping
   // continuation-transcript helpers in workers-zod so lazy-agents never pulls remark/rehype/parse5.
   return sets.zodIsolatedStaticIds.has(id) || sets.journalContinuationTranscriptIds.has(id)
-    ? `${UNPACKED_CHUNK_PREFIX}workers-zod`
-    : `${UNPACKED_CHUNK_PREFIX}workers-zod-lazy`
+    ? 'packed-workers-zod'
+    : 'packed-workers-zod-lazy'
 }
 
 function classifyPackedWorkerModule(
@@ -232,7 +232,10 @@ export function classifyMainBuildModule(
   ) {
     return `${UNPACKED_CHUNK_PREFIX}daemon-zodfree-shared`
   }
-  if (sets.zodFreeWorkerIds.has(id) && (sets.cliIds.has(id) || sets.unpackedWorkerIds.has(id))) {
+  if (
+    sets.zodFreeWorkerIds.has(id) &&
+    (sets.cliIds.has(id) || sets.unpackedWorkerIds.has(id) || sets.zodIsolatedWorkerIds.has(id))
+  ) {
     // The Zod workers (journal, bots, SQLite reader) need few of these and would load the whole chunk for them.
     if (sets.zodIsolatedWorkerIds.has(id) || sets.zodLightWorkerIds.has(id)) {
       return `${UNPACKED_CHUNK_PREFIX}worker-zodfree-shared`

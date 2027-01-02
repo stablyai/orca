@@ -35,13 +35,26 @@ export function recordLaunchBundleIdentity(): void {
   }
 }
 
-/** A missing bundle (install still in progress) is not reported: a restart could not relaunch. */
-export async function isInstalledBundleReplaced(): Promise<boolean> {
+export type InstalledBundleState = 'unchanged' | 'replaced' | 'missing'
+
+/** Reports whether the installed app.asar changed or vanished since launch. */
+export async function readInstalledBundleState(): Promise<InstalledBundleState> {
   if (!launchIdentity) {
-    return false
+    return 'unchanged'
   }
   const [atLaunch, current] = await Promise.all([launchIdentity, readBundleIdentity()])
-  return atLaunch !== null && current !== null && current !== atLaunch
+  if (current === null) {
+    return 'missing'
+  }
+  if (atLaunch === null) {
+    return 'unchanged'
+  }
+  return current !== atLaunch ? 'replaced' : 'unchanged'
+}
+
+/** A missing bundle (install still in progress) is not reported: a restart could not relaunch. */
+export async function isInstalledBundleReplaced(): Promise<boolean> {
+  return (await readInstalledBundleState()) === 'replaced'
 }
 
 const BUNDLE_SETTLE_POLL_MS = 500

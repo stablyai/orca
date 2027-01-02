@@ -1,22 +1,36 @@
-import { utilityProcess, type MessagePortMain, type UtilityProcess } from 'electron'
+import { EventEmitter } from 'node:events'
+import { app, utilityProcess, type MessagePortMain, type UtilityProcess } from 'electron'
 import type { CrashReportBreadcrumbData } from '#shared/crash-reporting/crash-reporting'
 import {
   bunAotRuntimeProvenReady,
   resolveReadyDesktopBunAotRuntimePath
 } from '#shared/runtime/desktop-bun-aot-runtime'
-import { launchRuntimeIpcHost, type RuntimeIpcLauncher } from '../backend-desktop/runtime-ipc-host'
+import {
+  launchRuntimeIpcHost,
+  RuntimeIpcLaunchError,
+  type RuntimeIpcLauncher
+} from '../backend-desktop/runtime-ipc-host'
+import type { InstalledBundleState } from '../startup/quit/installed-bundle-replacement'
 import { withInheritedWorkerCompileCacheEnv } from '../worker-threads/worker-compile-cache-env'
 import type { HostedWorker } from './hosted-worker'
 import {
   utilityWorkerHeapTotal,
   type UtilityWorkerHeapReport,
   type UtilityWorkerSpawn,
+  type UtilityWorkerHostEvent,
   type UtilityWorkerHostRequest
 } from './utility-worker-host-protocol'
 
-export type UtilityWorkerHostChild = UtilityProcess & {
+export type UtilityWorkerHostChild = Pick<UtilityProcess, 'pid' | 'postMessage' | 'kill'> & {
+  readonly stderr: Pick<EventEmitter, 'on'> | null
   readonly launchThread?: 'worker' | 'main'
   readonly creationMs?: number
+  /** Settles once a launch that waited for the bundle check has returned. */
+  readonly launched?: Promise<void>
+  on(event: 'message', listener: (event: UtilityWorkerHostEvent) => void): unknown
+  on(event: 'exit', listener: (code: number) => void): unknown
+  on(event: 'error', listener: () => void): unknown
+  once(event: 'spawn' | 'exit', listener: () => void): unknown
 }
 
 /** One utility process a UtilityWorkerHost started, and the workers it holds. */
@@ -56,6 +70,10 @@ export type Host = {
 export type UtilityWorkerHostLauncher = RuntimeIpcLauncher & {
   /** Its owner closes workers on an outdated host as they go idle, so two hosts overlap briefly. */
   replacesBusyHost?: true
+  /** Checked before launch and on ready so a replaced or missing bundle stays on the launch archive. */
+  checkBundle?: () => Promise<InstalledBundleState>
+  /** Set once the bundle was replaced: no helper starts again until Orca restarts. */
+  bundleReplaced?: boolean
 }
 
 /** Started on Electron before macOS had scanned Bun. */
@@ -175,7 +193,137 @@ export function recordHostHeapSample(
   }
 }
 
+/** A helper that starts, and reports ready, only while the installed bundle is unchanged. */
+class BundleCheckedChild extends EventEmitter {
+  readonly stderr = new EventEmitter()
+  readonly launched: Promise<void>
+  private child?: UtilityWorkerHostChild
+  private launchError?: RuntimeIpcLaunchError
+  private quitting = false
+  private stopped = false
+  private exited = false
+  private readonly quit = (): void => {
+    this.quitting = true
+  }
+
+  constructor(
+    private readonly checkBundle: () => Promise<InstalledBundleState>,
+    launch: () => UtilityWorkerHostChild
+  ) {
+    super()
+    app.once('will-quit', this.quit)
+    this.launched = this.whenUnchanged(() => this.launch(launch))
+  }
+
+  get pid(): number | undefined {
+    return this.child?.pid
+  }
+
+  get launchThread(): 'worker' | 'main' | undefined {
+    return (this.child ?? this.launchError)?.launchThread
+  }
+
+  get creationMs(): number | undefined {
+    return (this.child ?? this.launchError)?.creationMs
+  }
+
+  postMessage(...args: Parameters<UtilityProcess['postMessage']>): void {
+    this.child?.postMessage(...args)
+  }
+
+  kill(): boolean {
+    this.stopped = true
+    return this.child?.kill() ?? true
+  }
+
+  private async whenUnchanged(proceed: () => void): Promise<void> {
+    const state = await this.checkBundle().catch(() => 'unchanged' as const)
+    if (this.stopped && this.child) {
+      return
+    }
+    if (this.stopped || this.quitting || state !== 'unchanged') {
+      this.exit(1)
+    } else {
+      proceed()
+    }
+  }
+
+  private launch(launch: () => UtilityWorkerHostChild): void {
+    let child: UtilityWorkerHostChild
+    try {
+      child = launch()
+    } catch (error) {
+      if (error instanceof RuntimeIpcLaunchError) {
+        this.launchError = error
+      }
+      this.exit(1)
+      return
+    }
+    this.child = child
+    if (startedWithoutBun.has(child)) {
+      startedWithoutBun.add(this)
+    }
+    child.stderr?.on('data', (chunk) => this.stderr.emit('data', chunk))
+    child.on('message', (event) => {
+      if (event.type === 'ready') {
+        void this.whenUnchanged(() => this.emit('message', event))
+      } else {
+        this.emit('message', event)
+      }
+    })
+    child.on('error', () => this.emit('error'))
+    child.once('spawn', () => this.emit('spawn'))
+    child.on('exit', (code) => this.exit(code))
+  }
+
+  private exit(code: number): void {
+    if (!this.exited) {
+      this.exited = true
+      app.off('will-quit', this.quit)
+      this.emit('exit', code)
+    }
+  }
+}
+
 export function spawnUtilityWorkerHostProcess(
+  serviceName: string,
+  entryPath: string,
+  launcher: UtilityWorkerHostLauncher
+): UtilityWorkerHostChild {
+  const launch = (): UtilityWorkerHostChild => launchHostProcess(serviceName, entryPath, launcher)
+  const { checkBundle } = launcher
+  if (!checkBundle) {
+    return launch()
+  }
+  if (launcher.bundleReplaced) {
+    throw new Error(`${serviceName}: installed bundle was replaced`)
+  }
+  return new BundleCheckedChild(async () => {
+    const state = await checkBundle()
+    launcher.bundleReplaced ||= state === 'replaced'
+    return state
+  }, launch)
+}
+
+/** Restarts once a launch that waited for the bundle check has returned, so the check costs it no time. */
+export function armHostReadyTimer(
+  host: Host,
+  timeoutMs: number,
+  expired: (workerLaunch: boolean) => void
+): void {
+  const arm = (): void => {
+    clearTimeout(host.readyTimer)
+    host.readyTimer = setTimeout(() => expired(host.child.launchThread === 'worker'), timeoutMs)
+  }
+  arm()
+  void host.child.launched?.then(() => {
+    if (!host.retired && !host.ready) {
+      arm()
+    }
+  })
+}
+
+function launchHostProcess(
   serviceName: string,
   entryPath: string,
   launcher: RuntimeIpcLauncher
