@@ -26694,7 +26694,11 @@
         "claudeArtifactToolSearchTokens": "權杖",
         "claudeArtifactToolTitle": "Claude Artifacts",
         "continueInTerminalButtonTitle": "顯示「在終端機中開啟副本」按鈕",
-        "continueInTerminalButtonSearchCli": "CLI"
+        "continueInTerminalButtonSearchCli": "CLI",
+        "promptHistoryTitle": "提示詞記錄",
+        "promptHistoryCopy": "在此裝置上保留新聊天中最近送出的 50 則提示詞。關閉後會將其刪除。",
+        "promptHistorySearchRecent": "最近的提示詞",
+        "promptHistorySearchPrivacy": "隱私"
       },
       "voice": {
         "setupFailed": "無法設定聽寫。",
@@ -38241,7 +38245,23 @@
       "notSent": "{{host}} 上的 Orca 已更新，但你的任務沒有傳送。請檢查任務下方的選項，然後再傳送。"
     },
     "alwaysStartNew": "一律從新工作區開始？",
-    "alwaysStartLast": "一律從上次的工作區開始？"
+    "alwaysStartLast": "一律從上次的工作區開始？",
+    "promptHistory": {
+      "clear": "清除提示詞記錄",
+      "turnOff": "關閉提示詞記錄",
+      "label": "最近的提示詞",
+      "search": "搜尋最近的提示詞",
+      "noMatches": "沒有相符的提示詞",
+      "copy": "複製提示詞",
+      "remove": "從記錄中移除",
+      "cleared": "提示詞記錄已清除",
+      "undo": "復原",
+      "turnedOff": "提示詞記錄已關閉",
+      "turnedOffDetail": "已儲存的提示詞已刪除。可在「設定 > 聊天與語音 > 聊天介面」重新開啟。",
+      "options": "提示詞記錄選項",
+      "changeFailed": "無法變更提示詞記錄",
+      "removed": "提示詞已從記錄中移除"
+    }
   },
   "tabMove": {
     "busy": "此分頁仍在啟動。請稍後再試。",
