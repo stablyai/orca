@@ -3,7 +3,7 @@ import { access } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
 import { getErrorCode } from '../git/worktrees/worktree-operation-options'
-import { lstat, readdirWithFileTypes } from './asar-transparent-fs'
+import { lstat, readdirWithFileTypes, rmdir } from './asar-transparent-fs'
 import { describeRemovalFailure } from './host-tree-removal-failure'
 
 const FOLDER_CHECK_BATCH = 32
@@ -49,8 +49,8 @@ async function canDeleteEntries(folder: string, names: readonly string[]): Promi
   return !(await stickyBitProtects(folder, names))
 }
 
-/** Subfolders to check next, or null when the entries of `folder` cannot be deleted. */
-async function readDeletableFolder(folder: string): Promise<string[] | null> {
+/** Subfolders to check next, or why `folder` may stop the delete. */
+async function readDeletableFolder(folder: string): Promise<string[] | 'protected' | 'unlistable'> {
   const names: string[] = []
   const subfolders: string[] = []
   try {
@@ -61,13 +61,24 @@ async function readDeletableFolder(folder: string): Promise<string[] | null> {
       }
     }
   } catch (error) {
-    return getErrorCode(error) === 'EACCES' ? null : []
+    return getErrorCode(error) === 'EACCES' ? 'unlistable' : []
   }
   // An empty folder needs write access to its parent only.
   if (names.length > 0 && !(await canDeleteEntries(folder, names))) {
-    return null
+    return 'protected'
   }
   return subfolders
+}
+
+// Git can delete an empty folder it cannot list, and only rmdir can tell that the folder is empty.
+async function removeEmptyFolder(folder: string): Promise<void> {
+  try {
+    await rmdir(folder)
+  } catch (error) {
+    if (getErrorCode(error) !== 'ENOENT') {
+      throw permissionError(folder, 'scandir')
+    }
+  }
 }
 
 function permissionError(path: string, syscall: 'rmdir' | 'scandir'): unknown {
@@ -96,12 +107,18 @@ export async function assertCheckoutDeletable(root: string): Promise<void> {
     throw permissionError(root, 'rmdir')
   }
   const pending = [root]
+  const unlistable: string[] = []
   while (pending.length > 0) {
     const folders = pending.splice(-FOLDER_CHECK_BATCH)
     const children = await Promise.all(folders.map(readDeletableFolder))
     for (const [index, subfolders] of children.entries()) {
-      if (!subfolders) {
-        throw permissionError(folders[index], 'scandir')
+      const folder = folders[index]
+      if (subfolders === 'protected' || (subfolders === 'unlistable' && folder === root)) {
+        throw permissionError(folder, 'scandir')
+      }
+      if (subfolders === 'unlistable') {
+        unlistable.push(folder)
+        continue
       }
       // Spreading a folder with very many subfolders into push() can exceed the argument limit.
       for (const subfolder of subfolders) {
@@ -110,5 +127,9 @@ export async function assertCheckoutDeletable(root: string): Promise<void> {
     }
     // Large checkouts have thousands of folders; keep the main process responsive between batches.
     await yieldToEventLoop()
+  }
+  // Only after the whole walk, so a refusal for another folder leaves everything in place.
+  for (const folder of unlistable) {
+    await removeEmptyFolder(folder)
   }
 }
