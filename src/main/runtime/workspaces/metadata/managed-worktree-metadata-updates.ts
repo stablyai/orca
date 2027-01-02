@@ -80,15 +80,17 @@ export class ManagedWorktreeMetadataUpdates {
       this.host.notifyFolderWorkspaceChanged()
       return this.ports.showWorktree(worktreeSelector)
     }
-    let reviewBranch = updates.pushTarget?.localBranchName ?? createdReviewBranch ?? null
+    const namedBranch = updates.pushTarget?.localBranchName
+    let reviewBranch = namedBranch ?? createdReviewBranch ?? null
     if (
-      !reviewBranch &&
+      !namedBranch &&
       (updates.pushTarget ||
         hasHostedReviewLink(updates) ||
         updates.linkedItems?.some((item) => item.type !== 'issue'))
     ) {
-      // The listed branch can predate a terminal checkout.
-      reviewBranch = await this.readCurrentBranch(worktreeSelector)
+      // The listed branch can predate a checkout; a created review reads too, to keep save order.
+      const checkedOut = await this.readCurrentBranch(worktreeSelector)
+      reviewBranch ??= checkedOut
     }
     return updateRuntimeManagedWorktreeMetadata({
       selector: worktreeSelector,
