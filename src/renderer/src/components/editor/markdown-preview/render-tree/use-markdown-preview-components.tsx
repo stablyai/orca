@@ -6,6 +6,7 @@ import { MarkdownPreviewDetails } from './MarkdownPreviewDetails'
 import {
   MarkdownPreviewImage,
   MarkdownPreviewImageContext,
+  MarkdownPreviewPictureSource,
   type MarkdownPreviewImageContextValue
 } from './MarkdownPreviewImage'
 import MermaidBlock from '../../diagrams/MermaidBlock'
@@ -118,6 +119,7 @@ const annotatedBlockComponents = {
     )
   },
   img: MarkdownPreviewImage,
+  source: MarkdownPreviewPictureSource,
   p: function MarkdownPreviewParagraph({ node, children, ...props }) {
     const { wrapAnnotatedBlock } = useMarkdownPreviewAnnotations()
     return wrapAnnotatedBlock(

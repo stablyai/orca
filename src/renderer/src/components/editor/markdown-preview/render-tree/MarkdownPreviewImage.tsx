@@ -10,6 +10,7 @@ import {
 import type { ExtraProps } from 'react-markdown'
 import {
   isExternalUrl,
+  useLocalImageSrc,
   useLocalImageSrcResult
 } from '@/components/editor/document-images/useLocalImageSrc'
 import {
@@ -132,4 +133,37 @@ export function MarkdownPreviewImage({
       onClick={(event) => void onModifierClick?.(event, src)}
     />
   )
+}
+
+function isExternalSrcSet(srcSet: string): boolean {
+  let afterUrl = false
+  return srcSet.split(/\s+/).every((word) => {
+    // A comma inside a URL belongs to it; only one at its end or after a descriptor starts the next.
+    const rest = afterUrl ? word.slice(word.indexOf(',') + 1 || word.length) : word
+    const url = rest.replace(/^,+/, '')
+    afterUrl = url ? !url.endsWith(',') : afterUrl && !word.includes(',')
+    return !url || isExternalUrl(url)
+  })
+}
+
+// Why: a matching source replaces the <img> src, and its srcset resolves against the app page.
+export function MarkdownPreviewPictureSource({
+  node: _node,
+  srcSet,
+  ...props
+}: React.ComponentProps<'source'> & ExtraProps): React.JSX.Element {
+  const { imageContext } = useContext(MarkdownPreviewImageContext)
+  const url = srcSet?.trim() ?? ''
+  const single = !/\s/.test(url)
+  const localUrl = single && !isExternalUrl(url) ? url : ''
+  const resolvedSrc = useLocalImageSrc(
+    localUrl,
+    imageContext.filePath,
+    undefined,
+    imageContext.runtimeContext,
+    documentResourceAccess(imageContext.filePath)
+  )
+  const shownSrcSet = localUrl ? resolvedSrc : single || isExternalSrcSet(url) ? srcSet : undefined
+  // Without a srcset the browser skips it and shows the <img>.
+  return <source {...props} srcSet={shownSrcSet} />
 }

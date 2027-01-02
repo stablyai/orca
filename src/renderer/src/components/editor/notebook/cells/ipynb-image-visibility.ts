@@ -2,7 +2,7 @@ type VisibilityListener = (isVisible: boolean) => void
 
 type RootObserver = {
   observer: IntersectionObserver
-  listeners: Map<Element, VisibilityListener>
+  listeners: Map<Element, Set<VisibilityListener>>
 }
 
 const IPYNB_VIEWPORT_SELECTOR = '[data-ipynb-viewport]'
@@ -15,7 +15,7 @@ function getOrCreateRootObserver(root: Element | null): RootObserver {
   if (existing) {
     return existing
   }
-  const listeners = new Map<Element, VisibilityListener>()
+  const listeners: RootObserver['listeners'] = new Map()
   const observer = new IntersectionObserver(
     (entries) => {
       for (const entry of entries) {
@@ -24,7 +24,7 @@ function getOrCreateRootObserver(root: Element | null): RootObserver {
         if (!entry.isIntersecting && entry.target.getClientRects().length === 0) {
           continue
         }
-        listeners.get(entry.target)?.(entry.isIntersecting)
+        listeners.get(entry.target)?.forEach((listener) => listener(entry.isIntersecting))
       }
     },
     { root, rootMargin: IPYNB_IMAGE_ROOT_MARGIN }
@@ -45,9 +45,16 @@ export function observeIpynbImageVisibility(
   }
   const root = element.closest(IPYNB_VIEWPORT_SELECTOR)
   const group = getOrCreateRootObserver(root)
-  group.listeners.set(element, listener)
+  const listeners = group.listeners.get(element) ?? new Set()
+  group.listeners.set(element, listeners.add(listener))
+  // Observing again reports the current state to a listener that joins late.
+  group.observer.unobserve(element)
   group.observer.observe(element)
   return () => {
+    listeners.delete(listener)
+    if (listeners.size > 0) {
+      return
+    }
     group.listeners.delete(element)
     group.observer.unobserve(element)
     if (group.listeners.size === 0) {

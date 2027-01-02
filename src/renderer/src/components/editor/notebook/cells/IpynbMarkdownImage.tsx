@@ -1,6 +1,9 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { Components, ExtraProps } from 'react-markdown'
-import { MarkdownPreviewImage } from '../../markdown-preview/render-tree/MarkdownPreviewImage'
+import {
+  MarkdownPreviewImage,
+  MarkdownPreviewPictureSource
+} from '../../markdown-preview/render-tree/MarkdownPreviewImage'
 import { MarkdownPreviewTable } from '../../markdown-preview/render-tree/MarkdownPreviewTable'
 import { isExternalUrl } from '../../document-images/useLocalImageSrc'
 import {
@@ -120,9 +123,27 @@ function IpynbMarkdownImage({ node: _node, ...props }: ImageProps): React.JSX.El
   return <IpynbViewportLocalImage {...props} />
 }
 
+// Why: a <source> has no box of its own, so it loads and unloads with the <img> that draws it.
+function IpynbPictureSource(props: React.ComponentProps<'source'> & ExtraProps): React.JSX.Element {
+  const [inViewport, setInViewport] = useState(() => typeof IntersectionObserver !== 'function')
+  const ref = useRef<HTMLSourceElement | null>(null)
+  useEffect(() => {
+    const image = ref.current?.closest('picture')?.querySelector('img')
+    return image ? observeIpynbImageVisibility(image, setInViewport) : undefined
+  }, [])
+  return (
+    <MarkdownPreviewPictureSource
+      {...props}
+      ref={ref}
+      srcSet={inViewport ? props.srcSet : undefined}
+    />
+  )
+}
+
 // Why: a stable component set, so edits don't rebuild the markdown pipeline or remount images.
 export const IPYNB_MARKDOWN_CELL_COMPONENTS: Components = {
   img: IpynbMarkdownImage,
+  source: IpynbPictureSource,
   a: IpynbMarkdownLink,
   table: MarkdownPreviewTable
 }
