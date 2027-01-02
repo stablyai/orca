@@ -163,7 +163,7 @@ export const BotSharePeopleFields = {
           })
           .optional()
           .catch(undefined),
-        /** With full access: everybody it is shared with, whose Members they add and remove. */
+        /** Everybody it is shared with; with full access, whose Members they add and remove. */
         people: lazyZodSchema(() => BotSharesSchema.optional().catch(undefined)),
         ownerName: z
           .string()

@@ -1,5 +1,5 @@
 // Host lifecycle coordinator for Feishu/Lark: runs on Desktop and paired orca serve / orcad.
-import { BOT_IS_MOVING } from '#shared/bots/move/bot-move'
+import { BOT_IS_UNAVAILABLE } from '#shared/bots/move/bot-move'
 import { larkToast } from './lark-card-tap-responses'
 import { join } from 'node:path'
 import { larkAppOfKey } from '#shared/connector-bot-lark-contract'
@@ -149,7 +149,7 @@ export class LarkHostService {
         onMessage: (event) => this.router.handleMessage(event),
         onCardAction: (event) =>
           turnsAway(event.appId)
-            ? larkToast('warning', BOT_IS_MOVING)
+            ? larkToast('warning', BOT_IS_UNAVAILABLE)
             : this.router.handleCardAction(event),
         onBotChat: (event) => invalidateLarkDirectory(event.appId)
       }

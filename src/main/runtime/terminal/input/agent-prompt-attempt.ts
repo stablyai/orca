@@ -273,7 +273,8 @@ export class AgentPromptAttempt {
           },
           this.target.ptyId,
           this.write.pasteIngestMs,
-          this.write.prompt
+          this.write.prompt,
+          this.options.leadLine
         )
     this.renderGate?.arm()
     return this.renderGate

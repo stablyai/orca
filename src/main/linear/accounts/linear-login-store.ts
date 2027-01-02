@@ -124,6 +124,8 @@ export async function keepConnectedLinearLogin(
     return
   }
   await inWorkspaceRegistryOrder(async (upsert) => {
+    // Read first: a connect that fails here has replaced nothing.
+    await getWorkspaceFile()
     await saveWorkspaceLogin(workspace.id, login)
     const saved = (await getWorkspaceFile()).workspaces.find((entry) => entry.id === workspace.id)
     // An entry already there still gets a new revision, so open Linear lists read again.

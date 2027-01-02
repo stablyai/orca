@@ -7,10 +7,8 @@ import type {
   WorkspaceViewOptionKey
 } from '../../../../src/shared/workspace-view/workspace-view-options'
 import type { WorktreeCardProperty } from '../../../../src/shared/ui-chrome/ui-chrome-types'
-import {
-  includesComposedSearchText,
-  toComposedSearchQuery
-} from '../../../../src/shared/quick-open/quick-open-path-search'
+import { toSearchWords } from '#shared/quick-open/quick-open-path-search'
+import { matchesSearchWords } from '../../worktree/workspace-list/workspace-list-search'
 import { hostScreenStylesSheet } from '../host-screen-styles'
 import { withoutPhoneHiddenProperties } from './phone-card-property-choices'
 import type { WorkspaceOptionsModel } from './workspace-options-model'
@@ -130,14 +128,10 @@ function ProjectsPage({ model }: WorkspaceOptionProps) {
   const t = useMobileTranslation()
   const { settings } = model
   const [query, setQuery] = useState('')
-  const needle = toComposedSearchQuery(query.trim())
+  const searchWords = toSearchWords(query)
   const selected = model.view.filters.filterRepoIds
-  const repos = model.uniqueRepos.filter(
-    (repo) =>
-      !needle.lower ||
-      [repo.name, ...repo.names].some((name) =>
-        includesComposedSearchText(name.toLowerCase(), needle)
-      )
+  const repos = model.uniqueRepos.filter((repo) =>
+    matchesSearchWords([repo.name, ...repo.names].join('\n'), searchWords)
   )
   return (
     <>
