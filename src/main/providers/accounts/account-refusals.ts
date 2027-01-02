@@ -51,7 +51,8 @@ export function standingRefusals(
     // Codex readings round window lengths, so match its session and week by kind.
     if (current && (p === 'codex' || !cut.blockers?.length)) {
       const blockers = p === 'claude' && !cut.window ? bothWindows : cut.blockers
-      if (stoppingWindowRecovered({ ...cut, resetsAt, blockers }, current, true)) {
+      const window = blockers?.length ? undefined : cut.window
+      if (stoppingWindowRecovered({ ...cut, window, resetsAt, blockers }, current, true)) {
         continue
       }
     }

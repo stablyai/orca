@@ -132,9 +132,11 @@ export function usageLimitFromBlockers(
     byIdentity.set(key, blocker)
   }
   const blockers = [...byIdentity.keys()].sort().map((key) => byIdentity.get(key)!)
-  const windows = blockers.map(legacyBlockerWindow)
+  const timed = blockers.filter((blocker) => blocker.scope !== 'credits')
+  const relevant = timed.length > 0 ? timed : blockers
+  const windows = relevant.map(legacyBlockerWindow)
   const window = windows.every((entry) => entry === windows[0]) ? windows[0] : undefined
-  const resetsAt = Math.max(...blockers.map((blocker) => blocker.resetsAt ?? Number.NaN))
+  const resetsAt = Math.max(...relevant.map((blocker) => blocker.resetsAt ?? Number.NaN))
   return {
     blockers,
     ...(window ? { window } : {}),

@@ -5,7 +5,8 @@ import { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-a
 import { usageLimitContinueReadiness } from './structured-agent-session-usage-limit-disposition'
 import {
   accountHoldVerdict,
-  recordQuotaDemand
+  recordQuotaDemand,
+  type UsageLimitAccountHold
 } from './structured-agent-session-usage-limit-account-verdict'
 import { agentSessionRecordFixture } from '../../testing/agent-session-record-test-fixture'
 import { record, SESSION } from './testing/structured-agent-session-restart-resume.test-fixture'
@@ -303,3 +304,125 @@ it.each([
     ).toBe(ready)
   }
 )
+
+it('latches same-account room across drift, errors, missing reads and age until spent', () => {
+  const resetsAt = STOPPED_AT + 6 * DAY
+  const limit = usageLimitFromBlockers([
+    { provider: 'codex', scope: 'window', minutes: 10080, resetsAt },
+    { provider: 'codex', scope: 'credits' }
+  ])
+  expect(limit?.window).toBe('weekly')
+  const cut = { turnItemId: 'turn', turnEndedAt: STOPPED_AT, resetsAt, window: limit?.window }
+  const hold: UsageLimitAccountHold = { cut: 'turn' }
+  const demand = recordQuotaDemand({ provider: 'codex' })
+  const check = (reading: ProviderRateLimits | null, now: number, hasAccount = true) =>
+    accountHoldVerdict({
+      cut,
+      movedCut: false,
+      awaitingRoom: false,
+      relaunched: false,
+      scope: hasAccount
+        ? { scope: 'a', account: { key: 'a', read: () => reading, refresh: () => false } }
+        : { scope: 'a' },
+      hold,
+      demand,
+      now,
+      roomAt: () => undefined
+    })
+  const makeReading = (
+    updatedAt: number,
+    weeklyUsed: number,
+    overrides?: Partial<ProviderRateLimits>
+  ): ProviderRateLimits => ({
+    provider: 'codex',
+    status: 'ok',
+    error: null,
+    updatedAt,
+    session: null,
+    weekly: usageWindow(weeklyUsed, 10_080, resetsAt),
+    ...overrides
+  })
+
+  const t1 = STOPPED_AT + 5 * MINUTE
+  const latched = { resetsAt: t1, early: 'named' }
+  expect(check(makeReading(t1, 6), t1 + MINUTE)).toMatchObject(latched)
+  // Keep the first latched roomAt across newer room, 51-99%, errors, missing reads and age.
+  expect(check(makeReading(t1 + 2 * MINUTE, 12), t1 + 3 * MINUTE)).toMatchObject(latched)
+  expect(check(makeReading(t1 + 4 * MINUTE, 55), t1 + 5 * MINUTE)).toMatchObject(latched)
+  const errRead = makeReading(t1 + 6 * MINUTE, 55, { status: 'error', error: 'timeout' })
+  expect(check(errRead, t1 + 7 * MINUTE).resetsAt).toBe(t1)
+  expect(check(null, t1 + 8 * MINUTE).resetsAt).toBe(t1)
+  expect(check(null, t1 + 9 * MINUTE, false).resetsAt).toBe(t1)
+  expect(check(makeReading(t1 + 4 * MINUTE, 55), t1 + 25 * HOUR).resetsAt).toBe(t1)
+  // Stale, hydrated, and live-session spent readings do not clear the latch.
+  expect(check(makeReading(t1, 100), t1 + 10 * MINUTE).resetsAt).toBe(t1)
+  const hydrated = makeReading(t1 + 11 * MINUTE, 100, { usageMetadata: { hydrated: true } })
+  expect(check(hydrated, t1 + 12 * MINUTE).resetsAt).toBe(t1)
+  const live = makeReading(t1 + 13 * MINUTE, 100, { usageMetadata: { source: 'live-session' } })
+  expect(check(live, t1 + 14 * MINUTE).resetsAt).toBe(t1)
+  // A fresh ok reading strictly newer than roomAt showing a spent window releases the latch.
+  const cleared = check(makeReading(t1 + 15 * MINUTE, 100), t1 + 16 * MINUTE)
+  expect(cleared.resetsAt).toBe(resetsAt)
+  expect(cleared.early).toBeUndefined()
+  expect(hold.roomAt).toBeUndefined()
+})
+
+it('rejects elapsed-spent same-account reads, hydrated Antigravity and pure credits', () => {
+  const resetsAt = STOPPED_AT + 6 * DAY
+  const readAt = STOPPED_AT + 5 * MINUTE
+  const now = STOPPED_AT + 20 * MINUTE
+  const elapsedSpent: ProviderRateLimits = {
+    provider: 'codex',
+    status: 'ok',
+    error: null,
+    updatedAt: readAt,
+    session: usageWindow(100, 300, now - MINUTE),
+    weekly: usageWindow(6, 10_080, resetsAt)
+  }
+  const verdict = (moved: boolean, reading: ProviderRateLimits, window?: 'weekly' | 'credits') =>
+    accountHoldVerdict({
+      cut: { turnItemId: 'turn', turnEndedAt: STOPPED_AT, resetsAt, window },
+      movedCut: moved,
+      awaitingRoom: false,
+      relaunched: false,
+      scope: { scope: 'a', account: { key: 'a', read: () => reading, refresh: () => false } },
+      hold: { cut: 'turn' },
+      demand: recordQuotaDemand({ provider: 'codex' }),
+      now,
+      roomAt: () => undefined
+    })
+
+  // Same-account cut stays held when an elapsed 100% window was stripped without a fresh poll.
+  expect(verdict(false, elapsedSpent, 'weekly').resetsAt).toBe(resetsAt)
+  // Moved cuts are outside the same-account elapsed-spent guard.
+  expect(verdict(true, elapsedSpent, 'weekly').resetsAt).toBe(readAt)
+  // Pure credits cuts never clear from percentage buckets alone; non-spent elapsed windows do.
+  const open = { ...elapsedSpent, session: usageWindow(10, 300, now - MINUTE) }
+  expect(verdict(false, open, 'credits').resetsAt).toBe(resetsAt)
+  expect(verdict(false, open, 'weekly').resetsAt).toBe(readAt)
+
+  // Hydrated Antigravity readings never recover a group.
+  const agyHydrated: ProviderRateLimits = {
+    provider: 'antigravity',
+    status: 'ok',
+    error: null,
+    updatedAt: readAt,
+    session: null,
+    weekly: null,
+    usageMetadata: { hydrated: true },
+    buckets: [{ ...usageWindow(10, 10_080, resetsAt), id: 'gemini-weekly', name: 'Gemini' }]
+  }
+  const agyVerdict = accountHoldVerdict({
+    cut: { turnItemId: 'turn', turnEndedAt: STOPPED_AT, resetsAt, chain: 0 },
+    movedCut: false,
+    awaitingRoom: false,
+    relaunched: false,
+    scope: { scope: 'a', earlyReading: () => agyHydrated },
+    hold: { cut: 'turn' },
+    demand: recordQuotaDemand({ provider: 'antigravity' }, 'gemini'),
+    now,
+    roomAt: () => undefined
+  })
+  expect(agyVerdict.resetsAt).toBe(resetsAt)
+  expect(agyVerdict.early).toBeUndefined()
+})

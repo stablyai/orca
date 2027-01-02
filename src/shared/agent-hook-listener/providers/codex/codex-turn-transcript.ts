@@ -160,7 +160,7 @@ export function codexUsageLimitFromSnapshot(
     minutes,
     resetsAt:
       (typeof resetsAt === 'number' ? usageLimitResetsAt(resetsAt * 1000, at) : undefined) ??
-      (count === 1 ? textReset : undefined)
+      (spent.length === 1 ? textReset : undefined)
   }))
   const blockers = credits
     ? [...windowsSpent, { provider: 'codex', scope: 'credits' }]

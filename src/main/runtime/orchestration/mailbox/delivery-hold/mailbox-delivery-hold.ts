@@ -308,7 +308,11 @@ function describeFailedTurnHold(recipient: string, limit: UsageLimitHold | undef
     return `Queued. ${recipient}'s last turn failed; delivery waits until a person continues the chat.`
   }
   if (limit.state === 'scheduled') {
-    const at = formatUsageLimitResetClock(limit.switchResetAt ?? limit.continueAt ?? limit.resetsAt)
+    const scheduledAt = limit.switchResetAt ?? limit.continueAt ?? limit.resetsAt
+    if (scheduledAt <= Date.now()) {
+      return `Queued. ${recipient} stopped at its usage limit; Orca is about to continue it, then delivers this.`
+    }
+    const at = formatUsageLimitResetClock(scheduledAt)
     return `Queued. ${recipient} stopped at its usage limit; Orca continues it at ${at}, then delivers this.`
   }
   if (limit.state === 'off' && limit.off === 'asleep') {

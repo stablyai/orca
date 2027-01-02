@@ -28,6 +28,7 @@ export type UsageLimitAccountHold = {
   heldUntil?: number
   unknownReset?: boolean
   spentSeenAt?: number
+  roomAt?: number
   refreshedFor?: number
   bootstrapSince?: { reset: number; at: number }
 }
@@ -151,7 +152,8 @@ function recoveredGroup(
     unnamedTry &&
     reading?.provider === 'antigravity' &&
     reading.error === null &&
-    demand &&
+    !reading.usageMetadata?.hydrated &&
+    demand !== undefined &&
     demandEval.antigravityGroupRecovered(
       reading,
       withoutResetWindows(reading, now),
@@ -161,6 +163,92 @@ function recoveredGroup(
     ) &&
     (!next || next.scope === 'unknown' || demandEval.demandReadingShowsRoom(reading, next, now))
   )
+}
+
+function resolveFreshRoom(args: {
+  cut: UsageLimitHoldCut
+  movedCut: boolean
+  relaunched: boolean
+  sameAccountRoom: boolean
+  agyRecovered: boolean
+  reading: ProviderRateLimits | null | undefined
+  currentReading: ProviderRateLimits | null | undefined
+  demand: demandEval.AccountQuotaDemand | undefined
+  fresh: (since: number) => boolean
+  now: number
+}): number | undefined {
+  const { cut, movedCut, relaunched, sameAccountRoom, agyRecovered } = args
+  const { reading, currentReading, demand, fresh, now } = args
+  if (
+    relaunched ||
+    (!movedCut && !sameAccountRoom) ||
+    !currentReading ||
+    !fresh(cut.turnEndedAt ?? Number.NEGATIVE_INFINITY) ||
+    now - currentReading.updatedAt > NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS
+  ) {
+    return undefined
+  }
+  const elapsedSpent =
+    !movedCut &&
+    reading != null &&
+    reading !== currentReading &&
+    demandEval.demandReadingSpentUntil(reading, demand) !== undefined
+  if (elapsedSpent) {
+    return undefined
+  }
+  return agyRecovered || demandEval.demandReadingShowsRoom(currentReading, demand, now)
+    ? currentReading.updatedAt
+    : undefined
+}
+
+function reconcileSameAccountRoomLatch(args: {
+  hold: UsageLimitAccountHold
+  movedCut: boolean
+  relaunched: boolean
+  namedRoom: boolean
+  freshRoom: number | undefined
+  reading: ProviderRateLimits | null | undefined
+  spentUntil: number | null | undefined
+}): number | undefined {
+  const { hold, movedCut, relaunched, namedRoom, freshRoom, reading, spentUntil } = args
+  if (movedCut || relaunched) {
+    hold.roomAt = undefined
+    return undefined
+  }
+  const spentAgain =
+    hold.roomAt !== undefined &&
+    reading?.status === 'ok' &&
+    reading.usageMetadata?.source !== 'live-session' &&
+    !reading.usageMetadata?.hydrated &&
+    reading.updatedAt > hold.roomAt &&
+    spentUntil !== undefined
+  if (spentAgain) {
+    hold.roomAt = undefined
+  }
+  if (namedRoom && freshRoom !== undefined) {
+    hold.roomAt ??= freshRoom
+  }
+  return hold.roomAt
+}
+
+function earlyRoomKind(args: {
+  roomReleases: boolean
+  sameAccountRoom: boolean
+  namedRoom: boolean
+  latchedRoom: number | undefined
+  relaunched: boolean
+  resetFromSwitch: boolean | undefined
+  now: number
+  cutResetsAt: number
+}): 'named' | 'unnamed' | undefined {
+  const { roomReleases, sameAccountRoom, namedRoom, latchedRoom } = args
+  if (!roomReleases || args.relaunched || args.resetFromSwitch || args.now >= args.cutResetsAt) {
+    return undefined
+  }
+  if (latchedRoom !== undefined || (sameAccountRoom && namedRoom)) {
+    return 'named'
+  }
+  return sameAccountRoom ? 'unnamed' : undefined
 }
 
 export function accountHoldVerdict({
@@ -195,7 +283,7 @@ export function accountHoldVerdict({
   const dk = demand ? `${demand.provider}:${demand.scope}:${demand.integration ?? ''}` : undefined
   if (dk !== undefined && hold.demand !== undefined && hold.demand !== dk) {
     hold.heldUntil = hold.unknownReset = hold.spentSeenAt = hold.refreshedFor = undefined
-    hold.bootstrapSince = undefined
+    hold.bootstrapSince = hold.roomAt = undefined
   }
   hold.demand = dk ?? hold.demand
   const account = scope?.account
@@ -280,7 +368,7 @@ export function accountHoldVerdict({
   const sameAccountRoom =
     !movedCut &&
     cut.turnEndedAt !== undefined &&
-    currentReading &&
+    currentReading != null &&
     currentReading.updatedAt >
       Math.max(cut.turnEndedAt, hold.spentSeenAt ?? Number.NEGATIVE_INFINITY) &&
     (agyRecovered ||
@@ -288,15 +376,28 @@ export function accountHoldVerdict({
       likelyWindowRecovered(cut, reading, currentReading, unnamedTry) ||
       deadlineOnlyStopRecovered(cut, cut.turnEndedAt, currentReading, account?.redeemedAt))
   // Room too old to schedule from never replaces the reset; the normal reading wait asks again.
-  const room =
-    !relaunched &&
-    (movedCut || sameAccountRoom) &&
-    currentReading &&
-    fresh(cut.turnEndedAt ?? Number.NEGATIVE_INFINITY) &&
-    now - currentReading.updatedAt <= NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS &&
-    (agyRecovered || demandEval.demandReadingShowsRoom(currentReading, demand, now))
-      ? currentReading.updatedAt
-      : roomAt(account?.key, reading, demand)
+  const freshRoom = resolveFreshRoom({
+    cut,
+    movedCut,
+    relaunched,
+    sameAccountRoom,
+    agyRecovered,
+    reading,
+    currentReading,
+    demand,
+    fresh,
+    now
+  })
+  const latchedRoom = reconcileSameAccountRoomLatch({
+    hold,
+    movedCut,
+    relaunched,
+    namedRoom,
+    freshRoom,
+    reading,
+    spentUntil
+  })
+  const room = latchedRoom ?? freshRoom ?? roomAt(account?.key, reading, demand)
   // Room read since a relaunch outranks any earlier spending, as it does for a resetless cut.
   if (relaunched && room !== undefined) {
     hold.unknownReset = false
@@ -316,6 +417,16 @@ export function accountHoldVerdict({
     }
     waitFrom = Math.max(waitFrom, hold.bootstrapSince.at)
   }
+  const early = earlyRoomKind({
+    roomReleases,
+    sameAccountRoom,
+    namedRoom,
+    latchedRoom,
+    relaunched,
+    resetFromSwitch: cut.resetFromSwitch,
+    now,
+    cutResetsAt: cut.resetsAt
+  })
   return {
     resetsAt,
     unknownReset: hold.unknownReset === true,
@@ -329,9 +440,7 @@ export function accountHoldVerdict({
       namedRoom && !movedCut && !relaunched
         ? staleRefusalAt(cut, currentReading, demand, now)
         : undefined,
-    ...(roomReleases && sameAccountRoom && !relaunched && !cut.resetFromSwitch && now < cut.resetsAt
-      ? { early: namedRoom ? 'named' : 'unnamed' }
-      : {})
+    ...(early ? { early } : {})
   }
 }
 
