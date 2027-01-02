@@ -3917,6 +3917,7 @@
           "90d129b48b": "Dossier ajouté",
           "8bb3ad7935": "Projet ajouté",
           "a8e4b3af5b": "Projet déjà ajouté",
+          "folderInAddedProject": "« {{folder}} » fait partie du projet « {{project}} ».",
           "6d3318e813": "Échec de l'import des dépôts",
           "3be0f7df04": "Impossible d'ouvrir le dossier sur le runtime sélectionné",
           "15cf5319ec": "{{path}} a été vérifié sur {{hostName}}, mais cet hôte n'a pas signalé de dossier exploitable.",

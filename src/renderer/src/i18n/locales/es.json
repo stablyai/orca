@@ -3133,6 +3133,7 @@
           "90d129b48b": "Carpeta agregada",
           "8bb3ad7935": "Proyecto agregado",
           "a8e4b3af5b": "Proyecto ya agregado",
+          "folderInAddedProject": "«{{folder}}» forma parte del proyecto «{{project}}».",
           "6d3318e813": "No se pudieron importar repositorios",
           "3be0f7df04": "No se puede abrir la carpeta en el host seleccionado",
           "15cf5319ec": "{{path}} se verificó en {{hostName}}, pero ese host no reportó ninguna carpeta utilizable.",
