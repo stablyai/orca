@@ -10,12 +10,13 @@ vi.mock('node:os', async (importOriginal) => {
   return { ...actual, homedir: () => home.dir || actual.homedir() }
 })
 import { _resetSecretStoreForTests, setSecretStore } from '#shared/secure-storage/secret-store'
-import type { JiraCollectionResult, JiraIssue, JiraSite } from '#shared/jira/jira-types'
+import type { JiraIssue, JiraSite, JiraSiteSelection } from '#shared/jira/jira-types'
 import { IssueKey, ListIssues, SearchIssues } from '#shared/rpc-contract/jira/jira-params'
 import { setJiraFetchTransport } from './authenticated-request'
 import { getStatus } from './client'
 import { getSiteId } from './site-identity'
 import { saveToken, writeSiteFile } from './site-credential-store'
+import type { IpcHandleListener } from '../ipc/lazy-ipc-handle-group'
 import { registerJiraHandlers } from '../ipc/jira/register-handlers'
 import { RuntimeJiraCommands } from '../runtime/integrations/jira/runtime-jira-commands'
 import { JIRA_METHODS } from '../runtime/rpc/methods/integrations/jira/jira'
@@ -53,8 +54,8 @@ function makeRawIssue(slug: string, n: number) {
 }
 
 async function seedSites(
-  specs: { slug: string; token: string | 'corrupt' }[],
-  selectedSiteId: string | 'all' = 'all'
+  specs: { slug: string; token: string }[],
+  selectedSiteId: JiraSiteSelection = 'all'
 ): Promise<JiraSite[]> {
   const sub = await mkdtemp(join(workHome, 'reg-'))
   home.dir = sub
@@ -83,13 +84,21 @@ async function seedSites(
 }
 
 function getIpcHandlers() {
-  const map = new Map<string, (event: unknown, args?: unknown) => Promise<unknown>>()
+  const map = new Map<string, IpcHandleListener>()
   registerJiraHandlers({
-    handle: (channel: string, fn: (event: unknown, args?: unknown) => Promise<unknown>) => {
+    handle: (channel, fn) => {
       map.set(channel, fn)
     }
-  } as never)
-  return map
+  })
+  return {
+    get: (channel: string) => {
+      const fn = map.get(channel)
+      return fn
+        ? (event: unknown, args?: unknown): Promise<unknown> =>
+            Promise.resolve(Reflect.apply(fn, undefined, [event, args]))
+        : undefined
+    }
+  }
 }
 
 function getRpcHandler(name: string) {
@@ -97,11 +106,15 @@ function getRpcHandler(name: string) {
   if (!found) {
     throw new Error(`Missing RPC method ${name}`)
   }
-  return found.handler as (
-    params: unknown,
-    context: unknown,
-    emit?: (event: unknown) => void
-  ) => Promise<unknown>
+  return (params: unknown, context: unknown, emit?: (event: unknown) => void): Promise<unknown> =>
+    Promise.resolve(Reflect.apply(found.handler, undefined, [params, context, emit]))
+}
+
+function makeRuntime(): RuntimeJiraCommands {
+  return new RuntimeJiraCommands({
+    getSettings: () => ({}),
+    getAgentEnvironment: () => undefined
+  })
 }
 
 beforeAll(async () => {
@@ -160,25 +173,28 @@ it('preserves legacy arrays when reportUnreadableSites is omitted and reports pe
   })
 
   const ipc = getIpcHandlers()
-  const runtime = new RuntimeJiraCommands({} as never)
+  const runtime = makeRuntime()
   const rpcList = getRpcHandler('jira.listIssues')
   const rpcSearch = getRpcHandler('jira.searchIssues')
 
-  const legacyList = (await ipc.get('jira:listIssues')!(
+  const legacyList = await ipc.get('jira:listIssues')!(
     {},
     { filter: 'assigned', limit: 30, siteId: 'all' }
-  )) as JiraIssue[]
-  const legacySearch = (await rpcSearch(
+  )
+  const legacySearch = await rpcSearch(
     SearchIssues.parse({ jql: 'project = H', limit: 30, siteId: 'all' }),
     { runtime }
-  )) as JiraIssue[]
+  )
 
   expect(Array.isArray(legacyList)).toBe(true)
   expect(Array.isArray(legacySearch)).toBe(true)
-  expect(legacyList.map((issue) => issue.key)).toEqual(['HEALTHY-2', 'HEALTHY-1'])
+  expect(Array.isArray(legacyList) ? legacyList.map((issue: JiraIssue) => issue.key) : []).toEqual([
+    'HEALTHY-2',
+    'HEALTHY-1'
+  ])
   expect(legacySearch).toEqual(legacyList)
 
-  const optedList = (await rpcList(
+  const optedList = await rpcList(
     ListIssues.parse({
       filter: 'assigned',
       limit: 30,
@@ -186,27 +202,29 @@ it('preserves legacy arrays when reportUnreadableSites is omitted and reports pe
       reportUnreadableSites: true
     }),
     { runtime }
-  )) as JiraCollectionResult<JiraIssue>
-  const optedSearch = (await ipc.get('jira:searchIssues')!(
+  )
+  const optedSearch = await ipc.get('jira:searchIssues')!(
     {},
     { jql: 'project = H', limit: 30, siteId: 'all', reportUnreadableSites: true }
-  )) as JiraCollectionResult<JiraIssue>
+  )
 
   for (const reply of [optedList, optedSearch]) {
-    expect(reply.items).toEqual(legacyList)
-    expect(reply.errors).toEqual([
-      {
-        siteId: unreadable.id,
-        siteHost: 'unreadable.example.test',
-        message:
-          'Could not decrypt saved Jira credential. Approve Keychain access or reconnect Jira.'
-      },
-      {
-        siteId: refused.id,
-        siteHost: 'refused.example.test',
-        message: 'Error 401: Unauthorized'
-      }
-    ])
+    expect(reply).toEqual({
+      items: legacyList,
+      errors: [
+        {
+          siteId: unreadable.id,
+          siteHost: 'unreadable.example.test',
+          message:
+            'Could not decrypt saved Jira credential. Approve Keychain access or reconnect Jira.'
+        },
+        {
+          siteId: refused.id,
+          siteHost: 'refused.example.test',
+          message: 'Error 401: Unauthorized'
+        }
+      ]
+    })
     const wire = JSON.stringify(reply)
     expect(wire).not.toContain('tok-')
     expect(wire).not.toContain('@refused.example.test')
@@ -274,7 +292,7 @@ it('rejects opted-in total failures (preferring 400, then operational, then logi
 
   // No saved sites: opted-in reads reject for 'all' and omitted selection; blank search and legacy calls keep existing behavior.
   await seedSites([])
-  const runtime = new RuntimeJiraCommands({} as never)
+  const runtime = makeRuntime()
   const rpcGet = getRpcHandler('jira.getIssue')
   const rpcGetStream = getRpcHandler('jira.getIssueStream')
 
@@ -321,7 +339,7 @@ it('distinguishes a real 404 from a failed single-issue read across getIssue and
     { slug: 'det-a', token: 'tok-a' },
     { slug: 'det-b', token: 'tok-b' }
   ])
-  const runtime = new RuntimeJiraCommands({} as never)
+  const runtime = makeRuntime()
   const rpcGet = getRpcHandler('jira.getIssue')
   const rpcGetStream = getRpcHandler('jira.getIssueStream')
 
