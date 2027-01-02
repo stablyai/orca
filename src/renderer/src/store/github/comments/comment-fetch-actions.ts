@@ -9,11 +9,13 @@ import {
   nextProviderRequestId,
   ownsInflightRequest,
   pendingPRCommentReactions,
+  pendingReviewThreadResolutions,
   type PRCommentReactionChange
 } from '../requests/request-coordination'
 import { mergePRCommentIntoList } from './pr-comment-cache'
 import { keepKnownReviewThreads } from '#shared/github/comments/keep-known-review-threads'
 import { setReactionOnSubject } from '@/lib/source-control/review/comments/pr-comment-reactions'
+import { markPRCommentThreadResolved } from '@/lib/source-control/review/comments/pr-comment-thread-resolution'
 import { findRepoForGitHubOwner } from '../repositories/repository-routing'
 import { hostedReviewOwnerIpcArgs } from '../../slices/hosted-review/hosted-review-cache-state'
 import {
@@ -111,6 +113,7 @@ export const createCommentFetchActions = (
           const replacement = await inflightCommentsRequests.get(cacheKey)?.promise
           return get().commentsCache[cacheKey]?.data ?? replacement ?? null
         }
+        const readThreadIds = new Set(comments.map((comment) => comment.threadId))
         comments = keepKnownReviewThreads(comments, get().commentsCache[cacheKey]?.data ?? [])
         if (postedComments.length > 0) {
           const currentById = new Map(
@@ -131,6 +134,16 @@ export const createCommentFetchActions = (
         }
         for (const patch of patches) {
           comments = patch(comments)
+        }
+        for (const pending of pendingReviewThreadResolutions) {
+          if (pending.cacheKey === cacheKey) {
+            if (readThreadIds.has(pending.threadId)) {
+              pending.readResolved = comments.find(
+                (comment) => comment.threadId === pending.threadId
+              )?.isResolved
+            }
+            comments = markPRCommentThreadResolved(comments, pending.threadId, pending.resolved)
+          }
         }
         set((s) => ({
           commentsCache: withBoundedCacheEntry(s.commentsCache, cacheKey, {
