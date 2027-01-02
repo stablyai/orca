@@ -62,12 +62,16 @@ export function formatArtifactExpiryCompact(
     : formatUiRelativeTime(remainingMs, intlLocale)
 }
 
-export function artifactTypeLabel(item: ArtifactListItem, t: Translate = translate): string {
-  if (item.artifact.sourceContentType === 'text/markdown') {
+export function artifactContentTypeLabel(contentType: string, t: Translate = translate): string {
+  if (contentType === 'text/markdown') {
     return t('auto.components.artifacts.typeMarkdown', 'Markdown')
   }
-  if (item.artifact.sourceContentType === 'text/html') {
+  if (contentType === 'text/html') {
     return t('auto.components.artifacts.typeHtml', 'HTML')
   }
-  return item.artifact.sourceContentType
+  return contentType
+}
+
+export function artifactTypeLabel(item: ArtifactListItem, t: Translate = translate): string {
+  return artifactContentTypeLabel(item.artifact.sourceContentType, t)
 }
