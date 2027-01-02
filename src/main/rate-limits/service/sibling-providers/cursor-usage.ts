@@ -3,19 +3,7 @@ import type {
   ProviderRateLimits
 } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { SiblingProviderHost } from './sibling-provider-host'
-
-function hasKnownProvenanceChange(
-  previous: ProviderRateLimits | null,
-  fresh: ProviderRateLimits
-): boolean {
-  const previousProvenance = previous?.usageMetadata?.authProvenance
-  const freshProvenance = fresh.usageMetadata?.authProvenance
-  return (
-    previousProvenance !== undefined &&
-    freshProvenance !== undefined &&
-    previousProvenance !== freshProvenance
-  )
-}
+import { hasKnownProvenanceChange } from '../service-result-policy'
 
 export class CursorUsage {
   // Async Keychain/desktop DB probing belongs in fetch cycles, never synchronous construction.

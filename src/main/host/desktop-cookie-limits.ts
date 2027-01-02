@@ -87,9 +87,9 @@ export async function readCookieLimits(params: unknown, signal: AbortSignal): Pr
   }
   const { fetchCursorSessionLimits } =
     await import('../rate-limits/providers/cursor/cursor-fetcher')
-  const { source, token, proxy } = reading
+  const { source, token, teamId, proxy } = reading
   const reply = await fetchCursorSessionLimits(
-    { source, token },
+    { source, token, ...(teamId ? { teamId } : {}) },
     { networkProxySettings: proxy, signal }
   ).catch(() => {
     throw new Error('Cursor usage request failed')

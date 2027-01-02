@@ -44,6 +44,8 @@ export function hasKnownProvenanceChange(
   const previousSlot =
     previous?.usageMetadata?.readingAccount ?? previous?.usageMetadata?.attemptedAccount
   const freshSlot = fresh.usageMetadata?.attemptedAccount
+  const previousTeam = previous?.usageMetadata?.teamProvenance
+  const attemptedTeam = fresh.usageMetadata?.attemptedTeamProvenance
   const refusedDistro = wslNotRunningRefusalDistro(fresh.error)
   return (
     (previousLogin !== undefined && freshLogin !== undefined && previousLogin !== freshLogin) ||
@@ -63,7 +65,8 @@ export function hasKnownProvenanceChange(
       previousSlot.wslDistro?.toLowerCase() !== refusedDistro) ||
     (previousSlot !== undefined &&
       freshSlot !== undefined &&
-      !isSameUsageSlot(previousSlot, freshSlot))
+      !isSameUsageSlot(previousSlot, freshSlot)) ||
+    (previousTeam !== undefined && attemptedTeam !== undefined && previousTeam !== attemptedTeam)
   )
 }
 

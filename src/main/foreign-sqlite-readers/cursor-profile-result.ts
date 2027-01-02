@@ -5,6 +5,7 @@ export type CursorDesktopProfile = {
   email: string | null
   membershipType: string | null
   subscriptionStatus: string | null
+  teamId: string | null
 }
 
 export type CursorDesktopProfileReadResult =
@@ -18,6 +19,11 @@ export function cursorProfileReadFailure(): CursorDesktopProfileReadResult {
 
 function isNullableString(value: unknown): value is string | null {
   return value === null || typeof value === 'string'
+}
+
+// Missing teamId is a reader that has not restarted; a wrong type is not.
+function isOptionalNullableString(value: unknown): value is string | null | undefined {
+  return value === undefined || isNullableString(value)
 }
 
 // Validate structured-clone replies at the worker boundary.
@@ -34,16 +40,24 @@ export function parseCursorProfileReadResult(
     return { status: 'error', error: value.error }
   }
   if (value.status === 'ok' && isPlainRecord(value.profile)) {
-    const { accessToken, email, membershipType, subscriptionStatus } = value.profile
+    const { accessToken, email, membershipType, subscriptionStatus, teamId } = value.profile
     if (
       isNullableString(accessToken) &&
       isNullableString(email) &&
       isNullableString(membershipType) &&
-      isNullableString(subscriptionStatus)
+      isNullableString(subscriptionStatus) &&
+      isOptionalNullableString(teamId)
     ) {
       return {
         status: 'ok',
-        profile: { accessToken, email, membershipType, subscriptionStatus }
+        profile: {
+          accessToken,
+          email,
+          membershipType,
+          subscriptionStatus,
+          // Optional so a reader that has not restarted still yields a profile.
+          teamId: teamId ?? null
+        }
       }
     }
   }

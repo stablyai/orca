@@ -201,6 +201,18 @@ export function mapCursorUsageSummary(summary: CursorUsageSummary): CursorUsageM
   }
 }
 
+/** A missing bound stays usable; a supplied one must already have started or not yet ended. */
+function partialPeriodBoundUsable(value: unknown, nowMs: number, bound: 'start' | 'end'): boolean {
+  if (value == null) {
+    return true
+  }
+  const ms = parseCursorTimestampMs(value)
+  if (ms === null || !Number.isFinite(new Date(ms).getTime())) {
+    return false
+  }
+  return bound === 'start' ? nowMs >= ms : nowMs < ms
+}
+
 function cursorPeriod(start: unknown, end: unknown): { startMs: number; endMs: number } | null {
   const startMs = parseCursorTimestampMs(start)
   const endMs = parseCursorTimestampMs(end)
@@ -235,10 +247,23 @@ export function mapCursorCurrentPeriodUsage(payload: unknown): CursorCurrentPeri
     : null
 }
 
+/** usage-summary lags for a team limit or an overall-only pool, not a normal enabled plan. */
+export function isCursorTeamLimitedSummary(summary: CursorUsageSummary): boolean {
+  const usage = summary.individualUsage
+  if (usage?.plan?.enabled === true) {
+    return false
+  }
+  const limitType = summary.limitType
+  if (typeof limitType === 'string' && limitType.trim() === 'team') {
+    return true
+  }
+  return usage?.overall?.enabled === true
+}
+
 /** The dashboard's current monthly meter, or null unless it is usable at `nowMs`. */
 export function mapCursorUsageStatus(
   payload: unknown,
-  summaryMonthly: RateLimitWindow,
+  summaryMonthly: RateLimitWindow | null,
   nowMs: number
 ): RateLimitWindow | null {
   const parsed = cursorUsageStatusSchema.safeParse(payload)
@@ -252,8 +277,21 @@ export function mapCursorUsageStatus(
     return null
   }
   const usedPercent = clampPercent((usedCents / limitCents) * 100)
-  if (monthly.periodStart == null && monthly.resetsAt == null) {
-    return { ...summaryMonthly, usedPercent }
+  if (monthly.periodStart == null || monthly.resetsAt == null) {
+    if (
+      !partialPeriodBoundUsable(monthly.periodStart, nowMs, 'start') ||
+      !partialPeriodBoundUsable(monthly.resetsAt, nowMs, 'end')
+    ) {
+      return null
+    }
+    return summaryMonthly
+      ? { ...summaryMonthly, usedPercent }
+      : {
+          usedPercent,
+          windowMinutes: MONTHLY_WINDOW_MINUTES,
+          resetsAt: null,
+          resetDescription: null
+        }
   }
   const period = cursorPeriod(monthly.periodStart, monthly.resetsAt)
   if (!period || nowMs < period.startMs || nowMs >= period.endMs) {

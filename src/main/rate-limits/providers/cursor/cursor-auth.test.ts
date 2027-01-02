@@ -84,7 +84,8 @@ function ideProfile(accessToken: string) {
       accessToken,
       email: 'ide@example.com',
       membershipType: 'ultra',
-      subscriptionStatus: 'active'
+      subscriptionStatus: 'active',
+      teamId: null
     }
   })
 }
@@ -238,4 +239,49 @@ it('decrypts cursor-safe-storage:v1: IDE tokens on macOS and Linux (#37785)', as
     session: { source: 'desktop', token: { raw: jwt } }
   })
   expect(vi.mocked(runProcess)).not.toHaveBeenCalled()
+})
+
+it('uses the CLI active team, not the default membership team', async () => {
+  writeFileSync(join(dir, 'auth.json'), JSON.stringify({ accessToken: jwt }))
+  writeFileSync(
+    join(dir, 'cli-config.json'),
+    JSON.stringify({ authInfo: { authId: 'auth0|user_1', activeTeamId: 42, teamId: 7 } })
+  )
+
+  expect(await readCursorAuthSession(desktopSessionOptions())).toMatchObject({
+    status: 'ok',
+    session: { source: 'cli', teamId: '42' }
+  })
+})
+
+it('ignores a CLI team that belongs to a different auth id', async () => {
+  writeFileSync(join(dir, 'auth.json'), JSON.stringify({ accessToken: jwt }))
+  writeFileSync(
+    join(dir, 'cli-config.json'),
+    JSON.stringify({ authInfo: { authId: 'auth0|user_other', activeTeamId: 42, teamId: 7 } })
+  )
+
+  expect(await readCursorAuthSession(desktopSessionOptions())).toMatchObject({
+    status: 'ok',
+    session: { source: 'cli', teamId: null }
+  })
+})
+
+it('keeps the IDE cached team on the session used for usage reads', async () => {
+  ideProfile(jwt)
+  vi.mocked(readCursorDesktopProfile).mockResolvedValue({
+    status: 'ok',
+    profile: {
+      accessToken: jwt,
+      email: 'ide@example.com',
+      membershipType: 'enterprise',
+      subscriptionStatus: 'active',
+      teamId: '42'
+    }
+  })
+
+  expect(await readCursorAuthSession(desktopSessionOptions())).toMatchObject({
+    status: 'ok',
+    session: { source: 'desktop', teamId: '42' }
+  })
 })

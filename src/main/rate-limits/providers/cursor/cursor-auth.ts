@@ -34,6 +34,7 @@ export type CursorIdentity = {
   displayName: string | null
   membershipType: string | null
   subscriptionStatus: string | null
+  teamId: string | null
 }
 
 export type CursorAuthSession = CursorIdentity & {
@@ -54,16 +55,36 @@ const EMPTY_IDENTITY: CursorIdentity = {
   email: null,
   displayName: null,
   membershipType: null,
-  subscriptionStatus: null
+  subscriptionStatus: null,
+  teamId: null
 }
 
 function nonEmpty(value: unknown): string | null {
   return typeof value === 'string' && value.trim().length > 0 ? value.trim() : null
 }
 
+function cursorTeamId(value: unknown): string | null {
+  const numeric =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string' && value.trim()
+        ? Number(value)
+        : Number.NaN
+  return Number.isSafeInteger(numeric) && numeric > 0 ? String(numeric) : null
+}
+
 const cliConfigSchema = lazyZodSchema(() =>
   z.object({
-    authInfo: z.object({ email: z.unknown(), displayName: z.unknown() }).partial().optional()
+    authInfo: z
+      .object({
+        email: z.unknown(),
+        displayName: z.unknown(),
+        teamId: z.unknown(),
+        activeTeamId: z.unknown(),
+        authId: z.unknown()
+      })
+      .partial()
+      .optional()
   })
 )
 
@@ -74,7 +95,8 @@ const cliAuthFileSchema = lazyZodSchema(() =>
 
 /** `cli-config.json` carries the signed-in identity for keychain-backed CLI sessions. */
 export async function readCursorCliIdentity(
-  configPath = getCursorCliConfigPath()
+  configPath = getCursorCliConfigPath(),
+  tokenSubject?: string
 ): Promise<CursorIdentity> {
   try {
     const parsed = cliConfigSchema.safeParse(
@@ -83,10 +105,18 @@ export async function readCursorCliIdentity(
     if (!parsed.success) {
       return { ...EMPTY_IDENTITY }
     }
+    const authInfo = parsed.data.authInfo
+    const authId = nonEmpty(authInfo?.authId)
+    // A team id is only for the account whose authId matches this token.
+    const teamId =
+      tokenSubject && authId === tokenSubject
+        ? (cursorTeamId(authInfo?.activeTeamId) ?? cursorTeamId(authInfo?.teamId))
+        : null
     return {
       ...EMPTY_IDENTITY,
-      email: nonEmpty(parsed.data.authInfo?.email),
-      displayName: nonEmpty(parsed.data.authInfo?.displayName)
+      email: nonEmpty(authInfo?.email),
+      displayName: nonEmpty(authInfo?.displayName),
+      teamId
     }
   } catch {
     return { ...EMPTY_IDENTITY }
@@ -228,7 +258,8 @@ function desktopIdentity(profile: CursorDesktopProfile): CursorIdentity {
     email: profile.email,
     displayName: null,
     membershipType: profile.membershipType,
-    subscriptionStatus: profile.subscriptionStatus
+    subscriptionStatus: profile.subscriptionStatus,
+    teamId: profile.teamId ?? null
   }
 }
 
@@ -290,7 +321,14 @@ export async function readCursorAuthSession(
   }
   if (keychainRead.status === 'ok') {
     const session = takeLive(
-      sessionFrom(keychainRead.token, 'keychain', await readCursorCliIdentity(cliConfigPath))
+      sessionFrom(
+        keychainRead.token,
+        'keychain',
+        await readCursorCliIdentity(
+          cliConfigPath,
+          parseCursorSessionToken(keychainRead.token)?.subject
+        )
+      )
     )
     if (session) {
       return { status: 'ok', session }
@@ -306,7 +344,11 @@ export async function readCursorAuthSession(
     errors.push(cliRead.error)
   } else if (cliRead.status === 'ok') {
     const session = takeLive(
-      sessionFrom(cliRead.token, 'cli', await readCursorCliIdentity(cliConfigPath))
+      sessionFrom(
+        cliRead.token,
+        'cli',
+        await readCursorCliIdentity(cliConfigPath, parseCursorSessionToken(cliRead.token)?.subject)
+      )
     )
     if (session) {
       return { status: 'ok', session }

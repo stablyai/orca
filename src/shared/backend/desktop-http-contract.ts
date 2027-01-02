@@ -92,6 +92,8 @@ export const DesktopUsageReadingSchema = lazyZodSchema(() =>
         subject: z.string(),
         expiresAtMs: z.number().nullable()
       }),
+      // Nullish so an older desktop still parses a reading that omits the team selector.
+      teamId: z.string().nullish(),
       proxy: proxySettings()
     })
   ])
