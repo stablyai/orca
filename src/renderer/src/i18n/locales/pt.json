@@ -29184,7 +29184,7 @@
       "linear": {
         "disconnectFailed": "Não foi possível desconectar o Linear.",
         "updateHostToChange": "Atualize o Orca em {{host}} para alterar o acesso ao Linear por aqui.",
-        "savedListUnread": "Não foi possível ler os workspaces do Linear salvos."
+        "savedListUnread": "Não foi possível ler os espaços de trabalho do Linear salvos."
       },
       "jira": {
         "disconnectFailed": "Não foi possível desconectar o Jira.",
