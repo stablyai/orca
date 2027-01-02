@@ -15,7 +15,10 @@ import {
   REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_FRAME_BYTES,
   REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES
 } from '#shared/remote-runtime/remote-runtime-memory-limits'
-import { encodePacedPart, type PacedLane } from '#shared/remote-runtime/e2ee/paired-e2ee-paced-frame'
+import {
+  encodePacedPart,
+  type PacedLane
+} from '#shared/remote-runtime/e2ee/paired-e2ee-paced-frame'
 import type { MobileE2EEDeliveryWindow } from './mobile-e2ee-delivery-window'
 import type {
   MobileE2EEOutboundMemoryBudget,
