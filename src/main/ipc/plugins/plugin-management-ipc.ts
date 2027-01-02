@@ -11,6 +11,7 @@ import {
 } from '../../plugins/installation/plugin-install'
 import { revokePluginConsent } from '../../plugins/activation/plugin-enablement'
 import { pluginInstallMove } from '../../plugins/cli/plugin-cli-install'
+import { serializePluginMutation } from '../../plugins/installation/plugin-mutation-queue'
 import { uninstallInstalledPlugin } from '../../plugins/installation/plugin-uninstall'
 import { assertTeamAllowsUncatalogedPlugin } from '../../plugins/installation/plugin-team-install-policy'
 import { readApprovedPluginNewFileTemplate } from '../../plugins/contributions/plugin-new-file-template'
@@ -142,15 +143,18 @@ export function registerPluginManagementHandlers(
             })
       const { from, approval } = revoked
       if (!result.ok && from && approval) {
-        const { plugins } = await readPluginLockfile(pluginsDir)
-        // A failed move keeps the approval only while the old source is still the recorded one.
-        if (isDeepStrictEqual(plugins[from.pluginKey], from)) {
-          const pluginConsents = normalizePluginConsents(store.getSettings().pluginConsents)
-          store.updateSettings(
-            { pluginConsents: { ...pluginConsents, [from.pluginKey]: approval } },
-            { notifyListeners: true }
-          )
-        }
+        // In the install queue, so a later uninstall or move cannot interleave with the put-back.
+        await serializePluginMutation(pluginsDir, async () => {
+          const { plugins } = await readPluginLockfile(pluginsDir)
+          // A failed move keeps the approval only while the old source is still the recorded one.
+          if (isDeepStrictEqual(plugins[from.pluginKey], from)) {
+            const pluginConsents = normalizePluginConsents(store.getSettings().pluginConsents)
+            store.updateSettings(
+              { pluginConsents: { ...pluginConsents, [from.pluginKey]: approval } },
+              { notifyListeners: true }
+            )
+          }
+        })
       }
     } finally {
       // Outside the install queue, as applying waits on the plugin service queue.
