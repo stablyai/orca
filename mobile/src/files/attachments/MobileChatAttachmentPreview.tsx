@@ -7,8 +7,8 @@ import {
   useStableMobileChatAttachmentReader
 } from './mobile-chat-attachment-read'
 import { useState, useEffect, useCallback } from 'react'
-import { Text, View } from 'react-native'
-import { ChevronLeft, Copy, RotateCw } from 'lucide-react-native'
+import { Pressable, Text, View } from 'react-native'
+import { ChevronLeft } from 'lucide-react-native'
 import { NavBar } from '../../components/nav-bar/NavBar'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { AttachmentTextScrollView } from './AttachmentTextScrollView'
@@ -22,6 +22,7 @@ import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { chatAttachmentPreviewStylesSheet } from '../preview/mobile-file-preview-styles'
 import type { MobileFilePreviewRouteParams } from '../preview/mobile-file-preview-route'
+import { pressedStyle } from '../../theme/mobile-theme'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { useRetryOnReadyResource } from '../preview/use-mobile-file-preview-load'
 
@@ -74,6 +75,21 @@ export function MobileChatAttachmentPreview({ params }: { params: MobileFilePrev
     }
   }
 
+  const action = (label: string, disabled: boolean, onActivate: () => void) => (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onActivate}
+      style={({ pressed }) => [
+        styles.textButton,
+        disabled && styles.saveButtonDisabled,
+        pressed && pressedStyle
+      ]}
+    >
+      <Text style={styles.meta}>{label}</Text>
+    </Pressable>
+  )
   return (
     <SafeAreaView edges={['bottom']} style={styles.container}>
       {/* The file preview's bar: back, then the attachment's name with its size under it. */}
@@ -100,24 +116,13 @@ export function MobileChatAttachmentPreview({ params }: { params: MobileFilePrev
                   size: source.size.toLocaleString(locale)
                 })
           }
-          trailing={
-            <>
-              <NavBarButton
-                icon={RotateCw}
-                accessibilityLabel={t('common.retry', 'Retry')}
-                disabled={busy}
-                onPress={retry}
-              />
-              <NavBarButton
-                icon={Copy}
-                accessibilityLabel={t('common.copy', 'Copy')}
-                disabled={busy || !smallCopy}
-                onPress={() => void copy()}
-              />
-            </>
-          }
         />
       </SafeAreaView>
+      <View style={styles.topBar}>
+        {action(t('common.copy', 'Copy'), busy || !smallCopy, () => void copy())}
+        {action(t('common.save', 'Save'), true, () => {})}
+        {action(t('common.retry', 'Retry'), busy, retry)}
+      </View>
       <Text style={styles.meta}>
         {smallCopy
           ? t('chat.textAttachmentPreview.saveUpdate', 'Save will be available in a phone update.')

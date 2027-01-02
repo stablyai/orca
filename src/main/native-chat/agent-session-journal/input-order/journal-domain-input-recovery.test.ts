@@ -240,6 +240,19 @@ it('requeues a proven-unrun linked attempt but never requeues an uncertain hando
   })
 })
 
+it('keeps a returned card out of automatic delivery when a crash interrupts its retry', () => {
+  const f = fixture()
+  f.seed('draft')
+  const input = { body: message('draft') }
+  f.admit('first', input, { messageId: 'draft', expect: 'waiting' })
+  f.dispatch({ clientMessageId: 'first', state: 'rejected', fence: 1, ...failure })
+  f.admit('retry', input, { messageId: 'draft', expect: 'returned' })
+  f.restart()
+  f.recover({ kind: 'hold-unsent', fence: 1, hold: { cause: 'hostRestarted' } }, f.head())
+  expect(f.card('draft')).toMatchObject({ state: 'returned', position: 3, body: input.body })
+  expect(f.attempt('retry')?.submission.dispatchState).toBe('rejected')
+})
+
 it('fronts current unlinked sends while preserving an explicit linked card and remains stable on reopen', () => {
   const f = fixture()
   f.seed('H')

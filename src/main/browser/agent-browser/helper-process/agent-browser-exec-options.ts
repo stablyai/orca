@@ -16,4 +16,5 @@ export type AgentBrowserExecOptions = {
   /** Runs even after a page dialog ended the command, to undo what an earlier step left. */
   afterInterruption?: boolean
   signal?: AbortSignal
+  onWarning?: (warning: string) => void
 }

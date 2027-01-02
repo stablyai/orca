@@ -1,5 +1,5 @@
 import * as Notifications from 'expo-notifications'
-import { ChevronLeft, CircleCheck, Download, ExternalLink } from 'lucide-react-native'
+import { ArrowLeft, CircleCheck, Download, ExternalLink } from 'lucide-react-native'
 import { useEffect, useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -10,7 +10,6 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../layout/responsive-layout'
 import { useBackClaim } from '../navigation/use-back-claim'
 import { openExternalLink } from '../platform/external-links/external-link'
-import { NavBarButton, NavBarButtonGroup } from '../components/nav-bar/NavBarButton'
 import { feedback, radii, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
@@ -128,13 +127,14 @@ export function AppMoveScreen() {
     >
       {cameFromPlay ? (
         <View style={styles.top}>
-          <NavBarButtonGroup>
-            <NavBarButton
-              icon={ChevronLeft}
-              accessibilityLabel={t('common.back', 'Back')}
-              onPress={returnToPlayScreen}
-            />
-          </NavBarButtonGroup>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('common.back', 'Back')}
+            style={({ pressed }) => [styles.back, pressed && styles.pressed]}
+            onPress={returnToPlayScreen}
+          >
+            <ArrowLeft size={24} color={colors.textPrimary} strokeWidth={2} />
+          </Pressable>
         </View>
       ) : null}
       <ScrollView
@@ -223,7 +223,14 @@ export function AppMoveScreen() {
 
 const stylesSheet = themedStyleSheet((colors) => ({
   root: { ...StyleSheet.absoluteFill, backgroundColor: colors.bgBase },
-  top: { height: 54, flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.lg },
+  top: { height: 52, flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.sm },
+  back: {
+    width: 44,
+    height: 44,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
   scroll: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: spacing.lg },
   scrollNoTopBar: { paddingTop: spacing.xl },
   hero: { alignItems: 'center', paddingHorizontal: spacing.sm, marginBottom: spacing.xl },
@@ -270,7 +277,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.sm,
-    borderRadius: radii.button,
+    borderRadius: radii.control,
     backgroundColor: colors.accentBlue
   },
   ctaLabel: { fontSize: 16, fontWeight: '600', color: colors.onAccent },

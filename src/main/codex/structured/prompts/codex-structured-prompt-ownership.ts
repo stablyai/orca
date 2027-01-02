@@ -208,7 +208,7 @@ function prepareCodexAnswer(
   try {
     return prepareCodexPromptAnswer(prompt, response)
   } catch (error) {
-    throw new AgentSessionPromptAnswerRejectedError(errorMessage(error))
+    throw new AgentSessionPromptAnswerRejectedError(errorMessage(error), { cause: error })
   }
 }
 

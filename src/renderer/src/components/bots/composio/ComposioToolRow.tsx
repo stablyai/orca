@@ -35,6 +35,11 @@ export function ComposioToolRow({ bot }: { bot: Bot }): React.JSX.Element | null
   ).size
   const custody = t('bots.composio.custody', 'Your app sign-ins are held by Composio.')
   const ready = key === 'ok'
+  // The key serves every bot on the owner's computer, so only the owner sets it.
+  const shared = bot.shareViewer !== undefined
+  if (shared && !ready) {
+    return null
+  }
   return (
     <BotConnectorRowFrame
       icon={null}
@@ -91,7 +96,7 @@ export function ComposioToolRow({ bot }: { bot: Bot }): React.JSX.Element | null
       widePanel
     >
       <div className="flex flex-col gap-2 pt-3">
-        <ComposioKeyControl hostId={bot.hostId} />
+        {shared ? null : <ComposioKeyControl hostId={bot.hostId} />}
         {limit?.retryAt === null ? (
           <p className="text-xs text-muted-foreground">
             {t('bots.composio.planLimitDetail', 'Composio stops calls until a new month or plan.')}{' '}

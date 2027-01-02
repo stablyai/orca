@@ -26,6 +26,7 @@ import {
   terminalAccessoryKeyAccessibilityLabel,
   terminalSpecialKeyAccessibilityLabel
 } from '../../key-input/terminal-key-definitions'
+import { createTerminalLiveCustomKeyInput } from '../../live-input/terminal-live-accessory-input'
 import { MobileSessionSmartKeys } from './MobileSessionSmartKeys'
 import type { useKeyboardButtonPresses } from './use-keyboard-button-presses'
 import type { useKeyboardHoldRelease } from './use-keyboard-hold-release'
@@ -319,7 +320,10 @@ export function MobileTerminalPhoneDockKeys({
                     !canSend && styles.disabled
                   ]}
                   disabled={!canSend}
-                  {...once(id, () => void prepareAccessoryPress({ bytes: custom.bytes }).tap())}
+                  {...once(
+                    id,
+                    () => void prepareAccessoryPress(createTerminalLiveCustomKeyInput(custom)).tap()
+                  )}
                   onLongPress={() => {
                     if (touch.stillArmed(id)) {
                       triggerMediumImpact()
