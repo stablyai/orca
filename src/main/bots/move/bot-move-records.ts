@@ -93,6 +93,8 @@ export async function readMovingRecords(
   const chats = Object.fromEntries(sessionIds.map((id) => [id, botItems.chatRootOf(id)]))
   const work = movingWork(stores, bot, chats)
   const store = await botItems.existingStore(false)
+  // Before the files they name: a comment written in between brings its picture first.
+  const items = store ? await store.readMovingItems(botId, [home, await realpath(home)]) : null
   const names: Record<string, string[]> = {}
   for (const id of (await store?.botCommentUploads(botId, root)) ?? []) {
     // One that is gone is named, and nowhere.
@@ -110,7 +112,7 @@ export async function readMovingRecords(
       botId,
       new Set(work.automations.filter(automationWebhookTrigger).map(({ id }) => id))
     ),
-    items: store ? await store.readMovingItems(botId, [home, await realpath(home)]) : null,
+    items,
     chats,
     host: await hostHere(),
     uploads: { ...storeHere(root), names }

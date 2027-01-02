@@ -344,7 +344,7 @@ describe('the items of a bot that moves', () => {
     const uid = add(store, scout('old-chat'), 'Look')
     const path = `${from.root}/${upload}/a b.png`
     store.ownerComment(uid, `"${path}"`, OWNER, [{ path, name: 'a b.png', bytes: 6 }], 2000)
-    const ask = { context: `Look at "${path}"`, questions: [{ prompt: 'Good?', options: [] }] }
+    const ask = { context: `Look at "${path}"`, questions: [{ prompt: `"${path}"?`, options: [] }] }
     store.set(uid, { status: 'needs_you', ask }, scout('old-chat'), 2500)
     expect(store.botCommentUploads('scout', from.root)).toEqual([upload])
     expect(store.botCommentUploads('robin', from.root)).toEqual([])
@@ -356,7 +356,10 @@ describe('the items of a bot that moves', () => {
     const said = there.store.events(uid, 0, 50).find(({ kind }) => kind === 'commented')!
     expect(said.data).toMatchObject({ text: `"${here}"`, images: [{ path: here }] })
     const asked = there.store.events(uid, 0, 50).find(({ data }) => data.ask)!
-    expect(asked.data.ask).toMatchObject({ context: `Look at "${here}"` })
+    expect(asked.data.ask).toMatchObject({
+      context: `Look at "${here}"`,
+      questions: [{ prompt: `"${here}"?` }]
+    })
     expect(there.store.movedItemIds('move-1')).toEqual({
       ids: IDS,
       numbers: { 1: 1 },

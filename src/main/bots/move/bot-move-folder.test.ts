@@ -68,7 +68,7 @@ async function move() {
 /** A package as another computer could have made it. */
 async function unpack(index: Record<string, unknown>, bytes = '') {
   const text = Buffer.from(
-    JSON.stringify({ folders: [], files: [], links: [], records: null, ...index })
+    JSON.stringify({ folders: [], files: [], links: [], records: null, sums: {}, ...index })
   )
   const length = Buffer.alloc(4)
   length.writeUInt32LE(text.length)
@@ -186,6 +186,25 @@ describe("a bot's folder on its way to another computer", () => {
       symlinkSync('real.md', join(home, 'notes', 'soul'))
       await move()
       expect(readFileSync(join(there, 'SOUL.md'), 'utf8')).toBe('its character')
+    })
+
+    // On a computer where Soul and soul are one file the second link can't be made, and SOUL.md leads to Soul.
+    it('is refused there when SOUL.md would say something else', async () => {
+      const files = ['notes/Soul', 'notes/real.md'].map((path) => fileOf(path))
+      const index = {
+        folders: [{ path: 'notes', mode: 0o755 }],
+        files,
+        links: [{ path: 'SOUL.md', to: 'notes/Soul' }],
+        sums: { 'SOUL.md': sumOf(Buffer.from('b')) }
+      }
+      await expect(unpack(index, 'ab')).rejects.toMatchObject({
+        reason: 'invalid',
+        path: 'SOUL.md'
+      })
+      rmSync(there, { recursive: true })
+      rmSync(records(), { force: true })
+      await unpack({ ...index, sums: { 'SOUL.md': sumOf(Buffer.from('a')) } }, 'ab')
+      expect(readFileSync(join(there, 'SOUL.md'), 'utf8')).toBe('a')
     })
 
     it('is refused when it is a link itself', async () => {

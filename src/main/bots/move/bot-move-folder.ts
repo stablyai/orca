@@ -5,7 +5,16 @@
 import { createHash } from 'node:crypto'
 import type { Stats } from 'node:fs'
 import type { FileHandle } from 'node:fs/promises'
-import { chmod, link, mkdir, readlink, realpath, symlink, writeFile } from 'node:fs/promises'
+import {
+  chmod,
+  link,
+  mkdir,
+  readFile,
+  readlink,
+  realpath,
+  symlink,
+  writeFile
+} from 'node:fs/promises'
 import { basename, join, posix } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
@@ -39,6 +48,8 @@ const Index = lazyZodSchema(() => {
     ),
     links: z.array(z.strictObject({ path: z.string(), to: z.string() })),
     records: z.unknown(),
+    /** What is read at SOUL.md and MEMORY.md, by way of any link. */
+    sums: z.record(z.string(), z.string()),
     base: z.number().int().positive().optional()
   })
 })
@@ -266,7 +277,16 @@ export async function packBotFolder(
       files.push(file)
       packed.set(file.path, { stat: before, sha256: sum.digest('hex') })
     }
-    const text = Buffer.from(JSON.stringify({ ...index, files, records, base: base?.copy }))
+    const sums = Object.fromEntries(
+      NEEDED.filter((path) => path !== 'bot.json').map((path) => {
+        const sum = packed.get(endOf(path, index.links))?.sha256
+        if (sum === undefined) {
+          throw new BotFolderRefused('invalid', path)
+        }
+        return [path, sum]
+      })
+    )
+    const text = Buffer.from(JSON.stringify({ ...index, files, records, sums, base: base?.copy }))
     const length = Buffer.alloc(4)
     length.writeUInt32LE(text.length)
     await append(text)
@@ -468,6 +488,14 @@ export async function unpackBotFolder(
         (await symlink(target, at).then(() => true, unless(['EEXIST'])))
       if (at && !made) {
         leave(path)
+      }
+    }
+    // Names that are one here, or a link that couldn't be made, can lead one of them to another file.
+    for (const [path, sum] of Object.entries(index.sums)) {
+      check(NEEDED.includes(path))
+      const text = await readFile(join(to, path)).catch(unreadable)
+      if (!text || createHash('sha256').update(text).digest('hex') !== sum) {
+        throw new BotFolderRefused('invalid', path)
       }
     }
     await writeFile(records, JSON.stringify(index.records ?? null), { flag: 'wx', mode: 0o600 })

@@ -149,6 +149,9 @@ export function moveBody(body: Body, source: MovePaths, target: MoveStore) {
     for (const entry of body.entries) {
       if (entry.event === 'commented') {
         entry.text = moveText(entry.text, source, target)
+        if (entry.question) {
+          entry.question.text = moveText(entry.question.text, source, target)
+        }
         entry.images?.forEach((image) => (image.path = path(image.path)))
       }
     }

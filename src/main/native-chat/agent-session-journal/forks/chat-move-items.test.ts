@@ -1,11 +1,12 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve, sep } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import Database from '../../../sqlite/sync-database'
 import { movedUploadIds } from './chat-move-paths'
 import { ChatMoveReader, ChatMoveWriter } from './chat-move-rows'
 
+const HERE = resolve('/here')
 const folders: string[] = []
 afterEach(() => Promise.all(folders.splice(0).map((path) => rm(path, { recursive: true }))))
 const folder = async () => {
@@ -35,7 +36,10 @@ it("reads a moved chat with its bot's items as they are called here", async () =
         images: [
           { path: `/old/agent-session-attachments/${upload}/a.png`, name: 'a.png', bytes: 1 }
         ],
-        question: { id: 'e7', text: '[PR](item:9)?' }
+        question: {
+          id: 'e7',
+          text: `[PR](item:9) /old/agent-session-attachments/${upload}/a.png`
+        }
       }
     ]
   }
@@ -66,7 +70,7 @@ it("reads a moved chat with its bot's items as they are called here", async () =
       },
       items: { ids: { 'old-chat': 'new-chat' }, numbers: { 3: 5 }, events: 100 }
     },
-    '/here'
+    HERE
   )
   try {
     const read = [1, 2].map(() => {
@@ -74,8 +78,9 @@ it("reads a moved chat with its bot's items as they are called here", async () =
       reader.acceptRow()
       return body
     })
-    const question = { id: 'e107', text: '[PR](item:9)?' }
-    const images = [{ path: `/here/${ids.get(upload)}/a.png`, name: 'a.png', bytes: 1 }]
+    const image = [HERE, ids.get(upload), 'a.png'].join(sep)
+    const question = { id: 'e107', text: `[PR](item:9) ${image}` }
+    const images = [{ path: image, name: 'a.png', bytes: 1 }]
     expect(read).toEqual([
       message(text),
       {

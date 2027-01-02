@@ -156,8 +156,8 @@ export function writeMovedItems(
     if (IDS.includes(key)) {
       return Object.hasOwn(ids, text) ? ids[text]! : text
     }
-    // A comment's words and its pictures, and what a question says around itself.
-    if (files && ['text', 'path', 'context'].includes(key)) {
+    // A comment's words and its pictures, and what a question says.
+    if (files && ['text', 'path', 'context', 'prompt', 'label', 'detail'].includes(key)) {
       return moveText(text, files, uploads.to, key === 'path')
     }
     const event = key === 'answers' ? parseBotItemEventId(text) : null
