@@ -24,7 +24,7 @@ import {
   MobileSessionConnectionBanner,
   type MobileSessionConnectionBannerController
 } from './MobileSessionConnectionBanner'
-import { MobileBotPausedContext, type MobilePausedBot } from './native-chat/use-mobile-paused-bot'
+import { MobileHeldBotContext, type MobileHeldBot } from './native-chat/use-mobile-held-bot'
 import { MobileDictationLiveContext } from '../dictation/mobile-dictation-live-context'
 import { useMobileDictationLive } from '../dictation/use-mobile-dictation-live'
 import { useThemedStyles } from '../theme/themed-styles'
@@ -61,7 +61,7 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
   margin,
   motion,
   connectionIssue,
-  pausedBot
+  heldBot
 }: {
   controller: MobileSessionContentRowController
   columnRef: RefObject<HostInstance | null>
@@ -69,7 +69,7 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
   margin: number
   motion: SessionPageMotion
   connectionIssue: boolean
-  pausedBot: MobilePausedBot | null
+  heldBot: MobileHeldBot | null
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -167,12 +167,12 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
                 />
               )}
               <MobileSessionDockOverlapContext.Provider value={dockOverlap}>
-                <MobileBotPausedContext.Provider value={pausedBot}>
+                <MobileHeldBotContext.Provider value={heldBot}>
                   <MobileSessionActiveContent
                     controller={controller}
                     onTerminalHeightChange={setTerminalHeight}
                   />
-                </MobileBotPausedContext.Provider>
+                </MobileHeldBotContext.Provider>
               </MobileSessionDockOverlapContext.Provider>
               {/* Why: translate instead of resize so keyboard toggles don't trigger a server-side PTY viewport change. */}
               <TerminalRailScheme controller={controller}>
