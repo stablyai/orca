@@ -164,6 +164,10 @@ export const ISSUE_QUERY = `
       children(first: ${LINEAR_ISSUE_API_PAGE_SIZE_MAX}) @include(if: $includeDrawerFields) {
         ${DRAWER_CHILDREN_FIELDS}
       }
+      attachments(first: 50) @include(if: $includeDrawerFields) {
+        nodes { id title url subtitle }
+        pageInfo { hasNextPage endCursor }
+      }
     }
   }
 `

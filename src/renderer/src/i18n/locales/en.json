@@ -5921,6 +5921,7 @@
         "startNewWorkspace": "Start new workspace",
         "workspaceSection": "Workspace",
         "noWorkspaceYet": "None yet",
+        "pullRequestsSection": "Pull requests",
         "issueDescriptionLabel": "Issue description",
         "issueUpdated": "Updated {{time}}"
       },
