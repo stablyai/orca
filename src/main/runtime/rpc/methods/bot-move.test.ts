@@ -140,7 +140,11 @@ it('does nothing for another computer, and never takes a fault for an answer', a
   expect(await ask({ action: 'take', move })).toEqual({ reason: 'wrong-host' })
   expect(done).toEqual([])
   expect(await ask({ action: 'take', move: other })).toEqual({ refused: 'bot_move_changed' })
-  expect(await ask({ action: 'open', move })).toEqual({ reason: 'offline' })
+  expect(await ask({ action: 'open', move })).toEqual({ refused: 'bot_move_unreachable' })
+  departures.open = async () => {
+    throw Object.assign(new Error('no room'), { code: 'ENOSPC' })
+  }
+  expect(await ask({ action: 'open', move })).toEqual({ reason: 'disk' })
   departures.open = async () => {
     throw new Error('disk full')
   }

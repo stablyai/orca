@@ -25508,7 +25508,8 @@
             "issue_closed": "Sorun kapatıldı",
             "deploy_finished": "Dağıtım tamamlandı",
             "security_alert": "Güvenlik uyarısı",
-            "workflow_finished": "Workflow çalıştırması tamamlandı"
+            "workflow_finished": "Workflow çalıştırması tamamlandı",
+            "release_published": "Sürüm yayımlandı"
           },
           "slack": {
             "mentioned": "Bahsetme",
@@ -33113,6 +33114,7 @@
           "prReview": "PR incelemesi",
           "prUpdate": "PR güncellemesi",
           "securityAlert": "güvenlik uyarısı",
+          "release": "sürüm",
           "slackReaction": "Slack tepkisi",
           "slackReply": "Slack yanıtı",
           "webhook": "webhook"
@@ -33473,7 +33475,8 @@
       "reachOwnName": "{{service}} içinde {{name}} olarak çalışma",
       "controlBriefAsApp": "{{name}} botunu GitHub’da {{account}} olarak çalıştırabilirler.",
       "controlBriefIfAddedAsApp": "Eklediğiniz herkes {{name}} botunu GitHub’da {{account}} olarak çalıştırabilir.",
-      "reachGitHubAs": "GitHub’da {{account}} olarak yorum yapma, değişiklikleri inceleme ve kod gönderme"
+      "reachGitHubAs": "GitHub’da {{account}} olarak yorum yapma, değişiklikleri inceleme ve kod gönderme",
+      "reachGitHubAsBots": "GitHub’da orca-bots olarak çalışma"
     },
     "automations": {
       "failed": "Başarısız",
@@ -33514,6 +33517,7 @@
         "githubDeployFinished": "Dağıtım tamamlandığında",
         "githubSecurityAlert": "Güvenlik uyarısı geldiğinde",
         "githubWorkflowFinished": "İş akışının çalışması sona erdiğinde",
+        "githubReleasePublished": "Bir sürüm yayımlandığında",
         "linearAssigned": "Linear’da size görev atandığında",
         "linearMentioned": "Linear’da sizden bahsedildiğinde",
         "linearIssueCreated": "Bir Linear sorunu oluşturulduğunda",
@@ -35222,6 +35226,7 @@
       "worksAs": {
         "account": "@{{name}} olarak çalışır; gh oturumu: {{host}}.",
         "app": "orca-bots olarak çalışır. Sizin adınıza çalışması için <code>gh auth login</code> komutunu çalıştırın ({{host}}).",
+        "appHere": "orca-bots olarak çalışır. Sizin adınıza çalışması için <code>gh auth login</code> komutunu çalıştırın.",
         "appNoGh": "orca-bots olarak çalışır. Pull request açmak için gh gerekir ({{host}}).",
         "copy": "{{text}} komutunu kopyala",
         "thisComputer": "bu bilgisayar",
