@@ -29,6 +29,7 @@ export class BotWorkStores {
       db,
       workRuntime,
       bots: () => bots.list(),
+      restingBots: () => bots.restingHere(),
       store: () => deps.host.store,
       notify: (scope) => this.journal(scope),
       announcedQuestions: deps.events.mobileNotifications,

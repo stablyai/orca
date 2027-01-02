@@ -24915,7 +24915,11 @@
         "titleLimitHit": "Limite du compte atteinte",
         "titleModelLimitHit": "Limite de {{model}} atteinte",
         "titleUnnamedModelLimitHit": "Limite du modèle atteinte",
-        "titleIsBack": "{{agent}} est de nouveau disponible",
+        "titleSessionReset": "{{agent}} : limite de session réinitialisée",
+        "titleWeeklyReset": "{{agent}} : limite hebdomadaire réinitialisée",
+        "titleWeeklyModelReset": "{{agent}} : limite hebdomadaire du modèle réinitialisée",
+        "titleCreditsReset": "{{agent}} : limite d’utilisation supplémentaire réinitialisée",
+        "titleLimitReset": "{{agent}} : limite réinitialisée",
         "backAt": "De retour à {{time}}",
         "backOn": "De retour : {{time}}",
         "autoAt": "Auto à {{time}}",
@@ -26573,7 +26577,11 @@
         "bareGitHubReferencesCopy": "Ouvrez les issues et pull requests du projet. owner/repo#123 et les URL complètes restent toujours liés.",
         "bareGitHubReferencesSearchNumber": "numéro d'issue",
         "bareGitHubReferencesSearchAutolink": "lien automatique",
-        "bareGitHubReferencesSearchPreview": "aperçu"
+        "bareGitHubReferencesSearchPreview": "aperçu",
+        "promptHistoryTitle": "Historique des prompts",
+        "promptHistoryCopy": "Conserve sur cet appareil vos 50 derniers prompts de nouveaux chats. La désactivation les supprime.",
+        "promptHistorySearchRecent": "prompts récents",
+        "promptHistorySearchPrivacy": "confidentialité"
       },
       "voice": {
         "setupFailed": "Impossible de configurer la dictée.",
@@ -37665,6 +37673,7 @@
     }
   },
   "languages": {
+    "officialPacks": "Packs de langue officiels",
     "orcaOfficial": "Orca · officiel",
     "search": "Rechercher des langues",
     "searchPlaceholder": "Rechercher des langues",
@@ -38953,6 +38962,22 @@
       "copied": "Copié",
       "copySteps": "Copier les étapes",
       "notSent": "Orca sur {{host}} est mis à jour, mais votre tâche n’a pas été envoyée. Vérifiez les choix sous la tâche, puis envoyez-la."
+    },
+    "promptHistory": {
+      "clear": "Effacer l’historique des prompts",
+      "turnOff": "Désactiver l’historique des prompts",
+      "label": "Prompts récents",
+      "search": "Rechercher dans les prompts récents",
+      "noMatches": "Aucun prompt correspondant",
+      "copy": "Copier le prompt",
+      "remove": "Retirer de l’historique",
+      "cleared": "Historique des prompts effacé",
+      "undo": "Annuler",
+      "turnedOff": "L’historique des prompts est désactivé",
+      "turnedOffDetail": "Les prompts enregistrés ont été supprimés. Réactivez-le dans Paramètres > Chat et voix > Interface de chat.",
+      "options": "Options de l’historique des prompts",
+      "changeFailed": "Impossible de modifier l’historique des prompts",
+      "removed": "Prompt retiré de l’historique"
     }
   },
   "tabMove": {
