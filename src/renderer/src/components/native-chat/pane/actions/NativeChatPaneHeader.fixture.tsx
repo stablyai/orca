@@ -31,7 +31,8 @@ function splitScene(width: number, height: number) {
             tabId="fixture-chat"
             worktreeId="fixture-workspace"
             groupId="fixture-group"
-            nativeChat={{ sessionId: 'fixture-session', agent: undefined }}
+            sessionId="fixture-session"
+            agent={undefined}
             focused
             colorScheme={undefined}
           />
@@ -76,10 +77,11 @@ function headerButtons(hidden: HideablePaneHeaderButton[]) {
             tabId="fixture-chat"
             worktreeId="fixture-workspace"
             groupId="fixture-group"
-            nativeChat={{ sessionId: 'fixture-session', agent: 'claude' }}
+            sessionId="fixture-session"
+            agent="claude"
             focused
             colorScheme={undefined}
-            handOff={{ open: noop, disabled: false }}
+            onHandOff={noop}
           />
         </div>
       </div>
@@ -256,7 +258,8 @@ function botChatScene(
             tabId={tab.id}
             worktreeId={HOME}
             groupId={tab.groupId}
-            nativeChat={{ sessionId: tab.entityId, agent: 'claude' }}
+            sessionId={tab.entityId}
+            agent="claude"
             focused
             colorScheme={undefined}
           />
