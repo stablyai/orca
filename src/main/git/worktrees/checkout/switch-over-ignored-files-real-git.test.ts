@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -178,37 +179,42 @@ it.each([
   { change: 'replaces the submodule', file: 'deps/lib', ignored: 'local.env', refused: true },
   { change: 'replaces its parent folder', file: 'deps', ignored: 'local.env', refused: true },
   { change: 'replaces its parent', file: 'deps', ignored: 'nested/local.env', refused: true },
+  { change: 'adds lib beside Lib', file: 'lib', ignored: 'local.env', sub: 'Lib' },
+  { change: 'adds deps beside Deps', file: 'deps', ignored: 'local.env', sub: 'Deps/Lib' },
   { change: 'only removes the submodule', file: 'other', ignored: 'local.env', refused: false }
-])('keeps $ignored in a submodule when the target $change', async ({ file, ignored, refused }) => {
+])('keeps $ignored in a submodule when the target $change', async (scenario) => {
+  const { file, ignored, refused: exact, sub = 'deps/lib' } = scenario
   const identity = ['-c', 'user.name=Dev', '-c', 'user.email=dev@example.invalid']
-  for (const path of ['deps/lib/nested', 'deps/lib']) {
+  for (const path of [`${sub}/nested`, sub]) {
     git('init', '-q', path)
     writeFileSync(join(repo, path, '.gitignore'), '*.env\n')
     git('-C', path, 'add', '.gitignore')
     git('-C', path, ...identity, 'commit', '-qm', 'ignore local configs')
   }
-  git('-C', 'deps/lib', 'submodule', 'add', './nested', 'nested')
-  git('-C', 'deps/lib', ...identity, 'commit', '-qm', 'add nested')
-  git('submodule', 'add', './deps/lib', 'deps/lib')
+  git('-C', sub, 'submodule', 'add', './nested', 'nested')
+  git('-C', sub, ...identity, 'commit', '-qm', 'add nested')
+  git('submodule', 'add', `./${sub}`, sub)
   git('submodule', 'absorbgitdirs')
   git('config', 'submodule.recurse', 'false')
   git('commit', '-qm', 'add lib')
   git('checkout', '-q', '-B', 'feat')
-  git('rm', '-q', 'deps/lib')
-  rmSync(join(repo, 'deps'), { recursive: true, force: true })
+  git('rm', '-q', sub)
+  rmSync(join(repo, sub.split('/')[0]), { recursive: true, force: true })
   mkdirSync(dirname(join(repo, file)), { recursive: true })
   writeFileSync(join(repo, file), 'replacement\n')
   git('add', file)
   git('commit', '-qm', 'drop lib')
   git('checkout', '-q', 'main')
   git('submodule', 'update', '-q', '--init', '--recursive')
-  const localConfig = join(repo, 'deps', 'lib', ignored)
+  const localConfig = join(repo, sub, ignored)
   writeFileSync(localConfig, 'MINE=1\n')
 
+  const refused = exact ?? existsSync(join(repo, file))
+  git('config', 'core.ignorecase', 'false')
   const switching = switchToFeat()
   await (refused
     ? expect(switching).rejects.toThrow(
-        'Commit, stash or clean the changes inside submodule deps/lib before switching branches.'
+        `Commit, stash or clean the changes inside submodule ${sub} before switching branches.`
       )
     : switching)
   expect(git('branch', '--show-current')).toBe(refused ? 'main' : 'feat')

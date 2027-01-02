@@ -1,15 +1,17 @@
 import { lstat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { isFileMissing } from '#shared/errors/errno-code'
 import { iterateNulDelimitedFields } from '#shared/git/commands/nul-delimited-fields'
 import { resolveWorktreeHostPath } from '#shared/git/metadata/git-metadata-path'
+import { routeLocalGitOptions } from '../../command-runner/host-routing/local-git-runtime-route'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import {
   gitReadOptionsForWorktree,
   type GitRuntimeOptions
 } from '../../command-runner/git-runtime-options'
 import {
-  hasAncestorInSet,
+  parentDirectoriesOf,
   resolveSubmoduleWorktreePath
 } from '../../source-control/submodules/submodule-paths'
 import { INCOMING_DIFF_MAX_BUFFER } from '../../source-control/mutations/local-file-in-the-way'
@@ -54,7 +56,7 @@ export async function firstDisplacedSubmoduleWithIgnoredFiles(
   }
   const replaced: string[] = []
   const removed: string[] = []
-  const addedFiles = new Set<string>()
+  const addedFiles: string[] = []
   const fields = iterateNulDelimitedFields(stdout)
   for (const record of fields) {
     const path = fields.next().value
@@ -63,19 +65,30 @@ export async function firstDisplacedSubmoduleWithIgnoredFiles(
     }
     const [oldMode, newMode, , , status] = record.split(' ')
     if (status === 'A' && newMode !== '160000') {
-      addedFiles.add(path.toLowerCase())
+      addedFiles.push(path)
     } else if (oldMode === ':160000') {
       ;(status === 'T' ? replaced : removed).push(path)
     }
   }
   // Git keeps a removed submodule's files unless a new file needs its path or a parent's.
-  // Ignoring case covers checkouts where `Lib` and `lib` are one path.
-  const displaced = removed.filter((path) => {
-    const key = path.toLowerCase()
-    return addedFiles.has(key) || hasAncestorInSet(key, addedFiles)
-  })
+  const bySpelling = Map.groupBy(addedFiles, (file) => file.toLowerCase())
   const hostPath = resolveWorktreeHostPath(worktreePath, options) ?? worktreePath
-  for (const path of [...replaced, ...displaced]) {
+  const canProbe = !routeLocalGitOptions(execution).wslDistro && !/^[\\/]{2}/.test(hostPath)
+  // Only a missing incoming spelling proves the disk distinguishes these names.
+  function missing(file: string): Promise<boolean> {
+    return lstat(resolveSubmoduleWorktreePath(hostPath, file)).then(() => false, isFileMissing)
+  }
+  removedPath: for (const path of removed) {
+    for (const entry of [path, ...parentDirectoriesOf([path])]) {
+      for (const file of bySpelling.get(entry.toLowerCase()) ?? []) {
+        if (file === entry || !canProbe || !(await missing(file))) {
+          replaced.push(path)
+          continue removedPath
+        }
+      }
+    }
+  }
+  for (const path of replaced) {
     const gitLink = join(resolveSubmoduleWorktreePath(hostPath, path), '.git')
     const populated = await lstat(gitLink).catch((error: unknown) => {
       if (isDefinitiveAbsence(error)) {
