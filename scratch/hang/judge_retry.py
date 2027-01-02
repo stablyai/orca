@@ -96,7 +96,7 @@ def judge(directory):
             return name, 'INVALID', {**facts, 'bad': bad}
         every = checks(desks['a'])
         facts |= {'slow for': slow['slow_for'], 'checks': [[round(c['to'] - c['from'], 1), c['said']] for c in every], 'answers': [e['said'] for e in desks['a'] if e['kind'] == 'exec-done' and e['what'] == 'check']}
-        if slow['same'] and slow['slow_for'] < 420: bad.append('not slow for long enough')
+        if slow['same'] and slow['slow_for'] < 305: bad.append('not slow for the minimum age and one whole check')
         if not facts['answers']: bad.append('never checked')
         demands |= {'same server, now published': slow['same'] and slow['alive'] and slow['published'], 'only two starts': slow['servers'] == 2, 'never called hung': not any(a.startswith('HUNG') for a in facts['answers']),
                     'connected again': slow['up'] and bool(slow['answer'] and slow['answer']['ok'])}
