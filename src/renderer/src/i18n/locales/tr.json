@@ -25508,7 +25508,8 @@
             "issue_closed": "Sorun kapatıldı",
             "deploy_finished": "Dağıtım tamamlandı",
             "security_alert": "Güvenlik uyarısı",
-            "workflow_finished": "Workflow çalıştırması tamamlandı"
+            "workflow_finished": "Workflow çalıştırması tamamlandı",
+            "release_published": "Sürüm yayımlandı"
           },
           "slack": {
             "mentioned": "Bahsetme",
@@ -33113,6 +33114,7 @@
           "prReview": "PR incelemesi",
           "prUpdate": "PR güncellemesi",
           "securityAlert": "güvenlik uyarısı",
+          "release": "sürüm",
           "slackReaction": "Slack tepkisi",
           "slackReply": "Slack yanıtı",
           "webhook": "webhook"
@@ -33514,6 +33516,7 @@
         "githubDeployFinished": "Dağıtım tamamlandığında",
         "githubSecurityAlert": "Güvenlik uyarısı geldiğinde",
         "githubWorkflowFinished": "İş akışının çalışması sona erdiğinde",
+        "githubReleasePublished": "Bir sürüm yayımlandığında",
         "linearAssigned": "Linear’da size görev atandığında",
         "linearMentioned": "Linear’da sizden bahsedildiğinde",
         "linearIssueCreated": "Bir Linear sorunu oluşturulduğunda",
