@@ -38024,7 +38024,8 @@
       "section": "Snoozed",
       "wokeFrom": "Woke from snooze",
       "quarterHour": "15 minutes"
-    }
+    },
+    "showHost": "Host"
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL distro '{{distro}}' is not running.",

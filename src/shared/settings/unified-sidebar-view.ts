@@ -5,8 +5,10 @@ import type { ThreadRowDisplay } from './thread-row-display'
 /** The parts of a row in the thread list, under the Threads section's own names for them. */
 type ThreadRowParts = Pick<
   ThreadRowDisplay,
-  'workspaceName' | 'projectName' | 'host' | 'agentIcon' | 'timestamp' | 'status'
->
+  'workspaceName' | 'projectName' | 'agentIcon' | 'timestamp' | 'status'
+> & {
+  host: boolean
+}
 
 export type UnifiedSidebarView = ThreadRowParts & {
   /** Off lists the threads alone, without a card for each workspace. */
