@@ -384,6 +384,7 @@ export function ComposioCatalog({
       {filter === 'all' &&
       listing.status === 'ready' &&
       listing.page.apps.length === 0 &&
+      signedIn.length === 0 &&
       search ? (
         <p className="py-2 text-xs text-muted-foreground">
           {t('bots.composio.noMatch', 'Composio has no app named “{{query}}”.', {
