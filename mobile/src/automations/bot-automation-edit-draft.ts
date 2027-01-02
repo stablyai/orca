@@ -48,11 +48,14 @@ export function rebasedBotAutomationDraft(
   from: MobileAutomation,
   to: MobileAutomation
 ): BotAutomationDraft {
-  const { name: _name, prompt: _prompt, bot, ...schedule } = botAutomationUpdates(from, draft, 0)
+  const { name, prompt, bot, ...schedule } = botAutomationUpdates(from, draft, 0)
+  // Keep a mid-word trailing space when the saved name itself didn't change.
+  const keepName =
+    name !== undefined || (draft.name !== from.name && to.name.trim() === from.name.trim())
   return {
     ...botAutomationDraft(to),
-    ...(draft.name !== from.name ? { name: draft.name } : {}),
-    ...(draft.prompt !== from.prompt ? { prompt: draft.prompt } : {}),
+    ...(keepName ? { name: draft.name } : {}),
+    ...(prompt !== undefined ? { prompt: draft.prompt } : {}),
     ...(bot ? { target: draft.target } : {}),
     ...(Object.keys(schedule).length > 0
       ? { eventsOnly: draft.eventsOnly, rrule: draft.rrule }

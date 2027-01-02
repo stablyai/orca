@@ -103,6 +103,8 @@ export type BotControllerDependencies = {
   connectorCloud?: () => TakeOverCloud | null
   /** Closes what Orca holds for the old owner of a bot that got a new one. Safe to repeat. */
   closeOldOwner?: (botId: string, old: BotOldOwner) => Promise<void>
+  /** Has this computer act for the team, if it acts for another one. */
+  selectTeam?: (orgId: string) => Promise<void>
   /** Whether bots are shared with teams at all now; absent is no. */
   sharingOn?: () => boolean
   /** Ends the locks of a bot's chats as its move ended. Safe to repeat. */
@@ -232,7 +234,14 @@ export class BotController {
   /** The list with what a client needs to draw it as this host's own sidebar does. */
   listing(): { bots: Bot[]; botsEnabled: boolean; hideBotCreatedWorkspaces: boolean } {
     return {
-      bots: this.list(),
+      bots: this.list().map((bot) => {
+        const belongsTo = this.oldOwners.nameOf(bot.id)
+        if (belongsTo === undefined) {
+          return bot
+        }
+        const waitsForTool = belongsTo ? undefined : this.oldOwners.heldBy(bot.id)
+        return { ...bot, belongsTo, waitsForTool }
+      }),
       botsEnabled: this.enabled(),
       hideBotCreatedWorkspaces: this.deps.getStore()?.getUI?.().hideBotCreatedWorkspaces !== false
     }
@@ -273,7 +282,7 @@ export class BotController {
 
   /** Bots that go to another computer. */
   readonly departures = botDepartures(
-    () => this.deps,
+    () => ({ ...this.deps, shareRoles: this.shareRoles }),
     (work) => this.serialize(() => work(requireBotStore(this.deps.getStore())))
   )
 
@@ -549,9 +558,12 @@ export class BotController {
           await this.deps.filesystem.removeTree(folderPath)
         }
         store.removeBot(bot)
-        const mark = store.parts.bots.getBotOfferRow('botMark', bot.id)
+        const account = this.deps.connectorCloud?.()?.signedInAccount()
+        const mark =
+          store.parts.bots.getBotOfferRow('botMark', bot.id) ?? (account && { account, mark: '' })
         if (mark) {
-          // The cloud keeps a bot that ever moved until it hears that a person deleted it.
+          // The cloud keeps a bot that ever moved until it hears that a person deleted it. Without a
+          // mark it may have one that this computer hasn't heard of, and names it then.
           store.parts.bots.saveBotOfferRow('botMark', bot.id, { ...mark, deleted: true })
         }
       })

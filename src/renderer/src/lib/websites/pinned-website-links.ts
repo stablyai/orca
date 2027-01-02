@@ -29,21 +29,24 @@ function localWorkspaceForLinks(): string | null {
     : null
 }
 
-/** A pinned website has no tabs of its own, so a link that asks for one opens where the site's setting says. */
-export function openLinkFromPinnedWebsite(
-  page: BrowserPage,
-  link: { url: string; activate: boolean; referrerToken?: string; openedPageId?: string }
+type WebsiteLink = { url: string; activate: boolean; referrerToken?: string; openedPageId?: string }
+
+/** A website browses from this computer, so its localhost is never the open remote workspace's. */
+function openInDefaultBrowser(url: string): null {
+  openAppHttpLink(url, { destination: 'system', localSource: true })
+  return null
+}
+
+/** A pinned website has no tabs of its own: its link opens beside the open workspace's. */
+export function openPinnedWebsiteLinkInOrca(
+  sourcePageId: string,
+  link: WebsiteLink
 ): string | null {
-  const site: PinnedWebsite | undefined = readPinnedWebsites().find(
-    ({ id }) => id === websiteIdOfBrowser({ id: page.workspaceId })
-  )
-  const worktreeId = site?.links === 'system' ? null : localWorkspaceForLinks()
+  const worktreeId = localWorkspaceForLinks()
   if (!worktreeId) {
-    // A website browses from this computer, so its localhost is never the open remote workspace's.
-    openAppHttpLink(link.url, { destination: 'system', localSource: true })
-    return null
+    return openInDefaultBrowser(link.url)
   }
-  const opened = openUrlInTabBesideBrowserPage({ ...link, sourcePageId: page.id, worktreeId })
+  const opened = openUrlInTabBesideBrowserPage({ ...link, sourcePageId, worktreeId })
   if (link.activate) {
     showWorkspaceTabs(useAppStore.getState(), worktreeId)
   } else {
@@ -54,4 +57,14 @@ export function openLinkFromPinnedWebsite(
     )
   }
   return opened
+}
+
+/** A link that asks for a tab by itself opens where the site's setting says. */
+export function openLinkFromPinnedWebsite(page: BrowserPage, link: WebsiteLink): string | null {
+  const site: PinnedWebsite | undefined = readPinnedWebsites().find(
+    ({ id }) => id === websiteIdOfBrowser({ id: page.workspaceId })
+  )
+  return site?.links === 'system'
+    ? openInDefaultBrowser(link.url)
+    : openPinnedWebsiteLinkInOrca(page.id, link)
 }

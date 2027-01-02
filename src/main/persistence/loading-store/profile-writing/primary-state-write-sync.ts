@@ -1,4 +1,5 @@
 import { recordProfileStateWriteRefusal } from '../../profile-state/writer/profile-state-writer-diagnostics'
+import { noteProfileSaveFailure } from './profile-save-stuck-report'
 import { writeSelectiveProfileState } from './profile-state-selective-write'
 import type { PrimaryStateWriteOperationsContext } from './primary-state-write-context'
 import { canReuseDurableProfileState } from './primary-state-write-runtime'
@@ -12,6 +13,7 @@ export function writeToDiskSync(
     return writeSnapshotSync(context, opts)
   } catch (error) {
     recordProfileStateWriteRefusal(error)
+    noteProfileSaveFailure(context.runtime, error)
     throw error
   }
 }

@@ -17,6 +17,9 @@ import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentCapabilityProof } from '../../rpc/compatibility/runtime-capability-proof'
 import { forgeCredentialTarget } from '../forge/forge-credential-target'
 
+/** The owner's server predates the method; callers keep offering its older writes. */
+export class HostedReviewUpdateRequiredError extends Error {}
+
 type HostedReviewPropertiesMethod =
   | 'hostedReview.properties'
   | 'hostedReview.labelCandidates'
@@ -48,7 +51,7 @@ async function callHostedReview<TResult>(
     { background }
   )
   if (!proof.supported) {
-    throw new Error(updateRequired)
+    throw new HostedReviewUpdateRequiredError(updateRequired)
   }
   return callRuntimeRpc<TResult>(target, method, params, {
     timeoutMs,
@@ -58,9 +61,11 @@ async function callHostedReview<TResult>(
   })
 }
 
+/** `userAction`: Refresh or Retry, which may wake an idle host; automatic reads never do. */
 export function readHostedReviewProperties(
   repo: Repo,
-  target: HostedReviewPropertiesParams['target']
+  target: HostedReviewPropertiesParams['target'],
+  { userAction = false }: { userAction?: boolean } = {}
 ): Promise<HostedReviewPropertiesResult> {
   return callHostedReview(
     repo,
@@ -68,7 +73,7 @@ export function readHostedReviewProperties(
     { repo: repo.id, target } satisfies HostedReviewPropertiesParams,
     HOSTED_REVIEW_PROPERTIES_RUNTIME_CAPABILITY,
     'Reading review access requires a newer Orca server. Update the server and try again.',
-    true
+    !userAction
   )
 }
 

@@ -4,6 +4,7 @@ import {
   getRuntimeSshAccess,
   type KnownRuntimeEnvironment
 } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { SshConnectHeldError } from './ssh-connect-held-error'
 
 /** Session-only disconnect blocks every background dial until explicit connect; restart clears both SSH and managed-server disconnects together. */
 const userDisconnectedTargets = new Set<string>()
@@ -49,7 +50,7 @@ export function clearSshUserDisconnectedForEnvironment(
 
 /** Not an auth or transient failure: callers neither ask for a sign-in nor retry it. */
 export function createSshUserDisconnectedError(label: string): Error {
-  return Object.assign(new Error(formatSshUserDisconnectedMessage(label)), {
+  return Object.assign(new SshConnectHeldError(formatSshUserDisconnectedMessage(label)), {
     code: 'ssh_user_disconnected'
   })
 }
