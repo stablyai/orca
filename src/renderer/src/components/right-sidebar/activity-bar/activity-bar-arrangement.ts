@@ -90,3 +90,12 @@ export function moveStripActivity(
   reordered.splice(to, 0, fromId)
   return [...reordered, ...shownIds.filter((id) => !stripIds.has(id))]
 }
+
+/** A bot's page keeps its built-in tabs, so hiding Explorer for workspaces leaves the bot's Files. */
+export function isActivityHidden(
+  item: { id: string; pluginKey?: string },
+  hidden: readonly string[],
+  isBotPage: boolean
+): boolean {
+  return hidden.includes(item.id) && (Boolean(item.pluginKey) || !isBotPage)
+}

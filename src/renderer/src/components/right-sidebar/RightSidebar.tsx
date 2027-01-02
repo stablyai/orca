@@ -22,6 +22,7 @@ import { SortableActivityButton } from './activity-bar/sortable-activity-button'
 import {
   activityOrderForPage,
   arrangeActivityItems,
+  isActivityHidden,
   moveStripActivity,
   reorderActivityOrders
 } from './activity-bar/activity-bar-arrangement'
@@ -116,13 +117,13 @@ function RightSidebarInner(): React.JSX.Element {
     [availableItems, order, botOrder, showsHomeTab]
   )
   const visibleItems = useMemo(
-    () => orderedItems.filter((item) => !hidden.includes(item.id) || !item.pluginKey),
-    [orderedItems, hidden]
+    () => orderedItems.filter((item) => !isActivityHidden(item, hidden, showsHomeTab)),
+    [orderedItems, hidden, showsHomeTab]
   )
   const tabTitle = orderedItems.find((item) => item.id === effectiveTab)?.title
   const visibleItemIds = useMemo(() => visibleItems.map((item) => item.id), [visibleItems])
   const hiddenActiveItem = orderedItems.find(
-    (item) => item.id === effectiveTab && hidden.includes(item.id) && item.pluginKey
+    (item) => item.id === effectiveTab && isActivityHidden(item, hidden, showsHomeTab)
   )
   // PointerSensor takes macOS full screen's one stray move after a press for a drag and eats the click (#49455).
   const sensors = useSensors(useSensor(TabDragPointerSensor, RIGHT_SIDEBAR_POINTER_SENSOR_OPTIONS))
