@@ -519,6 +519,7 @@ describe('saved speech keys: save order', () => {
         save: (key: string) => verify.saveVerifiedOpenAiSpeechApiKey(key),
         saveDirect: (key: string) => store.saveOpenAiSpeechApiKey(key),
         clear: () => store.clearOpenAiSpeechApiKey(),
+        has: () => store.hasOpenAiSpeechApiKey(),
         readKey: async (): Promise<string | null> => {
           try {
             return await store.readOpenAiSpeechApiKey()
@@ -543,6 +544,7 @@ describe('saved speech keys: save order', () => {
       saveDirect: (key: string, model = 'one') =>
         store.saveOpenAiCompatibleSpeechProvider({ ...base, model, apiKey: key }),
       clear: () => store.clearOpenAiCompatibleSpeechProvider(),
+      has: () => store.hasOpenAiCompatibleSpeechProvider(),
       readKey: async (): Promise<string | null> =>
         (await store.readOpenAiCompatibleSpeechProvider())?.apiKey ?? null
     }
@@ -753,4 +755,13 @@ describe('saved speech keys: save order', () => {
       expect(await h.readKey()).toBe('made-up-key-c')
     }
   )
+
+  it('openai-compatible: presence check right after remove sees it gone without waiting', async () => {
+    const h = await createHarness('openai-compatible')
+    await h.saveDirect('made-up-key-0')
+    const clearing = h.clear()
+    const present = h.has()
+    const [, hasAfterClear] = await Promise.all([clearing, present])
+    expect(hasAfterClear).toBe(false)
+  })
 })

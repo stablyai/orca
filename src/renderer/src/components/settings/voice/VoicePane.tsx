@@ -206,10 +206,9 @@ export function VoicePane({
   }
 
   const saveCompatibleProvider = async (input: OpenAiCompatibleSpeechProvider): Promise<void> => {
-    const modelId = pendingCloudModelId
     const previous = readVoice().sttModel
     await window.api.speech.saveOpenAiCompatibleProvider(input)
-    const patch = nextCloudModel(readVoice().sttModel, previous, modelId)
+    const patch = nextCloudModel(readVoice().sttModel, previous, pendingCloudModelId)
     if (patch.sttModel) {
       updateVoiceSettings(patch)
     }
@@ -236,14 +235,13 @@ export function VoicePane({
   }
 
   const saveOpenAiApiKey = async (): Promise<void> => {
-    const modelId = pendingCloudModelId
     const previousModel = readVoice().sttModel
     setOpenAiKeyPending(true)
     try {
       await window.api.speech.saveOpenAiApiKey(openAiApiKeyDraft)
       updateVoiceSettings({
         openAiApiKeyConfigured: true,
-        ...nextCloudModel(readVoice().sttModel, previousModel, modelId)
+        ...nextCloudModel(readVoice().sttModel, previousModel, pendingCloudModelId)
       })
       await refreshModelStates()
       setOpenAiDialogOpen(false)

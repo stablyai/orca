@@ -14,7 +14,7 @@ export function createSpeechSaveOrder(): { take: (typedKey?: boolean) => SpeechS
           }
         },
         land() {
-          landed = Math.max(landed, number)
+          landed = number
         }
       }
     }

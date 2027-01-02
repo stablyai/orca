@@ -4,7 +4,6 @@ import { z } from 'zod'
 import { liveElectronSyncEncryptionAvailable } from '../credentials/electron-sync-secret-sealing'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { createEncryptedApiKeyFileStore } from '../credentials/encrypted-api-key-file-store'
-import { inCredentialFileOrder } from '../credentials/credential-file-io'
 import { savedCredentialUnreadable } from '../credentials/saved-credential-readability'
 import type {
   OpenAiCompatibleSpeechProvider,
@@ -22,18 +21,10 @@ const store = createEncryptedApiKeyFileStore({
 })
 
 export const compatibleSpeechSaveOrder = createSpeechSaveOrder()
-export const inCompatibleSpeechOrder = <T>(run: () => Promise<T>): Promise<T> =>
-  inCredentialFileOrder(`${store.envelopeFile().path}.mutation`, run)
 export const hasOpenAiCompatibleSpeechProvider = store.has
+export const clearOpenAiCompatibleSpeechProvider = (): Promise<void> =>
+  store.clear(compatibleSpeechSaveOrder.take().land)
 export const openAiCompatibleSpeechProviderEnvelopeFile = store.envelopeFile
-
-export function clearOpenAiCompatibleSpeechProvider(): Promise<void> {
-  const order = compatibleSpeechSaveOrder.take()
-  return inCompatibleSpeechOrder(async () => {
-    await store.clear()
-    order.land()
-  })
-}
 
 const providerSchema = lazyZodSchema(
   () =>
@@ -156,10 +147,9 @@ export async function saveOpenAiCompatibleSpeechProvider(
   options?: { requireSealed?: boolean; turn?: SpeechSaveTurn }
 ): Promise<void> {
   const order = options?.turn ?? compatibleSpeechSaveOrder.take()
-  return inCompatibleSpeechOrder(async () => {
-    options?.turn?.assertCurrent()
-    const available = liveAvailable ?? (await liveElectronSyncEncryptionAvailable())
-    await store.save(JSON.stringify(provider), available, options)
-    order.land()
-  })
+  await store.save(
+    JSON.stringify(provider),
+    liveAvailable ?? (await liveElectronSyncEncryptionAvailable()),
+    { ...options, beforeWrite: order.assertCurrent, afterWrite: order.land }
+  )
 }

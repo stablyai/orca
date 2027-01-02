@@ -1,10 +1,11 @@
+import { inCredentialFileOrder } from '../credentials/credential-file-io'
 import { liveElectronSyncEncryptionAvailable } from '../credentials/electron-sync-secret-sealing'
 import { openAiSpeechSaveOrder, saveOpenAiSpeechApiKey } from './openai-api-key-store'
 import { OPENAI_TRANSCRIPTION_URL } from './cloud-transcription-target'
 import { assertTeamAllowsCloudVoice } from './voice-team-policy'
 import {
   compatibleSpeechSaveOrder,
-  inCompatibleSpeechOrder,
+  openAiCompatibleSpeechProviderEnvelopeFile,
   resolveOpenAiCompatibleSpeechProviderForSave,
   saveOpenAiCompatibleSpeechProvider
 } from './openai-compatible-speech-provider-store'
@@ -43,7 +44,9 @@ export async function saveVerifiedOpenAiCompatibleSpeechProvider(
     available
   )
   if (!typedKey) {
-    await inCompatibleSpeechOrder(async () => turn.assertCurrent())
+    await inCredentialFileOrder(openAiCompatibleSpeechProviderEnvelopeFile().path, async () =>
+      turn.assertCurrent()
+    )
   }
   const url = openAiCompatibleTranscriptionUrl(provider.baseUrl)
   await rejectUnauthorizedKey(url, provider.apiKey, new URL(url).host)

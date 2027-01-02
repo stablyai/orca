@@ -89,7 +89,7 @@ export async function saveOpenAiSpeechApiKey(
     if (!trimmed) {
       throw new Error('OpenAI API key is required')
     }
-    turn?.assertCurrent()
+    order.assertCurrent()
     const available = liveAvailable ?? (await liveElectronSyncEncryptionAvailable())
     await ensureOrcaUserDir()
     const sealed = await sealElectronSyncSecretOrPlaintext(trimmed, undefined, available)
