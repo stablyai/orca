@@ -20572,7 +20572,7 @@
           "1c3bfd38fe": "恢复外部自动化",
           "0def1693bb": "暂停外部自动化",
           "cc77ba88ff": "运行外部自动化",
-          "5820648765": "上次：",
+          "5820648765": "上次",
           "20fd7a3a15": "下次",
           "c6695e6fbd": "外部自动化",
           "5524365227": "OpenClaw",
@@ -24282,7 +24282,8 @@
             "issue_closed": "议题已关闭",
             "deploy_finished": "部署完成",
             "security_alert": "安全警报",
-            "workflow_finished": "工作流运行完成"
+            "workflow_finished": "工作流运行完成",
+            "release_published": "版本已发布"
           },
           "slack": {
             "mentioned": "提及",
@@ -33541,6 +33542,7 @@
           "prReview": "PR 审查",
           "prUpdate": "PR 更新",
           "securityAlert": "安全警报",
+          "release": "版本发布",
           "slackReaction": "Slack 表情回应",
           "slackReply": "Slack 回复",
           "webhook": "Webhook"
@@ -34269,6 +34271,7 @@
         "githubDeployFinished": "部署完成时",
         "githubSecurityAlert": "出现安全警报时",
         "githubWorkflowFinished": "工作流运行完成时",
+        "githubReleasePublished": "发布新版本时",
         "linearAssigned": "在 Linear 中被分配时",
         "linearMentioned": "在 Linear 中被提及时",
         "linearIssueCreated": "Linear 议题创建时",
@@ -34932,6 +34935,7 @@
       "worksAs": {
         "account": "以 @{{name}} 的身份工作，来自 {{host}} 上的 gh。",
         "app": "以 orca-bots 的身份工作。在 {{host}} 上运行 <code>gh auth login</code>，即可让它以你的身份工作。",
+        "appHere": "以 orca-bots 的身份工作。运行 <code>gh auth login</code>，即可让它以你的身份工作。",
         "appNoGh": "以 orca-bots 的身份工作。{{host}} 上需要有 gh 才能创建拉取请求。",
         "copy": "复制 {{text}}",
         "thisComputer": "这台电脑",
@@ -35055,7 +35059,8 @@
       "reachOwnName": "以 {{name}} 的身份在 {{service}} 中工作",
       "controlBriefAsApp": "他们可以让 {{name}} 在 GitHub 上以 {{account}} 的身份工作。",
       "controlBriefIfAddedAsApp": "你添加的人可以让 {{name}} 在 GitHub 上以 {{account}} 的身份工作。",
-      "reachGitHubAs": "以 {{account}} 的身份在 GitHub 上评论、评审和推送"
+      "reachGitHubAs": "以 {{account}} 的身份在 GitHub 上评论、评审和推送",
+      "reachGitHubAsBots": "以 orca-bots 的身份在 GitHub 上工作"
     },
     "import": {
       "nudgeOne": "在 {{app}} 中发现了一个 bot",

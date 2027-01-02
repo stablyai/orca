@@ -708,6 +708,7 @@ const NOT_FOLLOWED_BY_WINDOW = new Set([
   'browser.screencast',
   'botMove.start',
   'botMove.step',
+  'botMove.watch',
   'chatMove.check',
   'chatMove.start',
   'chatMove.step',

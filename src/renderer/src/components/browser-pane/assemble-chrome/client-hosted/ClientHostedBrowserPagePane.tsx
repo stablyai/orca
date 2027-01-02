@@ -253,7 +253,7 @@ export function ClientHostedBrowserPagePane(props: Props) {
         settledNav &&
         (!isBlankBrowserUrl(state.url) || isBlankBrowserUrl(pending.url))
       ) {
-        noteSettledNavigation(pageHostGeneration)
+        noteSettledNavigation()
       }
       if (state.loadError) {
         loadFailureRef.current = state.loadError
