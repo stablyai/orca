@@ -115,6 +115,64 @@ describe('argv reserved prompts', () => {
   })
 })
 
+describe('dash-leading first messages and drafts (#103796)', () => {
+  const shells = ['posix', 'powershell', 'cmd'] as const
+  const quote = (value: string, shell: AgentStartupShell) =>
+    shell === 'cmd' ? `"${value}"` : `'${value}'`
+
+  // [label, agent, kind, prefixTokens, padsDash, override?, agentArgs?]
+  const rows: readonly [
+    string,
+    TuiAgent,
+    'prompt' | 'draft',
+    readonly string[],
+    boolean,
+    string?,
+    string?
+  ][] = [
+    ['gemini', 'gemini', 'prompt', ['gemini', '--prompt-interactive'], true],
+    ['antigravity', 'antigravity', 'prompt', ['agy', '--prompt-interactive'], true],
+    ['qoder', 'qoder', 'prompt', ['qodercli', '--prompt-interactive'], true],
+    ['qoder-cn', 'qoder-cn', 'prompt', ['qoderclicn', '--prompt-interactive'], true],
+    ['copilot', 'copilot', 'prompt', ['copilot', '-i'], true],
+    ['droid', 'droid', 'prompt', ['droid'], true],
+    ['claude wrapped', 'claude', 'prompt', ['happy'], true, 'happy'],
+    ['claude draft', 'claude', 'draft', ['claude', '--prefill'], true],
+    ['openclaude draft', 'openclaude', 'draft', ['openclaude', '--prefill'], true],
+    ['claude direct', 'claude', 'prompt', ['claude', '--'], false],
+    ['claude explicit --', 'claude', 'prompt', ['claude', '--'], false, undefined, '--'],
+    ['opencode', 'opencode', 'prompt', ['opencode', '--prompt'], false]
+  ]
+
+  it.each(rows.flatMap((row) => shells.map((shell) => [row[0], shell, row] as const)))(
+    '%s in %s',
+    (_label, shell, [, agent, kind, prefix, padsDash, override, agentArgs]) => {
+      const base = {
+        agent,
+        cmdOverrides: override ? { [agent]: override } : {},
+        platform: (shell === 'posix' ? 'darwin' : 'win32') as NodeJS.Platform,
+        shell,
+        ...(agentArgs ? { agentArgs } : {})
+      }
+      for (const [input, trimmed] of [
+        ['- [ ] fix tests', '- [ ] fix tests'],
+        ['  \n--help', '--help'],
+        ['Reply OK', 'Reply OK']
+      ] as const) {
+        const expected = padsDash && trimmed.startsWith('-') ? ` ${trimmed}` : trimmed
+        const command =
+          kind === 'draft'
+            ? buildAgentDraftLaunchPlan({ ...base, draft: input })?.launchCommand
+            : buildAgentStartupPlan({ ...base, prompt: input })?.launchCommand
+        const expectedPrefix = prefix.map((token) => (token === '--' ? quote(token, shell) : token))
+        expect(command).toBe(`${expectedPrefix.join(' ')} ${quote(expected, shell)}`)
+        const parsed = tokenizeStartupCommand(command!, shell)
+        expect(parsed.ok && parsed.tokens).toEqual([...prefix, expected])
+      }
+    }
+  )
+})
+
 describe('Windows PTY startup-command control-byte handling', () => {
   const allAgents = Object.keys(TUI_AGENT_CONFIG).filter((key): key is TuiAgent =>
     Object.hasOwn(TUI_AGENT_CONFIG, key)

@@ -123,10 +123,21 @@ function planAgentStartup(args: AgentStartupPlanArgs): AgentStartupPlan | null {
     }
   }
 
+  const promptSeparator =
+    config.promptInjectionMode !== 'argv' ||
+    (config.argvPromptSeparatorDashPromptsOnly && !trimmedPrompt.startsWith('-'))
+      ? ''
+      : argvPromptSeparator(agent, baseCommand.command, args.agentArgs, shell)
   const argvReserved = config.argvReservedPrompts?.includes(trimmedPrompt) === true
   const argvFile = config.argvAtPromptsAreFiles === true && trimmedPrompt.startsWith('@')
+  // A leading space stops CLI option parsers from reading dash text as a flag when no `--` precedes it.
+  const dashLeadingSpace =
+    trimmedPrompt.startsWith('-') &&
+    (config.promptInjectionMode === 'flag-prompt-interactive' ||
+      config.promptInjectionMode === 'flag-interactive' ||
+      promptSeparator === null)
   const quotedPrompt = quoteStartupArg(
-    `${argvFile ? ' ' : ''}${trimmedPrompt}${argvReserved ? ' ' : ''}`,
+    `${argvFile || dashLeadingSpace ? ' ' : ''}${trimmedPrompt}${argvReserved ? ' ' : ''}`,
     shell
   )
 
@@ -135,16 +146,13 @@ function planAgentStartup(args: AgentStartupPlanArgs): AgentStartupPlan | null {
   const windowsUnsafeInlinePrompt =
     (shell === 'cmd' || shell === 'powershell') && hasControlByte(quotedPrompt)
   if (config.promptInjectionMode === 'argv' && !windowsUnsafeInlinePrompt) {
-    const promptSeparator =
-      config.argvPromptSeparatorDashPromptsOnly && !trimmedPrompt.startsWith('-')
-        ? ''
-        : argvPromptSeparator(agent, baseCommand.command, args.agentArgs, shell)
+    const promptSuffix = `${promptSeparator ?? ''} ${quotedPrompt}`
     return {
       agent,
       launchCommand:
         agent === 'omp'
-          ? withFreshOmpLaunch(baseCommand.command, shell, `${promptSeparator} ${quotedPrompt}`)
-          : `${launchCommand}${promptSeparator} ${quotedPrompt}`,
+          ? withFreshOmpLaunch(baseCommand.command, shell, promptSuffix)
+          : `${launchCommand}${promptSuffix}`,
       expectedProcess: config.expectedProcess,
       followupPrompt: null,
       launchConfig,
@@ -284,7 +292,7 @@ export function buildAgentDraftLaunchPlan(requested: {
   })
   let plan: AgentDraftLaunchPlan | null = null
   if (config.draftPromptFlag) {
-    const quoted = quoteStartupArg(trimmed, shell)
+    const quoted = quoteStartupArg(trimmed.startsWith('-') ? ` ${trimmed}` : trimmed, shell)
     if ((shell === 'cmd' || shell === 'powershell') && hasControlByte(quoted)) {
       // Why: Windows PTYs type launch lines directly; raw C0/DEL bytes (or cmd CR/LF) edit/submit the line early.
       return null

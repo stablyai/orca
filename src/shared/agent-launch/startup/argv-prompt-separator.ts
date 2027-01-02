@@ -37,21 +37,24 @@ function agentOptionTokens(
   return parsed.ok ? parsed.tokens : []
 }
 
-/** The text to put between an argv launch command and its prompt. */
+/** The text to put between an argv launch command and its prompt, or null when no `--` separates them. */
 export function argvPromptSeparator(
   agent: TuiAgent,
   launchCommand: string,
   agentArgs: string | null | undefined,
   shell: AgentStartupShell
-): string {
+): string | null {
   const separator = TUI_AGENT_CONFIG[agent].argvPromptSeparator
   if (!separator) {
-    return ''
+    return null
   }
   // Why: once options have ended, a second `--` becomes the prompt. A wrapper's own `--`
   // (`mise exec -- grok`) does not end the agent's options.
   const tokens = agentOptionTokens(agent, launchCommand, agentArgs, shell)
-  if (!tokens || agentArgTerminatorIndex(agent, tokens) < tokens.length) {
+  if (!tokens) {
+    return null
+  }
+  if (agentArgTerminatorIndex(agent, tokens) < tokens.length) {
     return ''
   }
   // Why: PowerShell drops a bare `--` before a function or .ps1 shim sees $args.
