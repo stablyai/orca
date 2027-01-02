@@ -21,6 +21,7 @@ import {
   appendNormalizedToMultilineTailBufferUnwindowed,
   type RetainedTailRedrawCursor
 } from './terminal-tail-redraw-buffer'
+import { rowsBelowCharacters } from './terminal-tail-rows-below'
 
 const EMPTY_CUT_LINE_OFFSETS: readonly number[] = []
 
@@ -39,7 +40,8 @@ export function appendNormalizedToTailBuffer(
   previousRedrawCursor: RetainedTailRedrawCursor | null = null,
   normalizedHasVerticalControl?: boolean,
   previousPartialLineCut = false,
-  owner?: TerminalLineRingOwner
+  owner?: TerminalLineRingOwner,
+  columns?: number
 ): {
   lines: TerminalLineRing
   partialLine: string
@@ -92,7 +94,8 @@ export function appendNormalizedToTailBuffer(
         keepsPartial ? previousRedrawCursor : null,
         normalizedHasVerticalControl,
         previousPartialWasCut,
-        owner
+        owner,
+        columns
       )
     }
   }
@@ -105,7 +108,8 @@ export function appendNormalizedToTailBuffer(
       normalizedChunk,
       previousPartialWasCut,
       previousRedrawCursor,
-      owner
+      owner,
+      columns
     )
   }
 
@@ -211,7 +215,8 @@ function appendNormalizedToMultilineTailBuffer(
   normalizedChunk: string,
   previousPartialLineCut: boolean,
   previousRedrawCursor: RetainedTailRedrawCursor | null,
-  owner?: TerminalLineRingOwner
+  owner?: TerminalLineRingOwner,
+  columns?: number
 ): {
   lines: TerminalLineRing
   partialLine: string
@@ -234,7 +239,8 @@ function appendNormalizedToMultilineTailBuffer(
       boundedPreviousPartialLine,
       normalizedChunk,
       previousPartialLineCut,
-      previousRedrawCursor
+      previousRedrawCursor,
+      columns
     )
     let nextLines = previousLines
     if (unwindowed.lines.length > 0 || nextLines.length > 0) {
@@ -263,7 +269,8 @@ function appendNormalizedToMultilineTailBuffer(
     boundedPreviousPartialLine,
     normalizedChunk,
     previousPartialLineCut,
-    previousRedrawCursor
+    previousRedrawCursor,
+    columns
   )
   const nextLines = previousLines.isReadonlyEmpty
     ? createTerminalLineRing({ trackSentinels: true, owner })
@@ -276,7 +283,8 @@ function appendNormalizedToMultilineTailBuffer(
         windowed.lines,
         MAX_TAIL_LINES,
         MAX_TAIL_CHARS,
-        trimTerminalLineRight(windowed.partialLine).length
+        trimTerminalLineRight(windowed.partialLine).length +
+          rowsBelowCharacters(windowed.redrawCursor?.rowsBelow)
       )
   return {
     lines: nextLines,

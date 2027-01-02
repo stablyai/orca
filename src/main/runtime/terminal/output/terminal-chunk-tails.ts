@@ -18,9 +18,14 @@ import {
   prepareLeafTailMirrorMatches,
   readTerminalTailPreview
 } from './tail/terminal-tail-state'
-import { normalizeTerminalChunk, PENDING_CURSOR_JUMP } from './terminal-ansi-normalization'
+import { hasRowsBelowCursor } from './tail/terminal-tail-rows-below'
+import {
+  normalizeTerminalChunk,
+  PENDING_CURSOR_JUMP,
+  withoutRowMoves
+} from './terminal-ansi-normalization'
 
-type OutputChunk = { ptyId: string; data: string; at: number }
+type OutputChunk = { ptyId: string; data: string; at: number; columns: number | undefined }
 type NormalizedChunk = ReturnType<typeof normalizeTerminalChunk>
 
 /** Appends each chunk to the last lines kept for a terminal, and to those of the panes showing it. */
@@ -28,17 +33,19 @@ export class TerminalChunkTails {
   constructor(
     private readonly deps: Pick<
       PtyOutputIngestionDeps,
-      'window' | 'records' | 'input' | 'registry'
+      'window' | 'records' | 'ptyHost' | 'input' | 'registry'
     >,
     private readonly shellCommandMarks: ShellCommandMarks
   ) {}
 
   record(ptyId: string, data: string, at: number): void {
-    const { records, registry } = this.deps
-    const chunk: OutputChunk = { ptyId, data, at }
+    const { records, ptyHost, registry } = this.deps
+    const columns = ptyHost.getTerminalSize(ptyId)?.cols
+    const chunk: OutputChunk = { ptyId, data, at, columns }
     const pty = registry().ensurePtyRecord(ptyId)
     const leaves = records.getLeavesForPty(ptyId)
     const pendingAnsiBefore = pty?.tailPendingAnsi ?? null
+    const rowsBelowBefore = hasRowsBelowCursor(pty?.tailRedrawCursor)
     // Compared before the PTY's tail moves on.
     const mirrorsPty = pty && leaves.length > 0 ? prepareLeafTailMirrorMatches(pty, leaves) : null
     const normalized = pty ? this.appendToPty(pty, chunk) : null
@@ -52,9 +59,12 @@ export class TerminalChunkTails {
         detachSharedTailRings(leaf, other)
       }
       ensureOwnedTailRings(leaf)
-      // The same carried escape prefix normalizes the same chunk identically.
-      const reusable = pendingAnsiBefore === leaf.tailPendingAnsi ? normalized : null
-      this.appendToLeaf(leaf, reusable ?? normalizeTerminalChunk(data, leaf.tailPendingAnsi), chunk)
+      const rowsBelow = hasRowsBelowCursor(leaf.tailRedrawCursor)
+      // The same carried state normalizes the same chunk identically.
+      const isSame = pendingAnsiBefore === leaf.tailPendingAnsi && rowsBelowBefore === rowsBelow
+      const leafNormalized =
+        (isSame && normalized) || normalizeTerminalChunk(data, leaf.tailPendingAnsi, rowsBelow)
+      this.appendToLeaf(leaf, leafNormalized, chunk)
     }
   }
 
@@ -63,24 +73,25 @@ export class TerminalChunkTails {
   noteGap(ptyId: string): void {
     const pty = this.deps.registry().ensurePtyRecord(ptyId)
     if (pty) {
-      pty.tailPendingAnsi = PENDING_CURSOR_JUMP
+      noteCursorLost(pty)
       // Before any output, too: a gap ahead of the reattach fence still rules out its vouch.
       pty.commandPaint ??= new TerminalCommandPaint()
       pty.commandPaint.noteGap()
     }
     for (const leaf of this.deps.records.getLeavesForPty(ptyId)) {
-      leaf.tailPendingAnsi = PENDING_CURSOR_JUMP
+      noteCursorLost(leaf)
     }
   }
 
   private appendToPty(
     pty: RuntimePtyWorktreeRecord,
-    { ptyId, data, at }: OutputChunk
+    { ptyId, data, at, columns }: OutputChunk
   ): NormalizedChunk {
     this.deps.records.terminalIdentity.setPtyConnected(pty, true)
     pty.disconnectedAt = null
     pty.lastOutputAt = at
-    const normalized = normalizeTerminalChunk(data, pty.tailPendingAnsi)
+    const rowsBelow = hasRowsBelowCursor(pty.tailRedrawCursor)
+    const normalized = normalizeTerminalChunk(data, pty.tailPendingAnsi, rowsBelow)
     if (normalized.text) {
       pty.lastTextOutputAt = at
     }
@@ -89,8 +100,8 @@ export class TerminalChunkTails {
       ptyId,
       observeTerminalCommandPaint(pty, data, normalized.text, at)
     )
-    appendToTail(pty, normalized)
-    this.deps.input.waitBlockedChecks.schedule(ptyId, normalized.text, at)
+    appendToTail(pty, normalized, columns)
+    this.deps.input.waitBlockedChecks.schedule(ptyId, withoutRowMoves(normalized.text), at)
     return normalized
   }
 
@@ -133,7 +144,7 @@ export class TerminalChunkTails {
   private appendToLeaf(
     leaf: RuntimeLeafRecord,
     normalized: NormalizedChunk,
-    { ptyId, at }: OutputChunk
+    { ptyId, at, columns }: OutputChunk
   ): void {
     leaf.tailPendingAnsi = normalized.pendingAnsi
     // Read before the rings change in place, so a chunk that erases to blank still compares with it.
@@ -142,7 +153,7 @@ export class TerminalChunkTails {
       leaf.tailWaitState?.fromTail === true
         ? leaf.tailWaitState
         : computeTerminalTailWaitState(leaf.tailBuffer, leaf.tailPartialLine, priorPreview)
-    appendToTail(leaf, normalized)
+    appendToTail(leaf, normalized, columns)
     const waitState = computeTerminalTailWaitState(
       leaf.tailBuffer,
       leaf.tailPartialLine,
@@ -166,9 +177,18 @@ export class TerminalChunkTails {
   }
 }
 
+function noteCursorLost(record: RuntimePtyWorktreeRecord | RuntimeLeafRecord): void {
+  record.tailPendingAnsi = PENDING_CURSOR_JUMP
+  if (record.tailRedrawCursor?.rowsBelow) {
+    const { rowFromEnd, column } = record.tailRedrawCursor
+    record.tailRedrawCursor = { rowFromEnd, column }
+  }
+}
+
 function appendToTail(
   record: RuntimePtyWorktreeRecord | RuntimeLeafRecord,
-  normalized: NormalizedChunk
+  normalized: NormalizedChunk,
+  columns: number | undefined
 ): void {
   const previousLinesTotal = record.tailLinesTotal
   const previousLineCut = record.tailCutLineNumbers.at(-1) === previousLinesTotal
@@ -179,7 +199,8 @@ function appendToTail(
     record.tailRedrawCursor,
     normalized.hasVerticalControl,
     previousLineCut,
-    record
+    record,
+    columns
   )
   const transcript = appendCompletedTerminalTranscript(
     record.tailTranscriptBuffer,
