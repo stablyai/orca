@@ -26,6 +26,7 @@ import { createPiAtRestHistory } from './history/rpc-at-rest-history'
 import * as piHistory from './history/rpc-history-capture'
 import * as piRelay from './relay/pi-relay-launch'
 import { piSessionKeptOutgrown, piSessionRelayOpenWork } from './relay/pi-relay-reattach'
+import { createPiMcpApps } from '../mcp-apps/pi-mcp-apps'
 
 export type PiRpcSessionAdapterDeps = PiRpcSessionDeps & {
   resolveLaunch: (input: {
@@ -48,6 +49,13 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
   private readonly endings = new AgentSessionStartEndings()
   private readonly ended = new BoundedMap<string, string>({ maxEntries: 512 })
   readonly atRestCommands: PiRpcSessionAdapterDeps['atRestCommands']
+  /** An MCP App's requests, answered by the running Pi that ran its tool; never starts one. */
+  readonly mcpApps = createPiMcpApps((sessionId) => {
+    const session = this.sessions.get(sessionId)
+    return !session || session.connection.closed || !session.openedLink
+      ? null
+      : { sessionId, servers: session.mcpServers, cwd: session.cwd, env: session.mcpEnv }
+  })
   constructor(private readonly deps: PiRpcSessionAdapterDeps) {
     this.atRestCommands = deps.atRestCommands
   }

@@ -18,6 +18,9 @@ import { carryOnKeptAcpAgent } from './start/acp-kept-turn'
 import { acpAgentName } from './acp-structured-agent-definitions'
 import { AcpStructuredLane } from '../journal/acp-structured-lane'
 import { acpLaneChildWorkDelivery } from '../journal/acp-lane-child-work-delivery'
+import { captureAcpMcpApp } from '../mcp-apps/acp-mcp-apps'
+import { writeMcpAppRow } from '../../native-chat/mcp-apps/mcp-app-row-write'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { NO_ACP_CHILD_STOPS } from '../turns/acp-structured-child-stop'
 import { prepareAcpStructuredLaunch } from '../launch/acp-structured-launch-preparation'
 import { AcpSessionLaneSlot } from './acp-session-lane-slot'
@@ -224,6 +227,31 @@ export async function acquireAcpStructuredSession(input: {
           `Orca stopped ${agentName} after its chat journal refused a write (${reason})`
         )
     })
+    lane.translator.ownership.tools.setMcpAppCapture((capture) => {
+      const child = session
+      const journalSink = events
+      if (!child || !journalSink) {
+        return
+      }
+      void captureAcpMcpApp(child, capture.app)
+        .then((mcpApp) => {
+          if (!mcpApp) {
+            return
+          }
+          writeMcpAppRow(
+            journalSink,
+            lane.mcpAppRowIdentity(capture.toolCallId, capture.thread),
+            { ...capture.body, mcpApp },
+            {
+              turnScope:
+                capture.turn === undefined
+                  ? AGENT_JOURNAL_THREAD_SCOPE
+                  : { kind: 'turn', turnItemId: lane.turnItemId(capture.turn) }
+            }
+          )
+        })
+        .catch(() => {})
+    })
     slot.open({
       setActivity: acquire.launch?.location.wslDistro ? undefined : sink.setActivity,
       pid: connection.pid,
@@ -265,6 +293,7 @@ export async function acquireAcpStructuredSession(input: {
     windowsPathext: childState.readWindowsPathext(spawnedLaunch.env),
     hasActiveWorkerDispatch: () => deps.hasActiveWorkerDispatch?.(sessionId) === true,
     ...launchPermission,
+    mcpServers: spawnedLaunch.mcpServers,
     connection,
     lane: null,
     turns: null,

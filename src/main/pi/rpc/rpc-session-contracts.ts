@@ -16,6 +16,7 @@ import type { PiRpcModel } from './options/rpc-model-schema'
 import type { PiRpcState } from './rpc-protocol'
 import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { StructuredAgentSessionChildWorkProducer } from '../../native-chat/agent-session-wire/observations/structured-agent-session-subagent-rows'
+import type { AgentJournalItemBody } from '../../../shared/agent-session/journal/agent-session-journal-types'
 
 export type PiRpcTurnDeps = {
   lane: JsonlRpcTimelineLane
@@ -46,6 +47,14 @@ export type PiRpcTurnDeps = {
   reattached?: boolean
   endedReplay?: boolean
   replaying?: () => boolean
+  /** A completed tool call, for MCP App capture after its journal row is written. */
+  onToolEnd?: (call: {
+    toolCallId: string
+    name: string
+    input: unknown
+    result: unknown
+    body: AgentJournalItemBody
+  }) => void
 }
 
 export type PiRpcKeptWork = {

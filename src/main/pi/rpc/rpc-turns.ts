@@ -12,7 +12,7 @@ import { PiRpcPromptDelivery } from './prompts/rpc-prompt-delivery'
 import { PiRpcTurnFailure } from './prompts/rpc-assistant-failure'
 import { PiRpcIdleCheck } from './rpc-idle-check'
 import { piRpcRetryActivity } from './rpc-retry-activity'
-import { piRpcSkippedEvent, type PiRpcMessage } from './rpc-protocol'
+import { piRpcSkippedEvent, piRpcToolEventSchema, type PiRpcMessage } from './rpc-protocol'
 import { placePiRpcIdleRows, showPiRpcIdleRows } from './rpc-idle-rows'
 import type { PiRpcTurnDeps } from './rpc-session-contracts'
 import { interpretReplayedPiPromptReply, piTurnEndEvents } from './relay/pi-relay-reattach'
@@ -169,10 +169,26 @@ export class PiRpcTurns {
       }
       case 'tool_execution_start':
       case 'tool_execution_update':
-      case 'tool_execution_end':
+      case 'tool_execution_end': {
         this.touch()
-        this.deps.lane.apply(this.messages.tool(frame))
+        const events = this.messages.tool(frame)
+        this.deps.lane.apply(events)
+        if (frame.type === 'tool_execution_end') {
+          const parsed = piRpcToolEventSchema.safeParse(frame)
+          const closed = events.find((event) => event.type === 'item.close')
+          const body = closed?.type === 'item.close' ? closed.body : undefined
+          if (parsed.success && parsed.data.isError !== true && body) {
+            this.deps.onToolEnd?.({
+              toolCallId: parsed.data.toolCallId,
+              name: parsed.data.toolName,
+              input: body.kind === 'tool-call' ? body.input : undefined,
+              result: parsed.data.result,
+              body
+            })
+          }
+        }
         return
+      }
       case 'extension_error':
         // Startup errors would add a row to every reopened chat, so show only those of a send.
         if (this.active || this.delivery.hasPendingAcknowledgement) {

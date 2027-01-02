@@ -34,6 +34,15 @@ import type { PiBackgroundCompactionController } from './compaction/rpc-backgrou
 import { trackPiProbeFolder } from './background-work/rpc-background-work-bridge'
 import type { PiRelayedProcess } from './relay/pi-relay-launch'
 import { isPiRelayReplay, piSessionKeptForQuit } from './relay/pi-relay-reattach'
+import { capturePiMcpApp, forgetPiMcpAppTools } from '../mcp-apps/pi-mcp-apps'
+import { writeMcpAppRow } from '../../native-chat/mcp-apps/mcp-app-row-write'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import {
+  AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalItemBody
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
+import type { BotToolServer } from '../../../shared/bot-tools'
 
 export type { PiRpcConnection, PiRpcSessionDeps } from './rpc-session-contracts'
 
@@ -74,6 +83,20 @@ export class PiRpcSession {
 
   get shrinksImages(): boolean {
     return this.resolvedLaunch.shrinksImages === true
+  }
+
+  /** The MCP servers this chat's Pi got, for MCP App resource and tool-call routing. */
+  get mcpServers(): readonly BotToolServer[] {
+    return this.resolvedLaunch.mcpServers ?? []
+  }
+
+  get cwd(): string {
+    return this.resolvedLaunch.cwd
+  }
+
+  /** The launch env, whose `ORCA_MCP_TOKEN` a relayed server's header names. */
+  get mcpEnv(): Readonly<Record<string, string>> {
+    return this.resolvedLaunch.env ?? {}
   }
 
   constructor(
@@ -135,6 +158,7 @@ export class PiRpcSession {
       claimHistory: () => this.history.claim(),
       showsIdleRow: this.history.showsIdleRow,
       failed: (error) => this.fail(error),
+      onToolEnd: (call) => this.captureMcpApp(call),
       diagnostic: (error) =>
         deps.logger.warn('Pi context usage could not be read', {
           scope: 'pi-context-usage',
@@ -255,6 +279,54 @@ export class PiRpcSession {
     return result
   }
 
+  /** Snapshot the app a completed MCP tool call rendered, then revise its journal row. */
+  private captureMcpApp(call: {
+    toolCallId: string
+    name: string
+    input: unknown
+    result: unknown
+    body: AgentJournalItemBody
+  }): void {
+    const events = this.input.events
+    const servers = this.resolvedLaunch.mcpServers
+    const body = call.body
+    if (
+      !events?.tryReviseResolvedItemAndPublish ||
+      !servers ||
+      servers.length === 0 ||
+      body.kind !== 'tool-call'
+    ) {
+      return
+    }
+    const open = this.lane.openTurnIdentity
+    const turnScope: AgentJournalTurnScope = open
+      ? { kind: 'turn', turnItemId: agentJournalItemKey(open) }
+      : AGENT_JOURNAL_THREAD_SCOPE
+    void capturePiMcpApp(
+      this.input.identity.sessionId,
+      servers,
+      this.resolvedLaunch.cwd,
+      this.mcpEnv,
+      {
+        name: call.name,
+        input: call.input,
+        result: call.result
+      }
+    )
+      .then((mcpApp) => {
+        if (!mcpApp) {
+          return
+        }
+        writeMcpAppRow(
+          events,
+          this.lane.mcpAppRowIdentity(call.toolCallId),
+          { ...body, mcpApp },
+          { turnScope }
+        )
+      })
+      .catch(() => {})
+  }
+
   fail(error: Error): void {
     this.historyCatchUp?.abort(error)
     this.failure ??= error
@@ -300,6 +372,7 @@ export class PiRpcSession {
     this.historyCatchUp?.abort(error)
     this.publishedExit = true
     const observedAt = Date.now()
+    forgetPiMcpAppTools(this.input.identity.sessionId)
     this.input.events?.observeExit?.(this.heldSends, observedAt)
     const cause = (this.failure ??= error)
     const holdExit =

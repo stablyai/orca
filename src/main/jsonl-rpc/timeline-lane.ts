@@ -54,6 +54,16 @@ export class JsonlRpcTimelineLane {
     return this.assembler.openTurnIdentity
   }
 
+  /** The journal row a Pi tool call writes; a late MCP App snapshot revises this exact row. */
+  mcpAppRowIdentity(callId: string): AgentJournalItemIdentity {
+    return this.identity.item({
+      namespace: this.deps.namespace,
+      family: 'item',
+      key: { source: 'provider', value: `tool:${callId}` },
+      thread: null
+    })
+  }
+
   beginCommand(command: StructuredAgentSessionCommandRun): void {
     this.retry()
     if (this.ended || this.sealed || this.held.length > 0) {

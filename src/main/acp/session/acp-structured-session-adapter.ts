@@ -39,6 +39,7 @@ import { supportsAcpStructuredLocation } from './acp-structured-location-support
 import { acpAcquireFailure } from './start/acp-startup-outcome'
 import { openAcpStart } from './start/acp-structured-start-open'
 import { AcpSessionDispatchGates } from './acp-dispatch-gates'
+import { createAcpMcpApps } from '../mcp-apps/acp-mcp-apps'
 
 type SessionAdapter = adapterTypes.StructuredAgentSessionAdapter
 type SetOptionInput = adapterTypes.StructuredAgentSessionSetOptionInput
@@ -53,6 +54,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   private readonly textTasks: AcpTextTasks
   private readonly sharedServers: ReturnType<typeof sharedPool.resolveAcpSharedServerPool>
   private readonly dispatchGates = new AcpSessionDispatchGates()
+  readonly mcpApps: NonNullable<SessionAdapter['mcpApps']>
   constructor(private readonly deps: adapterDeps.AcpStructuredSessionAdapterDeps) {
     this.atRestCommands = deps.atRestCommands
     const { reconcileAtRestHistory, forgetAtRestHistory } = deps.spec
@@ -61,6 +63,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     this.copies = new AcpConversationCopies(deps)
     this.textTasks = new AcpTextTasks(deps)
     this.sharedServers = sharedPool.resolveAcpSharedServerPool(deps)
+    this.mcpApps = createAcpMcpApps(this.children.sessions)
   }
 
   generateText: NonNullable<SessionAdapter['generateText']> = (input) =>
