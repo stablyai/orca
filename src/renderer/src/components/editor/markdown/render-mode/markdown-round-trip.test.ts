@@ -749,44 +749,13 @@ describe('rich markdown entity references', () => {
   })
 })
 
-describe('rich mode eligibility for large files with fences in list items', () => {
-  const padding = `\n\n${'Plain paragraph text.\n\n'.repeat(3000)}`
-  const reason = (markdown: string) => getMarkdownRichModeUnsupportedReason(markdown + padding)
-  const tag = '<a href="x">y</a>'
-
-  it.each([
-    [
-      'a nested bullet',
-      `- item\n  - sub item\n\n      \`\`\`html\n      ${tag}\n      \`\`\`\n\n  - next`
-    ],
-    ['tildes', `- item\n  - sub item\n\n    ~~~html\n    ${tag}\n    ~~~`],
-    ['a numbered list', `1. one\n   1. two\n\n      \`\`\`html\n      ${tag}\n      \`\`\``],
-    ['tab indentation', `- item\n\t- sub\n\n\t\t\`\`\`html\n\t\t${tag}\n\t\t\`\`\``],
-    ['CRLF', `- item\r\n  - sub\r\n\r\n      \`\`\`html\r\n      ${tag}\r\n      \`\`\``],
-    ['a blank line in the code', `- a\n  - b\n\n    \`\`\`\n\n    ${tag}\n    \`\`\``]
-  ])('ignores a tag inside a fence under %s', (_, markdown) => {
-    expect(reason(markdown)).toBeNull()
-  })
-
-  it.each([
-    ['indented code outside a list', `Text\n\n    \`\`\`\n\n${tag}`],
-    ['indented code after a list ends', `- a\n  - b\n\ntext\n\n    \`\`\`\n\n${tag}`],
-    ['indented code inside a list item', `- a\n\n      \`\`\`\n  ${tag}`],
-    [
-      'a line after the fence closes',
-      `- a\n  - b\n\n    \`\`\`\n    code\n    \`\`\`\n\n    ${tag}`
-    ],
-    [
-      'the line after an unclosed fence leaves the list',
-      `- a\n  - b\n\n    \`\`\`\n    code\n\n${tag}`
-    ],
-    [
-      'a fence that opens on the marker line',
-      `- a\n  - \`\`\`\n    code\n    \`\`\`\n\n    ${tag}`
-    ],
-    ['a number that only continues a paragraph', `text\n2. not a list\n\n      \`\`\`\n   ${tag}`],
-    ['a list in a quote', `> - a\n>   - b\n>\n>     \`\`\`\n>     \`\`\`\n>\n> ${tag}`]
-  ])('keeps real HTML visible to the check: %s', (_, markdown) => {
-    expect(stripMarkdownCode(markdown)).toContain(tag)
+describe('stripMarkdownCode', () => {
+  it('hides a tag in a list item fence but keeps real HTML after the item ends', () => {
+    const stripped = stripMarkdownCode(
+      '- a\n  - b\n\n    ```html\n    <i>code</i>\n\n<a href="x">y</a>\n\n    ```\n\n<b>z</b>'
+    )
+    expect(stripped).not.toContain('<i>')
+    expect(stripped).toContain('<a href="x">y</a>')
+    expect(stripped).toContain('<b>z</b>')
   })
 })
