@@ -83,8 +83,16 @@ export function resolveStructuredNativeChatSupport(
   if (input.reusesTerminal === true) {
     return { supported: false, blocker: 'reused-terminal' }
   }
-  const builtInAgent = isAgentSessionHandleProvider(input.agent)
-  if (!builtInAgent && !input.hostStructuredAgents?.includes(input.agent)) {
+  const builtInAgent = input.agent === 'claude' || input.agent === 'codex'
+  if (
+    input.hostStructuredAgents &&
+    input.agent !== 'claude' &&
+    input.agent !== 'codex' &&
+    !input.hostStructuredAgents.includes(input.agent)
+  ) {
+    return { supported: false, blocker: 'agent-without-structured-session' }
+  }
+  if (!builtInAgent && !input.hostStructuredAgents && !isAgentSessionHandleProvider(input.agent)) {
     return { supported: false, blocker: 'agent-without-structured-session' }
   }
   if (input.startsOutsideWorkspaceRoot === true) {
@@ -100,7 +108,8 @@ export function resolveStructuredNativeChatSupport(
   if (
     !input.hostCapabilities.includes(STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY) ||
     // A host that does not advertise its registered agents accepts only Claude and Codex.
-    (!builtInAgent &&
+    (input.agent !== 'claude' &&
+      input.agent !== 'codex' &&
       !input.hostCapabilities.includes(
         STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY
       ))

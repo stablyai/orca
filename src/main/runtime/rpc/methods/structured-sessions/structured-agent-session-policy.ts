@@ -63,7 +63,7 @@ export function clientOpensStructuredChatFromHistory(
   return (
     supportsStructuredAgentSessions(context) &&
     (context.clientKind === undefined ||
-      isAgentSessionHandleProvider(agent) ||
+      (agent !== 'pi' && isAgentSessionHandleProvider(agent)) ||
       clientRendersStructuredAgent(context.clientCapabilities, agent))
   )
 }
