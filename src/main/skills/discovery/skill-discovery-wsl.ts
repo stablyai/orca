@@ -8,6 +8,7 @@ import type { SkillDiscoveryResult, SkillSourceKind } from '#shared/skills/disco
 import { quotePosixShell as quoteShellString } from '#shared/shell/launch/shell-argument-quoting'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import { buildSkillDiscoverySources, type SkillScanRoot } from './skill-discovery-sources'
+import { taskFolderMemberRepoPaths } from './task-folder-skill-discovery'
 import { rootMayContainSourceKind } from './skill-discovery-source-filter'
 import {
   applyWslClaudePluginManifestNames,
@@ -261,6 +262,7 @@ export async function discoverSkillObservationInWsl(
 ): Promise<WslSkillDiscoveryObservation> {
   // Optional plugin metadata needs a separate WSL boot before scan roots resolve; failure must not abort mandatory home/repo discovery.
   const cwd = args.cwd ?? args.homeDir
+  const taskFolderRepoPaths = await readTaskFolderMemberRepoPathsInWsl(args.distro, cwd)
   let pluginRoots: SkillScanRoot[] = []
   if (!args.sourceKinds?.length || args.sourceKinds.includes('plugin')) {
     try {
@@ -274,6 +276,7 @@ export async function discoverSkillObservationInWsl(
     cwd,
     repos: [],
     includeCwd: true,
+    taskFolderRepoPaths,
     pathApi: pathPosix,
     providerRootOverrides: args.providerRootOverrides
   }).filter((root) => rootMayContainSourceKind(root, args.sourceKinds))
@@ -287,4 +290,26 @@ export async function discoverSkillObservationInWsl(
     applyWslClaudePluginManifestNames(args.distro, pluginRoots)
   ])
   return readWslSkillDiscoveryObservation(output, [...roots, ...namedPlugins])
+}
+
+async function readTaskFolderMemberRepoPathsInWsl(
+  distro: string,
+  taskRoot: string
+): Promise<string[]> {
+  const result = await runWslProcess({
+    distro,
+    loginPath: 'none',
+    script: `cat -- ${quoteShellString(pathPosix.join(taskRoot, '.orca-task-folder.json'))}`,
+    shell: 'sh',
+    timeoutMs: WSL_SCAN_TIMEOUT_MS,
+    maxOutputBytes: 1024 * 1024
+  }).catch(() => null)
+  if (!result || result.code !== 0 || result.timedOut) {
+    return []
+  }
+  try {
+    return taskFolderMemberRepoPaths(JSON.parse(result.stdout))
+  } catch {
+    return []
+  }
 }

@@ -51,6 +51,23 @@ export function codexSkillRows(answer: unknown, cwd: string): AgentSessionSlashC
   )
 }
 
+export function codexSkillRowsForCwds(
+  answer: unknown,
+  cwds: readonly string[]
+): AgentSessionSlashCommand[] {
+  const entries = arrayField(answer, 'data')
+  const commands = cwds.flatMap((cwd) =>
+    entrySkillRows(entries.find((candidate) => stringField(candidate, 'cwd') === cwd))
+  )
+  const byPath = new Map<string, AgentSessionSlashCommand>()
+  for (const command of commands) {
+    if (command.kind === 'skill' && command.path && !byPath.has(command.path)) {
+      byPath.set(command.path, command)
+    }
+  }
+  return [...byPath.values()]
+}
+
 export function codexFolderSkillReport(
   answer: unknown,
   cwd: string
@@ -89,16 +106,16 @@ function entrySkillRows(entry: unknown): AgentSessionSlashCommand[] {
 
 export async function requestCodexSkillReport(
   connection: Pick<CodexAppServerConnection, 'request'> | CodexAppServerRpc,
-  cwd: string,
+  cwds: readonly string[],
   options: { forceReload?: boolean; timeoutMs?: number } = {}
 ): Promise<{ commands: AgentSessionSlashCommand[]; incomplete: boolean }> {
   const answer = await connection.request(
     CODEX_SKILLS_LIST_METHOD,
-    { cwds: [cwd], ...(options.forceReload ? { forceReload: true } : {}) },
+    { cwds: [...cwds], ...(options.forceReload ? { forceReload: true } : {}) },
     options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : undefined
   )
   return {
-    commands: [...codexReportCommandRows(), ...codexSkillRows(answer, cwd)],
+    commands: [...codexReportCommandRows(), ...codexSkillRowsForCwds(answer, cwds)],
     incomplete: arrayField(answer, 'data').some((entry) => arrayField(entry, 'errors').length > 0)
   }
 }

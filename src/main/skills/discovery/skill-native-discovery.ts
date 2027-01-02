@@ -16,6 +16,7 @@ import {
   type ClaudeSyncedSkillFolder
 } from './claude-synced-skill-folders'
 import { buildSkillDiscoverySources, type SkillScanRoot } from './skill-discovery-sources'
+import { readTaskFolderMemberRepoPaths } from './task-folder-skill-discovery'
 import { resolveRelocatedHomes } from './skill-relocated-home-roots'
 import {
   sortDiscoveredSkills,
@@ -285,6 +286,7 @@ export async function discoverSkills(args: {
   const gateStopped = args.readStoppedWslRootsFor !== 'all'
   const mayReadStopped = stoppedRootReader(args.readStoppedWslRootsFor)
   const providerRootOverrides = args.providerRootOverrides ?? resolveEnvironmentSkillProviderRoots()
+  const taskFolderRepoPaths = args.cwd ? await readTaskFolderMemberRepoPaths(args.cwd) : []
   // CLAUDE_CONFIG_DIR may relocate Claude's plugin metadata into a WSL distro.
   const claudeConfigDir = resolveClaudeConfigDir(homeDir, providerRootOverrides.claude)
   const stoppedMetadata = await stoppedPluginMetadataDirs(
@@ -293,7 +295,12 @@ export async function discoverSkills(args: {
   )
   // Filter before the WSL gate: a home-only scan must not ask wsl.exe about repo roots it drops.
   const candidateRoots = [
-    ...buildSkillDiscoverySources({ ...args, homeDir, providerRootOverrides }),
+    ...buildSkillDiscoverySources({
+      ...args,
+      homeDir,
+      providerRootOverrides,
+      taskFolderRepoPaths
+    }),
     ...(includePlugins
       ? await waitForPromiseWithSignal(
           discoverPluginSkillSources({

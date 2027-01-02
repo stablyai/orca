@@ -8,6 +8,9 @@ import {
   type CodexAppServerRpc
 } from '../../app-server/codex-app-server-session'
 import type { CodexStructuredPermissionPolicy } from '#shared/agent-launch/permissions/codex-permission-policy'
+import { readTaskFolderMemberRepoPaths } from '../../../skills/discovery/task-folder-skill-discovery'
+import { access, stat } from 'node:fs/promises'
+import path from 'node:path'
 
 /** Bound local setup requests so optional visuals do not delay the first prompt indefinitely. */
 const CODEX_VISUALS_SETUP_BUDGET_MS = 2_000
@@ -33,10 +36,12 @@ export function isCodexSkillRootsUnsupported(error: unknown): boolean {
 export function codexSkillRoots(roots: {
   visualsSkillsRoot?: string
   linkedSkillsRoot?: string
+  taskFolderSkillRoots?: readonly string[]
 }): string[] {
   return [
     ...(roots.visualsSkillsRoot ? [roots.visualsSkillsRoot] : []),
-    ...(roots.linkedSkillsRoot ? [roots.linkedSkillsRoot] : [])
+    ...(roots.linkedSkillsRoot ? [roots.linkedSkillsRoot] : []),
+    ...(roots.taskFolderSkillRoots ?? [])
   ]
 }
 
@@ -145,9 +150,27 @@ export async function prepareCodexThreadSkills(
   configReadFailed?: true
 }> {
   const { visuals } = launch
+  const taskFolderRoots = await readTaskFolderMemberRepoPaths(launch.cwd)
+  const memberSkillRoots: string[] = []
+  for (const member of [launch.cwd, ...taskFolderRoots]) {
+    for (const skillRoot of [
+      path.join(member, '.agents', 'skills'),
+      path.join(member, '.codex', 'skills')
+    ]) {
+      try {
+        await access(skillRoot)
+        if ((await stat(skillRoot)).isDirectory()) {
+          memberSkillRoots.push(skillRoot)
+        }
+      } catch {
+        // A missing member skill root does not block the rest of the launch.
+      }
+    }
+  }
   const roots = codexSkillRoots({
     ...(visuals ? { visualsSkillsRoot: visuals.skill.skillsRoot } : {}),
-    ...(launch.linkedSkillsRoot ? { linkedSkillsRoot: launch.linkedSkillsRoot } : {})
+    ...(launch.linkedSkillsRoot ? { linkedSkillsRoot: launch.linkedSkillsRoot } : {}),
+    taskFolderSkillRoots: memberSkillRoots
   })
   if (roots.length === 0) {
     return { threadConfig: null, rootsTaken: false }
