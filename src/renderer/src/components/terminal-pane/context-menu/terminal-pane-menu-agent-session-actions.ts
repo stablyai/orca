@@ -32,21 +32,26 @@ const forkAgentSessionFromMenuPane = async (
     return
   }
   const requestId = ++latestForkRequestId
+  const initialCwd = context.paneCwdRef.current.get(pane.id)?.cwd
   const { tabId, worktreeId, groupId } = context
   const paneKey = makePaneKey(tabId, pane.leafId)
   const sourceStatus = useAppStore.getState().agentStatusByPaneKey.get(paneKey)
   const fork = await prepareAgentSessionForkFromPane({ pane, tabId, worktreeId, groupId })
-  const currentStatus = useAppStore.getState().agentStatusByPaneKey.get(paneKey)
+  const currentState = useAppStore.getState()
+  const currentStatus = currentState.agentStatusByPaneKey.get(paneKey)
+  const currentSleeping = currentState.sleepingAgentSessionsByPaneKey[paneKey]
+  const currentAgent = currentStatus?.agentType ?? currentSleeping?.agent
+  const currentProviderSession = currentStatus?.providerSession ?? currentSleeping?.providerSession
   const sourceIdentityUnchanged =
-    sourceStatus?.agentType === currentStatus?.agentType &&
+    sourceStatus?.agentType === currentAgent &&
     agentProviderSessionsEqual(
       sourceStatus?.agentType,
       sourceStatus?.providerSession,
-      currentStatus?.providerSession
+      currentProviderSession
     )
   const isCurrent =
     requestId === latestForkRequestId &&
-    context.paneCwdRef.current.has(pane.id) &&
+    context.paneCwdRef.current.get(pane.id)?.cwd === initialCwd &&
     sourceIdentityUnchanged
   if (fork && isCurrent) {
     context.onAgentSessionForkReady(fork)

@@ -26,6 +26,7 @@ import { confirmWorkspaceSetupDecision } from '@/lib/workspace/creation/setup/wo
 import { pickCheckedSetupApproval } from '../../../../../shared/worktree/creation/approved-setup-hashes'
 import { setupHooksCreateSource } from '../../../../../shared/worktree/setup-hooks-create-source'
 import { toHostSessionPaneKey } from '#shared/workspace-layout/terminal-surface-id'
+import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { tryRuntimeTargetForWorktreeOwner } from '@/store/slices/worktrees/listing/worktree-owner-target'
 import {
@@ -119,10 +120,14 @@ export async function prepareAgentSessionForkFromPane({
           paneKey: toHostSessionPaneKey(paneKey),
           worktreeId
         })
-        const current = useAppStore.getState().agentStatusByPaneKey.get(paneKey)
-        const providerUnchanged =
-          current?.providerSession?.key === sourceStatus.providerSession.key &&
-          current.providerSession.id === sourceStatus.providerSession.id
+        const currentState = useAppStore.getState()
+        const current = currentState.agentStatusByPaneKey.get(paneKey)
+        const sleeping = currentState.sleepingAgentSessionsByPaneKey[paneKey]
+        const providerUnchanged = agentProviderSessionsEqual(
+          sourceStatus.agentType,
+          sourceStatus.providerSession,
+          current?.providerSession ?? sleeping?.providerSession
+        )
         if (providerUnchanged) {
           parentSessionId = resolved.orcaSessionId
           parentProviderSession = `${sourceStatus.providerSession.key}=${sourceStatus.providerSession.id}`
@@ -135,13 +140,21 @@ export async function prepareAgentSessionForkFromPane({
       }
     }
   }
+  const currentState = useAppStore.getState()
+  const currentStatus = currentState.agentStatusByPaneKey.get(paneKey)
+  const sleeping = currentState.sleepingAgentSessionsByPaneKey[paneKey]
+  const sessionUnchanged = agentProviderSessionsEqual(
+    sourceStatus?.agentType,
+    sourceStatus?.providerSession,
+    currentStatus?.providerSession ?? sleeping?.providerSession
+  )
   // This forks context, not the process; xterm capture works for both local and SSH panes.
   const prompt = buildAgentSessionForkPrompt({
     capturedText: readTerminalContextText(pane.terminal),
     sourceLabel: paneKey,
     agentLabel: agent,
-    parentSessionId: formatParentSessionAddress(parentSessionId),
-    parentProviderSession
+    parentSessionId: sessionUnchanged ? formatParentSessionAddress(parentSessionId) : null,
+    parentProviderSession: sessionUnchanged ? parentProviderSession : undefined
   })
 
   if (!prompt) {

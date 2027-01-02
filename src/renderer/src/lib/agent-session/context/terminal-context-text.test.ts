@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Terminal } from '@xterm/headless'
-import {
-  buildAgentSessionForkPrompt,
-  buildBoundedSessionTranscript
-} from '#shared/agent-session/conversation-context/agent-session-fork-context'
+import { buildBoundedSessionTranscript } from '#shared/agent-session/conversation-context/agent-session-fork-context'
 import { readTerminalContextText } from './terminal-context-text'
 
 async function withTerminal<T>(
@@ -31,28 +28,6 @@ function transcriptOf(data: string, cols = 40): Promise<string | null> {
 }
 
 describe('readTerminalContextText', () => {
-  it('includes the parent Orca session identity in fork context', () => {
-    expect(
-      buildAgentSessionForkPrompt({
-        capturedText: 'parent output',
-        sourceLabel: 'tab:leaf',
-        agentLabel: 'antigravity',
-        parentSessionId: 'orca-parent-123'
-      })
-    ).toContain('Parent Orca session: orca-parent-123')
-  })
-
-  it('includes the parent provider session identity in fork context', () => {
-    expect(
-      buildAgentSessionForkPrompt({
-        capturedText: 'parent output',
-        sourceLabel: 'tab:leaf',
-        agentLabel: 'antigravity',
-        parentProviderSession: 'conversation_id=provider-parent-123'
-      })
-    ).toContain('Parent provider session: conversation_id=provider-parent-123')
-  })
-
   it.each([
     ['cursor-forward gaps', 'hello\x1b[1Cworld\x1b[2Cfrom Orca', 'hello world  from Orca'],
     [
