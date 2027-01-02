@@ -380,7 +380,7 @@
 6 src/main/daemon/endpoint/publication/daemon-endpoint-ownership.ts
 1 src/main/daemon/endpoint/publication/daemon-private-file-modes.ts
 3 src/main/daemon/endpoint/publication/daemon-socket-endpoint-path.ts
-4 src/main/daemon/executable-host/linux/daemon-appimage-generation-launch.ts
+7 src/main/daemon/executable-host/linux/daemon-appimage-generation-launch.ts # one-shot: a few file checks at a daemon start, only when the normal copy lookup fails
 1 src/main/daemon/executable-host/linux/daemon-appimage-launch.ts
 1 src/main/daemon/executable-host/macos/macos-daemon-launchd.ts
 1 src/main/daemon/executable-host/windows/daemon-host-pinned-versions.ts # moved unchanged from daemon-host-relocation.ts, whose row shrank by more; once per daemon provider init
@@ -401,7 +401,7 @@
 2 src/main/daemon/launch/daemon-launch-paths.ts
 1 src/main/daemon/launch/daemon-launched-child-spawn.ts
 8 src/main/daemon/launch/daemon-launched-child.ts
-10 src/main/daemon/launch/daemon-out-of-process-launcher.ts
+11 src/main/daemon/launch/daemon-out-of-process-launcher.ts # one-shot: tries the running AppImage copy at a daemon start, only when the normal copy lookup fails
 1 src/main/daemon/launch/daemon-preserved-handle.ts # moved unchanged from daemon-out-of-process-launcher.ts (total unchanged at 16)
 6 src/main/daemon/launch/daemon-replacement-preflight.ts
 5 src/main/daemon/launch/daemon-spawner.ts
