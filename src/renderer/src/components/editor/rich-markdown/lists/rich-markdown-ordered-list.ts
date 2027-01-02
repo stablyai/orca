@@ -3,6 +3,7 @@ import { OrderedList } from '@tiptap/extension-list'
 import { Plugin } from '@tiptap/pm/state'
 import { takesOnlyPastedText } from '../clipboard/rich-markdown-paste-target'
 import { isPartOfLinkAt } from '../links/rich-markdown-link-mark'
+import { foldListItemDetails } from './rich-markdown-list-details'
 import { ORDERED_LIST_MARKER_PATTERN } from './rich-markdown-ordered-list-lines'
 import { tokenizeRichMarkdownOrderedList } from './rich-markdown-ordered-list-tokenizer'
 import { orderedTaskListToken } from './rich-markdown-ordered-task-list'
@@ -41,10 +42,12 @@ export const RichMarkdownOrderedList = OrderedList.extend({
         return helpers.parseChildren([item])[0]
       }
       // Under a bullet or in a lazy quote, Marked reads an item's paragraphs as text blocks.
-      const children = (item.tokens ?? []).flatMap((child) =>
-        helpers.parseChildren([
-          child.type === 'text' && child.tokens ? { ...child, type: 'paragraph' } : child
-        ])
+      const children = foldListItemDetails(
+        (item.tokens ?? []).flatMap((child) =>
+          helpers.parseChildren([
+            child.type === 'text' && child.tokens ? { ...child, type: 'paragraph' } : child
+          ])
+        )
       )
       // The schema opens an item with a paragraph, so a block on the marker line follows an empty one.
       if (children[0]?.type !== 'paragraph') {

@@ -5,6 +5,7 @@ import {
 } from '@tiptap/core'
 import { ListItem } from '@tiptap/extension-list'
 import { encodeEdgeSpaces } from '../schema/rich-markdown-prose-entities'
+import { withListItemDetails } from './rich-markdown-list-details'
 
 const DASH_ONLY_FIRST_LINE = /^-[- ]*(?:\n|$)/
 const NUMBER_READ_AS_TEXT = /^(?!1[.)] *\S)\d+[.)] /
@@ -21,7 +22,8 @@ export function separateFromText(
   previous?: JSONContent
 ): string {
   // A list or quote takes in an HTML line directly under it, or one indented to its text.
-  if (child.type === 'rawMarkdownHtmlBlock' && TAKES_LINE_BELOW.includes(previous?.type ?? '')) {
+  const isHtml = child.type === 'rawMarkdownHtmlBlock' || child.type === 'details'
+  if (isHtml && TAKES_LINE_BELOW.includes(previous?.type ?? '')) {
     return `\n${markdown.trimStart()}`
   }
   const followsText = previous?.type === 'paragraph' && previous.content?.length
@@ -67,18 +69,20 @@ export function renderListItem(
 
 export const RichMarkdownListItem = ListItem.extend({
   parseMarkdown(token, helpers) {
+    const parse = (next = token) =>
+      withListItemDetails(ListItem.config.parseMarkdown?.call(this, next, helpers) ?? [])
     const first = token.tokens?.[0]?.type
     let tokens = token.tokens
     const opening = tokens?.[first === 'space' ? 1 : 0]
     if (opening?.type === 'heading') {
       // Tiptap turns an item's opening heading into plain text, except behind a blank line.
       tokens = first === 'space' ? tokens : [{ type: 'space', raw: '' }, ...(tokens ?? [])]
-      return ListItem.config.parseMarkdown?.call(this, { ...token, tokens }, helpers) ?? []
+      return parse({ ...token, tokens })
     }
     if (first === 'space') {
       tokens = tokens?.slice(1)
     } else if (first !== 'text' && first !== 'paragraph') {
-      return ListItem.config.parseMarkdown?.call(this, token, helpers) ?? []
+      return parse()
     }
     // A tight list uses text tokens for prose after a block. Tiptap only wraps the first one.
     if (tokens && tokens.length > 1 && tokens.some((child) => child.type === 'text')) {
@@ -87,9 +91,9 @@ export const RichMarkdownListItem = ListItem.extend({
       )
     }
     if (tokens === token.tokens) {
-      return ListItem.config.parseMarkdown?.call(this, token, helpers) ?? []
+      return parse()
     }
-    const parsed = ListItem.config.parseMarkdown?.call(this, { ...token, tokens }, helpers) ?? []
+    const parsed = parse({ ...token, tokens })
     if (Array.isArray(parsed) || !('type' in parsed) || parsed.content?.[0]?.type === 'paragraph') {
       return parsed
     }
