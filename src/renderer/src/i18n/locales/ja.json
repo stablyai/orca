@@ -21767,6 +21767,7 @@
       "ZoomOverlay": {
         "uiZoom": "UI ズーム",
         "editorZoom": "エディターのズーム",
+        "chatZoom": "チャットのズーム",
         "terminalZoom": "ターミナルのズーム"
       },
       "issueCopy": {
@@ -22448,7 +22449,7 @@
         "mcpServerFailed": "MCP サーバー「{{server}}」に接続できませんでした。再接続するか削除してください。",
         "codexSystemHomeMissing": "このチャットを開始しようとしたときに Codex CLI ログインのフォルダーが見つかりませんでした。このチャットを実行しているコンピュータで、同じ HOME を持つターミナルを開き、対応している同じ Codex インストールで `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` を実行してください。Codex が ~/.codex を作成したら、そのコマンドを停止してチャットを再試行してください。",
         "autoPermissionUnavailable": "このコンピュータまたはアカウントでは、{{agent}} は「代わりに承認」を提供していません。別の権限を選択してから、メッセージをもう一度送信してください。",
-        "conversationOpenElsewhere": "別の Codex ウィンドウ、ターミナル、またはチャットでこの会話が開かれています。そちらを閉じてから、もう一度お試しください。",
+        "conversationOpenElsewhere": "このチャットは別のアプリ、ターミナル、またはチャットで開かれています。そちらを閉じてから、もう一度お試しください。",
         "conversationHeldByOrcaServer": "Orca 自身の Codex サーバーでこの会話がまだ開かれています。他の Codex チャットを閉じて 2 分ほど待ってから、もう一度お試しください。",
         "sessionSignInChanged": "ログイン設定が変わったため、このチャットは新しい Antigravity の会話で続行します。",
         "sessionModels": "Antigravity で利用可能なモデルがこのチャットの以前の会話と一致しなかったため、新しい会話で続行します。",
@@ -23895,6 +23896,7 @@
       "botRequest": {
         "notSentTo": "未送信の依頼先",
         "asked": "質問先",
+        "answered": "が回答",
         "handedTo": "引き継ぎ先",
         "paused": "{{bot}} は一時停止中です。",
         "botsOff": "ボットはオフです。",
@@ -23935,7 +23937,7 @@
       "fork": {
         "action": "この応答から分岐",
         "lockedAction": "チャットを分岐",
-        "lockedHint": "または、最後の応答から分岐し、新しいチャットでメッセージを送信してください。",
+        "lockedHint": "このチャットは別のアプリ、ターミナル、またはチャットで開かれています。そちらを閉じるか、チャットを分岐してください。",
         "pending": "このチャットを分岐中…",
         "checking": "このチャットを分岐できるか確認中…",
         "tooltip": "この応答から分岐します。新しいチャットには、このターンの終わりまでの応答全体が含まれます。",
@@ -24499,7 +24501,7 @@
         "notConnected": "接続されていませんでした",
         "pairedComputer": "ペアリング済みのコンピュータ",
         "waitingForYou": "あなたの操作待ち",
-        "waitingOn": "{{computer}} での承認を待っています"
+        "waitingForApproval": "承認を待っています"
       },
       "automationSaved": {
         "resultsInRuns": "結果は各実行内",
@@ -28448,6 +28450,10 @@
     "stalledDetail": "Orca はクラッシュ後にウィンドウをリロードしましたが、ロードは完了しませんでした。",
     "crashLoopDetail": "Orca は {{recoveryCount}} 回連続で回復を試みましたが、成功しませんでした。",
     "driverFallback": "それでも問題が解決しない場合は、通常、原因はグラフィックスドライバーにあります。",
+    "childrenEndedDetail": "セキュリティソフトや Orca を開いたアプリが、Orca のプロセスを終了させている可能性があります。",
+    "childrenEndedRestart": "Orca を再起動してください。解決しない場合は、Orca を終了し、スタートメニューから開いてください。再起動すると、Orca のすべてのウィンドウが閉じます。",
+    "childrenEndedRestartFailed": "Orca を再起動できませんでした。Orca を終了し、スタートメニューから開いてください。",
+    "childrenEndedReopen": "Orca を終了し、スタートメニューから開いてください。",
     "genericDetail": "これは多くの場合、グラフィックスドライバーまたはインストールの問題です。リロードして再試行するか、Orca を終了して再起動してください。",
     "title": "Orca がロードに失敗し続ける",
     "stalledMessage": "クラッシュ後のリロード中にアプリウィンドウが応答を停止しました。",
@@ -32711,6 +32717,7 @@
         "expired": "コードの有効期限が切れました。",
         "denied": "GitHub でサインインがキャンセルされました。",
         "failed": "GitHub に接続できませんでした。",
+        "notSaved": "Orca はアカウントを保存できませんでした。",
         "open": "GitHub を開く",
         "newCode": "新しいコードを取得",
         "copyCode": "コードをコピー",
@@ -35479,6 +35486,8 @@
       "openFileFailed": "{{name}} のフォルダーを開けませんでした。",
       "accountChecking": "確認中…",
       "noHome": "{{name}} のソウルとメモリーはここでは開けません。{{path}} のフォルダーに保存されています。",
+      "noHomeShared": "{{name}} のソウルとメモリーはここでは開けません。",
+      "notYours": "{{name}} の設定は変更できません。",
       "unreadOffline": "{{host}} がオンラインに戻ると {{file}} が開きます。",
       "itemsStale": {
         "days": "{{days}} 日",
@@ -36838,7 +36847,8 @@
       "everyone": "{{name}} を使える全員",
       "note": "共有相手はすべてを読み、書き込めます。",
       "share": "チャットを共有",
-      "failed": "このチャットの共有相手を変更できませんでした"
+      "failed": "このチャットの共有相手を変更できませんでした",
+      "ended": "「{{title}}」はあなたと共有されなくなりました。"
     }
   },
   "speechModelUpdate": {

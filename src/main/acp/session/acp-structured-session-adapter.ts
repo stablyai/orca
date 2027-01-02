@@ -1,3 +1,4 @@
+import { withInputOffer } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import { assertLiveInputTurn } from '../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import * as sharedPool from '../shared-server/acp-shared-server-pool'
 import { startAcpStructuredSession } from './start/acp-structured-start'
@@ -108,7 +109,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   retireStartup: NonNullable<SessionAdapter['retireStartup']> = (sessionId, generation) =>
     this.children.endings.retire(sessionId, generation)
 
-  async dispatch(input: Parameters<SessionAdapter['dispatch']>[0]): Promise<DispatchOutcome> {
+  dispatch = withInputOffer(async (input) => {
     const lost = this.children.sessions.get(input.sessionId)
     if (lost && lost.journalClosed !== null) {
       // Protocol loss prevents dispatch even before exit is proven.
@@ -116,7 +117,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     }
     const session = this.live(input.sessionId)
     return this.dispatchGates.track(session, input, (mail) => this.dispatchTo(session, input, mail))
-  }
+  })
 
   private async dispatchTo(
     session: AcpStructuredSession,
