@@ -199,7 +199,24 @@ export async function handleLarkPost(
         message: '--everyone works only in a Feishu / Lark group. Nothing sent.'
       }
     }
-    const words = await larkMentionText(client, target, rawText)
+    const words = await larkMentionText(client, target, rawText, {
+      strictMembers: true,
+      ...(host.mentionRetry ? { memberLookup: host.mentionRetry } : {})
+    })
+    const unavailableMentions = words.mentions.degraded.reasons.filter(
+      (mention) => mention.reason === 'members_unavailable'
+    )
+    if (unavailableMentions.length > 0) {
+      const ids = [...new Set(unavailableMentions.map((mention) => mention.id))].join(', ')
+      const failure = {
+        ok: false as const,
+        refusal: 'members_unavailable',
+        message: `Feishu / Lark couldn't load the chat's member list after retries, so these mentions couldn't be rendered: ${ids}. Nothing sent.`,
+        // `orca lark post --json` puts failure data under `error.data`.
+        data: { mentions: words.mentions }
+      }
+      return failure
+    }
     const text = everyone
       ? {
           ...words,
@@ -234,7 +251,10 @@ export async function handleLarkPost(
       )
       recordLarkSentReply(sent.messageId, text.plain)
       await noteLarkPost(host, dest, target, sent, text.plain, context)
-      return { ok: true, result: { target: { ref: larkPostedRef(dest, sent), label } } }
+      return {
+        ok: true,
+        result: { target: { ref: larkPostedRef(dest, sent), label }, mentions: text.mentions }
+      }
     }
     const uploaded = await client.uploadFile({
       fileName: delivery.fileName,
@@ -278,7 +298,10 @@ export async function handleLarkPost(
       context.signal
     )
     recordLarkSentReply(cardSent.messageId, text.plain)
-    return { ok: true, result: { target: { ref: larkPostedRef(dest, cardSent), label } } }
+    return {
+      ok: true,
+      result: { target: { ref: larkPostedRef(dest, cardSent), label }, mentions: text.mentions }
+    }
   } catch (error) {
     const mapped =
       error instanceof LarkActionAbortedError

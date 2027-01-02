@@ -38,6 +38,7 @@ export type FakeLarkAppConfig = {
   tenantIds?: string[]
   chatMembersPageSize?: number
   chatMembersError?: { httpStatus: number; code: number; msg: string }
+  chatMembersErrors?: { httpStatus: number; code: number; msg: string }[]
   threadMessages?: Record<string, Record<string, unknown>[]>
   messagesById?: Record<string, Record<string, unknown>[]>
   getMessageError?: { httpStatus: number; code: number; msg: string }

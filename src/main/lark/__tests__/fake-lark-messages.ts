@@ -97,6 +97,7 @@ export function handleFakeChatMembers(params: {
     chats?: FakeLarkChat[]
     chatMembersPageSize?: number
     chatMembersError?: { httpStatus: number; code: number; msg: string }
+    chatMembersErrors?: { httpStatus: number; code: number; msg: string }[]
   }
   chatId: string
   withBots: boolean
@@ -106,8 +107,9 @@ export function handleFakeChatMembers(params: {
   sendJson: (res: ServerResponse, status: number, payload: unknown) => void
 }): void {
   params.requests.push({ appId: params.app.appId, chatId: params.chatId })
-  if (params.app.chatMembersError) {
-    const { httpStatus, code, msg } = params.app.chatMembersError
+  const error = params.app.chatMembersErrors?.shift() ?? params.app.chatMembersError
+  if (error) {
+    const { httpStatus, code, msg } = error
     if (httpStatus === 0) {
       return // Lark never answers.
     }
@@ -214,6 +216,7 @@ export function handleFakeHistoryHttp(params: {
     chats?: FakeLarkChat[]
     chatMembersPageSize?: number
     chatMembersError?: { httpStatus: number; code: number; msg: string }
+    chatMembersErrors?: { httpStatus: number; code: number; msg: string }[]
     threadMessages?: Record<string, Record<string, unknown>[]>
     listMessagesError?: { httpStatus: number; code: number; msg: string; delayMs?: number }
     listMessagesDelayMs?: number
