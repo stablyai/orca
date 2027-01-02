@@ -12,7 +12,7 @@ import {
   botMentionText,
   promptDocument
 } from '../../../../../shared/native-chat/input/composer/dom/bot-mention'
-import { isSlashTokenBoundaryBefore } from '../../../../../shared/native-chat/input/composer/native-chat-picker-triggers'
+import { isSlashTokenBoundaryBefore } from '#shared/native-chat/input/composer/native-chat-picker-triggers'
 
 export const SKILL_NODE = 'nativeChatSkill'
 export const IMAGE_REFERENCE_NODE = 'nativeChatImageReference'
