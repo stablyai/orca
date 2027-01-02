@@ -61,8 +61,8 @@ async function quoteIntoDraft({ page, post, settle }, reply) {
     // The Select text page is the last drawn copy of the reply.
     await select(page.getByText(reply).last(), words)
     await visible(page.getByRole('button', { name: 'Quote', disabled: false })).waitFor()
-    // The app ignores a tap on what has only just slid in, sooner than a person could read it.
-    await page.waitForTimeout(600)
+    // The app can ignore a tap for a moment after the page slides in; 600 ms is still too soon.
+    await page.waitForTimeout(1500)
   }
 
   const inChat = 'typed first\n\n> OOMKilled\n\n'
