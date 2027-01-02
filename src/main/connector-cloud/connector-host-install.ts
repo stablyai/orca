@@ -11,9 +11,10 @@ import type { ConnectorRuntimeKind } from './connector-machine'
 import { connectorAccountCloudCall } from './connector-token-mint'
 import { BotTeamEveryone } from '../bots/team-share/bot-team-everyone'
 import { endBotShare } from '../bots/team-share/end-bot-share'
+import { registerTeamBotReportsSettled } from '../shutdown-hooks/core-shutdown-hooks'
 import { askForTeam } from '../bots/team-share/team-list-read'
 import { withTeamOffers } from '../bots/team-share/team-offers'
-import { teamSharingOn } from '../bots/team-share/team-sharing-switch'
+import { onTeamSharingSwitched, teamSharingOn } from '../bots/team-share/team-sharing-switch'
 import { botAccessHost } from '../bots/access/bot-access-host'
 import {
   botAccessSeenFile,
@@ -133,11 +134,12 @@ export function installConnectorHost({
       return new Set([...newer, ...overLimits].map((bot) => bot.id))
     },
     comingBotIds: () =>
-      new Set(
-        store.parts.bots
+      new Set([
+        ...store.parts.bots
           .getBotArrivals()
-          .flatMap(({ state, home, move }) => (state === 'arrived' && home ? [move.botId] : []))
-      ),
+          .flatMap(({ state, home, move }) => (state === 'arrived' && home ? [move.botId] : [])),
+        ...store.parts.bots.getGoneBots()
+      ]),
     bot: (botId) => store.getBots().find((entry) => entry.id === botId),
     notifyOwner: (bot, automation, notice) =>
       notifyBotCouldNotFinish(runtimeBotOwnerNotice(runtime), bot, automation, notice),
@@ -226,6 +228,14 @@ export function installConnectorHost({
   stops.push(onTeamFeatureBlockChanged(ORCA_CLOUD_TEAM_POLICY_FLAGS.bots, () => avatars.changed()))
   if (connector) {
     stops.push(connector.onBack((why) => avatars.retryOwed(why)))
+    stops.push(
+      connector.onBack((why) => {
+        // Each healthy poll says 'answered': that would cut a wait the cloud asked for short.
+        if (why !== 'answered') {
+          void runtime.parts.bots.teamBotReports.send()
+        }
+      })
+    )
   }
   avatars.changed()
   const teamEveryone = new BotTeamEveryone({
@@ -244,6 +254,10 @@ export function installConnectorHost({
   runtime.parts.bots.botTeamEveryone = teamEveryone
   teamEveryone.start()
   stops.push(() => teamEveryone.stop())
+  registerTeamBotReportsSettled(() => runtime.parts.bots.teamBotReports.settled())
+  void runtime.parts.bots.teamBotReports.send()
+  stops.push(onTeamSharingSwitched(() => void runtime.parts.bots.teamBotReports.send()))
+  stops.push(() => runtime.parts.bots.teamBotReports.stop())
   // The host's store of Request access asks for its bots: their list, and the phones' push of new ones.
   const accessWatch = createBotAccessRequestWatch({
     ...botAccessHost(runtime),
