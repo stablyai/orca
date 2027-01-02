@@ -6,7 +6,7 @@ import { createBotMemoryRecord } from './bot-memory-record'
 import { BotTidyUpRunner } from './bot-memory-tidy-up-runner'
 import { TIDY_UP_CONCURRENCY } from './bot-tidy-up-slots'
 import type { BotTidyUpRunnerDeps } from './bot-memory-tidy-up-runner-deps'
-import { tidyUpState } from './bot-memory-tidy-up'
+import { TIDY_UP_FAILURES, tidyUpOwed, tidyUpState } from './bot-memory-tidy-up'
 import type { BotTurnEnd } from '../runs/bot-run-turn-watch'
 import { EMPTY_BOT_LOOK, type BotLookState } from '../look-around/bot-look-around-state'
 import type { LookUsageLimit } from '../automations/bot-background-run-history'
@@ -484,4 +484,30 @@ it('notifies of nightly usage-limit stops once, until a night finishes without o
   } finally {
     vi.useRealTimers()
   }
+})
+
+it('releases a restart-abandoned Tidy-up run once idle without waiting for a slot', async () => {
+  const { bots, states, ends, deps } = rig(1)
+  let running = true
+  const released: string[] = []
+  deps.turnRunning = () => running
+  deps.sessions.release = async (sessionId) => {
+    released.push(sessionId)
+  }
+  const abandoned = { sessionId: 'abandoned-1', startedAt: NIGHT - MINUTE_MS }
+  states.set('bot-0', { ...EMPTY_BOT_LOOK, tidyUp: { checkedAt: NIGHT, runs: [abandoned] } })
+  const runner = new BotTidyUpRunner(deps)
+  await runner.tick()
+  expect(tidyUpState(states.get('bot-0') ?? {}).runs[0]).toMatchObject({
+    sessionId: 'abandoned-1',
+    endedAt: NIGHT,
+    error: TIDY_UP_FAILURES.unfinished
+  })
+  expect(released).toEqual([])
+  expect(tidyUpOwed(bots[0], tidyUpState(states.get('bot-0') ?? {}), NIGHT)).toBe(false)
+
+  running = false
+  await runner.tick()
+  expect(released).toEqual(['abandoned-1'])
+  expect(ends.size).toBe(0)
 })
