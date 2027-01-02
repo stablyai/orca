@@ -149,9 +149,9 @@ function findReadySetupTarget(
 }
 
 type SetupCandidates = {
-  all: readonly ProjectHostSetup[]
+  allSetups: readonly ProjectHostSetup[]
   /** The setups on hosts this window can act on. */
-  actionable: readonly ProjectHostSetup[]
+  setups: readonly ProjectHostSetup[]
   reposById: ReadonlyMap<string, readonly Repo[]>
 }
 
@@ -170,9 +170,9 @@ const readyOr = (
   reason: UnavailableReason
 ): WorkspaceCreationTargetResolution => (target ? { status: 'ready', target } : unavailable(reason))
 
-function groupReposById(repos: readonly Repo[]): Map<string, Repo[]> {
+function groupReposById(eligibleRepos: readonly Repo[]): Map<string, Repo[]> {
   const reposById = new Map<string, Repo[]>()
-  for (const repo of repos) {
+  for (const repo of eligibleRepos) {
     const sameId = reposById.get(repo.id) ?? []
     sameId.push(repo)
     reposById.set(repo.id, sameId)
@@ -184,11 +184,11 @@ function groupReposById(repos: readonly Repo[]): Map<string, Repo[]> {
 function resolveChosenSetup(
   setupId: string,
   { hostId, projectHostSetupHostId, actionableHostIds }: ProjectHostWorkspaceTargetInput,
-  { all, actionable, reposById }: SetupCandidates
+  { allSetups, setups, reposById }: SetupCandidates
 ): WorkspaceCreationTargetResolution {
   const isActionable = (setup: ProjectHostSetup): boolean =>
     !actionableHostIds || actionableHostIds.has(setup.hostId)
-  const copies = all.filter((entry) => entry.id === setupId)
+  const copies = allSetups.filter((entry) => entry.id === setupId)
   const setupHostId = projectHostSetupHostId ?? (copies.length > 1 ? hostId : null)
   // Unnamed: only actionable copies compete, so a lone runnable host still resolves.
   const setup = findSoleHostCopy(
@@ -205,7 +205,7 @@ function resolveChosenSetup(
   // Canonicalize legacy same-checkout duplicates to the first setup; a distinct same-host checkout is its own target.
   const checkoutPath = normalizeRuntimePathForComparison(setup.path)
   const firstOfCheckout = findReadySetupTarget(
-    actionable,
+    setups,
     reposById,
     (entry) =>
       entry.projectId === setup.projectId &&
@@ -218,32 +218,29 @@ function resolveChosenSetup(
 function resolveProjectOnHost(
   projectId: string,
   hostId: ExecutionHostId,
-  { actionable, reposById }: SetupCandidates
+  { setups, reposById }: SetupCandidates
 ): WorkspaceCreationTargetResolution {
   const isOnHost = (setup: ProjectHostSetup): boolean =>
     setup.projectId === projectId && setup.hostId === hostId
-  const firstSetup = actionable.find(isOnHost)
+  const firstSetup = setups.find(isOnHost)
   if (firstSetup && !isReadySetup(firstSetup)) {
     return unavailable('setup-not-ready')
   }
-  return readyOr(
-    findReadySetupTarget(actionable, reposById, isOnHost),
-    'project-not-set-up-on-host'
-  )
+  return readyOr(findReadySetupTarget(setups, reposById, isOnHost), 'project-not-set-up-on-host')
 }
 
 /** No host was named: the preferred, focused and active hosts come first, then any ready one. */
 function resolveProjectOnLikeliestHost(
   projectId: string,
   { preferredHostId, focusedHostScope, activeHostId }: ProjectHostWorkspaceTargetInput,
-  { actionable, reposById }: SetupCandidates
+  { setups, reposById }: SetupCandidates
 ): WorkspaceCreationTargetResolution {
   const focusedHostId = focusedHostScope === ALL_EXECUTION_HOSTS_SCOPE ? null : focusedHostScope
   for (const likelyHostId of [preferredHostId, focusedHostId, activeHostId]) {
     const target =
       likelyHostId &&
       findReadySetupTarget(
-        actionable,
+        setups,
         reposById,
         (setup) => setup.projectId === projectId && sameExecutionHostId(setup.hostId, likelyHostId)
       )
@@ -252,7 +249,7 @@ function resolveProjectOnLikeliestHost(
     }
   }
   return readyOr(
-    findReadySetupTarget(actionable, reposById, (setup) => setup.projectId === projectId),
+    findReadySetupTarget(setups, reposById, (setup) => setup.projectId === projectId),
     'project-has-no-ready-setup'
   )
 }
@@ -267,12 +264,12 @@ export function resolveWorkspaceCreationTarget(
   }
 
   const model = getProjectSetupModel(input)
-  const all = model?.setups ?? []
-  const actionable = actionableHostIds
-    ? all.filter((setup) => actionableHostIds.has(setup.hostId))
-    : all
   const reposById = groupReposById(eligibleRepos)
-  const candidates: SetupCandidates = { all, actionable, reposById }
+  const allSetups = model?.setups ?? []
+  const setups = actionableHostIds
+    ? allSetups.filter((setup) => actionableHostIds.has(setup.hostId))
+    : allSetups
+  const candidates: SetupCandidates = { allSetups, setups, reposById }
 
   if (projectHostSetupId) {
     return resolveChosenSetup(projectHostSetupId, input, candidates)
@@ -288,7 +285,7 @@ export function resolveWorkspaceCreationTarget(
   if (hostId) {
     // Explicit host selection must never fall through to another ready host or legacy repo.
     return readyOr(
-      findReadySetupTarget(actionable, reposById, (setup) => setup.hostId === hostId),
+      findReadySetupTarget(setups, reposById, (setup) => setup.hostId === hostId),
       'project-not-set-up-on-host'
     )
   }
@@ -296,8 +293,8 @@ export function resolveWorkspaceCreationTarget(
   return resolveLegacyWorkspaceCreationTarget({
     eligibleRepos,
     reposById,
-    allSetups: all,
-    setups: actionable,
+    allSetups,
+    setups,
     draftRepoId: input.draftRepoId,
     initialRepoId: input.initialRepoId,
     activeRepoId: input.activeRepoId,
