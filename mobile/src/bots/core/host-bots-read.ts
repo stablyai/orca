@@ -12,7 +12,10 @@ import {
 } from '#shared/bot-runtime-capabilities'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { MobileRelayHost } from '#shared/remote-runtime/relay/mobile-relay-hosts-contract'
-import type { RelayHostsFeed } from '../../worktree/execution-hosts/relay-hosts-feed'
+import {
+  relayHostsFeed,
+  type RelayHostsFeed
+} from '../../worktree/execution-hosts/relay-hosts-feed'
 import { readViewBase } from '../../query/host-read-client'
 import {
   decodeHostStatusReply,
@@ -25,6 +28,7 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import { noteListedBots } from '../avatars/bot-avatar-uploads'
+import { keepMentionBotListing } from '../hosts/kept-mention-bot-listings'
 import {
   pendingHostBotReads,
   publishHostBots,
@@ -198,6 +202,24 @@ function readBotListing(response: RpcResponse, senders?: ReadonlySet<string>) {
   return missingSenders ? { ...reply.value, missingSenders } : reply.value
 }
 
+/** Keeps a server's complete list for `@` while it is away, if the server's own id is the one its computer lists. */
+function keepForMentions(
+  client: RpcClient,
+  key: string,
+  read: Extract<HostBotsRead, { kind: 'bots' }>,
+  installation: string | undefined,
+  relayed?: string
+): void {
+  const desktop = readViewBase(client).requestRoute?.(undefined)?.intermediary
+  const [pairedHostId, exec] = [pairedHostIdOfBotsKey(key), executionHostOfBotsKey(key)]
+  if (desktop && pairedHostId && exec && !read.incomplete) {
+    const listed = relayed ?? relayInstall(relayHostsFeed(desktop), exec)
+    if (listed && listed === installation) {
+      keepMentionBotListing(pairedHostId, exec, listed, read.bots)
+    }
+  }
+}
+
 /** The phone's one read of a host's bots, behind the connection's capability check; every reader
  *  shares its flights and its last answer. Never rejects: one host cannot stall the others. */
 export async function readHostBots(
@@ -299,6 +321,9 @@ export async function readHostBots(
     }
     publishHostBots(key, read, source, verifiedInstall, listedEpoch)
     noteListedBots(client, key, read.bots)
+    if (statusReply._meta?.runtimeId === listRuntime) {
+      keepForMentions(client, key, read, installation, relay?.installationId)
+    }
     return read
   } catch {
     return { kind: 'unreadable' }

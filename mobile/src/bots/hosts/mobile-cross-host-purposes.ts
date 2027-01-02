@@ -11,8 +11,8 @@ import type { RelayHostsFeed } from '../../worktree/execution-hosts/relay-hosts-
 import { botRoster } from '../bot-group-operations'
 import { mobileBotAvatarSource } from '../host-bot-row-facts'
 import * as store from '../core/host-bot-store'
-import type { PhoneBot } from '../core/host-bots-operations'
 import * as hRead from '../core/host-bots-read'
+import type { KeptMentionBot } from './kept-mention-bot-listings'
 import * as paired from './paired-server-host-query'
 
 type PMap = ReadonlyMap<string, string>
@@ -27,15 +27,16 @@ export type StagedHost = {
   hostKey: string
   sig: string
   meta: Meta
-  bots: readonly PhoneBot[]
+  bots: readonly KeptMentionBot[]
   purposes: PMap
   t: Translate
   mentionBots: readonly MentionBot[]
   slice: Slice
+  restored?: true
 }
 type RemoteCollisionHost = {
   hostKey: string
-  bots: readonly PhoneBot[]
+  bots: readonly KeptMentionBot[]
 }
 type Staged = Map<string, StagedHost>
 const NO_P: PMap = new Map()
@@ -49,21 +50,27 @@ export const EMPTY_CROSS_HOST: {
   entries: readonly StagedHost[]
   roster: readonly RemoteCollisionHost[]
 } = { scopeKey: '', bots: [], slices: [], entries: [], roster: [] }
-type ScopeState = {
+export type ScopeState = {
   scopeKey: string
   staged: Staged
   byKey: Map<string, Target>
   clients: readonly Target[]
   clientsFp: string | null
   published: typeof EMPTY_CROSS_HOST
+  revocationGen: number
+  restoredChecked: Map<string, string>
+  restoreInFlight: Promise<void> | null
 }
-export const emptyScope = (scopeKey: string): ScopeState => ({
+export const emptyScope = (scopeKey: string, revocationGen = 0): ScopeState => ({
   scopeKey,
   staged: new Map(),
   byKey: new Map(),
   clients: [],
   clientsFp: null,
-  published: EMPTY_CROSS_HOST
+  published: EMPTY_CROSS_HOST,
+  revocationGen,
+  restoredChecked: new Map(),
+  restoreInFlight: null
 })
 const dropHost = (s: Staged, k: string) => (s.delete(k), pCache.delete(k))
 const addAll = (set: Set<string> | undefined, ks?: Keys, on?: (k: string) => void) =>
@@ -101,10 +108,17 @@ const hostMeta = (s: Target, f: Feed) => {
   const [src, ep] = [hRead.botListSource(s.rpcClient), hRead.botListEpoch(s.rpcClient, s.exec, f)]
   return [src, s.installationId ?? null, ep] as const
 }
-type ProjIn = readonly [readonly PhoneBot[], PMap, Translate, Meta]
-function projectHost(prev: StagedHost | undefined, s: Target, [bots, purposes, t, meta]: ProjIn) {
-  const { hostLabel, offline: hostOffline, server, client } = s
-  const sig = `${hostLabel}\0${hostOffline ? 1 : 0}\0${server ?? ''}\0${client ?? ''}`
+const RESTORED_EPOCH = 'restored'
+type ProjIn = readonly [readonly KeptMentionBot[], PMap, Translate, Meta]
+function projectHost(
+  prev: StagedHost | undefined,
+  s: Target,
+  [bots, purposes, t, meta]: ProjIn,
+  restored?: true
+): StagedHost {
+  const { hostLabel, server, client } = s
+  const hostOffline = restored ? true : s.offline
+  const sig = `${hostLabel}\0${hostOffline ? 1 : 0}\0${server ?? ''}\0${client ?? ''}\0${restored ? 1 : 0}`
   const same = prev?.bots === bots && prev.purposes === purposes && prev.t === t
   if (same && prev.sig === sig && prev.meta[1] === meta[1]) {
     return prev
@@ -119,22 +133,56 @@ function projectHost(prev: StagedHost | undefined, s: Target, [bots, purposes, t
     return { ...row, avatar: av, own: false, ...pObj, ...extra }
   })
   const slice = { ...scope, byId: new Map(mentionBots.map((m) => [m.id, m])) }
-  return { hostKey: s.hostKey, sig, meta, bots, purposes, t, mentionBots, slice }
+  return {
+    hostKey: s.hostKey,
+    sig,
+    meta,
+    bots,
+    purposes,
+    t,
+    mentionBots,
+    slice,
+    ...(restored ? { restored } : {})
+  }
 }
 export const reprojectScope = (st: ReturnType<typeof emptyScope>, t: Translate) =>
   [...st.staged].reduce((ch, [k, p]) => {
     const s = st.byKey.get(k)
-    const n = s ? projectHost(p, s, [p.bots, p.purposes, t, p.meta]) : p
+    const n = s ? projectHost(p, s, [p.bots, p.purposes, t, p.meta], p.restored) : p
     return n !== p ? (st.staged.set(k, n), true) : ch
   }, false)
+export function stageRestoredHost(
+  staged: Staged,
+  s: Target,
+  feed: Feed,
+  bots: readonly KeptMentionBot[],
+  t: Translate
+): boolean {
+  const [k, [src, inst, ep]] = [s.hostKey, hostMeta(s, feed)]
+  const live = s.offline
+    ? store.readListedHostBotsForSource(k, src, inst)
+    : curBots(k, src, inst, ep)
+  if (!s.server || !inst || staged.has(k) || live !== undefined) {
+    return false
+  }
+  staged.set(k, projectHost(undefined, s, [bots, NO_P, t, [src, inst, RESTORED_EPOCH]], true))
+  return true
+}
 const readCachedHost = (staged: Staged, s: Target, feed: Feed, push = false, drop = false) => {
   const [k, [src, rawInst, ep]] = [s.hostKey, hostMeta(s, feed)]
   const [inst, rawPrev] = [verifiedInst(k, src, rawInst, ep, s.offline), staged.get(k)]
   const listed = store.readListedHostBotsForSource(k, src, inst)
   const wrongId = rawPrev && (rawPrev.meta[0] !== src || !inst || rawPrev.meta[1] !== inst)
-  const bad = Boolean(wrongId || (rawPrev && !s.offline && !listed && rawPrev.meta[2] === ep))
+  const unrestorable = Boolean(rawPrev?.restored && s.offline && !s.restorableOffline)
+  const bad = Boolean(
+    wrongId || unrestorable || (rawPrev && !s.offline && !listed && rawPrev.meta[2] === ep)
+  )
   const prev = bad ? (void (drop && dropHost(staged, k)), undefined) : rawPrev
-  const bots = s.offline ? (prev?.bots ?? listed) : curBots(k, src, inst, ep, push)
+  const bots = s.offline
+    ? prev?.restored && listed
+      ? listed
+      : (prev?.bots ?? listed)
+    : curBots(k, src, inst, ep, push)
   const pMap = bad ? undefined : readP(k, src, inst, s.offline ? undefined : ep)
   const offP = prev?.purposes ?? pMap ?? NO_P
   const onP = bots?.length ? (pMap ?? (push ? prev?.purposes : undefined)) : NO_P
@@ -151,18 +199,25 @@ export function syncCachedHost(staged: Staged, s: Target, feed: Feed, t: Transla
     return { fetch: !s.offline, changed: bad, jobId: `${k}\0${src}\0${ep}` }
   }
   const useEp = s.offline ? (prev?.meta[2] ?? store.listedHostBotsEpoch(k) ?? ep) : ep
-  const next = projectHost(prev, s, [bots, p, t, [src, inst, useEp]])
+  const restored = s.offline && prev?.restored && bots === prev.bots ? (true as const) : undefined
+  const next = projectHost(prev, s, [bots, p, t, [src, inst, useEp]], restored)
   return (staged.set(k, next), { fetch: false, changed: bad || next !== prev, jobId: '' })
 }
 type GetT = () => Translate
 export async function fetchAndStageHost(st: Staged, s: Target, f: Feed, gT: GetT, w: BoolFn) {
   const [k, [src, rawInst, ep]] = [s.hostKey, hostMeta(s, f)]
-  const run = async (): Promise<'staged' | 'flush' | 'empty' | 'skip'> => {
+  const run = async (): Promise<'staged' | 'flush' | 'empty' | 'skip' | 'unread'> => {
     let inst = verifiedInst(k, src, rawInst, ep, false)
     let bots = w() ? curBots(k, src, inst, ep) : undefined
     if (w() && !bots) {
       void (peerKeys.add(k), store.cancelPendingHostBotsEviction(k))
       const res = await hRead.readHostBots(s.rpcClient, k, undefined, w)
+      if (w() && res.kind === 'no-capability' && st.get(k)?.restored) {
+        return (dropHost(st, k), 'flush')
+      }
+      if (res.kind === 'unreadable') {
+        return 'unread'
+      }
       inst = res.kind === 'bots' ? verifiedInst(k, src, rawInst, ep, false) : null
       bots = inst ? curBots(k, src, inst, ep) : undefined
       if (w() && res.kind === 'bots' && (!inst || !bots)) {
