@@ -26,8 +26,9 @@ type StatusOwnerOptions = {
   /** A shared agent's host: listed with no paired server's, so readers keep it by this mark. */
   sharedHost?: true
   isUnanswered?: () => boolean
-  /** Asked while a verified server stays lost, when nothing probes it; must not start a stopped one. */
-  recoverHungStart?: () => Promise<unknown>
+  /** Asked while a verified server stays lost, when nothing probes it; must not start a stopped one.
+   *  Answers what it saw on the host, if it looked. */
+  recoverHungStart?: () => Promise<string | undefined>
 }
 
 /** One verification and one retry slot, shared by all readers of this connection. */
@@ -43,6 +44,7 @@ export class RuntimeHostStatusOwner {
   private failedSendAt?: number
   private recoveries = 0
   private recovering = false
+  private seenOnHost: string | undefined
   private request: {
     controller: AbortController
     outage?: RuntimeHostStatusResponse
@@ -180,6 +182,7 @@ export class RuntimeHostStatusOwner {
     }
     if (transport === 'ready') {
       this.recoveries = 0
+      this.seenOnHost = undefined
     } else if (transport === 'disconnected') {
       this.armRecovery()
     }
@@ -351,13 +354,24 @@ export class RuntimeHostStatusOwner {
       }
       this.recovering = true
       try {
-        await recover()
+        this.noteSeenOnHost(await recover())
       } catch (error) {
         console.warn('Could not check a lost server for a hung start:', error)
       }
       this.recovering = false
       this.armRecovery()
     }, delay)
+  }
+
+  /** A new process or version there means somebody is starting a server, so the slow pace ends. */
+  private noteSeenOnHost(seen: string | undefined): void {
+    if (seen === undefined) {
+      return
+    }
+    if (this.seenOnHost !== undefined && seen !== this.seenOnHost) {
+      this.recoveries = Math.min(this.recoveries, RETRY_DELAYS_MS.length - 1)
+    }
+    this.seenOnHost = seen
   }
 
   private retireRequest(): void {

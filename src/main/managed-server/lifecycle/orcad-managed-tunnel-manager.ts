@@ -14,6 +14,7 @@ import {
   type OrcadManagedTunnelProbe,
   type OrcadManagedTunnelResumeOptions
 } from './orcad-managed-tunnel-resume'
+import type { HungStartRecovery } from './orcad-hung-start-recovery'
 import type { OrcadManagedServing } from './orcad-managed-serving'
 import {
   activeTunnelMatches,
@@ -155,10 +156,12 @@ export class OrcadManagedTunnelManager {
   }
 
   /** Also with nobody asking: a start that hangs is replaced, a stopped server is not started. */
-  async recoverHungStartOverLiveSsh(environment: KnownRuntimeEnvironment): Promise<boolean> {
+  async recoverHungStartOverLiveSsh(
+    environment: KnownRuntimeEnvironment
+  ): Promise<HungStartRecovery> {
     const connection = this.liveConnection(environment)
     if (!connection || this.inFlight.has(environment.id)) {
-      return false
+      return { recovered: false }
     }
     const { deployment, target } = resolveManagedTunnelBinding(environment, this.dependencies)
     const { recoverHungOrcadStart } = await import('./orcad-hung-start-recovery')

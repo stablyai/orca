@@ -293,6 +293,37 @@ def helper(case, job):
         except Exception as error: case.note('fault', error='helper: ' + repr(error)[:300], where=traceback.format_exc()[-500:])
     t = threading.Thread(target=run); t.start(); case.extra.append(t)
 
+def tried(d):
+    """Times of the new path's tries: it reads the record without the steps a redial does before it."""
+    told = [e for e in list(d.events) if e['kind'] == 'exec']
+    return [e['t'] for before, e in zip([{}] + told, told)
+            if "orcad-active.json'" in (e.get('head') or '') and not ('ldd' in (before.get('head') or '') and e['t'] - before['t'] < 1)]
+
+def slow_pace(case, d, after):
+    """Waits until the host has been stopped for ten minutes, then for the next try at the slow pace, then `after` more seconds."""
+    at, number = time.time(), len(case.servers())
+    time.sleep(660)
+    seen = len(tried(d))
+    if not wait(lambda: len(tried(d)) > seen, 330):
+        raise RuntimeError('no try at the slow pace')
+    time.sleep(after)
+    case.note('idle', began=at, watched=round(time.time() - at, 1), started_since=len(case.servers()) - number, last_try=tried(d)[-1])
+
+def moved_record(case):
+    """Another desktop puts another version into the record of a stopped host and starts nothing."""
+    def body():
+        case.prepare()
+        case.first_server(terminals=False)
+        d = case.desktop()
+        case.connected(d)
+        case.stop_first()
+        slow_pace(case, d, 5)
+        at, number = time.time(), len(case.servers())
+        case.note('activate', **case.drive('activate', NODE))
+        time.sleep(540)
+        case.note('record-moved', at=at, tried=tried(d), started_since=len(case.servers()) - number, alive=[s[:2] for s in case.servers() if s[3]])
+    guarded(case, body)
+
 def reuse(case):
     """Gives the number of the server that ended itself to an unrelated process of the same user."""
     while not case.over.is_set() and os.path.exists(f'/proc/{case.pid}'):
@@ -308,10 +339,11 @@ def reuse(case):
         other.kill(); other.wait()
     case.note('reused', pid=None)
 
-def hung(case, when, how, misses, names=('a',), idle=0, reused=False):
+def hung(case, when, how, misses, names=('a',), idle=0, reused=False, late=None):
     """`before`: the desktops had been connected, and one click on Connect started the server that then hung.
     `new`: nobody had been connected; the desktop comes up against the server that hangs. Nobody asks after that."""
-    limit = (240 if how == 'gaveup' else 480) + 75 * misses + (60 if len(names) > 1 else 0)
+    # The slow pace: up to 300 s to the next try in place of the minimum age and 60 s.
+    limit = (240 if how == 'gaveup' else 540 if late is not None else 480) + 75 * misses + (60 if len(names) > 1 else 0)
     def body():
         case.prepare()
         case.first_server()
@@ -324,8 +356,18 @@ def hung(case, when, how, misses, names=('a',), idle=0, reused=False):
             at, number = time.time(), len(case.servers())
             time.sleep(idle)
             case.note('idle', began=at, watched=round(time.time() - at, 1), started_since=len(case.servers()) - number)
+        if late is not None:
+            slow_pace(case, case.desktops[0], late)
         case.install_hang(how)
-        if when == 'before':
+        if late is not None:
+            # Another desktop starts the server and is closed at once, so only the first one can act.
+            other = Desktop(case, 'starter', next(NEXT) + 500, case.pairing)
+            case.procs.append(other.process)
+            if not wait(lambda: len(case.servers()) > 1, 60, 0.005):
+                raise RuntimeError('the other desktop started no server')
+            time.sleep(0.5)
+            other.process.kill()
+        elif when == 'before':
             case.connect(case.desktops[0], 'click' if idle else 'connect')
         else:
             for name in names:
@@ -498,6 +540,10 @@ def run(row, n):
         hung(Retry(row, n), part[0], part[1], int(part[2]))
     elif part[0] == 'reused':
         hung(Retry(row, n), 'before', 'gaveup', 0, reused=True)
+    elif part[0] == 'late':
+        hung(Retry(row, n), 'before', 'loop-mid', 0, late={'after': 5, 'before': 200}[part[1]])
+    elif part[0] == 'moved':
+        moved_record(Retry(row, n))
     elif part[0] == 'pace':
         hung(Retry(row, n), 'before', 'loop-mid', 0, idle=1260)
     elif part[0] == 'two':

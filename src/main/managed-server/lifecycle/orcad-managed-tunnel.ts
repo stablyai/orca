@@ -8,6 +8,7 @@ import {
   noteManagedOrcadTunnelsLoaded,
   onForgetManagedOrcadAutomaticFailures
 } from './orcad-managed-loaded-state'
+import type { HungStartRecovery } from './orcad-hung-start-recovery'
 import { OrcadManagedTunnelManager } from './orcad-managed-tunnel-manager'
 import { buildOnBindableLocalPort } from './orcad-managed-tunnel-local-port'
 import { getRemoteRuntimeSharedControlAnsweredAt } from '../../runtime/environments/connections/runtime-environment-shared-control-answers'
@@ -104,9 +105,11 @@ export function rebuildOrcadManagedTunnelOverLiveSsh(
 export async function recoverHungManagedOrcadStart(
   userDataPath: string,
   environmentId: string
-): Promise<boolean> {
+): Promise<HungStartRecovery> {
   const environment = await resolveEnvironmentOrNull(userDataPath, environmentId)
-  return environment !== null && managedTunnels.recoverHungStartOverLiveSsh(environment)
+  return environment
+    ? managedTunnels.recoverHungStartOverLiveSsh(environment)
+    : { recovered: false }
 }
 
 /** Reprove pinned-server refusal before repair; foreign servers must fail identity validation. */

@@ -9,11 +9,14 @@ def checks(desktop):
     """Every run of the check that took more than its first look, with what it said."""
     return [{'from': e['began'], 'to': e['t'], 'said': e['said']} for e in desktop if e['kind'] == 'exec-done' and e['what'] == 'check' and e['t'] - e['began'] > 4]
 
-def tries(desktop, begin, end):
+def try_times(desktop):
     """Retries of the new path: the record read without the steps a redial does before it."""
-    told = [e for e in desktop if e['kind'] == 'exec' and begin <= e['t'] <= end]
-    return sum("orcad-active.json'" in (e.get('head') or '') and not ('ldd' in (before.get('head') or '') and e['t'] - before['t'] < 1)
-               for before, e in zip([{}] + told, told))
+    told = [e for e in desktop if e['kind'] == 'exec']
+    return [e['t'] for before, e in zip([{}] + told, told)
+            if "orcad-active.json'" in (e.get('head') or '') and not ('ldd' in (before.get('head') or '') and e['t'] - before['t'] < 1)]
+
+def tries(desktop, begin, end):
+    return sum(begin <= t <= end for t in try_times(desktop))
 
 def spoiled(spin, check, raw):
     """Did this check end because of that one thread? Everything else in the server must have been quiet."""
@@ -28,6 +31,8 @@ def judge(directory):
     name = os.path.basename(directory)
     events, raw = rows(f'{directory}/events.jsonl'), rows(f'{directory}/raw.jsonl')
     desks = {os.path.basename(p)[8:-6]: rows(p) for p in sorted(glob.glob(f'{directory}/desktop-*.jsonl'))}
+    # It only starts the server and is closed at once.
+    desks.pop('starter', None)
     kind = name.rsplit('-', 1)[0]
     bad = ['fault: ' + e['error'][:200] for e in events if e['kind'] == 'fault'] + [f"desktop fault: {e['text'][:200]}" for d in desks.values() for e in d if e['kind'] == 'fault']
     used = one(events, 'signed-in-first')
@@ -38,7 +43,7 @@ def judge(directory):
                'never blocked': not any(e['kind'] == 'status' and e['verification'] == 'blocked' for d in desks.values() for e in d)}
     up = one(events, 'moved')
     asked = [e['t'] for d in desks.values() for e in d if e['kind'] in ('request', 'connect', 'click')]
-    if kind.split('_')[0] in ('before', 'new', 'two', 'reused', 'pace'):
+    if kind.split('_')[0] in ('before', 'new', 'two', 'reused', 'pace', 'late'):
         if not up:
             return name, 'INVALID', {**facts, 'bad': bad + ['ended early']}
         when, misses, back, second = up['when'], up['misses'], one(events, 'recovered'), one(events, 'second')
@@ -82,6 +87,15 @@ def judge(directory):
             took, after = one(events, 'reused'), one(events, 'reused-after')
             if not took or took['pid'] != second['pid']: bad.append('the number was not reused')
             demands['the other process untouched'] = bool(after and after['alive'])
+        if kind.startswith('late'):
+            idle = one(events, 'idle')
+            facts['tries after the start'] = [round(t - second['began'], 1) for t in try_times(desks['a']) if second['began'] < t < back['at'].get('a', 1e12)]
+            demands['no start'] = idle['started_since'] == 0
+            if second['began'] - idle['began'] < 600: bad.append('started too early')
+            if kind == 'late_before':
+                first, *more = facts['tries after the start'] + [1e9, 1e9]
+                if not first < 180: bad.append('the first try came too late to show the reset')
+                demands['fast pace after another process'] = more[0] - first < 75
         if kind == 'pace':
             idle = one(events, 'idle')
             facts['tries'] = [tries(desks['a'], idle['began'] + a, idle['began'] + b) for a, b in ((0, 600), (600, 1260))]
@@ -111,6 +125,14 @@ def judge(directory):
             return not alive and c['active'] is None and not any(s[2] > c['done']['t'] for s in c['after']) if c['done']['outcome'] == 'unlinked' else len(alive) == 1 and alive[0][0] == 'node' and c['ready']
         demands |= {'the host is as the answer says': all(fits(c) for c in clicks), 'a Stop succeeds in the end': clicks[-1]['done']['outcome'] == 'unlinked',
                     'the server came back at most once': len(clicks[-1]['after']) <= 3}
+    elif kind == 'moved':
+        moved = one(events, 'record-moved')
+        if not moved:
+            return name, 'INVALID', {**facts, 'bad': bad}
+        after = [round(t - moved['at'], 1) for t in moved['tried'] if t > moved['at']]
+        facts['tries after the change'] = after
+        gaps = [b - a for a, b in zip(after, after[1:])]
+        demands |= {'no start': moved['started_since'] == 0 and not moved['alive'], 'fast pace after another version': len(gaps) >= 2 and all(g < 75 for g in gaps[:2])}
     elif kind == 'lost':
         kept = one(events, 'kept')
         if not kept:

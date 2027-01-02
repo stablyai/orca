@@ -179,15 +179,17 @@ export function createRuntimeEnvironmentStatusOwner(
       ? answerRefusedPairing(environment, response)
       : response
   }
-  const recoverHungStart = async (): Promise<void> => {
+  const recoverHungStart = async (): Promise<string | undefined> => {
     if (await isRecipeVmEnvironmentAsleep(userDataPath, environment.id)) {
-      return
+      return undefined
     }
     const { recoverHungManagedOrcadStart } =
       await import('../../../managed-server/lifecycle/orcad-managed-tunnel')
-    if (await recoverHungManagedOrcadStart(userDataPath, environment.id)) {
+    const { recovered, seen } = await recoverHungManagedOrcadStart(userDataPath, environment.id)
+    if (recovered) {
       transport.establish()
     }
+    return seen
   }
   const isSharedHost =
     !isTeammateViewOwner(environment.id) && Boolean(sharedHostEnvironment(environment.id))

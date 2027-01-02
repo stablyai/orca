@@ -54,19 +54,27 @@ function contextOf({ target, connection }: HungStartInput) {
   return context
 }
 
-/** True once the host runs a server again in place of the one that hung. */
-export async function recoverHungOrcadStart(input: HungStartInput): Promise<boolean> {
+export type HungStartRecovery = {
+  /** The host runs a server again in place of the one that hung. */
+  recovered: boolean
+  /** The host's version and process as last read; another answer means somebody acted there. */
+  seen?: string
+}
+
+export async function recoverHungOrcadStart(input: HungStartInput): Promise<HungStartRecovery> {
   if (getManagedOrcadCrashLoopBrake().engaged(input.environment.id)) {
-    return false
+    return { recovered: false }
   }
   const slot = managedOrcadSlot(await contextOf(input), input.remotePort)
   const { active } = await readOrcadActivationRecord(slot)
   if (!active || slot.host.os !== 'linux') {
-    return false
+    return { recovered: false, seen: String(active) }
   }
   const alive = await readOrcadSlotProcess(slot, orcadSlotDir(slot, active))
-  if (!alive && !(await startGaveUp(slot, active))) {
-    return false
+  const ended = alive ? null : await readEndedStart(slot, active)
+  const seen = `${active} ${alive?.pid ?? ended?.pid}`
+  if (ended && !ended.gaveUp) {
+    return { recovered: false, seen }
   }
   const left = await leaveFailedBunServer(
     slot,
@@ -75,16 +83,19 @@ export async function recoverHungOrcadStart(input: HungStartInput): Promise<bool
       : { reason: 'It gave up before it was ready.', silent: false }
   )
   if (!left) {
-    return false
+    return { recovered: false, seen }
   }
   console.warn(
     `[orcad] The Bun server on ${input.target.label} ${alive ? 'hung in' : 'gave up'} its start; running the Node server.`
   )
-  return startInItsPlace(input, slot)
+  return { recovered: await startInItsPlace(input, slot), seen }
 }
 
 /** A server that stops cleanly takes its lock away, and one killed from outside never wrote the line. */
-async function startGaveUp(slot: OrcadSlotOptions, active: string): Promise<boolean> {
+async function readEndedStart(
+  slot: OrcadSlotOptions,
+  active: string
+): Promise<{ pid: string; gaveUp: boolean }> {
   const inSlot = (name: string) =>
     quotePosixShell(joinRemotePath(slot.host, orcadSlotDir(slot, active), name))
   const lockFile = quotePosixShell(
@@ -92,17 +103,17 @@ async function startGaveUp(slot: OrcadSlotOptions, active: string): Promise<bool
   )
   const output = await execCommand(
     slot.conn,
-    `[ -f ${lockFile} ] || exit 0; echo "$(cat ${inSlot(ORCAD_PID_FILENAME)})"; head -c 65536 ${lockFile}; echo; ` +
+    `echo "$(cat ${inSlot(ORCAD_PID_FILENAME)})"; [ -f ${lockFile} ] || exit 0; head -c 65536 ${lockFile}; echo; ` +
       `tail -c 65536 ${inSlot(ORCAD_LOG_FILENAME)} | grep -a ${quotePosixShell(ORCAD_NOT_PUBLISHED_MESSAGE)} | tail -n 1`
   )
   const [pid = '', lock = '', line = ''] = output.split('\n').map((text) => text.trim())
   const holder = parseOrcadInstanceLockRecord(lock)
-  return (
+  const gaveUp =
     holder !== null &&
     String(holder.pid) === pid &&
     holder.version === active &&
     Date.parse(line.split(' ', 1)[0]) >= Date.parse(holder.acquiredAt)
-  )
+  return { pid, gaveUp }
 }
 
 async function startInItsPlace(
