@@ -9,8 +9,29 @@ const PEEK_REFERENCES_PREVIEW_OPTIONS: Monaco.editor.IEditorOptions = {
   wordWrap: 'off'
 }
 
+type PeekFrameStyles = Record<
+  | 'arrowColor'
+  | 'frameColor'
+  | 'headerBackgroundColor'
+  | 'primaryHeadingColor'
+  | 'secondaryHeadingColor',
+  string
+>
+
+// Monaco writes these inline, so CSS can't reach them. The arrow sits outside the widget's own scope.
+const PEEK_FRAME_STYLES: PeekFrameStyles = {
+  arrowColor: 'var(--code-editor-border, var(--border))',
+  frameColor: 'var(--border)',
+  headerBackgroundColor: 'var(--peek-chrome)',
+  primaryHeadingColor: 'var(--foreground)',
+  secondaryHeadingColor: 'var(--muted-foreground)'
+}
+
 type ReferenceWidgetInstance = {
   _preview?: PeekPreviewEditor
+  container?: HTMLElement | null
+  style?: (styles: PeekFrameStyles) => void
+  _applyTheme?: (theme: { type: string }) => void
   _fillBody?: (containerElement: HTMLElement) => void
   _revealReference?: (...args: unknown[]) => Promise<unknown>
 }
@@ -34,6 +55,7 @@ export function installMonacoPeekReferencesPreviewOptions(
     return
   }
 
+  const originalApplyTheme = prototype._applyTheme
   const originalFillBody = prototype._fillBody
   const originalRevealReference = prototype._revealReference
   // Private Monaco members can disappear on upgrade; keep defaults if patching is unsupported.
@@ -45,6 +67,8 @@ export function installMonacoPeekReferencesPreviewOptions(
     this: ReferenceWidgetInstance,
     containerElement: HTMLElement
   ): void {
+    // Why: a separate editor theme's tokens reach only surfaces with this class.
+    this.container?.classList.add('code-editor-colors')
     originalFillBody.call(this, containerElement)
     applyPeekReferencesPreviewOptions(this._preview)
   }
@@ -58,6 +82,18 @@ export function installMonacoPeekReferencesPreviewOptions(
       return await originalRevealReference.apply(this, args)
     } finally {
       applyPeekReferencesPreviewOptions(this._preview)
+    }
+  }
+
+  if (typeof originalApplyTheme === 'function') {
+    prototype._applyTheme = function applyThemeWithOrcaPeekFrame(
+      this: ReferenceWidgetInstance,
+      theme: { type: string }
+    ): void {
+      originalApplyTheme.call(this, theme)
+      if (theme.type === 'light' || theme.type === 'dark') {
+        this.style?.(PEEK_FRAME_STYLES)
+      }
     }
   }
 

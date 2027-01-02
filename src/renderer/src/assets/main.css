@@ -5464,6 +5464,36 @@ details[open]::details-content {
   pointer-events: auto;
 }
 
+/* Peek uses Orca's tokens for every light or dark theme; high contrast keeps Monaco's colors.
+   The embedded preview is a .monaco-editor that redeclares each variable, so it is named too. */
+.monaco-editor:not(.hc-black, .hc-light) .reference-zone-widget,
+.monaco-editor:not(.hc-black, .hc-light) .reference-zone-widget .monaco-editor {
+  --peek-chrome: color-mix(in srgb, var(--foreground) 4%, var(--editor-surface));
+  --peek-match: color-mix(in srgb, var(--markdown-search-match) 35%, transparent);
+  --peek-row-selection: color-mix(in srgb, var(--foreground) 13%, var(--editor-surface));
+
+  --vscode-peekViewEditor-background: var(--editor-surface);
+  --vscode-peekViewEditorGutter-background: var(--editor-surface);
+  --vscode-peekViewEditor-matchHighlightBackground: var(--peek-match);
+  --vscode-peekViewResult-background: var(--peek-chrome);
+  --vscode-peekViewResult-fileForeground: var(--foreground);
+  --vscode-peekViewResult-lineForeground: var(--muted-foreground);
+  --vscode-peekViewResult-matchHighlightBackground: var(--peek-match);
+  --vscode-peekViewResult-selectionBackground: var(--peek-row-selection);
+  --vscode-peekViewResult-selectionForeground: var(--foreground);
+
+  --vscode-list-hoverBackground: color-mix(in srgb, var(--foreground) 7%, var(--editor-surface));
+  --vscode-list-focusBackground: var(--peek-row-selection);
+  --vscode-list-inactiveSelectionBackground: var(--peek-row-selection);
+  --vscode-list-activeSelectionForeground: var(--foreground);
+  --vscode-list-inactiveSelectionForeground: var(--foreground);
+  --vscode-list-focusOutline: color-mix(in srgb, var(--foreground) 19%, transparent);
+}
+
+.monaco-editor .reference-zone-widget .ref-tree {
+  border-left: 1px solid var(--border);
+}
+
 /* #7405: pin peek containers to both splitview dimensions; inline-block shrink-wrapping feeds automaticLayout’s resize loop at fractional DPI. */
 .monaco-editor .reference-zone-widget .preview.inline {
   height: 100%;

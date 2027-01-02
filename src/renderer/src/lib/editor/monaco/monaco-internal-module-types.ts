@@ -199,3 +199,7 @@ declare module 'monaco-editor/esm/vs/editor/browser/widget/diffEditor/utils/edit
 declare module 'monaco-editor/esm/vs/editor/contrib/gotoSymbol/browser/peek/referencesWidget.js' {
   export class ReferenceWidget {}
 }
+
+declare module 'monaco-editor/esm/vs/editor/contrib/gotoSymbol/browser/peek/referencesTree.js' {
+  export class FileReferencesRenderer {}
+}
