@@ -39,6 +39,23 @@ describe('argv prompt separator (#48072)', () => {
   })
 })
 
+describe('dash-leading --prompt text', () => {
+  it.each<[TuiAgent, AgentStartupShell, string, string]>([
+    ['opencode', 'posix', '- fix "login"\n- test', `opencode '--prompt=- fix "login"\n- test'`],
+    ['opencode', 'powershell', "-v isn't shown", "opencode '--prompt=-v isn''t shown'"],
+    ['opencode2', 'cmd', '--help fails', 'opencode2 --standalone "--prompt=--help fails"'],
+    ['mimo-code', 'posix', ' - [ ] fix the tests', "mimo '--prompt=- [ ] fix the tests'"]
+  ])(
+    'keeps the first message of %s (%s) from being read as options',
+    (agent, shell, prompt, line) => {
+      const platform = shell === 'posix' ? 'darwin' : 'win32'
+      expect(
+        buildAgentStartupPlan({ agent, prompt, cmdOverrides: {}, platform, shell })?.launchCommand
+      ).toBe(line)
+    }
+  )
+})
+
 describe('home folder in typed arguments', () => {
   it.each([
     ['--add-dir ~/notes', 'posix', "claude '--add-dir' ~/'notes' '--' 'Reply OK'"],

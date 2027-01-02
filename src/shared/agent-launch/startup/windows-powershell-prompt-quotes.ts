@@ -58,8 +58,19 @@ function endsWithPrompt(tokens: readonly string[], launchAgent: TuiAgent): boole
   )
 }
 
-/** Null when no quoting is safe; the unescaped literal then arrives whole but without its quotes. */
-function quotePromptLiteral(prompt: string): string | null {
+/** `--prompt=` when the line's last argument is that flag joined to its text, otherwise empty. */
+function joinedPromptFlag(tokens: readonly string[], launchAgent: TuiAgent): string {
+  const flag = `${AGENT_PROMPT_FLAGS['flag-prompt']}=`
+  return TUI_AGENT_CONFIG[launchAgent].promptInjectionMode === 'flag-prompt' &&
+    tokens.at(-2) !== '--' &&
+    tokens.at(-1)?.startsWith(`${flag}-`)
+    ? flag
+    : ''
+}
+
+/** Null when no quoting is safe; the unescaped literal then arrives whole but without its quotes.
+ *  Padding goes after `joinedFlag`: a space before it would make the option plain text. */
+function quotePromptLiteral(prompt: string, joinedFlag: string): string | null {
   if (!/\s/.test(prompt)) {
     return quotePowerShellNativeArgument(prompt)
   }
@@ -70,7 +81,9 @@ function quotePromptLiteral(prompt: string): string | null {
     return null
   }
   const trailingBackslashes = /(?<!\\)\\+$/.exec(prompt)?.[0] ?? ''
-  return quotePowerShellNativeArgument(`${quotedBy51 ? '' : ' '}${prompt}${trailingBackslashes}`)
+  return quotePowerShellNativeArgument(
+    `${joinedFlag}${quotedBy51 ? '' : ' '}${prompt.slice(joinedFlag.length)}${trailingBackslashes}`
+  )
 }
 
 function isDotNetWhiteSpace(ch: string): boolean {
@@ -93,13 +106,18 @@ function pwshNeedQuotes(value: string): boolean {
   return false
 }
 
-function cmdShimPromptLiteral(prompt: string, shell: WindowsPowerShellExecutable): string {
+function cmdShimPromptLiteral(
+  prompt: string,
+  joinedFlag: string,
+  shell: WindowsPowerShellExecutable
+): string {
   // cmd.exe cannot receive raw CR/LF in argv; normalize newlines to spaces before cmd-safe quoting.
   const normalized = prompt.replace(/[\r\n]+/g, ' ')
   const quoted = quoteStartupArg(normalized, 'cmd')
   if (shell === 'pwsh.exe' && pwshNeedQuotes(quoted)) {
+    const padded = `${joinedFlag} ${normalized.slice(joinedFlag.length)} `
     // Strip the outer quotes so pwsh's own outer pair completes the balanced cmd.exe quoting.
-    return quotePowerShellLiteral(quoteStartupArg(` ${normalized} `, 'cmd').slice(1, -1))
+    return quotePowerShellLiteral(quoteStartupArg(padded, 'cmd').slice(1, -1))
   }
   return quotePowerShellLiteral(quoted)
 }
@@ -121,12 +139,13 @@ export function escapeWindowsPowerShellPrompt(
   const invocation = command.slice(start, end)
   const lineStart = start + (POWERSHELL_PROGRAM_CALL_OPERATOR.exec(invocation)?.[0].length ?? 0)
   const parsed = tokenizeStartupCommand(command.slice(lineStart, end), 'powershell')
+  const joinedFlag = parsed.ok ? joinedPromptFlag(parsed.tokens, launchAgent) : ''
   if (
     !parsed.ok ||
     parsed.tokens.length < 2 ||
     parsed.tokens.includes('--%') ||
     parsed.spans.some((span) => span.divergesFromShell) ||
-    !endsWithPrompt(parsed.tokens, launchAgent)
+    !(joinedFlag || endsWithPrompt(parsed.tokens, launchAgent))
   ) {
     return command
   }
@@ -146,13 +165,13 @@ export function escapeWindowsPowerShellPrompt(
     return command
   }
   const needs51Quote = shell === 'powershell.exe' && /"|\\$/.test(prompt)
-  const hasCmdOperator = CMD_SHIM_OPERATOR_RE.test(prompt)
+  const hasCmdOperator = CMD_SHIM_OPERATOR_RE.test(prompt.slice(joinedFlag.length))
 
   if (targetKind === 'exe') {
     if (!needs51Quote) {
       return command
     }
-    const literal = quotePromptLiteral(prompt)
+    const literal = quotePromptLiteral(prompt, joinedFlag)
     return literal === null
       ? command
       : command.slice(0, promptStart) + literal + command.slice(promptEnd)
@@ -162,7 +181,7 @@ export function escapeWindowsPowerShellPrompt(
     if (!hasCmdOperator && !/"|\\$/.test(prompt)) {
       return command
     }
-    const cmdLiteral = cmdShimPromptLiteral(prompt, shell)
+    const cmdLiteral = cmdShimPromptLiteral(prompt, joinedFlag, shell)
     const replacement =
       shell === 'pwsh.exe'
         ? `$(& { Set-StrictMode -Off; if ($PSNativeCommandArgumentPassing -eq 'Standard') { ${rawLiteral} } else { ${cmdLiteral} } })`
@@ -171,13 +190,15 @@ export function escapeWindowsPowerShellPrompt(
   }
 
   // Bare agent command: only branch at runtime when cmd.exe operators/metacharacters are present.
-  const fallbackLiteral = needs51Quote ? (quotePromptLiteral(prompt) ?? rawLiteral) : rawLiteral
+  const fallbackLiteral = needs51Quote
+    ? (quotePromptLiteral(prompt, joinedFlag) ?? rawLiteral)
+    : rawLiteral
   if (!hasCmdOperator) {
     return fallbackLiteral === rawLiteral
       ? command
       : command.slice(0, promptStart) + fallbackLiteral + command.slice(promptEnd)
   }
-  const cmdLiteral = cmdShimPromptLiteral(prompt, shell)
+  const cmdLiteral = cmdShimPromptLiteral(prompt, joinedFlag, shell)
   // cmd.exe cannot execute lines above 8,191 chars, so skip duplicating huge prompts past the 32k env budget.
   if (cmdLiteral.length > CMD_COMMAND_LINE_MAX_CHARS) {
     return fallbackLiteral === rawLiteral

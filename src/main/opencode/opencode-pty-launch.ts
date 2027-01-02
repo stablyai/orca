@@ -1,5 +1,6 @@
 import { addWslEnvKeys } from '#shared/shell/wsl/wsl-env'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { flagPromptArgs } from '#shared/agent-launch/catalog/agent-prompt-flags'
 import { randomUUID, createHash } from 'node:crypto'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import {
@@ -78,13 +79,13 @@ function findTrailingPrompt(command: string, intent: StartupIntent): TrailingPro
     return null
   }
   const { tokens, spans } = parsed
-  const last = tokens.length - 1
-  return tokens.filter((token) => token === '--prompt').length === 1 &&
-    tokens[last - 1] === '--prompt' &&
-    tokens[last] === body &&
-    !spans[last].divergesFromShell &&
-    !spans[last - 1].divergesFromShell
-    ? { digest, body, start: spans[last - 1].start }
+  const promptArgs = flagPromptArgs(body)
+  const first = tokens.length - promptArgs.length
+  return tokens.slice(0, first).every((token) => token !== '--prompt') &&
+    promptArgs.every(
+      (arg, index) => tokens[first + index] === arg && !spans[first + index].divergesFromShell
+    )
+    ? { digest, body, start: spans[first].start }
     : null
 }
 
