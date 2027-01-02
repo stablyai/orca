@@ -64,7 +64,7 @@ export function useScopedMemberNow(
   const itemsState: BotHostReadState =
     chatIds !== null && chatIds.length === 0
       ? 'ready'
-      : shownRead.refreshFailed && !shownRead.landed
+      : shownRead.refreshFailed
         ? 'failed'
         : shownRead.state
   const itemsFailed = itemsState === 'failed'

@@ -69,7 +69,6 @@ import {
 } from '../../../../../shared/bots/chats/bot-chat-people'
 import { useBotPeoplePick } from '../access/BotPersonPickItems'
 import { BotItemsSection } from '../items/list/BotItemsSection'
-import { BotItemsReadFailed } from '../items/list/BotItemsReadFailed'
 import { beginItemChatFollow, useItemChatFollow } from '../items/opening/bot-item-beside-chat-open'
 import { BotItemOwnerCheck, checkMovedItemOwner } from '../items/bot-item-owner-check'
 import { BotItemPane } from '../items/BotItemPane'
@@ -392,7 +391,7 @@ function BotActivityTab({ bot }: { bot: Bot }): React.JSX.Element {
         disabled={offline}
         className={`contents ${search.open ? BOT_PANEL_STICKY_HEADER_SEARCH_CLEARANCE : BOT_PANEL_STICKY_HEADER_CLEARANCE}`}
       >
-        {/* Each notice pads its own bottom, so this adds no gap while empty. */}
+        {/* The chips pad their own bottom, so this adds no gap while empty. */}
         <div className="-mb-3.5 flex flex-col">
           <CollapsePresence value={hasFilterChips ? filter : null}>
             {(shownFilter) => (
@@ -405,11 +404,6 @@ function BotActivityTab({ bot }: { bot: Bot }): React.JSX.Element {
               </div>
             )}
           </CollapsePresence>
-          <Collapse open={Boolean(list.read && shownRead.refreshFailed)}>
-            <div className="pb-3.5">
-              <BotItemsReadFailed stale onRetry={shownRead.retry} />
-            </div>
-          </Collapse>
         </div>
         {/* Asks lead Needs you in every item-read state: loading, failed or empty. */}
         <BotItemsSection

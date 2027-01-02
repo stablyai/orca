@@ -65,7 +65,7 @@ export function BotItemsSection({
   focusUid: string | null
   onOpen: (item: BotItem) => void
   /** The bot's own item read. */
-  botRead: { state: BotHostReadState; retry: () => void }
+  botRead: { state: BotHostReadState; refreshFailed: boolean; retry: () => void }
   /** Orca's asks; they lead Needs you whatever the item read says. */
   asks: BotNeedsYouAsks
   offline: boolean
@@ -166,6 +166,7 @@ export function BotItemsSection({
   // Paused and offline say so elsewhere; the line leads the folded sections rather than trailing them.
   const allClear =
     read !== null &&
+    !botRead.refreshFailed &&
     items.length > 0 &&
     !searching &&
     !asking &&
@@ -174,6 +175,9 @@ export function BotItemsSection({
     !offline &&
     groups.needs_you.length === 0 &&
     groups.working.length === 0
+  const note = itemsNote()
+  // After a failed refresh, an empty list can't say nothing is here.
+  const emptyUnknown = read && note && botRead.refreshFailed && !searching && !offline
   return (
     <>
       {/* Mounted in every read state, so an ask keeps its place and focus as items arrive. */}
@@ -200,7 +204,7 @@ export function BotItemsSection({
         numberItems={shown}
       />
       <BotItemsLoadingStatus loading={!read && botRead.state !== 'failed'} />
-      {itemsNote()}
+      {emptyUnknown ? <BotItemsReadFailed onRetry={botRead.retry} /> : note}
     </>
   )
 }

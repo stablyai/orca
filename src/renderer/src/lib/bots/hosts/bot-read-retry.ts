@@ -11,7 +11,8 @@ import { readBotHostState } from '../../bot-catalog-snapshot'
 const treesByHost = new Map<ExecutionHostId, ReturnType<typeof createPairedHostReadLimiter>>()
 const retries = {
   list: createPairedHostReadLimiter(2),
-  tree: createPairedHostReadLimiter(2)
+  tree: createPairedHostReadLimiter(2),
+  items: createPairedHostReadLimiter(2)
 }
 
 // Bound the number of retries, even when the server stays connected but keeps failing.
@@ -38,7 +39,7 @@ export function createBotReadRetry(hostId: ExecutionHostId, kind: keyof typeof r
     if (
       cancel ||
       delay === undefined ||
-      hostId === LOCAL_EXECUTION_HOST_ID ||
+      (kind === 'list' && hostId === LOCAL_EXECUTION_HOST_ID) ||
       readBotHostState(hostId) !== 'live' ||
       (error instanceof RuntimeRpcCallError &&
         ['method_not_found', 'runtime_environment_changed', 'forbidden', 'bot_not_found'].includes(
@@ -75,7 +76,7 @@ export function createBotReadRetry(hostId: ExecutionHostId, kind: keyof typeof r
           },
           { wanted }
         )
-      if (kind === 'list') {
+      if (kind !== 'tree') {
         void run()
         return
       }

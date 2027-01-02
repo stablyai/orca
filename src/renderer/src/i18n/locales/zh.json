@@ -33582,7 +33582,6 @@
       "tab": "主页",
       "loading": "正在加载事项…",
       "readFailed": "无法读取事项",
-      "readFailedStale": "无法刷新事项。正在显示上次读取的内容",
       "retry": "重试",
       "readFailedClosedPage": "无法读取更多已关闭的事项",
       "snooze": {

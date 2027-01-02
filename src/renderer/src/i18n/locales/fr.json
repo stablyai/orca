@@ -34309,7 +34309,6 @@
       "tab": "Home",
       "loading": "Chargement des éléments…",
       "readFailed": "Impossible de lire les éléments.",
-      "readFailedStale": "Impossible d’actualiser les éléments. Les derniers éléments chargés restent affichés.",
       "retry": "Réessayer",
       "readFailedClosedPage": "Impossible de lire davantage d’éléments fermés.",
       "snooze": {

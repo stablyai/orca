@@ -34625,7 +34625,6 @@
       "tab": "Inicio",
       "loading": "Cargando elementos…",
       "readFailed": "No se pudieron leer los elementos.",
-      "readFailedStale": "No se pudieron actualizar los elementos. Se muestra la última lectura.",
       "retry": "Reintentar",
       "readFailedClosedPage": "No se pudieron leer más elementos cerrados.",
       "snooze": {

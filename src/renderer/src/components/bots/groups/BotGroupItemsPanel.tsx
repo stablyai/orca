@@ -264,6 +264,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   // Offline says so elsewhere; the line leads the folded sections rather than trailing them.
   const allClear =
     merged.ready &&
+    !merged.failedRetry &&
     rows &&
     !shownFilter.botIds &&
     !shownFilter.needsYou &&
@@ -276,7 +277,8 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     if (members.length === 0) {
       return null
     }
-    if (merged.failedRetry && !merged.ready) {
+    // After a failed refresh, an empty list can't say nothing is here.
+    if (merged.failedRetry && (!merged.ready || (!rows && !offline))) {
       return <BotItemsReadFailed onRetry={merged.failedRetry} />
     }
     if (loading) {
@@ -368,10 +370,6 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
             }
           />
           <fieldset disabled={offline} className="contents">
-            {/* A member's kept rows show while its refresh failed: say so above them, with Retry. */}
-            {merged.ready && merged.failedRetry ? (
-              <BotItemsReadFailed stale onRetry={merged.failedRetry} />
-            ) : null}
             <BotItemsList
               allClear={
                 allClear

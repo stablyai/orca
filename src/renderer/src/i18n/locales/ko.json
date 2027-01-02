@@ -33977,7 +33977,6 @@
       "tab": "홈",
       "loading": "항목 로드 중…",
       "readFailed": "항목을 읽지 못했습니다.",
-      "readFailedStale": "항목을 새로고침하지 못했습니다. 마지막으로 읽은 항목을 표시합니다.",
       "retry": "다시 시도",
       "readFailedClosedPage": "닫힌 항목을 더 읽지 못했습니다.",
       "snooze": {
