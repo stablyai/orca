@@ -36875,7 +36875,8 @@
         "title": "{{name}} を {{computer}} に移動しますか？",
         "confirm": "移動",
         "hostTools": "ボットが使っている {{computer}} のツールは、そのコンピュータに残ります。",
-        "unchecked": "Orca はすべてを確認できなかったため、{{computer}} に不足しているものがある可能性があります。"
+        "unchecked": "Orca はすべてを確認できなかったため、{{computer}} に不足しているものがある可能性があります。",
+        "comesAlongGoogle": "{{name}} のチャット、メモリー、オートメーション、Google サインイン情報のコピーも一緒に移動します。"
       }
     },
     "wish": {
@@ -37664,9 +37665,6 @@
   "sidebarPill": {
     "avail": "Orca の更新",
     "details": "詳細",
-    "dl": "ダウンロード中 {{p}}%",
-    "orcaFail": "Orca の更新に失敗",
-    "prep": "準備中…",
     "ready": "Orca の準備完了",
     "readyTitle": "Orca v{{v}} の準備完了"
   },
@@ -38347,5 +38345,63 @@
     "back": "戻る",
     "next": "次へ",
     "gotIt": "了解"
+  },
+  "websites": {
+    "edit": "Web サイトを編集…",
+    "address": {
+      "invalid": "linear.app のような Web サイトのアドレスを入力してください。",
+      "blockedScheme": "ピン留めできるのは Web アドレスだけです。このアドレスは「{{scheme}}:」で始まっています。",
+      "credentials": "このアドレスからユーザー名とパスワードを削除してください。",
+      "insecure": "このアドレスは安全ではありません。",
+      "useHttps": "代わりに https を使用",
+      "duplicate": "{{name}} はすでにピン留めされています。",
+      "openIt": "開く",
+      "label": "アドレス",
+      "placeholder": "リンクを貼り付けるか、アドレスを入力"
+    },
+    "fromHistory": "アクセスしたサイト",
+    "icon": "アイコン",
+    "iconFromSite": "サイト独自のアイコン",
+    "iconLetter": "{{color}} の背景に文字",
+    "note": {
+      "local": "このコンピュータで開きます。アイコンは初回アクセス後に表示されます。",
+      "unreached": "Orca はこのサイトの情報を取得できませんでした。それでもピン留めできます。ログインや VPN が必要なサイトかもしれません。",
+      "signIn": "次に、ページでサインインするか、別のブラウザからログイン情報をインポートしてください。"
+    },
+    "editTitle": "Web サイトを編集",
+    "name": "名前",
+    "defaultLogins": "ブラウザのタブ",
+    "openLinksIn": "新しいタブで開くリンクの開き先",
+    "linksInOrca": "Orca のブラウザタブ",
+    "linksInSystem": "デフォルトのブラウザ",
+    "backToPinned": "ピン留めしたページに戻る",
+    "linkCopied": "リンクをコピーしました",
+    "copyLink": "リンクをコピー",
+    "limit": "ピン留めできる Web サイトは {{count}} 件までです。先に 1 件のピン留めを解除してください。",
+    "iconUpload": "画像をアップロード…",
+    "iconCustom": "自分の画像",
+    "iconFailed": "その画像は使用できませんでした。10 MB 以下の PNG、JPEG、WebP、SVG、ICO ファイルをお試しください。",
+    "unpin": "Web サイトのピン留めを解除",
+    "pinAction": "Web サイトをピン留め…",
+    "saveFailed": "ピン留めした Web サイトを保存できませんでした。もう一度お試しください。",
+    "pinTitle": "Web サイトをピン留め",
+    "pinDescription": "どのワークスペースからでも、好きなサイトをワンクリックで開けます。",
+    "options": "オプション",
+    "signedInAs": "使用するログイン情報の取得元",
+    "save": "保存",
+    "pin": "ピン留め",
+    "signIn": {
+      "label": "サインインのヘルプ",
+      "title": "{{name}} へのサインイン状態を維持できます。",
+      "onPage": "下のページで一度サインインしてください。",
+      "either": "下のページで一度サインインするか、別のブラウザからログイン情報をインポートしてください。",
+      "import": "ログイン情報をインポート…",
+      "dismiss": "サインインのヘルプを非表示にする"
+    },
+    "pinThisInstead": "代わりにこのページをピン留め",
+    "unpinned": "{{name}} のピン留めを解除しました",
+    "undo": "元に戻す",
+    "openedInTab": "{{host}} をブラウザタブで開きました",
+    "rename": "名前を変更"
   }
 }

@@ -36694,7 +36694,8 @@
         "title": "{{name}} nach {{computer}} verschieben?",
         "confirm": "Verschieben",
         "hostTools": "Die Werkzeuge, die der Bot von {{computer}} nutzt, bleiben dort.",
-        "unchecked": "Orca konnte nicht alles prüfen, daher fehlt auf {{computer}} möglicherweise etwas."
+        "unchecked": "Orca konnte nicht alles prüfen, daher fehlt auf {{computer}} möglicherweise etwas.",
+        "comesAlongGoogle": "Die Chats, das Gedächtnis und die Automatisierungen von {{name}} sowie eine Kopie seiner Google-Anmeldung ziehen mit um."
       }
     },
     "wish": {
@@ -37698,9 +37699,6 @@
   "sidebarPill": {
     "avail": "Orca-Update",
     "details": "Details",
-    "dl": "Download: {{p}} %",
-    "orcaFail": "Orca-Update fehlgeschlagen",
-    "prep": "Vorbereitung…",
     "ready": "Orca bereit",
     "readyTitle": "Orca v{{v}} bereit"
   },
@@ -38390,5 +38388,63 @@
     "back": "Zurück",
     "next": "Weiter",
     "gotIt": "Verstanden"
+  },
+  "websites": {
+    "edit": "Website bearbeiten…",
+    "address": {
+      "invalid": "Gib eine Website-Adresse ein, zum Beispiel linear.app.",
+      "blockedScheme": "Nur Webadressen können angeheftet werden. Diese beginnt mit „{{scheme}}:“.",
+      "credentials": "Entferne den Benutzernamen und das Passwort aus dieser Adresse.",
+      "insecure": "Diese Adresse ist nicht sicher.",
+      "useHttps": "Stattdessen https verwenden",
+      "duplicate": "{{name}} ist bereits angeheftet.",
+      "openIt": "Öffnen",
+      "label": "Adresse",
+      "placeholder": "Link einfügen oder Adresse eingeben"
+    },
+    "fromHistory": "Websites, die du besuchst",
+    "icon": "Symbol",
+    "iconFromSite": "Eigenes Symbol der Website",
+    "iconLetter": "Buchstabe auf {{color}}",
+    "note": {
+      "local": "Wird auf diesem Computer geöffnet. Das Symbol erscheint nach deinem ersten Besuch.",
+      "unreached": "Orca konnte diese Website nicht abrufen. Du kannst sie trotzdem anheften: Möglicherweise braucht sie eine Anmeldung oder dein VPN.",
+      "signIn": "Melde dich als Nächstes auf der Seite an oder importiere deine Anmeldung aus einem anderen Browser."
+    },
+    "editTitle": "Website bearbeiten",
+    "name": "Name",
+    "defaultLogins": "Deine Browser-Tabs",
+    "openLinksIn": "Links für neue Tabs öffnen in",
+    "linksInOrca": "Orca-Browser-Tab",
+    "linksInSystem": "Dein Standardbrowser",
+    "backToPinned": "Zurück zur angehefteten Seite",
+    "linkCopied": "Link kopiert",
+    "copyLink": "Link kopieren",
+    "limit": "Du kannst bis zu {{count}} Websites anheften. Hebe zuerst die Anheftung einer Website auf.",
+    "iconUpload": "Bild hochladen…",
+    "iconCustom": "Dein Bild",
+    "iconFailed": "Dieses Bild konnte nicht verwendet werden. Versuche es mit einer PNG-, JPEG-, WebP-, SVG- oder ICO-Datei bis 10 MB.",
+    "unpin": "Anheftung der Website aufheben",
+    "pinAction": "Website anheften…",
+    "saveFailed": "Deine angehefteten Websites konnten nicht gespeichert werden. Versuche es erneut.",
+    "pinTitle": "Website anheften",
+    "pinDescription": "Halte beliebige Websites in jedem Arbeitsbereich nur einen Klick entfernt.",
+    "options": "Optionen",
+    "signedInAs": "Quelle der Anmeldungen",
+    "save": "Speichern",
+    "pin": "Anheften",
+    "signIn": {
+      "label": "Hilfe zur Anmeldung",
+      "title": "Bleib bei {{name}} angemeldet.",
+      "onPage": "Melde dich einmal auf der Seite unten an.",
+      "either": "Melde dich unten einmal an oder importiere deine Anmeldung aus einem anderen Browser.",
+      "import": "Anmeldung importieren…",
+      "dismiss": "Hilfe zur Anmeldung ausblenden"
+    },
+    "pinThisInstead": "Stattdessen diese Seite anheften",
+    "unpinned": "Anheftung von {{name}} aufgehoben",
+    "undo": "Rückgängig machen",
+    "openedInTab": "{{host}} in einem Browser-Tab geöffnet",
+    "rename": "Umbenennen"
   }
 }
