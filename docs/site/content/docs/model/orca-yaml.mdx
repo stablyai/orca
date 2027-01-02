@@ -33,7 +33,7 @@ The `.cache` directory must already exist and be gitignored in the primary check
 
 All keys are optional. Script, title, command, and path values must be strings; Orca trims them and drops empty or oversized values. Invalid fields are skipped while valid siblings still apply. Unknown keys do not configure additional behavior.
 
-To keep a multi-line or longer than 512-byte `defaultTabs` command out of zsh and bash history, start it with a space inside quotes, as in `command: " first-command\nsecond-command"`; a plain `|` block drops that space.
+On macOS and Linux, a `defaultTabs` command that is longer than 512 bytes or has several lines stays out of zsh and bash history if it starts with a space. Put the space inside quotes, as in `command: " first-command\nsecond-command"`; a plain `|` block drops it. Shorter commands are still saved.
 
 | Key                          | Accepted value                                                                                                                                                                                        | When omitted                                                                  |
 | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
