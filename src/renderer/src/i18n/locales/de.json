@@ -26503,8 +26503,8 @@
     },
     "settings": {
       "TerminalInteraction": {
-        "animateSplits": "Terminal-Teilungen animieren",
-        "animateSplitsDescription": "Größe von Bereichen beim Teilen oder Schließen eines Terminals flüssig ändern.",
+        "animateSplits": "Bereichsänderungen animieren",
+        "animateSplitsDescription": "Bereiche beim Teilen, Vergrößern, Wiederherstellen oder Schließen eines Terminals sanft anpassen.",
         "equalizeSplits": "Terminal-Teilungen gleichmäßig verteilen",
         "equalizeSplitsDescription": "Platz in einer Zeile oder Spalte beim Teilen oder Schließen eines Bereichs gleichmäßig verteilen.",
         "balance": "ausgleichen",
@@ -35767,7 +35767,8 @@
         "stillTeam": "{{firstName}} kann {{agent}} über das Team wieder bekommen.",
         "title": "Zugriff von {{name}} entfernen?",
         "body": "{{firstName}} verliert den Zugriff auf {{agent}} und die Geräte dieser Person werden davon getrennt. Der Arbeitsbereich dieser Person auf deinem Computer wird einschließlich seiner Terminals geschlossen, und für sie erstellte Automatisierungen werden pausiert. Die Chats dieser Person bleiben erhalten.",
-        "confirm": "Zugriff entfernen"
+        "confirm": "Zugriff entfernen",
+        "bodyOf": "{{firstName}} verliert den Zugriff auf {{agent}} und die Geräte dieser Person werden davon getrennt. Der Arbeitsbereich dieser Person auf dem Computer von {{owner}} wird einschließlich seiner Terminals geschlossen, und für sie erstellte Automatisierungen werden pausiert. Die Chats dieser Person bleiben erhalten."
       },
       "addPlaceholderOrca": "E-Mail oder Orca-Konto",
       "namesAnd": " und ",
@@ -35789,7 +35790,12 @@
         "memberAccounts": "Antworten bekommen, die mit deinen Konten wie GitHub und Google entstehen",
         "memberChats": "Nur die eigenen Chats sehen",
         "memberWarning": "Sie nutzen {{name}} als Mitglied. Teile nur mit Personen, denen du diesen Computer anvertraust.",
-        "memberChatsShared": "Eigene und mit ihnen geteilte Chats sehen"
+        "memberChatsShared": "Eigene und mit ihnen geteilte Chats sehen",
+        "titleOneOf": "{{person}} Zugriff auf {{name}} geben?",
+        "titleManyOf": "{{count}} Personen Zugriff auf {{name}} geben?",
+        "memberFilesOf": "{{name}} fragen, das Befehle ausführen und Dateien von {{owner}} ändern kann",
+        "memberAccountsOf": "Antworten bekommen, die mit Konten von {{owner}} wie GitHub und Google entstehen",
+        "memberWarningOf": "Sie nutzen {{name}} als Mitglied. Teile nur mit Personen, denen du den Computer von {{owner}} anvertraust."
       },
       "teammate": "Teammitglied",
       "everyone": {
@@ -35816,7 +35822,10 @@
         "admin": "Admin",
         "memberLineShared": "Eigene und mit ihnen geteilte Chats mit {{agent}}."
       },
-      "accessWarningLevels": "{{name}} nutzt immer deinen Tarif, deine Dateien und deine Konten."
+      "accessWarningLevels": "{{name}} nutzt immer deinen Tarif, deine Dateien und deine Konten.",
+      "addedBy": "Hinzugefügt von {{name}}",
+      "theOwner": "Eigentümer",
+      "accessWarningOf": "{{name}} nutzt immer Tarif, Dateien und Konten von {{owner}}."
     },
     "sharingPage": {
       "teammates": "Teammitglieder",

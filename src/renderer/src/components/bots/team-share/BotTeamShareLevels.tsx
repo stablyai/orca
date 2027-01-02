@@ -71,20 +71,21 @@ export function LevelChoices({
 /** A row's value, and the menu that changes it. */
 function LevelMenu({
   label,
+  value,
   level,
   disabled = false,
   children
 }: {
   label: string
+  /** What the row says it is now. */
+  value: string
   level: LevelChoice | null
   disabled?: boolean
   children?: React.ReactNode
 }): React.JSX.Element {
   return (
     <>
-      {level ? (
-        <span className="pr-1.5 text-xs text-muted-foreground">{level.value.name}</span>
-      ) : null}
+      <span className="pr-1.5 text-xs text-muted-foreground">{value}</span>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" size="icon-xs" aria-label={label} disabled={disabled}>
@@ -162,6 +163,7 @@ export function EveryoneLevelMenu({
   return (
     <LevelMenu
       label={t('bots.teamShare.personActions', 'Actions for {{name}}', { name: title })}
+      value={on ? member.name : none.name}
       level={{
         value: on ? member : none,
         choices: [none, member],
@@ -186,12 +188,20 @@ export function PersonLevelMenu({
   const t = useTranslate()
   const { onRemove, onResend, onShareAgain } = actions
   const declined = person.kind === 'account' && person.answer === 'declined'
+  const level = personLevel(t, agent, person, actions)
+  const value = declined ? '' : shareLevelName(t, person.level ?? 'member')
+  const removable = !person.fromTeam
+  // Nothing in the menu: somebody only the owner changes, or from the team.
+  if (!level && (person.fixed || (!declined && !teamShareResendable(person) && !removable))) {
+    return <span className="pr-1 text-xs text-muted-foreground">{value}</span>
+  }
   return (
     <LevelMenu
+      value={value}
       label={t('bots.teamShare.personActions', 'Actions for {{name}}', { name: label })}
-      level={personLevel(t, agent, person, actions)}
+      level={level}
     >
-      {declined || person.fromTeam ? null : <DropdownMenuSeparator />}
+      {level && removable ? <DropdownMenuSeparator /> : null}
       {teamShareResendable(person) ? (
         <DropdownMenuItem onSelect={() => onResend(person)}>
           <Mail />
@@ -204,7 +214,7 @@ export function PersonLevelMenu({
           {t('bots.teamShare.shareAgain', 'Share again')}
         </DropdownMenuItem>
       ) : null}
-      {person.fromTeam ? null : (
+      {!removable ? null : (
         <DropdownMenuItem variant="destructive" onSelect={() => onRemove(person)}>
           <Trash2 />
           {t('bots.teamShare.remove', 'Remove')}
