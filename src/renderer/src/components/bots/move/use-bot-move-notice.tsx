@@ -9,7 +9,7 @@ import { toast } from 'sonner'
 import { useBotForChat, type BotChatHome } from '@/lib/bots/workspaces/bot-workspace'
 import { botErrorMessage } from '../core/bot-presentation'
 import { useMovesBots } from './use-moves-bots'
-import { cancelBotMove, useBotMoveRun } from './bot-move-runs'
+import { canCancelBotMove, cancelBotMove, useBotMoveRun } from './bot-move-runs'
 import { botMovedText, botMoveNotes, botMovePhaseText, botMoveStayedText } from './bot-move-words'
 import { startBotMove } from './start-bot-move'
 
@@ -31,8 +31,7 @@ export function useBotMoveNotice(home: BotChatHome | null): NativeChatComposerNo
     return {
       ...notice,
       text: botMovePhaseText(t, bot.name, run, progress.phase),
-      // Nobody could call it off any more.
-      ...(progress.phase === 'unknown'
+      ...(!canCancelBotMove(progress)
         ? {}
         : progress.phase === 'paused'
           ? {
