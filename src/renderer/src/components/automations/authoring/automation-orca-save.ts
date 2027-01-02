@@ -53,13 +53,8 @@ export async function saveOrcaAutomation(
     moveAttemptsRef
   } = local
   let { draft, draftAtOpen } = local
-  const {
-    automationHostTarget,
-    automationDispatchContext,
-    invalidateWrittenHost,
-    rowRecoveryHost,
-    createDestination
-  } = destination
+  const { automationDispatchContext, invalidateWrittenHost, rowRecoveryHost, createDestination } =
+    destination
   const { dialogRepos, editHostResolution, automationDialogTarget, editingDestination } =
     destinationForm
 
@@ -76,7 +71,7 @@ export async function saveOrcaAutomation(
       automationDispatchContext,
       { rowKey: editingRowKey ?? '', automationId: editingAutomationId },
       async () =>
-        (await listAutomationsForTarget(automationHostTarget ?? { kind: 'local' })).find(
+        (await listAutomationsForTarget(automationDialogTarget)).find(
           (automation) => automation.id === editingAutomationId
         ) ?? null
     )
@@ -309,7 +304,7 @@ export async function saveOrcaAutomation(
       currentAutomation,
       updates,
       editDestination,
-      automationHostTarget,
+      automationDialogTarget,
       editingRowKey
     )
   } else {

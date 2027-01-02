@@ -70,7 +70,7 @@ export function useAutomationsPageDestinationForm({
     draftRef
   } = local
   const { visibleRows, hostCatalog, capturedAutomationOwners } = list
-  const { automationHostTarget, automationHostTargetForRowKey, repoTables, editorProjects } = base
+  const { automationHostTargetForRowKey, repoTables, editorProjects } = base
   const editingRow = editingRowKey
     ? (visibleRows.find((row) => row.key === editingRowKey) ?? null)
     : null
@@ -87,7 +87,10 @@ export function useAutomationsPageDestinationForm({
       return getAutomationAuthorityTarget(captured.authority)
     }
     if (editingRow && !editingRowCapturedOwner) {
-      return getAutomationOwnerTarget(editingRow.automation, automationHostTarget)
+      return getAutomationOwnerTarget(
+        editingRow.automation,
+        base.automationHostTargetFor(editingRow)
+      )
     }
     return (
       automationHostTargetForRowKey(editingRowKey) ??

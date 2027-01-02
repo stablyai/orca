@@ -5,7 +5,7 @@ import { buildAutomationEditDraft } from './automation-edit-draft'
 import { AUTOMATION_DEFAULT_TIME, getDefaultWorktree } from './automation-draft-model'
 import type { AutomationTemplate } from './automation-templates'
 import { dispatchAutomationReread } from '../hosts/automation-row-action-dispatch'
-import { listAutomationsForTarget } from '../hosts/automation-host-client'
+import { getAutomationOwnerTarget, listAutomationsForTarget } from '../hosts/automation-host-client'
 import { automationCreateHostFor } from './automation-create-destination'
 import type { AutomationDraft } from './AutomationEditorDialog'
 import { preloadAutomationsEditorDialog } from '../LazyAutomationsPageEditorDialog'
@@ -110,18 +110,20 @@ export function useAutomationEditorActions({
       automationDispatchContext,
       { rowKey: row.key, automationId },
       async () =>
-        (await listAutomationsForTarget({ kind: 'local' })).find(
-          (entry) => entry.id === automationId
-        ) ?? null
+        (
+          await listAutomationsForTarget(
+            getAutomationOwnerTarget(row.automation, destination.automationHostTargetFor(row))
+          )
+        ).find((entry) => entry.id === automationId) ?? null
     )
+    if (requestId !== editRequestRef.current) {
+      return false
+    }
     if (!reread.ok && reread.notice.severity === 'owner') {
       destination.reportOwnerAction(row.key, reread.notice)
       return false
     }
     const latest = (reread.ok ? reread.value : null) ?? row.automation
-    if (requestId !== editRequestRef.current) {
-      return false
-    }
     setEditingAutomationId(latest.id)
     setEditingRowKey(row.key)
     const rowHostStableKey = rowRecoveryHost(row.key)?.stableKey ?? null
