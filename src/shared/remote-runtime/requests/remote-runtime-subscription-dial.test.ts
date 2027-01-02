@@ -41,5 +41,5 @@ it('rejects instead of throwing when the host latched to v2 before a legacy hell
     callbacks: { onResponse: () => {}, onError: () => {} }
   })
 
-  await expect(dial).rejects.toThrow('host is latched to E2EE v2; refusing legacy hello')
+  await expect(dial).rejects.toMatchObject({ code: 'remote_runtime_unavailable' })
 })
