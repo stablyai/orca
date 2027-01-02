@@ -18,7 +18,32 @@ const radiusPrepaid: ProviderRateLimits = {
   provider: 'radius',
   session: null,
   weekly: null,
-  monthly: null,
+  monthly: {
+    usedPercent: 62.5,
+    windowMinutes: 43_200,
+    resetsAt: NOW + 12 * 86_400_000,
+    resetDescription: null
+  },
+  buckets: [
+    {
+      id: 'bdg_plan:five_hours',
+      name: 'Team plan',
+      group: 'Team plan',
+      usedPercent: 80,
+      windowMinutes: 300,
+      resetsAt: NOW + 4 * 3_600_000,
+      resetDescription: null
+    },
+    {
+      id: 'bdg_plan:week',
+      name: 'Team plan',
+      group: 'Team plan',
+      usedPercent: 25,
+      windowMinutes: 10_080,
+      resetsAt: NOW + 5 * 86_400_000,
+      resetDescription: null
+    }
+  ],
   extraUsage: {
     enabled: true,
     disabledReason: null,
@@ -37,7 +62,7 @@ const radiusPrepaid: ProviderRateLimits = {
   updatedAt: NOW - 45_000,
   error: null,
   status: 'ok',
-  usageMetadata: { source: 'web', credentialSource: 'pi-auth' }
+  usageMetadata: { source: 'web', credentialSource: 'pi-auth', radiusPlanOverflow: false }
 }
 
 const radiusSignIn: ProviderRateLimits = {

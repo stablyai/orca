@@ -8,6 +8,11 @@ import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { readFetchResponseJsonWithinLimit } from '#shared/network/fetch-response-body'
 import { getRateLimitHttpClient } from '../../rate-limit-http-client'
 import { resolvePiAccountDir, readPiRadiusCredential, type RadiusAuthRead } from './radius-auth'
+import {
+  NO_RADIUS_BUDGET_WINDOWS,
+  radiusBudgetWindowsFromUsage,
+  type RadiusBudgetWindows
+} from './radius-budgets'
 
 const RADIUS_REQUEST_TIMEOUT_MS = 15_000
 const RADIUS_MAX_RESPONSE_BYTES = 64 * 1024
@@ -56,6 +61,10 @@ const RadiusSummaryResponseSchema = lazyZodSchema(() =>
   })
 )
 
+const RadiusPlanOverflowResponseSchema = lazyZodSchema(() =>
+  z.object({ plan_overflow_enabled: z.boolean() })
+)
+
 export type RadiusBalancePayload = {
   currency: string
   balance: {
@@ -85,12 +94,26 @@ export function parseRadiusSummaryPayload(payload: unknown): RadiusSummaryPayloa
   return parsed.success ? parsed.data : null
 }
 
-/** Balance becomes the prepaid chip; month-to-date actual charges become the spend line. */
+/** Reads the plan → pay-as-you-go overflow switch; an owner-only refusal leaves it unknown. */
+export function parseRadiusPlanOverflowPayload(payload: unknown): boolean | null {
+  const parsed = RadiusPlanOverflowResponseSchema.safeParse(payload)
+  return parsed.success ? parsed.data.plan_overflow_enabled : null
+}
+
+type RadiusReadingExtras = {
+  budgetWindows?: RadiusBudgetWindows
+  /** Null when the switch was refused or unreadable, so the reading claims nothing about it. */
+  planOverflow?: boolean | null
+}
+
+/** Balance becomes the prepaid chip; month-to-date actual charges become the spend line; budgets become windows. */
 export function radiusReadingFromBilling(
   balance: RadiusBalancePayload,
   summary: RadiusSummaryPayload | null,
-  now = Date.now()
+  now = Date.now(),
+  extras: RadiusReadingExtras = {}
 ): ProviderRateLimits {
+  const budgetWindows = extras.budgetWindows ?? NO_RADIUS_BUDGET_WINDOWS
   const currencyCode = balance.currency.toUpperCase()
   const total = balance.balance.credit_balance
   const spent =
@@ -101,7 +124,8 @@ export function radiusReadingFromBilling(
     provider: 'radius',
     session: null,
     weekly: null,
-    monthly: null,
+    monthly: budgetWindows.monthly,
+    ...(budgetWindows.buckets.length > 0 ? { buckets: budgetWindows.buckets } : {}),
     extraUsage: {
       enabled: true,
       disabledReason: null,
@@ -120,7 +144,14 @@ export function radiusReadingFromBilling(
     updatedAt: now,
     error: null,
     status: 'ok',
-    usageMetadata: { source: 'web', lastSuccessfulSource: 'web', credentialSource: 'pi-auth' }
+    usageMetadata: {
+      source: 'web',
+      lastSuccessfulSource: 'web',
+      credentialSource: 'pi-auth',
+      ...(typeof extras.planOverflow === 'boolean'
+        ? { radiusPlanOverflow: extras.planOverflow }
+        : {})
+    }
   }
 }
 
@@ -264,7 +295,22 @@ export async function fetchRadiusRateLimits(options: {
     const summary = await fetchJson(`${gateway}${orgPath}/billing`, access, requestSignal)
       .then(parseRadiusSummaryPayload)
       .catch(() => null)
-    const reading = radiusReadingFromBilling(balance, summary, now)
+    // Budgets are an extra reading: a refused or unexpected budget payload never hides the balance.
+    const budgetWindows = await fetchJson(
+      `${gateway}${orgPath}/budgets/usage`,
+      access,
+      requestSignal
+    )
+      .then(radiusBudgetWindowsFromUsage)
+      .catch(() => NO_RADIUS_BUDGET_WINDOWS)
+    const planOverflow = await fetchJson(
+      `${gateway}${orgPath}/billing/plan-overflow`,
+      access,
+      requestSignal
+    )
+      .then(parseRadiusPlanOverflowPayload)
+      .catch(() => null)
+    const reading = radiusReadingFromBilling(balance, summary, now, { budgetWindows, planOverflow })
     readingCache.set(cacheKey, { at: now, reading })
     return reading
   } catch (error) {

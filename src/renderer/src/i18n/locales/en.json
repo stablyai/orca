@@ -8256,7 +8256,8 @@
               "usage": {
                 "section": {
                   "135d51c19f": "Limit {{value0}}",
-                  "apiKeyBalanceUnavailable": "Balance is not included in this usage response."
+                  "apiKeyBalanceUnavailable": "Balance is not included in this usage response.",
+                  "radiusOverflowOff": "Pay-as-you-go overflow is off, so the budget is a hard stop"
                 }
               }
             }
@@ -8267,6 +8268,7 @@
             },
             "6d6df77f41": "No data available",
             "7f7f208060": "Monthly",
+            "radiusMonthToDate": "Month to date",
             "252c096536": "Weekly",
             "a79c64f87e": "Fable",
             "94038ad2fa": "Session",
