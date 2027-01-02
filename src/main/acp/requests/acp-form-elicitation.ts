@@ -343,9 +343,11 @@ export function acpFormElicitationPresentation(
     const writeIn = writeIns && !otherKey && property.type !== 'boolean'
     const id = `q${index + 1}`
     const defaults = defaultChoiceValues(property)
-    const ownText = [property.title, property.description].filter(Boolean)
-    // The form message is shared context, so it opens only the first card (or stands in for a bare field).
-    const shared = message && (index === 0 || ownText.length === 0) ? [message] : []
+    const labels = [property.title, property.description].filter(Boolean)
+    // A bare field goes by its key, unless the message already asks for the form's only field.
+    const ownText = labels.length > 0 || (message && shown.length === 1) ? labels : [key]
+    // The form message is shared context, so it opens only the first card.
+    const shared = message && index === 0 ? [message] : []
     const question: AgentJournalQuestion = {
       id,
       question: [...new Set([...shared, ...ownText])].join('\n\n'),

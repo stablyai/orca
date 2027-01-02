@@ -12,7 +12,12 @@ import { cn } from '../../../lib/class-names'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
 import type { ShortcutTerminalStatus } from './shortcut-terminal-status'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import { foldDottedI } from '#shared/palette-match/normalized-text'
+import {
+  includesComposedSearchText,
+  toSearchWords
+} from '#shared/quick-open/quick-open-path-search'
 import { matchesSettingsSearch, type SettingsSearchEntry } from '../search/settings-search'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -105,6 +110,7 @@ export function buildShortcutLocalSearchMatcher(
   if (isShortcutLocalSearchQueryTooLarge(query)) {
     return () => false
   }
+  const words = toSearchWords(query)
   // `command` alone is on half the shortcuts, so titles that contain the word win over keys.
   const searchesKeys =
     !isModifierSearchName(query, platform) ||
@@ -113,15 +119,14 @@ export function buildShortcutLocalSearchMatcher(
   // Why: `Ctrl+A` is a substring of the label `Ctrl+Alt+C`; a whole chord matches by key identity only.
   const searchesLabels = !isWholeChordSearch(query, platform)
   return (row) => {
-    const searchableText = [
-      row.item.title,
-      row.item.id,
-      row.groupTitle,
-      ...row.item.searchKeywords,
-      ...(searchesLabels ? [formatKeybindingList(row.effective, platform)] : [])
-    ]
+    const searchableText = foldSearchText(
+      [row.item.title, row.item.id, row.groupTitle, ...row.item.searchKeywords].join(' ')
+    )
     return (
-      searchableText.some((value) => foldDottedI(value.toLowerCase()).includes(query)) ||
+      words.every((word) => includesComposedSearchText(searchableText, word)) ||
+      // By word, `ctrl k` would list every Ctrl shortcut with a k in its name.
+      (searchesLabels &&
+        foldDottedI(formatKeybindingList(row.effective, platform).toLowerCase()).includes(query)) ||
       // Labels show glyphs (⌘⇧R), so typed names like `cmd+shift+r` need the keybinding parser.
       matchesKeys(row.item.id, row.effective)
     )
