@@ -1,3 +1,5 @@
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import type {
   NativeChatMessage,
   NativeChatToolCallBlock
@@ -10,12 +12,30 @@ import { posixShellWords } from '#shared/native-chat/tools/native-chat-tool-prev
 import { normalizeToolInput } from '#shared/native-chat/tools/native-chat-tool-summary'
 import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
 
-type Endpoint = { id: string; label: string; series?: string; tier?: number }
+const effortRanks = new Map([
+  ['none', 0],
+  ['off', 0],
+  ['minimal', 0],
+  ['low', 1],
+  ['medium', 2],
+  ['high', 3],
+  ['xhigh', 4],
+  ['max', 4],
+  ['ultra', 4]
+])
+type Endpoint = { id: string; label: string; series?: string; tier?: number; effort?: string }
+export const effortLevel = (e: Endpoint) => (e.effort ? effortRanks.get(e.effort) : undefined)
+export function effortDirection({ from, to }: ModelSwitch) {
+  const a = effortLevel(from),
+    b = effortLevel(to)
+  return a === undefined || b === undefined ? 0 : Math.sign(b - a)
+}
 type Check = { name: string; result: 'unknown' | 'failed' | 'passed' | 'running' }
 export type ModelSwitch = {
   id: string
   at: number | null
   automatic: boolean
+  gap?: boolean
   from: Endpoint
   to: Endpoint
   checks: (Check & { id: string })[]
@@ -51,7 +71,11 @@ export function tierSuggestion(row: ModelSwitch): 'higher' | 'lower' | null {
   if (row.automatic || !checks.length) {
     return null
   }
-  const direction = tierDirection(row)
+  const effort = row.from.effort || row.to.effort
+  if (effort && row.from.id !== row.to.id) {
+    return null
+  }
+  const direction = effort ? effortDirection(row) : tierDirection(row)
   if (direction > 0 && checks.every((check) => check.result === 'passed')) {
     return 'lower'
   }
@@ -80,7 +104,7 @@ function testCheck(call: NativeChatToolCallBlock): Check | null {
   if (
     !words ||
     words.some((word) =>
-      /^(?:--help|-h|--version|-V|--listTests|--collect-only|--dry-run|--watch|--watchAll|--no-run|--showConfig|--passWithNoTests|--co|--if-present|--list|--collectonly|--ignore-scripts|--test-only)(?:=|$)/.test(
+      /^(?:--help|-h|--version|--setup-only|--setup-plan|-V|--listTests|--collect-only|--dry-run|--watch|--watchAll|--no-run|--showConfig|--passWithNoTests|--co|--if-present|--list|--collectonly|--ignore-scripts|--test-only)(?:=|$)/.test(
         word
       )
     )
@@ -123,13 +147,40 @@ function collectTests(row: ModelSwitch, message: NativeChatMessage) {
   }
 }
 
+export type SwitchSource = {
+  lastPrompt?: string
+  submissions: readonly AgentJournalSubmission[]
+  agent: string
+}
+
 export function modelSwitches(
   messages: readonly NativeChatMessage[],
-  turnKeys: readonly (string | undefined)[]
+  turnKeys: readonly (string | undefined)[],
+  source?: SwitchSource
 ): ModelSwitch[] {
   const history: ModelSwitch[] = []
+  const sends = new Map(
+    source?.submissions.map((s) => [agentJournalSubmissionKey(s.clientMessageId), s])
+  )
   let active: ModelSwitch | undefined
   let turn: string | undefined
+  let previous: Endpoint | undefined
+  let divider: ModelSwitch | undefined
+  let gap = false
+  // The first divider names the provider before it, even when the current one has changed.
+  let agent = source?.agent ?? ''
+  if (sends.size) {
+    for (const m of messages) {
+      if (m.role !== 'system' || !isRootAgentJournalItem(m)) {
+        continue
+      }
+      const block = m.blocks.find((b) => b.type === 'text' && b.harnessSwitch)
+      if (block?.type === 'text' && block.harnessSwitch) {
+        agent = block.harnessSwitch.fromAgent
+        break
+      }
+    }
+  }
   for (const [index, message] of messages.entries()) {
     if (!isRootAgentJournalItem(message)) {
       continue
@@ -141,7 +192,8 @@ export function modelSwitches(
           continue
         }
         if (block.presentation === 'context-cleared' || block.presentation === 'forked-from') {
-          active = undefined
+          active = previous = divider = turn = undefined
+          gap = true
         }
         if (!block.harnessSwitch && !block.providerFrame) {
           continue
@@ -150,11 +202,16 @@ export function modelSwitches(
         if (look.kind !== 'harness-switched' && look.kind !== 'model-fallback') {
           continue
         }
-        active = undefined
+        active = divider = undefined
         const auto = look.kind === 'model-fallback'
+        if (!auto) {
+          agent = look.toAgent
+        }
         const from = auto ? look.from : look.fromModel
         const to = auto ? look.to : look.toModel
         if (!from || !to || (from === to && (auto || look.sameAgent))) {
+          previous = undefined
+          gap = true
           continue
         }
         const row: ModelSwitch = {
@@ -165,26 +222,90 @@ export function modelSwitches(
             ? endpoint(look.provider, from)
             : endpoint(look.fromAgent, from, look.fromModelLabel),
           to: auto ? endpoint(look.provider, to) : endpoint(look.toAgent, to, look.toModelLabel),
+          ...(gap ? { gap: true } : {}),
           checks: []
         }
+        if (previous?.id === row.from.id && previous.effort) {
+          row.from.effort = previous.effort
+        }
+        previous = undefined
+        gap = false
         history.push(row)
-        // A manual divider precedes the next prompt. A provider reroute belongs to its own turn.
         turn = auto || message.turnItemId ? key : undefined
+        if (!auto) {
+          divider = row
+        }
         if (!auto || turn !== undefined) {
           active = row
         }
       }
-    } else if (
-      active &&
-      message.role === 'user' &&
-      !message.unsent &&
-      !message.stoppedBeforeStart
-    ) {
-      if (key === undefined || (turn !== undefined && key !== turn)) {
-        active = undefined
-      } else {
-        turn = key
+    } else if (message.role === 'user' && !message.unsent && !message.stoppedBeforeStart) {
+      const send = sends.get(message.id)
+      if (send?.answeredInTurn?.via === 'steer' || message.steers) {
+        continue
       }
+      if (key === undefined || (turn !== undefined && turn !== key)) {
+        active = undefined
+      }
+      if (key !== undefined && key === turn && !divider) {
+        continue
+      }
+      turn = key
+      const options = send?.options
+      if (
+        !send ||
+        key === undefined ||
+        send.dispatchState !== 'accepted' ||
+        send.origin === 'host' ||
+        send.continuesTurnItemId ||
+        send.usageLimitContinuation ||
+        send.source?.kind === 'agent' ||
+        !options?.model ||
+        message.queued ||
+        message.deliveryState
+      ) {
+        previous = divider = undefined
+        gap = true
+        continue
+      }
+      const current = endpoint(agent, options.model)
+      if (options.effort && effortRanks.has(options.effort)) {
+        current.effort = options.effort
+      }
+      if (divider) {
+        if (divider.to.id === current.id) {
+          if (current.effort) {
+            divider.to.effort = current.effort
+          }
+          previous = current
+        } else {
+          previous = undefined
+          active = undefined
+          gap = true
+        }
+        divider = undefined
+        continue
+      }
+      if (
+        previous &&
+        (previous.id !== current.id ||
+          (previous.effort && current.effort && previous.effort !== current.effort))
+      ) {
+        active = {
+          id: message.id,
+          automatic: false,
+          at: message.timestamp,
+          from: previous,
+          to: current,
+          checks: [],
+          ...(gap ? { gap: true } : {})
+        }
+        history.push(active)
+        gap = false
+      } else if (previous?.effort !== current.effort) {
+        gap = true
+      }
+      previous = current
     } else if (active && turn !== undefined && message.role === 'assistant' && key === turn) {
       collectTests(active, message)
     }
