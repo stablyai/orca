@@ -39,7 +39,7 @@ type AgentPromptPermissionGuardsHost = {
   readReportedDraft(ptyId: string, agent: TerminalAgent | null): boolean | undefined
   /** Whether a person writes in an editor the agent opened, which the prompt would be typed into. */
   readEditorOpen(ptyId: string): Promise<boolean>
-  /** Whether a person opened a menu or another view there, which would take the prompt and its Enter. */
+  /** Whether an open menu or view would take the prompt and its Enter. */
   readInputCovered(ptyId: string): Promise<boolean>
   /** A mail notice is being typed into this pane now. */
   hasMailFlight(ptyId: string): boolean

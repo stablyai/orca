@@ -90,8 +90,7 @@ export class TerminalInputHolds {
     return row?.agentType === 'pi' ? row.composerDraft : undefined
   }
 
-  /** Whether typed text and Enter would reach something a person opened, not the input box: a menu, Claude's
-   *  transcript or subagent view, Codex's side views. Fetches Claude's screen first where main holds only part. */
+  /** Whether a menu, transcript, subagent or side view would take typed text in place of the input box. */
   async readInputCovered(ptyId: string): Promise<boolean> {
     const agent = this.host.getRecipientAgent(ptyId)
     if (agent === 'claude') {
