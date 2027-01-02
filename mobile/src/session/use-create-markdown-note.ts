@@ -9,18 +9,24 @@ import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 import { translate } from '../i18n/mobile-i18n'
 import { triggerError } from '../platform/haptics/haptics'
 import { interpretOrThrowRefusalMessage } from '../transport/rpc/rpc-refusal-message'
+import {
+  launchedSelection,
+  withLaunchReply,
+  withoutUnansweredLaunch
+} from './tabs/pending-session-selection'
 
 /** Makes an untitled Markdown note in the workspace and opens it. */
 export function useCreateMarkdownNote(
   scope: Pick<
     MobileSessionGroups,
-    'route' | 'connection' | 'creation' | 'feedback' | 'tabReconciliation'
+    'route' | 'connection' | 'creation' | 'feedback' | 'selection' | 'tabReconciliation'
   >
 ) {
   const { worktreeId } = scope.route
   const { client } = scope.connection
   const { creatingMarkdown, setCreatingMarkdown, setCreateError } = scope.creation
-  const { scheduleDelayedAction, showToast } = scope.feedback
+  const { showToast } = scope.feedback
+  const { pendingSelectionRef } = scope.selection
   const { fetchSessionTabs } = scope.tabReconciliation
   const hostUpdate = useHostUpdateToast()
   return async function handleCreateMarkdownNote() {
@@ -30,6 +36,9 @@ export function useCreateMarkdownNote(
 
     setCreatingMarkdown(true)
     setCreateError('')
+    // Armed before asking, so a tab picked or launched meanwhile wins over the note.
+    const lock = `markdown-note:${Date.now().toString(36)}`
+    pendingSelectionRef.current = launchedSelection(lock, {}, null)
 
     try {
       const worktree = `id:${worktreeId}`
@@ -61,7 +70,10 @@ export function useCreateMarkdownNote(
           { timeoutMs: 15_000 }
         )
         interpretOrThrowRefusalMessage(() => sourceFileOpenRun.interpret(openResponse), '')
-        scheduleDelayedAction(() => void fetchSessionTabs(), 300)
+        pendingSelectionRef.current = withLaunchReply(pendingSelectionRef.current, lock, {
+          markdownPath: relativePath
+        })
+        void fetchSessionTabs()
         return
       }
       throw new Error(
@@ -71,6 +83,7 @@ export function useCreateMarkdownNote(
         )
       )
     } catch (err) {
+      pendingSelectionRef.current = withoutUnansweredLaunch(pendingSelectionRef.current, lock)
       if (err instanceof Error && err.message === FILE_MUTATION_OWNERSHIP_UPDATE_REQUIRED_MESSAGE) {
         setCreateError(hostUpdate.message)
         triggerError()

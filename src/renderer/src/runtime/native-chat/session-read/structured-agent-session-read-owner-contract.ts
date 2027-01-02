@@ -26,8 +26,9 @@ export type StructuredAgentSessionReadSnapshot = {
 }
 
 export type StructuredAgentSessionLoadOlder = (bound?: {
-  fromSequence: number
-  generation: number
+  fromSequence?: number
+  generation?: number
+  shouldStop?: () => boolean
 }) => Promise<NativeChatOlderPageResult>
 
 export type StructuredAgentSessionReadOwner = {

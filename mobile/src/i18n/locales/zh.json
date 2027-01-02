@@ -4638,7 +4638,10 @@
       "conversationOpenElsewhere": "此聊天已在其他应用、终端或聊天中打开。请先在那里关闭后再重试。",
       "conversationHeldByOrcaServer": "Orca 内置的 Codex 服务器仍占用着此对话。请关闭其他 Codex 聊天，等待约两分钟后重试",
       "permissionCheckUnavailable": "{{agent}} 无法检查工具权限。部分操作未运行。你可以在此聊天中继续。",
-      "antigravityAuthUnreachable": "Antigravity 无法连接到 Google 以验证你的登录状态。"
+      "antigravityAuthUnreachable": "Antigravity 无法连接到 Google 以验证你的登录状态。",
+      "promptAnswerInvalidDate": "“{{field}}”需要有效日期（YYYY-MM-DD）。",
+      "promptAnswerInvalidDateTime": "“{{field}}”需要带时区偏移的有效日期和时间（YYYY-MM-DDTHH:MM:SSZ）。",
+      "promptAnswerInvalidValue": "“{{field}}”不是有效的回答。"
     },
     "fileReader": {
       "copyReviewNotes": "复制评审备注",
@@ -5142,7 +5145,8 @@
       "pickUnavailable": "运行此聊天的电脑无法使用所选智能体，因此会继续使用当前智能体。请在该电脑上安装所选智能体或选择其他智能体。",
       "requestLimit": "Orca 已达到请求上限。",
       "workerTaskOpen": "此对话仍有未完成的工作任务。",
-      "waitForWorkerTask": "请在该任务结束后重试。"
+      "waitForWorkerTask": "请在该任务结束后重试。",
+      "promptAnswerInvalid": "此回答无效。"
     },
     "workerAutoClose": {
       "changeFailed": "无法更改自动关闭设置。请重试。",
@@ -5466,8 +5470,12 @@
     },
     "nativeChatText": {
       "heading": "文字",
-      "footer": "在聊天中双指缩放文字。",
+      "footer": "每个聊天的菜单中也有“文字大小”。",
       "size": "文字大小",
+      "smaller": "缩小文字",
+      "larger": "放大文字",
+      "sizeReset": "重置",
+      "sizeEverywhere": "应用于所有聊天。",
       "sizeDefault": "默认",
       "sizePoints": "{{size}} 磅",
       "sizeSpoken": "{{size}} 磅",
@@ -8783,6 +8791,7 @@
       "reachSlack": "以 {{name}} 的身份在 Slack 中发消息",
       "reachGitHub": "以你的身份在 GitHub 上评论、评审和推送",
       "reachGitHubAs": "以 {{account}} 的身份在 GitHub 上评论、评审和推送",
+      "reachGitHubAsBots": "以 orca-bots 的身份在 GitHub 上工作",
       "reachGoogleEmail": "读取和发送你的邮件",
       "reachGoogleCalendar": "使用你的日历",
       "reachGoogleDrive": "使用你的云端硬盘文件",
@@ -10225,7 +10234,8 @@
         "issueClosed": "议题关闭时",
         "deployFinished": "部署完成时",
         "securityAlert": "出现安全警报时",
-        "workflowFinished": "工作流运行完成时"
+        "workflowFinished": "工作流运行完成时",
+        "releasePublished": "发布新版本时"
       },
       "linear": {
         "assigned": "在 Linear 中被分配时",

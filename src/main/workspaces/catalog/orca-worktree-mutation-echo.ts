@@ -1,3 +1,7 @@
+import { getRuntimePathBasename } from '#shared/file-access/cross-platform-path'
+import { parseWorktreePreparationIdOwnerPid } from '#shared/worktree/creation/create-preparation'
+import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
+import { headIdentityEntryKey } from '../watchers/head-identity/worktree-head-identity-scope'
 import { runWorktreeChangeInvalidators } from './worktree-change-invalidators'
 import { WORKTREE_BASE_POLL_INTERVAL_MS } from './worktree-base-poll-interval'
 
@@ -13,17 +17,77 @@ const ORCA_WORKTREE_MUTATION_MAX_HOLD_MS = 10_000 + ORCA_WORKTREE_MUTATION_SETTL
 export const WORKTREE_CREATE_MUTATION_MAX_HOLD_MS = 60_000 + ORCA_WORKTREE_MUTATION_SETTLE_MS
 export const WORKTREE_REMOVE_MUTATION_MAX_HOLD_MS = 60_000 + ORCA_WORKTREE_MUTATION_SETTLE_MS
 
+export type WatchedWorktreeStructureAttribution =
+  | { kind: 'worktree-path'; path: string }
+  | { kind: 'git-admin-entry'; entryKey: string }
+  | { kind: 'external' }
+
+type WorktreeMutationTarget = {
+  worktreePaths: string[]
+  adminBaseKeys: string[]
+}
+
 type WorktreeMutationHold = {
   originSince: number
   since: number
   settleUntil: number
   maxHoldMs: number
   hardMaxMs: number
+  unscopedActive: number
+  unscopedSettleUntil: number
+  targets: WorktreeMutationTarget[]
 }
 
 const activeMutations = new Map<string, number>()
 // `settleUntil` is 0 while a write runs; the hold ends for good once nothing is active or settling.
 const holds = new Map<string, WorktreeMutationHold>()
+
+const GIT_ADMIN_COLLISION_SUFFIX = /^[1-9]\d*$/
+
+function buildMutationTarget(
+  targetPaths: readonly string[] | undefined
+): WorktreeMutationTarget | null {
+  if (!targetPaths || targetPaths.length === 0) {
+    return null
+  }
+  const worktreePaths = [...new Set(targetPaths.filter((path) => path.length > 0))]
+  if (worktreePaths.length === 0) {
+    return null
+  }
+  const adminBaseKeys = [
+    ...new Set(
+      worktreePaths
+        .map((path) => headIdentityEntryKey(getRuntimePathBasename(path)))
+        .filter((baseKey) => baseKey.length > 0)
+    )
+  ]
+  return { worktreePaths, adminBaseKeys }
+}
+
+function matchesCreateTargetPath(
+  leftPath: string,
+  rightPath: string,
+  platform: NodeJS.Platform
+): boolean {
+  return (
+    areWorktreePathsEqual(leftPath, rightPath, platform) ||
+    (platform === 'darwin' &&
+      areWorktreePathsEqual(leftPath.normalize('NFC'), rightPath.normalize('NFC'), platform))
+  )
+}
+
+function matchesAdminEntryBaseKey(entryKey: string, baseKey: string): boolean {
+  if (!baseKey) {
+    return false
+  }
+  if (entryKey === baseKey) {
+    return true
+  }
+  // Git resolves admin-dir collisions with positive decimal suffixes; sanitized `.lock`/`..` names safely bypass.
+  return (
+    entryKey.startsWith(baseKey) && GIT_ADMIN_COLLISION_SUFFIX.test(entryKey.slice(baseKey.length))
+  )
+}
 
 function isHoldWithinCap(hold: WorktreeMutationHold, now: number): boolean {
   return now - hold.since < hold.maxHoldMs && now - hold.originSince < hold.hardMaxMs
@@ -45,23 +109,33 @@ function liveHold(repoId: string, now: number): WorktreeMutationHold | null {
 export async function runOrcaWorktreeMutation<T>(
   repoId: string,
   mutate: () => Promise<T>,
-  options?: { maxHoldMs?: number }
+  options?: { maxHoldMs?: number; targetPaths?: readonly string[] }
 ): Promise<T> {
   const now = Date.now()
   const requestedMaxHoldMs = options?.maxHoldMs ?? ORCA_WORKTREE_MUTATION_MAX_HOLD_MS
+  const target = buildMutationTarget(options?.targetPaths)
   const existing = liveHold(repoId, now)
   const hold = existing ?? {
     originSince: now,
     since: now,
     settleUntil: 0,
     maxHoldMs: requestedMaxHoldMs,
-    hardMaxMs: requestedMaxHoldMs
+    hardMaxMs: requestedMaxHoldMs,
+    unscopedActive: 0,
+    unscopedSettleUntil: 0,
+    targets: []
   }
   hold.settleUntil = 0
   // Keep an already-expired hold released until the repo settles instead of re-arming it with a larger cap.
   if (!existing || isHoldWithinCap(existing, now)) {
     hold.maxHoldMs = Math.max(hold.maxHoldMs, requestedMaxHoldMs)
     hold.hardMaxMs = Math.max(hold.hardMaxMs, requestedMaxHoldMs)
+  }
+  if (target) {
+    hold.targets.push(target)
+  } else {
+    hold.unscopedActive += 1
+    hold.unscopedSettleUntil = 0
   }
   holds.set(repoId, hold)
   activeMutations.set(repoId, (activeMutations.get(repoId) ?? 0) + 1)
@@ -70,12 +144,18 @@ export async function runOrcaWorktreeMutation<T>(
   } finally {
     // A failed write may still have left admin state behind; invalidate either way.
     runWorktreeChangeInvalidators(repoId)
+    const finishedAt = Date.now()
+    if (!target) {
+      hold.unscopedActive = Math.max(0, hold.unscopedActive - 1)
+      if (hold.unscopedActive === 0) {
+        hold.unscopedSettleUntil = finishedAt + ORCA_WORKTREE_MUTATION_SETTLE_MS
+      }
+    }
     const remaining = (activeMutations.get(repoId) ?? 1) - 1
     if (remaining > 0) {
       activeMutations.set(repoId, remaining)
     } else {
       activeMutations.delete(repoId)
-      const finishedAt = Date.now()
       // Reset extended caps once active work finishes so follow-up default-cap writes keep the short cap,
       // while `originSince + hardMaxMs` bounds back-to-back extended writes.
       if (hold.maxHoldMs > ORCA_WORKTREE_MUTATION_MAX_HOLD_MS) {
@@ -89,18 +169,61 @@ export async function runOrcaWorktreeMutation<T>(
   }
 }
 
+/** True when a concrete structural watcher event does not match any active/settling Orca create target. */
+export function isWatchedWorktreeStructureExternalToCreate(
+  repoId: string,
+  attribution: WatchedWorktreeStructureAttribution,
+  now = Date.now(),
+  platform: NodeJS.Platform = process.platform
+): boolean {
+  if (attribution.kind === 'external') {
+    return true
+  }
+  const hold = liveHold(repoId, now)
+  if (!hold || !isHoldWithinCap(hold, now) || hold.targets.length === 0) {
+    return true
+  }
+  if (attribution.kind === 'worktree-path') {
+    return !hold.targets.some((target) =>
+      target.worktreePaths.some((targetPath) =>
+        matchesCreateTargetPath(attribution.path, targetPath, platform)
+      )
+    )
+  }
+  if (parseWorktreePreparationIdOwnerPid(attribution.entryKey) === process.pid) {
+    return false
+  }
+  return !hold.targets.some((target) =>
+    target.adminBaseKeys.some((baseKey) => matchesAdminEntryBaseKey(attribution.entryKey, baseKey))
+  )
+}
+
 /** Listing now would be overtaken by the write's trailing invalidation or by its own late echoes. */
-export function holdsWatchedWorktreeStructure(repoId: string, now = Date.now()): boolean {
+export function holdsWatchedWorktreeStructure(
+  repoId: string,
+  now = Date.now(),
+  options?: { hasExternalStructure?: boolean }
+): boolean {
   const hold = liveHold(repoId, now)
   // Past the cap, notices flow until the repo fully settles and a later write starts a new hold.
-  return hold !== null && isHoldWithinCap(hold, now)
+  if (!hold || !isHoldWithinCap(hold, now)) {
+    return false
+  }
+  if (hold.unscopedActive > 0 || now < hold.unscopedSettleUntil) {
+    return true
+  }
+  return options?.hasExternalStructure !== true
 }
 
 /** A create's notice keeps its repo settling a while longer, so the rearm it fires next joins one release. */
-export function extendOrcaWorktreeSettle(repoId: string): void {
-  const hold = liveHold(repoId, Date.now())
+export function extendOrcaWorktreeSettle(repoId: string, now = Date.now()): void {
+  const hold = liveHold(repoId, now)
   // Only a settling hold stretches; the cap from `since` still bounds it.
   if (hold && hold.settleUntil > 0) {
-    hold.settleUntil = Math.max(hold.settleUntil, Date.now() + ORCA_WORKTREE_MUTATION_SETTLE_MS)
+    const nextSettleUntil = Math.max(hold.settleUntil, now + ORCA_WORKTREE_MUTATION_SETTLE_MS)
+    hold.settleUntil = nextSettleUntil
+    if (hold.unscopedActive === 0 && hold.unscopedSettleUntil > now) {
+      hold.unscopedSettleUntil = Math.max(hold.unscopedSettleUntil, nextSettleUntil)
+    }
   }
 }

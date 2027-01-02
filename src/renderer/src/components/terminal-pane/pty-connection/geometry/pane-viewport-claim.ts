@@ -1,4 +1,5 @@
 import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import { safeFit } from '@/lib/pane-manager/terminal-fit/pane-fit'
 import { getProposedPaneDimensions } from '@/lib/pane-manager/terminal-fit/pane-fit-measurability'
 import {
   getFitOverrideForPty,
@@ -31,9 +32,13 @@ export class PaneViewportClaim {
   }
 
   resizeTerminal(cols: number, rows: number): void {
+    this.withoutForwarding(() => this.session.pane.terminal.resize(cols, rows))
+  }
+
+  private withoutForwarding(resize: () => void): void {
     this.resizingTerminal = true
     try {
-      this.session.pane.terminal.resize(cols, rows)
+      resize()
     } finally {
       this.resizingTerminal = false
     }
@@ -111,6 +116,15 @@ export class PaneViewportClaim {
     this.pending = true
   }
 
+  /** The PTY already has this grid. A later frame, which a covered window may never get, is too late for its redraw. */
+  private followPtyGrid({ mode, cols, rows, priorCols }: OverrideChangeEvent): void {
+    // Without a prior hold, a desktop fit only confirms this window's own resize.
+    const holdChanged = mode !== 'desktop-fit' || priorCols !== null
+    if (holdChanged && cols > 0 && rows > 0) {
+      this.withoutForwarding(() => safeFit(this.session.pane, { cols, rows }))
+    }
+  }
+
   private followFitOverride(event: OverrideChangeEvent): void {
     const { session } = this
     if (event.ptyId !== session.transport.getPtyId()) {
@@ -123,6 +137,7 @@ export class PaneViewportClaim {
       session.deps.paneLastThemeModeRef.current.delete(session.pane.id)
       lastKnownMode2031ByPtyId.delete(event.ptyId)
     }
+    this.followPtyGrid(event)
     if (!isRemoteRuntimePtyId(event.ptyId)) {
       return
     }

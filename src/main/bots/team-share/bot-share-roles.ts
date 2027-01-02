@@ -27,6 +27,7 @@ import {
   shareListChanges,
   teamBotEvent,
   teamSwitchChanges,
+  type BotAuditCall,
   type TeamBotCaller
 } from '../team-audit/team-bot-changes'
 import type { TeamBotReports } from '../team-audit/team-bot-reports'
@@ -337,8 +338,21 @@ export class BotShareRoles {
     }
   }
 
-  private caller(): TeamBotCaller {
-    const by = getActiveRpcActor()
+  /** Whose call this is and the team that hears of it now; absent for a bot on none. */
+  auditOf(botId: string, atTheWindow = false): BotAuditCall | undefined {
+    try {
+      const team = this.deps.reports?.isOn() ? this.teamOf(botId) : undefined
+      return team && { team: team.key, by: this.caller(atTheWindow) }
+    } catch (error) {
+      // The save that asks goes on without its line.
+      console.warn('[bots] could not tell whose change of a team’s bot this is', error)
+      return undefined
+    }
+  }
+
+  /** `atTheWindow`: what comes without a call is from Orca's own window on this computer. */
+  private caller(atTheWindow = false): TeamBotCaller {
+    const by = getActiveRpcActor() ?? (atTheWindow ? { kind: 'owner' as const } : undefined)
     if (by?.kind === 'agent') {
       return { byAgent: true }
     }

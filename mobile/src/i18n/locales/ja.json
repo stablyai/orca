@@ -4707,7 +4707,10 @@
       "conversationOpenElsewhere": "このチャットは別のアプリ、ターミナル、またはチャットで開かれています。そちらを閉じてから、もう一度お試しください。",
       "conversationHeldByOrcaServer": "Orca 自身の Codex サーバーでこの会話がまだ開かれています。他の Codex チャットを閉じて 2 分ほど待ってから、もう一度お試しください。",
       "permissionCheckUnavailable": "{{agent}} はツール権限を確認できませんでした。一部の操作は実行されませんでした。このチャットで続行できます。",
-      "antigravityAuthUnreachable": "Antigravity が Google に接続できなかったため、サインインを確認できませんでした。"
+      "antigravityAuthUnreachable": "Antigravity が Google に接続できなかったため、サインインを確認できませんでした。",
+      "promptAnswerInvalidDate": "「{{field}}」には有効な日付（YYYY-MM-DD）が必要です。",
+      "promptAnswerInvalidDateTime": "「{{field}}」にはタイムゾーンオフセット付きの有効な日時（YYYY-MM-DDTHH:MM:SSZ）が必要です。",
+      "promptAnswerInvalidValue": "「{{field}}」の回答は無効です。"
     },
     "fileReader": {
       "copyReviewNotes": "レビューメモをコピー",
@@ -5211,7 +5214,8 @@
       "pickDropsApprovals": "その Agent は実行前に承認を求められず、このチャットでは承認が必要なため、現在の Agent を使い続けます。",
       "pickUnavailable": "このチャットを実行しているコンピュータでは選んだ Agent を利用できないため、現在の Agent を使い続けます。そのコンピュータにインストールするか、別の Agent を選んでください。",
       "workerTaskOpen": "このチャットには実行中のワーカータスクが残っています。",
-      "waitForWorkerTask": "そのタスクが終わってからもう一度お試しください。"
+      "waitForWorkerTask": "そのタスクが終わってからもう一度お試しください。",
+      "promptAnswerInvalid": "この回答は無効です。"
     },
     "workerAutoClose": {
       "changeFailed": "自動で閉じる設定を変更できませんでした。もう一度お試しください。",
@@ -5535,8 +5539,12 @@
     },
     "nativeChatText": {
       "heading": "テキスト",
-      "footer": "チャット内でピンチして文字サイズを変更。",
+      "footer": "テキストサイズは各チャットのメニューにもあります。",
       "size": "テキストサイズ",
+      "smaller": "文字を小さく",
+      "larger": "文字を大きく",
+      "sizeReset": "リセット",
+      "sizeEverywhere": "すべてのチャットに適用されます。",
       "sizeDefault": "デフォルト",
       "sizePoints": "{{size}} pt",
       "sizeSpoken": "{{size}} ポイント",
@@ -8896,6 +8904,7 @@
       "reachSlack": "Slack で {{name}} として投稿する",
       "reachGitHub": "あなたとして GitHub でコメント、レビュー、プッシュをする",
       "reachGitHubAs": "{{account}} として GitHub でコメント、レビュー、プッシュをする",
+      "reachGitHubAsBots": "orca-bots として GitHub で作業する",
       "reachGoogleEmail": "あなたのメールを読み、送信する",
       "reachGoogleCalendar": "あなたのカレンダーを使う",
       "reachGoogleDrive": "あなたのドライブのファイルを使う",
@@ -9411,7 +9420,8 @@
         "issueClosed": "Issue がクローズされたとき",
         "deployFinished": "デプロイが完了したとき",
         "securityAlert": "セキュリティアラート発生時",
-        "workflowFinished": "ワークフローの実行が完了したとき"
+        "workflowFinished": "ワークフローの実行が完了したとき",
+        "releasePublished": "リリースが公開されたとき"
       },
       "linear": {
         "assigned": "Linear でアサインされたとき",

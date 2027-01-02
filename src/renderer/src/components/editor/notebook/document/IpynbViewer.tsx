@@ -1,6 +1,7 @@
 // @protected-copy: this viewer asks before it runs a notebook's code.
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useCallback, useMemo, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { AlertCircle } from 'lucide-react'
 import { computeEditorFontSize } from '#shared/editor/editor-font-zoom'
 import { NEW_IPYNB_CONTENT } from '#shared/editor/notebooks/new-ipynb-content'
@@ -159,9 +160,20 @@ export default function IpynbViewer({
     event.preventDefault()
     event.stopPropagation()
     execution.runCell(index)
-    if (event.shiftKey) {
+    const section = event.currentTarget
+    const nextPreview = event.shiftKey
+      ? section.nextElementSibling?.querySelector<HTMLElement>('[tabindex="0"]')
+      : null
+    if (nextPreview) {
       // Focusing the next cell's preview also ends editing here, so repeated presses walk the notebook.
-      event.currentTarget.nextElementSibling?.querySelector<HTMLElement>('[tabindex="0"]')?.focus()
+      nextPreview.focus()
+      return
+    }
+    const cell = parsed.notebook?.cells[index]
+    if (cell?.kind === 'markdown' && editing?.key === getIpynbCellKey(cell, index)) {
+      // The preview must exist before it can take focus.
+      flushSync(() => setEditing(null))
+      section.querySelector<HTMLElement>('[tabindex="0"]')?.focus({ preventScroll: true })
     }
   }
 

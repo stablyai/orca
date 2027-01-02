@@ -23816,7 +23816,10 @@
         "runCommandWhenDone": "Run /{{command}} when it's done.",
         "commandAfterAnswer": "Answer the agent's question or approval, then run /{{command}}.",
         "attachmentsExpired": "{{names}} expired.",
-        "permissionCheckUnavailable": "{{agent}} couldn't check tool permissions. Some actions did not run. You can continue in this chat."
+        "permissionCheckUnavailable": "{{agent}} couldn't check tool permissions. Some actions did not run. You can continue in this chat.",
+        "promptAnswerInvalidDate": "\"{{field}}\" needs a valid date (YYYY-MM-DD).",
+        "promptAnswerInvalidDateTime": "\"{{field}}\" needs a valid date and time with a time-zone offset (YYYY-MM-DDTHH:MM:SSZ).",
+        "promptAnswerInvalidValue": "\"{{field}}\" isn't a valid answer."
       },
       "writeNotice": {
         "notDoneReadHistory": "This chat's history couldn't be loaded.",
@@ -23904,7 +23907,8 @@
         "compactAfterSending": "Your earlier message is still being sent. Run /compact once it has gone.",
         "pendingWork": "Wait for pending work and messages to finish before using this command.",
         "reattachFiles": "Remove them and attach them again.",
-        "mailOwnerUnconfirmed": "Orca couldn't confirm this message is still meant for this chat."
+        "mailOwnerUnconfirmed": "Orca couldn't confirm this message is still meant for this chat.",
+        "promptAnswerInvalid": "This answer isn't valid."
       },
       "taskList": {
         "title": "Tasks",
@@ -25689,7 +25693,8 @@
             "issue_closed": "Issue closed",
             "deploy_finished": "Deploy finished",
             "security_alert": "Security alert",
-            "workflow_finished": "Workflow run finished"
+            "workflow_finished": "Workflow run finished",
+            "release_published": "Release published"
           },
           "slack": {
             "mentioned": "Mention",
@@ -33102,6 +33107,7 @@
       "worksAs": {
         "account": "Works as @{{name}}, from gh on {{host}}.",
         "app": "Works as orca-bots. Run <code>gh auth login</code> on {{host}} to work as yourself.",
+        "appHere": "Works as orca-bots. Run <code>gh auth login</code> to work as you.",
         "appNoGh": "Works as orca-bots. It needs gh on {{host}} to open pull requests.",
         "copy": "Copy {{text}}",
         "thisComputer": "this computer",
@@ -33168,6 +33174,7 @@
         "githubDeployFinished": "When a deployment finishes",
         "githubSecurityAlert": "On a security alert",
         "githubWorkflowFinished": "When a workflow run finishes",
+        "githubReleasePublished": "When a release is published",
         "linearAssigned": "When assigned in Linear",
         "linearMentioned": "When mentioned in Linear",
         "linearIssueCreated": "When a Linear issue is created",
@@ -33293,7 +33300,8 @@
       "reachOwnName": "Work in {{service}} as {{name}}",
       "controlBriefAsApp": "They can have {{name}} work on GitHub as {{account}}.",
       "controlBriefIfAddedAsApp": "Anyone you add can have {{name}} work on GitHub as {{account}}.",
-      "reachGitHubAs": "Comment, review and push on GitHub as {{account}}"
+      "reachGitHubAs": "Comment, review and push on GitHub as {{account}}",
+      "reachGitHubAsBots": "Work on GitHub as orca-bots"
     },
     "accessRequest": {
       "toast": "{{person}} asked for access to {{name}}",
@@ -35516,6 +35524,7 @@
           "prUpdate": "PR update",
           "githubIssue": "GitHub issue",
           "securityAlert": "security alert",
+          "release": "release",
           "githubEvent": "GitHub event",
           "slackReply": "Slack reply",
           "slackReaction": "Slack reaction",
@@ -36765,8 +36774,7 @@
       "notItsOwn": "Its folder stays, because something else may use it.",
       "changed": "Something changed, so {{name}} wasn't deleted yet.",
       "agentCopies_one": "{{agents}} keeps its own copy of the chats.",
-      "agentCopies_other": "{{agents}} keep their own copies of the chats.",
-      "copiesLeft": "Some chats may still be in {{agents}}."
+      "agentCopies_other": "{{agents}} keep their own copies of the chats."
     },
     "wish": {
       "you": "you",
@@ -38344,5 +38352,12 @@
     "notLinked": "This {{review}} isn't linked to this workspace.",
     "openedAt": "Opened {{date}}",
     "refreshing": "Refreshing…"
+  },
+  "announcements": {
+    "dismiss": "Dismiss",
+    "open": "See what’s new",
+    "back": "Back",
+    "next": "Next",
+    "gotIt": "Got it"
   }
 }

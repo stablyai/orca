@@ -20569,7 +20569,7 @@
           "1c3bfd38fe": "外部オートメーションを再開",
           "0def1693bb": "外部オートメーションを一時停止",
           "cc77ba88ff": "外部オートメーションを実行",
-          "5820648765": "前回:",
+          "5820648765": "前回",
           "20fd7a3a15": "次回:",
           "c6695e6fbd": "外部オートメーション",
           "5524365227": "OpenClaw",
@@ -22462,7 +22462,10 @@
         "agentSwitchDropsApprovals": "{{targetAgent}} は実行前に承認を求められないため、承認が必要な設定の間はこのチャットで引き続き {{agent}} を使用します。",
         "agentSwitchFailed": "Agent を切り替えられなかったため、このチャットでは引き続き {{agent}} を使用します。",
         "permissionCheckUnavailable": "{{agent}} はツール権限を確認できませんでした。一部の操作は実行されませんでした。このチャットで続行できます。",
-        "antigravityAuthUnreachable": "Antigravity が Google に接続できなかったため、サインインを確認できませんでした。"
+        "antigravityAuthUnreachable": "Antigravity が Google に接続できなかったため、サインインを確認できませんでした。",
+        "promptAnswerInvalidDate": "「{{field}}」には有効な日付（YYYY-MM-DD）が必要です。",
+        "promptAnswerInvalidDateTime": "「{{field}}」にはタイムゾーンオフセット付きの有効な日時（YYYY-MM-DDTHH:MM:SSZ）が必要です。",
+        "promptAnswerInvalidValue": "「{{field}}」の回答は無効です。"
       },
       "writeNotice": {
         "notDoneReadHistory": "このチャットの履歴を読み込めませんでした。",
@@ -22550,7 +22553,8 @@
         "pickDropsApprovals": "その Agent は実行前に承認を求められず、このチャットでは承認が必要なため、現在の Agent を使い続けます。",
         "pickUnavailable": "このチャットを実行しているコンピュータでは選んだ Agent を利用できないため、現在の Agent を使い続けます。そのコンピュータにインストールするか、別の Agent を選んでください。",
         "workerTaskOpen": "このチャットには実行中のワーカータスクが残っています。",
-        "waitForWorkerTask": "そのタスクが終わってからもう一度お試しください。"
+        "waitForWorkerTask": "そのタスクが終わってからもう一度お試しください。",
+        "promptAnswerInvalid": "この回答は無効です。"
       },
       "composer": {
         "planMode": "計画",
@@ -24320,7 +24324,8 @@
             "issue_closed": "Issue クローズ",
             "deploy_finished": "デプロイ完了",
             "security_alert": "セキュリティアラート",
-            "workflow_finished": "ワークフローの実行完了"
+            "workflow_finished": "ワークフローの実行完了",
+            "release_published": "リリース公開"
           },
           "slack": {
             "mentioned": "メンション",
@@ -32712,6 +32717,7 @@
       "worksAs": {
         "account": "{{host}} の gh にサインインしている @{{name}} として作業します。",
         "app": "orca-bots として作業します。あなたとして作業させるには、{{host}} で <code>gh auth login</code> を実行してください。",
+        "appHere": "orca-bots として作業します。あなたとして作業させるには、<code>gh auth login</code> を実行してください。",
         "appNoGh": "orca-bots として作業します。プルリクエストを作成するには、{{host}} に gh が必要です。",
         "copy": "「{{text}}」をコピー",
         "thisComputer": "このコンピュータ",
@@ -33972,6 +33978,7 @@
           "prReview": "PR レビュー",
           "prUpdate": "PR 更新",
           "securityAlert": "セキュリティアラート",
+          "release": "リリース",
           "slackReaction": "Slack の絵文字反応",
           "slackReply": "Slack 返信",
           "webhook": "Webhook"
@@ -34535,6 +34542,7 @@
         "githubDeployFinished": "デプロイが完了したとき",
         "githubSecurityAlert": "セキュリティアラート発生時",
         "githubWorkflowFinished": "ワークフローの実行が完了したとき",
+        "githubReleasePublished": "リリースが公開されたとき",
         "linearAssigned": "Linear でアサインされたとき",
         "linearMentioned": "Linear でメンションされたとき",
         "linearIssueCreated": "Linear の Issue が作成されたとき",
@@ -34660,7 +34668,8 @@
       "reachOwnName": "{{service}} で {{name}} として作業する",
       "controlBriefAsApp": "アクセスを許可した人は GitHub で {{name}} に {{account}} として作業させることができます。",
       "controlBriefIfAddedAsApp": "追加した人は誰でも GitHub で {{name}} に {{account}} として作業させることができます。",
-      "reachGitHubAs": "{{account}} として GitHub でコメント、レビュー、プッシュをする"
+      "reachGitHubAs": "{{account}} として GitHub でコメント、レビュー、プッシュをする",
+      "reachGitHubAsBots": "orca-bots として GitHub で作業する"
     },
     "accessRequest": {
       "toast": "{{person}} が {{name}} へのアクセスをリクエストしました",
@@ -36834,8 +36843,7 @@
       "notItsOwn": "ほかでも使われている可能性があるため、フォルダーは残ります。",
       "changed": "変更があったため、{{name}} はまだ削除されていません。",
       "agentCopies_one": "{{agents}} はチャットの独自のコピーを保持します。",
-      "agentCopies_other": "{{agents}} はチャットの独自のコピーを保持します。",
-      "copiesLeft": "一部のチャットが {{agents}} に残っている可能性があります。"
+      "agentCopies_other": "{{agents}} はチャットの独自のコピーを保持します。"
     },
     "wish": {
       "you": "あなた",

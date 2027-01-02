@@ -3,7 +3,7 @@ import { worktreeCreateGit } from '../../../git/worktrees/creation/worktree-crea
 import { localBranchExists } from '../../../git/worktrees/removal/worktree-branch-removal'
 import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import {
-  hasGitCompanion,
+  companionsSharingBranchName,
   resolveProjectPrimaryMembersForWorktree,
   type ProjectMultiMemberWorktreePlan
 } from '../task-folder/project-worktree-companion-members'
@@ -93,7 +93,7 @@ async function createEffectMayRemain(args: {
 }): Promise<boolean> {
   const mayExist = (repoPath: string, gitOptions: LocalGitExecOptions): Promise<boolean> =>
     localBranchExists(repoPath, args.branchName, gitOptions).catch(() => true)
-  // Opening a branch has no rollback, and a hook's own text can read as a refused add.
+  // A reused branch was there before, so only its folder counts, and a hook's own text can read as a refused add.
   const primaryMayRemain = args.checkoutExistingBranch
     ? runtimePathExists(args.worktreePath).catch(() => true)
     : mayExist(args.repoPath, args.gitOptions)
@@ -223,7 +223,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
         worktreePathSettings: pathSettings,
         workspaceRoot,
         username,
-        hasGitCompanion: hasGitCompanion(anchorMemberPlan),
+        companions: companionsSharingBranchName(anchorMemberPlan, request),
         store,
         baseBranch: base.remoteTrackingBase ? base.remoteTrackingBase.ref : base.baseBranch,
         remoteTrackingBase: base.remoteTrackingBase,

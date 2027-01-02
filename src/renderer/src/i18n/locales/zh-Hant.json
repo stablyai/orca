@@ -23797,7 +23797,10 @@
         "agentSwitchDropsApprovals": "{{targetAgent}} 無法在執行前請求核准，因此此聊天在需要核准時會維持使用 {{agent}}。",
         "agentSwitchFailed": "無法切換代理程式，此聊天會維持使用 {{agent}}。",
         "permissionCheckUnavailable": "{{agent}} 無法檢查工具權限。部分操作未執行。你可以繼續在此聊天中對話。",
-        "antigravityAuthUnreachable": "Antigravity 無法連線至 Google 以驗證你的登入狀態。"
+        "antigravityAuthUnreachable": "Antigravity 無法連線至 Google 以驗證你的登入狀態。",
+        "promptAnswerInvalidDate": "「{{field}}」需要有效日期（YYYY-MM-DD）。",
+        "promptAnswerInvalidDateTime": "「{{field}}」需要含時區偏移的有效日期與時間（YYYY-MM-DDTHH:MM:SSZ）。",
+        "promptAnswerInvalidValue": "「{{field}}」不是有效的回答。"
       },
       "writeNotice": {
         "notDoneReadHistory": "無法載入此聊天的歷史記錄。",
@@ -23885,7 +23888,8 @@
         "pickDropsApprovals": "該代理程式無法在執行前詢問，而此聊天會請求核准，因此聊天會維持使用原本的代理程式。",
         "pickUnavailable": "執行此聊天的電腦無法使用所選的代理程式，因此會維持使用目前的代理程式。請在該電腦安裝該代理程式或選擇其他代理程式。",
         "workerTaskOpen": "此對話仍有未完成的工作者任務。",
-        "waitForWorkerTask": "請在該任務結束後再試一次。"
+        "waitForWorkerTask": "請在該任務結束後再試一次。",
+        "promptAnswerInvalid": "此回答無效。"
       },
       "taskList": {
         "title": "任務",
@@ -25473,7 +25477,8 @@
             "issue_closed": "議題已關閉",
             "deploy_finished": "部署完成",
             "security_alert": "安全性警示",
-            "workflow_finished": "工作流程執行完成"
+            "workflow_finished": "工作流程執行完成",
+            "release_published": "版本已發布"
           },
           "slack": {
             "mentioned": "提及",
@@ -32562,6 +32567,7 @@
       "worksAs": {
         "account": "以 @{{name}} 的身分工作，來自 {{host}} 上的 gh。",
         "app": "以 orca-bots 的身分工作。在 {{host}} 上執行 <code>gh auth login</code>，即可讓它以你的身分工作。",
+        "appHere": "以 orca-bots 的身分工作。執行 <code>gh auth login</code>，即可讓它以你的身分工作。",
         "appNoGh": "以 orca-bots 的身分工作。{{host}} 上需要有 gh 才能建立拉取請求。",
         "copy": "複製 {{text}}",
         "thisComputer": "這台電腦",
@@ -33717,6 +33723,7 @@
           "prReview": "PR 審查",
           "prUpdate": "PR 更新",
           "securityAlert": "安全性警示",
+          "release": "版本發布",
           "slackReaction": "Slack 表情符號回應",
           "slackReply": "Slack 回覆",
           "webhook": "Webhook"
@@ -34253,6 +34260,7 @@
         "githubDeployFinished": "當部署完成時",
         "githubSecurityAlert": "收到安全性警示時",
         "githubWorkflowFinished": "當工作流程執行完成時",
+        "githubReleasePublished": "發布新版本時",
         "linearAssigned": "當在 Linear 被指派時",
         "linearMentioned": "當在 Linear 被提及時",
         "linearIssueCreated": "當建立 Linear 議題時",
@@ -34378,7 +34386,8 @@
       "reachOwnName": "以 {{name}} 身分在 {{service}} 工作",
       "controlBriefAsApp": "對方可以讓 {{name}} 在 GitHub 上以 {{account}} 的身分工作。",
       "controlBriefIfAddedAsApp": "你新增的任何人都可以讓 {{name}} 在 GitHub 上以 {{account}} 的身分工作。",
-      "reachGitHubAs": "以 {{account}} 的身分在 GitHub 上留言、審查和推送"
+      "reachGitHubAs": "以 {{account}} 的身分在 GitHub 上留言、審查和推送",
+      "reachGitHubAsBots": "以 orca-bots 的身分在 GitHub 上工作"
     },
     "accessRequest": {
       "toast": "{{person}} 申請存取 {{name}}",
@@ -36647,8 +36656,7 @@
       "notItsOwn": "它的資料夾會保留，因為它可能還有其他用途。",
       "changed": "情況有變，因此 {{name}} 尚未刪除。",
       "agentCopies_one": "{{agents}} 會保留自己的聊天副本。",
-      "agentCopies_other": "{{agents}} 會保留自己的聊天副本。",
-      "copiesLeft": "部分聊天可能仍在 {{agents}} 中。"
+      "agentCopies_other": "{{agents}} 會保留自己的聊天副本。"
     },
     "wish": {
       "you": "你",

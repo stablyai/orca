@@ -60,10 +60,11 @@ export function botGroupMenuActions(input: {
   t: Translate
   newThread?: { renderIcon: () => ReactNode; disabled: boolean; onPress: () => void }
   closeThread?: () => void
+  textSize?: ActionSheetAction
   onManageMembers: () => void
   onDelete: (() => void) | null
 }): ActionSheetAction[] {
-  const { t, newThread, closeThread, onDelete } = input
+  const { t, newThread, closeThread, textSize, onDelete } = input
   return [
     ...(newThread
       ? [
@@ -83,6 +84,7 @@ export function botGroupMenuActions(input: {
           }
         ]
       : []),
+    ...(textSize ? [textSize] : []),
     {
       label: t('bots.groups.manageMembersMenu', 'Manage members…'),
       closeBeforePress: true,

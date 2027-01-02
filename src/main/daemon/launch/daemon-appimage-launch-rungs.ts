@@ -18,7 +18,7 @@ export function appImageLaunchRungs(options: DaemonChildSpawnOptions): LaunchRun
   const bunRuntimePath =
     extractedGeneration &&
     bunRuntimeOffMount(
-      resolveTerminalDaemonJitRuntimePath(options.forkEntryPath),
+      resolveTerminalDaemonJitRuntimePath(options.forkEntryPath, true),
       extractedGeneration.generationRoot
     )
   const rungs: LaunchRung[] = []

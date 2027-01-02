@@ -17,6 +17,7 @@ const CORNER_CARDS = {
   'shared-bots': 'notice',
   'agent-cli-update': 'update',
   // New features go at the top, so older tips never hold one back.
+  announcement: 'promo',
   'threads-status-tip': 'promo',
   'unified-sidebar-intro': 'promo',
   'chat-ui-here': 'promo',

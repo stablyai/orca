@@ -25832,7 +25832,10 @@
         "agentSwitchDropsApprovals": "{{targetAgent}} não pode pedir aprovação antes de agir, então este chat continua com {{agent}} enquanto ele solicita aprovação.",
         "agentSwitchFailed": "Não foi possível trocar de agente, então este chat continua com {{agent}}.",
         "permissionCheckUnavailable": "{{agent}} não conseguiu verificar as permissões de ferramentas. Algumas ações não foram executadas. Você pode continuar neste chat.",
-        "antigravityAuthUnreachable": "O Antigravity não conseguiu acessar o Google para verificar seu login."
+        "antigravityAuthUnreachable": "O Antigravity não conseguiu acessar o Google para verificar seu login.",
+        "promptAnswerInvalidDate": "\"{{field}}\" precisa de uma data válida (YYYY-MM-DD).",
+        "promptAnswerInvalidDateTime": "\"{{field}}\" precisa de uma data e hora válidas com deslocamento de fuso horário (YYYY-MM-DDTHH:MM:SSZ).",
+        "promptAnswerInvalidValue": "\"{{field}}\" não é uma resposta válida."
       },
       "writeNotice": {
         "notDoneReadHistory": "Não foi possível carregar o histórico deste chat.",
@@ -25920,7 +25923,8 @@
         "pickDropsApprovals": "Esse agente não pode pedir aprovação antes de agir, e este chat pede aprovação, então o chat permanece no agente atual.",
         "pickUnavailable": "Esse agente não está disponível no computador que executa este chat, então o chat permanece no agente atual. Instale-o lá ou escolha outro agente.",
         "workerTaskOpen": "Este chat ainda tem uma tarefa de worker aberta.",
-        "waitForWorkerTask": "Tente novamente após a conclusão dessa tarefa."
+        "waitForWorkerTask": "Tente novamente após a conclusão dessa tarefa.",
+        "promptAnswerInvalid": "Esta resposta não é válida."
       },
       "newRowsAnnouncement": "Novas mensagens chegaram enquanto você estava ausente",
       "newRowsMarker": "Novas",
@@ -26733,7 +26737,8 @@
             "issue_closed": "Issue fechada",
             "deploy_finished": "Deploy concluído",
             "security_alert": "Alerta de segurança",
-            "workflow_finished": "Execução do workflow concluída"
+            "workflow_finished": "Execução do workflow concluída",
+            "release_published": "Versão publicada"
           },
           "slack": {
             "mentioned": "Menção",
@@ -33083,6 +33088,7 @@
       "worksAs": {
         "account": "Trabalha como @{{name}}, pelo gh em {{host}}.",
         "app": "Trabalha como orca-bots. Execute <code>gh auth login</code> em {{host}} para que ele trabalhe como você.",
+        "appHere": "Trabalha como orca-bots. Execute <code>gh auth login</code> para que ele trabalhe como você.",
         "appNoGh": "Trabalha como orca-bots. Precisa do gh em {{host}} para abrir pull requests.",
         "copy": "Copiar {{text}}",
         "thisComputer": "este computador",
@@ -34238,6 +34244,7 @@
           "prReview": "revisão de PR",
           "prUpdate": "atualização de PR",
           "securityAlert": "alerta de segurança",
+          "release": "versão",
           "slackReaction": "reação no Slack",
           "slackReply": "resposta no Slack",
           "webhook": "webhook"
@@ -34595,7 +34602,8 @@
       "reachOwnName": "Trabalhar no {{service}} como {{name}}",
       "controlBriefAsApp": "Eles podem fazer {{name}} trabalhar no GitHub como {{account}}.",
       "controlBriefIfAddedAsApp": "Qualquer pessoa que você adicionar pode fazer {{name}} trabalhar no GitHub como {{account}}.",
-      "reachGitHubAs": "Comentar, revisar e fazer push no GitHub como {{account}}"
+      "reachGitHubAs": "Comentar, revisar e fazer push no GitHub como {{account}}",
+      "reachGitHubAsBots": "Trabalhar no GitHub como orca-bots"
     },
     "automations": {
       "failed": "Falhou",
@@ -34625,6 +34633,7 @@
         "githubDeployFinished": "Quando uma implantação terminar",
         "githubSecurityAlert": "Em um alerta de segurança",
         "githubWorkflowFinished": "Quando uma execução de workflow terminar",
+        "githubReleasePublished": "Quando uma versão for publicada",
         "linearAssigned": "Quando atribuído no Linear",
         "linearMentioned": "Quando mencionado no Linear",
         "linearIssueCreated": "Quando uma issue do Linear for criada",
@@ -37375,8 +37384,7 @@
       "changed": "Algo mudou, então {{name}} ainda não foi excluído.",
       "agentCopies_one": "{{agents}} mantém a própria cópia dos chats.",
       "agentCopies_other": "{{agents}} mantêm as próprias cópias dos chats.",
-      "agentCopies_many": "{{agents}} mantêm as próprias cópias dos chats.",
-      "copiesLeft": "Alguns chats ainda podem estar em {{agents}}."
+      "agentCopies_many": "{{agents}} mantêm as próprias cópias dos chats."
     },
     "wish": {
       "you": "você",

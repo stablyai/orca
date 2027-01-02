@@ -39,9 +39,11 @@ import {
   PET_IPC_CHANNELS,
   EXPORT_IPC_CHANNELS,
   FEEDBACK_IPC_CHANNELS,
+  ANNOUNCEMENT_IPC_CHANNELS,
   registerLazyPetHandlers,
   registerLazyExportHandlers,
-  registerLazyFeedbackHandlers
+  registerLazyFeedbackHandlers,
+  registerLazyAnnouncementHandlers
 } from '../ipc/register-core-handlers/lazy-rare-ipc-handlers'
 import {
   GOOGLE_SETUP_IPC_CHANNELS,
@@ -115,6 +117,7 @@ const DIRECT_NATIVE_CHANNELS = [
   ...PET_IPC_CHANNELS,
   ...EXPORT_IPC_CHANNELS,
   ...FEEDBACK_IPC_CHANNELS,
+  ...ANNOUNCEMENT_IPC_CHANNELS,
   ...GOOGLE_SETUP_IPC_CHANNELS,
   ...TERMINAL_RENDER_DESYNC_EVIDENCE_IPC_CHANNELS,
   ...DIAGNOSTICS_CHANNELS,
@@ -349,6 +352,7 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
   registerLazyGoogleSetupHandlers()
   registerLazyTerminalRenderDesyncEvidenceHandlers()
   registerLazyFeedbackHandlers()
+  registerLazyAnnouncementHandlers()
   registerLazyExportHandlers()
   registerLazyPetHandlers()
   registerLazySettingsImportAndAppIconHandlers(nativeSettings)

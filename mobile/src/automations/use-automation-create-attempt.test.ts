@@ -4,258 +4,35 @@ import { act, create } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AUTOMATION_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY } from '#shared/automations/automation-runtime-capabilities'
 import {
+  DEVICE_STORE_MAX_VALUE_LENGTH,
   decodeDeviceStoreValue,
   encodeDeviceStoreValue
 } from '../device-store/device-store-value-codec'
-import { splitDraftRowKey } from '../drafts/durable-draft-rows'
-import type { PageDeviceStore } from '../mobile-web-shell/bridge/page-storage/page-device-store'
 import { markRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../transport/rpc/rpc-wire-types'
-import { newAutomationDraft, type AutomationDraft } from './automation-draft'
-import type { MobileAutomationRow } from './automation-reply-schema'
-import { automationSetupKey, type AutomationTargets } from './automation-target-inventory'
+import type { AutomationDraft } from './automation-draft'
+import {
+  SETUP_ID,
+  TARGETS,
+  UNTOUCHED,
+  bootSession,
+  flushMicrotasks,
+  highEntropyText,
+  makeDraft,
+  makeRow,
+  makeRpcClient,
+  mountAttempt,
+  readObjectField,
+  readStringField,
+  seedNewDraft,
+  storeKeyOf
+} from './use-automation-create-attempt.test-fixture'
 
 afterEach(() => {
   vi.useRealTimers()
   vi.resetModules()
 })
-
-const TARGETS: AutomationTargets = {
-  setups: [
-    {
-      id: 'setup-1',
-      projectId: 'proj-1',
-      repoId: 'repo-1',
-      hostId: 'local',
-      path: '/repo',
-      displayName: 'Repo',
-      setupState: 'ready',
-      label: 'Repo',
-      kind: undefined,
-      folderUpgradeGitRootPath: undefined
-    }
-  ],
-  workspaces: [],
-  coverage: {
-    limit: 200,
-    totalCount: 0,
-    truncated: false,
-    hostScope: { hostIds: ['local'], omittedHostIds: [] }
-  },
-  sshTargets: []
-}
-
-const SETUP_ID = automationSetupKey(TARGETS.setups[0]!)
-const UNTOUCHED: AutomationDraft = { ...newAutomationDraft(), timezone: 'UTC' }
-
-function makeRpcClient(sendRequest: RpcClient['sendRequest']): RpcClient {
-  return {
-    sendRequest,
-    subscribe: () => () => {},
-    updateTerminalSubscriptionViewport: () => {},
-    getState: () => 'connected',
-    getReconnectAttempt: () => 0,
-    getLastConnectedAt: () => 1,
-    onStateChange: () => () => {},
-    notifyForeground: () => {},
-    close: () => {}
-  }
-}
-
-function makeDraft(overrides: Partial<AutomationDraft> = {}): AutomationDraft {
-  return {
-    ...UNTOUCHED,
-    name: 'Nightly check',
-    prompt: 'Prompt A',
-    agentId: 'claude',
-    setupId: SETUP_ID,
-    workspaceMode: 'new_per_run',
-    ...overrides
-  }
-}
-
-function makeRow(
-  creationKey: string,
-  overrides: Partial<MobileAutomationRow['automation']> = {}
-): MobileAutomationRow {
-  return {
-    automation: {
-      id: 'auto-1',
-      name: 'Nightly check',
-      prompt: 'Prompt B',
-      agentId: 'claude',
-      projectId: 'proj-1',
-      workspaceMode: 'new_per_run',
-      workspaceId: null,
-      enabled: true,
-      timezone: 'UTC',
-      rrule: '0 9 * * 1-5',
-      dtstart: 1,
-      nextRunAt: 2,
-      baseBranch: null,
-      reuseSession: false,
-      precheck: null,
-      extraAgentArgs: '',
-      setupDecision: 'inherit',
-      missedRunGraceMinutes: 720,
-      runContext: {
-        kind: 'workspace-run',
-        projectId: 'proj-1',
-        hostId: 'local',
-        projectHostSetupId: 'setup-1',
-        repoId: 'repo-1',
-        path: '/repo'
-      },
-      creationKey,
-      ...overrides
-    },
-    item: { automationId: overrides.id ?? 'auto-1', selector: { kind: 'self' } }
-  }
-}
-
-const storeKeyOf = (hostId: string, automationId?: string) =>
-  splitDraftRowKey(`${hostId}\0draft:automation::paired:${automationId ?? 'new'}`).storeKey
-
-function readStringField(record: unknown, key: string): string | undefined {
-  if (!record || typeof record !== 'object' || !(key in record)) {
-    return undefined
-  }
-  const value = Object.getOwnPropertyDescriptor(record, key)?.value
-  return typeof value === 'string' ? value : undefined
-}
-
-function readObjectField(record: unknown, key: string): unknown {
-  if (!record || typeof record !== 'object' || !(key in record)) {
-    return undefined
-  }
-  return Object.getOwnPropertyDescriptor(record, key)?.value
-}
-
-type StoreOptions = {
-  followOtherPages?: boolean
-  failReadKey?: string | (() => string | undefined)
-}
-
-function createMemoryDeviceStore(
-  backing: Map<string, string | null>,
-  options: StoreOptions = {}
-): PageDeviceStore {
-  return {
-    available: () => true,
-    ...(options.followOtherPages ? { followOtherPages: () => () => {} } : {}),
-    read: async (bucket, keys) => {
-      const failKey =
-        typeof options.failReadKey === 'function' ? options.failReadKey() : options.failReadKey
-      if (failKey && keys.includes(failKey)) {
-        return { status: 'unavailable' }
-      }
-      return { status: 'ok', values: keys.map((key) => backing.get(`${bucket}:${key}`) ?? null) }
-    },
-    write: async (bucket, ops) => {
-      for (const op of ops) {
-        if (op.value === null) {
-          backing.delete(`${bucket}:${op.key}`)
-        } else {
-          backing.set(`${bucket}:${op.key}`, op.value)
-        }
-      }
-      return { written: true }
-    }
-  }
-}
-
-async function flushMicrotasks(): Promise<void> {
-  for (let i = 0; i < 8; i += 1) {
-    await Promise.resolve()
-  }
-}
-
-async function bootSession(backing: Map<string, string | null>, options?: StoreOptions) {
-  const [storeMod, durableMod, rowMod, hookMod] = await Promise.all([
-    import('../mobile-web-shell/bridge/page-storage/page-device-store'),
-    import('../drafts/durable-draft-rows'),
-    import('./automation-editor-draft-row'),
-    import('./use-automation-create-attempt')
-  ])
-  storeMod.publishPageDeviceStore(createMemoryDeviceStore(backing, options))
-  return {
-    flushPendingDraftRow: durableMod.flushPendingDraftRow,
-    ...rowMod,
-    useAutomationCreateAttempt: hookMod.useAutomationCreateAttempt
-  }
-}
-
-type ReconcileCall = {
-  row: MobileAutomationRow
-  initialDraft?: AutomationDraft
-  openExisting?: boolean
-}
-
-async function mountAttempt(
-  hostId: string,
-  backing: Map<string, string | null>,
-  initial: { rows: MobileAutomationRow[]; creating: boolean },
-  options?: StoreOptions & { preloadEditId?: string; afterPreload?: () => void }
-) {
-  const session = await bootSession(backing, options)
-  const draftKey = (id?: string) => session.automationEditorDraftKey(hostId, undefined, id)
-  if (options?.preloadEditId) {
-    await session.loadAutomationEditorDraft(draftKey(options.preloadEditId))
-    options.afterPreload?.()
-  }
-  const reconciled: ReconcileCall[] = []
-  let api!: ReturnType<typeof session.useAutomationCreateAttempt>
-  let state = initial
-  function Harness({ rows, creating }: { rows: MobileAutomationRow[]; creating: boolean }) {
-    api = session.useAutomationCreateAttempt(
-      { rows, isCurrentSnapshot: () => true },
-      creating,
-      (row, initialDraft, openExisting) => reconciled.push({ row, initialDraft, openExisting }),
-      draftKey
-    )
-    return null
-  }
-  const renderer = create(createElement(Harness, state))
-  await act(async () => {
-    await session.loadAutomationEditorDraft(draftKey())
-    await flushMicrotasks()
-  })
-  return {
-    session,
-    draftKey,
-    reconciled,
-    api: () => api,
-    update: async (next: Partial<{ rows: MobileAutomationRow[]; creating: boolean }>) => {
-      state = { ...state, ...next }
-      await act(async () => {
-        renderer.update(createElement(Harness, state))
-        await flushMicrotasks()
-      })
-    },
-    unmount: async () => {
-      await act(async () => renderer.unmount())
-    }
-  }
-}
-
-function seedNewDraft(
-  backing: Map<string, string | null>,
-  hostId: string,
-  fields: Record<string, unknown>
-): string {
-  const key = storeKeyOf(hostId)
-  backing.set(
-    `draft:${key}`,
-    encodeDeviceStoreValue({
-      name: 'Nightly check',
-      agentId: 'claude',
-      setupId: SETUP_ID,
-      ...fields
-    })
-  )
-  return key
-}
 
 describe('useAutomationCreateAttempt regressions', () => {
   it('STA-44218: preserves Prompt A typed back after a refused create, retried Prompt B lost reply, and app restart', async () => {
@@ -725,6 +502,312 @@ describe('useAutomationCreateAttempt regressions', () => {
         expect(formApi.savedTextChanged('prompt')).toBe(true)
       } finally {
         await act(async () => renderer.unmount())
+      }
+    }
+  })
+
+  it('STA-44348: avoids duplicating sent forms on fresh send and trims oversized sent history without reverting desktop edits or phantom fields', async () => {
+    const saveDraft = (m: Awaited<ReturnType<typeof mountAttempt>>, d: AutomationDraft) =>
+      m.session.saveAutomationEditorDraft(m.draftKey(), {
+        name: d.name,
+        prompt: d.prompt,
+        agentId: d.agentId,
+        setupId: d.setupId
+      })
+    const submitWith = (
+      m: Awaited<ReturnType<typeof mountAttempt>>,
+      d: AutomationDraft,
+      sendRequest: RpcClient['sendRequest']
+    ) =>
+      m
+        .api()
+        .submit(
+          makeRpcClient(sendRequest),
+          d,
+          UNTOUCHED,
+          TARGETS,
+          [AUTOMATION_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY],
+          () => true
+        )
+
+    // Subcase A: fresh send omits redundant firstForm/priorForms; a ~170 KiB prompt + post-refusal edits survive restart.
+    {
+      const backing = new Map<string, string | null>()
+      const hostId = 'sta-44348-fresh-host'
+      const p1 = highEntropyText(170_000, 0x12345678)
+      const p2 = `${p1}\nFollow-up instruction`
+      const d1 = makeDraft({ prompt: p1 })
+      const s1 = await mountAttempt(hostId, backing, { rows: [], creating: true })
+      try {
+        saveDraft(s1, d1)
+        s1.session.flushPendingDraftRow(s1.draftKey())
+        await s1.session.loadAutomationEditorDraft(s1.draftKey())
+        await expect(
+          submitWith(s1, d1, async () => ({
+            id: 'req-1',
+            ok: false,
+            error: { code: 'automation_destination_invalid', message: 'Invalid destination' }
+          }))
+        ).rejects.toThrow()
+        const sent = readObjectField(
+          decodeDeviceStoreValue(backing.get(`draft:${storeKeyOf(hostId)}`)!),
+          'sent'
+        )
+        expect(readStringField(sent, 'creationKey')).toBeTruthy()
+        expect(readObjectField(sent, 'firstForm')).toBeUndefined()
+        expect(readObjectField(sent, 'priorForms')).toBeUndefined()
+        saveDraft(s1, makeDraft({ name: 'Updated name', prompt: p2 }))
+        s1.session.flushPendingDraftRow(s1.draftKey())
+        await s1.session.loadAutomationEditorDraft(s1.draftKey())
+      } finally {
+        await s1.unmount()
+      }
+      vi.resetModules()
+      const s2 = await mountAttempt(hostId, backing, { rows: [], creating: true })
+      try {
+        expect(s2.session.readAutomationEditorDraft(s2.draftKey())).toMatchObject({
+          name: 'Updated name',
+          prompt: p2
+        })
+      } finally {
+        await s2.unmount()
+      }
+    }
+
+    // Subcase B: ~290 KiB prompt trims sent.form to keep edits + creationKey; adopt ignores our shrunk copy;
+    // restart preserves desktop rrule, retries reuse key without losing prompt2, and wire-normalized fields don't cause phantom edits.
+    vi.resetModules()
+    {
+      const backing = new Map<string, string | null>()
+      const hostId = 'sta-44348-shrink-host'
+      const p1 = highEntropyText(290_000, 0x2468ace1)
+      const p2 = highEntropyText(290_000, 0x13579bdf)
+      expect(encodeDeviceStoreValue({ prompt: p1 }).length).toBeLessThan(
+        DEVICE_STORE_MAX_VALUE_LENGTH
+      )
+      expect(encodeDeviceStoreValue({ a: p1, b: p2 }).length).toBeGreaterThan(
+        DEVICE_STORE_MAX_VALUE_LENGTH
+      )
+      let key = ''
+      let notifyPages: ((writing: boolean) => void) | undefined
+      const s1 = await mountAttempt(
+        hostId,
+        backing,
+        { rows: [], creating: true },
+        { followOtherPages: (listener) => void (notifyPages = listener) }
+      )
+      try {
+        const d1 = makeDraft({ prompt: p1 })
+        saveDraft(s1, d1)
+        await expect(
+          submitWith(s1, d1, async (_m, params) => {
+            key = readStringField(params, 'creationKey') ?? ''
+            throw markRpcDeliveryUnknown(new Error('lost reply'))
+          })
+        ).rejects.toThrow()
+        notifyPages?.(false)
+        await s1.session.loadAutomationEditorDraft(s1.draftKey())
+        expect(s1.session.readSentAutomation(s1.draftKey())?.form?.prompt).toBe(p1)
+        saveDraft(s1, makeDraft({ name: 'Edited after cap', prompt: p2 }))
+        s1.session.flushPendingDraftRow(s1.draftKey())
+        await s1.session.loadAutomationEditorDraft(s1.draftKey())
+        const shrunkSent = readObjectField(
+          decodeDeviceStoreValue(backing.get(`draft:${storeKeyOf(hostId)}`)!),
+          'sent'
+        )
+        expect(readObjectField(shrunkSent, 'form')).toBeUndefined()
+        expect(readObjectField(shrunkSent, 'trimmed')).toBe(true)
+      } finally {
+        await s1.unmount()
+      }
+      const beforeReconcile = new Map(backing)
+      vi.resetModules()
+      const s2 = await mountAttempt(hostId, backing, {
+        rows: [makeRow(key, { prompt: p1, rrule: '0 10 * * *' })],
+        creating: true
+      })
+      try {
+        expect(s2.reconciled[0]?.initialDraft).toMatchObject({
+          name: 'Edited after cap',
+          prompt: p2,
+          rrule: '0 10 * * *'
+        })
+      } finally {
+        await s2.unmount()
+      }
+      vi.resetModules()
+      const s3 = await mountAttempt(hostId, beforeReconcile, { rows: [], creating: true })
+      try {
+        const d2 = makeDraft({ name: 'Edited after cap', prompt: p2 })
+        s3.api().observeDraft(d2)
+        const hostSaved = makeRow(key, { prompt: p1, rrule: '0 10 * * *' })
+        let retryKey = ''
+        await submitWith(s3, d2, async (_m, params) => {
+          retryKey = readStringField(params, 'creationKey') ?? ''
+          return { id: 'req-retry', ok: true, result: { automation: hostSaved.automation } }
+        })
+        expect(retryKey).toBe(key)
+        await s3.update({ rows: [hostSaved] })
+        expect(s3.reconciled[0]?.initialDraft).toMatchObject({
+          name: 'Edited after cap',
+          prompt: p2,
+          rrule: '0 10 * * *'
+        })
+      } finally {
+        await s3.unmount()
+      }
+      // Wire-normalized fields (setupTrustHash, reuseSession under new_per_run, precheck outer/blank spaces,
+      // lowercase RRULE, blank extraAgentArgs, and baseBranch/setupDecision under existing mode) settle cleanly when sent.form was dropped.
+      vi.resetModules()
+      const cleanBacking = new Map<string, string | null>()
+      seedNewDraft(cleanBacking, 'sta-44348-clean-host', {
+        prompt: p1,
+        setupTrustHash: 'trust-hash-1',
+        reuseSession: true,
+        precheckCommand: ' npm test ',
+        precheckTimeout: '90',
+        rrule: 'freq=daily;interval=1',
+        extraAgentArgs: '   ',
+        sent: { creationKey: 'key-clean', untouched: UNTOUCHED, trimmed: true }
+      })
+      const s4 = await mountAttempt('sta-44348-clean-host', cleanBacking, {
+        rows: [
+          makeRow('key-clean', {
+            prompt: p1,
+            precheck: { command: 'npm test', timeoutSeconds: 90 },
+            rrule: 'FREQ=DAILY;INTERVAL=1'
+          })
+        ],
+        creating: true
+      })
+      try {
+        expect(s4.reconciled).toHaveLength(1)
+        expect(s4.reconciled[0]?.initialDraft).toBeUndefined()
+      } finally {
+        await s4.unmount()
+      }
+      vi.resetModules()
+      const existingModeBacking = new Map<string, string | null>()
+      seedNewDraft(existingModeBacking, 'sta-44348-existing-mode-host', {
+        prompt: p1,
+        workspaceMode: 'existing',
+        workspaceId: 'ws-1',
+        baseBranch: 'main',
+        setupDecision: 'run',
+        precheckCommand: '   ',
+        precheckTimeout: '120',
+        sent: { creationKey: 'key-existing', untouched: UNTOUCHED, trimmed: true }
+      })
+      const s5 = await mountAttempt('sta-44348-existing-mode-host', existingModeBacking, {
+        rows: [
+          makeRow('key-existing', {
+            prompt: p1,
+            workspaceMode: 'existing',
+            workspaceId: 'ws-1',
+            baseBranch: null,
+            setupDecision: 'inherit'
+          })
+        ],
+        creating: true
+      })
+      try {
+        expect(s5.reconciled).toHaveLength(1)
+        expect(s5.reconciled[0]?.initialDraft).toBeUndefined()
+      } finally {
+        await s5.unmount()
+      }
+    }
+
+    // Subcase C: distinct large retries trim firstForm while keeping sent.form, preserving edits AND desktop rrule when host saved trimmed firstForm;
+    // 10+ small retries do not mark trimmed or revert desktop edits.
+    vi.resetModules()
+    {
+      const backing = new Map<string, string | null>()
+      const hostId = 'sta-44348-retries-host'
+      const [p1, p2] = [
+        highEntropyText(180_000, 0x11111111),
+        highEntropyText(180_000, 0x22222222)
+      ] as const
+      let key = ''
+      const s1 = await mountAttempt(hostId, backing, { rows: [], creating: true })
+      try {
+        const d1 = makeDraft({ prompt: p1 })
+        saveDraft(s1, d1)
+        await expect(
+          submitWith(s1, d1, async (_m, params) => {
+            key = readStringField(params, 'creationKey') ?? ''
+            return { id: 'req-1', ok: false, error: { code: 'forbidden', message: 'Denied' } }
+          })
+        ).rejects.toThrow()
+        const d2 = makeDraft({ prompt: p2 })
+        saveDraft(s1, d2)
+        await expect(
+          submitWith(s1, d2, async () => {
+            throw markRpcDeliveryUnknown(new Error('lost reply'))
+          })
+        ).rejects.toThrow()
+        saveDraft(s1, makeDraft({ name: 'Third edit', prompt: p2 }))
+        s1.session.flushPendingDraftRow(s1.draftKey())
+        await s1.session.loadAutomationEditorDraft(s1.draftKey())
+        const shrunkSent = readObjectField(
+          decodeDeviceStoreValue(backing.get(`draft:${storeKeyOf(hostId)}`)!),
+          'sent'
+        )
+        expect(readObjectField(shrunkSent, 'firstForm')).toBeUndefined()
+        expect(readStringField(readObjectField(shrunkSent, 'form'), 'prompt')).toBe(p2)
+        expect(readObjectField(shrunkSent, 'trimmed')).toBe(true)
+      } finally {
+        await s1.unmount()
+      }
+      vi.resetModules()
+      const s2 = await mountAttempt(hostId, backing, {
+        rows: [makeRow(key, { prompt: p1, rrule: '0 10 * * *' })],
+        creating: true
+      })
+      try {
+        expect(s2.reconciled[0]?.initialDraft).toMatchObject({
+          name: 'Third edit',
+          prompt: p2,
+          rrule: '0 10 * * *'
+        })
+      } finally {
+        await s2.unmount()
+      }
+      // 11 small distinct retries cap priorForms without setting trimmed: desktop edit to rrule is not reverted.
+      vi.resetModules()
+      const smallBacking = new Map<string, string | null>()
+      const smallHost = 'sta-44348-small-retries-host'
+      let smallKey = ''
+      const s3 = await mountAttempt(smallHost, smallBacking, { rows: [], creating: true })
+      try {
+        for (let i = 1; i <= 11; i += 1) {
+          const d = makeDraft({ prompt: `Small ${i}` })
+          saveDraft(s3, d)
+          await expect(
+            submitWith(s3, d, async (_m, params) => {
+              smallKey = readStringField(params, 'creationKey') ?? ''
+              return { id: `req-${i}`, ok: false, error: { code: 'forbidden', message: 'Denied' } }
+            })
+          ).rejects.toThrow()
+        }
+        const persistedSent = readObjectField(
+          decodeDeviceStoreValue(smallBacking.get(`draft:${storeKeyOf(smallHost)}`)!),
+          'sent'
+        )
+        expect(readObjectField(persistedSent, 'trimmed')).toBeUndefined()
+      } finally {
+        await s3.unmount()
+      }
+      vi.resetModules()
+      const s4 = await mountAttempt(smallHost, smallBacking, {
+        rows: [makeRow(smallKey, { prompt: 'Small 11', rrule: '0 10 * * *' })],
+        creating: true
+      })
+      try {
+        expect(s4.reconciled).toHaveLength(1)
+        expect(s4.reconciled[0]?.initialDraft).toBeUndefined()
+      } finally {
+        await s4.unmount()
       }
     }
   })
