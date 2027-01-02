@@ -10,9 +10,7 @@ import { AGENT_MODEL_CATALOG_REQUEST_TIMEOUT_MS } from '#shared/agent-session/op
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { resolveCustomAcpAgentSelector } from '#shared/acp/custom-acp-agents'
 import { AGENT_LAUNCH_CUSTOM_ACP_RUNTIME_CAPABILITY } from '#shared/agent-launch/contracts/agent-launch-runtime-capability'
-import { isNativeChatAgent } from '#shared/agent-launch/permissions/agent-chat-permission-support'
 import { finishedListingIds } from '#shared/agent-session/options/model-catalog/structured-agent-session-listing-verified-ids'
-import { getAgentSessionOptionLaunchCatalog } from '#shared/agent-session/options/agent-session-option-catalog'
 import {
   parseRoutableExecutionHostId,
   toSshExecutionHostId
@@ -32,7 +30,7 @@ import {
   resolveCurrentWorktreeSelector
 } from '../workspace-selection/workspace-selector'
 import { getAgentLaunchCapabilities } from './agent-launch-request'
-import { readInstalledAgents } from './installed-agents'
+import { agentCapabilities, readInstalledAgents } from './installed-agents'
 
 const CatalogHostStatus = z.object({
   runtimeId: z.string(),
@@ -131,13 +129,14 @@ async function customAcpModelRequest(ctx: HandlerContext, typed: string): Promis
 }
 
 async function modelCatalogRequest(ctx: HandlerContext, agent: TuiAgent): Promise<CatalogRequest> {
-  if (!getAgentSessionOptionLaunchCatalog(agent)?.supportsWorkerLaunchPreferences) {
+  const capabilities = agentCapabilities(agent)
+  if (!capabilities.modelSelection) {
     throw new RuntimeClientError(
       'capability_unsupported',
       `Agent ${agent} does not support --model at launch.`
     )
   }
-  if (!isNativeChatAgent(agent)) {
+  if (!capabilities.modelListing) {
     throw new RuntimeClientError(
       'capability_unsupported',
       `The host model catalog does not support discovery for ${agent}.`
@@ -259,13 +258,6 @@ function formatModelRow(row: { id: string; label: string; isDefault?: boolean })
   return `${row.id}\t${row.label}${row.isDefault ? ' (default)' : ''}`
 }
 
-function supportsModelListing(agent: TuiAgent): boolean {
-  return Boolean(
-    getAgentSessionOptionLaunchCatalog(agent)?.supportsWorkerLaunchPreferences &&
-    isNativeChatAgent(agent)
-  )
-}
-
 function agentCatalogErrorMessage(agent: string, error: unknown): string {
   const raw = errorMessage(error)
   const prefix = `${agent}: `
@@ -298,7 +290,7 @@ async function listAllAgentModels(ctx: HandlerContext): Promise<void> {
   const installed = await readInstalledAgents(client, workspace?.result.worktree)
   const disabled = new Set(installed.result.settings?.disabledTuiAgents ?? [])
   const eligible = installed.result.agents.filter(
-    (agent) => !disabled.has(agent) && supportsModelListing(agent)
+    (agent) => !disabled.has(agent) && agentCapabilities(agent).modelListing
   )
   const method = workspace ? 'preflight.agentModels' : 'agentSession.modelCatalog'
   const runtimeId = workspace ? workspace._meta.runtimeId : installed._meta.runtimeId

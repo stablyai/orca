@@ -1,21 +1,47 @@
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { getOptionalStringFlagAllowingEmpty } from '../arguments/flags'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getOptionalWorktreeSelector } from '../workspace-selection/workspace-selector'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { TUI_AGENT_DISPLAY_NAMES } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import type { AgentLaunchSettings } from '#shared/agent-launch/choices/agent-launch-settings'
+import { isNativeChatAgent } from '#shared/agent-launch/permissions/agent-chat-permission-support'
+import { getAgentSessionOptionLaunchCatalog } from '#shared/agent-session/options/agent-session-option-catalog'
+import { isBuiltInBotAgent } from '#shared/bots/core/bot-agents'
 import type { ShownWorktree } from '#shared/rpc-contract/workspaces/worktree-rpc-results'
 import type { InstalledCustomCliAgent } from '#shared/rpc-contract/preflight/preflight-rpc-results'
 import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 
-type InstalledAgent = { id: string; name: string; default: boolean; custom?: true; acp?: true }
+export function agentCapabilities(id: TuiAgent) {
+  const chat = isNativeChatAgent(id)
+  const modelSelection = Boolean(
+    getAgentSessionOptionLaunchCatalog(id)?.supportsWorkerLaunchPreferences
+  )
+  const bot = isBuiltInBotAgent(id)
+  return { chat, bot, modelSelection, modelListing: chat && modelSelection }
+}
+
+type InstalledAgent = {
+  id: string
+  custom?: true
+  acp?: true
+  name: string
+  default: boolean
+  capabilities?: ReturnType<typeof agentCapabilities>
+}
 type InstalledAgentsResult = { agents: InstalledAgent[] }
 
 export const INSTALLED_AGENT_HANDLERS: Record<string, CommandHandler> = {
   'agent installed': async ({ flags, client, cwd, json }) => {
+    const supports = getOptionalStringFlagAllowingEmpty(flags, 'supports')
+    if (supports !== undefined && supports !== 'chat' && supports !== 'bot') {
+      throw new RuntimeClientError('invalid_argument', '--supports must be chat or bot')
+    }
     const selector = await getOptionalWorktreeSelector(flags, 'worktree', cwd, client)
     const worktree = selector
       ? (
@@ -34,7 +60,9 @@ export const INSTALLED_AGENT_HANDLERS: Record<string, CommandHandler> = {
       .map((id) => ({
         id,
         name: TUI_AGENT_DISPLAY_NAMES[id] ?? id,
-        default: settings?.defaultTuiAgent === id
+        default: settings?.defaultTuiAgent === id,
+        // A newer host may report an agent this CLI cannot classify.
+        capabilities: isTuiAgent(id) ? agentCapabilities(id) : undefined
       }))
     const seen = new Set(builtInAgents.map((agent) => agent.id))
     const customCliAgents: InstalledAgent[] = (response.result.customCliAgents ?? [])
@@ -43,17 +71,26 @@ export const INSTALLED_AGENT_HANDLERS: Record<string, CommandHandler> = {
         id: entry.id,
         name: entry.name,
         default: false,
-        custom: true as const
+        custom: true as const,
+        capabilities: { chat: false, bot: false, modelSelection: false, modelListing: false }
       }))
     const terminalAgents = [...builtInAgents, ...customCliAgents]
     const terminalIds = new Set(terminalAgents.map((agent) => agent.id))
     const customAcpAgents: InstalledAgent[] = (response.result.customAcpAgents ?? [])
       .filter((entry) => !terminalIds.has(entry.id))
-      .map(({ id, name }) => ({ id, name, default: false, custom: true, acp: true }))
-    printResult<InstalledAgentsResult>(
-      { ...response, result: { agents: [...terminalAgents, ...customAcpAgents] } },
-      json,
-      formatInstalled
+      .map(({ id, name }) => ({
+        id,
+        name,
+        default: false,
+        custom: true,
+        acp: true,
+        capabilities: { chat: true, bot: true, modelSelection: true, modelListing: true }
+      }))
+    const agents = [...terminalAgents, ...customAcpAgents].filter(
+      (agent) => !supports || agent.capabilities?.[supports]
+    )
+    printResult<InstalledAgentsResult>({ ...response, result: { agents } }, json, (result) =>
+      formatInstalled(result, supports)
     )
   }
 }
@@ -106,15 +143,18 @@ async function readAgentLaunchSettings(client: RuntimeClient): Promise<AgentLaun
   }
 }
 
-function formatInstalled({ agents }: InstalledAgentsResult): string {
+function formatInstalled({ agents }: InstalledAgentsResult, supports?: 'bot' | 'chat'): string {
   if (agents.length === 0) {
-    return 'No enabled agent CLIs found on this host.'
+    return supports
+      ? `No enabled agents on this host support ${supports === 'bot' ? 'bots' : 'native chat'}.`
+      : 'No enabled agent CLIs found on this host.'
   }
   return agents
     .map((agent) => {
       const custom = agent.acp ? ' (custom ACP)' : ' (custom CLI)'
       const suffix = agent.default ? ' (default)' : agent.custom ? custom : ''
-      return `${agent.id.padEnd(20)} ${agent.name}${suffix}`
+      const terminalOnly = !agent.custom && agent.capabilities?.chat === false
+      return `${agent.id.padEnd(20)} ${agent.name}${suffix}${terminalOnly ? ' (terminal only)' : ''}`
     })
     .join('\n')
 }
