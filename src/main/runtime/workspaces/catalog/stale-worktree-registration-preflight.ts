@@ -83,7 +83,7 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
     args.force,
     args.removalHostId,
     args.allowUnverifiedPtyStop,
-    args.keepCompanionChanges
+    { checkForcedChanges: args.keepCompanionChanges }
   )
   const archiveSkipped = async () =>
     (await hasEffectiveArchiveScriptAsync(args.repo))

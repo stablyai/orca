@@ -364,7 +364,6 @@ export class AgentSessionRecordStore {
   onChatCopied: Forgets['onChatCopied'] = (...args) => this.forgets.onChatCopied(...args)
   forgetIdleChat: Forgets['forgetIdleChat'] = (...args) => this.forgets.forgetIdleChat(...args)
   forgetChat: Forgets['forgetChat'] = (...args) => this.forgets.forgetChat(...args)
-  noteCopies: Forgets['noteCopies'] = (...args) => this.forgets.noteCopies(...args)
 
   // Folder workspaces chats were saved under
   hasLoadedLocalFolderWorkspaces: FolderWorkspaces['hasLoadedLocalFolderWorkspaces'] = (...args) =>

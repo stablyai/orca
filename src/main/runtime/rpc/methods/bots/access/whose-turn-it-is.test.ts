@@ -540,21 +540,49 @@ it('holds a Member, and who Orca doesn’t know, on a bot without a team once so
     state: 'running',
     userItemId: 'm1'
   })
+  // Lea; an account that never had the bot; nobody named.
   const nobodyNamed = { origin: 'connector' }
-  for (const wrote of [typed('lea'), slack('U_LEA', 'lea'), nobodyNamed]) {
+  for (const wrote of [typed('lea'), slack('U_LEA', 'lea'), slack('U_DANA', 'dana'), nobodyNamed]) {
     for (const after of [byHand.slice(1), byHand]) {
       Object.assign(bot, { shares })
-      await writerLines.line(RANGER_THREAD, asMessage(message('m1', wrote).body), false)
+      const told = await writerLines.line(
+        RANGER_THREAD,
+        asMessage(message('m1', wrote).body),
+        false
+      )
+      told?.given()
       Object.assign(bot, { shares: after })
       expect(await refusedFor(wrote), JSON.stringify(wrote)).toBe(true)
       journals[RANGER_THREAD].push(running)
       const orchestrationCaller = caller(RANGER_THREAD)
       const asked = await askForBotChange(change, { runtime, orchestrationCaller })
       expect(asked.kind).toBe('asked')
+      // What the bot was told of them still holds for a message that joins.
+      const more = asMessage(message('m2', wrote).body)
+      expect(await writerLines.line(RANGER_THREAD, more, true)).toBeNull()
       expect(await chatsOfMembersTurn(runtime, RANGER_THREAD, 'ranger')).not.toBeNull()
       // The next turn goes by what they may do then.
       await writerLines.line(RANGER_THREAD, asMessage(message('m1', wrote).body), false)
       expect(await refusedFor(wrote), JSON.stringify(wrote)).toBe(false)
     }
   }
+  // Made an Admin in their turn, they still may pause their own automation in it, and only theirs.
+  Object.assign(bot, { shares })
+  const opener = message('m1', typed('lea'))
+  await writerLines.line(RANGER_THREAD, asMessage(opener.body), false)
+  Object.assign(bot, { shares: byHand })
+  journals[RANGER_THREAD] = [opener]
+  const pauseRefused = async (home?: string) => {
+    const of = { botId: 'ranger', runsIn: 'new' as const, resultsTo: 'chat' as const, home }
+    const { automations } = runtime.parts.commands
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: whose an automation is reads only its bot.
+    vi.spyOn(automations, 'show').mockReturnValue({ bot: of } as ReturnType<
+      typeof automations.show
+    >)
+    const pause = { id: 'a1', updates: { enabled: false } }
+    return await memberTurnRefuses(runtime, 'automation.update', pause, RANGER_THREAD, {
+      caller: LOCAL_CLI_RPC_CALLER
+    })
+  }
+  expect([await pauseRefused('lea'), await pauseRefused()]).toEqual([false, true])
 })

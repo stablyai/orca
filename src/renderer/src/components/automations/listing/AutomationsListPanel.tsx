@@ -362,6 +362,7 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
               <AutomationListFilterPills
                 filter={shownFilter}
                 onChange={onListFilterChange}
+                hostEntries={hostFilterMenu.hosts}
                 hostLabel={hostFilterMenu.selectedLabel}
                 onClearHost={() => {
                   onListFilterChange({ ...listFilter, hostStableKeys: [] })
