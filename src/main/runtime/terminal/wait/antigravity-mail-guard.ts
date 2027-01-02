@@ -49,11 +49,13 @@ export class AntigravityMailGuard {
     )
   }
 
-  private hasSignalHold(ptyId: string): boolean {
+  private hasSignalHold(ptyId: string, allowOccupiedComposer = false): boolean {
     return hasAntigravityInteractiveSignalHold({
       pty: this.host.getPty(ptyId),
       getHookJoin: () => this.hookRows.read(ptyId),
-      respawnedAt: this.host.getRespawnedAt(ptyId)
+      respawnedAt: this.host.getRespawnedAt(ptyId),
+      readTrustedScreen: () => this.trustedScreens.read(ptyId),
+      allowOccupiedComposer
     })
   }
 
@@ -64,7 +66,7 @@ export class AntigravityMailGuard {
     if (!this.isTarget(ptyId, agent)) {
       return null
     }
-    if (this.hasSignalHold(ptyId)) {
+    if (this.hasSignalHold(ptyId, true)) {
       return 'prompt'
     }
     return evaluateAntigravityDeliveryScreenHold({

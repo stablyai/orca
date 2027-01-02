@@ -20,6 +20,8 @@ type AgentPromptLifecyclesHost = {
 export class AgentPromptLifecycles {
   private readonly lifecycles = new Map<string, AgentPromptLifecycle>()
   private readonly permissionSequences = new Map<string, number>()
+  /** Reported permissions not yet counted: only a caught-up screen tells an Antigravity OSC wait from a dialog. */
+  private readonly unjudgedPermissions = new Map<string, number>()
   /** When each PTY's process started; hook statuses at or before it belong to its predecessor. */
   private readonly explicitStatusFloors = new Map<string, number>()
 
@@ -39,7 +41,10 @@ export class AgentPromptLifecycles {
 
   record(ptyId: string, status: AgentStatus | null): void {
     if (status === 'permission') {
-      this.recordPermissionObservation(ptyId)
+      this.unjudgedPermissions.set(ptyId, (this.unjudgedPermissions.get(ptyId) ?? 0) + 1)
+    } else if (status !== null) {
+      // The wait ended before any screen could discount it.
+      this.countReportedPermissions(ptyId)
     }
     const current = this.lifecycles.get(ptyId)
     // Why projected: main recorded a stale-working clear here, so the next working status after
@@ -66,7 +71,19 @@ export class AgentPromptLifecycles {
   }
 
   recordPermissionObservation(ptyId: string): void {
-    this.permissionSequences.set(ptyId, (this.permissionSequences.get(ptyId) ?? 0) + 1)
+    this.permissionSequences.set(ptyId, this.permissionSequence(ptyId) + 1)
+  }
+
+  countReportedPermissions(ptyId: string): void {
+    const unjudged = this.unjudgedPermissions.get(ptyId)
+    if (unjudged) {
+      this.permissionSequences.set(ptyId, this.permissionSequence(ptyId) + unjudged)
+      this.unjudgedPermissions.delete(ptyId)
+    }
+  }
+
+  discountReportedPermissions(ptyId: string): void {
+    this.unjudgedPermissions.delete(ptyId)
   }
 
   restoreByteOrder(ptyId: string, titleInput: string, lastPayloadTitleOffset: number | null): void {
@@ -104,6 +121,7 @@ export class AgentPromptLifecycles {
   forgetTurns(ptyId: string): void {
     this.lifecycles.delete(ptyId)
     this.permissionSequences.delete(ptyId)
+    this.unjudgedPermissions.delete(ptyId)
   }
 
   forgetExplicitStatusFloor(ptyId: string): void {

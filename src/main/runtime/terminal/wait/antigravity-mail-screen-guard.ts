@@ -6,7 +6,12 @@ import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state
 import { hasAntigravityInteractiveDialog } from './antigravity-permission-prompt'
 import { hasAntigravityFeedbackSurvey } from './antigravity-readiness-screen'
 import { hasFreshWorkingFirstPartyStatus } from './tui-idle-evidence'
-import { hasFreshHookPermissionState, type HookTurnRowRead } from './tui-idle-hook-lane'
+import {
+  classifyAntigravityHookPermissionState,
+  isAntigravityComposerAcceptingInputScreen,
+  isAntigravityIdleComposerTrustedScreen,
+  type HookTurnRowRead
+} from './tui-idle-hook-lane'
 
 export type AntigravityDeliveryScreenHold =
   | 'prompt'
@@ -53,40 +58,97 @@ export function evaluateAntigravityDeliveryScreenHold(args: {
   return hasAntigravityFeedbackSurvey(screen.lines) ? 'feedback-survey' : null
 }
 
+/** True when an Antigravity pane's only permission wait is OSC blocked:permission/question with no open
+ *  feedback hook and the trusted screen shows an idle (or post-paste accepting) composer without a dialog. */
+export function isAntigravityOscWaitClearedByScreen(args: {
+  pty: RuntimePtyWorktreeRecord | undefined
+  hookJoin: Pick<HookTurnRowRead, 'handles' | 'paneKeys' | 'hookRows'> | null
+  respawnedAt: number | undefined
+  screenLines: readonly string[] | null | undefined
+  ignoreStaleness?: boolean
+  allowOccupiedComposer?: boolean
+}): boolean {
+  const { pty, hookJoin, respawnedAt, screenLines, ignoreStaleness, allowOccupiedComposer } = args
+  if (!pty) {
+    return false
+  }
+  const hookPermission = hookJoin
+    ? classifyAntigravityHookPermissionState(
+        {
+          agent: 'antigravity',
+          handles: hookJoin.handles,
+          paneKeys: hookJoin.paneKeys,
+          hookRows: hookJoin.hookRows,
+          launchToken: pty.launchToken,
+          launchArgs: pty.launchConfig?.agentArgs,
+          respawnedAt
+        },
+        { ignoreStaleness }
+      )
+    : 'none'
+  if (hookPermission === 'hook') {
+    return false
+  }
+  const firstParty = pty.lastExplicitAgentStatus ?? null
+  const currentFirstParty =
+    firstParty && isCurrentFirstPartyReport(pty, firstParty) ? firstParty : null
+  if (currentFirstParty?.state === 'blocked') {
+    return false
+  }
+  if (hookPermission !== 'osc-turn-wait' && currentFirstParty?.state !== 'waiting') {
+    return false
+  }
+  return allowOccupiedComposer
+    ? isAntigravityComposerAcceptingInputScreen(screenLines)
+    : isAntigravityIdleComposerTrustedScreen(screenLines)
+}
+
 /** Structured signal check for Antigravity: OSC 7501 waiting/non-auth block or fresh hook permission row. */
 export function hasAntigravityInteractiveSignalHold(args: {
   pty: RuntimePtyWorktreeRecord | undefined
   getHookJoin: () => Pick<HookTurnRowRead, 'handles' | 'paneKeys' | 'hookRows'> | null
   respawnedAt: number | undefined
+  readTrustedScreen?: () => TrustedTerminalScreen | null
+  allowOccupiedComposer?: boolean
 }): boolean {
-  const { pty, getHookJoin, respawnedAt } = args
+  const { pty, getHookJoin, respawnedAt, readTrustedScreen, allowOccupiedComposer } = args
   if (!pty) {
     return false
   }
+  const hookJoin = getHookJoin()
+  const hookPermission = hookJoin
+    ? classifyAntigravityHookPermissionState({
+        agent: 'antigravity',
+        handles: hookJoin.handles,
+        paneKeys: hookJoin.paneKeys,
+        hookRows: hookJoin.hookRows,
+        launchToken: pty.launchToken,
+        launchArgs: pty.launchConfig?.agentArgs,
+        respawnedAt
+      })
+    : 'none'
+  if (hookPermission === 'hook') {
+    return true
+  }
   const firstParty = pty.lastExplicitAgentStatus ?? null
+  let hasOscTurnWait = hookPermission === 'osc-turn-wait'
   if (
     firstParty &&
     isCurrentFirstPartyReport(pty, firstParty) &&
     hasFreshWorkingFirstPartyStatus(firstParty)
   ) {
-    if (firstParty.state === 'blocked' && firstParty.programSignInRequiredSince !== undefined) {
-      return false
+    if (firstParty.state === 'blocked') {
+      return firstParty.programSignInRequiredSince === undefined
     }
-    if (firstParty.state === 'waiting' || firstParty.state === 'blocked') {
-      return true
+    if (firstParty.state === 'waiting') {
+      hasOscTurnWait = true
     }
   }
-  const hookJoin = getHookJoin()
-  return (
-    !!hookJoin &&
-    hasFreshHookPermissionState({
-      agent: 'antigravity',
-      handles: hookJoin.handles,
-      paneKeys: hookJoin.paneKeys,
-      hookRows: hookJoin.hookRows,
-      launchToken: pty.launchToken,
-      launchArgs: pty.launchConfig?.agentArgs,
-      respawnedAt
-    })
-  )
+  if (!hasOscTurnWait) {
+    return false
+  }
+  const screenLines = readTrustedScreen?.()?.lines
+  return !(allowOccupiedComposer
+    ? isAntigravityComposerAcceptingInputScreen(screenLines)
+    : isAntigravityIdleComposerTrustedScreen(screenLines))
 }
