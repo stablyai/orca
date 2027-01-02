@@ -19,8 +19,12 @@ export async function publishWithinDeadline<T>(
     await publish(built)
     return built
   }
-  // Unmanaged, standard output may be a pipe that its reader rightly leaves full. Measured on Linux only.
-  if (process.platform !== 'linux' || !env[ORCAD_MANAGED_ACTIVATION_ROOT_ENV]) {
+  // Unmanaged, standard output may be a pipe that its reader rightly leaves full. Measured with Bun on Linux only.
+  if (
+    process.platform !== 'linux' ||
+    !process.versions.bun ||
+    !env[ORCAD_MANAGED_ACTIVATION_ROOT_ENV]
+  ) {
     return buildAndPublish()
   }
   const expired = Promise.withResolvers<never>()
