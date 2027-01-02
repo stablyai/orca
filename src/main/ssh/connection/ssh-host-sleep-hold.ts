@@ -1,4 +1,5 @@
 import { isRuntimeOwnedSshTargetId } from '#shared/execution-host/execution-host'
+import { SshConnectHeldError } from './ssh-connect-held-error'
 
 /** Whether an Orca-owned SSH host serves a workspace VM that is asleep. Desktop main registers
  *  it; the SSH layer only reads it, so it stays free of the VM store. */
@@ -27,7 +28,7 @@ const SSH_HOST_ASLEEP_ERROR_CODE = 'ssh_host_asleep'
 /** Not an auth or transient failure: callers neither ask for a sign-in nor retry it. */
 export function createSshHostAsleepError(label: string): Error {
   return Object.assign(
-    new Error(`${label} is asleep. Open its workspace to wake it before connecting.`),
+    new SshConnectHeldError(`${label} is asleep. Open its workspace to wake it before connecting.`),
     { code: SSH_HOST_ASLEEP_ERROR_CODE }
   )
 }

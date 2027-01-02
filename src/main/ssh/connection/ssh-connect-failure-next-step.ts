@@ -5,6 +5,7 @@ import {
   isPassphraseError,
   isUnansweredAgentSignatureError
 } from './reconnect/ssh-reconnect-error-classification'
+import { SshConnectHeldError } from './ssh-connect-held-error'
 import { isSshSessionStartFailure } from './ssh-session-start-failure'
 
 type FailureKind =
@@ -45,8 +46,12 @@ const SHELL_COMMAND_MISSING =
 
 // SSH's own wording, raw or through system ssh, names the failure; match it, not exact codes alone.
 function classify(error: Error): FailureKind | null {
-  // Orca's own host-key refusals already name their exact fix.
-  if (isHostKeyVerificationError(error) || /cancel/i.test(error.message)) {
+  // Orca's own holds and host-key refusals already explain what to do.
+  if (
+    error instanceof SshConnectHeldError ||
+    isHostKeyVerificationError(error) ||
+    /cancel/i.test(error.message)
+  ) {
     return null
   }
   // The host refused nothing; the agent's approval went unanswered.
