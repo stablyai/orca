@@ -56,7 +56,8 @@ function importers(store: Store) {
     getStore: () => store,
     invalidateResolvedWorktrees: () => {},
     invalidateWorktreeScan: () => {},
-    notifyReposChanged: () => {}
+    notifyReposChanged: () => {},
+    enqueueRepositoryMetadata: () => {}
   })
   return {
     importFrom: {

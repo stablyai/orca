@@ -36,6 +36,7 @@ type RuntimeNestedRepoImportDependencies = {
   invalidateResolvedWorktrees: () => void
   invalidateWorktreeScan: (repoId: string) => void
   notifyReposChanged: () => void
+  enqueueRepositoryMetadata: (repos: readonly Repo[]) => void
 }
 
 type NestedImportArgs = {
@@ -149,6 +150,7 @@ export class RuntimeNestedRepoImport {
     )
     const importedProjectIdsByRepoPath = new Map<string, string>()
     const importTargetResolver = createNestedRepoImportTargetResolver()
+    const addedRepos: Repo[] = []
     for (const repoPath of selection.selectedPaths) {
       try {
         await awaitWindowsHostGitEnvironmentReady({ cwd: repoPath })
@@ -235,6 +237,7 @@ export class RuntimeNestedRepoImport {
         store.addRepo(repo)
         keepProjectRow(store, repo)
         importedProjectIdsByRepoPath.set(normalizedImportRepoPath, repo.id)
+        addedRepos.push(repo)
         results.push({ path: repoPath, projectId: repo.id, status: 'imported' })
       } catch (error) {
         results.push({
@@ -245,6 +248,7 @@ export class RuntimeNestedRepoImport {
         })
       }
     }
+    this.deps.enqueueRepositoryMetadata(addedRepos)
     const importedCount = results.filter((entry) => entry.status === 'imported').length
     const alreadyKnownCount = results.filter((entry) => entry.status === 'already-known').length
     const failedCount = results.filter((entry) => entry.status === 'failed').length

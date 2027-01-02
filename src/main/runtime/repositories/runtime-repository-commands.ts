@@ -58,6 +58,8 @@ export class RuntimeRepositoryCommands {
       invalidateWorktreeScan: host.invalidateWorktreeScan,
       notifyReposChanged: host.notifyReposChanged
     }
+    const enqueueRepositoryMetadata = (repos: readonly Repo[]) =>
+      void this.forkBackfill.enqueue(repos)
     this.hostSetups = new RuntimeProjectHostSetupController({
       ...catalog,
       listRepos: () => getStore()?.getRepos() ?? [],
@@ -68,12 +70,12 @@ export class RuntimeRepositoryCommands {
       resolveRepositoryMetadata: (repo) => this.forkBackfill.resolve(repo),
       proveOriginIsNotFork: (repo, projectId) =>
         this.forkBackfill.proveOriginIsNotFork(repo, projectId),
-      enqueueRepositoryMetadata: (repos) => void this.forkBackfill.enqueue(repos),
+      enqueueRepositoryMetadata,
       notifyWorktreesChanged: (repoId) =>
         host.notifyWorktreesChanged(repoId, { invalidateGitScans: false }),
       countLiveTerminalsForRepo: host.countLiveTerminalsForRepo
     })
-    this.nestedImport = new LazyRuntimeNestedRepoImport(catalog)
+    this.nestedImport = new LazyRuntimeNestedRepoImport({ ...catalog, enqueueRepositoryMetadata })
     this.registrations = new LazyRuntimeRepositoryRegistrationController(catalog)
     this.clones = new LazyRuntimeRepositoryCloneController(catalog)
     this.settings = new LazyRuntimeRepositorySettingsController({
