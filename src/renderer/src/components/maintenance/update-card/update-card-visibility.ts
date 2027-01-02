@@ -86,6 +86,9 @@ export function getUpdateCardAriaLabel(status: UpdateStatus, t: Translate = tran
         ? t('auto.components.UpdateCard.aria.statusDownloaded', 'Update ready to install')
         : updateOfferTitle(true, t)
     case 'error':
+      if (status.recovery?.kind === 'linux-package-install') {
+        return updateOfferTitle(true, t)
+      }
       if (status.messageCode === 'releaseNotReady') {
         return t('updates.releaseNotReady.title', 'No update yet')
       }
