@@ -79,20 +79,30 @@ export function createSignInTracker(
   accounts: () => readonly AccountRow[]
 ) {
   const live = new Set<(replaced: boolean) => boolean>()
-  function cancel(replaced = false): boolean {
+  function cancel(
+    replaced = false,
+    only: Iterable<(replaced: boolean) => boolean> = live
+  ): boolean {
     let accepted = false
-    for (const stop of live) {
-      accepted = stop(replaced) || accepted
+    for (const stop of only) {
+      accepted = (live.has(stop) && stop(replaced)) || accepted
     }
     return accepted
   }
-  function supersede(replaced = false): void {
-    if (cancel(replaced)) {
+  function supersede(replaced = false, only?: Iterable<(replaced: boolean) => boolean>): void {
+    if (cancel(replaced, only)) {
       const label = provider === 'claude' ? 'Claude' : 'Codex'
       console.info(
         `[${provider}-accounts] Cancelled a pending ${label} login superseded by a new request.`
       )
     }
+  }
+  /** Once `check` passes, supersedes the logins pending now; one started in between is not the caller's. */
+  async function supersedeAfter<T>(check: Promise<T>): Promise<T> {
+    const held = [...live]
+    const value = await check
+    supersede(false, held)
+    return value
   }
   function begin() {
     supersede(true)
@@ -140,7 +150,7 @@ export function createSignInTracker(
     const end = () => void live.delete(cancelAttempt)
     return { check, setCancel, watch, end, cancel: () => cancelAttempt() }
   }
-  return { begin, cancel, supersede }
+  return { begin, cancel, supersede, supersedeAfter }
 }
 
 export type PendingSignIn = ReturnType<ReturnType<typeof createSignInTracker>['begin']>

@@ -1,4 +1,3 @@
-import { bindCodexUser, codexLoginFields, savedCodexUser } from '../credentials/saved-codex-user'
 import { isDeepStrictEqual } from 'node:util'
 import type {
   CodexManagedAccount,
@@ -7,19 +6,22 @@ import type {
 } from '../../../shared/agent-accounts/managed-account-types'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { defaultProviderAccountOrder } from '#shared/agent-accounts/provider-account-order'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import type { Store } from '../../persistence/loading-store/store'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import type { CodexRuntimeHomeService } from '../runtime-home-service'
 import type { CodexConfigMirror } from '../managed-homes/codex-config-mirror'
 import type { CodexAuthIdentity as ResolvedCodexIdentity } from '../credentials/codex-auth-identity'
-import { codexAuthIdentityContradictsAccount } from '../credentials/codex-auth-identity'
-import {
-  hasStoredCodexSubscription,
-  matchesNamedCodexIdentity
-} from '../credentials/managed-codex-auth-readiness'
+import { hasStoredCodexSubscription } from '../credentials/managed-codex-auth-readiness'
+import { adoptCodexManagedHomeIdentities } from './codex-managed-home-identity-adoption'
 import type { CodexAccountServiceLifecycle } from './codex-account-service-types'
 import { toCodexManagedAccountSummary } from './codex-account-service-types'
+import {
+  assertCodexRemovalLogin,
+  type CodexRemovalHome,
+  codexHomeLeftMessage,
+  type CodexRemovalExpected
+} from './codex-removal-identity'
+import type { ManagedHomeRemoval } from '../managed-homes/codex-managed-home-lifecycle'
 import {
   normalizeManagedAccountDisplayName,
   withManagedAccountDisplayName
@@ -51,7 +53,13 @@ type CodexAccountSelectionDependencies = {
     expectedAccountId: string,
     validate?: (auth: string) => boolean
   ) => ResolvedCodexIdentity
-  removeManagedHome: (candidatePath: string, expectedAccountId: string) => Promise<void>
+  /** Ownership-checked reads of any home, WSL included, for a confirmed removal. */
+  removalHome: CodexRemovalHome
+  /** False when the home could stay on disk with its sign-in. */
+  removeManagedHome: (
+    candidatePath: string,
+    expectedAccountId: string
+  ) => Promise<ManagedHomeRemoval>
   discardResetAttempts: (accountId: string) => Promise<void>
 }
 
@@ -89,63 +97,78 @@ export class CodexAccountSelection {
     return account
   }
 
-  async remove(accountId: string): Promise<CodexRateLimitAccountsState> {
+  /** Refuses a confirmed removal whose row vanished or now signs in another email or workspace. */
+  async assertRemovalEmail(accountId: string, ...expected: CodexRemovalExpected) {
     const account = this.requireAccount(accountId)
-    let settings!: GlobalSettings
-    // Saved before the home is deleted, so a stop cannot bring back a row without its login.
-    await this.dependencies.store.updateSettingsAndFlush(
-      {},
-      {
-        notifyListeners: true,
-        deriveUpdates: (current) => {
-          settings = current
-          const { codexManagedAccounts, managedAccountDisplayNames: display } = current
-          const next = removeCodexAccountIdFromSelection(
-            normalizeCodexRuntimeSelection(current),
-            accountId
-          )
-          const names = withManagedAccountDisplayName(display, 'codex', accountId, null)
-          return {
-            activeCodexManagedAccountId:
-              current.activeCodexManagedAccountId === accountId ? null : next.host,
-            activeCodexManagedAccountIdsByRuntime: next,
-            codexManagedAccounts: codexManagedAccounts.filter((entry) => entry.id !== accountId),
-            ...(names ? { managedAccountDisplayNames: names } : {})
-          }
-        }
-      }
-    )
+    await assertCodexRemovalLogin(this.dependencies.removalHome, account, ...expected)
+  }
+
+  async remove(accountId: string, ...expected: CodexRemovalExpected) {
+    await this.assertRemovalEmail(accountId, ...expected)
+    const account = this.requireAccount(accountId)
+    const settings = this.dependencies.store.getSettings()
+    const previousSelection = normalizeCodexRuntimeSelection(settings)
+    const nextSelection = removeCodexAccountIdFromSelection(previousSelection, accountId)
+    const nextActiveId =
+      settings.activeCodexManagedAccountId === accountId ? null : nextSelection.host
+
     this.dependencies.rateLimits.deleteAccountReadings?.('codex', accountId)
+    this.saveSettings({
+      activeCodexManagedAccountId: nextActiveId,
+      activeCodexManagedAccountIdsByRuntime: nextSelection
+    })
     this.dependencies.runtimeHome.syncForCurrentSelection()
     // Why: refresh blanks active usage bars, so run it only if a lane's selection changed (#24942).
-    const nextSelection = normalizeCodexRuntimeSelection(this.dependencies.store.getSettings())
     const selectionChanged = !isDeepStrictEqual(
-      normalizeCodexRuntimeSelection(settings),
-      nextSelection
+      previousSelection,
+      normalizeCodexRuntimeSelection(this.dependencies.store.getSettings())
     )
     if (account.managedHomeRuntime === 'host' && nextSelection.host === null) {
       this.dependencies.lifecycle.onHostSystemDefaultSelected?.()
     }
 
-    await this.dependencies.removeManagedHome(account.managedHomePath, account.id)
-    this.dependencies.rateLimits.evictInactiveCodexCache(accountId)
-    this.dependencies.rateLimits.deleteAccountReadings?.('codex', accountId)
+    let homeRemoval: ManagedHomeRemoval
     try {
-      await this.dependencies.discardResetAttempts(accountId)
-    } catch (error) {
-      // Removal already succeeded; retain the ledger's safety guards if cleanup fails.
-      console.warn('[codex-accounts] Removed account, but credit ledger cleanup failed:', error)
-    }
-    if (selectionChanged) {
-      const accountTarget = getCodexSelectionTargetForAccount(account)
-      this.startQuotaRefresh(
-        getSelectedCodexAccountIdForTarget(settings, accountTarget) === accountId
-          ? accountId
-          : undefined,
-        accountTarget
+      // The row goes only after its home's cleanup ran, so an interrupted removal can be retried.
+      homeRemoval = await this.dependencies.removeManagedHome(account.managedHomePath, account.id)
+      // A delayed save could bring back a row without its login after a crash.
+      await this.dependencies.store.updateSettingsAndFlush(
+        {},
+        {
+          notifyListeners: true,
+          deriveUpdates: ({ codexManagedAccounts, managedAccountDisplayNames: display }) => {
+            const names = withManagedAccountDisplayName(display, 'codex', accountId, null)
+            return {
+              codexManagedAccounts: codexManagedAccounts.filter((entry) => entry.id !== accountId),
+              ...(names ? { managedAccountDisplayNames: names } : {})
+            }
+          }
+        }
       )
+      this.dependencies.rateLimits.evictInactiveCodexCache(accountId)
+      this.dependencies.rateLimits.deleteAccountReadings?.('codex', accountId)
+      try {
+        await this.dependencies.discardResetAttempts(accountId)
+      } catch (error) {
+        // Removal already succeeded; retain the ledger's safety guards if cleanup fails.
+        console.warn('[codex-accounts] Removed account, but credit ledger cleanup failed:', error)
+      }
+    } finally {
+      // A failed cleanup or save keeps the cleared selection, so its usage must not stay the removed account's.
+      if (selectionChanged) {
+        const accountTarget = getCodexSelectionTargetForAccount(account)
+        this.startQuotaRefresh(
+          getSelectedCodexAccountIdForTarget(settings, accountTarget) === accountId
+            ? accountId
+            : undefined,
+          accountTarget
+        )
+      }
     }
-    return this.snapshot()
+    const state = await this.snapshot()
+    return homeRemoval === 'removed'
+      ? state
+      : { ...state, cleanupWarning: codexHomeLeftMessage(account.managedHomePath, homeRemoval) }
   }
 
   /** Names only; the account's record, home and selection stay untouched. */
@@ -242,47 +265,11 @@ export class CodexAccountSelection {
     this.dependencies.store.updateSettings(patch, { notifyListeners: true })
   }
 
-  // A `codex login` run inside a managed home swaps its account; label the row with what actually runs (#22284).
   private adoptManagedHomeIdentities(): void {
-    const settings = this.dependencies.store.getSettings()
-    let learnedUserId = false
-    let labelChanged = false
-    const accounts = settings.codexManagedAccounts.map((account) => {
-      // WSL homes are read over UNC, which can block when the distro is stopped.
-      if (account.managedHomeRuntime === 'wsl' || parseWslUncPath(account.managedHomePath)) {
-        return account
-      }
-      let identity: ResolvedCodexIdentity
-      try {
-        identity = this.dependencies.readIdentityFromHostHome(account.managedHomePath, account.id)
-      } catch {
-        return account
-      }
-      if (
-        !savedCodexUser(account) &&
-        account.signedOutAt === undefined &&
-        identity.chatgptUserId &&
-        matchesNamedCodexIdentity(identity, account)
-      ) {
-        const chatgptUser = bindCodexUser(account, identity.chatgptUserId)
-        if (chatgptUser) {
-          learnedUserId = true
-          return { ...account, chatgptUser }
-        }
-      }
-      if (!identity.email || !codexAuthIdentityContradictsAccount(identity, account)) {
-        return account
-      }
-      console.warn(
-        '[codex-accounts] Managed home holds a different Codex login; updating its label'
-      )
-      labelChanged = true
-      return {
-        ...account,
-        ...codexLoginFields(identity, account.lastAuthenticatedAt),
-        updatedAt: Date.now()
-      }
-    })
+    const { accounts, learnedUserId, labelChanged } = adoptCodexManagedHomeIdentities(
+      this.dependencies.store.getSettings().codexManagedAccounts,
+      this.dependencies.readIdentityFromHostHome
+    )
     if (labelChanged || learnedUserId) {
       this.dependencies.store.updateSettings(
         { codexManagedAccounts: accounts },

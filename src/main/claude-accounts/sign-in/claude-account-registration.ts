@@ -20,6 +20,7 @@ import type {
 import type { ClaudeAccountFolder } from '../runtime-auth-service'
 import type { ClaudeCommandConfig } from './claude-command-process'
 import { findDuplicateClaudeAccount } from './claude-duplicate-account'
+import { assertClaudeRemovalEmail } from '../selection/claude-removal-identity'
 import {
   commitClaudeReauthStagingFolder,
   createClaudeReauthStagingFolder,
@@ -35,6 +36,8 @@ import { signInError } from '../../telemetry/account-sign-in-telemetry'
 
 export const CLAUDE_SIGN_IN_NOT_FINISHED_MESSAGE =
   'Claude has not finished signing in to this account yet. Finish the sign-in in the terminal, then try again.'
+const CLAUDE_STAGED_FOLDER_LEFT_MESSAGE =
+  'Removed the account, but Orca could not delete the folder of its unfinished sign-in, so that sign-in may stay on this device.'
 
 type StagedClaudeReauth = {
   staging: ClaudeAccountFolder
@@ -45,6 +48,8 @@ type StagedClaudeReauth = {
 /** Publish accounts only after login, so abandoned sign-ins never appear in the list. */
 export class ClaudeAccountRegistration {
   private readonly stagedReauths = new Map<string, StagedClaudeReauth>()
+  // A split sign-in begun before its row was removed must not clean up or publish under that ID.
+  private readonly removedAccountIds = new Set<string>()
 
   constructor(
     private readonly deps: {
@@ -107,11 +112,23 @@ export class ClaudeAccountRegistration {
 
   async cancel(signIn: Omit<ClaudeAccountSignIn, 'configDir'>): Promise<void> {
     invalidateClaudeLoginRenewalChecks()
+    if (this.removedAccountIds.has(signIn.accountId)) {
+      return
+    }
     if (await this.cleanupStagedReauth(signIn.accountId)) {
       return
     }
     if (!this.deps.selection.findAccount(signIn.accountId)) {
-      await this.deps.runtimeAuth.removeAccountFolder(signIn.accountId, signInTarget(signIn))
+      const folder = await this.deps.runtimeAuth.removeAccountFolder(
+        signIn.accountId,
+        signInTarget(signIn)
+      )
+      // Cancelling has no warning to show, so a sign-in left in the Keychain fails it as before.
+      if (typeof folder === 'object') {
+        throw new Error(
+          `Orca couldn't delete the unfinished Claude sign-in from the macOS Keychain. To delete it, remove these items in Keychain Access: ${folder.keychainLeft.join(', ')}.`
+        )
+      }
     }
   }
 
@@ -120,6 +137,9 @@ export class ClaudeAccountRegistration {
     notSignedInError = () => new Error(CLAUDE_SIGN_IN_NOT_FINISHED_MESSAGE)
   ): Promise<ClaudeRateLimitAccountsState> {
     const { store, rateLimits, runtimeAuth, selection } = this.deps
+    if (this.removedAccountIds.has(signIn.accountId)) {
+      throw new Error('This Claude account was removed. Add it again to sign in.')
+    }
     let saved = selection.findAccount(signIn.accountId)
     const target = saved ? getClaudeSelectionTargetForAccount(saved) : signInTarget(signIn)
     const staged = this.stagedReauths.get(signIn.accountId)
@@ -242,17 +262,48 @@ export class ClaudeAccountRegistration {
     return selection.list()
   }
 
-  async removeWithStagedCleanup<T>(accountId: string, remove: () => Promise<T>): Promise<T> {
-    await this.cleanupStagedReauth(accountId).catch((error: unknown) => {
-      console.warn('[claude-accounts] Could not delete staged re-auth folder:', error)
-    })
+  /** Checks before a removal cancels a pending re-auth; `remove` repeats it once queued. */
+  async assertRemovalEmail(accountId: string, expectedEmail: string | undefined): Promise<void> {
+    if (expectedEmail !== undefined) {
+      // A confirmed removal of a vanished row must fail before it cancels another account's re-auth.
+      const account = this.deps.selection.requireAccount(accountId)
+      const home = this.deps.runtimeAuth.router.accountHome(accountId)
+      await assertClaudeRemovalEmail(expectedEmail, account, home)
+    }
+  }
+
+  /** Cleans up only once the removal commits, so a refused or failed removal keeps a pending re-auth. */
+  async removeWithStagedCleanup(
+    accountId: string,
+    expectedEmail: string | undefined
+  ): Promise<ClaudeRateLimitAccountsState> {
+    let stagedLeft = false
+    let state: ClaudeRateLimitAccountsState
     try {
-      return await remove()
+      state = await this.deps.selection.remove(accountId, expectedEmail)
     } finally {
+      // The roster row is the commit point: a step that throws after it still leaves no staged login.
       if (!this.deps.selection.findAccount(accountId)) {
+        stagedLeft = await this.cleanupStagedReauth(accountId).then(
+          () => false,
+          (error: unknown) => {
+            console.warn('[claude-accounts] Could not delete staged re-auth folder:', error)
+            return true
+          }
+        )
         this.forgetStagedReauth(accountId)
+        this.removedAccountIds.add(accountId)
       }
     }
+    // No later sign-in sweeps a removed account's folder, so the warning promises no cleanup.
+    return stagedLeft
+      ? {
+          ...state,
+          cleanupWarning: state.cleanupWarning
+            ? `${state.cleanupWarning} ${CLAUDE_STAGED_FOLDER_LEFT_MESSAGE}`
+            : CLAUDE_STAGED_FOLDER_LEFT_MESSAGE
+        }
+      : state
   }
 
   forgetStagedReauth(accountId: string): void {

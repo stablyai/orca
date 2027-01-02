@@ -26,7 +26,10 @@ import {
   SET_ASIDE_ROLLOUTS_DIR
 } from '../../codex/history/shared-store/codex-account-history-cleanup-manifest'
 import { endCodexHomeWrites } from '../../codex/trust/project-trust/codex-project-trust-worker-client'
-import { ManagedCodexHomeTemporarilyUnavailableError } from './host-codex-managed-home-ownership'
+import {
+  isManagedCodexHomeProvenAbsent,
+  ManagedCodexHomeTemporarilyUnavailableError
+} from './host-codex-managed-home-ownership'
 import type { CodexManagedHomePath } from './codex-managed-home-path'
 
 const WSL_MANAGED_HOME_TIMEOUT_MS = 5_000
@@ -45,9 +48,15 @@ const KEPT_HISTORY = [
   HISTORY_CLEANUP_MANIFEST,
   PRE_SHARE_DATABASES_DIR
 ]
+// Deleted last: a retry after a failed credential delete must still prove the home is Orca's.
+const MANAGED_HOME_MARKER = '.orca-managed-home'
+// A shared Windows home holds its linked form instead; either one proves ownership.
+const isOwnershipMarker = (name: string): boolean =>
+  name === MANAGED_HOME_MARKER || name === `${MANAGED_HOME_MARKER}-linked`
 const KEEP_ON_REMOVAL_SCRIPT = [
   'set -u',
   'home=$1',
+  `marker="$home/${MANAGED_HOME_MARKER}"`,
   'kept() {',
   '  case "${1##*/}" in',
   '    *.orca-profile-merge) return 0 ;;',
@@ -57,18 +66,21 @@ const KEEP_ON_REMOVAL_SCRIPT = [
   '  esac',
   '}',
   'any_kept=0',
+  'failed=0',
+  // GNU rm removes a link itself, never what it points to.
   'for entry in "$home"/* "$home"/.[!.]* "$home"/..?*; do',
-  '  if kept "$entry"; then any_kept=1; fi',
+  '  [ "$entry" = "$marker" ] && continue',
+  '  if [ -e "$entry" ] || [ -L "$entry" ]; then',
+  '    if kept "$entry"; then any_kept=1; else rm -rf -- "$entry" || failed=1; fi',
+  '  fi',
   'done',
+  '[ "$failed" = 0 ] || exit 1',
   'if [ "$any_kept" = 0 ]; then',
-  '  rm -rf -- "$home"',
+  '  rm -rf -- "$home" || exit 1',
   '  rmdir -- "${home%/*}" 2>/dev/null || true',
   '  exit 0',
   'fi',
-  // GNU rm removes a link itself, never what it points to.
-  'for entry in "$home"/* "$home"/.[!.]* "$home"/..?*; do',
-  '  if [ -e "$entry" ] || [ -L "$entry" ]; then kept "$entry" || rm -rf -- "$entry"; fi',
-  'done'
+  'rm -f -- "$marker"'
 ].join('\n')
 
 /**
@@ -82,7 +94,10 @@ async function removeManagedHomeKeepingSharedHistory(home: string): Promise<bool
     KEPT_HISTORY.includes(entry.name) ||
     entry.name.endsWith(MERGE_PENDING_SUFFIX) ||
     (sharedOnce && entry.isFile() && CODEX_DATABASE_FILE.test(entry.name))
-  for (const entry of entries.filter((candidate) => !kept(candidate))) {
+  const removable = entries
+    .filter((candidate) => !kept(candidate))
+    .sort((a, b) => Number(isOwnershipMarker(a.name)) - Number(isOwnershipMarker(b.name)))
+  for (const entry of removable) {
     const path = join(home, entry.name)
     if (entry.isSymbolicLink()) {
       // Never recurse through a link (a Windows junction included).
@@ -99,6 +114,8 @@ async function removeManagedHomeKeepingSharedHistory(home: string): Promise<bool
   // Read again: history a writer created meanwhile must not fall to the whole-home removal.
   return (await readdir(home, { withFileTypes: true })).some(kept)
 }
+
+export type ManagedHomeRemoval = 'removed' | 'left' | 'refused'
 
 export class CodexManagedHomeLifecycle {
   constructor(
@@ -122,7 +139,7 @@ export class CodexManagedHomeLifecycle {
       managedHomePath = join(this.paths.getRoot(), accountId, 'home')
       mkdirSync(managedHomePath, { recursive: true })
       // Cleanup requires this ownership marker before deleting the home.
-      writeFileSync(join(managedHomePath, '.orca-managed-home'), `${accountId}\n`, 'utf-8')
+      writeFileSync(join(managedHomePath, MANAGED_HOME_MARKER), `${accountId}\n`, 'utf-8')
     } catch (error) {
       throw withSignInReason(error, 'storage')
     }
@@ -173,13 +190,14 @@ export class CodexManagedHomeLifecycle {
     await this.safeRemove(managedHomePath, accountId)
   }
 
-  async safeRemove(candidatePath: string, expectedAccountId: string): Promise<void> {
+  /** `left`: deletion failed in a home Orca owns; `refused`: one it could not confirm it owns. */
+  async safeRemove(candidatePath: string, expectedAccountId: string): Promise<ManagedHomeRemoval> {
     let managedHomePath: string
     try {
       managedHomePath = await this.paths.assert(candidatePath, expectedAccountId)
     } catch (error) {
       console.warn('[codex-accounts] Refusing to remove untrusted managed home:', error)
-      return
+      return (await isManagedCodexHomeProvenAbsent(candidatePath, error)) ? 'removed' : 'refused'
     }
 
     const wslHome = parseWslUncPath(managedHomePath)
@@ -199,8 +217,9 @@ export class CodexManagedHomeLifecycle {
         }
       } catch (error) {
         console.warn('[codex-accounts] Failed to remove managed home:', error)
+        return 'left'
       }
-      return
+      return 'removed'
     }
 
     // A pass still linking folders here would put back what this deletes.
@@ -209,13 +228,13 @@ export class CodexManagedHomeLifecycle {
     await endCodexHomeWrites(candidatePath)
     try {
       if (await removeManagedHomeKeepingSharedHistory(managedHomePath)) {
-        return
+        return 'removed'
       }
       await removeTree(managedHomePath)
     } catch (error) {
       // Cleanup failures must not mask the original error.
       console.warn('[codex-accounts] Failed to remove managed home:', error)
-      return
+      return 'left'
     }
 
     // Remove the account directory left after deleting its home leaf.
@@ -229,6 +248,7 @@ export class CodexManagedHomeLifecycle {
     } catch {
       // Best-effort cleanup
     }
+    return 'removed'
   }
 
   private async tryCreateWslHome(

@@ -11,6 +11,7 @@ import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { resolveClaudeGlobalConfigFile } from '../../claude/configuration/claude-folder-trust-file'
 import { resolveClaudeGlobalConfigFileAsync } from '../../claude/configuration/claude-folder-trust-file-async'
 import { describeClaudeProfile, readClaudeProfileObject } from '../profiles/claude-profile-paths'
+import { claudeKeychainService } from '../runtime-auth/keychain'
 import { deleteClaudeKeychainCredentials } from '../runtime-auth/keychain-mutations'
 import { readClaudeStateObjectAsync } from './claude-state-login'
 
@@ -259,12 +260,13 @@ async function readObservedLogin(
   return outcome.kind === 'parsed' ? outcome.login : null
 }
 
-/** Removes current profiles only; legacy `claude-accounts/` folders stay untouched. */
+/** Removes current profiles only; legacy `claude-accounts/` folders stay untouched. Returns the
+ *  Keychain items it could not delete, which outlive the folder. */
 export async function removeClaudeAccountFolder(
   dataRoot: string,
   accountId: string,
   keepHistory: boolean
-): Promise<void> {
+): Promise<string[]> {
   const { home } = describeClaudeProfile(dataRoot, accountId, {
     executionHostId: 'local',
     runtime: 'host'
@@ -275,11 +277,21 @@ export async function removeClaudeAccountFolder(
   const failed = (error: unknown) => {
     failure ??= error
   }
-  await deleteClaudeKeychainCredentials(home, homedir()).catch(failed)
+  const left: string[] = []
+  // Unknown spellings still name the plain one, so a failure is never reported as clean.
+  const deleteItems = async (configDir: string): Promise<void> => {
+    left.push(
+      ...(await deleteClaudeKeychainCredentials(configDir, homedir()).catch((error: unknown) => {
+        console.warn('[claude-accounts] Could not remove Keychain credentials:', error)
+        return [claudeKeychainService(configDir)]
+      }))
+    )
+  }
+  await deleteItems(home)
 
   async function removeSecrets(dir: string): Promise<void> {
     if (dir !== home) {
-      await deleteClaudeKeychainCredentials(dir, homedir()).catch(failed)
+      await deleteItems(dir)
     }
     const entry = await lstat(dir).catch((error: unknown) => {
       if (!isDefinitiveAbsence(error)) {
@@ -339,4 +351,5 @@ export async function removeClaudeAccountFolder(
   if (failure) {
     throw failure
   }
+  return left
 }

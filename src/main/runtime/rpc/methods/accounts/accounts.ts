@@ -30,6 +30,7 @@ import {
   HostAccountSignInCodeParams
 } from '../../../../../shared/rpc-contract/accounts/accounts-params'
 import { HostAccountLaunchEnvParams } from '../../../../../shared/agent-launch/startup/host-account-launch-env'
+import { removalExpectedEmail } from './account-removal-expected-email'
 import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
@@ -260,18 +261,27 @@ const ACCOUNT_METHOD_DEFINITIONS = [
   defineMethod({
     name: 'accounts.removeClaude',
     ...notShared('accounts-admin'),
-    callers: { phone: 'refused', teammate: 'refused' },
+    // Removing a saved login asks the person to confirm on the phone first.
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: RemoveAccountParams,
-    handler: async (params, { runtime }): Promise<RpcResultByMethod['accounts.removeClaude']> =>
-      runtime.parts.host.accounts.removeClaude(params.accountId)
+    handler: async (params, context): Promise<RpcResultByMethod['accounts.removeClaude']> =>
+      context.runtime.parts.host.accounts.removeClaude(
+        params.accountId,
+        removalExpectedEmail(params, context)
+      )
   }),
   defineMethod({
     name: 'accounts.removeCodex',
     ...notShared('accounts-admin'),
-    callers: { phone: 'refused', teammate: 'refused' },
+    // Removing a saved login asks the person to confirm on the phone first.
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: RemoveAccountParams,
-    handler: async (params, { runtime }): Promise<RpcResultByMethod['accounts.removeCodex']> =>
-      runtime.parts.host.accounts.removeCodex(params.accountId)
+    handler: async (params, context): Promise<RpcResultByMethod['accounts.removeCodex']> =>
+      context.runtime.parts.host.accounts.removeCodex(
+        params.accountId,
+        removalExpectedEmail(params, context),
+        params.expectedWorkspaceAccountId
+      )
   }),
   ...ACCOUNT_RENAME_METHODS,
   defineMethod({

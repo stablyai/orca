@@ -59,6 +59,8 @@ import {
 } from '../../../src/shared/agent-accounts/codex-account-display-label'
 import { useThemedStyles } from '../theme/themed-styles'
 import { ManageOnDesktopHint, useAccountsScreenSignIn } from './sign-in/use-accounts-screen-sign-in'
+import { useAccountManageSheet } from './manage/use-account-manage-sheet'
+import { AccountManageFooter } from './manage/AccountManageFooter'
 import { LoadedContent } from '../components/motion/LoadedContent'
 
 type AccountsNotice = { title: string; message: string }
@@ -130,6 +132,23 @@ export function MobileAccountsScreen() {
     earlier,
     onSignedIn: () => void refresh()
   })
+  // The saved account a manage action is changing; it keeps the tick where it is, unlike a tapped switch.
+  const [managingId, setManagingId] = useState<string | null>(null)
+  const accountBusy = picks.size > 0 || managingId !== null
+  // Rename, sign in again, reorder and remove a saved account; automatic switching stays desktop-only.
+  const manage = useAccountManageSheet({
+    client,
+    connected: connState === 'connected',
+    live,
+    canSignIn: signIn.supported && live,
+    orderWritable: accounts.orderState?.orderWritable === true,
+    orderedIds: (provider) => accounts.orderedAccounts[provider].map((account) => account.id),
+    onSignIn: (provider, accountId) => signIn.start({ provider, accountId }),
+    onBusyAccountId: setManagingId,
+    onChanged: refresh,
+    onNotice: setNotice,
+    onToast: showToast
+  })
   // A slow switch, except where the row itself spins.
   const switching = !switched && [...picks.keys()].some((provider) => provider !== 'antigravity')
   // Stored accounts wait on the stream's first answer for their usage.
@@ -149,7 +168,7 @@ export function MobileAccountsScreen() {
     client,
     connected: connState === 'connected',
     snapshot,
-    accountMutationBusy: picks.size > 0,
+    accountMutationBusy: accountBusy,
     onSnapshot: acceptSnapshot,
     onNotice: setNotice
   })
@@ -218,7 +237,9 @@ export function MobileAccountsScreen() {
       picked === null ||
       (tickedId === null && (defaultPlace?.runtime === 'host' || !!defaultPlace?.wslDistro))
     // Stored rows may name a selection or Codex target the desktop has since changed.
-    const switchBlocked = resettingCodex || !live
+    const switchBlocked = managingId !== null || resettingCodex || !live
+    const manageBlocked = accountBusy || resettingCodex
+    const paused = new Set(accounts.orderState?.paused[provider] ?? [])
     return (
       <View>
         <SectionHeader
@@ -290,7 +311,12 @@ export function MobileAccountsScreen() {
                 title={title}
                 titleEllipsis="email"
                 subtitle={
-                  [title === account.email ? null : account.email, detail, signedOutRow.note]
+                  [
+                    title === account.email ? null : account.email,
+                    detail,
+                    signedOutRow.note,
+                    paused.has(account.id) ? t('accounts.manage.paused', 'Paused') : null
+                  ]
                     .filter(Boolean)
                     .join(' · ') || undefined
                 }
@@ -298,7 +324,8 @@ export function MobileAccountsScreen() {
                 accessibilityLabel={signedOutRow.label(
                   provider === 'codex'
                     ? getCodexAccountDisplayLabel(account, state.accounts)
-                    : getManagedAccountInlineLabel(account)
+                    : getManagedAccountInlineLabel(account),
+                  paused.has(account.id) ? t('accounts.manage.paused', 'Paused') : null
                 )}
                 // A signed-out account has no usage to show until it signs in again.
                 detail={
@@ -322,6 +349,7 @@ export function MobileAccountsScreen() {
                       ? undefined
                       : () => selectAccount(provider, account.id)
                 }
+                {...manage.rowProps({ provider, account }, manageBlocked)}
               />
             )
           })}
@@ -332,7 +360,7 @@ export function MobileAccountsScreen() {
               summary={resetCredit}
               scopeLabel={resetScopeLabel}
               busy={resettingCodex}
-              disabled={resettingCodex || picks.size > 0 || earlier}
+              disabled={resettingCodex || accountBusy || earlier}
               onPress={() => live && confirmCodexReset()}
             />
           ) : null}
@@ -396,6 +424,10 @@ export function MobileAccountsScreen() {
               <HostOfflineBanner hostName={hostName} state={offlineBanner} />
               {renderProviderSection('claude')}
               {renderProviderSection('codex')}
+              <AccountManageFooter
+                hint={manage.available}
+                automaticSwitching={accounts.orderState?.automaticSwitching ?? null}
+              />
               <ProviderAccountSections
                 client={client}
                 live={live}
@@ -403,7 +435,7 @@ export function MobileAccountsScreen() {
                 now={now}
                 reloadKey={providerAccountsReload}
                 picks={picks}
-                switchBlocked={resettingCodex || !live}
+                switchBlocked={managingId !== null || resettingCodex || !live}
                 onPick={pick}
                 onToast={showToast}
               />
@@ -413,6 +445,7 @@ export function MobileAccountsScreen() {
         )}
       </ScrollView>
       {signIn.overlay}
+      {manage.overlay}
       <ConfirmModal
         visible={codexResetConfirmation !== null}
         title={codexResetConfirmation?.title ?? ''}

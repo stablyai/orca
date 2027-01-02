@@ -33,6 +33,7 @@ import { getClaudeAccountLabel } from '@/lib/provider-accounts/claude-account-la
 import { handleRunningClaudeSessionsAfterSwitch } from '@/lib/provider-accounts/claude-account-switch-sessions'
 import { createAccountRenameRunner, type AccountRenameContext } from './account-rename-runner'
 import { PartialAccountUpdateError, toRuntimeList } from './accounts-pane-partial-update'
+import { takeCleanupWarning } from './account-cleanup-warning'
 
 type ActionSetter = Dispatch<SetStateAction<ProviderAccountAction>>
 type PaneRunners = { codex: CodexAccountActionRunner; claude: ClaudeAccountActionRunner }
@@ -106,6 +107,8 @@ type SharedActionContext = {
   recordFeatureInteraction: (featureId: FeatureInteractionId) => void
   /** False once the pane shows a different account owner than this action targeted. */
   isCurrentAccountOwner: () => boolean
+  /** Reads the roster again; the pane's local read is one-shot. */
+  reloadRoster?: () => void
 }
 
 type CodexActionContext = SharedActionContext & {
@@ -195,7 +198,7 @@ export function createCodexAccountActionRunner(
     })
   }
 
-  const applyFailedCodexSelect = async (
+  const applyFailedCodexSwitch = async (
     action: ProviderAccountAction,
     before: CodexRateLimitAccountsState,
     failure: unknown,
@@ -225,11 +228,13 @@ export function createCodexAccountActionRunner(
     const runtimes = toRuntimeList(actionRuntime)
     let failedSelect: Promise<void> | undefined
     try {
-      await applyCodexResult(action, before, await operation(), runtimes)
+      const next = takeCleanupWarning(await operation())
+      await applyCodexResult(action, before, next, runtimes)
     } catch (failure) {
-      if (action.startsWith('select:')) {
+      // Select and remove both save the selection before fallible work, so a failure can still switch lanes.
+      if (action.startsWith('select:') || action.startsWith('remove:')) {
         // Not awaited here: an unreachable host must not hold back the toast.
-        failedSelect = applyFailedCodexSelect(action, before, failure, runtimes).catch(() => {})
+        failedSelect = applyFailedCodexSwitch(action, before, failure, runtimes).catch(() => {})
       }
       const error = failure instanceof PartialAccountUpdateError ? failure.cause : failure
       // Explicit cancellation and superseding logins are user actions, not failures.
@@ -238,6 +243,10 @@ export function createCodexAccountActionRunner(
       }
       if (errors.isCodexSignInClosedEarly(error)) {
         return started.retry(error, (pane) => pane.codex(action, operation, actionRuntime))
+      }
+      // A removal can fail after the host already cleared the selection or dropped the row.
+      if (action.startsWith('remove:') && context.isCurrentAccountOwner()) {
+        context.reloadRoster?.()
       }
       toast.error(
         ...uncodedFailureToastText(
@@ -287,7 +296,7 @@ export function createClaudeAccountActionRunner(
     const before = current
     const previousActiveAccountId = getProviderAccountActiveIdForView(before, actionRuntime)
     try {
-      const { runningSessions, ...next } = await operation()
+      const { runningSessions, ...next } = takeCleanupWarning(await operation())
       await syncClaudeAccounts(next)
       context.recordFeatureInteraction('claude-account-switching')
       const nextActiveAccountId = getProviderAccountActiveIdForView(next, actionRuntime)
@@ -334,6 +343,10 @@ export function createClaudeAccountActionRunner(
       }
       if (errors.isClaudeSignInClosedEarly(error)) {
         return started.retry(error, (pane) => pane.claude(action, operation, actionRuntime))
+      }
+      // A removal can fail after the host already dropped the row.
+      if (action.startsWith('remove:') && context.isCurrentAccountOwner()) {
+        context.reloadRoster?.()
       }
       toast.error(
         ...uncodedFailureToastText(

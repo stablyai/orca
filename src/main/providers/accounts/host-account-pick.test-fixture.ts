@@ -72,7 +72,7 @@ export function makeClaude(store: ReturnType<typeof createStore>, sync = vi.fn(a
       syncForCurrentSelection: sync,
       publishAll: vi.fn(async () => {}),
       prepareAccountFolder: vi.fn(),
-      removeAccountFolder: vi.fn(async () => {}),
+      removeAccountFolder: vi.fn(async () => 'removed' as const),
       getRuntimeConfigDir: personal
     }
   )
